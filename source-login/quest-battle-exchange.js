@@ -41,9 +41,9 @@ export function createQuestBattleExchange(battle, {
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
-  const rollArt = loadDiceArt();
+  const rollArt = loadDiceArt().catch(() => null);
   let damageLabel;
-  void rollArt.then(art => { damageLabel = art?.damage?.label; }, () => {});
+  void rollArt.then(art => { damageLabel = art?.damage?.label; });
   let receipt;
   let shown;
   let stopTimer;
@@ -52,13 +52,12 @@ export function createQuestBattleExchange(battle, {
   let seenReveal = false;
   let revealTask = Promise.resolve();
   let tableCloseTask;
-  let featInsertion;
   let rolled = false;
+  let lastFeatSequence = 0;
   let hitCount = 0;
   let earlyHp = [];
   let interrupted = false;
-  let hpGate = Promise.resolve();
-  let diceSettled = Promise.resolve();
+  let presentationTail = Promise.resolve();
   let pointsKey;
   let resultFinished;
   let visible = true;
@@ -180,7 +179,10 @@ export function createQuestBattleExchange(battle, {
       rows.push({ markers: positions, attacker, art: attacker ? art.attack : art.defense });
     }
     await Promise.all(markers);
-    if (!live()) return;
+    if (!live()) {
+      board.remove();
+      return;
+    }
     const successes = dice => dice.filter(value => [1, 6, 7].includes(questDiceEye(value))).length;
     const pairs = Math.min(successes(playerDice), successes(foeDice));
     await Promise.all(rows.flatMap(row => row.markers.map(async (marker, index) => {
@@ -217,10 +219,8 @@ export function createQuestBattleExchange(battle, {
     if (live()) points.replaceChildren();
   }
 
-  async function showDice(exchange) {
-    showDiceReceipt(exchange);
-    const { playerAttacks, attackDice, defenceDice } = exchange.dice;
-    await Promise.all([tableCloseTask, featInsertion]);
+  async function showDice({ playerAttacks, attackDice, defenceDice }) {
+    await tableCloseTask;
     if (!live() || !attackDice.length || !defenceDice.length) return;
     if (playAttackPose) {
       void Promise.resolve().then(() => live() && playAttackPose({ battle, playerAttacks, signal })).catch(() => false);
@@ -279,22 +279,8 @@ export function createQuestBattleExchange(battle, {
       && playHit({ hit, distance, battle, signal: hitSignal })).catch(() => {});
   }
 
-  function displayHits(exchange, distance) {
-    const waitingForFinalCards = !exchange.cards && !exchange.boundary && !interrupted;
-    if (!waitingForFinalCards && earlyHp.length) {
-      const staged = earlyHp;
-      earlyHp = [];
-      if (!interrupted) {
-        const mountedFeats = featInsertion;
-        hpGate = hpGate.then(async () => {
-          await mountedFeats;
-          for (const apply of staged) {
-            if (interrupted) break;
-            await apply();
-          }
-        });
-      }
-    }
+  function recordHits(exchange) {
+    const firstHit = hitCount;
     const pending = exchange.damage.slice(hitCount);
     hitCount = exchange.damage.length;
     if (pending.length) {
@@ -313,11 +299,11 @@ export function createQuestBattleExchange(battle, {
       }
     }
     const previous = { ...health };
-    const hits = pending.map(hit => {
+    const hits = pending.map((hit, index) => {
       const side = hit.player ? 'player' : 'opponent';
       if (Number.isInteger(health[side])) health[side] = Math.max(0, health[side] - hit.damage);
       const hitSignal = hit.damage > 0 ? getHitSignal(side) : null;
-      return { hit, hp: { ...health }, hitSignal };
+      return { hit, hp: { ...health }, hitSignal, hitIndex: firstHit + index };
     });
     for (const side of ['player', 'opponent']) {
       const absolute = exchange.hitPoints[side];
@@ -325,42 +311,76 @@ export function createQuestBattleExchange(battle, {
       lastAbsoluteHp[side] = absolute;
       health[side] = absolute;
     }
-    if (pending.length || !Object.is(previous.player, health.player) || !Object.is(previous.opponent, health.opponent)) {
-      const confirmedHp = { ...health };
-      async function apply() {
-        if (!live()) return;
-        if (!hits.length) {
-          await updateHp(confirmedHp);
-          return;
-        }
-        for (const [index, { hit, hp, hitSignal }] of hits.entries()) {
-          if (!live()) return;
-          const targetHp = index === hits.length - 1 ? confirmedHp : hp;
-          if (hit.damage > 0) {
-            void Promise.resolve().then(() => showDamage(hit, distance, hitSignal)).catch(() => {});
-          }
-          await updateHp(targetHp);
-          if (hit.damage > 0) await wait(1000, signal);
-        }
+    if (hits.length) hits.at(-1).hp = { ...health };
+    else if (!Object.is(previous.player, health.player) || !Object.is(previous.opponent, health.opponent)) {
+      hits.push({ hp: { ...health } });
+    }
+    return hits;
+  }
+
+  async function showHp({ hit, hp, hitSignal }, distance) {
+    if (hit?.damage > 0) {
+      void Promise.resolve().then(() => showDamage(hit, distance, hitSignal)).catch(() => {});
+    }
+    await updateHp(hp);
+    if (hit?.damage > 0) await wait(1000, signal);
+  }
+
+  function queuePresentation(exchange, feats, distance) {
+    const hpUpdates = recordHits(exchange);
+    if (interrupted) {
+      earlyHp = [];
+      return;
+    }
+    const steps = [];
+    if (exchange.cards && playFeats) {
+      for (const feat of feats ?? []) {
+        if (feat.turn !== exchange.turn || feat.exchangeKey !== root.dataset.exchangeKey || feat.sequence <= lastFeatSequence) continue;
+        lastFeatSequence = feat.sequence;
+        steps.push({ order: feat.presentationOrder, play: () => playFeats(feat) });
       }
-      // A direct hit after the defense closes can follow a feat whose receipt is still held for SC55.
-      const beforeReveal = pending.some(hit => hit.damage > 0 && (hit.nonHostile || exchange.defenceCards));
-      if (waitingForFinalCards && (earlyHp.length || beforeReveal)) {
-        earlyHp.push(apply);
-      } else {
-        const beforeHp = rolled ? diceSettled : Promise.all([tableCloseTask, featInsertion]);
-        hpGate = hpGate.then(() => beforeHp).then(apply);
+    }
+    if (exchange.dice && !rolled) {
+      rolled = true;
+      showDiceReceipt(exchange);
+      steps.push({ order: exchange.dice.presentationOrder, play: () => showDice(exchange.dice) });
+    }
+    // Direct damage can follow a feat whose receipt is still held until the final card reveal.
+    const beforeReveal = hpUpdates.some(({ hit }) => hit?.damage > 0 && (hit.nonHostile || exchange.defenceCards));
+    if (!exchange.cards && !exchange.boundary && (earlyHp.length || beforeReveal)) earlyHp.push(...hpUpdates);
+    else {
+      for (const [index, hp] of [...earlyHp, ...hpUpdates].entries()) {
+        const afterTable = index < earlyHp.length ? undefined : tableCloseTask;
+        steps.push({
+          order: exchange.damage[hp.hitIndex]?.presentationOrder,
+          async play() {
+            await afterTable;
+            if (live() && !interrupted) await showHp(hp, distance);
+          },
+        });
       }
+      earlyHp = [];
+    }
+    // QuestView drains each source command's visual sequence before shifting the next command.
+    const order = step => step.order ?? Number.MAX_SAFE_INTEGER;
+    if (steps.length && root.dataset.presentation === 'settled') root.dataset.presentation = 'settling';
+    for (const step of steps.sort((left, right) => order(left) - order(right))) {
+      presentationTail = presentationTail.then(async () => {
+        await revealTask;
+        if (live() && !interrupted) await step.play();
+      });
     }
   }
 
   async function whenPresented() {
     if (root.dataset.presentation !== 'settled') root.dataset.presentation = 'settling';
-    let queuedHp;
+    let queued, table, exit;
     do {
-      queuedHp = hpGate;
-      await Promise.all([diceSettled, queuedHp, tableCloseTask, featInsertion, cutInExit]);
-    } while (live() && queuedHp !== hpGate);
+      queued = presentationTail;
+      table = tableCloseTask;
+      exit = cutInExit;
+      await Promise.all([queued, table, exit]);
+    } while (live() && (queued !== presentationTail || table !== tableCloseTask || exit !== cutInExit));
     if (!live()) return false;
     root.dataset.presentation = 'settled';
     return true;
@@ -402,14 +422,7 @@ export function createQuestBattleExchange(battle, {
       revealTask = Promise.resolve().then(() => live() && revealCards(exchange.cards));
       tableCloseTask = revealTask.then(() => live() && sweepPlayedCards(exchange.cards)).then(closeBattlePoints);
     }
-    if (exchange.cards && playFeats && state.feats?.used?.length) {
-      featInsertion = revealTask.then(() => live() && playFeats(exchange));
-    }
-    if (exchange.dice && !rolled) {
-      rolled = true;
-      diceSettled = showDice(exchange);
-    }
-    displayHits(exchange, distance);
+    queuePresentation(exchange, state.feats?.used, distance);
     if ((exchange.phase === 'terminal' || exchange.phase === 'complete') && exchange.boundary && !resultFinished) {
       resultFinished = true;
       void settle(exchange);

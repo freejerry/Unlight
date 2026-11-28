@@ -284,6 +284,16 @@ Q819「塔之守護者3」的首格使用原版地形 3703、場地 13 和「聖
 
 Flash 收到 `SC54` 便排入開牌，收到 `SC110` 時排入特寫。新版目前於 `SC55` 最終開牌後插入特寫。隔離回歸暫緩 `SC55`，驗證即使 `SC73` 已到，仍保留 13 HP，放行後按特寫與扣血順序呈現。原版全舞台暫降幀率及特寫期間桌面點數的留場時間仍待對齊。 [Flash 事件入口](../../../app/client/src/net/server/QuestServer.as#L1126) · [原版舞台幀率](../../../app/client/src/view/scene/game/FeatScene.as#L102) · [新版回歸封包](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/native/wire.json)
 
+### 擲骰、技能特寫與傷害的順序
+
+Flash 每次從 `QuestView` 取一個原版命令，等該命令的畫面序列跑完才取下一個。新版保留已確認的 `SC56`、`SC110` 與 `SC73` 順序，逐組交鋒播放。兩邊完成確認後由 `SC55` 放行牌面及待播放技能。技能圖層掛載並播放音效後，傷害可以接續顯示，特寫動畫持續播放。 [原版命令佇列](../../../app/client/src/view/QuestView.as#L906) · [擲骰與點數比較](../../../app/client/src/view/scene/game/DuelTable.as#L723) · [原版特寫插入](../../../app/client/src/view/scene/game/FeatClip.as#L172)
+
+Q817 種子 13 隔離測例使用末戰地形 20133，Ruby 起始敵方 HP 為 `1／1／1`。首回合第二組攻防，`SC56` 提供 16 攻骰、14 防骰。依原版換算後的點數比較顯示 5 劍、3 盾。在新版瀏覽器暫緩並放行真正的 `SC110(false,491)` 後，已收到技能回覆的比較畫面仍保持敵方 HP 1，直到比較退場才掛載「古老之棺」並播放一次 `ulse13`。實際 `SC73` 隨後扣至 0，放行 `SC57/72/58` 後第二欄 #1109 接替，最後由 `SC46` 開放次回合 Move。 [原版 Ruby 測例](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/stock-ruby-q817-feat491-turn1.json) · [新版 3D 擲骰](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/native-q817/06-q817-nonempty-roll-before-original-sc110.png) · [點數比較](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/native-q817/06a-q817-comparison-before-ancient-casket.png) · [古老之棺](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/native-q817/07-q817-ancient-casket-after-nonempty-comparison.png) · [實際畫格與封包](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/native-q817/battle-numbered-wire.json)
+
+Q819 實戰重跑保留 `SC55` 的共同開牌時點，「殘像劍」仍先於己方扣至 7 HP。Q82 實戰重跑核對兩個技能切入、己方在擲骰前受傷歸零，以及次回合換角。離線以同一組原版封包驗證分批及合併到達、素材延遲、畫面中止與 `SC79` 更新。 [Q819 回歸](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/regression-q819/battle-numbered-wire.json) · [Q82 回歸](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/regression-q82/battle-numbered-wire.json)
+
+Q817 正式路線重跑前 3 戰後於末戰第 2 回合驗到零攻骰與「古老之棺」，第 10 回合驗到 Ruby 移除手牌，第 15 回合驗到同卡號接替並由真正的 `SC46` 進入第 16 回合 Move。此次執行器在該階段中斷。 [末戰第 16 回合畫面](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/canonical-q817/10-q817-separate-slots-after-real-turn-ready.png) · [中斷前封包](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/canonical-q817/interrupted-at-turn16-wire.json)
+
 ### 首回合第一組攻防
 
 | 階段 | 原版規格 |

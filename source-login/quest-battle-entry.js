@@ -1889,7 +1889,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands),
         startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
-        playFeats: exchange => featPlayback.play(latest.feats?.used, exchange.turn, key),
+        playFeats: feat => featPlayback.play([feat], feat.turn, key),
         playHit: playQuestHitEffect, getHitSignal: damageScopes.get, playAttackPose: playQuestAttackPose,
         onSettled() {
           if (combatView !== active) return;

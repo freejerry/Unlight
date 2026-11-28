@@ -2918,6 +2918,171 @@ def check_q817_ancient_casket(page, stage, battle, directory, done):
     return {'dice': dice, 'receipt': receipt, 'frame': frame, 'visible': image_proof, 'cue': cue, 'began': began}
 
 
+def check_q817_post_dice(page, stage, battle, directory, source):
+    assert source['slot'] == 1 and source['landId'] == 20133 and source['hp'][1] == [1, 1, 1], source
+    hp = battle.locator('#quest-battle-opponent-hp')
+    tabs = [battle.locator(f'.quest-battle-opponent-tab[data-roster-index="{index}"]') for index in range(3)]
+    for index, (tab, card_id) in enumerate(zip(tabs, (1109, 1109, 20007), strict=True)):
+        expect(tab).to_have_attribute('data-card-id', str(card_id))
+        expect(tab).to_have_attribute('data-active', str(index == 0).lower())
+        expect(tab.locator('[data-reserve-field="hp"]')).to_have_text('1')
+        match_reserve_bounds(tab.locator('img[src$="quest-battle-reserve-tab-base.png"]'), battle, [168 * index, 0, 168, 32])
+    expect(hp).to_have_text('1/17')
+    expect(hp).to_have_attribute('data-roster-index', '0')
+
+    original = source['replies']
+    ko_index = next(index for index, row in enumerate(original) if row['opcode'] == 58)
+    ready_index = next(index for index, row in enumerate(original[ko_index:], ko_index) if row['opcode'] == 46)
+    first_turn = {'replies': original[:ready_index + 1], 'commands': [row for row in source['commands'] if row['turn'] == 1]}
+    (original_dice,) = [row['fields'] for row in first_turn['replies'] if row['opcode'] == 56 and row['fields'][0]]
+    player, attack, defense = original_dice
+    expected_dice = [int(player), list(map(int, attack.split(','))), list(map(int, defense.split(',')))]
+    assert len(expected_dice[1]) == 16 and len(expected_dice[2]) == 14, expected_dice
+    record = {}
+
+    def submit(turn, opcode, done):
+        if opcode != 33:
+            return False
+        assert turn == 1
+        observe_feat_sound(page, associate_skill=True)
+        page.evaluate("""() => {
+          const evidence = window.qaBattleMotion.casketOrder = [];
+          const arena = document.getElementById('quest-map-battle');
+          const observeMount = new MutationObserver(() => {
+            if (!arena.querySelector('.quest-battle-feat[data-activated-skill-id="491"]')) return;
+            window.qaBattleMotion.casketMount = {at: performance.now(),
+              hp: Number(document.getElementById('quest-battle-opponent-hp').dataset.hp),
+              comparisonPresent: Boolean(document.getElementById('quest-battle-dice-symbols'))};
+            observeMount.disconnect();
+          });
+          observeMount.observe(arena, {childList: true});
+          function collect(at) {
+            const shown = node => node && !node.hidden && Number(getComputedStyle(node).opacity) > 0;
+            const roll = Boolean(shown(document.getElementById('quest-battle-dice-roll')));
+            const symbols = document.getElementById('quest-battle-dice-symbols');
+            const comparison = Boolean(shown(symbols) && [...symbols.querySelectorAll('img')].some(shown));
+            const clip = document.querySelector('.quest-battle-feat[data-activated-skill-id="491"][data-side="opponent"]');
+            const image = clip?.querySelector('img');
+            const file = shown(image) && image.complete && image.naturalWidth ? image.src.split('/').at(-1) : null;
+            const gauge = document.getElementById('quest-battle-opponent-hp');
+            const state = {roll, comparison, comparisonPresent: Boolean(symbols), clip: Boolean(clip),
+              file, hp: Number(gauge?.dataset.hp), slot: gauge?.dataset.rosterIndex};
+            const key = JSON.stringify(state);
+            if (evidence.at(-1)?.key !== key) evidence.push({at, key, ...state});
+            if (state.slot === '0') requestAnimationFrame(collect);
+          }
+          requestAnimationFrame(collect);
+        }""")
+        offset = len(qa.read_movement_trace(page)['replies'])
+        clip = battle.locator('.quest-battle-feat[data-activated-skill-id="491"][data-side="opponent"] img:visible')
+        roll = battle.locator('#quest-battle-dice-roll[data-state="rolling"]')
+        qa.hold_movement_reply(page, 33, done.click, before=[110])
+        try:
+            assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 110
+            pending = qa.read_movement_trace(page)['replies'][offset:]
+            (dice,) = [row for row in pending if row[0] == 56]
+            assert dice[2:] == expected_dice and not any(row[0] in (73, 57) for row in pending), pending
+            expect(roll).to_be_visible(timeout=5000)
+            expect(clip).to_have_count(0)
+            expect(hp).to_have_text('1/17')
+            record['rolling'] = snapshot(page, stage, directory, '06-q817-nonempty-roll-before-original-sc110')
+        finally:
+            defer_battle_frames(page, 57)
+
+        try:
+            page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 57', timeout=qa.TIMEOUT)
+            (feat,) = [row for row in qa.read_movement_trace(page)['battleAudit'] if row[:-1] == [110, 7, 0, 491]]
+            assert [row for row in qa.read_movement_trace(page)['replies'][offset:] if row[0] == 73] == [[73, 8, 0, 1, 0]]
+            symbols = page.wait_for_function("""() => {
+              const board = document.getElementById('quest-battle-dice-symbols');
+              if (!board || Number(getComputedStyle(board).opacity) <= 0) return false;
+              const cards = [...board.querySelectorAll('img')].filter(img => !img.hidden && img.complete && img.naturalWidth > 0);
+              const counts = ['player', 'opponent'].map(side => cards.filter(img => img.dataset.side === side).length);
+              const gauge = document.getElementById('quest-battle-opponent-hp');
+              const feat = document.querySelector('.quest-battle-feat[data-activated-skill-id="491"]');
+              return counts[0] === 5 && counts[1] === 3 && !feat && gauge?.dataset.hp === '1' && {at: performance.now(), counts};
+            }""", timeout=6000).json_value()
+            assert feat[-1] <= symbols['at'], (feat, symbols)
+            record['comparison'] = {'symbols': symbols, 'image': snapshot(page, stage, directory, '06a-q817-comparison-before-ancient-casket')}
+            frame = page.wait_for_function("""() => {
+              const img = document.querySelector('.quest-battle-feat[data-activated-skill-id="491"][data-side="opponent"] img');
+              if (!img || img.hidden || !img.complete || !img.naturalWidth) return false;
+              const match = img.src.match(/\\/ancient-casket-(\\d+)\\.png$/);
+              return match && Number(match[1]) >= 12 && Number(match[1]) <= 25 && {file: match[0].slice(1), at: performance.now()};
+            }""", timeout=6000).json_value()
+            record['illustratedFrame'] = frame
+            record['feat'] = snapshot(page, stage, directory, '07-q817-ancient-casket-after-nonempty-comparison')
+            expect(hp).to_have_attribute('data-hp', '0', timeout=3000)
+            expect(hp).to_have_attribute('data-roster-index', '0')
+            expect(tabs[0]).to_have_attribute('data-active', 'true')
+            expect(tabs[1]).to_have_attribute('data-active', 'false')
+            record['fatal'] = snapshot(page, stage, directory, '08-q817-damage-rendered-before-original-sc57')
+        finally:
+            release_battle_frames(page, next_gate=58)
+
+        try:
+            page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 58', timeout=qa.TIMEOUT)
+            expect(hp).to_have_attribute('data-roster-index', '0')
+            expect(battle.locator('button[data-move-command="done"]')).to_be_hidden()
+            record['switchHeld'] = snapshot(page, stage, directory, '09-q817-identical-definition-before-original-sc58')
+        finally:
+            release_battle_frames(page, next_gate=46)
+
+        try:
+            page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 46', timeout=qa.TIMEOUT)
+            expect(battle).to_have_attribute('data-turn', '2')
+            expect(battle).to_have_attribute('data-phase', 'draw')
+            expect(hp).to_have_attribute('data-roster-index', '1')
+            expect(hp).to_have_text('1/17')
+            expect(battle.locator('button[data-move-command="done"]')).to_be_hidden()
+            record['readyHeld'] = snapshot(page, stage, directory, '10-q817-slot1-confirmed-before-original-sc46')
+        finally:
+            release_battle_frames(page)
+
+        expect(battle).to_have_attribute('data-ready-turn', '2', timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-phase', 'move')
+        expect(battle.locator('button[data-move-command="done"]')).to_be_enabled()
+        expect(tabs[1]).to_have_attribute('data-active', 'true')
+        expect(tabs[0]).to_have_attribute('data-active', 'false')
+        expect(tabs[0].locator('[data-reserve-field="hp"]')).to_have_text('')
+        expect(tabs[2].locator('[data-reserve-field="hp"]')).to_have_text('1')
+        page.wait_for_function("""() => {
+          const battle = document.getElementById('quest-map-battle').getBoundingClientRect();
+          return [168, 0, 336].every((x, index) => {
+            const tab = document.querySelector(`.quest-battle-opponent-tab[data-roster-index="${index}"]`);
+            return tab && Math.abs(tab.getBoundingClientRect().x - battle.x - x) < 1;
+          });
+        }""", timeout=qa.TIMEOUT)
+        for index, x in ((0, 168), (1, 0), (2, 336)):
+            plate = 'dead' if index == 0 else 'base'
+            match_reserve_bounds(tabs[index].locator(f'img[src$="quest-battle-reserve-tab-{plate}.png"]'), battle, [x, 0, 168, 32])
+        trace = qa.read_movement_trace(page)
+        assert [row[:-1] for row in trace['battleAudit'] if row[0] in (57, 72, 58)] == [
+            [57, 12, 1, 0, '', ''], [72, 28, 0, 1, 1109, '0,0,0,0,0,0,0,0,'], [58, 2],
+        ], trace['battleAudit']
+        assert [row[0] for row in trace['replies'][offset:] if row[0] in (55, 56, 73, 57, 72, 58, 43, 44, 45, 46)] == [
+            55, 56, 73, 57, 72, 58, 43, 44, 45, 46,
+        ], trace['replies'][offset:]
+        sequence = page.evaluate('window.qaBattleMotion.casketOrder')
+        rolls = [row['at'] for row in sequence if row['roll']]
+        comparisons = [row['at'] for row in sequence if row['comparison']]
+        mount = page.evaluate('window.qaBattleMotion.casketMount')
+        first_frame = next(row for row in sequence if (row['file'] or '').startswith('ancient-casket-'))
+        zero = next(row for row in sequence if row['slot'] == '0' and row['hp'] == 0)
+        page.wait_for_function('() => window.qaStarterSkillPlayback.some(cue => cue.featId === 491 && cue.played)', timeout=qa.TIMEOUT)
+        (cue,) = [cue for cue in page.evaluate('window.qaStarterSkillPlayback') if cue['featId'] == 491]
+        assert min(rolls) < min(comparisons) <= max(comparisons) <= cue['at'] <= zero['at'], sequence
+        assert feat[-1] <= symbols['at'] <= cue['at'] <= first_frame['at'], sequence
+        assert mount['hp'] == 1 and not mount['comparisonPresent'] and mount['at'] <= zero['at'], mount
+        assert all(not row['roll'] and not row['comparisonPresent'] for row in sequence if row['clip']), sequence
+        record.update(orderedPaint=sequence, firstVisibleFrame=first_frame, cue=cue, rawSkill=feat, dice=dice,
+                      final=snapshot(page, stage, directory, '11-q817-same-id-replacement-next-real-move'))
+        return True
+
+    play_q817_rounds(page, battle, first_turn, submit=submit)
+    return record
+
+
 def check_q817_terminal_receipt(page, stage, battle, directory, done, database, avatar_id, quest, deck, source):
     inventory_id = quest[0]
     original = source['afterQuest']
@@ -3099,6 +3264,7 @@ def check_battle(page, args, plan):
     bench_hover = args.case == 'bench-hover'
     right_change = args.case == 'right-reserve-change'
     q817 = args.case in ('q817-opening-hover', 'q817-opponents', 'q817-terminal')
+    post_dice = args.case == 'q817-post-dice'
     foe_afterimage = args.case == 'q819-feat496'
     memory_land = args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover')
     voluntary = args.case in ('voluntary-change', 'bench-hover')
@@ -3109,7 +3275,7 @@ def check_battle(page, args, plan):
     typography = (args.reverse_golden, args.reverse_before, args.reverse_golden_524) if args.reverse_golden else None
     stage, battle, live, errors, avatar_id, quest, deck = enter_battle(
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
-        hold_condition=eased, roster_size=3 if right_change or q817 or foe_afterimage else 2 if two_cards else 1,
+        hold_condition=eased, roster_size=3 if right_change or q817 or post_dice or foe_afterimage else 2 if two_cards else 1,
         memory_land=memory_land)
     assert deck[0][1] == player_card, deck
     if two_cards:
@@ -3132,6 +3298,30 @@ def check_battle(page, args, plan):
             evidence['2-and-6'] = check_draw(page, stage, battle, args.screens)
         if 'openingActions' in plan:
             assert [row[0] for row in evidence['2-and-6']['hand'] if row[2] == 'action'] == plan['openingActions']
+        if post_dice:
+            assert [entry[1] for entry in deck] == plan['decks']['player'] == [30, 10, 40], deck
+            (encounter,) = [packet for packet in qa.read_movement_trace(page)['replies'] if packet[0] == 37]
+            assert encounter[2:] == [-1, 'CPU', '30,10,40', '1109,1109,20007', 2, 0, 0, 0, 16, 16, 21], encounter
+            assert plan['fixtureSlot'] == 1 and plan['canonicalSlot'] == 10 and plan['seeds'] == [13], plan['evidence']
+            expect(battle).to_have_attribute('data-stage', '2')
+            expect(battle).to_have_attribute('data-encounter-key', f'{quest[0]}:1')
+            expect(battle.locator('#quest-battle-player-hp')).to_have_text('13/13')
+            qa.music(page, 'quest-duel', 'bgm010.mp3')
+            draw = evidence['2-and-6']
+            assert draw['deckStart'] == [55, 18, 18] and draw['openingRange'] == 2, draw
+            assert draw['hand'] == [[card, True, 'action'] for card in (13, 12, 14, 3, 35)] + [[464, True, 'event']], draw
+            (source,) = plan['battles']
+            binder = qa.owned_character_cards(args.database, avatar_id)
+            evidence['postDiceFeat'] = check_q817_post_dice(page, stage, battle, args.screens, source)
+            trace = qa.read_movement_trace(page)
+            assert [p[0] for p in trace['sent'] if p[0] in (22, 23, 26, 33, 34, 35)] == [22, 23, 26, 34, 33]
+            assert not any(p[0] in (13, 19, 22, 24, 25, 41) for p in trace['replies'])
+            assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
+            assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
+            assert qa.quest_deck(args.database, avatar_id) == [entry[:3] + (1,) for entry in deck]
+            assert qa.owned_character_cards(args.database, avatar_id) == binder
+            assert not errors, errors
+            return
         if foe_afterimage:
             assert [entry[1] for entry in deck] == plan['decks']['player'] == [30, 10, 40], deck
             assert quest[4] == 0 and quest[6:] == (0, 0, 0), quest
@@ -3342,7 +3532,7 @@ def main():
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover', 'multi-opponent-hover',
                                           'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents',
                                           'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover',
-                                          'q817-terminal'),
+                                          'q817-terminal', 'q817-post-dice'),
                         default='presentation')
     parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, Q970 knockout, Q817 or Q819')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
@@ -3350,7 +3540,7 @@ def main():
     parser.add_argument('--reverse-golden-524', type=Path, help='Optional 780×680 Flash frame with Q970 feat 524 selected')
     args = parser.parse_args()
     if (args.case in ('skill', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
-                      'q819-feat496')) != (args.plan is not None):
+                      'q817-post-dice', 'q819-feat496')) != (args.plan is not None):
         parser.error('An original --plan is required for skill, multi-opponent-knockout, Q817 and Q819 only')
     if args.reverse_golden and args.case not in ('bench-hover', 'multi-opponent-hover'):
         parser.error('--reverse-golden is scoped to bench-hover or multi-opponent-hover')

@@ -330,6 +330,22 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case q817-terminal \
 
 Flash 的勝利、寶箱及通關用獨立單回合測例。隔離資料庫將末戰地形 20133 放到首格，Ruby 初始敵方傷勢設定為 `[16,17,22]`。種子 85 進入原版關卡後，前進、空桌確認，防禦出 #32 下半與 #54 上半，攻擊出 #28、#61 上半。確定實際畫面後依序點 `(657,616)`、`(233,396)`、`(233,308)`、`(735,15)`。本次依實際畫面點擊這四個按鈕，另核對存檔與 Quest 連線關閉。 [單回合牌序與結算](/workspace/shared/unlight-web-port/flash-parity/quest-q817-terminal/stock-ruby-isolated-one-turn-win.json) · [Flash 實機封包](/workspace/shared/unlight-web-port/flash-parity/quest-q817-terminal/original/terminal-ui-wire.json)
 
+### 重跑 Q817 有骰的「古老之棺」
+
+測試包使用隔離 Ruby、固定種子 13、末戰地形 20133 與敵方起始傷勢 `[16,16,21]`。配對的測試目錄把同一地形放在首格，正式地圖資料仍隨正式流程載入。開場前進並空桌確認。防禦依序放 #3 下半、#35 下半、#464 上半，再用 #12、#14 下半攻擊。 [可執行測試包](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/q817-isolated-fixture.tar.gz) · [同一回合牌序與封包](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/stock-ruby-q817-feat491-turn1.json)
+
+在雲端工作區將測試包解壓到新的 `/tmp` 目錄，從該目錄啟動隔離對局。以下預設 4397 及 7970 偏移的測試服務可用。
+
+```bash
+proof_dir=/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order
+case_dir=$(mktemp -d /tmp/unlight-q817-order.XXXXXXXX)
+tar -xzf "$proof_dir/q817-isolated-fixture.tar.gz" -C "$case_dir"
+touch "$case_dir/allow-browser"
+python3 -Bu "$case_dir/battle.py"
+```
+
+測試使用 `q817-post-dice`，保留真實的 `SC55/56/110/73/57/72/58/46`。等 3D 骰子開始後放行技能，確認 2D 點數比較仍顯示 5 劍、3 盾和敵方 HP 1。等比較退場，再比對鏡像特寫、音效、扣血、同卡號換位及次回合 Move。 [預期畫面與驗收紀錄](quest-pve.md#擲骰技能特寫與傷害的順序)
+
 ### 重跑 Q819 的「殘像劍」
 
 備妥 7 AP、暗黑塔旗標 29 和 55 次通關，Deck 1 放 #30、#10、#40。由原版頭目取得流程使用種子 3 得到 Q819，只在測試角色的首戰初始化使用種子 85。核對首格地形 3703、敵人 #1111 與我方 13/13 HP。首回合停留並空桌確認移動，進入防禦後再空桌確認。驗收暫緩真實 `SC110`、再暫緩 `SC55`，核對技能封包和 6 點直接傷害、畫面仍維持原血量。放行後確認原版影格、鏡像、音效，監看角色卡／場上數字依序為 13／13、7／13、7／7，並檢查沒有正常擲骰畫面。 [牌序與封包](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/stock-ruby-q819.json) · [Flash 實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/original-flash/wire.json) · [新版實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/native/wire.json)

@@ -1944,6 +1944,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   const usedFeats = [];
   const unrevealedFeats = [];
   let featSequence = 0;
+  let presentationOrder = 0;
   const catalogRequests = new AbortController();
   const stockEventCards = new Map();
   const loadingEventCards = new Set();
@@ -2447,7 +2448,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const combat = phase === 'moved' && exchange?.playerAttacks != null;
     const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
     if (unrevealedFeats.length >= QUEST_FEAT_HISTORY_LIMIT) throw new SessionError('protocol');
-    unrevealedFeats.push(Object.freeze({ sequence: ++featSequence, player, featId, turn, exchangeKey }));
+    unrevealedFeats.push(Object.freeze({ sequence: ++featSequence, player, featId, turn, exchangeKey,
+      ...(combat ? { presentationOrder: ++presentationOrder } : {}),
+    }));
     // Publish use in source order only once the associated result permits the reveal.
     if (combat ? exchange.cards : phase === 'moved' && result) {
       revealUsedFeats();
@@ -2969,7 +2972,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       case QUEST_BATTLE_DICE_REPLY: {
         const dice = readQuestBattleDiceReply(reply);
         if (dice.playerAttacks !== exchange.playerAttacks) throw new SessionError('protocol');
-        exchange.dice = dice;
+        exchange.dice = onStateChange ? { ...dice, presentationOrder: ++presentationOrder } : dice;
         waitForCombat(null);
         break;
       }
@@ -3072,7 +3075,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         if (phase === 'moved' && exchange && exchange.playerAttacks !== null && exchange.phase !== 'complete') {
           if (reply.command === QUEST_DAMAGE_REPLY) {
             if (exchange.damage.length >= 64) throw new SessionError('protocol');
-            exchange.damage.push({ player: hp.player, damage: hp.value, nonHostile: hp.nonHostile });
+            exchange.damage.push({ player: hp.player, damage: hp.value, nonHostile: hp.nonHostile,
+              ...(onStateChange ? { presentationOrder: ++presentationOrder } : {}),
+            });
           } else if (reply.command === QUEST_HIT_POINT_REPLY) {
             exchange.hitPoints[hp.player ? 'player' : 'opponent'] = hp.value;
           }
@@ -3315,7 +3320,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       dice: current.dice && Object.freeze({
         ...current.dice, attackDice: Object.freeze(current.dice.attackDice.slice()), defenceDice: Object.freeze(current.dice.defenceDice.slice()),
       }),
-      damage: Object.freeze(current.damage.map((hit) => Object.freeze({ ...hit }))),
+      // The ordinal can disclose how many feats were buffered. Publish it with the final reveal.
+      damage: Object.freeze(current.damage.map(({ presentationOrder, ...hit }) => Object.freeze({
+        ...hit, ...(current.cards ? { presentationOrder } : {}),
+      }))),
       hitPoints: Object.freeze({ ...current.hitPoints }),
       duelFinish: current.duelFinish && Object.freeze({ ...current.duelFinish }),
       questFinish: current.questFinish && Object.freeze({ ...current.questFinish }),
