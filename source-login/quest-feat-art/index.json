@@ -2562,6 +2562,256 @@
       "source": "public/image/cutinmon043_02_skl02.swf",
       "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
       "sourceChildStops": {}
+    },
+    "491": {
+      "name": "古老之棺",
+      "framesPerSecond": 24,
+      "frames": [
+        null,
+        null,
+        {
+          "file": "ancient-casket-03.png",
+          "x": 47,
+          "y": 0,
+          "width": 368,
+          "height": 240
+        },
+        {
+          "file": "ancient-casket-04.png",
+          "x": 47,
+          "y": 0,
+          "width": 397,
+          "height": 464
+        },
+        {
+          "file": "ancient-casket-05.png",
+          "x": 47,
+          "y": 0,
+          "width": 422,
+          "height": 661
+        },
+        {
+          "file": "ancient-casket-06.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-07.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-08.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-09.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-10.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-11.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-12.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-13.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-14.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-15.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-16.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-17.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-18.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-19.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-20.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-21.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-22.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-17.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-25.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-21.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-27.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-17.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-30.png",
+          "x": 105,
+          "y": 0,
+          "width": 315,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-31.png",
+          "x": 150,
+          "y": 0,
+          "width": 224,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-32.png",
+          "x": 182,
+          "y": 0,
+          "width": 160,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-33.png",
+          "x": 202,
+          "y": 0,
+          "width": 121,
+          "height": 680
+        },
+        {
+          "file": "ancient-casket-34.png",
+          "x": 208,
+          "y": 0,
+          "width": 109,
+          "height": 680
+        },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "holdLast": false,
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceChildStops": {}
     }
   },
   "provenance": {
@@ -4040,6 +4290,174 @@
       "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
       "sourceFrame": 34,
       "sha256": "21318ea5214a2d0d243e8c5e3273cf6ab4ffffa26478f0c0ce88eb57bdaf45ca"
+    },
+    "ancient-casket-03.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 3,
+      "sha256": "8110df7a47097aa0de94edad2c9ed098d81f9d896a722d333391ef23b6346e7b"
+    },
+    "ancient-casket-04.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 4,
+      "sha256": "bd4736b1003504930e464c716ff596584e4fa5c62ef87c11501ef00b6c26d031"
+    },
+    "ancient-casket-05.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 5,
+      "sha256": "85d3858f645daa60d9a5864d97b39d703339b78ddc5d6f37243bfc4350347b31"
+    },
+    "ancient-casket-06.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 6,
+      "sha256": "959b137c03650d4751cb607dcf8d887d0cb61b25612c9c78c1bf5be0aabd8693"
+    },
+    "ancient-casket-07.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 7,
+      "sha256": "88bb15ed3bd506bde82b5bebef702fe930fe37c731ef3f8487bf94dc6deb044e"
+    },
+    "ancient-casket-08.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 8,
+      "sha256": "0713adca6eee35b872cee31ef5c2441b6980790b5ba614649ac2342847b034fe"
+    },
+    "ancient-casket-09.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 9,
+      "sha256": "28a412e6e8137454a9e72ab983985e1cb7ec1629449992ea944e399c34e0f830"
+    },
+    "ancient-casket-10.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 10,
+      "sha256": "4a61999db20f61f700a196409f61b66c9072afaa05dab9857309fb9095e7f0a2"
+    },
+    "ancient-casket-11.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 11,
+      "sha256": "66a39237191640c72f4596a5d500f0abfa73255465c1006e38122aaafe437833"
+    },
+    "ancient-casket-12.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 12,
+      "sha256": "6f7f8ca68c00dd5fcac840415282ebcd1792cede5a622ddcd9661c308dd3e383"
+    },
+    "ancient-casket-13.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 13,
+      "sha256": "b63a7beefe565b02d1fde306569d4eeee1dcbb81ae8191d47778df3e87f23fb9"
+    },
+    "ancient-casket-14.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 14,
+      "sha256": "66a3b8deb035d76116fa232eef3f652548f531c2cf8a8a004442281ee53fe0ea"
+    },
+    "ancient-casket-15.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 15,
+      "sha256": "f1bda975eb89b46f6cc7a8531c2809a6dea419318a965c980ff704d2909e4de3"
+    },
+    "ancient-casket-16.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 16,
+      "sha256": "f9fc245218ed99b69dd65c5654c490adf743c00c336d4bc2f45459f09fae7f59"
+    },
+    "ancient-casket-17.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 17,
+      "sha256": "2a3b8c6f1c56a33744d0b7402100ae2366e983e42797fd34bed60287db669a7c"
+    },
+    "ancient-casket-18.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 18,
+      "sha256": "75bbd83e37d9c2dac6a69ae531fedc6312c8512f6295e9c21bdeaa7074eec9fd"
+    },
+    "ancient-casket-19.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 19,
+      "sha256": "5b6c0e67abda78ca91df74c71093c430e60e970845b03ec65af2cb738bf2043c"
+    },
+    "ancient-casket-20.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 20,
+      "sha256": "86f91aa29fc1494e9d56c9bb97118da9e20a49075f15fa2b3023ceb56ef1d1cb"
+    },
+    "ancient-casket-21.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 21,
+      "sha256": "181e51385b1399d24ff75972f8baa59e15ef1d035c1c60c88e3798f15c53b170"
+    },
+    "ancient-casket-22.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 22,
+      "sha256": "eb7e21ea6bf9ee80201bb4d229aab453e8c4dee75064a3d8b2c7cdf65eefdebb"
+    },
+    "ancient-casket-24.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 24,
+      "sha256": "e5da88130dcb2e68e3ad74f0bc0e480b0053be02258cf4031909568ec9d62079"
+    },
+    "ancient-casket-25.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 25,
+      "sha256": "73324146c369e4014e0c16f6c2c4dc81478bfae13d6d67040d4710a160020ea4"
+    },
+    "ancient-casket-27.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 27,
+      "sha256": "aa2cccef6013deebf50ec7f6ba4b02acb4ea9d943d2665ec1a59cc87d51954dd"
+    },
+    "ancient-casket-30.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 30,
+      "sha256": "07485a0cd5a123707a348016da85dc610b1d0da97351817b860ce9676f0eb530"
+    },
+    "ancient-casket-31.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 31,
+      "sha256": "1d92a6a66e5bbb93720f55a43570523cfd7be1b56e85a130b4857531c38010b0"
+    },
+    "ancient-casket-32.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 32,
+      "sha256": "67eb7f618a51cb4af1dc98e9bc92fcca93e1e40324e046ba525c4a406faabea2"
+    },
+    "ancient-casket-33.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 33,
+      "sha256": "b806dbc35fd315ec1ebdd272c22e9225588a4429dc3a9af6f71e14323f3b50ca"
+    },
+    "ancient-casket-34.png": {
+      "source": "public/image/cutinmon043_00_skl00.swf",
+      "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+      "sourceFrame": 34,
+      "sha256": "6955c86c12a622f370e24f45efdf0bc5e7098caee6964ad3223eef289da3e354"
     }
   }
 }

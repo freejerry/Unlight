@@ -100,14 +100,7 @@ export async function sweepQuestTableCards(hands, reveal, { signal, isCurrent, a
     const hidden = table.hidden;
     if (retained && spent.length) table.hidden = false;
     await Promise.all(spent.map(async (card, index) => {
-      const x = 40 - Number.parseFloat(card.style.left);
-      const y = 105 - Number.parseFloat(card.style.top);
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && Number.isFinite(x) && Number.isFinite(y)) {
-        const stagger = (index + 1) * 40;
-        card.dataset.sweep = 'discard';
-        void wait(stagger * .7, signal).then(() => { if (live()) playQuestBattleEffect('deal', signal); });
-        await animate(card, [{ translate: '0 0' }, { translate: `${x}px ${y}px` }], moveMs, signal, stagger / 1.7, sweepEase);
-      } else if (live()) playQuestBattleEffect('deal', signal);
+      await throwQuestCard(card, index, { signal, live, animate, wait });
       if (live()) card.remove();
     }));
     if (live()) {
@@ -117,6 +110,20 @@ export async function sweepQuestTableCards(hands, reveal, { signal, isCurrent, a
   }
 
   if (live()) hands.opponentTable.setAttribute('aria-label', `對手已放置 ${hands.opponentTable.children.length} 張牌`);
+}
+
+function throwQuestCard(card, index, { signal, live, animate, wait }) {
+  card.dataset.sweep = 'discard';
+  const x = 40 - Number.parseFloat(card.style.left);
+  const y = 105 - Number.parseFloat(card.style.top);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !Number.isFinite(x) || !Number.isFinite(y)) {
+    if (live()) playQuestBattleEffect('deal', signal);
+    return;
+  }
+  // BaseHand.getWipeACThread staggers the throw by the source slot before the deck-bound tween.
+  const stagger = (index + 1) * 40;
+  void wait(stagger * .7, signal).then(() => { if (live()) playQuestBattleEffect('deal', signal); });
+  return animate(card, [{ translate: '0 0' }, { translate: `${x}px ${y}px` }], moveMs, signal, stagger / 1.7, sweepEase);
 }
 
 export function createCoveredOpponentCards(hands, signal) {
@@ -199,9 +206,14 @@ export function createCoveredOpponentCards(hands, signal) {
   };
 }
 
-export function createQuestBattleMove({ battle, scene, encounterKey, hud, hands, controls, combatControls, status, multi, signal, isCurrent }) {
+export function createQuestBattleMove({
+  battle, scene, encounterKey, hud, hands, controls, combatControls, status, multi, signal, isCurrent, animate, wait,
+}) {
   const cards = new Map();
   const buttons = new Map();
+  const discardAnimations = new Set();
+  let discardLayer;
+  let lastDiscard = 0;
   let definitions = new Map();
   let cardArt;
   let snapshot;
@@ -434,9 +446,44 @@ export function createQuestBattleMove({ battle, scene, encounterKey, hud, hands,
     }
   }
 
+  function discardHandCards(discards) {
+    if (!drawn || (!combat && !moveEnabled)) return;
+    for (const { sequence, id, turn: receiptTurn, exchangeKey: receiptExchange } of discards ?? []) {
+      if (sequence <= lastDiscard || receiptTurn !== turn || receiptExchange !== (combat ? exchangeKey : null)) continue;
+      lastDiscard = sequence;
+      const card = cards.get(id);
+      if (!card) continue;
+      const { node, primary, rotate } = card;
+      const index = Array.from(hands.player.children).indexOf(node);
+      if (index === -1) continue;
+      if (!discardLayer) {
+        discardLayer = document.createElement('ol');
+        discardLayer.id = 'quest-battle-hand-discards';
+        discardLayer.setAttribute('aria-hidden', 'true');
+        discardLayer.inert = true;
+        hands.root.append(discardLayer);
+      }
+      if (node.contains(document.activeElement)) status.focus({ preventScroll: true });
+      primary.disabled = true;
+      rotate.disabled = true;
+      rotate.hidden = true;
+      node.dataset.playable = 'false';
+      node.dataset.handDiscardSequence = String(sequence);
+      discardLayer.append(node);
+      hands.player.dataset.count = String(hands.player.children.length);
+      cards.delete(id);
+      const removal = Promise.resolve(throwQuestCard(node, index, { signal, live, animate, wait })).finally(() => {
+        node.remove();
+        discardAnimations.delete(removal);
+      });
+      discardAnimations.add(removal);
+    }
+  }
+
   function update(result) {
     if (!result || !live()) return;
     snapshot = result;
+    discardHandCards(result.handDiscards);
     const entries = result.hand;
     const table = combat ? result.exchange?.battleTable : result.moveTable;
     const currentMove = moveEnabled && (result.ready?.turn ?? turn) === turn && ['move', 'committing', 'settling'].includes(result.phase);
@@ -487,6 +534,7 @@ export function createQuestBattleMove({ battle, scene, encounterKey, hud, hands,
   return {
     update,
     installCardArt,
+    discardsSettled() { return Promise.all([...discardAnimations]); },
     beginCombat(key = snapshot?.exchange?.key ?? `${snapshot?.exchange?.turn}:${snapshot?.exchange?.index}`) {
       if (!live() || (combat && key === exchangeKey)) return;
       combat = true;

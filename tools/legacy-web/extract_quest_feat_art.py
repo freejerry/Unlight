@@ -42,6 +42,11 @@ FEATS = {
         "sha256": "10a5507d407ce002f37120e944495cefc7c1c6b6081aebc71aeeb2eafb731131",
         "frames": 56, "childStops": {},
     },
+    "ancient-casket": {
+        "ids": [491], "name": "古老之棺", "file": "public/image/cutinmon043_00_skl00.swf",
+        "sha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
+        "frames": 48, "childStops": {},
+    },
     "afterimage": {
         "ids": [496], "name": "殘像劍", "file": "public/image/cutinmon043_02_skl02.swf",
         "sha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",

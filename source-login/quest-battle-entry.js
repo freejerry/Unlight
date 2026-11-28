@@ -1536,7 +1536,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
     roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
   const move = createQuestBattleMove({ battle, scene, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
-    multi: encounter.duel.multi, signal, isCurrent });
+    multi: encounter.duel.multi, signal, isCurrent, animate, wait });
   const changeView = createQuestBattleChange(battle, { scene, encounterKey: encounter.key, signal, isCurrent, assets: hud, definitions,
     inspect(parent, row, cardSignal, elementId) {
       const definition = definitions.get(row.cardId);
@@ -1812,7 +1812,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       await updateHp(healed);
       if (signal.aborted || !isCurrent()) return;
     }
-    await covered.settled();
+    await Promise.all([covered.settled(), move.discardsSettled()]);
     if (signal.aborted || !isCurrent()) return;
     hands.opponentTable.hidden = false;
     await Promise.all([revealMoveCards(hands, result, signal), featPlayback.play(latest.feats?.used, visibleTurn, null)]);
@@ -1905,7 +1905,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           covered.draw(currentKey === key ? latest.opponentHandCount : null, count);
         },
         revealCards: async reveal => {
-          await covered.settled();
+          await Promise.all([covered.settled(), move.discardsSettled()]);
           if (signal.aborted || combatView !== active || !isCurrent()) return;
           hands.opponentTable.hidden = false;
           const spent = new Set(reveal.playerCards.map(({ id }) => id));

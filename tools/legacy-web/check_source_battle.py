@@ -52,12 +52,12 @@ def observe_battle_receipts(page, origin):
       export function readReply(body) {
         const reply = read(body);
         const trace = window.qaQuestWire?.receiving;
-        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,83,107,108,109,110,115,120].includes(reply.command)) return reply;
+        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,83,85,107,108,109,110,115,120].includes(reply.command)) return reply;
         captured.add(body);
         const audit = read(body);
         const values = reply.command === 40 && body.byteLength === 7 ? [audit.byte(), audit.byte(), audit.byte()]
           : [107,108].includes(reply.command) && body.byteLength === 6 ? [audit.int()]
-          : [83,110,115].includes(reply.command) && body.byteLength === 7 ? [audit.byte(), audit.int()]
+          : [83,85,110,115].includes(reply.command) && body.byteLength === 7 ? [audit.byte(), audit.int()]
           : reply.command === 109 && body.byteLength === 19 ? [audit.byte(), audit.int(), audit.int(), audit.int(), audit.int()]
           : reply.command === 120 && body.byteLength >= 15 ? [audit.byte(), audit.int(), audit.int(), audit.string(4096, true)]
           : reply.command === 72 && body.byteLength >= 12 ? [audit.byte(), audit.byte(), audit.int(), audit.string(4096, true)]
@@ -2469,19 +2469,18 @@ def check_foe_knockout(page, stage, battle, directory, plan):
     raise AssertionError('The original Q970 plan did not end at a combat commit')
 
 
-def play_q817_prefix_battle(page, stage, battle, directory, source, quest, database, avatar_id, deck, progress):
-    slot = source['slot']
+def play_q817_rounds(page, battle, source, *, before_turn=None, submit=None):
     commands = [packet for packet in source['commands'] if packet['opcode'] in (23, 24, 26, 28, 30, 33, 34)]
     move_replies = [packet['fields'][:2] for packet in source['replies'] if packet['opcode'] == 48]
     move_done = battle.locator('button[data-move-command="done"]')
     combat_done = battle.locator('button[data-combat-command="done"]')
-    trace = qa.read_movement_trace(page)
-    offset = max(i for i, packet in enumerate(trace['replies']) if packet == [128, 3, slot])
     before = sent_quest_actions(page)
     for turn, group in groupby(commands, key=lambda packet: packet['turn']):
         rows = list(group)
         expect(battle).to_have_attribute('data-ready-turn', str(turn), timeout=qa.TIMEOUT)
         expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
+        if before_turn:
+            before_turn(turn)
         assert rows[0]['opcode'] == 23, rows
         commit = next(i for i, row in enumerate(rows) if row['opcode'] == 26)
         assert all(row['opcode'] == 24 for row in rows[1:commit]), rows
@@ -2502,22 +2501,31 @@ def play_q817_prefix_battle(page, stage, battle, directory, source, quest, datab
             expect(battle).to_have_attribute('data-exchange-phase', 'attack' if attack else 'defense', timeout=qa.TIMEOUT)
             assert all(card['opcode'] == (28 if attack else 30) for card in cards), cards
             place_gregor_cards(page, battle, [(card['fields'][0], bool(card['fields'][2])) for card in cards], attack=attack)
-            combat_done.click()
+            if submit is None or not submit(turn, opcode, combat_done):
+                combat_done.click()
             cards = []
         assert not cards, cards
+    filtered = [23, 24, 26, 28, 30, 33, 34, 35]
+    assert [opcode for opcode, _ in sent_quest_actions(page)[len(before):] if opcode in filtered] == [row['opcode'] for row in commands]
 
+
+def play_q817_prefix_battle(page, stage, battle, directory, source, quest, database, avatar_id, deck, progress):
+    slot = source['slot']
+    replies = qa.read_movement_trace(page)['replies']
+    offset = max(i for i, packet in enumerate(replies) if packet == [128, 3, slot])
+    play_q817_rounds(page, battle, source)
     ok = battle.locator('#quest-battle-result-ok')
     expect(ok).to_be_enabled(timeout=30000)
     expect(battle).to_have_attribute('data-outcome-state', 'land-cleared')
     expect(battle.locator('#quest-battle-result')).to_have_attribute('data-result', '0')
     actual = qa.read_movement_trace(page)['replies'][offset:]
-    filtered = [23, 24, 26, 28, 30, 33, 34, 35]
     sent = sent_quest_actions(page)
-    assert [opcode for opcode, _ in sent[len(before):] if opcode in filtered] == [row['opcode'] for row in commands]
     (win,) = [packet for packet in actual if packet[0] == 41]
     assert win[2] == 0 and win[-1] == 0, win
     assert [packet for packet in actual if packet[0] == 19] == [[19, 10, quest[0], progress]], actual
     (injury,) = [packet[4:] for packet in actual if packet[:4] == [20, 7, 1, 2]]
+    settlement = actual[actual.index(win):]
+    assert settlement.index([20, 7, 1, 2, *injury]) < settlement.index([3, 2]), settlement
     assert qa.quest_inventory(database, avatar_id) == [quest[:2] + (2, quest[3], progress, 1, *injury)]
     assert qa.quest_deck(database, avatar_id) == [entry[:3] + (1,) for entry in deck]
     confirm = snapshot(page, stage, directory, f'04-q817-slot-{slot:02d}-verified-win')
@@ -2526,6 +2534,7 @@ def play_q817_prefix_battle(page, stage, battle, directory, source, quest, datab
     expect(page.locator('#quest-map-view')).to_have_attribute('data-adventure-state', 'between-lands', timeout=qa.TIMEOUT)
     expect(page.locator('#quest-map-detail')).to_have_attribute('data-progress', str(progress))
     assert sent_quest_actions(page) == sent
+    print(f'Q817 slot {slot} won and confirmed on the same Quest peer (progress {progress}).', flush=True)
     return {'progress': progress, 'injury': injury, 'result': confirm}
 
 
@@ -2597,12 +2606,15 @@ def check_q817_final(page, stage, battle, directory, plan, database, avatar_id, 
     assert [p[0] for p in replies if p[0] in (128, 37, 40, 43, 44, 45, 46)] == [128, 37, 40, 43, 44, 45, 46], replies
     (encounter,) = [p for p in replies if p[0] == 37]
     (start,) = [p for p in replies if p[0] == 40]
-    (original_start,) = [p['fields'] for p in parts[-1]['replies'] if p['opcode'] == 40]
+    original_replies = parts[-1]['replies']
+    original_ready = next(index for index, packet in enumerate(original_replies) if packet['opcode'] == 46)
+    original_opening = original_replies[:original_ready + 1]
+    (original_start,) = [p['fields'] for p in original_opening if p['opcode'] == 40]
     assert encounter[2:] == [-1, 'CPU', '30,10,40', '1109,1109,20007', 2, *prefix[-1]['injury'], 0, 0, 0], encounter
     assert start == [40, 7, *original_start], (start, original_start)
     for code in (44, 45):
         (native,) = [p[2:] for p in replies if p[0] == code]
-        ((cards, mask, foe_count),) = [p['fields'] for p in parts[-1]['replies'] if p['opcode'] == code]
+        ((cards, mask, foe_count),) = [p['fields'] for p in original_opening if p['opcode'] == code]
         assert native == [[int(card) for card in cards.split(',') if card], mask, foe_count], native
     assert trace['readySends'] == [['settled', 'complete']] * 4 and not trace['overlaps']
     assert trace['actions'] == [[13, quest[0], 1], *[[16, quest[0], 1, slot] for slot in slots]], trace['actions']
@@ -2637,11 +2649,13 @@ def check_q817_final(page, stage, battle, directory, plan, database, avatar_id, 
             'inspectionReplyCodes': [reply[0] for reply in inspection_replies]}
 
 
-def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, combat_done):
-    hp = battle.locator('#quest-battle-opponent-hp[data-card-id="1124"]')
+def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, combat_done, *,
+                          foe=1124, restored_hp=15, right_foe=None, reply_offset=0, audit_offset=0, prefix='09-q970'):
+    hp = battle.locator(f'#quest-battle-opponent-hp[data-card-id="{foe}"]')
     move_done = battle.locator('button[data-move-command="done"]')
     picker = battle.locator('#quest-battle-character-change')
-    tabs = [battle.locator(f'.quest-battle-opponent-tab[data-roster-index="{index}"][data-card-id="1124"]') for index in (0, 1)]
+    tabs = [battle.locator(f'.quest-battle-opponent-tab[data-roster-index="{index}"][data-card-id="{foe}"]') for index in (0, 1)]
+    right = battle.locator(f'.quest-battle-opponent-tab[data-roster-index="2"][data-card-id="{right_foe}"]') if right_foe else None
     dead_plate = tabs[0].locator('img[src$="quest-battle-reserve-tab-dead.png"]')
     next_plate = tabs[1].locator('img[src$="quest-battle-reserve-tab-base.png"]')
     old_trigger = tabs[0].locator('#quest-battle-opponent-trigger-0')
@@ -2652,7 +2666,7 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
     source_draw = [row['fields'] for row in plan['replies'] if row['opcode'] in (44, 45)][-2:]
     expected = [[row['opcode'], *row['fields']] for row in source_switch]
     assert [row[0] for row in expected] == [57, 72, 58] and expected[0][1:3] == [True, False], expected
-    assert expected[1][1:4] == [False, 1, 1124], expected
+    assert expected[1][1:4] == [False, 1, foe], expected
 
     def visible_slot(index, health):
         expect(hp).to_have_attribute('data-roster-index', str(index), timeout=qa.TIMEOUT)
@@ -2660,11 +2674,15 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
         expect(tabs[index]).to_have_attribute('data-active', 'true')
         expect(tabs[1 - index]).to_have_attribute('data-active', 'false')
         expect(tabs[0].locator('[data-reserve-field="hp"]')).to_have_text('')
-        expect(tabs[1].locator('[data-reserve-field="hp"]')).to_have_text('15')
+        expect(tabs[1].locator('[data-reserve-field="hp"]')).to_have_text(str(restored_hp))
+        if right:
+            expect(right).to_have_attribute('data-active', 'false')
+            expect(right.locator('[data-reserve-field="hp"]')).to_have_text('22')
         expect(picker.locator('[data-character-change-card], button:not(:disabled)')).to_have_count(0)
 
     def received():
-        return [[row[0], *row[2:-1]] for row in qa.read_movement_trace(page)['battleAudit'] if row[0] in (57, 72, 58)]
+        audit = qa.read_movement_trace(page)['battleAudit'][audit_offset:]
+        return [[row[0], *row[2:-1]] for row in audit if row[0] in (57, 72, 58)]
 
     def align_stage():
         stage.evaluate("""stage => {
@@ -2725,7 +2743,7 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
     try:
         assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 57
         assert received() == []
-        replies = qa.read_movement_trace(page)['replies']
+        replies = qa.read_movement_trace(page)['replies'][reply_offset:]
         assert [row[2:] for row in replies if row[0] == 73] == source_damage, replies
         assert max(i for i, row in enumerate(replies) if row[0] == 56) < max(i for i, row in enumerate(replies) if row[0] == 73)
         visible_slot(0, 0)
@@ -2736,7 +2754,7 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
         expect(old_card).to_have_attribute('data-face', 'back')
         expect(old_card).to_have_css('filter', 'none')
         expect(old_card).not_to_have_attribute('data-defeated', 'true')
-        fatal = snapshot(page, stage, directory, '09-q970-fatal-hp-before-original-sc57')
+        fatal = snapshot(page, stage, directory, f'{prefix}-fatal-hp-before-original-sc57')
     finally:
         defer_battle_frames(page, 72)
 
@@ -2749,7 +2767,7 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
         expect(old_card).to_have_attribute('data-face', 'back')
         expect(picker).to_have_attribute('data-kind', 'defeated')
         expect(picker.locator('#quest-battle-change-done')).to_be_disabled()
-        dimmed = snapshot(page, stage, directory, '09-q970-fallen-face-dims-before-original-sc72')
+        dimmed = snapshot(page, stage, directory, f'{prefix}-fallen-face-dims-before-original-sc72')
     finally:
         release_battle_frames(page, next_gate=58)
 
@@ -2758,7 +2776,7 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
         assert received() == expected[:2]
         visible_slot(0, 0)
         expect(move_done).to_be_hidden()
-        waiting = snapshot(page, stage, directory, '09-q970-old-slot-awaiting-original-sc58')
+        waiting = snapshot(page, stage, directory, f'{prefix}-old-slot-awaiting-original-sc58')
         page.mouse.move(*probe('leave-tab-before-sc58', battle, 400, 210)['point'])
         expect(old_trigger).to_have_attribute('aria-expanded', 'false')
     finally:
@@ -2767,7 +2785,7 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
     try:
         page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 46', timeout=qa.TIMEOUT)
         assert received() == expected
-        visible_slot(1, 15)
+        visible_slot(1, restored_hp)
         expect(battle).to_have_attribute('data-turn', str(turn + 1), timeout=qa.TIMEOUT)
         expect(battle).to_have_attribute('data-phase', 'draw', timeout=qa.TIMEOUT)
         expect(battle).to_have_attribute('data-draw-state', 'awaiting-cards')
@@ -2776,7 +2794,9 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
         expect(move_done).to_be_hidden()
         match_reserve_bounds(next_plate, battle, [0, 0, 168, 32])
         match_reserve_bounds(dead_plate, battle, [168, 0, 168, 32])
-        changed = snapshot(page, stage, directory, '09-q970-confirmed-slot1-awaiting-original-sc46')
+        if right:
+            match_reserve_bounds(right.locator('img[src$="quest-battle-reserve-tab-base.png"]'), battle, [336, 0, 168, 32])
+        changed = snapshot(page, stage, directory, f'{prefix}-confirmed-slot1-awaiting-original-sc46')
     finally:
         release_battle_frames(page)
 
@@ -2784,8 +2804,8 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
     expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
     expect(move_done).to_be_visible()
     expect(move_done).to_be_enabled()
-    visible_slot(1, 15)
-    replies = qa.read_movement_trace(page)['replies']
+    visible_slot(1, restored_hp)
+    replies = qa.read_movement_trace(page)['replies'][reply_offset:]
     expected_draw = [[list(map(int, fields[0].split(','))) if fields[0] else [], *fields[1:]] for fields in source_draw]
     assert [row[2:] for row in replies if row[0] in (44, 45)][-2:] == expected_draw
     assert not any(row[0] == 41 for row in replies)
@@ -2800,9 +2820,274 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
     expect(next_card).to_have_attribute('data-face', 'front')
     expect(next_card).to_have_js_property('inert', True)
     assert sent_quest_actions(page) == sent
-    confirmed = snapshot(page, stage, directory, '09-q970-separate-slots-after-real-turn-ready')
+    confirmed = snapshot(page, stage, directory, f'{prefix}-separate-slots-after-real-turn-ready')
     return {'fatalHp': fatal, 'dimmedFace': dimmed, 'pendingClose': waiting, 'pendingReady': changed,
             'confirmed': confirmed, 'receipts': received(), 'draw': expected_draw}
+
+
+def observe_q817_discards(page):
+    page.evaluate("""() => {
+      const arena = document.getElementById('quest-map-battle');
+      const hand = document.getElementById('quest-battle-player-hand');
+      const raw = window.qaQuestWire.sockets.at(-1).battleAudit;
+      const start = raw.length;
+      const checks = window.qaQ817Discards = [];
+      const readHand = () => Array.from(hand.querySelectorAll('.quest-battle-hand-card'));
+      const ids = cards => cards.map(card => Number(card.dataset.cardId));
+      let previous = readHand();
+      const observer = new MutationObserver(() => {
+        const nodes = readHand();
+        const current = ids(nodes);
+        const before = ids(previous);
+        for (const [command, size, own, cardId, at] of raw.slice(start)) {
+          if (command !== 85 || size !== 7 || own !== 1 || checks.some(row => row.receivedAt === at)) continue;
+          if (before.includes(cardId) && !current.includes(cardId)) {
+            const row = {turn: Number(arena.dataset.turn), cardId, receivedAt: at, shownAt: performance.now(),
+              before, after: current};
+            checks.push(row);
+            if (row.turn === 10) {
+              const layer = document.getElementById('quest-battle-hand-discards');
+              const card = layer?.querySelector('[data-card-id="62"][data-hand-discard-sequence="1"][data-sweep="discard"]');
+              const tween = card?.getAnimations().map(animation => animation.effect)
+                .find(effect => effect.getKeyframes().some(frame => frame.translate));
+              if (card && tween) {
+                const origin = [parseFloat(card.style.left), parseFloat(card.style.top)];
+                const translation = tween.getKeyframes().at(-1).translate.split(' ').map(value => parseFloat(value));
+                const {duration, delay} = tween.getTiming();
+                const flight = row.flight = {origin, target: origin.map((value, index) => value + translation[index]),
+                  duration, delay, sameNode: previous[before.indexOf(cardId)] === card,
+                  inert: layer.inert && layer.getAttribute('aria-hidden') === 'true', samples: []};
+                function sample(now) {
+                  if (!card.isConnected) { flight.removedAt = now; return; }
+                  const field = arena.getBoundingClientRect();
+                  const rect = card.getBoundingClientRect();
+                  flight.samples.push([rect.x + rect.width / 2 - field.x, rect.y + rect.height / 2 - field.y]);
+                  requestAnimationFrame(sample);
+                }
+                requestAnimationFrame(sample);
+              }
+            }
+          }
+        }
+        previous = nodes;
+        if (checks.length === 3) observer.disconnect();
+      });
+      observer.observe(hand, {childList: true, subtree: true});
+    }""")
+
+
+def check_q817_ancient_casket(page, stage, battle, directory, done):
+    manifest = page.request.get(urljoin(page.url, '/source-login/quest-feat-art/index.json'))
+    assert manifest.ok
+    original = manifest.json()['feats']['491']
+    assert original['framesPerSecond'] == 24
+    files = {frame['file'] for frame in original['frames'] if frame}
+    observe_feat_sound(page, associate_skill=True)
+    began = page.evaluate('performance.now()')
+    initial = qa.read_movement_trace(page)
+    offset = len(initial['replies'])
+    audit_offset = len(initial['battleAudit'])
+    clip = battle.locator('.quest-battle-feat[data-side="opponent"][data-activated-skill-id="491"]')
+    qa.hold_movement_reply(page, 33, done.click, before=[110])
+    try:
+        assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 110
+        pending = qa.read_movement_trace(page)
+        (dice,) = [p for p in pending['replies'][offset:] if p[0] == 56]
+        assert dice[2:] == [1, [], [4, 5, 0, 3, 5, 3, 5, 2, 4, 3]], dice
+        assert [p[0] for p in pending['battleAudit'][audit_offset:] if p[0] in (54, 55, 56, 110)] == [54, 55, 56]
+        expect(clip).to_have_count(0)
+        expect(battle.locator('#quest-battle-dice-roll')).to_have_count(0)
+        assert page.evaluate('window.qaStarterSkillPlayback') == []
+    finally:
+        qa.release_movement_reply(page)
+
+    assert page.evaluate("matchMedia('(prefers-reduced-motion: no-preference)').matches")
+    image = clip.locator('img:visible')
+    expect(image).to_be_visible(timeout=qa.TIMEOUT)
+    frame = image.evaluate("""img => ({file: img.src.split('/').at(-1), decoded: img.complete && img.naturalWidth > 0,
+      transform: getComputedStyle(img).transform})""")
+    assert frame['decoded'] and frame['file'] in files, frame
+    assert frame['transform'] == 'matrix(-1, 0, 0, 1, 0, 0)', frame
+    image_proof = snapshot(page, stage, directory, '09-q817-turn02-original-ancient-casket-cut-in')
+    page.wait_for_function('() => window.qaStarterSkillPlayback.some(cue => cue.featId === 491 && cue.played)', timeout=qa.TIMEOUT)
+    (cue,) = [cue for cue in page.evaluate('window.qaStarterSkillPlayback') if cue['featId'] == 491]
+    tail = qa.read_movement_trace(page)['battleAudit'][audit_offset:]
+    assert [p[0] for p in tail if p[0] in (54, 55, 56, 110)] == [54, 55, 56, 110], tail
+    (receipt,) = [p for p in tail if p[0] == 110]
+    assert receipt[:-1] == [110, 7, 0, 491] and receipt[-1] <= cue['at'], (receipt, cue)
+    return {'dice': dice, 'receipt': receipt, 'frame': frame, 'visible': image_proof, 'cue': cue, 'began': began}
+
+
+def check_q817_terminal_receipt(page, stage, battle, directory, done, database, avatar_id, quest, deck, source):
+    inventory_id = quest[0]
+    original = source['afterQuest']
+    progress = original['progress']
+    avatar_flag, clear_count, _ = original['avatar']
+    result = battle.locator('#quest-battle-result')
+    result_ok = result.locator('#quest-battle-result-ok')
+    treasure = page.locator('#quest-map-treasure')
+    clear = page.locator('#quest-map-settlement')
+    back = page.locator('#quest-map-back')
+    before_cards = qa.owned_character_cards(database, avatar_id)
+    offset = len(qa.read_movement_trace(page)['replies'])
+
+    def blocked_result():
+        expect(battle).to_have_attribute('data-outcome-state', 'awaiting-settlement', timeout=4000)
+        expect(result_ok.and_(battle.locator('button:visible:not(:disabled)'))).to_have_count(0)
+        expect(treasure).to_have_count(0)
+        expect(clear).to_have_count(0)
+        expect(back).to_be_hidden()
+
+    qa.hold_movement_reply(page, 34, done.click, before=[25])
+    try:
+        assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 25
+        pending = qa.read_movement_trace(page)['replies'][offset:]
+        (win,) = [p for p in pending if p[0] == 41]
+        (source_win,) = [p['fields'] for p in source['replies'] if p['opcode'] == 41]
+        assert win == [41, 32, *source_win] and win[2] == 0, win
+        (award,) = [p for p in pending if p[0] == 13]
+        _, _, physical, card = award
+        assert card == 1109 and physical > 0 and (physical, card) not in before_cards
+        assert [p for p in pending if p[0] == 19] == [[19, 10, inventory_id, progress]]
+        assert not any(p[0] in (22, 24, 25, 26, 28, 57, 72, 73) for p in pending), pending
+        assert [p[0] for p in pending if p[0] in (41, 19, 13)] == [41, 19, 13], pending
+        blocked_result()
+        waiting = snapshot(page, stage, directory, '13-q817-terminal-award-before-original-sc25')
+    finally:
+        defer_battle_frames(page, 24)
+
+    try:
+        page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 24', timeout=qa.TIMEOUT)
+        pending = qa.read_movement_trace(page)['replies'][offset:]
+        settlement = [p for p in pending if p[0] in (25, 20, 28, 26, 22, 24)]
+        assert settlement == [[25, 11, 1, 1, card], [20, 7, 1, 2, 0, 0, 0], [20, 7, 1, 2, 0, 0, 0],
+                              [28, 6, clear_count], [26, 6, avatar_flag], [22, 6, inventory_id]], settlement
+        blocked_result()
+        expect(battle.locator('#quest-battle-player-hp')).to_have_text('13/13')
+        expect(battle.locator('#quest-battle-opponent-hp')).to_have_text('17/17')
+        assert qa.owned_character_cards(database, avatar_id) == before_cards | {(physical, card)}
+        archive_pending = snapshot(page, stage, directory, '14-q817-terminal-chest-proof-before-original-sc24')
+    finally:
+        release_battle_frames(page)
+
+    expect(battle).to_have_attribute('data-outcome-state', 'settled', timeout=qa.TIMEOUT)
+    expect(result_ok).to_be_enabled(timeout=30000)
+    expect(result_ok).to_have_attribute('data-confirmation', 'return')
+    expect(result).to_have_attribute('data-result', '0')
+    expect(treasure).to_have_count(0)
+    trace = qa.read_movement_trace(page)
+    replies = trace['replies'][offset:]
+    assert [p for p in replies if p[0] == 24] == [[24, 7, 0, inventory_id]], replies
+    assert qa.query(database, """
+        SELECT quest_id, avatar_id, before_avatar_id, status, progress, deck_index, hp0, hp1, hp2
+        FROM avatar_quest_inventories WHERE id = ?
+    """, inventory_id) == [(817, 0, avatar_id, original['inventory'], progress, 1, 0, 0, 0)]
+    assert qa.quest_inventory(database, avatar_id) == []
+    assert qa.quest_deck(database, avatar_id) == deck
+    assert qa.query(database, 'SELECT quest_flag, quest_clear_num FROM avatars WHERE id = ?', avatar_id) == [(avatar_flag, clear_count)]
+    assert qa.query(database, """
+        SELECT i.id, i.chara_card_id, d.name FROM card_inventories i
+        JOIN chara_card_decks d ON d.id = i.chara_card_deck_id WHERE d.avatar_id = ? AND i.id = ?
+    """, avatar_id, physical) == [(physical, card, 'Binder')]
+    assert qa.query(database, """
+        SELECT quest_inventory_id, finish_point, result, chara_card_id_0, chara_card_id_1, chara_card_id_2
+        FROM quest_clear_logs WHERE avatar_id = ?
+    """, avatar_id) == [(inventory_id, 10, 0, 30, 10, 40)]
+    result_frame = snapshot(page, stage, directory, '15-q817-turn18-win-with-living-foes')
+    sent = sent_quest_actions(page)
+    result_ok.click()
+    expect(result).to_have_count(0)
+    expect(treasure).to_have_attribute('data-state', 'ready', timeout=qa.TIMEOUT)
+    for field, value in {'type': 1, 'slot-type': 1, 'value': card, 'card-id': card, 'card-inventory-id': physical}.items():
+        expect(treasure).to_have_attribute(f'data-{field}', str(value))
+    expect(treasure.locator('#quest-map-treasure-card')).to_have_attribute('aria-label', re.compile('律法之箱'))
+    expect(clear).to_have_count(0)
+    treasure_ok = treasure.locator('#quest-map-treasure-ok')
+    expect(treasure_ok).to_be_focused()
+    chest = snapshot(page, stage, directory, '16-q817-authenticated-ark-binder-award')
+    treasure_ok.click()
+    expect(treasure).to_have_count(0)
+    expect(clear).to_have_attribute('open', '')
+    expect(clear).to_have_attribute('data-result', 'clear')
+    expect(clear).to_have_attribute('data-inventory-id', str(inventory_id))
+    clear_frame = snapshot(page, stage, directory, '17-q817-local-quest-clear')
+    clear.locator('#quest-map-settlement-ok').click()
+    expect(clear).to_be_hidden()
+    expect(back).to_be_focused()
+    view = page.locator('#quest-map-view')
+    expect(view).to_have_attribute('data-map-id', '31', timeout=qa.TIMEOUT)
+    expect(view.locator('button[data-map-id="31"]')).to_be_enabled()
+    expect(page.locator('#quest-map-progress')).to_have_text('0/60')
+    expect(page.locator('#quest-map-capacity')).to_have_text('0/4')
+    qa.music(page, 'quest', 'ulbgm03.mp3')
+    assert sent_quest_actions(page) == sent
+    assert qa.owned_character_cards(database, avatar_id) == before_cards | {(physical, card)}
+    unlocked = snapshot(page, stage, directory, '18-q817-unlocked-map31-after-local-confirmations')
+    return {'beforeTreasure': waiting, 'beforeArchive': archive_pending, 'win': result_frame, 'award': award,
+            'chest': chest, 'clear': clear_frame, 'unlockedMap': unlocked, 'replies': replies}
+
+
+def check_q817_terminal(page, stage, battle, directory, database, avatar_id, quest, deck, source):
+    assert source['slot'] == 10 and source['result'] == 0 and source['turn'] == 18, source
+    assert source['finalHp'] == [[13, 15, 14], [0, 17, 22]], source['finalHp']
+    proof = {}
+    original = source['replies']
+    boundary = next(i for i, row in enumerate(original) if row['opcode'] == 58)
+    draw = next(i for i, row in enumerate(original[boundary:], boundary) if row['opcode'] == 46)
+    through_ko = {'replies': original[:draw + 1]}
+    trace = qa.read_movement_trace(page)
+    reply_offset = max(i for i, row in enumerate(trace['replies']) if row == [128, 3, 10])
+    audit_offset = len(trace['battleAudit'])
+
+    def before_turn(turn):
+        page.emulate_media(reduced_motion='no-preference' if turn in (2, 10, 15, 18) else 'reduce')
+        if turn == 11:
+            samples = page.evaluate('window.qaQ817Discards')
+            assert [(row['turn'], row['cardId']) for row in samples] == [(10, 62)], samples
+            flight = samples[0]['flight']
+            assert flight['sameNode'] and flight['inert'] and flight['target'] == [40, 105], flight
+            assert all(abs(actual - expected) < 1 for actual, expected in zip(flight['origin'], (502, 512), strict=True)), flight
+            assert abs(flight['duration'] - 200 / 1.7) < .01 and abs(flight['delay'] - 240 / 1.7) < .01, flight
+            assert flight['removedAt'] > samples[0]['shownAt'] and len(flight['samples']) > 1, flight
+            first, *rest = flight['samples']
+            assert any(first[0] - x > 160 and first[1] - y > 140 for x, y in rest), flight
+            print('Q817 turn 10 discarded authentic card 62 with the full deck-bound flight.', flush=True)
+
+    def submit(turn, opcode, done):
+        if (turn, opcode) == (2, 33):
+            proof['ancientCasket'] = check_q817_ancient_casket(page, stage, battle, directory, done)
+            print('Q817 turn 2 played the authenticated Ancient Casket cut-in and cue.', flush=True)
+            return True
+        if (turn, opcode) == (15, 33):
+            proof['knockout'] = check_foe_replacement(page, stage, battle, directory, through_ko, turn, opcode, done,
+                                                      foe=1109, restored_hp=17, right_foe=20007,
+                                                      reply_offset=reply_offset, audit_offset=audit_offset, prefix='10-q817')
+            print('Q817 turn 15 confirmed same-ID foe replacement and the next genuine Move.', flush=True)
+            return True
+        if (turn, opcode) == (18, 34):
+            proof['terminal'] = check_q817_terminal_receipt(page, stage, battle, directory, done, database,
+                                                            avatar_id, quest, deck, source)
+            print('Q817 turn 18 verified result, Binder reward, clear, and map 31.', flush=True)
+            return True
+        return False
+
+    observe_q817_discards(page)
+    play_q817_rounds(page, battle, source, before_turn=before_turn, submit=submit)
+    motion = page.evaluate('window.qaQ817Discards')
+    expected = [(10, 62), (16, 30), (17, 61)]
+    audit = qa.read_movement_trace(page)['battleAudit'][audit_offset:]
+    assert [p[:-1] for p in audit if p[0] == 85 and p[2] == 1] == [[85, 7, 1, card] for _, card in expected]
+    assert [(row['turn'], row['cardId']) for row in motion] == expected, motion
+    for sample in motion:
+        assert sample['after'] == [card for card in sample['before'] if card != sample['cardId']], sample
+        assert sample['receivedAt'] <= sample['shownAt'], sample
+    proof['discards'] = motion
+    assert {'ancientCasket', 'knockout', 'terminal'} <= proof.keys()
+    stages = page.evaluate('window.qaBattleMotion.stages')
+    empty_attack = [sample for sample in stages if sample.get('turn') == '2' and sample.get('exchangeIndex') == '2'
+                    and sample['at'] >= proof['ancientCasket']['began']]
+    assert empty_attack and all(not sample['dice'] for sample in empty_attack), empty_attack
+    return proof
 
 
 def check_battle(page, args, plan):
@@ -2813,7 +3098,7 @@ def check_battle(page, args, plan):
     replacement = args.case == 'feat-replacement'
     bench_hover = args.case == 'bench-hover'
     right_change = args.case == 'right-reserve-change'
-    q817 = args.case in ('q817-opening-hover', 'q817-opponents')
+    q817 = args.case in ('q817-opening-hover', 'q817-opponents', 'q817-terminal')
     foe_afterimage = args.case == 'q819-feat496'
     memory_land = args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover')
     voluntary = args.case in ('voluntary-change', 'bench-hover')
@@ -2879,8 +3164,11 @@ def check_battle(page, args, plan):
                 page, stage, battle, args.screens, stats=(1109, '律法之箱', 17, 6, 6, 1), skills=(491,),
                 prefix='03-q817-entry-ark', player_hp=13,
             )
-            if args.case == 'q817-opponents':
+            if args.case in ('q817-opponents', 'q817-terminal'):
                 evidence['q817Final'] = check_q817_final(page, stage, battle, args.screens, plan, args.database, avatar_id, quest, deck)
+                if args.case == 'q817-terminal':
+                    evidence['q817Terminal'] = check_q817_terminal(page, stage, battle, args.screens, args.database,
+                                                                   avatar_id, quest, deck, plan['battles'][-1])
             else:
                 assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
             assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
@@ -3053,14 +3341,16 @@ def main():
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover', 'multi-opponent-hover',
                                           'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents',
-                                          'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover'),
+                                          'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover',
+                                          'q817-terminal'),
                         default='presentation')
     parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, Q970 knockout, Q817 or Q819')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
     parser.add_argument('--reverse-before', type=Path, help='Matching native frame before the reverse typography change')
     parser.add_argument('--reverse-golden-524', type=Path, help='Optional 780×680 Flash frame with Q970 feat 524 selected')
     args = parser.parse_args()
-    if (args.case in ('skill', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q819-feat496')) != (args.plan is not None):
+    if (args.case in ('skill', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
+                      'q819-feat496')) != (args.plan is not None):
         parser.error('An original --plan is required for skill, multi-opponent-knockout, Q817 and Q819 only')
     if args.reverse_golden and args.case not in ('bench-hover', 'multi-opponent-hover'):
         parser.error('--reverse-golden is scoped to bench-hover or multi-opponent-hover')
@@ -3116,6 +3406,8 @@ def main():
             plan = {**plan, 'questId': 970, 'cardId': plan['playerCard']}
         elif args.case.startswith('q817-'):
             assert plan['quest'] == 817 and plan['map'] == 30 and plan['reachedFinal'], args.plan
+            if args.case == 'q817-terminal':
+                assert plan['battles'][-1].get('result') == 0 and plan['battles'][-1].get('turn') == 18, args.plan
             plan = {**plan, 'questId': 817, 'cardId': plan['decks']['player'][0]}
         elif args.case == 'q819-feat496':
             assert plan['quest'] == 819 and plan['map'] == 30 and plan['decks']['opponents'] == [[1111]], args.plan

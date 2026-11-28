@@ -157,6 +157,7 @@ const QUEST_MOVE_SUBMITTED_REPLY = 67;
 const QUEST_ATTACK_SUBMITTED_REPLY = 68;
 const QUEST_DEFENCE_SUBMITTED_REPLY = 69;
 const QUEST_POINT_UPDATE_REPLY = 82;
+const QUEST_HAND_DISCARD_REPLY = 85;
 const QUEST_HAND_ZONE = 0;
 const QUEST_MOVE_ZONE = 1;
 const QUEST_BATTLE_ZONE = 2;
@@ -172,6 +173,7 @@ const TIMEOUT = 8000;
 const QUEST_MOVE_WAIT = 120_000; // Original Ruby INIT_WAIT_TIME.
 const QUEST_COMBAT_WAIT = 120_000; // Original Ruby BATTLE_WAIT_TIME.
 const QUEST_FEAT_HISTORY_LIMIT = 64;
+const QUEST_HAND_DISCARD_HISTORY_LIMIT = 64;
 const QUEST_COMBAT_COMMANDS = {
   attack: { add: QUEST_ATTACK_CARD_ADD_REQUEST, remove: QUEST_ATTACK_CARD_REMOVE_REQUEST, done: QUEST_ATTACK_DONE_REQUEST },
   defense: { add: QUEST_DEFENCE_CARD_ADD_REQUEST, remove: QUEST_DEFENCE_CARD_REMOVE_REQUEST, done: QUEST_DEFENCE_DONE_REQUEST },
@@ -1928,6 +1930,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let exchange = null;
   let sceneCombat = null;
   let exchangeHistory = Object.freeze([]);
+  const handDiscards = [];
+  let handDiscardSequence = 0;
   let previousExchange = null;
   let characterChange = null;
   let lastCharacterChange = null;
@@ -2192,6 +2196,18 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     expected.destination.push(expected.card);
     pending.answered = true;
     pending.resolve(expected.card);
+  }
+
+  function discardFromPlayerHand(id) {
+    const index = hand?.findIndex((card) => card.id === id) ?? -1;
+    if (index < 0 || hand.findLastIndex((card) => card.id === id) !== index) throw new SessionError('protocol');
+    // An unsettled request still uses its own earlier hand position.
+    const action = !pending?.answered && (pending?.cardTransfer ?? pending?.rotation);
+    if (action?.source === hand && index <= action.index) throw new SessionError('protocol');
+    hand.splice(index, 1);
+    const exchangeKey = phase === 'moved' && exchange?.playerAttacks != null ? `${turn}:${exchange.index}` : null;
+    handDiscards.push(Object.freeze({ sequence: ++handDiscardSequence, id, turn, exchangeKey }));
+    if (handDiscards.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) handDiscards.shift();
   }
 
   function prepareRotation(id, table, tableZone) {
@@ -3064,7 +3080,20 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         return;
       }
       if (QUEST_HAND_EFFECT_REPLIES.includes(reply.command)) {
-        const affectsPlayer = readQuestHandEffectReply(reply);
+        let affectsPlayer = false;
+        if (onStateChange && reply.command === QUEST_HAND_DISCARD_REPLY) {
+          const player = reply.byte();
+          const id = reply.int();
+          reply.done();
+          if ((player !== 0 && player !== 1) || id < 0) throw new SessionError('protocol');
+          if (player === 1) {
+            if (id > 0) {
+              discardFromPlayerHand(id);
+              combatChanged = true;
+            }
+            return;
+          }
+        } else affectsPlayer = readQuestHandEffectReply(reply);
         if (onStateChange && reply.command !== QUEST_CARD_ROTATE_REPLY && reply.command !== QUEST_EVENT_CARD_ROTATE_REPLY) {
           // These effects can change a hidden hand or table without a transfer notice.
           opponentHeldCount = null;
@@ -3320,6 +3349,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         actionHand: hand && freezeCards(hand.filter((card) => !card.event)),
         eventHand: hand && freezeCards(hand.filter((card) => card.event)),
         hand: freezeHand(hand), moveTable: freezeHand(moveTable),
+        handDiscards: Object.freeze(handDiscards.slice()),
         result: result && Object.freeze({
           ...result, playerCards: freezeCards(result.playerCards), opponentCards: freezeCards(result.opponentCards),
         }),

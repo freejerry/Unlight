@@ -80,6 +80,7 @@
 
 - 「殘像劍」#496 用正式 Q819 首格重現，原版 Ruby 和繁中 Flash 的實戰均發出技能後的 6 點直接傷害。新版沿用 48 幀時間軸，鏡像、音效及傷害順序以同一場真實 Ruby 實測。卡面 HP 先落到 7，戰場數字隨血條更新。 [兩版特寫](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/feat496-visual-samples.png) · [新版實戰封包](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/native/wire.json) · [Q82 自傷換角回歸](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/q82-regression/wire.json)
 - Q817 原版 Ruby 已在同一路線中完成末戰。第 15 回合首位 #1109 倒下，原版依序送出 `SC57→SC72(敵方,1,1109)→SC58`。第 18 回合依原版總 HP 42 比 39 取勝，授予一張實體 #1109，地圖旗標由 29 至 30，牌組解除鎖定。 [原版末戰及存檔封包](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/stock-ruby-final-win.json)
+- Q817 新版完整跑畢四戰及第 18 回合固定寶箱。第 2 回合驗「古老之棺」畫格和音效，第 10、16、17 回合驗原服 `SC85` 手牌移除，第 15 回合驗同卡號敵人換位。結算依原服判勝，確認實體 #1109 入庫與地圖 31 開放。 [新版全程驗收](quest-pve.md#暗黑塔-q817-末戰棄牌與古老之棺) · [實際結算封包](/workspace/shared/unlight-web-port/flash-parity/quest-q817-terminal/native/battle-numbered-wire.json)
 
 ## 待覆蓋的分支
 

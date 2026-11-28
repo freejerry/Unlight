@@ -314,6 +314,20 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case q817-opponents \
   --screens "$proof_dir/q817-native"
 ```
 
+### 重跑 Q817 正式末戰與固定寶箱
+
+沿用前一節的測試帳號準備方式以及種子，改用含四戰及末戰 18 回合的原版 Ruby 封包。所有對局同一條 Quest 連線，前三戰依序確認進度 2、34、98。末戰第 2、10、15、18 回合使用一般動畫，其餘回合使用瀏覽器減少動態效果設定。 [正式四戰與末戰封包](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/stock-ruby-final-win.json)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case q817-terminal \
+  --plan "$proof_dir/stock-ruby-final-win.json" --port 4397 \
+  --database "$proof_dir/q817-ruby/app/server/data/game_dev2.db" \
+  --user questq817 --password-file "$proof_dir/q817-password" \
+  --screens "$proof_dir/q817-terminal-native"
+```
+
+驗收第 2 回合「古老之棺」的實際畫格與聲音，第 10 回合的棄牌飛行，以及第 16、17 回合的手牌移除。第 15 回合暫緩真正的 `SC57/72/58/46`，依序檢查擊倒、接替欄位和次回合。第 18 回合暫緩 `SC25` 與 `SC24`，核對戰果、實體卡入庫、寶箱和 Clear。關閉畫面提示後檢查地圖 31 已開放、選用牌組解鎖及獎勵只增加一張。 [戰鬥來源與範圍](quest-pve.md#暗黑塔-q817-末戰棄牌與古老之棺)
+
 ### 重跑 Q819 的「殘像劍」
 
 備妥 7 AP、暗黑塔旗標 29 和 55 次通關，Deck 1 放 #30、#10、#40。由原版頭目取得流程使用種子 3 得到 Q819，只在測試角色的首戰初始化使用種子 85。核對首格地形 3703、敵人 #1111 與我方 13/13 HP。首回合停留並空桌確認移動，進入防禦後再空桌確認。驗收暫緩真實 `SC110`、再暫緩 `SC55`，核對技能封包和 6 點直接傷害、畫面仍維持原血量。放行後確認原版影格、鏡像、音效，監看角色卡／場上數字依序為 13／13、7／13、7／7，並檢查沒有正常擲骰畫面。 [牌序與封包](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/stock-ruby-q819.json) · [Flash 實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/original-flash/wire.json) · [新版實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/native/wire.json)
