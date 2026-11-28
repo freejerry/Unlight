@@ -300,11 +300,23 @@ Q817 正式路線重跑前 3 戰後於末戰第 2 回合驗到零攻骰與「古
 
 移動確認後，Ruby 在 `SC47` 與 `SC48` 之間以 `SC77` 傳送回血方與點數。Flash 只處理正值。星芒粒子數為回血量加二，位置以立繪的目前 x 與 y166 為基準，套用原版的亂數位移。各粒子相隔 300 ms，啟動 900 ms 後做 200 ms 的正弦淡出。`effect_state.swf` 的 `heal` 內含 19 張圖及第 20 幀的透明狀態。畫面快取重複讀取第一張圖，並在淡出期間保留第 19 張。 [回血命令](../../../app/client/src/net/server/QuestServer.as#L1428) · [原版粒子播放](../../../app/client/src/view/image/game/StandCharaImage.as#L679) · [粒子素材及雜湊](../../../source-login/quest-hit-art/index.json)
 
-新版逐筆處理已確認的移動回血。粒子與血條更新同時開始，移動結果等數字更新後才呈現。粒子跟隨立繪在場上的位置，換角或離開戰鬥即清除。減少動態效果時仍會更新血量。戰鬥技能回血與稀有角色的回復語音另待驗收。 [原版 HP 順序](../../../app/client/src/view/scene/game/HP.as#L693) · [原版語音條件](../../../app/client/lib/Voice.as#L50) · [實機重跑](qa.md#重跑原地回血與粒子)
+新版逐筆處理已確認的移動回血。粒子與血條更新同時開始，移動結果等數字更新後才呈現。粒子跟隨立繪在場上的位置，換角或離開戰鬥即清除。減少動態效果時仍會更新血量。稀有角色的回復語音另待驗收。 [原版 HP 順序](../../../app/client/src/view/scene/game/HP.as#L693) · [原版語音條件](../../../app/client/lib/Voice.as#L50) · [實機重跑](qa.md#重跑原地回血與粒子)
 
 Q1 的繁中 Flash 第一次擷取在 HP 6/7 時拍到兩個星芒，像素與原始 `heal-01.png` 相符。第二次以種子 32 重跑，解碼確認 `SC47 → SC77(己方,1) → SC48 → SC51`，原版血量由 6/7 變成 7/7。兩次軟體渲染擷取能確認粒子初始畫格與血量順序，仍未取到原版粒子完全展開的畫格。 [原版星芒與像素比對](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original-first/05-original-heal-stars-at-hp6.jpg) · [像素量測](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original-first/original-frame1-pixel-fit.json) · [原版重跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original/wire.json)
 
 新版以原版 Ruby 與相同種子進 Q1，暫緩真正的 `SC77` 時保持 6/7 HP 且沒有粒子。放行後粒子在 6/7 時首次繪製，在 7/7 時持續播放。此次記錄 18 個不同的粒子像素樣本。暫緩的 `SC48` 放行後，移動結果及 `SC51` 接續，攻防開放且粒子退場。這段只送出實際 Ready、原地及移動 OK。 [兩版不同時點的實拍](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original-and-native-heal.png) · [新版逐幀與封包](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/native/battle-numbered-wire.json)
+
+### 攻防技能回血
+
+繁中 Flash 依回覆順序處理 `SC110` 技能、`SC56` 骰點與正值 `SC77`。技能特寫掛載後，佇列即能處理下一筆。若擲骰在前，則等 3D 骰子和 2D 骰點比較完成才開始回血。原版粒子在血條緩動、場上數字更新之前即可出現，並可與下一個攻防階段的進場重疊。新版將 `SC73`、`SC77`、`SC79` 依各自的收件順序排入攻防，讓傷害、回血與絕對血量校正逐筆呈現。雙方最終開牌仍由 `SC55` 控制。 [原版命令佇列](../../../app/client/src/view/QuestView.as#L906) · [回血命令](../../../app/client/src/net/server/QuestServer.as#L1428) · [新版攻防佇列](../../../source-login/quest-battle-exchange.js)
+
+Q1 以古魯瓦爾多 Lv3 #23、起始傷勢 2、對局種子 4 測試「血之恩賜」#31。近距離防禦使用 #59、#44、#54 上半，條件要求防禦 3、特殊 2。原版 Ruby 送出 `SC54 → SC110 → SC55 → SC56 → SC77 → SC51`。蝙蝠 12 攻骰與古魯瓦爾多 16 防骰比較後，防禦有效骰多 2 顆。角色還可回復 2 HP，所以實得 `SC77(己方,2)`，由 6/8 變成 8/8。#31／#32 共用的原始技能特寫有 51 個時間軸畫格，播放率 24 FPS，音效為 `ulse13`。本次使用的 #23 稀有度低於原版回復語音門檻。 [技能計算](../../../app/server/src/model/chara_card.rb#L5137) · [回血上限](../../../app/server/src/rule/entrant.rb#L820) · [原始特寫索引](../../../source-login/quest-feat-art/index.json)
+
+新版實跑在 6/8 HP 顯示已解碼的原始特寫並播放一次 `ulse13`。擲骰時放行真實 `SC77`，畫面仍完成點數比較。比較退場後，近距離立繪上方先於 6/8 HP 畫出星芒，再升至 8/8。真正的 `SC51` 開放下一次攻擊，粒子依原時間表退場，驗收期間只送一次防禦確認。 [技能特寫](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/native/06-combat-blood-blessing-original-cut-in.png) · [骰點比較](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/native/08-combat-comparison-after-original-sc77.png) · [新版本回血](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/native/09-combat-particles-after-original-comparison.png) · [實戰封包與逐幀](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/native/battle-numbered-wire.json)
+
+繁中 Flash 實跑相同種子與三牌牌序，核對全部 12 攻骰、16 防骰、實際回復 2 HP 和下一組攻擊回覆。108 個舞台擷取畫格中確認特寫、比較圖示及 6/8 HP。截錄後的原版畫面為 8/8 HP。原版回血粒子的中間畫格仍待擷取。並排畫面也記錄了 Flash 特寫期間仍可見攻防點數，桌面點數的退場時點仍待對齊。 [兩版特寫](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/blood-blessing-cut-in-original-and-native.png) · [原版點數比較](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/original/07-original-comparison-at-hp6.jpg) · [原版回血後](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/original/05-original-after-combat-heal.png) · [原版實戰封包](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/original/wire.json)
+
+原版回血事件卡 #943 在放置於攻防桌時即可送出 `SC77`。該事件卡的操作仍待移植。 [原版回血卡](../../../app/server/src/model/action_card.rb#L535)
 
 ### 首回合第一組攻防
 

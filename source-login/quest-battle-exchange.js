@@ -37,7 +37,8 @@ function presentation(exchange, distance) {
 
 export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
-  initialHp, revealCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats, playHit, getHitSignal, playAttackPose, onSettled,
+  initialHp, revealCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
+  playHit, playHeal, getEffectSignal, playAttackPose, onSettled,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -54,7 +55,7 @@ export function createQuestBattleExchange(battle, {
   let tableCloseTask;
   let rolled = false;
   let lastFeatSequence = 0;
-  let hitCount = 0;
+  let healthEventCount = 0;
   let earlyHp = [];
   let interrupted = false;
   let presentationTail = Promise.resolve();
@@ -62,7 +63,6 @@ export function createQuestBattleExchange(battle, {
   let resultFinished;
   let visible = true;
   const health = { ...initialHp };
-  const lastAbsoluteHp = {};
 
   function live() { return visible && !signal.aborted && isCurrent(); }
 
@@ -279,55 +279,58 @@ export function createQuestBattleExchange(battle, {
       && playHit({ hit, distance, battle, signal: hitSignal })).catch(() => {});
   }
 
-  function recordHits(exchange) {
-    const firstHit = hitCount;
-    const pending = exchange.damage.slice(hitCount);
-    hitCount = exchange.damage.length;
-    if (pending.length) {
-      const parent = summary(exchange);
-      let list = parent.querySelector('#quest-battle-damage-events');
-      if (!list) {
-        list = append(parent, 'ol', 'quest-battle-damage-events');
-        list.setAttribute('aria-label', '受傷紀錄');
-      }
-      for (const hit of pending) {
-        const row = append(list, 'li');
-        row.dataset.player = String(hit.player);
-        row.dataset.damage = String(hit.damage);
-        row.dataset.nonHostile = String(hit.nonHostile);
-        row.textContent = `${hit.player ? '我方' : '對手'} ${hit.damage}`;
-      }
+  function addHealthReceipt(exchange, { kind, player, value, nonHostile }) {
+    const parent = summary(exchange);
+    const heal = kind === 'heal';
+    const id = heal ? 'quest-battle-heal-events' : 'quest-battle-damage-events';
+    let list = parent.querySelector(`#${id}`);
+    if (!list) {
+      list = append(parent, 'ol', id);
+      list.setAttribute('aria-label', heal ? '回復紀錄' : '受傷紀錄');
     }
-    const previous = { ...health };
-    const hits = pending.map((hit, index) => {
-      const side = hit.player ? 'player' : 'opponent';
-      if (Number.isInteger(health[side])) health[side] = Math.max(0, health[side] - hit.damage);
-      const hitSignal = hit.damage > 0 ? getHitSignal(side) : null;
-      return { hit, hp: { ...health }, hitSignal, hitIndex: firstHit + index };
-    });
-    for (const side of ['player', 'opponent']) {
-      const absolute = exchange.hitPoints[side];
-      if (!Number.isInteger(absolute) || absolute === lastAbsoluteHp[side]) continue;
-      lastAbsoluteHp[side] = absolute;
-      health[side] = absolute;
-    }
-    if (hits.length) hits.at(-1).hp = { ...health };
-    else if (!Object.is(previous.player, health.player) || !Object.is(previous.opponent, health.opponent)) {
-      hits.push({ hp: { ...health } });
-    }
-    return hits;
+    const row = append(list, 'li');
+    row.dataset.player = String(player);
+    row.dataset[heal ? 'healing' : 'damage'] = String(value);
+    if (!heal) row.dataset.nonHostile = String(nonHostile);
+    row.textContent = `${player ? '我方' : '對手'} ${value}`;
   }
 
-  async function showHp({ hit, hp, hitSignal }, distance) {
-    if (hit?.damage > 0) {
-      void Promise.resolve().then(() => showDamage(hit, distance, hitSignal)).catch(() => {});
+  function recordHealthEvents(exchange) {
+    const updates = [];
+    const events = exchange.healthEvents;
+    for (; healthEventCount < events.length; healthEventCount += 1) {
+      const event = events[healthEventCount];
+      const { kind, player, value } = event;
+      const side = player ? 'player' : 'opponent';
+      if (kind === 'absolute') {
+        if (health[side] === value) continue;
+        health[side] = value;
+      } else {
+        addHealthReceipt(exchange, event);
+        if (Number.isInteger(health[side])) {
+          health[side] = kind === 'heal' ? health[side] + value : Math.max(0, health[side] - value);
+        }
+      }
+      const effectSignal = kind !== 'absolute' && value > 0 ? getEffectSignal(side) : null;
+      updates.push({ event, effectSignal, side, hp: { ...health }, index: healthEventCount });
+    }
+    return updates;
+  }
+
+  async function showHp({ event, hp, side, effectSignal }, distance) {
+    const { kind, player, value, nonHostile } = event;
+    const hit = kind === 'damage' && value > 0;
+    if (hit) {
+      void Promise.resolve().then(() => showDamage({ player, damage: value, nonHostile }, distance, effectSignal)).catch(() => {});
+    } else if (kind === 'heal' && playHeal && effectSignal) {
+      void playHeal({ side, amount: value, battle, signal: effectSignal }).catch(() => false);
     }
     await updateHp(hp);
-    if (hit?.damage > 0) await wait(1000, signal);
+    if (hit) await wait(1000, signal);
   }
 
   function queuePresentation(exchange, feats, distance) {
-    const hpUpdates = recordHits(exchange);
+    const hpUpdates = recordHealthEvents(exchange);
     if (interrupted) {
       earlyHp = [];
       return;
@@ -346,13 +349,15 @@ export function createQuestBattleExchange(battle, {
       steps.push({ order: exchange.dice.presentationOrder, play: () => showDice(exchange.dice) });
     }
     // Direct damage can follow a feat whose receipt is still held until the final card reveal.
-    const beforeReveal = hpUpdates.some(({ hit }) => hit?.damage > 0 && (hit.nonHostile || exchange.defenceCards));
+    const beforeReveal = hpUpdates.some(({ event }) => event.kind === 'damage' && event.value > 0
+      && (event.nonHostile || exchange.defenceCards));
     if (!exchange.cards && !exchange.boundary && (earlyHp.length || beforeReveal)) earlyHp.push(...hpUpdates);
     else {
       for (const [index, hp] of [...earlyHp, ...hpUpdates].entries()) {
-        const afterTable = index < earlyHp.length ? undefined : tableCloseTask;
+        const wasBuffered = index < earlyHp.length || (hp.event.kind === 'heal' && hp.event.beforeReveal);
+        const afterTable = wasBuffered ? undefined : tableCloseTask;
         steps.push({
-          order: exchange.damage[hp.hitIndex]?.presentationOrder,
+          order: exchange.healthEvents[hp.index]?.presentationOrder,
           async play() {
             await afterTable;
             if (live() && !interrupted) await showHp(hp, distance);
@@ -442,7 +447,7 @@ export function createQuestBattleExchange(battle, {
       root.id = `quest-battle-exchange-archive-${suffix}`;
       if (receipt) {
         receipt.id = `quest-battle-exchange-history-${suffix}`;
-        for (const id of ['quest-battle-attack-dice', 'quest-battle-defense-dice', 'quest-battle-damage-events']) {
+        for (const id of ['quest-battle-attack-dice', 'quest-battle-defense-dice', 'quest-battle-damage-events', 'quest-battle-heal-events']) {
           const node = receipt.querySelector(`#${id}`);
           if (node) node.id = `${id}-${suffix}`;
         }

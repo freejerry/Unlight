@@ -2400,6 +2400,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         exchange, opponentTableCount: null, opponentSelectedCount: null, attackStartedAt: null, defenceStartedAt: null,
         points: { player: openingPoints?.player?.value ?? null, opponent: openingPoints?.opponent ?? null },
         playerPointCards: openingPoints?.player?.activeCards ?? null, nextAttackPoints: null, boundary: null, submitted: false,
+        healthEvents: [],
       };
     }
   }
@@ -3067,16 +3068,27 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         const hp = readQuestRosterHpReply(reply);
         observeRosterHp(hp, reply.command === QUEST_CHARA_REVIVE_REPLY);
         combatChanged = Boolean(onStateChange);
-        if (onStateChange && phase === 'settling' && hp.kind === 'heal' && hp.index === null && hp.value > 0) {
+        const healed = hp.kind === 'heal' && hp.index === null && hp.value > 0;
+        if (onStateChange && phase === 'settling' && healed) {
           moveHeals.push(Object.freeze({ side: hp.player ? 'player' : 'opponent', amount: hp.value }));
         }
         if (phase === 'moved' && exchange && exchange.playerAttacks !== null && exchange.phase !== 'complete') {
-          if (reply.command === QUEST_DAMAGE_REPLY) {
-            if (exchange.damage.length >= 64) throw new SessionError('protocol');
+          const damage = reply.command === QUEST_DAMAGE_REPLY;
+          const absolute = reply.command === QUEST_HIT_POINT_REPLY;
+          if (damage && exchange.damage.length >= 64) throw new SessionError('protocol');
+          let order;
+          if (sceneCombat?.exchange === exchange && (damage || absolute || healed)) {
+            if (sceneCombat.healthEvents.length >= 192) throw new SessionError('protocol');
+            order = ++presentationOrder;
+            const { kind, player, value, nonHostile } = hp;
+            sceneCombat.healthEvents.push({ kind, player, value, ...(damage ? { nonHostile } : {}),
+              beforeReveal: !exchange.cards, presentationOrder: order });
+          }
+          if (damage) {
             exchange.damage.push({ player: hp.player, damage: hp.value, nonHostile: hp.nonHostile,
-              ...(onStateChange ? { presentationOrder: ++presentationOrder } : {}),
+              ...(order !== undefined ? { presentationOrder: order } : {}),
             });
-          } else if (reply.command === QUEST_HIT_POINT_REPLY) {
+          } else if (absolute) {
             exchange.hitPoints[hp.player ? 'player' : 'opponent'] = hp.value;
           }
         }
@@ -3303,7 +3315,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function sceneExchangeSnapshot() {
     if (!sceneCombat) return null;
-    const { exchange: current, opponentTableCount, attackStartedAt, defenceStartedAt, points, playerPointCards, boundary, submitted } = sceneCombat;
+    const { exchange: current, opponentTableCount, attackStartedAt, defenceStartedAt, points, playerPointCards, boundary, submitted,
+      healthEvents } = sceneCombat;
     const freezeReveal = (reveal, discloseOpponent = false) => reveal && Object.freeze({
       ...reveal, playerCards: freezeCards(reveal.playerCards),
       opponentCards: freezeCards(discloseOpponent ? reveal.opponentCards : []),
@@ -3312,6 +3325,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const table = current.cards?.playerCards ?? current.battleTable;
     const activePlayerCardIds = playerPointCards && sameValues(playerPointCards.ids, table.map(({ id }) => id))
       ? Object.freeze(playerPointCards.ids.filter((_, index) => ((playerPointCards.mask >>> index) & 1) === 1)) : null;
+    // A hidden heal and later HP events cannot disclose an ability before the shared SC55 reveal.
+    const firstHiddenHeal = current.cards ? -1 : healthEvents.findIndex(({ kind }) => kind === 'heal');
+    const visibleHealth = firstHiddenHeal < 0 ? healthEvents : healthEvents.slice(0, firstHiddenHeal);
     return Object.freeze({
       key: `${current.turn}:${current.index}`, turn: current.turn, index: current.index,
       phase: current.phase, playerAttacks: current.playerAttacks,
@@ -3327,6 +3343,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         ...hit, ...(current.cards ? { presentationOrder } : {}),
       }))),
       hitPoints: Object.freeze({ ...current.hitPoints }),
+      healthEvents: Object.freeze(visibleHealth.map(({ presentationOrder, ...event }) => Object.freeze({
+        ...event, ...(current.cards ? { presentationOrder } : {}),
+      }))),
       duelFinish: current.duelFinish && Object.freeze({ ...current.duelFinish }),
       questFinish: current.questFinish && Object.freeze({ ...current.questFinish }),
     });

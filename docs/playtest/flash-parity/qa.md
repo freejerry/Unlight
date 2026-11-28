@@ -144,6 +144,21 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case move-heal \
 
 雲端工作區可使用兩份隔離測試包。各解壓至新 `/tmp` 目錄，新版目錄前綴為 `unlight-source-battle-move-heal.`，Flash 為 `unlight-original-q1-heal.`。於各自目錄建立 `allow-browser`，分別執行 `python3 -Bu battle.py` 或 `python3 -Bu run.py`。兩份測例使用相同種子、原版持有任務及傷勢，並各自建立測試帳號和資料庫。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/native-q1-fixture.tar.gz) · [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original-q1-fixture.tar.gz)
 
+### 重跑攻防技能回血
+
+隔離角色以原版取得 Q1，裝備單張古魯瓦爾多 Lv3 #23，傷勢 `[2,0,0]`，以對局種子 4 進舞台 11 的蝙蝠 #1004。用原版牌序確認移動和首組防禦，暫緩真實 `SC56` 以驗技能特寫和音效。放行真實骰值，再於 3D 擲骰期間放行 `SC77(己方,2)`。核對比較時仍為 6/8，粒子在比較後出現，血量升至 8/8，並進入真正的下一組攻擊。 [逐項規格](quest-pve.md#攻防技能回血)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case combat-heal \
+  --port 4397 --database "$proof_dir/q1-ruby/app/server/data/game_dev2.db" \
+  --user questcombatheal --password-file "$proof_dir/questcombatheal-password" \
+  --plan "$proof_dir/stock-plan.json" --screens "$proof_dir/q1-combat-heal"
+```
+
+可將新版測試包解壓到前綴為 `/tmp/unlight-source-battle-combat-heal.` 的新目錄，建立 `allow-browser` 後執行 `python3 -Bu battle.py`。封包資料和腳本已包入同一份測例。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/native-q1-fixture.tar.gz) · [原版 Ruby 牌序](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/stock-plan.json)
+
+繁中 Flash 測試包解壓到前綴為 `/tmp/unlight-original-q1-combat-heal.` 的新目錄。建立 `allow-browser` 後執行 `python3 -Bu run.py`。腳本固定原版 SWF、經實際滑鼠放置三張防禦牌，核對相同的骰值、回復與下一次攻擊。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/original-q1-fixture.tar.gz)
+
 ### 重跑首回合第一組攻防
 
 同一組 `--quest-start-user` 指令會從移動結果繼續。由當次 Ruby 的 `SC51` 和 `SC53` 選擇出牌權。依序放牌、收牌、再次放牌及按 OK，核對物理牌 ID、桌面與手牌索引。保留實際 `SC55` 並暫緩後續 `SC56`，檢查牌已揭露、生命值仍維持原數值。放行後核對實際兩組骰面、原始 WebGL 擲骰、命中聲、傷害和生命值。確認下一個階段的權威回覆已到達，首組操作只送一次。[實機腳本](../../../tools/legacy-web/check_source_lobby.py)

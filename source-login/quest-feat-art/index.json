@@ -2812,6 +2812,644 @@
       "source": "public/image/cutinmon043_00_skl00.swf",
       "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
       "sourceChildStops": {}
+    },
+    "31": {
+      "name": "血之恩賜",
+      "framesPerSecond": 24,
+      "frames": [
+        null,
+        {
+          "file": "blood-blessing-02.png",
+          "x": 47,
+          "y": 0,
+          "width": 368,
+          "height": 240
+        },
+        {
+          "file": "blood-blessing-03.png",
+          "x": 47,
+          "y": 0,
+          "width": 397,
+          "height": 464
+        },
+        {
+          "file": "blood-blessing-04.png",
+          "x": 47,
+          "y": 0,
+          "width": 422,
+          "height": 661
+        },
+        {
+          "file": "blood-blessing-05.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-06.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-07.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-08.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-09.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-10.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-11.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-12.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-13.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-14.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-15.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-16.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-17.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-18.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-19.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-20.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-21.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-22.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-23.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-25.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-26.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-27.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-23.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-31.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-26.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-33.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-23.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-25.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-26.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-27.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-23.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-40.png",
+          "x": 105,
+          "y": 0,
+          "width": 315,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-41.png",
+          "x": 150,
+          "y": 0,
+          "width": 224,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-42.png",
+          "x": 182,
+          "y": 0,
+          "width": 160,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-43.png",
+          "x": 202,
+          "y": 0,
+          "width": 121,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-44.png",
+          "x": 208,
+          "y": 0,
+          "width": 109,
+          "height": 680
+        },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "holdLast": false,
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceChildStops": {}
+    },
+    "32": {
+      "name": "血之恩賜",
+      "framesPerSecond": 24,
+      "frames": [
+        null,
+        {
+          "file": "blood-blessing-02.png",
+          "x": 47,
+          "y": 0,
+          "width": 368,
+          "height": 240
+        },
+        {
+          "file": "blood-blessing-03.png",
+          "x": 47,
+          "y": 0,
+          "width": 397,
+          "height": 464
+        },
+        {
+          "file": "blood-blessing-04.png",
+          "x": 47,
+          "y": 0,
+          "width": 422,
+          "height": 661
+        },
+        {
+          "file": "blood-blessing-05.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-06.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-07.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-08.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-09.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-10.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-11.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-12.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-13.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-14.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-15.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-16.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-17.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-18.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-19.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-20.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-21.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-22.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-23.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-25.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-26.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-27.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-23.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-31.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-26.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-33.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-23.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-25.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-26.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-27.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-23.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-40.png",
+          "x": 105,
+          "y": 0,
+          "width": 315,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-41.png",
+          "x": 150,
+          "y": 0,
+          "width": 224,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-42.png",
+          "x": 182,
+          "y": 0,
+          "width": 160,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-43.png",
+          "x": 202,
+          "y": 0,
+          "width": 121,
+          "height": 680
+        },
+        {
+          "file": "blood-blessing-44.png",
+          "x": 208,
+          "y": 0,
+          "width": 109,
+          "height": 680
+        },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "holdLast": false,
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceChildStops": {}
     }
   },
   "provenance": {
@@ -4458,6 +5096,204 @@
       "sourceSha256": "95e15a6fb6fd682726c58466b283b03f96737e5d8d29eedbc65a1e7397d65e6b",
       "sourceFrame": 34,
       "sha256": "6955c86c12a622f370e24f45efdf0bc5e7098caee6964ad3223eef289da3e354"
+    },
+    "blood-blessing-02.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 2,
+      "sha256": "8110df7a47097aa0de94edad2c9ed098d81f9d896a722d333391ef23b6346e7b"
+    },
+    "blood-blessing-03.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 3,
+      "sha256": "bd4736b1003504930e464c716ff596584e4fa5c62ef87c11501ef00b6c26d031"
+    },
+    "blood-blessing-04.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 4,
+      "sha256": "85d3858f645daa60d9a5864d97b39d703339b78ddc5d6f37243bfc4350347b31"
+    },
+    "blood-blessing-05.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 5,
+      "sha256": "959b137c03650d4751cb607dcf8d887d0cb61b25612c9c78c1bf5be0aabd8693"
+    },
+    "blood-blessing-06.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 6,
+      "sha256": "522ec7187595729a86feadb5e46133c11ce28851608a30be591331b731d9291c"
+    },
+    "blood-blessing-07.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 7,
+      "sha256": "564b133504a25b1e563d7457cbb4f5c47d14734cb7e47c3d8ab56b6efed955a3"
+    },
+    "blood-blessing-08.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 8,
+      "sha256": "96ef6e08834b5e6480847d3facd86c9651cfe4566831627b5ddda5b6e945c767"
+    },
+    "blood-blessing-09.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 9,
+      "sha256": "93fbcddd4db0e8ef6d645435cf25c656b631159081f05b1cec9fc8e2bd1568fc"
+    },
+    "blood-blessing-10.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 10,
+      "sha256": "3d98b358d5991a61cde6f9269a5f0498a290990142cef2493dce5b44e7768ede"
+    },
+    "blood-blessing-11.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 11,
+      "sha256": "ca331914313427e26f4d02f9608ad75916879839b9c91e25353510e5bf795372"
+    },
+    "blood-blessing-12.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 12,
+      "sha256": "e066812786d7ba561cceb00778e2cb3976e0dca8908c5ba8dbe4783102adb359"
+    },
+    "blood-blessing-13.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 13,
+      "sha256": "db330690f4d5e9af123d5c0891602a0cc067391ea798f0647b208cdd04ef6527"
+    },
+    "blood-blessing-14.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 14,
+      "sha256": "14dfe88120245a0078383a59cdd15804c2dceba89d4d8d473292db7a820459fa"
+    },
+    "blood-blessing-15.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 15,
+      "sha256": "c2ca40fcd085907e1b9b54cf1123e2a2cd2467be924a75c43ea1c3a3ea0cf9ec"
+    },
+    "blood-blessing-16.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 16,
+      "sha256": "9b992ec6a5229ba97b348c5f956171fa01c45a9fd495628e4ebd990c306f1d1d"
+    },
+    "blood-blessing-17.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 17,
+      "sha256": "b5599afede59ffba99ff855aa563679cd226e09e67fd124804d8af10e1628ba2"
+    },
+    "blood-blessing-18.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 18,
+      "sha256": "811927db938d29857db47b38d8818d55686f95214ef2e11e05c41dfcaad7523f"
+    },
+    "blood-blessing-19.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 19,
+      "sha256": "429deee35fb5ad912fb53c19919a0fc82f25179ec99f744c2bf82639fbdf0c45"
+    },
+    "blood-blessing-20.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 20,
+      "sha256": "8159bb0e76b2197460b359fde3215b7ba9f43c72b163d946062ea9b0b7e58399"
+    },
+    "blood-blessing-21.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 21,
+      "sha256": "0d787d66da90c44c3ed2c42140657bb58dbbb74313400aac103526fd513b1de3"
+    },
+    "blood-blessing-22.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 22,
+      "sha256": "a5bf00a062f4807cbb26ca38ca90766f708226877a55d2d71ac0f790407d3e97"
+    },
+    "blood-blessing-23.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 23,
+      "sha256": "fcd40dece1420c8d803f5b4b935231bc313722e372abed36d690784da4fb987a"
+    },
+    "blood-blessing-24.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 24,
+      "sha256": "994e9dc92db099ec96cac32b08bbc6b626ede0ee8fc153e0b4f5d20e1279f1f0"
+    },
+    "blood-blessing-25.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 25,
+      "sha256": "964bee88e32875818c3b092c244f96266197d3cf63bb578e4c08cfc7c852a43e"
+    },
+    "blood-blessing-26.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 26,
+      "sha256": "2a5461b01e9fccb7eb9c43371d20cf7903766b31bc96352616203dd4f27bb754"
+    },
+    "blood-blessing-27.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 27,
+      "sha256": "0bf9ba7a25bfabc5417f272b2288026dd0e84c559e62e0fc3c40d96ee5ab3ef7"
+    },
+    "blood-blessing-31.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 31,
+      "sha256": "707c5520f7644a3fa6138e52da4c5fdc7a94b3bbd71c33ebf1efbd4a4ef07ec8"
+    },
+    "blood-blessing-33.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 33,
+      "sha256": "ea25a544d811302e3806ff08ee06cd4965f288ed4ad5812074359f5c67c4c285"
+    },
+    "blood-blessing-40.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 40,
+      "sha256": "a9acae876e912ff366f906e99677e77f217531d869103964be1112a68aaea29e"
+    },
+    "blood-blessing-41.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 41,
+      "sha256": "63cc9f3197c3345c24e2ab729b409f6f5cd6d85cfed61229394394a1cd9307bc"
+    },
+    "blood-blessing-42.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 42,
+      "sha256": "c9d1da7b8c5e9dafdf5c5774abec0e4eedd5c22fcfbed8e0e727992e7a83abb5"
+    },
+    "blood-blessing-43.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 43,
+      "sha256": "0e1f3e4a41e92ec5b9fc98449cb936dede970b5a5ad9fb154eaf7cbfe122fd97"
+    },
+    "blood-blessing-44.png": {
+      "source": "public/image/cutinchara03_skl02.swf",
+      "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+      "sourceFrame": 44,
+      "sha256": "1802e68579a643a91744f22ed69ace9cf22dcf54f6e1056a599c21be33dfd7b3"
     }
   }
 }

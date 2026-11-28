@@ -27,6 +27,11 @@ FEATS = {
         "sha256": "59b8e17c44df7521e4887c7c2a0dda21d77a1fca1753263eb68f97c330eddf59",
         "frames": 41, "childStops": {21: 4, 25: 3},
     },
+    "blood-blessing": {
+        "ids": [31, 32], "name": "血之恩賜", "file": "public/image/cutinchara03_skl02.swf",
+        "sha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
+        "frames": 51, "childStops": {},
+    },
     "precision": {
         "ids": [1, 2], "name": "精密射擊", "file": "public/image/cutinchara01_skl00.swf",
         "sha256": "c7f34bfef8024daa333ede7e566e4e76900e2463b9fed22df4e36043590ccfb7",

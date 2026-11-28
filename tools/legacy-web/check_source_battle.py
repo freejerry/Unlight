@@ -979,19 +979,33 @@ def play_movement(page, stage, battle, directory, direction, movement_cards):
             'after': snapshot(page, stage, directory, '09-actors-after-real-move-receipt')}
 
 
-def observe_move_heal(page):
-    page.evaluate("""() => {
+def observe_battle_heal(page, *, side='player', amount=1, combat=False):
+    page.evaluate("""({side, amount, combat}) => {
       const board = document.getElementById('quest-map-battle');
-      const health = board.querySelector('#quest-battle-player-hp');
-      const evidence = window.qaMoveHeal = {mounts: [], removals: [], frames: [], health: []};
+      const health = board.querySelector('#quest-battle-' + side + '-hp');
+      const selector = '.quest-battle-heal-effect[data-side="' + side + '"][data-healing="' + amount + '"]';
+      const evidence = window.qaBattleHeal = {mounts: [], removals: [], frames: [], health: [], order: []};
+      const sideX = side === 'player' ? 0 : 360;
       let active;
       let sampledAt = 0;
       let signature;
+      let lastOrder;
       function frame(at) {
         if (!board.isConnected) return;
-        const canvas = board.querySelector('.quest-battle-heal-effect[data-side="player"][data-healing="1"]');
+        const canvas = board.querySelector(selector);
         const hp = health.dataset.hp;
         if (evidence.health.at(-1)?.hp !== hp) evidence.health.push({at, hp});
+        if (combat) {
+          const dice = board.querySelector('#quest-battle-dice-roll')?.dataset.state ?? null;
+          const comparison = Boolean(board.querySelector('#quest-battle-dice-symbols img'));
+          const feat = board.querySelector('.quest-battle-feat[data-activated-skill-id]')?.dataset.activatedSkillId ?? null;
+          const reveal = Boolean(board.querySelector('#quest-battle-exchange-result'));
+          const key = [dice, comparison, feat, reveal, hp].join(':');
+          if (key !== lastOrder) {
+            evidence.order.push({at, dice, comparison, feat, reveal, hp});
+            lastOrder = key;
+          }
+        }
         if (canvas !== active) {
           if (active) evidence.removals.push(at);
           active = canvas;
@@ -1005,8 +1019,8 @@ def observe_move_heal(page):
         }
         if (canvas && (signature === undefined || at - sampledAt >= 30)) {
           sampledAt = at;
-          // Read the live particle layer around the original middle-distance player anchor (184,166).
-          const {data} = canvas.getContext('2d').getImageData(0, 80, 400, 364);
+          // Read the actor's half of the live particle layer around the original y=166 anchor.
+          const {data} = canvas.getContext('2d').getImageData(sideX, 80, 400, 364);
           let opaque = 0;
           let checksum = 0;
           for (let index = 3; index < data.length; index += 4) {
@@ -1022,7 +1036,20 @@ def observe_move_heal(page):
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
-    }""")
+    }""", {'side': side, 'amount': amount, 'combat': combat})
+
+
+def check_heal_motion(motion, receipt, *, before, after, amount):
+    (mount,), (removed,) = motion['mounts'], motion['removals']
+    assert mount['size'] == [780, 680] and mount['parent'] and mount['pointerEvents'] == 'none', mount
+    assert receipt[-1] <= mount['at'] <= motion['frames'][0]['at'] < removed, motion
+    assert [stage['hp'] for stage in motion['health']] == [str(before), str(after)], motion
+    assert mount['hp'] == motion['frames'][0]['hp'] == str(before), motion
+    assert any(frame['hp'] == str(after) for frame in motion['frames']), motion
+    assert motion['frames'][0]['at'] < motion['health'][1]['at'] < removed, motion
+    assert len({frame['checksum'] for frame in motion['frames']}) >= 3, motion
+    expected = 1400 + amount * 300
+    assert expected - 800 <= removed - mount['at'] <= expected + 600, motion
 
 
 def check_move_heal(page, stage, battle, directory):
@@ -1031,7 +1058,7 @@ def check_move_heal(page, stage, battle, directory):
     move_result = battle.locator('#quest-battle-move-result')
     expect(health).to_have_text('6/7')
     expect(battle).to_have_attribute('data-distance', '2')
-    observe_move_heal(page)
+    observe_battle_heal(page)
     trace = select_battle_movement(page, battle, 0, [])
     offset = len(trace['replies'])
     done = battle.locator('button[data-move-command="done"]')
@@ -1051,7 +1078,7 @@ def check_move_heal(page, stage, battle, directory):
         expect(health).to_have_text('7/7', timeout=qa.TIMEOUT)
         expect(move_result).to_have_count(0)
         expect(battle.locator('.quest-battle-heal-effect[data-side="opponent"]')).to_have_count(0)
-        page.wait_for_function('() => window.qaMoveHeal.frames.some(frame => frame.opaque >= 350)', timeout=qa.TIMEOUT)
+        page.wait_for_function('() => window.qaBattleHeal.frames.some(frame => frame.opaque >= 350)', timeout=qa.TIMEOUT)
         active = snapshot(page, stage, directory, '08-heal-particles-before-original-sc48')
     finally:
         release_battle_frames(page)
@@ -1067,17 +1094,119 @@ def check_move_heal(page, stage, battle, directory):
     assert [p[0] for p in packets if p != [77, 4, 0, 0]] == [77, 48, 51], packets
     assert [p[0] for p in trace['sent'] if p[0] >= 22] == [22, 23, 26]
     receipt = next(p for p in trace['battleAudit'] if p[:-1] == [77, 4, 1, 1])
-    motion = page.evaluate('window.qaMoveHeal')
-    (mount,), (removed,) = motion['mounts'], motion['removals']
-    assert mount['size'] == [780, 680] and mount['parent'] and mount['pointerEvents'] == 'none', mount
-    assert receipt[-1] <= mount['at'] <= motion['frames'][0]['at'] < removed, motion
-    assert [stage['hp'] for stage in motion['health']] == ['6', '7'], motion
-    assert mount['hp'] == motion['frames'][0]['hp'] == '6', motion
-    assert any(frame['hp'] == '7' for frame in motion['frames']), motion
-    assert motion['frames'][0]['at'] < motion['health'][1]['at'] < removed, motion
-    assert len({frame['checksum'] for frame in motion['frames']}) >= 3, motion
-    assert 900 <= removed - mount['at'] <= 2300, motion
+    motion = page.evaluate('window.qaBattleHeal')
+    check_heal_motion(motion, receipt, before=6, after=7, amount=1)
     return {'receipt': receipt, 'packets': packets, 'before': before, 'active': active, 'settled': settled, 'motion': motion}
+
+
+def check_combat_heal(page, stage, battle, directory, source):
+    replies = source['replies']
+    (heal_index,) = [index for index, row in enumerate(replies) if row['opcode'] == 77
+                     and row['fields'][0] and row['fields'][1] > 0
+                     and any(prior['opcode'] == 56 for prior in replies[:index])]
+    amount = replies[heal_index]['fields'][1]
+    first_fence = next(index for index, row in enumerate(replies) if row['opcode'] == 55)
+    first_dice = next(index for index, row in enumerate(replies) if row['opcode'] == 56)
+    assert first_fence < first_dice < heal_index, replies
+    player_attacks, swords, shields = replies[first_dice]['fields']
+    expected_dice = [int(player_attacks), list(map(int, swords.split(','))), list(map(int, shields.split(',')))]
+    raw_codes = [row['opcode'] for row in replies if row['opcode'] in (55, 56, 110)]
+    assert raw_codes.count(55) == raw_codes.count(56) == raw_codes.count(110) == 1, raw_codes
+    tracked = [row['opcode'] for row in replies[:heal_index + 1] if row['opcode'] in (55, 56, 77, 110)
+               and (row['opcode'] != 77 or row['fields'][1] > 0)]
+    (expected_feat,) = [row['fields'] for row in replies if row['opcode'] == 110]
+    assert expected_feat == [True, 31] and tracked[-1] == 77, (expected_feat, tracked)
+
+    health = battle.locator('#quest-battle-player-hp')
+    effect = battle.locator('.quest-battle-heal-effect[data-side="player"]')
+    heal_record = battle.locator('ol[id^="quest-battle-heal-events"] li[data-player="true"][data-healing]')
+    evidence = {}
+
+    def submit(turn, opcode, done):
+        assert (turn, opcode) == (1, 34)
+        observe_battle_heal(page, amount=amount, combat=True)
+        observe_feat_sound(page, associate_skill=True)
+        start = qa.read_movement_trace(page)
+        replies_at = len(start['replies'])
+        audit_at = len(start['battleAudit'])
+        old_hp = int(health.get_attribute('data-hp'))
+        maximum = int(health.get_attribute('data-max'))
+        assert (old_hp, amount, maximum) == (6, 2, 8)
+        qa.hold_movement_reply(page, 34, done.click, before=[56])
+        try:
+            assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 56
+            pending = qa.read_movement_trace(page)
+            assert [row[0] for row in pending['battleAudit'][audit_at:] if row[0] in (55, 56, 110)] == tracked[:-2]
+            evidence['illustratedFrame'] = page.wait_for_function("""() => {
+              const img = document.querySelector('.quest-battle-feat[data-activated-skill-id="31"][data-side="player"] img');
+              if (!img || img.hidden || !img.complete || !img.naturalWidth) return false;
+              const match = new URL(img.src).pathname.match(/blood-blessing-([0-9]+)[.]png$/);
+              return match && +match[1] >= 12 && +match[1] <= 26 && {file: match[0], at: performance.now()};
+            }""", timeout=qa.TIMEOUT).json_value()
+            expect(battle.locator('#quest-battle-dice-roll')).to_have_count(0)
+            expect(effect).to_have_count(0)
+            expect(health).to_have_text(f'{old_hp}/{maximum}')
+            evidence['cutIn'] = snapshot(page, stage, directory, '06-combat-blood-blessing-original-cut-in')
+            evidence['cue'] = confirm_feat_sound(page, qa.read_movement_trace(page), 31)
+        finally:
+            defer_battle_frames(page, 77)
+
+        try:
+            page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 77', timeout=qa.TIMEOUT)
+            pending = qa.read_movement_trace(page)
+            before_heal = pending['replies'][replies_at:]
+            assert [row[0] for row in pending['battleAudit'][audit_at:] if row[0] in (55, 56, 110)] == tracked[:-1]
+            assert [row[2:] for row in before_heal if row[0] == 56] == [expected_dice]
+            assert not any(row[0] == 77 for row in before_heal)
+            expect(battle.locator('#quest-battle-dice-roll[data-state="rolling"]')).to_be_visible(timeout=qa.TIMEOUT)
+            expect(effect).to_have_count(0)
+            expect(heal_record).to_have_count(0)
+            expect(health).to_have_text(f'{old_hp}/{maximum}')
+            evidence['pending'] = snapshot(page, stage, directory, '07-combat-roll-before-original-sc77')
+        finally:
+            release_battle_frames(page)
+
+        comparison = battle.locator('#quest-battle-dice-symbols img:visible').first
+        expect(comparison).to_be_visible(timeout=qa.TIMEOUT)
+        trace = qa.read_movement_trace(page)
+        (receipt,) = [row for row in trace['battleAudit'][audit_at:] if row[:-1] == [77, 4, 1, amount]]
+        expect(effect).to_have_count(0)
+        expect(health).to_have_text(f'{old_hp}/{maximum}')
+        evidence['comparison'] = snapshot(page, stage, directory, '08-combat-comparison-after-original-sc77')
+        page.wait_for_function('() => window.qaBattleHeal.frames.some(frame => frame.opaque >= 350)', timeout=qa.TIMEOUT)
+        expect(heal_record).to_have_count(1)
+        expect(heal_record).to_have_attribute('data-healing', str(amount))
+        expect(health).to_have_text(f'{old_hp + amount}/{maximum}')
+        evidence['healed'] = snapshot(page, stage, directory, '09-combat-particles-after-original-comparison')
+        expect(battle).to_have_attribute('data-exchange-index', '2', timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-exchange-phase', 'attack', timeout=qa.TIMEOUT)
+        expect(done).to_be_enabled()
+        expect(effect).to_have_count(0, timeout=qa.TIMEOUT)
+        evidence['nextAttack'] = snapshot(page, stage, directory, '10-combat-after-heal-next-original-attack')
+
+        trace = qa.read_movement_trace(page)
+        audit = trace['battleAudit'][audit_at:]
+        assert [row[0] for row in audit if row[0] in (55, 56, 77, 110)] == tracked
+        (feat,) = [row for row in audit if row[:-1] == [110, 7, 1, 31]]
+        assert [row[0] for row in trace['sent'][len(start['sent']):] if row[0] >= 22] == [34]
+        assert any(row == [51, 3, 1] for row in trace['replies'][replies_at:])
+        motion = page.evaluate('window.qaBattleHeal')
+        check_heal_motion(motion, receipt, before=old_hp, after=old_hp + amount, amount=amount)
+        visible_comparison = [row for row in motion['order'] if row['comparison']]
+        visible_roll = [row for row in motion['order'] if row['dice']]
+        cut_in = [row for row in motion['order'] if row['feat'] == '31']
+        mounted = motion['mounts'][0]['at']
+        assert feat[-1] <= cut_in[0]['at'] <= visible_roll[0]['at'] <= visible_comparison[0]['at'], motion
+        assert feat[-1] <= evidence['cue']['at'] <= evidence['illustratedFrame']['at'] <= visible_roll[0]['at'], evidence
+        assert receipt[-1] < mounted, (receipt, mounted)
+        assert visible_comparison[-1]['at'] < mounted, motion
+        assert all(row['hp'] == str(old_hp) for row in visible_roll + visible_comparison), motion
+        evidence.update(receipt=receipt, feat=feat, audit=audit, expectedDice=expected_dice, motion=motion)
+        return True
+
+    play_q817_rounds(page, battle, source, submit=submit)
+    assert 'motion' in evidence, evidence
+    return evidence
 
 
 def check_enemy_first(page, stage, battle, directory, defense):
@@ -3431,6 +3560,19 @@ def check_battle(page, args, plan):
             evidence['2-and-6'] = check_draw(page, stage, battle, args.screens)
         if 'openingActions' in plan:
             assert [row[0] for row in evidence['2-and-6']['hand'] if row[2] == 'action'] == plan['openingActions']
+        if args.case == 'combat-heal':
+            assert quest[6:] == (2, 0, 0), quest
+            (encounter,) = [p for p in qa.read_movement_trace(page)['replies'] if p[0] == 37]
+            assert encounter[2:] == [-1, 'CPU', '23', '1004', 11, 2, 0, 0, 0, 0, 0], encounter
+            expect(battle.locator('#quest-battle-player-hp')).to_have_text('6/8')
+            evidence['encounter'] = encounter
+            (source,) = plan['battles']
+            evidence['combatHeal'] = check_combat_heal(page, stage, battle, args.screens, source)
+            assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
+            assert qa.quest_deck(args.database, avatar_id) == [deck[0][:3] + (1,)]
+            assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
+            assert not errors, errors
+            return
         if args.case == 'move-heal':
             assert quest[6:] == (1, 0, 0), quest
             (encounter,) = [p for p in qa.read_movement_trace(page)['replies'] if p[0] == 37]
@@ -3668,7 +3810,9 @@ def check_battle(page, args, plan):
         evidence['wire'] = qa.read_movement_trace(page)
         evidence['motion'] = page.evaluate('window.qaBattleMotion')
         if args.case == 'move-heal' and 'moveHeal' not in evidence:
-            evidence['moveHealMotion'] = page.evaluate('window.qaMoveHeal')
+            evidence['moveHealMotion'] = page.evaluate('window.qaBattleHeal')
+        if args.case == 'combat-heal' and 'combatHeal' not in evidence:
+            evidence['combatHealMotion'] = page.evaluate('window.qaBattleHeal')
         (args.screens / 'battle-numbered-wire.json').write_text(json.dumps(evidence, indent=2) + '\n')
 
 
@@ -3680,7 +3824,7 @@ def main():
     parser.add_argument('--password-file', type=Path, required=True)
     parser.add_argument('--screens', required=True, type=Path)
     parser.add_argument('--chromium', default='/usr/bin/chromium')
-    parser.add_argument('--case', choices=('presentation', 'move-heal', 'skill', 'counter-guard', 'eased-condition',
+    parser.add_argument('--case', choices=('presentation', 'move-heal', 'combat-heal', 'skill', 'counter-guard', 'eased-condition',
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover',
                                           'catalog-opponent-hover', 'multi-opponent-hover',
@@ -3688,14 +3832,14 @@ def main():
                                           'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover',
                                           'q817-terminal', 'q817-post-dice'),
                         default='presentation')
-    parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, Q970 knockout, Q817 or Q819')
+    parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, combat heal, Q970 knockout, Q817 or Q819')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
     parser.add_argument('--reverse-before', type=Path, help='Matching native frame before the reverse typography change')
     parser.add_argument('--reverse-golden-524', type=Path, help='Optional 780×680 Flash frame with Q970 feat 524 selected')
     args = parser.parse_args()
-    if (args.case in ('skill', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
+    if (args.case in ('skill', 'combat-heal', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
                       'q817-post-dice', 'q819-feat496')) != (args.plan is not None):
-        parser.error('An original --plan is required for skill, multi-opponent-knockout, Q817 and Q819 only')
+        parser.error('An original --plan is required for skill, combat-heal, multi-opponent-knockout, Q817 and Q819 only')
     if args.reverse_golden and args.case not in ('bench-hover', 'multi-opponent-hover'):
         parser.error('--reverse-golden is scoped to bench-hover or multi-opponent-hover')
     if args.reverse_before and not args.reverse_golden:
@@ -3746,7 +3890,11 @@ def main():
         }
     elif args.plan:
         plan = json.loads(args.plan.read_text())
-        if args.case == 'multi-opponent-knockout':
+        if args.case == 'combat-heal':
+            assert plan['quest'] == 1 and plan['decks']['player'] == [23], args.plan
+            assert plan['decks']['opponents'] == [[1004]], args.plan
+            plan = {**plan, 'questId': 1, 'cardId': 23}
+        elif args.case == 'multi-opponent-knockout':
             assert plan['playerCard'] == 30, plan['playerCard']
             plan = {**plan, 'questId': 970, 'cardId': plan['playerCard']}
         elif args.case.startswith('q817-'):

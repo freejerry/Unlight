@@ -1913,7 +1913,8 @@ async function renderBattleHud(battle, sourceAvatar, {
         startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
-        playHit: playQuestHitEffect, getHitSignal: standEffectScopes.get, playAttackPose: playQuestAttackPose,
+        playHit: playQuestHitEffect, playHeal: playQuestHealEffect, getEffectSignal: standEffectScopes.get,
+        playAttackPose: playQuestAttackPose,
         onSettled() {
           if (combatView !== active) return;
           active.settled = true;
