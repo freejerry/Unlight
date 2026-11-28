@@ -11,7 +11,6 @@ import {
 import { mountQuestDuelResult } from './quest-battle-result.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHitEffect } from './quest-hit-effect.js';
-import { isKnownQuestBattleMap } from './quest-preview-data.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 const deckArt = new URL('./quest-deck-stock-art/', import.meta.url);
@@ -1441,7 +1440,7 @@ function showMoveArrows(battle, assets, result, signal) {
 }
 
 async function renderBattleHud(battle, sourceAvatar, {
-  assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex, questMapId,
+  assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
   returnToMap,
 }) {
   const { hud } = assets;
@@ -1517,7 +1516,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   });
   const { opponentCardIds } = encounter;
   const knownOpponentCard = id => Number.isSafeInteger(id) && id > 0 && definitions.has(id);
-  const opponentTab = isKnownQuestBattleMap(questMapId) && opponentCardIds.some(knownOpponentCard) ? createQuestBattleReserve(battle, {
+  // Quest's SC37 identifies the CPU deck. Flash installs rollover for its cards on every map.
+  const opponentTab = opponentCardIds.some(knownOpponentCard) ? createQuestBattleReserve(battle, {
       artwork: hud.characterChange?.reserveTab, definitions, signal, side: 'opponent',
       inspect: (parent, definition, row, damage, cardSignal, elementId) => inspectRosterCard(
         'opponent', parent, definition, row.cardId, damage, cardSignal, row.index, elementId,
@@ -2205,7 +2205,7 @@ async function renderBattleHud(battle, sourceAvatar, {
 }
 
 export async function mountQuestBattleEntry(view, board, {
-  encounter, questMapId, landSlot, layers, assets, signal, scene, loadCards, isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap,
+  encounter, landSlot, layers, assets, signal, scene, loadCards, isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap,
 }) {
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
   const { transition: timing } = assets;
@@ -2251,7 +2251,7 @@ export async function mountQuestBattleEntry(view, board, {
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal });
   if (signal.aborted || view.inert || !isCurrent()) return;
   await renderBattleHud(battle, sourceAvatar, {
-    assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex, questMapId,
+    assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
     returnToMap,
   });
 }

@@ -12,11 +12,6 @@ export const QUEST_SEARCH_TIMES = Object.freeze([
 ].map(([label, seconds], index) => Object.freeze({ index, label, seconds })));
 export const DEFAULT_QUEST_SEARCH_TIME = 0;
 
-export function isKnownQuestBattleMap(mapId) {
-  return Number.isInteger(mapId) && ((mapId >= 1 && mapId <= ORDINARY_CAP + 1)
-    || (mapId > TUTORIAL_START && mapId <= TUTORIAL_CAP + 1));
-}
-
 export function ordinaryQuestRegions(questFlag) {
   if (!Number.isInteger(questFlag) || questFlag < 0) return [];
   const newestMap = Math.min(questFlag, ORDINARY_CAP) + 1;

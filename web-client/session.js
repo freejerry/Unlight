@@ -140,6 +140,7 @@ const MAX_QUEST_MAP_ID = 35; // Ordinary Traditional Chinese quest maps.
 const ORDINARY_QUEST_PAGE_LAST_INDEX = [2, 10, 18, 26, 34, 35]; // Flash Const.QUEST_MAP_NUM cumulative totals minus one.
 const QUEST_REWARD_ITEMS = new Map([[4, null], [5, 1], [6, 3], [7, 5], [8, 12]]); // AvatarItems master definitions and ITEM_EFFECTS.
 const QUEST_ITEM_MISSING = 72;
+const INFINITE_TOWER_QUEST_MAP = 991; // Ruby QM_EV_INFINITE_TOWER.
 const LAST_ORDINARY_SEARCH_MAP = 36;
 const FIRST_TUTORIAL_SEARCH_MAP = 2009;
 const LAST_TUTORIAL_SEARCH_MAP = 2013;
@@ -2000,10 +2001,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   async function loadStartingHp() {
     const startingCards = [...roster.player.cards];
     const mapId = land?.mapId;
-    const ordinary = mapId >= 1 && mapId <= LAST_ORDINARY_SEARCH_MAP;
-    const tutorial = mapId >= FIRST_TUTORIAL_SEARCH_MAP && mapId <= LAST_TUTORIAL_SEARCH_MAP;
-    // The published ordinary and MemoryLand encounters use the CPU card's base HP.
-    if (Number.isInteger(mapId) && (ordinary || tutorial)) {
+    // The original Quest controller adjusts CPU base HP only on Infinite Tower floors.
+    if (Number.isInteger(mapId) && mapId > 0 && mapId !== INFINITE_TOWER_QUEST_MAP) {
       startingCards.push(...roster.opponent.cards.filter(({ cardId }) => validQuestCardId(cardId)));
     }
     const ids = new Set(startingCards.map(({ cardId }) => cardId));

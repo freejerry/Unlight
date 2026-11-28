@@ -157,7 +157,7 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case skill \
   --plan "$proof_dir/q1-stock-smash.json" --screens "$proof_dir/q1-battle-regressions"
 ```
 
-兩個案例都保留 780×680 PNG、實際封包及瀏覽器逐幀資料於各自的 `--screens` 目錄。Playwright 只暫緩與轉交 Ruby 的原始回覆。隔離環境的隨機種子用於重跑相同牌序。Q4 的 `presentation` 在實際 `SC56` 後，取樣骰子與左下角色卡同時不透明的位置，對照 WebGL 緩衝與瀏覽器畫面的 RGB，另記錄兩者層級與骰子畫布的指標穿透設定。 [逐項來源與動畫順序](battle-regressions.md) · [瀏覽器腳本](../../../tools/legacy-web/check_source_battle.py)
+兩個案例都保留 780×680 PNG、實際封包及瀏覽器逐幀資料於各自的 `--screens` 目錄。Playwright 只暫緩與轉交 Ruby 的原始回覆。隔離環境的隨機種子用於重跑相同牌序。Q4 的 `presentation` 在實際 `SC56` 後取樣骰子飛行和落定兩個階段與左下角色卡的重疊。驗證 WebGL 畫布高於主戰卡及雙方卡籤、允許指標穿透，並比對落定時的 WebGL 像素與瀏覽器畫面。 [逐項來源與動畫順序](battle-regressions.md) · [瀏覽器腳本](../../../tools/legacy-web/check_source_battle.py)
 
 ### 重跑馬庫斯的攻防抗衡
 
@@ -267,6 +267,17 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case opponent-hover \
   --port 4397 --database "$proof_dir/opponent-hover-ruby/app/server/data/game_dev2.db" \
   --user questopponent --password-file "$proof_dir/questopponent-password" \
   --screens "$proof_dir/opponent-hover-native"
+```
+
+### 重跑地圖 210 的敵方卡檢視
+
+隔離角色使用原版 `quest_map_clear(209)` 與 `get_quest(210, 0)` 取得 Q2「蝙蝠之群」，Deck 1 只有無傷的古魯瓦爾多 #21。由持有清單進首格 204，核對原服 `SC37` 的 Stage 11 與蝙蝠 #1004。沿用 Q1 的滑入、翻面、收回及重開測試，並確認沒有新增 Quest 指令。 [實跑截圖及封包](quest-pve.md#已知敵方單卡檢視)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case catalog-opponent-hover \
+  --port 4397 --database "$proof_dir/q2-ruby/app/server/data/game_dev2.db" \
+  --user questfoehover --password-file "$proof_dir/q2-password" \
+  --screens "$proof_dir/q2-opponent-hover-native"
 ```
 
 ### 重跑 MemoryLand 的敵方卡檢視

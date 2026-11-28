@@ -718,7 +718,9 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
         expect(detail).to_have_attribute('data-progress', '2', timeout=qa.TIMEOUT)
         entering = detail.locator('button.quest-map-detail-land[data-slot="4"]')
     else:
-        assert quest_id in (1, 82, 568, 817, 819, 970, 971, 972, 21047)
+        assert quest_id in (1, 2, 82, 568, 817, 819, 970, 971, 972, 21047)
+        if quest_id == 2:
+            expect(first_land).to_have_attribute('data-land-id', '204')
         entering = first_land
     page.emulate_media(reduced_motion='no-preference')
     observe_battle_motion(page)
@@ -1009,6 +1011,7 @@ def check_enemy_first(page, stage, battle, directory, defense):
         expect(revealed).to_have_count(0)
         expect(battle.locator('#quest-battle-attack-dice [data-value]')).to_have_count(0)
         both = snapshot(page, stage, directory, '08-both-roles-closed-awaiting-real-sc55')
+        observe_rolling_dice_overlap(page)
     finally:
         qa.release_movement_reply(page)
     page.wait_for_function("() => window.qaQuestWire.sockets.at(-1).replies.some(([id]) => id === 55)", timeout=qa.TIMEOUT)
@@ -1047,6 +1050,60 @@ def check_enemy_first(page, stage, battle, directory, defense):
             'firstRenderedDiceAt': first_roll['at'], 'rolled': dice, 'diceLayering': layering, 'firstHit': hit}
 
 
+def observe_rolling_dice_overlap(page):
+    page.evaluate("""() => {
+      const board = document.querySelector('#quest-map-battle');
+      const layers = window.qaDiceLayers = {moving: null, sample};
+      function sample(canvas) {
+        const card = board.querySelector('#quest-battle-player-character canvas.quest-battle-character-card');
+        const stack = card?.closest('.quest-battle-roster');
+        if (stack?.parentElement !== board || canvas.parentElement !== board) return null;
+        const diceStyle = getComputedStyle(canvas);
+        const diceZ = Number(diceStyle.zIndex);
+        const cardDepths = Object.fromEntries([...board.children].filter(node =>
+          node.matches('.quest-battle-roster, #quest-battle-reserve-tabs, #quest-battle-opponent-tabs'))
+          .map(node => [node.id || 'roster', Number(getComputedStyle(node).zIndex)]));
+        if (!Object.values(cardDepths).every(depth => diceZ > depth)) return null;
+        const diceBox = canvas.getBoundingClientRect();
+        const { x, y, width, height } = card.getBoundingClientRect();
+        const left = x - diceBox.x, top = y - diceBox.y;
+        const gl = canvas.getContext('webgl2');
+        const cardPixels = card.getContext('2d').getImageData(0, 0, width, height).data;
+        const dicePixels = new Uint8Array(width * height * 4);
+        gl.readPixels(left, canvas.height - top - height, width, height, gl.RGBA, gl.UNSIGNED_BYTE, dicePixels);
+        const samples = [];
+        let overlap = 0;
+        for (let py = 1; py < height - 1; py += 3) {
+          for (let px = 1; px < width - 1; px += 3) {
+            const diceIndex = 4 * ((height - 1 - py) * width + px);
+            const cardIndex = 4 * (py * width + px);
+            if (dicePixels[diceIndex + 3] !== 255 || cardPixels[cardIndex + 3] !== 255) continue;
+            const die = Array.from(dicePixels.subarray(diceIndex, diceIndex + 3));
+            const under = Array.from(cardPixels.subarray(cardIndex, cardIndex + 3));
+            if (Math.max(...die.map((value, index) => Math.abs(value - under[index]))) < 65) continue;
+            overlap++;
+            if (samples.length < 64) samples.push({x: left + px, y: top + py, die, under});
+          }
+        }
+        return {state: canvas.dataset.state, diceZ, cardZ: Number(getComputedStyle(stack).zIndex), cardDepths,
+          opacity: Number(diceStyle.opacity), pointerEvents: diceStyle.pointerEvents, cardBounds: [left, top, width, height],
+          canvasSize: [canvas.width, canvas.height], overlap, samples};
+      }
+      function collect(at) {
+        const canvas = board.querySelector('#quest-battle-dice-roll');
+        if (canvas?.dataset.state === 'rolling' && Number(canvas.style.opacity) >= .5) {
+          const proof = sample(canvas);
+          if (proof?.overlap >= 24) {
+            layers.moving = {at, ...proof};
+            return;
+          }
+        }
+        if (board.isConnected && canvas?.dataset.state !== 'settled') requestAnimationFrame(collect);
+      }
+      requestAnimationFrame(collect);
+    }""")
+
+
 def check_dice_over_character(page, stage, battle, directory):
     from io import BytesIO
 
@@ -1054,39 +1111,12 @@ def check_dice_over_character(page, stage, battle, directory):
 
     roll = battle.locator('#quest-battle-dice-roll')
     page.wait_for_function("() => document.querySelector('#quest-battle-dice-roll[data-state=\"settled\"]')", timeout=qa.TIMEOUT)
-    proof = roll.evaluate("""canvas => {
-      const board = document.querySelector('#quest-map-battle');
-      const card = board.querySelector('#quest-battle-player-character canvas.quest-battle-character-card');
-      const stack = canvas.parentElement === board && card.closest('.quest-battle-roster');
-      const diceStyle = getComputedStyle(canvas);
-      if (!stack || Number(diceStyle.zIndex) <= Number(getComputedStyle(stack).zIndex)) return null;
-      const diceBox = canvas.getBoundingClientRect();
-      const { x, y, width, height } = card.getBoundingClientRect();
-      const left = x - diceBox.x, top = y - diceBox.y;
-      const gl = canvas.getContext('webgl2');
-      const cardPixels = card.getContext('2d').getImageData(0, 0, width, height).data;
-      const dicePixels = new Uint8Array(width * height * 4);
-      gl.readPixels(left, canvas.height - top - height, width, height, gl.RGBA, gl.UNSIGNED_BYTE, dicePixels);
-      const samples = [];
-      let overlap = 0;
-      for (let py = 1; py < height - 1; py += 3) {
-        for (let px = 1; px < width - 1; px += 3) {
-          const diceIndex = 4 * ((height - 1 - py) * width + px);
-          const cardIndex = 4 * (py * width + px);
-          if (dicePixels[diceIndex + 3] !== 255 || cardPixels[cardIndex + 3] !== 255) continue;
-          const die = Array.from(dicePixels.subarray(diceIndex, diceIndex + 3));
-          const under = Array.from(cardPixels.subarray(cardIndex, cardIndex + 3));
-          if (Math.max(...die.map((value, index) => Math.abs(value - under[index]))) < 65) continue;
-          overlap++;
-          if (samples.length < 64) samples.push({x: left + px, y: top + py, die, under});
-        }
-      }
-      return {diceZ: Number(diceStyle.zIndex), cardZ: Number(getComputedStyle(stack).zIndex), opacity: Number(diceStyle.opacity),
-        pointerEvents: diceStyle.pointerEvents, cardBounds: [left, top, width, height],
-        canvasSize: [canvas.width, canvas.height], overlap, samples};
-    }""")
+    moving = page.evaluate('window.qaDiceLayers.moving')
+    proof = roll.evaluate('canvas => window.qaDiceLayers.sample(canvas)')
     assert (proof and proof['overlap'] >= 24 and proof['opacity'] == 1 and proof['pointerEvents'] == 'none'
             and proof['canvasSize'] == [780, 680] and proof['cardBounds'] == [0, 440, 168, 240]), proof
+    assert (moving and moving['state'] == 'rolling' and moving['pointerEvents'] == 'none'
+            and moving['overlap'] >= 24 and moving['samples'] != proof['samples']), (moving, proof)
     name = '09-dice-roll-after-foe-card-discard'
     painted = stage.screenshot(path=directory / (name + '.png'), scale='css', animations='allow')
     with Image.open(BytesIO(painted)) as image:
@@ -1097,6 +1127,7 @@ def check_dice_over_character(page, stage, battle, directory):
                   for sample in proof['samples'])
     assert matches >= len(proof['samples']) * 0.75, (matches, proof)
     proof['compositedMatches'] = matches
+    proof['moving'] = moving
     return {'frame': name, 'sent': sent_quest_actions(page), 'replies': len(qa.read_movement_trace(page)['replies'])}, proof
 
 
@@ -3379,7 +3410,8 @@ def check_battle(page, args, plan):
             assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22, 23, 26, 35]
             assert not errors, errors
             return
-        if memory_land or args.case in ('opponent-hover', 'multi-opponent-hover', 'multi-opponent-knockout'):
+        if memory_land or args.case in ('opponent-hover', 'catalog-opponent-hover', 'multi-opponent-hover',
+                                        'multi-opponent-knockout'):
             trace = qa.read_movement_trace(page)
             encounter, = [packet for packet in trace['replies'] if packet[0] == 37]
             assert quest[6:] == (0, 0, 0), quest
@@ -3409,7 +3441,13 @@ def check_battle(page, args, plan):
                     )
                 else:
                     assert encounter[4:] == ['21', '1004', 11, 0, 0, 0, 0, 0, 0], encounter
-                    evidence['opponentHover'] = check_opponent_hover(page, stage, battle, args.screens)
+                    if quest_id == 2:
+                        expect(battle).to_have_attribute('data-stage', '11')
+                        expect(battle).to_have_attribute('data-encounter-key', f'{quest[0]}:1')
+                    evidence['opponentHover'] = check_opponent_hover(
+                        page, stage, battle, args.screens,
+                        prefix='05-q2-map210-opponent' if quest_id == 2 else '05-q1-opponent',
+                    )
             assert [code for code, _ in sent_quest_actions(page) if code == 22] == [22]
             if args.case != 'multi-opponent-knockout':
                 assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
@@ -3529,7 +3567,8 @@ def main():
     parser.add_argument('--chromium', default='/usr/bin/chromium')
     parser.add_argument('--case', choices=('presentation', 'skill', 'counter-guard', 'eased-condition',
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
-                                          'forced-change-before-dice', 'bench-hover', 'opponent-hover', 'multi-opponent-hover',
+                                          'forced-change-before-dice', 'bench-hover', 'opponent-hover',
+                                          'catalog-opponent-hover', 'multi-opponent-hover',
                                           'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents',
                                           'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover',
                                           'q817-terminal', 'q817-post-dice'),
@@ -3552,8 +3591,9 @@ def main():
         parser.error('Reverse comparisons use existing 780×680 image files')
     if args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover'):
         plan = {'questId': 21047 if args.case == 'memoryland-opponent-hover' else 1, 'cardId': 21}
-    elif args.case in ('opponent-hover', 'multi-opponent-hover'):
-        plan = {'questId': 970 if args.case == 'multi-opponent-hover' else 1, 'cardId': 21}
+    elif args.case in ('opponent-hover', 'catalog-opponent-hover', 'multi-opponent-hover'):
+        quest_id = {'opponent-hover': 1, 'catalog-opponent-hover': 2, 'multi-opponent-hover': 970}[args.case]
+        plan = {'questId': quest_id, 'cardId': 21}
     elif args.case == 'right-reserve-change':
         plan = {'questId': 82, 'cardId': 635, 'openingActions': [12, 24, 57, 41, 56]}
     elif args.case == 'forced-change':
