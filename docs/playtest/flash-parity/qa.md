@@ -296,6 +296,18 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case q817-opponents \
   --screens "$proof_dir/q817-native"
 ```
 
+### 重跑 Q819 的「殘像劍」
+
+備妥 7 AP、暗黑塔旗標 29 和 55 次通關，Deck 1 放 #30、#10、#40。由原版頭目取得流程使用種子 3 得到 Q819，只在測試角色的首戰初始化使用種子 85。核對首格地形 3703、敵人 #1111 與我方 13/13 HP。首回合停留並空桌確認移動，進入防禦後再空桌確認。驗收暫緩真實 `SC110`、再暫緩 `SC55`，核對技能封包和 6 點直接傷害、畫面仍維持原血量。放行後確認原版影格、鏡像、音效，監看角色卡／場上數字依序為 13／13、7／13、7／7，並檢查沒有正常擲骰畫面。 [牌序與封包](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/stock-ruby-q819.json) · [Flash 實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/original-flash/wire.json) · [新版實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/native/wire.json)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case q819-feat496 \
+  --plan "$proof_dir/stock-ruby-q819.json" --port 4397 \
+  --database "$proof_dir/q819-ruby/app/server/data/game_dev2.db" \
+  --user questq819 --password-file "$proof_dir/q819-password" \
+  --screens "$proof_dir/q819-native"
+```
+
 ### 重跑 Q970 敵方擊倒與接替
 
 以同樣的 Q970 取得流程準備隔離角色，Deck 1 換入 R5 古魯瓦爾多 #30，保持零傷勢與空的自訂事件欄。只在該場原版 `MultiDuel` 初始化前用種子 6，從 [原版 Ruby 牌序](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/stock-plan.json) 取出移動與每組攻防出牌。第 5 回合應由實際擲骰將欄位 0 扣至 0 HP。暫緩再放行同一場的 `SC57`、`SC72`、`SC58` 和 `SC46`。逐項核對卡籤先變、卡面再變暗、同 ID 的欄位 1 以 15 HP 接替，以及第 6 回合開放 Move 前能等待確認。比較翻到背面的倒下卡與仍是正面的接替卡，確認過程中沒有 `CS35`。 [原版擊倒時序](quest-pve.md#敵方單獨倒下後接替)

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from itertools import groupby
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -668,14 +669,14 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
         expect(page.locator('#quest-map-view')).to_have_attribute('data-state', 'ready', timeout=qa.TIMEOUT)
         if quest_id == 82:
             expect(page.locator('#quest-map-view')).to_have_attribute('data-map-id', '6')
-        elif quest_id == 817:
+        elif quest_id in (817, 819):
             expect(page.locator('#quest-map-view')).to_have_attribute('data-map-id', '30')
         elif 970 <= quest_id <= 972:
             expect(page.locator('#quest-map-view')).to_have_attribute('data-map-id', '36')
 
     if owned:
         detail, _ = qa.start_preowned_quest(page, database, player_id, quest, locked,
-                                           ap_cost={82: 2, 568: 4, 817: 7, 970: 1, 971: 1, 972: 1}.get(quest_id, 0))
+                                           ap_cost={82: 2, 568: 4, 817: 7, 819: 7, 970: 1, 971: 1, 972: 1}.get(quest_id, 0))
     else:
         inventory_id = quest[0]
         start_offset = len(qa.read_movement_trace(page)['replies'])
@@ -695,7 +696,7 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
         expect(detail).to_have_attribute('data-progress', '2', timeout=qa.TIMEOUT)
         entering = detail.locator('button.quest-map-detail-land[data-slot="4"]')
     else:
-        assert quest_id in (1, 82, 568, 817, 970, 971, 972)
+        assert quest_id in (1, 82, 568, 817, 819, 970, 971, 972)
         entering = first_land
     page.emulate_media(reduced_motion='no-preference')
     observe_battle_motion(page)
@@ -1483,6 +1484,152 @@ def check_gregor_cast_frames(page, exchange_key='1:2'):
         for sample in samples:
             last = expected.index(sample['file'], last + 1)
     return recorded
+
+
+def observe_foe_feat496(page):
+    observe_feat_sound(page, associate_skill=True)
+    page.evaluate("""() => {
+      const motion = window.qaFoeFeat496 = {mounted: null, removed: null, frames: [], hp: [], healthOrder: [], dice: false};
+      const gauge = document.getElementById('quest-battle-player-hp');
+      const card = document.querySelector('#quest-battle-player-character canvas.quest-battle-character-card');
+      function health() {
+        // The canvas sets this label only after painting the card art and HP number.
+        const displayedCard = card.getAttribute('aria-label')?.match(/ · HP (\\d+) · ATK/)?.[1];
+        const displayedGauge = gauge.querySelector('strong')?.textContent;
+        if (displayedCard == null || displayedGauge == null) return;
+        const pair = [Number(displayedCard), Number(displayedGauge)];
+        if (motion.healthOrder.at(-1)?.pair.join() !== pair.join()) {
+          motion.healthOrder.push({at: performance.now(), pair});
+        }
+      }
+      const watcher = new MutationObserver(health);
+      watcher.observe(card, {attributes: true, attributeFilter: ['aria-label']});
+      watcher.observe(gauge, {childList: true, subtree: true, characterData: true});
+      health();
+      function observe(at) {
+        const arena = document.getElementById('quest-map-battle');
+        const clip = arena?.querySelector('.quest-battle-feat[data-activated-skill-id="496"][data-side="opponent"]');
+        const value = Number(arena?.querySelector('#quest-battle-player-hp')?.dataset.hp);
+        if (Number.isFinite(value) && motion.hp.at(-1)?.value !== value) motion.hp.push({at, value});
+        motion.dice ||= !!arena?.querySelector('#quest-battle-dice-roll');
+        if (clip) {
+          motion.mounted ??= at;
+          const image = clip.querySelector('img');
+          if (image && !image.hidden && image.complete && image.naturalWidth > 0) {
+            const file = image.src.split('/').at(-1);
+            if (motion.frames.at(-1)?.file !== file) {
+              const box = image.getBoundingClientRect();
+              const field = arena.getBoundingClientRect();
+              motion.frames.push({at, file, bounds: [box.x - field.x, box.y - field.y, box.width, box.height],
+                transform: getComputedStyle(image).transform, sequence: clip.dataset.featSequence});
+            }
+          }
+        } else if (motion.mounted !== null) {
+          motion.removed ??= at;
+        }
+        if (motion.removed === null || motion.hp.length < 2) requestAnimationFrame(observe);
+        else watcher.disconnect();
+      }
+      requestAnimationFrame(observe);
+    }""")
+
+
+def check_foe_feat496(page, stage, battle, directory, done, original):
+    receipt = [110, 7, 0, 496]
+    hp = battle.locator('#quest-battle-player-hp')
+    face = battle.locator('#quest-battle-player-character canvas.quest-battle-character-card')
+    clip = battle.locator('.quest-battle-feat[data-activated-skill-id="496"][data-side="opponent"]')
+    opponent = battle.locator(TABLE)
+    baseline = int(hp.get_attribute('data-hp'))
+    assert baseline == 13, baseline
+    expect(face).to_be_visible()
+    expect(face).to_have_attribute('aria-label', re.compile(r' · HP 13 · ATK'))
+    target = [73, 8, 1, baseline // 2, 0]
+    source = [[row['opcode'], *row['fields']] for row in original['replies'] if row['opcode'] in (110, 73, 79)]
+    assert source.count([110, False, 496]) == 1 and source[-2:] == [[110, False, 496], [73, True, baseline // 2, False]], source
+
+    expected = page.request.get(urljoin(page.url, '/source-login/quest-feat-art/index.json'))
+    assert expected.ok
+    assets = expected.json()
+    track = assets['feats']['496']
+    assert track['framesPerSecond'] == 24 and assets['otherMirrorX'] == 760, track
+    frames = track['frames']
+    observe_foe_feat496(page)
+    trace = qa.read_movement_trace(page)
+    sent = sent_quest_actions(page)
+    offset = len(trace['replies'])
+    audit = len(trace['battleAudit'])
+    qa.hold_movement_reply(page, 34, done.click, before=[110])
+    try:
+        assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 110
+        pending_frames = qa.read_movement_trace(page)['replies'][offset:]
+        (defence,) = [p for p in pending_frames if p[0] == 54]
+        assert defence[2:] == [[], [[50, False], [20, False], [36, True], [40, True]], 0, 0], defence
+        assert not any(p[0] in (110, 55, 73, 79) for p in pending_frames)
+        expect_covered(opponent)
+        expect(clip).to_have_count(0)
+        expect(hp).to_have_attribute('data-hp', str(baseline))
+        expect(face).to_have_attribute('aria-label', re.compile(r' · HP 13 · ATK'))
+        withheld = snapshot(page, stage, directory, '11-q819-defended-before-original-skill-receipt')
+    finally:
+        defer_battle_frames(page, 55)
+
+    try:
+        page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 55', timeout=qa.TIMEOUT)
+        accepted = qa.read_movement_trace(page)
+        (activation,) = [p for p in accepted['battleAudit'][audit:] if p[0] == 110]
+        assert activation[:-1] == receipt, activation
+        assert [p for p in accepted['replies'][offset:] if p[0] in (73, 79)] == [target]
+        assert not any(p[0] in (55, 56) for p in accepted['replies'][offset:])
+        expect_covered(opponent)
+        expect(clip).to_have_count(0)
+        expect(hp).to_have_attribute('data-hp', str(baseline))
+        expect(face).to_have_attribute('aria-label', re.compile(r' · HP 13 · ATK'))
+        assert page.evaluate('window.qaStarterSkillPlayback') == []
+        pending = snapshot(page, stage, directory, '12-q819-skill-and-half-hit-before-original-sc55')
+    finally:
+        release_battle_frames(page)
+
+    assert page.evaluate("matchMedia('(prefers-reduced-motion: no-preference)').matches")
+    expect(clip.locator('img:visible')).to_be_visible(timeout=qa.TIMEOUT)
+    cast = snapshot(page, stage, directory, '13-q819-foe-feat496-original-mirrored-cut-in')
+    expect(hp).to_have_attribute('data-hp', str(baseline - target[3]), timeout=qa.TIMEOUT)
+    expect(face).to_have_attribute('aria-label', re.compile(r' · HP 7 · ATK'))
+    expect(battle.locator('.quest-battle-damage-number')).to_have_text(str(target[3]))
+    hit = snapshot(page, stage, directory, '14-q819-original-half-hit-on-player')
+    page.wait_for_function("""() => window.qaFoeFeat496.removed !== null &&
+      window.qaStarterSkillPlayback.some(cue => cue.played)""", timeout=qa.TIMEOUT)
+    motion = page.evaluate('window.qaFoeFeat496')
+    (cue,) = page.evaluate('window.qaStarterSkillPlayback')
+    assert cue['featId'] == 496 and cue['played'] is True, cue
+    trace = qa.read_movement_trace(page)
+    (reveal,) = [p for p in trace['battleAudit'][audit:] if p[0] == 55]
+    assert activation[-1] < reveal[-1] <= cue['at'], (activation, reveal, cue)
+    assert [p[0] for p in trace['battleAudit'][audit:] if p[0] in (110, 73, 55, 56)] == [110, 73, 55, 56]
+    (revealed_cards,) = [p for p in trace['replies'][offset:] if p[0] == 55]
+    assert revealed_cards[2:] == defence[2:], revealed_cards
+    (dice,) = [p for p in trace['replies'][offset:] if p[0] == 56]
+    (original_dice,) = [p['fields'] for p in original['replies'] if p['opcode'] == 56]
+    assert original_dice == [False, '', '2,3,4,3,0,1,4,1,4'], original_dice
+    assert dice[2:] == [0, [], [2, 3, 4, 3, 0, 1, 4, 1, 4]], dice
+    assert not motion['dice'], motion
+    assert [sample['value'] for sample in motion['hp']] == [baseline, baseline - target[3]], motion
+    assert motion['mounted'] <= motion['hp'][-1]['at'] and cue['at'] <= motion['hp'][-1]['at'], motion
+    assert [sample['pair'] for sample in motion['healthOrder']] == [[13, 13], [7, 13], [7, 7]], motion
+    _, card_hit, gauge_hit = motion['healthOrder']
+    assert reveal[-1] <= card_hit['at'] < gauge_hit['at'], motion
+    assert abs(motion['removed'] - motion['mounted'] - len(frames) * 1000 / track['framesPerSecond']) < 400, motion
+    assert len({sample['file'] for sample in motion['frames']}) >= 3, motion
+    last = -1
+    for sample in motion['frames']:
+        last = next(i for i in range(last + 1, len(frames)) if frames[i] and frames[i]['file'] == sample['file'])
+        frame = frames[last]
+        expected_bounds = [assets['otherMirrorX'] - frame['x'] - frame['width'], frame['y'], frame['width'], frame['height']]
+        assert sample['transform'] == 'matrix(-1, 0, 0, 1, 0, 0)', sample
+        assert all(abs(actual - expected) < 1 for actual, expected in zip(sample['bounds'], expected_bounds, strict=True)), sample
+    assert sent_quest_actions(page)[len(sent):] == [[34, 9]], sent_quest_actions(page)
+    return {'beforeSkill': withheld, 'beforeReveal': pending, 'cutIn': cast, 'damageFrame': hit,
+            'skill': activation, 'sealedDefence': reveal, 'damage': target, 'dice': dice, 'cue': cue, 'motion': motion}
 
 
 def check_gregor_feat_pair(page, stage, battle, directory, turn, expected, prior, interim, settled, *, activated=False, commit=33):
@@ -2360,6 +2507,26 @@ def play_q817_prefix_battle(page, stage, battle, directory, source, quest, datab
     return {'progress': progress, 'injury': injury, 'result': confirm}
 
 
+def play_q819_feat496(page, stage, battle, directory, source):
+    assert source['slot'] == 1 and source['landId'] == 3703 and source['playerDamage'] == [0, 0, 0], source
+    assert [[row['opcode'], *row['fields']] for row in source['commands']] == [
+        [16, source['commands'][0]['fields'][0], 1, 1], [22], [23, 0], [26, '', ''], [34, '', ''],
+    ], source['commands']
+    expect(battle).to_have_attribute('data-ready-turn', '1', timeout=qa.TIMEOUT)
+    expect(battle).to_have_attribute('data-phase', 'move')
+    before = select_battle_movement(page, battle, 0, [])
+    battle.locator('button[data-move-command="done"]').click()
+    expect(battle).to_have_attribute('data-move-result', 'settled', timeout=qa.TIMEOUT)
+    expect(battle).to_have_attribute('data-exchange-phase', 'defense', timeout=qa.TIMEOUT)
+    replies = qa.read_movement_trace(page)['replies'][len(before['replies']):]
+    (move,) = [p for p in replies if p[0] == 48]
+    (original_move,) = [p['fields'] for p in source['replies'] if p['opcode'] == 48]
+    assert original_move == [False, 3, '', '', '23', 'false', 0, 1, False, False], original_move
+    assert move[2:] == [0, 3, [], [[23, False]], 0, 1, 0, 0] and [53, 3, 1] in replies, replies
+    done = battle.locator('button[data-combat-command="done"]')
+    return check_foe_feat496(page, stage, battle, directory, done, source)
+
+
 def check_q817_final(page, stage, battle, directory, plan, database, avatar_id, quest, deck):
     parts = plan['battles']
     slots = [1, 5, 6, 10]
@@ -2625,6 +2792,7 @@ def check_battle(page, args, plan):
     bench_hover = args.case == 'bench-hover'
     right_change = args.case == 'right-reserve-change'
     q817 = args.case in ('q817-opening-hover', 'q817-opponents')
+    foe_afterimage = args.case == 'q819-feat496'
     voluntary = args.case in ('voluntary-change', 'bench-hover')
     borrower = args.case == 'borrower-change'
     forced = args.case == 'forced-change'
@@ -2633,7 +2801,7 @@ def check_battle(page, args, plan):
     typography = (args.reverse_golden, args.reverse_before, args.reverse_golden_524) if args.reverse_golden else None
     stage, battle, live, errors, avatar_id, quest, deck = enter_battle(
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
-        hold_condition=eased, roster_size=3 if right_change or q817 else 2 if two_cards else 1)
+        hold_condition=eased, roster_size=3 if right_change or q817 or foe_afterimage else 2 if two_cards else 1)
     assert deck[0][1] == player_card, deck
     if two_cards:
         assert [entry[1] for entry in deck] == ([21, 82] if forced else [635, 21]), deck
@@ -2655,6 +2823,26 @@ def check_battle(page, args, plan):
             evidence['2-and-6'] = check_draw(page, stage, battle, args.screens)
         if 'openingActions' in plan:
             assert [row[0] for row in evidence['2-and-6']['hand'] if row[2] == 'action'] == plan['openingActions']
+        if foe_afterimage:
+            assert [entry[1] for entry in deck] == plan['decks']['player'] == [30, 10, 40], deck
+            assert quest[4] == 0 and quest[6:] == (0, 0, 0), quest
+            (encounter,) = [p for p in qa.read_movement_trace(page)['replies'] if p[0] == 37]
+            assert encounter[2:] == [-1, 'CPU', '30,10,40', '1111', 13, 0, 0, 0, 0, 0, 0], encounter
+            expect(battle).to_have_attribute('data-stage', '13')
+            expect(battle).to_have_attribute('data-encounter-key', f'{quest[0]}:1')
+            expect(battle.locator('#quest-battle-opponent-hp')).to_have_text('19/19')
+            qa.music(page, 'quest-duel', 'bgm000.mp3')
+            draw = evidence['2-and-6']
+            assert draw['deckStart'] == [50, 18, 6] and draw['openingRange'] == 2, draw
+            assert draw['hand'] == [[card, True, 'action'] for card in (35, 45, 31, 10, 44)] + [[61, True, 'event']], draw
+            (source,) = plan['battles']
+            evidence['foeAfterimage'] = play_q819_feat496(page, stage, battle, args.screens, source)
+            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22, 23, 26, 34]
+            assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
+            assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
+            assert qa.quest_deck(args.database, avatar_id) == [entry[:3] + (1,) for entry in deck]
+            assert not errors, errors
+            return
         if q817:
             assert [entry[1] for entry in deck] == plan['decks']['player'] == [30, 10, 40], deck
             assert quest[4] == 0 and quest[6:] == (0, 0, 0), quest
@@ -2827,15 +3015,16 @@ def main():
     parser.add_argument('--case', choices=('presentation', 'skill', 'counter-guard', 'eased-condition',
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover', 'multi-opponent-hover',
-                                          'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents'),
+                                          'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents',
+                                          'q819-feat496'),
                         default='presentation')
-    parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, Q970 knockout or Q817')
+    parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, Q970 knockout, Q817 or Q819')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
     parser.add_argument('--reverse-before', type=Path, help='Matching native frame before the reverse typography change')
     parser.add_argument('--reverse-golden-524', type=Path, help='Optional 780×680 Flash frame with Q970 feat 524 selected')
     args = parser.parse_args()
-    if (args.case in ('skill', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents')) != (args.plan is not None):
-        parser.error('An original --plan is required for skill, multi-opponent-knockout and Q817 only')
+    if (args.case in ('skill', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q819-feat496')) != (args.plan is not None):
+        parser.error('An original --plan is required for skill, multi-opponent-knockout, Q817 and Q819 only')
     if args.reverse_golden and args.case not in ('bench-hover', 'multi-opponent-hover'):
         parser.error('--reverse-golden is scoped to bench-hover or multi-opponent-hover')
     if args.reverse_before and not args.reverse_golden:
@@ -2889,6 +3078,9 @@ def main():
         elif args.case.startswith('q817-'):
             assert plan['quest'] == 817 and plan['map'] == 30 and plan['reachedFinal'], args.plan
             plan = {**plan, 'questId': 817, 'cardId': plan['decks']['player'][0]}
+        elif args.case == 'q819-feat496':
+            assert plan['quest'] == 819 and plan['map'] == 30 and plan['decks']['opponents'] == [[1111]], args.plan
+            plan = {**plan, 'questId': 819, 'cardId': plan['decks']['player'][0]}
     else:
         plan = {
             'questId': 4, 'cardId': 21, 'skillId': 25, 'skillName': '猛擊', 'direction': 1, 'playerFirst': False,

@@ -1579,14 +1579,17 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (signal.aborted || !isCurrent()) return;
     const face = activeFace;
     const card = definitions.get(actors.player.cardId);
+    const hp = hitPoints.player;
+    if (card && Number.isInteger(hp) && hp <= card.hp) {
+      const cardSignal = AbortSignal.any([signal, faceScope.signal]);
+      const paint = renderCharacterCard(face.canvas, card, { signal: cardSignal, damage: card.hp - hp });
+      // Paint the ready card first without holding the gauge for any missing art.
+      await Promise.race([paint.catch(() => false), wait(1, cardSignal)]);
+    }
+    if (signal.aborted || !isCurrent() || face !== activeFace) return;
     await health.update(hitPoints);
     if (signal.aborted || !isCurrent()) return;
     updateOpponentInspection();
-    if (face !== activeFace) return;
-    const hp = hitPoints.player;
-    if (card && Number.isInteger(hp) && hp <= card.hp) {
-      await renderCharacterCard(face.canvas, card, { signal: AbortSignal.any([signal, faceScope.signal]), damage: card.hp - hp });
-    }
   }
 
   function visualRoster() {

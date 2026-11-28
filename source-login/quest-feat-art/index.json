@@ -2312,6 +2312,256 @@
       "sourceChildStops": {
         "7": 9
       }
+    },
+    "496": {
+      "name": "殘像劍",
+      "framesPerSecond": 24,
+      "frames": [
+        null,
+        null,
+        {
+          "file": "afterimage-03.png",
+          "x": 47,
+          "y": 0,
+          "width": 368,
+          "height": 240
+        },
+        {
+          "file": "afterimage-04.png",
+          "x": 47,
+          "y": 0,
+          "width": 397,
+          "height": 464
+        },
+        {
+          "file": "afterimage-05.png",
+          "x": 47,
+          "y": 0,
+          "width": 422,
+          "height": 661
+        },
+        {
+          "file": "afterimage-06.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-07.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-08.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-09.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-10.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-11.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-12.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-13.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-14.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-15.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-16.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-17.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-18.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-19.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-20.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-21.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-22.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-17.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-25.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-21.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-27.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-17.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-24.png",
+          "x": 47,
+          "y": 0,
+          "width": 431,
+          "height": 680
+        },
+        {
+          "file": "afterimage-30.png",
+          "x": 105,
+          "y": 0,
+          "width": 315,
+          "height": 680
+        },
+        {
+          "file": "afterimage-31.png",
+          "x": 150,
+          "y": 0,
+          "width": 224,
+          "height": 680
+        },
+        {
+          "file": "afterimage-32.png",
+          "x": 182,
+          "y": 0,
+          "width": 160,
+          "height": 680
+        },
+        {
+          "file": "afterimage-33.png",
+          "x": 202,
+          "y": 0,
+          "width": 121,
+          "height": 680
+        },
+        {
+          "file": "afterimage-34.png",
+          "x": 208,
+          "y": 0,
+          "width": 109,
+          "height": 680
+        },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "holdLast": false,
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceChildStops": {}
     }
   },
   "provenance": {
@@ -3622,6 +3872,174 @@
       "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
       "sourceFrame": 33,
       "sha256": "c47e4fda5f0b16833baad07ec20e588db23ef12ba8280c89d593c6187e136e3d"
+    },
+    "afterimage-03.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 3,
+      "sha256": "8110df7a47097aa0de94edad2c9ed098d81f9d896a722d333391ef23b6346e7b"
+    },
+    "afterimage-04.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 4,
+      "sha256": "bd4736b1003504930e464c716ff596584e4fa5c62ef87c11501ef00b6c26d031"
+    },
+    "afterimage-05.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 5,
+      "sha256": "85d3858f645daa60d9a5864d97b39d703339b78ddc5d6f37243bfc4350347b31"
+    },
+    "afterimage-06.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 6,
+      "sha256": "959b137c03650d4751cb607dcf8d887d0cb61b25612c9c78c1bf5be0aabd8693"
+    },
+    "afterimage-07.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 7,
+      "sha256": "88bb15ed3bd506bde82b5bebef702fe930fe37c731ef3f8487bf94dc6deb044e"
+    },
+    "afterimage-08.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 8,
+      "sha256": "321325566e99a258b88ab214acbf38e0380ae8bbf20c0a27dd7248f3a3e30065"
+    },
+    "afterimage-09.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 9,
+      "sha256": "4adfd32578a74784e28a00b4bc9d8cc5566de6add72b68c0400028a36cdd5174"
+    },
+    "afterimage-10.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 10,
+      "sha256": "0a3b301a5bbe4e5ff447d4f9583345b9f79b21667b05c77e0b886213dc2ba143"
+    },
+    "afterimage-11.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 11,
+      "sha256": "cadc86479d8382de5ddb423656d24470539d75b06c0cb2d6a80ba7687ff92558"
+    },
+    "afterimage-12.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 12,
+      "sha256": "4fc944a1f0f4dd7440a582e44538a2e92c896df72aafc39c8ff0060449c91ae4"
+    },
+    "afterimage-13.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 13,
+      "sha256": "27fc15b0c5584342b501c627054bda81f462dba467acd7be79dafee62713561c"
+    },
+    "afterimage-14.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 14,
+      "sha256": "4a33c12e4ca9f78d07bad4b45cd387ff75a64d5d73d35061e801e818f1abf699"
+    },
+    "afterimage-15.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 15,
+      "sha256": "e182435723dd5c9d6b0744589eee6f46813a770386e1d0c578a3ff19de699d52"
+    },
+    "afterimage-16.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 16,
+      "sha256": "ef6db0f67003cf762c326e9d546d740dae8d2e85bb5395a941526380a71afc0e"
+    },
+    "afterimage-17.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 17,
+      "sha256": "5512c4804eb9b5b99c553b29d90b6128f4f546a93348728ff50e8f27b997cbe5"
+    },
+    "afterimage-18.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 18,
+      "sha256": "87de4bb0b728fe5846811bf3b541ea840a3593a064af24151046d05b03847d92"
+    },
+    "afterimage-19.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 19,
+      "sha256": "d69ce7a1ad82150649aedcd6ad9299b7f6240cd046d1144227364c0e15bf5d02"
+    },
+    "afterimage-20.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 20,
+      "sha256": "6ed545ab8f052956bcabe592e24e447074ce03db305d90c380869ff55c80b941"
+    },
+    "afterimage-21.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 21,
+      "sha256": "d129188f51329c134e38d73a16fb9707ad950075ca8908f8a7e7a42d534f1a28"
+    },
+    "afterimage-22.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 22,
+      "sha256": "40e6a55fc09440d4dab9ca189601d2b13a72e962878bcb801f90188f747788dc"
+    },
+    "afterimage-24.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 24,
+      "sha256": "2d3d51566db74829139f92dacd1d9b7040d67fd13538e42dc0d3c98ac84af867"
+    },
+    "afterimage-25.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 25,
+      "sha256": "a60c49ce540db7bc709889ae42436fe769f98cebca4e2c1f275bf6d4b37dc160"
+    },
+    "afterimage-27.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 27,
+      "sha256": "4c037c545e68c2431ac2ff8c57bab003bd5c051a65060ab69f9757be4459fc34"
+    },
+    "afterimage-30.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 30,
+      "sha256": "d50a143c277281d52e2b8623274f0cbf9c2d9a04077fa6875153c5816defef81"
+    },
+    "afterimage-31.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 31,
+      "sha256": "4f89dcfa975f4ef7cfc6a14ccb5f80432ae4bdf697f950830565a5a1a20fb8af"
+    },
+    "afterimage-32.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 32,
+      "sha256": "516ecdeaae0bb6114c3f2f44b49b24b0857af45556f54e57dd8a8e78bb7ca75f"
+    },
+    "afterimage-33.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 33,
+      "sha256": "54401d4e2b180ad9c64b5d506cb7174f02f23717a543986540c5b395ad0f8304"
+    },
+    "afterimage-34.png": {
+      "source": "public/image/cutinmon043_02_skl02.swf",
+      "sourceSha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+      "sourceFrame": 34,
+      "sha256": "21318ea5214a2d0d243e8c5e3273cf6ab4ffffa26478f0c0ce88eb57bdaf45ca"
     }
   }
 }

@@ -343,8 +343,9 @@ export function createQuestBattleExchange(battle, {
           if (hit.damage > 0) await wait(1000, signal);
         }
       }
-      // Direct skill damage can arrive before SC55 publishes the matching feat receipts.
-      if (waitingForFinalCards && (earlyHp.length || pending.some(hit => hit.nonHostile && hit.damage > 0))) {
+      // A direct hit after the defense closes can follow a feat whose receipt is still held for SC55.
+      const beforeReveal = pending.some(hit => hit.damage > 0 && (hit.nonHostile || exchange.defenceCards));
+      if (waitingForFinalCards && (earlyHp.length || beforeReveal)) {
         earlyHp.push(apply);
       } else {
         const beforeHp = rolled ? diceSettled : Promise.all([tableCloseTask, featInsertion]);

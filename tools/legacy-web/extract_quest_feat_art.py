@@ -42,6 +42,11 @@ FEATS = {
         "sha256": "10a5507d407ce002f37120e944495cefc7c1c6b6081aebc71aeeb2eafb731131",
         "frames": 56, "childStops": {},
     },
+    "afterimage": {
+        "ids": [496], "name": "殘像劍", "file": "public/image/cutinmon043_02_skl02.swf",
+        "sha256": "4275acf9ee133cf2086d78f42e1a8f8fc9340d5012d9a1fdb5c39491231a9481",
+        "frames": 48, "childStops": {},
+    },
     "wicked-blue-eye": {
         "ids": [521], "name": "碧之魔眼", "file": "public/image/cutinmon050_00_skl00.swf",
         "sha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",

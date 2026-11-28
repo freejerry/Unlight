@@ -250,6 +250,14 @@ Flash 的末戰畫面在獨立測例擷取。測例將地形 20133 放到第一�
 
 新版從正式 Q817 第一格開始，實際完成三場戰鬥並保存進度 2、34、98。沿同一條 Quest 連線點第四格，收到原版 `SC128`；暫緩的 `SC37` 放行後才建立戰鬥及三張敵方卡。前三戰以瀏覽器減少動態效果設定驗收，末戰回復一般動畫，確認 `bgm010.mp3`、17／17／22 HP、三欄個別展開與翻面。從末戰 Ready 到檢視結束，最後一筆客戶端戰鬥指令仍為 `CS22`。Flash 的完整前三戰 UI、末戰實際擊倒與報酬另待實跑。 [正式路線末格](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/native-route/slot-10-route.png) · [末戰三欄並排](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/boss-three-tabs-comparison.png) · [三張卡面並排](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/boss-card-inspection-comparison.png) · [完整路線回歸封包](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/native-route/wire.json)
 
+### 「殘像劍」特寫與直接傷害
+
+Q819「塔之守護者3」的首格使用原版地形 3703、場地 13 和「聖櫃」#1111，與 Q817 第二戰相同。用原版頭目取得種子 3、對局種子 85，Deck 1 為 `[30,10,40]`。首回合選停留，空桌確認 Move，收到己方防禦通知後再空桌確認。Ruby 依序回覆 `SC54 → SC110(false,496) → SC73(true,6,false) → SC55 → SC56`。本例的攻擊骰陣列為空，剩下的防禦骰不進入擲骰演出。傷害依原版 `SC73` 將 13 HP 更新為 7，本段沒有 `SC79`。 [Q819 任務](../../../app/server/data/csv/tcn/Quests.csv#L820) · [原版技能規則](../../../app/server/src/model/chara_card.rb#L10816) · [原版模型封包](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/stock-ruby-q819.json)
+
+特寫沿用原版 `cutinmon043_02_skl02.swf`。24 FPS、48 幀的時間軸包含前後透明幀，敵方以 x760 為軸鏡像，在第 33 層插入，並播放一次 `ulse13.mp3`。Flash 實景與新版截圖分別取樣不同幀。兩版均實測角色卡與戰場 HP 依序為 13／13、7／13、7／7。新版觀測到卡面先更新，約 290 ms 後才更新戰場數字。 [原版鏡像與音效](../../../app/client/src/view/image/game/FeatImage.as#L60) · [原版卡面扣血](../../../app/client/src/view/scene/game/DuelCharaCards.as#L1114) · [原版數字更新](../../../app/client/src/view/scene/game/HP.as#L642) · [兩版特寫取樣](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/feat496-visual-samples.png) · [Flash 血量三階段](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/flash-hp-order.png) · [兩版扣血前後](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/hp-before-after-comparison.png)
+
+Flash 收到 `SC54` 便排入開牌，收到 `SC110` 時排入特寫。新版目前於 `SC55` 最終開牌後插入特寫。隔離回歸暫緩 `SC55`，驗證即使 `SC73` 已到，仍保留 13 HP，放行後按特寫與扣血順序呈現。原版全舞台暫降幀率及特寫期間桌面點數的留場時間仍待對齊。 [Flash 事件入口](../../../app/client/src/net/server/QuestServer.as#L1126) · [原版舞台幀率](../../../app/client/src/view/scene/game/FeatScene.as#L102) · [新版回歸封包](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/native/wire.json)
+
 ### 首回合第一組攻防
 
 | 階段 | 原版規格 |
