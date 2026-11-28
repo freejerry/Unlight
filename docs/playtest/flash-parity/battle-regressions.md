@@ -74,10 +74,12 @@
 
 - Q82 兩版以三張角色卡驗證最右候補、選角面板和右側換角。阿貝爾以背面接替格雷高爾，格雷高爾的第四個技能跟著回到候補，古魯瓦爾多轉到右候補仍是正面。實際點擊原版技能條帶 `(40,579)`，檢查選取前 158×11 與選取後 158×28 的有效區。Q1 強制換角及 Q970 切換兩個卡背技能的字型驗收均通過。 [最右候補兩版對照](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/right-reserve-reverse-comparison.png) · [原版完整換角](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/original/proof.json) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/native/wire.json) · [Q1 回歸](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/forced-regression/wire.json) · [Q970 回歸](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/regression-q970/wire.json)
 
+- Q817 已用兩版開啟正式任務首格並取樣場地 13。新版「律法之箱」#1109 由實際 Ruby 給出 17/17 HP，驗證滑入、翻面和收起後重新展開。原版 Ruby 模型走同一路線並驗到末格名單 `[1109,1109,20007]`；固定繁中 Flash 隔離末戰與新版正式路線末戰均驗證 17／17／22 HP、三張卡各自展開及翻面保留。新版在同一連線實戰取到進度 2、34、98。 [首戰兩版](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/stage13-entry-comparison.png) · [兩版末戰卡面](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/boss-card-inspection-comparison.png) · [原版路線](quest-pve.md#暗黑塔-q817-三個敵方欄位)
+
 ## 待覆蓋的分支
 
 - `SC109` 已覆蓋 Q82 的雙卡主動換角及回場後保留借技。仍待借技期間死亡換角、真人兩方換角、實際使用借來的技能及原版 Flash 的第三回合還原畫面。 [原版技能替換](../../../app/client/src/model/Duel.as#L675) · [格雷高爾規則](../../../app/server/src/model/chara_card.rb#L21773)
 - `SC120` 已接進玩家先鋒卡背。敵方卡背與多人換角後的完整呈現、以及「茨林」對有攻擊力的敵人反傷仍待實戰覆蓋。 [原版反傷規則](../../../app/server/src/model/chara_card.rb#L4536) · [原版卡背更新](../../../app/client/src/view/scene/game/DuelCharaCards.as#L382)
-- 角色卡待核對 Q82 原版選角時卡背中央的灰色矩形、Q970 繁中 Flash 擊倒後畫面、三張敵方卡，以及原版 Game 3 對 3 換角前後的身分揭露。Q970 的 200 Gem 終局寶箱也待實跑接入。三張敵方卡的原版測例為暗黑塔 Q817 的 `1→5→6→10` 路線，末戰需驗三個實體欄位 `[1109,1109,20007]`、重複角色 ID 的獨立狀態，以及原版分段揭露。 [原版敵方候補檢視](../../../app/client/src/view/scene/game/DuelCharaCards.as#L1047) · [PvP 原版牌組遮罩](../../../app/server/src/model/chara_card_deck.rb#L155)
+- Q970 繁中 Flash 的擊倒後畫面與 200 Gem 終局寶箱仍待實跑。Q817 等待原版完整前三戰 UI、末戰擊倒後的接替及報酬，第二戰聖櫃的「殘像劍」#496 特寫待補，已找到原版的 `cutinmon043_02_skl02.swf`。原版 Game 3 對 3 的玩家身分揭露另依各階段驗證。 [原版敵方候補檢視](../../../app/client/src/view/scene/game/DuelCharaCards.as#L1047) · [PvP 原版牌組遮罩](../../../app/server/src/model/chara_card_deck.rb#L155)
 - 立繪依 `stand_image` 解決同角色升級的共用圖。Q1、Q3、Q4、Q32 已追查路線的敵方站姿已備齊，另補上 Q568 中線第 4 格的「邪氣布」。其餘共享戰場的敵人、換角、隱形及霧化仍需按原版素材與操作逐場驗證。 [立繪來源清單](../../../source-login/battle-card-art/index.json)
 - 未消耗卡返回手牌的其他分支、終局逐張清手牌、絕對血量與傷害交錯仍需實作或驗證。須另跑次回合補牌、零骰、零傷害、雙方皆須強制換角及真人對戰。 [原版第二組與補牌](/workspace/shared/unlight-web-port/flash-parity/quest-exchange-two-original/README.md)

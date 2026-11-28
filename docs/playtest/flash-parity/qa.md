@@ -284,6 +284,18 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case multi-opponent-hover 
 
 在上述 Q82 候補及 Q970 雙卡測試加上 `--reverse-golden`，分別給原版 #25 或 #521 的 780×680 畫面。可選擇加上 `--reverse-before` 記錄改版前的相同場景。Q970 加 `--reverse-golden-524`，對照第二個技能的畫面。Q970 原版從 `(110,17)` 展開、`(110,170)` 翻面，再以 `(45,61)` 切到 #524、`(45,30)` 切回。新版驗收記錄原字型載入、字級、字距、字串、實際換行及亮色字緣。每列亮色字的頂端與底端都須與原版一致，並另記錄左右外框。 [原版 #521](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/original/Q970-521.png) · [原版 #524](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/original/Q970-524.png) · [原版實跑封包](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/original/Q970-wire.json) · [新版 Q82](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/native/Q82-wire.json) · [新版 Q970](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/native/Q970-wire.json)
 
+### 重跑 Q817 三個敵方欄位
+
+隔離測例以原版流程準備 7 AP、暗黑塔需求的旗標 29 與 55 次通關，Deck 1 依序裝 #30、#10、#40。頭目取得種子 0，四戰開場種子均為 6。從清單開始 Q817，在首格用 `q817-opening-hover` 單獨核對場地 13 與「律法之箱」。用 `q817-opponents` 沿同一 Quest 連線走 `1→5→6→10`，逐戰核對正規戰果、進度和存檔。末格暫緩實際 `SC37`，確認場上尚未出現三張卡，放行並等 Ready 後確認場地 2、頭目曲和三個已知欄位。依序滑入、翻面、重開，核對兩張 #1109 和 #20007 各自保留狀態。檢視期間可收到原版計時封包 `SC67`，驗收仍須維持在首回合 Move，且客戶端沒有送出新的戰鬥指令。 [原版牌序與封包](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/stock-ruby-authored-route.json) · [原版資料與座標](quest-pve.md#暗黑塔-q817-三個敵方欄位)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case q817-opponents \
+  --plan "$proof_dir/stock-ruby-authored-route.json" --port 4397 \
+  --database "$proof_dir/q817-ruby/app/server/data/game_dev2.db" \
+  --user questq817 --password-file "$proof_dir/q817-password" \
+  --screens "$proof_dir/q817-native"
+```
+
 ### 重跑 Q970 敵方擊倒與接替
 
 以同樣的 Q970 取得流程準備隔離角色，Deck 1 換入 R5 古魯瓦爾多 #30，保持零傷勢與空的自訂事件欄。只在該場原版 `MultiDuel` 初始化前用種子 6，從 [原版 Ruby 牌序](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/stock-plan.json) 取出移動與每組攻防出牌。第 5 回合應由實際擲骰將欄位 0 扣至 0 HP。暫緩再放行同一場的 `SC57`、`SC72`、`SC58` 和 `SC46`。逐項核對卡籤先變、卡面再變暗、同 ID 的欄位 1 以 15 HP 接替，以及第 6 回合開放 Move 前能等待確認。比較翻到背面的倒下卡與仍是正面的接替卡，確認過程中沒有 `CS35`。 [原版擊倒時序](quest-pve.md#敵方單獨倒下後接替)
