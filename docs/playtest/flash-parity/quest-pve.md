@@ -216,6 +216,14 @@ Q1 新版第二回合，馬庫斯以 8/8 接替後，仍可滑入檢視已倒下
 
 原版與新版使用同一副無傷勢牌組和種子實跑 Q1。原版以 `F3` 關閉除錯字樣後，兩版皆從 `(110,17)` 滑入、在 `(110,170)` 翻面、至 `(205,210)` 收回。兩版再次展開均保留卡背，翻面與檢視未新增戰鬥指令。新版核對蝙蝠 Lv1、HP 1/1、ATK 3、DEF 1、卡背無技能，以及原版的銀色「CLICK」素材。一般地圖的敵方初始 HP 依已確認的名單、原始角色資料和 `SC37` 傷勢建立，卡籤跟隨已播放的 HP 變化。己方換角期間，敵方卡籤仍可檢視。 [左上卡籤對照](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-inspection/tab-comparison.png) · [正面對照](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-inspection/front-comparison.png) · [卡背對照](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-inspection/reverse-comparison.png) · [原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-inspection/original/wire.json) · [新版封包](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-inspection/native/battle-numbered-wire.json)
 
+### MemoryLand 敵方卡檢視
+
+MemoryLand 用同一套 Quest 戰鬥畫面。原版區域選擇只切換 `QUEST_TUTORIAL`，敵方卡籤仍依 `SC37` 的角色名單建立。新版左上卡籤依進入的任務地圖及確認的角色建立，地圖頁籤保留玩家目前看的區域。MemoryLand 地圖 2009–2013 也以原版角色資料和開場傷勢計算敵方 HP。 [原版區域切換](../../../app/client/src/view/scene/quest/QuestWorldMap.as#L278) · [原版敵方卡籤](../../../app/client/src/view/scene/game/DuelCharaCards.as#L1354) · [重跑方式](qa.md#重跑-memoryland-的敵方卡檢視)
+
+兩版分別進入 Q21047 首格，`SC37` 確認 Stage 11、大蛙 #1007，場上 HP 為 3/3。從 `(110,17)` 滑入 168×32 狀態列後，168×240 卡身展開至舞台左上。點 `(110,170)` 翻面，離開再進入仍維持卡背。兩次實跑各自發牌，並排畫面中的手牌因而不同。 [正面對照](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-followup/memoryland-front-comparison.png) · [背面對照](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-followup/memoryland-reverse-comparison.png) · [固定繁中 Flash 封包](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-followup/memoryland-original/wire.json) · [新版命中與封包](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-followup/memoryland-native/battle-numbered-wire.json)
+
+新版在 MemoryLand 頁籤開啟普通 Q1 後，也實際驗到蝙蝠 #1004 的狀態列、正反面及收合。兩條路徑的滑入和翻面都在同一條 Quest 連線，未送出戰鬥指令。 [普通任務檢視](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-followup/memoryland-ordinary-native/05-q1-opponent-raised-front.png) · [跨頁籤驗收封包](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-followup/memoryland-ordinary-native/battle-numbered-wire.json)
+
 ### 已知敵方多卡檢視
 
 一般 Quest 36「聖女的寶座」的 Q970「腐朽的小屋1」，首格「依偎獸1」使用第 13 場地，`SC37` 中的敵方名單為兩張 #1124「聖女的貓」。兩張皆為 Lv1、HP 15、ATK 8、DEF 11，HP 與翻面狀態按原始欄位各自更新。原版將敵方主戰卡放在 x0，其他原始欄位按順序放在 x168、336。卡籤與卡身沿用敵方單卡的展開位置與時間。原版先確認換位欄位及角色，再於 `SC50` 或 `SC58` 進入換位，之後以 500 ms 重新排列左上卡籤。 [Q970 定義](../../../app/server/data/csv/tcn/Quests.csv#L971) · [原版完整敵方名單](../../../app/server/src/controller/quest_controller.rb#L175) · [敵方換位](../../../app/client/src/view/scene/game/DuelCharaCards.as#L807)

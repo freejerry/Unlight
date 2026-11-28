@@ -269,6 +269,24 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case opponent-hover \
   --screens "$proof_dir/opponent-hover-native"
 ```
 
+### 重跑 MemoryLand 的敵方卡檢視
+
+準備兩個隔離角色，Deck 1 均只有古魯瓦爾多 #21。以 Ruby 的 `quest_map_clear(2010)` 開啟 MemoryLand 地圖 2011。第一位透過原版 `get_quest(2011, 0)` 取得 Q21047，保留 3 AP。第二位以種子 0 執行 `get_quest(1, 0)` 取得 Q1，保留 4 AP。兩位都要從區域選擇器打開 MemoryLand，再從持有清單開始任務及點首格。Q21047 首格為 land20392，`SC37` 確認 Stage 11、敵方大蛙 #1007。Q1 同樣進 Stage 11，`SC37` 確認敵方蝙蝠 #1004。
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case memoryland-opponent-hover \
+  --port 4397 --database "$proof_dir/memoryland-ruby/app/server/data/game_dev2.db" \
+  --user questmemory --password-file "$proof_dir/questmemory-password" \
+  --screens "$proof_dir/memoryland-native"
+
+python3 -Bu tools/legacy-web/check_source_battle.py --case memoryland-ordinary-opponent-hover \
+  --port 4397 --database "$proof_dir/memoryland-ordinary-ruby/app/server/data/game_dev2.db" \
+  --user questmemory --password-file "$proof_dir/questmemoryordinary-password" \
+  --screens "$proof_dir/memoryland-ordinary-native"
+```
+
+首回合 Move 開放後，驗證 `(110,17)` 命中狀態列，`(110,170)` 命中已展開的卡身。翻面、收回及再次展開時核對 HP、卡面與同一條 Quest 連線。檢視期間的戰鬥指令數維持零。
+
 ### 重跑 Q970 同 ID 敵方雙卡
 
 隔離角色保留無傷的起始卡 #21，以原版經驗流程取得至少 11 AP。用原版 `quest_map_clear(35)` 解鎖地圖 36，確認清關量為 0，再以種子 1 呼叫原版 `get_quest(36,0)`。搜尋用 10 AP，開始另用 1 AP。從持有清單開 Q970 並進首格，以 `SC37` 核對場地 13 及兩個 #1124。等 `SC46` 後在 `(110,17)` 和 `(278,17)` 滑入各欄，再移進各自卡身及點擊翻面。驗證兩欄各為 15 HP，背面顯示原版技能 #521、#524。查看另一欄及重新展開時，逐欄確認正反面狀態和 Quest 指令數。 [原版欄位與座標](quest-pve.md#已知敵方多卡檢視)

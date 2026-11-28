@@ -1995,8 +1995,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   async function loadStartingHp() {
     const startingCards = [...roster.player.cards];
     const mapId = land?.mapId;
-    // Original ordinary Quest encounters use the CPU card's base HP. Tower encounters can scale it.
-    if (Number.isInteger(mapId) && mapId >= 1 && mapId <= LAST_ORDINARY_SEARCH_MAP) {
+    const ordinary = mapId >= 1 && mapId <= LAST_ORDINARY_SEARCH_MAP;
+    const tutorial = mapId >= FIRST_TUTORIAL_SEARCH_MAP && mapId <= LAST_TUTORIAL_SEARCH_MAP;
+    // The published ordinary and MemoryLand encounters use the CPU card's base HP.
+    if (Number.isInteger(mapId) && (ordinary || tutorial)) {
       startingCards.push(...roster.opponent.cards.filter(({ cardId }) => validQuestCardId(cardId)));
     }
     const ids = new Set(startingCards.map(({ cardId }) => cardId));

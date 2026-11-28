@@ -480,13 +480,23 @@ def check_opponent_hover(page, stage, battle, directory, *,
     health = battle.locator('#quest-battle-opponent-hp')
     player_health = battle.locator('#quest-battle-player-hp')
     move_done = battle.locator('button[data-move-command="done"]')
-    base = battle.bounding_box()
+    stage.evaluate("stage => stage.scrollIntoView({block:'start', inline:'start', behavior:'instant'})")
+    hit_points = []
 
-    def pointer(x, y):
-        page.mouse.move(base['x'] + x, base['y'] + y)
+    def pointer(x, y, target=None):
+        base = battle.bounding_box()
+        point = [base['x'] + x, base['y'] + y]
+        if target:
+            hit = target.evaluate("""(target, [x, y]) => {
+              const found = document.elementFromPoint(x, y);
+              return {reachable: !!found && target.contains(found), target: target.id, hit: found?.id};
+            }""", point)
+            assert hit['reachable'], (point, hit)
+            hit_points.append({'stagePoint': [x, y], **hit})
+        page.mouse.move(*point)
 
     def expand(face):
-        pointer(x + 110, 17)
+        pointer(x + 110, 17, trigger)
         expect(trigger).to_have_attribute('aria-expanded', 'true')
         expect(card).to_have_attribute('data-card-id', str(card_id))
         expect(card).to_have_attribute('data-face', face)
@@ -497,7 +507,7 @@ def check_opponent_hover(page, stage, battle, directory, *,
           const board = document.getElementById('quest-map-battle');
           return view && Math.abs(view.getBoundingClientRect().top - board.getBoundingClientRect().top) < 0.25;
         }""", arg=suffix, timeout=qa.TIMEOUT)
-        pointer(x + 110, 170)
+        pointer(x + 110, 170, card)
         expect(trigger).to_have_attribute('aria-expanded', 'true')
         return match_reserve_bounds(card, battle, [x, 0, 168, 240])
 
@@ -577,7 +587,7 @@ def check_opponent_hover(page, stage, battle, directory, *,
     assert sent_quest_actions(page) == sent
     restored = snapshot(page, stage, directory, f'{prefix}-tab-restored')
     return {'rest': rest, 'front': front, 'reverse': reverse, 'reopened': reopened, 'restored': restored,
-            'restBounds': collapsed, 'openedBounds': opened, 'raisedPlateBounds': raised_plate,
+            'restBounds': collapsed, 'openedBounds': opened, 'raisedPlateBounds': raised_plate, 'hitPoints': hit_points,
             'turnCueBounds': cue_bounds, 'raster': raster, **({'typography': lettering} if typography else {})}
 
 
@@ -645,7 +655,8 @@ def close_battle_lobby_notices(page, stage, origin):
     assert qa.read_lobby_achievement_trace(page)['sent'] == check['sent']
 
 
-def enter_battle(page, origin, database, user, password, directory, quest_id, *, hold_condition=False, roster_size=1):
+def enter_battle(page, origin, database, user, password, directory, quest_id, *, hold_condition=False, roster_size=1,
+                 memory_land=False):
     ((player_id, flags),) = qa.player(database, user)
     (profile,) = qa.avatar(database, player_id)
     avatar_id = profile[0]
@@ -659,14 +670,24 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
     close_battle_lobby_notices(page, stage, origin)
     owned = qa.quest_inventory(database, avatar_id)
     if not owned:
-        assert quest_id == 1
+        assert quest_id == 1 and not memory_land
         quest = qa.search_first_quest(page, stage, directory, database, avatar_id)
     else:
         (quest,) = owned
         assert quest[1:3] == (quest_id, 0), quest
         page.locator('#lobby-quest-load').click()
         qa.screen(stage, 'quest-map')
-        expect(page.locator('#quest-map-view')).to_have_attribute('data-state', 'ready', timeout=qa.TIMEOUT)
+        view = page.locator('#quest-map-view')
+        expect(view).to_have_attribute('data-state', 'ready', timeout=qa.TIMEOUT)
+        if memory_land:
+            page.locator('#quest-map-region-open').click()
+            picker = page.locator('#quest-map-region-picker')
+            picker.get_by_role('button', name='MemoryLand', exact=True).click()
+            expect(picker).to_be_hidden()
+            expect(view).to_have_attribute('data-region-page', 'tutorial')
+            expect(view).to_have_attribute('data-map-type', 'tutorial')
+            expect(view).to_have_attribute('data-state', 'ready', timeout=qa.TIMEOUT)
+            snapshot(page, stage, directory, '01-memoryland-displayed-before-owned-quest')
         if quest_id == 82:
             expect(page.locator('#quest-map-view')).to_have_attribute('data-map-id', '6')
         elif quest_id in (817, 819):
@@ -676,7 +697,8 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
 
     if owned:
         detail, _ = qa.start_preowned_quest(page, database, player_id, quest, locked,
-                                           ap_cost={82: 2, 568: 4, 817: 7, 819: 7, 970: 1, 971: 1, 972: 1}.get(quest_id, 0))
+                                           ap_cost={82: 2, 568: 4, 817: 7, 819: 7, 970: 1, 971: 1, 972: 1,
+                                                    21047: 1}.get(quest_id, 0))
     else:
         inventory_id = quest[0]
         start_offset = len(qa.read_movement_trace(page)['replies'])
@@ -696,7 +718,7 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
         expect(detail).to_have_attribute('data-progress', '2', timeout=qa.TIMEOUT)
         entering = detail.locator('button.quest-map-detail-land[data-slot="4"]')
     else:
-        assert quest_id in (1, 82, 568, 817, 819, 970, 971, 972)
+        assert quest_id in (1, 82, 568, 817, 819, 970, 971, 972, 21047)
         entering = first_land
     page.emulate_media(reduced_motion='no-preference')
     observe_battle_motion(page)
@@ -2793,6 +2815,7 @@ def check_battle(page, args, plan):
     right_change = args.case == 'right-reserve-change'
     q817 = args.case in ('q817-opening-hover', 'q817-opponents')
     foe_afterimage = args.case == 'q819-feat496'
+    memory_land = args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover')
     voluntary = args.case in ('voluntary-change', 'bench-hover')
     borrower = args.case == 'borrower-change'
     forced = args.case == 'forced-change'
@@ -2801,7 +2824,8 @@ def check_battle(page, args, plan):
     typography = (args.reverse_golden, args.reverse_before, args.reverse_golden_524) if args.reverse_golden else None
     stage, battle, live, errors, avatar_id, quest, deck = enter_battle(
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
-        hold_condition=eased, roster_size=3 if right_change or q817 or foe_afterimage else 2 if two_cards else 1)
+        hold_condition=eased, roster_size=3 if right_change or q817 or foe_afterimage else 2 if two_cards else 1,
+        memory_land=memory_land)
     assert deck[0][1] == player_card, deck
     if two_cards:
         assert [entry[1] for entry in deck] == ([21, 82] if forced else [635, 21]), deck
@@ -2877,7 +2901,7 @@ def check_battle(page, args, plan):
             assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22, 23, 26, 35]
             assert not errors, errors
             return
-        if args.case in ('opponent-hover', 'multi-opponent-hover', 'multi-opponent-knockout'):
+        if memory_land or args.case in ('opponent-hover', 'multi-opponent-hover', 'multi-opponent-knockout'):
             trace = qa.read_movement_trace(page)
             encounter, = [packet for packet in trace['replies'] if packet[0] == 37]
             assert quest[6:] == (0, 0, 0), quest
@@ -2893,8 +2917,21 @@ def check_battle(page, args, plan):
                     evidence['opponentKnockout'] = check_foe_knockout(page, stage, battle, args.screens, plan)
             else:
                 qa.music(page, 'quest-duel', 'bgm000.mp3')
-                assert encounter[4:] == ['21', '1004', 11, 0, 0, 0, 0, 0, 0], encounter
-                evidence['opponentHover'] = check_opponent_hover(page, stage, battle, args.screens)
+                if memory_land:
+                    expect(page.locator('#quest-map-view')).to_have_attribute('data-map-type', 'tutorial')
+                    expect(battle).to_have_attribute('data-stage', '11')
+                    expect(battle).to_have_attribute('data-encounter-key', f'{quest[0]}:1')
+                    assert [p for p in trace['replies'] if p[0] == 128] == [[128, 3, 1]], trace['replies']
+                    assert trace['actions'] == [[13, quest[0], 1], [16, quest[0], 1, 1]], trace['actions']
+                if quest_id == 21047:
+                    assert encounter[4:] == ['21', '1007', 11, 0, 0, 0, 0, 0, 0], encounter
+                    evidence['opponentHover'] = check_opponent_hover(
+                        page, stage, battle, args.screens, stats=(1007, '大蛙', 3, 2, 3, 1),
+                        prefix='05-memoryland-large-frog',
+                    )
+                else:
+                    assert encounter[4:] == ['21', '1004', 11, 0, 0, 0, 0, 0, 0], encounter
+                    evidence['opponentHover'] = check_opponent_hover(page, stage, battle, args.screens)
             assert [code for code, _ in sent_quest_actions(page) if code == 22] == [22]
             if args.case != 'multi-opponent-knockout':
                 assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
@@ -3016,7 +3053,7 @@ def main():
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover', 'multi-opponent-hover',
                                           'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents',
-                                          'q819-feat496'),
+                                          'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover'),
                         default='presentation')
     parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, Q970 knockout, Q817 or Q819')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
@@ -3033,7 +3070,9 @@ def main():
         parser.error('--reverse-golden-524 requires the Q970 --reverse-golden baseline')
     if any(path and not path.is_file() for path in (args.reverse_golden, args.reverse_before, args.reverse_golden_524)):
         parser.error('Reverse comparisons use existing 780×680 image files')
-    if args.case in ('opponent-hover', 'multi-opponent-hover'):
+    if args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover'):
+        plan = {'questId': 21047 if args.case == 'memoryland-opponent-hover' else 1, 'cardId': 21}
+    elif args.case in ('opponent-hover', 'multi-opponent-hover'):
         plan = {'questId': 970 if args.case == 'multi-opponent-hover' else 1, 'cardId': 21}
     elif args.case == 'right-reserve-change':
         plan = {'questId': 82, 'cardId': 635, 'openingActions': [12, 24, 57, 41, 56]}

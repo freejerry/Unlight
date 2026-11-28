@@ -752,7 +752,7 @@ function setupQuestDetails(view, {
         const battleSignal = AbortSignal.any([lifetime.signal, signal]);
         const settlementArt = loadResultAssets();
         void mountQuestBattleEntry(view, board, {
-          encounter, landSlot: ownAdventure.slot, layers, assets: battleAssets, signal: battleSignal, scene, loadCards,
+          encounter, questMapId: definition.mapId, landSlot: ownAdventure.slot, layers, assets: battleAssets, signal: battleSignal, scene, loadCards,
           isCurrent: () => current().adventure?.encounter === encounter && current().adventure.state === 'encounter',
           onEncounter: stage => onEncounter?.({
             stage, isBoss: land.eventNo === bossLandEvent,
