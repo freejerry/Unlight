@@ -216,6 +216,12 @@ Q1 新版第二回合，馬庫斯以 8/8 接替後，仍可滑入檢視已倒下
 
 新版沿用原版第 13 場地的遠景和半透明前置圖層，以及 #1124 的站姿、影子、登場和移動特寫。 [場地與移動素材](../../../source-login/quest-art/sources.json) · [站姿來源](../../../source-login/battle-card-art/index.json)
 
+#### 角色卡背文字
+
+原版技能名使用王漢宗特明體繁（`wt004.ttf`）11 px、字距 2 px。超過 Flex 文字框有效寬 137 px 時，逐級縮小字級並等量下移起點。說明使用 cwTeX 明體（`cwming.ttf`）10 px、字距 1 px，在卡上 `(4,146)` 的 160×100 欄內依來源第一個 `|` 換行。技能名在 `SC120` 改寫條件後使用原版青色。原版 Ruby 的繁中資料和新版卡背格式化逐筆核對 1,728 項，保留 `ATK+5`、`HP+1` 與原標點。原字型缺少 10 個字元，由瀏覽器備援字型顯示。 [原版字樣](../../../app/client/data/css/UL.css.cn#L752) · [原版卡背欄位及縮字](../../../app/client/src/view/image/game/CharaCardFrame.as#L557) · [原字型清單](../../../source-login/card-art/index.json)
+
+Q82 在己方候補卡查看「猛擊」#25，Q970 從左上敵方卡籤翻卡，在「碧之魔眼」#521 和「青與白之座」#524 之間切換。兩版的三個技能標題與各列說明，文字上下緣及換行一致。測到的左右外框差距最多 2 px。 [Q82 三版卡背](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/Q82-25-comparison.png) · [Q970 #521 三版卡背](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/Q970-521-comparison.png) · [Q970 #524 原版與新版](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/Q970-524-comparison.png) · [換行與字形外框紀錄](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/typography-evidence.json)
+
 #### 敵方單獨倒下後接替
 
 原版 `SC73` 先讓出戰欄位的 HP 歸零，狀態列換為倒下樣式並隱藏當前 HP。待原版 `SC57` 的死亡換角演出處理後，該欄位正反面在 500 ms 內線性降至 50% 亮度。`SC72` 確認接替欄位，等 `SC58` 才讓兩張原物件在 500 ms 內按 ease-out sine 換位。展開中的卡身同時回到 y−240。原先翻到背面的卡，其狀態隨原欄位保留。若只有敵方需要接替，己方候補列仍可檢視。 [狀態列更新](../../../app/client/src/view/image/game/CharaCardSelectTabImage.as#L178) · [原版死亡換角啟動](../../../app/client/src/view/scene/game/DuelCharaCards.as#L735) · [卡面亮度](../../../app/client/src/view/scene/game/DuelCharaCardClip.as#L167) · [原版換位](../../../app/client/src/view/scene/game/DuelCharaCards.as#L807)

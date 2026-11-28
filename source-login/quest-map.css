@@ -173,11 +173,24 @@
   pointer-events: auto;
   cursor: pointer;
 }
+@font-face {
+  font-family: "Unlight Card Description Mincho";
+  src: url("./card-art/card-feat-description.woff") format("woff");
+  font-display: swap;
+}
 .quest-battle-character-inspect .quest-battle-character-feat {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  padding: var(--quest-card-feat-name-top, 2px) 0 0 2px;
   color: white;
   text-align: left;
-  font: bold 11px/16px var(--interface-font), serif;
+  font: var(--quest-card-feat-name-size, 11px)/calc(var(--quest-card-feat-name-size, 11px) + 2px)
+    "Unlight Card Mincho", "Noto Serif TC", serif;
+  font-synthesis: none;
   letter-spacing: 2px;
+  overflow: hidden;
+  white-space: nowrap;
 }
 .quest-battle-character-inspect .quest-battle-character-feat[data-condition-changed="true"] { color: #0ee0fc; }
 .quest-battle-character-chip { position: absolute; pointer-events: none; }
@@ -190,6 +203,15 @@
   color: white;
   white-space: pre-line;
   font: 10px/12px var(--interface-font), serif;
+}
+.quest-battle-character-description {
+  box-sizing: border-box;
+  padding: 2px;
+  font: 10px/10px "Unlight Card Description Mincho", "Noto Serif TC", serif;
+  font-synthesis: none;
+  letter-spacing: 1px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 .quest-battle-hands ol { inset: 0; margin: 0; padding: 0; list-style: none; }
 .quest-battle-hand-card, .quest-battle-dealt-back {

@@ -267,6 +267,10 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case multi-opponent-hover 
   --screens "$proof_dir/multi-opponent-native"
 ```
 
+### 重跑卡背的原版繁中字型
+
+在上述 Q82 候補及 Q970 雙卡測試加上 `--reverse-golden`，分別給原版 #25 或 #521 的 780×680 畫面。可選擇加上 `--reverse-before` 記錄改版前的相同場景。Q970 加 `--reverse-golden-524`，對照第二個技能的畫面。Q970 原版從 `(110,17)` 展開、`(110,170)` 翻面，再以 `(45,61)` 切到 #524、`(45,30)` 切回。新版驗收記錄原字型載入、字級、字距、字串、實際換行及亮色字緣。每列亮色字的頂端與底端都須與原版一致，並另記錄左右外框。 [原版 #521](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/original/Q970-521.png) · [原版 #524](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/original/Q970-524.png) · [原版實跑封包](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/original/Q970-wire.json) · [新版 Q82](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/native/Q82-wire.json) · [新版 Q970](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/native/Q970-wire.json)
+
 ### 重跑 Q970 敵方擊倒與接替
 
 以同樣的 Q970 取得流程準備隔離角色，Deck 1 換入 R5 古魯瓦爾多 #30，保持零傷勢與空的自訂事件欄。只在該場原版 `MultiDuel` 初始化前用種子 6，從 [原版 Ruby 牌序](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/stock-plan.json) 取出移動與每組攻防出牌。第 5 回合應由實際擲骰將欄位 0 扣至 0 HP。暫緩再放行同一場的 `SC57`、`SC72`、`SC58` 和 `SC46`。逐項核對卡籤先變、卡面再變暗、同 ID 的欄位 1 以 15 HP 接替，以及第 6 回合開放 Move 前能等待確認。比較翻到背面的倒下卡與仍是正面的接替卡，確認過程中沒有 `CS35`。 [原版擊倒時序](quest-pve.md#敵方單獨倒下後接替)

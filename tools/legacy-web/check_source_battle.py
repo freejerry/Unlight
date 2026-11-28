@@ -270,8 +270,109 @@ def match_reserve_bounds(locator, battle, expected):
     return observed
 
 
+REVERSE_CAPTIONS = {
+    25: ('猛擊', 'ATK+5\n猛烈的打擊。'),
+    521: ('碧之魔眼', 'HP+1\n用詭異的眼光治療自己的傷勢。'),
+    524: ('青與白之座', '這次戰鬥所受到的傷害減少1\n以寄宿於土星貓之中的占星加護減輕傷害。'),
+}
+
+
+def reverse_ink(path, origin, skill_id):
+    from PIL import Image
+
+    title_y = 52 if skill_id == 524 else 22
+    bands = [(5, title_y, 65, title_y + 17), (5, 145, 162, 158), (5, 158, 162, 172)]
+    if skill_id == 524:
+        bands[-1] = (5, 158, 162, 168)
+        bands.append((5, 168, 162, 183))
+    x, y = origin
+    ink = []
+    with Image.open(path) as image:
+        assert image.size == (780, 680), (path, image.size)
+        rgba = image.convert('RGB')
+        for left, top, right, bottom in bands:
+            points = [(u, v) for v in range(top, bottom) for u in range(left, right)
+                      if ((rgb := rgba.getpixel((x + u, y + v))) and min(rgb) >= 145 and max(rgb) - min(rgb) < 35)]
+            assert points, (path, [left, top, right, bottom])
+            ink.append({'pixels': len(points), 'bounds': [min(u for u, _ in points), min(v for _, v in points),
+                                                          max(u for u, _ in points), max(v for _, v in points)]})
+    return ink
+
+
+def check_reverse_typography(page, stage, directory, card, skill_id, reference=None, before=None):
+    title, text = REVERSE_CAPTIONS[skill_id]
+    label = card.locator(f'.quest-battle-character-feat[data-feat-id="{skill_id}"]')
+    expect(label).to_have_text(title)
+    if label.get_attribute('aria-pressed') != 'true':
+        label.click()
+    expect(label).to_have_attribute('aria-pressed', 'true')
+    description = card.locator('.quest-battle-character-description')
+    expect(description).to_be_visible()
+    assert description.text_content() == text
+    metrics = card.evaluate("""async (card, id) => {
+      await document.fonts.ready;
+      const layout = node => {
+        const style = getComputedStyle(node);
+        const family = style.fontFamily.split(',')[0].trim().replaceAll('"', '');
+        return {family, size: style.fontSize, weight: style.fontWeight, tracking: style.letterSpacing,
+          leading: style.lineHeight, ink: style.color, padding: [style.paddingLeft, style.paddingTop],
+          loaded: [...document.fonts].some(font =>
+            font.family.replaceAll('"', '') === family && font.status === 'loaded'),
+          width: node.getBoundingClientRect().width};
+      };
+      const label = card.querySelector(`[data-feat-id="${id}"]`);
+      const body = card.querySelector('.quest-battle-character-description');
+      const lines = new Map();
+      const origin = card.getBoundingClientRect();
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (let i = 0; i < node.textContent.length; i++) {
+          const glyph = node.textContent[i];
+          if (glyph === '\\n') continue;
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const box = range.getBoundingClientRect();
+          if (!box.width) continue;
+          const row = Math.round(box.top - origin.top);
+          if (!lines.has(row)) lines.set(row, {y: row, text: '', left: box.left - origin.left, right: 0});
+          const line = lines.get(row);
+          line.text += glyph;
+          line.right = box.right - origin.left;
+        }
+      }
+      const stage = document.getElementById('stage').getBoundingClientRect();
+      return {title: layout(label), body: layout(body), lines: [...lines.values()],
+        origin: [Math.round(origin.x - stage.x), Math.round(origin.y - stage.y)]};
+    }""", skill_id)
+    name_style, body_style = metrics['title'], metrics['body']
+    assert (name_style['family'], name_style['size'], name_style['weight'], name_style['tracking'], name_style['loaded']) == (
+        'Unlight Card Mincho', '11px', '400', '2px', True,
+    ), name_style
+    assert (body_style['family'], body_style['size'], body_style['tracking'], body_style['loaded'], body_style['width']) == (
+        'Unlight Card Description Mincho', '10px', '1px', True, 160,
+    ), body_style
+    assert name_style['leading'] == '13px' and name_style['padding'] == ['2px', '2px'], name_style
+    assert body_style['weight'] == '400' and body_style['leading'] == '10px' and body_style['padding'] == ['2px', '2px'], body_style
+    assert all(style['ink'] == 'rgb(255, 255, 255)' for style in (name_style, body_style))
+    rows = [row['text'] for row in metrics['lines']]
+    effect, story = text.split('\n')
+    expected_rows = [effect, story[:15], story[15:]] if skill_id == 524 else [effect, story]
+    assert rows == expected_rows, metrics
+    assert all(4 <= row['left'] < row['right'] <= 164 for row in metrics['lines']), metrics
+    proof = snapshot(page, stage, directory, f'07-original-reverse-typography-feat-{skill_id}')
+    ink = {'native': reverse_ink(directory / (proof['frame'] + '.png'), metrics['origin'], skill_id)}
+    if reference:
+        ink['flash'] = reverse_ink(reference, metrics['origin'], skill_id)
+        for source, native in zip(ink['flash'], ink['native'], strict=True):
+            assert source['bounds'][1::2] == native['bounds'][1::2], ink
+    if before:
+        ink['priorNative'] = reverse_ink(before, metrics['origin'], skill_id)
+    return {'proof': proof, 'flashedInk': ink, 'layout': metrics}
+
+
 def check_bench_hover(page, stage, battle, directory, *, reserve_index, card_id, hp, skill_id,
-                      max_hp=None, name=None, prefix='04-q82'):
+                      max_hp=None, name=None, prefix='04-q82', typography=None):
     tabs = battle.locator('#quest-battle-reserve-tabs')
     tab = tabs.locator(f'.quest-battle-reserve-tab[data-roster-index="{reserve_index}"][data-card-id="{card_id}"]')
     trigger = tab.locator('[data-reserve-trigger]')
@@ -341,6 +442,7 @@ def check_bench_hover(page, stage, battle, directory, *, reserve_index, card_id,
     expect(card).to_have_css('opacity', '1')
     expect(cue).to_be_hidden()
     reopened = snapshot(page, stage, directory, f'{prefix}-bench-{card_id}-retained-reverse-after-reopening')
+    lettering = check_reverse_typography(page, stage, directory, card, skill_id, *typography) if typography else None
     flip.click(position={'x': 84, 'y': 180})
     expect(card).to_have_attribute('data-face', 'front')
     expect(flip).to_be_enabled()
@@ -356,12 +458,12 @@ def check_bench_hover(page, stage, battle, directory, *, reserve_index, card_id,
     closed = snapshot(page, stage, directory, f'{prefix}-bench-{card_id}-after-original-rollout')
     return {'opened': opened, 'reverse': reverse, 'reopened': reopened, 'closed': closed, 'plateBounds': closed_bounds,
             'triggerBounds': trigger_bounds, 'expandedBounds': open_bounds, 'expandedPlateBounds': open_plate,
-            'turnCueBounds': cue_bounds, 'restoredBounds': restored, 'raster': pixels}
+            'turnCueBounds': cue_bounds, 'restoredBounds': restored, 'raster': pixels, **({'typography': lettering} if lettering else {})}
 
 
 def check_opponent_hover(page, stage, battle, directory, *,
                          stats=(1004, '蝙蝠', 1, 3, 1, 1), skills=(), slot=None, lane=0,
-                         restore_front=True, prefix='05-q1-opponent'):
+                         restore_front=True, prefix='05-q1-opponent', typography=None):
     card_id, name, hp, attack, defense, level = stats
     index = 0 if slot is None else slot
     suffix = '' if slot is None else f'-{slot}'
@@ -455,6 +557,12 @@ def check_opponent_hover(page, stage, battle, directory, *,
     expect(rear).to_be_visible()
     expect(cue).to_be_hidden()
     reopened = snapshot(page, stage, directory, f'{prefix}-reopened-reverse')
+    if typography:
+        golden, before, second = typography
+        lettering = [check_reverse_typography(page, stage, directory, card, skills[0], golden, before),
+                     check_reverse_typography(page, stage, directory, card, skills[1], second)]
+        card.locator(f'.quest-battle-character-feat[data-feat-id="{skills[0]}"]').click()
+        expect(card.locator('.quest-battle-character-description')).to_have_text(REVERSE_CAPTIONS[skills[0]][1])
     if restore_front:
         flip.click(position={'x': 110, 'y': 170})
         expect(card).to_have_attribute('data-face', 'front')
@@ -469,10 +577,10 @@ def check_opponent_hover(page, stage, battle, directory, *,
     restored = snapshot(page, stage, directory, f'{prefix}-tab-restored')
     return {'rest': rest, 'front': front, 'reverse': reverse, 'reopened': reopened, 'restored': restored,
             'restBounds': collapsed, 'openedBounds': opened, 'raisedPlateBounds': raised_plate,
-            'turnCueBounds': cue_bounds, 'raster': raster}
+            'turnCueBounds': cue_bounds, 'raster': raster, **({'typography': lettering} if typography else {})}
 
 
-def check_multi_opponent_hover(page, stage, battle, directory, *, player_hp=7, second_front=False):
+def check_multi_opponent_hover(page, stage, battle, directory, *, player_hp=7, second_front=False, typography=None):
     tabs = battle.locator('#quest-battle-opponent-tabs')
     slots = tabs.locator('.quest-battle-opponent-tab')
     expect(slots).to_have_count(2)
@@ -488,7 +596,7 @@ def check_multi_opponent_hover(page, stage, battle, directory, *, player_hp=7, s
         restore_front = second_front and index == 1
         inspections.append(check_opponent_hover(
             page, stage, battle, directory, stats=stats, skills=(521, 524), slot=index, lane=index,
-            restore_front=restore_front, prefix=f'05-q970-opponent-slot-{index}',
+            restore_front=restore_front, prefix=f'05-q970-opponent-slot-{index}', typography=typography if index == 0 else None,
         ))
         expect(battle.locator(f'#quest-battle-opponent-trigger-{index}')).to_have_attribute(
             'aria-controls', f'quest-battle-opponent-character-{index}',
@@ -2254,6 +2362,7 @@ def check_battle(page, args, plan):
     forced = args.case == 'forced-change'
     forced_before_dice = args.case == 'forced-change-before-dice'
     two_cards = voluntary or borrower or forced or forced_before_dice
+    typography = (args.reverse_golden, args.reverse_before, args.reverse_golden_524) if args.reverse_golden else None
     stage, battle, live, errors, avatar_id, quest, deck = enter_battle(
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
         hold_condition=eased, roster_size=2 if two_cards else 1)
@@ -2286,6 +2395,7 @@ def check_battle(page, args, plan):
                 knockout = args.case == 'multi-opponent-knockout'
                 evidence['opponentHover'] = check_multi_opponent_hover(
                     page, stage, battle, args.screens, player_hp=13 if knockout else 7, second_front=knockout,
+                    typography=typography,
                 )
                 if knockout:
                     evidence['opponentKnockout'] = check_foe_knockout(page, stage, battle, args.screens, plan)
@@ -2330,6 +2440,7 @@ def check_battle(page, args, plan):
             gregor_raster = character_raster(active)
             evidence['benchHover'] = {'before': check_bench_hover(
                 page, stage, battle, args.screens, reserve_index=1, card_id=21, hp=7, skill_id=25,
+                typography=typography[:2] if typography else None,
             )}
         evidence['4'] = play_movement(page, stage, battle, args.screens, plan['direction'], plan.get('movementCards', []))
         move = evidence['4']['receipt']
@@ -2415,9 +2526,20 @@ def main():
                                           'multi-opponent-knockout'),
                         default='presentation')
     parser.add_argument('--plan', type=Path, help='Verified original duel plan for the skill or Q970 knockout fixture')
+    parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
+    parser.add_argument('--reverse-before', type=Path, help='Matching native frame before the reverse typography change')
+    parser.add_argument('--reverse-golden-524', type=Path, help='Optional 780×680 Flash frame with Q970 feat 524 selected')
     args = parser.parse_args()
     if (args.case in ('skill', 'multi-opponent-knockout')) != (args.plan is not None):
         parser.error('An original --plan is required for skill and multi-opponent-knockout only')
+    if args.reverse_golden and args.case not in ('bench-hover', 'multi-opponent-hover'):
+        parser.error('--reverse-golden is scoped to bench-hover or multi-opponent-hover')
+    if args.reverse_before and not args.reverse_golden:
+        parser.error('--reverse-before requires the matching --reverse-golden')
+    if args.reverse_golden_524 and (not args.reverse_golden or args.case != 'multi-opponent-hover'):
+        parser.error('--reverse-golden-524 requires the Q970 --reverse-golden baseline')
+    if any(path and not path.is_file() for path in (args.reverse_golden, args.reverse_before, args.reverse_golden_524)):
+        parser.error('Reverse comparisons use existing 780×680 image files')
     if args.case in ('opponent-hover', 'multi-opponent-hover'):
         plan = {'questId': 970 if args.case == 'multi-opponent-hover' else 1, 'cardId': 21}
     elif args.case == 'forced-change':

@@ -80,7 +80,30 @@
     "repository": "https://github.com/UnlightCloud/shell",
     "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
     "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
-    "sha256": "9e70f1b904db191cbb96d4447800cb4f777f7ae2712f9da450461498229c2f3f"
+    "sha256": "f70e695a30c8609a0cf3d61673052c95344211c13fc9abdfe99dafcb0f6ee6b5",
+    "license": "GPL-2.0-or-later",
+    "licenseFile": "FONT-LICENSE.txt",
+    "locale": "zh-Hant",
+    "codepoints": 1105,
+    "missingGlyphs": "",
+    "textSources": [
+      {
+        "source": "app/server/data/csv/ja/CharaCards.csv",
+        "sourceSha256": "e00131a052e3d10f75fc75d255bc82b6ea6e713a358957e6e4740b94b38d7b2b",
+        "columns": [
+          "name_tcn"
+        ]
+      },
+      {
+        "source": "app/server/data/csv/ja/Feats.csv",
+        "sourceSha256": "3a84055abb3119b7fe079bdac6ac3b400c40c570935c9d2100355eae07661059",
+        "rows": 1728,
+        "columns": [
+          "name_tcn",
+          "name"
+        ]
+      }
+    ]
   },
   "layers": {
     "frame-2.png": {
@@ -407,5 +430,29 @@
       "sourceFrame": 1,
       "sha256": "d7d1733cec121bbaf45e9a52b9d5cd36a7ad19347506a43c6185c24127426528"
     }
+  },
+  "descriptionFont": {
+    "file": "card-feat-description.woff",
+    "source": "res/data/cwming.ttf",
+    "repository": "https://github.com/UnlightCloud/shell",
+    "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+    "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
+    "sha256": "6447072f474cdc209b8bce0adc0f5bda9c085b27bb70403562f1a0dea8a58389",
+    "license": "GPL-2.0-or-later",
+    "licenseFile": "FONT-LICENSE.txt",
+    "locale": "zh-Hant",
+    "codepoints": 1264,
+    "missingGlyphs": "\u30fb\u4f1a\u4f24\u5024\u5bf9\u5c06\u6483\u6e0f\u706d\u8fde",
+    "textSources": [
+      {
+        "source": "app/server/data/csv/ja/Feats.csv",
+        "sourceSha256": "3a84055abb3119b7fe079bdac6ac3b400c40c570935c9d2100355eae07661059",
+        "rows": 1728,
+        "columns": [
+          "caption_tcn",
+          "caption"
+        ]
+      }
+    ]
   }
 }

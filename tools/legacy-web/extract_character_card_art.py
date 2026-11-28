@@ -23,7 +23,12 @@ from source_stage_art import indexed_png, straight_component, tags
 REVISION = "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e"
 FONT_REVISION = "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc"
 FONT_SHA = "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e"
-CSV = Path(__file__).resolve().parents[2] / "app/server/data/csv/ja/CharaCards.csv"
+DESCRIPTION_FONT_SHA = "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e"
+PROJECT = Path(__file__).resolve().parents[2]
+CSV = PROJECT / "app/server/data/csv/ja/CharaCards.csv"
+FEAT_CSV = CSV.with_name("Feats.csv")
+FONT_LICENSE = PROJECT / "source-login/card-art/FONT-LICENSE.txt"
+FEAT_LABELS = "條件效果階段距離卡片近中遠全合計以上以下劍槍特移防無攻擊力防禦力移動力"
 CARD_SIZE = (168, 240)
 PLACEMENT = bytes.fromhex("060100020000")
 RECTANGLES = {bytes.fromhex(value) for value in (
@@ -234,23 +239,82 @@ class DisplayList:
         return "".join(markup)
 
 
-def write_font(source, destination, cards):
+def font_subset(source, filename, source_name, expected_sha, glyphs, text_sources):
     from fontTools import subset
-    if sha256(source.read_bytes()).hexdigest() != FONT_SHA:
-        raise ValueError("Card font must be the historical wt004.ttf (minchoB)")
+
+    if sha256(source.read_bytes()).hexdigest() != expected_sha:
+        raise ValueError(f"Expected historical card font {source_name}")
     options = subset.Options()
     options.name_IDs += [0, 13, 14]
+    options.name_languages = ["*"]
     font = subset.load_font(source, options)
+    coverage = set(font.getBestCmap())
     subsetter = subset.Subsetter(options=options)
-    subsetter.populate(text="".join(card["name_tcn"] for card in cards))
+    subsetter.populate(unicodes=glyphs & coverage)
     subsetter.subset(font)
     font.flavor = "woff"
     font.recalcTimestamp = False
-    font.save(destination)
+    buffer = BytesIO()
+    font.save(buffer)
+    data = buffer.getvalue()
+    return data, {
+        "file": filename, "source": f"res/data/{source_name}",
+        "repository": "https://github.com/UnlightCloud/shell", "revision": FONT_REVISION,
+        "sourceSha256": expected_sha, "sha256": sha256(data).hexdigest(),
+        "license": "GPL-2.0-or-later", "licenseFile": FONT_LICENSE.name,
+        "locale": "zh-Hant", "codepoints": len(glyphs & coverage),
+        "missingGlyphs": "".join(map(chr, sorted(glyphs - coverage))),
+        "textSources": text_sources,
+    }
+
+
+def character_fonts(bold, body, output, cards):
+    with FEAT_CSV.open(encoding="utf-8-sig", newline="") as source:
+        feats = list(DictReader(source))
+    # Match the gateway's TCN column preference and retain original punctuation.
+    names = [card["name_tcn"] for card in cards]
+    names.extend(row["name_tcn"] or row["name"] for row in feats)
+    descriptions = [row["caption_tcn"] or row["caption"] for row in feats]
+    descriptions.append(FEAT_LABELS)
+
+    def corpus(strings):
+        # Placeholder expansion uses ASCII powers and punctuation.
+        return set(range(32, 127)) | {ord(char) for string in strings for char in string if char.isprintable()}
+
+    csv_source = "app/server/data/csv/ja/"
+    cards_source = {"source": csv_source + CSV.name, "sourceSha256": sha256(CSV.read_bytes()).hexdigest(),
+                    "columns": ["name_tcn"]}
+    feats_source = {"source": csv_source + FEAT_CSV.name, "sourceSha256": sha256(FEAT_CSV.read_bytes()).hexdigest(),
+                    "rows": len(feats)}
+    bold_data, bold_metadata = font_subset(
+        bold, "card-names.woff", "wt004.ttf", FONT_SHA, corpus(names),
+        [cards_source, feats_source | {"columns": ["name_tcn", "name"]}],
+    )
+    body_data, body_metadata = font_subset(
+        body, "card-feat-description.woff", "cwming.ttf", DESCRIPTION_FONT_SHA, corpus(descriptions),
+        [feats_source | {"columns": ["caption_tcn", "caption"]}],
+    )
+    license_path = output / FONT_LICENSE.name
+    if license_path.resolve() != FONT_LICENSE:
+        license_path.write_bytes(FONT_LICENSE.read_bytes())
+    (output / bold_metadata["file"]).write_bytes(bold_data)
+    (output / body_metadata["file"]).write_bytes(body_data)
+    return {"font": bold_metadata, "descriptionFont": body_metadata}
 
 
 def generate(args):
     args.output.mkdir(parents=True, exist_ok=True)
+    with CSV.open(encoding="utf-8-sig", newline="") as source:
+        cards = list(DictReader(source))
+    if args.fonts_only:
+        index = args.output / "index.json"
+        manifest = json.loads(index.read_text())
+        if manifest.get("assetRevision") != REVISION:
+            raise ValueError("Card artwork manifest uses a different asset revision")
+        manifest.update(character_fonts(args.font, args.body_font, args.output, cards))
+        index.write_text(json.dumps(manifest, indent=2) + "\n")
+        return
+
     layers = {}
     def save(name, data, source, number=1):
         (args.output / name).write_bytes(data)
@@ -295,9 +359,7 @@ def generate(args):
             raise ValueError(f"Unexpected original illustration {pin[0]}")
         illustrations[str(card_id)] = save(f"illustration-{card_id}.png", data, pin)
 
-    with CSV.open(encoding="utf-8-sig", newline="") as source:
-        cards = list(DictReader(source))
-    write_font(args.font, args.output / "card-names.woff", cards)
+    fonts = character_fonts(args.font, args.body_font, args.output, cards)
     filenames = sorted({card["chara_image"] for card in cards})
     pinned_illustrations = {}
     for filename in filenames:
@@ -314,9 +376,7 @@ def generate(args):
         "assetLicense": "CC-BY-ND-4.0", "width": CARD_SIZE[0], "height": CARD_SIZE[1],
         "base": base, "overlays": overlays, "emptySlots": empty_slots, "stars": stars,
         "illustrations": illustrations,
-        "font": {"file": "card-names.woff", "source": "res/data/wt004.ttf",
-                 "repository": "https://github.com/UnlightCloud/shell", "revision": FONT_REVISION,
-                 "sourceSha256": FONT_SHA, "sha256": sha256((args.output / "card-names.woff").read_bytes()).hexdigest()},
+        **fonts,
         "layers": layers,
     }
     (args.output / "index.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -326,6 +386,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("assets", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--swfdump", type=Path, required=True)
+    parser.add_argument("--swfdump", type=Path)
     parser.add_argument("--font", type=Path, required=True)
-    generate(parser.parse_args())
+    parser.add_argument("--body-font", type=Path, help="Pinned cwming.ttf, defaulting to the directory of --font")
+    parser.add_argument("--fonts-only", action="store_true", help="refresh the two fonts in an existing card-art output")
+    args = parser.parse_args()
+    if not args.fonts_only and args.swfdump is None:
+        parser.error("--swfdump is required for full card artwork extraction")
+    args.body_font = args.body_font or args.font.with_name("cwming.ttf")
+    generate(args)

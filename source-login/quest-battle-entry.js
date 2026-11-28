@@ -369,6 +369,38 @@ function mountCharacterTurnCue(button, artwork, signal, canShow) {
   return refresh;
 }
 
+function fitCharacterFeatNames(labels, signal) {
+  if (!labels.length || !document.fonts) return;
+  const style = getComputedStyle(labels[0]);
+  const baseSize = Number.parseFloat(style.fontSize);
+  const top = Number.parseFloat(style.paddingTop);
+  const { fontWeight, fontFamily, letterSpacing } = style;
+  const fontAt = size => `${fontWeight} ${size}px ${fontFamily}`;
+  const sample = labels.map(label => label.textContent).join('');
+  function fit() {
+    if (signal.aborted || !labels[0].isConnected) return;
+    const measure = document.createElement('canvas').getContext('2d');
+    if (!measure) return;
+    measure.letterSpacing = letterSpacing === 'normal' ? '0px' : letterSpacing;
+    for (const label of labels) {
+      let size = baseSize;
+      measure.font = fontAt(size);
+      // CharaCardFrame fits against its 140px label minus the 3px Flex text allowance.
+      while (size > 6 && measure.measureText(label.textContent).width > 137) {
+        size -= 1;
+        measure.font = fontAt(size);
+      }
+      if (size < baseSize) {
+        label.style.setProperty('--quest-card-feat-name-size', `${size}px`);
+        label.style.setProperty('--quest-card-feat-name-top', `${top + baseSize - size}px`);
+      }
+    }
+  }
+  const font = fontAt(baseSize);
+  if (document.fonts.check(font, sample)) fit();
+  else void document.fonts.load(font, sample).then(fit, () => {});
+}
+
 function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 0, elementId = 'quest-battle-player-character') {
   const card = document.createElement('div');
   card.id = elementId;
@@ -487,10 +519,11 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         const description = document.createElement('p');
         description.className = 'quest-battle-character-description';
         description.textContent = skill.detail.description;
-        place(description, 4, 146, 160, 90);
+        place(description, 4, 146, 160, 100);
         content.append(description);
       });
       refreshConditions();
+      fitCharacterFeatNames(groups.map(({ label }) => label), signal);
     }
     select(0);
     refreshTurnCue = mountCharacterTurnCue(flip, art.frontTurn, signal, () => !flipping && card.dataset.face === 'front');
