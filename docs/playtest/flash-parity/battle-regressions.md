@@ -98,6 +98,8 @@
 
 ## 待覆蓋的分支
 
+- 角色在戰鬥中因 `SC112` 變成另一張卡時，原版更新對應卡籤與卡面。新版尚未接入這個變身回覆。 [原版回覆](../../../app/client/src/net/server/QuestServer.as#L1768) · [原版敵方卡面更新](../../../app/client/src/view/scene/game/DuelCharaCards.as#L906)
+
 - `SC109` 已覆蓋 Q82 的雙卡主動換角及回場後保留借技。仍待借技期間死亡換角、真人兩方換角、實際使用借來的技能及原版 Flash 的第三回合還原畫面。 [原版技能替換](../../../app/client/src/model/Duel.as#L675) · [格雷高爾規則](../../../app/server/src/model/chara_card.rb#L21773)
 - `SC120` 已接進玩家先鋒卡背。敵方卡背與多人換角後的完整呈現、以及「茨林」對有攻擊力的敵人反傷仍待實戰覆蓋。 [原版反傷規則](../../../app/server/src/model/chara_card.rb#L4536) · [原版卡背更新](../../../app/client/src/view/scene/game/DuelCharaCards.as#L382)
 - Q970 繁中 Flash 的擊倒後畫面與 200 Gem 終局寶箱仍待實跑。Q817 等待原版完整前三戰 UI、末戰擊倒後的接替及報酬，Q819 的特寫與直接傷害已在兩版實跑。特寫排入時點、桌面點數留場與全舞台幀率尚有差異。原版 Game 3 對 3 的玩家身分揭露另依各階段驗證。 [原版敵方候補檢視](../../../app/client/src/view/scene/game/DuelCharaCards.as#L1047) · [PvP 原版牌組遮罩](../../../app/server/src/model/chara_card_deck.rb#L155)
