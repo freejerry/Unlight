@@ -4,6 +4,7 @@ const art = new URL('./quest-art/', import.meta.url);
 const cardWidth = 168;
 const cardHeight = 240;
 const fieldHeight = 680;
+const changeTime = 500;
 const quadOut = 'cubic-bezier(.333333, .666667, .666667, 1)';
 const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
 const expandedCards = new WeakMap();
@@ -52,30 +53,32 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
   let active;
   let lastFoeActive;
 
-  function setOpen(slot, open, immediate = false) {
-    const duration = immediate || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : open ? 150 : 80;
+  function setOpen(slot, open, { immediate = false, reposition = false } = {}) {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = immediate || reduced ? 0 : reposition ? changeTime : open ? 150 : 80;
     slot.node.dataset.state = open ? 'expanded' : 'collapsed';
     slot.trigger.setAttribute('aria-expanded', String(open));
     slot.node.style.zIndex = open ? '1' : '0';
     slot.track.style.transitionDuration = `${duration}ms`;
+    slot.track.style.transitionTimingFunction = reposition ? sineOut : quadOut;
     slot.track.style.transform = open ? 'none' : `translateY(${restOffset}px)`;
     slot.hitArea.style.pointerEvents = open ? 'auto' : 'none';
     const card = slot.inspector?.card;
     if (!card) return;
     card.inert = !open;
     card.style.pointerEvents = open ? 'auto' : 'none';
-    card.style.transitionDuration = `${duration}ms, 0ms`;
-    card.style.transitionDelay = `0ms, ${open ? 0 : duration}ms`;
+    card.style.transitionDuration = `${reposition ? 0 : duration}ms, 0ms, ${foe && !reduced ? changeTime : 0}ms`;
+    card.style.transitionDelay = `${reposition ? duration : 0}ms, ${open ? 0 : duration}ms, 0ms`;
     card.style.opacity = open ? '1' : '0';
     card.style.visibility = open ? 'visible' : 'hidden';
   }
 
-  function close(slot, { immediate = false, returnFocus = true } = {}) {
+  function close(slot, { immediate = false, reposition = false, returnFocus = true } = {}) {
     if (active !== slot) return;
     active = undefined;
     if (expandedCards.get(battle) === closeActive) expandedCards.delete(battle);
     if (returnFocus && slot.inspector?.card.contains(document.activeElement)) slot.trigger.focus({ preventScroll: true });
-    setOpen(slot, false, immediate);
+    setOpen(slot, false, { immediate, reposition });
   }
 
   function closeActive() {
@@ -86,7 +89,13 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
     if (!slot.inspector) return;
     const { card, canvas, ready, updateConditions } = slot.inspector;
     const damage = currentDamage(slot.row, slot.definition);
-    card.style.filter = slot.dead ? 'brightness(.5)' : '';
+    // The foe's tab can reach zero HP before its queued defeat presentation dims the card.
+    const faceDefeated = (foe ? slot.row.faceDefeated : undefined) ?? slot.dead;
+    card.style.filter = faceDefeated ? 'brightness(.5)' : '';
+    if (foe) {
+      if (faceDefeated) card.dataset.defeated = 'true';
+      else delete card.dataset.defeated;
+    }
     updateConditions(slot.row);
     if (damage === slot.damage) return;
     slot.damage = damage;
@@ -107,8 +116,8 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
       card.removeAttribute('data-roster-index');
       card.style.top = `${inspectTop}px`;
       card.style.opacity = '0';
-      card.style.transitionProperty = 'opacity, visibility';
-      card.style.transitionTimingFunction = quadOut;
+      card.style.transitionProperty = 'opacity, visibility, filter';
+      card.style.transitionTimingFunction = `${quadOut}, linear, linear`;
       slot.trigger.setAttribute('aria-controls', card.id);
       paintInspector(slot);
       // Establish the starting opacity before starting the source's parallel slide and fade.
@@ -129,7 +138,6 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
     const track = document.createElement('div');
     place(track, 0, 0, cardWidth, fieldHeight);
     track.style.transitionProperty = 'transform';
-    track.style.transitionTimingFunction = quadOut;
     node.append(track);
     const tab = document.createElement('div');
     const [x, y] = tabOffset;
@@ -158,7 +166,7 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
     const life = new AbortController();
     const slot = { node, track, hitArea, image, labels, trigger, definition, row, life,
       elementId: `${prefix}-character${suffix}`, signal: AbortSignal.any([signal, life.signal]) };
-    setOpen(slot, false, true);
+    setOpen(slot, false, { immediate: true });
     root.append(node);
 
     node.addEventListener('pointerenter', event => {
@@ -193,7 +201,7 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
     const { node, definition, trigger, image, labels } = slot;
     if (slot.column !== column) {
       if (foe && slot.column !== undefined) {
-        node.style.transition = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : `left 500ms ${sineOut}`;
+        node.style.transition = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : `left ${changeTime}ms ${sineOut}`;
       }
       slot.column = column;
       node.style.left = `${column * cardWidth}px`;
@@ -244,7 +252,7 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
       const suffix = index => !foe || party.cards.length > 1 ? `-${index}` : '';
       let rows;
       if (foe) {
-        if (lastFoeActive !== party.activeIndex && active) close(active, { immediate: true });
+        if (lastFoeActive !== party.activeIndex && active) close(active, { reposition: true });
         lastFoeActive = party.activeIndex;
         // DuelCharaCards puts the confirmed active slot first, followed by the remaining party order.
         const position = row => row.index === party.activeIndex ? -1 : row.index;

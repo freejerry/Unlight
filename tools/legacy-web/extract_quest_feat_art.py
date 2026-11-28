@@ -42,6 +42,11 @@ FEATS = {
         "sha256": "10a5507d407ce002f37120e944495cefc7c1c6b6081aebc71aeeb2eafb731131",
         "frames": 56, "childStops": {},
     },
+    "wicked-blue-eye": {
+        "ids": [521], "name": "碧之魔眼", "file": "public/image/cutinmon050_00_skl00.swf",
+        "sha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+        "frames": 48, "childStops": {7: 9},
+    },
     "i-choose-you": {
         "ids": [1262], "name": "I Choose You", "file": "public/image/cutinchara64_skl02.swf",
         "sha256": "8cc8fd50f386f91c43a4913faacbb1799e812c2324d4fdf8fe63fc1f6bc2270c",

@@ -267,6 +267,18 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case multi-opponent-hover 
   --screens "$proof_dir/multi-opponent-native"
 ```
 
+### 重跑 Q970 敵方擊倒與接替
+
+以同樣的 Q970 取得流程準備隔離角色，Deck 1 換入 R5 古魯瓦爾多 #30，保持零傷勢與空的自訂事件欄。只在該場原版 `MultiDuel` 初始化前用種子 6，從 [原版 Ruby 牌序](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/stock-plan.json) 取出移動與每組攻防出牌。第 5 回合應由實際擲骰將欄位 0 扣至 0 HP。暫緩再放行同一場的 `SC57`、`SC72`、`SC58` 和 `SC46`。逐項核對卡籤先變、卡面再變暗、同 ID 的欄位 1 以 15 HP 接替，以及第 6 回合開放 Move 前能等待確認。比較翻到背面的倒下卡與仍是正面的接替卡，確認過程中沒有 `CS35`。 [原版擊倒時序](quest-pve.md#敵方單獨倒下後接替)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case multi-opponent-knockout \
+  --plan "$proof_dir/stock-plan.json" \
+  --port 4397 --database "$proof_dir/multi-opponent-ko-ruby/app/server/data/game_dev2.db" \
+  --user questmultiko --password-file "$proof_dir/questmultiko-password" \
+  --screens "$proof_dir/multi-opponent-ko-native"
+```
+
 ### 重跑同回合攻守互換與次回合
 
 以另一位全新隔離角色使用上一節的 `--quest-start-user` 指令，加上 `--quest-next-turn`。用 Ruby 實際先手決定哪一組可放防禦牌，攻擊組以空桌確認。暫緩第二筆 `SC51` 後放行。核對同回合攻守反轉、首組完整結算、兩組獨立的牌與骰值，以及唯一的 `CS33` 和 `CS34`。攻擊骰為空的組別略過 3D 擲骰和骰聲。核對第二組雙方點數使用真正的 `SC82`，包含牌清單為空而舊遮罩仍有位元的情況。

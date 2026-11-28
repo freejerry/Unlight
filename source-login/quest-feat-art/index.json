@@ -2102,6 +2102,216 @@
       "source": "public/image/cutinchara64_skl03.swf",
       "sourceSha256": "0959e55b929576574d637dfaad4e3e3c405c50f88398907de606dd29e8f584f6",
       "sourceChildStops": {}
+    },
+    "521": {
+      "name": "碧之魔眼",
+      "framesPerSecond": 24,
+      "frames": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "file": "wicked-blue-eye-09.png",
+          "x": 0,
+          "y": 415,
+          "width": 2,
+          "height": 19
+        },
+        {
+          "file": "wicked-blue-eye-10.png",
+          "x": 0,
+          "y": 323,
+          "width": 82,
+          "height": 273
+        },
+        {
+          "file": "wicked-blue-eye-11.png",
+          "x": 0,
+          "y": 290,
+          "width": 151,
+          "height": 306
+        },
+        {
+          "file": "wicked-blue-eye-12.png",
+          "x": 0,
+          "y": 241,
+          "width": 207,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-13.png",
+          "x": 10,
+          "y": 241,
+          "width": 240,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-13.png",
+          "x": 41,
+          "y": 241,
+          "width": 240,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-13.png",
+          "x": 60,
+          "y": 241,
+          "width": 240,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-16.png",
+          "x": 66,
+          "y": 241,
+          "width": 241,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-17.png",
+          "x": 69,
+          "y": 241,
+          "width": 244,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-18.png",
+          "x": 68,
+          "y": 241,
+          "width": 255,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-19.png",
+          "x": 66,
+          "y": 241,
+          "width": 263,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-20.png",
+          "x": 66,
+          "y": 241,
+          "width": 267,
+          "height": 370
+        },
+        {
+          "file": "wicked-blue-eye-21.png",
+          "x": 66,
+          "y": 241,
+          "width": 270,
+          "height": 376
+        },
+        {
+          "file": "wicked-blue-eye-22.png",
+          "x": 61,
+          "y": 241,
+          "width": 277,
+          "height": 381
+        },
+        {
+          "file": "wicked-blue-eye-23.png",
+          "x": 55,
+          "y": 241,
+          "width": 287,
+          "height": 382
+        },
+        {
+          "file": "wicked-blue-eye-24.png",
+          "x": 50,
+          "y": 241,
+          "width": 293,
+          "height": 385
+        },
+        {
+          "file": "wicked-blue-eye-25.png",
+          "x": 48,
+          "y": 241,
+          "width": 258,
+          "height": 389
+        },
+        {
+          "file": "wicked-blue-eye-26.png",
+          "x": 45,
+          "y": 241,
+          "width": 261,
+          "height": 392
+        },
+        {
+          "file": "wicked-blue-eye-27.png",
+          "x": 43,
+          "y": 241,
+          "width": 263,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-28.png",
+          "x": 40,
+          "y": 241,
+          "width": 266,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-13.png",
+          "x": 66,
+          "y": 241,
+          "width": 240,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-30.png",
+          "x": 66,
+          "y": 241,
+          "width": 240,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-31.png",
+          "x": 66,
+          "y": 241,
+          "width": 240,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-32.png",
+          "x": 66,
+          "y": 241,
+          "width": 240,
+          "height": 356
+        },
+        {
+          "file": "wicked-blue-eye-33.png",
+          "x": 66,
+          "y": 241,
+          "width": 240,
+          "height": 356
+        },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "holdLast": false,
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceChildStops": {
+        "7": 9
+      }
     }
   },
   "provenance": {
@@ -3280,6 +3490,138 @@
       "sourceSha256": "0959e55b929576574d637dfaad4e3e3c405c50f88398907de606dd29e8f584f6",
       "sourceFrame": 45,
       "sha256": "7919e34e2a4679109325d7fa58bc74b730e7c2e3bb9a33fed4cdeb856bc30b3c"
+    },
+    "wicked-blue-eye-09.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 9,
+      "sha256": "d482eebdad02df854c63c5d663d744ea314f9ddb833127939791ce9b22b8f858"
+    },
+    "wicked-blue-eye-10.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 10,
+      "sha256": "ca4fdbdc36729470a23c0919f8d19f3c857081870c870bf770b3736e643267c5"
+    },
+    "wicked-blue-eye-11.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 11,
+      "sha256": "3312a43624d8d54e30501b463e63ee14565a79a005d7ec2e078e07459e35fea4"
+    },
+    "wicked-blue-eye-12.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 12,
+      "sha256": "08c24ae054d33f7cd05bfa80a17ddcd79737609c583771bf1e8c46775cb4d9cd"
+    },
+    "wicked-blue-eye-13.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 13,
+      "sha256": "95f35f895f64ca54e4e553967f724ba59a48650fb038e7b94bb9337ccfe1047d"
+    },
+    "wicked-blue-eye-16.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 16,
+      "sha256": "c8f6fa791158f5dce952048fa9a5d3e95a6839c54749a5f534e68f71d32329c6"
+    },
+    "wicked-blue-eye-17.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 17,
+      "sha256": "3fc4476093fb62a1ff276ed2384381a71bae672aaccce8641f76c6099e1b8a46"
+    },
+    "wicked-blue-eye-18.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 18,
+      "sha256": "94485876ff8dee75d62cf570f30abf97e4ef31b62e06c5d50e54342faf159e93"
+    },
+    "wicked-blue-eye-19.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 19,
+      "sha256": "ab0bbf676a616cbadb251752e2d12fcb9ef38a8420ec5a5195e558935dd3dc00"
+    },
+    "wicked-blue-eye-20.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 20,
+      "sha256": "0f886f0468bfb7f7b70f3432dc1b99105bcb6e080aaa27fd35d99e8723d2edad"
+    },
+    "wicked-blue-eye-21.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 21,
+      "sha256": "ef927665968a31db8866a66d403d2f11a18a682938cf063065864def1ab0cd24"
+    },
+    "wicked-blue-eye-22.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 22,
+      "sha256": "c5d91fdd42cb7c04affad243d9c33879ca5b24289f89a34ea84c8f8d0d2ea5e3"
+    },
+    "wicked-blue-eye-23.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 23,
+      "sha256": "2d835a460493dca6103b1770bcfa0f0a4e88801dab65c9aaaeeea9a1f4004717"
+    },
+    "wicked-blue-eye-24.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 24,
+      "sha256": "31a9e70f3a570255f4441f199406d225778e44a33179f60cd5038fd1022a0d31"
+    },
+    "wicked-blue-eye-25.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 25,
+      "sha256": "c9823aa0c66b9474b9eff95435b43c9c7f42af1b3eadefd5d670c891af94c5d4"
+    },
+    "wicked-blue-eye-26.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 26,
+      "sha256": "904c25bb0a45f225a2752b4c25854e1f49903944f552ad6bf9c705f09c4de4d7"
+    },
+    "wicked-blue-eye-27.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 27,
+      "sha256": "9e8a6f4cc4839e29b60b40d77a50daa1bb983eab3908df7daf262494ae7074f7"
+    },
+    "wicked-blue-eye-28.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 28,
+      "sha256": "2512f648ac5e792149b76940a21717774cff47c3a07cb1925dd47fe9cc4afa5b"
+    },
+    "wicked-blue-eye-30.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 30,
+      "sha256": "d2126e9e2679418db0708debe9544cd2568dd6bc8435ffd899d1be878a460293"
+    },
+    "wicked-blue-eye-31.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 31,
+      "sha256": "5d1e8c7ae0c6a098c13a83eff3eba0f8719299be4153f921dd1cf8cdccf11294"
+    },
+    "wicked-blue-eye-32.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 32,
+      "sha256": "2d23a5f3fcf59e97a07c101e9d236e05f29609d538a39af0557291c2f889b984"
+    },
+    "wicked-blue-eye-33.png": {
+      "source": "public/image/cutinmon050_00_skl00.swf",
+      "sourceSha256": "23bb28bbb56a93dc6ce261a0a4299504fb92da94d9a1b4a53b2c81fd59c849db",
+      "sourceFrame": 33,
+      "sha256": "c47e4fda5f0b16833baad07ec20e588db23ef12ba8280c89d593c6187e136e3d"
     }
   }
 }

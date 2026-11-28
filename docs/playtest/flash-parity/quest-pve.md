@@ -214,7 +214,15 @@ Q1 新版第二回合，馬庫斯以 8/8 接替後，仍可滑入檢視已倒下
 
 原版與新版各用原版模型搜尋 Q970，進入首回合 Move。原版兩張正面在相對座標的比較區完全相同。兩版皆驗證左卡翻面後右卡初次展開仍為正面，回到左卡則保留卡背，收回兩張後頂端狀態列回到原位。新版兩欄各為 15 HP，卡背有「碧之魔眼」#521 與「青與白之座」#524。檢視全程未新增 Quest 指令。 [兩張收合](/workspace/shared/unlight-web-port/flash-parity/quest-multi-opponent-inspection/closed-pair-comparison.png) · [左卡保留背面](/workspace/shared/unlight-web-port/flash-parity/quest-multi-opponent-inspection/left-reverse-comparison.png) · [右卡正面](/workspace/shared/unlight-web-port/flash-parity/quest-multi-opponent-inspection/right-front-comparison.png) · [原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-opponent-inspection/original/wire.json) · [新版封包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-opponent-inspection/native/battle-numbered-wire.json)
 
-新版沿用原版第 13 場地的遠景和半透明前置圖層，以及 #1124 的站姿、影子、登場和移動特寫。欄位切換的離線測試先待 `SC58` 與退場畫面交接，再讓原欄位 1 接替。欄位 0 保留原先 HP 0 與倒下樣式。待兩版實戰確認擊倒後接替及下一回合。 [場地與移動素材](../../../source-login/quest-art/sources.json) · [站姿來源](../../../source-login/battle-card-art/index.json) · [原版擊倒流程](../../../app/server/src/rule/event/multi_duel_event.rb#L205)
+新版沿用原版第 13 場地的遠景和半透明前置圖層，以及 #1124 的站姿、影子、登場和移動特寫。 [場地與移動素材](../../../source-login/quest-art/sources.json) · [站姿來源](../../../source-login/battle-card-art/index.json)
+
+#### 敵方單獨倒下後接替
+
+原版 `SC73` 先讓出戰欄位的 HP 歸零，狀態列換為倒下樣式並隱藏當前 HP。待原版 `SC57` 的死亡換角演出處理後，該欄位正反面在 500 ms 內線性降至 50% 亮度。`SC72` 確認接替欄位，等 `SC58` 才讓兩張原物件在 500 ms 內按 ease-out sine 換位。展開中的卡身同時回到 y−240。原先翻到背面的卡，其狀態隨原欄位保留。若只有敵方需要接替，己方候補列仍可檢視。 [狀態列更新](../../../app/client/src/view/image/game/CharaCardSelectTabImage.as#L178) · [原版死亡換角啟動](../../../app/client/src/view/scene/game/DuelCharaCards.as#L735) · [卡面亮度](../../../app/client/src/view/scene/game/DuelCharaCardClip.as#L167) · [原版換位](../../../app/client/src/view/scene/game/DuelCharaCards.as#L807)
+
+原版 Ruby 以 R5 古魯瓦爾多 #30、種子 6 重跑兩次。兩次都在第 5 回合以正常擲骰造成 3 點傷害，第一張貓卡歸零，第二張仍有 15 HP。原版繁中 Flash 實跑核對首回合兩組攻防逐顆骰值。完整的 Flash 擊倒後畫面仍待取得。這組原版對局兩次確認「碧之魔眼」#521，新版接入原始 48 幀、24 FPS 特寫。 [原版 Ruby 牌序](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/stock-plan.json) · [原版 Flash 首回合比對](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/original-first-turn/comparison.json) · [原版特寫素材](../../../source-login/quest-feat-art/index.json)
+
+新版與原版 Ruby 實連重跑五回合。暫緩 `SC57` 時，欄位 0 的倒下卡籤已出現，原先展開的卡背仍維持原亮度。放行 `SC57` 後卡背變暗，暫緩真實 `SC58` 時欄位 0 仍在左側。收到換位後，欄位 1 以 15 HP 移到 x0，第 6 回合仍等待 `SC46`。放行後從右側重新打開欄位 0，可看到原先保留的暗色卡背。玩家換角指令數維持零。 [倒下與暗化對照](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/hp-zero-and-darkened-card-comparison.png) · [接替後等待發牌確認](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/native/09-q970-confirmed-slot1-awaiting-original-sc46.png) · [第 6 回合 Move](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/native/09-q970-separate-slots-after-real-turn-ready.png) · [新版實戰紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-q970-enemy-replacement/native/battle-numbered-wire.json)
 
 ### 首回合第一組攻防
 

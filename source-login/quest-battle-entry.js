@@ -1490,6 +1490,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let resultStatus;
   let characterPresentation;
   let defeatedChange;
+  let opponentFaceDefeat;
   let opponentInspectionEnabled = false;
   const featPlayback = createQuestFeatPlayback(battle, { signal, isCurrent, onSound: onBattleSound, wait });
   const damageScopes = createDamageScopes(standees, signal, visualRoster);
@@ -1518,26 +1519,32 @@ async function renderBattleHud(battle, sourceAvatar, {
     };
   }
 
+  function presentedOpponentHp(index, cardId) {
+    const shown = opponentHealth?.dataset;
+    if (Number(shown?.cardId) !== cardId || Number(shown?.rosterIndex) !== index) return undefined;
+    const hp = Number(shown.hp);
+    return Number.isInteger(hp) ? hp : null;
+  }
+
   function updateOpponentInspection() {
     if (!opponentTab) return;
     const party = visualRoster()?.opponent;
     const active = party?.cards?.[party.activeIndex];
-    const shown = opponentHealth?.dataset;
+    const hp = presentedOpponentHp(active?.index, active?.cardId);
     if (!active || party.cards.length !== opponentCardIds.length || !knownOpponentCard(active.cardId)
-      || active.index !== party.activeIndex || active.cardId !== opponentCardIds[active.index]
-      || Number(shown?.cardId) !== active.cardId || Number(shown?.rosterIndex) !== active.index) {
+      || active.index !== party.activeIndex || active.cardId !== opponentCardIds[active.index] || hp === undefined) {
       opponentTab.update(undefined, true, { enabled: false });
       return;
     }
     // Follow the presented gauge so an early Ruby damage receipt cannot expose HP ahead of its animation.
-    const gaugeHp = Number(shown.hp);
-    const hp = Number.isInteger(gaugeHp) ? gaugeHp : null;
+    if (hp > 0 && opponentFaceDefeat === actors.opponent) opponentFaceDefeat = undefined;
+    const faceDefeated = opponentFaceDefeat === actors.opponent;
     // A CPU deck can use the same character definition in different roster slots.
     const cards = party.cards.map((row, index) => {
       if (row?.index !== index || row.cardId !== opponentCardIds[index] || !knownOpponentCard(row.cardId)) {
         return { index, cardId: 0 };
       }
-      return index === active.index ? { ...row, hp, alive: hp === null ? null : hp > 0 } : row;
+      return index === active.index ? { ...row, hp, alive: hp === null ? null : hp > 0, faceDefeated } : row;
     });
     opponentTab.update({ ...party, cards }, false, { enabled: opponentInspectionEnabled });
   }
@@ -1624,9 +1631,10 @@ async function renderBattleHud(battle, sourceAvatar, {
       defeatedChange.change = change;
       return;
     }
-    const player = snapshot.roster?.player;
+    const { player, opponent } = snapshot.roster ?? {};
     const outgoing = player?.cards[player.activeIndex];
-    defeatedChange = { change, outgoing, sweepState: 'pending' };
+    const outgoingOpponent = opponent?.cards[opponent.activeIndex];
+    defeatedChange = { change, outgoing, outgoingOpponent, sweepState: 'pending' };
   }
 
   async function finishDefeatedSweep(state) {
@@ -1639,12 +1647,19 @@ async function renderBattleHud(battle, sourceAvatar, {
       opponentBackCount: opponentCardIds === null ? opponentCardCount : 0,
     }, { signal, isCurrent, animate, wait, retained: true });
     if (signal.aborted || !isCurrent() || defeatedChange !== state) return;
-    const { outgoing } = state;
+    const { outgoing, outgoingOpponent } = state;
     if (!state.change.playerDone && outgoing?.cardId === actors.player.cardId && outgoing.index === actors.player.index &&
         (outgoing.alive === false || (Number.isInteger(outgoing.hp) && outgoing.hp <= 0))) {
       activeFace.card.dataset.defeated = 'true';
       activeFace.canvas.style.filter = 'brightness(.5)';
       void animate(activeFace.canvas, [{ filter: 'brightness(1)' }, { filter: 'brightness(.5)' }], 500, signal, 0, 'linear');
+    }
+    const foe = actors.opponent;
+    const foeHp = presentedOpponentHp(foe.index, foe.cardId);
+    if (state.change.opponentDone === false && outgoingOpponent?.index === foe.index && outgoingOpponent.cardId === foe.cardId
+      && Number.isInteger(foeHp) && foeHp <= 0) {
+      opponentFaceDefeat = foe;
+      updateOpponentInspection();
     }
     state.sweepState = 'settled';
     battle.dataset.characterChangePresentation = 'choosing';
@@ -1956,12 +1971,13 @@ async function renderBattleHud(battle, sourceAvatar, {
       ? defeatedChange?.change.exchangeKey === change.exchangeKey && defeatedChange?.sweepState === 'settled'
       : battle.dataset.moveResult === 'settled';
     changeView.update(latest, { presentable });
-    const pickerActive = presentable && (change?.kind === 'movement' || change?.kind === 'defeated');
-    const actorChanging = characterPresentation?.turn === visibleTurn && !characterPresentation.settled;
+    const pickingPlayer = presentable && change?.playerDone === false && (change.kind === 'movement' || change.kind === 'defeated');
+    const changingPlayer = characterPresentation?.turn === visibleTurn && !characterPresentation.settled
+      && (characterPresentation.kind !== 'defeated' || defeatedChange?.change.playerDone === false);
     const outcome = latest.outcome;
     const inspectionEnabled = !outcome?.duel && !['uncertain', 'closed', 'terminal'].includes(latest.phase)
       && latest.exchange?.phase !== 'uncertain';
-    reserveTabs?.update(visualRoster()?.player, pickerActive || actorChanging, { enabled: inspectionEnabled });
+    reserveTabs?.update(visualRoster()?.player, pickingPlayer || changingPlayer, { enabled: inspectionEnabled });
     opponentInspectionEnabled = inspectionEnabled;
     updateOpponentInspection();
     if (outcome) updateDuelOutcome(outcome);

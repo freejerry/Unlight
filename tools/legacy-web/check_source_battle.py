@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from itertools import groupby
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -471,7 +472,7 @@ def check_opponent_hover(page, stage, battle, directory, *,
             'turnCueBounds': cue_bounds, 'raster': raster}
 
 
-def check_multi_opponent_hover(page, stage, battle, directory):
+def check_multi_opponent_hover(page, stage, battle, directory, *, player_hp=7, second_front=False):
     tabs = battle.locator('#quest-battle-opponent-tabs')
     slots = tabs.locator('.quest-battle-opponent-tab')
     expect(slots).to_have_count(2)
@@ -479,19 +480,22 @@ def check_multi_opponent_hover(page, stage, battle, directory):
         ['0', '1124', 'true'], ['1', '1124', 'false'],
     ]
     expect(battle.locator('#quest-battle-opponent-hp[data-roster-index="0"]')).to_have_text('15/15')
-    expect(battle.locator('#quest-battle-player-hp')).to_have_text('7/7')
+    expect(battle.locator('#quest-battle-player-hp')).to_have_text(f'{player_hp}/{player_hp}')
     sent = sent_quest_actions(page)
     stats = (1124, '聖女的貓', 15, 8, 11, 1)
     inspections = []
     for index in range(2):
+        restore_front = second_front and index == 1
         inspections.append(check_opponent_hover(
             page, stage, battle, directory, stats=stats, skills=(521, 524), slot=index, lane=index,
-            restore_front=False, prefix=f'05-q970-opponent-slot-{index}',
+            restore_front=restore_front, prefix=f'05-q970-opponent-slot-{index}',
         ))
         expect(battle.locator(f'#quest-battle-opponent-trigger-{index}')).to_have_attribute(
             'aria-controls', f'quest-battle-opponent-character-{index}',
         )
-        expect(battle.locator(f'#quest-battle-opponent-character-{index}')).to_have_attribute('data-face', 'back')
+        expect(battle.locator(f'#quest-battle-opponent-character-{index}')).to_have_attribute(
+            'data-face', 'front' if restore_front else 'back',
+        )
     assert inspections[0]['raster'] == inspections[1]['raster'], inspections
     assert sent_quest_actions(page) == sent
     return inspections
@@ -745,9 +749,8 @@ def check_attention_controls(page, stage, battle, directory, card_id, skill_id, 
     return {'skillId': skill_id, 'hover': hover, 'back': back}
 
 
-def play_movement(page, stage, battle, directory, direction, movement_cards):
+def select_battle_movement(page, battle, direction, movement_cards):
     start = qa.read_movement_trace(page)
-    initial_distance = int(battle.get_attribute('data-distance'))
     name = {-1: 'forward', 0: 'stay', 1: 'back', 3: 'change'}[direction]
     battle.locator(f'button[data-move-command="{name}"]').click()
     if direction in (0, 3):
@@ -775,6 +778,12 @@ def play_movement(page, stage, battle, directory, direction, movement_cards):
         trace = qa.read_movement_trace(page)
         assert trace['movement'][-1] == [24, card_id, index, int(up)], trace['movement']
         assert [61, 8, 1, index, card_id] in trace['replies']
+    return start
+
+
+def play_movement(page, stage, battle, directory, direction, movement_cards):
+    initial_distance = int(battle.get_attribute('data-distance'))
+    start = select_battle_movement(page, battle, direction, movement_cards)
     done = battle.locator('button[data-move-command="done"]')
     qa.hold_movement_reply(page, 26, done.click, through=47)
     opponent = battle.locator(TABLE)
@@ -2014,6 +2023,225 @@ def finish_stock_attack(page, battle):
     battle.locator('button[data-combat-command="done"]').click()
 
 
+def check_foe_knockout(page, stage, battle, directory, plan):
+    # The replay changes only player inputs. The browser receives the real stock Ruby packets.
+    commands = [row for row in plan['commands'] if row['opcode'] in (23, 24, 26, 28, 30, 33, 34)]
+    role_replies = [row['fields'][0] for row in plan['replies'] if row['opcode'] == 51]
+    range_replies = [row['fields'][:2] for row in plan['replies'] if row['opcode'] == 48]
+    move_done = battle.locator('button[data-move-command="done"]')
+    combat_done = battle.locator('button[data-combat-command="done"]')
+    turned = []
+    combat = []
+    exchange = 0
+    for turn, source_rows in groupby(commands, key=lambda row: row['turn']):
+        rows = list(source_rows)
+        assert turn == len(turned) + 1 and rows[0]['opcode'] == 23, rows
+        expect(battle).to_have_attribute('data-ready-turn', str(turn), timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
+        end_move = next(index for index, row in enumerate(rows) if row['opcode'] == 26)
+        assert all(row['opcode'] == 24 for row in rows[1:end_move]), rows
+        movement_cards = [[row['fields'][0], bool(row['fields'][2])] for row in rows[1:end_move]]
+        initial = select_battle_movement(page, battle, rows[0]['fields'][0], movement_cards)
+        move_done.click()
+        expect(battle).to_have_attribute('data-move-result', 'settled', timeout=qa.TIMEOUT)
+        move, = [p for p in qa.read_movement_trace(page)['replies'][len(initial['replies']):] if p[0] == 48]
+        assert move[2:4] == range_replies[turn - 1] and move[4] == movement_cards, move
+        turned.append(move)
+        cards = []
+        for row in rows[end_move + 1:]:
+            opcode = row['opcode']
+            if opcode in (28, 30):
+                cards.append(row)
+                continue
+            assert opcode in (33, 34), row
+            attack = opcode == 33
+            assert bool(role_replies[exchange]) == attack, (role_replies, exchange, opcode)
+            exchange += 1
+            expect(battle).to_have_attribute('data-exchange-phase', 'attack' if attack else 'defense', timeout=qa.TIMEOUT)
+            assert all(card['opcode'] == (28 if attack else 30) for card in cards), cards
+            placed = place_gregor_cards(page, battle, [(card['fields'][0], bool(card['fields'][2])) for card in cards], attack=attack)
+            assert [record[:2] + record[3:] for record in placed] == [
+                [card['opcode'], card['fields'][0], int(bool(card['fields'][2]))] for card in cards
+            ], placed
+            combat.extend(placed)
+            combat.append([opcode, '', ''])
+            if row is commands[-1]:
+                held = check_foe_replacement(page, stage, battle, directory, plan, turn, opcode, combat_done)
+                assert qa.read_movement_trace(page)['combat'] == combat
+                return {'moves': turned, 'combat': combat, 'switch': held}
+            combat_done.click()
+            cards = []
+    raise AssertionError('The original Q970 plan did not end at a combat commit')
+
+
+def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, combat_done):
+    hp = battle.locator('#quest-battle-opponent-hp[data-card-id="1124"]')
+    move_done = battle.locator('button[data-move-command="done"]')
+    picker = battle.locator('#quest-battle-character-change')
+    tabs = [battle.locator(f'.quest-battle-opponent-tab[data-roster-index="{index}"][data-card-id="1124"]') for index in (0, 1)]
+    dead_plate = tabs[0].locator('img[src$="quest-battle-reserve-tab-dead.png"]')
+    next_plate = tabs[1].locator('img[src$="quest-battle-reserve-tab-base.png"]')
+    old_trigger = tabs[0].locator('#quest-battle-opponent-trigger-0')
+    old_card = battle.locator('#quest-battle-opponent-character-0')
+    next_card = battle.locator('#quest-battle-opponent-character-1')
+    source_damage = [row['fields'] for row in plan['replies'] if row['opcode'] == 73]
+    source_switch = [row for row in plan['replies'] if row['opcode'] in (57, 72, 58)]
+    source_draw = [row['fields'] for row in plan['replies'] if row['opcode'] in (44, 45)][-2:]
+    expected = [[row['opcode'], *row['fields']] for row in source_switch]
+    assert [row[0] for row in expected] == [57, 72, 58] and expected[0][1:3] == [True, False], expected
+    assert expected[1][1:4] == [False, 1, 1124], expected
+
+    def visible_slot(index, health):
+        expect(hp).to_have_attribute('data-roster-index', str(index), timeout=qa.TIMEOUT)
+        expect(hp).to_have_attribute('data-hp', str(health), timeout=qa.TIMEOUT)
+        expect(tabs[index]).to_have_attribute('data-active', 'true')
+        expect(tabs[1 - index]).to_have_attribute('data-active', 'false')
+        expect(tabs[0].locator('[data-reserve-field="hp"]')).to_have_text('')
+        expect(tabs[1].locator('[data-reserve-field="hp"]')).to_have_text('15')
+        expect(picker.locator('[data-character-change-card], button:not(:disabled)')).to_have_count(0)
+
+    def received():
+        return [[row[0], *row[2:-1]] for row in qa.read_movement_trace(page)['battleAudit'] if row[0] in (57, 72, 58)]
+
+    def align_stage():
+        stage.evaluate("""stage => {
+          window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+          stage.scrollIntoView({ block: 'start', inline: 'start', behavior: 'instant' });
+          stage.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+        }""")
+
+    def probe(checkpoint, target, dx, dy, *, point=None):
+        return target.evaluate("""(anchor, {checkpoint, dx, dy, point}) => {
+          const stage = document.getElementById('stage');
+          const trigger = document.getElementById('quest-battle-opponent-trigger-0');
+          const card = document.getElementById('quest-battle-opponent-character-0');
+          const battle = document.getElementById('quest-map-battle');
+          const audit = window.qaQuestWire.sockets.at(-1).battleAudit;
+          const box = anchor.getBoundingClientRect();
+          const [x, y] = point ?? [box.x + dx, box.y + dy];
+          const hit = document.elementFromPoint(x, y);
+          const row = {
+            checkpoint, at: performance.now(), lastSc73At: audit.findLast(row => row[0] === 73)?.at(-1),
+            phase: battle.dataset.phase, exchangePhase: battle.dataset.exchangePhase,
+            enabled: !trigger?.disabled, expanded: trigger?.getAttribute('aria-expanded'), face: card?.dataset.face,
+            viewport: { width: innerWidth, height: innerHeight, scrollX, scrollY }, point: [x, y],
+            stage: stage.getBoundingClientRect().toJSON(), stageScroll: [stage.scrollLeft, stage.scrollTop],
+            battle: battle.getBoundingClientRect().toJSON(), trigger: trigger?.getBoundingClientRect().toJSON(),
+            hitsTrigger: !!hit && trigger.contains(hit), hitsCard: !!hit && card?.contains(hit),
+            hit: document.elementsFromPoint(x, y).slice(0, 6).map(node => [node.tagName, node.id, node.className]),
+          };
+          (window.qaBattleMotion.foeKnockout ??= []).push(row);
+          return row;
+        }""", {'checkpoint': checkpoint, 'dx': dx, 'dy': dy, 'point': point})
+
+    def hover_old_tab(checkpoint):
+        contact = probe(checkpoint, old_trigger, 110, 17)
+        viewport, bounds = contact['viewport'], contact['stage']
+        assert (bounds['width'], bounds['height']) == (780, 680), contact
+        assert bounds['left'] >= -0.25 and bounds['top'] >= -0.25, contact
+        assert bounds['right'] <= viewport['width'] + 0.25 and bounds['bottom'] <= viewport['height'] + 0.25, contact
+        assert contact['enabled'] and contact['hitsTrigger'], contact
+        page.mouse.move(*contact['point'])
+        probe(checkpoint + '-after-pointer', battle, 0, 0, point=contact['point'])
+        expect(old_trigger).to_have_attribute('aria-expanded', 'true', timeout=2000)
+
+    align_stage()
+    expect(combat_done).to_be_enabled()
+    combat_done.evaluate('button => button.focus({ preventScroll: true })')
+    expect(combat_done).to_be_focused()
+    hover_old_tab('before-tab-entry')
+    expect(old_card).to_have_attribute('data-face', 'back')
+    expect(old_card).to_have_css('opacity', '1')
+    body = probe('before-focused-combat-ok', old_card, 110, 170)
+    assert body['hitsCard'], body
+    page.mouse.move(*body['point'])
+    expect(combat_done).to_be_focused()
+    assert int(hp.get_attribute('data-hp')) > 0
+
+    qa.hold_movement_reply(page, commit, lambda: page.keyboard.press('Enter'), before=[57])
+    try:
+        assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 57
+        assert received() == []
+        replies = qa.read_movement_trace(page)['replies']
+        assert [row[2:] for row in replies if row[0] == 73] == source_damage, replies
+        assert max(i for i, row in enumerate(replies) if row[0] == 56) < max(i for i, row in enumerate(replies) if row[0] == 73)
+        visible_slot(0, 0)
+        expect(picker).to_have_count(0)
+        probe('fatal-before-sc57', old_card, 110, 170)
+        match_reserve_bounds(dead_plate, battle, [0, 240, 168, 32])
+        expect(old_trigger).to_have_attribute('aria-expanded', 'true', timeout=1000)
+        expect(old_card).to_have_attribute('data-face', 'back')
+        expect(old_card).to_have_css('filter', 'none')
+        expect(old_card).not_to_have_attribute('data-defeated', 'true')
+        fatal = snapshot(page, stage, directory, '09-q970-fatal-hp-before-original-sc57')
+    finally:
+        defer_battle_frames(page, 72)
+
+    try:
+        page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 72', timeout=qa.TIMEOUT)
+        assert received() == expected[:1]
+        visible_slot(0, 0)
+        expect(old_card).to_have_attribute('data-defeated', 'true', timeout=qa.TIMEOUT)
+        expect(old_card).to_have_css('filter', 'brightness(0.5)', timeout=qa.TIMEOUT)
+        expect(old_card).to_have_attribute('data-face', 'back')
+        expect(picker).to_have_attribute('data-kind', 'defeated')
+        expect(picker.locator('#quest-battle-change-done')).to_be_disabled()
+        dimmed = snapshot(page, stage, directory, '09-q970-fallen-face-dims-before-original-sc72')
+    finally:
+        release_battle_frames(page, next_gate=58)
+
+    try:
+        page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 58', timeout=qa.TIMEOUT)
+        assert received() == expected[:2]
+        visible_slot(0, 0)
+        expect(move_done).to_be_hidden()
+        waiting = snapshot(page, stage, directory, '09-q970-old-slot-awaiting-original-sc58')
+        page.mouse.move(*probe('leave-tab-before-sc58', battle, 400, 210)['point'])
+        expect(old_trigger).to_have_attribute('aria-expanded', 'false')
+    finally:
+        release_battle_frames(page, next_gate=46)
+
+    try:
+        page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 46', timeout=qa.TIMEOUT)
+        assert received() == expected
+        visible_slot(1, 15)
+        expect(battle).to_have_attribute('data-turn', str(turn + 1), timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-phase', 'draw', timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-draw-state', 'awaiting-cards')
+        expect(picker).to_have_count(0)
+        expect(battle).not_to_have_attribute('data-ready-turn', str(turn + 1))
+        expect(move_done).to_be_hidden()
+        match_reserve_bounds(next_plate, battle, [0, 0, 168, 32])
+        match_reserve_bounds(dead_plate, battle, [168, 0, 168, 32])
+        changed = snapshot(page, stage, directory, '09-q970-confirmed-slot1-awaiting-original-sc46')
+    finally:
+        release_battle_frames(page)
+
+    expect(battle).to_have_attribute('data-ready-turn', str(turn + 1), timeout=qa.TIMEOUT)
+    expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
+    expect(move_done).to_be_visible()
+    expect(move_done).to_be_enabled()
+    visible_slot(1, 15)
+    replies = qa.read_movement_trace(page)['replies']
+    expected_draw = [[list(map(int, fields[0].split(','))) if fields[0] else [], *fields[1:]] for fields in source_draw]
+    assert [row[2:] for row in replies if row[0] in (44, 45)][-2:] == expected_draw
+    assert not any(row[0] == 41 for row in replies)
+    sent = sent_quest_actions(page)
+    assert all(row[0] != 35 for row in sent)
+    align_stage()
+    hover_old_tab('re-enter-shifted-old-tab')
+    expect(old_card).to_have_attribute('data-face', 'back')
+    expect(old_card).to_have_css('opacity', '1')
+    expect(old_card).to_have_css('filter', 'brightness(0.5)')
+    match_reserve_bounds(old_card, battle, [168, 0, 168, 240])
+    expect(next_card).to_have_attribute('data-face', 'front')
+    expect(next_card).to_have_js_property('inert', True)
+    assert sent_quest_actions(page) == sent
+    confirmed = snapshot(page, stage, directory, '09-q970-separate-slots-after-real-turn-ready')
+    return {'fatalHp': fatal, 'dimmedFace': dimmed, 'pendingClose': waiting, 'pendingReady': changed,
+            'confirmed': confirmed, 'receipts': received(), 'draw': expected_draw}
+
+
 def check_battle(page, args, plan):
     origin = f'http://127.0.0.1:{args.port}'
     player_card = plan['cardId']
@@ -2048,19 +2276,26 @@ def check_battle(page, args, plan):
             evidence['2-and-6'] = check_draw(page, stage, battle, args.screens)
         if 'openingActions' in plan:
             assert [row[0] for row in evidence['2-and-6']['hand'] if row[2] == 'action'] == plan['openingActions']
-        if args.case in ('opponent-hover', 'multi-opponent-hover'):
+        if args.case in ('opponent-hover', 'multi-opponent-hover', 'multi-opponent-knockout'):
             trace = qa.read_movement_trace(page)
             encounter, = [packet for packet in trace['replies'] if packet[0] == 37]
             assert quest[6:] == (0, 0, 0), quest
             evidence['encounter'] = encounter
-            if args.case == 'multi-opponent-hover':
-                assert encounter[4:] == ['21', '1124,1124', 13, 0, 0, 0, 0, 0, 0], encounter
-                evidence['opponentHover'] = check_multi_opponent_hover(page, stage, battle, args.screens)
+            if quest_id == 970:
+                assert encounter[4:] == [str(player_card), '1124,1124', 13, 0, 0, 0, 0, 0, 0], encounter
+                knockout = args.case == 'multi-opponent-knockout'
+                evidence['opponentHover'] = check_multi_opponent_hover(
+                    page, stage, battle, args.screens, player_hp=13 if knockout else 7, second_front=knockout,
+                )
+                if knockout:
+                    evidence['opponentKnockout'] = check_foe_knockout(page, stage, battle, args.screens, plan)
             else:
                 qa.music(page, 'quest-duel', 'bgm000.mp3')
                 assert encounter[4:] == ['21', '1004', 11, 0, 0, 0, 0, 0, 0], encounter
                 evidence['opponentHover'] = check_opponent_hover(page, stage, battle, args.screens)
-            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
+            assert [code for code, _ in sent_quest_actions(page) if code == 22] == [22]
+            if args.case != 'multi-opponent-knockout':
+                assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
             assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
             assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
             assert qa.quest_deck(args.database, avatar_id) == [deck[0][:3] + (1,)]
@@ -2176,12 +2411,13 @@ def main():
     parser.add_argument('--chromium', default='/usr/bin/chromium')
     parser.add_argument('--case', choices=('presentation', 'skill', 'counter-guard', 'eased-condition',
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
-                                          'forced-change-before-dice', 'bench-hover', 'opponent-hover', 'multi-opponent-hover'),
+                                          'forced-change-before-dice', 'bench-hover', 'opponent-hover', 'multi-opponent-hover',
+                                          'multi-opponent-knockout'),
                         default='presentation')
-    parser.add_argument('--plan', type=Path, help='Verified original duel plan for the scoped skill fixture')
+    parser.add_argument('--plan', type=Path, help='Verified original duel plan for the skill or Q970 knockout fixture')
     args = parser.parse_args()
-    if (args.case == 'skill') != (args.plan is not None):
-        parser.error('--case skill and its original --plan must be used together')
+    if (args.case in ('skill', 'multi-opponent-knockout')) != (args.plan is not None):
+        parser.error('An original --plan is required for skill and multi-opponent-knockout only')
     if args.case in ('opponent-hover', 'multi-opponent-hover'):
         plan = {'questId': 970 if args.case == 'multi-opponent-hover' else 1, 'cardId': 21}
     elif args.case == 'forced-change':
@@ -2219,6 +2455,9 @@ def main():
         }
     elif args.plan:
         plan = json.loads(args.plan.read_text())
+        if args.case == 'multi-opponent-knockout':
+            assert plan['playerCard'] == 30, plan['playerCard']
+            plan = {**plan, 'questId': 970, 'cardId': plan['playerCard']}
     else:
         plan = {
             'questId': 4, 'cardId': 21, 'skillId': 25, 'skillName': '猛擊', 'direction': 1, 'playerFirst': False,
