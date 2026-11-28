@@ -72,10 +72,12 @@
 
 - 候補及敵方卡背已接入兩個原版字型。Q82 的 `ATK+5` 和繁中說明外框與原版對齊。Q970 檢視左上敵方卡並往返切換兩個技能，驗證效果文字、字型、換行與技能選取。Flash 和瀏覽器的字緣光柵化仍可見差別。 [原版欄位與字型](quest-pve.md#角色卡背文字) · [三種卡背截圖與量測](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/typography-evidence.json)
 
+- Q82 兩版以三張角色卡驗證最右候補、選角面板和右側換角。阿貝爾以背面接替格雷高爾，格雷高爾的第四個技能跟著回到候補，古魯瓦爾多轉到右候補仍是正面。實際點擊原版技能條帶 `(40,579)`，檢查選取前 158×11 與選取後 158×28 的有效區。Q1 強制換角及 Q970 切換兩個卡背技能的字型驗收均通過。 [最右候補兩版對照](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/right-reserve-reverse-comparison.png) · [原版完整換角](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/original/proof.json) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/native/wire.json) · [Q1 回歸](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/forced-regression/wire.json) · [Q970 回歸](/workspace/shared/unlight-web-port/flash-parity/quest-three-card-handoff/regression-q970/wire.json)
+
 ## 待覆蓋的分支
 
 - `SC109` 已覆蓋 Q82 的雙卡主動換角及回場後保留借技。仍待借技期間死亡換角、真人兩方換角、實際使用借來的技能及原版 Flash 的第三回合還原畫面。 [原版技能替換](../../../app/client/src/model/Duel.as#L675) · [格雷高爾規則](../../../app/server/src/model/chara_card.rb#L21773)
 - `SC120` 已接進玩家先鋒卡背。敵方卡背與多人換角後的完整呈現、以及「茨林」對有攻擊力的敵人反傷仍待實戰覆蓋。 [原版反傷規則](../../../app/server/src/model/chara_card.rb#L4536) · [原版卡背更新](../../../app/client/src/view/scene/game/DuelCharaCards.as#L382)
-- 角色卡待驗證我方第二張候補、已翻到背面時的主戰與候補交接、Q970 繁中 Flash 擊倒後畫面、三張敵方卡，以及原版 Game 3 對 3 換角前後的身分揭露。Q970 的 200 Gem 終局寶箱也待實跑接入。 [原版敵方候補檢視](../../../app/client/src/view/scene/game/DuelCharaCards.as#L1047) · [PvP 原版牌組遮罩](../../../app/server/src/model/chara_card_deck.rb#L155)
+- 角色卡待核對 Q82 原版選角時卡背中央的灰色矩形、Q970 繁中 Flash 擊倒後畫面、三張敵方卡，以及原版 Game 3 對 3 換角前後的身分揭露。Q970 的 200 Gem 終局寶箱也待實跑接入。三張敵方卡的原版測例為暗黑塔 Q817 的 `1→5→6→10` 路線，末戰需驗三個實體欄位 `[1109,1109,20007]`、重複角色 ID 的獨立狀態，以及原版分段揭露。 [原版敵方候補檢視](../../../app/client/src/view/scene/game/DuelCharaCards.as#L1047) · [PvP 原版牌組遮罩](../../../app/server/src/model/chara_card_deck.rb#L155)
 - 立繪依 `stand_image` 解決同角色升級的共用圖。Q1、Q3、Q4、Q32 已追查路線的敵方站姿已備齊，另補上 Q568 中線第 4 格的「邪氣布」。其餘共享戰場的敵人、換角、隱形及霧化仍需按原版素材與操作逐場驗證。 [立繪來源清單](../../../source-login/battle-card-art/index.json)
 - 未消耗卡返回手牌的其他分支、終局逐張清手牌、絕對血量與傷害交錯仍需實作或驗證。須另跑次回合補牌、零骰、零傷害、雙方皆須強制換角及真人對戰。 [原版第二組與補牌](/workspace/shared/unlight-web-port/flash-parity/quest-exchange-two-original/README.md)

@@ -178,12 +178,14 @@
   src: url("./card-art/card-feat-description.woff") format("woff");
   font-display: swap;
 }
-.quest-battle-character-inspect .quest-battle-character-feat {
+.quest-battle-character-inspect .quest-battle-character-feat { color: white; overflow: visible; }
+.quest-battle-character-feat-name {
+  position: absolute;
   box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   padding: var(--quest-card-feat-name-top, 2px) 0 0 2px;
-  color: white;
+  color: inherit;
   text-align: left;
   font: var(--quest-card-feat-name-size, 11px)/calc(var(--quest-card-feat-name-size, 11px) + 2px)
     "Unlight Card Mincho", "Noto Serif TC", serif;
@@ -191,6 +193,7 @@
   letter-spacing: 2px;
   overflow: hidden;
   white-space: nowrap;
+  pointer-events: none;
 }
 .quest-battle-character-inspect .quest-battle-character-feat[data-condition-changed="true"] { color: #0ee0fc; }
 .quest-battle-character-chip { position: absolute; pointer-events: none; }

@@ -245,6 +245,19 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case bench-hover \
   --screens "$proof_dir/bench-hover-native"
 ```
 
+### 重跑 Q82 三卡與右側換角
+
+沿用 Q82 搜尋種子 29、對局種子 32。Deck 1 依序放格雷高爾 #635、古魯瓦爾多 #21、阿貝爾 #31。首輪應收到行動牌 `[12,24,57,41,56]`、事件牌 #459。翻首發格雷高爾至背面，點 `(40,579)` 的第四列技能條帶選「創贈麻煩」。到 `(416,661)` 展開右候補、`(416,575)` 翻阿貝爾，從 `(535,580)` 離開。移動選換角、空桌確認，等 `SC49`。選擇面板右側應保留阿貝爾背面，左側古魯瓦爾多仍是正面。點卡可在面板內往返翻面，右側 OK `(476,404)` 才送出唯一的 `CS35(2)`。
+
+新版按收到順序暫緩真正的 `SC72`、`SC50`、`SC51`。確認這些回覆分別控制欄位確認、畫面換位和防禦輸入。換位後阿貝爾 7/7 保留卡背，格雷高爾的候補卡保留第四個技能，古魯瓦爾多在右候補維持正面。卡片檢視及技能列操作的 Quest 指令數應維持不變。 [原版選角](../../../app/client/src/view/scene/game/DuelCharaCards.as#L653) · [原版換位](../../../app/client/src/view/scene/game/DuelCharaCards.as#L744)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case right-reserve-change \
+  --port 4397 --database "$proof_dir/right-reserve-ruby/app/server/data/game_dev2.db" \
+  --user questright --password-file "$proof_dir/right-reserve-password" \
+  --screens "$proof_dir/right-reserve-native"
+```
+
 ### 重跑 Q1 敵方單卡檢視
 
 隔離角色以無傷勢的古魯瓦爾多 #21 進入魔女山谷 Q1，搜尋種子 0，對局種子 32。等場地 11 的原版 `SC37/40/46` 開放 Move 後，於 `(110,17)` 滑入敵方卡籤，在 `(110,170)` 點擊翻面，移到 `(205,210)` 收回。確認蝙蝠 #1004 的名字、生命、攻防與空技能卡背。重複滑入後仍是背面，再點擊翻回正面。兩次收合仍保留 Move，並比較所有圖片擷取時的 Quest 指令數。固定繁中 Flash 的對照擷取用原版 `F3` 隱藏舞台除錯字樣。 [兩版實跑規格及證據](quest-pve.md#已知敵方單卡檢視)

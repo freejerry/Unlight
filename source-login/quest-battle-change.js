@@ -1,5 +1,3 @@
-import { renderCharacterCard } from './character-card.js';
-
 const art = new URL('./quest-art/', import.meta.url);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -78,7 +76,7 @@ function showThinker(parent, source, side, distance) {
 
 /** Original chooser after the preceding battle presentation and confirmed SC49 or SC57. */
 export function createQuestBattleChange(battle, {
-  scene, encounterKey, signal, isCurrent, assets, definitions, animate, startTimer, status,
+  scene, encounterKey, signal, isCurrent, assets, definitions, inspect, animate, startTimer, status,
 }) {
   const artSet = assets.characterChange;
   let snapshot;
@@ -115,6 +113,10 @@ export function createQuestBattleChange(battle, {
   }
 
   function paint(view) {
+    for (const { row, inspector } of view.previews) {
+      const retained = snapshot.roster?.player?.cards?.find(card => card.index === row.index);
+      if (retained?.cardId === row.cardId) inspector.updateConditions(retained);
+    }
     for (const { node, index, cardId, fallback } of view.controls) {
       const choice = fallback ? fallbackChoice(view) : choiceFor(view, index);
       node.disabled = !choice || (!fallback && choice.cardId !== cardId);
@@ -166,20 +168,22 @@ export function createQuestBattleChange(battle, {
     const thinkerLayer = document.createElement('div');
     thinkerLayer.className = 'quest-battle-layer';
     thinkerLayer.style.zIndex = '2'; // The think sprite belongs to StandChara, behind the selector.
-    const view = { root, panel, thinkerLayer, kind: change.kind, turn: change.turn, controls: [], previews: [], thinkers: [] };
+    const life = new AbortController();
+    const view = { root, panel, thinkerLayer, kind: change.kind, turn: change.turn, controls: [], previews: [], thinkers: [],
+      life, signal: AbortSignal.any([signal, life.signal]) };
     current = view;
     const startedFromKeyboard = document.activeElement === status || document.activeElement?.matches(':focus-visible');
     if (choosing) image(panel, artSet.panel);
     if (choosing || forced) {
       if (assets.done?.plate) image(panel, assets.done.plate);
       const done = button(panel, 'done', forced ? '讓第一名存活角色出戰' : '完成並保留出戰角色',
-        assets.done, () => chooseFallback(view), signal);
+        assets.done, () => chooseFallback(view), view.signal);
       if (done) view.controls.push({ node: done, fallback: true });
     }
     if (choosing) {
       // The shared SWF still draws Close for a defeat, but the defeated slot cannot be submitted.
       const close = button(panel, 'close', forced ? '關閉換人選擇' : '保留出戰角色', artSet.close,
-        () => choose(view, activeCard.index, activeCard.cardId), signal);
+        () => choose(view, activeCard.index, activeCard.cardId), view.signal);
       if (close) {
         view.controls.push({ node: close, index: activeCard.index, cardId: activeCard.cardId });
       }
@@ -189,23 +193,25 @@ export function createQuestBattleChange(battle, {
         const x = 200 + index * 192;
         const y = 144;
         const fromX = 168 * (index + 1);
-        const canvas = document.createElement('canvas');
-        canvas.dataset.characterChangeCard = '';
-        canvas.dataset.slot = String(row.index);
-        canvas.dataset.cardId = String(row.cardId);
-        canvas.hidden = true;
-        if (row.alive === false) canvas.style.filter = 'brightness(.5)';
-        if (definition?.name) canvas.setAttribute('aria-label', definition.name);
-        place(canvas, x, y, 168, 240);
-        root.append(canvas);
-        view.previews.push({ row, canvas, x, y, fromX });
-        const damage = Number.isInteger(row.hp) && definition?.hp ? Math.max(0, definition.hp - row.hp) : row.seedDamage ?? 0;
-        void renderCharacterCard(canvas, definition, { signal, damage }).then(painted => {
-          if (painted && live() && current === view) canvas.hidden = false;
+        const preview = document.createElement('div');
+        preview.dataset.characterChangeCard = '';
+        preview.dataset.slot = String(row.index);
+        preview.dataset.cardId = String(row.cardId);
+        preview.hidden = true;
+        preview.setAttribute('role', 'group');
+        if (definition?.name) preview.setAttribute('aria-label', definition.name);
+        if (row.alive === false) preview.style.filter = 'brightness(.5)';
+        place(preview, x, y, 168, 240);
+        root.append(preview);
+        const inspector = inspect(preview, row, view.signal, `quest-battle-change-character-${row.index}`);
+        place(inspector.card, 0, 0, 168, 240);
+        view.previews.push({ row, preview, inspector, x, y, fromX });
+        void inspector.ready.then(() => {
+          if (live() && current === view && (!inspector.canvas.hidden || inspector.card.dataset.face === 'back')) preview.hidden = false;
         });
         const side = index === 0 ? 'left' : 'right';
         const node = button(panel, side, definition?.name ? `更換為${definition.name}` : '更換角色',
-          artSet[side], () => choose(view, row.index, row.cardId), signal);
+          artSet[side], () => choose(view, row.index, row.cardId), view.signal);
         if (node) {
           node.dataset.slot = String(row.index);
           node.dataset.cardId = String(row.cardId);
@@ -232,8 +238,8 @@ export function createQuestBattleChange(battle, {
       ?? view.controls.find(({ node }) => !node.disabled))?.node.focus({ preventScroll: true });
     const duration = artSet.animation?.openMs ?? 500;
     void animate(panel, [{ opacity: 0 }, { opacity: 1 }], duration, signal);
-    for (const { canvas, x, y, fromX } of view.previews) {
-      void animate(canvas, [{ transform: `translate(${fromX - x}px, ${680 - y}px)`, opacity: 0 },
+    for (const { preview, x, y, fromX } of view.previews) {
+      void animate(preview, [{ transform: `translate(${fromX - x}px, ${680 - y}px)`, opacity: 0 },
         { transform: 'none', opacity: 1 }], duration, signal);
     }
     view.stopTimer = startTimer?.(choosing ? () => chooseFallback(view) : undefined);
@@ -254,11 +260,12 @@ export function createQuestBattleChange(battle, {
     const applied = change?.turn === view.turn ? (change.applied?.player ?? change.player) : null;
     const duration = artSet.animation?.closeMs ?? 500;
     const tweens = [animate(view.panel, [{ opacity: 1 }, { opacity: 0 }], duration, signal)];
-    for (const { canvas, row, x, y, fromX } of view.previews) {
+    for (const { preview, row, x, y, fromX } of view.previews) {
+      preview.inert = true;
       const selected = applied?.index === row.index && applied.cardId === row.cardId;
       const dx = (selected ? 0 : fromX) - x;
       const dy = (selected ? 440 : 680) - y;
-      tweens.push(animate(canvas, [{ transform: 'none', opacity: 1 },
+      tweens.push(animate(preview, [{ transform: 'none', opacity: 1 },
         { transform: `translate(${dx}px, ${dy}px)`, opacity: selected ? 1 : 0 }], duration, signal));
     }
     for (const { node, stop } of view.thinkers) {
@@ -266,6 +273,7 @@ export function createQuestBattleChange(battle, {
       tweens.push(animate(node, [{ opacity: 1 }, { opacity: 0 }], artSet.think.fadeOutMs ?? duration, signal));
     }
     settled = Promise.all(tweens).then(() => {
+      view.life.abort();
       view.root.remove();
       view.thinkerLayer.remove();
       if (closing === view) closing = undefined;
@@ -276,6 +284,8 @@ export function createQuestBattleChange(battle, {
     disposed = true;
     current?.stopTimer?.();
     for (const thinker of current?.thinkers ?? []) thinker.stop();
+    current?.life.abort();
+    closing?.life.abort();
     current?.root.remove();
     current?.thinkerLayer.remove();
     closing?.root.remove();

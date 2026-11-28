@@ -123,6 +123,7 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
       // Establish the starting opacity before starting the source's parallel slide and fade.
       void card.offsetWidth;
     }
+    slot.inspector.restoreInspection?.();
     active = slot;
     expandedCards.set(battle, closeActive);
     setOpen(slot, true);

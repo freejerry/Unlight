@@ -320,7 +320,7 @@ def check_reverse_typography(page, stage, directory, card, skill_id, reference=N
             font.family.replaceAll('"', '') === family && font.status === 'loaded'),
           width: node.getBoundingClientRect().width};
       };
-      const label = card.querySelector(`[data-feat-id="${id}"]`);
+      const label = card.querySelector(`[data-feat-id="${id}"] .quest-battle-character-feat-name`);
       const body = card.querySelector('.quest-battle-character-description');
       const lines = new Map();
       const origin = card.getBoundingClientRect();
@@ -1614,11 +1614,12 @@ def play_feat_replacement(page, stage, battle, directory):
 
 
 def check_voluntary_change(page, stage, battle, directory, *, turn=1, previous=(0, 635, '11/11', 1262),
-                           selected=(1, 21, '7/7', 25), player_attacks=False, split=True, inspect_opponent=False):
+                           selected=(1, 21, '7/7', 25), player_attacks=False, split=True, inspect_opponent=False,
+                           reserve_side='left', retained_face=None, inspect_choices=None):
     old_index, old_id, old_hp, old_skill = previous
     new_index, new_id, new_hp, new_skill = selected
     chooser = battle.locator('#quest-battle-character-change')
-    reserve = chooser.locator('#quest-battle-change-left')
+    reserve = chooser.locator(f'#quest-battle-change-{reserve_side}')
     front = battle.locator('#quest-battle-player-character')
     stands = battle.locator('.quest-battle-stand[data-side="player"]')
     health = battle.locator('#quest-battle-player-hp')
@@ -1635,6 +1636,8 @@ def check_voluntary_change(page, stage, battle, directory, *, turn=1, previous=(
     def before_slot_change():
         expect(front).to_have_attribute('data-card-id', str(old_id))
         expect(front).to_have_attribute('data-roster-index', str(old_index))
+        if retained_face:
+            expect(front).to_have_attribute('data-face', retained_face)
         expect(stands).to_have_attribute('data-card-id', str(old_id))
         expect(health).to_have_text(old_hp)
         expect(battle.locator(f'.quest-battle-skill-name[data-side="player"][data-skill-id="{old_skill}"]')).to_be_visible()
@@ -1644,6 +1647,8 @@ def check_voluntary_change(page, stage, battle, directory, *, turn=1, previous=(
     def confirmed_slot():
         expect(front).to_have_attribute('data-card-id', str(new_id))
         expect(front).to_have_attribute('data-roster-index', str(new_index))
+        if retained_face:
+            expect(front).to_have_attribute('data-face', retained_face)
         expect(stands).to_have_attribute('data-card-id', str(new_id))
         expect(stands).to_be_visible()
         expect(health).to_have_text(new_hp)
@@ -1686,6 +1691,8 @@ def check_voluntary_change(page, stage, battle, directory, *, turn=1, previous=(
             expect(opponent).to_have_css('opacity', '0')
             expect(reserve).to_be_enabled()
             assert sent_quest_actions(page) == sent
+    if inspect_choices:
+        evidence['localChoiceInspection'] = inspect_choices(chooser, reserve, options)
     assert gate_packets() == [[49, 4, 0, 1]]
     prior_requests = page.evaluate('(window.qaQuestWire.sockets.at(-1).characterRequests ??= []).length')
     earlier_sends = sent_quest_actions(page)
@@ -1736,6 +1743,115 @@ def check_voluntary_change(page, stage, battle, directory, *, turn=1, previous=(
     evidence['confirmed'] = snapshot(page, stage, directory, f'{prefix}-switched-actors-and-authenticated-{role}')
     evidence['receipts'] = gate_packets()
     return evidence
+
+
+def check_right_reserve_change(page, stage, battle, directory):
+    active = battle.locator('#quest-battle-player-character')
+    tabs = battle.locator('#quest-battle-reserve-tabs .quest-battle-reserve-tab')
+
+    def flip_face(card, face):
+        flip = card.locator('.quest-battle-character-flip')
+        expect(flip).to_be_enabled()
+        flip.click(position={'x': 80, 'y': 135})
+        expect(card).to_have_attribute('data-face', face)
+        expect(flip).to_be_enabled()
+
+    def hover_reserve(slot, card_id, x, face):
+        row = tabs.and_(battle.locator(f'[data-roster-index="{slot}"][data-card-id="{card_id}"]'))
+        trigger = row.locator(f'#quest-battle-reserve-trigger-{slot}')
+        plate = row.locator('img[src$="quest-battle-reserve-tab-base.png"]')
+        card = battle.locator(f'#quest-battle-reserve-character-{slot}[data-card-id="{card_id}"]')
+        expect(trigger).to_have_attribute('aria-expanded', 'false')
+        match_reserve_bounds(plate, battle, [x, 648, 168, 32])
+        trigger.hover(position={'x': 80, 'y': 13})
+        expect(trigger).to_have_attribute('aria-expanded', 'true')
+        expect(card).to_have_attribute('data-face', face)
+        expect(card).to_have_css('opacity', '1')
+        match_reserve_bounds(plate, battle, [x, 408, 168, 32])
+        card.hover(position={'x': 80, 'y': 135})
+        match_reserve_bounds(card, battle, [x, 440, 168, 240])
+        return trigger, card
+
+    def leave_reserve(trigger):
+        board = battle.bounding_box()
+        page.mouse.move(board['x'] + 535, board['y'] + 580)
+        expect(trigger).to_have_attribute('aria-expanded', 'false')
+
+    sent = sent_quest_actions(page)
+    expect(active).to_have_attribute('data-card-id', '635')
+    expect(active).to_have_attribute('data-face', 'front')
+    expect(tabs).to_have_count(2)
+    flip_face(active, 'back')
+    skill = active.locator('.quest-battle-character-feat[data-feat-id="1264"]')
+    expect(skill).to_have_text('創贈麻煩')
+    expect(skill).to_have_attribute('data-feat-index', '3')
+    expect(skill).to_have_attribute('aria-pressed', 'false')
+    inactive_skill = match_reserve_bounds(skill, battle, [5, 571, 158, 11])
+    original_point = [40, 579]
+    hit = battle.evaluate("""(arena, [x, y]) => {
+      const rect = arena.getBoundingClientRect();
+      const point = [rect.x + x, rect.y + y];
+      const skill = document.elementFromPoint(...point)?.closest('.quest-battle-character-feat');
+      return {point, featId: skill?.dataset.featId};
+    }""", original_point)
+    assert hit.get('featId') == '1264', hit
+    page.mouse.click(*hit['point'])
+    expect(skill).to_have_attribute('aria-pressed', 'true')
+    selected_skill = match_reserve_bounds(skill, battle, [5, 554, 158, 28])
+
+    middle, _ = hover_reserve(1, 21, 168, 'front')
+    leave_reserve(middle)
+    right, abel = hover_reserve(2, 31, 336, 'front')
+    expect(abel.locator('canvas.quest-battle-character-card')).to_have_attribute(
+        'aria-label', '阿貝爾 Lv.1 · HP 7 · ATK 6 · DEF 4',
+    )
+    flip_face(abel, 'back')
+    expect(abel.locator('.quest-battle-character-feat[data-feat-id="37"]')).to_have_text('霸王閃擊')
+    before = snapshot(page, stage, directory, '04-q82-rightmost-abel-and-active-gregor-reversed')
+    leave_reserve(right)
+    assert sent_quest_actions(page) == sent
+
+    movement = play_movement(page, stage, battle, directory, 3, [])
+    receipt = movement['receipt']
+    assert receipt[2:] == [0, 1, [], [[6, False], [15, False]], 0, -3, 0, 0], receipt
+
+    def inspect_choices(chooser, reserve, right_preview):
+        sent = sent_quest_actions(page)
+        left = chooser.locator('[data-character-change-card][data-slot="1"][data-card-id="21"]')
+        right = chooser.locator('#quest-battle-change-character-2[data-card-id="31"]')
+        middle = chooser.locator('#quest-battle-change-character-1[data-card-id="21"]')
+        match_reserve_bounds(left, battle, [200, 144, 168, 240])
+        match_reserve_bounds(right_preview, battle, [392, 144, 168, 240])
+        match_reserve_bounds(reserve, battle, [396, 388, 159.95, 31.95])
+        expect(middle).to_have_attribute('data-face', 'front')
+        expect(right).to_have_attribute('data-face', 'back')
+        saved = snapshot(page, stage, directory, '04-q82-right-chooser-preserves-independent-faces')
+        flip_face(right, 'front')
+        flip_face(right, 'back')
+        expect(middle).to_have_attribute('data-face', 'front')
+        expect(reserve).to_be_enabled()
+        assert sent_quest_actions(page) == sent
+        return saved
+
+    switched = check_voluntary_change(page, stage, battle, directory, selected=(2, 31, '7/7', 37),
+                                      player_attacks=bool(receipt[2]), reserve_side='right', retained_face='back',
+                                      inspect_choices=inspect_choices)
+    sent = sent_quest_actions(page)
+    expect(active).to_have_attribute('data-card-id', '31')
+    expect(active).to_have_attribute('data-face', 'back')
+    expect(active.locator('.quest-battle-character-feat[data-feat-id="37"]')).to_have_attribute('aria-pressed', 'true')
+    old, gregor = hover_reserve(0, 635, 168, 'back')
+    expect(gregor.locator('.quest-battle-character-feat[data-feat-id="1264"]')).to_have_attribute('aria-pressed', 'true')
+    demoted = snapshot(page, stage, directory, '04-q82-demoted-gregor-keeps-reverse-and-selected-feat')
+    leave_reserve(old)
+    middle, _ = hover_reserve(1, 21, 336, 'front')
+    untouched = snapshot(page, stage, directory, '04-q82-unswitched-middle-keeps-front-in-right-lane')
+    leave_reserve(middle)
+    trace = qa.read_movement_trace(page)
+    assert trace['movement'] == [[23, 3], [26, '', '']] and trace['characterRequests'] == [[35, 6, 2]], trace
+    assert sent_quest_actions(page) == sent
+    return {'before': before, 'movement': movement, 'switch': switched, 'demoted': demoted, 'middle': untouched,
+            'skillHit': {'point': original_point, 'inactive': inactive_skill, 'selected': selected_skill}}
 
 
 def start_borrower_change(page, battle, turn, *, player_attacks):
@@ -1867,7 +1983,7 @@ def check_forced_change(page, stage, battle, directory, opening_hand):
     expect(chooser).to_have_attribute('data-turn', '1')
     expect(front).to_have_attribute('data-roster-index', '0')
     expect(front).to_have_attribute('data-defeated', 'true')
-    expect(front.locator('canvas.quest-battle-character-card')).to_have_css('filter', 'brightness(0.5)')
+    expect(front).to_have_css('filter', 'brightness(0.5)')
     defeated_raster = character_raster(front)
     expect(front).to_have_attribute('data-card-id', '21')
     expect(stands).to_have_attribute('data-card-id', '21')
@@ -2023,7 +2139,7 @@ def check_forced_change_before_dice(page, stage, battle, directory, opening_hand
     expect(chooser).to_have_attribute('data-kind', 'defeated', timeout=qa.TIMEOUT)
     expect(chooser).to_have_attribute('data-state', 'open', timeout=qa.TIMEOUT)
     expect(front).to_have_attribute('data-defeated', 'true')
-    expect(front.locator('canvas.quest-battle-character-card')).to_have_css('filter', 'brightness(0.5)')
+    expect(front).to_have_css('filter', 'brightness(0.5)')
     expect(chooser.locator('#quest-battle-change-close')).to_be_disabled()
     expect(chooser.locator('[data-character-change-card][data-slot="1"][data-card-id="21"]')).to_be_visible()
     choose = chooser.locator('#quest-battle-change-left[data-slot="1"][data-card-id="21"]')
@@ -2357,6 +2473,7 @@ def check_battle(page, args, plan):
     eased = args.case == 'eased-condition'
     replacement = args.case == 'feat-replacement'
     bench_hover = args.case == 'bench-hover'
+    right_change = args.case == 'right-reserve-change'
     voluntary = args.case in ('voluntary-change', 'bench-hover')
     borrower = args.case == 'borrower-change'
     forced = args.case == 'forced-change'
@@ -2365,10 +2482,12 @@ def check_battle(page, args, plan):
     typography = (args.reverse_golden, args.reverse_before, args.reverse_golden_524) if args.reverse_golden else None
     stage, battle, live, errors, avatar_id, quest, deck = enter_battle(
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
-        hold_condition=eased, roster_size=2 if two_cards else 1)
+        hold_condition=eased, roster_size=3 if right_change else 2 if two_cards else 1)
     assert deck[0][1] == player_card, deck
     if two_cards:
         assert [entry[1] for entry in deck] == ([21, 82] if forced else [635, 21]), deck
+    if right_change:
+        assert [entry[1] for entry in deck] == [635, 21, 31], deck
     evidence = {'case': args.case, 'questId': quest_id, 'inventoryId': quest[0], 'cardId': player_card}
     try:
         if eased:
@@ -2385,6 +2504,21 @@ def check_battle(page, args, plan):
             evidence['2-and-6'] = check_draw(page, stage, battle, args.screens)
         if 'openingActions' in plan:
             assert [row[0] for row in evidence['2-and-6']['hand'] if row[2] == 'action'] == plan['openingActions']
+        if right_change:
+            qa.music(page, 'quest-duel', 'bgm003.mp3')
+            encounter, = [packet for packet in qa.read_movement_trace(page)['replies'] if packet[0] == 37]
+            assert encounter[4:] == ['635,21,31', '1008', 3, 0, 0, 0, 0, 0, 0], encounter
+            draw = evidence['2-and-6']
+            assert draw['deckStart'] == [53, 18, 6] and draw['openingRange'] == 2, draw
+            assert [card for card in draw['hand'] if card[2] == 'event'] == [[459, True, 'event']], draw
+            evidence['encounter'] = encounter
+            evidence['rightReserveChange'] = check_right_reserve_change(page, stage, battle, args.screens)
+            assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
+            assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
+            assert qa.quest_deck(args.database, avatar_id) == [entry[:3] + (1,) for entry in deck]
+            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22, 23, 26, 35]
+            assert not errors, errors
+            return
         if args.case in ('opponent-hover', 'multi-opponent-hover', 'multi-opponent-knockout'):
             trace = qa.read_movement_trace(page)
             encounter, = [packet for packet in trace['replies'] if packet[0] == 37]
@@ -2523,7 +2657,7 @@ def main():
     parser.add_argument('--case', choices=('presentation', 'skill', 'counter-guard', 'eased-condition',
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover', 'multi-opponent-hover',
-                                          'multi-opponent-knockout'),
+                                          'multi-opponent-knockout', 'right-reserve-change'),
                         default='presentation')
     parser.add_argument('--plan', type=Path, help='Verified original duel plan for the skill or Q970 knockout fixture')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
@@ -2542,6 +2676,8 @@ def main():
         parser.error('Reverse comparisons use existing 780×680 image files')
     if args.case in ('opponent-hover', 'multi-opponent-hover'):
         plan = {'questId': 970 if args.case == 'multi-opponent-hover' else 1, 'cardId': 21}
+    elif args.case == 'right-reserve-change':
+        plan = {'questId': 82, 'cardId': 635, 'openingActions': [12, 24, 57, 41, 56]}
     elif args.case == 'forced-change':
         plan = {
             'questId': 1, 'cardId': 21, 'direction': 1, 'openingActions': [12, 18, 4, 2, 39],

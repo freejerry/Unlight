@@ -288,7 +288,7 @@ function mountDeckStock(battle, initialCount, signal) {
   };
 }
 
-function character(parent, definition, id, damage, x, y, scale, signal) {
+function character(parent, definition, id, damage, x, y, scale, signal, reveal = true) {
   const canvas = document.createElement('canvas');
   canvas.width = 168;
   canvas.height = 240;
@@ -299,7 +299,8 @@ function character(parent, definition, id, damage, x, y, scale, signal) {
   canvas.hidden = true;
   parent.append(canvas);
   const ready = renderCharacterCard(canvas, definition, { signal, damage }).then(painted => {
-    if (painted && !signal.aborted) canvas.hidden = false;
+    if (painted && reveal && !signal.aborted) canvas.hidden = false;
+    return painted;
   });
   return { canvas, ready };
 }
@@ -401,23 +402,25 @@ function fitCharacterFeatNames(labels, signal) {
   else void document.fonts.load(font, sample).then(fit, () => {});
 }
 
-function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 0, elementId = 'quest-battle-player-character') {
+function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 0, elementId = 'quest-battle-player-character',
+  view = { face: 'front', featIndex: 0 }) {
   const card = document.createElement('div');
   card.id = elementId;
   card.className = 'quest-battle-character-inspect';
   card.dataset.cardId = String(id);
   card.dataset.rosterIndex = String(rosterIndex);
-  card.dataset.face = 'front';
+  const restoreBack = view.face === 'back';
+  card.dataset.face = view.face;
   place(card, 0, 440, 168, 240);
   parent.append(card);
 
-  const { canvas, ready } = character(card, definition, id, damage, 0, 0, 1, signal);
+  const { canvas, ready } = character(card, definition, id, damage, 0, 0, 1, signal, !restoreBack);
   const flip = document.createElement('button');
   flip.className = 'quest-battle-character-flip';
   flip.type = 'button';
   flip.hidden = true;
   flip.setAttribute('aria-label', definition?.name ? `翻轉${definition.name}的角色卡` : '翻轉角色卡');
-  flip.setAttribute('aria-pressed', 'false');
+  flip.setAttribute('aria-pressed', String(restoreBack));
   place(flip, 0, 0, 168, 240);
   card.append(flip);
 
@@ -428,8 +431,16 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   const requirementsId = elementId === 'quest-battle-player-character' ? 'quest-battle-character-requirements' : `${elementId}-requirements`;
   let flipping = false;
   let refreshTurnCue;
+  let restoreInspection = () => {};
   let overrides;
   let refreshConditions = () => {};
+  function showFace(back, mirrored = false) {
+    canvas.hidden = back;
+    rear.hidden = !back;
+    rear.style.transform = mirrored ? 'scaleX(-1)' : '';
+    card.dataset.face = back ? 'back' : 'front';
+    flip.setAttribute('aria-pressed', String(back));
+  }
   function updateConditions(row) {
     if (signal.aborted || row?.index !== rosterIndex) return;
     const next = row.cardId === id ? row.featConditions : undefined;
@@ -438,8 +449,12 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     refreshConditions();
   }
   const skills = (definition?.skills ?? []).slice(0, 4).map(skill => ({ ...skill, detail: formatBattleSkill(skill) }));
-  void Promise.all([ready, battleCharacterReverse(signal)]).then(([, art]) => {
-    if (!art || signal.aborted || canvas.hidden) return;
+  const reverseReady = Promise.all([ready, battleCharacterReverse(signal)]).then(([painted, art]) => {
+    if (signal.aborted || !painted) return;
+    if (!art) {
+      if (restoreBack) showFace(false);
+      return;
+    }
     sprite(rear, art.plate, BATTLE_CARD_ART);
     const content = document.createElement('div');
     rear.append(content);
@@ -480,29 +495,38 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         holder.append(readable);
       }
     };
+    let selectedIndex;
     function select(index) {
+      if (index === selectedIndex) return;
+      selectedIndex = index;
       content.replaceChildren();
       groups.length = 0;
       skills.forEach((skill, i) => {
         const y = 24 + i * 30;
         const selected = i === index;
+        const tab = selected ? art.tab.selected : art.tab.up;
         const put = layer => {
           if (layer) sprite(content, { ...layer, x: layer.x + 5, y: layer.y + y }, BATTLE_CARD_ART);
         };
-        put(selected ? art.tab.selected : art.tab.up);
+        put(tab);
         put(art.tab.phases[skill.kind]);
         const range = skill.detail?.requirements.find(([name]) => name === '距離')?.[1] ?? '';
         for (const [key, frames] of Object.entries(art.tab.ranges)) put(frames[Number(range.startsWith('全') || range.includes(key))]);
         const feat = document.createElement('button');
         feat.type = 'button';
         feat.className = 'quest-battle-character-feat';
-        feat.textContent = skill.name;
         feat.dataset.featIndex = String(i);
         if (Number.isInteger(skill.id)) feat.dataset.featId = String(skill.id);
         feat.setAttribute('aria-pressed', String(selected));
-        place(feat, 4, 22 + i * 30, 154, 18);
+        place(feat, tab.x + 5, tab.y + y, tab.width, tab.height);
+        const name = document.createElement('span');
+        name.className = 'quest-battle-character-feat-name';
+        name.textContent = skill.name;
+        place(name, -1 - tab.x, -2 - tab.y, 154, 18);
+        feat.append(name);
         feat.addEventListener('click', () => {
-          if (flipping || selected) return;
+          if (signal.aborted || flipping || selected) return;
+          view.featIndex = i;
           select(i);
           content.querySelectorAll('button')[i].focus({ preventScroll: true });
         });
@@ -513,7 +537,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
           holder.className = 'quest-battle-character-requirements';
           place(holder, 64, 25 + i * 30, 95);
         }
-        groups.push({ i, skill, label: feat, holder, selected });
+        groups.push({ i, skill, label: feat, name, holder, selected });
         content.append(feat, holder);
         if (!selected || !skill.detail) return;
         const description = document.createElement('p');
@@ -523,10 +547,16 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         content.append(description);
       });
       refreshConditions();
-      fitCharacterFeatNames(groups.map(({ label }) => label), signal);
+      fitCharacterFeatNames(groups.map(({ name }) => name), signal);
     }
-    select(0);
     refreshTurnCue = mountCharacterTurnCue(flip, art.frontTurn, signal, () => !flipping && card.dataset.face === 'front');
+    restoreInspection = () => {
+      if (signal.aborted || flipping) return;
+      select(skills[view.featIndex] ? view.featIndex : 0);
+      showFace(view.face === 'back');
+      refreshTurnCue?.();
+    };
+    restoreInspection();
     canvas.setAttribute('aria-hidden', 'true');
     flip.hidden = false;
   });
@@ -537,6 +567,8 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     refreshTurnCue?.();
     flip.setAttribute('aria-disabled', 'true');
     const showRear = card.dataset.face === 'front';
+    // The original flip continues on the same card when its role changes.
+    view.face = showRear ? 'back' : 'front';
     const start = showRear ? 0 : 180;
     playQuestBattleEffect('flip', signal);
     let animation;
@@ -551,20 +583,17 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
       await wait(characterFlipSwap, signal);
     }
     if (!signal.aborted) {
-      canvas.hidden = showRear;
-      rear.hidden = !showRear;
-      rear.style.transform = animation && showRear ? 'scaleX(-1)' : '';
-      card.dataset.face = showRear ? 'back' : 'front';
-      flip.setAttribute('aria-pressed', String(showRear));
+      showFace(showRear, Boolean(animation && showRear));
       if (animation) await wait(characterFlipTime - characterFlipSwap, signal);
     }
     animation?.cancel();
     rear.style.transform = '';
     flip.removeAttribute('aria-disabled');
     flipping = false;
-    refreshTurnCue?.();
+    restoreInspection();
   });
-  return { card, canvas, ready, updateConditions };
+  return { card, canvas, ready: restoreBack ? reverseReady : ready, updateConditions,
+    restoreInspection: () => restoreInspection() };
 }
 
 function createDamageScopes(standees, signal, activeRoster) {
@@ -1468,10 +1497,20 @@ async function renderBattleHud(battle, sourceAvatar, {
   const status = output(main, 'quest-battle-status', 'sr-only', 178, 24);
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
+  const inspections = { player: new Map(), opponent: new Map() };
+  function inspectRosterCard(side, parent, definition, id, damage, cardSignal, index = 0, elementId) {
+    const slots = inspections[side];
+    let view = slots.get(index);
+    if (view?.cardId !== id) {
+      view = { cardId: id, face: 'front', featIndex: 0 };
+      slots.set(index, view);
+    }
+    return inspectCharacter(parent, definition, id, damage, cardSignal, index, elementId, view);
+  }
   const reserveTabs = createQuestBattleReserve(battle, {
     artwork: hud.characterChange?.reserveTab, definitions, signal,
-    inspect: (parent, definition, row, damage, cardSignal) => inspectCharacter(
-      parent, definition, row.cardId, damage, cardSignal, row.index, `quest-battle-reserve-character-${row.index}`,
+    inspect: (parent, definition, row, damage, cardSignal) => inspectRosterCard(
+      'player', parent, definition, row.cardId, damage, cardSignal, row.index, `quest-battle-reserve-character-${row.index}`,
     ),
     restoreFocus: () => status.focus({ preventScroll: true }),
   });
@@ -1480,8 +1519,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   const ordinaryMap = Number.isInteger(mapIndex) && mapIndex >= 0 && mapIndex < 36;
   const opponentTab = ordinaryMap && opponentCardIds.some(knownOpponentCard) ? createQuestBattleReserve(battle, {
       artwork: hud.characterChange?.reserveTab, definitions, signal, side: 'opponent',
-      inspect: (parent, definition, row, damage, cardSignal, elementId) => inspectCharacter(
-        parent, definition, row.cardId, damage, cardSignal, row.index, elementId,
+      inspect: (parent, definition, row, damage, cardSignal, elementId) => inspectRosterCard(
+        'opponent', parent, definition, row.cardId, damage, cardSignal, row.index, elementId,
       ),
       restoreFocus: () => status.focus({ preventScroll: true }),
     }) : null;
@@ -1490,7 +1529,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   };
   for (const side of ['player', 'opponent']) battle.dataset[`${side}ActiveCardId`] = String(actors[side].cardId);
   let faceScope = new AbortController();
-  let activeFace = inspectCharacter(roster, definitions.get(player), player, encounter.playerDamage[0],
+  let activeFace = inspectRosterCard('player', roster, definitions.get(player), player, encounter.playerDamage[0],
     AbortSignal.any([signal, faceScope.signal]));
   const hands = createHands(battle);
   const covered = createCoveredOpponentCards(hands, signal);
@@ -1499,6 +1538,13 @@ async function renderBattleHud(battle, sourceAvatar, {
   const move = createQuestBattleMove({ battle, scene, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
     multi: encounter.duel.multi, signal, isCurrent });
   const changeView = createQuestBattleChange(battle, { scene, encounterKey: encounter.key, signal, isCurrent, assets: hud, definitions,
+    inspect(parent, row, cardSignal, elementId) {
+      const definition = definitions.get(row.cardId);
+      const damage = Number.isInteger(row.hp) && Number.isInteger(definition?.hp) ? Math.max(0, definition.hp - row.hp) : row.seedDamage;
+      const view = inspectRosterCard('player', parent, definition, row.cardId, damage, cardSignal, row.index, elementId);
+      view.updateConditions(row);
+      return view;
+    },
     animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true), status });
   void battleCardControls(signal).then(move.installCardArt);
   const distance = encounter.duel.distance;
@@ -1626,7 +1672,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       activeFace.card.remove();
       const card = definitions.get(actor.cardId);
       const damage = card && Number.isInteger(actor.hp) ? Math.max(0, card.hp - actor.hp) : undefined;
-      activeFace = inspectCharacter(roster, card, actor.cardId, damage, AbortSignal.any([signal, faceScope.signal]), actor.index);
+      activeFace = inspectRosterCard('player', roster, card, actor.cardId, damage, AbortSignal.any([signal, faceScope.signal]), actor.index);
       if (focus) status.focus({ preventScroll: true });
     }
     damageScopes.sync();
@@ -1684,8 +1730,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (!state.change.playerDone && outgoing?.cardId === actors.player.cardId && outgoing.index === actors.player.index &&
         (outgoing.alive === false || (Number.isInteger(outgoing.hp) && outgoing.hp <= 0))) {
       activeFace.card.dataset.defeated = 'true';
-      activeFace.canvas.style.filter = 'brightness(.5)';
-      void animate(activeFace.canvas, [{ filter: 'brightness(1)' }, { filter: 'brightness(.5)' }], 500, signal, 0, 'linear');
+      activeFace.card.style.filter = 'brightness(.5)';
+      void animate(activeFace.card, [{ filter: 'brightness(1)' }, { filter: 'brightness(.5)' }], 500, signal, 0, 'linear');
     }
     const foe = actors.opponent;
     const foeHp = presentedOpponentHp(foe.index, foe.cardId);
@@ -2115,6 +2161,13 @@ async function renderBattleHud(battle, sourceAvatar, {
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next.adventure?.battle) return;
     latest = next.adventure.battle;
+    for (const side of ['player', 'opponent']) {
+      const cards = latest.roster?.[side]?.cards;
+      if (!cards) continue;
+      for (const [index, view] of inspections[side]) {
+        if (cards[index]?.index !== index || cards[index].cardId !== view.cardId) inspections[side].delete(index);
+      }
+    }
     rememberDefeatedChange(latest);
     damageScopes.sync();
     featPlayback.preload(latest.feats?.used);
