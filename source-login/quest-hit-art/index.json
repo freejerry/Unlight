@@ -207,6 +207,154 @@
       ],
       "framesPerSecond": 40.8,
       "holdLast": true
+    },
+    "heal": {
+      "frames": [
+        {
+          "file": "heal-01.png",
+          "x": -6,
+          "y": 53,
+          "width": 12,
+          "height": 10
+        },
+        {
+          "file": "heal-02.png",
+          "x": -7,
+          "y": 45,
+          "width": 13,
+          "height": 13
+        },
+        {
+          "file": "heal-03.png",
+          "x": -7,
+          "y": 37,
+          "width": 15,
+          "height": 24
+        },
+        {
+          "file": "heal-04.png",
+          "x": -10,
+          "y": 30,
+          "width": 20,
+          "height": 31
+        },
+        {
+          "file": "heal-05.png",
+          "x": -11,
+          "y": 22,
+          "width": 22,
+          "height": 41
+        },
+        {
+          "file": "heal-06.png",
+          "x": -12,
+          "y": 12,
+          "width": 24,
+          "height": 52
+        },
+        {
+          "file": "heal-07.png",
+          "x": -15,
+          "y": 4,
+          "width": 30,
+          "height": 58
+        },
+        {
+          "file": "heal-08.png",
+          "x": -15,
+          "y": -3,
+          "width": 30,
+          "height": 65
+        },
+        {
+          "file": "heal-09.png",
+          "x": -20,
+          "y": -9,
+          "width": 40,
+          "height": 71
+        },
+        {
+          "file": "heal-10.png",
+          "x": -22,
+          "y": -18,
+          "width": 44,
+          "height": 81
+        },
+        {
+          "file": "heal-11.png",
+          "x": -23,
+          "y": -27,
+          "width": 46,
+          "height": 90
+        },
+        {
+          "file": "heal-12.png",
+          "x": -22,
+          "y": -36,
+          "width": 44,
+          "height": 88
+        },
+        {
+          "file": "heal-13.png",
+          "x": -22,
+          "y": -44,
+          "width": 44,
+          "height": 93
+        },
+        {
+          "file": "heal-14.png",
+          "x": -23,
+          "y": -50,
+          "width": 48,
+          "height": 90
+        },
+        {
+          "file": "heal-15.png",
+          "x": -11,
+          "y": -38,
+          "width": 22,
+          "height": 71
+        },
+        {
+          "file": "heal-16.png",
+          "x": -7,
+          "y": -4,
+          "width": 18,
+          "height": 31
+        },
+        {
+          "file": "heal-17.png",
+          "x": -7,
+          "y": -3,
+          "width": 18,
+          "height": 28
+        },
+        {
+          "file": "heal-18.png",
+          "x": -7,
+          "y": -2,
+          "width": 17,
+          "height": 20
+        },
+        {
+          "file": "heal-19.png",
+          "x": -7,
+          "y": -2,
+          "width": 4,
+          "height": 13
+        },
+        null
+      ],
+      "framesPerSecond": 40.8,
+      "holdLast": false,
+      "sourceFramesPerSecond": 24,
+      "sourceCache": [
+        -50,
+        -50,
+        150,
+        200
+      ],
+      "decoder": "SWF DefineBitsLossless2"
     }
   },
   "provenance": {
@@ -335,6 +483,158 @@
       "sourceSprite": 4,
       "sourceFrame": 5,
       "sha256": "40cdffcd2864e11617fbdae3dde4d6fed193d53c6fc9c809b3958802223ddea6"
+    },
+    "heal-01.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 1,
+      "sourceBitmap": 1,
+      "sha256": "46d342e7fd6fda2a2c6a876cc4e438e66ca63b033f81b17466ebdcb63efc3349"
+    },
+    "heal-02.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 2,
+      "sourceBitmap": 3,
+      "sha256": "be7d98adc62dad5950185b561cabcc10f2768f988131fce1efea3d593ae08f84"
+    },
+    "heal-03.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 3,
+      "sourceBitmap": 5,
+      "sha256": "12a6f43314e353f28db52dde283cf9c87d711fa36f3032f1de7632ff32ba9de4"
+    },
+    "heal-04.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 4,
+      "sourceBitmap": 7,
+      "sha256": "2feca438eb1c5a8b27d52ae8be52fd8a1812d149619f134e5eb3cb32ebdfa49e"
+    },
+    "heal-05.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 5,
+      "sourceBitmap": 9,
+      "sha256": "c4d688556e4b924a97261f344bd05135d53c989d56a32b21c01b0c6ecc2e5640"
+    },
+    "heal-06.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 6,
+      "sourceBitmap": 11,
+      "sha256": "e1154f539fde4e327676b993f38e0414bd35dcd0bfe62e95d4e181a1e265f79d"
+    },
+    "heal-07.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 7,
+      "sourceBitmap": 13,
+      "sha256": "f729f2ad371476418f2a11282e5b5d07c6a524bc99e0f30d0055629dee56360c"
+    },
+    "heal-08.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 8,
+      "sourceBitmap": 15,
+      "sha256": "57c882619f7eb972cebad4f269814fd242dda5bee379d361eeab7825a89ac018"
+    },
+    "heal-09.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 9,
+      "sourceBitmap": 17,
+      "sha256": "a330bb6dfbb44da97aaca3f54d72213a4f6b7953d6d86be3c21a5c83feb7a6a2"
+    },
+    "heal-10.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 10,
+      "sourceBitmap": 19,
+      "sha256": "3a8a251729d4012759322bc1462a2a954e6ffaad6e774b0119c0bad8e966dfa7"
+    },
+    "heal-11.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 11,
+      "sourceBitmap": 21,
+      "sha256": "9de77ea447d5b38fd62c7ed991e977dbb5d86badbe9e3111880dfa250eb0a4a9"
+    },
+    "heal-12.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 12,
+      "sourceBitmap": 23,
+      "sha256": "ff6a73c4a812c56f8dbc02a4f4cdb62c002eb579739b004c382fd545c15b57bd"
+    },
+    "heal-13.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 13,
+      "sourceBitmap": 25,
+      "sha256": "16f7eac5a20ececdbd970b2eba934a1b567e15e13b81fefc67fd81cbf2e7b7d5"
+    },
+    "heal-14.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 14,
+      "sourceBitmap": 27,
+      "sha256": "7a6fc4a2d3a1a964b7faea9512a9350c87d52d728b8c6f5aa2d1760b438e1267"
+    },
+    "heal-15.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 15,
+      "sourceBitmap": 29,
+      "sha256": "8e3d9a3d42f75f3d6acfd34cd50ed1043340b63afd61a3ab74d12e08f0837ff9"
+    },
+    "heal-16.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 16,
+      "sourceBitmap": 31,
+      "sha256": "aaf26b7fc4a3b29ad56bab4fd83c95c10902ab9afe7c3258f9b14e5f80a9487f"
+    },
+    "heal-17.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 17,
+      "sourceBitmap": 33,
+      "sha256": "e54629a027652cc3cac4f46d96c7a5d3234e379ffd54cb3832bba8c93e4eb4f4"
+    },
+    "heal-18.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 18,
+      "sourceBitmap": 35,
+      "sha256": "79b16cec48de338b2ff4ca4f0fafdcc8b7f3a748eb9d664edb23e951879aba79"
+    },
+    "heal-19.png": {
+      "source": "data/image/game/effect_state.swf",
+      "sourceSha256": "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e",
+      "sourceSprite": 39,
+      "sourceFrame": 19,
+      "sourceBitmap": 37,
+      "sha256": "6d4bfb788c302d21c55c61e1311de90a8908c1c814f5ec0820fb7541e1a4d924"
     }
   }
 }

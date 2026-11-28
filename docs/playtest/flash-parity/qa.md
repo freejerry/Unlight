@@ -131,6 +131,19 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4390 \
 
 以另一位全新角色加 `--quest-start-fault move`。在 Ruby 接受出牌後先擋住本方 `SC61`，確認桌面維持先前狀態。直到結果無法確認後才放行遲到的原始封包，核對畫面、重送次數、同一條 Quest 和 SQLite 的任務狀態。驗原版逾時則自首回合開始完整等待畫面 60 秒，核對沒有任何指標動作也只發送一次 `CS26`。[實機腳本](../../../tools/legacy-web/check_source_lobby.py)
 
+### 重跑原地回血與粒子
+
+新的隔離測試角色以原版搜尋取得魔女山谷 Q1，Deck 1 只有古魯瓦爾多 #21。在原版持有任務設置 `[1,0,0]` 起始傷勢。固定該場 Ruby 初始亂數種子 32，從原版格 201 進入舞台 11，確認 `SC37` 的對手是蝙蝠 #1004。選「原地」並空桌確認，分別暫緩原版回傳的 `SC77`、`SC48`，核對粒子在 6/7 HP 時出現，血量之後變成 7/7。放行 `SC48` 後等待真實 `SC51`，確認攻防輸入開啟、粒子退場及留在同一條 Quest 連線。 [逐項規格](quest-pve.md#原地回血與粒子)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case move-heal \
+  --port 4397 --database "$proof_dir/q1-ruby/app/server/data/game_dev2.db" \
+  --user questheal --password-file "$proof_dir/questheal-password" \
+  --screens "$proof_dir/q1-move-heal"
+```
+
+雲端工作區可使用兩份隔離測試包。各解壓至新 `/tmp` 目錄，新版目錄前綴為 `unlight-source-battle-move-heal.`，Flash 為 `unlight-original-q1-heal.`。於各自目錄建立 `allow-browser`，分別執行 `python3 -Bu battle.py` 或 `python3 -Bu run.py`。兩份測例使用相同種子、原版持有任務及傷勢，並各自建立測試帳號和資料庫。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/native-q1-fixture.tar.gz) · [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original-q1-fixture.tar.gz)
+
 ### 重跑首回合第一組攻防
 
 同一組 `--quest-start-user` 指令會從移動結果繼續。由當次 Ruby 的 `SC51` 和 `SC53` 選擇出牌權。依序放牌、收牌、再次放牌及按 OK，核對物理牌 ID、桌面與手牌索引。保留實際 `SC55` 並暫緩後續 `SC56`，檢查牌已揭露、生命值仍維持原數值。放行後核對實際兩組骰面、原始 WebGL 擲骰、命中聲、傷害和生命值。確認下一個階段的權威回覆已到達，首組操作只送一次。[實機腳本](../../../tools/legacy-web/check_source_lobby.py)

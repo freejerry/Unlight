@@ -10,7 +10,7 @@ import {
 } from './quest-battle-move.js';
 import { mountQuestDuelResult } from './quest-battle-result.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
-import { playQuestAttackPose, playQuestHitEffect } from './quest-hit-effect.js';
+import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 const deckArt = new URL('./quest-deck-stock-art/', import.meta.url);
@@ -596,7 +596,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     restoreInspection: () => restoreInspection() };
 }
 
-function createDamageScopes(standees, signal, activeRoster) {
+function createStandEffectScopes(standees, signal, activeRoster) {
   const scopes = new Map();
   function target(side) {
     const actor = standees.querySelector(`.quest-battle-stand[data-side="${side}"]`);
@@ -1447,6 +1447,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const standees = layer(battle, 'quest-battle-standees', 2);
   const distanceArt = hud.movePresentation?.distance;
   drawStands(standees, stands, encounter, false, distanceArt);
+  void prepareQuestHealEffect();
   const base = layer(battle, 'quest-battle-base', 4);
   for (const common of assets.common) sprite(base, common);
   const handPlate = layer(battle, 'quest-battle-hand-plate', 7);
@@ -1555,6 +1556,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let latest;
   const observedExchanges = new Map();
   const observedMoves = new Map();
+  const observedMoveHeals = new Map();
   const archivedCombat = [];
   let stopTimer;
   let drawn = false;
@@ -1562,6 +1564,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   let endCutIns;
   let moveCutInExit;
   let presentedMove = false;
+  let presentedHealCount = 0;
+  let moveHealPresentation = Promise.resolve();
   let tableLoop;
   let combatView;
   let terminalTask;
@@ -1572,7 +1576,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let opponentFaceDefeat;
   let opponentInspectionEnabled = false;
   const featPlayback = createQuestFeatPlayback(battle, { signal, isCurrent, onSound: onBattleSound, wait });
-  const damageScopes = createDamageScopes(standees, signal, visualRoster);
+  const standEffectScopes = createStandEffectScopes(standees, signal, visualRoster);
   signal.addEventListener('abort', () => tableLoop?.cancel(), { once: true });
 
   async function updateHp(hitPoints) {
@@ -1678,7 +1682,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       activeFace = inspectRosterCard('player', roster, card, actor.cardId, damage, AbortSignal.any([signal, faceScope.signal]), actor.index);
       if (focus) status.focus({ preventScroll: true });
     }
-    damageScopes.sync();
+    standEffectScopes.sync();
     observeCurrentSkills();
     await Promise.all([
       activeFace.ready,
@@ -1786,6 +1790,27 @@ async function renderBattleHud(battle, sourceAvatar, {
     });
   }
 
+  function presentMoveHeals() {
+    const turn = visibleTurn;
+    const receipts = observedMoveHeals.get(turn) ?? [];
+    const live = () => !signal.aborted && isCurrent() && visibleTurn === turn
+      && !['uncertain', 'closed'].includes(latest.phase);
+    for (const { side, amount } of receipts.slice(presentedHealCount)) {
+      presentedHealCount += 1;
+      moveHealPresentation = moveHealPresentation.then(async () => {
+        if (!live()) return;
+        // Flash starts StandChara's thread while the queued HP gauge and digits are still updating.
+        const effectSignal = standEffectScopes.get(side);
+        if (effectSignal) void playQuestHealEffect({ side, amount, battle, signal: effectSignal }).catch(() => false);
+        const indicator = healthIndicators.find(([name]) => name === side)?.[1];
+        const hp = Number(indicator?.dataset.hp);
+        const max = Number(indicator?.dataset.max);
+        if (Number.isInteger(hp) && Number.isInteger(max)) await updateHp({ [side]: Math.min(max, hp + amount) });
+      });
+    }
+    return moveHealPresentation;
+  }
+
   async function presentMove(result) {
     if (presentedMove) return;
     presentedMove = true;
@@ -1802,16 +1827,14 @@ async function renderBattleHud(battle, sourceAvatar, {
     receipt.value = `${['近距離', '中距離', '遠距離', '距離不明'][result.distance - 1] ?? ''}，${result.playerInitiative ? '我方先攻' : '對手先攻'}`;
     status.value = receipt.value;
     if (result.healing) {
-      const healed = {};
-      for (const [side, indicator] of healthIndicators) {
+      for (const [side] of healthIndicators) {
         const amount = result.healing[side];
         if (!Number.isInteger(amount) || amount <= 0) continue;
         receipt.dataset[`${side}Healing`] = String(amount);
-        if (indicator) healed[side] = Math.min(Number(indicator.dataset.max), Number(indicator.dataset.hp) + amount);
       }
-      await updateHp(healed);
-      if (signal.aborted || !isCurrent()) return;
     }
+    await presentMoveHeals();
+    if (signal.aborted || !isCurrent()) return;
     await Promise.all([covered.settled(), move.discardsSettled()]);
     if (signal.aborted || !isCurrent()) return;
     hands.opponentTable.hidden = false;
@@ -1890,7 +1913,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
-        playHit: playQuestHitEffect, getHitSignal: damageScopes.get, playAttackPose: playQuestAttackPose,
+        playHit: playQuestHitEffect, getHitSignal: standEffectScopes.get, playAttackPose: playQuestAttackPose,
         onSettled() {
           if (combatView !== active) return;
           active.settled = true;
@@ -1960,7 +1983,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     move.setCombatRole(undefined);
     if (!reduced()) await wait(1500, signal);
     if (signal.aborted || !isCurrent()) return;
-    damageScopes.clear();
+    standEffectScopes.clear();
     const pieces = [...battleChrome, hands.root];
     for (const node of pieces) node.inert = true;
     await Promise.all(pieces.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 500 / 1.7, signal)));
@@ -2022,8 +2045,11 @@ async function renderBattleHud(battle, sourceAvatar, {
     visibleTurn = turnNumber;
     for (const [key, exchange] of observedExchanges) if (exchange.turn < turnNumber) observedExchanges.delete(key);
     for (const priorTurn of observedMoves.keys()) if (priorTurn < turnNumber) observedMoves.delete(priorTurn);
+    for (const priorTurn of observedMoveHeals.keys()) if (priorTurn < turnNumber) observedMoveHeals.delete(priorTurn);
     drawn = false;
     presentedMove = false;
+    presentedHealCount = 0;
+    moveHealPresentation = Promise.resolve();
     endCutIns = undefined;
     delete battle.dataset.moveResult;
     delete battle.dataset.moveStartedAt;
@@ -2158,6 +2184,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       covered.draw(latest.opponentHandCount, latest.opponentMoveCount);
     }
     if (['move', 'committing', 'settling'].includes(latest.phase)) paint(latest.phase);
+    if (latest.phase === 'settling') void presentMoveHeals();
     if (Number.isFinite(latest.moveStartedAt)) battle.dataset.moveStartedAt = String(latest.moveStartedAt);
   }
 
@@ -2172,11 +2199,12 @@ async function renderBattleHud(battle, sourceAvatar, {
       }
     }
     rememberDefeatedChange(latest);
-    damageScopes.sync();
+    standEffectScopes.sync();
     featPlayback.preload(latest.feats?.used);
     observeCurrentSkills();
     if (battle.dataset.moveResult === 'settled') void featPlayback.play(latest.feats?.used, visibleTurn, null);
     const moveTurn = latest.ready?.turn ?? latest.turn;
+    if (latest.moveHeals?.length && moveTurn >= visibleTurn) observedMoveHeals.set(moveTurn, latest.moveHeals);
     if (latest.result && Number.isInteger(moveTurn) && !observedMoves.has(moveTurn)) observedMoves.set(moveTurn, latest.result);
     for (const source of [...(latest.exchangeHistory ?? []), latest.exchange]) {
       if (!source || source.turn < visibleTurn || (source.turn === visibleTurn && source.index < combatView?.index)) continue;

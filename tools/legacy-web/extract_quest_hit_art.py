@@ -3,6 +3,9 @@
 
 Use: python3 -B tools/legacy-web/extract_quest_hit_art.py ASSET_ROOT OUTPUT \
     --ffdec /path/to/ffdec_26.6.0/ffdec.jar
+
+Use --heal-only instead of --ffdec to extract the embedded healing bitmaps
+and update an existing hit manifest without rasterizing the other effects.
 """
 
 import argparse
@@ -16,7 +19,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 from extract_battle_card_art import FFDEC_SHA256
-from extract_character_card_art import REVISION, checked_source
+from extract_character_card_art import REVISION, bitmap, checked_source
 from extract_quest_detail_art import DEFINITION_TAGS, QUEST_STAGE_FRAME_RATE, TWIPS, nested_tags, png_bytes
 from source_stage_art import tags
 
@@ -30,6 +33,10 @@ TRACKS = {
 }
 VIEW_SIZE = 512
 ORIGIN = VIEW_SIZE // 2
+HEAL_SOURCE = ("data/image/game/effect_state.swf", "29a6af717ce64e095bd247b36e87c843811421d6d600e4bc902a832386a03a8e")
+HEAL_SPRITE = 39
+HEAL_CACHE = (-50, -50, 150, 200)  # HitHealEffect.CLIP_AREA.
+HEAL_ORIGIN = (-64, -64)  # (0,1280) + (-1279,-2559) twips at cache pixel centers.
 
 
 def bits(fields):
@@ -95,11 +102,57 @@ def export_movie(source, sprite_id, stop_frame, lead_frames):
     return b"FWS" + source.read_bytes()[3:4] + pack("<I", len(body) + 8) + body
 
 
-def generate(args):
-    if sha256(args.ffdec.read_bytes()).hexdigest() != FFDEC_SHA256:
-        raise ValueError("Expected ffdec.jar from the JPEXS 26.6.0 ZIP release")
-    args.output.mkdir(parents=True, exist_ok=True)
-    effects, provenance = {}, {}
+def export_heal(assets, output, effects, provenance):
+    source = checked_source(assets, HEAL_SOURCE)
+    records = list(tags(source))
+    (sprite,) = [data for kind, data in records if kind == 39 and unpack_from("<H", data)[0] == HEAL_SPRITE]
+    # The named root child places each rectangular, non-smoothed bitmap at
+    # the same registration. The other frames only replace its character ID.
+    if (26, bytes.fromhex("260100270018000a006865616c00")) not in records:
+        raise ValueError(f"Unexpected original heal registration in {source.name}")
+    shape_ids = range(2, 39, 2)
+    timeline = []
+    for frame, shape_id in enumerate(shape_ids, 1):
+        placement = pack("<BHH", 6 if frame == 1 else 3, 1, shape_id)
+        if frame == 1:
+            placement += bytes.fromhex("1bb01b0080")
+        timeline.extend(((26, placement), (1, b"")))
+    timeline.extend(((28, pack("<H", 1)), (1, b"")))
+    if unpack_from("<HH", sprite) != (HEAL_SPRITE, 20) or list(nested_tags(sprite)) != timeline:
+        raise ValueError(f"Unexpected original heal timeline in {source.name}")
+
+    definitions = {unpack_from("<H", data)[0]: (kind, data) for kind, data in records if kind in (2, 36)}
+    frames = []
+    relative, source_digest = HEAL_SOURCE
+    clip_x, clip_y, clip_width, clip_height = HEAL_CACHE
+    origin_x, origin_y = HEAL_ORIGIN
+    for frame, shape_id in enumerate(shape_ids, 1):
+        bitmap_id = shape_id - 1
+        shape_kind, shape = definitions[shape_id]
+        # Each DefineShape covers the same 128x256 bitmap tile. The bitmap
+        # fill has no effective scale change at the integer cache pixels.
+        rectangle = (pack("<H", shape_id) + bytes.fromhex("700004ff80009ff80143") + pack("<H", bitmap_id)
+                     + bytes.fromhex("d93fe004ffc000001015a9ff0007c53ffecb00f8d803d89ff000"))
+        kind, data = definitions[bitmap_id]
+        if (shape_kind, shape) != (2, rectangle) or kind != 36 or unpack_from("<BHH", data, 2) != (5, 128, 256):
+            raise ValueError(f"Unexpected original heal bitmap {bitmap_id} in {source.name}")
+        image = bitmap(source, kind, data)
+        left, top, right, bottom = image.getchannel("A").getbbox()
+        x, y = origin_x + left, origin_y + top
+        if x < clip_x or y < clip_y or origin_x + right > clip_x + clip_width or origin_y + bottom > clip_y + clip_height:
+            raise ValueError(f"Original heal bitmap {bitmap_id} exceeds the cache border")
+        cropped = image.crop((left, top, right, bottom))
+        pixels = png_bytes(cropped)
+        filename = f"heal-{frame:02}.png"
+        (output / filename).write_bytes(pixels)
+        frames.append({"file": filename, "x": x, "y": y, "width": cropped.width, "height": cropped.height})
+        provenance[filename] = {"source": relative, "sourceSha256": source_digest, "sourceSprite": HEAL_SPRITE,
+                                "sourceFrame": frame, "sourceBitmap": bitmap_id, "sha256": sha256(pixels).hexdigest()}
+    effects["heal"] = {"frames": [*frames, None], "framesPerSecond": QUEST_STAGE_FRAME_RATE, "holdLast": False,
+                       "sourceFramesPerSecond": 24, "sourceCache": list(HEAL_CACHE), "decoder": "SWF DefineBitsLossless2"}
+
+
+def export_hits(args, effects, provenance):
     for key, (name, digest, sprite_id, stop_frame, lead_frames) in TRACKS.items():
         relative = f"data/image/game/{name}.swf"
         source = checked_source(args.assets, (relative, digest))
@@ -135,17 +188,34 @@ def generate(args):
                 frames.append({"file": files[pixel_digest], "x": left - ORIGIN, "y": top - ORIGIN,
                                "width": cropped.width, "height": cropped.height})
         effects[key] = {"frames": frames, "framesPerSecond": QUEST_STAGE_FRAME_RATE, "holdLast": frames[-1] is not None}
+
+
+def generate(args):
+    if args.ffdec and sha256(args.ffdec.read_bytes()).hexdigest() != FFDEC_SHA256:
+        raise ValueError("Expected ffdec.jar from the JPEXS 26.6.0 ZIP release")
+    args.output.mkdir(parents=True, exist_ok=True)
+    index = args.output / "index.json"
     manifest = {"assetRevision": REVISION, "assetRepository": "https://github.com/ni-light/Unlight-Images",
-                "assetLicense": "CC-BY-ND-4.0", "renderer": "JPEXS FFDec 26.6.0", "rendererSha256": FFDEC_SHA256,
-                "effects": effects, "provenance": provenance}
-    (args.output / "index.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+                "assetLicense": "CC-BY-ND-4.0", "renderer": "JPEXS FFDec 26.6.0", "rendererSha256": FFDEC_SHA256}
+    if args.heal_only and index.exists():
+        previous = json.loads(index.read_text(encoding="utf-8"))
+        if any(previous.get(key) != value for key, value in manifest.items()):
+            raise ValueError("Existing hit manifest was generated from a different source revision")
+        manifest = previous
+    effects, provenance = manifest.setdefault("effects", {}), manifest.setdefault("provenance", {})
+    if args.ffdec:
+        export_hits(args, effects, provenance)
+    export_heal(args.assets, args.output, effects, provenance)
+    index.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("assets", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--ffdec", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--ffdec", type=Path)
+    mode.add_argument("--heal-only", action="store_true")
     generate(parser.parse_args())
 
 

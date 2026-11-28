@@ -52,7 +52,7 @@ def observe_battle_receipts(page, origin):
       export function readReply(body) {
         const reply = read(body);
         const trace = window.qaQuestWire?.receiving;
-        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,83,85,107,108,109,110,115,120].includes(reply.command)) return reply;
+        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,85,107,108,109,110,115,120].includes(reply.command)) return reply;
         captured.add(body);
         const audit = read(body);
         const values = reply.command === 40 && body.byteLength === 7 ? [audit.byte(), audit.byte(), audit.byte()]
@@ -63,6 +63,7 @@ def observe_battle_receipts(page, origin):
           : reply.command === 72 && body.byteLength >= 12 ? [audit.byte(), audit.byte(), audit.int(), audit.string(4096, true)]
           : reply.command === 57 && body.byteLength >= 12 ? [audit.byte(), audit.byte(), audit.string(4096, true), audit.string(4096, true)]
           : reply.command === 49 && body.byteLength === 4 ? [audit.byte(), audit.byte()]
+          : reply.command === 77 && body.byteLength === 4 ? [audit.byte(), audit.byte()]
           : [51,67,68,69].includes(reply.command) && body.byteLength === 3 ? [audit.byte()] : [];
         (trace.battleAudit ??= []).push([reply.command, body.byteLength, ...values, performance.now()]);
         return reply;
@@ -976,6 +977,107 @@ def play_movement(page, stage, battle, directory, direction, movement_cards):
     return {'before': before, 'receipt': result, 'standing': motion, 'initialDistance': initial_distance,
             'distanceChangedAt': distance_changed_at, 'discardSweep': sweeps,
             'after': snapshot(page, stage, directory, '09-actors-after-real-move-receipt')}
+
+
+def observe_move_heal(page):
+    page.evaluate("""() => {
+      const board = document.getElementById('quest-map-battle');
+      const health = board.querySelector('#quest-battle-player-hp');
+      const evidence = window.qaMoveHeal = {mounts: [], removals: [], frames: [], health: []};
+      let active;
+      let sampledAt = 0;
+      let signature;
+      function frame(at) {
+        if (!board.isConnected) return;
+        const canvas = board.querySelector('.quest-battle-heal-effect[data-side="player"][data-healing="1"]');
+        const hp = health.dataset.hp;
+        if (evidence.health.at(-1)?.hp !== hp) evidence.health.push({at, hp});
+        if (canvas !== active) {
+          if (active) evidence.removals.push(at);
+          active = canvas;
+          signature = undefined;
+          if (canvas) {
+            const style = getComputedStyle(canvas);
+            evidence.mounts.push({at, hp, size: [canvas.width, canvas.height],
+              parent: canvas.parentElement.classList.contains('quest-battle-standees'),
+              pointerEvents: style.pointerEvents});
+          }
+        }
+        if (canvas && (signature === undefined || at - sampledAt >= 30)) {
+          sampledAt = at;
+          // Read the live particle layer around the original middle-distance player anchor (184,166).
+          const {data} = canvas.getContext('2d').getImageData(0, 80, 400, 364);
+          let opaque = 0;
+          let checksum = 0;
+          for (let index = 3; index < data.length; index += 4) {
+            if (data[index] < 8) continue;
+            opaque++;
+            checksum = (checksum + data[index] * index) >>> 0;
+          }
+          if (opaque && checksum !== signature) {
+            evidence.frames.push({at, hp, opaque, checksum});
+            signature = checksum;
+          }
+        }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }""")
+
+
+def check_move_heal(page, stage, battle, directory):
+    health = battle.locator('#quest-battle-player-hp')
+    effect = battle.locator('.quest-battle-heal-effect')
+    move_result = battle.locator('#quest-battle-move-result')
+    expect(health).to_have_text('6/7')
+    expect(battle).to_have_attribute('data-distance', '2')
+    observe_move_heal(page)
+    trace = select_battle_movement(page, battle, 0, [])
+    offset = len(trace['replies'])
+    done = battle.locator('button[data-move-command="done"]')
+    qa.hold_movement_reply(page, 26, done.click, before=[77])
+    assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 77
+    expect(health).to_have_text('6/7')
+    expect(effect).to_have_count(0)
+    expect(move_result).to_have_count(0)
+    before = snapshot(page, stage, directory, '07-before-original-sc77')
+
+    defer_battle_frames(page, 48)
+    page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 48', timeout=qa.TIMEOUT)
+    try:
+        trace = qa.read_movement_trace(page)
+        assert [p for p in trace['replies'][offset:] if p[0] in (48, 51, 77) and p != [77, 4, 0, 0]] == [[77, 4, 1, 1]]
+        assert [p[0] for p in trace['sent'] if p[0] >= 22] == [22, 23, 26]
+        expect(health).to_have_text('7/7', timeout=qa.TIMEOUT)
+        expect(move_result).to_have_count(0)
+        expect(battle.locator('.quest-battle-heal-effect[data-side="opponent"]')).to_have_count(0)
+        page.wait_for_function('() => window.qaMoveHeal.frames.some(frame => frame.opaque >= 350)', timeout=qa.TIMEOUT)
+        active = snapshot(page, stage, directory, '08-heal-particles-before-original-sc48')
+    finally:
+        release_battle_frames(page)
+
+    expect(battle).to_have_attribute('data-move-result', 'settled', timeout=qa.TIMEOUT)
+    expect(move_result).to_have_attribute('data-player-healing', '1')
+    expect(battle.locator('button[data-combat-command="done"]')).to_be_enabled(timeout=qa.TIMEOUT)
+    expect(effect).to_have_count(0, timeout=qa.TIMEOUT)
+    expect(health).to_have_text('7/7')
+    settled = snapshot(page, stage, directory, '09-after-heal-and-original-movement-result')
+    trace = qa.read_movement_trace(page)
+    packets = [p for p in trace['replies'][offset:] if p[0] in (48, 51, 77)]
+    assert [p[0] for p in packets if p != [77, 4, 0, 0]] == [77, 48, 51], packets
+    assert [p[0] for p in trace['sent'] if p[0] >= 22] == [22, 23, 26]
+    receipt = next(p for p in trace['battleAudit'] if p[:-1] == [77, 4, 1, 1])
+    motion = page.evaluate('window.qaMoveHeal')
+    (mount,), (removed,) = motion['mounts'], motion['removals']
+    assert mount['size'] == [780, 680] and mount['parent'] and mount['pointerEvents'] == 'none', mount
+    assert receipt[-1] <= mount['at'] <= motion['frames'][0]['at'] < removed, motion
+    assert [stage['hp'] for stage in motion['health']] == ['6', '7'], motion
+    assert mount['hp'] == motion['frames'][0]['hp'] == '6', motion
+    assert any(frame['hp'] == '7' for frame in motion['frames']), motion
+    assert motion['frames'][0]['at'] < motion['health'][1]['at'] < removed, motion
+    assert len({frame['checksum'] for frame in motion['frames']}) >= 3, motion
+    assert 900 <= removed - mount['at'] <= 2300, motion
+    return {'receipt': receipt, 'packets': packets, 'before': before, 'active': active, 'settled': settled, 'motion': motion}
 
 
 def check_enemy_first(page, stage, battle, directory, defense):
@@ -3329,6 +3431,17 @@ def check_battle(page, args, plan):
             evidence['2-and-6'] = check_draw(page, stage, battle, args.screens)
         if 'openingActions' in plan:
             assert [row[0] for row in evidence['2-and-6']['hand'] if row[2] == 'action'] == plan['openingActions']
+        if args.case == 'move-heal':
+            assert quest[6:] == (1, 0, 0), quest
+            (encounter,) = [p for p in qa.read_movement_trace(page)['replies'] if p[0] == 37]
+            assert encounter[2:] == [-1, 'CPU', '21', '1004', 11, 1, 0, 0, 0, 0, 0], encounter
+            evidence['encounter'] = encounter
+            evidence['moveHeal'] = check_move_heal(page, stage, battle, args.screens)
+            assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
+            assert qa.quest_deck(args.database, avatar_id) == [deck[0][:3] + (1,)]
+            assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
+            assert not errors, errors
+            return
         if post_dice:
             assert [entry[1] for entry in deck] == plan['decks']['player'] == [30, 10, 40], deck
             (encounter,) = [packet for packet in qa.read_movement_trace(page)['replies'] if packet[0] == 37]
@@ -3554,6 +3667,8 @@ def check_battle(page, args, plan):
     finally:
         evidence['wire'] = qa.read_movement_trace(page)
         evidence['motion'] = page.evaluate('window.qaBattleMotion')
+        if args.case == 'move-heal' and 'moveHeal' not in evidence:
+            evidence['moveHealMotion'] = page.evaluate('window.qaMoveHeal')
         (args.screens / 'battle-numbered-wire.json').write_text(json.dumps(evidence, indent=2) + '\n')
 
 
@@ -3565,7 +3680,7 @@ def main():
     parser.add_argument('--password-file', type=Path, required=True)
     parser.add_argument('--screens', required=True, type=Path)
     parser.add_argument('--chromium', default='/usr/bin/chromium')
-    parser.add_argument('--case', choices=('presentation', 'skill', 'counter-guard', 'eased-condition',
+    parser.add_argument('--case', choices=('presentation', 'move-heal', 'skill', 'counter-guard', 'eased-condition',
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover',
                                           'catalog-opponent-hover', 'multi-opponent-hover',
@@ -3591,8 +3706,8 @@ def main():
         parser.error('Reverse comparisons use existing 780×680 image files')
     if args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover'):
         plan = {'questId': 21047 if args.case == 'memoryland-opponent-hover' else 1, 'cardId': 21}
-    elif args.case in ('opponent-hover', 'catalog-opponent-hover', 'multi-opponent-hover'):
-        quest_id = {'opponent-hover': 1, 'catalog-opponent-hover': 2, 'multi-opponent-hover': 970}[args.case]
+    elif args.case in ('move-heal', 'opponent-hover', 'catalog-opponent-hover', 'multi-opponent-hover'):
+        quest_id = {'move-heal': 1, 'opponent-hover': 1, 'catalog-opponent-hover': 2, 'multi-opponent-hover': 970}[args.case]
         plan = {'questId': quest_id, 'cardId': 21}
     elif args.case == 'right-reserve-change':
         plan = {'questId': 82, 'cardId': 635, 'openingActions': [12, 24, 57, 41, 56]}

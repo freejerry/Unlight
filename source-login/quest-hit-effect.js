@@ -7,9 +7,10 @@ const stageHeight = 680;
 const standY = 416;
 const standX = { player: [288, 184, 80, 184], opponent: [472, 576, 680, 576] };
 const images = new Map();
+const tracks = new Map();
 const shakes = new WeakMap();
 const poses = new WeakSet();
-let artwork;
+let manifest;
 
 function reducedMotion() {
   return matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,17 +42,31 @@ async function loadTrack(track) {
   return { ...track, frames };
 }
 
-function loadHitArt() {
-  artwork ??= fetch(new URL('index.json', hitArt), { redirect: 'error' }).then(response => {
-    if (!response.ok) throw new Error('Original quest impact art unavailable');
-    return response.json();
-  }).then(async ({ effects }) => Object.fromEntries(await Promise.all(
-    ['slash', 'bullet', 'bulletOver', 'blood'].map(async key => [key, await loadTrack(effects?.[key])]),
-  ))).catch(() => {
-    artwork = undefined;
-    return null;
-  });
-  return artwork;
+function loadEffect(key) {
+  if (!tracks.has(key)) {
+    manifest ??= fetch(new URL('index.json', hitArt), { redirect: 'error' }).then(response => {
+      if (!response.ok) throw new Error('Original Quest effect art unavailable');
+      return response.json();
+    }).catch(() => {
+      manifest = undefined;
+      return null;
+    });
+    tracks.set(key, manifest.then(value => loadTrack(value?.effects?.[key])).catch(() => null).then(track => {
+      if (!track) tracks.delete(key);
+      return track;
+    }));
+  }
+  return tracks.get(key);
+}
+
+async function loadHitArt() {
+  return Object.fromEntries(await Promise.all(
+    ['slash', 'bullet', 'bulletOver', 'blood'].map(async key => [key, await loadEffect(key)]),
+  ));
+}
+
+export function prepareQuestHealEffect() {
+  return loadEffect('heal');
 }
 
 function runFrames(duration, signal, update) {
@@ -143,6 +158,64 @@ function nearFade(time) {
 
 function farFade(time) {
   return time <= 500 ? 1 : 1 - Math.sin((time - 500) * Math.PI / 1000);
+}
+
+/** Replay HitHealEffect on the actor's moving ground anchor. */
+export async function playQuestHealEffect({ side, amount, battle, signal }) {
+  if (signal?.aborted || reducedMotion() || !Number.isSafeInteger(amount) || amount <= 0) return false;
+  const actor = battle.querySelector(`.quest-battle-standees > .quest-battle-stand[data-side="${side}"]`);
+  if (!actor) return false;
+  const track = await waitForPose(prepareQuestHealEffect(), signal);
+  if (!track?.frames.at(-2) || signal?.aborted || !actor.parentElement) return false;
+
+  const canvas = actor.ownerDocument.createElement('canvas');
+  canvas.className = 'quest-battle-heal-effect';
+  canvas.dataset.side = side;
+  canvas.dataset.healing = String(amount);
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.width = stageWidth;
+  canvas.height = stageHeight;
+  Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'none' });
+  const context = canvas.getContext('2d');
+  if (!context) return false;
+
+  const count = amount + 2;
+  const spacing = 300;
+  const visible = 900;
+  const fade = 200;
+  const offsets = Array.from({ length: count }, () => {
+    let x = 0;
+    let y = 0;
+    for (let i = 0; i < Math.min(count, 8); i++) {
+      x += Math.random() * 60 - 30;
+      y += Math.random() * 10 - 5;
+    }
+    return { x, y };
+  });
+
+  actor.parentElement.insertBefore(canvas, actor.nextSibling);
+  try {
+    return await runFrames((count - 1) * spacing + visible + fade, signal, time => {
+      if (!actor.parentElement) return false;
+      const x = Number.parseFloat(getComputedStyle(actor).left) - Number(actor.dataset.standOffsetX);
+      if (!Number.isFinite(x)) return false;
+      context.clearRect(0, 0, stageWidth, stageHeight);
+      for (const [index, offset] of offsets.entries()) {
+        const elapsed = time - index * spacing;
+        if (elapsed < 0 || elapsed >= visible + fade) continue;
+        // ImageCacheUtl visits numeric frames 0..19, with 0 and 1 resolving to the same first bitmap.
+        // CachedBaseImage keeps the last captured bitmap and advances on the 24 * SPEED stage clock.
+        const frameIndex = Math.max(0, Math.floor(elapsed * track.framesPerSecond / 1000) - 1);
+        const frame = track.frames[Math.min(frameIndex, track.frames.length - 2)];
+        if (!frame) continue;
+        context.globalAlpha = elapsed < visible ? 1 : 1 - sineIn((elapsed - visible) / fade);
+        context.drawImage(frame.image, x + offset.x + frame.x, standY - 250 + offset.y + frame.y, frame.width, frame.height);
+      }
+      return true;
+    });
+  } finally {
+    canvas.remove();
+  }
 }
 
 /** Start the authored target effect for a genuine positive Quest SC73 hit. */

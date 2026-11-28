@@ -264,7 +264,7 @@ Flash 的末戰畫面在獨立測例擷取。測例將地形 20133 放到第一�
 
 正式末戰第 10、16、17 回合，Ruby 用 `SC85` 指定我方手牌 62、30、61。收到確認後，手牌立即失去操作能力，原卡依原版手牌位置錯開，飛回 `(40,105)` 的牌庫。飛行用 `200/1.7` ms Expo-out 並播放 `ulse06`。客戶端在本次戰鬥記住已處理的事件，重複更新畫面時維持同一張卡的移除結果。 [原版棄牌指令](../../../app/client/src/net/server/QuestServer.as#L1505) · [手牌飛行](../../../app/client/src/view/scene/game/BaseHand.as#L501) · [正式末戰封包](/workspace/shared/unlight-web-port/flash-parity/quest-q817-three-opponents/stock-ruby-final-win.json)
 
-第二回合敵方使用「古老之棺」#491。Ruby 先發 `SC55`、`SC56`，再發 `SC110(false,491)`。攻骰為空，Flash 跳過 3D 擲骰，仍以原版影格播放敵方切入。切入沿用 48 幀、24 FPS，敵方鏡像與 `ulse13`。正式路線第 2 至 8 回合，停留回血的 `SC77` 在 `SC47` 和 `SC48` 之間，角色卡與 HP 條於移動結算更新。原版的回血粒子和語音仍待驗收。 [原版擲骰條件](../../../app/client/src/model/Duel.as#L451) · [古老之棺原始影格驗證](/workspace/shared/unlight-web-port/flash-parity/quest-q817-terminal/ancient-casket-asset-verification.json) · [原版回血](../../../app/client/src/view/scene/game/StandChara.as#L913)
+第二回合敵方使用「古老之棺」#491。Ruby 先發 `SC55`、`SC56`，再發 `SC110(false,491)`。攻骰為空，Flash 跳過 3D 擲骰，仍以原版影格播放敵方切入。切入沿用 48 幀、24 FPS，敵方鏡像與 `ulse13`。正式路線第 2 至 8 回合，停留回血的 `SC77` 在 `SC47` 和 `SC48` 之間，角色卡與 HP 條於移動結算更新。粒子已用 Q1 對照兩版，語音仍待驗收。 [原版擲骰條件](../../../app/client/src/model/Duel.as#L451) · [古老之棺原始影格驗證](/workspace/shared/unlight-web-port/flash-parity/quest-q817-terminal/ancient-casket-asset-verification.json) · [原版回血](../../../app/client/src/view/scene/game/StandChara.as#L913)
 
 Flash 短測把地形 20133 複用到測試資料的首格，Ruby 開局傷勢 `[16,16,22]` 對應 `1／1／0` HP。Flash 的 Quest 進場會將敵方傷勢參數傳為空值，畫面因此從 `17／17／22` 顯示。此測例可核對原版換位與獎勵，零 HP 與倒下暗化要在完整血量的實戰另驗。 [Flash 進場程式](../../../app/client/src/net/server/QuestServer.as#L887) · [Flash 開局截圖](/workspace/shared/unlight-web-port/flash-parity/quest-q817-terminal/original/03-move-open-original.png) · [Ruby 短測戰鬥與報酬](/workspace/shared/unlight-web-port/flash-parity/quest-q817-terminal/stock-ruby-isolated-two-turn-win.json)
 
@@ -295,6 +295,16 @@ Q817 種子 13 隔離測例使用末戰地形 20133，Ruby 起始敵方 HP 為 `
 Q819 實戰重跑保留 `SC55` 的共同開牌時點，「殘像劍」仍先於己方扣至 7 HP。Q82 實戰重跑核對兩個技能切入、己方在擲骰前受傷歸零，以及次回合換角。離線以同一組原版封包驗證分批及合併到達、素材延遲、畫面中止與 `SC79` 更新。 [Q819 回歸](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/regression-q819/battle-numbered-wire.json) · [Q82 回歸](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/regression-q82/battle-numbered-wire.json)
 
 Q817 正式路線重跑前 3 戰後於末戰第 2 回合驗到零攻骰與「古老之棺」，第 10 回合驗到 Ruby 移除手牌，第 15 回合驗到同卡號接替並由真正的 `SC46` 進入第 16 回合 Move。此次執行器在該階段中斷。 [末戰第 16 回合畫面](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/canonical-q817/10-q817-separate-slots-after-real-turn-ready.png) · [中斷前封包](/workspace/shared/unlight-web-port/flash-parity/quest-feat-packet-order/canonical-q817/interrupted-at-turn16-wire.json)
+
+### 原地回血與粒子
+
+移動確認後，Ruby 在 `SC47` 與 `SC48` 之間以 `SC77` 傳送回血方與點數。Flash 只處理正值。星芒粒子數為回血量加二，位置以立繪的目前 x 與 y166 為基準，套用原版的亂數位移。各粒子相隔 300 ms，啟動 900 ms 後做 200 ms 的正弦淡出。`effect_state.swf` 的 `heal` 內含 19 張圖及第 20 幀的透明狀態。畫面快取重複讀取第一張圖，並在淡出期間保留第 19 張。 [回血命令](../../../app/client/src/net/server/QuestServer.as#L1428) · [原版粒子播放](../../../app/client/src/view/image/game/StandCharaImage.as#L679) · [粒子素材及雜湊](../../../source-login/quest-hit-art/index.json)
+
+新版逐筆處理已確認的移動回血。粒子與血條更新同時開始，移動結果等數字更新後才呈現。粒子跟隨立繪在場上的位置，換角或離開戰鬥即清除。減少動態效果時仍會更新血量。戰鬥技能回血與稀有角色的回復語音另待驗收。 [原版 HP 順序](../../../app/client/src/view/scene/game/HP.as#L693) · [原版語音條件](../../../app/client/lib/Voice.as#L50) · [實機重跑](qa.md#重跑原地回血與粒子)
+
+Q1 的繁中 Flash 第一次擷取在 HP 6/7 時拍到兩個星芒，像素與原始 `heal-01.png` 相符。第二次以種子 32 重跑，解碼確認 `SC47 → SC77(己方,1) → SC48 → SC51`，原版血量由 6/7 變成 7/7。兩次軟體渲染擷取能確認粒子初始畫格與血量順序，仍未取到原版粒子完全展開的畫格。 [原版星芒與像素比對](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original-first/05-original-heal-stars-at-hp6.jpg) · [像素量測](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original-first/original-frame1-pixel-fit.json) · [原版重跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original/wire.json)
+
+新版以原版 Ruby 與相同種子進 Q1，暫緩真正的 `SC77` 時保持 6/7 HP 且沒有粒子。放行後粒子在 6/7 時首次繪製，在 7/7 時持續播放。此次記錄 18 個不同的粒子像素樣本。暫緩的 `SC48` 放行後，移動結果及 `SC51` 接續，攻防開放且粒子退場。這段只送出實際 Ready、原地及移動 OK。 [兩版不同時點的實拍](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/original-and-native-heal.png) · [新版逐幀與封包](/workspace/shared/unlight-web-port/flash-parity/quest-stay-heal/native/battle-numbered-wire.json)
 
 ### 首回合第一組攻防
 

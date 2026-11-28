@@ -1975,7 +1975,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let opponentMoveCount = null;
   let movePoints = null;
   let moveSubmitted = false;
-  let moveHealing = null;
+  const moveHeals = [];
   let moveStartedAt = null;
   let moveDeadline;
   let settlementTimer;
@@ -2100,7 +2100,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         }
         movePoints = null;
         moveSubmitted = false;
-        moveHealing = null;
+        moveHeals.length = 0;
         // Original SC44 then SC45 append to the same hand, after any survivors.
         hand ??= [];
         hand.push(...ready.action.cards, ...ready.event.cards.map((card) => ({ ...card, event: true })));
@@ -3068,8 +3068,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         observeRosterHp(hp, reply.command === QUEST_CHARA_REVIVE_REPLY);
         combatChanged = Boolean(onStateChange);
         if (onStateChange && phase === 'settling' && hp.kind === 'heal' && hp.index === null && hp.value > 0) {
-          moveHealing ??= { player: 0, opponent: 0 };
-          moveHealing[hp.player ? 'player' : 'opponent'] += hp.value;
+          moveHeals.push(Object.freeze({ side: hp.player ? 'player' : 'opponent', amount: hp.value }));
         }
         if (phase === 'moved' && exchange && exchange.playerAttacks !== null && exchange.phase !== 'complete') {
           if (reply.command === QUEST_DAMAGE_REPLY) {
@@ -3165,7 +3164,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           if (phase !== 'settling') throw new SessionError('protocol');
           result = readQuestMoveResultReply(reply);
           revealUsedFeats();
-          if (moveHealing) result.healing = Object.freeze(moveHealing);
+          if (moveHeals.length) {
+            const healing = { player: 0, opponent: 0 };
+            for (const { side, amount } of moveHeals) healing[side] += amount;
+            result.healing = Object.freeze(healing);
+          }
           consumePlayedCards(result.playerCards);
           moveTable.length = 0;
           if (opponentMoveCount !== null && opponentMoveCount !== result.opponentCards.length) opponentHeldCount = null;
@@ -3348,6 +3351,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         encounterKey: `${inventoryId}:${slot}`,
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,
         operation, moveSubmitted, movePoints: phase === 'uncertain' ? null : movePoints,
+        moveHeals: Object.freeze(moveHeals.slice()),
         feats: Object.freeze({
           readyIds: Object.freeze(phase === 'uncertain' || exchange?.phase === 'uncertain' ? [] : [...readyFeats]),
           used: Object.freeze(usedFeats.slice()),
