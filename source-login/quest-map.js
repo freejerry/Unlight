@@ -1432,18 +1432,24 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     return Promise.all(Array.from(requested, id => definitionRequests.get(id)));
   }
 
-  async function loadCards(ids) {
+  async function loadCards(ids, { retryMissing = false, signal: consumerSignal } = {}) {
+    if (signal.aborted || consumerSignal?.aborted) return cards;
     const missing = ids.filter(id => !cardRequests.has(id));
     if (missing.length) {
       const query = new URLSearchParams({ ids: missing.join(',') });
       const request = getCatalog('/api/deck-character-catalog', query, signal).then(metadata => {
+        if (signal.aborted) return;
         for (const card of metadata.cards) if (missing.includes(card.id)) cards.set(card.id, card);
-      }).catch(() => {
-        for (const id of missing) cardRequests.delete(id);
+      }).catch(() => {}).finally(() => {
+        // The catalog can omit unknown card IDs. Cache confirmed definitions only.
+        for (const id of missing) {
+          if (!cards.has(id) && cardRequests.get(id) === request) cardRequests.delete(id);
+        }
       });
       for (const id of missing) cardRequests.set(id, request);
     }
     await Promise.all(ids.map(id => cardRequests.get(id)));
+    if (retryMissing && ids.some(id => !cards.has(id))) return loadCards(ids, { signal: consumerSignal });
     return cards;
   }
 

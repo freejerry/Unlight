@@ -157,8 +157,12 @@ const QUEST_EVENT_CARD_ROTATE_REPLY = 64;
 const QUEST_MOVE_SUBMITTED_REPLY = 67;
 const QUEST_ATTACK_SUBMITTED_REPLY = 68;
 const QUEST_DEFENCE_SUBMITTED_REPLY = 69;
+const QUEST_ACTIVE_HEAL_REPLY = 77;
 const QUEST_POINT_UPDATE_REPLY = 82;
+const QUEST_ACTION_CARD_USED_REPLY = 84;
 const QUEST_HAND_DISCARD_REPLY = 85;
+const FIRST_RECOVERY_EVENT_CARD = 943;
+const LAST_RECOVERY_EVENT_CARD = 960;
 const QUEST_HAND_ZONE = 0;
 const QUEST_MOVE_ZONE = 1;
 const QUEST_BATTLE_ZONE = 2;
@@ -1932,6 +1936,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let sceneCombat = null;
   let exchangeHistory = Object.freeze([]);
   const handDiscards = [];
+  const usedCards = [];
   let handDiscardSequence = 0;
   let previousExchange = null;
   let characterChange = null;
@@ -1947,7 +1952,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let featSequence = 0;
   let presentationOrder = 0;
   const catalogRequests = new AbortController();
-  const stockEventCards = new Map();
+  const eventCards = new Map();
+  let recoveryDrop;
   const loadingEventCards = new Set();
   let duelFinish = null;
   let outcomeDuel = null;
@@ -2028,7 +2034,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   async function loadEventCards(refilled) {
-    const ids = new Set(refilled.map(({ id }) => id).filter((id) => !stockEventCards.has(id) && !loadingEventCards.has(id)));
+    const ids = new Set(refilled.map(({ id }) => id).filter((id) => !eventCards.has(id) && !loadingEventCards.has(id)));
     if (ids.size === 0) return;
     const signal = AbortSignal.any([catalogRequests.signal, AbortSignal.timeout(3500)]);
     const params = new URLSearchParams();
@@ -2042,11 +2048,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const { cards } = await response.json();
       if (signal.aborted || !Array.isArray(cards) || cards.length > ids.size) return;
       const verified = new Map();
-      for (const { id, eventNo, stockEventFiller } of cards) {
+      for (const { id, eventNo, stockEventFiller, image } of cards) {
         if (!ids.has(id) || verified.has(id)) return;
-        verified.set(id, eventNo === 0 && stockEventFiller === true);
+        // EventCard #37 uses this single recovery effect and face across its physical ActionCard IDs.
+        const recovery = onStateChange && id >= FIRST_RECOVERY_EVENT_CARD && id <= LAST_RECOVERY_EVENT_CARD
+          && eventNo === 6 && image === 'card_ev_500.swf';
+        verified.set(id, recovery ? 'recovery' : eventNo === 0 && stockEventFiller === true ? 'stock' : null);
       }
-      for (const id of ids) stockEventCards.set(id, verified.get(id) === true);
+      for (const id of ids) eventCards.set(id, verified.get(id) ?? null);
       onStateChange?.();
     } finally {
       for (const id of ids) loadingEventCards.delete(id);
@@ -2129,7 +2138,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const source = adding ? hand : table;
     const destination = adding ? table : hand;
     const index = source.findIndex((card) => card.id === id);
-    if (index < 0 || index > 127 || (source[index].event && stockEventCards.get(id) !== true)
+    const eventKind = eventCards.get(id);
+    if (index < 0 || index > 127 || (source[index].event && (!eventKind || (!adding && eventKind === 'recovery')))
         || source.some((card, position) => card.id === id && position !== index)
         || destination.some((card) => card.id === id)) {
       throw new SessionError('quest-card-unavailable');
@@ -2196,6 +2206,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     expected.destination.push(expected.card);
     pending.answered = true;
     pending.resolve(expected.card);
+    if (expected.source === hand && expected.card.event && eventCards.get(update.id) === 'recovery') {
+      recoveryDrop = { id: update.id, healed: false };
+      // Expose the verified table transfer before the following SC77 and SC84, including a full-HP use.
+      publishBattlePhase(true);
+    }
   }
 
   function discardFromPlayerHand(id) {
@@ -2210,14 +2225,31 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (handDiscards.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) handDiscards.shift();
   }
 
+  function consumeRecoveryCard(id) {
+    const combat = phase === 'moved' && exchange?.playerAttacks != null && exchange.phase !== 'complete';
+    const movement = ['move', 'committing', 'settling'].includes(phase);
+    const table = combat ? exchange.battleTable : movement ? moveTable : null;
+    const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
+    const index = table?.findIndex(card => card.id === id && card.event) ?? -1;
+    if (index < 0) {
+      if (usedCards.some(card => card.id === id && card.turn === turn && card.exchangeKey === exchangeKey)) return false;
+      throw new SessionError('protocol');
+    }
+    table.splice(index, 1);
+    usedCards.push(Object.freeze({ sequence: ++handDiscardSequence, id, turn, exchangeKey }));
+    if (usedCards.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) usedCards.shift();
+    return true;
+  }
+
   function prepareRotation(id, table, tableZone) {
     const inHand = hand.findIndex((card) => card.id === id);
     const onTable = table.findIndex((card) => card.id === id);
     const source = inHand >= 0 ? hand : table;
     const index = inHand >= 0 ? inHand : onTable;
+    const eventKind = eventCards.get(id);
     if (index < 0 || index > 127 || (inHand >= 0 && onTable >= 0)
         || source.some((card, at) => card.id === id && at !== index)
-        || (source[index].event && stockEventCards.get(id) !== true)) {
+        || (source[index].event && (!eventKind || (onTable >= 0 && eventKind === 'recovery')))) {
       throw new SessionError('quest-card-unavailable');
     }
     const zone = inHand >= 0 ? QUEST_HAND_ZONE : tableZone;
@@ -2992,6 +3024,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   ];
   function receiveReply(reply) {
     if (phase === 'closed') return;
+    // The recovery is emitted synchronously between our accepted drop and consumption on this observer.
+    // Socket keep-alives are handled independently and never enter this list of battle replies.
+    if (reply.command !== QUEST_ACTIVE_HEAL_REPLY && reply.command !== QUEST_ACTION_CARD_USED_REPLY) recoveryDrop = undefined;
     let combatChanged = false;
     try {
       if (reply.command === QUEST_FEAT_CONDITION_REPLY || reply.command === QUEST_FEAT_REPLACEMENT_REPLY) {
@@ -3066,11 +3101,15 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (QUEST_ROSTER_HP_REPLIES.includes(reply.command)) {
         const hp = readQuestRosterHpReply(reply);
+        const healed = hp.kind === 'heal' && hp.index === null && hp.value > 0;
+        const ownRecovery = healed && hp.player && hp.value === 1 && recoveryDrop !== undefined;
+        if (ownRecovery && recoveryDrop.healed) return;
+        if (ownRecovery) recoveryDrop.healed = true;
         observeRosterHp(hp, reply.command === QUEST_CHARA_REVIVE_REPLY);
         combatChanged = Boolean(onStateChange);
-        const healed = hp.kind === 'heal' && hp.index === null && hp.value > 0;
-        if (onStateChange && phase === 'settling' && healed) {
-          moveHeals.push(Object.freeze({ side: hp.player ? 'player' : 'opponent', amount: hp.value }));
+        const recovery = ownRecovery ? { recoveryCardId: recoveryDrop.id } : {};
+        if (onStateChange && healed && (phase === 'settling' || (ownRecovery && ['move', 'committing'].includes(phase)))) {
+          moveHeals.push(Object.freeze({ side: hp.player ? 'player' : 'opponent', amount: hp.value, ...recovery }));
         }
         if (phase === 'moved' && exchange && exchange.playerAttacks !== null && exchange.phase !== 'complete') {
           const damage = reply.command === QUEST_DAMAGE_REPLY;
@@ -3082,6 +3121,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             order = ++presentationOrder;
             const { kind, player, value, nonHostile } = hp;
             sceneCombat.healthEvents.push({ kind, player, value, ...(damage ? { nonHostile } : {}),
+              ...recovery,
               beforeReveal: !exchange.cards, presentationOrder: order });
           }
           if (damage) {
@@ -3096,17 +3136,38 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (QUEST_HAND_EFFECT_REPLIES.includes(reply.command)) {
         let affectsPlayer = false;
-        if (onStateChange && reply.command === QUEST_HAND_DISCARD_REPLY) {
+        if (onStateChange && [QUEST_HAND_DISCARD_REPLY, QUEST_ACTION_CARD_USED_REPLY].includes(reply.command)) {
           const player = reply.byte();
           const id = reply.int();
           reply.done();
           if ((player !== 0 && player !== 1) || id < 0) throw new SessionError('protocol');
+          if (reply.command === QUEST_ACTION_CARD_USED_REPLY) {
+            if (player === 1 && recoveryDrop && recoveryDrop.id !== id) throw new SessionError('protocol');
+            recoveryDrop = undefined;
+          }
           if (player === 1) {
             if (id > 0) {
-              discardFromPlayerHand(id);
-              combatChanged = true;
+              if (reply.command === QUEST_HAND_DISCARD_REPLY) {
+                discardFromPlayerHand(id);
+                combatChanged = true;
+              } else if (eventCards.get(id) === 'recovery') {
+                combatChanged = consumeRecoveryCard(id);
+              } else uncertain();
             }
             return;
+          }
+          if (reply.command === QUEST_ACTION_CARD_USED_REPLY && id >= FIRST_RECOVERY_EVENT_CARD && id <= LAST_RECOVERY_EVENT_CARD) {
+            // Consume the provisional back without exposing a physical ID or adding a card back to the foe hand.
+            if (['move', 'committing', 'settling'].includes(phase) && opponentMoveCount > 0) {
+              opponentMoveCount -= 1;
+              combatChanged = true;
+              return;
+            }
+            if (phase === 'moved' && sceneCombat?.exchange === exchange && sceneCombat.opponentTableCount > 0) {
+              sceneCombat.opponentTableCount -= 1;
+              combatChanged = true;
+              return;
+            }
           }
         } else affectsPlayer = readQuestHandEffectReply(reply);
         if (onStateChange && reply.command !== QUEST_CARD_ROTATE_REPLY && reply.command !== QUEST_EVENT_CARD_ROTATE_REPLY) {
@@ -3308,9 +3369,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function freezeHand(cards) {
-    return cards && Object.freeze(cards.map(({ id, up, event }) => Object.freeze({
-      id, up, event: event === true, playable: !event || stockEventCards.get(id) === true,
-    })));
+    return cards && Object.freeze(cards.map(({ id, up, event }) => {
+      const recovery = event && eventCards.get(id) === 'recovery';
+      return Object.freeze({ id, up, event: event === true,
+        playable: !event || (recovery ? cards === hand : eventCards.get(id) === 'stock'),
+        ...(recovery ? { recovery: true } : {}),
+      });
+    }));
   }
 
   function sceneExchangeSnapshot() {
@@ -3326,7 +3391,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const activePlayerCardIds = playerPointCards && sameValues(playerPointCards.ids, table.map(({ id }) => id))
       ? Object.freeze(playerPointCards.ids.filter((_, index) => ((playerPointCards.mask >>> index) & 1) === 1)) : null;
     // A hidden heal and later HP events cannot disclose an ability before the shared SC55 reveal.
-    const firstHiddenHeal = current.cards ? -1 : healthEvents.findIndex(({ kind }) => kind === 'heal');
+    const firstHiddenHeal = current.cards ? -1 : healthEvents.findIndex(({ kind, recoveryCardId }) => kind === 'heal' && !recoveryCardId);
     const visibleHealth = firstHiddenHeal < 0 ? healthEvents : healthEvents.slice(0, firstHiddenHeal);
     return Object.freeze({
       key: `${current.turn}:${current.index}`, turn: current.turn, index: current.index,
@@ -3380,6 +3445,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         eventHand: hand && freezeCards(hand.filter((card) => card.event)),
         hand: freezeHand(hand), moveTable: freezeHand(moveTable),
         handDiscards: Object.freeze(handDiscards.slice()),
+        usedCards: Object.freeze(usedCards.slice()),
         result: result && Object.freeze({
           ...result, playerCards: freezeCards(result.playerCards), opponentCards: freezeCards(result.opponentCards),
         }),
@@ -3414,7 +3480,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         },
         actionHand: hand && hand.filter((card) => !card.event),
         eventHand: hand && hand.filter((card) => card.event)
-          .map(({ id, up }) => ({ id, up, playable: stockEventCards.get(id) === true })),
+          .map(({ id, up }) => ({ id, up, playable: Boolean(eventCards.get(id)) })),
         exchange: exchange && { ...exchange, settlement: settlementSnapshot() },
       });
     },

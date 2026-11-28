@@ -1537,7 +1537,12 @@ async function renderBattleHud(battle, sourceAvatar, {
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
     roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
   const move = createQuestBattleMove({ battle, scene, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
-    multi: encounter.duel.multi, signal, isCurrent, animate, wait });
+    multi: encounter.duel.multi, signal, isCurrent, animate, wait,
+    beforeCardUse({ exchangeKey }) {
+      if (exchangeKey === null) return moveHealPresentation;
+      if (combatView?.key === exchangeKey) return combatView.view.pendingPresentation();
+    },
+  });
   const changeView = createQuestBattleChange(battle, { scene, encounterKey: encounter.key, signal, isCurrent, assets: hud, definitions,
     inspect(parent, row, cardSignal, elementId) {
       const definition = definitions.get(row.cardId);
@@ -1795,9 +1800,11 @@ async function renderBattleHud(battle, sourceAvatar, {
     const receipts = observedMoveHeals.get(turn) ?? [];
     const live = () => !signal.aborted && isCurrent() && visibleTurn === turn
       && !['uncertain', 'closed'].includes(latest.phase);
-    for (const { side, amount } of receipts.slice(presentedHealCount)) {
+    for (const { side, amount, recoveryCardId } of receipts.slice(presentedHealCount)) {
       presentedHealCount += 1;
+      const placement = recoveryCardId && move.cardPlacement(recoveryCardId);
       moveHealPresentation = moveHealPresentation.then(async () => {
+        if (placement) await placement;
         if (!live()) return;
         // Flash starts StandChara's thread while the queued HP gauge and digits are still updating.
         const effectSignal = standEffectScopes.get(side);
@@ -1914,7 +1921,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
         playHit: playQuestHitEffect, playHeal: playQuestHealEffect, getEffectSignal: standEffectScopes.get,
-        playAttackPose: playQuestAttackPose,
+        playAttackPose: playQuestAttackPose, cardPlacement: move.cardPlacement,
         onSettled() {
           if (combatView !== active) return;
           active.settled = true;
@@ -2185,7 +2192,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       covered.draw(latest.opponentHandCount, latest.opponentMoveCount);
     }
     if (['move', 'committing', 'settling'].includes(latest.phase)) paint(latest.phase);
-    if (latest.phase === 'settling') void presentMoveHeals();
+    if (['move', 'committing', 'settling'].includes(latest.phase)) void presentMoveHeals();
     if (Number.isFinite(latest.moveStartedAt)) battle.dataset.moveStartedAt = String(latest.moveStartedAt);
   }
 
@@ -2272,7 +2279,7 @@ export async function mountQuestBattleEntry(view, board, {
   const { up, down, names } = assets.opening;
   const openingLayers = new Map([...assets.common, ...(up?.frames ?? []), ...(down?.frames ?? []),
     ...Object.values(names ?? {})].filter(Boolean).map(item => [item.file, item]));
-  const definitionsTask = loadCards(cards);
+  const definitionsTask = loadCards(cards, { retryMissing: true, signal });
   const [definitions, stands] = await Promise.all([definitionsTask, definitionsTask.then(definitions => battleStands(signal, definitions)),
     prepareQuestBattleStage([...openingLayers.values()])]);
   if (signal.aborted || view.inert || !isCurrent()) return;

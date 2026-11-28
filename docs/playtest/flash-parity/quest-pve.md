@@ -218,6 +218,8 @@ Q1 新版第二回合，馬庫斯以 8/8 接替後，仍可滑入檢視已倒下
 
 新版會在原版 Ruby 的 `SC37` 確認 CPU 角色後建立卡籤，適用於各區域的任務戰鬥。原先地圖編號限制讓地圖 210 的 Q2「蝙蝠之群」沒有卡籤。用原版搜尋及首格地形 204 實跑，左上蝙蝠 #1004 可滑入、翻面、收回與重開，且仍保留卡背。檢視未新增 Quest 指令。CPU 的起始 HP 沿用原版角色資料。無限之塔有額外的樓層補正，起始 HP 待驗。 [新版正面](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-recheck/q2-native/05-q2-map210-opponent-raised-front.png) · [重開卡背](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-recheck/q2-native/05-q2-map210-opponent-reopened-reverse.png) · [實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-recheck/q2-native/battle-numbered-wire.json) · [原版 HP 規則](../../../app/server/src/controller/quest_controller.rb#L156)
 
+Q4 新版以實際 Ruby 開戰，將第一次森林侏儒 #1001 的角色目錄請求回覆為 HTTP 503，第二次請求取回真正的 200 回覆。防禦階段由 `(110,17)` 滑入展開，核對 3/3 HP、ATK 2、DEF 2、卡片正反面及滑離收合。兩張對手行動牌仍蓋著，檢視未發出戰鬥指令。 [防禦時展開正面](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/07-q4-opponent-during-defense-raised-front.png) · [卡背](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/07-q4-opponent-during-defense-raised-reverse.png) · [實際請求與封包](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/battle-numbered-wire.json)
+
 ### MemoryLand 敵方卡檢視
 
 MemoryLand 用同一套 Quest 戰鬥畫面。原版區域選擇只切換 `QUEST_TUTORIAL`，敵方卡籤仍依 `SC37` 的角色名單建立。新版地圖頁籤保留玩家目前看的區域，左上卡籤依該場已確認的角色建立。MemoryLand 地圖 2009–2013 也以原版角色資料和開場傷勢計算敵方 HP。 [原版區域切換](../../../app/client/src/view/scene/quest/QuestWorldMap.as#L278) · [原版敵方卡籤](../../../app/client/src/view/scene/game/DuelCharaCards.as#L1354) · [重跑方式](qa.md#重跑-memoryland-的敵方卡檢視)
@@ -316,7 +318,13 @@ Q1 以古魯瓦爾多 Lv3 #23、起始傷勢 2、對局種子 4 測試「血之�
 
 繁中 Flash 實跑相同種子與三牌牌序，核對全部 12 攻骰、16 防骰、實際回復 2 HP 和下一組攻擊回覆。108 個舞台擷取畫格中確認特寫、比較圖示及 6/8 HP。截錄後的原版畫面為 8/8 HP。原版回血粒子的中間畫格仍待擷取。並排畫面也記錄了 Flash 特寫期間仍可見攻防點數，桌面點數的退場時點仍待對齊。 [兩版特寫](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/blood-blessing-cut-in-original-and-native.png) · [原版點數比較](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/original/07-original-comparison-at-hp6.jpg) · [原版回血後](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/original/05-original-after-combat-heal.png) · [原版實戰封包](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/original/wire.json)
 
-原版回血事件卡 #943 在放置於攻防桌時即可送出 `SC77`。該事件卡的操作仍待移植。 [原版回血卡](../../../app/server/src/model/action_card.rb#L535)
+### 回血事件卡
+
+原版牌組的藍槽事件卡 #37「Hp恢復」會發出 `card_ev_500.swf` 家族的實體行動牌，牌 ID 為 #943–960。卡面是原版 56×86，翻面沿用同一張素材的 180° 轉向。以 Q1 的 #943 為例，移動由 `SC61` 確認放置，攻防由 `SC65` 確認。若受傷，原服接著送 `SC77` 回復 1 HP，再以 `SC84` 確認用掉該牌。滿血時略過回血回覆，仍由 `SC84` 消耗。這張牌在確認階段前即可消耗，移除後不留在桌面出牌清單。 [原版回血卡](../../../app/server/src/model/action_card.rb#L535) · [原版消耗](../../../app/server/src/rule/entrant.rb#L899) · [卡面素材索引](../../../source-login/battle-card-art/index.json)
+
+戰鬥測例由原版 `Avatar#update_slot_card_deck` 將事件卡 #37 裝入古魯瓦爾多 Lv4 #24 的藍槽。繁中 Flash 在 Q1 種子 3 抽到 #943，防禦階段 `SC65 → SC77 → SC84` 將 HP 由 7/9 回復至 8/9，原版 OK 仍可按。送出 `CS34` 後才擲骰，`SC73` 扣 2 HP 至 6/9。新版接入既已裝備的牌組，事件卡裝備介面待移植。 [原版事件卡資料](../../../app/client/src/model/EventCard.as) · [原版使用回覆](../../../app/server/src/protocol/command/questcommand.rb#L1081) · [原版防禦確認前](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/original-eligible24/05-original-event-heal-confirm-still-open.png) · [原版扣血後](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/original-eligible24/06-original-after-event-heal-and-damage.png) · [Flash 實際封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/original-eligible24/wire.json)
+
+新版以相同牌組、種子和實際 Ruby 回覆跑過防禦、移動及滿血三個情況。防禦的置牌及移動的 `SC61` 均先呈現牌片入桌，接著才依 `SC77` 更新至 8/9 HP。`SC84` 播放一次 `ulse11`，牌片離桌後 OK 仍可按。滿血版本本次只有 `SC65 → SC84`，畫面維持 9/9，沒有回血粒子。三場均確認後續擲骰及 2 點傷害，防禦和移動場降至 6/9，滿血場降至 7/9。Flash 在確認防禦前會展示已鎖定的敵方攻擊牌，新版依雙方確認規則保持牌背。 [防禦確認前兩版](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/defense-heal-before-ok-original-and-native.png) · [移動階段回血](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-move/07-event-heal-before-original-sc84-and-sc55.png) · [滿血消耗封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-full/battle-numbered-wire.json)
 
 ### 首回合第一組攻防
 

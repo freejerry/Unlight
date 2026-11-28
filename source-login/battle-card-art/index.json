@@ -3870,6 +3870,10 @@
     "card_ev_130.swf": {
       "file": "card_ev_130.png",
       "frame": 1
+    },
+    "card_ev_500.swf": {
+      "file": "card_ev_500.png",
+      "frame": 1
     }
   },
   "actionControls": {
@@ -5541,6 +5545,12 @@
       "sha256": "4f396547bf5d2b06227a6c3deef5332b0013b1092be22f23e196841d8b97b7f5",
       "sourceInstance": "up",
       "sourceShape": 2
+    },
+    "card_ev_500.png": {
+      "source": "public/image/card_event/card_ev_500.swf",
+      "sourceSha256": "f513fe9d419bd1c73ed1cf13cba7ef3dbdb6dcff6072e27e2514fde225b39a65",
+      "sha256": "015e33a5fb3b23743a0ffa91dccfeba4a7f7889d24a65a02384330225294f4ba",
+      "sourceFrame": 1
     }
   },
   "characterReverse": {

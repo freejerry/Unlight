@@ -66,11 +66,13 @@ VALUES = {
     "5": ("data/image/game/acstar.swf", "7a4ee5ce1752ab436e6e46c17528d6b8ec240c991c2ccb57e49b619e99fa2a89"),
     "6": ("data/image/game/acchance.swf", "c89edb994cac01fe12748e607cf8d220506fdded5ace01ab3e89183eb3a904d7"),
 }
-# Stock event fillers for the original fresh role: sword 1, gun 1 and defense 1.
 EVENTS = {
+    # Stock event fillers for the original fresh role: sword 1, gun 1 and defense 1.
     "card_ev_100.swf": ("public/image/card_event/card_ev_100.swf", "bdf74d43abfbba00b4d1484a97591c5eac862dbe86bbbc369f97e645bec6e095"),
     "card_ev_110.swf": ("public/image/card_event/card_ev_110.swf", "e2ad6f0981fcb4eb782432777e4cfe357a2c87aba03e32c74110b650e3d9a66a"),
     "card_ev_130.swf": ("public/image/card_event/card_ev_130.swf", "45d1d30b19d0748256efd6c5599d51e8affb2f4d45a6fd20eef575c1af8d872b"),
+    # Physical action card IDs 943–960 use this original Recover HP 1 face.
+    "card_ev_500.swf": ("public/image/card_event/card_ev_500.swf", "f513fe9d419bd1c73ed1cf13cba7ef3dbdb6dcff6072e27e2514fde225b39a65"),
 }
 CARD_VIEW = (-28, -43, 56, 86)
 LARGE_CARD_VIEW = (-86, -121, 172, 242)
@@ -351,7 +353,7 @@ def dice_hit(args, movie, sprite, normal, save):
 def generate(args):
     args.output.mkdir(parents=True, exist_ok=True)
     index_path = args.output / "index.json"
-    if args.stand or args.character_reverse:
+    if args.stand or args.character_reverse or args.event:
         index = json.loads(index_path.read_text())
         if index.get("assetRevision") != REVISION:
             raise ValueError("Battle art manifest uses a different asset revision")
@@ -373,8 +375,24 @@ def generate(args):
     def open_movie(pin):
         return DisplayList(checked_source(args.assets, pin), args.swfdump)
 
+    def event_values(names):
+        values = {}
+        for name in names:
+            pin = EVENTS[name]
+            movie = open_movie(pin)
+            # ActionCardClip selects the upper value (1 for the pinned events)
+            # and EventCardValue hides the named active marks on initialization.
+            first_frame = render(movie, movie.frame(movie.movie, 1), CARD_VIEW, skip=MARKS)
+            values[name] = {"file": save(f"{Path(name).stem}.png", first_frame, pin, sourceFrame=1), "frame": 1}
+        return values
+
     if args.character_reverse:
         index["characterReverse"] = character_reverse(open_movie, save, args.assets)
+        index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+        return
+
+    if args.event:
+        index["eventValues"].update(event_values(args.event))
         index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
         return
 
@@ -439,11 +457,7 @@ def generate(args):
         values[type_id] = {"file": save(f"value-{type_id}.png", picture, pin, sourceFrames=len(images)),
                            "columns": columns, "frameCount": len(images)}
 
-    events = {}
-    for name, pin in EVENTS.items():
-        movie = open_movie(pin)
-        first_frame = render(movie, movie.frame(movie.movie, 1), CARD_VIEW, skip=MARKS)
-        events[name] = {"file": save(f"{Path(name).stem}.png", first_frame, pin, sourceFrame=1), "frame": 1}
+    events = event_values(EVENTS)
     controls = card_controls(open_movie(CONTROLS), save)
     dice_result = {}
     for role, pin in DICE_RESULT.items():
@@ -483,7 +497,9 @@ if __name__ == "__main__":
                          help="refresh only this actor in an existing output (repeatable)")
     partial.add_argument("--character-reverse", action="store_true",
                          help="refresh the authored character reverse art in an existing output")
+    partial.add_argument("--event", action="append", choices=EVENTS,
+                         help="refresh only this event card face in an existing output (repeatable)")
     args = parser.parse_args()
-    if not (args.stand or args.character_reverse) and args.ffdec is None:
+    if not (args.stand or args.character_reverse or args.event) and args.ffdec is None:
         parser.error("--ffdec is required for a full export")
     generate(args)

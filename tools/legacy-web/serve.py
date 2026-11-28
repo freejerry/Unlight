@@ -77,6 +77,7 @@ SOURCE_QUEST_BATTLE_SOUND_EFFECTS = {
     "public/sound/se/ulse08.mp3": "3140c532a2f6471fd4d3d5cf278077aebd04a691a0837d327652a8e84d6db2d7",
     "public/sound/se/ulse09.mp3": "1e9ccf21bdb3c9f9c937fc31dfeb08838b29c1e570eefca2034477027e8f2395",
     "public/sound/se/ulse10_f.mp3": "25992bf771fbd92beb3d7a44b4241721121105119959a7d20f60c76926844d61",
+    "public/sound/se/ulse11.mp3": "2753418dffc7998c4afae0323c9855a597faa9578d9705d6c356bc7a838cd9e9",
     "public/sound/se/ulse12.mp3": "8310c5703786e71f0599fbf86aad4fdda663bda3095c9c03ba5574287d6f07b1",
     "public/sound/se/ulse13.mp3": "c2d0c78f2959bdae4e0cf05a3d8572b9d005efb8fe4c15d3a9ea9be5489da858",
     "public/sound/se/ulse15.mp3": "d97f878eaa31eee16dd00f478d1889da16b662673f422d4a0e7e1c2f2e796203",

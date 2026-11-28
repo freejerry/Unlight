@@ -38,7 +38,7 @@ function presentation(exchange, distance) {
 export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
-  playHit, playHeal, getEffectSignal, playAttackPose, onSettled,
+  playHit, playHeal, getEffectSignal, playAttackPose, cardPlacement, onSettled,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -300,7 +300,7 @@ export function createQuestBattleExchange(battle, {
     const events = exchange.healthEvents;
     for (; healthEventCount < events.length; healthEventCount += 1) {
       const event = events[healthEventCount];
-      const { kind, player, value } = event;
+      const { kind, player, value, recoveryCardId } = event;
       const side = player ? 'player' : 'opponent';
       if (kind === 'absolute') {
         if (health[side] === value) continue;
@@ -312,12 +312,15 @@ export function createQuestBattleExchange(battle, {
         }
       }
       const effectSignal = kind !== 'absolute' && value > 0 ? getEffectSignal(side) : null;
-      updates.push({ event, effectSignal, side, hp: { ...health }, index: healthEventCount });
+      const placement = recoveryCardId && cardPlacement(recoveryCardId);
+      updates.push({ event, effectSignal, placement, side, hp: { ...health }, index: healthEventCount });
     }
     return updates;
   }
 
-  async function showHp({ event, hp, side, effectSignal }, distance) {
+  async function showHp({ event, hp, side, effectSignal, placement }, distance) {
+    if (placement) await placement;
+    if (!live() || interrupted) return;
     const { kind, player, value, nonHostile } = event;
     const hit = kind === 'damage' && value > 0;
     if (hit) {
@@ -369,9 +372,10 @@ export function createQuestBattleExchange(battle, {
     // QuestView drains each source command's visual sequence before shifting the next command.
     const order = step => step.order ?? Number.MAX_SAFE_INTEGER;
     if (steps.length && root.dataset.presentation === 'settled') root.dataset.presentation = 'settling';
+    const reveal = revealTask;
     for (const step of steps.sort((left, right) => order(left) - order(right))) {
       presentationTail = presentationTail.then(async () => {
-        await revealTask;
+        await reveal;
         if (live() && !interrupted) await step.play();
       });
     }
@@ -438,6 +442,7 @@ export function createQuestBattleExchange(battle, {
 
   return {
     update,
+    pendingPresentation() { return presentationTail; },
     whenPresented,
     archive(turn, index) {
       visible = false;

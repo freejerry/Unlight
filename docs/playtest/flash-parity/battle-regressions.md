@@ -33,6 +33,7 @@
 | 攻防清桌 | 結算前先清我方再清敵方。已消耗牌從桌面飛到 `(40,105)`，每張 `200/1.7` ms，依位置錯開 `40/1.7` ms。未消耗且未鎖定的牌回手。Flash 在清桌後執行下一個畫面命令。新版的雙方確認規則要求先播完揭面。 [清桌](../../../app/client/src/view/scene/game/DuelTable.as#L675) · [牌片時間](../../../app/client/src/view/scene/game/BaseHand.as#L549) · [畫面命令佇列](../../../app/client/src/view/QuestView.as#L906) |
 | 原地回血 | `SC77` 以原版粒子和血條呈現回血。場上數字更新後才接移動結果。粒子依回血量錯開並跟隨立繪的位置。 [原地回血驗收](quest-pve.md#原地回血與粒子) |
 | 攻防技能回血 | `SC77` 依 `SC110` 技能和 `SC56` 擲骰的原始收件順序呈現。若擲骰先到，回血等待比較退場。粒子不延遲後續攻防操作。 [血之恩賜驗收](quest-pve.md#攻防技能回血) |
+| 事件卡回血 | #943 可在確認前消耗。`SC61/65` 放置後由 `SC77` 回復 1 HP，`SC84` 播放使用音效並將卡掃離桌面。滿血仍消耗卡牌。 [回血事件卡驗收](quest-pve.md#回血事件卡) |
 | 攻防點數覆寫 | `SC83` 帶指定陣營與帶符號的絕對點數。舊版放進畫面命令佇列，更新數字，保留 `SC82` 的有效牌標記。`SC54` 後繼續顯示伺服器點數，清桌完以 200 ms sine-out 收起點數，然後擲骰。攻防抗衡的技能特寫另由 `SC110` 確認。 [點數回覆](../../../app/client/src/net/server/QuestServer.as#L1540) · [攻防抗衡](../../../app/server/src/model/chara_card.rb#L5709) · [收起戰鬥桌](../../../app/client/src/view/scene/game/DropTable.as#L1252) |
 | 裝備改條件 | `SC120` 在首回合前可送出指定陣營、角色欄與技能欄的新條件。卡背使用已格式化字串，切換出牌圖示與技能名青色，沿用原版階段和距離標記。舊版在技能列重建後才會更新滑入提示所使用的內容。原版 Ruby 另外透過 `SC107` 與 `SC110` 確認可用和發動。 [原版卡背](../../../app/client/src/view/scene/game/DuelCharaCards.as#L382) · [原版條件規則](../../../app/server/src/model/chara_card.rb#L25933) |
 | 對局中交換技能 | `SC109` 各自指定陣營、角色欄、技能欄、技能 ID 和規則編號。主戰技能列更新名稱、類型和下次滑入的內容，候補保留替換直到上場。卡背沿用角色基礎技能。替換本身無特寫，技能實際發動時才由 `SC110` 播放。還原由 Ruby 再送 `SC109`，在下一回合前生效。 [原版技能列](../../../app/client/src/view/scene/game/FeatInfo.as#L715) · [格雷高爾規則](../../../app/server/src/model/chara_card.rb#L21773) |
@@ -43,6 +44,10 @@
 | 終局清手牌 | 敵方手牌先短暫停留，之後依序處理我方剩餘手牌，再進結算。 [終局](../../../app/client/src/view/scene/game/DuelTable.as#L764) · [我方手牌](../../../app/client/src/view/scene/game/PlayerHand.as#L300) |
 
 ## 新版實戰證據
+
+- Q4 實跑首組防禦。角色目錄第一次回 HTTP 503，重試取得實際 200 後，左上 #1001 可展開、翻面、收回和重開。兩張敵方行動牌仍維持匿名。3D 骰子飛過左下角色卡時，合成截圖的重疊像素抽查 63/64 點符合骰面，落定時為 64/64；同一場完成勝利、結算和返回大廳。 [左上卡牌](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/07-q4-opponent-during-defense-raised-front.png) · [骰子飛行中](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/09-dice-moving-over-player-card.png) · [完整回歸紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/battle-numbered-wire.json)
+
+- Q1 繁中 Flash 與新版均在防禦 OK 前用 #943 由 7/9 回復至 8/9，實際擲骰後扣至 6/9。新版另驗移動階段使用及滿血消耗，三例均核對原版牌組裝備、同一張實體牌、一次使用音效及後續 2 點傷害。 [防禦兩版](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/defense-heal-before-ok-original-and-native.png) · [原版與新版測例](quest-pve.md#回血事件卡)
 
 - Q1「血之恩賜」兩版用相同防禦牌和骰值回復至 8/8 HP。新版逐幀證實先播 `ulse13` 和特寫，清除骰點比較後才開始回血。Q1 原地回血、Q819 開牌前直傷均已重跑。離線封包重播另驗分批與合併到達，以及回血和扣血之間收到相同 `SC79` 值仍會正確校正。 [血之恩賜兩版證據](quest-pve.md#攻防技能回血) · [原地回血回歸](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/regression-move-heal/battle-numbered-wire.json) · [Q819 回歸](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/regression-q819/battle-numbered-wire.json)
 

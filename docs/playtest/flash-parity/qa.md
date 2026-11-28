@@ -159,6 +159,19 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case combat-heal \
 
 繁中 Flash 測試包解壓到前綴為 `/tmp/unlight-original-q1-combat-heal.` 的新目錄。建立 `allow-browser` 後執行 `python3 -Bu run.py`。腳本固定原版 SWF、經實際滑鼠放置三張防禦牌，核對相同的骰值、回復與下一次攻擊。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-combat-heal/original-q1-fixture.tar.gz)
 
+### 重跑回血事件卡
+
+用原版牌組 API 把事件卡 #37 裝進 Lv4 古魯瓦爾多 #24 的藍槽。隔離角色以 Deck 1 進魔女山谷 Q1 首格，對局種子 3。驗收記錄 `SC45` 發出的實體牌 #943，翻轉兩面後於首組防禦出牌。暫緩真實 `SC77` 及 `SC84`，核對原版回復量、牌片離桌、使用音效和仍可操作的防禦階段，再放行真正的攻防結果。另以原版 `stock-move-plan.json` 與 `stock-full-plan.json` 驗收移動使用和滿血消耗。 [規格與畫面](quest-pve.md#回血事件卡)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_battle.py --case event-heal \
+  --port 4397 --database "$proof_dir/q1-ruby/app/server/data/game_dev2.db" \
+  --user eventheal24 --password-file "$proof_dir/eventheal24-password" \
+  --plan "$proof_dir/stock-plan.json" --screens "$proof_dir/q1-event-heal"
+```
+
+新版測試包解壓至全新的 `/tmp/unlight-source-battle-event-heal-eligible.*`。防禦直接讀 `stock-plan.json`，移動或滿血以對應計畫取代該檔。Flash 測試包解壓至全新的 `/tmp/unlight-original-q1-event-heal-eligible.*`，使用固定繁中 SWF 與滑鼠操作防禦出牌。兩包都建立 `allow-browser`，再分別執行 `python3 -Bu battle.py` 或 `python3 -Bu run.py`。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-q1-fixture.tar.gz) · [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/original-q1-fixture.tar.gz)
+
 ### 重跑首回合第一組攻防
 
 同一組 `--quest-start-user` 指令會從移動結果繼續。由當次 Ruby 的 `SC51` 和 `SC53` 選擇出牌權。依序放牌、收牌、再次放牌及按 OK，核對物理牌 ID、桌面與手牌索引。保留實際 `SC55` 並暫緩後續 `SC56`，檢查牌已揭露、生命值仍維持原數值。放行後核對實際兩組骰面、原始 WebGL 擲骰、命中聲、傷害和生命值。確認下一個階段的權威回覆已到達，首組操作只送一次。[實機腳本](../../../tools/legacy-web/check_source_lobby.py)
@@ -186,6 +199,8 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case skill \
 ```
 
 兩個案例都保留 780×680 PNG、實際封包及瀏覽器逐幀資料於各自的 `--screens` 目錄。Playwright 只暫緩與轉交 Ruby 的原始回覆。隔離環境的隨機種子用於重跑相同牌序。Q4 的 `presentation` 在實際 `SC56` 後取樣骰子飛行和落定兩個階段與左下角色卡的重疊。驗證 WebGL 畫布高於主戰卡及雙方卡籤、允許指標穿透，並比對落定時的 WebGL 像素與瀏覽器畫面。 [逐項來源與動畫順序](battle-regressions.md) · [瀏覽器腳本](../../../tools/legacy-web/check_source_battle.py)
+
+`presentation` 將第一次含 #1001 的角色目錄請求回覆為 HTTP 503，第二次由服務正常回覆 200。實際滑入左上角開啟對手詳情，核對可翻面、收回與再次展開，並驗證敵方行動牌維持蓋牌。擲骰時同時比對瀏覽器合成影格與 WebGL 像素，檢查飛行與落定期間骰子是否覆蓋左下角色卡。 [Q4 實跑](battle-regressions.md#新版實戰證據)
 
 ### 重跑馬庫斯的攻防抗衡
 
