@@ -8,6 +8,7 @@ from collections import deque
 from hashlib import sha256
 from io import BytesIO
 from itertools import groupby
+from math import ceil
 from pathlib import Path
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -805,7 +806,8 @@ def observe_staged_draw(page):
           const events = cards.filter(card => card.dataset.kind === 'event').map(card => {
             const box = card.getBoundingClientRect();
             const style = getComputedStyle(card);
-            return {id: Number(card.dataset.cardId), x: Math.round(box.x - origin.x), y: Math.round(box.y - origin.y),
+            return {id: Number(card.dataset.cardId), x: Math.round(box.x + box.width / 2 - origin.x),
+              y: Math.round(box.y + box.height / 2 - origin.y),
               alpha: card.hidden || style.visibility === 'hidden' ? 0 : Math.round(Number(style.opacity) * 100) / 100};
           });
           const badges = [...stage.querySelectorAll('#quest-battle-passives [data-side="player"][data-passive-no]')]
@@ -4205,6 +4207,188 @@ def check_mixed_draw_turn(page, source, turn, survivors):
     return full_hand, {'wire': actual, 'frames': frames, 'sounds': sounds, 'commands': timeline, 'flights': flew}
 
 
+def check_hand_fan(page, side, count):
+    # PlayerHand.as / FoeHand.as inputs to BaseHand.as getHandX/getHandY.
+    x, y, spacing, width, height, align = (202, 512, 60, 560, 95, 1) if side == 'player' else (730, -6, 20, 460, 55, -1)
+    minimum = .68
+    scale = max(minimum, min(1, width / count / spacing))
+    columns = ceil(width / spacing / minimum)
+
+    def row(index):
+        return ceil(spacing / width * minimum * index + .0001) - 1
+
+    top = int(-row(count) * height / 2 * minimum)
+    bounds = []
+    for index in range(count):
+        center_x = x + int((index % columns) * spacing * scale * align)
+        center_y = y + int(top + row(index) * height * minimum)
+        bounds.append([center_x - 28 * scale, center_y - 43 * scale, 56 * scale, 86 * scale])
+
+    card = '.quest-battle-hand-card' if side == 'player' else '.quest-battle-dealt-back'
+    selector = f'#quest-battle-{side}-hand {card}'
+    return page.wait_for_function("""({selector, bounds}) => {
+      const origin = document.querySelector('#quest-map-battle').getBoundingClientRect();
+      const actual = [...document.querySelectorAll(selector)].map(node => {
+        const box = node.getBoundingClientRect();
+        return [box.x - origin.x, box.y - origin.y, box.width, box.height];
+      });
+      return actual.length === bounds.length && actual.every((box, index) =>
+        box.every((value, dimension) => Math.abs(value - bounds[index][dimension]) < .3)) && actual;
+    }""", arg={'selector': selector, 'bounds': bounds}, timeout=qa.TIMEOUT).json_value()
+
+
+def check_multirow_hand(page, stage, battle, directory, source, round_trip):
+    hand = battle.locator(HAND)
+    cards = hand.locator('.quest-battle-hand-card')
+    foe_hand = battle.locator('#quest-battle-opponent-hand')
+    foe_table = battle.locator(TABLE)
+    record = {}
+
+    def opening(turn, count):
+        expect(battle).to_have_attribute('data-ready-turn', str(turn), timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
+        ready = next(row for row in source['replies'] if row['opcode'] == 46 and row['turn'] == turn)
+        owner, foe = ready['duelSnapshot']
+        expected = [[row['id'], row['up'], 'event' if row['event'] else 'action'] for row in owner['hand']]
+        assert len(expected) == count, expected
+        qa.check_dealt_cards(cards, expected)
+        replies = qa.read_movement_trace(page)['replies']
+        since = max(index for index, row in enumerate(replies) if row[0] == 46) + 1
+        qa.check_opponent_backs(page, foe['handSize'], since=since)
+        foe_count = int(foe_hand.get_attribute('data-count'))
+        expect_covered(foe_hand)
+        expect_covered(foe_table)
+        record[f'turn{turn}'] = {'player': check_hand_fan(page, 'player', count),
+                                 'opponent': check_hand_fan(page, 'opponent', foe_count), 'hand': expected}
+        return expected
+
+    for turn, count, title in ((2, 14, '11-q1-fourteen-shifted-first-row'), (3, 17, '12-q1-seventeen-two-rows')):
+        cards.evaluate_all('cards => { window.qaHandFanSurvivors = cards; }')
+        play_q817_rounds(page, battle, {'commands': [row for row in source['commands'] if row['turn'] == turn],
+                                        'replies': source['replies']})
+        full_hand = opening(turn + 1, count)
+        assert cards.evaluate_all('cards => window.qaHandFanSurvivors.every((card, index) => cards[index] === card)')
+        record[f'turn{turn + 1}']['frame'] = snapshot(page, stage, directory, title)
+
+    receipts = round_trip['replies']
+    commands = [row for row in source['commands'] if row['turn'] == 4][:len(receipts) + 1]
+    action_codes = [row['opcode'] for row in commands]
+    if commands[0]['opcode'] == 23:
+        choose, *commands = commands
+        select_battle_movement(page, battle, choose['fields'][0], [])
+    assert [row['opcode'] for row in commands] == [32, 24, 25, 32, 24, 24, 24, 25, 25, 25], commands
+    rotation, placement, withdrawal = commands[:3]
+    card_id, on_table, index, up = rotation['fields']
+    assert (card_id, on_table, index, bool(up)) == (36, False, 14, False), rotation
+    assert placement['fields'] == [card_id, index, up] and withdrawal['fields'] == [card_id, 0], commands
+    assert full_hand[index] == [card_id, True, 'action']
+    assert [row['opcode'] for row in receipts] == [63, 61, 62, 63, 61, 61, 61, 62, 62, 62], receipts
+
+    def check_identity():
+        assert battle.evaluate("""stage => Object.entries(window.qaMultirowCards).every(([id, node]) =>
+          stage.querySelector(`:is(#quest-battle-player-hand, #quest-battle-player-table) [data-card-id="${id}"]`) === node)""")
+
+    def click_card_body(primary):
+        expect(primary).to_be_enabled()
+        box = primary.bounding_box()
+        pointer = [box['x'] + box['width'] / 2, box['y'] + box['height'] * .2]
+        assert primary.evaluate('(button, [x, y]) => button.contains(document.elementFromPoint(x, y))', pointer)
+        page.mouse.click(*pointer)
+
+    owner = f'[data-card-id="{card_id}"]'
+    row = hand.locator(owner)
+    table = battle.locator(f'#quest-battle-player-table {owner}')
+    rotate = row.locator('.quest-battle-card-rotate')
+    primary = row.locator('.quest-battle-card-primary')
+    before = qa.read_movement_trace(page)
+    sent = sent_quest_actions(page)
+    cards.evaluate_all('cards => { window.qaMultirowCards = Object.fromEntries(cards.map(card => [card.dataset.cardId, card])); }')
+    origin = battle.bounding_box()
+    hover = [origin['x'] + 202, origin['y'] + 544]
+    page.mouse.move(*hover)
+    assert row.evaluate('(card, [x, y]) => card.contains(document.elementFromPoint(x, y))', hover)
+    expect(rotate).to_have_css('opacity', '1')
+    assert sent_quest_actions(page) == sent
+    primary.focus()
+    page.mouse.move(origin['x'] + 600, origin['y'] + 300)
+    page.keyboard.press('Tab')
+    expect(rotate).to_be_focused()
+    expect(rotate).to_have_css('opacity', '1')
+    assert sent_quest_actions(page) == sent
+    page.keyboard.press('Enter')
+    expect(row).to_have_attribute('data-up', 'false')
+    expect(rotate).to_be_focused()
+    check_identity()
+    record['rotated'] = snapshot(page, stage, directory, '13-q1-row-two-rotated-with-keyboard')
+
+    click_card_body(primary)
+    expect(table).to_have_attribute('data-up', 'false')
+    expect(row).to_have_count(0)
+    remaining = [entry for entry in full_hand if entry[0] != card_id]
+    qa.check_dealt_cards(cards, remaining)
+    shifted = check_hand_fan(page, 'player', len(remaining))
+    expect(table).to_have_css('scale', '1')
+    record['placedBounds'] = match_reserve_bounds(table, battle, [352, 346, 56, 86])
+    assert remaining[index][0] == full_hand[index + 1][0]
+    assert shifted[index][0] < record['turn4']['player'][index + 1][0]
+    check_identity()
+    record['placed'] = snapshot(page, stage, directory, '14-q1-row-two-placed-and-neighbors-reflowed')
+
+    retract = table.locator('.quest-battle-card-primary')
+    expect(retract).to_be_enabled()
+    retract.focus()
+    page.keyboard.press('Tab')
+    expect(table.locator('.quest-battle-card-rotate')).to_be_focused()
+    page.keyboard.press('Shift+Tab')
+    expect(retract).to_be_focused()
+    page.keyboard.press('Enter')
+    expect(row).to_have_attribute('data-up', 'false')
+    expect(primary).to_be_focused()
+    expect(table).to_have_count(0)
+    qa.check_dealt_cards(cards, [*remaining, [card_id, False, 'action']])
+    restored = check_hand_fan(page, 'player', len(full_hand))
+    check_identity()
+    record['withdrawn'] = snapshot(page, stage, directory, '15-q1-row-two-withdrawn-at-end-of-hand')
+
+    expect(rotate).to_be_enabled()
+    rotate.press('Enter')
+    expect(row).to_have_attribute('data-up', 'true')
+    transitions = []
+    for command, receipt in zip(commands[4:], receipts[4:], strict=True):
+        add = command['opcode'] == 24
+        moved = command['fields'][0]
+        in_hand = hand.locator(f'[data-card-id="{moved}"]')
+        on_table = battle.locator(f'#quest-battle-player-table [data-card-id="{moved}"]')
+        click_card_body((in_hand if add else on_table).locator('.quest-battle-card-primary'))
+        expect(on_table if add else in_hand).to_be_visible()
+        expect(in_hand if add else on_table).to_have_count(0)
+        expected = [[entry['id'], entry['up'], 'event' if entry['event'] else 'action']
+                    for entry in receipt['duelSnapshot'][0]['hand']]
+        qa.check_dealt_cards(cards, expected)
+        check_identity()
+        transition = {'hand': expected, 'bounds': check_hand_fan(page, 'player', len(expected))}
+        if len(expected) == 14:
+            transition['frame'] = snapshot(page, stage, directory, '16-q1-second-row-collapsed')
+        elif len(expected) == 15 and not add:
+            transition['frame'] = snapshot(page, stage, directory, '17-q1-second-row-reopened')
+        transitions.append(transition)
+
+    expect_covered(foe_hand)
+    expect_covered(foe_table)
+    expect(battle).to_have_attribute('data-phase', 'move')
+    expect(battle).to_have_attribute('data-ready-turn', '4')
+    expect(battle.locator('button[data-move-command="done"]')).to_be_enabled()
+    after = qa.read_movement_trace(page)
+    expected_writes = [[row['opcode'], *row['fields']] for row in commands]
+    expected_receipts = [[row['opcode'], len(row['bodyHex']) // 2, *row['fields']] for row in receipts]
+    assert after['movement'][len(before['movement']):] == expected_writes, after['movement']
+    assert [row for row in after['replies'][len(before['replies']):]
+            if row[0] in (61, 62, 63) and row[2] == 1] == expected_receipts, after['replies'][len(before['replies']):]
+    assert [row[0] for row in sent_quest_actions(page)[len(sent):]] == [row[0] for row in expected_writes]
+    return {**record, 'placedFan': shifted, 'withdrawnFan': restored, 'transitions': transitions,
+            'actionCodes': action_codes, 'writes': expected_writes, 'receipts': expected_receipts}
+
+
 def check_q20855_passive_rows(page, stage, battle, directory, source):
     assert (source['slot'], source['landId'], source['stage'], source['enemy']) == (1, 20285, 1, 10075), source
     expect(battle).to_have_attribute('data-stage', '1')
@@ -4628,7 +4812,8 @@ def check_battle(page, args, plan):
     player_card = plan['cardId']
     quest_id = plan['questId']
     eased = args.case == 'eased-condition'
-    mixed_passives = args.case == 'q1-mixed-passive-rows'
+    multirow_hand = args.case == 'q1-multirow-hand'
+    mixed_passives = args.case == 'q1-mixed-passive-rows' or multirow_hand
     replacement = args.case == 'feat-replacement'
     bench_hover = args.case == 'bench-hover'
     right_change = args.case == 'right-reserve-change'
@@ -4678,7 +4863,7 @@ def check_battle(page, args, plan):
             evidence['mixedPassiveRows']['turnOne'] = turn_one
             nodes = battle.locator(f'{HAND} .quest-battle-hand-card')
             nodes.evaluate_all('cards => { window.qaMixedOpeningCards = cards; }')
-            before = nodes.evaluate_all('cards => cards.map(card => card.offsetLeft)')
+            before = check_hand_fan(page, 'player', len(opening_hand))
 
             commands = [row for row in source['commands'] if row['turn'] == 1]
             play_q817_rounds(page, battle, {'commands': commands, 'replies': source['replies']})
@@ -4688,17 +4873,20 @@ def check_battle(page, args, plan):
             evidence['mixedPassiveRows']['turnTwo'] = turn_two
             qa.check_dealt_cards(nodes, second_hand)
             assert nodes.evaluate_all('cards => window.qaMixedOpeningCards.every((card, index) => cards[index] === card)')
-            after = nodes.evaluate_all('cards => cards.map(card => card.offsetLeft)')
-            left = 202 - 56 / 2  # The original 202 anchor is the center of the 56-pixel action card.
-            assert len(second_hand) == 11 and before[0] == after[0] == left and after[7] < before[7], (before, after)
-            spacing = 60 * max(.68, min(1, 560 / (len(second_hand) * 60)))
-            assert all(abs(x - (left + index * spacing)) <= 1 for index, x in enumerate(after)), after
+            assert len(second_hand) == 11
+            after = check_hand_fan(page, 'player', len(second_hand))
             turn_two['survivorFan'] = {'start': before, 'settled': after}
             turn_two['hand'] = second_hand
             turn_two['frame'] = snapshot(page, stage, args.screens, '10-q1-turn2-survivors-and-original-refills')
+            expected_actions = [22, 23, 26, 33, 34]
+            if multirow_hand:
+                proof = check_multirow_hand(page, stage, battle, args.screens, source, plan['multirowAction'])
+                evidence['multirowHand'] = proof
+                expected_actions = [row['opcode'] for row in source['commands'] if row['opcode'] >= 22 and row['turn'] < 4]
+                expected_actions += proof['actionCodes']
             trace = qa.read_movement_trace(page)
             assert trace['actions'] == [[13, quest[0], 1], [16, quest[0], 1, 1]], trace['actions']
-            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22, 23, 26, 33, 34]
+            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == expected_actions
             assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
             assert qa.quest_deck(args.database, avatar_id) == [entry[:3] + (1,) for entry in deck]
             assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
@@ -5061,7 +5249,7 @@ def main():
                                           'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents',
                                           'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover',
                                           'q817-terminal', 'q817-post-dice', 'q973-transform', 'q973-turn18-transform',
-                                          'q20855-passive-rows', 'q1-mixed-passive-rows'),
+                                          'q20855-passive-rows', 'q1-mixed-passive-rows', 'q1-multirow-hand'),
                         default='presentation')
     parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, healing, knockout, passive rows or advanced Quests')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
@@ -5070,7 +5258,7 @@ def main():
     args = parser.parse_args()
     if (args.case in ('skill', 'combat-heal', 'event-heal', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
                       'q817-post-dice', 'q819-feat496', 'q973-transform', 'q973-turn18-transform',
-                      'q20855-passive-rows', 'q1-mixed-passive-rows')) != (args.plan is not None):
+                      'q20855-passive-rows', 'q1-mixed-passive-rows', 'q1-multirow-hand')) != (args.plan is not None):
         parser.error('This case requires an original --plan' if args.plan is None else 'This case does not take an original --plan')
     if args.reverse_golden and args.case not in ('bench-hover', 'multi-opponent-hover'):
         parser.error('--reverse-golden is scoped to bench-hover or multi-opponent-hover')
@@ -5148,7 +5336,7 @@ def main():
         elif args.case == 'q20855-passive-rows':
             assert plan['quest'] == 20855 and plan['map'] == 300 and plan['decks']['opponents'] == [[40001]], args.plan
             plan = {**plan, 'questId': 20855, 'cardId': plan['decks']['player'][0]}
-        elif args.case == 'q1-mixed-passive-rows':
+        elif args.case in ('q1-mixed-passive-rows', 'q1-multirow-hand'):
             assert plan['quest'] == 1 and plan['decks'] == {'player': [2001], 'opponents': [[1004]]}, args.plan
             plan = {**plan, 'questId': 1, 'cardId': 2001}
     else:

@@ -6,7 +6,7 @@ import { createQuestBattleChange } from './quest-battle-change.js';
 import { createQuestBattleReserve } from './quest-battle-reserve.js';
 import { createQuestFeatPlayback } from './quest-battle-feat.js';
 import {
-  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, sweepQuestTableCards,
+  animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
 import { mountQuestDuelResult } from './quest-battle-result.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
@@ -852,8 +852,13 @@ async function actionCards(ids, signal) {
   return new Map();
 }
 
-function handCardX(index, count) {
-  return 202 + index * Math.min(60, Math.max(.68 * 60, 560 / count));
+function handCardPose(node) {
+  return { x: Number.parseFloat(node.style.left), y: Number.parseFloat(node.style.top), scale: Number(node.style.scale || 1) };
+}
+
+function placeHandCard(node, { x, y, scale }) {
+  place(node, x, y);
+  node.style.scale = String(scale);
 }
 
 function playerCard(parent, entry, index, count) {
@@ -867,9 +872,29 @@ function playerCard(parent, entry, index, count) {
   const detail = document.createElement('span');
   detail.textContent = `#${entry.id}`;
   card.append(detail);
-  place(card, handCardX(index, count), 512);
+  placeHandCard(card, questHandCardPosition(index, count));
   parent.append(card);
   return card;
+}
+
+function refanHand(cards, count, opponent, signal) {
+  if (signal.aborted || !count) return;
+  const duration = 200 / 1.7;
+  const motion = [];
+  for (let index = 0; index < count; index += 1) {
+    const node = cards[index];
+    const before = handCardPose(node);
+    const after = questHandCardPosition(index, count, opponent);
+    const { x, y, scale } = after;
+    if (before.x === x && before.y === y && before.scale === scale) continue;
+    placeHandCard(node, after);
+    motion.push(animate(node, [
+      { translate: `${before.x - x}px ${before.y - y}px`, scale: before.scale },
+      { translate: '0 0', scale },
+    ], duration, signal));
+  }
+  if (reduced()) return;
+  return motion.length ? Promise.all(motion) : wait(duration, signal);
 }
 
 async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentCount, newOpponentCount }) {
@@ -878,10 +903,22 @@ async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentC
   const metadata = actionCards(entries.map(card => card.id), signal);
   const survivors = Array.from(hands.player.children);
   const total = survivors.length + entries.length;
-  const players = entries.map((entry, index) => playerCard(hands.player, entry, survivors.length + index, total));
+  const players = entries.map((entry, offset) => {
+    const index = survivors.length + offset;
+    return playerCard(hands.player, entry, index, index + 1);
+  });
   hands.player.dataset.count = String(total);
   const count = (opponentCount ?? 0) + newOpponentCount;
-  const opponents = covered.draw(count, 0, false).slice(count - step.opponentDrawCount);
+  const retainedOpponentCount = count - step.opponentDrawCount;
+  const priorOpponent = new Map(Array.from(hands.opponent.children).slice(0, retainedOpponentCount)
+    .map(node => [node, handCardPose(node)]));
+  const foeHand = covered.draw(count, 0, false);
+  const opponents = foeHand.slice(retainedOpponentCount);
+  for (const [node, pose] of priorOpponent) if (node.parentNode === hands.opponent) placeHandCard(node, pose);
+  opponents.forEach((node, offset) => {
+    const index = retainedOpponentCount + offset;
+    placeHandCard(node, questHandCardPosition(index, index + 1, true));
+  });
   if (opponentCount === null) {
     delete hands.opponent.dataset.count;
     hands.opponent.setAttribute('aria-label', `對手本次補牌 ${newOpponentCount} 張`);
@@ -905,45 +942,46 @@ async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentC
     }));
   });
 
+  const ownHand = [...survivors, ...players];
+  const own = { cards: ownHand, opponent: false, refan: Promise.resolve() };
+  const foe = { cards: foeHand, opponent: true, refan: Promise.resolve() };
+  const incoming = [];
+  for (let offset = 0; offset < Math.max(players.length, opponents.length); offset += 1) {
+    if (players[offset]) incoming.push({ node: players[offset], count: survivors.length + offset + 1, hand: own });
+    if (opponents[offset]) incoming.push({ node: opponents[offset], count: retainedOpponentCount + offset + 1, hand: foe });
+  }
+  if (reduced()) {
+    if (players.length) refanHand(ownHand, total, false, signal);
+    if (opponents.length) refanHand(foeHand, count, true, signal);
+    if (!eventCards) for (const _ of incoming) onDeal();
+    await faceRendering;
+    return metadata;
+  }
   const stock = [];
-  const deal = (node, i) => {
+  const deal = ({ node, count: prefix, hand }, i) => {
     const delay = 20 + i * 300;
-    if (reduced()) {
-      onDeal();
-      return;
-    }
-    const x = 40 - Number.parseFloat(node.style.left);
-    const y = 105 - Number.parseFloat(node.style.top);
-    stock.push(
-      wait(10 + i * 330, signal).then(() => { if (!signal.aborted) onDeal(); }),
-    );
-    return Promise.all([
+    const { x, y, scale } = handCardPose(node);
+    stock.push(wait(10 + i * 330, signal).then(() => { if (!signal.aborted) onDeal(); }));
+    const flight = Promise.all([
       wait(Math.floor(delay * .9), signal).then(() => playQuestBattleEffect('deal', signal)),
       animate(node, [{ opacity: 0 }, { opacity: 1 }], 100 / 1.7, signal, delay),
-      animate(node, [{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], 300 / 1.7, signal, delay),
+      animate(node, [{ translate: `${40 - x}px ${105 - y}px`, scale: 1 }, { translate: '0 0', scale }],
+        300 / 1.7, signal, delay),
     ]);
+    // Each side refans only the cards received by the time this clip was appended.
+    hand.refan = hand.refan.then(() => flight).then(() => refanHand(hand.cards, prefix, hand.opponent, signal));
+    return hand.refan;
   };
-  const cards = [];
-  for (let index = 0; index < Math.max(players.length, opponents.length); index += 1) {
-    if (players[index]) cards.push(players[index]);
-    if (opponents[index]) cards.push(opponents[index]);
-  }
-  const animateEvent = card => animate(card, [{ opacity: 0 }, { opacity: 1 }], 400 / 1.7, signal, 100 / 1.7);
-  const batch = Promise.all(cards.map(eventCards ? animateEvent : deal)).then(() => {
-    if (signal.aborted || !cards.length) return;
-    // BaseHand's per-batch refan leaves the retained cards at the next hand's spacing.
-    const duration = 200 / 1.7;
-    const reflow = players.length ? survivors.flatMap((node, index) => {
-      const x = handCardX(index, total);
-      const previous = Number.parseFloat(node.style.left);
-      if (x === previous) return [];
-      place(node, x, 512);
-      return [animate(node, [{ translate: `${previous - x}px 0` }, { translate: '0 0' }], duration, signal)];
-    }) : [];
-    if (reflow.length) return Promise.all(reflow);
-    if (!reduced()) return wait(duration, signal);
-  });
-  await Promise.all([faceRendering, batch, ...stock]);
+  const event = async (nodes, hand) => {
+    if (!nodes.length) return;
+    await Promise.all(nodes.map(node => {
+      const { scale } = handCardPose(node);
+      return animate(node, [{ opacity: 0, scale: 1 }, { opacity: 1, scale }], 400 / 1.7, signal, 100 / 1.7);
+    }));
+    return refanHand(hand.cards, hand.cards.length, hand.opponent, signal);
+  };
+  const presentations = eventCards ? [event(players, own), event(opponents, foe)] : incoming.map(deal);
+  await Promise.all([faceRendering, ...presentations, ...stock]);
   return metadata;
 }
 

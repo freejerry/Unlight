@@ -1329,9 +1329,12 @@ def check_dealt_cards(hand, expected_hand):
     expect(hand).to_have_count(len(expected_hand))
     assert hand.evaluate_all("""cards => cards.map(({dataset}) =>
       [Number(dataset.cardId), dataset.up === 'true', dataset.kind])""") == expected_hand
-    # Read layout order independently of the original transfer tween from table to hand.
-    assert hand.evaluate_all("""cards => cards.every((card, index) => index === 0
-      || card.offsetLeft > cards[index - 1].offsetLeft)""")
+    # Layout is ordered by row and then column, independently of the transfer tween.
+    assert hand.evaluate_all("""cards => cards.every((card, index) => {
+      const previous = cards[index - 1];
+      return !previous || card.offsetTop > previous.offsetTop
+        || (card.offsetTop === previous.offsetTop && card.offsetLeft > previous.offsetLeft);
+    })""")
     for index, (card_id, up, kind) in enumerate(expected_hand):
         definition = definitions[card_id]
         name = "事件牌" if kind == "event" else "行動牌"
@@ -1402,8 +1405,11 @@ def check_quest_opening(page, stage, directory, *, drop_reply, starting_hp=7):
     expect(battle).to_have_attribute("data-distance", "2")
     check_dealt_cards(hand, expected_hand)
     check_opponent_backs(page, ready[1][4] + ready[2][4])
-    assert opponent_hand.locator("canvas").evaluate_all("""backs => backs.every((card, index) => index === 0
-      || card.getBoundingClientRect().x < backs[index - 1].getBoundingClientRect().x)""")
+    assert opponent_hand.locator("canvas").evaluate_all("""backs => backs.every((card, index) => {
+      const previous = backs[index - 1];
+      return !previous || card.offsetTop > previous.offsetTop
+        || (card.offsetTop === previous.offsetTop && card.offsetLeft < previous.offsetLeft);
+    })""")
     assert opponent_hand.locator("[data-card-id]").count() == 0
     for side, hp, maximum in (("player", starting_hp, 7), ("opponent", 1, 1)):
         gauge = page.locator(f"#quest-battle-{side}-hp")

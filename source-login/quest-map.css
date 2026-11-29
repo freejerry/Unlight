@@ -281,6 +281,7 @@
   width: 56px;
   height: 86px;
   margin: -43px 0 0 -28px;
+  transform-origin: center;
 }
 .quest-battle-hand-card canvas { inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .quest-battle-card-primary { inset: 0; width: 100%; height: 100%; }

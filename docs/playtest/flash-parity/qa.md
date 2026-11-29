@@ -274,6 +274,14 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case eased-condition \
 
 繁中 Flash 測試包解至前綴為 `/tmp/unlight-original-q1-mixed-passives.` 的新目錄，建立 `allow-browser`，執行 `python3 -Bu run.py`。在 Move 亮起後再滑入兩列以核對各自的色框、重疊處的交接和滑離。開場取樣持續至收到真實 `SC46` 後 21 秒，實拍有在 Draw 同時亮起的畫格。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/original-fixture.tar.gz) · [原版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/original/wire.json)
 
+### 重跑 Q1 手牌縮放與第二列
+
+沿用 #2001、普通武器 #208、原版 Q1 與種子 0，雙方用原始生命值。前三回合選停留並依原服順序以空桌確認攻守，在每回合 Move 取樣 8、11、14、17 張手牌。用真正的 `SC44/87/45` 和揭牌、骰值核對牌序。原版測試包解至前綴為 `/tmp/unlight-original-q1-mixed-passives.` 的新目錄，建立 `allow-browser`，執行 `python3 -Bu run.py`。 [原版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-hand-layout/original-fixture.tar.gz) · [原版畫面與牌序](/workspace/shared/unlight-web-port/flash-parity/quest-hand-layout/original/verified-hands.json)
+
+新版測試包解至前綴為 `/tmp/unlight-source-battle-q1-mixed-passive.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。`q1-multirow-hand` 案例比對每張牌的實際螢幕邊界。第 4 回合先選前進，再以鍵盤翻轉第二列 #36，從實際縮放後的卡面點擊放牌，並用鍵盤收回。接著放上第二列三張牌，確認手牌縮至 14 張而收列，收回第一張時回到 15 張並重開一列。全程比較原版 `SC63/61/62`、焦點、牌片身分及對手的匿名牌背。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-hand-layout/native-fixture.tar.gz) · [新版驗收](/workspace/shared/unlight-web-port/flash-parity/quest-hand-layout/native/battle-numbered-wire.json) · [原版含操作的牌序](/workspace/shared/unlight-web-port/flash-parity/quest-hand-layout/source/stock-q1-hand-round-trip.json)
+
+Q4 回歸通過開場發牌、匿名對手牌背移動、左上卡檢視、WebGL 骰子圖層、勝利結算與回大廳。 [Q4 回歸紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-hand-layout/q4-regression/battle-numbered-wire.json)
+
 ### 重跑莉莉的兩個戰場被動
 
 兩包都由原版活動任務發放流程準備持有 Q20855 的隔離角色，原版 EX 種子 123，對局種子 2，古魯瓦爾多 #30 及莉莉 #40001 使用原始滿血。新版測試包解到前綴為 `/tmp/unlight-source-battle-q20855-passive.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。該腳本使用 `--case q20855-passive-rows --plan stock-plan.json`，驗證重疊區命中、實際出牌、兩組骰值和第 2 回合的兩列狀態。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native-fixture.tar.gz) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native/battle-numbered-wire.json)

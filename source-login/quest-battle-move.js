@@ -8,8 +8,23 @@ const directions = [
   ['change', '更換角色', 3], ['forward', '前進一格', -1], ['done', '完成', null],
 ];
 const moveMs = 200 / 1.7;
+const handMinScale = .68;
 const sweepEase = 'linear(0, 0.35158, 0.57955, 0.72737, 0.82322, 0.88537, 0.92567, 0.95181, 0.96875, 0.97974, 0.98686, 0.99148, 0.99448, 0.99642, 0.99768, 0.99849, 1)';
 const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
+
+/** Original BaseHand geometry, including the count-based vertical centering and AS3 int conversion. */
+export function questHandCardPosition(index, count, opponent = false) {
+  const width = opponent ? 460 : 560;
+  const height = opponent ? 55 : 95;
+  const spacing = opponent ? 20 : 60;
+  const scale = Math.min(1, Math.max(handMinScale, width / count / spacing));
+  const row = value => Math.ceil(spacing / width * handMinScale * value + .0001) - 1;
+  const column = index % Math.ceil(width / spacing / handMinScale);
+  const firstY = Math.trunc(-row(count) * height / 2 * handMinScale);
+  const x = (opponent ? 730 : 202) + Math.trunc(column * spacing * scale * (opponent ? -1 : 1));
+  const y = (opponent ? -6 : 512) + Math.trunc(firstY + row(index) * height * handMinScale);
+  return { x, y, scale };
+}
 
 function position(node, x, y, width, height) {
   node.style.left = `${x}px`;
@@ -41,6 +56,32 @@ function displaced(node, frames, signal) {
   signal.addEventListener('abort', cancel, { once: true });
   void animation.finished.catch(() => {}).finally(() => signal.removeEventListener('abort', cancel));
   return animation;
+}
+
+function displayedCardPose(node, flight) {
+  const style = flight ? getComputedStyle(node) : node.style;
+  const [dx, dy] = (style.translate ?? '').split(' ').map(Number.parseFloat);
+  return {
+    x: Number.parseFloat(node.style.left) + (dx || 0),
+    y: Number.parseFloat(node.style.top) + (dy || 0),
+    scale: Number.parseFloat(style.scale) || 1,
+  };
+}
+
+function placeCard(node, { x, y, scale }, signal, flight, animate = true) {
+  if ((animate || !flight) && Number.parseFloat(node.style.left) === x && Number.parseFloat(node.style.top) === y &&
+      Number.parseFloat(node.style.scale) === scale) return;
+  const from = displayedCardPose(node, flight);
+  flight?.cancel();
+  position(node, x, y);
+  node.style.scale = String(scale);
+  if (!animate || !Number.isFinite(from.x) || !Number.isFinite(from.y)) return;
+  const dx = from.x - x;
+  const dy = from.y - y;
+  if (dx || dy || from.scale !== scale) {
+    return displaced(node, [{ translate: `${dx}px ${dy}px`, scale: String(from.scale) },
+      { translate: '0px 0px', scale: String(scale) }], signal);
+  }
 }
 
 // DeckArea.as:134–155 schedules count i+1 at 10 + i*20ms, without SPEED scaling.
@@ -123,14 +164,15 @@ function throwQuestCard(card, index, { signal, live, animate, wait }) {
   // BaseHand.getWipeACThread staggers the throw by the source slot before the deck-bound tween.
   const stagger = (index + 1) * 40;
   void wait(stagger * .7, signal).then(() => { if (live()) playQuestBattleEffect('deal', signal); });
-  return animate(card, [{ translate: '0 0' }, { translate: `${x}px ${y}px` }], moveMs, signal, stagger / 1.7, sweepEase);
+  return animate(card, [{ translate: '0 0', scale: card.style.scale || '1' },
+    { translate: `${x}px ${y}px`, scale: '1' }], moveMs, signal, stagger / 1.7, sweepEase);
 }
 
 export function createCoveredOpponentCards(hands, signal) {
   const { opponent: hand, opponentTable: table } = hands;
   const active = new Map();
-  const positionHand = index => [730 - index * 20, -6];
-  const positionTable = (index, count) => [378 + ((count - 1) / 2 - index) * 20, 127];
+  const positionHand = (index, count) => questHandCardPosition(index, count, true);
+  const positionTable = (index, count) => ({ x: 378 + ((count - 1) / 2 - index) * 20, y: 127, scale: 1 });
 
   function back() {
     const canvas = document.createElement('canvas');
@@ -140,22 +182,15 @@ export function createCoveredOpponentCards(hands, signal) {
     return canvas;
   }
 
-  function placeBacks(parent, cards, count, locate, previous, transfers, label) {
+  function placeBacks(parent, cards, count, locate, moving, transfers, label) {
     if (!Number.isSafeInteger(count) || count < 0) return;
     while (cards.length > count) cards.pop().remove();
     while (cards.length < count) cards.push(back());
     cards.forEach((node, index) => {
       if (parent.children[index] !== node) parent.insertBefore(node, parent.children[index] ?? null);
-      const from = previous?.get(node);
-      position(node, ...locate(index, count));
+      const flight = active.get(node);
+      const animation = placeCard(node, locate(index, count), signal, flight, moving);
       node.style.zIndex = parent === table ? String(count - index) : '';
-      if (!from) return;
-      active.get(node)?.cancel();
-      const to = node.getBoundingClientRect();
-      const dx = from.left - to.left;
-      const dy = from.top - to.top;
-      if (!dx && !dy) return;
-      const animation = displaced(node, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], signal);
       if (!animation) return;
       if (transfers.has(node)) node.dataset.coveredTransfer = parent === table ? 'to-table' : 'to-hand';
       active.set(node, animation);
@@ -183,11 +218,7 @@ export function createCoveredOpponentCards(hands, signal) {
         hand.dataset.count === String(handCards.length) && table.dataset.count === String(tableCards.length) &&
         handCards.length - handCount === toTable && toTable !== 0;
       const moves = new Set();
-      let previous;
       if (balanced) {
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          previous = new Map([...handCards, ...tableCards].map(node => [node, node.getBoundingClientRect()]));
-        }
         // FoeHand moves the first anonymous back on either transfer, regardless of the wire index.
         const [source, target] = toTable > 0 ? [handCards, tableCards] : [tableCards, handCards];
         for (const node of source.splice(0, Math.abs(toTable))) {
@@ -195,8 +226,8 @@ export function createCoveredOpponentCards(hands, signal) {
           moves.add(node);
         }
       }
-      placeBacks(hand, handCards, handCount, positionHand, previous, moves, count => `對手手牌 ${count} 張`);
-      placeBacks(table, tableCards, tableCount, positionTable, previous, moves, count => `對手已放置 ${count} 張牌`);
+      placeBacks(hand, handCards, handCount, positionHand, transfer, moves, count => `對手手牌 ${count} 張`);
+      placeBacks(table, tableCards, tableCount, positionTable, transfer, moves, count => `對手已放置 ${count} 張牌`);
       if (Number.isSafeInteger(tableCount)) delete table.dataset.locked;
       return handCards;
     },
@@ -405,14 +436,16 @@ export function createQuestBattleMove({
       if (rotated) paintCard(record, entry);
       else updateHint(node);
 
-      const spacing = zone === 'hand' ? Math.min(60, Math.max(.68 * 60, 560 / entries.length)) : 60;
-      const x = zone === 'hand' ? 202 + spacing * i : 380 + (i - (entries.length - 1) / 2) * spacing;
-      const y = zone === 'hand' ? 512 : 389;
-      const dx = Number.parseFloat(node.style.left) - x;
-      const dy = Number.parseFloat(node.style.top) - y;
       if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
-      position(node, x, y);
-      const flight = dx || dy ? displaced(node, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], signal) : undefined;
+      const target = zone === 'hand' ? questHandCardPosition(i, entries.length)
+        : { x: 380 + (i - (entries.length - 1) / 2) * 60, y: 389, scale: 1 };
+      const flight = placeCard(node, target, signal, record.flight);
+      if (flight) {
+        record.flight = flight;
+        void flight.finished.catch(() => {}).finally(() => {
+          if (record.flight === flight) record.flight = undefined;
+        });
+      }
       if (recoveryDrop) {
         record.placement = flight?.finished.catch(() => {});
         playQuestBattleEffect('deal', signal);
