@@ -183,6 +183,7 @@
 .quest-battle-passive-name-text { position: relative; top: -2px; pointer-events: none; }
 .quest-battle-passive-tooltip {
   position: absolute;
+  z-index: 1;
   left: 85px;
   width: max-content;
   box-sizing: border-box;
@@ -201,14 +202,13 @@
   right: 85px;
   padding-inline: 11.5px;
 }
-.quest-battle-passive-row[data-passive-state="on"] .quest-battle-passive-tooltip {
+.quest-battle-passive-tooltip[data-passive-state="on"] {
   color: #fff;
   border-color: #4ce1ff;
 }
 .quest-battle-passives:not([inert]) .quest-battle-passive-name:is(:hover, :focus-visible) + .quest-battle-passive-tooltip {
   visibility: visible;
 }
-.quest-battle-passive-row:has(.quest-battle-passive-name:is(:hover, :focus-visible)) { z-index: 1; }
 .quest-battle-character-inspect, .quest-battle-character-review { position: absolute; }
 .quest-battle-character-inspect, .quest-battle-character-review { transform-origin: 80px 120px; }
 .quest-battle-character-inspect :is(.quest-battle-character-review, .quest-battle-character-card) { inset: 0; }

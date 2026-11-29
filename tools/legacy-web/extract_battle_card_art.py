@@ -43,6 +43,7 @@ STANDS = {
     "1033": ("public/image/standchara/standmon012_02.swf", "63c711be1ef980383a840ab2ab6b4722ef22430dd435a9c11e9b1eac7b6a6331"),
     "1034": ("public/image/standchara/standmon011_00.swf", "e7461ee4e85f105e0dd55b40a27fc9ed123fcbaa195a907c1513070bc03c49e5"),
     "1050": ("public/image/standchara/standmon017_01.swf", "1c45b58505ec493aa092c29c84861d1104d14751da09f5e822a4d7ec4ba9b2c8"),
+    "40001": ("public/image/standchara/standmon3001_00.swf", "b351ce935a3745813e249bfc844b0c2b185c035d9c7dac83b5d290c5ee17015b"),
 }
 SHADOWLESS_STANDS = {"20020", "20011"}  # Both original shadow shapes are wholly transparent.
 FRAME = ("data/image/game/acframe.swf", "180d95f8ef1455a59c284dbe4a125ab4c1a2ad9e1eeb4e65e0a863d979663bd9")

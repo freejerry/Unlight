@@ -71,6 +71,8 @@ SOURCE_DIGESTS = {
     "unit_chara12": "7c67cb97b7e14dfac14d5f54039ce786d91ed4266b04dadcdb1c572485675496",
     "bg_btl00a": "d31ddf773955018d227b9bec7a9b3d40d566e111bde7eef10050792eed1b91b3",
     "bg_btl00a_far": "fc69665706cffedd9ca894d99dfde48a6db2cc0e6de40d4a2a123d54afb32170",
+    "bg_btl01a": "98436e85b7ecc4dbf55dad84d98f87c917dae46feba78b2bc3bb7904b059ec8b",
+    "bg_btl01a_book": "1e89b6afa03cb63cdd3556f39a0f03a5e38edce421b29930ba4fc77b85fe807c",
     "bg_btl00a_book": "34615ce7fe027f31b3ff7f858bcb677d457cc698a47fdf857c48dcc2728187ba",
     "bg_btl02a": "6efa988629c9288fecac1b529d6dba7c58c98a5062e9000bf0e9c6c9597fc927",
     "bg_btl03a": "2a46c9649848ac593073f801fd90bb5a8e3414b77c4e88bd38b90feb8fe25f12",
@@ -127,9 +129,10 @@ SOURCE_DIGESTS = {
     "standmon012_02_f": "de21836f609c798ec5990d44fc97277a9ba4292842d150cca9304ea083afa264",
     "standmon011_00_f": "b84a9dde353d2ecb9de6c5a78b9303d202510f2e247b3b28598e16cd33a03971",
     "standmon017_01_f": "dc179911a7c8218c1b5aa16d9646c29b3d7f647756b92783c2e3e7b162df687f",
+    "standmon3001_00_f": "f4ff56a4ea17b14d443135038872d26b6a39573974bafbffaa6deebd0f778c56",
 }
 BATTLE_SOURCE_DIRS = {
-    **dict.fromkeys(("bg_btl00a", "bg_btl00a_far", "bg_btl00a_book", "bg_btl02a", "bg_btl03a",
+    **dict.fromkeys(("bg_btl00a", "bg_btl00a_far", "bg_btl00a_book", "bg_btl01a", "bg_btl01a_book", "bg_btl02a", "bg_btl03a",
                      "bg_btl07a", "bg_btl11a", "bg_btl11a_book", "bg_btl12a", "bg_btl99a", "bg_btl99b"), "bg"),
     **dict.fromkeys(("base", "phase", "space", "range_ch", "time_base", "life_base", "card_base", "cardempty", "ok",
                      "chat_base", "skill_base", "avatar_ch", "arrow_move", "num_btl_p", "panel_change", "think",
@@ -148,7 +151,7 @@ MOVE_FACE_SOURCES = {
     "1124": "standmon050_00_f",
     "20007": "standmon044_00_f", "20020": "standmon099_00_f", "20011": "standmon100_00_f",
     "1033": "standmon012_02_f", "1034": "standmon011_00_f",
-    "1050": "standmon017_01_f",
+    "1050": "standmon017_01_f", "40001": "standmon3001_00_f",
 }
 # These progression cards reuse their original character's standing and move art.
 STAND_ALIASES = {"3": "1", "25": "21", "30": "21"}
@@ -898,13 +901,13 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
                        shapeIds=[far.original_id(placed)], bitmapIds=[far.binary_ids[bitmap_id]],
                        representation="unchanged SWF JPEG stream", sourceDepth=int(placed["depth"]))
 
-    def stage11_battle_layers():
-        far_art = battle_far_jpeg(movie("bg_btl11a"), "stage11-far")
-        near = movie("bg_btl11a_book")
+    def layered_battle_background(stage, near_names):
+        far_art = battle_far_jpeg(movie(f"bg_btl{stage}a"), f"stage{stage}-far")
+        near = movie(f"bg_btl{stage}a_book")
         _, placements = next(timeline(near.root))
         near_parts = [
-            add(near, f"stage11-{name}", [placed], "stage", art_set="battle", sourceDepth=int(placed["depth"]))
-            for name, placed in zip(("near-bottom", "near-foreground"), placements, strict=True)
+            add(near, f"stage{stage}-{name}", [placed], "stage", art_set="battle", sourceDepth=int(placed["depth"]))
+            for name, placed in zip(near_names, placements, strict=True)
         ]
         return [dict(far_art, depth=0), *(dict(part, depth=3) for part in near_parts)]
 
@@ -973,10 +976,11 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         return [dict(band, y=263, scroll={**band["scroll"], "direction": 1}), dict(backdrop, depth=0)]
 
     stage_extractors = {
+        "1": (lambda: layered_battle_background("01", ("near-foreground", "near-bottom")), "001"),
         "2": (stage2_battle_layers, "002"),
         "3": (stage3_battle_layers, "003"),
         "7": (lambda: [dict(battle_far_jpeg(movie("bg_btl07a"), "stage07-far"), depth=0)], "007"),
-        "11": (stage11_battle_layers, "000"),
+        "11": (lambda: layered_battle_background("11", ("near-bottom", "near-foreground")), "000"),
         "13": (stage13_battle_layers, "000"),
         # The throne land uses event 2, so DuelBGM falls back to its stage-0 track.
         "15": (lambda: throne_battle_layers("15", "bg_btl99a"), "000"),
@@ -1537,7 +1541,7 @@ if __name__ == "__main__":
     parser.add_argument("--swfdump", default="swfdump", help="Apache Flex SDK swfdump")
     parser.add_argument("--move-face", action="append", choices=MOVE_FACE_SOURCES,
                         help="refresh only this cut-in in an existing output (repeatable)")
-    parser.add_argument("--battle-stage", action="append", choices=("2", "3", "7", "11", "13", "15", "16"),
+    parser.add_argument("--battle-stage", action="append", choices=("1", "2", "3", "7", "11", "13", "15", "16"),
                         help="refresh only this battle stage in an existing output (repeatable)")
     parser.add_argument("--character-change", action="store_true",
                         help="refresh only the source character change scene artwork")

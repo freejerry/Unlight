@@ -1282,6 +1282,12 @@ function renderPassiveBadges(battle, art, definitions, signal) {
     caption.textContent = skill.caption.slice(0, skill.caption.indexOf('|'));
     caption.style.top = `${110 + offset}px`;
     label.setAttribute('aria-describedby', caption.id);
+    // Flash samples the bar state when the caption opens.
+    const prepareCaption = () => { caption.dataset.passiveState = row.dataset.passiveState; };
+    label.addEventListener('pointerenter', prepareCaption, { signal });
+    label.addEventListener('focus', () => {
+      if (label.matches(':focus-visible')) prepareCaption();
+    }, { signal });
     row.append(label, caption);
     root.append(row);
     return { row, image, skill, foe, offset };

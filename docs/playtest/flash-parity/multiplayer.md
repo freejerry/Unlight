@@ -29,6 +29,7 @@
 2. GameView 原版圖層含雙層背景、兩側 Avatar、開場角色與文字、手牌／桌面、HP、技能及狀態、位置和階段計時。開場動畫後解鎖操作，戰鬥隨服務推送進入補牌、移動／距離、攻防、擲骰、傷害、換人或倒下、下一回合。卡牌操作要保留索引、朝向、移除、時限和連續封包時正確播放順序。 [Game 畫面](../../../app/client/src/view/GameView.as#L224) · [遊戲開場時序](../../../app/client/src/view/GameView.as#L337) · [Ruby Duel 輸入](../../../app/server/src/controller/duel_controller.rb#L15) · [Ruby Duel 推送](../../../app/server/src/controller/duel_controller.rb#L446)
 3. 賽果只從伺服器結算。Game 有 EXP、GEM、牌組經驗、免費次數或耗 AP、階梯 BP、成就及高低猜牌候選等分支。猜高／低、取消及重擲的命令需跟回合與伺服器候選對照。結算動畫結束後停戰鬥曲、收 HUD／兩隊角色／牌桌，約 1.5 秒收場延遲後更新角色並回到配對畫面。從配對畫面返回普通大廳會清理 Match、Game、Chat、Watch 連線。 [Ruby Game 結算](../../../app/server/src/controller/game_controller.rb#L148) · [猜牌運算](../../../app/server/src/controller/duel_controller.rb#L1599) · [GameView 結算與返場](../../../app/client/src/view/GameView.as#L538)
 4. 正常 Duel 原碼未找到獨立的玩家「投降」按鈕或封包。可核對的是未開場、離線與中途退出。原版 Game 的 `do_logout` 依頻道政策選立即中止、短期限制入房。或在已開場、非 AI 且達回合門檻時由 AI 接續並按來源扣斷線者 AP。有可能在 AI 政策下因回合不足直接中止，階梯另記零回合斷線。觀眾退出及襲擊放棄個人持有項目是其他流程。 [Game 斷線政策](../../../app/server/src/controller/game_controller.rb#L320) · [Flash 戰鬥中止](../../../app/client/src/controller/DuelCtrl.as#L249) · [原版 GameView 觀眾退出](../../../app/client/src/view/GameView.as#L464)
+5. 對手武器被動以雙方實際牌組驗收。原版 Game 取用兩個角色的 `duel_deck`，裝備投影遮蔽對手候補欄位，換入該欄位時才接收新資料。待實跑兩位真人換角、戰場標籤與候補資料遮蔽。 [原版真人牌組](../../../app/server/src/controller/game_controller.rb#L48) · [候補裝備遮蔽](../../../app/server/src/rule/entrant.rb#L334) · [Quest 已驗的武器標籤](quest-pve.md#武器來源的戰場標籤)
 
 ### 旁觀
 

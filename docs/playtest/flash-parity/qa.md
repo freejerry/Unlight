@@ -266,6 +266,12 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case eased-condition \
 
 兩人牌組的換角可離線回放。將 `replay.mjs` 和 `stock-weapon-switch-wire.json` 放在同一目錄，執行 `node replay.mjs /path/to/Unlight`。回放載入新版 Quest 觀察器與原版 Ruby 對局封包，測到兩次角色確認和武器被動交接。 [換角回放程式](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/replay.mjs) · [原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/stock-weapon-switch-wire.json)
 
+### 重跑莉莉的兩個戰場被動
+
+兩包都由原版活動任務發放流程準備持有 Q20855 的隔離角色，原版 EX 種子 123，對局種子 2，古魯瓦爾多 #30 及莉莉 #40001 使用原始滿血。新版測試包解到前綴為 `/tmp/unlight-source-battle-q20855-passive.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。該腳本使用 `--case q20855-passive-rows --plan stock-plan.json`，驗證重疊區命中、實際出牌、兩組骰值和第 2 回合的兩列狀態。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native-fixture.tar.gz) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native/battle-numbered-wire.json)
+
+繁中 Flash 測試包解到前綴為 `/tmp/unlight-original-q20855-passive.` 的新目錄，建立 `allow-browser`，執行 `python3 -Bu run.py`。Flash 驗收兩種初始狀態及直接滑到重疊區的提示交接。原版 Ruby 的兩回合封包和觀察器回放另驗到第 3 回合狀態。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/original-fixture.tar.gz) · [原版操作紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/original/wire.json) · [原版對局封包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/source/stock-lily-passive-quest.json)
+
 ### 重跑格雷高爾的技能交換
 
 在隔離角色完成教學，以原版角色取得和牌組操作將格雷高爾 #635 放在 Deck 1 首位，保留原版事件牌。用 `quest_map_clear(5)` 開啟無名之丘，用搜尋種子 29 執行原版 `get_quest(6, 0)`。確認取得 Q82、AP 3。以 Deck 1 進首格，確認場地 3、毒蛙 #1008 及無預設傷勢。只在這個隔離角色的 `MultiDuel` 初始化前設戰鬥種子 32。

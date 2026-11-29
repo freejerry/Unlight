@@ -13550,6 +13550,79 @@
       "width": 760,
       "height": 680,
       "sha256": "caf8ad7a7d6e4dda353447b434fa90c5412180eb0d4d10a67471edefad312941"
+    },
+    "quest-battle-move-face-40001.png": {
+      "source": "public/image/standchara/standmon3001_00_f.swf",
+      "sourceSha256": "f4ff56a4ea17b14d443135038872d26b6a39573974bafbffaa6deebd0f778c56",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceInstance": "face",
+      "spriteId": 3,
+      "sourceLabel": "face_in",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 248,
+      "height": 80,
+      "sha256": "dba5c376a2e4ca1b99baab55fca91e9f90e8f0ac2fe7b4dd91a65dc98a3a488a"
+    },
+    "quest-battle-stage01-far.jpg": {
+      "source": "data/image/bg/bg_btl01a.swf",
+      "sourceSha256": "98436e85b7ecc4dbf55dad84d98f87c917dae46feba78b2bc3bb7904b059ec8b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "representation": "unchanged SWF JPEG stream",
+      "sourceDepth": 1,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 567,
+      "sha256": "2110da103f39bd20ccee1e2711cdac7680c0a53569d3b29f857b44faf16560a4"
+    },
+    "quest-battle-stage01-near-foreground.png": {
+      "source": "data/image/bg/bg_btl01a_book.swf",
+      "sourceSha256": "1e89b6afa03cb63cdd3556f39a0f03a5e38edce421b29930ba4fc77b85fe807c",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepth": 1,
+      "x": 0.0,
+      "y": 400.0,
+      "width": 760,
+      "height": 155,
+      "sha256": "7fe22ff4a0d21f3a6fd2f6450e127036bba072d3e53afa772bc6d7a9f3fa6c43"
+    },
+    "quest-battle-stage01-near-bottom.png": {
+      "source": "data/image/bg/bg_btl01a_book.swf",
+      "sourceSha256": "1e89b6afa03cb63cdd3556f39a0f03a5e38edce421b29930ba4fc77b85fe807c",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        3
+      ],
+      "bitmapIds": [],
+      "sourceDepth": 2,
+      "x": 0.0,
+      "y": 554.95,
+      "width": 760,
+      "height": 126,
+      "sha256": "af32d294bb1d150f02c485a7429f872a6ce45f33b64d953f5699888d2921e5d7"
     }
   },
   "searchThumbnails": {
@@ -15783,6 +15856,35 @@
           }
         ],
         "bgm": "/public/sound/bgm/bgm000.mp3"
+      },
+      "1": {
+        "layers": [
+          {
+            "file": "quest-battle-stage01-far.jpg",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 567,
+            "depth": 0
+          },
+          {
+            "file": "quest-battle-stage01-near-foreground.png",
+            "x": 0.0,
+            "y": 400.0,
+            "width": 760,
+            "height": 155,
+            "depth": 3
+          },
+          {
+            "file": "quest-battle-stage01-near-bottom.png",
+            "x": 0.0,
+            "y": 554.95,
+            "width": 760,
+            "height": 126,
+            "depth": 3
+          }
+        ],
+        "bgm": "/public/sound/bgm/bgm001.mp3"
       }
     },
     "common": [
@@ -20478,6 +20580,113 @@
           "20020": {
             "image": {
               "file": "quest-battle-move-face-20020.png",
+              "x": 0.0,
+              "y": 0.0,
+              "width": 248,
+              "height": 80
+            },
+            "pivot": [
+              380.0,
+              336.0
+            ],
+            "enter": [
+              {
+                "x": -627.95,
+                "y": -80.0
+              },
+              {
+                "x": -584.9,
+                "y": -80.0
+              },
+              {
+                "x": -546.0,
+                "y": -80.0
+              },
+              {
+                "x": -511.15,
+                "y": -80.0
+              },
+              {
+                "x": -480.4,
+                "y": -80.0
+              },
+              {
+                "x": -453.75,
+                "y": -80.0
+              },
+              {
+                "x": -431.25,
+                "y": -80.0
+              },
+              {
+                "x": -412.8,
+                "y": -80.0
+              },
+              {
+                "x": -398.45,
+                "y": -80.0
+              },
+              {
+                "x": -388.2,
+                "y": -80.0
+              },
+              {
+                "x": -382.05,
+                "y": -80.0
+              },
+              {
+                "x": -380.0,
+                "y": -80.0
+              }
+            ],
+            "exit": [
+              {
+                "x": -380.0,
+                "y": -80.0
+              },
+              {
+                "x": -407.55,
+                "y": -80.0
+              },
+              {
+                "x": -435.1,
+                "y": -80.0
+              },
+              {
+                "x": -462.65,
+                "y": -80.0
+              },
+              {
+                "x": -490.2,
+                "y": -80.0
+              },
+              {
+                "x": -517.75,
+                "y": -80.0
+              },
+              {
+                "x": -545.3,
+                "y": -80.0
+              },
+              {
+                "x": -572.85,
+                "y": -80.0
+              },
+              {
+                "x": -600.4,
+                "y": -80.0
+              },
+              {
+                "x": -627.95,
+                "y": -80.0
+              },
+              null
+            ],
+            "framesPerSecond": 40.8
+          },
+          "40001": {
+            "image": {
+              "file": "quest-battle-move-face-40001.png",
               "x": 0.0,
               "y": 0.0,
               "width": 248,

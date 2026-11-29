@@ -356,6 +356,20 @@ Q1 以原版合成及裝備流程為艾伯李斯特 Lv3 裝上「凱旋之棘」
 
 另用原版 Ruby 在同一場 Q1 切換兩次。開場古魯瓦爾多 #21 出戰，`SC92` 記錄第二欄候補 #3 的武器被動 #41。第 1 回合選換角，`SC72` 附帶 #3 的武器資料，第 2 回合切回 #21 時以空的武器欄更新畫面。新版回放確認武器標籤跟著畫面上的出戰欄變更，向原版送出的十筆操作內容逐位元相同。 [原版換角對局](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/stock-weapon-switch-wire.json) · [新版換角回放](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/replay.mjs)
 
+固定繁中服務共用的 1,614 筆原版 CPU 資料中，1,512 筆武器欄為 0，102 筆分流設定的武器欄為空。Quest 與襲擊的 CPU 牌組由這些資料建立。原版真人對戰以雙方角色的實際牌組進場，對手武器標籤在真人對戰列待驗。 [原版 CPU 資料](../../../app/server/data/csv/ja/CpuCardDatas.csv) · [Quest 隊伍](../../../app/server/src/controller/quest_controller.rb#L150) · [襲擊隊伍](../../../app/server/src/model/avatar.rb#L2160) · [真人隊伍](../../../app/server/src/controller/game_controller.rb#L48)
+
+#### 莉莉的兩個戰場被動
+
+Q20855「汙染街道」的首格「不幸的少女」是地形 20285、場地 1、對手莉莉 #40001。兩版準備一個持有原版活動任務的隔離角色，由原版 `Avatar#get_ex_quest(300)` 取得，種子 123。領取後為 5 AP，從持有任務開始關卡花費 1 AP。古魯瓦爾多 #30 和莉莉皆使用原始滿血，測試對局種子 2。 [原版任務](../../../app/server/data/csv/tcn/Quests.csv#L2343) · [原版活動任務發放](../../../app/server/src/model/avatar.rb#L2875) · [素材來源索引](../../../source-login/quest-art/sources.json)
+
+莉莉的原始排序是 #21「小公主」、#22「深紅的魔女」，對應戰場號碼 20、21。場地右側兩個名稱列從 y100、y116 開始，浮窗從 y110、y126 開始且右緣在 x675。移入兩列重疊的 y116 至 119 範圍時，下一列的名稱可接到滑鼠。原版僅把浮窗放到最前面，邊框及字色在滑入當下依啟用狀態決定。 [原版繁中順序](../../../app/server/data/csv/tcn/PassiveSkillInventories.csv#L135) · [Flash 浮窗與命中](../../../app/client/src/view/scene/game/PassiveSkillScene.as#L386)
+
+原版 Ruby 首回合在 9 HP 啟用「小公主」。實際防禦打出 #458，攻擊打出 #16、#26，骰傷使莉莉降至 4 HP。原版先送 `SC116(false,20)`，在下一回合開放前以 `SC115(false,21)` 啟用「深紅的魔女」。第二回合結束也送出停用，第三回合依當時血量再次啟用。新版封包回放已走到第三回合。回放的停留採預設方向，防禦送牌索引沿用 Flash 的 0。 [原版兩回合與停用封包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/source/stock-lily-passive-quest.json) · [新版回放](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/source/replay.mjs)
+
+固定繁中 Flash 在 9/9 HP 實拍兩列，從 `(723,109)` 滑到共用感應區 `(723,118)`，第一個浮窗依序收起，第二個出現。原版小公主啟用時為青框，深紅的魔女停用時為白框。滑入與滑離均未送出對局操作。本次 Ruffle 回放的裝置文字只顯示數字與拉丁字元。 [第一列原版實拍](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/original/05-original-lily-small-princess-on.png) · [第二列原版實拍](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/original/06-original-lily-crimson-witch-off-overlap.png) · [原版操作](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/original/wire.json)
+
+新版由持有任務進入原版第 1 場地。實拍森林背景、莉莉立繪和移動特寫，滑入重疊區可從第一列切到第二列。新版第一回合實際出牌，兩組攻防的骰面逐顆吻合原版種子 2。原始 5 點傷害使莉莉降到 4/9 HP，`SC116` 與 `SC115` 確認兩列交換狀態。第 2 回合 Move 已可操作，兩列仍維持原順序，浮窗可再次滑入閱讀繁中效果。 [重疊區對照，上方為 Flash](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/lily-overlap-original-and-native.png) · [小公主停用](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native/06-q20855-reversed-badge-21.png) · [深紅的魔女啟用](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native/06-q20855-reversed-badge-22.png) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native/battle-numbered-wire.json)
+
 ### 聖女玉座 Q973 的同欄變身
 
 「聖女玉座A」是地圖 36 的 9 AP 頭目任務。原版走 `1→4→7`，前兩格為地形 4204、場地 10，末格為地形 20253、場地 15。末格以同一欄的 #20020「炎之聖女」開場，原始資料為 40 HP、ATK 16、DEF 14。「創造主」在致死或第 18 回合可觸發變身，`SC112` 將當前欄位換成 #20011，HP 重設為 70。原版 `SC111` 播放「創造主」特寫，後續淡出玩家人偶並切至場地 16，沿用開場的 `bgm000.mp3`。 [Q973 任務](../../../app/server/data/csv/tcn/Quests.csv#L974) · [原版變身規則](../../../app/server/src/model/chara_card.rb#L1060) · [被動特寫與換景](../../../app/client/src/view/scene/game/PassiveSkillClip.as#L114) · [原版戰鬥選曲](../../../app/client/src/view/QuestView.as#L768)
