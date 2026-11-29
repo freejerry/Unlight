@@ -10,9 +10,10 @@ account = Player.first(name: ARGV.fetch(1))
 abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
 active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
-                   'equipped-character' => 1, 'slot-browse' => 1 }.fetch(mode)
+                   'equipped-character' => 1, 'slot-browse' => 1, 'slot-edit' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
-slot_browse = mode == 'slot-browse'
+slot_edit = mode == 'slot-edit'
+slot_browse = mode == 'slot-browse' || slot_edit
 equipped = mode == 'equipped-character' || slot_browse
 starting_gems = coin_trade || equipped ? 2_000 : 1_000
 
@@ -52,6 +53,10 @@ DB.transaction do
       abort 'Original Binder event grant failed' unless avatar.get_slot_card(SCT_EVENT, 9, false)
     end
   end
+  if slot_edit
+    abort 'Unexpected original white slot fixture' unless CharaCard[21].slot.zero? && CharaCard[1004].slot == 1 && EventCard[33].color == 1
+    abort 'Original Binder white event grant failed' unless avatar.get_slot_card(SCT_EVENT, 33, false)
+  end
   if coin_trade
     # Complete the original one-time weapon achievement before the purchase under test.
     abort 'Original weapon primer grant failed' unless avatar.get_slot_card(SCT_WEAPON, 2)
@@ -79,6 +84,7 @@ DB.transaction do
   if slot_browse
     binder_slots = decks[0].chara_card_slot_inventories.map { |row| [row.kind, row.card_id, row.deck_position, row.card_position] }
     expected_slots = [[SCT_WEAPON, 2, 0, 0]] * 2 + [[SCT_EVENT, 9, 0, 0]] * 2
+    expected_slots << [SCT_EVENT, 33, 0, 0] if slot_edit
     abort 'Unexpected Binder slots' unless binder_slots.sort == expected_slots.sort
     abort 'Expected no equipped slots in Deck 2' unless decks[2].chara_card_slot_inventories.empty?
   end

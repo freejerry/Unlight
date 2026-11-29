@@ -72,6 +72,14 @@ const friendWarnings = {
   66: '已達到最大封鎖人數',
 };
 
+const deckSlotWarnings = {
+  11: '牌組裡沒有合適顏色的空格',
+  12: '這個人物無法裝備此卡片',
+  13: '以超過此卡在牌組中所能放的數量',
+  14: '已裝備',
+  15: '牌組裡沒有角色卡',
+};
+
 let currentAttempt = null;
 let alertReturnFocus = null;
 let activeSession = null;
@@ -491,6 +499,11 @@ async function openLobbyScene(session, name) {
       session, signal, onBack,
       onMonsterFirst(focus) {
         showScopedAlert('lobby-deck-monster-first', '警告', '怪物卡無法放置於牌組第一張。', focus, signal, 'lobby-message');
+      },
+      onDeckSlotRejected({ code, focus }) {
+        if (Number.isInteger(code) && Object.hasOwn(deckSlotWarnings, code)) {
+          showScopedAlert('lobby-deck-slot-rejected', '警告', deckSlotWarnings[code], focus, signal, 'lobby-message');
+        }
       },
       onPurchaseSuccess({ message, focus }) {
         showScopedAlert('lobby-shop-purchase-success', '訊息', message, focus, signal, 'lobby-message');

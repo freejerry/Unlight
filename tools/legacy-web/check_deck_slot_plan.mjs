@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { applyDeckSlotMoves, orderFlashDeckSlots, planDeckSlotEdit } from '../../web-client/session.js';
+
+const deck = {
+  index: 1, status: 0,
+  cards: [{ cardId: 21, position: 0 }, { cardId: 1004, position: 1 }, { cardId: 31, position: 2 }],
+};
+const characters = new Map([
+  [21, { slot: 0 }], [1004, { slot: 1 }], [31, { slot: 0 }], [22, { slot: 3 }],
+]);
+const definitions = new Map([
+  [0, new Map([1, 2, 208].map(id => [id, { weaponType: 0, restriction: '' }]))],
+  [2, new Map([[1, { color: 0 }], [9, { color: 0 }], [17, { color: 0 }], [33, { color: 1 }]])],
+]);
+
+function slot(inventoryId, kind, cardId, deckIndex, deckPosition = 0, cardPosition = 0) {
+  return Object.freeze({ inventoryId, kind, cardId, deckIndex, deckPosition, cardPosition, combined: false });
+}
+
+// Authenticated inventory order from the slot-edit fixture, Binder before Deck 1.
+const slots = Object.freeze([
+  slot(15311, 0, 2, 0), slot(15312, 2, 9, 0), slot(15313, 0, 2, 0), slot(15314, 2, 9, 0), slot(15315, 2, 33, 0),
+  slot(15306, 0, 208, 1), slot(15307, 2, 1, 1), slot(15308, 2, 17, 1, 1, 1), slot(15309, 0, 1, 1, 2), slot(15310, 2, 9, 1, 2),
+]);
+
+function plan(inventory, inventoryId, kind, deckPosition, direction) {
+  return planDeckSlotEdit(deck, inventory, { inventoryId, kind, deckPosition, direction, binderCardId: 22 },
+    characters, definitions.get(kind));
+}
+
+const position = ({ inventoryId, deckIndex, deckPosition, cardPosition }) => [inventoryId, deckIndex, deckPosition, cardPosition];
+
+test('matches the original numeric sort for duplicate Binder weapons', () => {
+  const weapons = slots.filter(row => row.kind === 0);
+  assert.deepEqual(orderFlashDeckSlots(weapons).map(row => row.inventoryId), [15309, 15313, 15311, 15306]);
+  assert.deepEqual(weapons.map(row => row.inventoryId), [15311, 15313, 15306, 15309]);
+});
+
+test('rejects an occupied weapon slot and an event with no matching color', () => {
+  assert.equal(plan(slots, 15313, 0, 0, 'equip'), null);
+  assert.equal(plan(slots, 15315, 2, 0, 'equip'), null);
+});
+
+test('plans and applies the six writes observed from the original Flash client', () => {
+  const edits = [
+    { input: [15306, 0, 0, 'unequip'], expected: [[15306, 0, 0, 2]] },
+    { input: [15313, 0, 0, 'equip'], expected: [[15313, 1, 0, 0]] },
+    { input: [15315, 2, 1, 'equip'], expected: [[15315, 1, 1, 0]] },
+    { input: [15312, 2, 0, 'equip'], expected: [[15312, 1, 0, 1]] },
+    { input: [15308, 2, 1, 'unequip'], expected: [[15314, 0, 0, 1], [15308, 0, 0, 2]] },
+  ];
+  let inventory = slots;
+  for (const { input, expected } of edits) {
+    const moves = plan(inventory, ...input);
+    assert.ok(moves, `Expected a move for inventory ${input[0]}`);
+    assert.deepEqual(moves.map(({ after }) => position(after)), expected);
+    const before = inventory;
+    inventory = applyDeckSlotMoves(inventory, moves);
+    for (const { before: source, after } of moves) {
+      assert.equal(before.find(row => row.inventoryId === source.inventoryId), source);
+      assert.deepEqual(inventory.find(row => row.inventoryId === after.inventoryId), after);
+    }
+  }
+  assert.deepEqual(inventory.map(position), [
+    [15311, 0, 0, 0], [15312, 1, 0, 1], [15313, 1, 0, 0], [15314, 0, 0, 1], [15315, 1, 1, 0],
+    [15306, 0, 0, 2], [15307, 1, 0, 0], [15308, 0, 0, 2], [15309, 1, 2, 0], [15310, 1, 2, 0],
+  ]);
+  assert.equal(inventory[0], slots[0]);
+  assert.deepEqual(position(slots[7]), [15308, 1, 1, 1]);
+});

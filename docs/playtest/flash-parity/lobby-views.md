@@ -75,7 +75,7 @@
 
 | 場景 | 已驗收 | 待接通與校正 | 畫面 |
 | --- | --- | --- | --- |
-| 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的三張牌換位、怪物首位警告，以及武器與事件卡分頁的實體卡和詳情。牌組草稿在 Back 儲存。 | 裝備分頁的裝卸寫入、其他裝備類型的換位、移除最後一張角色卡、成長及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [武器與事件卡分頁](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md) |
+| 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的三張牌換位、怪物首位警告，以及普通武器與事件卡的瀏覽、裝卸和重開。牌組草稿在 Back 儲存。 | 同卡反覆移動後的批次存檔順序、其他裝備類型的換位和裝卸、移除最後一張角色卡、成長及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [武器與事件卡分頁](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md) · [裝卸對照](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md) |
 | 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。已驗 Gems 道具、事件卡與普通角色卡，以及普通武器卡的混合幣種購買、數量確認、取消、入庫及餘額不足。 | 其餘卡片和外觀交易、EX 幣交易、試穿、付費商店、Premium 分頁及共用速查的操作。 | [新版人物卡確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/28-native-shop-character-confirm-two.png) · [新版武器確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-reorder-coin/22-native-shop-coin-confirm.png) |
 | 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。 | 購票和共用速查操作。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [新版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/15-native-darkroom-gold-complete.png) |
 
@@ -108,6 +108,13 @@
 - **牌組分頁。** 武器和事件卡各自顯示實際登入庫存、分類與排序、卡冊可用數／總數、已附掛的實體位置和卡片詳情。固定帳號中武器 #2 顯示 2/2，事件卡 #9 顯示 2/3；可用數為零的組比照原版淡出。武器使用原版牌面位置，事件卡使用每角色三欄兩列的卡槽和原版色標。切到空白第二副時保留卡冊，返回首副恢復原裝備列。 [原版武器配置](../../../app/client/src/view/scene/edit/WeaponCardDeckClip.as#L117) · [原版事件卡配置](../../../app/client/src/view/scene/edit/EventCardDeckClip.as#L143) · [兩版畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md)
 - **資料來源。** App 從 Data `SC6` 或 Lobby `SC4` 使用附掛位置、實體 ID 和可用的合成旗標。武器與事件卡分頁的名稱、說明、顏色、條件和卡面名來自原版目錄。合成武器依實體 ID 保留獨立顯示，個別合成數值仍待移植。這批瀏覽未送出裝卸或選定牌組的寫入。 [原版庫存與新目錄](../../../tools/legacy-web/serve.py) · [固定帳號](qa.md#驗證購買銅抽與牌組儲存)
 - **商店數量欄。** 人物卡確認窗的收合數量欄仍為舞台 `(415,280)`、35×18，套用明朝字形、灰底和原版暗紅焦點外框。鍵盤選到 2 會更新預計餘額，按 No 收回確認窗並將焦點交回購買鍵。展開選單及確認窗字重仍有差異。 [原版與新版焦點](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md)
+
+### 武器與事件卡裝卸
+
+- 卡冊與牌組沿用原版拖放區域。拖曳卡片保持原尺寸、抓取偏移和 50% 透明度，超出有效區域以 200 ms 正弦緩出回位。正式大廳固定測例先試武器拖入已佔用格，以及白卡拖入無白槽角色。兩次都回位，按 Back 前存檔無變動。 [卡冊拖放](../../../app/client/src/view/scene/edit/BinderArea.as) · [牌組拖放](../../../app/client/src/view/scene/edit/BaseDeckClip.as) · [固定帳號](qa.md#驗證購買銅抽與牌組儲存)
+- 武器與事件卡分頁只顯示牌組總成本。角色、怪物和其他角色卡分頁才顯示單張角色成本與修正。 [原版分頁切換](../../../app/client/src/view/scene/edit/DeckArea.as#L810)
+- 固定測例的 Flash 裝卸在 Back 依序送出兩筆武器與四筆事件卡 `CS6`。同編號武器依原版數字排序選到第二張實體卡。卸下事件 #17 時，卡冊原有事件 #9 依角色槽位重排，先寫回 #9，再寫入 #17。新版逐筆確認同一條 Lobby 連線的 `SC68` 和 Pong 才返回，重開核對實體及欄位。 [牌組寫入順序](../../../app/client/src/model/DeckEditor.as#L232) · [事件槽位](../../../app/client/src/model/EventCardDeck.as) · [原版數字排序](https://github.com/ruffle-rs/ruffle/blob/v0.8.0/core/src/avm2/globals/array.rs#L788) · [兩版原服畫面及封包](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md)
+- 明確 `SC11` 以繁中原文、原警告框和音效顯示。新版依回覆更新該張實體卡，並在部分拒絕時保留牌組畫面供玩家檢查。警告窗已做回覆重播驗收。 [原版警告入口](../../../app/client/src/controller/LobbyCtrl.as) · [新版警告](../../../source-login/login.js)
 
 ## 序號、好友、紀錄
 

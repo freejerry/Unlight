@@ -94,6 +94,7 @@
 .lobby-deck-slot-parent, .lobby-deck-event-slot { position: absolute; pointer-events: none; }
 .lobby-deck-slot-case { opacity: .5; }
 .lobby-deck-card[data-draggable-card="true"] { touch-action: none; }
+.lobby-deck-slot-card[data-grabbed="true"] { opacity: .5; }
 .lobby-deck-card[data-dragged="true"] { opacity: 0; }
 .lobby-deck-drag-ghost {
   position: absolute;
@@ -124,6 +125,30 @@
   text-align: center;
   text-shadow: 0 0 2px #000;
   pointer-events: none;
+}
+
+:is(.lobby-deck-slot-card, .lobby-deck-drag-ghost[data-slot-kind]) > .lobby-deck-card-copies {
+  isolation: isolate;
+  width: 56px;
+  height: 20px;
+  background: none;
+  color: #000;
+  font: 14px/20px 'Bradley Gratis', serif;
+  letter-spacing: 2px;
+  text-shadow: 0 0 2px #fff, 0 0 1px #fff;
+}
+
+/* data/image/edit/cardstock.swf shape 1, positioned by CardStock.as. */
+:is(.lobby-deck-slot-card, .lobby-deck-drag-ghost[data-slot-kind]) > .lobby-deck-card-copies::before {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 5.36px;
+  width: 45.36px;
+  height: 16px;
+  border-radius: 2.16px 0 0 2.16px / 2px 0 0 2px;
+  background: #ffffff80;
+  content: '';
 }
 
 .lobby-deck-select {
@@ -178,6 +203,7 @@
 }
 #lobby-deck-total { top: 600px; left: 412px; width: 150px; height: 32px; padding-top: 5px; text-align: right; }
 .lobby-deck-member-cost { position: absolute; text-align: center; }
+#lobby-deck-view:is([data-category="weapon"], [data-category="event"]) .lobby-deck-member-cost { display: none; }
 .lobby-deck-member-cost small { font-size: 16px; }
 .lobby-deck-member-cost[data-correction="5"] { color: #dfbc27; }
 .lobby-deck-member-cost[data-correction="10"] { color: #ba0000; }

@@ -760,6 +760,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 武器與事件卡分頁及商店數量欄使用種子 `slot-browse` 搭配 `--case slot-browse`。沿用 `equipped-character` 的五件附掛，另在卡冊加入武器 #2 與事件卡 #9 各兩張。牌組測例核對已裝備與卡冊中的實體卡、詳情、數量、切到空牌組及返回。商店測例將人物卡 #11 的數量切至 2，檢查收合視圖及焦點後按 No。兩段皆對照操作前後的原版 Ruby 存檔。`--case deck-slot-browse` 或 `--case shop-character-focus` 可分別執行。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
 
+武器與事件卡裝卸使用種子 `slot-edit` 搭配 `--case slot-edit`。在 `slot-browse` 的庫存加一張白色事件卡 #33。先試掛到已有武器的首位，以及把白卡拖到無白槽的首位。合法草稿依序把武器 #208 放回卡冊、將 #2 裝到首位、把白卡 #33 裝到中央角色、把無色事件 #9 裝到首位並卸下中央事件 #17。新版在 Back 時逐筆暫緩真 `SC68`，放行後讀資料庫並重新開啟牌組。也可用 `node --test tools/legacy-web/check_deck_slot_plan.mjs` 在隔離環境驗證排序、拒絕及六筆位置。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [單元測試](../../../tools/legacy-web/check_deck_slot_plan.mjs)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

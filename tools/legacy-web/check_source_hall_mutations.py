@@ -894,7 +894,9 @@ def check_deck_slot_browse(page, stage, args, read):
             ]
             assert stage_box(stage, card) == expected, (card_id, stage_box(stage, card), expected)
 
-        free_card = binder.locator(f'[data-card-id="{binder_id}"][data-slot-inventory-id="{copies[0]}"]')
+        # The authored numeric sort promotes the second Weapon #2 in this stock roster.
+        representative = copies[1] if kind == 0 else copies[0]
+        free_card = binder.locator(f'[data-card-id="{binder_id}"][data-slot-inventory-id="{representative}"]')
         expect(free_card).to_have_attribute("data-free-copies", "2")
         expect(free_card.locator(".lobby-deck-card-copies")).to_have_text(f"2/{total}")
         check_face(free_card)
@@ -929,6 +931,119 @@ def check_deck_slot_browse(page, stage, args, read):
     return {"tabs": evidence, "unmodified": trace}
 
 
+def check_deck_slot_edit(page, stage, args, read):
+    before = read()
+    equipped_roster(before)
+
+    def slot_rows(location, kind, definition):
+        return [row for row in before["slots"] if (row[0], row[2], row[3]) == (location, kind, definition)]
+
+    reserve_weapon, weapon = slot_rows("Binder", 0, 2)
+    event, reserve_event = slot_rows("Binder", 2, 9)
+    (white_event,) = slot_rows("Binder", 2, 33)
+    (old_weapon,) = slot_rows("Deck 1", 0, 208)
+    (old_event,) = slot_rows("Deck 1", 2, 17)
+    assert old_weapon[4:] == (0, 0) and old_event[4:] == (1, 1)
+
+    checkpoint = wire(page)
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    expect(deck).to_have_attribute("data-slot-browse", "ready", timeout=TIMEOUT)
+    expect(deck).to_have_attribute("data-deck-index", "1")
+    binder = deck.locator("#lobby-deck-binder")
+    party = deck.locator("#lobby-deck-party .lobby-deck-main-case")
+    member_cost = deck.locator(".lobby-deck-member-cost").first
+    weapon_tab = deck.locator("#lobby-deck-tab-weapon")
+    event_tab = deck.locator("#lobby-deck-tab-event")
+
+    def card(area, row):
+        return area.locator(f'[data-slot-inventory-id="{row[1]}"]')
+
+    def equipped(row, seat, position):
+        current = card(party, row)
+        expect(current).to_have_attribute("data-deck-position", str(seat))
+        expect(current).to_have_attribute("data-card-position", str(position))
+        return current
+
+    def expect_draft_only():
+        expect(deck).to_have_attribute("data-edit-state", "draft")
+        assert wire_since(page, checkpoint) == {"sent": [], "replies": []}
+        assert read() == before
+
+    expect(member_cost).to_be_visible()
+    weapon_tab.click()
+    expect(member_cost).not_to_be_visible()
+    incoming_weapon = binder.locator('[data-slot-kind="0"][data-card-id="2"]')
+    expect(incoming_weapon).to_have_attribute("data-slot-inventory-id", str(weapon[1]))
+    expect(incoming_weapon).to_have_attribute("data-draggable-card", "true")
+    equipped(old_weapon, 0, 0)
+    for x, y in ((710, 140), (180, 540)):
+        drag(page, stage, incoming_weapon, x, y)
+        expect(incoming_weapon).to_be_visible()
+        expect(incoming_weapon).to_have_css("opacity", "1")
+        expect(card(party, weapon)).to_have_count(0)
+        expect(deck).not_to_have_attribute("data-edit-state", "draft")
+        assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
+
+    drag(page, stage, card(party, old_weapon), 270, 180)
+    expect_draft_only()
+    expect(card(binder, old_weapon)).to_be_visible()
+    expect(card(party, old_weapon)).to_have_count(0)
+    expect(incoming_weapon).to_have_attribute("data-slot-inventory-id", str(weapon[1]))
+    drag(page, stage, incoming_weapon, 180, 540)
+    expect_draft_only()
+    equipped(weapon, 0, 0)
+    expect(card(binder, reserve_weapon).locator(".lobby-deck-card-copies")).to_have_text("1/2")
+    capture(stage, args.screens, "41-native-deck-weapon-edit-draft.png", animations="allow")
+
+    event_tab.click()
+    expect(member_cost).not_to_be_visible()
+    incoming_white = card(binder, white_event)
+    expect(incoming_white).to_have_attribute("data-draggable-card", "true")
+    drag(page, stage, incoming_white, 180, 540)
+    expect(incoming_white).to_be_visible()
+    expect(incoming_white).to_have_css("opacity", "1")
+    expect(card(party, white_event)).to_have_count(0)
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
+    drag(page, stage, incoming_white, 270, 540)
+    equipped(white_event, 1, 0)
+    equipped(old_event, 1, 1)
+    expect_draft_only()
+    drag(page, stage, card(binder, event), 180, 540)
+    equipped(event, 0, 1)
+    expect(card(binder, reserve_event).locator(".lobby-deck-card-copies")).to_have_text("1/3")
+    expect_draft_only()
+    drag(page, stage, card(party, old_event), 270, 180)
+    expect(card(party, old_event)).to_have_count(0)
+    expect(card(binder, old_event)).to_be_visible()
+    expect_draft_only()
+    capture(stage, args.screens, "42-native-deck-event-edit-draft.png", animations="allow")
+
+    moves = ((old_weapon, 0, 0, 2), (weapon, 1, 0, 0), (white_event, 1, 1, 0), (event, 1, 0, 1),
+             (reserve_event, 0, 0, 1), (old_event, 0, 0, 2))
+    commands = [packet(6, "bIbbb", row[2], row[1], index, seat, position) for row, index, seat, position in moves]
+    held = []
+    trace = save_deck_edit(page, stage, deck, commands, card(party, event), on_held=lambda: held.append(read()))
+    expected_slots = {row[1]: row for row in before["slots"]}
+    for (row, index, seat, position), state in zip(moves, held, strict=True):
+        expected_slots[row[1]] = ("Binder" if index == 0 else "Deck 1", *row[1:4], seat, position)
+        assert set(state["slots"]) == set(expected_slots.values()) and state == dict(before, slots=state["slots"]), state
+    assert read() == held[-1]
+
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    weapon_tab.click()
+    equipped(weapon, 0, 0)
+    expect(card(binder, old_weapon)).to_be_visible()
+    capture(stage, args.screens, "43-native-deck-weapon-edit-saved.png", animations="allow")
+    event_tab.click()
+    equipped(white_event, 1, 0)
+    equipped(event, 0, 1)
+    expect(card(binder, old_event)).to_be_visible()
+    capture(stage, args.screens, "44-native-deck-event-edit-saved.png", animations="allow")
+    close_hall(stage, "deck", deck)
+    assert read() == held[-1]
+    return {"save": trace, "before": before["slots"], "after": held[-1]["slots"]}
+
+
 def check_mutations(page, args):
     ((player_id, flags),) = player(args.database, args.user)
     (profile,) = avatar(args.database, player_id)
@@ -939,7 +1054,7 @@ def check_mutations(page, args):
     seeded = read()
     starting_gems = 2000 if args.case in ("reorder-coin", "deck-reorder", "shop-coin", "equipped-character",
                                          "deck-equipped", "deck-monster-first", "shop-character", "slot-browse",
-                                         "deck-slot-browse", "shop-character-focus") else 1000
+                                         "deck-slot-browse", "shop-character-focus", "slot-edit") else 1000
     assert seeded["currency"] == [(starting_gems, 1)] and not seeded["draws"], "Use a fresh mutation fixture"
     assert not any(state == 1 for _, state in seeded["payments"]), "Use a fixture without an undelivered payment"
     origin = f"http://127.0.0.1:{args.port}"
@@ -955,6 +1070,7 @@ def check_mutations(page, args):
         "deck-remove": check_deck_remove, "deck-reorder": check_deck_reorder, "shop-coin": check_shop_coin,
         "deck-equipped": check_deck_equipped, "deck-monster-first": check_deck_monster_first, "shop-character": check_shop_character,
         "deck-slot-browse": check_deck_slot_browse, "shop-character-focus": check_shop_character_focus,
+        "slot-edit": check_deck_slot_edit,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -984,7 +1100,7 @@ def main():
                                           "shop-event", "darkroom-tiers", "darkroom-short", "deck-remove",
                                           "reorder-coin", "shop-coin", "deck-reorder", "equipped-character",
                                           "deck-equipped", "deck-monster-first", "shop-character", "slot-browse",
-                                          "deck-slot-browse", "shop-character-focus"), default="all",
+                                          "deck-slot-browse", "shop-character-focus", "slot-edit"), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)

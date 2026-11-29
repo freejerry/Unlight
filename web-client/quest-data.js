@@ -191,6 +191,41 @@ function integerList(csv, signed = false) {
   return list;
 }
 
+// Array.sortOn(NUMERIC) in AVMPlus and Ruffle 0.8.0 uses midpoint partitioning,
+// so equal positions or definitions cannot use JavaScript's stable sort.
+export function flashNumericSort(rows, by) {
+  const sorted = rows.slice();
+  const swap = (a, b) => { [sorted[a], sorted[b]] = [sorted[b], sorted[a]]; };
+  function sort(start, end) {
+    while (end - start > 3) {
+      swap(start, start + Math.floor((end - start) / 2));
+      const pivot = by(sorted[start]);
+      let left = start;
+      let right = end;
+      for (;;) {
+        do { left += 1; } while (left < end && by(sorted[left]) <= pivot);
+        do { right -= 1; } while (right > start && by(sorted[right]) >= pivot);
+        if (right < left) break;
+        swap(left, right);
+      }
+      swap(start, right);
+      // Recurse into the smaller partition to bound call depth for large profiles.
+      if (right - start < end - left) {
+        sort(start, right);
+        start = left;
+      } else {
+        sort(left, end);
+        end = right;
+      }
+    }
+    for (let i = start + 1; i < end; i += 1) {
+      for (let j = i; j > start && by(sorted[j - 1]) > by(sorted[j]); j -= 1) swap(j - 1, j);
+    }
+  }
+  sort(0, sorted.length);
+  return sorted;
+}
+
 function readPhysicalParts({ partCount, partInventoryIds, partIds, partUsage }) {
   if (!Number.isInteger(partCount) || partCount < 0 || [partInventoryIds, partIds, partUsage].includes(undefined)) {
     return null;
@@ -287,14 +322,16 @@ function readOwnedSlots(values) {
   const vectors = [values.slotInventoryIds, values.slotCardIds, values.slotKinds,
     values.slotDeckIndices, values.slotDeckPositions, values.slotCardPositions];
   if (!Number.isInteger(slotCount) || slotCount < 0 || vectors.includes(undefined)) return null;
-  const [inventoryIds, cardIds, kinds, deckIndices, deckPositions, cardPositions] = vectors.map(csv => integerList(csv));
+  const [inventoryIds, cardIds, kinds, deckIndices, deckPositions] = vectors.slice(0, -1).map(csv => integerList(csv));
+  const cardPositions = integerList(values.slotCardPositions, true);
   if ([inventoryIds, cardIds, kinds, deckIndices, deckPositions, cardPositions].some(list => list.length !== slotCount)
       || new Set(inventoryIds).size !== slotCount
       || [inventoryIds, cardIds].some(list => list.some(id => id < 1 || id > MAX_INT32))
       || kinds.some(kind => kind > 2)
       || deckIndices.some(index => !Number.isInteger(deckCount) || index >= deckCount)
       || deckPositions.some((position, i) => position > (deckIndices[i] === 0 ? MAX_INT32 : ROSTER_SLOT_COUNT - 1))
-      || cardPositions.some(position => position > MAX_INT32)) return null;
+      || cardPositions.some((position, i) => position > MAX_INT32
+        || position < (kinds[i] === 2 && deckIndices[i] === 0 ? -1 : 0))) return null;
   const combined = values.slotCombined?.split(',');
   const hasCombined = combined?.length === slotCount && combined.every(flag => flag === 'true' || flag === 'false');
   return Object.freeze(inventoryIds.map((inventoryId, i) => {
@@ -326,8 +363,10 @@ function ownedDeckCollection(values) {
   if (!lists || lists.statuses[1] > MAX_INT32) return null;
   const cards = ownedDeckCards(lists, 1);
   if (!cards) return null;
-  const binder = lists.inventoryIds.flatMap((inventoryId, i) => lists.indices[i] === 0
-    ? [Object.freeze({ inventoryId, cardId: lists.ids[i] })] : []);
+  // Flash initializes CharaCardDeck (including the Binder) in saved position order.
+  const binder = flashNumericSort(lists.indices.map((_, i) => i), i => lists.positions[i])
+    .filter(i => lists.indices[i] === 0)
+    .map(i => Object.freeze({ inventoryId: lists.inventoryIds[i], cardId: lists.ids[i] }));
   return Object.freeze({
     binder: Object.freeze(binder),
     deck: Object.freeze({ index: 1, name: lists.names[1], status: lists.statuses[1], cards }),
