@@ -4520,6 +4520,11 @@
     "card_ev_500.swf": {
       "file": "card_ev_500.png",
       "frame": 1
+    },
+    "card_ev_000.swf": {
+      "file": "card_ev_000.png",
+      "columns": 4,
+      "frameCount": 10
     }
   },
   "actionControls": {
@@ -6377,6 +6382,12 @@
       "sha256": "98d376333333feab0fff0ceda3e770818b64893dfdc9283eb497f045762c7cb3",
       "sourceInstance": "up",
       "sourceShape": 2
+    },
+    "card_ev_000.png": {
+      "source": "public/image/card_event/card_ev_000.swf",
+      "sourceSha256": "349927f4d53b095081adb2f96f5175d224e9c2081262bd47daeacfaea08053a4",
+      "sha256": "ddd29629f2bb83a5684fdd3e8bebc83e4ac48b61f53f7ed72b74a43c3a9f3eef",
+      "sourceFrames": 10
     }
   },
   "characterReverse": {

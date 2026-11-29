@@ -127,6 +127,7 @@ export const QUEST_ROSTER_HP_REPLIES = Object.freeze([
 const CARD_ROTATE_REPLIES = [63, 64];
 const CARD_REMOVE_REPLIES = [84, 85, 86];
 export const QUEST_SPECIAL_DEAL_REPLY = 87;
+export const QUEST_CHANCE_DEAL_REPLY = 102;
 const CARD_STEAL_REPLY = 89;
 const CARD_DEAL_REPLIES = [QUEST_SPECIAL_DEAL_REPLY, 88, CARD_STEAL_REPLY, 90];
 export const QUEST_HAND_EFFECT_REPLIES = Object.freeze([...CARD_ROTATE_REPLIES, ...CARD_REMOVE_REPLIES, ...CARD_DEAL_REPLIES]);
@@ -666,14 +667,24 @@ export function readQuestRefillReply(reply) {
 
 export function readQuestSpecialDealReply(reply, { includePlayer = false } = {}) {
   if (reply.command !== QUEST_SPECIAL_DEAL_REPLY) throw new Error('Unexpected quest special deal reply.');
+  const deal = readQuestDeal(reply);
+  return includePlayer ? deal : { cards: deal.cards, opponentDrawCount: deal.opponentDrawCount };
+}
+
+export function readQuestChanceDealReply(reply) {
+  if (reply.command !== QUEST_CHANCE_DEAL_REPLY) throw new Error('Unexpected quest chance deal reply.');
+  return readQuestDeal(reply);
+}
+
+function readQuestDeal(reply) {
   const player = readDuelBoolean(reply);
   const cards = readRefillCards(reply);
   const count = reply.int();
   reply.done();
   if (count < 0 || count > REFILL_ORIENTATION_BITS || (player ? cards.length !== count : cards.length !== 0)) {
-    throw new Error('Invalid quest special deal reply.');
+    throw new Error('Invalid quest deal reply.');
   }
-  return { cards, opponentDrawCount: player ? 0 : count, ...(includePlayer ? { player } : {}) };
+  return { player, cards, opponentDrawCount: player ? 0 : count };
 }
 
 export function readQuestMovePhaseReply(reply) {

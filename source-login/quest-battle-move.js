@@ -243,6 +243,7 @@ export function createQuestBattleMove({
   const cards = new Map();
   const buttons = new Map();
   const discardAnimations = new Set();
+  const cardUseAnimations = new Map();
   let discardLayer;
   const removalSequence = { discards: 0, uses: 0 };
   let definitions = new Map();
@@ -259,6 +260,7 @@ export function createQuestBattleMove({
   let exchangeKey;
   let combatRole;
   let moveEnabled = true;
+  let dealState;
   let combatDone;
 
   function live() { return !signal.aborted && isCurrent(); }
@@ -291,7 +293,8 @@ export function createQuestBattleMove({
   }
 
   async function send(kind, value, origin) {
-    if (!canSend()) return;
+    const cardAction = kind === 'add' || kind === 'remove' || kind === 'rotate';
+    if (!canSend() || (dealState && cardAction)) return;
     const operation = (combat ? {
       rotate: 'rotateBattleCard', add: 'addBattleCard', remove: 'removeBattleCard', commit: 'commitBattle',
     } : {
@@ -299,7 +302,8 @@ export function createQuestBattleMove({
       remove: 'removeMoveCard', commit: 'commitMove',
     })[kind];
     if (typeof scene[operation] !== 'function') return;
-    const recoveryDrop = kind === 'add' && cards.get(value)?.entry.recovery;
+    const entry = cards.get(value)?.entry;
+    const eventDrop = kind === 'add' && (entry?.recovery || entry?.chance);
     const previous = document.activeElement === origin && origin?.matches(':focus-visible');
     localAction = kind;
     if (kind === 'add' || kind === 'remove') pauseClicks(250);
@@ -316,7 +320,7 @@ export function createQuestBattleMove({
         pauseClicks(150);
         playQuestBattleEffect('rotate', signal);
       }
-      else if ((kind === 'add' || kind === 'remove') && !recoveryDrop) playQuestBattleEffect('deal', signal);
+      else if ((kind === 'add' || kind === 'remove') && !eventDrop) playQuestBattleEffect('deal', signal);
       if (previous && kind === 'direction') {
         status.value = directions.find(([, , direction]) => direction === value)?.[1] ?? '';
         const alternative = [...buttons.values()].find(button => !button.hidden && !button.disabled);
@@ -427,7 +431,7 @@ export function createQuestBattleMove({
       if (!record) return;
       const { node, primary } = record;
       const rotated = record.entry.up !== entry.up;
-      const recoveryDrop = zone === 'table' && record.zone === 'hand' && entry.recovery;
+      const eventDrop = zone === 'table' && record.zone === 'hand' && (entry.recovery || entry.chance);
       record.entry = entry;
       record.zone = zone;
       node.dataset.zone = combat && zone === 'table' ? 'combat' : zone;
@@ -446,7 +450,7 @@ export function createQuestBattleMove({
           if (record.flight === flight) record.flight = undefined;
         });
       }
-      if (recoveryDrop) {
+      if (eventDrop) {
         record.placement = flight?.finished.catch(() => {});
         playQuestBattleEffect('deal', signal);
       }
@@ -475,9 +479,9 @@ export function createQuestBattleMove({
       combatDone.setAttribute('aria-disabled', String(!combat || !enabled));
     }
     for (const { node, primary, rotate, entry } of cards.values()) {
-      const allowed = enabled && entry.playable;
+      const allowed = enabled && !dealState && entry.playable;
       node.dataset.playable = String(entry.playable);
-      primary.tabIndex = active && entry.playable ? 0 : -1;
+      primary.tabIndex = active && !dealState && entry.playable ? 0 : -1;
       rotate.tabIndex = primary.tabIndex;
       primary.setAttribute('aria-disabled', String(!allowed));
       rotate.setAttribute('aria-disabled', String(!allowed));
@@ -496,6 +500,14 @@ export function createQuestBattleMove({
       if (!card) continue;
       const { node, primary, rotate } = card;
       const from = used ? hands.playerTable : hands.player;
+      if (used && receipt.kind === 'chance' && node.parentNode === hands.player) {
+        // A single presentation update can contain both the confirmed placement and use.
+        const placed = Array.from(from.children).flatMap(child => {
+          const entry = cards.get(Number(child.dataset.cardId))?.entry;
+          return entry ? [entry] : [];
+        });
+        syncZone(from, [...placed, card.entry], 'table');
+      }
       const index = Array.from(from.children).indexOf(node);
       if (index === -1) continue;
       if (!discardLayer) {
@@ -523,8 +535,10 @@ export function createQuestBattleMove({
       const removal = Promise.resolve(throwCard).finally(() => {
         node.remove();
         discardAnimations.delete(removal);
+        if (used) cardUseAnimations.delete(sequence);
       });
       discardAnimations.add(removal);
+      if (used) cardUseAnimations.set(sequence, removal);
     }
   }
 
@@ -536,7 +550,8 @@ export function createQuestBattleMove({
     const entries = result.hand;
     const table = combat ? result.exchange?.battleTable : result.moveTable;
     const currentMove = moveEnabled && (result.ready?.turn ?? turn) === turn && ['move', 'committing', 'settling'].includes(result.phase);
-    if (drawn && Array.isArray(entries) && Array.isArray(table) && (combat ? combatTurn() && !result.exchange.cards : currentMove)) {
+    if (drawn && dealState !== 'dealing' && Array.isArray(entries) && Array.isArray(table)
+        && (combat ? combatTurn() && !result.exchange.cards : currentMove)) {
       const signature = [combat ? result.exchange.phase : '', ...entries.map(({ id, up }) => `${id}:${up}`), '/',
         ...table.map(({ id, up }) => `${id}:${up}`)].join(',');
       if (compactSignature !== signature) {
@@ -584,7 +599,9 @@ export function createQuestBattleMove({
     update,
     installCardArt,
     cardPlacement(id) { return cards.get(id)?.placement; },
+    cardUseSettled(sequence) { return cardUseAnimations.get(sequence); },
     discardsSettled() { return Promise.all([...discardAnimations]); },
+    setDealState(state) { dealState = state; },
     beginCombat(key = snapshot?.exchange?.key ?? `${snapshot?.exchange?.turn}:${snapshot?.exchange?.index}`) {
       if (!live() || (combat && key === exchangeKey)) return;
       combat = true;

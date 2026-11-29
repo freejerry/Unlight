@@ -111,13 +111,13 @@ def observe_battle_receipts(page, origin):
       export function readReply(body) {
         const reply = read(body);
         const trace = window.qaQuestWire?.receiving;
-        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,84,85,87,92,107,108,109,110,111,112,115,116,120].includes(reply.command)) return reply;
+        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,84,85,87,92,102,107,108,109,110,111,112,115,116,120].includes(reply.command)) return reply;
         captured.add(body);
         const audit = read(body);
         const values = reply.command === 40 && body.byteLength === 7 ? [audit.byte(), audit.byte(), audit.byte()]
           : [107,108].includes(reply.command) && body.byteLength === 6 ? [audit.int()]
           : [83,84,85,110,111,112,115,116].includes(reply.command) && body.byteLength === 7 ? [audit.byte(), audit.int()]
-          : reply.command === 87 && body.byteLength >= 15 ? [audit.byte(), audit.string(4096, true), audit.uint(), audit.int()]
+          : [87,102].includes(reply.command) && body.byteLength >= 15 ? [audit.byte(), audit.string(4096, true), audit.uint(), audit.int()]
           : reply.command === 92 && body.byteLength >= 11 ? [audit.byte(), audit.string(4096, true), audit.string(4096, true)]
           : reply.command === 109 && body.byteLength === 19 ? [audit.byte(), audit.int(), audit.int(), audit.int(), audit.int()]
           : reply.command === 120 && body.byteLength >= 15 ? [audit.byte(), audit.int(), audit.int(), audit.string(4096, true)]
@@ -1615,6 +1615,197 @@ def check_event_heal(page, stage, battle, directory, source):
     next_attack = snapshot(page, stage, directory, '10-event-heal-original-damage-and-next-attack')
     return {'receipt': receipt, 'consumed': consumed, 'placed': placed, 'earlyHeal': early_heal, 'beforeOk': before_ok,
             'comparison': comparison, 'damage': damage, 'dice': dice, 'nextAttack': next_attack, 'motion': motion, 'use': use}
+
+
+def observe_chance_draw(page, card_ids):
+    page.evaluate("""ids => {
+      const stage = document.getElementById('quest-map-battle');
+      const wanted = new Set(ids);
+      const evidence = window.qaChanceDraw = {cards: {}, stock: [], finished: false};
+      function frame() {
+        if (!stage.isConnected || evidence.finished) return;
+        const at = performance.now();
+        const origin = stage.getBoundingClientRect();
+        const count = Number(stage.querySelector('#quest-battle-deck-stock').dataset.count);
+        if (Number.isInteger(count) && count !== evidence.stock.at(-1)?.count) evidence.stock.push({at, count});
+        for (const card of stage.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card')) {
+          const id = Number(card.dataset.cardId);
+          if (!wanted.has(id)) continue;
+          const box = card.getBoundingClientRect();
+          const x = Math.round(box.x + box.width / 2 - origin.x);
+          const y = Math.round(box.y + box.height / 2 - origin.y);
+          const opacity = Number(getComputedStyle(card).opacity);
+          const track = evidence.cards[id] ??= [];
+          const last = track.at(-1);
+          if (last?.x !== x || last?.y !== y || last?.opacity !== opacity) track.push({at, x, y, opacity});
+        }
+        requestAnimationFrame(frame);
+      }
+      frame();
+    }""", card_ids)
+
+
+def check_event_chance(page, stage, battle, directory, source, chance, opening):
+    turn, physical = chance['turn'], chance['physicalId']
+    assert turn == 1 and physical == 925, chance
+    assert (source['slot'], source['landId'], source['stage'], source['enemy']) == (1, 201, 11, 201), source
+    assert source['hp'] == source['afterHp'] == [[10], [1]], source
+    expected_packets = chance['transport']
+    assert [row['opcode'] for row in expected_packets] == [61, 84, 102], expected_packets
+    player, ids, mask, amount = chance['draw']['fields']
+    new_ids = [int(card) for card in ids.split(',')]
+    assert player and amount == len(new_ids) == 5 and len(set(new_ids)) == amount, chance['draw']
+    draws = [[card, bool(mask & (1 << index)), 'action'] for index, card in enumerate(new_ids)]
+    initial = opening['hand']
+    remaining = [row for row in initial if row[0] != physical]
+    opened = [*remaining, *draws]
+    assert initial == [*remaining, [physical, True, 'event']] and not {row[0] for row in remaining}.intersection(new_ids)
+    assert opened == [[row['id'], row['up'], 'event' if row['event'] else 'action']
+                     for row in chance['draw']['duelSnapshot'][0]['hand']]
+    opening_action = next(row['fields'] for row in source['replies'] if row['opcode'] == 44)
+    original_stock = opening['deckStart'][0] - len(remaining) - opening_action[2]
+    assert original_stock == 42
+    initial_foe = chance['draw']['duelSnapshot'][1]['handSize']
+
+    cards = battle.locator(f'{HAND} .quest-battle-hand-card')
+    chance_card = battle.locator(f'{HAND} [data-card-id="{physical}"]')
+    own_table = battle.locator('#quest-battle-player-table')
+    placed = own_table.locator(f'[data-card-id="{physical}"]')
+    spent = battle.locator(f'#quest-battle-hand-discards [data-card-id="{physical}"]')
+    foe_hand, foe_table = (battle.locator(selector) for selector in ('#quest-battle-opponent-hand', TABLE))
+    stock = battle.locator('#quest-battle-deck-stock')
+    stock_label = battle.locator('#quest-battle-deck-count')
+    health = battle.locator('#quest-battle-player-hp')
+    move_done = battle.locator('button[data-move-command="done"]')
+
+    def check_stock(count):
+        expect(stock).to_have_attribute('data-count', str(count))
+        expect(stock_label).to_have_text(str(count))
+
+    def check_hidden_foe():
+        qa.check_opponent_backs(page, initial_foe, since=ready_at)
+        expect_covered(foe_hand)
+        expect_covered(foe_table)
+
+    def check_same_card(locator, index):
+        assert locator.evaluate('(card, index) => card === window.qaChanceOpening[index]', index)
+
+    def check_no_draw():
+        qa.check_dealt_cards(cards, remaining)
+        check_stock(original_stock)
+        assert not page.evaluate('Object.keys(window.qaChanceDraw.cards).length')
+        expect(health).to_have_text('10/10')
+        expect(battle).to_have_attribute('data-phase', 'move')
+        check_hidden_foe()
+
+    (direction,) = [row['fields'][0] for row in source['commands'] if row['opcode'] == 23]
+    select_battle_movement(page, battle, direction, [])
+    before = qa.read_movement_trace(page)
+    ready_at = max(index for index, row in enumerate(before['replies']) if row[0] == 46) + 1
+    placement = next(row['fields'] for row in source['commands'] if row['opcode'] == 24)
+    _, hand_index, up = placement
+    assert placement == [physical, len(remaining), True]
+    cards.evaluate_all('nodes => { window.qaChanceOpening = nodes; }')
+    observe_event_card_use(page)
+    observe_chance_draw(page, new_ids)
+    primary = chance_card.locator('.quest-battle-card-primary')
+    expect(primary).to_be_enabled()
+    qa.hold_movement_reply(page, 24, lambda: primary.click(position={'x': 27, 'y': 18}), before=[84])
+    try:
+        assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 84
+        expect(chance_card).to_have_count(0)
+        expect(placed).to_be_visible()
+        expect(placed).to_have_attribute('data-up', str(up).lower())
+        check_same_card(placed, hand_index)
+        assert page.evaluate('window.qaEventCardUse') == {'cards': [], 'sounds': []}
+        check_no_draw()
+        before_use = snapshot(page, stage, directory, '07-chance-placed-before-original-sc84')
+    finally:
+        defer_battle_frames(page, 102)
+
+    try:
+        page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 102', timeout=qa.TIMEOUT)
+        expect(placed).to_have_count(0)
+        expect(spent).to_have_count(0, timeout=qa.TIMEOUT)
+        page.wait_for_function('() => window.qaEventCardUse.sounds.some(cue => cue.played)', timeout=qa.TIMEOUT)
+        use = page.evaluate('window.qaEventCardUse')
+        assert len(use['sounds']) == len(use['cards']) == 1 and use['cards'][0]['card'] == physical and use['cards'][0]['inert'], use
+        check_no_draw()
+        trace = qa.read_movement_trace(page)
+        assert not any(row[0] == 102 for row in trace['battleAudit'])
+        assert [row[:2] for row in trace['battleAudit'][len(before['battleAudit']):] if row[0] in (84, 102)] == [[84, 7]]
+        before_draw = snapshot(page, stage, directory, '08-chance-consumed-before-original-sc102')
+    finally:
+        release_battle_frames(page)
+
+    expect(cards).to_have_count(len(opened), timeout=qa.TIMEOUT)
+    qa.check_dealt_cards(cards, opened)
+    fan = check_hand_fan(page, 'player', len(opened))
+    check_stock(original_stock - amount)
+    check_hidden_foe()
+    assert cards.evaluate_all('(cards, count) => cards.slice(0, count).every((card, index) => card === window.qaChanceOpening[index])', len(remaining))
+    expect(move_done).to_be_enabled()
+    motion = page.evaluate('() => { window.qaChanceDraw.finished = true; return window.qaChanceDraw; }')
+    trace = qa.read_movement_trace(page)
+    assert [row for row in trace['movement'][len(before['movement']):] if row[0] == 24] == [[24, *placement]]
+    (added,) = [row for row in trace['replies'][len(before['replies']):] if row[:3] == [61, 8, 1]]
+    assert added == [61, 8, *expected_packets[0]['fields']], added
+    audit = [row for row in trace['battleAudit'][len(before['battleAudit']):] if row[0] in (84, 102)]
+    assert [row[:-1] for row in audit] == [[row['opcode'], len(row['bodyHex']) // 2, *row['fields']] for row in expected_packets[1:]], audit
+    assert [row['count'] for row in motion['stock']] == list(range(original_stock, original_stock - amount - 1, -1)), motion['stock']
+    assert audit[0][-1] <= min(use['cards'][0]['at'], use['sounds'][0]['at']) < audit[1][-1], (audit, use)
+    for card in new_ids:
+        track = motion['cards'][str(card)]
+        assert audit[1][-1] <= track[0]['at'] and track[-1]['y'] == 512, track
+        assert any(frame['x'] < 150 and frame['y'] < 230 for frame in track), track
+        assert any(0 < frame['opacity'] and frame['y'] < 360 for frame in track), track
+    delivered = snapshot(page, stage, directory, '09-chance-five-cards-after-deck-flights')
+
+    # Pick the actual new card whose lower face is a movement point, and exercise the same retained peer.
+    definitions = qa.action_card_definitions()
+    (rotated_id, face, kind), *_ = [item for item in draws if item[1] and definitions[item[0]]['b_type'] == '4']
+    index = opened.index([rotated_id, face, kind])
+    row = battle.locator(f'{HAND} [data-card-id="{rotated_id}"]')
+    tabled = own_table.locator(f'[data-card-id="{rotated_id}"]')
+    row.evaluate('node => { window.qaChancePlayed = node; }')
+    rotate = row.locator('.quest-battle-card-rotate')
+    expect(rotate).to_be_enabled()
+    rotate.press('Enter')
+    expect(row).to_have_attribute('data-up', 'false')
+    expect(row).to_have_attribute('data-face-type', '4')
+    row.locator('.quest-battle-card-primary').click(position={'x': 26, 'y': 16})
+    expect(tabled).to_have_attribute('data-up', 'false')
+    expect(row).to_have_count(0)
+    assert tabled.evaluate('node => node === window.qaChancePlayed')
+    playable = snapshot(page, stage, directory, '10-chance-drawn-movement-card-placed')
+    tabled.locator('.quest-battle-card-primary').click(position={'x': 26, 'y': 16})
+    expect(row).to_have_attribute('data-up', 'false')
+    expect(tabled).to_have_count(0)
+    assert row.evaluate('node => node === window.qaChancePlayed')
+    expect(rotate).to_be_enabled()
+    rotate.press('Enter')
+    expect(row).to_have_attribute('data-up', 'true')
+    qa.check_dealt_cards(cards, [*(entry for entry in opened if entry[0] != rotated_id), [rotated_id, face, kind]])
+    check_stock(original_stock - amount)
+    check_hidden_foe()
+    expect(health).to_have_text('10/10')
+    expect(move_done).to_be_enabled()
+    expect(chance_card).to_have_count(0)
+    expect(spent).to_have_count(0)
+    final = qa.read_movement_trace(page)
+    writes = [[32, rotated_id, 0, index, 0], [24, rotated_id, index, 0], [25, rotated_id, 0],
+              [32, rotated_id, 0, len(opened) - 1, 1]]
+    receipts = [[63, 10, 1, 0, index, rotated_id, 0], [61, 8, 1, index, rotated_id], [62, 8, 1, 0, rotated_id],
+                [63, 10, 1, 0, len(opened) - 1, rotated_id, 1]]
+    assert final['movement'][len(trace['movement']):] == writes, final['movement']
+    assert [row for row in final['replies'][len(trace['replies']):] if row[0] in (61, 62, 63) and row[2] == 1] == receipts
+    actions = [row[0] for row in final['sent'][len(before['sent']):] if row[0] >= 22]
+    assert actions == [24, 32, 24, 25, 32], actions
+    assert [row for row in final['battleAudit'] if row[0] == 102] == [audit[1]]
+    assert page.evaluate('window.qaEventCardUse') == use
+    return {'placed': before_use, 'consumed': before_draw, 'delivered': delivered, 'deckFlight': motion,
+            'hand': opened, 'fan': fan, 'use': use, 'replies': [added, *audit],
+            'playedDrawnCard': {'frame': playable, 'writes': writes, 'replies': receipts}}
 
 
 def check_enemy_first(page, stage, battle, directory, defense):
@@ -3168,6 +3359,7 @@ def check_foe_inspection_during_final_roll(page, stage, battle, directory):
     tabs = battle.locator('#quest-battle-opponent-tabs')
     trigger = tabs.locator('#quest-battle-opponent-trigger')
     character = tabs.locator('#quest-battle-opponent-character')
+    stage.evaluate("stage => stage.scrollIntoView({block:'start', inline:'start', behavior:'instant'})")
     bounds = battle.bounding_box()
     page.mouse.move(bounds['x'] + 380, bounds['y'] + 40)
     page.wait_for_function("""() => {
@@ -3178,10 +3370,16 @@ def check_foe_inspection_during_final_roll(page, stage, battle, directory):
         && window.qaQuestWire.sockets.at(-1).replies.some(([command]) => command === 41);
     }""", timeout=qa.TIMEOUT)
     sent = sent_quest_actions(page)
-    point = [bounds['x'] + 110, bounds['y'] + 17]
-    hit = page.evaluate('([x, y]) => document.elementFromPoint(x, y)?.id', point)
-    assert hit == 'quest-battle-opponent-trigger', hit
-    page.mouse.move(*point)
+    contact = battle.evaluate("""battle => {
+      const {x, y} = battle.getBoundingClientRect();
+      const point = [x + 110, y + 17];
+      const hit = document.elementFromPoint(...point);
+      const tab = battle.querySelector('#quest-battle-opponent-trigger');
+      return {point, target: hit?.closest('[data-opponent-trigger]')?.id, hit: hit?.outerHTML.slice(0, 240),
+        disabled: tab?.disabled, area: tab?.getBoundingClientRect().toJSON(), scrollY};
+    }""")
+    assert contact.get('target') == 'quest-battle-opponent-trigger', contact
+    page.mouse.move(*contact['point'])
     expect(trigger).to_have_attribute('aria-expanded', 'true')
     expect(character).to_have_attribute('data-card-id', '1001')
     expect(character).to_have_css('opacity', '1')
@@ -3191,7 +3389,7 @@ def check_foe_inspection_during_final_roll(page, stage, battle, directory):
     expect(tabs).to_have_js_property('inert', True, timeout=qa.TIMEOUT)
     expect(trigger).to_have_attribute('aria-expanded', 'false')
     expect(tabs).to_be_hidden(timeout=qa.TIMEOUT)
-    return {'stagePoint': [110, 17], 'hit': hit, 'duringFinalRoll': final_roll, 'retiredWithBattle': True}
+    return {'stagePoint': [110, 17], 'hit': contact['target'], 'duringFinalRoll': final_roll, 'retiredWithBattle': True}
 
 
 def check_foe_knockout(page, stage, battle, directory, plan):
@@ -4979,6 +5177,29 @@ def check_battle(page, args, plan):
             assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
             assert not errors, errors
             return
+        if args.case == 'event-chance':
+            (source,) = plan['battles']
+            equipment = plan['equipment']
+            assert (equipment['eventDefinition'], equipment['firstPhysicalAction'], equipment['eventNo']) == (36, 925, 5), equipment
+            slots = qa.query(args.database, """
+                SELECT s.card_id, s.deck_position, s.card_position
+                FROM chara_card_slot_inventories s JOIN chara_card_decks d ON d.id = s.chara_card_deck_id
+                WHERE d.avatar_id = ? AND d.name = 'Deck 1' AND s.kind = 2
+            """, avatar_id)
+            assert slots == [(equipment['eventDefinition'], equipment['partyPosition'], equipment['cardPosition'])], slots
+            (encounter,) = [p for p in qa.read_movement_trace(page)['replies'] if p[0] == 37]
+            assert list(quest[6:]) == source['playerDamage'] == [0, 0, 0], quest
+            assert encounter[2:] == [-1, 'CPU', str(player_card), '1004', 11, 0, 0, 0, 0, 0, 0], encounter
+            evidence.update(equipment=equipment, encounter=encounter)
+            evidence['eventChance'] = check_event_chance(page, stage, battle, args.screens, source, plan['chance'], evidence['2-and-6'])
+            trace = qa.read_movement_trace(page)
+            assert trace['actions'] == [[13, quest[0], 1], [16, quest[0], 1, 1]], trace['actions']
+            assert trace['readySends'] == [['settled', 'complete']]
+            assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
+            assert qa.quest_deck(args.database, avatar_id) == [entry[:3] + (1,) for entry in deck]
+            assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
+            assert not errors, errors
+            return
         if args.case == 'event-heal':
             (source,) = plan['battles']
             damage = source['playerDamage']
@@ -5263,6 +5484,9 @@ def check_battle(page, args, plan):
         if args.case == 'event-heal' and 'eventHeal' not in evidence:
             evidence['eventHealMotion'] = page.evaluate('window.qaBattleHeal')
             evidence['eventUseMotion'] = page.evaluate('window.qaEventCardUse')
+        if args.case == 'event-chance' and 'eventChance' not in evidence:
+            evidence['chanceDrawMotion'] = page.evaluate('window.qaChanceDraw')
+            evidence['eventUseMotion'] = page.evaluate('window.qaEventCardUse')
         (args.screens / 'battle-numbered-wire.json').write_text(json.dumps(evidence, indent=2) + '\n')
 
 
@@ -5274,7 +5498,7 @@ def main():
     parser.add_argument('--password-file', type=Path, required=True)
     parser.add_argument('--screens', required=True, type=Path)
     parser.add_argument('--chromium', default='/usr/bin/chromium')
-    parser.add_argument('--case', choices=('presentation', 'move-heal', 'combat-heal', 'event-heal', 'skill', 'counter-guard', 'eased-condition',
+    parser.add_argument('--case', choices=('presentation', 'move-heal', 'combat-heal', 'event-heal', 'event-chance', 'skill', 'counter-guard', 'eased-condition',
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover',
                                           'catalog-opponent-hover', 'multi-opponent-hover',
@@ -5288,7 +5512,7 @@ def main():
     parser.add_argument('--reverse-before', type=Path, help='Matching native frame before the reverse typography change')
     parser.add_argument('--reverse-golden-524', type=Path, help='Optional 780×680 Flash frame with Q970 feat 524 selected')
     args = parser.parse_args()
-    if (args.case in ('skill', 'combat-heal', 'event-heal', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
+    if (args.case in ('skill', 'combat-heal', 'event-heal', 'event-chance', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
                       'q817-post-dice', 'q819-feat496', 'q973-transform', 'q973-turn18-transform',
                       'q20855-passive-rows', 'q1-mixed-passive-rows', 'q1-multirow-hand')) != (args.plan is not None):
         parser.error('This case requires an original --plan' if args.plan is None else 'This case does not take an original --plan')
@@ -5342,7 +5566,10 @@ def main():
         }
     elif args.plan:
         plan = json.loads(args.plan.read_text())
-        if args.case == 'event-heal':
+        if args.case == 'event-chance':
+            assert plan['quest'] == 1 and plan['decks'] == {'player': [3], 'opponents': [[1004]]}, args.plan
+            plan = {**plan, 'questId': 1, 'cardId': 3}
+        elif args.case == 'event-heal':
             (player_card,) = plan['decks']['player']
             assert plan['quest'] == 1 and player_card in (21, 24), args.plan
             assert plan['decks']['opponents'] == [[1004]], args.plan

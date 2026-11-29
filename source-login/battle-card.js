@@ -207,14 +207,17 @@ export async function renderActionCard(canvas, card, {
     if (!back) {
       if (card.image) {
         const metadata = index.eventValues?.[card.image];
-        if (!metadata || metadata.frame !== valueFrame(card.upper.value)) return false;
-        event = loadImage(metadata.file);
+        const frame = valueFrame(card.upper.value);
+        if (!metadata || (metadata.columns ? frame > metadata.frameCount : metadata.frame !== frame)) return false;
+        event = loadImage(metadata.file).then(image => ({
+          image, frame: metadata.columns ? frame : 1, columns: metadata.columns ?? 1,
+        }));
       } else {
         upper = loadSide(card.upper, index.actionValues);
         lower = loadSide(card.lower, index.actionValues);
       }
     }
-    const [background, top, bottom, eventImage] = await Promise.all([loadImage(base.file), upper, lower, event]);
+    const [background, top, bottom, eventFace] = await Promise.all([loadImage(base.file), upper, lower, event]);
     if (signal?.aborted || pending.get(canvas) !== request) return false;
     canvas.width = base.width;
     canvas.height = base.height;
@@ -226,7 +229,7 @@ export async function renderActionCard(canvas, card, {
       context.rotate(Math.PI);
     }
     context.drawImage(background, 0, 0);
-    if (eventImage) context.drawImage(eventImage, 0, 0);
+    if (eventFace) paintSide(context, eventFace);
     else if (!back) {
       paintSide(context, top);
       context.translate(canvas.width, canvas.height);

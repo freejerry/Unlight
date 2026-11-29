@@ -336,6 +336,16 @@ Q1 以古魯瓦爾多 Lv3 #23、起始傷勢 2、對局種子 4 測試「血之�
 
 新版以相同牌組、種子和實際 Ruby 回覆跑過防禦、移動及滿血三個情況。防禦的置牌及移動的 `SC61` 均先呈現牌片入桌，接著才依 `SC77` 更新至 8/9 HP。`SC84` 播放一次 `ulse11`，牌片離桌後 OK 仍可按。滿血版本本次只有 `SC65 → SC84`，畫面維持 9/9，沒有回血粒子。三場均確認後續擲骰及 2 點傷害，防禦和移動場降至 6/9，滿血場降至 7/9。Flash 在確認防禦前會展示已鎖定的敵方攻擊牌，新版依雙方確認規則保持牌背。 [防禦確認前兩版](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/defense-heal-before-ok-original-and-native.png) · [移動階段回血](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-move/07-event-heal-before-original-sc84-and-sc55.png) · [滿血消耗封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-full/battle-numbered-wire.json)
 
+### 機會卡與移動階段追加抽牌
+
+原版「機會卡」以 `SC61` 確認放置，以 `SC84` 確認消耗，再用 `SC102` 回覆實際抽到的牌及方向。敵方的 `SC102` 只有張數。Flash 先以 `ulse11` 播放事件牌使用音，再清掉該張牌。接著沿用一般行動牌的牌庫飛行、逐張扣牌及 `ulse06`。追加牌沿用目前回合和手牌排列。 [Ruby 抽牌與消耗](../../../app/server/src/model/action_card.rb#L514) · [Ruby 兩側回覆](../../../app/server/src/controller/duel_controller.rb#L1281) · [Flash 追加牌](../../../app/client/src/model/Duel.as#L499) · [Flash 發牌動畫](../../../app/client/src/view/scene/game/DuelTable.as#L288)
+
+Q1 以艾伯李斯特 Lv3 #3 和 Deck 1 的白色槽裝備事件卡 #36「機會卡5」。原版搜尋種子 0，對局種子 3，雙方滿血。`SC45` 發出實體卡 #925。首回合在 Move 放置 #925，原版 Ruby 依序確認 `SC61 → SC84 → SC102`，抽入正向的 #25、#34、#44、#15、#31。手牌由六張減為五張，再增為十張，原有五張保留原順序。事件卡使用原版 `card_ev_000.swf` 的第 5 幀，依牌面值選用封裝的原始畫格。 [素材來源索引](../../../source-login/battle-card-art/index.json)
+
+固定繁中 Flash 實跑同一場 Q1，用同一張牌抽到五張，牌庫顯示 37。按移動 OK 後接到原服 `SC48`，確認近距離及蝙蝠先攻。新版另驗在原服 `SC84` 到達後等候 `SC102` 時，牌庫維持 42，牌片消耗一次。放行後每張牌都從牌庫飛出，逐張扣到 37。新抽的 #25 可翻轉、放上桌、收回和還原方向。 [原版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/original/05-original-chance-five-new-cards.png) · [新版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/native/09-chance-five-cards-after-deck-flights.png) · [兩版實跑封包與重跑方式](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/README.md)
+
+Q20018 以原版 Ruby 模型實跑敵方羊角獸的機會卡。敵方 `SC61(false,0,0)` 確認匿名放置，`SC84(false,930)` 確認消耗，`SC102(false,"",0,5)` 追加五張匿名牌背。新版離線驗證追加時保留其他桌牌。敵方實機的用牌卡面、攻防階段的機會卡、技能在移動或攻防間追加的 `SC87`，以及敵方 35 張換列的實戰待驗。 [原版 Q20018 封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/source/q20018-foe-chance.json)
+
 ### 戰場被動狀態標籤
 
 原版以當前出戰角色的被動技能建立戰場名稱列。第一列的劍形底圖基準為左側 `(0,110)` 與右側 `(760,110)`，右側底圖水平翻轉。名稱相對舞台在 `(20,100)` 或 `(610,100)` 的 130×20 區域，下一列向下 16 px。兩側各自依 500 ms sine-out 逐列淡入，換角和結束時同時淡出。新版沿用原版 `skill_passive.swf` 的啟用、停用畫格及繁中名稱字型。 [Flash 排版與狀態](../../../app/client/src/view/scene/game/PassiveSkillScene.as#L149) · [素材索引](../../../source-login/battle-card-art/index.json)

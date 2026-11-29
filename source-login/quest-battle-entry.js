@@ -899,27 +899,30 @@ function refanHand(cards, count, opponent, signal) {
 
 async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentCount, newOpponentCount }) {
   const eventCards = step.command === 45;
+  const extraDeal = step.command === 102;
   const entries = step.cards.map(card => ({ ...card, kind: eventCards ? 'event' : 'action' }));
   const metadata = actionCards(entries.map(card => card.id), signal);
   const survivors = Array.from(hands.player.children);
   const total = survivors.length + entries.length;
   const players = entries.map((entry, offset) => {
     const index = survivors.length + offset;
-    return playerCard(hands.player, entry, index, index + 1);
+    const node = playerCard(hands.player, entry, index, index + 1);
+    if (extraDeal) node.dataset.extraDealSequence = String(step.sequence);
+    return node;
   });
   hands.player.dataset.count = String(total);
   const count = (opponentCount ?? 0) + newOpponentCount;
   const retainedOpponentCount = count - step.opponentDrawCount;
   const priorOpponent = new Map(Array.from(hands.opponent.children).slice(0, retainedOpponentCount)
     .map(node => [node, handCardPose(node)]));
-  const foeHand = covered.draw(count, 0, false);
+  const foeHand = extraDeal && !step.opponentDrawCount ? [] : covered.draw(count, extraDeal ? null : 0, false);
   const opponents = foeHand.slice(retainedOpponentCount);
   for (const [node, pose] of priorOpponent) if (node.parentNode === hands.opponent) placeHandCard(node, pose);
   opponents.forEach((node, offset) => {
     const index = retainedOpponentCount + offset;
     placeHandCard(node, questHandCardPosition(index, index + 1, true));
   });
-  if (opponentCount === null) {
+  if (opponentCount === null && (!extraDeal || step.opponentDrawCount)) {
     delete hands.opponent.dataset.count;
     hands.opponent.setAttribute('aria-label', `對手本次補牌 ${newOpponentCount} 張`);
   }
@@ -1940,6 +1943,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   let presentedMove = false;
   let presentedHealCount = 0;
   let moveHealPresentation = Promise.resolve();
+  let extraMoveDealSequence = 0;
+  let playingExtraMoveDeal;
   let tableLoop;
   let combatView;
   let moveTransformation;
@@ -2618,6 +2623,7 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function startDraw(turnNumber) {
     drawing?.controller.abort();
+    playingExtraMoveDeal = undefined;
     const controller = new AbortController();
     drawing = { turn: turnNumber, controller, signal: AbortSignal.any([signal, controller.signal]),
       nextStep: 0, pending: false, eventDrawn: false, badges: null, newOpponentCount: 0, metadata: new Map() };
@@ -2646,6 +2652,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     delete battle.dataset.drawStep;
     delete battle.dataset.drawCommand;
     delete battle.dataset.drawStepState;
+    delete battle.dataset.extraDealState;
+    delete battle.dataset.extraDealSequence;
     turn.value = String(turnNumber);
     turnArt?.remove();
     turnArt = sprite(main, hud.turn?.[turnNumber]);
@@ -2669,8 +2677,9 @@ async function renderBattleHud(battle, sourceAvatar, {
         battle.dataset.drawState = 'awaiting-move';
         return;
       }
-      move.attach(current.metadata);
       drawn = true;
+      syncExtraDealInput();
+      move.attach(current.metadata);
       battle.dataset.drawState = 'settled';
       updatePassivePresentation();
       return;
@@ -2709,6 +2718,52 @@ async function renderBattleHud(battle, sourceAvatar, {
       advance();
     }
     void presentStep();
+  }
+
+  function nextMoveDeal() {
+    return latest.extraDeals?.find(deal => deal.turn === visibleTurn && deal.exchangeKey === null
+      && deal.sequence > extraMoveDealSequence);
+  }
+
+  function syncExtraDealInput() {
+    const active = drawn && !['uncertain', 'closed'].includes(latest.phase);
+    const state = active && (playingExtraMoveDeal || nextMoveDeal()) ? 'dealing'
+      : active && latest.dealPending ? 'awaiting-cards' : undefined;
+    move.setDealState(state);
+    if (state === 'awaiting-cards') battle.dataset.extraDealState = state;
+    move.update(latest);
+  }
+
+  function advanceExtraMoveDeal() {
+    if (playingExtraMoveDeal) return true;
+    const deal = nextMoveDeal();
+    if (!deal) return latest.dealPending === true;
+    playingExtraMoveDeal = deal;
+    const drawSignal = drawing.signal;
+    const live = () => !drawSignal.aborted && isCurrent() && playingExtraMoveDeal === deal;
+    battle.dataset.extraDealSequence = String(deal.sequence);
+    battle.dataset.extraDealState = 'consuming';
+    async function presentDeal() {
+      try {
+        await move.cardUseSettled(deal.useSequence);
+        if (!live()) return;
+        battle.dataset.extraDealState = 'dealing';
+        const metadata = await revealHandBatch(hands, deal, drawSignal, {
+          onDeal: deck.deal, covered, opponentCount: deal.opponentCountBefore, newOpponentCount: deal.opponentDrawCount,
+        });
+        if (live()) move.attach(metadata);
+      } finally {
+        if (live()) {
+          extraMoveDealSequence = deal.sequence;
+          playingExtraMoveDeal = undefined;
+          battle.dataset.extraDealState = 'settled';
+          syncExtraDealInput();
+          advance();
+        }
+      }
+    }
+    void presentDeal();
+    return true;
   }
 
   function advance() {
@@ -2770,6 +2825,15 @@ async function renderBattleHud(battle, sourceAvatar, {
 
     advanceDraw(latest.draw);
     if (!drawn) return;
+    if (advanceExtraMoveDeal()) {
+      if (renderedState === 'draw' && latest.phase === 'move') paint('move');
+      if (['move', 'committing', 'settling'].includes(latest.phase) && Number.isSafeInteger(latest.opponentMoveCount)) {
+        hands.opponentTable.hidden = false;
+        covered.draw(null, latest.opponentMoveCount, false);
+      }
+      if (['settling', 'moved'].includes(latest.phase)) stopTimer?.freeze?.();
+      return;
+    }
     const result = observedMoves.get(visibleTurn);
     if (result) {
       if (!presentedMove) {
@@ -2845,7 +2909,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (!source || source.turn < visibleTurn || (source.turn === visibleTurn && source.index < combatView?.index)) continue;
       observedExchanges.set(source.key ?? `${source.turn}:${source.index}`, source);
     }
-    move.update(latest);
+    syncExtraDealInput();
     advance();
   }
 

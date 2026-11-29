@@ -73,6 +73,8 @@ VALUES = {
     "6": ("data/image/game/acchance.swf", "c89edb994cac01fe12748e607cf8d220506fdded5ace01ab3e89183eb3a904d7"),
 }
 EVENTS = {
+    # The same Chance movie serves the stock upper values 1–5.
+    "card_ev_000.swf": ("public/image/card_event/card_ev_000.swf", "349927f4d53b095081adb2f96f5175d224e9c2081262bd47daeacfaea08053a4"),
     # Stock event fillers for the original fresh role: sword 1, gun 1 and defense 1.
     "card_ev_100.swf": ("public/image/card_event/card_ev_100.swf", "bdf74d43abfbba00b4d1484a97591c5eac862dbe86bbbc369f97e645bec6e095"),
     "card_ev_110.swf": ("public/image/card_event/card_ev_110.swf", "e2ad6f0981fcb4eb782432777e4cfe357a2c87aba03e32c74110b650e3d9a66a"),
@@ -80,6 +82,7 @@ EVENTS = {
     # Physical action card IDs 943–960 use this original Recover HP 1 face.
     "card_ev_500.swf": ("public/image/card_event/card_ev_500.swf", "f513fe9d419bd1c73ed1cf13cba7ef3dbdb6dcff6072e27e2514fde225b39a65"),
 }
+EVENT_ATLAS_FRAMES = {"card_ev_000.swf": 10}
 CARD_VIEW = (-28, -43, 56, 86)
 LARGE_CARD_VIEW = (-86, -121, 172, 242)
 MARKS = ("on_atk", "on_bow", "on_def", "on_mov", "on_str", "on_mov_u")
@@ -478,10 +481,18 @@ def generate(args):
         for name in names:
             pin = EVENTS[name]
             movie = open_movie(pin)
-            # ActionCardClip selects the upper value (1 for the pinned events)
-            # and EventCardValue hides the named active marks on initialization.
-            first_frame = render(movie, movie.frame(movie.movie, 1), CARD_VIEW, skip=MARKS)
-            values[name] = {"file": save(f"{Path(name).stem}.png", first_frame, pin, sourceFrame=1), "frame": 1}
+            filename = f"{Path(name).stem}.png"
+            # ActionCardClip selects the upper value. EventCardValue initially hides its marks.
+            if frame_count := EVENT_ATLAS_FRAMES.get(name):
+                layers = list(timeline(movie.movie))
+                if len(layers) != frame_count:
+                    raise ValueError(f"Unexpected authored event timeline: {name}")
+                picture, columns = atlas([render(movie, frame, CARD_VIEW, skip=MARKS) for frame in layers], CARD_VIEW)
+                values[name] = {"file": save(filename, picture, pin, sourceFrames=frame_count),
+                                "columns": columns, "frameCount": frame_count}
+            else:
+                first_frame = render(movie, movie.frame(movie.movie, 1), CARD_VIEW, skip=MARKS)
+                values[name] = {"file": save(filename, first_frame, pin, sourceFrame=1), "frame": 1}
         return values
 
     if args.character_reverse:
