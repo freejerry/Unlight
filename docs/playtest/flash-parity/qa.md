@@ -830,6 +830,8 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 以全新隔離帳號在 `lobby-deck-growth-fixture.rb` 尾端加入 `rare-first`，並執行 `check_source_deck_growth_rare.py --case rare-first`。暫緩真 `SC14`，放行後逐筆核對五組共 50 張實體材料、鏈條動畫、新 R1 與原牌組。另開一個隔離帳號，種子及檢查器都改用 `rare-first-short`，核對生命碎片 9／10 時的紅色數字、沒有升級寫入及同一次登入返回。 [固定帳號](../../../tools/legacy-server/lobby-deck-growth-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_growth_rare.py)
 
+用全新隔離帳號和 `rare-chain` 種子執行 `check_source_deck_growth_rare.py --case rare-chain`。四步交替使用前階稀有卡與普通卡入口，沿用每次剛取得的稀有實體。核對兩副牌組的同卡號實體、R2 的原服複製券，以及 R5 的混沌元素材料。開啟稀有卡的混沌元素預覽時也會核對無交換寫入。 [固定帳號](../../../tools/legacy-server/lobby-deck-growth-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_growth_rare.py)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

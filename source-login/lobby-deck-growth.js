@@ -387,7 +387,8 @@ export function mountLobbyDeckGrowth(view, {
       button.setAttribute('aria-label', definition ? `${definition.name} Lv${definition.level}` : `卡片 #${recipe.cardId}`);
       button.setAttribute('aria-pressed', 'false');
       controls.set(recipe.cardId, button);
-      card(targets, recipe.cardId, x, 160, .5, { button, focus: true, chains: recipe.requirements.length });
+      const chains = recipe.chainCount ?? recipe.requirements.length;
+      card(targets, recipe.cardId, x, 160, .5, { button, focus: true, chains });
       button.addEventListener('click', () => choose(recipe), { signal });
     });
     setState(session.getLobbyDeckGrowthState?.() === 'uncertain' ? 'uncertain' : 'browse');

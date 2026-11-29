@@ -166,6 +166,13 @@ const DECK_NORMAL_GROWTH_COSTS = [2, 4, 6, 12]; // Source CharaCardRequirements,
 const DECK_GROWTH_BATCH_LIMIT = 10; // RequirementsView _EXCH_MAX.
 const DECK_R1_FRAGMENTS = new Set([10006, 10007, 10008, 10009, 10010]); // Original kind-3 Binder cards.
 const DECK_R1_FRAGMENT_COUNTS = new Set([5, 10, 15, 20, 25]);
+const DECK_R2_R3_FRAGMENTS = { ids: [10006, 10007, 10008], counts: [[10, 10, 10], [10, 5, 5]] };
+const DECK_LATER_RARE_FRAGMENTS = {
+  2: DECK_R2_R3_FRAGMENTS,
+  3: DECK_R2_R3_FRAGMENTS,
+  4: { ids: [10007, 10008, 10009], counts: [[10, 10, 20], [10, 10, 10]] },
+  5: { ids: [10012, 10009, 10010], counts: [[3, 15, 30], [2, 10, 25]] },
+};
 const QUEST_REGION = 0;
 const QUEST_NEW = 0;
 const QUEST_UNSOLVED = 1;
@@ -678,27 +685,54 @@ function readLobbyDeckGrowthReply(reply, targetCardId, requiredCopies) {
   return { success: success === 1, inventoryId, consumedInventoryIds };
 }
 
-function deckGrowthRequirements(source, target) {
+function isNormalDeckGrowthCard(card) {
+  return Number.isInteger(card.rarity) && card.rarity >= 1 && card.rarity <= 5;
+}
+
+async function readDeckGrowthRequirements(sourceCardId, targetCardId, signal) {
+  const cards = await readDeckCharacterCatalog(new Set([sourceCardId, targetCardId]), signal);
+  const source = cards?.get(sourceCardId);
+  const target = cards?.get(targetCardId);
   if (source?.kind !== 0 || target?.kind !== 0 || !Number.isInteger(source.level) || !Number.isInteger(target.level)
-      || !validQuestCardId(source.characterId) || source.characterId !== target.characterId
-      || !Number.isInteger(source.rarity) || source.rarity < 1 || source.rarity > 5) return null;
+      || !validQuestCardId(source.characterId) || source.characterId !== target.characterId) return null;
   const upgrades = source.growth?.upgrades;
   const recipe = Array.isArray(upgrades) && upgrades.find(upgrade => upgrade?.cardId === target.id);
   const rows = recipe?.requirements;
-  if (!Array.isArray(rows) || rows[0]?.cardId !== source.id) return null;
-  const [material, ...fragments] = rows;
+  if (!Array.isArray(rows) || !rows[0]) return null;
+  const [material, ...others] = rows;
 
   if (recipe.standardLevelUp === true && recipe.rareLevelUp !== true) {
     const count = DECK_NORMAL_GROWTH_COSTS[source.level - 1];
-    return count && material.count === count && fragments.length === 0 && target.level === source.level + 1
-      && Number.isInteger(target.rarity) && target.rarity >= 1 && target.rarity <= 5 ? rows : null;
+    return count && material.cardId === source.id && material.count === count && others.length === 0
+      && target.level === source.level + 1 && isNormalDeckGrowthCard(source) && isNormalDeckGrowthCard(target) ? rows : null;
   }
-  if (recipe.rareLevelUp !== true || recipe.standardLevelUp === true || source.level !== 1 || target.level !== 1
-      || target.rarity !== 6 || material.count !== 10 || fragments.length < 3 || fragments.length > 4
-      || fragments.some(row => !DECK_R1_FRAGMENTS.has(row?.cardId) || !DECK_R1_FRAGMENT_COUNTS.has(row.count))
-      || new Set(rows.map(row => row.cardId)).size !== rows.length) return null;
-  const total = rows.reduce((sum, row) => sum + row.count, 0);
-  return total === 40 || total === 50 ? rows : null;
+  if (recipe.rareLevelUp !== true || recipe.standardLevelUp === true) return null;
+  if (target.rarity === 6) {
+    if (!isNormalDeckGrowthCard(source) || source.level !== 1 || target.level !== 1 || material.cardId !== source.id
+        || material.count !== 10 || others.length < 3 || others.length > 4
+        || others.some(row => !DECK_R1_FRAGMENTS.has(row?.cardId) || !DECK_R1_FRAGMENT_COUNTS.has(row.count))
+        || new Set(rows.map(row => row.cardId)).size !== rows.length) return null;
+    const total = rows.reduce((sum, row) => sum + row.count, 0);
+    return total === 40 || total === 50 ? rows : null;
+  }
+
+  const tier = target.level;
+  const allowed = DECK_LATER_RARE_FRAGMENTS[tier];
+  const [normal, ...fragments] = others;
+  if (!allowed || target.rarity !== tier + 5 || rows.length !== 5 || material.count !== 1 || normal?.count !== 10
+      || !validQuestCardId(material.cardId) || !validQuestCardId(normal.cardId) || material.cardId === normal.cardId
+      || (source.id !== material.cardId && source.id !== normal.cardId)
+      || !fragments.every((row, index) => row?.cardId === allowed.ids[index])
+      || !allowed.counts.some(counts => counts.every((count, index) => fragments[index].count === count))) return null;
+
+  // Flash offers the same recipe from either leading card, but both definitions must match the authored route.
+  const otherId = source.id === material.cardId ? normal.cardId : material.cardId;
+  const other = (await readDeckCharacterCatalog(new Set([otherId]), signal))?.get(otherId);
+  if (other?.kind !== 0 || other.characterId !== target.characterId) return null;
+  const previousRare = source.id === material.cardId ? source : other;
+  const normalCard = source.id === normal.cardId ? source : other;
+  return previousRare.level === tier - 1 && previousRare.rarity === tier + 4 && previousRare.nextCardId === target.id
+    && normalCard.level === tier && isNormalDeckGrowthCard(normalCard) ? rows : null;
 }
 
 function readLobbyLotResult(reply) {
@@ -5909,11 +5943,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       // Closing the view after dispatch leaves the authenticated session responsible for the results.
       return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
         if (signal?.aborted) throw new SessionError('cancelled');
-        const rules = await readDeckCharacterCatalog(new Set([sourceCardId, targetCardId]),
+        const requirements = await readDeckGrowthRequirements(sourceCardId, targetCardId,
           signal ? AbortSignal.any([signal, requestSignal]) : requestSignal);
         if (signal?.aborted) throw new SessionError('cancelled');
         requestSignal.throwIfAborted();
-        const requirements = deckGrowthRequirements(rules?.get(sourceCardId), rules?.get(targetCardId));
         const binder = initialData?.deckCollection?.binder;
         if (!requirements || initialData?.avatar !== avatar || !binder) throw new SessionError('deck-growth-unavailable');
         const stocked = new Map(requirements.map(row => [row.cardId, 0]));

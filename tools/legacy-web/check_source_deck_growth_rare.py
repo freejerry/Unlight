@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Evarist R1 and its five material groups against isolated original Ruby."""
+"""Verify Evarist's rare character growth against isolated original Ruby."""
 
 import argparse
 import hashlib
@@ -18,6 +18,12 @@ from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixtu
 MATERIALS = (1, 10006, 10007, 10008, 10009)
 ART = {"/source-login/card-art/illustration-1.png",
        *(f"/source-login/card-illustration/{card_id}.png" for card_id in (6, *MATERIALS[1:]))}
+RARE_CHAIN = (
+    (6, 7, ((6, 1), (2, 10), (10006, 10), (10007, 10), (10008, 10)), (7, 10012)),
+    (3, 8, ((7, 1), (3, 10), (10006, 10), (10007, 10), (10008, 10)), (4, 8)),
+    (8, 9, ((8, 1), (4, 10), (10007, 10), (10008, 10), (10009, 20)), (9, 10012)),
+    (5, 10, ((9, 1), (5, 10), (10012, 3), (10009, 15), (10010, 30)), (10,)),
+)
 
 
 def check_rare_growth(page, args):
@@ -192,6 +198,166 @@ def check_rare_growth(page, args):
                                                                   encoding="utf-8")
 
 
+def check_rare_chain(page, args):
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    assert flags == 0 and profile[5:7] == (5, 5)
+
+    def read():
+        return snapshot(args, profile[0], player_id)
+
+    def binder(storage, card_id):
+        return [row[1] for row in storage["cards"] if row[0] == "Binder" and row[2] == card_id]
+
+    start = read()
+    active = [row for row in start["cards"] if row[0] in ("Deck 1", "Deck 2")]
+    assert [(name, card, pos) for name, _, card, pos in active] == [("Deck 1", 6, 0), ("Deck 2", 5, 0)]
+    assert start["currency"] == [(1000, 1)] and not start["slots"] and not start["payments"]
+    stock = {6: 1, 2: 10, 3: 10, 4: 10, 5: 10, 10006: 20, 10007: 30, 10008: 30, 10009: 35, 10010: 30, 10012: 3}
+    assert {card_id: len(binder(start, card_id)) for card_id in stock} == stock
+    assert all(not binder(start, card_id) for card_id in (7, 8, 9, 10))
+    trace = observe_growth_wire(page)
+    observe_chain_audio(page)
+    origin = f"http://127.0.0.1:{args.port}"
+    stage, sockets, errors = open_quest_fixture(page, origin, player_id, args.user, args.password_file.read_text().rstrip("\r\n"),
+                                               startup_records=True)
+    peers = tuple(sockets)
+    assert len(peers) == 4 and not any(peer.is_closed() for peer in peers)
+    music(page, "lobby", "ulbgm02.mp3")
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    track_library_session_key(args.database, player_id, trace)
+    frame = stage.bounding_box()
+    assert frame and (frame["width"], frame["height"]) == (780, 680)
+    growth = deck.locator("#lobby-deck-growth")
+    opener = deck.locator("#lobby-deck-growth-open")
+    details = growth.locator("#lobby-deck-growth-details")
+    unlock = growth.locator("#lobby-deck-growth-unlock")
+    result = deck.locator("#lobby-deck-growth-result")
+    active_card = deck.locator(f'#lobby-deck-party button[data-inventory-id="{active[0][1]}"]')
+
+    def click(x, y):
+        page.mouse.click(frame["x"] + x, frame["y"] + y)
+
+    def shot(label):
+        page.mouse.move(frame["x"] + 550, frame["y"] + 640)
+        capture(stage, args.screens, f"native-rare-chain-{label}.png", animations="allow")
+
+    def face(container):
+        canvas = container.locator("canvas.lobby-deck-card-face:not([hidden])")
+        expect(canvas).to_be_visible(timeout=TIMEOUT)
+        assert canvas.evaluate("node => node.width === 168 && node.height === 240 && "
+                               "node.getContext('2d').getImageData(84, 110, 1, 1).data[3] > 0")
+
+    def browse(source, candidates):
+        if source == 6:
+            expect(active_card).to_be_visible()
+            click(214, 521)
+        else:
+            source_card = deck.locator(f'#lobby-deck-binder button[data-card-id="{source}"]')
+            expect(source_card).to_be_visible()
+            if source == 8:
+                expect(source_card).to_have_attribute("data-inventory-id", str(phases[-1]["receipt"]["resultInventoryId"]))
+            source_card.click()
+        expect(opener).to_be_visible(timeout=TIMEOUT)
+        click(664, 308)
+        expect(growth).to_have_attribute("data-state", "browse", timeout=TIMEOUT)
+        targets = growth.locator("[data-growth-target-id]")
+        assert targets.evaluate_all("nodes => nodes.map(node => Number(node.dataset.growthTargetId))") == list(candidates)
+        boxes = {}
+        for article, x in zip(candidates, (244,) if len(candidates) == 1 else (140, 348), strict=True):
+            card = growth.locator(f'button[data-growth-target-id="{article}"]')
+            assert stage_box(stage, card) == [x, 158, 91.5, 128.5]
+            face(card)
+            boxes[article] = (x + 43, 220)
+        return boxes
+
+    phases, commands = [], []
+    for index, (source, target, recipe, candidates) in enumerate(RARE_CHAIN):
+        tag = f"r{target - 5}"
+        before = read()
+        points = browse(source, candidates)
+        shot(f"tree-{tag}")
+        if index == 0:
+            click(*points[10012])
+            expect(details.locator('[data-growth-material-id="6"]')).to_have_attribute("data-required-count", "1")
+            expect(unlock).to_be_hidden()
+            shot("ex-preview-without-dispatch")
+            assert not trace["sent"] and read() == before
+        click(*points[target])
+        selected = growth.locator(f'button[data-growth-target-id="{target}"]')
+        expect(selected).to_have_attribute("aria-pressed", "true")
+        expect(details).to_have_css("opacity", "1", timeout=TIMEOUT)
+        groups = details.locator("[data-growth-material-id]")
+        assert groups.evaluate_all("nodes => nodes.map(node => Number(node.dataset.growthMaterialId))") == [card for card, _ in recipe]
+        spent = []
+        for card_index, (card_id, required) in enumerate(recipe):
+            material = details.locator(f'[data-growth-material-id="{card_id}"]')
+            known = binder(before, card_id)
+            assert len(known) >= required
+            spent.extend(reversed(known[-required:]))
+            expect(material).to_have_attribute("data-owned-count", str(len(known)))
+            expect(material).to_have_attribute("data-required-count", str(required))
+            assert stage_box(stage, material.locator(".lobby-deck-growth-card")) == [422 - 100 * card_index, 407, 84, 120]
+            face(material)
+        if phases:
+            assert spent[0] == phases[-1]["receipt"]["resultInventoryId"]
+        expect(unlock).to_be_visible()
+        expect(unlock).to_be_enabled()
+        expect(growth.locator("#lobby-deck-growth-quantity")).to_have_text("1")
+        assert trace["sent"] == commands and read() == before
+        shot(f"materials-{tag}")
+        if index == 0:
+            hold_reply(page, 15, 14, None)
+        click(712, 584)
+        if index == 0:
+            await_held_reply(page, timeout=TIMEOUT)
+            expect(growth).to_have_attribute("data-state", "pending")
+            expect(details).to_be_hidden()
+            expect(result).to_be_hidden()
+            assert page.evaluate("window.qaGrowthChain.requested") == 0
+            shot(f"reply-held-{tag}")
+            deliver_reply(page)
+        expect(growth).to_have_attribute("data-state", "result", timeout=TIMEOUT)
+        commands.append(packet(15, "ii", target, source))
+        assert trace["sent"] == commands and len(trace["replies"]) == index + 1
+        receipt = trace["replies"][-1]
+        assert receipt["success"] and receipt["targetId"] == target and receipt["lostInventoryIds"] == spent
+        physical = receipt["resultInventoryId"]
+        expect(result).to_have_attribute("data-inventory-id", str(physical))
+        expect(result).to_have_attribute("data-card-id", str(target))
+        expect(result).to_have_attribute("data-outcome", "confirmed")
+        face(result)
+        expect(result).to_have_attribute("data-animation", "settled", timeout=TIMEOUT)
+        page.wait_for_function("count => window.qaGrowthChain.playing === count", arg=index + 1, timeout=TIMEOUT)
+        shot(f"result-{tag}")
+        after = read()
+        expected = {row for row in before["cards"] if row[1] not in spent} | {("Binder", physical, target, 0)}
+        assert set(after["cards"]) == expected and all(row in after["cards"] for row in active)
+        assert after["items"][:len(before["items"])] == before["items"]
+        granted = after["items"][len(before["items"]):]
+        assert [row[1:] for row in granted] == ([(10, 0)] if index == 0 else []), granted
+        assert after == dict(before, cards=after["cards"], items=after["items"])
+        click(288, 607)
+        expect(growth).to_be_hidden(timeout=TIMEOUT)
+        expect(deck.locator(f'#lobby-deck-binder button[data-inventory-id="{physical}"]')).to_be_visible()
+        expect(active_card).to_be_visible()
+        shot(f"deck-after-{tag}")
+        phases.append({"source": source, "target": target, "recipe": recipe, "receipt": receipt,
+                       "storage": after, "rewardItems": granted})
+
+    final = read()
+    assert [len(binder(final, card_id)) for card_id in (6, 7, 8, 9, 10)] == [0, 0, 0, 0, 1]
+    close_hall(stage, "deck", deck)
+    assert read() == final and tuple(sockets) == peers and not any(peer.is_closed() for peer in peers)
+    assert not errors, errors
+    if args.screens:
+        proof = {"stage": [780, 680], "sent": commands, "storageBefore": start, "protectedDecks": active,
+                 "phases": phases, "storageAfter": final, "chainPlayback": page.evaluate("window.qaGrowthChain"),
+                 "heldFirstRealReceipt": True, "previewNeverDispatched": True}
+        (args.screens / "native-rare-chain-proof.json").write_text(json.dumps(proof, ensure_ascii=False, indent=2) + "\n",
+                                                                  encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -199,7 +365,7 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
-    parser.add_argument("--case", choices=("rare-first", "rare-first-short"), default="rare-first")
+    parser.add_argument("--case", choices=("rare-first", "rare-first-short", "rare-chain"), default="rare-first")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -209,7 +375,7 @@ def main():
         ])
         try:
             page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
-            check_rare_growth(page, args)
+            (check_rare_chain if args.case == "rare-chain" else check_rare_growth)(page, args)
         finally:
             browser.close()
     print(f"Original Ruby Deck growth passed: {args.case}")

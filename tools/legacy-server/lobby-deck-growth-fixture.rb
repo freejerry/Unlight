@@ -9,6 +9,8 @@ active_cards, material_counts = {
   'chain-batch' => [[2, 3, 4], { 2 => 12, 3 => 4, 4 => 11 }],
   'rare-first' => [[1], rare_materials],
   'rare-first-short' => [[1], rare_materials.merge(10009 => 9)],
+  'rare-chain' => [[6, 5], { 6 => 1, 2 => 10, 3 => 10, 4 => 10, 5 => 10, 10006 => 20, 10007 => 30,
+                            10008 => 30, 10009 => 35, 10010 => 30, 10012 => 3 }],
 }.fetch(ARGV.fetch(2, 'two-copy'))
 require bootstrap
 include Unlight
@@ -48,6 +50,17 @@ DB.transaction do
   rare = CharaCard[6]
   abort 'Unexpected original R1 recipe' unless rare.level == 1 && rare.rarity == 6 && rare.charactor_id == cards.first.charactor_id &&
     CharaCard.up_tree(1).each_slice(2).include?([6, 10]) && CharaCard.down_tree(6) == rare_materials.to_a.flatten
+  if active_cards == [6, 5]
+    rare_recipes = {
+      7 => [6, 1, 2, 10, 10006, 10, 10007, 10, 10008, 10],
+      8 => [7, 1, 3, 10, 10006, 10, 10007, 10, 10008, 10],
+      9 => [8, 1, 4, 10, 10007, 10, 10008, 10, 10009, 20],
+      10 => [9, 1, 5, 10, 10012, 3, 10009, 15, 10010, 30],
+    }
+    abort 'Unexpected original rare chain' unless rare_recipes.all? do |target, recipe|
+      CharaCard[target].rarity == target && CharaCard[target].charactor_id == rare.charactor_id && CharaCard.down_tree(target) == recipe
+    end
+  end
   abort 'Unexpected profile before upgrade' unless avatar.gems == 1_000 && [avatar.energy, avatar.energy_max] == [5, 5] &&
     avatar.tickets.size == 1 && avatar.get_notice.empty?
 end

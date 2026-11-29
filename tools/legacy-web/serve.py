@@ -43,8 +43,17 @@ MAX_QUEST_PASSIVE_IDS = 8  # Bounded metadata batch.
 MAX_DECK_CHARACTER_CARD_IDS = 64
 CHARACTER_CARD_KIND = 0  # CC_KIND_CHARA
 FRAGMENT_CARD_KIND = 3  # CC_KIND_TIPS
+CHAOS_ELEMENT_KIND = 5  # CC_KIND_EX_TIPS
 ORDINARY_CARD_GROWTH_COSTS = (2, 4, 6, 12)
 RARE1_GROWTH_FRAGMENTS = frozenset(range(10006, 10011))
+CHAOS_ELEMENT_CARD_ID = 10012  # EX_TIPS_CARD_ID
+RARE_GROWTH_FRAGMENTS = {
+    7: (((10006, 10), (10007, 10), (10008, 10)), ((10006, 10), (10007, 5), (10008, 5))),
+    8: (((10006, 10), (10007, 10), (10008, 10)), ((10006, 10), (10007, 5), (10008, 5))),
+    9: (((10007, 10), (10008, 10), (10009, 20)), ((10007, 10), (10008, 10), (10009, 10))),
+    10: (((CHAOS_ELEMENT_CARD_ID, 3), (10009, 15), (10010, 30)),
+         ((CHAOS_ELEMENT_CARD_ID, 2), (10009, 10), (10010, 25))),
+}
 REBORN_CHARACTER_CARD_KIND = 8  # CC_KIND_REBORN_CHARA
 EPISODE_CHARACTER_CARD_KIND = 13  # CC_KIND_EPISODE
 REBORN_CHARACTER_ID_OFFSET = 4000  # CHARACTOR_ID_OFFSET_REBORN
@@ -414,7 +423,40 @@ def native_character_passives():
     return passives
 
 
-def native_deck_growth(cards, master_cards):
+def native_rare_growth_sources(target, recipe, cards):
+    if not target or target["kind"] != CHARACTER_CARD_KIND or target["level"] != target["rarity"] - 5:
+        return ()
+    rarity = target["rarity"]
+    if rarity == 6:
+        if not 4 <= len(recipe) <= 5:
+            return ()
+    elif rarity not in RARE_GROWTH_FRAGMENTS or len(recipe) != 5:
+        return ()
+    ordinary = cards.get(recipe[0 if rarity == 6 else 1]["cardId"])
+    if not (ordinary and ordinary["kind"] == CHARACTER_CARD_KIND and 1 <= ordinary["rarity"] <= 5
+            and ordinary["level"] == target["level"] and ordinary["characterId"] == target["characterId"]):
+        return ()
+    if rarity == 6:
+        if (recipe[0]["count"] == 10 and len({row["cardId"] for row in recipe}) == len(recipe)
+                and sum(row["count"] for row in recipe) in (40, 50)
+                and all(row["cardId"] in RARE1_GROWTH_FRAGMENTS and cards.get(row["cardId"], {}).get("kind") == FRAGMENT_CARD_KIND
+                        and row["count"] in (5, 10, 15, 20, 25) for row in recipe[1:])):
+            return (ordinary["id"],)
+        return ()
+
+    previous = cards.get(recipe[0]["cardId"])
+    tail = tuple((row["cardId"], row["count"]) for row in recipe[2:])
+    if (recipe[0]["count"] == 1 and recipe[1]["count"] == 10 and previous
+            and previous["kind"] == CHARACTER_CARD_KIND and previous["level"] == target["level"] - 1
+            and previous["rarity"] == rarity - 1 and previous["characterId"] == target["characterId"]
+            and previous["nextCardId"] == target["id"] and tail in RARE_GROWTH_FRAGMENTS.get(rarity, ())
+            and all(cards.get(card_id, {}).get("kind") == (CHAOS_ELEMENT_KIND if card_id == CHAOS_ELEMENT_CARD_ID else FRAGMENT_CARD_KIND)
+                    for card_id, _ in tail)):
+        return (previous["id"], ordinary["id"])
+    return ()
+
+
+def native_deck_growth(cards):
     requirements = {}
     destinations = {}
     with (SERVER_CSV / "ja/CharaCardRequirements.csv").open(encoding="utf-8-sig", newline="") as source:
@@ -424,35 +466,31 @@ def native_deck_growth(cards, master_cards):
             requirements.setdefault(target, []).append({"cardId": material, "count": count})
             destinations.setdefault(material, []).append(target)
 
-    for row in master_cards:
-        card_id = int(row["id"])
-        card = cards.get(card_id)
-        if not (card and card["kind"] == CHARACTER_CARD_KIND and 1 <= card["rarity"] <= 5
-                and 1 <= card["level"] <= len(ORDINARY_CARD_GROWTH_COSTS)):
+    rare_sources = {target: native_rare_growth_sources(cards.get(target), recipe, cards)
+                    for target, recipe in requirements.items()}
+    for card_id, card in cards.items():
+        if card["kind"] != CHARACTER_CARD_KIND or not 1 <= card["level"] <= 5:
             continue
-        count = ORDINARY_CARD_GROWTH_COSTS[card["level"] - 1]
-        next_id = int(row["next_id"] or 0)
+        next_id = card["nextCardId"]
         next_card = cards.get(next_id)
-        if not (next_card and next_card["kind"] == CHARACTER_CARD_KIND and next_card["level"] == card["level"] + 1
-                and 1 <= next_card["rarity"] <= 5 and next_card["characterId"] == card["characterId"]
-                and requirements.get(next_id) == [{"cardId": card_id, "count": count}]):
+        ordinary = (1 <= card["rarity"] <= 5 and card["level"] <= len(ORDINARY_CARD_GROWTH_COSTS)
+                    and next_card and next_card["kind"] == CHARACTER_CARD_KIND and next_card["level"] == card["level"] + 1
+                    and 1 <= next_card["rarity"] <= 5 and next_card["characterId"] == card["characterId"]
+                    and requirements.get(next_id) == [{"cardId": card_id, "count": ORDINARY_CARD_GROWTH_COSTS[card["level"] - 1]}])
+        rare = 6 <= card["rarity"] <= 10 and card["level"] == card["rarity"] - 5
+        if not (ordinary or rare or any(card_id in rare_sources[target] for target in destinations.get(card_id, ()))):
             continue
         upgrades = []
-        for target_id in dict.fromkeys(destinations[card_id]):
-            target = cards.get(target_id)
-            if not target:
+        for target_id in dict.fromkeys(destinations.get(card_id, ())):
+            if target_id not in cards:
                 continue
-            recipe = requirements[target_id]
-            upgrade = {"cardId": target_id, "requirements": recipe, "standardLevelUp": target_id == next_id}
-            if (card["level"] == 1 and target["kind"] == CHARACTER_CARD_KIND
-                    and target["level"] == 1 and target["rarity"] == 6 and target["characterId"] == card["characterId"]
-                    and 4 <= len(recipe) <= 5 and recipe[0] == {"cardId": card_id, "count": 10}
-                    and len({row["cardId"] for row in recipe}) == len(recipe)
-                    and sum(row["count"] for row in recipe) in (40, 50)
-                    and all(row["cardId"] in RARE1_GROWTH_FRAGMENTS and cards.get(row["cardId"], {}).get("kind") == FRAGMENT_CARD_KIND
-                            and row["count"] in (5, 10, 15, 20, 25) for row in recipe[1:])):
+            upgrade = {"cardId": target_id, "requirements": requirements[target_id], "standardLevelUp": bool(ordinary and target_id == next_id)}
+            if card_id in rare_sources[target_id]:
                 upgrade["rareLevelUp"] = True
             upgrades.append(upgrade)
+        if rare and CHAOS_ELEMENT_CARD_ID in cards and not any(upgrade["cardId"] == CHAOS_ELEMENT_CARD_ID for upgrade in upgrades):
+            upgrades.append({"cardId": CHAOS_ELEMENT_CARD_ID, "requirements": [{"cardId": card_id, "count": 1}],
+                             "standardLevelUp": False, "chainCount": 0})
         card["growth"] = {"upgrades": upgrades}
 
 
@@ -513,6 +551,8 @@ def native_deck_character_card_catalog():
             "unlightCharacterId": unlight_id,
             "parentId": parent_id,
         }
+        if kind == CHARACTER_CARD_KIND:
+            card["nextCardId"] = int(row["next_id"] or 0)
         if kind in (CHARACTER_CARD_KIND, REBORN_CHARACTER_CARD_KIND, EPISODE_CHARACTER_CARD_KIND):
             # Avatar#get_own_card uses the vanguard's base character, with one renamed character.
             base_id = unlight_id if kind in (CHARACTER_CARD_KIND, REBORN_CHARACTER_CARD_KIND) else parent_id
@@ -525,7 +565,7 @@ def native_deck_character_card_catalog():
                 card["ownCardLevel1Id"] = matches[0]
         cards[card_id] = card
     with suppress(OSError):
-        native_deck_growth(cards, master_cards)
+        native_deck_growth(cards)
     return cards
 
 

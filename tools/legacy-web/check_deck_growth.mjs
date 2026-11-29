@@ -34,11 +34,15 @@ const materials = [1952, 1953].map(inventoryId => Object.freeze({ inventoryId, c
 const unchanged = [[1947, 21], [1949, 22], [1950, 31], [1951, 1004]]
   .map(([inventoryId, cardId]) => Object.freeze({ inventoryId, cardId }));
 
-function authenticatedDeck(t, { binder = [...unchanged, ...materials], standardLevelUp = true, catalog, decks } = {}) {
+function authenticatedDeck(t, { binder = [...unchanged, ...materials], standardLevelUp = true, catalog, decks,
+  items = [{ inventoryId: 3, itemId: 9, state: 0 }],
+} = {}) {
+  const catalogReads = [];
   t.mock.method(globalThis, 'fetch', async url => {
     const request = new URL(url, 'http://localhost');
     assert.equal(request.pathname, '/api/deck-character-catalog');
     const ids = request.searchParams.get('ids').split(',').map(Number);
+    catalogReads.push(ids);
     if (catalog) return Response.json({ cards: catalog.filter(card => ids.includes(card.id)) });
     assert.deepEqual(ids, [1, 2]);
     return Response.json({ cards: [
@@ -72,11 +76,11 @@ function authenticatedDeck(t, { binder = [...unchanged, ...materials], standardL
   ], 3, new Uint8Array(32), {
     avatar: { id: 2, energy: 5, energyMax: 5, gems: 1000, questDecks: [] }, questData: { rows: [] },
     deckCollection: Object.freeze({ deck, binder: Object.freeze(binder) }), deckChoices,
-    avatarItemInventory: [{ inventoryId: 3, itemId: 9, state: 0 }], slotInventory: [],
+    avatarItemInventory: items, slotInventory: [],
   }, listener => { publishLobby = listener; }, true, [], createAchievementRecords());
   t.after(() => session.close());
   return {
-    session, writes, deck,
+    session, writes, deck, catalogReads,
     feed(...hex) {
       const framed = hex.map(packet => {
         const body = Buffer.from(packet, 'hex');
@@ -475,4 +479,112 @@ test('an R1 label cannot authorize other kinds, R2, EX fragments, or repeated ma
     await assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-unavailable' });
   }
   assert.deepEqual(writes, []);
+});
+
+// The four original Ruby SC14 payloads are reconstructed from their captured physical ID ranges.
+const laterRareRecipes = [
+  [[6, 1], [2, 10], [10006, 10], [10007, 10], [10008, 10]],
+  [[7, 1], [3, 10], [10006, 10], [10007, 10], [10008, 10]],
+  [[8, 1], [4, 10], [10007, 10], [10008, 10], [10009, 20]],
+  [[9, 1], [5, 10], [10012, 3], [10009, 15], [10010, 30]],
+].map((rows, i) => ({ cardId: i + 7, standardLevelUp: false, rareLevelUp: true,
+  requirements: rows.map(([cardId, count]) => ({ cardId, count })) }));
+const laterRareCatalog = Array.from({ length: 9 }, (_, i) => {
+  const id = i + 2;
+  const level = id > 5 ? id - 5 : id;
+  const rarity = id > 5 ? id : 2;
+  const nextCardId = id === 5 || id === 10 ? 0 : id + 1;
+  const upgrades = laterRareRecipes.filter(recipe => recipe.requirements.slice(0, 2).some(row => row.cardId === id));
+  return { id, level, rarity, nextCardId, kind: 0, characterId: 1, growth: { upgrades } };
+});
+const laterRareUnchanged = [...unchanged, { inventoryId: 1948, cardId: 1 }];
+const laterRareOptions = {
+  catalog: laterRareCatalog,
+  binder: [...laterRareUnchanged, ...rareMaterials([
+    [6, 1], [2, 10], [3, 10], [4, 10], [5, 10], [10006, 20], [10007, 30], [10008, 30], [10009, 35], [10010, 30], [10012, 3],
+  ].map(([cardId, count]) => ({ cardId, count })), 1954)],
+  decks: [[1952, 6], [1953, 5]].map(([inventoryId, cardId], i) => ({ index: i + 1, status: 0,
+    cards: [{ inventoryId, cardId, position: 0 }] })),
+  items: [[3, 9], [4, 10], [5, 10]].map(([inventoryId, itemId]) => ({ inventoryId, itemId, state: 0 })),
+};
+const laterRareLossRanges = [
+  [[1954, 1], [1964, 10], [2014, 10], [2044, 10], [2074, 10]],
+  [[2143, 1], [1974, 10], [2004, 10], [2034, 10], [2064, 10]],
+  [[2144, 1], [1984, 10], [2024, 10], [2054, 10], [2109, 20]],
+  [[2145, 1], [1994, 10], [2142, 3], [2089, 15], [2139, 30]],
+];
+const laterRareReceipts = laterRareLossRanges.map((ranges, i) => ({
+  sourceCardId: [6, 3, 8, 5][i], targetCardId: 7 + i, inventoryId: 2143 + i,
+  consumedInventoryIds: ranges.flatMap(([last, length]) => Array.from({ length }, (_, offset) => last - offset)),
+}));
+
+test('original R2–R5 accepts both source buttons, spends the just-earned rare card, and preserves equipped cards', async t => {
+  const { session, writes, feed, catalogReads } = authenticatedDeck(t, laterRareOptions);
+  const original = session.initialData.deckCollection;
+  for (const [index, receipt] of laterRareReceipts.entries()) {
+    const { sourceCardId, targetCardId, inventoryId, consumedInventoryIds } = receipt;
+    const exchange = session.levelUpLobbyDeckCard({ sourceCardId, targetCardId });
+    await tick();
+    if (index === 0) {
+      feed(...Array(3).fill(emptyAchievementUpdate), '001b000000060000000a',
+        '00330000011f000000030000000a0000000100000000', emptyAchievementUpdate,
+        '003800000003323837000000013100000001310000000000000000');
+      assert.equal(session.initialData.deckCollection, original);
+      assert.deepEqual(session.readAvatarItems().rows.at(-1), { inventoryId: 6, itemId: 10, state: 0 });
+    } else {
+      feed(...Array(4).fill(emptyAchievementUpdate));
+    }
+    feed(growthPacket(targetCardId, inventoryId, consumedInventoryIds));
+    assert.deepEqual(await exchange, receipt);
+    assert.equal(session.getLobbyDeckGrowthState(), 'idle');
+  }
+  assert.deepEqual(writes, ['000f0000000700000006', '000f0000000800000003', '000f0000000900000008', '000f0000000a00000005']);
+  assert.deepEqual(catalogReads, [[6, 7], [2], [3, 8], [7], [8, 9], [4], [5, 10], [9]]);
+  assert.deepEqual(session.initialData.deckCollection.binder, [...laterRareUnchanged, { inventoryId: 2146, cardId: 10 }]);
+  assert.equal(session.initialData.deckChoices, laterRareOptions.decks);
+  assert.equal(session.initialData.avatar.gems, 1000);
+  assert.equal(session.initialData.avatar.energy, 5);
+  assert.deepEqual(session.readAvatarItems().rows, [...laterRareOptions.items, { inventoryId: 6, itemId: 10, state: 0 }]);
+});
+
+test('later rare metadata must identify the selected material, both leading cards, and the exact authored fragments', async t => {
+  const catalog = structuredClone(laterRareCatalog);
+  const { session, writes } = authenticatedDeck(t, { ...laterRareOptions, catalog });
+  const get = id => catalog.find(row => row.id === id);
+  const upgrade = { sourceCardId: 2, targetCardId: 7 };
+  get(6).nextCardId = 8;
+  await assert.rejects(session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
+  get(6).nextCardId = 7;
+  get(6).characterId = 2;
+  await assert.rejects(session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
+  get(6).characterId = 1;
+  const [recipe] = get(2).growth.upgrades;
+  get(4).growth.upgrades.push(recipe);
+  await assert.rejects(session.levelUpLobbyDeckCard({ ...upgrade, sourceCardId: 4 }), { kind: 'deck-growth-unavailable' });
+  recipe.requirements.at(-1).count = 6;
+  await assert.rejects(session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
+  get(6).growth.upgrades.push({ cardId: 10012, rareLevelUp: true, requirements: [{ cardId: 6, count: 1 }] });
+  catalog.push({ id: 10012, kind: 5, rarity: 10, level: 0, characterId: 0 });
+  await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 6, targetCardId: 10012 }), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, []);
+});
+
+test('alternate authored R5 accepts two Chaos Elements only as materials', async t => {
+  // CharaCardRequirements rows for #90, the alternate R5 cost.
+  const requirements = [[89, 1], [85, 10], [10012, 2], [10009, 10], [10010, 25]].map(([cardId, count]) => ({ cardId, count }));
+  const catalog = [
+    { id: 89, kind: 0, rarity: 9, level: 4, characterId: 9, nextCardId: 90,
+      growth: { upgrades: [{ cardId: 90, rareLevelUp: true, requirements }] } },
+    { id: 85, kind: 0, rarity: 5, level: 5, characterId: 9 },
+    { id: 90, kind: 0, rarity: 10, level: 5, characterId: 9 },
+  ];
+  const binder = rareMaterials(requirements, 3500);
+  const { session, writes, feed } = authenticatedDeck(t, { binder, catalog });
+  const upgrade = { sourceCardId: 89, targetCardId: 90 };
+  const exchange = session.levelUpLobbyDeckCard(upgrade);
+  await tick();
+  const consumedInventoryIds = binder.map(row => row.inventoryId);
+  feed(growthPacket(90, 3548, consumedInventoryIds));
+  assert.deepEqual(await exchange, { ...upgrade, inventoryId: 3548, consumedInventoryIds });
+  assert.deepEqual(writes, ['000f0000005a00000059']);
 });
