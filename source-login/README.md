@@ -30,11 +30,11 @@ python3 tools/legacy-web/serve.py --native --port 4389 --server-offset 7800 \
 git log -1 --oneline
 unlight_preview=http://127.0.0.1:4389/source-login
 for module in lobby-shop.js lobby-deck.js panel-skin.js quest-battle-entry.js; do
-  curl --fail --silent --show-error --output /dev/null "$unlight_preview/$module" || break
+  curl --fail --silent --show-error "$unlight_preview/$module" | cmp "source-login/$module" - || break
 done
 ```
 
-四個請求應全部成功。根目錄 `/` 是服務診斷頁。
+四個模組應與工作樹檔案逐位元組一致。根目錄 `/` 是服務診斷頁。
 
 五張起始角色卡已封裝原始插畫與卡框。要從相同素材鏡像按需讀取其他角色卡插畫，請在執行 gateway 的 Python 環境安裝 Pillow。插畫在解碼前比對原始 SWF 的 SHA-256。角色名稱、等級、槽色和數值取自原版角色卡資料表。[卡面來源](card-art/index.json) · [插畫的雜湊](card-art/illustration-sources.json)
 

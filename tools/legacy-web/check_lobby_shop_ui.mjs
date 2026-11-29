@@ -101,11 +101,21 @@ async function checkFractionalSkinRetry(host, quote, openQuote) {
 
 const context = createContext({
   AbortController, AbortSignal, Event, URL,
-  document: { createElement: tag => new Element(tag) },
+  document: {
+    createElement(tag) {
+      const element = new Element(tag);
+      element.ownerDocument = this;
+      return element;
+    },
+    querySelector: () => null,
+  },
   fetch: async url => ({ ok: true, json: () => JSON.parse(read(`lobby-shop-art/${url.pathname.split('/').at(-1)}`)) }),
   Image: class {
     decode() {
-      return this.src === '/source-login/lobby-item-art/item-1.png' ? new Promise(() => {}) : Promise.resolve();
+      if (this.src.endsWith('/lobby-item-art/item-1.png') || this.src.endsWith('/lobby-shop-art/fit-reset-over.png')) {
+        return new Promise(() => {});
+      }
+      return Promise.resolve();
     }
   },
   Option: class extends Element {
@@ -117,7 +127,11 @@ const context = createContext({
   },
   matchMedia: () => ({ matches: true }),
 });
-const mountDrawer = () => ({ isOpen: () => false });
+const openedDrawers = [];
+const mountDrawer = (_view, { trigger, canOpen }) => {
+  trigger.addEventListener('click', () => { if (canOpen()) openedDrawers.push(trigger.id); });
+  return { isOpen: () => false };
+};
 const stubs = {
   './avatar-layer.js': { mountAvatarLayer: avatar => {
     for (const symbol of ['record', 'friend', 'item']) {
@@ -194,10 +208,13 @@ const scene = module.namespace.mountLobbyShop(host, {
   session, signal: route.signal, onPurchaseError: value => errors.push(value),
   onPurchaseSuccess: value => notices.push(value),
 });
-assert.equal(await Promise.race([scene.ready, waitForUpdate()]), true, 'Optional avatar or product art must not block Shop controls');
+assert.equal(await Promise.race([scene.ready, waitForUpdate()]), true, 'Pending portrait, thumbnail or unrelated hover art must not block Shop controls');
 const find = id => host.querySelector(`#lobby-shop${id ? `-${id}` : ''}`);
 const click = id => find(id).dispatchEvent(new Event('click'));
 assert.equal(find('product-0-1').querySelectorAll('img').some(image => image.src === '/source-login/lobby-item-art/item-1.png'), true);
+assert.equal(find('fit-reset').querySelectorAll('img').some(image => image.src.endsWith('/lobby-shop-art/fit-reset-over.png')), true);
+for (const name of ['record', 'friend', 'item']) click(`${name}-open`);
+assert.deepEqual(openedDrawers, ['lobby-shop-record-open', 'lobby-shop-friend-open', 'lobby-shop-item-open']);
 
 click('product-0-1');
 assert.equal(find('product-owned').textContent, '0');
@@ -209,6 +226,8 @@ await checkFractionalSkinRetry(host, find('buy-confirm'), () => click('purchase'
 assert.equal(find('buy-confirm').hidden, false);
 assert.equal(find('chrome').inert, true);
 assert.equal(focus, find('buy-no'));
+for (const name of ['record', 'friend', 'item']) click(`${name}-open`);
+assert.deepEqual(openedDrawers.slice(3), ['lobby-shop-record-open', 'lobby-shop-friend-open', 'lobby-shop-item-open']);
 assert.equal(find('buy-gems-before').textContent, '1000');
 assert.equal(find('buy-coins-before-0').textContent, '1');
 const quantityControl = find('buy-quantity');

@@ -502,8 +502,8 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     const stage = view.getBoundingClientRect();
     const { left, top, width, height } = button.getBoundingClientRect();
     drag = {
-      id: event.pointerId, button, row, submit, dropZone, stage, left: left - stage.left, top: top - stage.top,
-      startX: event.clientX, startY: event.clientY, width: width ?? parseFloat(button.style.width),
+      id: event.pointerId, button, row, submit, dropZone, left: left - stage.left, top: top - stage.top,
+      startX: event.clientX - stage.left, startY: event.clientY - stage.top, width: width ?? parseFloat(button.style.width),
       height: height ?? parseFloat(button.style.height), ghost: null,
     };
     if (row.slotKey) button.dataset.grabbed = 'true';
@@ -514,8 +514,12 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   function moveDrag(event) {
     const active = drag;
     if (!active || active.id !== event.pointerId) return;
-    const dx = event.clientX - active.startX;
-    const dy = event.clientY - active.startY;
+    // Like Flash's stageX/stageY, use the stage's current origin after page scroll or resize.
+    const origin = view.getBoundingClientRect();
+    const x = event.clientX - origin.left;
+    const y = event.clientY - origin.top;
+    const dx = x - active.startX;
+    const dy = y - active.startY;
     if (!active.ghost && Math.hypot(dx, dy) < 4) return;
     if (!active.ghost) {
       active.ghost = element(view, 'div', 'lobby-deck-drag-ghost');
@@ -535,12 +539,16 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
       active.button.dataset.dragged = 'true';
       editNotice('dragging');
     }
-    place(active.ghost, active.left + dx, active.top + dy, active.width, active.height);
+    const left = active.left + dx;
+    const top = active.top + dy;
+    place(active.ghost, left, top, active.width, active.height);
+    return { x, y, left, top };
   }
 
   function finishDrag(event, drop) {
     const active = drag;
     if (!active || (event && event.pointerId !== active.id)) return;
+    const release = drop ? moveDrag(event) : null;
     drag = null;
     delete active.button.dataset.grabbed;
     if (active.button.hasPointerCapture(active.id)) active.button.releasePointerCapture(active.id);
@@ -549,15 +557,15 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     setTimeout(() => {
       if (suppressedClick === active.button) suppressedClick = null;
     }, 0);
-    const destination = drop ? active.dropZone(event.clientX - active.stage.left, event.clientY - active.stage.top) : null;
+    const destination = release ? active.dropZone(release.x, release.y) : null;
     const removeGhost = () => {
       active.ghost.remove();
       delete active.button.dataset.dragged;
     };
     const result = destination !== false && destination !== null && active.submit(active.row, destination, {
       inventoryId: active.row.inventoryId,
-      left: active.left + event.clientX - active.startX,
-      top: active.top + event.clientY - active.startY,
+      left: release.left,
+      top: release.top,
       focus: active.button,
     });
     if (view.dataset.editState === 'dragging') editNotice(projection.drafts.length ? 'draft' : 'idle');
@@ -1230,12 +1238,19 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
         definitions: readSlotCatalog(projection?.slots, signal).catch(() => null),
         artwork: loadDeckSlotArt(signal),
       };
-      const [manifest, catalog, equippedColors, binderColors] = await Promise.all([
+      const eventColors = new Map();
+      // Browsing needs the owned inventory. Each edit still requires the colors for its affected slots.
+      for (const ids of [equippedEvents, binderEvents]) {
+        void readDeckEventColors(ids, signal).then(colors => {
+          if (signal.aborted || !colors) return;
+          for (const [id, color] of colors) eventColors.set(id, color);
+        }).catch(() => {});
+      }
+      const [manifest, catalog] = await Promise.all([
         readJSON(new URL('index.json', art), signal), readCatalog(projection?.groups ?? [], signal),
-        readDeckEventColors(equippedEvents, signal), readDeckEventColors(binderEvents, signal),
       ]);
       if (signal.aborted) return;
-      renderScene(manifest, catalog, new Map([...(equippedColors ?? []), ...(binderColors ?? [])]), slotResources);
+      renderScene(manifest, catalog, eventColors, slotResources);
       if (session?.initialData?.avatar) {
         void mountAvatarLayer(find('avatar-layer'), { session, signal, idPrefix: 'lobby-deck' }).catch(() => {});
       }

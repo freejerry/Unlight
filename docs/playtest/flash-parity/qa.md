@@ -782,6 +782,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 使用 `--case shop-deck-cold-controls` 另驗初始商品縮圖尚未到達時，商店三個側欄及報價確認仍可操作。放行後核對原始縮圖，取消報價不送購買寫入。牌組同時暫緩卡面、箭頭狀態圖和裝備卡美術清單，在素材到達前切換下方牌組及分頁、拖放角色卡，再按 Back 驗證原服寫入。 [慢速素材測例](../../../tools/legacy-web/check_source_hall_mutations.py)
 
+以全新 `classic` 種子執行 `--case shop-deck-scroll-controls`，另暫緩 Reset 懸停圖，並在較矮的視窗以滑鼠按住卡牌、捲動頁面後放到原牌組第二格。核對指標、卡影、Back 前的草稿和 Back 後的原服存檔。只驗捲動時可用 `--case deck-scroll-drag`。以 `equipped-character` 種子執行 `--case deck-selector-event-pending`，暫緩事件主檔請求，核對兩排分頁與牌組箭頭，再確認放行資料前後的附掛角色換位。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [畫面和存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-followup/README.md)
+
 帶裝備的末張角色以 `equipped-sole` 執行 `--case deck-clear-sole-equipped`。混編牌組另開 `equipped-character` 帳號執行 `--case deck-clear-mixed`。兩個測例都從實際牌組入口把首位角色拖回卡冊，驗證草稿、Back 才依序寫入角色與附掛卡、重開後留在同一空牌組。逐筆放行原服回覆並核對存檔。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
 
 Premium 使用全新的隔離帳號，執行 `lobby-shop-premium-fixture.rb` 並指定 EX 幣數量 1，再跑 `--case shop-premium`。從商店真入口開四個次分頁，依序驗取消、購買 #38、暫緩錢包回覆、幣不足拒絕與重新進場。另用原版封包重播核對各類商品和扣幣驗證。 [固定帳號](../../../tools/legacy-server/lobby-shop-premium-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [封包回歸](../../../tools/legacy-web/check_lobby_commerce_race.mjs)

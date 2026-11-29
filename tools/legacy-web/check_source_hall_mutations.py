@@ -19,7 +19,7 @@ BRONZE_CHOICES = ((0, 4, 2), (4, 181, 1), (0, 7, 2))
 SILVER_CHOICES = ((0, 3, 3), (4, 473, 1), (4, 333, 1))
 GOLD_CHOICES = ((2, 7, 1), (4, 2051, 1), (0, 10, 1))
 TRACE = "window.qaHallMutations"
-SHOP_DECK_CASES = ("shop-deck-controls", "shop-deck-cold-controls")
+SHOP_DECK_CASES = ("shop-deck-controls", "shop-deck-cold-controls", "shop-deck-scroll-controls")
 
 
 def observe_mutations(page, origin):
@@ -1971,6 +1971,43 @@ def drag(page, stage, card, x, y, *, moving=None):
     page.mouse.up()
 
 
+def drag_after_page_scroll(page, stage, deck, card, x, y, screens):
+    viewport = page.viewport_size
+    assert viewport
+    page.set_viewport_size({"width": 1110, "height": 500})
+    page.evaluate("window.scrollTo(0, 0)")
+    source, origin = card.bounding_box(), stage.bounding_box()
+    assert source and origin and origin == {"x": 165, "y": 0, "width": 780, "height": 680}
+    page.mouse.move(source["x"] + source["width"] / 2, source["y"] + source["height"] / 2)
+    page.mouse.down()
+    try:
+        # Leave the Binder's own scroll region before wheeling the document with button 1 down.
+        page.mouse.move(origin["x"] + x, origin["y"] + 430, steps=8)
+        expect(deck).to_have_attribute("data-edit-state", "dragging")
+        ghost = deck.locator(".lobby-deck-drag-ghost")
+        expect(ghost).to_be_visible()
+        page.mouse.wheel(0, 200)
+        page.wait_for_function("() => window.scrollY >= 120", timeout=TIMEOUT)
+        scrolled = stage.bounding_box()
+        assert scrolled and scrolled["y"] - origin["y"] <= -120 and scrolled["x"] == origin["x"]
+        release = [scrolled["x"] + x, scrolled["y"] + y]
+        assert 0 < release[1] < 500
+        page.mouse.move(*release, steps=5)
+        ghost_box = ghost.bounding_box()
+        assert ghost_box
+        if screens:
+            page.screenshot(path=screens / "native-deck-drag-after-wheel-viewport.png", scale="css")
+    finally:
+        page.mouse.up()
+        page.set_viewport_size(viewport)
+        page.evaluate("window.scrollTo(0, 0)")
+    expect(deck).to_have_attribute("data-edit-state", "draft")
+    ghost_center = [ghost_box["x"] + ghost_box["width"] / 2, ghost_box["y"] + ghost_box["height"] / 2]
+    assert all(abs(a - b) <= 1 for a, b in zip(ghost_center, release)), (ghost_box, release)
+    return {"stageBeforeWheel": origin, "stageAfterWheel": scrolled, "clientDrop": release,
+            "stageDrop": [x, y], "dragGhostCenter": ghost_center}
+
+
 def save_deck_edit(page, stage, deck, commands, visible_card, *, on_held=None):
     checkpoint = wire(page)
     back = deck.locator("#lobby-deck-back")
@@ -2016,12 +2053,18 @@ def check_shop_deck_controls(page, stage, args, read):
         capture(stage, args.screens, filename, animations="allow")
 
     thumbnail_path = "/source-login/lobby-item-art/item-1.png"
-    hold_thumbnail = args.case == "shop-deck-cold-controls"
+    with_scroll = args.case == "shop-deck-scroll-controls"
+    hold_thumbnail = args.case == "shop-deck-cold-controls" or with_scroll
     thumbnail_routes = []
     if hold_thumbnail:
         page.route(f"**{thumbnail_path}", lambda route: thumbnail_routes.append(route))
+    reset_hover_path = "/source-login/lobby-shop-art/fit-reset-over.png"
+    reset_routes = []
+    if with_scroll:
+        page.route(f"**{reset_hover_path}", lambda route: reset_routes.append(route))
     shop = open_hall(stage, "shop", "#lobby-shop")
     thumbnail = shop.locator(f'#lobby-shop-product-0-1 img[src="{thumbnail_path}"]')
+    reset_hover = shop.locator(f'#lobby-shop-fit-reset img[src$="{reset_hover_path}"]')
     if hold_thumbnail:
         expect(thumbnail).to_be_attached(timeout=TIMEOUT)
         assert thumbnail.evaluate("image => image.naturalWidth") == 0
@@ -2046,6 +2089,9 @@ def check_shop_deck_controls(page, stage, args, read):
             expect(quote.locator("#lobby-shop-buy-no") if quote is not None else launcher).to_be_focused(timeout=TIMEOUT)
 
     check_drawers("idle")
+    if with_scroll:
+        expect(reset_hover).to_be_attached(timeout=TIMEOUT)
+        assert reset_routes and reset_hover.evaluate("image => image.naturalWidth") == 0
     panels = {}
     for mode, tile, rectangle, pixels in (
         ("quantity", "0-1", [110, 230, 550, 250], [688, 313]),
@@ -2078,6 +2124,15 @@ def check_shop_deck_controls(page, stage, args, read):
             expect(thumbnail).to_be_visible(timeout=TIMEOUT)
             assert thumbnail.evaluate("image => image.naturalWidth") > 0
             show("native-cold-shop-thumbnail-ready.png")
+    if with_scroll:
+        assert reset_hover.evaluate("image => image.naturalWidth") == 0
+        show("native-cold-shop-reset-hover-held.png")
+        for route in reset_routes:
+            route.continue_()
+        page.unroute(f"**{reset_hover_path}")
+        reset_hover.evaluate("image => image.decode()")
+        assert reset_hover.evaluate("image => image.naturalWidth") > 0
+        show("native-cold-shop-reset-hover-ready.png")
     close_hall(stage, "shop", shop)
     assert wire_since(page, opened) == {"sent": [], "replies": []} and read() == before
     checks = [row for row in read_lobby_achievement_trace(page)["sent"] if row[0] == 35 and row[3] == "shop"]
@@ -2103,9 +2158,13 @@ def check_shop_deck_controls(page, stage, args, read):
         assert next_hover.evaluate("image => image.naturalWidth") == 0
         assert {route.request.url.rsplit("/", 1)[-1] for route in deck_routes} == set(deck_assets), deck_routes
         assert stage_box(stage, deck.locator(".lobby-deck-main-case .lobby-deck-case-paper")) == [115, 443, 329, 156]
-        for category, y in (("weapon", 522), ("event", 570), ("character", 474)):
+        for category, y, tab_box in (("weapon", 522, [420, 500, 24, 45]), ("event", 570, [420, 545, 24, 47]),
+                                     ("character", 474, [420, 453, 24, 47])):
             click(432, y)
             expect(deck).to_have_attribute("data-category", category)
+            if with_scroll:
+                tab = deck.locator(f"#lobby-deck-case-tab-{category}")
+                assert stage_box(stage, tab) == tab_box
             show(f"native-cold-deck-lower-{category}.png")
     click(48, 644)
     expect(deck).to_have_attribute("data-deck-index", "2")
@@ -2123,7 +2182,9 @@ def check_shop_deck_controls(page, stage, args, read):
     click(45, 44)
     expect(deck).to_have_attribute("data-category", "character")
     drag_at = wire(page)
-    drag(page, stage, source, *drop_point)
+    scroll_proof = drag_after_page_scroll(page, stage, deck, source, *drop_point, args.screens) if with_scroll else None
+    if not with_scroll:
+        drag(page, stage, source, *drop_point)
     expect(deck).to_have_attribute("data-edit-state", "draft")
     expect(target).to_have_attribute("data-deck-position", str(position))
     expect(target.locator(".lobby-deck-card-fallback")).to_be_visible()
@@ -2165,7 +2226,31 @@ def check_shop_deck_controls(page, stage, args, read):
     return {"dpr": 1.25, "panels": panels, "achievementChecks": checks, "heldIllustrationRequests": len(held),
             **({"heldShopThumbnailRequests": len(thumbnail_routes), "shopThumbnail": thumbnail_path} if hold_thumbnail else {}),
             **({"heldDeckOptionalAssets": sorted(deck_assets)} if deck_assets else {}),
+            **({"heldShopResetHover": reset_hover_path, "scrollDrag": scroll_proof} if with_scroll else {}),
             "deckSave": saved, "cardInventory": inventory, "deckIndex": deck_index, "deckPosition": position}
+
+
+def check_deck_scroll_drag(page, stage, args, read):
+    before = read()
+    (inventory,) = [row[1] for row in before["cards"] if row[0] == "Binder" and row[2] == 1]
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    source = deck.locator(f'#lobby-deck-binder button[data-inventory-id="{inventory}"]')
+    target = deck.locator(f'#lobby-deck-party button[data-inventory-id="{inventory}"]')
+    expect(source).to_have_attribute("data-draggable-card", "true")
+    checkpoint = wire(page)
+    proof = drag_after_page_scroll(page, stage, deck, source, 270, 520, args.screens)
+    expect(target).to_have_attribute("data-deck-position", "1")
+    assert read() == before and wire_since(page, checkpoint) == {"sent": [], "replies": []}
+    capture(stage, args.screens, "native-deck-scroll-draft.png", animations="allow")
+    saved = save_deck_edit(page, stage, deck, [packet(5, "iii", inventory, 1, 1)], target)
+    after = read()
+    assert set(after["cards"]) == (set(before["cards"]) - {("Binder", inventory, 1, 0)} | {("Deck 1", inventory, 1, 1)})
+    assert after == dict(before, cards=after["cards"])
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    expect(target).to_have_attribute("data-deck-position", "1")
+    capture(stage, args.screens, "native-deck-scroll-saved.png", animations="allow")
+    close_hall(stage, "deck", deck)
+    return {"scrollDrag": proof, "deckSave": saved, "cardInventory": inventory}
 
 
 def check_deck(page, stage, args, read):
@@ -2557,6 +2642,11 @@ def check_deck_equipped(page, stage, args, read):
     moving_slots = sorted((row for row in owned_slots if row[4] != 1), key=lambda row: (row[2], row[4], row[5], row[1]))
     moved_slots = {row[1]: (*row[:4], 2 - row[4], row[5]) for row in moving_slots}
     first, middle, last = [row[1] for row in roster]
+    hold_event_colors = args.case == "deck-selector-event-pending"
+    event_catalog = re.compile(r"/api/deck-character-catalog\?(?:[^#]*&)?eventIds=")
+    held_catalog = []
+    if hold_event_colors:
+        page.route(event_catalog, lambda route: held_catalog.append(route))
     deck = open_hall(stage, "deck", "#lobby-deck-view")
     expect(deck).to_have_attribute("data-deck-index", "1")
 
@@ -2567,6 +2657,42 @@ def check_deck_equipped(page, stage, args, read):
     check_positions((0, 1, 2))
     checkpoint = wire(page)
     first_card = party_inventory(deck, first)
+    if hold_event_colors:
+        origin = stage.bounding_box()
+        assert origin and (origin["width"], origin["height"]) == (780, 680)
+
+        def click(x, y):
+            page.mouse.click(origin["x"] + x, origin["y"] + y)
+
+        def settle_index(index):
+            expect(deck).to_have_attribute("data-deck-index", str(index))
+            deck.locator("#lobby-deck-party").evaluate(
+                "party => Promise.allSettled(party.getAnimations({subtree: true}).map(animation => animation.finished))")
+
+        click(48, 644)
+        settle_index(2)
+        click(338, 43)
+        expect(deck).to_have_attribute("data-category", "event")
+        click(16, 644)
+        settle_index(1)
+        for category, y in (("weapon", 522), ("event", 570), ("character", 474)):
+            click(432, y)
+            expect(deck).to_have_attribute("data-category", category)
+            capture(stage, args.screens, f"native-deck-event-held-{category}.png", animations="allow")
+        assert held_catalog and deck.get_attribute("data-slot-browse") != "ready"
+        expect(first_card).to_have_attribute("data-draggable-card", "true")
+        drag(page, stage, first_card, 360, 540)
+        expect(deck).to_have_attribute("data-edit-state", "rejected")
+        expect(deck.locator("#lobby-deck-status")).to_have_text("此角色或目標位置的裝備資料需先確認。")
+        check_positions((0, 1, 2))
+        assert read() == before and wire_since(page, checkpoint) == {"sent": [], "replies": []}
+        capture(stage, args.screens, "native-deck-event-held-equipped-drop-rejected.png", animations="allow")
+        with page.expect_response(lambda response: event_catalog.search(response.url) and response.ok):
+            for route in held_catalog:
+                route.continue_()
+        page.unroute(event_catalog)
+        expect(deck).to_have_attribute("data-slot-browse", "ready", timeout=TIMEOUT)
+
     drag(page, stage, first_card, 360, 540)
     expect(deck).to_have_attribute("data-edit-state", "draft")
     check_positions((2, 1, 0))
@@ -2593,6 +2719,7 @@ def check_deck_equipped(page, stage, args, read):
     capture(stage, args.screens, "33-native-deck-equipped-saved.png", animations="allow")
     close_hall(stage, "deck", deck)
     return {"reorder": trace, "partyBefore": [first, middle, last], "partyAfter": [last, middle, first],
+            **({"heldEventCatalogRequests": [route.request.url for route in held_catalog]} if hold_event_colors else {}),
             "equipmentBefore": owned_slots, "equipmentAfter": [row for row in expected_slots if row[0] == "Deck 1"]}
 
 
@@ -2810,7 +2937,7 @@ def check_mutations(page, args):
 
     seeded = read()
     starting_gems = 2000 if args.case in ("reorder-coin", "deck-reorder", "shop-coin", "equipped-character",
-                                         "deck-equipped", "deck-remove-equipped", "deck-monster-first", "shop-character", "slot-browse",
+                                         "deck-equipped", "deck-selector-event-pending", "deck-remove-equipped", "deck-monster-first", "shop-character", "slot-browse",
                                          "deck-slot-browse", "shop-character-focus", "slot-edit", "deck-clear-sole-equipped",
                                          "deck-clear-mixed") else 1000
     if args.case in ("clothes-potion", "shop-clothes", "darkroom-item", "darkroom-item-pending",
@@ -2834,7 +2961,8 @@ def check_mutations(page, args):
         "shop": check_shop, "darkroom": check_darkroom, "deck": check_deck,
         "shop-event": check_shop_event, "darkroom-tiers": check_darkroom_tiers, "darkroom-short": check_darkroom_short,
         "deck-remove": check_deck_remove, "deck-reorder": check_deck_reorder, "shop-coin": check_shop_coin,
-        "deck-equipped": check_deck_equipped, "deck-monster-first": check_deck_monster_first, "shop-character": check_shop_character,
+        "deck-equipped": check_deck_equipped, "deck-selector-event-pending": check_deck_equipped,
+        "deck-monster-first": check_deck_monster_first, "shop-character": check_shop_character,
         "deck-remove-equipped": check_deck_remove_equipped, "deck-remove-sole": check_deck_remove_sole,
         "deck-clear-sole-equipped": check_deck_clear_sole_equipped, "deck-clear-mixed": check_deck_clear_mixed,
         "deck-slot-browse": check_deck_slot_browse, "shop-character-focus": check_shop_character_focus,
@@ -2849,6 +2977,8 @@ def check_mutations(page, args):
         "shop-premium-types": check_shop_premium_types,
         "shop-deck-controls": check_shop_deck_controls,
         "shop-deck-cold-controls": check_shop_deck_controls,
+        "shop-deck-scroll-controls": check_shop_deck_controls,
+        "deck-scroll-drag": check_deck_scroll_drag,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -2880,7 +3010,7 @@ def main():
     parser.add_argument("--case", choices=("all", "commerce", "shop", "darkroom", "deck", "extended",
                                           "shop-event", "darkroom-tiers", "darkroom-short", "deck-remove",
                                           "reorder-coin", "shop-coin", "deck-reorder", "equipped-character",
-                                          "deck-equipped", "deck-remove-equipped", "deck-remove-sole", "deck-monster-first",
+                                          "deck-equipped", "deck-selector-event-pending", "deck-remove-equipped", "deck-remove-sole", "deck-monster-first",
                                           "deck-clear-sole-equipped", "deck-clear-mixed",
                                           "shop-character", "slot-browse",
                                           "deck-slot-browse", "shop-character-focus", "slot-edit", "clothes-potion",
@@ -2888,7 +3018,8 @@ def main():
                                           "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
                                           "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
                                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers",
-                                          "darkroom-ap-expiry", "shop-premium", "shop-premium-types", *SHOP_DECK_CASES), default="all",
+                                          "darkroom-ap-expiry", "shop-premium", "shop-premium-types", "deck-scroll-drag",
+                                          *SHOP_DECK_CASES), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)

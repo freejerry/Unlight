@@ -729,15 +729,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       ]);
       if (lifetime.aborted) return false;
       build(art, catalog, inventory);
-      // Product previews load independently of the Shop and the avatar's sidebar.
-      const needed = new Set([...view.querySelectorAll('img')]
-        .filter(image => image.src && !image.closest('#lobby-shop-products')).map(image => image.src));
-      await Promise.allSettled([...needed].map(url => {
-        const image = new Image();
-        image.src = url;
-        return image.decode();
-      }));
-      if (lifetime.aborted) return false;
+      // The controls have source hit bounds as soon as they are mounted. Their artwork loads in the DOM.
       view.dataset.state = 'ready';
       return true;
     } catch {
