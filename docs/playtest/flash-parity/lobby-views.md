@@ -69,6 +69,16 @@
 - `ShopView(0)` 等 `Shop.ID(type)` 商品表，掛 `shop_ch.swf`、`PL_AVATAR_MATCH` 和初始分類。道具／卡／身體／衣服／飾品／Premium，原版 Premium 在持有卡 10011 時才顯示。Gem `(96,574)`、幣 `(89,602)`、入場 tween 約 117.6ms。購買需確認價格及數量，各類走原 Lobby 命令，以庫存／扣款真回覆才顯示成交。付費 `RealMoneyShopView` 是獨立流程。 [ShopView.as](../../../app/client/src/view/ShopView.as#L171) · [ShopView.as](../../../app/client/src/view/ShopView.as#L301) · [ShopItemListPanel.as](../../../app/client/src/view/scene/shop/ShopItemListPanel.as#L426) · [Lobby Ruby controller](../../../app/server/src/controller/lobby_controller.rb#L183)
 - 暗房 `gacha_base_ch.swf`，機率／預覽另用 `gacha_prob` 系列。銅、銀、金依 `RareCardLot`、實際票券與資格。標題進出約 470.6ms。收到原版結果後才展示獎品及另兩張卡的類別、ID、數量。卡中心 `x338`、`y125/250/380`、揭示延遲 0／0.2／0.4s。Ruby 才消耗票券與抽獎，前端按真正結果渲染。現金購票分支須依 PAYMENT／NOT_PAYMENT 與實際館別驗收。 [LotView.as](../../../app/client/src/view/LotView.as#L171) · [LotView.as](../../../app/client/src/view/LotView.as#L343) · [LotView.as](../../../app/client/src/view/LotView.as#L548) · [Lobby Ruby controller](../../../app/server/src/controller/lobby_controller.rb#L291)
 
+### 牌組、商店與暗房的瀏覽驗收
+
+繁中相容 Flash `26364783` 從大廳實際進出牌組、商店及暗房。新版以相同的隔離 Ruby `ee38622` 與固定帳號資料，由正式 `/source-login/` 進出三個場景。兩側均為 780×680，原版畫面保留建置的除錯字。新版核對四條登入連線、返回焦點、音樂及操作前後的庫存。 [原版畫面紀錄](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/original-trace.json) · [固定帳號與測例](qa.md#牌組商店和暗房的固定帳號)
+
+| 場景 | 已驗收 | 待接通與校正 | 畫面 |
+| --- | --- | --- | --- |
+| 牌組 | 真實 Binder 與目前牌組，切至空牌組再返回，保持大廳 BGM。 | 武器與事件卡冊、拖放和寫入、成長以及武器合成。兩版所見的 Binder 數字與文字渲染有差異，需核對來源顯示狀態。 | [原版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/02-original-deck.png) · [新版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/02-native-deck.png) |
+| 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。核對 `精靈之藥` 的 500 Gems 價格與選取前後預估，保持大廳 BGM。 | 購買、試穿、付費商店、Premium 分頁及共用速查的操作。 | [原版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/03-original-shop.png) · [新版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/04-native-shop-default.png) |
+| 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，從登入實體庫存讀到 5 張，進出切換原本的 `bgm012.mp3`。 | 真實扣券、獎品揭曉、購票、錯誤碼與暗房共用介面。 | [原版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/04-original-darkroom.png) · [新版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/05-native-darkroom.png) |
+
 ## 序號、好友、紀錄
 
 - `Serial CodeInput` 面板 `(280,235) 245×245`，繁中載入普通序號、序號加密碼、Infection。普通 20 字、Infection 15 字英數與連字號，密碼版兩欄各至多 12 位數。非空提交交給對應 Lobby 命令、清空、關閉。伺服器才決定接受、拒絕、獎品及限制。關閉恢復 TopView。 [SerialInputPanel.as](../../../app/client/src/view/scene/lobby/SerialInputPanel.as#L183) · [SerialInputPanel.as](../../../app/client/src/view/scene/lobby/SerialInputPanel.as#L455) · [LobbyCtrl.as](../../../app/client/src/controller/LobbyCtrl.as#L719) · [Lobby Ruby controller](../../../app/server/src/controller/lobby_controller.rb#L389)

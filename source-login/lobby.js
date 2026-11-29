@@ -18,10 +18,10 @@ const layout = `
       <img class="entrance-art" src="/source-login/lobby-art/entrances.png" width="760" height="680" alt="" />
       <!-- EntranceSet.as binds these instance names from the TCN entrance SWF. -->
       <ul class="top-entries" aria-label="館舍入口">
-        <li data-symbol="btn_i"><span class="sr-only">商店</span></li>
-        <li data-symbol="btn_j"><span class="sr-only">暗房</span></li>
-        <li data-symbol="btn_g"><span class="sr-only">牌組</span></li>
-        <li data-symbol="btn_e"><button id="lobby-main-item-open" class="source-lobby-item-entry" type="button" aria-label="道具"></button></li>
+        <li data-symbol="btn_i"><button id="lobby-shop-open" class="source-lobby-hall-entry" type="button" aria-label="商店"></button></li>
+        <li data-symbol="btn_j"><button id="lobby-darkroom-open" class="source-lobby-hall-entry" type="button" aria-label="暗房"></button></li>
+        <li data-symbol="btn_g"><button id="lobby-deck-open" class="source-lobby-hall-entry" type="button" aria-label="牌組"></button></li>
+        <li data-symbol="btn_e"><button id="lobby-main-item-open" class="source-lobby-hall-entry" type="button" aria-label="道具"></button></li>
         <li data-symbol="btn_c"><span class="sr-only">圖書館</span></li>
       </ul>
       <ul class="play-entries" aria-label="遊戲入口">
@@ -102,7 +102,7 @@ export function bindLobbyFriendIndicator(trigger, { session, signal }) {
   }, { signal });
 }
 
-export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onQuest, onSelectableClaimed,
+export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onQuest, onSelectableClaimed,
   onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
@@ -192,12 +192,16 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const canOpenQuest = typeof onQuest === 'function';
   quest.disabled = true;
   if (canOpenQuest) quest.addEventListener('click', onQuest, { signal });
-  const mainItem = view.querySelector('#lobby-main-item-open');
-  const canOpenMainItem = typeof onMainItem === 'function';
-  mainItem.disabled = true;
-  if (canOpenMainItem) mainItem.addEventListener('click', () => {
-    if (canOpenSidePanel() && !record.isOpen() && !item.isOpen() && !friend.isOpen()) onMainItem();
-  }, { signal });
+  const hallEntries = [
+    ['main-item', onMainItem], ['shop', onShop], ['darkroom', onDarkroom], ['deck', onDeck],
+  ].map(([name, open]) => {
+    const trigger = view.querySelector(`#lobby-${name}-open`);
+    trigger.disabled = true;
+    if (typeof open === 'function') trigger.addEventListener('click', () => {
+      if (canOpenSidePanel() && !record.isOpen() && !item.isOpen() && !friend.isOpen()) open();
+    }, { signal });
+    return { trigger, open };
+  });
   news.addEventListener('close', () => {
     title.focus({ preventScroll: true });
     presentNotices();
@@ -218,7 +222,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     ready = true;
     options.disabled = !canOpenOptions;
     quest.disabled = !canOpenQuest;
-    mainItem.disabled = !canOpenMainItem;
+    for (const { trigger, open } of hallEntries) trigger.disabled = typeof open !== 'function';
     recordTrigger.disabled = false;
     friendTrigger.disabled = false;
     itemTrigger.disabled = false;

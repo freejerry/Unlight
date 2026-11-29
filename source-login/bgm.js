@@ -5,6 +5,7 @@ const theme = "/public/sound/bgm/ulbgm01.mp3";
 const sceneTracks = {
   tutorial: "/public/sound/bgm/bgm011.mp3",
   lobby: "/public/sound/bgm/ulbgm02.mp3",
+  darkroom: "/public/sound/bgm/bgm012.mp3",
   quest: "/public/sound/bgm/ulbgm03.mp3",
 };
 // DuelBGM.as uses the same castle track for stage IDs 0, 10, and 11.
@@ -16,7 +17,7 @@ const questCueFiles = new Map([
   ["feat", "ulse13.mp3"],
   ["lose", "ulse15.mp3"], ["win", "ulse16.mp3"],
   ["bonus-select", "ulse17.mp3"], ["bonus-success", "ulse18.mp3"], ["bonus-failure", "ulse19.mp3"],
-  ["lobby-choice", "ulse22.mp3"], ["flip", "ulse23.mp3"],
+  ["deck-card", "ulse21.mp3"], ["lobby-choice", "ulse22.mp3"], ["flip", "ulse23.mp3"],
   ["reveal-locked", "ulse28.mp3"], ["reveal", "ulse29.mp3"],
 ]);
 const questCueAudio = new Map();
@@ -249,7 +250,10 @@ function playSceneMusic() {
   if (!active || !sceneEntered()) return;
   const scene = stage.dataset.soundscape ?? "title";
   if (scene === "quest" || scene === "lobby") prepareQuestCue("flip");
-  if (scene === "lobby") prepareQuestCue("lobby-choice");
+  if (scene === "lobby") {
+    prepareQuestCue("deck-card");
+    prepareQuestCue("lobby-choice");
+  }
   if (scene === "title" && music === titleMusic && titleFade) return;
   entryObserver.disconnect();
   const wasWarming = warmingMusic;
@@ -266,7 +270,7 @@ function playSceneMusic() {
   }
   if ((scene === "quest" && (departingScene === "lobby" || departingScene === "quest-duel"))
       || (departingScene === "quest" && (scene === "lobby" || scene === "quest-duel"))
-      || (scene === "lobby" && departingScene === "quest-duel")) {
+      || (scene === "lobby" && (departingScene === "quest-duel" || departingScene === "darkroom"))) {
     fadeSceneMusic();
   }
   const path = scene === "quest-duel" ? `/public/sound/bgm/bgm${duelTrack}.mp3` : sceneTracks[scene] ?? theme;

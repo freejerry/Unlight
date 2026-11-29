@@ -1,0 +1,85 @@
+{
+  "sourceRevision": "400227a8c5e52c4b50455eded8aea3c97486c17e",
+  "quest": 1,
+  "map": 1,
+  "decks": {"player": [701], "opponents": [[1004]]},
+  "cases": {
+    "skill": {
+      "seed": 3,
+      "selected": {"id": 11, "index": 2, "up": true, "type": 5, "value": 1},
+      "startingStock": 52,
+      "preMoveStock": 42,
+      "endStock": 43,
+      "commands": [
+        {"opcode": 16, "fields": [1, 1, 1], "turn": null, "tick": 0, "bodyHex": "0010000000010101"},
+        {"opcode": 22, "fields": [], "turn": 0, "tick": 0, "bodyHex": "0016"},
+        {"opcode": 23, "fields": [-1], "turn": 1, "tick": 3, "bodyHex": "0017ff"},
+        {"opcode": 24, "fields": [11, 2, true], "turn": 1, "tick": 3, "bodyHex": "00180000000b0201"},
+        {"opcode": 26, "fields": ["", ""], "turn": 1, "tick": 4, "bodyHex": "001a00000000"}
+      ],
+      "replies": [
+        {"opcode": 128, "fields": [1], "turn": null, "tick": 0, "bodyHex": "008001"},
+        {"opcode": 37, "fields": [-1, "CPU", "701", "1004", "", "", 11, 0, 0, 0, 0, 0, 0], "turn": 0, "tick": 0, "bodyHex": "0025ffffffff0000000343505500000003373031000000043130303400000000000000000b000000000000"},
+        {"opcode": 40, "fields": [52, 6, 18, 2, true], "turn": 0, "tick": 0, "bodyHex": "00283406120201"},
+        {"opcode": 108, "fields": [1410], "turn": 0, "tick": 3, "bodyHex": "006c00000582"},
+        {"opcode": 92, "fields": [true, "0,0,0,0,0,0,0,0,,,,,,,,,,,,,,,,,,,", "0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"], "turn": 0, "tick": 3, "bodyHex": "005c0100000022302c302c302c302c302c302c302c302c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c00000034302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c30"},
+        {"opcode": 43, "fields": [1], "turn": 1, "tick": 3, "bodyHex": "002b01"},
+        {"opcode": 44, "fields": ["26,24,11,52,46", 31, 5], "turn": 1, "tick": 3, "bodyHex": "002c0000000e32362c32342c31312c35322c34360000001f05"},
+        {"opcode": 45, "fields": ["61", 1, 1], "turn": 1, "tick": 3, "bodyHex": "002d0000000236310000000101"},
+        {"opcode": 46, "fields": [], "turn": 1, "tick": 3, "bodyHex": "002e"},
+        {"opcode": 60, "fields": [true, -1], "turn": 1, "tick": 3, "bodyHex": "003c01ff"},
+        {"opcode": 82, "fields": [true, "11", 0, 0], "turn": 1, "tick": 3, "bodyHex": "0052010000000231310000000000000000"},
+        {"opcode": 61, "fields": [true, 2, 11], "turn": 1, "tick": 3, "bodyHex": "003d01020000000b"},
+        {"opcode": 107, "fields": [1410], "turn": 1, "tick": 3, "bodyHex": "006b00000582"},
+        {"opcode": 82, "fields": [true, "11", 1, 0], "turn": 1, "tick": 3, "bodyHex": "0052010000000231310000000100000000"},
+        {"opcode": 67, "fields": [true], "turn": 1, "tick": 4, "bodyHex": "004301"},
+        {"opcode": 67, "fields": [false], "turn": 1, "tick": 130, "bodyHex": "004300"},
+        {"opcode": 47, "fields": [], "turn": 1, "tick": 132, "bodyHex": "002f"},
+        {"opcode": 101, "fields": [1], "turn": 1, "tick": 132, "bodyHex": "006501"},
+        {"opcode": 97, "fields": [4, 1], "turn": 1, "tick": 132, "bodyHex": "00610401"},
+        {"opcode": 110, "fields": [true, 1410], "turn": 1, "tick": 132, "bodyHex": "006e0100000582"},
+        {"opcode": 48, "fields": [true, 2, "11", "true", "", "", 0, 0, false, false], "turn": 1, "tick": 132, "bodyHex": "003001020000000231310000000474727565000000000000000000000000"},
+        {"opcode": 82, "fields": [true, "", 0, 0], "turn": 1, "tick": 132, "bodyHex": "005201000000000000000000000000"},
+        {"opcode": 82, "fields": [false, "", 0, 1], "turn": 1, "tick": 132, "bodyHex": "005200000000000000000000000001"},
+        {"opcode": 82, "fields": [true, "", 0, 0], "turn": 1, "tick": 132, "bodyHex": "005201000000000000000000000000"},
+        {"opcode": 51, "fields": [true], "turn": 1, "tick": 132, "bodyHex": "003301"}
+      ]
+    },
+    "control": {
+      "seed": 3,
+      "selected": {"id": 26, "index": 0, "up": true, "type": 1, "value": 4},
+      "startingStock": 52,
+      "preMoveStock": 42,
+      "endStock": 42,
+      "commands": [
+        {"opcode": 16, "fields": [1, 1, 1], "turn": null, "tick": 0, "bodyHex": "0010000000010101"},
+        {"opcode": 22, "fields": [], "turn": 0, "tick": 0, "bodyHex": "0016"},
+        {"opcode": 23, "fields": [-1], "turn": 1, "tick": 3, "bodyHex": "0017ff"},
+        {"opcode": 24, "fields": [26, 0, true], "turn": 1, "tick": 3, "bodyHex": "00180000001a0001"},
+        {"opcode": 26, "fields": ["", ""], "turn": 1, "tick": 4, "bodyHex": "001a00000000"}
+      ],
+      "replies": [
+        {"opcode": 128, "fields": [1], "turn": null, "tick": 0, "bodyHex": "008001"},
+        {"opcode": 37, "fields": [-1, "CPU", "701", "1004", "", "", 11, 0, 0, 0, 0, 0, 0], "turn": 0, "tick": 0, "bodyHex": "0025ffffffff0000000343505500000003373031000000043130303400000000000000000b000000000000"},
+        {"opcode": 40, "fields": [52, 6, 18, 2, true], "turn": 0, "tick": 0, "bodyHex": "00283406120201"},
+        {"opcode": 108, "fields": [1410], "turn": 0, "tick": 3, "bodyHex": "006c00000582"},
+        {"opcode": 92, "fields": [true, "0,0,0,0,0,0,0,0,,,,,,,,,,,,,,,,,,,", "0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"], "turn": 0, "tick": 3, "bodyHex": "005c0100000022302c302c302c302c302c302c302c302c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c00000034302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c30"},
+        {"opcode": 43, "fields": [1], "turn": 1, "tick": 3, "bodyHex": "002b01"},
+        {"opcode": 44, "fields": ["26,24,11,52,46", 31, 5], "turn": 1, "tick": 3, "bodyHex": "002c0000000e32362c32342c31312c35322c34360000001f05"},
+        {"opcode": 45, "fields": ["61", 1, 1], "turn": 1, "tick": 3, "bodyHex": "002d0000000236310000000101"},
+        {"opcode": 46, "fields": [], "turn": 1, "tick": 3, "bodyHex": "002e"},
+        {"opcode": 60, "fields": [true, -1], "turn": 1, "tick": 3, "bodyHex": "003c01ff"},
+        {"opcode": 82, "fields": [true, "26", 0, 0], "turn": 1, "tick": 3, "bodyHex": "0052010000000232360000000000000000"},
+        {"opcode": 61, "fields": [true, 0, 26], "turn": 1, "tick": 3, "bodyHex": "003d01000000001a"},
+        {"opcode": 67, "fields": [true], "turn": 1, "tick": 4, "bodyHex": "004301"},
+        {"opcode": 67, "fields": [false], "turn": 1, "tick": 130, "bodyHex": "004300"},
+        {"opcode": 47, "fields": [], "turn": 1, "tick": 132, "bodyHex": "002f"},
+        {"opcode": 48, "fields": [false, 2, "26", "true", "", "", 0, 0, false, false], "turn": 1, "tick": 132, "bodyHex": "003000020000000232360000000474727565000000000000000000000000"},
+        {"opcode": 82, "fields": [true, "", 0, 6], "turn": 1, "tick": 132, "bodyHex": "005201000000000000000000000006"},
+        {"opcode": 82, "fields": [false, "", 0, 0], "turn": 1, "tick": 132, "bodyHex": "005200000000000000000000000000"},
+        {"opcode": 82, "fields": [true, "", 0, 6], "turn": 1, "tick": 132, "bodyHex": "005201000000000000000000000006"},
+        {"opcode": 51, "fields": [false], "turn": 1, "tick": 132, "bodyHex": "003300"}
+      ]
+    }
+  }
+}

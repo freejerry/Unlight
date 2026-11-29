@@ -139,8 +139,8 @@ def hit_rect(movie, node, records):
     return [value / TWIPS for value in (x, y, max(right) - x, max(bottom) - y)]
 
 
-def source_art(assets, swfdump, pin, publish):
-    movie = Movie(assets, Path(pin[0]).stem, swfdump, pin=pin)
+def source_art(assets, swfdump, pin, publish, *, dump_options=("-encode",)):
+    movie = Movie(assets, Path(pin[0]).stem, swfdump, pin=pin, dump_options=dump_options)
 
     def save(file, image, x, y, **evidence):
         publish(file, png_bytes(image), pin, **evidence)

@@ -52,6 +52,7 @@
 ## 新版實戰證據
 
 - Q20018 第 11 回合以原版 Ruby 核對敵方機會卡造成的牌庫重洗。牌堆由 3 張加至 41 張，五張匿名牌背補進對手手牌後剩 36 張。檢查己方手牌保持、重洗與發牌音效、移動階段的結束，以及下一階段合法的 #460 防禦。 [重洗、發牌與防禦截圖](/workspace/shared/unlight-web-port/flash-parity/quest-foe-chance-reshuffle/README.md)
+- **潔米 Lv.1 首回合「特洛伊擴散」。** 隔離原版 Ruby 用同一組起手牌擷取兩條分支。符合技能條件的 #11 正向牌在 Move 結算送出 `SC101(1) → SC97(4,1) → SC110(true,1410) → SC48`，牌庫增一張，手牌維持四張。對照組出 #26 正向牌，沒有增加牌庫。Chromium 由測試傳輸重播兩組原始封包，`SC48` 放行前兩組牌庫都是 42。放行後只有技能組變成 43，再播放原素材的 35 幀特寫。兩組均完成移動並抵達中距離。這次畫面驗收直接重播封包，原版依據是 Ruby 規則、封包與 Flash 素材。 [原版技能規則](../../../app/server/src/rule/event/chara_card_event.rb#L23739) · [正反例封包](../../../tools/legacy-web/fixtures/quest-jaime-move.json) · [新客戶端特寫](/workspace/shared/unlight-web-port/flash-parity/quest-jaime-stock/skill-native-troy-spread-cut-in.png) · [新客戶端對照](/workspace/shared/unlight-web-port/flash-parity/quest-jaime-stock/control-native-move-settled.png)
 
 - Q4 只讓森林侏儒的正面插畫暫時載入失敗。左上卡籤仍能展開原版卡背，重開後恢復正面。敵方行動牌在雙方確認前保持匿名，檢視沒有發出戰鬥指令。同場擲骰實拍確認 3D 骰子飛過左下角色卡，並跑完結算及返回大廳。 [正面重試及骰子畫面](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-portrait-recovery/README.md)
 

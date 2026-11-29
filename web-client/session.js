@@ -25,7 +25,7 @@ import {
   QUEST_CHARA_CHANGE_START_REPLY, QUEST_CHARA_CHANGE_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY,
   QUEST_CHARA_CHANGE_REQUEST, QUEST_CHARA_CHANGE_REPLY, QUEST_ROSTER_HP_REPLIES, QUEST_CHARA_REVIVE_REPLY,
   QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY,
-  QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
+  QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_DUEL_BONUS_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
   QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
   QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
   QUEST_EXP_REPLY, QUEST_LEVEL_REPLY, QUEST_GEMS_REPLY, QUEST_MAP_FLAG_REPLY, QUEST_MAP_CLEAR_COUNT_REPLY,
@@ -38,7 +38,7 @@ import {
   readQuestSearchReply, readQuestEnergyReply, readQuestErrorReply,
   readQuestNextLandReply, readQuestEncounterReply, readQuestDuelStartReply,
   readQuestProgressReply, readQuestDeckStateReply, readQuestFinishReply, readQuestTreasureReply,
-  readQuestTurnReply, readQuestRefillReply, readQuestDeckInitReply, readQuestSpecialDealReply, readQuestChanceDealReply,
+  readQuestTurnReply, readQuestRefillReply, readQuestDuelBonusReply, readQuestDeckInitReply, readQuestSpecialDealReply, readQuestChanceDealReply,
   readQuestMovePhaseReply,
   readQuestDirectionReply, readQuestMoveCardReply, readQuestMoveResultReply, readQuestAttackPhaseReply,
   readQuestDefencePhaseReply, readQuestBattleCardReply, readQuestBattleCardsReply, readQuestBattleDiceReply,
@@ -168,6 +168,9 @@ const QUEST_PASSIVE_USED_REPLY = 111;
 const QUEST_CREATOR_PASSIVE = 7;
 const QUEST_CREATOR_CARD = 20020;
 const QUEST_FIRE_GODDESS_CARD = 20011;
+const QUEST_JAIME_CARD = 701;
+const QUEST_SPREAD_OF_TROY_FEAT = 1410;
+const QUEST_FEAT_BONUS_TYPE = 4;
 const QUEST_PASSIVE_BADGE_LIMIT = 4; // Original CharaCard#init_event passive registration limit.
 const FIRST_RECOVERY_EVENT_CARD = 943;
 const LAST_RECOVERY_EVENT_CARD = 960;
@@ -1986,6 +1989,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let playerChance;
   let opponentChance;
   let chancePlacement;
+  let moveDeckProof;
   const loadingEventCards = new Set();
   let duelFinish = null;
   let outcomeDuel = null;
@@ -2340,6 +2344,28 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
   }
 
+  function stageMoveDeckAddition(reply) {
+    if (turn !== 1 || roster.player.cards[roster.player.activeIndex]?.cardId !== QUEST_JAIME_CARD
+        || !readyFeats.has(QUEST_SPREAD_OF_TROY_FEAT) || moveDeckProof === 'confirmed') return;
+    const first = moveDeckProof === undefined;
+    moveDeckProof = null;
+    if (!first) return;
+    try {
+      if (readQuestDeckInitReply(reply) === 1) moveDeckProof = 'stock';
+    } catch { /* A stock cue does not stand in for the original Move result. */ }
+  }
+
+  function stageMoveFeatBonus(reply) {
+    if (moveDeckProof !== 'stock' && moveDeckProof !== 'bonus') return;
+    const afterStock = moveDeckProof === 'stock';
+    moveDeckProof = null;
+    if (!afterStock) return;
+    try {
+      const { type, value } = readQuestDuelBonusReply(reply);
+      if (type === QUEST_FEAT_BONUS_TYPE && value === 1) moveDeckProof = 'bonus';
+    } catch { /* Only the exact first feat bonus can link the stock cue. */ }
+  }
+
   function publishChanceDeckInits(counts, exchangeKey, useSequence, opponentTableCountBefore) {
     for (const [index, count] of counts.entries()) {
       const last = index === counts.length - 1;
@@ -2631,7 +2657,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (usedFeats.length > QUEST_FEAT_HISTORY_LIMIT) usedFeats.splice(0, usedFeats.length - QUEST_FEAT_HISTORY_LIMIT);
   }
 
-  function receiveFeat(reply) {
+  function receiveFeat(reply, precedingMoveFeatBonus) {
     const { kind, player, featId } = readQuestFeatReply(reply);
     if (kind === 'sealed') {
       if (!player || !readyFeats.size) return false;
@@ -2646,6 +2672,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     if (kind === 'off') return readyFeats.delete(featId);
     const readyChanged = player && readyFeats.delete(featId);
+    if (precedingMoveFeatBonus && readyChanged && featId === QUEST_SPREAD_OF_TROY_FEAT) moveDeckProof = 'confirmed';
     const combat = phase === 'moved' && exchange?.playerAttacks != null;
     const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
     if (unrevealedFeats.length >= QUEST_FEAT_HISTORY_LIMIT) throw new SessionError('protocol');
@@ -3304,7 +3331,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     ...QUEST_HAND_EFFECT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_CHARA_TRANSFORM_REPLY, ...QUEST_ROSTER_HP_REPLIES,
     ...(onStateChange ? [QUEST_MOVE_SUBMITTED_REPLY, QUEST_ATTACK_SUBMITTED_REPLY, QUEST_DEFENCE_SUBMITTED_REPLY,
       QUEST_POINT_UPDATE_REPLY, QUEST_POINT_REWRITE_REPLY, QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
-      QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
+      QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_DUEL_BONUS_REPLY,
+      QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
       ...QUEST_FEAT_REPLIES] : []),
     ...(fixedTreasure || bonusGameTreasure ? [QUEST_TREASURE_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
@@ -3312,10 +3340,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   function receiveReply(reply) {
     if (phase === 'closed') return;
     if (reply.command === QUEST_DECK_INIT_REPLY && (phase !== 'preparing' || draw?.status !== 'receiving')) {
-      // SC101 also represents Joker insertion. An eligible SC84 must identify the effect before we display the stock.
-      stageChanceDeckInit(reply);
+      // The same SC101 can report a Chance refill or a card inserted by an ability.
+      if (phase === 'settling') stageMoveDeckAddition(reply);
+      else stageChanceDeckInit(reply);
       return;
     }
+    if (reply.command === QUEST_DUEL_BONUS_REPLY) {
+      if (phase === 'settling') stageMoveFeatBonus(reply);
+      return;
+    }
+    const precedingMoveFeatBonus = moveDeckProof === 'bonus';
+    if (moveDeckProof === 'stock' || precedingMoveFeatBonus) moveDeckProof = null;
     const precedingChancePlacement = chancePlacement;
     chancePlacement = undefined;
     const lostOpponentChance = Boolean(opponentChance && reply.command !== QUEST_CHANCE_DEAL_REPLY);
@@ -3355,7 +3390,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (QUEST_FEAT_REPLIES.includes(reply.command)) {
         if (turn !== null && phase !== 'uncertain' && exchange?.phase !== 'uncertain' && !duelFinish && !questFinish) {
-          combatChanged = receiveFeat(reply);
+          combatChanged = receiveFeat(reply, precedingMoveFeatBonus);
         }
         return;
       }
@@ -3580,6 +3615,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         case QUEST_MOVE_RESULT_REPLY:
           if (phase !== 'settling') throw new SessionError('protocol');
           result = readQuestMoveResultReply(reply);
+          if (moveDeckProof === 'confirmed') {
+            result.deckAdditions = Object.freeze([Object.freeze({
+              command: QUEST_DECK_INIT_REPLY, count: 1, player: true, featId: QUEST_SPREAD_OF_TROY_FEAT,
+            })]);
+          }
+          moveDeckProof = undefined;
           revealUsedFeats();
           if (moveHeals.length) {
             const healing = { player: 0, opponent: 0 };

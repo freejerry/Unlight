@@ -1,0 +1,195 @@
+@font-face {
+  font-family: 'Unlight Deck Ming';
+  src: url('./card-art/card-names.woff') format('woff');
+  font-display: swap;
+}
+
+#lobby-deck-view {
+  position: absolute;
+  inset: 0;
+  width: 780px;
+  height: 680px;
+  isolation: isolate;
+  overflow: clip;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+  color: #fff;
+  font: 12px/1.3 'Unlight Deck Ming', var(--interface-font, serif);
+}
+
+#lobby-deck-view::before {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 3;
+  width: 760px;
+  height: 31px;
+  background: url('./lobby-art/header.png') left top no-repeat;
+  pointer-events: none;
+  content: '';
+}
+
+#lobby-deck-view :is(#lobby-deck-chrome, #lobby-deck-controls, #lobby-deck-binder, #lobby-deck-party,
+    #lobby-deck-details, .lobby-deck-main-case) { position: absolute; inset: 0; }
+#lobby-deck-chrome, #lobby-deck-party, #lobby-deck-details, #lobby-deck-avatar-layer { pointer-events: none; }
+#lobby-deck-details { z-index: 1; }
+#lobby-deck-binder { z-index: 2; clip-path: inset(42px 123px 256px 5px); }
+#lobby-deck-party { z-index: 2; }
+#lobby-deck-controls { z-index: 4; pointer-events: none; }
+#lobby-deck-avatar-layer { z-index: 4; }
+
+#lobby-deck-title {
+  position: absolute;
+  z-index: 4;
+  top: 5px;
+  left: 15px;
+  width: 185px;
+  height: 25px;
+  margin: 0;
+  padding: 2px;
+  font: 24px/25px 'Bradley Gratis', serif;
+  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
+  pointer-events: none;
+}
+
+#lobby-deck-title:focus { outline: none; }
+#lobby-deck-title span {
+  position: absolute;
+  top: 7px;
+  left: 85px;
+  padding: 2px;
+  color: #0c0c0c;
+  font: 10px/15px 'Unlight Deck Ming', var(--interface-font, serif);
+  text-shadow: 0 0 1px #fff, 0 0 2px #fff, 0 0 2px #fff;
+}
+
+.lobby-deck-art {
+  position: absolute;
+  display: block;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.lobby-deck-art-button, .lobby-deck-card {
+  position: absolute;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.lobby-deck-card:disabled, .lobby-deck-art-button:disabled { cursor: default; }
+.lobby-deck-art-button:focus-visible, .lobby-deck-card:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
+.lobby-deck-art-button > [data-skin="over"] { visibility: hidden; }
+.lobby-deck-art-button:not(:disabled):is(:hover, :focus-visible, :active) > [data-skin="over"] { visibility: visible; }
+.lobby-deck-art-button:not(:disabled):is(:hover, :focus-visible, :active) > [data-skin="up"] { visibility: hidden; }
+
+.lobby-deck-card:disabled { opacity: .45; }
+.lobby-deck-card-face { display: block; width: 100%; height: 100%; }
+.lobby-deck-card-fallback {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+  overflow: hidden;
+  background: #2f3337;
+  text-align: center;
+}
+.lobby-deck-card-copies {
+  position: absolute;
+  top: 90px;
+  left: 32px;
+  width: 50px;
+  height: 18px;
+  background: linear-gradient(90deg, transparent, #e7e7e7bb);
+  font: 16px/18px 'Bradley Gratis', serif;
+  text-align: center;
+  text-shadow: 0 0 2px #000;
+  pointer-events: none;
+}
+
+.lobby-deck-select {
+  position: absolute;
+  top: 423px;
+  width: 96px;
+  height: 18px;
+  padding: 1px 4px;
+  border: 1px solid #696969;
+  border-radius: 2px;
+  background: linear-gradient(#ececec, #9b9b9b);
+  color: #161616;
+  color-scheme: light;
+  font: 11px/15px 'Unlight Deck Ming', var(--interface-font, serif);
+  pointer-events: auto;
+}
+#lobby-deck-sort { left: 24px; }
+#lobby-deck-filter { left: 452px; }
+
+#lobby-deck-page, #lobby-deck-name, #lobby-deck-total, #lobby-deck-status {
+  position: absolute;
+  margin: 0;
+  pointer-events: none;
+}
+#lobby-deck-page {
+  top: 424px;
+  left: 258px;
+  width: 60px;
+  height: 20px;
+  font: 14px/18px 'Bradley Gratis', serif;
+  text-align: center;
+  text-shadow: 0 0 2px #555;
+}
+#lobby-deck-name {
+  top: 636px;
+  left: 60px;
+  width: 150px;
+  max-height: 18px;
+  overflow: hidden;
+  color: #d5d5d5;
+  font: 12px/18px 'Unlight Deck Ming', var(--interface-font, serif);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#lobby-deck-name[data-current="true"] { color: #fff; }
+#lobby-deck-status { top: 90px; left: 24px; color: #fff; }
+
+#lobby-deck-total, .lobby-deck-member-cost {
+  color: #fff;
+  font: 26px/1 'Bradley Gratis', serif;
+  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
+}
+#lobby-deck-total { top: 600px; left: 412px; width: 150px; height: 32px; padding-top: 5px; text-align: right; }
+.lobby-deck-member-cost { position: absolute; text-align: center; }
+.lobby-deck-member-cost small { font-size: 16px; }
+.lobby-deck-member-cost[data-correction="5"] { color: #dfbc27; }
+.lobby-deck-member-cost[data-correction="10"] { color: #ba0000; }
+.lobby-deck-main-case { transform-origin: 215px 443px; }
+.lobby-deck-side-case { position: absolute; transform: scale(.7); transform-origin: 0 0; }
+
+#lobby-deck-preview { position: absolute; top: 38px; left: 580px; width: 168px; height: 240px; }
+#lobby-deck-card-fields > * {
+  position: absolute;
+  width: 125px;
+  height: 16px;
+  margin: 0;
+  overflow: hidden;
+  left: 622px;
+  padding: 1px 2px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#lobby-deck-card-name { top: 342px; }
+#lobby-deck-card-name-en { top: 360px; }
+#lobby-deck-card-alias { top: 378px; }
+#lobby-deck-card-voice { top: 396px; }
+#lobby-deck-card-level, #lobby-deck-card-hp { top: 418px; width: 40px; }
+#lobby-deck-card-atk, #lobby-deck-card-def { top: 436px; width: 40px; }
+#lobby-deck-card-rarity, #lobby-deck-card-cost { top: 454px; width: 40px; }
+#lobby-deck-card-fields :is(#lobby-deck-card-hp, #lobby-deck-card-def, #lobby-deck-card-cost) { left: 707px; }
+#lobby-deck-card-fields #lobby-deck-card-id { top: 472px; left: 630px; width: 112px; }
+#lobby-deck-card-fields #lobby-deck-card-caption { top: 508px; left: 597px; width: 136px; height: 62px; white-space: normal; }

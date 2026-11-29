@@ -127,6 +127,7 @@ export const QUEST_ROSTER_HP_REPLIES = Object.freeze([
 const CARD_ROTATE_REPLIES = [63, 64];
 const CARD_REMOVE_REPLIES = [84, 85, 86];
 export const QUEST_SPECIAL_DEAL_REPLY = 87;
+export const QUEST_DUEL_BONUS_REPLY = 97;
 export const QUEST_DECK_INIT_REPLY = 101;
 export const QUEST_CHANCE_DEAL_REPLY = 102;
 const CARD_STEAL_REPLY = 89;
@@ -154,7 +155,7 @@ const questFields = [
   { key: 'itemCount', width: 4 }, optionalList('itemInventoryIds', MAX_CARD_LIST_BYTES),
   optionalList('itemIds', MAX_CARD_LIST_BYTES), optionalList('itemStates', MAX_CARD_LIST_BYTES),
   { key: 'deckCount', width: 4 }, optionalList('deckNames'), ...skipStrings(3),
-  optionalList('deckStatuses'), ...skipStrings(2),
+  optionalList('deckStatuses'), optionalList('deckCosts'), skipString,
   { key: 'cardCount', width: 4 }, optionalList('cardInventoryIds', MAX_CARD_LIST_BYTES),
   optionalList('cardIds', MAX_CARD_LIST_BYTES),
   optionalList('cardDeckIndices', MAX_CARD_LIST_BYTES), optionalList('cardPositions', MAX_CARD_LIST_BYTES),
@@ -317,11 +318,16 @@ function selectedDeck(values) {
 function physicalDecks(values) {
   const lists = readOwnedCardLists(values);
   if (!lists || lists.statuses.some((status) => status > MAX_INT32)) return null;
+  const costs = values.deckCosts?.split(',');
   const decks = [];
   for (let index = 1; index < lists.names.length; index += 1) {
     const cards = ownedDeckCards(lists, index);
     if (!cards) return null;
-    decks.push(Object.freeze({ index, name: lists.names[index], status: lists.statuses[index], cards }));
+    const deck = { index, name: lists.names[index], status: lists.statuses[index], cards };
+    // Ruby can leave the binder's cost blank. A missing or malformed cost never hides the owned deck.
+    const cost = costs?.length === lists.names.length ? costs[index] : '';
+    if (/^\d+$/.test(cost) && Number(cost) <= MAX_INT32) deck.cost = Number(cost);
+    decks.push(Object.freeze(deck));
   }
   return Object.freeze(decks);
 }
@@ -664,6 +670,14 @@ export function readQuestRefillReply(reply) {
   reply.done();
   if (opponentDrawCount < 0) throw new Error('Invalid quest refill reply.');
   return { cards, opponentDrawCount };
+}
+
+export function readQuestDuelBonusReply(reply) {
+  if (reply.command !== QUEST_DUEL_BONUS_REPLY) throw new Error('Unexpected quest duel bonus reply.');
+  const type = reply.byte();
+  const value = reply.byte();
+  reply.done();
+  return { type, value };
 }
 
 export function readQuestDeckInitReply(reply) {

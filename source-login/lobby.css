@@ -88,7 +88,7 @@
 .source-lobby .quest { left: 464px; top: 240px; }
 .source-lobby .raid { left: 368px; top: 368px; }
 
-.source-lobby-quest-entry, .source-lobby-option-entry, .source-lobby-item-entry {
+.source-lobby-quest-entry, .source-lobby-option-entry, .source-lobby-hall-entry {
   display: block;
   width: 100%;
   height: 100%;
@@ -99,7 +99,7 @@
   cursor: pointer;
 }
 
-:is(.source-lobby-option-entry, .source-lobby-item-entry):disabled { cursor: default; }
+:is(.source-lobby-option-entry, .source-lobby-hall-entry):disabled { cursor: default; }
 
 .source-lobby .utility-entries li { height: 27px; }
 .source-lobby .options { left: 536px; top: 160px; width: 104px; }

@@ -70,6 +70,7 @@ SOURCE_LOGIN_SOUND_EFFECTS = {
     "public/sound/se/ulse02.mp3": "a18e72cdaab4ba75d76dedbbe32ff08e460a45b5a28120da63e977c7dc5fe195",
 }
 SOURCE_LOBBY_SOUND_EFFECTS = {
+    "public/sound/se/ulse21.mp3": "70092a6b1861ec7fe3bec7bf13f516855185f7aa3b3adc754c8b9a10c22511cb",
     "public/sound/se/ulse22.mp3": "0a5aae30818ce9068889d9f3ee690cf5bbbc87ba41a8a8eb70020b7b2f17ee76",
 }
 SOURCE_QUEST_BATTLE_SOUND_EFFECTS = {
@@ -107,6 +108,7 @@ SOURCE_SCENE_TRACKS = {
     "public/sound/bgm/bgm009.mp3": "2f179e7fe7b42a06f832fea02595d43cb0663e45753f7e02e838d81c66172915",
     "public/sound/bgm/bgm010.mp3": "e61f2b2c75ff54f8a8bfb01f40d678f3a551ae681f13a517881cc3d4ece22b36",
     "public/sound/bgm/bgm011.mp3": "95971edab9cab6e762ac8d59b207fc82696fcf510c544ad7a6db787ceae31789",
+    "public/sound/bgm/bgm012.mp3": "0831613a0fa500d0239c422c35f2761e36d0472de577cb673e068881df67a71a",
 }
 SOURCE_SCENE_ART = {
     "onboarding-opening.jpg": (
@@ -441,7 +443,9 @@ def native_deck_character_card_catalog():
         card = {
             "id": card_id,
             "name": name,
+            "nameEn": row["name_en"] or "",
             "abName": row["ab_name_tcn"] or "",
+            "voiceActor": characters[character_id]["chara_voice_tcn"] or "",
             "caption": row["caption_tcn"] or row["caption"],
             "standImage": row["stand_image"],
             "skills": skills.get(card_id, []),
@@ -452,6 +456,8 @@ def native_deck_character_card_catalog():
             "hp": int(row["hp"]),
             "ap": int(row["ap"]),
             "dp": int(row["dp"]),
+            "rarity": int(row["rarity"]),
+            "deckCost": int(row["deck_cost"]),
             "characterId": character_id,
             "unlightCharacterId": unlight_id,
             "parentId": parent_id,
@@ -729,6 +735,7 @@ def create_app(
                 "lobby-record.js", "lobby-record.css",
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
+                "lobby-darkroom.js", "lobby-darkroom.css", "lobby-deck.js", "lobby-deck.css", "lobby-shop.js", "lobby-shop.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
@@ -767,9 +774,9 @@ def create_app(
                 if artifact.suffix in (".png", ".woff") or artifact.name == "index.json":
                     headers = {"Content-Type": "font/woff"} if artifact.suffix == ".woff" else None
                     app.router.add_get(f"/source-login/lobby-item-art/{artifact.name}", serve_file(artifact, headers))
-            for directory in ("lobby-main-item-art", "item-inventory-art"):
+            for directory in ("lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art"):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
-                    if artifact.suffix in (".png", ".jpg", ".woff") or artifact.name == "index.json":
+                    if artifact.suffix in (".png", ".jpg", ".woff", ".json"):
                         headers = {"Content-Type": "font/woff"} if artifact.suffix == ".woff" else None
                         app.router.add_get(f"/source-login/{directory}/{artifact.name}", serve_file(artifact, headers))
             lobby_friend_art = SOURCE_LOGIN_ROOT / "lobby-friend-art"

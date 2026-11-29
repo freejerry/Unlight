@@ -1,7 +1,10 @@
 import { registerAccount, SessionError, startSession } from '/session.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
 import { mountLobby } from './lobby.js';
+import { mountLobbyDarkroom } from './lobby-darkroom.js';
+import { mountLobbyDeck } from './lobby-deck.js';
 import { mountLobbyMainItem } from './lobby-main-item.js';
+import { mountLobbyShop } from './lobby-shop.js';
 import { mountOnboarding } from './onboarding.js';
 import { mountOptions } from './options.js';
 import { mountQuestMap } from './quest-map.js';
@@ -75,9 +78,15 @@ let activeSession = null;
 let cleanupScreen;
 let optionExit;
 let itemRoute;
+let lobbyRoute;
 let questRoute;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const lobbyFadeMs = 800 / 1.7;
+const lobbyScenes = {
+  darkroom: { mount: mountLobbyDarkroom, enterMs: 0, leaveMs: lobbyFadeMs + 500 / 1.7, name: '暗房' },
+  deck: { mount: mountLobbyDeck, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '牌組' },
+  shop: { mount: mountLobbyShop, enterMs: 200 / 1.7, leaveMs: lobbyFadeMs, name: '商店' },
+};
 const sineOut = CSS.supports('animation-timing-function', 'linear(0, .7071, 1)')
   ? 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)'
   : 'cubic-bezier(.39, .575, .565, 1)';
@@ -271,6 +280,7 @@ function changeScreen(screen, soundscape = screen) {
   optionExit = undefined;
   delete stage.dataset.optionTransition;
   delete stage.dataset.itemTransition;
+  delete stage.dataset.lobbyTransition;
   delete stage.dataset.questTransition;
   cleanupScreen?.();
   cleanupScreen = undefined;
@@ -287,6 +297,9 @@ function returnToTitle(session, reason, focus = true) {
   itemRoute?.controller.abort();
   itemRoute?.animation?.cancel();
   itemRoute = undefined;
+  lobbyRoute?.controller.abort();
+  lobbyRoute?.animation?.cancel();
+  lobbyRoute = undefined;
   questRoute?.controller.abort();
   questRoute?.animation?.cancel();
   questRoute = undefined;
@@ -319,6 +332,9 @@ function showLobby(session, returnFocus) {
     returnFocus,
     onOptions: () => switchOptions(session, true),
     onMainItem: () => switchMainItem(session, true),
+    onShop: () => openLobbyScene(session, 'shop'),
+    onDarkroom: () => openLobbyScene(session, 'darkroom'),
+    onDeck: () => openLobbyScene(session, 'deck'),
     onQuest: () => openQuest(session),
     onSelectableClaimed: confirmLobbyReward,
     onFriendSearchInvalid: showFriendSearchError,
@@ -330,7 +346,7 @@ function showLobby(session, returnFocus) {
 async function switchOptions(session, opening) {
   const current = opening ? 'lobby' : 'options';
   const view = postLogin.firstElementChild;
-  if (!view || activeSession !== session || stage.dataset.screen !== current || optionExit || itemRoute || questRoute) return;
+  if (!view || activeSession !== session || stage.dataset.screen !== current || optionExit || itemRoute || lobbyRoute || questRoute) return;
   if (opening) session.refreshLobbyAvatar?.();
 
   if (!reducedMotion.matches) {
@@ -364,7 +380,7 @@ async function switchOptions(session, opening) {
 async function switchMainItem(session, opening) {
   const current = opening ? 'lobby' : 'main-item';
   const view = postLogin.firstElementChild;
-  if (!view || activeSession !== session || stage.dataset.screen !== current || optionExit || questRoute) return;
+  if (!view || activeSession !== session || stage.dataset.screen !== current || optionExit || lobbyRoute || questRoute) return;
   if (opening ? Boolean(itemRoute) : !itemRoute || itemRoute.leaving) return;
 
   if (opening) {
@@ -419,6 +435,74 @@ async function switchMainItem(session, opening) {
   itemView.inert = false;
   delete stage.dataset.itemTransition;
   itemView.querySelector('h1[tabindex="-1"]')?.focus({ preventScroll: true });
+}
+
+async function animateLobbyScene(route, view, frames, duration) {
+  if (reducedMotion.matches || !duration) return;
+  route.animation = view.animate(frames, { duration, easing: sineOut, fill: 'both' });
+  await route.animation.finished.catch(() => {});
+}
+
+async function openLobbyScene(session, name) {
+  const lobby = postLogin.firstElementChild;
+  if (!lobby || activeSession !== session || stage.dataset.screen !== 'lobby' || optionExit || itemRoute || lobbyRoute || questRoute) return;
+  const config = lobbyScenes[name];
+  const route = { controller: new AbortController(), leaving: false };
+  const { signal } = route.controller;
+  const returnFocus = `#lobby-${name}-open`;
+  lobbyRoute = route;
+  lobby.inert = true;
+  stage.dataset.lobbyTransition = 'out';
+  playLobbyClick();
+  if (name === 'deck') session.refreshLobbyAvatar();
+  else session.checkLobbyItemEntry({ signal });
+  // LobbyView stops the lobby audio ahead of LotView, while ShopView and DeckEditView keep it.
+  if (name === 'darkroom') changeSoundscape('silent');
+  await animateLobbyScene(route, lobby, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+  if (signal.aborted) return;
+
+  function restoreLobby() {
+    if (signal.aborted) return;
+    lobbyRoute = undefined;
+    route.controller.abort();
+    route.animation?.cancel();
+    showLobby(session, returnFocus);
+  }
+
+  async function onBack() {
+    const view = postLogin.firstElementChild;
+    if (!view || route.leaving || signal.aborted) return;
+    route.leaving = true;
+    view.inert = true;
+    playBackClick();
+    stage.dataset.lobbyTransition = 'out';
+    const frames = [{ opacity: 1 }, { opacity: 0, offset: lobbyFadeMs / config.leaveMs }];
+    // LotView waits for the common avatar to leave after its container goes dark.
+    if (config.leaveMs > lobbyFadeMs) frames.push({ opacity: 0 });
+    await animateLobbyScene(route, view, frames, config.leaveMs);
+    restoreLobby();
+  }
+
+  changeScreen(name, name === 'darkroom' ? 'darkroom' : 'lobby');
+  stage.dataset.lobbyTransition = 'in';
+  try {
+    const scene = config.mount(postLogin, { session, signal, onBack });
+    cleanupScreen = scene.dispose;
+    const view = postLogin.firstElementChild;
+    view.inert = true;
+    await Promise.all([scene.ready, animateLobbyScene(route, view, [{ opacity: 0 }, { opacity: 1 }], config.enterMs)]);
+    if (signal.aborted) return;
+    route.animation?.cancel();
+    route.animation = undefined;
+    delete stage.dataset.lobbyTransition;
+    view.inert = false;
+    view.querySelector('h1[tabindex="-1"]')?.focus({ preventScroll: true });
+  } catch (error) {
+    if (signal.aborted) return;
+    console.warn(`Failed to mount ${name}`, error);
+    restoreLobby();
+    showError('network', `無法開啟${config.name}。請稍後再試。`, postLogin.querySelector(returnFocus));
+  }
 }
 
 async function fadeQuestRoute(route, transition) {
@@ -480,7 +564,7 @@ async function leaveQuest(route) {
 }
 
 async function openQuest(session) {
-  if (activeSession !== session || stage.dataset.screen !== 'lobby' || questRoute || optionExit || itemRoute) return;
+  if (activeSession !== session || stage.dataset.screen !== 'lobby' || questRoute || optionExit || itemRoute || lobbyRoute) return;
   const route = { session, controller: new AbortController() };
   const { signal } = route.controller;
   questRoute = route;

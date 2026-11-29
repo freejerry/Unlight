@@ -12,7 +12,7 @@ function avatarMarkup(idPrefix) {
   return `
   <div class="art-slot avatar" aria-hidden="true"></div>
   <canvas id="${idPrefix}-avatar" class="avatar-portrait" width="290" height="450" aria-label="虛擬人物"></canvas>
-  ${idPrefix === 'lobby' || idPrefix === 'options' ? sideEntries : ''}
+  ${['lobby', 'options', 'lobby-shop'].includes(idPrefix) ? sideEntries : ''}
   <dl id="${idPrefix}-profile" class="avatar-status" data-source="gene.swf" aria-label="角色狀態">
     <div class="name">
       <dt class="sr-only">Name</dt>
@@ -200,7 +200,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' })
   if (!avatar || !Number.isSafeInteger(session.playerId) || session.playerId < 1) {
     throw new Error('A verified player and avatar are required.');
   }
-  if (!['lobby', 'options', 'quest-map', 'lobby-main-item'].includes(idPrefix)) {
+  if (!['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck'].includes(idPrefix)) {
     throw new Error('Unknown avatar layer.');
   }
   if (signal.aborted) return Promise.resolve();
@@ -211,6 +211,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' })
   const freeDuel = layer.querySelector('.free-duel');
   const expNext = layer.querySelector(`#${idPrefix}-exp-next`);
   const portrait = layer.querySelector('.avatar-portrait');
+  portrait.hidden = idPrefix === 'lobby-deck';
   let drawnParts;
   let experienceTable;
   let displayedExperienceLevel;
@@ -249,7 +250,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' })
       if (Number.isSafeInteger(target) && target >= 0) expNext.textContent = `/${target || '-----'}`;
     });
   };
-  const arrival = drawPortrait(avatar.equippedPartIds);
+  const arrival = portrait.hidden ? Promise.resolve() : drawPortrait(avatar.equippedPartIds);
   paint(avatar);
   session.subscribeAvatar?.(paint, { signal });
   const unsubscribe = subscribePreferences(applyHints);

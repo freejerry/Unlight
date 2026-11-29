@@ -132,6 +132,7 @@ SOURCE_DIGESTS = {
     "standmon017_01_f": "dc179911a7c8218c1b5aa16d9646c29b3d7f647756b92783c2e3e7b162df687f",
     "standmon3001_00_f": "f4ff56a4ea17b14d443135038872d26b6a39573974bafbffaa6deebd0f778c56",
     "standchara01n_f": "cbd0ec33d50adf1404c0184cafe771ab083fc60af0391583150e08e5e720dea8",
+    "standchara71_f": "9267a79d83aa22352844fbbf768e782507966cfd6b8a02d49ede75ce4fef72df",
 }
 BATTLE_SOURCE_DIRS = {
     **dict.fromkeys(("bg_btl00a", "bg_btl00a_far", "bg_btl00a_book", "bg_btl01a", "bg_btl01a_book", "bg_btl02a", "bg_btl03a",
@@ -146,7 +147,7 @@ MOVE_FACE_SOURCES = {
     "1": "standchara01_f", "21": "standchara03_f", "31": "standchara04_f",
     "82": "standchara09_f",
     "101": "standchara11_f", "111": "standchara12_f", "1004": "standmon002_00_f",
-    "635": "standchara64_f", "1008": "standmon003_01_f",
+    "635": "standchara64_f", "701": "standchara71_f", "1008": "standmon003_01_f",
     "1001": "standmon001_00_f", "1007": "standmon003_00_f",
     "1079": "standmon028_00_f", "94": "standchara10_f",
     "1109": "standmon043_00_f", "1111": "standmon043_02_f",
@@ -309,7 +310,7 @@ class Primitive:
 
 
 class Movie:
-    def __init__(self, asset_root, name, swfdump, *, pin=None):
+    def __init__(self, asset_root, name, swfdump, *, pin=None, dump_options=("-encode",)):
         if pin is None:
             directory = (Path("public/image/standchara") if name in MOVE_FACE_SOURCES.values()
                          else QUEST_DIR.parent / BATTLE_SOURCE_DIRS.get(name, "quest"))
@@ -321,7 +322,8 @@ class Movie:
         if self.digest != digest:
             raise ValueError(f"Incorrect pinned digest for {self.path}")
         raw_tags = list(tags(source))
-        layout = chat_dump(source, raw_tags, swfdump) if name == "chat_base" else subprocess.check_output([swfdump, "-encode", source])
+        layout = (chat_dump(source, raw_tags, swfdump) if name == "chat_base"
+                  else subprocess.check_output([swfdump, *dump_options, source]))
         self.root = ElementTree.fromstring(layout)
         self.symbols = {tag.get("id"): tag for tag in self.root if "id" in tag.attrib}
         self.classes = {
@@ -470,7 +472,7 @@ class Movie:
                 )
             elif style.attrib["type"] == "0":
                 markup = color_path(path, style.attrib["color"], dx, dy)
-            elif style.attrib["type"] in ("16", "18"):
+            elif style.attrib["type"] in ("16", "18", "19"):
                 markup = gradient_path(path, style.attrib, dx, dy)
             elif style.attrib["type"] == "67":
                 bitmap_id = style.attrib["idref"]
@@ -589,9 +591,11 @@ def color_path(path, color, dx, dy):
 
 def gradient_path(path, style, dx, dy):
     matrix = " ".join(str(value) for value in swf_affine(style["matrix"]))
-    radial = style["type"] == "18"
+    radial = style["type"] in ("18", "19")
     tag = "radialGradient" if radial else "linearGradient"
     geometry = 'cx="0" cy="0" r="16384"' if radial else 'x1="-16384" y1="0" x2="16384" y2="0"'
+    if style["type"] == "19":
+        geometry += f' fx="{float(style["focalPoint"]) * 16384}" fy="0"'
     gradient = f"gradient-{sha256(repr(style).encode()).hexdigest()[:12]}"
     stops = style["gradient"].split()
     markup = "".join(

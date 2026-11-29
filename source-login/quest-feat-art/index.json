@@ -3450,6 +3450,215 @@
       "source": "public/image/cutinchara03_skl02.swf",
       "sourceSha256": "053fdbd0049b7caf4069793b1d3a84d7dae18d31dfcdbadf0cc7f6fc8538438d",
       "sourceChildStops": {}
+    },
+    "1410": {
+      "name": "特洛伊擴散",
+      "framesPerSecond": 24,
+      "frames": [
+        null,
+        null,
+        null,
+        {
+          "file": "spread-of-troy-04.png",
+          "x": 1,
+          "y": 406,
+          "width": 428,
+          "height": 274
+        },
+        {
+          "file": "spread-of-troy-05.png",
+          "x": 0,
+          "y": 282,
+          "width": 422,
+          "height": 398
+        },
+        {
+          "file": "spread-of-troy-06.png",
+          "x": 0,
+          "y": 194,
+          "width": 417,
+          "height": 486
+        },
+        {
+          "file": "spread-of-troy-07.png",
+          "x": 0,
+          "y": 141,
+          "width": 414,
+          "height": 539
+        },
+        {
+          "file": "spread-of-troy-08.png",
+          "x": 0,
+          "y": 123,
+          "width": 413,
+          "height": 557
+        },
+        {
+          "file": "spread-of-troy-08.png",
+          "x": 0,
+          "y": 119,
+          "width": 413,
+          "height": 557
+        },
+        {
+          "file": "spread-of-troy-08.png",
+          "x": 0,
+          "y": 121,
+          "width": 413,
+          "height": 557
+        },
+        {
+          "file": "spread-of-troy-08.png",
+          "x": 0,
+          "y": 123,
+          "width": 413,
+          "height": 557
+        },
+        {
+          "file": "spread-of-troy-08.png",
+          "x": 0,
+          "y": 123,
+          "width": 413,
+          "height": 557
+        },
+        {
+          "file": "spread-of-troy-08.png",
+          "x": 0,
+          "y": 123,
+          "width": 413,
+          "height": 557
+        },
+        {
+          "file": "spread-of-troy-14.png",
+          "x": 0,
+          "y": 71,
+          "width": 413,
+          "height": 609
+        },
+        {
+          "file": "spread-of-troy-15.png",
+          "x": 0,
+          "y": 67,
+          "width": 420,
+          "height": 613
+        },
+        {
+          "file": "spread-of-troy-16.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-17.png",
+          "x": 0,
+          "y": 64,
+          "width": 420,
+          "height": 616
+        },
+        {
+          "file": "spread-of-troy-18.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-19.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-20.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-21.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-21.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-21.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-21.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-21.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-21.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-27.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-28.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-29.png",
+          "x": 0,
+          "y": 65,
+          "width": 420,
+          "height": 615
+        },
+        {
+          "file": "spread-of-troy-30.png",
+          "x": 0,
+          "y": 66,
+          "width": 419,
+          "height": 614
+        },
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "holdLast": false,
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceChildStops": {
+        "9": 5
+      }
     }
   },
   "provenance": {
@@ -6008,6 +6217,108 @@
       "sourceFrame": 234,
       "sha256": "97c197afa717df2a773805be83044d7cfe52939eb6ee6c3d99a95a9ac4439cd1",
       "sourceSprite": 20
+    },
+    "spread-of-troy-04.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 4,
+      "sha256": "f811b17fb3a268b8ea0ab22d8eb68fa0f64211c39107eeee67289fbb748eb79c"
+    },
+    "spread-of-troy-05.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 5,
+      "sha256": "5044a755c1591f64249d52632fdc53a61deaa53aaca8aced0b10e27dfe21ea1b"
+    },
+    "spread-of-troy-06.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 6,
+      "sha256": "1d7db1355d6e77b80d0e859e9acbc3f4c6d82103387c1d3879ebf80824f6f221"
+    },
+    "spread-of-troy-07.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 7,
+      "sha256": "ec490ea66bee149939830ae293c97d26d5bf9cef3ac488f815b23dfcab0b9ca2"
+    },
+    "spread-of-troy-08.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 8,
+      "sha256": "c0af474c386d4eb602a883a87d73bfd72300cc3e5c98d5b0182b4dbf96968e0f"
+    },
+    "spread-of-troy-14.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 14,
+      "sha256": "dffaf011f60f1c61d23b57eb7d9b7671bf52c98da652acb7cb4364222b2c13cf"
+    },
+    "spread-of-troy-15.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 15,
+      "sha256": "b67d54911d512a1335883b409299a32d35e509ebf99d46855bbd13ac86a4749b"
+    },
+    "spread-of-troy-16.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 16,
+      "sha256": "5a03b9bae0e859681250a4f22bf924aa4b685e3ba1430d2db9de124adcd17b66"
+    },
+    "spread-of-troy-17.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 17,
+      "sha256": "98b13271fbde35107141d6a6dbbd5f9a6549e70f6d4f8694b7b648ba1ed09b35"
+    },
+    "spread-of-troy-18.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 18,
+      "sha256": "683cb3500e783b701ae798e21052fc79d4aa5f1e9cddd3c5d5e74e067adc1c2f"
+    },
+    "spread-of-troy-19.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 19,
+      "sha256": "cd70811ab87018c08dd62fee4828265eb6c2d6cf8f1338dd503f46c8ca0cc19b"
+    },
+    "spread-of-troy-20.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 20,
+      "sha256": "cdf7940a1a698c183df0daed6d5fa94d14d692e9a88076767d0b74a2cfe66b84"
+    },
+    "spread-of-troy-21.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 21,
+      "sha256": "23ed52e8b22608994597fa2d33e8eb2590cce7a895fda0cddbfd463cc205476e"
+    },
+    "spread-of-troy-27.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 27,
+      "sha256": "d2929fbc1aca480593674d9bf6ce16d30cd593ce4aed79bcb438f2d0c9a40f92"
+    },
+    "spread-of-troy-28.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 28,
+      "sha256": "0a187c288b9be3d4bb3c6b178622dc1a4036083d8d2a21c7a165fba329d51a91"
+    },
+    "spread-of-troy-29.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 29,
+      "sha256": "236650c88f4d857babb336433ba77c3487b38ca1e2826c97f9177b710677e8d7"
+    },
+    "spread-of-troy-30.png": {
+      "source": "public/image/cutinchara71_skl00.swf",
+      "sourceSha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+      "sourceFrame": 30,
+      "sha256": "f02fd92378a09c412dddfdcde548086bb4fa3c5eeff44527f305cd8186fe6687"
     }
   },
   "passives": {

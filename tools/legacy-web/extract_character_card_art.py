@@ -269,6 +269,23 @@ def font_subset(source, filename, source_name, expected_sha, glyphs, text_source
     }
 
 
+def write_font(source, destination, cards):
+    """Keep the historical minchoB subset format used by the original UI extractors."""
+    from fontTools import subset
+
+    if sha256(source.read_bytes()).hexdigest() != FONT_SHA:
+        raise ValueError("Card font must be the historical wt004.ttf (minchoB)")
+    options = subset.Options()
+    options.name_IDs += [0, 13, 14]
+    font = subset.load_font(source, options)
+    subsetter = subset.Subsetter(options=options)
+    subsetter.populate(text="".join(card["name_tcn"] for card in cards))
+    subsetter.subset(font)
+    font.flavor = "woff"
+    font.recalcTimestamp = False
+    font.save(destination)
+
+
 def character_fonts(bold, body, output, cards):
     with FEAT_CSV.open(encoding="utf-8-sig", newline="") as source:
         feats = list(DictReader(source))

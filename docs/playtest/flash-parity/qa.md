@@ -11,6 +11,18 @@
 | 大廳原版素材與時序 | 兩個實際 Ruby 裝備組合經 Canvas 290×450 拼裝，首次／再次登入對同一角色的像素一致。實測 AP 5/5、3 顆可免費對戰金星、頂框及右側 20px 灰階取樣、14 個指標切換和還原、任務鍵盤焦點。五段時序驗證實際 CSS 動畫和畫格邊界，襲擊 8 格、任務 48 格、對戰 120 格、牌組 35 格、道具 15 格入場加 45 格循環，皆為 24 FPS。對戰超過 16K 高的圖集第 0／105 格另經 Chromium 可見合成像素核對。 | [實際大廳](/workspace/shared/unlight-web-port/lobby-hover-timing/qa-live-lobby-idle-780.png) · [任務懸停](/workspace/shared/unlight-web-port/lobby-hover-timing/qa-live-quest-hover-780.png) · [對戰第 105 格](/workspace/shared/unlight-web-port/lobby-hover-timing/qa-duel-frame-105.png) · [AP 與金星](/workspace/shared/unlight-web-port/lobby-hover-hud/03-ap-and-three-gold-stars.png) |
 | 其他原生路徑 | `/` 以 `check_native_browser.py` 驗六項 KeepAlive、面板像素與圖形備援，以 `check_native_session.py` 驗真 SRP、啟動及部分資料操作。歷史 320 CSS px 資料包含自然 180 秒搜尋、原版戰鬥與結算等，適用於該批 `/` 診斷試玩證據。`/replay/` 以 `check_native_replay.py` 驗 68 筆既有事件、播放與鍵盤。Rust 搜尋歷史另有 `/api/searches` 服務與 `check_native_deadlines.py`，遊戲搜尋以 Ruby 為準。 | [原生功能／指令](../../../web-client/README.md#L83) · [歷史 180 秒及首戰證據](../README.md#L349) · [固定資料](../../../tools/legacy-server/fixtures/trace-2026.json) |
 
+## 直接重播指定戰鬥狀態
+
+已知重現條件的戰鬥問題，先由隔離的原版 Ruby 模型產生可重複的正例與對照封包。瀏覽器測例以測試專用的代用傳輸取代連線，直接掛載正式戰鬥舞台及正式協定處理器。測例對照送出的指令位元組，可以暫停在指定的原版回覆，檢查回覆前後的渲染、操作和時序。整段重播不需要登入或搜尋任務，便於核對單一差異。新協定、新場景入口與有寫入的功能另外使用隔離 Ruby 確認。 [原版測例擷取](../../../tools/legacy-server/capture_quest_jaime.py) · [瀏覽器重播](../../../tools/legacy-web/check_battle_fixture.py)
+
+```bash
+python3 -B tools/legacy-server/capture_quest_jaime.py --master /path/to/original/game_dev2.db
+python3 -B tools/legacy-web/check_battle_fixture.py --validate-plan
+python3 -B tools/legacy-web/check_battle_fixture.py --port 4390 --case both --screens /tmp/unlight-battle-fixture
+```
+
+第三條指令需要下方的 native gateway 提供原版資產。重播沿用正式舞台，fixture 只存在於 Playwright 開啟的頁面。先驗證正反例在同一回覆前保持相同，放行後才檢查結果差異。 [潔米正反例](../../../tools/legacy-web/fixtures/quest-jaime-move.json)
+
 ## 可重跑的隔離環境
 
 以下由 `/workspace/Unlight-lobby-integrated` 執行，每個常駐程序各用一個終端機，重用同一組變數與證據目錄。先選未使用的埠。兩個 Ruby 執行副本共用唯讀主檔來源，使用各自 SQLite 與回環 Memcached、原始 `12001–12005`／`12020` 協定埠再加 offset。原版手動操作線的密碼由終端提示輸入，固定舞台腳本在隔離副本自行註冊。使用 Python 3.11+、aiohttp、Playwright、Chromium、Ruby 2.7.8 與固定 Gem。Rust 需要 `wasm32-unknown-unknown`。 [Ruby 啟動參數](../../../tools/legacy-server/README.md) · [固定舞台資源需求](../../../source-login/README.md)
@@ -702,6 +714,21 @@ python3 tools/legacy-web/check_source_lobby.py --port 4389 \
 使用 `--quest-high-low item` 可重跑敗猜與道具分支。角色持有兩份幸運四葉草、一份白色石楠1 和一份白色石楠3，Deck 1 使用 Lv5 古魯瓦爾多。限定該隔離角色的第 5 格首次擲骰種子為 3。先猜高再用四葉草，接著猜低、使用不足的石楠1，再用石楠3 領取。腳本依序核對真實 `SC127`、暫緩效果回覆時的「信息」提示、同一連線的沉默拒絕、單次入庫及返回。比對過場時只在截圖前暫停 High／Low 的淡入動畫，截圖後恢復播放。[原版測例準備及規格](/workspace/shared/unlight-web-port/flash-parity/quest-reward-dice-source/CONSUMABLES.md) · [兩版完整驗收](/workspace/shared/unlight-web-port/flash-parity/quest-high-low-item-live/README.md)
 
 使用 `--quest-high-low terminal-exit` 或 `--quest-high-low terminal-get` 重跑 q568 終局。沿用隊伍、搜尋及首格種子 1，第 5 格對局種子 3，兩回合前進且空手完成防守和攻擊。每個模式用新的隔離角色。先驗 `SC24` 暫緩時無法發獎勵操作，再驗 `SC38` 或 `SC126` 暫緩時的結算畫面。核對兩次 OK 為本機操作，返回地圖時容量 `0/4` 已載入原版明朝體，Back 經一次 `CS2` 關閉 Quest，原有四條服務連線保留。音效依觸發順序留下每個播放請求，同時核對各聲音成功開始播放。[原版終局操作與存檔](/workspace/shared/unlight-web-port/flash-parity/quest-reward-dice-source/TERMINAL.md) · [兩版實跑證據](/workspace/shared/unlight-web-port/flash-parity/quest-highlow-terminal-live/README.md)
+
+## 牌組、商店和暗房的固定帳號
+
+另開一個隔離 Ruby 階段，以 `--playtest-user hallfixtureqa` 建立帳號。從該階段的 `app/server` 目錄執行下列種子，建立首副牌組、空的第二副、Binder 兩張角色卡和五張實體票券。回工作樹執行瀏覽器測例，從同一次登入走三個正式大廳入口。腳本檢查固定舞台、分頁、資料、音樂、返回焦點、保留連線，以及瀏覽前後的庫存與貨幣。 [固定帳號種子](../../../tools/legacy-server/lobby-halls-fixture.rb) · [完整瀏覽器測例](../../../tools/legacy-web/check_source_halls.py)
+
+```bash
+repo_root=/path/to/Unlight
+cd /path/to/isolated-ruby/app/server
+UNLIGHT_LEGACY_STAGE="$PWD" ruby "$repo_root/tools/legacy-server/lobby-halls-fixture.rb" \
+  "$repo_root/tools/legacy-server/isolated_server.rb" hallfixtureqa
+cd "$repo_root"
+python3 -B tools/legacy-web/check_source_halls.py --port 4390 --user hallfixtureqa \
+  --database /path/to/isolated-ruby/app/server/data/game_dev2.db \
+  --password-file /path/to/private/password-file --screens /tmp/unlight-lobby-halls
+```
 
 ## 待驗收
 

@@ -73,6 +73,11 @@ FEATS = {
         "frames": 52, "childStops": {},
         "renderLimits": {"heap_mib": 40, "rss_budget_kib": 120 * 1024},
     },
+    "spread-of-troy": {
+        "ids": [1410], "name": "特洛伊擴散", "file": "public/image/cutinchara71_skl00.swf",
+        "sha256": "c582cae97c0912a0d9454db7c2e05843e9cf99a67c97d78588e17c2782c9f6f5",
+        "frames": 35, "childStops": {9: 5},
+    },
 }
 PASSIVES = {
     "creator": {

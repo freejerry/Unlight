@@ -2489,6 +2489,11 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (signal.aborted || !isCurrent()) return;
     await Promise.all([covered.settled(), move.discardsSettled()]);
     if (signal.aborted || !isCurrent()) return;
+    // The original queues DeckArea.initDeck before the feat and Move result from the same settlement.
+    for (const { count } of result.deckAdditions ?? []) {
+      await deck.rebuild(count, signal);
+      if (signal.aborted || !isCurrent()) return;
+    }
     hands.opponentTable.hidden = false;
     await Promise.all([revealMoveCards(hands, result, signal), featPlayback.play(latest.feats?.used, visibleTurn, null)]);
     if (signal.aborted || !isCurrent()) return;

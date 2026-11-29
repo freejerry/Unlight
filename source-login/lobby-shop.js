@@ -1,0 +1,344 @@
+import { mountAvatarLayer } from './avatar-layer.js';
+import { playBackClick } from './bgm.js';
+import { renderActionCard } from './battle-card.js';
+import { renderCharacterCard } from './character-card.js';
+import { loadItemInventoryData } from './item-inventory-data.js';
+
+const artPath = new URL('./lobby-shop-art/', import.meta.url);
+const display = {
+  items: { title: '道具', inventory: 'items' },
+  cards: { title: '卡片', subtabs: ['人物卡', '武器', '裝備', '事件'] },
+  body: { title: '身體', inventory: 'body' },
+  clothes: { title: '衣裝', inventory: 'clothes' },
+  accessories: { title: '配件', inventory: 'accessories' },
+};
+const pages = { first: '第一頁', previous: '上一頁', next: '下一頁', last: '最後一頁' };
+const back = { x: 712, y: 0, width: 48, height: 32 };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+function add(parent, tag, id, classes) {
+  const element = document.createElement(tag);
+  if (id) element.id = id;
+  if (classes) element.className = classes;
+  parent.append(element);
+  return element;
+}
+
+function place(element, x, y, width, height) {
+  Object.assign(element.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+}
+
+function paint(parent, layer, offsetX = 0, offsetY = 0, scale = 1, variant = '') {
+  const image = add(parent, 'img', null, `lobby-shop-art ${variant}`);
+  image.alt = '';
+  image.draggable = false;
+  image.src = layer.url ?? new URL(layer.file, artPath).href;
+  place(image, layer.x * scale + offsetX, layer.y * scale + offsetY, layer.width * scale, layer.height * scale);
+  return image;
+}
+
+function control(parent, id, label, art, { offsetX = 0, offsetY = 0, signal, fps } = {}) {
+  const [x, y, width, height] = art.hit;
+  const button = add(parent, 'button', id, 'lobby-shop-button');
+  button.type = 'button';
+  button.setAttribute('aria-label', label);
+  place(button, x + offsetX, y + offsetY, width, height);
+  for (const state of ['up', 'over', 'down', 'selected']) {
+    if (art[state]) paint(button, art[state], -x, -y, 1, `shop-state-${state}`);
+  }
+  if (art.hoverFrames?.length && !reduced.matches) {
+    const image = button.querySelector('.shop-state-over');
+    const frames = art.hoverFrames.map(frame => new URL(frame.file, artPath).href);
+    let request = 0;
+    let hovering = false;
+    function start() {
+      if (hovering || button.getAttribute('aria-pressed') === 'true') return;
+      hovering = true;
+      const startTime = performance.now();
+      const step = now => {
+        if (!hovering || signal.aborted) return;
+        const index = Math.min(frames.length - 1, Math.floor(Math.max(0, now - startTime) * fps / 1000));
+        if (image.src !== frames[index]) image.src = frames[index];
+        if (index + 1 < frames.length) request = requestAnimationFrame(step);
+      };
+      request = requestAnimationFrame(step);
+    }
+    function stop() {
+      hovering = false;
+      cancelAnimationFrame(request);
+      image.src = frames[0];
+    }
+    button.addEventListener('pointerenter', start, { signal });
+    button.addEventListener('pointerleave', stop, { signal });
+    signal.addEventListener('abort', stop, { once: true });
+  }
+  return button;
+}
+
+async function readJson(name, signal) {
+  const response = await fetch(new URL(name, artPath), {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(7000)]), redirect: 'error',
+  });
+  if (!response.ok) throw new Error('Could not load original shop data.');
+  return response.json();
+}
+
+function price(product, coinNames) {
+  return [
+    product.price > 0 ? `${product.price} Gems` : null,
+    ...product.coins.map((count, i) => count > 0 ? `${coinNames[i]} ×${count}` : null),
+  ].filter(Boolean).join('　');
+}
+
+export function mountLobbyShop(host, { session, signal, onBack } = {}) {
+  const scope = new AbortController();
+  const lifetime = scope.signal;
+  const view = add(host, 'section', 'lobby-shop');
+  view.setAttribute('aria-labelledby', 'lobby-shop-title');
+  view.dataset.state = 'loading';
+  const backdrop = add(view, 'div', 'lobby-shop-backdrop', 'lobby-shop-plane');
+  const chrome = add(view, 'div', 'lobby-shop-chrome');
+  const avatar = add(view, 'div', null, 'avatar-layer');
+  const title = add(view, 'h1', 'lobby-shop-title');
+  title.textContent = 'ItemShop';
+  title.tabIndex = -1;
+  const subtitle = add(view, 'p', 'lobby-shop-subtitle');
+  subtitle.textContent = '道具商店';
+  const error = add(view, 'p', 'lobby-shop-error');
+  error.hidden = true;
+  error.setAttribute('role', 'status');
+  const backImage = file => ({ ...back, url: new URL(`./option-art/${file}`, import.meta.url).href });
+  const backButton = control(view, 'lobby-shop-back', '返回大廳', {
+    hit: [back.x, back.y, back.width, back.height],
+    up: backImage('back.png'), over: backImage('back-over.png'), down: backImage('back-over.png'),
+  });
+  let leaving = false;
+  let drawScope;
+  function dispose() {
+    if (lifetime.aborted) return;
+    scope.abort();
+    drawScope?.abort();
+    signal?.removeEventListener('abort', dispose);
+    view.remove();
+  }
+  const listen = (element, run) => element.addEventListener('click', run, { signal: lifetime });
+  listen(backButton, () => {
+    if (leaving || typeof onBack !== 'function') return;
+    leaving = true;
+    onBack();
+  });
+  if (signal?.aborted) dispose();
+  else signal?.addEventListener('abort', dispose, { once: true });
+
+  function build(art, catalog, inventory) {
+    const categories = Object.fromEntries(Object.keys(display).map(key => [key, { subtab: 0, page: 0, selected: null }]));
+    let category = 'items';
+    const outer = new Map();
+    const { grid, sourceFps } = art;
+    const pageSize = grid.columns * grid.rows;
+    paint(backdrop, art.background);
+    paint(chrome, art.fitReset);
+    paint(chrome, art.panel);
+    paint(chrome, { ...back, x: 0, width: 760, url: new URL('./lobby-art/header.png', import.meta.url).href });
+    for (const tab of art.outer) {
+      const button = control(chrome, `lobby-shop-tab-${tab.key}`, display[tab.key].title, tab);
+      outer.set(tab.key, button);
+      listen(button, () => {
+        if (leaving || category === tab.key) return;
+        playBackClick();
+        category = tab.key;
+        render();
+      });
+    }
+    const subtabs = add(chrome, 'div', 'lobby-shop-subtabs', 'lobby-shop-plane');
+    const products = add(chrome, 'div', 'lobby-shop-products', 'lobby-shop-plane');
+    products.setAttribute('aria-label', '商品');
+    const details = add(chrome, 'div', 'lobby-shop-details', 'lobby-shop-plane');
+    const pager = {};
+    for (const [key, state] of Object.entries(art.pager)) {
+      const button = control(chrome, `lobby-shop-page-${key}`, pages[key], state);
+      pager[key] = button;
+      listen(button, () => {
+        if (leaving || button.hidden) return;
+        const state = categories[category];
+        const end = Math.ceil(rows(state).length / pageSize) - 1;
+        state.page = { first: 0, previous: state.page - 1, next: state.page + 1, last: end }[key];
+        state.selected = null;
+        playBackClick();
+        render(key);
+      });
+    }
+    const beforeGems = add(chrome, 'span', 'lobby-shop-before-gems', 'lobby-shop-gems');
+    const afterGems = add(chrome, 'span', 'lobby-shop-after-gems', 'lobby-shop-gems');
+    let balance = session.initialData.avatar?.gems;
+    function paintGems() {
+      const selected = categories[category].selected;
+      const known = selected && Number.isSafeInteger(balance);
+      beforeGems.textContent = known ? String(balance) : '';
+      const remaining = known ? balance - selected.price : null;
+      afterGems.textContent = remaining === null ? '' : String(remaining);
+      afterGems.dataset.balance = remaining === null ? '' : remaining < 0 ? 'insufficient' : remaining < balance ? 'reduced' : '';
+    }
+    session.subscribeAvatar?.(snapshot => {
+      balance = snapshot?.gems;
+      paintGems();
+    }, { signal: lifetime });
+
+    function rows(state) {
+      return catalog.products.filter(p => p.category === category && p.subtab === state.subtab);
+    }
+
+    function preview(parent, product, x, y, scale, signal) {
+      const definition = product.kind === 0 ? inventory.items[product.id] : inventory.parts[product.id];
+      if (product.kind < 2 && definition?.icon) {
+        paint(parent, definition.icon, x, y, scale);
+      } else if (product.kind === 4 || product.kind === 2 || product.kind === 3) {
+        const card = add(parent, 'div', null, 'lobby-shop-card');
+        place(card, x, y, 168 * scale, 240 * scale);
+        const face = product.kind === 4 ? undefined : art.cardFrames?.[product.color ?? 0];
+        if (face) paint(card, face, 0, 0, scale);
+        if (product.kind === 3 && art.weapons?.[product.weaponImage]) {
+          paint(card, art.weapons[product.weaponImage], 83 * scale, 100 * scale, scale);
+        }
+        if (product.kind === 3 || product.kind === 2) {
+          const label = add(card, 'span', null, 'lobby-shop-card-name');
+          label.textContent = product.name;
+          place(label, 0, 5 * scale, 164 * scale, 18 * scale);
+          label.style.fontSize = `${12 * scale}px`;
+          const description = add(card, 'span', null, 'lobby-shop-card-caption');
+          description.textContent = product.caption;
+          place(description, 15 * scale, 180 * scale, 144 * scale, 60 * scale);
+          description.style.fontSize = `${10 * scale}px`;
+        }
+        if (product.kind === 2 && art.events?.[product.id]) {
+          const actionBase = { x: 56, y: 57, width: 56, height: 86, url: '/source-login/battle-card-art/action-front.png' };
+          paint(card, actionBase, 0, 0, scale);
+          paint(card, art.events[product.id], 0, 0, scale);
+          if (product.color > 0) {
+            const star = { x: 10, y: 9, width: 10, height: 10, url: `/source-login/card-art/star-${product.color}.png` };
+            paint(card, star, 0, 0, scale);
+          }
+        } else if (product.kind !== 3) {
+          const canvas = add(card, 'canvas', null, 'lobby-shop-canvas');
+          canvas.setAttribute('aria-hidden', 'true');
+          if (product.kind === 4) {
+            place(canvas, 0, 0, 168 * scale, 240 * scale);
+            void renderCharacterCard(canvas, product.character, { signal });
+          } else {
+            place(canvas, 56 * scale, 57 * scale, 56 * scale, 86 * scale);
+            void renderActionCard(canvas, product.action, { signal });
+          }
+        }
+      }
+    }
+
+    function render(pagerFocus) {
+      drawScope?.abort();
+      drawScope = new AbortController();
+      const signal = AbortSignal.any([lifetime, drawScope.signal]);
+      const state = categories[category];
+      paintGems();
+      for (const [key, button] of outer) button.setAttribute('aria-pressed', String(key === category));
+      subtabs.replaceChildren();
+      const config = display[category];
+      const tabs = config.subtabs?.map((label, kind) => ({ label, kind }))
+        ?? inventory.tabs[config.inventory].map(({ label, kind }) => ({ label, kind: kind % 10 }));
+      for (const [index, { label, kind }] of tabs.entries()) {
+        const subtab = art.inner[index];
+        const button = control(subtabs, `lobby-shop-subtab-${index}`, label, subtab, { signal, fps: sourceFps });
+        button.setAttribute('aria-pressed', String(kind === state.subtab));
+        const text = add(subtabs, 'span', null, 'lobby-shop-subtab-label');
+        text.textContent = label;
+        place(text, ...subtab.label);
+        button.addEventListener('click', () => {
+          if (leaving || state.subtab === kind) return;
+          state.subtab = kind;
+          state.selected = null;
+          state.page = 0;
+          playBackClick();
+          render();
+          view.querySelector(`#lobby-shop-subtab-${index}`).focus({ preventScroll: true });
+        }, { signal });
+      }
+      const filtered = rows(state);
+      const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
+      for (const key of ['first', 'previous']) pager[key].hidden = state.page === 0;
+      for (const key of ['next', 'last']) pager[key].hidden = state.page === last;
+      if (pagerFocus && pager[pagerFocus].hidden) subtabs.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+      products.replaceChildren();
+      products.dataset.page = String(state.page);
+      products.dataset.total = String(filtered.length);
+      for (const [index, product] of filtered.slice(state.page * pageSize, (state.page + 1) * pageSize).entries()) {
+        const x = grid.x + index % grid.columns * grid.step;
+        const y = grid.y + Math.floor(index / grid.columns) * grid.step;
+        const id = `lobby-shop-product-${product.kind}-${product.id}`;
+        const selected = product === state.selected;
+        const cost = price(product, catalog.coinNames);
+        const button = control(products, id, `${product.name} ${cost}`, art.tile, { offsetX: x, offsetY: y });
+        button.setAttribute('aria-pressed', String(selected));
+        const [iconX, iconY, scale] = product.kind === 0 ? [44, 44, 0.5]
+          : product.kind === 1 ? [4, -8, 0.5] : [23, 13, 0.25];
+        preview(button, product, iconX, iconY, scale, signal);
+        const amount = add(button, 'span', null, 'lobby-shop-price');
+        amount.textContent = product.price > 0 ? `${product.price}Gems` : cost;
+        button.addEventListener('click', () => {
+          if (leaving || selected) return;
+          state.selected = product;
+          playBackClick();
+          render();
+          view.querySelector(`#${id}`).focus({ preventScroll: true });
+        }, { signal });
+      }
+      details.replaceChildren();
+      details.hidden = !state.selected;
+      const selected = state.selected;
+      if (!selected) return;
+      details.dataset.product = `${selected.kind}-${selected.id}`;
+      const name = add(details, 'p', 'lobby-shop-product-name');
+      name.textContent = selected.name;
+      const caption = add(details, 'p', 'lobby-shop-product-caption');
+      caption.textContent = selected.caption;
+      const costs = add(details, 'p', 'lobby-shop-product-price');
+      costs.textContent = price(selected, catalog.coinNames);
+      const [x, y, scale] = selected.kind === 0 ? [384, 480, 1]
+        : selected.kind === 1 ? [320, 416, 1] : [341, 420, 0.5];
+      preview(details, selected, x, y, scale, signal);
+      const buy = control(details, 'lobby-shop-purchase', '購買（尚未開放）', {
+        hit: [art.purchase.x, art.purchase.y, art.purchase.width, art.purchase.height], up: art.purchase,
+      });
+      buy.disabled = true;
+    }
+    render();
+  }
+
+  async function initialize() {
+    if (lifetime.aborted) return false;
+    try {
+      const avatarReady = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-shop' });
+      const [art, catalog, inventory] = await Promise.all([
+        readJson('index.json', lifetime), readJson('catalog.json', lifetime), loadItemInventoryData(lifetime),
+        avatarReady.catch(() => {}),
+      ]);
+      if (lifetime.aborted) return false;
+      build(art, catalog, inventory);
+      const needed = new Set([...view.querySelectorAll('img')].map(image => image.src));
+      await Promise.allSettled([...needed].map(url => {
+        const image = new Image();
+        image.src = url;
+        return image.decode();
+      }));
+      if (lifetime.aborted) return false;
+      view.dataset.state = 'ready';
+      return true;
+    } catch {
+      if (!lifetime.aborted) {
+        view.dataset.state = 'unavailable';
+        error.hidden = false;
+        error.textContent = '暫時無法載入商店。';
+      }
+      return false;
+    }
+  }
+
+  return { ready: initialize(), dispose };
+}
