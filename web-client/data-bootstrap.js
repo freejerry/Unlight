@@ -46,6 +46,7 @@ async function readAvatar(compressed, signal, includeDeckCollection = false) {
   let partMax = null;
   let partRows = null;
   let avatarItemInventory = null;
+  let slotInventory = null;
   const cancel = () => {
     void reader?.cancel().catch(() => {});
   };
@@ -83,6 +84,7 @@ async function readAvatar(compressed, signal, includeDeckCollection = false) {
           partMax = quests.partMax();
           partRows = quests.partInventory(receivedAt);
           avatarItemInventory = quests.itemInventory();
+          slotInventory = quests.slotInventory();
           quests.dispose();
           quests = null;
         }
@@ -129,7 +131,8 @@ async function readAvatar(compressed, signal, includeDeckCollection = false) {
       // A quest schema mismatch leaves the independently validated avatar available.
     }
     const avatarPartInventory = { rows: quests?.partInventory(receivedAt) ?? partRows, receivedAt };
-    const profile = { avatar, questData, avatarItemInventory, avatarPartInventory };
+    const profile = { avatar, questData, avatarItemInventory, avatarPartInventory,
+      slotInventory: quests?.slotInventory() ?? slotInventory };
     if (includeDeckCollection) {
       profile.deckCollection = quests?.deckCollection() ?? null;
       profile.selectedDeck = quests?.selectedDeck() ?? null;
@@ -159,7 +162,7 @@ export async function readDataProfile(reply, signal) {
   const cardIds = starterIds(reply.string(MAX_REGISTRATION_BYTES, true));
   reply.done();
   const registration = Object.freeze({ partCount: partIds.length, cardCount: cardIds.length, partIds, cardIds });
-  return { avatar: null, registration, questData: null, deckCollection: null };
+  return { avatar: null, registration, questData: null, deckCollection: null, slotInventory: null };
 }
 
 export function readLobbyAvatar(reply, signal) {

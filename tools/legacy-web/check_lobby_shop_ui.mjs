@@ -6,6 +6,7 @@ import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
 const frontend = new URL('../../source-login/', import.meta.url);
 const read = name => readFileSync(new URL(name, frontend), 'utf8');
 let focus;
+let clickSounds = 0;
 
 class Element extends EventTarget {
   constructor(tag) {
@@ -61,7 +62,7 @@ const context = createContext({
 });
 const stubs = {
   './avatar-layer.js': { mountAvatarLayer: async () => {} },
-  './bgm.js': { playBackClick: () => {} },
+  './bgm.js': { playBackClick: () => { clickSounds++; } },
   './battle-card.js': { renderActionCard: async () => true },
   './character-card.js': { renderCharacterCard: async () => true },
   './item-inventory-data.js': { loadItemInventoryData: async () => JSON.parse(read('item-inventory-art/index.json')) },
@@ -84,14 +85,18 @@ const received = [];
 const errors = [];
 const notices = [];
 let inventory = { status: 'ready', rows: [] };
+let eventInventory = { status: 'ready', rows: [{ cardId: 1, inventoryId: 61 }, { cardId: 2, inventoryId: 62 }] };
 let accept;
 let reject;
 let paintItems;
 let paintAvatar;
+let paintEventCards;
 const session = {
   initialData: { avatar: { gems: 1000 }, deckCollection: { binder: [{ cardId: 10001 }] } },
   readAvatarItems: () => inventory,
+  readLobbyEventCards: () => eventInventory,
   subscribeAvatarItems: callback => { paintItems = callback; },
+  subscribeLobbyEventCards: callback => { paintEventCards = callback; },
   subscribeAvatar: callback => { paintAvatar = callback; },
   buyLobbyShopItem(offer, { signal }) {
     received.push({ ...offer });
@@ -100,6 +105,9 @@ const session = {
       reject = fail;
       signal.addEventListener('abort', () => fail({ kind: 'cancelled' }), { once: true });
     });
+  },
+  buyLobbyShopEventCard(offer, options) {
+    return this.buyLobbyShopItem(offer, options);
   },
 };
 
@@ -172,6 +180,61 @@ assert.equal(find('product-owned').textContent, '2');
 assert.equal(find('before-gems').textContent, '0');
 assert.equal(notices.length, 1);
 
+session.initialData.avatar.gems = 1000;
+paintAvatar(session.initialData.avatar);
+click('tab-cards');
+click('subtab-1');
+click('product-3-1');
+assert.equal(find('purchase').disabled, true);
+click('subtab-3');
+click('product-2-1');
+assert.equal(find('product-name').textContent, '劍1卡');
+assert.equal(find('product-time').textContent, '-');
+assert.equal(find('product-timing').textContent, '-');
+assert.equal(find('product-owned').textContent, '1');
+assert.equal(find('product-projected-count').textContent, '2');
+paintEventCards({ status: 'partial', rows: eventInventory.rows });
+assert.equal(find('product-owned').textContent, '');
+paintEventCards(eventInventory);
+assert.equal(find('purchase').disabled, false);
+click('purchase');
+assert.equal(find('buy-name').textContent, '劍1卡');
+find('buy-quantity').value = '2';
+find('buy-quantity').dispatchEvent(new Event('change'));
+assert.equal(find('buy-gems-after').textContent, '800');
+const beforeEventYes = clickSounds;
+click('buy-yes');
+assert.equal(clickSounds, beforeEventYes);
+assert.deepEqual(received.at(-1), { cardId: 1, quantity: 2, unitPrice: 100 });
+assert.equal(find('product-owned').textContent, '1');
+assert.equal(find('before-gems').textContent, '1000');
+eventInventory = {
+  status: 'ready',
+  rows: [...eventInventory.rows, { cardId: 1, inventoryId: 63 }, { cardId: 1, inventoryId: 64 }],
+};
+session.initialData.avatar.gems = 800;
+paintEventCards(eventInventory);
+paintAvatar(session.initialData.avatar);
+accept({ cardId: 1, quantity: 2, inventoryIds: [63, 64], gems: 800 });
+await waitForUpdate();
+assert.equal(find('product-owned').textContent, '3');
+assert.equal(find('before-gems').textContent, '800');
+assert.equal(notices.length, 1);
+assert.equal(focus, find('purchase'));
+
+click('product-2-3');
+assert.equal(find('product-owned').textContent, '0');
+click('purchase');
+assert.deepEqual(find('buy-quantity').children.map(node => node.value), ['1']);
+assert.equal(find('buy-gems-after').textContent, '-1200');
+click('buy-yes');
+assert.deepEqual(received.at(-1), { cardId: 3, quantity: 1, unitPrice: 2000 });
+reject({ kind: 'lobby-shop-rejected', code: 20 });
+await waitForUpdate();
+assert.equal(errors[1].message, '所持GEM或硬幣不足');
+assert.equal(find('product-owned').textContent, '0');
+assert.equal(find('before-gems').textContent, '800');
+
 assert.deepEqual([...module.namespace.shopBuyQuantities(7500, 500)], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15]);
 assert.equal(module.namespace.shopBuyQuantities(100000, 500).at(-1), 100);
 click('purchase');
@@ -179,7 +242,7 @@ click('buy-yes');
 route.abort();
 await waitForUpdate();
 assert.equal(host.children.length, 0);
-assert.equal(errors.length, 1);
+assert.equal(errors.length, 2);
 assert.equal(notices.length, 1);
 assert.equal(notices[0].signal.aborted, true);
-console.log('Shop modal quantity, cancel, confirmed ownership, rejection and teardown verified.');
+console.log('Shop ordinary items and Event Cards share quantity, verified settlement, rejection and teardown.');

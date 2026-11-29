@@ -180,6 +180,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const afterGems = add(chrome, 'span', 'lobby-shop-after-gems', 'lobby-shop-gems');
     let balance = session.initialData.avatar?.gems;
     let items = session.readAvatarItems?.();
+    let eventCards = session.readLobbyEventCards?.();
     let ownedCount;
     let projectedCount;
     let offer;
@@ -224,8 +225,11 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
 
     function paintOwned() {
       const selected = categories[category].selected;
-      if (!ownedCount || selected?.kind !== 0) return;
-      const count = items?.status === 'ready' ? items.rows.filter(row => row.itemId === selected.id).length : null;
+      if (!ownedCount || !selected) return;
+      const isItem = selected.kind === 0;
+      const snapshot = isItem ? items : eventCards;
+      const key = isItem ? 'itemId' : 'cardId';
+      const count = snapshot?.status === 'ready' ? snapshot.rows.filter(row => row[key] === selected.id).length : null;
       ownedCount.textContent = count === null ? '' : String(count);
       projectedCount.textContent = count === null ? '' : String(count + 1);
     }
@@ -278,14 +282,21 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const { product, trigger, balance: quotedBalance } = offer;
       const amount = Number(quantity.value);
       if (!shopBuyQuantities(quotedBalance, product.price).includes(amount)) return;
+      const isItem = product.kind === 0;
       offer = undefined;
       pending = true;
-      playBackClick();
+      // ShopSlotCardListPanel overrides the ordinary Item Yes handler without its SE.
+      if (isItem) playBackClick();
       setPurchaseState();
       let error;
       let accepted = false;
       try {
-        await session.buyLobbyShopItem({ itemId: product.id, quantity: amount, unitPrice: product.price }, { signal: lifetime });
+        const cost = { quantity: amount, unitPrice: product.price };
+        if (isItem) {
+          await session.buyLobbyShopItem({ itemId: product.id, ...cost }, { signal: lifetime });
+        } else {
+          await session.buyLobbyShopEventCard({ cardId: product.id, ...cost }, { signal: lifetime });
+        }
         accepted = true;
       } catch (reason) {
         error = reason;
@@ -296,6 +307,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       setPurchaseState();
       // The session publishes the actual Ruby inventory rows and balance. No count is synthesized.
       items = session.readAvatarItems?.();
+      eventCards = session.readLobbyEventCards?.();
       balance = session.initialData?.avatar?.gems;
       paintGems();
       paintOwned();
@@ -303,11 +315,11 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const focus = trigger.disabled ? title : trigger;
       focus.focus({ preventScroll: true });
       if (accepted) {
-        // Alerter suppresses repeated notifications from the same batch of physical item receipts.
-        onPurchaseSuccess?.({ message: `獲得了${product.name}`, focus, signal: lifetime });
+        // SC27 opens one Alerter. SC30 only updates the inventory and its labels.
+        if (isItem) onPurchaseSuccess?.({ message: `獲得了${product.name}`, focus, signal: lifetime });
       } else {
         const message = error?.kind === 'lobby-shop-rejected' && error.code === 20
-          ? '所持GEM或硬幣不足' : uncertain ? '無法確認購買結果，請查看所持品。' : '暫時無法購買這個道具。';
+          ? '所持GEM或硬幣不足' : uncertain ? '無法確認購買結果，請查看所持品。' : '暫時無法完成購買。';
         onPurchaseError?.({ message, focus, signal: lifetime });
       }
     }
@@ -326,6 +338,10 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     }, { signal: lifetime });
     session.subscribeAvatarItems?.(snapshot => {
       items = snapshot;
+      paintOwned();
+    }, { signal: lifetime });
+    session.subscribeLobbyEventCards?.(snapshot => {
+      eventCards = snapshot;
       paintOwned();
     }, { signal: lifetime });
 
@@ -459,25 +475,31 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       caption.textContent = selected.caption;
       const costs = add(details, 'p', 'lobby-shop-product-price');
       costs.textContent = price(selected, catalog.coinNames);
-      if (selected.kind === 0) {
+      if (selected.kind === 0 || selected.kind === 2) {
         ownedCount = add(details, 'p', 'lobby-shop-product-owned');
         ownedCount.setAttribute('aria-label', '所持數量');
         projectedCount = add(details, 'p', 'lobby-shop-product-projected-count');
         projectedCount.setAttribute('aria-label', '購買一件後的數量');
         paintOwned();
       }
+      if (selected.kind === 2) {
+        add(details, 'p', 'lobby-shop-product-time').textContent = '-';
+        add(details, 'p', 'lobby-shop-product-timing').textContent = '-';
+      }
       const [x, y, scale] = selected.kind === 0 ? [384, 480, 1]
         : selected.kind === 1 ? [320, 416, 1] : [341, 420, 0.5];
       preview(details, selected, x, y, scale, signal);
-      const supported = selected.kind === 0 && selected.price > 0 && selected.coins.every(count => count === 0)
-        && typeof session.buyLobbyShopItem === 'function';
+      const supported = selected.price > 0 && selected.coins.every(count => count === 0) && (
+        (selected.kind === 0 && typeof session.buyLobbyShopItem === 'function')
+        || (selected.kind === 2 && typeof session.buyLobbyShopEventCard === 'function')
+      );
       const over = { ...art.purchase, file: 'purchase-over.png' };
       const buy = control(details, 'lobby-shop-purchase', supported ? '購買' : '購買（尚未開放）', {
         hit: [art.purchase.x, art.purchase.y, art.purchase.width, art.purchase.height],
         up: art.purchase, over, down: over,
       });
       buy.disabled = !supported || uncertain || !Number.isSafeInteger(balance);
-      buy.addEventListener('click', () => beginPurchase(selected, buy), { signal });
+      if (supported) buy.addEventListener('click', () => beginPurchase(selected, buy), { signal });
     }
     render();
   }

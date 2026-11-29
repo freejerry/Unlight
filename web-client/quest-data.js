@@ -136,7 +136,6 @@ export const QUEST_HAND_EFFECT_REPLIES = Object.freeze([...CARD_ROTATE_REPLIES, 
 
 const skipString = {};
 const skipStrings = (count) => Array(count).fill(skipString);
-const skipGroup = (count) => [4, ...skipStrings(count)];
 const optionalList = (key, limit = MAX_ID_LIST_BYTES) => ({ key, limit, optional: true });
 const settlementFields = {
   [QUEST_EXP_REPLY]: 'exp',
@@ -159,7 +158,11 @@ const questFields = [
   { key: 'cardCount', width: 4 }, optionalList('cardInventoryIds', MAX_CARD_LIST_BYTES),
   optionalList('cardIds', MAX_CARD_LIST_BYTES),
   optionalList('cardDeckIndices', MAX_CARD_LIST_BYTES), optionalList('cardPositions', MAX_CARD_LIST_BYTES),
-  ...skipGroup(8), // Equipped slots.
+  { key: 'slotCount', width: 4 }, optionalList('slotInventoryIds', MAX_CARD_LIST_BYTES),
+  optionalList('slotCardIds', MAX_CARD_LIST_BYTES), optionalList('slotKinds', MAX_CARD_LIST_BYTES),
+  ...skipStrings(2), // Combination status and metadata.
+  optionalList('slotDeckIndices', MAX_CARD_LIST_BYTES), optionalList('slotDeckPositions', MAX_CARD_LIST_BYTES),
+  optionalList('slotCardPositions', MAX_CARD_LIST_BYTES),
   { key: 'capacity', width: 1 },
   { key: 'count', width: 1 },
   { key: 'inventoryIds' },
@@ -277,6 +280,25 @@ function readOwnedCardLists(values) {
     return null;
   }
   return { ...lists, inventoryIds };
+}
+
+function readOwnedSlots(values) {
+  const { slotCount, deckCount } = values;
+  const vectors = [values.slotInventoryIds, values.slotCardIds, values.slotKinds,
+    values.slotDeckIndices, values.slotDeckPositions, values.slotCardPositions];
+  if (!Number.isInteger(slotCount) || slotCount < 0 || vectors.includes(undefined)) return null;
+  const [inventoryIds, cardIds, kinds, deckIndices, deckPositions, cardPositions] = vectors.map(csv => integerList(csv));
+  if ([inventoryIds, cardIds, kinds, deckIndices, deckPositions, cardPositions].some(list => list.length !== slotCount)
+      || new Set(inventoryIds).size !== slotCount
+      || [inventoryIds, cardIds].some(list => list.some(id => id < 1 || id > MAX_INT32))
+      || kinds.some(kind => kind > 2)
+      || deckIndices.some(index => !Number.isInteger(deckCount) || index >= deckCount)
+      || deckPositions.some((position, i) => position > (deckIndices[i] === 0 ? MAX_INT32 : ROSTER_SLOT_COUNT - 1))
+      || cardPositions.some(position => position > MAX_INT32)) return null;
+  return Object.freeze(inventoryIds.map((inventoryId, i) => Object.freeze({
+    inventoryId, cardId: cardIds[i], kind: kinds[i], deckIndex: deckIndices[i],
+    deckPosition: deckPositions[i], cardPosition: cardPositions[i],
+  })));
 }
 
 function ownedDeckCards({ ids, indices, positions, inventoryIds }, index) {
@@ -1147,6 +1169,13 @@ export function createQuestDataReader() {
     },
     itemInventory() {
       return readOwnedItems(values);
+    },
+    slotInventory() {
+      try {
+        return readOwnedSlots(values);
+      } catch {
+        return null;
+      }
     },
     result(itemInventory = readOwnedItems(values)) {
       if (fieldIndex < questFields.length) throw new Error('Incomplete quest data.');

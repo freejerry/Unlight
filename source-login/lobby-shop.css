@@ -106,6 +106,15 @@
 
 #lobby-shop-product-owned { left: -50px; }
 #lobby-shop-product-projected-count { left: -10px; }
+#lobby-shop-product-time,
+#lobby-shop-product-timing {
+  left: -10px;
+  width: 135px;
+  height: 30px;
+  text-align: right;
+}
+#lobby-shop-product-time { top: 462px; }
+#lobby-shop-product-timing { top: 494px; }
 
 #lobby-shop-buy-confirm {
   z-index: 5;

@@ -3,10 +3,13 @@ $SERVER_NAME = 'source-lobby-halls-mutation-fixture'
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
 require ARGV.fetch(0)
+require 'sequel/extensions/blank'
 include Unlight
 
 account = Player.first(name: ARGV.fetch(1))
 abort 'Use a new isolated player' unless account && account.avatars.empty?
+mode = ARGV.fetch(2, 'classic')
+active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2 }.fetch(mode)
 
 DB.transaction do
   avatar = Avatar.regist('館舍變更驗收', account.id, [2, 12, 26, 38], [21], account.server_type)
@@ -18,6 +21,15 @@ DB.transaction do
   avatar.get_avatar_info_set
   binder_ids = [1, 22, 31, 1004]
   binder_ids.each { |card_id| abort 'Original Binder grant failed' unless avatar.get_chara_card(card_id) }
+  party_ids = [21]
+  if mode == 'extended'
+    party_ids += [1, 31]
+    party_ids.drop(1).each_with_index do |card_id, index|
+      row = avatar.binder.card_inventories.find { |candidate| candidate.chara_card_id == card_id }
+      abort 'Original party setup failed' unless row && avatar.update_chara_card_deck(row.id, 1, index + 1).zero?
+      binder_ids.delete(card_id)
+    end
+  end
 
   avatar.achievement_check
   notices = avatar.get_notice.split('|')
@@ -25,15 +37,23 @@ DB.transaction do
   abort 'Unexpected fixture notices' unless avatar.get_notice.empty?
 
   avatar.set_gems(1_000 - avatar.refresh.gems)
-  tickets = avatar.tickets.size
-  abort 'Missing original ticket stock' unless tickets.positive?
-  abort 'Original ticket consumption failed' if tickets > 1 && !avatar.use_ticket(tickets - 1)
+  difference = active_tickets - avatar.tickets.size
+  if difference.positive?
+    difference.times { abort 'Original ticket grant failed' unless avatar.get_item(RARE_CARD_TICKET) }
+  elsif difference.negative?
+    abort 'Original ticket consumption failed' unless avatar.use_ticket(-difference)
+  end
 
   decks = avatar.refresh.chara_card_decks
   abort 'Unexpected initial Binder' unless decks[0].card_inventories.map(&:chara_card_id).sort == binder_ids
-  abort 'Unexpected initial party' unless decks[1].card_inventories.map(&:chara_card_id) == [21]
+  abort 'Unexpected initial party' unless decks[1].card_inventories.sort_by(&:position).map(&:chara_card_id) == party_ids
+  abort 'Expected no attached slots in Deck 1' unless decks[1].chara_card_slot_inventories.empty?
   abort 'Expected an empty Deck 2' unless decks[2].card_inventories.empty?
   abort 'Unexpected Gem balance' unless avatar.gems == 1_000
-  abort 'Unexpected active ticket stock' unless avatar.tickets.size == 1
+  abort 'Unexpected active ticket stock' unless avatar.tickets.size == active_tickets
   abort 'Expected a two-item purchase at 500 Gems each' unless Shop.buy_article(0, SHOP_ITEM, 1, 1_000, avatar.coins, 2).first == 0
+  if mode == 'extended'
+    abort 'Expected a two-card purchase at 100 Gems each' unless Shop.buy_article(0, SHOP_EVENT_CARD, 1, 1_000, avatar.coins, 2).first == 800
+    abort 'Expected the 2,000 Gem card to exceed fixture funds' if Shop.buy_article(0, SHOP_EVENT_CARD, 3, 1_000, avatar.coins, 1).first
+  end
 end

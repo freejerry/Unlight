@@ -13,6 +13,8 @@ from check_source_lobby import TIMEOUT, avatar, capture, open_quest_fixture, pla
 
 
 BRONZE_CHOICES = ((0, 4, 2), (4, 181, 1), (0, 7, 2))
+SILVER_CHOICES = ((0, 3, 3), (4, 473, 1), (4, 333, 1))
+GOLD_CHOICES = ((2, 7, 1), (4, 2051, 1), (0, 10, 1))
 TRACE = "window.qaHallMutations"
 
 
@@ -28,7 +30,7 @@ def observe_mutations(page, origin):
       const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
       export function encodeCommand(command, fields, key) {
         const frame = encode(command, fields, key);
-        if ([3, 5, 19, 20, 30].includes(command)) {
+        if ([3, 5, 19, 20, 21, 30].includes(command)) {
           const body = frame.slice(2, -1);
           applySessionKey(body, key);
           trace.frames.set(frame, [command, hex(body)]);
@@ -39,7 +41,7 @@ def observe_mutations(page, origin):
         const reply = read(body);
         const {command} = reply;
         if (!window.qaQuestWire?.readingLobby || received.has(body)
-            || ![25, 27, 28, 29, 32, 34, 35, 39, 67].includes(command)) return reply;
+            || ![25, 27, 28, 29, 30, 32, 34, 35, 39, 67].includes(command)) return reply;
         // The observer parses the same framed bytes again to evaluate its accept predicate.
         received.add(body);
         trace.replies.push([command, command === 32 ? null : hex(body)]);
@@ -112,6 +114,9 @@ def close_hall(stage, name, view):
 def snapshot(args, avatar_id, player_id):
     result = storage(args.database, avatar_id, player_id)
     result["draws"] = query(args.database, "SELECT lot_type, geted_lot_no FROM lot_logs WHERE player_id = ? ORDER BY id", player_id)
+    result["slots"] = query(args.database, """SELECT d.name, s.id, s.kind, s.card_id, s.deck_position, s.card_position
+        FROM chara_card_slot_inventories s JOIN chara_card_decks d ON d.id = s.chara_card_deck_id
+        WHERE d.avatar_id = ? ORDER BY d.id, s.id""", avatar_id)
     return result
 
 
@@ -119,6 +124,18 @@ def added_items(before, after, item_id, amount):
     rows = [row for row in after["items"] if row not in before["items"] and row[1] == item_id]
     assert len(rows) == amount and all(state == 0 for _, _, state in rows), rows
     return rows
+
+
+def added_event_cards(before, after, event_id, amount):
+    rows = [row for row in after["slots"] if row not in before["slots"]]
+    assert len(rows) == amount, rows
+    assert all(deck == "Binder" and (kind, card, deck_pos, card_pos) == (2, event_id, 0, 0)
+               for deck, _, kind, card, deck_pos, card_pos in rows), rows
+    return rows
+
+
+def active_ticket_ids(snapshot):
+    return [inventory for inventory, item, state in snapshot["items"] if item == 9 and state == 0]
 
 
 def check_alert(stage, kind, title, message, screens, filename):
@@ -195,64 +212,182 @@ def check_shop(page, stage, args, read):
     return {"purchased": success, "insufficient": rejected, "purchasedInventory": [row[0] for row in grants]}
 
 
-def check_darkroom(page, stage, args, read):
+def check_shop_event(page, stage, args, read):
     before = read()
-    (ticket,) = [inventory for inventory, item, state in before["items"] if item == 9 and state == 0]
-    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
-    bronze = darkroom.locator("#lobby-darkroom-bronze")
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    shop.locator("#lobby-shop-tab-cards").click()
+    shop.locator("#lobby-shop-subtab-3").click()
+    shop.locator("#lobby-shop-product-2-1").click()
+    buy = shop.locator("#lobby-shop-purchase")
+    confirm = shop.locator("#lobby-shop-buy-confirm")
+    yes = confirm.locator("#lobby-shop-buy-yes")
+    quantity = confirm.locator("#lobby-shop-buy-quantity")
+    balance = shop.locator("#lobby-shop-before-gems")
+    owned = shop.locator("#lobby-shop-product-owned")
+    count = sum(kind == 2 and card_id == 1 for _, _, kind, card_id, _, _ in before["slots"])
+    expect(owned).to_have_text(str(count))
+    buy.click()
+    expect(confirm.locator("#lobby-shop-buy-name")).to_have_text("劍1卡")
+    quantity.select_option("2")
+    expect(confirm.locator("#lobby-shop-buy-gems-before")).to_have_text("1000")
+    expect(confirm.locator("#lobby-shop-buy-gems-after")).to_have_text("800")
+    capture(stage, args.screens, "09-native-shop-event-confirm-two.png", animations="allow")
+
+    bought_at = wire(page)
+    hold_reply(page, 21, 25, 6)
+    yes.click()
+    await_held_reply(page)
+    expect(shop).to_have_attribute("data-purchase-state", "pending")
+    expect(shop.locator("#lobby-shop-back")).to_be_disabled()
+    expect(balance).to_have_text("1000")
+    deliver_reply(page)
+    expect(shop).to_have_attribute("data-purchase-state", "idle", timeout=TIMEOUT)
+    expect(balance).to_have_text("800")
+    expect(owned).to_have_text(str(count + 2))
+    expect(stage.locator("#login-alert")).to_be_hidden()
+    bought = read()
+    grants = added_event_cards(before, bought, 1, 2)
+    assert bought == dict(before, slots=before["slots"] + grants, currency=[(800, before["currency"][0][1])]), bought
+    success = wire_since(page, bought_at)
+    assert success == {"sent": [packet(19, "i", 0), packet(21, "iiii", 0, 3, 1, 2)],
+                       "replies": [[32, None], *(packet(30, "iii", row[1], 2, 1) for row in grants),
+                                   packet(29, "I", 0), packet(25, "i", 800)]}, success
+    capture(stage, args.screens, "10-native-shop-event-purchased.png", animations="allow")
+
+    shop.locator("#lobby-shop-product-2-3").click()
+    rejected_at = wire(page)
+    buy.click()
+    expect(quantity.locator("option")).to_have_text(["1"])
+    expect(confirm.locator("#lobby-shop-buy-gems-after")).to_have_text("-1200")
+    yes.click()
+    check_alert(stage, "lobby-shop-purchase-error", "警告", "所持GEM或硬幣不足", args.screens, "11-native-shop-event-insufficient.png")
+    rejected = wire_since(page, rejected_at)
+    assert rejected == {"sent": [packet(19, "i", 0), packet(21, "iiii", 0, 3, 3, 1)],
+                        "replies": [[32, None], packet(34, "i", 20)]}, rejected
+    assert read() == bought
+    close_hall(stage, "shop", shop)
+    return {"purchased": success, "insufficient": rejected, "purchasedInventory": [row[1] for row in grants]}
+
+
+def draw_darkroom_tier(page, stage, args, read, darkroom, tier, tier_id, cost, choices, caption, images):
+    before = read()
+    tickets = active_ticket_ids(before)
+    assert len(tickets) >= cost
+    button = darkroom.locator(f"#lobby-darkroom-{tier}")
     ticket_count = darkroom.locator("#lobby-darkroom-ticket-count")
     result = darkroom.locator("#lobby-darkroom-draw")
-    expect(ticket_count).to_have_text("1")
+    expect(button).to_have_attribute("data-ticket-cost", str(cost))
+    expect(ticket_count).to_have_text(str(len(tickets)))
 
     draw_at = wire(page)
     hold_reply(page, 30, 39, 20)
-    bronze.click()
+    button.click()
     await_held_reply(page)
     expect(darkroom).to_have_attribute("data-draw-state", "awaiting-result")
-    expect(bronze).to_be_disabled()
+    expect(darkroom).to_have_attribute("data-draw-tier", tier)
+    expect(button).to_be_disabled()
     expect(darkroom.locator("#lobby-darkroom-back")).to_be_hidden()
-    expect(ticket_count).to_have_text("1")
+    expect(ticket_count).to_have_text(str(len(tickets)))
     expect(result).to_have_count(0)
+    # Match the Flash capture with the pointer off the draw buttons.
+    origin = stage.bounding_box()
+    page.mouse.move(origin["x"] + 570, origin["y"] + 319)
     deliver_reply(page)
 
     if not args.reduced_motion:
         cards = result.locator(".lobby-darkroom-draw-card")
         expect(cards).to_have_count(3, timeout=TIMEOUT)
-        for index, (kind, article, count) in enumerate(BRONZE_CHOICES):
+        for index, (kind, article, count) in enumerate(choices):
             card = cards.nth(index)
             expect(card).to_have_attribute("data-article-kind", str(kind))
             expect(card).to_have_attribute("data-article-id", str(article))
             expect(card).to_have_attribute("data-count", str(count))
             expect(card).to_have_attribute("data-outcome", "award" if index == 0 else "alternative")
         expect(darkroom).to_have_attribute("data-draw-state", "awarded", timeout=TIMEOUT)
-        expect(bronze).to_be_hidden()
-        expect(darkroom.locator("#lobby-darkroom-caption")).to_have_text("恭喜您得到了「幸運四葉草 x 2」")
-        expect(ticket_count).to_have_text("1")
-        capture(stage, args.screens, "04-native-darkroom-award.png", animations="allow")
+        expect(button).to_be_hidden()
+        expect(darkroom.locator("#lobby-darkroom-caption")).to_have_text(caption)
+        expect(ticket_count).to_have_text(str(len(tickets)))
+        capture(stage, args.screens, images[0], animations="allow")
     expect(darkroom).to_have_attribute("data-draw-state", "complete", timeout=TIMEOUT)
-    expect(ticket_count).to_have_text("0")
+    expect(ticket_count).to_have_text(str(len(tickets) - cost))
     expect(result).to_have_count(0)
     drawn = read()
-    grants = added_items(before, drawn, 4, 2)
-    old_items = [(inventory, item, 2 if inventory == ticket else state) for inventory, item, state in before["items"]]
-    (lot,) = drawn["draws"]
-    assert lot[0] == 0 and lot[1] > 0, lot
-    assert drawn == dict(before, items=old_items + grants, draws=[lot]), drawn
+    spent = tickets[:cost]
+    old_items = [(inventory, item, 2 if inventory in spent else state) for inventory, item, state in before["items"]]
+    (lot,) = drawn["draws"][len(before["draws"]):]
+    assert lot[0] == tier_id and lot[1] > 0, lot
+    expected = dict(before, items=old_items, draws=before["draws"] + [lot])
+    kind, article, count = choices[0]
+    if kind == 0:
+        grants = added_items(before, drawn, article, count)
+        expected["items"] = old_items + grants
+        inventory_ids = [row[0] for row in grants]
+        grant_replies = [packet(27, "ii", inventory, article) for inventory in inventory_ids]
+    else:
+        assert kind == 2, choices[0]
+        grants = added_event_cards(before, drawn, article, count)
+        expected["slots"] = before["slots"] + grants
+        inventory_ids = [row[1] for row in grants]
+        grant_replies = [packet(30, "iii", inventory, 2, article) for inventory in inventory_ids]
+    assert drawn == expected, drawn
     success = wire_since(page, draw_at)
-    assert success == {"sent": [packet(30, "b", 0)], "replies": [packet(28, "i", ticket),
-                       *(packet(27, "ii", inventory, 4) for inventory, _, _ in grants),
-                       packet(39, "bib" * 3, *(value for choice in BRONZE_CHOICES for value in choice))]}, success
-    capture(stage, args.screens, "05-native-darkroom-complete.png", animations="allow")
+    assert success == {"sent": [packet(30, "b", tier_id)],
+                       "replies": [*(packet(28, "i", ticket) for ticket in spent), *grant_replies,
+                                   packet(39, "bib" * 3, *(value for choice in choices for value in choice))]}, success
+    expect(button).to_be_enabled()
+    expect(button).to_have_css("transform", "none")
+    expect(darkroom.locator("#lobby-darkroom-caption")).to_have_text(caption)
+    capture(stage, args.screens, images[1], animations="allow")
+    return {"drawn": success, "ticketsSpent": spent, "awardedInventory": inventory_ids}
 
+
+def reject_darkroom_draw(page, stage, args, read, darkroom, tier, tier_id, image):
+    before = read()
     rejected_at = wire(page)
-    bronze.click()
-    check_alert(stage, "lobby-darkroom-ticket-shortage", "警告", "抽獎卷不足", args.screens, "06-native-darkroom-ticket-shortage.png")
+    darkroom.locator(f"#lobby-darkroom-{tier}").click()
+    check_alert(stage, "lobby-darkroom-ticket-shortage", "警告", "抽獎卷不足", args.screens, image)
+    expect(darkroom).to_have_attribute("data-draw-state", "rejected")
+    expect(darkroom.locator("#lobby-darkroom-ticket-count")).to_have_text(str(len(active_ticket_ids(before))))
     rejected = wire_since(page, rejected_at)
-    assert rejected == {"sent": [packet(30, "b", 0)], "replies": [packet(34, "i", 70)]}, rejected
-    assert read() == drawn
+    assert rejected == {"sent": [packet(30, "b", tier_id)], "replies": [packet(34, "i", 70)]}, rejected
+    assert read() == before
+    return rejected
+
+
+def check_darkroom(page, stage, args, read):
+    assert len(active_ticket_ids(read())) == 1
+    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    result = draw_darkroom_tier(page, stage, args, read, darkroom, "bronze", 0, 1, BRONZE_CHOICES,
+                               "恭喜您得到了「幸運四葉草 x 2」",
+                               ("04-native-darkroom-award.png", "05-native-darkroom-complete.png"))
+    rejected = reject_darkroom_draw(page, stage, args, read, darkroom, "bronze", 0, "06-native-darkroom-ticket-shortage.png")
     close_hall(stage, "darkroom", darkroom)
-    return {"drawn": success, "insufficient": rejected, "ticketInventory": ticket,
-            "awardedInventory": [row[0] for row in grants]}
+    (ticket,) = result.pop("ticketsSpent")
+    return dict(result, insufficient=rejected, ticketInventory=ticket)
+
+
+def check_darkroom_tiers(page, stage, args, read):
+    assert len(active_ticket_ids(read())) == 8
+    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    silver = draw_darkroom_tier(page, stage, args, read, darkroom, "silver", 1, 3, SILVER_CHOICES,
+                               "恭喜您得到了「魔女秘藥 x 3」",
+                               ("12-native-darkroom-silver-award.png", "13-native-darkroom-silver-complete.png"))
+    gold = draw_darkroom_tier(page, stage, args, read, darkroom, "gold", 2, 5, GOLD_CHOICES,
+                              "恭喜您得到了「劍7卡」",
+                              ("14-native-darkroom-gold-award.png", "15-native-darkroom-gold-complete.png"))
+    silver_zero = reject_darkroom_draw(page, stage, args, read, darkroom, "silver", 1, "16-native-darkroom-silver-empty.png")
+    gold_zero = reject_darkroom_draw(page, stage, args, read, darkroom, "gold", 2, "17-native-darkroom-gold-empty.png")
+    close_hall(stage, "darkroom", darkroom)
+    return {"silver": silver, "gold": gold, "silverAtZero": silver_zero, "goldAtZero": gold_zero}
+
+
+def check_darkroom_short(page, stage, args, read):
+    assert len(active_ticket_ids(read())) == 2
+    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    silver = reject_darkroom_draw(page, stage, args, read, darkroom, "silver", 1, "18-native-darkroom-silver-short.png")
+    gold = reject_darkroom_draw(page, stage, args, read, darkroom, "gold", 2, "19-native-darkroom-gold-short.png")
+    close_hall(stage, "darkroom", darkroom)
+    return {"silverWithTwoTickets": silver, "goldWithTwoTickets": gold}
 
 
 def drag(page, stage, card, x, y):
@@ -264,6 +399,28 @@ def drag(page, stage, card, x, y):
     page.mouse.down()
     page.mouse.move(origin["x"] + x, origin["y"] + y, steps=8)
     page.mouse.up()
+
+
+def save_deck_edit(page, stage, deck, command, visible_card):
+    checkpoint = wire(page)
+    back = deck.locator("#lobby-deck-back")
+    hold_reply(page, 5, 67, 2)
+    back.click()
+    await_held_reply(page)
+    expect(stage).to_have_attribute("data-screen", "deck")
+    expect(deck).to_have_attribute("data-edit-state", "moving")
+    expect(back).to_be_disabled()
+    expect(visible_card).to_be_visible()
+    assert wire_since(page, checkpoint) == {"sent": [command], "replies": []}
+    deliver_reply(page)
+    screen(stage, "lobby")
+    expect(stage.locator("#lobby-deck-open")).to_be_focused(timeout=TIMEOUT)
+    trace = wire_since(page, checkpoint, keep_alive=True)
+    for name, mutation, fence in (("sent", command, packet(3)), ("replies", packet(67), packet(35))):
+        rows = trace[name]
+        assert [row for row in rows if row != fence] == [mutation], trace
+        assert fence in rows[rows.index(mutation) + 1:], trace
+    return trace
 
 
 def check_deck(page, stage, args, read):
@@ -290,29 +447,11 @@ def check_deck(page, stage, args, read):
     assert wire_since(page, no_write_at)["sent"] == [] and read() == before
     capture(stage, args.screens, "07-native-deck-binder-draft.png", animations="allow")
 
-    placed_at = wire(page)
-    back = deck.locator("#lobby-deck-back")
-    hold_reply(page, 5, 67, 2)
-    back.click()
-    await_held_reply(page)
-    expect(stage).to_have_attribute("data-screen", "deck")
-    expect(deck).to_have_attribute("data-edit-state", "moving")
-    expect(back).to_be_disabled()
-    expect(party_card).to_be_visible()
-    assert wire_since(page, placed_at) == {"sent": [packet(5, "iii", candidate, 1, 1)], "replies": []}
-    deliver_reply(page)
-    screen(stage, "lobby")
-    expect(stage.locator("#lobby-deck-open")).to_be_focused(timeout=TIMEOUT)
+    success = save_deck_edit(page, stage, deck, packet(5, "iii", candidate, 1, 1), party_card)
     placed = read()
     assert set(placed["cards"]) == (set(before["cards"]) - {("Binder", candidate, 1, 0)}
                                     | {("Deck 1", candidate, 1, 1)}), placed
     assert placed == dict(before, cards=placed["cards"])
-    success = wire_since(page, placed_at, keep_alive=True)
-    actual = {"sent": packet(5, "iii", candidate, 1, 1), "replies": packet(67)}
-    fencing = {"sent": packet(3), "replies": packet(35)}
-    for name, rows in success.items():
-        assert [row for row in rows if row != fencing[name]] == [actual[name]], success
-        assert fencing[name] in rows[rows.index(actual[name]) + 1:], success
     deck = open_hall(stage, "deck", "#lobby-deck-view")
     expect(deck).to_have_attribute("data-deck-index", "1")
     expect(party_card).to_be_visible()
@@ -321,6 +460,50 @@ def check_deck(page, stage, args, read):
     capture(stage, args.screens, "08-native-deck-binder-saved.png", animations="allow")
     close_hall(stage, "deck", deck)
     return {"placement": success, "movedInventory": candidate}
+
+
+def check_deck_remove(page, stage, args, read):
+    before = read()
+    starter, removed, follower = sorted((row for row in before["cards"] if row[0] == "Deck 1"), key=lambda row: row[3])
+    assert [(row[2], row[3]) for row in (starter, removed, follower)] == [(21, 0), (1, 1), (31, 2)]
+    assert all(deck != "Deck 1" for deck, *_ in before["slots"])
+    candidate, survivor = removed[1], follower[1]
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    expect(deck).to_have_attribute("data-deck-index", "1")
+    party = deck.locator("#lobby-deck-party")
+    party_card = party.locator(f'[data-inventory-id="{candidate}"][data-card-id="1"]')
+    next_card = party.locator(f'[data-inventory-id="{survivor}"][data-card-id="31"]')
+    binder_card = deck.locator(f'#lobby-deck-binder [data-inventory-id="{candidate}"][data-card-id="1"]')
+    empty_slot = deck.locator("#lobby-deck-slot-2")
+    expect(party_card).to_have_attribute("data-deck-position", "1")
+    expect(next_card).to_have_attribute("data-deck-position", "2")
+    expect(binder_card).to_have_count(0)
+
+    draft_at = wire(page)
+    drag(page, stage, party_card, 270, 180)
+    expect(deck).to_have_attribute("data-edit-state", "draft")
+    expect(party_card).to_have_count(0)
+    expect(next_card).to_have_attribute("data-deck-position", "1")
+    expect(next_card).to_have_css("transform", "none")
+    expect(binder_card).to_be_visible()
+    expect(empty_slot).to_have_attribute("data-drop-state", "available")
+    assert wire_since(page, draft_at)["sent"] == [] and read() == before
+    capture(stage, args.screens, "20-native-deck-remove-draft.png", animations="allow")
+
+    trace = save_deck_edit(page, stage, deck, packet(5, "iii", candidate, 0, 0), binder_card)
+    saved = read()
+    expected_cards = set(before["cards"]) - {removed, follower} | {("Binder", candidate, 1, 0), ("Deck 1", survivor, 31, 1)}
+    assert set(saved["cards"]) == expected_cards and saved == dict(before, cards=saved["cards"]), saved
+
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    expect(party_card).to_have_count(0)
+    expect(next_card).to_have_attribute("data-deck-position", "1")
+    expect(binder_card).to_be_visible()
+    expect(empty_slot).to_have_attribute("data-drop-state", "available")
+    assert read() == saved
+    capture(stage, args.screens, "21-native-deck-remove-saved.png", animations="allow")
+    close_hall(stage, "deck", deck)
+    return {"removal": trace, "removedInventory": candidate, "compactedInventory": survivor}
 
 
 def check_mutations(page, args):
@@ -340,8 +523,15 @@ def check_mutations(page, args):
     initial_peers = tuple(core)
     assert page.evaluate(f"Boolean({TRACE})"), "The QA codec did not initialize"
     track_sends(page)
-    suites = {"shop": check_shop, "darkroom": check_darkroom, "deck": check_deck}
-    groups = {"all": tuple(suites), "commerce": ("shop", "darkroom")}
+    suites = {
+        "shop": check_shop, "darkroom": check_darkroom, "deck": check_deck,
+        "shop-event": check_shop_event, "darkroom-tiers": check_darkroom_tiers, "darkroom-short": check_darkroom_short,
+        "deck-remove": check_deck_remove,
+    }
+    groups = {
+        "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
+        "extended": ("shop-event", "darkroom-tiers", "deck-remove"),
+    }
     cases = groups.get(args.case, (args.case,))
     evidence = {name: suites[name](page, stage, args, read) for name in cases}
     assert len(initial_peers) == 4 and tuple(core) == initial_peers and all(not peer.is_closed() for peer in core)
@@ -359,7 +549,9 @@ def main():
     parser.add_argument("--user", required=True)
     parser.add_argument("--database", type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--password-file", type=Path, required=True)
-    parser.add_argument("--case", choices=("all", "commerce", "shop", "darkroom", "deck"), default="all")
+    parser.add_argument("--case", choices=("all", "commerce", "shop", "darkroom", "deck", "extended",
+                                          "shop-event", "darkroom-tiers", "darkroom-short", "deck-remove"), default="all",
+                        help="Match the Ruby seed mode to the classic, extended, or short cases.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)
     parser.add_argument("--reduced-motion", action="store_true")

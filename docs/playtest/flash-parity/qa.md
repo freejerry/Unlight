@@ -732,7 +732,7 @@ python3 -B tools/legacy-web/check_source_halls.py --port 4390 --user hallfixture
 
 ## 驗證購買、銅抽與牌組儲存
 
-使用全新的隔離 Ruby 階段與 `hallfixtureqa` 帳號。種子建立 1,000 Gems、一張有效抽獎券、可加入首副牌組的卡，以及同角色不同卡號的對照。銅抽實跑時，在啟動該隔離階段前加入以下環境設定，指定抽獎亂數種子。票券扣除、獎品選擇、入庫和錯誤回覆仍由原版 Ruby 執行。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [隔離亂數設定](../../../tools/legacy-server/lobby-halls-bronze-rng.rb)
+使用全新的隔離 Ruby 階段與 `hallfixtureqa` 帳號。預設種子建立 1,000 Gems、一張有效抽獎券、可加入首副牌組的卡，以及同角色不同卡號的對照。暗房實跑時，在啟動該隔離階段前加入以下環境設定，指定抽獎亂數種子。票券扣除、獎品選擇、入庫和錯誤回覆仍由原版 Ruby 執行。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [隔離亂數設定](../../../tools/legacy-server/lobby-halls-bronze-rng.rb)
 
 ```bash
 repo_root=/path/to/Unlight
@@ -751,6 +751,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
   --user hallfixtureqa --database /path/to/isolated-ruby/app/server/data/game_dev2.db \
   --password-file /path/to/private/password-file --case all --screens /tmp/unlight-hall-writes
 ```
+
+事件卡購買、銀抽、金抽及牌組移除使用 `extended`。在種子指令的帳號參數後加上 `extended`，再用 `--case extended` 執行瀏覽器。這組帳號有八張實體券、1,000 Gems，第一副牌組有三張角色卡。銀抽及金抽分別固定種子 3 與 0，保留原版挑選、扣券和入庫流程。`short` 種子搭配 `--case darkroom-short` 另驗兩張券時的拒絕。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [亂數設定](../../../tools/legacy-server/lobby-halls-bronze-rng.rb)
 
 ## 待驗收
 

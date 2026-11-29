@@ -22,6 +22,8 @@ const orbitWidth = Math.trunc((cardBottom - cardTop) * .552);
 const arcDurations = [200, 200, 300, 300, 400, 400, 500, 500];
 const orbitDuration = cardTravel + arcDurations.reduce((sum, duration) => sum + duration, 0);
 const delaySets = [[0, 200, 400], [0, 400, 200], [200, 0, 400], [200, 400, 0], [400, 0, 200], [400, 200, 0]];
+// Const.LOT_TYPE_BRONZE, LOT_TYPE_SILVER and LOT_TYPE_GOLD are the original CS30 values.
+const drawTiers = new Map([['bronze', 0], ['silver', 1], ['gold', 2]]);
 
 function add(parent, tag, className, id) {
   const node = document.createElement(tag);
@@ -312,7 +314,6 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
   let tickets;
   let drawing = false;
   let uncertain = false;
-  let bronze;
   const tierButtons = [];
 
   function listen(node, name, handler) { node.addEventListener(name, handler, { signal: lifetime }); }
@@ -329,7 +330,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
 
-  function syncBronze() {
+  function syncDrawControls() {
     const state = session?.getLobbyDarkroomDrawState?.() ?? 'idle';
     if (state === 'uncertain' && view.dataset.drawState === 'idle') {
       view.dataset.drawState = 'uncertain';
@@ -338,7 +339,10 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
     const enabled = view.dataset.state === 'ready' && tickets?.status === 'ready' && !drawing && !uncertain
       && state === 'idle' && typeof session?.drawLobbyDarkroom === 'function';
     view.dataset.drawEnabled = String(enabled);
-    bronze?.setAttribute('aria-label', enabled ? '銅抽獎' : '銅預覽');
+    for (const { tier, button } of tierButtons) {
+      const action = enabled && drawTiers.has(tier.key) ? '抽獎' : '預覽';
+      button.setAttribute('aria-label', `${tier.label}${action}`);
+    }
     return enabled;
   }
   function paintTickets() {
@@ -349,7 +353,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
   function updateTickets(snapshot) {
     tickets = snapshot;
     if (!drawing) paintTickets();
-    syncBronze();
+    syncDrawControls();
   }
   if (!lifetime.aborted) {
     updateTickets(session?.readAvatarItems?.());
@@ -377,26 +381,32 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
       function preview(tier) { if (!drawing) show(tier); }
 
       async function draw(tier, button) {
-        if (leaving || lifetime.aborted || !syncBronze()) return;
+        const tierId = drawTiers.get(tier.key);
+        if (leaving || lifetime.aborted) return;
+        if (tierId === undefined || !syncDrawControls()) {
+          preview(tier);
+          return;
+        }
         const restoreKeyboard = document.activeElement === button && button.matches(':focus-visible');
         drawing = true;
-        syncBronze();
+        syncDrawControls();
+        view.dataset.drawTier = tier.key;
         view.dataset.drawState = 'awaiting-result';
         view.dataset.drawBusy = 'true';
         back.hidden = true;
-        for (const node of tierButtons) node.disabled = true;
+        for (const { button } of tierButtons) button.disabled = true;
         pointer = focused = undefined;
         show();
         caption.textContent = '';
         let receipt;
         let rejection;
         try {
-          receipt = await session.drawLobbyDarkroom(0, { signal: lifetime });
+          receipt = await session.drawLobbyDarkroom(tierId, { signal: lifetime });
         } catch (error) {
           rejection = error;
         }
         if (lifetime.aborted) return;
-        if (receipt) {
+        if (receipt?.tier === tierId) {
           view.dataset.drawState = 'revealing';
           caption.textContent = '您的命運會是···';
           try {
@@ -411,7 +421,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
         } else if (rejection?.kind === 'lobby-darkroom-rejected' && rejection.code === 70) {
           view.dataset.drawState = 'rejected';
           onRejected?.(button, lifetime);
-        } else if (rejection?.kind === 'lobby-darkroom-uncertain') {
+        } else if (receipt || rejection?.kind === 'lobby-darkroom-uncertain') {
           uncertain = true;
           view.dataset.drawState = 'uncertain';
           caption.textContent = '無法確認抽獎結果。';
@@ -424,9 +434,9 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
         back.hidden = false;
         await wait(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200, lifetime);
         if (leaving || lifetime.aborted) return;
-        for (const node of tierButtons) node.disabled = false;
+        for (const { button } of tierButtons) button.disabled = false;
         drawing = false;
-        syncBronze();
+        syncDrawControls();
         if (restoreKeyboard && document.activeElement === document.body) {
           (view.dataset.drawState === 'rejected' ? button : title).focus({ preventScroll: true });
         }
@@ -434,9 +444,8 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
 
       for (const tier of manifest.tiers) {
         const button = artworkButton(view, tier.key, `${tier.label}預覽`, tier.button);
-        tierButtons.push(button);
+        tierButtons.push({ tier, button });
         button.classList.add('lobby-darkroom-tier');
-        if (tier.key === 'bronze') bronze = button;
         button.dataset.ticketCost = String(tier.cost);
         listen(button, 'pointerenter', () => { pointer = tier; preview(tier); });
         listen(button, 'pointerleave', () => { pointer = undefined; preview(focused); });
@@ -444,10 +453,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
           if (button.matches(':focus-visible')) { focused = tier; preview(tier); }
         });
         listen(button, 'blur', () => { focused = undefined; preview(pointer); });
-        listen(button, 'click', () => {
-          if (tier.key === 'bronze' && syncBronze()) void draw(tier, button);
-          else preview(tier);
-        });
+        listen(button, 'click', () => { void draw(tier, button); });
         listen(button, 'keydown', event => {
           if (event.key !== 'Escape') return;
           event.preventDefault();
@@ -466,7 +472,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
       lifetime.removeEventListener('abort', cancel);
       if (lifetime.aborted) return false;
       view.dataset.state = 'ready';
-      syncBronze();
+      syncDrawControls();
       return true;
     } catch {
       if (!lifetime.aborted) {
