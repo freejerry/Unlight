@@ -220,6 +220,8 @@ Q1 新版第二回合，馬庫斯以 8/8 接替後，仍可滑入檢視已倒下
 
 Q4 新版以實際 Ruby 開戰，將第一次森林侏儒 #1001 的角色目錄請求回覆為 HTTP 503，第二次請求取回真正的 200 回覆。防禦階段由 `(110,17)` 滑入展開，核對 3/3 HP、ATK 2、DEF 2、卡片正反面及滑離收合。兩張對手行動牌仍蓋著，檢視未發出戰鬥指令。 [防禦時展開正面](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/07-q4-opponent-during-defense-raised-front.png) · [卡背](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/07-q4-opponent-during-defense-raised-reverse.png) · [實際請求與封包](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/battle-numbered-wire.json)
 
+新版另在前兩次角色目錄請求都回 HTTP 503 的情況進入 Q4 抽牌。第三次正常回覆後，左上卡籤以實際的森林侏儒 #1001 補上姓名、攻防及 3/3 HP。後續防禦仍可滑入、翻面、收回及重開，檢視期間的戰鬥指令數相同。 [資料恢復前](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/02-q4-draw-before-foe-catalog-recovery.png) · [資料恢復後](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/02-q4-draw-after-foe-catalog-recovery.png) · [防禦展開](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/07-q4-opponent-during-defense-raised-front.png)
+
 ### MemoryLand 敵方卡檢視
 
 MemoryLand 用同一套 Quest 戰鬥畫面。原版區域選擇只切換 `QUEST_TUTORIAL`，敵方卡籤仍依 `SC37` 的角色名單建立。新版地圖頁籤保留玩家目前看的區域，左上卡籤依該場已確認的角色建立。MemoryLand 地圖 2009–2013 也以原版角色資料和開場傷勢計算敵方 HP。 [原版區域切換](../../../app/client/src/view/scene/quest/QuestWorldMap.as#L278) · [原版敵方卡籤](../../../app/client/src/view/scene/game/DuelCharaCards.as#L1354) · [重跑方式](qa.md#重跑-memoryland-的敵方卡檢視)

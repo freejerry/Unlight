@@ -1437,8 +1437,9 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     const missing = ids.filter(id => !cardRequests.has(id));
     if (missing.length) {
       const query = new URLSearchParams({ ids: missing.join(',') });
-      const request = getCatalog('/api/deck-character-catalog', query, signal).then(metadata => {
-        if (signal.aborted) return;
+      const catalogSignal = consumerSignal ? AbortSignal.any([signal, consumerSignal]) : signal;
+      const request = getCatalog('/api/deck-character-catalog', query, catalogSignal).then(metadata => {
+        if (catalogSignal.aborted) return;
         for (const card of metadata.cards) if (missing.includes(card.id)) cards.set(card.id, card);
       }).catch(() => {}).finally(() => {
         // The catalog can omit unknown card IDs. Cache confirmed definitions only.

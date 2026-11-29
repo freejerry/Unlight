@@ -770,7 +770,7 @@ function renderHealth(layerNode, assets, encounter, definitions, signal) {
     indicators.set(side, { current, total, healthValue, line });
     const card = definitions.get(cardIds[0]);
     const hp = Number.isInteger(card?.hp) && Number.isInteger(damage[0]) ? Math.max(0, card.hp - damage[0]) : null;
-    setActor(side, { index: 0, cardId: cardIds[0], hp });
+    setActor(side, { index: 0, cardId: cardIds[0], seedDamage: damage[0], hp });
   }
 
   function scale(hp, max) {
@@ -784,6 +784,7 @@ function renderHealth(layerNode, assets, encounter, definitions, signal) {
     const hp = Number.isInteger(row.hp) ? row.hp : null;
     record.row = row;
     record.maximum = max;
+    record.hp = hp;
     healthValue.dataset.cardId = String(row.cardId);
     healthValue.dataset.rosterIndex = String(row.index);
     healthValue.hidden = !Number.isInteger(max);
@@ -805,7 +806,12 @@ function renderHealth(layerNode, assets, encounter, definitions, signal) {
     for (const [side, record] of indicators) {
       const { current, healthValue, line, maximum, row } = record;
       const hp = hitPoints[side];
-      if (!Number.isInteger(hp) || !Number.isInteger(maximum) || hp === Number(healthValue.dataset.hp)) continue;
+      if (!Number.isInteger(hp) || hp === record.hp) continue;
+      if (!Number.isInteger(maximum)) {
+        // Preserve the last presented damage while the card definition is unavailable.
+        record.hp = hp;
+        continue;
+      }
       const previous = line?.style.transform;
       const next = maximum > 0 ? scale(hp, maximum) : 'scaleX(0)';
       if (line) {
@@ -815,13 +821,22 @@ function renderHealth(layerNode, assets, encounter, definitions, signal) {
       changes.push((async () => {
         if (line) await animate(line, [{ transform: previous }, { transform: next }], 100, signal);
         if (signal.aborted || record.row !== row) return;
+        record.hp = hp;
         healthValue.dataset.hp = String(hp);
         current.textContent = String(hp);
       })());
     }
     await Promise.all(changes);
   }
-  return { setActor, update };
+  function refreshActor(side) {
+    const { row, maximum, hp } = indicators.get(side);
+    const max = definitions.get(row.cardId)?.hp;
+    if (Number.isInteger(maximum) || !Number.isInteger(max)) return;
+    const startingHp = Number.isInteger(row.seedDamage) ? Math.max(0, max - row.seedDamage) : null;
+    setActor(side, { ...row, hp: hp ?? startingHp });
+  }
+
+  return { setActor, update, refreshActor };
 }
 
 async function actionCards(ids, signal) {
@@ -1791,9 +1806,10 @@ async function renderBattleHud(battle, sourceAvatar, {
     restoreFocus: () => status.focus({ preventScroll: true }),
   });
   const opponentCardIds = [...encounter.opponentCardIds];
-  const knownOpponentCard = id => Number.isSafeInteger(id) && id > 0 && definitions.has(id);
+  const confirmedCardId = id => Number.isSafeInteger(id) && id > 0;
+  const knownOpponentCard = id => confirmedCardId(id) && definitions.has(id);
   // Quest's SC37 identifies the CPU deck. Flash installs rollover for its cards on every map.
-  const opponentTab = opponentCardIds.some(knownOpponentCard) ? createQuestBattleReserve(battle, {
+  const opponentTab = opponentCardIds.some(confirmedCardId) ? createQuestBattleReserve(battle, {
       artwork: hud.characterChange?.reserveTab, definitions, signal, side: 'opponent',
       inspect: (parent, definition, row, damage, cardSignal, elementId) => inspectRosterCard(
         'opponent', parent, definition, row.cardId, damage, cardSignal, row.index, elementId,
@@ -1860,6 +1876,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   let opponentFaceDefeat;
   let opponentTransformCard;
   let opponentInspectionEnabled = false;
+  const opponentCatalog = new AbortController();
+  const opponentCatalogSignal = AbortSignal.any([signal, opponentCatalog.signal]);
   const featPlayback = createQuestFeatPlayback(battle, { signal, isCurrent, onSound: onBattleSound, wait });
   const standEffectScopes = createStandEffectScopes(standees, signal, visualRoster);
   signal.addEventListener('abort', () => tableLoop?.cancel(), { once: true });
@@ -1906,8 +1924,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     const party = visualRoster()?.opponent;
     const active = opponentTransformCard ?? party?.cards?.[party.activeIndex];
     const hp = opponentTransformCard ? active.hp : presentedOpponentHp(active?.index, active?.cardId);
-    if (!active || party.cards.length !== opponentCardIds.length || !knownOpponentCard(active.cardId)
-      || active.index !== party.activeIndex || active.cardId !== opponentCardIds[active.index] || hp === undefined) {
+    if (!active || party.cards.length !== opponentCardIds.length
+      || active.index !== party.activeIndex || active.cardId !== opponentCardIds[active.index]) {
       opponentTab.update(undefined, true, { enabled: false });
       return;
     }
@@ -1917,12 +1935,32 @@ async function renderBattleHud(battle, sourceAvatar, {
     // A CPU deck can use the same character definition in different roster slots.
     const cards = party.cards.map((row, index) => {
       const card = index === active.index ? active : row;
-      if (card?.index !== index || card.cardId !== opponentCardIds[index] || !knownOpponentCard(card.cardId)) {
+      if (card?.index !== index || card.cardId !== opponentCardIds[index] || !knownOpponentCard(card.cardId)
+        || (index === active.index && hp === undefined)) {
         return { index, cardId: 0 };
       }
       return index === active.index ? { ...card, hp, alive: hp === null ? null : hp > 0, faceDefeated } : card;
     });
     opponentTab.update({ ...party, cards }, false, { enabled: opponentInspectionEnabled });
+  }
+
+  async function recoverOpponentDefinitions() {
+    if (!opponentTab) return;
+    const live = () => !opponentCatalogSignal.aborted && isCurrent();
+    const missing = () => [...new Set(opponentCardIds)].filter(id => confirmedCardId(id) && !definitions.has(id));
+    for (const delay of [300, 900, 2000]) {
+      if (!missing().length || !live()) return;
+      await wait(delay, opponentCatalogSignal);
+      const ids = missing();
+      if (!ids.length || !live()) return;
+      await loadCards(ids, { signal: opponentCatalogSignal });
+      if (!live()) return;
+      if (ids.some(knownOpponentCard)) {
+        health.refreshActor('opponent');
+        updateOpponentInspection();
+        if (latest) observeCurrentSkills();
+      }
+    }
   }
 
   function observeCurrentSkills() {
@@ -2537,6 +2575,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       && latest.exchange?.phase !== 'uncertain';
     reserveTabs?.update(visualRoster()?.player, pickingPlayer || changingPlayer, { enabled: inspectionEnabled });
     opponentInspectionEnabled = inspectionEnabled;
+    if (!inspectionEnabled) opponentCatalog.abort();
     updateOpponentInspection();
     if (outcome) updateDuelOutcome(outcome);
     if (terminalTask) return;
@@ -2682,10 +2721,12 @@ async function renderBattleHud(battle, sourceAvatar, {
   battle.dataset.intro = 'complete';
   paint('preparing');
   scene.subscribe(receive, { signal });
+  void recoverOpponentDefinitions();
   void scene.readyBattle({ signal, encounterKey: encounter.key }).then(() => receive(scene.snapshot)).catch(() => {
     if (signal.aborted || !isCurrent()) return;
     reserveTabs?.update(visualRoster()?.player, false, { enabled: false });
     opponentInspectionEnabled = false;
+    opponentCatalog.abort();
     updateOpponentInspection();
     paint('uncertain');
   });

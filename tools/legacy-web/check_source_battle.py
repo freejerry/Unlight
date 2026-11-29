@@ -21,9 +21,10 @@ HAND = '#quest-battle-player-hand'
 TABLE = '#quest-battle-opponent-table'
 
 
-def defer_first_foe_catalog(page, origin, foe_id):
+def defer_foe_catalog_recovery(page, origin, foe_id):
     endpoint = origin + '/api/deck-character-catalog'
     evidence = {'requests': [], 'responses': []}
+    held = []
 
     def foe_ids(request):
         query = urlsplit(request.url)
@@ -36,8 +37,11 @@ def defer_first_foe_catalog(page, origin, foe_id):
             route.continue_()
             return
         evidence['requests'].append(ids)
-        if len(evidence['requests']) == 1:
+        attempt = len(evidence['requests'])
+        if attempt <= 2:
             route.fulfill(status=503, content_type='text/plain', body='Temporary catalog failure')
+        elif attempt == 3:
+            held.append(route)
         else:
             route.continue_()
 
@@ -47,7 +51,28 @@ def defer_first_foe_catalog(page, origin, foe_id):
 
     page.route(re.compile(r'^' + re.escape(endpoint) + r'\?'), respond)
     page.on('response', record)
-    return evidence
+    return evidence, held
+
+
+def check_foe_catalog_recovery(page, stage, battle, directory, recovery):
+    evidence, held = recovery
+    opponent = battle.locator('[data-opponent-trigger]')
+    expect(battle).to_have_attribute('data-phase', 'draw')
+    assert [packet[0] for packet in sent_quest_actions(page) if packet[0] >= 22] == [22]
+    expect(opponent).to_have_count(0)
+    before = snapshot(page, stage, directory, '02-q4-draw-before-foe-catalog-recovery')
+    for _ in range(30):
+        if held:
+            break
+        page.wait_for_timeout(25)
+    assert len(held) == 1 and len(evidence['requests']) == 3 and evidence['responses'] == [503, 503], evidence
+    held.pop().continue_()
+    expect(opponent).to_be_enabled()
+    expect(battle.locator('#quest-battle-opponent-hp')).to_have_text('3/3')
+    expect(opponent.locator('xpath=..').locator('[data-reserve-field="name"]')).to_have_text('森林侏儒')
+    after = snapshot(page, stage, directory, '02-q4-draw-after-foe-catalog-recovery')
+    assert evidence['responses'] == [503, 503, 200] and before['sent'] == after['sent'], evidence
+    return {**evidence, 'before': before, 'after': after}
 
 
 def observe_battle_receipts(page, origin):
@@ -4395,7 +4420,7 @@ def check_battle(page, args, plan):
     forced_before_dice = args.case == 'forced-change-before-dice'
     two_cards = voluntary or borrower or forced or forced_before_dice
     typography = (args.reverse_golden, args.reverse_before, args.reverse_golden_524) if args.reverse_golden else None
-    foe_catalog = defer_first_foe_catalog(page, origin, 1001) if args.case == 'presentation' else None
+    foe_catalog = defer_foe_catalog_recovery(page, origin, 1001) if args.case == 'presentation' else None
     stage, battle, live, errors, avatar_id, quest, deck = enter_battle(
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
         hold_condition=eased,
@@ -4408,6 +4433,8 @@ def check_battle(page, args, plan):
         assert [entry[1] for entry in deck] == [635, 21, 31], deck
     evidence = {'case': args.case, 'questId': quest_id, 'inventoryId': quest[0], 'cardId': player_card}
     try:
+        if foe_catalog is not None:
+            evidence['foeCatalogRetry'] = check_foe_catalog_recovery(page, stage, battle, args.screens, foe_catalog)
         if eased:
             equipped = qa.query(args.database, """
                 SELECT s.id, s.card_id, s.kind, s.deck_position, s.card_position
@@ -4420,9 +4447,6 @@ def check_battle(page, args, plan):
             evidence['2-and-6'] = check_draw(page, stage, battle, args.screens, release=release_battle_frames)
         else:
             evidence['2-and-6'] = check_draw(page, stage, battle, args.screens)
-        if foe_catalog is not None:
-            assert len(foe_catalog['requests']) == 2 and foe_catalog['responses'] == [503, 200], foe_catalog
-            evidence['foeCatalogRetry'] = foe_catalog
         if 'openingActions' in plan:
             assert [row[0] for row in evidence['2-and-6']['hand'] if row[2] == 'action'] == plan['openingActions']
         if lily_passives:

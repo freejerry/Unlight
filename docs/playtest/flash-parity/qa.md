@@ -206,6 +206,8 @@ Q1 玩家側的啟用、額外抽牌、停用和 Move 可離線回放。將 `rep
 
 使用各自隔離的原版 Ruby、SQLite 和測試角色。`presentation` 使用原版已完成教學的古魯瓦爾多 Lv1、空地後的任務 4 和第二格的矮人 `[1001]`。測例固定搜尋種子 22 與該場 `MultiDuel` 初始種子 0，入場已有 1 點傷害。執行時確認牌庫、發牌、角色卡、滑入技能、移動、敵方蓋牌及雙方確認，最後以 Ruby 實際骰值完成任務並返回大廳。
 
+此測例只對角色目錄 HTTP 請求注入兩次 503。收到真實 Ready 並進入抽牌後才放行第三次請求，確認左上卡籤出現，再於防禦階段檢視。擲骰時用實際畫面的合成像素分別核對飛行及落定。 [回歸紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/battle-numbered-wire.json)
+
 ```bash
 python3 -Bu tools/legacy-web/check_source_battle.py --case presentation \
   --port 4396 --database "$proof_dir/q4-ruby/app/server/data/game_dev2.db" \
