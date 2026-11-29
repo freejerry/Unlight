@@ -1,0 +1,1365 @@
+{
+  "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+  "assetRepository": "https://github.com/ni-light/Unlight-Images",
+  "assetLicense": "CC-BY-ND-4.0",
+  "stage": [
+    760,
+    680
+  ],
+  "layers": {
+    "background": {
+      "file": "synthesis-background.png",
+      "x": 0.0,
+      "y": 0.05,
+      "width": 760,
+      "height": 680
+    },
+    "materials": {
+      "file": "synthesis-materials.png",
+      "x": 0.0,
+      "y": 442.0,
+      "width": 566,
+      "height": 216
+    },
+    "result": {
+      "file": "synthesis-result.png",
+      "x": 0.0,
+      "y": 32.0,
+      "width": 566,
+      "height": 624
+    },
+    "numbers": {
+      "file": "/source-login/lobby-deck-growth-art/material-counts.png",
+      "x": 16.0,
+      "y": 638.0,
+      "width": 496,
+      "height": 16
+    },
+    "presentation": {
+      "file": "/source-login/lobby-deck-growth-art/level-up.png",
+      "x": 176.05,
+      "y": 312.0,
+      "width": 224,
+      "height": 312
+    }
+  },
+  "buttons": {
+    "combine": {
+      "up": {
+        "file": "combine-up.png",
+        "x": 672.0,
+        "y": 552.0,
+        "width": 80,
+        "height": 64
+      },
+      "over": {
+        "file": "combine-over.png",
+        "x": 672.0,
+        "y": 552.0,
+        "width": 80,
+        "height": 64
+      },
+      "down": {
+        "file": "combine-over.png",
+        "x": 672.0,
+        "y": 552.0,
+        "width": 80,
+        "height": 64
+      },
+      "hit": [
+        672.0,
+        552.0,
+        80.0,
+        64.0
+      ]
+    },
+    "reset": {
+      "up": {
+        "file": "reset-up.png",
+        "x": 512.0,
+        "y": 470.0,
+        "width": 48,
+        "height": 40
+      },
+      "over": {
+        "file": "reset-over.png",
+        "x": 512.0,
+        "y": 470.0,
+        "width": 48,
+        "height": 40
+      },
+      "down": {
+        "file": "reset-over.png",
+        "x": 512.0,
+        "y": 470.0,
+        "width": 48,
+        "height": 40
+      },
+      "hit": [
+        512.0,
+        470.0,
+        48.0,
+        40.0
+      ]
+    },
+    "quantity": {
+      "increase": [
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 89.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 89.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 89.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            86.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 189.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 189.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 189.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            186.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 289.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 289.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 289.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            286.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 389.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 389.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 389.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            386.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 489.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 489.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 489.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            486.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        }
+      ],
+      "decrease": [
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 89.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 89.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 89.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            86.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 189.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 189.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 189.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            186.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 289.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 289.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 289.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            286.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 389.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 389.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 389.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            386.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 489.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 489.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 489.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            486.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        }
+      ],
+      "increaseTen": [
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 23.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 23.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 23.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            20.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 123.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 123.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 123.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            120.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 223.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 223.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 223.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            220.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 323.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 323.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 323.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            320.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-increase-up.png",
+            "x": 423.0,
+            "y": 475.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-increase-over.png",
+            "x": 423.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-increase-over.png",
+            "x": 423.0,
+            "y": 475.05,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            420.0,
+            472.0,
+            22.0,
+            22.0
+          ]
+        }
+      ],
+      "decreaseTen": [
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 23.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 23.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 23.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            20.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 123.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 123.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 123.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            120.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 223.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 223.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 223.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            220.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 323.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 323.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 323.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            320.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        },
+        {
+          "up": {
+            "file": "quantity-decrease-up.png",
+            "x": 423.0,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "over": {
+            "file": "quantity-decrease-over.png",
+            "x": 423.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "down": {
+            "file": "quantity-decrease-over.png",
+            "x": 423.05,
+            "y": 513.0,
+            "width": 16,
+            "height": 16
+          },
+          "hit": [
+            420.0,
+            510.0,
+            22.0,
+            22.0
+          ]
+        }
+      ]
+    },
+    "resultOk": {
+      "up": {
+        "file": "result-ok-up.png",
+        "x": 204.0,
+        "y": 600.0,
+        "width": 160,
+        "height": 40
+      },
+      "over": {
+        "file": "result-ok-over.png",
+        "x": 204.0,
+        "y": 600.0,
+        "width": 160,
+        "height": 40
+      },
+      "down": {
+        "file": "result-ok-over.png",
+        "x": 204.0,
+        "y": 600.0,
+        "width": 160,
+        "height": 40
+      },
+      "hit": [
+        204.0,
+        605.0,
+        160.0,
+        30.0
+      ]
+    },
+    "presentationOk": {
+      "up": {
+        "file": "/source-login/lobby-deck-growth-art/ok-up.png",
+        "x": 216.0,
+        "y": 595.0,
+        "width": 144,
+        "height": 24
+      },
+      "over": {
+        "file": "/source-login/lobby-deck-growth-art/ok-over.png",
+        "x": 216.0,
+        "y": 595.0,
+        "width": 144,
+        "height": 24
+      },
+      "down": {
+        "file": "/source-login/lobby-deck-growth-art/ok-over.png",
+        "x": 216.0,
+        "y": 595.0,
+        "width": 144,
+        "height": 24
+      },
+      "hit": [
+        216.0,
+        595.0,
+        143.95,
+        23.95
+      ]
+    }
+  },
+  "card": {
+    "normalFrame": {
+      "file": "/source-login/lobby-shop-art/card-frame-0.png",
+      "x": 0,
+      "y": 0,
+      "width": 168,
+      "height": 240
+    },
+    "frames": {
+      "2": {
+        "file": "combined-frame-max2.png",
+        "x": 0,
+        "y": 0,
+        "width": 168,
+        "height": 240
+      }
+    },
+    "icons": {
+      "item_b_a000.swf": {
+        "file": "/source-login/lobby-shop-art/weapon-a000.png",
+        "x": -68.58795310000001,
+        "y": -66.4666762,
+        "width": 136,
+        "height": 136
+      },
+      "item_b_m000.swf": {
+        "file": "weapon-5000.png",
+        "x": -57,
+        "y": -32,
+        "width": 111,
+        "height": 72
+      },
+      "item_b_n001.swf": {
+        "file": "weapon-5025.png",
+        "x": -41,
+        "y": -35,
+        "width": 82,
+        "height": 70
+      },
+      "item_b_y021.swf": {
+        "file": "weapon-9003.png",
+        "x": -52,
+        "y": -53,
+        "width": 105,
+        "height": 105
+      },
+      "item_b_y011.swf": {
+        "file": "weapon-9004.png",
+        "x": -45,
+        "y": -35,
+        "width": 80,
+        "height": 80
+      },
+      "item_b_y001.swf": {
+        "file": "weapon-9005.png",
+        "x": -46,
+        "y": -46,
+        "width": 98,
+        "height": 98
+      }
+    },
+    "width": 168,
+    "height": 240
+  },
+  "resultMarks": {
+    "up": {
+      "file": "result-mark-up.png",
+      "x": 0.05,
+      "y": 0.05,
+      "width": 16,
+      "height": 16
+    },
+    "down": {
+      "file": "result-mark-down.png",
+      "x": 0.05,
+      "y": 0.05,
+      "width": 16,
+      "height": 16
+    },
+    "plus": {
+      "file": "result-mark-plus.png",
+      "x": 0.05,
+      "y": 0.05,
+      "width": 16,
+      "height": 16
+    }
+  },
+  "resultSlots": {
+    "normal": [
+      {
+        "file": "result-skill-a.png",
+        "x": 12.0,
+        "y": 364.0,
+        "width": 536,
+        "height": 54
+      },
+      {
+        "file": "result-skill-b.png",
+        "x": 12.0,
+        "y": 436.0,
+        "width": 536,
+        "height": 54
+      },
+      {
+        "file": "result-skill-c.png",
+        "x": 12.0,
+        "y": 508.0,
+        "width": 536,
+        "height": 54
+      }
+    ],
+    "unique": {
+      "file": "result-skill-u.png",
+      "x": 12.0,
+      "y": 364.0,
+      "width": 536,
+      "height": 54
+    }
+  },
+  "effects": {
+    "levelUp": {
+      "file": "synthesis-level-up.png",
+      "x": 51,
+      "y": 387,
+      "width": 403,
+      "height": 189,
+      "frames": 50,
+      "frameRate": 24
+    }
+  },
+  "font": {
+    "file": "synthesis-mincho.woff"
+  },
+  "files": {
+    "synthesis-background.png": {
+      "source": "data/image/compo/compo_bg_ch.swf",
+      "sourceSha256": "a007f00ddd491d9e1562374e989a2cb6676d2ac80f7eb9606428829ffa6b9ecf",
+      "sourceShapes": [
+        29,
+        2,
+        4
+      ],
+      "sourceBitmaps": [
+        1,
+        3
+      ],
+      "sourceFrame": 2,
+      "sourceDepths": [
+        1,
+        2,
+        4
+      ],
+      "sha256": "b496defa0ecd2eb40e072ee9c241ece60c22e3f63d82f9cdfae9bfdedf733669"
+    },
+    "combine-up.png": {
+      "source": "data/image/compo/compo_bg_ch.swf",
+      "sourceSha256": "a007f00ddd491d9e1562374e989a2cb6676d2ac80f7eb9606428829ffa6b9ecf",
+      "sourceShapes": [
+        16
+      ],
+      "sourceBitmaps": [
+        15
+      ],
+      "sourceInstance": "btn_comp",
+      "sourceFrame": 2,
+      "sourceButton": 19,
+      "sourceStates": [
+        "up"
+      ],
+      "sha256": "4ccdcb2e124f35e2c78f49a22ad5ce136890a4d349f360c4ea142f56347882d6"
+    },
+    "combine-over.png": {
+      "source": "data/image/compo/compo_bg_ch.swf",
+      "sourceSha256": "a007f00ddd491d9e1562374e989a2cb6676d2ac80f7eb9606428829ffa6b9ecf",
+      "sourceShapes": [
+        18
+      ],
+      "sourceBitmaps": [
+        17
+      ],
+      "sourceInstance": "btn_comp",
+      "sourceFrame": 2,
+      "sourceButton": 19,
+      "sourceStates": [
+        "over",
+        "down"
+      ],
+      "sha256": "3c703c86212363d4ba0a9c8069201608549e763b2a7cadadfd1ab2d468513bf3"
+    },
+    "synthesis-materials.png": {
+      "source": "data/image/compo/compo_detail_ch.swf",
+      "sourceSha256": "7ad09466bf6e4875c4049687e5ed2265ae2344d9552279295f6569ab243903b8",
+      "sourceShapes": [
+        2,
+        4,
+        4,
+        4,
+        4,
+        6,
+        8
+      ],
+      "sourceBitmaps": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "sourceInstance": "compo_detail",
+      "sourceSprite": 35,
+      "sourceFrame": 1,
+      "sourceStageOffset": [
+        0,
+        430
+      ],
+      "sha256": "be5fdd697c9ad80e399a995dd8947ea3cd5e2db7a63bab34b38daa781fdc899b"
+    },
+    "reset-up.png": {
+      "source": "data/image/compo/compo_detail_ch.swf",
+      "sourceSha256": "7ad09466bf6e4875c4049687e5ed2265ae2344d9552279295f6569ab243903b8",
+      "sourceShapes": [
+        15
+      ],
+      "sourceBitmaps": [
+        14
+      ],
+      "sourceInstance": "btn_reset",
+      "sourceFrame": 1,
+      "sourceButton": 18,
+      "sourceStates": [
+        "up"
+      ],
+      "sha256": "7bdcb2c7088d5565692bb0b189574047bddbed99db5100b409f8d8ab640c6710"
+    },
+    "reset-over.png": {
+      "source": "data/image/compo/compo_detail_ch.swf",
+      "sourceSha256": "7ad09466bf6e4875c4049687e5ed2265ae2344d9552279295f6569ab243903b8",
+      "sourceShapes": [
+        17
+      ],
+      "sourceBitmaps": [
+        16
+      ],
+      "sourceInstance": "btn_reset",
+      "sourceFrame": 1,
+      "sourceButton": 18,
+      "sourceStates": [
+        "over",
+        "down"
+      ],
+      "sha256": "018afce75ecf5ae76511cefa3115021c3f07e462c49ada82512cb760738993f7"
+    },
+    "quantity-increase-up.png": {
+      "source": "data/image/compo/compo_detail_ch.swf",
+      "sourceSha256": "7ad09466bf6e4875c4049687e5ed2265ae2344d9552279295f6569ab243903b8",
+      "sourceShapes": [
+        20
+      ],
+      "sourceBitmaps": [
+        19
+      ],
+      "sourceInstance": "btn_a_1_u",
+      "sourceFrame": 1,
+      "sourceButton": 24,
+      "sourceStates": [
+        "up"
+      ],
+      "sha256": "3ceb39b430f29689836a370593916be93ac1a3f49104473a57b61741f26a7f2b"
+    },
+    "quantity-increase-over.png": {
+      "source": "data/image/compo/compo_detail_ch.swf",
+      "sourceSha256": "7ad09466bf6e4875c4049687e5ed2265ae2344d9552279295f6569ab243903b8",
+      "sourceShapes": [
+        22
+      ],
+      "sourceBitmaps": [
+        21
+      ],
+      "sourceInstance": "btn_a_1_u",
+      "sourceFrame": 1,
+      "sourceButton": 24,
+      "sourceStates": [
+        "over",
+        "down"
+      ],
+      "sha256": "7a68caf0820cb24e579d014f2cb986064a15ee19e86dacf859017e7e3ae5f834"
+    },
+    "quantity-decrease-up.png": {
+      "source": "data/image/compo/compo_detail_ch.swf",
+      "sourceSha256": "7ad09466bf6e4875c4049687e5ed2265ae2344d9552279295f6569ab243903b8",
+      "sourceShapes": [
+        26
+      ],
+      "sourceBitmaps": [
+        25
+      ],
+      "sourceInstance": "btn_a_1_d",
+      "sourceFrame": 1,
+      "sourceButton": 29,
+      "sourceStates": [
+        "up"
+      ],
+      "sha256": "a6bf77bea4fcab7a16d1fdf2a98edd0ef8f4a39035fd806ec43248b0a3a995e0"
+    },
+    "quantity-decrease-over.png": {
+      "source": "data/image/compo/compo_detail_ch.swf",
+      "sourceSha256": "7ad09466bf6e4875c4049687e5ed2265ae2344d9552279295f6569ab243903b8",
+      "sourceShapes": [
+        28
+      ],
+      "sourceBitmaps": [
+        27
+      ],
+      "sourceInstance": "btn_a_1_d",
+      "sourceFrame": 1,
+      "sourceButton": 29,
+      "sourceStates": [
+        "over",
+        "down"
+      ],
+      "sha256": "6fbbe8cfee468f961ce2a8916e8e3478ea7ec2c804c62c3939bf87a2a1ddae15"
+    },
+    "synthesis-result.png": {
+      "source": "data/image/compo/compo_result_ch.swf",
+      "sourceSha256": "0cf961293db979bb37f26d72c0ffd13a4bc48dd968d8529990ba4df95eeb8c7b",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceDepth": 1,
+      "sha256": "bacbeb8781833d0cbe4e1fcf86e78aee4e2642690e1a4eb36a4570bc00aa8da4"
+    },
+    "result-ok-up.png": {
+      "source": "data/image/compo/compo_result_ch.swf",
+      "sourceSha256": "0cf961293db979bb37f26d72c0ffd13a4bc48dd968d8529990ba4df95eeb8c7b",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceInstance": "btn_ok",
+      "sourceFrame": 1,
+      "sourceButton": 8,
+      "sourceStates": [
+        "up"
+      ],
+      "sha256": "30b7567aaa7ec2f39bd854713407adbaf146749298d48e53ad27ad2529afd35d"
+    },
+    "result-ok-over.png": {
+      "source": "data/image/compo/compo_result_ch.swf",
+      "sourceSha256": "0cf961293db979bb37f26d72c0ffd13a4bc48dd968d8529990ba4df95eeb8c7b",
+      "sourceShapes": [
+        6
+      ],
+      "sourceBitmaps": [
+        5
+      ],
+      "sourceInstance": "btn_ok",
+      "sourceFrame": 1,
+      "sourceButton": 8,
+      "sourceStates": [
+        "over",
+        "down"
+      ],
+      "sha256": "03cd20090696e0cd6b3e56103bc223b7b87c09d26200241a69c27938d7f29629"
+    },
+    "result-skill-a.png": {
+      "source": "data/image/compo/compo_result_ch.swf",
+      "sourceSha256": "0cf961293db979bb37f26d72c0ffd13a4bc48dd968d8529990ba4df95eeb8c7b",
+      "sourceShapes": [
+        9,
+        11,
+        13
+      ],
+      "sourceBitmaps": [
+        10,
+        12
+      ],
+      "sourceInstance": "skill_a",
+      "sourceSprite": 14,
+      "sourceFrame": 1,
+      "sha256": "7a6e6f60ee2a7dec7bfe515914e274ef1f009af75e548bd33ef5ab1c72de4564"
+    },
+    "result-skill-b.png": {
+      "source": "data/image/compo/compo_result_ch.swf",
+      "sourceSha256": "0cf961293db979bb37f26d72c0ffd13a4bc48dd968d8529990ba4df95eeb8c7b",
+      "sourceShapes": [
+        9,
+        11,
+        13
+      ],
+      "sourceBitmaps": [
+        10,
+        12
+      ],
+      "sourceInstance": "skill_b",
+      "sourceSprite": 14,
+      "sourceFrame": 1,
+      "sha256": "7a6e6f60ee2a7dec7bfe515914e274ef1f009af75e548bd33ef5ab1c72de4564"
+    },
+    "result-skill-c.png": {
+      "source": "data/image/compo/compo_result_ch.swf",
+      "sourceSha256": "0cf961293db979bb37f26d72c0ffd13a4bc48dd968d8529990ba4df95eeb8c7b",
+      "sourceShapes": [
+        9,
+        11,
+        13
+      ],
+      "sourceBitmaps": [
+        10,
+        12
+      ],
+      "sourceInstance": "skill_c",
+      "sourceSprite": 14,
+      "sourceFrame": 1,
+      "sha256": "7a6e6f60ee2a7dec7bfe515914e274ef1f009af75e548bd33ef5ab1c72de4564"
+    },
+    "result-skill-u.png": {
+      "source": "data/image/compo/compo_result_ch.swf",
+      "sourceSha256": "0cf961293db979bb37f26d72c0ffd13a4bc48dd968d8529990ba4df95eeb8c7b",
+      "sourceShapes": [
+        9,
+        16,
+        13
+      ],
+      "sourceBitmaps": [
+        12,
+        15
+      ],
+      "sourceInstance": "skill_u",
+      "sourceSprite": 17,
+      "sourceFrame": 1,
+      "sha256": "fb18008dc38200daa739828c2f950153f7074adbe425af6e8953425a0846bf03"
+    },
+    "result-mark-up.png": {
+      "source": "data/image/compo/compo_result_mark.swf",
+      "sourceSha256": "d280383c9784e3c2886a88798ada12ac1c42359fd7aae588f1e107b1b743da5e",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sha256": "46542ed3f7c3fe26acc98aa002ab8ea68bb743b4d2a5ff7480a3db3a6cedf8b2"
+    },
+    "result-mark-down.png": {
+      "source": "data/image/compo/compo_result_mark.swf",
+      "sourceSha256": "d280383c9784e3c2886a88798ada12ac1c42359fd7aae588f1e107b1b743da5e",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 2,
+      "sha256": "4c6ddff50a84a901120e260040cc91a08484acbd69e9fee00f38602387bcb385"
+    },
+    "result-mark-plus.png": {
+      "source": "data/image/compo/compo_result_mark.swf",
+      "sourceSha256": "d280383c9784e3c2886a88798ada12ac1c42359fd7aae588f1e107b1b743da5e",
+      "sourceShapes": [
+        6
+      ],
+      "sourceBitmaps": [
+        5
+      ],
+      "sourceFrame": 3,
+      "sha256": "bea7398602dc1e96dfbac21d05efc421c7d794539cc3be4c8cee801562a7ed7e"
+    },
+    "combined-frame-max2.png": {
+      "source": "data/image/weapon_cardframe.swf",
+      "sourceSha256": "1b5953c92d6e9e323a204b09ce5f96e0092935434a5d1e6a4522cd1468eea649",
+      "sourceFrame": 1,
+      "sourceNestedFrames": {
+        "max": 2
+      },
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "aaf6cd2efc375fcc57bdb974c79f3feef0a0b945c277778ffb6bcec3fb3f8e80"
+    },
+    "weapon-5000.png": {
+      "source": "public/image/card_weapon/item_b_m000.swf",
+      "sourceSha256": "f8f7676e9dae88ef72376b45dcb65bb3d0c8dc293fcf47cc7b5f69725291a060",
+      "sourceFrame": 1,
+      "sourceWeaponId": 5000,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "1ea70da3ace6ba89f33008f539b62d7af6d110863eb665c26c19ec0c07110b38"
+    },
+    "weapon-5025.png": {
+      "source": "public/image/card_weapon/item_b_n001.swf",
+      "sourceSha256": "91d1cfa54abb63cca2157fae4a208b3b93058c76fc26a5ecab2950a9fea3dfb0",
+      "sourceFrame": 1,
+      "sourceWeaponId": 5025,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "8c6cac7fd428b7fa47108f321f46da4d9ca5f96980aade592eb90e327632d54d"
+    },
+    "weapon-9003.png": {
+      "source": "public/image/card_weapon/item_b_y021.swf",
+      "sourceSha256": "fdc7d22202b600c84398c71c6bcd59d3287698c0eb5a1df0c323fc1408169ccc",
+      "sourceFrame": 1,
+      "sourceWeaponId": 9003,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "6e9eadffa83f89953fac19e976bc0dc64ff52c72b513bcf46dd86bd054dd73f7"
+    },
+    "weapon-9004.png": {
+      "source": "public/image/card_weapon/item_b_y011.swf",
+      "sourceSha256": "f828dcbbeb2a5e3e869c2a9e95a5e84a8573f9bdabffda6b018455784fba6cc8",
+      "sourceFrame": 1,
+      "sourceWeaponId": 9004,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "2ad31e6484aad436f5021eba34a48e863a13948ddfffd8f93c358757b5c72d65"
+    },
+    "weapon-9005.png": {
+      "source": "public/image/card_weapon/item_b_y001.swf",
+      "sourceSha256": "3aec9a9b67cf5d65e13b19428878444449ddb4da1d788d4a20f66892c12582b9",
+      "sourceFrame": 1,
+      "sourceWeaponId": 9005,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "ca36748661f62b78992243c3915451ebbb0dc219d78f9fac629bcf4475d298a2"
+    },
+    "synthesis-level-up.png": {
+      "source": "data/image/compo/compo_lvup.swf",
+      "sourceSha256": "f9ac1709e852afaa9812c16eba67ec7c76222be64c0471778e9419ed53c01d05",
+      "sourceFrames": [
+        1,
+        50
+      ],
+      "sourceFrameRate": 24,
+      "sourceNestedStopFrames": {
+        "12": 13,
+        "21": 15
+      },
+      "sourceStageOffset": [
+        -100,
+        0
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "b0f31bfb2faae06beef46c158ab6002403d82cee0857fcc7e73f05942570db15"
+    },
+    "synthesis-mincho.woff": {
+      "file": "synthesis-mincho.woff",
+      "source": "res/data/wt004.ttf",
+      "repository": "https://github.com/UnlightCloud/shell",
+      "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
+      "sha256": "745576c00d7897b4eda56804814c312998cf113e54f7f4f40b69cc283621a477",
+      "license": "GPL-2.0-or-later",
+      "licenseFile": "../card-art/FONT-LICENSE.txt",
+      "locale": "zh-Hant",
+      "codepoints": 156,
+      "missingGlyphs": "",
+      "textSources": [
+        {
+          "source": "app/server/data/csv/ja/WeaponCards.csv",
+          "sourceSha256": "c51d4f917572442de1b81a692cf5f9503fc7be59af382155fd8be0f4e597876f",
+          "cardIds": [
+            1,
+            5000,
+            5025,
+            9003,
+            9004,
+            9005
+          ],
+          "fields": [
+            "name_tcn",
+            "caption_tcn"
+          ]
+        },
+        {
+          "source": "app/client/src/view/scene/edit/CombineSetClip.as",
+          "sourceSha256": "51289d777fe42132a36bd6031ea8fb3c26db8dd82771cef61dbfbe205886f57e",
+          "text": "所持數x"
+        },
+        {
+          "source": "app/client/src/view/scene/edit/CombineResultExp.as",
+          "sourceSha256": "ba04fac73176269c5d7634dbcc73dbcaa2bc10955b389d03a32e1f63f8bdcf97",
+          "text": "剩餘:"
+        }
+      ]
+    }
+  }
+}

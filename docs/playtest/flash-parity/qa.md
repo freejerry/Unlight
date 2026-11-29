@@ -846,6 +846,12 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 在兩個全新隔離帳號用 `lobby-deck-growth-fixture.rb` 分別植入 `monster-coin`、`monster-coin-short`。對各帳號用 `check_source_deck_growth_rare.py --case` 選相同名稱。第一個依序以森林侏儒換鐵幣、矮人換金幣、丘丘人換白金幣。暫緩第一筆真 `SC14`，核對等待、音效、扣除的實體卡與「其他」卡冊的錢幣。第二個卡冊有兩張矮人，牌組另有一張，核對金幣需求紅字、返回大廳及零兌換寫入。 [固定帳號](../../../tools/legacy-server/lobby-deck-growth-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_growth_rare.py)
 
+### 重跑牌組武器合成
+
+用 `lobby-halls-mutation-fixture.rb` 的 `weapon-synthesis` 模式建立全新隔離帳號。卡冊持有妖魔短劍 #1、異化礦材 #5000 和銅之妖精的浮雕 #5025，Deck 1 另裝備 #208。需要兩版成品相同時，在啟動隔離 Ruby 的同一命令設 `UNLIGHT_WEAPON_SYNTHESIS_PLAYER` 為該帳號，並在 `RUBYOPT` 加入 `-r絕對路徑/weapon-synthesis-qa-rng.rb`。固定種子只用於此帳號的第一筆指定合成。在固定舞台從牌組的武器分頁進合成，先驗不合材料、Reset 與 Back，再用 #5000 取得強化匕首和用 #5025 升至 Lv3。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [隔離亂數腳本](../../../tools/legacy-server/weapon-synthesis-qa-rng.rb)
+
+用 `check_source_deck_weapon_combine.py` 傳入隔離 gateway 的連接埠、新帳號、密碼檔及 SQLite 路徑。暫緩真正的 `SC15`，核對已到達的 `SC66`、播放時機、實體扣卡、回到卡冊及重新登入。獨立的 `check_weapon_synthesis.mjs` 以原版封包驗明確拒絕、重複、逾時與遲到回覆。 [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py) · [封包回歸](../../../tools/legacy-web/check_weapon_synthesis.mjs)
+
 ### 重跑牌組卡面 NEXT
 
 用 `episode-first` 與 `rare-first` 測例核對回覆前後的 `NEXT` 顏色、R1 五組材料及成長素材不繪製進度。另用 `next-matrix` 種子和 `--case next-matrix` 進入牌組，查看分放在兩副牌組的兩張 Lv2。兩副牌組的 Lv2 都顯示 `2/4`，卡冊仍為 `0/2`，普通 Lv5 保持無下一階進度。從大廳進出過程核對原服存檔及零交換。 [測試腳本](../../../tools/legacy-web/check_source_deck_growth_rare.py) · [原版與新版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)

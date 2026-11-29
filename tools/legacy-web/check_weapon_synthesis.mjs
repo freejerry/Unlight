@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { setImmediate as tick } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { createAchievementRecords } from '../../web-client/achievement-data.js';
+import { encodeCommand, readReply } from '../../web-client/wire.js';
+
+const sessionSource = new URL('../../web-client/session.js', import.meta.url);
+const scratch = await mkdtemp(join(tmpdir(), 'unlight-weapon-synthesis-'));
+const { activeSession, observeLobbyAvatar } = await (async () => {
+  try {
+    const code = (await readFile(sessionSource, 'utf8')).replace(
+      /from '(\.\/[^']+\.js)'/g, (_, path) => `from '${new URL(path, sessionSource)}'`,
+    );
+    const file = join(scratch, 'session.mjs');
+    await writeFile(file, code + '\nexport { activeSession, observeLobbyAvatar };\n');
+    return await import(pathToFileURL(file));
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+})();
+
+// Captured from the original Lobby controller and verified against its fresh Data SC6 profiles.
+const initialCommand = '0010000b31353330372c3135333038';
+const reliefCommand = '0010000b31353330372c3135333039';
+const initialUpdate = '0042789c6360b03ecdc0a0accbc8c0f09f81818189010244181080d9a0c60041011532b0c2e500ae870431';
+const reliefUpdate = '0042789c6360b03ecdc0a0accbc8c0f09f81818189010244181080d9a0c6008902626546981c00afd80452';
+const success = '000f010000232d00003bcb';
+const refusal = '000f000000000000000000';
+const mineral = { baseInventoryId: 15307, materialInventoryIds: [15308] };
+const relief = { baseInventoryId: 15307, materialInventoryIds: [15309] };
+const weapon = (inventoryId, cardId, deckIndex = 0) => Object.freeze({
+  inventoryId, cardId, kind: 0, deckIndex, deckPosition: 0, cardPosition: 0, combined: false,
+});
+const equipped = weapon(15306, 208, 1);
+const initialRows = Object.freeze([weapon(15307, 1), weapon(15308, 5000), weapon(15309, 5025), equipped]);
+const combinedData = (level, exp, passiveSlots) => ({
+  base: [1, 0, 0, -1], baseMax: 2, add: [0, 0, 0, 0], addMax: 20, counts: [0, 0], maxCounts: [0, 0],
+  level, exp, passiveSlots, passivePasses: [], passiveIds: [], restriction: '',
+});
+const weapons = [[1, 0, 0, 10, 5], [5000, 1, 0, 1, 5], [5025, 1, 0, 10, 30], [9005, 2, 1, 10, 20]]
+  .map(([id, weaponType, cardCost, materialUseCount, materialExp]) => ({
+    id, weaponType, cardCost, materialUseCount, materialExp, restriction: '',
+  }));
+
+function authenticatedLobby(t, rows = initialRows) {
+  let pushed;
+  let observer;
+  const writes = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    const request = new URL(url, 'http://localhost');
+    assert.equal(request.pathname, '/api/deck-character-catalog');
+    const ids = request.searchParams.get('weaponIds').split(',').map(Number);
+    return Response.json({ weapons: weapons.filter(row => ids.includes(row.id)) });
+  });
+  const auth = { assertOpen() {}, closed: new Promise(() => {}), async close() {} };
+  const lobby = { ...auth,
+    send(command, fields) { writes.push(Buffer.from(encodeCommand(command, fields).subarray(2, -1)).toString('hex')); },
+    observe(commands, receive) {
+      assert.deepEqual(commands, [66, 15]);
+      assert.equal(observer, undefined);
+      observer = { commands, receive };
+      return () => { observer = undefined; };
+    },
+  };
+  const deck = { index: 1, status: 0, cards: [{ inventoryId: 1947, cardId: 21, position: 0 }] };
+  const session = activeSession(auth, [{ socket: lobby, port: 12002, verified: true }, { socket: auth, port: 12003, verified: true }],
+    2, new Uint8Array(32), {
+      avatar: { id: 2, energy: 5, energyMax: 5, gems: 1000, questDecks: [] }, questData: { rows: [] },
+      deckCollection: { binder: [], deck }, selectedDeck: deck, deckChoices: [deck], slotInventory: rows,
+    }, listener => { pushed = listener; }, true, [], createAchievementRecords());
+  t.after(() => session.close());
+  return { session, writes, feed(...packets) {
+    for (const hex of packets) {
+      const reply = readReply(Buffer.from(hex, 'hex'));
+      if (observer?.commands.includes(reply.command)) observer.receive(reply);
+      else observeLobbyAvatar(reply, pushed);
+    }
+  } };
+}
+
+test('original SC66 then SC15 mutates the same physical weapon and retires each confirmed Binder material', async t => {
+  const { session, writes, feed } = authenticatedLobby(t);
+  const deck = session.initialData.deckChoices;
+  const states = [];
+  session.subscribeLobbyWeaponCards(snapshot => states.push(snapshot));
+  const view = new AbortController();
+  const first = session.combineLobbyWeapon(mineral, { signal: view.signal });
+  await tick();
+  assert.deepEqual(writes, [initialCommand]);
+  feed(initialUpdate);
+  view.abort(); // Closing the view after CS16 leaves the session responsible for its receipt.
+  await tick();
+  assert.equal(session.getLobbyWeaponSynthesisState(), 'pending');
+  assert.equal(session.initialData.slotInventory, initialRows);
+  assert.equal(states.length, 1);
+  await assert.rejects(session.combineLobbyWeapon(mineral), { kind: 'busy' });
+  feed(success);
+  const firstReceipt = await first;
+  assert.deepEqual(firstReceipt, { weapon: { ...initialRows[0], cardId: 9005, combined: true,
+    combinedData: combinedData(1, 5, 0) }, consumedInventoryIds: [15308] });
+  assert.equal(session.initialData.slotInventory[2], equipped);
+  assert.deepEqual(session.initialData.slotInventory.map(row => row.inventoryId), [15307, 15309, 15306]);
+  assert.equal(states.length, 2);
+
+  const second = session.combineLobbyWeapon(relief);
+  await tick();
+  assert.deepEqual(writes, [initialCommand, reliefCommand]);
+  feed(reliefUpdate, success);
+  const secondReceipt = await second;
+  assert.deepEqual(secondReceipt, { weapon: { ...firstReceipt.weapon, combinedData: combinedData(3, 35, 1) },
+    consumedInventoryIds: [15309] });
+  assert.equal(session.readLobbyWeaponCards().rows[0], secondReceipt.weapon);
+  assert.equal(session.initialData.deckChoices, deck);
+  assert.equal(session.initialData.slotInventory[1], equipped);
+  assert.equal(session.getLobbyWeaponSynthesisState(), 'idle');
+  feed(reliefUpdate, success, '001e00003bcc0000001388'); // Stale grant of the retired physical mineral.
+  assert.deepEqual(session.initialData.slotInventory, [secondReceipt.weapon, equipped]);
+  assert.equal(states.length, 3);
+});
+
+test('authentic false SC15 keeps the selected weapon and material available', async t => {
+  const { session, writes, feed } = authenticatedLobby(t);
+  await assert.rejects(session.combineLobbyWeapon(relief), { kind: 'lobby-weapon-synthesis-unavailable' });
+  await assert.rejects(session.combineLobbyWeapon({ ...mineral, materialInventoryIds: [equipped.inventoryId] }),
+    { kind: 'lobby-weapon-synthesis-unavailable' });
+  await assert.rejects(session.combineLobbyWeapon({ ...mineral, materialInventoryIds: [15308, 15308] }),
+    { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, []);
+  const rejected = assert.rejects(session.combineLobbyWeapon(mineral), { kind: 'lobby-weapon-synthesis-rejected' });
+  await tick();
+  assert.deepEqual(writes, [initialCommand]);
+  feed(refusal);
+  await rejected;
+  assert.equal(session.getLobbyWeaponSynthesisState(), 'idle');
+  assert.equal(session.initialData.slotInventory, initialRows);
+});
+
+for (const [label, packets] of [
+  ['SC15 precedes SC66', [success, initialUpdate]],
+  ['SC66 precedes a false SC15', [initialUpdate, refusal]],
+  ['SC66 belongs to the wrong stage', [reliefUpdate, success]],
+  ['SC66 repeats before SC15', [initialUpdate, initialUpdate, success]],
+  ['SC66 contains invalid compressed data', ['00420000', success]],
+]) {
+  test(`weapon synthesis holds inventory unchanged if ${label}`, async t => {
+    const { session, feed, writes } = authenticatedLobby(t);
+    const result = assert.rejects(session.combineLobbyWeapon(mineral), { kind: 'lobby-weapon-synthesis-uncertain' });
+    await tick();
+    feed(...packets);
+    await result;
+    assert.equal(session.initialData.slotInventory, initialRows);
+    assert.equal(session.getLobbyWeaponSynthesisState(), 'uncertain');
+    await assert.rejects(session.combineLobbyWeapon(mineral), { kind: 'lobby-weapon-synthesis-uncertain' });
+    assert.deepEqual(writes, [initialCommand]);
+  });
+}
+
+test('a missing SC15 keeps Binder changes unconfirmed after timeout and ignores the late reply', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { session, feed, writes } = authenticatedLobby(t);
+  const pending = assert.rejects(session.combineLobbyWeapon(mineral), { kind: 'lobby-weapon-synthesis-uncertain' });
+  await tick();
+  feed(initialUpdate);
+  t.mock.timers.tick(8000);
+  await pending;
+  feed(success);
+  assert.equal(session.initialData.slotInventory, initialRows);
+  assert.equal(session.getLobbyWeaponSynthesisState(), 'uncertain');
+  await assert.rejects(session.combineLobbyWeapon(mineral), { kind: 'lobby-weapon-synthesis-uncertain' });
+  assert.deepEqual(writes, [initialCommand]);
+});

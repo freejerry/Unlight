@@ -733,7 +733,9 @@ def native_deck_slot_card_catalog(weapon):
                 "restrictionLabel": ",".join(dict.fromkeys(restricted_names)) if all(restricted_names) else None,
             }
             if weapon:
-                card.update(weaponNo=int(row["weapon_no"]), weaponType=int(row["weapon_type"]))
+                card.update(weaponNo=int(row["weapon_no"]), weaponType=int(row["weapon_type"]),
+                            materialUseCount=int(row["material_use_cnt"]), materialAddParams=int(row["material_add_param"]),
+                            materialExp=int(row["material_exp"]))
             else:
                 card.update(color=int(row["color"]), eventNo=int(row["event_no"]), maxInDeck=int(row["max_in_deck"]))
             cards[card_id] = card
@@ -1000,7 +1002,7 @@ def create_app(
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
                 "lobby-darkroom.js", "lobby-darkroom.css", "lobby-deck.js", "lobby-deck.css", "lobby-deck-slot-card.js",
-                "lobby-deck-growth.js", "lobby-deck-growth.css",
+                "lobby-deck-growth.js", "lobby-deck-growth.css", "lobby-deck-combine.js", "lobby-deck-combine.css",
                 "lobby-shop.js", "lobby-shop.css", "lobby-library.js", "lobby-library.css",
                 "lobby-library-story.js", "lobby-library-story.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
@@ -1075,7 +1077,7 @@ def create_app(
                     app.router.add_get(f"/source-login/lobby-item-art/{artifact.name}", serve_file(artifact, headers))
             for directory in (
                 "lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art", "lobby-library-art",
-                "lobby-story-art", "lobby-deck-growth-art",
+                "lobby-story-art", "lobby-deck-growth-art", "lobby-deck-combine-art",
             ):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
                     if artifact.suffix in (".png", ".jpg", ".woff", ".json"):

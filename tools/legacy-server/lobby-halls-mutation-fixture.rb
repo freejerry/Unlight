@@ -11,10 +11,11 @@ abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
 active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
                    'equipped-character' => 1, 'equipped-sole' => 1, 'slot-browse' => 1, 'slot-edit' => 1,
-                   'clothes-potion' => 1, 'main-item-ap-medicines' => 1 }.fetch(mode)
+                   'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'weapon-synthesis' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
+weapon_synthesis = mode == 'weapon-synthesis'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
 slot_edit = mode == 'slot-edit'
 slot_browse = mode == 'slot-browse' || slot_edit
@@ -43,9 +44,10 @@ DB.transaction do
     binder_ids.delete(card_id)
   end
   placements = []
-  if equipped
-    placements = [[SCT_WEAPON, 208, 0, 0], [SCT_EVENT, 1, 0, 0]]
-    placements += [[SCT_EVENT, 17, 1, 1], [SCT_WEAPON, 1, 2, 0], [SCT_EVENT, 9, 2, 0]] unless equipped_sole
+  if weapon_synthesis || equipped
+    placements = [[SCT_WEAPON, 208, 0, 0]]
+    placements << [SCT_EVENT, 1, 0, 0] if equipped
+    placements += [[SCT_EVENT, 17, 1, 1], [SCT_WEAPON, 1, 2, 0], [SCT_EVENT, 9, 2, 0]] if equipped && !equipped_sole
     placements.each do |kind, card_id, deck_position, card_position|
       row = avatar.get_slot_card(kind, card_id, false)
       abort 'Original equipment grant failed' unless row
@@ -66,6 +68,11 @@ DB.transaction do
   if coin_trade
     # Complete the original one-time weapon achievement before the purchase under test.
     abort 'Original weapon primer grant failed' unless avatar.get_slot_card(SCT_WEAPON, 2)
+  end
+  if weapon_synthesis
+    [1, 5000, 5025].each do |id|
+      abort 'Original weapon synthesis grant failed' unless avatar.get_slot_card(SCT_WEAPON, id, false)
+    end
   end
   if clothes_potion
     2.times { abort 'Original Witch potion grant failed' unless avatar.get_item(3) }
@@ -117,6 +124,16 @@ DB.transaction do
   if equipped
     abort 'Unexpected original monster' unless CharaCard[1004].kind == 1
     abort 'Unexpected character offer' unless Shop.buy_article(0, SHOP_CHARA_CARD, 11, starting_gems, avatar.coins, 2) == [0, [0] * 6]
+  end
+  if weapon_synthesis
+    base, mineral, relief = [1, 5000, 5025].map { |id| WeaponCard[id] }
+    stock = decks[0].chara_card_slot_inventories
+    abort 'Unexpected original weapon synthesis inventory' unless stock.map(&:card_id).sort == [1, 5000, 5025] &&
+      stock.all? { |row| row.kind == SCT_WEAPON && !row.combined? }
+    abort 'Unexpected original weapon synthesis masters' unless base.weapon_type == 0 && base.restriction.empty? &&
+      [mineral.weapon_type, relief.weapon_type] == [WEAPON_TYPE_MATERIAL, WEAPON_TYPE_MATERIAL] &&
+      [mineral.material_exp, relief.material_exp] == [5, 30] && mineral.combine_cases.size == 4 &&
+      SC_LEVEL_EXP_TABLE.first(3) == [0, 10, 31]
   end
   if clothes_potion
     abort 'Expected the default blouse to be equipped' unless avatar.setted_parts_id_list.include?(42)

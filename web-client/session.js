@@ -49,7 +49,7 @@ import {
   readQuestCharaChangeReply, readQuestRosterHpReply, readQuestCharaTransformReply, readQuestPassiveStateReply,
   readQuestWeaponUpdateReply,
   readQuestSettlementValueReply, readQuestCharacterAwardReply, readQuestRewardReply, readQuestItemReply,
-  readAvatarPartGrantReply, readAvatarPartEquipReply, readAvatarPartVanishReply, flashNumericSort,
+  readAvatarPartGrantReply, readAvatarPartEquipReply, readAvatarPartVanishReply, readCombinedWeaponReply, flashNumericSort,
 } from './quest-data.js';
 
 const AUTH_PORT = 12001;
@@ -85,6 +85,9 @@ const LOBBY_MOVE_DECK_CARD_FAILED_REPLY = 10;
 const LOBBY_MOVE_DECK_SLOT_FAILED_REPLY = 11;
 const LOBBY_DECK_GROWTH_REQUEST = 15;
 const LOBBY_DECK_GROWTH_REPLY = 14;
+const LOBBY_WEAPON_SYNTHESIS_REQUEST = 16;
+const LOBBY_WEAPON_SYNTHESIS_REPLY = 15;
+const LOBBY_COMBINED_WEAPON_REPLY = 66;
 const LOBBY_ERROR_REPLY = 34;
 const LOBBY_MOVE_DECK_CARD_FINISH_REPLY = 67;
 const LOBBY_MOVE_DECK_SLOT_FINISH_REPLY = 68;
@@ -137,6 +140,10 @@ const LOBBY_SHOP_WEAPON_CARD = 3;
 const LOBBY_SHOP_CHARACTER_CARD = 4;
 const LOBBY_EVENT_SLOT = 2;
 const LOBBY_WEAPON_SLOT = 0;
+const SYNTHESIS_INITIAL_WEAPON_ID = 1;
+const SYNTHESIS_MINERAL_ID = 5000;
+const SYNTHESIS_RELIEF_ID = 5025;
+const SYNTHESIS_INITIAL_RESULTS = new Set([9003, 9004, 9005]);
 // AvatarItems.csv: kind ITEM_RESULT (5), item ID followed by its unique character condition.
 const LIBRARY_RESULT_PORTRAIT_CHARACTERS = new Map([[501, 1], [502, 10], [503, 41], [504, 48], [505, 46], [506, 3]]);
 const LOBBY_SHOP_COIN_CARDS = [10001, 10002, 10003, 10004, 10005, 10011];
@@ -343,6 +350,9 @@ const messages = {
   'lobby-shop-unavailable': '目前無法購買這項商品。',
   'lobby-shop-rejected': '遊戲服務未接受這次購買。',
   'lobby-shop-uncertain': '尚未確認購買結果，請重新登入查看。',
+  'lobby-weapon-synthesis-unavailable': '目前無法合成這些武器。',
+  'lobby-weapon-synthesis-rejected': '武器合成失敗。',
+  'lobby-weapon-synthesis-uncertain': '尚未確認武器合成結果，請重新登入查看。',
   'lobby-darkroom-unavailable': '目前無法進行這項抽獎。',
   'lobby-darkroom-rejected': '遊戲服務未接受這次抽獎。',
   'lobby-darkroom-uncertain': '尚未確認抽獎結果，請重新登入查看。',
@@ -4605,6 +4615,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let profileRequest;
   let deckEditState;
   let deckGrowthState = 'idle';
+  let weaponSynthesisState = 'idle';
   let deckSelectionUncertain = false;
   let closing;
   let questRequest;
@@ -4628,6 +4639,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let lobbyCommerce;
   let lobbyCommerceUncertain = false;
   const consumedLobbyCharacters = new Set();
+  const consumedLobbyWeaponMaterials = new Set();
   initialData.slotInventory ??= null;
   const lobbySlots = new Map((initialData.slotInventory ?? []).map(row => [row.inventoryId, row]));
   const lobbySlotSubscriptions = new Map([[LOBBY_WEAPON_SLOT, new Set()], [LOBBY_EVENT_SLOT, new Set()]]);
@@ -5233,6 +5245,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   }
 
   function recordLobbyEvent(event) {
+    if (event.kind === 'slot-card' && event.slotKind === LOBBY_WEAPON_SLOT
+        && consumedLobbyWeaponMaterials.has(event.inventoryId)) return;
     if (event.kind === 'coin-consumed') {
       if (initialData?.avatar) recordLobbyCoinConsumption(event.inventoryIds);
       return;
@@ -5948,7 +5962,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   function editableDeck(index = 1, verify = false) {
     if (!initialData?.avatar || !questData || questScene || adventure || questRequest || questReturn || profileRequest
-        || deckGrowthState === 'uncertain'
+        || deckGrowthState === 'uncertain' || weaponSynthesisState === 'uncertain'
         || searchUncertain || questStartUncertain || questData.rows.some((row) => row.status === QUEST_IN_PROGRESS)) return null;
     if (verify && (!lobby.verified || lobbyStartupPending || !initialData.deckCollection)) return null;
     const deck = verify ? initialData.deckChoices?.find(deck => deck.index === index) : initialData.deckCollection?.deck;
@@ -6067,6 +6081,109 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const failure = outstanding ? new SessionError('deck-growth-uncertain') : error;
       if (quantity > 1 && (outstanding || rejectedQuantity)) failure.batch = batch();
       throw failure;
+    }
+  }
+
+  async function combineLobbyWeapon({ baseInventoryId, materialInventoryIds } = {}, { signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (weaponSynthesisState === 'uncertain') throw new SessionError('lobby-weapon-synthesis-uncertain');
+    if (weaponSynthesisState === 'pending' || profileRequest || lobbyCommerce || lobbyItemUse
+        || questRequest || questReturn || questScene || adventure) throw new SessionError('busy');
+    if (!Array.isArray(materialInventoryIds) || materialInventoryIds.length !== 1 || !validQuestCardId(baseInventoryId)
+        || !validQuestCardId(materialInventoryIds[0]) || materialInventoryIds[0] === baseInventoryId) {
+      throw new SessionError('lobby-weapon-synthesis-unavailable');
+    }
+    const materialInventoryId = materialInventoryIds[0];
+    const base = lobbySlots.get(baseInventoryId);
+    const material = lobbySlots.get(materialInventoryId);
+    const initial = base?.combined === false && base.cardId === SYNTHESIS_INITIAL_WEAPON_ID;
+    const improve = base?.combined === true && base.combinedData?.level < 20 && SYNTHESIS_INITIAL_RESULTS.has(base.cardId);
+    const materialId = initial ? SYNTHESIS_MINERAL_ID : SYNTHESIS_RELIEF_ID;
+    if (!editableDeck(initialData?.selectedDeck?.index ?? 1, true) || deckEditState
+        || deckGrowthState !== 'idle' || !initialData?.slotInventory || (!initial && !improve)
+        || base.kind !== LOBBY_WEAPON_SLOT || base.deckIndex !== 0 || material?.kind !== LOBBY_WEAPON_SLOT
+        || material.deckIndex !== 0 || material.cardId !== materialId || material.combined !== false) {
+      throw new SessionError('lobby-weapon-synthesis-unavailable');
+    }
+    auth.assertOpen();
+    const sameStock = () => initialData?.slotInventory && lobbySlots.get(baseInventoryId) === base
+      && lobbySlots.get(materialInventoryId) === material;
+    weaponSynthesisState = 'pending';
+    let dispatched = false;
+    try {
+      return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
+        const catalogSignal = signal ? AbortSignal.any([signal, requestSignal]) : requestSignal;
+        const definitions = await readDeckSlotCatalog(LOBBY_WEAPON_SLOT, new Set([base.cardId, material.cardId]), catalogSignal);
+        catalogSignal.throwIfAborted();
+        const baseDefinition = definitions?.get(base.cardId);
+        const materialDefinition = definitions?.get(material.cardId);
+        if (!sameStock() || baseDefinition?.weaponType !== (initial ? 0 : 2) || baseDefinition.restriction !== ''
+            || materialDefinition?.weaponType !== 1 || !Number.isInteger(materialDefinition.materialUseCount)
+            || materialDefinition.materialUseCount < 1
+            || materialDefinition.materialExp !== (initial ? 5 : 30)) throw new SessionError('lobby-weapon-synthesis-unavailable');
+
+        let unsubscribe;
+        let staged;
+        let finalReceived = false;
+        let protocolFault;
+        const response = new Promise((resolve, reject) => {
+          unsubscribe = socket.observe([LOBBY_COMBINED_WEAPON_REPLY, LOBBY_WEAPON_SYNTHESIS_REPLY], reply => {
+            try {
+              if (protocolFault || finalReceived) throw new SessionError('protocol');
+              if (reply.command === LOBBY_COMBINED_WEAPON_REPLY) {
+                if (staged) throw new SessionError('protocol');
+                staged = readCombinedWeaponReply(reply, requestSignal);
+                void staged.catch(reject);
+                return;
+              }
+              const success = reply.byte();
+              const cardId = reply.int();
+              const inventoryId = reply.int();
+              reply.done();
+              finalReceived = true;
+              if (success === 0 && !staged && ((cardId === 0 && inventoryId === 0)
+                  || (cardId === base.cardId && inventoryId === baseInventoryId))) resolve(null);
+              else if (success === 1 && staged && inventoryId === baseInventoryId
+                  && (initial ? SYNTHESIS_INITIAL_RESULTS.has(cardId) : cardId === base.cardId)) resolve({ cardId, staged });
+              else throw new SessionError('protocol');
+            } catch (error) {
+              protocolFault = error;
+              reject(error);
+            }
+          });
+        });
+        try {
+          socket.send(LOBBY_WEAPON_SYNTHESIS_REQUEST, [`${baseInventoryId},${materialInventoryId}`]);
+          dispatched = true;
+          const received = await bounded(response, requestSignal, null);
+          if (protocolFault) throw protocolFault;
+          if (!received) throw new SessionError('lobby-weapon-synthesis-rejected');
+          const update = await bounded(received.staged, requestSignal, null);
+          requestSignal.throwIfAborted();
+          socket.assertOpen();
+          if (protocolFault || !sameStock() || update.inventoryId !== baseInventoryId || update.cardId !== received.cardId
+              || update.combinedData.restriction !== '' || update.combinedData.exp !== (base.combinedData?.exp ?? 0) + materialDefinition.materialExp) {
+            throw new SessionError('protocol');
+          }
+          const weapon = Object.freeze({ ...base, ...update, combined: true });
+          const rows = initialData.slotInventory.filter(row => row !== material).map(row => row === base ? weapon : row);
+          consumedLobbyWeaponMaterials.add(materialInventoryId);
+          weaponSynthesisState = 'idle';
+          replaceLobbySlotInventory(Object.freeze(rows));
+          publishAvatar();
+          return Object.freeze({ weapon, consumedInventoryIds: Object.freeze([materialInventoryId]) });
+        } finally {
+          unsubscribe();
+        }
+      });
+    } catch (error) {
+      if (dispatched && error.kind !== 'lobby-weapon-synthesis-rejected') {
+        weaponSynthesisState = 'uncertain';
+        throw new SessionError('lobby-weapon-synthesis-uncertain');
+      }
+      weaponSynthesisState = 'idle';
+      if (!dispatched && signal?.aborted) throw new SessionError('cancelled');
+      throw error;
     }
   }
 
@@ -7193,6 +7310,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     subscribeLobbyWeaponCards(listener, { signal } = {}) {
       return subscribeLobbySlotCards(LOBBY_WEAPON_SLOT, listener, signal);
     },
+    combineLobbyWeapon,
+    getLobbyWeaponSynthesisState: () => weaponSynthesisState,
     drawLobbyDarkroom,
     getLobbyDarkroomDrawState() {
       if (lobbyCommerceUncertain) return 'uncertain';

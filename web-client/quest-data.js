@@ -1,3 +1,5 @@
+import { readFields } from './wire.js';
+
 const MAX_ID_LIST_BYTES = 4096;
 const MAX_PART_LIST_BYTES = 64 * 1024;
 const MAX_CARD_LIST_BYTES = 1024 * 1024;
@@ -160,7 +162,7 @@ const questFields = [
   optionalList('cardDeckIndices', MAX_CARD_LIST_BYTES), optionalList('cardPositions', MAX_CARD_LIST_BYTES),
   { key: 'slotCount', width: 4 }, optionalList('slotInventoryIds', MAX_CARD_LIST_BYTES),
   optionalList('slotCardIds', MAX_CARD_LIST_BYTES), optionalList('slotKinds', MAX_CARD_LIST_BYTES),
-  optionalList('slotCombined', MAX_CARD_LIST_BYTES), skipString, // Packed combination data follows the flags.
+  optionalList('slotCombined', MAX_CARD_LIST_BYTES), optionalList('slotCombineData', MAX_CARD_LIST_BYTES),
   optionalList('slotDeckIndices', MAX_CARD_LIST_BYTES), optionalList('slotDeckPositions', MAX_CARD_LIST_BYTES),
   optionalList('slotCardPositions', MAX_CARD_LIST_BYTES),
   { key: 'capacity', width: 1 },
@@ -318,6 +320,95 @@ function readOwnedCardLists(values) {
   return { ...lists, inventoryIds };
 }
 
+function decodePackedWeaponStats(value) {
+  return Object.freeze([24, 16, 8, 0].map((shift) => {
+    const byte = (value >>> shift) & 255;
+    return byte > 128 ? 128 - byte : byte & 127;
+  }));
+}
+
+function readPackedCombinedWeapon(value) {
+  const parts = value.split('|');
+  if (parts.length !== 6 || parts.some(part => !/^\d{1,10}$/.test(part))) return;
+  const [level, exp, baseWord, addWord, first, second] = parts.map(Number);
+  if (level < 1 || level > 20 || exp < 1 || exp > MAX_INT32
+      || [baseWord, addWord, first, second].some(word => word > 0xffffffff)) return;
+
+  // Avatar#slot_combine_data_list contains the two halves of param1, then param2 and param3.
+  const passiveSlots = second >>> 28;
+  const counts = [(first >>> 23) & 31, (second >>> 23) & 31];
+  const maxCounts = [(first >>> 18) & 31, (second >>> 18) & 31];
+  if (passiveSlots > 2 || counts.some((count, index) => count > maxCounts[index])) return;
+  return Object.freeze({ level, exp,
+    base: decodePackedWeaponStats(baseWord), baseMax: first >>> 28,
+    add: decodePackedWeaponStats(addWord), addMax: (first >>> 9) & 511,
+    counts: Object.freeze(counts), maxCounts: Object.freeze(maxCounts), passiveSlots,
+    passivePasses: Object.freeze([first & 511, second & 511].slice(0, passiveSlots).filter((_, index) => counts[index] > 0)),
+  });
+}
+
+function combineNumberList(fields, limit, maximum) {
+  const value = fields.string(256, true);
+  const list = value === '' ? [] : value.split('|');
+  if (list.length > limit || list.some(part => !/^\d{1,10}$/.test(part) || Number(part) > maximum)) {
+    throw new Error('Invalid weapon synthesis values.');
+  }
+  return Object.freeze(list.map(Number));
+}
+
+export async function readCombinedWeaponReply(reply, signal) {
+  const sizeLimit = 2048;
+  const compressed = reply.takeRest(sizeLimit);
+  const source = new ReadableStream({ start(controller) { controller.enqueue(compressed); controller.close(); } });
+  const reader = source.pipeThrough(new DecompressionStream('deflate')).getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener('abort', cancel, { once: true });
+  const bytes = new Uint8Array(sizeLimit);
+  let length = 0;
+  try {
+    for (;;) {
+      signal.throwIfAborted();
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value.length > bytes.length - length) throw new Error('Weapon synthesis reply is too large.');
+      bytes.set(value, length);
+      length += value.length;
+    }
+    signal.throwIfAborted();
+    const fields = readFields(bytes.subarray(0, length));
+    const inventoryId = fields.int();
+    const cardId = fields.int();
+    const base = Object.freeze(Array.from({ length: 4 }, () => fields.byte()));
+    const baseMax = fields.int();
+    const add = Object.freeze(Array.from({ length: 4 }, () => fields.byte()));
+    const addMax = fields.int();
+    const passiveIds = combineNumberList(fields, 16, MAX_INT32);
+    const restriction = fields.string(256, true);
+    const counts = combineNumberList(fields, 2, 31);
+    const maxCounts = combineNumberList(fields, 2, 31);
+    const level = fields.int();
+    const exp = fields.int();
+    const passiveSlots = fields.byte();
+    const passivePasses = combineNumberList(fields, 2, 511);
+    const vanished = combineNumberList(fields, 2, MAX_INT32);
+    fields.done();
+    if (inventoryId < 1 || cardId < 1 || baseMax < 0 || baseMax > 15 || addMax < 0 || addMax > 511
+        || level < 1 || level > 20 || exp < 1 || passiveSlots < 0 || passiveSlots > 2
+        || counts.length !== 2 || maxCounts.length !== 2
+        || passivePasses.length !== counts.slice(0, passiveSlots).filter(count => count > 0).length
+        || counts.some((count, index) => count > maxCounts[index]) || passiveIds.includes(0) || vanished.length) {
+      throw new Error('Invalid weapon synthesis reply.');
+    }
+    return Object.freeze({ inventoryId, cardId, combinedData: Object.freeze({
+      base, baseMax, add, addMax, passiveIds, restriction, counts, maxCounts, level, exp, passiveSlots, passivePasses,
+    }) });
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    cancel();
+    reader.releaseLock();
+  }
+}
+
 function readOwnedSlots(values) {
   const { slotCount, deckCount } = values;
   const vectors = [values.slotInventoryIds, values.slotCardIds, values.slotKinds,
@@ -335,12 +426,22 @@ function readOwnedSlots(values) {
         || position < (kinds[i] === 2 && deckIndices[i] === 0 ? -1 : 0))) return null;
   const combined = values.slotCombined?.split(',');
   const hasCombined = combined?.length === slotCount && combined.every(flag => flag === 'true' || flag === 'false');
+  const packed = values.slotCombineData?.split(',');
+  const hasPacked = hasCombined && packed?.length === combined.filter(flag => flag === 'true').length
+    && combined.every((flag, i) => flag === 'false' || kinds[i] === 0);
+  let nextPacked = 0;
   return Object.freeze(inventoryIds.map((inventoryId, i) => {
     const row = {
       inventoryId, cardId: cardIds[i], kind: kinds[i], deckIndex: deckIndices[i],
       deckPosition: deckPositions[i], cardPosition: cardPositions[i],
     };
-    if (row.kind === 0 && hasCombined) row.combined = combined[i] === 'true';
+    if (row.kind === 0 && hasCombined) {
+      row.combined = combined[i] === 'true';
+      if (row.combined && hasPacked) {
+        const data = readPackedCombinedWeapon(packed[nextPacked++]);
+        if (data) row.combinedData = data;
+      }
+    }
     return Object.freeze(row);
   }));
 }

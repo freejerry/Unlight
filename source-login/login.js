@@ -128,21 +128,26 @@ function showError(kind, message, field, alertKind = 'error') {
 }
 
 function showScopedAlert(kind, heading, message, field, signal, layout) {
-  if (signal.aborted || loginAlert.open || friendConfirm.open) return;
+  if (signal.aborted || loginAlert.open || friendConfirm.open) return Promise.resolve(false);
   openAlert(kind, heading, message, field, layout);
   loginAlertOK.focus({ preventScroll: true });
-  const listeners = new AbortController();
-  loginAlert.addEventListener('close', () => {
-    if (!loginAlert.open) listeners.abort();
-  }, { signal: listeners.signal });
-  const closeOnAbort = () => {
-    listeners.abort();
-    if (loginAlert.open && loginAlert.dataset.kind === kind) {
-      alertReturnFocus = null;
-      loginAlert.close();
+  return new Promise(resolve => {
+    const listeners = new AbortController();
+    function finish(acknowledged) {
+      listeners.abort();
+      resolve(acknowledged);
     }
-  };
-  signal.addEventListener('abort', closeOnAbort, { once: true, signal: listeners.signal });
+    loginAlert.addEventListener('close', () => {
+      if (!loginAlert.open) finish(true);
+    }, { signal: listeners.signal });
+    signal.addEventListener('abort', () => {
+      finish(false);
+      if (loginAlert.open && loginAlert.dataset.kind === kind) {
+        alertReturnFocus = null;
+        loginAlert.close();
+      }
+    }, { once: true, signal: listeners.signal });
+  });
 }
 
 function showFriendSearchError(field, signal) {
@@ -517,6 +522,10 @@ async function openLobbyScene(session, name) {
       },
       onDeckGrowthRejected(focus, scope) {
         showScopedAlert('lobby-deck-growth-rejected', '合成結果', '合成失敗', focus, scope ?? signal, 'lobby-message');
+      },
+      onDeckCombineRejected(focus, scope, { title = '合成結果', message = '合成失敗', levelUp = false } = {}) {
+        const kind = levelUp ? 'lobby-deck-combine-notice' : 'lobby-deck-combine-rejected';
+        return showScopedAlert(kind, title, message, focus, scope ?? signal, 'lobby-message');
       },
       onPurchaseSuccess({ message, focus }) {
         showScopedAlert('lobby-shop-purchase-success', '訊息', message, focus, signal, 'lobby-message');

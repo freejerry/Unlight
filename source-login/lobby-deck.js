@@ -9,6 +9,9 @@ import { renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { loadDeckSlotArt, renderDeckSlotCard, styleDeckEventSlot } from './lobby-deck-slot-card.js';
 import { createDeckGrowthButton, loadDeckGrowthArt, mountLobbyDeckGrowth } from './lobby-deck-growth.js';
+import {
+  loadDeckCombineArt, mountLobbyDeckCombine, paintCombinedDeckWeapon, paintSynthesisMaterialWeapon,
+} from './lobby-deck-combine.js';
 
 const art = new URL('./lobby-deck-art/', import.meta.url);
 const deckCase = new URL('./quest-art/quest-deck-case.png', import.meta.url);
@@ -21,6 +24,7 @@ const categories = {
 const slotKinds = new Map([['weapon', 0], ['event', 2]]);
 const slotColorNames = ['NONE', 'WHITE', 'BLACK', 'RED', 'GREEN', 'BLUE', 'YELLOW', 'PURPLE'];
 const combinedWeaponStartId = 50000; // Const.COMBINE_WEAPON_START_ID.
+const supportedCombinedWeaponMasters = new Set([9003, 9004, 9005]);
 const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
 // DeckArea.showInventory places the previous, current, and next cases at these origins.
@@ -158,6 +162,7 @@ export function groupDeckSlotInventory(slots, kind) {
     const key = row.kind === 0 && row.combined !== false
       ? `${row.combined ? 'combined' : 'weapon'}-${row.inventoryId}` : String(row.cardId);
     const group = groups.get(key) ?? { key, kind, cardId: row.cardId, combined: row.combined, inventoryId: null, binder: 0, total: 0 };
+    if (row.combinedData) group.combinedData = row.combinedData;
     group.total += 1;
     if (row.deckIndex === 0) {
       group.binder += 1;
@@ -304,7 +309,9 @@ const sortChoices = [
 ];
 const slotSortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']];
 
-export function mountLobbyDeck(host, { session, signal: route, onBack, onMonsterFirst, onDeckSlotRejected, onDeckGrowthRejected } = {}) {
+export function mountLobbyDeck(host, {
+  session, signal: route, onBack, onMonsterFirst, onDeckSlotRejected, onDeckGrowthRejected, onDeckCombineRejected,
+} = {}) {
   const scope = new AbortController();
   const { signal } = scope;
   const view = element(host, 'section', null, 'view');
@@ -341,7 +348,9 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   let writing = false;
   let saveDrafts;
   let growth;
+  let combine;
   let syncGrowthEntry = () => {};
+  let syncCombineEntry = () => {};
   let drag;
   let suppressedClick;
   let partyAnimation;
@@ -353,8 +362,9 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   const back = control(controls, 'back', '返回大廳', { up, over });
   const editBlocked = () => view.dataset.editState === 'uncertain'
     || ['moving', 'pending-verification', 'uncertain'].includes(session?.deckEditState)
-    || ['pending', 'uncertain'].includes(session?.getLobbyDeckGrowthState?.());
-  const busy = () => leaving || writing || Boolean(drag || growth);
+    || ['pending', 'uncertain'].includes(session?.getLobbyDeckGrowthState?.())
+    || ['pending', 'uncertain'].includes(session?.getLobbyWeaponSynthesisState?.());
+  const busy = () => leaving || writing || Boolean(drag || growth || combine);
   function editNotice(state, message = '') {
     view.dataset.editState = state;
     status.textContent = message;
@@ -368,6 +378,10 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   listen(back, 'click', () => {
     if (growth) {
       growth.close();
+      return;
+    }
+    if (combine) {
+      combine.close();
       return;
     }
     if (!onBack || busy() || signal.aborted || view.dataset.editState === 'uncertain') return;
@@ -389,6 +403,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   function selectCard(row, play = true) {
     selection = row;
     syncGrowthEntry();
+    syncCombineEntry();
     if (row && play) playQuestBattleEffect('deck-card', signal);
     preview.replaceChildren();
     if (row?.slotKey) slotFace(preview, row);
@@ -401,7 +416,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
       const values = {
         name: row ? card?.name ?? cardLabel(row) : '', color: row ? slotColorNames[row.kind === 0 ? 0 : card?.color] : '',
         cost: knownCost ? card?.cardCost : null, durability: row ? '-' : '', restriction: card?.restrictionLabel,
-        level: row ? '-' : '', timing: row ? '-' : '', caption: showMasterEffect ? card?.caption : '',
+        level: row ? row.combinedData?.level ?? '-' : '', timing: row ? '-' : '', caption: showMasterEffect ? card?.caption : '',
       };
       for (const [key, value] of Object.entries(values)) find(`slot-${key}`).textContent = String(value ?? '');
       for (const button of view.querySelectorAll('button[data-slot-key]')) {
@@ -423,6 +438,14 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   }
 
   function slotFace(parent, row, compact = false) {
+    if (row.kind === 0 && row.combined && row.combinedData && supportedCombinedWeaponMasters.has(row.cardId)) {
+      void paintCombinedDeckWeapon(parent, row, { signal });
+      return;
+    }
+    if (row.kind === 0 && !row.combined && [5000, 5025].includes(row.cardId)) {
+      void paintSynthesisMaterialWeapon(parent, row, { signal });
+      return;
+    }
     const fallback = element(parent, 'span', 'lobby-deck-card-fallback');
     fallback.textContent = cardLabel(row);
     if (!row.card) return;
@@ -674,6 +697,15 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     }
 
     const identifySlot = row => ({ ...row, card: slotCatalog.get(row.kind)?.get(row.cardId) });
+
+    async function loadWeapon(cardId, scope) {
+      const definitions = slotCatalog.get(0);
+      if (definitions?.has(cardId)) return definitions.get(cardId);
+      const loaded = await readSlotCatalog([{ kind: 0, cardId }], scope ?? signal);
+      const definition = loaded.get(0)?.get(cardId);
+      if (definition) slotCatalog.get(0)?.set(cardId, definition);
+      return definition;
+    }
 
     function slotBinderRows(kind) {
       const rows = groupDeckSlotInventory(projection?.slots, kind).map(group => identifySlot({ ...group, slotKey: `binder-${kind}-${group.key}` }));
@@ -1175,8 +1207,9 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     paintSortOptions();
     paintDeck();
     paintBinder();
+    const growthArtwork = session?.levelUpLobbyDeckCard || session?.combineLobbyWeapon ? loadDeckGrowthArt(signal) : null;
     if (session?.levelUpLobbyDeckCard) {
-      void loadDeckGrowthArt(signal).then(growthArt => {
+      void growthArtwork.then(growthArt => {
         if (signal.aborted) return;
         const entry = createDeckGrowthButton(controls, 'open', '成長', growthArt.buttons.entry);
         syncGrowthEntry = () => {
@@ -1219,6 +1252,59 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
               // Flash retains the selected master while any one owned copy survives.
               const activeCopy = decks[deckIndex]?.cards.find(card => card.inventoryId === source.inventoryId);
               selectCard(activeCopy && row ? { ...row, ...activeCopy } : row, false);
+              const focus = entry.hidden ? binder.querySelector('button:not(:disabled)') ?? back : entry;
+              focus.focus({ preventScroll: true });
+            },
+          });
+        });
+      }).catch(() => {});
+    }
+    if (session?.combineLobbyWeapon) {
+      const eligible = row => category === 'weapon' && row?.binder > 0 && row.card && (
+        (row.combined === false && row.cardId === 1)
+        || (row.combined === true && row.combinedData && supportedCombinedWeaponMasters.has(row.cardId)));
+      void Promise.all([growthArtwork, loadDeckCombineArt(signal)]).then(([growthArt, combineArt]) => {
+        if (signal.aborted) return;
+        const entry = createDeckGrowthButton(controls, 'combine-entry', '合成', growthArt.buttons.entry);
+        entry.id = 'lobby-deck-combine-open';
+        syncCombineEntry = () => { entry.hidden = !eligible(selection); };
+        syncCombineEntry();
+        listen(entry, 'click', async () => {
+          if (busy() || editBlocked() || entry.hidden || signal.aborted) return;
+          const selectedId = selection.inventoryId;
+          if (projection.drafts.length && !await saveDrafts()) return;
+          if (signal.aborted) return;
+          const source = slotBinderRows(0).find(row => row.inventoryId === selectedId);
+          if (!eligible(source)) return;
+          playBackClick();
+          view.dataset.combineOpen = 'true';
+          binder.inert = party.inert = true;
+          for (const tab of tabs.values()) tab.disabled = true;
+          back.setAttribute('aria-label', '返回編輯牌組');
+          back.focus({ preventScroll: true });
+          combine = mountLobbyDeckCombine(view, {
+            source, session, manifest: combineArt, signal,
+            paintWeapon(parent, row) { slotFace(parent, row); },
+            readWeapon: cardId => slotCatalog.get(0)?.get(cardId),
+            loadWeapon,
+            onBackLock: locked => { back.disabled = locked; },
+            onRejected: onDeckCombineRejected,
+            async onVerified(receipt) {
+              const definition = await loadWeapon(receipt.weapon.cardId, signal);
+              if (signal.aborted) return;
+              const update = projectLobbyDeckInventory(session.initialData);
+              if (update) renderProjection(update);
+              return definition;
+            },
+            onClose({ baseInventoryId } = {}) {
+              combine = null;
+              delete view.dataset.combineOpen;
+              binder.inert = party.inert = false;
+              for (const tab of tabs.values()) tab.disabled = false;
+              back.disabled = false;
+              back.setAttribute('aria-label', '返回大廳');
+              const row = slotBinderRows(0).find(candidate => candidate.inventoryId === (baseInventoryId ?? selectedId));
+              selectCard(row, false);
               const focus = entry.hidden ? binder.querySelector('button:not(:disabled)') ?? back : entry;
               focus.focus({ preventScroll: true });
             },

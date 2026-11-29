@@ -506,6 +506,32 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login-alert:is([data-kind="lobby-friend-warning"], [data-layout="lobby-message"]) #login-alert-ok { left: calc(50% - 32px); }
 
+#login-alert[data-kind="lobby-deck-combine-notice"] {
+  inline-size: 174px;
+  block-size: 150px;
+}
+
+#login-alert[data-kind="lobby-deck-combine-notice"]::before {
+  border: solid transparent;
+  border-width: 60px 42px 32px;
+  border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
+  background: none;
+}
+
+#login-alert[data-kind="lobby-deck-combine-notice"]:has(> .stage-panel-skin)::before { content: none; }
+#login-alert[data-kind="lobby-deck-combine-notice"] > .stage-panel-skin { display: block; }
+
+#login-alert[data-kind="lobby-deck-combine-notice"] .login-alert-body {
+  justify-items: start;
+  padding-block-start: 21px;
+  padding-inline-start: 23px;
+  font-family: 'Unlight Synthesis Ming', 'Unlight Card Description Mincho', serif;
+  text-align: left;
+}
+
+#login-alert[data-kind="lobby-deck-combine-notice"] #login-alert-message { white-space: pre-line; }
+#login-alert[data-kind="lobby-deck-combine-notice"] #login-alert-ok { top: 118px; }
+
 #login-alert[data-kind="lobby-deck-monster-first"] { inline-size: 181px; }
 
 #login-alert:is([data-kind="lobby-deck-monster-first"], [data-kind="lobby-deck-slot-rejected"]) #login-alert-title {
