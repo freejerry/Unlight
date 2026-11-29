@@ -288,6 +288,10 @@ Q4 回歸通過開場發牌、匿名對手牌背移動、左上卡檢視、WebGL
 
 測試包沿用 #2001、武器 #208 與原版對局種子 0，以 `q1-stock-reshuffle --plan stock-plan.json` 在前五回合逐張打出已收到的牌。第 6 回合暫緩 Ruby 的 `SC101(48)`，恢復正常動畫後放行，驗證牌庫由 4 增至 52，再跟隨兩批發牌降至 45。核對回收牌的實體 ID、重洗音及發牌音，並用實際 `SC46`、`SC48` 驗證可繼續移動。 [測試包與逐幀畫面](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/README.md) · [抽牌時序](quest-pve.md#抽牌階段的牌庫重洗)
 
+### 重跑 Q20018 第 6 回合一般抽牌重洗
+
+兩個測試包都使用原版 EX 任務、三人隊伍和對局種子 0。原版重現實際移動與攻防，通過第 6 回合普通補牌及後續移動。新版在第 6 回合分別暫緩真正的 `SC101`、`SC44` 和 `SC46`，擷取 3、46、41 張以及 Ready 後的 Move。後續的敵方機會卡封包保留原先順序，於畫面擷取後放行。 [測試包、畫面和封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/q20018/README.md)
+
 ### 重跑 Q20018 敵方機會卡重洗
 
 新版測試包解到前綴為 `/tmp/unlight-source-battle-q20018-foe-chance.` 的新目錄，建立 `allow-native` 後執行 `python3 -Bu battle.py`。隔離場次保留原版 Ruby 的出牌、HP 與計時。`q20018-foe-chance-reshuffle --plan stock-plan.json` 用減少動態效果通過前十回合，第 11 回合恢復正常播放，逐段放行原版 `SC101`、`SC84`、`SC102`，確認單張牌背消耗、五張補牌、音效及後續合法防禦出牌。 [測試包與封包](/workspace/shared/unlight-web-port/flash-parity/quest-foe-chance-reshuffle/README.md) · [來源及畫格](quest-pve.md#機會卡觸發的牌庫重洗)

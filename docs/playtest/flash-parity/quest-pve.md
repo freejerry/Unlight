@@ -416,7 +416,9 @@ Q1 以重生艾伯李斯特 #2001 裝備 #208，對局種子 0。前五回合使
 
 新版以同一副牌組和種子連到原版 Ruby。第 6 回合在正常動畫速度下取樣 39 次牌堆更新，驗到 4 → 52 → 47 → 45，及先前打過的實體牌 #51、#7、#29 飛入手牌。驗收錄到起始音一次、循環音六次及七次分開的發牌音。`SC46` 之後才能操作，並送出實際移動確認取得 `SC48`。 [重洗中](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/native/08-quest-sc101-building-the-original-stock.png) · [補牌後](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/native/09-quest-recycled-physical-cards-at-move.png) · [逐幀與封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/native/battle-numbered-wire.json)
 
-另有 Q20018 原版模型實例。第 6 回合 `SC101(43)` 出現在一般補牌之前，第 11 回合則由機會卡觸發。[機會卡重洗](#機會卡觸發的牌庫重洗)已有獨立的回覆及動畫流程。Joker 加牌及其他技能在攻防中觸發的牌庫變更仍待驗收。 [Q20018 原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/source/q20018-deck-and-chance.json)
+Q20018 第 6 回合已用同一副牌組及種子在兩版對照。繁中 Flash 拍到重洗前 3 張及普通補牌後 41 張，並實際確認移動取得 `SC48`。新版拍到 3、46、41 張，核對五張敵方普通牌保持牌背，事件牌不扣牌庫，等 `SC46` 才開放移動。原版 46 的依據為顯示牌堆增加 `SC101(43)` 的原始碼及實收封包。原版 41 張的畫面也拍到稍後的敵方機會卡進場，其四張補牌屬於下一筆 `SC102`。 [兩版畫面、封包與重跑方式](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/q20018/README.md)
+
+Q20018 第 11 回合的重洗由機會卡觸發。[機會卡重洗](#機會卡觸發的牌庫重洗)已有獨立的回覆及動畫流程。潔米「特洛伊擴散」及其他技能所觸發的牌庫變更仍待驗收。 [Q20018 原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/source/q20018-deck-and-chance.json)
 
 #### 手牌縮放與換列
 
