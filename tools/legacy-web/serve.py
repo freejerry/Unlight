@@ -56,6 +56,8 @@ RARE_GROWTH_FRAGMENTS = {
 }
 REBORN_CHARACTER_CARD_KIND = 8  # CC_KIND_REBORN_CHARA
 EPISODE_CHARACTER_CARD_KIND = 13  # CC_KIND_EPISODE
+EPISODE_GROWTH_SOURCES = {5001: 1, 5101: 101}
+EPISODE_GROWTH_FRAGMENTS = ((10021, 15), (10022, 15), (10006, 5), (10010, 5))
 REBORN_CHARACTER_ID_OFFSET = 4000  # CHARACTOR_ID_OFFSET_REBORN
 RENAMED_CHARACTER_IDS = {9}  # Avatar::RENAME_CHARACTORS
 # REGIST_PARTS and REGIST_CARDS in app/server/src/constants/constants.rb.
@@ -456,6 +458,21 @@ def native_rare_growth_sources(target, recipe, cards):
     return ()
 
 
+def native_episode_growth_source(target, recipe, cards):
+    if not target or target["kind"] != EPISODE_CHARACTER_CARD_KIND or target["level"] != 1 or target["rarity"] != 6:
+        return None
+    source_id = EPISODE_GROWTH_SOURCES.get(target["id"])
+    source = cards.get(source_id)
+    if not (source and source["kind"] == CHARACTER_CARD_KIND and source["level"] == 1 and 1 <= source["rarity"] <= 5
+            and target["parentId"] == source["characterId"] and target["characterId"] != source["characterId"]):
+        return None
+    expected = [{"cardId": card_id, "count": count} for card_id, count in ((source_id, 10), *EPISODE_GROWTH_FRAGMENTS)]
+    if recipe == expected and all(cards.get(card_id, {}).get("kind") == FRAGMENT_CARD_KIND
+                                  for card_id, _ in EPISODE_GROWTH_FRAGMENTS):
+        return source_id
+    return None
+
+
 def native_deck_growth(cards):
     requirements = {}
     destinations = {}
@@ -468,6 +485,8 @@ def native_deck_growth(cards):
 
     rare_sources = {target: native_rare_growth_sources(cards.get(target), recipe, cards)
                     for target, recipe in requirements.items()}
+    episode_sources = {target: native_episode_growth_source(cards.get(target), recipe, cards)
+                       for target, recipe in requirements.items() if target in EPISODE_GROWTH_SOURCES}
     for card_id, card in cards.items():
         if card["kind"] != CHARACTER_CARD_KIND or not 1 <= card["level"] <= 5:
             continue
@@ -487,6 +506,8 @@ def native_deck_growth(cards):
             upgrade = {"cardId": target_id, "requirements": requirements[target_id], "standardLevelUp": bool(ordinary and target_id == next_id)}
             if card_id in rare_sources[target_id]:
                 upgrade["rareLevelUp"] = True
+            if card_id == episode_sources.get(target_id):
+                upgrade["episodeLevelUp"] = True
             upgrades.append(upgrade)
         chaos_element = cards.get(CHAOS_ELEMENT_CARD_ID)
         if rare and chaos_element and chaos_element["kind"] == CHAOS_ELEMENT_KIND and not any(

@@ -834,6 +834,10 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 用全新 `chaos-conversion` 種子執行同一腳本的 `--case chaos-conversion`。先開確認窗按 NO 並核對零寫入，再選數量 2 按 YES。暫緩真正的 `SC14`，驗證兩筆請求、兩張新增混沌元素、牌組內原卡保留及音效，最後嘗試材料不足的分支並返回大廳。 [兩版畫面與讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-chaos/README.md)
 
+### 重跑普通 Lv1 製作 Episode
+
+以全新 `episode-first` 種子執行 `check_source_deck_growth_rare.py --case episode-first`。從普通 Lv1 的成長樹選第三張 E 卡，先按 Back 核對零寫入，再選一次並暫緩真 `SC14`。放行後核對順序、五組共 50 張實體材料、解鎖音及角色卡冊。另以 `episode-first-short` 種子及檢查模式核對死亡碎片 4／5 時的紅字和零寫入。 [固定帳號](../../../tools/legacy-server/lobby-deck-growth-fixture.rb) · [兩版實拍、雪莉原服及讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-episode/README.md)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

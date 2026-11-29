@@ -716,3 +716,98 @@ for (const [reason, consumed] of [['equipped', [1952]], ['other recipe', [1950]]
     assert.deepEqual(writes, [chaosCommand]);
   });
 }
+
+function episodeCatalogue(sourceId, targetId, sourceCharacter, targetCharacter) {
+  const requirements = [[sourceId, 10], [10021, 15], [10022, 15], [10006, 5], [10010, 5]]
+    .map(([cardId, count]) => ({ cardId, count }));
+  return [
+    { id: sourceId, kind: 0, level: 1, rarity: 2, characterId: sourceCharacter,
+      growth: { upgrades: [{ cardId: targetId, standardLevelUp: false, episodeLevelUp: true, requirements }] } },
+    { id: targetId, kind: 13, level: 1, rarity: 6, characterId: targetCharacter, parentId: sourceCharacter },
+  ];
+}
+
+const episodeUpgrade = { sourceCardId: 1, targetCardId: 5001 };
+const episodeCatalog = episodeCatalogue(1, 5001, 1, 5001);
+const episodeRequirements = episodeCatalog[0].growth.upgrades[0].requirements;
+const episodeBinder = rareMaterials(episodeRequirements, 1952);
+const episodeConsumed = [[1961, 10], [1976, 15], [1991, 15], [1996, 5], [2001, 5]]
+  .flatMap(([last, count]) => Array.from({ length: count }, (_, i) => last - i));
+const episodeCommand = '000f0000138900000001';
+// Captured from the original Evarist Episode exchange, after four genuine SC56 updates.
+const episodeAccepted = growthPacket(5001, 2002, episodeConsumed);
+const episodeRejected = '000e00000013890000000000000000';
+
+test('original Evarist Episode applies the exact five Binder groups after SC14 and preserves the equipped copy', async t => {
+  const binder = [...unchanged, ...episodeBinder];
+  const { session, feed, writes, deck, catalogReads } = authenticatedDeck(t, { binder, catalog: episodeCatalog });
+  const initial = session.initialData.deckCollection;
+  const items = session.readAvatarItems();
+  const rejected = assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-rejected' });
+  await tick();
+  feed(episodeRejected);
+  await rejected;
+  assert.equal(session.initialData.deckCollection, initial);
+
+  const receipts = [];
+  const exchange = session.levelUpLobbyDeckCard(episodeUpgrade, { onReceipt: receipt => receipts.push(receipt) });
+  await tick();
+  assert.deepEqual(writes, [episodeCommand, episodeCommand]);
+  assert.deepEqual(catalogReads, [[1, 5001], [1, 5001]]);
+  feed(...Array(4).fill(emptyAchievementUpdate));
+  assert.equal(session.initialData.deckCollection, initial);
+  assert.deepEqual(receipts, []);
+  feed(episodeAccepted);
+  const expected = { ...episodeUpgrade, inventoryId: 2002, consumedInventoryIds: episodeConsumed };
+  assert.deepEqual(await exchange, expected);
+  assert.deepEqual(receipts, [expected]);
+  assert.equal(session.initialData.deckCollection.deck, deck);
+  assert.deepEqual(session.initialData.deckCollection.binder, [...unchanged, { cardId: 5001, inventoryId: 2002 }]);
+  assert.equal(session.readAvatarItems(), items);
+  assert.deepEqual([session.initialData.avatar.gems, session.initialData.avatar.energy], [1000, 5]);
+});
+
+test('original Sherry Episode accepts the same four fragment groups and preserves her equipped copy', async t => {
+  const catalog = episodeCatalogue(101, 5101, 11, 5011);
+  catalog[0].rarity = 5;
+  const binder = [...laterRareUnchanged, ...rareMaterials(catalog[0].growth.upgrades[0].requirements, 1953)];
+  const decks = [{ index: 1, status: 0, cards: [{ inventoryId: 1952, cardId: 101, position: 0 }] }];
+  const { session, feed, writes } = authenticatedDeck(t, { binder, catalog, decks });
+  const upgrade = { sourceCardId: 101, targetCardId: 5101 };
+  const exchange = session.levelUpLobbyDeckCard(upgrade);
+  await tick();
+  assert.deepEqual(writes, ['000f000013ed00000065']);
+  const consumedInventoryIds = episodeConsumed.map(id => id + 1); // The captured Sherry fixture's allocation starts one ID later.
+  feed(...Array(4).fill(emptyAchievementUpdate), growthPacket(5101, 2003, consumedInventoryIds));
+  assert.deepEqual(await exchange, { ...upgrade, inventoryId: 2003, consumedInventoryIds });
+  assert.equal(session.initialData.deckChoices, decks);
+  assert.deepEqual(session.initialData.deckCollection.binder, [...laterRareUnchanged, { inventoryId: 2003, cardId: 5101 }]);
+});
+
+test('an Episode request with a missing group or insufficient batch stock sends no packet', async t => {
+  const binder = [...unchanged, ...episodeBinder.slice(0, -1), { cardId: 10021, inventoryId: 2100 }];
+  const { session, feed, writes } = authenticatedDeck(t, { binder, catalog: episodeCatalog });
+  await assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-unavailable' });
+  feed('001f000008350000271a'); // Legitimate physical #10010 arrives in Binder, enough for one exchange only.
+  await assert.rejects(session.levelUpLobbyDeckCard({ ...episodeUpgrade, quantity: 2 }), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, []);
+});
+
+test('unsupported Episode targets, a mismatched parent, Artifact kind and conflicting flags send no packet', async t => {
+  const catalog = structuredClone(episodeCatalog);
+  const { session, writes } = authenticatedDeck(t, { binder: episodeBinder, catalog });
+  for (const target of [{ parentId: 11 }, { kind: 10 }, { level: 2 }]) {
+    catalog[1] = { ...episodeCatalog[1], ...target };
+    await assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-unavailable' });
+  }
+  const original = structuredClone(catalog[0].growth.upgrades[0]);
+  catalog[1] = { ...episodeCatalog[1], id: 5002, level: 2, rarity: 7 };
+  catalog[0].growth.upgrades = [{ ...original, cardId: 5002 }];
+  await assert.rejects(session.levelUpLobbyDeckCard({ ...episodeUpgrade, targetCardId: 5002 }), { kind: 'deck-growth-unavailable' });
+  catalog[1] = episodeCatalog[1];
+  catalog[0].growth.upgrades = [{ ...original, rareLevelUp: true }];
+  await assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-unavailable' });
+  catalog[0].growth.upgrades = [{ ...original, requirements: [original.requirements[0], ...original.requirements.slice(1).reverse()] }];
+  await assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, []);
+});

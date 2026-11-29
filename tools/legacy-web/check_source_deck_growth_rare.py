@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Evarist's rare character growth against isolated original Ruby."""
+"""Verify Evarist's rare and Episode growth against isolated original Ruby."""
 
 import argparse
 import hashlib
@@ -16,8 +16,7 @@ from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixtu
 
 
 MATERIALS = (1, 10006, 10007, 10008, 10009)
-ART = {"/source-login/card-art/illustration-1.png",
-       *(f"/source-login/card-illustration/{card_id}.png" for card_id in (6, *MATERIALS[1:]))}
+EPISODE_RECIPE = ((1, 10), (10021, 15), (10022, 15), (10006, 5), (10010, 5))
 RARE_CHAIN = (
     (6, 7, ((6, 1), (2, 10), (10006, 10), (10007, 10), (10008, 10)), (7, 10012)),
     (3, 8, ((7, 1), (3, 10), (10006, 10), (10007, 10), (10008, 10)), (4, 8)),
@@ -26,7 +25,14 @@ RARE_CHAIN = (
 )
 
 
-def check_rare_growth(page, args):
+def check_first_growth(page, args):
+    episode = args.case.startswith("episode-")
+    target_id = 5001 if episode else 6
+    recipe = dict(EPISODE_RECIPE) if episode else dict.fromkeys(MATERIALS, 10)
+    short = args.case.endswith("-short")
+    label_prefix = "episode-first" if episode else "rare-first"
+    face_paths = {"/source-login/card-art/illustration-1.png",
+                  *(f"/source-login/card-illustration/{card_id}.png" for card_id in (target_id, *tuple(recipe)[1:]))}
     ((player_id, flags),) = player(args.database, args.user)
     (profile,) = avatar(args.database, player_id)
     assert flags == 0 and profile[5:7] == (5, 5)
@@ -36,12 +42,14 @@ def check_rare_growth(page, args):
 
     before = read()
     (active,) = [row for row in before["cards"] if row[0] == "Deck 1"]
-    assert active[2:] == (1, 0) and not any(row[2] == 6 for row in before["cards"])
+    assert active[2:] == (1, 0) and not any(row[2] == target_id for row in before["cards"])
     assert before["currency"] == [(1000, 1)] and not before["slots"] and not before["payments"]
-    materials = {card_id: [row[1] for row in before["cards"] if row[0] == "Binder" and row[2] == card_id] for card_id in MATERIALS}
+    materials = {card_id: [row[1] for row in before["cards"] if row[0] == "Binder" and row[2] == card_id] for card_id in recipe}
     original_counts = {card_id: len(ids) for card_id, ids in materials.items()}
-    short = args.case == "rare-first-short"
-    assert list(original_counts.values()) == [10, 10, 10, 10, 9 if short else 10]
+    expected_counts = recipe.copy()
+    if short:
+        expected_counts[next(reversed(recipe))] -= 1
+    assert original_counts == expected_counts
 
     trace = observe_growth_wire(page)
     observe_chain_audio(page)
@@ -49,7 +57,7 @@ def check_rare_growth(page, args):
 
     def track_art(response):
         path = urlsplit(response.url).path
-        if response.ok and (path in ART or path.endswith("/chain-locked-5.png") or "/chain-open-5-" in path):
+        if response.ok and (path in face_paths or path.endswith("/chain-locked-5.png") or "/chain-open-5-" in path):
             received_art[path] = response
 
     page.on("response", track_art)
@@ -67,7 +75,7 @@ def check_rare_growth(page, args):
     details = growth.locator("#lobby-deck-growth-details")
     opener = deck.locator("#lobby-deck-growth-open")
     active_card = deck.locator(f'#lobby-deck-party button[data-inventory-id="{active[1]}"][data-card-id="1"]')
-    target = growth.locator('button[data-growth-target-id="6"]')
+    target = growth.locator(f'button[data-growth-target-id="{target_id}"]')
     unlock = growth.locator("#lobby-deck-growth-unlock")
     quantity = growth.locator("#lobby-deck-growth-quantity")
     result = deck.locator("#lobby-deck-growth-result")
@@ -77,7 +85,7 @@ def check_rare_growth(page, args):
 
     def shot(label):
         page.mouse.move(frame["x"] + 550, frame["y"] + 640)
-        capture(stage, args.screens, f"native-rare-first-{label}.png", animations="allow")
+        capture(stage, args.screens, f"native-{label_prefix}-{label}.png", animations="allow")
 
     def check_face(container):
         canvas = container.locator("canvas.lobby-deck-card-face:not([hidden])")
@@ -97,25 +105,27 @@ def check_rare_growth(page, args):
             assert stage_box(stage, candidate) == [x, 158, 91.5, 128.5]
             check_face(candidate)
         shot(f"tree-{label}")
-        click(287, 220)
+        click(495 if episode else 287, 220)
         expect(target).to_have_attribute("aria-pressed", "true")
         expect(details).to_have_css("opacity", "1", timeout=TIMEOUT)
         groups = details.locator("[data-growth-material-id]")
-        assert groups.evaluate_all("nodes => nodes.map(node => Number(node.dataset.growthMaterialId))") == list(MATERIALS)
+        assert groups.evaluate_all("nodes => nodes.map(node => Number(node.dataset.growthMaterialId))") == list(recipe)
         for index, (card_id, owned) in enumerate(counts.items()):
             group = details.locator(f'[data-growth-material-id="{card_id}"]')
+            required = recipe[card_id]
+            enough = owned >= required
             expect(group).to_have_attribute("data-owned-count", str(owned))
-            expect(group).to_have_attribute("data-required-count", "10")
+            expect(group).to_have_attribute("data-required-count", str(required))
             expect(group.locator(".lobby-deck-growth-owned")).to_have_text(f"所持數x{owned}")
             needed = group.locator(".lobby-deck-growth-required")
-            expect(needed).to_have_text("10")
-            expect(needed).to_have_attribute("data-enough", str(owned >= 10).lower())
-            expect(needed).to_have_css("color", "rgb(255, 255, 255)" if owned >= 10 else "rgb(255, 0, 0)")
+            expect(needed).to_have_text(str(required))
+            expect(needed).to_have_attribute("data-enough", str(enough).lower())
+            expect(needed).to_have_css("color", "rgb(255, 255, 255)" if enough else "rgb(255, 0, 0)")
             assert stage_box(stage, group.locator(".lobby-deck-growth-card")) == [422 - 100 * index, 407, 84, 120]
             check_face(group)
         for arrow in ("increase", "decrease"):
             expect(growth.locator(f"#lobby-deck-growth-{arrow}")).to_be_hidden()
-        if all(owned >= 10 for owned in counts.values()):
+        if all(counts[card_id] >= required for card_id, required in recipe.items()):
             expect(unlock).to_be_enabled()
             expect(unlock).to_be_visible()
             expect(quantity).to_have_text("1")
@@ -139,9 +149,16 @@ def check_rare_growth(page, args):
     browse(original_counts, "four-ready-one-short" if short else "five-of-five")
     assert not trace["sent"] and not trace["replies"] and read() == before
     if short:
-        check_no_write(before, "nine")
+        check_no_write(before, "short" if episode else "nine")
         evidence = {"before": before, "after": before, "wire": trace["sent"], "short": original_counts}
     else:
+        if episode:
+            click(736, 16)
+            expect(growth).to_be_hidden(timeout=TIMEOUT)
+            expect(active_card).to_be_visible()
+            assert not trace["sent"] and not trace["replies"] and read() == before
+            shot("back-without-exchange")
+            browse(original_counts, "reopened")
         hold_reply(page, 15, 14, None)
         click(712, 584)
         await_held_reply(page, timeout=TIMEOUT)
@@ -150,21 +167,22 @@ def check_rare_growth(page, args):
         expect(result).to_be_hidden()
         expect(unlock).to_be_disabled()
         assert page.evaluate("window.qaGrowthChain.requested") == 0
-        assert trace["sent"] == [packet(15, "ii", 6, 1)], trace["sent"]
+        commands = [packet(15, "ii", target_id, 1)]
+        assert trace["sent"] == commands, trace["sent"]
         (receipt,) = trace["replies"]
         ordered_spend = [inventory for ids in materials.values() for inventory in reversed(ids)]
-        assert receipt["success"] and receipt["targetId"] == 6 and len(ordered_spend) == 50
+        assert receipt["success"] and receipt["targetId"] == target_id and len(ordered_spend) == sum(recipe.values())
         assert receipt["lostInventoryIds"] == ordered_spend and active[1] not in ordered_spend
         spent = set(ordered_spend)
         result_id = receipt["resultInventoryId"]
         after = read()
-        expected = {row for row in before["cards"] if row[1] not in spent} | {("Binder", result_id, 6, 0)}
+        expected = {row for row in before["cards"] if row[1] not in spent} | {("Binder", result_id, target_id, 0)}
         assert set(after["cards"]) == expected and active in after["cards"]
         assert after == dict(before, cards=after["cards"])
-        shot("holding-real-r1-receipt")
+        shot("holding-real-episode-receipt" if episode else "holding-real-r1-receipt")
         deliver_reply(page)
         expect(growth).to_have_attribute("data-state", "result", timeout=TIMEOUT)
-        expect(result).to_have_attribute("data-card-id", "6")
+        expect(result).to_have_attribute("data-card-id", str(target_id))
         expect(result).to_have_attribute("data-inventory-id", str(result_id))
         expect(result).to_have_attribute("data-quantity", "1")
         expect(result).to_have_attribute("data-outcome", "confirmed")
@@ -176,12 +194,20 @@ def check_rare_growth(page, args):
         shot("result-settled")
         click(288, 607)
         expect(growth).to_be_hidden(timeout=TIMEOUT)
-        expect(deck.locator(f'#lobby-deck-binder [data-inventory-id="{result_id}"][data-card-id="6"]')).to_be_visible()
+        binder_card = deck.locator(f'#lobby-deck-binder button[data-inventory-id="{result_id}"][data-card-id="{target_id}"]')
+        expect(binder_card).to_be_visible()
         expect(active_card).to_be_visible()
         shot("deck-after")
-        browse(dict.fromkeys(MATERIALS, 0), "all-five-empty-after-success")
+        if episode:
+            expect(deck).to_have_attribute("data-category", "character")
+            expect(binder_card.locator(".lobby-deck-card-copies")).to_have_text("1/1")
+            binder_card.click()
+            check_face(binder_card)
+            expect(opener).to_be_hidden()
+            shot("episode-in-character-binder")
+        browse(dict.fromkeys(recipe, 0), "all-five-empty-after-success")
         check_no_write(after, "empty")
-        assert trace["sent"] == [packet(15, "ii", 6, 1)] and trace["replies"] == [receipt]
+        assert trace["sent"] == commands and trace["replies"] == [receipt]
         assert any(path.endswith("/chain-locked-5.png") for path in received_art)
         assert any("/chain-open-5-" in path for path in received_art), sorted(received_art)
         evidence = {"before": before, "after": after, "wire": trace["sent"], "receipt": receipt,
@@ -191,11 +217,11 @@ def check_rare_growth(page, args):
     close_hall(stage, "deck", deck)
     assert read() == evidence["after"] and tuple(sockets) == peers and not any(peer.is_closed() for peer in peers)
     assert not errors, errors
-    assert ART <= received_art.keys(), (ART - received_art.keys(), sorted(received_art))
+    assert face_paths <= received_art.keys(), (face_paths - received_art.keys(), sorted(received_art))
     if args.screens:
         evidence["art"] = {path: hashlib.sha256(response.body()).hexdigest() for path, response in sorted(received_art.items())}
-        (args.screens / "native-rare-first-proof.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
-                                                                  encoding="utf-8")
+        (args.screens / f"native-{label_prefix}-proof.json").write_text(
+            json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def check_rare_chain(page, args):
@@ -547,8 +573,9 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
-    cases = {"rare-first": check_rare_growth, "rare-first-short": check_rare_growth, "rare-chain": check_rare_chain,
-             "chaos-conversion": check_chaos_conversion}
+    cases = {"rare-first": check_first_growth, "rare-first-short": check_first_growth, "rare-chain": check_rare_chain,
+             "chaos-conversion": check_chaos_conversion, "episode-first": check_first_growth,
+             "episode-first-short": check_first_growth}
     parser.add_argument("--case", choices=tuple(cases), default="rare-first")
     args = parser.parse_args()
     if args.screens:

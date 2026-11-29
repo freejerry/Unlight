@@ -146,8 +146,9 @@ export function mountLobbyDeckGrowth(view, {
   }
 
   function maximumQuantity() {
-    if (!(selected?.standardLevelUp || selected?.rareLevelUp || selected?.chaosConversion)
-        || !selected.requirements.length) return 0;
+    const canExchange = selected?.standardLevelUp || selected?.rareLevelUp
+      || selected?.episodeLevelUp || selected?.chaosConversion;
+    if (!canExchange || !selected.requirements.length) return 0;
     return Math.min(exchangeLimit, ...selected.requirements.map(row => Math.floor(binderCount(row.cardId) / row.count)));
   }
 

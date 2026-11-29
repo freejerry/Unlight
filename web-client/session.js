@@ -166,6 +166,8 @@ const DECK_NORMAL_GROWTH_COSTS = [2, 4, 6, 12]; // Source CharaCardRequirements,
 const DECK_GROWTH_BATCH_LIMIT = 10; // RequirementsView _EXCH_MAX.
 const DECK_CHAOS_ELEMENT_CARD_ID = 10012; // EX_TIPS_CARD_ID.
 const DECK_CHAOS_ELEMENT_CARD_KIND = 5; // CC_KIND_EX_TIPS.
+const DECK_EPISODE_GROWTH_SOURCES = new Map([[5001, 1], [5101, 101]]);
+const DECK_EPISODE_GROWTH_FRAGMENTS = [[10021, 15], [10022, 15], [10006, 5], [10010, 5]];
 const DECK_R1_FRAGMENTS = new Set([10006, 10007, 10008, 10009, 10010]); // Original kind-3 Binder cards.
 const DECK_R1_FRAGMENT_COUNTS = new Set([5, 10, 15, 20, 25]);
 const DECK_R2_R3_FRAGMENTS = { ids: [10006, 10007, 10008], counts: [[10, 10, 10], [10, 5, 5]] };
@@ -705,10 +707,22 @@ async function readDeckGrowthRequirements(sourceCardId, targetCardId, signal) {
   const [material, ...others] = rows;
 
   if (recipe.chaosConversion === true) {
-    const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp].every(flag => flag === undefined || flag === false);
+    const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp, recipe.episodeLevelUp]
+      .every(flag => flag === undefined || flag === false);
     return exclusive && target.id === DECK_CHAOS_ELEMENT_CARD_ID && target.kind === DECK_CHAOS_ELEMENT_CARD_KIND
       && Number.isInteger(source.rarity) && source.rarity > 5 && material.cardId === source.id
       && material.count === 1 && others.length === 0 ? rows : null;
+  }
+  if (recipe.episodeLevelUp === true) {
+    const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp, recipe.chaosConversion]
+      .every(flag => flag === undefined || flag === false);
+    return exclusive && DECK_EPISODE_GROWTH_SOURCES.get(target.id) === source.id && target.kind === 13
+      && source.level === 1 && isNormalDeckGrowthCard(source) && target.level === 1 && target.rarity === 6
+      && validQuestCardId(source.characterId) && validQuestCardId(target.characterId) && target.characterId !== source.characterId
+      && target.parentId === source.characterId && material.cardId === source.id && material.count === 10
+      && others.length === DECK_EPISODE_GROWTH_FRAGMENTS.length
+      && DECK_EPISODE_GROWTH_FRAGMENTS.every(([cardId, count], index) =>
+        others[index]?.cardId === cardId && others[index].count === count) ? rows : null;
   }
   if (target.kind !== 0 || !Number.isInteger(source.level) || !Number.isInteger(target.level)
       || !validQuestCardId(source.characterId) || source.characterId !== target.characterId) return null;

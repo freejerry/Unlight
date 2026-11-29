@@ -4,6 +4,7 @@ abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd)
 bootstrap, username = ARGV.fetch(0), ARGV.fetch(1)
 fixture = ARGV.fetch(2, 'two-copy')
 rare_materials = { 1 => 10, 10006 => 10, 10007 => 10, 10008 => 10, 10009 => 10 }
+episode_materials = { 1 => 10, 10021 => 15, 10022 => 15, 10006 => 5, 10010 => 5 }
 active_cards, material_counts = {
   'two-copy' => [[1], { 1 => 2 }],
   'one-copy' => [[1], { 1 => 1 }],
@@ -13,6 +14,8 @@ active_cards, material_counts = {
   'rare-chain' => [[6, 5], { 6 => 1, 2 => 10, 3 => 10, 4 => 10, 5 => 10, 10006 => 20, 10007 => 30,
                             10008 => 30, 10009 => 35, 10010 => 30, 10012 => 3 }],
   'chaos-conversion' => [[6], { 6 => 2 }],
+  'episode-first' => [[1], episode_materials],
+  'episode-first-short' => [[1], episode_materials.merge(10010 => 4)],
 }.fetch(fixture)
 require bootstrap
 include Unlight
@@ -66,6 +69,11 @@ DB.transaction do
     target = CharaCard[EX_TIPS_CARD_ID]
     abort 'Unexpected original EX conversion branch' unless target&.id == 10012 && target.kind != CC_KIND_CHARA &&
       rare.kind == CC_KIND_CHARA && CharaCard.up_tree(rare.id).last(2) == [target.id, 1] && EX_TIPS_RATE == 1
+  elsif %w[episode-first episode-first-short].include?(fixture)
+    episode = CharaCard[5001]
+    abort 'Unexpected original Episode recipe' unless episode&.kind == CC_KIND_EPISODE &&
+      episode.parent_id == cards.first.charactor_id && episode.level == 1 && episode.rarity == 6 &&
+      CharaCard.up_tree(1).each_slice(2).include?([episode.id, 10]) && CharaCard.down_tree(episode.id) == episode_materials.to_a.flatten
   end
   abort 'Unexpected profile before upgrade' unless avatar.gems == 1_000 && [avatar.energy, avatar.energy_max] == [5, 5] &&
     avatar.tickets.size == 1 && avatar.get_notice.empty?
