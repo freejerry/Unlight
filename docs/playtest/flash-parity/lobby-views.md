@@ -87,6 +87,7 @@
 | 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。道具、紀錄、好友、AP 倒數及滿值提示已接通。 | 購票，以及暗房內各種好友關係或成就獎勵的狀態。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [紀錄、好友對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) · [暗房 AP](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) |
 
 - **牌組下方選擇器。** 左右箭頭切換與循環牌組，縮小的左右卡匣載入相鄰牌組實卡。中間的角色、武器和事件側籤沿用 `deckcase.swf` 的原始命中區與狀態圖，和上方卡冊分頁共用選取。箭頭移動後，依 Flash 圖層讓被相鄰卡匣遮住的側籤維持原本命中結果。總成本以原 34 px 字級校正，實拍的 0 與 26 字樣邊界均與 Flash 一致。切換分頁、空牌組與相鄰預覽皆為瀏覽操作。 [牌組卡匣](../../../app/client/src/view/scene/edit/DeckCase.as) · [固定座標測例](../../../tools/legacy-web/check_source_halls.py) · [原版與新版實拍](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/deck-selector/README.md)
+- **牌組慢速素材回歸。** 卡面插畫逐張載入。卡冊及牌組資料就緒時，即可用原座標切換牌組、分頁及拖放，待圖的卡牌先顯示卡名。中央卡匣仍為 `(115,443) 329×156`。第二副牌組的中央武器側籤被鄰近卡匣蓋住，露在右側的武器側籤仍可切換。合法拖放在按 Back 前只更新草稿。 [兩版試跑與慢速載入驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-regressions/README.md)
 
 ### 牌組存檔、商店購買與銅抽
 
@@ -148,6 +149,7 @@
 - 商店的右側共用入口可以查看紀錄、好友與道具，保留商品選取、原穿戴與大廳曲目。道具用藥依真實 `CS18` 和實體 `SC28` 完成。收到 AP 更新 `SC17` 時，只改 AP。消耗回覆到達後，顯示原版「使用了魔女秘藥」並從庫存扣除該瓶。關閉訊息可繼續查看原道具列。 [原版商店](../../../app/client/src/view/ShopView.as) · [原版道具訊息](../../../app/client/src/net/server/LobbyServer.as#L1219)
 - 原版單件購買確認顯示時，可以在上方打開紀錄、好友與道具。兩版關閉視窗後保留同一個確認窗，原服的好友關閉檢查和第一瓶魔女秘藥的回覆皆已實跑。購買確認在上層視窗開啟時停止接收輸入，回到確認後選 No 的交易寫入為零。新版保留實際交易送出後的寫入鎖。 [商店共用角色](../../../app/client/src/view/ShopView.as#L194) · [單件確認](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as#L200) · [側欄交疊證據](/workspace/shared/unlight-web-port/flash-parity/lobby-quote-drawers-darkroom-ap-expiry/README.md)
 - 原版數量確認也能打開右下角三個入口。新版已從正式商店入口、重新進場與未送出的兩件報價重跑三個側欄。用藥收到原服 AP 及實體消耗回覆後仍保留商品、數量與報價，側欄開啟時確認鍵暫停接收輸入，關閉後按 No 的購買指令數為零。[數量確認與側欄對照](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/shop-quantity-drawers/README.md)
+- **商店慢速素材與分數裝置像素比。** 商店側欄和虛擬人物繪圖獨立載入。購買確認窗在商品資料到齊後才建立，現已納入共用九宮格的分數裝置像素比處理。以預設 `classic` 帳號在普通商店、單件確認及數量確認逐一驗證三個入口。 [原版虛擬人物載入](../../../app/client/src/view/scene/common/AvatarView.as#L363) · [慢速角色圖測試](../../../tools/legacy-web/check_lobby_shop_ui.mjs) · [1×、1.25×、1.5× 像素取樣](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-panel-scaling/fractional/README.md) · [兩版實跑](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-regressions/README.md)
 - 暗房心形 AP 使用原版繁中倒數及「現在的AP是最大值。」提示。提示頂端在舞台 `y610`，右緣在 `x760`，以 200 ms 淡入淡出。懸停或滑出維持現有會話和音樂。開啟視窗時收起提示，倒數仍繼續。從 4/5 用藥到 5/5 後再入暗房驗滿值。 [原版 AP 計時器](../../../app/client/src/view/image/common/ActionPointGauge.as) · [兩版驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md)
 - 另一個原服固定帳號在暗房等 AP 自然到期。新版維持既有一秒查詢裕量，逐筆暫緩真 `SC17` 後確認 Ruby 已保存 5/5，畫面仍是 4/5 並顯示回復間隔。放行後更新至 5/5。到期查詢和用藥各用獨立帳號，固定測例保持原票券、藥水和裝備。 [Ruby 回復檢查](../../../app/server/src/model/avatar.rb#L1611) · [自然到期對照](/workspace/shared/unlight-web-port/flash-parity/lobby-quote-drawers-darkroom-ap-expiry/README.md)
 

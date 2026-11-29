@@ -2,6 +2,7 @@ import { drawPanel } from '/panel.js';
 
 const guides = { left: 42, right: 78, top: 60, bottom: 64 };
 const stage = document.getElementById('stage');
+const postLogin = document.getElementById('post-login');
 const panels = new Map();
 const resized = new ResizeObserver(entries => {
   for (const { target } of entries) paint(target);
@@ -63,10 +64,18 @@ function syncPanels() {
 function watchResolution() {
   pixelRatio = window.devicePixelRatio || 1;
   window.matchMedia(`(resolution: ${pixelRatio}dppx)`).addEventListener('change', watchResolution, { once: true });
+  mounts.disconnect();
+  if (!Number.isInteger(pixelRatio)) mounts.observe(postLogin, { childList: true, subtree: true });
   syncPanels();
 }
 
-// The authenticated view is mounted and removed as one direct child of this host.
-const mounts = new MutationObserver(syncPanels);
-mounts.observe(document.getElementById('post-login'), { childList: true });
+function containsPanel(nodes) {
+  return Array.from(nodes).some(node => node instanceof Element
+    && (node.matches('.stage-panel') || node.querySelector('.stage-panel')));
+}
+
+// Shop builds the purchase panel after its catalog loads. Ignore ordinary updates within a mounted panel.
+const mounts = new MutationObserver(changes => {
+  if (changes.some(({ addedNodes, removedNodes }) => containsPanel(addedNodes) || containsPanel(removedNodes))) syncPanels();
+});
 watchResolution();

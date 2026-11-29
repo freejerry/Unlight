@@ -722,10 +722,10 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   async function initialize() {
     if (lifetime.aborted) return false;
     try {
-      const avatarReady = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-shop' });
+      // AvatarView starts loading its portrait independently of the sidebar controls.
+      void mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-shop' }).catch(() => {});
       const [art, catalog, inventory] = await Promise.all([
         readJson('index.json', lifetime), readJson('catalog.json', lifetime), loadItemInventoryData(lifetime),
-        avatarReady.catch(() => {}),
       ]);
       if (lifetime.aborted) return false;
       build(art, catalog, inventory);

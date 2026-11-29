@@ -5,6 +5,7 @@ import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
 
 const frontend = new URL('../../source-login/', import.meta.url);
 const read = name => readFileSync(new URL(name, frontend), 'utf8');
+const waitForUpdate = () => new Promise(resolve => setImmediate(resolve));
 let focus;
 let clickSounds = 0;
 
@@ -65,12 +66,13 @@ const context = createContext({
 });
 const mountDrawer = () => ({ isOpen: () => false });
 const stubs = {
-  './avatar-layer.js': { mountAvatarLayer: async avatar => {
+  './avatar-layer.js': { mountAvatarLayer: avatar => {
     for (const symbol of ['record', 'friend', 'item']) {
       const entry = new Element('li');
       entry.dataset.symbol = symbol;
       avatar.append(entry);
     }
+    return new Promise(() => {}); // Hold only the optional portrait through the UI checks.
   } },
   './bgm.js': { playBackClick: () => { clickSounds++; } },
   './battle-card.js': { renderActionCard: async () => true },
@@ -139,10 +141,9 @@ const scene = module.namespace.mountLobbyShop(host, {
   session, signal: route.signal, onPurchaseError: value => errors.push(value),
   onPurchaseSuccess: value => notices.push(value),
 });
-assert.equal(await scene.ready, true);
+assert.equal(await Promise.race([scene.ready, waitForUpdate()]), true, 'Shop controls must be ready while avatar art is loading');
 const find = id => host.querySelector(`#lobby-shop${id ? `-${id}` : ''}`);
 const click = id => find(id).dispatchEvent(new Event('click'));
-const waitForUpdate = () => new Promise(resolve => setImmediate(resolve));
 
 click('product-0-1');
 assert.equal(find('product-owned').textContent, '0');

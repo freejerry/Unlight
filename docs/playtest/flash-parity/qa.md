@@ -778,6 +778,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 牌組選擇器以全新的 `equipped-character` 帳號執行 `check_source_halls.py --deck-selector-only`。用固定座標核對 Deck 1、空 Deck 2、返回與循環，並驗證鄰近卡匣的實際實體卡、五種分類、露出及被遮住的命中範圍。Back 回同一大廳，瀏覽前後的存檔一致。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_halls.py) · [兩版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/deck-selector/README.md)
 
+商店與牌組慢速資源回歸使用全新的 `classic` 帳號，執行 `check_source_hall_mutations.py --case shop-deck-controls`。舞台仍為 780×680，測試使用置中的桌面視窗與裝置像素比 1.25。逐一實點商店右側三個入口，核對兩種購買確認窗的原始切線，再暫緩一張實際角色插畫。用原始座標切換牌組與分頁，拖放待圖的實體卡，核對 Back 前零寫入，Back 後存入原服。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [畫面與存檔證據](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-regressions/README.md)
+
 帶裝備的末張角色以 `equipped-sole` 執行 `--case deck-clear-sole-equipped`。混編牌組另開 `equipped-character` 帳號執行 `--case deck-clear-mixed`。兩個測例都從實際牌組入口把首位角色拖回卡冊，驗證草稿、Back 才依序寫入角色與附掛卡、重開後留在同一空牌組。逐筆放行原服回覆並核對存檔。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
 
 Premium 使用全新的隔離帳號，執行 `lobby-shop-premium-fixture.rb` 並指定 EX 幣數量 1，再跑 `--case shop-premium`。從商店真入口開四個次分頁，依序驗取消、購買 #38、暫緩錢包回覆、幣不足拒絕與重新進場。另用原版封包重播核對各類商品和扣幣驗證。 [固定帳號](../../../tools/legacy-server/lobby-shop-premium-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [封包回歸](../../../tools/legacy-web/check_lobby_commerce_race.mjs)

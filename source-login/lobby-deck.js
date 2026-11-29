@@ -110,8 +110,10 @@ export function projectLobbyDeckInventory(profile, drafts = [], catalog, eventCo
         ? { ...other, cost: cost + (draft.direction === 'equip' ? delta : -delta) } : other;
     } else {
       const position = deckAppendPosition(deck);
-      if (position === null || binder.get(inventoryId)?.cardId !== cardId
-          || !canAppendDeckCharacter(catalog.get(cardId), deck.cards.map(row => catalog.get(row.cardId)))) continue;
+      if (position === null || binder.get(inventoryId)?.cardId !== cardId) continue;
+      const character = catalog.get(cardId);
+      const party = deck.cards.map(row => catalog.get(row.cardId));
+      if (partyContainsCharacter(party, character) || !canAppendDeckCharacter(character, party)) continue;
       decks[index] = deckWithAppendedCharacter(deck, { inventoryId, cardId, position }, catalog);
       binder.delete(inventoryId);
     }
@@ -201,6 +203,18 @@ function deckAppendPosition(deck) {
     return null;
   }
   return deck.cards.length;
+}
+
+function deckCharacterIdentity(card) {
+  // CharaCard.as resolves Revived characters to their original character ID.
+  return card?.kind === 8 ? card.unlightCharacterId : card?.parentId;
+}
+
+function partyContainsCharacter(party, card) {
+  const identity = deckCharacterIdentity(card);
+  return party.some(member => (Number.isSafeInteger(identity) && identity > 0 && deckCharacterIdentity(member) === identity)
+    || ['characterId', 'unlightCharacterId', 'parentId'].some(key =>
+      Number.isSafeInteger(member?.[key]) && member[key] === card?.[key]));
 }
 
 async function readJSON(url, signal) {
@@ -325,8 +339,6 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   let suppressedClick;
   let partyAnimation;
   const tabs = new Map();
-  const initialFaces = [];
-  let starting = true;
   const listen = (target, event, callback) => target.addEventListener(event, callback, { signal });
 
   const up = { url: new URL('./option-art/back.png', import.meta.url).href, x: 712, y: 0, width: 48, height: 32 };
@@ -405,12 +417,11 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     canvas.hidden = true;
     canvas.setAttribute('aria-hidden', 'true');
     const card = row.kind === 0 && row.combined !== false ? { ...row.card, caption: '', combined: row.combined } : row.card;
-    const ready = renderDeckSlotCard(canvas, card, { signal, compact }).then(drawn => {
+    void renderDeckSlotCard(canvas, card, { signal, compact }).then(drawn => {
       if (signal.aborted || !drawn) return;
       canvas.hidden = false;
       fallback.hidden = true;
     }).catch(() => {});
-    if (starting) initialFaces.push(ready);
   }
 
   function slotTile(parent, row, x, y, { copies, compact = false, submit, dropZone } = {}) {
@@ -445,12 +456,11 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     const face = element(parent, 'canvas', 'lobby-deck-card-face');
     face.hidden = true;
     face.setAttribute('aria-hidden', 'true');
-    const rendered = renderCharacterCard(face, row.card, { signal }).then(drawn => {
+    void renderCharacterCard(face, row.card, { signal }).then(drawn => {
       if (signal.aborted || !drawn) return;
       face.hidden = false;
       fallback.hidden = true;
-    });
-    if (starting) initialFaces.push(rendered);
+    }).catch(() => {});
   }
 
   function cardTile(parent, row, x, y, copies, submit, dropZone = isLobbyDeckDrop) {
@@ -605,7 +615,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     const identities = new Map();
     for (const { card } of groups) {
       if (!card || bookCategory(card) !== 'character') continue;
-      const base = card.kind === 8 ? card.unlightCharacterId : card.parentId;
+      const base = deckCharacterIdentity(card);
       if (Number.isSafeInteger(base)) identities.set(base, card.name);
     }
     for (const [id, name] of identities) {
@@ -851,9 +861,8 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
         return false;
       }
       const current = deck.cards.map(({ cardId }) => catalog.get(cardId));
-      if (!canAppendDeckCharacter(row.card, current)) {
-        const duplicate = current.some(member => member && ['characterId', 'unlightCharacterId', 'parentId']
-          .some(key => Number.isSafeInteger(member[key]) && member[key] === row.card[key]));
+      const duplicate = partyContainsCharacter(current, row.card);
+      if (duplicate || !canAppendDeckCharacter(row.card, current)) {
         const reason = duplicate ? '無法放入相同的角色'
           : position === 0 && bookCategory(row.card) === 'monster' ? '怪物卡不能放在牌組第一張' : '此卡片無法放入牌組';
         editNotice('rejected', reason);
@@ -1160,13 +1169,13 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
       if (signal.aborted) return;
       const eventColors = new Map([...(equippedColors ?? []), ...(binderColors ?? [])]);
       renderScene(manifest, catalog, eventColors, slotResources);
-      starting = false;
       const avatar = session?.initialData?.avatar && mountAvatarLayer(find('avatar-layer'), {
         session, signal, idPrefix: 'lobby-deck',
       });
-      const images = [...view.querySelectorAll('img')].filter(image => !image.className.includes('lobby-deck-slot-parameters'));
-      await Promise.all([avatar, ...initialFaces, ...images.map(image => image.decode())]);
-      initialFaces.length = 0;
+      const images = [...view.querySelectorAll('img')].filter(image => image.getAttribute('src')
+        && !image.className.includes('lobby-deck-slot-parameters'));
+      // Card art can load independently of the authenticated inventory and case controls.
+      await Promise.all([avatar, ...images.map(image => image.decode())]);
       if (signal.aborted) return;
       view.dataset.state = projection ? 'ready' : 'unavailable';
       if (projection) return;
