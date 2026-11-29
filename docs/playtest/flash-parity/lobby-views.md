@@ -55,7 +55,12 @@
 - 持有艾伯李斯特 R2 的固定帳號從卡片 STORY 按鈕讀取 #12「晚餐會」，也可從年代列表開啟 #1「泥濘」。鎖定的 #4、#14 保留標題，點擊時不送內文請求。兩篇透過已認證的 Data `CS6`／`SC10` 讀取；回覆的繁中內容與 Ruby 原表逐位元組一致。本次登入重開已取得的篇章時沿用快取。 [原版 Data 控制器](../../../app/server/src/controller/data_controller.rb) · [兩版畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-story-reader/README.md)
 - 固定舞台依原版 `StoryClip` 疊入 200 ms 黑幕、`(20,96) 720×512` 插畫及 `(38,113) 695×475` 文字區。閱讀先顯示標題，點文字區逐字揭示一句，再按可完成正在揭示的句子。關閉後回到原分頁與選取。故事曲 `bgm013.mp3` 和大廳曲 `ulbgm02.mp3` 切換時，原曲各以十步、共一秒淡出。閱讀期間保持四條登入連線，原服沒有已讀寫入。 [閱讀器原碼](../../../app/client/src/view/scene/common/StoryClip.as) · [文字原碼](../../../app/client/src/view/scene/common/StoryTextArea.as) · [關閉及音訊驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-story-reader/README.md)
 - 兩版「晚餐會」的第一句在同一位置換行，下一個閱讀區塊皆從第 18 句「每一位都是有權勢者的女兒吧。」開始。繁中 Flash 與 Chromium 的文字抗鋸齒、正文像素基線仍略有差異。 [逐句與段落畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-story-reader/README.md)
-- 302 篇繁中資料對應 299 個原始插畫檔，依來源雜湊載入實際 JPEG 或無損位圖。`ch40_c.swf` 與其餘素材都依原版 `BaseLoadImage` 顯示首格。字型沿用繁中原始標題及內文子集。最愛寫入及角色戰果圖接續驗收。 [插畫來源](../../../source-login/lobby-story-art/illustration-sources.json) · [字型與外框來源](../../../source-login/lobby-story-art/index.json) · [原版載入時停格](../../../app/client/src/view/image/BaseLoadImage.as#L92)
+- 302 篇繁中資料對應 299 個原始插畫檔，依來源雜湊載入實際 JPEG 或無損位圖。`ch40_c.swf` 與其餘素材都依原版 `BaseLoadImage` 顯示首格。字型沿用繁中原始標題及內文子集。 [插畫來源](../../../source-login/lobby-story-art/illustration-sources.json) · [字型與外框來源](../../../source-login/lobby-story-art/index.json) · [原版載入時停格](../../../app/client/src/view/image/BaseLoadImage.as#L92)
+
+### 最愛角色與大廳立繪
+
+- 原版最愛按鈕在持有的角色列 `(512,134)` 起，每列相隔 24 px。選中位置顯示原版靜態標記，未持有角色及怪物無可按的最愛入口。點擊立即送出 Lobby `CS43`，Ruby 保存 `avatars.favorite_chara_id` 後以 `SC63` 回傳同一 ID，這時才換標記。Back 只返回大廳。新版等待回覆時避免重複送出。 [Flash 清單與按鈕](../../../app/client/src/view/scene/library/CharaCardListScene.as#L1619) · [Ruby 寫入](../../../app/server/src/model/avatar.rb#L4927) · [兩版畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-library-favorite/README.md)
+- 大廳從已確認的 ID 載入 `Charactor.lobbyImage` 的 `up` 素材，外層依原版從 x−580 滑到 x−80、y80。兩版測例以古魯瓦爾多 `3` 開始，依序設定艾伯李斯特 `1` 與復活艾伯李斯特 `4001`。重新登入保留 `4001`。已啟用的戰果圖券依原始對應資料載入其素材，戰果圖切換操作另行驗收。 [Flash 大廳立繪](../../../app/client/src/view/scene/lobby/LobbyStandChara.as#L78) · [立繪素材來源](../../../source-login/lobby-art/favorite-stands.json) · [重跑驗收](qa.md#重跑圖書館最愛角色)
 
 ## 道具與外觀
 

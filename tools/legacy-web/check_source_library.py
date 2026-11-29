@@ -11,14 +11,16 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from check_source_hall_mutations import close_hall, open_hall, stage_box
+from check_source_hall_mutations import await_held_reply, close_hall, deliver_reply, hold_reply, open_hall, packet, stage_box
 from check_source_halls import storage
 from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixture, player, query, wait_refresh_cooldown
 
 
-def observe_story_wire(page):
+def observe_library_wire(page, case):
+    service = "/socket/12003" if case == "story" else "/socket/12002"
+
     def watch(socket):
-        if urlsplit(socket.url).path != "/socket/12003":
+        if urlsplit(socket.url).path != service:
             return
         buffers = {"CS": bytearray(), "SC": bytearray()}
 
@@ -38,7 +40,11 @@ def observe_story_wire(page):
                 body = bytes(value ^ key[index % len(key)] for index, value in enumerate(pending[width:end]))
                 del pending[:end + 1]
                 command = int.from_bytes(body[:2], "big")
-                if direction == "CS" and command != 3:
+                if case == "favorite":
+                    if (direction, command) in (("CS", 43), ("SC", 63)):
+                        assert size == 6
+                        result["sent" if direction == "CS" else "replies"].append([command, body.hex()])
+                elif direction == "CS" and command != 3:
                     result["sent"].append([command, body.hex()] if command == 6 else [command])
                 elif direction == "SC" and command == 10:
                     uncompressed = zlib.decompress(body[2:])
@@ -61,6 +67,121 @@ def observe_story_wire(page):
     result = {"key": None, "sent": [], "replies": []}
     page.on("websocket", watch)
     return result
+
+
+def current_favorite(library, character_id):
+    return library.locator(f'div[data-character-id="{character_id}"] img[data-favorite="true"]')
+
+
+def check_favorite_stand(stage, character_id, source):
+    stand = stage.locator(f'.standing-character[data-character-id="{character_id}"][data-state="ready"][data-source="{source}"]')
+    expect(stand.locator("img")).to_be_visible(timeout=TIMEOUT)
+    stand.evaluate("element => Promise.allSettled(element.getAnimations({subtree: true}).map(animation => animation.finished))")
+
+
+def check_favorite(page, stage, library, args, read, before, wire, show, origin, player_id):
+    box = stage.bounding_box()
+    assert box and (box["width"], box["height"]) == (780, 680)
+
+    def hit(x, y):
+        page.mouse.click(box["x"] + x, box["y"] + y)
+
+    def show_favorite(label):
+        show(f"favorite-{label}")
+
+    evarist = library.locator("#lobby-library-favorite-1")
+    grunwald = library.locator("#lobby-library-favorite-3")
+    selected_evarist, selected_grunwald = current_favorite(library, 1), current_favorite(library, 3)
+    expect(library).to_have_attribute("data-favorite-state", "idle")
+    expect(selected_grunwald).to_be_visible()
+    expect(grunwald).to_have_count(0)
+    expect(library.locator('[data-character-id="2"] [data-favorite]')).to_have_count(0)
+    show_favorite("library-before")
+    hit(520, 190)
+    hit(520, 166)
+    assert wire["sent"] == [] and read() == before
+    page.mouse.move(box["x"] + 520, box["y"] + 142)
+    expect(evarist.locator('img[data-skin="over"]')).to_be_visible()
+    assert all(abs(actual - expected) <= .05 for actual, expected in
+               zip(stage_box(stage, evarist), [512.05, 134.05, 15.95, 15.95], strict=True))
+    show_favorite("evarist-hover")
+
+    hold_reply(page, 43, 63, 6)
+    hit(520, 142)
+    await_held_reply(page)
+    expect(library).to_have_attribute("data-favorite-state", "pending")
+    expect(evarist).to_have_attribute("aria-disabled", "true")
+    expect(selected_grunwald).to_be_visible()
+    expect(selected_evarist).to_have_count(0)
+    assert read() == dict(before, libraryFlags=[(1, 0)])
+    page.mouse.move(box["x"] + 640, box["y"] + 605)
+    show_favorite("evarist-held")
+    hit(520, 142)
+    assert wire["sent"] == [packet(43, "i", 1)], wire["sent"]
+    deliver_reply(page)
+    expect(library).to_have_attribute("data-favorite-state", "idle")
+    expect(selected_evarist).to_be_visible()
+    expect(grunwald).to_be_visible()
+    expect(library.locator("#lobby-library-mark-1")).to_be_focused()
+    show_favorite("evarist-selected")
+    hit(520, 142)
+    assert wire["sent"] == [packet(43, "i", 1)]
+    close_hall(stage, "library", library)
+    check_favorite_stand(stage, 1, "standchara01.swf")
+    show_favorite("lobby-after")
+
+    library = open_hall(stage, "library", "#lobby-library-view")
+    expect(selected_evarist).to_be_visible()
+    show_favorite("library-reopened")
+    library.locator("#lobby-library-tab-monster").click()
+    expect(library).to_have_attribute("data-tab", "monster")
+    expect(library.locator("#lobby-library-mark-1004")).to_be_visible()
+    expect(library.locator('[data-character-id="102"] [data-favorite]')).to_have_count(0)
+    hit(520, 166)
+    assert wire["sent"] == [packet(43, "i", 1)]
+    show_favorite("monsters")
+
+    library.locator("#lobby-library-tab-character").click()
+    library.locator("#lobby-library-reborn").click()
+    expect(library).to_have_attribute("data-tab", "reborn")
+    expect(library.locator("#lobby-library-favorite-4001")).to_be_enabled()
+    hit(520, 142)
+    expect(current_favorite(library, 4001)).to_be_visible()
+    expect(library).to_have_attribute("data-favorite-state", "idle")
+    assert wire["sent"] == [packet(43, "i", 1), packet(43, "i", 4001)]
+    assert wire["replies"] == [packet(63, "i", 1), packet(63, "i", 4001)]
+    after = dict(before, libraryFlags=[(4001, 0)])
+    assert read() == after
+    show_favorite("reborn-selected")
+    close_hall(stage, "library", library)
+    check_favorite_stand(stage, 4001, "standchara01n.swf")
+    show_favorite("lobby-reborn")
+    context = page.context
+    page.close()
+    relogin = context.new_page()
+    try:
+        returned, sockets, errors = open_quest_fixture(
+            relogin, origin, player_id, args.user, args.password_file.read_text().rstrip("\r\n"), startup_records=True,
+        )
+        music(relogin, "lobby", "ulbgm02.mp3")
+        check_favorite_stand(returned, 4001, "standchara01n.swf")
+        capture(returned, args.screens, "native-library-favorite-relogin-lobby.png", animations="allow")
+        library = open_hall(returned, "library", "#lobby-library-view")
+        library.locator("#lobby-library-reborn").click()
+        expect(library).to_have_attribute("data-tab", "reborn")
+        expect(current_favorite(library, 4001)).to_be_visible()
+        capture(returned, args.screens, "native-library-favorite-relogin-reborn.png", animations="allow")
+        assert len(sockets) == 4 and not any(peer.is_closed() for peer in sockets)
+        assert not errors and read() == after, errors
+    finally:
+        relogin.close()
+    if args.screens:
+        (args.screens / "native-library-favorite-proof.json").write_text(json.dumps({
+            "stage": [780, 680], "sent": wire["sent"], "replies": wire["replies"], "heldOldFavorite": 3,
+            "normalFavorite": 1, "rebornFavorite": 4001, "afterRelogin": 4001,
+            "standingArt": {"3": "standchara03.swf", "1": "standchara01.swf", "4001": "standchara01n.swf"},
+            "nonFavoriteStorageUnchanged": True,
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def check_story(page, stage, library, wire, show):
@@ -191,7 +312,7 @@ def check_library(page, args):
     assert sorted(row[2] for row in before["cards"] if row[2] is not None) == [1, 7, 21, 22, 31, 1004, 2001]
     assert before["libraryFlags"] == [(3, 0)] and not before["payments"]
     origin = f"http://127.0.0.1:{args.port}"
-    story_wire = observe_story_wire(page) if args.case == "story" else None
+    library_wire = observe_library_wire(page, args.case) if args.case != "browse" else None
     stage, sockets, errors = open_quest_fixture(page, origin, player_id, args.user, args.password_file.read_text().rstrip("\r\n"),
                                                startup_records=True, main_item=True)
     peers = tuple(sockets)
@@ -200,6 +321,9 @@ def check_library(page, args):
     audio = stage.locator('audio[data-bgm-scene="lobby"]')
     original_music = audio.element_handle()
     wait_refresh_cooldown(page)
+    if args.case == "favorite":
+        check_favorite_stand(stage, 3, "standchara03.swf")
+        capture(stage, args.screens, "native-library-favorite-lobby-before.png", animations="allow")
 
     opening = traffic()
     library = open_hall(stage, "library", "#lobby-library-view")
@@ -220,6 +344,15 @@ def check_library(page, args):
 
     def show(label):
         capture(stage, args.screens, f"native-library-{label}.png", animations="allow")
+
+    if library_wire is not None:
+        ((session_key,),) = query(args.database, "SELECT session_key FROM players WHERE id = ?", player_id)
+        assert re.fullmatch("[0-9a-fA-F]{40}", session_key)
+        library_wire["key"] = bytes.fromhex(session_key)
+    if args.case == "favorite":
+        check_favorite(page, stage, library, args, read, before, library_wire, show, origin, player_id)
+        assert tuple(sockets) == peers and not errors, errors
+        return
 
     details = library.locator("#lobby-library-card-fields")
 
@@ -242,12 +375,9 @@ def check_library(page, args):
     expect(library.locator("#lobby-library-read-story")).to_be_enabled()
     expect(library.locator("#lobby-library-read-story img")).to_have_attribute("src", re.compile("/readStory-over\\.png$"))
     story_proof = None
-    if story_wire is not None:
-        ((session_key,),) = query(args.database, "SELECT session_key FROM players WHERE id = ?", player_id)
-        assert re.fullmatch("[0-9a-fA-F]{40}", session_key)
-        story_wire["key"] = bytes.fromhex(session_key)
-        story_proof = check_story(page, stage, library, story_wire, show)
-        story_wire["key"] = None
+    if args.case == "story":
+        story_proof = check_story(page, stage, library, library_wire, show)
+        library_wire["key"] = None
         assert read() == before
 
     library.locator("#lobby-library-next").click()
@@ -302,7 +432,7 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
-    parser.add_argument("--case", choices=("browse", "story"), default="browse")
+    parser.add_argument("--case", choices=("browse", "story", "favorite"), default="browse")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -311,7 +441,8 @@ def main():
             "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--renderer-process-limit=1",
         ])
         try:
-            page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
+            context = browser.new_context(viewport={"width": 780, "height": 680}, device_scale_factor=1)
+            page = context.new_page()
             check_library(page, args)
         finally:
             browser.close()

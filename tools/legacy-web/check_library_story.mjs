@@ -31,10 +31,14 @@ const stories = [
   { id: 44, title: '3398年', ageNo: '3398_000' },
 ];
 const catalog = {
-  characters: [], reborn: [], monsters: [], stories,
-  cards: [6, 7, 9].map((id, index) => ({
-    id, storyId: stories[index].id, kind: 0, characterId: 1, parentId: 1, rarity: id,
-  })),
+  characters: [{ id: 1 }, { id: 2 }, { id: 3 }], reborn: [{ id: 4001 }], monsters: [{ id: 102 }], stories,
+  cards: [
+    ...[6, 7, 9].map((id, index) => ({ id, storyId: stories[index].id, kind: 0, characterId: 1, parentId: 1, rarity: id })),
+    { id: 11, kind: 0, characterId: 2, parentId: 2, storyId: 0 },
+    { id: 21, kind: 0, characterId: 3, parentId: 3, storyId: 0 },
+    { id: 1004, kind: 1, characterId: 102, parentId: 102, storyId: 0 },
+    { id: 2001, kind: 8, characterId: 4001, parentId: 4001, storyId: 0 },
+  ],
 };
 const direct = '000600000000000c0000';
 const chronological = '00060000000000010000';
@@ -72,16 +76,43 @@ function authenticatedLibrary(t) {
     async close() {},
   };
   const auth = { assertOpen() {}, closed: new Promise(() => {}), async close() {} };
-  const cards = [{ inventoryId: 71, cardId: 7, position: 0 }];
+  const favoriteWrites = [];
+  let receiveFavorite;
+  const lobby = {
+    ...auth,
+    async ask(command, fields, replies, { signal, allowOther, onSend }) {
+      assert.equal(command, 43);
+      assert.deepEqual(replies, [63]);
+      assert.equal(allowOther, true);
+      assert.equal(receiveFavorite, undefined);
+      const pending = new Promise((resolve, reject) => {
+        const aborted = () => reject(signal.reason);
+        signal.addEventListener('abort', aborted, { once: true });
+        receiveFavorite = bytes => {
+          signal.removeEventListener('abort', aborted);
+          resolve(readReply(Buffer.from(bytes, 'hex')));
+        };
+      });
+      favoriteWrites.push(Buffer.from(encodeCommand(command, fields).subarray(2, -1)).toString('hex'));
+      onSend();
+      try { return await pending; } finally { receiveFavorite = undefined; }
+    },
+  };
+  const cards = [{ inventoryId: 71, cardId: 7, position: 0 }, { inventoryId: 211, cardId: 21, position: 1 }];
   const deck = { index: 1, cards };
+  const revived = { index: 2, cards: [{ inventoryId: 72, cardId: 2001, position: 0 }] };
   const session = activeSession(auth, [
-    { socket: auth, port: 12002, verified: true },
+    { socket: lobby, port: 12002, verified: true },
     { socket: data, port: 12003, verified: true },
   ], 2, new Uint8Array(32), {
-    avatar: { id: 2, questDecks: [] }, deckCollection: { binder: [], deck }, deckChoices: [deck],
+    avatar: { id: 2, favoriteCharaId: 3, questDecks: [] },
+    deckCollection: { binder: [{ inventoryId: 10041, cardId: 1004 }], deck }, deckChoices: [deck, revived],
   }, () => {}, true, [], createAchievementRecords());
   t.after(() => session.close());
-  return { session, writes, requests, feed: bytes => observer?.(readReply(Buffer.from(bytes))) };
+  return {
+    session, writes, requests, favoriteWrites, feed: bytes => observer?.(readReply(Buffer.from(bytes))),
+    feedFavorite: bytes => receiveFavorite?.(bytes),
+  };
 }
 
 test('Library opens the owned and lower-rarity stories and never requests a locked heading', async t => {
@@ -157,4 +188,68 @@ test('a missing reply expires on the Data deadline, and logout drops another pen
   await session.close();
   await other;
   await assert.rejects(session.readLibraryStory(1), { kind: 'library-story-unavailable' });
+});
+
+test('favorite Character/Reborn choices update only on the exact original Lobby receipts', async t => {
+  const { session, favoriteWrites, feedFavorite } = authenticatedLibrary(t);
+  const updates = [];
+  session.subscribeAvatar(avatar => updates.push(avatar.favoriteCharaId));
+  for (const unavailable of [2, 3, 102, 0]) {
+    await assert.rejects(session.setLibraryFavoriteCharacter(unavailable), { kind: 'library-favorite-unavailable' });
+  }
+  assert.deepEqual(favoriteWrites, []);
+  const view = new AbortController();
+  const normal = session.setLibraryFavoriteCharacter(1, { signal: view.signal });
+  await tick();
+  assert.deepEqual(favoriteWrites, ['002b00000001']);
+  assert.equal(session.getLibraryFavoriteState(), 'pending');
+  assert.equal(session.initialData.avatar.favoriteCharaId, 3);
+  assert.deepEqual(updates, []);
+  await assert.rejects(session.setLibraryFavoriteCharacter(4001), { kind: 'busy' });
+  view.abort();
+  feedFavorite('003f00000001');
+  assert.deepEqual(await normal, { favoriteCharaId: 1 });
+  assert.equal(session.getLibraryFavoriteState(), 'idle');
+  assert.deepEqual(updates, [1]);
+  await assert.rejects(session.setLibraryFavoriteCharacter(1), { kind: 'library-favorite-unavailable' });
+
+  const revived = session.setLibraryFavoriteCharacter(4001);
+  await tick();
+  assert.deepEqual(favoriteWrites, ['002b00000001', '002b00000fa1']);
+  assert.equal(session.initialData.avatar.favoriteCharaId, 1);
+  feedFavorite('003f00000fa1');
+  assert.deepEqual(await revived, { favoriteCharaId: 4001 });
+  assert.deepEqual(updates, [1, 4001]);
+});
+
+test('a wrong favorite echo preserves the verified choice and locks further sends', async t => {
+  const { session, favoriteWrites, feedFavorite } = authenticatedLibrary(t);
+  const result = assert.rejects(session.setLibraryFavoriteCharacter(1), { kind: 'library-favorite-uncertain' });
+  await tick();
+  feedFavorite('003f00000fa1');
+  await result;
+  feedFavorite('003f00000001');
+  assert.equal(session.initialData.avatar.favoriteCharaId, 3);
+  assert.equal(session.getLibraryFavoriteState(), 'uncertain');
+  await assert.rejects(session.setLibraryFavoriteCharacter(4001), { kind: 'library-favorite-uncertain' });
+  assert.deepEqual(favoriteWrites, ['002b00000001']);
+});
+
+test('favorite cancellation before send and timeout after send do not mutate the snapshot', async t => {
+  const { session, favoriteWrites } = authenticatedLibrary(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const closed = new AbortController();
+  const cancelled = assert.rejects(session.setLibraryFavoriteCharacter(1, { signal: closed.signal }), { name: 'AbortError' });
+  closed.abort();
+  await cancelled;
+  assert.deepEqual(favoriteWrites, []);
+  assert.equal(session.getLibraryFavoriteState(), 'idle');
+
+  const timeout = assert.rejects(session.setLibraryFavoriteCharacter(1), { kind: 'library-favorite-uncertain' });
+  await tick();
+  t.mock.timers.tick(8000);
+  await timeout;
+  assert.equal(session.initialData.avatar.favoriteCharaId, 3);
+  assert.equal(session.getLibraryFavoriteState(), 'uncertain');
+  assert.deepEqual(favoriteWrites, ['002b00000001']);
 });

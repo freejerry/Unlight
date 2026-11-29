@@ -51,16 +51,8 @@
   list-style: none;
 }
 
-.source-lobby .standing-character { left: 0; top: 202px; width: 248px; height: 420px; }
-.source-lobby .standing-character::before {
-  position: absolute;
-  top: 4px;
-  left: 0;
-  width: 295px;
-  height: 458px;
-  background: url("./lobby-art/favorite.png") no-repeat;
-  content: "";
-}
+.source-lobby .standing-character { inset: 0; pointer-events: none; }
+.source-lobby .standing-character img { position: absolute; }
 
 .avatar-layer .avatar { left: 537px; top: 307px; width: 151px; height: 340px; }
 .avatar-layer .avatar-portrait { position: absolute; left: 489px; top: 230px; width: 290px; height: 450px; pointer-events: none; }

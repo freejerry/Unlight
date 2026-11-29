@@ -98,6 +98,7 @@ const LOBBY_BUY_CHARACTER_CARD_REQUEST = 22;
 const LOBBY_BUY_PART_REQUEST = 23;
 const LOBBY_DRAW_LOT_REQUEST = 30;
 const LOBBY_PAID_INVENTORY_CHECK = 25;
+const LOBBY_LIBRARY_FAVORITE_REQUEST = 43;
 const LOBBY_ENERGY_REPLY = 17;
 const LOBBY_ENERGY_MAX_REPLY = 18;
 const LOBBY_FRIEND_MAX_REPLY = 19;
@@ -119,6 +120,7 @@ const LOBBY_PART_GRANTED_REPLY = 44;
 const LOBBY_RECOVERY_INTERVAL_REPLY = 45;
 const LOBBY_PART_VANISH_REPLY = 50;
 const LOBBY_NOTICE_REPLY = 54;
+const LOBBY_LIBRARY_FAVORITE_REPLY = 63;
 const LOBBY_SELECTABLE_OPTIONS_REPLY = 71;
 const LOBBY_SELECTABLE_RESULT_REPLY = 72;
 const LOBBY_SELECTABLE_NOTICE_TYPE = '26';
@@ -325,6 +327,8 @@ const messages = {
   'friend-write-uncertain': '好友操作結果尚未確認，可以重新查看好友清單。',
   'library-story-unavailable': '目前無法閱讀這則故事。',
   'library-story-uncertain': '目前無法確認故事內容，請重新登入後再試。',
+  'library-favorite-unavailable': '目前無法設定這名最愛角色。',
+  'library-favorite-uncertain': '尚未確認最愛角色，請重新登入查看。',
 };
 
 export class SessionError extends Error {
@@ -4484,6 +4488,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const dataReadLifetime = new AbortController();
   const libraryStories = new Map();
   let libraryCatalog;
+  let libraryFavoriteState = 'idle';
   const friendPages = new Map();
   const friendAvatars = new Map();
   const friendSubscriptions = new Set();
@@ -4836,6 +4841,62 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return content;
     } finally {
       entry.readers--;
+    }
+  }
+
+  function ownsLibraryFavorite(catalog, characterId) {
+    const { deckCollection, deckChoices } = initialData;
+    if (!deckCollection) return false;
+    const decks = deckChoices?.length ? deckChoices : [deckCollection.deck];
+    const owned = new Set([...deckCollection.binder, ...decks.flatMap(deck => deck?.cards ?? [])].map(card => card.cardId));
+    if (catalog.reborn.some(row => row.id === characterId)) {
+      return catalog.cards.some(card => card.kind === 8 && card.characterId === characterId && owned.has(card.id));
+    }
+    if (!catalog.characters.some(row => row.id === characterId)) return false;
+    // Flash displays the favorite control only when the first owned card in this row is a normal character.
+    const first = catalog.cards.find(card => owned.has(card.id) && ((card.kind === 0 && card.characterId === characterId)
+      || (card.kind === 13 && card.parentId === characterId)));
+    return first?.kind === 0;
+  }
+
+  async function setLibraryFavoriteCharacter(characterId, { signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    const avatar = initialData?.avatar;
+    if (!validQuestCardId(characterId) || !lobby.verified || !Number.isInteger(avatar?.favoriteCharaId)) {
+      throw new SessionError('library-favorite-unavailable');
+    }
+    if (libraryFavoriteState === 'uncertain') throw new SessionError('library-favorite-uncertain');
+    const catalog = await readLibraryCatalog({ signal });
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (libraryFavoriteState === 'uncertain') throw new SessionError('library-favorite-uncertain');
+    if (libraryFavoriteState === 'pending' || profileRequest || questRequest || questReturn || questScene || adventure) {
+      throw new SessionError('busy');
+    }
+    if (initialData?.avatar !== avatar || avatar.favoriteCharaId === characterId || !ownsLibraryFavorite(catalog, characterId)) {
+      throw new SessionError('library-favorite-unavailable');
+    }
+    auth.assertOpen();
+    let dispatched = false;
+    libraryFavoriteState = 'pending';
+    try {
+      return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
+        if (signal?.aborted) throw new SessionError('cancelled');
+        if (!ownsLibraryFavorite(catalog, characterId)) throw new SessionError('library-favorite-unavailable');
+        const reply = await socket.ask(LOBBY_LIBRARY_FAVORITE_REQUEST, [characterId], [LOBBY_LIBRARY_FAVORITE_REPLY], {
+          signal: requestSignal, allowOther: true, onSend() { dispatched = true; },
+        });
+        const favoriteCharaId = reply.int();
+        reply.done();
+        requestSignal.throwIfAborted();
+        if (favoriteCharaId !== characterId || initialData?.avatar !== avatar) throw new SessionError('protocol');
+        avatar.favoriteCharaId = favoriteCharaId;
+        libraryFavoriteState = 'idle';
+        publishAvatar();
+        return Object.freeze({ favoriteCharaId });
+      });
+    } catch (error) {
+      libraryFavoriteState = dispatched ? 'uncertain' : 'idle';
+      throw dispatched ? new SessionError('library-favorite-uncertain') : error;
     }
   }
 
@@ -6725,6 +6786,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     get initialData() { return initialData; },
     readLibraryCatalog,
     readLibraryStory,
+    setLibraryFavoriteCharacter,
+    getLibraryFavoriteState: () => libraryFavoriteState,
     readAchievementRecords() {
       return achievementRecords.read();
     },

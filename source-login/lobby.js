@@ -12,7 +12,7 @@ const layout = `
     <h1 id="lobby-title" class="sr-only" tabindex="-1">大廳</h1>
     <!-- LobbyView.as: PRIO_BG, PRIO_CHARA, PRIO_AVATAR, PRIO_ENTRANCE. -->
     <div class="lobby-backdrop" data-source="entrance_bg.swf" aria-hidden="true"></div>
-    <div class="art-slot standing-character" role="img" aria-label="艾伯李斯特立繪" data-source="standchara01.swf"></div>
+    <div class="art-slot standing-character"></div>
     <div class="avatar-layer"></div>
     <div id="lobby-entries" class="entrance-layer" role="group" aria-label="大廳入口">
       <img class="entrance-art" src="/source-login/lobby-art/entrances.png" width="760" height="680" alt="" />
@@ -60,6 +60,9 @@ const layout = `
   </section>`;
 
 const newsSeen = new Set();
+const defaultFavorite = {
+  file: 'favorite.png', source: 'standchara01.swf', name: '艾伯李斯特', x: 0, y: 206, width: 295, height: 458,
+};
 async function loadNews(view, signal) {
   const panel = view.querySelector('#lobby-news');
   const status = panel.querySelector('#lobby-news-status');
@@ -102,6 +105,79 @@ export function bindLobbyFriendIndicator(trigger, { session, signal }) {
   }, { signal });
 }
 
+function mountLobbyFavorite(view, session, signal) {
+  const stand = view.querySelector('.standing-character');
+  const art = new URL('./lobby-art/', import.meta.url);
+  const reducedMotion = view.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)');
+  const catalogue = fetch(new URL('favorite-stands.json', art), {
+    redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+  }).then(response => response.ok ? response.json() : null).catch(() => null);
+  let choice;
+  let revision = 0;
+  let entrance;
+
+  async function paint() {
+    const assets = await catalogue;
+    if (signal.aborted) return;
+    // Older profiles omit the favorite extension. Avatar's authored default is Evarist.
+    const characterId = session.initialData.avatar?.favoriteCharaId ?? 1;
+    const costume = assets?.characters?.[characterId] ?? (characterId === 1 ? defaultFavorite : null);
+    const inventory = session.readAvatarItems?.();
+    const ticket = inventory?.status === 'ready' && inventory.rows.findLast(row =>
+      assets?.resultItems?.[row.itemId] === characterId);
+    const base = ticket?.state > 0 && costume?.result ? costume.result : costume;
+    const key = `${characterId}:${base?.file ?? ''}`;
+    if (key === choice) return;
+    choice = key;
+    const request = ++revision;
+    entrance?.cancel();
+    stand.replaceChildren();
+    stand.dataset.characterId = String(characterId);
+    delete stand.dataset.source;
+    if (!base) {
+      stand.dataset.state = characterId === 0 ? 'empty' : 'unavailable';
+      return;
+    }
+
+    // Blau's stance picks a nested frame on load. Each authored frame is equally likely.
+    const frame = base.poseOrder?.[Math.floor(Math.random() * base.poseOrder.length)];
+    const pose = base.poses?.[frame];
+    const selected = pose ? { ...base, ...pose } : base;
+    stand.dataset.state = 'loading';
+    const image = view.ownerDocument.createElement('img');
+    image.src = new URL(selected.file, art).href;
+    image.alt = costume.name;
+    image.draggable = false;
+    Object.assign(image.style, {
+      left: `${selected.x}px`, top: `${selected.y}px`,
+      width: `${selected.width}px`, height: `${selected.height}px`,
+    });
+    await image.decode().catch(() => {});
+    if (signal.aborted || request !== revision) return;
+    if (!image.naturalWidth) {
+      stand.dataset.state = 'unavailable';
+      return;
+    }
+    stand.dataset.state = 'ready';
+    stand.dataset.source = selected.source.split('/').at(-1);
+    stand.append(image);
+    if (reducedMotion.matches) return;
+    // LobbyStandChara moves the whole up clip from -580 to -80 at SPEED 1.7.
+    entrance = stand.animate([{ transform: 'translateX(-500px)' }, { transform: 'translateX(0)' }],
+      { duration: 800 / 1.7, easing: 'cubic-bezier(.39,.575,.565,1)' });
+    if (selected.offsets?.length > 1) {
+      const frames = selected.offsets.map(offset => offset ? {
+        opacity: 1, transform: `translate(${offset[0]}px, ${offset[1]}px)`, easing: 'steps(1,end)',
+      } : { opacity: 0, easing: 'steps(1,end)' });
+      image.animate(frames, { duration: (frames.length - 1) * 1000 / (selected.frameRate ?? 24) });
+    }
+  }
+
+  void paint();
+  session.subscribeAvatar?.(paint, { signal });
+  session.subscribeAvatarItems?.(paint, { signal });
+}
+
 export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onLibrary, onQuest, onSelectableClaimed,
   onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
   const template = document.createElement('template');
@@ -114,6 +190,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const news = view.querySelector('#lobby-news');
   const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal });
   host.append(view);
+  mountLobbyFavorite(view, session, signal);
   mountLobbyApTooltip(view, { session, signal });
   const waitingNotices = [];
   let ready = false;

@@ -90,9 +90,9 @@ function ownedMarks(cards, owned) {
     if (kind === 8) key = `reborn:${characterId}`;
     if ([1, 6, 11].includes(kind)) key = `monster:${characterId}`;
     if (!key) continue;
-    if (!groups.has(key)) groups.set(key, new Map());
+    if (!groups.has(key)) groups.set(key, { first: card, marks: new Map() });
     const offset = kind === 13 ? 10 : kind !== 1 && kind !== 8 && rarity > 5 ? 5 : 0;
-    groups.get(key).set(level - 1 + offset, card);
+    groups.get(key).marks.set(level - 1 + offset, card);
   }
   return groups;
 }
@@ -257,6 +257,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
     let characterMode = tab;
     let owned = ownedCardIds(session.initialData);
     let favoriteCharaId = session.initialData.avatar?.favoriteCharaId;
+    let favoritePending = false;
     let groups = ownedMarks(catalog.cards, owned);
     let stories = storyHeadings(catalog, owned);
     const grids = { character: catalog.characters, reborn: catalog.reborn, monster: catalog.monsters };
@@ -301,6 +302,53 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
       if (keyboard && control.hidden) (delta < 0 ? next : previous).focus();
     }
 
+    function syncFavoriteControls() {
+      const state = favoritePending ? 'pending' : session.getLibraryFavoriteState();
+      view.dataset.favoriteState = state;
+      for (const control of list.querySelectorAll('button[data-favorite]')) {
+        control.setAttribute('aria-disabled', String(state !== 'idle'));
+      }
+    }
+
+    async function changeFavorite(characterId) {
+      if (lifetime.aborted || view.inert || favoritePending || session.getLibraryFavoriteState() !== 'idle'
+          || characterId === favoriteCharaId) return;
+      favoritePending = true;
+      syncFavoriteControls();
+      try {
+        // The profile subscription paints the acknowledged favorite, never the requested one.
+        await session.setLibraryFavoriteCharacter(characterId, { signal: lifetime });
+      } catch {
+        // A failed request keeps the current marker. The verified session owns any write lock.
+      } finally {
+        favoritePending = false;
+        if (!lifetime.aborted) syncFavoriteControls();
+      }
+    }
+
+    function paintFavorite(group, name, card, y) {
+      const x = 512;
+      const skin = buttons.favorite;
+      if (card.characterId === favoriteCharaId) {
+        const layer = skin.selected;
+        const favorite = art(group, layer, x + layer.x, y + layer.y);
+        favorite.dataset.favorite = 'true';
+        favorite.alt = '最愛角色';
+        return;
+      }
+
+      const [hitX, hitY, width, height] = skin.hit;
+      const layout = { hit: [x + hitX, y + hitY, width, height] };
+      for (const state of ['up', 'over', 'down']) {
+        const layer = skin[state];
+        layout[state] = { ...layer, x: x + layer.x, y: y + layer.y };
+      }
+      const favorite = button(group, `favorite-${card.characterId}`, `設為最愛角色 ${name}`, layout, lifetime,
+        () => void changeFavorite(card.characterId));
+      favorite.dataset.favorite = 'false';
+      favorite.dataset.focusCard = `lobby-library-mark-${card.id}`;
+    }
+
     function paintRows(rows, start) {
       for (const [index, row] of rows.entries()) {
         const y = 132 + 24 * index;
@@ -310,17 +358,13 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
         const name = add(group, 'span', null, 'lobby-library-row-name');
         name.textContent = row.questFlag > (quest?.questFlag ?? 0) ? '----------' : row.name;
         place(name, 55, y + 1, 200, 20);
-        const unlocked = groups.get(`${tab}:${row.id}`);
-        const first = unlocked?.values().next().value;
+        const ownedRow = groups.get(`${tab}:${row.id}`);
+        const first = ownedRow?.first;
         if (favoriteCharaId != null && (first?.kind === 0 || first?.kind === 8)) {
-          const selected = first.characterId === favoriteCharaId;
-          const layer = selected ? buttons.favorite.selected : buttons.favorite.up;
-          const favorite = art(group, layer, 512 + layer.x, y + 2 + layer.y);
-          favorite.dataset.favorite = String(selected);
-          favorite.alt = selected ? '最愛角色' : '';
+          paintFavorite(group, name.textContent, first, y + 2);
         }
         for (let index = row.markOffset; index < row.markOffset + row.markCount; index++) {
-          const card = unlocked?.get(index);
+          const card = ownedRow?.marks.get(index);
           const layer = card ? marks.owned : marks.missing;
           const x = markX(tab, index);
           const [hitX, hitY, width, height] = marks.hit;
@@ -392,6 +436,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
       if (tab === 'story') paintStories(rows.slice(start, start + perPage), start);
       else paintRows(rows.slice(start, start + perPage), start);
       syncSelection();
+      syncFavoriteControls();
     }
 
     render();
@@ -417,9 +462,14 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
         if (cardSelection && !owned?.has(cardSelection.id)) clearSelection();
       }
       const active = view.ownerDocument.activeElement;
-      const focusId = active?.dataset.cardId && view.contains(active) ? active.id : null;
+      const focusId = (active?.dataset.cardId || active?.dataset.focusCard) && view.contains(active) ? active.id : null;
       render();
-      if (focusId) (view.ownerDocument.getElementById(focusId) ?? nav[tab === 'reborn' ? 'character' : tab]).focus();
+      if (focusId) {
+        const document = view.ownerDocument;
+        const control = document.getElementById(focusId) ?? document.getElementById(active.dataset.focusCard)
+          ?? nav[tab === 'reborn' ? 'character' : tab];
+        control.focus({ preventScroll: true });
+      }
     }, { signal: lifetime });
   }
 
