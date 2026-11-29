@@ -762,6 +762,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 武器與事件卡裝卸使用種子 `slot-edit` 搭配 `--case slot-edit`。在 `slot-browse` 的庫存加一張白色事件卡 #33。先試掛到已有武器的首位，以及把白卡拖到無白槽的首位。合法草稿依序把武器 #208 放回卡冊、將 #2 裝到首位、把白卡 #33 裝到中央角色、把無色事件 #9 裝到首位並卸下中央事件 #17。新版在 Back 時逐筆暫緩真 `SC68`，放行後讀資料庫並重新開啟牌組。也可用 `node --test tools/legacy-web/check_deck_slot_plan.mjs` 在隔離環境驗證排序、拒絕及六筆位置。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [單元測試](../../../tools/legacy-web/check_deck_slot_plan.mjs)
 
+商店衣裝選取與暗房道具速查使用種子 `clothes-potion` 搭配 `--case clothes-potion`。使用原版配發的穿戴 #42、未持有的同類衣裝 #69、6,000 Gems、4/5 AP、兩瓶魔女秘藥和一張有效票券。商店驗衣裝圖集、兩種持有數字、切換內外分頁、Reset 懸停和原角色。暗房先暫緩原服的金抽券不足回覆並打開道具窗，核對警告關閉後的焦點，再逐筆放行同一瓶實體秘藥的 AP 更新與消耗回覆。全程核對暗房 BGM 與票券。可個別執行 `--case shop-clothes`、`--case darkroom-item-pending` 及 `--case darkroom-item`。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [回覆交錯重播](../../../tools/legacy-web/check_lobby_commerce_race.mjs)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

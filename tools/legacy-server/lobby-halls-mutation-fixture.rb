@@ -10,12 +10,14 @@ account = Player.first(name: ARGV.fetch(1))
 abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
 active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
-                   'equipped-character' => 1, 'slot-browse' => 1, 'slot-edit' => 1 }.fetch(mode)
+                   'equipped-character' => 1, 'slot-browse' => 1, 'slot-edit' => 1, 'clothes-potion' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
+clothes_potion = mode == 'clothes-potion'
 slot_edit = mode == 'slot-edit'
 slot_browse = mode == 'slot-browse' || slot_edit
 equipped = mode == 'equipped-character' || slot_browse
 starting_gems = coin_trade || equipped ? 2_000 : 1_000
+starting_gems = 6_000 if clothes_potion
 
 DB.transaction do
   avatar = Avatar.regist('館舍變更驗收', account.id, [2, 12, 26, 38], [21], account.server_type)
@@ -61,6 +63,9 @@ DB.transaction do
     # Complete the original one-time weapon achievement before the purchase under test.
     abort 'Original weapon primer grant failed' unless avatar.get_slot_card(SCT_WEAPON, 2)
   end
+  if clothes_potion
+    2.times { abort 'Original Witch potion grant failed' unless avatar.get_item(3) }
+  end
 
   avatar.achievement_check
   notices = avatar.get_notice.split('|')
@@ -104,5 +109,12 @@ DB.transaction do
   if equipped
     abort 'Unexpected original monster' unless CharaCard[1004].kind == 1
     abort 'Unexpected character offer' unless Shop.buy_article(0, SHOP_CHARA_CARD, 11, starting_gems, avatar.coins, 2) == [0, [0] * 6]
+  end
+  if clothes_potion
+    abort 'Expected the default blouse to be equipped' unless avatar.setted_parts_id_list.include?(42)
+    abort 'The black blouse must be unowned' if avatar.parts_dupe_check(69)
+    abort 'Unexpected black blouse offer' unless Shop.buy_article(0, SHOP_PART, 69, starting_gems, avatar.coins) == [1_000, [0] * 6]
+    abort 'Expected two unused Witch potions' unless avatar.item_inventories.count { |row| row.avatar_item_id == 3 } == 2
+    abort 'Expected four of five AP' unless avatar.refresh.energy_max == 5 && avatar.energy_use(1) == 4
   end
 end

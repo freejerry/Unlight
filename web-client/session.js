@@ -4794,7 +4794,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (questScene?.state === 'open') publishQuestScene(questScene);
     } else if (event.kind === 'item-used') {
       const item = removeAvatarItem(event.inventoryId);
-      if (item && lobbyItemUse?.dispatched && lobbyItemUse.inventoryId === event.inventoryId) {
+      if (item && lobbyItemUse?.dispatched && lobbyItemUse.item === item) {
         lobbyItemUse.confirm(item);
       }
       if (item && questScene?.state === 'open') publishQuestScene(questScene);
@@ -4839,23 +4839,35 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   async function useLobbyAvatarItem(inventoryId, { signal } = {}) {
     if (signal?.aborted) throw new SessionError('cancelled');
-    if (profileRequest || lobbyItemUse || questRequest || questReturn || questScene || adventure) throw new SessionError('busy');
+    const draw = lobbyCommerce?.dispatched && !lobbyCommerce.shop && profileRequest?.owner === lobbyCommerce
+      ? lobbyCommerce : null;
+    if ((profileRequest && !draw) || lobbyItemUse || questRequest || questReturn || questScene || adventure) {
+      throw new SessionError('busy');
+    }
     if (uncertainLobbyItemUses.has(inventoryId)) throw new SessionError('lobby-item-uncertain');
     if (!canUseLobbyAvatarItem(inventoryId)) throw new SessionError('lobby-item-unavailable');
     auth.assertOpen();
-    const attempt = { inventoryId, dispatched: false };
+    const attempt = { item: avatarItems.get(inventoryId), draw, dispatched: false };
     lobbyItemUse = attempt;
+    const use = async (socket, requestSignal) => {
+      if (signal?.aborted) throw new SessionError('cancelled');
+      if (avatarItems.get(inventoryId) !== attempt.item || !canUseLobbyAvatarItem(inventoryId)) {
+        throw new SessionError('lobby-item-unavailable');
+      }
+      const confirmation = new Promise(resolve => { attempt.confirm = resolve; });
+      socket.send(LOBBY_USE_ITEM_REQUEST, [inventoryId]);
+      attempt.dispatched = true;
+      // Leave the authoritative receipt attached to the session after view cancellation.
+      const item = await bounded(confirmation, requestSignal);
+      return Object.freeze({ inventoryId, itemId: item.itemId });
+    };
     try {
-      return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
-        if (signal?.aborted) throw new SessionError('cancelled');
-        if (!canUseLobbyAvatarItem(inventoryId)) throw new SessionError('lobby-item-unavailable');
-        const confirmation = new Promise(resolve => { attempt.confirm = resolve; });
-        socket.send(LOBBY_USE_ITEM_REQUEST, [inventoryId]);
-        attempt.dispatched = true;
-        // Leave the authoritative receipt attached to the session after view cancellation.
-        const item = await bounded(confirmation, requestSignal);
-        return Object.freeze({ inventoryId, itemId: item.itemId });
-      });
+      if (!draw) return await withRegistrationChannel(lobby, undefined, use);
+      // CS18 has its own physical SC28 identity and does not install another socket observer.
+      const controller = new AbortController();
+      const task = use(lobby.socket, controller.signal);
+      attempt.request = { channel: lobby, controller, task };
+      return await task;
     } catch (error) {
       if (!attempt.dispatched) throw error;
       if (initialData && !removedAvatarItems.has(inventoryId)) {
@@ -4864,6 +4876,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       }
       throw new SessionError('lobby-item-uncertain');
     } finally {
+      if (attempt.request && profileRequest === attempt.request) profileRequest = null;
       lobbyItemUse = null;
     }
   }
@@ -4934,6 +4947,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     if (event.kind === 'item-used') {
       const { inventoryId } = event;
+      if (lobbyItemUse?.draw === operation && lobbyItemUse.dispatched
+          && lobbyItemUse.item.inventoryId === inventoryId && avatarItems.get(inventoryId) === lobbyItemUse.item) return;
       if (!operation.availableTickets.has(inventoryId) || avatarItems.get(inventoryId)?.state !== 0
           || operation.ticketInventoryIds.length >= operation.ticketCost) operation.invalid = true;
       else operation.ticketInventoryIds.push(inventoryId);
@@ -5008,7 +5023,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   async function runLobbyCommerce(name, signal, operation, work) {
     if (signal?.aborted) throw new SessionError('cancelled');
-    if (profileRequest || lobbyCommerce || questRequest || questReturn || questScene || adventure) throw new SessionError('busy');
+    if (profileRequest || lobbyCommerce || lobbyItemUse || questRequest || questReturn || questScene || adventure) {
+      throw new SessionError('busy');
+    }
     if (lobbyCommerceUncertain) throw new SessionError(`lobby-${name}-uncertain`);
     if (!initialData?.avatar || !lobby.verified || avatarItemStatus !== 'ready') throw new SessionError(`lobby-${name}-unavailable`);
     auth.assertOpen();
@@ -5021,7 +5038,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         operation.dispatched = false;
         if (result.errorCode !== undefined) throw new SessionError(`lobby-${name}-rejected`, result.errorCode);
         return result;
-      });
+      }, operation);
     } catch (error) {
       if (!operation.dispatched) throw error;
       lobbyCommerceUncertain = true;
@@ -5368,16 +5385,18 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const request = questRequest;
       const returning = questReturn;
       const profileOperation = profileRequest;
+      const itemOperation = lobbyItemUse?.request;
       const retained = adventure;
       const scene = questScene;
       if (retained) retained.state = 'closed';
-      for (const operation of [request, returning, profileOperation]) {
+      for (const operation of new Set([request, returning, profileOperation, itemOperation])) {
         operation?.controller.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
       }
       closing = (async () => {
         if (request) await request.task.catch(() => {});
         if (returning) await returning.task.catch(() => {});
         if (profileOperation) await profileOperation.task.catch(() => {});
+        if (itemOperation && itemOperation !== profileOperation) await itemOperation.task.catch(() => {});
         if (scene) await closeQuestScene(scene).catch(() => {});
         if (retained) {
           if (retained.battle) await retained.battle.stop(reason);
@@ -5676,7 +5695,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener('abort', cancel);
-      profileRequest = null;
+      // The only concurrent profile-channel write is an AP potion attached to the finishing draw.
+      const pendingPotion = lobbyItemUse;
+      profileRequest = initialData && pendingPotion?.request && pendingPotion.draw === owner ? pendingPotion.request : null;
     }
   }
 

@@ -31,10 +31,23 @@ function place(element, x, y, width, height) {
 }
 
 function paint(parent, layer, offsetX = 0, offsetY = 0, scale = 1, variant = '') {
-  const image = add(parent, 'img', null, `lobby-shop-art ${variant}`);
-  image.alt = '';
-  image.draggable = false;
-  image.src = layer.url ?? new URL(layer.file, artPath).href;
+  const { atlas } = layer;
+  const image = add(parent, atlas ? 'span' : 'img', null, `lobby-shop-art ${variant}`);
+  const url = layer.url ?? new URL(layer.file, artPath).href;
+  if (atlas) {
+    const sx = layer.width * scale / atlas.width;
+    const sy = layer.height * scale / atlas.height;
+    image.setAttribute('aria-hidden', 'true');
+    image.dataset.atlasSource = url;
+    image.style.backgroundImage = `url("${url}")`;
+    image.style.backgroundSize = `${atlas.sheetWidth * sx}px ${atlas.sheetHeight * sy}px`;
+    image.style.backgroundPosition = `${-atlas.x * sx}px ${-atlas.y * sy}px`;
+    image.style.backgroundRepeat = 'no-repeat';
+  } else {
+    image.alt = '';
+    image.draggable = false;
+    image.src = url;
+  }
   place(image, layer.x * scale + offsetX, layer.y * scale + offsetY, layer.width * scale, layer.height * scale);
   return image;
 }
@@ -186,7 +199,13 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const { grid, sourceFps } = art;
     const pageSize = grid.columns * grid.rows;
     paint(backdrop, art.background);
-    paint(chrome, art.fitReset);
+    // ShopEquipButton displays the original SWF control without a Click handler.
+    const reset = add(chrome, 'div', 'lobby-shop-fit-reset', 'lobby-shop-button');
+    reset.setAttribute('aria-hidden', 'true');
+    const { x: resetX, y: resetY, width: resetWidth, height: resetHeight } = art.fitReset;
+    place(reset, resetX, resetY, resetWidth, resetHeight);
+    paint(reset, art.fitReset, -resetX, -resetY, 1, 'shop-state-up');
+    paint(reset, { ...art.fitReset, file: 'fit-reset-over.png' }, -resetX, -resetY, 1, 'shop-state-over');
     paint(chrome, art.panel);
     paint(chrome, { ...back, x: 0, width: 760, url: new URL('./lobby-art/header.png', import.meta.url).href });
     for (const tab of art.outer) {
@@ -222,6 +241,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const walletCoins = coinLabels(chrome, 'coins', 89, 602, catalog.coinNames);
     let balance = session.initialData.avatar?.gems;
     let items = session.readAvatarItems?.();
+    let parts = session.readAvatarParts?.();
     let eventCards = session.readLobbyEventCards?.();
     let weapons = session.readLobbyWeaponCards?.();
     let ownedCount;
@@ -263,13 +283,13 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     function paintOwned() {
       const selected = categories[category].selected;
       if (!ownedCount || !selected) return;
-      const isItem = selected.kind === 0;
-      const snapshot = isItem ? items : selected.kind === 2 ? eventCards : weapons;
-      const key = isItem ? 'itemId' : 'cardId';
+      const snapshot = [items, parts, eventCards, weapons][selected.kind];
+      const key = ['itemId', 'partId', 'cardId', 'cardId'][selected.kind];
       const count = selected.kind === 4 ? readCharacterCount(session.initialData, selected.id)
         : snapshot?.status === 'ready' ? snapshot.rows.filter(row => row[key] === selected.id).length : null;
       ownedCount.textContent = count === null ? '' : String(count);
       projectedCount.textContent = count === null ? '' : String(count + 1);
+      if (selected.kind === 1) details.querySelector('#lobby-shop-purchase').hidden = count !== 0;
     }
 
     function paintConfirmation() {
@@ -404,6 +424,10 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       items = snapshot;
       paintOwned();
     }, { signal: lifetime });
+    session.subscribeAvatarParts?.(snapshot => {
+      parts = snapshot;
+      paintOwned();
+    }, { signal: lifetime });
     session.subscribeLobbyEventCards?.(snapshot => {
       eventCards = snapshot;
       paintOwned();
@@ -521,7 +545,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         const button = control(products, id, `${product.name} ${cost}`, art.tile, { offsetX: x, offsetY: y });
         button.setAttribute('aria-pressed', String(selected));
         const [iconX, iconY, scale] = product.kind === 0 ? [44, 44, 0.5]
-          : product.kind === 1 ? [4, -8, 0.5] : [23, 13, 0.25];
+          : product.kind === 1 ? [12, 12, 0.5] : [23, 13, 0.25];
         preview(button, product, iconX, iconY, scale, signal);
         if (product.coins.some(value => value > 0)) paint(button, art.coinPrice, 3, 74);
         const amount = add(button, 'span', null, 'lobby-shop-price');
@@ -538,24 +562,24 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       ownedCount = projectedCount = undefined;
       details.hidden = !state.selected;
       const selected = state.selected;
-      if (!selected) return;
+      if (!selected) {
+        delete details.dataset.product;
+        return;
+      }
       details.dataset.product = `${selected.kind}-${selected.id}`;
       const name = add(details, 'p', 'lobby-shop-product-name');
       name.textContent = selected.name;
       const caption = add(details, 'p', 'lobby-shop-product-caption');
       caption.textContent = selected.caption;
-      if (selected.kind < 3) {
+      if (selected.kind === 0 || selected.kind === 2) {
         const costs = add(details, 'p', 'lobby-shop-product-price');
         costs.textContent = price(selected, catalog.coinNames);
       }
-      if ([0, 2, 3, 4].includes(selected.kind)) {
-        ownedCount = add(details, 'p', 'lobby-shop-product-owned');
-        ownedCount.setAttribute('aria-label', '所持數量');
-        projectedCount = add(details, 'p', 'lobby-shop-product-projected-count');
-        projectedCount.setAttribute('aria-label', '購買一件後的數量');
-        paintOwned();
-      }
-      if (selected.kind >= 2) {
+      ownedCount = add(details, 'p', 'lobby-shop-product-owned');
+      ownedCount.setAttribute('aria-label', '所持數量');
+      projectedCount = add(details, 'p', 'lobby-shop-product-projected-count');
+      projectedCount.setAttribute('aria-label', '購買一件後的數量');
+      if (selected.kind > 0) {
         add(details, 'p', 'lobby-shop-product-time').textContent = '-';
         add(details, 'p', 'lobby-shop-product-timing').textContent = '-';
       }
@@ -577,6 +601,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       });
       buy.disabled = !supported || !mayQuote(selected, readCoinBalances(session));
       if (supported) buy.addEventListener('click', event => beginPurchase(selected, buy, event), { signal });
+      paintOwned();
     }
     render();
   }
@@ -592,6 +617,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       if (lifetime.aborted) return false;
       build(art, catalog, inventory);
       const needed = new Set([...view.querySelectorAll('img')].map(image => image.src));
+      for (const image of view.querySelectorAll('[data-atlas-source]')) needed.add(image.dataset.atlasSource);
       await Promise.allSettled([...needed].map(url => {
         const image = new Image();
         image.src = url;

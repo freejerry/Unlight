@@ -17,6 +17,7 @@
 
 #lobby-darkroom > .avatar-layer { z-index: 2; pointer-events: none; }
 #lobby-darkroom .avatar-portrait { left: 525px; }
+#lobby-darkroom-item-open { pointer-events: auto; }
 
 .lobby-darkroom-static, .lobby-darkroom-preview, .lobby-darkroom-titles {
   position: absolute;

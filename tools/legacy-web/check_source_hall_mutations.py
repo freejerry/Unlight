@@ -9,7 +9,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from check_source_halls import storage
-from check_source_lobby import TIMEOUT, avatar, capture, open_quest_fixture, player, query, screen
+from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixture, player, portrait_sha, query, screen
 
 
 BRONZE_CHOICES = ((0, 4, 2), (4, 181, 1), (0, 7, 2))
@@ -30,7 +30,7 @@ def observe_mutations(page, origin):
       const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
       export function encodeCommand(command, fields, key) {
         const frame = encode(command, fields, key);
-        if ([3, 5, 6, 7, 8, 9, 12, 19, 20, 21, 22, 30].includes(command)) {
+        if ([3, 5, 6, 7, 8, 9, 12, 18, 19, 20, 21, 22, 23, 30, 32].includes(command)) {
           const body = frame.slice(2, -1);
           applySessionKey(body, key);
           trace.frames.set(frame, [command, hex(body)]);
@@ -40,8 +40,9 @@ def observe_mutations(page, origin):
       export function readReply(body) {
         const reply = read(body);
         const {command} = reply;
+        const itemEnergy = command === 17 && trace.itemEnergy;
         if (!window.qaQuestWire?.readingLobby || received.has(body)
-            || ![11, 25, 27, 28, 29, 30, 31, 32, 34, 35, 39, 67, 68].includes(command)) return reply;
+            || (!itemEnergy && ![11, 25, 27, 28, 29, 30, 31, 32, 34, 35, 39, 67, 68].includes(command))) return reply;
         // The observer parses the same framed bytes again to evaluate its accept predicate.
         received.add(body);
         trace.replies.push([command, command === 32 ? null : hex(body)]);
@@ -90,12 +91,14 @@ def await_held_reply(page):
 
 def deliver_reply(page, next_response=None):
     page.evaluate("""next => {
-      const {resume} = window.qaQuestWire.lobbyHold;
+      const held = window.qaQuestWire.lobbyHold;
       if (next) {
         const [request, reply, bodyLength] = next;
-        window.qaQuestWire.lobbyHold = {request, reply, bodyLength, after: null, key: null, resume: null};
+        // A different response to the same request may already follow inside the held chunk.
+        const key = request === held.request && reply !== held.reply ? held.key : null;
+        window.qaQuestWire.lobbyHold = {request, reply, bodyLength, after: null, key, resume: null};
       } else window.qaQuestWire.lobbyHold = null;
-      resume();
+      held.resume();
     }""", next_response)
 
 
@@ -121,12 +124,26 @@ def stage_box(stage, locator):
     return [box["x"] - frame["x"], box["y"] - frame["y"], box["width"], box["height"]]
 
 
+def settled_portrait_sha(portrait):
+    expect(portrait).to_have_attribute("data-avatar-state", "ready", timeout=TIMEOUT)
+    portrait.evaluate("""async canvas => {
+      await Promise.allSettled(canvas.getAnimations().map(animation => animation.finished));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      // Warm Chromium's Canvas2D readback before comparing any premultiplied edge pixels.
+      const context = canvas.getContext('2d');
+      for (let index = 0; index < 3; index++) context.getImageData(0, 0, canvas.width, canvas.height);
+    }""")
+    expect(portrait).to_have_css("opacity", "1", timeout=TIMEOUT)
+    return portrait_sha(portrait)
+
+
 def snapshot(args, avatar_id, player_id):
     result = storage(args.database, avatar_id, player_id)
     result["draws"] = query(args.database, "SELECT lot_type, geted_lot_no FROM lot_logs WHERE player_id = ? ORDER BY id", player_id)
     result["slots"] = query(args.database, """SELECT d.name, s.id, s.kind, s.card_id, s.deck_position, s.card_position
         FROM chara_card_slot_inventories s JOIN chara_card_decks d ON d.id = s.chara_card_deck_id
         WHERE d.avatar_id = ? ORDER BY d.id, s.id""", avatar_id)
+    result["parts"] = query(args.database, "SELECT id, avatar_part_id, used FROM part_inventories WHERE avatar_id = ? ORDER BY id", avatar_id)
     return result
 
 
@@ -454,6 +471,100 @@ def check_shop_character_focus(page, stage, args, read):
     return {"quantity": 2, "focusBox": rect, "borderGradient": gradient, "unmodified": trace}
 
 
+def check_shop_clothes(page, stage, args, read):
+    before = read()
+    assert any(part_id == 42 and used & 1 for _, part_id, used in before["parts"]), before["parts"]
+    assert all(part_id != 69 for _, part_id, _ in before["parts"])
+    checkpoint = wire(page)
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    portrait = shop.locator("#lobby-shop-avatar")
+    expect(portrait).to_have_attribute("data-avatar-state", "ready", timeout=TIMEOUT)
+    appearance = portrait.get_attribute("data-avatar-parts")
+    assert appearance and "42" in appearance.split(","), appearance
+    original_portrait = portrait.element_handle()
+    original_pixels = settled_portrait_sha(portrait)
+    clothes = shop.locator("#lobby-shop-tab-clothes")
+    tops = shop.locator("#lobby-shop-subtab-0")
+    bottoms = shop.locator("#lobby-shop-subtab-1")
+    new_top = shop.locator("#lobby-shop-product-1-69")
+    owned_top = shop.locator("#lobby-shop-product-1-42")
+    name = shop.locator("#lobby-shop-product-name")
+    owned = shop.locator("#lobby-shop-product-owned")
+    projected = shop.locator("#lobby-shop-product-projected-count")
+
+    def unchanged_appearance():
+        expect(portrait).to_have_attribute("data-avatar-parts", appearance)
+        assert portrait.evaluate("(node, original) => node === original", original_portrait)
+        actual = portrait_sha(portrait)
+        assert actual == original_pixels, ("Shop portrait pixels changed", original_pixels, actual)
+        assert read() == before
+
+    clothes.click()
+    expect(tops).to_have_attribute("aria-pressed", "true")
+    expect(shop.locator('#lobby-shop-products [id^="lobby-shop-product-"]').first).to_have_attribute("id", "lobby-shop-product-1-69")
+    owned_top.click()
+    expect(name).to_have_text("娃娃的襯衫")
+    expect(owned).to_have_text("1")
+    expect(projected).to_have_text("2")
+    expect(shop.locator("#lobby-shop-purchase")).to_be_hidden()
+    unchanged_appearance()
+    capture(stage, args.screens, "45-native-shop-clothes-owned.png", animations="allow")
+
+    new_top.click()
+    expect(new_top).to_have_attribute("aria-pressed", "true")
+    expect(name).to_have_text("娃娃的襯衫(黑)")
+    expect(name).to_have_css("text-align", "right")
+    thumbnail = new_top.locator("[data-atlas-source]")
+    expect(thumbnail).to_have_css("background-position", "-650.5px -260.5px")
+    assert stage_box(stage, thumbnail) == [36, 116, 64, 64], stage_box(stage, thumbnail)
+    expect(owned).to_have_text("0")
+    expect(projected).to_have_text("1")
+    expect(shop.locator("#lobby-shop-before-gems")).to_have_text("6000")
+    expect(shop.locator("#lobby-shop-after-gems")).to_have_text("1000")
+    expect(shop.locator("#lobby-shop-product-price")).to_have_count(0)
+    details = shop.locator('#lobby-shop-details[data-product="1-69"]')
+    preview = details.locator("[data-atlas-source]")
+    expect(preview).to_be_visible()
+    expect(preview).to_have_css("background-position", "-1301px -521px")
+    assert stage_box(stage, preview) == [320, 416, 128, 128], stage_box(stage, preview)
+    reset = shop.locator("#lobby-shop-fit-reset")
+    assert stage_box(stage, reset) == [392, 635, 96, 18], stage_box(stage, reset)
+    up = reset.locator("img.shop-state-up")
+    over = reset.locator("img.shop-state-over")
+    expect(up).to_have_css("visibility", "visible")
+    expect(over).to_have_css("visibility", "hidden")
+    reset.hover()
+    expect(up).to_have_css("visibility", "hidden")
+    expect(over).to_have_css("visibility", "visible")
+    assert over.evaluate("image => image.complete && image.naturalWidth > 0")
+    capture(stage, args.screens, "46-native-shop-clothes-reset-hover.png", animations="allow")
+    reset.click()
+    expect(new_top).to_have_attribute("aria-pressed", "true")
+    expect(name).to_have_text("娃娃的襯衫(黑)")
+    unchanged_appearance()
+
+    shop.locator("#lobby-shop-tab-items").click()
+    expect(new_top).to_have_count(0)
+    clothes.click()
+    expect(tops).to_have_attribute("aria-pressed", "true")
+    expect(new_top).to_have_attribute("aria-pressed", "true")
+    expect(name).to_have_text("娃娃的襯衫(黑)")
+    unchanged_appearance()
+    capture(stage, args.screens, "47-native-shop-clothes-retained.png", animations="allow")
+    bottoms.click()
+    expect(new_top).to_have_count(0)
+    expect(name).to_have_count(0)
+    tops.click()
+    expect(new_top).to_have_attribute("aria-pressed", "false")
+    expect(name).to_have_count(0)
+    unchanged_appearance()
+    capture(stage, args.screens, "48-native-shop-clothes-inner-cleared.png", animations="allow")
+    close_hall(stage, "shop", shop)
+    trace = wire_since(page, checkpoint)
+    assert trace == {"sent": [], "replies": []} and read() == before, trace
+    return {"parts": appearance, "portraitSha": original_pixels, "unmodified": trace}
+
+
 def draw_darkroom_tier(page, stage, args, read, darkroom, tier, tier_id, cost, choices, caption, images):
     before = read()
     tickets = active_ticket_ids(before)
@@ -579,6 +690,183 @@ def check_darkroom_short(page, stage, args, read):
     gold = reject_darkroom_draw(page, stage, args, read, darkroom, "gold", 2, "19-native-darkroom-gold-short.png")
     close_hall(stage, "darkroom", darkroom)
     return {"silverWithTwoTickets": silver, "goldWithTwoTickets": gold}
+
+
+def check_darkroom_item(page, stage, args, read):
+    ((player_id, _),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    before = read()
+    physical, remaining = [inventory for inventory, definition, state in before["items"] if definition == 3 and state == 0]
+    tickets = active_ticket_ids(before)
+    assert profile[5:7] == (4, 5) and len(tickets) == 1
+    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    music(page, "darkroom", "bgm012.mp3")
+    audio = stage.locator('audio[data-bgm-scene="darkroom"]')
+    original_audio = audio.element_handle()
+    portrait = darkroom.locator("#lobby-darkroom-avatar")
+    expect(portrait).to_have_attribute("data-avatar-state", "ready", timeout=TIMEOUT)
+    original_portrait = settled_portrait_sha(portrait)
+    stock = darkroom.locator("#lobby-darkroom-ticket-count")
+    energy = darkroom.locator("#lobby-darkroom-energy")
+    launcher = darkroom.locator("#lobby-darkroom-item-open")
+    shell = darkroom.locator("#lobby-item-shell[open]")
+    panel = shell.locator("#lobby-item")
+    close = panel.locator("#lobby-item-close")
+    use = panel.locator("#lobby-item-use")
+    row = panel.locator('#lobby-item-rows button[data-item-id="3"]')
+    count = panel.locator("#lobby-item-count")
+    alert = stage.locator("#login-alert[open]")
+
+    def unchanged_scene():
+        expect(stage).to_have_attribute("data-screen", "darkroom")
+        expect(darkroom).to_have_attribute("data-draw-state", "idle")
+        expect(stock).to_have_text("1")
+        assert audio.evaluate("(node, original) => node === original && !node.paused", original_audio)
+        actual = portrait_sha(portrait)
+        assert actual == original_portrait, ("Darkroom portrait pixels changed", original_portrait, actual)
+
+    expect(energy).to_have_text("4/5")
+    unchanged_scene()
+    checkpoint = wire(page)
+    launcher.click()
+    expect(panel).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+    expect(panel).to_have_attribute("data-status", "ready")
+    expect(close).to_be_focused()
+    expect(launcher).to_have_attribute("aria-expanded", "true")
+    assert stage_box(stage, panel) == [498, 107, 208, 360], stage_box(stage, panel)
+    expect(use).to_be_hidden()
+    expect(row).to_have_attribute("data-inventory-id", str(physical))
+    expect(row).to_have_attribute("data-count", "2")
+    capture(stage, args.screens, "49-native-darkroom-item-open.png", animations="allow")
+
+    # The dialog owns pointer input even above a visible underlying draw button or Back.
+    for control in (darkroom.locator("#lobby-darkroom-bronze"), darkroom.locator("#lobby-darkroom-back")):
+        box = control.bounding_box()
+        assert box
+        page.mouse.click(box["x"] + 6, box["y"] + box["height"] / 2)
+        expect(panel).to_have_attribute("data-state", "open")
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
+    row.click()
+    expect(row).to_have_attribute("aria-pressed", "true")
+    expect(panel.locator("#lobby-item-name")).to_have_text("魔女秘藥")
+    expect(panel.locator("#lobby-item-caption")).to_have_text("完全恢復虛擬人物的行動力。")
+    expect(count).to_have_text("2")
+    expect(use).to_be_enabled()
+    use_box = stage_box(stage, use)
+    assert all(abs(actual - authored) < 0.1 for actual, authored in zip(use_box, (530, 437, 80, 24))), use_box
+    capture(stage, args.screens, "50-native-darkroom-item-selected.png", animations="allow")
+
+    use_trace = wire(page)
+    page.evaluate(f"{TRACE}.itemEnergy = true")
+    hold_reply(page, 18, 17, 10)
+    use.click()
+    await_held_reply(page)
+    command = packet(18, "i", physical)
+    expect(panel).to_have_attribute("data-use-state", "using")
+    expect(use).to_be_disabled()
+    expect(energy).to_have_text("4/5")
+    expect(count).to_have_text("2")
+    assert wire_since(page, use_trace) == {"sent": [command], "replies": []}
+    deliver_reply(page, (18, 28, 6))
+    await_held_reply(page)
+    receipt_ap = packet(17, "ii", 5, 0)
+    expect(energy).to_have_text("5/5")
+    expect(count).to_have_text("2")
+    expect(use).to_be_disabled()
+    expect(close).to_be_enabled()
+    expect(alert).to_have_count(0)
+    unchanged_scene()
+    held = wire_since(page, use_trace)
+    assert held == {"sent": [command], "replies": [receipt_ap]}, held
+    box = use.bounding_box()
+    assert box
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    assert wire_since(page, use_trace) == held
+    capture(stage, args.screens, "51-native-darkroom-item-ap-before-receipt.png", animations="allow")
+    deliver_reply(page)
+    expect(panel).to_have_attribute("data-use-state", "idle", timeout=TIMEOUT)
+    expect(row).to_have_attribute("data-inventory-id", str(remaining))
+    expect(row).to_have_attribute("data-count", "1")
+    expect(row).to_have_attribute("aria-pressed", "true")
+    expect(count).to_have_text("1")
+    expect(alert).to_have_count(0)
+    unchanged_scene()
+    settled = wire_since(page, use_trace)
+    assert settled == {"sent": [command], "replies": [receipt_ap, packet(28, "i", physical)]}, settled
+    page.evaluate(f"{TRACE}.itemEnergy = false")
+    expected_items = [(inventory, definition, 2 if inventory == physical else state) for inventory, definition, state in before["items"]]
+    after = read()
+    assert after == dict(before, items=expected_items) and active_ticket_ids(after) == tickets
+    assert avatar(args.database, player_id) == [profile[:5] + (5,) + profile[6:]]
+    assert query(args.database, "SELECT use_at IS NOT NULL FROM item_inventories WHERE id = ?", physical) == [(1,)]
+    frame = stage.bounding_box()
+    page.mouse.move(frame["x"] + 540, frame["y"] + 508)
+    capture(stage, args.screens, "52-native-darkroom-item-settled.png", animations="allow")
+    close.click()
+    expect(shell).to_have_count(0)
+    expect(launcher).to_be_focused()
+    expect(launcher).to_have_attribute("aria-expanded", "false")
+    unchanged_scene()
+    capture(stage, args.screens, "53-native-darkroom-item-closed.png", animations="allow")
+    close_hall(stage, "darkroom", darkroom)
+    assert wire_since(page, use_trace) == settled and read() == after
+    return {"held": held, "settled": settled, "consumed": physical, "remaining": remaining, "unchangedTickets": tickets}
+
+
+def check_darkroom_item_pending(page, stage, args, read):
+    before = read()
+    (ticket,) = active_ticket_ids(before)
+    potions = [inventory for inventory, item, state in before["items"] if item == 3 and state == 0]
+    assert len(potions) == 2
+    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    music(page, "darkroom", "bgm012.mp3")
+    audio = stage.locator('audio[data-bgm-scene="darkroom"]')
+    original_audio = audio.element_handle()
+    expect(darkroom.locator("#lobby-darkroom-energy")).to_have_text("4/5")
+    gold = darkroom.locator("#lobby-darkroom-gold")
+    launcher = darkroom.locator("#lobby-darkroom-item-open")
+    panel = darkroom.locator("#lobby-item-shell[open] #lobby-item")
+    row = panel.locator('#lobby-item-rows button[data-item-id="3"]')
+    stock = darkroom.locator("#lobby-darkroom-ticket-count")
+    checkpoint = wire(page)
+
+    hold_reply(page, 30, 34, 6)
+    gold.click()
+    await_held_reply(page)
+    expect(darkroom).to_have_attribute("data-draw-state", "awaiting-result")
+    expect(launcher).to_be_enabled()
+    expect(stock).to_have_text("1")
+    launcher.click()
+    expect(panel).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+    expect(panel.locator("#lobby-item-close")).to_be_focused()
+    row.click()
+    expect(row).to_be_focused()
+    expect(row).to_have_attribute("data-inventory-id", str(potions[0]))
+    expect(row).to_have_attribute("aria-pressed", "true")
+    held = wire_since(page, checkpoint)
+    assert held == {"sent": [packet(30, "b", 2)], "replies": []} and read() == before, held
+    capture(stage, args.screens, "54-native-darkroom-item-gold-held.png", animations="allow")
+
+    deliver_reply(page)
+    alert = stage.locator('#login-alert[data-kind="lobby-darkroom-ticket-shortage"]')
+    expect(alert.locator("#login-alert-ok")).to_be_focused(timeout=TIMEOUT)
+    expect(panel).to_have_attribute("data-state", "open")
+    check_alert(stage, "lobby-darkroom-ticket-shortage", "警告", "抽獎卷不足", args.screens,
+                "55-native-darkroom-item-gold-rejected.png")
+    expect(row).to_be_focused()
+    expect(row).to_have_attribute("aria-pressed", "true")
+    expect(darkroom).to_have_attribute("data-draw-state", "rejected")
+    expect(stock).to_have_text("1")
+    expect(panel.locator("#lobby-item-count")).to_have_text("2")
+    assert audio.evaluate("(node, original) => node === original && !node.paused", original_audio)
+    capture(stage, args.screens, "56-native-darkroom-item-gold-focus-restored.png", animations="allow")
+    panel.locator("#lobby-item-close").click()
+    expect(panel).to_have_count(0)
+    expect(launcher).to_be_focused()
+    close_hall(stage, "darkroom", darkroom)
+    settled = wire_since(page, checkpoint)
+    assert settled == {"sent": held["sent"], "replies": [packet(34, "i", 70)]} and read() == before, settled
+    return {"held": held, "settled": settled, "unchangedTicket": ticket, "unchangedPotions": potions}
 
 
 def drag(page, stage, card, x, y):
@@ -1055,6 +1343,8 @@ def check_mutations(page, args):
     starting_gems = 2000 if args.case in ("reorder-coin", "deck-reorder", "shop-coin", "equipped-character",
                                          "deck-equipped", "deck-monster-first", "shop-character", "slot-browse",
                                          "deck-slot-browse", "shop-character-focus", "slot-edit") else 1000
+    if args.case in ("clothes-potion", "shop-clothes", "darkroom-item", "darkroom-item-pending"):
+        starting_gems = 6000
     assert seeded["currency"] == [(starting_gems, 1)] and not seeded["draws"], "Use a fresh mutation fixture"
     assert not any(state == 1 for _, state in seeded["payments"]), "Use a fixture without an undelivered payment"
     origin = f"http://127.0.0.1:{args.port}"
@@ -1071,6 +1361,8 @@ def check_mutations(page, args):
         "deck-equipped": check_deck_equipped, "deck-monster-first": check_deck_monster_first, "shop-character": check_shop_character,
         "deck-slot-browse": check_deck_slot_browse, "shop-character-focus": check_shop_character_focus,
         "slot-edit": check_deck_slot_edit,
+        "shop-clothes": check_shop_clothes, "darkroom-item": check_darkroom_item,
+        "darkroom-item-pending": check_darkroom_item_pending,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -1078,6 +1370,7 @@ def check_mutations(page, args):
         "reorder-coin": ("deck-reorder", "shop-coin", "darkroom"),
         "equipped-character": ("deck-monster-first", "deck-equipped", "shop-character"),
         "slot-browse": ("deck-slot-browse", "shop-character-focus"),
+        "clothes-potion": ("shop-clothes", "darkroom-item-pending", "darkroom-item"),
     }
     cases = groups.get(args.case, (args.case,))
     evidence = {name: suites[name](page, stage, args, read) for name in cases}
@@ -1100,7 +1393,8 @@ def main():
                                           "shop-event", "darkroom-tiers", "darkroom-short", "deck-remove",
                                           "reorder-coin", "shop-coin", "deck-reorder", "equipped-character",
                                           "deck-equipped", "deck-monster-first", "shop-character", "slot-browse",
-                                          "deck-slot-browse", "shop-character-focus", "slot-edit"), default="all",
+                                          "deck-slot-browse", "shop-character-focus", "slot-edit", "clothes-potion",
+                                          "shop-clothes", "darkroom-item", "darkroom-item-pending"), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)

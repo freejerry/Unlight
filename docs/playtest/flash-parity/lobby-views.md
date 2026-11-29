@@ -76,8 +76,8 @@
 | 場景 | 已驗收 | 待接通與校正 | 畫面 |
 | --- | --- | --- | --- |
 | 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的三張牌換位、怪物首位警告，以及普通武器與事件卡的瀏覽、裝卸和重開。牌組草稿在 Back 儲存。 | 同卡反覆移動後的批次存檔順序、其他裝備類型的換位和裝卸、移除最後一張角色卡、成長及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [武器與事件卡分頁](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md) · [裝卸對照](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md) |
-| 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。已驗 Gems 道具、事件卡與普通角色卡，以及普通武器卡的混合幣種購買、數量確認、取消、入庫及餘額不足。 | 其餘卡片和外觀交易、EX 幣交易、試穿、付費商店、Premium 分頁及共用速查的操作。 | [新版人物卡確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/28-native-shop-character-confirm-two.png) · [新版武器確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-reorder-coin/22-native-shop-coin-confirm.png) |
-| 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。 | 購票和共用速查操作。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [新版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/15-native-darkroom-gold-complete.png) |
+| 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。已驗 Gems 道具、事件卡與普通角色卡、普通武器卡混合付款，以及衣裝圖集、選取、分頁與 Reset。 | 其餘卡片和外觀交易、EX 幣交易、付費商店、Premium 分頁及共用速查的操作。 | [新版人物卡確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/28-native-shop-character-confirm-two.png) · [衣裝對照](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-clothes-darkroom-item/README.md) |
+| 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。右側道具速查沿用原視窗。 | 購票、紀錄與好友速查、AP 懸停。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [道具速查對照](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-clothes-darkroom-item/README.md) |
 
 ### 牌組存檔、商店購買與銅抽
 
@@ -115,6 +115,11 @@
 - 武器與事件卡分頁只顯示牌組總成本。角色、怪物和其他角色卡分頁才顯示單張角色成本與修正。 [原版分頁切換](../../../app/client/src/view/scene/edit/DeckArea.as#L810)
 - 固定測例的 Flash 裝卸在 Back 依序送出兩筆武器與四筆事件卡 `CS6`。同編號武器依原版數字排序選到第二張實體卡。卸下事件 #17 時，卡冊原有事件 #9 依角色槽位重排，先寫回 #9，再寫入 #17。新版逐筆確認同一條 Lobby 連線的 `SC68` 和 Pong 才返回，重開核對實體及欄位。 [牌組寫入順序](../../../app/client/src/model/DeckEditor.as#L232) · [事件槽位](../../../app/client/src/model/EventCardDeck.as) · [原版數字排序](https://github.com/ruffle-rs/ruffle/blob/v0.8.0/core/src/avm2/globals/array.rs#L788) · [兩版原服畫面及封包](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md)
 - 明確 `SC11` 以繁中原文、原警告框和音效顯示。新版依回覆更新該張實體卡，並在部分拒絕時保留牌組畫面供玩家檢查。警告窗已做回覆重播驗收。 [原版警告入口](../../../app/client/src/controller/LobbyCtrl.as) · [新版警告](../../../source-login/login.js)
+
+### 商店衣裝與暗房道具速查
+
+- 商店衣裝使用原圖集的指定畫格。衣裝 #69 選取時顯示卡圖、說明、持有 0、預計 1，以及 6,000 Gems 到 1,000 Gems 的報價。右側角色保持原穿戴的 #42。切換外層分類保留選取，切換內層分頁清除。Reset 使用原圖的懸停效果，點擊保持衣裝、選取和錢包。衣裝扣款與入庫另有獨立 Ruby 證據，新版衣裝購買待接入。 [原版分頁](../../../app/client/src/view/ShopView.as#L360) · [原版衣裝詳情](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as#L148)
+- 暗房道具按鈕使用原圖及 `(712,576) 48×32` 點擊範圍。道具窗沿用入場、選取音、焦點與原版消耗。使用一瓶魔女秘藥時，`CS18` 對應同一實體，Ruby 的 `SC17` 將 AP 從 4/5 更新至 5/5，`SC28` 將藥水從兩瓶減至一瓶。關窗返回暗房並保持原票券、外觀及 BGM。抽獎等待期間用藥的回覆路徑以固定重播確認，分別核對藥水與票券實體。 [原版暗房角色](../../../app/client/src/view/LotView.as#L247) · [Ruby 道具使用](../../../app/server/src/controller/lobby_controller.rb#L172) · [兩版畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-clothes-darkroom-item/README.md)
 
 ## 序號、好友、紀錄
 

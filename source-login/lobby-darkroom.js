@@ -1,6 +1,8 @@
 import { mountAvatarLayer } from './avatar-layer.js';
+import { playBackClick } from './bgm.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
+import { mountLobbyItem } from './lobby-item.js';
 
 const art = new URL('./lobby-darkroom-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -314,11 +316,12 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
   let tickets;
   let drawing = false;
   let uncertain = false;
+  let quickItems;
   const tierButtons = [];
 
   function listen(node, name, handler) { node.addEventListener(name, handler, { signal: lifetime }); }
   listen(back, 'click', () => {
-    if (leaving || back.hidden || lifetime.aborted) return;
+    if (leaving || back.hidden || lifetime.aborted || quickItems?.isOpen()) return;
     leaving = true;
     onBack?.();
   });
@@ -364,6 +367,20 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
     if (lifetime.aborted) return false;
     try {
       const avatarArrival = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-darkroom' });
+      const itemEntry = avatar.querySelector('[data-symbol="item"]');
+      itemEntry.replaceChildren();
+      const itemArt = { x: 0, y: 0, width: 48, height: 32 };
+      const itemTrigger = artworkButton(itemEntry, 'item-open', '道具', {
+        hit: [0, 0, 48, 32],
+        up: { ...itemArt, url: new URL('./lobby-art/hover/item-up.png', import.meta.url).href },
+        over: { ...itemArt, url: new URL('./lobby-art/hover/item-over.png', import.meta.url).href },
+      });
+      quickItems = mountLobbyItem(view, {
+        session, trigger: itemTrigger, signal: lifetime,
+        canOpen: () => !leaving && !view.inert && view.dataset.state === 'ready',
+        onRowClick: playBackClick,
+        onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options),
+      });
       const request = fetch(new URL('index.json', art), {
         redirect: 'error', signal: AbortSignal.any([lifetime, AbortSignal.timeout(5000)]),
       }).then(response => {
@@ -382,7 +399,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
 
       async function draw(tier, button) {
         const tierId = drawTiers.get(tier.key);
-        if (leaving || lifetime.aborted) return;
+        if (leaving || lifetime.aborted || quickItems.isOpen()) return;
         if (tierId === undefined || !syncDrawControls()) {
           preview(tier);
           return;
@@ -421,7 +438,9 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
           view.dataset.drawState = 'complete';
         } else if (rejection?.kind === 'lobby-darkroom-rejected' && rejection.code === 70) {
           view.dataset.drawState = 'rejected';
-          onRejected?.(button, lifetime);
+          const focused = view.ownerDocument.activeElement;
+          const itemDialog = view.querySelector('#lobby-item-shell[open]');
+          onRejected?.(itemDialog?.contains(focused) ? focused : button, lifetime);
         } else if (receipt || rejection?.kind === 'lobby-darkroom-uncertain') {
           show();
           uncertain = true;
