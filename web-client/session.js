@@ -2427,6 +2427,10 @@ function observeQuestBattleReward(socket, { canPlay, knowsCard, applyClaim, publ
               || (offered?.genre === 1 && avatar.gems === null)) throw new SessionError('protocol');
           award = data;
           expected = QUEST_REWARD_FINAL_REPLY;
+          // SC38 reports saved physical cards. SC126 settles the result separately.
+          if (data.inventoryIds.length) {
+            applyClaim({ cards: data.inventoryIds.map((inventoryId) => ({ inventoryId, cardId: data.reward.id })) });
+          }
           break;
         }
         case QUEST_REWARD_FINAL_REPLY:
@@ -2434,7 +2438,7 @@ function observeQuestBattleReward(socket, { canPlay, knowsCard, applyClaim, publ
           // Original Reward#cancel after a lost guess leaves the duel's base payout untouched.
           if (decision?.won === false && (data.totalGems !== duel.totalGems || data.totalExp !== duel.totalExp
               || data.addPoint !== 0)) throw new SessionError('protocol');
-          applyClaim({ avatar, cards: [...cards.values(), ...award.inventoryIds.map((inventoryId) => ({ inventoryId, cardId: award.reward.id }))] });
+          applyClaim({ avatar, cards: [...cards.values()] });
           claim = Object.freeze({ ...data, inventoryIds: award.inventoryIds });
           phase = 'claimed';
           expected = null;
@@ -7018,6 +7022,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (grants.length) {
       initialData.deckCollection = Object.freeze({ ...deckCollection, binder: Object.freeze([...deckCollection.binder, ...grants]) });
     }
+    if (!receipt.avatar) return deltas;
     const nextLevel = receipt.avatar.level;
     const leveled = nextLevel !== null && nextLevel !== avatar.level;
     if (questScene?.energyOwned && (leveled || receipt.avatar.energy !== null)) ownQuestEnergy(questScene);

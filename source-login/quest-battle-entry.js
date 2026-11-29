@@ -1888,7 +1888,7 @@ function showMoveArrows(battle, assets, result, signal) {
 
 async function renderBattleHud(battle, sourceAvatar, {
   assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-  returnToMap, initialStage, passiveArt, readNextGrowth,
+  returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth,
 }) {
   const { hud } = assets;
   const standees = layer(battle, 'quest-battle-standees', 2);
@@ -2677,7 +2677,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     showTable('blank');
     duelResult = mountQuestDuelResult(battle, {
       outcome: duel, receipt, playerCardId: actors.player.cardId, signal, canReturn, onSound: onBattleSound, reward: latest.reward, loadCards, onAlert,
-      openingPortrait: stands?.[actors.player.cardId]?.opening, readNextGrowth,
+      openingPortrait: stands?.[actors.player.cardId]?.opening, readNextGrowth, subscribeNextGrowth,
       onReturn: () => !signal.aborted && isCurrent() && latest.outcome?.canReturn === true && returnToMap?.(),
       runRewardAction(action, rewardRound, inventoryId) {
         if (signal.aborted || !isCurrent()) return false;
@@ -3097,8 +3097,8 @@ async function renderBattleHud(battle, sourceAvatar, {
 }
 
 export async function mountQuestBattleEntry(view, board, {
-  encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, isCurrent, onEncounter, onBattleFinish,
-  onBattleSound, onAlert, returnToMap,
+  encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, subscribeNextGrowth,
+  isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap,
 }) {
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
   const { transition: timing } = assets;
@@ -3149,6 +3149,6 @@ export async function mountQuestBattleEntry(view, board, {
   if (signal.aborted || view.inert || !isCurrent()) return;
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-    returnToMap, initialStage, passiveArt, readNextGrowth,
+    returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth,
   });
 }

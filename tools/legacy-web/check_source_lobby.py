@@ -6109,7 +6109,10 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
 
     character_prize = kept == [3, 23, 1]
     if character_prize:
+        expect(bonus.locator("#quest-battle-bonus-get")).to_be_enabled(timeout=TIMEOUT)
         next_samples["shown-before-claim"] = character_next("current", dark)
+        current_prize = bonus.locator('.quest-battle-bonus-card[data-zone="current"][data-id="23"] canvas')
+        original_face = current_prize.element_handle()
         capture(stage, directory, "09a-r5-next-before-claim.png", animations="allow")
     if choice == "terminal-exit":
         assert not verdict[2] and kept == []
@@ -6134,7 +6137,16 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
         assert seen == [[38, 10, [], []]]
         expect(drawer).to_be_visible()
     if character_prize:
-        next_samples["while-claim-confirmation-held"] = character_next("current", dark)
+        (grant,) = seen
+        (physical,) = grant[2]
+        assert grant[3] == kept
+        assert bonus_profile(database, player_id)["cards"] == before["cards"] | {(physical, 23)}
+        next_samples["between-sc38-and-sc126"] = character_next("current", (229, 0, 0))
+        next_samples["matching-thumbnail-between-replies"] = character_next("next", (229, 0, 0))
+        assert current_prize.evaluate("(face, original) => face === original", original_face)
+        expect(bonus).to_have_attribute("data-state", "claiming")
+        expect(bonus.locator("#quest-battle-bonus-claim")).to_be_hidden()
+        expect(result_ok).to_be_hidden()
     if checkpoints is not None:
         checkpoints["claimPending"] = reward_checkpoint(read_movement_trace(page))
     capture(stage, directory, f"10-claim-while-source-sc{held_code}-held.png", animations="allow")
@@ -6165,6 +6177,8 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
             expect(awards.locator('[data-award="gemsCardPower"]')).to_have_attribute("data-value", str(kept[2]))
     if character_prize:
         next_samples["claimed-physical-copy"] = character_next("claimed", (229, 0, 0))
+        assert card.locator("canvas").evaluate("(face, original) => face === original", original_face)
+        assert added["cards"] == [(physical, 23)]
     if terminal:
         assert added == {"cards": [], "items": [], "slotCards": []}
         assert result == ([126, 25, [1, 0, 260], 5, 6, 3] if direct else [126, 18, [], 2, 6, 0]), result

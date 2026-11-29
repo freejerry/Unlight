@@ -848,7 +848,7 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 在隔離 Ruby 使用 `quest-next-fixture.rb`，以 `check_source_battle.py --case next-progress` 從任務牌組經過入場動畫進入第一回合。Q20380 的第一格含同角色對手，測例核對我方 #1、候補 #21、翻面和對手 #1 的進度顯示。 [任務種子](../../../tools/legacy-server/quest-next-fixture.rb) · [原版操作與封包](/workspace/shared/unlight-web-port/flash-parity/next-progress-scenes/original-battle/wire.json)
 
-商店 #11 的瀏覽器測例會讀取 780×680 舞台的四分之一尺寸縮圖，核對買入兩張前後的像素。Q568 以古魯瓦爾多 R5 跑 `--quest-high-low high` 時，額外核對角色 #23 的候補、猜中、暫緩 `SC126`、確認入冊四個階段。 [商店取樣](/workspace/shared/unlight-web-port/flash-parity/next-progress-rewards-shop/shop/quarter-stage-samples.json) · [領取封包](/workspace/shared/unlight-web-port/flash-parity/next-progress-rewards-shop/high-low-native/quest-high-low-wire.json)
+商店 #11 的瀏覽器測例會讀取 780×680 舞台的四分之一尺寸縮圖，核對買入兩張前後的像素。Q568 以古魯瓦爾多 R5 跑 `--quest-high-low high` 時，猜中後核對 `0/6`，送出領取後暫緩真 `SC126` 並放行 `SC38`。核對中央和候補原卡面都顯示 `1/6`，SQLite 只新增一張實體，結算控制維持隱藏。放行 `SC126` 後再核對領取結果及同一張卡。 [商店取樣](/workspace/shared/unlight-web-port/flash-parity/next-progress-rewards-shop/shop/quarter-stage-samples.json) · [兩版暫緩回覆的封包與畫面](/workspace/shared/unlight-web-port/flash-parity/next-progress-sc38/README.md)
 
 ## 待驗收
 

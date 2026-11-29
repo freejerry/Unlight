@@ -370,7 +370,9 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
   return { update, close: options => setOpen(false, options), toggle: () => setOpen(!open), get open() { return open; } };
 }
 
-export function mountQuestBattleBonus(parent, { assets, reward, runAction, loadCards, readNextGrowth, signal, onSound, onClaim, onAlert }) {
+export function mountQuestBattleBonus(parent, {
+  assets, reward, runAction, loadCards, readNextGrowth, subscribeNextGrowth, signal, onSound, onClaim, onAlert,
+}) {
   const frame = assets?.bonus ?? {};
   const board = append(parent, 'section');
   board.id = 'quest-battle-bonus';
@@ -587,8 +589,6 @@ export function mountQuestBattleBonus(parent, { assets, reward, runAction, loadC
       genre: String(claim.reward.genre), id: String(claim.reward.id), amount: String(claim.reward.amount),
     });
     claimOutput.value = claim.reward ? cardName(claim.reward) : '未獲得額外獎勵';
-    // The confirmed claim updates ownership before this result, including reused reward faces.
-    for (const card of [current, ...upcoming, ...discarded]) card?.paintFace?.(card.pose?.[2]);
     if (!claim.reward) board.dataset.claimTransition = 'rank';
     await motion(rank, [{ opacity: 1 }, { opacity: 0 }], 200 / resultSpeed, signal);
     rank.hidden = true;
@@ -734,6 +734,11 @@ export function mountQuestBattleBonus(parent, { assets, reward, runAction, loadC
     }
   }
 
+  subscribeNextGrowth?.(() => {
+    for (const card of [current, ...upcoming, ...discarded]) {
+      if (card?.pose && card.node.parentNode === cards) card.paintFace?.(card.pose[2]);
+    }
+  }, { signal });
   board.focus({ preventScroll: true });
   advance();
   return {

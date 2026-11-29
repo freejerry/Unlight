@@ -197,7 +197,8 @@ async function portraitLayer(playerCardId, signal, openingPortrait) {
 
 /** Show the original Quest battle awards and any confirmed bonus before returning to the map. */
 export function mountQuestDuelResult(battle, {
-  outcome, playerCardId, openingPortrait, signal, canReturn = false, receipt, onReturn, onSound, reward, runRewardAction, loadCards, readNextGrowth, onAlert,
+  outcome, playerCardId, openingPortrait, signal, canReturn = false, receipt, onReturn, onSound, reward, runRewardAction,
+  loadCards, readNextGrowth, subscribeNextGrowth, onAlert,
 }) {
   const controller = new AbortController();
   const visual = controller.signal;
@@ -347,7 +348,8 @@ export function mountQuestDuelResult(battle, {
       if (visual.aborted) return;
       button.hidden = destination.hidden = true;
       bonus = mountQuestBattleBonus(overlay, {
-        assets, reward, runAction: runRewardAction, loadCards, readNextGrowth, signal: visual, onSound: sound, onClaim: showClaim, onAlert,
+        assets, reward, runAction: runRewardAction, loadCards, readNextGrowth, subscribeNextGrowth,
+        signal: visual, onSound: sound, onClaim: showClaim, onAlert,
       });
       return;
     }

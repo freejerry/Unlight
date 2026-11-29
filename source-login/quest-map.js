@@ -480,8 +480,8 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
 }
 
 function setupQuestDetails(view, {
-  scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, onAlert, onEncounter, onBattleFinish,
-  onBattleReturn, onBattleSound,
+  scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, subscribeNextGrowth,
+  onAlert, onEncounter, onBattleFinish, onBattleReturn, onBattleSound,
 }) {
   const get = selector => view.querySelector(selector);
   const detail = get('#quest-map-detail');
@@ -755,7 +755,7 @@ function setupQuestDetails(view, {
         const settlementArt = loadResultAssets();
         void mountQuestBattleEntry(view, board, {
           encounter, landSlot: ownAdventure.slot, layers, assets: battleAssets, signal: battleSignal, scene, loadCards,
-          resultPortraits: readResultPortraits(), readNextGrowth,
+          resultPortraits: readResultPortraits(), readNextGrowth, subscribeNextGrowth,
           isCurrent: () => current().adventure?.encounter === encounter && current().adventure.state === 'encounter',
           onEncounter: stage => onEncounter?.({
             stage, isBoss: land.eventNo === bossLandEvent,
@@ -1380,9 +1380,19 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const readNextGrowth = card => readCharacterNextGrowth(session.initialData, card);
   const details = setupQuestDetails(view, {
     scene, signal, definitions, loadDefinitions, loadCards, current: () => latest,
-    readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, onAlert, onEncounter,
+    readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, subscribeNextGrowth, onAlert, onEncounter,
     onBattleFinish, onBattleReturn, onBattleSound,
   });
+
+  function subscribeNextGrowth(listener, options) {
+    let { deckCollection, deckChoices } = session.initialData ?? {};
+    session.subscribeAvatar?.(() => {
+      const profile = session.initialData;
+      if (deckCollection === profile?.deckCollection && deckChoices === profile?.deckChoices) return;
+      ({ deckCollection, deckChoices } = profile ?? {});
+      listener();
+    }, options);
+  }
 
   const updateTimers = () => {
     let running = false;
