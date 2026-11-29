@@ -101,7 +101,7 @@
 
 ## 待覆蓋的分支
 
-- 第 18 回合與擲骰以外的變身時點、`SC115` 被動狀態標籤，以及 Q973 正式三格完整流程仍待覆蓋。 [創造主的觸發條件](../../../app/server/src/model/chara_card.rb#L1060) · [原版被動狀態標籤](../../../app/client/src/view/scene/game/PassiveSkillScene.as#L270)
+- 第 18 回合與擲骰以外的變身時點、`SC115` 被動狀態標籤、Q973 正式三格完整流程和 Flash 變身後重新展開及翻面仍待覆蓋。 [創造主的觸發條件](../../../app/server/src/model/chara_card.rb#L1060) · [原版被動狀態標籤](../../../app/client/src/view/scene/game/PassiveSkillScene.as#L270)
 
 - `SC109` 已覆蓋 Q82 的雙卡主動換角及回場後保留借技。仍待借技期間死亡換角、真人兩方換角、實際使用借來的技能及原版 Flash 的第三回合還原畫面。 [原版技能替換](../../../app/client/src/model/Duel.as#L675) · [格雷高爾規則](../../../app/server/src/model/chara_card.rb#L21773)
 - `SC120` 已接進玩家先鋒卡背。敵方卡背與多人換角後的完整呈現、以及「茨林」對有攻擊力的敵人反傷仍待實戰覆蓋。 [原版反傷規則](../../../app/server/src/model/chara_card.rb#L4536) · [原版卡背更新](../../../app/client/src/view/scene/game/DuelCharaCards.as#L382)

@@ -76,8 +76,9 @@ FEATS = {
 }
 PASSIVES = {
     "creator": {
-        "ids": [7], "name": "創造主", "file": "public/image/cutinmon099_00_psv00.swf",
-        "sha256": "c252310000f234b00f4eba4eff2046d2f84dc97709ab9475714f24ac1e23d8fc",
+        # The Traditional Chinese original gateway serves the _ch sibling for the catalog's base URL.
+        "ids": [7], "name": "創造主", "file": "public/image/cutinmon099_00_psv00_ch.swf",
+        "sha256": "9c03f9bc043c13c456aed266802e6238bcb2e84bba5e9070abce01af89542c89",
         "frames": 235, "sourceSprite": 20, "childStops": {}, "depth": 26,
         "framesPerSecond": 24 * 1.7,
     },

@@ -178,6 +178,8 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case event-heal \
 
 將新版測試包解到前綴為 `/tmp/unlight-source-battle-q973-transform-projected.` 的新目錄，建立 `allow-browser` 後執行 `python3 -Bu battle.py`。該腳本使用 `--case q973-transform --plan stock-plan.json`。驗收分別暫緩真正的 `SC112` 與 `SC111`，接著放行完整的次回合封包組。核對舊角色降至 0 HP、左上同欄卡籤更新、創造主、玩家人偶淡出、王座 16、`bgm000.mp3` 延續，並檢查換景完成後才開放次回合 Move。 [戰鬥測例](../../../tools/legacy-web/check_source_battle.py#L3847)
 
+繁中 Flash 測試包解到前綴為 `/tmp/unlight-original-q973-transform-projected.` 的新目錄，使用 `allow-browser` 和 `python3 -Bu run.py`。種子 3 的發牌和實際滑鼠出牌在首回合觸發變身。新版測例另外核對所載入的繁中來源雜湊及特寫第 29 幀的字幕，Flash 實拍保存為對照。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/original-flash-fixture.tar.gz) · [兩版繁中特寫](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/creator-tcn-original-and-native.png)
+
 ### 重跑首回合第一組攻防
 
 同一組 `--quest-start-user` 指令會從移動結果繼續。由當次 Ruby 的 `SC51` 和 `SC53` 選擇出牌權。依序放牌、收牌、再次放牌及按 OK，核對物理牌 ID、桌面與手牌索引。保留實際 `SC55` 並暫緩後續 `SC56`，檢查牌已揭露、生命值仍維持原數值。放行後核對實際兩組骰面、原始 WebGL 擲骰、命中聲、傷害和生命值。確認下一個階段的權威回覆已到達，首組操作只送一次。[實機腳本](../../../tools/legacy-web/check_source_lobby.py)

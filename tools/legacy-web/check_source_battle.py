@@ -5,6 +5,7 @@ import base64
 import json
 import re
 from collections import deque
+from hashlib import sha256
 from io import BytesIO
 from itertools import groupby
 from pathlib import Path
@@ -3845,6 +3846,17 @@ def check_q817_terminal(page, stage, battle, directory, database, avatar_id, que
 
 
 def check_q973_transform(page, stage, battle, directory, source):
+    creator_art = '/source-login/quest-feat-art/'
+    manifest_reply = page.request.get(urljoin(page.url, creator_art + 'index.json'))
+    assert manifest_reply.ok
+    manifest = manifest_reply.json()
+    creator = manifest['passives']['7']
+    original_creator = ('public/image/cutinmon099_00_psv00_ch.swf', '9c03f9bc043c13c456aed266802e6238bcb2e84bba5e9070abce01af89542c89')
+    assert (creator['source'], creator['sourceSha256']) == original_creator, creator['source']
+    assert creator['framesPerSecond'] == 40.8
+    caption_frames = {frame['file']: frame for frame in creator['frames'][28:74] if frame}
+    assert 'creator-29.png' in caption_frames, caption_frames
+
     old_id, new_id = 20020, 20011
     assert (source['slot'], source['landId'], source['stage'], source['priorProgress']) == (7, 20253, 15, 18), source
     assert source['constructor']['appliedEnemyDamage'] == [39, 0, 0] and source['hp'][1] == [1], source
@@ -3934,15 +3946,49 @@ def check_q973_transform(page, stage, battle, directory, source):
             # The real turn-open frames stay consecutive. Holding them through the cinematic would trip the wire watchdog.
             release_battle_frames(page)
 
-        clip = page.wait_for_function("""() => {
+        def sample_creator(files=None):
+            return page.wait_for_function("""files => {
           const board = document.getElementById('quest-map-battle');
           const img = board.querySelector('.quest-battle-feat[data-activated-passive-id="7"][data-side="opponent"] img');
-          return board.dataset.transformCutIn === 'shown' && img && !img.hidden && img.complete && img.naturalWidth
-            && {file: img.src.split('/').at(-1), width: img.naturalWidth, height: img.naturalHeight,
+          const file = img?.src.split('/').at(-1);
+          return board.dataset.transformCutIn === 'shown' && img?.getClientRects().length && !img.hidden
+            && img.complete && img.naturalWidth && (!files || files.includes(file))
+            && {file, width: img.naturalWidth, height: img.naturalHeight,
                 phase: board.dataset.phase, turn: board.dataset.turn, at: performance.now()};
-        }""", timeout=10000).json_value()
+        }""", arg=files, timeout=10000).json_value()
+
+        clip = sample_creator()
         assert clip['turn'] == '2' and clip['phase'] != 'move', clip
-        record['creatorCinematic'] = {'frame': clip, 'image': snapshot(page, stage, directory, '08-q973-creator-passive-seven')}
+        caption = sample_creator(list(caption_frames))
+        assert caption['turn'] == '2' and caption['phase'] != 'move' and caption['at'] > clip['at'], (clip, caption)
+        presentation = snapshot(page, stage, directory, '08-q973-creator-tcn-dialogue')
+        published = page.request.get(urljoin(page.url, creator_art + caption['file']))
+        provenance = manifest['provenance'][caption['file']]
+        assert published.ok and (provenance['source'], provenance['sourceSha256']) == original_creator, provenance
+        artwork = published.body()
+        assert sha256(artwork).hexdigest() == provenance['sha256'], provenance
+
+        # Compare bright subtitle strokes in both rows with the localized source image as played on the foe's side.
+        from PIL import Image
+
+        frame = caption_frames[caption['file']]
+        left = manifest['otherMirrorX'] - frame['x'] - frame['width']
+        top = frame['y']
+        with Image.open(BytesIO(artwork)) as asset, Image.open(directory / (presentation['frame'] + '.png')) as screenshot:
+            mirrored = asset.convert('RGBA').transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            screen = screenshot.convert('RGB')
+            visible_caption = []
+            for start_y, end_y in ((344, 365), (366, 385)):
+                source_ink = mirrored.crop((218 - left, start_y - top, 698 - left, end_y - top)).get_flattened_data()
+                shown_ink = screen.crop((218, start_y, 698, end_y)).get_flattened_data()
+                mask = [min(r, g, b) >= 220 and alpha >= 220 for r, g, b, alpha in source_ink]
+                count = sum(mask)
+                matched = sum(expected and min(pixel) >= 210 for expected, pixel in zip(mask, shown_ink, strict=True))
+                assert count >= 150 and matched / count >= 0.85, (caption, start_y, count, matched)
+                visible_caption.append({'source': count, 'visible': matched})
+        record['creatorCinematic'] = {'frame': clip, 'caption': caption, 'image': presentation,
+                                      'source': creator['source'], 'sourceSha256': creator['sourceSha256'],
+                                      'captionPixels': visible_caption}
         expect(battle).to_have_attribute('data-transform-stage', 'settled', timeout=15000)
         expect(battle).to_have_attribute('data-transform-presentation', 'settled')
         expect(battle).to_have_attribute('data-stage', '16')
