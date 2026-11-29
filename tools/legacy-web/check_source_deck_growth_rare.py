@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Evarist's rare and Episode growth against isolated original Ruby."""
+"""Verify character growth and NEXT progress against isolated original Ruby."""
 
 import argparse
 import hashlib
@@ -23,6 +23,23 @@ RARE_CHAIN = (
     (8, 9, ((8, 1), (4, 10), (10007, 10), (10008, 10), (10009, 20)), (9, 10012)),
     (5, 10, ((9, 1), (5, 10), (10012, 3), (10009, 15), (10010, 30)), (10,)),
 )
+
+FACE = "canvas.lobby-deck-card-face:not([hidden])"
+GROWTH_SOURCE = f"#lobby-deck-growth > .lobby-deck-growth-card {FACE}"
+RED = (229, 0, 0)
+MUTED_RED = (102, 76, 76)
+
+
+def face_samples(page, selector, points, expected=None, tolerance=1):
+    return page.wait_for_function("""({selector, points, expected, tolerance}) => {
+      const canvas = document.querySelector(selector);
+      if (!canvas || canvas.width !== 168 || canvas.height !== 240) return false;
+      const ctx = canvas.getContext('2d');
+      const pixels = points.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3));
+      return (!expected || pixels.every((color, i) => color.every((value, channel) =>
+        Math.abs(value - expected[i][channel]) <= tolerance))) && pixels;
+    }""", arg={"selector": selector, "points": points, "expected": expected, "tolerance": tolerance},
+                                  timeout=TIMEOUT).json_value()
 
 
 def check_first_growth(page, args):
@@ -79,6 +96,7 @@ def check_first_growth(page, args):
     unlock = growth.locator("#lobby-deck-growth-unlock")
     quantity = growth.locator("#lobby-deck-growth-quantity")
     result = deck.locator("#lobby-deck-growth-result")
+    next_samples = {}
 
     def click(x, y):
         page.mouse.click(frame["x"] + x, frame["y"] + y)
@@ -104,6 +122,10 @@ def check_first_growth(page, args):
             candidate = growth.locator(f'button[data-growth-target-id="{card_id}"]')
             assert stage_box(stage, candidate) == [x, 158, 91.5, 128.5]
             check_face(candidate)
+        next_samples[f"source-{label}"] = face_samples(page, GROWTH_SOURCE, [(70, 36), (130, 36)],
+                                                       [RED, RED if counts[1] else MUTED_RED])
+        next_samples[f"zero-owned-target-{label}"] = face_samples(page, f'[data-growth-target-id="2"] {FACE}',
+                                                                  [(65, 36), (150, 36)], [MUTED_RED, MUTED_RED])
         shot(f"tree-{label}")
         click(495 if episode else 287, 220)
         expect(target).to_have_attribute("aria-pressed", "true")
@@ -123,6 +145,10 @@ def check_first_growth(page, args):
             expect(needed).to_have_css("color", "rgb(255, 255, 255)" if enough else "rgb(255, 0, 0)")
             assert stage_box(stage, group.locator(".lobby-deck-growth-card")) == [422 - 100 * index, 407, 84, 120]
             check_face(group)
+        # RequirementsView renders the candidate's ingredients as foe faces.
+        material = face_samples(page, f'[data-growth-material-id="1"] {FACE}', [(70, 36), (130, 36)])
+        assert all(tuple(pixel) not in (RED, MUTED_RED) for pixel in material), material
+        next_samples[f"material-without-next-{label}"] = material
         for arrow in ("increase", "decrease"):
             expect(growth.locator(f"#lobby-deck-growth-{arrow}")).to_be_hidden()
         if all(counts[card_id] >= required for card_id, required in recipe.items()):
@@ -179,6 +205,7 @@ def check_first_growth(page, args):
         expected = {row for row in before["cards"] if row[1] not in spent} | {("Binder", result_id, target_id, 0)}
         assert set(after["cards"]) == expected and active in after["cards"]
         assert after == dict(before, cards=after["cards"])
+        next_samples["held-reply"] = face_samples(page, GROWTH_SOURCE, [(70, 36), (130, 36)], [RED, RED])
         shot("holding-real-episode-receipt" if episode else "holding-real-r1-receipt")
         deliver_reply(page)
         expect(growth).to_have_attribute("data-state", "result", timeout=TIMEOUT)
@@ -186,11 +213,20 @@ def check_first_growth(page, args):
         expect(result).to_have_attribute("data-inventory-id", str(result_id))
         expect(result).to_have_attribute("data-quantity", "1")
         expect(result).to_have_attribute("data-outcome", "confirmed")
+        next_samples["after-reply"] = face_samples(page, GROWTH_SOURCE, [(70, 36), (130, 36)], [RED, MUTED_RED])
         shot("result-entered")
         check_face(result)
         expect(result).to_have_attribute("data-animation", "settled", timeout=TIMEOUT)
         page.wait_for_function("() => window.qaGrowthChain.playing === 1", timeout=TIMEOUT)
         assert page.evaluate("window.qaGrowthChain.requested") == 1
+        if episode:
+            next_samples["episode-without-next"] = face_samples(page, f'#lobby-deck-growth-result {FACE}',
+                                                                [(70, 36), (130, 36)], [(88, 87, 81), (79, 77, 71)],
+                                                                tolerance=4)
+        else:
+            next_samples["r1-five-materials"] = face_samples(page, f'#lobby-deck-growth-result {FACE}',
+                                                             [(x, 36) for x in (55, 60, 90, 118, 153)],
+                                                             [RED, (76, 102, 76), (76, 0, 102), MUTED_RED, (76, 102, 76)])
         shot("result-settled")
         click(288, 607)
         expect(growth).to_be_hidden(timeout=TIMEOUT)
@@ -220,6 +256,7 @@ def check_first_growth(page, args):
     assert face_paths <= received_art.keys(), (face_paths - received_art.keys(), sorted(received_art))
     if args.screens:
         evidence["art"] = {path: hashlib.sha256(response.body()).hexdigest() for path, response in sorted(received_art.items())}
+        evidence["nextSamples"] = next_samples
         (args.screens / f"native-{label_prefix}-proof.json").write_text(
             json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -566,6 +603,78 @@ def check_chaos_conversion(page, args):
                                                              encoding="utf-8")
 
 
+def check_next_matrix(page, args):
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    assert flags == 0 and profile[5:7] == (5, 5)
+    before = snapshot(args, profile[0], player_id)
+    equipped = [row for row in before["cards"] if row[0] != "Binder"]
+    assert [(name, card_id, position) for name, _, card_id, position in equipped] == [
+        ("Deck 1", 2, 0), ("Deck 2", 2, 0), ("Deck 3", 5, 0),
+    ]
+    assert len({row[1] for row in equipped}) == 3
+    assert not any(row[0] == "Binder" and row[2] in (2, 3, 5) for row in before["cards"])
+    trace = observe_growth_wire(page)
+    stage, sockets, errors = open_quest_fixture(
+        page, f"http://127.0.0.1:{args.port}", player_id, args.user,
+        args.password_file.read_text().rstrip("\r\n"), startup_records=True,
+    )
+    peers = tuple(sockets)
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    track_library_session_key(args.database, player_id, trace)
+    frame = stage.bounding_box()
+    assert frame and (frame["width"], frame["height"]) == (780, 680)
+    growth = deck.locator("#lobby-deck-growth")
+    preview = f"#lobby-deck-preview {FACE}"
+    normal_points = [(70, 36), (130, 36)]
+
+    def click(x, y):
+        page.mouse.click(frame["x"] + x, frame["y"] + y)
+
+    def shot(label):
+        page.mouse.move(frame["x"] + 550, frame["y"] + 640)
+        capture(stage, args.screens, f"native-next-matrix-{label}.png", animations="allow")
+
+    copies = deck.locator('#lobby-deck-binder button[data-card-id="2"] .lobby-deck-card-copies')
+    expect(copies).to_have_text("0/2")
+    click(214, 521)
+    expect(deck.locator("#lobby-deck-card-id")).to_have_text("2")
+    next_samples = {"all-decks-2-of-4": face_samples(page, preview, normal_points, [RED, MUTED_RED])}
+    shot("two-decks-no-binder")
+    click(664, 308)
+    expect(growth).to_have_attribute("data-state", "browse", timeout=TIMEOUT)
+    next_samples["growth-source-2-of-4"] = face_samples(page, GROWTH_SOURCE, normal_points, [RED, MUTED_RED])
+    unopened_target = growth.locator('button[data-growth-target-id="3"]')
+    unopened_target.click()
+    expect(growth.locator("#lobby-deck-growth-unlock")).to_be_hidden()
+    expect(growth.locator('[data-growth-material-id="2"]')).to_have_attribute("data-owned-count", "0")
+    shot("progress-is-not-binder-affordability")
+    click(736, 16)
+    expect(growth).to_be_hidden(timeout=TIMEOUT)
+
+    for index in (2, 3):
+        click(48, 644)
+        expect(deck).to_have_attribute("data-deck-index", str(index), timeout=TIMEOUT)
+        deck.locator("#lobby-deck-party").evaluate(
+            "party => Promise.allSettled(party.getAnimations({subtree:true}).map(animation => animation.finished))"
+        )
+        click(214, 521)
+        expect(deck.locator("#lobby-deck-card-id")).to_have_text(str(equipped[index - 1][2]))
+        if index == 2:
+            next_samples["same-total-from-deck-2"] = face_samples(page, preview, normal_points, [RED, MUTED_RED])
+        else:
+            next_samples["lv5-without-next"] = face_samples(page, preview, normal_points,
+                                                            [(86, 85, 79), (77, 75, 69)], tolerance=4)
+    shot("terminal-lv5")
+    close_hall(stage, "deck", deck)
+    assert snapshot(args, profile[0], player_id) == before and not trace["sent"] and not trace["replies"]
+    assert len(peers) == 4 and tuple(sockets) == peers and not any(peer.is_closed() for peer in peers) and not errors
+    if args.screens:
+        proof = {"stage": [780, 680], "equipped": equipped, "binderLv2Copies": 0, "nextSamples": next_samples,
+                 "storageUnchanged": True, "wire": trace["sent"]}
+        (args.screens / "native-next-matrix-proof.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -575,7 +684,7 @@ def main():
     parser.add_argument("--screens", type=Path)
     cases = {"rare-first": check_first_growth, "rare-first-short": check_first_growth, "rare-chain": check_rare_chain,
              "chaos-conversion": check_chaos_conversion, "episode-first": check_first_growth,
-             "episode-first-short": check_first_growth}
+             "episode-first-short": check_first_growth, "next-matrix": check_next_matrix}
     parser.add_argument("--case", choices=tuple(cases), default="rare-first")
     args = parser.parse_args()
     if args.screens:

@@ -327,6 +327,8 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   let category = 'character';
   let page = 0;
   let selection;
+  let nextGrowthStock;
+  const nextGrowthFaces = new WeakMap();
   let order = 'id';
   const slotOrders = new Map();
   const binderPages = new Map();
@@ -458,18 +460,53 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     return button;
   }
 
-  function cardFace(parent, row) {
+  function ownedNextGrowthStock() {
+    const profile = session?.initialData;
+    const { deckCollection, deckChoices } = profile ?? {};
+    if (!nextGrowthStock || nextGrowthStock.deckCollection !== deckCollection || nextGrowthStock.deckChoices !== deckChoices) {
+      // Original growth counts include all owned copies. Drafts only move those copies.
+      const groups = deckChoices?.length && Array.isArray(deckCollection?.binder) ? projectLobbyDeckInventory(profile)?.groups : null;
+      const totals = groups && new Map(groups.map(group => [group.cardId, group.total]));
+      nextGrowthStock = { deckCollection, deckChoices, totals };
+    }
+    return nextGrowthStock;
+  }
+
+  function nextGrowthFor(card) {
+    const { nextCardId } = card;
+    if (!Number.isSafeInteger(nextCardId) || nextCardId <= 0) return;
+    const requirements = card.growth?.upgrades?.find(recipe => recipe.cardId === nextCardId)?.requirements;
+    if (!requirements?.length) return;
+    const { totals } = ownedNextGrowthStock();
+    if (totals) return requirements.map(({ cardId, count }) => ({ count, owned: totals.get(cardId) ?? 0 }));
+  }
+
+  function refreshNextGrowth() {
+    const previous = nextGrowthStock;
+    if (signal.aborted || previous === ownedNextGrowthStock()) return;
+    for (const face of view.querySelectorAll('canvas.lobby-deck-card-face')) nextGrowthFaces.get(face)?.();
+  }
+
+  function cardFace(parent, row, { showNextGrowth = true, nextGrowthScale, signal: faceSignal = signal } = {}) {
     const fallback = element(parent, 'span', 'lobby-deck-card-fallback');
     fallback.textContent = cardLabel(row);
     if (!row.card) return;
     const face = element(parent, 'canvas', 'lobby-deck-card-face');
     face.hidden = true;
     face.setAttribute('aria-hidden', 'true');
-    void renderCharacterCard(face, row.card, { signal }).then(drawn => {
-      if (signal.aborted || !drawn) return;
-      face.hidden = false;
-      fallback.hidden = true;
-    }).catch(() => {});
+    function paint() {
+      if (faceSignal.aborted) return;
+      const nextGrowth = showNextGrowth ? nextGrowthFor(row.card) : undefined;
+      void renderCharacterCard(face, row.card, {
+        signal: faceSignal, nextGrowth, nextGrowthScale: nextGrowth ? nextGrowthScale : undefined,
+      }).then(drawn => {
+        if (faceSignal.aborted || !drawn) return;
+        face.hidden = false;
+        fallback.hidden = true;
+      }).catch(() => {});
+    }
+    if (showNextGrowth && row.card.nextCardId > 0) nextGrowthFaces.set(face, paint);
+    paint();
   }
 
   function cardTile(parent, row, x, y, copies, submit, dropZone = isLobbyDeckDrop) {
@@ -1234,6 +1271,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     }).catch(() => {});
   }
 
+  session?.subscribeAvatar?.(refreshNextGrowth, { signal });
   const ready = (async () => {
     try {
       const equippedEvents = (projection?.slots ?? []).filter(row => row.deckIndex > 0 && row.kind === 2).map(row => row.cardId);

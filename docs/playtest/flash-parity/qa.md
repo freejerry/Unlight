@@ -838,6 +838,10 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 以全新 `episode-first` 種子執行 `check_source_deck_growth_rare.py --case episode-first`。從普通 Lv1 的成長樹選第三張 E 卡，先按 Back 核對零寫入，再選一次並暫緩真 `SC14`。放行後核對順序、五組共 50 張實體材料、解鎖音及角色卡冊。另以 `episode-first-short` 種子及檢查模式核對死亡碎片 4／5 時的紅字和零寫入。 [固定帳號](../../../tools/legacy-server/lobby-deck-growth-fixture.rb) · [兩版實拍、雪莉原服及讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-episode/README.md)
 
+### 重跑牌組卡面 NEXT
+
+用 `episode-first` 與 `rare-first` 測例核對回覆前後的 `NEXT` 顏色、R1 五組材料及成長素材不繪製進度。另用 `next-matrix` 種子和 `--case next-matrix` 進入牌組，查看分放在兩副牌組的兩張 Lv2。兩副牌組的 Lv2 都顯示 `2/4`，卡冊仍為 `0/2`，普通 Lv5 保持無下一階進度。從大廳進出過程核對原服存檔及零交換。 [測試腳本](../../../tools/legacy-web/check_source_deck_growth_rare.py) · [原版與新版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

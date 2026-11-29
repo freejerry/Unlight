@@ -8,8 +8,17 @@ const images = new Map();
 const pending = new WeakMap();
 const cardFrames = { 2: 7, 3: 8, 4: 9, 5: 9, 9: 9, 10: 9 };
 const starX = [56, 45, 34, 23, 12, 1];
+const nextColors = {
+  owned: ['#e50000', '#00e500', '#0000e5'],
+  missing: ['#664c4c', '#4c664c', '#4c0066'],
+};
+const nextX = 54;
+const nextY = 35;
+const nextWidth = 112;
+const nextHeight = 5;
 let artwork;
 let fonts;
+let nextSurfaces;
 
 function loadArtwork() {
   artwork ??= fetch(new URL('index.json', ART), { redirect: 'error' }).then(async response => {
@@ -80,6 +89,83 @@ function nameLabel(context, name) {
   context.fillText(name, 87, 23, 110);
 }
 
+function drawNextGrowthCells(context, requirements, count, originX, originY) {
+  const width = nextWidth / count;
+  let cell = 0;
+
+  // CharaCardExpTip draws each material unit with a hairline on a cropped bitmap.
+  context.save();
+  context.translate(originX, originY);
+  context.beginPath();
+  context.rect(0, 0, nextWidth, nextHeight);
+  context.clip();
+  context.shadowBlur = 0;
+  context.shadowColor = 'transparent';
+  context.lineWidth = 1;
+  context.lineJoin = 'miter';
+  context.strokeStyle = '#000';
+  for (const [index, requirement] of requirements.entries()) {
+    const group = index % nextColors.owned.length;
+    for (let unit = 0; unit < requirement.count; unit += 1) {
+      const x = cell * width;
+      context.fillStyle = (unit < requirement.owned ? nextColors.owned : nextColors.missing)[group];
+      context.fillRect(x, 0, width, 3);
+      context.strokeRect(x, 0, width, 3);
+      cell += 1;
+    }
+  }
+  context.restore();
+}
+
+function nextSamplingSurfaces() {
+  if (nextSurfaces) return nextSurfaces;
+  const bitmap = document.createElement('canvas');
+  bitmap.width = nextWidth;
+  bitmap.height = nextHeight;
+  const source = bitmap.getContext('2d', { willReadFrequently: true });
+  const sampled = document.createElement('canvas');
+  sampled.width = nextWidth / 2;
+  sampled.height = 2;
+  const target = sampled.getContext('2d');
+  if (!source || !target) return null;
+  const pixels = target.createImageData(sampled.width, sampled.height);
+  nextSurfaces = { source, sampled, target, pixels, sampledWords: new Uint32Array(pixels.data.buffer) };
+  return nextSurfaces;
+}
+
+function drawHalfScaleNextGrowth(context, requirements, count, surfaces) {
+  const { source, sampled, target, pixels, sampledWords } = surfaces;
+  source.clearRect(0, 0, nextWidth, nextHeight);
+  drawNextGrowthCells(source, requirements, count, 0, 0);
+  const raw = source.getImageData(0, 0, nextWidth, nextHeight).data;
+  const sourceWords = new Uint32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
+  for (let row = 0; row < sampled.height; row += 1) {
+    const sourceStart = (row * 2 + 1) * nextWidth;
+    for (let column = 0; column < sampled.width; column += 1) {
+      sampledWords[row * sampled.width + column] = sourceWords[sourceStart + column * 2];
+    }
+  }
+  target.putImageData(pixels, 0, 0);
+  context.save();
+  context.imageSmoothingEnabled = false;
+  context.shadowColor = 'transparent';
+  context.shadowBlur = 0;
+  // The original half-size Flash card samples even face pixels. Duplicate each
+  // sample before the common face is scaled so it does not blend with a hairline.
+  context.drawImage(sampled, nextX, nextY + 1, nextWidth, sampled.height * 2);
+  context.restore();
+}
+
+function paintNextGrowth(context, requirements, scale) {
+  if (!Array.isArray(requirements) || !requirements.length || !requirements.every(row =>
+    Number.isSafeInteger(row?.count) && row.count > 0 && Number.isSafeInteger(row.owned) && row.owned >= 0)) return;
+  const count = requirements.reduce((sum, row) => sum + row.count, 0);
+  if (!Number.isSafeInteger(count)) return;
+  const surfaces = scale === .5 ? nextSamplingSurfaces() : null;
+  if (surfaces) drawHalfScaleNextGrowth(context, requirements, count, surfaces);
+  else drawNextGrowthCells(context, requirements, count, nextX, nextY);
+}
+
 function completeCard(card) {
   return Number.isInteger(card?.id) && card.id > 0 && card.id <= 0x7fffffff
     && typeof card.name === 'string' && card.name.trim().length > 0
@@ -88,10 +174,12 @@ function completeCard(card) {
 }
 
 /**
- * Paint the original face using the authenticated card definition and optional deck damage.
+ * Paint the original face using the authenticated card definition, optional deck damage,
+ * and the ordered [{count, owned}] requirements of a known own card's NEXT recipe.
+ * nextGrowthScale can opt a known half-size face into the original bitmap sampling.
  * A false result leaves the caller's verified card label available.
  */
-export async function renderCharacterCard(canvas, card, { signal, damage = 0 } = {}) {
+export async function renderCharacterCard(canvas, card, { signal, damage = 0, nextGrowth, nextGrowthScale } = {}) {
   const request = {};
   pending.set(canvas, request);
   if (signal?.aborted || !completeCard(card) || !Number.isSafeInteger(damage) || damage < 0) return false;
@@ -153,6 +241,7 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0 } =
     context.shadowColor = '#111';
     context.shadowBlur = 2;
     nameLabel(context, card.name);
+    paintNextGrowth(context, nextGrowth, nextGrowthScale);
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `${card.name} Lv.${card.level} · HP ${hp} · ATK ${card.ap} · DEF ${card.dp}`);
     return true;

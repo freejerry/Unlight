@@ -282,4 +282,10 @@
 
 - 原版兩條配方為艾伯李斯特 `#1 → #5001` 與雪莉 `#101 → #5101`，共用五組卡冊材料。順序是普通 Lv1 十張、虛榮與瘋狂碎片各十五張、記憶與死亡碎片各五張。成長樹第三張使用原版金框及藍色 `Ep` 標記。材料齊全時按釋放直接送出，成功後顯示五條鎖鏈的解鎖動畫並播放 `ulse24.mp3`。其餘八張 Episode 卡沒有製作配方，取得的 Episode 卡不顯示成長入口。 [原版配方](../../../app/server/data/csv/ja/CharaCardRequirements.csv) · [成長判斷](../../../app/client/src/model/CharaCard.as#L466) · [釋放流程](../../../app/client/src/view/RequirementsView.as#L544)
 - 隔離 Ruby 確認兩條配方各消耗 50 張卡冊實體。新卡進入角色卡冊，裝備中的普通 Lv1 和其他庫存維持原位。艾伯李斯特剩四張死亡碎片時，原版拒絕並維持存檔原值。 [艾伯李斯特實體與讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-episode/stock-ruby/episode-first.json) · [雪莉實體與讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-episode/stock-ruby/episode-sherry.json)
-- 艾伯李斯特已在兩版實際操作選取、Back 取消、暫緩真 `SC14`、成功與回角色卡冊。兩版的成功回覆逐位元組相同，回到卡冊可看到新卡。結果卡中央插圖抽樣逐像素一致，縮小的鎖鏈和文字取樣仍有差異。共用卡面也待接上原版 `NEXT` 進度條。原版在扣除材料後依全部持有卡重新計算進度，固定測例從全紅變成半紅。 [畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-episode/README.md) · [原版進度條入口](../../../app/client/src/view/scene/common/CharaCardClip.as#L609)
+- 艾伯李斯特已在兩版實際操作選取、Back 取消、暫緩真 `SC14`、成功與回角色卡冊。兩版的成功回覆逐位元組相同，回到卡冊可看到新卡。結果卡中央插圖抽樣逐像素一致，縮小的鎖鏈和文字取樣仍有差異。 [畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-episode/README.md)
+
+### 卡面 NEXT 進度
+
+- 牌組編輯與成長畫面依原版 `CharaCard.next` 指向的配方繪製 `NEXT`。各格依配方順序及材料持有數上色，總數包含卡冊及所有牌組的實體卡。成長按鈕仍依可消耗的卡冊庫存。成長素材卡與無下一階配方的卡不繪製進度。 [原版進度條](../../../app/client/src/view/scene/common/CharaCardExpTip.as#L85) · [素材卡設定](../../../app/client/src/view/RequirementsView.as#L802)
+- 保留現有卡面與操作，庫存收到真實回覆後更新進度。新版實測 Episode 前及等待回覆時為全紅，放行回覆後為半紅。R1 的五組材料顏色與原版抽樣一致。兩副牌組分別裝一張 Lv2、卡冊沒有 Lv2 時，仍顯示 `2/4`，但無法釋放成長。Lv5 與 E1 無下一階。 [畫面、像素與存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)
+- 半尺寸成長目標沿用原版位圖點取樣。實拍 Lv2 進度列的 56 個像素逐一相同。全尺寸格線邊緣仍有抗鋸齒差異。牌組側架的其他縮放比例，以及圖書館、商店、我方戰鬥與獎勵預覽的適用卡面待接通及驗收。 [像素比對](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/comparison.json)

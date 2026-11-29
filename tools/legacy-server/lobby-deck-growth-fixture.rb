@@ -9,6 +9,7 @@ active_cards, material_counts = {
   'two-copy' => [[1], { 1 => 2 }],
   'one-copy' => [[1], { 1 => 1 }],
   'chain-batch' => [[2, 3, 4], { 2 => 12, 3 => 4, 4 => 11 }],
+  'next-matrix' => [[2, 2, 5], {}],
   'rare-first' => [[1], rare_materials],
   'rare-first-short' => [[1], rare_materials.merge(10009 => 9)],
   'rare-chain' => [[6, 5], { 6 => 1, 2 => 10, 3 => 10, 4 => 10, 5 => 10, 10006 => 20, 10007 => 30,
@@ -29,7 +30,7 @@ DB.transaction do
   abort 'Original starter return refused' unless starter.chara_card_id == 21 &&
     avatar.update_chara_card_deck(starter.id, 0, 0).zero?
   deck_inventory_ids = active_cards.map.with_index(1) do |card_id, deck_index|
-    row = avatar.binder.card_inventories.find { |card| card.chara_card_id == card_id } || avatar.get_chara_card(card_id)
+    row = avatar.binder.refresh.card_inventories.find { |card| card.chara_card_id == card_id } || avatar.get_chara_card(card_id)
     abort 'Original party setup refused' unless row && avatar.update_chara_card_deck(row.id, deck_index, 0).zero?
     [row.id]
   end

@@ -120,7 +120,7 @@ export function mountLobbyDeckGrowth(view, {
     return animation.finished.catch(() => {});
   }
 
-  function card(parent, cardId, x, y, scale, { button, focus, chains } = {}) {
+  function card(parent, cardId, x, y, scale, { button, focus, chains, showNextGrowth = true } = {}) {
     const node = button ?? element(parent, 'div', null, 'lobby-deck-growth-card');
     const target = button && buttons.target;
     const [left, top, width, height] = target?.hit ?? [0, 0, 168, 240];
@@ -135,7 +135,9 @@ export function mountLobbyDeckGrowth(view, {
     }
     if (focus && layers.targetFocus) draw(fullFace, layers.targetFocus).classList.add('lobby-deck-growth-target-focus');
     const face = element(fullFace, 'span', null, 'lobby-deck-growth-face');
-    paintCard(face, { cardId, card: definitions?.get(cardId) ?? (cardId === source.cardId ? source.card : undefined) });
+    const definition = definitions?.get(cardId) ?? (cardId === source.cardId ? source.card : undefined);
+    const nextGrowthScale = showNextGrowth && scale === .5 ? scale : undefined;
+    paintCard(face, { cardId, card: definition }, { showNextGrowth, nextGrowthScale, signal });
     const chain = effects?.chain?.lockedByCount?.[chains] ?? (chains === 1 ? effects?.chain?.locked : null);
     if (chain) return draw(fullFace, chain);
     return null;
@@ -199,7 +201,7 @@ export function mountLobbyDeckGrowth(view, {
       material.dataset.requiredCount = String(requirement.count);
       const owned = binderCount(requirement.cardId);
       material.dataset.ownedCount = String(owned);
-      card(material, requirement.cardId, 422 - 100 * index, 407, .5);
+      card(material, requirement.cardId, 422 - 100 * index, 407, .5, { showNextGrowth: false });
       materialLabels(material, requirement, owned, index);
     });
     draw(cardDetails, layers.numbers).classList.add('lobby-deck-growth-count-plate');
