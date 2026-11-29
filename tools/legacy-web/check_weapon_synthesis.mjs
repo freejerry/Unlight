@@ -45,8 +45,10 @@ const weapons = [[1, 0, 0, 10, 5], [208, 0, 2, 10, 5], [5000, 1, 0, 1, 5], [5025
   .map(([id, weaponType, cardCost, materialUseCount, materialExp]) => ({
     id, weaponType, cardCost, materialUseCount, materialExp, restriction: '',
   }));
+weapons.push({ id: 10000, weaponType: 2, cardCost: 1, materialUseCount: 10, materialExp: 30, restriction: '1' });
+const grunwald = { inventoryId: 1947, id: 21, parentId: 3, kind: 0, slot: 0, deckCost: 8 };
 
-function authenticatedLobby(t, rows = initialRows, cost) {
+function authenticatedLobby(t, rows = initialRows, cost, actors = [grunwald]) {
   let pushed;
   let observer;
   let waitingPong;
@@ -55,8 +57,8 @@ function authenticatedLobby(t, rows = initialRows, cost) {
     const request = new URL(url, 'http://localhost');
     assert.equal(request.pathname, '/api/deck-character-catalog');
     if (request.searchParams.has('ids')) {
-      assert.equal(request.searchParams.get('ids'), '21');
-      return Response.json({ cards: [{ id: 21, parentId: 3, kind: 0, slot: 0, deckCost: 8 }] });
+      const ids = request.searchParams.get('ids').split(',').map(Number);
+      return Response.json({ cards: actors.filter(actor => ids.includes(actor.id)) });
     }
     const ids = request.searchParams.get('weaponIds').split(',').map(Number);
     return Response.json({ weapons: weapons.filter(row => ids.includes(row.id)) });
@@ -78,7 +80,8 @@ function authenticatedLobby(t, rows = initialRows, cost) {
       return () => { observer = undefined; };
     },
   };
-  const deck = { index: 1, status: 0, cost, cards: [{ inventoryId: 1947, cardId: 21, position: 0 }] };
+  const cards = actors.map(({ inventoryId, id }, position) => ({ inventoryId, cardId: id, position }));
+  const deck = { index: 1, status: 0, cost, cards };
   const session = activeSession(auth, [{ socket: lobby, port: 12002, verified: true }, { socket: auth, port: 12003, verified: true }],
     2, new Uint8Array(32), {
       avatar: { id: 2, energy: 5, energyMax: 5, gems: 1000, questDecks: [] }, questData: { rows: [] },
@@ -246,4 +249,64 @@ test('original occupied-slot SC11 is definitive for a combined weapon after the 
   await rejected;
   assert.equal(session.initialData.slotInventory, rows);
   assert.equal(session.initialData.deckChoices[0].cost, 8);
+});
+
+// Original Triumph Thorn initializes with Iron Fairy Relief and reloads as `2|10|0|0|536881152|0`.
+const triumph = Object.freeze({ ...weapon(15306, 10000), combined: true, combinedData: Object.freeze({
+  base: Object.freeze([0, 0, 0, 0]), baseMax: 2, add: Object.freeze([0, 0, 0, 0]), addMax: 20,
+  counts: Object.freeze([0, 0]), maxCounts: Object.freeze([0, 0]), level: 2, exp: 10, passiveSlots: 0,
+  passivePasses: Object.freeze([]),
+}) });
+const evarist = { inventoryId: 1952, id: 3, parentId: 1, kind: 0, slot: 41, deckCost: 14 };
+
+test('original Triumph Thorn keeps its physical identity and cost through equip and unequip', async t => {
+  const { session, feed, writes } = authenticatedLobby(t, Object.freeze([triumph]), 22, [grunwald, evarist]);
+  await assert.rejects(session.editDeckSlot(15306, weaponMove('equip')), { kind: 'deck-slot-unavailable' });
+  assert.deepEqual(writes, []);
+  const originalRoster = session.initialData.deckChoices[0].cards;
+  const expected = [];
+  for (const [direction, command, deckIndex, deckPosition, cost] of [
+    ['equip', '00060000003bca010100', 1, 1, 23],
+    ['unequip', '00060000003bca000000', 0, 0, 22],
+  ]) {
+    const before = session.initialData.slotInventory;
+    const move = () => session.editDeckSlot(15306, { ...weaponMove(direction), deckPosition: 1 });
+    const pending = move();
+    await tick();
+    expected.push(command);
+    assert.deepEqual(writes, expected);
+    await assert.rejects(move(), { kind: 'busy' });
+    assert.equal(session.initialData.slotInventory, before);
+    feed('0044');
+    await tick();
+    expected.push('0003');
+    assert.deepEqual(writes, expected);
+    assert.equal(session.initialData.slotInventory, before);
+    feed('0023');
+    const receipt = await pending;
+    const [row] = session.initialData.slotInventory;
+    assert.equal(receipt.verified, true);
+    assert.deepEqual(receipt.slotRows, [row]);
+    assert.deepEqual(row, { ...triumph, deckIndex, deckPosition });
+    assert.equal(row.combinedData, triumph.combinedData);
+    assert.equal(session.initialData.deckChoices[0].cards, originalRoster);
+    assert.equal(session.initialData.deckChoices[0].cost, cost);
+  }
+});
+
+test('original wrong-parent refusal leaves Triumph Thorn in the Binder', async t => {
+  // A stale client roster still has Evarist in the seat occupied by Grunwald on the server.
+  const rows = Object.freeze([triumph]);
+  const { session, feed, writes } = authenticatedLobby(t, rows, 22, [evarist, grunwald]);
+  const rejected = assert.rejects(session.editDeckSlot(15306, weaponMove('equip')),
+    { kind: 'deck-edit-rejected', code: 12, slotRows: [] });
+  await tick();
+  assert.deepEqual(writes, ['00060000003bca010000']);
+  feed('000b000000000c00003bca000000', '0044');
+  await tick();
+  assert.deepEqual(writes, ['00060000003bca010000', '0003']);
+  feed('0023');
+  await rejected;
+  assert.equal(session.initialData.slotInventory, rows);
+  assert.equal(session.initialData.deckChoices[0].cost, 22);
 });

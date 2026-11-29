@@ -29,6 +29,7 @@ PINS = {
     'result': ('data/image/compo/compo_result_ch.swf', '0cf961293db979bb37f26d72c0ffd13a4bc48dd968d8529990ba4df95eeb8c7b'),
     'marks': ('data/image/compo/compo_result_mark.swf', 'd280383c9784e3c2886a88798ada12ac1c42359fd7aae588f1e107b1b743da5e'),
     'combined': ('data/image/weapon_cardframe.swf', '1b5953c92d6e9e323a204b09ce5f96e0092935434a5d1e6a4522cd1468eea649'),
+    'weaponPassive': ('data/image/icon_p_skill.swf', 'e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be'),
     'levelUp': ('data/image/compo/compo_lvup.swf', 'f9ac1709e852afaa9812c16eba67ec7c76222be64c0471778e9419ed53c01d05'),
 }
 
@@ -38,11 +39,13 @@ WEAPONS = {
     9003: ('item_b_y021.swf', 'fdc7d22202b600c84398c71c6bcd59d3287698c0eb5a1df0c323fc1408169ccc'),
     9004: ('item_b_y011.swf', 'f828dcbbeb2a5e3e869c2a9e95a5e84a8573f9bdabffda6b018455784fba6cc8'),
     9005: ('item_b_y001.swf', '3aec9a9b67cf5d65e13b19428878444449ddb4da1d788d4a20f66892c12582b9'),
+    10000: ('item_b_z001.swf', '02d8c93c6e033ff4e73a50b5710aee27aeb6dd92723ccd8ba713fd22de391aeb'),
 }
 
 MATERIAL_AREA_Y = 430
 CARD_SIZE = (168, 240)
 ICON_ORIGIN = (83, 100)  # WeaponCardClip._IMAGE_X/Y.
+INNATE_ORIGIN = (4, 152)  # WeaponCardClip._ICON_X_LIST[0] and _ICON_Y.
 LEVEL_UP_STOP = 50  # MainTimeline AS3 frame script.
 LEVEL_UP_SPARKLE_STOPS = {12: 13, 21: 15}  # Linked sparkle child and parent AS3 frame scripts.
 LEVEL_UP_X = -100  # CombineResultExp._LV_IMG_X.
@@ -195,6 +198,15 @@ def synthesis_font(source, output, files):
             glyphs.update(ord(char) for char in row[f'{field}_tcn'] or row[field] if char.isprintable())
     text_sources = [{'source': master.as_posix(), 'sourceSha256': sha256(csv.read_bytes()).hexdigest(),
                      'cardIds': sorted(card_ids), 'fields': ['name_tcn', 'caption_tcn']}]
+    restrictions = {int(rows[card_id]['restriction']) for card_id in WEAPONS if rows[card_id]['restriction']}
+    charactors = csv.with_name('Charactors.csv')
+    with charactors.open(encoding='utf-8-sig', newline='') as source_rows:
+        names = {int(row['id']): row['name_tcn'] for row in DictReader(source_rows)}
+    for restriction in restrictions:
+        glyphs.update(map(ord, names[restriction]))
+    text_sources.append({'source': charactors.relative_to(PROJECT).as_posix(),
+                         'sourceSha256': sha256(charactors.read_bytes()).hexdigest(),
+                         'characterIds': sorted(restrictions), 'fields': ['name_tcn']})
     for name, label in (('CombineSetClip', '所持數x'), ('CombineResultExp', '剩餘:')):
         script = PROJECT / f'app/client/src/view/scene/edit/{name}.as'
         data = script.read_bytes()
@@ -364,8 +376,14 @@ def extract(assets, output, swfdump, mincho_font, ffdec):
         piece = frame.crop((left, top, right, bottom))
         icons[filename] = publish(f'weapon-{card_id}', icon, piece, left - ICON_ORIGIN[0], top - ICON_ORIGIN[1],
                                   sourceFrame=1, sourceWeaponId=card_id, sourceCardOrigin=ICON_ORIGIN, **renderer)
+    # A master passive makes WeaponCardClip call changePassiveNo(0), whose
+    # WeaponCardPassiveSkillIcon timeline selects frame 1 without a use count.
+    passive = movies['weaponPassive']
+    _, innate_nodes = next(timeline(passive.root))
+    innate = draw('weapon-passive-innate', passive, innate_nodes, sourceFrame=1, sourceCardOrigin=INNATE_ORIGIN)
     card = {'normalFrame': shared_layer(shop_directory, shop['cardFrames']['0']),
-            'frames': {combined_max: combined_frame}, 'icons': icons, 'width': 168, 'height': 240}
+            'frames': {combined_max: combined_frame}, 'icons': icons, 'passiveIcons': {'innate': innate},
+            'width': CARD_SIZE[0], 'height': CARD_SIZE[1]}
 
     level_up = movies['levelUp']
     frames, (x, y) = render_level_up(level_up.source, ffdec)

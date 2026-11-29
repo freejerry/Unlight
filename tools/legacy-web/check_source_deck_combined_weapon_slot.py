@@ -30,21 +30,67 @@ def observe_profile(page, origin):
     """))
 
 
+def sign_in(browser, args, player_id, slot_count):
+    origin = f"http://127.0.0.1:{args.port}"
+    password = args.password_file.read_text().rstrip("\r\n")
+    page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
+    observe_mutations(page, origin)
+    observe_profile(page, origin)
+    stage, peers, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True)
+    check_peers(peers, errors)
+    stage_geometry = stage.bounding_box()
+    assert stage_geometry and (stage_geometry["width"], stage_geometry["height"]) == (780, 680)
+    track_sends(page)
+    music(page, "lobby", "ulbgm02.mp3")
+    profile = page.evaluate("window.qaCombinedSlotProfile")
+    assert profile and len(profile["slots"]) == slot_count
+    return page, stage, peers, errors, profile
+
+
+def sign_out(page, database, player_id):
+    page.reload(wait_until="domcontentloaded")
+    wait_logout(page, database, player_id)
+    page.close()
+
+
+def weapon_tab(stage):
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    expect(deck).to_have_attribute("data-slot-browse", "ready", timeout=TIMEOUT)
+    expect(deck).to_have_attribute("data-deck-index", "1")
+    deck.locator("#lobby-deck-tab-weapon").click()
+    expect(deck).to_have_attribute("data-category", "weapon")
+    return deck, deck.locator("#lobby-deck-binder"), deck.locator("#lobby-deck-party .lobby-deck-main-case")
+
+
+def card(area, identity):
+    return area.locator(f'button[data-slot-inventory-id="{identity}"]')
+
+
+def physical_row(profile, identity):
+    (row,) = [row for row in profile["slots"] if row["inventoryId"] == identity]
+    return row
+
+
+def packed_slots(database, avatar_id):
+    return query(database, """SELECT s.id, s.card_id, s.level, s.exp, s.combine_param1_str,
+        s.combine_param2, s.combine_param3 FROM chara_card_slot_inventories s
+        JOIN chara_card_decks d ON s.chara_card_deck_id = d.id WHERE d.avatar_id = ? ORDER BY s.id""", avatar_id)
+
+
+def check_peers(peers, errors):
+    assert len(peers) == 4 and not any(peer.is_closed() for peer in peers) and not errors, errors
+
+
 def check_slots(browser, args):
     ((player_id, flags),) = player(args.database, args.user)
     (original_profile,) = avatar(args.database, player_id)
     avatar_id = original_profile[0]
     assert flags == 0 and original_profile[3:7] == (1000, 0, 5, 5)
-    origin = f"http://127.0.0.1:{args.port}"
-    password = args.password_file.read_text().rstrip("\r\n")
-
     def stored():
         return snapshot(args, avatar_id, player_id)
 
     def packed():
-        return query(args.database, """SELECT s.id, s.card_id, s.level, s.exp, s.combine_param1_str,
-            s.combine_param2, s.combine_param3 FROM chara_card_slot_inventories s
-            JOIN chara_card_decks d ON s.chara_card_deck_id = d.id WHERE d.avatar_id = ? ORDER BY s.id""", avatar_id)
+        return packed_slots(args.database, avatar_id)
 
     before = stored()
     (fresh_combined,) = [row for row in before["slots"] if row[3] == 9005]
@@ -54,35 +100,6 @@ def check_slots(browser, args):
     assert fresh_old == ("Deck 1", old_id, 0, 208, 0, 0)
     original_parameters = packed()
     assert (combined_id, 9005, 3, 35, "72058148088709120", 536881152, 268435456) in original_parameters
-
-    def sign_in():
-        page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
-        observe_mutations(page, origin)
-        observe_profile(page, origin)
-        stage, peers, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True)
-        assert len(peers) == 4 and not any(peer.is_closed() for peer in peers)
-        stage_geometry = stage.bounding_box()
-        assert stage_geometry and (stage_geometry["width"], stage_geometry["height"]) == (780, 680)
-        track_sends(page)
-        music(page, "lobby", "ulbgm02.mp3")
-        profile = page.evaluate("window.qaCombinedSlotProfile")
-        assert profile and len(profile["slots"]) == 2
-        return page, stage, peers, errors, profile
-
-    def weapon_tab(stage):
-        deck = open_hall(stage, "deck", "#lobby-deck-view")
-        expect(deck).to_have_attribute("data-slot-browse", "ready", timeout=TIMEOUT)
-        expect(deck).to_have_attribute("data-deck-index", "1")
-        deck.locator("#lobby-deck-tab-weapon").click()
-        expect(deck).to_have_attribute("data-category", "weapon")
-        return deck, deck.locator("#lobby-deck-binder"), deck.locator("#lobby-deck-party .lobby-deck-main-case")
-
-    def card(area, identity):
-        return area.locator(f'button[data-slot-inventory-id="{identity}"]')
-
-    def physical_row(profile, identity):
-        (row,) = [row for row in profile["slots"] if row["inventoryId"] == identity]
-        return row
 
     def check_data(profile, combined_deck, combined_slot, old_deck, old_slot, cost):
         assert [1, cost] in profile["decks"], profile["decks"]
@@ -113,14 +130,6 @@ def check_slots(browser, args):
         expect(face.locator(".lobby-deck-combine-face-level")).to_have_text("3")
         expect(face.locator(".lobby-deck-combine-face-attr")).to_have_text(["1", "0", "0", "0", "0", "0", "-1", "0"])
 
-    def check_peers(peers, errors):
-        assert len(peers) == 4 and not any(peer.is_closed() for peer in peers) and not errors, errors
-
-    def sign_out(page):
-        page.reload(wait_until="domcontentloaded")
-        wait_logout(page, args.database, player_id)
-        page.close()
-
     def drag_moves(page, stage, deck, binder, party, removed, installed, total, *, show_combined_ghost=False):
         checkpoint = wire(page)
         start = stored()
@@ -148,7 +157,7 @@ def check_slots(browser, args):
     goes_to_binder = lambda row: ("Binder", *row[1:4], 0, 1)
     equips = lambda row: ("Deck 1", *row[1:4], 0, 0)
 
-    page, stage, peers, errors, initial_profile = sign_in()
+    page, stage, peers, errors, initial_profile = sign_in(browser, args, player_id, 2)
     check_data(initial_profile, 0, 0, 1, 0, 10)
     deck, binder, party = weapon_tab(stage)
     combined = card(binder, combined_id)
@@ -182,9 +191,9 @@ def check_slots(browser, args):
     assert set(held[1]) == {equips(fresh_combined), goes_to_binder(fresh_old)}
     compare_storage(equips(fresh_combined), goes_to_binder(fresh_old))
     check_peers(peers, errors)
-    sign_out(page)
+    sign_out(page, args.database, player_id)
 
-    page, stage, peers, errors, equipped_profile = sign_in()
+    page, stage, peers, errors, equipped_profile = sign_in(browser, args, player_id, 2)
     check_data(equipped_profile, 1, 0, 0, 1, 9)
     deck, binder, party = weapon_tab(stage)
     placed = card(party, combined_id)
@@ -206,9 +215,9 @@ def check_slots(browser, args):
     assert set(held[1]) == {goes_to_binder(fresh_combined), fresh_old}
     final_slots = compare_storage(goes_to_binder(fresh_combined), fresh_old)
     check_peers(peers, errors)
-    sign_out(page)
+    sign_out(page, args.database, player_id)
 
-    page, stage, peers, errors, returned_profile = sign_in()
+    page, stage, peers, errors, returned_profile = sign_in(browser, args, player_id, 2)
     check_data(returned_profile, 0, 1, 1, 0, 10)
     deck, binder, party = weapon_tab(stage)
     card(binder, combined_id).click()
@@ -230,6 +239,135 @@ def check_slots(browser, args):
         (args.screens / "native-combined-slot-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 
 
+def check_dedicated_slot(browser, args):
+    ((player_id, flags),) = player(args.database, args.user)
+    (original_profile,) = avatar(args.database, player_id)
+    avatar_id = original_profile[0]
+    assert flags == 0 and original_profile[3:7] == (1000, 0, 5, 5)
+
+    def stored():
+        return snapshot(args, avatar_id, player_id)
+
+    before = stored()
+    (initial_slot,) = before["slots"]
+    identity = initial_slot[1]
+    assert initial_slot == ("Binder", identity, 0, 10000, 0, 0), initial_slot
+    assert [(card_id, position) for name, _, card_id, position in before["cards"] if name == "Deck 1"] == [(21, 0), (3, 1)]
+    packed = packed_slots(args.database, avatar_id)
+    assert packed == [(identity, 10000, 2, 10, "0", 536881152, 0)], packed
+    equipped_slot = ("Deck 1", identity, 0, 10000, 1, 0)
+
+    def check_storage(slot):
+        assert stored() == dict(before, slots=[slot])
+        assert packed_slots(args.database, avatar_id) == packed
+
+    def check_data(profile, deck_index, deck_position, cost):
+        assert [1, cost] in profile["decks"], profile["decks"]
+        row = physical_row(profile, identity)
+        fields = ("cardId", "kind", "deckIndex", "deckPosition", "cardPosition", "combined")
+        assert [row[key] for key in fields] == [10000, 0, deck_index, deck_position, 0, True], row
+        data = row["combinedData"]
+        assert (data["level"], data["exp"], data["baseMax"], data["addMax"], data["passiveSlots"]) == (2, 10, 2, 20, 0), data
+        assert data["base"] == data["add"] == [0, 0, 0, 0], data
+        return data
+
+    def check_details(deck):
+        expect(deck.locator("#lobby-deck-slot-details")).to_have_css("font-size", "10px")
+        expect(deck.locator("#lobby-deck-slot-details")).to_have_css("letter-spacing", "1px")
+        for field, text in {
+            "name": "凱旋之棘", "restriction": "艾伯李斯特", "level": "-", "cost": "1",
+            "caption": "展現出征服者威嚴的儀式用長劍",
+        }.items():
+            expect(deck.locator(f"#lobby-deck-slot-{field}")).to_have_text(text)
+        face = deck.locator("#lobby-deck-preview .lobby-deck-combine-face")
+        expect(face).to_be_visible(timeout=TIMEOUT)
+        expect(face.locator(".lobby-deck-combine-face-level")).to_have_text("2")
+        expect(face.locator(".lobby-deck-combine-face-attr")).to_have_text(["0"] * 8)
+        expect(face.locator('img[data-weapon-passive="41"]')).to_be_visible()
+
+    def show(stage, label):
+        capture(stage, args.screens, f"native-dedicated-slot-{label}.png", animations="allow")
+
+    page, stage, peers, errors, initial = sign_in(browser, args, player_id, 1)
+    original_data = check_data(initial, 0, 0, 22)
+    deck, binder, party = weapon_tab(stage)
+    source = card(binder, identity)
+    target = card(party, identity)
+    total = deck.locator("#lobby-deck-total")
+    expect(source).to_have_attribute("data-draggable-card", "true")
+    expect(source.locator(".lobby-deck-combine-face")).to_be_visible(timeout=TIMEOUT)
+    expect(total).to_have_text("22")
+    source.click()
+    check_details(deck)
+    show(stage, "binder-before")
+
+    checkpoint = wire(page)
+    drag(page, stage, source, 180, 540)
+    expect(target).to_have_count(0)
+    expect(deck).not_to_have_attribute("data-edit-state", "draft")
+    expect(total).to_have_text("22")
+    check_storage(initial_slot)
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []}
+    show(stage, "wrong-actor")
+
+    drag(page, stage, source, 270, 540)
+    expect(deck).to_have_attribute("data-edit-state", "draft")
+    expect(target).to_have_attribute("data-deck-position", "1")
+    expect(target).to_have_attribute("data-card-position", "0")
+    expect(target.locator('img[data-weapon-passive="41"]')).to_be_visible(timeout=TIMEOUT)
+    assert stage_box(stage, target) == [232, 463, 84, 120]
+    expect(binder.locator(f'[data-slot-physical-id="{identity}"][data-free-copies="0"] .lobby-deck-card-copies')).to_have_text("0/1")
+    expect(total).to_have_text("23")
+    check_storage(initial_slot)
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []}
+    show(stage, "equip-draft")
+    installed = save_deck_edit(page, stage, deck, [packet(6, "bIbbb", 0, identity, 1, 1, 0)], target,
+                               on_held=lambda: check_storage(equipped_slot))
+    check_storage(equipped_slot)
+    check_peers(peers, errors)
+    sign_out(page, args.database, player_id)
+
+    page, stage, peers, errors, equipped = sign_in(browser, args, player_id, 1)
+    assert check_data(equipped, 1, 1, 23) == original_data
+    deck, binder, party = weapon_tab(stage)
+    target = card(party, identity)
+    expect(target.locator(".lobby-deck-combine-face")).to_be_visible(timeout=TIMEOUT)
+    target.click()
+    check_details(deck)
+    show(stage, "equipped-after-login")
+
+    checkpoint = wire(page)
+    drag(page, stage, target, 270, 180)
+    returned_card = card(binder, identity)
+    expect(target).to_have_count(0)
+    expect(returned_card).to_have_attribute("data-free-copies", "1")
+    expect(deck.locator("#lobby-deck-total")).to_have_text("22")
+    check_storage(equipped_slot)
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []}
+    show(stage, "return-draft")
+    returned = save_deck_edit(page, stage, deck, [packet(6, "bIbbb", 0, identity, 0, 0, 0)], returned_card,
+                              on_held=lambda: check_storage(initial_slot))
+    check_storage(initial_slot)
+    check_peers(peers, errors)
+    sign_out(page, args.database, player_id)
+
+    page, stage, peers, errors, after = sign_in(browser, args, player_id, 1)
+    assert check_data(after, 0, 0, 22) == original_data
+    deck, binder, _ = weapon_tab(stage)
+    card(binder, identity).click()
+    check_details(deck)
+    show(stage, "returned-after-login")
+    checkpoint = wire(page)
+    close_hall(stage, "deck", deck)
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []}
+    check_storage(initial_slot)
+    check_peers(peers, errors)
+    if args.screens:
+        proof = {"stage": [780, 680], "wrongActorWasReadOnly": True, "packed": packed, "physicalId": identity,
+                 "equip": installed, "return": returned, "profiles": [initial, equipped, after]}
+        (args.screens / "native-dedicated-slot-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -237,6 +375,7 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
+    parser.add_argument("--case", choices=("ordinary", "dedicated"), default="ordinary")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -245,7 +384,7 @@ def main():
             "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--renderer-process-limit=1",
         ])
         try:
-            check_slots(browser, args)
+            (check_dedicated_slot if args.case == "dedicated" else check_slots)(browser, args)
         finally:
             browser.close()
     print("Original Ruby combined weapon equip, return, and Data SC6 readback verified")

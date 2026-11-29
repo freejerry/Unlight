@@ -144,6 +144,7 @@ const SYNTHESIS_INITIAL_WEAPON_ID = 1;
 const SYNTHESIS_MINERAL_ID = 5000;
 const SYNTHESIS_RELIEF_ID = 5025;
 const SYNTHESIS_INITIAL_RESULTS = new Set([9003, 9004, 9005]);
+const TRIUMPH_THORN_WEAPON_ID = 10000;
 // AvatarItems.csv: kind ITEM_RESULT (5), item ID followed by its unique character condition.
 const LIBRARY_RESULT_PORTRAIT_CHARACTERS = new Map([[501, 1], [502, 10], [503, 41], [504, 48], [505, 46], [506, 3]]);
 const LOBBY_SHOP_COIN_CARDS = [10001, 10002, 10003, 10004, 10005, 10011];
@@ -1361,8 +1362,10 @@ export function deckSlotCardCost(row, definition) {
   if (!row || !Number.isSafeInteger(cost) || cost < 0) return null;
   if (row.kind !== LOBBY_WEAPON_SLOT || row.combined === false) return cost;
   const data = row.combinedData;
-  if (row.combined !== true || !SYNTHESIS_INITIAL_RESULTS.has(row.cardId) || definition.weaponType !== 2
-      || definition.restriction !== '' || (data?.restriction !== undefined && data.restriction !== '')
+  const triumphThorn = row.cardId === TRIUMPH_THORN_WEAPON_ID;
+  const restriction = triumphThorn ? '1' : '';
+  if (row.combined !== true || (!triumphThorn && !SYNTHESIS_INITIAL_RESULTS.has(row.cardId)) || definition.weaponType !== 2
+      || definition.restriction !== restriction || (data?.restriction !== undefined && data.restriction !== restriction)
       || !Array.isArray(data?.base) || data.base.length !== 4
       || !Array.from(data.base).every(value => Number.isInteger(value) && value >= -2 && value <= 9)
       || !Number.isInteger(data.level) || data.level < 1 || data.level > 20 || !Number.isInteger(data.exp) || data.exp < 1) return null;

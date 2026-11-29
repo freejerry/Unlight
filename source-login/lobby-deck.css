@@ -266,6 +266,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+#lobby-deck-slot-details[data-dedicated-weapon] {
+  font-family: 'Unlight Synthesis Ming', 'Unlight Deck Ming', var(--interface-font, serif);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
 #lobby-deck-slot-name { top: 342px; }
 #lobby-deck-slot-color { top: 360px; }
 #lobby-deck-slot-cost { top: 378px; }

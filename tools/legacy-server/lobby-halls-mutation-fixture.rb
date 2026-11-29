@@ -12,12 +12,13 @@ mode = ARGV.fetch(2, 'classic')
 active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
                    'equipped-character' => 1, 'equipped-sole' => 1, 'slot-browse' => 1, 'slot-edit' => 1,
                    'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'weapon-synthesis' => 1,
-                   'weapon-synthesis-equip' => 1 }.fetch(mode)
+                   'weapon-synthesis-equip' => 1, 'weapon-synthesis-dedicated' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
 weapon_synthesis_equip = mode == 'weapon-synthesis-equip'
 weapon_synthesis = mode == 'weapon-synthesis' || weapon_synthesis_equip
+weapon_synthesis_dedicated = mode == 'weapon-synthesis-dedicated'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
 slot_edit = mode == 'slot-edit'
 slot_browse = mode == 'slot-browse' || slot_edit
@@ -36,10 +37,12 @@ DB.transaction do
   avatar.get_avatar_info_set
   binder_ids = [1, 22, 31, 1004]
   binder_ids += [COIN_CARD_ID] * 10 + [COIN_CARD_ID + 3] if coin_trade
+  binder_ids << 3 if weapon_synthesis_dedicated
   binder_ids.each { |card_id| abort 'Original Binder grant failed' unless avatar.get_chara_card(card_id) }
   party_ids = [21]
   party_ids += [1, 31] if mode == 'extended' || coin_trade
   party_ids += [1004, 31] if equipped && !equipped_sole
+  party_ids << 3 if weapon_synthesis_dedicated
   party_ids.drop(1).each_with_index do |card_id, index|
     row = avatar.binder.card_inventories.find { |candidate| candidate.chara_card_id == card_id }
     abort 'Original party setup failed' unless row && avatar.update_chara_card_deck(row.id, 1, index + 1).zero?
@@ -75,6 +78,24 @@ DB.transaction do
     [1, 5000, 5025].each do |id|
       abort 'Original weapon synthesis grant failed' unless avatar.get_slot_card(SCT_WEAPON, id, false)
     end
+  end
+  if weapon_synthesis_dedicated
+    weapon = avatar.get_slot_card(SCT_WEAPON, 10000, false)
+    relief = avatar.get_slot_card(SCT_WEAPON, 5024, false)
+    abort 'Unexpected original dedicated weapon recipe' unless weapon && relief &&
+      weapon.card.restriction == '1' && weapon.card.get_passive_id == [41] &&
+      relief.card.weapon_type == WEAPON_TYPE_MATERIAL && relief.card.material_exp == 10 && relief.card.combine_cases.empty?
+    result = avatar.combine([weapon.id.to_s, relief.id.to_s])
+    weapon.refresh
+    relief.refresh
+    binder = avatar.binder.refresh
+    deck = avatar.chara_card_decks.fetch(1).refresh
+    abort 'Unexpected original dedicated weapon state' unless result == [true, 10000, weapon.id] &&
+      binder.chara_card_slot_inventories.map(&:id) == [weapon.id] &&
+      [weapon.level, weapon.exp, weapon.deck_cost, weapon.combine_passive_num_max] == [2, 10, 1, 0] &&
+      [weapon.combine_param1_str, weapon.combine_param2, weapon.combine_param3] == ['0', 536881152, 0] &&
+      relief.chara_card_deck_id.zero? && relief.before_deck_id == binder.id &&
+      deck.current_cost == 22 && deck.chara_card_slot_inventories.empty?
   end
   if clothes_potion
     2.times { abort 'Original Witch potion grant failed' unless avatar.get_item(3) }

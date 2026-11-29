@@ -122,6 +122,14 @@ async function drawWeaponFace(parent, row, { signal, manifest, scale = 1 } = {})
     if (data) {
       label(face, data.level, 17, 17, 25, 20, 'lobby-deck-combine-face-level');
       gauge(face, expPosition(data.exp).progress, 42, 27, 121, 1);
+      const innate = row.card?.passiveIds?.[0];
+      if (Number.isInteger(innate) && innate > 0) {
+        const passive = draw(face, artwork.card.passiveIcons?.innate, 4, 152);
+        if (passive) {
+          passive.dataset.weaponPassive = String(innate);
+          images.push(passive);
+        }
+      }
       for (const [index, x] of [10, 80, 43, 115].entries()) {
         label(face, data.base[index], x, 185, 50, 28, 'lobby-deck-combine-face-attr');
         label(face, data.add[index], x, 212, 50, 28, 'lobby-deck-combine-face-attr');

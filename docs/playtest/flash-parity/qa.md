@@ -878,6 +878,8 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 用 `lobby-halls-mutation-fixture.rb` 的 `weapon-synthesis-equip` 模式建立全新隔離帳號。種子以原版 Ruby 預先完成兩次武器合成，卡冊有 Lv3／35 EXP 的 #9005，Deck 1 角色 #21 已裝備 #208。啟動新版 gateway 後，以 `check_source_deck_combined_weapon_slot.py` 傳入連接埠、帳號、密碼檔及 SQLite 路徑。 [隔離種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_combined_weapon_slot.py)
 
+專用凱旋之棘使用全新的 `weapon-synthesis-dedicated` 帳號及同一瀏覽器檢查器的 `--case dedicated`。固定角色為第一格古魯瓦爾多 #21、第二格艾伯李斯特 Lv3 #3。先將卡冊 #10000 拖往 `(180,540)` 驗證角色不符且零寫入，再拖到 `(270,540)` 確認草稿。兩次按 Back 分別暫緩原服 `SC68`，重新登入核對裝備位、名稱、限制、固有被動圖示及原實體武器的合成資料。 [原版封包與重跑步驟](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-slot/stock-ruby/README.md)
+
 直接拖向已佔用的武器槽，核對卡位與零寫入。先卸原武器再裝匕首，暫緩兩筆真 `SC68` 並確認畫面留在牌組。重新登入後反向操作，另一次登入核對最終卡位、實體 ID、帶負號的參數、總成本和合成入口。 [兩版實拍與存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-combined-weapon-slot/README.md)
 
 ### 重跑牌組卡面 NEXT

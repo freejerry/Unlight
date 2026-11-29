@@ -84,6 +84,33 @@ test('combined equip and unequip preserve the physical row and reject occupied o
   assert.equal(applyDeckSlotMoves(equipped, unequip)[1], binderDecoy);
 });
 
+test('Triumph Thorn uses the authored parent restriction and combined cost', () => {
+  const thorn = { ...combined, cardId: 10000 };
+  const definition = { id: 10000, weaponType: 2, restriction: '1', cardCost: 1 };
+  const actors = new Map([
+    [3, { characterId: 1, parentId: 1 }],
+    [5001, { characterId: 5001, parentId: 1 }],
+    [2001, { characterId: 4001, unlightCharacterId: 1, parentId: 4001 }],
+  ]);
+  function equip(cardId, rows = [thorn], master = definition) {
+    const roster = { ...deck, cards: [{ inventoryId: 11, cardId, position: 0 }] };
+    return planDeckSlotEdit(roster, rows, { inventoryId: thorn.inventoryId, kind: 0, deckPosition: 0, direction: 'equip' },
+      actors, new Map([[10000, master]]));
+  }
+  assert.equal(deckSlotCardCost(thorn, definition), 1);
+  const higherBase = { ...thorn, combinedData: { ...combinedData, base: [7, 0, 0, 0], restriction: '1' } };
+  assert.equal(deckSlotCardCost(higherBase, definition), 3);
+  assert.equal(equip(3)[0].before, thorn);
+  assert.deepEqual(equip(5001).map(({ after }) => position(after)), [[thorn.inventoryId, 1, 0, 0]]);
+  assert.equal(equip(2001), null);
+  assert.equal(equip(3, [thorn, slot(15306, 0, 208, 1)]), null);
+  assert.equal(equip(3, [{ ...thorn, combined: false }]), null);
+  assert.equal(equip(3, [thorn], { ...definition, restriction: '' }), null);
+  assert.equal(equip(3, [{ ...thorn, combinedData: { ...combinedData, restriction: '3' } }]), null);
+  assert.equal(equip(3, applyDeckSlotMoves([thorn], equip(3))), null);
+  assert.equal(deckSlotCardCost({ ...thorn, cardId: 10001 }, { ...definition, id: 10001, restriction: '2' }), null);
+});
+
 test('plans and applies the six writes observed from the original Flash client', () => {
   const edits = [
     { input: [15306, 0, 0, 'unequip'], expected: [[15306, 0, 0, 2]] },

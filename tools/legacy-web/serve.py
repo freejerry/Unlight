@@ -734,6 +734,7 @@ def native_deck_slot_card_catalog(weapon):
             }
             if weapon:
                 card.update(weaponNo=int(row["weapon_no"]), weaponType=int(row["weapon_type"]),
+                            passiveIds=[int(value) for value in row["passive_id"].split("|") if value],
                             materialUseCount=int(row["material_use_cnt"]), materialAddParams=int(row["material_add_param"]),
                             materialExp=int(row["material_exp"]))
             else:

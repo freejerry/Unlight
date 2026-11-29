@@ -810,6 +810,22 @@
         "y": -46,
         "width": 98,
         "height": 98
+      },
+      "item_b_z001.swf": {
+        "file": "weapon-10000.png",
+        "x": -61,
+        "y": -61,
+        "width": 120,
+        "height": 120
+      }
+    },
+    "passiveIcons": {
+      "innate": {
+        "file": "weapon-passive-innate.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 24,
+        "height": 24
       }
     },
     "width": 168,
@@ -1300,6 +1316,35 @@
       "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
       "sha256": "ca36748661f62b78992243c3915451ebbb0dc219d78f9fac629bcf4475d298a2"
     },
+    "weapon-10000.png": {
+      "source": "public/image/card_weapon/item_b_z001.swf",
+      "sourceSha256": "02d8c93c6e033ff4e73a50b5710aee27aeb6dd92723ccd8ba713fd22de391aeb",
+      "sourceFrame": 1,
+      "sourceWeaponId": 10000,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "44ae659c8607623a7425b784b9a1f8db0590aec09dc418447513018773f27cc6"
+    },
+    "weapon-passive-innate.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceCardOrigin": [
+        4,
+        152
+      ],
+      "sha256": "81a24c85490761e46af4e11737161b7d1836d4251772016f8d32609e0fe726eb"
+    },
     "synthesis-level-up.png": {
       "source": "data/image/compo/compo_lvup.swf",
       "sourceSha256": "f9ac1709e852afaa9812c16eba67ec7c76222be64c0471778e9419ed53c01d05",
@@ -1326,11 +1371,11 @@
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
       "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
-      "sha256": "745576c00d7897b4eda56804814c312998cf113e54f7f4f40b69cc283621a477",
+      "sha256": "c9f9004adc30c40713b200d37105b549fbb4bd5e59ed331afaa537693bdd592b",
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 156,
+      "codepoints": 175,
       "missingGlyphs": "",
       "textSources": [
         {
@@ -1342,11 +1387,22 @@
             5025,
             9003,
             9004,
-            9005
+            9005,
+            10000
           ],
           "fields": [
             "name_tcn",
             "caption_tcn"
+          ]
+        },
+        {
+          "source": "app/server/data/csv/ja/Charactors.csv",
+          "sourceSha256": "bfe850c505037effd4a7bc1eb18891c7a385631bd0250002a47a4ea445c13190",
+          "characterIds": [
+            1
+          ],
+          "fields": [
+            "name_tcn"
           ]
         },
         {
