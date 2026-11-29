@@ -42,6 +42,7 @@ def check_deck_selector(page, stage, deck, before, directory):
 
     expect(deck).to_have_attribute('data-deck-index', '1')
     expect(deck).to_have_attribute('data-slot-browse', re.compile('ready|partial'), timeout=TIMEOUT)
+    expect(deck.locator('#lobby-deck-total')).to_have_css('font-size', '34px')
     show_case('initial')
     for category, x, y in (('weapon', 432, 522), ('event', 432, 570), ('monster', 145, 41),
                             ('other', 433, 41), ('character', 432, 474)):

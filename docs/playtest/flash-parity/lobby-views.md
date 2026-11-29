@@ -80,7 +80,7 @@
 | 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。已驗一般付款、身體、衣裝與配件購買，以及右側紀錄、好友、道具與用藥訊息。 | 其餘卡片、EX 幣交易、付費商店、Premium 分頁及側欄的其他社交狀態。 | [衣裝購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-clothes-purchase-full-ap/README.md) · [身體、配件購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) · [商店側欄](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) |
 | 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。道具、紀錄、好友、AP 倒數及滿值提示已接通。 | 購票，以及暗房內各種好友關係或成就獎勵的狀態。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [紀錄、好友對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) · [暗房 AP](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) |
 
-- **牌組下方選擇器。** 左右箭頭切換與循環牌組，縮小的左右卡匣載入相鄰牌組實卡。中間的角色、武器和事件側籤沿用 `deckcase.swf` 的原始命中區與狀態圖，和上方卡冊分頁共用選取。箭頭移動後，依 Flash 圖層讓被相鄰卡匣遮住的側籤維持原本命中結果。切換分頁、空牌組與相鄰預覽皆為瀏覽操作。 [牌組卡匣](../../../app/client/src/view/scene/edit/DeckCase.as) · [固定座標測例](../../../tools/legacy-web/check_source_halls.py)
+- **牌組下方選擇器。** 左右箭頭切換與循環牌組，縮小的左右卡匣載入相鄰牌組實卡。中間的角色、武器和事件側籤沿用 `deckcase.swf` 的原始命中區與狀態圖，和上方卡冊分頁共用選取。箭頭移動後，依 Flash 圖層讓被相鄰卡匣遮住的側籤維持原本命中結果。總成本以原 34 px 字級校正，實拍的 0 與 26 字樣邊界均與 Flash 一致。切換分頁、空牌組與相鄰預覽皆為瀏覽操作。 [牌組卡匣](../../../app/client/src/view/scene/edit/DeckCase.as) · [固定座標測例](../../../tools/legacy-web/check_source_halls.py) · [原版與新版實拍](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/deck-selector/README.md)
 
 ### 牌組存檔、商店購買與銅抽
 
@@ -137,7 +137,7 @@
 
 ### 商店側欄與暗房 AP
 
-- `BuySendPanel` 的 250×150 單件與 550×250 數量確認都用原始 `panel_gene.png` 的 X42／78、Y60／64 九宮格。舊的 Ruffle 截圖把整張底圖拉伸，淺色區會隨高度增厚。新版移除整圖縮放，以 SWF 切線及四角像素驗證，兩種尺寸的色帶都在框內第 31 列開始轉深，所有不透明角落像素與原圖一致。[Flash 確認窗](../../../app/client/src/view/image/shop/BuySendPanel.as) · [原始切線與瀏覽器證據](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-panel-scaling/README.md)
+- `BuySendPanel` 的 250×150 單件與 550×250 數量確認都用原始 `panel_gene.png` 的 X42／78、Y60／64 九宮格。舊的 Ruffle 截圖把整張底圖拉伸，淺色區會隨高度增厚。新版移除整圖縮放，以 SWF 切線及四角像素驗證，所有不透明角落像素與原圖一致。另以倉庫原有的九宮格相容補丁重編繁中 Flash 並實拍，兩種尺寸都在框內第 31 列轉深，數量確認與新版實拍的邊界取樣 RGB 一致。[Flash 確認窗](../../../app/client/src/view/image/shop/BuySendPanel.as) · [重編的 Flash 與新版並排](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-panel-scaling/shop-quantity-live-comparison.png) · [切線與像素證據](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-panel-scaling/README.md)
 - 商店的右側共用入口可以查看紀錄、好友與道具，保留商品選取、原穿戴與大廳曲目。道具用藥依真實 `CS18` 和實體 `SC28` 完成。收到 AP 更新 `SC17` 時，只改 AP。消耗回覆到達後，顯示原版「使用了魔女秘藥」並從庫存扣除該瓶。關閉訊息可繼續查看原道具列。 [原版商店](../../../app/client/src/view/ShopView.as) · [原版道具訊息](../../../app/client/src/net/server/LobbyServer.as#L1219)
 - 原版單件購買確認顯示時，可以在上方打開紀錄、好友與道具。兩版關閉視窗後保留同一個確認窗，原服的好友關閉檢查和第一瓶魔女秘藥的回覆皆已實跑。購買確認在上層視窗開啟時停止接收輸入，回到確認後選 No 的交易寫入為零。新版保留實際交易送出後的寫入鎖。 [商店共用角色](../../../app/client/src/view/ShopView.as#L194) · [單件確認](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as#L200) · [側欄交疊證據](/workspace/shared/unlight-web-port/flash-parity/lobby-quote-drawers-darkroom-ap-expiry/README.md)
 - 原版數量確認也能打開右下角三個入口。新版已從正式商店入口、重新進場與未送出的兩件報價重跑三個側欄。用藥收到原服 AP 及實體消耗回覆後仍保留商品、數量與報價，側欄開啟時確認鍵暫停接收輸入，關閉後按 No 的購買指令數為零。[數量確認與側欄對照](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/shop-quantity-drawers/README.md)

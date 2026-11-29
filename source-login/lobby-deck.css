@@ -204,7 +204,15 @@
   font: 26px/1 'Bradley Gratis', serif;
   text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
 }
-#lobby-deck-total { top: 600px; left: 412px; width: 150px; height: 32px; padding-top: 5px; text-align: right; }
+#lobby-deck-total {
+  top: 600px;
+  left: 412px;
+  width: 150px;
+  height: 32px;
+  padding: 1px 2px 0 0;
+  font-size: 34px;
+  text-align: right;
+}
 .lobby-deck-member-cost { position: absolute; text-align: center; }
 #lobby-deck-view:is([data-category="weapon"], [data-category="event"]) .lobby-deck-member-cost { display: none; }
 .lobby-deck-member-cost small { font-size: 16px; }
