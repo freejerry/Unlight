@@ -52,7 +52,7 @@ function shopQuote(offers = shopOffers) {
 }
 
 function authenticatedLobby({
-  tickets = true, gems = 2000, parts = [], holdQuote = false, energy = 4, binder = coinInventory,
+  tickets = true, gems = 2000, parts = [], holdQuote = false, energy = 4, energyMax = 5, binder = coinInventory, items,
 } = {}) {
   let publish;
   let observer;
@@ -89,12 +89,12 @@ function authenticatedLobby({
     { socket, port: 12002, verified: true },
     { socket, port: 12003, verified: true },
   ], 2, new Uint8Array(32), {
-    avatar: { id: 2, energy, energyMax: 5, gems, questDecks: [] },
+    avatar: { id: 2, energy, energyMax, gems, questDecks: [] },
     avatarPartInventory: { rows: parts, receivedAt: 0 },
     deckCollection: { binder, deck: { cards: [] } },
     slotInventory: [],
     questData: { rows: [] },
-    avatarItemInventory: [
+    avatarItemInventory: items ?? [
       ...(tickets ? [{ inventoryId: 3, itemId: 9, state: 0 }] : []),
       { inventoryId: 18, itemId: 3, state: 0 },
       { inventoryId: 24, itemId: 2, state: 0 },
@@ -214,6 +214,62 @@ test('an incomplete full-AP refresh remains uncertain after timeout or a late ta
   feed(fullAPRefresh.at(-1));
   assert.deepEqual(owned(), [3, 18, 24]);
   assert.equal(session.canUseLobbyAvatarItem(18), false);
+});
+
+test('original Fairy and Ancient Potions restore three or ten AP, clamp, and preserve stock on full AP', async t => {
+  // Live Flash item order and AP replies from the isolated AP 2/16 account.
+  const rows = [[3, 9], [4, 1], [5, 1], [6, 2], [7, 2], [8, 2], [9, 3], [10, 3]];
+  const { session, writes, owned, feed } = authenticatedLobby({ energy: 2, energyMax: 16,
+    items: rows.map(([inventoryId, itemId]) => ({ inventoryId, itemId, state: 0 })) });
+  t.after(() => session.close());
+  const refreshTail = ['002a03', '001700000000', '001800000001']; // Original Ruby CS17 refresh tail.
+  assert.equal(session.refreshLobbyAvatar(), true);
+  feed('001100000002000006fa', '001100000002000006fb', ...refreshTail);
+  const expectedWrites = ['0011'];
+  let remaining = rows.map(([inventoryId]) => inventoryId);
+  const successes = [
+    [5, 1, 5, 1752, '001200000005', '001100000005000006d8', '001c00000005'],
+    [7, 2, 15, 1744, '001200000007', '00110000000f000006d0', '001c00000007'],
+    [6, 2, 16, 0, '001200000006', '00110000001000000000', '001c00000006'],
+  ];
+  for (const [inventoryId, itemId, energy, seconds, command, ap, receipt] of successes) {
+    let settled = false;
+    const stock = session.readAvatarItems();
+    assert.equal(session.canUseLobbyAvatarItem(inventoryId), true);
+    const use = session.useLobbyAvatarItem(inventoryId).then(result => { settled = true; return result; });
+    expectedWrites.push(command);
+    assert.deepEqual(writes, expectedWrites);
+    feed(ap);
+    await tick();
+    assert.equal(settled, false);
+    assert.equal(session.readAvatarItems(), stock);
+    const avatar = session.initialData.avatar;
+    assert.deepEqual([avatar.energy, avatar.energyMax, avatar.energyRemainingSeconds], [energy, 16, seconds]);
+    await assert.rejects(session.useLobbyAvatarItem(inventoryId), { kind: 'busy' });
+    feed(receipt);
+    assert.deepEqual(await use, { inventoryId, itemId });
+    remaining = remaining.filter(id => id !== inventoryId);
+    assert.deepEqual(owned(), remaining);
+    assert.equal(session.canUseLobbyAvatarItem(inventoryId), false);
+  }
+
+  for (const [inventoryId, command] of [[4, '001200000004'], [8, '001200000008']]) {
+    let settled = false;
+    const stock = session.readAvatarItems();
+    const use = assert.rejects(session.useLobbyAvatarItem(inventoryId), { kind: 'lobby-item-full-ap' })
+      .then(() => { settled = true; });
+    expectedWrites.push(command, '0011');
+    assert.deepEqual(writes, expectedWrites);
+    // CS18 itself is silent. Keep the physical row usable until the ordered CS17 batch finishes.
+    feed('00110000001000000000', ...refreshTail.slice(0, -1));
+    await tick();
+    assert.equal(settled, false);
+    feed(refreshTail.at(-1));
+    await use;
+    assert.equal(session.readAvatarItems(), stock);
+    assert.equal(session.canUseLobbyAvatarItem(inventoryId), true);
+  }
+  assert.deepEqual(owned(), [3, 4, 8, 9, 10]);
 });
 
 for (const [label, invalid] of [

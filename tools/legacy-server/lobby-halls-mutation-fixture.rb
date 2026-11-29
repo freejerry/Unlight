@@ -11,9 +11,11 @@ abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
 active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
                    'equipped-character' => 1, 'equipped-sole' => 1, 'slot-browse' => 1, 'slot-edit' => 1,
-                   'clothes-potion' => 1 }.fetch(mode)
+                   'clothes-potion' => 1, 'main-item-ap-medicines' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
+main_item_ap_medicines = mode == 'main-item-ap-medicines'
+medicines = { 1 => 2, 2 => 3, 3 => 2 }
 slot_edit = mode == 'slot-edit'
 slot_browse = mode == 'slot-browse' || slot_edit
 equipped_sole = mode == 'equipped-sole'
@@ -67,6 +69,10 @@ DB.transaction do
   end
   if clothes_potion
     2.times { abort 'Original Witch potion grant failed' unless avatar.get_item(3) }
+  elsif main_item_ap_medicines
+    medicines.each do |id, count|
+      count.times { abort 'Original AP medicine grant failed' unless avatar.get_item(id) }
+    end
   end
 
   avatar.achievement_check
@@ -118,5 +124,12 @@ DB.transaction do
     abort 'Unexpected black blouse offer' unless Shop.buy_article(0, SHOP_PART, 69, starting_gems, avatar.coins) == [1_000, [0] * 6]
     abort 'Expected two unused Witch potions' unless avatar.item_inventories.count { |row| row.avatar_item_id == 3 } == 2
     abort 'Expected four of five AP' unless avatar.refresh.energy_max == 5 && avatar.energy_use(1) == 4
+  elsif main_item_ap_medicines
+    amounts = medicines.keys.map { |id| AvatarItem::ITEM_EFFECTS.fetch(AvatarItem[id].item_no) }
+    held = avatar.full_item_inventories.select { |row| medicines.key?(row.avatar_item_id) }
+    abort 'Unexpected original AP medicine masters or stock' unless amounts == [[:heal_ap, 3], [:heal_ap, 10], [:heal_ap, 999]] &&
+      held.all? { |row| row.state == ITEM_STATE_NOT_USE } && held.map(&:avatar_item_id).tally == medicines
+    abort 'Expected two of sixteen AP' unless [avatar.energy, avatar.energy_max] == [5, 5] &&
+      avatar.energy_use(3) == 2 && avatar.inc_ap_max(11).zero? && [avatar.refresh.energy, avatar.energy_max] == [2, 16]
   end
 end

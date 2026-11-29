@@ -1,6 +1,7 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { formatPartDuration, loadItemInventoryData, projectMainItemInventory } from './item-inventory-data.js';
+import { flashNumericSort } from '/quest-data.js';
 
 const art = new URL('./lobby-main-item-art/', import.meta.url);
 const categoryLabels = { items: '道具', body: '身體', clothes: '服飾', accessories: '裝飾品' };
@@ -10,6 +11,40 @@ const detailPositions = {
   timing: [-10, 494, 135, 30], caption: [145, 463, 165, 100],
 };
 const empty = { status: 'unknown', rows: [] };
+const itemOrders = new WeakMap();
+const byItemId = row => row.itemId;
+
+function orderMainItems(session, snapshot, entering = false) {
+  if (snapshot.status !== 'ready') {
+    itemOrders.delete(session);
+    return snapshot;
+  }
+  let order = itemOrders.get(session);
+  if (!order) {
+    // Avatar.itemsInitialize sorts the complete inventory before the first ItemListPanel opens.
+    order = { source: snapshot, rows: flashNumericSort(snapshot.rows, byItemId) };
+    itemOrders.set(session, order);
+  } else if (order.source !== snapshot) {
+    const additions = new Map(snapshot.rows.map(row => [row.inventoryId, row]));
+    const surviving = [];
+    for (const { inventoryId } of order.rows) {
+      const row = additions.get(inventoryId);
+      if (row) surviving.push(row);
+      additions.delete(inventoryId);
+    }
+    // Flash splices consumed copies and appends grants without resorting the physical list.
+    order.source = snapshot;
+    order.rows = [...surviving, ...additions.values()];
+  }
+  if (entering) order.rows = flashNumericSort(order.rows, byItemId);
+  return { ...snapshot, rows: order.rows };
+}
+
+export function initializeMainItemOrder(session) {
+  if (itemOrders.has(session)) return;
+  const snapshot = session?.readAvatarItems?.();
+  if (snapshot) orderMainItems(session, snapshot);
+}
 
 function add(parent, tag, id, className) {
   const node = parent.ownerDocument.createElement(tag);
@@ -316,9 +351,9 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
     listen(yes, 'click', () => { void decideUse(true); });
     listen(no, 'click', () => { void decideUse(false); });
     listen(actions.use, 'click', () => {
-      const group = selectedPotion();
+      const group = selectedItem();
       if (!mayUse(group) || leaving || using || confirmation) return;
-      confirmation = { inventoryId: group.row.inventoryId, name: group.definition.name };
+      confirmation = { inventoryId: group.row.inventoryId, itemId: group.id, name: group.definition.name };
       playBackClick();
       paintUseControls();
       no.focus({ preventScroll: true });
@@ -337,10 +372,10 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
       render();
     }
 
-    function selectedPotion() {
+    function selectedItem() {
       if (category !== 'items') return null;
       const pane = categories.items;
-      return pane.selected === 3 ? currentGroups(pane).find(group => group.id === 3) : null;
+      return currentGroups(pane).find(group => group.id === pane.selected);
     }
 
     function mayUse(group) {
@@ -353,7 +388,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
 
     function paintUseControls() {
       const visible = confirmVisible();
-      const group = selectedPotion();
+      const group = selectedItem();
       confirm.hidden = !visible;
       confirm.dataset.state = visible ? 'open' : 'closed';
       if (visible) confirm.dataset.inventoryId = String(confirmation.inventoryId);
@@ -366,30 +401,36 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
 
     async function decideUse(accepted) {
       if (leaving || !confirmVisible() || using) return;
-      const potion = confirmation;
-      const group = selectedPotion();
+      const item = confirmation;
+      const group = selectedItem();
       confirmation = undefined;
       playBackClick();
-      using = accepted && mayUse(group) && group.row.inventoryId === potion.inventoryId;
+      using = accepted && mayUse(group) && group.id === item.itemId && group.row.inventoryId === item.inventoryId;
       paintUseControls();
       if (!using) {
         (actions.use.disabled ? back : actions.use).focus({ preventScroll: true });
         return;
       }
       let receipt;
+      let fullAP = false;
       try {
-        const response = await session.useLobbyAvatarItem(potion.inventoryId, { signal: lifetime });
-        if (response?.inventoryId === potion.inventoryId && response.itemId === 3) receipt = response;
-        else uncertainId = potion.inventoryId;
+        const response = await session.useLobbyAvatarItem(item.inventoryId, { signal: lifetime });
+        if (response?.inventoryId === item.inventoryId && response.itemId === item.itemId) receipt = response;
+        else uncertainId = item.inventoryId;
       } catch (error) {
-        if (error?.kind === 'lobby-item-uncertain') uncertainId = potion.inventoryId;
+        if (error?.kind === 'lobby-item-uncertain') uncertainId = item.inventoryId;
+        fullAP = error?.kind === 'lobby-item-full-ap';
       } finally {
         using = false;
         if (!leaving && !lifetime.aborted) paintUseControls();
       }
-      if (!leaving && !lifetime.aborted && receipt) {
-        const focus = actions.use.disabled ? back : actions.use;
-        onItemUsed?.({ name: potion.name, inventoryId: receipt.inventoryId }, focus, lifetime);
+      if (leaving || lifetime.aborted) return;
+      const focus = actions.use.disabled ? back : actions.use;
+      if (receipt) {
+        onItemUsed?.({ name: item.name, inventoryId: receipt.inventoryId }, focus, lifetime);
+      } else if (fullAP && selectedItem()?.row.inventoryId === item.inventoryId) {
+        const { activeElement, body } = view.ownerDocument;
+        if (activeElement === yes || activeElement === body) focus.focus({ preventScroll: true });
       }
     }
 
@@ -489,11 +530,11 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
       paintSelection(groups);
     }
 
-    function update() {
-      inventory = projectMainItemInventory({ itemsSnapshot, partsSnapshot, metadata });
+    function update(entering = false) {
+      inventory = projectMainItemInventory({ itemsSnapshot: orderMainItems(session, itemsSnapshot, entering), partsSnapshot, metadata });
       render();
     }
-    update();
+    update(true);
     session?.subscribeAvatarItems?.(snapshot => {
       if (snapshot === itemsSnapshot) return;
       itemsSnapshot = snapshot;

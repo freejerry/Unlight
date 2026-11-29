@@ -79,8 +79,14 @@
 
 - 原版確認框 `(255,230) 250×150`，完整拉伸 `panel_gene`。開啟時暫停內層道具操作，外層分類與 Back 保持可用。實跑按 No 保留選取、兩瓶及 AP 4/5，沒有使用命令。按 Yes 先收起確認框，再送一次第一瓶實體 ID 的 `CS18`。開窗和 Yes、No 都使用 `ulse01`。[原版 UseSendPanel](../../../app/client/src/view/image/item/UseSendPanel.as#L37) · [確認框並排](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-potion-live/confirmation-comparison.png)
 - 兩版實跑 `SC17(5,0)` 與 `SC28`。新版暫緩真正 `SC28` 後，AP 已到 5/5，仍保留兩瓶及原選取。放行後只扣除已配對實體，數量變成一瓶，開啟「訊息／使用了魔女秘藥」。按 OK 回同一選取。大廳 BGM、連線及剩餘實體 ID 維持。確認鍵文字、細字抗鋸齒與成功遮罩的模糊尚有差異。[回覆暫緩與成功並排](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-potion-live/README.md) · [重跑步驟](qa.md#重跑整頁道具使用魔女秘藥)
-- 範圍為魔女秘藥 #3。重複點擊與晚到回覆用同一登入的實體 ID 鎖定。滿 AP 的 Ruby 路徑會回復道具狀態且無成功封包，仍待整頁實跑。其他道具、裝備、卸下和丟棄各有後續回覆及錯誤驗收。[Ruby 消耗及失敗狀態](../../../app/server/src/model/item_inventory.rb#L55) · [整頁成功提示](../../../app/client/src/net/server/LobbyServer.as#L1218)
-- 整頁道具回報重測使用新的固定帳號，從 AP 4/5 和兩瓶魔女秘藥開始。新版按 No 保留兩瓶，按 Yes 只送一次實體使用指令。暫緩原服消耗回覆時先更新 AP，放行後才顯示訊息及扣除一瓶。右側速查的精靈之藥 #1 與古代妙藥 #2 另以原版封包重播檢查，兩種道具的整頁使用仍待移植。[整頁道具並排](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/main-item-potion/potion-use-comparison.png) · [新版重測封包](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/main-item-potion/native-potion-wire.json)
+- 魔女秘藥 #3 的重複點擊與晚到回覆用同一登入的實體 ID 鎖定。整頁道具重測從 4/5 AP 和兩瓶開始，按 No 保留兩瓶。暫緩原服消耗回覆時先更新 AP，放行後才顯示訊息及扣除一瓶。其他類型的道具、外觀裝卸和丟棄各有後續驗收。 [整頁道具並排](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/main-item-potion/potion-use-comparison.png) · [新版重測封包](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/main-item-potion/native-potion-wire.json)
+
+### 整頁使用精靈之藥與古代妙藥
+
+- 精靈之藥 #1 回復 3 AP，古代妙藥 #2 回復 10 AP，依原服狀態在行動力上限停止。確認窗共用魔女秘藥的原素材、座標與點擊音。No 保留庫存，Yes 傳送選取那一瓶的實體 ID。AP 依 `SC17` 更新。收到對應的 `SC28` 才扣該瓶，並顯示「訊息／使用了精靈之藥」或「訊息／使用了古代妙藥」。 [原版確認](../../../app/client/src/view/scene/item/ItemListPanel.as#L147) · [Ruby 道具效果](../../../app/server/src/model/avatar_item.rb#L100) · [整頁成功提示](../../../app/client/src/net/server/LobbyServer.as#L1218)
+- 滿 AP 時，原服接受一次使用嘗試。藥水保留可用狀態，嘗試時間寫入，沒有消耗回覆或成功提示。新版用同一 Lobby 連線的完整 AP 更新查詢確認結果，關窗後保留選取與庫存。 [Ruby 消耗及失敗狀態](../../../app/server/src/model/item_inventory.rb#L55) · [重跑步驟](qa.md#重跑整頁使用精靈之藥與古代妙藥)
+- 兩版由大廳直達道具頁，確認取消後依序從 2→5→15→16 AP，再以兩種藥各嘗試一次。五筆使用的實體 ID 依序為 5、7、6、4、8，三筆消耗回覆及最終卡冊相同。新版重開保持原庫存，魔女秘藥的既有測例也重跑通過。 [截圖、封包與讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-ap-medicines/README.md)
+- 同款的實體選取依原版登入與整頁開啟時的兩次數字排序。確認消耗後只移除那一瓶，新增道具接在原列之後。其他面板初始化對選取順序的影響、確認窗字形及成功遮罩取樣仍待校正。 [原版登入排序](../../../app/client/src/model/Avatar.as#L269) · [原版開頁排序](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L119)
 
 ### 右側道具速查
 
@@ -250,6 +256,8 @@
 | --- | --- | --- |
 | 成長需求樹 | `DeckEditView.requirements` 移除原卡冊，把退場按鈕交給 `RequirementsView`。載入目前卡、可成長目標、鎖定材料與數量。背景 0.5／1.7 秒進場，卡面 0.2／1.7 秒進場及退場。選取和離開播普通點擊聲，兌換成功播鏈條聲。 [入口](../../../app/client/src/view/DeckEditView.as#L391) · [畫面時序](../../../app/client/src/view/RequirementsView.as#L290) · [數量及兌換](../../../app/client/src/view/RequirementsView.as#L544) | 逐項核對材料不足、數量上下限、選卡、確定或取消、伺服器確認及返回原卡冊選擇。 |
 | 武器合成 | `DeckEditView.combines` 以選定庫存 ID 進 `CombinesView`，切換退場按鈕並暫停卡冊分頁。背景 0.5／1.7 秒，左清單、材料與結果區 0.8／1.7 秒淡入，退場 0.2／1.7 秒。確認後顯示實際合成結果，成功使用鏈條聲，返回使用原點擊聲。 [入口](../../../app/client/src/view/DeckEditView.as#L445) · [構成與事件](../../../app/client/src/view/CombinesView.as#L195) · [伺服器結果](../../../app/client/src/view/CombinesView.as#L377) | 核對各材料位命中、有效組合、拒絕、重複提交、獎勵與庫存、取消及卡冊返回。 |
+
+武器合成已盤點首組驗收配方。從卡冊選妖魔短劍 #1，使用異化礦材 #5000，核對原服三種可能的武器成品與原實體 ID。再加入銅之妖精的浮雕 #5025，核對固定增加 30 EXP 並升至 Lv3。這條路徑的原素材匯出、合成回覆及兩段結果仍待接通。 [原版合成畫面](../../../app/client/src/view/CombinesView.as) · [Lobby 合成命令](../../../app/server/src/controller/lobby_controller.rb#L156)
 
 ### 普通角色卡升級
 

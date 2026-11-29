@@ -3380,17 +3380,19 @@ def check_lobby_main_item(page, origin, database, name, password, directory, *, 
                     copies = item_groups[item]
                     item_kind, _, _ = item_catalog[item]
                     if kind == (3 if item_kind == 5 else item_kind):
-                        expected_rows.append([item, copies[0], len(copies)])
+                        expected_rows.append([item, len(copies)])
                 rows = panel_rows.locator("[data-item-id]")
                 expect(rows).to_have_count(min(15, len(expected_rows)))
                 actual = rows.evaluate_all("rows => rows.map(({dataset: d}) => [+d.itemId, +d.inventoryId, +d.count])")
+                assert [(item, count) for item, _, count in actual] == [tuple(row) for row in expected_rows[:15]], actual
+                assert all(physical in item_groups[item] for item, physical, _ in actual), actual
             else:
                 expected_rows = [[part, copies[0][0], len(copies), copies[-1][1]]
                                  for part, copies in sorted(part_groups.items()) if part_types[part] == kind]
                 rows = panel_rows.locator("[data-part-id]")
                 expect(rows).to_have_count(min(15, len(expected_rows)))
                 actual = rows.evaluate_all("rows => rows.map(({dataset: d}) => [+d.partId, +d.inventoryId, +d.ownedCount, d.equipped === 'true'])")
-            assert actual == expected_rows[:15], (category, kind, expected_rows, actual)
+                assert actual == expected_rows[:15], (category, kind, expected_rows, actual)
             tab_views.append({"kind": kind, "rows": actual})
             if not index:
                 page.mouse.move(770, 340)
@@ -3473,6 +3475,188 @@ def check_lobby_main_item(page, origin, database, name, password, directory, *, 
         if potion:
             evidence["potion"] = potion
         (directory / "lobby-main-item-wire.json").write_text(json.dumps(evidence, indent=2) + "\n")
+
+
+def check_main_item_ap_medicines(page, origin, database, name, password, directory):
+    ((player_id, flags),) = player(database, name)
+    (profile,) = avatar(database, player_id)
+    avatar_id = profile[0]
+    assert flags == 0 and profile[5:7] == (2, 16)
+    initial = owned_avatar_items(database, avatar_id)
+    # Observed on the pinned Flash client. Equal definitions are not sorted by inventory ID.
+    copies = {1: [5, 4], 2: [7, 6, 8], 3: [9, 10]}
+    assert [(physical, item) for physical, item, state in initial if item in copies and state == 0] == sorted(
+        (physical, item) for item, rows in copies.items() for physical in rows
+    ), initial
+
+    def traffic():
+        return page.evaluate("window.qaQuestWire.lobby.mainItem")
+
+    def saved_ap():
+        return avatar(database, player_id)[0][5:7]
+
+    observe_main_item_audio(page)
+    page.emulate_media(reduced_motion="no-preference")
+    stage, live, errors = open_quest_fixture(page, origin, player_id, name, password,
+                                            startup_records=True, lobby_items=True, main_item=True)
+    peers = tuple(live)
+    assert len(peers) == 4
+    assert sorted(read_item_bootstrap(page, avatar_id, include_parts=True)["items"]) == [row for row in initial if row[2] < 2]
+    music(page, "lobby", "ulbgm02.mp3")
+    bgm = stage.locator('audio[data-bgm-scene="lobby"]')
+    clock = bgm.evaluate("audio => { window.qaMainItemMusic = audio; return audio.currentTime; }")
+    wait_refresh_cooldown(page)
+    trigger = stage.locator("#lobby-main-item-open")
+    trigger.click()
+    screen(stage, "main-item")
+    expect(stage).not_to_have_attribute("data-item-transition", re.compile(".+"), timeout=TIMEOUT)
+    view = stage.locator("#lobby-main-item-view")
+    expect(view).to_have_attribute("data-state", "ready", timeout=TIMEOUT)
+    expect(view).to_have_attribute("data-category", "items")
+    expect(view).to_have_attribute("data-kind", "0")
+    use = view.locator("#lobby-main-item-use")
+    confirm = view.locator('#lobby-main-item-use-confirm[data-state="open"]')
+    pane = view.locator("#lobby-main-item-pane")
+    detail = view.locator("#lobby-main-item-detail")
+    energy = view.locator("#lobby-main-item-energy")
+    alert = stage.locator("#login-alert[open]")
+    names = {1: "精靈之藥", 2: "古代妙藥"}
+    spent, phases = set(), []
+    expect(energy).to_have_text("2/16")
+    page.wait_for_function("() => window.qaQuestWire.lobby.mainItem.replies.some(reply => reply[0] === 42)", timeout=TIMEOUT)
+
+    def check_stock(item, remaining):
+        physical = remaining[0]
+        row = view.locator(f'#lobby-main-item-rows [data-item-id="{item}"]')
+        expect(row).to_have_attribute("aria-pressed", "true")
+        expect(row).to_have_attribute("data-inventory-id", str(physical))
+        expect(row).to_have_attribute("data-count", str(len(remaining)))
+        expect(detail).to_have_attribute("data-inventory-id", str(physical))
+        expect(view.locator("#lobby-main-item-name")).to_have_text(names[item])
+        expect(view.locator("#lobby-main-item-count")).to_have_text(str(len(remaining)))
+
+    def expected_items():
+        return [(physical, definition, 2 if physical in spent else state) for physical, definition, state in initial]
+
+    def open_confirm(physical):
+        use.click()
+        expect(confirm).to_have_attribute("data-inventory-id", str(physical))
+        expect(pane).to_have_js_property("inert", True)
+        expect(confirm.locator("#lobby-main-item-use-title")).to_have_text("確認")
+        expect(confirm.locator("#lobby-main-item-use-message")).to_have_text("要使用此道具嗎？")
+        frame, box = stage.bounding_box(), confirm.bounding_box()
+        assert frame and box
+        geometry = (box["x"] - frame["x"], box["y"] - frame["y"], box["width"], box["height"])
+        assert all(abs(actual - source) <= 1 for actual, source in zip(geometry, (255, 230, 250, 150))), geometry
+
+    for index, (item, after) in enumerate(((1, 5), (2, 15), (2, 16), (1, 16), (2, 16)), 1):
+        cap_attempt = index > 3
+        if cap_attempt:
+            wait_refresh_cooldown(page)
+        label = f"{index:02}-native-item-{item}"
+        before_ap = saved_ap()
+        remaining = [physical for physical in copies[item] if physical not in spent]
+        physical = remaining[0]
+        view.locator(f'#lobby-main-item-rows [data-item-id="{item}"]').click()
+        expect(use).to_be_enabled()
+        check_stock(item, remaining)
+        before = traffic()
+        cue_start = page.evaluate("window.qaMainItemCues.length")
+        open_confirm(physical)
+        assert traffic() == before
+        capture(stage, directory, f"{label}-confirm.png", animations="allow")
+        if index == 1:
+            confirm.locator("#lobby-main-item-use-no").click()
+            expect(confirm).to_have_count(0)
+            expect(use).to_be_focused()
+            assert traffic() == before and saved_ap() == before_ap and owned_avatar_items(database, avatar_id) == initial
+            open_confirm(physical)
+        hold_lobby_reply(page, 18, 17 if cap_attempt else 28, 10 if cap_attempt else 6,
+                         inventory_id=None if cap_attempt else physical)
+        confirm.locator("#lobby-main-item-use-yes").click()
+        wait_held_lobby_reply(page)
+        try:
+            expect(confirm).to_have_count(0)
+            expect(pane).to_have_js_property("inert", False)
+            expect(view).to_have_attribute("data-use-state", "pending")
+            expect(energy).to_have_text(f"{after}/16")
+            expect(use).to_be_disabled()
+            expect(alert).to_have_count(0)
+            check_stock(item, remaining)
+            assert saved_ap() == (after, 16)
+            if not cap_attempt:
+                spent.add(physical)
+            assert owned_avatar_items(database, avatar_id) == expected_items()
+            capture(stage, directory, f"{label}-held.png", animations="allow")
+        finally:
+            release_lobby_reply(page)
+        if cap_attempt:
+            expect(view).to_have_attribute("data-use-state", "idle", timeout=TIMEOUT)
+            expect(alert).to_have_count(0)
+        else:
+            expect(alert).to_have_attribute("data-kind", "lobby-main-item-used", timeout=TIMEOUT)
+            expect(alert.locator("#login-alert-title")).to_have_text("訊息")
+            expect(alert.locator("#login-alert-message")).to_have_text(f"使用了{names[item]}")
+            remaining = remaining[1:]
+        check_stock(item, remaining)
+        capture(stage, directory, f"{label}-result.png", animations="allow")
+        if not cap_attempt:
+            alert.locator("#login-alert-ok").click()
+            expect(alert).to_have_count(0)
+        expect(use).to_be_focused()
+        trace = traffic()
+        sent = [packet for packet in trace["sent"][len(before["sent"]):] if packet[0] != 3]
+        assert sent == [[18, 6, physical]] + ([[17, 2]] if cap_attempt else []), sent
+        replies = [packet for packet in trace["replies"][len(before["replies"]):] if packet[0] in (17, 28)]
+        if cap_attempt:
+            assert replies == [[17, 10, 16, 0]], replies
+        else:
+            assert len(replies) == 2 and replies[0][:3] == [17, 10, after] and replies[1] == [28, 6, physical], replies
+            assert (0 < replies[0][3] <= 1800) if after < 16 else replies[0][3] == 0, replies
+        assert query(database, "SELECT state, use_at IS NOT NULL FROM item_inventories WHERE id = ?",
+                     physical) == [(0 if cap_attempt else 2, 1)]
+        cue_files = ["ulse01.mp3"] * (4 if index == 1 else 2)
+        if not cap_attempt:
+            cue_files.append("ulse02.mp3")
+        page.wait_for_function("({offset,count}) => window.qaMainItemCues.slice(offset).filter(cue => cue.played).length >= count",
+                               arg={"offset": cue_start, "count": len(cue_files)}, timeout=TIMEOUT)
+        cues = page.evaluate("offset => window.qaMainItemCues.slice(offset)", cue_start)
+        assert [cue["file"] for cue in cues] == cue_files and all(cue["played"] for cue in cues), cues
+        phases.append({"item": item, "physical": physical, "apBefore": before_ap, "apAfter": saved_ap(),
+                       "capAttempt": cap_attempt, "sent": sent, "replies": replies, "remaining": remaining, "cues": cues})
+
+    wait_refresh_cooldown(page)
+    view.locator("#lobby-main-item-back").click()
+    screen(stage, "lobby")
+    wait_lobby_achievement_check(page, 2)
+    expect(trigger).to_be_focused()
+    expect(stage.locator("#lobby-energy")).to_have_text("16/16")
+    assert bgm.evaluate("(audio, time) => audio === window.qaMainItemMusic && !audio.paused && audio.currentTime > time", clock)
+    assert tuple(live) == peers and not any(peer.is_closed() for peer in peers) and not errors, errors
+    final = owned_avatar_items(database, avatar_id)
+    assert final == expected_items() and saved_ap() == (16, 16)
+    before_reopen = traffic()
+    wait_refresh_cooldown(page)
+    trigger.click()
+    screen(stage, "main-item")
+    expect(view).to_have_attribute("data-state", "ready", timeout=TIMEOUT)
+    expect(energy).to_have_text("16/16")
+    rows = view.locator("#lobby-main-item-rows [data-item-id]")
+    reopened = rows.evaluate_all("rows => rows.map(({dataset: d}) => [+d.itemId, +d.inventoryId, +d.count])")
+    assert reopened == [[1, 4, 1], [2, 8, 1], [3, 9, 2]], reopened
+    capture(stage, directory, "06-native-item-reopened.png", animations="allow")
+    wait_refresh_cooldown(page)
+    view.locator("#lobby-main-item-back").click()
+    screen(stage, "lobby")
+    wait_lobby_achievement_check(page, 3)
+    expect(trigger).to_be_focused()
+    assert not any(packet[0] == 18 for packet in traffic()["sent"][len(before_reopen["sent"]):])
+    assert owned_avatar_items(database, avatar_id) == final and saved_ap() == (16, 16)
+    assert tuple(live) == peers and not any(peer.is_closed() for peer in peers) and not errors, errors
+    if directory is not None:
+        proof = {"stage": [780, 680], "cancelledWithoutWrite": True, "beforeItems": initial, "phases": phases,
+                 "afterItems": final, "reopened": reopened, "sameCorePeers": len(peers)}
+        (directory / "native-main-item-ap-medicines-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 
 
 def item_window_groups(rows):
@@ -7466,6 +7650,8 @@ def main():
                            help="Verify the full-stage ItemView with a warm original potion and ticket fixture")
     main_item.add_argument("--lobby-main-item-use", dest="lobby_main_item", action="store_const", const="use",
                            help="Use one real Main ItemView potion on a disposable stock 4/5 AP, two-potion fixture")
+    main_item.add_argument("--lobby-main-item-ap-medicines", dest="lobby_main_item", action="store_const", const="ap-medicines",
+                           help="Verify both Main ItemView AP medicines against the disposable 2/16 AP fixture")
     parser.add_argument("--lobby-friend", choices=("populated", "empty"), nargs="?", const="populated",
                         help="Verify the original read-only Friends viewer on the matching disposable fixture")
     parser.add_argument("--lobby-friend-write", action="store_true",
@@ -7587,6 +7773,10 @@ def main():
                     check_lobby_items(page, origin, args.database, args.quest_start_user,
                                       args.quest_start_password_file.read_text().rstrip("\r\n"), args.screens, args.lobby_item)
                     print(f"Original Lobby Item drawer and authenticated inventory passed ({args.lobby_item}).")
+                elif args.lobby_main_item == "ap-medicines":
+                    check_main_item_ap_medicines(page, origin, args.database, args.quest_start_user,
+                                                 args.quest_start_password_file.read_text().rstrip("\r\n"), args.screens)
+                    print("Main ItemView AP medicine cancellation, three real uses, and both silent full-AP attempts passed.")
                 elif args.lobby_main_item:
                     check_lobby_main_item(page, origin, args.database, args.quest_start_user,
                                           args.quest_start_password_file.read_text().rstrip("\r\n"), args.screens,

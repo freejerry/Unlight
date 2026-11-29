@@ -4,7 +4,7 @@ import { mountLobby } from './lobby.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
 import { mountLobbyDeck } from './lobby-deck.js';
 import { mountLobbyLibrary } from './lobby-library.js';
-import { mountLobbyMainItem } from './lobby-main-item.js';
+import { initializeMainItemOrder, mountLobbyMainItem } from './lobby-main-item.js';
 import { mountLobbyShop } from './lobby-shop.js';
 import { mountOnboarding } from './onboarding.js';
 import { mountOptions } from './options.js';
@@ -333,6 +333,7 @@ function requestLogout(session) {
 
 function showLobby(session, returnFocus) {
   if (activeSession !== session || !session.initialData?.avatar) return;
+  initializeMainItemOrder(session);
   changeScreen('lobby');
   const fadeIn = returnFocus && !reducedMotion.matches
     ? view => view.animate([{ opacity: 0 }, { opacity: 1 }], { duration: lobbyFadeMs, easing: sineOut })
