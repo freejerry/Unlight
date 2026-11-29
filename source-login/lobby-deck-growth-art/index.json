@@ -411,6 +411,226 @@
         null,
         null
       ],
+      "openByCount": {
+        "4": [
+          {
+            "file": "chain-open-4-02.png",
+            "x": -3.8706,
+            "y": 47.4894,
+            "width": 176,
+            "height": 177
+          },
+          {
+            "file": "chain-open-4-03.png",
+            "x": -3.8706,
+            "y": 47.4894,
+            "width": 176,
+            "height": 176
+          },
+          {
+            "file": "chain-open-4-04.png",
+            "x": -3.8706,
+            "y": 47.5641,
+            "width": 176,
+            "height": 176
+          },
+          {
+            "file": "chain-open-4-05.png",
+            "x": -3.8706,
+            "y": 47.5641,
+            "width": 176,
+            "height": 176
+          },
+          {
+            "file": "chain-open-4-06.png",
+            "x": -3.8706,
+            "y": 47.5641,
+            "width": 176,
+            "height": 178
+          },
+          {
+            "file": "chain-open-4-07.png",
+            "x": -3.8706,
+            "y": 47.5641,
+            "width": 176,
+            "height": 178
+          },
+          {
+            "file": "chain-open-4-08.png",
+            "x": -3.8706,
+            "y": 47.4894,
+            "width": 176,
+            "height": 178
+          },
+          {
+            "file": "chain-open-4-09.png",
+            "x": -3.9469,
+            "y": 47.654,
+            "width": 176,
+            "height": 188
+          },
+          {
+            "file": "chain-open-4-10.png",
+            "x": -4.2096,
+            "y": 48.2166,
+            "width": 177,
+            "height": 202
+          },
+          {
+            "file": "chain-open-4-11.png",
+            "x": -4.8959,
+            "y": 54.3519,
+            "width": 178,
+            "height": 212
+          },
+          {
+            "file": "chain-open-4-12.png",
+            "x": -5.5926,
+            "y": 60.6337,
+            "width": 179,
+            "height": 222
+          },
+          {
+            "file": "chain-open-4-13.png",
+            "x": -6.1136,
+            "y": 67.0241,
+            "width": 180,
+            "height": 232
+          },
+          {
+            "file": "chain-open-4-14.png",
+            "x": -6.5693,
+            "y": 73.44,
+            "width": 181,
+            "height": 241
+          },
+          {
+            "file": "chain-open-4-15.png",
+            "x": -6.9983,
+            "y": 79.8838,
+            "width": 182,
+            "height": 251
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "5": [
+          {
+            "file": "chain-open-5-02.png",
+            "x": -3.8706,
+            "y": 15.4394,
+            "width": 176,
+            "height": 209
+          },
+          {
+            "file": "chain-open-5-03.png",
+            "x": -3.8706,
+            "y": 15.4394,
+            "width": 176,
+            "height": 208
+          },
+          {
+            "file": "chain-open-5-04.png",
+            "x": -3.8706,
+            "y": 15.5141,
+            "width": 176,
+            "height": 208
+          },
+          {
+            "file": "chain-open-5-05.png",
+            "x": -3.8706,
+            "y": 15.5141,
+            "width": 176,
+            "height": 208
+          },
+          {
+            "file": "chain-open-5-06.png",
+            "x": -3.8706,
+            "y": 15.5141,
+            "width": 176,
+            "height": 210
+          },
+          {
+            "file": "chain-open-5-07.png",
+            "x": -3.8706,
+            "y": 15.5141,
+            "width": 176,
+            "height": 210
+          },
+          {
+            "file": "chain-open-5-08.png",
+            "x": -3.8706,
+            "y": 15.4394,
+            "width": 176,
+            "height": 210
+          },
+          {
+            "file": "chain-open-5-09.png",
+            "x": -3.9469,
+            "y": 15.604,
+            "width": 176,
+            "height": 220
+          },
+          {
+            "file": "chain-open-5-10.png",
+            "x": -4.2096,
+            "y": 16.1666,
+            "width": 177,
+            "height": 234
+          },
+          {
+            "file": "chain-open-5-11.png",
+            "x": -4.8959,
+            "y": 22.3019,
+            "width": 178,
+            "height": 244
+          },
+          {
+            "file": "chain-open-5-12.png",
+            "x": -5.5926,
+            "y": 28.5837,
+            "width": 179,
+            "height": 254
+          },
+          {
+            "file": "chain-open-5-13.png",
+            "x": -6.1136,
+            "y": 34.9741,
+            "width": 180,
+            "height": 264
+          },
+          {
+            "file": "chain-open-5-14.png",
+            "x": -6.5693,
+            "y": 41.39,
+            "width": 181,
+            "height": 273
+          },
+          {
+            "file": "chain-open-5-15.png",
+            "x": -6.9983,
+            "y": 47.8338,
+            "width": 182,
+            "height": 283
+          },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
       "framesPerSecond": 24
     }
   },
@@ -795,6 +1015,78 @@
       "sourceFrame": 2,
       "sha256": "951c6c79d0ed2af5b10182bd68edcd2c11293cff00ffb381d199a6c3c0066f99"
     },
+    "chain-open-4-02.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 2,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        6,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "73322528301b79ae49e974197dedb1cfd81d9846cfdb7e6d34e0bd05aa2b9cb6"
+    },
+    "chain-open-5-02.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 2,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        6,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "aa8bec4421e165bb5cfc820866855ad9d1a5f5260a0ce09826fba1a95c5cf37b"
+    },
     "chain-03.png": {
       "source": "data/image/compo/compo_chain.swf",
       "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
@@ -817,6 +1109,78 @@
       "sourceInstance": "chain_a",
       "sourceFrame": 3,
       "sha256": "18e7a8c291dfe0b2165afb8a58652757fb8ca6731af40f785abdb9f6af90d207"
+    },
+    "chain-open-4-03.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 3,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        6,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "fbbdee1cb3c069f08af312d09cf618cee3d24414550562e55c9cf5eb1e45c3d5"
+    },
+    "chain-open-5-03.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 3,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        6,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "4e0ba039ff1d63b676266a62e82f1fb6e3798cff0dbda615f1a42612da43309b"
     },
     "chain-04.png": {
       "source": "data/image/compo/compo_chain.swf",
@@ -841,6 +1205,78 @@
       "sourceFrame": 4,
       "sha256": "49d4b83275f3a4ad11650542d4cf58c2c1f48f7a0e66127bab1589294ac5b9aa"
     },
+    "chain-open-4-04.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 4,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        6,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "75de52232651bc7d032c8fc8215121528ad4af670d5c779ac84b3286fa0ba328"
+    },
+    "chain-open-5-04.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 4,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        6,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "971467f23885ed60a90a17d5c3fa3be969f125c57e13025ba545395ce8366921"
+    },
     "chain-05.png": {
       "source": "data/image/compo/compo_chain.swf",
       "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
@@ -863,6 +1299,78 @@
       "sourceInstance": "chain_a",
       "sourceFrame": 5,
       "sha256": "a323e93fc31c958e48a6ed061c5650bcc8eac6b0de0a5776aa793bd2a15a9f23"
+    },
+    "chain-open-4-05.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 5,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        6,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "fc7f6fc7f9b6992ef2541d28f9605c38d94e4ca81d729a37dea1fb5e37bf72e0"
+    },
+    "chain-open-5-05.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 5,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        6,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "f69d9cfdb10de8489049f127768765f0d8df0710afbd62e9978985954187abfe"
     },
     "chain-06.png": {
       "source": "data/image/compo/compo_chain.swf",
@@ -887,6 +1395,78 @@
       "sourceFrame": 6,
       "sha256": "c37af0708d339483c6e69dcf292b1b9190f434dfa78241af3bd5048f3914268d"
     },
+    "chain-open-4-06.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 6,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "bc99a1c3321e06511f5c40b9d93b3a74819fcd647c6e842335c93a67ca0c5fa8"
+    },
+    "chain-open-5-06.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 6,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "aed5a9666b700819e42bae0c235e4a120fa58b1f6f81b41fc4cce71d507392a9"
+    },
     "chain-07.png": {
       "source": "data/image/compo/compo_chain.swf",
       "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
@@ -909,6 +1489,78 @@
       "sourceInstance": "chain_a",
       "sourceFrame": 7,
       "sha256": "c37af0708d339483c6e69dcf292b1b9190f434dfa78241af3bd5048f3914268d"
+    },
+    "chain-open-4-07.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 7,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "bc99a1c3321e06511f5c40b9d93b3a74819fcd647c6e842335c93a67ca0c5fa8"
+    },
+    "chain-open-5-07.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 7,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "aed5a9666b700819e42bae0c235e4a120fa58b1f6f81b41fc4cce71d507392a9"
     },
     "chain-08.png": {
       "source": "data/image/compo/compo_chain.swf",
@@ -933,6 +1585,78 @@
       "sourceFrame": 8,
       "sha256": "8036c836241515a2be27c7519ac43d8caada0132abbc6820b75c953eee1294a2"
     },
+    "chain-open-4-08.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 8,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "987a0d19e14f99bc57c8f5d5ca34df482a40c0328d648b053a034b36ef0239e0"
+    },
+    "chain-open-5-08.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 8,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "e050abfe8ed4529bde7dd573394a8ad8f0b8ce54ae847441168634247ce9b3c3"
+    },
     "chain-09.png": {
       "source": "data/image/compo/compo_chain.swf",
       "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
@@ -955,6 +1679,78 @@
       "sourceInstance": "chain_a",
       "sourceFrame": 9,
       "sha256": "ec5aa5982e7e5df6b70aee9146d1b23efc658097a5614f6538a400d7e896c80b"
+    },
+    "chain-open-4-09.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 9,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "fdfeeea325233b78934e8cfde551c4f431ebe66ffa1b181f6993c99c7da13055"
+    },
+    "chain-open-5-09.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 9,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "6d71b12cd2e9c01eeb9c54525f2e6f74ddf2e26279b83b82f79e2425ba597398"
     },
     "chain-10.png": {
       "source": "data/image/compo/compo_chain.swf",
@@ -979,6 +1775,78 @@
       "sourceFrame": 10,
       "sha256": "36f08a0f96ed51429aaa1e814152b3c7c21685d93ffa99f6ce13f9e957668b99"
     },
+    "chain-open-4-10.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 10,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "261b1a5b8b049c8c57035947665049b52c115eabb609d0de100504856dcdbc9d"
+    },
+    "chain-open-5-10.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 10,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "20ec48142d3e0a932efadfa904c3c71fdca1c5e413f09914fea9c09ab58f8329"
+    },
     "chain-11.png": {
       "source": "data/image/compo/compo_chain.swf",
       "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
@@ -1001,6 +1869,78 @@
       "sourceInstance": "chain_a",
       "sourceFrame": 11,
       "sha256": "e2e3e2601fe341d0d58c7b5e1485b5b634852ed55760227fff356b6d1c965005"
+    },
+    "chain-open-4-11.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 11,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "3c6d194119bf09b4a2dfcb12358b5fa789c2627cbcb63b7120f506f94945620d"
+    },
+    "chain-open-5-11.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 11,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "317c27605a4a4e2afeed229a6f7ce4995f6c565fc4c566ae4657cb3802896835"
     },
     "chain-12.png": {
       "source": "data/image/compo/compo_chain.swf",
@@ -1025,6 +1965,78 @@
       "sourceFrame": 12,
       "sha256": "0de14246f6e8df93283979ef77930d73c8c0cad28bdcb2f9e5b1ac30166f5b2b"
     },
+    "chain-open-4-12.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 12,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "d074d7e8fe2d21e1d615263c44444a5caf5a94eed3f7034e58ec2e7e41a201a9"
+    },
+    "chain-open-5-12.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 12,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "887313baa939450992e47fe663b82227a380a0d22d819db59a8246eddb7ee215"
+    },
     "chain-13.png": {
       "source": "data/image/compo/compo_chain.swf",
       "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
@@ -1047,6 +2059,78 @@
       "sourceInstance": "chain_a",
       "sourceFrame": 13,
       "sha256": "c963ecbdeb52e4a1ec83f24b5a1aa8ed5a14ed58a697f2bbd88ca0c712d02529"
+    },
+    "chain-open-4-13.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 13,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "ad014269fee53be768545eec132bc0737af027cffe6372914a9a0da22a04bd7a"
+    },
+    "chain-open-5-13.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 13,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "68fc407a369d3c1b07493bf2d54f0ee9f24ebd7d4589da6c607f76650fe34530"
     },
     "chain-14.png": {
       "source": "data/image/compo/compo_chain.swf",
@@ -1071,6 +2155,78 @@
       "sourceFrame": 14,
       "sha256": "7b01cbacb5ea512be0ef8713f5a032c6412ea1047e9142ddfeb4e33712d79184"
     },
+    "chain-open-4-14.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 14,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "a239f70fab632fcff4b72a14103385054511653293dc0dfee80cf47435000e3b"
+    },
+    "chain-open-5-14.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 14,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "2c26d2c7005001d9b78f9e79079f3dc5df0311d2a6d4ea337dbd20926bd84ae9"
+    },
     "chain-15.png": {
       "source": "data/image/compo/compo_chain.swf",
       "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
@@ -1093,6 +2249,78 @@
       "sourceInstance": "chain_a",
       "sourceFrame": 15,
       "sha256": "ceec6391eb764b546f2a033c4ea42f72dd66ab330c4d6af04a949d11b2ccffb0"
+    },
+    "chain-open-4-15.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d"
+      ],
+      "sourceDepths": [
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 15,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "f7f8f5277f1e2aa0a4e71b58d8ff7a7a1e0746f97f2afcc6febbd7c081e538c5"
+    },
+    "chain-open-5-15.png": {
+      "source": "data/image/compo/compo_chain.swf",
+      "sourceSha256": "c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65",
+      "sourceInstances": [
+        "chain_a",
+        "chain_b",
+        "chain_c",
+        "chain_d",
+        "chain_e"
+      ],
+      "sourceDepths": [
+        1,
+        28,
+        55,
+        82,
+        109
+      ],
+      "sourceFrame": 15,
+      "sourceState": "open",
+      "sourceShapes": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        7,
+        4,
+        4,
+        4,
+        4,
+        4,
+        4
+      ],
+      "sourceBitmaps": [],
+      "sha256": "2f79bd5ce007831099cbe333a73947dbf261938375014b443e8d70a308462c32"
     },
     "chain-locked-2.png": {
       "source": "data/image/compo/compo_chain.swf",

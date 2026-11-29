@@ -313,3 +313,166 @@ test('whole-batch preflight checks quantity bounds and actual Binder capacity, a
   assert.equal(session.getLobbyDeckGrowthState(), 'idle');
   assert.equal(session.initialData.deckCollection.binder, chainOptions.binder);
 });
+
+const rareUpgrade = { sourceCardId: 1, targetCardId: 6 };
+const rareCommand = '000f0000000600000001';
+// Original Evarist R1 reply consumes ten physical cards from each of the five recipe rows.
+const rareAccepted = [
+  '000e0100000006000007d2000000f9',
+  '313936312c313936302c313935392c313935382c313935372c313935362c313935352c313935342c313935332c313935322c',
+  '313937312c313937302c313936392c313936382c313936372c313936362c313936352c313936342c313936332c313936322c',
+  '313938312c313938302c313937392c313937382c313937372c313937362c313937352c313937342c313937332c313937322c',
+  '313939312c313939302c313938392c313938382c313938372c313938362c313938352c313938342c313938332c313938322c',
+  '323030312c323030302c313939392c313939382c313939372c313939362c313939352c313939342c313939332c31393932',
+].join('');
+const rareRejected = '000e00000000060000000000000000';
+const rareRequirements = [1, 10006, 10007, 10008, 10009].map(cardId => ({ cardId, count: 10 }));
+const rareCatalog = [
+  { id: 1, characterId: 1, kind: 0, level: 1, rarity: 2,
+    growth: { upgrades: [{ cardId: 6, standardLevelUp: false, rareLevelUp: true, requirements: rareRequirements }] } },
+  { id: 6, characterId: 1, kind: 0, level: 1, rarity: 6 },
+];
+const rareMaterials = (requirements, first) => requirements.flatMap(({ cardId, count }) =>
+  Array.from({ length: count }, () => Object.freeze({ inventoryId: first++, cardId })));
+const rareBinder = rareMaterials(rareRequirements, 1952);
+const rareReceipt = {
+  ...rareUpgrade, inventoryId: 2002,
+  consumedInventoryIds: rareRequirements.flatMap((_, group) => [...rareBinder.slice(group * 10, (group + 1) * 10)]
+    .reverse().map(row => row.inventoryId)),
+};
+
+function growthPacket(target, newId, consumedIds) {
+  const csv = Buffer.from(consumedIds.join(','));
+  const header = Buffer.alloc(15);
+  header.writeUInt16BE(14);
+  header.writeUInt8(1, 2);
+  header.writeInt32BE(target, 3);
+  header.writeInt32BE(newId, 7);
+  header.writeUInt32BE(csv.length, 11);
+  return Buffer.concat([header, csv]).toString('hex');
+}
+
+test('original R1 receipts consume the exact five Binder groups and preserve the equipped Lv1', async t => {
+  const { session, writes, deck, feed } = authenticatedDeck(t, { binder: [...unchanged, ...rareBinder], catalog: rareCatalog });
+  const before = session.initialData.deckCollection;
+  const items = session.readAvatarItems();
+  const rejected = assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-rejected' });
+  await tick();
+  feed(rareRejected);
+  await rejected;
+  assert.equal(session.initialData.deckCollection, before);
+
+  const receipts = [];
+  const exchange = session.levelUpLobbyDeckCard(rareUpgrade, { onReceipt: receipt => receipts.push(receipt) });
+  await tick();
+  assert.deepEqual(writes, [rareCommand, rareCommand]);
+  feed(...Array(4).fill(emptyAchievementUpdate));
+  assert.equal(session.initialData.deckCollection, before);
+  assert.deepEqual(receipts, []);
+  feed(rareAccepted);
+  assert.deepEqual(await exchange, rareReceipt);
+  assert.deepEqual(receipts, [rareReceipt]);
+  assert.equal(session.initialData.deckCollection.deck, deck);
+  assert.equal(deck.cards[0].inventoryId, 1948);
+  assert.deepEqual(session.initialData.deckCollection.binder, [...unchanged, { inventoryId: 2002, cardId: 6 }]);
+  assert.equal(session.readAvatarItems(), items);
+  assert.equal(session.initialData.avatar.gems, 1000);
+  assert.equal(session.initialData.avatar.energy, 5);
+});
+
+test('R1 understock in one group cannot be supplied by extra fragments or the equipped copy', async t => {
+  const excess = { inventoryId: 2100, cardId: 10006 };
+  const { session, writes } = authenticatedDeck(t, { binder: [...unchanged, ...rareBinder.slice(0, -1), excess], catalog: rareCatalog });
+  await assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, []);
+  assert.equal(session.getLobbyDeckGrowthState(), 'idle');
+});
+
+for (const [name, consumed] of [
+  ['missing one physical ID', rareReceipt.consumedInventoryIds.slice(0, -1)],
+  ['repeating one physical ID', [...rareReceipt.consumedInventoryIds.slice(0, -1), 2001]],
+  ['including a physical row from another recipe', [...rareReceipt.consumedInventoryIds.slice(0, -1), 1951]],
+  ['including the equipped copy', [1948, ...rareReceipt.consumedInventoryIds.slice(1)]],
+  ['using the correct total across the wrong groups', [...rareReceipt.consumedInventoryIds.slice(0, -1), 2100]],
+]) {
+  test(`R1 SC14 ${name} cannot consume confirmed inventory`, async t => {
+    const binder = [...unchanged, ...rareBinder, { inventoryId: 2100, cardId: 10006 }];
+    const { session, writes, feed } = authenticatedDeck(t, { binder, catalog: rareCatalog });
+    const uncertain = assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-uncertain' });
+    await tick();
+    feed(growthPacket(6, 2002, consumed));
+    await uncertain;
+    assert.equal(session.initialData.deckCollection.binder, binder);
+    assert.equal(session.getLobbyDeckGrowthState(), 'uncertain');
+    await assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-uncertain' });
+    assert.deepEqual(writes, [rareCommand]);
+  });
+}
+
+test('R1 uses the existing two-receipt batch observer without consuming any group twice', async t => {
+  const second = rareMaterials(rareRequirements, 2100);
+  const independent = [...unchanged, { inventoryId: 2155, cardId: 10010 }];
+  const { session, writes, feed } = authenticatedDeck(t, { binder: [...independent, ...rareBinder, ...second], catalog: rareCatalog });
+  const exchange = session.levelUpLobbyDeckCard({ ...rareUpgrade, quantity: 2 });
+  await tick();
+  assert.deepEqual(writes, [rareCommand, rareCommand]);
+  feed(rareAccepted);
+  assert.equal(session.getLobbyDeckGrowthState(), 'pending');
+  const secondConsumed = second.map(row => row.inventoryId);
+  feed(growthPacket(6, 2156, secondConsumed));
+  assert.deepEqual(await exchange, { ...rareUpgrade, quantity: 2, rejectedQuantity: 0,
+    receipts: [rareReceipt, { ...rareUpgrade, inventoryId: 2156, consumedInventoryIds: secondConsumed }] });
+  assert.deepEqual(session.initialData.deckCollection.binder, [...independent, { inventoryId: 2002, cardId: 6 }, { inventoryId: 2156, cardId: 6 }]);
+  assert.equal(session.getLobbyDeckGrowthState(), 'idle');
+});
+
+test('a missing second R1 receipt leaves the verified first exchange and blocks further writes', async t => {
+  const second = rareMaterials(rareRequirements, 2100);
+  const { session, writes, feed } = authenticatedDeck(t, { binder: [...rareBinder, ...second], catalog: rareCatalog });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const exchange = session.levelUpLobbyDeckCard({ ...rareUpgrade, quantity: 2 }).catch(error => error);
+  await tick();
+  feed(rareAccepted);
+  t.mock.timers.tick(8000);
+  const error = await exchange;
+  assert.equal(error.kind, 'deck-growth-uncertain');
+  assert.deepEqual(error.batch, { ...rareUpgrade, quantity: 2, rejectedQuantity: 0, receipts: [rareReceipt] });
+  feed(growthPacket(6, 2156, second.map(row => row.inventoryId)));
+  assert.deepEqual(session.initialData.deckCollection.binder, [...second, { inventoryId: 2002, cardId: 6 }]);
+  await assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-uncertain' });
+  assert.deepEqual(writes, [rareCommand, rareCommand]);
+});
+
+test('the authored R1 recipe with three fragments accepts forty physical rows', async t => {
+  // CharaCardRequirements.csv: normal #681 ×10 and fragments #10006/10007/10008 ×5/10/15.
+  const upgrade = { sourceCardId: 681, targetCardId: 686 };
+  const requirements = [681, 10006, 10007, 10008].map((cardId, i) => ({ cardId, count: [10, 5, 10, 15][i] }));
+  const catalog = [
+    { ...rareCatalog[0], id: 681, characterId: 69, rarity: 5, growth: { upgrades: [{ cardId: 686, rareLevelUp: true, requirements }] } },
+    { ...rareCatalog[1], id: 686, characterId: 69 },
+  ];
+  const binder = rareMaterials(requirements, 3000);
+  const { session, writes, feed } = authenticatedDeck(t, { binder, catalog });
+  const exchange = session.levelUpLobbyDeckCard(upgrade);
+  await tick();
+  const consumedInventoryIds = binder.map(row => row.inventoryId);
+  feed(growthPacket(686, 3040, consumedInventoryIds));
+  assert.deepEqual(await exchange, { ...upgrade, inventoryId: 3040, consumedInventoryIds });
+  assert.deepEqual(writes, ['000f000002ae000002a9']);
+});
+
+test('an R1 label cannot authorize other kinds, R2, EX fragments, or repeated material groups', async t => {
+  const catalog = structuredClone(rareCatalog);
+  const { session, writes } = authenticatedDeck(t, { binder: rareBinder, catalog });
+  for (const target of [{ kind: 13 }, { rarity: 7, level: 2 }, { kind: 3 }, { characterId: 2 }]) {
+    catalog[1] = { ...rareCatalog[1], ...target };
+    await assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-unavailable' });
+  }
+  catalog[1] = rareCatalog[1];
+  const { requirements } = catalog[0].growth.upgrades[0];
+  for (const cardId of [10012, 10008]) {
+    requirements[4].cardId = cardId;
+    await assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-unavailable' });
+  }
+  assert.deepEqual(writes, []);
+});

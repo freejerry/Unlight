@@ -42,7 +42,9 @@ MAX_QUEST_FEAT_IDS = 8  # Four visible slots per side.
 MAX_QUEST_PASSIVE_IDS = 8  # Bounded metadata batch.
 MAX_DECK_CHARACTER_CARD_IDS = 64
 CHARACTER_CARD_KIND = 0  # CC_KIND_CHARA
+FRAGMENT_CARD_KIND = 3  # CC_KIND_TIPS
 ORDINARY_CARD_GROWTH_COSTS = (2, 4, 6, 12)
+RARE1_GROWTH_FRAGMENTS = frozenset(range(10006, 10011))
 REBORN_CHARACTER_CARD_KIND = 8  # CC_KIND_REBORN_CHARA
 EPISODE_CHARACTER_CARD_KIND = 13  # CC_KIND_EPISODE
 REBORN_CHARACTER_ID_OFFSET = 4000  # CHARACTOR_ID_OFFSET_REBORN
@@ -435,10 +437,23 @@ def native_deck_growth(cards, master_cards):
                 and 1 <= next_card["rarity"] <= 5 and next_card["characterId"] == card["characterId"]
                 and requirements.get(next_id) == [{"cardId": card_id, "count": count}]):
             continue
-        card["growth"] = {"upgrades": [
-            {"cardId": target, "requirements": requirements[target], "standardLevelUp": target == next_id}
-            for target in dict.fromkeys(destinations[card_id]) if target in cards
-        ]}
+        upgrades = []
+        for target_id in dict.fromkeys(destinations[card_id]):
+            target = cards.get(target_id)
+            if not target:
+                continue
+            recipe = requirements[target_id]
+            upgrade = {"cardId": target_id, "requirements": recipe, "standardLevelUp": target_id == next_id}
+            if (card["level"] == 1 and target["kind"] == CHARACTER_CARD_KIND
+                    and target["level"] == 1 and target["rarity"] == 6 and target["characterId"] == card["characterId"]
+                    and 4 <= len(recipe) <= 5 and recipe[0] == {"cardId": card_id, "count": 10}
+                    and len({row["cardId"] for row in recipe}) == len(recipe)
+                    and sum(row["count"] for row in recipe) in (40, 50)
+                    and all(row["cardId"] in RARE1_GROWTH_FRAGMENTS and cards.get(row["cardId"], {}).get("kind") == FRAGMENT_CARD_KIND
+                            and row["count"] in (5, 10, 15, 20, 25) for row in recipe[1:])):
+                upgrade["rareLevelUp"] = True
+            upgrades.append(upgrade)
+        card["growth"] = {"upgrades": upgrades}
 
 
 def native_deck_character_card_catalog():

@@ -144,7 +144,7 @@ export function mountLobbyDeckGrowth(view, {
   }
 
   function maximumQuantity() {
-    if (!selected?.standardLevelUp || !selected.requirements.length) return 0;
+    if (!(selected?.standardLevelUp || selected?.rareLevelUp) || !selected.requirements.length) return 0;
     return Math.min(exchangeLimit, ...selected.requirements.map(row => Math.floor(binderCount(row.cardId) / row.count)));
   }
 
@@ -215,13 +215,10 @@ export function mountLobbyDeckGrowth(view, {
     });
   }
 
-  function animateChain(image, chain) {
-    if (!image || !chain?.open?.length) {
-      result.dataset.animation = 'settled';
-      return;
-    }
-    if (reducedMotion) {
-      image.hidden = true;
+  function animateChain(image, chain, count) {
+    const frames = chain?.openByCount?.[count] ?? (count === 1 ? chain?.open : null);
+    if (!image || !frames?.length || reducedMotion) {
+      if (image) image.hidden = true;
       result.dataset.animation = 'settled';
       return;
     }
@@ -233,14 +230,14 @@ export function mountLobbyDeckGrowth(view, {
       if (signal.aborted || result.hidden) return;
       start ??= now;
       const frame = Math.floor((now - start) / timePerFrame);
-      if (frame >= chain.open.length) {
+      if (frame >= frames.length) {
         image.hidden = true;
         result.dataset.animation = 'settled';
         return;
       }
       if (frame !== index) {
         index = frame;
-        const layer = chain.open[frame];
+        const layer = frames[frame];
         image.hidden = !layer;
         if (layer) {
           image.src = new URL(layer.file, art).href;
@@ -268,13 +265,14 @@ export function mountLobbyDeckGrowth(view, {
       result.setAttribute('aria-label', '成長結果');
       result.setAttribute('aria-describedby', status.id);
       draw(result, layers.result);
-      const chain = card(result, targetCardId, 204, 347, 1, { chains: selected.requirements.length });
+      const chainCount = selected.requirements.length;
+      const chain = card(result, targetCardId, 204, 347, 1, { chains: chainCount });
       ok = createDeckGrowthButton(result, 'ok', 'OK', buttons.ok);
       result.append(status);
       ok.addEventListener('click', () => finish(true), { signal });
       // The original shows one result card as soon as a verified exchange succeeds.
       void animate(result, 0, 1, 500 / 1.7).then(() => {
-        if (!signal.aborted && !result.hidden) animateChain(chain, effects?.chain);
+        if (!signal.aborted && !result.hidden) animateChain(chain, effects?.chain, chainCount);
       });
     }
     result.dataset.inventoryIds = receipts.map(receipt => receipt.inventoryId).join(',');

@@ -2,10 +2,13 @@
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
 bootstrap, username = ARGV.fetch(0), ARGV.fetch(1)
+rare_materials = { 1 => 10, 10006 => 10, 10007 => 10, 10008 => 10, 10009 => 10 }
 active_cards, material_counts = {
   'two-copy' => [[1], { 1 => 2 }],
   'one-copy' => [[1], { 1 => 1 }],
   'chain-batch' => [[2, 3, 4], { 2 => 12, 3 => 4, 4 => 11 }],
+  'rare-first' => [[1], rare_materials],
+  'rare-first-short' => [[1], rare_materials.merge(10009 => 9)],
 }.fetch(ARGV.fetch(2, 'two-copy'))
 require bootstrap
 include Unlight
@@ -42,6 +45,9 @@ DB.transaction do
   recipes = [[1, 2], [2, 4], [3, 6], [4, 12]]
   abort 'Unexpected Ruby growth recipes' unless cards.map(&:level) == [1, 2, 3, 4, 5] && cards.map(&:charactor_id).uniq.size == 1 &&
     recipes.all? { |source, count| CharaCard.up_tree(source).first(2) == [source + 1, count] && CharaCard.down_tree(source + 1) == [source, count] }
+  rare = CharaCard[6]
+  abort 'Unexpected original R1 recipe' unless rare.level == 1 && rare.rarity == 6 && rare.charactor_id == cards.first.charactor_id &&
+    CharaCard.up_tree(1).each_slice(2).include?([6, 10]) && CharaCard.down_tree(6) == rare_materials.to_a.flatten
   abort 'Unexpected profile before upgrade' unless avatar.gems == 1_000 && [avatar.energy, avatar.energy_max] == [5, 5] &&
     avatar.tickets.size == 1 && avatar.get_notice.empty?
 end

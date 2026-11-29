@@ -19,7 +19,7 @@ from extract_battle_card_art import FFDEC_SHA256
 from extract_character_card_art import REVISION
 from extract_lobby_deck_art import SOURCE as DECK_SOURCE
 from extract_lobby_library_art import button_hit, button_records
-from extract_quest_detail_art import Movie, authored_primitives, png_bytes, rasterize, timeline
+from extract_quest_detail_art import Movie, authored_primitives, placed_primitives, png_bytes, rasterize, timeline
 
 
 PINS = {
@@ -153,8 +153,17 @@ def extract(assets, output, swfdump, ffdec):
     chain_a = chain.instance('chain_a')
     if chain_a['matrix'] != 't3,0':
         raise ValueError('Original Deck chain registration changed')
+    chain_scene = next(timeline(chain.root))[1]
+    chain_stacks = {}
+    for count in range(2, 6):
+        names = [f'chain_{suffix}' for suffix in 'abcde'[:count]]
+        placed = [node for node in chain_scene if node.get('name') in names]
+        if len(placed) != count or any(chain.original_id(node) != chain.original_id(chain_a) for node in placed):
+            raise ValueError('Original Deck chain stacks changed')
+        chain_stacks[count] = (names, placed)
     # The common Lv1→Lv2 result has one material kind. Its unlock plays only chain_a.
     chain_frames = []
+    stacked_open = {4: [], 5: []}
     for number, (label, nodes) in enumerate(timeline(chain.symbol(chain_a)), 1):
         if (number == 1 and label != 'lock') or (number == 2 and label != 'open'):
             raise ValueError('Original Deck chain labels changed')
@@ -165,17 +174,27 @@ def extract(assets, output, swfdump, ffdec):
                 node['spriteFrame'] = number - 1
         chain_frames.append(render(f'chain-{number:02d}', chain, placed, dx=.15, sourceInstance='chain_a',
                                    sourceFrame=number) if placed else None)
+        if number == 1:
+            continue
+        pieces, shapes = authored_primitives(chain, placed, preserve_stroke_alpha=True)
+        for count, frames in stacked_open.items():
+            if not pieces:
+                frames.append(None)
+                continue
+            names, stack = chain_stacks[count]
+            # These prefixes of original clips run concurrently. Composite in the authored root depth order.
+            composite = [piece for layer in stack for piece in placed_primitives(pieces, layer['matrix'])]
+            image, x, y = rasterize(composite)
+            frames.append(publish(f'chain-open-{count}-{number:02d}', chain, image, x, y, sourceInstances=names,
+                                  sourceDepths=[int(layer['depth']) for layer in stack], sourceFrame=number,
+                                  sourceState='open', sourceShapes=shapes,
+                                  sourceBitmaps=sorted({p.bitmap_id for p in pieces if p.bitmap_id is not None})))
     locked = {1: chain_frames[0]}
-    chain_scene = next(timeline(chain.root))[1]
-    for count in range(2, 6):
-        names = [f'chain_{suffix}' for suffix in 'abcde'[:count]]
-        placed = [node for node in chain_scene if node.get('name') in names]
-        if len(placed) != count or any(chain.original_id(node) != chain.original_id(chain_a) for node in placed):
-            raise ValueError('Original Deck chain stacks changed')
+    for count, (names, placed) in chain_stacks.items():
         locked[count] = render(f'chain-locked-{count}', chain, placed,
                                sourceInstances=names, sourceFrame=1, sourceState='lock')
     effects = {'chain': {'locked': locked[1], 'lockedByCount': locked,
-                         'open': chain_frames[1:], 'framesPerSecond': 24}}
+                         'open': chain_frames[1:], 'openByCount': stacked_open, 'framesPerSecond': 24}}
 
     focus = movies['focus']
     focus_frames = []
