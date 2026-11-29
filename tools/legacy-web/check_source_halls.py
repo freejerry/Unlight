@@ -121,7 +121,7 @@ def check_halls(page, args):
 
     darkroom, darkroom_wire = open_hall("darkroom", "#lobby-darkroom")
     music(page, "darkroom", "bgm012.mp3")
-    expect(darkroom.locator(".avatar-portrait")).to_have_count(0)
+    expect(darkroom.locator("#lobby-darkroom-avatar")).to_have_attribute("data-avatar-state", "ready", timeout=TIMEOUT)
     expect(darkroom.locator("#lobby-darkroom-ticket-count")).to_have_text(str(tickets))
     capture(stage, args.screens, "05-native-darkroom.png", animations="allow")
     for tier, cost in (("bronze", 1), ("silver", 3), ("gold", 5)):

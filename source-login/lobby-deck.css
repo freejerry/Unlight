@@ -89,6 +89,15 @@
 .lobby-deck-art-button:not(:disabled):is(:hover, :focus-visible, :active) > [data-skin="up"] { visibility: hidden; }
 
 .lobby-deck-card:disabled { opacity: .45; }
+.lobby-deck-card[data-draggable-card="true"] { touch-action: none; }
+.lobby-deck-card[data-dragged="true"] { opacity: 0; }
+.lobby-deck-drag-ghost {
+  position: absolute;
+  z-index: 5;
+  opacity: .5;
+  pointer-events: none;
+}
+.lobby-deck-drop-slot { position: absolute; pointer-events: none; }
 .lobby-deck-card-face { display: block; width: 100%; height: 100%; }
 .lobby-deck-card-fallback {
   display: grid;

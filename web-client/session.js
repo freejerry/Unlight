@@ -85,6 +85,9 @@ const LOBBY_SELECTABLE_REWARD_REQUEST = 51;
 const LOBBY_PONG = 35;
 const LOBBY_REFRESH_AVATAR = 17;
 const LOBBY_USE_ITEM_REQUEST = 18;
+const LOBBY_SHOP_OFFERS_REQUEST = 19;
+const LOBBY_BUY_ITEM_REQUEST = 20;
+const LOBBY_DRAW_LOT_REQUEST = 30;
 const LOBBY_PAID_INVENTORY_CHECK = 25;
 const LOBBY_ENERGY_REPLY = 17;
 const LOBBY_ENERGY_MAX_REPLY = 18;
@@ -96,7 +99,11 @@ const LOBBY_DECK_LEVEL_REPLY = 24;
 const LOBBY_GEMS_REPLY = 25;
 const LOBBY_ITEM_GRANTED_REPLY = 27;
 const LOBBY_ITEM_CONSUMED_REPLY = 28;
+const LOBBY_COIN_CONSUMED_REPLY = 29;
+const LOBBY_SLOT_GRANTED_REPLY = 30;
 const LOBBY_CHARACTER_GRANTED_REPLY = 31;
+const LOBBY_SHOP_OFFERS_REPLY = 32;
+const LOBBY_DRAW_LOT_REPLY = 39;
 const LOBBY_FREE_DUEL_COUNT_REPLY = 42;
 const LOBBY_PART_EQUIP_REPLY = 43;
 const LOBBY_PART_GRANTED_REPLY = 44;
@@ -109,6 +116,11 @@ const LOBBY_SELECTABLE_NOTICE_TYPE = '26';
 const LOBBY_NOTICE_MAX_BYTES = 1024 * 1024 - 6;
 const LOBBY_SELECTABLE_OPTIONS_MAX_BYTES = 4096;
 const LOBBY_AP_ITEM_IDS = new Set([1, 2, 3]); // Original basis potions, effects 0–2.
+const LOBBY_NORMAL_SHOP = 0;
+const LOBBY_BRONZE_LOT = 0;
+const LOBBY_LOT_TICKET = 9;
+const LOBBY_SHOP_REJECTION = 20;
+const LOBBY_LOT_REJECTION = 70;
 const LOBBY_REFRESH_INTERVAL = 2000;
 // Destination levels with a nonzero LEVEL_ENG_BOUNUS in the original Ruby table (levels 1–150).
 const ENERGY_CAP_GROWTH_LEVELS = [2, 4, 6, 8, 10, 13, 17, 21, 26, 31, 36, 41, 46, 51, 56, 61, 66, 73, 80, 90, 100,
@@ -277,6 +289,12 @@ const messages = {
   'lobby-reward-uncertain': '尚未確認獎勵是否入庫，請重新登入查看。',
   'lobby-item-unavailable': '目前無法使用這個道具。',
   'lobby-item-uncertain': '尚未確認道具是否已使用，請重新登入查看。',
+  'lobby-shop-unavailable': '目前無法購買這項商品。',
+  'lobby-shop-rejected': '遊戲服務未接受這次購買。',
+  'lobby-shop-uncertain': '尚未確認購買結果，請重新登入查看。',
+  'lobby-darkroom-unavailable': '目前無法進行這項抽獎。',
+  'lobby-darkroom-rejected': '遊戲服務未接受這次抽獎。',
+  'lobby-darkroom-uncertain': '尚未確認抽獎結果，請重新登入查看。',
   'friend-data-unavailable': '目前無法讀取好友資料。',
   'friend-data-uncertain': '好友資料尚未確認，請重新登入後再試。',
   'friend-search-invalid': '請輸入三到十二個字元搜尋。',
@@ -576,6 +594,37 @@ function readSelectableLobbyResult(reply, achievementId, selectionIndex) {
   return { code, inventoryId, cardId };
 }
 
+function readLobbyShopOffer(reply, itemId) {
+  const shop = reply.int();
+  const rows = reply.string(128 * 1024).split(',');
+  reply.done();
+  if (shop !== LOBBY_NORMAL_SHOP || rows.length % 9 !== 0) throw new SessionError('protocol');
+  let offer;
+  for (let i = 0; i < rows.length; i += 9) {
+    const fields = rows.slice(i, i + 9);
+    if (fields.some(value => !/^-?\d{1,10}$/.test(value))) throw new SessionError('protocol');
+    const [kind, id, unitPrice, ...coins] = fields.map(Number);
+    if (kind !== 0 || id !== itemId) continue;
+    if (offer || unitPrice <= 0 || unitPrice > 0x7fffffff || coins.some(value => value !== 0)) {
+      throw new SessionError('lobby-shop-unavailable');
+    }
+    offer = { unitPrice };
+  }
+  return offer;
+}
+
+function readLobbyLotResult(reply) {
+  const articles = Array.from({ length: 3 }, () => {
+    const kind = reply.byte();
+    const id = reply.int();
+    const count = reply.byte();
+    if (kind < 0 || kind > 4 || id <= 0 || count <= 0 || (kind === 1 && count !== 1)) throw new SessionError('protocol');
+    return Object.freeze({ kind, id, count });
+  });
+  reply.done();
+  return articles;
+}
+
 function observeLobbyAvatar(reply, publish) {
   let patch;
   let marker;
@@ -639,6 +688,15 @@ function observeLobbyAvatar(reply, publish) {
       case LOBBY_ITEM_CONSUMED_REPLY: {
         const inventoryId = reply.int();
         if (inventoryId > 0) event = { kind: 'item-used', inventoryId };
+        break;
+      }
+      case LOBBY_SLOT_GRANTED_REPLY: {
+        const inventoryId = reply.int();
+        const slotKind = reply.int();
+        const cardId = reply.int();
+        if (inventoryId > 0 && slotKind >= 0 && slotKind <= 2 && cardId > 0) {
+          event = { kind: 'slot-card', inventoryId, slotKind, cardId };
+        }
         break;
       }
       case LOBBY_PART_EQUIP_REPLY:
@@ -924,7 +982,30 @@ async function readDeckCharacterCatalog(ids, signal) {
 async function verifyDeckAppend(cardId, previousCards, signal) {
   const ids = new Set([cardId, ...previousCards.map((card) => card.cardId)]);
   const known = await readDeckCharacterCatalog(ids, signal);
-  return Boolean(known && canAppendDeckCharacter(known.get(cardId), previousCards.map((card) => known.get(card.cardId))));
+  return known && canAppendDeckCharacter(known.get(cardId), previousCards.map((card) => known.get(card.cardId))) ? known : null;
+}
+
+// CharaCardDeck#current_cost applies +5 per seven points below the highest base cost, up to +10.
+export function deckCharacterCosts(cards, catalog) {
+  const values = cards.map(row => catalog.get(row.cardId)?.deckCost);
+  if (values.some(value => !Number.isSafeInteger(value))) return [];
+  const high = Math.max(...values);
+  return values.map((base, index) => ({
+    position: cards[index].position, base, correction: Math.min(2, Math.floor((high - base) / 7)) * 5,
+  }));
+}
+
+export function deckWithAppendedCharacter(deck, placed, catalog) {
+  const { cost, ...fields } = deck;
+  const cards = Object.freeze([...deck.cards, placed]);
+  const previousCosts = deckCharacterCosts(deck.cards, catalog);
+  const updatedCosts = deckCharacterCosts(cards, catalog);
+  const subtotal = rows => rows.reduce((sum, row) => sum + row.base + row.correction, 0);
+  if (Number.isSafeInteger(cost) && previousCosts.length === deck.cards.length && updatedCosts.length === cards.length) {
+    // Adding a character changes roster costs while preserving the existing equipment costs.
+    fields.cost = cost - subtotal(previousCosts) + subtotal(updatedCosts);
+  }
+  return Object.freeze({ ...fields, cards });
 }
 
 async function readQuestVanguardReward(deck, signal) {
@@ -3970,6 +4051,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const removedAvatarItems = new Set();
   const uncertainLobbyItemUses = new Set();
   let lobbyItemUse;
+  let lobbyCommerce;
+  let lobbyCommerceUncertain = false;
+  const lobbySlotGrantIds = new Set();
   const avatarPartSubscriptions = new Set();
   const removedAvatarParts = new Set();
   let avatarParts = new Map((avatarPartInventory?.rows ?? []).map(part => [part.inventoryId, part]));
@@ -4309,6 +4393,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   }
 
   function recordLobbyEvent(event) {
+    if (initialData?.avatar && lobbyCommerce?.dispatched) receiveLobbyCommerceGrant(lobbyCommerce, event);
     if (event.kind.startsWith('part-')) {
       recordAvatarPartEvent(event);
       return;
@@ -4369,6 +4454,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const binder = Object.freeze([...deckCollection.binder, card]);
         initialData.deckCollection = Object.freeze({ ...deckCollection, binder });
       }
+    } else if (event.kind === 'slot-card') {
+      lobbySlotGrantIds.add(event.inventoryId);
     }
     publishLobbyEvent(Object.freeze(event));
   }
@@ -4420,6 +4507,154 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     } finally {
       lobbyItemUse = null;
     }
+  }
+
+  function receiveLobbyCommerceGrant(operation, event) {
+    if (operation.shop) {
+      if (event.kind === 'item' && event.itemId === operation.itemId) {
+        if (operation.coinReceipt || avatarItems.has(event.inventoryId) || removedAvatarItems.has(event.inventoryId)) {
+          operation.invalid = true;
+        } else operation.inventoryIds.push(event.inventoryId);
+      } else if (event.kind === 'gems' && operation.coinReceipt) {
+        if (operation.invalid || operation.inventoryIds.length !== operation.quantity
+            || operation.expectedGems !== event.gems) operation.fail(new SessionError('protocol'));
+        else operation.confirm(Object.freeze({ itemId: operation.itemId, quantity: operation.quantity,
+          inventoryIds: Object.freeze(operation.inventoryIds.slice()), gems: event.gems }));
+      }
+      return;
+    }
+    if (event.kind === 'item-used' && operation.availableTickets.has(event.inventoryId)) {
+      if (operation.ticketInventoryIds.length || avatarItems.get(event.inventoryId)?.state !== 0) operation.invalid = true;
+      else operation.ticketInventoryIds.push(event.inventoryId);
+      return;
+    }
+    if (operation.ticketInventoryIds.length !== 1) return;
+    const { inventoryId } = event;
+    let grant;
+    if (event.kind === 'item' && !avatarItems.has(inventoryId) && !removedAvatarItems.has(inventoryId)) {
+      grant = { kind: 0, id: event.itemId };
+    } else if (event.kind === 'part-grant' && !avatarParts.has(inventoryId) && !removedAvatarParts.has(inventoryId)) {
+      grant = { kind: 1, id: event.partId };
+    } else if (event.kind === 'slot-card' && event.slotKind !== 1 && !lobbySlotGrantIds.has(inventoryId)) {
+      grant = { kind: event.slotKind === 2 ? 2 : 3, id: event.cardId };
+    } else if (event.kind === 'card' && !confirmedQuestAwards.has(inventoryId)
+        && !initialData.deckCollection?.binder.some(card => card.inventoryId === inventoryId)
+        && !initialData.deckChoices?.some(deck => deck.cards.some(card => card.inventoryId === inventoryId))) {
+      grant = { kind: 4, id: event.cardId };
+    }
+    if (grant && operation.grants.length < 512) operation.grants.push({ ...grant, inventoryId });
+  }
+
+  async function sendLobbyCommerce(socket, requestSignal, operation, command, fields) {
+    const errorCode = operation.shop ? LOBBY_SHOP_REJECTION : LOBBY_LOT_REJECTION;
+    const terminal = operation.shop ? LOBBY_COIN_CONSUMED_REPLY : LOBBY_DRAW_LOT_REPLY;
+    const result = new Promise((resolve, reject) => {
+      operation.confirm = (receipt) => {
+        if (operation.received) operation.invalid = true;
+        operation.received = true;
+        resolve(receipt);
+      };
+      operation.fail = (error) => {
+        operation.invalid = true;
+        reject(error);
+      };
+    });
+    const unsubscribe = socket.observe([LOBBY_ERROR_REPLY, terminal], (reply) => {
+      try {
+        if (reply.command === LOBBY_ERROR_REPLY) {
+          const code = reply.int();
+          reply.done();
+          if (operation.coinReceipt || operation.inventoryIds?.length || operation.ticketInventoryIds?.length || operation.invalid) {
+            throw new SessionError('protocol');
+          }
+          operation.confirm({ errorCode: code });
+          return;
+        }
+        if (operation.shop) {
+          const coins = reply.string(0, true);
+          reply.done();
+          if (coins !== '' || operation.coinReceipt || operation.inventoryIds.length !== operation.quantity) {
+            throw new SessionError('protocol');
+          }
+          operation.coinReceipt = true;
+          return;
+        }
+        const [award, ...decoys] = readLobbyLotResult(reply);
+        const grants = operation.grants.filter(grant => grant.kind === award.kind && grant.id === award.id);
+        const inventoryIds = grants.map(grant => grant.inventoryId);
+        if (operation.invalid || operation.ticketInventoryIds.length !== 1 || inventoryIds.length !== award.count
+            || new Set(inventoryIds).size !== inventoryIds.length) throw new SessionError('protocol');
+        operation.confirm(Object.freeze({ tier: LOBBY_BRONZE_LOT, award, decoys: Object.freeze(decoys),
+          ticketInventoryIds: Object.freeze(operation.ticketInventoryIds.slice()), inventoryIds: Object.freeze(inventoryIds) }));
+      } catch (error) { operation.fail(error); }
+    }, (reply) => {
+      if (!operation.dispatched) return false;
+      if (reply.command !== LOBBY_ERROR_REPLY) return true;
+      try { return reply.int() === errorCode; } catch { return false; }
+    });
+    try {
+      requestSignal.throwIfAborted();
+      socket.send(command, fields);
+      operation.dispatched = true;
+      const receipt = await bounded(result, requestSignal);
+      if (operation.invalid) throw new SessionError('protocol');
+      return receipt;
+    } finally {
+      unsubscribe();
+    }
+  }
+
+  async function runLobbyCommerce(name, signal, operation, work) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (profileRequest || lobbyCommerce || questRequest || questReturn || questScene || adventure) throw new SessionError('busy');
+    if (lobbyCommerceUncertain) throw new SessionError(`lobby-${name}-uncertain`);
+    if (!initialData?.avatar || !lobby.verified || avatarItemStatus !== 'ready') throw new SessionError(`lobby-${name}-unavailable`);
+    auth.assertOpen();
+    lobbyCommerce = operation;
+    try {
+      return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
+        if (signal?.aborted) throw new SessionError('cancelled');
+        if (!initialData?.avatar || avatarItemStatus !== 'ready') throw new SessionError(`lobby-${name}-unavailable`);
+        const result = await work(socket, requestSignal);
+        operation.dispatched = false;
+        if (result.errorCode !== undefined) throw new SessionError(`lobby-${name}-rejected`, result.errorCode);
+        return result;
+      });
+    } catch (error) {
+      if (!operation.dispatched) throw error;
+      lobbyCommerceUncertain = true;
+      throw new SessionError(`lobby-${name}-uncertain`);
+    } finally {
+      lobbyCommerce = undefined;
+    }
+  }
+
+  async function buyLobbyShopItem(offer, { signal } = {}) {
+    const { itemId, quantity, unitPrice } = offer ?? {};
+    if (![itemId, quantity, unitPrice].every(value => Number.isSafeInteger(value) && value > 0 && value <= 0x7fffffff)
+        || unitPrice * quantity > 0x7fffffff) throw new SessionError('lobby-shop-unavailable');
+    const operation = { shop: true, itemId, quantity, inventoryIds: [] };
+    return runLobbyCommerce('shop', signal, operation, async (socket, requestSignal) => {
+      const reply = await socket.ask(LOBBY_SHOP_OFFERS_REQUEST, [LOBBY_NORMAL_SHOP], [LOBBY_SHOP_OFFERS_REPLY],
+        { signal: requestSignal, allowOther: true });
+      if (signal?.aborted) throw new SessionError('cancelled');
+      if (readLobbyShopOffer(reply, itemId)?.unitPrice !== unitPrice || !Number.isInteger(initialData?.avatar?.gems)
+          || avatarItemStatus !== 'ready') {
+        throw new SessionError('lobby-shop-unavailable');
+      }
+      operation.expectedGems = initialData.avatar.gems - unitPrice * quantity;
+      return sendLobbyCommerce(socket, requestSignal, operation, LOBBY_BUY_ITEM_REQUEST, [LOBBY_NORMAL_SHOP, itemId, quantity]);
+    });
+  }
+
+  async function drawLobbyDarkroom(tier, { signal } = {}) {
+    if (tier !== LOBBY_BRONZE_LOT) throw new SessionError('lobby-darkroom-unavailable');
+    const operation = { ticketInventoryIds: [], grants: [] };
+    return runLobbyCommerce('darkroom', signal, operation, (socket, requestSignal) => {
+      operation.availableTickets = new Set([...avatarItems.values()]
+        .filter(item => item.itemId === LOBBY_LOT_TICKET && item.state === 0).map(item => item.inventoryId));
+      return sendLobbyCommerce(socket, requestSignal, operation, LOBBY_DRAW_LOT_REQUEST, [signedByte(tier)]);
+    });
   }
 
   async function claimLobbyReward(receipt, selectionIndex, signal) {
@@ -4717,13 +4952,38 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
-  function editableDeck() {
+  function editableDeck(index = 1, verify = false) {
     if (!initialData?.avatar || !questData || questScene || adventure || questRequest || questReturn || profileRequest
         || searchUncertain || questStartUncertain || questData.rows.some((row) => row.status === QUEST_IN_PROGRESS)) return null;
-    const deck = initialData.deckCollection?.deck;
-    if (deck?.index !== 1 || deck.status !== 0 || deck.cards.length >= CHARACTER_DECK_SIZE
+    if (verify && (!lobby.verified || lobbyStartupPending || !initialData.deckCollection)) return null;
+    const deck = verify ? initialData.deckChoices?.find(deck => deck.index === index) : initialData.deckCollection?.deck;
+    if (!deck || deck.index !== index || deck.status !== 0 || deck.cards.length >= CHARACTER_DECK_SIZE
         || deck.cards.some((card, index) => card.position !== index)) return null;
     return deck;
+  }
+
+  function reconcileDeckAppend(ticket, catalog) {
+    const { avatar, deckCollection, deckChoices, selectedDeck } = initialData;
+    const previous = deckChoices.find(deck => deck.index === ticket.deckIndex);
+    const owned = deckCollection.binder.find(row => row.inventoryId === ticket.inventoryId);
+    if (!previous || previous.cards !== ticket.previousCards || owned?.cardId !== ticket.cardId
+        || avatar.id !== ticket.avatarId || playerId !== ticket.playerId) {
+      throw new SessionError('protocol');
+    }
+    const placed = Object.freeze({ inventoryId: ticket.inventoryId, cardId: ticket.cardId, position: ticket.position });
+    const deck = deckWithAppendedCharacter(previous, placed, catalog);
+    initialData.deckChoices = Object.freeze(deckChoices.map(entry => entry === previous ? deck : entry));
+    initialData.deckCollection = Object.freeze({
+      deck: deckCollection.deck.index === deck.index ? deck : deckCollection.deck,
+      binder: Object.freeze(deckCollection.binder.filter(row => row !== owned)),
+    });
+    if (selectedDeck?.index === deck.index) {
+      initialData.selectedDeck = Object.freeze({ index: deck.index, name: deck.name, cards: deck.cards });
+    }
+    if (!avatar.questDecks.some(({ index }) => index === deck.index)) {
+      avatar.questDecks = [...avatar.questDecks, { index: deck.index, name: deck.name }].sort((a, b) => a.index - b.index);
+    }
+    publishAvatar();
   }
 
   function assertAvatarRegistration(expected, signal) {
@@ -5535,6 +5795,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     },
     canUseLobbyAvatarItem,
     useLobbyAvatarItem,
+    buyLobbyShopItem,
+    drawLobbyDarkroom,
+    getLobbyDarkroomDrawState() {
+      if (lobbyCommerceUncertain) return 'uncertain';
+      return lobbyCommerce && !lobbyCommerce.shop ? 'pending' : 'idle';
+    },
     readAvatarParts() {
       return avatarPartSnapshot;
     },
@@ -5766,12 +6032,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (!initialData) return 'unavailable';
       return deckEditState ?? (editableDeck() ? 'available' : 'unavailable');
     },
-    async addDeckCard(inventoryId, { signal } = {}) {
+    async addDeckCard(inventoryId, { signal, deckIndex = 1, position, verify = false } = {}) {
       if (signal?.aborted) throw new SessionError('cancelled');
       if (!initialData) throw new SessionError('network');
       if (questRequest || questReturn || profileRequest) throw new SessionError('busy');
-      const deck = editableDeck();
-      if (deckEditState || !deck) throw new SessionError('deck-edit-unavailable');
+      const reconcile = verify === true;
+      const deck = editableDeck(reconcile ? deckIndex : 1, reconcile);
+      if (deckEditState || !deck || (position !== undefined && position !== deck.cards.length)) {
+        throw new SessionError('deck-edit-unavailable');
+      }
       const candidate = initialData.deckCollection.binder.find((card) => card.inventoryId === inventoryId);
       if (!candidate) throw new SessionError('deck-card-unavailable');
       const ticket = Object.freeze({
@@ -5790,7 +6059,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       deckEditState = 'moving';
       const task = (async () => {
         if (lobby.heartbeat) await bounded(lobby.heartbeat, editSignal);
-        if (!await verifyDeckAppend(ticket.cardId, ticket.previousCards, editSignal)) {
+        const catalog = await verifyDeckAppend(ticket.cardId, ticket.previousCards, editSignal);
+        if (!catalog) {
           throw new SessionError('deck-card-unavailable');
         }
         const rejection = await submitDeckAppend(lobby.socket, ticket, editSignal, () => { sent = true; });
@@ -5799,11 +6069,19 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           sent = false;
           throw new SessionError('deck-edit-rejected', rejection);
         }
+        return catalog;
       })();
       profileRequest = { channel: lobby, controller, task };
       try {
-        await task;
+        const catalog = await task;
         editSignal.throwIfAborted();
+        if (reconcile) {
+          // A verified, avatar-bound Lobby sends SC34 before SC67 on failure.
+          // submitDeckAppend keeps the observation open through the ordered Pong.
+          reconcileDeckAppend(ticket, catalog);
+          deckEditState = undefined;
+          return Object.freeze({ ...ticket, verified: true });
+        }
         deckEditState = 'pending-verification';
         return ticket;
       } catch (error) {

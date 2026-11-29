@@ -15,6 +15,8 @@ const display = {
 const pages = { first: '第一頁', previous: '上一頁', next: '下一頁', last: '最後一頁' };
 const back = { x: 712, y: 0, width: 48, height: 32 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const originalAmounts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
+const coinCardIds = [10001, 10002, 10003, 10004, 10005, 10011];
 
 function add(parent, tag, id, classes) {
   const element = document.createElement(tag);
@@ -90,7 +92,13 @@ function price(product, coinNames) {
   ].filter(Boolean).join('　');
 }
 
-export function mountLobbyShop(host, { session, signal, onBack } = {}) {
+// BuySendPanel retains one selectable unit so the server can return its usual deficit alert.
+export function shopBuyQuantities(balance, unitPrice) {
+  const maximum = Math.max(1, Math.floor(balance / unitPrice));
+  return originalAmounts.filter(amount => amount <= maximum);
+}
+
+export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError, onPurchaseSuccess } = {}) {
   const scope = new AbortController();
   const lifetime = scope.signal;
   const view = add(host, 'section', 'lobby-shop');
@@ -123,7 +131,7 @@ export function mountLobbyShop(host, { session, signal, onBack } = {}) {
   }
   const listen = (element, run) => element.addEventListener('click', run, { signal: lifetime });
   listen(backButton, () => {
-    if (leaving || typeof onBack !== 'function') return;
+    if (leaving || backButton.disabled || typeof onBack !== 'function') return;
     leaving = true;
     onBack();
   });
@@ -171,6 +179,156 @@ export function mountLobbyShop(host, { session, signal, onBack } = {}) {
     const beforeGems = add(chrome, 'span', 'lobby-shop-before-gems', 'lobby-shop-gems');
     const afterGems = add(chrome, 'span', 'lobby-shop-after-gems', 'lobby-shop-gems');
     let balance = session.initialData.avatar?.gems;
+    let items = session.readAvatarItems?.();
+    let ownedCount;
+    let projectedCount;
+    let offer;
+    let pending = false;
+    let uncertain = false;
+    view.dataset.purchaseState = 'idle';
+
+    const confirm = add(view, 'section', 'lobby-shop-buy-confirm', 'stage-panel');
+    confirm.hidden = true;
+    confirm.setAttribute('role', 'dialog');
+    confirm.setAttribute('aria-modal', 'true');
+    confirm.setAttribute('aria-labelledby', 'lobby-shop-buy-title');
+    confirm.setAttribute('aria-describedby', 'lobby-shop-buy-message');
+    const field = (tag, name, text, x, y, width, height) => {
+      const node = add(confirm, tag, `lobby-shop-buy-${name}`);
+      place(node, x, y, width, height);
+      node.textContent = text;
+      return node;
+    };
+    field('h2', 'title', '確認', 8, 2, 100, 23);
+    const itemName = field('p', 'name', '', 35, 50, 230, 50);
+    field('span', 'quantity-symbol', '×', 285, 50, 20, 20);
+    field('span', 'quantity-unit', '個', 345, 50, 20, 20);
+    const quantity = field('select', 'quantity', '', 305, 50, 35, 18);
+    quantity.setAttribute('aria-label', '購買數量');
+    paint(confirm, art.purchaseBalance, 55, 90);
+    const current = field('output', 'gems-before', '', 155, 89, 100, 20);
+    const remaining = field('output', 'gems-after', '', 270, 89, 100, 20);
+    current.setAttribute('aria-label', '目前 Gems');
+    remaining.setAttribute('aria-label', '購買後 Gems');
+    const coins = coinCardIds.map((_, index) => {
+      const x = 144 + 72 * (index < 5 ? index : -1);
+      return [
+        field('span', `coins-before-${index}`, '', x, 117, 40, 20),
+        field('span', `coins-after-${index}`, '', x + 30, 117, 40, 20),
+      ];
+    });
+    field('p', 'message', '確定要購買這個道具？', 161, 160, 228, 50);
+    const yes = field('button', 'yes', 'Yes', 186, 200, 60, 23);
+    const no = field('button', 'no', 'No', 296, 200, 60, 23);
+    yes.type = no.type = 'button';
+
+    function paintOwned() {
+      const selected = categories[category].selected;
+      if (!ownedCount || selected?.kind !== 0) return;
+      const count = items?.status === 'ready' ? items.rows.filter(row => row.itemId === selected.id).length : null;
+      ownedCount.textContent = count === null ? '' : String(count);
+      projectedCount.textContent = count === null ? '' : String(count + 1);
+    }
+
+    function paintConfirmation() {
+      const rest = offer.balance - offer.product.price * Number(quantity.value);
+      current.textContent = String(offer.balance);
+      remaining.textContent = String(rest);
+      remaining.dataset.balance = rest < 0 ? 'insufficient' : 'reduced';
+    }
+
+    function setPurchaseState() {
+      const blocked = Boolean(offer) || pending;
+      confirm.hidden = !offer;
+      chrome.inert = blocked;
+      backButton.disabled = blocked;
+      view.dataset.purchaseState = offer ? 'confirming' : pending ? 'pending' : uncertain ? 'uncertain' : 'idle';
+      view.setAttribute('aria-busy', String(pending));
+    }
+
+    function beginPurchase(product, trigger) {
+      if (leaving || offer || pending || uncertain || !Number.isSafeInteger(balance)) return;
+      playBackClick();
+      offer = { product, trigger, balance };
+      itemName.textContent = product.name;
+      const values = shopBuyQuantities(balance, product.price);
+      quantity.replaceChildren(...values.map(amount => new Option(String(amount), String(amount))));
+      quantity.value = '1';
+      const binder = session.initialData?.deckCollection?.binder;
+      for (const [index, pair] of coins.entries()) {
+        const value = binder?.filter(row => row.cardId === coinCardIds[index]).length;
+        for (const label of pair) label.textContent = value ?? '';
+      }
+      paintConfirmation();
+      setPurchaseState();
+      no.focus({ preventScroll: true });
+    }
+
+    function cancelPurchase() {
+      if (!offer) return;
+      const { trigger } = offer;
+      offer = undefined;
+      playBackClick();
+      setPurchaseState();
+      trigger.focus({ preventScroll: true });
+    }
+
+    async function submitPurchase() {
+      if (!offer || pending) return;
+      const { product, trigger, balance: quotedBalance } = offer;
+      const amount = Number(quantity.value);
+      if (!shopBuyQuantities(quotedBalance, product.price).includes(amount)) return;
+      offer = undefined;
+      pending = true;
+      playBackClick();
+      setPurchaseState();
+      let error;
+      let accepted = false;
+      try {
+        await session.buyLobbyShopItem({ itemId: product.id, quantity: amount, unitPrice: product.price }, { signal: lifetime });
+        accepted = true;
+      } catch (reason) {
+        error = reason;
+        uncertain = reason?.kind === 'lobby-shop-uncertain';
+      }
+      if (lifetime.aborted) return;
+      pending = false;
+      setPurchaseState();
+      // The session publishes the actual Ruby inventory rows and balance. No count is synthesized.
+      items = session.readAvatarItems?.();
+      balance = session.initialData?.avatar?.gems;
+      paintGems();
+      paintOwned();
+      trigger.disabled = uncertain || !Number.isSafeInteger(balance);
+      const focus = trigger.disabled ? title : trigger;
+      focus.focus({ preventScroll: true });
+      if (accepted) {
+        // Alerter suppresses repeated notifications from the same batch of physical item receipts.
+        onPurchaseSuccess?.({ message: `獲得了${product.name}`, focus, signal: lifetime });
+      } else {
+        const message = error?.kind === 'lobby-shop-rejected' && error.code === 20
+          ? '所持GEM或硬幣不足' : uncertain ? '無法確認購買結果，請查看所持品。' : '暫時無法購買這個道具。';
+        onPurchaseError?.({ message, focus, signal: lifetime });
+      }
+    }
+
+    listen(no, cancelPurchase);
+    listen(yes, () => { void submitPurchase(); });
+    quantity.addEventListener('change', () => { if (offer) paintConfirmation(); }, { signal: lifetime });
+    confirm.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        cancelPurchase();
+      } else if (event.key === 'Tab' && ((event.shiftKey && event.target === quantity) || (!event.shiftKey && event.target === no))) {
+        event.preventDefault();
+        (event.shiftKey ? no : quantity).focus();
+      }
+    }, { signal: lifetime });
+    session.subscribeAvatarItems?.(snapshot => {
+      items = snapshot;
+      paintOwned();
+    }, { signal: lifetime });
+
     function paintGems() {
       const selected = categories[category].selected;
       const known = selected && Number.isSafeInteger(balance);
@@ -290,6 +448,7 @@ export function mountLobbyShop(host, { session, signal, onBack } = {}) {
         }, { signal });
       }
       details.replaceChildren();
+      ownedCount = projectedCount = undefined;
       details.hidden = !state.selected;
       const selected = state.selected;
       if (!selected) return;
@@ -300,13 +459,25 @@ export function mountLobbyShop(host, { session, signal, onBack } = {}) {
       caption.textContent = selected.caption;
       const costs = add(details, 'p', 'lobby-shop-product-price');
       costs.textContent = price(selected, catalog.coinNames);
+      if (selected.kind === 0) {
+        ownedCount = add(details, 'p', 'lobby-shop-product-owned');
+        ownedCount.setAttribute('aria-label', '所持數量');
+        projectedCount = add(details, 'p', 'lobby-shop-product-projected-count');
+        projectedCount.setAttribute('aria-label', '購買一件後的數量');
+        paintOwned();
+      }
       const [x, y, scale] = selected.kind === 0 ? [384, 480, 1]
         : selected.kind === 1 ? [320, 416, 1] : [341, 420, 0.5];
       preview(details, selected, x, y, scale, signal);
-      const buy = control(details, 'lobby-shop-purchase', '購買（尚未開放）', {
-        hit: [art.purchase.x, art.purchase.y, art.purchase.width, art.purchase.height], up: art.purchase,
+      const supported = selected.kind === 0 && selected.price > 0 && selected.coins.every(count => count === 0)
+        && typeof session.buyLobbyShopItem === 'function';
+      const over = { ...art.purchase, file: 'purchase-over.png' };
+      const buy = control(details, 'lobby-shop-purchase', supported ? '購買' : '購買（尚未開放）', {
+        hit: [art.purchase.x, art.purchase.y, art.purchase.width, art.purchase.height],
+        up: art.purchase, over, down: over,
       });
-      buy.disabled = true;
+      buy.disabled = !supported || uncertain || !Number.isSafeInteger(balance);
+      buy.addEventListener('click', () => beginPurchase(selected, buy), { signal });
     }
     render();
   }

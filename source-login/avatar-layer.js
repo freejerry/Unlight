@@ -12,7 +12,7 @@ function avatarMarkup(idPrefix) {
   return `
   <div class="art-slot avatar" aria-hidden="true"></div>
   <canvas id="${idPrefix}-avatar" class="avatar-portrait" width="290" height="450" aria-label="虛擬人物"></canvas>
-  ${['lobby', 'options', 'lobby-shop'].includes(idPrefix) ? sideEntries : ''}
+  ${['lobby', 'options', 'lobby-shop', 'lobby-darkroom'].includes(idPrefix) ? sideEntries : ''}
   <dl id="${idPrefix}-profile" class="avatar-status" data-source="gene.swf" aria-label="角色狀態">
     <div class="name">
       <dt class="sr-only">Name</dt>
@@ -200,7 +200,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' })
   if (!avatar || !Number.isSafeInteger(session.playerId) || session.playerId < 1) {
     throw new Error('A verified player and avatar are required.');
   }
-  if (!['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck'].includes(idPrefix)) {
+  if (!['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-darkroom'].includes(idPrefix)) {
     throw new Error('Unknown avatar layer.');
   }
   if (signal.aborted) return Promise.resolve();

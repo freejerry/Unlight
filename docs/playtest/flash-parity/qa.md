@@ -730,6 +730,28 @@ python3 -B tools/legacy-web/check_source_halls.py --port 4390 --user hallfixture
   --password-file /path/to/private/password-file --screens /tmp/unlight-lobby-halls
 ```
 
+## 驗證購買、銅抽與牌組儲存
+
+使用全新的隔離 Ruby 階段與 `hallfixtureqa` 帳號。種子建立 1,000 Gems、一張有效抽獎券、可加入首副牌組的卡，以及同角色不同卡號的對照。銅抽實跑時，在啟動該隔離階段前加入以下環境設定，指定抽獎亂數種子。票券扣除、獎品選擇、入庫和錯誤回覆仍由原版 Ruby 執行。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [隔離亂數設定](../../../tools/legacy-server/lobby-halls-bronze-rng.rb)
+
+```bash
+repo_root=/path/to/Unlight
+export UNLIGHT_HALLS_MUTATION_PLAYER=hallfixtureqa
+export RUBYOPT="${RUBYOPT:+$RUBYOPT }-r$repo_root/tools/legacy-server/lobby-halls-bronze-rng.rb"
+```
+
+服務啟動後，從該階段的 `app/server` 目錄執行種子，再回工作樹跑指定案例。每次實際寫入測例使用重新建立的階段。測例可以暫緩原版終止回覆，核對提示與牌組存檔的畫面時機，放行後再查資料庫。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
+
+```bash
+cd /path/to/isolated-ruby/app/server
+UNLIGHT_LEGACY_STAGE="$PWD" ruby "$repo_root/tools/legacy-server/lobby-halls-mutation-fixture.rb" \
+  "$repo_root/tools/legacy-server/isolated_server.rb" hallfixtureqa
+cd "$repo_root"
+python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
+  --user hallfixtureqa --database /path/to/isolated-ruby/app/server/data/game_dev2.db \
+  --password-file /path/to/private/password-file --case all --screens /tmp/unlight-hall-writes
+```
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

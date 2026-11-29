@@ -28,6 +28,13 @@
     "width": 80,
     "height": 24
   },
+  "purchaseBalance": {
+    "file": "purchase-balance.png",
+    "x": 0.0,
+    "y": 0.0,
+    "width": 448,
+    "height": 48
+  },
   "outer": [
     {
       "key": "items",
@@ -2392,6 +2399,30 @@
       "sha256": "5b6646ff03bdfbe7663a90cdb694f8c29efd7dab70ed28b56fb040e6bfab9702",
       "sourceFrame": 1,
       "sourceActionId": 997
+    },
+    "purchase-balance.png": {
+      "source": "data/image/shop/shop_buy.swf",
+      "sourceSha256": "b191289776157afdef7d5f7dc441f7d3159a128dac6b3051046bdbe7fcb61386",
+      "sha256": "571bbea220103bf66d8b7e26bd42a93b12c4bf5df46350ac4c21a6e5f0fda7ee",
+      "sourceShapes": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14
+      ],
+      "sourceBitmaps": [
+        1,
+        3,
+        5,
+        7,
+        9,
+        11,
+        13
+      ],
+      "sourceFrame": 1
     }
   }
 }

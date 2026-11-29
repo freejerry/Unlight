@@ -1,3 +1,4 @@
+import { canAppendDeckCharacter, deckCharacterCosts, deckWithAppendedCharacter } from '/session.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountAvatarLayer } from './avatar-layer.js';
 import { renderCharacterCard } from './character-card.js';
@@ -42,11 +43,23 @@ const layout = `
 `;
 
 // InventorySet groups the copies in the binder and every deck, including a group with zero free copies.
-export function projectLobbyDeckInventory(profile) {
+export function projectLobbyDeckInventory(profile, drafts = [], catalog) {
   const owned = profile?.deckCollection;
   if (!owned) return null;
-  const decks = profile.deckChoices?.length ? profile.deckChoices : [owned.deck];
+  const decks = profile.deckChoices?.length ? [...profile.deckChoices] : [owned.deck];
   if (!decks.length || decks.some(deck => !deck?.cards)) return null;
+  const binder = new Map(owned.binder.map(row => [row.inventoryId, row]));
+  const accepted = [];
+  for (const { inventoryId, cardId, deckIndex } of drafts) {
+    const index = decks.findIndex(deck => deck.index === deckIndex);
+    const deck = decks[index];
+    const position = deckAppendPosition(deck);
+    if (position === null || binder.get(inventoryId)?.cardId !== cardId
+        || !canAppendDeckCharacter(catalog.get(cardId), deck.cards.map(row => catalog.get(row.cardId)))) continue;
+    decks[index] = deckWithAppendedCharacter(deck, { inventoryId, cardId, position }, catalog);
+    binder.delete(inventoryId);
+    accepted.push({ inventoryId, cardId, deckIndex });
+  }
   const groups = new Map();
   const add = (row, binder) => {
     const group = groups.get(row.cardId) ?? { cardId: row.cardId, inventoryId: null, binder: 0, total: 0 };
@@ -57,12 +70,13 @@ export function projectLobbyDeckInventory(profile) {
     }
     groups.set(row.cardId, group);
   };
-  for (const row of owned.binder) add(row, true);
+  for (const row of binder.values()) add(row, true);
   for (const deck of decks) for (const row of deck.cards) add(row, false);
   return {
     decks,
     selected: Math.max(0, decks.findIndex(({ index }) => index === profile.selectedDeck?.index)),
     groups: [...groups.values()].sort((a, b) => a.cardId - b.cardId),
+    drafts: accepted,
   };
 }
 
@@ -71,14 +85,16 @@ export function lobbyDeckBinderPosition(index) {
   return [24 + 88 * (index % 3) + (index >= 9 ? 264 : 0), 55 + 122 * (Math.floor(index / 3) % 3)];
 }
 
-export function lobbyDeckCharacterCosts(cards, catalog) {
-  const values = cards.map(row => catalog.get(row.cardId)?.deckCost);
-  if (values.some(value => !Number.isSafeInteger(value))) return [];
-  // CharaCardDeck.as compares each base cost to the largest card cost in the deck.
-  const high = Math.max(...values);
-  return values.map((base, index) => ({
-    position: cards[index].position, base, correction: Math.min(2, Math.floor((high - base) / 7)) * 5,
-  }));
+export function isLobbyDeckDrop(x, y) {
+  // BinderArea.collision uses these open bounds. Character drops append regardless of the hit column.
+  return x > 50 && x < 490 && y > 472 && y < 722;
+}
+
+function deckAppendPosition(deck) {
+  if (!deck || deck.status !== 0 || deck.cards.length >= 3 || deck.cards.some((row, index) => row.position !== index)) {
+    return null;
+  }
+  return deck.cards.length;
 }
 
 async function readJSON(url, signal) {
@@ -162,7 +178,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
   const pageLabel = find('page');
   const deckName = find('name');
   const total = find('total');
-  const projection = projectLobbyDeckInventory(session?.initialData);
+  let projection = projectLobbyDeckInventory(session?.initialData);
   let deckIndex = Math.max(0, projection?.selected ?? 0);
   let category = 'character';
   let page = 0;
@@ -170,6 +186,10 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
   let order = 'id';
   let character = 0;
   let leaving = false;
+  let writing = false;
+  let saveDrafts;
+  let drag;
+  let suppressedClick;
   let partyAnimation;
   const tabs = new Map();
   const initialFaces = [];
@@ -179,14 +199,28 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
   const up = { url: new URL('./option-art/back.png', import.meta.url).href, x: 712, y: 0, width: 48, height: 32 };
   const over = { ...up, url: new URL('./option-art/back-over.png', import.meta.url).href };
   const back = control(controls, 'back', '返回大廳', { up, over });
-  listen(back, 'click', () => {
-    if (!onBack || leaving || signal.aborted) return;
+  const editBlocked = () => view.dataset.editState === 'uncertain'
+    || ['moving', 'pending-verification', 'uncertain'].includes(session?.deckEditState);
+  const busy = () => leaving || writing || Boolean(drag);
+  function editNotice(state, message = '') {
+    view.dataset.editState = state;
+    status.textContent = message;
+    status.hidden = !message;
+  }
+  editNotice(editBlocked() ? 'uncertain' : 'idle', editBlocked() ? '牌組更新尚未確認。請重新登入查看。' : '');
+  function leave() {
     leaving = true;
     onBack();
+  }
+  listen(back, 'click', () => {
+    if (!onBack || busy() || signal.aborted || view.dataset.editState === 'uncertain') return;
+    if (projection?.drafts.length) void saveDrafts();
+    else leave();
   });
 
   function dispose() {
     if (signal.aborted) return;
+    finishDrag(null, false);
     scope.abort();
     route?.removeEventListener('abort', dispose);
     partyAnimation?.cancel();
@@ -195,9 +229,9 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
   if (route?.aborted) dispose();
   else route?.addEventListener('abort', dispose, { once: true });
 
-  function selectCard(row) {
+  function selectCard(row, play = true) {
     selection = row;
-    if (row) playQuestBattleEffect('deck-card', signal);
+    if (row && play) playQuestBattleEffect('deck-card', signal);
     preview.replaceChildren();
     if (row) cardFace(preview, row);
     const card = row?.card;
@@ -228,7 +262,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
     if (starting) initialFaces.push(rendered);
   }
 
-  function cardTile(parent, row, x, y, copies) {
+  function cardTile(parent, row, x, y, copies, submit) {
     const button = element(parent, 'button', 'lobby-deck-card');
     button.type = 'button';
     button.dataset.cardId = String(row.cardId);
@@ -239,11 +273,90 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
     place(button, x, y, 84, 120);
     cardFace(button, row);
     if (copies) element(button, 'span', 'lobby-deck-card-copies').textContent = copies;
+    if (submit && row.inventoryId && row.card) {
+      button.dataset.draggableCard = 'true';
+      button.addEventListener('pointerdown', event => startDrag(event, button, row, submit));
+    }
     // Card buttons are replaced during paging; detached buttons need no lifetime registration.
-    button.addEventListener('click', () => {
-      if (!signal.aborted && !leaving) selectCard(row);
+    button.addEventListener('click', event => {
+      if (suppressedClick === button) return;
+      if (!signal.aborted && !busy()) selectCard(row, button.dataset.draggableCard !== 'true' || event.detail === 0);
     });
   }
+
+  function startDrag(event, button, row, submit) {
+    if (event.button !== 0 || event.isPrimary === false || busy() || editBlocked() || signal.aborted) return;
+    const stage = view.getBoundingClientRect();
+    const { left, top } = button.getBoundingClientRect();
+    drag = {
+      id: event.pointerId, button, row, submit, stage, left: left - stage.left, top: top - stage.top,
+      startX: event.clientX, startY: event.clientY, ghost: null,
+    };
+    button.setPointerCapture(event.pointerId);
+    playQuestBattleEffect('deck-card', signal);
+  }
+
+  function moveDrag(event) {
+    const active = drag;
+    if (!active || active.id !== event.pointerId) return;
+    const dx = event.clientX - active.startX;
+    const dy = event.clientY - active.startY;
+    if (!active.ghost && Math.hypot(dx, dy) < 4) return;
+    if (!active.ghost) {
+      active.ghost = element(view, 'div', 'lobby-deck-drag-ghost');
+      active.ghost.setAttribute('aria-hidden', 'true');
+      const card = active.button.querySelector('canvas:not([hidden])');
+      if (card) {
+        const clone = element(active.ghost, 'canvas', 'lobby-deck-card-face');
+        clone.width = card.width;
+        clone.height = card.height;
+        clone.getContext('2d')?.drawImage(card, 0, 0);
+      } else {
+        element(active.ghost, 'span', 'lobby-deck-card-fallback').textContent = cardLabel(active.row);
+      }
+      active.button.dataset.dragged = 'true';
+      editNotice('dragging');
+    }
+    place(active.ghost, active.left + dx, active.top + dy, 84, 120);
+  }
+
+  function finishDrag(event, drop) {
+    const active = drag;
+    if (!active || (event && event.pointerId !== active.id)) return;
+    drag = null;
+    if (active.button.hasPointerCapture(active.id)) active.button.releasePointerCapture(active.id);
+    if (!active.ghost) return;
+    suppressedClick = active.button;
+    setTimeout(() => {
+      if (suppressedClick === active.button) suppressedClick = null;
+    }, 0);
+    const destination = drop && isLobbyDeckDrop(event.clientX - active.stage.left, event.clientY - active.stage.top);
+    const removeGhost = () => {
+      active.ghost.remove();
+      delete active.button.dataset.dragged;
+    };
+    if (destination && active.submit(active.row)) {
+      removeGhost();
+      return;
+    }
+    if (view.dataset.editState === 'dragging') editNotice(projection.drafts.length ? 'draft' : 'idle');
+    if (!event || view.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      removeGhost();
+      return;
+    }
+    const animation = active.ghost.animate([{ left: `${active.left}px`, top: `${active.top}px` }],
+      { duration: 200, easing: 'cubic-bezier(.39,.575,.565,1)', fill: 'forwards' });
+    void animation.finished.then(removeGhost, removeGhost);
+  }
+  listen(view, 'pointermove', moveDrag);
+  listen(view, 'pointerup', event => finishDrag(event, true));
+  listen(view, 'pointercancel', event => finishDrag(event, false));
+  listen(view, 'lostpointercapture', event => finishDrag(event, false));
+  listen(view, 'keydown', event => {
+    if (event.key !== 'Escape' || !drag) return;
+    event.preventDefault();
+    finishDrag(null, false);
+  });
 
   function renderScene(manifest, catalog) {
     draw(chrome, manifest.background);
@@ -270,8 +383,9 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
     element(filter, 'option').textContent = '- ALL -';
     filter.firstElementChild.value = '0';
 
-    const decks = projection?.decks ?? [];
-    const groups = (projection?.groups ?? []).map(group => ({ ...group, card: catalog.get(group.cardId) }));
+    let decks = projection?.decks ?? [];
+    const ownedGroups = () => (projection?.groups ?? []).map(group => ({ ...group, card: catalog.get(group.cardId) }));
+    let groups = ownedGroups();
     const identities = new Map();
     for (const { card } of groups) {
       if (!card || bookCategory(card) !== 'character') continue;
@@ -302,7 +416,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
       binder.replaceChildren();
       binder.dataset.category = category;
       for (const [index, row] of rows.slice(page * pageSize, (page + 1) * pageSize).entries()) {
-        cardTile(binder, row, ...lobbyDeckBinderPosition(index), `${row.binder}/${row.total}`);
+        cardTile(binder, row, ...lobbyDeckBinderPosition(index), `${row.binder}/${row.total}`, draftBinderCard);
       }
       pageLabel.textContent = `${page + 1}/${count}`;
       backPage.disabled = nextPage.disabled = count < 2;
@@ -329,6 +443,13 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
       }
       const main = element(party, 'div', 'lobby-deck-main-case');
       draw(main, { url: deckCase.href, x: 115, y: 443, width: 329, height: 156 });
+      for (let position = 0; position < 3; position += 1) {
+        const slot = element(main, 'div', 'lobby-deck-drop-slot', `slot-${position}`);
+        place(slot, 143 + position * 89, 489, 85, 121);
+        slot.setAttribute('aria-hidden', 'true');
+        slot.dataset.dropState = deck.cards.some(row => row.position === position) ? 'occupied'
+          : !editBlocked() && deckAppendPosition(deck) === position ? 'available' : 'blocked';
+      }
       for (const row of deck.cards) {
         if (row.position > 2) continue;
         cardTile(main, { ...row, card: catalog.get(row.cardId) }, 143 + row.position * 89, 463);
@@ -336,7 +457,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
       deckName.textContent = `${deck.index}. ${deck.name}`;
       deckName.dataset.current = String(deckIndex === projection.selected);
       total.textContent = deck.cost ?? '';
-      for (const { position, base, correction } of lobbyDeckCharacterCosts(deck.cards, catalog)) {
+      for (const { position, base, correction } of deckCharacterCosts(deck.cards, catalog)) {
         const label = element(party, 'span', 'lobby-deck-member-cost');
         place(label, 110 + position * 89, 605, 150, 24);
         label.dataset.correction = String(correction);
@@ -358,15 +479,98 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
       }
     }
 
+    function renderProjection(update) {
+      projection = update;
+      decks = update.decks;
+      groups = ownedGroups();
+      paintBinder();
+      paintDeck();
+    }
+
+    function draftBinderCard(row) {
+      if (busy() || editBlocked()) return false;
+      const deck = decks[deckIndex];
+      const position = deckAppendPosition(deck);
+      if (position === null || !row.inventoryId || !session.addDeckCard) {
+        editNotice('rejected', '此卡片無法放入牌組');
+        return false;
+      }
+      const current = deck.cards.map(({ cardId }) => catalog.get(cardId));
+      if (!canAppendDeckCharacter(row.card, current)) {
+        const duplicate = current.some(member => member && ['characterId', 'unlightCharacterId', 'parentId']
+          .some(key => Number.isSafeInteger(member[key]) && member[key] === row.card[key]));
+        const reason = duplicate ? '無法放入相同的角色'
+          : position === 0 && bookCategory(row.card) === 'monster' ? '怪物卡不能放在牌組第一張' : '此卡片無法放入牌組';
+        editNotice('rejected', reason);
+        return false;
+      }
+      const draft = { inventoryId: row.inventoryId, cardId: row.cardId, deckIndex: deck.index };
+      const update = projectLobbyDeckInventory(session.initialData, [...projection.drafts, draft], catalog);
+      if (!update?.drafts.some(({ inventoryId }) => inventoryId === draft.inventoryId)) {
+        editNotice('rejected', '此卡片無法放入牌組');
+        return false;
+      }
+      playQuestBattleEffect('deck-set', signal);
+      selectCard(row, false);
+      editNotice('draft');
+      renderProjection(update);
+      return true;
+    }
+
+    // Flash applies BinderToDeck locally and writes the pending changes from DeckEditor.finalize().
+    saveDrafts = async () => {
+      // CharaCardInventory saves by deck index, then in edit order within each deck.
+      let remaining = projection.drafts.slice().sort((first, second) => first.deckIndex - second.deckIndex);
+      writing = true;
+      back.disabled = true;
+      editNotice('moving', '正在儲存牌組…');
+      try {
+        while (remaining.length) {
+          const [{ inventoryId, cardId, deckIndex }, ...next] = remaining;
+          const deck = session.initialData.deckChoices.find(choice => choice.index === deckIndex);
+          const position = deckAppendPosition(deck);
+          if (position === null) throw new Error('Mismatch in the original deck position');
+          const receipt = await session.addDeckCard(inventoryId, { signal, deckIndex, position, verify: true });
+          if (signal.aborted) return;
+          const added = session.initialData.deckChoices.find(choice => choice.index === deckIndex)?.cards[position];
+          if (!receipt.verified || receipt.inventoryId !== inventoryId || receipt.cardId !== cardId
+              || receipt.deckIndex !== deckIndex || receipt.position !== position
+              || added?.inventoryId !== inventoryId || added.cardId !== cardId || added.position !== position) {
+            throw new Error('Mismatch in the verified deck inventory');
+          }
+          remaining = next;
+        }
+        const update = projectLobbyDeckInventory(session.initialData);
+        if (!update) throw new Error('Missing source deck inventory');
+        editNotice('confirmed');
+        renderProjection(update);
+      } catch (error) {
+        if (signal.aborted) return;
+        const uncertain = !error.kind || error.kind === 'deck-edit-uncertain';
+        const message = uncertain ? '牌組更新尚未確認。請重新登入查看。'
+          : error.kind === 'busy' ? '目前無法儲存牌組，請再試一次。'
+          : error.code === 17 ? '無法放入相同的角色' : '此卡片無法放入牌組';
+        editNotice(uncertain ? 'uncertain' : 'rejected', message);
+        const drafts = uncertain ? [] : error.kind === 'busy' ? remaining : remaining.slice(1);
+        const update = projectLobbyDeckInventory(session.initialData, drafts, catalog);
+        if (update) renderProjection(update);
+        return;
+      } finally {
+        writing = false;
+        if (!signal.aborted) back.disabled = ['confirmed', 'uncertain'].includes(view.dataset.editState);
+      }
+      leave();
+    };
+
     function turnDeck(delta) {
-      if (decks.length < 2 || leaving) return;
+      if (decks.length < 2 || busy()) return;
       playBackClick();
       deckIndex = (deckIndex + delta + decks.length) % decks.length;
       selectCard(null);
       paintDeck(delta);
     }
     function turnPage(delta) {
-      if (leaving) return;
+      if (busy()) return;
       paintBinder(delta);
     }
     for (const [key, label] of Object.entries(categories)) {
@@ -374,7 +578,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
       tabs.set(key, tab);
       tab.disabled = key === 'weapon' || key === 'event';
       listen(tab, 'click', () => {
-        if (category === key || leaving) return;
+        if (category === key || busy()) return;
         playQuestBattleEffect('lobby-choice', signal);
         category = key;
         page = 0;
@@ -386,8 +590,18 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
     listen(next, 'click', () => turnDeck(1));
     listen(backPage, 'click', () => turnPage(-1));
     listen(nextPage, 'click', () => turnPage(1));
-    listen(sort, 'change', () => { order = sort.value; page = 0; paintBinder(); });
-    listen(filter, 'change', () => { character = Number(filter.value); page = 0; paintBinder(); });
+    listen(sort, 'change', () => {
+      if (busy()) { sort.value = order; return; }
+      order = sort.value;
+      page = 0;
+      paintBinder();
+    });
+    listen(filter, 'change', () => {
+      if (busy()) { filter.value = String(character); return; }
+      character = Number(filter.value);
+      page = 0;
+      paintBinder();
+    });
     listen(binder, 'wheel', event => {
       if (backPage.disabled || !event.deltaY) return;
       event.preventDefault();

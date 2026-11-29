@@ -26,6 +26,7 @@ SOURCES = {
     "btn_acc": "01a5c37b6808c24ce0c92c75739fa98a141e462b84b02ff95e23420fdf163245",
     "shopitem_base": "89f29dd4486772198e869293f7fe289a6f002bd7b7d9f79e6416d68ac32a2db7",
     "fit_reset_ch": "ae846f81d22d251f36ef98750cf163913fa492251ffba0e2ac8dd8b8323b8b42",
+    "shop_buy": "b191289776157afdef7d5f7dc441f7d3159a128dac6b3051046bdbe7fcb61386",
 }
 CATEGORIES = (
     ("items", "item", "a"), ("cards", "card", "e"), ("body", "body", "b"),
@@ -154,6 +155,18 @@ def extract_cards(assets, swfdump, publish, catalog):
     return {"cardFrames": frames, "weapons": weapons, "events": events}
 
 
+def purchase_art(assets, swfdump, publish):
+    movie, _, draw, _ = read_shop_art(assets, swfdump, "shop_buy", publish)
+    _, placements = next(timeline(movie.root))
+    return draw("purchase-balance.png", placements, sourceFrame=1)
+
+
+def read_shop_art(assets, swfdump, name, publish):
+    # Flex's encoder relinks byte-identical definitions in the stock top tab movies.
+    # Plain XML retains both definitions, which Movie checks against the original tags.
+    return source_art(assets, swfdump, (f"{SHOP}/{name}.swf", SOURCES[name]), publish, dump_options=())
+
+
 def export_assets(assets, output, swfdump, catalog):
     output.mkdir(parents=True, exist_ok=True)
     provenance = {}
@@ -163,9 +176,7 @@ def export_assets(assets, output, swfdump, catalog):
         provenance[file] = {"source": pin[0], "sourceSha256": pin[1], "sha256": sha256(payload).hexdigest(), **metadata}
 
     def source(name):
-        # Flex's encoder relinks byte-identical definitions in the stock top tab movies.
-        # Plain XML retains both definitions, which Movie checks against the original tags.
-        return source_art(assets, swfdump, (f"{SHOP}/{name}.swf", SOURCES[name]), publish, dump_options=())
+        return read_shop_art(assets, swfdump, name, publish)
 
     movie, _, draw, _ = source("shop_ch")
     _, placements = next(timeline(movie.root))
@@ -223,8 +234,10 @@ def export_assets(assets, output, swfdump, catalog):
     base = [p for p in placements if not p.get("name")]
     tile = button("tile", "btn_base", base)
     tile["selected"] = draw("tile-selected.png", base, sourceFrame=1)
+    balance = purchase_art(assets, swfdump, publish)
     return {
         "assetRevision": REVISION, "background": backdrop, "fitReset": reset, "panel": panel, "purchase": purchase,
+        "purchaseBalance": balance,
         "outer": outer, "inner": inner, "pager": pager, "tile": tile,
         "grid": {"x": 24, "y": 104, "columns": 5, "rows": 3, "step": 95},
         "sourceFps": 40.8, **extract_cards(assets, swfdump, publish, catalog), "provenance": provenance,

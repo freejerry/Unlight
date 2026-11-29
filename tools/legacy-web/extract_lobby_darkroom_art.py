@@ -166,7 +166,7 @@ def extract(assets, output, swfdump, ffdec, font):
                      for name in ('AvatarItems', 'AvatarParts', 'EventCards', 'WeaponCards', 'CharaCards', 'ActionCards')]
     source_prizes = master_rows('tcn/RareCardLots.csv')
     manifest['tiers'] = []
-    text = welcome + ''.join(tier_captions) + '稀有卡抽獎無法載入暗房資料。'
+    text = welcome + ''.join(tier_captions) + '稀有卡片抽獎恭喜您得到了「」您的命運會是···獎品已入庫。無法載入暗房資料。無法確認抽獎結果。'
 
     for index, ((key, label, cost), caption) in enumerate(zip(TIERS, tier_captions, strict=True)):
         node = movie.instance(f'btn_lot_{chr(ord("a") + index)}')
@@ -200,7 +200,7 @@ def extract(assets, output, swfdump, ffdec, font):
                      'end': item == len(raw) - 1 or bins[item + 1] != category, 'name': name, 'caption': description}
             if article_kind == 4:
                 prize['character'] = {'id': identifier, 'name': name, **{field: int(definition[field])
-                                      for field in ('kind', 'level', 'hp', 'slot', 'ap', 'dp')}}
+                                      for field in ('kind', 'level', 'hp', 'slot', 'ap', 'dp', 'rarity')}}
             if article_kind == 3:
                 prize['icon'] = weapon(definition['image'])
             if article_kind == 2:

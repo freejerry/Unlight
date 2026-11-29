@@ -1,3 +1,4 @@
+import { mountAvatarLayer } from './avatar-layer.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 
@@ -12,6 +13,15 @@ const stepSize = 10;
 const stepsPerCard = Math.ceil(cardWidth / stepSize);
 const scrollStep = 2000 / 40.8;
 const visibleCards = Math.ceil(stripWidth / cardWidth) + 1;
+const sineIn = 'cubic-bezier(.47, 0, .745, .715)';
+const cardTravel = 500 / 1.7;
+const cardX = 338;
+const cardTop = 125;
+const cardBottom = 380;
+const orbitWidth = Math.trunc((cardBottom - cardTop) * .552);
+const arcDurations = [200, 200, 300, 300, 400, 400, 500, 500];
+const orbitDuration = cardTravel + arcDurations.reduce((sum, duration) => sum + duration, 0);
+const delaySets = [[0, 200, 400], [0, 400, 200], [200, 0, 400], [200, 400, 0], [400, 0, 200], [400, 200, 0]];
 
 function add(parent, tag, className, id) {
   const node = document.createElement(tag);
@@ -66,19 +76,16 @@ function stockIcon(parent, icon, x, y, scale = 1) {
   node.style.backgroundImage = `url("${icon.url}")`;
   node.style.backgroundPosition = `${-atlas.x * scale}px ${-atlas.y * scale}px`;
   node.style.backgroundSize = `${atlas.sheetWidth * scale}px ${atlas.sheetHeight * scale}px`;
+  return node;
 }
 
-function prizeCard(tier, row, inventory, signal, manifest) {
-  const holder = document.createElement('div');
-  holder.className = 'lobby-darkroom-prize-cell';
-  holder.dataset.articleKind = String(row.kind);
-  holder.dataset.articleId = String(row.id);
-  const card = add(holder, 'div', 'lobby-darkroom-prize');
+function prizeFace(card, row, inventory, signal, manifest, preview = false) {
+  let painting;
   if (row.kind === 4) {
     const canvas = add(card, 'canvas', 'lobby-darkroom-prize-front');
     canvas.hidden = true;
-    if (row.visible) canvas.style.filter = 'sepia(1)';
-    void renderCharacterCard(canvas, row.character, { signal }).then(painted => {
+    if (preview && row.visible) canvas.style.filter = 'sepia(1)';
+    painting = renderCharacterCard(canvas, row.character, { signal }).then(painted => {
       if (painted && !signal.aborted) canvas.hidden = false;
     });
   } else {
@@ -91,11 +98,21 @@ function prizeCard(tier, row, inventory, signal, manifest) {
     add(card, 'span', 'lobby-darkroom-prize-name').textContent = row.name;
     add(card, 'span', 'lobby-darkroom-prize-caption').textContent = row.caption;
   }
-  if (row.amount > 1) {
+  if (row.amount > 1 && (row.kind === 0 || (preview && row.kind === 4))) {
     const quantity = add(card, 'span', 'lobby-darkroom-prize-quantity');
     quantity.append('x');
     add(quantity, 'strong').textContent = String(row.amount);
   }
+  return painting;
+}
+
+function prizeCard(tier, row, inventory, signal, manifest) {
+  const holder = document.createElement('div');
+  holder.className = 'lobby-darkroom-prize-cell';
+  holder.dataset.articleKind = String(row.kind);
+  holder.dataset.articleId = String(row.id);
+  const card = add(holder, 'div', 'lobby-darkroom-prize');
+  void prizeFace(card, row, inventory, signal, manifest, true);
   holder.style.setProperty('--lobby-darkroom-genre', tier.colors[row.genre]);
   holder.classList.toggle('lobby-darkroom-genre-start', row.start);
   holder.classList.toggle('lobby-darkroom-genre-end', row.end);
@@ -144,15 +161,141 @@ function mountPreview(view, manifest, inventory, signal, showCaption) {
   return show;
 }
 
-export function mountLobbyDarkroom(host, { session, signal, onBack } = {}) {
+function wait(duration, signal) {
+  return new Promise(resolve => {
+    if (signal.aborted || !duration) { resolve(); return; }
+    function finish() {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    }
+    const timer = setTimeout(finish, duration);
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
+async function animate(node, keyframes, options, signal) {
+  if (signal.aborted || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const animation = node.animate(keyframes, { fill: 'both', ...options });
+  const cancel = () => animation.cancel();
+  signal.addEventListener('abort', cancel, { once: true });
+  await animation.finished.catch(() => {});
+  signal.removeEventListener('abort', cancel);
+  animation.cancel();
+}
+
+function cardPosition(x, y) {
+  return `translate(${x}px, ${y}px) scale(.75)`;
+}
+
+function orbitFrames() {
+  const frames = [{ transform: cardPosition(cardX, -200), offset: 0, easing: sineIn },
+    { transform: cardPosition(cardX, cardTop), offset: cardTravel / orbitDuration }];
+  let elapsed = cardTravel;
+  for (const [index, duration] of arcDurations.entries()) {
+    const downward = index % 2 === 0;
+    const fromY = downward ? cardTop : cardBottom;
+    const toY = downward ? cardBottom : cardTop;
+    const side = downward ? -1 : 1;
+    for (let point = 1; point <= 16; point++) {
+      const t = point / 16;
+      const x = cardX + 3 * orbitWidth * side * t * (1 - t);
+      const y = fromY + (toY - fromY) * t * t * (3 - 2 * t);
+      frames.push({ transform: cardPosition(x, y), offset: (elapsed + duration * t) / orbitDuration });
+    }
+    elapsed += duration;
+  }
+  return frames;
+}
+
+function awardCaption(row) {
+  let name = row.name;
+  if (row.kind === 0 && row.amount > 1) name += ` x ${row.amount}`;
+  if (row.kind === 4 && row.character.kind === 0) {
+    name = `Lv.${row.character.level}${name}`;
+    if (row.character.rarity > 5) name = `稀有卡片（${name})`;
+  }
+  return `恭喜您得到了「${name}」`;
+}
+
+async function playDraw(view, tier, receipt, inventory, manifest, caption, signal) {
+  const articles = [receipt.award, ...receipt.decoys].map(article => {
+    const original = tier.prizes.find(row => row.kind === article.kind && row.id === article.id);
+    return original && { ...original, amount: article.count };
+  });
+  const panel = add(view, 'div', 'lobby-darkroom-draw', 'draw');
+  panel.dataset.state = 'loading';
+  const painted = [];
+  const cards = articles.map((article, index) => {
+    const proof = index === 0 ? receipt.award : receipt.decoys[index - 1];
+    const card = add(panel, 'div', 'lobby-darkroom-draw-card');
+    card.dataset.articleKind = String(proof.kind);
+    card.dataset.articleId = String(proof.id);
+    card.dataset.count = String(proof.count);
+    card.dataset.outcome = index === 0 ? 'award' : 'alternative';
+    card.style.transform = cardPosition(cardX, -200);
+    if (article) painted.push(prizeFace(card, article, inventory, signal, manifest));
+    return card;
+  });
+  for (const image of panel.querySelectorAll('img')) painted.push(image.decode());
+  const timeout = new AbortController();
+  try {
+    await Promise.race([Promise.allSettled(painted), wait(5000, AbortSignal.any([signal, timeout.signal]))]);
+  } finally {
+    timeout.abort();
+  }
+  if (signal.aborted) return;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const delays = delaySets[Math.floor(Math.random() * delaySets.length)];
+  const frames = orbitFrames();
+  panel.dataset.state = 'orbit';
+  await Promise.all(cards.map(async (card, index) => {
+    card.style.zIndex = String(10 + Math.floor(Math.random() * 10));
+    await animate(card, frames, { duration: orbitDuration, delay: delays[index] }, signal);
+    card.style.transform = cardPosition(cardX, cardTop);
+  }));
+  if (signal.aborted) return;
+  const [winner, ...others] = cards;
+  await wait(reduced ? 0 : cardTravel, signal);
+  if (signal.aborted) return;
+  const winnerPosition = cardPosition(cardX, 250);
+  panel.dataset.state = 'winner';
+  const dismiss = others.map(async other => {
+    await animate(other, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 / 1.7, easing: sineIn }, signal);
+    other.hidden = true;
+  });
+  await animate(winner, [{ transform: cardPosition(cardX, cardTop) }, { transform: winnerPosition }],
+    { duration: cardTravel, easing: sineIn }, signal);
+  if (signal.aborted) return;
+  winner.style.transform = winnerPosition;
+  const noGlow = 'drop-shadow(0 0 0 transparent)';
+  const glow = 'drop-shadow(0 0 15px white) drop-shadow(0 0 10px white)';
+  const ease = 'cubic-bezier(.455, .03, .515, .955)';
+  await wait(reduced ? 0 : 100 / 1.7, signal);
+  await animate(winner, [{ filter: noGlow }, { filter: glow }], { duration: 1000, easing: ease }, signal);
+  if (signal.aborted) return;
+  winner.style.filter = glow;
+  caption.textContent = articles[0] ? awardCaption(articles[0]) : '獎品已入庫。';
+  view.dataset.drawState = 'awarded';
+  await animate(winner, [{ filter: glow }, { filter: noGlow }], { duration: 1000, easing: ease }, signal);
+  winner.style.filter = '';
+  await wait(reduced ? 0 : 550 / 1.7, signal);
+  await animate(winner, [{ opacity: 1 }, { opacity: 0 }], { duration: cardTravel, easing: sineIn }, signal);
+  await Promise.all(dismiss);
+  panel.remove();
+}
+
+export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected } = {}) {
   const scope = new AbortController();
   const lifetime = scope.signal;
   const view = add(host, 'section');
   view.id = 'lobby-darkroom';
   view.dataset.state = 'loading';
   view.dataset.drawEnabled = 'false';
+  view.dataset.drawState = 'idle';
   view.setAttribute('aria-labelledby', 'lobby-darkroom-title');
   const artLayer = add(view, 'div', 'lobby-darkroom-static');
+  const avatar = add(view, 'div', 'avatar-layer');
   const titles = add(view, 'div', 'lobby-darkroom-titles');
   const title = add(titles, 'h1', null, 'title');
   title.textContent = 'RareCardLot';
@@ -166,10 +309,15 @@ export function mountLobbyDarkroom(host, { session, signal, onBack } = {}) {
   const back = artworkButton(view, 'back', '返回大廳', { hit: [712, 0, 48, 32], up: backArt,
     over: { ...backArt, url: new URL('./option-art/back-over.png', import.meta.url).href } });
   let leaving = false;
+  let tickets;
+  let drawing = false;
+  let uncertain = false;
+  let bronze;
+  const tierButtons = [];
 
   function listen(node, name, handler) { node.addEventListener(name, handler, { signal: lifetime }); }
   listen(back, 'click', () => {
-    if (leaving || lifetime.aborted) return;
+    if (leaving || back.hidden || lifetime.aborted) return;
     leaving = true;
     onBack?.();
   });
@@ -181,10 +329,27 @@ export function mountLobbyDarkroom(host, { session, signal, onBack } = {}) {
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
 
-  function updateTickets(snapshot) {
-    const status = snapshot?.status ?? 'unknown';
+  function syncBronze() {
+    const state = session?.getLobbyDarkroomDrawState?.() ?? 'idle';
+    if (state === 'uncertain' && view.dataset.drawState === 'idle') {
+      view.dataset.drawState = 'uncertain';
+      caption.textContent = '無法確認抽獎結果。';
+    }
+    const enabled = view.dataset.state === 'ready' && tickets?.status === 'ready' && !drawing && !uncertain
+      && state === 'idle' && typeof session?.drawLobbyDarkroom === 'function';
+    view.dataset.drawEnabled = String(enabled);
+    bronze?.setAttribute('aria-label', enabled ? '銅抽獎' : '銅預覽');
+    return enabled;
+  }
+  function paintTickets() {
+    const status = tickets?.status ?? 'unknown';
     stock.dataset.state = status;
-    stock.value = status === 'ready' ? String(snapshot.rows.filter(item => item.itemId === 9).length) : '';
+    stock.value = status === 'ready' ? String(tickets.rows.filter(item => item.itemId === 9).length) : '';
+  }
+  function updateTickets(snapshot) {
+    tickets = snapshot;
+    if (!drawing) paintTickets();
+    syncBronze();
   }
   if (!lifetime.aborted) {
     updateTickets(session?.readAvatarItems?.());
@@ -194,6 +359,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack } = {}) {
   async function initialize() {
     if (lifetime.aborted) return false;
     try {
+      const avatarArrival = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-darkroom' });
       const request = fetch(new URL('index.json', art), {
         redirect: 'error', signal: AbortSignal.any([lifetime, AbortSignal.timeout(5000)]),
       }).then(response => {
@@ -203,25 +369,90 @@ export function mountLobbyDarkroom(host, { session, signal, onBack } = {}) {
       const [manifest, inventory] = await Promise.all([request, loadItemInventoryData(lifetime)]);
       if (lifetime.aborted) return false;
       const background = image(artLayer, manifest.background);
-      caption.textContent = manifest.welcome;
+      image(artLayer, { x: 0, y: 0, width: 760, height: 32, url: new URL('./lobby-art/header.png', import.meta.url).href });
+      if (view.dataset.drawState === 'idle') caption.textContent = manifest.welcome;
       const show = mountPreview(view, manifest, inventory, lifetime, text => { caption.textContent = text; });
       let pointer;
       let focused;
+      function preview(tier) { if (!drawing) show(tier); }
+
+      async function draw(tier, button) {
+        if (leaving || lifetime.aborted || !syncBronze()) return;
+        const restoreKeyboard = document.activeElement === button && button.matches(':focus-visible');
+        drawing = true;
+        syncBronze();
+        view.dataset.drawState = 'awaiting-result';
+        view.dataset.drawBusy = 'true';
+        back.hidden = true;
+        for (const node of tierButtons) node.disabled = true;
+        pointer = focused = undefined;
+        show();
+        caption.textContent = '';
+        let receipt;
+        let rejection;
+        try {
+          receipt = await session.drawLobbyDarkroom(0, { signal: lifetime });
+        } catch (error) {
+          rejection = error;
+        }
+        if (lifetime.aborted) return;
+        if (receipt) {
+          view.dataset.drawState = 'revealing';
+          caption.textContent = '您的命運會是···';
+          try {
+            await playDraw(view, tier, receipt, inventory, manifest, caption, lifetime);
+          } catch {
+            view.querySelector('#lobby-darkroom-draw')?.remove();
+            const award = tier.prizes.find(row => row.kind === receipt.award.kind && row.id === receipt.award.id);
+            caption.textContent = award ? awardCaption({ ...award, amount: receipt.award.count }) : '獎品已入庫。';
+          }
+          if (lifetime.aborted) return;
+          view.dataset.drawState = 'complete';
+        } else if (rejection?.kind === 'lobby-darkroom-rejected' && rejection.code === 70) {
+          view.dataset.drawState = 'rejected';
+          onRejected?.(button, lifetime);
+        } else if (rejection?.kind === 'lobby-darkroom-uncertain') {
+          uncertain = true;
+          view.dataset.drawState = 'uncertain';
+          caption.textContent = '無法確認抽獎結果。';
+        } else {
+          view.dataset.drawState = 'idle';
+          caption.textContent = manifest.welcome;
+        }
+        paintTickets();
+        view.dataset.drawBusy = 'false';
+        back.hidden = false;
+        await wait(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200, lifetime);
+        if (leaving || lifetime.aborted) return;
+        for (const node of tierButtons) node.disabled = false;
+        drawing = false;
+        syncBronze();
+        if (restoreKeyboard && document.activeElement === document.body) {
+          (view.dataset.drawState === 'rejected' ? button : title).focus({ preventScroll: true });
+        }
+      }
+
       for (const tier of manifest.tiers) {
         const button = artworkButton(view, tier.key, `${tier.label}預覽`, tier.button);
+        tierButtons.push(button);
+        button.classList.add('lobby-darkroom-tier');
+        if (tier.key === 'bronze') bronze = button;
         button.dataset.ticketCost = String(tier.cost);
-        listen(button, 'pointerenter', () => { pointer = tier; show(tier); });
-        listen(button, 'pointerleave', () => { pointer = undefined; show(focused); });
+        listen(button, 'pointerenter', () => { pointer = tier; preview(tier); });
+        listen(button, 'pointerleave', () => { pointer = undefined; preview(focused); });
         listen(button, 'focus', () => {
-          if (button.matches(':focus-visible')) { focused = tier; show(tier); }
+          if (button.matches(':focus-visible')) { focused = tier; preview(tier); }
         });
-        listen(button, 'blur', () => { focused = undefined; show(pointer); });
-        listen(button, 'click', () => { show(tier); });
+        listen(button, 'blur', () => { focused = undefined; preview(pointer); });
+        listen(button, 'click', () => {
+          if (tier.key === 'bronze' && syncBronze()) void draw(tier, button);
+          else preview(tier);
+        });
         listen(button, 'keydown', event => {
           if (event.key !== 'Escape') return;
           event.preventDefault();
           focused = pointer = undefined;
-          show();
+          preview();
         });
       }
       await background.decode();
@@ -231,10 +462,11 @@ export function mountLobbyDarkroom(host, { session, signal, onBack } = {}) {
         : titles.animate([{ opacity: 0 }, { opacity: 1 }], { duration: titleTime, easing: titleEasing });
       const cancel = () => fade?.cancel();
       lifetime.addEventListener('abort', cancel, { once: true });
-      await fade?.finished.catch(() => {});
+      await Promise.allSettled([avatarArrival, fade?.finished]);
       lifetime.removeEventListener('abort', cancel);
       if (lifetime.aborted) return false;
       view.dataset.state = 'ready';
+      syncBronze();
       return true;
     } catch {
       if (!lifetime.aborted) {

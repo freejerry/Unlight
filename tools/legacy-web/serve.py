@@ -70,6 +70,7 @@ SOURCE_LOGIN_SOUND_EFFECTS = {
     "public/sound/se/ulse02.mp3": "a18e72cdaab4ba75d76dedbbe32ff08e460a45b5a28120da63e977c7dc5fe195",
 }
 SOURCE_LOBBY_SOUND_EFFECTS = {
+    "public/sound/se/ulse20_a.mp3": "e604e4173ee3bbf408382b7c4b1fb91e231373480ade385884756a49edd6dfcf",
     "public/sound/se/ulse21.mp3": "70092a6b1861ec7fe3bec7bf13f516855185f7aa3b3adc754c8b9a10c22511cb",
     "public/sound/se/ulse22.mp3": "0a5aae30818ce9068889d9f3ee690cf5bbbc87ba41a8a8eb70020b7b2f17ee76",
 }

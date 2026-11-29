@@ -48,6 +48,8 @@ def check_assets(assets, const_data):
     ]
     assert all(len(tab["hoverFrames"]) == 8 for tab in art["inner"])
     assert [products[0]["id"], products[0]["name"], products[0]["price"]] == [1, "精靈之藥", 500]
+    balance = art["purchaseBalance"]
+    assert (balance["x"], balance["y"], balance["width"], balance["height"]) == (0, 0, 448, 48)
 
     for file, record in art["provenance"].items():
         target = SHOP_ART / file

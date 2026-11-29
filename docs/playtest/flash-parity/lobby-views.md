@@ -75,9 +75,15 @@
 
 | 場景 | 已驗收 | 待接通與校正 | 畫面 |
 | --- | --- | --- | --- |
-| 牌組 | 真實 Binder 與目前牌組，切至空牌組再返回，保持大廳 BGM。 | 武器與事件卡冊、拖放和寫入、成長以及武器合成。兩版所見的 Binder 數字與文字渲染有差異，需核對來源顯示狀態。 | [原版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/02-original-deck.png) · [新版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/02-native-deck.png) |
-| 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。核對 `精靈之藥` 的 500 Gems 價格與選取前後預估，保持大廳 BGM。 | 購買、試穿、付費商店、Premium 分頁及共用速查的操作。 | [原版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/03-original-shop.png) · [新版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/04-native-shop-default.png) |
-| 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，從登入實體庫存讀到 5 張，進出切換原本的 `bgm012.mp3`。 | 真實扣券、獎品揭曉、購票、錯誤碼與暗房共用介面。 | [原版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/04-original-darkroom.png) · [新版](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/05-native-darkroom.png) |
+| 牌組 | 真實 Binder 與目前牌組，切至空牌組再返回，保持大廳 BGM。角色卡可拖入牌組並在 Back 儲存。 | 移回 Binder、換位、武器與事件卡冊、成長及合成。兩版所見的 Binder 數字與文字渲染有差異，需核對來源顯示狀態。 | [原版入口](/workspace/shared/unlight-web-port/flash-parity/lobby-halls/02-original-deck.png) · [新版草稿](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/07-native-deck-binder-draft.png) |
+| 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。核對 `精靈之藥` 的 500 Gems 價格、數量確認、取消、入庫和餘額不足，保持大廳 BGM。 | 硬幣、卡片和外觀交易、試穿、付費商店、Premium 分頁及共用速查的操作。 | [原版確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-shop-quantity-two.png) · [新版確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/01-native-shop-confirm-two.png) |
+| 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。銅抽已驗扣券、三張結果、獎品入庫及不足提示。 | 銀抽、金抽、購票和共用速查操作。 | [原版揭曉](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-bronze-reveal-3.png) · [新版得獎](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/04-native-darkroom-award.png) |
+
+### 牌組存檔、商店購買與銅抽
+
+- **牌組。** 拖到第一個空位後顯示草稿，播放原裝牌音效，並更新卡冊張數和成本。原版和新版均在按 Back 後才送出 `CS5`，重進可見同一實體卡已寫入。新版等待 `SC67` 與同一條連線的 Pong 後返回；暫緩 `SC67` 時留在牌組。拖到場外與同角色重複放入保持原資料，Ruby 另外驗證重複角色送出時會回 `SC34(17)` 再回 `SC67`。 [原版儲存畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-deck-card-saved.png) · [原版回覆紀錄](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-deck-trace.json) · [新版儲存後](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/08-native-deck-binder-saved.png)
+- **商店。** 原版與新版都以 1,000 Gems 開啟數量 2 的確認窗。點 No 保留資料，點 Yes 送 `CS20(0,1,2)`，收兩筆實體道具與 Gems 餘額 0，顯示一次「獲得了精靈之藥」。新版提交前透過原版 `CS19` 校對伺服器報價。隔離 Ruby 確認餘額不足回 `SC34(20)`，新版實測關閉提示後仍可返回。數量選單展開時沿用瀏覽器原生控制項，字重與展開樣式仍有差異。 [原版獲得提示](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-shop-success.png) · [新版不足提示](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/03-native-shop-insufficient.png)
+- **暗房。** 銅抽直接送出 `CS30(0)`。固定亂數的原版 Ruby 消耗一張實體票券，發出兩筆幸運四葉草及 `SC39` 的兩張候選結果。新版暫緩 `SC39` 時維持舊票券畫面；放行後播放三張牌及得獎字樣，動畫結束後顯示零張。第二次銅抽驗到 `SC34(70)` 與「抽獎卷不足」，庫存保持。原版暗房較晚的畫格顯示右側動態角色、AP 和速查，這些圖層已補回。 [原版封包](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-ruby-mutations.json) · [新版原服驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/native-mutation-evidence.json)
 
 ## 序號、好友、紀錄
 

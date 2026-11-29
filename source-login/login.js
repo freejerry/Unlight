@@ -101,8 +101,9 @@ function showStatus(state, message = '', kind) {
   else delete status.dataset.errorKind;
 }
 
-function openAlert(kind, heading, message, field = null) {
+function openAlert(kind, heading, message, field = null, layout = '') {
   loginAlert.dataset.kind = kind;
+  loginAlert.dataset.layout = layout;
   loginAlertTitle.textContent = heading;
   loginAlertTitle.lang = heading === 'Error' ? 'en' : 'zh-Hant-TW';
   loginAlertMessage.textContent = message;
@@ -116,9 +117,9 @@ function showError(kind, message, field, alertKind = 'error') {
   openAlert(alertKind, 'Error', message, field);
 }
 
-function showScopedAlert(kind, heading, message, field, signal) {
+function showScopedAlert(kind, heading, message, field, signal, layout) {
   if (signal.aborted || loginAlert.open || friendConfirm.open) return;
-  openAlert(kind, heading, message, field);
+  openAlert(kind, heading, message, field, layout);
   loginAlertOK.focus({ preventScroll: true });
   const listeners = new AbortController();
   loginAlert.addEventListener('close', () => {
@@ -486,7 +487,18 @@ async function openLobbyScene(session, name) {
   changeScreen(name, name === 'darkroom' ? 'darkroom' : 'lobby');
   stage.dataset.lobbyTransition = 'in';
   try {
-    const scene = config.mount(postLogin, { session, signal, onBack });
+    const scene = config.mount(postLogin, {
+      session, signal, onBack,
+      onPurchaseSuccess({ message, focus }) {
+        showScopedAlert('lobby-shop-purchase-success', '訊息', message, focus, signal, 'lobby-message');
+      },
+      onPurchaseError({ message, focus }) {
+        showScopedAlert('lobby-shop-purchase-error', '警告', message, focus, signal, 'lobby-message');
+      },
+      onRejected(focus) {
+        showScopedAlert('lobby-darkroom-ticket-shortage', '警告', '抽獎卷不足', focus, signal, 'lobby-message');
+      },
+    });
     cleanupScreen = scene.dispose;
     const view = postLogin.firstElementChild;
     view.inert = true;

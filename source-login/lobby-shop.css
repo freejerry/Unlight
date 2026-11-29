@@ -95,3 +95,83 @@
 }
 .lobby-shop-card-name, .lobby-shop-card-caption { color: #111; overflow: hidden; }
 .lobby-shop-card-name { text-align: center; }
+
+#lobby-shop-product-owned,
+#lobby-shop-product-projected-count {
+  top: 526px;
+  width: 135px;
+  height: 30px;
+  text-align: right;
+}
+
+#lobby-shop-product-owned { left: -50px; }
+#lobby-shop-product-projected-count { left: -10px; }
+
+#lobby-shop-buy-confirm {
+  z-index: 5;
+  left: 110px;
+  top: 230px;
+  width: 550px;
+  height: 250px;
+}
+
+#lobby-shop-buy-confirm::before {
+  border: 0;
+  background: url('/source-login/assets/panel_gene.png') 0 0 / 100% 100% no-repeat;
+}
+
+#lobby-shop-buy-confirm > :is(h2, p, span, output, select, button) {
+  position: absolute;
+  margin: 0;
+}
+
+#lobby-shop-buy-title { color: #111; padding: 2px; font: bold 12px/18px Verdana, sans-serif; }
+#lobby-shop-buy-name { text-align: right; }
+#lobby-shop-buy-name,
+#lobby-shop-buy-quantity-symbol,
+#lobby-shop-buy-quantity-unit,
+#lobby-shop-buy-message { padding: 2px; font-weight: 700; }
+#lobby-shop-buy-message { text-align: center; }
+
+#lobby-shop-buy-quantity {
+  appearance: none;
+  color-scheme: light;
+  color: #343434;
+  background: linear-gradient(#fafafa, #e7e7e7 54%, #ddd);
+  border: 1px solid #656565 #4e4e4e #343434;
+  border-radius: 3px;
+  padding: 0 3px;
+  font: 11px/16px Georgia, serif;
+}
+
+#lobby-shop-buy-confirm > output {
+  text-align: center;
+  font: 22px/22px 'Bradley Gratis', serif;
+  letter-spacing: 1px;
+}
+
+#lobby-shop-buy-gems-after[data-balance='insufficient'] { color: #f00; }
+#lobby-shop-buy-gems-after[data-balance='reduced'] { color: #ff0; }
+
+#lobby-shop-buy-confirm > span[id^='lobby-shop-buy-coins-'] {
+  text-align: center;
+  font: 12px/14px 'Bradley Gratis', serif;
+}
+
+#lobby-shop-buy-confirm > button {
+  padding: 0 2px;
+  border: 1px solid #666;
+  border-radius: 3px;
+  background: linear-gradient(#d8dbe0, #a8adb7 45%, #767c88);
+  color: #111;
+  cursor: pointer;
+  font: bold 12px/20px Palatino, Georgia, serif;
+  letter-spacing: 1px;
+}
+
+#lobby-shop-buy-confirm > button:is(:hover, :focus-visible) {
+  color: #fff;
+  border-color: #660000;
+  outline: none;
+}
+#lobby-shop-buy-confirm > button:active { color: #600; }
