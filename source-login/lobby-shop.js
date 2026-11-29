@@ -2,6 +2,7 @@ import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { renderActionCard } from './battle-card.js';
 import { renderCharacterCard } from './character-card.js';
+import { loadCharacterNextGrowthCatalog, readCharacterNextGrowth } from './character-card-next.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { bindLobbyFriendIndicator } from './lobby.js';
 import { mountLobbyFriend } from './lobby-friend.js';
@@ -220,6 +221,11 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       subtab: 0, page: 0, selected: null, showBuy: null,
     }]));
     let category = 'items';
+    const characterFaces = new WeakMap();
+    let nextCards = new Map();
+    let requestedNext = false;
+    let nextCollection = session.initialData?.deckCollection;
+    let nextDecks = session.initialData?.deckChoices;
     const outer = new Map();
     const { grid, sourceFps } = art;
     const pageSize = grid.columns * grid.rows;
@@ -563,7 +569,28 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       balance = snapshot?.gems;
       paintGems();
       if (categories[category].selected?.kind === 4) paintOwned();
+      const { deckCollection, deckChoices } = session.initialData ?? {};
+      if (deckCollection !== nextCollection || deckChoices !== nextDecks) {
+        nextCollection = deckCollection;
+        nextDecks = deckChoices;
+        repaintCharacterFaces();
+      }
     }, { signal: lifetime });
+
+    function repaintCharacterFaces() {
+      for (const canvas of view.querySelectorAll('canvas.lobby-shop-canvas')) characterFaces.get(canvas)?.();
+    }
+
+    function prepareCharacterNextGrowth() {
+      if (requestedNext) return;
+      requestedNext = true;
+      const ids = catalog.products.filter(product => product.kind === 4).map(product => product.id);
+      void loadCharacterNextGrowthCatalog(ids, lifetime).then(definitions => {
+        if (lifetime.aborted) return;
+        nextCards = definitions;
+        repaintCharacterFaces();
+      }).catch(() => {});
+    }
 
     function rows(state) {
       return catalog.products.filter(p => p.category === category && p.subtab === state.subtab);
@@ -604,7 +631,15 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
           canvas.setAttribute('aria-hidden', 'true');
           if (product.kind === 4) {
             place(canvas, 0, 0, 168 * scale, 240 * scale);
-            void renderCharacterCard(canvas, product.character, { signal });
+            const paintCharacter = () => {
+              const nextGrowth = readCharacterNextGrowth(session.initialData, nextCards.get(product.id));
+              void renderCharacterCard(canvas, product.character, {
+                signal, nextGrowth, nextGrowthScale: nextGrowth && scale === .5 ? scale : undefined,
+              });
+            };
+            characterFaces.set(canvas, paintCharacter);
+            paintCharacter();
+            prepareCharacterNextGrowth();
           } else {
             place(canvas, 56 * scale, 57 * scale, 56 * scale, 86 * scale);
             void renderActionCard(canvas, product.action, { signal });

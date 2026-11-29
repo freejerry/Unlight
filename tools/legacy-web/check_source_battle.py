@@ -896,11 +896,16 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
             expect(page.locator('#quest-map-view')).to_have_attribute('data-map-id', '30')
         elif 970 <= quest_id <= 973:
             expect(page.locator('#quest-map-view')).to_have_attribute('data-map-id', '36')
+        elif quest_id == 20380:
+            for card_id in (1, 21):
+                selector = f'#quest-map-deck-cards > li[data-card-id="{card_id}"] canvas.quest-map-card-face'
+                qa.canvas_rgb(page, selector, [(70, 36), (130, 36)], [(229, 0, 0), (102, 76, 76)])
+            snapshot(page, stage, directory, 'next-quest-deck-fronts')
 
     if owned:
         detail, _ = qa.start_preowned_quest(page, database, player_id, quest, locked,
                                            ap_cost={82: 2, 568: 4, 817: 7, 819: 7, 970: 1, 971: 1, 972: 1, 973: 9,
-                                                    20855: 1, 21047: 1}.get(quest_id, 0))
+                                                    20380: 1, 20855: 1, 21047: 1}.get(quest_id, 0))
     else:
         inventory_id = quest[0]
         start_offset = len(qa.read_movement_trace(page)['replies'])
@@ -920,8 +925,8 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
         expect(detail).to_have_attribute('data-progress', '2', timeout=qa.TIMEOUT)
         entering = detail.locator('button.quest-map-detail-land[data-slot="4"]')
     else:
-        assert quest_id in (1, 2, 82, 568, 817, 819, 970, 971, 972, 973, 20018, 20855, 21047)
-        authored_first_land = {2: '204', 973: '20253', 20018: '20067', 20855: '20285'}.get(quest_id)
+        assert quest_id in (1, 2, 82, 568, 817, 819, 970, 971, 972, 973, 20018, 20380, 20855, 21047)
+        authored_first_land = {2: '204', 973: '20253', 20018: '20067', 20380: '10001', 20855: '20285'}.get(quest_id)
         if authored_first_land:
             expect(first_land).to_have_attribute('data-land-id', authored_first_land)
         entering = first_land
@@ -1003,6 +1008,50 @@ def check_draw(page, stage, battle, directory, *, release=qa.release_movement_re
     checkpoints.append(snapshot(page, stage, directory, '06-action-and-event-hand-after-source-flight'))
     return {'deckStart': [deck_size, player_event_size, foe_event_size], 'openingRange': distance,
             'hand': cards, 'draws': replies, 'flights': flights, 'checkpoints': checkpoints}
+
+
+def check_next_progress(page, stage, battle, directory):
+    canvas = 'canvas.quest-battle-character-card'
+    own = '#quest-battle-player-character[data-card-id="1"]'
+    enemy = '#quest-battle-opponent-character[data-card-id="1"]'
+    reserve = '#quest-battle-reserve-character-1[data-card-id="21"]'
+    points = [(70, 36), (130, 36)]
+    half = [(229, 0, 0), (102, 76, 76)]
+    active = battle.locator(own)
+    enemy_tab = battle.locator('#quest-battle-opponent-trigger[data-opponent-trigger]')
+    bench_tab = battle.locator('.quest-battle-reserve-tab[data-card-id="21"] [data-reserve-trigger]')
+    assert (bounds := battle.bounding_box()) is not None
+    sent = sent_quest_actions(page)
+    colors = {'active': qa.canvas_rgb(page, f'{own} {canvas}', points, half)}
+
+    page.mouse.move(bounds['x'] + 110, bounds['y'] + 17)
+    expect(enemy_tab).to_have_attribute('aria-expanded', 'true', timeout=qa.TIMEOUT)
+    foe = battle.locator(enemy)
+    expect(foe).to_have_attribute('data-face', 'front')
+    expect(foe.locator(canvas)).to_be_visible()
+    colors['same-card-opponent'] = qa.canvas_rgb(page, f'{enemy} {canvas}', points)
+    assert all(tuple(pixel) not in half for pixel in colors['same-card-opponent']), colors
+    foe.locator('xpath=..').evaluate('node => Promise.allSettled(node.getAnimations().map(animation => animation.finished))')
+    snapshot(page, stage, directory, 'next-mirror-own-and-opposing-fronts')
+
+    page.mouse.move(bounds['x'] + 252, bounds['y'] + 664)
+    expect(bench_tab).to_have_attribute('aria-expanded', 'true', timeout=qa.TIMEOUT)
+    bench = battle.locator(reserve)
+    expect(bench).to_have_attribute('data-face', 'front')
+    colors['reserve'] = qa.canvas_rgb(page, f'{reserve} {canvas}', points, half)
+    bench.locator('xpath=..').evaluate('node => Promise.allSettled(node.getAnimations().map(animation => animation.finished))')
+    snapshot(page, stage, directory, 'next-reserve-front')
+
+    flip = active.locator('.quest-battle-character-flip')
+    flip.click(position={'x': 84, 'y': 180})
+    expect(active).to_have_attribute('data-face', 'back')
+    expect(active.locator(canvas)).to_be_hidden()
+    snapshot(page, stage, directory, 'next-active-back-without-meter')
+    flip.click(position={'x': 84, 'y': 180})
+    expect(active).to_have_attribute('data-face', 'front')
+    colors['returned-to-front'] = qa.canvas_rgb(page, f'{own} {canvas}', points, half)
+    assert sent_quest_actions(page) == sent
+    return colors
 
 
 def check_eased_condition(page, stage, battle, directory):
@@ -5861,6 +5910,7 @@ def check_battle(page, args, plan):
     living_transform = args.case == 'q973-turn18-transform'
     transformation = args.case == 'q973-transform' or living_transform
     memory_land = args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover')
+    next_progress = args.case == 'next-progress'
     voluntary = args.case in ('voluntary-change', 'bench-hover')
     borrower = args.case == 'borrower-change'
     forced = args.case == 'forced-change'
@@ -5873,7 +5923,7 @@ def check_battle(page, args, plan):
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
         hold_ready_before=120 if eased else None,
         roster_size=len(plan['decks']['player']) if lily_passives or foe_chance_reshuffle
-        else 3 if right_change or q817 or post_dice or foe_afterimage or transformation else 2 if two_cards else 1,
+        else 3 if right_change or q817 or post_dice or foe_afterimage or transformation else 2 if two_cards or next_progress else 1,
         memory_land=memory_land, observe_draw_batches=mixed_passives or stock_reshuffle or own_chance_reshuffle or foe_chance_reshuffle)
     assert deck[0][1] == player_card, deck
     if two_cards:
@@ -5882,6 +5932,16 @@ def check_battle(page, args, plan):
         assert [entry[1] for entry in deck] == [635, 21, 31], deck
     evidence = {'case': args.case, 'questId': quest_id, 'inventoryId': quest[0], 'cardId': player_card}
     try:
+        if next_progress:
+            assert [row[1] for row in deck] == [1, 21]
+            encounter, = [packet for packet in qa.read_movement_trace(page)['replies'] if packet[0] == 37]
+            assert encounter[4:7] == ['1,21', '1', 1], encounter
+            evidence['encounter'] = encounter
+            evidence['opening'] = check_draw(page, stage, battle, args.screens)
+            evidence['nextSamples'] = check_next_progress(page, stage, battle, args.screens)
+            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
+            assert len(live) == 5 and all(not socket.is_closed() for socket in live) and not errors, errors
+            return
         if foe_catalog is not None:
             evidence['foeCatalogRetry'] = check_foe_catalog_recovery(page, stage, battle, args.screens, foe_catalog)
         if stock_reshuffle or own_chance_reshuffle:
@@ -6368,7 +6428,7 @@ def main():
     parser.add_argument('--password-file', type=Path, required=True)
     parser.add_argument('--screens', required=True, type=Path)
     parser.add_argument('--chromium', default='/usr/bin/chromium')
-    parser.add_argument('--case', choices=('presentation', 'move-heal', 'combat-heal', 'event-heal', 'event-chance', 'skill', 'counter-guard', 'eased-condition',
+    parser.add_argument('--case', choices=('presentation', 'next-progress', 'move-heal', 'combat-heal', 'event-heal', 'event-chance', 'skill', 'counter-guard', 'eased-condition',
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover',
                                           'catalog-opponent-hover', 'multi-opponent-hover',
@@ -6400,7 +6460,9 @@ def main():
         parser.error('--reverse-golden-524 requires the Q970 --reverse-golden baseline')
     if any(path and not path.is_file() for path in (args.reverse_golden, args.reverse_before, args.reverse_golden_524)):
         parser.error('Reverse comparisons use existing 780×680 image files')
-    if args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover'):
+    if args.case == 'next-progress':
+        plan = {'questId': 20380, 'cardId': 1}
+    elif args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover'):
         plan = {'questId': 21047 if args.case == 'memoryland-opponent-hover' else 1, 'cardId': 21}
     elif args.case in ('move-heal', 'opponent-hover', 'catalog-opponent-hover', 'multi-opponent-hover'):
         quest_id = {'move-heal': 1, 'opponent-hover': 1, 'catalog-opponent-hover': 2, 'multi-opponent-hover': 970}[args.case]

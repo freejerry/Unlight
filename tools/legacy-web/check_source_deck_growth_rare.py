@@ -12,7 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 from check_source_deck_growth import observe_chain_audio, observe_growth_wire
 from check_source_hall_mutations import await_held_reply, close_hall, deliver_reply, hold_reply, open_hall, packet, snapshot, stage_box
 from check_source_library import track_library_session_key
-from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixture, player
+from check_source_lobby import TIMEOUT, avatar, canvas_rgb, capture, music, open_quest_fixture, player
 
 
 MATERIALS = (1, 10006, 10007, 10008, 10009)
@@ -28,18 +28,6 @@ FACE = "canvas.lobby-deck-card-face:not([hidden])"
 GROWTH_SOURCE = f"#lobby-deck-growth > .lobby-deck-growth-card {FACE}"
 RED = (229, 0, 0)
 MUTED_RED = (102, 76, 76)
-
-
-def face_samples(page, selector, points, expected=None, tolerance=1):
-    return page.wait_for_function("""({selector, points, expected, tolerance}) => {
-      const canvas = document.querySelector(selector);
-      if (!canvas || canvas.width !== 168 || canvas.height !== 240) return false;
-      const ctx = canvas.getContext('2d');
-      const pixels = points.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3));
-      return (!expected || pixels.every((color, i) => color.every((value, channel) =>
-        Math.abs(value - expected[i][channel]) <= tolerance))) && pixels;
-    }""", arg={"selector": selector, "points": points, "expected": expected, "tolerance": tolerance},
-                                  timeout=TIMEOUT).json_value()
 
 
 def check_first_growth(page, args):
@@ -122,9 +110,9 @@ def check_first_growth(page, args):
             candidate = growth.locator(f'button[data-growth-target-id="{card_id}"]')
             assert stage_box(stage, candidate) == [x, 158, 91.5, 128.5]
             check_face(candidate)
-        next_samples[f"source-{label}"] = face_samples(page, GROWTH_SOURCE, [(70, 36), (130, 36)],
+        next_samples[f"source-{label}"] = canvas_rgb(page, GROWTH_SOURCE, [(70, 36), (130, 36)],
                                                        [RED, RED if counts[1] else MUTED_RED])
-        next_samples[f"zero-owned-target-{label}"] = face_samples(page, f'[data-growth-target-id="2"] {FACE}',
+        next_samples[f"zero-owned-target-{label}"] = canvas_rgb(page, f'[data-growth-target-id="2"] {FACE}',
                                                                   [(65, 36), (150, 36)], [MUTED_RED, MUTED_RED])
         shot(f"tree-{label}")
         click(495 if episode else 287, 220)
@@ -146,7 +134,7 @@ def check_first_growth(page, args):
             assert stage_box(stage, group.locator(".lobby-deck-growth-card")) == [422 - 100 * index, 407, 84, 120]
             check_face(group)
         # RequirementsView renders the candidate's ingredients as foe faces.
-        material = face_samples(page, f'[data-growth-material-id="1"] {FACE}', [(70, 36), (130, 36)])
+        material = canvas_rgb(page, f'[data-growth-material-id="1"] {FACE}', [(70, 36), (130, 36)])
         assert all(tuple(pixel) not in (RED, MUTED_RED) for pixel in material), material
         next_samples[f"material-without-next-{label}"] = material
         for arrow in ("increase", "decrease"):
@@ -205,7 +193,7 @@ def check_first_growth(page, args):
         expected = {row for row in before["cards"] if row[1] not in spent} | {("Binder", result_id, target_id, 0)}
         assert set(after["cards"]) == expected and active in after["cards"]
         assert after == dict(before, cards=after["cards"])
-        next_samples["held-reply"] = face_samples(page, GROWTH_SOURCE, [(70, 36), (130, 36)], [RED, RED])
+        next_samples["held-reply"] = canvas_rgb(page, GROWTH_SOURCE, [(70, 36), (130, 36)], [RED, RED])
         shot("holding-real-episode-receipt" if episode else "holding-real-r1-receipt")
         deliver_reply(page)
         expect(growth).to_have_attribute("data-state", "result", timeout=TIMEOUT)
@@ -213,18 +201,18 @@ def check_first_growth(page, args):
         expect(result).to_have_attribute("data-inventory-id", str(result_id))
         expect(result).to_have_attribute("data-quantity", "1")
         expect(result).to_have_attribute("data-outcome", "confirmed")
-        next_samples["after-reply"] = face_samples(page, GROWTH_SOURCE, [(70, 36), (130, 36)], [RED, MUTED_RED])
+        next_samples["after-reply"] = canvas_rgb(page, GROWTH_SOURCE, [(70, 36), (130, 36)], [RED, MUTED_RED])
         shot("result-entered")
         check_face(result)
         expect(result).to_have_attribute("data-animation", "settled", timeout=TIMEOUT)
         page.wait_for_function("() => window.qaGrowthChain.playing === 1", timeout=TIMEOUT)
         assert page.evaluate("window.qaGrowthChain.requested") == 1
         if episode:
-            next_samples["episode-without-next"] = face_samples(page, f'#lobby-deck-growth-result {FACE}',
+            next_samples["episode-without-next"] = canvas_rgb(page, f'#lobby-deck-growth-result {FACE}',
                                                                 [(70, 36), (130, 36)], [(88, 87, 81), (79, 77, 71)],
                                                                 tolerance=4)
         else:
-            next_samples["r1-five-materials"] = face_samples(page, f'#lobby-deck-growth-result {FACE}',
+            next_samples["r1-five-materials"] = canvas_rgb(page, f'#lobby-deck-growth-result {FACE}',
                                                              [(x, 36) for x in (55, 60, 90, 118, 153)],
                                                              [RED, (76, 102, 76), (76, 0, 102), MUTED_RED, (76, 102, 76)])
         shot("result-settled")
@@ -639,11 +627,11 @@ def check_next_matrix(page, args):
     expect(copies).to_have_text("0/2")
     click(214, 521)
     expect(deck.locator("#lobby-deck-card-id")).to_have_text("2")
-    next_samples = {"all-decks-2-of-4": face_samples(page, preview, normal_points, [RED, MUTED_RED])}
+    next_samples = {"all-decks-2-of-4": canvas_rgb(page, preview, normal_points, [RED, MUTED_RED])}
     shot("two-decks-no-binder")
     click(664, 308)
     expect(growth).to_have_attribute("data-state", "browse", timeout=TIMEOUT)
-    next_samples["growth-source-2-of-4"] = face_samples(page, GROWTH_SOURCE, normal_points, [RED, MUTED_RED])
+    next_samples["growth-source-2-of-4"] = canvas_rgb(page, GROWTH_SOURCE, normal_points, [RED, MUTED_RED])
     unopened_target = growth.locator('button[data-growth-target-id="3"]')
     unopened_target.click()
     expect(growth.locator("#lobby-deck-growth-unlock")).to_be_hidden()
@@ -661,9 +649,9 @@ def check_next_matrix(page, args):
         click(214, 521)
         expect(deck.locator("#lobby-deck-card-id")).to_have_text(str(equipped[index - 1][2]))
         if index == 2:
-            next_samples["same-total-from-deck-2"] = face_samples(page, preview, normal_points, [RED, MUTED_RED])
+            next_samples["same-total-from-deck-2"] = canvas_rgb(page, preview, normal_points, [RED, MUTED_RED])
         else:
-            next_samples["lv5-without-next"] = face_samples(page, preview, normal_points,
+            next_samples["lv5-without-next"] = canvas_rgb(page, preview, normal_points,
                                                             [(86, 85, 79), (77, 75, 69)], tolerance=4)
     shot("terminal-lv5")
     close_hall(stage, "deck", deck)

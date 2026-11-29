@@ -288,4 +288,7 @@
 
 - 牌組編輯與成長畫面依原版 `CharaCard.next` 指向的配方繪製 `NEXT`。各格依配方順序及材料持有數上色，總數包含卡冊及所有牌組的實體卡。成長按鈕仍依可消耗的卡冊庫存。成長素材卡與無下一階配方的卡不繪製進度。 [原版進度條](../../../app/client/src/view/scene/common/CharaCardExpTip.as#L85) · [素材卡設定](../../../app/client/src/view/RequirementsView.as#L802)
 - 保留現有卡面與操作，庫存收到真實回覆後更新進度。新版實測 Episode 前及等待回覆時為全紅，放行回覆後為半紅。R1 的五組材料顏色與原版抽樣一致。兩副牌組分別裝一張 Lv2、卡冊沒有 Lv2 時，仍顯示 `2/4`，但無法釋放成長。Lv5 與 E1 無下一階。 [畫面、像素與存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)
-- 半尺寸成長目標沿用原版位圖點取樣。實拍 Lv2 進度列的 56 個像素逐一相同。全尺寸格線邊緣仍有抗鋸齒差異。牌組側架的其他縮放比例，以及圖書館、商店、我方戰鬥與獎勵預覽的適用卡面待接通及驗收。 [像素比對](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/comparison.json)
+- 半尺寸成長目標沿用原版位圖點取樣。實拍 Lv2 進度列的 56 個像素逐一相同。全尺寸格線邊緣和牌組側架的其他縮放比例仍有取樣差異。 [像素比對](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/comparison.json)
+- 圖書館正面與一般、Premium 商店人物卡共用原版持有量規則。圖書館以 Lv1、R2 和沒有配方的復活卡核對，買入兩張 #11 的一般商店案例實測格子與詳情的進度從空變滿。商店半尺寸詳情的實心色和原版一致，四分之一尺寸格子仍有著色取樣差異。 [圖書館與商店對照](/workspace/shared/unlight-web-port/flash-parity/next-progress-scenes/README.md)
+- 暗房獎品預覽依持有量繪製進度，抽選揭露沿用原版的隱藏設定。隔離原服實測銀抽預覽的 #377 顯示五組空進度，銅抽揭露的 #181 不繪製進度。 [原版預覽](../../../app/client/src/view/scene/lot/LotItemPreview.as#L173) · [原版抽選](../../../app/client/src/view/LotView.as#L435) · [新版截圖與封包](/workspace/shared/unlight-web-port/flash-parity/next-progress-scenes/README.md)
+- 任務牌組預覽、我方開場陣容、出戰及候補的正面使用相同持有量。Q20380 兩版實際以我方與對手相同 #1 進場，核對我方正面、候補、翻背和敵方展開。敵方與翻背不顯示進度，檢視期間未送出額外戰鬥指令。High／Low 及戰果獎勵卡的進度仍待接通。 [戰鬥雙方並排](/workspace/shared/unlight-web-port/flash-parity/next-progress-scenes/battle-mirror-comparison.png) · [候補並排](/workspace/shared/unlight-web-port/flash-parity/next-progress-scenes/battle-reserve-comparison.png)

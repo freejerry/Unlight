@@ -35,7 +35,7 @@ function reserveLabel(tab, field, bounds) {
 }
 
 /** The original offstage status tab and card motion from DuelCharaCards. */
-export function createQuestBattleReserve(battle, { artwork, definitions, signal, inspect, restoreFocus, side = 'player' }) {
+export function createQuestBattleReserve(battle, { artwork, definitions, signal, inspect, restoreFocus, side = 'player', readNextGrowth }) {
   const foe = side === 'opponent';
   const tabOffset = artwork?.offsets?.[foe ? 'foe' : 'player'];
   if (!artwork?.base || !tabOffset) return;
@@ -105,7 +105,9 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
     }
     void ready.then(() => {
       if (!slot.signal.aborted && damage === slot.damage) {
-        void renderCharacterCard(canvas, slot.definition, { signal: slot.signal, damage });
+        void renderCharacterCard(canvas, slot.definition, {
+          signal: slot.signal, damage, nextGrowth: foe ? undefined : readNextGrowth?.(slot.definition),
+        });
       }
     });
   }

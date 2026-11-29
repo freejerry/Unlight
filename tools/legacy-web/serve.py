@@ -968,7 +968,7 @@ def create_app(
                 "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js",
                 "quest-dice-roll.js", "quest-hit-effect.js",
                 "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js",
-                "character-card.js", "battle-card.js",
+                "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
             ):
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))

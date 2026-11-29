@@ -1,4 +1,5 @@
 import { mountAvatarLayer } from './avatar-layer.js';
+import { readCharacterNextGrowth } from './character-card-next.js';
 import { renderCharacterCard } from './character-card.js';
 import { mountLobbyLibraryStory } from './lobby-library-story.js';
 
@@ -144,6 +145,12 @@ function sameOwnership(previous, current) {
   return previous.size === current.size && [...previous].every(id => current.has(id));
 }
 
+function sameNextGrowth(previous, current) {
+  if (!previous || !current) return previous === current;
+  return previous.length === current.length && previous.every((row, index) =>
+    row.count === current[index].count && row.owned === current[index].owned);
+}
+
 function markX(tab, index) {
   const group = tab === 'reborn' ? (index < 1 ? 0 : index < 4 ? 16 : 32) : (index < 5 ? 0 : index < 10 ? 16 : 32);
   return 214 + 16 * index + group;
@@ -181,6 +188,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
 
   let cardSelection;
   let selectionScope;
+  let selectedPortrait;
   const detailsCache = new Map();
   const storyView = mountLobbyLibraryStory(view, { session, signal: lifetime, onStoryMusic });
   function dispose() {
@@ -194,6 +202,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
     selectionScope?.abort();
     selectionScope = null;
     cardSelection = null;
+    selectedPortrait = null;
     delete details.dataset.cardId;
     delete details.dataset.portrait;
     details.hidden = true;
@@ -205,6 +214,19 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
     for (const mark of list.querySelectorAll('button[data-card-id]')) {
       mark.setAttribute('aria-pressed', String(Number(mark.dataset.cardId) === cardSelection?.id));
     }
+  }
+
+  async function paintPortrait(portrait) {
+    const { canvas, definition, request } = portrait;
+    const nextGrowth = readCharacterNextGrowth(session.initialData, definition);
+    if (portrait.paint && sameNextGrowth(portrait.nextGrowth, nextGrowth)) return;
+    portrait.nextGrowth = nextGrowth;
+    const paint = renderCharacterCard(canvas, definition, { signal: request, nextGrowth });
+    portrait.paint = paint;
+    const painted = await paint;
+    if (request.aborted || portrait.paint !== paint || (!painted && !canvas.hidden)) return;
+    details.dataset.portrait = painted ? 'ready' : 'unavailable';
+    canvas.hidden = !painted;
   }
 
   async function selectCard(card) {
@@ -242,10 +264,8 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
       const canvas = add(preview, 'canvas', null, 'lobby-library-card-face');
       canvas.hidden = true;
       canvas.setAttribute('aria-hidden', 'true');
-      const painted = await renderCharacterCard(canvas, definition, { signal: request });
-      if (request.aborted) return;
-      details.dataset.portrait = painted ? 'ready' : 'unavailable';
-      canvas.hidden = !painted;
+      selectedPortrait = { canvas, definition, request };
+      await paintPortrait(selectedPortrait);
     } catch {
       if (!request.aborted) details.dataset.portrait = 'unavailable';
     }
@@ -512,14 +532,15 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
       const current = ownedCardIds(session.initialData);
       const favorite = session.initialData.avatar?.favoriteCharaId;
       const inventoryChanged = !sameOwnership(owned, current);
-      if (!inventoryChanged && favorite === favoriteCharaId) return;
-      favoriteCharaId = favorite;
       if (inventoryChanged) {
         owned = current;
         groups = ownedMarks(catalog.cards, owned);
         stories = storyHeadings(catalog, owned);
         if (cardSelection && !owned?.has(cardSelection.id)) clearSelection();
       }
+      if (selectedPortrait) void paintPortrait(selectedPortrait);
+      if (!inventoryChanged && favorite === favoriteCharaId) return;
+      favoriteCharaId = favorite;
       renderPreservingFocus();
     }, { signal: lifetime });
     session.subscribeAvatarItems?.(() => {

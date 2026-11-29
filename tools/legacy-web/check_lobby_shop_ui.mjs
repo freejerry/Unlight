@@ -50,6 +50,7 @@ class Element extends EventTarget {
     const match = node => symbol ? node.dataset.symbol === symbol[1]
       : selector.startsWith('#') ? node.id === selector.slice(1)
       : selector === '.stage-panel' ? node.className?.split(' ').includes('stage-panel')
+      : selector === 'canvas.lobby-shop-canvas' ? node.tagName === 'CANVAS' && node.className === 'lobby-shop-canvas'
       : node.tagName === selector.toUpperCase();
     const nodes = this.children.flatMap(child => [child, ...child.querySelectorAll(selector)]);
     return nodes.filter(match);
@@ -100,7 +101,7 @@ async function checkFractionalSkinRetry(host, quote, openQuote) {
 }
 
 const context = createContext({
-  AbortController, AbortSignal, Event, URL,
+  AbortController, AbortSignal, Event, URL, URLSearchParams,
   document: {
     createElement(tag) {
       const element = new Element(tag);
@@ -109,7 +110,16 @@ const context = createContext({
     },
     querySelector: () => null,
   },
-  fetch: async url => ({ ok: true, json: () => JSON.parse(read(`lobby-shop-art/${url.pathname.split('/').at(-1)}`)) }),
+  fetch: async url => {
+    const request = new URL(url, 'https://fixture.invalid');
+    if (request.pathname === '/api/deck-character-catalog') {
+      const ids = request.searchParams.get('ids').split(',').map(Number);
+      const cards = ids.includes(11) ? [{ id: 11, nextCardId: 12,
+        growth: { upgrades: [{ cardId: 12, requirements: [{ cardId: 11, count: 2 }] }] } }] : [];
+      return { ok: true, json: () => ({ cards }) };
+    }
+    return { ok: true, json: () => JSON.parse(read(`lobby-shop-art/${request.pathname.split('/').at(-1)}`)) };
+  },
   Image: class {
     decode() {
       if (this.src.endsWith('/lobby-item-art/item-1.png') || this.src.endsWith('/lobby-shop-art/fit-reset-over.png')) {
@@ -128,6 +138,7 @@ const context = createContext({
   matchMedia: () => ({ matches: true }),
 });
 const openedDrawers = [];
+const nextPaints = new WeakMap();
 const mountDrawer = (_view, { trigger, canOpen }) => {
   trigger.addEventListener('click', () => { if (canOpen()) openedDrawers.push(trigger.id); });
   return { isOpen: () => false };
@@ -143,7 +154,10 @@ const stubs = {
   } },
   './bgm.js': { playBackClick: () => { clickSounds++; } },
   './battle-card.js': { renderActionCard: async () => true },
-  './character-card.js': { renderCharacterCard: async () => true },
+  './character-card.js': { renderCharacterCard: async (canvas, card, options) => {
+    if (card.id === 11) nextPaints.set(canvas, options);
+    return true;
+  } },
   './item-inventory-data.js': { loadItemInventoryData: async () => JSON.parse(read('item-inventory-art/index.json')) },
   './lobby.js': { bindLobbyFriendIndicator: () => {} },
   './lobby-friend.js': { mountLobbyFriend: mountDrawer },
@@ -155,6 +169,7 @@ const module = new SourceTextModule(read('lobby-shop.js'), {
   initializeImportMeta: meta => { meta.url = new URL('lobby-shop.js', frontend).href; },
 });
 await module.link(specifier => {
+  if (specifier === './character-card-next.js') return new SourceTextModule(read('character-card-next.js'), { context });
   const values = stubs[specifier];
   return new SyntheticModule(Object.keys(values), function () {
     for (const [key, value] of Object.entries(values)) this.setExport(key, value);
@@ -177,7 +192,7 @@ let paintAvatar;
 let paintEventCards;
 let paintWeaponCards;
 const session = {
-  initialData: { avatar: { gems: 1000 }, deckCollection: { binder: [{ cardId: 10001 }] } },
+  initialData: { avatar: { id: 1, gems: 1000 }, deckCollection: { binder: [{ cardId: 10001 }] } },
   readAvatarItems: () => inventory,
   readLobbyEventCards: () => eventInventory,
   readLobbyWeaponCards: () => weaponInventory,
@@ -432,6 +447,13 @@ session.initialData.deckChoices = [
 paintAvatar(session.initialData.avatar);
 click('subtab-0');
 click('product-4-11');
+await waitForUpdate();
+const characterGridFace = find('product-4-11').querySelector('canvas');
+const characterDetailFace = find('details').querySelector('canvas');
+assert.deepEqual(Array.from(nextPaints.get(characterGridFace).nextGrowth, row => [row.count, row.owned]), [[2, 2]]);
+assert.deepEqual(Array.from(nextPaints.get(characterDetailFace).nextGrowth, row => [row.count, row.owned]), [[2, 2]]);
+assert.equal(nextPaints.get(characterGridFace).nextGrowthScale, undefined);
+assert.equal(nextPaints.get(characterDetailFace).nextGrowthScale, .5);
 assert.equal(find('product-name').textContent, '艾依查庫');
 assert.equal(find('product-time').textContent, '-');
 assert.equal(find('product-timing').textContent, '-');
@@ -468,11 +490,18 @@ click('buy-yes');
 assert.equal(clickSounds, beforeCharacterYes);
 assert.deepEqual(received.at(-1), { cardId: 11, quantity: 2, unitPrice: 1000 });
 assert.equal(find('product-owned').textContent, '2');
-session.initialData.deckCollection.binder.push({ cardId: 11, inventoryId: 411 });
+const beforeCharacterReceipt = nextPaints.get(characterDetailFace);
+const grantCharacter = inventoryId => {
+  const collection = session.initialData.deckCollection;
+  session.initialData.deckCollection = { ...collection, binder: [...collection.binder, { cardId: 11, inventoryId }] };
+};
+grantCharacter(411);
 paintAvatar(session.initialData.avatar);
+assert.notEqual(nextPaints.get(characterDetailFace), beforeCharacterReceipt);
+assert.equal(find('details').querySelector('canvas'), characterDetailFace);
 assert.equal(find('product-owned').textContent, '3');
 assert.equal(find('before-gems').textContent, '2000');
-session.initialData.deckCollection.binder.push({ cardId: 11, inventoryId: 412 });
+grantCharacter(412);
 session.initialData.avatar.gems = 0;
 paintAvatar(session.initialData.avatar);
 accept({ cardId: 11, quantity: 2, inventoryIds: [411, 412], gems: 0 });

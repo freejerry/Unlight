@@ -1,6 +1,7 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { renderCharacterCard } from './character-card.js';
+import { loadCharacterNextGrowthCatalog, readCharacterNextGrowth } from './character-card-next.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { bindLobbyFriendIndicator } from './lobby.js';
 import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
@@ -98,15 +99,17 @@ function stockIcon(parent, icon, x, y, scale = 1) {
   return node;
 }
 
-function prizeFace(card, row, inventory, signal, manifest, preview = false) {
+function prizeFace(card, row, inventory, signal, manifest, preview) {
   let painting;
   if (row.kind === 4) {
     const canvas = add(card, 'canvas', 'lobby-darkroom-prize-front');
     canvas.hidden = true;
     if (preview && row.visible) canvas.style.filter = 'sepia(1)';
-    painting = renderCharacterCard(canvas, row.character, { signal }).then(painted => {
+    const paint = () => renderCharacterCard(canvas, row.character, { signal, nextGrowth: preview?.read(row.id) }).then(painted => {
       if (painted && !signal.aborted) canvas.hidden = false;
     });
+    preview?.faces.set(canvas, paint);
+    painting = paint();
   } else {
     const frame = manifest.eventFrames?.[row.color];
     image(card, frame ?? { url: blueFrame.href, x: 0, y: 0, width: 168, height: 240 });
@@ -125,28 +128,48 @@ function prizeFace(card, row, inventory, signal, manifest, preview = false) {
   return painting;
 }
 
-function prizeCard(tier, row, inventory, signal, manifest) {
+function prizeCard(tier, row, inventory, signal, manifest, preview) {
   const holder = document.createElement('div');
   holder.className = 'lobby-darkroom-prize-cell';
   holder.dataset.articleKind = String(row.kind);
   holder.dataset.articleId = String(row.id);
   const card = add(holder, 'div', 'lobby-darkroom-prize');
-  void prizeFace(card, row, inventory, signal, manifest, true);
+  void prizeFace(card, row, inventory, signal, manifest, preview);
   holder.style.setProperty('--lobby-darkroom-genre', tier.colors[row.genre]);
   holder.classList.toggle('lobby-darkroom-genre-start', row.start);
   holder.classList.toggle('lobby-darkroom-genre-end', row.end);
   return holder;
 }
 
-function mountPreview(view, manifest, inventory, signal, showCaption) {
+function mountPreview(view, manifest, inventory, session, signal, showCaption) {
   const preview = add(view, 'div', 'lobby-darkroom-preview', 'preview');
   preview.setAttribute('aria-hidden', 'true');
   image(preview, manifest.probability).classList.add('lobby-darkroom-probability');
   const aperture = add(preview, 'div', 'lobby-darkroom-preview-aperture');
   const strip = add(aperture, 'div', 'lobby-darkroom-preview-strip');
   const cards = new Map();
+  const nextCards = new Map();
+  const requestedTiers = new Set();
+  const previewGrowth = {
+    faces: new Map(),
+    read: id => readCharacterNextGrowth(session?.initialData, nextCards.get(id)),
+  };
+  let nextCollection = session?.initialData?.deckCollection;
+  let nextDecks = session?.initialData?.deckChoices;
   let frame;
   let active;
+
+  function repaintCharacterFaces() {
+    for (const paint of previewGrowth.faces.values()) void paint();
+  }
+
+  session?.subscribeAvatar?.(() => {
+    const { deckCollection, deckChoices } = session.initialData ?? {};
+    if (deckCollection === nextCollection && deckChoices === nextDecks) return;
+    nextCollection = deckCollection;
+    nextDecks = deckChoices;
+    repaintCharacterFaces();
+  }, { signal });
 
   function show(tier) {
     if (tier === active || signal.aborted) return;
@@ -155,6 +178,15 @@ function mountPreview(view, manifest, inventory, signal, showCaption) {
     view.dataset.preview = tier?.key ?? '';
     showCaption(tier?.caption ?? manifest.welcome);
     if (!tier) return;
+    if (!requestedTiers.has(tier)) {
+      requestedTiers.add(tier);
+      const ids = tier.prizes.filter(row => row.kind === 4).map(row => row.id);
+      void loadCharacterNextGrowthCatalog(ids, signal).then(definitions => {
+        if (signal.aborted) return;
+        for (const [id, definition] of definitions) nextCards.set(id, definition);
+        repaintCharacterFaces();
+      }).catch(() => {});
+    }
     const start = performance.now();
     let displayed = -1;
     function draw(now) {
@@ -164,7 +196,7 @@ function mountPreview(view, manifest, inventory, signal, showCaption) {
       if (first !== displayed) {
         const entries = Array.from({ length: visibleCards }, (_, index) => {
           const row = tier.prizes[(first + index) % tier.prizes.length];
-          if (!cards.has(row)) cards.set(row, prizeCard(tier, row, inventory, signal, manifest));
+          if (!cards.has(row)) cards.set(row, prizeCard(tier, row, inventory, signal, manifest, previewGrowth));
           return cards.get(row);
         });
         strip.replaceChildren(...entries);
@@ -432,7 +464,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, 
       const background = image(artLayer, manifest.background);
       image(artLayer, { x: 0, y: 0, width: 760, height: 32, url: new URL('./lobby-art/header.png', import.meta.url).href });
       if (view.dataset.drawState === 'idle') caption.textContent = manifest.welcome;
-      const show = mountPreview(view, manifest, inventory, lifetime, text => { caption.textContent = text; });
+      const show = mountPreview(view, manifest, inventory, session, lifetime, text => { caption.textContent = text; });
       let pointer;
       let focused;
       function preview(tier) { if (!drawing) show(tier); }

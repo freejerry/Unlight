@@ -2,6 +2,7 @@ import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { getPreferences } from './preferences.js';
 import { renderCharacterCard } from './character-card.js';
+import { readCharacterNextGrowth } from './character-card-next.js';
 import { mountQuestBattleEntry, prepareQuestBattleStage } from './quest-battle-entry.js';
 import { mountQuestTreasurePanel } from './quest-treasure-panel.js';
 import {
@@ -479,7 +480,7 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
 }
 
 function setupQuestDetails(view, {
-  scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, onAlert, onEncounter, onBattleFinish,
+  scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, onAlert, onEncounter, onBattleFinish,
   onBattleReturn, onBattleSound,
 }) {
   const get = selector => view.querySelector(selector);
@@ -754,7 +755,7 @@ function setupQuestDetails(view, {
         const settlementArt = loadResultAssets();
         void mountQuestBattleEntry(view, board, {
           encounter, landSlot: ownAdventure.slot, layers, assets: battleAssets, signal: battleSignal, scene, loadCards,
-          resultPortraits: readResultPortraits(),
+          resultPortraits: readResultPortraits(), readNextGrowth,
           isCurrent: () => current().adventure?.encounter === encounter && current().adventure.state === 'encounter',
           onEncounter: stage => onEncounter?.({
             stage, isBoss: land.eventNo === bossLandEvent,
@@ -1306,7 +1307,7 @@ function createQuestRow(item, definitions, receiptTime, timers, showHelp, select
   return row;
 }
 
-async function paintDeck(view, selected, signal, loadCards) {
+async function paintDeck(view, selected, signal, loadCards, readNextGrowth) {
   const deck = view.querySelector('#quest-map-deck');
   const name = deck.querySelector('#quest-map-active-deck-name');
   const cards = deck.querySelector('#quest-map-deck-cards');
@@ -1337,13 +1338,14 @@ async function paintDeck(view, selected, signal, loadCards) {
   for (const [id, positions] of slots) {
     const definition = metadata.get(id);
     if (signal.aborted || !definition) continue;
+    const nextGrowth = readNextGrowth(definition);
     for (const slot of positions) {
       if (slot.parentElement !== cards) continue;
       if (definition.name) slot.textContent = definition.name;
       const canvas = document.createElement('canvas');
       canvas.className = 'quest-map-card-face';
       canvas.dataset.cardId = String(id);
-      void renderCharacterCard(canvas, definition, { signal }).then(painted => {
+      void renderCharacterCard(canvas, definition, { signal, nextGrowth, nextGrowthScale: .5 }).then(painted => {
         if (painted && !signal.aborted && slot.parentElement === cards) slot.replaceChildren(canvas);
       });
     }
@@ -1374,9 +1376,11 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   let page = 0;
   let timer;
   let selectingDeck = false;
+  let deckPreview;
+  const readNextGrowth = card => readCharacterNextGrowth(session.initialData, card);
   const details = setupQuestDetails(view, {
     scene, signal, definitions, loadDefinitions, loadCards, current: () => latest,
-    readResultPortraits: () => session.readLibraryResultPortraits?.(), onAlert, onEncounter,
+    readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, onAlert, onEncounter,
     onBattleFinish, onBattleReturn, onBattleSound,
   });
 
@@ -1466,6 +1470,16 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     }
   }
 
+  function displayDeck() {
+    if (signal.aborted) return;
+    const { selectedDeck } = latest;
+    const { deckCollection, deckChoices } = session.initialData ?? {};
+    if (deckPreview && deckPreview.selectedDeck === selectedDeck && deckPreview.deckCollection === deckCollection
+        && deckPreview.deckChoices === deckChoices) return;
+    deckPreview = { selectedDeck, deckCollection, deckChoices };
+    void paintDeck(view, selectedDeck, signal, loadCards, readNextGrowth);
+  }
+
   function displaySnapshot(next) {
     if (signal.aborted) return;
     const previous = latest;
@@ -1474,7 +1488,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     get('#quest-map-detail-back').hidden = !!next.adventure;
     get('.quest-map-list').inert = !!next.adventure;
     displayDeckControls();
-    if (previous.selectedDeck !== next.selectedDeck) void paintDeck(view, next.selectedDeck, signal, loadCards);
+    displayDeck();
     if (view.dataset.searchState !== next.searchState) {
       view.dataset.searchState = next.searchState;
       searchStatus.textContent = next.searchState === 'busy' ? '正在等待伺服器回覆。' : '';
@@ -1540,11 +1554,12 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   }
   paintRows();
   void mountAvatarLayer(get('.avatar-layer'), { session, signal, idPrefix: 'quest-map' });
-  void paintDeck(view, snapshot.selectedDeck, signal, loadCards);
+  displayDeck();
   host.append(view);
   back.focus({ preventScroll: true });
   displaySnapshot(scene?.snapshot ?? snapshot);
   scene?.subscribe(displaySnapshot, { signal });
+  session.subscribeAvatar?.(displayDeck, { signal });
   void mountQuestRegions(view, snapshot, signal, { scene, onAlert, definitions, loadDefinitions });
   void loadDefinitions(latest.rows.map(row => row.questId));
 

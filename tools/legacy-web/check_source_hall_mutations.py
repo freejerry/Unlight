@@ -9,7 +9,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from check_source_halls import storage
-from check_source_lobby import (TIMEOUT, avatar, capture, check_ap_tooltip, choose_record_category,
+from check_source_lobby import (TIMEOUT, avatar, canvas_rgb, capture, check_ap_tooltip, choose_record_category,
                                 lobby_record_states, music, open_quest_fixture, player, portrait_sha, query,
                                 read_lobby_achievement_trace, read_record_bootstrap, screen, set_ap_fixture_timer,
                                 stored_friend_links)
@@ -612,6 +612,15 @@ def check_shop_character(page, stage, args, read):
     owned = shop.locator("#lobby-shop-product-owned")
     expect(owned).to_have_text("0")
 
+    tile_face = "#lobby-shop-product-4-11 canvas.lobby-shop-canvas"
+    detail_face = "#lobby-shop-details[data-product='4-11'] canvas.lobby-shop-canvas"
+    points = [(70, 36), (130, 36)]
+    empty = [(102, 76, 76)] * 2
+    full = [(229, 0, 0)] * 2
+    next_samples = {"tile-empty": canvas_rgb(page, tile_face, points, empty),
+                    "detail-empty": canvas_rgb(page, detail_face, points, empty)}
+    capture(stage, args.screens, "27-native-shop-character-next-empty.png", animations="allow")
+
     buy.click()
     expect(confirm.locator("#lobby-shop-buy-name")).to_have_text("艾依查庫")
     expect(quantity.locator("option")).to_have_text(["1", "2"])
@@ -636,6 +645,8 @@ def check_shop_character(page, stage, args, read):
     expect(shop).to_have_attribute("data-purchase-state", "idle", timeout=TIMEOUT)
     expect(balance).to_have_text("0")
     expect(owned).to_have_text("2")
+    next_samples["tile-full"] = canvas_rgb(page, tile_face, points, full)
+    next_samples["detail-full"] = canvas_rgb(page, detail_face, points, full)
     expect(stage.locator("#login-alert")).to_be_hidden()
 
     bought = read()
@@ -662,7 +673,8 @@ def check_shop_character(page, stage, args, read):
                         "replies": [[32, None], packet(34, "i", 20)]}, rejected
     assert read() == bought
     close_hall(stage, "shop", shop)
-    return {"purchased": success, "insufficient": rejected, "purchasedInventory": [row[1] for row in grants]}
+    return {"purchased": success, "insufficient": rejected, "purchasedInventory": [row[1] for row in grants],
+            "nextSamples": next_samples}
 
 
 def check_shop_character_focus(page, stage, args, read):
@@ -1047,6 +1059,10 @@ def draw_darkroom_tier(page, stage, args, read, darkroom, tier, tier_id, cost, c
         expect(button).to_be_hidden()
         expect(darkroom.locator("#lobby-darkroom-caption")).to_have_text(caption)
         expect(ticket_count).to_have_text(str(len(tickets)))
+        if tier == "bronze":
+            alternative = '#lobby-darkroom-draw [data-article-id="181"] canvas:not([hidden])'
+            no_next = canvas_rgb(page, alternative, [(70, 36), (130, 36)])
+            assert all(tuple(pixel) not in ((229, 0, 0), (102, 76, 76)) for pixel in no_next), no_next
         capture(stage, args.screens, images[0], animations="allow")
     expect(darkroom).to_have_attribute("data-draw-state", "complete", timeout=TIMEOUT)
     expect(ticket_count).to_have_text(str(len(tickets) - cost))
@@ -1097,13 +1113,19 @@ def reject_darkroom_draw(page, stage, args, read, darkroom, tier, tier_id, image
 def check_darkroom(page, stage, args, read):
     assert len(active_ticket_ids(read())) == 1
     darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    darkroom.locator("#lobby-darkroom-silver").hover()
+    expect(darkroom).to_have_attribute("data-preview", "silver")
+    preview = '.lobby-darkroom-prize-cell[data-article-id="377"] canvas:not([hidden])'
+    preview_next = canvas_rgb(page, preview, [(x, 36) for x in (55, 60, 90, 118, 153)],
+                              [(102, 76, 76), (76, 102, 76), (76, 0, 102), (102, 76, 76), (76, 102, 76)])
+    capture(stage, args.screens, "03-native-darkroom-silver-next-preview.png", animations="allow")
     result = draw_darkroom_tier(page, stage, args, read, darkroom, "bronze", 0, 1, BRONZE_CHOICES,
                                "恭喜您得到了「幸運四葉草 x 2」",
                                ("04-native-darkroom-award.png", "05-native-darkroom-complete.png"))
     rejected = reject_darkroom_draw(page, stage, args, read, darkroom, "bronze", 0, "06-native-darkroom-ticket-shortage.png")
     close_hall(stage, "darkroom", darkroom)
     (ticket,) = result.pop("ticketsSpent")
-    return dict(result, insufficient=rejected, ticketInventory=ticket)
+    return dict(result, insufficient=rejected, ticketInventory=ticket, previewNext=preview_next)
 
 
 def check_darkroom_tiers(page, stage, args, read):

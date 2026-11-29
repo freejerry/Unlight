@@ -6,6 +6,7 @@ import {
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountAvatarLayer } from './avatar-layer.js';
 import { renderCharacterCard } from './character-card.js';
+import { readCharacterNextGrowth } from './character-card-next.js';
 import { loadDeckSlotArt, renderDeckSlotCard, styleDeckEventSlot } from './lobby-deck-slot-card.js';
 import { createDeckGrowthButton, loadDeckGrowthArt, mountLobbyDeckGrowth } from './lobby-deck-growth.js';
 
@@ -327,7 +328,8 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   let category = 'character';
   let page = 0;
   let selection;
-  let nextGrowthStock;
+  let nextGrowthCollection = session?.initialData?.deckCollection;
+  let nextGrowthDeckChoices = session?.initialData?.deckChoices;
   const nextGrowthFaces = new WeakMap();
   let order = 'id';
   const slotOrders = new Map();
@@ -460,30 +462,11 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     return button;
   }
 
-  function ownedNextGrowthStock() {
-    const profile = session?.initialData;
-    const { deckCollection, deckChoices } = profile ?? {};
-    if (!nextGrowthStock || nextGrowthStock.deckCollection !== deckCollection || nextGrowthStock.deckChoices !== deckChoices) {
-      // Original growth counts include all owned copies. Drafts only move those copies.
-      const groups = deckChoices?.length && Array.isArray(deckCollection?.binder) ? projectLobbyDeckInventory(profile)?.groups : null;
-      const totals = groups && new Map(groups.map(group => [group.cardId, group.total]));
-      nextGrowthStock = { deckCollection, deckChoices, totals };
-    }
-    return nextGrowthStock;
-  }
-
-  function nextGrowthFor(card) {
-    const { nextCardId } = card;
-    if (!Number.isSafeInteger(nextCardId) || nextCardId <= 0) return;
-    const requirements = card.growth?.upgrades?.find(recipe => recipe.cardId === nextCardId)?.requirements;
-    if (!requirements?.length) return;
-    const { totals } = ownedNextGrowthStock();
-    if (totals) return requirements.map(({ cardId, count }) => ({ count, owned: totals.get(cardId) ?? 0 }));
-  }
-
   function refreshNextGrowth() {
-    const previous = nextGrowthStock;
-    if (signal.aborted || previous === ownedNextGrowthStock()) return;
+    const { deckCollection, deckChoices } = session?.initialData ?? {};
+    if (signal.aborted || (nextGrowthCollection === deckCollection && nextGrowthDeckChoices === deckChoices)) return;
+    nextGrowthCollection = deckCollection;
+    nextGrowthDeckChoices = deckChoices;
     for (const face of view.querySelectorAll('canvas.lobby-deck-card-face')) nextGrowthFaces.get(face)?.();
   }
 
@@ -496,7 +479,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     face.setAttribute('aria-hidden', 'true');
     function paint() {
       if (faceSignal.aborted) return;
-      const nextGrowth = showNextGrowth ? nextGrowthFor(row.card) : undefined;
+      const nextGrowth = showNextGrowth ? readCharacterNextGrowth(session?.initialData, row.card) : undefined;
       void renderCharacterCard(face, row.card, {
         signal: faceSignal, nextGrowth, nextGrowthScale: nextGrowth ? nextGrowthScale : undefined,
       }).then(drawn => {

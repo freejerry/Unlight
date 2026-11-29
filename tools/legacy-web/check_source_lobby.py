@@ -88,6 +88,20 @@ def capture(stage, directory, name, *, animations="disabled"):
         stage.screenshot(path=directory / name, scale="css", animations=animations)
 
 
+def canvas_rgb(page, selector, points, expected=None, tolerance=1):
+    return page.wait_for_function("""({selector, points, expected, tolerance}) => {
+      const canvas = document.querySelector(selector);
+      if (!canvas || canvas.width !== 168 || canvas.height !== 240) return false;
+      const ctx = canvas.getContext('2d');
+      const rgba = points.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data));
+      if (rgba.some(color => color[3] !== 255)) return false;
+      const pixels = rgba.map(color => color.slice(0, 3));
+      return (!expected || pixels.every((color, i) => color.every((value, channel) =>
+        Math.abs(value - expected[i][channel]) <= tolerance))) && pixels;
+    }""", arg={"selector": selector, "points": points, "expected": expected, "tolerance": tolerance},
+                                  timeout=TIMEOUT).json_value()
+
+
 def screen(stage, name):
     expect(stage).to_have_attribute("data-screen", name, timeout=TIMEOUT)
     assert stage.evaluate("stage => [stage.offsetWidth, stage.offsetHeight]") == [780, 680]

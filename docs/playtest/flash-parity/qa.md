@@ -842,6 +842,12 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 用 `episode-first` 與 `rare-first` 測例核對回覆前後的 `NEXT` 顏色、R1 五組材料及成長素材不繪製進度。另用 `next-matrix` 種子和 `--case next-matrix` 進入牌組，查看分放在兩副牌組的兩張 Lv2。兩副牌組的 Lv2 都顯示 `2/4`，卡冊仍為 `0/2`，普通 Lv5 保持無下一階進度。從大廳進出過程核對原服存檔及零交換。 [測試腳本](../../../tools/legacy-web/check_source_deck_growth_rare.py) · [原版與新版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)
 
+### 重跑圖書館、商店、暗房及戰鬥卡面 NEXT
+
+`check_source_library.py --case browse` 核對 Lv1、R2 和復活卡。`check_source_hall_mutations.py --case shop-character` 以 `equipped-character` 種子核對兩張 #11 真實入冊後的進度。`--case darkroom` 沿用暗房隔離亂數設定，額外核對銀抽預覽與銅抽實際揭露。 [兩版實拍](/workspace/shared/unlight-web-port/flash-parity/next-progress-scenes/README.md)
+
+在隔離 Ruby 使用 `quest-next-fixture.rb`，以 `check_source_battle.py --case next-progress` 從任務牌組經過入場動畫進入第一回合。Q20380 的第一格含同角色對手，測例核對我方 #1、候補 #21、翻面和對手 #1 的進度顯示。 [任務種子](../../../tools/legacy-server/quest-next-fixture.rb) · [原版操作與封包](/workspace/shared/unlight-web-port/flash-parity/next-progress-scenes/original-battle/wire.json)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

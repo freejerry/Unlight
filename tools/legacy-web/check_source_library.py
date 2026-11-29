@@ -13,7 +13,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from check_source_hall_mutations import await_held_reply, close_hall, deliver_reply, hold_reply, open_hall, packet, stage_box
 from check_source_halls import storage
-from check_source_lobby import (TIMEOUT, avatar, capture, hold_lobby_reply, music, open_quest_fixture, player, query,
+from check_source_lobby import (TIMEOUT, avatar, canvas_rgb, capture, hold_lobby_reply, music, open_quest_fixture, player, query,
                                release_lobby_reply, wait_refresh_cooldown)
 
 
@@ -463,6 +463,7 @@ def check_library(page, args):
         return
 
     details = library.locator("#lobby-library-card-fields")
+    next_samples = {}
 
     def select(card, title, label):
         library.locator(f"#lobby-library-mark-{card}").click()
@@ -479,7 +480,11 @@ def check_library(page, args):
     expect(details).not_to_have_attribute("data-card-id", re.compile(".+"))
     select(1, "艾伯李斯特", "evarist")
     expect(library.locator("#lobby-library-read-story")).to_be_hidden()
+    face = "#lobby-library-preview canvas:not([hidden])"
+    next_samples["lv1-half"] = canvas_rgb(page, face, [(70, 36), (130, 36)], [(229, 0, 0), (102, 76, 76)])
     select(7, "艾伯李斯特", "evarist-r2")
+    next_samples["r2-five-materials"] = canvas_rgb(page, face, [(x, 36) for x in (55, 60, 90, 118, 153)],
+                                                  [(229, 0, 0), (76, 102, 76), (76, 0, 102), (102, 76, 76), (76, 102, 76)])
     expect(library.locator("#lobby-library-read-story")).to_be_enabled()
     expect(library.locator("#lobby-library-read-story img")).to_have_attribute("src", re.compile("/readStory-over\\.png$"))
     story_proof = None
@@ -500,6 +505,9 @@ def check_library(page, args):
     expect(library).to_have_attribute("data-tab", "reborn")
     expect(library.locator("#lobby-library-unlight")).to_be_visible()
     select(2001, "艾伯李斯特", "reborn-evarist")
+    no_next = canvas_rgb(page, face, [(70, 36), (130, 36)])
+    assert all(tuple(pixel) not in ((229, 0, 0), (102, 76, 76)) for pixel in no_next), no_next
+    next_samples["reborn-without-recipe"] = no_next
     library.locator("#lobby-library-tab-story").click()
     expect(library).to_have_attribute("data-tab", "story")
     for story, title in ((1, "泥濘"), (12, "晚餐會")):
@@ -529,6 +537,7 @@ def check_library(page, args):
         (args.screens / "native-library-proof.json").write_text(json.dumps({
             "stage": [780, 680], "entry": entry_sent, "browseLobby": browsed["sent"][len(entry["sent"]):],
             "browseData": browsed["dataSent"][len(entry["dataSent"]):], "storage": before, "connections": len(peers),
+            "nextSamples": next_samples,
             **({"story": story_proof} if story_proof else {}),
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

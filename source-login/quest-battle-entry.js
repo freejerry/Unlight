@@ -337,7 +337,7 @@ function mountDeckStock(battle, initialCount, signal) {
   };
 }
 
-function character(parent, definition, id, damage, x, y, scale, signal, reveal = true) {
+function character(parent, definition, id, damage, x, y, scale, signal, { reveal = true, nextGrowth } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = 168;
   canvas.height = 240;
@@ -347,7 +347,7 @@ function character(parent, definition, id, damage, x, y, scale, signal, reveal =
   place(canvas, x, y, 168 * scale, 240 * scale);
   canvas.hidden = true;
   parent.append(canvas);
-  const ready = renderCharacterCard(canvas, definition, { signal, damage }).then(painted => {
+  const ready = renderCharacterCard(canvas, definition, { signal, damage, nextGrowth, nextGrowthScale: scale }).then(painted => {
     if (painted && reveal && !signal.aborted) canvas.hidden = false;
     return painted;
   });
@@ -541,7 +541,7 @@ function mountPassiveSkillReview(card, rear, active, passives, art, { view, sign
 }
 
 function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 0, elementId = 'quest-battle-player-character',
-  view = { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' }, { recoverFront = false } = {}) {
+  view = { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' }, { recoverFront = false, readNextGrowth } = {}) {
   const card = document.createElement('div');
   card.id = elementId;
   card.className = 'quest-battle-character-inspect';
@@ -552,7 +552,9 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   place(card, 0, 440, 168, 240);
   parent.append(card);
 
-  const { canvas, ready } = character(card, definition, id, damage, 0, 0, 1, signal, !restoreBack && !recoverFront);
+  const { canvas, ready } = character(card, definition, id, damage, 0, 0, 1, signal, {
+    reveal: !restoreBack && !recoverFront, nextGrowth: readNextGrowth?.(definition),
+  });
   const flip = document.createElement('button');
   flip.className = 'quest-battle-character-flip';
   flip.type = 'button';
@@ -598,7 +600,9 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     });
   }
   function paintFront() {
-    if (!signal.aborted) trackFront(renderCharacterCard(canvas, definition, { signal, damage: frontDamage }));
+    if (!signal.aborted) trackFront(renderCharacterCard(canvas, definition, {
+      signal, damage: frontDamage, nextGrowth: readNextGrowth?.(definition),
+    }));
   }
   function repaintFront(nextDamage) {
     frontDamage = nextDamage;
@@ -1243,7 +1247,7 @@ async function runFrames(parent, timeline, signal) {
   return frame;
 }
 
-async function runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal }) {
+async function runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth }) {
   const { opening } = assets;
   const scene = layer(battle, 'quest-battle-opening', 20, 'quest-battle-intro');
   const interval = ms => reduced() ? Promise.resolve() : wait(ms, signal);
@@ -1267,12 +1271,15 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
   await interval(1600);
   if (signal.aborted) return;
   const lineup = [];
-  for (const [ids, damage, x, step] of [
-    [encounter.playerCardIds, encounter.playerDamage, 272, -56],
+  for (const [ids, damage, x, step, readGrowth] of [
+    [encounter.playerCardIds, encounter.playerDamage, 272, -56, readNextGrowth],
     [encounter.opponentCardIds, encounter.opponentDamage, 404, 56],
   ]) {
     ids.forEach((id, index) => {
-      const { canvas, ready } = character(scene, definitions.get(id), id, damage[index], x + index * step, 456, .5, signal);
+      const definition = definitions.get(id);
+      const { canvas, ready } = character(scene, definition, id, damage[index], x + index * step, 456, .5, signal, {
+        nextGrowth: readGrowth?.(definition),
+      });
       lineup.push(ready, animate(canvas, [{ transform: 'translateY(224px)' }, { transform: 'none' }], 500 / 1.7, signal,
         (600 - 200 * index) / 1.7));
     });
@@ -1881,7 +1888,7 @@ function showMoveArrows(battle, assets, result, signal) {
 
 async function renderBattleHud(battle, sourceAvatar, {
   assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-  returnToMap, initialStage, passiveArt,
+  returnToMap, initialStage, passiveArt, readNextGrowth,
 }) {
   const { hud } = assets;
   const standees = layer(battle, 'quest-battle-standees', 2);
@@ -1947,10 +1954,12 @@ async function renderBattleHud(battle, sourceAvatar, {
       view = { cardId: id, face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' };
       slots.set(index, view);
     }
-    return inspectCharacter(parent, definition, id, damage, cardSignal, index, elementId, view, { recoverFront: side === 'opponent' });
+    return inspectCharacter(parent, definition, id, damage, cardSignal, index, elementId, view, {
+      recoverFront: side === 'opponent', readNextGrowth: side === 'player' ? readNextGrowth : undefined,
+    });
   }
   const reserveTabs = createQuestBattleReserve(battle, {
-    artwork: hud.characterChange?.reserveTab, definitions, signal,
+    artwork: hud.characterChange?.reserveTab, definitions, signal, readNextGrowth,
     inspect: (parent, definition, row, damage, cardSignal) => inspectRosterCard(
       'player', parent, definition, row.cardId, damage, cardSignal, row.index, `quest-battle-reserve-character-${row.index}`,
     ),
@@ -2047,7 +2056,9 @@ async function renderBattleHud(battle, sourceAvatar, {
     const hp = hitPoints.player;
     if (card && Number.isInteger(hp) && hp <= card.hp) {
       const cardSignal = AbortSignal.any([signal, faceScope.signal]);
-      const paint = renderCharacterCard(face.canvas, card, { signal: cardSignal, damage: card.hp - hp });
+      const paint = renderCharacterCard(face.canvas, card, {
+        signal: cardSignal, damage: card.hp - hp, nextGrowth: readNextGrowth?.(card),
+      });
       // Paint the ready card first without holding the gauge for any missing art.
       await Promise.race([paint.catch(() => false), wait(1, cardSignal)]);
     }
@@ -3086,7 +3097,7 @@ async function renderBattleHud(battle, sourceAvatar, {
 }
 
 export async function mountQuestBattleEntry(view, board, {
-  encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, isCurrent, onEncounter, onBattleFinish,
+  encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, isCurrent, onEncounter, onBattleFinish,
   onBattleSound, onAlert, returnToMap,
 }) {
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
@@ -3134,10 +3145,10 @@ export async function mountQuestBattleEntry(view, board, {
   ]);
   if (signal.aborted || view.inert || !isCurrent()) return;
   const sourceAvatar = board.querySelector('#quest-map-avatar');
-  await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal });
+  await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth });
   if (signal.aborted || view.inert || !isCurrent()) return;
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-    returnToMap, initialStage, passiveArt,
+    returnToMap, initialStage, passiveArt, readNextGrowth,
   });
 }
