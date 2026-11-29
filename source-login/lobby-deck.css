@@ -89,6 +89,10 @@
 .lobby-deck-art-button:not(:disabled):is(:hover, :focus-visible, :active) > [data-skin="up"] { visibility: hidden; }
 
 .lobby-deck-card:disabled { opacity: .45; }
+.lobby-deck-slot-card[data-free-copies="0"] { opacity: .3; }
+#lobby-deck-view:is([data-category="weapon"], [data-category="event"]) .lobby-deck-tab[aria-pressed="true"] > img { visibility: hidden; }
+.lobby-deck-slot-parent, .lobby-deck-event-slot { position: absolute; pointer-events: none; }
+.lobby-deck-slot-case { opacity: .5; }
 .lobby-deck-card[data-draggable-card="true"] { touch-action: none; }
 .lobby-deck-card[data-dragged="true"] { opacity: 0; }
 .lobby-deck-drag-ghost {
@@ -202,3 +206,31 @@
 #lobby-deck-card-fields :is(#lobby-deck-card-hp, #lobby-deck-card-def, #lobby-deck-card-cost) { left: 707px; }
 #lobby-deck-card-fields #lobby-deck-card-id { top: 472px; left: 630px; width: 112px; }
 #lobby-deck-card-fields #lobby-deck-card-caption { top: 508px; left: 597px; width: 136px; height: 62px; white-space: normal; }
+
+#lobby-deck-slot-details > * {
+  position: absolute;
+  left: 636px;
+  width: 125px;
+  height: 16px;
+  margin: 0;
+  padding: 1px 2px;
+  overflow: hidden;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#lobby-deck-slot-name { top: 342px; }
+#lobby-deck-slot-color { top: 360px; }
+#lobby-deck-slot-cost { top: 378px; }
+#lobby-deck-slot-durability { top: 396px; }
+#lobby-deck-slot-restriction { top: 414px; }
+#lobby-deck-slot-level { top: 432px; }
+#lobby-deck-slot-timing { top: 450px; }
+#lobby-deck-slot-details #lobby-deck-slot-caption {
+  top: 490px;
+  left: 597px;
+  width: 136px;
+  height: 62px;
+  white-space: normal;
+}
+#lobby-deck-view[data-category="event"] #lobby-deck-slot-caption { top: 498px; }

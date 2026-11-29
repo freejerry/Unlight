@@ -160,7 +160,7 @@ const questFields = [
   optionalList('cardDeckIndices', MAX_CARD_LIST_BYTES), optionalList('cardPositions', MAX_CARD_LIST_BYTES),
   { key: 'slotCount', width: 4 }, optionalList('slotInventoryIds', MAX_CARD_LIST_BYTES),
   optionalList('slotCardIds', MAX_CARD_LIST_BYTES), optionalList('slotKinds', MAX_CARD_LIST_BYTES),
-  ...skipStrings(2), // Combination status and metadata.
+  optionalList('slotCombined', MAX_CARD_LIST_BYTES), skipString, // Packed combination data follows the flags.
   optionalList('slotDeckIndices', MAX_CARD_LIST_BYTES), optionalList('slotDeckPositions', MAX_CARD_LIST_BYTES),
   optionalList('slotCardPositions', MAX_CARD_LIST_BYTES),
   { key: 'capacity', width: 1 },
@@ -295,10 +295,16 @@ function readOwnedSlots(values) {
       || deckIndices.some(index => !Number.isInteger(deckCount) || index >= deckCount)
       || deckPositions.some((position, i) => position > (deckIndices[i] === 0 ? MAX_INT32 : ROSTER_SLOT_COUNT - 1))
       || cardPositions.some(position => position > MAX_INT32)) return null;
-  return Object.freeze(inventoryIds.map((inventoryId, i) => Object.freeze({
-    inventoryId, cardId: cardIds[i], kind: kinds[i], deckIndex: deckIndices[i],
-    deckPosition: deckPositions[i], cardPosition: cardPositions[i],
-  })));
+  const combined = values.slotCombined?.split(',');
+  const hasCombined = combined?.length === slotCount && combined.every(flag => flag === 'true' || flag === 'false');
+  return Object.freeze(inventoryIds.map((inventoryId, i) => {
+    const row = {
+      inventoryId, cardId: cardIds[i], kind: kinds[i], deckIndex: deckIndices[i],
+      deckPosition: deckPositions[i], cardPosition: cardPositions[i],
+    };
+    if (row.kind === 0 && hasCombined) row.combined = combined[i] === 'true';
+    return Object.freeze(row);
+  }));
 }
 
 function ownedDeckCards({ ids, indices, positions, inventoryIds }, index) {

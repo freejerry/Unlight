@@ -9,9 +9,11 @@ include Unlight
 account = Player.first(name: ARGV.fetch(1))
 abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
-active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1, 'equipped-character' => 1 }.fetch(mode)
+active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
+                   'equipped-character' => 1, 'slot-browse' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
-equipped = mode == 'equipped-character'
+slot_browse = mode == 'slot-browse'
+equipped = mode == 'equipped-character' || slot_browse
 starting_gems = coin_trade || equipped ? 2_000 : 1_000
 
 DB.transaction do
@@ -44,6 +46,12 @@ DB.transaction do
       abort 'Original equipment placement failed' unless error.zero? && placed.id == row.id
     end
   end
+  if slot_browse
+    2.times do
+      abort 'Original Binder weapon grant failed' unless avatar.get_slot_card(SCT_WEAPON, 2, false)
+      abort 'Original Binder event grant failed' unless avatar.get_slot_card(SCT_EVENT, 9, false)
+    end
+  end
   if coin_trade
     # Complete the original one-time weapon achievement before the purchase under test.
     abort 'Original weapon primer grant failed' unless avatar.get_slot_card(SCT_WEAPON, 2)
@@ -68,6 +76,12 @@ DB.transaction do
   slots = decks[1].chara_card_slot_inventories.map { |row| [row.kind, row.card_id, row.deck_position, row.card_position] }
   abort 'Unexpected attached slots in Deck 1' unless slots.sort == placements.sort
   abort 'Expected an empty Deck 2' unless decks[2].card_inventories.empty?
+  if slot_browse
+    binder_slots = decks[0].chara_card_slot_inventories.map { |row| [row.kind, row.card_id, row.deck_position, row.card_position] }
+    expected_slots = [[SCT_WEAPON, 2, 0, 0]] * 2 + [[SCT_EVENT, 9, 0, 0]] * 2
+    abort 'Unexpected Binder slots' unless binder_slots.sort == expected_slots.sort
+    abort 'Expected no equipped slots in Deck 2' unless decks[2].chara_card_slot_inventories.empty?
+  end
   abort 'Unexpected Gem balance' unless avatar.gems == starting_gems
   abort 'Unexpected active ticket stock' unless avatar.tickets.size == active_tickets
   abort 'Expected a two-item purchase at 500 Gems each' unless Shop.buy_article(0, SHOP_ITEM, 1, 1_000, avatar.coins, 2).first == 0

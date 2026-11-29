@@ -5,6 +5,7 @@ import {
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountAvatarLayer } from './avatar-layer.js';
 import { renderCharacterCard } from './character-card.js';
+import { loadDeckSlotArt, renderDeckSlotCard, styleDeckEventSlot } from './lobby-deck-slot-card.js';
 
 const art = new URL('./lobby-deck-art/', import.meta.url);
 const deckCase = new URL('./quest-art/quest-deck-case.png', import.meta.url);
@@ -14,6 +15,8 @@ const otherKinds = new Set([2, 3, 4, 5, 9, 10]);
 const categories = {
   character: '角色卡', monster: '怪物卡', weapon: '武器卡', event: '事件卡', other: '其他卡',
 };
+const slotKinds = new Map([['weapon', 0], ['event', 2]]);
+const slotColorNames = ['NONE', 'WHITE', 'BLACK', 'RED', 'GREEN', 'BLUE', 'YELLOW', 'PURPLE'];
 const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
 const layout = `
@@ -38,6 +41,16 @@ const layout = `
       <span id="lobby-deck-card-cost"></span>
       <span id="lobby-deck-card-id"></span>
       <p id="lobby-deck-card-caption"></p>
+    </div>
+    <div id="lobby-deck-slot-details" aria-live="polite" hidden>
+      <span id="lobby-deck-slot-name"></span>
+      <span id="lobby-deck-slot-color"></span>
+      <span id="lobby-deck-slot-cost"></span>
+      <span id="lobby-deck-slot-durability"></span>
+      <span id="lobby-deck-slot-restriction"></span>
+      <span id="lobby-deck-slot-level"></span>
+      <span id="lobby-deck-slot-timing"></span>
+      <p id="lobby-deck-slot-caption"></p>
     </div>
   </section>
   <p id="lobby-deck-name" aria-live="polite"></p>
@@ -108,6 +121,29 @@ export function lobbyDeckBinderPosition(index) {
   return [24 + 88 * (index % 3) + (index >= 9 ? 264 : 0), 55 + 122 * (Math.floor(index / 3) % 3)];
 }
 
+export function groupDeckSlotInventory(slots, kind) {
+  const groups = new Map();
+  for (const row of slots ?? []) {
+    if (row.kind !== kind) continue;
+    // Flash assigns each combined weapon a distinct definition. Old snapshots without the flag keep each identity too.
+    const key = row.kind === 0 && row.combined !== false
+      ? `${row.combined ? 'combined' : 'weapon'}-${row.inventoryId}` : String(row.cardId);
+    const group = groups.get(key) ?? { key, kind, cardId: row.cardId, combined: row.combined, inventoryId: null, binder: 0, total: 0 };
+    group.total += 1;
+    if (row.deckIndex === 0) {
+      group.binder += 1;
+      group.inventoryId ??= row.inventoryId;
+    }
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => Number(a.combined === true) - Number(b.combined === true)
+    || (a.combined === true ? 0 : a.cardId - b.cardId));
+}
+
+export function lobbyDeckEquippedPosition(kind, position, slot) {
+  return kind === 0 ? [143 + position * 89, 463] : [142 + position * 89 + slot % 3 * 30, 468.5 + Math.floor(slot / 3) * 65];
+}
+
 export function isLobbyDeckDrop(x, y) {
   // BinderArea.collision uses these open bounds. Character drops append regardless of the hit column.
   return x > 50 && x < 490 && y > 472 && y < 722;
@@ -159,6 +195,26 @@ async function readCatalog(groups, signal) {
   return result;
 }
 
+async function readSlotCatalog(slots, signal) {
+  const catalog = new Map();
+  for (const [kind, key, field] of [[0, 'weaponIds', 'weapons'], [2, 'eventIds', 'events']]) {
+    const ids = [...new Set((slots ?? []).filter(row => row.kind === kind).map(row => row.cardId))];
+    for (let offset = 0; offset < ids.length; offset += 64) {
+      const batch = new Set(ids.slice(offset, offset + 64));
+      const query = new URLSearchParams({ [key]: [...batch].join(',') });
+      try {
+        const response = await readJSON(`/api/deck-character-catalog?${query}`, signal);
+        for (const card of response[field] ?? []) {
+          if (batch.has(card.id) && typeof card.name === 'string') catalog.set(`${kind}:${card.id}`, { ...card, kind });
+        }
+      } catch {
+        signal.throwIfAborted();
+      }
+    }
+  }
+  return catalog;
+}
+
 function element(parent, tag, className, id) {
   const node = parent.ownerDocument.createElement(tag);
   if (className) node.className = className;
@@ -200,6 +256,7 @@ const sortChoices = [
   ['id', 'ID'], ['level', '等級'], ['deckCost', 'COST'], ['hp', 'HP'], ['ap', '攻擊力'],
   ['dp', '防禦力'], ['rarity', '稀有度'], ['name', '名字'],
 ];
+const slotSortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']];
 
 export function mountLobbyDeck(host, { session, signal: route, onBack, onMonsterFirst } = {}) {
   const scope = new AbortController();
@@ -214,6 +271,8 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   const binder = find('binder');
   const party = find('party');
   const preview = find('preview');
+  const characterDetails = find('card-fields');
+  const slotDetails = find('slot-details');
   const status = find('status');
   const pageLabel = find('page');
   const deckName = find('name');
@@ -224,6 +283,9 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   let page = 0;
   let selection;
   let order = 'id';
+  const slotOrders = new Map();
+  const slotPages = new Map();
+  const slotSelections = new Map();
   let character = 0;
   let leaving = false;
   let writing = false;
@@ -273,8 +335,24 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     selection = row;
     if (row && play) playQuestBattleEffect('deck-card', signal);
     preview.replaceChildren();
-    if (row) cardFace(preview, row);
+    if (row?.slotKey) slotFace(preview, row);
+    else if (row) cardFace(preview, row);
     const card = row?.card;
+    if (slotKinds.has(category)) {
+      slotSelections.set(category, row);
+      const showMasterEffect = row?.kind !== 0 || row.combined === false;
+      const knownCost = row?.kind !== 0 || typeof row.combined === 'boolean';
+      const values = {
+        name: row ? card?.name ?? cardLabel(row) : '', color: row ? slotColorNames[row.kind === 0 ? 0 : card?.color] : '',
+        cost: knownCost ? card?.cardCost : null, durability: row ? '-' : '', restriction: card?.restrictionLabel,
+        level: row ? '-' : '', timing: row ? '-' : '', caption: showMasterEffect ? card?.caption : '',
+      };
+      for (const [key, value] of Object.entries(values)) find(`slot-${key}`).textContent = String(value ?? '');
+      for (const button of view.querySelectorAll('button[data-slot-key]')) {
+        button.setAttribute('aria-pressed', String(Boolean(row?.slotKey === button.dataset.slotKey)));
+      }
+      return;
+    }
     const info = {
       name: row ? cardLabel(row) : '', 'name-en': card?.nameEn ?? '', alias: card?.abName ?? '',
       voice: card && ((card.kind === 0 && card.rarity > 5) || card.kind === 13) ? card.voiceActor : '',
@@ -285,6 +363,44 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     for (const button of view.querySelectorAll('button[data-inventory-id]')) {
       button.setAttribute('aria-pressed', String(Boolean(row?.inventoryId === Number(button.dataset.inventoryId))));
     }
+  }
+
+  function slotFace(parent, row, compact = false) {
+    const fallback = element(parent, 'span', 'lobby-deck-card-fallback');
+    fallback.textContent = cardLabel(row);
+    if (!row.card) return;
+    const canvas = element(parent, 'canvas', 'lobby-deck-card-face');
+    canvas.hidden = true;
+    canvas.setAttribute('aria-hidden', 'true');
+    const card = row.kind === 0 && row.combined !== false ? { ...row.card, caption: '', combined: row.combined } : row.card;
+    const ready = renderDeckSlotCard(canvas, card, { signal, compact }).then(drawn => {
+      if (signal.aborted || !drawn) return;
+      canvas.hidden = false;
+      fallback.hidden = true;
+    }).catch(() => {});
+    if (starting) initialFaces.push(ready);
+  }
+
+  function slotTile(parent, row, x, y, { copies, compact = false } = {}) {
+    const button = element(parent, 'button', 'lobby-deck-card lobby-deck-slot-card');
+    button.type = 'button';
+    button.dataset.cardId = String(row.cardId);
+    button.dataset.slotKind = String(row.kind);
+    button.dataset.slotKey = row.slotKey;
+    if (row.inventoryId) button.dataset.slotInventoryId = String(row.inventoryId);
+    if (copies) button.dataset.freeCopies = String(row.binder);
+    else {
+      button.dataset.deckPosition = String(row.deckPosition);
+      button.dataset.cardPosition = String(row.cardPosition);
+    }
+    button.setAttribute('aria-pressed', String(selection?.slotKey === row.slotKey));
+    button.setAttribute('aria-label', copies ? `${cardLabel(row)} ${copies}` : cardLabel(row));
+    place(button, x, y, compact ? 28 : 84, compact ? 43 : 120);
+    slotFace(button, row, compact);
+    if (copies) element(button, 'span', 'lobby-deck-card-copies').textContent = copies;
+    button.addEventListener('click', () => {
+      if (!signal.aborted && !busy()) selectCard(row, !copies || Boolean(row.inventoryId));
+    });
   }
 
   function cardFace(parent, row) {
@@ -404,10 +520,12 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     finishDrag(null, false);
   });
 
-  function renderScene(manifest, catalog, eventColors) {
+  function renderScene(manifest, catalog, eventColors, slotResources) {
     draw(chrome, manifest.background);
     draw(chrome, manifest.arrowsDivider);
-    draw(chrome, manifest.details);
+    const characterParameters = draw(chrome, manifest.details);
+    const slotParameters = new Map();
+    let slotCatalog = new Map();
     const volume = element(chrome, 'div', null, 'volume');
     const marker = element(chrome, 'div', null, 'marker');
     const search = draw(chrome, manifest.search);
@@ -421,10 +539,15 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     sort.setAttribute('aria-label', '卡冊排序');
     const filter = element(controls, 'select', 'lobby-deck-select', 'filter');
     filter.setAttribute('aria-label', '搜尋角色');
-    for (const [value, label] of sortChoices) {
-      const option = element(sort, 'option');
-      option.value = value;
-      option.textContent = label;
+    function paintSortOptions() {
+      const slotBrowse = slotKinds.has(category);
+      sort.replaceChildren();
+      for (const [value, label] of slotBrowse ? slotSortChoices : sortChoices) {
+        const option = element(sort, 'option');
+        option.value = value;
+        option.textContent = label;
+      }
+      sort.value = slotBrowse ? slotOrders.get(category) ?? 'id' : order;
     }
     element(filter, 'option').textContent = '- ALL -';
     filter.firstElementChild.value = '0';
@@ -455,19 +578,73 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
       return rows;
     }
 
+    const identifySlot = row => ({ ...row, card: slotCatalog.get(`${row.kind}:${row.cardId}`) });
+
+    function slotBinderRows(kind) {
+      const rows = groupDeckSlotInventory(projection?.slots, kind).map(group => identifySlot({ ...group, slotKey: `binder-${kind}-${group.key}` }));
+      const field = slotOrders.get(category) ?? 'id';
+      if (field === 'name') rows.sort((a, b) => {
+        const left = a.card?.name ?? '', right = b.card?.name ?? '';
+        return Number(left > right) - Number(left < right);
+      });
+      else if (field === 'cardCost') rows.sort((a, b) => (a.card?.cardCost ?? 0) - (b.card?.cardCost ?? 0));
+      return rows;
+    }
+
     function paintBinder(delta = 0) {
-      const rows = binderRows();
+      const kind = slotKinds.get(category);
+      const slotBrowse = kind !== undefined;
+      const rows = slotBrowse ? slotBinderRows(kind) : binderRows();
       const count = Math.max(1, Math.ceil(rows.length / pageSize));
       page = (page + delta + count) % count;
+      if (slotBrowse) slotPages.set(category, page);
       binder.replaceChildren();
       binder.dataset.category = category;
+      view.dataset.category = category;
       for (const [index, row] of rows.slice(page * pageSize, (page + 1) * pageSize).entries()) {
-        cardTile(binder, row, ...lobbyDeckBinderPosition(index), `${row.binder}/${row.total}`, draftBinderCard);
+        const copies = `${row.binder}/${row.total}`;
+        const [x, y] = lobbyDeckBinderPosition(index);
+        if (slotBrowse) slotTile(binder, row, x, y, { copies });
+        else cardTile(binder, row, x, y, copies, draftBinderCard);
       }
       pageLabel.textContent = `${page + 1}/${count}`;
       backPage.disabled = nextPage.disabled = count < 2;
       filter.hidden = search.hidden = category !== 'character';
+      characterParameters.hidden = characterDetails.hidden = slotBrowse;
+      slotDetails.hidden = !slotBrowse;
+      for (const [key, panel] of slotParameters) panel.hidden = category !== key;
       for (const [key, tab] of tabs) tab.setAttribute('aria-pressed', String(key === category));
+    }
+
+    function paintEquipped(main, deck, kind) {
+      const cardBase = { url: deckCase.href, x: 115, y: 443, width: 329, height: 156 };
+      for (const member of deck.cards) {
+        const actor = element(main, 'div', 'lobby-deck-slot-parent');
+        actor.dataset.cardId = String(member.cardId);
+        actor.dataset.deckPosition = String(member.position);
+        actor.setAttribute('aria-hidden', 'true');
+        place(actor, 143 + member.position * 89, 463, 84, 120);
+        cardFace(actor, { ...member, card: catalog.get(member.cardId) });
+      }
+      draw(main, cardBase).className += ' lobby-deck-slot-case';
+      if (kind === 2) {
+        for (const member of deck.cards) {
+          const mask = catalog.get(member.cardId)?.slot;
+          const colors = Number.isSafeInteger(mask) ? [...String(mask)].map(Number).filter(color => color >= 1 && color <= 7).sort((a, b) => a - b) : [];
+          for (let index = 0; index < 6; index += 1) {
+            const marker = element(main, 'span', 'lobby-deck-event-slot');
+            marker.setAttribute('aria-hidden', 'true');
+            place(marker, 142 + member.position * 88 + index % 3 * 30, 468 + Math.floor(index / 3) * 65, 28, 43);
+            styleDeckEventSlot(marker, colors[index] ?? 0);
+          }
+        }
+      }
+      const equipped = (projection.slots ?? []).filter(row => row.kind === kind && row.deckIndex === deck.index);
+      for (const item of equipped) {
+        const row = identifySlot({ ...item, slotKey: `party-${item.inventoryId}` });
+        const [x, y] = lobbyDeckEquippedPosition(kind, row.deckPosition, row.cardPosition);
+        slotTile(main, row, x, y, { compact: kind === 2 });
+      }
     }
 
     function sideCase(className, x) {
@@ -490,27 +667,31 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
       const main = element(party, 'div', 'lobby-deck-main-case');
       draw(main, { url: deckCase.href, x: 115, y: 443, width: 329, height: 156 });
       const reducedMotion = view.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      for (let position = 0; position < 3; position += 1) {
-        const slot = element(main, 'div', 'lobby-deck-drop-slot', `slot-${position}`);
-        place(slot, 143 + position * 89, 489, 85, 121);
-        slot.setAttribute('aria-hidden', 'true');
-        slot.dataset.dropState = deck.cards.some(row => row.position === position) ? 'occupied'
-          : !editBlocked() && deckAppendPosition(deck) === position ? 'available' : 'blocked';
-      }
-      for (const row of deck.cards) {
-        if (row.position > 2) continue;
-        const left = 143 + row.position * 89;
-        const top = 463;
-        const tile = cardTile(main, { ...row, card: catalog.get(row.cardId) }, left, top,
-          undefined, draftPartyCard, lobbyPartyDropZone);
-        tile.dataset.deckPosition = String(row.position);
-        const oldPosition = previousCards?.find(entry => entry.inventoryId === row.inventoryId)?.position;
-        if (!reducedMotion && oldPosition !== undefined && oldPosition !== row.position) {
-          const fromRelease = released?.inventoryId === row.inventoryId;
-          const dx = fromRelease ? released.left - left : (oldPosition - row.position) * 89;
-          const dy = fromRelease ? released.top - top : 0;
-          tile.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
-            { duration: 200, easing: returnCardEase });
+      const slotKind = slotKinds.get(category);
+      if (slotKind !== undefined) paintEquipped(main, deck, slotKind);
+      else {
+        for (let position = 0; position < 3; position += 1) {
+          const slot = element(main, 'div', 'lobby-deck-drop-slot', `slot-${position}`);
+          place(slot, 143 + position * 89, 489, 85, 121);
+          slot.setAttribute('aria-hidden', 'true');
+          slot.dataset.dropState = deck.cards.some(row => row.position === position) ? 'occupied'
+            : !editBlocked() && deckAppendPosition(deck) === position ? 'available' : 'blocked';
+        }
+        for (const row of deck.cards) {
+          if (row.position > 2) continue;
+          const left = 143 + row.position * 89;
+          const top = 463;
+          const tile = cardTile(main, { ...row, card: catalog.get(row.cardId) }, left, top,
+            undefined, draftPartyCard, lobbyPartyDropZone);
+          tile.dataset.deckPosition = String(row.position);
+          const oldPosition = previousCards?.find(entry => entry.inventoryId === row.inventoryId)?.position;
+          if (!reducedMotion && oldPosition !== undefined && oldPosition !== row.position) {
+            const fromRelease = released?.inventoryId === row.inventoryId;
+            const dx = fromRelease ? released.left - left : (oldPosition - row.position) * 89;
+            const dy = fromRelease ? released.top - top : 0;
+            tile.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
+              { duration: 200, easing: returnCardEase });
+          }
         }
       }
       deckName.textContent = `${deck.index}. ${deck.name}`;
@@ -706,7 +887,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
       if (decks.length < 2 || busy()) return;
       playBackClick();
       deckIndex = (deckIndex + delta + decks.length) % decks.length;
-      selectCard(null);
+      if (!slotKinds.has(category)) selectCard(null);
       paintDeck(delta);
     }
     function turnPage(delta) {
@@ -716,14 +897,17 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     for (const [key, label] of Object.entries(categories)) {
       const tab = control(controls, `tab-${key}`, label, manifest.buttons[key]);
       tabs.set(key, tab);
-      tab.disabled = key === 'weapon' || key === 'event';
+      tab.className += ' lobby-deck-tab';
       listen(tab, 'click', () => {
         if (category === key || busy()) return;
         playQuestBattleEffect('lobby-choice', signal);
+        const refreshParty = slotKinds.has(category) || slotKinds.has(key);
         category = key;
-        page = 0;
-        selectCard(null);
+        page = slotPages.get(key) ?? 0;
+        selectCard(slotSelections.get(key) ?? null, false);
+        paintSortOptions();
         paintBinder();
+        if (refreshParty) paintDeck();
       });
     }
     listen(previous, 'click', () => turnDeck(-1));
@@ -731,8 +915,12 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     listen(backPage, 'click', () => turnPage(-1));
     listen(nextPage, 'click', () => turnPage(1));
     listen(sort, 'change', () => {
-      if (busy()) { sort.value = order; return; }
-      order = sort.value;
+      const slotBrowse = slotKinds.has(category);
+      if (busy()) { sort.value = slotBrowse ? slotOrders.get(category) ?? 'id' : order; return; }
+      if (slotBrowse) {
+        playQuestBattleEffect('lobby-choice', signal);
+        slotOrders.set(category, sort.value);
+      } else order = sort.value;
       page = 0;
       paintBinder();
     });
@@ -747,24 +935,49 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
       event.preventDefault();
       turnPage(Math.sign(event.deltaY));
     });
+    paintSortOptions();
     paintDeck();
     paintBinder();
+    void slotResources.then(([definitions, slotArt]) => {
+      if (signal.aborted) return;
+      slotCatalog = definitions;
+      for (const key of slotKinds.keys()) {
+        const art = slotArt?.details?.[key];
+        if (!art) continue;
+        const panel = draw(chrome, art);
+        panel.className += ' lobby-deck-slot-parameters';
+        panel.hidden = category !== key;
+        slotParameters.set(key, panel);
+      }
+      if (slotKinds.has(category)) {
+        if (selection?.slotKey) selectCard(identifySlot(selection), false);
+        paintBinder();
+        paintDeck();
+      }
+      const available = projection?.slots?.every(row => row.kind === 1 || definitions.has(`${row.kind}:${row.cardId}`));
+      view.dataset.slotBrowse = slotArt && available ? 'ready' : 'partial';
+    }).catch(() => {});
   }
 
   const ready = (async () => {
     try {
       const equippedEvents = (projection?.slots ?? []).filter(row => row.deckIndex > 0 && row.kind === 2).map(row => row.cardId);
+      const slotResources = Promise.all([
+        readSlotCatalog(projection?.slots, signal), loadDeckSlotArt(signal).catch(() => null),
+      ]);
+      void slotResources.catch(() => {});
       const [manifest, catalog, eventColors] = await Promise.all([
         readJSON(new URL('index.json', art), signal), readCatalog(projection?.groups ?? [], signal),
         readDeckEventColors(equippedEvents, signal),
       ]);
       if (signal.aborted) return;
-      renderScene(manifest, catalog, eventColors);
+      renderScene(manifest, catalog, eventColors, slotResources);
       starting = false;
       const avatar = session?.initialData?.avatar && mountAvatarLayer(find('avatar-layer'), {
         session, signal, idPrefix: 'lobby-deck',
       });
-      await Promise.all([avatar, ...initialFaces, ...[...view.querySelectorAll('img')].map(image => image.decode())]);
+      const images = [...view.querySelectorAll('img')].filter(image => !image.className.includes('lobby-deck-slot-parameters'));
+      await Promise.all([avatar, ...initialFaces, ...images.map(image => image.decode())]);
       initialFaces.length = 0;
       if (signal.aborted) return;
       view.dataset.state = projection ? 'ready' : 'unavailable';

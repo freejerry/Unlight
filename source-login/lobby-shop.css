@@ -147,15 +147,29 @@
 #lobby-shop-buy-message { text-align: center; }
 
 #lobby-shop-buy-quantity {
+  --shop-quantity-fill: linear-gradient(#fcfcfc, #eaeaea 58%, #ddd);
+  --shop-quantity-border: linear-gradient(#666, #333);
   appearance: none;
   color-scheme: light;
-  color: #343434;
-  background: linear-gradient(#fafafa, #e7e7e7 54%, #ddd);
-  border: 1px solid #656565 #4e4e4e #343434;
+  color: #3d3d3d;
+  background: var(--shop-quantity-fill) padding-box, var(--shop-quantity-border) border-box;
+  border: 1px solid transparent;
   border-radius: 3px;
-  padding: 0 3px;
-  font: 11px/16px Georgia, serif;
+  padding: 0 3px 3px;
+  font: 700 10px/16px 'Unlight Main Item Detail', serif;
 }
+
+#lobby-shop-buy-quantity:is(:hover, :focus-visible) {
+  --shop-quantity-fill: linear-gradient(#fdfdfd, #f3f3f3 53%, #ececec);
+  --shop-quantity-border: linear-gradient(#600, #4c0000);
+}
+
+#lobby-shop-buy-quantity:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+
+#lobby-shop-buy-quantity > option { font-weight: 400; }
 
 #lobby-shop-buy-confirm > output {
   text-align: center;

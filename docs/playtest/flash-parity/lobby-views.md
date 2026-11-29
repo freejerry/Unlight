@@ -75,7 +75,7 @@
 
 | 場景 | 已驗收 | 待接通與校正 | 畫面 |
 | --- | --- | --- | --- |
-| 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的三張牌換位，以及怪物首位警告。牌組草稿在 Back 儲存。 | 涉及裝備的移除、其他裝備類型的換位、移除最後一張角色卡、武器與事件分頁、成長及合成。兩版 Binder 數字與文字渲染有差異。 | [原版附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [原版怪物警告](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-monster-to-first-warning.png) |
+| 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的三張牌換位、怪物首位警告，以及武器與事件卡分頁的實體卡和詳情。牌組草稿在 Back 儲存。 | 裝備分頁的裝卸寫入、其他裝備類型的換位、移除最後一張角色卡、成長及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [武器與事件卡分頁](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md) |
 | 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。已驗 Gems 道具、事件卡與普通角色卡，以及普通武器卡的混合幣種購買、數量確認、取消、入庫及餘額不足。 | 其餘卡片和外觀交易、EX 幣交易、試穿、付費商店、Premium 分頁及共用速查的操作。 | [新版人物卡確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/28-native-shop-character-confirm-two.png) · [新版武器確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-reorder-coin/22-native-shop-coin-confirm.png) |
 | 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。 | 購票和共用速查操作。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [新版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/15-native-darkroom-gold-complete.png) |
 
@@ -102,6 +102,12 @@
 - **附掛卡換位。** 首副 `[21,1004,31]` 交換兩側為 `[31,1004,21]`。按 Back 後依序儲存兩筆 `CS5`、兩筆武器 `CS6`、兩筆事件卡 `CS6`。兩張角色、四張附掛卡及中央不動的怪物和事件卡保留各自實體 ID，貨幣不變。事件卡依各角色原版色槽重算卡內位置。原版另外用中央事件卡卡內位置 0 的舊資料實跑，會額外送一筆把它校正至 1。若 Ruby 明確退回附掛卡，新版依回覆將該實體移回卡冊，保留已確認的換位並顯示未全部儲存。資料無法確認時暫停後續寫入。 [原版儲存順序](../../../app/client/src/model/DeckEditor.as#L232) · [原版重開](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [舊資料修正](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-flash-event-slot-normalization.json)
 - **怪物首位。** 中央怪物拖向首位，或首位拖向中央怪物，均開啟「警告／怪物卡無法放置於牌組第一張。」拖曳者依原版 200 ms 滑回。新版使用原版面板尺寸、字形與 `ulse02`，警告期間仍顯示所拖曳卡的詳情，並驗證按鈕與 Esc 關閉後將焦點交回該卡。兩種操作均不建立存檔草稿。 [原版觸發](../../../app/client/src/view/scene/edit/BaseDeckClip.as#L386) · [原版警告](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-monster-to-first-warning.png) · [新版警告](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/31-native-deck-monster-first.png)
 - **人物卡購買。** 普通商店七個人物卡商品開放以 1,000 Gems 單價購買。固定帳號以 `CS22(0,11,2)` 買兩張「艾依查庫」，確認兩筆不同的 `SC31` 實體卡、空扣幣回覆與 `SC25(0)`。再次購買由原版 Ruby 回 `SC34(20)`。新版依正式庫存更新持有數，並按原版在指標移到數量欄時恢復背景購買按鈕圖樣。原版有可能穿插成就回覆，數量欄焦點樣式與確認窗字重仍有差異。 [原版買入處理](../../../app/server/src/model/avatar.rb#L2515) · [原版 Ruby 封包](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-ruby-equipped-character-model.json) · [截圖與驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/README.md)
+
+### 武器與事件卡瀏覽、商店數量欄焦點
+
+- **牌組分頁。** 武器和事件卡各自顯示實際登入庫存、分類與排序、卡冊可用數／總數、已附掛的實體位置和卡片詳情。固定帳號中武器 #2 顯示 2/2，事件卡 #9 顯示 2/3；可用數為零的組比照原版淡出。武器使用原版牌面位置，事件卡使用每角色三欄兩列的卡槽和原版色標。切到空白第二副時保留卡冊，返回首副恢復原裝備列。 [原版武器配置](../../../app/client/src/view/scene/edit/WeaponCardDeckClip.as#L117) · [原版事件卡配置](../../../app/client/src/view/scene/edit/EventCardDeckClip.as#L143) · [兩版畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md)
+- **資料來源。** App 從 Data `SC6` 或 Lobby `SC4` 使用附掛位置、實體 ID 和可用的合成旗標。武器與事件卡分頁的名稱、說明、顏色、條件和卡面名來自原版目錄。合成武器依實體 ID 保留獨立顯示，個別合成數值仍待移植。這批瀏覽未送出裝卸或選定牌組的寫入。 [原版庫存與新目錄](../../../tools/legacy-web/serve.py) · [固定帳號](qa.md#驗證購買銅抽與牌組儲存)
+- **商店數量欄。** 人物卡確認窗的收合數量欄仍為舞台 `(415,280)`、35×18，套用明朝字形、灰底和原版暗紅焦點外框。鍵盤選到 2 會更新預計餘額，按 No 收回確認窗並將焦點交回購買鍵。展開選單及確認窗字重仍有差異。 [原版與新版焦點](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md)
 
 ## 序號、好友、紀錄
 

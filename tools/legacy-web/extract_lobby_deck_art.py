@@ -2,17 +2,23 @@
 """Export DeckEditView's original Traditional Chinese background and control skins."""
 
 import argparse
+from csv import DictReader
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
 
+from extract_character_card_art import FONT_SHA, font_subset
 from extract_quest_detail_art import Movie, Primitive, TWIPS, authored_primitives, png_bytes, rasterize, timeline
 
 
 SOURCE = (
     'data/image/edit/edit_deck_base_cost_ch.swf',
     'b719c47cc403f375183d50593fa7e8b137faa165a72bfbbb91e8ac3229dca28c',
+)
+WEAPON_208 = (
+    'public/image/card_weapon/item_g_a001.swf',
+    '033a6e30c86c278e00024532b271530e3f9ed95802ae596c286b30a47e00b1a6',
 )
 BUTTONS = {
     'previous': 'back', 'next': 'next', 'delete': 'deckdelete',
@@ -87,13 +93,77 @@ def extract(assets, swfdump, output):
     (output / 'index.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 
 
+def extract_slot_font(source, output):
+    project = Path(__file__).resolve().parents[2]
+    glyphs = set()
+    text_sources = []
+    for master, card_ids in [('WeaponCards', {1, 2, 208}), ('EventCards', {1, 9, 17})]:
+        path = Path(f'app/server/data/csv/ja/{master}.csv')
+        with (project / path).open(encoding='utf-8-sig', newline='') as source_rows:
+            rows = {int(row['id']): row for row in DictReader(source_rows)}
+        for card_id in card_ids:
+            row = rows[card_id]
+            for field in ['name', 'caption']:
+                glyphs.update(ord(char) for char in row[f'{field}_tcn'] or row[field] if char.isprintable())
+        text_sources.append({'source': path.as_posix(), 'sourceSha256': sha256((project / path).read_bytes()).hexdigest(),
+                             'cardIds': sorted(card_ids), 'fields': ['name_tcn', 'caption_tcn']})
+    name = 'slot-mincho.woff'
+    data, provenance = font_subset(source, name, 'wt004.ttf', FONT_SHA, glyphs, text_sources)
+    if provenance['missingGlyphs']:
+        raise ValueError(f'Original Deck font lacks {provenance["missingGlyphs"]}')
+    provenance['licenseFile'] = '../card-art/FONT-LICENSE.txt'
+    (output / name).write_bytes(data)
+    return name, provenance
+
+
+def extract_slot_cards(assets, swfdump, output, mincho_font):
+    output.mkdir(parents=True, exist_ok=True)
+    files = {}
+
+    def draw(file, source, nodes, frame, **metadata):
+        pieces, shapes = authored_primitives(source, nodes, preserve_stroke_alpha=True)
+        image, x, y = rasterize(pieces)
+        data = png_bytes(image)
+        (output / file).write_bytes(data)
+        files[file] = {
+            'source': source.path.as_posix(), 'sourceSha256': source.digest, 'sourceFrame': frame,
+            'shapes': shapes, 'sha256': sha256(data).hexdigest(), **metadata,
+        }
+        return {'file': file, 'x': x, 'y': y, 'width': image.width, 'height': image.height}
+
+    stage = Movie(assets, 'edit_deck_base_cost_ch', swfdump, pin=SOURCE)
+    parameter = stage.instance('parameter')
+    weapon_frame, nodes = stage.frame(parameter, 'equip')
+    event_frame, event_nodes = stage.frame(parameter, 'event')
+    if nodes != event_nodes:
+        raise ValueError('Deck equipment and event parameter frames no longer share the same display list')
+    panel = draw('slot-parameters.png', stage, nodes, weapon_frame, sourceInstance='parameter', sourceLabel='equip',
+                 alternateSourceFrame=event_frame, alternateSourceLabel='event')
+    details = {'weapon': panel, 'event': panel}
+
+    weapon = Movie(assets, Path(WEAPON_208[0]).stem, swfdump, pin=WEAPON_208)
+    _, layers = next(timeline(weapon.root))
+    silhouette = draw('slot-weapon-208.png', weapon, layers, 1, sourceWeaponId=208)
+    font, provenance = extract_slot_font(mincho_font, output)
+    files[font] = provenance
+    index = {'details': details, 'weapons': {Path(WEAPON_208[0]).name: silhouette}, 'files': files}
+    (output / 'slot-cards.json').write_text(json.dumps(index, ensure_ascii=False, indent=2) + '\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('assets', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--swfdump', required=True, type=Path)
+    parser.add_argument('--slot-cards-only', action='store_true', help='export weapon/event art and parameter frames')
+    parser.add_argument('--mincho-font', type=Path, help='original wt004.ttf for the weapon/event card text')
     args = parser.parse_args()
-    extract(args.assets, args.swfdump, args.output)
+    if args.slot_cards_only:
+        if not args.mincho_font:
+            parser.error('--slot-cards-only requires --mincho-font')
+        extract_slot_cards(args.assets, args.swfdump, args.output, args.mincho_font)
+    else:
+        extract(args.assets, args.swfdump, args.output)
 
 
 if __name__ == '__main__':

@@ -4312,9 +4312,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (previous.cardId !== cardId || previous.kind !== kind) replaceLobbySlotInventory(null);
       return false;
     }
-    lobbySlots.set(inventoryId, Object.freeze({
-      inventoryId, cardId, kind, deckIndex: 0, deckPosition: 0, cardPosition: 0,
-    }));
+    const row = { inventoryId, cardId, kind, deckIndex: 0, deckPosition: 0, cardPosition: 0 };
+    if (kind === LOBBY_WEAPON_SLOT) row.combined = false; // Ruby get_slot_card creates an ordinary copy.
+    lobbySlots.set(inventoryId, Object.freeze(row));
     if (initialData.slotInventory) initialData.slotInventory = Object.freeze([...lobbySlots.values()]);
     publishLobbySlotCards(kind);
     return true;

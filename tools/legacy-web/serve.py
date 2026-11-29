@@ -8,6 +8,7 @@ from functools import lru_cache
 from hashlib import sha256
 from json import loads
 from pathlib import Path
+import re
 from xml.etree import ElementTree
 
 from aiohttp import WSCloseCode, WSMsgType, web
@@ -32,6 +33,7 @@ NATIVE_ROOT = ROOT.parents[1] / "web-client"
 SOURCE_LOGIN_ROOT = ROOT.parents[1] / "source-login"
 REPLAY_BASELINE = ROOT.parent / "legacy-server/fixtures/trace-2026.json"
 SERVER_CSV = ROOT.parents[1] / "app/server/data/csv"
+FLASH_CONSTANTS = ROOT.parents[1] / "app/client/lib/Const.as"
 MAX_QUEST_IDS = 127
 MAX_ACTION_CARD_IDS = 64  # One 32-card orientation bitmap for each draw kind.
 MAX_QUEST_CHARACTER_CARD_IDS = 6  # Two rosters have at most three slots each.
@@ -477,10 +479,52 @@ def native_deck_character_card_catalog():
     return cards
 
 
-@lru_cache(maxsize=1)
-def native_deck_event_colors():
-    with (SERVER_CSV / "ja/EventCards.csv").open(encoding="utf-8-sig", newline="") as source:
-        return {int(row["id"]): int(row["color"]) for row in DictReader(source)}
+def deck_slot_restriction_names():
+    source = FLASH_CONSTANTS.read_text(encoding="utf-8-sig")
+    definitions = dict(re.findall(
+        r'CONFIG::LOCALE_TCN\s+private static const (_TRANS_NAME_\w+|_TRANS_CHARA_GROUP_REGIMENT)'
+        r'\s*:\s*String\s*=\s*"([^"\r\n]*)"',
+        source,
+    ))
+    names = source.partition("public static const CHARACTOR_NAME:Array = [")[2].partition("];")[0]
+    symbols = re.findall(r"^\s*(_TRANS_NAME_\w+)\s*,\s*$", names, re.MULTILINE)
+    labels = {
+        str(i): re.sub(r"\s*\(.+\)$", "", definitions[symbol])
+        for i, symbol in enumerate(symbols, 1) if symbol in definitions
+    }
+    labels["regiment"] = definitions.get("_TRANS_CHARA_GROUP_REGIMENT")
+    return labels
+
+
+@lru_cache(maxsize=2)
+def native_deck_slot_card_catalog(weapon):
+    filename = "WeaponCards.csv" if weapon else "EventCards.csv"
+    labels = {}
+    if weapon:
+        with suppress(OSError):
+            labels = deck_slot_restriction_names()
+    cards = {}
+    with (SERVER_CSV / "ja" / filename).open(encoding="utf-8-sig", newline="") as source:
+        for row in DictReader(source):
+            card_id = int(row["id"])
+            restriction = row["restriction"]
+            restricted_names = [labels.get(token) for token in restriction.split("|") if token]
+            # The TCN import uses the locale columns even where their authored value is empty.
+            card = {
+                "id": card_id,
+                "name": row["name_tcn"],
+                "caption": row["caption_tcn"],
+                "image": row["image"],
+                "cardCost": int(row["card_cost"]),
+                "restriction": restriction,
+                "restrictionLabel": ",".join(dict.fromkeys(restricted_names)) if all(restricted_names) else None,
+            }
+            if weapon:
+                card.update(weaponNo=int(row["weapon_no"]), weaponType=int(row["weapon_type"]))
+            else:
+                card.update(color=int(row["color"]), eventNo=int(row["event_no"]), maxInDeck=int(row["max_in_deck"]))
+            cards[card_id] = card
+    return cards
 
 
 def native_card_illustration_refs():
@@ -742,7 +786,8 @@ def create_app(
                 "lobby-record.js", "lobby-record.css",
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
-                "lobby-darkroom.js", "lobby-darkroom.css", "lobby-deck.js", "lobby-deck.css", "lobby-shop.js", "lobby-shop.css",
+                "lobby-darkroom.js", "lobby-darkroom.css", "lobby-deck.js", "lobby-deck.css", "lobby-deck-slot-card.js",
+                "lobby-shop.js", "lobby-shop.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
@@ -967,8 +1012,10 @@ def create_app(
             headers = {"Cache-Control": "no-store"}
             query = request.query.getall("ids", [])
             event_query = request.query.getall("eventIds", [])
-            if (not query and not event_query) or len(query) > 1 or len(event_query) > 1:
-                raise web.HTTPBadRequest(text="Pass character or event card IDs.", headers=headers)
+            weapon_query = request.query.getall("weaponIds", [])
+            groups = (query, event_query, weapon_query)
+            if not any(groups) or any(len(group) > 1 for group in groups):
+                raise web.HTTPBadRequest(text="Pass character, event or weapon card IDs.", headers=headers)
 
             def catalog_ids(group):
                 if not group:
@@ -981,13 +1028,18 @@ def create_app(
                     raise web.HTTPBadRequest(text="Pass up to 64 positive IDs per list.", headers=headers)
                 return dict.fromkeys(map(int, values))
 
-            ids, event_ids = catalog_ids(query), catalog_ids(event_query)
+            ids, event_ids, weapon_ids = map(catalog_ids, groups)
             if ids and deck_characters is None:
                 raise web.HTTPServiceUnavailable(text="Deck character metadata is unavailable.", headers=headers)
             result = {"cards": [deck_characters[card_id] for card_id in ids if card_id in deck_characters]}
-            if event_ids:
-                colors = native_deck_event_colors()
-                result["events"] = [{"id": card_id, "color": colors[card_id]} for card_id in event_ids if card_id in colors]
+            for key, requested_ids, weapon in (("events", event_ids, False), ("weapons", weapon_ids, True)):
+                if not requested_ids:
+                    continue
+                try:
+                    slot_cards = native_deck_slot_card_catalog(weapon)
+                except OSError:
+                    raise web.HTTPServiceUnavailable(text="Deck slot card metadata is unavailable.", headers=headers)
+                result[key] = [slot_cards[card_id] for card_id in requested_ids if card_id in slot_cards]
             return web.json_response(result, headers=headers)
 
         async def quest_feat_catalog(request):

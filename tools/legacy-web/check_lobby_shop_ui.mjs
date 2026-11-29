@@ -142,7 +142,21 @@ assert.equal(find('chrome').inert, true);
 assert.equal(focus, find('buy-no'));
 assert.equal(find('buy-gems-before').textContent, '1000');
 assert.equal(find('buy-coins-before-0').textContent, '1');
-assert.deepEqual(find('buy-quantity').children.map(node => node.value), ['1', '2']);
+const quantityControl = find('buy-quantity');
+assert.equal(quantityControl.tagName, 'SELECT');
+assert.equal(quantityControl.getAttribute('aria-label'), '購買數量');
+assert.deepEqual(quantityControl.children.map(node => node.value), ['1', '2']);
+function tabConfirmation(target, shiftKey) {
+  const event = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Tab', shiftKey });
+  // The small DOM fixture dispatches at the dialog without bubbling from child controls.
+  Object.defineProperty(event, 'target', { value: target });
+  find('buy-confirm').dispatchEvent(event);
+  assert.equal(event.defaultPrevented, true);
+}
+tabConfirmation(find('buy-no'), false);
+assert.equal(focus, quantityControl);
+tabConfirmation(quantityControl, true);
+assert.equal(focus, find('buy-no'));
 click('buy-no');
 assert.equal(find('buy-confirm').hidden, true);
 assert.equal(focus, find('purchase'));
