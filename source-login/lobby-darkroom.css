@@ -20,6 +20,21 @@
 #lobby-darkroom .side-entries .lobby-darkroom-button { pointer-events: auto; }
 #lobby-darkroom-friend-open[data-pending='true'] > .lobby-darkroom-art { visibility: hidden; }
 
+#lobby-darkroom-ap-gauge {
+  position: absolute;
+  left: 659px;
+  top: 615px;
+  width: 90px;
+  height: 65px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  pointer-events: auto;
+}
+
+#lobby-darkroom-ap-gauge:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
+
 .lobby-darkroom-static, .lobby-darkroom-preview, .lobby-darkroom-titles {
   position: absolute;
   inset: 0;

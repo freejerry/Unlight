@@ -514,6 +514,9 @@ async function openLobbyScene(session, name) {
       onPurchaseError({ message, focus }) {
         showScopedAlert('lobby-shop-purchase-error', '警告', message, focus, signal, 'lobby-message');
       },
+      onItemUsed({ name, focus }) {
+        showScopedAlert('lobby-shop-item-used', '訊息', `使用了${name}`, focus, signal, 'lobby-message');
+      },
       onRejected(focus) {
         showScopedAlert('lobby-darkroom-ticket-shortage', '警告', '抽獎卷不足', focus, signal, 'lobby-message');
       },

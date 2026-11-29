@@ -13,6 +13,8 @@
 #lobby-shop :is(.lobby-shop-plane, #lobby-shop-chrome) { position: absolute; inset: 0; pointer-events: none; }
 #lobby-shop > .avatar-layer { z-index: 1; pointer-events: none; }
 #lobby-shop > .avatar-layer .avatar-portrait { left: 525px; }
+#lobby-shop .side-entries .lobby-shop-button:disabled { opacity: 1; }
+#lobby-shop-friend-open[data-pending='true'] > .lobby-shop-art { visibility: hidden; }
 #lobby-shop-chrome { z-index: 2; }
 .lobby-shop-art { position: absolute; display: block; pointer-events: none; }
 #lobby-shop-title, #lobby-shop-subtitle, #lobby-shop-error {

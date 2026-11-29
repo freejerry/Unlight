@@ -3,6 +3,7 @@ import { playBackClick } from './bgm.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { bindLobbyFriendIndicator } from './lobby.js';
+import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
 import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
@@ -336,7 +337,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, 
   const tierButtons = [];
 
   const drawerOpen = () => drawers.some(drawer => drawer.isOpen());
-  const canOpenDrawer = () => !leaving && !view.inert && view.dataset.state === 'ready' && !drawerOpen() &&
+  const canUseStage = () => !leaving && !view.inert && view.dataset.state === 'ready' && !drawerOpen() &&
     !view.ownerDocument.querySelector('dialog[open]');
   function checkFriendAchievements() {
     // Closing the original Friend window checks achievements. Their grants must follow any pending draw.
@@ -392,12 +393,19 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, 
     if (lifetime.aborted) return false;
     try {
       const avatarArrival = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-darkroom' });
+      const gauge = add(avatar, 'button', null, 'ap-gauge');
+      gauge.type = 'button';
+      const tooltip = add(avatar, 'span', null, 'ap-tooltip');
+      tooltip.setAttribute('role', 'tooltip');
+      tooltip.dataset.visible = 'false';
+      gauge.setAttribute('aria-describedby', tooltip.id);
+      const hideApTooltip = mountLobbyApTooltip(view, { session, signal: lifetime, gauge, tooltip, canShow: canUseStage });
       const recordTrigger = sidebarButton(avatar, 'record', '紀錄');
       // The shared Friend slot starts at y523. The normal and alert buttons share a hit area at y528.
       const friendTrigger = sidebarButton(avatar, 'friend', '好友', 5);
       friendTrigger.classList.add('source-friend-open');
       const itemTrigger = sidebarButton(avatar, 'item', '道具');
-      const drawerOptions = { session, signal: lifetime, canOpen: canOpenDrawer };
+      const drawerOptions = { session, signal: lifetime, canOpen: canUseStage, onOpen: hideApTooltip };
       drawers = [
         mountLobbyRecord(view, { ...drawerOptions, trigger: recordTrigger }),
         mountLobbyFriend(view, {
@@ -470,6 +478,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, 
           view.dataset.drawState = 'complete';
         } else if (rejection?.kind === 'lobby-darkroom-rejected' && rejection.code === 70) {
           view.dataset.drawState = 'rejected';
+          hideApTooltip();
           const focused = view.ownerDocument.activeElement;
           const dialog = view.querySelector(':scope > dialog[open]');
           const focus = dialog?.contains(focused) ? focused : (dialog?.querySelector('button[id$="-close"]') ?? button);

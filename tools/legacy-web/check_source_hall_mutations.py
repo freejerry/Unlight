@@ -9,7 +9,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from check_source_halls import storage
-from check_source_lobby import (TIMEOUT, avatar, capture, choose_record_category,
+from check_source_lobby import (TIMEOUT, avatar, capture, check_ap_tooltip, choose_record_category,
                                 lobby_record_states, music, open_quest_fixture, player, portrait_sha, query,
                                 read_lobby_achievement_trace, read_record_bootstrap, screen, stored_friend_links)
 
@@ -1082,7 +1082,7 @@ def check_darkroom_item_full_ap(page, stage, args, read):
     return check_darkroom_item(page, stage, args, read, full_ap=True)
 
 
-def check_darkroom_record_friend(page, stage, args, read):
+def check_hall_record_friend(page, stage, args, read, hall, view, unchanged_scene, underlying):
     ((player_id, _),) = player(args.database, args.user)
     (profile,) = avatar(args.database, player_id)
     avatar_id = profile[0]
@@ -1091,17 +1091,11 @@ def check_darkroom_record_friend(page, stage, args, read):
     bootstrap = read_record_bootstrap(page)
     links = stored_friend_links(args.database, player_id, server)
     inventory = read()
-    tickets = active_ticket_ids(inventory)
-    assert profile[5:7] == (4, 5) and len(tickets) == 1 and not links
+    assert not links, links
     assert records[2] == bootstrap[2]["state"] == 0 and bootstrap[2]["progress"] == "1", bootstrap[2]
 
-    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
-    music(page, "darkroom", "bgm012.mp3")
-    audio = stage.locator('audio[data-bgm-scene="darkroom"]')
-    original_audio = audio.element_handle()
-    clock = audio.evaluate("audio => audio.currentTime")
-    record_open = darkroom.locator("#lobby-darkroom-record-open")
-    friend_open = darkroom.locator("#lobby-darkroom-friend-open")
+    record_open = view.locator(f"#lobby-{hall}-record-open")
+    friend_open = view.locator(f"#lobby-{hall}-friend-open")
     record = stage.locator("#lobby-record-shell[open] #lobby-record")
     friend = stage.locator("#lobby-friend-shell[open] #lobby-friend")
     assert stage_box(stage, record_open) == [712, 480, 48, 32]
@@ -1111,23 +1105,19 @@ def check_darkroom_record_friend(page, stage, args, read):
     friend_trace = page.evaluate("window.qaQuestWire.friends")
     friend_writes = page.evaluate("window.qaQuestWire.lobby.friendWrites.sent")
 
-    def unchanged_scene():
-        expect(stage).to_have_attribute("data-screen", "darkroom")
-        expect(darkroom).to_have_attribute("data-draw-state", "idle")
-        expect(darkroom.locator("#lobby-darkroom-energy")).to_have_text("4/5")
-        expect(darkroom.locator("#lobby-darkroom-ticket-count")).to_have_text("1")
-        assert audio.evaluate("(audio, original) => audio === original && !audio.paused", original_audio)
+    def unchanged_drawers():
+        unchanged_scene()
         assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == inventory
 
     def check_modal_input(panel, other_trigger, other_panel):
-        for control, clearance in ((other_trigger, 24), (darkroom.locator("#lobby-darkroom-bronze"), 6),
-                                   (darkroom.locator("#lobby-darkroom-back"), 6)):
+        for control in (other_trigger, *underlying):
             box = control.bounding_box()
             assert box
+            clearance = 24 if control is other_trigger else 6
             page.mouse.click(box["x"] + clearance, box["y"] + box["height"] / 2)
             expect(panel).to_have_attribute("data-state", "open")
             expect(other_panel).to_have_count(0)
-        unchanged_scene()
+        unchanged_drawers()
 
     record_open.click()
     expect(record).to_have_attribute("data-state", "open", timeout=TIMEOUT)
@@ -1151,12 +1141,12 @@ def check_darkroom_record_friend(page, stage, args, read):
     detail = record.locator('#lobby-record-detail[data-achievement-id="2"]')
     expect(detail.locator("#lobby-record-detail-title")).to_have_text("虛擬人物Lv到達3")
     expect(detail.locator("#lobby-record-detail-conditions")).to_contain_text(re.compile(r"1\s*/\s*3"))
-    capture(stage, args.screens, "native-darkroom-record-avatar-detail.png", animations="allow")
+    capture(stage, args.screens, f"native-{hall}-record-avatar-detail.png", animations="allow")
     check_modal_input(record, friend_open, friend)
     page.keyboard.press("Escape")
     expect(record).to_have_count(0)
     expect(record_open).to_be_focused(timeout=TIMEOUT)
-    unchanged_scene()
+    unchanged_drawers()
     record_close = read_lobby_achievement_trace(page)["sent"][len(achievement_trace["sent"]):]
     assert all(row[0] == 3 for row in record_close), record_close
     assert page.evaluate("window.qaQuestWire.friends") == friend_trace
@@ -1171,7 +1161,7 @@ def check_darkroom_record_friend(page, stage, args, read):
     expect(friend.locator("#lobby-friend-page")).to_have_text("1/1")
     rows = friend.locator("#lobby-friend-rows [data-player-id]")
     expect(rows).to_have_count(0)
-    capture(stage, args.screens, "native-darkroom-friend-empty.png", animations="allow")
+    capture(stage, args.screens, f"native-{hall}-friend-empty.png", animations="allow")
     check_modal_input(friend, record_open, record)
     miss = "零結果"
     assert query(args.database, "SELECT COUNT(*) FROM avatars WHERE server_type = ? AND substr(name, 1, 3) = ?",
@@ -1191,7 +1181,7 @@ def check_darkroom_record_friend(page, stage, args, read):
     list_replies = [row for row in evidence["replies"] if row[0] == 12]
     assert list_replies and all(row[2:] == [1, 0, 0, 0, 0, []] for row in list_replies), evidence
     assert [row[2] for row in evidence["replies"] if row[0] == 26] == [[]], evidence
-    capture(stage, args.screens, "native-darkroom-friend-empty-search.png", animations="allow")
+    capture(stage, args.screens, f"native-{hall}-friend-empty-search.png", animations="allow")
     friend.locator("#lobby-friend-close").click()
     expect(friend).to_have_count(0)
     expect(friend_open).to_be_focused(timeout=TIMEOUT)
@@ -1199,16 +1189,240 @@ def check_darkroom_record_friend(page, stage, args, read):
     page.wait_for_function("offset => window.qaQuestWire.lobby.achievement.sent.slice(offset).some(row => row[0] === 35)",
                            arg=sent_before, timeout=TIMEOUT)
     achievement = [row for row in read_lobby_achievement_trace(page)["sent"][sent_before:] if row[0] != 3]
-    assert [row[:4] for row in achievement] == [[35, 6, 1, "darkroom"]], achievement
+    assert [row[:4] for row in achievement] == [[35, 6, 1, hall]], achievement
     assert page.evaluate("window.qaQuestWire.lobby.friendWrites.sent") == friend_writes
     assert stored_friend_links(args.database, player_id, server) == links
     assert lobby_record_states(args.database, avatar_id) == records
+    unchanged_drawers()
+    return {"record": {"id": 2, **bootstrap[2]}, "friendReads": evidence, "friendClose": achievement}
+
+
+def check_darkroom_record_friend(page, stage, args, read):
+    ((player_id, _),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    inventory = read()
+    tickets = active_ticket_ids(inventory)
+    assert profile[5:7] == (4, 5) and len(tickets) == 1
+    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    music(page, "darkroom", "bgm012.mp3")
+    audio = stage.locator('audio[data-bgm-scene="darkroom"]')
+    original_audio = audio.element_handle()
+    clock = audio.evaluate("audio => audio.currentTime")
+
+    def unchanged_scene():
+        expect(stage).to_have_attribute("data-screen", "darkroom")
+        expect(darkroom).to_have_attribute("data-draw-state", "idle")
+        expect(darkroom.locator("#lobby-darkroom-energy")).to_have_text("4/5")
+        expect(darkroom.locator("#lobby-darkroom-ticket-count")).to_have_text("1")
+        assert audio.evaluate("(audio, original) => audio === original && !audio.paused", original_audio)
+
+    underlying = (darkroom.locator("#lobby-darkroom-bronze"), darkroom.locator("#lobby-darkroom-back"))
+    evidence = check_hall_record_friend(page, stage, args, read, "darkroom", darkroom, unchanged_scene, underlying)
     assert audio.evaluate("(audio, clock) => audio.currentTime > clock", clock)
-    unchanged_scene()
     close_hall(stage, "darkroom", darkroom)
     assert read() == inventory
-    return {"record": {"id": 2, **bootstrap[2]}, "friendReads": evidence, "friendClose": achievement,
-            "ap": list(profile[5:7]), "ticketIds": tickets}
+    return {**evidence, "ap": list(profile[5:7]), "ticketIds": tickets}
+
+
+def check_shop_drawers(page, stage, args, read):
+    ((player_id, _),) = player(args.database, args.user)
+    before = read()
+    first, remaining = [inventory for inventory, item, state in before["items"] if item == 3 and state == 0]
+    assert before["currency"] == [(6000, 1)] and len(active_ticket_ids(before)) == 1
+    assert avatar(args.database, player_id)[0][5:7] == (4, 5)
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    music(page, "lobby", "ulbgm02.mp3")
+    audio = stage.locator('audio[data-bgm-scene="lobby"]')
+    original_audio = audio.element_handle()
+    clock = audio.evaluate("audio => audio.currentTime")
+    shirt = shop.locator("#lobby-shop-product-1-69")
+    shop.locator("#lobby-shop-tab-clothes").click()
+    shirt.click()
+    portrait = shop.locator("#lobby-shop-avatar")
+    pixels = settled_portrait_sha(portrait)
+    appearance = portrait.get_attribute("data-avatar-parts")
+    assert appearance and "42" in appearance.split(","), appearance
+
+    def unchanged_shop():
+        expect(stage).to_have_attribute("data-screen", "shop")
+        expect(shirt).to_have_attribute("aria-pressed", "true")
+        expect(shop.locator("#lobby-shop-details")).to_have_attribute("data-product", "1-69")
+        expect(shop.locator("#lobby-shop-product-name")).to_have_text("娃娃的襯衫(黑)")
+        expect(shop.locator("#lobby-shop-product-owned")).to_have_text("0")
+        expect(shop.locator("#lobby-shop-before-gems")).to_have_text("6000")
+        expect(shop.locator("#lobby-shop-after-gems")).to_have_text("1000")
+        expect(portrait).to_have_attribute("data-avatar-parts", appearance)
+        assert portrait_sha(portrait) == pixels
+        assert audio.evaluate("(audio, original) => audio === original && !audio.paused", original_audio)
+
+    quote_at = wire(page)
+    buy = shop.locator("#lobby-shop-purchase")
+    quote = shop.locator('#lobby-shop-buy-confirm[data-mode="single"]')
+    record = stage.locator("#lobby-record-shell[open] #lobby-record")
+    buy.click()
+    expect(quote).to_be_visible()
+    shop.locator("#lobby-shop-record-open").click()
+    expect(record).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+    expect(record).to_have_attribute("data-status", "ready")
+    expect(quote).to_be_visible()
+    expect(shop).to_have_attribute("data-purchase-state", "confirming")
+    unchanged_shop()
+    capture(stage, args.screens, "native-shop-record-above-clothes-quote.png", animations="allow")
+    record.locator("#lobby-record-close").click()
+    expect(record).to_have_count(0)
+    expect(quote).to_be_visible()
+    expect(quote.locator("#lobby-shop-buy-message")).to_have_text("確定要購買這個道具？")
+    no = quote.locator("#lobby-shop-buy-no")
+    expect(no).to_be_focused(timeout=TIMEOUT)
+    unchanged_shop()
+    no.click()
+    expect(quote).to_be_hidden()
+    expect(buy).to_be_focused()
+    assert wire_since(page, quote_at) == {"sent": [], "replies": []} and read() == before
+
+    underlying_controls = (shirt, shop.locator("#lobby-shop-back"))
+    evidence = check_hall_record_friend(page, stage, args, read, "shop", shop, unchanged_shop, underlying_controls)
+    launch = shop.locator("#lobby-shop-item-open")
+    panel = stage.locator("#lobby-item-shell[open] #lobby-item")
+    close = panel.locator("#lobby-item-close")
+    potion = panel.locator('#lobby-item-rows button[data-item-id="3"]')
+    count = panel.locator("#lobby-item-count")
+    use = panel.locator("#lobby-item-use")
+    assert stage_box(stage, launch) == [712, 576, 48, 32]
+    checkpoint = wire(page)
+    launch.click()
+    expect(panel).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+    expect(panel).to_have_attribute("data-status", "ready")
+    expect(close).to_be_focused()
+    assert stage_box(stage, panel) == [498, 107, 208, 360]
+    for underlying in (*underlying_controls, shop.locator("#lobby-shop-friend-open")):
+        box = underlying.bounding_box()
+        assert box
+        page.mouse.click(box["x"] + 6, box["y"] + box["height"] / 2)
+        expect(panel).to_have_attribute("data-state", "open")
+        expect(stage.locator("#lobby-friend-shell[open]")).to_have_count(0)
+    potion.click()
+    expect(potion).to_have_attribute("data-inventory-id", str(first))
+    expect(potion).to_have_attribute("aria-pressed", "true")
+    expect(panel.locator("#lobby-item-name")).to_have_text("魔女秘藥")
+    expect(count).to_have_text("2")
+    unchanged_shop()
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
+    capture(stage, args.screens, "native-shop-item-selected.png", animations="allow")
+
+    page.evaluate(f"{TRACE}.itemEnergy = true")
+    hold_reply(page, 18, 17, 10)
+    use.click()
+    await_held_reply(page)
+    command = packet(18, "i", first)
+    energy = packet(17, "ii", 5, 0)
+    expect(panel).to_have_attribute("data-use-state", "using")
+    expect(use).to_be_disabled()
+    assert wire_since(page, checkpoint) == {"sent": [command], "replies": []}
+    deliver_reply(page, (18, 28, 6))
+    await_held_reply(page)
+    alert = stage.locator("#login-alert[open]")
+    expect(alert).to_have_count(0)
+    expect(panel).to_have_attribute("data-use-state", "using")
+    expect(count).to_have_text("2")
+    expect(potion).to_have_attribute("data-inventory-id", str(first))
+    expect(use).to_be_disabled()
+    assert wire_since(page, checkpoint) == {"sent": [command], "replies": [energy]}
+    assert avatar(args.database, player_id)[0][5:7] == (5, 5)
+    unchanged_shop()
+    capture(stage, args.screens, "native-shop-item-ap-before-receipt.png", animations="allow")
+    deliver_reply(page)
+    expect(panel).to_have_attribute("data-use-state", "idle", timeout=TIMEOUT)
+    expect(potion).to_have_attribute("data-inventory-id", str(remaining))
+    expect(potion).to_have_attribute("aria-pressed", "true")
+    expect(count).to_have_text("1")
+    expect(panel).to_have_attribute("data-state", "open")
+    check_alert(stage, "lobby-shop-item-used", "訊息", "使用了魔女秘藥", args.screens, "native-shop-item-used.png")
+    expect(potion).to_be_focused(timeout=TIMEOUT)
+    unchanged_shop()
+    settled = wire_since(page, checkpoint)
+    assert settled == {"sent": [command], "replies": [energy, packet(28, "i", first)]}, settled
+    items = [(inventory, item, 2 if inventory == first else state) for inventory, item, state in before["items"]]
+    assert read() == dict(before, items=items)
+    close.click()
+    expect(panel).to_have_count(0)
+    expect(launch).to_be_focused(timeout=TIMEOUT)
+    unchanged_shop()
+    assert audio.evaluate("(audio, clock) => audio.currentTime > clock", clock)
+    page.evaluate(f"{TRACE}.itemEnergy = false")
+    close_hall(stage, "shop", shop)
+    assert wire_since(page, checkpoint) == settled
+    return {**evidence, "itemUse": settled, "appearance": appearance, "gems": 6000}
+
+
+def check_darkroom_ap(page, stage, args, read, *, full):
+    ((player_id, _),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    energy = 5 if full else 4
+    kind = "full" if full else "minutes"
+    assert profile[5:7] == (energy, 5), profile
+    before = read()
+    (ticket,) = active_ticket_ids(before)
+    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    music(page, "darkroom", "bgm012.mp3")
+    audio = stage.locator('audio[data-bgm-scene="darkroom"]')
+    original_audio = audio.element_handle()
+    gauge = darkroom.locator("#lobby-darkroom-ap-gauge")
+    tip = darkroom.locator("#lobby-darkroom-ap-tooltip")
+    launcher = darkroom.locator("#lobby-darkroom-item-open")
+    panel = darkroom.locator("#lobby-item-shell[open] #lobby-item")
+    bounds = stage.bounding_box()
+    assert bounds and stage_box(stage, gauge) == [659, 615, 90, 65]
+    expect(gauge).to_have_attribute("aria-describedby", "lobby-darkroom-ap-tooltip")
+    expect(darkroom.locator("#lobby-darkroom-energy")).to_have_text(f"{energy}/5")
+    expect(darkroom.locator("#lobby-darkroom-ticket-count")).to_have_text("1")
+    if not args.reduced_motion:
+        assert "0.2s" in tip.evaluate("node => getComputedStyle(node).transitionDuration.split(', ')")
+    trace = read_lobby_achievement_trace(page)["sent"]
+    expect(tip).to_have_attribute("data-visible", "false")
+    page.mouse.move(bounds["x"] + 705, bounds["y"] + 646)
+    check_ap_tooltip(stage, tip, kind)
+    caption = tip.inner_text()
+    capture(stage, args.screens, f"native-darkroom-ap-{kind}.png", animations="allow")
+    page.mouse.move(bounds["x"] + 640, bounds["y"] + 645)
+    expect(tip).to_have_attribute("data-visible", "false")
+    expect(tip).to_have_css("opacity", "0")
+
+    if not full:
+        page.keyboard.press("Tab")
+        gauge.focus()
+        check_ap_tooltip(stage, tip, kind)
+        gauge.press("Tab")
+        expect(tip).to_have_attribute("data-visible", "false")
+        page.mouse.move(bounds["x"] + 705, bounds["y"] + 646)
+        check_ap_tooltip(stage, tip, kind)
+        launcher.press("Enter")
+        expect(panel).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+        expect(tip).to_have_attribute("data-visible", "false")
+        page.mouse.move(bounds["x"] + 640, bounds["y"] + 645)
+        page.mouse.move(bounds["x"] + 705, bounds["y"] + 646)
+        expect(tip).to_have_attribute("data-visible", "false")
+        capture(stage, args.screens, "native-darkroom-ap-hidden-while-item-open.png", animations="allow")
+        page.keyboard.press("Escape")
+        expect(panel).to_have_count(0)
+        expect(launcher).to_be_focused(timeout=TIMEOUT)
+        expect(tip).to_have_attribute("data-visible", "false")
+        page.mouse.move(bounds["x"] + 640, bounds["y"] + 645)
+        page.mouse.move(bounds["x"] + 705, bounds["y"] + 646)
+        check_ap_tooltip(stage, tip, kind)
+
+    assert audio.evaluate("(audio, original) => audio === original && !audio.paused", original_audio)
+    assert all(row[0] == 3 for row in read_lobby_achievement_trace(page)["sent"][len(trace):])
+    assert read() == before and avatar(args.database, player_id) == [profile]
+    close_hall(stage, "darkroom", darkroom)
+    return {"kind": kind, "caption": caption, "ap": [energy, 5], "ticketId": ticket}
+
+
+def check_shop_drawers_darkroom_ap(page, stage, args, read):
+    partial = check_darkroom_ap(page, stage, args, read, full=False)
+    shop = check_shop_drawers(page, stage, args, read)
+    full = check_darkroom_ap(page, stage, args, read, full=True)
+    return {"shop": shop, "partial": partial, "full": full}
 
 
 def check_darkroom_item_pending(page, stage, args, read):
@@ -1743,14 +1957,15 @@ def check_mutations(page, args):
                                          "deck-slot-browse", "shop-character-focus", "slot-edit") else 1000
     if args.case in ("clothes-potion", "shop-clothes", "darkroom-item", "darkroom-item-pending",
                      "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
-                     "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend"):
+                     "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
+                     "shop-drawers-darkroom-ap"):
         starting_gems = 6000
     assert seeded["currency"] == [(starting_gems, 1)] and not seeded["draws"], "Use a fresh mutation fixture"
     assert not any(state == 1 for _, state in seeded["payments"]), "Use a fixture without an undelivered payment"
     origin = f"http://127.0.0.1:{args.port}"
     observe_mutations(page, origin)
     password = args.password_file.read_text().rstrip("\r\n")
-    social = args.case in ("body-accessory-record-friend", "darkroom-record-friend")
+    social = args.case in ("body-accessory-record-friend", "darkroom-record-friend", "shop-drawers-darkroom-ap")
     stage, core, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True,
                                             lobby_record=social, lobby_friends=social)
     initial_peers = tuple(core)
@@ -1767,6 +1982,7 @@ def check_mutations(page, args):
         "darkroom-item-pending": check_darkroom_item_pending,
         "shop-clothes-purchase": check_shop_clothes_purchase, "darkroom-item-full-ap": check_darkroom_item_full_ap,
         "shop-body-accessories": check_shop_body_accessories, "darkroom-record-friend": check_darkroom_record_friend,
+        "shop-drawers-darkroom-ap": check_shop_drawers_darkroom_ap,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -1802,7 +2018,8 @@ def main():
                                           "deck-slot-browse", "shop-character-focus", "slot-edit", "clothes-potion",
                                           "shop-clothes", "darkroom-item", "darkroom-item-pending",
                                           "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
-                                          "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend"), default="all",
+                                          "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
+                                          "shop-drawers-darkroom-ap"), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)

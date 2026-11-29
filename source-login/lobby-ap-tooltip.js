@@ -10,16 +10,17 @@ function formatRemaining(seconds) {
     `到下一次回復還剩${hourLabel}${minuteLabel}${seconds % 60}秒。`];
 }
 
-export function mountLobbyApTooltip(view, { session, signal }) {
-  const gauge = view.querySelector('#lobby-ap-gauge');
-  const tooltip = view.querySelector('#lobby-ap-tooltip');
+export function mountLobbyApTooltip(view, {
+  session, signal, gauge = view.querySelector('#lobby-ap-gauge'), tooltip = view.querySelector('#lobby-ap-tooltip'),
+  canShow = () => true,
+}) {
   let snapshot = session.initialData.avatar;
   let hovering = false;
   let timer;
   let refreshedAt;
 
   function updateVisibility() {
-    tooltip.dataset.visible = String(!!tooltip.textContent && (hovering || gauge.matches(':focus-visible')));
+    tooltip.dataset.visible = String(!!tooltip.textContent && canShow() && (hovering || gauge.matches(':focus-visible')));
   }
 
   function tick() {
@@ -60,4 +61,9 @@ export function mountLobbyApTooltip(view, { session, signal }) {
     tick();
   }, { signal });
   tick();
+
+  return () => {
+    hovering = false;
+    tooltip.dataset.visible = 'false';
+  };
 }

@@ -6,7 +6,7 @@
 }
 
 /* ActionPointGauge reparents its Flex TextArea to the shared avatar container. */
-#lobby-ap-tooltip {
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip) {
   position: absolute;
   z-index: 1;
   top: 610px;
@@ -30,16 +30,16 @@
     visibility 0ms linear 200ms;
 }
 
-#lobby-ap-tooltip[data-kind="seconds"] { width: 158px; }
-#lobby-ap-tooltip[data-kind="minutes"] { width: 176px; }
-#lobby-ap-tooltip[data-kind="hours"] { width: 196px; }
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip)[data-kind="seconds"] { width: 158px; }
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip)[data-kind="minutes"] { width: 176px; }
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip)[data-kind="hours"] { width: 196px; }
 
-#lobby-ap-tooltip[data-visible="true"] {
+:is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip)[data-visible="true"] {
   opacity: 1;
   visibility: visible;
   transition-delay: 0ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #lobby-ap-tooltip { transition: none; }
+  :is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip) { transition: none; }
 }

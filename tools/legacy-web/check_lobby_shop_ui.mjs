@@ -16,6 +16,7 @@ class Element extends EventTarget {
     this.attributes = new Map();
     this.dataset = {};
     this.style = {};
+    this.classList = { add: name => { this.className = [this.className, name].filter(Boolean).join(' '); } };
   }
 
   append(child) {
@@ -37,7 +38,9 @@ class Element extends EventTarget {
   focus() { focus = this; }
 
   querySelectorAll(selector) {
-    const match = node => selector.startsWith('#') ? node.id === selector.slice(1)
+    const symbol = /^\[data-symbol="([a-z]+)"\]$/.exec(selector);
+    const match = node => symbol ? node.dataset.symbol === symbol[1]
+      : selector.startsWith('#') ? node.id === selector.slice(1)
       : node.tagName === selector.toUpperCase();
     const nodes = this.children.flatMap(child => [child, ...child.querySelectorAll(selector)]);
     return nodes.filter(match);
@@ -60,12 +63,23 @@ const context = createContext({
   },
   matchMedia: () => ({ matches: true }),
 });
+const mountDrawer = () => ({ isOpen: () => false });
 const stubs = {
-  './avatar-layer.js': { mountAvatarLayer: async () => {} },
+  './avatar-layer.js': { mountAvatarLayer: async avatar => {
+    for (const symbol of ['record', 'friend', 'item']) {
+      const entry = new Element('li');
+      entry.dataset.symbol = symbol;
+      avatar.append(entry);
+    }
+  } },
   './bgm.js': { playBackClick: () => { clickSounds++; } },
   './battle-card.js': { renderActionCard: async () => true },
   './character-card.js': { renderCharacterCard: async () => true },
   './item-inventory-data.js': { loadItemInventoryData: async () => JSON.parse(read('item-inventory-art/index.json')) },
+  './lobby.js': { bindLobbyFriendIndicator: () => {} },
+  './lobby-friend.js': { mountLobbyFriend: mountDrawer },
+  './lobby-item.js': { mountLobbyItem: mountDrawer },
+  './lobby-record.js': { mountLobbyRecord: mountDrawer },
 };
 const module = new SourceTextModule(read('lobby-shop.js'), {
   context,

@@ -76,8 +76,8 @@
 | 場景 | 已驗收 | 待接通與校正 | 畫面 |
 | --- | --- | --- | --- |
 | 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的三張牌換位、怪物首位警告，以及普通武器與事件卡的瀏覽、裝卸和重開。牌組草稿在 Back 儲存。 | 同卡反覆移動後的批次存檔順序、其他裝備類型的換位和裝卸、移除最後一張角色卡、成長及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [武器與事件卡分頁](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md) · [裝卸對照](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md) |
-| 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。已驗 Gems 道具、事件卡與普通角色卡、普通武器卡混合付款，以及一般身體、衣裝與配件選取和購買。 | 其餘卡片、EX 幣交易、付費商店、Premium 分頁及共用速查的操作。 | [新版人物卡確認](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/28-native-shop-character-confirm-two.png) · [衣裝購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-clothes-purchase-full-ap/README.md) · [身體、配件購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) |
-| 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。右側道具、紀錄與好友沿用原視窗。 | 購票、AP 懸停，以及暗房內各種好友關係或成就獎勵的狀態。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [道具速查對照](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-clothes-darkroom-item/README.md) · [紀錄、好友對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) |
+| 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。已驗一般付款、身體、衣裝與配件購買，以及右側紀錄、好友、道具與用藥訊息。 | 其餘卡片、EX 幣交易、付費商店、Premium 分頁及側欄的其他社交狀態。 | [衣裝購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-clothes-purchase-full-ap/README.md) · [身體、配件購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) · [商店側欄](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) |
+| 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。道具、紀錄、好友、AP 倒數及滿值提示已接通。 | 購票，以及暗房內各種好友關係或成就獎勵的狀態。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [紀錄、好友對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) · [暗房 AP](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) |
 
 ### 牌組存檔、商店購買與銅抽
 
@@ -130,6 +130,12 @@
 
 - 原版一般商店有 32 款身體與 4 款配件。這批使用眼睛 #4 和臉部配件 #83 驗單件確認、真實扣款、未穿戴入庫及原穿戴。兩件各 2,000 Gems，原服依序回 `SC44`、空 `SC29` 和 `SC25`，最後餘額 2,000。新版沿用已驗證的單件流程，從原資料核對每筆實體和最終餘額。 [身體商品與確認](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as) · [配件的原分類](../../../app/client/src/view/scene/shop/ShopAccListPanel.as)
 - 暗房紀錄沿用快取成就，好友按原角色入口送出 Data `CS8`。Flash 首次開啟送兩筆相同查詢，新版送一筆。空清單的首分頁由真實 `SC12` 確認。好友關閉時檢查原成就，已開始抽獎的情況在抽獎結束後處理該檢查，以保留各自的庫存回覆。兩個視窗沿用原版素材、開關與音樂。 [共用原版角色介面](../../../app/client/src/view/scene/common/AvatarView.as#L249) · [兩版驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md)
+
+### 商店側欄與暗房 AP
+
+- 商店的右側共用入口可以查看紀錄、好友與道具，保留商品選取、原穿戴與大廳曲目。道具用藥依真實 `CS18` 和實體 `SC28` 完成。收到 AP 更新 `SC17` 時，只改 AP。消耗回覆到達後，顯示原版「使用了魔女秘藥」並從庫存扣除該瓶。關閉訊息可繼續查看原道具列。 [原版商店](../../../app/client/src/view/ShopView.as) · [原版道具訊息](../../../app/client/src/net/server/LobbyServer.as#L1219)
+- 原版單件購買確認顯示時，可以在上方打開紀錄。兩版關閉紀錄後保留同一筆報價，選 No 取消時維持原選取且無交易寫入。好友與道具在購買確認上的行為另待驗收。 [商店共用角色](../../../app/client/src/view/ShopView.as#L194) · [單件確認](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as#L200)
+- 暗房心形 AP 使用原版繁中倒數及「現在的AP是最大值。」提示。提示頂端在舞台 `y610`，右緣在 `x760`，以 200 ms 淡入淡出。懸停或滑出維持現有會話和音樂。開啟視窗時收起提示，倒數仍繼續。從 4/5 用藥到 5/5 後再入暗房驗滿值。 [原版 AP 計時器](../../../app/client/src/view/image/common/ActionPointGauge.as) · [兩版驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md)
 
 ## 序號、好友、紀錄
 
