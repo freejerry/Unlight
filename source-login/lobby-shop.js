@@ -92,9 +92,41 @@ function price(product, coinNames) {
   ].filter(Boolean).join('　');
 }
 
+function readCoinBalances(session) {
+  const binder = session.initialData?.deckCollection?.binder;
+  return binder ? coinCardIds.map(id => binder.filter(row => row.cardId === id).length) : null;
+}
+
+function coinLabels(parent, prefix, firstX, y, names) {
+  return names.map((name, index) => {
+    // The EX coin appears to the left of the five monster coin columns.
+    const x = firstX + 72 * (index < 5 ? index : -1);
+    return [0, 30].map((offset, side) => {
+      const label = add(parent, 'span', `lobby-shop-${prefix}-${side ? 'after' : 'before'}-${index}`, 'lobby-shop-coin');
+      label.setAttribute('aria-label', `${side ? '購買後' : '目前'}${name}`);
+      place(label, x + offset, y, 40, 20);
+      return label;
+    });
+  });
+}
+
+function paintCoinLabels(labels, balance, prices, quantity) {
+  for (const [index, [before, after]] of labels.entries()) {
+    const cost = (prices?.[index] ?? 0) * quantity;
+    const remaining = balance ? balance[index] - cost : null;
+    before.textContent = balance ? String(balance[index]) : '';
+    after.textContent = remaining === null ? '' : String(remaining);
+    after.dataset.balance = remaining === null ? '' : remaining < 0 ? 'insufficient' : cost > 0 ? 'reduced' : '';
+  }
+}
+
 // BuySendPanel retains one selectable unit so the server can return its usual deficit alert.
-export function shopBuyQuantities(balance, unitPrice) {
-  const maximum = Math.max(1, Math.floor(balance / unitPrice));
+export function shopBuyQuantities(balance, unitPrice, coinBalances = [], coinPrices = []) {
+  const limits = unitPrice > 0 ? [Math.floor(balance / unitPrice)] : [];
+  for (const [index, price] of coinPrices.entries()) {
+    if (price > 0) limits.push(Math.floor((coinBalances?.[index] ?? 0) / price));
+  }
+  const maximum = limits.length ? Math.max(1, Math.min(...limits)) : 1;
   return originalAmounts.filter(amount => amount <= maximum);
 }
 
@@ -178,15 +210,17 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     }
     const beforeGems = add(chrome, 'span', 'lobby-shop-before-gems', 'lobby-shop-gems');
     const afterGems = add(chrome, 'span', 'lobby-shop-after-gems', 'lobby-shop-gems');
+    const walletCoins = coinLabels(chrome, 'coins', 89, 602, catalog.coinNames);
     let balance = session.initialData.avatar?.gems;
     let items = session.readAvatarItems?.();
     let eventCards = session.readLobbyEventCards?.();
+    let weapons = session.readLobbyWeaponCards?.();
     let ownedCount;
     let projectedCount;
     let offer;
     let pending = false;
-    let uncertain = false;
-    view.dataset.purchaseState = 'idle';
+    let uncertain = session.getLobbyShopPurchaseState?.() === 'uncertain';
+    view.dataset.purchaseState = uncertain ? 'uncertain' : 'idle';
 
     const confirm = add(view, 'section', 'lobby-shop-buy-confirm', 'stage-panel');
     confirm.hidden = true;
@@ -211,13 +245,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const remaining = field('output', 'gems-after', '', 270, 89, 100, 20);
     current.setAttribute('aria-label', '目前 Gems');
     remaining.setAttribute('aria-label', '購買後 Gems');
-    const coins = coinCardIds.map((_, index) => {
-      const x = 144 + 72 * (index < 5 ? index : -1);
-      return [
-        field('span', `coins-before-${index}`, '', x, 117, 40, 20),
-        field('span', `coins-after-${index}`, '', x + 30, 117, 40, 20),
-      ];
-    });
+    const coins = coinLabels(confirm, 'buy-coins', 144, 117, catalog.coinNames);
     field('p', 'message', '確定要購買這個道具？', 161, 160, 228, 50);
     const yes = field('button', 'yes', 'Yes', 186, 200, 60, 23);
     const no = field('button', 'no', 'No', 296, 200, 60, 23);
@@ -227,7 +255,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const selected = categories[category].selected;
       if (!ownedCount || !selected) return;
       const isItem = selected.kind === 0;
-      const snapshot = isItem ? items : eventCards;
+      const snapshot = isItem ? items : selected.kind === 2 ? eventCards : weapons;
       const key = isItem ? 'itemId' : 'cardId';
       const count = snapshot?.status === 'ready' ? snapshot.rows.filter(row => row[key] === selected.id).length : null;
       ownedCount.textContent = count === null ? '' : String(count);
@@ -235,10 +263,12 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     }
 
     function paintConfirmation() {
-      const rest = offer.balance - offer.product.price * Number(quantity.value);
+      const amount = Number(quantity.value);
+      const rest = offer.balance - offer.product.price * amount;
       current.textContent = String(offer.balance);
       remaining.textContent = String(rest);
-      remaining.dataset.balance = rest < 0 ? 'insufficient' : 'reduced';
+      remaining.dataset.balance = rest < 0 ? 'insufficient' : offer.product.price > 0 ? 'reduced' : '';
+      paintCoinLabels(coins, offer.coinBalances, offer.product.coins, amount);
     }
 
     function setPurchaseState() {
@@ -247,22 +277,25 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       chrome.inert = blocked;
       backButton.disabled = blocked;
       view.dataset.purchaseState = offer ? 'confirming' : pending ? 'pending' : uncertain ? 'uncertain' : 'idle';
+      view.dataset.buyQuoteVisual = offer?.keepBuyHover ? 'over' : '';
       view.setAttribute('aria-busy', String(pending));
     }
 
-    function beginPurchase(product, trigger) {
-      if (leaving || offer || pending || uncertain || !Number.isSafeInteger(balance)) return;
+    function mayQuote(product, coinBalances) {
+      const state = session.getLobbyShopPurchaseState?.();
+      return !uncertain && state !== 'uncertain' && state !== 'pending' && Number.isSafeInteger(balance)
+        && (product.kind !== 3 || coinBalances !== null);
+    }
+
+    function beginPurchase(product, trigger, event) {
+      const coinBalances = readCoinBalances(session);
+      if (leaving || offer || pending || !mayQuote(product, coinBalances)) return;
       playBackClick();
-      offer = { product, trigger, balance };
+      offer = { product, trigger, balance, coinBalances, keepBuyHover: product.kind === 3 && event.detail > 0 };
       itemName.textContent = product.name;
-      const values = shopBuyQuantities(balance, product.price);
+      const values = shopBuyQuantities(balance, product.price, coinBalances, product.coins);
       quantity.replaceChildren(...values.map(amount => new Option(String(amount), String(amount))));
       quantity.value = '1';
-      const binder = session.initialData?.deckCollection?.binder;
-      for (const [index, pair] of coins.entries()) {
-        const value = binder?.filter(row => row.cardId === coinCardIds[index]).length;
-        for (const label of pair) label.textContent = value ?? '';
-      }
       paintConfirmation();
       setPurchaseState();
       no.focus({ preventScroll: true });
@@ -279,9 +312,9 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
 
     async function submitPurchase() {
       if (!offer || pending) return;
-      const { product, trigger, balance: quotedBalance } = offer;
+      const { product, trigger, balance: quotedBalance, coinBalances } = offer;
       const amount = Number(quantity.value);
-      if (!shopBuyQuantities(quotedBalance, product.price).includes(amount)) return;
+      if (!shopBuyQuantities(quotedBalance, product.price, coinBalances, product.coins).includes(amount)) return;
       const isItem = product.kind === 0;
       offer = undefined;
       pending = true;
@@ -294,8 +327,10 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         const cost = { quantity: amount, unitPrice: product.price };
         if (isItem) {
           await session.buyLobbyShopItem({ itemId: product.id, ...cost }, { signal: lifetime });
-        } else {
+        } else if (product.kind === 2) {
           await session.buyLobbyShopEventCard({ cardId: product.id, ...cost }, { signal: lifetime });
+        } else {
+          await session.buyLobbyShopWeaponCard({ cardId: product.id, ...cost, coins: product.coins }, { signal: lifetime });
         }
         accepted = true;
       } catch (reason) {
@@ -308,10 +343,11 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       // The session publishes the actual Ruby inventory rows and balance. No count is synthesized.
       items = session.readAvatarItems?.();
       eventCards = session.readLobbyEventCards?.();
+      weapons = session.readLobbyWeaponCards?.();
       balance = session.initialData?.avatar?.gems;
       paintGems();
       paintOwned();
-      trigger.disabled = uncertain || !Number.isSafeInteger(balance);
+      trigger.disabled = !mayQuote(product, readCoinBalances(session));
       const focus = trigger.disabled ? title : trigger;
       focus.focus({ preventScroll: true });
       if (accepted) {
@@ -344,6 +380,10 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       eventCards = snapshot;
       paintOwned();
     }, { signal: lifetime });
+    session.subscribeLobbyWeaponCards?.(snapshot => {
+      weapons = snapshot;
+      paintOwned();
+    }, { signal: lifetime });
 
     function paintGems() {
       const selected = categories[category].selected;
@@ -352,6 +392,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const remaining = known ? balance - selected.price : null;
       afterGems.textContent = remaining === null ? '' : String(remaining);
       afterGems.dataset.balance = remaining === null ? '' : remaining < 0 ? 'insufficient' : remaining < balance ? 'reduced' : '';
+      paintCoinLabels(walletCoins, selected ? readCoinBalances(session) : null, selected?.coins, 1);
     }
     session.subscribeAvatar?.(snapshot => {
       balance = snapshot?.gems;
@@ -453,6 +494,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         const [iconX, iconY, scale] = product.kind === 0 ? [44, 44, 0.5]
           : product.kind === 1 ? [4, -8, 0.5] : [23, 13, 0.25];
         preview(button, product, iconX, iconY, scale, signal);
+        if (product.coins.some(value => value > 0)) paint(button, art.coinPrice, 3, 74);
         const amount = add(button, 'span', null, 'lobby-shop-price');
         amount.textContent = product.price > 0 ? `${product.price}Gems` : cost;
         button.addEventListener('click', () => {
@@ -473,33 +515,38 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       name.textContent = selected.name;
       const caption = add(details, 'p', 'lobby-shop-product-caption');
       caption.textContent = selected.caption;
-      const costs = add(details, 'p', 'lobby-shop-product-price');
-      costs.textContent = price(selected, catalog.coinNames);
-      if (selected.kind === 0 || selected.kind === 2) {
+      if (selected.kind !== 3) {
+        const costs = add(details, 'p', 'lobby-shop-product-price');
+        costs.textContent = price(selected, catalog.coinNames);
+      }
+      if ([0, 2, 3].includes(selected.kind)) {
         ownedCount = add(details, 'p', 'lobby-shop-product-owned');
         ownedCount.setAttribute('aria-label', '所持數量');
         projectedCount = add(details, 'p', 'lobby-shop-product-projected-count');
         projectedCount.setAttribute('aria-label', '購買一件後的數量');
         paintOwned();
       }
-      if (selected.kind === 2) {
+      if (selected.kind === 2 || selected.kind === 3) {
         add(details, 'p', 'lobby-shop-product-time').textContent = '-';
         add(details, 'p', 'lobby-shop-product-timing').textContent = '-';
       }
       const [x, y, scale] = selected.kind === 0 ? [384, 480, 1]
         : selected.kind === 1 ? [320, 416, 1] : [341, 420, 0.5];
       preview(details, selected, x, y, scale, signal);
-      const supported = selected.price > 0 && selected.coins.every(count => count === 0) && (
+      const gemOnly = selected.price > 0 && selected.coins.every(count => count === 0) && (
         (selected.kind === 0 && typeof session.buyLobbyShopItem === 'function')
         || (selected.kind === 2 && typeof session.buyLobbyShopEventCard === 'function')
       );
+      const coinWeapon = selected.kind === 3 && selected.coins[5] === 0 && selected.coins.some(count => count > 0)
+        && typeof session.buyLobbyShopWeaponCard === 'function';
+      const supported = gemOnly || coinWeapon;
       const over = { ...art.purchase, file: 'purchase-over.png' };
       const buy = control(details, 'lobby-shop-purchase', supported ? '購買' : '購買（尚未開放）', {
         hit: [art.purchase.x, art.purchase.y, art.purchase.width, art.purchase.height],
         up: art.purchase, over, down: over,
       });
-      buy.disabled = !supported || uncertain || !Number.isSafeInteger(balance);
-      if (supported) buy.addEventListener('click', () => beginPurchase(selected, buy), { signal });
+      buy.disabled = !supported || !mayQuote(selected, readCoinBalances(session));
+      if (supported) buy.addEventListener('click', event => beginPurchase(selected, buy, event), { signal });
     }
     render();
   }

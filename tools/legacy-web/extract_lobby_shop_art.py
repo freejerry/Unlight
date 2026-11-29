@@ -6,13 +6,15 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+from struct import unpack_from
 
 from extract_battle_card_art import CARD_VIEW, EVENTS, MARKS, render
-from extract_character_card_art import DisplayList, REVISION, checked_source
+from extract_character_card_art import DisplayList, REVISION, bitmap, checked_source
 from extract_lobby_main_item_art import hit_rect, lighten, source_art
 from extract_lobby_record_art import CONST_DATA_DIGEST, CONST_DATA_SOURCE, const_rows
 from extract_quest_bonus_item_art import button_records
 from extract_quest_detail_art import TWIPS, authored_primitives, png_bytes, rasterize, timeline
+from source_stage_art import tags
 
 
 SHOP = "data/image/shop"
@@ -33,6 +35,7 @@ CATEGORIES = (
     ("clothes", "cloth", "c"), ("accessories", "acc", "d"),
 )
 CARD_FRAME = ("data/image/item_cardframe.swf", "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e")
+COIN_PRICE = ("data/image/shop/coin_price.swf", "7682dcc3065f58bba4b71e24738f21f387ac17ac5d29654a61f5aa107c9873e8")
 EVENT_SOURCES = EVENTS | {f"card_ev_{name}.swf": (f"public/image/card_event/card_ev_{name}.swf", pin)
                           for name, pin in {
     "050": "1d9dc72961acb4f0706ace69ea14a5517e9756382a262cde5344867e924853fd",
@@ -161,6 +164,18 @@ def purchase_art(assets, swfdump, publish):
     return draw("purchase-balance.png", placements, sourceFrame=1)
 
 
+def coin_price_art(assets, publish):
+    source = checked_source(assets, COIN_PRICE)
+    (record,) = [(tag, data) for tag, data in tags(source)
+                 if tag == 36 and unpack_from("<H", data)[0] == 1]
+    image = bitmap(source, *record)
+    if image.size != (12, 12) or not image.getbbox():
+        raise ValueError("Unexpected original coin price marker")
+    file = "coin-price.png"
+    publish(file, png_bytes(image), COIN_PRICE, sourceFrame=1, sourceBitmap=1, sourceShape=2)
+    return {"file": file, "x": 0, "y": 0, "width": 12, "height": 12}
+
+
 def read_shop_art(assets, swfdump, name, publish):
     # Flex's encoder relinks byte-identical definitions in the stock top tab movies.
     # Plain XML retains both definitions, which Movie checks against the original tags.
@@ -237,7 +252,7 @@ def export_assets(assets, output, swfdump, catalog):
     balance = purchase_art(assets, swfdump, publish)
     return {
         "assetRevision": REVISION, "background": backdrop, "fitReset": reset, "panel": panel, "purchase": purchase,
-        "purchaseBalance": balance,
+        "purchaseBalance": balance, "coinPrice": coin_price_art(assets, publish),
         "outer": outer, "inner": inner, "pager": pager, "tile": tile,
         "grid": {"x": 24, "y": 104, "columns": 5, "rows": 3, "step": 95},
         "sourceFps": 40.8, **extract_cards(assets, swfdump, publish, catalog), "provenance": provenance,

@@ -396,7 +396,6 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
         back.hidden = true;
         for (const { button } of tierButtons) button.disabled = true;
         pointer = focused = undefined;
-        show();
         caption.textContent = '';
         let receipt;
         let rejection;
@@ -407,6 +406,8 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
         }
         if (lifetime.aborted) return;
         if (receipt?.tier === tierId) {
+          // LotView stops the preview on draw success, after the buttons have begun hiding.
+          show();
           view.dataset.drawState = 'revealing';
           caption.textContent = '您的命運會是···';
           try {
@@ -422,6 +423,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
           view.dataset.drawState = 'rejected';
           onRejected?.(button, lifetime);
         } else if (receipt || rejection?.kind === 'lobby-darkroom-uncertain') {
+          show();
           uncertain = true;
           view.dataset.drawState = 'uncertain';
           caption.textContent = '無法確認抽獎結果。';

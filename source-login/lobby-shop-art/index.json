@@ -35,6 +35,13 @@
     "width": 448,
     "height": 48
   },
+  "coinPrice": {
+    "file": "coin-price.png",
+    "x": 0,
+    "y": 0,
+    "width": 12,
+    "height": 12
+  },
   "outer": [
     {
       "key": "items",
@@ -2423,6 +2430,14 @@
         13
       ],
       "sourceFrame": 1
+    },
+    "coin-price.png": {
+      "source": "data/image/shop/coin_price.swf",
+      "sourceSha256": "7682dcc3065f58bba4b71e24738f21f387ac17ac5d29654a61f5aa107c9873e8",
+      "sha256": "27912b2139da8ccf79ee70f6a41a712b619b9a2c652434aa496a20ccef183c08",
+      "sourceFrame": 1,
+      "sourceBitmap": 1,
+      "sourceShape": 2
     }
   }
 }

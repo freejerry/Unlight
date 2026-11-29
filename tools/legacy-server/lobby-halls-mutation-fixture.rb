@@ -9,7 +9,9 @@ include Unlight
 account = Player.first(name: ARGV.fetch(1))
 abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
-active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2 }.fetch(mode)
+active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1 }.fetch(mode)
+coin_trade = mode == 'reorder-coin'
+starting_gems = coin_trade ? 2_000 : 1_000
 
 DB.transaction do
   avatar = Avatar.regist('館舍變更驗收', account.id, [2, 12, 26, 38], [21], account.server_type)
@@ -20,9 +22,10 @@ DB.transaction do
   avatar.init
   avatar.get_avatar_info_set
   binder_ids = [1, 22, 31, 1004]
+  binder_ids += [COIN_CARD_ID] * 10 + [COIN_CARD_ID + 3] if coin_trade
   binder_ids.each { |card_id| abort 'Original Binder grant failed' unless avatar.get_chara_card(card_id) }
   party_ids = [21]
-  if mode == 'extended'
+  if mode == 'extended' || coin_trade
     party_ids += [1, 31]
     party_ids.drop(1).each_with_index do |card_id, index|
       row = avatar.binder.card_inventories.find { |candidate| candidate.chara_card_id == card_id }
@@ -30,13 +33,17 @@ DB.transaction do
       binder_ids.delete(card_id)
     end
   end
+  if coin_trade
+    # Complete the original one-time weapon achievement before the purchase under test.
+    abort 'Original weapon primer grant failed' unless avatar.get_slot_card(SCT_WEAPON, 2)
+  end
 
   avatar.achievement_check
   notices = avatar.get_notice.split('|')
   avatar.clear_notice(notices.length, '') unless notices.empty?
   abort 'Unexpected fixture notices' unless avatar.get_notice.empty?
 
-  avatar.set_gems(1_000 - avatar.refresh.gems)
+  avatar.set_gems(starting_gems - avatar.refresh.gems)
   difference = active_tickets - avatar.tickets.size
   if difference.positive?
     difference.times { abort 'Original ticket grant failed' unless avatar.get_item(RARE_CARD_TICKET) }
@@ -49,11 +56,17 @@ DB.transaction do
   abort 'Unexpected initial party' unless decks[1].card_inventories.sort_by(&:position).map(&:chara_card_id) == party_ids
   abort 'Expected no attached slots in Deck 1' unless decks[1].chara_card_slot_inventories.empty?
   abort 'Expected an empty Deck 2' unless decks[2].card_inventories.empty?
-  abort 'Unexpected Gem balance' unless avatar.gems == 1_000
+  abort 'Unexpected Gem balance' unless avatar.gems == starting_gems
   abort 'Unexpected active ticket stock' unless avatar.tickets.size == active_tickets
   abort 'Expected a two-item purchase at 500 Gems each' unless Shop.buy_article(0, SHOP_ITEM, 1, 1_000, avatar.coins, 2).first == 0
   if mode == 'extended'
     abort 'Expected a two-card purchase at 100 Gems each' unless Shop.buy_article(0, SHOP_EVENT_CARD, 1, 1_000, avatar.coins, 2).first == 800
     abort 'Expected the 2,000 Gem card to exceed fixture funds' if Shop.buy_article(0, SHOP_EVENT_CARD, 3, 1_000, avatar.coins, 1).first
+  end
+  if coin_trade
+    cost = [10, 0, 0, 1, 0, 0]
+    coins = avatar.coins
+    abort 'Unexpected physical coin stock' unless cost.each_index.map { |index| coins.fetch(index, []).size } == cost
+    abort 'Unexpected mixed-currency weapon offer' unless Shop.buy_article(0, SHOP_WEAPON_CARD, 1, starting_gems, coins) == [1_000, cost]
   end
 end

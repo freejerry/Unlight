@@ -60,6 +60,10 @@
 .lobby-shop-button:not(:disabled, [aria-pressed=true]):is(:hover, :focus-visible, :active) .shop-state-up,
 .lobby-shop-button:not(:disabled, [aria-pressed=true]):active .shop-state-over { visibility: hidden; }
 
+/* Flash keeps the clicked weapon Buy graphic lit under the modal. */
+#lobby-shop[data-buy-quote-visual='over'] #lobby-shop-purchase > .shop-state-up { visibility: hidden; }
+#lobby-shop[data-buy-quote-visual='over'] #lobby-shop-purchase > .shop-state-over { visibility: visible; }
+
 #lobby-shop-title:focus { outline: none; }
 #lobby-shop-back { z-index: 4; }
 .lobby-shop-subtab-label { position: absolute; pointer-events: none; color: #fff; font-size: 10px; letter-spacing: 1px; }
@@ -162,10 +166,13 @@
 #lobby-shop-buy-gems-after[data-balance='insufficient'] { color: #f00; }
 #lobby-shop-buy-gems-after[data-balance='reduced'] { color: #ff0; }
 
-#lobby-shop-buy-confirm > span[id^='lobby-shop-buy-coins-'] {
+.lobby-shop-coin {
+  position: absolute;
   text-align: center;
-  font: 12px/14px 'Bradley Gratis', serif;
+  font: 10px/13px 'Unlight Deck Ming', serif;
 }
+.lobby-shop-coin[data-balance='insufficient'] { color: #f00; }
+.lobby-shop-coin[data-balance='reduced'] { color: #ff0; }
 
 #lobby-shop-buy-confirm > button {
   padding: 0 2px;

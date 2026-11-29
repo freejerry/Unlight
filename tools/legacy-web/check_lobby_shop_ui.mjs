@@ -86,17 +86,21 @@ const errors = [];
 const notices = [];
 let inventory = { status: 'ready', rows: [] };
 let eventInventory = { status: 'ready', rows: [{ cardId: 1, inventoryId: 61 }, { cardId: 2, inventoryId: 62 }] };
+let weaponInventory = { status: 'ready', rows: [] };
 let accept;
 let reject;
 let paintItems;
 let paintAvatar;
 let paintEventCards;
+let paintWeaponCards;
 const session = {
   initialData: { avatar: { gems: 1000 }, deckCollection: { binder: [{ cardId: 10001 }] } },
   readAvatarItems: () => inventory,
   readLobbyEventCards: () => eventInventory,
+  readLobbyWeaponCards: () => weaponInventory,
   subscribeAvatarItems: callback => { paintItems = callback; },
   subscribeLobbyEventCards: callback => { paintEventCards = callback; },
+  subscribeLobbyWeaponCards: callback => { paintWeaponCards = callback; },
   subscribeAvatar: callback => { paintAvatar = callback; },
   buyLobbyShopItem(offer, { signal }) {
     received.push({ ...offer });
@@ -107,6 +111,9 @@ const session = {
     });
   },
   buyLobbyShopEventCard(offer, options) {
+    return this.buyLobbyShopItem(offer, options);
+  },
+  buyLobbyShopWeaponCard(offer, options) {
     return this.buyLobbyShopItem(offer, options);
   },
 };
@@ -131,7 +138,7 @@ assert.equal(find('buy-confirm').hidden, false);
 assert.equal(find('chrome').inert, true);
 assert.equal(focus, find('buy-no'));
 assert.equal(find('buy-gems-before').textContent, '1000');
-assert.equal(find('buy-coins-before-0').textContent, 1);
+assert.equal(find('buy-coins-before-0').textContent, '1');
 assert.deepEqual(find('buy-quantity').children.map(node => node.value), ['1', '2']);
 click('buy-no');
 assert.equal(find('buy-confirm').hidden, true);
@@ -183,8 +190,7 @@ assert.equal(notices.length, 1);
 session.initialData.avatar.gems = 1000;
 paintAvatar(session.initialData.avatar);
 click('tab-cards');
-click('subtab-1');
-click('product-3-1');
+click('product-4-1');
 assert.equal(find('purchase').disabled, true);
 click('subtab-3');
 click('product-2-1');
@@ -235,14 +241,83 @@ assert.equal(errors[1].message, '所持GEM或硬幣不足');
 assert.equal(find('product-owned').textContent, '0');
 assert.equal(find('before-gems').textContent, '800');
 
+const iron = Array.from({ length: 10 }, (_, i) => ({ cardId: 10001, inventoryId: 301 + i }));
+const gold = { cardId: 10004, inventoryId: 311 };
+session.initialData.avatar.gems = 2000;
+session.initialData.deckCollection.binder = [...iron, gold];
+paintAvatar(session.initialData.avatar);
+click('subtab-1');
+click('product-3-1');
+assert.equal(find('product-name').textContent, '妖魔短劍');
+assert.equal(find('product-owned').textContent, '0');
+assert.equal(find('coins-before-0').textContent, '10');
+assert.equal(find('coins-after-0').textContent, '0');
+assert.equal(find('coins-after-0').dataset.balance, 'reduced');
+assert.equal(find('coins-before-3').textContent, '1');
+assert.equal(find('coins-after-3').textContent, '0');
+assert.equal(find('product-price'), undefined);
+assert.equal(find('purchase').disabled, false);
+const pointerClick = new Event('click');
+Object.defineProperty(pointerClick, 'detail', { value: 1 });
+find('purchase').dispatchEvent(pointerClick);
+assert.equal(find('chrome').inert, true);
+assert.equal(find('back').disabled, true);
+assert.equal(focus, find('buy-no'));
+assert.equal(find('').dataset.buyQuoteVisual, 'over');
+assert.deepEqual(find('buy-quantity').children.map(node => node.value), ['1']);
+assert.equal(find('buy-gems-before').textContent, '2000');
+assert.equal(find('buy-gems-after').textContent, '1000');
+assert.equal(find('buy-coins-before-0').textContent, '10');
+assert.equal(find('buy-coins-after-0').textContent, '0');
+assert.equal(find('buy-coins-after-0').dataset.balance, 'reduced');
+assert.equal(find('buy-coins-before-3').textContent, '1');
+assert.equal(find('buy-coins-after-3').textContent, '0');
+click('buy-no');
+assert.equal(received.length, 4);
+assert.equal(find('').dataset.buyQuoteVisual, '');
+click('purchase');
+assert.equal(find('').dataset.buyQuoteVisual, '');
+click('buy-yes');
+assert.deepEqual(received.at(-1), { cardId: 1, quantity: 1, unitPrice: 1000, coins: [10, 0, 0, 1, 0, 0] });
+assert.equal(find('coins-before-0').textContent, '10');
+assert.equal(find('product-owned').textContent, '0');
+weaponInventory = { status: 'ready', rows: [{ cardId: 1, inventoryId: 65 }] };
+session.initialData.deckCollection.binder = [];
+session.initialData.avatar.gems = 1000;
+paintWeaponCards(weaponInventory);
+paintAvatar(session.initialData.avatar);
+accept({ cardId: 1, quantity: 1, inventoryIds: [65], coinInventoryIds: [...iron, gold].map(row => row.inventoryId), gems: 1000 });
+await waitForUpdate();
+assert.equal(find('product-owned').textContent, '1');
+assert.equal(find('before-gems').textContent, '1000');
+assert.equal(find('coins-before-0').textContent, '0');
+assert.equal(find('coins-after-0').textContent, '-10');
+assert.equal(find('coins-after-0').dataset.balance, 'insufficient');
+assert.equal(notices.length, 1);
+
+click('purchase');
+assert.deepEqual(find('buy-quantity').children.map(node => node.value), ['1']);
+assert.equal(find('buy-gems-after').textContent, '0');
+assert.equal(find('buy-coins-after-0').textContent, '-10');
+assert.equal(find('buy-coins-after-3').textContent, '-1');
+assert.equal(find('buy-coins-after-3').dataset.balance, 'insufficient');
+click('buy-yes');
+reject({ kind: 'lobby-shop-rejected', code: 20 });
+await waitForUpdate();
+assert.equal(errors[2].message, '所持GEM或硬幣不足');
+assert.equal(find('product-owned').textContent, '1');
+assert.equal(find('before-gems').textContent, '1000');
+
 assert.deepEqual([...module.namespace.shopBuyQuantities(7500, 500)], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15]);
 assert.equal(module.namespace.shopBuyQuantities(100000, 500).at(-1), 100);
+assert.deepEqual([...module.namespace.shopBuyQuantities(9000, 1000, [35, 0, 0, 2], [10, 0, 0, 1])], [1, 2]);
+assert.deepEqual([...module.namespace.shopBuyQuantities(1000, 0, [44, 0, 0, 8], [10, 0, 0, 1])], [1, 2, 3, 4]);
 click('purchase');
 click('buy-yes');
 route.abort();
 await waitForUpdate();
 assert.equal(host.children.length, 0);
-assert.equal(errors.length, 2);
+assert.equal(errors.length, 3);
 assert.equal(notices.length, 1);
 assert.equal(notices[0].signal.aborted, true);
-console.log('Shop ordinary items and Event Cards share quantity, verified settlement, rejection and teardown.');
+console.log('Shop Items, Event Cards, and mixed-price Weapons share verified settlement, rejection and teardown.');

@@ -88,12 +88,15 @@ def await_held_reply(page):
     page.wait_for_function("() => typeof window.qaQuestWire.lobbyHold?.resume === 'function'", timeout=5000)
 
 
-def deliver_reply(page):
-    page.evaluate("""() => {
+def deliver_reply(page, next_response=None):
+    page.evaluate("""next => {
       const {resume} = window.qaQuestWire.lobbyHold;
-      window.qaQuestWire.lobbyHold = null;
+      if (next) {
+        const [request, reply, bodyLength] = next;
+        window.qaQuestWire.lobbyHold = {request, reply, bodyLength, after: null, key: null, resume: null};
+      } else window.qaQuestWire.lobbyHold = null;
       resume();
-    }""")
+    }""", next_response)
 
 
 def open_hall(stage, name, view_id):
@@ -126,10 +129,10 @@ def added_items(before, after, item_id, amount):
     return rows
 
 
-def added_event_cards(before, after, event_id, amount):
+def added_slot_cards(before, after, slot_kind, card_id, amount):
     rows = [row for row in after["slots"] if row not in before["slots"]]
     assert len(rows) == amount, rows
-    assert all(deck == "Binder" and (kind, card, deck_pos, card_pos) == (2, event_id, 0, 0)
+    assert all(deck == "Binder" and (kind, card, deck_pos, card_pos) == (slot_kind, card_id, 0, 0)
                for deck, _, kind, card, deck_pos, card_pos in rows), rows
     return rows
 
@@ -246,7 +249,7 @@ def check_shop_event(page, stage, args, read):
     expect(owned).to_have_text(str(count + 2))
     expect(stage.locator("#login-alert")).to_be_hidden()
     bought = read()
-    grants = added_event_cards(before, bought, 1, 2)
+    grants = added_slot_cards(before, bought, 2, 1, 2)
     assert bought == dict(before, slots=before["slots"] + grants, currency=[(800, before["currency"][0][1])]), bought
     success = wire_since(page, bought_at)
     assert success == {"sent": [packet(19, "i", 0), packet(21, "iiii", 0, 3, 1, 2)],
@@ -269,6 +272,78 @@ def check_shop_event(page, stage, args, read):
     return {"purchased": success, "insufficient": rejected, "purchasedInventory": [row[1] for row in grants]}
 
 
+def check_shop_coin(page, stage, args, read):
+    before = read()
+    coin_rows = [row for row in before["cards"] if row[0] == "Binder" and row[2] in (10001, 10004)]
+    assert [row[2] for row in coin_rows] == [10001] * 10 + [10004], coin_rows
+    source_coin_order = [row[1] for coin_id in (10001, 10004) for row in reversed(coin_rows) if row[2] == coin_id]
+    coin_csv = ",".join(map(str, source_coin_order)).encode("ascii")
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    shop.locator("#lobby-shop-tab-cards").click()
+    shop.locator("#lobby-shop-subtab-1").click()
+    shop.locator("#lobby-shop-product-3-1").click()
+    buy = shop.locator("#lobby-shop-purchase")
+    confirm = shop.locator("#lobby-shop-buy-confirm")
+    yes = confirm.locator("#lobby-shop-buy-yes")
+    quantity = confirm.locator("#lobby-shop-buy-quantity")
+    balance = shop.locator("#lobby-shop-before-gems")
+    owned = shop.locator("#lobby-shop-product-owned")
+    expect(owned).to_have_text("0")
+    expect(shop.locator("#lobby-shop-product-price")).to_have_count(0)
+
+    def check_quote(gems_before, gems_after, coin_counts):
+        expect(quantity.locator("option")).to_have_text(["1"])
+        expect(confirm.locator("#lobby-shop-buy-gems-before")).to_have_text(str(gems_before))
+        expect(confirm.locator("#lobby-shop-buy-gems-after")).to_have_text(str(gems_after))
+        for index, count_before, count_after in coin_counts:
+            expect(confirm.locator(f"#lobby-shop-buy-coins-before-{index}")).to_have_text(str(count_before))
+            projected = confirm.locator(f"#lobby-shop-buy-coins-after-{index}")
+            expect(projected).to_have_text(str(count_after))
+            expect(projected).to_have_attribute("data-balance", "insufficient" if count_after < 0 else "reduced")
+
+    buy.click()
+    expect(confirm.locator("#lobby-shop-buy-name")).to_have_text("妖魔短劍")
+    expect(shop).to_have_attribute("data-buy-quote-visual", "over")
+    expect(buy.locator(".shop-state-over")).to_be_visible()
+    check_quote(2000, 1000, ((0, 10, 0), (3, 1, 0)))
+    capture(stage, args.screens, "22-native-shop-coin-confirm.png", animations="allow")
+
+    bought_at = wire(page)
+    hold_reply(page, 21, 25, 6)
+    yes.click()
+    await_held_reply(page)
+    expect(shop).to_have_attribute("data-purchase-state", "pending")
+    expect(shop.locator("#lobby-shop-back")).to_be_disabled()
+    expect(balance).to_have_text("2000")
+    deliver_reply(page)
+    expect(shop).to_have_attribute("data-purchase-state", "idle", timeout=TIMEOUT)
+    expect(balance).to_have_text("1000")
+    expect(owned).to_have_text("1")
+    expect(stage.locator("#login-alert")).to_be_hidden()
+    bought = read()
+    (weapon,) = added_slot_cards(before, bought, 0, 1, 1)
+    expected_cards = [row for row in before["cards"] if row not in coin_rows]
+    assert bought == dict(before, cards=expected_cards, slots=before["slots"] + [weapon], currency=[(1000, 1)]), bought
+    success = wire_since(page, bought_at)
+    wire_command = packet(21, "iiii", 0, 1, 1, 1)
+    coin_receipt = packet(29, f"I{len(coin_csv)}s", len(coin_csv), coin_csv)
+    assert success == {"sent": [packet(19, "i", 0), wire_command],
+                       "replies": [[32, None], packet(30, "iii", weapon[1], 0, 1), coin_receipt, packet(25, "i", 1000)]}, success
+    capture(stage, args.screens, "23-native-shop-coin-purchased.png", animations="allow")
+
+    rejected_at = wire(page)
+    buy.click()
+    check_quote(1000, 0, ((0, 0, -10), (3, 0, -1)))
+    capture(stage, args.screens, "24-native-shop-coin-deficit-confirm.png", animations="allow")
+    yes.click()
+    check_alert(stage, "lobby-shop-purchase-error", "警告", "所持GEM或硬幣不足", args.screens, "25-native-shop-coin-insufficient.png")
+    rejected = wire_since(page, rejected_at)
+    assert rejected == {"sent": [packet(19, "i", 0), wire_command], "replies": [[32, None], packet(34, "i", 20)]}, rejected
+    assert read() == bought
+    close_hall(stage, "shop", shop)
+    return {"purchased": success, "insufficient": rejected, "purchasedInventory": weapon[1], "coinsSpent": source_coin_order}
+
+
 def draw_darkroom_tier(page, stage, args, read, darkroom, tier, tier_id, cost, choices, caption, images):
     before = read()
     tickets = active_ticket_ids(before)
@@ -278,6 +353,8 @@ def draw_darkroom_tier(page, stage, args, read, darkroom, tier, tier_id, cost, c
     result = darkroom.locator("#lobby-darkroom-draw")
     expect(button).to_have_attribute("data-ticket-cost", str(cost))
     expect(ticket_count).to_have_text(str(len(tickets)))
+    button.hover()
+    expect(darkroom).to_have_attribute("data-preview", tier)
 
     draw_at = wire(page)
     hold_reply(page, 30, 39, 20)
@@ -292,7 +369,11 @@ def draw_darkroom_tier(page, stage, args, read, darkroom, tier, tier_id, cost, c
     # Match the Flash capture with the pointer off the draw buttons.
     origin = stage.bounding_box()
     page.mouse.move(origin["x"] + 570, origin["y"] + 319)
+    expect(darkroom).to_have_attribute("data-preview", tier)
+    if tier == "bronze":
+        capture(stage, args.screens, "22-native-darkroom-bronze-preview-awaiting.png", animations="allow")
     deliver_reply(page)
+    expect(darkroom).to_have_attribute("data-preview", "")
 
     if not args.reduced_motion:
         cards = result.locator(".lobby-darkroom-draw-card")
@@ -325,7 +406,7 @@ def draw_darkroom_tier(page, stage, args, read, darkroom, tier, tier_id, cost, c
         grant_replies = [packet(27, "ii", inventory, article) for inventory in inventory_ids]
     else:
         assert kind == 2, choices[0]
-        grants = added_event_cards(before, drawn, article, count)
+        grants = added_slot_cards(before, drawn, 2, article, count)
         expected["slots"] = before["slots"] + grants
         inventory_ids = [row[1] for row in grants]
         grant_replies = [packet(30, "iii", inventory, 2, article) for inventory in inventory_ids]
@@ -401,25 +482,32 @@ def drag(page, stage, card, x, y):
     page.mouse.up()
 
 
-def save_deck_edit(page, stage, deck, command, visible_card):
+def save_deck_edit(page, stage, deck, commands, visible_card, *, on_held=None):
     checkpoint = wire(page)
     back = deck.locator("#lobby-deck-back")
-    hold_reply(page, 5, 67, 2)
+    gate = (5, 67, 2)
+    hold_reply(page, *gate)
     back.click()
-    await_held_reply(page)
-    expect(stage).to_have_attribute("data-screen", "deck")
-    expect(deck).to_have_attribute("data-edit-state", "moving")
-    expect(back).to_be_disabled()
-    expect(visible_card).to_be_visible()
-    assert wire_since(page, checkpoint) == {"sent": [command], "replies": []}
-    deliver_reply(page)
+    for index in range(len(commands)):
+        await_held_reply(page)
+        expect(stage).to_have_attribute("data-screen", "deck")
+        expect(deck).to_have_attribute("data-edit-state", "moving")
+        expect(back).to_be_disabled()
+        expect(visible_card).to_be_visible()
+        pending = wire_since(page, checkpoint)
+        assert pending == {"sent": commands[:index + 1], "replies": [packet(67)] * index}, pending
+        if on_held:
+            on_held()
+        deliver_reply(page, gate if index + 1 < len(commands) else None)
     screen(stage, "lobby")
     expect(stage.locator("#lobby-deck-open")).to_be_focused(timeout=TIMEOUT)
     trace = wire_since(page, checkpoint, keep_alive=True)
-    for name, mutation, fence in (("sent", command, packet(3)), ("replies", packet(67), packet(35))):
+    for name, mutations, fence in (("sent", commands, packet(3)), ("replies", [packet(67)] * len(commands), packet(35))):
         rows = trace[name]
-        assert [row for row in rows if row != fence] == [mutation], trace
-        assert fence in rows[rows.index(mutation) + 1:], trace
+        positions = [index for index, row in enumerate(rows) if row != fence]
+        assert [rows[index] for index in positions] == mutations, trace
+        for start, end in zip(positions, positions[1:] + [len(rows)], strict=True):
+            assert fence in rows[start + 1:end], trace
     return trace
 
 
@@ -447,7 +535,7 @@ def check_deck(page, stage, args, read):
     assert wire_since(page, no_write_at)["sent"] == [] and read() == before
     capture(stage, args.screens, "07-native-deck-binder-draft.png", animations="allow")
 
-    success = save_deck_edit(page, stage, deck, packet(5, "iii", candidate, 1, 1), party_card)
+    success = save_deck_edit(page, stage, deck, [packet(5, "iii", candidate, 1, 1)], party_card)
     placed = read()
     assert set(placed["cards"]) == (set(before["cards"]) - {("Binder", candidate, 1, 0)}
                                     | {("Deck 1", candidate, 1, 1)}), placed
@@ -490,7 +578,7 @@ def check_deck_remove(page, stage, args, read):
     assert wire_since(page, draft_at)["sent"] == [] and read() == before
     capture(stage, args.screens, "20-native-deck-remove-draft.png", animations="allow")
 
-    trace = save_deck_edit(page, stage, deck, packet(5, "iii", candidate, 0, 0), binder_card)
+    trace = save_deck_edit(page, stage, deck, [packet(5, "iii", candidate, 0, 0)], binder_card)
     saved = read()
     expected_cards = set(before["cards"]) - {removed, follower} | {("Binder", candidate, 1, 0), ("Deck 1", survivor, 31, 1)}
     assert set(saved["cards"]) == expected_cards and saved == dict(before, cards=saved["cards"]), saved
@@ -506,6 +594,52 @@ def check_deck_remove(page, stage, args, read):
     return {"removal": trace, "removedInventory": candidate, "compactedInventory": survivor}
 
 
+def check_deck_reorder(page, stage, args, read):
+    before = read()
+    roster = sorted((row for row in before["cards"] if row[0] == "Deck 1"), key=lambda row: row[3])
+    assert [(row[2], row[3]) for row in roster] == [(21, 0), (1, 1), (31, 2)]
+    assert all(deck_name != "Deck 1" for deck_name, *_ in before["slots"])
+    first, middle, last = [row[1] for row in roster]
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    expect(deck).to_have_attribute("data-deck-index", "1")
+    party = deck.locator("#lobby-deck-party")
+    physical = [party.locator(f'[data-inventory-id="{inventory}"]') for inventory in (first, middle, last)]
+
+    def check_positions(positions):
+        for card, position in zip(physical, positions, strict=True):
+            expect(card).to_have_attribute("data-deck-position", str(position))
+
+    check_positions((0, 1, 2))
+    placed_at = wire(page)
+    drag(page, stage, physical[0], 410, 535)
+    check_positions((0, 1, 2))
+    expect(deck).not_to_have_attribute("data-edit-state", "draft")
+    assert wire_since(page, placed_at)["sent"] == [] and read() == before
+
+    drag(page, stage, physical[0], 360, 540)
+    expect(deck).to_have_attribute("data-edit-state", "draft")
+    check_positions((2, 1, 0))
+    for card in (physical[0], physical[2]):
+        expect(card).to_have_css("transform", "none")
+    assert wire_since(page, placed_at)["sent"] == [] and read() == before
+    capture(stage, args.screens, "26-native-deck-reorder-draft.png", animations="allow")
+
+    commands = [packet(5, "iii", first, 1, 2), packet(5, "iii", last, 1, 0)]
+    held_states = []
+    trace = save_deck_edit(page, stage, deck, commands, physical[0], on_held=lambda: held_states.append(read()))
+    held_positions = [{row[1]: row[3] for row in snapshot["cards"] if row[0] == "Deck 1"} for snapshot in held_states]
+    assert held_positions == [{first: 2, middle: 1, last: 2}, {first: 2, middle: 1, last: 0}], held_positions
+    saved = read()
+    expected_cards = set(before["cards"]) - {roster[0], roster[2]} | {("Deck 1", first, 21, 2), ("Deck 1", last, 31, 0)}
+    assert set(saved["cards"]) == expected_cards and saved == held_states[1] == dict(before, cards=saved["cards"]), saved
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    check_positions((2, 1, 0))
+    capture(stage, args.screens, "27-native-deck-reorder-saved.png", animations="allow")
+    close_hall(stage, "deck", deck)
+    return {"reorder": trace, "partyBefore": [first, middle, last], "partyAfter": [last, middle, first],
+            "rubyPositionsWhileWaiting": held_positions}
+
+
 def check_mutations(page, args):
     ((player_id, flags),) = player(args.database, args.user)
     (profile,) = avatar(args.database, player_id)
@@ -514,7 +648,8 @@ def check_mutations(page, args):
         return snapshot(args, profile[0], player_id)
 
     seeded = read()
-    assert seeded["currency"] == [(1000, 1)] and not seeded["draws"], "Use a fresh mutation fixture"
+    starting_gems = 2000 if args.case in ("reorder-coin", "deck-reorder", "shop-coin") else 1000
+    assert seeded["currency"] == [(starting_gems, 1)] and not seeded["draws"], "Use a fresh mutation fixture"
     assert not any(state == 1 for _, state in seeded["payments"]), "Use a fixture without an undelivered payment"
     origin = f"http://127.0.0.1:{args.port}"
     observe_mutations(page, origin)
@@ -526,11 +661,12 @@ def check_mutations(page, args):
     suites = {
         "shop": check_shop, "darkroom": check_darkroom, "deck": check_deck,
         "shop-event": check_shop_event, "darkroom-tiers": check_darkroom_tiers, "darkroom-short": check_darkroom_short,
-        "deck-remove": check_deck_remove,
+        "deck-remove": check_deck_remove, "deck-reorder": check_deck_reorder, "shop-coin": check_shop_coin,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
         "extended": ("shop-event", "darkroom-tiers", "deck-remove"),
+        "reorder-coin": ("deck-reorder", "shop-coin", "darkroom"),
     }
     cases = groups.get(args.case, (args.case,))
     evidence = {name: suites[name](page, stage, args, read) for name in cases}
@@ -550,8 +686,9 @@ def main():
     parser.add_argument("--database", type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--case", choices=("all", "commerce", "shop", "darkroom", "deck", "extended",
-                                          "shop-event", "darkroom-tiers", "darkroom-short", "deck-remove"), default="all",
-                        help="Match the Ruby seed mode to the classic, extended, or short cases.")
+                                          "shop-event", "darkroom-tiers", "darkroom-short", "deck-remove",
+                                          "reorder-coin", "shop-coin", "deck-reorder"), default="all",
+                        help="Use the matching classic, extended, short, or reorder-coin seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)
     parser.add_argument("--reduced-motion", action="store_true")

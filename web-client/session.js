@@ -119,8 +119,11 @@ const LOBBY_SELECTABLE_OPTIONS_MAX_BYTES = 4096;
 const LOBBY_AP_ITEM_IDS = new Set([1, 2, 3]); // Original basis potions, effects 0–2.
 const LOBBY_NORMAL_SHOP = 0;
 const LOBBY_SHOP_EVENT_CARD = 2;
+const LOBBY_SHOP_WEAPON_CARD = 3;
 const LOBBY_EVENT_SLOT = 2;
-const LOBBY_EVENT_SHOP_REQUEST_KIND = 3;
+const LOBBY_WEAPON_SLOT = 0;
+const LOBBY_SHOP_COIN_CARDS = [10001, 10002, 10003, 10004, 10005, 10011];
+const LOBBY_SHOP_NO_COINS = LOBBY_SHOP_COIN_CARDS.map(() => 0);
 const LOBBY_LOT_TICKET_COSTS = [1, 3, 5];
 const LOBBY_LOT_TICKET = 9;
 const LOBBY_SHOP_REJECTION = 20;
@@ -609,12 +612,25 @@ function readLobbyShopOffer(reply, articleKind, articleId) {
     if (fields.some(value => !/^-?\d{1,10}$/.test(value))) throw new SessionError('protocol');
     const [kind, id, unitPrice, ...coins] = fields.map(Number);
     if (kind !== articleKind || id !== articleId) continue;
-    if (offer || unitPrice <= 0 || unitPrice > 0x7fffffff || coins.some(value => value !== 0)) {
+    if (offer || unitPrice < 0 || unitPrice > 0x7fffffff || coins.some(value => value < 0 || value > 0x7fffffff)) {
       throw new SessionError('lobby-shop-unavailable');
     }
-    offer = { unitPrice };
+    offer = { unitPrice, coins };
   }
   return offer;
+}
+
+function readLobbyCoinConsumption(reply) {
+  const csv = reply.string(128 * 1024, true);
+  reply.done();
+  if (csv === '') return [];
+  const fields = csv.split(',');
+  if (fields.some(value => !/^[1-9]\d{0,9}$/.test(value) || Number(value) > 0x7fffffff)) {
+    throw new SessionError('protocol');
+  }
+  const inventoryIds = fields.map(Number);
+  if (new Set(inventoryIds).size !== inventoryIds.length) throw new SessionError('protocol');
+  return inventoryIds;
 }
 
 function readLobbyLotResult(reply) {
@@ -630,6 +646,16 @@ function readLobbyLotResult(reply) {
 }
 
 function observeLobbyAvatar(reply, publish) {
+  if (reply.command === LOBBY_COIN_CONSUMED_REPLY) {
+    let inventoryIds;
+    try {
+      inventoryIds = readLobbyCoinConsumption(reply);
+    } catch {
+      // A malformed coin reply must never confirm a waiting purchase.
+    }
+    publish(undefined, reply.command, undefined, { kind: 'coin-consumed', inventoryIds });
+    return true;
+  }
   let patch;
   let marker;
   let event;
@@ -980,6 +1006,22 @@ export function deckRemovalBlock(deck, inventoryId, slots, catalog) {
   return player < monster ? null : 'last-character';
 }
 
+export function deckSwapBlock(deck, inventoryId, targetInventoryId, slots, catalog) {
+  if (!deck || deck.status !== 0 || deck.cards.length !== CHARACTER_DECK_SIZE
+      || deck.cards.some((row, index) => row.position !== index) || inventoryId === targetInventoryId) return 'unavailable';
+  const source = deck.cards.find(row => row.inventoryId === inventoryId);
+  const target = deck.cards.find(row => row.inventoryId === targetInventoryId);
+  if (!source || !target) return 'unavailable';
+  const sourceKind = catalog.get(source.cardId)?.kind;
+  const targetKind = catalog.get(target.cardId)?.kind;
+  if (!DECK_CHARACTER_KINDS.has(sourceKind) || !DECK_CHARACTER_KINDS.has(targetKind)) return 'unavailable';
+  if ((target.position === 0 && !DECK_LEAD_KINDS.has(sourceKind))
+      || (source.position === 0 && !DECK_LEAD_KINDS.has(targetKind))) return 'monster-first';
+  if (!Array.isArray(slots) || slots.some(slot => slot.deckIndex === deck.index
+      && (slot.deckPosition === source.position || slot.deckPosition === target.position))) return 'slots';
+  return null;
+}
+
 async function readDeckCharacterCatalog(ids, signal) {
   const params = new URLSearchParams({ ids: [...ids].join(',') });
   try {
@@ -999,12 +1041,6 @@ async function readDeckCharacterCatalog(ids, signal) {
     signal.throwIfAborted();
     return null;
   }
-}
-
-async function verifyDeckAppend(cardId, previousCards, signal) {
-  const ids = new Set([cardId, ...previousCards.map((card) => card.cardId)]);
-  const known = await readDeckCharacterCatalog(ids, signal);
-  return known && canAppendDeckCharacter(known.get(cardId), previousCards.map((card) => known.get(card.cardId))) ? known : null;
 }
 
 // CharaCardDeck#current_cost applies +5 per seven points below the highest base cost, up to +10.
@@ -1037,6 +1073,13 @@ export function deckWithoutCharacter(deck, inventoryId, catalog) {
   const remaining = deck.cards.filter(row => row.inventoryId !== inventoryId)
     .map((row, position) => row.position === position ? row : Object.freeze({ ...row, position }));
   return deckWithCards(deck, remaining, catalog);
+}
+
+export function deckWithSwappedCharacters(deck, position, targetPosition) {
+  const cards = [...deck.cards];
+  cards[position] = Object.freeze({ ...deck.cards[targetPosition], position });
+  cards[targetPosition] = Object.freeze({ ...deck.cards[position], position: targetPosition });
+  return Object.freeze({ ...deck, cards: Object.freeze(cards) });
 }
 
 async function readQuestVanguardReward(deck, signal) {
@@ -4084,10 +4127,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let lobbyItemUse;
   let lobbyCommerce;
   let lobbyCommerceUncertain = false;
+  const consumedLobbyCoins = new Set();
   initialData.slotInventory ??= null;
   const lobbySlots = new Map((initialData.slotInventory ?? []).map(row => [row.inventoryId, row]));
-  const lobbyEventCardSubscriptions = new Set();
-  let lobbyEventCardSnapshot = eventCardSnapshot();
+  const lobbySlotSubscriptions = new Map([[LOBBY_WEAPON_SLOT, new Set()], [LOBBY_EVENT_SLOT, new Set()]]);
+  const lobbySlotSnapshots = new Map([...lobbySlotSubscriptions.keys()].map(kind => [kind, slotCardSnapshot(kind)]));
   const avatarPartSubscriptions = new Set();
   const removedAvatarParts = new Set();
   let avatarParts = new Map((avatarPartInventory?.rows ?? []).map(part => [part.inventoryId, part]));
@@ -4127,24 +4171,34 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     publishAvatarItems();
   }
 
-  function eventCardSnapshot() {
-    const rows = Object.freeze([...lobbySlots.values()].filter(row => row.kind === LOBBY_EVENT_SLOT));
+  function slotCardSnapshot(kind) {
+    const rows = Object.freeze([...lobbySlots.values()].filter(row => row.kind === kind));
     const status = initialData?.slotInventory ? 'ready' : rows.length ? 'partial' : 'unknown';
     return Object.freeze({ status, rows });
   }
 
-  function publishLobbyEventCards() {
-    lobbyEventCardSnapshot = eventCardSnapshot();
-    for (const subscription of [...lobbyEventCardSubscriptions]) {
-      if (lobbyEventCardSubscriptions.has(subscription)) notifyLobbyListener(subscription.listener, lobbyEventCardSnapshot);
+  function publishLobbySlotCards(kind) {
+    const subscriptions = lobbySlotSubscriptions.get(kind);
+    if (!subscriptions) return;
+    const snapshot = slotCardSnapshot(kind);
+    lobbySlotSnapshots.set(kind, snapshot);
+    for (const subscription of [...subscriptions]) {
+      if (subscriptions.has(subscription)) notifyLobbyListener(subscription.listener, snapshot);
     }
+  }
+
+  function subscribeLobbySlotCards(kind, listener, signal) {
+    if (!initialData || signal?.aborted || typeof listener !== 'function') return () => {};
+    const unsubscribe = subscribeSessionValue(lobbySlotSubscriptions.get(kind), listener, signal);
+    notifyLobbyListener(listener, lobbySlotSnapshots.get(kind));
+    return unsubscribe;
   }
 
   function replaceLobbySlotInventory(rows) {
     lobbySlots.clear();
     for (const row of rows ?? []) lobbySlots.set(row.inventoryId, row);
     if (initialData) initialData.slotInventory = rows ?? null;
-    publishLobbyEventCards();
+    for (const kind of lobbySlotSubscriptions.keys()) publishLobbySlotCards(kind);
   }
 
   function rememberLobbySlotGrant({ inventoryId, cardId, slotKind: kind }) {
@@ -4157,7 +4211,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       inventoryId, cardId, kind, deckIndex: 0, deckPosition: 0, cardPosition: 0,
     }));
     if (initialData.slotInventory) initialData.slotInventory = Object.freeze([...lobbySlots.values()]);
-    if (kind === LOBBY_EVENT_SLOT) publishLobbyEventCards();
+    publishLobbySlotCards(kind);
     return true;
   }
 
@@ -4461,6 +4515,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   }
 
   function recordLobbyEvent(event) {
+    if (event.kind === 'coin-consumed') {
+      if (initialData?.avatar) recordLobbyCoinConsumption(event.inventoryIds);
+      return;
+    }
     if (initialData?.avatar && lobbyCommerce?.dispatched) receiveLobbyCommerceGrant(lobbyCommerce, event);
     if (event.kind.startsWith('part-')) {
       recordAvatarPartEvent(event);
@@ -4507,7 +4565,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     } else if (event.kind === 'card') {
       const { inventoryId, cardId } = event;
       const { deckCollection, deckChoices, selectedDeck } = initialData;
-      if (confirmedQuestAwards.has(inventoryId) || deckCollection?.binder.some((card) => card.inventoryId === inventoryId)
+      if (confirmedQuestAwards.has(inventoryId) || consumedLobbyCoins.has(inventoryId)
+        || deckCollection?.binder.some((card) => card.inventoryId === inventoryId)
         || deckCollection?.deck.cards.some((card) => card.inventoryId === inventoryId)
         || selectedDeck?.cards.some((card) => card.inventoryId === inventoryId)
         || deckChoices?.some(({ cards }) => cards.some((card) => card.inventoryId === inventoryId))) return;
@@ -4575,11 +4634,46 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
+  function removeLobbyCoins(inventoryIds) {
+    const counts = LOBBY_SHOP_COIN_CARDS.map(() => 0);
+    if (inventoryIds.length === 0) return counts;
+    const deckCollection = initialData.deckCollection;
+    if (!deckCollection) return null;
+    const ids = new Set(inventoryIds);
+    const binder = [];
+    for (const row of deckCollection.binder) {
+      if (!ids.delete(row.inventoryId)) {
+        binder.push(row);
+        continue;
+      }
+      const index = LOBBY_SHOP_COIN_CARDS.indexOf(row.cardId);
+      if (index < 0) return null;
+      counts[index] += 1;
+    }
+    if (ids.size) return null;
+    initialData.deckCollection = Object.freeze({ ...deckCollection, binder: Object.freeze(binder) });
+    for (const inventoryId of inventoryIds) consumedLobbyCoins.add(inventoryId);
+    publishAvatar();
+    return counts;
+  }
+
+  function recordLobbyCoinConsumption(inventoryIds) {
+    const counts = inventoryIds && removeLobbyCoins(inventoryIds);
+    const operation = lobbyCommerce;
+    if (!operation?.shop || !operation.dispatched) return;
+    if (!counts || operation.coinReceipt || operation.inventoryIds.length !== operation.quantity
+      || counts.some((count, index) => count !== operation.coinCost[index])) {
+      operation.fail(new SessionError('protocol'));
+      return;
+    }
+    operation.coinReceipt = Object.freeze(inventoryIds);
+  }
+
   function receiveLobbyCommerceGrant(operation, event) {
     if (operation.shop) {
       const { inventoryId } = event;
-      const slot = operation.articleKind === LOBBY_SHOP_EVENT_CARD;
-      const matches = slot ? event.kind === 'slot-card' && event.slotKind === LOBBY_EVENT_SLOT && event.cardId === operation.articleId
+      const slot = operation.slotKind !== null;
+      const matches = slot ? event.kind === 'slot-card' && event.slotKind === operation.slotKind && event.cardId === operation.articleId
         : event.kind === 'item' && event.itemId === operation.articleId;
       if (matches) {
         const known = slot ? lobbySlots.has(inventoryId) : avatarItems.has(inventoryId) || removedAvatarItems.has(inventoryId);
@@ -4588,8 +4682,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       } else if (event.kind === 'gems' && operation.coinReceipt) {
         if (operation.invalid || operation.inventoryIds.length !== operation.quantity
             || operation.expectedGems !== event.gems) operation.fail(new SessionError('protocol'));
-        else operation.confirm(Object.freeze({ [slot ? 'cardId' : 'itemId']: operation.articleId, quantity: operation.quantity,
-          inventoryIds: Object.freeze(operation.inventoryIds.slice()), gems: event.gems }));
+        else {
+          const receipt = { [slot ? 'cardId' : 'itemId']: operation.articleId, quantity: operation.quantity,
+            inventoryIds: Object.freeze(operation.inventoryIds.slice()), gems: event.gems };
+          if (operation.slotKind === LOBBY_WEAPON_SLOT) receipt.coinInventoryIds = operation.coinReceipt;
+          operation.confirm(Object.freeze(receipt));
+        }
       }
       return;
     }
@@ -4619,7 +4717,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   async function sendLobbyCommerce(socket, requestSignal, operation, command, fields) {
     const errorCode = operation.shop ? LOBBY_SHOP_REJECTION : LOBBY_LOT_REJECTION;
-    const terminal = operation.shop ? LOBBY_COIN_CONSUMED_REPLY : LOBBY_DRAW_LOT_REPLY;
+    const replies = operation.shop ? [LOBBY_ERROR_REPLY] : [LOBBY_ERROR_REPLY, LOBBY_DRAW_LOT_REPLY];
     const result = new Promise((resolve, reject) => {
       operation.confirm = (receipt) => {
         if (operation.received) operation.invalid = true;
@@ -4631,7 +4729,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         reject(error);
       };
     });
-    const unsubscribe = socket.observe([LOBBY_ERROR_REPLY, terminal], (reply) => {
+    const unsubscribe = socket.observe(replies, (reply) => {
       try {
         if (reply.command === LOBBY_ERROR_REPLY) {
           const code = reply.int();
@@ -4640,15 +4738,6 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             throw new SessionError('protocol');
           }
           operation.confirm({ errorCode: code });
-          return;
-        }
-        if (operation.shop) {
-          const coins = reply.string(0, true);
-          reply.done();
-          if (coins !== '' || operation.coinReceipt || operation.inventoryIds.length !== operation.quantity) {
-            throw new SessionError('protocol');
-          }
-          operation.coinReceipt = true;
           return;
         }
         const [award, ...decoys] = readLobbyLotResult(reply);
@@ -4701,22 +4790,35 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
-  async function buyLobbyShopArticle(articleKind, articleId, quantity, unitPrice, signal) {
-    if (![articleId, quantity, unitPrice].every(value => Number.isSafeInteger(value) && value > 0 && value <= 0x7fffffff)
-        || unitPrice * quantity > 0x7fffffff) throw new SessionError('lobby-shop-unavailable');
-    const operation = { shop: true, articleKind, articleId, quantity, inventoryIds: [] };
+  async function buyLobbyShopArticle(articleKind, articleId, quantity, unitPrice, coins, signal) {
+    const isWeapon = articleKind === LOBBY_SHOP_WEAPON_CARD;
+    if (![articleId, quantity].every(value => Number.isSafeInteger(value) && value > 0 && value <= 0x7fffffff)
+        || !Number.isSafeInteger(unitPrice) || unitPrice < (isWeapon ? 0 : 1) || unitPrice * quantity > 0x7fffffff
+        || !Array.isArray(coins) || coins.length !== LOBBY_SHOP_COIN_CARDS.length
+        || Array.from(coins).some(count => !Number.isSafeInteger(count) || count < 0 || count * quantity > 0x7fffffff)
+        || (isWeapon && (!coins.some(count => count > 0) || !initialData?.deckCollection))) {
+      throw new SessionError('lobby-shop-unavailable');
+    }
+    const expectedCoins = coins.slice();
+    let slotKind = null;
+    if (isWeapon) slotKind = LOBBY_WEAPON_SLOT;
+    else if (articleKind === LOBBY_SHOP_EVENT_CARD) slotKind = LOBBY_EVENT_SLOT;
+    const operation = { shop: true, slotKind, articleId, quantity, inventoryIds: [],
+      coinCost: expectedCoins.map(count => count * quantity) };
     return runLobbyCommerce('shop', signal, operation, async (socket, requestSignal) => {
       const reply = await socket.ask(LOBBY_SHOP_OFFERS_REQUEST, [LOBBY_NORMAL_SHOP], [LOBBY_SHOP_OFFERS_REPLY],
         { signal: requestSignal, allowOther: true });
       if (signal?.aborted) throw new SessionError('cancelled');
-      if (readLobbyShopOffer(reply, articleKind, articleId)?.unitPrice !== unitPrice || !Number.isInteger(initialData?.avatar?.gems)
+      const offer = readLobbyShopOffer(reply, articleKind, articleId);
+      if (offer?.unitPrice !== unitPrice || offer.coins.some((count, index) => count !== expectedCoins[index])
+          || !Number.isInteger(initialData?.avatar?.gems)
           || avatarItemStatus !== 'ready') {
         throw new SessionError('lobby-shop-unavailable');
       }
       operation.expectedGems = initialData.avatar.gems - unitPrice * quantity;
-      if (articleKind === LOBBY_SHOP_EVENT_CARD) {
+      if (slotKind !== null) {
         return sendLobbyCommerce(socket, requestSignal, operation, LOBBY_BUY_SLOT_CARD_REQUEST,
-          [LOBBY_NORMAL_SHOP, LOBBY_EVENT_SHOP_REQUEST_KIND, articleId, quantity]);
+          [LOBBY_NORMAL_SHOP, slotKind + 1, articleId, quantity]);
       }
       return sendLobbyCommerce(socket, requestSignal, operation, LOBBY_BUY_ITEM_REQUEST, [LOBBY_NORMAL_SHOP, articleId, quantity]);
     });
@@ -4724,12 +4826,17 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   async function buyLobbyShopItem(article, { signal } = {}) {
     const { itemId, quantity, unitPrice } = article ?? {};
-    return buyLobbyShopArticle(0, itemId, quantity, unitPrice, signal);
+    return buyLobbyShopArticle(0, itemId, quantity, unitPrice, LOBBY_SHOP_NO_COINS, signal);
   }
 
   async function buyLobbyShopEventCard(article, { signal } = {}) {
     const { cardId, quantity, unitPrice } = article ?? {};
-    return buyLobbyShopArticle(LOBBY_SHOP_EVENT_CARD, cardId, quantity, unitPrice, signal);
+    return buyLobbyShopArticle(LOBBY_SHOP_EVENT_CARD, cardId, quantity, unitPrice, LOBBY_SHOP_NO_COINS, signal);
+  }
+
+  async function buyLobbyShopWeaponCard(article, { signal } = {}) {
+    const { cardId, quantity, unitPrice, coins } = article ?? {};
+    return buyLobbyShopArticle(LOBBY_SHOP_WEAPON_CARD, cardId, quantity, unitPrice, coins, signal);
   }
 
   async function drawLobbyDarkroom(tier, { signal } = {}) {
@@ -4979,7 +5086,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       achievementRecords.close();
       for (const subscription of avatarItemSubscriptions) subscription.unsubscribe();
       for (const subscription of avatarPartSubscriptions) subscription.unsubscribe();
-      for (const subscription of lobbyEventCardSubscriptions) subscription.unsubscribe();
+      for (const subscriptions of lobbySlotSubscriptions.values()) {
+        for (const subscription of subscriptions) subscription.unsubscribe();
+      }
       registrationPartEvents.length = 0;
       for (const subscription of friendSubscriptions) subscription.unsubscribe();
       for (const subscription of friendChangeSubscriptions) subscription.unsubscribe();
@@ -4992,6 +5101,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       friendSearchRows = [];
       removedAvatarItems.clear();
       uncertainLobbyItemUses.clear();
+      consumedLobbyCoins.clear();
       replaceAvatarItems(null);
       replaceAvatarParts(null);
       replaceLobbySlotInventory(null);
@@ -5074,6 +5184,17 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     replaceDeckInventory(previous, deckWithoutCharacter(previous, ticket.inventoryId, catalog), [...deckCollection.binder, restored]);
   }
 
+  function reconcileDeckSwap(ticket, catalog) {
+    const { avatar, deckCollection, deckChoices, slotInventory } = initialData;
+    const previous = deckChoices.find(deck => deck.index === ticket.deckIndex);
+    if (previous?.cards !== ticket.previousCards || avatar.id !== ticket.avatarId || playerId !== ticket.playerId
+        || deckSwapBlock(previous, ticket.inventoryId, ticket.targetInventoryId, slotInventory, catalog)) {
+      throw new SessionError('protocol');
+    }
+    const deck = deckWithSwappedCharacters(previous, ticket.position, ticket.targetPosition);
+    replaceDeckInventory(previous, deck, deckCollection.binder);
+  }
+
   function replaceDeckInventory(previous, deck, binder) {
     const { avatar, deckCollection, deckChoices, selectedDeck } = initialData;
     initialData.deckChoices = Object.freeze(deckChoices.map(entry => entry === previous ? deck : entry));
@@ -5090,33 +5211,52 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     publishAvatar();
   }
 
-  async function writeDeckCard(ticket, { signal, remove = false, reconcile }) {
+  function deckWriteMoves(ticket, mode, catalog) {
+    if (!catalog) return null;
+    const { inventoryId, cardId, deckIndex, position, previousCards, targetInventoryId, targetPosition } = ticket;
+    if (mode === 'append') {
+      return canAppendDeckCharacter(catalog.get(cardId), previousCards.map(row => catalog.get(row.cardId)))
+        ? [[inventoryId, deckIndex, position]] : null;
+    }
+    const deck = initialData.deckChoices.find(choice => choice.index === deckIndex);
+    if (deck?.cards !== previousCards) return null;
+    const slots = initialData.slotInventory;
+    if (mode === 'remove') {
+      // Flash clamps the Binder's local position -1 to 0 before sending CS5.
+      return deckRemovalBlock(deck, inventoryId, slots, catalog) ? null : [[inventoryId, 0, 0]];
+    }
+    // Flash marks the dragged card dirty first and the displaced card second.
+    return deckSwapBlock(deck, inventoryId, targetInventoryId, slots, catalog) ? null : [
+      [inventoryId, deckIndex, targetPosition], [targetInventoryId, deckIndex, position],
+    ];
+  }
+
+  async function writeDeckCard(ticket, { signal, mode = 'append', reconcile }) {
     auth.assertOpen();
     for (const { socket } of channels) socket.assertOpen();
     let sent = false;
     deckEditState = 'moving';
     try {
       return await withRegistrationChannel(lobby, signal, async (socket, editSignal) => {
-        let catalog;
-        if (remove) {
-          catalog = await readDeckCharacterCatalog(new Set(ticket.previousCards.map(row => row.cardId)), editSignal);
-          const deck = initialData.deckChoices.find(choice => choice.index === ticket.deckIndex);
-          if (deck?.cards !== ticket.previousCards || !catalog
-              || deckRemovalBlock(deck, ticket.inventoryId, initialData.slotInventory, catalog)) {
-            throw new SessionError('deck-card-unavailable');
+        const ids = new Set([ticket.cardId, ...ticket.previousCards.map(row => row.cardId)]);
+        const catalog = await readDeckCharacterCatalog(ids, editSignal);
+        const moves = deckWriteMoves(ticket, mode, catalog);
+        if (!moves) throw new SessionError('deck-card-unavailable');
+        const markSent = () => { sent = true; };
+        for (const [index, [inventoryId, destination, position]] of moves.entries()) {
+          const rejection = await submitDeckCardMove(socket, inventoryId, destination, position, editSignal, markSent);
+          editSignal.throwIfAborted();
+          if (rejection !== null) {
+            sent = index > 0;
+            // Both writes are separately applied by Ruby. Restore the first only after a definitive second rejection.
+            if (sent && mode === 'swap' && initialData?.avatar?.id === ticket.avatarId
+                && playerId === ticket.playerId && deckWriteMoves(ticket, mode, catalog)) {
+              const restore = await submitDeckCardMove(socket, ticket.inventoryId, ticket.deckIndex, ticket.position, editSignal, markSent);
+              editSignal.throwIfAborted();
+              sent = restore !== null;
+            }
+            throw new SessionError('deck-edit-rejected', rejection);
           }
-        } else {
-          catalog = await verifyDeckAppend(ticket.cardId, ticket.previousCards, editSignal);
-          if (!catalog) throw new SessionError('deck-card-unavailable');
-        }
-        // Flash clamps the Binder's local position -1 to 0 before sending CS5.
-        const destination = remove ? 0 : ticket.deckIndex;
-        const position = remove ? 0 : ticket.position;
-        const rejection = await submitDeckCardMove(socket, ticket.inventoryId, destination, position, editSignal, () => { sent = true; });
-        editSignal.throwIfAborted();
-        if (rejection !== null) {
-          sent = false;
-          throw new SessionError('deck-edit-rejected', rejection);
         }
         if (reconcile) {
           // A verified avatar-bound Lobby sends SC34 before SC67 on failure. The ordered Pong fences both.
@@ -5949,14 +6089,22 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     useLobbyAvatarItem,
     buyLobbyShopItem,
     buyLobbyShopEventCard,
+    buyLobbyShopWeaponCard,
+    getLobbyShopPurchaseState() {
+      if (lobbyCommerceUncertain) return 'uncertain';
+      return lobbyCommerce?.shop ? 'pending' : 'idle';
+    },
     readLobbyEventCards() {
-      return lobbyEventCardSnapshot;
+      return lobbySlotSnapshots.get(LOBBY_EVENT_SLOT);
     },
     subscribeLobbyEventCards(listener, { signal } = {}) {
-      if (!initialData || signal?.aborted || typeof listener !== 'function') return () => {};
-      const unsubscribe = subscribeSessionValue(lobbyEventCardSubscriptions, listener, signal);
-      notifyLobbyListener(listener, lobbyEventCardSnapshot);
-      return unsubscribe;
+      return subscribeLobbySlotCards(LOBBY_EVENT_SLOT, listener, signal);
+    },
+    readLobbyWeaponCards() {
+      return lobbySlotSnapshots.get(LOBBY_WEAPON_SLOT);
+    },
+    subscribeLobbyWeaponCards(listener, { signal } = {}) {
+      return subscribeLobbySlotCards(LOBBY_WEAPON_SLOT, listener, signal);
     },
     drawLobbyDarkroom,
     getLobbyDarkroomDrawState() {
@@ -6225,7 +6373,25 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         playerId, avatarId: initialData.avatar.id, inventoryId: candidate.inventoryId, cardId: candidate.cardId,
         deckIndex: deck.index, position: candidate.position, previousCards: deck.cards,
       });
-      return writeDeckCard(ticket, { signal, remove: true, reconcile: reconcileDeckRemoval });
+      return writeDeckCard(ticket, { signal, mode: 'remove', reconcile: reconcileDeckRemoval });
+    },
+    async swapDeckCards(inventoryId, targetInventoryId, { signal, deckIndex, position, targetPosition } = {}) {
+      if (signal?.aborted) throw new SessionError('cancelled');
+      if (!initialData) throw new SessionError('network');
+      if (questRequest || questReturn || profileRequest) throw new SessionError('busy');
+      if (deckEditState || !Number.isInteger(deckIndex) || deckIndex < 1) throw new SessionError('deck-edit-unavailable');
+      const deck = editableDeck(deckIndex, true);
+      const source = deck?.cards.find(card => card.inventoryId === inventoryId);
+      const target = deck?.cards.find(card => card.inventoryId === targetInventoryId);
+      if (!source || !target || source.position !== position || target.position !== targetPosition) {
+        throw new SessionError('deck-card-unavailable');
+      }
+      const ticket = Object.freeze({
+        playerId, avatarId: initialData.avatar.id, inventoryId: source.inventoryId, cardId: source.cardId,
+        targetInventoryId: target.inventoryId, targetCardId: target.cardId,
+        deckIndex: deck.index, position, targetPosition, previousCards: deck.cards,
+      });
+      return writeDeckCard(ticket, { signal, mode: 'swap', reconcile: reconcileDeckSwap });
     },
     get questAdventure() {
       if (!adventure) return null;

@@ -754,6 +754,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 事件卡購買、銀抽、金抽及牌組移除使用 `extended`。在種子指令的帳號參數後加上 `extended`，再用 `--case extended` 執行瀏覽器。這組帳號有八張實體券、1,000 Gems，第一副牌組有三張角色卡。銀抽及金抽分別固定種子 3 與 0，保留原版挑選、扣券和入庫流程。`short` 種子搭配 `--case darkroom-short` 另驗兩張券時的拒絕。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [亂數設定](../../../tools/legacy-server/lobby-halls-bronze-rng.rb)
 
+牌組換位、武器卡混合付款與銅抽預覽使用種子 `reorder-coin` 搭配 `--case reorder-coin`。這組帳號有 2,000 Gems、10 枚實體鐵幣、1 枚實體金幣及 1 張券，首副牌組 `[21,1,31]` 的三個位置皆無附掛卡。預先透過原版 Ruby 發放武器 #2 並結清首次武器成就，讓測例獨立檢查武器 #1 的交易。預設依序執行牌組、商店及銅抽，並暫緩真實 `SC67`、`SC25`、`SC39`。`--case deck-reorder` 或 `--case shop-coin` 可用同一種子分開執行。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

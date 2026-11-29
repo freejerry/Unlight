@@ -1,5 +1,6 @@
 import {
-  canAppendDeckCharacter, deckCharacterCosts, deckRemovalBlock, deckWithAppendedCharacter, deckWithoutCharacter,
+  canAppendDeckCharacter, deckCharacterCosts, deckRemovalBlock, deckSwapBlock, deckWithAppendedCharacter,
+  deckWithoutCharacter, deckWithSwappedCharacters,
 } from '/session.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountAvatarLayer } from './avatar-layer.js';
@@ -62,6 +63,13 @@ export function projectLobbyDeckInventory(profile, drafts = [], catalog) {
           || deckRemovalBlock(deck, inventoryId, profile.slotInventory, catalog)) continue;
       decks[index] = deckWithoutCharacter(deck, inventoryId, catalog);
       binder.set(inventoryId, { inventoryId, cardId });
+    } else if (kind === 'swap') {
+      const { targetInventoryId, targetCardId } = draft;
+      if (deckSwapBlock(deck, inventoryId, targetInventoryId, profile.slotInventory, catalog)) continue;
+      const source = deck.cards.find(row => row.inventoryId === inventoryId);
+      const target = deck.cards.find(row => row.inventoryId === targetInventoryId);
+      if (source.cardId !== cardId || target.cardId !== targetCardId) continue;
+      decks[index] = deckWithSwappedCharacters(deck, source.position, target.position);
     } else {
       const position = deckAppendPosition(deck);
       if (position === null || binder.get(inventoryId)?.cardId !== cardId
@@ -104,6 +112,18 @@ export function isLobbyDeckDrop(x, y) {
 export function isLobbyBinderDrop(x, y) {
   // BaseDeckClip.collision treats the original Binder rectangle as an open target.
   return x > 5 && x < 657 && y > 42 && y < 424;
+}
+
+export function lobbyDeckPartyDropPosition(x, y) {
+  if (!(y > 489 && y < 610)) return null;
+  // BaseDeckClip.collision tests each open 85 px slot with a 4 px gap.
+  const position = Math.floor((x - 143) / 89);
+  const left = 143 + position * 89;
+  return position >= 0 && position < 3 && x > left && x < left + 85 ? position : null;
+}
+
+function lobbyPartyDropZone(x, y) {
+  return isLobbyBinderDrop(x, y) ? 'binder' : lobbyDeckPartyDropPosition(x, y);
 }
 
 function deckAppendPosition(deck) {
@@ -347,12 +367,16 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
     setTimeout(() => {
       if (suppressedClick === active.button) suppressedClick = null;
     }, 0);
-    const destination = drop && active.dropZone(event.clientX - active.stage.left, event.clientY - active.stage.top);
+    const destination = drop ? active.dropZone(event.clientX - active.stage.left, event.clientY - active.stage.top) : null;
     const removeGhost = () => {
       active.ghost.remove();
       delete active.button.dataset.dragged;
     };
-    if (destination && active.submit(active.row)) {
+    if (destination !== false && destination !== null && active.submit(active.row, destination, {
+      inventoryId: active.row.inventoryId,
+      left: active.left + event.clientX - active.startX,
+      top: active.top + event.clientY - active.startY,
+    })) {
       removeGhost();
       return;
     }
@@ -447,7 +471,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
       place(panel, x, 458, 0, 0);
     }
 
-    function paintDeck(delta = 0, previousCards) {
+    function paintDeck(delta = 0, previousCards, released) {
       previous.disabled = next.disabled = decks.length < 2;
       const deck = decks[deckIndex];
       if (!deck) return;
@@ -470,12 +494,17 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
       }
       for (const row of deck.cards) {
         if (row.position > 2) continue;
-        const tile = cardTile(main, { ...row, card: catalog.get(row.cardId) }, 143 + row.position * 89, 463,
-          undefined, draftPartyCard, isLobbyBinderDrop);
+        const left = 143 + row.position * 89;
+        const top = 463;
+        const tile = cardTile(main, { ...row, card: catalog.get(row.cardId) }, left, top,
+          undefined, draftPartyCard, lobbyPartyDropZone);
         tile.dataset.deckPosition = String(row.position);
         const oldPosition = previousCards?.find(entry => entry.inventoryId === row.inventoryId)?.position;
         if (!reducedMotion && oldPosition !== undefined && oldPosition !== row.position) {
-          tile.animate([{ transform: `translateX(${(oldPosition - row.position) * 89}px)` }, { transform: 'translateX(0)' }],
+          const fromRelease = released?.inventoryId === row.inventoryId;
+          const dx = fromRelease ? released.left - left : (oldPosition - row.position) * 89;
+          const dy = fromRelease ? released.top - top : 0;
+          tile.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
             { duration: 200, easing: returnCardEase });
         }
       }
@@ -504,12 +533,12 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
       }
     }
 
-    function renderProjection(update, previousCards) {
+    function renderProjection(update, previousCards, released) {
       projection = update;
       decks = update.decks;
       groups = ownedGroups();
       paintBinder();
-      paintDeck(0, previousCards);
+      paintDeck(0, previousCards, released);
     }
 
     function draftBinderCard(row) {
@@ -529,12 +558,13 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
         editNotice('rejected', reason);
         return false;
       }
-      return stageCardMove(row, deck, 'append');
+      return stageCardMove(row, deck, { kind: 'append' });
     }
 
-    function draftPartyCard(row) {
+    function draftPartyCard(row, destination, released) {
       if (busy() || editBlocked()) return false;
       const deck = decks[deckIndex];
+      if (destination !== 'binder') return draftPartySwap(row, deck, destination, released);
       const blocked = deckRemovalBlock(deck, row.inventoryId, session.initialData?.slotInventory, catalog);
       if (!session.removeDeckCard || blocked) {
         const message = blocked === 'slots' ? '此角色或後續位置的裝備資料需先確認。'
@@ -542,25 +572,46 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
         editNotice('rejected', message);
         return false;
       }
-      return stageCardMove(row, deck, 'remove');
+      return stageCardMove(row, deck, { kind: 'remove' });
     }
 
-    function stageCardMove(row, deck, kind) {
-      const draft = { inventoryId: row.inventoryId, cardId: row.cardId, deckIndex: deck.index, kind };
+    function draftPartySwap(row, deck, position, released) {
+      if (!['character', 'monster', 'other'].includes(category) || deck.cards.length !== 3 || row.position === position) return false;
+      const target = deck.cards[position];
+      const blocked = deckSwapBlock(deck, row.inventoryId, target.inventoryId, session.initialData?.slotInventory, catalog);
+      if (!session.swapDeckCards || blocked) {
+        editNotice('rejected', blocked === 'monster-first' ? '怪物卡無法放置於牌組第一張。'
+          : blocked === 'slots' ? '此角色或目標位置的裝備資料需先確認。' : '無法交換角色位置。');
+        return false;
+      }
+      return stageCardMove(row, deck, { kind: 'swap', targetInventoryId: target.inventoryId, targetCardId: target.cardId }, released);
+    }
+
+    function stageCardMove(row, deck, move, released) {
+      const { kind } = move;
+      const draft = { inventoryId: row.inventoryId, cardId: row.cardId, deckIndex: deck.index, ...move };
       const previous = projection.drafts.at(-1);
-      const undo = kind === 'remove' && previous?.kind === 'append' && previous.inventoryId === row.inventoryId
-        && previous.deckIndex === deck.index;
+      const undoRemoval = kind === 'remove' && previous?.kind === 'append' && previous.inventoryId === row.inventoryId;
+      const undoSwap = kind === 'swap' && previous?.kind === 'swap'
+        && ((previous.inventoryId === draft.inventoryId && previous.targetInventoryId === draft.targetInventoryId)
+          || (previous.inventoryId === draft.targetInventoryId && previous.targetInventoryId === draft.inventoryId));
+      const undo = previous?.deckIndex === deck.index && (undoRemoval || undoSwap);
       const drafts = undo ? projection.drafts.slice(0, -1) : [...projection.drafts, draft];
       const update = projectLobbyDeckInventory(session.initialData, drafts, catalog);
       if (!update || (!undo && !update.drafts.includes(draft))) {
-        editNotice('rejected', kind === 'remove' ? '此卡片無法放回卡冊。' : '此卡片無法放入牌組');
+        editNotice('rejected', deckMoveRejectedMessage(kind));
         return false;
       }
-      playQuestBattleEffect('deck-set', signal);
+      if (kind !== 'swap') playQuestBattleEffect('deck-set', signal);
       selectCard(row, false);
       editNotice(update.drafts.length ? 'draft' : 'idle');
-      renderProjection(update, kind === 'remove' ? deck.cards : undefined);
+      renderProjection(update, kind === 'append' ? undefined : deck.cards, released);
       return true;
+    }
+
+    function deckMoveRejectedMessage(kind) {
+      if (kind === 'swap') return '無法交換角色位置。';
+      return kind === 'remove' ? '此卡片無法放回卡冊。' : '此卡片無法放入牌組';
     }
 
     // Flash applies card moves locally and writes pending changes from DeckEditor.finalize().
@@ -573,19 +624,30 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
       editNotice('moving', '正在儲存牌組…');
       try {
         while (remaining.length) {
-          const [{ inventoryId, cardId, deckIndex, kind }, ...next] = remaining;
+          const [{ inventoryId, cardId, deckIndex, kind, targetInventoryId, targetCardId }, ...next] = remaining;
           const deck = session.initialData.deckChoices.find(choice => choice.index === deckIndex);
-          const remove = kind === 'remove';
-          const position = remove ? deck?.cards.find(row => row.inventoryId === inventoryId)?.position : deckAppendPosition(deck);
+          const position = kind === 'append' ? deckAppendPosition(deck) : deck?.cards.find(row => row.inventoryId === inventoryId)?.position;
           if (!Number.isInteger(position)) throw new Error('Mismatch in the original deck position');
           const options = { signal, deckIndex, position };
-          const receipt = remove ? await session.removeDeckCard(inventoryId, options)
-            : await session.addDeckCard(inventoryId, { ...options, verify: true });
+          let receipt, cards;
+          if (kind === 'swap') {
+            const targetPosition = deck.cards.find(row => row.inventoryId === targetInventoryId)?.position;
+            if (!Number.isInteger(targetPosition)) throw new Error('Mismatch in the original target position');
+            receipt = await session.swapDeckCards(inventoryId, targetInventoryId, { ...options, targetPosition });
+            if (receipt.targetInventoryId !== targetInventoryId || receipt.targetCardId !== targetCardId
+                || receipt.targetPosition !== targetPosition) throw new Error('Mismatch in the verified displaced card');
+            cards = deckWithSwappedCharacters(deck, position, targetPosition).cards;
+          } else if (kind === 'remove') {
+            receipt = await session.removeDeckCard(inventoryId, options);
+            cards = deck.cards.filter(row => row.inventoryId !== inventoryId);
+          } else {
+            receipt = await session.addDeckCard(inventoryId, { ...options, verify: true });
+            cards = [...deck.cards, { inventoryId, cardId }];
+          }
           if (signal.aborted) return;
           const updated = session.initialData.deckChoices.find(choice => choice.index === deckIndex);
           const returned = session.initialData.deckCollection.binder.find(row => row.inventoryId === inventoryId);
-          const cards = remove ? deck.cards.filter(row => row.inventoryId !== inventoryId) : [...deck.cards, { inventoryId, cardId }];
-          const hasPlacement = (remove ? returned?.cardId === cardId : !returned)
+          const hasPlacement = (kind === 'remove' ? returned?.cardId === cardId : !returned)
             && updated?.cards.length === cards.length && cards.every((row, index) => {
               const actual = updated.cards[index];
               return actual.inventoryId === row.inventoryId && actual.cardId === row.cardId && actual.position === index;
@@ -606,7 +668,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack } = {}) {
         const message = uncertain ? '牌組更新尚未確認。請重新登入查看。'
           : error.kind === 'busy' ? '目前無法儲存牌組，請再試一次。'
           : error.code === 17 ? '無法放入相同的角色'
-          : remaining[0]?.kind === 'remove' ? '此卡片無法放回卡冊。' : '此卡片無法放入牌組';
+          : deckMoveRejectedMessage(remaining[0]?.kind);
         editNotice(uncertain ? 'uncertain' : 'rejected', message);
         const drafts = uncertain ? [] : error.kind === 'busy' ? remaining : remaining.slice(1);
         const update = projectLobbyDeckInventory(session.initialData, drafts, catalog);
