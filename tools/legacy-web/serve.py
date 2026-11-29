@@ -34,6 +34,7 @@ SOURCE_LOGIN_ROOT = ROOT.parents[1] / "source-login"
 REPLAY_BASELINE = ROOT.parent / "legacy-server/fixtures/trace-2026.json"
 SERVER_CSV = ROOT.parents[1] / "app/server/data/csv"
 FLASH_CONSTANTS = ROOT.parents[1] / "app/client/lib/Const.as"
+FLASH_LIBRARY_SCENES = ROOT.parents[1] / "app/client/src/view/scene/library"
 MAX_QUEST_IDS = 127
 MAX_ACTION_CARD_IDS = 64  # One 32-card orientation bitmap for each draw kind.
 MAX_QUEST_CHARACTER_CARD_IDS = 6  # Two rosters have at most three slots each.
@@ -479,6 +480,64 @@ def native_deck_character_card_catalog():
     return cards
 
 
+def library_grid_rows(source, table):
+    labels = dict(re.findall(
+        r'CONFIG::LOCALE_TCN\s+private static const (_TRANS_(?:CHAR|MONS)\w+)\s*:\s*String\s*=\s*"([^"\r\n]*)"',
+        source,
+    ))
+    match = re.search(rf"public static const {table}:Array\s*=\s*\[(.*?)\];", source, re.DOTALL)
+    if match is None:
+        raise ValueError(f"Original Library table is missing: {table}")
+    rows = []
+    for card_group, label, count, offset, flag in re.findall(
+        r"^\s*\[(\d+),\s*(_TRANS_\w+),\s*(\d+),\s*(\d+)(?:,\s*(\d+))?\]",
+        match[1], re.MULTILINE,
+    ):
+        if label not in labels:
+            raise ValueError(f"Original TCN Library label is missing: {label}")
+        row = {"id": int(card_group), "name": labels[label], "markCount": int(count), "markOffset": int(offset)}
+        if flag:
+            row["questFlag"] = int(flag)
+        rows.append(row)
+    if not rows:
+        raise ValueError(f"Original Library table is empty: {table}")
+    return rows
+
+
+@lru_cache(maxsize=1)
+def native_library_catalog():
+    characters = (FLASH_LIBRARY_SCENES / "CharaCardListScene.as").read_text(encoding="utf-8-sig")
+    monsters = (FLASH_LIBRARY_SCENES / "MonsterCardListScene.as").read_text(encoding="utf-8-sig")
+    with (SERVER_CSV / "ja/Charactors.csv").open(encoding="utf-8-sig", newline="") as source:
+        parents = {int(row["id"]): int(row["parent_id"] or 0) for row in DictReader(source)}
+    story_ids = {}
+    stories = []
+    with (SERVER_CSV / "tcn/CharaCardStories.csv").open(encoding="utf-8-sig", newline="") as source:
+        # The original locale import allocates story IDs sequentially in CSV order.
+        # CharaCard#story_id uses the first imported story for its card.
+        for story_id, row in enumerate(DictReader(source), 1):
+            story_ids.setdefault(int(row["chara_card_id"]), story_id)
+            stories.append({"id": story_id, "title": row["title"], "ageNo": row["age_no"]})
+    cards = []
+    with (SERVER_CSV / "ja/CharaCards.csv").open(encoding="utf-8-sig", newline="") as source:
+        for row in DictReader(source):
+            card_id = int(row["id"])
+            character_id = int(row["charactor_id"])
+            cards.append({
+                "id": card_id, "kind": int(row["kind"]), "characterId": character_id,
+                "parentId": parents.get(character_id) or character_id, "level": int(row["level"]),
+                "rarity": int(row["rarity"]), "storyId": story_ids.get(card_id, 0),
+            })
+    cards.sort(key=lambda card: card["id"])
+    return {
+        "characters": library_grid_rows(characters, "CARD_LIST"),
+        "reborn": library_grid_rows(characters, "REBORN_CARD_LIST"),
+        "monsters": library_grid_rows(monsters, "CARD_LIST"),
+        "cards": cards,
+        "stories": stories,
+    }
+
+
 def deck_slot_restriction_names():
     source = FLASH_CONSTANTS.read_text(encoding="utf-8-sig")
     definitions = dict(re.findall(
@@ -787,7 +846,7 @@ def create_app(
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
                 "lobby-darkroom.js", "lobby-darkroom.css", "lobby-deck.js", "lobby-deck.css", "lobby-deck-slot-card.js",
-                "lobby-shop.js", "lobby-shop.css",
+                "lobby-shop.js", "lobby-shop.css", "lobby-library.js", "lobby-library.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
@@ -826,7 +885,9 @@ def create_app(
                 if artifact.suffix in (".png", ".woff") or artifact.name == "index.json":
                     headers = {"Content-Type": "font/woff"} if artifact.suffix == ".woff" else None
                     app.router.add_get(f"/source-login/lobby-item-art/{artifact.name}", serve_file(artifact, headers))
-            for directory in ("lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art"):
+            for directory in (
+                "lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art", "lobby-library-art",
+            ):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
                     if artifact.suffix in (".png", ".jpg", ".woff", ".json"):
                         headers = {"Content-Type": "font/woff"} if artifact.suffix == ".woff" else None
@@ -1042,6 +1103,14 @@ def create_app(
                 result[key] = [slot_cards[card_id] for card_id in requested_ids if card_id in slot_cards]
             return web.json_response(result, headers=headers)
 
+        async def library_catalog(_request):
+            headers = {"Cache-Control": "no-store"}
+            try:
+                catalog = native_library_catalog()
+            except (OSError, ValueError):
+                raise web.HTTPServiceUnavailable(text="Library metadata is unavailable.", headers=headers)
+            return web.json_response(catalog, headers=headers)
+
         async def quest_feat_catalog(request):
             headers = {"Cache-Control": "no-store"}
             query = request.query.getall("ids", [])
@@ -1085,6 +1154,7 @@ def create_app(
         app.router.add_get("/api/quest-passive-catalog", quest_passive_catalog)
         app.router.add_get("/api/avatar-starter-catalog", avatar_starter_catalog)
         app.router.add_get("/api/deck-character-catalog", deck_character_catalog)
+        app.router.add_get("/api/library-catalog", library_catalog)
         return app
 
     index_path = ROOT / "index.html"

@@ -328,6 +328,145 @@ def check_shop_premium(page, stage, args, read):
     return {"purchase": purchase, "rejection": rejection, "coinInventoryId": coin[1], "itemInventoryId": grant[0], "gems": gems}
 
 
+def check_shop_premium_types(page, stage, args, read):
+    initial = read()
+    gems = initial["currency"][0][0]
+    audio = stage.locator('audio[data-bgm-scene="lobby"]')
+    audio_handle = audio.element_handle()
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    premium = shop.locator("#lobby-shop-tab-premium")
+    assert stage_box(stage, premium) == [480, 32, 96, 22]
+    premium.click()
+    expect(shop).to_have_attribute("data-category", "premium")
+    portrait = shop.locator("#lobby-shop-avatar")
+    pixels = settled_portrait_sha(portrait)
+    appearance = portrait.get_attribute("data-avatar-parts")
+    buy = shop.locator("#lobby-shop-purchase")
+    confirm = shop.locator('#lobby-shop-buy-confirm[data-mode="quantity"]')
+    yes = confirm.locator("#lobby-shop-buy-yes")
+    no = confirm.locator("#lobby-shop-buy-no")
+    quantity = confirm.locator("#lobby-shop-buy-quantity")
+    quote_coins = confirm.locator("#lobby-shop-buy-coins-after-5")
+    owned = shop.locator("#lobby-shop-product-owned")
+    result = {}
+    page.evaluate(f"{TRACE}.partGrant = true")
+    cases = (
+        ("part", 1, 1, 269, "阿貝爾的手提公仔", 25, 2, packet(23, "ii", 0, 269)),
+        ("character", 2, 4, 301, "瑪爾瑟斯", 23, 10, packet(22, "iii", 0, 301, 1)),
+        ("event", 3, 2, 59, "Hp恢復", 13, 3, packet(21, "iiii", 0, 3, 59, 1)),
+        ("weapon", 3, 3, 27, "重生之棘", 10, 10, packet(21, "iiii", 0, 1, 27, 1)),
+    )
+    for name, subtab, kind, sku, title, coins, price, command in cases:
+        before = read()
+        physical_coins = [row for row in before["cards"] if row[2] == 10011]
+        assert len(physical_coins) == coins and all(row[0] == "Binder" for row in physical_coins)
+        spent = physical_coins[-price:][::-1]
+        spent_csv = ",".join(str(row[1]) for row in spent).encode("ascii")
+        checkpoint = wire(page)
+        shop.locator(f"#lobby-shop-subtab-{subtab}").click()
+        tile = shop.locator(f"#lobby-shop-product-{kind}-{sku}")
+        expect(tile.locator(".lobby-shop-price")).to_have_text("0Gems")
+        tile.click()
+        expect(shop.locator("#lobby-shop-product-name")).to_have_text(title)
+        expect(owned).to_have_text("0")
+        expect(shop.locator("#lobby-shop-coins-before-5")).to_have_text(str(coins))
+        expect(shop.locator("#lobby-shop-coins-after-5")).to_have_text(str(coins - price))
+        buy.click()
+        expect(confirm).to_be_visible()
+        expect(no).to_be_focused()
+        assert stage_box(stage, confirm) == [110, 230, 550, 250]
+        assert stage_box(stage, quantity) == [415, 280, 35, 18]
+        expect(confirm.locator("#lobby-shop-buy-name")).to_have_text(title)
+        expect(quantity.locator("option")).to_have_text([str(n) for n in range(1, min(coins // price, 10) + 1)])
+        expect(confirm.locator("#lobby-shop-buy-gems-before")).to_have_text(str(gems))
+        expect(confirm.locator("#lobby-shop-buy-gems-after")).to_have_text(str(gems))
+        expect(confirm.locator("#lobby-shop-buy-coins-before-5")).to_have_text(str(coins))
+        expect(quote_coins).to_have_text(str(coins - price))
+        expect(quote_coins).to_have_attribute("data-balance", "reduced")
+        if name == "part":
+            for drawer in ("record", "friend", "item"):
+                page.keyboard.press("Tab")
+                expect(shop.locator(f"#lobby-shop-{drawer}-open")).to_be_focused()
+            page.keyboard.press("Tab")
+            expect(quantity).to_be_focused()
+            page.keyboard.press("ArrowDown")
+            expect(quantity).to_have_value("2")
+            expect(quote_coins).to_have_text("21")
+        capture(stage, args.screens, f"native-premium-{name}-quote.png", animations="allow")
+        if name == "part":
+            no.click()
+            expect(confirm).to_be_hidden()
+            expect(buy).to_be_focused()
+            buy.click()
+            quantity.select_option("2")
+            expect(quote_coins).to_have_text("21")
+        assert read() == before and wire_since(page, checkpoint) == {"sent": [], "replies": []}
+
+        hold_reply(page, command[0], 25, 6)
+        yes.click()
+        await_held_reply(page)
+        expect(shop).to_have_attribute("data-purchase-state", "pending")
+        expect(shop.locator("#lobby-shop-back")).to_be_disabled()
+        expect(stage.locator("#login-alert")).to_be_hidden()
+        after = read()
+        cards = [row for row in before["cards"] if row not in spent]
+        expected = dict(before, cards=cards)
+        if name == "part":
+            grant, = [row for row in after["parts"] if row not in before["parts"]]
+            assert grant[1:] == (sku, 0), grant
+            expected["parts"] = before["parts"] + [grant]
+            granted = [packet(44, "ii", grant[0], sku)]
+        elif name == "character":
+            grant, = [row for row in after["cards"] if row not in before["cards"]]
+            assert grant == ("Binder", grant[1], sku, 0), grant
+            assert set(after["cards"]) == set(cards) | {grant}
+            expected["cards"] = after["cards"]
+            granted = [packet(31, "ii", grant[1], sku)]
+        elif name == "event":
+            grant, = added_slot_cards(before, after, 2, sku, 1)
+            expected["slots"] = before["slots"] + [grant]
+            granted = [packet(30, "iii", grant[1], 2, sku)]
+        else:
+            grant, achievement = [row for row in after["slots"] if row not in before["slots"]]
+            assert grant == ("Binder", grant[1], 0, sku, 0, 0), grant
+            assert achievement == ("Binder", achievement[1], 2, 33, 0, 0), achievement
+            expected["slots"] = before["slots"] + [grant, achievement]
+            granted = [packet(30, "iii", grant[1], 0, sku), packet(30, "iii", achievement[1], 2, 33)]
+        assert after == expected, (name, after, expected)
+        sent = [packet(19, "i", 0), command]
+        replies = [[32, None], *granted, packet(29, f"I{len(spent_csv)}s", len(spent_csv), spent_csv)]
+        assert wire_since(page, checkpoint) == {"sent": sent, "replies": replies}
+        deliver_reply(page)
+        expect(shop).to_have_attribute("data-purchase-state", "idle", timeout=TIMEOUT)
+        expect(owned).to_have_text("1")
+        expect(shop.locator("#lobby-shop-gems")).to_have_text(str(gems))
+        expect(shop.locator("#lobby-shop-coins-before-5")).to_have_text(str(coins - price))
+        if name == "part":
+            check_alert(stage, "lobby-shop-purchase-success", "訊息", f"獲得了{title}", args.screens,
+                        "native-premium-part-acquired.png")
+        else:
+            expect(stage.locator("#login-alert")).to_be_hidden()
+            capture(stage, args.screens, f"native-premium-{name}-acquired.png", animations="allow")
+        if name in ("part", "event"):
+            expect(buy).to_be_hidden()
+            expect(tile).to_be_focused()
+        expect(portrait).to_have_attribute("data-avatar-parts", appearance)
+        assert portrait_sha(portrait) == pixels
+        assert audio.evaluate("(audio, original) => audio === original && !audio.paused", audio_handle)
+        trace = wire_since(page, checkpoint)
+        assert trace == {"sent": sent, "replies": [*replies, packet(25, "i", gems)]}, trace
+        result[name] = {"purchase": trace, "grant": grant, "debitIds": [row[1] for row in spent], "ex": [coins, coins - price]}
+
+    page.evaluate(f"{TRACE}.partGrant = false")
+    expect(premium).to_be_visible()
+    close_hall(stage, "shop", shop)
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    expect(shop.locator("#lobby-shop-tab-premium")).to_have_count(0)
+    close_hall(stage, "shop", shop)
+    assert read() == after
+    return {"products": result, "gems": gems, "equippedAppearance": appearance}
+
+
 def check_shop_event(page, stage, args, read):
     before = read()
     shop = open_hall(stage, "shop", "#lobby-shop")
@@ -2540,6 +2679,7 @@ def check_mutations(page, args):
         "shop-drawers-darkroom-ap": check_shop_drawers_darkroom_ap,
         "shop-quote-drawers": check_shop_quote_drawers, "darkroom-ap-expiry": check_darkroom_ap_expiry,
         "shop-quantity-drawers": check_shop_quantity_drawers, "shop-premium": check_shop_premium,
+        "shop-premium-types": check_shop_premium_types,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -2579,7 +2719,7 @@ def main():
                                           "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
                                           "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
                                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers",
-                                          "darkroom-ap-expiry", "shop-premium"), default="all",
+                                          "darkroom-ap-expiry", "shop-premium", "shop-premium-types"), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)

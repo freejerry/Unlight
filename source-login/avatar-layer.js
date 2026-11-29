@@ -200,7 +200,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' })
   if (!avatar || !Number.isSafeInteger(session.playerId) || session.playerId < 1) {
     throw new Error('A verified player and avatar are required.');
   }
-  if (!['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-darkroom'].includes(idPrefix)) {
+  if (!['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-darkroom', 'lobby-library'].includes(idPrefix)) {
     throw new Error('Unknown avatar layer.');
   }
   if (signal.aborted) return Promise.resolve();
@@ -211,7 +211,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' })
   const freeDuel = layer.querySelector('.free-duel');
   const expNext = layer.querySelector(`#${idPrefix}-exp-next`);
   const portrait = layer.querySelector('.avatar-portrait');
-  portrait.hidden = idPrefix === 'lobby-deck';
+  portrait.hidden = idPrefix === 'lobby-deck' || idPrefix === 'lobby-library';
   let drawnParts;
   let experienceTable;
   let displayedExperienceLevel;

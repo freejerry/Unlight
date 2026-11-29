@@ -45,6 +45,12 @@
 - `library_cost_ch.swf` 是選定繁中成本版，`getcard.swf`、`story_title.swf`、`btn_deco.swf` 等支援卡片與故事記號。標題 `(15,5)`、翻譯偏移 `(+80,+7)`，角色列表 `(20,132)`、故事列表 `(272,130)`，共用 `PL_AVATAR_EDIT`。初始 tab2 角色卡，含 Unlight／復活次分類、角色故事與怪物卡。原始任務故事 tab 直接禁止滑鼠操作。入場與各退場段以約 470.6ms tween。 [LibraryView.as](../../../app/client/src/view/LibraryView.as#L112) · [LibraryView.as](../../../app/client/src/view/LibraryView.as#L327) · [Library BG.as](../../../app/client/src/view/image/library/BG.as#L34) · [CharaCardListScene.as](../../../app/client/src/view/scene/library/CharaCardListScene.as#L1408) · [CharaStoryListScene.as](../../../app/client/src/view/scene/library/CharaStoryListScene.as#L34)
 - 選卡和翻頁取真正卡集。故事按鈕依 `bookExist` 顯示，進 `StoryClip`、`story/story.swf` 和故事 BGM，關閉回同一 Library。取得／已讀／最愛來源不同，最愛有另外寫入。唯讀第一步可選卡及展示來源狀態，故事載入、授權條件與最愛寫入各自驗收。 [DataArea.as](../../../app/client/src/view/scene/edit/DataArea.as#L994) · [CharaCardClip.as](../../../app/client/src/view/scene/common/CharaCardClip.as#L1271) · [StoryClip.as](../../../app/client/src/view/scene/common/StoryClip.as#L69) · [StoryFrameImage.as](../../../app/client/src/view/image/common/StoryFrameImage.as#L30)
 
+### 圖書館首段瀏覽
+
+- 從正式大廳 `btn_c` 進入，同樣先做角色刷新及 `CS25(0)` 查詢。原圖、控制、卡片標記、故事臉圖與字型沿用繁中 SWF。`PL_AVATAR_EDIT` 的底部狀態列使用登入名稱、Gems、AP 與星星。Back 等原版的退場段後恢復大廳入口焦點，音樂及四條登入連線延續。 [原版轉場](../../../app/client/src/view/LibraryView.as#L180) · [素材來源](../../../source-login/lobby-library-art/index.json)
+- 普通、復活和怪物名冊用原版順序、持有卡及任務旗標決定標記與可選角色。固定帳號驗未持有的艾伯李斯特 Lv2、Lv1 與 R2 詳情、前後翻頁、復活卡、蝙蝠和登入最愛標記。人物故事列表顯示 R1「泥濘」與 R2「晚餐會」，任務故事分頁維持原版停用狀態。瀏覽期間存檔維持原值。 [重跑步驟](qa.md#重跑圖書館瀏覽) · [兩版畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-library-premium/library/README.md)
+- 故事內頁、讀取狀態及最愛變更另待移植。角色戰果圖更換需要原服授權欄位與切換流程的另外驗收。
+
 ## 道具與外觀
 
 - `btn_e` 是整頁 `ItemView`。繁中 `item_inventory_ch.swf` 置於 `(0,0)`，`item_panel`／`item_base` 支援分類、列表、卡格及操作。道具／身體／衣服／飾品，預設第一頁。道具列表 `(24,104)`、部件數 `(449,630)`，共用 `PL_AVATAR_QUEST`。入退場 tween 約 470.6ms，入場程式在 join 之後才掛主容器，不能直接據該值推斷每層可見順序。 [ItemView.as](../../../app/client/src/view/ItemView.as#L74) · [ItemView.as](../../../app/client/src/view/ItemView.as#L220) · [ItemInventoryImage.as](../../../app/client/src/view/image/item/ItemInventoryImage.as#L23) · [ItemListPanel.as](../../../app/client/src/view/scene/item/ItemListPanel.as#L55)
@@ -77,7 +83,7 @@
 | 場景 | 已驗收 | 待接通與校正 | 畫面 |
 | --- | --- | --- | --- |
 | 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的換位、末張角色連同裝備退回、依原站位清空混編牌組、怪物首位警告，以及普通武器與事件卡的瀏覽、裝卸和重開。牌組草稿在 Back 儲存。 | 同卡反覆移動後的批次存檔順序、其他裝備類型的換位和裝卸、成長及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [裝卸對照](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md) · [末張退回與混編清空](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-clear-shop-premium/deck/README.md) |
-| 商店 | 已驗五個常設分類的 102 件商品資料，以及依 EX 幣庫存顯示的 Premium 四分頁與 227 件商品。一般道具、卡片、身體、衣裝、配件及 Premium 道具交易已有瀏覽器證據。Premium 五種商品的原服交易與封包均已驗證。右側紀錄、好友、道具與用藥訊息已接通。 | Premium 其餘品類的瀏覽器成交、付費商店及側欄其他社交狀態。 | [衣裝購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-clothes-purchase-full-ap/README.md) · [商店側欄](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) · [Premium 交易](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-clear-shop-premium/premium/README.md) |
+| 商店 | 已驗五個常設分類的 102 件商品資料，以及依 EX 幣庫存顯示的 Premium 四分頁與 227 件商品。一般道具、卡片、身體、衣裝、配件及 Premium 五種商品的代表交易都有瀏覽器證據。右側紀錄、好友、道具與用藥訊息已接通。 | 付費商店及側欄其他社交狀態。 | [衣裝購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-clothes-purchase-full-ap/README.md) · [商店側欄](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) · [Premium 五類交易](/workspace/shared/unlight-web-port/flash-parity/lobby-library-premium/premium/README.md) |
 | 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。道具、紀錄、好友、AP 倒數及滿值提示已接通。 | 購票，以及暗房內各種好友關係或成就獎勵的狀態。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [紀錄、好友對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) · [暗房 AP](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) |
 
 - **牌組下方選擇器。** 左右箭頭切換與循環牌組，縮小的左右卡匣載入相鄰牌組實卡。中間的角色、武器和事件側籤沿用 `deckcase.swf` 的原始命中區與狀態圖，和上方卡冊分頁共用選取。箭頭移動後，依 Flash 圖層讓被相鄰卡匣遮住的側籤維持原本命中結果。總成本以原 34 px 字級校正，實拍的 0 與 26 字樣邊界均與 Flash 一致。切換分頁、空牌組與相鄰預覽皆為瀏覽操作。 [牌組卡匣](../../../app/client/src/view/scene/edit/DeckCase.as) · [固定座標測例](../../../tools/legacy-web/check_source_halls.py) · [原版與新版實拍](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/deck-selector/README.md)
@@ -150,6 +156,7 @@
 - `ShopView` 進場時讀取「冥府之印章」#10011 的持有量，分頁保留到本次商店關閉。原始繁中目錄在道具、零部件、卡片、ETC 分頁分別有 4、132、80、11 件 EX 商品。實際扣款使用卡冊的 EX 幣實體。 [Flash 分頁開關](../../../app/client/src/view/ShopView.as#L185) · [Flash Premium 分類](../../../app/client/src/view/scene/shop/ShopPremiumListPanel.as#L112) · [圖集驗證](../../../tools/legacy-web/check_lobby_shop_art.py)
 - 兩版使用一枚 EX 幣購買「特製蘑菇萃取液」#38。取消時無購買寫入，確認後以 `CS20(0,38,1)` 取得同一個道具實體、移除對應 EX 幣，Gems 維持 1,000。新版提交前向原服核對 `SC32` 報價，暫緩錢包回覆時保持等待。買完重試收到 `SC34(20)`，新版返回再進場後按目前庫存隱藏分頁。原版的同次登入重進測例停在大廳，另以原版零幣角色驗證分頁隱藏及命中位置。 [兩版並排與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-clear-shop-premium/premium/README.md)
 - 隔離原服另驗部件、人物卡、事件卡與武器卡的個別 EX 交易、相符的實體扣除與 Gems。部件確認窗沿用原版數量預覽，提交時按原 `CS23` 取得一個部件。 [Flash 確認處理](../../../app/client/src/view/scene/shop/ShopPremiumListPanel.as#L347) · [五類原服封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-clear-shop-premium/premium/stock-ruby-proof.json)
+- 新版以 25 枚 EX 先後購買部件 #269、角色 #301、事件 #59 及武器 #27。四筆交易均以真實入庫、逐枚 EX 庫存和最後 Gems 回覆結算。部件確認窗選 2 時顯示預計扣四枚，原版指令取得一件並扣兩枚。最後一筆耗盡 EX，1,000 Gems 維持，重新進場隱藏分頁。 [四筆瀏覽器證據](/workspace/shared/unlight-web-port/flash-parity/lobby-library-premium/premium/README.md)
 
 ## 序號、好友、紀錄
 

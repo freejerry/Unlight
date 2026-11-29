@@ -782,6 +782,20 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 Premium 使用全新的隔離帳號，執行 `lobby-shop-premium-fixture.rb` 並指定 EX 幣數量 1，再跑 `--case shop-premium`。從商店真入口開四個次分頁，依序驗取消、購買 #38、暫緩錢包回覆、幣不足拒絕與重新進場。另用原版封包重播核對各類商品和扣幣驗證。 [固定帳號](../../../tools/legacy-server/lobby-shop-premium-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [封包回歸](../../../tools/legacy-web/check_lobby_commerce_race.mjs)
 
+Premium 其餘四類使用同一種子但指定 EX 幣數量 25，再跑 `--case shop-premium-types`。依序購買部件 #269、人物卡 #301、事件卡 #59、武器卡 #27，核對扣幣實體、Gems、入庫及耗盡後重新進場。部件先選 2，核對確認預覽與原版實際的一件交易。 [四類瀏覽器回歸](../../../tools/legacy-web/check_source_hall_mutations.py) · [成交畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-library-premium/premium/README.md)
+
+### 重跑圖書館瀏覽
+
+註冊獨立測試帳號後，在隔離 Ruby 目錄用 `library-browse-fixture.rb` 接收固定實體卡，再以同一目錄的資料庫和帳密跑瀏覽器檢查。測例從正式大廳入口進場，核對未持有卡、普通與 R2、翻頁、復活、故事標題、怪物和返回。瀏覽過程比對 Lobby 與 Data 封包、原服存檔及登入連線。 [固定帳號](../../../tools/legacy-server/library-browse-fixture.rb) · [瀏覽器檢查](../../../tools/legacy-web/check_source_library.py)
+
+```bash
+UNLIGHT_LEGACY_STAGE="$server_dir" ruby "$repo/tools/legacy-server/library-browse-fixture.rb" \
+  "$repo/tools/legacy-server/isolated_server.rb" librarybrowseqa
+python3 -B tools/legacy-web/check_source_library.py --port 4390 --user librarybrowseqa \
+  --database "$server_dir/data/game_dev2.db" --password-file "$proof_dir/library-password" \
+  --screens "$proof_dir/library-native"
+```
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

@@ -3,6 +3,7 @@ import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, p
 import { mountLobby } from './lobby.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
 import { mountLobbyDeck } from './lobby-deck.js';
+import { mountLobbyLibrary } from './lobby-library.js';
 import { mountLobbyMainItem } from './lobby-main-item.js';
 import { mountLobbyShop } from './lobby-shop.js';
 import { mountOnboarding } from './onboarding.js';
@@ -93,6 +94,7 @@ const lobbyFadeMs = 800 / 1.7;
 const lobbyScenes = {
   darkroom: { mount: mountLobbyDarkroom, enterMs: 0, leaveMs: lobbyFadeMs + 500 / 1.7, name: '暗房' },
   deck: { mount: mountLobbyDeck, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '牌組' },
+  library: { mount: mountLobbyLibrary, enterMs: 0, leaveMs: lobbyFadeMs * 2, name: '圖書館' },
   shop: { mount: mountLobbyShop, enterMs: 200 / 1.7, leaveMs: lobbyFadeMs, name: '商店' },
 };
 const sineOut = CSS.supports('animation-timing-function', 'linear(0, .7071, 1)')
@@ -344,6 +346,7 @@ function showLobby(session, returnFocus) {
     onShop: () => openLobbyScene(session, 'shop'),
     onDarkroom: () => openLobbyScene(session, 'darkroom'),
     onDeck: () => openLobbyScene(session, 'deck'),
+    onLibrary: () => openLobbyScene(session, 'library'),
     onQuest: () => openQuest(session),
     onSelectableClaimed: confirmLobbyReward,
     onFriendSearchInvalid: showFriendSearchError,
@@ -465,7 +468,7 @@ async function openLobbyScene(session, name) {
   playLobbyClick();
   if (name === 'deck') session.refreshLobbyAvatar();
   else session.checkLobbyItemEntry({ signal });
-  // LobbyView stops the lobby audio ahead of LotView, while ShopView and DeckEditView keep it.
+  // LobbyView stops the lobby audio ahead of LotView.
   if (name === 'darkroom') changeSoundscape('silent');
   await animateLobbyScene(route, lobby, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
   if (signal.aborted) return;
@@ -486,7 +489,7 @@ async function openLobbyScene(session, name) {
     playBackClick();
     stage.dataset.lobbyTransition = 'out';
     const frames = [{ opacity: 1 }, { opacity: 0, offset: lobbyFadeMs / config.leaveMs }];
-    // LotView waits for the common avatar to leave after its container goes dark.
+    // LotView and LibraryView join their remaining hide threads after fading to black.
     if (config.leaveMs > lobbyFadeMs) frames.push({ opacity: 0 });
     await animateLobbyScene(route, view, frames, config.leaveMs);
     restoreLobby();

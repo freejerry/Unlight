@@ -177,7 +177,8 @@ const fields = [
   ...questFields,
   { key: 'friendMax', width: 4 }, { key: 'partMax', width: 4 }, { key: 'freeDuelCount', width: 1 },
   3 * 4, { key: 'currentDeck', width: 1 }, // Original exp, gem and Quest find power, then current_deck.
-  1 + 5 * 4, // Sale type/time, favorite character, tower floor, and event flag/count.
+  1 + 4, { key: 'favoriteCharaId', width: 4 }, // Sale type and remaining time precede the favorite.
+  3 * 4, // Tower floor and event flag/count.
   { key: 'tutorialQuestFlag', width: 4 },
   { key: 'tutorialQuestClearNum', width: 4 },
 ];
@@ -1176,6 +1177,10 @@ export function createQuestDataReader() {
     partMax() {
       const total = values.partMax;
       return total >= 0 ? total : null;
+    },
+    favoriteCharaId() {
+      const id = values.favoriteCharaId;
+      return id >= 0 ? id : null;
     },
     deckChoices() {
       try {

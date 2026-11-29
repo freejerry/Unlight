@@ -108,6 +108,7 @@ async function readAvatar(compressed, signal, includeDeckCollection = false) {
       freeDuelCount: quests?.freeDuelCount() ?? null,
       friendMax: quests?.friendMax() ?? friendMax,
       partMax: quests?.partMax() ?? partMax,
+      favoriteCharaId: quests?.favoriteCharaId() ?? null,
       equippedPartIds: quests?.equippedPartIds() ?? equippedPartIds,
       questDecks: quests?.deckChoices() ?? [],
     };

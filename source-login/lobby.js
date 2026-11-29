@@ -22,7 +22,7 @@ const layout = `
         <li data-symbol="btn_j"><button id="lobby-darkroom-open" class="source-lobby-hall-entry" type="button" aria-label="暗房"></button></li>
         <li data-symbol="btn_g"><button id="lobby-deck-open" class="source-lobby-hall-entry" type="button" aria-label="牌組"></button></li>
         <li data-symbol="btn_e"><button id="lobby-main-item-open" class="source-lobby-hall-entry" type="button" aria-label="道具"></button></li>
-        <li data-symbol="btn_c"><span class="sr-only">圖書館</span></li>
+        <li data-symbol="btn_c"><button id="lobby-library-open" class="source-lobby-hall-entry" type="button" aria-label="圖書館"></button></li>
       </ul>
       <ul class="play-entries" aria-label="遊戲入口">
         <li class="duel" data-symbol="btn_f"><span class="sr-only">對戰</span></li>
@@ -102,7 +102,7 @@ export function bindLobbyFriendIndicator(trigger, { session, signal }) {
   }, { signal });
 }
 
-export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onQuest, onSelectableClaimed,
+export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onLibrary, onQuest, onSelectableClaimed,
   onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
@@ -193,7 +193,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   quest.disabled = true;
   if (canOpenQuest) quest.addEventListener('click', onQuest, { signal });
   const hallEntries = [
-    ['main-item', onMainItem], ['shop', onShop], ['darkroom', onDarkroom], ['deck', onDeck],
+    ['main-item', onMainItem], ['shop', onShop], ['darkroom', onDarkroom], ['deck', onDeck], ['library', onLibrary],
   ].map(([name, open]) => {
     const trigger = view.querySelector(`#lobby-${name}-open`);
     trigger.disabled = true;
