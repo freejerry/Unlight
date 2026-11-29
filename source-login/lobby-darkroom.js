@@ -2,7 +2,10 @@ import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
+import { bindLobbyFriendIndicator } from './lobby.js';
+import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
+import { mountLobbyRecord } from './lobby-record.js';
 
 const art = new URL('./lobby-darkroom-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -65,6 +68,17 @@ function artworkButton(parent, id, label, states) {
     mask.style.backgroundImage = `url("${new URL(file, art)}")`;
   }
   return button;
+}
+
+function sidebarButton(avatar, key, label, y = 0) {
+  const entry = avatar.querySelector(`[data-symbol="${key}"]`);
+  entry.replaceChildren();
+  const layer = { x: 0, y, width: 48, height: 32 };
+  return artworkButton(entry, `${key}-open`, label, {
+    hit: [0, y, 48, 32],
+    up: { ...layer, url: new URL(`./lobby-art/hover/${key}-up.png`, import.meta.url).href },
+    over: { ...layer, url: new URL(`./lobby-art/hover/${key}-over.png`, import.meta.url).href },
+  });
 }
 
 function stockIcon(parent, icon, x, y, scale = 1) {
@@ -289,7 +303,8 @@ async function playDraw(view, tier, receipt, inventory, manifest, caption, signa
   panel.remove();
 }
 
-export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected } = {}) {
+export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected, onFriendSearchInvalid,
+  onFriendConfirm, onFriendError } = {}) {
   const scope = new AbortController();
   const lifetime = scope.signal;
   const view = add(host, 'section');
@@ -316,12 +331,22 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
   let tickets;
   let drawing = false;
   let uncertain = false;
-  let quickItems;
+  let checkAchievementsAfterDraw = false;
+  let drawers = [];
   const tierButtons = [];
+
+  const drawerOpen = () => drawers.some(drawer => drawer.isOpen());
+  const canOpenDrawer = () => !leaving && !view.inert && view.dataset.state === 'ready' && !drawerOpen() &&
+    !view.ownerDocument.querySelector('dialog[open]');
+  function checkFriendAchievements() {
+    // Closing the original Friend window checks achievements. Their grants must follow any pending draw.
+    checkAchievementsAfterDraw = drawing;
+    if (!drawing) session.checkLobbyAchievements?.({ signal: AbortSignal.any([lifetime]) });
+  }
 
   function listen(node, name, handler) { node.addEventListener(name, handler, { signal: lifetime }); }
   listen(back, 'click', () => {
-    if (leaving || back.hidden || lifetime.aborted || quickItems?.isOpen()) return;
+    if (leaving || back.hidden || lifetime.aborted || drawerOpen()) return;
     leaving = true;
     onBack?.();
   });
@@ -367,20 +392,27 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
     if (lifetime.aborted) return false;
     try {
       const avatarArrival = mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-darkroom' });
-      const itemEntry = avatar.querySelector('[data-symbol="item"]');
-      itemEntry.replaceChildren();
-      const itemArt = { x: 0, y: 0, width: 48, height: 32 };
-      const itemTrigger = artworkButton(itemEntry, 'item-open', '道具', {
-        hit: [0, 0, 48, 32],
-        up: { ...itemArt, url: new URL('./lobby-art/hover/item-up.png', import.meta.url).href },
-        over: { ...itemArt, url: new URL('./lobby-art/hover/item-over.png', import.meta.url).href },
-      });
-      quickItems = mountLobbyItem(view, {
-        session, trigger: itemTrigger, signal: lifetime,
-        canOpen: () => !leaving && !view.inert && view.dataset.state === 'ready',
-        onRowClick: playBackClick,
-        onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options),
-      });
+      const recordTrigger = sidebarButton(avatar, 'record', '紀錄');
+      // The shared Friend slot starts at y523. The normal and alert buttons share a hit area at y528.
+      const friendTrigger = sidebarButton(avatar, 'friend', '好友', 5);
+      friendTrigger.classList.add('source-friend-open');
+      const itemTrigger = sidebarButton(avatar, 'item', '道具');
+      const drawerOptions = { session, signal: lifetime, canOpen: canOpenDrawer };
+      drawers = [
+        mountLobbyRecord(view, { ...drawerOptions, trigger: recordTrigger }),
+        mountLobbyFriend(view, {
+          ...drawerOptions, trigger: friendTrigger, onClosing: checkFriendAchievements,
+          onSearchInvalid: focus => onFriendSearchInvalid?.(focus, lifetime),
+          onConfirm: onFriendConfirm,
+          onError: onFriendError,
+        }),
+        mountLobbyItem(view, {
+          ...drawerOptions, trigger: itemTrigger,
+          onRowClick: playBackClick,
+          onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options),
+        }),
+      ];
+      bindLobbyFriendIndicator(friendTrigger, { session, signal: lifetime });
       const request = fetch(new URL('index.json', art), {
         redirect: 'error', signal: AbortSignal.any([lifetime, AbortSignal.timeout(5000)]),
       }).then(response => {
@@ -399,7 +431,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
 
       async function draw(tier, button) {
         const tierId = drawTiers.get(tier.key);
-        if (leaving || lifetime.aborted || quickItems.isOpen()) return;
+        if (leaving || lifetime.aborted || drawerOpen()) return;
         if (tierId === undefined || !syncDrawControls()) {
           preview(tier);
           return;
@@ -439,8 +471,9 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
         } else if (rejection?.kind === 'lobby-darkroom-rejected' && rejection.code === 70) {
           view.dataset.drawState = 'rejected';
           const focused = view.ownerDocument.activeElement;
-          const itemDialog = view.querySelector('#lobby-item-shell[open]');
-          onRejected?.(itemDialog?.contains(focused) ? focused : button, lifetime);
+          const dialog = view.querySelector(':scope > dialog[open]');
+          const focus = dialog?.contains(focused) ? focused : (dialog?.querySelector('button[id$="-close"]') ?? button);
+          onRejected?.(focus, lifetime);
         } else if (receipt || rejection?.kind === 'lobby-darkroom-uncertain') {
           show();
           uncertain = true;
@@ -458,6 +491,7 @@ export function mountLobbyDarkroom(host, { session, signal, onBack, onRejected }
         for (const { button } of tierButtons) button.disabled = false;
         drawing = false;
         syncDrawControls();
+        if (checkAchievementsAfterDraw) checkFriendAchievements();
         if (restoreKeyboard && document.activeElement === document.body) {
           (view.dataset.drawState === 'rejected' ? button : title).focus({ preventScroll: true });
         }

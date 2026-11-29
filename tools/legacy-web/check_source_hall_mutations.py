@@ -9,7 +9,9 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 from check_source_halls import storage
-from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixture, player, portrait_sha, query, screen
+from check_source_lobby import (TIMEOUT, avatar, capture, choose_record_category,
+                                lobby_record_states, music, open_quest_fixture, player, portrait_sha, query,
+                                read_lobby_achievement_trace, read_record_bootstrap, screen, stored_friend_links)
 
 
 BRONZE_CHOICES = ((0, 4, 2), (4, 181, 1), (0, 7, 2))
@@ -681,6 +683,101 @@ def check_shop_clothes_purchase(page, stage, args, read):
             "appearance": original_parts, "portraitSha": original_pixels}
 
 
+def check_shop_body_accessories(page, stage, args, read):
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    portrait = shop.locator("#lobby-shop-avatar")
+    pixels = settled_portrait_sha(portrait)
+    appearance = portrait.get_attribute("data-avatar-parts")
+    assert appearance and "12" in appearance.split(","), appearance
+    original = portrait.element_handle()
+    buy = shop.locator("#lobby-shop-purchase")
+    confirm = shop.locator("#lobby-shop-buy-confirm")
+    no = confirm.locator("#lobby-shop-buy-no")
+    yes = confirm.locator("#lobby-shop-buy-yes")
+    balance = shop.locator("#lobby-shop-before-gems")
+    quote = shop.locator("#lobby-shop-after-gems")
+    owned = shop.locator("#lobby-shop-product-owned")
+    projected = shop.locator("#lobby-shop-product-projected-count")
+
+    def unchanged_outfit():
+        expect(portrait).to_have_attribute("data-avatar-parts", appearance)
+        assert portrait.evaluate("(canvas, original) => canvas === original", original)
+        assert portrait_sha(portrait) == pixels
+
+    evidence = {}
+    page.evaluate(f"{TRACE}.partGrant = true")
+    for category, subtab, part, title, gems in (
+        ("body", 1, 4, "紅 1", 6000),
+        ("accessories", 2, 83, "眼罩（黑）", 4000),
+    ):
+        before = read()
+        remaining = gems - 2000
+        assert before["currency"] == [(gems, 1)] and not any(row[1] == part for row in before["parts"]), before
+        assert any(row[1] == 12 and row[2] & 1 for row in before["parts"]), before["parts"]
+        shop.locator(f"#lobby-shop-tab-{category}").click()
+        category_tab = shop.locator(f"#lobby-shop-subtab-{subtab}")
+        category_tab.click()
+        card = shop.locator(f"#lobby-shop-product-1-{part}")
+        card.click()
+        expect(shop.locator("#lobby-shop-product-name")).to_have_text(title)
+        expect(balance).to_have_text(str(gems))
+        expect(quote).to_have_text(str(remaining))
+        expect(owned).to_have_text("0")
+        expect(projected).to_have_text("1")
+
+        checkpoint = wire(page)
+        buy.click()
+        expect(confirm).to_have_attribute("data-mode", "single")
+        expect(confirm.locator("#lobby-shop-buy-title")).to_have_text("確認")
+        expect(confirm.locator("#lobby-shop-buy-message")).to_have_text("確定要購買這個道具？")
+        expect(confirm.locator("#lobby-shop-buy-quantity")).to_be_hidden()
+        assert stage_box(stage, confirm) == [255, 230, 250, 150]
+        capture(stage, args.screens, f"native-shop-{category}-confirm.png", animations="allow")
+        no.press("Enter")
+        expect(confirm).to_be_hidden()
+        expect(buy).to_be_focused()
+        assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
+
+        buy.click()
+        hold_reply(page, 23, 25, 6)
+        yes.click()
+        await_held_reply(page)
+        bought = read()
+        (grant,) = [row for row in bought["parts"] if row not in before["parts"]]
+        assert grant[1:] == (part, 0), grant
+        assert bought == dict(before, parts=before["parts"] + [grant], currency=[(remaining, 1)]), bought
+        commands = [packet(19, "i", 0), packet(23, "ii", 0, part)]
+        replies = [[32, None], packet(44, "ii", grant[0], part), packet(29, "I", 0)]
+        assert wire_since(page, checkpoint) == {"sent": commands, "replies": replies}
+        expect(shop).to_have_attribute("data-purchase-state", "pending")
+        expect(shop.locator("#lobby-shop-back")).to_be_disabled()
+        expect(stage.locator("#login-alert[open]")).to_have_count(0)
+        expect(balance).to_have_text(str(gems))
+        unchanged_outfit()
+        deliver_reply(page)
+        expect(shop).to_have_attribute("data-purchase-state", "idle", timeout=TIMEOUT)
+        expect(balance).to_have_text(str(remaining))
+        expect(owned).to_have_text("1")
+        expect(projected).to_have_text("2")
+        expect(buy).to_be_visible()
+        check_alert(stage, "lobby-shop-purchase-success", "訊息", f"獲得了{title}", args.screens,
+                    f"native-shop-{category}-purchased.png")
+        unchanged_outfit()
+        shop.locator("#lobby-shop-subtab-0").click()
+        category_tab.click()
+        card.click()
+        expect(owned).to_have_text("1")
+        expect(buy).to_be_hidden()
+        trace = wire_since(page, checkpoint)
+        assert trace == {"sent": commands, "replies": replies + [packet(25, "i", remaining)]} and read() == bought, trace
+        evidence[category] = {"part": grant, "gems": [gems, remaining], "wire": trace}
+
+    page.evaluate(f"{TRACE}.partGrant = false")
+    close_hall(stage, "shop", shop)
+    assert read() == bought and wire_since(page, checkpoint) == trace
+    return {"purchases": evidence, "appearance": appearance, "portraitSha": pixels}
+
+
 def draw_darkroom_tier(page, stage, args, read, darkroom, tier, tier_id, cost, choices, caption, images):
     before = read()
     tickets = active_ticket_ids(before)
@@ -983,6 +1080,135 @@ def check_darkroom_item(page, stage, args, read, *, full_ap=False):
 
 def check_darkroom_item_full_ap(page, stage, args, read):
     return check_darkroom_item(page, stage, args, read, full_ap=True)
+
+
+def check_darkroom_record_friend(page, stage, args, read):
+    ((player_id, _),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    avatar_id = profile[0]
+    ((server, capacity),) = query(args.database, "SELECT server_type, friend_max FROM avatars WHERE id = ?", avatar_id)
+    records = lobby_record_states(args.database, avatar_id)
+    bootstrap = read_record_bootstrap(page)
+    links = stored_friend_links(args.database, player_id, server)
+    inventory = read()
+    tickets = active_ticket_ids(inventory)
+    assert profile[5:7] == (4, 5) and len(tickets) == 1 and not links
+    assert records[2] == bootstrap[2]["state"] == 0 and bootstrap[2]["progress"] == "1", bootstrap[2]
+
+    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    music(page, "darkroom", "bgm012.mp3")
+    audio = stage.locator('audio[data-bgm-scene="darkroom"]')
+    original_audio = audio.element_handle()
+    clock = audio.evaluate("audio => audio.currentTime")
+    record_open = darkroom.locator("#lobby-darkroom-record-open")
+    friend_open = darkroom.locator("#lobby-darkroom-friend-open")
+    record = stage.locator("#lobby-record-shell[open] #lobby-record")
+    friend = stage.locator("#lobby-friend-shell[open] #lobby-friend")
+    assert stage_box(stage, record_open) == [712, 480, 48, 32]
+    assert stage_box(stage, friend_open) == [712, 528, 48, 32]
+    checkpoint = wire(page)
+    achievement_trace = read_lobby_achievement_trace(page)
+    friend_trace = page.evaluate("window.qaQuestWire.friends")
+    friend_writes = page.evaluate("window.qaQuestWire.lobby.friendWrites.sent")
+
+    def unchanged_scene():
+        expect(stage).to_have_attribute("data-screen", "darkroom")
+        expect(darkroom).to_have_attribute("data-draw-state", "idle")
+        expect(darkroom.locator("#lobby-darkroom-energy")).to_have_text("4/5")
+        expect(darkroom.locator("#lobby-darkroom-ticket-count")).to_have_text("1")
+        assert audio.evaluate("(audio, original) => audio === original && !audio.paused", original_audio)
+        assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == inventory
+
+    def check_modal_input(panel, other_trigger, other_panel):
+        for control, clearance in ((other_trigger, 24), (darkroom.locator("#lobby-darkroom-bronze"), 6),
+                                   (darkroom.locator("#lobby-darkroom-back"), 6)):
+            box = control.bounding_box()
+            assert box
+            page.mouse.click(box["x"] + clearance, box["y"] + box["height"] / 2)
+            expect(panel).to_have_attribute("data-state", "open")
+            expect(other_panel).to_have_count(0)
+        unchanged_scene()
+
+    record_open.click()
+    expect(record).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+    expect(record).to_have_attribute("data-status", "ready")
+    expect(record).to_have_attribute("data-tab", "active")
+    expect(record).to_have_attribute("data-category", "all")
+    expect(record.locator("#lobby-record-close")).to_be_focused()
+    assert stage_box(stage, record) == [52, 100, 648, 520]
+    category = record.locator("#lobby-record-category")
+    category.press("Enter")
+    menu = record.locator("#lobby-record-category-menu")
+    expect(menu).to_be_visible()
+    assert menu.get_by_role("option").all_text_contents() == ["ALL", "Avatar", "Duel", "Quest", "Event", "Friend"]
+    category.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(category).to_be_focused()
+    choose_record_category(record, "avatar")
+    row = record.locator('#lobby-record-rows [data-achievement-id="2"]')
+    expect(row).to_have_attribute("data-progress", bootstrap[2]["progress"])
+    row.press("Enter")
+    detail = record.locator('#lobby-record-detail[data-achievement-id="2"]')
+    expect(detail.locator("#lobby-record-detail-title")).to_have_text("虛擬人物Lv到達3")
+    expect(detail.locator("#lobby-record-detail-conditions")).to_contain_text(re.compile(r"1\s*/\s*3"))
+    capture(stage, args.screens, "native-darkroom-record-avatar-detail.png", animations="allow")
+    check_modal_input(record, friend_open, friend)
+    page.keyboard.press("Escape")
+    expect(record).to_have_count(0)
+    expect(record_open).to_be_focused(timeout=TIMEOUT)
+    unchanged_scene()
+    record_close = read_lobby_achievement_trace(page)["sent"][len(achievement_trace["sent"]):]
+    assert all(row[0] == 3 for row in record_close), record_close
+    assert page.evaluate("window.qaQuestWire.friends") == friend_trace
+
+    friend_open.press("Enter")
+    expect(friend).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+    expect(friend).to_have_attribute("data-status", "ready")
+    expect(friend).to_have_attribute("data-tab", "friend")
+    expect(friend.locator("#lobby-friend-close")).to_be_focused()
+    assert stage_box(stage, friend) == [125, 150, 528, 408]
+    expect(friend.locator("#lobby-friend-count")).to_have_text(f"Friend 0/{capacity}")
+    expect(friend.locator("#lobby-friend-page")).to_have_text("1/1")
+    rows = friend.locator("#lobby-friend-rows [data-player-id]")
+    expect(rows).to_have_count(0)
+    capture(stage, args.screens, "native-darkroom-friend-empty.png", animations="allow")
+    check_modal_input(friend, record_open, record)
+    miss = "零結果"
+    assert query(args.database, "SELECT COUNT(*) FROM avatars WHERE server_type = ? AND substr(name, 1, 3) = ?",
+                 server, miss) == [(0,)]
+    friend.locator("#lobby-friend-tab-search").click()
+    expect(friend).to_have_attribute("data-tab", "search")
+    field = friend.locator("#lobby-friend-search-input")
+    field.fill(miss)
+    field.press("Enter")
+    expect(friend).to_have_attribute("data-search-state", "idle", timeout=TIMEOUT)
+    expect(field).to_have_value(miss)
+    expect(rows).to_have_count(0)
+    evidence = page.evaluate("window.qaQuestWire.friends")
+    evidence = {key: evidence[key][len(friend_trace[key]):] for key in ("sent", "replies")}
+    assert evidence["sent"][0] == [8, 17, 1, 0, 10] and evidence["sent"][-1] == [15, 16, 9], evidence
+    assert all(row == [8, 17, 1, 0, 10] for row in evidence["sent"][:-1]), evidence
+    list_replies = [row for row in evidence["replies"] if row[0] == 12]
+    assert list_replies and all(row[2:] == [1, 0, 0, 0, 0, []] for row in list_replies), evidence
+    assert [row[2] for row in evidence["replies"] if row[0] == 26] == [[]], evidence
+    capture(stage, args.screens, "native-darkroom-friend-empty-search.png", animations="allow")
+    friend.locator("#lobby-friend-close").click()
+    expect(friend).to_have_count(0)
+    expect(friend_open).to_be_focused(timeout=TIMEOUT)
+    sent_before = len(achievement_trace["sent"])
+    page.wait_for_function("offset => window.qaQuestWire.lobby.achievement.sent.slice(offset).some(row => row[0] === 35)",
+                           arg=sent_before, timeout=TIMEOUT)
+    achievement = [row for row in read_lobby_achievement_trace(page)["sent"][sent_before:] if row[0] != 3]
+    assert [row[:4] for row in achievement] == [[35, 6, 1, "darkroom"]], achievement
+    assert page.evaluate("window.qaQuestWire.lobby.friendWrites.sent") == friend_writes
+    assert stored_friend_links(args.database, player_id, server) == links
+    assert lobby_record_states(args.database, avatar_id) == records
+    assert audio.evaluate("(audio, clock) => audio.currentTime > clock", clock)
+    unchanged_scene()
+    close_hall(stage, "darkroom", darkroom)
+    assert read() == inventory
+    return {"record": {"id": 2, **bootstrap[2]}, "friendReads": evidence, "friendClose": achievement,
+            "ap": list(profile[5:7]), "ticketIds": tickets}
 
 
 def check_darkroom_item_pending(page, stage, args, read):
@@ -1516,14 +1742,17 @@ def check_mutations(page, args):
                                          "deck-equipped", "deck-monster-first", "shop-character", "slot-browse",
                                          "deck-slot-browse", "shop-character-focus", "slot-edit") else 1000
     if args.case in ("clothes-potion", "shop-clothes", "darkroom-item", "darkroom-item-pending",
-                     "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap"):
+                     "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
+                     "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend"):
         starting_gems = 6000
     assert seeded["currency"] == [(starting_gems, 1)] and not seeded["draws"], "Use a fresh mutation fixture"
     assert not any(state == 1 for _, state in seeded["payments"]), "Use a fixture without an undelivered payment"
     origin = f"http://127.0.0.1:{args.port}"
     observe_mutations(page, origin)
     password = args.password_file.read_text().rstrip("\r\n")
-    stage, core, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True)
+    social = args.case in ("body-accessory-record-friend", "darkroom-record-friend")
+    stage, core, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True,
+                                            lobby_record=social, lobby_friends=social)
     initial_peers = tuple(core)
     assert page.evaluate(f"Boolean({TRACE})"), "The QA codec did not initialize"
     track_sends(page)
@@ -1537,6 +1766,7 @@ def check_mutations(page, args):
         "shop-clothes": check_shop_clothes, "darkroom-item": check_darkroom_item,
         "darkroom-item-pending": check_darkroom_item_pending,
         "shop-clothes-purchase": check_shop_clothes_purchase, "darkroom-item-full-ap": check_darkroom_item_full_ap,
+        "shop-body-accessories": check_shop_body_accessories, "darkroom-record-friend": check_darkroom_record_friend,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -1546,6 +1776,7 @@ def check_mutations(page, args):
         "slot-browse": ("deck-slot-browse", "shop-character-focus"),
         "clothes-potion": ("shop-clothes", "darkroom-item-pending", "darkroom-item"),
         "clothes-purchase-full-ap": ("shop-clothes-purchase", "darkroom-item-full-ap"),
+        "body-accessory-record-friend": ("shop-body-accessories", "darkroom-record-friend", "darkroom-item-pending"),
     }
     cases = groups.get(args.case, (args.case,))
     evidence = {name: suites[name](page, stage, args, read) for name in cases}
@@ -1570,7 +1801,8 @@ def main():
                                           "deck-equipped", "deck-monster-first", "shop-character", "slot-browse",
                                           "deck-slot-browse", "shop-character-focus", "slot-edit", "clothes-potion",
                                           "shop-clothes", "darkroom-item", "darkroom-item-pending",
-                                          "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap"), default="all",
+                                          "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
+                                          "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend"), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)

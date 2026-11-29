@@ -294,7 +294,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       ownedCount.textContent = count === null ? '' : String(count);
       projectedCount.textContent = count === null ? '' : String(count + 1);
       if (selected.kind === 1) {
-        // Clothes updates its count on SC44 and re-evaluates Buy only on selection.
+        // ShopBodyListPanel updates its count on SC44 and re-evaluates Buy only on selection.
         if (state.showPartBuy === null && count !== null) state.showPartBuy = count === 0;
         details.querySelector('#lobby-shop-purchase').hidden = state.showPartBuy !== true;
       }
@@ -619,7 +619,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       preview(details, selected, x, y, scale, signal);
       const gemOnly = selected.price > 0 && selected.coins.every(count => count === 0) && (
         (selected.kind === 0 && typeof session.buyLobbyShopItem === 'function')
-        || (selected.kind === 1 && category === 'clothes' && typeof session.buyLobbyShopPart === 'function')
+        || (selected.kind === 1 && typeof session.buyLobbyShopPart === 'function')
         || (selected.kind === 2 && typeof session.buyLobbyShopEventCard === 'function')
         || (selected.kind === 4 && typeof session.buyLobbyShopCharacterCard === 'function')
       );

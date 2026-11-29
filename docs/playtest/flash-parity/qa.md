@@ -766,6 +766,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 衣裝購買和滿 AP 再用秘藥沿用 `clothes-potion` 種子，使用 `--case clothes-purchase-full-ap`。先以 No 取消衣裝確認，再以 Yes 花 5,000 Gems 買 #69。核對新實體的穿戴旗標為 0、#42 保持穿戴、原服餘額為 1,000。暗房在第一瓶確認後，再按一次原本可用的秘藥。第二瓶保持可用，驗收另讀原服的嘗試時間，並確認暗房的選取、票券、AP 和音樂。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [固定 Ruby 模型證據](/workspace/shared/unlight-web-port/flash-parity/lobby-clothes-purchase-full-ap/stock-ruby-clothes-purchase-full-ap.json)
 
+身體與配件交易、暗房紀錄與好友沿用 `clothes-potion` 種子，搭配 `--case body-accessory-record-friend`。從 6,000 Gems 開始，在「身體 → 眼睛」買 #4，再到「配件 → 臉」買 #83，各扣 2,000。核對兩張未穿戴實體及原穿戴。暗房測例保留一張票券和 4/5 AP，驗紀錄、好友的開關、有效焦點、讀取回覆及音樂，再重跑金抽等待時的道具視窗。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)
