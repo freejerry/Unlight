@@ -99,6 +99,7 @@
 
 - **牌組下方選擇器。** 左右箭頭切換與循環牌組，縮小的左右卡匣載入相鄰牌組實卡。中間的角色、武器和事件側籤沿用 `deckcase.swf` 的原始命中區與狀態圖，和上方卡冊分頁共用選取。箭頭移動後，依 Flash 圖層讓被相鄰卡匣遮住的側籤維持原本命中結果。總成本以原 34 px 字級校正，實拍的 0 與 26 字樣邊界均與 Flash 一致。切換分頁、空牌組與相鄰預覽皆為瀏覽操作。 [牌組卡匣](../../../app/client/src/view/scene/edit/DeckCase.as) · [固定座標測例](../../../tools/legacy-web/check_source_halls.py) · [原版與新版實拍](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/deck-selector/README.md)
 - **牌組慢速素材回歸。** 卡面插畫逐張載入。卡冊及牌組資料就緒時，即可用原座標切換牌組、分頁及拖放，待圖的卡牌先顯示卡名。中央卡匣仍為 `(115,443) 329×156`。第二副牌組的中央武器側籤被鄰近卡匣蓋住，露在右側的武器側籤仍可切換。合法拖放在按 Back 前只更新草稿。 [兩版試跑與慢速載入驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-regressions/README.md)
+- **商店與牌組的控制就緒條件。** 商店商品縮圖延遲時，商品資料與點擊區仍可使用，右下紀錄、好友及道具可以開關。牌組控制與原始卡片插畫、底欄美術各自載入。牌組箭頭、分頁和角色卡拖放在卡冊資料就緒後可操作，按 Back 已實測寫入原服並重新讀出同一卡位。購買框的分數像素比切片首次解碼失敗時，先保留原圖的 CSS 切片，下次顯示或改變尺寸時可重試。 [兩版實拍及慢速素材證據](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-recheck/README.md) · [重跑商店與牌組](qa.md#驗證購買銅抽與牌組儲存)
 
 ### 牌組存檔、商店購買與銅抽
 

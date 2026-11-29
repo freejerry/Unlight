@@ -13,9 +13,13 @@ let imageLoad;
 
 function paint(panel) {
   const state = panels.get(panel);
-  if (!state || !image) return;
+  if (!state) return;
   const { width, height } = panel.getBoundingClientRect();
   if (!width || !height) return;
+  if (!image) {
+    ensureSkin();
+    return;
+  }
   if (state.canvas && state.width === width && state.height === height && state.ratio === pixelRatio) return;
 
   const canvas = state.canvas ?? document.createElement('canvas');
@@ -42,6 +46,13 @@ async function loadSkin() {
   for (const panel of panels.keys()) paint(panel);
 }
 
+function ensureSkin() {
+  imageLoad ??= loadSkin().catch(() => {
+    // A later show or resize can retry without removing the authored CSS skin.
+    imageLoad = undefined;
+  });
+}
+
 function syncPanels() {
   const current = new Set(Number.isInteger(pixelRatio) ? [] : stage.querySelectorAll('.stage-panel'));
   for (const [panel, { canvas }] of panels) {
@@ -55,10 +66,10 @@ function syncPanels() {
       panels.set(panel, {});
       resized.observe(panel);
     }
-    paint(panel);
+    if (image) paint(panel);
   }
-  // Leave the original CSS skin in place until decoding and painting succeed.
-  if (current.size) imageLoad ??= loadSkin().catch(() => {});
+  // Preload even if every panel is hidden, and leave the CSS skin in place until painting succeeds.
+  if (current.size && !image) ensureSkin();
 }
 
 function watchResolution() {

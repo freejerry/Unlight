@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
+import { drawPanel } from '../../web-client/panel.js';
 
 const frontend = new URL('../../source-login/', import.meta.url);
 const read = name => readFileSync(new URL(name, frontend), 'utf8');
@@ -25,6 +26,11 @@ class Element extends EventTarget {
     this.children.push(child);
   }
 
+  prepend(child) {
+    child.parent = this;
+    this.children.unshift(child);
+  }
+
   remove() {
     this.parent.children = this.parent.children.filter(child => child !== this);
   }
@@ -37,11 +43,13 @@ class Element extends EventTarget {
   setAttribute(name, value) { this.attributes.set(name, value); }
   getAttribute(name) { return this.attributes.get(name); }
   focus() { focus = this; }
+  closest(selector) { return selector === `#${this.id}` ? this : this.parent?.closest(selector); }
 
   querySelectorAll(selector) {
     const symbol = /^\[data-symbol="([a-z]+)"\]$/.exec(selector);
     const match = node => symbol ? node.dataset.symbol === symbol[1]
       : selector.startsWith('#') ? node.id === selector.slice(1)
+      : selector === '.stage-panel' ? node.className?.split(' ').includes('stage-panel')
       : node.tagName === selector.toUpperCase();
     const nodes = this.children.flatMap(child => [child, ...child.querySelectorAll(selector)]);
     return nodes.filter(match);
@@ -50,11 +58,56 @@ class Element extends EventTarget {
   querySelector(selector) { return this.querySelectorAll(selector)[0]; }
 }
 
+async function checkFractionalSkinRetry(host, quote, openQuote) {
+  let resize;
+  let attempts = 0;
+  const slices = [];
+  const canvas = new Element('canvas');
+  canvas.getContext = () => ({ drawImage: (_image, ...slice) => slices.push(slice) });
+  quote.getBoundingClientRect = () => quote.hidden ? { width: 0, height: 0 } : { width: 550, height: 250 };
+  const context = createContext({
+    document: { getElementById: () => host, createElement: () => canvas },
+    window: { devicePixelRatio: 1.25, matchMedia: () => ({ addEventListener() {} }) },
+    ResizeObserver: class {
+      constructor(callback) { resize = callback; }
+      observe() {}
+      unobserve() {}
+    },
+    MutationObserver: class { observe() {} disconnect() {} },
+    Image: class {
+      naturalWidth = 120;
+      naturalHeight = 96;
+      async decode() {
+        if (++attempts === 1) throw new Error('The first panel image request failed.');
+      }
+    },
+  });
+  const skin = new SourceTextModule(read('panel-skin.js'), { context });
+  await skin.link(() => new SyntheticModule(['drawPanel'], function () {
+    this.setExport('drawPanel', drawPanel);
+  }, { context }));
+  await skin.evaluate();
+  await waitForUpdate();
+  assert.equal(attempts, 1, 'Preload the skin while the confirmation is hidden.');
+  assert.equal(quote.querySelector('canvas'), undefined);
+  openQuote();
+  resize([{ target: quote }]);
+  await waitForUpdate();
+  assert.equal(attempts, 2, 'Retry once the confirmation becomes visible.');
+  assert.equal(quote.querySelector('canvas'), canvas);
+  assert.deepEqual([canvas.width, canvas.height, slices.length], [688, 313, 9]);
+  assert.deepEqual(slices.at(-1), [78, 64, 42, 32, 635, 273, 53, 40]);
+}
+
 const context = createContext({
   AbortController, AbortSignal, Event, URL,
   document: { createElement: tag => new Element(tag) },
   fetch: async url => ({ ok: true, json: () => JSON.parse(read(`lobby-shop-art/${url.pathname.split('/').at(-1)}`)) }),
-  Image: class { decode() { return Promise.resolve(); } },
+  Image: class {
+    decode() {
+      return this.src === '/source-login/lobby-item-art/item-1.png' ? new Promise(() => {}) : Promise.resolve();
+    }
+  },
   Option: class extends Element {
     constructor(text, value) {
       super('option');
@@ -141,9 +194,10 @@ const scene = module.namespace.mountLobbyShop(host, {
   session, signal: route.signal, onPurchaseError: value => errors.push(value),
   onPurchaseSuccess: value => notices.push(value),
 });
-assert.equal(await Promise.race([scene.ready, waitForUpdate()]), true, 'Shop controls must be ready while avatar art is loading');
+assert.equal(await Promise.race([scene.ready, waitForUpdate()]), true, 'Optional avatar or product art must not block Shop controls');
 const find = id => host.querySelector(`#lobby-shop${id ? `-${id}` : ''}`);
 const click = id => find(id).dispatchEvent(new Event('click'));
+assert.equal(find('product-0-1').querySelectorAll('img').some(image => image.src === '/source-login/lobby-item-art/item-1.png'), true);
 
 click('product-0-1');
 assert.equal(find('product-owned').textContent, '0');
@@ -151,7 +205,7 @@ assert.equal(find('before-gems').textContent, '1000');
 assert.equal(find('after-gems').textContent, '500');
 assert.equal(find('purchase').disabled, false);
 
-click('purchase');
+await checkFractionalSkinRetry(host, find('buy-confirm'), () => click('purchase'));
 assert.equal(find('buy-confirm').hidden, false);
 assert.equal(find('chrome').inert, true);
 assert.equal(focus, find('buy-no'));

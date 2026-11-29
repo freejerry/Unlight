@@ -729,8 +729,9 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       ]);
       if (lifetime.aborted) return false;
       build(art, catalog, inventory);
-      const needed = new Set([...view.querySelectorAll('img')].map(image => image.src));
-      for (const image of view.querySelectorAll('[data-atlas-source]')) needed.add(image.dataset.atlasSource);
+      // Product previews load independently of the Shop and the avatar's sidebar.
+      const needed = new Set([...view.querySelectorAll('img')]
+        .filter(image => image.src && !image.closest('#lobby-shop-products')).map(image => image.src));
       await Promise.allSettled([...needed].map(url => {
         const image = new Image();
         image.src = url;

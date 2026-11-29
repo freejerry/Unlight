@@ -1131,25 +1131,31 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     paintSortOptions();
     paintDeck();
     paintBinder();
-    void slotResources.then(([definitions, slotArt]) => {
-      if (signal.aborted) return;
+    void slotResources.definitions.then(definitions => {
+      if (!definitions || signal.aborted) return;
       slotCatalog = definitions;
       for (const [id, card] of definitions.get(2)) if (Number.isInteger(card.color)) eventColors.set(id, card.color);
+      if (slotKinds.has(category)) {
+        if (selection?.slotKey) selectCard(identifySlot(selection), false);
+        paintBinder();
+        paintDeck();
+      }
+    }).catch(() => {});
+    void slotResources.artwork.then(slotArt => {
+      if (!slotArt || signal.aborted) return;
       for (const key of slotKinds.keys()) {
-        const art = slotArt?.details?.[key];
+        const art = slotArt.details?.[key];
         if (!art) continue;
         const panel = draw(chrome, art);
         panel.className += ' lobby-deck-slot-parameters';
         panel.hidden = category !== key;
         slotParameters.set(key, panel);
       }
-      if (slotKinds.has(category)) {
-        if (selection?.slotKey) selectCard(identifySlot(selection), false);
-        paintBinder();
-        paintDeck();
-      }
-      const available = projection?.slots?.every(row => row.kind === 1 || definitions.get(row.kind)?.has(row.cardId));
-      view.dataset.slotBrowse = slotArt && available ? 'ready' : 'partial';
+    }).catch(() => {});
+    void Promise.all([slotResources.definitions, slotResources.artwork]).then(([definitions, artwork]) => {
+      if (signal.aborted) return;
+      const available = projection?.slots?.every(row => row.kind === 1 || definitions?.get(row.kind)?.has(row.cardId));
+      view.dataset.slotBrowse = artwork && available ? 'ready' : 'partial';
     }).catch(() => {});
   }
 
@@ -1158,25 +1164,20 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
       const equippedEvents = (projection?.slots ?? []).filter(row => row.deckIndex > 0 && row.kind === 2).map(row => row.cardId);
       const binderEvents = (projection?.slots ?? []).filter(row => row.deckIndex === 0 && row.deckPosition === 0 && row.kind === 2)
         .map(row => row.cardId);
-      const slotResources = Promise.all([
-        readSlotCatalog(projection?.slots, signal), loadDeckSlotArt(signal).catch(() => null),
-      ]);
-      void slotResources.catch(() => {});
+      const slotResources = {
+        definitions: readSlotCatalog(projection?.slots, signal).catch(() => null),
+        artwork: loadDeckSlotArt(signal),
+      };
       const [manifest, catalog, equippedColors, binderColors] = await Promise.all([
         readJSON(new URL('index.json', art), signal), readCatalog(projection?.groups ?? [], signal),
         readDeckEventColors(equippedEvents, signal), readDeckEventColors(binderEvents, signal),
       ]);
       if (signal.aborted) return;
-      const eventColors = new Map([...(equippedColors ?? []), ...(binderColors ?? [])]);
-      renderScene(manifest, catalog, eventColors, slotResources);
-      const avatar = session?.initialData?.avatar && mountAvatarLayer(find('avatar-layer'), {
-        session, signal, idPrefix: 'lobby-deck',
-      });
-      const images = [...view.querySelectorAll('img')].filter(image => image.getAttribute('src')
-        && !image.className.includes('lobby-deck-slot-parameters'));
-      // Card art can load independently of the authenticated inventory and case controls.
-      await Promise.all([avatar, ...images.map(image => image.decode())]);
-      if (signal.aborted) return;
+      renderScene(manifest, catalog, new Map([...(equippedColors ?? []), ...(binderColors ?? [])]), slotResources);
+      if (session?.initialData?.avatar) {
+        void mountAvatarLayer(find('avatar-layer'), { session, signal, idPrefix: 'lobby-deck' }).catch(() => {});
+      }
+      // Artwork decodes independently of the fixed hit areas and authenticated inventory.
       view.dataset.state = projection ? 'ready' : 'unavailable';
       if (projection) return;
       status.textContent = '無法讀取牌組資料。';

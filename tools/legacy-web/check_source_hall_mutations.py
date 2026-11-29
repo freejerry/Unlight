@@ -19,6 +19,7 @@ BRONZE_CHOICES = ((0, 4, 2), (4, 181, 1), (0, 7, 2))
 SILVER_CHOICES = ((0, 3, 3), (4, 473, 1), (4, 333, 1))
 GOLD_CHOICES = ((2, 7, 1), (4, 2051, 1), (0, 10, 1))
 TRACE = "window.qaHallMutations"
+SHOP_DECK_CASES = ("shop-deck-controls", "shop-deck-cold-controls")
 
 
 def observe_mutations(page, origin):
@@ -2014,7 +2015,17 @@ def check_shop_deck_controls(page, stage, args, read):
     def show(filename):
         capture(stage, args.screens, filename, animations="allow")
 
+    thumbnail_path = "/source-login/lobby-item-art/item-1.png"
+    hold_thumbnail = args.case == "shop-deck-cold-controls"
+    thumbnail_routes = []
+    if hold_thumbnail:
+        page.route(f"**{thumbnail_path}", lambda route: thumbnail_routes.append(route))
     shop = open_hall(stage, "shop", "#lobby-shop")
+    thumbnail = shop.locator(f'#lobby-shop-product-0-1 img[src="{thumbnail_path}"]')
+    if hold_thumbnail:
+        expect(thumbnail).to_be_attached(timeout=TIMEOUT)
+        assert thumbnail.evaluate("image => image.naturalWidth") == 0
+        assert thumbnail_routes, "Initial Shop did not request the exact held thumbnail"
     opened = wire(page)
 
     def check_drawers(label, quote=None):
@@ -2057,6 +2068,16 @@ def check_shop_deck_controls(page, stage, args, read):
         quote.locator("#lobby-shop-buy-no").click()
         expect(quote).to_be_hidden()
         expect(buy).to_be_focused()
+        if hold_thumbnail and mode == "quantity":
+            assert thumbnail.evaluate("image => image.naturalWidth") == 0
+            show("native-cold-shop-thumbnail-held.png")
+            for route in thumbnail_routes:
+                route.continue_()
+            page.unroute(f"**{thumbnail_path}")
+            thumbnail.evaluate("image => image.decode()")
+            expect(thumbnail).to_be_visible(timeout=TIMEOUT)
+            assert thumbnail.evaluate("image => image.naturalWidth") > 0
+            show("native-cold-shop-thumbnail-ready.png")
     close_hall(stage, "shop", shop)
     assert wire_since(page, opened) == {"sent": [], "replies": []} and read() == before
     checks = [row for row in read_lobby_achievement_trace(page)["sent"] if row[0] == 35 and row[3] == "shop"]
@@ -2066,27 +2087,56 @@ def check_shop_deck_controls(page, stage, args, read):
     image_path = "**/source-login/card-art/illustration-1.png"
     held = []
     page.route(image_path, lambda route: held.append(route))
+    deck_assets = ("slot-cards.json", "next-over.png") if hold_thumbnail else ()
+    deck_routes = []
+    for asset in deck_assets:
+        page.route(f"**/source-login/lobby-deck-art/{asset}", lambda route: deck_routes.append(route))
     deck = open_hall(stage, "deck", "#lobby-deck-view")
     source = deck.locator(f'#lobby-deck-binder button[data-inventory-id="{inventory}"]')
     target = deck.locator(f'#lobby-deck-party button[data-inventory-id="{inventory}"]')
     expect(source).to_have_attribute("data-draggable-card", "true")
     expect(source.locator(".lobby-deck-card-fallback")).to_be_visible()
     assert held, "The exact optional #1 drawing never reached the authenticated browser"
+    next_hover = deck.locator('#lobby-deck-next img[src$="/next-over.png"]')
+    if deck_assets:
+        expect(next_hover).to_be_attached(timeout=TIMEOUT)
+        assert next_hover.evaluate("image => image.naturalWidth") == 0
+        assert {route.request.url.rsplit("/", 1)[-1] for route in deck_routes} == set(deck_assets), deck_routes
+        assert stage_box(stage, deck.locator(".lobby-deck-main-case .lobby-deck-case-paper")) == [115, 443, 329, 156]
+        for category, y in (("weapon", 522), ("event", 570), ("character", 474)):
+            click(432, y)
+            expect(deck).to_have_attribute("data-category", category)
+            show(f"native-cold-deck-lower-{category}.png")
     click(48, 644)
     expect(deck).to_have_attribute("data-deck-index", "2")
     deck.locator("#lobby-deck-party").evaluate(
         "party => Promise.all(party.getAnimations({subtree: true}).map(animation => animation.finished))")
     click(644, 513)
     expect(deck).to_have_attribute("data-category", "weapon")
+    deck_index, position, drop_point = 2, 0, (183, 535)
+    if deck_assets:
+        click(16, 644)
+        expect(deck).to_have_attribute("data-deck-index", "1")
+        deck.locator("#lobby-deck-party").evaluate(
+            "party => Promise.all(party.getAnimations({subtree: true}).map(animation => animation.finished))")
+        deck_index, position, drop_point = 1, 1, (270, 520)
     click(45, 44)
     expect(deck).to_have_attribute("data-category", "character")
     drag_at = wire(page)
-    drag(page, stage, source, 183, 535)
+    drag(page, stage, source, *drop_point)
     expect(deck).to_have_attribute("data-edit-state", "draft")
-    expect(target).to_have_attribute("data-deck-position", "0")
+    expect(target).to_have_attribute("data-deck-position", str(position))
     expect(target.locator(".lobby-deck-card-fallback")).to_be_visible()
     assert wire_since(page, drag_at) == {"sent": [], "replies": []} and read() == before
     show("native-cold-deck-draft-without-illustration.png")
+    if deck_assets:
+        with page.expect_response(lambda response: response.url.endswith("/lobby-deck-art/slot-cards.json") and response.ok):
+            for route in deck_routes:
+                route.continue_()
+        for asset in deck_assets:
+            page.unroute(f"**/source-login/lobby-deck-art/{asset}")
+        next_hover.evaluate("image => image.decode()")
+        assert next_hover.evaluate("image => image.naturalWidth") > 0
     for route in held:
         route.continue_()
     page.unroute(image_path)
@@ -2095,13 +2145,17 @@ def check_shop_deck_controls(page, stage, args, read):
     expect(deck).to_have_attribute("data-edit-state", "draft")
     show("native-cold-deck-draft-illustration-ready.png")
 
-    saved = save_deck_edit(page, stage, deck, [packet(5, "iii", inventory, 2, 0)], target)
+    saved = save_deck_edit(page, stage, deck, [packet(5, "iii", inventory, deck_index, position)], target)
     after = read()
-    cards = set(before["cards"]) - {("Binder", inventory, 1, 0), ("Deck 2", None, None, None)} | {("Deck 2", inventory, 1, 0)}
+    deck_name = f"Deck {deck_index}"
+    cards = set(before["cards"]) - {("Binder", inventory, 1, 0), (deck_name, None, None, None)} | {(
+        deck_name, inventory, 1, position,
+    )}
     assert set(after["cards"]) == cards and after == dict(before, cards=after["cards"])
     deck = open_hall(stage, "deck", "#lobby-deck-view")
-    click(48, 644)
-    expect(target).to_have_attribute("data-deck-position", "0")
+    if deck_index == 2:
+        click(48, 644)
+    expect(target).to_have_attribute("data-deck-position", str(position))
     expect(target.locator(".lobby-deck-card-face:not([hidden])")).to_be_visible(timeout=TIMEOUT)
     deck.locator("#lobby-deck-party").evaluate(
         "party => Promise.all(party.getAnimations({subtree: true}).map(animation => animation.finished))")
@@ -2109,7 +2163,9 @@ def check_shop_deck_controls(page, stage, args, read):
     show("native-cold-deck-saved.png")
     close_hall(stage, "deck", deck)
     return {"dpr": 1.25, "panels": panels, "achievementChecks": checks, "heldIllustrationRequests": len(held),
-            "deckSave": saved, "cardInventory": inventory}
+            **({"heldShopThumbnailRequests": len(thumbnail_routes), "shopThumbnail": thumbnail_path} if hold_thumbnail else {}),
+            **({"heldDeckOptionalAssets": sorted(deck_assets)} if deck_assets else {}),
+            "deckSave": saved, "cardInventory": inventory, "deckIndex": deck_index, "deckPosition": position}
 
 
 def check_deck(page, stage, args, read):
@@ -2768,7 +2824,7 @@ def check_mutations(page, args):
     observe_mutations(page, origin)
     password = args.password_file.read_text().rstrip("\r\n")
     social = args.case in ("body-accessory-record-friend", "darkroom-record-friend",
-                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers", "shop-deck-controls")
+                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers", *SHOP_DECK_CASES)
     stage, core, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True,
                                             lobby_record=social, lobby_friends=social)
     initial_peers = tuple(core)
@@ -2792,6 +2848,7 @@ def check_mutations(page, args):
         "shop-quantity-drawers": check_shop_quantity_drawers, "shop-premium": check_shop_premium,
         "shop-premium-types": check_shop_premium_types,
         "shop-deck-controls": check_shop_deck_controls,
+        "shop-deck-cold-controls": check_shop_deck_controls,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -2831,7 +2888,7 @@ def main():
                                           "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
                                           "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
                                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers",
-                                          "darkroom-ap-expiry", "shop-premium", "shop-premium-types", "shop-deck-controls"), default="all",
+                                          "darkroom-ap-expiry", "shop-premium", "shop-premium-types", *SHOP_DECK_CASES), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)
@@ -2844,7 +2901,7 @@ def main():
             "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--renderer-process-limit=1",
         ])
         try:
-            dpr = 1.25 if args.case == "shop-deck-controls" else 1
+            dpr = 1.25 if args.case in SHOP_DECK_CASES else 1
             page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=dpr,
                                     reduced_motion="reduce" if args.reduced_motion else "no-preference")
             check_mutations(page, args)

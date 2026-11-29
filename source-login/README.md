@@ -24,7 +24,17 @@ python3 tools/legacy-web/serve.py --native --port 4389 --server-offset 7800 \
 
 開啟 `http://127.0.0.1:4389/source-login/`。已有角色的帳號登入後直接進入大廳。新帳號從開場依序進行命名、外觀與起始卡選擇，再進入新手指引。登入被拒絕時會清空密碼，可立即重試。
 
-重跑更新後的任務時，請從更新後工作樹重啟 gateway。`/source-login/quest-battle-entry.js` 須回傳 HTTP 200。這項檢查可確認開啟的服務已掛載新版戰鬥模組。根目錄 `/` 是服務診斷頁。
+試玩分支為 `codex/unlight-source-login`。更新後，請從該工作樹重啟 gateway，再重新開啟 `/source-login/`，讓頁面載入這次啟動提供的模組。若原來的埠仍可開啟登入頁，在該埠檢查這次試玩的模組是否由 gateway 提供。
+
+```bash
+git log -1 --oneline
+unlight_preview=http://127.0.0.1:4389/source-login
+for module in lobby-shop.js lobby-deck.js panel-skin.js quest-battle-entry.js; do
+  curl --fail --silent --show-error --output /dev/null "$unlight_preview/$module" || break
+done
+```
+
+四個請求應全部成功。根目錄 `/` 是服務診斷頁。
 
 五張起始角色卡已封裝原始插畫與卡框。要從相同素材鏡像按需讀取其他角色卡插畫，請在執行 gateway 的 Python 環境安裝 Pillow。插畫在解碼前比對原始 SWF 的 SHA-256。角色名稱、等級、槽色和數值取自原版角色卡資料表。[卡面來源](card-art/index.json) · [插畫的雜湊](card-art/illustration-sources.json)
 
