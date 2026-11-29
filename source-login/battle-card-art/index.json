@@ -4278,6 +4278,171 @@
         ],
         "settledFrame": 14
       }
+    },
+    "2001": {
+      "shadow": {
+        "file": "stand-2001-shadow.png",
+        "x": -67,
+        "y": 2,
+        "width": 128,
+        "height": 40
+      },
+      "stand": {
+        "file": "stand-2001-stand.png",
+        "x": -67,
+        "y": -199,
+        "width": 128,
+        "height": 202
+      },
+      "opening": {
+        "file": "stand-2001-opening.png",
+        "x": -156,
+        "y": -454,
+        "width": 377,
+        "height": 454,
+        "origin": [
+          380.1,
+          0.0
+        ],
+        "frames": [
+          null,
+          null,
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -534.75,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -475.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -422.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -376.25,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -335.85,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -301.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -273.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -251.95,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -236.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -227.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -265.8,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -307.55,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -349.35,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -391.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -432.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -474.65,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -516.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -558.2,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          null
+        ],
+        "settledFrame": 14
+      }
     }
   },
   "actionFrames": {
@@ -6189,6 +6354,27 @@
       "source": "public/image/standchara/standmon3001_00.swf",
       "sourceSha256": "b351ce935a3745813e249bfc844b0c2b185c035d9c7dac83b5d290c5ee17015b",
       "sha256": "9f74b12f5f02e0186aef08d7985cbfbaad81e18d9a3c723e4adbade5710fa6e5",
+      "sourceInstance": "up",
+      "sourceShape": 2
+    },
+    "stand-2001-shadow.png": {
+      "source": "public/image/standchara/standchara01n.swf",
+      "sourceSha256": "871e7893c71e33e8953b5e3866aacce0b8226a877eadde3e8b3e27381780201d",
+      "sha256": "551d8cdb43ee4759df086078937a57ba746ab26c32b811843c7a3aa38109640e",
+      "sourceInstance": "shadow",
+      "sourceFrame": 1
+    },
+    "stand-2001-stand.png": {
+      "source": "public/image/standchara/standchara01n.swf",
+      "sourceSha256": "871e7893c71e33e8953b5e3866aacce0b8226a877eadde3e8b3e27381780201d",
+      "sha256": "75cf67e0a84d42dbd6bc6510f8e02db3ef6408094975d311aa2b19ca2364e037",
+      "sourceInstance": "stand",
+      "sourceFrame": 1
+    },
+    "stand-2001-opening.png": {
+      "source": "public/image/standchara/standchara01n.swf",
+      "sourceSha256": "871e7893c71e33e8953b5e3866aacce0b8226a877eadde3e8b3e27381780201d",
+      "sha256": "98d376333333feab0fff0ceda3e770818b64893dfdc9283eb497f045762c7cb3",
       "sourceInstance": "up",
       "sourceShape": 2
     }

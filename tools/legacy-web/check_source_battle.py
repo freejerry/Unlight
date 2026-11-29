@@ -110,12 +110,13 @@ def observe_battle_receipts(page, origin):
       export function readReply(body) {
         const reply = read(body);
         const trace = window.qaQuestWire?.receiving;
-        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,84,85,92,107,108,109,110,111,112,115,116,120].includes(reply.command)) return reply;
+        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,84,85,87,92,107,108,109,110,111,112,115,116,120].includes(reply.command)) return reply;
         captured.add(body);
         const audit = read(body);
         const values = reply.command === 40 && body.byteLength === 7 ? [audit.byte(), audit.byte(), audit.byte()]
           : [107,108].includes(reply.command) && body.byteLength === 6 ? [audit.int()]
           : [83,84,85,110,111,112,115,116].includes(reply.command) && body.byteLength === 7 ? [audit.byte(), audit.int()]
+          : reply.command === 87 && body.byteLength >= 15 ? [audit.byte(), audit.string(4096, true), audit.uint(), audit.int()]
           : reply.command === 92 && body.byteLength >= 11 ? [audit.byte(), audit.string(4096, true), audit.string(4096, true)]
           : reply.command === 109 && body.byteLength === 19 ? [audit.byte(), audit.int(), audit.int(), audit.int(), audit.int()]
           : reply.command === 120 && body.byteLength >= 15 ? [audit.byte(), audit.int(), audit.int(), audit.string(4096, true)]
@@ -768,7 +769,7 @@ def close_battle_lobby_notices(page, stage, origin):
     assert qa.read_lobby_achievement_trace(page)['sent'] == check['sent']
 
 
-def enter_battle(page, origin, database, user, password, directory, quest_id, *, hold_condition=False, roster_size=1,
+def enter_battle(page, origin, database, user, password, directory, quest_id, *, hold_ready_before=None, roster_size=1,
                  memory_land=False):
     ((player_id, flags),) = qa.player(database, user)
     (profile,) = qa.avatar(database, player_id)
@@ -838,8 +839,8 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
     page.emulate_media(reduced_motion='no-preference')
     observe_battle_motion(page)
     qa.observe_quest_opening_audio(page)
-    if hold_condition:
-        page.evaluate('window.qaQuestWire.holdAction(22, {before: [120]})')
+    if hold_ready_before is not None:
+        page.evaluate('code => window.qaQuestWire.holdAction(22, {before: [code]})', hold_ready_before)
     else:
         page.evaluate('window.qaQuestWire.holdAction(22, {through: 45})')
     entering.click()
@@ -849,7 +850,7 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
     return stage, battle, live, errors, avatar_id, quest, deck
 
 
-def check_draw(page, stage, battle, directory, *, release=qa.release_movement_reply):
+def check_draw(page, stage, battle, directory, *, release=qa.release_movement_reply, extra_action_refill=None):
     trace = qa.read_movement_trace(page)
     start = next(packet for packet in trace['replies'] if packet[0] == 40)
     (_, _, deck_size, player_event_size, foe_event_size, distance, _) = start
@@ -874,12 +875,15 @@ def check_draw(page, stage, battle, directory, *, release=qa.release_movement_re
     checkpoints = [snapshot(page, stage, directory, '02-deck-and-draw-before-sc46')]
     release(page)
     expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
+    refills = [('action', *replies[1][2:]), ('event', *replies[2][2:])]
+    if extra_action_refill is not None:
+        refills.insert(1, ('action', *extra_action_refill))
     cards = [[card_id, bool(mask & (1 << index)), kind]
-             for kind, (_, _, ids, mask, _) in zip(('action', 'event'), replies[1:])
+             for kind, ids, mask, _ in refills
              for index, card_id in enumerate(ids)]
     qa.check_dealt_cards(battle.locator(f'{HAND} .quest-battle-hand-card'), cards)
-    qa.check_opponent_backs(page, replies[1][-1] + replies[2][-1])
-    remaining = deck_size - len(replies[1][2]) - replies[1][-1]
+    qa.check_opponent_backs(page, sum(foe_count for _, _, _, foe_count in refills))
+    remaining = deck_size - sum(len(ids) + foe_count for kind, ids, _, foe_count in refills if kind == 'action')
     expect(deck_count).to_have_text(str(remaining))
     expect(deck).to_have_attribute('data-count', str(remaining))
     evidence = page.evaluate('window.qaBattleMotion.deals')
@@ -3981,6 +3985,96 @@ def check_battlefield_passive_badge(page, stage, battle, directory, prefix, *, s
             'labelBounds': label_bounds, 'artBounds': art_bounds, 'hover': hover, 'image': frame}
 
 
+def check_mixed_passive_opening(page, stage, battle, directory, source):
+    assert (source['slot'], source['landId'], source['stage'], source['enemy']) == (1, 201, 11, 201), source
+    start = source['replies']
+    ready = next(index for index, row in enumerate(start) if row['opcode'] == 46)
+    activation_fields = (115, 92, 87, 116)
+    ready_codes = (115, 92, 43, 44, 87, 116, 45, 46)
+    expected = [[row['opcode'], len(row['bodyHex']) // 2, int(row['fields'][0]), *row['fields'][1:]]
+                if row['opcode'] in activation_fields else [row['opcode'], len(row['bodyHex']) // 2]
+                for row in start[:ready + 1] if row['opcode'] in ready_codes]
+    assert [row[0] for row in expected] == [115, 92, 115, 43, 44, 87, 116, 45, 46], expected
+    assert expected[0] == [115, 7, 1, 1] and expected[2] == [115, 7, 1, 35], expected
+    assert expected[1][2] == 1 and expected[1][3].split(',')[8:9] == ['39'], expected[1]
+    _, _, own, card_ids, mask, count = expected[5]
+    extras = [int(identifier) for identifier in card_ids.split(',')]
+    assert own and count == len(extras) == 2 and expected[6] == [116, 7, 1, 1], expected
+
+    def opening_wire():
+        return [row[:-1] for row in qa.read_movement_trace(page)['battleAudit'] if row[0] in ready_codes]
+
+    rows = battle.locator('#quest-battle-passives .quest-battle-passive-row[data-side="player"]')
+    try:
+        assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 116
+        assert opening_wire() == expected[:6], opening_wire()
+        page.wait_for_function("""() => {
+          const badges = document.querySelectorAll('#quest-battle-passives .quest-battle-passive-row[data-side="player"]');
+          return badges.length === 2 && [...badges].every(badge => badge.dataset.passiveState === 'on'
+            && Number(getComputedStyle(badge).opacity) > .98 && badge.querySelector('img')?.naturalWidth > 0);
+        }""", timeout=3000)
+        assert rows.evaluate_all('rows => rows.map(({dataset}) => [+dataset.passiveId, +dataset.passiveNo, dataset.passiveSource])') == [
+            [1, 1, 'innate'], [39, 35, 'weapon'],
+        ]
+        expect(battle.locator(f'{HAND} .quest-battle-hand-card')).to_have_count(0)
+        both = snapshot(page, stage, directory, '03-q1-innate-and-weapon-passives-active-before-sc116')
+    finally:
+        defer_battle_frames(page, 46)
+
+    page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 46', timeout=qa.TIMEOUT)
+    assert opening_wire() == expected[:-1], opening_wire()
+    draw = check_draw(page, stage, battle, directory, release=release_battle_frames, extra_action_refill=(extras, mask, 0))
+    assert opening_wire() == expected, opening_wire()
+    expect(battle).to_have_attribute('data-ready-turn', '1')
+    expect(battle.locator('#quest-battle-player-hp[data-card-id="2001"]')).to_have_text('14/14')
+    expect(battle.locator('.quest-battle-stand[data-side="player"]')).to_have_attribute('data-stand-source-card-id', '2001')
+
+    sent = sent_quest_actions(page)
+    innate = check_battlefield_passive_badge(page, stage, battle, directory, '07-q1-imperial-tactics-off',
+                                            side='player', card_id=2001, passive_id=1, passive_no=1, name='帝國戰術',
+                                            caption='在每回合開始時抽2張牌。', enabled=False)
+    weapon = check_battlefield_passive_badge(page, stage, battle, directory, '07-q1-curse-sigil-stays-on',
+                                            side='player', card_id=2001, passive_id=39, passive_no=35, name='咒印符',
+                                            caption='自身受到的異常狀態回合數，延長1回合', index=1)
+    assert rows.evaluate_all('rows => rows.map(({dataset}) => [dataset.passiveSource, dataset.passiveState])') == [
+        ['innate', 'off'], ['weapon', 'on'],
+    ]
+    board = battle.bounding_box()
+    first, second = rows.locator('[role="tooltip"]').all()
+    page.mouse.move(board['x'] + 35, board['y'] + 109)
+    expect(first).to_be_visible()
+    expect(second).to_be_hidden()
+    page.mouse.move(board['x'] + 35, board['y'] + 118)
+    expect(second).to_be_visible()
+    expect(first).to_be_hidden()
+    overlap = snapshot(page, stage, directory, '08-q1-left-overlap-hands-off-to-weapon-tooltip')
+    page.mouse.move(board['x'] + 190, board['y'] + 155)
+    expect(second).to_be_hidden()
+
+    card = battle.locator('#quest-battle-player-character[data-card-id="2001"]')
+    flip = card.locator('.quest-battle-character-flip')
+    flip.click(position={'x': 84, 'y': 180})
+    expect(card).to_have_attribute('data-face', 'back')
+    expect(card).to_have_attribute('data-skill-tab', 'active')
+    card.locator('button[data-skill-switch="passive"]').click()
+    expect(card).to_have_attribute('data-face', 'back')
+    expect(card).to_have_attribute('data-skill-tab', 'passive')
+    intrinsic = card.locator('button[data-passive-id="1"][data-passive-index="0"]')
+    expect(card.locator('button[data-passive-id]')).to_have_count(1)
+    expect(intrinsic).to_have_attribute('aria-pressed', 'true')
+    expect(intrinsic.locator('.quest-battle-character-passive-name')).to_have_text('帝國戰術')
+    description = card.locator('.quest-battle-character-description[data-passive-id="1"]')
+    expect(description).to_be_visible()
+    assert description.text_content() == '在每回合開始時抽2張牌。\n千錘百鍊的智略可以隨心所欲的操縱戰場。'
+    reverse = snapshot(page, stage, directory, '09-q1-card-reverse-intrinsic-passive')
+    flip.click(position={'x': 84, 'y': 180})
+    expect(card).to_have_attribute('data-face', 'front')
+    expect(battle).to_have_attribute('data-phase', 'move')
+    assert sent_quest_actions(page) == sent
+    return draw, {'opening': expected, 'bothOn': both, 'innateOff': innate, 'weaponOn': weapon,
+                  'overlap': overlap, 'reverse': reverse}
+
+
 def check_q20855_passive_rows(page, stage, battle, directory, source):
     assert (source['slot'], source['landId'], source['stage'], source['enemy']) == (1, 20285, 1, 10075), source
     expect(battle).to_have_attribute('data-stage', '1')
@@ -4404,6 +4498,7 @@ def check_battle(page, args, plan):
     player_card = plan['cardId']
     quest_id = plan['questId']
     eased = args.case == 'eased-condition'
+    mixed_passives = args.case == 'q1-mixed-passive-rows'
     replacement = args.case == 'feat-replacement'
     bench_hover = args.case == 'bench-hover'
     right_change = args.case == 'right-reserve-change'
@@ -4423,7 +4518,7 @@ def check_battle(page, args, plan):
     foe_catalog = defer_foe_catalog_recovery(page, origin, 1001) if args.case == 'presentation' else None
     stage, battle, live, errors, avatar_id, quest, deck = enter_battle(
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
-        hold_condition=eased,
+        hold_ready_before=120 if eased else 116 if mixed_passives else None,
         roster_size=len(plan['decks']['player']) if lily_passives else 3 if right_change or q817 or post_dice or foe_afterimage or transformation else 2 if two_cards else 1,
         memory_land=memory_land)
     assert deck[0][1] == player_card, deck
@@ -4435,6 +4530,27 @@ def check_battle(page, args, plan):
     try:
         if foe_catalog is not None:
             evidence['foeCatalogRetry'] = check_foe_catalog_recovery(page, stage, battle, args.screens, foe_catalog)
+        if mixed_passives:
+            (source,) = plan['battles']
+            equipped = qa.query(args.database, """
+                SELECT s.card_id, s.kind, s.deck_position, s.card_position
+                FROM chara_card_slot_inventories s JOIN chara_card_decks d ON d.id = s.chara_card_deck_id
+                WHERE d.avatar_id = ? AND d.name = 'Deck 1'
+            """, avatar_id)
+            assert equipped == [(208, 0, 0, 0)], equipped
+            evidence['weapon'] = equipped[0]
+            (encounter,) = [row for row in qa.read_movement_trace(page)['replies'] if row[0] == 37]
+            assert encounter[2:] == [-1, 'CPU', '2001', '1004', 11, 0, 0, 0, 0, 0, 0], encounter
+            evidence['encounter'] = encounter
+            evidence['2-and-6'], evidence['mixedPassiveRows'] = check_mixed_passive_opening(page, stage, battle, args.screens, source)
+            trace = qa.read_movement_trace(page)
+            assert trace['actions'] == [[13, quest[0], 1], [16, quest[0], 1, 1]], trace['actions']
+            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
+            assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
+            assert qa.quest_deck(args.database, avatar_id) == [entry[:3] + (1,) for entry in deck]
+            assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
+            assert not errors, errors
+            return
         if eased:
             equipped = qa.query(args.database, """
                 SELECT s.id, s.card_id, s.kind, s.deck_position, s.card_position
@@ -4792,17 +4908,17 @@ def main():
                                           'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents',
                                           'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover',
                                           'q817-terminal', 'q817-post-dice', 'q973-transform', 'q973-turn18-transform',
-                                          'q20855-passive-rows'),
+                                          'q20855-passive-rows', 'q1-mixed-passive-rows'),
                         default='presentation')
-    parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, healing, Q970 knockout, Q817, Q819, Q973 or Q20855')
+    parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, healing, knockout, passive rows or advanced Quests')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
     parser.add_argument('--reverse-before', type=Path, help='Matching native frame before the reverse typography change')
     parser.add_argument('--reverse-golden-524', type=Path, help='Optional 780×680 Flash frame with Q970 feat 524 selected')
     args = parser.parse_args()
     if (args.case in ('skill', 'combat-heal', 'event-heal', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
                       'q817-post-dice', 'q819-feat496', 'q973-transform', 'q973-turn18-transform',
-                      'q20855-passive-rows')) != (args.plan is not None):
-        parser.error('An original --plan is required for skill, heal, multi-opponent-knockout, Q817, Q819, Q973 and Q20855 only')
+                      'q20855-passive-rows', 'q1-mixed-passive-rows')) != (args.plan is not None):
+        parser.error('This case requires an original --plan' if args.plan is None else 'This case does not take an original --plan')
     if args.reverse_golden and args.case not in ('bench-hover', 'multi-opponent-hover'):
         parser.error('--reverse-golden is scoped to bench-hover or multi-opponent-hover')
     if args.reverse_before and not args.reverse_golden:
@@ -4879,6 +4995,9 @@ def main():
         elif args.case == 'q20855-passive-rows':
             assert plan['quest'] == 20855 and plan['map'] == 300 and plan['decks']['opponents'] == [[40001]], args.plan
             plan = {**plan, 'questId': 20855, 'cardId': plan['decks']['player'][0]}
+        elif args.case == 'q1-mixed-passive-rows':
+            assert plan['quest'] == 1 and plan['decks'] == {'player': [2001], 'opponents': [[1004]]}, args.plan
+            plan = {**plan, 'questId': 1, 'cardId': 2001}
     else:
         plan = {
             'questId': 4, 'cardId': 21, 'skillId': 25, 'skillName': '猛擊', 'direction': 1, 'playerFirst': False,

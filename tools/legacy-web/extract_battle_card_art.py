@@ -36,6 +36,7 @@ STANDS = {
     "1109": ("public/image/standchara/standmon043_00.swf", "2de232126ebe2a84b7b7a7cd8ce156360367047c590d2861e74de3f489e61880"),
     "1111": ("public/image/standchara/standmon043_02.swf", "1a345b931dcfb040d69e93ac34c0623120c1eba7135b34c15a13a970799efd71"),
     "1124": ("public/image/standchara/standmon050_00.swf", "6b15f9f4743aa1011bc71fc4b27bf0b761fc19de1c4ead33253ee94cf848f02c"),
+    "2001": ("public/image/standchara/standchara01n.swf", "871e7893c71e33e8953b5e3866aacce0b8226a877eadde3e8b3e27381780201d"),
     "20007": ("public/image/standchara/standmon044_00.swf", "a94e404e2686493fdd91126837d02beca17a15877ffe6b19bebc35b49b7324e6"),
     "20020": ("public/image/standchara/standmon099_00.swf", "b49cf48eb978441dfdabcdbc6b88481f481943de59411091c7dec7d47d45bd83"),
     "20011": ("public/image/standchara/standmon100_00.swf", "704df85c855e593d199baf703477f7d49cb355774677dbb3b3787934213a5d3e"),

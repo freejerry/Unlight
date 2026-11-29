@@ -268,6 +268,12 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case eased-condition \
 
 兩人牌組的換角可離線回放。將 `replay.mjs` 和 `stock-weapon-switch-wire.json` 放在同一目錄，執行 `node replay.mjs /path/to/Unlight`。回放載入新版 Quest 觀察器與原版 Ruby 對局封包，測到兩次角色確認和武器被動交接。 [換角回放程式](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/replay.mjs) · [原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/stock-weapon-switch-wire.json)
 
+### 重跑 Q1 固有與武器的混合被動
+
+兩版都先用原版流程將 #2001 放在 Deck 1 首位，裝上普通 #208，用種子 0 搜尋 Q1，從原始 5 AP 花費 1 AP。兩版由持有清單進同一場地 11，以種子 0 對蝙蝠 #1004。新版測試包解至前綴為 `/tmp/unlight-source-battle-q1-mixed-passive.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。測例 `q1-mixed-passive-rows` 比對真正的 `SC92/115/87/116` 及發牌和 Ready 回覆，驗證兩列、首回合八張牌、重疊區命中和卡背。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native-fixture.tar.gz) · [原版模型封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/source/stock-mixed-passive-q1.json)
+
+繁中 Flash 測試包解至前綴為 `/tmp/unlight-original-q1-mixed-passives.` 的新目錄，建立 `allow-browser`，執行 `python3 -Bu run.py`。在 Move 亮起後再滑入兩列以核對各自的色框、重疊處的交接和滑離。開場取樣持續至收到真實 `SC46` 後 21 秒，實拍有在 Draw 同時亮起的畫格。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/original-fixture.tar.gz) · [原版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/original/wire.json)
+
 ### 重跑莉莉的兩個戰場被動
 
 兩包都由原版活動任務發放流程準備持有 Q20855 的隔離角色，原版 EX 種子 123，對局種子 2，古魯瓦爾多 #30 及莉莉 #40001 使用原始滿血。新版測試包解到前綴為 `/tmp/unlight-source-battle-q20855-passive.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。該腳本使用 `--case q20855-passive-rows --plan stock-plan.json`，驗證重疊區命中、實際出牌、兩組骰值和第 2 回合的兩列狀態。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native-fixture.tar.gz) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native/battle-numbered-wire.json)

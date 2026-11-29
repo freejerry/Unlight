@@ -360,6 +360,16 @@ Q1 以原版合成及裝備流程為艾伯李斯特 Lv3 裝上「凱旋之棘」
 
 固定繁中服務共用的 1,614 筆原版 CPU 資料中，1,512 筆武器欄為 0，102 筆分流設定的武器欄為空。Quest 與襲擊的 CPU 牌組由這些資料建立。原版真人對戰以雙方角色的實際牌組進場，對手武器標籤在真人對戰列待驗。 [原版 CPU 資料](../../../app/server/data/csv/ja/CpuCardDatas.csv) · [Quest 隊伍](../../../app/server/src/controller/quest_controller.rb#L150) · [襲擊隊伍](../../../app/server/src/model/avatar.rb#L2160) · [真人隊伍](../../../app/server/src/controller/game_controller.rb#L48)
 
+#### 固有與武器被動同時上場
+
+Q1 以原版牌組功能讓重生艾伯李斯特 #2001 裝備普通武器「咒印的卡片」#208。雙方沿用原始 14／1 HP，搜尋種子與對局種子均為 0。左側上列為固有「帝國戰術」目錄 #1、號碼 1，下列為武器「咒印符」目錄 #39、號碼 35。原版 Ruby 在五張一般行動牌後以 `SC87` 追加 #56、#18，接著 `SC116` 關閉「帝國戰術」，武器被動在回合結束時才關閉。模型走至第 2 回合，兩個徽章再次啟用，追加牌改為 #14、#9。 [原版 Ruby 封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/source/stock-mixed-passive-q1.json) · [原版追加牌與停用](../../../app/server/src/model/chara_card_event.rb#L1515)
+
+固定繁中 Flash 的兩列在 Draw 同時亮起。實際進入 Move 後，從 `(35,109)` 滑入停用的「帝國戰術」，再直接到 `(35,118)` 重疊處，浮窗切換到仍啟用的「咒印符」。白框與青框分別從 `(85,110)`、`(85,126)` 展開，滑離收回，沒有新增戰鬥指令。Ruffle 此處的浮窗顯示數字 2 和 1，標籤名稱可見繁中。 [原版兩列亮起](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/original/04-original-mixed-both-active.png) · [原版停用浮窗](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/original/05-original-imperial-tactics-off.png) · [兩版重疊區對照](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/overlap-original-and-native.png) · [原版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/original/wire.json)
+
+新版由同一原版 Ruby 進入 Q1。暫緩送達真正的 `SC116` 時拍到兩列同時啟用，再放行以核對首回合八張牌的順序。Move 時從相同座標核對上列白框、下列青框與完整繁中效果。卡背的被動頁只顯示固有技能。實拍亦核對 #2001 立繪。 [兩列同時亮起](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native/03-q1-innate-and-weapon-passives-active-before-sc116.png) · [重疊區的武器浮窗](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native/08-q1-left-overlap-hands-off-to-weapon-tooltip.png) · [新版卡背](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native/09-q1-card-reverse-intrinsic-passive.png) · [實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native/battle-numbered-wire.json)
+
+原版畫面佇列完整播放 `SC44` 的一般牌，再播放 `SC87` 的追加牌。`SC116` 停用固有被動後才播放 `SC45` 事件牌，然後開放 Move。新版目前將兩批行動牌接在同一段動畫，依到達的狀態回覆更新徽章。分批發牌、批次之間的徽章切換及聲音時點仍待移植。 [Flash 回覆轉接](../../../app/client/src/net/server/QuestServer.as#L1550) · [Flash 畫面佇列](../../../app/client/src/view/QuestView.as#L907) · [原版逐批發牌](../../../app/client/src/view/scene/game/DuelTable.as#L283) · [新版發牌](../../../source-login/quest-battle-entry.js#L872)
+
 #### 莉莉的兩個戰場被動
 
 Q20855「汙染街道」的首格「不幸的少女」是地形 20285、場地 1、對手莉莉 #40001。兩版準備一個持有原版活動任務的隔離角色，由原版 `Avatar#get_ex_quest(300)` 取得，種子 123。領取後為 5 AP，從持有任務開始關卡花費 1 AP。古魯瓦爾多 #30 和莉莉皆使用原始滿血，測試對局種子 2。 [原版任務](../../../app/server/data/csv/tcn/Quests.csv#L2343) · [原版活動任務發放](../../../app/server/src/model/avatar.rb#L2875) · [素材來源索引](../../../source-login/quest-art/sources.json)

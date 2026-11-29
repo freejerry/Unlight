@@ -130,6 +130,7 @@ SOURCE_DIGESTS = {
     "standmon011_00_f": "b84a9dde353d2ecb9de6c5a78b9303d202510f2e247b3b28598e16cd33a03971",
     "standmon017_01_f": "dc179911a7c8218c1b5aa16d9646c29b3d7f647756b92783c2e3e7b162df687f",
     "standmon3001_00_f": "f4ff56a4ea17b14d443135038872d26b6a39573974bafbffaa6deebd0f778c56",
+    "standchara01n_f": "cbd0ec33d50adf1404c0184cafe771ab083fc60af0391583150e08e5e720dea8",
 }
 BATTLE_SOURCE_DIRS = {
     **dict.fromkeys(("bg_btl00a", "bg_btl00a_far", "bg_btl00a_book", "bg_btl01a", "bg_btl01a_book", "bg_btl02a", "bg_btl03a",
@@ -151,7 +152,7 @@ MOVE_FACE_SOURCES = {
     "1124": "standmon050_00_f",
     "20007": "standmon044_00_f", "20020": "standmon099_00_f", "20011": "standmon100_00_f",
     "1033": "standmon012_02_f", "1034": "standmon011_00_f",
-    "1050": "standmon017_01_f", "40001": "standmon3001_00_f",
+    "1050": "standmon017_01_f", "2001": "standchara01n_f", "40001": "standmon3001_00_f",
 }
 # These progression cards reuse their original character's standing and move art.
 STAND_ALIASES = {"3": "1", "25": "21", "30": "21"}
