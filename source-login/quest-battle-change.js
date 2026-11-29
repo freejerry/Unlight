@@ -115,7 +115,7 @@ export function createQuestBattleChange(battle, {
   function paint(view) {
     for (const { row, inspector } of view.previews) {
       const retained = snapshot.roster?.player?.cards?.find(card => card.index === row.index);
-      if (retained?.cardId === row.cardId) inspector.updateConditions(retained);
+      if (retained?.cardId === row.cardId) inspector.updateRoster(retained);
     }
     for (const { node, index, cardId, fallback } of view.controls) {
       const choice = fallback ? fallbackChoice(view) : choiceFor(view, index);

@@ -1,22 +1,38 @@
-# Seed the authored, immediate Q20380 mirror encounter for character NEXT rendering checks.
+# Seed the authored, immediate Q20380 mirror encounter for fixed battle comparisons.
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
 bootstrap, username = ARGV.fetch(0), ARGV.fetch(1)
+mode = ARGV.fetch(2, 'next')
+combined_weapon = mode == 'combined-weapon'
+seed_mode = { 'next' => 'classic', 'combined-weapon' => 'weapon-synthesis-equip' }.fetch(mode)
 require bootstrap
 include Unlight
 
 DB.transaction do
-  ARGV.replace([bootstrap, username, 'classic'])
+  ARGV.replace([bootstrap, username, seed_mode])
   load File.join(__dir__, 'lobby-halls-mutation-fixture.rb')
 
   avatar = Player.first(name: username).avatars.fetch(0)
   deck = avatar.chara_card_decks.fetch(1)
   grunwald = deck.card_inventories.first
   evarist = avatar.binder.card_inventories.find { |row| row.chara_card_id == 1 }
+  if combined_weapon
+    normal = deck.chara_card_slot_inventories.fetch(0)
+    abort 'Original weapon return refused' unless normal.card_id == 208 &&
+      avatar.update_slot_card_deck(normal.id, 0, SCT_WEAPON, 0, 1).first.zero?
+  end
   abort 'Unexpected original sources' unless grunwald.chara_card_id == 21 && evarist && avatar.energy == 5
   abort 'Original two-member setup failed' unless avatar.update_chara_card_deck(grunwald.id, 1, 1).zero? &&
     avatar.update_chara_card_deck(evarist.id, 1, 0).zero? && deck.refresh.cards_id == [1, 21] &&
     deck.chara_card_slot_inventories.empty? && avatar.current_deck == 1
+  if combined_weapon
+    weapon = avatar.binder.refresh.chara_card_slot_inventories.find { |row| row.card_id == 9005 }
+    abort 'Original combined weapon equipment refused' unless weapon&.combined? &&
+      avatar.update_slot_card_deck(weapon.id, 1, SCT_WEAPON, 0, 0).first.zero?
+    slots = deck.refresh.chara_card_slot_inventories
+    abort 'Unexpected original equipment for this battle' unless slots.map(&:id) == [weapon.id] &&
+      slots.first.deck_position.zero? && [slots.first.level, slots.first.exp] == [3, 35]
+  end
   all_cards = avatar.refresh.chara_card_decks.flat_map(&:card_inventories)
   abort 'Unexpected original NEXT requirements or inventory' unless [1, 21].all? do |id|
     all_cards.count { |row| row.chara_card_id == id } == 1 && CharaCard[id].next_id == id + 1 &&

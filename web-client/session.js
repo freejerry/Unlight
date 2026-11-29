@@ -2315,6 +2315,13 @@ function questRoster(cardIds, damage) {
   };
 }
 
+function questWeaponPower({ index, cardId }, bonus) {
+  if (!bonus || !validQuestCardId(cardId)) return null;
+  // CharaCardOver renders point bonuses. The intervening columns modify dice separately.
+  const [nearAttack, , nearDefence, , farAttack, , farDefence] = bonus.modifiers;
+  return Object.freeze({ index, cardId, nearAttack, farAttack, nearDefence, farDefence });
+}
+
 function sameQuestReward(first, second) {
   return first === second || (first && second && first.genre === second.genre && first.id === second.id && first.amount === second.amount);
 }
@@ -2651,6 +2658,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   const weaponBonuses = {
     player: roster.player.cards.map(() => null),
     opponent: roster.opponent.cards.map(() => null),
+  };
+  const weaponPowers = {
+    player: weaponBonuses.player.slice(),
+    opponent: weaponBonuses.opponent.slice(),
   };
   for (const [side, { activeIndex, cards }] of Object.entries(roster)) {
     bindPassiveActor(side, activeIndex, cards[activeIndex].cardId);
@@ -3413,21 +3424,45 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (!roster[side].cards[update.index]) throw new SessionError('protocol');
     const previousIndex = characterChange.applied[side]?.index ?? roster[side].activeIndex;
     const weaponChanged = weaponBonus !== undefined && update.index !== previousIndex;
-    if (weaponChanged) weaponBonuses[side][update.index] = weaponBonus;
     characterChange.applied[side] = update;
+    if (weaponChanged) {
+      weaponBonuses[side][update.index] = weaponBonus;
+      receiveWeaponPower(side, update, weaponBonus);
+    }
     return bindPassiveActor(side, update.index, update.cardId) || weaponChanged;
+  }
+
+  function receiveWeaponPower(side, actor, bonus, maskOther = false) {
+    const { index } = actor;
+    const power = questWeaponPower(actor, bonus);
+    if (characterChange && !characterChange.closed && actor === characterChange.applied[side]
+        && index !== roster[side].activeIndex) {
+      // Keep the incoming actor's receipt private until SC50 or SC58 publishes the change.
+      characterChange.weaponPowers ??= {};
+      characterChange.weaponPowers[side] = { index, power, maskOther };
+      return;
+    }
+    if (maskOther) weaponPowers[side].fill(null);
+    weaponPowers[side][index] = power;
   }
 
   function receiveWeaponUpdate(reply) {
     const { player, playerBonuses, opponentBonuses } = readQuestWeaponUpdateReply(reply);
     if (!player) return false; // Original Quest only applies the local event carrying both sides.
+    const changedPlayer = characterChange?.applied.player;
     for (let index = 0; index < Math.min(playerBonuses.length, weaponBonuses.player.length); index++) {
       weaponBonuses.player[index] = playerBonuses[index];
+      const actor = changedPlayer?.index === index ? changedPlayer : roster.player.cards[index];
+      receiveWeaponPower('player', actor, playerBonuses[index]);
     }
     // Only the active foe's equipment is disclosed. A later masked refresh must not erase a previously seen seat.
     const activeOpponent = characterChange?.applied.opponent ?? roster.opponent.cards[roster.opponent.activeIndex];
     if (validQuestCardId(activeOpponent.cardId) && activeOpponent.index < opponentBonuses.length) {
       weaponBonuses.opponent[activeOpponent.index] = opponentBonuses[activeOpponent.index];
+    }
+    if (opponentBonuses.length >= weaponPowers.opponent.length) {
+      // The foe card-face update blanks masked seats. Preserve the separate passive cache.
+      receiveWeaponPower('opponent', activeOpponent, opponentBonuses[activeOpponent.index], true);
     }
     return true;
   }
@@ -3578,6 +3613,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const { kind, playerDone, opponentDone, applied } = characterChange;
       if ((!playerDone && !applied.player) || (!opponentDone && !applied.opponent)) throw new SessionError('protocol');
       characterChange.closed = true;
+      for (const [side, { index, power, maskOther }] of Object.entries(characterChange.weaponPowers ?? {})) {
+        if (applied[side]?.index !== index) continue;
+        if (maskOther) weaponPowers[side].fill(null);
+        weaponPowers[side][index] = power;
+      }
       if (kind === 'defeated') beginNextTurn();
       else waitForCombat(QUEST_ATTACK_PHASE_START_REPLY);
     }
@@ -4535,6 +4575,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         passiveBadges: freezePassiveBadges(),
         weaponBonuses: Object.freeze({
           player: Object.freeze(weaponBonuses.player.slice()), opponent: Object.freeze(weaponBonuses.opponent.slice()),
+        }),
+        weaponPowers: Object.freeze({
+          player: Object.freeze(weaponPowers.player.slice()), opponent: Object.freeze(weaponPowers.opponent.slice()),
         }),
         canRequestCharacterChange: canRequestCharacterChange(),
         characterChange: characterChange && Object.freeze({

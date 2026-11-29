@@ -9,6 +9,7 @@ import {
   animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
 import { mountQuestDuelResult } from './quest-battle-result.js';
+import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
 
@@ -541,7 +542,8 @@ function mountPassiveSkillReview(card, rear, active, passives, art, { view, sign
 }
 
 function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 0, elementId = 'quest-battle-player-character',
-  view = { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' }, { recoverFront = false, readNextGrowth } = {}) {
+  view = { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' },
+  { recoverFront = false, readNextGrowth, readWeaponPower } = {}) {
   const card = document.createElement('div');
   card.id = elementId;
   card.className = 'quest-battle-character-inspect';
@@ -555,6 +557,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   const { canvas, ready } = character(card, definition, id, damage, 0, 0, 1, signal, {
     reveal: !restoreBack && !recoverFront, nextGrowth: readNextGrowth?.(definition),
   });
+  const updateWeaponModifiers = mountQuestBattleWeaponModifiers(card, { index: rosterIndex, cardId: id, signal });
   const flip = document.createElement('button');
   flip.className = 'quest-battle-character-flip';
   flip.type = 'button';
@@ -612,9 +615,12 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     card.dataset.frontArt = 'loading';
     trackFront(ready);
   }
-  function updateConditions(row) {
-    if (signal.aborted || row?.index !== rosterIndex) return;
-    const next = row.cardId === id ? row.featConditions : undefined;
+  function updateRoster(row) {
+    if (signal.aborted) return;
+    const matchesCard = row?.index === rosterIndex && row.cardId === id;
+    updateWeaponModifiers(matchesCard ? readWeaponPower?.() : undefined);
+    if (row?.index !== rosterIndex) return;
+    const next = matchesCard ? row.featConditions : undefined;
     if (next === overrides) return;
     overrides = next;
     refreshConditions();
@@ -772,7 +778,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     restoreInspection();
   });
   return {
-    card, canvas, ready: restoreBack ? reverseReady : ready, updateConditions,
+    card, canvas, ready: restoreBack ? reverseReady : ready, updateRoster,
     repaintFront: recoverFront ? repaintFront : undefined,
     restoreInspection() {
       restoreInspection();
@@ -1946,6 +1952,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const status = output(main, 'quest-battle-status', 'sr-only', 178, 24);
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
+  let latest;
   const inspections = { player: new Map(), opponent: new Map() };
   function inspectRosterCard(side, parent, definition, id, damage, cardSignal, index = 0, elementId) {
     const slots = inspections[side];
@@ -1956,6 +1963,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
     return inspectCharacter(parent, definition, id, damage, cardSignal, index, elementId, view, {
       recoverFront: side === 'opponent', readNextGrowth: side === 'player' ? readNextGrowth : undefined,
+      readWeaponPower: () => latest?.weaponPowers?.[side]?.[index],
     });
   }
   const reserveTabs = createQuestBattleReserve(battle, {
@@ -2006,7 +2014,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       const definition = definitions.get(row.cardId);
       const damage = Number.isInteger(row.hp) && Number.isInteger(definition?.hp) ? Math.max(0, definition.hp - row.hp) : row.seedDamage;
       const view = inspectRosterCard('player', parent, definition, row.cardId, damage, cardSignal, row.index, elementId);
-      view.updateConditions(row);
+      view.updateRoster(row);
       return view;
     },
     animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true), status });
@@ -2016,7 +2024,6 @@ async function renderBattleHud(battle, sourceAvatar, {
   let visibleTurn = 0;
   let turnArt;
   let drawing;
-  let latest;
   const observedExchanges = new Map();
   const observedMoves = new Map();
   const observedMoveHeals = new Map();
@@ -2141,7 +2148,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   function observeCurrentSkills() {
     const roster = visualRoster();
     skillPresentation.observe({ ...latest, roster }, latest.exchange ?? (combatView && latest.exchangeHistory?.at(-1)));
-    activeFace.updateConditions(roster?.player?.cards[actors.player.index]);
+    activeFace.updateRoster(roster?.player?.cards[actors.player.index]);
     updatePassivePresentation();
   }
 

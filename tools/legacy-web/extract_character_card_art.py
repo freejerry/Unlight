@@ -7,6 +7,7 @@ from csv import DictReader
 from hashlib import sha256
 from io import BytesIO
 import json
+from math import ceil
 from pathlib import Path
 import re
 from struct import unpack_from
@@ -16,7 +17,8 @@ from zlib import decompress
 
 from PIL import Image
 
-from extract_quest_detail_art import kind, png_bytes, rasterize_svg, shape_paths
+from extract_quest_detail_art import (TWIPS, Movie, authored_primitives, kind, png_bytes, rasterize,
+                                     rasterize_svg, shape_paths, timeline as placed_timeline, translation)
 from source_stage_art import indexed_png, straight_component, tags
 
 
@@ -54,6 +56,12 @@ OVERLAYS = {
 STAR = ("data/image/common/ccframe_star.swf", "d19fdceebee9fbd644b6c44446137c1650c026e7625bc232636c083cdb5c547e")
 OVERLAY_SKIP = {"turn", "rare", "atk_plus", "atk_plus_s", "atk_plus_l", "def_plus", "def_plus_s", "def_plus_l"}
 CHANNELS = ((1, 1, 1), (0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, 0, 1))
+MODIFIER_ANCHORS = {"attack": (94, 228), "defence": (155, 228)}
+MODIFIER_NAMES = {"attack": "atk_plus", "defence": "def_plus"}
+MODIFIER_RANGE_SUFFIXES = {"equal": "", "near": "_s", "far": "_l"}
+MODIFIER_RANGE_TINTS = {"near": "0r+255 0g+0 0b+0 256a+0", "far": "0r+0 0g+255 0b+0 256a+0"}
+MODIFIER_NEUTRAL_FRAME = 10  # CharaCardOver.setAtkBonusComplete / setDefBonusComplete.
+MODIFIER_FRAME_COUNT = 50
 
 
 def bitmap(path, code, payload):
@@ -326,8 +334,110 @@ def character_fonts(bold, body, output, cards):
     return {"font": bold_metadata, "descriptionFont": body_metadata}
 
 
+def modifier_frame(movie, placements, mode):
+    # Flash multiplies tint into the visible card and glyph. Preserve the layers
+    # separately because antialiased pixels depend on the backdrop. Some
+    # multi-digit frames alternate normal and multiply layers that overlap.
+    sequences = []
+    for part in placements:
+        blend = part.get("blendmode")
+        if blend and (blend != "3" or part.get("cxform") != MODIFIER_RANGE_TINTS.get(mode)):
+            raise ValueError(f"Unexpected original {mode} weapon modifier blend mode or tint")
+        if sequences and not blend and not sequences[-1][0]:
+            sequences[-1][1].append(part)
+        else:
+            sequences.append((bool(blend), [part]))
+    if sequences[0][0] or any(blend for blend, _ in sequences) != (mode in MODIFIER_RANGE_TINTS):
+        raise ValueError(f"Unexpected original {mode} weapon modifier layer order")
+    authored = [authored_primitives(movie, parts, preserve_stroke_alpha=True)[0] for _, parts in sequences]
+    all_pieces = [piece for layer in authored for piece in layer]
+    crop = (min(piece.bounds[0] for piece in all_pieces), min(piece.bounds[1] for piece in all_pieces),
+            max(piece.bounds[2] for piece in all_pieces), max(piece.bounds[3] for piece in all_pieces))
+    layers = [(rasterize(pieces, crop)[0], blend) for pieces, (blend, _) in zip(authored, sequences, strict=True)]
+    return layers, crop[0] / TWIPS, crop[1] / TWIPS
+
+
+def export_weapon_modifiers(assets, output, swfdump):
+    # The overlays share one exact glyph alphabet. Verify all authored frames
+    # across normal, Reborn and Episode frames before storing only one atlas.
+    frames = {}
+    sources = {}
+    for group, pin in OVERLAYS.items():
+        movie = Movie(assets, group, swfdump, pin=pin, dump_options=())
+        clips = {}
+        for stat, prefix in MODIFIER_NAMES.items():
+            anchor_x, anchor_y = MODIFIER_ANCHORS[stat]
+            for mode, suffix in MODIFIER_RANGE_SUFFIXES.items():
+                instance = prefix + suffix
+                node = movie.instance(instance)
+                if translation(node["matrix"]) != (anchor_x * TWIPS, anchor_y * TWIPS):
+                    raise ValueError(f"Unexpected original weapon modifier registration for {group}/{instance}")
+                sprite = movie.symbol(node)
+                original_frames = list(placed_timeline(sprite))
+                if len(original_frames) != MODIFIER_FRAME_COUNT:
+                    raise ValueError(f"Unexpected original weapon modifier frame count for {group}/{instance}")
+                clips[instance] = movie.original_id(node)
+                for frame, (_, placements) in enumerate(original_frames, 1):
+                    if frame == MODIFIER_NEUTRAL_FRAME:
+                        if placements:
+                            raise ValueError(f"Expected empty original weapon modifier frame for {group}/{instance}")
+                        continue
+                    modifier = frame - MODIFIER_NEUTRAL_FRAME
+                    layers, x, y = modifier_frame(movie, placements, mode)
+                    original, original_x, original_y = frames.setdefault((mode, modifier), (layers, x, y))
+                    if ((x, y) != (original_x, original_y) or len(original) != len(layers)
+                            or any(image.size != previous.size or image.tobytes() != previous.tobytes() or blend != old_blend
+                                   for (image, blend), (previous, old_blend) in zip(layers, original))):
+                        raise ValueError(f"Original modifier glyph differs for {group}/{instance} frame {frame}")
+        sources[group] = {"source": pin[0], "sourceSha256": pin[1], "sprites": clips}
+
+    columns = 12
+    cell_width = max(layers[0][0].width for layers, _, _ in frames.values()) + 2
+    cell_height = max(layers[0][0].height for layers, _, _ in frames.values()) + 2
+    layer_count = sum(len(layers) for layers, _, _ in frames.values())
+    atlas = Image.new("RGBA", (columns * cell_width, ceil(layer_count / columns) * cell_height))
+    glyphs = {mode: {} for mode in MODIFIER_RANGE_SUFFIXES}
+
+    def paste(image, index):
+        sx = index % columns * cell_width + 1
+        sy = index // columns * cell_height + 1
+        atlas.paste(image, (sx, sy))
+        return {"sx": sx, "sy": sy}
+
+    extra_index = len(frames)
+    for index, ((mode, modifier), (layers, x, y)) in enumerate(frames.items()):
+        (image, _), *extra = layers
+        layer = {**paste(image, index), "width": image.width, "height": image.height, "x": x, "y": y}
+        if extra:
+            layer["layers"] = [{**paste(piece, extra_index + offset), "multiply": blend}
+                               for offset, (piece, blend) in enumerate(extra)]
+        extra_index += len(extra)
+        glyphs[mode][str(modifier)] = layer
+
+    file = "weapon-modifiers.png"
+    data = png_bytes(atlas)
+    (output / file).write_bytes(data)
+    return {
+        "atlas": {"file": file, "width": atlas.width, "height": atlas.height, "sha256": sha256(data).hexdigest()},
+        "glyphs": glyphs,
+        "anchors": {**MODIFIER_ANCHORS, "nearStackOffsetY": -10},
+        "minModifier": 1 - MODIFIER_NEUTRAL_FRAME,
+        "maxModifier": MODIFIER_FRAME_COUNT - MODIFIER_NEUTRAL_FRAME,
+        "neutralFrame": MODIFIER_NEUTRAL_FRAME,
+        "sources": sources,
+    }
+
+
 def generate(args):
     args.output.mkdir(parents=True, exist_ok=True)
+    if args.weapon_modifiers_only:
+        index = args.output / "index.json"
+        manifest = json.loads(index.read_text())
+        if manifest.get("assetRevision") != REVISION:
+            raise ValueError("Card artwork manifest uses a different asset revision")
+        manifest["weaponModifiers"] = export_weapon_modifiers(args.assets, args.output, args.swfdump)
+        index.write_text(json.dumps(manifest, indent=2) + "\n")
+        return
     with CSV.open(encoding="utf-8-sig", newline="") as source:
         cards = list(DictReader(source))
     if args.fonts_only:
@@ -402,6 +512,7 @@ def generate(args):
         "illustrations": illustrations,
         **fonts,
         "layers": layers,
+        "weaponModifiers": export_weapon_modifiers(args.assets, args.output, args.swfdump),
     }
     (args.output / "index.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
@@ -411,11 +522,16 @@ if __name__ == "__main__":
     parser.add_argument("assets", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--swfdump", type=Path)
-    parser.add_argument("--font", type=Path, required=True)
+    parser.add_argument("--font", type=Path)
     parser.add_argument("--body-font", type=Path, help="Pinned cwming.ttf, defaulting to the directory of --font")
-    parser.add_argument("--fonts-only", action="store_true", help="refresh the two fonts in an existing card-art output")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--fonts-only", action="store_true", help="refresh the two fonts in an existing card-art output")
+    mode.add_argument("--weapon-modifiers-only", action="store_true", help="refresh the weapon glyphs in existing card art")
     args = parser.parse_args()
     if not args.fonts_only and args.swfdump is None:
-        parser.error("--swfdump is required for full card artwork extraction")
-    args.body_font = args.body_font or args.font.with_name("cwming.ttf")
+        parser.error("--swfdump is required for card artwork extraction")
+    if not args.weapon_modifiers_only:
+        if args.font is None:
+            parser.error("--font is required for font extraction")
+        args.body_font = args.body_font or args.font.with_name("cwming.ttf")
     generate(args)

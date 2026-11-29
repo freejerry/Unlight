@@ -213,6 +213,22 @@
 .quest-battle-character-inspect, .quest-battle-character-review { transform-origin: 80px 120px; }
 .quest-battle-character-inspect :is(.quest-battle-character-review, .quest-battle-character-card) { inset: 0; }
 .quest-battle-character-review { pointer-events: none; }
+.quest-battle-weapon-modifiers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.quest-battle-weapon-modifiers > span {
+  position: absolute;
+  background-repeat: no-repeat;
+}
+.quest-battle-weapon-glyph-layer {
+  position: absolute;
+  inset: 0;
+  background-image: inherit;
+  background-repeat: no-repeat;
+}
+.quest-battle-character-card[hidden] + .quest-battle-weapon-modifiers { display: none; }
 .quest-battle-layer :is(.quest-battle-character-flip, .quest-battle-character-feat, .quest-battle-character-reverse-control) {
   pointer-events: auto;
   cursor: pointer;

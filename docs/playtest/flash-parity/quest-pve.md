@@ -393,6 +393,16 @@ Q1 以原版合成及裝備流程為艾伯李斯特 Lv3 裝上「凱旋之棘」
 
 另用原版 Ruby 在同一場 Q1 切換兩次。開場古魯瓦爾多 #21 出戰，`SC92` 記錄第二欄候補 #3 的武器被動 #41。第 1 回合選換角，`SC72` 附帶 #3 的武器資料，第 2 回合切回 #21 時以空的武器欄更新畫面。新版回放確認武器標籤跟著畫面上的出戰欄變更，向原版送出的十筆操作內容逐位元相同。 [原版換角對局](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/stock-weapon-switch-wire.json) · [新版換角回放](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/replay.mjs)
 
+#### 戰鬥角色卡上的武器攻防值
+
+原版 `CharaCardOver` 使用同值、近距與遠距三組有號幀。正面攻擊與防禦影片原點在卡面 `(94,228)` 與 `(155,228)`。同一屬性的近、遠修正皆有值且不同時，近距符號上移 10 像素。`SC92` 提供各卡位的修正資料，武器資料跟著角色卡位。對手未揭露的欄位依原版顯示為空。 [原版卡面排列](../../../app/client/src/view/image/game/CharaCardOver.as#L248) · [原版角色卡更新](../../../app/client/src/view/scene/game/DuelCharaCards.as#L859) · [有號素材圖集](../../../source-login/card-art/index.json)
+
+兩版實際以原版 Ruby 進入 Q20380。在艾伯李斯特 #1 的正面顯示近攻 +1、遠防 −1，同卡號的對手沒有武器修正。新版也實際翻背驗證符號在卡背隱藏。測例分開放行原服回覆，`SC72` 抵達後仍保留原出戰卡，`SC50` 才換上沒有武器修正的古魯瓦爾多 #21。原本裝備的艾伯李斯特移到候補，滑入後可看同一組修正。 [原版與新版實拍及封包](/workspace/shared/unlight-web-port/flash-parity/quest-combined-weapon-modifiers/README.md) · [重跑步驟](qa.md#重跑戰鬥角色卡的合成武器攻防值)
+
+有號幀依 SWF 深度將紅色或綠色圖層以 Multiply 乘在灰階符號及卡底上。兩版實拍中，兩個 10×9 比較區塊內每個像素的 RGB 色頻差距皆在 1 以內。 [符號修正前後特寫](/workspace/shared/unlight-web-port/flash-parity/quest-combined-weapon-modifiers/badge-raster-comparison.png) · [量測數據](/workspace/shared/unlight-web-port/flash-parity/quest-combined-weapon-modifiers/badge-raster-proof.json)
+
+隔離原版 Ruby 以種子 0 跑完雙向換角。第 1 回合換上古魯瓦爾多 #21，`SC72` 附帶零值。第 2 回合換回艾伯李斯特 #1，`SC72` 恢復近攻 +1、遠防 −1。接著在距離 3 的防禦階段不出牌，原服以角色原防禦 5 扣掉 1，`SC56` 回傳四顆我方防禦骰。 [原版規則](../../../app/server/src/rule/entrant.rb#L1340) · [雙向換角與擲骰封包](/workspace/shared/unlight-web-port/flash-parity/quest-combined-weapon-modifiers/stock-ruby/README.md)
+
 固定繁中服務共用的 1,614 筆原版 CPU 資料中，1,512 筆武器欄為 0，102 筆分流設定的武器欄為空。Quest 與襲擊的 CPU 牌組由這些資料建立。原版真人對戰以雙方角色的實際牌組進場，對手武器標籤在真人對戰列待驗。 [原版 CPU 資料](../../../app/server/data/csv/ja/CpuCardDatas.csv) · [Quest 隊伍](../../../app/server/src/controller/quest_controller.rb#L150) · [襲擊隊伍](../../../app/server/src/model/avatar.rb#L2160) · [真人隊伍](../../../app/server/src/controller/game_controller.rb#L48)
 
 #### 固有與武器被動同時上場

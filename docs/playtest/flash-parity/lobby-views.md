@@ -272,7 +272,7 @@
 
 - 非專用合成武器 #9003–9005 共用原版單一武器槽。測例用 Lv3／35 EXP 的強化匕首。把它拖向已佔用的武器槽時，兩版保留原本的 #208 且無寫入。先把 #208 拖回卡冊才可裝入強化匕首。裝卸時沿用同一實體卡，裝備期間卡冊中的該卡顯示灰色。武器回到卡冊後合成入口重新出現。 [原版拖放規則](../../../app/client/src/model/DeckEditor.as) · [兩版實拍](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-combined-weapon-slot/README.md)
 - 兩次按 Back 共送四筆相同的 `CS6` 並取得四筆相同的 `SC68`。Flash 批次送出各筆寫入，新版每筆等同一連線的回覆才送下一筆。兩次重新登入讀回同一把武器和最終卡位。其原有攻防值 `[1,0,0,-1]`、Lv3／35 EXP 及空的被動技能槽完整保留。 [封包與 Data 讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-combined-weapon-slot/comparison.json)
-- 這個測例的可見總成本是 10→8→9→8→10。武器說明及可見總成本沿用 Flash 的武器主檔成本。實際存檔核對用 Ruby 的有效成本，另計合成武器的有號基礎參數級距。兩者在這個測例的數字相同。任務中的近遠距攻防提示、專用合成武器與其他合成卡面的裝卸仍待驗。 [Flash 牌組總成本](../../../app/client/src/view/scene/edit/DeckArea.as#L555) · [Ruby 合成成本](../../../app/server/src/model/chara_card_slot_inventory.rb#L698) · [重跑步驟](qa.md#重跑合成武器裝卸)
+- 這個測例的可見總成本是 10→8→9→8→10。武器說明及可見總成本沿用 Flash 的武器主檔成本。實際存檔核對用 Ruby 的有效成本，另計合成武器的有號基礎參數級距。兩者在這個測例的數字相同。同一把強化匕首已用在 Q20380 的近攻、遠防提示與換角驗收。專用合成武器與其他合成卡面的裝卸仍待驗。 [Flash 牌組總成本](../../../app/client/src/view/scene/edit/DeckArea.as#L555) · [Ruby 合成成本](../../../app/server/src/model/chara_card_slot_inventory.rb#L698) · [戰鬥卡面](quest-pve.md#戰鬥角色卡上的武器攻防值) · [重跑步驟](qa.md#重跑合成武器裝卸)
 
 ### 普通角色卡升級
 

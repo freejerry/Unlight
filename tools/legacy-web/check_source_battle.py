@@ -1054,6 +1054,129 @@ def check_next_progress(page, stage, battle, directory):
     return colors
 
 
+def check_combined_weapon_modifiers(page, stage, battle, directory):
+    weapon_row = '1,0,0,0,0,0,-1,0,'
+    empty_row = '0,0,0,0,0,0,0,0,'
+    active = battle.locator('#quest-battle-player-character')
+    foe = battle.locator('#quest-battle-opponent-character[data-card-id="1"]')
+    foe_trigger = battle.locator('#quest-battle-opponent-trigger')
+    chooser = battle.locator('#quest-battle-character-change')
+    choice = chooser.locator('#quest-battle-change-left[data-slot="1"]')
+    mount = '.quest-battle-weapon-modifiers'
+    glyphs = f'{mount} [data-modifier]'
+    evidence = {}
+
+    def record(name):
+        evidence[name] = snapshot(page, stage, directory, f'weapon-{name}')
+
+    def expect_armed(card):
+        expect(card).to_have_attribute('data-card-id', '1')
+        expect(card).to_have_attribute('data-face', 'front')
+        expect(card.locator(glyphs)).to_have_count(2, timeout=qa.TIMEOUT)
+        for stat, distance, value, x in (('attack', 'near', 1, 94), ('defence', 'far', -1, 155)):
+            badge = card.locator(f'{mount} [data-stat="{stat}"][data-range="{distance}"][data-modifier="{value}"]')
+            expect(badge).to_be_visible()
+            assert badge.evaluate('node => [node.style.left, node.style.top, node.offsetWidth, node.offsetHeight]') == [
+                f'{x}px', '228px', 10, 9,
+            ]
+            expect(badge.locator('.quest-battle-weapon-glyph-layer')).to_have_css('mix-blend-mode', 'multiply')
+
+    def show_reserve(card_id, index):
+        trigger = battle.locator(f'.quest-battle-reserve-tab[data-card-id="{card_id}"] [data-reserve-trigger]')
+        trigger.hover(position={'x': 80, 'y': 13})
+        expect(trigger).to_have_attribute('aria-expanded', 'true', timeout=qa.TIMEOUT)
+        card = battle.locator(f'#quest-battle-reserve-character-{index}[data-card-id="{card_id}"]')
+        expect(card).to_have_attribute('data-face', 'front')
+        expect(card).to_have_css('opacity', '1')
+        card.locator('xpath=..').evaluate('node => Promise.allSettled(node.getAnimations().map(animation => animation.finished))')
+        return card
+
+    def receipts():
+        return [row[:-1] for row in qa.read_movement_trace(page)['battleAudit']]
+
+    start = sent_quest_actions(page)
+    (initial,) = [row for row in receipts() if row[0] == 92]
+    own_roster = ','.join((weapon_row, empty_row, ',' * 8))
+    foe_roster = ','.join((empty_row, ','.join(['0'] * 18)))
+    assert initial[2:] == [1, own_roster, foe_roster], initial
+    evidence['roster'] = initial
+    expect_armed(active)
+    bounds = battle.bounding_box()
+    assert bounds
+    page.mouse.move(bounds['x'] + 110, bounds['y'] + 17)
+    expect(foe_trigger).to_have_attribute('aria-expanded', 'true', timeout=qa.TIMEOUT)
+    expect(foe.locator('canvas.quest-battle-character-card')).to_be_visible()
+    expect(foe.locator(glyphs)).to_have_count(0)
+    foe.locator('xpath=..').evaluate('node => Promise.allSettled(node.getAnimations().map(animation => animation.finished))')
+    record('front-and-mirror-foe')
+    expect(show_reserve(21, 1).locator(glyphs)).to_have_count(0)
+    record('unarmed-reserve')
+
+    flip = active.locator('.quest-battle-character-flip')
+    flip.click(position={'x': 84, 'y': 180})
+    expect(active).to_have_attribute('data-face', 'back')
+    expect(active.locator(f'{mount} [data-stat="attack"]')).to_be_hidden()
+    record('reverse')
+    flip.click(position={'x': 84, 'y': 180})
+    expect_armed(active)
+    assert sent_quest_actions(page) == start
+
+    movement_start = len(receipts())
+    select_battle_movement(page, battle, 3, [])
+    battle.locator('button[data-move-command="done"]').click()
+    expect(chooser).to_have_attribute('data-state', 'open', timeout=qa.TIMEOUT)
+    change = [49, 4, 0, 1]
+    player = [72, 28, 1, 1, 21, empty_row]
+    opponent = [72, 28, 0, 0, 1, empty_row]
+
+    def change_receipts():
+        return [row for row in receipts()[movement_start:] if row[0] in (49, 72, 50, 51)]
+
+    def expect_switch_gate(code):
+        page.wait_for_function('code => window.qaQuestWire.battleFrameHold.frames[0]?.command === code',
+                               arg=code, timeout=qa.TIMEOUT)
+
+    assert change_receipts() == [change]
+    requests = page.evaluate('(window.qaQuestWire.sockets.at(-1).characterRequests ??= []).length')
+    qa.hold_movement_reply(page, 35, choice.click, before=[72])
+    try:
+        assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 72
+        expect(chooser).to_have_attribute('data-state', 'submitting')
+        expect_armed(active)
+        assert change_receipts() == [change]
+        record('awaiting-sc72')
+    finally:
+        defer_battle_frames(page, 50)
+    try:
+        expect_switch_gate(50)
+        assert change_receipts() == [change, player, opponent]
+        expect_armed(active)
+        record('roster-before-sc50')
+    finally:
+        release_battle_frames(page, next_gate=51)
+    try:
+        expect_switch_gate(51)
+        assert change_receipts() == [change, player, opponent, [50, 2]]
+        expect(chooser).to_be_hidden(timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-character-change-presentation', 'settled', timeout=qa.TIMEOUT)
+        expect(active).to_have_attribute('data-card-id', '21')
+        expect(active.locator(glyphs)).to_have_count(0)
+    finally:
+        release_battle_frames(page)
+
+    expect(battle.locator('button[data-combat-command="done"]')).to_be_visible(timeout=qa.TIMEOUT)
+    trace = qa.read_movement_trace(page)
+    assert trace['characterRequests'][requests:] == [[35, 6, 1]], trace['characterRequests']
+    (role,) = change_receipts()[4:]
+    assert role[:2] == [51, 3], role
+    sent = sent_quest_actions(page)
+    expect_armed(show_reserve(1, 0))
+    record('unarmed-active-and-armed-reserve')
+    assert sent_quest_actions(page) == sent
+    assert [code for code, _ in sent if code >= 22] == [22, 23, 26, 35], sent
+    return {**evidence, 'change': change_receipts()}
+
+
 def check_eased_condition(page, stage, battle, directory):
     receipt = [120, 30, 1, 0, 2, '近:防1+,特1+']
     first_turn = (92, 115, 120, 43)
@@ -5911,6 +6034,7 @@ def check_battle(page, args, plan):
     transformation = args.case == 'q973-transform' or living_transform
     memory_land = args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover')
     next_progress = args.case == 'next-progress'
+    weapon_modifiers = args.case == 'weapon-modifiers'
     voluntary = args.case in ('voluntary-change', 'bench-hover')
     borrower = args.case == 'borrower-change'
     forced = args.case == 'forced-change'
@@ -5923,7 +6047,8 @@ def check_battle(page, args, plan):
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
         hold_ready_before=120 if eased else None,
         roster_size=len(plan['decks']['player']) if lily_passives or foe_chance_reshuffle
-        else 3 if right_change or q817 or post_dice or foe_afterimage or transformation else 2 if two_cards or next_progress else 1,
+        else 3 if right_change or q817 or post_dice or foe_afterimage or transformation
+        else 2 if two_cards or next_progress or weapon_modifiers else 1,
         memory_land=memory_land, observe_draw_batches=mixed_passives or stock_reshuffle or own_chance_reshuffle or foe_chance_reshuffle)
     assert deck[0][1] == player_card, deck
     if two_cards:
@@ -5932,14 +6057,26 @@ def check_battle(page, args, plan):
         assert [entry[1] for entry in deck] == [635, 21, 31], deck
     evidence = {'case': args.case, 'questId': quest_id, 'inventoryId': quest[0], 'cardId': player_card}
     try:
-        if next_progress:
+        if next_progress or weapon_modifiers:
             assert [row[1] for row in deck] == [1, 21]
             encounter, = [packet for packet in qa.read_movement_trace(page)['replies'] if packet[0] == 37]
             assert encounter[4:7] == ['1,21', '1', 1], encounter
             evidence['encounter'] = encounter
             evidence['opening'] = check_draw(page, stage, battle, args.screens)
-            evidence['nextSamples'] = check_next_progress(page, stage, battle, args.screens)
-            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
+            if next_progress:
+                evidence['nextSamples'] = check_next_progress(page, stage, battle, args.screens)
+                assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
+            else:
+                evidence['weaponModifiers'] = check_combined_weapon_modifiers(page, stage, battle, args.screens)
+                evidence['equippedWeapon'] = qa.query(args.database, """
+                    SELECT s.id, s.card_id, s.kind, s.deck_position, s.card_position, s.level, s.exp,
+                           s.combine_param1_str, s.combine_param2, s.combine_param3
+                    FROM chara_card_slot_inventories s JOIN chara_card_decks d ON s.chara_card_deck_id = d.id
+                    WHERE d.avatar_id = ? AND d.name = 'Deck 1'
+                """, avatar_id)
+                assert evidence['equippedWeapon'] == [(15307, 9005, 0, 0, 0, 3, 35, '72058148088709120', 536881152, 268435456)]
+                assert qa.quest_deck(args.database, avatar_id) == [entry[:3] + (1,) for entry in deck]
+                assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
             assert len(live) == 5 and all(not socket.is_closed() for socket in live) and not errors, errors
             return
         if foe_catalog is not None:
@@ -6428,7 +6565,7 @@ def main():
     parser.add_argument('--password-file', type=Path, required=True)
     parser.add_argument('--screens', required=True, type=Path)
     parser.add_argument('--chromium', default='/usr/bin/chromium')
-    parser.add_argument('--case', choices=('presentation', 'next-progress', 'move-heal', 'combat-heal', 'event-heal', 'event-chance', 'skill', 'counter-guard', 'eased-condition',
+    parser.add_argument('--case', choices=('presentation', 'next-progress', 'weapon-modifiers', 'move-heal', 'combat-heal', 'event-heal', 'event-chance', 'skill', 'counter-guard', 'eased-condition',
                                           'feat-replacement', 'voluntary-change', 'borrower-change', 'forced-change',
                                           'forced-change-before-dice', 'bench-hover', 'opponent-hover',
                                           'catalog-opponent-hover', 'multi-opponent-hover',
@@ -6460,7 +6597,7 @@ def main():
         parser.error('--reverse-golden-524 requires the Q970 --reverse-golden baseline')
     if any(path and not path.is_file() for path in (args.reverse_golden, args.reverse_before, args.reverse_golden_524)):
         parser.error('Reverse comparisons use existing 780×680 image files')
-    if args.case == 'next-progress':
+    if args.case in ('next-progress', 'weapon-modifiers'):
         plan = {'questId': 20380, 'cardId': 1}
     elif args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover'):
         plan = {'questId': 21047 if args.case == 'memoryland-opponent-hover' else 1, 'cardId': 21}

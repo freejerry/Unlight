@@ -282,6 +282,24 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case eased-condition \
 
 兩人牌組的換角可離線回放。將 `replay.mjs` 和 `stock-weapon-switch-wire.json` 放在同一目錄，執行 `node replay.mjs /path/to/Unlight`。回放載入新版 Quest 觀察器與原版 Ruby 對局封包，測到兩次角色確認和武器被動交接。 [換角回放程式](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/replay.mjs) · [原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/stock-weapon-switch-wire.json)
 
+### 重跑戰鬥角色卡的合成武器攻防值
+
+從新的隔離原版 Ruby 帳號開始。`combined-weapon` 沿用原服合成模型準備 Lv3／35 EXP 的強化匕首 #9005，將同一張實體卡裝到 Deck 1 首位艾伯李斯特 #1。候補古魯瓦爾多 #21 無武器，對手是同名艾伯李斯特。測例處在 Q20380 第 1 格，核對正面、卡背與雙方檢視，再選「角色變更」。原服送出 `SC72` 及 `SC50` 後逐筆放行，驗收何時換到無武器的角色、何時能檢視原本有武器的候補。
+
+```bash
+(
+  cd "$server_dir"
+  UNLIGHT_LEGACY_STAGE="$PWD" ruby "$repo/tools/legacy-server/quest-next-fixture.rb" \
+    "$repo/tools/legacy-server/isolated_server.rb" weaponbattleqa combined-weapon
+)
+python3 -Bu tools/legacy-web/check_source_battle.py --case weapon-modifiers \
+  --port 4397 --database "$server_dir/data/game_dev2.db" \
+  --user weaponbattleqa --password-file "$proof_dir/weaponbattleqa-password" \
+  --screens "$proof_dir/weapon-modifiers-native"
+```
+
+測例只到第一回合的換角，因此可用原服正常發牌。卡面符號與遮蔽狀態另在 Node 測試核對。 [封包與符號測例](../../../tools/legacy-web/check_quest_weapon_powers.mjs) · [符號渲染測例](../../../tools/legacy-web/check_quest_weapon_modifiers_ui.mjs)
+
 ### 重跑 Q1 固有與武器的混合被動
 
 兩版都先用原版流程將 #2001 放在 Deck 1 首位，裝上普通 #208，用種子 0 搜尋 Q1，從原始 5 AP 花費 1 AP。兩版由持有清單進同一場地 11，以種子 0 對蝙蝠 #1004。新版測試包解至前綴為 `/tmp/unlight-source-battle-q1-mixed-passive.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。測例 `q1-mixed-passive-rows` 首回合暫緩原始 `SC46`，核對逐批動畫、兩列狀態、音效、牌庫及八張牌，另驗重疊區命中和卡背。首回合停留且攻守兩次以空桌確認，核對第 2 回合保留八張舊牌和新補進的 #14、#9、#261。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native-fixture.tar.gz) · [兩回合實跑](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/battle-numbered-wire.json) · [原版模型封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/source/stock-mixed-passive-q1.json)
