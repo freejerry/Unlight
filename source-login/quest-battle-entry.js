@@ -1981,6 +1981,10 @@ async function renderBattleHud(battle, sourceAvatar, {
     roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
   const move = createQuestBattleMove({ battle, scene, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
     multi: encounter.duel.multi, signal, isCurrent, animate, wait,
+    holdCardUse({ sequence, turn, exchangeKey }) {
+      return latest?.extraDeckRebuilds?.some(step => step.turn === turn && step.exchangeKey === exchangeKey
+        && step.useSequence === sequence && step.sequence > extraDeckRebuildSequence);
+    },
     beforeCardUse({ exchangeKey }) {
       if (exchangeKey === null) return moveHealPresentation;
       if (combatView?.key === exchangeKey) return combatView.view.pendingPresentation();
@@ -2015,6 +2019,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let presentedHealCount = 0;
   let moveHealPresentation = Promise.resolve();
   let extraDealSequence = 0;
+  let extraDeckRebuildSequence = 0;
   let playingExtraDeal;
   let tableLoop;
   let combatView;
@@ -2593,7 +2598,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const active = combatView;
     if (advanceExtraDeal(key, source.phase)) {
       active.view.holdCardDeal(source);
-      if (Number.isSafeInteger(source.opponentTableCount)) {
+      if (!holdingOpponentChanceTable(key) && Number.isSafeInteger(source.opponentTableCount)) {
         hands.opponentTable.hidden = false;
         covered.draw(null, source.opponentTableCount, false);
       }
@@ -2735,6 +2740,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     delete battle.dataset.extraDealState;
     delete battle.dataset.extraDealSequence;
     delete battle.dataset.extraDealExchangeKey;
+    delete battle.dataset.extraDeckRebuildSequence;
     turn.value = String(turnNumber);
     turnArt?.remove();
     turnArt = sprite(main, hud.turn?.[turnNumber]);
@@ -2803,13 +2809,27 @@ async function renderBattleHud(battle, sourceAvatar, {
     void presentStep();
   }
 
-  function nextExtraDeal(exchangeKey) {
-    return latest.extraDeals?.find(deal => deal.turn === visibleTurn && deal.exchangeKey === exchangeKey
-      && deal.sequence > extraDealSequence);
+  function nextExtraPresentation(exchangeKey) {
+    const current = step => step.turn === visibleTurn && step.exchangeKey === exchangeKey;
+    const deal = latest.extraDeals?.find(step => current(step) && step.sequence > extraDealSequence);
+    const build = latest.extraDeckRebuilds?.find(step => current(step) && step.sequence > extraDeckRebuildSequence);
+    // Link the two receipt streams without letting a later rebuild overtake an already queued deal.
+    if (build && (!deal || build.sequence <= (deal.deckRebuildSequence ?? 0))) return build;
+    return deal;
+  }
+
+  function waitingForOwnExtraDeal(exchangeKey) {
+    return latest.dealPending === true && (latest.exchange?.key ?? null) === exchangeKey;
   }
 
   function waitingForExtraDeal(exchangeKey) {
-    return latest.dealPending === true && (latest.exchange?.key ?? null) === exchangeKey;
+    const pending = latest.opponentDealPending;
+    return waitingForOwnExtraDeal(exchangeKey) || (pending?.turn === visibleTurn && pending.exchangeKey === exchangeKey);
+  }
+
+  function holdingOpponentChanceTable(exchangeKey) {
+    const step = nextExtraPresentation(exchangeKey);
+    return step?.useSequence === null && (step.command === 101 || step.deckRebuildSequence !== undefined);
   }
 
   function markExtraDeal(exchangeKey, state) {
@@ -2822,10 +2842,12 @@ async function renderBattleHud(battle, sourceAvatar, {
     const key = combatView?.key ?? null;
     const phase = key === null ? latest.phase : observedExchanges.get(key)?.phase;
     const active = drawn && !['uncertain', 'closed'].includes(phase) && !['uncertain', 'closed'].includes(latest.phase);
-    const state = active && (playingExtraDeal || nextExtraDeal(key)) ? 'dealing'
-      : active && waitingForExtraDeal(key) ? 'awaiting-cards' : undefined;
+    const step = active ? nextExtraPresentation(key) : undefined;
+    const foeRebuild = step?.command === 101 && step.useSequence === null;
+    const state = step && !foeRebuild ? 'dealing'
+      : active && waitingForOwnExtraDeal(key) ? 'awaiting-cards' : undefined;
     move.setDealState(state);
-    if (state === 'awaiting-cards') markExtraDeal(key, state);
+    if (active && !step && waitingForExtraDeal(key)) markExtraDeal(key, 'awaiting-cards');
     move.update(latest);
   }
 
@@ -2836,27 +2858,47 @@ async function renderBattleHud(battle, sourceAvatar, {
       return false;
     }
     if (playingExtraDeal) return true;
-    const deal = nextExtraDeal(exchangeKey);
-    if (!deal) return waitingForExtraDeal(exchangeKey);
+    const step = nextExtraPresentation(exchangeKey);
+    if (!step) return waitingForExtraDeal(exchangeKey);
     const controller = new AbortController();
     playingExtraDeal = controller;
     const drawSignal = AbortSignal.any([drawing.signal, controller.signal]);
-    const live = () => !drawSignal.aborted && isCurrent() && playingExtraDeal === controller && visibleTurn === deal.turn
+    const live = () => !drawSignal.aborted && isCurrent() && playingExtraDeal === controller && visibleTurn === step.turn
       && (combatView?.key ?? null) === exchangeKey;
-    battle.dataset.extraDealSequence = String(deal.sequence);
-    markExtraDeal(exchangeKey, 'consuming');
-    async function presentDeal() {
+    const rebuild = step.command === 101;
+    if (rebuild) {
+      battle.dataset.extraDeckRebuildSequence = String(step.sequence);
+      markExtraDeal(exchangeKey, 'rebuilding');
+    } else {
+      battle.dataset.extraDealSequence = String(step.sequence);
+      markExtraDeal(exchangeKey, 'consuming');
+    }
+    async function presentStep() {
       try {
-        await move.cardUseSettled(deal.useSequence);
+        if (rebuild) {
+          const count = step.opponentTableCountBefore;
+          if (Number.isSafeInteger(count)) {
+            hands.opponentTable.hidden = false;
+            covered.draw(null, count, false);
+          }
+          await deck.rebuild(step.count, drawSignal);
+          if (live() && Number.isSafeInteger(count)) {
+            markExtraDeal(exchangeKey, 'consuming');
+            await covered.sweepLast(count, { signal: drawSignal, live, animate, wait });
+          }
+          return;
+        }
+        await move.cardUseSettled(step.useSequence);
         if (!live()) return;
         markExtraDeal(exchangeKey, 'dealing');
-        const metadata = await revealHandBatch(hands, deal, drawSignal, {
-          onDeal: deck.deal, covered, opponentCount: deal.opponentCountBefore, newOpponentCount: deal.opponentDrawCount,
+        const metadata = await revealHandBatch(hands, step, drawSignal, {
+          onDeal: deck.deal, covered, opponentCount: step.opponentCountBefore, newOpponentCount: step.opponentDrawCount,
         });
         if (live()) move.attach(metadata);
       } finally {
         if (live()) {
-          extraDealSequence = deal.sequence;
+          if (rebuild) extraDeckRebuildSequence = step.sequence;
+          else extraDealSequence = step.sequence;
           playingExtraDeal = undefined;
           markExtraDeal(exchangeKey, 'settled');
           syncExtraDealInput();
@@ -2864,7 +2906,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         }
       }
     }
-    void presentDeal();
+    void presentStep();
     return true;
   }
 
@@ -2929,7 +2971,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (!drawn) return;
     if (advanceExtraDeal(null)) {
       if (renderedState === 'draw' && latest.phase === 'move') paint('move');
-      if (['move', 'committing', 'settling'].includes(latest.phase) && Number.isSafeInteger(latest.opponentMoveCount)) {
+      if (!holdingOpponentChanceTable(null) && ['move', 'committing', 'settling'].includes(latest.phase)
+          && Number.isSafeInteger(latest.opponentMoveCount)) {
         hands.opponentTable.hidden = false;
         covered.draw(null, latest.opponentMoveCount, false);
       }

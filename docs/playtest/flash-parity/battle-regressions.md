@@ -51,6 +51,8 @@
 
 ## 新版實戰證據
 
+- Q20018 第 11 回合以原版 Ruby 核對敵方機會卡造成的牌庫重洗。牌堆由 3 張加至 41 張，五張匿名牌背補進對手手牌後剩 36 張。檢查己方手牌保持、重洗與發牌音效、移動階段的結束，以及下一階段合法的 #460 防禦。 [重洗、發牌與防禦截圖](/workspace/shared/unlight-web-port/flash-parity/quest-foe-chance-reshuffle/README.md)
+
 - Q4 只讓森林侏儒的正面插畫暫時載入失敗。左上卡籤仍能展開原版卡背，重開後恢復正面。敵方行動牌在雙方確認前保持匿名，檢視沒有發出戰鬥指令。同場擲骰實拍確認 3D 骰子飛過左下角色卡，並跑完結算及返回大廳。 [正面重試及骰子畫面](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-portrait-recovery/README.md)
 
 - Q4「山丘矮人」最後一組攻防已收到 Ruby 勝負回覆，畫面仍在擲骰。新版可在 `(110,17)` 滑入並展開森林侏儒。檢視沒有新增 Quest 指令。卡籤隨戰鬥介面開始淡出而停止操作，符合原版延後退場的順序。同一場首組擲骰的瀏覽器合成畫面，在飛行與落定各抽查 64 點，全部吻合左下角色卡上方的骰面。之後完成任務結算並返回大廳。 [最後擲骰及敵方卡面](/workspace/shared/unlight-web-port/flash-parity/quest-final-roll-inspection/native/10-q4-foe-hover-after-win-receipt-during-dice.png) · [首組骰子飛行](/workspace/shared/unlight-web-port/flash-parity/quest-final-roll-inspection/native/09-dice-moving-over-player-card.png) · [可重跑測例與封包](/workspace/shared/unlight-web-port/flash-parity/quest-final-roll-inspection/README.md) · [原版退場](../../../app/client/src/view/QuestView.as#L979)

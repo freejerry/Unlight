@@ -1955,7 +1955,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   const handDiscards = [];
   const usedCards = [];
   const extraDeals = [];
+  const extraDeckRebuilds = [];
   let handDiscardSequence = 0;
+  let deckRebuildSequence = 0;
   let previousExchange = null;
   let characterChange = null;
   let lastCharacterChange = null;
@@ -1983,7 +1985,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let recoveryDrop;
   let playerChance;
   let opponentChance;
-  let opponentMoveDrop = false;
+  let chancePlacement;
   const loadingEventCards = new Set();
   let duelFinish = null;
   let outcomeDuel = null;
@@ -2107,7 +2109,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   function uncertain() {
     if (phase === 'closed') return;
     clearTimeout(settlementTimer);
-    playerChance = opponentChance = undefined;
+    playerChance = opponentChance = chancePlacement = undefined;
     opponentHeldCount = null;
     opponentMoveCount = null;
     if (phase === 'moved' && exchange && exchange.phase !== 'complete' && exchange.phase !== 'terminal') {
@@ -2235,7 +2237,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (sourceCount !== null && update.index >= sourceCount) throw new SessionError('protocol');
     opponentMoveCount += adding ? 1 : -1;
     if (opponentHeldCount !== null) opponentHeldCount += adding ? -1 : 1;
-    opponentMoveDrop = adding;
+    if (adding) chancePlacement = { player: false, exchange: null, deckInits: [] };
   }
 
   function receiveBattleCard(reply) {
@@ -2252,6 +2254,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       opponentHeldCount = held < 0 ? null : held;
     }
     sceneCombat.opponentTableCount = next;
+    if (reply.command === QUEST_BATTLE_CARD_ADD_REPLY) {
+      chancePlacement = { player: false, exchange, deckInits: [] };
+    }
     publishBattlePhase(true);
   }
 
@@ -2273,7 +2278,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     expected.destination.push(expected.card);
     pending.answered = true;
     if (expected.source === hand && expected.card.event && eventCards.get(update.id) === 'chance') {
-      playerChance = { id: update.id, action: pending };
+      playerChance = { player: true, id: update.id, action: pending, deckInits: [] };
+      chancePlacement = playerChance;
       publishBattlePhase(true);
       return;
     }
@@ -2321,12 +2327,55 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return use;
   }
 
+  function stageChanceDeckInit(reply) {
+    if (!chancePlacement?.deckInits) return;
+    const counts = chancePlacement.deckInits;
+    try {
+      // A draw can exhaust the old deck, then exhaust the recycled cards and report zero.
+      const count = readQuestDeckInitReply(reply);
+      if (counts.length === 0 || (counts.length === 1 && counts[0] > 0 && count === 0)) counts.push(count);
+      else chancePlacement.deckInits = null;
+    } catch {
+      chancePlacement.deckInits = null;
+    }
+  }
+
+  function publishChanceDeckInits(counts, exchangeKey, useSequence, opponentTableCountBefore) {
+    for (const [index, count] of counts.entries()) {
+      const last = index === counts.length - 1;
+      extraDeckRebuilds.push(Object.freeze({
+        command: QUEST_DECK_INIT_REPLY, sequence: ++deckRebuildSequence, count, turn, exchangeKey, useSequence,
+        ...(last && opponentTableCountBefore !== undefined ? { opponentTableCountBefore } : {}),
+      }));
+    }
+    if (extraDeckRebuilds.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) {
+      extraDeckRebuilds.splice(0, extraDeckRebuilds.length - QUEST_HAND_DISCARD_HISTORY_LIMIT);
+    }
+    return counts.length ? deckRebuildSequence : undefined;
+  }
+
+  function consumeOpponentChance(id, placement) {
+    if (placement?.player !== false || placement.exchange !== exchange || questChanceLimit(id) === 0) return false;
+    const combat = exchange !== null;
+    const tableCount = combat ? sceneCombat.opponentTableCount : opponentMoveCount;
+    if (!(tableCount > 0)) return false;
+    if (!placement.deckInits) throw new SessionError('protocol');
+    const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
+    const scope = Object.freeze({ turn, exchangeKey });
+    const lastRebuild = publishChanceDeckInits(placement.deckInits, exchangeKey, null, tableCount);
+    opponentChance = { id, scope, exchange, opponentCountBefore: opponentHeldCount, deckRebuildSequence: lastRebuild };
+    opponentHeldCount = null;
+    if (combat) sceneCombat.opponentTableCount -= 1;
+    else opponentMoveCount -= 1;
+    return true;
+  }
+
   function receiveChanceDeal(reply) {
     if (phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish) return false;
     const { player, cards, opponentDrawCount } = readQuestChanceDealReply(reply);
     const use = player ? currentPlayerChance() : opponentChance;
     if (player && !use?.receipt) throw new SessionError('protocol');
-    if (!player && (!use || (phase !== 'move' && phase !== 'committing'))) {
+    if (!player && (!use || use.exchange !== exchange || use.scope.turn !== turn)) {
       opponentHeldCount = null;
       return true;
     }
@@ -2346,9 +2395,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (opponentCountBefore !== null) opponentHeldCount = opponentCountBefore + opponentDrawCount;
     }
     extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn,
-      exchangeKey: use.receipt?.exchangeKey ?? null,
+      exchangeKey: use.receipt?.exchangeKey ?? use.scope?.exchangeKey ?? null,
       cards: freezeCards(cards), opponentDrawCount, opponentCountBefore,
       useSequence: use.receipt?.sequence ?? null, usedCardId: use.receipt?.id ?? null,
+      ...(use.deckRebuildSequence !== undefined ? { deckRebuildSequence: use.deckRebuildSequence } : {}),
     }));
     if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();
     return true;
@@ -3261,10 +3311,15 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   ];
   function receiveReply(reply) {
     if (phase === 'closed') return;
-    if (reply.command === QUEST_DECK_INIT_REPLY && (phase !== 'preparing' || draw?.status !== 'receiving')) return;
-    const afterOpponentDrop = opponentMoveDrop;
-    opponentMoveDrop = false;
-    if (reply.command !== QUEST_CHANCE_DEAL_REPLY) opponentChance = undefined;
+    if (reply.command === QUEST_DECK_INIT_REPLY && (phase !== 'preparing' || draw?.status !== 'receiving')) {
+      // SC101 also represents Joker insertion. An eligible SC84 must identify the effect before we display the stock.
+      stageChanceDeckInit(reply);
+      return;
+    }
+    const precedingChancePlacement = chancePlacement;
+    chancePlacement = undefined;
+    const lostOpponentChance = Boolean(opponentChance && reply.command !== QUEST_CHANCE_DEAL_REPLY);
+    if (lostOpponentChance) opponentChance = undefined;
     const weaponUpdate = reply.command === QUEST_WEAPON_UPDATE_REPLY;
     if (weaponUpdate || QUEST_PASSIVE_STATE_REPLIES.includes(reply.command)) {
       if (phase !== 'uncertain' && exchange?.phase !== 'uncertain' && !duelFinish && !questFinish) {
@@ -3272,7 +3327,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         try {
           presentationChanged = weaponUpdate ? receiveWeaponUpdate(reply) : receivePassiveBadge(reply);
         } catch { /* Equipment and passive labels are optional presentation data. */ }
-        if (presentationChanged) publishBattlePhase(true);
+        if (presentationChanged || lostOpponentChance) publishBattlePhase(true);
       }
       return;
     }
@@ -3430,19 +3485,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
               } else if (eventCards.get(id) === 'chance') {
                 const use = currentPlayerChance();
                 if (!use || use.id !== id || use.receipt) throw new SessionError('protocol');
+                const counts = use === precedingChancePlacement ? use.deckInits : [];
+                if (!counts) throw new SessionError('protocol');
                 use.receipt = consumeEventCard(id, 'chance');
                 if (!use.receipt) throw new SessionError('protocol');
+                use.deckRebuildSequence = publishChanceDeckInits(counts, use.receipt.exchangeKey, use.receipt.sequence);
                 combatChanged = true;
               } else uncertain();
             }
             return;
           }
-          if (reply.command === QUEST_ACTION_CARD_USED_REPLY && questChanceLimit(id) > 0 && afterOpponentDrop
-              && (phase === 'move' || phase === 'committing') && opponentMoveCount > 0) {
-            // The source acknowledges the masked drop before opening and consuming that same card.
-            opponentChance = { id, opponentCountBefore: opponentHeldCount };
-            opponentHeldCount = null;
-            opponentMoveCount -= 1;
+          if (reply.command === QUEST_ACTION_CARD_USED_REPLY && consumeOpponentChance(id, precedingChancePlacement)) {
             combatChanged = true;
             return;
           }
@@ -3562,7 +3615,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         QUEST_MAP_CLEAR_COUNT_REPLY, QUEST_GEMS_REPLY].includes(reply.command)) failQuestOutcome();
       else uncertain();
     } finally {
-      publishBattlePhase(combatChanged);
+      publishBattlePhase(combatChanged || lostOpponentChance);
     }
   }
   let unsubscribe = socket.observe(replies, receiveReply);
@@ -3749,7 +3802,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         hand: freezeHand(hand), moveTable: freezeHand(moveTable),
         handDiscards: Object.freeze(handDiscards.slice()),
         usedCards: Object.freeze(usedCards.slice()),
-        extraDeals: Object.freeze(extraDeals.slice()), dealPending: Boolean(playerChance),
+        extraDeals: Object.freeze(extraDeals.slice()), extraDeckRebuilds: Object.freeze(extraDeckRebuilds.slice()),
+        dealPending: Boolean(playerChance), opponentDealPending: opponentChance?.scope ?? null,
         result: result && Object.freeze({
           ...result, playerCards: freezeCards(result.playerCards), opponentCards: freezeCards(result.opponentCards),
         }),
@@ -3812,7 +3866,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     },
     async stop(reason) {
       phase = 'closed';
-      playerChance = opponentChance = undefined;
+      playerChance = opponentChance = chancePlacement = undefined;
       catalogRequests.abort();
       if (exchange) exchange.phase = 'closed';
       clearTimeout(settlementTimer);

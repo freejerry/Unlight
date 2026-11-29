@@ -234,11 +234,25 @@ export function createCoveredOpponentCards(hands, signal) {
     settled() {
       return Promise.allSettled([...active.values()].map(animation => animation.finished));
     },
+    async sweepLast(tableCount, { signal, live, animate, wait }) {
+      const node = table.lastElementChild;
+      if (table.children.length !== tableCount || !node?.classList.contains('quest-battle-dealt-back')) return;
+      playQuestBattleEffect('event-card', signal);
+      // Keep the original event-open interval while withholding the opponent card face.
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await wait(400, signal);
+      if (!live() || node.parentNode !== table) return;
+      await throwQuestCard(node, tableCount - 1, { signal, live, animate, wait });
+      if (!live() || node.parentNode !== table) return;
+      node.remove();
+      table.dataset.count = String(table.children.length);
+      table.setAttribute('aria-label', `對手已放置 ${table.children.length} 張牌`);
+    },
   };
 }
 
 export function createQuestBattleMove({
-  battle, scene, encounterKey, hud, hands, controls, combatControls, status, multi, signal, isCurrent, animate, wait, beforeCardUse,
+  battle, scene, encounterKey, hud, hands, controls, combatControls, status, multi, signal, isCurrent, animate, wait,
+  beforeCardUse, holdCardUse,
 }) {
   const cards = new Map();
   const buttons = new Map();
@@ -495,9 +509,11 @@ export function createQuestBattleMove({
     for (const receipt of discards ?? []) {
       const { sequence, id, turn: receiptTurn, exchangeKey: receiptExchange } = receipt;
       if (sequence <= removalSequence[kind] || receiptTurn !== turn || receiptExchange !== (combat ? exchangeKey : null)) continue;
-      removalSequence[kind] = sequence;
       const card = cards.get(id);
-      if (!card) continue;
+      if (!card) {
+        removalSequence[kind] = sequence;
+        continue;
+      }
       const { node, primary, rotate } = card;
       const from = used ? hands.playerTable : hands.player;
       if (used && receipt.kind === 'chance' && node.parentNode === hands.player) {
@@ -508,6 +524,8 @@ export function createQuestBattleMove({
         });
         syncZone(from, [...placed, card.entry], 'table');
       }
+      if (used && holdCardUse?.(receipt)) break;
+      removalSequence[kind] = sequence;
       const index = Array.from(from.children).indexOf(node);
       if (index === -1) continue;
       if (!discardLayer) {

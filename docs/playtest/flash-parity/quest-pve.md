@@ -346,7 +346,15 @@ Q1 以艾伯李斯特 Lv3 #3 和 Deck 1 的白色槽裝備事件卡 #36「機會
 
 固定繁中 Flash 實跑同一場 Q1，用同一張牌抽到五張，牌庫顯示 37。按移動 OK 後接到原服 `SC48`，確認近距離及蝙蝠先攻。新版另驗在原服 `SC84` 到達後等候 `SC102` 時，牌庫維持 42，牌片消耗一次。放行後每張牌都從牌庫飛出，逐張扣到 37。新抽的 #25 可翻轉、放上桌、收回和還原方向。 [原版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/original/05-original-chance-five-new-cards.png) · [新版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/native/09-chance-five-cards-after-deck-flights.png) · [兩版實跑封包與重跑方式](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/README.md)
 
-Q20018 以原版 Ruby 模型實跑敵方羊角獸的機會卡。敵方 `SC61(false,0,0)` 確認匿名放置，`SC84(false,930)` 確認消耗，`SC102(false,"",0,5)` 追加五張匿名牌背。新版離線驗證追加時保留其他桌牌。敵方實機的用牌卡面、機會卡觸發重洗、技能在移動或攻防間追加的 `SC87`，以及敵方 35 張換列的實戰待驗。 [原版 Q20018 封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/source/q20018-foe-chance.json)
+Q20018 以原版 Ruby 模型實跑敵方羊角獸的機會卡。敵方 `SC61(false,0,0)` 確認匿名放置，`SC84(false,930)` 確認消耗，`SC102(false,"",0,5)` 追加五張匿名牌背。新版離線驗證追加時保留其他桌牌。技能在移動或攻防間追加的 `SC87`，以及敵方 35 張換列仍待實戰驗證。 [原版 Q20018 封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/source/q20018-foe-chance.json)
+
+#### 機會卡觸發的牌庫重洗
+
+第 11 回合的羊角獸從 3 張庫存抽五張。Ruby 依序發出匿名放牌 `SC61`、重洗 `SC101(38)`、使用 `SC84(false,929)`，及五張匿名補牌 `SC102`。牌堆先由 3 增至 41，再逐張發到剩 36。第 16 回合另有 #913 抽四張的實例，牌堆從 1 增至 40，再降至 36。Flash 依其命令佇列先堆疊和播放動作，再消耗機會卡並發牌。 [兩次原版補牌封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/source/q20018-deck-and-chance.json) · [Flash 重洗指令](../../../app/client/src/net/server/QuestServer.as#L1842) · [Flash 使用機會卡](../../../app/client/src/model/Duel.as#L562)
+
+新版等待同次放牌後的 `SC84` 確認用途，才呈現這段重洗。`SC102` 到達並依序播放後，對手手牌才增加。依雙方確認後揭牌的要求，使用音及消耗動畫期間維持原版牌背，其餘桌牌和己方手牌保持可追蹤。原版 Flash 會公開這張已消耗的機會卡卡面。 [Flash 開啟被消耗的事件牌](../../../app/client/src/view/scene/game/FoeHand.as#L298) · [新版封包狀態](../../../web-client/session.js) · [新版戰鬥畫面](../../../source-login/quest-battle-entry.js)
+
+新版以原版 Q20018、未改傷勢的三人牌組及種子 0 實跑。第 10 回合倒下後用 `CS35(1)` 換角，第 11 回合重洗和發牌實測 3 → 41 → 36。五張牌背各有途中畫格，原版重洗音、用牌音和五次發牌音依序播放。己方手牌保留相同內容與順序，接到 `SC48` 後進入防禦，實際以 `CS30(460,0,1)` 出牌並獲 `SC65` 確認。己方及攻防階段的耗盡重洗已用依原碼組合的封包測試，仍待獨立實戰。 [新版重洗中](/workspace/shared/unlight-web-port/flash-parity/quest-foe-chance-reshuffle/native/05-q20018-deck-rebuild-before-covered-chance-consumption.png) · [五張匿名牌](/workspace/shared/unlight-web-port/flash-parity/quest-foe-chance-reshuffle/native/07-q20018-five-anonymous-backs-after-rebuilt-stock.png) · [恢復防禦](/workspace/shared/unlight-web-port/flash-parity/quest-foe-chance-reshuffle/native/08-q20018-actual-defense-after-opponent-chance.png) · [實際封包](/workspace/shared/unlight-web-port/flash-parity/quest-foe-chance-reshuffle/native/battle-numbered-wire.json)
 
 #### 攻防階段的機會卡
 
@@ -404,7 +412,7 @@ Q1 以重生艾伯李斯特 #2001 裝備 #208，對局種子 0。前五回合使
 
 新版以同一副牌組和種子連到原版 Ruby。第 6 回合在正常動畫速度下取樣 39 次牌堆更新，驗到 4 → 52 → 47 → 45，及先前打過的實體牌 #51、#7、#29 飛入手牌。驗收錄到起始音一次、循環音六次及七次分開的發牌音。`SC46` 之後才能操作，並送出實際移動確認取得 `SC48`。 [重洗中](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/native/08-quest-sc101-building-the-original-stock.png) · [補牌後](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/native/09-quest-recycled-physical-cards-at-move.png) · [逐幀與封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/native/battle-numbered-wire.json)
 
-另有 Q20018 原版模型實例。第 6 回合 `SC101(43)` 出現在一般補牌之前，第 11 回合敵方機會卡的 `SC101(38)` 則出現在匿名放牌 `SC61` 和消耗 `SC84` 之間。新版此階段接入抽牌回合的 `SC101`，移動中或攻防中的重洗及 Joker 加牌另有待完成的演出。 [Q20018 原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/source/q20018-deck-and-chance.json)
+另有 Q20018 原版模型實例。第 6 回合 `SC101(43)` 出現在一般補牌之前，第 11 回合則由機會卡觸發。[機會卡重洗](#機會卡觸發的牌庫重洗)已有獨立的回覆及動畫流程。Joker 加牌及其他技能在攻防中觸發的牌庫變更仍待驗收。 [Q20018 原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/source/q20018-deck-and-chance.json)
 
 #### 手牌縮放與換列
 
