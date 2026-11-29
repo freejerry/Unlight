@@ -87,7 +87,7 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
 
   function paintInspector(slot) {
     if (!slot.inspector) return;
-    const { card, canvas, ready, updateConditions } = slot.inspector;
+    const { card, canvas, ready, updateConditions, repaintFront } = slot.inspector;
     const damage = currentDamage(slot.row, slot.definition);
     // The foe's tab can reach zero HP before its queued defeat presentation dims the card.
     const faceDefeated = (foe ? slot.row.faceDefeated : undefined) ?? slot.dead;
@@ -99,6 +99,10 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
     updateConditions(slot.row);
     if (damage === slot.damage) return;
     slot.damage = damage;
+    if (repaintFront) {
+      repaintFront(damage);
+      return;
+    }
     void ready.then(() => {
       if (!slot.signal.aborted && damage === slot.damage) {
         void renderCharacterCard(canvas, slot.definition, { signal: slot.signal, damage });

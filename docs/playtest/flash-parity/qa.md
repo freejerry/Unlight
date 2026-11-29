@@ -228,6 +228,8 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case skill \
 
 `presentation` 另驗左上 #1001 可滑入、翻面、收回及再次展開。敵方行動牌在雙方確認前維持蓋牌。最後一組攻防收到 Ruby 勝負回覆 `SC41` 後，在 3D 骰子仍滾動時從舞台 `(110,17)` 滑入森林侏儒，確認實際命中卡籤、展開角色卡且沒有新增 Quest 指令。卡籤隨戰鬥介面退場收起。另確認任務結算及返回大廳。 [分批發牌回歸封包](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/q4-regression/battle-numbered-wire.json)
 
+加上 `--foe-portrait-recovery` 可驗正面插畫失敗後的恢復。角色目錄依原版資料提供，只將 `card-illustration/1001.png` 暫時回覆 503。防禦時滑入顯示原版卡背，滑離、再滑入後轉交實際正面請求，核對檢視、匿名牌背及擲骰層級。 [隔離腳本、畫格與封包](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-portrait-recovery/README.md)
+
 ### 重跑馬庫斯的攻防抗衡
 
 使用已完成教學的隔離測試角色。以原版 `Avatar.regist` 建立起始牌組，再用 `get_chara_card(82)` 取得馬庫斯 Lv2，透過 `update_chara_card_deck` 將起始牌收進收藏冊、馬庫斯移到 Deck 1。保留原版事件牌。以任務 1、舞台 11、對手 `[1004]`、無傷勢和隔離角色的 `MultiDuel` 初始種子 9 重跑。

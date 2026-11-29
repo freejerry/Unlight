@@ -76,6 +76,26 @@ def check_foe_catalog_recovery(page, stage, battle, directory, recovery):
     return {**evidence, 'before': before, 'after': after}
 
 
+def defer_foe_portrait_recovery(page, origin, foe_id):
+    endpoint = origin + f'/source-login/card-illustration/{foe_id}.png'
+    state = {'recover': False, 'held': [], 'responses': []}
+
+    def respond(route):
+        if state['recover']:
+            state['held'].append(route)
+        else:
+            route.fulfill(status=503, content_type='text/plain', body='Temporary original portrait failure')
+
+    page.route(endpoint, respond)
+
+    def record(response):
+        if response.url == endpoint:
+            state['responses'].append(response.status)
+
+    page.on('response', record)
+    return state
+
+
 def observe_battle_receipts(page, origin):
     # Extend the existing recorder without modifying encoding, server traffic, or the original frame order.
     page.route(origin + '/wire.js?qa-original', lambda route: route.fulfill(content_type='text/javascript', body="""
@@ -1947,7 +1967,82 @@ def check_chance_combat(page, stage, battle, directory, source, chance, draws, b
             'replies': boundary, 'turnTwo': snapshot(page, stage, directory, f'14-chance-{phase}-next-turn')}
 
 
-def check_enemy_first(page, stage, battle, directory, defense):
+def check_foe_portrait_recovery(page, stage, battle, directory, state):
+    tab = battle.locator('.quest-battle-opponent-tab[data-card-id="1001"]')
+    trigger = tab.locator('[data-opponent-trigger]')
+    card = tab.locator('#quest-battle-opponent-character')
+    portrait = card.locator('canvas.quest-battle-character-card')
+    rear = card.locator('.quest-battle-character-review img[src$="/battle-card-art/chara-reverse-plate.png"]')
+    done = battle.locator('button[data-combat-command="done"]')
+    sent = sent_quest_actions(page)
+    initial_failures = list(state['responses'])
+    assert initial_failures and set(initial_failures) == {503}, initial_failures
+    stage.evaluate("stage => stage.scrollIntoView({block:'start', inline:'start', behavior:'instant'})")
+    bounds = battle.bounding_box()
+    hover = (bounds['x'] + 110, bounds['y'] + 17)
+    away = (bounds['x'] + 205, bounds['y'] + 210)
+
+    def check_private_cards():
+        opponent_table = battle.locator(TABLE)
+        expect(opponent_table.locator('.quest-battle-dealt-back')).not_to_have_count(0)
+        expect_covered(opponent_table)
+        expect_covered(battle.locator('#quest-battle-opponent-hand'))
+        assert not any(packet[0] == 55 for packet in qa.read_movement_trace(page)['replies'])
+        assert sent_quest_actions(page) == sent
+
+    expect(trigger).to_be_enabled()
+    expect(trigger).to_have_attribute('aria-expanded', 'false')
+    expect(tab.locator('[data-reserve-field="name"]')).to_have_text('森林侏儒')
+    expect(battle.locator('#quest-battle-opponent-hp')).to_have_text('3/3')
+    with page.expect_response(lambda response: response.url.endswith('/card-illustration/1001.png')
+                              and response.status == 503, timeout=qa.TIMEOUT):
+        page.mouse.move(*hover)
+    expect(trigger).to_have_attribute('aria-expanded', 'true')
+    expect(card).to_have_attribute('data-card-id', '1001')
+    expect(card).to_have_attribute('data-front-art', 'unavailable')
+    expect(card).to_have_attribute('data-face', 'back')
+    expect(rear).to_be_visible()
+    expect(portrait).to_be_hidden()
+    check_private_cards()
+    failed = snapshot(page, stage, directory, '07-q4-opponent-original-portrait-unavailable')
+
+    page.mouse.move(*away)
+    expect(trigger).to_have_attribute('aria-expanded', 'false')
+    expect(card).to_have_js_property('inert', True)
+    state['recover'] = True
+    with page.expect_request(lambda request: request.url.endswith('/card-illustration/1001.png'), timeout=qa.TIMEOUT):
+        page.mouse.move(*hover)
+    expect(trigger).to_have_attribute('aria-expanded', 'true')
+    expect(card).to_have_attribute('data-front-art', 'loading')
+    expect(card).to_have_attribute('data-face', 'back')
+    expect(rear).to_be_visible()
+    check_private_cards()
+    assert len(state['held']) == 1, state
+    state['held'].pop().continue_()
+    expect(card).to_have_attribute('data-front-art', 'ready')
+    expect(card).to_have_attribute('data-face', 'front')
+    expect(portrait).to_have_attribute('aria-label', '森林侏儒 Lv.1 · HP 3 · ATK 2 · DEF 2')
+    expect(portrait).to_be_visible()
+    expect(card.locator('.quest-battle-character-flip')).to_be_enabled()
+    raster = character_raster(card)
+    page.mouse.move(bounds['x'] + 110, bounds['y'] + 170)
+    check_private_cards()
+    recovered = snapshot(page, stage, directory, '07-q4-opponent-original-portrait-recovered')
+
+    page.mouse.move(*away)
+    expect(trigger).to_have_attribute('aria-expanded', 'false')
+    expect(card).to_have_js_property('inert', True)
+    expect(card).to_be_hidden()
+    expect(done).to_be_enabled()
+    check_private_cards()
+    responses = state['responses']
+    assert responses[:len(initial_failures)] == initial_failures and responses.count(503) > len(initial_failures)
+    assert responses[-1] == 200, responses
+    return {'openingFailureCount': len(initial_failures), 'responses': responses, 'failed': failed,
+            'recovered': recovered, 'raster': raster}
+
+
+def check_enemy_first(page, stage, battle, directory, defense, *, foe_portrait=None):
     opponent = battle.locator(TABLE)
     done = battle.locator('button[data-combat-command="done"]')
     expect(battle).to_have_attribute('data-exchange-phase', 'defense', timeout=qa.TIMEOUT)
@@ -1965,6 +2060,7 @@ def check_enemy_first(page, stage, battle, directory, defense):
                and samples[0]['position'][1] < samples[-1]['position'][1]
                and all(not sample['identified'] for sample in samples)]
     assert flights, backs
+    portrait = check_foe_portrait_recovery(page, stage, battle, directory, foe_portrait) if foe_portrait else None
     inspection = check_opponent_hover(
         page, stage, battle, directory, stats=(1001, '森林侏儒', 3, 2, 2, 1),
         player_hp=6, player_max_hp=7, ready_phase='defense', prefix='07-q4-opponent-during-defense', passive=(),
@@ -2023,6 +2119,7 @@ def check_enemy_first(page, stage, battle, directory, defense):
     hit = check_first_dwarf_hit(page, stage, battle, directory)
     expect(battle).to_have_attribute('data-exchange-index', '2', timeout=qa.TIMEOUT)
     return {'maskedTransfers': masked, 'flights': flights, 'opponentInspection': inspection,
+            **({'foePortraitRecovery': portrait} if portrait else {}),
             'before': before, 'closed': both, 'revealed': reveal,
             'submitted': submitted, 'after': after, 'bothFaces': both_faces, 'discardSweep': sweeps, 'movingAt': moving['at'],
             'firstRenderedDiceAt': first_roll['at'], 'rolled': dice, 'diceLayering': layering, 'firstHit': hit}
@@ -5334,7 +5431,8 @@ def check_battle(page, args, plan):
     forced_before_dice = args.case == 'forced-change-before-dice'
     two_cards = voluntary or borrower or forced or forced_before_dice
     typography = (args.reverse_golden, args.reverse_before, args.reverse_golden_524) if args.reverse_golden else None
-    foe_catalog = defer_foe_catalog_recovery(page, origin, 1001) if args.case == 'presentation' else None
+    foe_catalog = defer_foe_catalog_recovery(page, origin, 1001) if args.case == 'presentation' and not args.foe_portrait_recovery else None
+    foe_portrait = defer_foe_portrait_recovery(page, origin, 1001) if args.foe_portrait_recovery else None
     stage, battle, live, errors, avatar_id, quest, deck = enter_battle(
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
         hold_ready_before=120 if eased else None,
@@ -5715,7 +5813,8 @@ def check_battle(page, args, plan):
             assert move[4:] == [[], [], 0, 0, 0, 0], move
         if not move[2] and not (replacement or two_cards):
             if args.case == 'presentation':
-                evidence['3-and-8'] = check_enemy_first(page, stage, battle, args.screens, plan.get('defense', []))
+                evidence['3-and-8'] = check_enemy_first(page, stage, battle, args.screens, plan.get('defense', []),
+                                                         foe_portrait=foe_portrait)
             else:
                 wait_for_own_attack(page, battle, plan.get('defense', []))
         if two_cards:
@@ -5806,10 +5905,14 @@ def main():
                                           'q20855-passive-rows', 'q1-mixed-passive-rows', 'q1-multirow-hand', 'q1-stock-reshuffle'),
                         default='presentation')
     parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, healing, knockout, passive rows or advanced Quests')
+    parser.add_argument('--foe-portrait-recovery', action='store_true',
+                        help='Temporarily fail only the Q4 opponent portrait, then verify it recovers with live battle controls')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
     parser.add_argument('--reverse-before', type=Path, help='Matching native frame before the reverse typography change')
     parser.add_argument('--reverse-golden-524', type=Path, help='Optional 780×680 Flash frame with Q970 feat 524 selected')
     args = parser.parse_args()
+    if args.foe_portrait_recovery and args.case != 'presentation':
+        parser.error('--foe-portrait-recovery requires --case presentation')
     if (args.case in ('skill', 'combat-heal', 'event-heal', 'event-chance', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
                       'q817-post-dice', 'q819-feat496', 'q973-transform', 'q973-turn18-transform',
                       'q20855-passive-rows', 'q1-mixed-passive-rows', 'q1-multirow-hand', 'q1-stock-reshuffle')) != (args.plan is not None):

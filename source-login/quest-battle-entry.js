@@ -541,7 +541,7 @@ function mountPassiveSkillReview(card, rear, active, passives, art, { view, sign
 }
 
 function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 0, elementId = 'quest-battle-player-character',
-  view = { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' }) {
+  view = { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' }, { recoverFront = false } = {}) {
   const card = document.createElement('div');
   card.id = elementId;
   card.className = 'quest-battle-character-inspect';
@@ -552,7 +552,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   place(card, 0, 440, 168, 240);
   parent.append(card);
 
-  const { canvas, ready } = character(card, definition, id, damage, 0, 0, 1, signal, !restoreBack);
+  const { canvas, ready } = character(card, definition, id, damage, 0, 0, 1, signal, !restoreBack && !recoverFront);
   const flip = document.createElement('button');
   flip.className = 'quest-battle-character-flip';
   flip.type = 'button';
@@ -572,12 +572,41 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   let restoreInspection = () => {};
   let overrides;
   let refreshConditions = () => {};
+  let rearState = 'loading';
+  let frontWork;
+  let frontDamage = damage;
+  let frontUnavailable = false;
   function showFace(back, mirrored = false) {
-    canvas.hidden = back;
-    rear.hidden = !back;
+    const frontReady = !recoverFront || card.dataset.frontArt === 'ready';
+    const showRear = back || (rearState === 'ready' && frontUnavailable);
+    canvas.hidden = showRear || !frontReady;
+    rear.hidden = !showRear;
     rear.style.transform = mirrored ? 'scaleX(-1)' : '';
-    card.dataset.face = back ? 'back' : 'front';
-    flip.setAttribute('aria-pressed', String(back));
+    card.dataset.face = showRear ? 'back' : 'front';
+    flip.setAttribute('aria-pressed', String(showRear));
+    if (rearState === 'ready') flip.hidden = !frontReady;
+  }
+  function trackFront(paint) {
+    frontWork = paint;
+    void paint.then(painted => {
+      if (signal.aborted || frontWork !== paint) return;
+      frontWork = undefined;
+      frontUnavailable = !painted;
+      card.dataset.frontArt = painted ? 'ready' : 'unavailable';
+      if (rearState === 'ready') restoreInspection();
+      else if (painted && (!restoreBack || rearState === 'unavailable')) showFace(false);
+    });
+  }
+  function paintFront() {
+    if (!signal.aborted) trackFront(renderCharacterCard(canvas, definition, { signal, damage: frontDamage }));
+  }
+  function repaintFront(nextDamage) {
+    frontDamage = nextDamage;
+    if (!frontUnavailable || frontWork) paintFront();
+  }
+  if (recoverFront) {
+    card.dataset.frontArt = 'loading';
+    trackFront(ready);
   }
   function updateConditions(row) {
     if (signal.aborted || row?.index !== rosterIndex) return;
@@ -588,9 +617,11 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   }
   const skills = (definition?.skills ?? []).slice(0, 4).map(skill => ({ ...skill, detail: formatBattleSkill(skill) }));
   const passives = (definition?.passives ?? []).slice(0, 4);
-  const reverseReady = Promise.all([ready, battleCharacterReverse(signal)]).then(([painted, art]) => {
+  // A verified opponent's authored reverse can load independently of its portrait.
+  const reverseReady = Promise.all([recoverFront || ready, battleCharacterReverse(signal)]).then(([painted, art]) => {
     if (signal.aborted || !painted) return;
     if (!art) {
+      rearState = 'unavailable';
       if (restoreBack) showFace(false);
       return;
     }
@@ -700,9 +731,9 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
       showFace(view.face === 'back');
       refreshTurnCue?.();
     };
+    rearState = 'ready';
     restoreInspection();
     canvas.setAttribute('aria-hidden', 'true');
-    flip.hidden = false;
   });
 
   flip.addEventListener('click', async () => {
@@ -736,8 +767,17 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     flipping = false;
     restoreInspection();
   });
-  return { card, canvas, ready: restoreBack ? reverseReady : ready, updateConditions,
-    restoreInspection: () => restoreInspection() };
+  return {
+    card, canvas, ready: restoreBack ? reverseReady : ready, updateConditions,
+    repaintFront: recoverFront ? repaintFront : undefined,
+    restoreInspection() {
+      restoreInspection();
+      if (frontUnavailable && !frontWork && !signal.aborted) {
+        card.dataset.frontArt = 'loading';
+        paintFront();
+      }
+    },
+  };
 }
 
 function createStandEffectScopes(standees, signal, activeRoster) {
@@ -1905,7 +1945,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       view = { cardId: id, face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' };
       slots.set(index, view);
     }
-    return inspectCharacter(parent, definition, id, damage, cardSignal, index, elementId, view);
+    return inspectCharacter(parent, definition, id, damage, cardSignal, index, elementId, view, { recoverFront: side === 'opponent' });
   }
   const reserveTabs = createQuestBattleReserve(battle, {
     artwork: hud.characterChange?.reserveTab, definitions, signal,

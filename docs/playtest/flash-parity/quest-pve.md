@@ -220,6 +220,8 @@ Q1 新版第二回合，馬庫斯以 8/8 接替後，仍可滑入檢視已倒下
 
 Q4 新版以實際 Ruby 開戰，將第一次森林侏儒 #1001 的角色目錄請求回覆為 HTTP 503，第二次請求取回真正的 200 回覆。防禦階段由 `(110,17)` 滑入展開，核對 3/3 HP、ATK 2、DEF 2、卡片正反面及滑離收合。兩張對手行動牌仍蓋著，檢視未發出戰鬥指令。 [防禦時展開正面](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/07-q4-opponent-during-defense-raised-front.png) · [卡背](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/07-q4-opponent-during-defense-raised-reverse.png) · [實際請求與封包](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/battle-numbered-wire.json)
 
+Q4 另驗角色目錄正常、#1001 正面插畫連續兩次收不到的情境。新版展開後可查看原版卡背及狀態列。滑離收合後再滑入，等待原圖期間仍顯示卡背，取回後恢復正面與翻牌。另驗 Ruby 已回覆勝負時依然可在最後一組擲骰期間滑入，直到戰鬥介面退場。檢視期間未送出戰鬥指令，也未提前揭牌。 [插畫暫時失敗](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-portrait-recovery/native/07-q4-opponent-original-portrait-unavailable.png) · [正面恢復](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-portrait-recovery/native/07-q4-opponent-original-portrait-recovered.png) · [實跑紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-portrait-recovery/README.md)
+
 新版另在前兩次角色目錄請求都回 HTTP 503 的情況進入 Q4 抽牌。第三次正常回覆後，左上卡籤以實際的森林侏儒 #1001 補上姓名、攻防及 3/3 HP。後續防禦仍可滑入、翻面、收回及重開，檢視期間的戰鬥指令數相同。 [資料恢復前](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/02-q4-draw-before-foe-catalog-recovery.png) · [資料恢復後](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/02-q4-draw-after-foe-catalog-recovery.png) · [防禦展開](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/07-q4-opponent-during-defense-raised-front.png)
 
 ### MemoryLand 敵方卡檢視

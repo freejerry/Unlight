@@ -51,6 +51,8 @@
 
 ## 新版實戰證據
 
+- Q4 只讓森林侏儒的正面插畫暫時載入失敗。左上卡籤仍能展開原版卡背，重開後恢復正面。敵方行動牌在雙方確認前保持匿名，檢視沒有發出戰鬥指令。同場擲骰實拍確認 3D 骰子飛過左下角色卡，並跑完結算及返回大廳。 [正面重試及骰子畫面](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-portrait-recovery/README.md)
+
 - Q4「山丘矮人」最後一組攻防已收到 Ruby 勝負回覆，畫面仍在擲骰。新版可在 `(110,17)` 滑入並展開森林侏儒。檢視沒有新增 Quest 指令。卡籤隨戰鬥介面開始淡出而停止操作，符合原版延後退場的順序。同一場首組擲骰的瀏覽器合成畫面，在飛行與落定各抽查 64 點，全部吻合左下角色卡上方的骰面。之後完成任務結算並返回大廳。 [最後擲骰及敵方卡面](/workspace/shared/unlight-web-port/flash-parity/quest-final-roll-inspection/native/10-q4-foe-hover-after-win-receipt-during-dice.png) · [首組骰子飛行](/workspace/shared/unlight-web-port/flash-parity/quest-final-roll-inspection/native/09-dice-moving-over-player-card.png) · [可重跑測例與封包](/workspace/shared/unlight-web-port/flash-parity/quest-final-roll-inspection/README.md) · [原版退場](../../../app/client/src/view/QuestView.as#L979)
 
 - Q4 的角色目錄請求兩次失敗，第三次在原版 Ruby 開始抽牌後回覆。成功恢復森林侏儒 #1001 的左上卡籤，防禦階段實際滑入、翻面、收回及重開。隨後的 WebGL 骰子飛過左下主戰卡，飛行和落定的實際畫面各抽查 64 點，全數符合骰面。該場完成勝利、結算和返回大廳。 [左上卡牌](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/07-q4-opponent-during-defense-raised-front.png) · [飛行中的骰子](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/09-dice-moving-over-player-card.png) · [封包與畫面取樣](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q4-recovery/battle-numbered-wire.json)
