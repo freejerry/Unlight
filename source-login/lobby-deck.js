@@ -31,6 +31,8 @@ const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
 // DeckArea.showInventory places the previous, current, and next cases at these origins.
 const deckCasePositions = [[42, 458, .7], [215, 443, 1], [492, 458, .7]];
+// Flash's DeckEditor keeps the edit type while a new DeckArea is being constructed.
+const lastDeckCategories = new WeakMap();
 const layout = `
   <h1 id="lobby-deck-title" tabindex="-1">DeckEdit <span>編輯牌組</span></h1>
   <div id="lobby-deck-chrome" aria-hidden="true"></div>
@@ -250,17 +252,46 @@ async function readJSON(url, signal) {
   return response.json();
 }
 
+async function readCatalogBatch(key, field, ids, signal) {
+  const missing = new Set(ids);
+  const definitions = new Map();
+  let failure;
+  // A transient response should not make the owned cards unusable until the player leaves DeckEdit.
+  for (let attempt = 0; attempt < 2 && missing.size; attempt += 1) {
+    signal.throwIfAborted();
+    try {
+      const query = new URLSearchParams({ [key]: [...missing].join(',') });
+      const response = await readJSON(`/api/deck-character-catalog?${query}`, signal);
+      if (!Array.isArray(response[field])) throw new Error('Deck card catalog unavailable');
+      for (const card of response[field]) {
+        if (typeof card?.name === 'string' && missing.delete(card.id)) definitions.set(card.id, card);
+      }
+      failure = undefined;
+    } catch (error) {
+      signal.throwIfAborted();
+      failure = error;
+    }
+  }
+  signal.throwIfAborted();
+  if (failure && definitions.size === 0) throw failure;
+  return definitions;
+}
+
 async function readCatalog(groups, signal) {
   const ids = groups.map(({ cardId }) => cardId);
   const result = new Map();
+  let failure;
   // The existing public master catalog accepts up to 64 definitions per request.
   for (let offset = 0; offset < ids.length; offset += 64) {
-    const batch = ids.slice(offset, offset + 64);
-    const query = new URLSearchParams({ ids: batch.join(',') });
-    const { cards } = await readJSON(`/api/deck-character-catalog?${query}`, signal);
-    const requested = new Set(batch);
-    for (const card of cards) if (requested.has(card.id)) result.set(card.id, card);
+    try {
+      const cards = await readCatalogBatch('ids', 'cards', ids.slice(offset, offset + 64), signal);
+      for (const [id, card] of cards) result.set(id, card);
+    } catch (error) {
+      signal.throwIfAborted();
+      failure = error;
+    }
   }
+  if (ids.length && result.size === 0) throw failure ?? new Error('Deck card catalog unavailable');
   return result;
 }
 
@@ -269,13 +300,9 @@ async function readSlotCatalog(slots, signal) {
   for (const [kind, key, field] of [[0, 'weaponIds', 'weapons'], [2, 'eventIds', 'events']]) {
     const ids = [...new Set((slots ?? []).filter(row => row.kind === kind).map(row => row.cardId))];
     for (let offset = 0; offset < ids.length; offset += 64) {
-      const batch = new Set(ids.slice(offset, offset + 64));
-      const query = new URLSearchParams({ [key]: [...batch].join(',') });
       try {
-        const response = await readJSON(`/api/deck-character-catalog?${query}`, signal);
-        for (const card of response[field] ?? []) {
-          if (batch.has(card.id) && typeof card.name === 'string') catalog.get(kind).set(card.id, { ...card, kind });
-        }
+        const cards = await readCatalogBatch(key, field, ids.slice(offset, offset + 64), signal);
+        for (const [id, card] of cards) catalog.get(kind).set(id, { ...card, kind });
       } catch {
         signal.throwIfAborted();
       }
@@ -388,6 +415,11 @@ export function mountLobbyDeck(host, {
     view.dataset.editState = state;
     status.textContent = message;
     status.hidden = !message;
+  }
+  function showCharacterCatalogStatus(state) {
+    if (state !== 'unavailable' && state !== 'partial') return;
+    status.textContent ||= state === 'partial' ? '部分卡片資料暫時無法讀取。' : '暫時無法讀取卡片資料。';
+    status.hidden = false;
   }
   editNotice(editBlocked() ? 'uncertain' : 'idle', editBlocked() ? '牌組更新尚未確認。請重新登入查看。' : '');
   function leave() {
@@ -707,6 +739,18 @@ export function mountLobbyDeck(host, {
       sort.value = slotBrowse ? slotOrders.get(category) ?? 'id' : order;
     }
     let decks = projection?.decks ?? [];
+    let equipmentCostSeats = new Set();
+
+    function loadEquipmentCostSeats(editType) {
+      const seats = decks[deckIndex]?.cards.map(({ position }) => position) ?? [];
+      // DeckArea.loadDeckData reveals occupied rows in Character/Monster and
+      // clears vacant rows in every view. Tab changes alone only affect the role area.
+      const reveal = editType === 'character' || editType === 'monster';
+      equipmentCostSeats = new Set(seats.filter(position => reveal || equipmentCostSeats.has(position)));
+    }
+    loadEquipmentCostSeats(lastDeckCategories.get(session) ?? 'character');
+    if (session) lastDeckCategories.set(session, category);
+
     const ownedGroups = () => (projection?.groups ?? []).map(group => ({ ...group, card: catalog.get(group.cardId) }));
     let groups = ownedGroups();
 
@@ -933,6 +977,7 @@ export function mountLobbyDeck(host, {
       deckName.dataset.current = String(deckIndex === projection.selected);
       total.textContent = lobbyDeckDisplayedCost(deck, projection.slots, slotCatalog.get(0)) ?? '';
       for (const { position, base, correction } of deckCharacterCosts(deck.cards, catalog)) {
+        if (slotKind !== undefined && !equipmentCostSeats.has(position)) continue;
         const label = element(party, 'span', 'lobby-deck-member-cost');
         place(label, 110 + position * 89, 605, 150, 24);
         label.dataset.correction = String(correction);
@@ -963,6 +1008,7 @@ export function mountLobbyDeck(host, {
       const focused = view.ownerDocument.activeElement?.dataset.slotPhysicalId;
       projection = update;
       decks = update.decks;
+      loadEquipmentCostSeats(category);
       groups = ownedGroups();
       paintBinder();
       paintDeck(0, previousCards, released, previousSlots);
@@ -1205,6 +1251,7 @@ export function mountLobbyDeck(host, {
       if (decks.length < 2 || busy() || partyAnimation?.playState === 'running') return;
       playBackClick();
       deckIndex = (deckIndex + delta + decks.length) % decks.length;
+      loadEquipmentCostSeats(category);
       if (!slotKinds.has(category)) selectCard(null);
       paintDeck(delta);
     }
@@ -1216,6 +1263,7 @@ export function mountLobbyDeck(host, {
       if (category === key || busy()) return;
       const refreshParty = slotKinds.has(category) || slotKinds.has(key);
       category = key;
+      if (session) lastDeckCategories.set(session, key);
       page = binderPages.get(key) ?? 0;
       selectCard(slotKinds.has(key) ? slotSelections.get(key) : characterSelection, false);
       paintSortOptions();
@@ -1262,19 +1310,15 @@ export function mountLobbyDeck(host, {
     paintDeck();
     paintBinder();
     if (view.dataset.characterCatalog === 'loading') {
-      void characterCatalog.then(async available => {
+      void characterCatalog.then(async state => {
         // Retain the already usable catalog or case animation while its character definitions arrive.
         await partyAnimation?.finished.catch(() => {});
         if (signal.aborted) return;
-        if (!available) {
-          view.dataset.characterCatalog = 'unavailable';
-          status.textContent ||= '暫時無法讀取卡片資料。';
-          status.hidden = false;
-          return;
-        }
+        view.dataset.characterCatalog = state;
+        showCharacterCatalogStatus(state);
+        if (state === 'unavailable') return;
         groups = ownedGroups();
         paintCharacterFilter();
-        view.dataset.characterCatalog = 'ready';
         if (characterSelection) {
           characterSelection = { ...characterSelection, card: catalog.get(characterSelection.cardId) };
           if (!slotKinds.has(category)) selectCard(characterSelection, false);
@@ -1435,15 +1479,16 @@ export function mountLobbyDeck(host, {
         }).catch(() => {});
       }
       const catalog = new Map();
+      const groups = projection?.groups ?? [];
       let catalogState = 'loading';
-      const characterCatalog = readCatalog(projection?.groups ?? [], signal).then(definitions => {
-        if (signal.aborted) return false;
+      const characterCatalog = readCatalog(groups, signal).then(definitions => {
+        if (signal.aborted) return 'unavailable';
         for (const [id, card] of definitions) catalog.set(id, card);
-        catalogState = 'ready';
-        return true;
+        catalogState = catalog.size === groups.length ? 'ready' : 'partial';
+        return catalogState;
       }, () => {
         catalogState = 'unavailable';
-        return false;
+        return catalogState;
       });
       const manifest = await readJSON(new URL('index.json', art), signal);
       if (signal.aborted) return;
@@ -1455,10 +1500,7 @@ export function mountLobbyDeck(host, {
       // Artwork decodes independently of the fixed hit areas and authenticated inventory.
       view.dataset.state = projection ? 'ready' : 'unavailable';
       if (projection) {
-        if (view.dataset.characterCatalog === 'unavailable') {
-          status.textContent ||= '暫時無法讀取卡片資料。';
-          status.hidden = false;
-        }
+        showCharacterCatalogStatus(view.dataset.characterCatalog);
         return;
       }
       status.textContent = '無法讀取牌組資料。';

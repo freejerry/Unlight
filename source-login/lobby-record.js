@@ -218,7 +218,7 @@ function animate(panel, from, to, duration, easing, signal) {
   });
 }
 
-export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOpen, onClose } = {}) {
+export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOpen, onClose, listenTrigger = true } = {}) {
   const lifetime = new AbortController();
   let current = null;
   let pending = false;
@@ -467,7 +467,7 @@ export function mountLobbyRecord(view, { session, trigger, signal, canOpen, onOp
 
   trigger?.setAttribute('aria-haspopup', 'dialog');
   trigger?.setAttribute('aria-expanded', 'false');
-  trigger?.addEventListener('click', () => { void open(); }, { signal: lifetime.signal });
+  if (listenTrigger) trigger?.addEventListener('click', () => { void open(); }, { signal: lifetime.signal });
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
   return { open, close, isOpen, dispose };

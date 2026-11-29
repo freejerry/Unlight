@@ -808,6 +808,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 `shop-deck-scroll-controls` 在 1111×821 視窗、裝置像素比 1.25 核對兩種購買確認窗的四邊。另以 `equipped-character` 執行 `--case deck-selector-character-pending`，暫緩角色主檔以驗下方箭頭、露出的卡匣籤和上方分頁。以 `classic` 執行 `--case deck-side-card-drag`，從卡冊拖卡至空 Deck 2，重新進入後重現原版遮擋，再於露出的卡面中斷拖曳、重新選取並將同一張卡存回卡冊。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [實拍與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-second-deck/README.md)
 
+同一個 `shop-deck-scroll-controls` 測例另暫緩紀錄視窗主檔後切好友，重開商店再暫緩道具主檔後按 Back。核對晚到回覆、視窗鎖、單件與數量報價，以及第一副牌組的個別成本顯示和原版卡籤。在另一個新 `classic` 帳號用 `--case deck-catalog-retry`，讓第一次角色主檔回傳 HTTP 503，第二次交回真實 gateway，再拖放、按 Back、以 `SC67` 確認並重新開啟。 [兩版實拍與本次結果](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-control-audit/README.md)
+
 以 `clothes-potion` 執行 `--case shop-pending-drawers`。先暫緩兩份商品主檔，實際點開右下三個側窗。放行主檔後購買衣裝 #69 並暫緩真 `SC25`，再次檢查三個側窗，核對只收到一件新衣裝、沒有道具使用寫入，結算後恢復原側窗焦點。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [等候成交畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-second-deck/README.md#商店)
 
 帶裝備的末張角色以 `equipped-sole` 執行 `--case deck-clear-sole-equipped`。混編牌組另開 `equipped-character` 帳號執行 `--case deck-clear-mixed`。兩個測例都從實際牌組入口把首位角色拖回卡冊，驗證草稿、Back 才依序寫入角色與附掛卡、重開後留在同一空牌組。逐筆放行原服回覆並核對存檔。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)

@@ -225,7 +225,6 @@
   text-align: right;
 }
 .lobby-deck-member-cost { position: absolute; text-align: center; }
-#lobby-deck-view:is([data-category="weapon"], [data-category="event"]) .lobby-deck-member-cost { display: none; }
 .lobby-deck-member-cost small { font-size: 16px; }
 .lobby-deck-member-cost[data-correction="5"] { color: #dfbc27; }
 .lobby-deck-member-cost[data-correction="10"] { color: #ba0000; }

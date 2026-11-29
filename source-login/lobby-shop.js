@@ -199,12 +199,20 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   let leaving = false;
   let drawScope;
   let drawers = [];
+  let drawerOpening;
   let quoteNo;
   let offer;
   let pending = false;
   let quickItemPending = false;
   let deferredFriendCheck = false;
-  const drawerOpen = () => drawers.some(drawer => drawer.isOpen());
+  const drawerOpen = () => Boolean(view.querySelector('dialog[open]'));
+  function cancelDrawerOpening() {
+    if (!drawerOpening) return;
+    const { entry } = drawerOpening;
+    drawerOpening = undefined;
+    entry.controller.abort();
+    entry.panel = undefined;
+  }
   function dispose() {
     if (lifetime.aborted) return;
     scope.abort();
@@ -216,6 +224,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   listen(backButton, () => {
     if (leaving || backButton.disabled || drawerOpen() || typeof onBack !== 'function') return;
     leaving = true;
+    cancelDrawerOpening();
     onBack();
   });
   if (signal?.aborted) dispose();
@@ -235,21 +244,42 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const friendTrigger = sidebarControl(avatar, 'friend', '好友', 5);
     friendTrigger.classList.add('source-friend-open');
     const itemTrigger = sidebarControl(avatar, 'item', '道具');
-    const canOpen = () => !leaving && !view.inert && !drawerOpen() && !view.ownerDocument.querySelector('dialog[open]');
+    const canOpen = () => !leaving && !view.inert && !view.ownerDocument.querySelector('dialog[open]');
     const canMutate = () => !pending;
     const options = {
-      session, signal: lifetime, canOpen, canMutate,
+      session, canOpen, canMutate, listenTrigger: false,
       onClose: () => { if (offer) quoteNo.focus({ preventScroll: true }); },
     };
+    function connectDrawer(trigger, mount, events) {
+      const entry = {};
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      trigger.setAttribute('aria-expanded', 'false');
+      listen(trigger, () => {
+        if (!canOpen() || drawerOpening?.entry === entry) return;
+        // Flash locks the scene once its drawer appears. Waiting for HTML assets must remain cancellable.
+        cancelDrawerOpening();
+        if (!entry.panel) {
+          entry.controller = new AbortController();
+          const signal = AbortSignal.any([lifetime, entry.controller.signal]);
+          entry.panel = mount(view, { ...options, ...events, trigger, signal });
+        }
+        const opening = { entry };
+        drawerOpening = opening;
+        void entry.panel.open().catch(() => {}).finally(() => {
+          if (drawerOpening === opening) drawerOpening = undefined;
+        });
+      });
+      return entry;
+    }
     drawers = [
-      mountLobbyRecord(view, { ...options, trigger: recordTrigger }),
-      mountLobbyFriend(view, {
-        ...options, trigger: friendTrigger, onClosing: checkFriendClose,
+      connectDrawer(recordTrigger, mountLobbyRecord),
+      connectDrawer(friendTrigger, mountLobbyFriend, {
+        onClosing: checkFriendClose,
         onSearchInvalid: focus => onFriendSearchInvalid?.(focus, lifetime),
         onConfirm: onFriendConfirm, onError: onFriendError,
       }),
-      mountLobbyItem(view, {
-        ...options, trigger: itemTrigger, onRowClick: playBackClick,
+      connectDrawer(itemTrigger, mountLobbyItem, {
+        onRowClick: playBackClick,
         async onUse(row, { signal, itemName }) {
           if (!canMutate()) return;
           quickItemPending = true;
@@ -401,7 +431,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       confirm.hidden = !offer;
       chrome.inert = blocked;
       backButton.disabled = blocked;
-      for (const drawer of drawers) drawer.refreshActions?.();
+      for (const drawer of drawers) drawer.panel?.refreshActions?.();
       view.dataset.purchaseState = offer ? 'confirming' : pending ? 'pending' : uncertain ? 'uncertain' : 'idle';
       view.dataset.buyQuoteVisual = offer?.keepBuyHover ? 'over' : '';
       chrome.setAttribute('aria-busy', String(pending));

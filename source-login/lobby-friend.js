@@ -149,7 +149,7 @@ function addCard(parent, row, index, grid, source, wording) {
 }
 
 export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClosing, onClose,
-  onSearchInvalid, onConfirm, onError } = {}) {
+  onSearchInvalid, onConfirm, onError, listenTrigger = true } = {}) {
   const lifetime = new AbortController();
   const saved = viewsBySession.get(session) ?? {
     pages: [0, 0, 0, 0], retainedHover: new Set(), totals: null, uncertainSearch: false,
@@ -674,7 +674,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
 
   trigger?.setAttribute('aria-haspopup', 'dialog');
   trigger?.setAttribute('aria-expanded', 'false');
-  trigger?.addEventListener('click', () => { void open(); }, { signal: lifetime.signal });
+  if (listenTrigger) trigger?.addEventListener('click', () => { void open(); }, { signal: lifetime.signal });
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
   return { open, close, isOpen, dispose, refreshActions: () => current?.updateWriteControls() };

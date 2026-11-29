@@ -2244,6 +2244,36 @@ def check_shop_deck_controls(page, stage, args, read):
         assert thumbnail_routes, "Initial Shop did not request the exact held thumbnail"
     opened = wire(page)
 
+    def start_held_drawer(name, y):
+        url = f"**/source-login/lobby-{name}-art/index.json"
+        routes = []
+        page.route(url, lambda route: routes.append(route))
+        with page.expect_request(url):
+            click(736, y)
+        expect(stage.locator(f"#lobby-{name}-shell")).to_have_count(0)
+        assert len(routes) == 1
+        return url, routes[0]
+
+    def release_drawer(url, route, name):
+        route.continue_()
+        page.unroute(url)
+        expect(stage.locator(f"#lobby-{name}-shell")).to_have_count(0)
+
+    if with_scroll:
+        record_url, record_route = start_held_drawer("record", 496)
+        click(736, 544)
+        friend = stage.locator("#lobby-friend-shell[open] #lobby-friend")
+        expect(friend).to_have_attribute("data-status", "ready", timeout=TIMEOUT)
+        click(736, 16)
+        click(736, 592)
+        expect(friend).to_have_attribute("data-state", "open")
+        expect(stage.locator("#lobby-item-shell")).to_have_count(0)
+        screen(stage, "shop")
+        show("native-shop-friend-after-held-record.png")
+        friend.locator("#lobby-friend-close").click()
+        expect(friend).to_have_count(0)
+        release_drawer(record_url, record_route, "record")
+
     def check_drawers(label, quote=None):
         for name, y in (("record", 496), ("friend", 544), ("item", 592)):
             launcher = shop.locator(f"#lobby-shop-{name}-open")
@@ -2293,6 +2323,12 @@ def check_shop_deck_controls(page, stage, args, read):
             edges = [value * 1.25 for value in (x, y, x + width, y + height)]
             assert all(abs(actual - expected) < 0.04 for actual, expected in zip(edges, half_origin_edges, strict=True)), edges
             panels[mode]["canvasEdges"] = half_origin_edges
+            seam = canvas.evaluate("""canvas => {
+              const context = canvas.getContext('2d');
+              return Array.from(context.getImageData(Math.floor(canvas.width * .76), 73, 1, 4).data);
+            }""")
+            assert seam == [33, 46, 68, 255] * 4, (mode, seam)
+            panels[mode]["topSliceSeamRgba"] = [seam[i:i + 4] for i in range(0, len(seam), 4)]
         show(f"native-fractional-shop-{mode}-confirm.png")
         check_drawers(mode, quote)
         quote.locator("#lobby-shop-buy-no").click()
@@ -2308,6 +2344,16 @@ def check_shop_deck_controls(page, stage, args, read):
             expect(thumbnail).to_be_visible(timeout=TIMEOUT)
             assert thumbnail.evaluate("image => image.naturalWidth") > 0
             show("native-cold-shop-thumbnail-ready.png")
+            if with_scroll:
+                buy.click()
+                expect(quote).to_be_visible()
+                quote_images = quote.locator("img")
+                quote_images.evaluate_all("images => Promise.allSettled(images.map(image => image.decode()))")
+                show("native-shop-quantity-with-art.png")
+                if args.screens:
+                    page.screenshot(path=args.screens / "native-shop-quantity-device.png", scale="device")
+                quote.locator("#lobby-shop-buy-no").click()
+                expect(quote).to_be_hidden()
     if with_scroll:
         assert reset_hover.evaluate("image => image.naturalWidth") == 0
         show("native-cold-shop-reset-hover-held.png")
@@ -2318,9 +2364,17 @@ def check_shop_deck_controls(page, stage, args, read):
         assert reset_hover.evaluate("image => image.naturalWidth") > 0
         show("native-cold-shop-reset-hover-ready.png")
     close_hall(stage, "shop", shop)
+    if with_scroll:
+        shop = open_hall(stage, "shop", "#lobby-shop")
+        item_url, item_route = start_held_drawer("item", 592)
+        click(736, 16)
+        screen(stage, "lobby")
+        release_drawer(item_url, item_route, "item")
+        expect(stage.locator("#lobby-shop-open")).to_be_focused(timeout=TIMEOUT)
+        show("native-shop-back-after-held-item.png")
     assert wire_since(page, opened) == {"sent": [], "replies": []} and read() == before
     checks = [row for row in read_lobby_achievement_trace(page)["sent"] if row[0] == 35 and row[3] == "shop"]
-    assert len(checks) == 3, checks
+    assert len(checks) == (4 if with_scroll else 3), checks
 
     (inventory,) = [row[1] for row in before["cards"] if row[0] == "Binder" and row[2] == 1]
     image_path = "**/source-login/card-art/illustration-1.png"
@@ -2338,6 +2392,7 @@ def check_shop_deck_controls(page, stage, args, read):
     assert held, "The exact optional #1 drawing never reached the authenticated browser"
     next_hover = deck.locator('#lobby-deck-next img[src$="/next-over.png"]')
     case_skins = {}
+    member_cost = deck.locator(".lobby-deck-member-cost")
     if deck_assets:
         expect(next_hover).to_be_attached(timeout=TIMEOUT)
         assert next_hover.evaluate("image => image.naturalWidth") == 0
@@ -2350,6 +2405,8 @@ def check_shop_deck_controls(page, stage, args, read):
             if with_scroll:
                 tab = deck.locator(f"#lobby-deck-case-tab-{category}")
                 assert stage_box(stage, tab) == tab_box
+                expect(member_cost).to_have_count(1, timeout=TIMEOUT)
+                assert stage_box(stage, member_cost) == [110, 605, 150, 24]
                 page.mouse.move(origin["x"] + 555, origin["y"] + 600)
                 for selector in (".lobby-deck-main-case", ".lobby-deck-side-left", ".lobby-deck-side-right"):
                     case = deck.locator(selector)
@@ -2367,9 +2424,12 @@ def check_shop_deck_controls(page, stage, args, read):
                             for skin in ("up", "over"):
                                 art = case.locator(f'[data-case-category="{tab_kind}"] > img[data-skin="{skin}"]')
                                 expect(art).to_have_attribute("src", re.compile(rf"/slot-case-{tab_kind}-{skin}\.png$"))
-                case_skins[category] = {"tab": tab_box, "characterPaperOpacity": 1,
+                case_skins[category] = {"tab": tab_box, "characterPaperOpacity": 1, "visibleMemberCosts": 1,
                                         "equipmentPaperOpacity": None if category == "character" else .5}
             show(f"native-cold-deck-lower-{category}.png")
+    if with_scroll:
+        click(432, 522)
+        expect(deck).to_have_attribute("data-category", "weapon")
     click(48, 644)
     expect(deck).to_have_attribute("data-deck-index", "2")
     deck.locator("#lobby-deck-party").evaluate(
@@ -2382,9 +2442,14 @@ def check_shop_deck_controls(page, stage, args, read):
         expect(deck).to_have_attribute("data-deck-index", "1")
         deck.locator("#lobby-deck-party").evaluate(
             "party => Promise.all(party.getAnimations({subtree: true}).map(animation => animation.finished))")
+        if with_scroll:
+            expect(member_cost).to_have_count(0)
+            show("native-deck-cost-cleared-after-empty-weapon.png")
         deck_index, position, drop_point = 1, 1, (270, 520)
     click(45, 44)
     expect(deck).to_have_attribute("data-category", "character")
+    if with_scroll:
+        expect(member_cost).to_have_count(1)
     drag_at = wire(page)
     scroll_proof = drag_after_page_scroll(page, stage, deck, source, *drop_point, args.screens) if with_scroll else None
     if not with_scroll:
@@ -2426,12 +2491,17 @@ def check_shop_deck_controls(page, stage, args, read):
         "party => Promise.all(party.getAnimations({subtree: true}).map(animation => animation.finished))")
     assert stage_box(stage, deck.locator(".lobby-deck-main-case .lobby-deck-case-paper")) == [115, 443, 329, 156]
     show("native-cold-deck-saved.png")
+    if with_scroll:
+        click(432, 522)
+        expect(deck).to_have_attribute("data-category", "weapon")
+        expect(deck.locator(".lobby-deck-slot-parameters:not([hidden])")).to_have_count(1, timeout=TIMEOUT)
+        show("native-deck-lower-weapon-with-art.png")
     close_hall(stage, "deck", deck)
     return {"dpr": 1.25, "panels": panels, "achievementChecks": checks, "heldIllustrationRequests": len(held),
             **({"heldShopThumbnailRequests": len(thumbnail_routes), "shopThumbnail": thumbnail_path} if hold_thumbnail else {}),
             **({"heldDeckOptionalAssets": sorted(deck_assets)} if deck_assets else {}),
             **({"heldShopResetHover": reset_hover_path, "scrollDrag": scroll_proof,
-                "deckCaseSkins": case_skins} if with_scroll else {}),
+                "deckCaseSkins": case_skins, "heldDrawerRecovery": ["Record → Friend", "Item → Lobby"]} if with_scroll else {}),
             "deckSave": saved, "cardInventory": inventory, "deckIndex": deck_index, "deckPosition": position}
 
 
@@ -2495,10 +2565,26 @@ def check_deck_selector_character_pending(page, stage, args, read):
 def check_deck_scroll_drag(page, stage, args, read):
     before = read()
     (inventory,) = [row[1] for row in before["cards"] if row[0] == "Binder" and row[2] == 1]
+    catalog_url = re.compile(r"/api/deck-character-catalog\?ids=")
+    catalog_requests = []
+
+    def fail_first_catalog(route):
+        catalog_requests.append(route.request.url)
+        if len(catalog_requests) == 1:
+            route.fulfill(status=503)
+        else:
+            route.continue_()
+
+    if args.case == "deck-catalog-retry":
+        page.route(catalog_url, fail_first_catalog)
     deck = open_hall(stage, "deck", "#lobby-deck-view")
     source = deck.locator(f'#lobby-deck-binder button[data-inventory-id="{inventory}"]')
     target = deck.locator(f'#lobby-deck-party button[data-inventory-id="{inventory}"]')
     expect(source).to_have_attribute("data-draggable-card", "true")
+    if args.case == "deck-catalog-retry":
+        expect(deck).to_have_attribute("data-character-catalog", "ready")
+        assert len(catalog_requests) == 2 and catalog_requests[0] == catalog_requests[1], catalog_requests
+        page.unroute(catalog_url, fail_first_catalog)
     checkpoint = wire(page)
     proof = drag_after_page_scroll(page, stage, deck, source, 270, 520, args.screens)
     expect(target).to_have_attribute("data-deck-position", "1")
@@ -2512,7 +2598,8 @@ def check_deck_scroll_drag(page, stage, args, read):
     expect(target).to_have_attribute("data-deck-position", "1")
     capture(stage, args.screens, "native-deck-scroll-saved.png", animations="allow")
     close_hall(stage, "deck", deck)
-    return {"scrollDrag": proof, "deckSave": saved, "cardInventory": inventory}
+    return {"scrollDrag": proof, "deckSave": saved, "cardInventory": inventory,
+            **({"catalogRequests": catalog_requests} if catalog_requests else {})}
 
 
 def check_deck(page, stage, args, read):
@@ -3322,6 +3409,7 @@ def check_mutations(page, args):
         "shop-deck-cold-controls": check_shop_deck_controls,
         "shop-deck-scroll-controls": check_shop_deck_controls,
         "deck-scroll-drag": check_deck_scroll_drag,
+        "deck-catalog-retry": check_deck_scroll_drag,
         "deck-side-card-drag": check_deck_side_card_drag,
     }
     groups = {
@@ -3364,7 +3452,7 @@ def main():
                                           "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
                                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers",
                                           "shop-pending-drawers",
-                                          "darkroom-ap-expiry", "shop-premium", "shop-premium-types", "deck-scroll-drag", "deck-side-card-drag",
+                                          "darkroom-ap-expiry", "shop-premium", "shop-premium-types", "deck-scroll-drag", "deck-catalog-retry", "deck-side-card-drag",
                                           *SHOP_DECK_CASES), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")

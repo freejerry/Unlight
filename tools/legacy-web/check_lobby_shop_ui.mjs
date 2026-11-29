@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
-import { drawPanel } from '../../web-client/panel.js';
+import { drawPanel, panelLayout } from '../../web-client/panel.js';
 
 const frontend = new URL('../../source-login/', import.meta.url);
 const read = name => readFileSync(new URL(name, frontend), 'utf8');
@@ -10,6 +10,7 @@ const waitForUpdate = () => new Promise(resolve => setImmediate(resolve));
 let focus;
 let clickSounds = 0;
 let blockingAlert;
+let openDrawerModal;
 
 class Element extends EventTarget {
   constructor(tag) {
@@ -58,7 +59,10 @@ class Element extends EventTarget {
     return nodes.filter(match);
   }
 
-  querySelector(selector) { return this.querySelectorAll(selector)[0]; }
+  querySelector(selector) {
+    if (selector === 'dialog[open]' && this.id === 'lobby-shop') return openDrawerModal;
+    return this.querySelectorAll(selector)[0];
+  }
 }
 
 async function checkFractionalSkinRetry(host, quote, openQuote) {
@@ -67,11 +71,22 @@ async function checkFractionalSkinRetry(host, quote, openQuote) {
   let attempts = 0;
   let left = 275.5;
   let top = 300.5;
+  let width = 550;
+  let height = 250;
   const slices = [];
+  const clips = [];
   const canvas = new Element('canvas');
-  canvas.getContext = () => ({ drawImage: (_image, ...slice) => slices.push(slice) });
+  canvas.getContext = (type, options) => {
+    assert.equal(type, '2d');
+    assert.equal(options?.willReadFrequently, true, 'Software clipping keeps opaque adjacent slices joined.');
+    return {
+      save() {}, restore() {}, beginPath() {}, clip() {},
+      rect: (...bounds) => clips.push(bounds),
+      drawImage: (_image, ...slice) => slices.push(slice),
+    };
+  };
   quote.getBoundingClientRect = () => quote.hidden ? { width: 0, height: 0 }
-    : { left, top, right: left + 550, bottom: top + 250, width: 550, height: 250 };
+    : { left, top, right: left + width, bottom: top + height, width, height };
   const events = new Map();
   const window = {
     devicePixelRatio: 1.25,
@@ -103,8 +118,9 @@ async function checkFractionalSkinRetry(host, quote, openQuote) {
     },
   });
   const skin = new SourceTextModule(read('panel-skin.js'), { context });
-  await skin.link(() => new SyntheticModule(['drawPanel'], function () {
+  await skin.link(() => new SyntheticModule(['drawPanel', 'panelLayout'], function () {
     this.setExport('drawPanel', drawPanel);
+    this.setExport('panelLayout', panelLayout);
   }, { context }));
   await skin.evaluate();
   await waitForUpdate();
@@ -116,7 +132,8 @@ async function checkFractionalSkinRetry(host, quote, openQuote) {
   assert.equal(attempts, 2, 'Retry once the confirmation becomes visible.');
   assert.equal(quote.querySelector('canvas'), canvas);
   assert.deepEqual([canvas.width, canvas.height, slices.length], [688, 312, 9]);
-  assert.deepEqual(slices.at(-1), [78, 64, 42, 32, 636, 272, 52, 40]);
+  assert.deepEqual(clips.at(-1), [635, 272, 53, 40], 'Snap the right guide against the viewport, independently of the panel origin.');
+  assert.deepEqual(slices.at(-1), [78, 64, 42, 32, 635.375, 272.125, 52.5, 40], 'Sample the corner at its original scale and unsnapped stage position.');
 
   left = 306.5;
   top = 310;
@@ -132,6 +149,28 @@ async function checkFractionalSkinRetry(host, quote, openQuote) {
   nextPosition('scroll');
   assert.equal(slices.length, 27, 'An unchanged stage phase does not redraw the skin.');
 
+  left = 420.5;
+  top = 300.5;
+  width = 250;
+  height = 150;
+  window.devicePixelRatio = 1.25;
+  nextPosition('resize');
+  assert.deepEqual([canvas.width, canvas.height, slices.length], [312, 187, 36]);
+  assert.deepEqual(clips.at(-9), [0, 0, 52, 75], 'The compact quote keeps its own exact left guide.');
+  assert.deepEqual(slices.at(-9), [0, 0, 42, 60, -0.375, -0.375, 52.5, 75]);
+
+  window.devicePixelRatio = 2;
+  nextPosition('resize');
+  assert.equal(quote.querySelector('canvas'), canvas, 'Retina uses the Shop skin canvas at a half-CSS-pixel origin.');
+  assert.deepEqual([canvas.width, canvas.height, slices.length], [500, 300, 45]);
+  assert.deepEqual(clips.at(-9), [0, 0, 84, 120]);
+  assert.deepEqual([canvas.style.left, canvas.style.top, canvas.style.transform],
+    ['0.5px', '0.5px', 'translate3d(-0.5px, -0.5px, 0)']);
+  left = 421;
+  top = 301;
+  nextPosition('resize');
+  assert.equal(quote.querySelector('canvas'), undefined, 'Retina uses CSS at a whole-CSS-pixel origin.');
+
   window.devicePixelRatio = 1;
   nextPosition('resize');
   assert.equal(quote.querySelector('canvas'), undefined, 'Return to CSS at integer scaling.');
@@ -145,7 +184,8 @@ const context = createContext({
       element.ownerDocument = this;
       return element;
     },
-    querySelector: selector => selector === '#login-alert[open]' ? blockingAlert : null,
+    querySelector: selector => selector === '#login-alert[open]' ? blockingAlert
+      : selector === 'dialog[open]' ? (blockingAlert ?? openDrawerModal) : null,
   },
   fetch: async url => {
     const request = new URL(url, 'https://fixture.invalid');
@@ -179,13 +219,28 @@ const drawerMutability = [];
 let releaseItemInventory;
 const heldItemInventory = new Promise(resolve => { releaseItemInventory = resolve; });
 const nextPaints = new WeakMap();
-const mountDrawer = (_view, { trigger, canOpen, canMutate }) => {
-  trigger.addEventListener('click', () => {
-    if (!canOpen()) return;
+const heldDrawerManifests = new Map();
+let displayDrawerModal = false;
+const mountDrawer = (_view, { trigger, canOpen, canMutate, signal, listenTrigger = true }) => {
+  let loading = false;
+  async function open() {
+    if (loading || signal.aborted || !canOpen()) return false;
+    const request = heldDrawerManifests.get(trigger.id);
+    if (request) {
+      loading = true;
+      request.signal = signal;
+      // Deliberately resolve a stale request even after abort to exercise the final lifetime check.
+      await request.ready;
+      loading = false;
+      if (signal.aborted || !canOpen()) return false;
+    }
     openedDrawers.push(trigger.id);
     drawerMutability.push(canMutate());
-  });
-  return { isOpen: () => false };
+    if (displayDrawerModal) openDrawerModal = trigger;
+    return true;
+  }
+  if (listenTrigger) trigger.addEventListener('click', () => { void open(); }, { signal });
+  return { open, isOpen: () => loading || openDrawerModal === trigger };
 };
 const stubs = {
   './avatar-layer.js': { mountAvatarLayer: avatar => {
@@ -609,4 +664,47 @@ assert.equal(host.children.length, 0);
 assert.equal(errors.length, 4);
 assert.equal(notices.length, 1);
 assert.equal(notices[0].signal.aborted, true);
+
+const coldHost = new Element('div');
+const coldRoute = new AbortController();
+let backs = 0;
+const coldShop = module.namespace.mountLobbyShop(coldHost, {
+  session, signal: coldRoute.signal, onBack: () => { backs++; },
+});
+await coldShop.ready;
+await waitForUpdate();
+function holdDrawerManifest(name) {
+  const request = {};
+  request.ready = new Promise(resolve => { request.release = resolve; });
+  heldDrawerManifests.set(`lobby-shop-${name}-open`, request);
+  return request;
+}
+const clickCold = suffix => coldHost.querySelector(`#lobby-shop-${suffix}`).dispatchEvent(new Event('click'));
+const initialDrawerCount = openedDrawers.length;
+displayDrawerModal = true;
+const recordRequest = holdDrawerManifest('record');
+clickCold('record-open');
+assert.ok(recordRequest.signal);
+assert.equal(openDrawerModal, undefined);
+clickCold('friend-open');
+assert.equal(openDrawerModal?.id, 'lobby-shop-friend-open', 'A stalled Record request cannot block Friends.');
+assert.equal(recordRequest.signal.aborted, true);
+clickCold('item-open');
+assert.deepEqual(openedDrawers.slice(initialDrawerCount), ['lobby-shop-friend-open'], 'Only one displayed drawer can open.');
+clickCold('back');
+assert.equal(backs, 0, 'Back remains blocked by a visible drawer.');
+openDrawerModal = undefined;
+recordRequest.release();
+await waitForUpdate();
+assert.equal(openDrawerModal, undefined, 'A discarded drawer request cannot open later.');
+const itemRequest = holdDrawerManifest('item');
+clickCold('item-open');
+assert.ok(itemRequest.signal);
+clickCold('back');
+assert.equal(backs, 1, 'Back remains usable while a drawer manifest is pending.');
+assert.equal(itemRequest.signal.aborted, true);
+itemRequest.release();
+await waitForUpdate();
+assert.equal(openDrawerModal, undefined);
+coldRoute.abort();
 console.log('Shop Items, Event Cards, mixed-price Weapons, and Character Cards share verified settlement and rejection.');

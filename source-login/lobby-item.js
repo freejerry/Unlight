@@ -76,7 +76,8 @@ function groupItems(snapshot, definitions) {
   return groups;
 }
 
-export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClose, onRowClick, onUse } = {}) {
+export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClose, onRowClick, onUse,
+  listenTrigger = true } = {}) {
   const lifetime = new AbortController();
   const saved = listStates.get(session) ?? { page: 0, unconfirmed: new Set(), lastUseAt: -Infinity };
   if (session) listStates.set(session, saved);
@@ -306,7 +307,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
 
   trigger?.setAttribute('aria-haspopup', 'dialog');
   trigger?.setAttribute('aria-expanded', 'false');
-  trigger?.addEventListener('click', () => { void open(); }, { signal: lifetime.signal });
+  if (listenTrigger) trigger?.addEventListener('click', () => { void open(); }, { signal: lifetime.signal });
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
   return { open, close, isOpen, dispose, refreshActions: () => current?.refreshSelection() };
