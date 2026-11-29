@@ -2550,22 +2550,35 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     characterChange.applied[side] = update;
   }
 
+  function awaitingCreatorAttack() {
+    // The original passive checks for turn 18 after the regular movement change phase.
+    if (turn !== 18 || exchange?.index !== 1 || exchange.phase !== 'awaiting-attack'
+        || nextCombatReply !== QUEST_ATTACK_PHASE_START_REPLY) return false;
+    if (phase === 'moved') return !characterChange;
+    const stagedOpponent = characterChange?.applied.opponent;
+    return phase === 'character-change' && characterChange?.kind === 'movement' && characterChange.closed
+      && characterChange.turn === turn && stagedOpponent?.index === roster.opponent.activeIndex
+      && stagedOpponent.cardId === QUEST_CREATOR_CARD;
+  }
+
   function receiveTransformedCharacter(reply) {
     const { player, cardId } = readQuestCharaTransformReply(reply);
     const side = player ? 'player' : 'opponent';
     const { activeIndex: index, cards } = roster[side];
     const card = cards[index];
-    // The original Creator replaces its active card after applying the lethal dice damage.
-    if (phase !== 'moved' || sceneCombat?.exchange !== exchange || exchange?.phase !== 'resolving'
-        || !exchange.dice || characterChange || cardId !== QUEST_FIRE_GODDESS_CARD) {
+    const beforeCombat = !player && awaitingCreatorAttack();
+    const afterDice = phase === 'moved' && !characterChange && exchange?.phase === 'resolving' && exchange.dice;
+    if (sceneCombat?.exchange !== exchange || (!beforeCombat && !afterDice) || cardId !== QUEST_FIRE_GODDESS_CARD) {
       throw new SessionError('protocol');
     }
     const health = sceneCombat.healthEvents;
     if (card?.cardId === cardId
         && health.some((event) => event.kind === 'transform' && event.player === player && event.index === index)) return false;
-    if (card?.cardId !== QUEST_CREATOR_CARD || health.length >= 192
-        || !exchange.damage.some((hit) => hit.player === player && hit.damage > 0 && !hit.nonHostile
-          && hit.presentationOrder > exchange.dice.presentationOrder)) throw new SessionError('protocol');
+    const hasDiceDamage = afterDice && exchange.damage.some((hit) => hit.player === player && hit.damage > 0 && !hit.nonHostile
+      && hit.presentationOrder > exchange.dice.presentationOrder);
+    if (card?.cardId !== QUEST_CREATOR_CARD || health.length >= 192 || !(beforeCombat ? card.alive === true : hasDiceDamage)) {
+      throw new SessionError('protocol');
+    }
     const previousCardId = card.cardId;
     card.cardId = cardId;
     card.seedDamage = 0;
@@ -2578,13 +2591,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     exchange.hitPoints[side] = null;
     health.push({
       kind: 'transform', player, index, previousCardId, cardId, value: card.hp,
-      beforeReveal: false, presentationOrder: ++presentationOrder,
+      beforeReveal: beforeCombat, ...(beforeCombat ? { beforeCombat: true } : {}), presentationOrder: ++presentationOrder,
     });
     return true;
   }
 
   function receiveTransformCinematic(reply) {
-    if (phase !== 'moved' || sceneCombat?.exchange !== exchange || exchange?.phase !== 'resolving') return false;
+    const beforeCombat = awaitingCreatorAttack();
+    if (sceneCombat?.exchange !== exchange || (!beforeCombat && (phase !== 'moved' || exchange?.phase !== 'resolving'))) return false;
     const sideFlag = reply.byte();
     const passiveId = reply.int();
     reply.done();
@@ -2593,7 +2607,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const health = sceneCombat.healthEvents;
     const transform = health.findLast((event) => event.player === player
       && (event.kind === 'transform' || event.kind === 'transform-cinematic'));
-    if (transform?.kind !== 'transform' || health.length >= 192) return false;
+    if (transform?.kind !== 'transform' || Boolean(transform.beforeCombat) !== beforeCombat || health.length >= 192) return false;
     const active = roster[player ? 'player' : 'opponent'];
     if (active.activeIndex !== transform.index || active.cards[transform.index].cardId !== transform.cardId) return false;
     health.push({ ...transform, kind: 'transform-cinematic', passiveId, presentationOrder: ++presentationOrder });
@@ -2608,7 +2622,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (!update) continue;
       const selected = roster[side].cards[update.index];
       if (side === 'player' && (roster.player.activeIndex !== update.index || selected.cardId !== update.cardId)) readyFeats.clear();
-      if (selected.cardId !== update.cardId) {
+      // Keep the raw SC72 change for presentation even if SC112 already replaced that card.
+      const transformed = side === 'opponent' && kind === 'movement' && selected.cardId === QUEST_FIRE_GODDESS_CARD
+        && sceneCombat?.healthEvents.some((event) => event.kind === 'transform' && event.beforeCombat
+          && !event.player && event.index === update.index && event.previousCardId === update.cardId);
+      if (selected.cardId !== update.cardId && !transformed) {
         selected.cardId = update.cardId;
         delete selected.featConditions;
         delete selected.featReplacements;

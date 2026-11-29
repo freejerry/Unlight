@@ -884,7 +884,7 @@ function moveStands(parent, distance, signal, distanceArt) {
   return Promise.all(shifts);
 }
 
-function confirmedBattleActors(snapshot) {
+function confirmedBattleActors(snapshot, actorsBeforeTransformation) {
   const { roster, characterChange } = snapshot;
   const applied = characterChange?.closed && ['movement', 'defeated'].includes(characterChange.kind) ? characterChange.applied : null;
   const actors = {};
@@ -892,7 +892,7 @@ function confirmedBattleActors(snapshot) {
     const party = roster?.[side];
     const change = applied?.[side];
     const index = change?.index ?? party?.activeIndex;
-    const row = party?.cards?.[index];
+    const row = actorsBeforeTransformation?.[side] ?? party?.cards?.[index];
     if (!row || row.index !== index || !Number.isSafeInteger(row.cardId) || (change && row.cardId !== change.cardId)) return null;
     actors[side] = row;
   }
@@ -1593,6 +1593,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let moveHealPresentation = Promise.resolve();
   let tableLoop;
   let combatView;
+  let moveTransformation;
   let terminalTask;
   let duelResult;
   let resultStatus;
@@ -1706,7 +1707,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   function transformLive(active) {
-    return !signal.aborted && isCurrent() && combatView === active
+    return !signal.aborted && isCurrent() && (combatView === active || moveTransformation === active)
       && !['uncertain', 'closed'].includes(latest.phase);
   }
 
@@ -1804,8 +1805,44 @@ async function renderBattleHud(battle, sourceAvatar, {
     battle.dataset.transformStage = 'settled';
   }
 
+  function presentMoveTransformation(source) {
+    const events = source?.healthEvents.filter(event => event.beforeCombat) ?? [];
+    if (!events.length) return true;
+    const active = moveTransformation ??= { seen: 0, tail: Promise.resolve(), settled: false };
+    if (active.seen === events.length) return active.settled && !active.transformUnavailable;
+    active.settled = false;
+    for (const event of events.slice(active.seen)) {
+      active.tail = active.tail.then(async () => {
+        if (event.kind === 'transform') active.standReady = (await presentTransform(event, active))?.ready;
+        else if (event.kind === 'transform-cinematic') await presentTransformCinematic(event, active);
+      });
+    }
+    active.seen = events.length;
+    const pending = active.tail;
+    void pending.then(() => active.standReady).then(() => {
+      if (!transformLive(active) || active.tail !== pending) return;
+      active.settled = true;
+      advance();
+    });
+    return false;
+  }
+
+  function charactersBeforeMoveTransformation() {
+    const before = {};
+    const source = observedExchanges.get(`${visibleTurn}:1`);
+    for (const event of source?.healthEvents ?? []) {
+      if (!event.beforeCombat || event.kind !== 'transform') continue;
+      const side = event.player ? 'player' : 'opponent';
+      const row = latest.roster?.[side]?.cards?.[event.index];
+      // SC72 confirms the ordinary switch with the old card, even if SC112 has already replaced its roster row.
+      if (row?.index === event.index && row.cardId === event.cardId
+        && actors[side].index === event.index && actors[side].cardId === event.previousCardId) before[side] = actors[side];
+    }
+    return confirmedBattleActors(latest, before);
+  }
+
   async function presentChangedActors() {
-    const next = confirmedBattleActors(latest);
+    const next = charactersBeforeMoveTransformation();
     if (!next) return false;
     const shifts = [];
     for (const side of ['player', 'opponent']) {
@@ -1820,7 +1857,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     await Promise.all(shifts.flatMap(({ outgoing }) => Array.from(outgoing, image =>
       animate(image, [{ opacity: 1 }, { opacity: 0 }], 500, signal))));
     if (signal.aborted || !isCurrent()) return false;
-    const now = confirmedBattleActors(latest);
+    const now = charactersBeforeMoveTransformation();
     if (!now || shifts.some(({ side, actor }) => now[side].index !== actor.index || now[side].cardId !== actor.cardId)) return false;
     for (const shift of shifts) {
       displayActor(shift.side, now[shift.side]);
@@ -2198,6 +2235,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     presentedMove = false;
     presentedHealCount = 0;
     moveHealPresentation = Promise.resolve();
+    moveTransformation = undefined;
     endCutIns = undefined;
     delete battle.dataset.moveResult;
     delete battle.dataset.moveStartedAt;
@@ -2313,14 +2351,20 @@ async function renderBattleHud(battle, sourceAvatar, {
               return;
             }
             startCharacterPresentation(visibleTurn, 'movement');
-            if (characterChange || !characterPresentation.settled) return;
+            if (!characterPresentation.settled) return;
           }
-          if (latest.phase === 'character-change' || source?.boundary === 'character-change') {
+          if (source?.boundary === 'character-change') {
             status.value = '等待角色更換。';
             return;
           }
           if (endCutIns && typeof source?.playerAttacks === 'boolean') void closeMoveCutIns()?.then(advance);
           if (moveCutInExit) return;
+          // The Creator can replace a living actor immediately after Move on turn 18.
+          if (!presentMoveTransformation(source)) return;
+          if (latest.phase === 'character-change') {
+            status.value = '等待角色更換。';
+            return;
+          }
           const current = confirmedBattleActors(latest);
           if (current && ['player', 'opponent'].every(side => current[side].cardId === actors[side].cardId
             && current[side].index === actors[side].index)) updateCombat(source);

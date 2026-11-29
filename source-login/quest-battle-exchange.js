@@ -301,6 +301,7 @@ export function createQuestBattleExchange(battle, {
     const events = exchange.healthEvents;
     for (; healthEventCount < events.length; healthEventCount += 1) {
       const event = events[healthEventCount];
+      if (event.beforeCombat) continue; // The Move scene already presented this transformation.
       if (event.kind === 'damage' || event.kind === 'heal') addHealthReceipt(exchange, event);
       const placement = event.recoveryCardId && cardPlacement(event.recoveryCardId);
       updates.push({ event, placement, index: healthEventCount });

@@ -180,6 +180,12 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case event-heal \
 
 繁中 Flash 測試包解到前綴為 `/tmp/unlight-original-q973-transform-projected.` 的新目錄，使用 `allow-browser` 和 `python3 -Bu run.py`。種子 3 的發牌和實際滑鼠出牌在首回合觸發變身。新版測例另外核對所載入的繁中來源雜湊及特寫第 29 幀的字幕，Flash 實拍保存為對照。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/original-flash-fixture.tar.gz) · [兩版繁中特寫](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/creator-tcn-original-and-native.png)
 
+### 重跑聖女玉座第 18 回合存活變身
+
+繁中 Flash 的隔離測例使用原版第 17 回合準備方式，雙方沿用原始 HP。第 18 回合實際點停留和 OK，核對 `SC48 → SC112(敵方,20011) → SC111(敵方,7) → SC115(敵方,7) → SC51(false)`，以及特寫、第二王座和防禦階段條。測試包解到前綴為 `/tmp/unlight-original-q973-transform-projected.living.` 的新目錄，建立 `allow-browser` 後執行 `python3 -Bu run.py`。 [測試包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original-fixture.tar.gz) · [實拍幀索引](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original/captured-frames.json) · [實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original/wire.json)
+
+新版測例走原版 Ruby 第 1 至 18 回合。兩版隔離資料皆把原版末格地形 20253 移至首格。新版測例將玩家 #30 最大 HP 從 13 改為 512，讓他可存活至該回合。首領值維持 40→70，發牌、AI、骰值和受傷由原版規則決定。測試包解到前綴為 `/tmp/unlight-source-battle-q973-transform-projected.turn18.` 的新目錄，建立 `allow-browser` 後執行 `UNLIGHT_Q973_TEST_PLAYER_HP=512 python3 -Bu battle.py`。第 1 至 17 回合縮短瀏覽器演出，第 18 回合用完整動畫並核對同欄檢視和第一組骰點。 [測試包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native-fixture.tar.gz) · [原版模型全回合封包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/stock-plan-living-turn18.json) · [新版驗收腳本](../../../tools/legacy-web/check_source_battle.py)
+
 ### 重跑首回合第一組攻防
 
 同一組 `--quest-start-user` 指令會從移動結果繼續。由當次 Ruby 的 `SC51` 和 `SC53` 選擇出牌權。依序放牌、收牌、再次放牌及按 OK，核對物理牌 ID、桌面與手牌索引。保留實際 `SC55` 並暫緩後續 `SC56`，檢查牌已揭露、生命值仍維持原數值。放行後核對實際兩組骰面、原始 WebGL 擲骰、命中聲、傷害和生命值。確認下一個階段的權威回覆已到達，首組操作只送一次。[實機腳本](../../../tools/legacy-web/check_source_lobby.py)

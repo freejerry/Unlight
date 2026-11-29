@@ -3059,7 +3059,7 @@ def check_foe_knockout(page, stage, battle, directory, plan):
     raise AssertionError('The original Q970 plan did not end at a combat commit')
 
 
-def play_q817_rounds(page, battle, source, *, before_turn=None, submit=None):
+def play_q817_rounds(page, battle, source, *, before_turn=None, after_move=None, submit=None):
     commands = [packet for packet in source['commands'] if packet['opcode'] in (23, 24, 26, 28, 30, 33, 34)]
     move_replies = [packet['fields'][:2] for packet in source['replies'] if packet['opcode'] == 48]
     move_done = battle.locator('button[data-move-command="done"]')
@@ -3080,6 +3080,8 @@ def play_q817_rounds(page, battle, source, *, before_turn=None, submit=None):
         expect(battle).to_have_attribute('data-move-result', 'settled', timeout=qa.TIMEOUT)
         (move,) = [packet for packet in qa.read_movement_trace(page)['replies'][len(first['replies']):] if packet[0] == 48]
         assert move[2:4] == move_replies[turn - 1] and move[4] == movement, move
+        if after_move:
+            after_move(turn, move)
         cards = []
         for row in rows[commit + 1:]:
             opcode = row['opcode']
@@ -4035,6 +4037,146 @@ def check_q973_transform(page, stage, battle, directory, source):
     return record
 
 
+def check_q973_turn18_transform(page, stage, battle, directory, source):
+    assert (source['slot'], source['landId'], source['stage'], source['priorProgress']) == (7, 20253, 15, 18), source
+    replies = source['replies']
+    start = next(index for index, row in enumerate(replies) if row['opcode'] == 43 and row['fields'] == [18])
+    final_turn = replies[start:]
+    draw = next(row for row in final_turn if row['opcode'] == 46)
+    move = next(row for row in final_turn if row['opcode'] == 48)
+    transform = next(row for row in final_turn if row['opcode'] == 112)
+    first_role = next(row for row in final_turn if row['opcode'] == 51)
+    first_dice = next(row for row in final_turn if row['opcode'] == 56)
+    before_dice = final_turn[:final_turn.index(first_dice)]
+    order = [row['opcode'] for row in before_dice if row['opcode'] in (48, 112, 111, 115, 51, 55)]
+    assert order == [48, 112, 111, 115, 51, 55], order
+    assert not any(row['opcode'] == 73 and not row['fields'][0] for row in final_turn[:final_turn.index(transform)]), final_turn
+    assert transform['fields'] == [False, 20011] and transform['bodyHex'] == '00700000004e2b', transform
+    own, old = move['duelSnapshot']
+    after_own, new = transform['duelSnapshot']
+    assert old['ids'] == [20020] and old['active'] == 0 and 0 < old['hp'][0] <= 40, old
+    assert own == after_own and (new['ids'], new['hp'], new['active'], new['maxHp']) == ([20011], [70], 0, 70), transform
+    assert first_role['fields'][0] == first_dice['fields'][0], first_role
+    expected_role = 'attack' if first_role['fields'][0] else 'defense'
+    first_commit = 33 if expected_role == 'attack' else 34
+    cutoff = next(index for index, row in enumerate(source['commands']) if row['turn'] == 18 and row['opcode'] == first_commit)
+    commands = source['commands'][:cutoff + 1]
+    assert not any(row['opcode'] == 35 for row in commands), commands
+
+    health = battle.locator('#quest-battle-opponent-hp')
+    own_health = battle.locator('#quest-battle-player-hp')
+    done = battle.locator('button[data-combat-command="done"]')
+    tab = battle.locator('.quest-battle-opponent-tab[data-roster-index="0"]')
+    stand = battle.locator('.quest-battle-stand[data-side="opponent"]')
+    reserves = battle.locator('#quest-battle-reserve-tabs .quest-battle-reserve-tab')
+    encounter_key = battle.get_attribute('data-encounter-key')
+    qa.music(page, 'quest-duel', 'bgm000.mp3')
+    record = {'sourceMove': move, 'sourceTransform': transform, 'sourceFirstRole': first_role, 'sourceFirstDice': first_dice}
+    offset = None
+
+    def before_turn(turn):
+        nonlocal offset
+        page.emulate_media(reduced_motion='no-preference' if turn == 18 else 'reduce')
+        if turn != 18:
+            return
+        trace = qa.read_movement_trace(page)
+        offset = max(index for index, row in enumerate(trace['replies']) if row == [43, 3, 18])
+        assert [row[2] for row in trace['replies'] if row[0] == 43] == list(range(1, 19)), trace['replies']
+        initial_own, initial_foe = draw['duelSnapshot']
+        expect(battle).to_have_attribute('data-stage', '15')
+        expect(own_health).to_have_text(f'{initial_own["hp"][initial_own["active"]]}/{initial_own["maxHp"]}')
+        expect(health).to_have_text(f'{initial_foe["hp"][0]}/40')
+        expect(health).to_have_attribute('data-card-id', '20020')
+        expect(health).to_have_attribute('data-roster-index', '0')
+        expect(tab).to_have_attribute('data-card-id', '20020')
+        expect(stand).to_have_attribute('data-card-id', '20020')
+        expect(battle.locator('#quest-battle-character-change[data-state="open"]')).to_have_count(0)
+        record['reserves'] = sorted(reserves.evaluate_all('tabs => tabs.map(({dataset}) => [+dataset.rosterIndex, +dataset.cardId])'))
+        assert record['reserves'] == [[index, card] for index, card in enumerate(own['ids']) if index != own['active']], record
+        record['livingBeforeMove'] = snapshot(page, stage, directory, '06-q973-turn18-living-creator-before-move')
+        page.evaluate("""() => {
+          const arena = document.getElementById('quest-map-battle');
+          const history = window.qaVestaTurn18 = [];
+          let last;
+          const track = () => {
+            const {phase, turn, stage, transformStage, transformPresentation, moveResult, exchangePhase, exchangeIndex} = arena.dataset;
+            const gauge = arena.querySelector('#quest-battle-opponent-hp');
+            const player = arena.querySelector('#quest-battle-player-hp');
+            const table = arena.querySelector('button[data-combat-command="done"]');
+            const chooser = arena.querySelector('#quest-battle-character-change[data-state="open"]');
+            const state = {phase, turn, stage, transformStage, transformPresentation, moveResult, exchangePhase, exchangeIndex,
+              foe: gauge?.dataset.cardId, hp: gauge?.dataset.hp, own: player?.dataset.cardId, ownHp: player?.dataset.hp,
+              selectable: Boolean(table?.getClientRects().length && !table.disabled), chooser: Boolean(chooser)};
+            const key = JSON.stringify(state);
+            if (key !== last) history.push({...state, at: performance.now()});
+            last = key;
+            if (!history.some(row => row.selectable)) requestAnimationFrame(track);
+          };
+          track();
+        }""")
+
+    def after_move(turn, receipt):
+        if turn != 18:
+            return
+        assert receipt[2:4] == move['fields'][:2], receipt
+        clip = page.wait_for_function("""() => {
+          const arena = document.getElementById('quest-map-battle');
+          const artwork = arena.querySelector('.quest-battle-feat[data-activated-passive-id="7"][data-side="opponent"] img');
+          return artwork?.getClientRects().length && !artwork.hidden && artwork.complete && artwork.naturalWidth === 760
+            && artwork.src.endsWith('/creator-29.png') && {at: performance.now(), turn: arena.dataset.turn};
+        }""", timeout=qa.TIMEOUT).json_value()
+        assert clip['turn'] == '18', clip
+        expect(done).to_be_hidden()
+        record['creator'] = {'frame': clip, 'image': snapshot(page, stage, directory, '07-q973-turn18-creator-before-combat')}
+        expect(battle).to_have_attribute('data-transform-stage', 'settled', timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-transform-presentation', 'settled')
+        expect(battle).to_have_attribute('data-exchange-index', '1')
+        expect(battle).to_have_attribute('data-exchange-phase', expected_role, timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-encounter-key', encounter_key)
+        expect(battle).to_have_attribute('data-stage', '16')
+        expect(battle).to_have_attribute('data-distance', str(move['fields'][1]))
+        expect(battle.locator('#quest-battle-character-change')).to_be_hidden()
+        expect(own_health).to_have_attribute('data-card-id', str(own['ids'][own['active']]))
+        expect(own_health).to_have_attribute('data-roster-index', str(own['active']))
+        expect(own_health).to_have_text(f'{own["hp"][own["active"]]}/{own["maxHp"]}')
+        assert sorted(reserves.evaluate_all('tabs => tabs.map(({dataset}) => [+dataset.rosterIndex, +dataset.cardId])')) == record['reserves']
+        expect(health).to_have_attribute('data-card-id', '20011')
+        expect(health).to_have_attribute('data-roster-index', '0')
+        expect(tab).to_have_attribute('data-card-id', '20011')
+        expect(stand).to_have_attribute('data-stand-source-card-id', '20011')
+        expect(battle.locator('.quest-battle-avatar-layer .quest-battle-avatar')).to_have_count(0)
+        record['newCard'] = check_opponent_hover(
+            page, stage, battle, directory, stats=(20011, '炎之聖女', 70, 16, 14, 10), skills=(544, 545, 546, 547),
+            player_hp=own['hp'][own['active']], player_max_hp=own['maxHp'], ready_phase=expected_role,
+            prefix='08-q973-turn18-same-slot-new-vesta',
+        )
+        states = page.evaluate('window.qaVestaTurn18')
+        changing = next(index for index, row in enumerate(states) if row.get('transformPresentation') == 'changing')
+        interactive = next(index for index, row in enumerate(states) if row['selectable'])
+        assert changing < interactive and states[changing]['moveResult'] == 'settled', states
+        assert states[interactive]['transformStage'] == 'settled' and states[interactive]['exchangePhase'] == expected_role, states
+        assert all(not row['chooser'] and row['turn'] == '18' for row in states), states
+        record['presentation'] = states
+
+    play_q817_rounds(page, battle, {'commands': commands, 'replies': replies}, before_turn=before_turn, after_move=after_move)
+    page.wait_for_function('offset => window.qaQuestWire.sockets.at(-1).replies.slice(offset).some(([code]) => code === 56)',
+                           arg=offset, timeout=qa.TIMEOUT)
+    trace = qa.read_movement_trace(page)
+    rows = trace['replies'][offset:]
+    dice_index = next(index for index, row in enumerate(rows) if row[0] == 56)
+    shown_dice = rows[dice_index]
+    player, attack, defense = first_dice['fields']
+    assert shown_dice[2:] == [int(player), [int(face) for face in attack.split(',') if face],
+                              [int(face) for face in defense.split(',') if face]], shown_dice
+    assert [row[0] for row in rows[:dice_index] if row[0] in (48, 56, 57, 58, 72, 112, 111, 115, 51, 55)] == order, rows
+    assert next(row for row in rows if row[0] == 51) == [51, 3, int(first_role['fields'][0])], rows
+    transform_index = next(index for index, row in enumerate(rows) if row[0] == 112)
+    assert not any(row[0] == 73 and not row[2] for row in rows[:transform_index]), rows
+    assert [row[:-1] for row in trace['battleAudit'] if row[0] in (112, 111)] == [[112, 7, 0, 20011], [111, 7, 0, 7]], trace['battleAudit']
+    record['wireFirstDice'] = shown_dice
+    return record
+
+
 def check_battle(page, args, plan):
     origin = f'http://127.0.0.1:{args.port}'
     player_card = plan['cardId']
@@ -4046,7 +4188,8 @@ def check_battle(page, args, plan):
     q817 = args.case in ('q817-opening-hover', 'q817-opponents', 'q817-terminal')
     post_dice = args.case == 'q817-post-dice'
     foe_afterimage = args.case == 'q819-feat496'
-    transformation = args.case == 'q973-transform'
+    living_transform = args.case == 'q973-turn18-transform'
+    transformation = args.case == 'q973-transform' or living_transform
     memory_land = args.case in ('memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover')
     voluntary = args.case in ('voluntary-change', 'bench-hover')
     borrower = args.case == 'borrower-change'
@@ -4084,13 +4227,21 @@ def check_battle(page, args, plan):
         if 'openingActions' in plan:
             assert [row[0] for row in evidence['2-and-6']['hand'] if row[2] == 'action'] == plan['openingActions']
         if transformation:
-            assert [entry[1] for entry in deck] == plan['decks']['player'] == [30, 10, 40], deck
+            player_ids = plan['decks']['player']
+            assert [entry[1] for entry in deck] == player_ids, deck
             assert plan['fixtureEntrySlot'] == 1 and quest[4] == plan['fixtureProgress'] == 0, quest
             (source,) = plan['battles']
             (encounter,) = [row for row in qa.read_movement_trace(page)['replies'] if row[0] == 37]
-            assert encounter[2:] == [-1, 'CPU', '30,10,40', '20020', 15, 0, 0, 0, 39, 0, 0], encounter
+            if living_transform:
+                assert encounter[2:] == [-1, 'CPU', ','.join(map(str, player_ids)), '20020', 15,
+                                         *source['playerDamage'], *source['constructor']['appliedEnemyDamage']], encounter
+                evidence['privatePlayerMaxHp'] = plan['privatePlayerMaxHp']
+                assert evidence['privatePlayerMaxHp'] == {'cardId': 30, 'original': 13, 'override': 512}
+            else:
+                assert player_ids == [30, 10, 40] and encounter[2:] == [-1, 'CPU', '30,10,40', '20020', 15, 0, 0, 0, 39, 0, 0], encounter
             evidence['encounter'] = encounter
-            evidence['q973Transformation'] = check_q973_transform(page, stage, battle, args.screens, source)
+            check = check_q973_turn18_transform if living_transform else check_q973_transform
+            evidence['q973Transformation'] = check(page, stage, battle, args.screens, source)
             trace = qa.read_movement_trace(page)
             assert trace['actions'] == [[13, quest[0], 1], [16, quest[0], 1, 1]], trace['actions']
             assert trace['readySends'] == [['settled', 'complete']] and not trace.get('characterRequests'), trace
@@ -4399,7 +4550,7 @@ def main():
                                           'catalog-opponent-hover', 'multi-opponent-hover',
                                           'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents',
                                           'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover',
-                                          'q817-terminal', 'q817-post-dice', 'q973-transform'),
+                                          'q817-terminal', 'q817-post-dice', 'q973-transform', 'q973-turn18-transform'),
                         default='presentation')
     parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, healing, Q970 knockout, Q817, Q819 or Q973')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
@@ -4407,7 +4558,7 @@ def main():
     parser.add_argument('--reverse-golden-524', type=Path, help='Optional 780×680 Flash frame with Q970 feat 524 selected')
     args = parser.parse_args()
     if (args.case in ('skill', 'combat-heal', 'event-heal', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
-                      'q817-post-dice', 'q819-feat496', 'q973-transform')) != (args.plan is not None):
+                      'q817-post-dice', 'q819-feat496', 'q973-transform', 'q973-turn18-transform')) != (args.plan is not None):
         parser.error('An original --plan is required for skill, heal, multi-opponent-knockout, Q817, Q819 and Q973 only')
     if args.reverse_golden and args.case not in ('bench-hover', 'multi-opponent-hover'):
         parser.error('--reverse-golden is scoped to bench-hover or multi-opponent-hover')
@@ -4479,7 +4630,7 @@ def main():
         elif args.case == 'q819-feat496':
             assert plan['quest'] == 819 and plan['map'] == 30 and plan['decks']['opponents'] == [[1111]], args.plan
             plan = {**plan, 'questId': 819, 'cardId': plan['decks']['player'][0]}
-        elif args.case == 'q973-transform':
+        elif args.case in ('q973-transform', 'q973-turn18-transform'):
             assert plan['quest'] == 973 and plan['map'] == 36 and plan['decks']['opponents'][-1] == [20020], args.plan
             plan = {**plan, 'questId': 973, 'cardId': plan['decks']['player'][0]}
     else:

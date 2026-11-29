@@ -340,6 +340,16 @@ Q1 以古魯瓦爾多 Lv3 #23、起始傷勢 2、對局種子 4 測試「血之�
 
 原版繁中服務會優先回傳 `_ch.swf`。新版從該原檔擷取 235 幀，並在實際播放期間比對第一段繁中字幕。兩行字幕共 1,410 個抽樣筆畫像素在兩版都吻合。截圖使用不同牌序，因此 Flash 在第 1 回合與新版在第 2 回合觸發。 [原版素材選擇](../../../tools/legacy-web/serve.py#L543) · [繁中原檔索引](../../../source-login/quest-feat-art/index.json) · [Flash 與新版特寫對照](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/creator-tcn-original-and-native.png)
 
+### 聖女玉座第 18 回合存活變身
+
+原版 Q973 首領 #20020 仍存活時，也會在第 18 回合的移動結算與首組攻防之間變身。隔離 Ruby 測例用原版 `MultiDuel#set_turn(17)` 準備回合，保留實際發牌、角色及攻防規則。在第 18 回合收到 `SC48` 後，40/40 HP 的 #20020 同欄換成 #20011，隨 `SC112` 重設為 70/70 HP。接著收到 `SC111`「創造主」、`SC115` 及首組攻防點數，然後才收到 `SC51`。這段變身前沒有擲骰或致死傷害。 [原版變身規則](../../../app/server/src/model/chara_card.rb#L1062) · [原版 Ruby 封包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/flash-prepared-turn17-stock-wire.json)
+
+繁中 Flash 以同樣的第 17 回合準備方式，實際在第 18 回合點停留及 OK。左上由 40 更新到 70 HP，換上第二形態的技能列，並播放原版繁中「創造主」。第二王座與藍色 Defense 階段條在特寫後方出現，接著換上新立繪。本次 Flash 操作止於移動 OK，防禦階段已收到原版 `SC53(true)`。 [變身前](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original/05-original-turn18-before-move.png) · [繁中特寫](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original/06-original-turn18-creator.jpg) · [第二王座與防禦階段條](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original/07-original-turn18-new-throne-defense.jpg) · [新立繪](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original/08-original-turn18-new-foe-avatar.jpg) · [Flash 實際封包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original/wire.json)
+
+另一組原版 Ruby 測例先選擇在移動階段主動換角，玩家實際送出 `CS35(1)`。原版 `SC72` 先回傳己方換角和敵方原欄，`SC50` 確認結束換角後，再送 `SC112` 及 `SC111`。新版以原版封包回放驗證兩種收件情況，分批抵達和同批抵達時都先呈現己方換角，再更新敵方同欄角色。 [原版換角封包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/flash-prepared-turn17-elective-stock-wire.json) · [Flash 指令序列](../../../app/client/src/view/QuestView.as#L906)
+
+新版從第 1 回合實際玩到第 18 回合。停留回復玩家 1 HP，炎之聖女在移動清桌後於左上同欄從 #20020 的 40/40 換為 #20011 的 70/70。切換王座 16 後才開放 Defense，左上新卡可滑入、翻面及收合。送出防禦 OK 後，30 顆攻骰和 9 顆防骰逐顆符合相同種子的原版資料。此測例使用原版末格配置和隔離玩家血量 512。 [變身前](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/06-q973-turn18-living-creator-before-move.png) · [特寫](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/07-q973-turn18-creator-before-combat.png) · [王座 16 與第二形態](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/08-q973-turn18-same-slot-new-vesta-raised-front.png) · [新版封包及畫面順序](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/battle-numbered-wire.json) · [重跑步驟](qa.md#重跑聖女玉座第-18-回合存活變身)
+
 ### 首回合第一組攻防
 
 | 階段 | 原版規格 |
