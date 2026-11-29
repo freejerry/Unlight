@@ -13,13 +13,14 @@ active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin'
                    'equipped-character' => 1, 'equipped-sole' => 1, 'slot-browse' => 1, 'slot-edit' => 1,
                    'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'weapon-synthesis' => 1,
                    'weapon-synthesis-equip' => 1, 'weapon-synthesis-dedicated' => 1,
-                   'weapon-synthesis-ordinary' => 1 }.fetch(mode)
+                   'weapon-synthesis-ordinary' => 1, 'weapon-synthesis-dedicated-levelup' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
 weapon_synthesis_equip = mode == 'weapon-synthesis-equip'
 weapon_synthesis = mode == 'weapon-synthesis' || weapon_synthesis_equip
-weapon_synthesis_dedicated = mode == 'weapon-synthesis-dedicated'
+weapon_synthesis_dedicated_levelup = mode == 'weapon-synthesis-dedicated-levelup'
+weapon_synthesis_dedicated = mode == 'weapon-synthesis-dedicated' || weapon_synthesis_dedicated_levelup
 weapon_synthesis_ordinary = mode == 'weapon-synthesis-ordinary'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
 slot_edit = mode == 'slot-edit'
@@ -101,6 +102,13 @@ DB.transaction do
       [weapon.combine_param1_str, weapon.combine_param2, weapon.combine_param3] == ['0', 536881152, 0] &&
       relief.chara_card_deck_id.zero? && relief.before_deck_id == binder.id &&
       deck.current_cost == 22 && deck.chara_card_slot_inventories.empty?
+    if weapon_synthesis_dedicated_levelup
+      copper_relief = avatar.get_slot_card(SCT_WEAPON, 5025, false)
+      abort 'Unexpected original dedicated upgrade material' unless copper_relief &&
+        !copper_relief.combined? && copper_relief.card.weapon_type == WEAPON_TYPE_MATERIAL &&
+        copper_relief.card.material_exp == 30 && copper_relief.card.combine_cases.empty? &&
+        binder.refresh.chara_card_slot_inventories.map(&:id).sort == [weapon.id, copper_relief.id].sort
+    end
   end
   if weapon_synthesis_ordinary
     base = avatar.get_slot_card(SCT_WEAPON, 1, false)

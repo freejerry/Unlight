@@ -286,7 +286,12 @@
 
 - 「凱旋之棘」#10000 的武器主檔限定角色系列 `1`。Flash 檢查裝備位置的 `parentID`。測例第一格的古魯瓦爾多 #21 不符合，第二格的艾伯李斯特 Lv3 #3 因 `parentID=1` 可以裝入。卡冊、裝備位與右側詳情共用原版武器圖、Lv2 合成卡框和固有被動圖示，詳情用原文顯示「艾伯李斯特」。 [原版限制規則](../../../app/client/src/model/DeckEditor.as#L430) · [原版卡面](../../../app/client/src/view/scene/common/WeaponCardClip.as#L240) · [素材索引](../../../source-login/lobby-deck-combine-art/index.json)
 - 隔離原版用鐵之妖精的浮雕 #5024 將測試卡冊的 #10000 升成 Lv2／10 EXP。裝備前、裝備後和拆下後均讀回同一實體 `15306`，Deck 1 費用 22→23→22。原服另以固定命令向不符的角色寫入，回傳原版 `SC11(12)` 與 `SC68` 並保留卡冊。由配方取得專用武器及其餘專用卡的裝卸另待驗。 [原版封包與存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-slot/stock-ruby/README.md)
-- 兩版從正式牌組進場。拖到古魯瓦爾多的空欄位無草稿或寫入，拖到艾伯李斯特後立即顯示第二格草稿。裝卸各在 Back 送一筆 `CS6`、收 `SC68`，新版等同連線 Pong 再結束儲存。重新登入後讀回同一武器與合成數值。右側詳情依 Flash 樣式使用 10 px 和 1 px 字距，瀏覽器取樣仍有小幅字形差異。卡冊中的專用武器 `LEVELUP!` 入口和共用的角色限制說明浮窗列在後續驗收。 [兩版實拍與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-slot/README.md) · [Flash 欄位樣式](../../../app/client/data/css/UL.css.cn#L684) · [字形取樣](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-slot/dedicated-slot-field-comparison.json)
+- 兩版從正式牌組進場。拖到古魯瓦爾多的空欄位無草稿或寫入，拖到艾伯李斯特後立即顯示第二格草稿。裝卸各在 Back 送一筆 `CS6`、收 `SC68`，新版等同連線 Pong 再結束儲存。重新登入後讀回同一武器與合成數值。右側詳情依 Flash 樣式使用 10 px 和 1 px 字距，瀏覽器取樣仍有小幅字形差異。共用的角色限制說明浮窗列在後續驗收。 [兩版實拍與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-slot/README.md) · [Flash 欄位樣式](../../../app/client/data/css/UL.css.cn#L684) · [字形取樣](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-slot/dedicated-slot-field-comparison.json)
+
+### 凱旋之棘合成升級
+
+- 原版 `LEVELUP!` 從武器卡冊所選實體開啟，已裝備時隱藏。卡冊 Lv2／10 EXP 的凱旋之棘 #10000 放入一張銅之妖精的浮雕 #5025，原服固定增加 30 EXP，升 Lv3。保持艾伯李斯特限制與固有被動 #41，增加一個空的追加被動槽。結果欄的加算上限由 7 升到 8，四項攻防維持 0。 [原版入口](../../../app/client/src/view/scene/edit/DataArea.as#L1040) · [原版畫面](../../../app/client/src/view/scene/edit/CombineResult.as#L515) · [原服封包與讀回](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-levelup/stock-ruby/README.md>)
+- 繁中 Flash 與新版皆從正式大廳完成操作。`CS16`、`SC66`、`SC15` 三筆逐位元組一致。新版暫緩 `SC15` 時保留材料，放行後播放鏈條音效，依序顯示取得武器、經驗動畫、三行升級提示與同一把武器的對照。結果以原版圖層顯示金色固有欄「茨林 +」及第二列空欄，原繁中字型已補齊技能名稱及說明。重新登入由 `SC6` 讀到同一實體 `15306` 的 Lv3／40 EXP 和一個追加空槽，牌組未異動。取得專用武器的配方、其他起始等級與材料依矩陣繼續驗證。 [兩版實拍、封包與字形差異](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-levelup/README.md>) · [重跑步驟](qa.md#重跑凱旋之棘升級)
 
 ### 普通角色卡升級
 

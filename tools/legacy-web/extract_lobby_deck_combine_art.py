@@ -15,7 +15,7 @@ from zlib import crc32
 from PIL import Image, ImageChops
 
 from extract_battle_card_art import FFDEC_SHA256
-from extract_character_card_art import FONT_SHA, PROJECT, REVISION, font_subset
+from extract_character_card_art import DESCRIPTION_FONT_SHA, FONT_SHA, PROJECT, REVISION, font_subset
 from extract_lobby_library_art import button_hit, button_records
 from extract_quest_detail_art import (TWIPS, Movie, authored_primitives, nested_tags, png_bytes, rasterize,
                                      timeline, translation)
@@ -182,7 +182,7 @@ def shared_layer(directory, layer, *, dy=0):
     return {**layer, 'file': f'/source-login/{directory}/{layer["file"]}', 'y': layer['y'] + dy}
 
 
-def synthesis_font(source, output, files):
+def synthesis_fonts(source, output, files):
     master = Path('app/server/data/csv/ja/WeaponCards.csv')
     csv = PROJECT / master
     card_ids = {1, *WEAPONS}
@@ -197,7 +197,7 @@ def synthesis_font(source, output, files):
         for field in ('name', 'caption'):
             glyphs.update(ord(char) for char in row[f'{field}_tcn'] or row[field] if char.isprintable())
     text_sources = [{'source': master.as_posix(), 'sourceSha256': sha256(csv.read_bytes()).hexdigest(),
-                     'cardIds': sorted(card_ids), 'fields': ['name_tcn', 'caption_tcn']}]
+                     'cardIds': sorted(card_ids), 'fields': ['name_tcn', 'caption_tcn', 'passive_id']}]
     restrictions = {int(rows[card_id]['restriction']) for card_id in WEAPONS if rows[card_id]['restriction']}
     charactors = csv.with_name('Charactors.csv')
     with charactors.open(encoding='utf-8-sig', newline='') as source_rows:
@@ -207,7 +207,8 @@ def synthesis_font(source, output, files):
     text_sources.append({'source': charactors.relative_to(PROJECT).as_posix(),
                          'sourceSha256': sha256(charactors.read_bytes()).hexdigest(),
                          'characterIds': sorted(restrictions), 'fields': ['name_tcn']})
-    for name, label in (('CombineSetClip', '所持數x'), ('CombineResultExp', '剩餘:')):
+    for name, label in (('CombineSetClip', '所持數x'), ('CombineResultExp', '剩餘:'),
+                        ('CombineResult', '專用武器')):
         script = PROJECT / f'app/client/src/view/scene/edit/{name}.as'
         data = script.read_bytes()
         if label.encode() not in data:
@@ -215,14 +216,43 @@ def synthesis_font(source, output, files):
         glyphs.update(map(ord, label))
         text_sources.append({'source': script.relative_to(PROJECT).as_posix(),
                              'sourceSha256': sha256(data).hexdigest(), 'text': label})
-    file = 'synthesis-mincho.woff'
-    data, provenance = font_subset(source, file, 'wt004.ttf', FONT_SHA, glyphs, text_sources)
-    if provenance['missingGlyphs']:
-        raise ValueError(f'Original synthesis font lacks {provenance["missingGlyphs"]}')
-    provenance['licenseFile'] = '../card-art/FONT-LICENSE.txt'
-    (output / file).write_bytes(data)
-    files[file] = provenance
-    return {'file': file}
+    passive_ids = {int(rows[card_id]['passive_id']) for card_id in card_ids if rows[card_id]['passive_id']}
+    passive_master = csv.with_name('PassiveSkills.csv')
+    caption_glyphs = set()
+    with passive_master.open(encoding='utf-8-sig', newline='') as source_rows:
+        passives = {int(row['id']): row for row in DictReader(source_rows)}
+    for passive_id in passive_ids:
+        row = passives[passive_id]
+        name = row['name_tcn'] or row['name']
+        # Ruby expands the localized placeholders; the result Text replaces the first |.
+        caption = row['caption_tcn'] or row['caption']
+        caption = caption.replace('__POW__', row['pow']).replace('__NAME__', name.replace('+', ''))
+        glyphs.update(map(ord, name))
+        caption_glyphs.update(ord(char) for char in caption.replace('|', '\n', 1) if char.isprintable())
+    passive_source = {
+        'source': passive_master.relative_to(PROJECT).as_posix(),
+        'sourceSha256': sha256(passive_master.read_bytes()).hexdigest(),
+        'passiveIds': sorted(passive_ids),
+    }
+    text_sources.append({**passive_source, 'fields': ['name_tcn']})
+
+    def publish(filename, font, source_name, digest, coverage, corpus):
+        data, provenance = font_subset(font, filename, source_name, digest, coverage, corpus)
+        if provenance['missingGlyphs']:
+            raise ValueError(f'Original synthesis font lacks {provenance["missingGlyphs"]}')
+        provenance['licenseFile'] = '../card-art/FONT-LICENSE.txt'
+        (output / filename).write_bytes(data)
+        files[filename] = provenance
+        return filename
+
+    return {
+        'file': publish('synthesis-mincho.woff', source, 'wt004.ttf', FONT_SHA, glyphs, text_sources),
+        'captionFile': publish(
+            'synthesis-passive-caption.woff', source.with_name('cwming.ttf'), 'cwming.ttf', DESCRIPTION_FONT_SHA,
+            caption_glyphs,
+            [{**passive_source, 'fields': ['caption_tcn', 'name_tcn', 'pow']}],
+        ),
+    }
 
 
 def extract(assets, output, swfdump, mincho_font, ffdec):
@@ -395,7 +425,7 @@ def extract(assets, output, swfdump, mincho_font, ffdec):
     manifest = {'assetRevision': REVISION, 'assetRepository': 'https://github.com/ni-light/Unlight-Images',
                 'assetLicense': 'CC-BY-ND-4.0', 'stage': [760, 680], 'layers': layers, 'buttons': buttons,
                 'card': card, 'resultMarks': result_marks, 'resultSlots': result_slots, 'effects': {'levelUp': animation},
-                'font': synthesis_font(mincho_font, output, files), 'files': files}
+                'font': synthesis_fonts(mincho_font, output, files), 'files': files}
     (output / 'index.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
 
 

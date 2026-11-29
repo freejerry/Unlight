@@ -24,9 +24,8 @@ const categories = {
 const slotKinds = new Map([['weapon', 0], ['event', 2]]);
 const slotColorNames = ['NONE', 'WHITE', 'BLACK', 'RED', 'GREEN', 'BLUE', 'YELLOW', 'PURPLE'];
 const combinedWeaponStartId = 50000; // Const.COMBINE_WEAPON_START_ID.
-const supportedCombinedWeaponMasters = new Set([9003, 9004, 9005]);
 const dedicatedCombinedWeaponMaster = 10000;
-const drawableCombinedWeaponMasters = new Set([...supportedCombinedWeaponMasters, dedicatedCombinedWeaponMaster]);
+const supportedCombinedWeaponMasters = new Set([9003, 9004, 9005, dedicatedCombinedWeaponMaster]);
 const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
 // DeckArea.showInventory places the previous, current, and next cases at these origins.
@@ -462,7 +461,7 @@ export function mountLobbyDeck(host, {
     const card = row?.card;
     if (slotKinds.has(category)) {
       slotSelections.set(category, row);
-      const knownCombined = row?.combined === true && row.combinedData && drawableCombinedWeaponMasters.has(row.cardId);
+      const knownCombined = row?.combined === true && row.combinedData && supportedCombinedWeaponMasters.has(row.cardId);
       slotDetails.toggleAttribute('data-dedicated-weapon', Boolean(knownCombined && row.cardId === dedicatedCombinedWeaponMaster));
       const showMasterEffect = row?.kind !== 0 || row.combined === false || knownCombined;
       const knownCost = row?.kind !== 0 || typeof row.combined === 'boolean';
@@ -492,7 +491,7 @@ export function mountLobbyDeck(host, {
   }
 
   function slotFace(parent, row, compact = false, scale = 1) {
-    if (row.kind === 0 && row.combined && row.combinedData && drawableCombinedWeaponMasters.has(row.cardId)) {
+    if (row.kind === 0 && row.combined && row.combinedData && supportedCombinedWeaponMasters.has(row.cardId)) {
       void paintCombinedDeckWeapon(parent, row, { signal, scale });
       return;
     }

@@ -4,6 +4,12 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Unlight Synthesis Caption Ming';
+  src: url('./lobby-deck-combine-art/synthesis-passive-caption.woff') format('woff');
+  font-display: swap;
+}
+
 #lobby-deck-combine {
   position: absolute;
   z-index: 2;
@@ -133,7 +139,29 @@
   -webkit-text-stroke: 2px #fff;
   paint-order: stroke fill;
 }
+.lobby-deck-combine-restriction,
+.lobby-deck-combine-result-passive-name {
+  padding-inline: 2px;
+  font-size: 12px;
+  letter-spacing: 1px;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+}
 .lobby-deck-combine-restriction { text-align: right; }
+.lobby-deck-combine-result-passive-name { font-size: 16px; }
+.lobby-deck-combine-result-passive-count {
+  padding-inline-end: 2px;
+  color: #e0e0e0;
+  font: 24px 'Bradley Gratis', serif;
+  letter-spacing: 2px;
+  text-align: right;
+}
+.lobby-deck-combine-result-passive-caption {
+  padding-inline-start: 2px;
+  font: 11px/14px 'Unlight Synthesis Caption Ming', 'Unlight Card Description Mincho', serif;
+  letter-spacing: 1px;
+  white-space: pre-wrap;
+}
 .lobby-deck-combine-result-number,
 .lobby-deck-combine-level { font-size: 32px; }
 .lobby-deck-combine-result-small,

@@ -299,6 +299,7 @@ def check_dedicated_slot(browser, args):
     expect(total).to_have_text("22")
     source.click()
     check_details(deck)
+    expect(deck.locator("#lobby-deck-combine-open")).to_be_visible(timeout=TIMEOUT)
     show(stage, "binder-before")
 
     checkpoint = wire(page)
@@ -334,6 +335,7 @@ def check_dedicated_slot(browser, args):
     expect(target.locator(".lobby-deck-combine-face")).to_be_visible(timeout=TIMEOUT)
     target.click()
     check_details(deck)
+    expect(deck.locator("#lobby-deck-combine-open")).to_be_hidden()
     show(stage, "equipped-after-login")
 
     checkpoint = wire(page)
@@ -356,6 +358,7 @@ def check_dedicated_slot(browser, args):
     deck, binder, _ = weapon_tab(stage)
     card(binder, identity).click()
     check_details(deck)
+    expect(deck.locator("#lobby-deck-combine-open")).to_be_visible(timeout=TIMEOUT)
     show(stage, "returned-after-login")
     checkpoint = wire(page)
     close_hall(stage, "deck", deck)

@@ -93,6 +93,20 @@ function weaponName(row) {
   return row.card?.name || String(row.cardId);
 }
 
+function weaponAddLimit(row) {
+  if (!row.combinedData) return 0;
+  const restriction = row.card?.restriction ?? row.combinedData.restriction;
+  return row.combinedData.level + (restriction ? 5 : 0);
+}
+
+async function readInnatePassives(ids, signal) {
+  const query = new URLSearchParams({ ids: ids.join(',') });
+  const response = await fetch(`/api/quest-passive-catalog?${query}`, { redirect: 'error', signal });
+  if (!response.ok) return [];
+  const { passives } = await response.json();
+  return Array.isArray(passives) ? passives : [];
+}
+
 function setIdentity(element, row, quantity = 1) {
   element.dataset.cardId = String(row.cardId);
   element.dataset.inventoryId = String(row.inventoryId);
@@ -563,6 +577,32 @@ export function mountLobbyDeckCombine(view, {
     return card;
   }
 
+  function resultPassives(parent, row) {
+    const innate = row.card?.passiveIds ?? [];
+    const slots = manifest.resultSlots;
+    for (const [index, standard] of slots.normal.entries()) {
+      const fixed = index < innate.length;
+      if (index >= innate.length + row.combinedData.passiveSlots) break;
+      const frame = draw(parent, fixed ? slots.unique : standard);
+      frame.dataset.combinePassiveSlot = String(index);
+      frame.dataset.passiveKind = fixed ? 'innate' : 'added';
+    }
+    const visible = innate.slice(0, slots.normal.length);
+    if (!visible.length) return;
+    void readInnatePassives(visible, signal).then(definitions => {
+      if (signal.aborted || !parent.isConnected) return;
+      for (const [index, id] of visible.entries()) {
+        const passive = definitions.find(definition => definition.id === id);
+        if (!passive) continue;
+        const y = 367 + index * 72;
+        label(parent, passive.name, 25, y, 390, 60, 'lobby-deck-combine-result-passive-name')
+          .dataset.combinePassiveId = String(id);
+        label(parent, '@', 344, y, 100, 60, 'lobby-deck-combine-result-passive-count');
+        label(parent, passive.caption.replace('|', '\n'), 16, y + 29, 530, 60, 'lobby-deck-combine-result-passive-caption');
+      }
+    }).catch(() => {});
+  }
+
   function comparison(before, after) {
     if (signal.aborted || state !== 'presentation') return;
     playBackClick();
@@ -575,7 +615,9 @@ export function mountLobbyDeckCombine(view, {
     const old = before.combinedData ?? emptyAttributes;
     const data = after.combinedData;
     label(popup, weaponName(after), 20, 60, 350, 70, 'lobby-deck-combine-result-name');
-    if (after.card?.restrictionLabel) label(popup, after.card.restrictionLabel, 350, 75, 200, 40, 'lobby-deck-combine-restriction');
+    if (after.card?.restrictionLabel) {
+      label(popup, `${after.card.restrictionLabel}專用武器`, 350, 75, 200, 40, 'lobby-deck-combine-restriction');
+    }
     draw(popup, manifest.card.icons[after.card?.image], 481, 225);
     function valueWithChange(value, was, x, y, className, diffX, diffY) {
       const displayed = label(popup, value, x, y, 100, 60, className);
@@ -587,19 +629,21 @@ export function mountLobbyDeckCombine(view, {
       return displayed;
     }
     valueWithChange(data.baseMax, old.baseMax, 75, 288, 'lobby-deck-combine-result-small');
+    const oldAddLimit = weaponAddLimit(before);
+    const newAddLimit = weaponAddLimit(after);
     const stats = ['near-attack', 'near-defence', 'far-attack', 'far-defence'];
     for (const [index, y] of [174, 230, 202, 258].entries()) {
       valueWithChange(data.base[index], old.base[index], 42, y, 'lobby-deck-combine-result-number', 75, y + 8)
         .dataset.resultStat = `${stats[index]}-base`;
       valueWithChange(data.add[index], old.add[index], 125, y + 8, 'lobby-deck-combine-result-small', 155, y + 8)
         .dataset.resultStat = `${stats[index]}-add`;
-      valueWithChange(data.level + (data.restriction ? 5 : 0), before.combinedData ? old.level + (old.restriction ? 5 : 0) : 0,
-        195, y + 8, 'lobby-deck-combine-result-small', 225, y + 8);
+      const limit = valueWithChange(newAddLimit, oldAddLimit, 195, y + 8, 'lobby-deck-combine-result-small', 225, y + 8);
+      limit.dataset.resultStat = `${stats[index]}-cap`;
+      limit.dataset.previousValue = String(oldAddLimit);
       label(popup, data.base[index] + data.add[index], 302, y, 100, 60, 'lobby-deck-combine-result-number')
         .dataset.resultStat = `${stats[index]}-total`;
     }
-    for (const frame of manifest.resultSlots.normal.slice(0, data.passiveSlots)) draw(popup, frame);
-    if (data.restriction) draw(popup, manifest.resultSlots.unique);
+    resultPassives(popup, after);
     const displayedLevel = label(popup, old.level, 60, 100, 100, 60, 'lobby-deck-combine-level');
     label(popup, '剩餘:', 325, 100, 100, 60, 'lobby-deck-combine-exp-caption');
     const nextAmount = exp => data.level === expThresholds.length ? '------' : String(expPosition(exp).next);

@@ -48,7 +48,8 @@ const weapons = [[1, 0, 0, 10, 5], [208, 0, 2, 10, 5], [5000, 1, 0, 1, 5], [5025
     id, weaponType, cardCost, materialUseCount, materialExp, restriction: '',
   }));
 weapons[0].materialAddParams = 0x01000000;
-weapons.push({ id: 10000, weaponType: 2, cardCost: 1, materialUseCount: 10, materialExp: 30, restriction: '1' });
+weapons.find(row => row.id === 5025).materialAddParams = 0;
+weapons.push({ id: 10000, weaponType: 2, cardCost: 1, materialUseCount: 10, materialExp: 30, restriction: '1', passiveIds: [41] });
 const grunwald = { inventoryId: 1947, id: 21, parentId: 3, kind: 0, slot: 0, deckCost: 8 };
 
 function authenticatedLobby(t, rows = initialRows, cost, actors = [grunwald]) {
@@ -337,6 +338,76 @@ const triumph = Object.freeze({ ...weapon(15306, 10000), combined: true, combine
   passivePasses: Object.freeze([]),
 }) });
 const evarist = { inventoryId: 1952, id: 3, parentId: 1, kind: 0, slot: 41, deckCost: 14 };
+const triumphCopper = weapon(15308, 5025);
+const triumphLevelUp = { baseInventoryId: triumph.inventoryId, materialInventoryIds: [triumphCopper.inventoryId] };
+// Original Lobby reply bodies for the dedicated Copper Fairy Relief fixture.
+const triumphCommand = '0010000b31353330362c3135333038';
+const triumphUpdate = '0042789c6360b03ec5c0a02ec000014c505a04c4363104928c2082d9a0c6008902620d46a84a06008fac03d6';
+const triumphSuccess = '000f010000271000003bca';
+
+test('only verified Binder Triumph Thorn Lv2/EXP10 and Copper Fairy Relief can level up together', async t => {
+  const master = weapons.find(row => row.id === 10000);
+  const copper = weapons.find(row => row.id === 5025);
+  assert.equal(canCombineLobbyWeaponPair(triumph, triumphCopper, master, copper), true);
+  const inSession = { ...triumph, combinedData: { ...triumph.combinedData, passiveIds: [41], restriction: '1' } };
+  assert.equal(canCombineLobbyWeaponPair(inSession, triumphCopper, master, copper), true);
+  assert.equal(canCombineLobbyWeaponPair({ ...triumph, deckIndex: 1 }, triumphCopper, master, copper), false);
+  assert.equal(canCombineLobbyWeaponPair(triumph, { ...triumphCopper, cardId: 5024 }, master, copper), false);
+  assert.equal(canCombineLobbyWeaponPair(triumph, triumphCopper, { ...master, passiveIds: [42] }, copper), false);
+  assert.equal(canCombineLobbyWeaponPair(triumph, triumphCopper, master, { ...copper, materialAddParams: 1 }), false);
+  assert.equal(canCombineLobbyWeaponPair({ ...triumph, combinedData: { ...triumph.combinedData, exp: 11 } },
+    triumphCopper, master, copper), false);
+  const { session, writes } = authenticatedLobby(t, Object.freeze([triumph, weapon(15308, 5025, 1)]), 22, [grunwald, evarist]);
+  await assert.rejects(session.combineLobbyWeapon(triumphLevelUp), { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, []);
+});
+
+test('original Triumph Thorn level-up retains its dedicated stats and opens one empty passive slot after SC15', async t => {
+  const rows = Object.freeze([triumph, triumphCopper]);
+  const { session, feed, writes } = authenticatedLobby(t, rows, 22, [grunwald, evarist]);
+  const originalRoster = session.initialData.deckChoices;
+  const published = [];
+  session.subscribeLobbyWeaponCards(snapshot => published.push(snapshot));
+  const pending = session.combineLobbyWeapon(triumphLevelUp);
+  await tick();
+  assert.deepEqual(writes, [triumphCommand]);
+  feed(triumphUpdate);
+  await tick();
+  assert.equal(session.getLobbyWeaponSynthesisState(), 'pending');
+  assert.equal(session.initialData.slotInventory, rows);
+  assert.equal(published.length, 1);
+  await assert.rejects(session.combineLobbyWeapon(triumphLevelUp), { kind: 'busy' });
+  feed(triumphSuccess);
+  const receipt = await pending;
+  const updated = { ...triumph, combinedData: { ...triumph.combinedData,
+    level: 3, exp: 40, passiveIds: [41], passiveSlots: 1, restriction: '1',
+  } };
+  assert.deepEqual(receipt, { weapon: updated, consumedInventoryIds: [triumphCopper.inventoryId] });
+  assert.deepEqual(session.initialData.slotInventory, [updated]);
+  assert.equal(session.initialData.deckChoices, originalRoster);
+  assert.equal(session.initialData.avatar.gems, 1000);
+  assert.equal(published.length, 2);
+  assert.equal(session.getLobbyWeaponSynthesisState(), 'idle');
+  await assert.rejects(session.combineLobbyWeapon(triumphLevelUp), { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, [triumphCommand]);
+});
+
+for (const [field, offset, value] of [['accumulated attack', 16, 1], ['innate passive', 29, 0x32],
+  ['character restriction', 34, 0x32], ['unlocked slot count', 57, 0]]) {
+  test(`dedicated level-up rejects a mismatched ${field} without removing Copper`, async t => {
+    const rows = Object.freeze([triumph, triumphCopper]);
+    const { session, writes, feed } = authenticatedLobby(t, rows, 22, [grunwald, evarist]);
+    const rejected = assert.rejects(session.combineLobbyWeapon(triumphLevelUp), { kind: 'lobby-weapon-synthesis-uncertain' });
+    await tick();
+    const invalid = inflateSync(Buffer.from(triumphUpdate.slice(4), 'hex'));
+    invalid.writeInt8(value, offset);
+    feed('0042' + deflateSync(invalid).toString('hex'), triumphSuccess);
+    await rejected;
+    assert.deepEqual(writes, [triumphCommand]);
+    assert.equal(session.getLobbyWeaponSynthesisState(), 'uncertain');
+    assert.equal(session.initialData.slotInventory, rows);
+  });
+}
 
 test('original Triumph Thorn keeps its physical identity and cost through equip and unequip', async t => {
   const { session, feed, writes } = authenticatedLobby(t, Object.freeze([triumph]), 22, [grunwald, evarist]);

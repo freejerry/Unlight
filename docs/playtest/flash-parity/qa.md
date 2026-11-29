@@ -895,6 +895,17 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case purchase
 
 直接拖向已佔用的武器槽，核對卡位與零寫入。先卸原武器再裝匕首，暫緩兩筆真 `SC68` 並確認畫面留在牌組。重新登入後反向操作，另一次登入核對最終卡位、實體 ID、帶負號的參數、總成本和合成入口。 [兩版實拍與存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-combined-weapon-slot/README.md)
 
+### 重跑凱旋之棘升級
+
+用 `lobby-halls-mutation-fixture.rb` 的 `weapon-synthesis-dedicated-levelup` 建立全新隔離帳號。卡冊包含原服預先合成的 Lv2／10 EXP 凱旋之棘 #10000，以及一張銅之妖精的浮雕 #5025。從牌組的武器卡冊進 `LEVELUP!`，將浮雕拖入第一材料格，提交後暫緩 `SC15`。核對原服兩段回覆、原實體與牌組、三行升級提示、固有技能和新增空槽，另登入一次讀回 Lv3／40 EXP。[驗收腳本](../../../tools/legacy-web/check_source_deck_weapon_combine.py) · [原版封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-levelup/stock-ruby/README.md>)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case dedicated-exp \
+  --port 4397 --database "$server_dir/data/game_dev2.db" \
+  --user thornlevelqa --password-file "$proof_dir/thornlevelqa-password" \
+  --screens "$proof_dir/dedicated-level-up"
+```
+
 ### 重跑牌組卡面 NEXT
 
 用 `episode-first` 與 `rare-first` 測例核對回覆前後的 `NEXT` 顏色、R1 五組材料及成長素材不繪製進度。另用 `next-matrix` 種子和 `--case next-matrix` 進入牌組，查看分放在兩副牌組的兩張 Lv2。兩副牌組的 Lv2 都顯示 `2/4`，卡冊仍為 `0/2`，普通 Lv5 保持無下一階進度。從大廳進出過程核對原服存檔及零交換。 [測試腳本](../../../tools/legacy-web/check_source_deck_growth_rare.py) · [原版與新版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)

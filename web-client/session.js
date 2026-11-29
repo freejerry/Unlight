@@ -146,6 +146,7 @@ const SYNTHESIS_RELIEF_ID = 5025;
 const SYNTHESIS_FORTIFIED_DAGGER_ID = 9005;
 const SYNTHESIS_INITIAL_RESULTS = new Set([9003, 9004, SYNTHESIS_FORTIFIED_DAGGER_ID]);
 const TRIUMPH_THORN_WEAPON_ID = 10000;
+const TRIUMPH_THORN_PASSIVES = [41];
 // AvatarItems.csv: kind ITEM_RESULT (5), item ID followed by its unique character condition.
 const LIBRARY_RESULT_PORTRAIT_CHARACTERS = new Map([[501, 1], [502, 10], [503, 41], [504, 48], [505, 46], [506, 3]]);
 const LOBBY_SHOP_COIN_CARDS = [10001, 10002, 10003, 10004, 10005, 10011];
@@ -1376,34 +1377,47 @@ export function deckSlotCardCost(row, definition) {
   return cost + [3, 6, 9].filter(threshold => total > threshold).length;
 }
 
+function hasNoAddedSynthesisPassives(data, innatePassives) {
+  return data.passiveSlots === 0 && Array.isArray(data.passivePasses) && data.passivePasses.length === 0
+    && (data.passiveIds === undefined || (Array.isArray(data.passiveIds) && sameValues(data.passiveIds, innatePassives)))
+    && Array.isArray(data.counts) && sameValues(data.counts, [0, 0])
+    && Array.isArray(data.maxCounts) && sameValues(data.maxCounts, [0, 0]);
+}
+
 function lobbyWeaponSynthesisRecipe(base, material) {
   if (base?.kind !== LOBBY_WEAPON_SLOT || material?.kind !== LOBBY_WEAPON_SLOT || base.inventoryId === material.inventoryId
       || base.deckIndex !== 0 || material.deckIndex !== 0 || material.combined !== false) return null;
   if (base.combined === false && base.cardId === SYNTHESIS_EL_KNIFE_ID && material.cardId === SYNTHESIS_MINERAL_ID) return 'initial';
   const data = base.combinedData;
+  if (base.combined === true && base.cardId === TRIUMPH_THORN_WEAPON_ID && material.cardId === SYNTHESIS_RELIEF_ID
+      && data?.level === 2 && data.exp === 10 && hasNoAddedSynthesisPassives(data, TRIUMPH_THORN_PASSIVES)
+      && Array.isArray(data.add) && data.add.length === 4 && Array.from(data.add).every(Number.isInteger)) return 'dedicated-relief';
   if (base.combined !== true || !SYNTHESIS_INITIAL_RESULTS.has(base.cardId) || !(data?.level < 20)) return null;
   if (material.cardId === SYNTHESIS_RELIEF_ID) return 'relief';
   if (base.cardId !== SYNTHESIS_FORTIFIED_DAGGER_ID || material.cardId !== SYNTHESIS_EL_KNIFE_ID
-      || data.level !== 1 || data.exp !== 5 || data.passiveSlots !== 0 || data.passivePasses?.length !== 0
-      || (data.passiveIds !== undefined && (!Array.isArray(data.passiveIds) || data.passiveIds.length !== 0))
-      || !Array.isArray(data.add) || !sameValues(data.add, [0, 0, 0, 0])
-      || !Array.isArray(data.counts) || !sameValues(data.counts, [0, 0])
-      || !Array.isArray(data.maxCounts) || !sameValues(data.maxCounts, [0, 0])) return null;
+      || data.level !== 1 || data.exp !== 5 || !hasNoAddedSynthesisPassives(data, [])
+      || !Array.isArray(data.add) || !sameValues(data.add, [0, 0, 0, 0])) return null;
   return 'ordinary';
 }
 
 export function canCombineLobbyWeaponPair(base, material, baseDefinition, materialDefinition) {
   const recipe = lobbyWeaponSynthesisRecipe(base, material);
-  if (!recipe || baseDefinition?.weaponType !== (recipe === 'initial' ? 0 : 2) || baseDefinition.restriction !== ''
+  const dedicated = recipe === 'dedicated-relief';
+  if (!recipe || baseDefinition?.weaponType !== (recipe === 'initial' ? 0 : 2) || baseDefinition.restriction !== (dedicated ? '1' : '')
       || !Number.isInteger(materialDefinition?.materialUseCount) || materialDefinition.materialUseCount < 1) return false;
+  if (dedicated || recipe === 'ordinary') {
+    const { base: baseValues, baseMax, addMax } = base.combinedData;
+    if (deckSlotCardCost(base, baseDefinition) === null || !Number.isInteger(baseMax) || !Number.isInteger(addMax)
+        || baseValues.reduce((sum, value) => sum + value, 0) > baseMax) return false;
+  }
   if (recipe === 'ordinary') {
     // The authored #1 recipe adds 1 or 2 near ATK. The old Lv1 cap clamps either roll to 1.
     return materialDefinition.weaponType === 0 && materialDefinition.restriction === '' && materialDefinition.materialExp === 5
-      && materialDefinition.materialAddParams === 0x01000000 && deckSlotCardCost(base, baseDefinition) !== null
-      && Number.isInteger(base.combinedData.baseMax) && Number.isInteger(base.combinedData.addMax)
-      && base.combinedData.base.reduce((sum, value) => sum + value, 0) <= base.combinedData.baseMax;
+      && materialDefinition.materialAddParams === 0x01000000;
   }
-  return materialDefinition.weaponType === 1 && materialDefinition.materialExp === (recipe === 'initial' ? 5 : 30);
+  if (materialDefinition.weaponType !== 1 || materialDefinition.materialExp !== (recipe === 'initial' ? 5 : 30)) return false;
+  return !dedicated || (materialDefinition.restriction === '' && materialDefinition.materialAddParams === 0
+    && Array.isArray(baseDefinition.passiveIds) && sameValues(baseDefinition.passiveIds, TRIUMPH_THORN_PASSIVES));
 }
 
 function matchesOrdinaryWeaponSynthesis(before, after) {
@@ -1411,6 +1425,14 @@ function matchesOrdinaryWeaponSynthesis(before, after) {
     && sameValues(after.add, [1, 0, 0, 0]) && after.addMax === before.addMax
     && after.passiveSlots === 0 && after.passiveIds.length === 0 && after.passivePasses.length === 0
     && sameValues(after.counts, before.counts) && sameValues(after.maxCounts, before.maxCounts);
+}
+
+function matchesDedicatedWeaponLevelUp(before, after) {
+  return after.level === 3 && after.passiveSlots === 1 && sameValues(after.passiveIds, TRIUMPH_THORN_PASSIVES)
+    && sameValues(after.base, before.base) && after.baseMax === before.baseMax
+    && sameValues(after.add, before.add) && after.addMax === before.addMax
+    && sameValues(after.counts, before.counts) && sameValues(after.maxCounts, before.maxCounts)
+    && sameValues(after.passivePasses, before.passivePasses);
 }
 
 export function removedDeckSlotCost(changes, definitions) {
@@ -6257,8 +6279,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           requestSignal.throwIfAborted();
           socket.assertOpen();
           if (protocolFault || !sameStock() || update.inventoryId !== baseInventoryId || update.cardId !== received.cardId
-              || update.combinedData.restriction !== '' || update.combinedData.exp !== (base.combinedData?.exp ?? 0) + materialDefinition.materialExp
-              || (recipe === 'ordinary' && !matchesOrdinaryWeaponSynthesis(base.combinedData, update.combinedData))) {
+              || update.combinedData.restriction !== baseDefinition.restriction
+              || update.combinedData.exp !== (base.combinedData?.exp ?? 0) + materialDefinition.materialExp
+              || (recipe === 'ordinary' && !matchesOrdinaryWeaponSynthesis(base.combinedData, update.combinedData))
+              || (recipe === 'dedicated-relief' && !matchesDedicatedWeaponLevelUp(base.combinedData, update.combinedData))) {
             throw new SessionError('protocol');
           }
           const weapon = Object.freeze({ ...base, ...update, combined: true });
