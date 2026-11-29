@@ -12,13 +12,15 @@ mode = ARGV.fetch(2, 'classic')
 active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
                    'equipped-character' => 1, 'equipped-sole' => 1, 'slot-browse' => 1, 'slot-edit' => 1,
                    'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'weapon-synthesis' => 1,
-                   'weapon-synthesis-equip' => 1, 'weapon-synthesis-dedicated' => 1 }.fetch(mode)
+                   'weapon-synthesis-equip' => 1, 'weapon-synthesis-dedicated' => 1,
+                   'weapon-synthesis-ordinary' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
 weapon_synthesis_equip = mode == 'weapon-synthesis-equip'
 weapon_synthesis = mode == 'weapon-synthesis' || weapon_synthesis_equip
 weapon_synthesis_dedicated = mode == 'weapon-synthesis-dedicated'
+weapon_synthesis_ordinary = mode == 'weapon-synthesis-ordinary'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
 slot_edit = mode == 'slot-edit'
 slot_browse = mode == 'slot-browse' || slot_edit
@@ -36,7 +38,7 @@ DB.transaction do
   avatar.init
   avatar.get_avatar_info_set
   binder_ids = [1, 22, 31, 1004]
-  binder_ids += [COIN_CARD_ID] * 10 + [COIN_CARD_ID + 3] if coin_trade
+  binder_ids += [COIN_CARD_ID] * 10 + [COIN_CARD_ID + 3] if coin_trade || weapon_synthesis_ordinary
   binder_ids << 3 if weapon_synthesis_dedicated
   binder_ids.each { |card_id| abort 'Original Binder grant failed' unless avatar.get_chara_card(card_id) }
   party_ids = [21]
@@ -53,12 +55,15 @@ DB.transaction do
     placements = [[SCT_WEAPON, 208, 0, 0]]
     placements << [SCT_EVENT, 1, 0, 0] if equipped
     placements += [[SCT_EVENT, 17, 1, 1], [SCT_WEAPON, 1, 2, 0], [SCT_EVENT, 9, 2, 0]] if equipped && !equipped_sole
-    placements.each do |kind, card_id, deck_position, card_position|
-      row = avatar.get_slot_card(kind, card_id, false)
-      abort 'Original equipment grant failed' unless row
-      error, placed = avatar.update_slot_card_deck(row.id, 1, kind, deck_position, card_position)
-      abort 'Original equipment placement failed' unless error.zero? && placed.id == row.id
-    end
+  elsif weapon_synthesis_ordinary
+    # Keep a distinct ordinary dagger equipped so the purchased copy is the only material in the Binder.
+    placements = [[SCT_WEAPON, 1, 0, 0]]
+  end
+  placements.each do |kind, card_id, deck_position, card_position|
+    row = avatar.get_slot_card(kind, card_id, weapon_synthesis_ordinary)
+    abort 'Original equipment grant failed' unless row
+    error, placed = avatar.update_slot_card_deck(row.id, 1, kind, deck_position, card_position)
+    abort 'Original equipment placement failed' unless error.zero? && placed.id == row.id
   end
   if slot_browse
     2.times do
@@ -96,6 +101,30 @@ DB.transaction do
       [weapon.combine_param1_str, weapon.combine_param2, weapon.combine_param3] == ['0', 536881152, 0] &&
       relief.chara_card_deck_id.zero? && relief.before_deck_id == binder.id &&
       deck.current_cost == 22 && deck.chara_card_slot_inventories.empty?
+  end
+  if weapon_synthesis_ordinary
+    base = avatar.get_slot_card(SCT_WEAPON, 1, false)
+    mineral = avatar.get_slot_card(SCT_WEAPON, 5000, false)
+    abort 'Unexpected original ordinary weapon recipe' unless base && mineral &&
+      base.card.weapon_type == 0 && base.card.restriction.empty? && base.card.material_exp == 5 &&
+      mineral.card.weapon_type == WEAPON_TYPE_MATERIAL && mineral.card.material_exp == 5
+    avatar.binder.refresh
+    Kernel.srand(3)
+    begin
+      result = avatar.combine([base.id.to_s, mineral.id.to_s])
+    ensure
+      Kernel.srand
+    end
+    base.refresh
+    mineral.refresh
+    binder = avatar.binder.refresh
+    weapon_ids = binder.chara_card_slot_inventories.select { |row| row.kind == SCT_WEAPON }.map(&:id)
+    packed = [base.level, base.exp, base.combine_param1_str, base.combine_param2, base.combine_param3]
+    unless result == [true, 9005, base.id] && weapon_ids == [base.id] &&
+           packed == [1, 5, '72058148088709120', 536881152, 0] &&
+           mineral.chara_card_deck_id.zero? && mineral.before_deck_id == binder.id
+      abort "Unexpected prepared source for ordinary weapon synthesis: #{[result, weapon_ids, packed, mineral.chara_card_deck_id, mineral.before_deck_id].inspect}"
+    end
   end
   if clothes_potion
     2.times { abort 'Original Witch potion grant failed' unless avatar.get_item(3) }
@@ -138,11 +167,11 @@ DB.transaction do
     abort 'Expected a two-card purchase at 100 Gems each' unless Shop.buy_article(0, SHOP_EVENT_CARD, 1, 1_000, avatar.coins, 2).first == 800
     abort 'Expected the 2,000 Gem card to exceed fixture funds' if Shop.buy_article(0, SHOP_EVENT_CARD, 3, 1_000, avatar.coins, 1).first
   end
-  if coin_trade
+  if coin_trade || weapon_synthesis_ordinary
     cost = [10, 0, 0, 1, 0, 0]
     coins = avatar.coins
     abort 'Unexpected physical coin stock' unless cost.each_index.map { |index| coins.fetch(index, []).size } == cost
-    abort 'Unexpected mixed-currency weapon offer' unless Shop.buy_article(0, SHOP_WEAPON_CARD, 1, starting_gems, coins) == [1_000, cost]
+    abort 'Unexpected mixed-currency weapon offer' unless Shop.buy_article(0, SHOP_WEAPON_CARD, 1, starting_gems, coins) == [starting_gems - 1_000, cost]
   end
   if equipped
     abort 'Unexpected original monster' unless CharaCard[1004].kind == 1

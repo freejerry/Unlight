@@ -266,8 +266,13 @@
 - 在牌組的武器分頁選卡冊中的妖魔短劍 #1。合成入口沿用原分頁位置，五格材料列、Reset、庫存數、右側預覽和兩段結果使用原始素材。原版把已裝備的武器留在卡冊中顯示灰色。放入不合的銅之妖精的浮雕時顯示「警告／此卡片與基底卡不合」。兩版都驗證了不合素材、Reset 與合成前 Back 維持庫存，並無合成請求。 [原版合成畫面](../../../app/client/src/view/CombinesView.as) · [兩版截圖與操作](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-weapon-combine/README.md)
 - 首合成以 #5000 異化礦材取得 Lv1／5 EXP。試玩用隔離種子讓兩版取得同一種強化匕首 #9005。正式合成的成品由原服決定。按兩次 OK 回到材料頁時，同一張實體卡會重新放入基底。再用 #5025 銅之妖精的浮雕增加 30 EXP，升到 Lv3 並開啟一格空的被動技能槽。結果包含累計經驗動畫、原版升級動畫與提示。 [原版數值與提示](../../../app/client/src/view/scene/edit/CombineResult.as#L705) · [升級並排](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-weapon-combine/level-up-comparison.png)
 - 兩版的兩筆 `CS16`、`SC66` 與 `SC15` 逐位元組相同。新版暫緩第一筆 `SC15` 時仍保留材料預覽，放行後才更新卡冊及播放音效。兩項材料各扣一張，Deck 1 裝備的 #208 保留。新版重新登入讀到相同的合成實體、等級及經驗。 [實體及封包比對](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-weapon-combine/comparison.json)
-- 目前可送出妖魔短劍與異化礦材，以及此合成系列的武器與銅之妖精的浮雕。其他配方及部分字形和取樣仍待驗收。 [重跑步驟](qa.md#重跑牌組武器合成)
-- 普通武器作材料的分支可從既有商店取得妖魔短劍 #1。原版配方允許用它提升 Lv1 強化匕首 #9005 的近攻加算。原版先依 Lv1 上限截取加算，再計算經驗及升級。此路徑列入後續實拍與存檔驗收。 [Flash 材料判定](../../../app/client/src/model/CombineEditDeck.as#L821) · [繁中配方](../../../app/server/data/csv/tcn/CombineCases.csv#L29) · [Ruby 加算](../../../app/server/src/model/chara_card_slot_inventory.rb#L856)
+- 妖魔短劍與異化礦材，以及此合成系列的武器與銅之妖精的浮雕，已用原版 Ruby 瀏覽器重測。 [重跑步驟](qa.md#重跑牌組武器合成)
+
+### 用商店武器作合成材料
+
+- 兩版從商店以 1,000 Gems、10 枚鐵幣與 1 枚金幣購買妖魔短劍 #1。合成材料欄只使用 `SC30` 確認的新實體 `15310`。已裝備的同款 `15306` 及成就發出的 Event33 保留原位。新版送購買前用原服 `CS19` 核對報價，兩版實際購買的 `CS21`、入庫與扣款內容一致。 [原版商店封包與存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-ordinary-weapon-material/stock-ruby/README.md)
+- Lv1／5 EXP 的強化匕首 #9005 使用一把普通妖魔短劍。原版先以 Lv1 上限結算，原始亂數即使取 +2 也只加 1，再計 5 EXP。兩版使用的 `CS16`、`SC66`、`SC15` 逐位元組一致。基底實體 `15308` 升到 Lv2／10 EXP，基礎近攻 +1 及遠防 −1 保留，近攻加算由 0 增至 1，結果欄近攻合計 2。新版暫緩真正 `SC15` 時保留材料欄和等待狀態，放行後才呈現結算。重新登入用 Data `SC6` 讀回同一武器和數值。 [Flash 材料判定](../../../app/client/src/model/CombineEditDeck.as#L821) · [繁中配方](../../../app/server/data/csv/tcn/CombineCases.csv#L29) · [Ruby 加算](../../../app/server/src/model/chara_card_slot_inventory.rb#L856) · [兩版實拍與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-ordinary-weapon-material/README.md)
+- 這次合成恰好到 EXP 10，原版顯示兩行升級提示，計數期間的金色 `LEVELUP` 特效維持隱藏。新版將提示文字依原版排在框內垂直中心，量測兩行及既有三行提示的文字範圍、固定面板與 OK 座標。其他普通武器、其他基底和多材料組合仍待驗。 [原版經驗更新](../../../app/client/src/view/scene/edit/CombineResultExp.as#L346) · [升級提示並排](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-ordinary-weapon-material/level-up-comparison.png)
 
 ### 合成武器裝卸
 

@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { deflateSync, inflateSync } from 'node:zlib';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
+import { canCombineLobbyWeaponPair } from '../../web-client/session.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
 
 const sessionSource = new URL('../../web-client/session.js', import.meta.url);
@@ -45,6 +47,7 @@ const weapons = [[1, 0, 0, 10, 5], [208, 0, 2, 10, 5], [5000, 1, 0, 1, 5], [5025
   .map(([id, weaponType, cardCost, materialUseCount, materialExp]) => ({
     id, weaponType, cardCost, materialUseCount, materialExp, restriction: '',
   }));
+weapons[0].materialAddParams = 0x01000000;
 weapons.push({ id: 10000, weaponType: 2, cardCost: 1, materialUseCount: 10, materialExp: 30, restriction: '1' });
 const grunwald = { inventoryId: 1947, id: 21, parentId: 3, kind: 0, slot: 0, deckCost: 8 };
 
@@ -193,6 +196,82 @@ test('a missing SC15 keeps Binder changes unconfirmed after timeout and ignores 
   await assert.rejects(session.combineLobbyWeapon(mineral), { kind: 'lobby-weapon-synthesis-uncertain' });
   assert.deepEqual(writes, [initialCommand]);
 });
+
+const { passiveIds: omittedFirstPassives, restriction: omittedFirstRestriction, ...initialPacked } = combinedData(1, 5, 0);
+const ordinaryBase = Object.freeze({ ...weapon(15308, 9005), combined: true, combinedData: Object.freeze(initialPacked) });
+const ordinaryEquipped = weapon(15306, 1, 1);
+const ordinaryMaterial = weapon(15310, 1);
+const firstWeaponReward = Object.freeze({ inventoryId: 15307, cardId: 33, kind: 2, deckIndex: 0, deckPosition: 0, cardPosition: 0 });
+const ordinaryPair = { baseInventoryId: ordinaryBase.inventoryId, materialInventoryIds: [ordinaryMaterial.inventoryId] };
+// Exact Lobby bodies from the stock Ruby purchase and synthesis of physical #15310.
+const ordinaryCommand = '0010000b31353330382c3135333130';
+const ordinaryShopGrant = '001e00003bce0000000000000001';
+const ordinaryFinal = '000f010000232d00003bcc';
+const ordinaryUpdate = '0042789c6360b03ec3c0a0accbc8c0f09f81818109488380080302301bd41820282620e682cb0100af320439';
+
+test('only the supported physical Binder pair can use the ordinary El Knife as material', async t => {
+  const baseMaster = weapons.find(row => row.id === 9005);
+  const knifeMaster = weapons.find(row => row.id === 1);
+  assert.equal(canCombineLobbyWeaponPair(ordinaryBase, ordinaryMaterial, baseMaster, knifeMaster), true);
+  assert.equal(canCombineLobbyWeaponPair(ordinaryBase, ordinaryEquipped, baseMaster, knifeMaster), false);
+  assert.equal(canCombineLobbyWeaponPair(ordinaryBase, ordinaryMaterial, baseMaster, { ...knifeMaster, materialAddParams: 0 }), false);
+  assert.equal(canCombineLobbyWeaponPair({ ...ordinaryBase, combinedData: { ...initialPacked, add: [1, 0, 0, 0] } },
+    ordinaryMaterial, baseMaster, knifeMaster), false);
+  const rows = Object.freeze([ordinaryBase, ordinaryEquipped]);
+  const { session, writes } = authenticatedLobby(t, rows);
+  await assert.rejects(session.combineLobbyWeapon(ordinaryPair), { kind: 'lobby-weapon-synthesis-unavailable' });
+  await assert.rejects(session.combineLobbyWeapon({ ...ordinaryPair, materialInventoryIds: [ordinaryEquipped.inventoryId] }),
+    { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, []);
+});
+
+test('ordinary weapon synthesis applies the original paired receipt to the same dagger and retires only the purchased material', async t => {
+  const { session, writes, feed } = authenticatedLobby(t, Object.freeze([firstWeaponReward, ordinaryBase, ordinaryEquipped]));
+  const initialRoster = session.initialData.deckChoices;
+  feed(ordinaryShopGrant, '001900000000');
+  const before = session.initialData.slotInventory;
+  assert.deepEqual(before, [firstWeaponReward, ordinaryBase, ordinaryEquipped, ordinaryMaterial]);
+  const updates = [];
+  session.subscribeLobbyWeaponCards(snapshot => updates.push(snapshot));
+  const pending = session.combineLobbyWeapon(ordinaryPair);
+  await tick();
+  assert.deepEqual(writes, [ordinaryCommand]);
+  feed(ordinaryUpdate);
+  await tick();
+  await assert.rejects(session.combineLobbyWeapon(ordinaryPair), { kind: 'busy' });
+  assert.equal(session.getLobbyWeaponSynthesisState(), 'pending');
+  assert.equal(session.initialData.slotInventory, before);
+  assert.equal(updates.length, 1);
+  feed(ordinaryFinal);
+  const receipt = await pending;
+  const improved = { ...ordinaryBase, combinedData: { ...combinedData(2, 10, 0), add: [1, 0, 0, 0] } };
+  assert.deepEqual(receipt, { weapon: improved, consumedInventoryIds: [ordinaryMaterial.inventoryId] });
+  assert.deepEqual(session.initialData.slotInventory, [firstWeaponReward, improved, ordinaryEquipped]);
+  assert.equal(session.initialData.slotInventory[0], firstWeaponReward);
+  assert.equal(session.initialData.slotInventory[2], ordinaryEquipped);
+  assert.equal(session.initialData.deckChoices, initialRoster);
+  assert.equal(session.initialData.avatar.gems, 0);
+  assert.equal(updates.length, 2);
+  feed(ordinaryShopGrant); // Repeated inventory receipt cannot revive the consumed copy.
+  assert.deepEqual(session.initialData.slotInventory, [firstWeaponReward, improved, ordinaryEquipped]);
+  assert.equal(updates.length, 2);
+});
+
+for (const [field, offset, value] of [['base vector', 8, 2], ['old-level clamp', 16, 2]]) {
+  test(`ordinary weapon synthesis rejects a changed ${field}`, async t => {
+    const rows = Object.freeze([ordinaryBase, ordinaryEquipped, ordinaryMaterial]);
+    const { session, writes, feed } = authenticatedLobby(t, rows);
+    const rejected = assert.rejects(session.combineLobbyWeapon(ordinaryPair), { kind: 'lobby-weapon-synthesis-uncertain' });
+    await tick();
+    const invalid = inflateSync(Buffer.from(ordinaryUpdate.slice(4), 'hex'));
+    invalid.writeInt8(value, offset);
+    feed('0042' + deflateSync(invalid).toString('hex'), ordinaryFinal);
+    await rejected;
+    assert.deepEqual(writes, [ordinaryCommand]);
+    assert.equal(session.initialData.slotInventory, rows);
+    assert.equal(session.getLobbyWeaponSynthesisState(), 'uncertain');
+  });
+}
 
 // Existing combined weapon from the original Data SC6 packed `3|35|16777345|0|536881152|268435456`.
 const { passiveIds: omittedIds, restriction: omittedRestriction, ...packed } = combinedData(3, 35, 1);

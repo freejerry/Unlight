@@ -10,8 +10,10 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
+from check_source_deck_combined_weapon_slot import observe_profile, physical_row
 from check_source_deck_growth import observe_chain_audio
-from check_source_hall_mutations import await_held_reply, close_hall, deliver_reply, hold_reply, open_hall, stage_box
+from check_source_hall_mutations import (added_slot_cards, await_held_reply, close_hall, deliver_reply, hold_reply,
+                                         observe_mutations, open_hall, packet, snapshot, stage_box, track_sends, wire, wire_since)
 from check_source_library import track_library_session_key
 from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixture, player, query, wait_logout
 
@@ -58,6 +60,16 @@ def observe_synthesis(page):
 
     page.on("websocket", observe)
     return trace
+
+
+def check_level_up_notice(stage, alert, message):
+    expect(alert.locator("#login-alert-title")).to_have_text("Level Up!!", timeout=TIMEOUT)
+    text = alert.locator("#login-alert-message")
+    expect(text).to_have_text(message)
+    assert stage_box(stage, alert) == [303, 265, 174, 150]
+    _, top, _, height = stage_box(stage, text)
+    assert abs(top + height / 2 - 344) < 0.1, (top, height)
+    assert stage_box(stage, alert.locator("#login-alert-ok")) == [358, 383, 64, 22]
 
 
 def check_weapons(browser, args):
@@ -210,10 +222,8 @@ def check_weapons(browser, args):
         expect(result).to_be_visible(timeout=TIMEOUT)
         if index == 2:
             expect(alert).to_have_attribute("data-kind", "lobby-deck-combine-notice", timeout=TIMEOUT)
-            expect(alert.locator("#login-alert-title")).to_have_text("Level Up!!")
-            expect(alert.locator("#login-alert-message")).to_have_text(
+            check_level_up_notice(stage, alert,
                 "武器Lv提昇了2！\n合成參數的最大值提昇了2！\n追加被動技能數提昇了1！")
-            assert stage_box(stage, alert) == [303, 265, 174, 150]
             expect(result.locator('img[src*="synthesis-level-up.png"]')).to_be_visible(timeout=TIMEOUT)
             shot("2-level-up")
             alert.locator("#login-alert-ok").click()
@@ -259,6 +269,184 @@ def check_weapons(browser, args):
         (args.screens / "native-weapon-combine-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 
 
+def check_purchased_weapon_material(browser, args):
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    avatar_id = profile[0]
+    assert flags == 0 and profile[3:7] == (1000, 0, 5, 5)
+    origin = f"http://127.0.0.1:{args.port}"
+    password = args.password_file.read_text().rstrip("\r\n")
+
+    def stored():
+        return snapshot(args, avatar_id, player_id)
+
+    before = stored()
+    (base,) = [row for row in before["slots"] if row[3] == 9005]
+    (protected,) = [row for row in before["slots"] if row[3] == 1]
+    assert len([row for row in before["slots"] if row[2] == 0]) == 2 and base == ("Binder", base[1], 0, 9005, 0, 0)
+    assert protected == ("Deck 1", protected[1], 0, 1, 0, 0)
+    base_id = base[1]
+    coins = [row for row in before["cards"] if row[0] == "Binder" and row[2] in (10001, 10004)]
+    assert [row[2] for row in coins] == [10001] * 10 + [10004]
+    expected_coin_ids = [row[1] for coin_id in (10001, 10004) for row in reversed(coins) if row[2] == coin_id]
+
+    def sign_in(*, track_mutations=False):
+        page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
+        observe_profile(page, origin)
+        if track_mutations:
+            observe_mutations(page, origin)
+            observe_chain_audio(page)
+        trace = observe_synthesis(page) if track_mutations else None
+        stage, peers, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True)
+        if trace is not None:
+            track_sends(page)
+            track_library_session_key(args.database, player_id, trace)
+        assert len(peers) == 4 and all(not peer.is_closed() for peer in peers)
+        music(page, "lobby", "ulbgm02.mp3")
+        return page, stage, peers, errors, trace, page.evaluate("window.qaCombinedSlotProfile")
+
+    page, stage, peers, errors, trace, initial_profile = sign_in(track_mutations=True)
+    starting_weapon = physical_row(initial_profile, base_id)["combinedData"]
+    assert starting_weapon["level"] == 1 and starting_weapon["exp"] == 5
+    assert starting_weapon["base"] == [1, 0, 0, -1] and starting_weapon["add"] == [0] * 4
+    starting_protected = physical_row(initial_profile, protected[1])
+    frame = stage.bounding_box()
+    assert frame and (frame["width"], frame["height"]) == (780, 680)
+
+    def shot(label):
+        page.mouse.move(frame["x"] + 547, frame["y"] + 653)
+        capture(stage, args.screens, f"native-weapon-material-{label}.png", animations="allow")
+
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    shop.locator("#lobby-shop-tab-cards").click()
+    shop.locator("#lobby-shop-subtab-1").click()
+    shop.locator("#lobby-shop-product-3-1").click()
+    shop.locator("#lobby-shop-purchase").click()
+    offer = shop.locator("#lobby-shop-buy-confirm")
+    expect(offer.locator("#lobby-shop-buy-name")).to_have_text("妖魔短劍")
+    expect(offer.locator("#lobby-shop-buy-gems-before")).to_have_text("1000")
+    expect(offer.locator("#lobby-shop-buy-gems-after")).to_have_text("0")
+    for index, amount in ((0, 10), (3, 1)):
+        expect(offer.locator(f"#lobby-shop-buy-coins-before-{index}")).to_have_text(str(amount))
+        expect(offer.locator(f"#lobby-shop-buy-coins-after-{index}")).to_have_text("0")
+    shot("shop-quote")
+    purchase_checkpoint = wire(page)
+    offer.locator("#lobby-shop-buy-yes").click()
+    expect(shop).to_have_attribute("data-purchase-state", "idle", timeout=TIMEOUT)
+    expect(shop.locator("#lobby-shop-before-gems")).to_have_text("0")
+    bought = stored()
+    (purchased,) = added_slot_cards(before, bought, 0, 1, 1)
+    material_id = purchased[1]
+    assert set(bought["slots"]) == {*before["slots"], purchased}
+    assert bought == dict(before, slots=bought["slots"],
+                          cards=[row for row in before["cards"] if row not in coins], currency=[(0, 1)]), bought
+    coin_csv = ",".join(map(str, expected_coin_ids)).encode("ascii")
+    purchase = wire_since(page, purchase_checkpoint)
+    assert purchase == {
+        "sent": [packet(19, "i", 0), packet(21, "iiii", 0, 1, 1, 1)],
+        "replies": [[32, None], packet(30, "iii", material_id, 0, 1),
+                    packet(29, f"I{len(coin_csv)}s", len(coin_csv), coin_csv), packet(25, "i", 0)],
+    }, purchase
+    shot("purchased")
+    close_hall(stage, "shop", shop)
+
+    def open_weapons():
+        deck = open_hall(stage, "deck", "#lobby-deck-view")
+        expect(deck).to_have_attribute("data-slot-browse", "ready", timeout=TIMEOUT)
+        deck.locator("#lobby-deck-tab-weapon").click()
+        expect(deck).to_have_attribute("data-category", "weapon")
+        return deck
+
+    deck = open_weapons()
+    deck.locator(f'#lobby-deck-binder [data-slot-inventory-id="{base_id}"]').click()
+    deck.locator("#lobby-deck-combine-open").click()
+    scene = deck.locator("#lobby-deck-combine")
+    base_slot = scene.locator('[data-combine-slot="0"]')
+    material_slot = scene.locator('[data-combine-slot="1"]')
+    tile = scene.locator(f'#lobby-deck-combine-binder button[data-card-id="1"][data-inventory-id="{material_id}"]')
+    submit = scene.locator("#lobby-deck-combine-submit")
+    back = deck.locator("#lobby-deck-back")
+    expect(base_slot).to_have_attribute("data-inventory-id", str(base_id), timeout=TIMEOUT)
+    expect(tile).to_have_attribute("data-free-copies", "1")
+    box = tile.bounding_box()
+    assert box
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(frame["x"] + 165, frame["y"] + 593, steps=10)
+    page.mouse.up()
+    expect(material_slot).to_have_attribute("data-inventory-id", str(material_id))
+    expect(submit).to_be_enabled()
+    expect(scene.locator("#lobby-deck-combine-quantity-1-increase")).to_have_count(0)
+    assert not trace["sent"] and not trace["replies"] and stored() == bought
+    shot("selected-purchased-sword")
+
+    hold_reply(page, 16, 15, 11)
+    submit.click()
+    await_held_reply(page, timeout=TIMEOUT)
+    presentation = scene.locator("#lobby-deck-combine-presentation")
+    comparison = scene.locator("#lobby-deck-combine-result")
+    try:
+        expect(presentation).to_be_hidden()
+        expect(comparison).to_be_hidden()
+        expect(back).to_be_disabled()
+        expect(material_slot).to_have_attribute("data-inventory-id", str(material_id))
+        assert page.evaluate("window.qaGrowthChain.requested") == 0
+        shot("sc15-held")
+    finally:
+        deliver_reply(page)
+    expect(presentation).to_be_visible(timeout=TIMEOUT)
+    assert len(trace["sent"]) == 1 and trace["sent"][0]["physicalIds"] == [base_id, material_id]
+    assert [reply["command"] for reply in trace["replies"]] == [66, 15], trace["replies"]
+    raw, confirmed = trace["replies"]
+    assert (confirmed["success"], confirmed["cardId"], confirmed["inventoryId"]) == (1, 9005, base_id)
+    assert struct.unpack_from(">ii", bytes.fromhex(raw["uncompressedHex"])) == (base_id, 9005)
+    created = presentation.locator("#lobby-deck-combine-created-weapon")
+    expect(created).to_have_attribute("data-exp", "10")
+    expect(created).to_have_attribute("data-level", "2")
+    page.wait_for_function("window.qaGrowthChain.playing === 1", timeout=TIMEOUT)
+    shot("presentation")
+    presentation.locator("#lobby-deck-combine-presentation-ok").click()
+    alert = stage.locator('#login-alert[data-kind="lobby-deck-combine-notice"]')
+    check_level_up_notice(stage, alert, "武器Lv提昇了1！\n合成參數的最大值提昇了1！")
+    expect(comparison.locator('img[src*="synthesis-level-up.png"]')).to_have_count(0)
+    shot("level-up")
+    alert.locator("#login-alert-ok").click()
+    expect(comparison).to_have_attribute("data-exp-state", "complete")
+    for name, value in (("near-attack-base", "1"), ("near-attack-add", "1"), ("near-attack-total", "2")):
+        expect(comparison.locator(f'[data-result-stat="{name}"]')).to_have_text(value)
+    expect(comparison.locator("#lobby-deck-combine-result-weapon")).to_have_attribute("data-inventory-id", str(base_id))
+    shot("comparison")
+    comparison.locator("#lobby-deck-combine-result-ok").click()
+    expect(material_slot).not_to_have_attribute("data-inventory-id", str(material_id))
+    expect(base_slot).to_have_attribute("data-exp", "10")
+    after = stored()
+    assert after == dict(bought, slots=before["slots"]), after
+    back.click()
+    expect(scene).to_have_count(0)
+    close_hall(stage, "deck", deck)
+    assert all(not peer.is_closed() for peer in peers) and not errors, errors
+    page.reload(wait_until="domcontentloaded")
+    wait_logout(page, args.database, player_id)
+    page.close()
+
+    page, stage, _, errors, _, restored = sign_in()
+    combined = physical_row(restored, base_id)
+    assert (combined["cardId"], combined["deckIndex"]) == (9005, 0)
+    assert combined["combinedData"] == dict(starting_weapon, add=[1, 0, 0, 0], exp=10, level=2)
+    assert physical_row(restored, protected[1]) == starting_protected
+    assert material_id not in [row["inventoryId"] for row in restored["slots"]]
+    deck = open_weapons()
+    expect(deck.locator(f'#lobby-deck-binder [data-slot-inventory-id="{base_id}"] .lobby-deck-combine-face-level')).to_have_text("2", timeout=TIMEOUT)
+    shot("relogin")
+    close_hall(stage, "deck", deck)
+    assert stored() == after and not errors, errors
+    if args.screens:
+        proof = {"stage": [780, 680], "shop": purchase, "synthesis": {"sent": trace["sent"], "replies": trace["replies"]},
+                 "physicalIds": {"base": base_id, "purchased": material_id, "protected": protected[1]},
+                 "before": before, "after": after, "profiles": [initial_profile, restored]}
+        (args.screens / "native-weapon-material-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -266,6 +454,7 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
+    parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon"), default="mineral-and-exp")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -274,10 +463,13 @@ def main():
             "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--renderer-process-limit=1",
         ])
         try:
-            check_weapons(browser, args)
+            if args.case == "purchased-weapon":
+                check_purchased_weapon_material(browser, args)
+            else:
+                check_weapons(browser, args)
         finally:
             browser.close()
-    print("Original Ruby Deck weapon synthesis verified through level 3 and re-login")
+    print(f"Original Ruby Deck weapon synthesis verified ({args.case})")
 
 
 if __name__ == "__main__":
