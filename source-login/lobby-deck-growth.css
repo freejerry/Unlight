@@ -1,0 +1,73 @@
+#lobby-deck-growth, #lobby-deck-growth-result, .lobby-deck-growth-plane {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 760px;
+  height: 680px;
+}
+
+#lobby-deck-growth { z-index: 2; }
+#lobby-deck-growth-result { z-index: 6; }
+.lobby-deck-growth-plane { pointer-events: none; }
+#lobby-deck-view[data-growth-open="true"] #lobby-deck-binder,
+#lobby-deck-view[data-growth-open="true"] #lobby-deck-controls > :not(#lobby-deck-back) {
+  visibility: hidden;
+}
+
+.lobby-deck-growth-card, .lobby-deck-growth-target {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.lobby-deck-growth-target { cursor: pointer; pointer-events: auto; }
+.lobby-deck-growth-target:focus-visible { outline: 1px solid #e9dbc0; }
+.lobby-deck-growth-card-content, .lobby-deck-growth-face {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 168px;
+  height: 240px;
+  transform-origin: left top;
+  pointer-events: none;
+}
+
+.lobby-deck-growth-target-focus { visibility: hidden; }
+.lobby-deck-growth-target [data-skin="over"] { visibility: hidden; }
+.lobby-deck-growth-target:is(:hover, :focus-visible) [data-skin="up"] { visibility: hidden; }
+.lobby-deck-growth-target:is(:hover, :focus-visible) [data-skin="over"] { visibility: visible; }
+.lobby-deck-growth-target[aria-pressed="true"] .lobby-deck-growth-target-focus { visibility: visible; }
+.lobby-deck-growth-button > [data-skin="down"] { visibility: hidden; }
+.lobby-deck-growth-button:active:not(:disabled):has([data-skin="down"]) > [data-skin="over"] { visibility: hidden; }
+.lobby-deck-growth-button:active:not(:disabled) > [data-skin="down"] { visibility: visible; }
+
+.lobby-deck-growth-required, .lobby-deck-growth-owned {
+  position: absolute;
+  pointer-events: none;
+  letter-spacing: 2px;
+}
+
+.lobby-deck-growth-required {
+  color: #fff;
+  font: 48px/50px 'Bradley Gratis', serif;
+  text-align: center;
+  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 3px #000, 0 0 3px #000;
+}
+
+#lobby-deck-growth-quantity { line-height: 52px; }
+.lobby-deck-growth-required[data-enough="false"] { color: #f00; }
+.lobby-deck-growth-owned {
+  padding: 2px;
+  color: #fff;
+  font: 10px/1.2 Palatino, 'Unlight Deck Ming', serif;
+  text-align: right;
+  text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 2px #000;
+}
+
+#lobby-deck-growth-status {
+  position: absolute;
+  top: 300px;
+  left: 38px;
+  margin: 0;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+}

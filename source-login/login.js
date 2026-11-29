@@ -514,6 +514,9 @@ async function openLobbyScene(session, name) {
           showScopedAlert('lobby-deck-slot-rejected', '警告', deckSlotWarnings[code], focus, signal, 'lobby-message');
         }
       },
+      onDeckGrowthRejected(focus, scope) {
+        showScopedAlert('lobby-deck-growth-rejected', '合成結果', '合成失敗', focus, scope ?? signal, 'lobby-message');
+      },
       onPurchaseSuccess({ message, focus }) {
         showScopedAlert('lobby-shop-purchase-success', '訊息', message, focus, signal, 'lobby-message');
       },

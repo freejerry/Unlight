@@ -76,6 +76,7 @@ SOURCE_LOBBY_SOUND_EFFECTS = {
     "public/sound/se/ulse20_a.mp3": "e604e4173ee3bbf408382b7c4b1fb91e231373480ade385884756a49edd6dfcf",
     "public/sound/se/ulse21.mp3": "70092a6b1861ec7fe3bec7bf13f516855185f7aa3b3adc754c8b9a10c22511cb",
     "public/sound/se/ulse22.mp3": "0a5aae30818ce9068889d9f3ee690cf5bbbc87ba41a8a8eb70020b7b2f17ee76",
+    "public/sound/se/ulse24.mp3": "1fa3092f5f13dfba23f6964cf0f51b6228242657321e2d01d3330a37756481c4",
 }
 SOURCE_QUEST_BATTLE_SOUND_EFFECTS = {
     "public/sound/se/ulse05_a.mp3": "5d23fbf62de6232d6c8d6f5402ae05b17c9a8545bb230416880bffc45230c97f",
@@ -410,6 +411,33 @@ def native_character_passives():
     return passives
 
 
+def native_deck_growth(cards, master_cards):
+    requirements = {}
+    destinations = {}
+    with (SERVER_CSV / "ja/CharaCardRequirements.csv").open(encoding="utf-8-sig", newline="") as source:
+        # GrowthTree's up and down lists preserve the imported requirement order.
+        for row in DictReader(source):
+            target, material, count = map(int, (row["chara_card_id"], row["require_chara_card_id"], row["require_num"]))
+            requirements.setdefault(target, []).append({"cardId": material, "count": count})
+            destinations.setdefault(material, []).append(target)
+
+    for row in master_cards:
+        card_id = int(row["id"])
+        card = cards.get(card_id)
+        if not card or card["kind"] != CHARACTER_CARD_KIND or card["level"] != 1 or not 1 <= card["rarity"] <= 5:
+            continue
+        next_id = int(row["next_id"] or 0)
+        next_card = cards.get(next_id)
+        if not (next_card and next_card["kind"] == CHARACTER_CARD_KIND and next_card["level"] == 2
+                and 1 <= next_card["rarity"] <= 5 and next_card["characterId"] == card["characterId"]
+                and requirements.get(next_id) == [{"cardId": card_id, "count": 2}]):
+            continue
+        card["growth"] = {"upgrades": [
+            {"cardId": target, "requirements": requirements[target], "standardLevelUp": target == next_id}
+            for target in dict.fromkeys(destinations[card_id]) if target in cards
+        ]}
+
+
 def native_deck_character_card_catalog():
     with (SERVER_CSV / "ja/Charactors.csv").open(encoding="utf-8-sig", newline="") as source:
         characters = {int(row["id"]): row for row in DictReader(source)}
@@ -478,6 +506,8 @@ def native_deck_character_card_catalog():
             if len(matches) == 1:
                 card["ownCardLevel1Id"] = matches[0]
         cards[card_id] = card
+    with suppress(OSError):
+        native_deck_growth(cards, master_cards)
     return cards
 
 
@@ -847,6 +877,7 @@ def create_app(
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
                 "lobby-darkroom.js", "lobby-darkroom.css", "lobby-deck.js", "lobby-deck.css", "lobby-deck-slot-card.js",
+                "lobby-deck-growth.js", "lobby-deck-growth.css",
                 "lobby-shop.js", "lobby-shop.css", "lobby-library.js", "lobby-library.css",
                 "lobby-library-story.js", "lobby-library-story.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
@@ -921,7 +952,7 @@ def create_app(
                     app.router.add_get(f"/source-login/lobby-item-art/{artifact.name}", serve_file(artifact, headers))
             for directory in (
                 "lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art", "lobby-library-art",
-                "lobby-story-art",
+                "lobby-story-art", "lobby-deck-growth-art",
             ):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
                     if artifact.suffix in (".png", ".jpg", ".woff", ".json"):

@@ -7,6 +7,7 @@ import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountAvatarLayer } from './avatar-layer.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadDeckSlotArt, renderDeckSlotCard, styleDeckEventSlot } from './lobby-deck-slot-card.js';
+import { createDeckGrowthButton, loadDeckGrowthArt, mountLobbyDeckGrowth } from './lobby-deck-growth.js';
 
 const art = new URL('./lobby-deck-art/', import.meta.url);
 const deckCase = new URL('./quest-art/quest-deck-case.png', import.meta.url);
@@ -302,7 +303,7 @@ const sortChoices = [
 ];
 const slotSortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']];
 
-export function mountLobbyDeck(host, { session, signal: route, onBack, onMonsterFirst, onDeckSlotRejected } = {}) {
+export function mountLobbyDeck(host, { session, signal: route, onBack, onMonsterFirst, onDeckSlotRejected, onDeckGrowthRejected } = {}) {
   const scope = new AbortController();
   const { signal } = scope;
   const view = element(host, 'section', null, 'view');
@@ -335,6 +336,8 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   let leaving = false;
   let writing = false;
   let saveDrafts;
+  let growth;
+  let syncGrowthEntry = () => {};
   let drag;
   let suppressedClick;
   let partyAnimation;
@@ -345,8 +348,9 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
   const over = { ...up, url: new URL('./option-art/back-over.png', import.meta.url).href };
   const back = control(controls, 'back', '返回大廳', { up, over });
   const editBlocked = () => view.dataset.editState === 'uncertain'
-    || ['moving', 'pending-verification', 'uncertain'].includes(session?.deckEditState);
-  const busy = () => leaving || writing || Boolean(drag);
+    || ['moving', 'pending-verification', 'uncertain'].includes(session?.deckEditState)
+    || ['pending', 'uncertain'].includes(session?.getLobbyDeckGrowthState?.());
+  const busy = () => leaving || writing || Boolean(drag || growth);
   function editNotice(state, message = '') {
     view.dataset.editState = state;
     status.textContent = message;
@@ -358,8 +362,12 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     onBack();
   }
   listen(back, 'click', () => {
+    if (growth) {
+      growth.close();
+      return;
+    }
     if (!onBack || busy() || signal.aborted || view.dataset.editState === 'uncertain') return;
-    if (projection?.drafts.length) void saveDrafts();
+    if (projection?.drafts.length) void saveDrafts(true);
     else leave();
   });
 
@@ -376,6 +384,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
 
   function selectCard(row, play = true) {
     selection = row;
+    syncGrowthEntry();
     if (row && play) playQuestBattleEffect('deck-card', signal);
     preview.replaceChildren();
     if (row?.slotKey) slotFace(preview, row);
@@ -405,7 +414,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     };
     for (const [field, value] of Object.entries(info)) find(`card-${field}`).textContent = String(value ?? '');
     for (const button of view.querySelectorAll('button[data-inventory-id]')) {
-      button.setAttribute('aria-pressed', String(Boolean(row?.inventoryId === Number(button.dataset.inventoryId))));
+      button.setAttribute('aria-pressed', String(Boolean(row?.inventoryId && row.inventoryId === Number(button.dataset.inventoryId))));
     }
   }
 
@@ -974,7 +983,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     }
 
     // Flash applies card moves locally and writes pending changes from DeckEditor.finalize().
-    saveDrafts = async () => {
+    saveDrafts = async (leaveAfter = false) => {
       // Append-only drafts can follow CharaCardInventory's deck order. Mixed drafts keep ownership dependencies.
       let remaining = projection.drafts.slice();
       if (remaining.every(draft => draft.kind === 'append')) remaining.sort((first, second) => first.deckIndex - second.deckIndex);
@@ -1067,9 +1076,11 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
         return;
       } finally {
         writing = false;
-        if (!signal.aborted) back.disabled = ['confirmed', 'uncertain'].includes(view.dataset.editState);
+        if (!signal.aborted) back.disabled = view.dataset.editState === 'uncertain'
+          || (leaveAfter && view.dataset.editState === 'confirmed');
       }
-      leave();
+      if (leaveAfter) leave();
+      return true;
     };
 
     function turnDeck(delta) {
@@ -1131,6 +1142,57 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     paintSortOptions();
     paintDeck();
     paintBinder();
+    if (session?.levelUpLobbyDeckCard) {
+      void loadDeckGrowthArt(signal).then(growthArt => {
+        if (signal.aborted) return;
+        const entry = createDeckGrowthButton(controls, 'open', '成長', growthArt.buttons.entry);
+        syncGrowthEntry = () => {
+          entry.hidden = slotKinds.has(category) || !selection?.card?.growth?.upgrades?.length;
+        };
+        syncGrowthEntry();
+        listen(entry, 'click', async () => {
+          const source = selection;
+          if (busy() || editBlocked() || entry.hidden || signal.aborted) return;
+          // DataArea saves existing DeckEditor intentions before it opens Requirements.
+          if (projection.drafts.length && !await saveDrafts()) return;
+          if (signal.aborted) return;
+          playBackClick();
+          view.dataset.growthOpen = 'true';
+          binder.inert = party.inert = true;
+          back.setAttribute('aria-label', '返回編輯牌組');
+          back.focus({ preventScroll: true });
+          growth = mountLobbyDeckGrowth(view, {
+            source, session, manifest: growthArt, signal, paintCard: cardFace,
+            loadCards: async (ids, scope) => {
+              const missing = ids.filter(id => !catalog.has(id));
+              const loaded = await readCatalog(missing.map(cardId => ({ cardId })), scope);
+              return new Map(ids.map(id => [id, catalog.get(id) ?? loaded.get(id)]));
+            },
+            fallbackFocus: back,
+            onBackLock: locked => { back.disabled = locked; },
+            onRejected: onDeckGrowthRejected,
+            onVerified(cards) {
+              for (const [id, card] of cards) if (card) catalog.set(id, card);
+              const update = projectLobbyDeckInventory(session.initialData);
+              if (update) renderProjection(update);
+            },
+            onClose() {
+              growth = null;
+              delete view.dataset.growthOpen;
+              binder.inert = party.inert = false;
+              back.disabled = false;
+              back.setAttribute('aria-label', '返回大廳');
+              const row = groups.find(group => group.cardId === source.cardId);
+              // Flash retains the selected master while any one owned copy survives.
+              const activeCopy = decks[deckIndex]?.cards.find(card => card.inventoryId === source.inventoryId);
+              selectCard(activeCopy && row ? { ...row, ...activeCopy } : row, false);
+              const focus = entry.hidden ? binder.querySelector('button:not(:disabled)') ?? back : entry;
+              focus.focus({ preventScroll: true });
+            },
+          });
+        });
+      }).catch(() => {});
+    }
     void slotResources.definitions.then(definitions => {
       if (!definitions || signal.aborted) return;
       slotCatalog = definitions;

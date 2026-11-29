@@ -99,7 +99,7 @@
 
 | 場景 | 已驗收 | 待接通與校正 | 畫面 |
 | --- | --- | --- | --- |
-| 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的換位、末張角色連同裝備退回、依原站位清空混編牌組、怪物首位警告，以及普通武器與事件卡的瀏覽、裝卸和重開。牌組草稿在 Back 儲存。 | 同卡反覆移動後的批次存檔順序、其他裝備類型的換位和裝卸、成長及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [裝卸對照](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md) · [末張退回與混編清空](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-clear-shop-premium/deck/README.md) |
+| 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的換位、末張角色連同裝備退回、依原站位清空混編牌組、怪物首位警告，以及普通武器與事件卡的瀏覽、裝卸和重開。牌組草稿在 Back 儲存。已驗一次普通 Lv1→Lv2、材料不足與返回。 | 同卡反覆移動後的批次存檔順序、其他裝備類型的換位和裝卸、更高階成長、批次升級及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [裝卸對照](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md) · [末張退回與混編清空](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-clear-shop-premium/deck/README.md) · [Lv1→Lv2](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth/README.md) |
 | 商店 | 已驗五個常設分類的 102 件商品資料，以及依 EX 幣庫存顯示的 Premium 四分頁與 227 件商品。一般道具、卡片、身體、衣裝、配件及 Premium 五種商品的代表交易都有瀏覽器證據。右側紀錄、好友、道具與用藥訊息已接通。 | 付費商店及側欄其他社交狀態。 | [衣裝購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-clothes-purchase-full-ap/README.md) · [商店側欄](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) · [Premium 五類交易](/workspace/shared/unlight-web-port/flash-parity/lobby-library-premium/premium/README.md) |
 | 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。道具、紀錄、好友、AP 倒數及滿值提示已接通。 | 購票，以及暗房內各種好友關係或成就獎勵的狀態。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [紀錄、好友對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) · [暗房 AP](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) |
 
@@ -243,9 +243,15 @@
 
 - `source-login` 已接 Auth／Lobby／Data／GlobalChat、原版玫瑰轉場、創角／指引、大廳角色與 AP／免費對戰。設定與任務接入固定舞台實際遊戲流程。任務沿原世界地圖到兩戰、寶箱及首區解鎖。其餘大廳入口依原始圖與 hover 保留，逐項接通及驗收。[登入路由](../../../source-login/login.js#L119) · [大廳入口](../../../source-login/lobby.js#L38) · [任務驗收](quest-pve.md)
 - 第一項建議接通 `btn_h → 選項設定 → Back`。保留同一登入、原始進退場與 Back 後焦點。以 `SoundPanel` 的 0–100、預設50 先提供現有 BGM／SE 真實音量，對應同源本機設定與拒絕寫入時的預設。實測 click／alert／大廳 BGM 音量、0 靜音、鍵盤與刷新及 Back。同一首大廳音樂在進出設定保持既有播放位置。VOICE、工具提示及箭頭的各消費端驗通再顯示控制。若同輪要求完整入口協議，先獨立驗原版 Lobby AvatarUpdateCheck 回覆。不以設定切場假造同步。 [OptionView.as](../../../app/client/src/view/OptionView.as#L149) · [SoundPanel.as](../../../app/client/src/view/image/option/SoundPanel.as#L53) · [Option.as](../../../app/client/src/model/Option.as#L32) · [目前原生音源](../../../source-login/bgm.js#L1)
-## 待移植的牌組成長與合成
+## 牌組成長與合成
 
 | 畫面 | 原版構成與操作 | 驗收 |
 | --- | --- | --- |
 | 成長需求樹 | `DeckEditView.requirements` 移除原卡冊，把退場按鈕交給 `RequirementsView`。載入目前卡、可成長目標、鎖定材料與數量。背景 0.5／1.7 秒進場，卡面 0.2／1.7 秒進場及退場。選取和離開播普通點擊聲，兌換成功播鏈條聲。 [入口](../../../app/client/src/view/DeckEditView.as#L391) · [畫面時序](../../../app/client/src/view/RequirementsView.as#L290) · [數量及兌換](../../../app/client/src/view/RequirementsView.as#L544) | 逐項核對材料不足、數量上下限、選卡、確定或取消、伺服器確認及返回原卡冊選擇。 |
 | 武器合成 | `DeckEditView.combines` 以選定庫存 ID 進 `CombinesView`，切換退場按鈕並暫停卡冊分頁。背景 0.5／1.7 秒，左清單、材料與結果區 0.8／1.7 秒淡入，退場 0.2／1.7 秒。確認後顯示實際合成結果，成功使用鏈條聲，返回使用原點擊聲。 [入口](../../../app/client/src/view/DeckEditView.as#L445) · [構成與事件](../../../app/client/src/view/CombinesView.as#L195) · [伺服器結果](../../../app/client/src/view/CombinesView.as#L377) | 核對各材料位命中、有效組合、拒絕、重複提交、獎勵與庫存、取消及卡冊返回。 |
+
+### 普通角色卡 Lv1 升 Lv2
+
+- 原版成長樹沿用 `CharaCardRequirements` 的派生順序。艾伯李斯特 Lv1 對應 `#2`、`#6`、`#5001` 三個目標。普通 Lv2 需要兩張只存於卡冊的 Lv1 實體卡，牌組中同編號的卡保留。原版普通成長直接確認。EX 分解走它自己的確認框。 [成長樹來源](../../../app/server/src/model/chara_card_requirement.rb#L42) · [Flash 材料判斷](../../../app/client/src/view/RequirementsView.as#L559)
+- 隔離原服實測 `CS15(2,1)` 建立一張新的 Lv2，回 `SC14` 的新實體 ID 與耗用 ID 必須對應同一角色庫存。Ruby 另有成就通知。第二次在材料不足時送原指令，回傳明確失敗，牌組、Gem、AP 和其他道具維持原值。 [Ruby 交換實作](../../../app/server/src/model/avatar.rb#L449) · [原版封包與資料](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth/stock-ruby-proof.json)
+- 兩版都從正式大廳進入牌組，驗證返回不送寫入、選取普通 Lv2、暫緩原服成功回覆及放行後的結果。等待期間收起材料欄。新版只套用確定的卡冊異動，播放原版鏈條 `ulse24.mp3` 並在同次登入返回牌組。成長高亮以原始 24 FPS 循環，Episode 預覽依其原始五格時間軸顯示最後一格。 [畫面與封包對照](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth/README.md) · [重跑步驟](qa.md#重跑牌組普通升級)

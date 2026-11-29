@@ -103,7 +103,9 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0 } =
     const group = card.kind === 8 ? 'reborn' : card.kind === 13 ? 'episode' : 'normal';
     const level = Math.min(card.level, 5);
     const tail = card.id % 10;
-    const overlayNumber = [0, 8, 11].includes(card.kind) ? level + (tail === 0 || tail > 5 ? 6 : 0) : level + 11;
+    const requestedOverlay = [0, 8, 11].includes(card.kind) ? level + (tail === 0 || tail > 5 ? 6 : 0) : level + 11;
+    // Flash clamps the Episode overlay's requested frame to the end of its five-frame timeline.
+    const overlayNumber = group === 'episode' ? Math.min(requestedOverlay, 5) : requestedOverlay;
     const colors = String(card.slot).split('').filter(color => color !== '0').sort();
     const localArt = index.illustrations?.[card.id];
     const illustration = localArt

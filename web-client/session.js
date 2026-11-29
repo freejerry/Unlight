@@ -83,6 +83,8 @@ const LOBBY_MOVE_DECK_CARD_REQUEST = 5;
 const LOBBY_MOVE_DECK_SLOT_REQUEST = 6;
 const LOBBY_MOVE_DECK_CARD_FAILED_REPLY = 10;
 const LOBBY_MOVE_DECK_SLOT_FAILED_REPLY = 11;
+const LOBBY_DECK_GROWTH_REQUEST = 15;
+const LOBBY_DECK_GROWTH_REPLY = 14;
 const LOBBY_ERROR_REPLY = 34;
 const LOBBY_MOVE_DECK_CARD_FINISH_REPLY = 67;
 const LOBBY_MOVE_DECK_SLOT_FINISH_REPLY = 68;
@@ -281,6 +283,9 @@ const messages = {
   'deck-slot-unavailable': '目前無法裝上或卸下這張卡。',
   'deck-edit-rejected': '伺服器未接受這次移牌。',
   'deck-edit-uncertain': '未能確認移牌結果，請重新登入查看。',
+  'deck-growth-unavailable': '目前無法升級這張卡片。',
+  'deck-growth-rejected': '合成失敗。',
+  'deck-growth-uncertain': '尚未確認升級結果，請重新登入查看。',
   'deck-select-unavailable': '目前無法切換牌組。',
   'deck-select-uncertain': '未能確認選中的牌組，請重新登入查看。',
   'search-uncertain': '尚未確認搜尋結果，請重新登入後再搜尋。',
@@ -645,8 +650,8 @@ function readLobbyShopOffer(reply, articleKind, articleId) {
   return offer;
 }
 
-function readLobbyCoinConsumption(reply) {
-  const csv = reply.string(128 * 1024, true);
+function readLobbyInventoryIds(reply, byteLimit) {
+  const csv = reply.string(byteLimit, true);
   reply.done();
   if (csv === '') return [];
   const fields = csv.split(',');
@@ -656,6 +661,17 @@ function readLobbyCoinConsumption(reply) {
   const inventoryIds = fields.map(Number);
   if (new Set(inventoryIds).size !== inventoryIds.length) throw new SessionError('protocol');
   return inventoryIds;
+}
+
+function readLobbyDeckGrowthReply(reply, targetCardId, requiredCopies) {
+  const success = reply.byte();
+  const target = reply.int();
+  const inventoryId = reply.int();
+  const consumedInventoryIds = readLobbyInventoryIds(reply, 21); // Two signed i32 IDs written as positive decimal CSV.
+  if (target !== targetCardId || (success !== 0 && success !== 1)
+      || (success === 1 && (inventoryId < 1 || consumedInventoryIds.length !== requiredCopies))
+      || (success === 0 && (inventoryId !== 0 || consumedInventoryIds.length !== 0))) throw new SessionError('protocol');
+  return { success: success === 1, inventoryId, consumedInventoryIds };
 }
 
 function readLobbyLotResult(reply) {
@@ -674,7 +690,7 @@ function observeLobbyAvatar(reply, publish) {
   if (reply.command === LOBBY_COIN_CONSUMED_REPLY) {
     let inventoryIds;
     try {
-      inventoryIds = readLobbyCoinConsumption(reply);
+      inventoryIds = readLobbyInventoryIds(reply, 128 * 1024);
     } catch {
       // A malformed coin reply must never confirm a waiting purchase.
     }
@@ -4468,6 +4484,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let lobbyAchievementFenceUncertain = false;
   let profileRequest;
   let deckEditState;
+  let deckGrowthState = 'idle';
   let deckSelectionUncertain = false;
   let closing;
   let questRequest;
@@ -4490,7 +4507,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let lobbyItemUse;
   let lobbyCommerce;
   let lobbyCommerceUncertain = false;
-  const consumedLobbyCoins = new Set();
+  const consumedLobbyCharacters = new Set();
   initialData.slotInventory ??= null;
   const lobbySlots = new Map((initialData.slotInventory ?? []).map(row => [row.inventoryId, row]));
   const lobbySlotSubscriptions = new Map([[LOBBY_WEAPON_SLOT, new Set()], [LOBBY_EVENT_SLOT, new Set()]]);
@@ -5088,7 +5105,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   function hasCharacterInventory(inventoryId) {
     const { deckCollection, deckChoices, selectedDeck } = initialData;
-    return confirmedQuestAwards.has(inventoryId) || consumedLobbyCoins.has(inventoryId)
+    return confirmedQuestAwards.has(inventoryId) || consumedLobbyCharacters.has(inventoryId)
       || deckCollection?.binder.some(card => card.inventoryId === inventoryId)
       || deckCollection?.deck.cards.some(card => card.inventoryId === inventoryId)
       || selectedDeck?.cards.some(card => card.inventoryId === inventoryId)
@@ -5249,7 +5266,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     if (ids.size) return null;
     initialData.deckCollection = Object.freeze({ ...deckCollection, binder: Object.freeze(binder) });
-    for (const inventoryId of inventoryIds) consumedLobbyCoins.add(inventoryId);
+    for (const inventoryId of inventoryIds) consumedLobbyCharacters.add(inventoryId);
     publishAvatar();
     return counts;
   }
@@ -5758,7 +5775,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       friendSearchRows = [];
       removedAvatarItems.clear();
       uncertainLobbyItemUses.clear();
-      consumedLobbyCoins.clear();
+      consumedLobbyCharacters.clear();
       replaceAvatarItems(null);
       replaceAvatarParts(null);
       replaceLobbySlotInventory(null);
@@ -5811,12 +5828,84 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   function editableDeck(index = 1, verify = false) {
     if (!initialData?.avatar || !questData || questScene || adventure || questRequest || questReturn || profileRequest
+        || deckGrowthState === 'uncertain'
         || searchUncertain || questStartUncertain || questData.rows.some((row) => row.status === QUEST_IN_PROGRESS)) return null;
     if (verify && (!lobby.verified || lobbyStartupPending || !initialData.deckCollection)) return null;
     const deck = verify ? initialData.deckChoices?.find(deck => deck.index === index) : initialData.deckCollection?.deck;
     if (!deck || deck.index !== index || deck.status !== 0 || deck.cards.length > CHARACTER_DECK_SIZE
         || deck.cards.some((card, index) => card.position !== index)) return null;
     return deck;
+  }
+
+  async function levelUpLobbyDeckCard({ sourceCardId, targetCardId } = {}, { signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (deckGrowthState === 'uncertain') throw new SessionError('deck-growth-uncertain');
+    if (deckGrowthState === 'pending' || profileRequest || questRequest || questReturn || questScene || adventure) {
+      throw new SessionError('busy');
+    }
+    const avatar = initialData?.avatar;
+    if (!avatar || !initialData.deckCollection || !initialData.deckChoices || !lobby.verified || lobbyStartupPending || deckEditState
+        || !validQuestCardId(sourceCardId) || !validQuestCardId(targetCardId) || sourceCardId === targetCardId) {
+      throw new SessionError('deck-growth-unavailable');
+    }
+    auth.assertOpen();
+    deckGrowthState = 'pending';
+    let dispatched = false;
+    try {
+      // Closing the view after dispatch leaves the authenticated session responsible for the result.
+      return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
+        if (signal?.aborted) throw new SessionError('cancelled');
+        const rules = await readDeckCharacterCatalog(new Set([sourceCardId, targetCardId]),
+          signal ? AbortSignal.any([signal, requestSignal]) : requestSignal);
+        if (signal?.aborted) throw new SessionError('cancelled');
+        requestSignal.throwIfAborted();
+        const source = rules?.get(sourceCardId);
+        const target = rules?.get(targetCardId);
+        const upgrades = source?.growth?.upgrades;
+        const recipe = Array.isArray(upgrades) && upgrades.find(upgrade => upgrade?.cardId === targetCardId);
+        const requirement = recipe?.requirements?.[0];
+        if (recipe?.standardLevelUp !== true || !Array.isArray(recipe.requirements) || recipe.requirements.length !== 1
+            || requirement?.cardId !== sourceCardId || requirement.count !== 2
+            || source.kind !== 0 || source.level !== 1 || target?.kind !== 0 || target.level !== 2
+            || !validQuestCardId(source.characterId) || source.characterId !== target.characterId
+            || [source, target].some(card => !Number.isInteger(card.rarity) || card.rarity < 1 || card.rarity > 5)) {
+          throw new SessionError('deck-growth-unavailable');
+        }
+        const count = requirement.count;
+        const binder = initialData?.deckCollection?.binder;
+        const materials = new Map(binder?.filter(row => row.cardId === sourceCardId).map(row => [row.inventoryId, row]));
+        if (initialData?.avatar !== avatar || materials.size < count) throw new SessionError('deck-growth-unavailable');
+        const reply = await socket.ask(LOBBY_DECK_GROWTH_REQUEST, [targetCardId, sourceCardId], [LOBBY_DECK_GROWTH_REPLY], {
+          signal: requestSignal, allowOther: true, onSend() { dispatched = true; },
+        });
+        requestSignal.throwIfAborted();
+        const receipt = readLobbyDeckGrowthReply(reply, targetCardId, count);
+        if (!receipt.success) {
+          dispatched = false;
+          throw new SessionError('deck-growth-rejected');
+        }
+        const collection = initialData?.deckCollection;
+        const currentBinder = collection?.binder;
+        const stillOwned = new Set(currentBinder);
+        const lost = new Set(receipt.consumedInventoryIds);
+        if (initialData?.avatar !== avatar || !collection || hasCharacterInventory(receipt.inventoryId)
+            || !receipt.consumedInventoryIds.every(id => stillOwned.has(materials.get(id)))) throw new SessionError('protocol');
+        const card = Object.freeze({ inventoryId: receipt.inventoryId, cardId: targetCardId });
+        initialData.deckCollection = Object.freeze({
+          ...collection, binder: Object.freeze([...currentBinder.filter(row => !lost.has(row.inventoryId)), card]),
+        });
+        for (const id of lost) consumedLobbyCharacters.add(id);
+        deckGrowthState = 'idle';
+        publishAvatar();
+        return Object.freeze({ sourceCardId, targetCardId, inventoryId: receipt.inventoryId,
+          consumedInventoryIds: Object.freeze(receipt.consumedInventoryIds) });
+      });
+    } catch (error) {
+      deckGrowthState = dispatched ? 'uncertain' : 'idle';
+      if (dispatched) throw new SessionError('deck-growth-uncertain');
+      if (signal?.aborted) throw new SessionError('cancelled');
+      throw error;
+    }
   }
 
   function reconcileDeckAppend(ticket, catalog) {
@@ -7170,8 +7259,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     },
     get deckEditState() {
       if (!initialData) return 'unavailable';
+      if (deckGrowthState === 'uncertain') return 'uncertain';
       return deckEditState ?? (editableDeck()?.cards.length < CHARACTER_DECK_SIZE ? 'available' : 'unavailable');
     },
+    getLobbyDeckGrowthState: () => deckGrowthState,
+    levelUpLobbyDeckCard,
     async addDeckCard(inventoryId, { signal, deckIndex = 1, position, verify = false } = {}) {
       if (signal?.aborted) throw new SessionError('cancelled');
       if (!initialData) throw new SessionError('network');

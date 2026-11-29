@@ -810,6 +810,18 @@ python3 -B tools/legacy-web/check_source_library.py --port 4390 --user librarybr
 
 在隔離 Ruby 先建立測試帳號，再用 `library-portrait-fixture.rb` 加入已完成教學的角色、艾伯李斯特 `#501` 和古魯瓦爾多 `#506` 肖像券，最愛設為古魯瓦爾多。以 `check_source_library.py --case result` 從正式大廳進入圖書館，核對無券、有券、暫緩真 Pong、返回、重新登入和恢復 A。瀏覽器測例比對原服存檔及同一次登入的其他角色資料。 [測試資料](../../../tools/legacy-server/library-portrait-fixture.rb) · [瀏覽器檢查](../../../tools/legacy-web/check_source_library.py) · [兩版畫面及封包](/workspace/shared/unlight-web-port/flash-parity/lobby-library-result/README.md)
 
+### 重跑牌組普通升級
+
+隔離 Ruby 帳號以 `lobby-deck-growth-fixture.rb` 加入兩張位於卡冊的艾伯李斯特 Lv1，另留一張同編號卡於第一副牌組。從正式大廳進牌組，先開成長樹並返回，再選普通 Lv2。暫緩原服 `SC14` 核對等待畫面，放行後核對消耗、取得、結果動畫及返回。再次選同一角色可查看卡冊材料已不足。 [測試資料](../../../tools/legacy-server/lobby-deck-growth-fixture.rb) · [瀏覽器檢查](../../../tools/legacy-web/check_source_deck_growth.py) · [原服封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth/stock-ruby-proof.json)
+
+```bash
+UNLIGHT_LEGACY_STAGE="$server_dir" ruby "$repo/tools/legacy-server/lobby-deck-growth-fixture.rb" \
+  "$repo/tools/legacy-server/isolated_server.rb" deckgrowthqa
+python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deckgrowthqa \
+  --database "$server_dir/data/game_dev2.db" --password-file "$proof_dir/deck-password" \
+  --screens "$proof_dir/deck-growth-native"
+```
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)
