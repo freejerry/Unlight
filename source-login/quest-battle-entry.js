@@ -1098,7 +1098,8 @@ const standPosition = {
 function drawStand(parent, stands, side, id, distance, opening, distanceArt) {
   const pose = stands?.[id];
   const foe = side === 'opponent';
-  const part = opening ? pose?.opening : pose?.stand;
+  // Opening.as strips the result suffix from the opponent, even though the live stand uses it.
+  const part = opening ? (foe && pose?.resultKey ? pose.baseOpening : pose?.opening) : pose?.stand;
   if (!part) return;
   const xs = (foe ? distanceArt?.foeX : distanceArt?.playerX) ?? standPosition[side];
   const [x, y] = opening ? part.origin : [xs[distance - 1], distanceArt?.y ?? 416];
@@ -1115,6 +1116,7 @@ function drawStand(parent, stands, side, id, distance, opening, distanceArt) {
   const image = standNode(part);
   image.dataset.cardId = String(id);
   image.dataset.standSourceCardId = String(pose.sourceCardId ?? id);
+  if (pose.resultKey && !(opening && foe)) image.dataset.standSourceKey = pose.resultKey;
   image.classList.add('quest-battle-stand');
   return { image, part, foe };
 }
@@ -2664,6 +2666,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     showTable('blank');
     duelResult = mountQuestDuelResult(battle, {
       outcome: duel, receipt, playerCardId: actors.player.cardId, signal, canReturn, onSound: onBattleSound, reward: latest.reward, loadCards, onAlert,
+      openingPortrait: stands?.[actors.player.cardId]?.opening,
       onReturn: () => !signal.aborted && isCurrent() && latest.outcome?.canReturn === true && returnToMap?.(),
       runRewardAction(action, rewardRound, inventoryId) {
         if (signal.aborted || !isCurrent()) return false;
@@ -3083,7 +3086,8 @@ async function renderBattleHud(battle, sourceAvatar, {
 }
 
 export async function mountQuestBattleEntry(view, board, {
-  encounter, landSlot, layers, assets, signal, scene, loadCards, isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap,
+  encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, isCurrent, onEncounter, onBattleFinish,
+  onBattleSound, onAlert, returnToMap,
 }) {
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
   const { transition: timing } = assets;
@@ -3124,7 +3128,7 @@ export async function mountQuestBattleEntry(view, board, {
   const definitionsTask = loadCards(cards, { retryMissing: true, signal });
   const [definitions, stands, passiveArt] = await Promise.all([
     definitionsTask,
-    definitionsTask.then(definitions => battleStands(signal, definitions)),
+    definitionsTask.then(definitions => battleStands(signal, definitions, resultPortraits)),
     battlePassiveBar(signal),
     prepareQuestBattleStage([...openingLayers.values()]),
   ]);

@@ -16,22 +16,30 @@ function loadManifest() {
   return manifest;
 }
 
-export async function battleStands(signal, definitions) {
+export async function battleStands(signal, definitions, resultPortraits) {
   if (signal?.aborted) return null;
   try {
-    const { stands, provenance } = await loadManifest();
+    const { stands, resultStands, provenance } = await loadManifest();
     if (signal?.aborted) return null;
-    if (!definitions) return stands;
+    const resolved = { ...stands, ...resultStands };
+    if (!definitions) return resolved;
     const bySource = new Map();
     for (const [id, pose] of Object.entries(stands)) {
       const source = provenance?.[pose.stand.file]?.source;
       if (source && !bySource.has(source)) bySource.set(source, { ...pose, sourceCardId: Number(id) });
     }
-    const resolved = { ...stands };
     for (const [id, card] of definitions) {
       // StandCharaImage loads the stand image name, shared by levels of the same character.
       const pose = bySource.get(`public/image/standchara/${card.standImage}.swf`);
       if (pose) resolved[id] = pose;
+      // Only Episode cards look up the parent's ticket. Reborn characters retain their own ID.
+      const characterId = card.kind === 13 ? card.parentId : card.characterId;
+      const resultKey = `${card.standImage}_res0`;
+      const result = resultPortraits?.[characterId] === 1 && resultStands?.[resultKey];
+      if (result) {
+        const base = resolved[id];
+        resolved[id] = { ...result, resultKey, sourceCardId: base?.sourceCardId, baseOpening: base?.opening };
+      }
     }
     return resolved;
   } catch {

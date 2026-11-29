@@ -264,11 +264,13 @@
           0.0
         ]
       ],
-      "file": "/source-login/battle-card-art/stand-21-opening.png",
-      "x": -94.0,
-      "y": 214.0,
-      "width": 315.0,
-      "height": 442.0,
+      "bitmapId": 1,
+      "sha256": "3d8c5b163b9c177be75aaf933b76e17a56b38f70402ec3a8f4503a1c47b4c096",
+      "file": "favorite-stands/grunwald.png",
+      "x": -93.45,
+      "y": 188.1,
+      "width": 378.95,
+      "height": 467.9,
       "result": {
         "source": "public/image/standchara/standchara03_res0.swf",
         "sourceSha256": "5b4bbc0ee5e02e05f8462d7664359bc8b523cd7bd1f6e9f15092bbb4056fb02d",

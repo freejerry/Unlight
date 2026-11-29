@@ -159,6 +159,9 @@
 
 目前涵蓋有來源立繪的落日大蝙蝠首戰。右下人物底座、雙方切入肖像和計時警示已接入。回合數字顏色、卡面經驗條、聊天操作、其他對手與非空開場對白仍待驗。Flash 和瀏覽器的文字光柵化也有細微差異。並排保留兩次實跑各自的亂數牌序與取樣時點。[舞台與 HUD 來源](../../../source-login/quest-art/sources.json) · [立繪與牌面來源](../../../source-login/battle-card-art/index.json)
 
+- 已選 B 的肖像券依目前角色卡載入原版 `_res0`，涵蓋我方角色開場、戰場小立繪、攻擊大立繪與勝負畫面。原版敵方開場去除 `_res0`，技能特寫則沿用原有臉圖。故事卡沿用原始父角色的肖像券。復活角色使用自己的角色 ID。六對一般與替換來源記錄在戰鬥素材清單。 [原版卡片選圖](../../../app/client/src/model/CharaCard.as#L393) · [敵方開場](../../../app/client/src/view/scene/game/Opening.as#L320) · [原版戰果](../../../app/client/src/view/scene/game/QuestResultScene.as#L77) · [選圖及回退測試](../../../tools/legacy-web/check_battle_result_art.mjs)
+- 新版以隔離的原版 Ruby 實跑圖書館切換艾伯李斯特肖像券 `#501`，在同次登入完成落日大蝙蝠。開場、戰場及勝利畫面都解碼實際替換素材。Ruby 的通關紀錄保留同一卡片及首格勝利，肖像券留在原實體列。 [戰鬥開場](/workspace/shared/unlight-web-port/flash-parity/lobby-library-result/quest-native/01-q1-opening-portrait.png) · [戰場](/workspace/shared/unlight-web-port/flash-parity/lobby-library-result/quest-native/02-q1-live-portrait.png) · [勝利畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-library-result/quest-native/03-q1-result-portrait.png)
+
 ### 首回合移動操作與結果
 
 | 操作與狀態 | Flash 與 Ruby 規格 |

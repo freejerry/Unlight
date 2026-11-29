@@ -61,6 +61,16 @@ function button(parent, id, name, skin, signal, onClick) {
   return node;
 }
 
+function offsetButton(skin, x, y) {
+  const [hitX, hitY, width, height] = skin.hit;
+  const layout = { hit: [x + hitX, y + hitY, width, height] };
+  for (const state of ['up', 'over', 'down']) {
+    const layer = skin[state];
+    layout[state] = { ...layer, x: x + layer.x, y: y + layer.y };
+  }
+  return layout;
+}
+
 async function readJSON(url, signal) {
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
   if (!response.ok) throw new Error('Library data unavailable.');
@@ -258,6 +268,8 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
     let owned = ownedCardIds(session.initialData);
     let favoriteCharaId = session.initialData.avatar?.favoriteCharaId;
     let favoritePending = false;
+    let resultPortraits = session.readLibraryResultPortraits();
+    let resultPortraitPending = false;
     let groups = ownedMarks(catalog.cards, owned);
     let stories = storyHeadings(catalog, owned);
     const grids = { character: catalog.characters, reborn: catalog.reborn, monster: catalog.monsters };
@@ -310,6 +322,14 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
       }
     }
 
+    function syncResultPortraitControls() {
+      const state = resultPortraitPending ? 'pending' : session.getLibraryResultPortraitState();
+      view.dataset.resultPortraitState = state;
+      for (const control of list.querySelectorAll('button[data-result-portrait]')) {
+        control.setAttribute('aria-disabled', String(state !== 'idle'));
+      }
+    }
+
     async function changeFavorite(characterId) {
       if (lifetime.aborted || view.inert || favoritePending || session.getLibraryFavoriteState() !== 'idle'
           || characterId === favoriteCharaId) return;
@@ -326,6 +346,23 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
       }
     }
 
+    async function changeResultPortrait(characterId) {
+      const imageNo = session.readLibraryResultPortraits()?.[characterId];
+      if (lifetime.aborted || view.inert || resultPortraitPending || session.getLibraryResultPortraitState() !== 'idle'
+          || (imageNo !== 0 && imageNo !== 1)) return;
+      resultPortraitPending = true;
+      syncResultPortraitControls();
+      try {
+        // Wait for the ordered server response before repainting this portrait.
+        await session.setLibraryResultPortrait(characterId, 1 - imageNo, { signal: lifetime });
+      } catch {
+        // Failed or uncertain writes leave the authenticated portrait state visible.
+      } finally {
+        resultPortraitPending = false;
+        if (!lifetime.aborted) syncResultPortraitControls();
+      }
+    }
+
     function paintFavorite(group, name, card, y) {
       const x = 512;
       const skin = buttons.favorite;
@@ -337,16 +374,21 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
         return;
       }
 
-      const [hitX, hitY, width, height] = skin.hit;
-      const layout = { hit: [x + hitX, y + hitY, width, height] };
-      for (const state of ['up', 'over', 'down']) {
-        const layer = skin[state];
-        layout[state] = { ...layer, x: x + layer.x, y: y + layer.y };
-      }
-      const favorite = button(group, `favorite-${card.characterId}`, `設為最愛角色 ${name}`, layout, lifetime,
+      const favorite = button(group, `favorite-${card.characterId}`, `設為最愛角色 ${name}`, offsetButton(skin, x, y), lifetime,
         () => void changeFavorite(card.characterId));
       favorite.dataset.favorite = 'false';
       favorite.dataset.focusCard = `lobby-library-mark-${card.id}`;
+    }
+
+    function paintResultPortrait(group, name, card, imageNo, y) {
+      const state = imageNo === 0 ? 'a' : 'b';
+      const layout = offsetButton(buttons.result[state], 192, y);
+      const control = button(group, `result-${card.characterId}`, `切換 ${name} 的戰果立繪`, layout, lifetime,
+        () => void changeResultPortrait(card.characterId));
+      control.dataset.resultPortrait = state;
+      control.dataset.resultCharacterId = String(card.characterId);
+      control.dataset.focusCard = `lobby-library-mark-${card.id}`;
+      control.setAttribute('aria-pressed', String(imageNo === 1));
     }
 
     function paintRows(rows, start) {
@@ -362,6 +404,10 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
         const first = ownedRow?.first;
         if (favoriteCharaId != null && (first?.kind === 0 || first?.kind === 8)) {
           paintFavorite(group, name.textContent, first, y + 2);
+        }
+        if (first) {
+          const portrait = resultPortraits?.[first.characterId];
+          if (portrait === 0 || portrait === 1) paintResultPortrait(group, name.textContent, first, portrait, y + 3);
         }
         for (let index = row.markOffset; index < row.markOffset + row.markCount; index++) {
           const card = ownedRow?.marks.get(index);
@@ -437,6 +483,19 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
       else paintRows(rows.slice(start, start + perPage), start);
       syncSelection();
       syncFavoriteControls();
+      syncResultPortraitControls();
+    }
+
+    function renderPreservingFocus() {
+      const document = view.ownerDocument;
+      const active = document.activeElement;
+      const focusId = (active?.dataset.cardId || active?.dataset.focusCard) && view.contains(active) ? active.id : null;
+      render();
+      if (focusId) {
+        const control = document.getElementById(focusId) ?? document.getElementById(active.dataset.focusCard)
+          ?? nav[tab === 'reborn' ? 'character' : tab];
+        control.focus({ preventScroll: true });
+      }
     }
 
     render();
@@ -461,14 +520,15 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
         stories = storyHeadings(catalog, owned);
         if (cardSelection && !owned?.has(cardSelection.id)) clearSelection();
       }
-      const active = view.ownerDocument.activeElement;
-      const focusId = (active?.dataset.cardId || active?.dataset.focusCard) && view.contains(active) ? active.id : null;
-      render();
-      if (focusId) {
-        const document = view.ownerDocument;
-        const control = document.getElementById(focusId) ?? document.getElementById(active.dataset.focusCard)
-          ?? nav[tab === 'reborn' ? 'character' : tab];
-        control.focus({ preventScroll: true });
+      renderPreservingFocus();
+    }, { signal: lifetime });
+    session.subscribeAvatarItems?.(() => {
+      const current = session.readLibraryResultPortraits();
+      if (resultPortraits !== current && (!resultPortraits || !current
+          || Object.keys(resultPortraits).length !== Object.keys(current).length
+          || Object.entries(resultPortraits).some(([id, imageNo]) => current[id] !== imageNo))) {
+        resultPortraits = current;
+        renderPreservingFocus();
       }
     }, { signal: lifetime });
   }

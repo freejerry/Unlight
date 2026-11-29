@@ -806,6 +806,10 @@ python3 -B tools/legacy-web/check_source_library.py --port 4390 --user librarybr
 
 同一套種子另開獨立帳號，使用 `--case favorite`。先核對最愛 `3` 的原版立繪，點普通角色後暫緩真正的 `SC63`。確認原服已寫入 `1`，畫面仍是舊標記，放行後才換圖。接著以復活角色 `4001` 重跑，核對已選和未持有的角色、怪物、返回大廳、重新登入及其他存檔。 [驗收腳本](../../../tools/legacy-web/check_source_library.py) · [畫面和封包](/workspace/shared/unlight-web-port/flash-parity/lobby-library-favorite/README.md)
 
+### 重跑圖書館戰果圖
+
+在隔離 Ruby 先建立測試帳號，再用 `library-portrait-fixture.rb` 加入已完成教學的角色、艾伯李斯特 `#501` 和古魯瓦爾多 `#506` 肖像券，最愛設為古魯瓦爾多。以 `check_source_library.py --case result` 從正式大廳進入圖書館，核對無券、有券、暫緩真 Pong、返回、重新登入和恢復 A。瀏覽器測例比對原服存檔及同一次登入的其他角色資料。 [測試資料](../../../tools/legacy-server/library-portrait-fixture.rb) · [瀏覽器檢查](../../../tools/legacy-web/check_source_library.py) · [兩版畫面及封包](/workspace/shared/unlight-web-port/flash-parity/lobby-library-result/README.md)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

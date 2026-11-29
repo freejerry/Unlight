@@ -13,11 +13,16 @@ from playwright.sync_api import expect, sync_playwright
 
 from check_source_hall_mutations import await_held_reply, close_hall, deliver_reply, hold_reply, open_hall, packet, stage_box
 from check_source_halls import storage
-from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixture, player, query, wait_refresh_cooldown
+from check_source_lobby import (TIMEOUT, avatar, capture, hold_lobby_reply, music, open_quest_fixture, player, query,
+                               release_lobby_reply, wait_refresh_cooldown)
 
 
 def observe_library_wire(page, case):
     service = "/socket/12003" if case == "story" else "/socket/12002"
+    lobby_fields = {
+        "favorite": {("CS", 43): 6, ("SC", 63): 6},
+        "result": {("CS", 44): 10, ("CS", 3): 2, ("SC", 35): 2},
+    }.get(case)
 
     def watch(socket):
         if urlsplit(socket.url).path != service:
@@ -40,9 +45,9 @@ def observe_library_wire(page, case):
                 body = bytes(value ^ key[index % len(key)] for index, value in enumerate(pending[width:end]))
                 del pending[:end + 1]
                 command = int.from_bytes(body[:2], "big")
-                if case == "favorite":
-                    if (direction, command) in (("CS", 43), ("SC", 63)):
-                        assert size == 6
+                if lobby_fields is not None:
+                    if (field_width := lobby_fields.get((direction, command))) is not None:
+                        assert size == field_width
                         result["sent" if direction == "CS" else "replies"].append([command, body.hex()])
                 elif direction == "CS" and command != 3:
                     result["sent"].append([command, body.hex()] if command == 6 else [command])
@@ -67,6 +72,12 @@ def observe_library_wire(page, case):
     result = {"key": None, "sent": [], "replies": []}
     page.on("websocket", watch)
     return result
+
+
+def track_library_session_key(database, player_id, wire):
+    ((session_key,),) = query(database, "SELECT session_key FROM players WHERE id = ?", player_id)
+    assert re.fullmatch("[0-9a-fA-F]{40}", session_key)
+    wire["key"] = bytes.fromhex(session_key)
 
 
 def current_favorite(library, character_id):
@@ -181,6 +192,98 @@ def check_favorite(page, stage, library, args, read, before, wire, show, origin,
             "normalFavorite": 1, "rebornFavorite": 4001, "afterRelogin": 4001,
             "standingArt": {"3": "standchara03.swf", "1": "standchara01.swf", "4001": "standchara01n.swf"},
             "nonFavoriteStorageUnchanged": True,
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def check_result_portrait(page, stage, library, args, read, before, wire, origin, player_id):
+    (ticket,) = [row for row in before["items"] if row[1] == 506]
+    assert ticket[2] == 0 and [row[2] for row in before["items"] if row[1] == 501] == [0]
+    assert all(row[1] != 502 for row in before["items"])
+    switched = dict(before, items=[(row[0], 506, 1) if row == ticket else row for row in before["items"]])
+    ordinary, alternate = "standchara03.swf", "standchara03_res0.swf"
+
+    def show(stage, label):
+        capture(stage, args.screens, f"native-library-result-{label}.png", animations="allow")
+
+    def change(page, stage, library, wire, choice, box, after):
+        toggle = library.locator("#lobby-library-result-3")
+        state = "b" if choice else "a"
+        previous = "a" if choice else "b"
+        expect(toggle).to_have_attribute("data-result-portrait", previous)
+        sent_at, replied_at = len(wire["sent"]), len(wire["replies"])
+        hold_lobby_reply(page, 3, 35, 2, after=44)
+        page.mouse.click(box["x"] + 200, box["y"] + 191)
+        await_held_reply(page, timeout=TIMEOUT)
+        expect(library).to_have_attribute("data-result-portrait-state", "pending")
+        expect(toggle).to_have_attribute("data-result-portrait", previous)
+        expect(toggle).to_have_attribute("aria-disabled", "true")
+        assert read() == after
+        expect(library.locator("#lobby-library-result-1")).to_have_attribute("data-result-portrait", "a")
+        page.mouse.move(box["x"] + 640, box["y"] + 605)
+        show(stage, f"{state}-held")
+        outgoing = wire["sent"][sent_at:]
+        assert [row for row in outgoing if row[0] == 44] == [packet(44, "ii", 3, choice)], outgoing
+        expected_write_fence = [packet(44, "ii", 3, choice), packet(3)]
+        assert outgoing[-2:] == expected_write_fence, outgoing
+        assert packet(35) in wire["replies"][replied_at:]
+        release_lobby_reply(page)
+        expect(library).to_have_attribute("data-result-portrait-state", "idle")
+        expect(toggle).to_have_attribute("data-result-portrait", state)
+        expect(toggle).to_have_attribute("aria-pressed", str(bool(choice)).lower())
+        expect(toggle).to_be_focused()
+        expect(library.locator("#lobby-library-result-1")).to_have_attribute("data-result-portrait", "a")
+        show(stage, f"{state}-confirmed")
+        return {"writeThenFence": expected_write_fence, "fenceReply": packet(35), "persistedTicket": choice,
+                "drawnDuringHeldPong": previous}
+
+    box = stage.bounding_box()
+    assert box and (box["width"], box["height"]) == (780, 680)
+    toggle = library.locator('#lobby-library-result-3[data-result-character-id="3"]')
+    expect(toggle).to_have_attribute("data-result-portrait", "a")
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    expect(library.locator("#lobby-library-mark-91")).to_be_visible()
+    expect(library.locator("#lobby-library-result-10")).to_have_count(0)
+    page.mouse.click(box["x"] + 200, box["y"] + 359)
+    assert all(row[0] != 44 for row in wire["sent"]) and read() == before
+    show(stage, "no-ticket")
+    assert stage_box(stage, toggle) == [192, 183, 16, 16]
+    page.mouse.move(box["x"] + 200, box["y"] + 191)
+    expect(toggle.locator('img[data-skin="over"]')).to_be_visible()
+    show(stage, "a-hover")
+    first = change(page, stage, library, wire, 1, box, switched)
+    close_hall(stage, "library", library)
+    check_favorite_stand(stage, 3, alternate)
+    show(stage, "lobby-b")
+
+    context = page.context
+    page.close()
+    relogin = context.new_page()
+    try:
+        new_wire = observe_library_wire(relogin, "result")
+        returned, sockets, errors = open_quest_fixture(
+            relogin, origin, player_id, args.user, args.password_file.read_text().rstrip("\r\n"), startup_records=True,
+        )
+        music(relogin, "lobby", "ulbgm02.mp3")
+        check_favorite_stand(returned, 3, alternate)
+        show(returned, "lobby-b-relogin")
+        library = open_hall(returned, "library", "#lobby-library-view")
+        expect(library.locator("#lobby-library-result-3")).to_have_attribute("data-result-portrait", "b")
+        expect(library.locator("#lobby-library-result-10")).to_have_count(0)
+        assert read() == switched
+        show(returned, "b-relogin")
+        track_library_session_key(args.database, player_id, new_wire)
+        second = change(relogin, returned, library, new_wire, 0, returned.bounding_box(), before)
+        close_hall(returned, "library", library)
+        check_favorite_stand(returned, 3, ordinary)
+        show(returned, "lobby-a-reset")
+        assert len(sockets) == 4 and not any(peer.is_closed() for peer in sockets)
+        assert not errors and read() == before, errors
+    finally:
+        relogin.close()
+    if args.screens:
+        (args.screens / "native-library-result-proof.json").write_text(json.dumps({
+            "stage": [780, 680], "resultPhysicalId": ticket[0], "switches": [first, second], "relogin": "b",
+            "unownedToggleMissing": True, "nonResultDataUnchanged": True, "stands": [ordinary, alternate, ordinary],
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -309,7 +412,10 @@ def check_library(page, args):
         return page.evaluate("window.qaQuestWire.lobby.mainItem")
 
     before = read()
-    assert sorted(row[2] for row in before["cards"] if row[2] is not None) == [1, 7, 21, 22, 31, 1004, 2001]
+    cards = [1, 7, 21, 22, 31, 1004, 2001]
+    if args.case == "result":
+        cards.insert(5, 91)
+    assert sorted(row[2] for row in before["cards"] if row[2] is not None) == cards
     assert before["libraryFlags"] == [(3, 0)] and not before["payments"]
     origin = f"http://127.0.0.1:{args.port}"
     library_wire = observe_library_wire(page, args.case) if args.case != "browse" else None
@@ -321,9 +427,9 @@ def check_library(page, args):
     audio = stage.locator('audio[data-bgm-scene="lobby"]')
     original_music = audio.element_handle()
     wait_refresh_cooldown(page)
-    if args.case == "favorite":
+    if args.case in ("favorite", "result"):
         check_favorite_stand(stage, 3, "standchara03.swf")
-        capture(stage, args.screens, "native-library-favorite-lobby-before.png", animations="allow")
+        capture(stage, args.screens, f"native-library-{args.case}-lobby-before.png", animations="allow")
 
     opening = traffic()
     library = open_hall(stage, "library", "#lobby-library-view")
@@ -346,11 +452,13 @@ def check_library(page, args):
         capture(stage, args.screens, f"native-library-{label}.png", animations="allow")
 
     if library_wire is not None:
-        ((session_key,),) = query(args.database, "SELECT session_key FROM players WHERE id = ?", player_id)
-        assert re.fullmatch("[0-9a-fA-F]{40}", session_key)
-        library_wire["key"] = bytes.fromhex(session_key)
+        track_library_session_key(args.database, player_id, library_wire)
     if args.case == "favorite":
         check_favorite(page, stage, library, args, read, before, library_wire, show, origin, player_id)
+        assert tuple(sockets) == peers and not errors, errors
+        return
+    if args.case == "result":
+        check_result_portrait(page, stage, library, args, read, before, library_wire, origin, player_id)
         assert tuple(sockets) == peers and not errors, errors
         return
 
@@ -432,7 +540,7 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
-    parser.add_argument("--case", choices=("browse", "story", "favorite"), default="browse")
+    parser.add_argument("--case", choices=("browse", "story", "favorite", "result"), default="browse")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)

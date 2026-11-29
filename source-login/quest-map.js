@@ -479,7 +479,8 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
 }
 
 function setupQuestDetails(view, {
-  scene, signal, definitions, loadDefinitions, loadCards, current, onAlert, onEncounter, onBattleFinish, onBattleReturn, onBattleSound,
+  scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, onAlert, onEncounter, onBattleFinish,
+  onBattleReturn, onBattleSound,
 }) {
   const get = selector => view.querySelector(selector);
   const detail = get('#quest-map-detail');
@@ -753,6 +754,7 @@ function setupQuestDetails(view, {
         const settlementArt = loadResultAssets();
         void mountQuestBattleEntry(view, board, {
           encounter, landSlot: ownAdventure.slot, layers, assets: battleAssets, signal: battleSignal, scene, loadCards,
+          resultPortraits: readResultPortraits(),
           isCurrent: () => current().adventure?.encounter === encounter && current().adventure.state === 'encounter',
           onEncounter: stage => onEncounter?.({
             stage, isBoss: land.eventNo === bossLandEvent,
@@ -1373,7 +1375,8 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   let timer;
   let selectingDeck = false;
   const details = setupQuestDetails(view, {
-    scene, signal, definitions, loadDefinitions, loadCards, current: () => latest, onAlert, onEncounter,
+    scene, signal, definitions, loadDefinitions, loadCards, current: () => latest,
+    readResultPortraits: () => session.readLibraryResultPortraits?.(), onAlert, onEncounter,
     onBattleFinish, onBattleReturn, onBattleSound,
   });
 

@@ -27,6 +27,9 @@ STANDS = {
     "82": ("public/image/standchara/standchara09.swf", "d3804c5827ee973399f6f2a5b7d3d055b3396ec0387d302e78bc99dde117d41f"),
     "101": ("public/image/standchara/standchara11.swf", "4f5c75140959ab31e0ed94f2633fac47b619475fa39367b452addbbdcc4bf6c2"),
     "111": ("public/image/standchara/standchara12.swf", "834bb986487b05085ee91a90d36a260701027527c6383382ffd2e7b64ca85ad1"),
+    "401": ("public/image/standchara/standchara41.swf", "733b87f07549b9a2323fb532e754af50b46ac93e22d0b601d67fdad27d118794"),
+    "451": ("public/image/standchara/standchara46.swf", "00f32fdd06d9137f06643c5009d6cb62a4c276460565a2c44045cac39bf3e559"),
+    "471": ("public/image/standchara/standchara48.swf", "6e3b285aed6c8d78294c63c2f700112adff4d612b3c8b17a2e3628dda6693459"),
     "635": ("public/image/standchara/standchara64.swf", "cf4ea175371b245509fe54efddb81e868e4d2e8715012fa6518c1df248b5901b"),
     "701": ("public/image/standchara/standchara71.swf", "42d71d092d42d0d36efccb783439424bf03c2a83391e434c66c8577264166c9c"),
     "1004": ("public/image/standchara/standmon002_00.swf", "197fdd0e24b0b7036a9d89acfe3bed7e5cdb938cd588f204893ab26e4b981f9e"),
@@ -49,6 +52,14 @@ STANDS = {
     "40001": ("public/image/standchara/standmon3001_00.swf", "b351ce935a3745813e249bfc844b0c2b185c035d9c7dac83b5d290c5ee17015b"),
 }
 SHADOWLESS_STANDS = {"20020", "20011"}  # Both original shadow shapes are wholly transparent.
+RESULT_STANDS = {
+    "standchara01_res0": "cb6a0fa9fb28c6d574bf58bae14150722452679ba699fdada645a9e1f29362a8",
+    "standchara03_res0": "5b4bbc0ee5e02e05f8462d7664359bc8b523cd7bd1f6e9f15092bbb4056fb02d",
+    "standchara10_res0": "78bd859eb92c690fee0cdbf973e637269d1a4f157e18e99c878e83fd5f62c99a",
+    "standchara41_res0": "c5467cd50eaad845f482d5bd9336a42829fab233d7f737bea99bc2c2e46222df",
+    "standchara46_res0": "274faca8ea7e0dd5833990641060e97cf9aa733a18a0a1e600db6f7f90bcc09c",
+    "standchara48_res0": "666c7efc360847e01e1ae3bdfb08ab93521e03cb418aad4de88e3af153a1e44c",
+}
 FRAME = ("data/image/game/acframe.swf", "180d95f8ef1455a59c284dbe4a125ab4c1a2ad9e1eeb4e65e0a863d979663bd9")
 CONTROLS = ("data/image/cardaction.swf", "6a4fe69814a98332b45cb3860f288027483b269ca69922ab575022e311a4e220")
 DICE_MODEL = ("public/image/dice.dae", "c2d6b5e9544be41661d677fc189584d4f65aba1be1bf6618c49ed2d43fb71240")
@@ -456,7 +467,7 @@ def dice_hit(args, movie, sprite, normal, save):
 def generate(args):
     args.output.mkdir(parents=True, exist_ok=True)
     index_path = args.output / "index.json"
-    if args.stand or args.character_reverse or args.event or args.passive_bar:
+    if args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar:
         index = json.loads(index_path.read_text())
         if index.get("assetRevision") != REVISION:
             raise ValueError("Battle art manifest uses a different asset revision")
@@ -512,20 +523,22 @@ def generate(args):
         index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
         return
 
-    def save_actor(id, name, movie, pin, shapes, **details):
+    def save_actor(id, name, movie, pin, shapes, *, reuse=None, **details):
         # Opening portraits may extend outside the old 510px actor view.
-        for view in ((-250, -560, 510, 650), (-640, -700, 1280, 900)):
+        for view in ((-250, -560, 510, 650), (-640, -700, 1280, 900), (-640, -700, 1280, 1300)):
             layer = positive(render(movie, shapes, view))
             x0, y0, x1, y1 = layer.getbbox()
             if x0 == 0 or y0 == 0 or x1 == view[2] or y1 == view[3]:
                 continue
-            file = save(f"stand-{id}-{name}.png", layer.crop((x0, y0, x1, y1)), pin, **details)
+            data = png_bytes(layer.crop((x0, y0, x1, y1)))
+            if reuse and provenance[reuse]["sha256"] == sha256(data).hexdigest():
+                file = reuse
+            else:
+                file = save_bytes(f"stand-{id}-{name}.png", data, pin, **details)
             return {"file": file, "x": view[0] + x0, "y": view[1] + y0, "width": x1 - x0, "height": y1 - y0}
         raise ValueError(f"Original actor {id} {name} exceeds the export view")
 
-    stands = {}
-    for id in args.stand or STANDS:
-        pin = STANDS[id]
+    def actor_layers(id, pin, original=None):
         movie = open_movie(pin)
         root = {node.get("name"): node for node in movie.frame(movie.movie, 1)}
         layers = {}
@@ -537,8 +550,9 @@ def generate(args):
                 if render(movie, layer, (-640, -700, 1280, 900)).getchannel("A").getbbox():
                     raise ValueError(f"Unexpected visible shadow in actor {id}")
                 continue
+            reuse = original[name]["file"] if original and name in original else None
             layers[name] = save_actor(id, name, movie, pin, layer,
-                                      sourceInstance=name, sourceFrame=1)
+                                      reuse=reuse, sourceInstance=name, sourceFrame=1)
         symbol = root["up"]["idref"]
         sequence = list(timeline(movie.symbols[symbol]))
         drawable = next(frame[0]["idref"] for frame in sequence if frame)
@@ -553,7 +567,23 @@ def generate(args):
             for sx, _, _, sy, x, y in [matrix(placements[0]["matrix"] if placements else "")]
         ]
         layers["opening"]["settledFrame"] = 14
-        stands[id] = layers
+        return layers
+
+    def result_stands(originals):
+        by_image = {Path(provenance[pose["stand"]["file"]]["source"]).stem: pose for pose in originals.values()}
+        variants = {}
+        for key, digest in RESULT_STANDS.items():
+            source = f"public/image/standchara/{key}.swf"
+            variants[key] = actor_layers(key, (source, digest), by_image.get(key.removesuffix("_res0")))
+            variants[key].update(source=source, sourceSha256=digest)
+        return variants
+
+    if args.result_stands:
+        index["resultStands"] = result_stands(index["stands"])
+        index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+        return
+
+    stands = {id: actor_layers(id, STANDS[id]) for id in args.stand or STANDS}
     if args.stand:
         index["stands"].update(stands)
         index["stands"].update({alias: index["stands"][original] for alias, original in STAND_ALIASES.items()})
@@ -598,7 +628,8 @@ def generate(args):
     damage = {"label": {"file": save("dice-damage-label.png", damage_label, DAMAGE_LABEL, sourceFrame=1),
                         "x": 0, "y": 0, "width": 48, "height": 26}}
     index = {"assetRevision": REVISION, "assetRepository": "https://github.com/ni-light/Unlight-Images",
-             "assetLicense": "CC-BY-ND-4.0", "stands": stands, "actionFrames": action_frames,
+             "assetLicense": "CC-BY-ND-4.0", "stands": stands, "resultStands": result_stands(stands),
+             "actionFrames": action_frames,
              "actionValues": values, "eventValues": events, "actionControls": controls,
              "characterReverse": character_reverse(open_movie, save, args.assets),
              "passiveBar": passive_bar_art(open_movie, save),
@@ -616,6 +647,8 @@ if __name__ == "__main__":
     partial = parser.add_mutually_exclusive_group()
     partial.add_argument("--stand", action="append", choices=STANDS,
                          help="refresh only this actor in an existing output (repeatable)")
+    partial.add_argument("--result-stands", action="store_true",
+                         help="refresh the six authored result-portrait variants in an existing output")
     partial.add_argument("--character-reverse", action="store_true",
                          help="refresh the authored character reverse art in an existing output")
     partial.add_argument("--passive-bar", action="store_true",
@@ -623,6 +656,6 @@ if __name__ == "__main__":
     partial.add_argument("--event", action="append", choices=EVENTS,
                          help="refresh only this event card face in an existing output (repeatable)")
     args = parser.parse_args()
-    if not (args.stand or args.character_reverse or args.event or args.passive_bar) and args.ffdec is None:
+    if not (args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar) and args.ffdec is None:
         parser.error("--ffdec is required for a full export")
     generate(args)

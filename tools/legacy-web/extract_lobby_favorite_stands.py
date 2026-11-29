@@ -20,7 +20,7 @@ ART = PROJECT / 'source-login/lobby-art'
 ACTORS = 'public/image/standchara'
 LOBBY_ORIGIN = (-80, 80)
 SETTLED_FRAME = 14
-REUSE_OPENINGS = {1: '1', 3: '21', 4001: '2001'}
+REUSE_OPENINGS = {1: '1', 4001: '2001'}
 
 
 def original_bitmap(path, bitmap_id):
@@ -95,10 +95,19 @@ def extract(assets, output, swfdump):
                          opening['x'], opening['y'], opening['width'], opening['height'])
             return data | art
 
-        filename = f'{stem}.png'
-        sources[filename] = {'source': source, 'sourceSha256': digest, 'bitmapId': bitmap_id}
-        return data | placed(f'/source-login/favorite-stand/{filename}', left / 20, top / 20,
-                             (right - left) / 20, (bottom - top) / 20)
+        if actor == 3 and not result:
+            # Keep the ordinary Lobby portrait available through the static asset bundle.
+            file = 'favorite-stands/grunwald.png'
+            destination = output / file
+            destination.parent.mkdir(exist_ok=True)
+            contents = png_bytes(image)
+            destination.write_bytes(contents)
+            data.update(bitmapId=bitmap_id, sha256=sha256(contents).hexdigest())
+        else:
+            filename = f'{stem}.png'
+            sources[filename] = {'source': source, 'sourceSha256': digest, 'bitmapId': bitmap_id}
+            file = f'/source-login/favorite-stand/{filename}'
+        return data | placed(file, left / 20, top / 20, (right - left) / 20, (bottom - top) / 20)
 
     result_items = {row['id']: int(row['cond']) for row in table('AvatarItems') if row['kind'] == '5'}
     result_actors = set(result_items.values())

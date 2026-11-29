@@ -60,7 +60,13 @@
 ### 最愛角色與大廳立繪
 
 - 原版最愛按鈕在持有的角色列 `(512,134)` 起，每列相隔 24 px。選中位置顯示原版靜態標記，未持有角色及怪物無可按的最愛入口。點擊立即送出 Lobby `CS43`，Ruby 保存 `avatars.favorite_chara_id` 後以 `SC63` 回傳同一 ID，這時才換標記。Back 只返回大廳。新版等待回覆時避免重複送出。 [Flash 清單與按鈕](../../../app/client/src/view/scene/library/CharaCardListScene.as#L1619) · [Ruby 寫入](../../../app/server/src/model/avatar.rb#L4927) · [兩版畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-library-favorite/README.md)
-- 大廳從已確認的 ID 載入 `Charactor.lobbyImage` 的 `up` 素材，外層依原版從 x−580 滑到 x−80、y80。兩版測例以古魯瓦爾多 `3` 開始，依序設定艾伯李斯特 `1` 與復活艾伯李斯特 `4001`。重新登入保留 `4001`。已啟用的戰果圖券依原始對應資料載入其素材，戰果圖切換操作另行驗收。 [Flash 大廳立繪](../../../app/client/src/view/scene/lobby/LobbyStandChara.as#L78) · [立繪素材來源](../../../source-login/lobby-art/favorite-stands.json) · [重跑驗收](qa.md#重跑圖書館最愛角色)
+- 大廳從已確認的 ID 載入 `Charactor.lobbyImage` 的 `up` 素材，外層依原版從 x−580 滑到 x−80、y80。兩版測例以古魯瓦爾多 `3` 開始，依序設定艾伯李斯特 `1` 與復活艾伯李斯特 `4001`。重新登入保留 `4001`。 [Flash 大廳立繪](../../../app/client/src/view/scene/lobby/LobbyStandChara.as#L78) · [立繪素材來源](../../../source-login/lobby-art/favorite-stands.json) · [重跑驗收](qa.md#重跑圖書館最愛角色)
+
+### 戰果圖切換
+
+- 角色列同時有持有角色卡及相符的肖像券才出現 A／B，原始命中區為 16×16，第一列在 `(192,135)`，每列相隔 24 px。切換不播放音效。Ruby 在同一肖像券的實體列保存 A `0` 或 B `1`，保留道具及最愛角色 ID。沒有配對券的布列依斯維持原樣。 [Flash 角色列](../../../app/client/src/view/scene/library/CharaCardListScene.as#L1652) · [Ruby 寫入](../../../app/server/src/model/avatar.rb#L4935)
+- Flash 點擊時立即改變標記。新版在 Lobby `CS44` 後等同一連線的 `CS3`／`SC35` 順序回覆，再更新當次登入顯示。重新登入用 Data `SC6` 讀回原服保存的道具狀態。離開圖書館時，最愛角色依目前選擇載入一般 `up` 或原版 `_res0` 立繪。 [Flash 切換](../../../app/client/src/view/scene/library/CharaCardListScene.as#L1737) · [原服命令](../../../app/server/src/controller/lobby_controller.rb#L437) · [實拍、存檔及重跑證據](/workspace/shared/unlight-web-port/flash-parity/lobby-library-result/README.md)
+- 古魯瓦爾多的 A 立繪採用原版 `up` 的內嵌位圖與座標。以舞台 `(0,203)` 至 `(295,433)` 為取樣範圍，與 Flash 完全一致的像素由 61.601% 提高到 96.859%，差距在一個 RGB 色階內的比例為 98.609%。數值適用於這次立繪局部取樣。 [素材清單](../../../source-login/lobby-art/favorite-stands.json) · [大廳 A 實拍並排](/workspace/shared/unlight-web-port/flash-parity/lobby-library-result/lobby-a-reset-packaged-bitmap-comparison.png)
 
 ## 道具與外觀
 

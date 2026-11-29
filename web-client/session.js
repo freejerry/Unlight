@@ -99,6 +99,7 @@ const LOBBY_BUY_PART_REQUEST = 23;
 const LOBBY_DRAW_LOT_REQUEST = 30;
 const LOBBY_PAID_INVENTORY_CHECK = 25;
 const LOBBY_LIBRARY_FAVORITE_REQUEST = 43;
+const LOBBY_LIBRARY_RESULT_PORTRAIT_REQUEST = 44;
 const LOBBY_ENERGY_REPLY = 17;
 const LOBBY_ENERGY_MAX_REPLY = 18;
 const LOBBY_FRIEND_MAX_REPLY = 19;
@@ -134,6 +135,8 @@ const LOBBY_SHOP_WEAPON_CARD = 3;
 const LOBBY_SHOP_CHARACTER_CARD = 4;
 const LOBBY_EVENT_SLOT = 2;
 const LOBBY_WEAPON_SLOT = 0;
+// AvatarItems.csv: kind ITEM_RESULT (5), item ID followed by its unique character condition.
+const LIBRARY_RESULT_PORTRAIT_CHARACTERS = new Map([[501, 1], [502, 10], [503, 41], [504, 48], [505, 46], [506, 3]]);
 const LOBBY_SHOP_COIN_CARDS = [10001, 10002, 10003, 10004, 10005, 10011];
 const LOBBY_SHOP_NO_COINS = LOBBY_SHOP_COIN_CARDS.map(() => 0);
 const LOBBY_SHOP_EX_COIN_INDEX = 5;
@@ -329,6 +332,8 @@ const messages = {
   'library-story-uncertain': '目前無法確認故事內容，請重新登入後再試。',
   'library-favorite-unavailable': '目前無法設定這名最愛角色。',
   'library-favorite-uncertain': '尚未確認最愛角色，請重新登入查看。',
+  'library-result-portrait-unavailable': '目前無法切換這張戰果立繪。',
+  'library-result-portrait-uncertain': '尚未確認戰果立繪，請重新登入查看。',
 };
 
 export class SessionError extends Error {
@@ -904,9 +909,19 @@ function avatarRegistrationFields({ name, partIds, cardId }, { partGroups, cardI
   return [name, partIds.join(','), String(cardId), 0]; // Original optional invitation omitted.
 }
 
+const unresolvedLobbyPongs = new WeakSet();
+
 async function finishLobbyObservation(socket, signal) {
-  const pong = await socket.ask(3, [], [LOBBY_PONG], { signal, allowOther: true });
-  pong.done();
+  let sent = false;
+  try {
+    const pong = await socket.ask(3, [], [LOBBY_PONG], {
+      signal, allowOther: true, onSend() { sent = true; },
+    });
+    pong.done();
+  } catch (error) {
+    if (sent) unresolvedLobbyPongs.add(socket);
+    throw error;
+  }
 }
 
 async function requestFriendReply(socket, signal, command, fields, replyCommand, decode, matches, onSend) {
@@ -4468,6 +4483,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let avatarItems = new Map((avatarItemInventory ?? []).map(item => [item.inventoryId, item]));
   let avatarItemStatus = avatarItemInventory ? 'ready' : 'unknown';
   let avatarItemSnapshot = itemSnapshot();
+  let libraryResultPortraits = resultPortraitSnapshot();
   const avatarItemSubscriptions = new Set();
   const removedAvatarItems = new Set();
   const uncertainLobbyItemUses = new Set();
@@ -4489,6 +4505,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const libraryStories = new Map();
   let libraryCatalog;
   let libraryFavoriteState = 'idle';
+  let libraryResultPortraitState = 'idle';
   const friendPages = new Map();
   const friendAvatars = new Map();
   const friendSubscriptions = new Set();
@@ -4508,8 +4525,21 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return Object.freeze({ status: avatarItemStatus, rows: Object.freeze([...avatarItems.values()]) });
   }
 
+  function resultPortraitSnapshot() {
+    if (avatarItemStatus !== 'ready') return null;
+    const states = new Map();
+    for (const { itemId, state } of avatarItems.values()) {
+      const characterId = LIBRARY_RESULT_PORTRAIT_CHARACTERS.get(itemId);
+      if (characterId === undefined) continue;
+      const previous = states.get(characterId);
+      states.set(characterId, !states.has(characterId) || previous === state ? state : null);
+    }
+    return Object.freeze(Object.fromEntries([...states].filter(([, state]) => state === 0 || state === 1)));
+  }
+
   function publishAvatarItems() {
     avatarItemSnapshot = itemSnapshot();
+    libraryResultPortraits = resultPortraitSnapshot();
     for (const subscription of [...avatarItemSubscriptions]) {
       if (avatarItemSubscriptions.has(subscription)) notifyLobbyListener(subscription.listener, avatarItemSnapshot);
     }
@@ -4844,7 +4874,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
-  function ownsLibraryFavorite(catalog, characterId) {
+  function ownsLibraryCharacterControl(catalog, characterId) {
     const { deckCollection, deckChoices } = initialData;
     if (!deckCollection) return false;
     const decks = deckChoices?.length ? deckChoices : [deckCollection.deck];
@@ -4872,7 +4902,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (libraryFavoriteState === 'pending' || profileRequest || questRequest || questReturn || questScene || adventure) {
       throw new SessionError('busy');
     }
-    if (initialData?.avatar !== avatar || avatar.favoriteCharaId === characterId || !ownsLibraryFavorite(catalog, characterId)) {
+    if (initialData?.avatar !== avatar || avatar.favoriteCharaId === characterId || !ownsLibraryCharacterControl(catalog, characterId)) {
       throw new SessionError('library-favorite-unavailable');
     }
     auth.assertOpen();
@@ -4881,7 +4911,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     try {
       return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
         if (signal?.aborted) throw new SessionError('cancelled');
-        if (!ownsLibraryFavorite(catalog, characterId)) throw new SessionError('library-favorite-unavailable');
+        if (!ownsLibraryCharacterControl(catalog, characterId)) throw new SessionError('library-favorite-unavailable');
         const reply = await socket.ask(LOBBY_LIBRARY_FAVORITE_REQUEST, [characterId], [LOBBY_LIBRARY_FAVORITE_REPLY], {
           signal: requestSignal, allowOther: true, onSend() { dispatched = true; },
         });
@@ -4897,6 +4927,77 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     } catch (error) {
       libraryFavoriteState = dispatched ? 'uncertain' : 'idle';
       throw dispatched ? new SessionError('library-favorite-uncertain') : error;
+    }
+  }
+
+  async function setLibraryResultPortrait(characterId, imageNo, { signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    const avatar = initialData?.avatar;
+    const current = libraryResultPortraits?.[characterId];
+    if (!avatar || !lobby.verified || !validQuestCardId(characterId) || (imageNo !== 0 && imageNo !== 1)
+        || (current !== 0 && current !== 1) || current === imageNo) {
+      throw new SessionError('library-result-portrait-unavailable');
+    }
+    if (libraryResultPortraitState === 'uncertain') throw new SessionError('library-result-portrait-uncertain');
+    const catalog = await readLibraryCatalog({ signal });
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (libraryResultPortraitState === 'uncertain') throw new SessionError('library-result-portrait-uncertain');
+    if (libraryResultPortraitState === 'pending' || profileRequest || questRequest || questReturn || questScene || adventure) {
+      throw new SessionError('busy');
+    }
+    const portraitRows = () => [...avatarItems.values()].filter(row =>
+      LIBRARY_RESULT_PORTRAIT_CHARACTERS.get(row.itemId) === characterId);
+    const rows = portraitRows();
+    const stillCurrent = () => initialData?.avatar === avatar && libraryResultPortraits?.[characterId] === current
+      && rows.length === portraitRows().length && rows.every(row => avatarItems.get(row.inventoryId) === row);
+    if (!rows.length || !stillCurrent() || !ownsLibraryCharacterControl(catalog, characterId)) {
+      throw new SessionError('library-result-portrait-unavailable');
+    }
+    auth.assertOpen();
+    libraryResultPortraitState = 'pending';
+    let dispatched = false;
+    let fenced = false;
+    try {
+      return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
+        if (signal?.aborted) throw new SessionError('cancelled');
+        // An earlier untagged Lobby Pong cannot prove this portrait command was processed.
+        if (lobbyAchievementFenceUncertain || unresolvedLobbyPongs.has(socket)) {
+          throw new SessionError('library-result-portrait-uncertain');
+        }
+        if (!stillCurrent() || !ownsLibraryCharacterControl(catalog, characterId)) {
+          throw new SessionError('library-result-portrait-unavailable');
+        }
+        let rejected = false;
+        const unsubscribe = socket.observe([LOBBY_ERROR_REPLY], () => { if (dispatched) rejected = true; }, (reply) => {
+          if (!friendWrite?.dispatched) return true;
+          try {
+            const event = readFriendWriteReply(reply, LOBBY_ERROR_REPLY);
+            return !friendWrite.definition.errors.includes(event?.friendCode);
+          } catch {
+            return true;
+          }
+        });
+        try {
+          socket.send(LOBBY_LIBRARY_RESULT_PORTRAIT_REQUEST, [characterId, imageNo]);
+          dispatched = true;
+          // CS44 has no reply. Its synchronous stock write precedes this same-peer Pong.
+          await finishLobbyObservation(socket, requestSignal);
+          fenced = true;
+          requestSignal.throwIfAborted();
+          if (rejected || !stillCurrent()) throw new SessionError('protocol');
+          for (const row of rows) avatarItems.set(row.inventoryId, Object.freeze({ ...row, state: imageNo }));
+          libraryResultPortraitState = 'idle';
+          publishAvatarItems();
+          return Object.freeze({ characterId, imageNo });
+        } finally {
+          unsubscribe();
+        }
+      });
+    } catch (error) {
+      const uncertain = dispatched || error.kind === 'library-result-portrait-uncertain';
+      if (dispatched && !fenced) lobbyAchievementFenceUncertain = true;
+      libraryResultPortraitState = uncertain ? 'uncertain' : 'idle';
+      throw uncertain ? new SessionError('library-result-portrait-uncertain') : error;
     }
   }
 
@@ -6788,6 +6889,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     readLibraryStory,
     setLibraryFavoriteCharacter,
     getLibraryFavoriteState: () => libraryFavoriteState,
+    readLibraryResultPortraits: () => libraryResultPortraits,
+    setLibraryResultPortrait,
+    getLibraryResultPortraitState: () => libraryResultPortraitState,
     readAchievementRecords() {
       return achievementRecords.read();
     },

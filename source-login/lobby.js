@@ -122,10 +122,8 @@ function mountLobbyFavorite(view, session, signal) {
     // Older profiles omit the favorite extension. Avatar's authored default is Evarist.
     const characterId = session.initialData.avatar?.favoriteCharaId ?? 1;
     const costume = assets?.characters?.[characterId] ?? (characterId === 1 ? defaultFavorite : null);
-    const inventory = session.readAvatarItems?.();
-    const ticket = inventory?.status === 'ready' && inventory.rows.findLast(row =>
-      assets?.resultItems?.[row.itemId] === characterId);
-    const base = ticket?.state > 0 && costume?.result ? costume.result : costume;
+    const portrait = session.readLibraryResultPortraits?.()?.[characterId];
+    const base = portrait === 1 && costume?.result ? costume.result : costume;
     const key = `${characterId}:${base?.file ?? ''}`;
     if (key === choice) return;
     choice = key;
