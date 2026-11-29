@@ -248,6 +248,8 @@ Q82 在己方候補卡查看「猛擊」#25，Q970 從左上敵方卡籤翻卡�
 
 在同一場 Q973，新版於 #20020 及 #20011 兩種形態的卡背讀到「創造主」#7 和完整繁中說明。各自收合重開後保留 `PASSIVE`，可切回 `ACTIVE` 而不翻卡。檢視期間沒有新增對局指令。變身前刻意留在被動頁籤，第二形態首次翻面仍從主動技能開始。 [第一形態](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/native/04-q973-old-vesta-raised-passive.png) · [第二形態](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/native/10-q973-new-vesta-raised-passive.png) · [實戰紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/native/battle-numbered-wire.json)
 
+繁中 Flash 實跑第一形態。由舞台 `(110,17)` 滑入，於 `(110,170)` 翻面，點 `(125,10)` 開啟「創造主」，滑離後重開仍在被動頁籤，再點 `(40,10)` 返回主動技能。全程新增 0 筆 Quest 指令。兩版卡背說明同樣折成三行，字緣光柵化仍有差異。 [卡背對照，左 Flash 右新版](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/creator-passive-original-and-native.png) · [Flash 重開截圖](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/original/08-original-vesta-passive-reopened.png) · [實際操作紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/original/wire.json)
+
 #### 敵方單獨倒下後接替
 
 原版 `SC73` 先讓出戰欄位的 HP 歸零，狀態列換為倒下樣式並隱藏當前 HP。待原版 `SC57` 的死亡換角演出處理後，該欄位正反面在 500 ms 內線性降至 50% 亮度。`SC72` 確認接替欄位，等 `SC58` 才讓兩張原物件在 500 ms 內按 ease-out sine 換位。展開中的卡身同時回到 y−240。原先翻到背面的卡，其狀態隨原欄位保留。若只有敵方需要接替，己方候補列仍可檢視。 [狀態列更新](../../../app/client/src/view/image/game/CharaCardSelectTabImage.as#L178) · [原版死亡換角啟動](../../../app/client/src/view/scene/game/DuelCharaCards.as#L735) · [卡面亮度](../../../app/client/src/view/scene/game/DuelCharaCardClip.as#L167) · [原版換位](../../../app/client/src/view/scene/game/DuelCharaCards.as#L807)

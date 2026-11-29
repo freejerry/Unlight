@@ -48,7 +48,7 @@
 
 - Q973 以原版 Ruby 測試末格致死變身。真實骰後傷害將 #20020 扣至 0，`SC112` 將左上同欄改為 #20011。隨後實跑 `SC111` 特寫、頭像淡出、王座 16 和持續播放的音軌，同一連線進入第 3 回合 Move 並可檢視新卡的正反面。 [分項畫面與證據](quest-pve.md#聖女玉座-q973-的同欄變身)
 
-- Q4 最新回歸實跑首組防禦至勝利、結算和返回大廳。角色目錄第一次回 HTTP 503，重試取得實際 200 後，左上 #1001 可展開、翻面、收回和重開。兩張敵方行動牌在雙方確認前維持匿名。3D 骰子飛過左下角色卡時，合成截圖的重疊像素抽查 63/64 點符合骰面，落定時為 64/64。 [左上卡牌](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-current/q4-native/07-q4-opponent-during-defense-raised-front.png) · [骰子飛行中](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-current/q4-native/09-dice-moving-over-player-card.png) · [完整回歸紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-current/q4-native/battle-numbered-wire.json)
+- 接入被動技能後，Q4 再次跑完首組防禦至勝利、結算和返回大廳。角色目錄先回 HTTP 503，重試取得實際 200 後，左上 #1001 可展開、翻面、收回和重開，卡背依原版只有主動頁。兩張敵方行動牌在雙方確認前維持匿名。3D 骰子飛過左下角色卡和落定時，合成截圖各抽查 64 點，全數符合骰面。 [左上卡牌](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/q4-regression/07-q4-opponent-during-defense-raised-front.png) · [骰子飛行中](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/q4-regression/09-dice-moving-over-player-card.png) · [完整回歸紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/q4-regression/battle-numbered-wire.json)
 
 - Q1 繁中 Flash 與新版均在防禦 OK 前用 #943 由 7/9 回復至 8/9，實際擲骰後扣至 6/9。新版另驗移動階段使用及滿血消耗，三例均核對原版牌組裝備、同一張實體牌、一次使用音效及後續 2 點傷害。 [防禦兩版](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/defense-heal-before-ok-original-and-native.png) · [原版與新版測例](quest-pve.md#回血事件卡)
 
