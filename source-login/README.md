@@ -24,6 +24,8 @@ python3 tools/legacy-web/serve.py --native --port 4389 --server-offset 7800 \
 
 開啟 `http://127.0.0.1:4389/source-login/`。已有角色的帳號登入後直接進入大廳。新帳號從開場依序進行命名、外觀與起始卡選擇，再進入新手指引。登入被拒絕時會清空密碼，可立即重試。
 
+重跑更新後的任務時，請從更新後工作樹重啟 gateway。`/source-login/quest-battle-entry.js` 須回傳 HTTP 200。這項檢查可確認開啟的服務已掛載新版戰鬥模組。根目錄 `/` 是服務診斷頁。
+
 五張起始角色卡已封裝原始插畫與卡框。要從相同素材鏡像按需讀取其他角色卡插畫，請在執行 gateway 的 Python 環境安裝 Pillow。插畫在解碼前比對原始 SWF 的 SHA-256。角色名稱、等級、槽色和數值取自原版角色卡資料表。[卡面來源](card-art/index.json) · [插畫的雜湊](card-art/illustration-sources.json)
 
 Auth 憑證驗證成功後，標題先按原版淡出，再播放 `loading.swf` 的玫瑰。玫瑰以每秒 24 幀播放，在第 100 幀跳回第 23 幀。大廳、資料與聊天連線在轉場期間繼續初始化。資料就緒後，大廳或新手開場進入舞台。[標題轉場](../app/client/src/view/TitleView.as#L194) · [玫瑰載入](../app/client/src/Main.as#L242)

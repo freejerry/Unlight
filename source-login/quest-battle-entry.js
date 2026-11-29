@@ -2019,6 +2019,12 @@ async function renderBattleHud(battle, sourceAvatar, {
     opponentTab.update({ ...party, cards }, false, { enabled: opponentInspectionEnabled });
   }
 
+  function setOpponentInspectionEnabled(enabled) {
+    opponentInspectionEnabled = enabled;
+    if (!enabled) opponentCatalog.abort();
+    updateOpponentInspection();
+  }
+
   async function recoverOpponentDefinitions() {
     if (!opponentTab) return;
     const live = () => !opponentCatalogSignal.aborted && isCurrent();
@@ -2552,6 +2558,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     move.setCombatRole(undefined);
     if (!reduced()) await wait(1500, signal);
     if (signal.aborted || !isCurrent()) return;
+    setOpponentInspectionEnabled(false);
     standEffectScopes.clear();
     const pieces = [...battleChrome, hands.root];
     for (const node of pieces) node.inert = true;
@@ -2716,12 +2723,13 @@ async function renderBattleHud(battle, sourceAvatar, {
     const changingPlayer = characterPresentation?.turn === visibleTurn && !characterPresentation.settled
       && (characterPresentation.kind !== 'defeated' || defeatedChange?.change.playerDone === false);
     const outcome = latest.outcome;
-    const inspectionEnabled = !outcome?.duel && !['uncertain', 'closed', 'terminal'].includes(latest.phase)
+    const battleInspectable = !['uncertain', 'closed'].includes(latest.phase)
       && latest.exchange?.phase !== 'uncertain';
-    reserveTabs?.update(visualRoster()?.player, pickingPlayer || changingPlayer, { enabled: inspectionEnabled });
-    opponentInspectionEnabled = inspectionEnabled;
-    if (!inspectionEnabled) opponentCatalog.abort();
-    updateOpponentInspection();
+    reserveTabs?.update(visualRoster()?.player, pickingPlayer || changingPlayer, {
+      enabled: battleInspectable && !outcome?.duel && latest.phase !== 'terminal',
+    });
+    // SC41 can arrive during the final exchange. Flash keeps the foe card interactive until the HUD leaves.
+    setOpponentInspectionEnabled(battleInspectable && (!terminalTask || opponentInspectionEnabled));
     if (outcome) updateDuelOutcome(outcome);
     if (terminalTask) return;
     if (!combatView && latest.phase === 'terminal' && outcome?.duel) {
@@ -2855,9 +2863,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (signal.aborted || !isCurrent()) return;
     drawing?.controller.abort();
     reserveTabs?.update(visualRoster()?.player, false, { enabled: false });
-    opponentInspectionEnabled = false;
-    opponentCatalog.abort();
-    updateOpponentInspection();
+    setOpponentInspectionEnabled(false);
     paint('uncertain');
   });
 }

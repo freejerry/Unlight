@@ -3164,6 +3164,36 @@ def finish_stock_attack(page, battle):
     battle.locator('button[data-combat-command="done"]').click()
 
 
+def check_foe_inspection_during_final_roll(page, stage, battle, directory):
+    tabs = battle.locator('#quest-battle-opponent-tabs')
+    trigger = tabs.locator('#quest-battle-opponent-trigger')
+    character = tabs.locator('#quest-battle-opponent-character')
+    bounds = battle.bounding_box()
+    page.mouse.move(bounds['x'] + 380, bounds['y'] + 40)
+    page.wait_for_function("""() => {
+      const battle = document.getElementById('quest-map-battle');
+      const roll = document.getElementById('quest-battle-dice-roll');
+      return battle?.dataset.exchangeIndex === '2' && battle.dataset.exchangePhase === 'terminal'
+        && roll?.dataset.state === 'rolling'
+        && window.qaQuestWire.sockets.at(-1).replies.some(([command]) => command === 41);
+    }""", timeout=qa.TIMEOUT)
+    sent = sent_quest_actions(page)
+    point = [bounds['x'] + 110, bounds['y'] + 17]
+    hit = page.evaluate('([x, y]) => document.elementFromPoint(x, y)?.id', point)
+    assert hit == 'quest-battle-opponent-trigger', hit
+    page.mouse.move(*point)
+    expect(trigger).to_have_attribute('aria-expanded', 'true')
+    expect(character).to_have_attribute('data-card-id', '1001')
+    expect(character).to_have_css('opacity', '1')
+    expect(character).to_have_js_property('inert', False)
+    final_roll = snapshot(page, stage, directory, '10-q4-foe-hover-after-win-receipt-during-dice')
+    assert sent_quest_actions(page) == sent
+    expect(tabs).to_have_js_property('inert', True, timeout=qa.TIMEOUT)
+    expect(trigger).to_have_attribute('aria-expanded', 'false')
+    expect(tabs).to_be_hidden(timeout=qa.TIMEOUT)
+    return {'stagePoint': [110, 17], 'hit': hit, 'duringFinalRoll': final_roll, 'retiredWithBattle': True}
+
+
 def check_foe_knockout(page, stage, battle, directory, plan):
     # The replay changes only player inputs. The browser receives the real stock Ruby packets.
     commands = [row for row in plan['commands'] if row['opcode'] in (23, 24, 26, 28, 30, 33, 34)]
@@ -5210,6 +5240,8 @@ def check_battle(page, args, plan):
             evidence['1'] = play_starter_skill(page, stage, battle, args.screens, plan)
         else:
             finish_stock_attack(page, battle)
+            if args.case == 'presentation':
+                evidence['finalRollInspection'] = check_foe_inspection_during_final_roll(page, stage, battle, args.screens)
         if plan.get('wins', True):
             evidence['9'] = verify_terminal(page, stage, args.screens, live, quest_id, quest)
             assert qa.quest_inventory(args.database, avatar_id) == []

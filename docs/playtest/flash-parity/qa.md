@@ -226,7 +226,7 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case skill \
 
 兩個案例都保留 780×680 PNG、實際封包及瀏覽器逐幀資料於各自的 `--screens` 目錄。Playwright 只暫緩與轉交 Ruby 的原始回覆。隔離環境的隨機種子用於重跑相同牌序。Q4 的 `presentation` 在實際 `SC56` 後取樣骰子飛行和落定兩個階段與左下角色卡的重疊。驗證 WebGL 畫布高於主戰卡及雙方卡籤、允許指標穿透，並比對落定時的 WebGL 像素與瀏覽器畫面。 [逐項來源與動畫順序](battle-regressions.md) · [瀏覽器腳本](../../../tools/legacy-web/check_source_battle.py)
 
-`presentation` 另驗左上 #1001 可滑入、翻面、收回及再次展開。敵方行動牌在雙方確認前維持蓋牌。調整分批發牌後重跑至勝利結算及返回大廳，飛行與落定的骰子圖層各有 64／64 點合成取樣吻合。 [本輪 Q4 回歸封包](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/q4-regression/battle-numbered-wire.json)
+`presentation` 另驗左上 #1001 可滑入、翻面、收回及再次展開。敵方行動牌在雙方確認前維持蓋牌。最後一組攻防收到 Ruby 勝負回覆 `SC41` 後，在 3D 骰子仍滾動時從舞台 `(110,17)` 滑入森林侏儒，確認實際命中卡籤、展開角色卡且沒有新增 Quest 指令。卡籤隨戰鬥介面退場收起。另確認任務結算及返回大廳。 [分批發牌回歸封包](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/q4-regression/battle-numbered-wire.json)
 
 ### 重跑馬庫斯的攻防抗衡
 
