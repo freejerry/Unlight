@@ -442,6 +442,8 @@ python3 -Bu "$case_dir/battle.py"
 
 測試使用 `q817-post-dice`，保留真實的 `SC55/56/110/73/57/72/58/46`。等 3D 骰子開始後放行技能，確認 2D 點數比較仍顯示 5 劍、3 盾和敵方 HP 1。等比較退場，再比對鏡像特寫、音效、扣血、同卡號換位及次回合 Move。 [預期畫面與驗收紀錄](quest-pve.md#擲骰技能特寫與傷害的順序)
 
+展開候補卡的圖層測試使用相同牌序與啟動方式，改解壓下列測試包。送出實際攻擊 OK 後暫緩 `SC55`，在 `(252,664)` 滑入候補 #10。在 `SC56` 飛行及落定時擷取畫面，之後放行原始技能與扣血回覆。 [展開候補卡的測試包](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q817-expanded/fixture.tar.gz) · [圖層回歸](battle-regressions.md#新版實戰證據)
+
 ### 重跑 Q819 的「殘像劍」
 
 備妥 7 AP、暗黑塔旗標 29 和 55 次通關，Deck 1 放 #30、#10、#40。由原版頭目取得流程使用種子 3 得到 Q819，只在測試角色的首戰初始化使用種子 85。核對首格地形 3703、敵人 #1111 與我方 13/13 HP。首回合停留並空桌確認移動，進入防禦後再空桌確認。驗收暫緩真實 `SC110`、再暫緩 `SC55`，核對技能封包和 6 點直接傷害、畫面仍維持原血量。放行後確認原版影格、鏡像、音效，監看角色卡／場上數字依序為 13／13、7／13、7／7，並檢查沒有正常擲骰畫面。 [牌序與封包](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/stock-ruby-q819.json) · [Flash 實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/original-flash/wire.json) · [新版實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/native/wire.json)
