@@ -1863,6 +1863,111 @@ def check_shop_quantity_drawers(page, stage, args, read):
     return {"panels": panels, "quantity": 2, "purchaseWrites": 0, "itemUse": use}
 
 
+def check_shop_pending_drawers(page, stage, args, read):
+    page.set_viewport_size({"width": 1111, "height": 821})
+    before = read()
+    assert all(part_id != 69 for _, part_id, _ in before["parts"])
+    panels = (("record", 496), ("friend", 544), ("item", 592))
+    stage_bounds = stage.bounding_box()
+    assert stage_bounds and stage_bounds["x"] == 165.5 and stage_bounds["y"] == 70.5, stage_bounds
+    assert page.evaluate("devicePixelRatio") == 1.25
+    shop = stage.locator("#lobby-shop")
+
+    def open_drawer(name, y):
+        trigger = shop.locator(f"#lobby-shop-{name}-open")
+        expect(trigger).to_be_enabled()
+        page.mouse.click(stage_bounds["x"] + 736, stage_bounds["y"] + y)
+        drawer = stage.locator(f"#lobby-{name}-shell[open] #lobby-{name}")
+        expect(drawer).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+        expect(drawer).to_have_attribute("data-status", "ready", timeout=TIMEOUT)
+        return trigger, drawer
+
+    def close_drawer(name, drawer, trigger):
+        drawer.locator(f"#lobby-{name}-close").click()
+        expect(drawer).to_have_count(0)
+        expect(trigger).to_be_focused()
+
+    paths = ("**/item-inventory-art/index.json", "**/lobby-shop-art/catalog.json")
+    held = []
+    for path in paths:
+        page.route(path, lambda route: held.append(route))
+    checkpoint = wire(page)
+    try:
+        stage.locator("#lobby-shop-open").click()
+        screen(stage, "shop")
+        expect(stage).not_to_have_attribute("data-lobby-transition", re.compile(".+"), timeout=TIMEOUT)
+        expect(shop).to_have_attribute("data-state", "loading")
+        expect(shop.locator("#lobby-shop-backdrop img")).to_be_visible()
+        expect(shop.locator('#lobby-shop-chrome img[src$="/header.png"]')).to_be_visible()
+        expect(shop.locator("#lobby-shop-product-0-1")).to_have_count(0)
+        for name, y in panels:
+            trigger, drawer = open_drawer(name, y)
+            close_drawer(name, drawer, trigger)
+        expect(shop).to_have_attribute("data-state", "loading")
+        assert len(held) == len(paths), [route.request.url for route in held]
+    finally:
+        for route in held:
+            route.continue_()
+        for path in paths:
+            page.unroute(path)
+    expect(shop).to_have_attribute("data-state", "ready", timeout=TIMEOUT)
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
+
+    shop.locator("#lobby-shop-tab-clothes").click()
+    shop.locator("#lobby-shop-product-1-69").click()
+    shop.locator("#lobby-shop-purchase").click()
+    quote = shop.locator('#lobby-shop-buy-confirm[data-mode="single"]')
+    expect(quote).to_be_visible()
+    canvas = quote.locator(":scope > .stage-panel-skin")
+    expect(canvas).to_have_attribute("width", "312", timeout=TIMEOUT)
+    expect(canvas).to_have_attribute("height", "187", timeout=TIMEOUT)
+    capture(stage, args.screens, "native-shop-pending-compact-confirm.png", animations="allow")
+    bought_at = wire(page)
+    page.evaluate(f"{TRACE}.partGrant = true")
+    hold_reply(page, 23, 25, 6)
+    quote.locator("#lobby-shop-buy-yes").click()
+    await_held_reply(page)
+    expect(quote).to_be_hidden()
+    expect(shop).to_have_attribute("data-purchase-state", "pending")
+    expect(shop.locator("#lobby-shop-back")).to_be_disabled()
+    expect(shop.locator("#lobby-shop-before-gems")).to_have_text("6000")
+    expect(shop.locator("#lobby-shop-product-owned")).to_have_text("1")
+    bought = read()
+    (grant,) = [row for row in bought["parts"] if row not in before["parts"]]
+    assert grant[1:] == (69, 0), grant
+    assert bought == dict(before, parts=before["parts"] + [grant], currency=[(1000, 1)]), bought
+    purchase = [packet(19, "i", 0), packet(23, "ii", 0, 69)]
+    posted = [[32, None], packet(44, "ii", grant[0], 69), packet(29, "I", 0)]
+    for name, y in panels:
+        trigger, drawer = open_drawer(name, y)
+        capture(stage, args.screens, f"native-shop-pending-{name}.png", animations="allow")
+        if name != "item":
+            close_drawer(name, drawer, trigger)
+    potion = drawer.locator('#lobby-item-rows button[data-item-id="3"]')
+    potion.click()
+    use = drawer.locator("#lobby-item-use")
+    expect(use).to_be_disabled()
+    box = use.bounding_box()
+    assert box
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    assert wire_since(page, bought_at) == {"sent": purchase, "replies": posted}
+    potion.focus()
+    deliver_reply(page)
+    expect(shop).to_have_attribute("data-purchase-state", "idle", timeout=TIMEOUT)
+    check_alert(stage, "lobby-shop-purchase-success", "訊息", "獲得了娃娃的襯衫(黑)", args.screens,
+                "native-shop-pending-purchase-settled.png")
+    expect(potion).to_be_focused()
+    expect(use).to_be_enabled()
+    close_drawer("item", drawer, trigger)
+    expect(shop.locator("#lobby-shop-before-gems")).to_have_text("1000")
+    expect(shop.locator("#lobby-shop-product-owned")).to_have_text("1")
+    close_hall(stage, "shop", shop)
+    trace = wire_since(page, bought_at)
+    assert trace == {"sent": purchase, "replies": posted + [packet(25, "i", 1000)]} and read() == bought
+    return {"metadataHeld": paths, "drawers": [name for name, _ in panels], "purchase": trace,
+            "part": grant, "closingBalance": 1000}
+
+
 def check_darkroom_ap_expiry(page, stage, args, read):
     server = args.database.parent.parent
     if args.database != server / "data/game_dev2.db" or not (server / ".legacy-server-staging").is_file():
@@ -2006,6 +2111,38 @@ def drag(page, stage, card, x, y, *, moving=None):
     page.mouse.up()
 
 
+def interrupt_deck_drag(page, stage, deck, card, screens, *, grab=None, destination=(270, 520)):
+    card.scroll_into_view_if_needed()
+    source = card.bounding_box()
+    origin = stage.bounding_box()
+    assert source and origin
+    point = (origin["x"] + destination[0], origin["y"] + destination[1])
+    source_point = (origin["x"] + grab[0], origin["y"] + grab[1]) if grab else (
+        source["x"] + source["width"] / 2, source["y"] + source["height"] / 2,
+    )
+    ghost = deck.locator(".lobby-deck-drag-ghost")
+    before = wire(page)
+    page.mouse.move(*source_point)
+    page.mouse.down()
+    try:
+        page.mouse.move(*point, steps=8)
+        expect(deck).to_have_attribute("data-edit-state", "dragging")
+        expect(ghost).to_be_visible()
+        expect(card).to_have_attribute("data-dragged", "true")
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        expect(deck).to_have_attribute("data-edit-state", "idle")
+        expect(ghost).to_have_count(0)
+        expect(card).not_to_have_attribute("data-dragged", "true")
+    finally:
+        page.mouse.up()
+    expect(deck).to_have_attribute("data-edit-state", "idle")
+    assert wire_since(page, before) == {"sent": [], "replies": []}
+    page.mouse.click(*source_point)
+    expect(card).to_have_attribute("aria-pressed", "true")
+    expect(deck.locator("#lobby-deck-slot-1")).to_have_attribute("data-drop-state", "available")
+    capture(stage, screens, "native-deck-selection-after-interrupted-drag.png", animations="allow")
+
+
 def drag_after_page_scroll(page, stage, deck, card, x, y, screens):
     viewport = page.viewport_size
     assert viewport
@@ -2076,9 +2213,11 @@ def save_deck_edit(page, stage, deck, commands, visible_card, *, on_held=None):
 
 def check_shop_deck_controls(page, stage, args, read):
     before = read()
-    page.set_viewport_size({"width": 1110, "height": 820})
+    with_scroll = args.case == "shop-deck-scroll-controls"
+    width, height = (1111, 821) if with_scroll else (1110, 820)
+    page.set_viewport_size({"width": width, "height": height})
     origin = stage.bounding_box()
-    assert origin == {"x": 165, "y": 70, "width": 780, "height": 680}
+    assert origin == {"x": (width - 780) / 2, "y": (height - 680) / 2, "width": 780, "height": 680}
     assert page.evaluate("window.devicePixelRatio") == 1.25
 
     def click(x, y):
@@ -2088,7 +2227,6 @@ def check_shop_deck_controls(page, stage, args, read):
         capture(stage, args.screens, filename, animations="allow")
 
     thumbnail_path = "/source-login/lobby-item-art/item-1.png"
-    with_scroll = args.case == "shop-deck-scroll-controls"
     hold_thumbnail = args.case == "shop-deck-cold-controls" or with_scroll
     thumbnail_routes = []
     if hold_thumbnail:
@@ -2128,9 +2266,9 @@ def check_shop_deck_controls(page, stage, args, read):
         expect(reset_hover).to_be_attached(timeout=TIMEOUT)
         assert reset_routes and reset_hover.evaluate("image => image.naturalWidth") == 0
     panels = {}
-    for mode, tile, rectangle, pixels in (
-        ("quantity", "0-1", [110, 230, 550, 250], [688, 313]),
-        ("single", "1-69", [255, 230, 250, 150], [313, 188]),
+    for mode, tile, rectangle, integer_origin_pixels, half_origin_edges in (
+        ("quantity", "0-1", [110, 230, 550, 250], [688, 313], [344, 376, 1032, 688]),
+        ("single", "1-69", [255, 230, 250, 150], [313, 188], [526, 376, 838, 563]),
     ):
         if mode == "single":
             shop.locator("#lobby-shop-tab-clothes").click()
@@ -2141,9 +2279,20 @@ def check_shop_deck_controls(page, stage, args, read):
         canvas = quote.locator(":scope > .stage-panel-skin")
         expect(canvas).to_be_visible(timeout=TIMEOUT)
         assert stage_box(stage, quote) == rectangle
+        pixels = integer_origin_pixels
+        if with_scroll:
+            left, top, right, bottom = half_origin_edges
+            pixels = [right - left, bottom - top]
         expect(canvas).to_have_attribute("width", str(pixels[0]), timeout=TIMEOUT)
         expect(canvas).to_have_attribute("height", str(pixels[1]), timeout=TIMEOUT)
         panels[mode] = {"rectangle": rectangle, "canvasPixels": pixels}
+        if with_scroll:
+            box = canvas.bounding_box()
+            assert box
+            x, y, width, height = (box[key] for key in ("x", "y", "width", "height"))
+            edges = [value * 1.25 for value in (x, y, x + width, y + height)]
+            assert all(abs(actual - expected) < 0.04 for actual, expected in zip(edges, half_origin_edges, strict=True)), edges
+            panels[mode]["canvasEdges"] = half_origin_edges
         show(f"native-fractional-shop-{mode}-confirm.png")
         check_drawers(mode, quote)
         quote.locator("#lobby-shop-buy-no").click()
@@ -2286,6 +2435,63 @@ def check_shop_deck_controls(page, stage, args, read):
             "deckSave": saved, "cardInventory": inventory, "deckIndex": deck_index, "deckPosition": position}
 
 
+def check_deck_selector_character_pending(page, stage, args, read):
+    before = read()
+    roster = equipped_roster(before)
+    catalog_url = re.compile(r"/api/deck-character-catalog\?ids=")
+    held = []
+    checkpoint = wire(page)
+    page.route(catalog_url, lambda route: held.append(route))
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    expect(deck).to_have_attribute("data-character-catalog", "loading")
+    expect(deck).to_have_attribute("data-deck-index", "1")
+    expect(party_inventory(deck, roster[0][1])).not_to_have_attribute("data-draggable-card", "true")
+    origin = stage.bounding_box()
+    assert origin and (origin["width"], origin["height"]) == (780, 680)
+
+    def click(x, y):
+        page.mouse.click(origin["x"] + x, origin["y"] + y)
+
+    def settle(index):
+        expect(deck).to_have_attribute("data-deck-index", str(index))
+        deck.locator("#lobby-deck-party").evaluate(
+            "party => Promise.allSettled(party.getAnimations({subtree: true}).map(animation => animation.finished))")
+        assert stage_box(stage, deck.locator(".lobby-deck-main-case .lobby-deck-case-paper")) == [115, 443, 329, 156]
+
+    click(48, 644)
+    settle(2)
+    click(432, 522)
+    expect(deck).to_have_attribute("data-category", "character")
+    click(644, 513)
+    expect(deck).to_have_attribute("data-category", "weapon")
+    expect(deck).to_have_attribute("data-deck-index", "2")
+    capture(stage, args.screens, "native-deck-character-catalog-held-empty-weapon.png", animations="allow")
+    click(338, 43)
+    expect(deck).to_have_attribute("data-category", "event")
+    click(16, 644)
+    settle(1)
+    click(432, 474)
+    expect(deck).to_have_attribute("data-category", "character")
+    expect(deck).to_have_attribute("data-character-catalog", "loading")
+    assert len(held) == 1, [route.request.url for route in held]
+    with page.expect_response(lambda response: catalog_url.search(response.url) and response.ok):
+        held[0].continue_()
+    page.unroute(catalog_url)
+    expect(deck).to_have_attribute("data-character-catalog", "ready")
+    expect(deck).to_have_attribute("data-category", "character")
+    for _, inventory_id, _, position in roster:
+        card = party_inventory(deck, inventory_id)
+        expect(card).to_have_attribute("data-deck-position", str(position))
+        expect(card).to_have_attribute("data-draggable-card", "true")
+        expect(card.locator(".lobby-deck-card-face")).to_be_visible()
+    capture(stage, args.screens, "native-deck-character-catalog-restored.png", animations="allow")
+    close_hall(stage, "deck", deck)
+    trace = wire_since(page, checkpoint)
+    assert trace == {"sent": [], "replies": []} and read() == before
+    return {"held": len(held), "deckIndices": [1, 2, 1], "categories": ["character", "weapon", "event", "character"],
+            "unmodified": trace}
+
+
 def check_deck_scroll_drag(page, stage, args, read):
     before = read()
     (inventory,) = [row[1] for row in before["cards"] if row[0] == "Binder" and row[2] == 1]
@@ -2320,6 +2526,7 @@ def check_deck(page, stage, args, read):
     slot = deck.locator("#lobby-deck-slot-1")
     party_card = deck.locator(f'#lobby-deck-party [data-inventory-id="{candidate}"][data-card-id="1"]')
     no_write_at = wire(page)
+    interrupt_deck_drag(page, stage, deck, card, args.screens)
     drag(page, stage, card, 710, 140)
     drag(page, stage, binder.locator('button[data-card-id="22"]'), 270, 520)
     expect(slot).to_have_attribute("data-drop-state", "available")
@@ -2346,6 +2553,82 @@ def check_deck(page, stage, args, read):
     capture(stage, args.screens, "08-native-deck-binder-saved.png", animations="allow")
     close_hall(stage, "deck", deck)
     return {"placement": success, "movedInventory": candidate}
+
+
+def check_deck_side_card_drag(page, stage, args, read):
+    before = read()
+    (inventory,) = [row[1] for row in before["cards"] if row[0] == "Binder" and row[2] == 1]
+    assert ("Deck 2", None, None, None) in before["cards"]
+    selector = f'button[data-inventory-id="{inventory}"][data-card-id="1"]'
+
+    def deck_two():
+        deck = open_hall(stage, "deck", "#lobby-deck-view")
+        expect(deck).to_have_attribute("data-deck-index", "1")
+        expect(deck.locator("#lobby-deck-name")).to_have_attribute("data-current", "true")
+        deck.locator("#lobby-deck-next").click()
+        expect(deck).to_have_attribute("data-deck-index", "2")
+        deck.locator("#lobby-deck-party").evaluate(
+            "party => Promise.all(party.getAnimations({subtree:true}).map(animation => animation.finished))")
+        return deck
+
+    deck = deck_two()
+    source = deck.locator(f'#lobby-deck-binder {selector}')
+    member = deck.locator(f'.lobby-deck-main-case {selector}')
+    expect(source).to_have_attribute("data-draggable-card", "true")
+    before_drag = wire(page)
+    drag(page, stage, source, 183, 535)
+    expect(deck).to_have_attribute("data-edit-state", "draft")
+    expect(member).to_have_attribute("data-deck-position", "0")
+    assert wire_since(page, before_drag) == {"sent": [], "replies": []} and read() == before
+    installed = save_deck_edit(page, stage, deck, [packet(5, "iii", inventory, 2, 0)], member)
+    saved = read()
+    cards = set(before["cards"]) - {("Binder", inventory, 1, 0), ("Deck 2", None, None, None)}
+    assert set(saved["cards"]) == cards | {("Deck 2", inventory, 1, 0)}
+    assert saved == dict(before, cards=saved["cards"])
+
+    deck = deck_two()
+    expect(member).to_have_attribute("data-draggable-card", "true")
+    capture(stage, args.screens, "native-deck-side-occupied-and-reopened.png", animations="allow")
+    before_return = wire(page)
+    covered = (185, 523)
+    exposed = (214, 521)
+    binder_drop = (270, 180)
+    bounds = stage.bounding_box()
+    assert bounds
+
+    def point(x, y):
+        return bounds["x"] + x, bounds["y"] + y
+
+    def return_card_from(grab, *, dragging):
+        page.mouse.move(*point(*grab))
+        page.mouse.down()
+        try:
+            page.mouse.move(*point(*binder_drop), steps=8)
+            expect(deck.locator(".lobby-deck-drag-ghost")).to_have_count(int(dragging))
+        finally:
+            page.mouse.up()
+
+    assert not member.evaluate("(card, [x,y]) => card.contains(document.elementFromPoint(x, y))", point(*covered))
+    return_card_from(covered, dragging=False)
+    expect(deck).to_have_attribute("data-edit-state", "idle")
+    assert wire_since(page, before_return) == {"sent": [], "replies": []} and read() == saved
+    assert member.evaluate("(card, [x,y]) => card.contains(document.elementFromPoint(x, y))", point(*exposed))
+    interrupt_deck_drag(page, stage, deck, member, args.screens, grab=exposed, destination=binder_drop)
+    assert read() == saved
+    return_card_from(exposed, dragging=True)
+    expect(deck).to_have_attribute("data-edit-state", "draft")
+    expect(member).to_have_count(0)
+    expect(source).to_be_visible()
+    assert wire_since(page, before_return) == {"sent": [], "replies": []} and read() == saved
+    capture(stage, args.screens, "native-deck-side-return-draft.png", animations="allow")
+    returned = save_deck_edit(page, stage, deck, [packet(5, "iii", inventory, 0, 0)], source)
+    assert read() == before
+    deck = deck_two()
+    expect(deck.locator("#lobby-deck-slot-0")).to_have_attribute("data-drop-state", "available")
+    expect(source).to_be_visible()
+    expect(member).to_have_count(0)
+    close_hall(stage, "deck", deck)
+    return {"cardInventory": inventory, "coveredGrab": covered, "exposedGrab": exposed, "placed": installed, "returned": returned}
 
 
 def check_deck_remove(page, stage, args, read):
@@ -2995,11 +3278,12 @@ def check_mutations(page, args):
     starting_gems = 2000 if args.case in ("reorder-coin", "deck-reorder", "shop-coin", "equipped-character",
                                          "deck-equipped", "deck-selector-event-pending", "deck-remove-equipped", "deck-monster-first", "shop-character", "slot-browse",
                                          "deck-slot-browse", "shop-character-focus", "slot-edit", "deck-clear-sole-equipped",
-                                         "deck-clear-mixed") else 1000
+                                         "deck-clear-mixed", "deck-selector-character-pending") else 1000
     if args.case in ("clothes-potion", "shop-clothes", "darkroom-item", "darkroom-item-pending",
                      "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
                      "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
-                     "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers", "darkroom-ap-expiry"):
+                     "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers", "shop-pending-drawers",
+                     "darkroom-ap-expiry"):
         starting_gems = 6000
     assert seeded["currency"] == [(starting_gems, 1)] and not seeded["draws"], "Use a fresh mutation fixture"
     assert not any(state == 1 for _, state in seeded["payments"]), "Use a fixture without an undelivered payment"
@@ -3007,7 +3291,8 @@ def check_mutations(page, args):
     observe_mutations(page, origin)
     password = args.password_file.read_text().rstrip("\r\n")
     social = args.case in ("body-accessory-record-friend", "darkroom-record-friend",
-                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers", *SHOP_DECK_CASES)
+                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers", "shop-pending-drawers",
+                           *SHOP_DECK_CASES)
     stage, core, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True,
                                             lobby_record=social, lobby_friends=social)
     initial_peers = tuple(core)
@@ -3018,6 +3303,7 @@ def check_mutations(page, args):
         "shop-event": check_shop_event, "darkroom-tiers": check_darkroom_tiers, "darkroom-short": check_darkroom_short,
         "deck-remove": check_deck_remove, "deck-reorder": check_deck_reorder, "shop-coin": check_shop_coin,
         "deck-equipped": check_deck_equipped, "deck-selector-event-pending": check_deck_equipped,
+        "deck-selector-character-pending": check_deck_selector_character_pending,
         "deck-monster-first": check_deck_monster_first, "shop-character": check_shop_character,
         "deck-remove-equipped": check_deck_remove_equipped, "deck-remove-sole": check_deck_remove_sole,
         "deck-clear-sole-equipped": check_deck_clear_sole_equipped, "deck-clear-mixed": check_deck_clear_mixed,
@@ -3029,12 +3315,14 @@ def check_mutations(page, args):
         "shop-body-accessories": check_shop_body_accessories, "darkroom-record-friend": check_darkroom_record_friend,
         "shop-drawers-darkroom-ap": check_shop_drawers_darkroom_ap,
         "shop-quote-drawers": check_shop_quote_drawers, "darkroom-ap-expiry": check_darkroom_ap_expiry,
+        "shop-pending-drawers": check_shop_pending_drawers,
         "shop-quantity-drawers": check_shop_quantity_drawers, "shop-premium": check_shop_premium,
         "shop-premium-types": check_shop_premium_types,
         "shop-deck-controls": check_shop_deck_controls,
         "shop-deck-cold-controls": check_shop_deck_controls,
         "shop-deck-scroll-controls": check_shop_deck_controls,
         "deck-scroll-drag": check_deck_scroll_drag,
+        "deck-side-card-drag": check_deck_side_card_drag,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -3068,13 +3356,15 @@ def main():
                                           "reorder-coin", "shop-coin", "deck-reorder", "equipped-character",
                                           "deck-equipped", "deck-selector-event-pending", "deck-remove-equipped", "deck-remove-sole", "deck-monster-first",
                                           "deck-clear-sole-equipped", "deck-clear-mixed",
+                                          "deck-selector-character-pending",
                                           "shop-character", "slot-browse",
                                           "deck-slot-browse", "shop-character-focus", "slot-edit", "clothes-potion",
                                           "shop-clothes", "darkroom-item", "darkroom-item-pending",
                                           "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
                                           "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
                                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers",
-                                          "darkroom-ap-expiry", "shop-premium", "shop-premium-types", "deck-scroll-drag",
+                                          "shop-pending-drawers",
+                                          "darkroom-ap-expiry", "shop-premium", "shop-premium-types", "deck-scroll-drag", "deck-side-card-drag",
                                           *SHOP_DECK_CASES), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
@@ -3088,7 +3378,8 @@ def main():
             "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--renderer-process-limit=1",
         ])
         try:
-            dpr = 1.25 if args.case in SHOP_DECK_CASES else 1
+            fractional_origin = args.case == "shop-pending-drawers"
+            dpr = 1.25 if fractional_origin or args.case in SHOP_DECK_CASES else 1
             page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=dpr,
                                     reduced_motion="reduce" if args.reduced_motion else "no-preference")
             check_mutations(page, args)

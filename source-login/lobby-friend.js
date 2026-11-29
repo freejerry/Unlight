@@ -148,7 +148,7 @@ function addCard(parent, row, index, grid, source, wording) {
   return { card, canvas, level, name, actions };
 }
 
-export function mountLobbyFriend(view, { session, trigger, signal, canOpen, onOpen, onClosing, onClose,
+export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClosing, onClose,
   onSearchInvalid, onConfirm, onError } = {}) {
   const lifetime = new AbortController();
   const saved = viewsBySession.get(session) ?? {
@@ -285,7 +285,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, onOp
       inviteCodeTrigger.disabled = false;
       inviteCode = mountLobbyFriendInvite(panel, { session, trigger: inviteCodeTrigger, signal: writeSignal, onOpen: cancelRefresh });
     }
-    current = { shell, panel, controller, opening, stopRequests, stopRefresh, writeScope, y, start };
+    current = { shell, panel, controller, opening, stopRequests, stopRefresh, writeScope, y, start, updateWriteControls };
     saved.updateWriteControls = updateWriteControls;
     scope.addEventListener('abort', () => {
       opening.abort();
@@ -314,7 +314,8 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, onOp
     function updateWriteControls() {
       const state = writeState();
       panel.dataset.writeState = state;
-      const available = panel.dataset.state === 'open' && panel.dataset.status === 'ready' && onConfirm && session?.changeLobbyFriend;
+      const available = canMutate?.() !== false && panel.dataset.state === 'open' && panel.dataset.status === 'ready'
+        && onConfirm && session?.changeLobbyFriend;
       for (const button of rows.querySelectorAll('button')) {
         if (!button.dataset.friendAction) continue;
         const confirmingButton = state === 'confirming' && saved.write?.focus === button;
@@ -346,7 +347,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, onOp
     }
 
     async function writeFriend(action, row, name, focus) {
-      if (writeSignal.aborted || focus.disabled || !rows.contains(focus) || saved.write) return;
+      if (writeSignal.aborted || canMutate?.() === false || focus.disabled || !rows.contains(focus) || saved.write) return;
       cancelRefresh();
       const write = { phase: 'confirming', focus };
       saved.write = write;
@@ -355,7 +356,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, onOp
       let confirmed = false;
       try {
         confirmed = await onConfirm(action, { name, status: row.status, focus, signal: writeSignal });
-        if (confirmed !== true || writeSignal.aborted || !rows.contains(focus)) return;
+        if (confirmed !== true || writeSignal.aborted || canMutate?.() === false || !rows.contains(focus)) return;
         write.phase = 'pending';
         updateWriteControls();
         applyChange(await session.changeLobbyFriend(action, row, { signal: writeSignal }));
@@ -676,5 +677,5 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, onOp
   trigger?.addEventListener('click', () => { void open(); }, { signal: lifetime.signal });
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
-  return { open, close, isOpen, dispose };
+  return { open, close, isOpen, dispose, refreshActions: () => current?.updateWriteControls() };
 }

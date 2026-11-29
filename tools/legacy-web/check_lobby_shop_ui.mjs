@@ -9,6 +9,7 @@ const read = name => readFileSync(new URL(name, frontend), 'utf8');
 const waitForUpdate = () => new Promise(resolve => setImmediate(resolve));
 let focus;
 let clickSounds = 0;
+let blockingAlert;
 
 class Element extends EventTarget {
   constructor(tag) {
@@ -18,6 +19,7 @@ class Element extends EventTarget {
     this.attributes = new Map();
     this.dataset = {};
     this.style = {};
+    this.disabled = false;
     this.classList = { add: name => { this.className = [this.className, name].filter(Boolean).join(' '); } };
   }
 
@@ -61,14 +63,31 @@ class Element extends EventTarget {
 
 async function checkFractionalSkinRetry(host, quote, openQuote) {
   let resize;
+  let animationFrame;
   let attempts = 0;
+  let left = 275.5;
+  let top = 300.5;
   const slices = [];
   const canvas = new Element('canvas');
   canvas.getContext = () => ({ drawImage: (_image, ...slice) => slices.push(slice) });
-  quote.getBoundingClientRect = () => quote.hidden ? { width: 0, height: 0 } : { width: 550, height: 250 };
+  quote.getBoundingClientRect = () => quote.hidden ? { width: 0, height: 0 }
+    : { left, top, right: left + 550, bottom: top + 250, width: 550, height: 250 };
+  const events = new Map();
+  const window = {
+    devicePixelRatio: 1.25,
+    matchMedia: () => ({ addEventListener() {}, removeEventListener() {} }),
+    addEventListener: (name, listener) => events.set(name, listener),
+    requestAnimationFrame: callback => { animationFrame = callback; return 1; },
+  };
+  const nextPosition = name => {
+    events.get(name)();
+    const repaint = animationFrame;
+    animationFrame = undefined;
+    repaint?.();
+  };
   const context = createContext({
-    document: { getElementById: () => host, createElement: () => canvas },
-    window: { devicePixelRatio: 1.25, matchMedia: () => ({ addEventListener() {} }) },
+    document: { getElementById: id => id === quote.id ? quote : host, createElement: () => canvas },
+    window,
     ResizeObserver: class {
       constructor(callback) { resize = callback; }
       observe() {}
@@ -96,8 +115,26 @@ async function checkFractionalSkinRetry(host, quote, openQuote) {
   await waitForUpdate();
   assert.equal(attempts, 2, 'Retry once the confirmation becomes visible.');
   assert.equal(quote.querySelector('canvas'), canvas);
-  assert.deepEqual([canvas.width, canvas.height, slices.length], [688, 313, 9]);
-  assert.deepEqual(slices.at(-1), [78, 64, 42, 32, 635, 273, 53, 40]);
+  assert.deepEqual([canvas.width, canvas.height, slices.length], [688, 312, 9]);
+  assert.deepEqual(slices.at(-1), [78, 64, 42, 32, 636, 272, 52, 40]);
+
+  left = 306.5;
+  top = 310;
+  window.devicePixelRatio = 4 / 3;
+  nextPosition('resize');
+  assert.deepEqual([canvas.width, canvas.height, slices.length], [733, 334, 18]);
+  assert.equal(canvas.style.left, '0.25px');
+  assert.equal(canvas.style.top, '-0.25px');
+
+  top = 310.5;
+  nextPosition('scroll');
+  assert.deepEqual([canvas.width, canvas.height, slices.length], [733, 333, 27]);
+  nextPosition('scroll');
+  assert.equal(slices.length, 27, 'An unchanged stage phase does not redraw the skin.');
+
+  window.devicePixelRatio = 1;
+  nextPosition('resize');
+  assert.equal(quote.querySelector('canvas'), undefined, 'Return to CSS at integer scaling.');
 }
 
 const context = createContext({
@@ -108,7 +145,7 @@ const context = createContext({
       element.ownerDocument = this;
       return element;
     },
-    querySelector: () => null,
+    querySelector: selector => selector === '#login-alert[open]' ? blockingAlert : null,
   },
   fetch: async url => {
     const request = new URL(url, 'https://fixture.invalid');
@@ -138,9 +175,16 @@ const context = createContext({
   matchMedia: () => ({ matches: true }),
 });
 const openedDrawers = [];
+const drawerMutability = [];
+let releaseItemInventory;
+const heldItemInventory = new Promise(resolve => { releaseItemInventory = resolve; });
 const nextPaints = new WeakMap();
-const mountDrawer = (_view, { trigger, canOpen }) => {
-  trigger.addEventListener('click', () => { if (canOpen()) openedDrawers.push(trigger.id); });
+const mountDrawer = (_view, { trigger, canOpen, canMutate }) => {
+  trigger.addEventListener('click', () => {
+    if (!canOpen()) return;
+    openedDrawers.push(trigger.id);
+    drawerMutability.push(canMutate());
+  });
   return { isOpen: () => false };
 };
 const stubs = {
@@ -158,7 +202,7 @@ const stubs = {
     if (card.id === 11 || card.id === 301) nextPaints.set(canvas, options);
     return true;
   } },
-  './item-inventory-data.js': { loadItemInventoryData: async () => JSON.parse(read('item-inventory-art/index.json')) },
+  './item-inventory-data.js': { loadItemInventoryData: () => heldItemInventory },
   './lobby.js': { bindLobbyFriendIndicator: () => {} },
   './lobby-friend.js': { mountLobbyFriend: mountDrawer },
   './lobby-item.js': { mountLobbyItem: mountDrawer },
@@ -227,13 +271,19 @@ const scene = module.namespace.mountLobbyShop(host, {
   session, signal: route.signal, onPurchaseError: value => errors.push(value),
   onPurchaseSuccess: value => notices.push(value),
 });
-assert.equal(await Promise.race([scene.ready, waitForUpdate()]), true, 'Pending portrait, thumbnail or unrelated hover art must not block Shop controls');
+assert.equal(await Promise.race([scene.ready, waitForUpdate()]), true, 'Pending product metadata or optional art must not block the Shop frame and drawers');
 const find = id => host.querySelector(`#lobby-shop${id ? `-${id}` : ''}`);
 const click = id => find(id).dispatchEvent(new Event('click'));
-assert.equal(find('product-0-1').querySelectorAll('img').some(image => image.src === '/source-login/lobby-item-art/item-1.png'), true);
+assert.equal(find('').dataset.state, 'loading');
+assert.equal(Boolean(find('product-0-1')), false);
 assert.equal(find('fit-reset').querySelectorAll('img').some(image => image.src.endsWith('/lobby-shop-art/fit-reset-over.png')), true);
 for (const name of ['record', 'friend', 'item']) click(`${name}-open`);
 assert.deepEqual(openedDrawers, ['lobby-shop-record-open', 'lobby-shop-friend-open', 'lobby-shop-item-open']);
+assert.deepEqual(drawerMutability, [true, true, true]);
+releaseItemInventory(JSON.parse(read('item-inventory-art/index.json')));
+await waitForUpdate();
+assert.equal(find('').dataset.state, 'ready');
+assert.equal(find('product-0-1').querySelectorAll('img').some(image => image.src === '/source-login/lobby-item-art/item-1.png'), true);
 
 click('product-0-1');
 assert.equal(find('product-owned').textContent, '0');
@@ -287,6 +337,13 @@ click('buy-yes');
 assert.deepEqual(received, [{ itemId: 1, quantity: 2, unitPrice: 500 }]);
 assert.equal(find('').dataset.purchaseState, 'pending');
 assert.equal(find('back').disabled, true);
+assert.equal(find('chrome').inert, true);
+for (const name of ['record', 'friend', 'item']) {
+  assert.equal(find(`${name}-open`).disabled, false);
+  click(`${name}-open`);
+}
+assert.deepEqual(openedDrawers.slice(6, 9), ['lobby-shop-record-open', 'lobby-shop-friend-open', 'lobby-shop-item-open']);
+assert.deepEqual(drawerMutability.slice(-3), [false, false, false]);
 assert.equal(find('product-owned').textContent, '0');
 assert.equal(find('before-gems').textContent, '1000');
 assert.equal(notices.length, 0);
@@ -294,12 +351,17 @@ inventory = { status: 'ready', rows: [{ itemId: 1, inventoryId: 41 }, { itemId: 
 session.initialData.avatar.gems = 0;
 paintItems(inventory);
 paintAvatar(session.initialData.avatar);
+blockingAlert = new Element('dialog');
 accept({ itemId: 1, quantity: 2, inventoryIds: [41, 42], gems: 0 });
 await waitForUpdate();
 assert.equal(find('').dataset.purchaseState, 'idle');
 assert.equal(find('product-owned').textContent, '2');
 assert.equal(find('before-gems').textContent, '0');
 assert.equal(errors.length, 0);
+assert.equal(notices.length, 0, 'The purchase result must wait for an existing alert to close.');
+const finishedAlert = blockingAlert;
+blockingAlert = null;
+finishedAlert.dispatchEvent(new Event('close'));
 assert.equal(notices.length, 1);
 assert.equal(notices[0].message, '獲得了精靈之藥');
 assert.equal(notices[0].focus, find('purchase'));

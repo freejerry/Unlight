@@ -788,6 +788,10 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 以全新 `classic` 種子執行 `--case shop-deck-scroll-controls`，另暫緩 Reset 懸停圖，並在較矮的視窗以滑鼠按住卡牌、捲動頁面後放到原牌組第二格。核對指標、卡影、Back 前的草稿和 Back 後的原服存檔。只驗捲動時可用 `--case deck-scroll-drag`。以 `equipped-character` 種子執行 `--case deck-selector-event-pending`，暫緩事件主檔請求，核對兩排分頁與牌組箭頭，再確認放行資料前後的附掛角色換位。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [畫面和存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-followup/README.md)
 
+`shop-deck-scroll-controls` 在 1111×821 視窗、裝置像素比 1.25 核對兩種購買確認窗的四邊。另以 `equipped-character` 執行 `--case deck-selector-character-pending`，暫緩角色主檔以驗下方箭頭、露出的卡匣籤和上方分頁。以 `classic` 執行 `--case deck-side-card-drag`，從卡冊拖卡至空 Deck 2，重新進入後重現原版遮擋，再於露出的卡面中斷拖曳、重新選取並將同一張卡存回卡冊。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [實拍與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-second-deck/README.md)
+
+以 `clothes-potion` 執行 `--case shop-pending-drawers`。先暫緩兩份商品主檔，實際點開右下三個側窗。放行主檔後購買衣裝 #69 並暫緩真 `SC25`，再次檢查三個側窗，核對只收到一件新衣裝、沒有道具使用寫入，結算後恢復原側窗焦點。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [等候成交畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-second-deck/README.md#商店)
+
 帶裝備的末張角色以 `equipped-sole` 執行 `--case deck-clear-sole-equipped`。混編牌組另開 `equipped-character` 帳號執行 `--case deck-clear-mixed`。兩個測例都從實際牌組入口把首位角色拖回卡冊，驗證草稿、Back 才依序寫入角色與附掛卡、重開後留在同一空牌組。逐筆放行原服回覆並核對存檔。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
 
 Premium 使用全新的隔離帳號，執行 `lobby-shop-premium-fixture.rb` 並指定 EX 幣數量 1，再跑 `--case shop-premium`。從商店真入口開四個次分頁，依序驗取消、購買 #38、暫緩錢包回覆、幣不足拒絕與重新進場。另用原版封包重播核對各類商品和扣幣驗證。 [固定帳號](../../../tools/legacy-server/lobby-shop-premium-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [封包回歸](../../../tools/legacy-web/check_lobby_commerce_race.mjs)

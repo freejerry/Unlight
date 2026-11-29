@@ -199,6 +199,11 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   let leaving = false;
   let drawScope;
   let drawers = [];
+  let quoteNo;
+  let offer;
+  let pending = false;
+  let quickItemPending = false;
+  let deferredFriendCheck = false;
   const drawerOpen = () => drawers.some(drawer => drawer.isOpen());
   function dispose() {
     if (lifetime.aborted) return;
@@ -216,7 +221,72 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
 
-  function build(art, catalog, inventory) {
+  function checkFriendClose() {
+    if (pending) {
+      deferredFriendCheck = true;
+      return;
+    }
+    deferredFriendCheck = false;
+    session.checkLobbyAchievements?.({ signal: AbortSignal.any([lifetime]) });
+  }
+
+  function mountDrawers() {
+    const recordTrigger = sidebarControl(avatar, 'record', '紀錄');
+    const friendTrigger = sidebarControl(avatar, 'friend', '好友', 5);
+    friendTrigger.classList.add('source-friend-open');
+    const itemTrigger = sidebarControl(avatar, 'item', '道具');
+    const canOpen = () => !leaving && !view.inert && !drawerOpen() && !view.ownerDocument.querySelector('dialog[open]');
+    const canMutate = () => !pending;
+    const options = {
+      session, signal: lifetime, canOpen, canMutate,
+      onClose: () => { if (offer) quoteNo.focus({ preventScroll: true }); },
+    };
+    drawers = [
+      mountLobbyRecord(view, { ...options, trigger: recordTrigger }),
+      mountLobbyFriend(view, {
+        ...options, trigger: friendTrigger, onClosing: checkFriendClose,
+        onSearchInvalid: focus => onFriendSearchInvalid?.(focus, lifetime),
+        onConfirm: onFriendConfirm, onError: onFriendError,
+      }),
+      mountLobbyItem(view, {
+        ...options, trigger: itemTrigger, onRowClick: playBackClick,
+        async onUse(row, { signal, itemName }) {
+          if (!canMutate()) return;
+          quickItemPending = true;
+          let receipt;
+          try {
+            receipt = await session.useLobbyAvatarItem(row.inventoryId, { signal });
+          } finally {
+            quickItemPending = false;
+          }
+          if (!lifetime.aborted && receipt?.inventoryId === row.inventoryId && receipt.itemId === row.itemId && itemName) {
+            const panel = view.querySelector('#lobby-item[data-state="open"]');
+            const focus = panel?.querySelector(`button[data-item-id="${row.itemId}"]`)
+              ?? panel?.querySelector('#lobby-item-close') ?? (offer ? quoteNo : itemTrigger);
+            onItemUsed?.({ name: itemName, focus, signal: lifetime });
+          }
+          return receipt;
+        },
+      }),
+    ];
+    bindLobbyFriendIndicator(friendTrigger, { session, signal: lifetime });
+    return [recordTrigger, friendTrigger, itemTrigger];
+  }
+
+  function paintShopFrame(art) {
+    paint(backdrop, art.background);
+    // ShopEquipButton displays the original SWF control without a Click handler.
+    const reset = add(chrome, 'div', 'lobby-shop-fit-reset', 'lobby-shop-button');
+    reset.setAttribute('aria-hidden', 'true');
+    const { x, y, width, height } = art.fitReset;
+    place(reset, x, y, width, height);
+    paint(reset, art.fitReset, -x, -y, 1, 'shop-state-up');
+    paint(reset, { ...art.fitReset, file: 'fit-reset-over.png' }, -x, -y, 1, 'shop-state-over');
+    paint(chrome, art.panel);
+    paint(chrome, { ...back, x: 0, width: 760, url: new URL('./lobby-art/header.png', import.meta.url).href });
+  }
+
+  function build(art, sidebar, catalog, inventory) {
     const categories = Object.fromEntries(Object.keys(display).map(key => [key, {
       subtab: 0, page: 0, selected: null, showBuy: null,
     }]));
@@ -229,16 +299,6 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const outer = new Map();
     const { grid, sourceFps } = art;
     const pageSize = grid.columns * grid.rows;
-    paint(backdrop, art.background);
-    // ShopEquipButton displays the original SWF control without a Click handler.
-    const reset = add(chrome, 'div', 'lobby-shop-fit-reset', 'lobby-shop-button');
-    reset.setAttribute('aria-hidden', 'true');
-    const { x: resetX, y: resetY, width: resetWidth, height: resetHeight } = art.fitReset;
-    place(reset, resetX, resetY, resetWidth, resetHeight);
-    paint(reset, art.fitReset, -resetX, -resetY, 1, 'shop-state-up');
-    paint(reset, { ...art.fitReset, file: 'fit-reset-over.png' }, -resetX, -resetY, 1, 'shop-state-over');
-    paint(chrome, art.panel);
-    paint(chrome, { ...back, x: 0, width: 760, url: new URL('./lobby-art/header.png', import.meta.url).href });
     for (const tab of art.outer) {
       if (tab.key === 'premium' && !showPremium) continue;
       const button = control(chrome, `lobby-shop-tab-${tab.key}`, display[tab.key].title, tab);
@@ -278,9 +338,6 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     let weapons = session.readLobbyWeaponCards?.();
     let ownedCount;
     let projectedCount;
-    let offer;
-    let pending = false;
-    let quickItemPending = false;
     let uncertain = session.getLobbyShopPurchaseState?.() === 'uncertain';
     view.dataset.purchaseState = uncertain ? 'uncertain' : 'idle';
 
@@ -311,52 +368,8 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const message = field('p', 'message', '確定要購買這個道具？', 161, 160, 228, 50);
     const yes = field('button', 'yes', 'Yes', 186, 200, 60, 23);
     const no = field('button', 'no', 'No', 296, 200, 60, 23);
+    quoteNo = no;
     yes.type = no.type = 'button';
-
-    const recordTrigger = sidebarControl(avatar, 'record', '紀錄');
-    const friendTrigger = sidebarControl(avatar, 'friend', '好友', 5);
-    friendTrigger.classList.add('source-friend-open');
-    const itemTrigger = sidebarControl(avatar, 'item', '道具');
-    const sidebar = [recordTrigger, friendTrigger, itemTrigger];
-    const canOpenDrawer = () => !leaving && !pending && !view.inert && view.dataset.state === 'ready'
-      && !drawerOpen() && !view.ownerDocument.querySelector('dialog[open]');
-    const drawerOptions = {
-      session, signal: lifetime,
-      canOpen: canOpenDrawer,
-      onClose: () => { if (offer) no.focus({ preventScroll: true }); },
-    };
-    drawers = [
-      mountLobbyRecord(view, { ...drawerOptions, trigger: recordTrigger }),
-      mountLobbyFriend(view, {
-        ...drawerOptions, trigger: friendTrigger,
-        onClosing: () => session.checkLobbyAchievements?.({ signal: AbortSignal.any([lifetime]) }),
-        onSearchInvalid: focus => onFriendSearchInvalid?.(focus, lifetime),
-        onConfirm: onFriendConfirm,
-        onError: onFriendError,
-      }),
-      mountLobbyItem(view, {
-        ...drawerOptions, trigger: itemTrigger,
-        onRowClick: playBackClick,
-        async onUse(row, options) {
-          quickItemPending = true;
-          let receipt;
-          try {
-            receipt = await session.useLobbyAvatarItem(row.inventoryId, options);
-          } finally {
-            quickItemPending = false;
-          }
-          const name = inventory.items[row.itemId]?.name;
-          if (!lifetime.aborted && receipt?.inventoryId === row.inventoryId && receipt.itemId === row.itemId && name) {
-            const openPanel = view.querySelector('#lobby-item[data-state="open"]');
-            const focus = openPanel?.querySelector(`button[data-item-id="${row.itemId}"]`)
-              ?? openPanel?.querySelector('#lobby-item-close') ?? (offer ? no : itemTrigger);
-            onItemUsed?.({ name, focus, signal: lifetime });
-          }
-          return receipt;
-        },
-      }),
-    ];
-    bindLobbyFriendIndicator(friendTrigger, { session, signal: lifetime });
 
     function paintOwned() {
       const state = categories[category];
@@ -388,10 +401,10 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       confirm.hidden = !offer;
       chrome.inert = blocked;
       backButton.disabled = blocked;
-      for (const trigger of sidebar) trigger.disabled = pending;
+      for (const drawer of drawers) drawer.refreshActions?.();
       view.dataset.purchaseState = offer ? 'confirming' : pending ? 'pending' : uncertain ? 'uncertain' : 'idle';
       view.dataset.buyQuoteVisual = offer?.keepBuyHover ? 'over' : '';
-      view.setAttribute('aria-busy', String(pending));
+      chrome.setAttribute('aria-busy', String(pending));
     }
 
     function clearQuoteBuyHover() {
@@ -446,6 +459,24 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       return focus;
     }
 
+    function presentPurchaseResult(product, trigger, announce, message) {
+      if (lifetime.aborted) return;
+      const document = view.ownerDocument;
+      const activeAlert = announce && document.querySelector('#login-alert[open]');
+      if (activeAlert) {
+        // A validation alert from the open Friend drawer may already occupy the shared dialog.
+        activeAlert.addEventListener('close', () => presentPurchaseResult(product, trigger, announce, message), {
+          once: true, signal: lifetime,
+        });
+        return;
+      }
+      const drawer = view.querySelector('dialog[open]');
+      const focused = document.activeElement;
+      const focus = drawer?.contains(focused) ? focused
+        : drawer?.querySelector('button[id$="-close"]') ?? restorePurchaseFocus(product, trigger);
+      announce?.({ message, focus, signal: lifetime });
+    }
+
     function cancelPurchase() {
       if (!offer || drawerOpen()) return;
       const { product, trigger } = offer;
@@ -486,6 +517,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       if (lifetime.aborted) return;
       pending = false;
       setPurchaseState();
+      if (deferredFriendCheck) checkFriendClose();
       // The session publishes the actual Ruby inventory rows and balance. No count is synthesized.
       items = session.readAvatarItems?.();
       parts = session.readAvatarParts?.();
@@ -497,15 +529,14 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       paintGems();
       paintOwned();
       trigger.disabled = !mayQuote(product, readCoinBalances(session));
-      const focus = restorePurchaseFocus(product, trigger);
       if (accepted) {
         // SC27 and SC44 open one Alerter. SC30 and SC31 update the card count.
-        if (isItem || isPart) onPurchaseSuccess?.({ message: `獲得了${product.name}`, focus, signal: lifetime });
+        presentPurchaseResult(product, trigger, isItem || isPart ? onPurchaseSuccess : undefined, `獲得了${product.name}`);
       } else {
         const refusal = error?.kind === 'lobby-shop-rejected'
           ? { 20: '所持GEM或硬幣不足', 22: '已經取得過的裝備' }[error.code] : undefined;
         const message = refusal ?? (uncertain ? '無法確認購買結果，請查看所持品。' : '暫時無法完成購買。');
-        onPurchaseError?.({ message, focus, signal: lifetime });
+        presentPurchaseResult(product, trigger, onPurchaseError, message);
       }
     }
 
@@ -522,7 +553,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         cancelPurchase();
       } else if (event.key === 'Tab' && ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === no))) {
         event.preventDefault();
-        const next = event.shiftKey ? itemTrigger : recordTrigger;
+        const next = event.shiftKey ? sidebar.at(-1) : sidebar[0];
         next.focus();
       }
     }, { signal: lifetime });
@@ -754,25 +785,32 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     render();
   }
 
+  function unavailable() {
+    if (lifetime.aborted) return;
+    view.dataset.state = 'unavailable';
+    error.hidden = false;
+    error.textContent = '暫時無法載入商店。';
+  }
+
   async function initialize() {
     if (lifetime.aborted) return false;
     try {
       // AvatarView starts loading its portrait independently of the sidebar controls.
       void mountAvatarLayer(avatar, { session, signal: lifetime, idPrefix: 'lobby-shop' }).catch(() => {});
-      const [art, catalog, inventory] = await Promise.all([
-        readJson('index.json', lifetime), readJson('catalog.json', lifetime), loadItemInventoryData(lifetime),
-      ]);
+      const productData = Promise.all([readJson('catalog.json', lifetime), loadItemInventoryData(lifetime)]).catch(() => null);
+      const art = await readJson('index.json', lifetime);
       if (lifetime.aborted) return false;
-      build(art, catalog, inventory);
-      // The controls have source hit bounds as soon as they are mounted. Their artwork loads in the DOM.
-      view.dataset.state = 'ready';
+      paintShopFrame(art);
+      const sidebar = mountDrawers();
+      void productData.then(data => {
+        if (lifetime.aborted) return;
+        if (!data) return unavailable();
+        build(art, sidebar, ...data);
+        view.dataset.state = 'ready';
+      }).catch(unavailable);
       return true;
     } catch {
-      if (!lifetime.aborted) {
-        view.dataset.state = 'unavailable';
-        error.hidden = false;
-        error.textContent = '暫時無法載入商店。';
-      }
+      unavailable();
       return false;
     }
   }

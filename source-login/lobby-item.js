@@ -76,7 +76,7 @@ function groupItems(snapshot, definitions) {
   return groups;
 }
 
-export function mountLobbyItem(view, { session, trigger, signal, canOpen, onOpen, onClose, onRowClick, onUse } = {}) {
+export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClose, onRowClick, onUse } = {}) {
   const lifetime = new AbortController();
   const saved = listStates.get(session) ?? { page: 0, unconfirmed: new Set(), lastUseAt: -Infinity };
   if (session) listStates.set(session, saved);
@@ -179,7 +179,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, onOpen
     current = instance;
 
     function canUse(group) {
-      return !!onUse && snapshot.status === 'ready' && group?.row.state === 0 &&
+      return !!onUse && canMutate?.() !== false && snapshot.status === 'ready' && group?.row.state === 0 &&
         !saved.unconfirmed.has(group.row.inventoryId) && session?.canUseLobbyAvatarItem?.(group.row.inventoryId) === true;
     }
 
@@ -264,7 +264,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, onOpen
       refreshSelection();
       releaseCooldown();
       try {
-        const proof = await onUse(row, { signal: lifetime.signal });
+        const proof = await onUse(row, { signal: lifetime.signal, itemName: group.definition.name });
         if (!lifetime.signal.aborted && (proof?.inventoryId !== row.inventoryId || proof.itemId !== row.itemId)) {
           saved.unconfirmed.add(row.inventoryId);
         }
@@ -309,5 +309,5 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, onOpen
   trigger?.addEventListener('click', () => { void open(); }, { signal: lifetime.signal });
   if (signal?.aborted) dispose();
   else signal?.addEventListener('abort', dispose, { once: true });
-  return { open, close, isOpen, dispose };
+  return { open, close, isOpen, dispose, refreshActions: () => current?.refreshSelection() };
 }

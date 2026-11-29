@@ -106,7 +106,7 @@
 .lobby-deck-slot-case-paper-only {
   clip-path: polygon(0 0, 100% 0, 100% 10px, 305px 10px, 305px 149px, 100% 149px, 100% 100%, 0 100%);
 }
-.lobby-deck-card[data-draggable-card="true"] { touch-action: none; }
+.lobby-deck-card[data-draggable-card="true"] { touch-action: none; user-select: none; }
 .lobby-deck-slot-card[data-grabbed="true"] { opacity: .5; }
 .lobby-deck-card[data-dragged="true"] { opacity: 0; }
 .lobby-deck-drag-ghost {

@@ -377,6 +377,7 @@ export function mountLobbyDeck(host, {
   const over = { ...up, url: new URL('./option-art/back-over.png', import.meta.url).href };
   const back = control(controls, 'back', '返回大廳', { up, over });
   const editBlocked = () => view.dataset.editState === 'uncertain'
+    || ['loading', 'unavailable'].includes(view.dataset.characterCatalog)
     || ['moving', 'pending-verification', 'uncertain'].includes(session?.deckEditState)
     || ['pending', 'uncertain'].includes(session?.getLobbyDeckGrowthState?.())
     || ['pending', 'uncertain'].includes(session?.getLobbyWeaponSynthesisState?.());
@@ -558,11 +559,15 @@ export function mountLobbyDeck(host, {
 
   function enableCardDrag(button, row, submit, dropZone) {
     button.dataset.draggableCard = 'true';
+    button.addEventListener('dragstart', event => event.preventDefault());
     button.addEventListener('pointerdown', event => startDrag(event, button, row, submit, dropZone));
   }
 
   function startDrag(event, button, row, submit, dropZone) {
-    if (event.button !== 0 || event.isPrimary === false || busy() || editBlocked() || signal.aborted) return;
+    if (event.button !== 0 || event.isPrimary === false || signal.aborted) return;
+    // A fresh press from the same pointer supersedes a gesture whose release was lost.
+    if (drag?.id === event.pointerId) finishDrag(null, false);
+    if (busy() || editBlocked()) return;
     const stage = view.getBoundingClientRect();
     const { left, top, width, height } = button.getBoundingClientRect();
     drag = {
@@ -652,17 +657,21 @@ export function mountLobbyDeck(host, {
       { duration: 200, easing: returnCardEase, fill: 'forwards' });
     void animation.finished.then(removeGhost, removeGhost);
   }
-  listen(view, 'pointermove', moveDrag);
-  listen(view, 'pointerup', event => finishDrag(event, true));
-  listen(view, 'pointercancel', event => finishDrag(event, false));
-  listen(view, 'lostpointercapture', event => finishDrag(event, false));
+  // A lost capture can be retargeted to the document when its button is removed.
+  const pointerScope = { signal, capture: true };
+  const document = view.ownerDocument;
+  document.addEventListener('pointermove', moveDrag, pointerScope);
+  document.addEventListener('pointerup', event => finishDrag(event, true), pointerScope);
+  document.addEventListener('pointercancel', event => finishDrag(event, false), pointerScope);
+  document.addEventListener('lostpointercapture', event => finishDrag(event, false), pointerScope);
+  listen(document.defaultView, 'blur', () => finishDrag(null, false));
   listen(view, 'keydown', event => {
     if (event.key !== 'Escape' || !drag) return;
     event.preventDefault();
     finishDrag(null, false);
   });
 
-  function renderScene(manifest, catalog, eventColors, slotResources) {
+  function renderScene(manifest, catalog, characterCatalog, eventColors, slotResources) {
     draw(chrome, manifest.background);
     draw(chrome, manifest.arrowsDivider);
     const characterParameters = draw(chrome, manifest.details);
@@ -694,26 +703,28 @@ export function mountLobbyDeck(host, {
       }
       sort.value = slotBrowse ? slotOrders.get(category) ?? 'id' : order;
     }
-    element(filter, 'option').textContent = '- ALL -';
-    filter.firstElementChild.value = '0';
-
     let decks = projection?.decks ?? [];
     const ownedGroups = () => (projection?.groups ?? []).map(group => ({ ...group, card: catalog.get(group.cardId) }));
     let groups = ownedGroups();
-    const identities = new Map();
-    for (const { card } of groups) {
-      if (!card || bookCategory(card) !== 'character') continue;
-      const base = deckCharacterIdentity(card);
-      if (Number.isSafeInteger(base)) identities.set(base, card.name);
-    }
-    for (const [id, name] of identities) {
-      const option = element(filter, 'option');
-      option.value = String(id);
-      option.textContent = name;
+
+    function paintCharacterFilter() {
+      const identities = new Map([[0, '- ALL -']]);
+      for (const { card } of groups) {
+        if (!card || bookCategory(card) !== 'character') continue;
+        const base = deckCharacterIdentity(card);
+        if (Number.isSafeInteger(base)) identities.set(base, card.name);
+      }
+      filter.replaceChildren();
+      for (const [id, name] of identities) {
+        const option = element(filter, 'option');
+        option.value = String(id);
+        option.textContent = name;
+      }
+      filter.value = String(character);
     }
 
     function binderRows() {
-      const rows = groups.filter(({ card }) => bookCategory(card) === category && (!character || category !== 'character'
+      const rows = groups.filter(({ card }) => card && bookCategory(card) === category && (!character || category !== 'character'
         || [card?.parentId, card?.characterId, card?.unlightCharacterId].includes(character)));
       if (order === 'name') rows.sort((a, b) => {
         const left = cardLabel(a), right = cardLabel(b);
@@ -1244,8 +1255,31 @@ export function mountLobbyDeck(host, {
       turnPage(Math.sign(event.deltaY));
     });
     paintSortOptions();
+    paintCharacterFilter();
     paintDeck();
     paintBinder();
+    if (view.dataset.characterCatalog === 'loading') {
+      void characterCatalog.then(async available => {
+        // Retain the already usable catalog or case animation while its character definitions arrive.
+        await partyAnimation?.finished.catch(() => {});
+        if (signal.aborted) return;
+        if (!available) {
+          view.dataset.characterCatalog = 'unavailable';
+          status.textContent ||= '暫時無法讀取卡片資料。';
+          status.hidden = false;
+          return;
+        }
+        groups = ownedGroups();
+        paintCharacterFilter();
+        view.dataset.characterCatalog = 'ready';
+        if (characterSelection) {
+          characterSelection = { ...characterSelection, card: catalog.get(characterSelection.cardId) };
+          if (!slotKinds.has(category)) selectCard(characterSelection, false);
+        }
+        paintBinder();
+        paintDeck();
+      });
+    }
     const growthArtwork = session?.levelUpLobbyDeckCard || session?.combineLobbyWeapon ? loadDeckGrowthArt(signal) : null;
     if (session?.levelUpLobbyDeckCard) {
       void growthArtwork.then(growthArt => {
@@ -1397,17 +1431,33 @@ export function mountLobbyDeck(host, {
           for (const [id, color] of colors) eventColors.set(id, color);
         }).catch(() => {});
       }
-      const [manifest, catalog] = await Promise.all([
-        readJSON(new URL('index.json', art), signal), readCatalog(projection?.groups ?? [], signal),
-      ]);
+      const catalog = new Map();
+      let catalogState = 'loading';
+      const characterCatalog = readCatalog(projection?.groups ?? [], signal).then(definitions => {
+        if (signal.aborted) return false;
+        for (const [id, card] of definitions) catalog.set(id, card);
+        catalogState = 'ready';
+        return true;
+      }, () => {
+        catalogState = 'unavailable';
+        return false;
+      });
+      const manifest = await readJSON(new URL('index.json', art), signal);
       if (signal.aborted) return;
-      renderScene(manifest, catalog, eventColors, slotResources);
+      view.dataset.characterCatalog = catalogState;
+      renderScene(manifest, catalog, characterCatalog, eventColors, slotResources);
       if (session?.initialData?.avatar) {
         void mountAvatarLayer(find('avatar-layer'), { session, signal, idPrefix: 'lobby-deck' }).catch(() => {});
       }
       // Artwork decodes independently of the fixed hit areas and authenticated inventory.
       view.dataset.state = projection ? 'ready' : 'unavailable';
-      if (projection) return;
+      if (projection) {
+        if (view.dataset.characterCatalog === 'unavailable') {
+          status.textContent ||= '暫時無法讀取卡片資料。';
+          status.hidden = false;
+        }
+        return;
+      }
       status.textContent = '無法讀取牌組資料。';
     } catch {
       if (signal.aborted) return;
