@@ -28,29 +28,51 @@ const { activeSession, observeLobbyAvatar } = await (async () => {
 const ticket = '001c00000003';
 const potion = '001c00000012';
 const potionEnergy = '00110000000500000000';
+const fullAPRefresh = [potionEnergy, '002a03', '001700000000', '001800000001'];
 const prizeGrants = ['001b0000000600000004', '001b0000000700000004'];
 const prize = '002700000000040204000000b501000000000702';
 const noTicket = '002200000046';
 const paidCoins = '001d00000036313936312c313936302c313935392c313935382c313935372c313935362c313935352c313935342c313935332c313935322c31393632';
 const coinInventory = Array.from({ length: 11 }, (_, i) => ({ inventoryId: 1952 + i, cardId: i < 10 ? 10001 : 10004 }));
+const shopOffers = '3,1,1000,10,0,0,1,0,0,1,69,5000,0,0,0,0,0,0';
+const shirtPurchase = { partId: 69, unitPrice: 5000 };
+// Original Ruby CS23/44/29/25 and duplicate SC34 from the clothing purchase fixture.
+const shirtCommand = '00170000000000000045';
+const shirtGrant = '002c0000000900000045';
+const emptyCoinDebit = '001d00000000';
+const shirtWallet = '0019000003e8';
+const duplicatePart = '002200000016';
 
-function authenticatedLobby({ tickets = true } = {}) {
+function shopQuote(offers = shopOffers) {
+  const csv = Buffer.from(offers);
+  const header = Buffer.alloc(10);
+  header.writeUInt16BE(32);
+  header.writeUInt32BE(csv.length, 6);
+  return readReply(Buffer.concat([header, csv]));
+}
+
+function authenticatedLobby({ tickets = true, gems = 2000, parts = [], holdQuote = false, energy = 4 } = {}) {
   let publish;
   let observer;
+  let releaseQuote;
   const writes = [];
   const socket = {
     send(command, args) {
       writes.push(Buffer.from(encodeCommand(command, args).subarray(2, -1)).toString('hex'));
     },
-    async ask(command, args, replies) {
+    async ask(command, args, replies, { signal }) {
       assert.equal(command, 19);
       assert.deepEqual(replies, [32]);
       this.send(command, args);
-      const quote = Buffer.from('3,1,1000,10,0,0,1,0,0');
-      const header = Buffer.alloc(10);
-      header.writeUInt16BE(32);
-      header.writeUInt32BE(quote.length, 6);
-      return readReply(Buffer.concat([header, quote]));
+      if (!holdQuote) return shopQuote();
+      return new Promise((resolve, reject) => {
+        const cancel = () => reject(signal.reason);
+        signal.addEventListener('abort', cancel, { once: true });
+        releaseQuote = offers => {
+          signal.removeEventListener('abort', cancel);
+          resolve(shopQuote(offers));
+        };
+      });
     },
     observe(commands, receive, accepts) {
       assert.equal(observer, undefined, 'The overlapping potion must not replace the draw observer');
@@ -65,7 +87,8 @@ function authenticatedLobby({ tickets = true } = {}) {
     { socket, port: 12002, verified: true },
     { socket, port: 12003, verified: true },
   ], 2, new Uint8Array(32), {
-    avatar: { id: 2, energy: 4, gems: 2000, questDecks: [] },
+    avatar: { id: 2, energy, energyMax: 5, gems, questDecks: [] },
+    avatarPartInventory: { rows: parts, receivedAt: 0 },
     deckCollection: { binder: coinInventory, deck: { cards: [] } },
     questData: { rows: [] },
     avatarItemInventory: [
@@ -77,6 +100,11 @@ function authenticatedLobby({ tickets = true } = {}) {
   return {
     session,
     writes,
+    quote(offers) {
+      assert.equal(typeof releaseQuote, 'function');
+      releaseQuote(offers);
+      releaseQuote = undefined;
+    },
     owned: () => session.readAvatarItems().rows.map(row => row.inventoryId),
     feed(...packets) {
       for (const hex of packets) {
@@ -145,6 +173,46 @@ test('authentic insufficient tickets stay a definitive rejection alongside a pot
   assert.deepEqual(owned(), [24]);
 });
 
+test('full-AP potion waits for its own complete refresh after an earlier batch', async t => {
+  const { session, writes, owned, feed } = authenticatedLobby({ energy: 5 });
+  t.after(() => session.close());
+  assert.equal(session.refreshLobbyAvatar(), true);
+  let settled = false;
+  const use = assert.rejects(session.useLobbyAvatarItem(18), { kind: 'lobby-item-full-ap' })
+    .then(() => { settled = true; });
+  assert.deepEqual(writes, ['0011', '001200000012', '0011']);
+  feed(...fullAPRefresh, ...fullAPRefresh.slice(0, -1));
+  await tick();
+  assert.equal(settled, false);
+  feed(fullAPRefresh.at(-1));
+  await use;
+  assert.deepEqual(owned(), [3, 18, 24]);
+  assert.equal(session.canUseLobbyAvatarItem(18), true);
+});
+
+test('a physical SC28 confirms consumption even when the potion started at a known cap', async t => {
+  const { session, writes, owned, feed } = authenticatedLobby({ energy: 5 });
+  t.after(() => session.close());
+  const use = session.useLobbyAvatarItem(18);
+  assert.deepEqual(writes, ['001200000012', '0011']);
+  feed(potionEnergy, potion, ...fullAPRefresh);
+  assert.deepEqual(await use, { inventoryId: 18, itemId: 3 });
+  assert.deepEqual(owned(), [3, 24]);
+});
+
+test('an incomplete full-AP refresh remains uncertain after timeout or a late tail', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { session, owned, feed } = authenticatedLobby({ energy: 5 });
+  t.after(() => session.close());
+  const use = assert.rejects(session.useLobbyAvatarItem(18), { kind: 'lobby-item-uncertain' });
+  feed(...fullAPRefresh.slice(0, -1));
+  t.mock.timers.tick(8000);
+  await use;
+  feed(fullAPRefresh.at(-1));
+  assert.deepEqual(owned(), [3, 18, 24]);
+  assert.equal(session.canUseLobbyAvatarItem(18), false);
+});
+
 for (const [label, invalid] of [
   ['unknown ID', '001c000003e7'],
   ['different owned potion', '001c00000018'],
@@ -196,4 +264,82 @@ test('session shutdown cancels both unresolved receipt waiters', async () => {
   await session.close();
   await Promise.all([draw, use]);
   assert.deepEqual(writes, ['001e00', '001200000012']);
+});
+
+test('clothing purchase waits for the original quote, physical grant, coin receipt and wallet', async t => {
+  const starter = Object.freeze({ inventoryId: 3, partId: 2, remainingSeconds: 0, used: 1, receivedAt: 0 });
+  const { session, writes, quote, feed } = authenticatedLobby({ gems: 6000, parts: [starter], holdQuote: true });
+  t.after(() => session.close());
+  const snapshots = [];
+  session.subscribeAvatarParts(({ rows }) => snapshots.push(rows));
+  const buy = session.buyLobbyShopPart(shirtPurchase);
+  let settled = false;
+  void buy.then(() => { settled = true; }, () => {});
+  assert.deepEqual(writes, ['001300000000']);
+  assert.deepEqual(session.readAvatarParts().rows, [starter]);
+  assert.equal(session.initialData.avatar.gems, 6000);
+  quote();
+  await tick();
+  assert.deepEqual(writes, ['001300000000', shirtCommand]);
+  feed(shirtGrant);
+  await tick();
+  assert.equal(snapshots.length, 2);
+  assert.deepEqual(snapshots.at(-1).map(({ inventoryId, partId, used }) => [inventoryId, partId, used]),
+    [[3, 2, 1], [9, 69, 0]]);
+  assert.equal(settled, false);
+  feed(emptyCoinDebit);
+  await tick();
+  assert.equal(session.getLobbyShopPurchaseState(), 'pending');
+  assert.equal(session.initialData.avatar.gems, 6000);
+  assert.equal(settled, false);
+  feed(shirtWallet);
+  assert.deepEqual(await buy, { partId: 69, quantity: 1, inventoryIds: [9], gems: 1000 });
+  assert.equal(session.initialData.avatar.gems, 1000);
+  assert.deepEqual(session.initialData.deckCollection.binder, coinInventory);
+
+  const duplicate = assert.rejects(session.buyLobbyShopPart(shirtPurchase), { kind: 'lobby-shop-rejected', code: 22 });
+  quote();
+  await tick();
+  assert.equal(writes.at(-1), shirtCommand);
+  feed(duplicatePart);
+  await duplicate;
+  assert.equal(session.getLobbyShopPurchaseState(), 'idle');
+  assert.equal(session.readAvatarParts().rows.length, 2);
+  assert.equal(session.initialData.avatar.gems, 1000);
+});
+
+test('clothing quote mismatch and cancellation stop before CS23', async t => {
+  const { session, writes, quote } = authenticatedLobby({ gems: 6000, holdQuote: true });
+  t.after(() => session.close());
+  const wrongQuote = assert.rejects(session.buyLobbyShopPart(shirtPurchase), { kind: 'lobby-shop-unavailable' });
+  quote('1,69,6000,0,0,0,0,0,0');
+  await wrongQuote;
+  const view = new AbortController();
+  const cancelled = assert.rejects(session.buyLobbyShopPart(shirtPurchase, { signal: view.signal }), { kind: 'cancelled' });
+  view.abort();
+  quote();
+  await cancelled;
+  await assert.rejects(session.buyLobbyShopPart({ ...shirtPurchase, quantity: 2 }), { kind: 'lobby-shop-unavailable' });
+  assert.deepEqual(writes, ['001300000000', '001300000000']);
+  assert.deepEqual(session.readAvatarParts().rows, []);
+});
+
+test('clothing cannot settle with contradictory part or wallet receipts', async t => {
+  const contradictions = [
+    { replies: ['002c0000000900000046', emptyCoinDebit, shirtWallet], partCount: 1 },
+    { replies: [shirtGrant, shirtGrant, emptyCoinDebit, shirtWallet], partCount: 1 },
+    { replies: [shirtGrant, '00320000000900', emptyCoinDebit, shirtWallet], partCount: 0 },
+    { replies: [shirtGrant, emptyCoinDebit, '001900000190'], partCount: 1 },
+  ];
+  for (const { replies, partCount } of contradictions) {
+    const { session, writes, feed } = authenticatedLobby({ gems: 6000 });
+    t.after(() => session.close());
+    const buy = assert.rejects(session.buyLobbyShopPart(shirtPurchase), { kind: 'lobby-shop-uncertain' });
+    await tick();
+    feed(...replies);
+    await buy;
+    await assert.rejects(session.buyLobbyShopPart(shirtPurchase), { kind: 'lobby-shop-uncertain' });
+    assert.deepEqual(writes, ['001300000000', shirtCommand]);
+    assert.equal(session.readAvatarParts().rows.length, partCount);
+  }
 });

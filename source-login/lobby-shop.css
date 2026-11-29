@@ -130,6 +130,12 @@
   height: 250px;
 }
 
+#lobby-shop-buy-confirm[data-mode='single'] {
+  left: 255px;
+  width: 250px;
+  height: 150px;
+}
+
 #lobby-shop-buy-confirm::before {
   border: 0;
   background: url('/source-login/assets/panel_gene.png') 0 0 / 100% 100% no-repeat;

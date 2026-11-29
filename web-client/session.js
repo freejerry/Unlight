@@ -92,6 +92,7 @@ const LOBBY_SHOP_OFFERS_REQUEST = 19;
 const LOBBY_BUY_ITEM_REQUEST = 20;
 const LOBBY_BUY_SLOT_CARD_REQUEST = 21;
 const LOBBY_BUY_CHARACTER_CARD_REQUEST = 22;
+const LOBBY_BUY_PART_REQUEST = 23;
 const LOBBY_DRAW_LOT_REQUEST = 30;
 const LOBBY_PAID_INVENTORY_CHECK = 25;
 const LOBBY_ENERGY_REPLY = 17;
@@ -122,6 +123,7 @@ const LOBBY_NOTICE_MAX_BYTES = 1024 * 1024 - 6;
 const LOBBY_SELECTABLE_OPTIONS_MAX_BYTES = 4096;
 const LOBBY_AP_ITEM_IDS = new Set([1, 2, 3]); // Original basis potions, effects 0–2.
 const LOBBY_NORMAL_SHOP = 0;
+const LOBBY_SHOP_PART = 1;
 const LOBBY_SHOP_EVENT_CARD = 2;
 const LOBBY_SHOP_WEAPON_CARD = 3;
 const LOBBY_SHOP_CHARACTER_CARD = 4;
@@ -132,6 +134,7 @@ const LOBBY_SHOP_NO_COINS = LOBBY_SHOP_COIN_CARDS.map(() => 0);
 const LOBBY_LOT_TICKET_COSTS = [1, 3, 5];
 const LOBBY_LOT_TICKET = 9;
 const LOBBY_SHOP_REJECTION = 20;
+const LOBBY_SHOP_PART_DUPLICATE = 22;
 const LOBBY_LOT_REJECTION = 70;
 const LOBBY_REFRESH_INTERVAL = 2000;
 // Destination levels with a nonzero LEVEL_ENG_BOUNUS in the original Ruby table (levels 1–150).
@@ -301,6 +304,7 @@ const messages = {
   'lobby-reward-rejected': '伺服器未接受這次獎勵選擇。',
   'lobby-reward-uncertain': '尚未確認獎勵是否入庫，請重新登入查看。',
   'lobby-item-unavailable': '目前無法使用這個道具。',
+  'lobby-item-full-ap': '行動力已滿。',
   'lobby-item-uncertain': '尚未確認道具是否已使用，請重新登入查看。',
   'lobby-shop-unavailable': '目前無法購買這項商品。',
   'lobby-shop-rejected': '遊戲服務未接受這次購買。',
@@ -4857,8 +4861,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const confirmation = new Promise(resolve => { attempt.confirm = resolve; });
       socket.send(LOBBY_USE_ITEM_REQUEST, [inventoryId]);
       attempt.dispatched = true;
+      const { energy, energyMax } = initialData.avatar;
+      if (Number.isSafeInteger(energyMax) && energyMax > 0 && energy === energyMax && sendLobbyRefresh()) {
+        // Ruby silently refuses a full-AP potion. The ordered post-use refresh must finish before accepting silence.
+        attempt.apProbe = { energyMax, earlierRefreshes: ordinaryRefreshBacklog };
+      }
       // Leave the authoritative receipt attached to the session after view cancellation.
       const item = await bounded(confirmation, requestSignal);
+      if (item === null) throw new SessionError('lobby-item-full-ap');
       return Object.freeze({ inventoryId, itemId: item.itemId });
     };
     try {
@@ -4869,7 +4879,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       attempt.request = { channel: lobby, controller, task };
       return await task;
     } catch (error) {
-      if (!attempt.dispatched) throw error;
+      if (!attempt.dispatched || error.kind === 'lobby-item-full-ap') throw error;
       if (initialData && !removedAvatarItems.has(inventoryId)) {
         uncertainLobbyItemUses.add(inventoryId);
         publishAvatarItems();
@@ -4923,22 +4933,29 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       let matches;
       if (slot) {
         matches = event.kind === 'slot-card' && event.slotKind === operation.slotKind && event.cardId === operation.articleId;
+      } else if (operation.isPart) {
+        matches = event.kind === 'part-grant' && event.partId === operation.articleId;
       } else if (operation.isCharacter) {
         matches = event.kind === 'card' && event.cardId === operation.articleId;
       } else matches = event.kind === 'item' && event.itemId === operation.articleId;
       if (matches) {
         let known;
         if (slot) known = lobbySlots.has(inventoryId);
+        else if (operation.isPart) known = avatarParts.has(inventoryId) || removedAvatarParts.has(inventoryId)
+          || [...avatarParts.values()].some(part => part.partId === operation.articleId);
         else if (operation.isCharacter) known = hasCharacterInventory(inventoryId);
         else known = avatarItems.has(inventoryId) || removedAvatarItems.has(inventoryId);
         if (operation.coinReceipt || known) operation.invalid = true;
         else operation.inventoryIds.push(inventoryId);
       } else if (event.kind === 'gems' && operation.coinReceipt) {
+        const missingPart = operation.isPart && avatarParts.get(operation.inventoryIds[0])?.partId !== operation.articleId;
         if (operation.invalid || operation.inventoryIds.length !== operation.quantity
-            || operation.expectedGems !== event.gems) operation.fail(new SessionError('protocol'));
+            || missingPart || operation.expectedGems !== event.gems) operation.fail(new SessionError('protocol'));
         else {
-          const receipt = { [slot || operation.isCharacter ? 'cardId' : 'itemId']: operation.articleId, quantity: operation.quantity,
-            inventoryIds: Object.freeze(operation.inventoryIds.slice()), gems: event.gems };
+          const receipt = { quantity: operation.quantity, inventoryIds: Object.freeze(operation.inventoryIds.slice()), gems: event.gems };
+          if (operation.isPart) receipt.partId = operation.articleId;
+          else if (slot || operation.isCharacter) receipt.cardId = operation.articleId;
+          else receipt.itemId = operation.articleId;
           if (operation.slotKind === LOBBY_WEAPON_SLOT) receipt.coinInventoryIds = operation.coinReceipt;
           operation.confirm(Object.freeze(receipt));
         }
@@ -5007,7 +5024,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }, (reply) => {
       if (!operation.dispatched) return false;
       if (reply.command !== LOBBY_ERROR_REPLY) return true;
-      try { return reply.int() === errorCode; } catch { return false; }
+      try {
+        const code = reply.int();
+        return code === errorCode || (operation.isPart && code === LOBBY_SHOP_PART_DUPLICATE);
+      } catch { return false; }
     });
     try {
       requestSignal.throwIfAborted();
@@ -5051,11 +5071,13 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   async function buyLobbyShopArticle(articleKind, articleId, quantity, unitPrice, coins, signal) {
     const isWeapon = articleKind === LOBBY_SHOP_WEAPON_CARD;
     const isCharacter = articleKind === LOBBY_SHOP_CHARACTER_CARD;
+    const isPart = articleKind === LOBBY_SHOP_PART;
     if (![articleId, quantity].every(value => Number.isSafeInteger(value) && value > 0 && value <= 0x7fffffff)
         || !Number.isSafeInteger(unitPrice) || unitPrice < (isWeapon ? 0 : 1) || unitPrice * quantity > 0x7fffffff
         || !Array.isArray(coins) || coins.length !== LOBBY_SHOP_COIN_CARDS.length
         || Array.from(coins).some(count => !Number.isSafeInteger(count) || count < 0 || count * quantity > 0x7fffffff)
         || (isWeapon && !coins.some(count => count > 0))
+        || (isPart && (quantity !== 1 || coins.some(count => count !== 0) || avatarPartStatus !== 'ready'))
         || ((isWeapon || isCharacter) && !initialData?.deckCollection)
         || (isCharacter && uncertainSelectableCardId === articleId)) {
       throw new SessionError('lobby-shop-unavailable');
@@ -5064,7 +5086,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     let slotKind = null;
     if (isWeapon) slotKind = LOBBY_WEAPON_SLOT;
     else if (articleKind === LOBBY_SHOP_EVENT_CARD) slotKind = LOBBY_EVENT_SLOT;
-    const operation = { shop: true, slotKind, isCharacter, articleId, quantity, inventoryIds: [],
+    const operation = { shop: true, slotKind, isCharacter, isPart, articleId, quantity, inventoryIds: [],
       coinCost: expectedCoins.map(count => count * quantity) };
     return runLobbyCommerce('shop', signal, operation, async (socket, requestSignal) => {
       const reply = await socket.ask(LOBBY_SHOP_OFFERS_REQUEST, [LOBBY_NORMAL_SHOP], [LOBBY_SHOP_OFFERS_REPLY],
@@ -5073,10 +5095,13 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const offer = readLobbyShopOffer(reply, articleKind, articleId);
       if (offer?.unitPrice !== unitPrice || offer.coins.some((count, index) => count !== expectedCoins[index])
           || !Number.isInteger(initialData?.avatar?.gems)
-          || avatarItemStatus !== 'ready') {
+          || avatarItemStatus !== 'ready' || (isPart && avatarPartStatus !== 'ready')) {
         throw new SessionError('lobby-shop-unavailable');
       }
       operation.expectedGems = initialData.avatar.gems - unitPrice * quantity;
+      if (isPart) {
+        return sendLobbyCommerce(socket, requestSignal, operation, LOBBY_BUY_PART_REQUEST, [LOBBY_NORMAL_SHOP, articleId]);
+      }
       if (slotKind !== null) {
         return sendLobbyCommerce(socket, requestSignal, operation, LOBBY_BUY_SLOT_CARD_REQUEST,
           [LOBBY_NORMAL_SHOP, slotKind + 1, articleId, quantity]);
@@ -5089,6 +5114,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   async function buyLobbyShopItem(article, { signal } = {}) {
     const { itemId, quantity, unitPrice } = article ?? {};
     return buyLobbyShopArticle(0, itemId, quantity, unitPrice, LOBBY_SHOP_NO_COINS, signal);
+  }
+
+  async function buyLobbyShopPart(article, { signal } = {}) {
+    const { partId, quantity = 1, unitPrice, coins = LOBBY_SHOP_NO_COINS } = article ?? {};
+    return buyLobbyShopArticle(LOBBY_SHOP_PART, partId, quantity, unitPrice, coins, signal);
   }
 
   async function buyLobbyShopEventCard(article, { signal } = {}) {
@@ -5291,6 +5321,20 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (command !== LOBBY_DECK_LEVEL_REPLY) return;
     clearTimeout(request.timeout);
     lobbyRefresh = undefined;
+    const itemUse = lobbyItemUse;
+    const probe = itemUse?.apProbe;
+    if (probe?.earlierRefreshes > 0) {
+      probe.earlierRefreshes -= 1;
+    } else if (probe) {
+      itemUse.apProbe = undefined;
+      const cap = request.energyMax ?? probe.energyMax;
+      const { energy, energyMax } = initialData.avatar;
+      const { inventoryId } = itemUse.item;
+      if (!request.expired && !request.scene && request.energy.energy === cap && request.energy.energyRemainingSeconds === 0 &&
+          energy === cap && energyMax === cap && avatarItems.get(inventoryId) === itemUse.item && canUseLobbyAvatarItem(inventoryId)) {
+        itemUse.confirm(null);
+      }
+    }
     if (!request.expired && request.energyMax !== undefined && request.level !== undefined) {
       verifiedLobbyCap = { level: request.level, energyMax: request.energyMax };
     }
@@ -6481,6 +6525,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     canUseLobbyAvatarItem,
     useLobbyAvatarItem,
     buyLobbyShopItem,
+    buyLobbyShopPart,
     buyLobbyShopEventCard,
     buyLobbyShopWeaponCard,
     buyLobbyShopCharacterCard,

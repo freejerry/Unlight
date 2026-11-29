@@ -764,6 +764,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 商店衣裝選取與暗房道具速查使用種子 `clothes-potion` 搭配 `--case clothes-potion`。使用原版配發的穿戴 #42、未持有的同類衣裝 #69、6,000 Gems、4/5 AP、兩瓶魔女秘藥和一張有效票券。商店驗衣裝圖集、兩種持有數字、切換內外分頁、Reset 懸停和原角色。暗房先暫緩原服的金抽券不足回覆並打開道具窗，核對警告關閉後的焦點，再逐筆放行同一瓶實體秘藥的 AP 更新與消耗回覆。全程核對暗房 BGM 與票券。可個別執行 `--case shop-clothes`、`--case darkroom-item-pending` 及 `--case darkroom-item`。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [回覆交錯重播](../../../tools/legacy-web/check_lobby_commerce_race.mjs)
 
+衣裝購買和滿 AP 再用秘藥沿用 `clothes-potion` 種子，使用 `--case clothes-purchase-full-ap`。先以 No 取消衣裝確認，再以 Yes 花 5,000 Gems 買 #69。核對新實體的穿戴旗標為 0、#42 保持穿戴、原服餘額為 1,000。暗房在第一瓶確認後，再按一次原本可用的秘藥。第二瓶保持可用，驗收另讀原服的嘗試時間，並確認暗房的選取、票券、AP 和音樂。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py) · [固定 Ruby 模型證據](/workspace/shared/unlight-web-port/flash-parity/lobby-clothes-purchase-full-ap/stock-ruby-clothes-purchase-full-ap.json)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)
