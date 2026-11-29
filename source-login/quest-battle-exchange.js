@@ -455,6 +455,13 @@ export function createQuestBattleExchange(battle, {
 
   return {
     update,
+    holdCardDeal(exchange) {
+      // Done stays available during the flight. Freeze the displayed clock on the real submission or phase close.
+      if (exchange.submitted || (shown?.role === 'attack' && exchange.attackCards)
+          || (shown?.role === 'defense' && exchange.defenceCards) || exchange.cards || exchange.boundary) {
+        stopTimer?.freeze?.();
+      }
+    },
     pendingPresentation() { return presentationTail; },
     whenPresented,
     archive(turn, index) {

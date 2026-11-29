@@ -1943,8 +1943,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   let presentedMove = false;
   let presentedHealCount = 0;
   let moveHealPresentation = Promise.resolve();
-  let extraMoveDealSequence = 0;
-  let playingExtraMoveDeal;
+  let extraDealSequence = 0;
+  let playingExtraDeal;
   let tableLoop;
   let combatView;
   let moveTransformation;
@@ -2516,9 +2516,18 @@ async function renderBattleHud(battle, sourceAvatar, {
         },
       });
       covered.draw(null, 0, false);
+      syncExtraDealInput();
       move.beginCombat(key);
     }
     const active = combatView;
+    if (advanceExtraDeal(key, source.phase)) {
+      active.view.holdCardDeal(source);
+      if (Number.isSafeInteger(source.opponentTableCount)) {
+        hands.opponentTable.hidden = false;
+        covered.draw(null, source.opponentTableCount, false);
+      }
+      return;
+    }
     active.view.update({ ...latest, exchange: source, result: observedMoves.get(source.turn) ?? latest.result });
     if (!active.settled && !active.waitingForSkills && skillPresentation.waiting(active.key)) {
       active.waitingForSkills = true;
@@ -2623,7 +2632,7 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function startDraw(turnNumber) {
     drawing?.controller.abort();
-    playingExtraMoveDeal = undefined;
+    playingExtraDeal = undefined;
     const controller = new AbortController();
     drawing = { turn: turnNumber, controller, signal: AbortSignal.any([signal, controller.signal]),
       nextStep: 0, pending: false, eventDrawn: false, badges: null, newOpponentCount: 0, metadata: new Map() };
@@ -2654,6 +2663,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     delete battle.dataset.drawStepState;
     delete battle.dataset.extraDealState;
     delete battle.dataset.extraDealSequence;
+    delete battle.dataset.extraDealExchangeKey;
     turn.value = String(turnNumber);
     turnArt?.remove();
     turnArt = sprite(main, hud.turn?.[turnNumber]);
@@ -2720,43 +2730,62 @@ async function renderBattleHud(battle, sourceAvatar, {
     void presentStep();
   }
 
-  function nextMoveDeal() {
-    return latest.extraDeals?.find(deal => deal.turn === visibleTurn && deal.exchangeKey === null
-      && deal.sequence > extraMoveDealSequence);
+  function nextExtraDeal(exchangeKey) {
+    return latest.extraDeals?.find(deal => deal.turn === visibleTurn && deal.exchangeKey === exchangeKey
+      && deal.sequence > extraDealSequence);
+  }
+
+  function waitingForExtraDeal(exchangeKey) {
+    return latest.dealPending === true && (latest.exchange?.key ?? null) === exchangeKey;
+  }
+
+  function markExtraDeal(exchangeKey, state) {
+    battle.dataset.extraDealState = state;
+    if (exchangeKey === null) delete battle.dataset.extraDealExchangeKey;
+    else battle.dataset.extraDealExchangeKey = exchangeKey;
   }
 
   function syncExtraDealInput() {
-    const active = drawn && !['uncertain', 'closed'].includes(latest.phase);
-    const state = active && (playingExtraMoveDeal || nextMoveDeal()) ? 'dealing'
-      : active && latest.dealPending ? 'awaiting-cards' : undefined;
+    const key = combatView?.key ?? null;
+    const phase = key === null ? latest.phase : observedExchanges.get(key)?.phase;
+    const active = drawn && !['uncertain', 'closed'].includes(phase) && !['uncertain', 'closed'].includes(latest.phase);
+    const state = active && (playingExtraDeal || nextExtraDeal(key)) ? 'dealing'
+      : active && waitingForExtraDeal(key) ? 'awaiting-cards' : undefined;
     move.setDealState(state);
-    if (state === 'awaiting-cards') battle.dataset.extraDealState = state;
+    if (state === 'awaiting-cards') markExtraDeal(key, state);
     move.update(latest);
   }
 
-  function advanceExtraMoveDeal() {
-    if (playingExtraMoveDeal) return true;
-    const deal = nextMoveDeal();
-    if (!deal) return latest.dealPending === true;
-    playingExtraMoveDeal = deal;
-    const drawSignal = drawing.signal;
-    const live = () => !drawSignal.aborted && isCurrent() && playingExtraMoveDeal === deal;
+  function advanceExtraDeal(exchangeKey, phase = latest.phase) {
+    if (['uncertain', 'closed'].includes(phase) || ['uncertain', 'closed'].includes(latest.phase)) {
+      playingExtraDeal?.abort();
+      playingExtraDeal = undefined;
+      return false;
+    }
+    if (playingExtraDeal) return true;
+    const deal = nextExtraDeal(exchangeKey);
+    if (!deal) return waitingForExtraDeal(exchangeKey);
+    const controller = new AbortController();
+    playingExtraDeal = controller;
+    const drawSignal = AbortSignal.any([drawing.signal, controller.signal]);
+    const live = () => !drawSignal.aborted && isCurrent() && playingExtraDeal === controller && visibleTurn === deal.turn
+      && (combatView?.key ?? null) === exchangeKey;
     battle.dataset.extraDealSequence = String(deal.sequence);
-    battle.dataset.extraDealState = 'consuming';
+    markExtraDeal(exchangeKey, 'consuming');
     async function presentDeal() {
       try {
         await move.cardUseSettled(deal.useSequence);
         if (!live()) return;
-        battle.dataset.extraDealState = 'dealing';
+        markExtraDeal(exchangeKey, 'dealing');
         const metadata = await revealHandBatch(hands, deal, drawSignal, {
           onDeal: deck.deal, covered, opponentCount: deal.opponentCountBefore, newOpponentCount: deal.opponentDrawCount,
         });
         if (live()) move.attach(metadata);
       } finally {
         if (live()) {
-          extraMoveDealSequence = deal.sequence;
-          playingExtraMoveDeal = undefined;
-          battle.dataset.extraDealState = 'settled';
+          extraDealSequence = deal.sequence;
+          playingExtraDeal = undefined;
+          markExtraDeal(exchangeKey, 'settled');
           syncExtraDealInput();
           advance();
         }
@@ -2825,7 +2854,7 @@ async function renderBattleHud(battle, sourceAvatar, {
 
     advanceDraw(latest.draw);
     if (!drawn) return;
-    if (advanceExtraMoveDeal()) {
+    if (advanceExtraDeal(null)) {
       if (renderedState === 'draw' && latest.phase === 'move') paint('move');
       if (['move', 'committing', 'settling'].includes(latest.phase) && Number.isSafeInteger(latest.opponentMoveCount)) {
         hands.opponentTable.hidden = false;

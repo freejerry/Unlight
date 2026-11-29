@@ -344,7 +344,15 @@ Q1 以艾伯李斯特 Lv3 #3 和 Deck 1 的白色槽裝備事件卡 #36「機會
 
 固定繁中 Flash 實跑同一場 Q1，用同一張牌抽到五張，牌庫顯示 37。按移動 OK 後接到原服 `SC48`，確認近距離及蝙蝠先攻。新版另驗在原服 `SC84` 到達後等候 `SC102` 時，牌庫維持 42，牌片消耗一次。放行後每張牌都從牌庫飛出，逐張扣到 37。新抽的 #25 可翻轉、放上桌、收回和還原方向。 [原版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/original/05-original-chance-five-new-cards.png) · [新版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/native/09-chance-five-cards-after-deck-flights.png) · [兩版實跑封包與重跑方式](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/README.md)
 
-Q20018 以原版 Ruby 模型實跑敵方羊角獸的機會卡。敵方 `SC61(false,0,0)` 確認匿名放置，`SC84(false,930)` 確認消耗，`SC102(false,"",0,5)` 追加五張匿名牌背。新版離線驗證追加時保留其他桌牌。敵方實機的用牌卡面、攻防階段的機會卡、技能在移動或攻防間追加的 `SC87`，以及敵方 35 張換列的實戰待驗。 [原版 Q20018 封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/source/q20018-foe-chance.json)
+Q20018 以原版 Ruby 模型實跑敵方羊角獸的機會卡。敵方 `SC61(false,0,0)` 確認匿名放置，`SC84(false,930)` 確認消耗，`SC102(false,"",0,5)` 追加五張匿名牌背。新版離線驗證追加時保留其他桌牌。敵方實機的用牌卡面、牌庫耗盡重洗、技能在移動或攻防間追加的 `SC87`，以及敵方 35 張換列的實戰待驗。 [原版 Q20018 封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/source/q20018-foe-chance.json)
+
+#### 攻防階段的機會卡
+
+原版攻擊以 `CS28` 傳實體牌、當下手牌索引及方向，防禦的 `CS30` 使用預設索引 0。Ruby 在兩者的 `SC65` 都回覆索引 0，接著以 `SC84` 消耗和 `SC102` 抽牌。原版發牌期間暫停卡片操作。若按下攻擊或防禦 OK，`SC68` 或 `SC69` 確認送出，後續視覺演出仍依原版佇列播放。 [Flash 指令](../../../app/client/src/net/server/QuestServer.as#L284) · [Ruby 置牌與效果順序](../../../app/server/src/rule/entrant.rb#L462) · [Flash 發牌](../../../app/client/src/view/scene/game/DuelTable.as#L288)
+
+沿用 Q1 艾伯李斯特 Lv3 #3、實體 #925 與對局種子 3。首輪前進至近距離。防禦測例在第一組攻防抽入 #25、#34、#44、#15、#31，再以 #25 正向防禦，生命從 10 變為 9。攻擊測例先空桌防禦至 8 HP，再於第二組攻防抽入相同五張牌，使用 #34 正向攻擊。兩場原版模型皆收到實際 `SC55/56` 並進入第 2 回合，已消耗的 #925 未出現在攻防結算牌表。 [防禦 Ruby 封包](/workspace/shared/unlight-web-port/flash-parity/quest-combat-chance/source/chance-defense-q1-seed3.json) · [攻擊 Ruby 封包](/workspace/shared/unlight-web-port/flash-parity/quest-combat-chance/source/chance-attack-q1-seed3.json)
+
+固定繁中 Flash 與新版均實跑兩種操作，使用相同的新抽牌並得到相同的骰值。新版在 `SC102` 前保留 42 張牌庫，放行後逐張扣到 37。無論攻擊、防禦，敵方普通牌依雙方確認規則保持匿名，直到收到 `SC55`。新版兩戰接到第 2 回合，玩家分別為 9／10、8／10 HP，牌庫均為 33。另以實際封包順序離線重播發牌途中按 OK，確認接續的揭牌和擲骰等到發牌播完。 [兩版實跑與重現方式](/workspace/shared/unlight-web-port/flash-parity/quest-combat-chance/README.md)
 
 ### 戰場被動狀態標籤
 

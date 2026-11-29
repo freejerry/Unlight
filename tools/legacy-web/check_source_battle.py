@@ -1649,23 +1649,35 @@ def check_event_chance(page, stage, battle, directory, source, chance, opening):
     turn, physical = chance['turn'], chance['physicalId']
     assert turn == 1 and physical == 925, chance
     assert (source['slot'], source['landId'], source['stage'], source['enemy']) == (1, 201, 11, 201), source
-    assert source['hp'] == source['afterHp'] == [[10], [1]], source
+    assert source['hp'] == [[10], [1]], source
+    placement_at, placement_command = next((index, row) for index, row in enumerate(source['commands'])
+                                           if row['opcode'] in (24, 28, 30) and row['fields'][0] == physical)
+    place_command = placement_command['opcode']
+    phase = {24: 'move', 28: 'attack', 30: 'defense'}[place_command]
+    assert chance.get('phase', phase) == phase, chance
+    in_move = phase == 'move'
+    zone = 'movement' if in_move else 'combat'
+    add_ack = 61 if in_move else 65
     expected_packets = chance['transport']
-    assert [row['opcode'] for row in expected_packets] == [61, 84, 102], expected_packets
+    assert [row['opcode'] for row in expected_packets] == [add_ack, 84, 102], expected_packets
     player, ids, mask, amount = chance['draw']['fields']
     new_ids = [int(card) for card in ids.split(',')]
     assert player and amount == len(new_ids) == 5 and len(set(new_ids)) == amount, chance['draw']
     draws = [[card, bool(mask & (1 << index)), 'action'] for index, card in enumerate(new_ids)]
-    initial = opening['hand']
+    initial = [[row['id'], row['up'], 'event' if row['event'] else 'action']
+               for row in expected_packets[0]['duelSnapshot'][0]['hand']]
     remaining = [row for row in initial if row[0] != physical]
     opened = [*remaining, *draws]
-    assert initial == [*remaining, [physical, True, 'event']] and not {row[0] for row in remaining}.intersection(new_ids)
+    if in_move:
+        assert opening['hand'] == [*remaining, [physical, True, 'event']]
+    assert not {row[0] for row in remaining}.intersection(new_ids)
     assert opened == [[row['id'], row['up'], 'event' if row['event'] else 'action']
                      for row in chance['draw']['duelSnapshot'][0]['hand']]
-    opening_action = next(row['fields'] for row in source['replies'] if row['opcode'] == 44)
-    original_stock = opening['deckStart'][0] - len(remaining) - opening_action[2]
+    opening_ids, _, original_enemy_draws = next(row['fields'] for row in source['replies'] if row['opcode'] == 44)
+    original_stock = opening['deckStart'][0] - len(opening_ids.split(',')) - original_enemy_draws
     assert original_stock == 42
     initial_foe = chance['draw']['duelSnapshot'][1]['handSize']
+    hp = chance['draw']['duelSnapshot'][0]['hp'][0]
 
     cards = battle.locator(f'{HAND} .quest-battle-hand-card')
     chance_card = battle.locator(f'{HAND} [data-card-id="{physical}"]')
@@ -1677,13 +1689,21 @@ def check_event_chance(page, stage, battle, directory, source, chance, opening):
     stock_label = battle.locator('#quest-battle-deck-count')
     health = battle.locator('#quest-battle-player-hp')
     move_done = battle.locator('button[data-move-command="done"]')
+    done = move_done if in_move else battle.locator('button[data-combat-command="done"]')
+    phase_attribute = 'data-phase' if in_move else 'data-exchange-phase'
+    reveal = battle.locator('#quest-battle-exchange[data-reveal-stage="final"]')
 
     def check_stock(count):
         expect(stock).to_have_attribute('data-count', str(count))
         expect(stock_label).to_have_text(str(count))
 
     def check_hidden_foe():
-        qa.check_opponent_backs(page, initial_foe, since=ready_at)
+        if in_move:
+            qa.check_opponent_backs(page, initial_foe, since=ready_at)
+        else:
+            expect(foe_hand.locator('canvas[aria-hidden="true"]')).to_have_count(initial_foe)
+            expect(foe_table.locator('.quest-battle-dealt-back')).to_have_count(initial_foe_table)
+            expect(reveal).to_have_count(0)
         expect_covered(foe_hand)
         expect_covered(foe_table)
 
@@ -1694,26 +1714,40 @@ def check_event_chance(page, stage, battle, directory, source, chance, opening):
         qa.check_dealt_cards(cards, remaining)
         check_stock(original_stock)
         assert not page.evaluate('Object.keys(window.qaChanceDraw.cards).length')
-        expect(health).to_have_text('10/10')
-        expect(battle).to_have_attribute('data-phase', 'move')
+        expect(health).to_have_text(f'{hp}/10')
+        expect(battle).to_have_attribute(phase_attribute, phase)
+        if not in_move:
+            expect(done).to_be_disabled()
         check_hidden_foe()
 
-    (direction,) = [row['fields'][0] for row in source['commands'] if row['opcode'] == 23]
-    select_battle_movement(page, battle, direction, [])
+    if in_move:
+        (direction,) = [row['fields'][0] for row in source['commands'] if row['opcode'] == 23]
+        select_battle_movement(page, battle, direction, [])
+    else:
+        play_q817_rounds(page, battle, {'commands': source['commands'][:placement_at], 'replies': source['replies']})
+        expect(battle).to_have_attribute(phase_attribute, phase, timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-exchange-index', str(chance['exchange']))
+    initial_foe_table = foe_table.locator('.quest-battle-dealt-back').count()
+    if not in_move:
+        original_foe_table = chance['role']['duelSnapshot'][1]['battleTable']
+        expect(foe_table.locator('.quest-battle-dealt-back')).to_have_count(len(original_foe_table))
+        initial_foe_table = len(original_foe_table)
     before = qa.read_movement_trace(page)
     ready_at = max(index for index, row in enumerate(before['replies']) if row[0] == 46) + 1
-    placement = next(row['fields'] for row in source['commands'] if row['opcode'] == 24)
-    _, hand_index, up = placement
-    assert placement == [physical, len(remaining), True]
+    _, source_index, up = placement_command['fields']
+    hand_index = cards.evaluate_all('(cards, id) => cards.findIndex(card => Number(card.dataset.cardId) === id)', physical)
+    assert up and (place_command == 30 or hand_index == source_index), placement_command
+    expected_placement = [place_command, physical, 0 if place_command == 30 else source_index, 1]
     cards.evaluate_all('nodes => { window.qaChanceOpening = nodes; }')
     observe_event_card_use(page)
     observe_chance_draw(page, new_ids)
     primary = chance_card.locator('.quest-battle-card-primary')
     expect(primary).to_be_enabled()
-    qa.hold_movement_reply(page, 24, lambda: primary.click(position={'x': 27, 'y': 18}), before=[84])
+    qa.hold_movement_reply(page, place_command, lambda: primary.click(position={'x': 27, 'y': 18}), before=[84])
     try:
         assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 84
         expect(chance_card).to_have_count(0)
+        expect(own_table.locator('[data-card-id]')).to_have_count(1)
         expect(placed).to_be_visible()
         expect(placed).to_have_attribute('data-up', str(up).lower())
         check_same_card(placed, hand_index)
@@ -1725,7 +1759,7 @@ def check_event_chance(page, stage, battle, directory, source, chance, opening):
 
     try:
         page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 102', timeout=qa.TIMEOUT)
-        expect(placed).to_have_count(0)
+        expect(own_table.locator('[data-card-id]')).to_have_count(0)
         expect(spent).to_have_count(0, timeout=qa.TIMEOUT)
         page.wait_for_function('() => window.qaEventCardUse.sounds.some(cue => cue.played)', timeout=qa.TIMEOUT)
         use = page.evaluate('window.qaEventCardUse')
@@ -1744,12 +1778,12 @@ def check_event_chance(page, stage, battle, directory, source, chance, opening):
     check_stock(original_stock - amount)
     check_hidden_foe()
     assert cards.evaluate_all('(cards, count) => cards.slice(0, count).every((card, index) => card === window.qaChanceOpening[index])', len(remaining))
-    expect(move_done).to_be_enabled()
+    expect(done).to_be_enabled()
     motion = page.evaluate('() => { window.qaChanceDraw.finished = true; return window.qaChanceDraw; }')
     trace = qa.read_movement_trace(page)
-    assert [row for row in trace['movement'][len(before['movement']):] if row[0] == 24] == [[24, *placement]]
-    (added,) = [row for row in trace['replies'][len(before['replies']):] if row[:3] == [61, 8, 1]]
-    assert added == [61, 8, *expected_packets[0]['fields']], added
+    assert trace[zone][len(before[zone]):] == [expected_placement], trace[zone]
+    (added,) = [row for row in trace['replies'][len(before['replies']):] if row[:3] == [add_ack, 8, 1]]
+    assert added == [add_ack, 8, *expected_packets[0]['fields']], added
     audit = [row for row in trace['battleAudit'][len(before['battleAudit']):] if row[0] in (84, 102)]
     assert [row[:-1] for row in audit] == [[row['opcode'], len(row['bodyHex']) // 2, *row['fields']] for row in expected_packets[1:]], audit
     assert [row['count'] for row in motion['stock']] == list(range(original_stock, original_stock - amount - 1, -1)), motion['stock']
@@ -1758,8 +1792,19 @@ def check_event_chance(page, stage, battle, directory, source, chance, opening):
         track = motion['cards'][str(card)]
         assert audit[1][-1] <= track[0]['at'] and track[-1]['y'] == 512, track
         assert any(frame['x'] < 150 and frame['y'] < 230 for frame in track), track
-        assert any(0 < frame['opacity'] and frame['y'] < 360 for frame in track), track
+        assert any(0 < frame['opacity'] and 105 < frame['y'] < 490 and frame['x'] > 40 for frame in track), track
     delivered = snapshot(page, stage, directory, '09-chance-five-cards-after-deck-flights')
+    result = {'phase': phase, 'placed': before_use, 'consumed': before_draw, 'delivered': delivered,
+              'deckFlight': motion, 'hand': opened, 'fan': fan, 'use': use, 'replies': [added, *audit]}
+
+    if not in_move:
+        expect(battle).to_have_attribute('data-extra-deal-state', 'settled')
+        expect(battle).to_have_attribute('data-extra-deal-exchange-key', f'{turn}:{chance["exchange"]}')
+        result['playedDrawnCard'] = check_chance_combat(page, stage, battle, directory, source, chance, draws, trace, place_command)
+        assert page.evaluate('window.qaEventCardUse') == use
+        final = qa.read_movement_trace(page)
+        assert [row for row in final['battleAudit'] if row[0] == 102] == [audit[1]]
+        return result
 
     # Pick the actual new card whose lower face is a movement point, and exercise the same retained peer.
     definitions = qa.action_card_definitions()
@@ -1803,9 +1848,94 @@ def check_event_chance(page, stage, battle, directory, source, chance, opening):
     assert actions == [24, 32, 24, 25, 32], actions
     assert [row for row in final['battleAudit'] if row[0] == 102] == [audit[1]]
     assert page.evaluate('window.qaEventCardUse') == use
-    return {'placed': before_use, 'consumed': before_draw, 'delivered': delivered, 'deckFlight': motion,
-            'hand': opened, 'fan': fan, 'use': use, 'replies': [added, *audit],
-            'playedDrawnCard': {'frame': playable, 'writes': writes, 'replies': receipts}}
+    return {**result, 'playedDrawnCard': {'frame': playable, 'writes': writes, 'replies': receipts}}
+
+
+def check_chance_combat(page, stage, battle, directory, source, chance, draws, before, place_command):
+    phase = chance['phase']
+    attack = phase == 'attack'
+    drawn = chance['combatPlacement']
+    card_id, up = drawn['id'], drawn['up']
+    assert [card_id, up, 'action'] in draws
+    assert (drawn['type'], drawn['points']) == ((1, 2) if attack else (3, 3)), drawn
+    command = 33 if attack else 34
+    role_commands = [[row['opcode'], *row['fields']] for row in source['commands']
+                     if row['turn'] == chance['turn'] and row['opcode'] in (28, 30, 33, 34)]
+    expected_place = [place_command, card_id, drawn['wireIndex'], int(up)]
+    assert expected_place in role_commands and [command, '', ''] in role_commands
+
+    card = battle.locator(f'{HAND} [data-card-id="{card_id}"]')
+    table = battle.locator(f'#quest-battle-player-table [data-card-id="{card_id}"]')
+    foe_table = battle.locator(TABLE)
+    done = battle.locator('button[data-combat-command="done"]')
+    revealed = battle.locator('#quest-battle-exchange[data-reveal-stage="final"]')
+    expect(card).to_have_attribute('data-face-type', str(drawn['type']))
+    expect(card).to_have_attribute('data-face-value', str(drawn['points']))
+    index = battle.locator(f'{HAND} .quest-battle-hand-card').evaluate_all(
+        '(cards, id) => cards.findIndex(card => Number(card.dataset.cardId) === id)', card_id)
+    assert index == drawn['handIndex']
+    card.evaluate('node => { window.qaChancePlayed = node; }')
+    card.locator('.quest-battle-card-primary').click(position={'x': 26, 'y': 16})
+    expect(table).to_have_attribute('data-up', str(up).lower())
+    expect(card).to_have_count(0)
+    assert table.evaluate('node => node === window.qaChancePlayed')
+    placed = qa.read_movement_trace(page)
+    assert placed['combat'][len(before['combat']):] == [expected_place], placed['combat']
+    assert [row for row in placed['replies'][len(before['replies']):] if row[:3] == [65, 8, 1]] == [[65, 8, 1, 0, card_id]]
+    expect_covered(foe_table)
+    expect(revealed).to_have_count(0)
+    assert not any(row[0] in (55, 56) for row in placed['replies'][len(before['replies']):])
+    playable = snapshot(page, stage, directory, f'10-chance-drawn-card-placed-in-{phase}')
+
+    def unpack_played(ids, orientations):
+        return [[int(card), up == 'true'] for card, up in zip(ids.split(',') if ids else [], orientations.split(',') if ids else [], strict=True)]
+
+    expected = chance['points']
+    own, own_up, foe, foe_up, own_locked, foe_locked = expected['fields']
+    player_faces, foe_faces = unpack_played(own, own_up), unpack_played(foe, foe_up)
+    assert player_faces == [[card_id, up]] and foe_faces
+    qa.hold_movement_reply(page, command, done.click, before=[55])
+    try:
+        held = qa.read_movement_trace(page)
+        assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 55
+        assert [row[0] for row in held['replies'][len(placed['replies']):] if row[0] in (54, 55, 56)] == [54]
+        expect(foe_table.locator('.quest-battle-dealt-back')).to_have_count(len(foe_faces))
+        expect_covered(foe_table)
+        expect(revealed).to_have_count(0)
+        expect(battle.locator('#quest-battle-dice-roll')).to_have_count(0)
+        both = snapshot(page, stage, directory, f'11-chance-{phase}-enemy-cards-covered-before-sc55')
+    finally:
+        qa.release_movement_reply(page)
+
+    expect(revealed).to_have_count(1, timeout=qa.TIMEOUT)
+    faces = foe_table.locator('[data-card-id]:visible')
+    expect(faces).to_have_count(len(foe_faces))
+    assert faces.evaluate_all('cards => cards.map(({dataset}) => [+dataset.cardId, dataset.up === "true"])') == foe_faces
+    open_faces = snapshot(page, stage, directory, f'12-chance-{phase}-real-sc55-reveals-cards')
+    expect(battle.locator('#quest-battle-dice-roll')).to_be_visible(timeout=qa.TIMEOUT)
+    dice_frame = snapshot(page, stage, directory, f'13-chance-{phase}-original-dice-roll')
+    resolved = qa.read_movement_trace(page)
+    boundary = [row for row in resolved['replies'][len(placed['replies']):] if row[0] in (55, 56)]
+    actor, attack_faces, defense_faces = chance['dice']['fields']
+    dice = [56, len(chance['dice']['bodyHex']) // 2, int(actor), *[list(map(int, faces.split(','))) for faces in (attack_faces, defense_faces)]]
+    assert boundary == [[55, len(expected['bodyHex']) // 2, player_faces, foe_faces, int(own_locked), int(foe_locked)], dice], boundary
+
+    if not attack:
+        expect(battle).to_have_attribute('data-exchange-index', '2', timeout=qa.TIMEOUT)
+        expect(battle).to_have_attribute('data-exchange-phase', 'attack', timeout=qa.TIMEOUT)
+        expect(done).to_be_enabled()
+        done.click()
+    continuation = chance['continuation']
+    expect(battle).to_have_attribute('data-ready-turn', str(continuation['turn']), timeout=qa.TIMEOUT)
+    expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
+    expect(battle.locator('#quest-battle-deck-count')).to_have_text(str(continuation['actionStock']))
+    expect(battle.locator('#quest-battle-opponent-hp')).to_have_text('1/1')
+    expect(battle.locator('#quest-battle-player-hp')).to_have_text(f'{source["afterHp"][0][0]}/10')
+    expect_covered(foe_table)
+    final = qa.read_movement_trace(page)
+    assert final['combat'] == role_commands, final['combat']
+    return {'frame': playable, 'beforeReveal': both, 'reveal': open_faces, 'diceFrame': dice_frame, 'dice': dice,
+            'replies': boundary, 'turnTwo': snapshot(page, stage, directory, f'14-chance-{phase}-next-turn')}
 
 
 def check_enemy_first(page, stage, battle, directory, defense):

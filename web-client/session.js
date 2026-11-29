@@ -2188,6 +2188,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return true;
   }
 
+  function canPlayChance() {
+    return phase === 'move' || (phase === 'moved' && sceneCombat?.exchange === exchange
+      && (exchange?.phase === 'attack' || exchange?.phase === 'defense'));
+  }
+
   function prepareCard(command, { id, up }, combat) {
     const adding = command === QUEST_MOVE_CARD_ADD_REQUEST
       || command === QUEST_ATTACK_CARD_ADD_REQUEST || command === QUEST_DEFENCE_CARD_ADD_REQUEST;
@@ -2198,7 +2203,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const eventKind = eventCards.get(id);
     const chance = eventKind === 'chance' && source[index]?.event === true;
     if (index < 0 || index > 127 || (source[index].event && (!eventKind || (!adding && eventKind === 'recovery')))
-        || (chance && (combat || !adding))
+        || (chance && (!adding || !canPlayChance()))
         || source.some((card, position) => card.id === id && position !== index)
         || destination.some((card) => card.id === id)) {
       throw new SessionError('quest-card-unavailable');
@@ -2307,20 +2312,26 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return receipt;
   }
 
+  function currentPlayerChance() {
+    const use = playerChance;
+    if (!use || use.action !== pending || use.action.turn !== turn || use.action.exchange !== exchange
+        || use.action.cardTransfer.stage !== (exchange?.phase ?? phase) || !canPlayChance()) return null;
+    return use;
+  }
+
   function receiveChanceDeal(reply) {
     if (phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish) return false;
     const { player, cards, opponentDrawCount } = readQuestChanceDealReply(reply);
-    const use = player ? playerChance : opponentChance;
-    if (!use || (phase !== 'move' && phase !== 'committing')) {
-      if (player) throw new SessionError('protocol');
+    const use = player ? currentPlayerChance() : opponentChance;
+    if (player && !use?.receipt) throw new SessionError('protocol');
+    if (!player && (!use || (phase !== 'move' && phase !== 'committing'))) {
       opponentHeldCount = null;
       return true;
     }
     if (cards.length + opponentDrawCount > questChanceLimit(use.id)) throw new SessionError('protocol');
     const opponentCountBefore = player ? opponentHeldCount : use.opponentCountBefore;
     if (player) {
-      if (!use.receipt || use.action !== pending || use.action.turn !== turn) throw new SessionError('protocol');
-      const held = new Set([...hand, ...moveTable].map(card => card.id));
+      const held = new Set([...hand, ...use.action.cardTransfer.destination].map(card => card.id));
       for (const { id } of cards) {
         if (held.has(id)) throw new SessionError('protocol');
         held.add(id);
@@ -2332,7 +2343,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       opponentChance = undefined;
       if (opponentCountBefore !== null) opponentHeldCount = opponentCountBefore + opponentDrawCount;
     }
-    extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn, exchangeKey: null,
+    extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn,
+      exchangeKey: use.receipt?.exchangeKey ?? null,
       cards: freezeCards(cards), opponentDrawCount, opponentCountBefore,
       useSequence: use.receipt?.sequence ?? null, usedCardId: use.receipt?.id ?? null,
     }));
@@ -2479,6 +2491,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function receiveCombatSubmission(reply) {
+    if (playerChance?.action.exchange === exchange && currentPlayerChance()
+        && reply.command === (exchange.playerAttacks ? QUEST_ATTACK_SUBMITTED_REPLY : QUEST_DEFENCE_SUBMITTED_REPLY)
+        && isOwnSubmission(reply)) {
+      uncertain();
+      return;
+    }
     if (sceneCombat?.exchange !== exchange || sceneCombat.submitted || pending?.kind !== 'battle-commit'
         || pending.exchange !== exchange || exchange.phase !== 'committing') return;
     const expected = exchange.playerAttacks ? QUEST_ATTACK_SUBMITTED_REPLY : QUEST_DEFENCE_SUBMITTED_REPLY;
@@ -2512,7 +2530,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function closeCombatDrop() {
     if ((pending?.kind === 'battle-card' || pending?.kind === 'battle-rotate')
-        && pending.exchange === exchange && !pending.answered) uncertain();
+        && pending.exchange === exchange && (!pending.answered || playerChance?.action === pending)) uncertain();
     return exchange.phase !== 'uncertain';
   }
 
@@ -2869,6 +2887,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function markDuelFinished() {
+    if (playerChance) {
+      playerChance = undefined;
+      pending?.reject(new SessionError('quest-battle-unavailable'));
+    }
     if (exchange) {
       exchange.duelFinish = duelFinish;
       finishCombat('terminal');
@@ -3396,11 +3418,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
                 combatChanged = true;
               } else if (eventCards.get(id) === 'recovery') {
                 combatChanged = Boolean(consumeEventCard(id));
-              } else if (eventCards.get(id) === 'chance' && playerChance?.id === id && !playerChance.receipt
-                  && playerChance.action === pending && phase === 'move') {
-                const use = consumeEventCard(id, 'chance');
-                if (!use) throw new SessionError('protocol');
-                playerChance.receipt = use;
+              } else if (eventCards.get(id) === 'chance') {
+                const use = currentPlayerChance();
+                if (!use || use.id !== id || use.receipt) throw new SessionError('protocol');
+                use.receipt = consumeEventCard(id, 'chance');
+                if (!use.receipt) throw new SessionError('protocol');
                 combatChanged = true;
               } else uncertain();
             }
@@ -3640,7 +3662,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const kind = event && eventCards.get(id);
       const recovery = kind === 'recovery';
       const chance = kind === 'chance';
-      const playable = !event || kind === 'stock' || (cards === hand && (recovery || (chance && phase === 'move')));
+      const playable = !event || kind === 'stock' || (cards === hand && (recovery || (chance && canPlayChance())));
       return Object.freeze({ id, up, event: event === true,
         playable,
         ...(recovery ? { recovery: true } : {}),
@@ -3781,6 +3803,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     },
     async stop(reason) {
       phase = 'closed';
+      playerChance = opponentChance = undefined;
       catalogRequests.abort();
       if (exchange) exchange.phase = 'closed';
       clearTimeout(settlementTimer);
