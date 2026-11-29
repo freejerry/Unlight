@@ -23,6 +23,84 @@ def storage(database, avatar_id, player_id):
     }
 
 
+def check_deck_selector(page, stage, deck, before, directory):
+    origin = stage.bounding_box()
+    assert (origin['width'], origin['height']) == (780, 680), origin
+
+    def click(x, y):
+        page.mouse.click(origin['x'] + x, origin['y'] + y)
+
+    def show_case(name):
+        paper = deck.locator('.lobby-deck-main-case .lobby-deck-case-paper')
+        expect(paper).to_be_visible()
+        deck.locator('#lobby-deck-party').evaluate('party => Promise.all(party.getAnimations({subtree: true}).map(a => a.finished))')
+        rect = paper.bounding_box()
+        assert (rect['x'] - origin['x'], rect['y'] - origin['y'], rect['width'], rect['height']) == (115, 443, 329, 156)
+        if name != 'weapon-hover':
+            page.mouse.move(origin['x'] + 555, origin['y'] + 600)
+        capture(stage, directory, f"native-deck-selector-{name}.png", animations="allow")
+
+    expect(deck).to_have_attribute('data-deck-index', '1')
+    expect(deck).to_have_attribute('data-slot-browse', re.compile('ready|partial'), timeout=TIMEOUT)
+    show_case('initial')
+    for category, x, y in (('weapon', 432, 522), ('event', 432, 570), ('monster', 145, 41),
+                            ('other', 433, 41), ('character', 432, 474)):
+        button_name = 'case-tab' if y > 400 else 'tab'
+        button = deck.locator(f'#lobby-deck-{button_name}-{category}')
+        rect = button.bounding_box()
+        assert rect['x'] < origin['x'] + x < rect['x'] + rect['width'], (category, rect)
+        assert rect['y'] < origin['y'] + y < rect['y'] + rect['height'], (category, rect)
+        page.mouse.move(origin['x'] + x, origin['y'] + y)
+        expect(button.locator('[data-skin="over"]')).to_have_css('visibility', 'visible')
+        if category == 'weapon':
+            assert (rect['x'] - origin['x'], rect['y'] - origin['y'], rect['width'], rect['height']) == (420, 500, 24, 45)
+            show_case('weapon-hover')
+        click(x, y)
+        page.mouse.move(origin['x'] + 555, origin['y'] + 600)
+        expect(deck).to_have_attribute('data-category', category)
+        expect(deck).to_have_attribute('data-deck-index', '1')
+        active_header = deck.locator(f'#lobby-deck-tab-{category}')
+        expect(active_header).to_have_attribute('aria-pressed', 'true')
+        expect(active_header.locator('[data-skin="up"]')).to_have_css('visibility', 'hidden')
+        show_case(category)
+
+    if ('Deck 2', None, None, None) in before['cards']:
+        click(48, 644)
+        expect(deck).to_have_attribute('data-deck-index', '2')
+        expect(deck.locator('#lobby-deck-name')).to_have_text('2. Deck 2')
+        expect(deck.locator('.lobby-deck-main-case .lobby-deck-card')).to_have_count(0)
+        left = deck.locator('.lobby-deck-side-left[data-preview-deck-index="1"]')
+        first_deck_count = sum(key == 'Deck 1' and card is not None for key, _, card, _ in before['cards'])
+        expect(left.locator('[data-deck-preview-card]')).to_have_count(first_deck_count)
+        expect(left.locator('[data-deck-preview-card]').first).to_have_css('pointer-events', 'none')
+        show_case('empty')
+        click(432, 522)
+        expect(deck).to_have_attribute('data-category', 'character')
+        expect(deck.locator('#lobby-deck-case-tab-weapon')).to_have_attribute('tabindex', '-1')
+        show_case('empty-covered')
+        click(644, 513)
+        expect(deck).to_have_attribute('data-category', 'weapon')
+        expect(deck).to_have_attribute('data-deck-index', '2')
+        show_case('empty-neighbor')
+        event = deck.locator('.lobby-deck-side-right [data-case-category="event"][tabindex="0"]')
+        event.focus()
+        page.keyboard.press('Enter')
+        expect(deck).to_have_attribute('data-category', 'event')
+        expect(event).to_be_focused()
+        click(45, 44)
+        expect(deck).to_have_attribute('data-category', 'character')
+        click(16, 644)
+        expect(deck).to_have_attribute('data-deck-index', '1')
+        show_case('restored')
+    if ('Deck 3', None, None, None) in before['cards']:
+        click(16, 644)
+        expect(deck).to_have_attribute('data-deck-index', '3')
+        show_case('wrapped')
+        click(48, 644)
+        expect(deck).to_have_attribute('data-deck-index', '1')
+        show_case('wrapped-back')
+
+
 def check_halls(page, args):
     ((player_id, flags),) = player(args.database, args.user)
     (profile,) = avatar(args.database, player_id)
@@ -30,11 +108,13 @@ def check_halls(page, args):
     before = storage(args.database, avatar_id, player_id)
     assert flags == 0
     assert not any(result == 1 for _, result in before["payments"]), "Use a fixture without an undelivered payment"
-    assert ("Deck 2", None, None, None) in before["cards"], "Use a fixture with an empty second deck"
-    binder = {card for deck, _, card, _ in before["cards"] if deck == "Binder"}
-    assert {1, 5} <= binder, "Add both original Binder cards to this isolated fixture"
+    if not args.deck_selector_only:
+        assert ("Deck 2", None, None, None) in before["cards"], "Use a fixture with an empty second deck"
+        binder = {card for deck, _, card, _ in before["cards"] if deck == "Binder"}
+        assert {1, 5} <= binder, "Add both original Binder cards to this isolated fixture"
     tickets = sum(item == 9 and state < 2 for _, item, state in before["items"])
-    assert tickets == 5
+    if not args.deck_selector_only:
+        assert tickets == 5
 
     origin = f"http://127.0.0.1:{args.port}"
     password = args.password_file.read_text().rstrip("\r\n")
@@ -80,6 +160,12 @@ def check_halls(page, args):
     deck, deck_wire = open_hall("deck", "#lobby-deck-view")
     assert_audio_retained()
     expect(deck).to_have_attribute("data-deck-index", "1")
+    if args.deck_selector_only:
+        check_deck_selector(page, stage, deck, before, args.screens)
+        back("deck", deck, deck_wire)
+        assert_audio_retained()
+        assert storage(args.database, avatar_id, player_id) == before
+        return
     expect(deck.locator('#lobby-deck-party [data-card-id="21"]').first).to_be_visible()
     expect(deck.locator('#lobby-deck-binder [data-card-id="1"]').first).to_be_visible()
     capture(stage, args.screens, "02-native-deck.png", animations="allow")
@@ -156,6 +242,7 @@ def main():
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)
+    parser.add_argument("--deck-selector-only", action="store_true")
     parser.add_argument("--reduced-motion", action="store_true")
     args = parser.parse_args()
     if args.screens:
@@ -170,7 +257,10 @@ def main():
             check_halls(page, args)
         finally:
             browser.close()
-    print("Deck, Shop, and Darkroom browse, audio, storage, and same-session Back passed.")
+    if args.deck_selector_only:
+        print("Deck carousel, lower case tabs, upper tabs, storage, and same-session Back passed.")
+    else:
+        print("Deck, Shop, and Darkroom browse, audio, storage, and same-session Back passed.")
 
 
 if __name__ == "__main__":

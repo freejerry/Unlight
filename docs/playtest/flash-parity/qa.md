@@ -772,6 +772,12 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 商店單件確認上的側欄使用全新的同一種子執行 `--case shop-quote-drawers`。從未送出的 #69 確認依序開啟好友與道具，核對兩個確認鍵在側欄開啟時不接收輸入，並在道具視窗內逐筆放行真實 AP 和秘藥消耗回覆。關閉後還原原確認的 No 焦點，取消並核對沒有交易。暗房自然回復另用一個新帳號執行 `--case darkroom-ap-expiry`。登入後以原版模型縮短到期時間，維持原版心形倒數，在暗房暫緩真實滿值回覆，核對資料庫先回滿而畫面仍等候放行。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
 
+商店數量確認使用獨立的 `clothes-potion` 帳號執行 `--case shop-quantity-drawers`。先從商店實際入口與重新進場驗三個側欄，再於道具報價選數量 2。紀錄、好友、道具逐一開關並保留報價。暫緩及放行原版藥水回覆後按 No，核對仍是同一次登入，購買指令數為零。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
+
+牌組拖放回歸使用獨立帳號。`equipped-character` 搭配 `--case deck-remove-equipped`，把中央角色拖回卡冊，暫緩角色或附掛卡的回覆，再驗證原服存檔與重開後的位置。預設 `classic` 種子搭配 `--case deck-remove-sole`，把最後一張未附掛裝備的角色拖回卡冊，保留原牌組及選用索引，再把同一張實體卡拖回。每次寫入都在 Back 才開始。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
+
+牌組選擇器以全新的 `equipped-character` 帳號執行 `check_source_halls.py --deck-selector-only`。用固定座標核對 Deck 1、空 Deck 2、返回與循環，並驗證鄰近卡匣的實際實體卡、五種分類、露出及被遮住的命中範圍。Back 回同一大廳，瀏覽前後的存檔一致。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_halls.py) · [兩版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/deck-selector/README.md)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

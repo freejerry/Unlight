@@ -138,11 +138,6 @@
   height: 150px;
 }
 
-#lobby-shop-buy-confirm::before {
-  border: 0;
-  background: url('/source-login/assets/panel_gene.png') 0 0 / 100% 100% no-repeat;
-}
-
 #lobby-shop-buy-confirm > :is(h2, p, span, output, select, button) {
   position: absolute;
   margin: 0;

@@ -1002,7 +1002,11 @@ export function deckRemovalBlock(deck, inventoryId, slots, catalog) {
   const removed = deck?.cards?.find(row => row.inventoryId === inventoryId);
   if (!removed || deck.status !== 0 || deck.cards.length > CHARACTER_DECK_SIZE
       || deck.cards.some((row, position) => row.position !== position)) return 'unavailable';
-  if (!Array.isArray(slots) || slots.some(slot => slot.deckIndex === deck.index && slot.deckPosition >= removed.position)) return 'slots';
+  if (!Array.isArray(slots) || slots.some(slot => slot.deckIndex === deck.index && slot.deckPosition >= removed.position
+      && slot.kind !== LOBBY_WEAPON_SLOT && slot.kind !== LOBBY_EVENT_SLOT)) return 'slots';
+  // Dragging the sole character out clears the roster but keeps the deck itself.
+  if (deck.cards.length === 1 && DECK_LEAD_KINDS.has(catalog.get(removed.cardId)?.kind)
+      && !slots.some(row => row.deckIndex === deck.index)) return null;
   // CharaCardDeck#checkNotLastPlayerCharaCard tracks the last remaining human and monster positions.
   let player = 10;
   let monster = 10;
@@ -1099,6 +1103,55 @@ function eventDeckOrder(slots) {
   // Flash sorts its initial EventCardInventory list by definition ID, then appends new moves.
   return orderFlashDeckSlots(slots.filter(row => row.kind === LOBBY_EVENT_SLOT))
     .sort((first, second) => (first.eventOrder ?? 0) - (second.eventOrder ?? 0));
+}
+
+export function planDeckSlotRemoval(deck, position, slots, catalog, eventColors, binderCardId) {
+  if (!Number.isInteger(position) || deck?.cards?.[position]?.position !== position || !Array.isArray(slots)) return null;
+  const affected = slots.filter(row => row.deckIndex === deck.index && row.deckPosition >= position);
+  if (affected.some(row => row.kind !== LOBBY_WEAPON_SLOT && row.kind !== LOBBY_EVENT_SLOT)) return null;
+  const changes = [];
+  const move = (before, location) => changes.push({ before, after: { ...before, ...location } });
+  const weapons = affected.filter(row => row.kind === LOBBY_WEAPON_SLOT);
+  let binderWeapons = slots.filter(row => row.kind === LOBBY_WEAPON_SLOT && row.deckIndex === 0 && row.deckPosition === 0).length;
+  for (const row of weapons.sort((first, second) => first.deckPosition - second.deckPosition || first.cardId - second.cardId)) {
+    if (row.deckPosition === position) move(row, { deckIndex: 0, deckPosition: 0, cardPosition: binderWeapons++ });
+    else move(row, { deckPosition: row.deckPosition - 1 });
+  }
+
+  const events = eventDeckOrder(slots);
+  const returned = events.filter(row => row.deckIndex === deck.index && row.deckPosition === position);
+  if (returned.length) {
+    const binder = events.filter(row => row.deckIndex === 0 && row.deckPosition === 0);
+    const cells = deckEventCells(binderCardId === null ? 0 : catalog.get(binderCardId)?.slot);
+    if (!cells) return null;
+    let eventOrder = binder.at(-1)?.eventOrder ?? 0;
+    for (const row of [...binder, ...returned]) {
+      const color = eventColors?.get(row.cardId);
+      if (!Number.isInteger(color) || color < 0 || color > 7) return null;
+      let target = cells.indexOf(color);
+      if (target < 0 && color === 0) target = cells.slice(0, DECK_EVENT_SLOT_LIMIT).findIndex(value => value >= 0);
+      if (target >= 0) cells[target] = -1;
+      if (row.deckIndex !== 0) move(row, { deckIndex: 0, deckPosition: 0, cardPosition: target, eventOrder: ++eventOrder });
+      else if (row.cardPosition !== target) move(row, { cardPosition: target });
+    }
+  }
+  for (let source = position + 1; source < deck.cards.length; source += 1) {
+    for (const row of events.filter(row => row.deckIndex === deck.index && row.deckPosition === source)) {
+      move(row, { deckPosition: source - 1 });
+    }
+  }
+  return changes.some(({ after }) => after.cardPosition > 127) ? null : changes;
+}
+
+export function removedDeckSlotCost(changes, definitions) {
+  let total = 0;
+  for (const { before, after } of changes) {
+    if (before.deckIndex === 0 || after.deckIndex !== 0) continue;
+    const cost = definitions?.get(before.kind)?.get(before.cardId)?.cardCost;
+    if ((before.kind === LOBBY_WEAPON_SLOT && before.combined !== false) || !Number.isSafeInteger(cost)) return null;
+    total += cost;
+  }
+  return total;
 }
 
 export function planDeckSlotEdit(deck, slots, { inventoryId, kind, deckPosition, direction, binderCardId }, catalog, slotCatalog) {
@@ -1272,10 +1325,13 @@ export function deckWithAppendedCharacter(deck, placed, catalog) {
   return deckWithCards(deck, [...deck.cards, placed], catalog);
 }
 
-export function deckWithoutCharacter(deck, inventoryId, catalog) {
+export function deckWithoutCharacter(deck, inventoryId, catalog, slotCost = 0) {
   const remaining = deck.cards.filter(row => row.inventoryId !== inventoryId)
     .map((row, position) => row.position === position ? row : Object.freeze({ ...row, position }));
-  return deckWithCards(deck, remaining, catalog);
+  const changed = deckWithCards(deck, remaining, catalog);
+  if (slotCost === 0 || !Number.isSafeInteger(changed.cost)) return changed;
+  const { cost, ...fields } = changed;
+  return Object.freeze(slotCost === null ? fields : { ...fields, cost: cost - slotCost });
 }
 
 export function deckWithSwappedCharacters(deck, position, targetPosition) {
@@ -5485,7 +5541,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     replaceDeckInventory(previous, deckWithAppendedCharacter(previous, placed, catalog), deckCollection.binder.filter(row => row !== owned));
   }
 
-  function reconcileDeckRemoval(ticket, catalog) {
+  function reconcileDeckRemoval(ticket, catalog, { slotChanges, slotDefinitions }) {
     const { avatar, deckCollection, deckChoices, slotInventory } = initialData;
     const previous = deckChoices.find(deck => deck.index === ticket.deckIndex);
     const removed = previous?.cards[ticket.position];
@@ -5494,7 +5550,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         || deckCollection.binder.some(row => row.inventoryId === ticket.inventoryId)
         || deckRemovalBlock(previous, ticket.inventoryId, slotInventory, catalog)) throw new SessionError('protocol');
     const restored = Object.freeze({ inventoryId: ticket.inventoryId, cardId: ticket.cardId });
-    replaceDeckInventory(previous, deckWithoutCharacter(previous, ticket.inventoryId, catalog), [...deckCollection.binder, restored]);
+    const updated = deckWithoutCharacter(previous, ticket.inventoryId, catalog, removedDeckSlotCost(slotChanges, slotDefinitions));
+    replaceDeckInventory(previous, updated, [...deckCollection.binder, restored], slotChanges);
   }
 
   function reconcileDeckSwap(ticket, catalog, { eventColors, slotChanges, slotFailures }) {
@@ -5523,7 +5580,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (selectedDeck?.index === deck.index) {
       initialData.selectedDeck = Object.freeze({ index: deck.index, name: deck.name, cards: deck.cards });
     }
-    if (!avatar.questDecks.some(({ index }) => index === deck.index)) {
+    const questDeck = avatar.questDecks.find(({ index }) => index === deck.index);
+    if (!deck.cards.length && questDeck) {
+      avatar.questDecks = avatar.questDecks.filter(entry => entry !== questDeck);
+    } else if (deck.cards.length && !questDeck) {
       avatar.questDecks = [...avatar.questDecks, { index: deck.index, name: deck.name }].sort((a, b) => a.index - b.index);
     }
     if (slotChanges.length) replaceLobbySlotInventory(applyDeckSlotMoves(initialData.slotInventory, slotChanges));
@@ -5648,19 +5708,41 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     try {
       return await withRegistrationChannel(lobby, signal, async (socket, editSignal) => {
         const ids = new Set([ticket.cardId, ...ticket.previousCards.map(row => row.cardId)]);
+        const removalInventory = mode === 'remove' ? initialData.slotInventory : undefined;
+        const removalBinder = mode === 'remove' ? initialData.deckCollection.binder : undefined;
+        const returnedEvents = removalInventory?.filter(row => row.kind === LOBBY_EVENT_SLOT
+          && row.deckIndex === ticket.deckIndex && row.deckPosition === ticket.position) ?? [];
+        const binderCardId = returnedEvents.length ? removalBinder[0]?.cardId ?? null : null;
+        if (binderCardId !== null) ids.add(binderCardId);
         const catalog = await readDeckCharacterCatalog(ids, editSignal);
         const readSlots = () => initialData?.slotInventory?.filter(row => row.deckIndex === ticket.deckIndex);
         const priorSlots = mode === 'swap' ? readSlots() : undefined;
         const slotsStable = () => {
+          if (mode === 'remove') return initialData.slotInventory === removalInventory && initialData.deckCollection.binder === removalBinder;
           const current = readSlots();
           return Boolean(priorSlots && current?.length === priorSlots.length && priorSlots.every(row => current.includes(row)));
         };
         const eventColors = priorSlots && await readDeckEventColors(priorSlots.filter(row => row.kind === 2).map(row => row.cardId), editSignal);
         const moves = deckWriteMoves(ticket, mode, catalog, eventColors);
         if (!moves) throw new SessionError('deck-card-unavailable');
-        const equipment = mode === 'swap' ? planDeckSlotSwap(initialData.deckChoices.find(deck => deck.index === ticket.deckIndex),
-          ticket.position, ticket.targetPosition, priorSlots, catalog, eventColors) : [];
-        if (!equipment || (mode === 'swap' && !slotsStable())) throw new SessionError('deck-card-unavailable');
+        const deck = initialData.deckChoices?.find(deck => deck.index === ticket.deckIndex);
+        let equipment = [];
+        let slotDefinitions;
+        if (mode === 'swap') equipment = planDeckSlotSwap(deck, ticket.position, ticket.targetPosition, priorSlots, catalog, eventColors);
+        if (mode === 'remove') {
+          const removalColors = returnedEvents.length && await readDeckEventColors([...returnedEvents,
+            ...removalInventory.filter(row => row.kind === LOBBY_EVENT_SLOT && row.deckIndex === 0 && row.deckPosition === 0),
+          ].map(row => row.cardId), editSignal);
+          equipment = planDeckSlotRemoval(deck, ticket.position, removalInventory, catalog, removalColors, binderCardId);
+          if (equipment?.length) {
+            slotDefinitions = new Map(await Promise.all([LOBBY_WEAPON_SLOT, LOBBY_EVENT_SLOT].map(async kind => {
+              const cardIds = new Set(equipment.filter(({ before }) => before.kind === kind && before.deckIndex !== 0)
+                .map(({ before }) => before.cardId));
+              return [kind, await readDeckSlotCatalog(kind, cardIds, editSignal)];
+            })));
+          }
+        }
+        if (!equipment || (mode !== 'append' && !slotsStable())) throw new SessionError('deck-card-unavailable');
         const markSent = () => { sent = true; };
         for (const [index, [inventoryId, destination, position]] of moves.entries()) {
           const rejection = await submitDeckCardMove(socket, inventoryId, destination, position, editSignal, markSent);
@@ -5691,12 +5773,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         }
         if (reconcile) {
           // A verified avatar-bound Lobby sends SC34 before SC67 on failure. The ordered Pong fences both.
-          if (mode === 'swap' && !slotsStable()) throw new SessionError('protocol');
-          reconcile(ticket, catalog, { eventColors, slotChanges, slotFailures });
+          if (mode !== 'append' && !slotsStable()) throw new SessionError('protocol');
+          reconcile(ticket, catalog, { eventColors, slotChanges, slotFailures, slotDefinitions });
           deckEditState = undefined;
-          return Object.freeze(mode === 'swap' ? { ...ticket, verified: true,
-            slotRows: Object.freeze(slotChanges.map(move => move.after)), slotFailures: Object.freeze(slotFailures) }
-            : { ...ticket, verified: true });
+          return Object.freeze(mode === 'append' ? { ...ticket, verified: true } : { ...ticket, verified: true,
+            slotRows: Object.freeze(slotChanges.map(move => move.after)), slotFailures: Object.freeze(slotFailures) });
         }
         deckEditState = 'pending-verification';
         return ticket;

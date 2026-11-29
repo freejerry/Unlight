@@ -303,16 +303,15 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     friendTrigger.classList.add('source-friend-open');
     const itemTrigger = sidebarControl(avatar, 'item', '道具');
     const sidebar = [recordTrigger, friendTrigger, itemTrigger];
-    const compactQuote = () => offer?.product.kind === 1;
     const canOpenDrawer = () => !leaving && !pending && !view.inert && view.dataset.state === 'ready'
       && !drawerOpen() && !view.ownerDocument.querySelector('dialog[open]');
     const drawerOptions = {
       session, signal: lifetime,
-      canOpen: () => (!offer || compactQuote()) && canOpenDrawer(),
+      canOpen: canOpenDrawer,
       onClose: () => { if (offer) no.focus({ preventScroll: true }); },
     };
     drawers = [
-      mountLobbyRecord(view, { ...drawerOptions, trigger: recordTrigger, canOpen: canOpenDrawer }),
+      mountLobbyRecord(view, { ...drawerOptions, trigger: recordTrigger }),
       mountLobbyFriend(view, {
         ...drawerOptions, trigger: friendTrigger,
         onClosing: () => session.checkLobbyAchievements?.({ signal: AbortSignal.any([lifetime]) }),
@@ -375,8 +374,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       confirm.hidden = !offer;
       chrome.inert = blocked;
       backButton.disabled = blocked;
-      recordTrigger.disabled = pending;
-      friendTrigger.disabled = itemTrigger.disabled = pending || Boolean(offer && !compactQuote());
+      for (const trigger of sidebar) trigger.disabled = pending;
       view.dataset.purchaseState = offer ? 'confirming' : pending ? 'pending' : uncertain ? 'uncertain' : 'idle';
       view.dataset.buyQuoteVisual = offer?.keepBuyHover ? 'over' : '';
       view.setAttribute('aria-busy', String(pending));
@@ -511,7 +509,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         cancelPurchase();
       } else if (event.key === 'Tab' && ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === no))) {
         event.preventDefault();
-        const next = compactQuote() ? (event.shiftKey ? itemTrigger : recordTrigger) : event.shiftKey ? no : first;
+        const next = event.shiftKey ? itemTrigger : recordTrigger;
         next.focus();
       }
     }, { signal: lifetime });
@@ -520,7 +518,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         if (!offer) return;
         if (event.key === 'Tab') {
           event.preventDefault();
-          const neighbour = compactQuote() ? sidebar[index + (event.shiftKey ? -1 : 1)] : undefined;
+          const neighbour = sidebar[index + (event.shiftKey ? -1 : 1)];
           (neighbour ?? (event.shiftKey ? no : firstQuoteControl())).focus();
         } else if (event.key === 'Escape') {
           event.preventDefault();

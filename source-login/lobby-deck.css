@@ -28,7 +28,7 @@
 }
 
 #lobby-deck-view :is(#lobby-deck-chrome, #lobby-deck-controls, #lobby-deck-binder, #lobby-deck-party,
-    #lobby-deck-details, .lobby-deck-main-case) { position: absolute; inset: 0; }
+    #lobby-deck-details, .lobby-deck-main-case, .lobby-deck-side-case) { position: absolute; inset: 0; }
 #lobby-deck-chrome, #lobby-deck-party, #lobby-deck-details, #lobby-deck-avatar-layer { pointer-events: none; }
 #lobby-deck-details { z-index: 1; }
 #lobby-deck-binder { z-index: 2; clip-path: inset(42px 123px 256px 5px); }
@@ -68,6 +68,7 @@
   pointer-events: none;
   user-select: none;
 }
+.lobby-deck-case-paper { pointer-events: auto; }
 
 .lobby-deck-art-button, .lobby-deck-card {
   position: absolute;
@@ -90,7 +91,8 @@
 
 .lobby-deck-card:disabled { opacity: .45; }
 .lobby-deck-slot-card[data-free-copies="0"] { opacity: .3; }
-#lobby-deck-view:is([data-category="weapon"], [data-category="event"]) .lobby-deck-tab[aria-pressed="true"] > img { visibility: hidden; }
+.lobby-deck-tab[aria-pressed="true"] { pointer-events: none; }
+#lobby-deck-view .lobby-deck-tab[aria-pressed="true"] > img { visibility: hidden; }
 .lobby-deck-slot-parent, .lobby-deck-event-slot { position: absolute; pointer-events: none; }
 .lobby-deck-slot-case { opacity: .5; }
 .lobby-deck-card[data-draggable-card="true"] { touch-action: none; }
@@ -188,12 +190,13 @@
   width: 150px;
   max-height: 18px;
   overflow: hidden;
-  color: #d5d5d5;
-  font: 12px/18px 'Unlight Deck Ming', var(--interface-font, serif);
+  color: #ccccee;
+  font: 11px/18px 'Unlight Deck Ming', var(--interface-font, serif);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-#lobby-deck-name[data-current="true"] { color: #fff; }
+#lobby-deck-name > :first-child { display: inline-block; width: 20px; }
+#lobby-deck-name[data-current="true"] { color: #eeeeff; }
 #lobby-deck-status { top: 90px; left: 24px; color: #fff; }
 
 #lobby-deck-total, .lobby-deck-member-cost {
@@ -207,8 +210,7 @@
 .lobby-deck-member-cost small { font-size: 16px; }
 .lobby-deck-member-cost[data-correction="5"] { color: #dfbc27; }
 .lobby-deck-member-cost[data-correction="10"] { color: #ba0000; }
-.lobby-deck-main-case { transform-origin: 215px 443px; }
-.lobby-deck-side-case { position: absolute; transform: scale(.7); transform-origin: 0 0; }
+:is(.lobby-deck-main-case, .lobby-deck-side-case) { transform-origin: 215px 443px; }
 
 #lobby-deck-preview { position: absolute; top: 38px; left: 580px; width: 168px; height: 240px; }
 #lobby-deck-card-fields > * {

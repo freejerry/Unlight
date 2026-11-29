@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyDeckSlotMoves, orderFlashDeckSlots, planDeckSlotEdit } from '../../web-client/session.js';
+import { applyDeckSlotMoves, deckRemovalBlock, orderFlashDeckSlots, planDeckSlotEdit, planDeckSlotRemoval } from '../../web-client/session.js';
 
 const deck = {
   index: 1, status: 0,
-  cards: [{ cardId: 21, position: 0 }, { cardId: 1004, position: 1 }, { cardId: 31, position: 2 }],
+  cards: [{ inventoryId: 11, cardId: 21, position: 0 }, { inventoryId: 12, cardId: 1004, position: 1 },
+    { inventoryId: 13, cardId: 31, position: 2 }],
 };
 const characters = new Map([
-  [21, { slot: 0 }], [1004, { slot: 1 }], [31, { slot: 0 }], [22, { slot: 3 }],
+  [21, { kind: 0, slot: 0 }], [1004, { kind: 1, slot: 1 }], [31, { kind: 0, slot: 0 }], [22, { kind: 0, slot: 3 }],
 ]);
 const definitions = new Map([
   [0, new Map([1, 2, 208].map(id => [id, { weaponType: 0, restriction: '' }]))],
@@ -68,4 +69,24 @@ test('plans and applies the six writes observed from the original Flash client',
   ]);
   assert.equal(inventory[0], slots[0]);
   assert.deepEqual(position(slots[7]), [15308, 1, 1, 1]);
+});
+
+test('returns the removed card’s equipment and shifts the remaining equipment into its place', () => {
+  const attached = slots.filter(row => row.deckIndex === 1);
+  const looseWeapon = slot(20, 0, 2, 1, 1);
+  const inventory = [...attached, looseWeapon];
+  assert.equal(deckRemovalBlock(deck, 12, inventory, characters), null);
+  const changes = planDeckSlotRemoval(deck, 1, inventory, characters, new Map([[17, 0]]), 22);
+  assert.deepEqual(changes.map(({ after }) => position(after)), [
+    [20, 0, 0, 0], [15309, 1, 1, 0], [15308, 0, 0, 1], [15310, 1, 1, 0],
+  ]);
+  assert.equal(applyDeckSlotMoves(inventory, changes)[0], inventory[0]);
+});
+
+test('permits returning a sole character while preserving checks for an unsafe roster or unknown equipment', () => {
+  const solo = { ...deck, cards: deck.cards.slice(0, 1) };
+  assert.equal(deckRemovalBlock(solo, 11, [], characters), null);
+  assert.equal(deckRemovalBlock(solo, 11, null, characters), 'slots');
+  assert.equal(deckRemovalBlock({ ...deck, cards: deck.cards.slice(0, 2) }, 11, [], characters), 'last-character');
+  assert.equal(deckRemovalBlock(deck, 12, [slot(20, 1, 2, 1, 1)], characters), 'slots');
 });

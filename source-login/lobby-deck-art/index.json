@@ -274,6 +274,29 @@
       }
     }
   },
+  "caseTabs": {
+    "character": {
+      "file": "case-character-over.png",
+      "x": 305.0,
+      "y": 10.0,
+      "width": 24,
+      "height": 47
+    },
+    "weapon": {
+      "file": "case-weapon-over.png",
+      "x": 305.0,
+      "y": 57.0,
+      "width": 24,
+      "height": 45
+    },
+    "event": {
+      "file": "case-event-over.png",
+      "x": 305.0,
+      "y": 102.0,
+      "width": 24,
+      "height": 47
+    }
+  },
   "files": {
     "previous-up.png": {
       "instance": "back",
@@ -418,6 +441,60 @@
         67
       ],
       "sha256": "875fdc4c45349fa238a2d379ce45f40f9cea861f54e87246480a28e522b28ec6"
+    },
+    "case-character-over.png": {
+      "source": "data/image/edit/deckcase.swf",
+      "sourceSha256": "c83956fccb6585eeaf38aa4a5b8d0fe087b54b043ae9e03bea1dc2c9dc827586",
+      "instance": "tab_chara",
+      "states": [
+        "over",
+        "down"
+      ],
+      "bitmaps": [
+        11,
+        13
+      ],
+      "shapes": [
+        12,
+        14
+      ],
+      "sha256": "c067ea3a96d971b02f8c2f26613fdc1edc21e0ea98bd2517987167f77103a19d"
+    },
+    "case-weapon-over.png": {
+      "source": "data/image/edit/deckcase.swf",
+      "sourceSha256": "c83956fccb6585eeaf38aa4a5b8d0fe087b54b043ae9e03bea1dc2c9dc827586",
+      "instance": "tab_equip",
+      "states": [
+        "over",
+        "down"
+      ],
+      "bitmaps": [
+        18,
+        20
+      ],
+      "shapes": [
+        19,
+        21
+      ],
+      "sha256": "8e0addabf6090b922bdd71a8d06328c7f26628e38585f57735df6f2b740b157a"
+    },
+    "case-event-over.png": {
+      "source": "data/image/edit/deckcase.swf",
+      "sourceSha256": "c83956fccb6585eeaf38aa4a5b8d0fe087b54b043ae9e03bea1dc2c9dc827586",
+      "instance": "tab_event",
+      "states": [
+        "over",
+        "down"
+      ],
+      "bitmaps": [
+        25,
+        27
+      ],
+      "shapes": [
+        26,
+        28
+      ],
+      "sha256": "fd006cd93239c711343a35b738c6dc7a704e15b8d2e0396a1ca5d4277807f442"
     },
     "count-1.png": {
       "instance": "deck_vol",

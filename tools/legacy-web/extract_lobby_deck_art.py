@@ -9,12 +9,17 @@ from pathlib import Path
 import re
 
 from extract_character_card_art import FONT_SHA, font_subset
-from extract_quest_detail_art import Movie, Primitive, TWIPS, authored_primitives, png_bytes, rasterize, timeline
+from extract_quest_detail_art import (Movie, Primitive, TWIPS, authored_primitives, bitmap_rectangle,
+                                      png_bytes, rasterize, shape_paths, timeline, translation)
 
 
 SOURCE = (
     'data/image/edit/edit_deck_base_cost_ch.swf',
     'b719c47cc403f375183d50593fa7e8b137faa165a72bfbbb91e8ac3229dca28c',
+)
+DECK_CASE = (
+    'data/image/edit/deckcase.swf',
+    'c83956fccb6585eeaf38aa4a5b8d0fe087b54b043ae9e03bea1dc2c9dc827586',
 )
 WEAPON_208 = (
     'public/image/card_weapon/item_g_a001.swf',
@@ -31,18 +36,21 @@ BUTTONS = {
 
 def extract(assets, swfdump, output):
     movie = Movie(assets, 'edit_deck_base_cost_ch', swfdump, pin=SOURCE)
+    # Flex's -encode mode rejects the byte-identical over/down bitmap definitions.
+    case = Movie(assets, 'deckcase', swfdump, pin=DECK_CASE, dump_options=())
     output.mkdir(parents=True, exist_ok=True)
     provenance = {}
 
     def render(name, nodes, *, extra=(), **source):
         pieces, shapes = authored_primitives(movie, nodes, preserve_stroke_alpha=True)
         image, x, y = rasterize([*extra, *pieces])
+        return publish(name, image, x, y, **source, shapes=shapes)
+
+    def publish(name, image, x, y, **source):
         file = f'{name}.png'
         data = png_bytes(image)
         (output / file).write_bytes(data)
-        provenance[file] = {
-            **source, 'shapes': shapes, 'sha256': sha256(data).hexdigest(),
-        }
+        provenance[file] = {**source, 'sha256': sha256(data).hexdigest()}
         return {'file': file, 'x': x, 'y': y, 'width': image.width, 'height': image.height}
 
     _, layers = next(timeline(movie.root))
@@ -58,6 +66,32 @@ def extract(assets, swfdump, output):
             provenance.pop(over['file'])
             over = up
         buttons[name] = {'up': up, 'over': over}
+
+    # DeckCase.as adds listeners to these SimpleButtons on every displayed case.
+    # The regular art already includes up; paint only the state that replaces it.
+    case_tabs = {}
+    for name, instance in [('character', 'tab_chara'), ('weapon', 'tab_equip'), ('event', 'tab_event')]:
+        node = case.instance(instance)
+        def state_bitmap(state):
+            button, = case.state(node, state)
+            shape = case.symbol(button)
+            (fill, path), = shape_paths(shape)
+            bitmap_id = fill.attrib['idref']
+            image = case.bitmap(bitmap_id)
+            if fill.attrib['type'] != '65' or fill.attrib['matrix'] != 's20.0,20.0 t0,0' or bitmap_rectangle(path) != (
+                0, 0, image.width * TWIPS, image.height * TWIPS,
+            ):
+                raise ValueError(f'Unexpected bitmap placement for the original case button {instance} {state}')
+            x, y = translation(button['matrix'])
+            return image, x / TWIPS, y / TWIPS, case.binary_ids[bitmap_id], case.original_id(button)
+
+        over, x, y, bitmap, shape = state_bitmap('over')
+        down, down_x, down_y, down_bitmap, down_shape = state_bitmap('down')
+        if (x, y, over.size, over.tobytes()) != (down_x, down_y, down.size, down.tobytes()):
+            raise ValueError(f'Original over and down case artwork differs for {instance}')
+        case_tabs[name] = publish(f'case-{name}-over', over, x, y, source=DECK_CASE[0], sourceSha256=DECK_CASE[1],
+                                  instance=instance, states=['over', 'down'], bitmaps=[bitmap, down_bitmap],
+                                  shapes=[shape, down_shape])
 
     volumes = []
     volume = movie.instance('deck_vol')
@@ -88,7 +122,7 @@ def extract(assets, swfdump, output):
         'details': render('character-parameters', [movie.instance('parameter')], instance='parameter', frame='chara'),
         'search': render('search', [movie.instance('search')], instance='search'),
         'indexMarker': render('index-marker', [movie.instance('deck_vol_posi')], instance='deck_vol_posi', frame=1),
-        'volumes': volumes, 'buttons': buttons, 'files': provenance,
+        'volumes': volumes, 'buttons': buttons, 'caseTabs': case_tabs, 'files': provenance,
     }
     (output / 'index.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
 

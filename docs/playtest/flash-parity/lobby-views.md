@@ -57,6 +57,7 @@
 - 原版確認框 `(255,230) 250×150`，完整拉伸 `panel_gene`。開啟時暫停內層道具操作，外層分類與 Back 保持可用。實跑按 No 保留選取、兩瓶及 AP 4/5，沒有使用命令。按 Yes 先收起確認框，再送一次第一瓶實體 ID 的 `CS18`。開窗和 Yes、No 都使用 `ulse01`。[原版 UseSendPanel](../../../app/client/src/view/image/item/UseSendPanel.as#L37) · [確認框並排](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-potion-live/confirmation-comparison.png)
 - 兩版實跑 `SC17(5,0)` 與 `SC28`。新版暫緩真正 `SC28` 後，AP 已到 5/5，仍保留兩瓶及原選取。放行後只扣除已配對實體，數量變成一瓶，開啟「訊息／使用了魔女秘藥」。按 OK 回同一選取。大廳 BGM、連線及剩餘實體 ID 維持。確認鍵文字、細字抗鋸齒與成功遮罩的模糊尚有差異。[回覆暫緩與成功並排](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-potion-live/README.md) · [重跑步驟](qa.md#重跑整頁道具使用魔女秘藥)
 - 範圍為魔女秘藥 #3。重複點擊與晚到回覆用同一登入的實體 ID 鎖定。滿 AP 的 Ruby 路徑會回復道具狀態且無成功封包，仍待整頁實跑。其他道具、裝備、卸下和丟棄各有後續回覆及錯誤驗收。[Ruby 消耗及失敗狀態](../../../app/server/src/model/item_inventory.rb#L55) · [整頁成功提示](../../../app/client/src/net/server/LobbyServer.as#L1218)
+- 整頁道具回報重測使用新的固定帳號，從 AP 4/5 和兩瓶魔女秘藥開始。新版按 No 保留兩瓶，按 Yes 只送一次實體使用指令。暫緩原服消耗回覆時先更新 AP，放行後才顯示訊息及扣除一瓶。右側速查的精靈之藥 #1 與古代妙藥 #2 另以原版封包重播檢查，兩種道具的整頁使用仍待移植。[整頁道具並排](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/main-item-potion/potion-use-comparison.png) · [新版重測封包](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/main-item-potion/native-potion-wire.json)
 
 ### 右側道具速查
 
@@ -75,13 +76,16 @@
 
 | 場景 | 已驗收 | 待接通與校正 | 畫面 |
 | --- | --- | --- | --- |
-| 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的三張牌換位、怪物首位警告，以及普通武器與事件卡的瀏覽、裝卸和重開。牌組草稿在 Back 儲存。 | 同卡反覆移動後的批次存檔順序、其他裝備類型的換位和裝卸、移除最後一張角色卡、成長及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [武器與事件卡分頁](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md) · [裝卸對照](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md) |
+| 牌組 | 切至空牌組再返回，保持大廳 BGM。已驗角色卡拖入、移回卡冊與補位、附掛武器與事件卡的換位、帶裝備角色退回與後排補位、未附掛裝備的末張角色退回、怪物首位警告，以及普通武器與事件卡的瀏覽、裝卸和重開。牌組草稿在 Back 儲存。 | 同卡反覆移動後的批次存檔順序、其他裝備類型的換位和裝卸、末張帶裝備角色退回、混編牌組清空、成長及合成。部分 Binder 字形與合成卡資料待對齊。 | [附掛換位](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-equipped-character/original-equipped-deck-saved.png) · [裝卸對照](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md) · [退回後重開](/workspace/shared/unlight-web-port/flash-parity/deck-drag-20261129/native-equipped/native-deck-equipped-return-saved.png) |
 | 商店 | 五個原版分類與商品選取，原版繁中目錄有 102 件一般商品。已驗一般付款、身體、衣裝與配件購買，以及右側紀錄、好友、道具與用藥訊息。 | 其餘卡片、EX 幣交易、付費商店、Premium 分頁及側欄的其他社交狀態。 | [衣裝購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-clothes-purchase-full-ap/README.md) · [身體、配件購入對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) · [商店側欄](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) |
 | 暗房 | 銅、銀、金獎品預覽及 1／3／5 張票券門檻，票券來自實際庫存，進出切換原本的 `bgm012.mp3`。三個等級已驗扣券、三張結果、獎品入庫及不足提示。道具、紀錄、好友、AP 倒數及滿值提示已接通。 | 購票，以及暗房內各種好友關係或成就獎勵的狀態。 | [原版金抽](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-expanded/original-gold-finished.png) · [紀錄、好友對照](/workspace/shared/unlight-web-port/flash-parity/lobby-body-accessory-darkroom-panels/README.md) · [暗房 AP](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md) |
+
+- **牌組下方選擇器。** 左右箭頭切換與循環牌組，縮小的左右卡匣載入相鄰牌組實卡。中間的角色、武器和事件側籤沿用 `deckcase.swf` 的原始命中區與狀態圖，和上方卡冊分頁共用選取。箭頭移動後，依 Flash 圖層讓被相鄰卡匣遮住的側籤維持原本命中結果。切換分頁、空牌組與相鄰預覽皆為瀏覽操作。 [牌組卡匣](../../../app/client/src/view/scene/edit/DeckCase.as) · [固定座標測例](../../../tools/legacy-web/check_source_halls.py)
 
 ### 牌組存檔、商店購買與銅抽
 
 - **牌組。** 拖到第一個空位後顯示草稿，播放原裝牌音效，並更新卡冊張數和成本。原版和新版均在按 Back 後才送出 `CS5`，重進可見同一實體卡已寫入。新版等待 `SC67` 與同一條連線的 Pong 後返回；暫緩 `SC67` 時留在牌組。拖到場外與同角色重複放入保持原資料，Ruby 另外驗證重複角色送出時會回 `SC34(17)` 再回 `SC67`。 [原版儲存畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-deck-card-saved.png) · [原版回覆紀錄](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-deck-trace.json) · [新版儲存後](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/08-native-deck-binder-saved.png)
+- **退回帶裝備角色。** 固定牌組 `[21,1004,31]` 的中央怪物卡附掛事件 #17。移回卡冊後，#17 隨實體卡回庫，末位角色與武器 #1、事件 #9 一起補位。兩版都等到 Back 才寫入，三筆 `CS6` 的實體及位置完全一致。Flash 額外送出一筆角色補位 `CS5`，新版沿用 Ruby 移除角色時的自動補位。原服存檔一致，新版也重開核對。另一個帳號把單獨的 #21 拖回卡冊並保留目前牌組，再放回同一張實體卡。[真實指標拖放](/workspace/shared/unlight-web-port/flash-parity/deck-drag-20261129/native-equipped/native-deck-equipped-dragging.png) · [空牌組保留](/workspace/shared/unlight-web-port/flash-parity/deck-drag-20261129/native-sole/native-deck-sole-character-return-saved.png)
 - **商店。** 原版與新版都以 1,000 Gems 開啟數量 2 的確認窗。點 No 保留資料，點 Yes 送 `CS20(0,1,2)`，收兩筆實體道具與 Gems 餘額 0，顯示一次「獲得了精靈之藥」。新版提交前透過原版 `CS19` 校對伺服器報價。隔離 Ruby 確認餘額不足回 `SC34(20)`，新版實測關閉提示後仍可返回。數量選單展開時沿用瀏覽器原生控制項，字重與展開樣式仍有差異。 [原版獲得提示](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-shop-success.png) · [新版不足提示](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/03-native-shop-insufficient.png)
 - **暗房。** 銅抽直接送出 `CS30(0)`。固定亂數的原版 Ruby 消耗一張實體票券，發出兩筆幸運四葉草及 `SC39` 的兩張候選結果。新版暫緩 `SC39` 時維持舊票券畫面；放行後播放三張牌及得獎字樣，動畫結束後顯示零張。第二次銅抽驗到 `SC34(70)` 與「抽獎卷不足」，庫存保持。原版暗房較晚的畫格顯示右側動態角色、AP 和速查，這些圖層已補回。 [原版封包](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/original-ruby-mutations.json) · [新版原服驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-writes/native-mutation-evidence.json)
 
@@ -133,8 +137,10 @@
 
 ### 商店側欄與暗房 AP
 
+- `BuySendPanel` 的 250×150 單件與 550×250 數量確認都用原始 `panel_gene.png` 的 X42／78、Y60／64 九宮格。舊的 Ruffle 截圖把整張底圖拉伸，淺色區會隨高度增厚。新版移除整圖縮放，以 SWF 切線及四角像素驗證，兩種尺寸的色帶都在框內第 31 列開始轉深，所有不透明角落像素與原圖一致。[Flash 確認窗](../../../app/client/src/view/image/shop/BuySendPanel.as) · [原始切線與瀏覽器證據](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-panel-scaling/README.md)
 - 商店的右側共用入口可以查看紀錄、好友與道具，保留商品選取、原穿戴與大廳曲目。道具用藥依真實 `CS18` 和實體 `SC28` 完成。收到 AP 更新 `SC17` 時，只改 AP。消耗回覆到達後，顯示原版「使用了魔女秘藥」並從庫存扣除該瓶。關閉訊息可繼續查看原道具列。 [原版商店](../../../app/client/src/view/ShopView.as) · [原版道具訊息](../../../app/client/src/net/server/LobbyServer.as#L1219)
 - 原版單件購買確認顯示時，可以在上方打開紀錄、好友與道具。兩版關閉視窗後保留同一個確認窗，原服的好友關閉檢查和第一瓶魔女秘藥的回覆皆已實跑。購買確認在上層視窗開啟時停止接收輸入，回到確認後選 No 的交易寫入為零。新版保留實際交易送出後的寫入鎖。 [商店共用角色](../../../app/client/src/view/ShopView.as#L194) · [單件確認](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as#L200) · [側欄交疊證據](/workspace/shared/unlight-web-port/flash-parity/lobby-quote-drawers-darkroom-ap-expiry/README.md)
+- 原版數量確認也能打開右下角三個入口。新版已從正式商店入口、重新進場與未送出的兩件報價重跑三個側欄。用藥收到原服 AP 及實體消耗回覆後仍保留商品、數量與報價，側欄開啟時確認鍵暫停接收輸入，關閉後按 No 的購買指令數為零。[數量確認與側欄對照](/workspace/shared/unlight-web-port/flash-parity/lobby-user-regressions/shop-quantity-drawers/README.md)
 - 暗房心形 AP 使用原版繁中倒數及「現在的AP是最大值。」提示。提示頂端在舞台 `y610`，右緣在 `x760`，以 200 ms 淡入淡出。懸停或滑出維持現有會話和音樂。開啟視窗時收起提示，倒數仍繼續。從 4/5 用藥到 5/5 後再入暗房驗滿值。 [原版 AP 計時器](../../../app/client/src/view/image/common/ActionPointGauge.as) · [兩版驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md)
 - 另一個原服固定帳號在暗房等 AP 自然到期。新版維持既有一秒查詢裕量，逐筆暫緩真 `SC17` 後確認 Ruby 已保存 5/5，畫面仍是 4/5 並顯示回復間隔。放行後更新至 5/5。到期查詢和用藥各用獨立帳號，固定測例保持原票券、藥水和裝備。 [Ruby 回復檢查](../../../app/server/src/model/avatar.rb#L1611) · [自然到期對照](/workspace/shared/unlight-web-port/flash-parity/lobby-quote-drawers-darkroom-ap-expiry/README.md)
 
@@ -203,7 +209,7 @@
 
 - `source-login` 已接 Auth／Lobby／Data／GlobalChat、原版玫瑰轉場、創角／指引、大廳角色與 AP／免費對戰。設定與任務接入固定舞台實際遊戲流程。任務沿原世界地圖到兩戰、寶箱及首區解鎖。其餘大廳入口依原始圖與 hover 保留，逐項接通及驗收。[登入路由](../../../source-login/login.js#L119) · [大廳入口](../../../source-login/lobby.js#L38) · [任務驗收](quest-pve.md)
 - 第一項建議接通 `btn_h → 選項設定 → Back`。保留同一登入、原始進退場與 Back 後焦點。以 `SoundPanel` 的 0–100、預設50 先提供現有 BGM／SE 真實音量，對應同源本機設定與拒絕寫入時的預設。實測 click／alert／大廳 BGM 音量、0 靜音、鍵盤與刷新及 Back。同一首大廳音樂在進出設定保持既有播放位置。VOICE、工具提示及箭頭的各消費端驗通再顯示控制。若同輪要求完整入口協議，先獨立驗原版 Lobby AvatarUpdateCheck 回覆。不以設定切場假造同步。 [OptionView.as](../../../app/client/src/view/OptionView.as#L149) · [SoundPanel.as](../../../app/client/src/view/image/option/SoundPanel.as#L53) · [Option.as](../../../app/client/src/model/Option.as#L32) · [目前原生音源](../../../source-login/bgm.js#L1)
-## 牌組內的兩個獨立流程
+## 待移植的牌組成長與合成
 
 | 畫面 | 原版構成與操作 | 驗收 |
 | --- | --- | --- |

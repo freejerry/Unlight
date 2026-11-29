@@ -168,9 +168,17 @@ function tabConfirmation(target, shiftKey) {
   assert.equal(event.defaultPrevented, true);
 }
 tabConfirmation(find('buy-no'), false);
-assert.equal(focus, quantityControl);
+assert.equal(focus, find('record-open'));
+for (const [name, next] of [['record', 'friend-open'], ['friend', 'item-open'], ['item', 'buy-quantity']]) {
+  const trigger = find(`${name}-open`);
+  assert.equal(trigger.disabled, false);
+  const event = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Tab', shiftKey: false });
+  trigger.dispatchEvent(event);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(focus, find(next));
+}
 tabConfirmation(quantityControl, true);
-assert.equal(focus, find('buy-no'));
+assert.equal(focus, find('item-open'));
 click('buy-no');
 assert.equal(find('buy-confirm').hidden, true);
 assert.equal(focus, find('purchase'));
