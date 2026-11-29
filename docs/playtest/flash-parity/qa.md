@@ -292,6 +292,10 @@ Q4 回歸通過開場發牌、匿名對手牌背移動、左上卡檢視、WebGL
 
 新版測試包解到前綴為 `/tmp/unlight-source-battle-q20018-foe-chance.` 的新目錄，建立 `allow-native` 後執行 `python3 -Bu battle.py`。隔離場次保留原版 Ruby 的出牌、HP 與計時。`q20018-foe-chance-reshuffle --plan stock-plan.json` 用減少動態效果通過前十回合，第 11 回合恢復正常播放，逐段放行原版 `SC101`、`SC84`、`SC102`，確認單張牌背消耗、五張補牌、音效及後續合法防禦出牌。 [測試包與封包](/workspace/shared/unlight-web-port/flash-parity/quest-foe-chance-reshuffle/README.md) · [來源及畫格](quest-pve.md#機會卡觸發的牌庫重洗)
 
+### 重跑 Q1 己方機會卡重洗
+
+使用新版測例 `q1-own-chance-reshuffle --plan stock-plan.json`。真實場次依計畫在移動、攻擊或防禦放下實體 #925，依序暫緩 Ruby 的 `SC101`、`SC84`、`SC102`，分別檢查牌堆、消耗、實體補牌及下一回合。防禦已實跑至第 7 回合。 [隔離測試包與防禦截圖](/workspace/shared/unlight-web-port/flash-parity/quest-own-chance-reshuffle/README.md)
+
 ### 重跑莉莉的兩個戰場被動
 
 兩包都由原版活動任務發放流程準備持有 Q20855 的隔離角色，原版 EX 種子 123，對局種子 2，古魯瓦爾多 #30 及莉莉 #40001 使用原始滿血。新版測試包解到前綴為 `/tmp/unlight-source-battle-q20855-passive.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。該腳本使用 `--case q20855-passive-rows --plan stock-plan.json`，驗證重疊區命中、實際出牌、兩組骰值和第 2 回合的兩列狀態。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native-fixture.tar.gz) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-multi-passive-rows/native/battle-numbered-wire.json)
