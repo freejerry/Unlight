@@ -245,6 +245,89 @@ def check_shop(page, stage, args, read):
     return {"purchased": success, "insufficient": rejected, "purchasedInventory": [row[0] for row in grants]}
 
 
+def check_shop_premium(page, stage, args, read):
+    before = read()
+    coin, = (row for row in before["cards"] if row[2] == 10011)
+    assert coin[0] == "Binder" and not any(row[1] == 38 for row in before["items"])
+    gems = before["currency"][0][0]
+    audio = stage.locator('audio[data-bgm-scene="lobby"]')
+    audio_handle = audio.element_handle()
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    premium = shop.locator("#lobby-shop-tab-premium")
+    expect(premium).to_be_visible()
+    item = shop.locator("#lobby-shop-product-0-38")
+    expect(item).to_be_hidden()
+    premium.click()
+    expect(shop).to_have_attribute("data-category", "premium")
+    start = wire(page)
+    products = shop.locator("#lobby-shop-products")
+    for index, name, count in ((1, "parts", 132), (2, "characters", 80), (3, "other", 11), (0, "items", 4)):
+        tab = shop.locator(f"#lobby-shop-subtab-{index}")
+        tab.click()
+        expect(tab).to_have_attribute("aria-pressed", "true")
+        expect(products).to_have_attribute("data-total", str(count))
+        expect(products.locator('[id^="lobby-shop-product-"]').first).to_be_visible()
+        capture(stage, args.screens, f"native-premium-{name}.png", animations="allow")
+    assert wire_since(page, start) == {"sent": [], "replies": []} and read() == before
+
+    item.click()
+    expect(shop.locator("#lobby-shop-product-name")).to_have_text("特製蘑菇萃取液")
+    buy = shop.locator("#lobby-shop-purchase")
+    confirm = shop.locator("#lobby-shop-buy-confirm")
+    yes = confirm.locator("#lobby-shop-buy-yes")
+    balance = shop.locator("#lobby-shop-gems")
+    owned = shop.locator("#lobby-shop-product-owned")
+    buy.click()
+    expect(confirm).to_be_visible()
+    expect(confirm.locator("#lobby-shop-buy-coins-before-5")).to_have_text("1")
+    expect(confirm.locator("#lobby-shop-buy-coins-after-5")).to_have_text("0")
+    expect(confirm.locator("#lobby-shop-buy-gems-before")).to_have_text(str(gems))
+    expect(confirm.locator("#lobby-shop-buy-gems-after")).to_have_text(str(gems))
+    capture(stage, args.screens, "native-premium-item-quote.png", animations="allow")
+    confirm.locator("#lobby-shop-buy-no").click()
+    expect(confirm).to_be_hidden()
+    assert wire_since(page, start) == {"sent": [], "replies": []} and read() == before
+
+    buy.click()
+    hold_reply(page, 20, 25, 6)
+    yes.click()
+    await_held_reply(page)
+    expect(shop).to_have_attribute("data-purchase-state", "pending")
+    expect(stage.locator("#login-alert")).to_be_hidden()
+    deliver_reply(page)
+    check_alert(stage, "lobby-shop-purchase-success", "訊息", "獲得了特製蘑菇萃取液", args.screens,
+                "native-premium-item-acquired.png")
+    expect(owned).to_have_text("1")
+    expect(balance).to_have_text(str(gems))
+    expect(premium).to_be_visible()
+    after = read()
+    grant, = added_items(before, after, 38, 1)
+    assert after == dict(before, cards=[row for row in before["cards"] if row != coin], items=before["items"] + [grant]), after
+    purchase = wire_since(page, start)
+    payload = str(coin[1]).encode()
+    assert purchase == {"sent": [packet(19, "i", 0), packet(20, "iii", 0, 38, 1)],
+                        "replies": [[32, None], packet(27, "ii", grant[0], 38),
+                                    packet(29, f"I{len(payload)}s", len(payload), payload), packet(25, "i", gems)]}, purchase
+
+    rejected_at = wire(page)
+    buy.click()
+    expect(confirm.locator("#lobby-shop-buy-coins-after-5")).to_have_text("-1")
+    yes.click()
+    check_alert(stage, "lobby-shop-purchase-error", "警告", "所持GEM或硬幣不足", args.screens,
+                "native-premium-item-insufficient.png")
+    rejection = wire_since(page, rejected_at)
+    assert rejection == {"sent": purchase["sent"], "replies": [[32, None], packet(34, "i", 20)]}, rejection
+    close_hall(stage, "shop", shop)
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    expect(shop.locator("#lobby-shop-tab-premium")).to_be_hidden()
+    expect(shop.locator("#lobby-shop-product-0-38")).to_be_hidden()
+    assert audio.evaluate("(audio, original) => audio === original && !audio.paused", audio_handle)
+    capture(stage, args.screens, "native-premium-locked-reentry.png", animations="allow")
+    close_hall(stage, "shop", shop)
+    assert read() == after
+    return {"purchase": purchase, "rejection": rejection, "coinInventoryId": coin[1], "itemInventoryId": grant[0], "gems": gems}
+
+
 def check_shop_event(page, stage, args, read):
     before = read()
     shop = open_hall(stage, "shop", "#lobby-shop")
@@ -2024,6 +2107,112 @@ def check_deck_remove_sole(page, stage, args, read):
     return {"returnedPhysicalCard": inventory, "removed": removed, "restored": restored}
 
 
+def check_deck_clear_sole_equipped(page, stage, args, read):
+    return check_deck_clear(page, stage, args, read, [21], ((0, 208, 0, 0), (2, 1, 0, 0)))
+
+
+def check_deck_clear_mixed(page, stage, args, read):
+    return check_deck_clear(page, stage, args, read, [21, 1004, 31],
+                            ((0, 1, 2, 0), (0, 208, 0, 1), (2, 9, 2, 1), (2, 17, 1, 2), (2, 1, 0, 3)))
+
+
+def check_deck_clear(page, stage, args, read, definitions, equipment):
+    before = read()
+    roster = sorted((row for row in before["cards"] if row[0] == "Deck 1"), key=lambda row: row[3])
+    assert [row[2:] for row in roster] == list(zip(definitions, range(len(definitions)), strict=True)), roster
+    slots = {(row[2], row[3], row[4]): row for row in before["slots"] if row[0] == "Deck 1"}
+    assert set(slots) == {layout[:3] for layout in equipment} and len(slots) == len(before["slots"]), slots
+    moves = [(slots[(kind, definition, seat)], cell) for kind, definition, seat, cell in equipment]
+
+    def decks():
+        return query(args.database, """SELECT d.id, d.name, a.current_deck FROM chara_card_decks d
+            JOIN avatars a ON a.id = d.avatar_id JOIN players p ON p.id = a.player_id
+            WHERE p.name = ? ORDER BY d.id""", args.user)
+
+    retained_decks = decks()
+    assert [row[1:] for row in retained_decks] == [(name, 1) for name in ("Binder", "Deck 1", "Deck 2", "Deck 3")]
+    music(page, "lobby", "ulbgm02.mp3")
+    lobby_audio = stage.locator('audio[data-bgm-scene="lobby"]')
+    original_audio = lobby_audio.element_handle()
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    expect(deck).to_have_attribute("data-deck-index", "1")
+    expect(deck).to_have_attribute("data-slot-browse", "ready", timeout=TIMEOUT)
+    party = deck.locator("#lobby-deck-party .lobby-deck-main-case")
+    binder = deck.locator("#lobby-deck-binder")
+    first = party_inventory(deck, roster[0][1])
+    returned = binder.locator(f'[data-inventory-id="{roster[0][1]}"]')
+
+    def empty_party():
+        expect(deck).to_have_attribute("data-deck-index", "1")
+        expect(party.locator(".lobby-deck-card")).to_have_count(0)
+        expect(deck.locator("#lobby-deck-total")).to_have_text("0")
+        expect(deck.locator("#lobby-deck-slot-0")).to_have_attribute("data-drop-state", "available")
+        for row in roster:
+            if row[2] != 1004:
+                expect(binder.locator(f'[data-inventory-id="{row[1]}"]')).to_be_visible()
+
+    def select_tab(name):
+        deck.locator(f"#lobby-deck-tab-{name}").click()
+        expect(deck).to_have_attribute("data-category", name)
+
+    def returned_slots(label):
+        for tab, kind in (("weapon", 0), ("event", 2)):
+            select_tab(tab)
+            expect(party.locator("[data-slot-inventory-id]")).to_have_count(0)
+            for slot, _ in moves:
+                if slot[2] == kind:
+                    card = binder.locator(f'[data-slot-inventory-id="{slot[1]}"][data-card-id="{slot[3]}"]')
+                    expect(card).to_be_visible()
+                    expect(card.locator(".lobby-deck-card-copies")).to_have_text("1/1")
+            capture(stage, args.screens, f"native-deck-clear-{tab}-{label}.png", animations="allow")
+        if len(roster) > 1:
+            select_tab("monster")
+            (monster,) = [row for row in roster if row[2] == 1004]
+            expect(binder.locator(f'[data-inventory-id="{monster[1]}"]')).to_be_visible()
+        select_tab("character")
+
+    assert stage_box(stage, first) == [143, 463, 84, 120]
+    capture(stage, args.screens, "native-deck-before.png", animations="allow")
+    checkpoint = wire(page)
+    drag(page, stage, first, 270, 180)
+    expect(deck).to_have_attribute("data-edit-state", "draft")
+    empty_party()
+    capture(stage, args.screens, "native-deck-clear-draft.png", animations="allow")
+    returned_slots("draft")
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
+
+    ordered = list(reversed(roster))
+    commands = [packet(5, "iii", row[1], 0, 0) for row in ordered]
+    commands.extend(packet(6, "bIbbb", row[2], row[1], 0, 0, cell) for row, cell in moves)
+    snapshots = []
+    trace = save_deck_edit(page, stage, deck, commands, returned, on_held=lambda: snapshots.append(read()))
+    expected_cards = set(before["cards"])
+    expected_slots = set(before["slots"])
+    for index, (old, state) in enumerate(zip(ordered, snapshots[:len(roster)], strict=True)):
+        expected_cards = expected_cards - {old} | {("Binder", old[1], old[2], 0)}
+        if index == len(roster) - 1:
+            expected_cards.add(("Deck 1", None, None, None))
+        assert set(state["cards"]) == expected_cards and set(state["slots"]) == expected_slots, state
+        assert state == dict(before, cards=state["cards"]), state
+    for (old, cell), state in zip(moves, snapshots[len(roster):], strict=True):
+        expected_slots = expected_slots - {old} | {("Binder", *old[1:4], 0, cell)}
+        assert set(state["cards"]) == expected_cards and set(state["slots"]) == expected_slots, state
+        assert state == dict(before, cards=state["cards"], slots=state["slots"]), state
+    assert read() == snapshots[-1]
+    capture(stage, args.screens, "native-lobby-after-clear.png", animations="allow")
+
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    expect(deck).to_have_attribute("data-slot-browse", "ready", timeout=TIMEOUT)
+    empty_party()
+    capture(stage, args.screens, "native-deck-clear-saved.png", animations="allow")
+    returned_slots("saved")
+    close_hall(stage, "deck", deck)
+    assert read() == snapshots[-1] and decks() == retained_decks
+    assert lobby_audio.evaluate("(audio, original) => audio === original && !audio.paused", original_audio)
+    return {"before": before, "after": snapshots[-1], "decks": retained_decks,
+            "save": trace, "rubyWhileRepliesHeld": snapshots}
+
+
 def check_deck_monster_first(page, stage, args, read):
     before = read()
     roster = equipped_roster(before)
@@ -2316,7 +2505,8 @@ def check_mutations(page, args):
     seeded = read()
     starting_gems = 2000 if args.case in ("reorder-coin", "deck-reorder", "shop-coin", "equipped-character",
                                          "deck-equipped", "deck-remove-equipped", "deck-monster-first", "shop-character", "slot-browse",
-                                         "deck-slot-browse", "shop-character-focus", "slot-edit") else 1000
+                                         "deck-slot-browse", "shop-character-focus", "slot-edit", "deck-clear-sole-equipped",
+                                         "deck-clear-mixed") else 1000
     if args.case in ("clothes-potion", "shop-clothes", "darkroom-item", "darkroom-item-pending",
                      "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
                      "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
@@ -2340,6 +2530,7 @@ def check_mutations(page, args):
         "deck-remove": check_deck_remove, "deck-reorder": check_deck_reorder, "shop-coin": check_shop_coin,
         "deck-equipped": check_deck_equipped, "deck-monster-first": check_deck_monster_first, "shop-character": check_shop_character,
         "deck-remove-equipped": check_deck_remove_equipped, "deck-remove-sole": check_deck_remove_sole,
+        "deck-clear-sole-equipped": check_deck_clear_sole_equipped, "deck-clear-mixed": check_deck_clear_mixed,
         "deck-slot-browse": check_deck_slot_browse, "shop-character-focus": check_shop_character_focus,
         "slot-edit": check_deck_slot_edit,
         "shop-clothes": check_shop_clothes, "darkroom-item": check_darkroom_item,
@@ -2348,7 +2539,7 @@ def check_mutations(page, args):
         "shop-body-accessories": check_shop_body_accessories, "darkroom-record-friend": check_darkroom_record_friend,
         "shop-drawers-darkroom-ap": check_shop_drawers_darkroom_ap,
         "shop-quote-drawers": check_shop_quote_drawers, "darkroom-ap-expiry": check_darkroom_ap_expiry,
-        "shop-quantity-drawers": check_shop_quantity_drawers,
+        "shop-quantity-drawers": check_shop_quantity_drawers, "shop-premium": check_shop_premium,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -2381,13 +2572,14 @@ def main():
                                           "shop-event", "darkroom-tiers", "darkroom-short", "deck-remove",
                                           "reorder-coin", "shop-coin", "deck-reorder", "equipped-character",
                                           "deck-equipped", "deck-remove-equipped", "deck-remove-sole", "deck-monster-first",
+                                          "deck-clear-sole-equipped", "deck-clear-mixed",
                                           "shop-character", "slot-browse",
                                           "deck-slot-browse", "shop-character-focus", "slot-edit", "clothes-potion",
                                           "shop-clothes", "darkroom-item", "darkroom-item-pending",
                                           "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
                                           "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
                                           "shop-drawers-darkroom-ap", "shop-quote-drawers", "shop-quantity-drawers",
-                                          "darkroom-ap-expiry"), default="all",
+                                          "darkroom-ap-expiry", "shop-premium"), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)

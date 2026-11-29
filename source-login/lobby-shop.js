@@ -15,12 +15,16 @@ const display = {
   body: { title: '身體', inventory: 'body' },
   clothes: { title: '衣裝', inventory: 'clothes' },
   accessories: { title: '配件', inventory: 'accessories' },
+  premium: { title: 'Premium', subtabs: ['道具', '零部件', '卡片', 'ETC'] },
 };
 const pages = { first: '第一頁', previous: '上一頁', next: '下一頁', last: '最後一頁' };
 const back = { x: 712, y: 0, width: 48, height: 32 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const originalAmounts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
 const coinCardIds = [10001, 10002, 10003, 10004, 10005, 10011];
+const shopBuyers = [
+  'buyLobbyShopItem', 'buyLobbyShopPart', 'buyLobbyShopEventCard', 'buyLobbyShopWeaponCard', 'buyLobbyShopCharacterCard',
+];
 
 function add(parent, tag, id, classes) {
   const element = document.createElement(tag);
@@ -168,6 +172,10 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
   onFriendSearchInvalid, onFriendConfirm, onFriendError, onItemUsed } = {}) {
   const scope = new AbortController();
   const lifetime = scope.signal;
+  // ShopView checks the EX coin count when the scene is constructed. Spenders use the Binder below.
+  const exCoin = coinCardIds.at(-1);
+  const showPremium = readCoinBalances(session)?.at(-1) > 0
+    || session.initialData?.deckChoices?.some(deck => deck.cards?.some(card => card.cardId === exCoin));
   const view = add(host, 'section', 'lobby-shop');
   view.setAttribute('aria-labelledby', 'lobby-shop-title');
   view.dataset.state = 'loading';
@@ -209,7 +217,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
 
   function build(art, catalog, inventory) {
     const categories = Object.fromEntries(Object.keys(display).map(key => [key, {
-      subtab: 0, page: 0, selected: null, showPartBuy: null,
+      subtab: 0, page: 0, selected: null, showBuy: null,
     }]));
     let category = 'items';
     const outer = new Map();
@@ -226,6 +234,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     paint(chrome, art.panel);
     paint(chrome, { ...back, x: 0, width: 760, url: new URL('./lobby-art/header.png', import.meta.url).href });
     for (const tab of art.outer) {
+      if (tab.key === 'premium' && !showPremium) continue;
       const button = control(chrome, `lobby-shop-tab-${tab.key}`, display[tab.key].title, tab);
       outer.set(tab.key, button);
       listen(button, () => {
@@ -353,10 +362,9 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         : snapshot?.status === 'ready' ? snapshot.rows.filter(row => row[key] === selected.id).length : null;
       ownedCount.textContent = count === null ? '' : String(count);
       projectedCount.textContent = count === null ? '' : String(count + 1);
-      if (selected.kind === 1) {
-        // ShopBodyListPanel updates its count on SC44 and re-evaluates Buy only on selection.
-        if (state.showPartBuy === null && count !== null) state.showPartBuy = count === 0;
-        details.querySelector('#lobby-shop-purchase').hidden = state.showPartBuy !== true;
+      if (selected.kind === 1 && state.showBuy === null && count !== null) state.showBuy = count === 0;
+      if (selected.kind === 1 || state.showBuy === false) {
+        details.querySelector('#lobby-shop-purchase').hidden = state.showBuy !== true;
       }
     }
 
@@ -399,15 +407,16 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     function mayQuote(product, coinBalances) {
       const state = session.getLobbyShopPurchaseState?.();
       return !uncertain && state !== 'uncertain' && state !== 'pending' && Number.isSafeInteger(balance)
-        && (product.kind !== 3 || coinBalances !== null);
+        && (!(product.kind === 3 || product.category === 'premium') || coinBalances !== null);
     }
 
     function beginPurchase(product, trigger, event) {
       const coinBalances = readCoinBalances(session);
       if (leaving || offer || pending || drawerOpen() || trigger.disabled || trigger.hidden || !mayQuote(product, coinBalances)) return;
       playBackClick();
-      const single = product.kind === 1;
-      offer = { product, trigger, balance, coinBalances, keepBuyHover: (single || product.kind >= 3) && event.detail > 0 };
+      const isPremium = product.category === 'premium';
+      const single = product.kind === 1 && !isPremium;
+      offer = { product, trigger, balance, coinBalances, keepBuyHover: (single || isPremium || product.kind >= 3) && event.detail > 0 };
       confirm.dataset.mode = single ? 'single' : 'quantity';
       for (const node of quoteFields) node.hidden = single;
       place(message, single ? 13 : 161, single ? 60 : 160, 228, 50);
@@ -445,28 +454,24 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const { product, trigger, balance: quotedBalance, coinBalances } = offer;
       const isItem = product.kind === 0;
       const isPart = product.kind === 1;
-      const amount = isPart ? 1 : Number(quantity.value);
-      if (!isPart && !shopBuyQuantities(quotedBalance, product.price, coinBalances, product.coins).includes(amount)) return;
+      const isPremium = product.category === 'premium';
+      const quantityQuoted = confirm.dataset.mode === 'quantity';
+      const amount = quantityQuoted ? Number(quantity.value) : 1;
+      if (quantityQuoted && !shopBuyQuantities(quotedBalance, product.price, coinBalances, product.coins).includes(amount)) return;
       offer = undefined;
       pending = true;
-      // ShopSlotCardListPanel overrides the ordinary Item Yes handler without its SE.
-      if (isItem) playBackClick();
+      // The premium and slot-card Yes handlers do not play the ordinary Item cue.
+      if (isItem && !isPremium) playBackClick();
       setPurchaseState();
       let error;
       let accepted = false;
       try {
-        const cost = { quantity: amount, unitPrice: product.price };
-        if (isItem) {
-          await session.buyLobbyShopItem({ itemId: product.id, ...cost }, { signal: lifetime });
-        } else if (isPart) {
-          await session.buyLobbyShopPart({ partId: product.id, unitPrice: product.price }, { signal: lifetime });
-        } else if (product.kind === 2) {
-          await session.buyLobbyShopEventCard({ cardId: product.id, ...cost }, { signal: lifetime });
-        } else if (product.kind === 4) {
-          await session.buyLobbyShopCharacterCard({ cardId: product.id, ...cost }, { signal: lifetime });
-        } else {
-          await session.buyLobbyShopWeaponCard({ cardId: product.id, ...cost, coins: product.coins }, { signal: lifetime });
-        }
+        const key = isItem ? 'itemId' : isPart ? 'partId' : 'cardId';
+        const cost = { [key]: product.id, unitPrice: product.price };
+        // The Premium quote shows the chosen count, but the original CS23 sends one part by ID.
+        if (!isPart) cost.quantity = amount;
+        if (product.kind === 3 || isPremium) cost.coins = product.coins;
+        await session[shopBuyers[product.kind]](cost, { signal: lifetime });
         accepted = true;
       } catch (reason) {
         error = reason;
@@ -481,6 +486,8 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       eventCards = session.readLobbyEventCards?.();
       weapons = session.readLobbyWeaponCards?.();
       balance = session.initialData?.avatar?.gems;
+      // Premium offUse handles Part and Event receipts (InventorySet.TYPE_EVENT is 3).
+      if (accepted && isPremium && (isPart || product.kind === 2)) categories[category].showBuy = false;
       paintGems();
       paintOwned();
       trigger.disabled = !mayQuote(product, readCoinBalances(session));
@@ -611,6 +618,8 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       drawScope = new AbortController();
       const signal = AbortSignal.any([lifetime, drawScope.signal]);
       const state = categories[category];
+      const isPremium = category === 'premium';
+      view.dataset.category = category;
       paintGems();
       for (const [key, button] of outer) button.setAttribute('aria-pressed', String(key === category));
       subtabs.replaceChildren();
@@ -655,11 +664,11 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         preview(button, product, iconX, iconY, scale, signal);
         if (product.coins.some(value => value > 0)) paint(button, art.coinPrice, 3, 74);
         const amount = add(button, 'span', null, 'lobby-shop-price');
-        amount.textContent = product.price > 0 ? `${product.price}Gems` : cost;
+        amount.textContent = isPremium || product.price > 0 ? `${product.price}Gems` : cost;
         button.addEventListener('click', () => {
           if (leaving || selected) return;
           state.selected = product;
-          state.showPartBuy = null;
+          state.showBuy = null;
           playBackClick();
           render();
           view.querySelector(`#${id}`).focus({ preventScroll: true });
@@ -678,7 +687,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       name.textContent = selected.name;
       const caption = add(details, 'p', 'lobby-shop-product-caption');
       caption.textContent = selected.caption;
-      if (selected.kind === 0 || selected.kind === 2) {
+      if (!isPremium && (selected.kind === 0 || selected.kind === 2)) {
         const costs = add(details, 'p', 'lobby-shop-product-price');
         costs.textContent = price(selected, catalog.coinNames);
       }
@@ -686,22 +695,18 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       ownedCount.setAttribute('aria-label', '所持數量');
       projectedCount = add(details, 'p', 'lobby-shop-product-projected-count');
       projectedCount.setAttribute('aria-label', '購買一件後的數量');
-      if (selected.kind > 0) {
+      if (isPremium ? selected.kind < 2 : selected.kind > 0) {
         add(details, 'p', 'lobby-shop-product-time').textContent = '-';
         add(details, 'p', 'lobby-shop-product-timing').textContent = '-';
       }
       const [x, y, scale] = selected.kind === 0 ? [384, 480, 1]
         : selected.kind === 1 ? [320, 416, 1] : [341, 420, 0.5];
       preview(details, selected, x, y, scale, signal);
-      const gemOnly = selected.price > 0 && selected.coins.every(count => count === 0) && (
-        (selected.kind === 0 && typeof session.buyLobbyShopItem === 'function')
-        || (selected.kind === 1 && typeof session.buyLobbyShopPart === 'function')
-        || (selected.kind === 2 && typeof session.buyLobbyShopEventCard === 'function')
-        || (selected.kind === 4 && typeof session.buyLobbyShopCharacterCard === 'function')
-      );
-      const coinWeapon = selected.kind === 3 && selected.coins[5] === 0 && selected.coins.some(count => count > 0)
-        && typeof session.buyLobbyShopWeaponCard === 'function';
-      const supported = gemOnly || coinWeapon;
+      const gemOnly = selected.kind !== 3 && selected.price > 0 && selected.coins.every(count => count === 0);
+      const coinWeapon = selected.kind === 3 && selected.coins[5] === 0 && selected.coins.some(count => count > 0);
+      const exOnly = isPremium && selected.price === 0 && selected.coins[5] > 0
+        && selected.coins.slice(0, 5).every(count => count === 0);
+      const supported = (gemOnly || coinWeapon || exOnly) && typeof session[shopBuyers[selected.kind]] === 'function';
       const over = { ...art.purchase, file: 'purchase-over.png' };
       const buy = control(details, 'lobby-shop-purchase', supported ? '購買' : '購買（尚未開放）', {
         hit: [art.purchase.x, art.purchase.y, art.purchase.width, art.purchase.height],

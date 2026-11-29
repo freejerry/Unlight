@@ -26,13 +26,14 @@ SOURCES = {
     "btn_body": "140adc523e8899c59cc87591274e19cd07d936414ecbe8009c73c1926b38186d",
     "btn_cloth": "dd47f4a3d44e38c61fd020c4416ab017afe9d30d1cf3c13722ce6abb0f9fd416",
     "btn_acc": "01a5c37b6808c24ce0c92c75739fa98a141e462b84b02ff95e23420fdf163245",
+    "btn_premiere": "d29a2ad47375a14ee71fb285967258973a14e815f128a54ffd56cc59bbfaf358",
     "shopitem_base": "89f29dd4486772198e869293f7fe289a6f002bd7b7d9f79e6416d68ac32a2db7",
     "fit_reset_ch": "ae846f81d22d251f36ef98750cf163913fa492251ffba0e2ac8dd8b8323b8b42",
     "shop_buy": "b191289776157afdef7d5f7dc441f7d3159a128dac6b3051046bdbe7fcb61386",
 }
 CATEGORIES = (
     ("items", "item", "a"), ("cards", "card", "e"), ("body", "body", "b"),
-    ("clothes", "cloth", "c"), ("accessories", "acc", "d"),
+    ("clothes", "cloth", "c"), ("accessories", "acc", "d"), ("premium", "premiere", "z"),
 )
 CARD_FRAME = ("data/image/item_cardframe.swf", "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e")
 COIN_PRICE = ("data/image/shop/coin_price.swf", "7682dcc3065f58bba4b71e24738f21f387ac17ac5d29654a61f5aa107c9873e8")
@@ -43,6 +44,10 @@ EVENT_SOURCES = EVENTS | {f"card_ev_{name}.swf": (f"public/image/card_event/card
     "140": "3262dedf9d7eb12997c491b7548aea4101c1b6e365af3a5518e4fab71eb8cf07",
     "501": "19bac364cbf881da4533f02d207bbaece7e9249f58f543dbf02edd8abee7c57e",
     "520": "bd44ec3bce66e81394290d12f5460b287a188818ad24065b9e676158450305c2",
+    "505": "aa4a4626f21b5630866afed2b948ce51a6a166a890657f58f8912121aa0824bc",
+    "506": "7fd2d4435a7a1680d0585febd571a5f40dc06fbcff5235fb35debc94689434e7",
+    "521": "aa1545e9c2f880e091807261953e4986cffbf5193b1c7e34a910429684afd9bd",
+    "522": "9ffdfcc89410b7c44e573c00a5879e7392182b8a7073d329e428f74078ca9ade",
 }.items()}
 WEAPON_SOURCES = {
     "a000": "0d2b7cfdc2537ccdb63fa28e351bc7cea643129b329aaa1f14506f68c0f7a74f",
@@ -54,6 +59,15 @@ WEAPON_SOURCES = {
     "f000": "0befc799fbc1d9071d6054beee33dbb926ee04fbbdb2496a7c94b96b4d83896f",
     "g000": "423f4b8f90d9d68ae7ddc9222a370da4bc5114f25d527bbdbb05e4c8c9214d06",
     "h000": "1d6504f6b25f85a4681ed6d3eacc5a55ba2386f372b6ac39ec9d5b26a3d79def",
+}
+PREMIUM_WEAPON_SOURCES = {
+    "a001": "4771008a6f46a732e0294bd31c2447dcfa13b6ad71425f636687d44afae6c3c0",
+    "c001": "5156dcd7cf2545dda4faa9812c055f84d0042618bfec7ab8974c8fc438df5acc",
+    "d001": "89161d0c3c0d353a8726b93f860a44a44cb85ba93b73e7531dbe32e316977f59",
+    "k001": "1ece671b643d44a001119d699d4e236f85c0a6076284d32be9d1a0ee165904e2",
+    "l001": "1bca2e56de73381d3732cc08d4f89c506a6c9df8169aa0b62b17839a3a881384",
+    "o001": "7d53d8bcd4401d48330f0f3009b455ded1bf263e765befe0dc2775516c48da61",
+    "p001": "4076841f86c8a7baf98c7421b7b7ed9a95e6d8e4b5abf63108689c3fb7af0525",
 }
 
 
@@ -79,10 +93,10 @@ def catalogue(source_path):
     )]
     actions = {row[0]: row for row in const_rows(source, "ACTION_CARD")}
     products = []
+    premium = []
     for kind, id, price, *rest in rows:
         coins = rest[:6]
-        if coins[5] > 0 or kind not in range(len(masters)):
-            # ShopItemListPanel.checkPremiumCoin redirects EX-coin stock to the gated Premium panel.
+        if kind not in range(len(masters)):
             continue
         row = masters[kind][id]
         category = "cards"
@@ -112,7 +126,14 @@ def catalogue(source_path):
                 ("id", "name", "abName", "level", "hp", "ap", "dp", "rarity", "deckCost", "slot"), row[:10],
                 strict=True,
             )) | {"kind": row[21]}
-        products.append(product)
+        if coins[5] > 0:
+            product.update(category="premium", subtab=(0, 1, 3, 3, 2)[kind])
+            # The original appends Body, Clothes, then Accessories, and Event before Weapon in ETC.
+            premium.append((row[3] // 10 if kind == 1 else 0, product))
+        else:
+            products.append(product)
+    premium.sort(key=lambda entry: (entry[1]["subtab"], entry[1]["kind"], entry[0]))
+    products.extend(product for _, product in premium)
     coin_items = [masters[4][id][1] for id in (10001, 10002, 10003, 10004, 10005, 10011)]
     return {"shopType": shop_type, "source": CONST_DATA_SOURCE, "sourceSha256": CONST_DATA_DIGEST,
             "sourceRows": len(rows), "coinNames": coin_items, "products": products}
@@ -130,13 +151,14 @@ def extract_cards(assets, swfdump, publish, catalog):
         publish(file, png_bytes(image), CARD_FRAME, sourceFrame=frame)
         frames[color] = {"file": file, "x": 0, "y": 0, "width": image.width, "height": image.height}
     weapons = {}
-    for shape, pin in WEAPON_SOURCES.items():
-        name = f"item_b_{shape}.swf"
-        source, _, draw, _ = source_art(
-            assets, swfdump, (f"public/image/card_weapon/{name}", pin), publish, dump_options=(),
-        )
-        _, placements = next(timeline(source.root))
-        weapons[name] = draw(f"weapon-{shape}.png", placements, sourceFrame=1)
+    for family, prefix, pins in (("b", "weapon", WEAPON_SOURCES), ("f", "weapon-premium", PREMIUM_WEAPON_SOURCES)):
+        for shape, pin in pins.items():
+            name = f"item_{family}_{shape}.swf"
+            source, _, draw, _ = source_art(
+                assets, swfdump, (f"public/image/card_weapon/{name}", pin), publish, dump_options=(),
+            )
+            _, placements = next(timeline(source.root))
+            weapons[name] = draw(f"{prefix}-{shape}.png", placements, sourceFrame=1)
 
     events = {}
     movies = {}

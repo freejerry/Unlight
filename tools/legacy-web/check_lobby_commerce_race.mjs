@@ -51,7 +51,9 @@ function shopQuote(offers = shopOffers) {
   return readReply(Buffer.concat([header, csv]));
 }
 
-function authenticatedLobby({ tickets = true, gems = 2000, parts = [], holdQuote = false, energy = 4 } = {}) {
+function authenticatedLobby({
+  tickets = true, gems = 2000, parts = [], holdQuote = false, energy = 4, binder = coinInventory,
+} = {}) {
   let publish;
   let observer;
   let releaseQuote;
@@ -89,7 +91,8 @@ function authenticatedLobby({ tickets = true, gems = 2000, parts = [], holdQuote
   ], 2, new Uint8Array(32), {
     avatar: { id: 2, energy, energyMax: 5, gems, questDecks: [] },
     avatarPartInventory: { rows: parts, receivedAt: 0 },
-    deckCollection: { binder: coinInventory, deck: { cards: [] } },
+    deckCollection: { binder, deck: { cards: [] } },
+    slotInventory: [],
     questData: { rows: [] },
     avatarItemInventory: [
       ...(tickets ? [{ inventoryId: 3, itemId: 9, state: 0 }] : []),
@@ -342,4 +345,95 @@ test('clothing cannot settle with contradictory part or wallet receipts', async 
     assert.deepEqual(writes, ['001300000000', shirtCommand]);
     assert.equal(session.readAvatarParts().rows.length, partCount);
   }
+});
+
+// The five offers and their exchange bodies were captured from the original Lobby Ruby controller.
+const premiumPurchases = [
+  {
+    method: 'buyLobbyShopItem', key: 'itemId', id: 38, articleKind: 0, cost: 1,
+    command: '0014000000000000002600000001', inventoryId: 4, coinInventoryIds: [1952],
+    grants: ['001b0000000400000026'], debit: '001d0000000431393532',
+  },
+  {
+    method: 'buyLobbyShopPart', key: 'partId', id: 269, articleKind: 1, cost: 2,
+    command: '0017000000000000010d', inventoryId: 9, coinInventoryIds: [1954, 1953],
+    grants: ['002c000000090000010d'], debit: '001d00000009313935342c31393533',
+  },
+  {
+    method: 'buyLobbyShopCharacterCard', key: 'cardId', id: 301, articleKind: 4, cost: 10,
+    command: '0016000000000000012d00000001', inventoryId: 1965,
+    coinInventoryIds: [1964, 1963, 1962, 1961, 1960, 1959, 1958, 1957, 1956, 1955],
+    grants: ['001f000007ad0000012d'],
+    debit: '001d00000031313936342c313936332c313936322c313936312c313936302c313935392c313935382c313935372c313935362c31393535',
+  },
+  {
+    method: 'buyLobbyShopEventCard', key: 'cardId', id: 59, articleKind: 2, cost: 3,
+    command: '001500000000000000030000003b00000001', inventoryId: 15306,
+    coinInventoryIds: [1968, 1967, 1966],
+    grants: ['001e00003bca000000020000003b'], debit: '001d0000000e313936382c313936372c31393636',
+  },
+  {
+    method: 'buyLobbyShopWeaponCard', key: 'cardId', id: 27, articleKind: 3, cost: 10,
+    command: '001500000000000000010000001b00000001', inventoryId: 15307,
+    coinInventoryIds: [1978, 1977, 1976, 1975, 1974, 1973, 1972, 1971, 1970, 1969],
+    grants: ['001e00003bcb000000000000001b', '001e00003bcc0000000200000021',
+      '00330000017800000002000000210000000100000002', '003400000179'],
+    debit: '001d00000031313937382c313937372c313937362c313937352c313937342c313937332c313937322c313937312c313937302c31393639',
+  },
+];
+
+for (const { method, key, id, articleKind, cost, command, inventoryId, coinInventoryIds, grants, debit } of premiumPurchases) {
+  test(`Premium ${key} ${id} requires the original EX debit and unchanged Gem balance`, async t => {
+    const binder = coinInventoryIds.map(inventoryId => ({ inventoryId, cardId: 10011 }));
+    const { session, writes, quote, feed } = authenticatedLobby({ gems: 1000, holdQuote: true, binder });
+    t.after(() => session.close());
+    const coins = [0, 0, 0, 0, 0, cost];
+    const article = { [key]: id, unitPrice: 0, quantity: 1, coins };
+    const offer = [articleKind, id, 0, ...coins].join(',');
+    const purchase = session[method](article);
+    assert.deepEqual(writes, ['001300000000']);
+    quote(offer);
+    await tick();
+    assert.deepEqual(writes, ['001300000000', command]);
+    feed(...grants);
+    assert.equal(session.getLobbyShopPurchaseState(), 'pending');
+    assert.deepEqual(session.initialData.deckCollection.binder.filter(card => card.cardId === 10011), binder);
+    feed(debit);
+    await tick();
+    assert.equal(session.getLobbyShopPurchaseState(), 'pending');
+    assert.equal(session.initialData.avatar.gems, 1000);
+    assert.ok(!session.initialData.deckCollection.binder.some(card => card.cardId === 10011));
+    feed(shirtWallet);
+    assert.deepEqual(await purchase, { [key]: id, quantity: 1, inventoryIds: [inventoryId], coinInventoryIds, gems: 1000 });
+    if (id === 38) {
+      assert.equal(session.readAvatarItems().rows.find(row => row.inventoryId === inventoryId)?.itemId, 38);
+      const shortage = assert.rejects(session[method](article), { kind: 'lobby-shop-rejected', code: 20 });
+      quote(offer);
+      await tick();
+      feed('002200000014');
+      await shortage;
+      assert.deepEqual(writes, ['001300000000', command, '001300000000', command]);
+      assert.equal(session.readAvatarItems().rows.filter(row => row.itemId === 38).length, 1);
+    }
+  });
+}
+
+test('Premium rejects a changed quote before buying and never repeats an unmatched EX debit', async t => {
+  const binder = [{ inventoryId: 1952, cardId: 10011 }];
+  const { session, writes, quote, feed } = authenticatedLobby({ gems: 1000, holdQuote: true, binder });
+  t.after(() => session.close());
+  const article = { itemId: 38, unitPrice: 0, quantity: 1, coins: [0, 0, 0, 0, 0, 1] };
+  const wrongQuote = assert.rejects(session.buyLobbyShopItem(article), { kind: 'lobby-shop-unavailable' });
+  quote('0,38,0,0,0,0,0,0,2');
+  await wrongQuote;
+  assert.deepEqual(writes, ['001300000000']);
+
+  const unknownDebit = assert.rejects(session.buyLobbyShopItem(article), { kind: 'lobby-shop-uncertain' });
+  quote('0,38,0,0,0,0,0,0,1');
+  await tick();
+  feed('001b0000000400000026', '001d0000000431393533', shirtWallet);
+  await unknownDebit;
+  await assert.rejects(session.buyLobbyShopItem(article), { kind: 'lobby-shop-uncertain' });
+  assert.deepEqual(writes, ['001300000000', '001300000000', '0014000000000000002600000001']);
+  assert.deepEqual(session.initialData.deckCollection.binder, binder);
 });

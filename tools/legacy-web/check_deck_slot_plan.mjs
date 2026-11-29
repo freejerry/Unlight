@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyDeckSlotMoves, deckRemovalBlock, orderFlashDeckSlots, planDeckSlotEdit, planDeckSlotRemoval } from '../../web-client/session.js';
+import {
+  applyDeckSlotMoves, deckWithoutCharacters, orderFlashDeckSlots, planDeckRemovalEquipment, planDeckRosterRemoval, planDeckSlotEdit,
+} from '../../web-client/session.js';
 
 const deck = {
   index: 1, status: 0,
@@ -75,18 +77,42 @@ test('returns the removed card’s equipment and shifts the remaining equipment 
   const attached = slots.filter(row => row.deckIndex === 1);
   const looseWeapon = slot(20, 0, 2, 1, 1);
   const inventory = [...attached, looseWeapon];
-  assert.equal(deckRemovalBlock(deck, 12, inventory, characters), null);
-  const changes = planDeckSlotRemoval(deck, 1, inventory, characters, new Map([[17, 0]]), 22);
+  const { cards } = planDeckRosterRemoval(deck, 12, inventory, characters);
+  assert.deepEqual(cards, [deck.cards[1]]);
+  const changes = planDeckRemovalEquipment(deck, cards, inventory, characters, new Map([[17, 0]]), 22);
   assert.deepEqual(changes.map(({ after }) => position(after)), [
     [20, 0, 0, 0], [15309, 1, 1, 0], [15308, 0, 0, 1], [15310, 1, 1, 0],
   ]);
   assert.equal(applyDeckSlotMoves(inventory, changes)[0], inventory[0]);
 });
 
-test('permits returning a sole character while preserving checks for an unsafe roster or unknown equipment', () => {
-  const solo = { ...deck, cards: deck.cards.slice(0, 1) };
-  assert.equal(deckRemovalBlock(solo, 11, [], characters), null);
-  assert.equal(deckRemovalBlock(solo, 11, null, characters), 'slots');
-  assert.equal(deckRemovalBlock({ ...deck, cards: deck.cards.slice(0, 2) }, 11, [], characters), 'last-character');
-  assert.equal(deckRemovalBlock(deck, 12, [slot(20, 1, 2, 1, 1)], characters), 'slots');
+test('returns the sole character and both physical attachments while keeping its deck', () => {
+  const solo = { ...deck, name: 'Deck 1', cards: deck.cards.slice(0, 1) };
+  const equipped = slots.filter(row => row.deckIndex === 1 && row.deckPosition === 0);
+  const { cards } = planDeckRosterRemoval(solo, 11, equipped, characters);
+  assert.deepEqual(cards, solo.cards);
+  const changes = planDeckRemovalEquipment(solo, cards, equipped, characters, new Map([[1, 0]]), 31);
+  assert.deepEqual(changes.map(({ after }) => position(after)), [[15306, 0, 0, 0], [15307, 0, 0, 0]]);
+  assert.deepEqual(deckWithoutCharacters(solo, cards, characters), { ...solo, cards: [], cost: 0 });
+});
+
+test('clears a mixed roster and returns attachments in the original Ruby fixture order', () => {
+  const equipped = slots.filter(row => row.deckIndex === 1);
+  const { cards } = planDeckRosterRemoval(deck, 11, equipped, characters);
+  assert.deepEqual(cards.map(row => row.cardId), [31, 1004, 21]);
+  const changes = planDeckRemovalEquipment(deck, cards, equipped, characters, new Map([[1, 0], [9, 0], [17, 0]]), 22);
+  assert.deepEqual(changes.map(({ after }) => position(after)), [
+    [15309, 0, 0, 0], [15306, 0, 0, 1], [15310, 0, 0, 1], [15308, 0, 0, 2], [15307, 0, 0, 3],
+  ]);
+  assert.ok(changes.every(({ before }) => equipped.includes(before)));
+  assert.deepEqual(deckWithoutCharacters(deck, cards, characters).cards, []);
+  assert.deepEqual(planDeckRosterRemoval(deck, 12, equipped, characters).cards, [deck.cards[1]]);
+  assert.deepEqual(planDeckRosterRemoval(deck, 13, equipped, characters).cards, [deck.cards[2]]);
+});
+
+test('rejects an unverified slot snapshot or locked roster before placing a removal draft', () => {
+  assert.deepEqual(planDeckRosterRemoval(deck, 11, null, characters), { blocked: 'slots' });
+  assert.deepEqual(planDeckRosterRemoval(deck, 11, [slot(20, 1, 2, 1, 0)], characters), { blocked: 'slots' });
+  assert.deepEqual(planDeckRosterRemoval({ ...deck, status: 6 }, 11, [], characters), { blocked: 'unavailable' });
+  assert.deepEqual(planDeckRosterRemoval(deck, 999, [], characters), { blocked: 'unavailable' });
 });

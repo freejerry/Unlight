@@ -227,6 +227,43 @@
         95.95,
         21.95
       ]
+    },
+    {
+      "key": "premium",
+      "up": {
+        "file": "outer-premium-up.png",
+        "x": 480.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "over": {
+        "file": "outer-premium-over.png",
+        "x": 480.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "down": {
+        "file": "outer-premium-over.png",
+        "x": 480.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "selected": {
+        "file": "outer-premium-selected.png",
+        "x": 480.0,
+        "y": 32.0,
+        "width": 96,
+        "height": 22
+      },
+      "hit": [
+        480.0,
+        32.0,
+        96.0,
+        22.0
+      ]
     }
   ],
   "inner": [
@@ -1014,6 +1051,55 @@
       "y": -81.812342378,
       "width": 156,
       "height": 156
+    },
+    "item_f_a001.swf": {
+      "file": "weapon-premium-a001.png",
+      "x": -71.84412383,
+      "y": -65.12674698,
+      "width": 134,
+      "height": 134
+    },
+    "item_f_c001.swf": {
+      "file": "weapon-premium-c001.png",
+      "x": -73.859336885,
+      "y": -73.859336885,
+      "width": 146,
+      "height": 146
+    },
+    "item_f_d001.swf": {
+      "file": "weapon-premium-d001.png",
+      "x": -74.142173805,
+      "y": -64.41965468000001,
+      "width": 140,
+      "height": 140
+    },
+    "item_f_k001.swf": {
+      "file": "weapon-premium-k001.png",
+      "x": -75.552812255,
+      "y": -77.42660685000001,
+      "width": 160,
+      "height": 160
+    },
+    "item_f_l001.swf": {
+      "file": "weapon-premium-l001.png",
+      "x": -64.0,
+      "y": -64.0,
+      "width": 128,
+      "height": 128
+    },
+    "item_f_o001.swf": {
+      "file": "weapon-premium-o001.png",
+      "x": -50.91174288,
+      "y": -50.91174288,
+      "width": 102,
+      "height": 102
+    },
+    "item_f_p001.swf": {
+      "file": "weapon-premium-p001.png",
+      "x": -80.404980368,
+      "y": -68.68893418500001,
+      "width": 157,
+      "height": 172
     }
   },
   "events": {
@@ -1236,6 +1322,34 @@
     },
     "40": {
       "file": "event-40.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "59": {
+      "file": "event-59.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "60": {
+      "file": "event-60.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "61": {
+      "file": "event-61.png",
+      "x": 56,
+      "y": 57,
+      "width": 56,
+      "height": 86
+    },
+    "62": {
+      "file": "event-62.png",
       "x": 56,
       "y": 57,
       "width": 56,
@@ -1617,6 +1731,55 @@
       "sourceInstance": "btn_d",
       "sourceButton": 9,
       "sourceStates": [
+        "down"
+      ]
+    },
+    "outer-premium-selected.png": {
+      "source": "data/image/shop/btn_premiere.swf",
+      "sourceSha256": "d29a2ad47375a14ee71fb285967258973a14e815f128a54ffd56cc59bbfaf358",
+      "sha256": "26c4ea3861332f8bfed53c5fe6e9a6fb13a8a9befeb9a9e341f5364f42f82295",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "outer-premium-up.png": {
+      "source": "data/image/shop/btn_premiere.swf",
+      "sourceSha256": "d29a2ad47375a14ee71fb285967258973a14e815f128a54ffd56cc59bbfaf358",
+      "sha256": "2be627fb108a3bb5628c9ccc2aae9ae7b7e88da6754c083aed3a8ce43244e245",
+      "sourceShapes": [
+        2,
+        4
+      ],
+      "sourceBitmaps": [
+        1,
+        3
+      ],
+      "sourceInstance": "btn_z",
+      "sourceButton": 7,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "outer-premium-over.png": {
+      "source": "data/image/shop/btn_premiere.swf",
+      "sourceSha256": "d29a2ad47375a14ee71fb285967258973a14e815f128a54ffd56cc59bbfaf358",
+      "sha256": "62a1f2424cdc120fba118408356bcedce1a411d76cb9e3ab4539a88ff5d5dfd5",
+      "sourceShapes": [
+        2,
+        6
+      ],
+      "sourceBitmaps": [
+        1,
+        5
+      ],
+      "sourceInstance": "btn_z",
+      "sourceButton": 7,
+      "sourceStates": [
+        "over",
         "down"
       ]
     },
@@ -2026,6 +2189,38 @@
       "sourceBitmaps": [],
       "sourceFrame": 1
     },
+    "purchase-balance.png": {
+      "source": "data/image/shop/shop_buy.swf",
+      "sourceSha256": "b191289776157afdef7d5f7dc441f7d3159a128dac6b3051046bdbe7fcb61386",
+      "sha256": "571bbea220103bf66d8b7e26bd42a93b12c4bf5df46350ac4c21a6e5f0fda7ee",
+      "sourceShapes": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14
+      ],
+      "sourceBitmaps": [
+        1,
+        3,
+        5,
+        7,
+        9,
+        11,
+        13
+      ],
+      "sourceFrame": 1
+    },
+    "coin-price.png": {
+      "source": "data/image/shop/coin_price.swf",
+      "sourceSha256": "7682dcc3065f58bba4b71e24738f21f387ac17ac5d29654a61f5aa107c9873e8",
+      "sha256": "27912b2139da8ccf79ee70f6a41a712b619b9a2c652434aa496a20ccef183c08",
+      "sourceFrame": 1,
+      "sourceBitmap": 1,
+      "sourceShape": 2
+    },
     "card-frame-0.png": {
       "source": "data/image/item_cardframe.swf",
       "sourceSha256": "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e",
@@ -2179,6 +2374,80 @@
         4,
         5,
         7
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-a001.png": {
+      "source": "public/image/card_weapon/item_f_a001.swf",
+      "sourceSha256": "4771008a6f46a732e0294bd31c2447dcfa13b6ad71425f636687d44afae6c3c0",
+      "sha256": "25c158cd27d949a967fde343025a195a3507d4d8f0bfa0f45f93d0762c21d64e",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-c001.png": {
+      "source": "public/image/card_weapon/item_f_c001.swf",
+      "sourceSha256": "5156dcd7cf2545dda4faa9812c055f84d0042618bfec7ab8974c8fc438df5acc",
+      "sha256": "1539e3095758b6684779b0a421dd8b142b09b31cfbdd48ccd18c1f2aed20bd6a",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-d001.png": {
+      "source": "public/image/card_weapon/item_f_d001.swf",
+      "sourceSha256": "89161d0c3c0d353a8726b93f860a44a44cb85ba93b73e7531dbe32e316977f59",
+      "sha256": "e2047c7dad5b1c86a2a868faf80e8a59fc8b89e9ee14e80e6dc94bfac4a4ef5e",
+      "sourceShapes": [
+        1,
+        2,
+        3
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-k001.png": {
+      "source": "public/image/card_weapon/item_f_k001.swf",
+      "sourceSha256": "1ece671b643d44a001119d699d4e236f85c0a6076284d32be9d1a0ee165904e2",
+      "sha256": "d60a60895754effe1c8ad7468b21aa260e93234ef9cade83cc3b2ee2353a6086",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-l001.png": {
+      "source": "public/image/card_weapon/item_f_l001.swf",
+      "sourceSha256": "1bca2e56de73381d3732cc08d4f89c506a6c9df8169aa0b62b17839a3a881384",
+      "sha256": "cc7afad16ab6819e2745be5fa963eba3c538cea484da18c0b851258b06150708",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "weapon-premium-o001.png": {
+      "source": "public/image/card_weapon/item_f_o001.swf",
+      "sourceSha256": "7d53d8bcd4401d48330f0f3009b455ded1bf263e765befe0dc2775516c48da61",
+      "sha256": "217faf1b909fcfa600918be76c6baab056d87a25e399a61807f6dded688b90ec",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1
+    },
+    "weapon-premium-p001.png": {
+      "source": "public/image/card_weapon/item_f_p001.swf",
+      "sourceSha256": "4076841f86c8a7baf98c7421b7b7ed9a95e6d8e4b5abf63108689c3fb7af0525",
+      "sha256": "90ddbff2cdbf1981a0857046d7fd818f35351e07780488f6113de361caeb74b5",
+      "sourceShapes": [
+        1
       ],
       "sourceBitmaps": [],
       "sourceFrame": 1
@@ -2407,37 +2676,33 @@
       "sourceFrame": 1,
       "sourceActionId": 997
     },
-    "purchase-balance.png": {
-      "source": "data/image/shop/shop_buy.swf",
-      "sourceSha256": "b191289776157afdef7d5f7dc441f7d3159a128dac6b3051046bdbe7fcb61386",
-      "sha256": "571bbea220103bf66d8b7e26bd42a93b12c4bf5df46350ac4c21a6e5f0fda7ee",
-      "sourceShapes": [
-        2,
-        4,
-        6,
-        8,
-        10,
-        12,
-        14
-      ],
-      "sourceBitmaps": [
-        1,
-        3,
-        5,
-        7,
-        9,
-        11,
-        13
-      ],
-      "sourceFrame": 1
-    },
-    "coin-price.png": {
-      "source": "data/image/shop/coin_price.swf",
-      "sourceSha256": "7682dcc3065f58bba4b71e24738f21f387ac17ac5d29654a61f5aa107c9873e8",
-      "sha256": "27912b2139da8ccf79ee70f6a41a712b619b9a2c652434aa496a20ccef183c08",
+    "event-59.png": {
+      "source": "public/image/card_event/card_ev_505.swf",
+      "sourceSha256": "aa4a4626f21b5630866afed2b948ce51a6a166a890657f58f8912121aa0824bc",
+      "sha256": "2a9483534d12ea158564475ea85cc46d931cbdd6668c7713ab3632cbed8681b0",
       "sourceFrame": 1,
-      "sourceBitmap": 1,
-      "sourceShape": 2
+      "sourceActionId": 1429
+    },
+    "event-60.png": {
+      "source": "public/image/card_event/card_ev_506.swf",
+      "sourceSha256": "7fd2d4435a7a1680d0585febd571a5f40dc06fbcff5235fb35debc94689434e7",
+      "sha256": "9644b6d63ec901ebacfba6d84c98833f5553e10a0678222540a75fae3c62f9d4",
+      "sourceFrame": 1,
+      "sourceActionId": 1447
+    },
+    "event-61.png": {
+      "source": "public/image/card_event/card_ev_521.swf",
+      "sourceSha256": "aa1545e9c2f880e091807261953e4986cffbf5193b1c7e34a910429684afd9bd",
+      "sha256": "40df4b523f54f2069228f63a97cd4e2ab0391aec2764cb44be022de45a527ec6",
+      "sourceFrame": 1,
+      "sourceActionId": 1465
+    },
+    "event-62.png": {
+      "source": "public/image/card_event/card_ev_522.swf",
+      "sourceSha256": "9ffdfcc89410b7c44e573c00a5879e7392182b8a7073d329e428f74078ca9ade",
+      "sha256": "b1043d5b2a37b3be89424411de80f42203aaf56361899af068f9458c7c70ed81",
+      "sourceFrame": 1,
+      "sourceActionId": 1483
     }
   }
 }

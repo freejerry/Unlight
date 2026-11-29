@@ -10,12 +10,14 @@ account = Player.first(name: ARGV.fetch(1))
 abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
 active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
-                   'equipped-character' => 1, 'slot-browse' => 1, 'slot-edit' => 1, 'clothes-potion' => 1 }.fetch(mode)
+                   'equipped-character' => 1, 'equipped-sole' => 1, 'slot-browse' => 1, 'slot-edit' => 1,
+                   'clothes-potion' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 slot_edit = mode == 'slot-edit'
 slot_browse = mode == 'slot-browse' || slot_edit
-equipped = mode == 'equipped-character' || slot_browse
+equipped_sole = mode == 'equipped-sole'
+equipped = mode == 'equipped-character' || equipped_sole || slot_browse
 starting_gems = coin_trade || equipped ? 2_000 : 1_000
 starting_gems = 6_000 if clothes_potion
 
@@ -32,7 +34,7 @@ DB.transaction do
   binder_ids.each { |card_id| abort 'Original Binder grant failed' unless avatar.get_chara_card(card_id) }
   party_ids = [21]
   party_ids += [1, 31] if mode == 'extended' || coin_trade
-  party_ids += [1004, 31] if equipped
+  party_ids += [1004, 31] if equipped && !equipped_sole
   party_ids.drop(1).each_with_index do |card_id, index|
     row = avatar.binder.card_inventories.find { |candidate| candidate.chara_card_id == card_id }
     abort 'Original party setup failed' unless row && avatar.update_chara_card_deck(row.id, 1, index + 1).zero?
@@ -40,8 +42,8 @@ DB.transaction do
   end
   placements = []
   if equipped
-    placements = [[SCT_WEAPON, 208, 0, 0], [SCT_EVENT, 1, 0, 0], [SCT_EVENT, 17, 1, 1],
-                  [SCT_WEAPON, 1, 2, 0], [SCT_EVENT, 9, 2, 0]]
+    placements = [[SCT_WEAPON, 208, 0, 0], [SCT_EVENT, 1, 0, 0]]
+    placements += [[SCT_EVENT, 17, 1, 1], [SCT_WEAPON, 1, 2, 0], [SCT_EVENT, 9, 2, 0]] unless equipped_sole
     placements.each do |kind, card_id, deck_position, card_position|
       row = avatar.get_slot_card(kind, card_id, false)
       abort 'Original equipment grant failed' unless row
