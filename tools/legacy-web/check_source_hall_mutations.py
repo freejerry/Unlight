@@ -11,7 +11,8 @@ from playwright.sync_api import expect, sync_playwright
 from check_source_halls import storage
 from check_source_lobby import (TIMEOUT, avatar, capture, check_ap_tooltip, choose_record_category,
                                 lobby_record_states, music, open_quest_fixture, player, portrait_sha, query,
-                                read_lobby_achievement_trace, read_record_bootstrap, screen, stored_friend_links)
+                                read_lobby_achievement_trace, read_record_bootstrap, screen, set_ap_fixture_timer,
+                                stored_friend_links)
 
 
 BRONZE_CHOICES = ((0, 4, 2), (4, 181, 1), (0, 7, 2))
@@ -32,7 +33,8 @@ def observe_mutations(page, origin):
       const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
       export function encodeCommand(command, fields, key) {
         const frame = encode(command, fields, key);
-        if ([3, 5, 6, 7, 8, 9, 12, 18, 19, 20, 21, 22, 23, 30, 32].includes(command) || (command === 17 && trace.fullApProbe)) {
+        if ([3, 5, 6, 7, 8, 9, 12, 18, 19, 20, 21, 22, 23, 30, 32].includes(command)
+            || (command === 17 && (trace.fullApProbe || trace.apRecovery))) {
           const body = frame.slice(2, -1);
           applySessionKey(body, key);
           trace.frames.set(frame, [command, hex(body)]);
@@ -89,8 +91,8 @@ def hold_reply(page, request, response, size):
     }""", [request, response, size])
 
 
-def await_held_reply(page):
-    page.wait_for_function("() => typeof window.qaQuestWire.lobbyHold?.resume === 'function'", timeout=5000)
+def await_held_reply(page, *, timeout=5000):
+    page.wait_for_function("() => typeof window.qaQuestWire.lobbyHold?.resume === 'function'", timeout=timeout)
 
 
 def deliver_reply(page, next_response=None):
@@ -1224,10 +1226,57 @@ def check_darkroom_record_friend(page, stage, args, read):
     return {**evidence, "ap": list(profile[5:7]), "ticketIds": tickets}
 
 
-def check_shop_drawers(page, stage, args, read):
+def use_shop_potion(page, stage, args, read, panel, unchanged_shop, screenshot):
     ((player_id, _),) = player(args.database, args.user)
     before = read()
     first, remaining = [inventory for inventory, item, state in before["items"] if item == 3 and state == 0]
+    assert avatar(args.database, player_id)[0][5:7] == (4, 5)
+    potion = panel.locator('#lobby-item-rows button[data-item-id="3"]')
+    count = panel.locator("#lobby-item-count")
+    use = panel.locator("#lobby-item-use")
+    at = wire(page)
+    page.evaluate(f"{TRACE}.itemEnergy = true")
+    hold_reply(page, 18, 17, 10)
+    use.click()
+    await_held_reply(page)
+    command = packet(18, "i", first)
+    energy = packet(17, "ii", 5, 0)
+    expect(panel).to_have_attribute("data-use-state", "using")
+    expect(use).to_be_disabled()
+    assert wire_since(page, at) == {"sent": [command], "replies": []}
+    deliver_reply(page, (18, 28, 6))
+    await_held_reply(page)
+    expect(stage.locator("#login-alert[open]")).to_have_count(0)
+    expect(panel).to_have_attribute("data-use-state", "using")
+    expect(count).to_have_text("2")
+    expect(potion).to_have_attribute("data-inventory-id", str(first))
+    expect(use).to_be_disabled()
+    assert wire_since(page, at) == {"sent": [command], "replies": [energy]}
+    assert avatar(args.database, player_id)[0][5:7] == (5, 5)
+    unchanged_shop()
+    capture(stage, args.screens, f"{screenshot}-ap-before-receipt.png", animations="allow")
+    deliver_reply(page)
+    expect(panel).to_have_attribute("data-use-state", "idle", timeout=TIMEOUT)
+    expect(potion).to_have_attribute("data-inventory-id", str(remaining))
+    expect(potion).to_have_attribute("aria-pressed", "true")
+    expect(count).to_have_text("1")
+    expect(panel).to_have_attribute("data-state", "open")
+    check_alert(stage, "lobby-shop-item-used", "訊息", "使用了魔女秘藥", args.screens, f"{screenshot}-used.png")
+    expect(potion).to_be_focused(timeout=TIMEOUT)
+    unchanged_shop()
+    settled = wire_since(page, at)
+    assert settled == {"sent": [command], "replies": [energy, packet(28, "i", first)]}, settled
+    items = [(inventory, item, 2 if inventory == first else state) for inventory, item, state in before["items"]]
+    after = dict(before, items=items)
+    assert read() == after
+    page.evaluate(f"{TRACE}.itemEnergy = false")
+    return settled, after
+
+
+def check_shop_drawers(page, stage, args, read):
+    ((player_id, _),) = player(args.database, args.user)
+    before = read()
+    first, _ = [inventory for inventory, item, state in before["items"] if item == 3 and state == 0]
     assert before["currency"] == [(6000, 1)] and len(active_ticket_ids(before)) == 1
     assert avatar(args.database, player_id)[0][5:7] == (4, 5)
     shop = open_hall(stage, "shop", "#lobby-shop")
@@ -1287,7 +1336,6 @@ def check_shop_drawers(page, stage, args, read):
     close = panel.locator("#lobby-item-close")
     potion = panel.locator('#lobby-item-rows button[data-item-id="3"]')
     count = panel.locator("#lobby-item-count")
-    use = panel.locator("#lobby-item-use")
     assert stage_box(stage, launch) == [712, 576, 48, 32]
     checkpoint = wire(page)
     launch.click()
@@ -1310,48 +1358,14 @@ def check_shop_drawers(page, stage, args, read):
     assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
     capture(stage, args.screens, "native-shop-item-selected.png", animations="allow")
 
-    page.evaluate(f"{TRACE}.itemEnergy = true")
-    hold_reply(page, 18, 17, 10)
-    use.click()
-    await_held_reply(page)
-    command = packet(18, "i", first)
-    energy = packet(17, "ii", 5, 0)
-    expect(panel).to_have_attribute("data-use-state", "using")
-    expect(use).to_be_disabled()
-    assert wire_since(page, checkpoint) == {"sent": [command], "replies": []}
-    deliver_reply(page, (18, 28, 6))
-    await_held_reply(page)
-    alert = stage.locator("#login-alert[open]")
-    expect(alert).to_have_count(0)
-    expect(panel).to_have_attribute("data-use-state", "using")
-    expect(count).to_have_text("2")
-    expect(potion).to_have_attribute("data-inventory-id", str(first))
-    expect(use).to_be_disabled()
-    assert wire_since(page, checkpoint) == {"sent": [command], "replies": [energy]}
-    assert avatar(args.database, player_id)[0][5:7] == (5, 5)
-    unchanged_shop()
-    capture(stage, args.screens, "native-shop-item-ap-before-receipt.png", animations="allow")
-    deliver_reply(page)
-    expect(panel).to_have_attribute("data-use-state", "idle", timeout=TIMEOUT)
-    expect(potion).to_have_attribute("data-inventory-id", str(remaining))
-    expect(potion).to_have_attribute("aria-pressed", "true")
-    expect(count).to_have_text("1")
-    expect(panel).to_have_attribute("data-state", "open")
-    check_alert(stage, "lobby-shop-item-used", "訊息", "使用了魔女秘藥", args.screens, "native-shop-item-used.png")
-    expect(potion).to_be_focused(timeout=TIMEOUT)
-    unchanged_shop()
-    settled = wire_since(page, checkpoint)
-    assert settled == {"sent": [command], "replies": [energy, packet(28, "i", first)]}, settled
-    items = [(inventory, item, 2 if inventory == first else state) for inventory, item, state in before["items"]]
-    assert read() == dict(before, items=items)
+    settled, after = use_shop_potion(page, stage, args, read, panel, unchanged_shop, "native-shop-item")
     close.click()
     expect(panel).to_have_count(0)
     expect(launch).to_be_focused(timeout=TIMEOUT)
     unchanged_shop()
     assert audio.evaluate("(audio, clock) => audio.currentTime > clock", clock)
-    page.evaluate(f"{TRACE}.itemEnergy = false")
     close_hall(stage, "shop", shop)
-    assert wire_since(page, checkpoint) == settled
+    assert wire_since(page, checkpoint) == settled and read() == after
     return {**evidence, "itemUse": settled, "appearance": appearance, "gems": 6000}
 
 
@@ -1423,6 +1437,175 @@ def check_shop_drawers_darkroom_ap(page, stage, args, read):
     shop = check_shop_drawers(page, stage, args, read)
     full = check_darkroom_ap(page, stage, args, read, full=True)
     return {"shop": shop, "partial": partial, "full": full}
+
+
+def check_shop_quote_drawers(page, stage, args, read):
+    before = read()
+    first, _ = [inventory for inventory, item, state in before["items"] if item == 3 and state == 0]
+    shop = open_hall(stage, "shop", "#lobby-shop")
+    music(page, "lobby", "ulbgm02.mp3")
+    audio = stage.locator('audio[data-bgm-scene="lobby"]')
+    original_audio = audio.element_handle()
+    portrait = shop.locator("#lobby-shop-avatar")
+    original_pixels = settled_portrait_sha(portrait)
+    original_parts = portrait.get_attribute("data-avatar-parts")
+    shop.locator("#lobby-shop-tab-clothes").click()
+    shirt = shop.locator("#lobby-shop-product-1-69")
+    shirt.click()
+    buy = shop.locator("#lobby-shop-purchase")
+    buy.click()
+    quote = shop.locator('#lobby-shop-buy-confirm[data-mode="single"]')
+    expect(quote).to_be_visible()
+    original_quote = quote.element_handle()
+    yes = quote.locator("#lobby-shop-buy-yes")
+    no = quote.locator("#lobby-shop-buy-no")
+    checkpoint = wire(page)
+    achievement = read_lobby_achievement_trace(page)["sent"]
+    data = page.evaluate("window.qaQuestWire.friends")
+
+    def unchanged_quote():
+        expect(stage).to_have_attribute("data-screen", "shop")
+        expect(shop).to_have_attribute("data-purchase-state", "confirming")
+        expect(quote).to_be_visible()
+        expect(quote.locator("#lobby-shop-buy-message")).to_have_text("確定要購買這個道具？")
+        assert quote.evaluate("(node, original) => node === original", original_quote)
+        expect(shirt).to_have_attribute("aria-pressed", "true")
+        expect(shop.locator("#lobby-shop-details")).to_have_attribute("data-product", "1-69")
+        expect(shop.locator("#lobby-shop-product-owned")).to_have_text("0")
+        expect(shop.locator("#lobby-shop-before-gems")).to_have_text("6000")
+        expect(shop.locator("#lobby-shop-after-gems")).to_have_text("1000")
+        expect(portrait).to_have_attribute("data-avatar-parts", original_parts)
+        assert portrait_sha(portrait) == original_pixels
+        assert audio.evaluate("(node, original) => node === original && !node.paused", original_audio)
+
+    def untouched_quote():
+        unchanged_quote()
+        assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
+
+    friend = stage.locator("#lobby-friend-shell[open] #lobby-friend")
+    shop.locator("#lobby-shop-friend-open").click()
+    expect(friend).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+    expect(friend).to_have_attribute("data-status", "ready")
+    expect(friend).to_have_attribute("data-tab", "friend")
+    expect(friend.locator("#lobby-friend-close")).to_be_focused()
+    expect(friend.locator("#lobby-friend-rows [data-player-id]")).to_have_count(0)
+    untouched_quote()
+    capture(stage, args.screens, "native-shop-friend-above-clothes-quote.png", animations="allow")
+    page.keyboard.press("Escape")
+    expect(friend).to_have_count(0)
+    expect(no).to_be_focused(timeout=TIMEOUT)
+    untouched_quote()
+    after_data = page.evaluate("window.qaQuestWire.friends")
+    data = {field: after_data[field][len(data[field]):] for field in ("sent", "replies")}
+    assert data["sent"] == [[8, 17, 1, 0, 10]], data
+    assert [(row[0], row[2:]) for row in data["replies"]] == [(12, [1, 0, 0, 0, 0, []])], data
+    writes = [row for row in read_lobby_achievement_trace(page)["sent"][len(achievement):] if row[0] != 3]
+    assert [row[:4] for row in writes] == [[35, 6, 1, "shop"]], writes
+
+    item = stage.locator("#lobby-item-shell[open] #lobby-item")
+    shop.locator("#lobby-shop-item-open").click()
+    expect(item).to_have_attribute("data-state", "open", timeout=TIMEOUT)
+    expect(item).to_have_attribute("data-status", "ready")
+    close = item.locator("#lobby-item-close")
+    expect(close).to_be_focused()
+    potion = item.locator('#lobby-item-rows button[data-item-id="3"]')
+    potion.click()
+    expect(potion).to_have_attribute("data-inventory-id", str(first))
+    expect(potion).to_have_attribute("aria-pressed", "true")
+    expect(item.locator("#lobby-item-count")).to_have_text("2")
+    for control in (yes, no):
+        box = control.bounding_box()
+        assert box
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(item).to_have_attribute("data-state", "open")
+        untouched_quote()
+    capture(stage, args.screens, "native-shop-item-above-clothes-quote.png", animations="allow")
+    use, after = use_shop_potion(page, stage, args, read, item, unchanged_quote, "native-shop-quote-item")
+    close.click()
+    expect(item).to_have_count(0)
+    expect(no).to_be_focused(timeout=TIMEOUT)
+    unchanged_quote()
+    no.click()
+    expect(quote).to_be_hidden()
+    expect(buy).to_be_focused()
+    expect(shop).to_have_attribute("data-purchase-state", "idle")
+    assert read() == after and wire_since(page, checkpoint) == use
+    close_hall(stage, "shop", shop)
+    return {"friendReads": data, "friendClose": writes, "itemUse": use, "appearance": original_parts}
+
+
+def check_darkroom_ap_expiry(page, stage, args, read):
+    server = args.database.parent.parent
+    if args.database != server / "data/game_dev2.db" or not (server / ".legacy-server-staging").is_file():
+        raise ValueError("AP expiry requires a disposable Ruby stage created by run.py")
+    ((player_id, _),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    assert profile[5:7] == (4, 5)
+    ((interval,),) = query(args.database, "SELECT recovery_interval FROM avatars WHERE id = ?", profile[0])
+    assert interval > 60
+    inventory = read()
+    (ticket,) = active_ticket_ids(inventory)
+    page.evaluate(f"{TRACE}.apRecovery = {TRACE}.itemEnergy = true")
+    page.wait_for_function("() => !window.qaLastLobbyRefresh || performance.now() - window.qaLastLobbyRefresh >= 2000",
+                           timeout=TIMEOUT)
+    rebase = 14
+    set_ap_fixture_timer(server, args.user, rebase, authenticated=True)
+    entry = wire(page)
+    darkroom = open_hall(stage, "darkroom", "#lobby-darkroom")
+    music(page, "darkroom", "bgm012.mp3")
+    page.wait_for_function(f"offset => {TRACE}.replies.slice(offset).some(row => row[0] === 17)",
+                           arg=len(entry["replies"]), timeout=TIMEOUT)
+    entry_wire = wire_since(page, entry)
+    countdowns = [struct.unpack("!Hii", bytes.fromhex(body)) for opcode, body in entry_wire["replies"] if opcode == 17]
+    assert [row for row in entry_wire["sent"] if row[0] == 17] == [packet(17)]
+    assert 1 <= len(countdowns) <= 2 and all(opcode == 17 and ap == 4 and 1 <= remaining <= rebase
+                                              for opcode, ap, remaining in countdowns), entry_wire
+
+    audio = stage.locator('audio[data-bgm-scene="darkroom"]')
+    original_audio = audio.element_handle()
+    portrait = darkroom.locator("#lobby-darkroom-avatar")
+    picture = settled_portrait_sha(portrait)
+    expected_avatar = profile[:5] + (5,) + profile[6:]
+    tip = darkroom.locator("#lobby-darkroom-ap-tooltip")
+    energy = darkroom.locator("#lobby-darkroom-energy")
+    stock = darkroom.locator("#lobby-darkroom-ticket-count")
+    bounds = stage.bounding_box()
+    assert bounds
+    expect(tip).to_have_attribute("data-visible", "false")
+    due_at = wire(page)
+    hold_reply(page, 17, 17, 10)
+    page.mouse.move(bounds["x"] + 705, bounds["y"] + 646)
+    check_ap_tooltip(stage, tip, "seconds")
+    expect(energy).to_have_text("4/5")
+    capture(stage, args.screens, "native-darkroom-ap-before-expiry.png", animations="allow")
+
+    await_held_reply(page, timeout=TIMEOUT + 4000)
+    try:
+        page.wait_for_timeout(2200)
+        held = wire_since(page, due_at)
+        assert held == {"sent": [packet(17)], "replies": []}, held
+        expect(energy).to_have_text("4/5")
+        expect(stock).to_have_text("1")
+        check_ap_tooltip(stage, tip, "minutes")
+        expect(tip).to_have_text(f"到下一次回復還剩{interval // 60}分鐘{interval % 60}秒。")
+        assert avatar(args.database, player_id) == [expected_avatar] and read() == inventory
+        capture(stage, args.screens, "native-darkroom-ap-held-sc17.png", animations="allow")
+    finally:
+        deliver_reply(page)
+
+    expect(energy).to_have_text("5/5", timeout=TIMEOUT)
+    check_ap_tooltip(stage, tip, "full")
+    expect(stock).to_have_text("1")
+    assert audio.evaluate("(audio, original) => audio === original && !audio.paused", original_audio)
+    assert portrait_sha(portrait) == picture
+    assert avatar(args.database, player_id) == [expected_avatar] and read() == inventory
+    settled = wire_since(page, due_at)
+    assert settled["sent"] == [packet(17)] and 1 <= len(settled["replies"]) <= 3, settled
+    assert all(row == packet(17, "ii", 5, 0) for row in settled["replies"]), settled
+    capture(stage, args.screens, "native-darkroom-ap-recovered.png", animations="allow")
+    page.evaluate(f"{TRACE}.apRecovery = {TRACE}.itemEnergy = false")
+    close_hall(stage, "darkroom", darkroom)
+    return {"entry": entry_wire, "held": held, "recovered": settled, "ticketId": ticket}
 
 
 def check_darkroom_item_pending(page, stage, args, read):
@@ -1958,14 +2141,14 @@ def check_mutations(page, args):
     if args.case in ("clothes-potion", "shop-clothes", "darkroom-item", "darkroom-item-pending",
                      "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
                      "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
-                     "shop-drawers-darkroom-ap"):
+                     "shop-drawers-darkroom-ap", "shop-quote-drawers", "darkroom-ap-expiry"):
         starting_gems = 6000
     assert seeded["currency"] == [(starting_gems, 1)] and not seeded["draws"], "Use a fresh mutation fixture"
     assert not any(state == 1 for _, state in seeded["payments"]), "Use a fixture without an undelivered payment"
     origin = f"http://127.0.0.1:{args.port}"
     observe_mutations(page, origin)
     password = args.password_file.read_text().rstrip("\r\n")
-    social = args.case in ("body-accessory-record-friend", "darkroom-record-friend", "shop-drawers-darkroom-ap")
+    social = args.case in ("body-accessory-record-friend", "darkroom-record-friend", "shop-drawers-darkroom-ap", "shop-quote-drawers")
     stage, core, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True,
                                             lobby_record=social, lobby_friends=social)
     initial_peers = tuple(core)
@@ -1983,6 +2166,7 @@ def check_mutations(page, args):
         "shop-clothes-purchase": check_shop_clothes_purchase, "darkroom-item-full-ap": check_darkroom_item_full_ap,
         "shop-body-accessories": check_shop_body_accessories, "darkroom-record-friend": check_darkroom_record_friend,
         "shop-drawers-darkroom-ap": check_shop_drawers_darkroom_ap,
+        "shop-quote-drawers": check_shop_quote_drawers, "darkroom-ap-expiry": check_darkroom_ap_expiry,
     }
     groups = {
         "all": ("shop", "darkroom", "deck"), "commerce": ("shop", "darkroom"),
@@ -2019,7 +2203,7 @@ def main():
                                           "shop-clothes", "darkroom-item", "darkroom-item-pending",
                                           "clothes-purchase-full-ap", "shop-clothes-purchase", "darkroom-item-full-ap",
                                           "body-accessory-record-friend", "shop-body-accessories", "darkroom-record-friend",
-                                          "shop-drawers-darkroom-ap"), default="all",
+                                          "shop-drawers-darkroom-ap", "shop-quote-drawers", "darkroom-ap-expiry"), default="all",
                         help="Use the matching Ruby seed mode.")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--screens", type=Path)

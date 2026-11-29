@@ -134,8 +134,9 @@
 ### 商店側欄與暗房 AP
 
 - 商店的右側共用入口可以查看紀錄、好友與道具，保留商品選取、原穿戴與大廳曲目。道具用藥依真實 `CS18` 和實體 `SC28` 完成。收到 AP 更新 `SC17` 時，只改 AP。消耗回覆到達後，顯示原版「使用了魔女秘藥」並從庫存扣除該瓶。關閉訊息可繼續查看原道具列。 [原版商店](../../../app/client/src/view/ShopView.as) · [原版道具訊息](../../../app/client/src/net/server/LobbyServer.as#L1219)
-- 原版單件購買確認顯示時，可以在上方打開紀錄。兩版關閉紀錄後保留同一筆報價，選 No 取消時維持原選取且無交易寫入。好友與道具在購買確認上的行為另待驗收。 [商店共用角色](../../../app/client/src/view/ShopView.as#L194) · [單件確認](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as#L200)
+- 原版單件購買確認顯示時，可以在上方打開紀錄、好友與道具。兩版關閉視窗後保留同一個確認窗，原服的好友關閉檢查和第一瓶魔女秘藥的回覆皆已實跑。購買確認在上層視窗開啟時停止接收輸入，回到確認後選 No 的交易寫入為零。新版保留實際交易送出後的寫入鎖。 [商店共用角色](../../../app/client/src/view/ShopView.as#L194) · [單件確認](../../../app/client/src/view/scene/shop/ShopBodyListPanel.as#L200) · [側欄交疊證據](/workspace/shared/unlight-web-port/flash-parity/lobby-quote-drawers-darkroom-ap-expiry/README.md)
 - 暗房心形 AP 使用原版繁中倒數及「現在的AP是最大值。」提示。提示頂端在舞台 `y610`，右緣在 `x760`，以 200 ms 淡入淡出。懸停或滑出維持現有會話和音樂。開啟視窗時收起提示，倒數仍繼續。從 4/5 用藥到 5/5 後再入暗房驗滿值。 [原版 AP 計時器](../../../app/client/src/view/image/common/ActionPointGauge.as) · [兩版驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-drawers-darkroom-ap/README.md)
+- 另一個原服固定帳號在暗房等 AP 自然到期。新版維持既有一秒查詢裕量，逐筆暫緩真 `SC17` 後確認 Ruby 已保存 5/5，畫面仍是 4/5 並顯示回復間隔。放行後更新至 5/5。到期查詢和用藥各用獨立帳號，固定測例保持原票券、藥水和裝備。 [Ruby 回復檢查](../../../app/server/src/model/avatar.rb#L1611) · [自然到期對照](/workspace/shared/unlight-web-port/flash-parity/lobby-quote-drawers-darkroom-ap-expiry/README.md)
 
 ## 序號、好友、紀錄
 

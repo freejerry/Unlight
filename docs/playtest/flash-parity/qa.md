@@ -770,6 +770,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 商店共用側欄和暗房 AP 搭配 `clothes-potion` 種子與 `--case shop-drawers-darkroom-ap`。先核對 4/5 AP 的暗房倒數，再到商店選取衣裝 #69，開關紀錄與好友，並經道具速查使用第一瓶實體魔女秘藥。逐筆放行原服 AP 和消耗回覆，核對使用訊息、商品選取、錢包和音樂。返回暗房後驗 5/5 AP 的原文與滑出時收起。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
 
+商店單件確認上的側欄使用全新的同一種子執行 `--case shop-quote-drawers`。從未送出的 #69 確認依序開啟好友與道具，核對兩個確認鍵在側欄開啟時不接收輸入，並在道具視窗內逐筆放行真實 AP 和秘藥消耗回覆。關閉後還原原確認的 No 焦點，取消並核對沒有交易。暗房自然回復另用一個新帳號執行 `--case darkroom-ap-expiry`。登入後以原版模型縮短到期時間，維持原版心形倒數，在暗房暫緩真實滿值回覆，核對資料庫先回滿而畫面仍等候放行。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)
