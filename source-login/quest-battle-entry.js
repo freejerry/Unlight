@@ -294,14 +294,45 @@ function mountDeckStock(battle, initialCount, signal) {
     if (Number.isInteger(displayed)) draw(displayed);
   }).catch(() => { /* The count stays readable if the stock artwork cannot be loaded. */ });
 
+  function startDeal() {
+    if (!cancelInitial) return;
+    cancelInitial();
+    cancelInitial = undefined;
+    if (displayed !== count) paint(count);
+  }
+
+  async function rebuild(added, drawSignal) {
+    if (added <= 0 || drawSignal.aborted) return;
+    startDeal();
+    const previous = count;
+    count += added;
+    if (reduced()) {
+      paint(count);
+      return;
+    }
+    const growth = new Promise(resolve => {
+      const finish = () => {
+        drawSignal.removeEventListener('abort', finish);
+        resolve();
+      };
+      drawSignal.addEventListener('abort', finish, { once: true });
+      animateInitialDeckCount(added, size => {
+        paint(previous + size);
+        if (size === added) finish();
+      }, drawSignal);
+    });
+    const repetitions = Math.min(added, 5);
+    const sound = wait(100, drawSignal).then(() => {
+      if (drawSignal.aborted) return;
+      playQuestBattleEffect('deck-init-start', drawSignal);
+      playQuestBattleEffect('deck-init-loop', drawSignal, repetitions);
+      return wait(100 * repetitions, drawSignal);
+    });
+    await Promise.all([growth, sound]);
+  }
+
   return {
-    root,
-    startDeal() {
-      if (!cancelInitial) return;
-      cancelInitial();
-      cancelInitial = undefined;
-      if (displayed !== count) paint(count);
-    },
+    root, startDeal, rebuild,
     deal() { if (count > 0 && !signal.aborted) paint(--count); },
   };
 }
@@ -2709,7 +2740,9 @@ async function renderBattleHud(battle, sourceAvatar, {
       playQuestBattleEffect('phase', drawSignal);
     }
     async function presentStep() {
-      if (step.command === 115 || step.command === 116) {
+      if (step.command === 101) {
+        await deck.rebuild(step.count, drawSignal);
+      } else if (step.command === 115 || step.command === 116) {
         if (current.badges) current.badges = applyDrawBadge(current.badges, step);
         updatePassivePresentation();
         await drawBadgeFrame(drawSignal);

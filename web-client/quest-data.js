@@ -127,6 +127,7 @@ export const QUEST_ROSTER_HP_REPLIES = Object.freeze([
 const CARD_ROTATE_REPLIES = [63, 64];
 const CARD_REMOVE_REPLIES = [84, 85, 86];
 export const QUEST_SPECIAL_DEAL_REPLY = 87;
+export const QUEST_DECK_INIT_REPLY = 101;
 export const QUEST_CHANCE_DEAL_REPLY = 102;
 const CARD_STEAL_REPLY = 89;
 const CARD_DEAL_REPLIES = [QUEST_SPECIAL_DEAL_REPLY, 88, CARD_STEAL_REPLY, 90];
@@ -663,6 +664,14 @@ export function readQuestRefillReply(reply) {
   reply.done();
   if (opponentDrawCount < 0) throw new Error('Invalid quest refill reply.');
   return { cards, opponentDrawCount };
+}
+
+export function readQuestDeckInitReply(reply) {
+  if (reply.command !== QUEST_DECK_INIT_REPLY) throw new Error('Unexpected quest deck init reply.');
+  const count = reply.byte();
+  reply.done();
+  if (count < 0) throw new Error('Invalid quest deck init reply.');
+  return count;
 }
 
 export function readQuestSpecialDealReply(reply, { includePlayer = false } = {}) {

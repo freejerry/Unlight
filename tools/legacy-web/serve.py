@@ -73,6 +73,8 @@ SOURCE_LOBBY_SOUND_EFFECTS = {
     "public/sound/se/ulse22.mp3": "0a5aae30818ce9068889d9f3ee690cf5bbbc87ba41a8a8eb70020b7b2f17ee76",
 }
 SOURCE_QUEST_BATTLE_SOUND_EFFECTS = {
+    "public/sound/se/ulse05_a.mp3": "5d23fbf62de6232d6c8d6f5402ae05b17c9a8545bb230416880bffc45230c97f",
+    "public/sound/se/ulse05_b.mp3": "ae6b7f558f46247dfdac9d745d6de4b4c58033f0d60cc83e01324f20c62a9cce",
     "public/sound/se/ulse06.mp3": "b0655a05ef946fe47671a2bbf67768545ed02a59f084c93d3f951773a57abde0",
     "public/sound/se/ulse07.mp3": "752ae4ec5ab51843bbf311d149c451d2fefb1b04f968e58cef232da0c43ab1f7",
     "public/sound/se/ulse08.mp3": "3140c532a2f6471fd4d3d5cf278077aebd04a691a0837d327652a8e84d6db2d7",

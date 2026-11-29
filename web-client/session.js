@@ -25,7 +25,8 @@ import {
   QUEST_CHARA_CHANGE_START_REPLY, QUEST_CHARA_CHANGE_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY,
   QUEST_CHARA_CHANGE_REQUEST, QUEST_CHARA_CHANGE_REPLY, QUEST_ROSTER_HP_REPLIES, QUEST_CHARA_REVIVE_REPLY,
   QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY,
-  QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_CHANCE_DEAL_REPLY, QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
+  QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
+  QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
   QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
   QUEST_EXP_REPLY, QUEST_LEVEL_REPLY, QUEST_GEMS_REPLY, QUEST_MAP_FLAG_REPLY, QUEST_MAP_CLEAR_COUNT_REPLY,
   QUEST_CHARACTER_AWARD_REPLY,
@@ -37,7 +38,8 @@ import {
   readQuestSearchReply, readQuestEnergyReply, readQuestErrorReply,
   readQuestNextLandReply, readQuestEncounterReply, readQuestDuelStartReply,
   readQuestProgressReply, readQuestDeckStateReply, readQuestFinishReply, readQuestTreasureReply,
-  readQuestTurnReply, readQuestRefillReply, readQuestSpecialDealReply, readQuestChanceDealReply, readQuestMovePhaseReply,
+  readQuestTurnReply, readQuestRefillReply, readQuestDeckInitReply, readQuestSpecialDealReply, readQuestChanceDealReply,
+  readQuestMovePhaseReply,
   readQuestDirectionReply, readQuestMoveCardReply, readQuestMoveResultReply, readQuestAttackPhaseReply,
   readQuestDefencePhaseReply, readQuestBattleCardReply, readQuestBattleCardsReply, readQuestBattleDiceReply,
   readQuestDuelFinishReply, readQuestCombatBoundaryReply,
@@ -3252,13 +3254,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     ...QUEST_HAND_EFFECT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_CHARA_TRANSFORM_REPLY, ...QUEST_ROSTER_HP_REPLIES,
     ...(onStateChange ? [QUEST_MOVE_SUBMITTED_REPLY, QUEST_ATTACK_SUBMITTED_REPLY, QUEST_DEFENCE_SUBMITTED_REPLY,
       QUEST_POINT_UPDATE_REPLY, QUEST_POINT_REWRITE_REPLY, QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
-      QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_CHANCE_DEAL_REPLY,
+      QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
       ...QUEST_FEAT_REPLIES] : []),
     ...(fixedTreasure || bonusGameTreasure ? [QUEST_TREASURE_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
   ];
   function receiveReply(reply) {
     if (phase === 'closed') return;
+    if (reply.command === QUEST_DECK_INIT_REPLY && (phase !== 'preparing' || draw?.status !== 'receiving')) return;
     const afterOpponentDrop = opponentMoveDrop;
     opponentMoveDrop = false;
     if (reply.command !== QUEST_CHANCE_DEAL_REPLY) opponentChance = undefined;
@@ -3327,6 +3330,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         return;
       }
       if (phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish) return;
+      if (reply.command === QUEST_DECK_INIT_REPLY) {
+        // Flash adds this supply before it presents the complete draw batch.
+        draw.steps.push(Object.freeze({ command: reply.command, count: readQuestDeckInitReply(reply) }));
+        combatChanged = true;
+        return;
+      }
       if (reply.command === QUEST_MOVE_SUBMITTED_REPLY) {
         receiveMoveSubmission(reply);
         return;

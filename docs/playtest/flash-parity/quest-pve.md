@@ -344,7 +344,7 @@ Q1 以艾伯李斯特 Lv3 #3 和 Deck 1 的白色槽裝備事件卡 #36「機會
 
 固定繁中 Flash 實跑同一場 Q1，用同一張牌抽到五張，牌庫顯示 37。按移動 OK 後接到原服 `SC48`，確認近距離及蝙蝠先攻。新版另驗在原服 `SC84` 到達後等候 `SC102` 時，牌庫維持 42，牌片消耗一次。放行後每張牌都從牌庫飛出，逐張扣到 37。新抽的 #25 可翻轉、放上桌、收回和還原方向。 [原版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/original/05-original-chance-five-new-cards.png) · [新版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/native/09-chance-five-cards-after-deck-flights.png) · [兩版實跑封包與重跑方式](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/README.md)
 
-Q20018 以原版 Ruby 模型實跑敵方羊角獸的機會卡。敵方 `SC61(false,0,0)` 確認匿名放置，`SC84(false,930)` 確認消耗，`SC102(false,"",0,5)` 追加五張匿名牌背。新版離線驗證追加時保留其他桌牌。敵方實機的用牌卡面、牌庫耗盡重洗、技能在移動或攻防間追加的 `SC87`，以及敵方 35 張換列的實戰待驗。 [原版 Q20018 封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/source/q20018-foe-chance.json)
+Q20018 以原版 Ruby 模型實跑敵方羊角獸的機會卡。敵方 `SC61(false,0,0)` 確認匿名放置，`SC84(false,930)` 確認消耗，`SC102(false,"",0,5)` 追加五張匿名牌背。新版離線驗證追加時保留其他桌牌。敵方實機的用牌卡面、機會卡觸發重洗、技能在移動或攻防間追加的 `SC87`，以及敵方 35 張換列的實戰待驗。 [原版 Q20018 封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/source/q20018-foe-chance.json)
 
 #### 攻防階段的機會卡
 
@@ -393,6 +393,16 @@ Q1 以原版牌組功能讓重生艾伯李斯特 #2001 裝備普通武器「咒�
 新版同一場 Q1 實跑前兩回合。首回合兩批播放 10 次和 2 次發牌聲，牌庫依序為 52→42→40。追加牌飛完才關閉「帝國戰術」，事件牌淡入後仍維持 40 張。暫緩真正的 `SC46` 時八張牌已顯示，出牌、方向和計時保持鎖定，放行後才開始 Move。第 2 回合保留原八張實體牌的畫面元素，先給敵方兩張匿名一般牌，再追加己方 #14、#9，最後淡入 #261 與一張敵方事件牌。牌庫為 40→38→36，11 張己方手牌依批次重新排列。 [新版一般發牌](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/03-q1-both-passives-on-during-normal-refill.png) · [暫緩 SC46](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/02-deck-and-draw-before-sc46.png) · [第 2 回合](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/10-q1-turn2-survivors-and-original-refills.png) · [封包、逐幀與音效](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/battle-numbered-wire.json)
 
 原版模型封包回放核對前兩回合的五筆客戶端指令。測試另以原版編碼格式加入兩筆匿名追加牌，確認只保留張數及各自的批次，也驗證提早的 `SC46` 和資料不符的 `SC87` 不會開放移動。 [原版兩回合回放](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/replay/stock-q1-two-turns.jsonl) · [匿名追加測例](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/replay/derived-anonymous-counts.jsonl) · [格式錯誤測例](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/replay/rejected-draw-replies.txt)
+
+#### 抽牌階段的牌庫重洗
+
+Ruby 在發牌途中抽完牌庫，才將已使用的行動牌重洗並用 `SC101` 回覆重洗張數。包在同一批補牌中的舊牌與重洗牌稍後由 `SC44` 一次回覆。Flash 先把 `SC101` 張數加到畫面當下的餘數，再扣除該批實際發出的牌。第一張堆疊在 10 ms，後續每 20 ms 加一。正數回覆在約 100 ms 觸發原版 `ulse05_a` 與 `ulse05_b`，後者循環參數最多 5。`SC101(0)` 沒有堆疊或音效。開場的 `SC40` 另外提供初始牌數。 [Ruby 抽牌及重洗](../../../app/server/src/rule/deck.rb#L28) · [Flash 回覆](../../../app/client/src/net/server/QuestServer.as#L1842) · [堆疊](../../../app/client/src/view/scene/game/DeckArea.as#L134) · [原版音效](../../../app/client/lib/SE.as#L149)
+
+Q1 以重生艾伯李斯特 #2001 裝備 #208，對局種子 0。前五回合使用原始牌面逐張放牌，空桌完成攻防。第 6 回合開始時剩 4 張，原版 Ruby 抽完後重洗 48 張已使用的牌。`SC101(48)` 在 `SC44` 的五張和 `SC87` 的兩張追加牌之前到達，顯示牌數會由 4 加到 52，再扣至 45。`SC45` 的事件牌不扣牌庫，`SC46` 確認移動開放。 [Q1 原版封包與操作](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/source/stock-plan.json)
+
+新版以同一副牌組和種子連到原版 Ruby。第 6 回合在正常動畫速度下取樣 39 次牌堆更新，驗到 4 → 52 → 47 → 45，及先前打過的實體牌 #51、#7、#29 飛入手牌。驗收錄到起始音一次、循環音六次及七次分開的發牌音。`SC46` 之後才能操作，並送出實際移動確認取得 `SC48`。 [重洗中](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/native/08-quest-sc101-building-the-original-stock.png) · [補牌後](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/native/09-quest-recycled-physical-cards-at-move.png) · [逐幀與封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/native/battle-numbered-wire.json)
+
+另有 Q20018 原版模型實例。第 6 回合 `SC101(43)` 出現在一般補牌之前，第 11 回合敵方機會卡的 `SC101(38)` 則出現在匿名放牌 `SC61` 和消耗 `SC84` 之間。新版此階段接入抽牌回合的 `SC101`，移動中或攻防中的重洗及 Joker 加牌另有待完成的演出。 [Q20018 原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/source/q20018-deck-and-chance.json)
 
 #### 手牌縮放與換列
 

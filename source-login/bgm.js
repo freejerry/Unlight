@@ -10,6 +10,7 @@ const sceneTracks = {
 // DuelBGM.as uses the same castle track for stage IDs 0, 10, and 11.
 const duelTracks = ["000", "001", "002", "003", "004", "005", "006", "007", "008", "009", "000", "000", "010"];
 const questCueFiles = new Map([
+  ["deck-init-start", "ulse05_a.mp3"], ["deck-init-loop", "ulse05_b.mp3"],
   ["deal", "ulse06.mp3"], ["dice", "ulse07.mp3"], ["rotate", "ulse08.mp3"],
   ["slash", "ulse09.mp3"], ["bullet", "ulse10_f.mp3"], ["event-card", "ulse11.mp3"], ["phase", "ulse12.mp3"],
   ["feat", "ulse13.mp3"],
@@ -207,7 +208,7 @@ export function selectQuestDuelMusic(stageNumber, isBoss) {
   for (const cue of questCueFiles.keys()) prepareQuestCue(cue);
 }
 
-export function playQuestBattleEffect(cue, signal) {
+export function playQuestBattleEffect(cue, signal, repeats = 0) {
   const volume = audioVolume("se");
   if (!active || !volume || signal?.aborted) return;
   const base = prepareQuestCue(cue);
@@ -226,14 +227,22 @@ export function playQuestBattleEffect(cue, signal) {
     audio.pause();
     finish();
   }
+  function playCue() {
+    playAudio(audio, () => {}, error => {
+      finish();
+      reportAudioError(error);
+    });
+  }
   playingQuestCues.set(audio, stop);
-  audio.addEventListener("ended", finish, { once: true, signal: listeners.signal });
+  audio.addEventListener("ended", () => {
+    if (repeats <= 0) return finish();
+    repeats -= 1;
+    audio.currentTime = 0;
+    playCue();
+  }, { signal: listeners.signal });
   audio.addEventListener("error", finish, { once: true, signal: listeners.signal });
   signal?.addEventListener("abort", stop, { once: true });
-  playAudio(audio, () => {}, error => {
-    finish();
-    reportAudioError(error);
-  });
+  playCue();
 }
 
 function playSceneMusic() {

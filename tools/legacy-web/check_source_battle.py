@@ -111,7 +111,7 @@ def observe_battle_receipts(page, origin):
       export function readReply(body) {
         const reply = read(body);
         const trace = window.qaQuestWire?.receiving;
-        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,84,85,87,92,102,107,108,109,110,111,112,115,116,120].includes(reply.command)) return reply;
+        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,84,85,87,92,101,102,107,108,109,110,111,112,115,116,120].includes(reply.command)) return reply;
         captured.add(body);
         const audit = read(body);
         const values = reply.command === 40 && body.byteLength === 7 ? [audit.byte(), audit.byte(), audit.byte()]
@@ -125,7 +125,7 @@ def observe_battle_receipts(page, origin):
           : reply.command === 57 && body.byteLength >= 12 ? [audit.byte(), audit.byte(), audit.string(4096, true), audit.string(4096, true)]
           : reply.command === 49 && body.byteLength === 4 ? [audit.byte(), audit.byte()]
           : reply.command === 77 && body.byteLength === 4 ? [audit.byte(), audit.byte()]
-          : [51,67,68,69].includes(reply.command) && body.byteLength === 3 ? [audit.byte()] : [];
+          : [51,67,68,69,101].includes(reply.command) && body.byteLength === 3 ? [audit.byte()] : [];
         (trace.battleAudit ??= []).push([reply.command, body.byteLength, ...values, performance.now()]);
         return reply;
       }
@@ -772,12 +772,12 @@ def close_battle_lobby_notices(page, stage, origin):
 
 def observe_staged_draw(page):
     page.evaluate("""() => {
-      const evidence = window.qaStagedDraw = {frames: [], commands: [], sounds: []};
+      const evidence = window.qaStagedDraw = {frames: [], commands: [], sounds: [], stock: []};
       const play = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = function () {
         const file = this.src.split('/').at(-1);
         const stage = document.getElementById('quest-map-battle');
-        if (!stage || !['ulse06.mp3', 'ulse12.mp3'].includes(file)) return play.call(this);
+        if (!stage || !['ulse05_a.mp3', 'ulse05_b.mp3', 'ulse06.mp3', 'ulse12.mp3'].includes(file)) return play.call(this);
         const sample = {file, turn: Number(stage.dataset.turn), command: Number(stage.dataset.drawCommand),
           phase: stage.dataset.phase, at: performance.now()};
         return play.call(this).then(() => { evidence.sounds.push(sample); });
@@ -798,6 +798,15 @@ def observe_staged_draw(page):
               }
             });
           }).observe(stage, {attributes: true, attributeOldValue: true, attributeFilter: ['data-draw-command']});
+          new MutationObserver(records => {
+            const stock = records.filter(record => record.target.id === 'quest-battle-deck-stock');
+            for (const [index, record] of stock.entries()) {
+              const value = index + 1 < stock.length ? stock[index + 1].oldValue : record.target.dataset.count;
+              if (value == null || Number(value) === evidence.stock.at(-1)?.count) continue;
+              evidence.stock.push({turn: Number(stage.dataset.turn), command: Number(stage.dataset.drawCommand),
+                at: performance.now(), count: Number(value)});
+            }
+          }).observe(stage, {subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-count']});
         }
         if (stage && ['draw', 'move'].includes(stage.dataset.phase)) {
           const origin = stage.getBoundingClientRect();
@@ -4565,6 +4574,142 @@ def check_mixed_draw_turn(page, source, turn, survivors):
     return full_hand, {'wire': actual, 'frames': frames, 'sounds': sounds, 'commands': timeline, 'flights': flew}
 
 
+def check_stock_reshuffle(page, stage, battle, directory, source, plan):
+    (shuffle,) = plan['reshuffles']
+    original = shuffle['reply']
+    turn = original['turn']
+    (replacement,) = original['fields']
+    assert original['opcode'] == 101 and shuffle['before']['stock'] == 0
+    assert replacement > 0 and sorted(original['stockIds']) == sorted(shuffle['before']['discardIds'])
+    start = next(i for i, row in enumerate(source['replies']) if row['opcode'] == 43 and row['fields'] == [turn])
+    end = next(i for i, row in enumerate(source['replies'][start:], start) if row['opcode'] == 46)
+    raw = [row for row in source['replies'][start:end + 1] if row['opcode'] in (43, 44, 45, 46, 87, 101, 116)]
+    order = [row['opcode'] for row in raw]
+    assert order == [43, 101, 44, 87, 116, 45, 46], raw
+    prior = raw[0]['actionStock']
+    rebuild = prior + replacement
+    regular_ids, _, opposing = raw[2]['fields']
+    bonus_side, bonus_ids, _, bonus_size = raw[3]['fields']
+    regular_ids = [int(card) for card in regular_ids.split(',') if card]
+    bonus_ids = [int(card) for card in bonus_ids.split(',') if card]
+    after_regular = rebuild - len(regular_ids) - opposing
+    assert bonus_side and len(bonus_ids) == bonus_size
+    final_stock = after_regular - bonus_size
+    assert (after_regular, final_stock, final_stock) == tuple(raw[i]['actionStock'] for i in (2, 3, 6))
+    changed_hand = regular_ids + bonus_ids
+    reused = set(changed_hand).intersection(original['stockIds'])
+    used_earlier = {row['fields'][0] for row in source['commands'] if row['opcode'] == 24 and row['turn'] < turn}
+    assert reused.intersection(used_earlier), (reused, used_earlier)
+
+    deck = battle.locator('#quest-battle-deck-stock')
+    count = battle.locator('#quest-battle-deck-count')
+    hand = battle.locator(f'{HAND} .quest-battle-hand-card')
+    foe_hand = battle.locator('#quest-battle-opponent-hand')
+    foe_table = battle.locator(TABLE)
+    move = battle.locator('button[data-move-command="done"]')
+    proof = {'round': turn, 'actualEmptyStock': shuffle['before'], 'additiveStock': [prior, rebuild, after_regular, final_stock],
+             'reusedCards': sorted(reused)}
+    prefix = [row for row in source['commands'] if (row['turn'] or 0) < turn]
+    last = prefix[-1]['opcode']
+
+    def submit(round_number, opcode, done):
+        if round_number != turn - 1 or opcode != last:
+            return False
+        qa.hold_movement_reply(page, opcode, done.click, before=[101])
+        try:
+            assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 101
+            expect(battle).to_have_attribute('data-turn', str(turn), timeout=qa.TIMEOUT)
+            expect(battle).to_have_attribute('data-phase', 'draw')
+            page.emulate_media(reduced_motion='no-preference')
+            expect(deck).to_have_attribute('data-count', str(prior))
+            expect(count).to_have_text(str(prior))
+            expect(hand).to_have_count(len(original['duelSnapshot'][0]['hand']))
+            expect(move).to_be_hidden()
+            expect_covered(foe_hand)
+            expect_covered(foe_table)
+            assert not any(row[0] == 101 for row in qa.read_movement_trace(page)['battleAudit'])
+            proof['before'] = snapshot(page, stage, directory, '07-quest-remaining-old-stock-before-sc101')
+        finally:
+            qa.release_movement_reply(page)
+        page.wait_for_function("""threshold => {
+          const stage = document.getElementById('quest-map-battle');
+          return stage.dataset.drawCommand === '101' && +stage.querySelector('#quest-battle-deck-stock').dataset.count >= threshold;
+        }""", arg=prior + replacement // 2, timeout=qa.TIMEOUT)
+        proof['building'] = snapshot(page, stage, directory, '08-quest-sc101-building-the-original-stock')
+        return True
+
+    page.emulate_media(reduced_motion='reduce')
+    play_q817_rounds(page, battle, {'commands': prefix, 'replies': source['replies']}, submit=submit)
+    expect(battle).to_have_attribute('data-ready-turn', str(turn), timeout=qa.TIMEOUT)
+    expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
+    expect(move).to_be_enabled()
+    expect(deck).to_have_attribute('data-count', str(final_stock))
+    expect(count).to_have_text(str(final_stock))
+    ready = plan['firstPlayAfter']['refill']
+    assert ready['turn'] == turn and ready['actionStock'] == final_stock
+    cards = [[row['id'], row['up'], 'event' if row['event'] else 'action'] for row in ready['duelSnapshot'][0]['hand']]
+    qa.check_dealt_cards(hand, cards)
+    trace = qa.read_movement_trace(page)
+    ready_index = max(i for i, row in enumerate(trace['replies']) if row[0] == 46)
+    qa.check_opponent_backs(page, ready['duelSnapshot'][1]['handSize'], since=ready_index + 1)
+    expect_covered(foe_hand)
+    expect_covered(foe_table)
+    audit = trace['battleAudit']
+    audit_start = [i for i, row in enumerate(audit) if row[0] == 43][turn - 1]
+    audit_end = next(i for i, row in enumerate(audit[audit_start:], audit_start) if row[0] == 46)
+    actual = [row for row in audit[audit_start:audit_end + 1] if row[0] in order]
+    assert [row[0] for row in actual] == order, actual
+    assert actual[1][:-1] == [101, 3, replacement], actual[1]
+    assert actual[3][2:-1] == [int(bonus_side), *raw[3]['fields'][1:]], actual[3]
+    assert actual[4][:-1] == [116, 7, *raw[4]['fields']], actual[4]
+    target = max(i for i, row in enumerate(trace['replies']) if row == [43, 3, turn])
+    for original_batch in (raw[2], raw[5]):
+        ids, mask, foe_count = original_batch['fields']
+        expected_batch = [original_batch['opcode'], len(original_batch['bodyHex']) // 2,
+                          [int(card) for card in ids.split(',') if card], mask, foe_count]
+        assert expected_batch in trace['replies'][target:ready_index], expected_batch
+
+    staged = page.evaluate('window.qaStagedDraw')
+    frames = [row for row in staged['frames'] if row['turn'] == turn]
+    builds = [row for row in frames if row['command'] == 101]
+    rebuild_frames = [row for row in staged['stock'] if row['turn'] == turn and row['command'] == 101]
+    stock_steps = [row['count'] for row in rebuild_frames]
+    assert builds and stock_steps and prior < stock_steps[0] < rebuild and stock_steps[-1] == rebuild, stock_steps
+    assert stock_steps == sorted(stock_steps) and len(set(stock_steps)) >= 3, stock_steps
+    old_hand = [row['id'] for row in original['duelSnapshot'][0]['hand']]
+    assert all(row['hand'] == old_hand and row['phase'] == 'draw' and not row['move'] for row in builds), builds
+    assert any(row['command'] == 44 and row['deck'] == after_regular and row['hand'] == old_hand + regular_ids for row in frames)
+    assert any(row['command'] == 87 and row['deck'] == final_stock and row['hand'] == old_hand + changed_hand for row in frames)
+    scene_commands = [row['command'] for row in staged['commands'] if row['turn'] == turn]
+    assert scene_commands == order[1:-1], scene_commands
+    assert not any(row['move'] for row in frames if row['phase'] == 'draw')
+    sounds = [row for row in staged['sounds'] if row['turn'] == turn]
+    starts = [row for row in sounds if row['file'] in ('ulse05_a.mp3', 'ulse05_b.mp3') and row['command'] == 101]
+    throws = [row for row in sounds if row['file'] == 'ulse06.mp3' and row['command'] in (44, 87)]
+    assert {row['file'] for row in starts} == {'ulse05_a.mp3', 'ulse05_b.mp3'} and throws, sounds
+    assert actual[1][-1] <= min(row['at'] for row in starts) < throws[0]['at']
+    assert rebuild_frames[-1]['at'] <= throws[0]['at']
+    flights = page.evaluate('Object.values(window.qaBattleMotion.deals)')
+    recycled_flights = []
+    for track in flights:
+        visible = [row for row in track if row['turn'] == turn and row['cardId'] in reused and row['opacity'] > .1]
+        if len(visible) >= 2 and visible[0]['position'][1] < 250 and visible[-1]['position'][1] > 420:
+            recycled_flights.append(visible)
+    assert recycled_flights and min(row[0]['at'] for row in recycled_flights) >= rebuild_frames[-1]['at'], recycled_flights
+    proof.update(wire=actual, frames=frames, rebuildFrames=rebuild_frames, sounds=sounds, recycledFlights=recycled_flights, hand=cards,
+                 restored=snapshot(page, stage, directory, '09-quest-recycled-physical-cards-at-move'))
+
+    next_move = [row for row in source['commands'] if row['turn'] == turn]
+    play_q817_rounds(page, battle, {'commands': next_move, 'replies': source['replies']})
+    received = [row for row in qa.read_movement_trace(page)['replies'][ready_index:] if row[0] == 48]
+    move_receipt = plan['firstPlayAfter']['move']
+    assert move_receipt['fields'][2:6] == ['', '', '', ''] and len(received) == 1
+    assert received[0][2:] == [*move_receipt['fields'][:2], [], [], *move_receipt['fields'][6:]], received
+    assert qa.read_movement_trace(page)['readySends'] == [['settled', 'complete']]
+    proof['continued'] = snapshot(page, stage, directory, '10-quest-original-move-after-reshuffle')
+    return proof
+
+
 def check_hand_fan(page, side, count):
     # PlayerHand.as / FoeHand.as inputs to BaseHand.as getHandX/getHandY.
     x, y, spacing, width, height, align = (202, 512, 60, 560, 95, 1) if side == 'player' else (730, -6, 20, 460, 55, -1)
@@ -5171,6 +5316,7 @@ def check_battle(page, args, plan):
     quest_id = plan['questId']
     eased = args.case == 'eased-condition'
     multirow_hand = args.case == 'q1-multirow-hand'
+    stock_reshuffle = args.case == 'q1-stock-reshuffle'
     mixed_passives = args.case == 'q1-mixed-passive-rows' or multirow_hand
     replacement = args.case == 'feat-replacement'
     bench_hover = args.case == 'bench-hover'
@@ -5193,7 +5339,7 @@ def check_battle(page, args, plan):
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
         hold_ready_before=120 if eased else None,
         roster_size=len(plan['decks']['player']) if lily_passives else 3 if right_change or q817 or post_dice or foe_afterimage or transformation else 2 if two_cards else 1,
-        memory_land=memory_land, observe_draw_batches=mixed_passives)
+        memory_land=memory_land, observe_draw_batches=mixed_passives or stock_reshuffle)
     assert deck[0][1] == player_card, deck
     if two_cards:
         assert [entry[1] for entry in deck] == ([21, 82] if forced else [635, 21]), deck
@@ -5203,6 +5349,26 @@ def check_battle(page, args, plan):
     try:
         if foe_catalog is not None:
             evidence['foeCatalogRetry'] = check_foe_catalog_recovery(page, stage, battle, args.screens, foe_catalog)
+        if stock_reshuffle:
+            (source,) = plan['battles']
+            equipment = qa.query(args.database, """
+                SELECT s.card_id, s.kind, s.deck_position, s.card_position
+                FROM chara_card_slot_inventories s JOIN chara_card_decks d ON d.id = s.chara_card_deck_id
+                WHERE d.avatar_id = ? AND d.name = 'Deck 1'
+            """, avatar_id)
+            assert equipment == [(208, 0, 0, 0)], equipment
+            owner, identifiers, mask, size = next(row['fields'] for row in source['replies'] if row['opcode'] == 87)
+            bonus = [int(card) for card in identifiers.split(',') if card]
+            assert owner and len(bonus) == size
+            evidence['2-and-6'] = check_draw(page, stage, battle, args.screens, extra_action_refill=(bonus, mask, 0))
+            evidence['stockReshuffle'] = check_stock_reshuffle(page, stage, battle, args.screens, source, plan)
+            trace = qa.read_movement_trace(page)
+            assert trace['actions'] == [[13, quest[0], 1], [16, quest[0], 1, 1]], trace['actions']
+            assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
+            assert qa.quest_deck(args.database, avatar_id) == [entry[:3] + (1,) for entry in deck]
+            assert len(live) == 5 and all(not socket.is_closed() for socket in live), live
+            assert not errors, errors
+            return
         if mixed_passives:
             (source,) = plan['battles']
             equipped = qa.query(args.database, """
@@ -5617,6 +5783,8 @@ def check_battle(page, args, plan):
         if args.case == 'event-chance' and 'eventChance' not in evidence:
             evidence['chanceDrawMotion'] = page.evaluate('window.qaChanceDraw')
             evidence['eventUseMotion'] = page.evaluate('window.qaEventCardUse')
+        if stock_reshuffle and 'stockReshuffle' not in evidence:
+            evidence['reshuffleTimeline'] = page.evaluate('window.qaStagedDraw')
         (args.screens / 'battle-numbered-wire.json').write_text(json.dumps(evidence, indent=2) + '\n')
 
 
@@ -5635,7 +5803,7 @@ def main():
                                           'multi-opponent-knockout', 'right-reserve-change', 'q817-opening-hover', 'q817-opponents',
                                           'q819-feat496', 'memoryland-opponent-hover', 'memoryland-ordinary-opponent-hover',
                                           'q817-terminal', 'q817-post-dice', 'q973-transform', 'q973-turn18-transform',
-                                          'q20855-passive-rows', 'q1-mixed-passive-rows', 'q1-multirow-hand'),
+                                          'q20855-passive-rows', 'q1-mixed-passive-rows', 'q1-multirow-hand', 'q1-stock-reshuffle'),
                         default='presentation')
     parser.add_argument('--plan', type=Path, help='Verified original duel plan for skill, healing, knockout, passive rows or advanced Quests')
     parser.add_argument('--reverse-golden', type=Path, help='780×680 Flash frame for Q82 feat 25 or Q970 feat 521')
@@ -5644,7 +5812,7 @@ def main():
     args = parser.parse_args()
     if (args.case in ('skill', 'combat-heal', 'event-heal', 'event-chance', 'multi-opponent-knockout', 'q817-opening-hover', 'q817-opponents', 'q817-terminal',
                       'q817-post-dice', 'q819-feat496', 'q973-transform', 'q973-turn18-transform',
-                      'q20855-passive-rows', 'q1-mixed-passive-rows', 'q1-multirow-hand')) != (args.plan is not None):
+                      'q20855-passive-rows', 'q1-mixed-passive-rows', 'q1-multirow-hand', 'q1-stock-reshuffle')) != (args.plan is not None):
         parser.error('This case requires an original --plan' if args.plan is None else 'This case does not take an original --plan')
     if args.reverse_golden and args.case not in ('bench-hover', 'multi-opponent-hover'):
         parser.error('--reverse-golden is scoped to bench-hover or multi-opponent-hover')
@@ -5725,7 +5893,7 @@ def main():
         elif args.case == 'q20855-passive-rows':
             assert plan['quest'] == 20855 and plan['map'] == 300 and plan['decks']['opponents'] == [[40001]], args.plan
             plan = {**plan, 'questId': 20855, 'cardId': plan['decks']['player'][0]}
-        elif args.case in ('q1-mixed-passive-rows', 'q1-multirow-hand'):
+        elif args.case in ('q1-mixed-passive-rows', 'q1-multirow-hand', 'q1-stock-reshuffle'):
             assert plan['quest'] == 1 and plan['decks'] == {'player': [2001], 'opponents': [[1004]]}, args.plan
             plan = {**plan, 'questId': 1, 'cardId': 2001}
     else:
