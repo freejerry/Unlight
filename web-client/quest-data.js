@@ -106,6 +106,9 @@ export const QUEST_FEAT_REPLIES = [
 export const QUEST_CHARA_REVIVE_REPLY = 75;
 export const QUEST_HIT_POINT_REPLY = 79;
 export const QUEST_CHARA_TRANSFORM_REPLY = 112;
+const QUEST_PASSIVE_ON_REPLY = 115;
+const QUEST_PASSIVE_OFF_REPLY = 116;
+export const QUEST_PASSIVE_STATE_REPLIES = [QUEST_PASSIVE_ON_REPLY, QUEST_PASSIVE_OFF_REPLY];
 export const QUEST_REWARD_CANDIDATES_REPLY = 122;
 export const QUEST_REWARD_BASE_DICE_REPLY = 123;
 export const QUEST_REWARD_DECISION_REPLY = 124;
@@ -122,8 +125,9 @@ export const QUEST_ROSTER_HP_REPLIES = Object.freeze([
 
 const CARD_ROTATE_REPLIES = [63, 64];
 const CARD_REMOVE_REPLIES = [84, 85, 86];
+export const QUEST_SPECIAL_DEAL_REPLY = 87;
 const CARD_STEAL_REPLY = 89;
-const CARD_DEAL_REPLIES = [87, 88, CARD_STEAL_REPLY, 90];
+const CARD_DEAL_REPLIES = [QUEST_SPECIAL_DEAL_REPLY, 88, CARD_STEAL_REPLY, 90];
 export const QUEST_HAND_EFFECT_REPLIES = Object.freeze([...CARD_ROTATE_REPLIES, ...CARD_REMOVE_REPLIES, ...CARD_DEAL_REPLIES]);
 
 const skipString = {};
@@ -638,20 +642,37 @@ export function readQuestTurnReply(reply) {
   return turn;
 }
 
+function readRefillCards(reply) {
+  const ids = readDuelCardIds(reply);
+  const orientation = reply.uint();
+  if (ids.length > REFILL_ORIENTATION_BITS
+      || (ids.length < REFILL_ORIENTATION_BITS && (orientation >>> ids.length) !== 0)) {
+    throw new Error('Invalid quest refill reply.');
+  }
+  return ids.map((id, index) => ({ id, up: ((orientation >>> index) & 1) === 1 }));
+}
+
 export function readQuestRefillReply(reply) {
   if (reply.command !== QUEST_ACTION_REFILL_REPLY && reply.command !== QUEST_EVENT_REFILL_REPLY) {
     throw new Error('Unexpected quest refill reply.');
   }
-  const ids = readDuelCardIds(reply);
-  const orientation = reply.uint();
+  const cards = readRefillCards(reply);
   const opponentDrawCount = reply.byte();
   reply.done();
-  if (ids.length > REFILL_ORIENTATION_BITS || opponentDrawCount < 0
-    || (ids.length < REFILL_ORIENTATION_BITS && (orientation >>> ids.length) !== 0)) {
-    throw new Error('Invalid quest refill reply.');
-  }
-  const cards = ids.map((id, index) => ({ id, up: ((orientation >>> index) & 1) === 1 }));
+  if (opponentDrawCount < 0) throw new Error('Invalid quest refill reply.');
   return { cards, opponentDrawCount };
+}
+
+export function readQuestSpecialDealReply(reply) {
+  if (reply.command !== QUEST_SPECIAL_DEAL_REPLY) throw new Error('Unexpected quest special deal reply.');
+  const player = readDuelBoolean(reply);
+  const cards = readRefillCards(reply);
+  const count = reply.int();
+  reply.done();
+  if (count < 0 || count > REFILL_ORIENTATION_BITS || (player ? cards.length !== count : cards.length !== 0)) {
+    throw new Error('Invalid quest special deal reply.');
+  }
+  return { cards, opponentDrawCount: player ? 0 : count };
 }
 
 export function readQuestMovePhaseReply(reply) {
@@ -827,6 +848,15 @@ export function readQuestCharaTransformReply(reply) {
   reply.done();
   if (cardId <= 0) throw new Error('Invalid quest character transform reply.');
   return { player, cardId };
+}
+
+export function readQuestPassiveStateReply(reply) {
+  if (!QUEST_PASSIVE_STATE_REPLIES.includes(reply.command)) throw new Error('Unexpected quest passive state reply.');
+  const player = readDuelBoolean(reply);
+  const passiveNo = reply.int();
+  reply.done();
+  if (passiveNo <= 0) throw new Error('Invalid quest passive number.');
+  return { player, passiveNo, enabled: reply.command === QUEST_PASSIVE_ON_REPLY };
 }
 
 export function readQuestDamageReply(reply) {

@@ -1,5 +1,5 @@
 import { playQuestBattleEffect } from './bgm.js';
-import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battleStands, formatBattleSkill, renderActionCard } from './battle-card.js';
+import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, renderActionCard } from './battle-card.js';
 import { renderCharacterCard } from './character-card.js';
 import { createQuestBattleExchange } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
@@ -1238,6 +1238,94 @@ function renderChatDecoration(battle, chat) {
   return decoration;
 }
 
+function renderPassiveBadges(battle, art, definitions, signal) {
+  if (!art) return null;
+  const root = layer(battle, 'quest-battle-passives', 26, 'quest-battle-passives');
+  root.inert = true;
+  const bySide = { player: [], opponent: [] };
+  let shown = false;
+  let transitionController;
+  let transition;
+
+  function createRow(side, skill, index) {
+    const foe = side === 'opponent';
+    const offset = index * 16;
+    const row = document.createElement('div');
+    row.className = 'quest-battle-passive-row';
+    row.dataset.side = side;
+    row.dataset.passiveId = String(skill.id);
+    row.dataset.passiveNo = String(skill.passiveNo);
+    row.style.opacity = shown ? '1' : '0';
+    const image = new Image();
+    image.className = 'quest-battle-passive-bar';
+    image.alt = '';
+    row.append(image);
+    const label = document.createElement('button');
+    label.type = 'button';
+    label.tabIndex = -1;
+    label.className = 'quest-battle-passive-name';
+    const name = document.createElement('span');
+    name.className = 'quest-battle-passive-name-text';
+    name.textContent = skill.name;
+    label.append(name);
+    place(label, foe ? 610 : 20, 100 + offset, 130, 20);
+    const caption = document.createElement('span');
+    caption.className = 'quest-battle-passive-tooltip';
+    caption.id = `quest-battle-passive-${side}-${index}-caption`;
+    caption.setAttribute('role', 'tooltip');
+    caption.textContent = skill.caption.slice(0, skill.caption.indexOf('|'));
+    caption.style.top = `${110 + offset}px`;
+    label.setAttribute('aria-describedby', caption.id);
+    row.append(label, caption);
+    root.append(row);
+    return { row, image, skill, foe, offset };
+  }
+
+  function update(actors, badges) {
+    if (signal.aborted) return;
+    for (const side of ['player', 'opponent']) {
+      const { index, cardId } = actors[side];
+      const passives = definitions.get(cardId)?.passives ?? [];
+      let rows = bySide[side];
+      if (rows.length !== passives.length || rows.some(({ skill }, i) => {
+        const next = passives[i];
+        return skill.id !== next.id || skill.passiveNo !== next.passiveNo || skill.name !== next.name || skill.caption !== next.caption;
+      })) {
+        for (const { row } of rows) row.remove();
+        rows = bySide[side] = passives.map((skill, i) => createRow(side, skill, i));
+      }
+      const badge = badges?.[side]?.find(actor => actor.index === index && actor.cardId === cardId);
+      const active = new Set(badge?.activeNos);
+      for (const { row, image, skill, foe, offset } of rows) {
+        row.dataset.cardId = String(cardId);
+        row.dataset.rosterIndex = String(index);
+        const state = active.delete(skill.passiveNo) ? 'on' : 'off';
+        if (row.dataset.passiveState === state) continue;
+        row.dataset.passiveState = state;
+        const source = art[state];
+        image.src = BATTLE_CARD_ART + source.file;
+        place(image, foe ? 760 - source.x - source.width : source.x, 110 + offset + source.y, source.width, source.height);
+      }
+    }
+  }
+
+  function setShown(visible) {
+    if (shown === visible || signal.aborted) return transition;
+    shown = visible;
+    root.inert = !visible;
+    transitionController?.abort();
+    transitionController = new AbortController();
+    const animationSignal = AbortSignal.any([signal, transitionController.signal]);
+    transition = Promise.all(Object.values(bySide).flatMap(rows => rows.map(({ row }, index) => {
+      row.style.opacity = visible ? '1' : '0';
+      return animate(row, [{ opacity: visible ? 0 : 1 }, { opacity: visible ? 1 : 0 }],
+        500, animationSignal, visible ? index * 500 : 0);
+    })));
+    return transition;
+  }
+  return { update, setShown };
+}
+
 function renderSkills(battle, skills, player, foe, { signal, definitions } = {}) {
   if (!skills?.base) return;
   const strip = layer(battle, 'quest-battle-skills', 5, 'quest-battle-skills');
@@ -1554,7 +1642,7 @@ function showMoveArrows(battle, assets, result, signal) {
 
 async function renderBattleHud(battle, sourceAvatar, {
   assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-  returnToMap, initialStage,
+  returnToMap, initialStage, passiveArt,
 }) {
   const { hud } = assets;
   const standees = layer(battle, 'quest-battle-standees', 2);
@@ -1642,6 +1730,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   const actors = {
     player: { index: 0, cardId: player }, opponent: { index: 0, cardId: encounter.opponentCardIds[0] },
   };
+  const passiveBadges = renderPassiveBadges(battle, passiveArt, definitions, signal);
+  passiveBadges?.update(actors);
   const visibleRows = {};
   for (const side of ['player', 'opponent']) battle.dataset[`${side}ActiveCardId`] = String(actors[side].cardId);
   let faceScope = new AbortController();
@@ -1766,6 +1856,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const roster = visualRoster();
     skillPresentation.observe({ ...latest, roster }, latest.exchange ?? (combatView && latest.exchangeHistory?.at(-1)));
     activeFace.updateConditions(roster?.player?.cards[actors.player.index]);
+    passiveBadges?.update(actors, latest.passiveBadges);
   }
 
   function standShift(side, actor) {
@@ -1962,6 +2053,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     await Promise.all([
       activeFace.ready,
       changeView.settled(),
+      passiveBadges?.setShown(true),
       ...shifts.flatMap(({ entering }) => entering.map(image => animate(image, [{ opacity: 0 }, { opacity: 1 }], 500, signal))),
     ]);
     return !signal.aborted && isCurrent();
@@ -1971,6 +2063,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (characterPresentation?.turn === turn && characterPresentation.kind === kind) return;
     const presentation = { turn, kind, settled: false };
     characterPresentation = presentation;
+    passiveBadges?.setShown(false);
     battle.dataset.characterChangeKind = kind;
     battle.dataset.characterChangePresentation = 'changing';
     void Promise.all([presentChangedActors(), closeMoveCutIns()]).then(([settled]) => settled, () => false).then(settled => {
@@ -2033,6 +2126,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (state?.change.exchangeKey !== exchange.key) return false;
     if (state.sweepState === 'pending') {
       state.sweepState = 'sweeping';
+      passiveBadges?.setShown(false);
       battle.dataset.characterChangeKind = 'defeated';
       battle.dataset.characterChangePresentation = 'sweeping';
       void finishDefeatedSweep(state);
@@ -2266,7 +2360,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     standEffectScopes.clear();
     const pieces = [...battleChrome, hands.root];
     for (const node of pieces) node.inert = true;
-    await Promise.all(pieces.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 500 / 1.7, signal)));
+    await Promise.all([passiveBadges?.setShown(false),
+      ...pieces.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 500 / 1.7, signal))]);
     if (signal.aborted || !isCurrent()) return;
     for (const node of pieces) node.hidden = true;
     showTable('blank');
@@ -2359,6 +2454,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const presentable = change?.kind === 'defeated'
       ? defeatedChange?.change.exchangeKey === change.exchangeKey && defeatedChange?.sweepState === 'settled'
       : battle.dataset.moveResult === 'settled';
+    if (presentable && change && !change.closed) passiveBadges?.setShown(false);
     changeView.update(latest, { presentable });
     const pickingPlayer = presentable && change?.playerDone === false && (change.kind === 'movement' || change.kind === 'defeated');
     const changingPlayer = characterPresentation?.turn === visibleTurn && !characterPresentation.settled
@@ -2508,7 +2604,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   battle.dataset.intro = 'bring-on';
   const bringOn = battleChrome.map(node => animate(node,
     [{ opacity: 0 }, { opacity: 1 }], 500 / 1.7, signal));
-  await Promise.all([activeFace.ready, ...bringOn]);
+  await Promise.all([activeFace.ready, passiveBadges?.setShown(true), ...bringOn]);
   if (signal.aborted || !isCurrent()) return;
   battle.dataset.intro = 'complete';
   paint('preparing');
@@ -2562,14 +2658,18 @@ export async function mountQuestBattleEntry(view, board, {
   const openingLayers = new Map([...assets.common, ...(up?.frames ?? []), ...(down?.frames ?? []),
     ...Object.values(names ?? {})].filter(Boolean).map(item => [item.file, item]));
   const definitionsTask = loadCards(cards, { retryMissing: true, signal });
-  const [definitions, stands] = await Promise.all([definitionsTask, definitionsTask.then(definitions => battleStands(signal, definitions)),
-    prepareQuestBattleStage([...openingLayers.values()])]);
+  const [definitions, stands, passiveArt] = await Promise.all([
+    definitionsTask,
+    definitionsTask.then(definitions => battleStands(signal, definitions)),
+    definitionsTask.then(definitions => cards.some(id => definitions.get(id)?.passives?.length) ? battlePassiveBar(signal) : null),
+    prepareQuestBattleStage([...openingLayers.values()]),
+  ]);
   if (signal.aborted || view.inert || !isCurrent()) return;
   const sourceAvatar = board.querySelector('#quest-map-avatar');
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal });
   if (signal.aborted || view.inert || !isCurrent()) return;
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-    returnToMap, initialStage,
+    returnToMap, initialStage, passiveArt,
   });
 }

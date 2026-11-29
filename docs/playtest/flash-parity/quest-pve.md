@@ -334,6 +334,18 @@ Q1 以古魯瓦爾多 Lv3 #23、起始傷勢 2、對局種子 4 測試「血之�
 
 新版以相同牌組、種子和實際 Ruby 回覆跑過防禦、移動及滿血三個情況。防禦的置牌及移動的 `SC61` 均先呈現牌片入桌，接著才依 `SC77` 更新至 8/9 HP。`SC84` 播放一次 `ulse11`，牌片離桌後 OK 仍可按。滿血版本本次只有 `SC65 → SC84`，畫面維持 9/9，沒有回血粒子。三場均確認後續擲骰及 2 點傷害，防禦和移動場降至 6/9，滿血場降至 7/9。Flash 在確認防禦前會展示已鎖定的敵方攻擊牌，新版依雙方確認規則保持牌背。 [防禦確認前兩版](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/defense-heal-before-ok-original-and-native.png) · [移動階段回血](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-move/07-event-heal-before-original-sc84-and-sc55.png) · [滿血消耗封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-full/battle-numbered-wire.json)
 
+### 戰場被動狀態標籤
+
+原版以當前出戰角色的被動技能建立戰場名稱列。第一列的劍形底圖基準為左側 `(0,110)` 與右側 `(760,110)`，右側底圖水平翻轉。名稱相對舞台在 `(20,100)` 或 `(610,100)` 的 130×20 區域，下一列向下 16 px。兩側各自依 500 ms sine-out 逐列淡入，換角和結束時同時淡出。新版沿用原版 `skill_passive.swf` 的啟用、停用畫格及繁中名稱字型。 [Flash 排版與狀態](../../../app/client/src/view/scene/game/PassiveSkillScene.as#L149) · [素材索引](../../../source-login/battle-card-art/index.json)
+
+`SC115` 和 `SC116` 以陣營和技能號碼切換標籤。在原版 Ruby 資料，技能號碼可與目錄 ID 不同。滑過名稱時浮窗顯示第一個 `|` 前的效果文字，右側浮窗的右緣固定在舞台 x675。啟用時用青框白字，停用時用白框灰字。浮窗的黑底與文字一同套用 0.8 透明度。 [Flash 封包轉接](../../../app/client/src/net/server/QuestServer.as#L1799) · [Flash 浮窗](../../../app/client/src/view/scene/game/PassiveSkillScene.as#L386) · [繁中資料](../../../app/server/data/csv/ja/PassiveSkills.csv#L8)
+
+原版 Q1 隔離模型以重生艾伯李斯特 #2001 對蝙蝠實跑開場。原版先送 `SC115(true,1)` 啟用「帝國戰術」，以 `SC87` 在五張一般牌後追加 #56、#18，接著以 `SC116(true,1)` 關閉標籤，最後發事件牌並送出 Move 開放。新版狀態回放核對手牌順序、標籤回到停用以及 SC46 同一回合開放。此項為封包回放驗證。 [原版 Q1 封包](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/q1-model/stock-001-off-wire.json) · [新版狀態重跑](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/q1-model/replay.mjs)
+
+Q973 繁中 Flash 實拍「創造主」停用和啟用的兩個畫格，實際滑入 `(725,108)`、滑離、再滑入。兩次浮窗都從 y110 到 y130，右緣在 x675，檢視期間沒有新增對局指令。此處 Ruffle 回放的文字欄只顯示 25 px 寬的空框。新版浮窗以原版繁中資料和字型繪出效果，不截入後段說明。 [原版停用](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/original/03-original-creator-inactive.png) · [原版啟用](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/original/05-original-creator-battlefield-enabled.png) · [原版浮窗](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/original/06-original-creator-battlefield-hover-again.png) · [原版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/original/wire.json)
+
+新版以隔離末格和預置首領傷勢實跑 Q973 致死變身。在畫面仍保留舊立繪時，標籤保持在 #20020 且為啟用。#20011 收到第二筆 `SC115(false,7)` 後接手同一標籤位置。兩次都以實際滑鼠滑入確認青框、繁中效果與滑離收起，過程沒有新增戰鬥指令。校正後，原版和新版名稱的首列亮字皆為 y103。 [逐項截圖對照](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/creator-battlefield-original-and-native.png) · [新版第一形態](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/native/04-q973-old-vesta-battlefield-creator-tooltip.png) · [新版第二形態](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/native/10-q973-new-vesta-battlefield-creator-tooltip.png) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/native/battle-numbered-wire.json)
+
 ### 聖女玉座 Q973 的同欄變身
 
 「聖女玉座A」是地圖 36 的 9 AP 頭目任務。原版走 `1→4→7`，前兩格為地形 4204、場地 10，末格為地形 20253、場地 15。末格以同一欄的 #20020「炎之聖女」開場，原始資料為 40 HP、ATK 16、DEF 14。「創造主」在致死或第 18 回合可觸發變身，`SC112` 將當前欄位換成 #20011，HP 重設為 70。原版 `SC111` 播放「創造主」特寫，後續淡出玩家人偶並切至場地 16，沿用開場的 `bgm000.mp3`。 [Q973 任務](../../../app/server/data/csv/tcn/Quests.csv#L974) · [原版變身規則](../../../app/server/src/model/chara_card.rb#L1060) · [被動特寫與換景](../../../app/client/src/view/scene/game/PassiveSkillClip.as#L114) · [原版戰鬥選曲](../../../app/client/src/view/QuestView.as#L768)

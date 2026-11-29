@@ -165,6 +165,50 @@
 #quest-battle-skill-detail dd { margin: 0; }
 .quest-battle-skill-effect { color: #ffff00; white-space: pre-line; }
 .quest-battle-skill-effect strong { display: block; }
+.quest-battle-passive-row { position: absolute; inset: 0; pointer-events: none; }
+.quest-battle-passive-bar { position: absolute; pointer-events: none; }
+.quest-battle-passive-row[data-side="opponent"] .quest-battle-passive-bar { transform: scaleX(-1); }
+.quest-battle-passives .quest-battle-passive-name {
+  box-sizing: border-box;
+  padding: 0 2px;
+  color: white;
+  text-align: left;
+  font: 11px/20px "Unlight Card Mincho", "Noto Serif TC", serif;
+  font-kerning: normal;
+  letter-spacing: 1px;
+  text-shadow: -1px -1px 1px #000, 1px -1px 1px #000, -1px 1px 1px #000, 1px 1px 1px #000, 0 0 2px #000;
+  pointer-events: auto;
+}
+.quest-battle-passive-row[data-side="opponent"] .quest-battle-passive-name { text-align: right; }
+.quest-battle-passive-name-text { position: relative; top: -2px; pointer-events: none; }
+.quest-battle-passive-tooltip {
+  position: absolute;
+  left: 85px;
+  width: max-content;
+  box-sizing: border-box;
+  height: 20px;
+  padding-inline: 6.5px;
+  border: 1px solid #fff;
+  background: #000;
+  color: #bbb;
+  font: 12px/18px "Unlight Card Description Mincho", "Noto Serif TC", serif;
+  white-space: pre;
+  opacity: .8;
+  visibility: hidden;
+}
+.quest-battle-passive-row[data-side="opponent"] .quest-battle-passive-tooltip {
+  left: auto;
+  right: 85px;
+  padding-inline: 11.5px;
+}
+.quest-battle-passive-row[data-passive-state="on"] .quest-battle-passive-tooltip {
+  color: #fff;
+  border-color: #4ce1ff;
+}
+.quest-battle-passives:not([inert]) .quest-battle-passive-name:is(:hover, :focus-visible) + .quest-battle-passive-tooltip {
+  visibility: visible;
+}
+.quest-battle-passive-row:has(.quest-battle-passive-name:is(:hover, :focus-visible)) { z-index: 1; }
 .quest-battle-character-inspect, .quest-battle-character-review { position: absolute; }
 .quest-battle-character-inspect, .quest-battle-character-review { transform-origin: 80px 120px; }
 .quest-battle-character-inspect :is(.quest-battle-character-review, .quest-battle-character-card) { inset: 0; }

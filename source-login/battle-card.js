@@ -116,6 +116,18 @@ export async function battleCharacterReverse(signal) {
   }
 }
 
+export async function battlePassiveBar(signal) {
+  try {
+    if (signal?.aborted) return null;
+    const { passiveBar } = await loadManifest();
+    if (!passiveBar) return null;
+    await Promise.all([loadImage(passiveBar.off.file), loadImage(passiveBar.on.file)]);
+    return signal?.aborted ? null : passiveBar;
+  } catch {
+    return null;
+  }
+}
+
 /** Original guidance arrow and rotate button, positioned about the authored card centre. */
 export async function battleCardControls(signal) {
   if (signal?.aborted) return null;

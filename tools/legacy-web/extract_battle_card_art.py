@@ -59,6 +59,7 @@ DICE_RESULT = {
     "defense": ("data/image/dice_def.swf", "7c96801ff3e9a51d93bef2c7667a1f0c5440a4837a92f469ef9c6da0fea4ef20"),
 }
 DAMAGE_LABEL = ("data/image/game/text_damage.swf", "2e167ac663df760cdfd2ee7022be0e4ff6b9fbfad32e5c2b09aac0d4f711fcfa")
+PASSIVE_BAR = ("data/image/game/skill_passive.swf", "7e2d7bbbdd60aa1b5156d45eec7f11bf668805f7705951b13d659814f987a2f7")
 # ffdec.jar in the published ffdec_26.6.0.zip release.
 FFDEC_SHA256 = "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
 VALUES = {
@@ -255,6 +256,33 @@ def character_reverse(open_movie, save, assets):
     }
 
 
+def passive_bar_art(open_movie, save):
+    movie = open_movie(PASSIVE_BAR)
+    (instance,) = movie.frame(movie.movie, 1)
+    if instance.get("name") != "passive" or matrix(instance["matrix"]) != matrix(""):
+        raise ValueError("Unexpected original passive bar registration")
+    # Flex swfdump emits a class name for this placement instead of the sprite ID.
+    (classes,) = (node for node in movie.movie if kind(node) == "SymbolClass")
+    sprite_id = next(node.attrib["idref"] for node in classes if node.get("className") == instance["idref"])
+    sprite = movie.symbols[sprite_id]
+    labels = [node.attrib["label"] for node in sprite if kind(node) == "FrameLabel"]
+    frames = list(timeline(sprite))
+    if kind(sprite) != "DefineSprite" or labels != ["dis", "en"] or len(frames) != len(labels):
+        raise ValueError("Unexpected original passive bar timeline")
+
+    result = {}
+    for frame, state in enumerate(("off", "on"), 1):
+        placements = frames[frame - 1]
+        (shape,) = (movie.symbols[item["idref"]] for item in placements)
+        image = positive(render(movie, placements, (0, 0, 128, 16)))
+        x, y, right, bottom = image.getbbox()
+        file = save(f"passive-bar-{state}.png", image.crop((x, y, right, bottom)), PASSIVE_BAR,
+                    sourceInstance="passive", sourceSprite=int(sprite_id), sourceShape=int(shape.attrib["id"]),
+                    sourceFrame=frame, sourceLabel=labels[frame - 1])
+        result[state] = {"file": file, "x": x, "y": y, "width": right - x, "height": bottom - y}
+    return result
+
+
 def atlas(frames, bounds):
     _, _, w, h = bounds
     columns = 4
@@ -421,7 +449,7 @@ def dice_hit(args, movie, sprite, normal, save):
 def generate(args):
     args.output.mkdir(parents=True, exist_ok=True)
     index_path = args.output / "index.json"
-    if args.stand or args.character_reverse or args.event:
+    if args.stand or args.character_reverse or args.event or args.passive_bar:
         index = json.loads(index_path.read_text())
         if index.get("assetRevision") != REVISION:
             raise ValueError("Battle art manifest uses a different asset revision")
@@ -456,6 +484,11 @@ def generate(args):
 
     if args.character_reverse:
         index["characterReverse"] = character_reverse(open_movie, save, args.assets)
+        index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+        return
+
+    if args.passive_bar:
+        index["passiveBar"] = passive_bar_art(open_movie, save)
         index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
         return
 
@@ -553,6 +586,7 @@ def generate(args):
              "assetLicense": "CC-BY-ND-4.0", "stands": stands, "actionFrames": action_frames,
              "actionValues": values, "eventValues": events, "actionControls": controls,
              "characterReverse": character_reverse(open_movie, save, args.assets),
+             "passiveBar": passive_bar_art(open_movie, save),
              "exchange": {"diceResult": dice_result, "diceRoll": dice_roll, "damage": damage},
              "provenance": provenance}
     (args.output / "index.json").write_text(json.dumps(index, indent=2) + "\n")
@@ -569,9 +603,11 @@ if __name__ == "__main__":
                          help="refresh only this actor in an existing output (repeatable)")
     partial.add_argument("--character-reverse", action="store_true",
                          help="refresh the authored character reverse art in an existing output")
+    partial.add_argument("--passive-bar", action="store_true",
+                         help="refresh the authored battlefield passive bar in an existing output")
     partial.add_argument("--event", action="append", choices=EVENTS,
                          help="refresh only this event card face in an existing output (repeatable)")
     args = parser.parse_args()
-    if not (args.stand or args.character_reverse or args.event) and args.ffdec is None:
+    if not (args.stand or args.character_reverse or args.event or args.passive_bar) and args.ffdec is None:
         parser.error("--ffdec is required for a full export")
     generate(args)

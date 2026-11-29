@@ -379,7 +379,12 @@ def native_character_passives():
             caption = row["caption_tcn"] or row["caption"]
             # Match PassiveSkill#replaced_caption, including the spacing around a removed "+".
             caption = caption.replace("__POW__", str(int(row["pow"]))).replace("__NAME__", name.replace("+", ""))
-            definitions[passive_id] = {"id": passive_id, "name": name, "caption": caption}
+            definitions[passive_id] = {
+                "id": passive_id,
+                "passiveNo": int(row["passive_skill_no"]),
+                "name": name,
+                "caption": caption,
+            }
 
     passives = {}
     # CharaCard#passives_id preserves the inventory row order.

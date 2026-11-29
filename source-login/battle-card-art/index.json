@@ -5985,6 +5985,26 @@
       ],
       "sourceInstance": "tab_skill_b",
       "sourceButton": 41
+    },
+    "passive-bar-off.png": {
+      "source": "data/image/game/skill_passive.swf",
+      "sourceSha256": "7e2d7bbbdd60aa1b5156d45eec7f11bf668805f7705951b13d659814f987a2f7",
+      "sha256": "2de9fd4cde5cb1cbcb0521aeeb7ec9cab85df4a0b598403900fc77ceb3425b1a",
+      "sourceInstance": "passive",
+      "sourceSprite": 5,
+      "sourceShape": 2,
+      "sourceFrame": 1,
+      "sourceLabel": "dis"
+    },
+    "passive-bar-on.png": {
+      "source": "data/image/game/skill_passive.swf",
+      "sourceSha256": "7e2d7bbbdd60aa1b5156d45eec7f11bf668805f7705951b13d659814f987a2f7",
+      "sha256": "d10515a5a20a2891b32763199f61efd3952826a9757b7fdbdb09aab1538e59f8",
+      "sourceInstance": "passive",
+      "sourceSprite": 5,
+      "sourceShape": 4,
+      "sourceFrame": 2,
+      "sourceLabel": "en"
     }
   },
   "characterReverse": {
@@ -6281,6 +6301,22 @@
         256
       ],
       "holdLast": true
+    }
+  },
+  "passiveBar": {
+    "off": {
+      "file": "passive-bar-off.png",
+      "x": 2,
+      "y": 0,
+      "width": 117,
+      "height": 16
+    },
+    "on": {
+      "file": "passive-bar-on.png",
+      "x": 2,
+      "y": 0,
+      "width": 117,
+      "height": 16
     }
   }
 }

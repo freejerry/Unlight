@@ -24,8 +24,8 @@ import {
   QUEST_DAMAGE_REPLY, QUEST_HIT_POINT_REPLY, QUEST_DUEL_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_REPLY, QUEST_TURN_FINISH_REPLY,
   QUEST_CHARA_CHANGE_START_REPLY, QUEST_CHARA_CHANGE_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY,
   QUEST_CHARA_CHANGE_REQUEST, QUEST_CHARA_CHANGE_REPLY, QUEST_ROSTER_HP_REPLIES, QUEST_CHARA_REVIVE_REPLY,
-  QUEST_CHARA_TRANSFORM_REPLY,
-  QUEST_HAND_EFFECT_REPLIES, QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
+  QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES,
+  QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
   QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
   QUEST_EXP_REPLY, QUEST_LEVEL_REPLY, QUEST_GEMS_REPLY, QUEST_MAP_FLAG_REPLY, QUEST_MAP_CLEAR_COUNT_REPLY,
   QUEST_CHARACTER_AWARD_REPLY,
@@ -37,13 +37,13 @@ import {
   readQuestSearchReply, readQuestEnergyReply, readQuestErrorReply,
   readQuestNextLandReply, readQuestEncounterReply, readQuestDuelStartReply,
   readQuestProgressReply, readQuestDeckStateReply, readQuestFinishReply, readQuestTreasureReply,
-  readQuestTurnReply, readQuestRefillReply, readQuestMovePhaseReply,
+  readQuestTurnReply, readQuestRefillReply, readQuestSpecialDealReply, readQuestMovePhaseReply,
   readQuestDirectionReply, readQuestMoveCardReply, readQuestMoveResultReply, readQuestAttackPhaseReply,
   readQuestDefencePhaseReply, readQuestBattleCardReply, readQuestBattleCardsReply, readQuestBattleDiceReply,
   readQuestDuelFinishReply, readQuestCombatBoundaryReply,
   readQuestHandEffectReply, readQuestFeatReply, readQuestPointRewriteReply,
   readQuestFeatConditionReply, readQuestFeatReplacementReply,
-  readQuestCharaChangeReply, readQuestRosterHpReply, readQuestCharaTransformReply,
+  readQuestCharaChangeReply, readQuestRosterHpReply, readQuestCharaTransformReply, readQuestPassiveStateReply,
   readQuestSettlementValueReply, readQuestCharacterAwardReply, readQuestRewardReply, readQuestItemReply,
   readAvatarPartGrantReply, readAvatarPartEquipReply, readAvatarPartVanishReply,
 } from './quest-data.js';
@@ -165,6 +165,7 @@ const QUEST_PASSIVE_USED_REPLY = 111;
 const QUEST_CREATOR_PASSIVE = 7;
 const QUEST_CREATOR_CARD = 20020;
 const QUEST_FIRE_GODDESS_CARD = 20011;
+const QUEST_PASSIVE_BADGE_LIMIT = 4; // Original CharaCard#init_event passive registration limit.
 const FIRST_RECOVERY_EVENT_CARD = 943;
 const LAST_RECOVERY_EVENT_CARD = 960;
 const QUEST_HAND_ZONE = 0;
@@ -1949,6 +1950,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     player: questRoster(encounter.playerCardIds, encounter.playerDamage),
     opponent: questRoster(encounter.opponentCardIds, encounter.opponentDamage),
   };
+  const passiveBadges = { player: [], opponent: [] };
+  for (const [side, { activeIndex, cards }] of Object.entries(roster)) {
+    bindPassiveActor(side, activeIndex, cards[activeIndex].cardId);
+  }
   const changedHp = new Set();
   let transformBaseHp = null;
   const readyFeats = new Set();
@@ -2121,7 +2126,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         movePoints = null;
         moveSubmitted = false;
         moveHeals.length = 0;
-        // Original SC44 then SC45 append to the same hand, after any survivors.
+        // The original action draws precede SC45 and follow any surviving hand cards.
         hand ??= [];
         hand.push(...ready.action.cards, ...ready.event.cards.map((card) => ({ ...card, event: true })));
         void loadEventCards(ready.event.cards).catch(() => {});
@@ -2544,10 +2549,33 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function receiveChangedCharacter(reply) {
     const update = readQuestCharaChangeReply(reply);
-    if (phase !== 'character-change' || !characterChange || characterChange.closed) return;
+    if (phase !== 'character-change' || !characterChange || characterChange.closed) return false;
     const side = update.player ? 'player' : 'opponent';
     if (!roster[side].cards[update.index]) throw new SessionError('protocol');
     characterChange.applied[side] = update;
+    return bindPassiveActor(side, update.index, update.cardId);
+  }
+
+  function bindPassiveActor(side, index, cardId) {
+    if (!onStateChange || !validQuestCardId(cardId)) return false;
+    const [current] = passiveBadges[side];
+    if (current?.index === index && current.cardId === cardId) return false;
+    const incoming = { index, cardId, activeNos: new Set() };
+    // Keep the outgoing badge available until the scene finishes presenting the actor change.
+    passiveBadges[side] = current ? [incoming, current] : [incoming];
+    return true;
+  }
+
+  function receivePassiveBadge(reply) {
+    const { player, passiveNo, enabled } = readQuestPassiveStateReply(reply);
+    const side = player ? 'player' : 'opponent';
+    if (characterChange && !characterChange.applied[side] && !characterChange[player ? 'playerDone' : 'opponentDone']) return false;
+    const badge = passiveBadges[side][0];
+    if (!badge) return false;
+    if (!enabled) return badge.activeNos.delete(passiveNo);
+    if (badge.activeNos.has(passiveNo) || badge.activeNos.size >= QUEST_PASSIVE_BADGE_LIMIT) return false;
+    badge.activeNos.add(passiveNo);
+    return true;
   }
 
   function awaitingCreatorAttack() {
@@ -2581,6 +2609,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     const previousCardId = card.cardId;
     card.cardId = cardId;
+    bindPassiveActor(side, index, cardId);
     card.seedDamage = 0;
     card.hp = transformBaseHp;
     card.alive = true;
@@ -3097,12 +3126,22 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     ...QUEST_HAND_EFFECT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_CHARA_TRANSFORM_REPLY, ...QUEST_ROSTER_HP_REPLIES,
     ...(onStateChange ? [QUEST_MOVE_SUBMITTED_REPLY, QUEST_ATTACK_SUBMITTED_REPLY, QUEST_DEFENCE_SUBMITTED_REPLY,
       QUEST_POINT_UPDATE_REPLY, QUEST_POINT_REWRITE_REPLY, QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
-      QUEST_PASSIVE_USED_REPLY, ...QUEST_FEAT_REPLIES] : []),
+      QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, ...QUEST_FEAT_REPLIES] : []),
     ...(fixedTreasure || bonusGameTreasure ? [QUEST_TREASURE_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
   ];
   function receiveReply(reply) {
     if (phase === 'closed') return;
+    if (QUEST_PASSIVE_STATE_REPLIES.includes(reply.command)) {
+      if (phase !== 'uncertain' && exchange?.phase !== 'uncertain' && !duelFinish && !questFinish) {
+        let badgeChanged = false;
+        try {
+          badgeChanged = receivePassiveBadge(reply);
+        } catch { /* Passive labels are optional presentation data. */ }
+        if (badgeChanged) publishBattlePhase(true);
+      }
+      return;
+    }
     // The recovery is emitted synchronously between our accepted drop and consumption on this observer.
     // Socket keep-alives are handled independently and never enter this list of battle replies.
     if (reply.command !== QUEST_ACTIVE_HEAL_REPLY && reply.command !== QUEST_ACTION_CARD_USED_REPLY
@@ -3175,11 +3214,19 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         return;
       }
       if (reply.command === QUEST_CHARA_CHANGE_REPLY) {
-        receiveChangedCharacter(reply);
+        combatChanged = receiveChangedCharacter(reply);
         return;
       }
       if (reply.command === QUEST_CHARA_TRANSFORM_REPLY) {
         combatChanged = receiveTransformedCharacter(reply);
+        return;
+      }
+      if (reply.command === QUEST_SPECIAL_DEAL_REPLY && phase === 'preparing'
+          && QUEST_TURN_REPLIES[readyStep] === QUEST_EVENT_REFILL_REPLY) {
+        // Original additional action draws can follow SC44 before the event refill.
+        const extra = readQuestSpecialDealReply(reply);
+        readyParts.action.cards.push(...extra.cards);
+        readyParts.action.opponentDrawCount += extra.opponentDrawCount;
         return;
       }
       if (QUEST_ROSTER_HP_REPLIES.includes(reply.command)) {
@@ -3510,6 +3557,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const freezeSide = ({ activeIndex, cards }) => Object.freeze({ activeIndex,
         cards: Object.freeze(cards.map((card) => Object.freeze({ ...card }))),
       });
+      const freezeBadges = (badges) => Object.freeze(badges.map(({ index, cardId, activeNos }) => Object.freeze({
+        index, cardId, activeNos: Object.freeze([...activeNos]),
+      })));
       const freezeChoice = (choice) => choice && Object.freeze({ index: choice.index, cardId: choice.cardId });
       const freezeChangedSides = ({ player, opponent }) => ({ player: freezeChoice(player), opponent: freezeChoice(opponent) });
       const choices = characterChoices();
@@ -3537,6 +3587,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         outcome: outcomeSnapshot(),
         ...(reward ? { reward: reward.snapshot() } : {}),
         roster: Object.freeze({ player: freezeSide(roster.player), opponent: freezeSide(roster.opponent) }),
+        passiveBadges: Object.freeze({
+          player: freezeBadges(passiveBadges.player), opponent: freezeBadges(passiveBadges.opponent),
+        }),
         canRequestCharacterChange: canRequestCharacterChange(),
         characterChange: characterChange && Object.freeze({
           kind: characterChange.kind, turn: characterChange.turn,

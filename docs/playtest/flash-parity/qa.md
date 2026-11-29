@@ -184,6 +184,12 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case event-heal \
 
 繁中 Flash 測試包解到前綴為 `/tmp/unlight-original-q973-transform-projected.` 的新目錄，使用 `allow-browser` 和 `python3 -Bu run.py`。種子 3 的發牌和實際滑鼠出牌在首回合觸發變身。新版測例另外核對所載入的繁中來源雜湊及特寫第 29 幀的字幕，Flash 實拍保存為對照。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/original-flash-fixture.tar.gz) · [兩版繁中特寫](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/creator-tcn-original-and-native.png)
 
+### 重跑戰場被動狀態標籤
+
+將繁中 Flash 測試包解到前綴為 `/tmp/unlight-original-q973-transform-projected.badge-retry.` 的新目錄，建立 `allow-browser`，執行 `python3 -Bu run.py`。原版末格使用前節的隔離首格配置。測試確認首次 `SC115(false,7)`、滑入開啟、滑離收起及再次滑入，並量測實拍空框。新版同一 `q973-transform` 測例核對兩種形態的原始開啟封包、標籤及浮窗座標、完整效果文字和變身交接時的舊角色狀態。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/original-fixture.tar.gz) · [原版操作紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/original/wire.json)
+
+Q1 玩家側的啟用、額外抽牌、停用和 Move 可離線回放。將 `replay.mjs` 與 `stock-001-off-wire.json` 放在同一目錄，執行 `node replay.mjs /path/to/Unlight`。回放直接載入該版本的新版 Quest 觀察器與原版封包。 [原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/q1-model/stock-001-off-wire.json) · [回放程式](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/q1-model/replay.mjs)
+
 ### 重跑聖女玉座第 18 回合存活變身
 
 繁中 Flash 的隔離測例使用原版第 17 回合準備方式，雙方沿用原始 HP。第 18 回合實際點停留和 OK，核對 `SC48 → SC112(敵方,20011) → SC111(敵方,7) → SC115(敵方,7) → SC51(false)`，以及特寫、第二王座和防禦階段條。測試包解到前綴為 `/tmp/unlight-original-q973-transform-projected.living.` 的新目錄，建立 `allow-browser` 後執行 `python3 -Bu run.py`。 [測試包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original-fixture.tar.gz) · [實拍幀索引](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original/captured-frames.json) · [實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/original/wire.json)

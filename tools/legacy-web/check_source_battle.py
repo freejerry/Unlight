@@ -1514,6 +1514,7 @@ def check_enemy_first(page, stage, battle, directory, defense):
     done = battle.locator('button[data-combat-command="done"]')
     expect(battle).to_have_attribute('data-exchange-phase', 'defense', timeout=qa.TIMEOUT)
     expect(battle).to_have_attribute('data-exchange-index', '1')
+    expect(battle.locator('#quest-battle-passives')).to_have_count(0)
     expect_covered(opponent)
     revealed = battle.locator('#quest-battle-exchange[data-reveal-stage="final"]')
     expect(revealed).to_have_count(0)
@@ -3894,6 +3895,45 @@ def check_q817_terminal(page, stage, battle, directory, database, avatar_id, que
     return proof
 
 
+def check_creator_battlefield_badge(page, stage, battle, directory, card_id, prefix):
+    badge = battle.locator('#quest-battle-passives .quest-battle-passive-row[data-side="opponent"][data-passive-no="7"]')
+    expect(badge).to_have_count(1)
+    expect(badge).to_have_attribute('data-card-id', str(card_id))
+    expect(badge).to_have_attribute('data-roster-index', '0')
+    expect(badge).to_have_attribute('data-passive-state', 'on')
+    label = badge.locator('button.quest-battle-passive-name')
+    expect(label).to_have_text('創造主')
+    expect(label).to_have_css('text-align', 'right')
+    label_bounds = match_reserve_bounds(label, battle, [610, 100, 130, 20])
+    art = badge.locator('img.quest-battle-passive-bar[src$="/passive-bar-on.png"]')
+    expect(art).to_have_js_property('naturalWidth', 117)
+    expect(art).to_have_js_property('naturalHeight', 16)
+    expect(art).to_have_css('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
+    art_bounds = match_reserve_bounds(art, battle, [641, 110, 117, 16])
+
+    sent = sent_quest_actions(page)
+    board = battle.bounding_box()
+    hit = [board['x'] + 723, board['y'] + 109]
+    assert label.evaluate('(label, [x, y]) => label.contains(document.elementFromPoint(x, y))', hit)
+    page.mouse.move(*hit)
+    tooltip = battle.locator('#quest-battle-passives .quest-battle-passive-tooltip')
+    expect(tooltip).to_have_text('不會受到致命的傷害。不會暈眩。減輕詛咒效果')
+    expect(tooltip).to_be_visible()
+    expect(tooltip).to_have_attribute('role', 'tooltip')
+    expect(tooltip).to_have_css('opacity', '0.8')
+    expect(tooltip).to_have_css('border-top-color', 'rgb(76, 225, 255)')
+    expect(tooltip).to_have_css('color', 'rgb(255, 255, 255)')
+    box = tooltip.bounding_box()
+    assert abs(box['x'] + box['width'] - board['x'] - 675) < 1, box
+    assert abs(box['y'] - board['y'] - 110) < 1 and abs(box['height'] - 20) < 1, box
+    frame = snapshot(page, stage, directory, prefix + '-battlefield-creator-tooltip')
+    page.mouse.move(board['x'] + 590, board['y'] + 140)
+    expect(tooltip).to_be_hidden()
+    expect(badge).to_have_attribute('data-passive-state', 'on')
+    assert sent_quest_actions(page) == sent
+    return {'cardId': card_id, 'labelBounds': label_bounds, 'artBounds': art_bounds, 'hover': [723, 109], 'image': frame}
+
+
 def check_q973_transform(page, stage, battle, directory, source):
     creator_art = '/source-login/quest-feat-art/'
     manifest_reply = page.request.get(urljoin(page.url, creator_art + 'index.json'))
@@ -3938,10 +3978,13 @@ def check_q973_transform(page, stage, battle, directory, source):
     creator_passive = (7, '創造主', '不會受到致命的傷害。不會暈眩。減輕詛咒效果\n創造世界的造物主。')
     qa.music(page, 'quest-duel', track)
     audio = page.locator('#stage > audio[data-bgm-scene="quest-duel"]').element_handle()
+    initial_wire = qa.read_movement_trace(page)
+    assert [row[:-1] for row in initial_wire['battleAudit'] if row[0] == 115] == [[115, 7, 0, 7]], initial_wire['battleAudit']
+    old_badge = check_creator_battlefield_badge(page, stage, battle, directory, old_id, '04-q973-old-vesta')
     before = check_opponent_hover(page, stage, battle, directory, stats=(old_id, '炎之聖女', 40, 16, 14, 10),
                                   skills=(865, 866, 867, 543), current_hp=1, player_hp=13, restore_front=False,
                                   prefix='04-q973-old-vesta', passive=creator_passive)
-    record = {'oldCard': before, 'sourceDamageAndTransformation': lethal}
+    record = {'oldCard': before, 'oldBattlefieldBadge': old_badge, 'sourceDamageAndTransformation': lethal}
 
     def wait_gate(opcode):
         page.wait_for_function('opcode => window.qaQuestWire.battleFrameHold.frames[0]?.command === opcode',
@@ -3975,10 +4018,13 @@ def check_q973_transform(page, stage, battle, directory, source):
               const tab = board.querySelector('.quest-battle-opponent-tab[data-roster-index="0"][data-card-id="20011"]');
               const hp = board.querySelector('#quest-battle-opponent-hp[data-card-id="20020"][data-hp="0"]');
               const stand = board.querySelector('.quest-battle-stand[data-side="opponent"][data-card-id="20020"]');
+              const badge = board.querySelector('.quest-battle-passive-row[data-side="opponent"][data-passive-no="7"]');
               const currentHp = tab?.querySelector('[data-reserve-field="hp"]')?.textContent;
               return board.dataset.transformPresentation === 'changing' && currentHp === '70' && hp && stand
-                && {at: performance.now(), distance: board.dataset.distance};
+                && {at: performance.now(), distance: board.dataset.distance,
+                    battlefieldBadge: badge && [Number(badge.dataset.cardId), Number(badge.dataset.rosterIndex), badge.dataset.passiveState]};
             }""", timeout=qa.TIMEOUT).json_value()
+            assert early['battlefieldBadge'] == [old_id, 0, 'on'], early
             record['tabBeforeSC111'] = {'state': early, 'image': snapshot(page, stage, directory, '07-q973-tab-replaced-before-original-sc111')}
             page.evaluate("""() => {
               const board = document.getElementById('quest-map-battle');
@@ -4077,6 +4123,7 @@ def check_q973_transform(page, stage, battle, directory, source):
         return True
 
     play_q817_rounds(page, battle, source, submit=submit)
+    record['newBattlefieldBadge'] = check_creator_battlefield_badge(page, stage, battle, directory, new_id, '10-q973-new-vesta')
     record['newCard'] = check_opponent_hover(
         page, stage, battle, directory, stats=(new_id, '炎之聖女', 70, 16, 14, 10), skills=(544, 545, 546, 547),
         player_hp=own['hp'][0], player_max_hp=own['maxHp'], prefix='10-q973-new-vesta', passive=creator_passive,
