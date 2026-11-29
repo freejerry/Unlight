@@ -77,6 +77,7 @@ export function mountLobbyDeckGrowth(view, {
   status.hidden = true;
   let result;
   let ok;
+  let confirmation;
   let unlock;
   let increase;
   let decrease;
@@ -98,11 +99,12 @@ export function mountLobbyDeckGrowth(view, {
     growth.dataset.state = state;
     status.textContent = text;
     status.hidden = !text;
-    onBackLock(state === 'pending' || state === 'result' || state === 'closing');
+    onBackLock(['confirming', 'pending', 'result', 'closing'].includes(state));
   }
 
   function dispose() {
     scope.abort();
+    removeConfirmation();
     if (animationFrame !== undefined) win.cancelAnimationFrame(animationFrame);
     route.removeEventListener('abort', dispose);
     result?.remove();
@@ -144,7 +146,8 @@ export function mountLobbyDeckGrowth(view, {
   }
 
   function maximumQuantity() {
-    if (!(selected?.standardLevelUp || selected?.rareLevelUp) || !selected.requirements.length) return 0;
+    if (!(selected?.standardLevelUp || selected?.rareLevelUp || selected?.chaosConversion)
+        || !selected.requirements.length) return 0;
     return Math.min(exchangeLimit, ...selected.requirements.map(row => Math.floor(binderCount(row.cardId) / row.count)));
   }
 
@@ -152,7 +155,7 @@ export function mountLobbyDeckGrowth(view, {
     if (!unlock || !selected) return;
     const state = growth.dataset.state;
     const settled = state === 'result' || state === 'uncertain';
-    const awaiting = state === 'pending' || settled;
+    const awaiting = state === 'confirming' || state === 'pending' || settled;
     const maximum = awaiting ? requestedMaximum : maximumQuantity();
     if (!awaiting) amount = Math.max(1, Math.min(maximum, amount));
     quantity.textContent = String(amount);
@@ -205,7 +208,7 @@ export function mountLobbyDeckGrowth(view, {
     quantity = element(actions, 'span', 'quantity', 'lobby-deck-growth-required');
     place(quantity, 568, 560, 100, 100);
     syncControls();
-    unlock.addEventListener('click', upgrade, { signal });
+    unlock.addEventListener('click', requestUpgrade, { signal });
     increase.addEventListener('click', () => adjustQuantity(1, increase, decrease), { signal });
     decrease.addEventListener('click', () => adjustQuantity(-1, decrease, increase), { signal });
     void animate(cardDetails, 0, 1, 1000 / 1.7).then(() => {
@@ -265,7 +268,7 @@ export function mountLobbyDeckGrowth(view, {
       result.setAttribute('aria-label', '成長結果');
       result.setAttribute('aria-describedby', status.id);
       draw(result, layers.result);
-      const chainCount = selected.requirements.length;
+      const chainCount = selected.chainCount ?? selected.requirements.length;
       const chain = card(result, targetCardId, 204, 347, 1, { chains: chainCount });
       ok = createDeckGrowthButton(result, 'ok', 'OK', buttons.ok);
       result.append(status);
@@ -301,11 +304,105 @@ export function mountLobbyDeckGrowth(view, {
     }
   }
 
-  async function upgrade() {
+  function removeConfirmation() {
+    if (!confirmation) return;
+    const { dialog, controller } = confirmation;
+    confirmation = null;
+    controller.abort();
+    dialog.close();
+    dialog.remove();
+  }
+
+  function confirmConversion(target) {
+    const { name, level } = source.card;
+    const controller = new AbortController();
+    const dialog = element(view, 'dialog', 'confirm');
+    confirmation = { dialog, controller };
+    const modalSignal = controller.signal;
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.setAttribute('aria-labelledby', 'lobby-deck-growth-confirm-title');
+    dialog.setAttribute('aria-describedby', 'lobby-deck-growth-confirm-message');
+    const panel = element(dialog, 'div', 'confirm-panel', 'stage-panel');
+    element(panel, 'h2', 'confirm-title').textContent = '警告';
+    const message = element(panel, 'p', 'confirm-message');
+    message.textContent = `要將${name} R${level}換成${target.name}嗎？`;
+    const buttons = element(panel, 'form');
+    buttons.method = 'dialog';
+    buttons.lang = 'en';
+    const yes = element(buttons, 'button', 'confirm-yes');
+    yes.type = 'submit';
+    yes.value = 'yes';
+    yes.textContent = 'YES';
+    const no = element(buttons, 'button', 'confirm-no');
+    no.type = 'submit';
+    no.value = 'no';
+    no.textContent = 'NO';
+    no.autofocus = true;
+
+    function position() {
+      const stage = view.getBoundingClientRect();
+      place(dialog, stage.left, stage.top, 760, 680);
+    }
+    function fitPanel() {
+      // Keep both scale-9 edges on stage pixels when the text has a fractional width.
+      const half = Math.floor(message.getBoundingClientRect().width / 2);
+      if (!half) return;
+      panel.style.width = `${2 * half}px`;
+      panel.style.left = `${380 - half}px`;
+    }
+    function answer(confirmed) {
+      if (signal.aborted || confirmation?.dialog !== dialog) return;
+      removeConfirmation();
+      playBackClick();
+      if (confirmed) {
+        void upgrade();
+        return;
+      }
+      const focus = controls.get(selected.cardId);
+      for (const button of controls.values()) button.setAttribute('aria-pressed', 'false');
+      selected = null;
+      detailReady = false;
+      detailVersion++;
+      cardDetails.replaceChildren();
+      actions.replaceChildren();
+      unlock = increase = decrease = quantity = null;
+      setState('browse');
+      focus?.focus({ preventScroll: true });
+    }
+    buttons.addEventListener('submit', event => {
+      event.preventDefault();
+      answer(event.submitter === yes);
+    }, { signal: modalSignal });
+    dialog.addEventListener('cancel', event => event.preventDefault(), { signal: modalSignal });
+    win.addEventListener('resize', position, { signal: modalSignal });
+    win.addEventListener('scroll', position, { capture: true, signal: modalSignal });
+    position();
+    dialog.showModal();
+    const measured = new ResizeObserver(fitPanel);
+    measured.observe(message);
+    modalSignal.addEventListener('abort', () => measured.disconnect(), { once: true });
+    fitPanel();
+    no.focus({ preventScroll: true });
+  }
+
+  function requestUpgrade() {
     if (retry || growth.dataset.state !== 'browse' || unlock.hidden || unlock.disabled) return;
     syncControls();
     if (unlock.hidden || unlock.disabled) return;
     requestedMaximum = maximumQuantity();
+    if (selected.chaosConversion) {
+      const target = definitions.get(selected.cardId);
+      if (!target?.name) return;
+      cardDetails.hidden = true;
+      setState('confirming');
+      syncControls();
+      confirmConversion(target);
+      return;
+    }
+    void upgrade();
+  }
+
+  async function upgrade() {
     verifiedCount = 0;
     growth.dataset.confirmedQuantity = '0';
     setState('pending');
@@ -356,7 +453,7 @@ export function mountLobbyDeckGrowth(view, {
   }
 
   function finish(confirmed = false) {
-    if (signal.aborted || ['pending', 'closing'].includes(growth.dataset.state)
+    if (signal.aborted || ['confirming', 'pending', 'closing'].includes(growth.dataset.state)
       || (growth.dataset.state === 'result' && !confirmed)) return;
     if (confirmed) playBackClick();
     if (result) result.hidden = true;

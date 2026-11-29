@@ -830,7 +830,9 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 以全新隔離帳號在 `lobby-deck-growth-fixture.rb` 尾端加入 `rare-first`，並執行 `check_source_deck_growth_rare.py --case rare-first`。暫緩真 `SC14`，放行後逐筆核對五組共 50 張實體材料、鏈條動畫、新 R1 與原牌組。另開一個隔離帳號，種子及檢查器都改用 `rare-first-short`，核對生命碎片 9／10 時的紅色數字、沒有升級寫入及同一次登入返回。 [固定帳號](../../../tools/legacy-server/lobby-deck-growth-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_growth_rare.py)
 
-用全新隔離帳號和 `rare-chain` 種子執行 `check_source_deck_growth_rare.py --case rare-chain`。四步交替使用前階稀有卡與普通卡入口，沿用每次剛取得的稀有實體。核對兩副牌組的同卡號實體、R2 的原服複製券，以及 R5 的混沌元素材料。開啟稀有卡的混沌元素預覽時也會核對無交換寫入。 [固定帳號](../../../tools/legacy-server/lobby-deck-growth-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_growth_rare.py)
+用全新隔離帳號和 `rare-chain` 種子執行 `check_source_deck_growth_rare.py --case rare-chain`。四步交替使用前階稀有卡與普通卡入口，沿用每次剛取得的稀有實體。核對兩副牌組的同卡號實體、R2 的原服複製券，以及 R5 的混沌元素材料。只選取混沌元素分支時也會核對無交換寫入。 [固定帳號](../../../tools/legacy-server/lobby-deck-growth-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_growth_rare.py)
+
+用全新 `chaos-conversion` 種子執行同一腳本的 `--case chaos-conversion`。先開確認窗按 NO 並核對零寫入，再選數量 2 按 YES。暫緩真正的 `SC14`，驗證兩筆請求、兩張新增混沌元素、牌組內原卡保留及音效，最後嘗試材料不足的分支並返回大廳。 [兩版畫面與讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-chaos/README.md)
 
 ## 待驗收
 

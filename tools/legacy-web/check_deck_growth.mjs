@@ -588,3 +588,131 @@ test('alternate authored R5 accepts two Chaos Elements only as materials', async
   assert.deepEqual(await exchange, { ...upgrade, inventoryId: 3548, consumedInventoryIds });
   assert.deepEqual(writes, ['000f0000005a00000059']);
 });
+
+const chaosUpgrade = { sourceCardId: 6, targetCardId: 10012 };
+const chaosCommand = '000f0000271c00000006';
+const chaosRecipe = { cardId: 10012, standardLevelUp: false, rareLevelUp: false, chaosConversion: true,
+  requirements: [{ cardId: 6, count: 1 }] };
+const chaosCatalog = [
+  { id: 6, kind: 0, level: 1, rarity: 6, characterId: 1, growth: { upgrades: [chaosRecipe] } },
+  { id: 10012, kind: 5, level: 0, rarity: 10, characterId: 1003 },
+];
+const chaosDecks = [{ index: 1, status: 0, cards: [{ inventoryId: 1952, cardId: 6, position: 0 }] }];
+const chaosBinder = [...laterRareUnchanged, { inventoryId: 1953, cardId: 6 }, { inventoryId: 1954, cardId: 6 }];
+// Two authentic Evarist R1 conversions and the original empty result on shortage.
+const chaosAccepted = ['000e010000271c000007a30000000431393534', '000e010000271c000007a40000000431393533'];
+const chaosRejected = '000e000000271c0000000000000000';
+const chaosReceipts = [1954, 1953].map((id, i) => ({ ...chaosUpgrade, inventoryId: 1955 + i, consumedInventoryIds: [id] }));
+
+test('original two-copy Chaos exchange preserves the equipped rare, and each SC14 changes only one physical row', async t => {
+  const { session, writes, feed, catalogReads } = authenticatedDeck(t, { binder: chaosBinder, catalog: chaosCatalog, decks: chaosDecks });
+  const collected = [];
+  const current = session.initialData;
+  const originalItems = session.readAvatarItems();
+  const exchange = session.levelUpLobbyDeckCard({ ...chaosUpgrade, quantity: 2 }, { onReceipt: receipt => collected.push(receipt) });
+  await tick();
+  assert.deepEqual(writes, [chaosCommand, chaosCommand]);
+  assert.deepEqual(catalogReads, [[6, 10012]]);
+  feed(emptyAchievementUpdate, emptyAchievementUpdate);
+  assert.equal(current.deckCollection.binder, chaosBinder);
+  assert.deepEqual(collected, []);
+  feed(chaosAccepted[0]);
+  assert.equal(session.getLobbyDeckGrowthState(), 'pending');
+  assert.deepEqual(current.deckCollection.binder, [...laterRareUnchanged,
+    { inventoryId: 1953, cardId: 6 }, { inventoryId: 1955, cardId: 10012 }]);
+  assert.deepEqual(collected, [chaosReceipts[0]]);
+  feed(emptyAchievementUpdate, emptyAchievementUpdate, chaosAccepted[1]);
+  assert.deepEqual(await exchange, { ...chaosUpgrade, quantity: 2, rejectedQuantity: 0, receipts: chaosReceipts });
+  assert.deepEqual(collected, chaosReceipts);
+  assert.equal(session.getLobbyDeckGrowthState(), 'idle');
+  assert.deepEqual(current.deckCollection.binder, [...laterRareUnchanged,
+    { inventoryId: 1955, cardId: 10012 }, { inventoryId: 1956, cardId: 10012 }]);
+  assert.equal(current.deckChoices, chaosDecks);
+  assert.equal(current.deckChoices[0].cards[0].inventoryId, 1952);
+  assert.equal(current.avatar.gems, 1000);
+  assert.equal(current.avatar.energy, 5);
+  assert.equal(session.readAvatarItems(), originalItems);
+  await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, [chaosCommand, chaosCommand]);
+});
+
+for (const refusal of ['rejected', 'missing']) {
+  test(`Chaos batch preserves its accepted change when the final SC14 is ${refusal}`, async t => {
+    const { session, writes, feed } = authenticatedDeck(t, { binder: chaosBinder, catalog: chaosCatalog, decks: chaosDecks });
+    if (refusal === 'missing') t.mock.timers.enable({ apis: ['setTimeout'] });
+    const exchange = session.levelUpLobbyDeckCard({ ...chaosUpgrade, quantity: 2 }).catch(error => error);
+    await tick();
+    feed(chaosAccepted[0]);
+    const partial = session.initialData.deckCollection.binder;
+    if (refusal === 'missing') t.mock.timers.tick(8000);
+    else feed(chaosRejected);
+    const result = await exchange;
+    const proof = { ...chaosUpgrade, quantity: 2, rejectedQuantity: Number(refusal === 'rejected'), receipts: [chaosReceipts[0]] };
+    if (refusal === 'missing') {
+      assert.equal(result.kind, 'deck-growth-uncertain');
+      assert.deepEqual(result.batch, proof);
+      await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-uncertain' });
+    } else {
+      assert.deepEqual(result, proof);
+      assert.equal(session.getLobbyDeckGrowthState(), 'idle');
+    }
+    feed(chaosAccepted[1]);
+    assert.equal(session.initialData.deckCollection.binder, partial);
+    assert.deepEqual(writes, [chaosCommand, chaosCommand]);
+  });
+}
+
+test('Chaos conversion requires the unambiguous original route flag and exact one-card recipe', async t => {
+  const catalog = structuredClone(chaosCatalog);
+  const binder = [...unchanged, { inventoryId: 2100, cardId: 6 }, { inventoryId: 2101, cardId: 6 }];
+  const { session, writes } = authenticatedDeck(t, { binder, catalog, decks: chaosDecks });
+  for (const type of [{ kind: 8 }, { kind: 13 }, { rarity: 5 }, { rarity: '6' }]) {
+    catalog[0] = { ...chaosCatalog[0], ...type };
+    await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-unavailable' });
+  }
+
+  for (const recipe of [
+    { ...chaosRecipe, chaosConversion: false },
+    { ...chaosRecipe, rareLevelUp: true },
+    { ...chaosRecipe, standardLevelUp: true },
+    { ...chaosRecipe, rareLevelUp: 'false' },
+    { ...chaosRecipe, requirements: [{ cardId: 6, count: 2 }] },
+    { ...chaosRecipe, requirements: [{ cardId: 1, count: 1 }] },
+    { ...chaosRecipe, requirements: [...chaosRecipe.requirements, { cardId: 6, count: 1 }] },
+  ]) {
+    catalog[0] = { ...chaosCatalog[0], growth: { upgrades: [recipe] } };
+    await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-unavailable' });
+  }
+
+  catalog[0].growth.upgrades = [chaosRecipe, { ...chaosRecipe, chaosConversion: false }];
+  await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-unavailable' });
+  catalog[0] = chaosCatalog[0];
+  catalog[1] = { ...chaosCatalog[1], kind: 3 };
+  await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-unavailable' });
+  catalog[1] = { ...chaosCatalog[1], id: 10013 };
+  catalog[0] = { ...chaosCatalog[0], growth: { upgrades: [{ ...chaosRecipe, cardId: 10013 }] } };
+  await assert.rejects(session.levelUpLobbyDeckCard({ ...chaosUpgrade, targetCardId: 10013 }), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, []);
+});
+
+test('an equipped rare card cannot satisfy a Chaos conversion quantity', async t => {
+  const binder = [...unchanged, { inventoryId: 2100, cardId: 6 }];
+  const { session, writes } = authenticatedDeck(t, { binder, catalog: chaosCatalog, decks: chaosDecks });
+  await assert.rejects(session.levelUpLobbyDeckCard({ ...chaosUpgrade, quantity: 2 }), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, []);
+  assert.equal(session.getLobbyDeckGrowthState(), 'idle');
+});
+
+for (const [reason, consumed] of [['equipped', [1952]], ['other recipe', [1950]], ['excess', [2100, 2101]]]) {
+  test(`Chaos SC14 containing ${reason} material preserves the original Binder`, async t => {
+    const binder = [...unchanged, { inventoryId: 2100, cardId: 6 }, { inventoryId: 2101, cardId: 6 }];
+    const { session, writes, feed } = authenticatedDeck(t, { binder, catalog: chaosCatalog, decks: chaosDecks });
+    const uncertain = assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-uncertain' });
+    await tick();
+    feed(growthPacket(10012, 2102, consumed));
+    await uncertain;
+    assert.equal(session.initialData.deckCollection.binder, binder);
+    await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-uncertain' });
+    assert.deepEqual(writes, [chaosCommand]);
+  });
+}

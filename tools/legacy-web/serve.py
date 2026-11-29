@@ -488,9 +488,12 @@ def native_deck_growth(cards):
             if card_id in rare_sources[target_id]:
                 upgrade["rareLevelUp"] = True
             upgrades.append(upgrade)
-        if rare and CHAOS_ELEMENT_CARD_ID in cards and not any(upgrade["cardId"] == CHAOS_ELEMENT_CARD_ID for upgrade in upgrades):
+        chaos_element = cards.get(CHAOS_ELEMENT_CARD_ID)
+        if rare and chaos_element and chaos_element["kind"] == CHAOS_ELEMENT_KIND and not any(
+            upgrade["cardId"] == CHAOS_ELEMENT_CARD_ID for upgrade in upgrades
+        ):
             upgrades.append({"cardId": CHAOS_ELEMENT_CARD_ID, "requirements": [{"cardId": card_id, "count": 1}],
-                             "standardLevelUp": False, "chainCount": 0})
+                             "standardLevelUp": False, "chaosConversion": True, "chainCount": 0})
         card["growth"] = {"upgrades": upgrades}
 
 

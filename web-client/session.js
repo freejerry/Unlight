@@ -164,6 +164,8 @@ const DECK_CHARACTER_IDENTITIES = ['characterId', 'unlightCharacterId', 'parentI
 const CHARACTER_DECK_SIZE = 3;
 const DECK_NORMAL_GROWTH_COSTS = [2, 4, 6, 12]; // Source CharaCardRequirements, indexed by the previous level minus one.
 const DECK_GROWTH_BATCH_LIMIT = 10; // RequirementsView _EXCH_MAX.
+const DECK_CHAOS_ELEMENT_CARD_ID = 10012; // EX_TIPS_CARD_ID.
+const DECK_CHAOS_ELEMENT_CARD_KIND = 5; // CC_KIND_EX_TIPS.
 const DECK_R1_FRAGMENTS = new Set([10006, 10007, 10008, 10009, 10010]); // Original kind-3 Binder cards.
 const DECK_R1_FRAGMENT_COUNTS = new Set([5, 10, 15, 20, 25]);
 const DECK_R2_R3_FRAGMENTS = { ids: [10006, 10007, 10008], counts: [[10, 10, 10], [10, 5, 5]] };
@@ -171,7 +173,7 @@ const DECK_LATER_RARE_FRAGMENTS = {
   2: DECK_R2_R3_FRAGMENTS,
   3: DECK_R2_R3_FRAGMENTS,
   4: { ids: [10007, 10008, 10009], counts: [[10, 10, 20], [10, 10, 10]] },
-  5: { ids: [10012, 10009, 10010], counts: [[3, 15, 30], [2, 10, 25]] },
+  5: { ids: [DECK_CHAOS_ELEMENT_CARD_ID, 10009, 10010], counts: [[3, 15, 30], [2, 10, 25]] },
 };
 const QUEST_REGION = 0;
 const QUEST_NEW = 0;
@@ -693,14 +695,23 @@ async function readDeckGrowthRequirements(sourceCardId, targetCardId, signal) {
   const cards = await readDeckCharacterCatalog(new Set([sourceCardId, targetCardId]), signal);
   const source = cards?.get(sourceCardId);
   const target = cards?.get(targetCardId);
-  if (source?.kind !== 0 || target?.kind !== 0 || !Number.isInteger(source.level) || !Number.isInteger(target.level)
-      || !validQuestCardId(source.characterId) || source.characterId !== target.characterId) return null;
+  if (source?.kind !== 0 || !target) return null;
   const upgrades = source.growth?.upgrades;
-  const recipe = Array.isArray(upgrades) && upgrades.find(upgrade => upgrade?.cardId === target.id);
-  const rows = recipe?.requirements;
+  const matches = Array.isArray(upgrades) && upgrades.filter(upgrade => upgrade?.cardId === target.id);
+  if (matches?.length !== 1) return null;
+  const [recipe] = matches;
+  const rows = recipe.requirements;
   if (!Array.isArray(rows) || !rows[0]) return null;
   const [material, ...others] = rows;
 
+  if (recipe.chaosConversion === true) {
+    const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp].every(flag => flag === undefined || flag === false);
+    return exclusive && target.id === DECK_CHAOS_ELEMENT_CARD_ID && target.kind === DECK_CHAOS_ELEMENT_CARD_KIND
+      && Number.isInteger(source.rarity) && source.rarity > 5 && material.cardId === source.id
+      && material.count === 1 && others.length === 0 ? rows : null;
+  }
+  if (target.kind !== 0 || !Number.isInteger(source.level) || !Number.isInteger(target.level)
+      || !validQuestCardId(source.characterId) || source.characterId !== target.characterId) return null;
   if (recipe.standardLevelUp === true && recipe.rareLevelUp !== true) {
     const count = DECK_NORMAL_GROWTH_COSTS[source.level - 1];
     return count && material.cardId === source.id && material.count === count && others.length === 0

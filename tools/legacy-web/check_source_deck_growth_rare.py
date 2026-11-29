@@ -280,7 +280,6 @@ def check_rare_chain(page, args):
         if index == 0:
             click(*points[10012])
             expect(details.locator('[data-growth-material-id="6"]')).to_have_attribute("data-required-count", "1")
-            expect(unlock).to_be_hidden()
             shot("ex-preview-without-dispatch")
             assert not trace["sent"] and read() == before
         click(*points[target])
@@ -358,6 +357,189 @@ def check_rare_chain(page, args):
                                                                   encoding="utf-8")
 
 
+def check_chaos_conversion(page, args):
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    assert flags == 0 and profile[5:7] == (5, 5)
+
+    def read():
+        return snapshot(args, profile[0], player_id)
+
+    start = read()
+    (active,) = [row for row in start["cards"] if row[0] == "Deck 1"]
+    materials = [row[1] for row in start["cards"] if row[0] == "Binder" and row[2] == 6]
+    assert active[2:] == (6, 0) and len(materials) == 2 and not any(row[2] == 10012 for row in start["cards"])
+    assert start["currency"] == [(1000, 1)] and not start["slots"] and not start["payments"]
+    trace = observe_growth_wire(page)
+    observe_chain_audio(page)
+    page.add_init_script("""(() => {
+      window.qaChaosClick = { requested: 0, playing: 0 };
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (...args) {
+        const clicked = (this.currentSrc || this.src).endsWith('/ulse01.mp3');
+        if (clicked) window.qaChaosClick.requested++;
+        const playback = play.apply(this, args);
+        if (clicked) playback.then(() => window.qaChaosClick.playing++, () => {});
+        return playback;
+      };
+    })();""")
+    origin = f"http://127.0.0.1:{args.port}"
+    stage, sockets, errors = open_quest_fixture(page, origin, player_id, args.user, args.password_file.read_text().rstrip("\r\n"),
+                                               startup_records=True)
+    peers = tuple(sockets)
+    assert len(peers) == 4 and not any(peer.is_closed() for peer in peers)
+    music(page, "lobby", "ulbgm02.mp3")
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    track_library_session_key(args.database, player_id, trace)
+    frame = stage.bounding_box()
+    assert frame and (frame["width"], frame["height"]) == (780, 680)
+    growth = deck.locator("#lobby-deck-growth")
+    opener = deck.locator("#lobby-deck-growth-open")
+    target = growth.locator('button[data-growth-target-id="10012"]')
+    material = growth.locator('[data-growth-material-id="6"]')
+    unlock = growth.locator("#lobby-deck-growth-unlock")
+    quantity = growth.locator("#lobby-deck-growth-quantity")
+    increase = growth.locator("#lobby-deck-growth-increase")
+    decrease = growth.locator("#lobby-deck-growth-decrease")
+    details = growth.locator("#lobby-deck-growth-details")
+    confirm = deck.locator("#lobby-deck-growth-confirm")
+    confirm_panel = confirm.locator("#lobby-deck-growth-confirm-panel")
+    yes = confirm.locator("#lobby-deck-growth-confirm-yes")
+    no = confirm.locator("#lobby-deck-growth-confirm-no")
+    result = deck.locator("#lobby-deck-growth-result")
+    equipped = deck.locator(f'#lobby-deck-party button[data-inventory-id="{active[1]}"][data-card-id="6"]')
+
+    def click(x, y):
+        page.mouse.click(frame["x"] + x, frame["y"] + y)
+
+    def shot(label):
+        page.mouse.move(frame["x"] + 550, frame["y"] + 640)
+        capture(stage, args.screens, f"native-chaos-{label}.png", animations="allow")
+
+    def open_tree():
+        expect(equipped).to_be_visible()
+        click(214, 521)
+        expect(opener).to_be_visible(timeout=TIMEOUT)
+        click(664, 308)
+        expect(growth).to_have_attribute("data-state", "browse", timeout=TIMEOUT)
+        assert stage_box(stage, target) == [348, 158, 91.5, 128.5]
+        expect(target.locator("canvas.lobby-deck-card-face:not([hidden])")).to_be_visible(timeout=TIMEOUT)
+
+    def select_material(owned):
+        click(389, 220)
+        expect(target).to_have_attribute("aria-pressed", "true")
+        expect(material).to_have_attribute("data-owned-count", str(owned))
+        expect(material).to_have_attribute("data-required-count", "1")
+        expect(material.locator("canvas.lobby-deck-card-face:not([hidden])")).to_be_visible(timeout=TIMEOUT)
+        expect(details).to_have_css("opacity", "1", timeout=TIMEOUT)
+
+    def open_confirmation(label):
+        click(712, 584)
+        expect(growth).to_have_attribute("data-state", "confirming")
+        expect(confirm).to_be_visible()
+        expect(confirm.locator("#lobby-deck-growth-confirm-title")).to_have_text("警告")
+        expect(confirm.locator("#lobby-deck-growth-confirm-message")).to_have_text("要將艾伯李斯特 R1換成混沌元素嗎？")
+        expect(yes).to_have_text("YES")
+        expect(no).to_have_text("NO")
+        expect(details).to_be_hidden()
+        assert stage_box(stage, confirm) == [0, 0, 760, 680]
+        box = stage_box(stage, confirm_panel)
+        yes_box, no_box = stage_box(stage, yes), stage_box(stage, no)
+        assert box == [250, 280, 260, 150], box
+        assert yes_box == [315, 380, 60, 23] and no_box == [385, 380, 60, 23], (yes_box, no_box)
+        assert trace["sent"] == trace["replies"] == [] and read() == start
+        shot(label)
+        return {"panel": box, "yes": yes_box, "no": no_box}
+
+    open_tree()
+    shot("tree")
+    select_material(2)
+    expect(quantity).to_have_text("1")
+    expect(increase).to_be_visible()
+    expect(decrease).to_be_hidden()
+    geometry = open_confirmation("confirm-no")
+    no_clicks = page.evaluate("window.qaChaosClick.requested")
+    no.click()
+    expect(confirm).to_be_hidden()
+    expect(growth).to_have_attribute("data-state", "browse")
+    expect(target).to_have_attribute("aria-pressed", "false")
+    expect(target).to_be_focused()
+    expect(quantity).to_be_hidden()
+    expect(unlock).to_be_hidden()
+    assert page.evaluate("window.qaChaosClick.requested") == no_clicks + 1
+    assert page.evaluate("window.qaGrowthChain.requested") == 0
+    assert trace["sent"] == trace["replies"] == [] and read() == start
+    shot("after-no")
+
+    select_material(2)
+    expect(quantity).to_have_text("1")
+    click(648, 564)
+    expect(quantity).to_have_text("2")
+    expect(increase).to_be_hidden()
+    expect(decrease).to_be_visible()
+    shot("quantity-two")
+    assert open_confirmation("confirm-yes-two") == geometry
+    yes_clicks = page.evaluate("window.qaChaosClick.requested")
+    hold_reply(page, 15, 14, None)
+    yes.click()
+    await_held_reply(page, timeout=TIMEOUT)
+    expect(confirm).to_be_hidden()
+    expect(growth).to_have_attribute("data-state", "pending")
+    expect(result).to_be_hidden()
+    assert page.evaluate("window.qaChaosClick.requested") == yes_clicks + 1
+    assert page.evaluate("window.qaGrowthChain.requested") == 0
+    expected_commands = [packet(15, "ii", 10012, 6)] * 2
+    assert trace["sent"] == expected_commands, trace["sent"]
+    shot("holding-real-receipt")
+    deliver_reply(page)
+    expect(growth).to_have_attribute("data-state", "result", timeout=TIMEOUT)
+    assert len(trace["replies"]) == 2 and all(row["success"] and row["targetId"] == 10012 for row in trace["replies"])
+    assert [spent for row in trace["replies"] for spent in row["lostInventoryIds"]] == materials[::-1]
+    awarded = [row["resultInventoryId"] for row in trace["replies"]]
+    assert len(set(awarded)) == 2
+    expect(result).to_have_attribute("data-card-id", "10012")
+    expect(result).to_have_attribute("data-quantity", "2")
+    expect(result).to_have_attribute("data-inventory-ids", ",".join(map(str, awarded)))
+    expect(result).to_have_attribute("data-animation", "settled", timeout=TIMEOUT)
+    expect(result.locator('img[src*="/chain-"]')).to_have_count(0)
+    expect(result.locator("canvas.lobby-deck-card-face:not([hidden])")).to_be_visible(timeout=TIMEOUT)
+    page.wait_for_function("() => window.qaGrowthChain.playing === 2", timeout=TIMEOUT)
+    assert page.evaluate("window.qaGrowthChain.requested") == 2
+    shot("result")
+
+    after = read()
+    expected = {row for row in start["cards"] if row[1] not in materials} | {("Binder", physical, 10012, 0) for physical in awarded}
+    assert set(after["cards"]) == expected and active in after["cards"] and after == dict(start, cards=after["cards"])
+    click(288, 607)
+    expect(growth).to_be_hidden(timeout=TIMEOUT)
+    deck.locator("#lobby-deck-tab-other").click()
+    binder_group = deck.locator('#lobby-deck-binder button[data-card-id="10012"]')
+    expect(binder_group.locator(".lobby-deck-card-copies")).to_have_text("2/2")
+    expect(equipped).to_be_visible()
+    shot("binder-two")
+    deck.locator("#lobby-deck-tab-character").click()
+    open_tree()
+    select_material(0)
+    expect(quantity).to_be_hidden()
+    expect(unlock).to_be_hidden()
+    click(712, 584)
+    expect(confirm).to_be_hidden()
+    assert trace["sent"] == expected_commands and len(trace["replies"]) == 2 and read() == after
+    shot("no-free-material")
+    click(736, 16)
+    expect(growth).to_be_hidden(timeout=TIMEOUT)
+    close_hall(stage, "deck", deck)
+    assert read() == after and tuple(sockets) == peers and not any(peer.is_closed() for peer in peers)
+    assert not errors, errors
+    if args.screens:
+        evidence = {"stage": [780, 680], "warning": "要將艾伯李斯特 R1換成混沌元素嗎？", "confirmGeometry": geometry,
+                    "storageBefore": start, "protectedDeckCard": active, "wire": trace["sent"], "replies": trace["replies"],
+                    "storageAfter": after, "noWritesOnNoOrShortage": True, "choiceClickCount": {"no": 1, "yes": 1},
+                    "chainPlayback": page.evaluate("window.qaGrowthChain")}
+        (args.screens / "native-chaos-proof.json").write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n",
+                                                             encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -365,7 +547,9 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
-    parser.add_argument("--case", choices=("rare-first", "rare-first-short", "rare-chain"), default="rare-first")
+    cases = {"rare-first": check_rare_growth, "rare-first-short": check_rare_growth, "rare-chain": check_rare_chain,
+             "chaos-conversion": check_chaos_conversion}
+    parser.add_argument("--case", choices=tuple(cases), default="rare-first")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -375,7 +559,7 @@ def main():
         ])
         try:
             page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
-            (check_rare_chain if args.case == "rare-chain" else check_rare_growth)(page, args)
+            cases[args.case](page, args)
         finally:
             browser.close()
     print(f"Original Ruby Deck growth passed: {args.case}")
