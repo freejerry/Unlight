@@ -161,6 +161,10 @@ const QUEST_ACTIVE_HEAL_REPLY = 77;
 const QUEST_POINT_UPDATE_REPLY = 82;
 const QUEST_ACTION_CARD_USED_REPLY = 84;
 const QUEST_HAND_DISCARD_REPLY = 85;
+const QUEST_PASSIVE_USED_REPLY = 111;
+const QUEST_CREATOR_PASSIVE = 7;
+const QUEST_CREATOR_CARD = 20020;
+const QUEST_FIRE_GODDESS_CARD = 20011;
 const FIRST_RECOVERY_EVENT_CARD = 943;
 const LAST_RECOVERY_EVENT_CARD = 960;
 const QUEST_HAND_ZONE = 0;
@@ -1946,6 +1950,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     opponent: questRoster(encounter.opponentCardIds, encounter.opponentDamage),
   };
   const changedHp = new Set();
+  let transformBaseHp = null;
   const readyFeats = new Set();
   const usedFeats = [];
   const unrevealedFeats = [];
@@ -2012,6 +2017,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       startingCards.push(...roster.opponent.cards.filter(({ cardId }) => validQuestCardId(cardId)));
     }
     const ids = new Set(startingCards.map(({ cardId }) => cardId));
+    // The original stock Creator encounter is a single foe. Request its replacement in the same roster lookup.
+    if (onStateChange && ids.size < 6 && startingCards.some(({ cardId }) => cardId === QUEST_CREATOR_CARD)) {
+      ids.add(QUEST_FIRE_GODDESS_CARD);
+    }
     const signal = AbortSignal.any([catalogRequests.signal, AbortSignal.timeout(3500)]);
     const params = new URLSearchParams({ ids: [...ids].join(',') });
     const response = await fetch(`/api/quest-character-cards?${params}`, { signal });
@@ -2023,6 +2032,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (!ids.has(id) || !Number.isInteger(hp) || hp < 0 || hp > 0x7fffffff || bases.has(id)) return;
       bases.set(id, hp);
     }
+    const goddessHp = bases.get(QUEST_FIRE_GODDESS_CARD);
+    if (goddessHp > 0) transformBaseHp = goddessHp;
     for (const card of startingCards) {
       if (!bases.has(card.cardId) || changedHp.has(card)) continue;
       const hp = bases.get(card.cardId) - card.seedDamage;
@@ -2539,6 +2550,56 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     characterChange.applied[side] = update;
   }
 
+  function receiveTransformedCharacter(reply) {
+    const { player, cardId } = readQuestCharaTransformReply(reply);
+    const side = player ? 'player' : 'opponent';
+    const { activeIndex: index, cards } = roster[side];
+    const card = cards[index];
+    // The original Creator replaces its active card after applying the lethal dice damage.
+    if (phase !== 'moved' || sceneCombat?.exchange !== exchange || exchange?.phase !== 'resolving'
+        || !exchange.dice || characterChange || cardId !== QUEST_FIRE_GODDESS_CARD) {
+      throw new SessionError('protocol');
+    }
+    const health = sceneCombat.healthEvents;
+    if (card?.cardId === cardId
+        && health.some((event) => event.kind === 'transform' && event.player === player && event.index === index)) return false;
+    if (card?.cardId !== QUEST_CREATOR_CARD || health.length >= 192
+        || !exchange.damage.some((hit) => hit.player === player && hit.damage > 0 && !hit.nonHostile
+          && hit.presentationOrder > exchange.dice.presentationOrder)) throw new SessionError('protocol');
+    const previousCardId = card.cardId;
+    card.cardId = cardId;
+    card.seedDamage = 0;
+    card.hp = transformBaseHp;
+    card.alive = true;
+    changedHp.delete(card); // The original replacement starts at its own base HP.
+    delete card.featConditions;
+    delete card.featReplacements;
+    if (player) readyFeats.clear();
+    exchange.hitPoints[side] = null;
+    health.push({
+      kind: 'transform', player, index, previousCardId, cardId, value: card.hp,
+      beforeReveal: false, presentationOrder: ++presentationOrder,
+    });
+    return true;
+  }
+
+  function receiveTransformCinematic(reply) {
+    if (phase !== 'moved' || sceneCombat?.exchange !== exchange || exchange?.phase !== 'resolving') return false;
+    const sideFlag = reply.byte();
+    const passiveId = reply.int();
+    reply.done();
+    if ((sideFlag !== 0 && sideFlag !== 1) || passiveId !== QUEST_CREATOR_PASSIVE) return false;
+    const player = sideFlag === 1;
+    const health = sceneCombat.healthEvents;
+    const transform = health.findLast((event) => event.player === player
+      && (event.kind === 'transform' || event.kind === 'transform-cinematic'));
+    if (transform?.kind !== 'transform' || health.length >= 192) return false;
+    const active = roster[player ? 'player' : 'opponent'];
+    if (active.activeIndex !== transform.index || active.cards[transform.index].cardId !== transform.cardId) return false;
+    health.push({ ...transform, kind: 'transform-cinematic', passiveId, presentationOrder: ++presentationOrder });
+    return true;
+  }
+
   function completeCharacterChange() {
     if (!characterChange?.closed) return;
     const { kind, applied } = characterChange;
@@ -3018,7 +3079,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     ...QUEST_HAND_EFFECT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_CHARA_TRANSFORM_REPLY, ...QUEST_ROSTER_HP_REPLIES,
     ...(onStateChange ? [QUEST_MOVE_SUBMITTED_REPLY, QUEST_ATTACK_SUBMITTED_REPLY, QUEST_DEFENCE_SUBMITTED_REPLY,
       QUEST_POINT_UPDATE_REPLY, QUEST_POINT_REWRITE_REPLY, QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
-      ...QUEST_FEAT_REPLIES] : []),
+      QUEST_PASSIVE_USED_REPLY, ...QUEST_FEAT_REPLIES] : []),
     ...(fixedTreasure || bonusGameTreasure ? [QUEST_TREASURE_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
   ];
@@ -3026,9 +3087,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (phase === 'closed') return;
     // The recovery is emitted synchronously between our accepted drop and consumption on this observer.
     // Socket keep-alives are handled independently and never enter this list of battle replies.
-    if (reply.command !== QUEST_ACTIVE_HEAL_REPLY && reply.command !== QUEST_ACTION_CARD_USED_REPLY) recoveryDrop = undefined;
+    if (reply.command !== QUEST_ACTIVE_HEAL_REPLY && reply.command !== QUEST_ACTION_CARD_USED_REPLY
+        && reply.command !== QUEST_PASSIVE_USED_REPLY) recoveryDrop = undefined;
     let combatChanged = false;
     try {
+      if (reply.command === QUEST_PASSIVE_USED_REPLY) {
+        try { combatChanged = receiveTransformCinematic(reply); } catch { /* An optional cue carries no roster authority. */ }
+        return;
+      }
       if (reply.command === QUEST_FEAT_CONDITION_REPLY || reply.command === QUEST_FEAT_REPLACEMENT_REPLY) {
         combatChanged = receiveRosterFeat(reply);
         return;
@@ -3095,8 +3161,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         return;
       }
       if (reply.command === QUEST_CHARA_TRANSFORM_REPLY) {
-        readQuestCharaTransformReply(reply);
-        uncertain();
+        combatChanged = receiveTransformedCharacter(reply);
         return;
       }
       if (QUEST_ROSTER_HP_REPLIES.includes(reply.command)) {

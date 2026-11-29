@@ -78,6 +78,8 @@ SOURCE_DIGESTS = {
     "bg_btl11a": "94ed3904e83f1c63821174378456ee10f8ddea1566c2de1219658159d84d910f",
     "bg_btl11a_book": "1e278239f01ed3a2f8fbb4ca695552396ccb2a8ecd769031f62c2b890740c8a5",
     "bg_btl12a": "9f5f76fab4ebccdcbd49f51a31bb8ac369d064fff98f6aaab5cbd238de9aa256",
+    "bg_btl99a": "a78bded2dd2c5a2a84aef6506961c039fc1489df6291e13afb7c9934a4d2a531",
+    "bg_btl99b": "865268adb3a6df5528e2a62374cc16a9024d072f76a2531c6b621080be637158",
     "base": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
     "phase": "036bf094cb3399748e4da1a6d97ff25f44ccccdf0c6ecd7a58ee4ce856bcceda",
     "space": "8a8dcd9442e9eba116d7b2ca9a573e889975bd391107ce7e317e00063e452bf4",
@@ -118,6 +120,8 @@ SOURCE_DIGESTS = {
     "standmon043_00_f": "56c8e1db0f5aba9bea614a1272761e256776d1fb81cfc6f9eb303f2b41c423af",
     "standmon043_02_f": "bdbde398a499dccef051833c7b1e8008643d339d3ee68c62bbb1d041e7aa5214",
     "standmon044_00_f": "0b1950f6a492e39028304a1f9b9384f87f0bf2dc24bd1dd8b0827a69234f9a72",
+    "standmon099_00_f": "8bf06f272fb599b9525bf752fbc9caab1d9b3d71258ecc8fa862de9e9fc74bd8",
+    "standmon100_00_f": "6e8b36ddbd1281a1ebde8fb103c4e42d4c3bba280a00a0544d78f720c0bda4e1",
     "standmon050_00_f": "b96237eee3a6241dd31ed22b6110fec76793a03310ff82dc23495325cff18292",
     "standchara10_f": "455ec578878e539508cad752907fbfc9702abf930c4d0356c766640cd6cd2659",
     "standmon012_02_f": "de21836f609c798ec5990d44fc97277a9ba4292842d150cca9304ea083afa264",
@@ -126,7 +130,7 @@ SOURCE_DIGESTS = {
 }
 BATTLE_SOURCE_DIRS = {
     **dict.fromkeys(("bg_btl00a", "bg_btl00a_far", "bg_btl00a_book", "bg_btl02a", "bg_btl03a",
-                     "bg_btl07a", "bg_btl11a", "bg_btl11a_book", "bg_btl12a"), "bg"),
+                     "bg_btl07a", "bg_btl11a", "bg_btl11a_book", "bg_btl12a", "bg_btl99a", "bg_btl99b"), "bg"),
     **dict.fromkeys(("base", "phase", "space", "range_ch", "time_base", "life_base", "card_base", "cardempty", "ok",
                      "chat_base", "skill_base", "avatar_ch", "arrow_move", "num_btl_p", "panel_change", "think",
                      "chara_status"), "game"),
@@ -142,7 +146,7 @@ MOVE_FACE_SOURCES = {
     "1079": "standmon028_00_f", "94": "standchara10_f",
     "1109": "standmon043_00_f", "1111": "standmon043_02_f",
     "1124": "standmon050_00_f",
-    "20007": "standmon044_00_f",
+    "20007": "standmon044_00_f", "20020": "standmon099_00_f", "20011": "standmon100_00_f",
     "1033": "standmon012_02_f", "1034": "standmon011_00_f",
     "1050": "standmon017_01_f",
 }
@@ -845,10 +849,11 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     manifest = json.loads(manifest_path.read_text())
     if manifest["assetRevision"] != REVISION:
         raise ValueError("Quest art manifest uses a different asset revision")
-    # The separate stage 0 tool exports its original radial morph with FFDec.
-    castle = manifest.get("battle", {}).get("stages", {}).get("0")
+    # The separate stage 0 tool also validates the castle SWF aliases used in stage 10.
+    previous_stages = manifest.get("battle", {}).get("stages", {})
+    castle_stages = {stage: previous_stages[stage] for stage in ("0", "10") if stage in previous_stages}
     castle_art = {name: layer for name, layer in manifest["layers"].items()
-                  if castle and name.startswith("quest-battle-stage00-")}
+                  if castle_stages and name.startswith("quest-battle-stage00-")}
     if not (move_faces or battle_stages or character_change):
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
@@ -903,7 +908,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         ]
         return [dict(far_art, depth=0), *(dict(part, depth=3) for part in near_parts)]
 
-    def stage2_battle_layers():
+    @cache
+    def castle_scroll_band():
         far = movie("bg_btl00a_far")
         _, far_placements = next(timeline(far.root))
         pieces, shapes = far.primitives(far_placements)
@@ -917,10 +923,13 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         far_art = publish(far, "quest-battle-stage02-far.png", png_bytes(bitmap),
                           dict(x=0, y=0, width=760, height=350), "stage", 1,
                           shapeIds=shapes, bitmapIds=[band.bitmap_id], sourceDepth=1, scroll=motion)
+        return dict(far_art, depth=0, scroll=motion)
+
+    def stage2_battle_layers():
         road = movie("bg_btl02a")
         _, road_placements = next(timeline(road.root))
         road_art = add(road, "stage02-road", road_placements, "stage", art_set="battle", sourceDepth=3)
-        return [dict(far_art, depth=0, scroll=motion), dict(road_art, depth=0)]
+        return [castle_scroll_band(), dict(road_art, depth=0)]
 
     def stage3_battle_layers():
         lake = movie("bg_btl03a")
@@ -937,12 +946,41 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         return [dict(battle_art(stone, f"stage13-{name}", [part], sourceDepth=int(part["depth"])), depth=0)
                 for name, part in zip(("stone", "overlay"), placements, strict=True)]
 
+    def throne_battle_layers(stage, name):
+        throne = movie(name)
+        (_, placements), = timeline(throne.root)
+        pieces, shapes = authored_primitives(throne, placements)
+        evidence = {}
+        if stage == "16":
+            # PlaceObject3 puts one ColorMatrixFilter on the first bitmap sprite.
+            (filtered,) = (raw for tag, raw in tags(throne.source) if tag == 70)
+            header = bytes.fromhex("060101000300000106")
+            if len(filtered) != len(header) + 80 or not filtered.startswith(header) or placements[0].get("filters") != "6 ":
+                raise ValueError("Unexpected color matrix placement in the original second throne")
+            color_matrix = unpack_from("<20f", filtered, len(header))
+            values = " ".join(str(value / 255 if i % 5 == 4 else value) for i, value in enumerate(color_matrix))
+            first = pieces[0]
+            markup = ('<defs><filter id="throne-color" color-interpolation-filters="sRGB">'
+                      f'<feColorMatrix type="matrix" values="{values}"/></filter></defs>'
+                      f'<g filter="url(#throne-color)">{first.markup}</g>')
+            pieces[0] = Primitive(first.bounds, markup, first.bitmap_id)
+            evidence["colorMatrix"] = {"sourceDepth": 1, "values": color_matrix}
+        backdrop = add_pieces(throne, f"stage{stage}-throne", pieces, shapes, "stage", 1, "battle",
+                              crop=(0, 0, 15200, 13600), sourceDepths=[int(part["depth"]) for part in placements],
+                              **evidence)
+        # FarBG shares the castle bitmap and places it behind the throne at y=263.
+        band = castle_scroll_band()
+        return [dict(band, y=263, scroll={**band["scroll"], "direction": 1}), dict(backdrop, depth=0)]
+
     stage_extractors = {
         "2": (stage2_battle_layers, "002"),
         "3": (stage3_battle_layers, "003"),
         "7": (lambda: [dict(battle_far_jpeg(movie("bg_btl07a"), "stage07-far"), depth=0)], "007"),
         "11": (stage11_battle_layers, "000"),
         "13": (stage13_battle_layers, "000"),
+        # The throne land uses event 2, so DuelBGM falls back to its stage-0 track.
+        "15": (lambda: throne_battle_layers("15", "bg_btl99a"), "000"),
+        "16": (lambda: throne_battle_layers("16", "bg_btl99b"), "000"),
     }
 
     def stage_art(stages):
@@ -1470,9 +1508,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         detail["terrain"][str(stage)] = terrains[stem]
 
     manifest["detail"] = detail
-    stages = stage_art(stage_extractors)
-    if castle:
-        stages = {"0": castle, **stages}
+    stages = {**castle_stages, **stage_art(stage_extractors)}
     manifest["battle"] = {
         "stages": stages,
         "common": [battle_static_frame()],
@@ -1501,7 +1537,7 @@ if __name__ == "__main__":
     parser.add_argument("--swfdump", default="swfdump", help="Apache Flex SDK swfdump")
     parser.add_argument("--move-face", action="append", choices=MOVE_FACE_SOURCES,
                         help="refresh only this cut-in in an existing output (repeatable)")
-    parser.add_argument("--battle-stage", action="append", choices=("2", "3", "7", "11", "13"),
+    parser.add_argument("--battle-stage", action="append", choices=("2", "3", "7", "11", "13", "15", "16"),
                         help="refresh only this battle stage in an existing output (repeatable)")
     parser.add_argument("--character-change", action="store_true",
                         help="refresh only the source character change scene artwork")

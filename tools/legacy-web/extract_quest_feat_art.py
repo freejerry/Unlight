@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export pinned original Quest FeatImage timelines without ActionScript.
+"""Export pinned original Quest feat and passive timelines without ActionScript.
 
 python3 -B tools/legacy-web/extract_quest_feat_art.py ASSETS OUTPUT \
     --ffdec /path/to/ffdec_26.6.0/ffdec.jar
@@ -74,6 +74,15 @@ FEATS = {
         "renderLimits": {"heap_mib": 40, "rss_budget_kib": 120 * 1024},
     },
 }
+PASSIVES = {
+    "creator": {
+        "ids": [7], "name": "創造主", "file": "public/image/cutinmon099_00_psv00.swf",
+        "sha256": "c252310000f234b00f4eba4eff2046d2f84dc97709ab9475714f24ac1e23d8fc",
+        "frames": 235, "sourceSprite": 20, "childStops": {}, "depth": 26,
+        "framesPerSecond": 24 * 1.7,
+    },
+}
+CLIPS = FEATS | PASSIVES
 WIDTH, HEIGHT = 760, 680
 VISIBLE_STAGE_WIDTH = 780
 FPS = 24
@@ -103,6 +112,35 @@ def nested_tags(data):
         position += size
 
 
+def sprite_frame_references(records, clip):
+    symbol, total = clip["sourceSprite"], clip["frames"]
+    (placement,) = [payload for kind, payload in records if kind == 26]
+    if placement[:5] != pack("<BHH", 6, 1, symbol):
+        raise ValueError(f"Unexpected passive clip registration for {clip['file']}")
+    (sprite,) = [payload for kind, payload in records
+                 if kind == 39 and unpack_from("<H", payload)[0] == symbol]
+    if unpack_from("<HH", sprite) != (symbol, total):
+        raise ValueError(f"Unexpected passive clip frame count for {clip['file']}")
+    references = []
+    changed = False
+    for kind, _ in nested_tags(sprite):
+        if kind == 1:
+            references.append(len(references) + 1 if changed or not references else references[-1])
+            changed = False
+        elif kind in (26, 28):
+            changed = True
+        else:
+            raise ValueError(f"Unexpected passive display-list tag {kind} for {clip['file']}")
+    if len(references) != total:
+        raise ValueError(f"Incomplete passive clip timeline for {clip['file']}")
+    # All placed child sprites in this source are static. A held display list
+    # is therefore identical until the next PlaceObject or RemoveObject tag.
+    if any(unpack_from("<HH", payload)[1] != 1 for kind, payload in records
+           if kind == 39 and unpack_from("<H", payload)[0] != symbol):
+        raise ValueError(f"Passive clip contains an animated secondary symbol in {clip['file']}")
+    return references
+
+
 def export_movie(source, feat):
     raw = source.read_bytes()
     if sha256(raw).hexdigest() != feat["sha256"]:
@@ -110,11 +148,14 @@ def export_movie(source, feat):
     body = decompress(raw[8:]) if raw[:3] == b"CWS" else raw[8:]
     rect_end = (5 + 4 * (body[0] >> 3) + 7) // 8
     fps, total = unpack_from("<HH", body, rect_end)
-    if (fps, total) != (FPS * 256, feat["frames"]):
+    has_root_sprite = "sourceSprite" in feat
+    if (fps, total) != (FPS * 256, 1 if has_root_sprite else feat["frames"]):
         raise ValueError(f"Unexpected FeatImage frame clock in {source.name}")
-    result = bytearray(body[:rect_end + 4])
+    records = list(tags(source))
+    references = sprite_frame_references(records, feat) if has_root_sprite else range(1, feat["frames"] + 1)
+    result = bytearray(body[:rect_end + 2] + pack("<H", feat["frames"]))
     prepared = set()
-    for kind, payload in tags(source):
+    for kind, payload in records:
         # The external Loader composes transparent content. Drop publication
         # background, ABC, SymbolClass and Scene/FrameLabel scripting metadata.
         if kind in (9, 76, 82, 86):
@@ -143,8 +184,11 @@ def export_movie(source, feat):
         result.extend(tag_bytes(kind, payload))
     if prepared != feat["childStops"].keys():
         raise ValueError(f"Missing source child stop controls in {source.name}")
+    if has_root_sprite:
+        # Keep the original root placement while exposing each child frame to FFDec.
+        result.extend(FRAME * (feat["frames"] - 1))
     result.extend(END)
-    return b"FWS" + raw[3:4] + pack("<I", len(result) + 8) + result
+    return b"FWS" + raw[3:4] + pack("<I", len(result) + 8) + result, references
 
 
 def rss_kib(pid):
@@ -163,7 +207,7 @@ def available_cgroup_memory():
         return None
 
 
-def render_frames(ffdec, movie, destination, *, heap_mib=24, rss_budget_kib=RSS_BUDGET_KIB):
+def render_frames(ffdec, movie, destination, *, heap_mib=24, rss_budget_kib=RSS_BUDGET_KIB, selected=()):
     # A single interpreter worker avoids the Java JIT and GUI memory overhead.
     # Feed no ABC to FFDec. It rasterizes original SWF display-list primitives.
     command = [
@@ -171,8 +215,10 @@ def render_frames(ffdec, movie, destination, *, heap_mib=24, rss_budget_kib=RSS_
         "-XX:CompressedClassSpaceSize=6m", "-XX:ReservedCodeCacheSize=3m",
         "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC", "-Djava.awt.headless=true",
         f"-Duser.home={destination}", "-jar", str(ffdec), "-onerror", "abort",
-        "-format", "frame:png", "-export", "frame", str(destination), str(movie),
     ]
+    if selected:
+        command.extend(("-select", ",".join(map(str, selected))))
+    command.extend(("-format", "frame:png", "-export", "frame", str(destination), str(movie)))
     destination.mkdir()
     with (destination.parent / f"{movie.stem}.log").open("w+") as log:
         with Popen(command, stdout=log, stderr=log) as process:
@@ -194,12 +240,12 @@ def collect_frames(output, exports, index):
     from PIL import Image
     from extract_quest_detail_art import png_bytes
 
-    definitions, provenance = index["feats"], index["provenance"]
-    for key, frames_dir in exports.items():
-        feat = FEATS[key]
+    provenance = index["provenance"]
+    for key, (frames_dir, references) in exports.items():
+        feat = CLIPS[key]
         source_canvas = feat.get("sourceCanvas", (WIDTH, HEIGHT))
-        frames, files = [], {}
-        for number in range(1, feat["frames"] + 1):
+        frames, files = {}, {}
+        for number in dict.fromkeys(references):
             with Image.open(frames_dir / f"{number}.png") as original:
                 image = original.convert("RGBA")
             if image.size != source_canvas:
@@ -210,7 +256,7 @@ def collect_frames(output, exports, index):
                 image = image.crop((0, 0, VISIBLE_STAGE_WIDTH, HEIGHT))
             bounds = image.getbbox()
             if bounds is None:
-                frames.append(None)
+                frames[number] = None
                 continue
             left, top, _, _ = bounds
             result = image.crop(bounds)
@@ -222,13 +268,19 @@ def collect_frames(output, exports, index):
                 files[digest] = file
                 provenance[file] = {"source": feat["file"], "sourceSha256": feat["sha256"],
                                     "sourceFrame": number, "sha256": digest}
-            frames.append({"file": files[digest], "x": left, "y": top, "width": result.width, "height": result.height})
-        if frames[-1] is not None or not any(frames):
+                if "sourceSprite" in feat:
+                    provenance[file]["sourceSprite"] = feat["sourceSprite"]
+            frames[number] = {"file": files[digest], "x": left, "y": top, "width": result.width, "height": result.height}
+        timeline = [frames[number] for number in references]
+        if timeline[-1] is not None or not any(timeline):
             raise ValueError(f"Unexpected original final frame for {key}")
-        data = {"name": feat["name"], "framesPerSecond": FPS, "frames": frames, "holdLast": False,
+        data = {"name": feat["name"], "framesPerSecond": feat.get("framesPerSecond", FPS), "frames": timeline, "holdLast": False,
                 "source": feat["file"], "sourceSha256": feat["sha256"], "sourceChildStops": feat["childStops"]}
         if "sourceCanvas" in feat:
             data["sourceCanvas"] = list(source_canvas)
+        if "sourceSprite" in feat:
+            data.update(sourceSprite=feat["sourceSprite"], sourceFramesPerSecond=FPS, depth=feat["depth"])
+        definitions = index.setdefault("passives" if key in PASSIVES else "feats", {})
         definitions.update((id, data) for id in feat["ids"])
     (output / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
 
@@ -247,12 +299,15 @@ def extract(assets, output, ffdec, clip=None):
     with TemporaryDirectory(prefix="unlight-feat-render-") as directory:
         scratch = Path(directory)
         exports = {}
-        for key in (clip,) if clip else FEATS:
-            feat = FEATS[key]
+        for key in (clip,) if clip else CLIPS:
+            feat = CLIPS[key]
             movie = scratch / f"{key}.swf"
-            movie.write_bytes(export_movie(assets / feat["file"], feat))
-            exports[key] = scratch / key
-            render_frames(ffdec, movie, exports[key], **feat.get("renderLimits", {}))
+            source, references = export_movie(assets / feat["file"], feat)
+            movie.write_bytes(source)
+            selected = tuple(dict.fromkeys(references)) if "sourceSprite" in feat else ()
+            destination = scratch / key
+            exports[key] = destination, references
+            render_frames(ffdec, movie, destination, selected=selected, **feat.get("renderLimits", {}))
         output.mkdir(parents=True, exist_ok=True)
         collect_frames(output, exports, index)
 
@@ -262,7 +317,7 @@ def main():
     parser.add_argument("assets", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--ffdec", type=Path, required=True)
-    parser.add_argument("--clip", choices=FEATS, help="refresh only this cut-in in an existing output")
+    parser.add_argument("--clip", choices=CLIPS, help="refresh only this cut-in in an existing output")
     args = parser.parse_args()
     extract(args.assets, args.output, args.ffdec, args.clip)
 

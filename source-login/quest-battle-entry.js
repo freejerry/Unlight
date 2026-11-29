@@ -211,6 +211,24 @@ function drawStageLayers(battle, layers, signal) {
   animation = requestAnimationFrame(advance);
 }
 
+function mountBattleStage(battle, layers, signal, incoming = false) {
+  const lifetime = new AbortController();
+  const holder = document.createDocumentFragment();
+  drawStageLayers(holder, layers, AbortSignal.any([signal, lifetime.signal]));
+  const nodes = Array.from(holder.children);
+  if (incoming) {
+    for (const node of nodes) node.style.opacity = '0';
+    battle.prepend(holder);
+  } else battle.append(holder);
+  return {
+    nodes,
+    remove() {
+      lifetime.abort();
+      for (const node of nodes) node.remove();
+    },
+  };
+}
+
 async function animate(node, frames, duration, signal, delay = 0, easing = sineOut) {
   if (!node || reduced() || signal.aborted) return;
   const animation = node.animate(frames, { duration, delay, easing, fill: 'both' });
@@ -1441,7 +1459,7 @@ function showMoveArrows(battle, assets, result, signal) {
 
 async function renderBattleHud(battle, sourceAvatar, {
   assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-  returnToMap,
+  returnToMap, initialStage,
 }) {
   const { hud } = assets;
   const standees = layer(battle, 'quest-battle-standees', 2);
@@ -1460,7 +1478,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
   const avatar = layer(battle, 'quest-battle-avatar-layer', 11);
   if (hud.movePresentation?.avatarBase) sprite(avatar, { ...hud.movePresentation.avatarBase, depth: undefined });
-  cloneAvatar(avatar, sourceAvatar, 590, 473);
+  const avatarClip = cloneAvatar(avatar, sourceAvatar, 590, 473);
+  let battlefield = initialStage;
   const main = layer(battle, 'quest-battle-hud', 14, 'quest-battle-hud');
   const player = encounter.playerCardIds[0];
   const skills = renderSkills(battle, hud.skills, definitions.get(player), definitions.get(encounter.opponentCardIds[0]),
@@ -1515,7 +1534,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     ),
     restoreFocus: () => status.focus({ preventScroll: true }),
   });
-  const { opponentCardIds } = encounter;
+  const opponentCardIds = [...encounter.opponentCardIds];
   const knownOpponentCard = id => Number.isSafeInteger(id) && id > 0 && definitions.has(id);
   // Quest's SC37 identifies the CPU deck. Flash installs rollover for its cards on every map.
   const opponentTab = opponentCardIds.some(knownOpponentCard) ? createQuestBattleReserve(battle, {
@@ -1528,6 +1547,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const actors = {
     player: { index: 0, cardId: player }, opponent: { index: 0, cardId: encounter.opponentCardIds[0] },
   };
+  const visibleRows = {};
   for (const side of ['player', 'opponent']) battle.dataset[`${side}ActiveCardId`] = String(actors[side].cardId);
   let faceScope = new AbortController();
   let activeFace = inspectRosterCard('player', roster, definitions.get(player), player, encounter.playerDamage[0],
@@ -1579,6 +1599,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let characterPresentation;
   let defeatedChange;
   let opponentFaceDefeat;
+  let opponentTransformCard;
   let opponentInspectionEnabled = false;
   const featPlayback = createQuestFeatPlayback(battle, { signal, isCurrent, onSound: onBattleSound, wait });
   const standEffectScopes = createStandEffectScopes(standees, signal, visualRoster);
@@ -1604,10 +1625,14 @@ async function renderBattleHud(battle, sourceAvatar, {
   function visualRoster() {
     const roster = latest?.roster;
     if (!roster) return;
-    return {
-      player: { ...roster.player, activeIndex: actors.player.index },
-      opponent: { ...roster.opponent, activeIndex: actors.opponent.index },
-    };
+    return Object.fromEntries(['player', 'opponent'].map(side => {
+      const party = roster[side];
+      const actor = actors[side];
+      const { index, cardId } = actor;
+      const cards = party.cards[index]?.cardId === cardId ? party.cards
+        : party.cards.map(row => row.index === index ? visibleRows[side] ?? actor : row);
+      return [side, { ...party, cards, activeIndex: index }];
+    }));
   }
 
   function presentedOpponentHp(index, cardId) {
@@ -1620,8 +1645,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   function updateOpponentInspection() {
     if (!opponentTab) return;
     const party = visualRoster()?.opponent;
-    const active = party?.cards?.[party.activeIndex];
-    const hp = presentedOpponentHp(active?.index, active?.cardId);
+    const active = opponentTransformCard ?? party?.cards?.[party.activeIndex];
+    const hp = opponentTransformCard ? active.hp : presentedOpponentHp(active?.index, active?.cardId);
     if (!active || party.cards.length !== opponentCardIds.length || !knownOpponentCard(active.cardId)
       || active.index !== party.activeIndex || active.cardId !== opponentCardIds[active.index] || hp === undefined) {
       opponentTab.update(undefined, true, { enabled: false });
@@ -1632,10 +1657,11 @@ async function renderBattleHud(battle, sourceAvatar, {
     const faceDefeated = opponentFaceDefeat === actors.opponent;
     // A CPU deck can use the same character definition in different roster slots.
     const cards = party.cards.map((row, index) => {
-      if (row?.index !== index || row.cardId !== opponentCardIds[index] || !knownOpponentCard(row.cardId)) {
+      const card = index === active.index ? active : row;
+      if (card?.index !== index || card.cardId !== opponentCardIds[index] || !knownOpponentCard(card.cardId)) {
         return { index, cardId: 0 };
       }
-      return index === active.index ? { ...row, hp, alive: hp === null ? null : hp > 0, faceDefeated } : row;
+      return index === active.index ? { ...card, hp, alive: hp === null ? null : hp > 0, faceDefeated } : card;
     });
     opponentTab.update({ ...party, cards }, false, { enabled: opponentInspectionEnabled });
   }
@@ -1646,18 +1672,148 @@ async function renderBattleHud(battle, sourceAvatar, {
     activeFace.updateConditions(roster?.player?.cards[actors.player.index]);
   }
 
+  function standShift(side, actor) {
+    const holder = document.createDocumentFragment();
+    const distance = Number(battle.dataset.distance);
+    if (!drawStand(holder, stands, side, actor.cardId, distance, false, distanceArt)) return null;
+    const outgoing = standees.querySelectorAll(`img[data-side="${side}"][data-stand-offset-x]`);
+    return { side, actor, entering: Array.from(holder.children), outgoing };
+  }
+
+  function replaceStand({ side, outgoing, entering }) {
+    for (const image of outgoing) image.remove();
+    const before = side === 'player' ? standees.querySelector('img[data-side="opponent"]') : null;
+    for (const image of entering) standees.insertBefore(image, before);
+    standEffectScopes.sync();
+  }
+
+  function displayActor(side, actor) {
+    actors[side] = visibleRows[side] = actor;
+    battle.dataset[`${side}ActiveCardId`] = String(actor.cardId);
+    health.setActor(side, actor);
+    if (side === 'opponent') {
+      updateOpponentInspection();
+      return;
+    }
+    faceScope.abort();
+    faceScope = new AbortController();
+    const focus = activeFace.card.contains(document.activeElement);
+    activeFace.card.remove();
+    const card = definitions.get(actor.cardId);
+    const damage = card && Number.isInteger(actor.hp) ? Math.max(0, card.hp - actor.hp) : undefined;
+    activeFace = inspectRosterCard('player', roster, card, actor.cardId, damage, AbortSignal.any([signal, faceScope.signal]), actor.index);
+    if (focus) status.focus({ preventScroll: true });
+  }
+
+  function transformLive(active) {
+    return !signal.aborted && isCurrent() && combatView === active
+      && !['uncertain', 'closed'].includes(latest.phase);
+  }
+
+  async function presentTransform(event, active) {
+    const { player: own, index, previousCardId, cardId, value } = event;
+    const side = own ? 'player' : 'opponent';
+    const live = () => transformLive(active);
+    const outgoing = actors[side];
+    if (!live() || outgoing.index !== index || outgoing.cardId !== previousCardId) return;
+    const available = await loadCards([cardId], { retryMissing: true, signal });
+    if (!live()) return;
+    const definition = available.get(cardId);
+    const hp = value ?? definition?.hp;
+    const failed = () => {
+      if (!live()) return;
+      active.transformUnavailable = true;
+      battle.dataset.transformPresentation = 'unavailable';
+      status.value = '無法顯示已確認的變身角色。';
+      status.className = 'quest-battle-status';
+    };
+    if (!Number.isInteger(hp) || hp !== definition?.hp) return failed();
+    const canonical = latest.roster?.[side]?.cards[index];
+    if (canonical?.cardId !== cardId || canonical.index !== index) return;
+    const actor = { ...canonical, hp, alive: true };
+    const shift = standShift(side, actor);
+    if (!shift) return failed();
+    active.transform = event;
+    battle.dataset.transformPresentation = 'changing';
+    const standReady = Promise.all(shift.entering.map(image => image.decode())).then(() => true, () => false);
+    if (side === 'opponent') {
+      // SC112 replaces the roster card before the foe's delayed CHANGE_DONE.
+      opponentCardIds[index] = cardId;
+      opponentFaceDefeat = undefined;
+      opponentTransformCard = actor;
+      updateOpponentInspection();
+    }
+    const ready = (async () => {
+      if (!own && !reduced()) await wait(1500, signal);
+      if (!await standReady) return failed();
+      if (!live()) return;
+      opponentTransformCard = undefined;
+      displayActor(side, actor);
+      observeCurrentSkills();
+      await Promise.all(Array.from(shift.outgoing, image => animate(image, [{ opacity: 1 }, { opacity: 0 }], 500, signal)));
+      if (!live()) return;
+      replaceStand(shift);
+      await Promise.all([
+        ...(own ? [activeFace.ready] : []),
+        ...shift.entering.map(image => animate(image, [{ opacity: 0 }, { opacity: 1 }], 500, signal)),
+      ]);
+      if (!live()) return;
+      battle.dataset.transformPresentation = 'settled';
+    })();
+    return { hp, ready };
+  }
+
+  async function presentTransformCinematic(event, active) {
+    const transformation = active.transform;
+    const live = () => transformLive(active) && !active.transformUnavailable;
+    if (!live() || event.passiveId !== 7 || transformation?.cardId !== event.cardId
+      || transformation.player !== event.player || transformation.index !== event.index) return;
+    const stage = 16;
+    const layers = assets.stages?.[stage]?.layers;
+    const ready = layers?.length && prepareQuestBattleStage(layers);
+    const mounted = await featPlayback.playPassive(event);
+    if (!live()) return;
+    battle.dataset.transformCutIn = mounted ? 'shown' : 'unavailable';
+    if (!reduced()) await wait(3000, signal);
+    if (!live()) return;
+    await animate(avatarClip, [{ opacity: 1 }, { opacity: 0 }], 2000, signal, 100);
+    if (!live()) return;
+    avatarClip?.remove();
+    if (!await ready) {
+      if (live()) battle.dataset.transformStage = 'unavailable';
+      return;
+    }
+    if (!live()) return;
+    // QuestView layers the second arena behind the current stage before their delayed crossfade.
+    const next = mountBattleStage(battle, layers, signal, true);
+    battle.dataset.transformStage = 'changing';
+    const duration = 2000 / 1.7;
+    const delay = 3000;
+    await Promise.all([
+      ...battlefield.nodes.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], duration, signal, delay)),
+      ...next.nodes.map(node => animate(node, [{ opacity: 0 }, { opacity: 1 }], duration, signal, delay)),
+    ]);
+    if (!live()) {
+      next.remove();
+      return;
+    }
+    battlefield.remove();
+    for (const node of next.nodes) node.style.opacity = '';
+    battlefield = next;
+    battle.dataset.stage = String(stage);
+    battle.dataset.transformStage = 'settled';
+  }
+
   async function presentChangedActors() {
     const next = confirmedBattleActors(latest);
     if (!next) return false;
     const shifts = [];
-    const distance = Number(battle.dataset.distance);
     for (const side of ['player', 'opponent']) {
       const actor = next[side];
       if (actor.index === actors[side].index && actor.cardId === actors[side].cardId) continue;
-      const holder = document.createDocumentFragment();
-      if (!drawStand(holder, stands, side, actor.cardId, distance, false, distanceArt)) return false;
-      const outgoing = standees.querySelectorAll(`img[data-side="${side}"][data-stand-offset-x]`);
-      shifts.push({ side, actor, entering: Array.from(holder.children), outgoing });
+      const shift = standShift(side, actor);
+      if (!shift) return false;
+      shifts.push(shift);
     }
     await Promise.all(shifts.flatMap(({ entering }) => entering.map(image => image.decode())));
     if (signal.aborted || !isCurrent()) return false;
@@ -1666,28 +1822,10 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (signal.aborted || !isCurrent()) return false;
     const now = confirmedBattleActors(latest);
     if (!now || shifts.some(({ side, actor }) => now[side].index !== actor.index || now[side].cardId !== actor.cardId)) return false;
-    for (const { side, outgoing, entering } of shifts) {
-      for (const image of outgoing) image.remove();
-      const before = side === 'player' ? standees.querySelector('img[data-side="opponent"]') : null;
-      for (const image of entering) standees.insertBefore(image, before);
-      const actor = now[side];
-      actors[side] = actor;
-      battle.dataset[`${side}ActiveCardId`] = String(actor.cardId);
-      health.setActor(side, actor);
-      if (side === 'opponent') {
-        updateOpponentInspection();
-        continue;
-      }
-      faceScope.abort();
-      faceScope = new AbortController();
-      const focus = activeFace.card.contains(document.activeElement);
-      activeFace.card.remove();
-      const card = definitions.get(actor.cardId);
-      const damage = card && Number.isInteger(actor.hp) ? Math.max(0, card.hp - actor.hp) : undefined;
-      activeFace = inspectRosterCard('player', roster, card, actor.cardId, damage, AbortSignal.any([signal, faceScope.signal]), actor.index);
-      if (focus) status.focus({ preventScroll: true });
+    for (const shift of shifts) {
+      displayActor(shift.side, now[shift.side]);
+      replaceStand(shift);
     }
-    standEffectScopes.sync();
     observeCurrentSkills();
     await Promise.all([
       activeFace.ready,
@@ -1922,6 +2060,8 @@ async function renderBattleHud(battle, sourceAvatar, {
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
         playHit: playQuestHitEffect, playHeal: playQuestHealEffect, getEffectSignal: standEffectScopes.get,
         playAttackPose: playQuestAttackPose, cardPlacement: move.cardPlacement,
+        playTransform: event => presentTransform(event, active),
+        playTransformCinematic: event => presentTransformCinematic(event, active),
         onSettled() {
           if (combatView !== active) return;
           active.settled = true;
@@ -2107,6 +2247,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       const source = observedExchanges.get(active.key);
       updateCombat(source);
       if (!active.settled) return;
+      if (active.transformUnavailable) return;
       skillPresentation.release(active.key);
       if (source?.boundary === 'terminal' && outcome?.duel) {
         terminalTask = presentDuelResult();
@@ -2199,9 +2340,11 @@ async function renderBattleHud(battle, sourceAvatar, {
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next.adventure?.battle) return;
     latest = next.adventure.battle;
+    const roster = visualRoster();
     for (const side of ['player', 'opponent']) {
-      const cards = latest.roster?.[side]?.cards;
+      const cards = roster?.[side]?.cards;
       if (!cards) continue;
+      visibleRows[side] = cards[actors[side].index];
       for (const [index, view] of inspections[side]) {
         if (cards[index]?.index !== index || cards[index].cardId !== view.cardId) inspections[side].delete(index);
       }
@@ -2262,7 +2405,7 @@ export async function mountQuestBattleEntry(view, board, {
   title.tabIndex = -1;
   title.textContent = '戰鬥開場';
   battle.append(title);
-  drawStageLayers(battle, layers, signal);
+  const initialStage = mountBattleStage(battle, layers, signal);
   const moveFocus = board.contains(document.activeElement) || document.activeElement === document.body;
   view.append(battle);
   board.inert = true;
@@ -2288,6 +2431,6 @@ export async function mountQuestBattleEntry(view, board, {
   if (signal.aborted || view.inert || !isCurrent()) return;
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-    returnToMap,
+    returnToMap, initialStage,
   });
 }

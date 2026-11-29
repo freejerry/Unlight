@@ -38,7 +38,7 @@ function presentation(exchange, distance) {
 export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
-  playHit, playHeal, getEffectSignal, playAttackPose, cardPlacement, onSettled,
+  playHit, playHeal, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -59,6 +59,7 @@ export function createQuestBattleExchange(battle, {
   let earlyHp = [];
   let interrupted = false;
   let presentationTail = Promise.resolve();
+  let transformedActor;
   let pointsKey;
   let resultFinished;
   let visible = true;
@@ -300,35 +301,44 @@ export function createQuestBattleExchange(battle, {
     const events = exchange.healthEvents;
     for (; healthEventCount < events.length; healthEventCount += 1) {
       const event = events[healthEventCount];
-      const { kind, player, value, recoveryCardId } = event;
-      const side = player ? 'player' : 'opponent';
-      if (kind === 'absolute') {
-        if (health[side] === value) continue;
-        health[side] = value;
-      } else {
-        addHealthReceipt(exchange, event);
-        if (Number.isInteger(health[side])) {
-          health[side] = kind === 'heal' ? health[side] + value : Math.max(0, health[side] - value);
-        }
-      }
-      const effectSignal = kind !== 'absolute' && value > 0 ? getEffectSignal(side) : null;
-      const placement = recoveryCardId && cardPlacement(recoveryCardId);
-      updates.push({ event, effectSignal, placement, side, hp: { ...health }, index: healthEventCount });
+      if (event.kind === 'damage' || event.kind === 'heal') addHealthReceipt(exchange, event);
+      const placement = event.recoveryCardId && cardPlacement(event.recoveryCardId);
+      updates.push({ event, placement, index: healthEventCount });
     }
     return updates;
   }
 
-  async function showHp({ event, hp, side, effectSignal, placement }, distance) {
+  async function showHp({ event, placement }, distance) {
     if (placement) await placement;
     if (!live() || interrupted) return;
     const { kind, player, value, nonHostile } = event;
+    const side = player ? 'player' : 'opponent';
+    if (kind === 'transform-cinematic') return playTransformCinematic(event);
+    await transformedActor;
+    if (!live() || interrupted) return;
+    if (kind === 'transform') {
+      const transform = await playTransform(event);
+      if (transform) {
+        health[side] = transform.hp;
+        transformedActor = transform.ready;
+      }
+      return;
+    }
+    if (kind === 'absolute') {
+      if (health[side] === value) return;
+      health[side] = value;
+    } else if (Number.isInteger(health[side])) {
+      health[side] = kind === 'heal' ? health[side] + value : Math.max(0, health[side] - value);
+    }
+    // Resolve the stand after any preceding same-slot replacement in this exchange.
+    const effectSignal = kind !== 'absolute' && value > 0 ? getEffectSignal(side) : null;
     const hit = kind === 'damage' && value > 0;
     if (hit) {
       void Promise.resolve().then(() => showDamage({ player, damage: value, nonHostile }, distance, effectSignal)).catch(() => {});
     } else if (kind === 'heal' && playHeal && effectSignal) {
       void playHeal({ side, amount: value, battle, signal: effectSignal }).catch(() => false);
     }
-    await updateHp(hp);
+    await updateHp({ ...health });
     if (hit) await wait(1000, signal);
   }
 
@@ -360,6 +370,7 @@ export function createQuestBattleExchange(battle, {
         const wasBuffered = index < earlyHp.length || (hp.event.kind === 'heal' && hp.event.beforeReveal);
         const afterTable = wasBuffered ? undefined : tableCloseTask;
         steps.push({
+          // A pre-reveal damage receipt receives its ordinal in the finalized SC55 ledger.
           order: exchange.healthEvents[hp.index]?.presentationOrder,
           async play() {
             await afterTable;
@@ -389,6 +400,7 @@ export function createQuestBattleExchange(battle, {
       table = tableCloseTask;
       exit = cutInExit;
       await Promise.all([queued, table, exit]);
+      await transformedActor;
     } while (live() && (queued !== presentationTail || table !== tableCloseTask || exit !== cutInExit));
     if (!live()) return false;
     root.dataset.presentation = 'settled';

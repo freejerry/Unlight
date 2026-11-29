@@ -37,11 +37,14 @@ STANDS = {
     "1111": ("public/image/standchara/standmon043_02.swf", "1a345b931dcfb040d69e93ac34c0623120c1eba7135b34c15a13a970799efd71"),
     "1124": ("public/image/standchara/standmon050_00.swf", "6b15f9f4743aa1011bc71fc4b27bf0b761fc19de1c4ead33253ee94cf848f02c"),
     "20007": ("public/image/standchara/standmon044_00.swf", "a94e404e2686493fdd91126837d02beca17a15877ffe6b19bebc35b49b7324e6"),
+    "20020": ("public/image/standchara/standmon099_00.swf", "b49cf48eb978441dfdabcdbc6b88481f481943de59411091c7dec7d47d45bd83"),
+    "20011": ("public/image/standchara/standmon100_00.swf", "704df85c855e593d199baf703477f7d49cb355774677dbb3b3787934213a5d3e"),
     "94": ("public/image/standchara/standchara10.swf", "78f0cdbec2ed5a1bd1d40222daced9a471503458ff8711a9eca11dbf24316496"),
     "1033": ("public/image/standchara/standmon012_02.swf", "63c711be1ef980383a840ab2ab6b4722ef22430dd435a9c11e9b1eac7b6a6331"),
     "1034": ("public/image/standchara/standmon011_00.swf", "e7461ee4e85f105e0dd55b40a27fc9ed123fcbaa195a907c1513070bc03c49e5"),
     "1050": ("public/image/standchara/standmon017_01.swf", "1c45b58505ec493aa092c29c84861d1104d14751da09f5e822a4d7ec4ba9b2c8"),
 }
+SHADOWLESS_STANDS = {"20020", "20011"}  # Both original shadow shapes are wholly transparent.
 FRAME = ("data/image/game/acframe.swf", "180d95f8ef1455a59c284dbe4a125ab4c1a2ad9e1eeb4e65e0a863d979663bd9")
 CONTROLS = ("data/image/cardaction.swf", "6a4fe69814a98332b45cb3860f288027483b269ca69922ab575022e311a4e220")
 DICE_MODEL = ("public/image/dice.dae", "c2d6b5e9544be41661d677fc189584d4f65aba1be1bf6618c49ed2d43fb71240")
@@ -417,6 +420,10 @@ def generate(args):
             # StandCharaImage sets the stand/shadow positions and scale at runtime.
             symbol = root[name]["idref"]
             layer = movie.frame(movie.symbols[symbol], 1)
+            if name == "shadow" and id in SHADOWLESS_STANDS:
+                if render(movie, layer, (-640, -700, 1280, 900)).getchannel("A").getbbox():
+                    raise ValueError(f"Unexpected visible shadow in actor {id}")
+                continue
             layers[name] = save_actor(id, name, movie, pin, layer,
                                       sourceInstance=name, sourceFrame=1)
         symbol = root["up"]["idref"]

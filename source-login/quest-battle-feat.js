@@ -17,9 +17,10 @@ function loadCatalog() {
   return catalog;
 }
 
-function loadClip(id) {
-  if (!loaded.has(id)) loaded.set(id, loadCatalog().then(async source => {
-    const clip = source.feats?.[id];
+function loadClip(id, kind) {
+  const key = `${kind}:${id}`;
+  if (!loaded.has(key)) loaded.set(key, loadCatalog().then(async source => {
+    const clip = source[kind]?.[id];
     if (!clip?.frames?.some(Boolean) || !(clip.framesPerSecond > 0)) return null;
     const files = [...new Set(clip.frames.filter(Boolean).map(frame => frame.file))];
     const drawings = await Promise.all(files.map(async file => {
@@ -35,10 +36,10 @@ function loadClip(id) {
     }));
     return { ...clip, mirror: source.otherMirrorX ?? 760, images: new Map(drawings) };
   }).catch(() => {
-    loaded.delete(id);
+    loaded.delete(key);
     return null;
   }));
-  return loaded.get(id);
+  return loaded.get(key);
 }
 
 /** Play only scene-confirmed feat receipts. The queue waits for insertion, as FeatScene does. */
@@ -53,10 +54,10 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
     active.clear();
   }, { once: true });
 
-  function prepare(id) {
+  function prepare(id, kind) {
     let stopWaiting;
     return Promise.race([
-      loadClip(id),
+      loadClip(id, kind),
       new Promise(resolve => {
         const finish = () => resolve(null);
         const timer = setTimeout(finish, 5000);
@@ -69,20 +70,22 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
     ]).finally(stopWaiting);
   }
 
-  function mount(event, clip) {
+  function mount(event, clip, kind = 'feats') {
     if (!clip || !live()) return;
+    const passive = kind === 'passives';
+    const key = `${kind}:${event.featId}`;
     const node = document.createElement('div');
     node.className = 'quest-battle-layer quest-battle-feat';
-    node.style.zIndex = '33';
-    node.dataset.activatedSkillId = String(event.featId);
+    node.style.zIndex = passive ? '26' : '33';
+    node.dataset[passive ? 'activatedPassiveId' : 'activatedSkillId'] = String(event.featId);
     node.dataset.featSequence = String(event.sequence);
     node.dataset.side = event.player ? 'player' : 'opponent';
     node.setAttribute('aria-hidden', 'true');
     const picture = new Image();
     picture.alt = '';
     node.append(picture);
-    active.get(event.featId)?.remove();
-    active.set(event.featId, node);
+    active.get(key)?.remove();
+    active.set(key, node);
     battle.append(node);
     const setFrame = frame => {
       picture.hidden = !frame;
@@ -106,13 +109,13 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
       }
       const startedAt = performance.now();
       for (let index = 0; index < frames.length; index += 1) {
-        if (!live() || active.get(event.featId) !== node) return;
+        if (!live() || active.get(key) !== node) return;
         setFrame(frames[index]);
         await wait(frameMs * (index + 1) - (performance.now() - startedAt), signal);
       }
     };
     void play().finally(() => {
-      if (active.get(event.featId) === node) active.delete(event.featId);
+      if (active.get(key) === node) active.delete(key);
       node.remove();
     });
     onSound?.('feat');
@@ -123,7 +126,7 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
     for (const { featId, sequence } of events ?? []) {
       if (sequence <= preloadedThrough) continue;
       preloadedThrough = sequence;
-      void loadClip(featId);
+      void loadClip(featId, 'feats');
     }
   }
 
@@ -133,11 +136,17 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
       .sort((left, right) => left.sequence - right.sequence);
     for (const event of pending) {
       if (observed.has(event.sequence)) continue;
-      const prepared = prepare(event.featId);
+      const prepared = prepare(event.featId, 'feats');
       insertion = insertion.then(async () => mount(event, await prepared)).catch(() => undefined);
       observed.set(event.sequence, insertion);
     }
     return Promise.all(pending.map(event => observed.get(event.sequence)));
   }
-  return { preload, play };
+  async function playPassive(event) {
+    const clip = await prepare(event.passiveId, 'passives');
+    if (!clip || !live()) return false;
+    mount({ featId: event.passiveId, sequence: event.presentationOrder, player: event.player }, clip, 'passives');
+    return true;
+  }
+  return { preload, play, playPassive };
 }

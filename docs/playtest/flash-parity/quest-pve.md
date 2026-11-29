@@ -326,6 +326,16 @@ Q1 以古魯瓦爾多 Lv3 #23、起始傷勢 2、對局種子 4 測試「血之�
 
 新版以相同牌組、種子和實際 Ruby 回覆跑過防禦、移動及滿血三個情況。防禦的置牌及移動的 `SC61` 均先呈現牌片入桌，接著才依 `SC77` 更新至 8/9 HP。`SC84` 播放一次 `ulse11`，牌片離桌後 OK 仍可按。滿血版本本次只有 `SC65 → SC84`，畫面維持 9/9，沒有回血粒子。三場均確認後續擲骰及 2 點傷害，防禦和移動場降至 6/9，滿血場降至 7/9。Flash 在確認防禦前會展示已鎖定的敵方攻擊牌，新版依雙方確認規則保持牌背。 [防禦確認前兩版](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/defense-heal-before-ok-original-and-native.png) · [移動階段回血](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-move/07-event-heal-before-original-sc84-and-sc55.png) · [滿血消耗封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-full/battle-numbered-wire.json)
 
+### 聖女玉座 Q973 的同欄變身
+
+「聖女玉座A」是地圖 36 的 9 AP 頭目任務。原版走 `1→4→7`，前兩格為地形 4204、場地 10，末格為地形 20253、場地 15。末格以同一欄的 #20020「炎之聖女」開場，原始資料為 40 HP、ATK 16、DEF 14。「創造主」在致死或第 18 回合可觸發變身，`SC112` 將當前欄位換成 #20011，HP 重設為 70。原版 `SC111` 播放「創造主」特寫，後續淡出玩家人偶並切至場地 16，沿用開場的 `bgm000.mp3`。 [Q973 任務](../../../app/server/data/csv/tcn/Quests.csv#L974) · [原版變身規則](../../../app/server/src/model/chara_card.rb#L1060) · [被動特寫與換景](../../../app/client/src/view/scene/game/PassiveSkillClip.as#L114) · [原版戰鬥選曲](../../../app/client/src/view/QuestView.as#L768)
+
+原版 Ruby 隔離測例以合法 Deck 1 `[30,10,40]`、原始 Q973 地圖與既有進度遮罩 18 進末格。無預傷基準為 #20020 的 40/40 HP。致死測例從 1/40 HP 起始，用原版出牌與骰點在第 2 回合收到 `SC56 → SC73(敵方,1) → SC112(敵方,20011) → SC111(敵方,7)`，欄位仍為 0 且血量為 70/70。第 3 回合收到真正的 `SC46`，沒有強制換角。 [無預傷開場封包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/canonical-stock-opening.json) · [致死與變身封包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/wounded-0.json)
+
+兩版的畫面測例將同一個原版末格配置為隔離測例首格。正式地圖與隔離首格的原版 Ruby 指令及回覆只在進場的格位欄位有差異。兩版實際展開及翻轉第一形態。Flash 在預傷測例顯示 40/40，新版依 Ruby 的傷勢欄顯示 1/40。 [格位與封包比對](qa.md#重跑聖女玉座的致死變身) · [第一形態對照](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/first-form-original-and-native.png)
+
+新版實跑先將 #20020 扣至 0/40，再於 `SC112` 更新左上同一欄的卡面。實際收到 `SC111` 後播放原版「創造主」特寫，淡出玩家人偶並完成場地 16 換景。`bgm000.mp3` 以同一播放中的音訊元素延續。第 3 回合先發牌，再開放 Move，左上可檢視 #20011 的正反面及新技能。封包中的回合切換先到，畫面仍等換景完成才接受操作。 [舊形態扣至 0 HP](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/native/06-q973-old-vesta-zero-before-original-sc112.png) · [創造主特寫](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/native/08-q973-creator-passive-seven.png) · [第二王座與新卡面](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/native/10-q973-new-vesta-raised-front.png) · [新版實戰封包與時序](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/native/battle-numbered-wire.json)
+
 ### 首回合第一組攻防
 
 | 階段 | 原版規格 |

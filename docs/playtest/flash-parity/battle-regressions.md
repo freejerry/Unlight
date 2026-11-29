@@ -34,6 +34,7 @@
 | 原地回血 | `SC77` 以原版粒子和血條呈現回血。場上數字更新後才接移動結果。粒子依回血量錯開並跟隨立繪的位置。 [原地回血驗收](quest-pve.md#原地回血與粒子) |
 | 攻防技能回血 | `SC77` 依 `SC110` 技能和 `SC56` 擲骰的原始收件順序呈現。若擲骰先到，回血等待比較退場。粒子不延遲後續攻防操作。 [血之恩賜驗收](quest-pve.md#攻防技能回血) |
 | 事件卡回血 | #943 可在確認前消耗。`SC61/65` 放置後由 `SC77` 回復 1 HP，`SC84` 播放使用音效並將卡掃離桌面。滿血仍消耗卡牌。 [回血事件卡驗收](quest-pve.md#回血事件卡) |
+| 同欄變身 | Q973 的原版骰點傷害可觸發 `SC112`。`SC73` 先扣至 0，接著 #20020 在同欄換成 #20011 並重設 70 HP。`SC111` 另啟動特寫及換景，頭像和背景的淡出依原版序列呈現。 [Q973 原版規格與封包](quest-pve.md#聖女玉座-q973-的同欄變身) |
 | 攻防點數覆寫 | `SC83` 帶指定陣營與帶符號的絕對點數。舊版放進畫面命令佇列，更新數字，保留 `SC82` 的有效牌標記。`SC54` 後繼續顯示伺服器點數，清桌完以 200 ms sine-out 收起點數，然後擲骰。攻防抗衡的技能特寫另由 `SC110` 確認。 [點數回覆](../../../app/client/src/net/server/QuestServer.as#L1540) · [攻防抗衡](../../../app/server/src/model/chara_card.rb#L5709) · [收起戰鬥桌](../../../app/client/src/view/scene/game/DropTable.as#L1252) |
 | 裝備改條件 | `SC120` 在首回合前可送出指定陣營、角色欄與技能欄的新條件。卡背使用已格式化字串，切換出牌圖示與技能名青色，沿用原版階段和距離標記。舊版在技能列重建後才會更新滑入提示所使用的內容。原版 Ruby 另外透過 `SC107` 與 `SC110` 確認可用和發動。 [原版卡背](../../../app/client/src/view/scene/game/DuelCharaCards.as#L382) · [原版條件規則](../../../app/server/src/model/chara_card.rb#L25933) |
 | 對局中交換技能 | `SC109` 各自指定陣營、角色欄、技能欄、技能 ID 和規則編號。主戰技能列更新名稱、類型和下次滑入的內容，候補保留替換直到上場。卡背沿用角色基礎技能。替換本身無特寫，技能實際發動時才由 `SC110` 播放。還原由 Ruby 再送 `SC109`，在下一回合前生效。 [原版技能列](../../../app/client/src/view/scene/game/FeatInfo.as#L715) · [格雷高爾規則](../../../app/server/src/model/chara_card.rb#L21773) |
@@ -44,6 +45,8 @@
 | 終局清手牌 | 敵方手牌先短暫停留，之後依序處理我方剩餘手牌，再進結算。 [終局](../../../app/client/src/view/scene/game/DuelTable.as#L764) · [我方手牌](../../../app/client/src/view/scene/game/PlayerHand.as#L300) |
 
 ## 新版實戰證據
+
+- Q973 以原版 Ruby 測試末格致死變身。真實骰後傷害將 #20020 扣至 0，`SC112` 將左上同欄改為 #20011。隨後實跑 `SC111` 特寫、頭像淡出、王座 16 和持續播放的音軌，同一連線進入第 3 回合 Move 並可檢視新卡的正反面。 [分項畫面與證據](quest-pve.md#聖女玉座-q973-的同欄變身)
 
 - Q4 實跑首組防禦。角色目錄第一次回 HTTP 503，重試取得實際 200 後，左上 #1001 可展開、翻面、收回和重開。兩張敵方行動牌仍維持匿名。3D 骰子飛過左下角色卡時，合成截圖的重疊像素抽查 63/64 點符合骰面，落定時為 64/64；同一場完成勝利、結算和返回大廳。 [左上卡牌](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/07-q4-opponent-during-defense-raised-front.png) · [骰子飛行中](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/09-dice-moving-over-player-card.png) · [完整回歸紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-battle-layer-hover-latest/q4-native/battle-numbered-wire.json)
 
@@ -98,7 +101,7 @@
 
 ## 待覆蓋的分支
 
-- 角色在戰鬥中因 `SC112` 變成另一張卡時，原版更新對應卡籤與卡面。新版尚未接入這個變身回覆。 [原版回覆](../../../app/client/src/net/server/QuestServer.as#L1768) · [原版敵方卡面更新](../../../app/client/src/view/scene/game/DuelCharaCards.as#L906)
+- 第 18 回合與擲骰以外的變身時點、`SC115` 被動狀態標籤，以及 Q973 正式三格完整流程仍待覆蓋。 [創造主的觸發條件](../../../app/server/src/model/chara_card.rb#L1060) · [原版被動狀態標籤](../../../app/client/src/view/scene/game/PassiveSkillScene.as#L270)
 
 - `SC109` 已覆蓋 Q82 的雙卡主動換角及回場後保留借技。仍待借技期間死亡換角、真人兩方換角、實際使用借來的技能及原版 Flash 的第三回合還原畫面。 [原版技能替換](../../../app/client/src/model/Duel.as#L675) · [格雷高爾規則](../../../app/server/src/model/chara_card.rb#L21773)
 - `SC120` 已接進玩家先鋒卡背。敵方卡背與多人換角後的完整呈現、以及「茨林」對有攻擊力的敵人反傷仍待實戰覆蓋。 [原版反傷規則](../../../app/server/src/model/chara_card.rb#L4536) · [原版卡背更新](../../../app/client/src/view/scene/game/DuelCharaCards.as#L382)

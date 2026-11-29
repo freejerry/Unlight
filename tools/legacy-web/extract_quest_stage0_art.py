@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract the original castle battle layers and candle loop after Quest detail art.
+"""Extract the original castle battle layers and candle loop for stages 0 and 10.
 
 Use: python3 -B tools/legacy-web/extract_quest_stage0_art.py ASSET_ROOT \
     source-login/quest-art --swfdump /path/to/Flex/bin/swfdump --ffdec /path/to/ffdec.jar
@@ -116,9 +116,19 @@ def extract(asset_root, art, swfdump, ffdec):
 
     layers = [moving_far, castle_art, *(candle(part, 0) for part in back_candles), barrier_art,
               *(candle(part, 3) for part in front_candles)]
+    # BG.as, FarBG.as and NearBG.as load byte-identical castle SWFs for stage 10.
+    aliases = []
+    for path, digest in ((castle.path, castle.digest), (Path(far_source["source"]), far_source["sourceSha256"]),
+                         (near.path, near.digest)):
+        alias = path.with_name(path.name.replace("00a", "10a"))
+        if sha256((asset_root / alias).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Stage 10 castle source differs from {path}")
+        aliases.append(dict(source=alias.as_posix(), sourceSha256=digest, equivalentTo=path.as_posix()))
+    stage = dict(layers=layers, bgm="/public/sound/bgm/bgm000.mp3")
     manifest["battle"]["stages"] = {
-        "0": dict(layers=layers, bgm="/public/sound/bgm/bgm000.mp3"),
-        **{stage_id: stage for stage_id, stage in stages.items() if stage_id != "0"},
+        "0": stage,
+        **{stage_id: spec for stage_id, spec in stages.items() if stage_id not in ("0", "10")},
+        "10": dict(stage, equivalentSources=aliases),
     }
     for file, data in generated.items():
         (art / file).write_bytes(data)
