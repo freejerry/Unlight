@@ -77,9 +77,12 @@ const LOBBY_CHECK_NAME_REPLY = 6;
 const LOBBY_SELECT_DECK_REQUEST = 12;
 const LOBBY_SELECT_DECK_REPLY = 9;
 const LOBBY_MOVE_DECK_CARD_REQUEST = 5;
+const LOBBY_MOVE_DECK_SLOT_REQUEST = 6;
 const LOBBY_MOVE_DECK_CARD_FAILED_REPLY = 10;
+const LOBBY_MOVE_DECK_SLOT_FAILED_REPLY = 11;
 const LOBBY_ERROR_REPLY = 34;
 const LOBBY_MOVE_DECK_CARD_FINISH_REPLY = 67;
+const LOBBY_MOVE_DECK_SLOT_FINISH_REPLY = 68;
 const LOBBY_ACHIEVEMENT_CHECK = 35;
 const LOBBY_SELECTABLE_REWARD_REQUEST = 51;
 const LOBBY_PONG = 35;
@@ -88,6 +91,7 @@ const LOBBY_USE_ITEM_REQUEST = 18;
 const LOBBY_SHOP_OFFERS_REQUEST = 19;
 const LOBBY_BUY_ITEM_REQUEST = 20;
 const LOBBY_BUY_SLOT_CARD_REQUEST = 21;
+const LOBBY_BUY_CHARACTER_CARD_REQUEST = 22;
 const LOBBY_DRAW_LOT_REQUEST = 30;
 const LOBBY_PAID_INVENTORY_CHECK = 25;
 const LOBBY_ENERGY_REPLY = 17;
@@ -120,6 +124,7 @@ const LOBBY_AP_ITEM_IDS = new Set([1, 2, 3]); // Original basis potions, effects
 const LOBBY_NORMAL_SHOP = 0;
 const LOBBY_SHOP_EVENT_CARD = 2;
 const LOBBY_SHOP_WEAPON_CARD = 3;
+const LOBBY_SHOP_CHARACTER_CARD = 4;
 const LOBBY_EVENT_SLOT = 2;
 const LOBBY_WEAPON_SLOT = 0;
 const LOBBY_SHOP_COIN_CARDS = [10001, 10002, 10003, 10004, 10005, 10011];
@@ -1006,7 +1011,7 @@ export function deckRemovalBlock(deck, inventoryId, slots, catalog) {
   return player < monster ? null : 'last-character';
 }
 
-export function deckSwapBlock(deck, inventoryId, targetInventoryId, slots, catalog) {
+export function deckSwapBlock(deck, inventoryId, targetInventoryId, slots, catalog, eventColors) {
   if (!deck || deck.status !== 0 || deck.cards.length !== CHARACTER_DECK_SIZE
       || deck.cards.some((row, index) => row.position !== index) || inventoryId === targetInventoryId) return 'unavailable';
   const source = deck.cards.find(row => row.inventoryId === inventoryId);
@@ -1017,9 +1022,80 @@ export function deckSwapBlock(deck, inventoryId, targetInventoryId, slots, catal
   if (!DECK_CHARACTER_KINDS.has(sourceKind) || !DECK_CHARACTER_KINDS.has(targetKind)) return 'unavailable';
   if ((target.position === 0 && !DECK_LEAD_KINDS.has(sourceKind))
       || (source.position === 0 && !DECK_LEAD_KINDS.has(targetKind))) return 'monster-first';
-  if (!Array.isArray(slots) || slots.some(slot => slot.deckIndex === deck.index
-      && (slot.deckPosition === source.position || slot.deckPosition === target.position))) return 'slots';
+  if (!planDeckSlotSwap(deck, source.position, target.position, slots, catalog, eventColors)) return 'slots';
   return null;
+}
+
+export function planDeckSlotSwap(deck, position, targetPosition, slots, catalog, eventColors) {
+  if (!Array.isArray(slots)) return null;
+  const attached = slots.filter(slot => slot.deckIndex === deck.index);
+  const at = (kind, index) => attached.filter(row => row.kind === kind && row.deckPosition === index)
+    .sort((a, b) => a.cardId - b.cardId);
+  if (at(1, position).length || at(1, targetPosition).length) return null;
+  const dirty = new Map();
+  const stage = (before, deckPosition, cardPosition = before.cardPosition) => {
+    dirty.delete(before.inventoryId);
+    dirty.set(before.inventoryId, { before, after: { ...before, deckPosition, cardPosition } });
+  };
+  for (const kind of [0, 2]) {
+    for (const [from, to] of [[position, targetPosition], [targetPosition, position]]) {
+      const group = at(kind, from);
+      if (kind === 0 && group.length > 1) return null;
+      for (const row of group) stage(row, to);
+    }
+  }
+  // Flash resorts event positions after changing the active roster. A changed cardPosition becomes dirty last.
+  const events = attached.filter(row => row.kind === 2).sort((a, b) => a.cardId - b.cardId);
+  for (const [index, actor] of deckWithSwappedCharacters(deck, position, targetPosition).cards.entries()) {
+    const group = events.filter(row => (dirty.get(row.inventoryId)?.after ?? row).deckPosition === index);
+    if (!group.length) continue;
+    const mask = catalog.get(actor.cardId)?.slot;
+    if (!Number.isSafeInteger(mask) || !/^[0-7]{1,8}$/.test(String(mask))) return null;
+    const available = [...String(mask)].map(Number).filter(Boolean).sort((a, b) => a - b);
+    while (available.length < 6) available.push(0);
+    for (const row of group) {
+      const color = eventColors?.get(row.cardId);
+      if (!Number.isInteger(color) || color < 0 || color > 7) return null;
+      let slot = available.indexOf(color);
+      if (slot < 0 && color === 0) slot = available.slice(0, 6).findIndex(value => value >= 0);
+      if (slot < 0) return null;
+      available[slot] = -1;
+      if (slot !== row.cardPosition) stage(row, index, slot);
+    }
+  }
+  const moves = [...dirty.values()];
+  if (moves.some(({ after }) => after.cardPosition > 127)) return null;
+  return moves;
+}
+
+export function applyDeckSlotMoves(slots, moves) {
+  const changed = new Map(moves.map(({ before, after }) => [before.inventoryId, Object.freeze(after)]));
+  return Object.freeze(slots.map(row => changed.get(row.inventoryId) ?? row));
+}
+
+export async function readDeckEventColors(ids, signal) {
+  const requested = [...new Set(ids)];
+  const known = new Map();
+  for (let offset = 0; offset < requested.length; offset += 64) {
+    const current = new Set(requested.slice(offset, offset + 64));
+    const params = new URLSearchParams({ eventIds: [...current].join(',') });
+    try {
+      const response = await fetch(`/api/deck-character-catalog?${params}`, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
+      });
+      if (!response.ok) return null;
+      const { events } = await response.json();
+      if (!Array.isArray(events) || events.length !== current.size) return null;
+      for (const { id, color } of events) {
+        if (!current.has(id) || known.has(id) || !Number.isInteger(color) || color < 0 || color > 7) return null;
+        known.set(id, color);
+      }
+    } catch {
+      signal.throwIfAborted();
+      return null;
+    }
+  }
+  return known;
 }
 
 async function readDeckCharacterCatalog(ids, signal) {
@@ -1090,26 +1166,55 @@ async function readQuestVanguardReward(deck, signal) {
   return validQuestCardId(vanguard?.ownCardLevel1Id) ? vanguard.ownCardLevel1Id : null;
 }
 
-async function submitDeckCardMove(socket, inventoryId, destination, position, signal, markSent) {
+function submitDeckCardMove(socket, inventoryId, destination, position, signal, markSent) {
+  return submitDeckInventoryMove(socket, signal, markSent, {
+    command: LOBBY_MOVE_DECK_CARD_REQUEST, fields: [inventoryId, destination, position],
+    finish: LOBBY_MOVE_DECK_CARD_FINISH_REPLY, failed: LOBBY_MOVE_DECK_CARD_FAILED_REPLY,
+    readRejection(reply) {
+      if (reply.command !== LOBBY_ERROR_REPLY) throw new SessionError('protocol');
+      const code = reply.int();
+      reply.done();
+      if (!DECK_EDIT_ERRORS.has(code)) throw new SessionError('protocol');
+      return code;
+    },
+  });
+}
+
+function submitDeckSlotMove(socket, { before, after }, signal, markSent) {
+  return submitDeckInventoryMove(socket, signal, markSent, {
+    command: LOBBY_MOVE_DECK_SLOT_REQUEST,
+    fields: [signedByte(after.kind), after.inventoryId, signedByte(after.deckIndex), signedByte(after.deckPosition), signedByte(after.cardPosition)],
+    finish: LOBBY_MOVE_DECK_SLOT_FINISH_REPLY, failed: LOBBY_MOVE_DECK_SLOT_FAILED_REPLY,
+    readRejection(reply) {
+      if (reply.command !== LOBBY_MOVE_DECK_SLOT_FAILED_REPLY) throw new SessionError('protocol');
+      const kind = reply.byte(), code = reply.int(), inventoryId = reply.int();
+      const deckIndex = reply.byte(), deckPosition = reply.byte(), cardPosition = reply.byte();
+      reply.done();
+      // Ruby sends the returned Binder location with the untouched old seat and within-card position.
+      if (![11, 12, 14, 15].includes(code) || inventoryId !== before.inventoryId || kind !== before.kind || deckIndex !== 0
+          || deckPosition !== before.deckPosition || cardPosition !== before.cardPosition) throw new SessionError('protocol');
+      return code;
+    },
+  });
+}
+
+async function submitDeckInventoryMove(socket, signal, markSent, { command, fields, finish, failed, readRejection }) {
   let rejection = null;
   let finished = false;
   let invalid = false;
   let unsubscribe;
   const confirmation = new Promise((resolve, reject) => {
-    unsubscribe = socket.observe([LOBBY_ERROR_REPLY, LOBBY_MOVE_DECK_CARD_FINISH_REPLY, LOBBY_MOVE_DECK_CARD_FAILED_REPLY],
+    unsubscribe = socket.observe([LOBBY_ERROR_REPLY, finish, failed],
       (reply) => {
         if (invalid) return;
         try {
           if (finished) throw new SessionError('protocol');
-          if (reply.command === LOBBY_MOVE_DECK_CARD_FINISH_REPLY) {
+          if (reply.command === finish) {
             reply.done();
             finished = true;
             resolve();
-          } else if (reply.command === LOBBY_ERROR_REPLY && rejection === null) {
-            const code = reply.int();
-            reply.done();
-            if (!DECK_EDIT_ERRORS.has(code)) throw new SessionError('protocol');
-            rejection = code;
+          } else if (rejection === null) {
+            rejection = readRejection(reply);
           } else throw new SessionError('protocol');
         } catch {
           invalid = true;
@@ -1123,11 +1228,11 @@ async function submitDeckCardMove(socket, inventoryId, destination, position, si
   });
   try {
     signal.throwIfAborted();
-    socket.send(LOBBY_MOVE_DECK_CARD_REQUEST, [inventoryId, destination, position]);
+    socket.send(command, fields);
     markSent();
     const lost = socket.closed.then(() => { throw new SessionError('network'); });
     await bounded(Promise.race([confirmation, lost]), signal);
-    // SC67 is unconditional. Keep watching for an error or duplicate through the Pong's chunk.
+    // SC67 and SC68 are unconditional. Watch through the ordered Pong for errors and duplicates.
     await finishLobbyObservation(socket, signal);
     if (invalid) throw new SessionError('protocol');
     return rejection;
@@ -4514,6 +4619,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return result;
   }
 
+  function hasCharacterInventory(inventoryId) {
+    const { deckCollection, deckChoices, selectedDeck } = initialData;
+    return confirmedQuestAwards.has(inventoryId) || consumedLobbyCoins.has(inventoryId)
+      || deckCollection?.binder.some(card => card.inventoryId === inventoryId)
+      || deckCollection?.deck.cards.some(card => card.inventoryId === inventoryId)
+      || selectedDeck?.cards.some(card => card.inventoryId === inventoryId)
+      || deckChoices?.some(({ cards }) => cards.some(card => card.inventoryId === inventoryId));
+  }
+
   function recordLobbyEvent(event) {
     if (event.kind === 'coin-consumed') {
       if (initialData?.avatar) recordLobbyCoinConsumption(event.inventoryIds);
@@ -4564,12 +4678,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return;
     } else if (event.kind === 'card') {
       const { inventoryId, cardId } = event;
-      const { deckCollection, deckChoices, selectedDeck } = initialData;
-      if (confirmedQuestAwards.has(inventoryId) || consumedLobbyCoins.has(inventoryId)
-        || deckCollection?.binder.some((card) => card.inventoryId === inventoryId)
-        || deckCollection?.deck.cards.some((card) => card.inventoryId === inventoryId)
-        || selectedDeck?.cards.some((card) => card.inventoryId === inventoryId)
-        || deckChoices?.some(({ cards }) => cards.some((card) => card.inventoryId === inventoryId))) return;
+      const { deckCollection } = initialData;
+      if (hasCharacterInventory(inventoryId)) return;
       if (selectableLobbyClaim?.dispatched && selectableLobbyClaim.choice.itemId === cardId) {
         if (selectableLobbyClaim.grant) selectableLobbyClaim.duplicate = true;
         else selectableLobbyClaim.grant = Object.freeze({ inventoryId, cardId });
@@ -4580,6 +4690,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const card = Object.freeze({ inventoryId, cardId });
         const binder = Object.freeze([...deckCollection.binder, card]);
         initialData.deckCollection = Object.freeze({ ...deckCollection, binder });
+        publishAvatar();
       }
     } else if (event.kind === 'slot-card' && !rememberLobbySlotGrant(event)) return;
     publishLobbyEvent(Object.freeze(event));
@@ -4673,17 +4784,24 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (operation.shop) {
       const { inventoryId } = event;
       const slot = operation.slotKind !== null;
-      const matches = slot ? event.kind === 'slot-card' && event.slotKind === operation.slotKind && event.cardId === operation.articleId
-        : event.kind === 'item' && event.itemId === operation.articleId;
+      let matches;
+      if (slot) {
+        matches = event.kind === 'slot-card' && event.slotKind === operation.slotKind && event.cardId === operation.articleId;
+      } else if (operation.isCharacter) {
+        matches = event.kind === 'card' && event.cardId === operation.articleId;
+      } else matches = event.kind === 'item' && event.itemId === operation.articleId;
       if (matches) {
-        const known = slot ? lobbySlots.has(inventoryId) : avatarItems.has(inventoryId) || removedAvatarItems.has(inventoryId);
+        let known;
+        if (slot) known = lobbySlots.has(inventoryId);
+        else if (operation.isCharacter) known = hasCharacterInventory(inventoryId);
+        else known = avatarItems.has(inventoryId) || removedAvatarItems.has(inventoryId);
         if (operation.coinReceipt || known) operation.invalid = true;
         else operation.inventoryIds.push(inventoryId);
       } else if (event.kind === 'gems' && operation.coinReceipt) {
         if (operation.invalid || operation.inventoryIds.length !== operation.quantity
             || operation.expectedGems !== event.gems) operation.fail(new SessionError('protocol'));
         else {
-          const receipt = { [slot ? 'cardId' : 'itemId']: operation.articleId, quantity: operation.quantity,
+          const receipt = { [slot || operation.isCharacter ? 'cardId' : 'itemId']: operation.articleId, quantity: operation.quantity,
             inventoryIds: Object.freeze(operation.inventoryIds.slice()), gems: event.gems };
           if (operation.slotKind === LOBBY_WEAPON_SLOT) receipt.coinInventoryIds = operation.coinReceipt;
           operation.confirm(Object.freeze(receipt));
@@ -4792,18 +4910,21 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   async function buyLobbyShopArticle(articleKind, articleId, quantity, unitPrice, coins, signal) {
     const isWeapon = articleKind === LOBBY_SHOP_WEAPON_CARD;
+    const isCharacter = articleKind === LOBBY_SHOP_CHARACTER_CARD;
     if (![articleId, quantity].every(value => Number.isSafeInteger(value) && value > 0 && value <= 0x7fffffff)
         || !Number.isSafeInteger(unitPrice) || unitPrice < (isWeapon ? 0 : 1) || unitPrice * quantity > 0x7fffffff
         || !Array.isArray(coins) || coins.length !== LOBBY_SHOP_COIN_CARDS.length
         || Array.from(coins).some(count => !Number.isSafeInteger(count) || count < 0 || count * quantity > 0x7fffffff)
-        || (isWeapon && (!coins.some(count => count > 0) || !initialData?.deckCollection))) {
+        || (isWeapon && !coins.some(count => count > 0))
+        || ((isWeapon || isCharacter) && !initialData?.deckCollection)
+        || (isCharacter && uncertainSelectableCardId === articleId)) {
       throw new SessionError('lobby-shop-unavailable');
     }
     const expectedCoins = coins.slice();
     let slotKind = null;
     if (isWeapon) slotKind = LOBBY_WEAPON_SLOT;
     else if (articleKind === LOBBY_SHOP_EVENT_CARD) slotKind = LOBBY_EVENT_SLOT;
-    const operation = { shop: true, slotKind, articleId, quantity, inventoryIds: [],
+    const operation = { shop: true, slotKind, isCharacter, articleId, quantity, inventoryIds: [],
       coinCost: expectedCoins.map(count => count * quantity) };
     return runLobbyCommerce('shop', signal, operation, async (socket, requestSignal) => {
       const reply = await socket.ask(LOBBY_SHOP_OFFERS_REQUEST, [LOBBY_NORMAL_SHOP], [LOBBY_SHOP_OFFERS_REPLY],
@@ -4820,7 +4941,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         return sendLobbyCommerce(socket, requestSignal, operation, LOBBY_BUY_SLOT_CARD_REQUEST,
           [LOBBY_NORMAL_SHOP, slotKind + 1, articleId, quantity]);
       }
-      return sendLobbyCommerce(socket, requestSignal, operation, LOBBY_BUY_ITEM_REQUEST, [LOBBY_NORMAL_SHOP, articleId, quantity]);
+      const command = isCharacter ? LOBBY_BUY_CHARACTER_CARD_REQUEST : LOBBY_BUY_ITEM_REQUEST;
+      return sendLobbyCommerce(socket, requestSignal, operation, command, [LOBBY_NORMAL_SHOP, articleId, quantity]);
     });
   }
 
@@ -4837,6 +4959,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   async function buyLobbyShopWeaponCard(article, { signal } = {}) {
     const { cardId, quantity, unitPrice, coins } = article ?? {};
     return buyLobbyShopArticle(LOBBY_SHOP_WEAPON_CARD, cardId, quantity, unitPrice, coins, signal);
+  }
+
+  async function buyLobbyShopCharacterCard(article, { signal } = {}) {
+    const { cardId, quantity, unitPrice } = article ?? {};
+    return buyLobbyShopArticle(LOBBY_SHOP_CHARACTER_CARD, cardId, quantity, unitPrice, LOBBY_SHOP_NO_COINS, signal);
   }
 
   async function drawLobbyDarkroom(tier, { signal } = {}) {
@@ -5184,18 +5311,23 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     replaceDeckInventory(previous, deckWithoutCharacter(previous, ticket.inventoryId, catalog), [...deckCollection.binder, restored]);
   }
 
-  function reconcileDeckSwap(ticket, catalog) {
+  function reconcileDeckSwap(ticket, catalog, { eventColors, slotChanges, slotFailures }) {
     const { avatar, deckCollection, deckChoices, slotInventory } = initialData;
     const previous = deckChoices.find(deck => deck.index === ticket.deckIndex);
     if (previous?.cards !== ticket.previousCards || avatar.id !== ticket.avatarId || playerId !== ticket.playerId
-        || deckSwapBlock(previous, ticket.inventoryId, ticket.targetInventoryId, slotInventory, catalog)) {
+        || deckSwapBlock(previous, ticket.inventoryId, ticket.targetInventoryId, slotInventory, catalog, eventColors)) {
       throw new SessionError('protocol');
     }
-    const deck = deckWithSwappedCharacters(previous, ticket.position, ticket.targetPosition);
-    replaceDeckInventory(previous, deck, deckCollection.binder);
+    let deck = deckWithSwappedCharacters(previous, ticket.position, ticket.targetPosition);
+    if (slotFailures.length) {
+      // A returned card changes the equipment subtotal, including private combination costs.
+      const { cost, ...known } = deck;
+      deck = Object.freeze(known);
+    }
+    replaceDeckInventory(previous, deck, deckCollection.binder, slotChanges);
   }
 
-  function replaceDeckInventory(previous, deck, binder) {
+  function replaceDeckInventory(previous, deck, binder, slotChanges = []) {
     const { avatar, deckCollection, deckChoices, selectedDeck } = initialData;
     initialData.deckChoices = Object.freeze(deckChoices.map(entry => entry === previous ? deck : entry));
     initialData.deckCollection = Object.freeze({
@@ -5208,10 +5340,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (!avatar.questDecks.some(({ index }) => index === deck.index)) {
       avatar.questDecks = [...avatar.questDecks, { index: deck.index, name: deck.name }].sort((a, b) => a.index - b.index);
     }
+    if (slotChanges.length) replaceLobbySlotInventory(applyDeckSlotMoves(initialData.slotInventory, slotChanges));
     publishAvatar();
   }
 
-  function deckWriteMoves(ticket, mode, catalog) {
+  function deckWriteMoves(ticket, mode, catalog, eventColors) {
     if (!catalog) return null;
     const { inventoryId, cardId, deckIndex, position, previousCards, targetInventoryId, targetPosition } = ticket;
     if (mode === 'append') {
@@ -5226,7 +5359,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return deckRemovalBlock(deck, inventoryId, slots, catalog) ? null : [[inventoryId, 0, 0]];
     }
     // Flash marks the dragged card dirty first and the displaced card second.
-    return deckSwapBlock(deck, inventoryId, targetInventoryId, slots, catalog) ? null : [
+    return deckSwapBlock(deck, inventoryId, targetInventoryId, slots, catalog, eventColors) ? null : [
       [inventoryId, deckIndex, targetPosition], [targetInventoryId, deckIndex, position],
     ];
   }
@@ -5235,13 +5368,24 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     auth.assertOpen();
     for (const { socket } of channels) socket.assertOpen();
     let sent = false;
+    let slotSent = false;
     deckEditState = 'moving';
     try {
       return await withRegistrationChannel(lobby, signal, async (socket, editSignal) => {
         const ids = new Set([ticket.cardId, ...ticket.previousCards.map(row => row.cardId)]);
         const catalog = await readDeckCharacterCatalog(ids, editSignal);
-        const moves = deckWriteMoves(ticket, mode, catalog);
+        const readSlots = () => initialData?.slotInventory?.filter(row => row.deckIndex === ticket.deckIndex);
+        const priorSlots = mode === 'swap' ? readSlots() : undefined;
+        const slotsStable = () => {
+          const current = readSlots();
+          return Boolean(priorSlots && current?.length === priorSlots.length && priorSlots.every(row => current.includes(row)));
+        };
+        const eventColors = priorSlots && await readDeckEventColors(priorSlots.filter(row => row.kind === 2).map(row => row.cardId), editSignal);
+        const moves = deckWriteMoves(ticket, mode, catalog, eventColors);
         if (!moves) throw new SessionError('deck-card-unavailable');
+        const equipment = mode === 'swap' ? planDeckSlotSwap(initialData.deckChoices.find(deck => deck.index === ticket.deckIndex),
+          ticket.position, ticket.targetPosition, priorSlots, catalog, eventColors) : [];
+        if (!equipment || (mode === 'swap' && !slotsStable())) throw new SessionError('deck-card-unavailable');
         const markSent = () => { sent = true; };
         for (const [index, [inventoryId, destination, position]] of moves.entries()) {
           const rejection = await submitDeckCardMove(socket, inventoryId, destination, position, editSignal, markSent);
@@ -5250,7 +5394,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             sent = index > 0;
             // Both writes are separately applied by Ruby. Restore the first only after a definitive second rejection.
             if (sent && mode === 'swap' && initialData?.avatar?.id === ticket.avatarId
-                && playerId === ticket.playerId && deckWriteMoves(ticket, mode, catalog)) {
+                && playerId === ticket.playerId && slotsStable() && deckWriteMoves(ticket, mode, catalog, eventColors)) {
               const restore = await submitDeckCardMove(socket, ticket.inventoryId, ticket.deckIndex, ticket.position, editSignal, markSent);
               editSignal.throwIfAborted();
               sent = restore !== null;
@@ -5258,11 +5402,26 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             throw new SessionError('deck-edit-rejected', rejection);
           }
         }
+        const slotChanges = [];
+        const slotFailures = [];
+        for (const move of equipment) {
+          if (!slotsStable()) throw new SessionError('protocol');
+          const failure = await submitDeckSlotMove(socket, move, editSignal, () => { slotSent = true; });
+          editSignal.throwIfAborted();
+          if (failure === null) slotChanges.push(move);
+          else {
+            slotChanges.push({ before: move.before, after: { ...move.before, deckIndex: 0 } });
+            slotFailures.push(Object.freeze({ inventoryId: move.before.inventoryId, code: failure }));
+          }
+        }
         if (reconcile) {
           // A verified avatar-bound Lobby sends SC34 before SC67 on failure. The ordered Pong fences both.
-          reconcile(ticket, catalog);
+          if (mode === 'swap' && !slotsStable()) throw new SessionError('protocol');
+          reconcile(ticket, catalog, { eventColors, slotChanges, slotFailures });
           deckEditState = undefined;
-          return Object.freeze({ ...ticket, verified: true });
+          return Object.freeze(mode === 'swap' ? { ...ticket, verified: true,
+            slotRows: Object.freeze(slotChanges.map(move => move.after)), slotFailures: Object.freeze(slotFailures) }
+            : { ...ticket, verified: true });
         }
         deckEditState = 'pending-verification';
         return ticket;
@@ -5270,6 +5429,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     } catch (error) {
       deckEditState = sent ? 'uncertain' : undefined;
       if (sent) {
+        if (slotSent && initialData) replaceLobbySlotInventory(null);
         const unknown = new SessionError('deck-edit-uncertain');
         unknown.ticket = ticket;
         throw unknown;
@@ -6090,6 +6250,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     buyLobbyShopItem,
     buyLobbyShopEventCard,
     buyLobbyShopWeaponCard,
+    buyLobbyShopCharacterCard,
     getLobbyShopPurchaseState() {
       if (lobbyCommerceUncertain) return 'uncertain';
       return lobbyCommerce?.shop ? 'pending' : 'idle';

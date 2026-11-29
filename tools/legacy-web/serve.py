@@ -477,6 +477,12 @@ def native_deck_character_card_catalog():
     return cards
 
 
+@lru_cache(maxsize=1)
+def native_deck_event_colors():
+    with (SERVER_CSV / "ja/EventCards.csv").open(encoding="utf-8-sig", newline="") as source:
+        return {int(row["id"]): int(row["color"]) for row in DictReader(source)}
+
+
 def native_card_illustration_refs():
     with (SERVER_CSV / "ja/CharaCards.csv").open(encoding="utf-8-sig", newline="") as source:
         return {int(row["id"]): row["chara_image"] for row in DictReader(source)}
@@ -960,21 +966,29 @@ def create_app(
         async def deck_character_catalog(request):
             headers = {"Cache-Control": "no-store"}
             query = request.query.getall("ids", [])
-            if len(query) != 1:
-                raise web.HTTPBadRequest(text="Pass one comma-separated list of character card IDs.", headers=headers)
-            values = query[0].split(",", MAX_DECK_CHARACTER_CARD_IDS)
-            if len(values) > MAX_DECK_CHARACTER_CARD_IDS or any(
-                not value.isascii() or not value.isdecimal() or len(value) > 10
-                or not 0 < int(value) <= 2**31 - 1 for value in values
-            ):
-                raise web.HTTPBadRequest(text="Pass up to 64 positive character card IDs.", headers=headers)
-            if deck_characters is None:
+            event_query = request.query.getall("eventIds", [])
+            if (not query and not event_query) or len(query) > 1 or len(event_query) > 1:
+                raise web.HTTPBadRequest(text="Pass character or event card IDs.", headers=headers)
+
+            def catalog_ids(group):
+                if not group:
+                    return ()
+                values = group[0].split(",", MAX_DECK_CHARACTER_CARD_IDS)
+                if len(values) > MAX_DECK_CHARACTER_CARD_IDS or any(
+                    not value.isascii() or not value.isdecimal() or len(value) > 10
+                    or not 0 < int(value) <= 2**31 - 1 for value in values
+                ):
+                    raise web.HTTPBadRequest(text="Pass up to 64 positive IDs per list.", headers=headers)
+                return dict.fromkeys(map(int, values))
+
+            ids, event_ids = catalog_ids(query), catalog_ids(event_query)
+            if ids and deck_characters is None:
                 raise web.HTTPServiceUnavailable(text="Deck character metadata is unavailable.", headers=headers)
-            ids = dict.fromkeys(map(int, values))
-            return web.json_response(
-                {"cards": [deck_characters[card_id] for card_id in ids if card_id in deck_characters]},
-                headers=headers,
-            )
+            result = {"cards": [deck_characters[card_id] for card_id in ids if card_id in deck_characters]}
+            if event_ids:
+                colors = native_deck_event_colors()
+                result["events"] = [{"id": card_id, "color": colors[card_id]} for card_id in event_ids if card_id in colors]
+            return web.json_response(result, headers=headers)
 
         async def quest_feat_catalog(request):
             headers = {"Cache-Control": "no-store"}

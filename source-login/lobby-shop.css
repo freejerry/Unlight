@@ -60,7 +60,7 @@
 .lobby-shop-button:not(:disabled, [aria-pressed=true]):is(:hover, :focus-visible, :active) .shop-state-up,
 .lobby-shop-button:not(:disabled, [aria-pressed=true]):active .shop-state-over { visibility: hidden; }
 
-/* Flash keeps the clicked weapon Buy graphic lit under the modal. */
+/* Flash keeps the clicked card Buy graphic lit under the modal until rollout. */
 #lobby-shop[data-buy-quote-visual='over'] #lobby-shop-purchase > .shop-state-up { visibility: hidden; }
 #lobby-shop[data-buy-quote-visual='over'] #lobby-shop-purchase > .shop-state-over { visibility: visible; }
 

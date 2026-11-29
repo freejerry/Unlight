@@ -489,6 +489,9 @@ async function openLobbyScene(session, name) {
   try {
     const scene = config.mount(postLogin, {
       session, signal, onBack,
+      onMonsterFirst(focus) {
+        showScopedAlert('lobby-deck-monster-first', '警告', '怪物卡無法放置於牌組第一張。', focus, signal, 'lobby-message');
+      },
       onPurchaseSuccess({ message, focus }) {
         showScopedAlert('lobby-shop-purchase-success', '訊息', message, focus, signal, 'lobby-message');
       },

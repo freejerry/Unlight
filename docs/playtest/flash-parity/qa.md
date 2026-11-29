@@ -756,6 +756,8 @@ python3 -B tools/legacy-web/check_source_hall_mutations.py --port 4390 \
 
 牌組換位、武器卡混合付款與銅抽預覽使用種子 `reorder-coin` 搭配 `--case reorder-coin`。這組帳號有 2,000 Gems、10 枚實體鐵幣、1 枚實體金幣及 1 張券，首副牌組 `[21,1,31]` 的三個位置皆無附掛卡。預先透過原版 Ruby 發放武器 #2 並結清首次武器成就，讓測例獨立檢查武器 #1 的交易。預設依序執行牌組、商店及銅抽，並暫緩真實 `SC67`、`SC25`、`SC39`。`--case deck-reorder` 或 `--case shop-coin` 可用同一種子分開執行。 [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
 
+怪物首位警告、附掛武器與事件卡換位，以及一般角色卡購買，使用種子 `equipped-character` 搭配 `--case equipped-character`。首副牌組為 `[21,1004,31]`，兩側各有一張武器及事件卡，中央怪物的事件卡 #17 在卡內位置 1。先驗把中央卡拖到首位及反向操作都開警告且不寫入，再交換兩側。商店以 2,000 Gems 買兩張「艾依查庫」#11，核對實體卡、餘額及拒絕回覆。`--case deck-monster-first`、`--case deck-equipped` 或 `--case shop-character` 可在各自獨立的同種子帳號執行。 [帳號種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器檢查器](../../../tools/legacy-web/check_source_hall_mutations.py)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

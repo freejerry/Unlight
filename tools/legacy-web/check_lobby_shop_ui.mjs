@@ -116,6 +116,9 @@ const session = {
   buyLobbyShopWeaponCard(offer, options) {
     return this.buyLobbyShopItem(offer, options);
   },
+  buyLobbyShopCharacterCard(offer, options) {
+    return this.buyLobbyShopItem(offer, options);
+  },
 };
 
 const scene = module.namespace.mountLobbyShop(host, {
@@ -189,9 +192,11 @@ assert.equal(notices.length, 1);
 
 session.initialData.avatar.gems = 1000;
 paintAvatar(session.initialData.avatar);
-click('tab-cards');
-click('product-4-1');
+click('tab-body');
+click('subtab-1');
+find('products').children[0].dispatchEvent(new Event('click'));
 assert.equal(find('purchase').disabled, true);
+click('tab-cards');
 click('subtab-3');
 click('product-2-1');
 assert.equal(find('product-name').textContent, '劍1卡');
@@ -308,6 +313,75 @@ assert.equal(errors[2].message, '所持GEM或硬幣不足');
 assert.equal(find('product-owned').textContent, '1');
 assert.equal(find('before-gems').textContent, '1000');
 
+session.initialData.avatar.gems = 2000;
+session.initialData.deckCollection.binder = [{ cardId: 11, inventoryId: 410 }];
+session.initialData.deckChoices = [
+  { index: 1, cards: [{ cardId: 21, inventoryId: 420 }] },
+  { index: 2, cards: [{ cardId: 11, inventoryId: 430 }] },
+];
+paintAvatar(session.initialData.avatar);
+click('subtab-0');
+click('product-4-11');
+assert.equal(find('product-name').textContent, '艾依查庫');
+assert.equal(find('product-time').textContent, '-');
+assert.equal(find('product-timing').textContent, '-');
+assert.equal(find('product-price'), undefined);
+assert.equal(find('product-owned').textContent, '2');
+assert.equal(find('product-projected-count').textContent, '3');
+assert.equal(find('purchase').disabled, false);
+find('purchase').dispatchEvent(pointerClick);
+assert.equal(find('').dataset.buyQuoteVisual, 'over');
+assert.equal(find('buy-name').textContent, '艾依查庫');
+assert.deepEqual(find('buy-quantity').children.map(node => node.value), ['1', '2']);
+find('purchase').getBoundingClientRect = () => ({ left: 344, right: 424, top: 576, bottom: 600 });
+function movePointer(x, y) {
+  find('').dispatchEvent(Object.assign(new Event('pointermove'), { clientX: x, clientY: y }));
+}
+movePointer(384, 588);
+assert.equal(find('').dataset.buyQuoteVisual, 'over');
+movePointer(432, 289);
+assert.equal(find('').dataset.buyQuoteVisual, '');
+assert.equal(find('chrome').inert, true);
+assert.equal(find('back').disabled, true);
+movePointer(384, 588);
+assert.equal(find('').dataset.buyQuoteVisual, '');
+click('buy-no');
+assert.equal(find('').dataset.buyQuoteVisual, '');
+assert.equal(focus, find('purchase'));
+assert.equal(received.length, 6);
+click('purchase');
+find('buy-quantity').value = '2';
+find('buy-quantity').dispatchEvent(new Event('change'));
+assert.equal(find('buy-gems-after').textContent, '0');
+const beforeCharacterYes = clickSounds;
+click('buy-yes');
+assert.equal(clickSounds, beforeCharacterYes);
+assert.deepEqual(received.at(-1), { cardId: 11, quantity: 2, unitPrice: 1000 });
+assert.equal(find('product-owned').textContent, '2');
+session.initialData.deckCollection.binder.push({ cardId: 11, inventoryId: 411 });
+paintAvatar(session.initialData.avatar);
+assert.equal(find('product-owned').textContent, '3');
+assert.equal(find('before-gems').textContent, '2000');
+session.initialData.deckCollection.binder.push({ cardId: 11, inventoryId: 412 });
+session.initialData.avatar.gems = 0;
+paintAvatar(session.initialData.avatar);
+accept({ cardId: 11, quantity: 2, inventoryIds: [411, 412], gems: 0 });
+await waitForUpdate();
+assert.equal(find('product-owned').textContent, '4');
+assert.equal(find('before-gems').textContent, '0');
+assert.equal(notices.length, 1);
+assert.equal(focus, find('purchase'));
+click('purchase');
+assert.deepEqual(find('buy-quantity').children.map(node => node.value), ['1']);
+assert.equal(find('buy-gems-after').textContent, '-1000');
+assert.equal(find('buy-gems-after').dataset.balance, 'insufficient');
+click('buy-yes');
+reject({ kind: 'lobby-shop-rejected', code: 20 });
+await waitForUpdate();
+assert.equal(errors[3].message, '所持GEM或硬幣不足');
+assert.equal(find('product-owned').textContent, '4');
+assert.equal(find('before-gems').textContent, '0');
+
 assert.deepEqual([...module.namespace.shopBuyQuantities(7500, 500)], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15]);
 assert.equal(module.namespace.shopBuyQuantities(100000, 500).at(-1), 100);
 assert.deepEqual([...module.namespace.shopBuyQuantities(9000, 1000, [35, 0, 0, 2], [10, 0, 0, 1])], [1, 2]);
@@ -317,7 +391,7 @@ click('buy-yes');
 route.abort();
 await waitForUpdate();
 assert.equal(host.children.length, 0);
-assert.equal(errors.length, 3);
+assert.equal(errors.length, 4);
 assert.equal(notices.length, 1);
 assert.equal(notices[0].signal.aborted, true);
-console.log('Shop Items, Event Cards, and mixed-price Weapons share verified settlement, rejection and teardown.');
+console.log('Shop Items, Event Cards, mixed-price Weapons, and Character Cards share verified settlement and rejection.');

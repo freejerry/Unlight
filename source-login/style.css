@@ -506,6 +506,21 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login-alert:is([data-kind="lobby-friend-warning"], [data-layout="lobby-message"]) #login-alert-ok { left: calc(50% - 32px); }
 
+#login-alert[data-kind="lobby-deck-monster-first"] { inline-size: 181px; }
+
+#login-alert[data-kind="lobby-deck-monster-first"] #login-alert-title { padding-block-start: 2px; }
+
+#login-alert[data-kind="lobby-deck-monster-first"] .login-alert-body {
+  padding-block-start: 9px;
+  font-family: 'Unlight Card Description Mincho', serif;
+}
+
+#login-alert[data-kind="lobby-deck-monster-first"] #login-alert-ok {
+  left: calc(50% - 32.5px);
+  width: 65px;
+  font-family: 'Unlight Card Description Mincho', serif;
+}
+
 #login-alert[data-kind="lobby-main-item-used"] #login-alert-title {
   padding-block-start: 4px;
   color: #000;

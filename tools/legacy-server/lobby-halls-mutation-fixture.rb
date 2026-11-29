@@ -9,9 +9,10 @@ include Unlight
 account = Player.first(name: ARGV.fetch(1))
 abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
-active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1 }.fetch(mode)
+active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1, 'equipped-character' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
-starting_gems = coin_trade ? 2_000 : 1_000
+equipped = mode == 'equipped-character'
+starting_gems = coin_trade || equipped ? 2_000 : 1_000
 
 DB.transaction do
   avatar = Avatar.regist('館舍變更驗收', account.id, [2, 12, 26, 38], [21], account.server_type)
@@ -25,12 +26,22 @@ DB.transaction do
   binder_ids += [COIN_CARD_ID] * 10 + [COIN_CARD_ID + 3] if coin_trade
   binder_ids.each { |card_id| abort 'Original Binder grant failed' unless avatar.get_chara_card(card_id) }
   party_ids = [21]
-  if mode == 'extended' || coin_trade
-    party_ids += [1, 31]
-    party_ids.drop(1).each_with_index do |card_id, index|
-      row = avatar.binder.card_inventories.find { |candidate| candidate.chara_card_id == card_id }
-      abort 'Original party setup failed' unless row && avatar.update_chara_card_deck(row.id, 1, index + 1).zero?
-      binder_ids.delete(card_id)
+  party_ids += [1, 31] if mode == 'extended' || coin_trade
+  party_ids += [1004, 31] if equipped
+  party_ids.drop(1).each_with_index do |card_id, index|
+    row = avatar.binder.card_inventories.find { |candidate| candidate.chara_card_id == card_id }
+    abort 'Original party setup failed' unless row && avatar.update_chara_card_deck(row.id, 1, index + 1).zero?
+    binder_ids.delete(card_id)
+  end
+  placements = []
+  if equipped
+    placements = [[SCT_WEAPON, 208, 0, 0], [SCT_EVENT, 1, 0, 0], [SCT_EVENT, 17, 1, 1],
+                  [SCT_WEAPON, 1, 2, 0], [SCT_EVENT, 9, 2, 0]]
+    placements.each do |kind, card_id, deck_position, card_position|
+      row = avatar.get_slot_card(kind, card_id, false)
+      abort 'Original equipment grant failed' unless row
+      error, placed = avatar.update_slot_card_deck(row.id, 1, kind, deck_position, card_position)
+      abort 'Original equipment placement failed' unless error.zero? && placed.id == row.id
     end
   end
   if coin_trade
@@ -54,7 +65,8 @@ DB.transaction do
   decks = avatar.refresh.chara_card_decks
   abort 'Unexpected initial Binder' unless decks[0].card_inventories.map(&:chara_card_id).sort == binder_ids
   abort 'Unexpected initial party' unless decks[1].card_inventories.sort_by(&:position).map(&:chara_card_id) == party_ids
-  abort 'Expected no attached slots in Deck 1' unless decks[1].chara_card_slot_inventories.empty?
+  slots = decks[1].chara_card_slot_inventories.map { |row| [row.kind, row.card_id, row.deck_position, row.card_position] }
+  abort 'Unexpected attached slots in Deck 1' unless slots.sort == placements.sort
   abort 'Expected an empty Deck 2' unless decks[2].card_inventories.empty?
   abort 'Unexpected Gem balance' unless avatar.gems == starting_gems
   abort 'Unexpected active ticket stock' unless avatar.tickets.size == active_tickets
@@ -68,5 +80,9 @@ DB.transaction do
     coins = avatar.coins
     abort 'Unexpected physical coin stock' unless cost.each_index.map { |index| coins.fetch(index, []).size } == cost
     abort 'Unexpected mixed-currency weapon offer' unless Shop.buy_article(0, SHOP_WEAPON_CARD, 1, starting_gems, coins) == [1_000, cost]
+  end
+  if equipped
+    abort 'Unexpected original monster' unless CharaCard[1004].kind == 1
+    abort 'Unexpected character offer' unless Shop.buy_article(0, SHOP_CHARA_CARD, 11, starting_gems, avatar.coins, 2) == [0, [0] * 6]
   end
 end

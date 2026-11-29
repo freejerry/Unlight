@@ -97,6 +97,15 @@ function readCoinBalances(session) {
   return binder ? coinCardIds.map(id => binder.filter(row => row.cardId === id).length) : null;
 }
 
+function readCharacterCount(profile, cardId) {
+  const binder = profile?.deckCollection?.binder;
+  const decks = profile?.deckChoices;
+  if (!binder || !decks?.length || decks.some(deck => !deck.cards)) return null;
+  // CharaCard.num includes physical copies in the binder and in every deck.
+  return binder.filter(row => row.cardId === cardId).length
+    + decks.flatMap(deck => deck.cards).filter(row => row.cardId === cardId).length;
+}
+
 function coinLabels(parent, prefix, firstX, y, names) {
   return names.map((name, index) => {
     // The EX coin appears to the left of the five monster coin columns.
@@ -257,7 +266,8 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const isItem = selected.kind === 0;
       const snapshot = isItem ? items : selected.kind === 2 ? eventCards : weapons;
       const key = isItem ? 'itemId' : 'cardId';
-      const count = snapshot?.status === 'ready' ? snapshot.rows.filter(row => row[key] === selected.id).length : null;
+      const count = selected.kind === 4 ? readCharacterCount(session.initialData, selected.id)
+        : snapshot?.status === 'ready' ? snapshot.rows.filter(row => row[key] === selected.id).length : null;
       ownedCount.textContent = count === null ? '' : String(count);
       projectedCount.textContent = count === null ? '' : String(count + 1);
     }
@@ -281,6 +291,22 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       view.setAttribute('aria-busy', String(pending));
     }
 
+    function clearQuoteBuyHover() {
+      if (!offer?.keepBuyHover) return;
+      offer.keepBuyHover = false;
+      view.dataset.buyQuoteVisual = '';
+    }
+
+    // The original locks the panel's input while the SimpleButton leaves its over frame on rollout.
+    view.addEventListener('pointermove', ({ clientX, clientY }) => {
+      if (!offer?.keepBuyHover) return;
+      const bounds = offer.trigger.getBoundingClientRect();
+      if (clientX < bounds.left || clientX >= bounds.right || clientY < bounds.top || clientY >= bounds.bottom) {
+        clearQuoteBuyHover();
+      }
+    }, { signal: lifetime });
+    view.addEventListener('pointerleave', clearQuoteBuyHover, { signal: lifetime });
+
     function mayQuote(product, coinBalances) {
       const state = session.getLobbyShopPurchaseState?.();
       return !uncertain && state !== 'uncertain' && state !== 'pending' && Number.isSafeInteger(balance)
@@ -291,7 +317,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const coinBalances = readCoinBalances(session);
       if (leaving || offer || pending || !mayQuote(product, coinBalances)) return;
       playBackClick();
-      offer = { product, trigger, balance, coinBalances, keepBuyHover: product.kind === 3 && event.detail > 0 };
+      offer = { product, trigger, balance, coinBalances, keepBuyHover: product.kind >= 3 && event.detail > 0 };
       itemName.textContent = product.name;
       const values = shopBuyQuantities(balance, product.price, coinBalances, product.coins);
       quantity.replaceChildren(...values.map(amount => new Option(String(amount), String(amount))));
@@ -329,6 +355,8 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
           await session.buyLobbyShopItem({ itemId: product.id, ...cost }, { signal: lifetime });
         } else if (product.kind === 2) {
           await session.buyLobbyShopEventCard({ cardId: product.id, ...cost }, { signal: lifetime });
+        } else if (product.kind === 4) {
+          await session.buyLobbyShopCharacterCard({ cardId: product.id, ...cost }, { signal: lifetime });
         } else {
           await session.buyLobbyShopWeaponCard({ cardId: product.id, ...cost, coins: product.coins }, { signal: lifetime });
         }
@@ -351,7 +379,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const focus = trigger.disabled ? title : trigger;
       focus.focus({ preventScroll: true });
       if (accepted) {
-        // SC27 opens one Alerter. SC30 only updates the inventory and its labels.
+        // SC27 opens one Alerter. SC30 and SC31 update the card count.
         if (isItem) onPurchaseSuccess?.({ message: `獲得了${product.name}`, focus, signal: lifetime });
       } else {
         const message = error?.kind === 'lobby-shop-rejected' && error.code === 20
@@ -397,6 +425,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     session.subscribeAvatar?.(snapshot => {
       balance = snapshot?.gems;
       paintGems();
+      if (categories[category].selected?.kind === 4) paintOwned();
     }, { signal: lifetime });
 
     function rows(state) {
@@ -515,18 +544,18 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       name.textContent = selected.name;
       const caption = add(details, 'p', 'lobby-shop-product-caption');
       caption.textContent = selected.caption;
-      if (selected.kind !== 3) {
+      if (selected.kind < 3) {
         const costs = add(details, 'p', 'lobby-shop-product-price');
         costs.textContent = price(selected, catalog.coinNames);
       }
-      if ([0, 2, 3].includes(selected.kind)) {
+      if ([0, 2, 3, 4].includes(selected.kind)) {
         ownedCount = add(details, 'p', 'lobby-shop-product-owned');
         ownedCount.setAttribute('aria-label', '所持數量');
         projectedCount = add(details, 'p', 'lobby-shop-product-projected-count');
         projectedCount.setAttribute('aria-label', '購買一件後的數量');
         paintOwned();
       }
-      if (selected.kind === 2 || selected.kind === 3) {
+      if (selected.kind >= 2) {
         add(details, 'p', 'lobby-shop-product-time').textContent = '-';
         add(details, 'p', 'lobby-shop-product-timing').textContent = '-';
       }
@@ -536,6 +565,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       const gemOnly = selected.price > 0 && selected.coins.every(count => count === 0) && (
         (selected.kind === 0 && typeof session.buyLobbyShopItem === 'function')
         || (selected.kind === 2 && typeof session.buyLobbyShopEventCard === 'function')
+        || (selected.kind === 4 && typeof session.buyLobbyShopCharacterCard === 'function')
       );
       const coinWeapon = selected.kind === 3 && selected.coins[5] === 0 && selected.coins.some(count => count > 0)
         && typeof session.buyLobbyShopWeaponCard === 'function';
