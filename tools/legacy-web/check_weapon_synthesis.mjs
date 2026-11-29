@@ -41,32 +41,44 @@ const combinedData = (level, exp, passiveSlots) => ({
   base: [1, 0, 0, -1], baseMax: 2, add: [0, 0, 0, 0], addMax: 20, counts: [0, 0], maxCounts: [0, 0],
   level, exp, passiveSlots, passivePasses: [], passiveIds: [], restriction: '',
 });
-const weapons = [[1, 0, 0, 10, 5], [5000, 1, 0, 1, 5], [5025, 1, 0, 10, 30], [9005, 2, 1, 10, 20]]
+const weapons = [[1, 0, 0, 10, 5], [208, 0, 2, 10, 5], [5000, 1, 0, 1, 5], [5025, 1, 0, 10, 30], [9005, 2, 1, 10, 20]]
   .map(([id, weaponType, cardCost, materialUseCount, materialExp]) => ({
     id, weaponType, cardCost, materialUseCount, materialExp, restriction: '',
   }));
 
-function authenticatedLobby(t, rows = initialRows) {
+function authenticatedLobby(t, rows = initialRows, cost) {
   let pushed;
   let observer;
+  let waitingPong;
   const writes = [];
   t.mock.method(globalThis, 'fetch', async url => {
     const request = new URL(url, 'http://localhost');
     assert.equal(request.pathname, '/api/deck-character-catalog');
+    if (request.searchParams.has('ids')) {
+      assert.equal(request.searchParams.get('ids'), '21');
+      return Response.json({ cards: [{ id: 21, parentId: 3, kind: 0, slot: 0, deckCost: 8 }] });
+    }
     const ids = request.searchParams.get('weaponIds').split(',').map(Number);
     return Response.json({ weapons: weapons.filter(row => ids.includes(row.id)) });
   });
   const auth = { assertOpen() {}, closed: new Promise(() => {}), async close() {} };
   const lobby = { ...auth,
     send(command, fields) { writes.push(Buffer.from(encodeCommand(command, fields).subarray(2, -1)).toString('hex')); },
-    observe(commands, receive) {
-      assert.deepEqual(commands, [66, 15]);
+    ask(command, fields, replies, { onSend }) {
+      assert.equal(command, 3);
+      assert.deepEqual(replies, [35]);
+      this.send(command, fields);
+      onSend();
+      return new Promise(resolve => { waitingPong = resolve; });
+    },
+    observe(commands, receive, accepts) {
+      assert.deepEqual(commands, commands.includes(66) ? [66, 15] : [34, 68, 11]);
       assert.equal(observer, undefined);
-      observer = { commands, receive };
+      observer = { commands, receive, accepts };
       return () => { observer = undefined; };
     },
   };
-  const deck = { index: 1, status: 0, cards: [{ inventoryId: 1947, cardId: 21, position: 0 }] };
+  const deck = { index: 1, status: 0, cost, cards: [{ inventoryId: 1947, cardId: 21, position: 0 }] };
   const session = activeSession(auth, [{ socket: lobby, port: 12002, verified: true }, { socket: auth, port: 12003, verified: true }],
     2, new Uint8Array(32), {
       avatar: { id: 2, energy: 5, energyMax: 5, gems: 1000, questDecks: [] }, questData: { rows: [] },
@@ -75,8 +87,13 @@ function authenticatedLobby(t, rows = initialRows) {
   t.after(() => session.close());
   return { session, writes, feed(...packets) {
     for (const hex of packets) {
-      const reply = readReply(Buffer.from(hex, 'hex'));
-      if (observer?.commands.includes(reply.command)) observer.receive(reply);
+      const body = Buffer.from(hex, 'hex');
+      const reply = readReply(body);
+      if (reply.command === 35 && waitingPong) {
+        const resolve = waitingPong;
+        waitingPong = undefined;
+        resolve(reply);
+      } else if (observer?.commands.includes(reply.command) && (!observer.accepts || observer.accepts(readReply(body)))) observer.receive(reply);
       else observeLobbyAvatar(reply, pushed);
     }
   } };
@@ -172,4 +189,61 @@ test('a missing SC15 keeps Binder changes unconfirmed after timeout and ignores 
   assert.equal(session.getLobbyWeaponSynthesisState(), 'uncertain');
   await assert.rejects(session.combineLobbyWeapon(mineral), { kind: 'lobby-weapon-synthesis-uncertain' });
   assert.deepEqual(writes, [initialCommand]);
+});
+
+// Existing combined weapon from the original Data SC6 packed `3|35|16777345|0|536881152|268435456`.
+const { passiveIds: omittedIds, restriction: omittedRestriction, ...packed } = combinedData(3, 35, 1);
+const packedCombined = Object.freeze({ ...weapon(15307, 9005), combined: true, combinedData: Object.freeze(packed) });
+const weaponMove = direction => ({ deckIndex: 1, deckPosition: 0, kind: 0, direction });
+
+test('original combined weapon edits use the same physical CS6 row and wait through SC68 and Pong', async t => {
+  const { session, writes, feed } = authenticatedLobby(t, Object.freeze([packedCombined, equipped]), 10);
+  await assert.rejects(session.editDeckSlot(15307, weaponMove('equip')), { kind: 'deck-slot-unavailable' });
+  assert.deepEqual(writes, []);
+  const expectedWrites = [];
+  // Original equipped #208 is explicitly removed before the target seat can accept #9005.
+  const placements = [
+    [15306, 'unequip', '00060000003bca000001', 0, 1, 8],
+    [15307, 'equip', '00060000003bcb010000', 1, 0, 9],
+    [15307, 'unequip', '00060000003bcb000001', 0, 1, 8],
+    [15306, 'equip', '00060000003bca010000', 1, 0, 10],
+  ];
+  for (const [inventoryId, direction, command, deckIndex, cardPosition, cost] of placements) {
+    const before = session.initialData.slotInventory;
+    const placement = session.editDeckSlot(inventoryId, weaponMove(direction));
+    await tick();
+    expectedWrites.push(command);
+    assert.deepEqual(writes, expectedWrites);
+    assert.equal(session.initialData.slotInventory, before);
+    feed('0044');
+    await tick();
+    expectedWrites.push('0003');
+    assert.deepEqual(writes, expectedWrites);
+    assert.equal(session.initialData.slotInventory, before);
+    feed('0023');
+    const receipt = await placement;
+    const moved = session.initialData.slotInventory.find(row => row.inventoryId === inventoryId);
+    assert.deepEqual(receipt.slotRows, [moved]);
+    assert.equal(receipt.verified, true);
+    assert.deepEqual([moved.deckIndex, moved.deckPosition, moved.cardPosition], [deckIndex, 0, cardPosition]);
+    assert.equal(session.initialData.slotInventory.find(row => row.inventoryId === 15307).combinedData, packedCombined.combinedData);
+    assert.equal(session.initialData.deckChoices[0].cost, cost);
+    assert.equal(session.initialData.deckCollection.deck.cost, cost);
+  }
+});
+
+test('original occupied-slot SC11 is definitive for a combined weapon after the SC68 fence', async t => {
+  const rows = Object.freeze([packedCombined, weapon(15306, 208)]);
+  const { session, feed, writes } = authenticatedLobby(t, rows, 8);
+  const rejected = assert.rejects(session.editDeckSlot(15307, weaponMove('equip')),
+    { kind: 'deck-edit-rejected', code: 14, slotRows: [] });
+  await tick();
+  assert.deepEqual(writes, ['00060000003bcb010000']);
+  feed('000b000000000e00003bcb000000', '0044'); // Genuine occupied rejection from an earlier server-side slot state.
+  await tick();
+  assert.deepEqual(writes, ['00060000003bcb010000', '0003']);
+  feed('0023');
+  await rejected;
+  assert.equal(session.initialData.slotInventory, rows);
+  assert.equal(session.initialData.deckChoices[0].cost, 8);
 });

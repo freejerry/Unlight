@@ -1,5 +1,5 @@
 import {
-  applyDeckSlotMoves, canAppendDeckCharacter, deckCharacterCosts, deckSwapBlock, SessionError,
+  applyDeckSlotMoves, canAppendDeckCharacter, deckCharacterCosts, deckSlotCardCost, deckSwapBlock, SessionError,
   deckWithAppendedCharacter, deckWithoutCharacters, deckWithSwappedCharacters, orderFlashDeckSlots,
   planDeckRemovalEquipment, planDeckRosterRemoval, planDeckSlotEdit, planDeckSlotSwap, readDeckEventColors, removedDeckSlotCost,
 } from '/session.js';
@@ -111,7 +111,7 @@ export function projectLobbyDeckInventory(profile, drafts = [], catalog, eventCo
       if (!changes) continue;
       slots = applyDeckSlotMoves(slots, changes);
       const { cost, ...other } = deck;
-      const delta = definitions?.get(cardId)?.cardCost;
+      const delta = deckSlotCardCost(physical, definitions?.get(cardId));
       decks[index] = Number.isSafeInteger(cost) && Number.isSafeInteger(delta)
         ? { ...other, cost: cost + (draft.direction === 'equip' ? delta : -delta) } : other;
     } else {
@@ -162,6 +162,7 @@ export function groupDeckSlotInventory(slots, kind) {
     const key = row.kind === 0 && row.combined !== false
       ? `${row.combined ? 'combined' : 'weapon'}-${row.inventoryId}` : String(row.cardId);
     const group = groups.get(key) ?? { key, kind, cardId: row.cardId, combined: row.combined, inventoryId: null, binder: 0, total: 0 };
+    if (row.kind === 0 && row.combined === true) group.physicalInventoryId = row.inventoryId;
     if (row.combinedData) group.combinedData = row.combinedData;
     group.total += 1;
     if (row.deckIndex === 0) {
@@ -171,6 +172,21 @@ export function groupDeckSlotInventory(slots, kind) {
     groups.set(key, group);
   }
   return [...groups.values()];
+}
+
+export function lobbyDeckDisplayedCost(deck, slots, weaponDefinitions) {
+  const cost = deck.cost;
+  if (!Number.isSafeInteger(cost) || !slots) return cost;
+  // Flash sums equipped weapons' master costs. The authenticated total also includes combined base-stat tiers.
+  let displayed = cost;
+  for (const row of slots) {
+    if (row.kind !== 0 || row.deckIndex !== deck.index || row.combined === false) continue;
+    const definition = weaponDefinitions?.get(row.cardId);
+    const effectiveCost = deckSlotCardCost(row, definition);
+    if (effectiveCost === null) return cost;
+    displayed -= effectiveCost - definition.cardCost;
+  }
+  return displayed >= 0 ? displayed : cost;
 }
 
 export function lobbyDeckEquippedPosition(kind, position, slot) {
@@ -411,12 +427,14 @@ export function mountLobbyDeck(host, {
     const card = row?.card;
     if (slotKinds.has(category)) {
       slotSelections.set(category, row);
-      const showMasterEffect = row?.kind !== 0 || row.combined === false;
+      const knownCombined = row?.combined === true && row.combinedData && supportedCombinedWeaponMasters.has(row.cardId);
+      const showMasterEffect = row?.kind !== 0 || row.combined === false || knownCombined;
       const knownCost = row?.kind !== 0 || typeof row.combined === 'boolean';
       const values = {
         name: row ? card?.name ?? cardLabel(row) : '', color: row ? slotColorNames[row.kind === 0 ? 0 : card?.color] : '',
         cost: knownCost ? card?.cardCost : null, durability: row ? '-' : '', restriction: card?.restrictionLabel,
-        level: row ? row.combinedData?.level ?? '-' : '', timing: row ? '-' : '', caption: showMasterEffect ? card?.caption : '',
+        level: row ? (knownCombined ? '-' : row.combinedData?.level ?? '-') : '',
+        timing: row ? '-' : '', caption: showMasterEffect ? card?.caption : '',
       };
       for (const [key, value] of Object.entries(values)) find(`slot-${key}`).textContent = String(value ?? '');
       for (const button of view.querySelectorAll('button[data-slot-key]')) {
@@ -437,13 +455,13 @@ export function mountLobbyDeck(host, {
     }
   }
 
-  function slotFace(parent, row, compact = false) {
+  function slotFace(parent, row, compact = false, scale = 1) {
     if (row.kind === 0 && row.combined && row.combinedData && supportedCombinedWeaponMasters.has(row.cardId)) {
-      void paintCombinedDeckWeapon(parent, row, { signal });
+      void paintCombinedDeckWeapon(parent, row, { signal, scale });
       return;
     }
     if (row.kind === 0 && !row.combined && [5000, 5025].includes(row.cardId)) {
-      void paintSynthesisMaterialWeapon(parent, row, { signal });
+      void paintSynthesisMaterialWeapon(parent, row, { signal, scale });
       return;
     }
     const fallback = element(parent, 'span', 'lobby-deck-card-fallback');
@@ -467,6 +485,7 @@ export function mountLobbyDeck(host, {
     button.dataset.slotKind = String(row.kind);
     button.dataset.slotKey = row.slotKey;
     if (row.inventoryId) button.dataset.slotInventoryId = String(row.inventoryId);
+    if (row.combined === true) button.dataset.slotPhysicalId = String(row.physicalInventoryId ?? row.inventoryId);
     if (copies) button.dataset.freeCopies = String(row.binder);
     else {
       button.dataset.deckPosition = String(row.deckPosition);
@@ -475,9 +494,11 @@ export function mountLobbyDeck(host, {
     button.setAttribute('aria-pressed', String(selection?.slotKey === row.slotKey));
     button.setAttribute('aria-label', copies ? `${cardLabel(row)} ${copies}` : cardLabel(row));
     place(button, x, y, compact ? 28 : 84, compact ? 43 : 120);
-    slotFace(button, row, compact);
+    slotFace(button, row, compact, .5);
     if (copies) element(button, 'span', 'lobby-deck-card-copies').textContent = copies;
-    if (row.inventoryId && row.card && submit) enableCardDrag(button, row, submit, dropZone);
+    if (row.inventoryId && row.card && submit && (row.combined !== true || deckSlotCardCost(row, row.card) !== null)) {
+      enableCardDrag(button, row, submit, dropZone);
+    }
     button.addEventListener('click', event => {
       if (suppressedClick === button || signal.aborted || busy()) return;
       selectCard(row, event.detail === 0 || (!button.dataset.draggableCard && (!copies || Boolean(row.inventoryId))));
@@ -567,13 +588,19 @@ export function mountLobbyDeck(host, {
     if (!active.ghost) {
       active.ghost = element(view, 'div', 'lobby-deck-drag-ghost');
       if (active.row.slotKey) active.ghost.dataset.slotKind = String(active.row.kind);
+      if (active.row.combined === true) active.ghost.dataset.slotPhysicalId = String(active.row.inventoryId);
       active.ghost.setAttribute('aria-hidden', 'true');
       const card = active.button.querySelector('canvas:not([hidden])');
-      if (card) {
+      const weapon = active.button.querySelector('.lobby-deck-combine-face:not([hidden])');
+      if (weapon) {
+        active.ghost.append(weapon.cloneNode(true));
+      } else if (card) {
         const clone = element(active.ghost, 'canvas', 'lobby-deck-card-face');
         clone.width = card.width;
         clone.height = card.height;
         clone.getContext('2d')?.drawImage(card, 0, 0);
+      } else if (active.row.combined === true) {
+        slotFace(active.ghost, active.row, false, .5);
       } else {
         element(active.ghost, 'span', 'lobby-deck-card-fallback').textContent = cardLabel(active.row);
       }
@@ -781,7 +808,7 @@ export function mountLobbyDeck(host, {
           face.dataset.deckPreviewSlot = String(row.cardId);
           face.setAttribute('aria-hidden', 'true');
           place(face, x, y, kind === 2 ? 28 : 84, kind === 2 ? 43 : 120);
-          slotFace(face, row, kind === 2);
+          slotFace(face, row, kind === 2, .5);
           continue;
         }
         const tile = slotTile(main, row, x, y, { compact: kind === 2, submit: draftSlotUnequip, dropZone: isLobbyBinderDrop });
@@ -890,7 +917,7 @@ export function mountLobbyDeck(host, {
       deckName.firstElementChild.textContent = `${deck.index}. `;
       deckName.lastElementChild.textContent = deck.name;
       deckName.dataset.current = String(deckIndex === projection.selected);
-      total.textContent = deck.cost ?? '';
+      total.textContent = lobbyDeckDisplayedCost(deck, projection.slots, slotCatalog.get(0)) ?? '';
       for (const { position, base, correction } of deckCharacterCosts(deck.cards, catalog)) {
         const label = element(party, 'span', 'lobby-deck-member-cost');
         place(label, 110 + position * 89, 605, 150, 24);
@@ -919,11 +946,21 @@ export function mountLobbyDeck(host, {
     }
 
     function renderProjection(update, previousCards, released, previousSlots) {
+      const focused = view.ownerDocument.activeElement?.dataset.slotPhysicalId;
       projection = update;
       decks = update.decks;
       groups = ownedGroups();
       paintBinder();
       paintDeck(0, previousCards, released, previousSlots);
+      if (category === 'weapon' && selection?.combined === true) {
+        const physicalId = selection.physicalInventoryId ?? selection.inventoryId;
+        const current = update.slots?.find(row => row.inventoryId === physicalId && row.combined === true);
+        const selected = current && current.deckIndex === decks[deckIndex]?.index
+          ? identifySlot({ ...current, slotKey: `party-${physicalId}` })
+          : slotBinderRows(0).find(row => row.physicalInventoryId === physicalId);
+        selectCard(selected, false);
+        if (selected && focused === String(physicalId)) view.querySelector(`button[data-slot-key="${selected.slotKey}"]`)?.focus({ preventScroll: true });
+      }
     }
 
     function draftBinderCard(row) {
@@ -1038,7 +1075,8 @@ export function mountLobbyDeck(host, {
       const live = session.initialData.slotInventory;
       const same = (row, expected) => row?.inventoryId === expected.inventoryId && row.kind === expected.kind
         && row.cardId === expected.cardId && row.deckIndex === expected.deckIndex && row.deckPosition === expected.deckPosition
-        && row.cardPosition === expected.cardPosition;
+        && row.cardPosition === expected.cardPosition
+        && (expected.combined !== true || (row.combined === true && row.combinedData === expected.combinedData));
       if (!receipt?.verified || receipt.inventoryId !== inventoryId || receipt.cardId !== cardId || receipt.kind !== slotKind
           || receipt.deckIndex !== deckIndex || receipt.deckPosition !== deckPosition || receipt.direction !== direction
           || receipt.slotRows.length !== changes.length || !changes.every(({ after }, index) =>
@@ -1135,7 +1173,8 @@ export function mountLobbyDeck(host, {
         if (update) renderProjection(update);
         if (rejectedSlot) {
           const inventoryId = remaining[0].inventoryId;
-          const returned = binder.querySelector(`[data-slot-inventory-id="${inventoryId}"]`);
+          const selector = `[data-slot-inventory-id="${inventoryId}"]`;
+          const returned = binder.querySelector(selector) ?? party.querySelector(selector);
           onDeckSlotRejected?.({ code: error.code, focus: returned ?? back });
         }
         return;
@@ -1320,7 +1359,7 @@ export function mountLobbyDeck(host, {
         if (selection?.slotKey) selectCard(identifySlot(selection), false);
         paintBinder();
         paintDeck();
-      }
+      } else total.textContent = lobbyDeckDisplayedCost(decks[deckIndex], projection.slots, slotCatalog.get(0)) ?? '';
     }).catch(() => {});
     void slotResources.artwork.then(slotArt => {
       if (!slotArt || signal.aborted) return;

@@ -11,11 +11,13 @@ abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
 active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
                    'equipped-character' => 1, 'equipped-sole' => 1, 'slot-browse' => 1, 'slot-edit' => 1,
-                   'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'weapon-synthesis' => 1 }.fetch(mode)
+                   'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'weapon-synthesis' => 1,
+                   'weapon-synthesis-equip' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
-weapon_synthesis = mode == 'weapon-synthesis'
+weapon_synthesis_equip = mode == 'weapon-synthesis-equip'
+weapon_synthesis = mode == 'weapon-synthesis' || weapon_synthesis_equip
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
 slot_edit = mode == 'slot-edit'
 slot_browse = mode == 'slot-browse' || slot_edit
@@ -134,6 +136,20 @@ DB.transaction do
       [mineral.weapon_type, relief.weapon_type] == [WEAPON_TYPE_MATERIAL, WEAPON_TYPE_MATERIAL] &&
       [mineral.material_exp, relief.material_exp] == [5, 30] && mineral.combine_cases.size == 4 &&
       SC_LEVEL_EXP_TABLE.first(3) == [0, 10, 31]
+    if weapon_synthesis_equip
+      originals = stock.to_h { |row| [row.card_id, row.id.to_s] }
+      base_id = originals.fetch(1)
+      Kernel.srand(3)
+      [5000, 5025].each do |material_id|
+        result = avatar.combine([base_id, originals.fetch(material_id)])
+        abort 'Original weapon synthesis preparation failed' unless result == [true, 9005, base_id.to_i]
+      end
+      combined = avatar.binder.refresh.chara_card_slot_inventories.fetch(0)
+      abort 'Unexpected original combined weapon for equipment testing' unless
+        avatar.binder.chara_card_slot_inventories.size == 1 && combined.id == base_id.to_i && combined.card_id == 9005 &&
+        combined.combined? && [combined.level, combined.exp, combined.deck_cost, combined.combine_passive_num_max] == [3, 35, 1, 1] &&
+        [combined.combine_base_sap, combined.combine_base_sdp, combined.combine_base_aap, combined.combine_base_adp] == [1, 0, 0, -1]
+    end
   end
   if clothes_potion
     abort 'Expected the default blouse to be equipped' unless avatar.setted_parts_id_list.include?(42)

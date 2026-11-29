@@ -852,6 +852,12 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 用 `check_source_deck_weapon_combine.py` 傳入隔離 gateway 的連接埠、新帳號、密碼檔及 SQLite 路徑。暫緩真正的 `SC15`，核對已到達的 `SC66`、播放時機、實體扣卡、回到卡冊及重新登入。獨立的 `check_weapon_synthesis.mjs` 以原版封包驗明確拒絕、重複、逾時與遲到回覆。 [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py) · [封包回歸](../../../tools/legacy-web/check_weapon_synthesis.mjs)
 
+### 重跑合成武器裝卸
+
+用 `lobby-halls-mutation-fixture.rb` 的 `weapon-synthesis-equip` 模式建立全新隔離帳號。種子以原版 Ruby 預先完成兩次武器合成，卡冊有 Lv3／35 EXP 的 #9005，Deck 1 角色 #21 已裝備 #208。啟動新版 gateway 後，以 `check_source_deck_combined_weapon_slot.py` 傳入連接埠、帳號、密碼檔及 SQLite 路徑。 [隔離種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_combined_weapon_slot.py)
+
+直接拖向已佔用的武器槽，核對卡位與零寫入。先卸原武器再裝匕首，暫緩兩筆真 `SC68` 並確認畫面留在牌組。重新登入後反向操作，另一次登入核對最終卡位、實體 ID、帶負號的參數、總成本和合成入口。 [兩版實拍與存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-combined-weapon-slot/README.md)
+
 ### 重跑牌組卡面 NEXT
 
 用 `episode-first` 與 `rare-first` 測例核對回覆前後的 `NEXT` 顏色、R1 五組材料及成長素材不繪製進度。另用 `next-matrix` 種子和 `--case next-matrix` 進入牌組，查看分放在兩副牌組的兩張 Lv2。兩副牌組的 Lv2 都顯示 `2/4`，卡冊仍為 `0/2`，普通 Lv5 保持無下一階進度。從大廳進出過程核對原服存檔及零交換。 [測試腳本](../../../tools/legacy-web/check_source_deck_growth_rare.py) · [原版與新版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)

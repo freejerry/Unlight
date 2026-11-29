@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  applyDeckSlotMoves, deckWithoutCharacters, orderFlashDeckSlots, planDeckRemovalEquipment, planDeckRosterRemoval, planDeckSlotEdit,
+  applyDeckSlotMoves, deckSlotCardCost, deckWithoutCharacters, orderFlashDeckSlots, planDeckRemovalEquipment, planDeckRosterRemoval,
+  planDeckSlotEdit, removedDeckSlotCost,
 } from '../../web-client/session.js';
 
 const deck = {
@@ -43,6 +44,44 @@ test('matches the original numeric sort for duplicate Binder weapons', () => {
 test('rejects an occupied weapon slot and an event with no matching color', () => {
   assert.equal(plan(slots, 15313, 0, 0, 'equip'), null);
   assert.equal(plan(slots, 15315, 2, 0, 'equip'), null);
+});
+
+const combinedData = Object.freeze({ level: 3, exp: 35, base: Object.freeze([1, 0, 0, -1]), baseMax: 2,
+  add: Object.freeze([0, 0, 0, 0]), addMax: 20, counts: Object.freeze([0, 0]), maxCounts: Object.freeze([0, 0]),
+  passiveSlots: 1, passivePasses: Object.freeze([]) });
+const combined = Object.freeze({ ...slot(15307, 0, 9005, 0), combined: true, combinedData });
+const reinforced = { id: 9005, weaponType: 2, restriction: '', cardCost: 1 };
+
+test('combined weapon cost uses the physical signed base totals and the strict original thresholds', () => {
+  assert.equal(deckSlotCardCost(combined, reinforced), 1);
+  for (const [base, cost] of [[[4, 0, 0, -1], 1], [[4, 0, 0, 0], 2], [[6, 0, 0, 0], 2],
+    [[7, 0, 0, 0], 3], [[9, 0, 0, 0], 3], [[9, 1, 0, 0], 4]]) {
+    const row = { ...combined, combinedData: { ...combinedData, base, add: [5, 5, 5, 5], exp: 100 } };
+    assert.equal(deckSlotCardCost(row, reinforced), cost);
+  }
+  assert.equal(deckSlotCardCost({ ...combined, combinedData: undefined }, reinforced), null);
+  assert.equal(deckSlotCardCost({ ...combined, combinedData: { ...combinedData, restriction: '3' } }, reinforced), null);
+  assert.equal(deckSlotCardCost(combined, { ...reinforced, restriction: '3' }), null);
+});
+
+test('combined equip and unequip preserve the physical row and reject occupied or unsupported slots', () => {
+  const decoy = slot(15306, 0, 208, 1);
+  const unbound = new Map([[9005, reinforced]]);
+  const atSeat = { inventoryId: combined.inventoryId, kind: 0, deckPosition: 0, direction: 'equip' };
+  assert.equal(planDeckSlotEdit(deck, [combined, decoy], atSeat, characters, unbound), null);
+  assert.equal(planDeckSlotEdit(deck, [combined], atSeat, characters, new Map([[9005, { ...reinforced, weaponType: 0 }]])), null);
+  assert.equal(planDeckSlotEdit(deck, [combined], atSeat, characters, new Map([[9005, { ...reinforced, restriction: '3' }]])), null);
+  const binderDecoy = { ...decoy, deckIndex: 0 };
+  const available = [combined, binderDecoy];
+  const equip = planDeckSlotEdit(deck, available, atSeat, characters, unbound);
+  assert.equal(equip[0].before, combined);
+  assert.deepEqual(equip.map(({ after }) => position(after)), [[15307, 1, 0, 0]]);
+  const equipped = applyDeckSlotMoves(available, equip);
+  const unequip = planDeckSlotEdit(deck, equipped, { ...atSeat, direction: 'unequip' }, characters, unbound);
+  assert.deepEqual(unequip.map(({ after }) => position(after)), [[15307, 0, 0, 1]]);
+  assert.equal(unequip[0].after.combinedData, combinedData);
+  assert.equal(removedDeckSlotCost(unequip, new Map([[0, unbound]])), 1);
+  assert.equal(applyDeckSlotMoves(equipped, unequip)[1], binderDecoy);
 });
 
 test('plans and applies the six writes observed from the original Flash client', () => {

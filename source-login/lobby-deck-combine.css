@@ -68,10 +68,6 @@
   pointer-events: none;
 }
 
-.lobby-deck-slot-card:not(.lobby-deck-combine-card) > .lobby-deck-combine-face {
-  transform: scale(.5);
-}
-
 .lobby-deck-combine-label {
   position: absolute;
   box-sizing: border-box;

@@ -1356,12 +1356,28 @@ export function planDeckRemovalEquipment(deck, cards, slots, catalog, eventColor
   return [...dirty.values()].sort((first, second) => first.before.kind - second.before.kind);
 }
 
+export function deckSlotCardCost(row, definition) {
+  const cost = definition?.cardCost;
+  if (!row || !Number.isSafeInteger(cost) || cost < 0) return null;
+  if (row.kind !== LOBBY_WEAPON_SLOT || row.combined === false) return cost;
+  const data = row.combinedData;
+  if (row.combined !== true || !SYNTHESIS_INITIAL_RESULTS.has(row.cardId) || definition.weaponType !== 2
+      || definition.restriction !== '' || (data?.restriction !== undefined && data.restriction !== '')
+      || !Array.isArray(data?.base) || data.base.length !== 4
+      || !Array.from(data.base).every(value => Number.isInteger(value) && value >= -2 && value <= 9)
+      || !Number.isInteger(data.level) || data.level < 1 || data.level > 20 || !Number.isInteger(data.exp) || data.exp < 1) return null;
+
+  // CharaCardSlotInventory#deck_cost adds its combined base-stat tiers to the master cost.
+  const total = data.base.reduce((sum, value) => sum + value, 0);
+  return cost + [3, 6, 9].filter(threshold => total > threshold).length;
+}
+
 export function removedDeckSlotCost(changes, definitions) {
   let total = 0;
   for (const { before, after } of changes) {
     if (before.deckIndex === 0 || after.deckIndex !== 0) continue;
-    const cost = definitions?.get(before.kind)?.get(before.cardId)?.cardCost;
-    if ((before.kind === LOBBY_WEAPON_SLOT && before.combined !== false) || !Number.isSafeInteger(cost)) return null;
+    const cost = deckSlotCardCost(before, definitions?.get(before.kind)?.get(before.cardId));
+    if (cost === null) return null;
     total += cost;
   }
   return total;
@@ -1383,8 +1399,8 @@ export function planDeckSlotEdit(deck, slots, { inventoryId, kind, deckPosition,
   const group = (index, position) => sameKind.filter(row => row.deckIndex === index && row.deckPosition === position);
   const attached = group(deck.index, deckPosition);
   if (kind === LOBBY_WEAPON_SLOT) {
-    if (card.combined !== false || definition.weaponType !== 0
-      || (equip && (attached.length || !weaponFitsCharacter(definition, actor)))) return null;
+    const eligible = card.combined === false ? definition.weaponType === 0 : deckSlotCardCost(card, definition) !== null;
+    if (!eligible || (equip && (attached.length || !weaponFitsCharacter(definition, actor)))) return null;
     const cardPosition = equip ? 0 : group(0, 0).length;
     if (cardPosition > 127) return null;
     return [{ before: card, after: { ...card, deckIndex: equip ? deck.index : 0,
@@ -6311,7 +6327,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         if (committed.length) {
           const costChange = committed.reduce((sum, { before, after }) => {
             const delta = Number(after.deckIndex === deckIndex) - Number(before.deckIndex === deckIndex);
-            return sum + delta * slotCatalog.get(before.cardId).cardCost;
+            const cost = deckSlotCardCost(before, slotCatalog.get(before.cardId));
+            if (cost === null) throw new SessionError('protocol');
+            return sum + delta * cost;
           }, 0);
           const newCost = deck.cost + costChange;
           const updated = Number.isSafeInteger(newCost) && newCost >= 0 && costChange
