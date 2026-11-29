@@ -811,3 +811,117 @@ test('unsupported Episode targets, a mismatched parent, Artifact kind and confli
   await assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-unavailable' });
   assert.deepEqual(writes, []);
 });
+
+function monsterCoinCatalog() {
+  return [
+    ...[1001, 1002, 1003].map((id, index) => ({
+      id, kind: 1, level: index + 1, characterId: 101,
+      growth: { upgrades: [[10001 + index, [[id, 1]]], [10004, [[id, 3]]], [10005, [[1001, 1], [1002, 1], [1003, 1]]]]
+        .map(([cardId, recipe]) => ({ cardId, requirements: recipe.map(([cardId, count]) => ({ cardId, count })),
+          standardLevelUp: false, monsterConversion: true, chainCount: 0 })) },
+    })),
+    ...[10001, 10002, 10003, 10004, 10005].map(id => ({ id, kind: 2, level: 0 })),
+  ];
+}
+
+const monsterDecks = [{ index: 1, status: 0, cards: [
+  { inventoryId: 1947, cardId: 21, position: 0 }, { inventoryId: 1952, cardId: 1002, position: 1 },
+] }];
+const monsterBinder = [[1948, 1], [1949, 22], [1950, 31], [1951, 1004], [1953, 1001], [1954, 1001],
+  [1955, 1002], [1956, 1002], [1957, 1002], [1958, 1002], [1959, 1003]]
+  .map(([inventoryId, cardId]) => Object.freeze({ inventoryId, cardId }));
+// Original stock CS15/SC14 captures, including all five ordinary monster coin targets.
+const monsterExchanges = {
+  ironGoldPlatinum: [
+    [1001, 10001, '000f00002711000003e9', '000e0100002711000007a80000000431393534', 1960, [1954]],
+    [1002, 10004, '000f00002714000003ea', '000e0100002714000007a90000000e313935382c313935372c31393536', 1961, [1958, 1957, 1956]],
+    [1003, 10005, '000f00002715000003eb', '000e0100002715000007aa0000000e313935332c313935352c31393539', 1962, [1953, 1955, 1959]],
+  ],
+  bronzeSilver: [
+    [1002, 10002, '000f00002712000003ea', '000e0100002712000007a80000000431393538', 1960, [1958]],
+    [1003, 10003, '000f00002713000003eb', '000e0100002713000007a90000000431393539', 1961, [1959]],
+  ],
+};
+
+for (const [name, path] of Object.entries(monsterExchanges)) {
+  test(`original monster conversion ${name} verifies each physical Binder grant and preserves the equipped monster`, async t => {
+    const { session, feed, writes, deck } = authenticatedDeck(t, { binder: monsterBinder, catalog: monsterCoinCatalog(), decks: monsterDecks });
+    const items = session.readAvatarItems();
+    let binder = monsterBinder;
+    const expectedWrites = [];
+    for (const [sourceCardId, targetCardId, command, raw, inventoryId, consumedInventoryIds] of path) {
+      const exchange = session.levelUpLobbyDeckCard({ sourceCardId, targetCardId });
+      await tick();
+      expectedWrites.push(command);
+      assert.deepEqual(writes, expectedWrites);
+      const before = session.initialData.deckCollection;
+      feed(emptyAchievementUpdate, emptyAchievementUpdate);
+      assert.equal(session.initialData.deckCollection, before);
+      feed(raw);
+      assert.deepEqual(await exchange, { sourceCardId, targetCardId, inventoryId, consumedInventoryIds });
+      binder = [...binder.filter(row => !consumedInventoryIds.includes(row.inventoryId)), { inventoryId, cardId: targetCardId }];
+      assert.deepEqual(session.initialData.deckCollection.binder, binder);
+      assert.equal(session.initialData.deckCollection.deck, deck);
+      assert.equal(session.initialData.deckChoices, monsterDecks);
+    }
+    assert.equal(session.readAvatarItems(), items);
+    assert.deepEqual([session.initialData.avatar.gems, session.initialData.avatar.energy], [1000, 5]);
+  });
+}
+
+test('monster conversion uses only complete Binder recipes, and the original Gold rejection leaves ownership unchanged', async t => {
+  const binder = monsterBinder.filter(({ inventoryId }) => inventoryId !== 1955 && inventoryId !== 1956);
+  const { session, feed, writes } = authenticatedDeck(t, { binder, catalog: monsterCoinCatalog(), decks: monsterDecks });
+  const gold = { sourceCardId: 1002, targetCardId: 10004 };
+  await assert.rejects(session.levelUpLobbyDeckCard(gold), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, []);
+  feed('001f000007a6000003ea'); // Replaying physical #1958 does not add stock.
+  assert.equal(session.initialData.deckCollection.binder, binder);
+  feed('001f000007a8000003ea'); // A distinct SC31 makes one Gold exchange possible.
+  const before = session.initialData.deckCollection;
+  const declined = assert.rejects(session.levelUpLobbyDeckCard(gold), { kind: 'deck-growth-rejected' });
+  await tick();
+  assert.deepEqual(writes, ['000f00002714000003ea']);
+  feed('000e00000027140000000000000000');
+  await declined;
+  assert.equal(session.initialData.deckCollection, before);
+  assert.equal(session.getLobbyDeckGrowthState(), 'idle');
+});
+
+test('wrong monster tier, category, ordered recipe or conflicting flags do not send', async t => {
+  const catalog = monsterCoinCatalog();
+  const { session, writes } = authenticatedDeck(t, { binder: monsterBinder, catalog, decks: monsterDecks });
+  const source = catalog[2];
+  const [silver, gold, platinum] = source.growth.upgrades;
+  source.growth.upgrades = [{ ...silver, cardId: 10001 }, { ...gold, rareLevelUp: true },
+    { ...platinum, requirements: platinum.requirements.slice().reverse() }];
+  for (const targetCardId of [10001, 10004, 10005]) {
+    await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 1003, targetCardId }), { kind: 'deck-growth-unavailable' });
+  }
+  source.growth.upgrades = [{ ...platinum, monsterConversion: undefined }];
+  await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 1003, targetCardId: 10005 }), { kind: 'deck-growth-unavailable' });
+  source.growth.upgrades = [platinum];
+  catalog[1].characterId = 102;
+  await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 1003, targetCardId: 10005 }), { kind: 'deck-growth-unavailable' });
+  catalog[1].characterId = 101;
+  source.kind = 6;
+  await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 1003, targetCardId: 10005 }), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, []);
+});
+
+for (const [label, consumed] of [['reordered', [1955, 1953, 1959]], ['equipped', [1953, 1952, 1959]]]) {
+  test(`a Platinum receipt with ${label} physical materials leaves the pending exchange uncertain`, async t => {
+    const { session, feed, writes } = authenticatedDeck(t, { binder: monsterBinder, catalog: monsterCoinCatalog(), decks: monsterDecks });
+    const before = session.initialData.deckCollection;
+    const exchange = { sourceCardId: 1003, targetCardId: 10005 };
+    const rejected = assert.rejects(session.levelUpLobbyDeckCard(exchange), { kind: 'deck-growth-uncertain' });
+    await tick();
+    const [, , command, accepted] = monsterExchanges.ironGoldPlatinum[2];
+    assert.deepEqual(writes, [command]);
+    feed(growthPacket(10005, 1962, consumed), accepted);
+    await rejected;
+    assert.equal(session.initialData.deckCollection, before);
+    await assert.rejects(session.levelUpLobbyDeckCard(exchange), { kind: 'deck-growth-uncertain' });
+    assert.deepEqual(writes, [command]);
+  });
+}

@@ -5,6 +5,8 @@ bootstrap, username = ARGV.fetch(0), ARGV.fetch(1)
 fixture = ARGV.fetch(2, 'two-copy')
 rare_materials = { 1 => 10, 10006 => 10, 10007 => 10, 10008 => 10, 10009 => 10 }
 episode_materials = { 1 => 10, 10021 => 15, 10022 => 15, 10006 => 5, 10010 => 5 }
+monster_materials = { 1001 => 2, 1002 => 4, 1003 => 1 }
+monster_coin = %w[monster-coin monster-coin-short].include?(fixture)
 active_cards, material_counts = {
   'two-copy' => [[1], { 1 => 2 }],
   'one-copy' => [[1], { 1 => 1 }],
@@ -17,6 +19,8 @@ active_cards, material_counts = {
   'chaos-conversion' => [[6], { 6 => 2 }],
   'episode-first' => [[1], episode_materials],
   'episode-first-short' => [[1], episode_materials.merge(10010 => 4)],
+  'monster-coin' => [[21], monster_materials],
+  'monster-coin-short' => [[21], monster_materials.merge(1002 => 2)],
 }.fetch(fixture)
 require bootstrap
 include Unlight
@@ -33,6 +37,11 @@ DB.transaction do
     row = avatar.binder.refresh.card_inventories.find { |card| card.chara_card_id == card_id } || avatar.get_chara_card(card_id)
     abort 'Original party setup refused' unless row && avatar.update_chara_card_deck(row.id, deck_index, 0).zero?
     [row.id]
+  end
+  if monster_coin
+    reserve = avatar.get_chara_card(1002)
+    abort 'Original monster reserve setup refused' unless reserve && avatar.update_chara_card_deck(reserve.id, 1, 1).zero?
+    deck_inventory_ids.first << reserve.id
   end
   material_counts.each do |card_id, count|
     count.times { abort 'Original growth material grant failed' unless avatar.get_chara_card(card_id) }
@@ -75,6 +84,13 @@ DB.transaction do
     abort 'Unexpected original Episode recipe' unless episode&.kind == CC_KIND_EPISODE &&
       episode.parent_id == cards.first.charactor_id && episode.level == 1 && episode.rarity == 6 &&
       CharaCard.up_tree(1).each_slice(2).include?([episode.id, 10]) && CharaCard.down_tree(episode.id) == episode_materials.to_a.flatten
+  elsif monster_coin
+    family = CharaCard.filter(charactor_id: 101).limit(3).all
+    abort 'Unexpected original monster family and coin recipes' unless family.map(&:id) == [1001, 1002, 1003] &&
+      family.all? { |card| card.kind == CC_KIND_MONSTAR } && family.map(&:level) == [1, 2, 3] &&
+      family.each_with_index.all? do |card, index|
+        CharaCard.up_tree(card.id) == [10001 + index, 1, 10004, 3, 10005, 1]
+      end
   end
   abort 'Unexpected profile before upgrade' unless avatar.gems == 1_000 && [avatar.energy, avatar.energy_max] == [5, 5] &&
     avatar.tickets.size == 1 && avatar.get_notice.empty?

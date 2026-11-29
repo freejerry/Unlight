@@ -663,6 +663,178 @@ def check_next_matrix(page, args):
         (args.screens / "native-next-matrix-proof.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
 
 
+def check_monster_coin(page, args):
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    short = args.case == "monster-coin-short"
+    assert flags == 0 and profile[5:7] == (5, 5)
+
+    def read():
+        return snapshot(args, profile[0], player_id)
+
+    def binder(storage, card_id):
+        return [row[1] for row in storage["cards"] if row[0] == "Binder" and row[2] == card_id]
+
+    start = read()
+    equipped = [row for row in start["cards"] if row[0] == "Deck 1"]
+    assert sorted(row[2:] for row in equipped) == [(21, 0), (1002, 1)], equipped
+    protected = next(row for row in equipped if row[2] == 1002)
+    assert start["currency"] == [(1000, 1)] and not start["slots"] and not start["payments"]
+    assert [len(binder(start, card_id)) for card_id in (1001, 1002, 1003)] == [2, 2 if short else 4, 1]
+    assert all(not binder(start, coin) for coin in (10001, 10002, 10003, 10004, 10005))
+    trace = observe_growth_wire(page)
+    observe_chain_audio(page)
+    stage, sockets, errors = open_quest_fixture(
+        page, f"http://127.0.0.1:{args.port}", player_id, args.user,
+        args.password_file.read_text().rstrip("\r\n"), startup_records=True,
+    )
+    peers = tuple(sockets)
+    music(page, "lobby", "ulbgm02.mp3")
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    track_library_session_key(args.database, player_id, trace)
+    frame = stage.bounding_box()
+    assert frame and (frame["width"], frame["height"]) == (780, 680)
+    growth = deck.locator("#lobby-deck-growth")
+    opener = deck.locator("#lobby-deck-growth-open")
+    details = growth.locator("#lobby-deck-growth-details")
+    quantity = growth.locator("#lobby-deck-growth-quantity")
+    unlock = growth.locator("#lobby-deck-growth-unlock")
+    increase = growth.locator("#lobby-deck-growth-increase")
+    decrease = growth.locator("#lobby-deck-growth-decrease")
+    result = deck.locator("#lobby-deck-growth-result")
+    reserve = deck.locator(f'#lobby-deck-party button[data-inventory-id="{protected[1]}"][data-card-id="1002"]')
+    monster_tab = deck.locator("#lobby-deck-tab-monster")
+
+    def click(x, y):
+        page.mouse.click(frame["x"] + x, frame["y"] + y)
+
+    def shot(label):
+        page.mouse.move(frame["x"] + 550, frame["y"] + 640)
+        capture(stage, args.screens, f"native-monster-coin-{label}.png", animations="allow")
+
+    def open_tree(source_id, target_id):
+        if monster_tab.get_attribute("aria-pressed") != "true":
+            click(144, 43)
+        expect(monster_tab).to_have_attribute("aria-pressed", "true")
+        card = reserve if source_id == 1002 else deck.locator(f'#lobby-deck-binder button[data-card-id="{source_id}"]')
+        card.click()
+        expect(opener).to_be_visible(timeout=TIMEOUT)
+        click(664, 308)
+        expect(growth).to_have_attribute("data-state", "browse", timeout=TIMEOUT)
+        targets = growth.locator("button[data-growth-target-id]")
+        assert targets.evaluate_all("nodes => nodes.map(node => Number(node.dataset.growthTargetId))") == [
+            source_id + 9000, 10004, 10005,
+        ]
+        for index, target in enumerate(targets.all()):
+            assert stage_box(stage, target) == [36 + 208 * index, 158, 91.5, 128.5]
+            expect(target.locator(FACE)).to_be_visible(timeout=TIMEOUT)
+        click(80 + 208 * [source_id + 9000, 10004, 10005].index(target_id), 220)
+        expect(growth.locator(f'button[data-growth-target-id="{target_id}"]')).to_have_attribute("aria-pressed", "true")
+        expect(details).to_have_css("opacity", "1", timeout=TIMEOUT)
+
+    def inspect_materials(storage, recipe):
+        rows = details.locator("[data-growth-material-id]")
+        assert rows.evaluate_all("nodes => nodes.map(node => Number(node.dataset.growthMaterialId))") == [key for key, _ in recipe]
+        spent = []
+        for index, (material_id, count) in enumerate(recipe):
+            stock = binder(storage, material_id)
+            owned = len(stock)
+            row = rows.nth(index)
+            expect(row).to_have_attribute("data-owned-count", str(owned))
+            expect(row).to_have_attribute("data-required-count", str(count))
+            digit = row.locator(".lobby-deck-growth-required")
+            expect(digit).to_have_text(str(count))
+            expect(digit).to_have_attribute("data-enough", str(owned >= count).lower())
+            assert stage_box(stage, row.locator(".lobby-deck-growth-card")) == [422 - 100 * index, 407, 84, 120]
+            expect(row.locator(FACE)).to_be_visible(timeout=TIMEOUT)
+            spent.extend(reversed(stock[-count:]))
+        return spent
+
+    phases, commands = [], []
+    recipes = (
+        (1001, 10001, ((1001, 1),), "iron"),
+        (1002, 10004, ((1002, 3),), "gold"),
+        (1003, 10005, ((1001, 1), (1002, 1), (1003, 1)), "platinum"),
+    )
+    if not short:
+        for index, (source_id, target_id, recipe, label) in enumerate(recipes):
+            before = read()
+            open_tree(source_id, target_id)
+            spent = inspect_materials(before, recipe)
+            expect(quantity).to_have_text("1")
+            expect(unlock).to_be_enabled()
+            if index == 0:
+                expect(increase).to_be_visible()
+                click(648, 564)
+                expect(quantity).to_have_text("2")
+                expect(increase).to_be_hidden()
+                shot("iron-quantity-two")
+                click(648, 605)
+                expect(quantity).to_have_text("1")
+                expect(decrease).to_be_hidden()
+                hold_reply(page, 15, 14, None)
+            shot(f"{label}-materials")
+            assert read() == before and trace["sent"] == commands
+            click(712, 584)
+            expect(deck.locator("#lobby-deck-growth-confirm")).to_have_count(0)
+            commands.append(packet(15, "ii", target_id, source_id))
+            if index == 0:
+                await_held_reply(page, timeout=TIMEOUT)
+                expect(growth).to_have_attribute("data-state", "pending")
+                expect(details).to_be_hidden()
+                expect(result).to_be_hidden()
+                assert trace["sent"] == commands and page.evaluate("window.qaGrowthChain.requested") == 0
+                shot("iron-reply-held")
+                deliver_reply(page)
+            expect(growth).to_have_attribute("data-state", "result", timeout=TIMEOUT)
+            expect(result).to_have_attribute("data-card-id", str(target_id))
+            expect(result).to_have_attribute("data-outcome", "confirmed")
+            expect(result).to_have_attribute("data-animation", "settled", timeout=TIMEOUT)
+            expect(result.locator(FACE)).to_be_visible(timeout=TIMEOUT)
+            expect(result.locator('img[src*="chain-"]')).to_have_count(0)
+            page.wait_for_function("count => window.qaGrowthChain.playing === count", arg=index + 1, timeout=TIMEOUT)
+            assert trace["sent"] == commands and len(trace["replies"]) == index + 1
+            receipt = trace["replies"][-1]
+            assert receipt["success"] and receipt["targetId"] == target_id and receipt["lostInventoryIds"] == spent
+            physical = receipt["resultInventoryId"]
+            expect(result).to_have_attribute("data-inventory-id", str(physical))
+            after = read()
+            expected = {row for row in before["cards"] if row[1] not in spent} | {("Binder", physical, target_id, 0)}
+            assert set(after["cards"]) == expected and all(row in after["cards"] for row in equipped)
+            assert after == dict(before, cards=after["cards"])
+            shot(f"{label}-result")
+            click(288, 607)
+            expect(growth).to_be_hidden(timeout=TIMEOUT)
+            expect(reserve).to_be_visible()
+            phases.append({"source": source_id, "target": target_id, "recipe": recipe, "receipt": receipt, "after": after})
+
+    final = read()
+    open_tree(1002, 10004)
+    inspect_materials(final, ((1002, 3),))
+    expect(unlock).to_be_hidden()
+    expect(quantity).to_be_hidden()
+    click(712, 584)
+    assert trace["sent"] == commands and read() == final
+    shot("gold-insufficient-binder")
+    click(736, 16)
+    expect(growth).to_be_hidden(timeout=TIMEOUT)
+    if not short:
+        click(432, 43)
+        expect(deck.locator("#lobby-deck-tab-other")).to_have_attribute("aria-pressed", "true")
+        for phase in phases:
+            coin = deck.locator(f'#lobby-deck-binder button[data-inventory-id="{phase["receipt"]["resultInventoryId"]}"]')
+            expect(coin.locator(".lobby-deck-card-copies")).to_have_text("1/1")
+        expect(reserve).to_be_visible()
+        shot("coins-in-binder")
+    close_hall(stage, "deck", deck)
+    assert read() == final and tuple(sockets) == peers and len(peers) == 4 and not any(peer.is_closed() for peer in peers)
+    assert not errors, errors
+    if args.screens:
+        proof = {"stage": [780, 680], "before": start, "protected": protected, "phases": phases, "wire": trace["sent"],
+                 "after": final, "insufficientWasReadOnly": True, "sound": page.evaluate("window.qaGrowthChain")}
+        (args.screens / "native-monster-coin-proof.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -672,7 +844,8 @@ def main():
     parser.add_argument("--screens", type=Path)
     cases = {"rare-first": check_first_growth, "rare-first-short": check_first_growth, "rare-chain": check_rare_chain,
              "chaos-conversion": check_chaos_conversion, "episode-first": check_first_growth,
-             "episode-first-short": check_first_growth, "next-matrix": check_next_matrix}
+             "episode-first-short": check_first_growth, "next-matrix": check_next_matrix,
+             "monster-coin": check_monster_coin, "monster-coin-short": check_monster_coin}
     parser.add_argument("--case", choices=tuple(cases), default="rare-first")
     args = parser.parse_args()
     if args.screens:

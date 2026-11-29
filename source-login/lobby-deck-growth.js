@@ -149,7 +149,7 @@ export function mountLobbyDeckGrowth(view, {
 
   function maximumQuantity() {
     const canExchange = selected?.standardLevelUp || selected?.rareLevelUp
-      || selected?.episodeLevelUp || selected?.chaosConversion;
+      || selected?.episodeLevelUp || selected?.chaosConversion || selected?.monsterConversion;
     if (!canExchange || !selected.requirements.length) return 0;
     return Math.min(exchangeLimit, ...selected.requirements.map(row => Math.floor(binderCount(row.cardId) / row.count)));
   }
@@ -484,7 +484,9 @@ export function mountLobbyDeckGrowth(view, {
       button.type = 'button';
       button.dataset.growthTargetId = String(recipe.cardId);
       const definition = definitions.get(recipe.cardId);
-      button.setAttribute('aria-label', definition ? `${definition.name} Lv${definition.level}` : `卡片 #${recipe.cardId}`);
+      const label = definition ? definition.name : `卡片 #${recipe.cardId}`;
+      const level = definition && definition.kind !== 2 ? ` Lv${definition.level}` : '';
+      button.setAttribute('aria-label', `${label}${level}`);
       button.setAttribute('aria-pressed', 'false');
       controls.set(recipe.cardId, button);
       const chains = recipe.chainCount ?? recipe.requirements.length;

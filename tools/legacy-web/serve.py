@@ -42,8 +42,13 @@ MAX_QUEST_FEAT_IDS = 8  # Four visible slots per side.
 MAX_QUEST_PASSIVE_IDS = 8  # Bounded metadata batch.
 MAX_DECK_CHARACTER_CARD_IDS = 64
 CHARACTER_CARD_KIND = 0  # CC_KIND_CHARA
+ORDINARY_MONSTER_CARD_KIND = 1  # CC_KIND_MONSTAR
+COIN_CARD_KIND = 2  # CC_KIND_COIN
 FRAGMENT_CARD_KIND = 3  # CC_KIND_TIPS
 CHAOS_ELEMENT_KIND = 5  # CC_KIND_EX_TIPS
+MONSTER_NORMAL_COIN_IDS = (10001, 10002, 10003)
+MONSTER_GOLD_COIN_ID = 10004
+MONSTER_PLATINUM_COIN_ID = 10005
 ORDINARY_CARD_GROWTH_COSTS = (2, 4, 6, 12)
 RARE1_GROWTH_FRAGMENTS = frozenset(range(10006, 10011))
 CHAOS_ELEMENT_CARD_ID = 10012  # EX_TIPS_CARD_ID
@@ -518,6 +523,41 @@ def native_deck_growth(cards):
         card["growth"] = {"upgrades": upgrades}
 
 
+def native_monster_coin_growth(cards, master_cards):
+    coin_ids = (*MONSTER_NORMAL_COIN_IDS, MONSTER_GOLD_COIN_ID, MONSTER_PLATINUM_COIN_ID)
+    if any(cards.get(coin_id, {}).get("kind") != COIN_CARD_KIND for coin_id in coin_ids):
+        return
+
+    families = {}
+    # The stock SQLite CharaCard.filter(charactor_id: ...).limit(3) reads by primary key.
+    for row in sorted(master_cards, key=lambda row: int(row["id"])):
+        families.setdefault(int(row["charactor_id"]), []).append(int(row["id"]))
+
+    for card_id, card in cards.items():
+        level = card["level"]
+        if card["kind"] != ORDINARY_MONSTER_CARD_KIND or not 1 <= level <= len(MONSTER_NORMAL_COIN_IDS):
+            continue
+        # RequirementsView shows these by arithmetic even for repeat monster families.
+        trio = list(range(card_id - level + 1, card_id - level + 4))
+        platinum_matches = trio == families[card["characterId"]][:3] and all(
+            cards.get(material, {}).get("kind") == ORDINARY_MONSTER_CARD_KIND and cards[material]["level"] == index
+            for index, material in enumerate(trio, 1)
+        )
+        recipes = (
+            (MONSTER_NORMAL_COIN_IDS[level - 1], ((card_id, 1),), True),
+            (MONSTER_GOLD_COIN_ID, ((card_id, 3),), True),
+            (MONSTER_PLATINUM_COIN_ID, tuple((material, 1) for material in trio), platinum_matches),
+        )
+        upgrades = []
+        for target, materials, executable in recipes:
+            upgrade = {"cardId": target, "requirements": [{"cardId": material, "count": count} for material, count in materials],
+                       "standardLevelUp": False, "chainCount": 0}
+            if executable:
+                upgrade["monsterConversion"] = True
+            upgrades.append(upgrade)
+        card["growth"] = {"upgrades": upgrades}
+
+
 def native_deck_character_card_catalog():
     with (SERVER_CSV / "ja/Charactors.csv").open(encoding="utf-8-sig", newline="") as source:
         characters = {int(row["id"]): row for row in DictReader(source)}
@@ -590,6 +630,7 @@ def native_deck_character_card_catalog():
         cards[card_id] = card
     with suppress(OSError):
         native_deck_growth(cards)
+    native_monster_coin_growth(cards, master_cards)
     return cards
 
 

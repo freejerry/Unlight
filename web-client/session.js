@@ -164,6 +164,11 @@ const DECK_CHARACTER_IDENTITIES = ['characterId', 'unlightCharacterId', 'parentI
 const CHARACTER_DECK_SIZE = 3;
 const DECK_NORMAL_GROWTH_COSTS = [2, 4, 6, 12]; // Source CharaCardRequirements, indexed by the previous level minus one.
 const DECK_GROWTH_BATCH_LIMIT = 10; // RequirementsView _EXCH_MAX.
+const DECK_ORDINARY_MONSTER_KIND = 1;
+const DECK_COIN_KIND = 2;
+const DECK_MONSTER_NORMAL_COINS = [10001, 10002, 10003]; // COIN_SET levels 1 through 3.
+const DECK_MONSTER_GOLD_COIN = 10004;
+const DECK_MONSTER_PLATINUM_COIN = 10005;
 const DECK_CHAOS_ELEMENT_CARD_ID = 10012; // EX_TIPS_CARD_ID.
 const DECK_CHAOS_ELEMENT_CARD_KIND = 5; // CC_KIND_EX_TIPS.
 const DECK_EPISODE_GROWTH_SOURCES = new Map([[5001, 1], [5101, 101]]);
@@ -697,7 +702,7 @@ async function readDeckGrowthRequirements(sourceCardId, targetCardId, signal) {
   const cards = await readDeckCharacterCatalog(new Set([sourceCardId, targetCardId]), signal);
   const source = cards?.get(sourceCardId);
   const target = cards?.get(targetCardId);
-  if (source?.kind !== 0 || !target) return null;
+  if (!source || !target) return null;
   const upgrades = source.growth?.upgrades;
   const matches = Array.isArray(upgrades) && upgrades.filter(upgrade => upgrade?.cardId === target.id);
   if (matches?.length !== 1) return null;
@@ -706,6 +711,30 @@ async function readDeckGrowthRequirements(sourceCardId, targetCardId, signal) {
   if (!Array.isArray(rows) || !rows[0]) return null;
   const [material, ...others] = rows;
 
+  if (recipe.monsterConversion === true) {
+    const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp, recipe.episodeLevelUp, recipe.chaosConversion]
+      .every(flag => flag === undefined || flag === false);
+    if (!exclusive || source.kind !== DECK_ORDINARY_MONSTER_KIND || target.kind !== DECK_COIN_KIND
+        || !validQuestCardId(source.characterId) || !Number.isInteger(source.level)) return null;
+    const normalCoin = DECK_MONSTER_NORMAL_COINS[source.level - 1];
+    if (!normalCoin) return null;
+    if (target.id === normalCoin || target.id === DECK_MONSTER_GOLD_COIN) {
+      const cost = target.id === normalCoin ? 1 : 3;
+      return material.cardId === source.id && material.count === cost && others.length === 0 ? rows : null;
+    }
+    if (target.id !== DECK_MONSTER_PLATINUM_COIN || rows.length !== 3) return null;
+    const firstLevelId = source.id - source.level + 1;
+    if (!validQuestCardId(firstLevelId) || rows.some((row, index) => row?.cardId !== firstLevelId + index || row.count !== 1)) {
+      return null;
+    }
+    const otherIds = new Set(rows.map(row => row.cardId).filter(cardId => cardId !== source.id));
+    const definitions = await readDeckCharacterCatalog(otherIds, signal);
+    return rows.every(({ cardId }, index) => {
+      const card = cardId === source.id ? source : definitions?.get(cardId);
+      return card?.kind === DECK_ORDINARY_MONSTER_KIND && card.characterId === source.characterId && card.level === index + 1;
+    }) ? rows : null;
+  }
+  if (source.kind !== 0) return null;
   if (recipe.chaosConversion === true) {
     const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp, recipe.episodeLevelUp]
       .every(flag => flag === undefined || flag === false);
@@ -5935,9 +5964,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     const stillOwned = new Set(collection.binder);
     const consumed = new Map();
-    for (const id of receipt.consumedInventoryIds) {
+    for (const [index, id] of receipt.consumedInventoryIds.entries()) {
       const row = materials.get(id);
-      if (!row || !stillOwned.has(row)) throw new SessionError('protocol');
+      if (!row || !stillOwned.has(row) || (targetCardId === DECK_MONSTER_PLATINUM_COIN
+          && row.cardId !== requirements[index].cardId)) throw new SessionError('protocol');
       consumed.set(row.cardId, (consumed.get(row.cardId) ?? 0) + 1);
     }
     if (requirements.some(row => consumed.get(row.cardId) !== row.count)) throw new SessionError('protocol');
