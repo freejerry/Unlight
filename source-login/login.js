@@ -500,6 +500,9 @@ async function openLobbyScene(session, name) {
   try {
     const scene = config.mount(postLogin, {
       session, signal, onBack,
+      onStoryMusic(reading) {
+        if (lobbyRoute === route && !route.leaving && !signal.aborted) changeSoundscape(reading ? 'story' : 'lobby');
+      },
       onFriendSearchInvalid: showFriendSearchError,
       onFriendConfirm: confirmLobbyFriend,
       onFriendError: showFriendWarning,

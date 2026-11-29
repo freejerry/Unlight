@@ -113,6 +113,7 @@ SOURCE_SCENE_TRACKS = {
     "public/sound/bgm/bgm010.mp3": "e61f2b2c75ff54f8a8bfb01f40d678f3a551ae681f13a517881cc3d4ece22b36",
     "public/sound/bgm/bgm011.mp3": "95971edab9cab6e762ac8d59b207fc82696fcf510c544ad7a6db787ceae31789",
     "public/sound/bgm/bgm012.mp3": "0831613a0fa500d0239c422c35f2761e36d0472de577cb673e068881df67a71a",
+    "public/sound/bgm/bgm013.mp3": "ac3989fc00d9c95a02fe27f8a7bf4b26d448f1883e0bd2752c8b5d6c8132ec8b",
 }
 SOURCE_SCENE_ART = {
     "onboarding-opening.jpg": (
@@ -787,7 +788,7 @@ def create_app(
         for filename in (
             "client.js", "style.css", "transport.js", "session.js",
             "wire.js", "srp.js", "login.js", "panel.js", "panel-webgl.js", "data-bootstrap.js", "quest-data.js", "achievement-data.js",
-            "friend-data.js",
+            "friend-data.js", "library-data.js",
             "replay.js", "replay-model.js", "replay.css", "news.js",
         ):
             app.router.add_get(f"/{filename}", serve_file(NATIVE_ROOT / filename))
@@ -847,6 +848,7 @@ def create_app(
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
                 "lobby-darkroom.js", "lobby-darkroom.css", "lobby-deck.js", "lobby-deck.css", "lobby-deck-slot-card.js",
                 "lobby-shop.js", "lobby-shop.css", "lobby-library.js", "lobby-library.css",
+                "lobby-library-story.js", "lobby-library-story.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
@@ -887,6 +889,7 @@ def create_app(
                     app.router.add_get(f"/source-login/lobby-item-art/{artifact.name}", serve_file(artifact, headers))
             for directory in (
                 "lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art", "lobby-library-art",
+                "lobby-story-art",
             ):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
                     if artifact.suffix in (".png", ".jpg", ".woff", ".json"):
@@ -971,6 +974,29 @@ def create_app(
                     return web.Response(body=image, content_type="image/png")
 
                 app.router.add_get("/source-login/card-illustration/{card_id}.png", source_card_illustration)
+
+            story_hashes = {}
+            with suppress(OSError):
+                story_hashes = loads((SOURCE_LOGIN_ROOT / "lobby-story-art/illustration-sources.json").read_bytes())["files"]
+            if story_hashes:
+                from extract_lobby_story_images import read_illustration
+
+                @lru_cache(maxsize=32)
+                def story_illustration(filename):
+                    digest = story_hashes.get(filename)
+                    if not digest or Path(filename).name != filename or not filename.endswith(".swf"):
+                        return None
+                    path = pinned_native_asset(assets, f"public/image/story/{filename}", digest)
+                    return read_illustration(path) if path else None
+
+                async def source_story_illustration(request):
+                    artwork = await asyncio.to_thread(story_illustration, request.match_info["filename"])
+                    if artwork is None:
+                        raise web.HTTPNotFound()
+                    image, content_type = artwork
+                    return web.Response(body=image, content_type=content_type)
+
+                app.router.add_get("/source-login/story-image/{filename}", source_story_illustration)
             for sheet in sorted((SOURCE_LOGIN_ROOT / "avatar-wardrobe").glob("sheet-*.png")):
                 app.router.add_get(f"/source-login/avatar-wardrobe/{sheet.name}", serve_file(sheet))
             app.router.add_get("/source-login/assets/panel_gene.png", serve_file(panel))

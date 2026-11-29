@@ -6,6 +6,7 @@ const sceneTracks = {
   tutorial: "/public/sound/bgm/bgm011.mp3",
   lobby: "/public/sound/bgm/ulbgm02.mp3",
   darkroom: "/public/sound/bgm/bgm012.mp3",
+  story: "/public/sound/bgm/bgm013.mp3",
   quest: "/public/sound/bgm/ulbgm03.mp3",
 };
 // DuelBGM.as uses the same castle track for stage IDs 0, 10, and 11.
@@ -109,7 +110,7 @@ function clearSceneFades(scene) {
   }
 }
 
-function fadeSceneMusic() {
+function fadeSceneMusic(duration = 2000) {
   const audio = music;
   music = null;
   musicRequest += 1;
@@ -118,12 +119,12 @@ function fadeSceneMusic() {
     finishSceneFade(audio);
     return;
   }
-  // LobbyCtrl and QuestCtrl delegate to BaseSound.fade(0, 2).
+  // BaseSound fades in ten steps over the duration selected by the scene.
   const departure = { step: 0, timer: setInterval(() => {
     departure.step += 1;
     if (departure.step === 10) finishSceneFade(audio);
     else updateMusicVolume(audio);
-  }, 200) };
+  }, duration / 10) };
   sceneFades.set(audio, departure);
 }
 
@@ -269,7 +270,9 @@ function playSceneMusic() {
     }
     return;
   }
-  if ((scene === "quest" && (departingScene === "lobby" || departingScene === "quest-duel"))
+  if ((scene === "story" && departingScene === "lobby") || (scene === "lobby" && departingScene === "story")) {
+    fadeSceneMusic(1000);
+  } else if ((scene === "quest" && (departingScene === "lobby" || departingScene === "quest-duel"))
       || (departingScene === "quest" && (scene === "lobby" || scene === "quest-duel"))
       || (scene === "lobby" && (departingScene === "quest-duel" || departingScene === "darkroom"))) {
     fadeSceneMusic();

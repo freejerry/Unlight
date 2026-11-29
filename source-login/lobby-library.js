@@ -1,5 +1,6 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { renderCharacterCard } from './character-card.js';
+import { mountLobbyLibraryStory } from './lobby-library-story.js';
 
 const artRoot = new URL('./lobby-library-art/', import.meta.url);
 const headerArt = { x: 0, y: 0, width: 760, height: 32,
@@ -138,7 +139,7 @@ function markX(tab, index) {
   return 214 + 16 * index + group;
 }
 
-export function mountLobbyLibrary(host, { session, signal, onBack } = {}) {
+export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic } = {}) {
   const scope = new AbortController();
   const lifetime = scope.signal;
   const view = add(host, 'section', 'view');
@@ -171,6 +172,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack } = {}) {
   let cardSelection;
   let selectionScope;
   const detailsCache = new Map();
+  const storyView = mountLobbyLibraryStory(view, { session, signal: lifetime, onStoryMusic });
   function dispose() {
     scope.abort();
     view.remove();
@@ -242,7 +244,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack } = {}) {
   async function initialize() {
     const [manifest, catalog, quest] = await Promise.all([
       readJSON(new URL('index.json', artRoot), lifetime),
-      readJSON('/api/library-catalog', lifetime),
+      session.readLibraryCatalog({ signal: lifetime }),
       session.readQuestInventory?.({ signal: lifetime }).catch(() => null),
     ]);
     if (lifetime.aborted) return;
@@ -269,7 +271,9 @@ export function mountLobbyLibrary(host, { session, signal, onBack } = {}) {
     const reborn = button(navigation, 'reborn', '顯示復活角色', buttons.reborn, lifetime, () => setMode('reborn', unlight));
     // The original displays the blue state when the selected card has a story.
     const { hit, over } = buttons.readStory;
-    const storyReader = button(details, 'read-story', '閱讀故事', { hit, up: over }, lifetime);
+    const storyReader = button(details, 'read-story', '閱讀故事', { hit, up: over }, lifetime, () => {
+      if (owned?.has(cardSelection?.id)) storyView.open(cardSelection.storyId, storyReader);
+    });
     storyReader.hidden = true;
 
     function setTab(key) {
@@ -340,22 +344,30 @@ export function mountLobbyLibrary(host, { session, signal, onBack } = {}) {
       for (const [index, story] of rows.entries()) {
         const mirrored = (start + index) % 2 !== 0;
         const y = 130 + index * 16;
-        const heading = add(list, 'div', null, 'lobby-library-plane');
+        const { up, over, down, hit, faces, lastPortraitHeldThrough } = marks.storyTitle;
+        const stageX = (x, width) => mirrored ? 272 - x - width : 272 + x;
+        const [hitX, hitY, width, height] = hit;
+        const x = stageX(hitX, width);
+        const top = y + hitY;
+        const heading = button(list, `story-${story.id}`, story.title, {
+          hit: [x, top, width, height],
+          up: { ...up, x: stageX(up.x, up.width), y: y + up.y },
+          over: { ...over, x: stageX(over.x, over.width), y: y + over.y },
+          down: { ...down, x: stageX(down.x, down.width), y: y + down.y },
+        }, lifetime, story.unlocked ? () => storyView.open(story.id, heading) : null);
         heading.dataset.storyId = String(story.id);
         heading.dataset.unlocked = String(story.unlocked);
-        const { up, faces, lastPortraitHeldThrough } = marks.storyTitle;
         const portrait = story.characterId <= lastPortraitHeldThrough
           ? Math.min(story.characterId, Object.keys(faces).length) : 0;
         const face = faces[portrait];
-        for (const layer of [up, face].filter(Boolean)) {
-          const x = mirrored ? 272 - layer.x - layer.width : 272 + layer.x;
-          const banner = art(heading, layer, x, y + layer.y);
+        if (face) art(heading, face, stageX(face.x, face.width) - x, y + face.y - top);
+        for (const banner of heading.children) {
           if (mirrored) banner.classList.add('lobby-library-mirrored');
           if (!story.unlocked) banner.classList.add('lobby-library-dim');
         }
         const text = add(heading, 'span', null, 'lobby-library-story-title');
         text.textContent = story.title;
-        place(text, mirrored ? 92 : 292, y - 10, 170, 20);
+        place(text, (mirrored ? 92 : 292) - x, y - 10 - top, 170, 20);
       }
     }
 

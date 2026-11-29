@@ -1,15 +1,177 @@
 """Play the fixed-stage Library on an isolated original Ruby account."""
 
 import argparse
+import hashlib
 import json
 import re
+import struct
+import zlib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from check_source_hall_mutations import close_hall, open_hall
+from check_source_hall_mutations import close_hall, open_hall, stage_box
 from check_source_halls import storage
 from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixture, player, query, wait_refresh_cooldown
+
+
+def observe_story_wire(page):
+    def watch(socket):
+        if urlsplit(socket.url).path != "/socket/12003":
+            return
+        buffers = {"CS": bytearray(), "SC": bytearray()}
+
+        def receive(direction, data):
+            if not result["key"] or not isinstance(data, bytes):
+                return
+            pending = buffers[direction]
+            pending.extend(data)
+            width = 2 if direction == "CS" else 4
+            while len(pending) >= width:
+                size = int.from_bytes(pending[:width], "big")
+                end = width + size
+                if len(pending) <= end:
+                    return
+                assert pending[end] == 10 and size >= 2
+                key = result["key"]
+                body = bytes(value ^ key[index % len(key)] for index, value in enumerate(pending[width:end]))
+                del pending[:end + 1]
+                command = int.from_bytes(body[:2], "big")
+                if direction == "CS" and command != 3:
+                    result["sent"].append([command, body.hex()] if command == 6 else [command])
+                elif direction == "SC" and command == 10:
+                    uncompressed = zlib.decompress(body[2:])
+                    story, book = struct.unpack_from(">ii", uncompressed)
+                    offset, values = 8, []
+                    for _ in range(4):
+                        length = struct.unpack_from(">I", uncompressed, offset)[0]
+                        offset += 4
+                        values.append(uncompressed[offset:offset + length])
+                        offset += length
+                    title, content, image, age = values
+                    assert len(uncompressed) == offset + 4
+                    version = struct.unpack_from(">i", uncompressed, offset)[0]
+                    result["replies"].append([story, book, title.decode(), len(content), hashlib.sha256(content).hexdigest(),
+                                              image.decode(), age.decode(), version, size])
+
+        socket.on("framesent", lambda data: receive("CS", data))
+        socket.on("framereceived", lambda data: receive("SC", data))
+
+    result = {"key": None, "sent": [], "replies": []}
+    page.on("websocket", watch)
+    return result
+
+
+def check_story(page, stage, library, wire, show):
+    reader = library.locator("#lobby-library-story-reader")
+    advance = reader.locator("#lobby-library-story-text")
+    viewport = reader.locator("#lobby-library-story-text-viewport")
+    mark = reader.locator("#lobby-library-story-read-mark img")
+    exit_button = reader.locator("#lobby-library-story-exit")
+    (r1, r2) = ("3395年 「泥濘」", "3397年 「晚餐會」")
+    first_sentence = {
+        12: "在宮殿定期舉辦的晚餐會，是貴族與政治家等，也就是所謂帝國支配階級的高級官僚們的聚會。",
+        1: "下午過後，開始下起了冰冷的雪。",
+    }
+    box = stage.bounding_box()
+    assert box and (box["width"], box["height"]) == (780, 680)
+
+    def hit(x, y):
+        page.mouse.click(box["x"] + x, box["y"] + y)
+
+    def ready(story_id, title, label):
+        expect(reader).to_have_attribute("data-story-id", str(story_id))
+        expect(reader).to_have_attribute("data-story-state", "ready", timeout=TIMEOUT)
+        expect(reader).to_have_attribute("data-illustration", "ready", timeout=TIMEOUT)
+        expect(reader).to_have_attribute("data-sentence", "0")
+        expect(reader.locator("#lobby-library-story-title")).to_have_text(title)
+        expect(reader.locator(".lobby-library-story-unread").first).to_be_hidden()
+        expect(mark).to_be_hidden()
+        expect(advance).to_be_focused()
+        assert stage_box(stage, advance) == [38, 113, 695, 475]
+        assert stage_box(stage, exit_button)[:2] == [712, 68]
+        music(page, "story", "bgm013.mp3")
+        show(label)
+
+    def reveal(story_id):
+        hit(90, 424)
+        expect(reader).to_have_attribute("data-revealing", "true")
+        hit(90, 424)
+        expect(reader).to_have_attribute("data-sentence", "1")
+        expect(reader).to_have_attribute("data-revealing", "false")
+        expect(reader.locator("#lobby-library-story-body > span").first).to_have_text(first_sentence[story_id])
+        expect(mark).to_be_visible()
+        show(f"story-{story_id}-first-reveal")
+
+    def complete_sentence(number):
+        hit(90, 424)
+        if reader.get_attribute("data-revealing") == "true":
+            hit(90, 424)
+        expect(reader).to_have_attribute("data-sentence", str(number))
+
+    def close(focus, tab):
+        hit(724, 80)
+        expect(reader).to_have_count(0)
+        expect(focus).to_be_focused()
+        expect(library).to_have_attribute("data-tab", tab)
+        expect(library).to_have_attribute("data-page", "0")
+        music(page, "lobby", "ulbgm02.mp3")
+
+    r2_button = library.locator("#lobby-library-read-story")
+    hit(616, 615)
+    ready(12, r2, "story-12-title")
+    reveal(12)
+    for completed in range(2, 19):
+        complete_sentence(completed)
+        if int(reader.get_attribute("data-page")):
+            break
+    scroll = viewport.evaluate("element => element.scrollTop")
+    assert scroll > 0 and completed == 18, (scroll, completed)
+    show("story-12-scrolled")
+    for number in range(19, 25):
+        complete_sentence(number)
+    assert viewport.evaluate("element => element.scrollTop") == scroll
+    expect(mark).to_be_visible()
+    show("story-12-scrolled-through-24")
+    close(r2_button, "character")
+    expect(library.locator("#lobby-library-card-fields")).to_have_attribute("data-card-id", "7")
+    show("story-12-return")
+
+    library.locator("#lobby-library-tab-story").click()
+    expect(library).to_have_attribute("data-tab", "story")
+    for locked_id, y in ((4, 146), (14, 178)):
+        locked = library.locator(f'[data-story-id="{locked_id}"][data-unlocked="false"]')
+        expect(locked).to_be_visible()
+        expect(locked).to_be_disabled()
+        hit(150, y)
+        expect(reader).to_have_count(0)
+    assert wire["sent"] == [[6, "000600000000000c0000"]], wire["sent"]
+    show("story-locked-after-clicks")
+    r1_heading = library.locator('[data-story-id="1"][data-unlocked="true"]')
+    r2_heading = library.locator('[data-story-id="12"][data-unlocked="true"]')
+    expect(r1_heading).to_have_text(r1)
+    expect(r2_heading).to_have_text(r2)
+    hit(390, 130)
+    ready(1, r1, "story-1-title")
+    reveal(1)
+    close(r1_heading, "story")
+    show("story-1-return")
+    hit(390, 162)
+    ready(12, r2, "story-12-cached")
+    close(r2_heading, "story")
+    show("story-12-cached-return")
+    assert wire["sent"] == [[6, "000600000000000c0000"], [6, "00060000000000010000"]], wire["sent"]
+    assert wire["replies"] == [
+        [12, 1, r2, 7512, "ed40f53135a1f57aca609686efafe6e3fbcc96ae7aa01d90892ab61111deb417",
+         "ch01_b.swf", "3397_011", 5707669, 3756],
+        [1, 1, r1, 11841, "9869f63fd72bdace897989e4473a7dd3b33b983cb5d656ef697736007cbb4a56",
+         "ch01_a.swf", "3395_010", 5707669, 5892],
+    ], wire["replies"]
+    library.locator("#lobby-library-tab-character").click()
+    return {"sent": wire["sent"], "replies": wire["replies"], "locked": [4, 14], "scroll": scroll,
+            "firstScrolledSentence": completed, "comparedScrolledSentence": 24,
+            "bgm": {"reader": "bgm013.mp3", "library": "ulbgm02.mp3"}}
 
 
 def check_library(page, args):
@@ -29,6 +191,7 @@ def check_library(page, args):
     assert sorted(row[2] for row in before["cards"] if row[2] is not None) == [1, 7, 21, 22, 31, 1004, 2001]
     assert before["libraryFlags"] == [(3, 0)] and not before["payments"]
     origin = f"http://127.0.0.1:{args.port}"
+    story_wire = observe_story_wire(page) if args.case == "story" else None
     stage, sockets, errors = open_quest_fixture(page, origin, player_id, args.user, args.password_file.read_text().rstrip("\r\n"),
                                                startup_records=True, main_item=True)
     peers = tuple(sockets)
@@ -76,8 +239,16 @@ def check_library(page, args):
     select(1, "艾伯李斯特", "evarist")
     expect(library.locator("#lobby-library-read-story")).to_be_hidden()
     select(7, "艾伯李斯特", "evarist-r2")
-    expect(library.locator("#lobby-library-read-story")).to_be_disabled()
+    expect(library.locator("#lobby-library-read-story")).to_be_enabled()
     expect(library.locator("#lobby-library-read-story img")).to_have_attribute("src", re.compile("/readStory-over\\.png$"))
+    story_proof = None
+    if story_wire is not None:
+        ((session_key,),) = query(args.database, "SELECT session_key FROM players WHERE id = ?", player_id)
+        assert re.fullmatch("[0-9a-fA-F]{40}", session_key)
+        story_wire["key"] = bytes.fromhex(session_key)
+        story_proof = check_story(page, stage, library, story_wire, show)
+        story_wire["key"] = None
+        assert read() == before
 
     library.locator("#lobby-library-next").click()
     expect(library).to_have_attribute("data-page", "1")
@@ -102,9 +273,13 @@ def check_library(page, args):
     select(1004, "蝙蝠", "bat")
     browsed = traffic()
     assert all(row[0] == 3 for row in browsed["sent"][len(entry["sent"]):]), browsed
-    assert all(row[0] == 3 for row in browsed["dataSent"][len(entry["dataSent"]):]), browsed
+    assert [row for row in browsed["dataSent"][len(entry["dataSent"]):] if row[0] != 3] == (
+        [[6, 10], [6, 10]] if story_proof else []), browsed
     assert read() == before
 
+    if story_proof:
+        music(page, "lobby", "ulbgm02.mp3")
+        original_music = audio.element_handle()
     assert audio.evaluate("(element, original) => element === original && !element.paused", original_music)
     close_hall(stage, "library", library)
     expect(stage.locator("#lobby-library-open")).to_be_focused()
@@ -116,6 +291,7 @@ def check_library(page, args):
         (args.screens / "native-library-proof.json").write_text(json.dumps({
             "stage": [780, 680], "entry": entry_sent, "browseLobby": browsed["sent"][len(entry["sent"]):],
             "browseData": browsed["dataSent"][len(entry["dataSent"]):], "storage": before, "connections": len(peers),
+            **({"story": story_proof} if story_proof else {}),
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -126,6 +302,7 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
+    parser.add_argument("--case", choices=("browse", "story"), default="browse")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -138,7 +315,7 @@ def main():
             check_library(page, args)
         finally:
             browser.close()
-    print("Original Ruby Library browse passed")
+    print(f"Original Ruby Library {args.case} passed")
 
 
 if __name__ == "__main__":

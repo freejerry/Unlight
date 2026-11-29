@@ -798,6 +798,8 @@ python3 -B tools/legacy-web/check_source_library.py --port 4390 --user librarybr
   --screens "$proof_dir/library-native"
 ```
 
+同一套固定種子可加 `--case story`。從 R2 的 STORY 開「晚餐會」，在年代列表確認鎖定的 #4／#14 無請求，再開「泥濘」及重開「晚餐會」。檢查逐字、點擊完成句子、捲動、原版插畫、兩首曲目與關閉後的原分頁。比對 Data 封包、Ruby 存檔與四條連線。 [瀏覽器檢查](../../../tools/legacy-web/check_source_library.py) · [畫面和原版封包](/workspace/shared/unlight-web-port/flash-parity/lobby-story-reader/README.md)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

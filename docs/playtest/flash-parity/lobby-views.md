@@ -43,13 +43,19 @@
 ## 圖書館及故事
 
 - `library_cost_ch.swf` 是選定繁中成本版，`getcard.swf`、`story_title.swf`、`btn_deco.swf` 等支援卡片與故事記號。標題 `(15,5)`、翻譯偏移 `(+80,+7)`，角色列表 `(20,132)`、故事列表 `(272,130)`，共用 `PL_AVATAR_EDIT`。初始 tab2 角色卡，含 Unlight／復活次分類、角色故事與怪物卡。原始任務故事 tab 直接禁止滑鼠操作。入場與各退場段以約 470.6ms tween。 [LibraryView.as](../../../app/client/src/view/LibraryView.as#L112) · [LibraryView.as](../../../app/client/src/view/LibraryView.as#L327) · [Library BG.as](../../../app/client/src/view/image/library/BG.as#L34) · [CharaCardListScene.as](../../../app/client/src/view/scene/library/CharaCardListScene.as#L1408) · [CharaStoryListScene.as](../../../app/client/src/view/scene/library/CharaStoryListScene.as#L34)
-- 選卡和翻頁取真正卡集。故事按鈕依 `bookExist` 顯示，進 `StoryClip`、`story/story.swf` 和故事 BGM，關閉回同一 Library。取得／已讀／最愛來源不同，最愛有另外寫入。唯讀第一步可選卡及展示來源狀態，故事載入、授權條件與最愛寫入各自驗收。 [DataArea.as](../../../app/client/src/view/scene/edit/DataArea.as#L994) · [CharaCardClip.as](../../../app/client/src/view/scene/common/CharaCardClip.as#L1271) · [StoryClip.as](../../../app/client/src/view/scene/common/StoryClip.as#L69) · [StoryFrameImage.as](../../../app/client/src/view/image/common/StoryFrameImage.as#L30)
+- 選卡和翻頁取真正卡集。故事按鈕依 `bookExist` 顯示，進 `StoryClip`、`story/story.swf` 和故事 BGM，關閉回同一個圖書館畫面。閱讀進度由 `StoryTextArea` 保存至關窗。最愛另有原服寫入。 [DataArea.as](../../../app/client/src/view/scene/edit/DataArea.as#L994) · [CharaCardClip.as](../../../app/client/src/view/scene/common/CharaCardClip.as#L1271) · [StoryClip.as](../../../app/client/src/view/scene/common/StoryClip.as#L69) · [StoryTextArea.as](../../../app/client/src/view/scene/common/StoryTextArea.as#L201)
 
 ### 圖書館首段瀏覽
 
 - 從正式大廳 `btn_c` 進入，同樣先做角色刷新及 `CS25(0)` 查詢。原圖、控制、卡片標記、故事臉圖與字型沿用繁中 SWF。`PL_AVATAR_EDIT` 的底部狀態列使用登入名稱、Gems、AP 與星星。Back 等原版的退場段後恢復大廳入口焦點，音樂及四條登入連線延續。 [原版轉場](../../../app/client/src/view/LibraryView.as#L180) · [素材來源](../../../source-login/lobby-library-art/index.json)
 - 普通、復活和怪物名冊用原版順序、持有卡及任務旗標決定標記與可選角色。固定帳號驗未持有的艾伯李斯特 Lv2、Lv1 與 R2 詳情、前後翻頁、復活卡、蝙蝠和登入最愛標記。人物故事列表顯示 R1「泥濘」與 R2「晚餐會」，任務故事分頁維持原版停用狀態。瀏覽期間存檔維持原值。 [重跑步驟](qa.md#重跑圖書館瀏覽) · [兩版畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-library-premium/library/README.md)
-- 故事內頁、讀取狀態及最愛變更另待移植。角色戰果圖更換需要原服授權欄位與切換流程的另外驗收。
+
+### 故事閱讀
+
+- 持有艾伯李斯特 R2 的固定帳號從卡片 STORY 按鈕讀取 #12「晚餐會」，也可從年代列表開啟 #1「泥濘」。鎖定的 #4、#14 保留標題，點擊時不送內文請求。兩篇透過已認證的 Data `CS6`／`SC10` 讀取；回覆的繁中內容與 Ruby 原表逐位元組一致。本次登入重開已取得的篇章時沿用快取。 [原版 Data 控制器](../../../app/server/src/controller/data_controller.rb) · [兩版畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-story-reader/README.md)
+- 固定舞台依原版 `StoryClip` 疊入 200 ms 黑幕、`(20,96) 720×512` 插畫及 `(38,113) 695×475` 文字區。閱讀先顯示標題，點文字區逐字揭示一句，再按可完成正在揭示的句子。關閉後回到原分頁與選取。故事曲 `bgm013.mp3` 和大廳曲 `ulbgm02.mp3` 切換時，原曲各以十步、共一秒淡出。閱讀期間保持四條登入連線，原服沒有已讀寫入。 [閱讀器原碼](../../../app/client/src/view/scene/common/StoryClip.as) · [文字原碼](../../../app/client/src/view/scene/common/StoryTextArea.as) · [關閉及音訊驗收](/workspace/shared/unlight-web-port/flash-parity/lobby-story-reader/README.md)
+- 兩版「晚餐會」的第一句在同一位置換行，下一個閱讀區塊皆從第 18 句「每一位都是有權勢者的女兒吧。」開始。繁中 Flash 與 Chromium 的文字抗鋸齒、正文像素基線仍略有差異。 [逐句與段落畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-story-reader/README.md)
+- 302 篇繁中資料對應 299 個原始插畫檔，依來源雜湊載入實際 JPEG 或無損位圖。`ch40_c.swf` 與其餘素材都依原版 `BaseLoadImage` 顯示首格。字型沿用繁中原始標題及內文子集。最愛寫入及角色戰果圖接續驗收。 [插畫來源](../../../source-login/lobby-story-art/illustration-sources.json) · [字型與外框來源](../../../source-login/lobby-story-art/index.json) · [原版載入時停格](../../../app/client/src/view/image/BaseLoadImage.as#L92)
 
 ## 道具與外觀
 

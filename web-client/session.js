@@ -4,6 +4,7 @@ import { createAchievementRecords, readAchievementRows, readAchievementVectorFie
 import {
   FRIEND_PAGE_SIZE, FRIEND_WRITES, readFriendAvatarReply, readFriendPageReply, readFriendSearchReply, readFriendWriteReply,
 } from './friend-data.js';
+import { availableLibraryStory, loadLibraryCatalog, readLibraryStoryReply } from './library-data.js';
 import {
   AVATAR_COMMAND, LOBBY_AVATAR_COMMAND, REGISTRATION_COMMAND, VERSION_COMMAND, readDataProfile, readLobbyAvatar, readVersions,
 } from './data-bootstrap.js';
@@ -59,9 +60,11 @@ const LOBBY_PORT = 12002;
 const DATA_PORT = 12003;
 const DATA_AVATAR_CREATED_REQUEST = 4;
 const DATA_FRIEND_AVATAR_REQUEST = 5;
+const DATA_LIBRARY_STORY_REQUEST = 6;
 const DATA_FRIEND_PAGE_REQUEST = 8;
 const DATA_FRIEND_SEARCH_REQUEST = 15;
 const DATA_FRIEND_AVATAR_REPLY = 9;
+const DATA_LIBRARY_STORY_REPLY = 10;
 const DATA_FRIEND_PAGE_REPLY = 12;
 const DATA_FRIEND_SEARCH_REPLY = 26;
 const FRIEND_PAGE_CACHE_MS = 5 * 60 * 1000;
@@ -320,6 +323,8 @@ const messages = {
   'friend-write-unavailable': '目前無法變更這筆好友關係。',
   'friend-write-rejected': '遊戲服務未接受這項好友操作。',
   'friend-write-uncertain': '好友操作結果尚未確認，可以重新查看好友清單。',
+  'library-story-unavailable': '目前無法閱讀這則故事。',
+  'library-story-uncertain': '目前無法確認故事內容，請重新登入後再試。',
 };
 
 export class SessionError extends Error {
@@ -334,7 +339,7 @@ export class SessionError extends Error {
 function bounded(promise, signal, timeout = TIMEOUT) {
   return new Promise((resolve, reject) => {
     let settled = false;
-    const timer = setTimeout(() => finish(reject, new SessionError('timeout')), timeout);
+    const timer = timeout === null ? null : setTimeout(() => finish(reject, new SessionError('timeout')), timeout);
     const cancel = () => finish(reject, signal.reason);
 
     function finish(callback, value) {
@@ -921,6 +926,31 @@ async function requestFriendReply(socket, signal, command, fields, replyCommand,
     return value;
   } finally {
     unsubscribe();
+  }
+}
+
+async function requestLibraryStory(socket, story, lifetime, onSend) {
+  const controller = new AbortController();
+  const signal = AbortSignal.any([lifetime, controller.signal]);
+  let unsubscribe;
+  const response = new Promise((resolve, reject) => {
+    unsubscribe = socket.observe([DATA_LIBRARY_STORY_REPLY], (reply) => {
+      void readLibraryStoryReply(reply, signal).then(value => {
+        if (value.id !== story.id) return;
+        if (value.title !== story.title || value.ageNo !== story.ageNo) reject(new SessionError('protocol'));
+        else resolve(value);
+      }, () => reject(new SessionError('protocol')));
+    });
+  });
+  try {
+    signal.throwIfAborted();
+    // The original two random UTF padding fields can both be empty.
+    socket.send(DATA_LIBRARY_STORY_REQUEST, ['', story.id, '']);
+    onSend();
+    return await bounded(response, signal);
+  } finally {
+    unsubscribe();
+    controller.abort();
   }
 }
 
@@ -4451,7 +4481,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let avatarPartStatus = avatarPartInventory?.rows ? 'ready' : 'unknown';
   let avatarPartBaselineAt = avatarPartInventory?.receivedAt ?? -Infinity;
   let avatarPartSnapshot = partSnapshot();
-  const friendLifetime = new AbortController();
+  const dataReadLifetime = new AbortController();
+  const libraryStories = new Map();
+  let libraryCatalog;
   const friendPages = new Map();
   const friendAvatars = new Map();
   const friendSubscriptions = new Set();
@@ -4460,7 +4492,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const uncertainFriendReads = new Set();
   let friendSearchRows = [];
   let friendSearchReceivedAt = -Infinity;
-  let friendReadQueue;
+  let dataReadQueue;
   let friendRevision = 0;
   let friendWrite;
   const blockedQuestItems = new Set();
@@ -4700,12 +4732,20 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return [...[...friendChangedRows.values()].map(({ row }) => row), ...[...friendPages.values()].flatMap(({ page }) => page.rows)];
   }
 
-  function readFriendData(signal, key, work) {
-    const previous = friendReadQueue;
-    const wait = friendLifetime.signal;
-    const uncertain = key === 'search' ? 'friend-search-uncertain' : 'friend-data-uncertain';
+  function queueDataRead(work) {
+    const previous = dataReadQueue;
     const task = (async () => {
       if (previous) await previous.catch(() => {});
+      return work();
+    })();
+    dataReadQueue = task;
+    return task.finally(() => { if (dataReadQueue === task) dataReadQueue = undefined; });
+  }
+
+  function readFriendData(signal, key, work) {
+    const wait = dataReadLifetime.signal;
+    const uncertain = key === 'search' ? 'friend-search-uncertain' : 'friend-data-uncertain';
+    return queueDataRead(async () => {
       if (signal?.aborted) throw new SessionError('cancelled');
       if (!initialData?.avatar || !data.verified) throw new SessionError('friend-data-unavailable');
       if (profileRequest?.channel === data) throw new SessionError('busy');
@@ -4737,9 +4777,66 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (signal?.aborted) throw new SessionError('cancelled');
       wait.throwIfAborted();
       return result;
-    })();
-    friendReadQueue = task;
-    return task.finally(() => { if (friendReadQueue === task) friendReadQueue = undefined; });
+    });
+  }
+
+  async function readLibraryCatalog({ signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (!initialData?.avatar || !data.verified) throw new SessionError('library-story-unavailable');
+    const lifetime = dataReadLifetime.signal;
+    if (!libraryCatalog) {
+      libraryCatalog = loadLibraryCatalog(AbortSignal.any([lifetime, AbortSignal.timeout(TIMEOUT)])).catch(() => {
+        libraryCatalog = undefined;
+        lifetime.throwIfAborted();
+        throw new SessionError('library-story-unavailable');
+      });
+    }
+    const catalog = await bounded(libraryCatalog, signal);
+    lifetime.throwIfAborted();
+    return catalog;
+  }
+
+  async function readLibraryStory(storyId, { signal } = {}) {
+    if (!Number.isInteger(storyId) || storyId < 1 || storyId > 0x7fffffff) {
+      throw new SessionError('library-story-unavailable');
+    }
+    const catalog = await readLibraryCatalog({ signal });
+    if (signal?.aborted) throw new SessionError('cancelled');
+    const available = () => availableLibraryStory(catalog, initialData, storyId);
+    const story = available();
+    if (!story) throw new SessionError('library-story-unavailable');
+    const lifetime = dataReadLifetime.signal;
+    let entry = libraryStories.get(storyId);
+    if (entry) entry.readers++;
+    else {
+      entry = { readers: 1 };
+      libraryStories.set(storyId, entry);
+      let dispatched = false;
+      entry.task = queueDataRead(async () => {
+        if (data.heartbeat) (await bounded(data.heartbeat, lifetime)).done();
+        lifetime.throwIfAborted();
+        if (!entry.readers) throw new SessionError('cancelled');
+        if (!available()) throw new SessionError('library-story-unavailable');
+        if (profileRequest?.channel === data) throw new SessionError('busy');
+        auth.assertOpen();
+        return requestLibraryStory(data.socket, story, lifetime, () => { dispatched = true; });
+      }).catch(error => {
+        if (!dispatched) libraryStories.delete(storyId);
+        lifetime.throwIfAborted();
+        // A late reply for a timed out story must not bind to a retry of the same ID.
+        if (dispatched) throw new SessionError('library-story-uncertain');
+        throw error;
+      });
+    }
+    try {
+      // The Data transaction owns its deadline. The view can detach while it is queued or in flight.
+      const content = await bounded(entry.task, signal, null);
+      lifetime.throwIfAborted();
+      if (!available()) throw new SessionError('library-story-unavailable');
+      return content;
+    } finally {
+      entry.readers--;
+    }
   }
 
   function referencesFriendAvatar(avatarId) {
@@ -5488,7 +5585,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       registrationPartEvents.length = 0;
       for (const subscription of friendSubscriptions) subscription.unsubscribe();
       for (const subscription of friendChangeSubscriptions) subscription.unsubscribe();
-      friendLifetime.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
+      dataReadLifetime.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
+      libraryStories.clear();
+      libraryCatalog = undefined;
       friendWrite = undefined;
       friendPages.clear();
       friendAvatars.clear();
@@ -6602,7 +6701,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         auth.ask(6, [], [7], { allowOther: true }),
         ...channels.map((channel) => {
           const { socket, pong } = channel;
-          if (profileRequest?.channel === channel || channel.heartbeat || (channel === data && friendReadQueue)) return null;
+          if (profileRequest?.channel === channel || channel.heartbeat || (channel === data && dataReadQueue)) return null;
           const heartbeat = socket.ask(3, [], [pong], { allowOther: true }).finally(() => {
             if (channel.heartbeat === heartbeat) channel.heartbeat = null;
           });
@@ -6624,6 +6723,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     dataVerified: true,
     chatVerified: true,
     get initialData() { return initialData; },
+    readLibraryCatalog,
+    readLibraryStory,
     readAchievementRecords() {
       return achievementRecords.read();
     },
