@@ -703,7 +703,7 @@
       "sourceBitmaps": [],
       "sourceInstance": "arrow",
       "sourceFrame": 1,
-      "sha256": "d399e5bbc79bf3bcd1fc607a774c985d8057a9ee4e91b671e0f8a7ac994df62d"
+      "sha256": "431fb5a0c98370363b835ee84d95a06f69448d7625737181325e599d5f6dedaf"
     },
     "arrow-2.png": {
       "source": "data/image/compo/compo_bg_ch.swf",
@@ -714,7 +714,7 @@
       "sourceBitmaps": [],
       "sourceInstance": "arrow",
       "sourceFrame": 2,
-      "sha256": "b644057e1b3464c92980685537d18217e0136c810ade3a2c2b02c8b86227d7f2"
+      "sha256": "e10a1901e980023c4e6450033c70bc2b89087959b68a0f8deba245ddfb319a05"
     },
     "arrow-3.png": {
       "source": "data/image/compo/compo_bg_ch.swf",
@@ -736,7 +736,7 @@
       "sourceBitmaps": [],
       "sourceInstance": "arrow",
       "sourceFrame": 4,
-      "sha256": "324af380f553f534a965c8f290bf86b25d680bd490220cba7116f39248a95b83"
+      "sha256": "a99d6a9a87a710ebdd5f915762acb987e6f6f85deab8fac33538f5c9d5a002f4"
     },
     "arrow-5.png": {
       "source": "data/image/compo/compo_bg_ch.swf",

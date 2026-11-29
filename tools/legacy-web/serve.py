@@ -42,6 +42,7 @@ MAX_QUEST_FEAT_IDS = 8  # Four visible slots per side.
 MAX_QUEST_PASSIVE_IDS = 8  # Bounded metadata batch.
 MAX_DECK_CHARACTER_CARD_IDS = 64
 CHARACTER_CARD_KIND = 0  # CC_KIND_CHARA
+ORDINARY_CARD_GROWTH_COSTS = (2, 4, 6, 12)
 REBORN_CHARACTER_CARD_KIND = 8  # CC_KIND_REBORN_CHARA
 EPISODE_CHARACTER_CARD_KIND = 13  # CC_KIND_EPISODE
 REBORN_CHARACTER_ID_OFFSET = 4000  # CHARACTOR_ID_OFFSET_REBORN
@@ -424,13 +425,15 @@ def native_deck_growth(cards, master_cards):
     for row in master_cards:
         card_id = int(row["id"])
         card = cards.get(card_id)
-        if not card or card["kind"] != CHARACTER_CARD_KIND or card["level"] != 1 or not 1 <= card["rarity"] <= 5:
+        if not (card and card["kind"] == CHARACTER_CARD_KIND and 1 <= card["rarity"] <= 5
+                and 1 <= card["level"] <= len(ORDINARY_CARD_GROWTH_COSTS)):
             continue
+        count = ORDINARY_CARD_GROWTH_COSTS[card["level"] - 1]
         next_id = int(row["next_id"] or 0)
         next_card = cards.get(next_id)
-        if not (next_card and next_card["kind"] == CHARACTER_CARD_KIND and next_card["level"] == 2
+        if not (next_card and next_card["kind"] == CHARACTER_CARD_KIND and next_card["level"] == card["level"] + 1
                 and 1 <= next_card["rarity"] <= 5 and next_card["characterId"] == card["characterId"]
-                and requirements.get(next_id) == [{"cardId": card_id, "count": 2}]):
+                and requirements.get(next_id) == [{"cardId": card_id, "count": count}]):
             continue
         card["growth"] = {"upgrades": [
             {"cardId": target, "requirements": requirements[target], "standardLevelUp": target == next_id}

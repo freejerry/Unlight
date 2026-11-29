@@ -454,8 +454,11 @@ def observe_quest_wire(page, *, lobby_achievements=False, startup_data=False, lo
               const high = buffered[4] ^ hold.key[0];
               const low = buffered[5] ^ hold.key[1 % hold.key.length];
               if ((high << 8 | low) === hold.reply && matchesHeldInventory(buffered, hold)) {{
-                hold.resume = forward;
-                return;
+                if (hold.skip) hold.skip--;
+                else {{
+                  hold.resume = forward;
+                  return;
+                }}
               }}
             }}
             const data = buffered.slice(0, size).buffer;

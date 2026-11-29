@@ -2,7 +2,11 @@
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
 bootstrap, username = ARGV.fetch(0), ARGV.fetch(1)
-copies = { 'two-copy' => 2, 'one-copy' => 1 }.fetch(ARGV.fetch(2, 'two-copy'))
+active_cards, material_counts = {
+  'two-copy' => [[1], { 1 => 2 }],
+  'one-copy' => [[1], { 1 => 1 }],
+  'chain-batch' => [[2, 3, 4], { 2 => 12, 3 => 4, 4 => 11 }],
+}.fetch(ARGV.fetch(2, 'two-copy'))
 require bootstrap
 include Unlight
 
@@ -11,25 +15,33 @@ DB.transaction do
   load File.join(__dir__, 'lobby-halls-mutation-fixture.rb')
 
   avatar = Player.first(name: username).avatars.fetch(0)
-  deck = avatar.chara_card_decks.fetch(1)
-  starter = deck.card_inventories.first
-  evarist = avatar.binder.card_inventories.find { |row| row.chara_card_id == 1 }
-  abort 'Unexpected original card setup' unless starter.chara_card_id == 21 && evarist
-  abort 'Original party setup refused' unless avatar.update_chara_card_deck(starter.id, 0, 0).zero? &&
-    avatar.update_chara_card_deck(evarist.id, 1, 0).zero?
-  copies.times { abort 'Original growth material grant failed' unless avatar.get_chara_card(1) }
+  starter = avatar.chara_card_decks.fetch(1).card_inventories.first
+  abort 'Original starter return refused' unless starter.chara_card_id == 21 &&
+    avatar.update_chara_card_deck(starter.id, 0, 0).zero?
+  deck_inventory_ids = active_cards.map.with_index(1) do |card_id, deck_index|
+    row = avatar.binder.card_inventories.find { |card| card.chara_card_id == card_id } || avatar.get_chara_card(card_id)
+    abort 'Original party setup refused' unless row && avatar.update_chara_card_deck(row.id, deck_index, 0).zero?
+    [row.id]
+  end
+  material_counts.each do |card_id, count|
+    count.times { abort 'Original growth material grant failed' unless avatar.get_chara_card(card_id) }
+  end
   notices = avatar.get_notice.split('|')
   avatar.clear_notice(notices.length, '') unless notices.empty?
 
   avatar.refresh
   binder_rows = avatar.binder.card_inventories
-  abort 'Unexpected growth material inventory' unless binder_rows.map(&:chara_card_id).sort == [1] * copies + [21, 22, 31, 1004] &&
+  expected_binder = ([1, 21, 22, 31, 1004] - active_cards) + material_counts.flat_map { |id, count| [id] * count }
+  abort 'Unexpected growth material inventory' unless binder_rows.map(&:chara_card_id).sort == expected_binder.sort &&
     binder_rows.map(&:id).uniq.size == binder_rows.size
-  abort 'Unexpected unchanged active card' unless avatar.current_deck == 1 && deck.refresh.card_inventories.map(&:id) == [evarist.id] &&
-    deck.chara_card_slot_inventories.empty? && avatar.chara_card_decks.drop(2).all? { |row| row.card_inventories.empty? }
-  abort 'Unexpected Ruby growth recipe' unless CharaCard[1].level == 1 && CharaCard[2].level == 2 &&
-    CharaCard[1].charactor_id == CharaCard[2].charactor_id && CharaCard.up_tree(1).first(2) == [2, 2] &&
-    CharaCard.down_tree(2) == [1, 2]
+  decks = avatar.chara_card_decks.drop(1)
+  expected_decks = deck_inventory_ids + Array.new(decks.size - deck_inventory_ids.size) { [] }
+  abort 'Unexpected active cards' unless avatar.current_deck == 1 &&
+    decks.map { |deck| deck.card_inventories.map(&:id) } == expected_decks && decks.all? { |deck| deck.chara_card_slot_inventories.empty? }
+  cards = (1..5).map { |id| CharaCard[id] }
+  recipes = [[1, 2], [2, 4], [3, 6], [4, 12]]
+  abort 'Unexpected Ruby growth recipes' unless cards.map(&:level) == [1, 2, 3, 4, 5] && cards.map(&:charactor_id).uniq.size == 1 &&
+    recipes.all? { |source, count| CharaCard.up_tree(source).first(2) == [source + 1, count] && CharaCard.down_tree(source + 1) == [source, count] }
   abort 'Unexpected profile before upgrade' unless avatar.gems == 1_000 && [avatar.energy, avatar.energy_max] == [5, 5] &&
     avatar.tickets.size == 1 && avatar.get_notice.empty?
 end

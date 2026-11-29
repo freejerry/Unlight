@@ -162,6 +162,8 @@ const DECK_CHARACTER_KINDS = new Set([0, 1, 8, 11, 12, 13]); // Original DeckEdi
 const DECK_LEAD_KINDS = new Set([0, 8, 12, 13]);
 const DECK_CHARACTER_IDENTITIES = ['characterId', 'unlightCharacterId', 'parentId'];
 const CHARACTER_DECK_SIZE = 3;
+const DECK_NORMAL_GROWTH_COSTS = [2, 4, 6, 12]; // Source CharaCardRequirements, indexed by the previous level minus one.
+const DECK_GROWTH_BATCH_LIMIT = 10; // RequirementsView _EXCH_MAX.
 const QUEST_REGION = 0;
 const QUEST_NEW = 0;
 const QUEST_UNSOLVED = 1;
@@ -667,7 +669,7 @@ function readLobbyDeckGrowthReply(reply, targetCardId, requiredCopies) {
   const success = reply.byte();
   const target = reply.int();
   const inventoryId = reply.int();
-  const consumedInventoryIds = readLobbyInventoryIds(reply, 21); // Two signed i32 IDs written as positive decimal CSV.
+  const consumedInventoryIds = readLobbyInventoryIds(reply, requiredCopies * 11 - 1); // Positive i32 IDs and separators.
   if (target !== targetCardId || (success !== 0 && success !== 1)
       || (success === 1 && (inventoryId < 1 || consumedInventoryIds.length !== requiredCopies))
       || (success === 0 && (inventoryId !== 0 || consumedInventoryIds.length !== 0))) throw new SessionError('protocol');
@@ -5837,7 +5839,24 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return deck;
   }
 
-  async function levelUpLobbyDeckCard({ sourceCardId, targetCardId } = {}, { signal } = {}) {
+  function applyDeckGrowthReceipt(avatar, sourceCardId, targetCardId, materials, receipt) {
+    const collection = initialData?.deckCollection;
+    if (initialData?.avatar !== avatar || !collection || hasCharacterInventory(receipt.inventoryId)) {
+      throw new SessionError('protocol');
+    }
+    const stillOwned = new Set(collection.binder);
+    if (!receipt.consumedInventoryIds.every(id => stillOwned.has(materials.get(id)))) throw new SessionError('protocol');
+    const lost = new Set(receipt.consumedInventoryIds);
+    const card = Object.freeze({ inventoryId: receipt.inventoryId, cardId: targetCardId });
+    initialData.deckCollection = Object.freeze({
+      ...collection, binder: Object.freeze([...collection.binder.filter(row => !lost.has(row.inventoryId)), card]),
+    });
+    for (const id of lost) consumedLobbyCharacters.add(id);
+    return Object.freeze({ sourceCardId, targetCardId, inventoryId: receipt.inventoryId,
+      consumedInventoryIds: Object.freeze(receipt.consumedInventoryIds) });
+  }
+
+  async function levelUpLobbyDeckCard({ sourceCardId, targetCardId, quantity = 1 } = {}, { signal, onReceipt } = {}) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (deckGrowthState === 'uncertain') throw new SessionError('deck-growth-uncertain');
     if (deckGrowthState === 'pending' || profileRequest || questRequest || questReturn || questScene || adventure) {
@@ -5845,14 +5864,18 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     const avatar = initialData?.avatar;
     if (!avatar || !initialData.deckCollection || !initialData.deckChoices || !lobby.verified || lobbyStartupPending || deckEditState
-        || !validQuestCardId(sourceCardId) || !validQuestCardId(targetCardId) || sourceCardId === targetCardId) {
+        || !validQuestCardId(sourceCardId) || !validQuestCardId(targetCardId) || sourceCardId === targetCardId
+        || !Number.isInteger(quantity) || quantity < 1 || quantity > DECK_GROWTH_BATCH_LIMIT) {
       throw new SessionError('deck-growth-unavailable');
     }
     auth.assertOpen();
     deckGrowthState = 'pending';
-    let dispatched = false;
+    let outstanding = 0;
+    let rejectedQuantity = 0;
+    const receipts = [];
+    const batch = () => Object.freeze({ sourceCardId, targetCardId, quantity, receipts: Object.freeze([...receipts]), rejectedQuantity });
     try {
-      // Closing the view after dispatch leaves the authenticated session responsible for the result.
+      // Closing the view after dispatch leaves the authenticated session responsible for the results.
       return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
         if (signal?.aborted) throw new SessionError('cancelled');
         const rules = await readDeckCharacterCatalog(new Set([sourceCardId, targetCardId]),
@@ -5864,47 +5887,63 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const upgrades = source?.growth?.upgrades;
         const recipe = Array.isArray(upgrades) && upgrades.find(upgrade => upgrade?.cardId === targetCardId);
         const requirement = recipe?.requirements?.[0];
+        const count = DECK_NORMAL_GROWTH_COSTS[source?.level - 1];
         if (recipe?.standardLevelUp !== true || !Array.isArray(recipe.requirements) || recipe.requirements.length !== 1
-            || requirement?.cardId !== sourceCardId || requirement.count !== 2
-            || source.kind !== 0 || source.level !== 1 || target?.kind !== 0 || target.level !== 2
+            || !count || requirement?.cardId !== sourceCardId || requirement.count !== count
+            || source.kind !== 0 || !Number.isInteger(source.level) || target?.kind !== 0 || target.level !== source.level + 1
             || !validQuestCardId(source.characterId) || source.characterId !== target.characterId
             || [source, target].some(card => !Number.isInteger(card.rarity) || card.rarity < 1 || card.rarity > 5)) {
           throw new SessionError('deck-growth-unavailable');
         }
-        const count = requirement.count;
         const binder = initialData?.deckCollection?.binder;
         const materials = new Map(binder?.filter(row => row.cardId === sourceCardId).map(row => [row.inventoryId, row]));
-        if (initialData?.avatar !== avatar || materials.size < count) throw new SessionError('deck-growth-unavailable');
-        const reply = await socket.ask(LOBBY_DECK_GROWTH_REQUEST, [targetCardId, sourceCardId], [LOBBY_DECK_GROWTH_REPLY], {
-          signal: requestSignal, allowOther: true, onSend() { dispatched = true; },
+        if (initialData?.avatar !== avatar || materials.size < count * quantity) throw new SessionError('deck-growth-unavailable');
+
+        let unsubscribe;
+        let invalid = false;
+        const result = new Promise((resolve, reject) => {
+          unsubscribe = socket.observe([LOBBY_DECK_GROWTH_REPLY], (reply) => {
+            if (invalid || outstanding === 0) return;
+            try {
+              requestSignal.throwIfAborted();
+              const replyData = readLobbyDeckGrowthReply(reply, targetCardId, count);
+              const receipt = replyData.success ? applyDeckGrowthReceipt(avatar, sourceCardId, targetCardId, materials, replyData) : null;
+              if (receipt) receipts.push(receipt);
+              else rejectedQuantity += 1;
+              outstanding -= 1;
+              if (outstanding === 0) {
+                deckGrowthState = 'idle';
+                resolve();
+              }
+              if (receipt) {
+                publishAvatar();
+                if (!signal?.aborted && typeof onReceipt === 'function') notifyLobbyListener(onReceipt, receipt);
+              }
+            } catch (error) {
+              invalid = true;
+              reject(error);
+            }
+          });
         });
-        requestSignal.throwIfAborted();
-        const receipt = readLobbyDeckGrowthReply(reply, targetCardId, count);
-        if (!receipt.success) {
-          dispatched = false;
-          throw new SessionError('deck-growth-rejected');
+        try {
+          // Flash sends one command per exchange in a burst. Keep the observer on the same peer through all replies.
+          for (let sent = 0; sent < quantity; sent += 1) {
+            socket.send(LOBBY_DECK_GROWTH_REQUEST, [targetCardId, sourceCardId]);
+            outstanding += 1;
+          }
+          await bounded(result, requestSignal, null);
+        } finally {
+          unsubscribe();
         }
-        const collection = initialData?.deckCollection;
-        const currentBinder = collection?.binder;
-        const stillOwned = new Set(currentBinder);
-        const lost = new Set(receipt.consumedInventoryIds);
-        if (initialData?.avatar !== avatar || !collection || hasCharacterInventory(receipt.inventoryId)
-            || !receipt.consumedInventoryIds.every(id => stillOwned.has(materials.get(id)))) throw new SessionError('protocol');
-        const card = Object.freeze({ inventoryId: receipt.inventoryId, cardId: targetCardId });
-        initialData.deckCollection = Object.freeze({
-          ...collection, binder: Object.freeze([...currentBinder.filter(row => !lost.has(row.inventoryId)), card]),
-        });
-        for (const id of lost) consumedLobbyCharacters.add(id);
-        deckGrowthState = 'idle';
-        publishAvatar();
-        return Object.freeze({ sourceCardId, targetCardId, inventoryId: receipt.inventoryId,
-          consumedInventoryIds: Object.freeze(receipt.consumedInventoryIds) });
+        if (receipts.length === 0) throw new SessionError('deck-growth-rejected');
+        return quantity === 1 ? receipts[0] : batch();
       });
     } catch (error) {
-      deckGrowthState = dispatched ? 'uncertain' : 'idle';
-      if (dispatched) throw new SessionError('deck-growth-uncertain');
-      if (signal?.aborted) throw new SessionError('cancelled');
-      throw error;
+      deckGrowthState = outstanding ? 'uncertain' : 'idle';
+      if (!outstanding && !rejectedQuantity && signal?.aborted) throw new SessionError('cancelled');
+      const failure = outstanding ? new SessionError('deck-growth-uncertain') : error;
+      if (quantity > 1 && (outstanding || rejectedQuantity)) failure.batch = batch();
+      throw failure;
     }
   }
 

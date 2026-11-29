@@ -824,6 +824,8 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
   --screens "$proof_dir/deck-growth-native"
 ```
 
+以全新隔離帳號在種子指令尾端加 `chain-batch`，並以 `--case chain-batch` 執行瀏覽器檢查。依序從三副牌組的原入口開普通 Lv2、Lv3、Lv4 成長樹，實際切換數量 1→2→3→2。暫緩兩筆真 `SC14`，先放第一筆，再放第二筆，核對同一張結果卡、鏈條音效及兩張新實體。繼續用新卡升至 Lv5，核對卡冊、三副牌組、Gem、AP 和原版成就獎勵。 [封包及讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-quantity/README.md)
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

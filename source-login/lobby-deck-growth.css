@@ -7,6 +7,7 @@
 
 #lobby-deck-growth { z-index: 2; }
 #lobby-deck-growth-result { z-index: 6; }
+#lobby-deck-growth-result:focus { outline: none; }
 .lobby-deck-growth-plane { pointer-events: none; }
 #lobby-deck-view[data-growth-open="true"] #lobby-deck-binder,
 #lobby-deck-view[data-growth-open="true"] #lobby-deck-controls > :not(#lobby-deck-back) {
@@ -56,7 +57,9 @@
 
 #lobby-deck-growth-quantity { line-height: 52px; }
 .lobby-deck-growth-required[data-enough="false"] { color: #f00; }
+.lobby-deck-growth-count-plate { z-index: 1; }
 .lobby-deck-growth-owned {
+  z-index: 2;
   padding: 2px;
   color: #fff;
   font: 10px/1.2 Palatino, 'Unlight Deck Ming', serif;

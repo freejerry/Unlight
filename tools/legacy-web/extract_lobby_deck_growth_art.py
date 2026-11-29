@@ -2,10 +2,12 @@
 """Export the original TCN Deck RequirementsView controls and presentation."""
 
 import argparse
+from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+import re
 from struct import pack, unpack_from
 from subprocess import check_output
 from tempfile import TemporaryDirectory
@@ -29,6 +31,24 @@ PINS = {
     'focus': ('compo_cardbase_on', 'ce00e44c631a2ef04de28a5494cd994f67cc7bde14bb41c79156d885f9a119ab'),
     'chain': ('compo_chain', 'c464cb8e603f8b4f16640cc2b9d09dd286054f167eb8a5f19613221bf9025a65'),
 }
+
+
+def deck_arrow_gradient(pieces):
+    """Embed the source linear gradient as endpoints to avoid rasterizer clipping."""
+    shadow, arrow = pieces
+    matrix = re.search(
+        r'x1="-16384" y1="0" x2="16384" y2="0" gradientTransform="matrix\(([^)]+)\)"',
+        arrow.markup,
+    )
+    if matrix is None:
+        raise ValueError('Unexpected original Deck Growth arrow gradient')
+    a, b, c, d, x, y = map(float, matrix[1].split())
+    # Project the local gradient axis through the inverse SWF transform.
+    half = 16384 * (a * d - b * c) / (d * d + c * c)
+    dx, dy = d * half, -c * half
+    endpoints = f'x1="{x - dx}" y1="{y - dy}" x2="{x + dx}" y2="{y + dy}"'
+    markup = arrow.markup[:matrix.start()] + endpoints + arrow.markup[matrix.end():]
+    return [shadow, replace(arrow, markup=markup)]
 
 
 def apng_loop(frames, fps):
@@ -83,6 +103,8 @@ def extract(assets, output, swfdump, ffdec):
 
     def render(name, movie, nodes, *, dx=0, dy=0, **selectors):
         pieces, shapes = authored_primitives(movie, nodes, preserve_stroke_alpha=True)
+        if selectors.get('sourceInstance') == 'arrow':
+            pieces = deck_arrow_gradient(pieces)
         image, x, y = rasterize(pieces)
         return publish(name, movie, image, x + dx, y + dy, sourceShapes=shapes,
                        sourceBitmaps=sorted({p.bitmap_id for p in pieces if p.bitmap_id is not None}), **selectors)

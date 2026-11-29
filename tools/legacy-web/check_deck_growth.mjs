@@ -6,7 +6,7 @@ import test from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
-import { encodeCommand, readReply } from '../../web-client/wire.js';
+import { createFrameParser, encodeCommand, readReply } from '../../web-client/wire.js';
 
 const source = new URL('../../web-client/session.js', import.meta.url);
 const scratch = await mkdtemp(join(tmpdir(), 'unlight-deck-growth-'));
@@ -34,9 +34,13 @@ const materials = [1952, 1953].map(inventoryId => Object.freeze({ inventoryId, c
 const unchanged = [[1947, 21], [1949, 22], [1950, 31], [1951, 1004]]
   .map(([inventoryId, cardId]) => Object.freeze({ inventoryId, cardId }));
 
-function authenticatedDeck(t, { binder = [...unchanged, ...materials], standardLevelUp = true } = {}) {
+function authenticatedDeck(t, { binder = [...unchanged, ...materials], standardLevelUp = true, catalog, decks } = {}) {
   t.mock.method(globalThis, 'fetch', async url => {
-    assert.equal(url, '/api/deck-character-catalog?ids=1%2C2');
+    const request = new URL(url, 'http://localhost');
+    assert.equal(request.pathname, '/api/deck-character-catalog');
+    const ids = request.searchParams.get('ids').split(',').map(Number);
+    if (catalog) return Response.json({ cards: catalog.filter(card => ids.includes(card.id)) });
+    assert.deepEqual(ids, [1, 2]);
     return Response.json({ cards: [
       { id: 1, characterId: 1, kind: 0, level: 1, rarity: 5,
         growth: { upgrades: [{ cardId: 2, standardLevelUp, requirements: [{ cardId: 1, count: 2 }] }] } },
@@ -49,42 +53,42 @@ function authenticatedDeck(t, { binder = [...unchanged, ...materials], standardL
   const auth = { assertOpen() {}, closed: new Promise(() => {}), async close() {} };
   const lobby = {
     ...auth,
-    async ask(opcode, fields, replies, { signal, allowOther, onSend }) {
-      assert.deepEqual(replies, [14]);
-      assert.equal(allowOther, true);
-      assert.equal(receive, undefined);
-      let aborted;
-      const pending = new Promise((resolve, reject) => {
-        aborted = () => reject(signal.reason);
-        signal.addEventListener('abort', aborted, { once: true });
-        receive = resolve;
-      });
+    send(opcode, fields) {
       writes.push(Buffer.from(encodeCommand(opcode, fields).subarray(2, -1)).toString('hex'));
-      onSend();
-      try { return await pending; } finally {
-        receive = undefined;
-        signal.removeEventListener('abort', aborted);
-      }
+    },
+    observe(replies, handler) {
+      assert.deepEqual(replies, [14]);
+      assert.equal(receive, undefined);
+      receive = handler;
+      return () => { receive = undefined; };
     },
   };
-  const deck = Object.freeze({ index: 1, name: 'Deck 1', status: 0,
-    cards: Object.freeze([{ inventoryId: 1948, cardId: 1, position: 0 }]) });
+  const deckChoices = decks ?? [Object.freeze({ index: 1, name: 'Deck 1', status: 0,
+    cards: Object.freeze([{ inventoryId: 1948, cardId: 1, position: 0 }]) })];
+  const deck = deckChoices[0];
+  const parser = createFrameParser();
   const session = activeSession(auth, [
     { socket: lobby, port: 12002, verified: true }, { socket: auth, port: 12003, verified: true },
   ], 3, new Uint8Array(32), {
     avatar: { id: 2, energy: 5, energyMax: 5, gems: 1000, questDecks: [] }, questData: { rows: [] },
-    deckCollection: Object.freeze({ deck, binder: Object.freeze(binder) }), deckChoices: [deck],
+    deckCollection: Object.freeze({ deck, binder: Object.freeze(binder) }), deckChoices,
     avatarItemInventory: [{ inventoryId: 3, itemId: 9, state: 0 }], slotInventory: [],
   }, listener => { publishLobby = listener; }, true, [], createAchievementRecords());
   t.after(() => session.close());
   return {
     session, writes, deck,
     feed(...hex) {
-      for (const packet of hex) {
-        const reply = readReply(Buffer.from(packet, 'hex'));
+      const framed = hex.map(packet => {
+        const body = Buffer.from(packet, 'hex');
+        const header = Buffer.alloc(4);
+        header.writeUInt32BE(body.length);
+        return Buffer.concat([header, body, Buffer.from([10])]);
+      });
+      parser.push(Uint8Array.from(Buffer.concat(framed)).buffer, body => {
+        const reply = readReply(body);
         if (reply.command === 14 && receive) receive(reply);
         else observeLobbyAvatar(reply, publishLobby);
-      }
+      });
     },
   };
 }
@@ -176,8 +180,136 @@ test('an equipped Lv1 cannot make up for the missing Binder copy, and cancellati
   assert.deepEqual(writes, []);
 });
 
-test('an authored branch outside ordinary Lv1 → Lv2 writes nothing', async t => {
+test('a branch without an enabled ordinary-level recipe writes nothing', async t => {
   const { session, writes } = authenticatedDeck(t, { standardLevelUp: false });
   await assert.rejects(session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
   assert.deepEqual(writes, []);
+});
+
+// Source-model Evarist chain uses the two newly awarded copies in Lv3→4 and its result in Lv4→5.
+const chainPackets = [
+  '000e0100000003000007be00000013313936362c313936352c313936342c31393633',
+  '000e0100000003000007bf00000013313936322c313936312c313936302c31393539',
+  '000e0100000004000007c00000001d313938332c313938322c313937302c313936392c313936382c31393637',
+  '000e0100000005000007c10000003b313938342c313938312c313938302c313937392c313937382c313937372c313937362c313937352c313937342c313937332c313937322c31393731',
+];
+const [lv2, lv3, lv4] = [2, 3, 4].map(sourceCardId => ({ sourceCardId, targetCardId: sourceCardId + 1 }));
+const chainWrites = ['000f0000000300000002', '000f0000000300000002', '000f0000000400000003', '000f0000000500000004'];
+const chainOptions = {
+  binder: [
+    ...unchanged, { inventoryId: 1948, cardId: 1 },
+    ...[[1955, 12, 2], [1967, 4, 3], [1971, 11, 4]].flatMap(([first, count, cardId]) =>
+      Array.from({ length: count }, (_, i) => Object.freeze({ inventoryId: first + i, cardId }))),
+  ],
+  decks: [2, 3, 4].map((cardId, i) => ({ index: i + 1, name: `Deck ${i + 1}`, status: 0,
+    cards: [{ inventoryId: 1952 + i, cardId, position: 0 }] })),
+  catalog: Array.from({ length: 5 }, (_, i) => {
+    const level = i + 1;
+    return { id: level, characterId: 1, kind: 0, level, rarity: level,
+      growth: { upgrades: level < 5 ? [{ cardId: level + 1, standardLevelUp: true,
+        requirements: [{ cardId: level, count: [2, 4, 6, 12][i] }] }] : [] } };
+  }),
+};
+const firstLevelThree = { ...lv2, inventoryId: 1982, consumedInventoryIds: [1966, 1965, 1964, 1963] };
+const secondLevelThree = { ...lv2, inventoryId: 1983, consumedInventoryIds: [1962, 1961, 1960, 1959] };
+const rejectedLevelThree = '000e00000000030000000000000000';
+
+test('the actual two-copy burst, Lv4 and Lv5 reuse newly earned Binder cards and preserve the awarded item', async t => {
+  const { session, writes, feed } = authenticatedDeck(t, chainOptions);
+  const profile = session.initialData;
+  const stages = [];
+  const receipts = [];
+  const handler = receipt => {
+    receipts.push(receipt);
+    stages.push([session.getLobbyDeckGrowthState(), profile.deckCollection.binder.some(row => row.inventoryId === receipt.inventoryId)]);
+  };
+  const growing = session.levelUpLobbyDeckCard({ ...lv2, quantity: 2 }, { onReceipt: handler });
+  await tick();
+  assert.deepEqual(writes, chainWrites.slice(0, 2));
+  assert.deepEqual(receipts, []);
+  assert.equal(profile.deckCollection.binder, chainOptions.binder);
+  // Multiple complete authenticated responses can arrive in one websocket frame.
+  feed(...Array(4).fill(emptyAchievementUpdate), chainPackets[0], ...Array(4).fill(emptyAchievementUpdate), chainPackets[1]);
+  assert.deepEqual(await growing, { ...lv2, quantity: 2, rejectedQuantity: 0, receipts: [firstLevelThree, secondLevelThree] });
+  assert.deepEqual(receipts, [firstLevelThree, secondLevelThree]);
+  assert.deepEqual(stages, [['pending', true], ['idle', true]]);
+  assert.deepEqual(profile.deckCollection.binder.filter(card => card.cardId === 2).map(card => card.inventoryId), [1955, 1956, 1957, 1958]);
+
+  const growingFour = session.levelUpLobbyDeckCard(lv3);
+  await tick();
+  feed(emptyAchievementUpdate, emptyAchievementUpdate, chainPackets[2]);
+  assert.deepEqual(await growingFour, { ...lv3, inventoryId: 1984, consumedInventoryIds: [1983, 1982, 1970, 1969, 1968, 1967] });
+
+  const growingFive = session.levelUpLobbyDeckCard({ ...lv4, quantity: 1 });
+  await tick();
+  feed(...Array(3).fill(emptyAchievementUpdate), '001b000000050000000a', '00330000011e000000030000000a0000000100000000',
+    '00340000011f', '003800000003323837000000013000000001300000000000000000',
+    '003800000003323836000000013100000001310000000000000000');
+  assert.ok(session.readAvatarItems().rows.some(row => row.inventoryId === 5 && row.itemId === 10));
+  assert.equal(session.getLobbyDeckGrowthState(), 'pending');
+  feed(chainPackets[3]);
+  assert.deepEqual(await growingFive, { ...lv4, inventoryId: 1985,
+    consumedInventoryIds: [1984, 1981, 1980, 1979, 1978, 1977, 1976, 1975, 1974, 1973, 1972, 1971] });
+  assert.equal(profile.deckChoices, chainOptions.decks);
+  assert.deepEqual(profile.deckChoices.map(({ cards: [card] }) => card.inventoryId), [1952, 1953, 1954]);
+  assert.deepEqual(profile.deckCollection.binder.filter(card => card.cardId < 6).map(card => [card.inventoryId, card.cardId]),
+    [[1948, 1], [1955, 2], [1956, 2], [1957, 2], [1958, 2], [1985, 5]]);
+  assert.equal(profile.avatar.gems, 1000);
+  assert.equal(profile.avatar.energy, 5);
+  assert.deepEqual(writes, chainWrites);
+});
+
+for (const missing of ['refused', 'lost', 'duplicate']) {
+  test(`a batch keeps its exact accepted physical changes when the other reply is ${missing}`, async t => {
+    const { session, writes, feed } = authenticatedDeck(t, chainOptions);
+    if (missing === 'lost') t.mock.timers.enable({ apis: ['setTimeout'] });
+    const view = new AbortController();
+    const cues = [];
+    const growing = session.levelUpLobbyDeckCard({ ...lv2, quantity: 2 }, { signal: view.signal, onReceipt(receipt) {
+      cues.push(receipt);
+      throw new Error('A presentation error cannot affect the receipt stream.');
+    } }).catch(error => error);
+    await tick();
+    assert.deepEqual(writes, chainWrites.slice(0, 2));
+    feed(chainPackets[0]);
+    assert.deepEqual(cues, [firstLevelThree]);
+    const first = session.initialData.deckCollection.binder;
+    assert.equal(session.getLobbyDeckGrowthState(), 'pending');
+    view.abort();
+    if (missing === 'refused') feed(rejectedLevelThree);
+    else if (missing === 'lost') t.mock.timers.tick(8000);
+    else feed(chainPackets[0], chainPackets[1]);
+    const outcome = await growing;
+    const batch = { ...lv2, quantity: 2, receipts: [firstLevelThree], rejectedQuantity: Number(missing === 'refused') };
+    if (missing === 'refused') {
+      assert.deepEqual(outcome, batch);
+      assert.equal(session.getLobbyDeckGrowthState(), 'idle');
+    } else {
+      assert.equal(outcome.kind, 'deck-growth-uncertain');
+      assert.deepEqual(outcome.batch, batch);
+      assert.equal(session.getLobbyDeckGrowthState(), 'uncertain');
+      await assert.rejects(session.levelUpLobbyDeckCard(lv2), { kind: 'deck-growth-uncertain' });
+    }
+    feed(chainPackets[1]);
+    assert.equal(session.initialData.deckCollection.binder, first);
+    assert.deepEqual(cues, [firstLevelThree]);
+    assert.deepEqual(writes, chainWrites.slice(0, 2));
+  });
+}
+
+test('whole-batch preflight checks quantity bounds and actual Binder capacity, and all false is definitive', async t => {
+  const { session, writes, feed } = authenticatedDeck(t, chainOptions);
+  for (const quantity of [0, 1.5, 4, 11]) {
+    await assert.rejects(session.levelUpLobbyDeckCard({ ...lv2, quantity }), { kind: 'deck-growth-unavailable' });
+  }
+  await assert.rejects(session.levelUpLobbyDeckCard(lv3), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, []);
+  const growing = session.levelUpLobbyDeckCard({ ...lv2, quantity: 2 }).catch(error => error);
+  await tick();
+  feed(rejectedLevelThree, rejectedLevelThree);
+  const outcome = await growing;
+  assert.equal(outcome.kind, 'deck-growth-rejected');
+  assert.deepEqual(outcome.batch, { ...lv2, quantity: 2, rejectedQuantity: 2, receipts: [] });
+  assert.equal(session.getLobbyDeckGrowthState(), 'idle');
+  assert.equal(session.initialData.deckCollection.binder, chainOptions.binder);
 });

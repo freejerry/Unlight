@@ -2,6 +2,7 @@ import { playBackClick, playQuestBattleEffect } from './bgm.js';
 
 const art = new URL('./lobby-deck-growth-art/', import.meta.url);
 const targetPositions = [[246], [142, 350], [38, 246, 454], [142, 246, 350, 454], [38, 142, 246, 350, 454]];
+const exchangeLimit = 10; // RequirementsView._EXCH_MAX
 
 function element(parent, tag, name, className) {
   const node = parent.ownerDocument.createElement(tag);
@@ -75,8 +76,14 @@ export function mountLobbyDeckGrowth(view, {
   status.setAttribute('role', 'status');
   status.hidden = true;
   let result;
+  let ok;
   let unlock;
+  let increase;
+  let decrease;
   let quantity;
+  let amount = 1;
+  let requestedMaximum = 0;
+  let verifiedCount = 0;
   let detailReady = false;
   let selected;
   let retry = false;
@@ -136,30 +143,51 @@ export function mountLobbyDeckGrowth(view, {
     return session.initialData?.deckCollection?.binder?.filter(row => row.cardId === cardId).length ?? 0;
   }
 
-  function syncUnlock() {
+  function maximumQuantity() {
+    if (!selected?.standardLevelUp || !selected.requirements.length) return 0;
+    return Math.min(exchangeLimit, ...selected.requirements.map(row => Math.floor(binderCount(row.cardId) / row.count)));
+  }
+
+  function syncControls() {
     if (!unlock || !selected) return;
-    const eligible = selected.standardLevelUp && selected.requirements.length > 0
-      && selected.requirements.every(row => binderCount(row.cardId) >= row.count);
     const state = growth.dataset.state;
-    quantity.hidden = !eligible || !detailReady;
-    unlock.hidden = quantity.hidden || state === 'result' || state === 'uncertain';
-    unlock.disabled = state !== 'browse' || session.getLobbyDeckGrowthState?.() !== 'idle';
+    const settled = state === 'result' || state === 'uncertain';
+    const awaiting = state === 'pending' || settled;
+    const maximum = awaiting ? requestedMaximum : maximumQuantity();
+    if (!awaiting) amount = Math.max(1, Math.min(maximum, amount));
+    quantity.textContent = String(amount);
+    quantity.hidden = maximum < 1 || !detailReady;
+    const controlsHidden = quantity.hidden || settled || (state === 'pending' && verifiedCount > 0);
+    unlock.hidden = controlsHidden;
+    increase.hidden = controlsHidden || amount >= maximum;
+    decrease.hidden = controlsHidden || amount <= 1;
+    const disabled = state !== 'browse' || session.getLobbyDeckGrowthState?.() !== 'idle';
+    unlock.disabled = increase.disabled = decrease.disabled = disabled;
+  }
+
+  function adjustQuantity(delta, button, opposite) {
+    if (growth.dataset.state !== 'browse' || button.hidden || button.disabled) return;
+    amount += delta;
+    syncControls();
+    if (button.hidden && view.ownerDocument.activeElement === button) {
+      (opposite.hidden ? unlock : opposite).focus({ preventScroll: true });
+    }
   }
 
   function choose(recipe) {
     if (growth.dataset.state !== 'browse' || selected === recipe) return;
     playBackClick();
     selected = recipe;
+    amount = 1;
     detailReady = false;
     const version = ++detailVersion;
     for (const [id, button] of controls) button.setAttribute('aria-pressed', String(id === recipe.cardId));
     cardDetails.replaceChildren();
     cardDetails.hidden = false;
     actions.replaceChildren();
-    unlock = quantity = null;
+    unlock = increase = decrease = quantity = null;
     if (!recipe.requirements.length) return;
     draw(cardDetails, layers.detail);
-    draw(cardDetails, layers.numbers);
     card(cardDetails, recipe.cardId, 580, 304, 1);
     recipe.requirements.forEach((requirement, index) => {
       const material = element(cardDetails, 'div');
@@ -170,16 +198,20 @@ export function mountLobbyDeckGrowth(view, {
       card(material, requirement.cardId, 422 - 100 * index, 407, .5);
       materialLabels(material, requirement, owned, index);
     });
+    draw(cardDetails, layers.numbers).classList.add('lobby-deck-growth-count-plate');
     unlock = createDeckGrowthButton(actions, 'unlock', '釋放', buttons.upgrade);
+    increase = createDeckGrowthButton(actions, 'increase', '增加數量', buttons.increase);
+    decrease = createDeckGrowthButton(actions, 'decrease', '減少數量', buttons.decrease);
     quantity = element(actions, 'span', 'quantity', 'lobby-deck-growth-required');
-    quantity.textContent = '1';
     place(quantity, 568, 560, 100, 100);
-    syncUnlock();
+    syncControls();
     unlock.addEventListener('click', upgrade, { signal });
+    increase.addEventListener('click', () => adjustQuantity(1, increase, decrease), { signal });
+    decrease.addEventListener('click', () => adjustQuantity(-1, decrease, increase), { signal });
     void animate(cardDetails, 0, 1, 1000 / 1.7).then(() => {
       if (signal.aborted || version !== detailVersion) return;
       detailReady = true;
-      syncUnlock();
+      syncControls();
     });
   }
 
@@ -220,58 +252,108 @@ export function mountLobbyDeckGrowth(view, {
     animationFrame = win.requestAnimationFrame(tick);
   }
 
-  function showResult(receipt) {
-    setState('result');
-    growth.inert = true;
-    syncUnlock();
-    result = element(view, 'section', 'result');
-    result.dataset.cardId = String(receipt.targetCardId);
-    result.dataset.inventoryId = String(receipt.inventoryId);
-    result.dataset.animation = 'opening';
-    result.setAttribute('role', 'dialog');
-    result.setAttribute('aria-modal', 'true');
-    result.setAttribute('aria-label', '成長結果');
-    draw(result, layers.result);
-    const chain = card(result, receipt.targetCardId, 204, 347, 1, { chains: selected.requirements.length });
-    const ok = createDeckGrowthButton(result, 'ok', 'OK', buttons.ok);
-    ok.addEventListener('click', () => finish(true), { signal });
-    ok.focus({ preventScroll: true });
-    void animate(result, 0, 1, 500 / 1.7).then(() => {
-      if (!signal.aborted && growth.dataset.state === 'result') animateChain(chain, effects?.chain);
-    });
+  function showResult(receipts, outcome) {
+    const { targetCardId, inventoryId } = receipts[0];
+    const pending = outcome === 'pending';
+    if (!result) {
+      growth.inert = true;
+      result = element(view, 'section', 'result');
+      result.tabIndex = -1;
+      result.dataset.cardId = String(targetCardId);
+      result.dataset.inventoryId = String(inventoryId);
+      result.dataset.requestedQuantity = String(amount);
+      result.dataset.animation = 'opening';
+      result.setAttribute('role', 'dialog');
+      result.setAttribute('aria-modal', 'true');
+      result.setAttribute('aria-label', '成長結果');
+      result.setAttribute('aria-describedby', status.id);
+      draw(result, layers.result);
+      const chain = card(result, targetCardId, 204, 347, 1, { chains: selected.requirements.length });
+      ok = createDeckGrowthButton(result, 'ok', 'OK', buttons.ok);
+      result.append(status);
+      ok.addEventListener('click', () => finish(true), { signal });
+      // The original shows one result card as soon as a verified exchange succeeds.
+      void animate(result, 0, 1, 500 / 1.7).then(() => {
+        if (!signal.aborted && !result.hidden) animateChain(chain, effects?.chain);
+      });
+    }
+    result.dataset.inventoryIds = receipts.map(receipt => receipt.inventoryId).join(',');
+    result.dataset.quantity = String(receipts.length);
+    result.dataset.outcome = outcome;
+    ok.disabled = pending;
+    if (pending) {
+      if (receipts.length === 1) result.focus({ preventScroll: true });
+    } else {
+      setState('result', outcome === 'uncertain' ? '部分卡片成長尚未確認。請重新登入查看。' : '');
+      syncControls();
+      ok.focus({ preventScroll: true });
+    }
+  }
+
+  async function showRejection(focus) {
+    retry = true;
+    try {
+      if (onRejected) await onRejected(focus, signal);
+      else {
+        status.textContent = '合成失敗';
+        status.hidden = false;
+      }
+    } finally {
+      retry = false;
+    }
   }
 
   async function upgrade() {
     if (retry || growth.dataset.state !== 'browse' || unlock.hidden || unlock.disabled) return;
+    syncControls();
+    if (unlock.hidden || unlock.disabled) return;
+    requestedMaximum = maximumQuantity();
+    verifiedCount = 0;
+    growth.dataset.confirmedQuantity = '0';
     setState('pending');
-    syncUnlock();
+    syncControls();
     cardDetails.hidden = true;
     const focus = unlock;
-    try {
-      const receipt = await session.levelUpLobbyDeckCard({ sourceCardId: source.cardId, targetCardId: selected.cardId }, { signal });
-      if (signal.aborted) return;
-      onVerified(definitions);
+    const accepted = new Map();
+    function onReceipt(receipt) {
+      if (signal.aborted || accepted.has(receipt.inventoryId)) return;
+      accepted.set(receipt.inventoryId, receipt);
+      verifiedCount = accepted.size;
+      growth.dataset.confirmedQuantity = String(verifiedCount);
       playQuestBattleEffect('deck-growth', route);
-      showResult(receipt);
+      syncControls();
+      showResult([...accepted.values()], 'pending');
+    }
+    let outcome = 'confirmed';
+    try {
+      const receipt = await session.levelUpLobbyDeckCard({
+        sourceCardId: source.cardId, targetCardId: selected.cardId, quantity: amount,
+      }, { signal, onReceipt });
+      if (signal.aborted) return;
+      for (const grant of receipt.receipts ?? [receipt]) onReceipt(grant);
+      if (receipt.rejectedQuantity) outcome = 'rejected';
     } catch (error) {
       if (signal.aborted) return;
-      if (error.kind === 'deck-growth-rejected') {
+      for (const grant of error.batch?.receipts ?? []) onReceipt(grant);
+      if (error.kind === 'deck-growth-unavailable' || error.kind === 'busy') {
         setState('browse');
-        syncUnlock();
-        retry = true;
-        try {
-          if (onRejected) await onRejected(focus, signal);
-          else setState('browse', '合成失敗');
-        } finally {
-          retry = false;
-        }
-      } else if (error.kind === 'deck-growth-unavailable' || error.kind === 'busy') {
-        setState('browse');
-        syncUnlock();
-      } else {
-        setState('uncertain', '卡片成長尚未確認。請重新登入查看。');
-        syncUnlock();
+        cardDetails.hidden = false;
+        syncControls();
+        return;
       }
+      outcome = error.kind === 'deck-growth-rejected' ? 'rejected' : 'uncertain';
+    }
+    if (accepted.size) {
+      onVerified(definitions);
+      showResult([...accepted.values()], outcome);
+      if (outcome === 'rejected') void showRejection(ok);
+    } else if (outcome === 'rejected') {
+      setState('browse');
+      syncControls();
+      void showRejection(focus);
+    } else {
+      setState('uncertain', '卡片成長尚未確認。請重新登入查看。');
+      syncControls();
     }
   }
 
