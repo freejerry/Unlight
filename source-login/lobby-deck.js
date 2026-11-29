@@ -599,6 +599,7 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
     const slotParameters = new Map();
     const caseDepths = new Map();
     const casePaper = { url: deckCase.href, x: 115, y: 443, width: 329, height: 156 };
+    const slotTabsHaveOwnArt = Object.values(manifest.caseTabs).every(tab => tab.slot);
     let slotCatalog = new Map();
     const volume = element(chrome, 'div', null, 'volume');
     const marker = element(chrome, 'div', null, 'marker');
@@ -704,7 +705,9 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
         place(actor, 143 + member.position * 89, 463, 84, 120);
         cardFace(actor, { ...member, card: catalog.get(member.cardId) });
       }
-      draw(main, casePaper).classList.add('lobby-deck-slot-case');
+      const translucentPaper = draw(main, casePaper);
+      translucentPaper.classList.add('lobby-deck-slot-case');
+      if (slotTabsHaveOwnArt) translucentPaper.classList.add('lobby-deck-slot-case-paper-only');
       if (kind === 2) {
         for (const member of deck.cards) {
           const mask = catalog.get(member.cardId)?.slot;
@@ -760,7 +763,9 @@ export function mountLobbyDeck(host, { session, signal: route, onBack, onMonster
         tab.setAttribute('aria-pressed', String(key === category));
         const x = 115 + over.x, y = 443 + over.y;
         place(tab, x, y, over.width, over.height);
-        draw(tab, over, over.x, over.y).dataset.skin = 'over';
+        const slot = slotTabsHaveOwnArt && slotKinds.has(category) ? over.slot : null;
+        if (slot) draw(tab, slot.up, over.x, over.y).dataset.skin = 'up';
+        draw(tab, slot?.over ?? over, over.x, over.y).dataset.skin = 'over';
       }
     }
 

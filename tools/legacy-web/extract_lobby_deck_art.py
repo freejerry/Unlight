@@ -67,23 +67,36 @@ def extract(assets, swfdump, output):
             over = up
         buttons[name] = {'up': up, 'over': over}
 
+    # Keep the three bitmap layers separate until applying the slot case's inherited alpha.
+    _, case_layers = next(timeline(case.root))
+
+    def positioned_bitmap(node):
+        shape = case.symbol(node)
+        (fill, path), = shape_paths(shape)
+        bitmap_id = fill.attrib['idref']
+        image = case.bitmap(bitmap_id)
+        if fill.attrib['type'] != '65' or fill.attrib['matrix'] != 's20.0,20.0 t0,0' or bitmap_rectangle(path) != (
+            0, 0, image.width * TWIPS, image.height * TWIPS,
+        ):
+            raise ValueError('Unexpected bitmap placement in the original deck case')
+        x, y = translation(node['matrix'])
+        return image, x // TWIPS, y // TWIPS, case.binary_ids[bitmap_id], case.original_id(node)
+
+    def half_alpha(image):
+        result = image.copy()
+        result.putalpha(image.getchannel('A').point(lambda value: (value + 1) // 2))
+        return result
+
+    paper, paper_x, paper_y, paper_bitmap, paper_shape = positioned_bitmap(next(node for node in case_layers if node['depth'] == '1'))
     # DeckCase.as adds listeners to these SimpleButtons on every displayed case.
     # The regular art already includes up; paint only the state that replaces it.
     case_tabs = {}
-    for name, instance in [('character', 'tab_chara'), ('weapon', 'tab_equip'), ('event', 'tab_event')]:
+    for depth, (name, instance) in enumerate([('character', 'tab_chara'), ('weapon', 'tab_equip'), ('event', 'tab_event')], 2):
         node = case.instance(instance)
+
         def state_bitmap(state):
             button, = case.state(node, state)
-            shape = case.symbol(button)
-            (fill, path), = shape_paths(shape)
-            bitmap_id = fill.attrib['idref']
-            image = case.bitmap(bitmap_id)
-            if fill.attrib['type'] != '65' or fill.attrib['matrix'] != 's20.0,20.0 t0,0' or bitmap_rectangle(path) != (
-                0, 0, image.width * TWIPS, image.height * TWIPS,
-            ):
-                raise ValueError(f'Unexpected bitmap placement for the original case button {instance} {state}')
-            x, y = translation(button['matrix'])
-            return image, x / TWIPS, y / TWIPS, case.binary_ids[bitmap_id], case.original_id(button)
+            return positioned_bitmap(button)
 
         over, x, y, bitmap, shape = state_bitmap('over')
         down, down_x, down_y, down_bitmap, down_shape = state_bitmap('down')
@@ -92,6 +105,24 @@ def extract(assets, swfdump, output):
         case_tabs[name] = publish(f'case-{name}-over', over, x, y, source=DECK_CASE[0], sourceSha256=DECK_CASE[1],
                                   instance=instance, states=['over', 'down'], bitmaps=[bitmap, down_bitmap],
                                   shapes=[shape, down_shape])
+        tab_base, base_x, base_y, base_bitmap, base_shape = positioned_bitmap(
+            next(layer for layer in case_layers if layer['depth'] == str(depth)),
+        )
+        up, up_x, up_y, up_bitmap, up_shape = state_bitmap('up')
+        if (base_x, base_y, tab_base.size) != (x, y, over.size) or (up_x, up_y, up.size) != (x, y, over.size):
+            raise ValueError(f'Original tab layers no longer align for {instance}')
+        offset_x, offset_y = x - paper_x, y - paper_y
+        underlay = half_alpha(paper.crop((offset_x, offset_y, offset_x + over.width, offset_y + over.height)))
+        underlay.alpha_composite(half_alpha(tab_base))
+        slot_tabs = {}
+        for state, button, button_bitmap, button_shape in [('up', up, up_bitmap, up_shape), ('over', over, bitmap, shape)]:
+            image = underlay.copy()
+            image.alpha_composite(half_alpha(button))
+            slot_tabs[state] = publish(f'slot-case-{name}-{state}', image, x, y,
+                                       source=DECK_CASE[0], sourceSha256=DECK_CASE[1], instance=instance, state=state,
+                                       alpha=0.5, bitmaps=[paper_bitmap, base_bitmap, button_bitmap],
+                                       shapes=[paper_shape, base_shape, button_shape])
+        case_tabs[name]['slot'] = slot_tabs
 
     volumes = []
     volume = movie.instance('deck_vol')

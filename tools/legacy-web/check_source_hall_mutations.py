@@ -2153,6 +2153,7 @@ def check_shop_deck_controls(page, stage, args, read):
     expect(source.locator(".lobby-deck-card-fallback")).to_be_visible()
     assert held, "The exact optional #1 drawing never reached the authenticated browser"
     next_hover = deck.locator('#lobby-deck-next img[src$="/next-over.png"]')
+    case_skins = {}
     if deck_assets:
         expect(next_hover).to_be_attached(timeout=TIMEOUT)
         assert next_hover.evaluate("image => image.naturalWidth") == 0
@@ -2165,6 +2166,25 @@ def check_shop_deck_controls(page, stage, args, read):
             if with_scroll:
                 tab = deck.locator(f"#lobby-deck-case-tab-{category}")
                 assert stage_box(stage, tab) == tab_box
+                page.mouse.move(origin["x"] + 555, origin["y"] + 600)
+                for selector in (".lobby-deck-main-case", ".lobby-deck-side-left", ".lobby-deck-side-right"):
+                    case = deck.locator(selector)
+                    paper = case.locator(".lobby-deck-case-paper")
+                    equipped_layer = case.locator(".lobby-deck-slot-case.lobby-deck-slot-case-paper-only")
+                    expect(paper).to_have_count(1)
+                    expect(paper).to_have_css("opacity", "1")
+                    if category == "character":
+                        expect(equipped_layer).to_have_count(0)
+                        expect(case.locator('.lobby-deck-case-tab img[data-skin="up"]')).to_have_count(0)
+                    else:
+                        expect(equipped_layer).to_have_count(1)
+                        expect(equipped_layer).to_have_css("opacity", "0.5")
+                        for tab_kind in ("character", "weapon", "event"):
+                            for skin in ("up", "over"):
+                                art = case.locator(f'[data-case-category="{tab_kind}"] > img[data-skin="{skin}"]')
+                                expect(art).to_have_attribute("src", re.compile(rf"/slot-case-{tab_kind}-{skin}\.png$"))
+                case_skins[category] = {"tab": tab_box, "characterPaperOpacity": 1,
+                                        "equipmentPaperOpacity": None if category == "character" else .5}
             show(f"native-cold-deck-lower-{category}.png")
     click(48, 644)
     expect(deck).to_have_attribute("data-deck-index", "2")
@@ -2226,7 +2246,8 @@ def check_shop_deck_controls(page, stage, args, read):
     return {"dpr": 1.25, "panels": panels, "achievementChecks": checks, "heldIllustrationRequests": len(held),
             **({"heldShopThumbnailRequests": len(thumbnail_routes), "shopThumbnail": thumbnail_path} if hold_thumbnail else {}),
             **({"heldDeckOptionalAssets": sorted(deck_assets)} if deck_assets else {}),
-            **({"heldShopResetHover": reset_hover_path, "scrollDrag": scroll_proof} if with_scroll else {}),
+            **({"heldShopResetHover": reset_hover_path, "scrollDrag": scroll_proof,
+                "deckCaseSkins": case_skins} if with_scroll else {}),
             "deckSave": saved, "cardInventory": inventory, "deckIndex": deck_index, "deckPosition": position}
 
 

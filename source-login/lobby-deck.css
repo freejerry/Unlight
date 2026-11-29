@@ -95,6 +95,10 @@
 #lobby-deck-view .lobby-deck-tab[aria-pressed="true"] > img { visibility: hidden; }
 .lobby-deck-slot-parent, .lobby-deck-event-slot { position: absolute; pointer-events: none; }
 .lobby-deck-slot-case { opacity: .5; }
+/* The three tabs composite the original case layers with their own inherited alpha. */
+.lobby-deck-slot-case-paper-only {
+  clip-path: polygon(0 0, 100% 0, 100% 10px, 305px 10px, 305px 149px, 100% 149px, 100% 100%, 0 100%);
+}
 .lobby-deck-card[data-draggable-card="true"] { touch-action: none; }
 .lobby-deck-slot-card[data-grabbed="true"] { opacity: .5; }
 .lobby-deck-card[data-dragged="true"] { opacity: 0; }
