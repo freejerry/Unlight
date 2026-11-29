@@ -256,6 +256,16 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case eased-condition \
 
 原版 Flash 使用相同角色、裝備、牌序與移動操作，保存首回合回覆、卡背和進入防禦的實際紀錄。完整防禦出牌與技能特寫取自新版實跑。 [原版合成模型](../../../app/server/src/model/avatar.rb#L482) · [原版卡背處理](../../../app/client/src/view/scene/game/DuelCharaCards.as#L382) · [原版茨林規則](../../../app/server/src/model/chara_card.rb#L4504)
 
+### 重跑武器被動戰場標籤
+
+同一 `eased-condition` 測例另核對實際 `SC92` 裝備欄的技能 #41、`SC115` 的啟用號碼 38、左側標籤、原文浮窗及卡背主動技能。驗收先暫緩真實 `SC120`，確認戰場標籤已啟用而卡背仍是基礎門檻，再放行原服的條件更新。
+
+新版測試包解到前綴為 `/tmp/unlight-source-battle-eased-condition.weapon-badge.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。測試包建立隔離角色並使用原版流程備妥武器。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/native-fixture.tar.gz) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/native/battle-numbered-wire.json)
+
+繁中 Flash 測試包解到前綴為 `/tmp/unlight-eased-condition-original.weapon-badge.` 的新目錄，建立 `allow-browser`，執行 `python3 -Bu run.py`。實際滑鼠滑入、滑離和再滑入左側標籤，核對存檔的武器和原版封包。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/original-fixture.tar.gz) · [原版操作紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/original/wire.json)
+
+兩人牌組的換角可離線回放。將 `replay.mjs` 和 `stock-weapon-switch-wire.json` 放在同一目錄，執行 `node replay.mjs /path/to/Unlight`。回放載入新版 Quest 觀察器與原版 Ruby 對局封包，測到兩次角色確認和武器被動交接。 [換角回放程式](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/replay.mjs) · [原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/stock-weapon-switch-wire.json)
+
 ### 重跑格雷高爾的技能交換
 
 在隔離角色完成教學，以原版角色取得和牌組操作將格雷高爾 #635 放在 Deck 1 首位，保留原版事件牌。用 `quest_map_clear(5)` 開啟無名之丘，用搜尋種子 29 執行原版 `get_quest(6, 0)`。確認取得 Q82、AP 3。以 Deck 1 進首格，確認場地 3、毒蛙 #1008 及無預設傷勢。只在這個隔離角色的 `MultiDuel` 初始化前設戰鬥種子 32。

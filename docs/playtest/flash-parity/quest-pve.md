@@ -346,6 +346,16 @@ Q973 繁中 Flash 實拍「創造主」停用和啟用的兩個畫格，實際�
 
 新版以隔離末格和預置首領傷勢實跑 Q973 致死變身。在畫面仍保留舊立繪時，標籤保持在 #20020 且為啟用。#20011 收到第二筆 `SC115(false,7)` 後接手同一標籤位置。兩次都以實際滑鼠滑入確認青框、繁中效果與滑離收起，過程沒有新增戰鬥指令。校正後，原版和新版名稱的首列亮字皆為 y103。 [逐項截圖對照](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/creator-battlefield-original-and-native.png) · [新版第一形態](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/native/04-q973-old-vesta-battlefield-creator-tooltip.png) · [新版第二形態](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/native/10-q973-new-vesta-battlefield-creator-tooltip.png) · [新版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-battlefield-passive/native/battle-numbered-wire.json)
 
+#### 武器來源的戰場標籤
+
+原版 `SC92` 在首回合前傳送各角色欄位的九項裝備資料。第九項是武器提供的被動技能目錄 ID，可用 `|` 接續。己方取得自己的各欄資料，對手未出戰欄位由原服遮蔽。經 `SC72` 確認換角會附上新出戰欄位的裝備資料。戰場標籤以畫面上當前出戰角色的欄位為準，固有技能排在武器技能前面。Flash 依繁中名稱判定是否已出現，卡背頁籤則讀取角色固有的技能名單。 [原版 SC92 處理](../../../app/client/src/net/server/QuestServer.as#L1625) · [原版裝備欄位](../../../app/server/src/rule/entrant.rb#L334) · [Flash 武器標籤](../../../app/client/src/view/scene/game/PassiveSkillScene.as#L203) · [Flash 卡背技能](../../../app/client/src/view/scene/common/CharaCardClip.as#L562)
+
+Q1 以原版合成及裝備流程為艾伯李斯特 Lv3 裝上「凱旋之棘」#10000。它提供技能目錄 #41「茨林 +」，對應戰場啟用號碼 38。`SC115(true,38)` 後實際收到 `SC120`，使卡背第三項主動技能「茨林」在近距離的門檻改為防 1、特 1。繁中 Flash 實拍左側標籤、滑入與再次滑入。兩次浮窗都從舞台 x85 和 y110 展開，未送出戰鬥操作。本次 Ruffle 回放的浮窗可見數字與標點，中文字未顯示。 [原版實拍](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/original/07-original-weapon-battlefield-hover-again.png) · [原版對局封包](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/original/wire.json) · [原版技能與說明資料](../../../app/server/data/csv/ja/PassiveSkills.csv)
+
+新版 Q1 透過相同裝備和原版 Ruby 實跑。暫緩真正的 `SC120` 時，「茨林 +」已根據 `SC92` 和 `SC115` 啟用，浮窗顯示完整繁中。卡背第三項的基礎條件仍為防 2、特 2，且角色沒有固有被動頁籤。放行 `SC120` 後，實際打出防 1 和特 1，確認 `SC110(己方,7)`、原版特寫與音效，原服回傳 13 顆防禦骰。 [兩版標籤對照，上方為原版](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/thorn-weapon-original-and-native.png) · [新版實拍浮窗](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/native/05-eased-thorn-battlefield-passive.png) · [新版發動「茨林」](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/native/01-real-eased-thorn-activation.png) · [實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/native/battle-numbered-wire.json)
+
+另用原版 Ruby 在同一場 Q1 切換兩次。開場古魯瓦爾多 #21 出戰，`SC92` 記錄第二欄候補 #3 的武器被動 #41。第 1 回合選換角，`SC72` 附帶 #3 的武器資料，第 2 回合切回 #21 時以空的武器欄更新畫面。新版回放確認武器標籤跟著畫面上的出戰欄變更，向原版送出的十筆操作內容逐位元相同。 [原版換角對局](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/stock-weapon-switch-wire.json) · [新版換角回放](/workspace/shared/unlight-web-port/flash-parity/quest-weapon-passives/q1-switch/replay.mjs)
+
 ### 聖女玉座 Q973 的同欄變身
 
 「聖女玉座A」是地圖 36 的 9 AP 頭目任務。原版走 `1→4→7`，前兩格為地形 4204、場地 10，末格為地形 20253、場地 15。末格以同一欄的 #20020「炎之聖女」開場，原始資料為 40 HP、ATK 16、DEF 14。「創造主」在致死或第 18 回合可觸發變身，`SC112` 將當前欄位換成 #20011，HP 重設為 70。原版 `SC111` 播放「創造主」特寫，後續淡出玩家人偶並切至場地 16，沿用開場的 `bgm000.mp3`。 [Q973 任務](../../../app/server/data/csv/tcn/Quests.csv#L974) · [原版變身規則](../../../app/server/src/model/chara_card.rb#L1060) · [被動特寫與換景](../../../app/client/src/view/scene/game/PassiveSkillClip.as#L114) · [原版戰鬥選曲](../../../app/client/src/view/QuestView.as#L768)

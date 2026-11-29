@@ -24,7 +24,7 @@ import {
   QUEST_DAMAGE_REPLY, QUEST_HIT_POINT_REPLY, QUEST_DUEL_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_REPLY, QUEST_TURN_FINISH_REPLY,
   QUEST_CHARA_CHANGE_START_REPLY, QUEST_CHARA_CHANGE_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY,
   QUEST_CHARA_CHANGE_REQUEST, QUEST_CHARA_CHANGE_REPLY, QUEST_ROSTER_HP_REPLIES, QUEST_CHARA_REVIVE_REPLY,
-  QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES,
+  QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY,
   QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
   QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
   QUEST_EXP_REPLY, QUEST_LEVEL_REPLY, QUEST_GEMS_REPLY, QUEST_MAP_FLAG_REPLY, QUEST_MAP_CLEAR_COUNT_REPLY,
@@ -44,6 +44,7 @@ import {
   readQuestHandEffectReply, readQuestFeatReply, readQuestPointRewriteReply,
   readQuestFeatConditionReply, readQuestFeatReplacementReply,
   readQuestCharaChangeReply, readQuestRosterHpReply, readQuestCharaTransformReply, readQuestPassiveStateReply,
+  readQuestWeaponUpdateReply,
   readQuestSettlementValueReply, readQuestCharacterAwardReply, readQuestRewardReply, readQuestItemReply,
   readAvatarPartGrantReply, readAvatarPartEquipReply, readAvatarPartVanishReply,
 } from './quest-data.js';
@@ -1951,6 +1952,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     opponent: questRoster(encounter.opponentCardIds, encounter.opponentDamage),
   };
   const passiveBadges = { player: [], opponent: [] };
+  const weaponBonuses = {
+    player: roster.player.cards.map(() => null),
+    opponent: roster.opponent.cards.map(() => null),
+  };
   for (const [side, { activeIndex, cards }] of Object.entries(roster)) {
     bindPassiveActor(side, activeIndex, cards[activeIndex].cardId);
   }
@@ -2548,12 +2553,29 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function receiveChangedCharacter(reply) {
-    const update = readQuestCharaChangeReply(reply);
+    const { weaponBonus, ...update } = readQuestCharaChangeReply(reply, { includeWeaponBonus: Boolean(onStateChange) });
     if (phase !== 'character-change' || !characterChange || characterChange.closed) return false;
     const side = update.player ? 'player' : 'opponent';
     if (!roster[side].cards[update.index]) throw new SessionError('protocol');
+    const previousIndex = characterChange.applied[side]?.index ?? roster[side].activeIndex;
+    const weaponChanged = weaponBonus !== undefined && update.index !== previousIndex;
+    if (weaponChanged) weaponBonuses[side][update.index] = weaponBonus;
     characterChange.applied[side] = update;
-    return bindPassiveActor(side, update.index, update.cardId);
+    return bindPassiveActor(side, update.index, update.cardId) || weaponChanged;
+  }
+
+  function receiveWeaponUpdate(reply) {
+    const { player, playerBonuses, opponentBonuses } = readQuestWeaponUpdateReply(reply);
+    if (!player) return false; // Original Quest only applies the local event carrying both sides.
+    for (let index = 0; index < Math.min(playerBonuses.length, weaponBonuses.player.length); index++) {
+      weaponBonuses.player[index] = playerBonuses[index];
+    }
+    // Only the active foe's equipment is disclosed. A later masked refresh must not erase a previously seen seat.
+    const activeOpponent = characterChange?.applied.opponent ?? roster.opponent.cards[roster.opponent.activeIndex];
+    if (validQuestCardId(activeOpponent.cardId) && activeOpponent.index < opponentBonuses.length) {
+      weaponBonuses.opponent[activeOpponent.index] = opponentBonuses[activeOpponent.index];
+    }
+    return true;
   }
 
   function bindPassiveActor(side, index, cardId) {
@@ -3126,19 +3148,20 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     ...QUEST_HAND_EFFECT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_CHARA_TRANSFORM_REPLY, ...QUEST_ROSTER_HP_REPLIES,
     ...(onStateChange ? [QUEST_MOVE_SUBMITTED_REPLY, QUEST_ATTACK_SUBMITTED_REPLY, QUEST_DEFENCE_SUBMITTED_REPLY,
       QUEST_POINT_UPDATE_REPLY, QUEST_POINT_REWRITE_REPLY, QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
-      QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, ...QUEST_FEAT_REPLIES] : []),
+      QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, ...QUEST_FEAT_REPLIES] : []),
     ...(fixedTreasure || bonusGameTreasure ? [QUEST_TREASURE_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
   ];
   function receiveReply(reply) {
     if (phase === 'closed') return;
-    if (QUEST_PASSIVE_STATE_REPLIES.includes(reply.command)) {
+    const weaponUpdate = reply.command === QUEST_WEAPON_UPDATE_REPLY;
+    if (weaponUpdate || QUEST_PASSIVE_STATE_REPLIES.includes(reply.command)) {
       if (phase !== 'uncertain' && exchange?.phase !== 'uncertain' && !duelFinish && !questFinish) {
-        let badgeChanged = false;
+        let presentationChanged = false;
         try {
-          badgeChanged = receivePassiveBadge(reply);
-        } catch { /* Passive labels are optional presentation data. */ }
-        if (badgeChanged) publishBattlePhase(true);
+          presentationChanged = weaponUpdate ? receiveWeaponUpdate(reply) : receivePassiveBadge(reply);
+        } catch { /* Equipment and passive labels are optional presentation data. */ }
+        if (presentationChanged) publishBattlePhase(true);
       }
       return;
     }
@@ -3589,6 +3612,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         roster: Object.freeze({ player: freezeSide(roster.player), opponent: freezeSide(roster.opponent) }),
         passiveBadges: Object.freeze({
           player: freezeBadges(passiveBadges.player), opponent: freezeBadges(passiveBadges.opponent),
+        }),
+        weaponBonuses: Object.freeze({
+          player: Object.freeze(weaponBonuses.player.slice()), opponent: Object.freeze(weaponBonuses.opponent.slice()),
         }),
         canRequestCharacterChange: canRequestCharacterChange(),
         characterChange: characterChange && Object.freeze({

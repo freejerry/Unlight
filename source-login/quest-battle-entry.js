@@ -1240,14 +1240,19 @@ function renderChatDecoration(battle, chat) {
 
 function renderPassiveBadges(battle, art, definitions, signal) {
   if (!art) return null;
-  const root = layer(battle, 'quest-battle-passives', 26, 'quest-battle-passives');
-  root.inert = true;
   const bySide = { player: [], opponent: [] };
+  const weaponDefinitions = new Map();
+  let root;
+  let current;
   let shown = false;
   let transitionController;
   let transition;
 
   function createRow(side, skill, index) {
+    if (!root) {
+      root = layer(battle, 'quest-battle-passives', 26, 'quest-battle-passives');
+      root.inert = !shown;
+    }
     const foe = side === 'opponent';
     const offset = index * 16;
     const row = document.createElement('div');
@@ -1255,6 +1260,7 @@ function renderPassiveBadges(battle, art, definitions, signal) {
     row.dataset.side = side;
     row.dataset.passiveId = String(skill.id);
     row.dataset.passiveNo = String(skill.passiveNo);
+    row.dataset.passiveSource = skill.weapon ? 'weapon' : 'innate';
     row.style.opacity = shown ? '1' : '0';
     const image = new Image();
     image.className = 'quest-battle-passive-bar';
@@ -1281,18 +1287,70 @@ function renderPassiveBadges(battle, art, definitions, signal) {
     return { row, image, skill, foe, offset };
   }
 
-  function update(actors, badges) {
+  async function loadWeaponPassives(ids) {
+    const query = new URLSearchParams({ ids: ids.join(',') });
+    for (let attempt = 0; attempt < 2 && !signal.aborted; attempt += 1) {
+      let passives;
+      try {
+        const response = await fetch(`/api/quest-passive-catalog?${query}`, {
+          redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        });
+        if (!response.ok) {
+          if (response.status < 500) return;
+          continue;
+        }
+        ({ passives } = await response.json());
+      } catch {
+        continue; // Retry a temporary catalog or network failure once within this battle.
+      }
+      if (signal.aborted || !Array.isArray(passives)) return;
+      for (const skill of passives) {
+        if (!ids.includes(skill?.id) || !Number.isSafeInteger(skill.passiveNo) || skill.passiveNo <= 0
+          || typeof skill.name !== 'string' || typeof skill.caption !== 'string') continue;
+        weaponDefinitions.set(skill.id, { ...skill, weapon: true });
+      }
+      paint();
+      return;
+    }
+  }
+
+  function requestWeaponPassives(ids) {
+    const missing = [...new Set(ids.filter(id => !weaponDefinitions.has(id)))];
+    for (let start = 0; start < missing.length; start += 8) {
+      const batch = missing.slice(start, start + 8);
+      for (const id of batch) weaponDefinitions.set(id, null);
+      void loadWeaponPassives(batch);
+    }
+  }
+
+  function paint() {
     if (signal.aborted) return;
+    const { actors, badges, weaponBonuses } = current;
     for (const side of ['player', 'opponent']) {
       const { index, cardId } = actors[side];
-      const passives = definitions.get(cardId)?.passives ?? [];
-      let rows = bySide[side];
-      if (rows.length !== passives.length || rows.some(({ skill }, i) => {
-        const next = passives[i];
-        return skill.id !== next.id || skill.passiveNo !== next.passiveNo || skill.name !== next.name || skill.caption !== next.caption;
-      })) {
-        for (const { row } of rows) row.remove();
-        rows = bySide[side] = passives.map((skill, i) => createRow(side, skill, i));
+      const passives = [...(definitions.get(cardId)?.passives ?? [])];
+      const weaponIds = weaponBonuses?.[side]?.[index]?.passiveIds ?? [];
+      if (passives.length < 4 && weaponIds.length) {
+        requestWeaponPassives(weaponIds);
+        for (const id of weaponIds) {
+          const skill = weaponDefinitions.get(id);
+          if (!skill) continue;
+          // PassiveSkillScene stops appending on the first existing localized label.
+          if (passives.some(passive => passive.name === skill.name)) break;
+          passives.push(skill);
+        }
+      }
+      const rows = bySide[side];
+      let matching = 0;
+      for (; matching < rows.length && matching < passives.length; matching += 1) {
+        const { skill } = rows[matching];
+        const next = passives[matching];
+        if (skill.id !== next.id || skill.passiveNo !== next.passiveNo || skill.name !== next.name
+          || skill.caption !== next.caption || skill.weapon !== next.weapon) break;
+      }
+      for (const { row } of rows.splice(matching)) row.remove();
+      for (let i = matching; i < passives.length; i += 1) {
+        rows.push(createRow(side, passives[i], i));
       }
       const badge = badges?.[side]?.find(actor => actor.index === index && actor.cardId === cardId);
       const active = new Set(badge?.activeNos);
@@ -1307,12 +1365,21 @@ function renderPassiveBadges(battle, art, definitions, signal) {
         place(image, foe ? 760 - source.x - source.width : source.x, 110 + offset + source.y, source.width, source.height);
       }
     }
+    if (root && !bySide.player.length && !bySide.opponent.length) {
+      root.remove();
+      root = undefined;
+    }
+  }
+
+  function update(actors, badges, weaponBonuses) {
+    current = { actors, badges, weaponBonuses };
+    paint();
   }
 
   function setShown(visible) {
     if (shown === visible || signal.aborted) return transition;
     shown = visible;
-    root.inert = !visible;
+    if (root) root.inert = !visible;
     transitionController?.abort();
     transitionController = new AbortController();
     const animationSignal = AbortSignal.any([signal, transitionController.signal]);
@@ -1856,7 +1923,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const roster = visualRoster();
     skillPresentation.observe({ ...latest, roster }, latest.exchange ?? (combatView && latest.exchangeHistory?.at(-1)));
     activeFace.updateConditions(roster?.player?.cards[actors.player.index]);
-    passiveBadges?.update(actors, latest.passiveBadges);
+    passiveBadges?.update(actors, latest.passiveBadges, latest.weaponBonuses);
   }
 
   function standShift(side, actor) {
@@ -2661,7 +2728,7 @@ export async function mountQuestBattleEntry(view, board, {
   const [definitions, stands, passiveArt] = await Promise.all([
     definitionsTask,
     definitionsTask.then(definitions => battleStands(signal, definitions)),
-    definitionsTask.then(definitions => cards.some(id => definitions.get(id)?.passives?.length) ? battlePassiveBar(signal) : null),
+    battlePassiveBar(signal),
     prepareQuestBattleStage([...openingLayers.values()]),
   ]);
   if (signal.aborted || view.inert || !isCurrent()) return;

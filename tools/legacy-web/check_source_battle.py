@@ -85,12 +85,13 @@ def observe_battle_receipts(page, origin):
       export function readReply(body) {
         const reply = read(body);
         const trace = window.qaQuestWire?.receiving;
-        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,84,85,107,108,109,110,111,112,115,120].includes(reply.command)) return reply;
+        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,84,85,92,107,108,109,110,111,112,115,120].includes(reply.command)) return reply;
         captured.add(body);
         const audit = read(body);
         const values = reply.command === 40 && body.byteLength === 7 ? [audit.byte(), audit.byte(), audit.byte()]
           : [107,108].includes(reply.command) && body.byteLength === 6 ? [audit.int()]
           : [83,84,85,110,111,112,115].includes(reply.command) && body.byteLength === 7 ? [audit.byte(), audit.int()]
+          : reply.command === 92 && body.byteLength >= 11 ? [audit.byte(), audit.string(4096, true), audit.string(4096, true)]
           : reply.command === 109 && body.byteLength === 19 ? [audit.byte(), audit.int(), audit.int(), audit.int(), audit.int()]
           : reply.command === 120 && body.byteLength >= 15 ? [audit.byte(), audit.int(), audit.int(), audit.string(4096, true)]
           : reply.command === 72 && body.byteLength >= 12 ? [audit.byte(), audit.byte(), audit.int(), audit.string(4096, true)]
@@ -874,21 +875,30 @@ def check_draw(page, stage, battle, directory, *, release=qa.release_movement_re
 
 def check_eased_condition(page, stage, battle, directory):
     receipt = [120, 30, 1, 0, 2, '近:防1+,特1+']
-    first_turn = [115, 120, 43]
+    first_turn = (92, 115, 120, 43)
     card = battle.locator('#quest-battle-player-character[data-card-id="3"]')
     flip = card.locator('.quest-battle-character-flip')
     reverse = card.locator('.quest-battle-character-review')
     thorn = reverse.locator('.quest-battle-character-feat[data-feat-id="7"][data-feat-index="2"]')
     chips = reverse.locator('#quest-battle-character-requirements-2')
     changed = card.locator('.quest-battle-character-feat[data-condition-changed="true"]')
+    binding = battle.locator('#quest-battle-passives [data-side="player"][data-passive-id="41"][data-passive-source="weapon"]')
     assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 120
     trace = qa.read_movement_trace(page)
-    assert [row[:-1] for row in trace['battleAudit'] if row[0] in first_turn] == [[115, 7, 1, 38]]
+    equipped, enabled = [row[:-1] for row in trace['battleAudit'] if row[0] in first_turn]
+    assert equipped[0] == 92 and equipped[2] == 1 and equipped[3].split(',')[8:9] == ['41'], equipped
+    assert enabled == [115, 7, 1, 38], enabled
     baseline = sent_quest_actions(page)
+    weapon_badge = check_battlefield_passive_badge(
+        page, stage, battle, directory, '05-eased-thorn-battlefield-passive', side='player', card_id=3,
+        passive_id=41, passive_no=38, name='茨林 +', caption='茨林 發動此技能所需要的行動卡值-1, 此效果不會讓條件值少於1',
+    )
+    expect(binding).to_have_attribute('data-passive-state', 'on')
     expect(flip).to_be_enabled()
     flip.click(position={'x': 84, 'y': 180})
     expect(card).to_have_attribute('data-face', 'back')
     expect(flip).to_be_enabled()
+    expect(reverse.locator('[data-skill-switch], [data-passive-id="41"]')).to_have_count(0)
     expect(thorn).to_have_text('茨林')
     thorn.click()
     expect(thorn).to_have_attribute('aria-pressed', 'true')
@@ -899,8 +909,9 @@ def check_eased_condition(page, stage, battle, directory):
     defer_battle_frames(page, 43)
     page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 43', timeout=qa.TIMEOUT)
     trace = qa.read_movement_trace(page)
-    assert [row[:-1] for row in trace['battleAudit'] if row[0] in first_turn] == [[115, 7, 1, 38], receipt]
+    assert [row[:-1] for row in trace['battleAudit'] if row[0] in first_turn] == [equipped, enabled, receipt]
     expect(changed).to_have_count(1)
+    expect(binding).to_have_attribute('data-passive-state', 'on')
     expect(thorn).to_have_attribute('data-condition-changed', 'true')
     expect(thorn).to_have_css('color', 'rgb(14, 224, 252)')
     expect(chips).to_have_attribute('data-cards', '防1+,特1+')
@@ -914,7 +925,8 @@ def check_eased_condition(page, stage, battle, directory):
     assert sent_quest_actions(page) == baseline
     release_battle_frames(page, next_gate=46)
     page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 46', timeout=qa.TIMEOUT)
-    return {'receipt': receipt, 'base': base, 'confirmed': confirmed}
+    return {'weaponProjection': equipped, 'activation': enabled, 'receipt': receipt, 'base': base,
+            'confirmed': confirmed, 'weaponBattlefieldBadge': weapon_badge}
 
 
 def check_attention_controls(page, stage, battle, directory, card_id, skill_id, skill_name):
@@ -3895,43 +3907,49 @@ def check_q817_terminal(page, stage, battle, directory, database, avatar_id, que
     return proof
 
 
-def check_creator_battlefield_badge(page, stage, battle, directory, card_id, prefix):
-    badge = battle.locator('#quest-battle-passives .quest-battle-passive-row[data-side="opponent"][data-passive-no="7"]')
+def check_battlefield_passive_badge(page, stage, battle, directory, prefix, *, side, card_id, passive_id, passive_no, name, caption):
+    badge = battle.locator(f'#quest-battle-passives .quest-battle-passive-row[data-side="{side}"][data-passive-no="{passive_no}"]')
     expect(badge).to_have_count(1)
     expect(badge).to_have_attribute('data-card-id', str(card_id))
     expect(badge).to_have_attribute('data-roster-index', '0')
+    expect(badge).to_have_attribute('data-passive-id', str(passive_id))
     expect(badge).to_have_attribute('data-passive-state', 'on')
+    foe = side == 'opponent'
     label = badge.locator('button.quest-battle-passive-name')
-    expect(label).to_have_text('創造主')
-    expect(label).to_have_css('text-align', 'right')
-    label_bounds = match_reserve_bounds(label, battle, [610, 100, 130, 20])
+    expect(label).to_have_text(name)
+    expect(label).to_have_css('text-align', 'right' if foe else 'left')
+    label_bounds = match_reserve_bounds(label, battle, [610 if foe else 20, 100, 130, 20])
     art = badge.locator('img.quest-battle-passive-bar[src$="/passive-bar-on.png"]')
     expect(art).to_have_js_property('naturalWidth', 117)
     expect(art).to_have_js_property('naturalHeight', 16)
-    expect(art).to_have_css('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
-    art_bounds = match_reserve_bounds(art, battle, [641, 110, 117, 16])
+    expect(art).to_have_css('transform', 'matrix(-1, 0, 0, 1, 0, 0)' if foe else 'none')
+    art_bounds = match_reserve_bounds(art, battle, [641 if foe else 2, 110, 117, 16])
 
     sent = sent_quest_actions(page)
     board = battle.bounding_box()
-    hit = [board['x'] + 723, board['y'] + 109]
+    hover = [723 if foe else 35, 109]
+    hit = [board['x'] + hover[0], board['y'] + hover[1]]
     assert label.evaluate('(label, [x, y]) => label.contains(document.elementFromPoint(x, y))', hit)
     page.mouse.move(*hit)
-    tooltip = battle.locator('#quest-battle-passives .quest-battle-passive-tooltip')
-    expect(tooltip).to_have_text('不會受到致命的傷害。不會暈眩。減輕詛咒效果')
+    tooltip = badge.locator('.quest-battle-passive-tooltip')
+    expect(tooltip).to_have_text(caption)
+    assert tooltip.text_content() == caption
     expect(tooltip).to_be_visible()
     expect(tooltip).to_have_attribute('role', 'tooltip')
     expect(tooltip).to_have_css('opacity', '0.8')
     expect(tooltip).to_have_css('border-top-color', 'rgb(76, 225, 255)')
     expect(tooltip).to_have_css('color', 'rgb(255, 255, 255)')
     box = tooltip.bounding_box()
-    assert abs(box['x'] + box['width'] - board['x'] - 675) < 1, box
+    edge = box['x'] - board['x'] + (box['width'] if foe else 0)
+    assert abs(edge - (675 if foe else 85)) < 1, box
     assert abs(box['y'] - board['y'] - 110) < 1 and abs(box['height'] - 20) < 1, box
-    frame = snapshot(page, stage, directory, prefix + '-battlefield-creator-tooltip')
+    frame = snapshot(page, stage, directory, prefix)
     page.mouse.move(board['x'] + 590, board['y'] + 140)
     expect(tooltip).to_be_hidden()
     expect(badge).to_have_attribute('data-passive-state', 'on')
     assert sent_quest_actions(page) == sent
-    return {'cardId': card_id, 'labelBounds': label_bounds, 'artBounds': art_bounds, 'hover': [723, 109], 'image': frame}
+    return {'cardId': card_id, 'passiveId': passive_id, 'passiveNo': passive_no, 'caption': caption,
+            'labelBounds': label_bounds, 'artBounds': art_bounds, 'hover': hover, 'image': frame}
 
 
 def check_q973_transform(page, stage, battle, directory, source):
@@ -3980,7 +3998,10 @@ def check_q973_transform(page, stage, battle, directory, source):
     audio = page.locator('#stage > audio[data-bgm-scene="quest-duel"]').element_handle()
     initial_wire = qa.read_movement_trace(page)
     assert [row[:-1] for row in initial_wire['battleAudit'] if row[0] == 115] == [[115, 7, 0, 7]], initial_wire['battleAudit']
-    old_badge = check_creator_battlefield_badge(page, stage, battle, directory, old_id, '04-q973-old-vesta')
+    creator_badge = dict(side='opponent', passive_id=7, passive_no=7, name=creator_passive[1],
+                         caption=creator_passive[2].split('\n', 1)[0])
+    old_badge = check_battlefield_passive_badge(page, stage, battle, directory, '04-q973-old-vesta-battlefield-creator-tooltip',
+                                             card_id=old_id, **creator_badge)
     before = check_opponent_hover(page, stage, battle, directory, stats=(old_id, '炎之聖女', 40, 16, 14, 10),
                                   skills=(865, 866, 867, 543), current_hp=1, player_hp=13, restore_front=False,
                                   prefix='04-q973-old-vesta', passive=creator_passive)
@@ -4123,7 +4144,9 @@ def check_q973_transform(page, stage, battle, directory, source):
         return True
 
     play_q817_rounds(page, battle, source, submit=submit)
-    record['newBattlefieldBadge'] = check_creator_battlefield_badge(page, stage, battle, directory, new_id, '10-q973-new-vesta')
+    record['newBattlefieldBadge'] = check_battlefield_passive_badge(
+        page, stage, battle, directory, '10-q973-new-vesta-battlefield-creator-tooltip', card_id=new_id, **creator_badge,
+    )
     record['newCard'] = check_opponent_hover(
         page, stage, battle, directory, stats=(new_id, '炎之聖女', 70, 16, 14, 10), skills=(544, 545, 546, 547),
         player_hp=own['hp'][0], player_max_hp=own['maxHp'], prefix='10-q973-new-vesta', passive=creator_passive,

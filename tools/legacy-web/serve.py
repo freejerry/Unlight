@@ -36,6 +36,7 @@ MAX_QUEST_IDS = 127
 MAX_ACTION_CARD_IDS = 64  # One 32-card orientation bitmap for each draw kind.
 MAX_QUEST_CHARACTER_CARD_IDS = 6  # Two rosters have at most three slots each.
 MAX_QUEST_FEAT_IDS = 8  # Four visible slots per side.
+MAX_QUEST_PASSIVE_IDS = 8  # Bounded metadata batch.
 MAX_DECK_CHARACTER_CARD_IDS = 64
 CHARACTER_CARD_KIND = 0  # CC_KIND_CHARA
 REBORN_CHARACTER_CARD_KIND = 8  # CC_KIND_REBORN_CHARA
@@ -369,7 +370,8 @@ def native_quest_feat_catalog():
     return feats
 
 
-def native_character_passives():
+@lru_cache(maxsize=1)
+def native_quest_passive_catalog():
     definitions = {}
     # TCN uses the shared PassiveSkills master and imports its localized columns.
     with (SERVER_CSV / "ja/PassiveSkills.csv").open(encoding="utf-8-sig", newline="") as source:
@@ -385,7 +387,11 @@ def native_character_passives():
                 "name": name,
                 "caption": caption,
             }
+    return definitions
 
+
+def native_character_passives():
+    definitions = native_quest_passive_catalog()
     passives = {}
     # CharaCard#passives_id preserves the inventory row order.
     with (SERVER_CSV / "tcn/PassiveSkillInventories.csv").open(encoding="utf-8-sig", newline="") as source:
@@ -874,6 +880,9 @@ def create_app(
         quest_feats = None
         with suppress(OSError):
             quest_feats = native_quest_feat_catalog()
+        quest_passives = None
+        with suppress(OSError):
+            quest_passives = native_quest_passive_catalog()
         deck_characters = None
         with suppress(OSError):
             deck_characters = native_deck_character_card_catalog()
@@ -973,12 +982,31 @@ def create_app(
             ids = dict.fromkeys(map(int, values))
             return web.json_response({"feats": [quest_feats[feat_id] for feat_id in ids if feat_id in quest_feats]}, headers=headers)
 
+        async def quest_passive_catalog(request):
+            headers = {"Cache-Control": "no-store"}
+            query = request.query.getall("ids", [])
+            if len(query) != 1:
+                raise web.HTTPBadRequest(text="Pass one comma-separated list of passive IDs.", headers=headers)
+            values = query[0].split(",", MAX_QUEST_PASSIVE_IDS)
+            if len(values) > MAX_QUEST_PASSIVE_IDS or any(
+                not value.isascii() or not value.isdecimal() or len(value) > 10
+                or not 0 < int(value) <= 2**31 - 1 for value in values
+            ):
+                raise web.HTTPBadRequest(text="Pass up to eight positive passive IDs.", headers=headers)
+            if quest_passives is None:
+                raise web.HTTPServiceUnavailable(text="Quest passive metadata is unavailable.", headers=headers)
+            ids = dict.fromkeys(map(int, values))
+            return web.json_response({
+                "passives": [quest_passives[passive_id] for passive_id in ids if passive_id in quest_passives],
+            }, headers=headers)
+
         app.router.add_get("/api/services", services)
         app.router.add_get("/api/assets", assets_info)
         app.router.add_get("/api/quest-catalog", quest_catalog)
         app.router.add_get("/api/action-card-catalog", action_card_catalog)
         app.router.add_get("/api/quest-character-cards", quest_character_cards)
         app.router.add_get("/api/quest-feat-catalog", quest_feat_catalog)
+        app.router.add_get("/api/quest-passive-catalog", quest_passive_catalog)
         app.router.add_get("/api/avatar-starter-catalog", avatar_starter_catalog)
         app.router.add_get("/api/deck-character-catalog", deck_character_catalog)
         return app

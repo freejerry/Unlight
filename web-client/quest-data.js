@@ -94,6 +94,7 @@ export const QUEST_BATTLE_CARD_REMOVE_REPLY = 66;
 export const QUEST_CHARA_CHANGE_REPLY = 72;
 export const QUEST_DAMAGE_REPLY = 73;
 export const QUEST_POINT_REWRITE_REPLY = 83;
+export const QUEST_WEAPON_UPDATE_REPLY = 92;
 export const QUEST_FEAT_REPLACEMENT_REPLY = 109;
 export const QUEST_FEAT_CONDITION_REPLY = 120;
 const QUEST_FEAT_SEALED_REPLY = 81;
@@ -830,15 +831,55 @@ export function readQuestBattleDiceReply(reply) {
   return { playerAttacks, attackDice, defenceDice };
 }
 
-export function readQuestCharaChangeReply(reply) {
+function readWeaponBonus(fields) {
+  if (fields.every((field) => field === '')) return null;
+  const modifiers = integerList(fields.slice(0, 8).join(','), true);
+  if (modifiers.length !== 8 || modifiers.some((value) => value < MIN_INT32 || value > MAX_INT32)) {
+    throw new Error('Invalid quest weapon modifiers.');
+  }
+  const passives = fields[8];
+  // Original Quest replaces a concealed foe seat with nine zeroes.
+  if (passives === '0' && modifiers.every((value) => value === 0)) return null;
+  const passiveIds = passives === '0' ? [] : integerList(passives.replaceAll('|', ','));
+  if (passiveIds.some((id) => id <= 0 || id > MAX_INT32)) throw new Error('Invalid quest weapon passive ID.');
+  return Object.freeze({ modifiers: Object.freeze(modifiers), passiveIds: Object.freeze(passiveIds) });
+}
+
+function readWeaponBonuses(csv) {
+  const fields = csv.split(',');
+  if (csv === '') return [];
+  const slots = fields.length / 9;
+  if (!Number.isInteger(slots) || slots > ROSTER_SLOT_COUNT) throw new Error('Invalid quest weapon bonus list.');
+  return Array.from({ length: slots }, (_, index) => readWeaponBonus(fields.slice(index * 9, index * 9 + 9)));
+}
+
+export function readQuestWeaponUpdateReply(reply) {
+  if (reply.command !== QUEST_WEAPON_UPDATE_REPLY) throw new Error('Unexpected quest weapon update reply.');
+  const player = readDuelBoolean(reply);
+  const playerBonuses = readWeaponBonuses(reply.string(MAX_ID_LIST_BYTES, true));
+  const opponentBonuses = readWeaponBonuses(reply.string(MAX_ID_LIST_BYTES, true));
+  reply.done();
+  return { player, playerBonuses, opponentBonuses };
+}
+
+export function readQuestCharaChangeReply(reply, { includeWeaponBonus = false } = {}) {
   if (reply.command !== QUEST_CHARA_CHANGE_REPLY) throw new Error('Unexpected quest character change reply.');
   const player = readDuelBoolean(reply);
   const index = reply.byte();
   const cardId = reply.int();
-  reply.discardString(MAX_ID_LIST_BYTES, true); // Original weapon modifiers and passives.
+  let weaponBonus;
+  if (includeWeaponBonus) {
+    const csv = reply.string(MAX_ID_LIST_BYTES, true);
+    try {
+      const bonuses = readWeaponBonuses(csv);
+      if (bonuses.length === 1) [weaponBonus] = bonuses;
+    } catch { /* Optional equipment metadata does not change the confirmed actor. */ }
+  } else {
+    reply.discardString(MAX_ID_LIST_BYTES, true);
+  }
   reply.done();
   if (index < 0 || index >= ROSTER_SLOT_COUNT || cardId <= 0) throw new Error('Invalid quest character change reply.');
-  return { player, index, cardId };
+  return { player, index, cardId, ...(weaponBonus !== undefined ? { weaponBonus } : {}) };
 }
 
 export function readQuestCharaTransformReply(reply) {
