@@ -6032,6 +6032,7 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
     result_ok = battle.locator("#quest-battle-result-ok")
     awards = battle.locator("#quest-battle-result-awards")
     count_proof = []
+    next_samples = {}
     choices = [[0, 0, 320], [3, 23, 1] if card_id == 30 else [2, 11, 1], [1, 0, 340], [0, 0, 350]]
     bottom = [4, 4] if card_id == 30 else [1, 6]
     terminal = choice in ("terminal-get", "terminal-exit")
@@ -6045,6 +6046,12 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
     item_case = choice == "item"
     assert not item_case or card_id == 25
     before = bonus_profile(database, player_id)
+    dark = (102, 76, 76)
+    r5_reward_card = '#quest-battle-bonus .quest-battle-bonus-card[data-genre="3"][data-id="23"]'
+
+    def character_next(zone, first_pixel):
+        return canvas_rgb(page, f'{r5_reward_card}[data-zone="{zone}"] canvas:not([hidden])',
+                          [(63, 36), (84, 36)], [first_pixel, dark])
     pending_totals = awards.locator(', '.join(f'[data-award="{field}"]' for field in (
         "gemsPow", "expPow", "gemsCardPower", "expCardPower", "totalGems", "totalExp")))
     expect(pending_totals).to_have_count(6)
@@ -6062,6 +6069,8 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
     check_bonus_dice(bonus, "#quest-battle-bonus-target", bottom)
     offer = bonus.locator('.quest-battle-bonus-card[data-zone="current"], .quest-battle-bonus-card[data-zone="next"]')
     assert offer.evaluate_all("cards => cards.map(({dataset: d}) => [+d.genre, +d.id, +d.amount])") == choices
+    if card_id == 30 and not terminal:
+        next_samples["half-size-offer"] = character_next("next", dark)
     capture(stage, directory, "06-authentic-offer-and-baseline-dice.png", animations="allow")
     assert bonus_commands(page) == [] and bonus_profile(database, player_id) == before
     cue_offset = len(read_movement_trace(page)["terrainSoundRequests"])
@@ -6098,6 +6107,10 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
             verdict = check_bonus_item_chain(page, stage, directory, bonus, database, player_id, count_proof, before, following)
         kept = verdict[3]
 
+    character_prize = kept == [3, 23, 1]
+    if character_prize:
+        next_samples["shown-before-claim"] = character_next("current", dark)
+        capture(stage, directory, "09a-r5-next-before-claim.png", animations="allow")
     if choice == "terminal-exit":
         assert not verdict[2] and kept == []
         owned_items = bonus_item_inventory(database, before["profile"][0])
@@ -6120,6 +6133,8 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
     if choice == "terminal-exit":
         assert seen == [[38, 10, [], []]]
         expect(drawer).to_be_visible()
+    if character_prize:
+        next_samples["while-claim-confirmation-held"] = character_next("current", dark)
     if checkpoints is not None:
         checkpoints["claimPending"] = reward_checkpoint(read_movement_trace(page))
     capture(stage, directory, f"10-claim-while-source-sc{held_code}-held.png", animations="allow")
@@ -6148,6 +6163,8 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
             expect(awards.locator('[data-award="expCardPower"]')).to_have_attribute("data-value", str(kept[2]))
         elif kept[0] == 1:
             expect(awards.locator('[data-award="gemsCardPower"]')).to_have_attribute("data-value", str(kept[2]))
+    if character_prize:
+        next_samples["claimed-physical-copy"] = character_next("claimed", (229, 0, 0))
     if terminal:
         assert added == {"cards": [], "items": [], "slotCards": []}
         assert result == ([126, 25, [1, 0, 260], 5, 6, 3] if direct else [126, 18, [], 2, 6, 0]), result
@@ -6190,7 +6207,7 @@ def check_high_low_panel(page, stage, directory, database, player_id, choice, ca
         checkpoints["beforeResultOK"] = reward_checkpoint(read_movement_trace(page))
     result_ok.click()
     assert bonus_commands(page) == count_proof
-    return result, profile, added
+    return result, profile, added, next_samples
 
 
 def enter_q568_encounter(page, stage, directory, button, inventory_id, slot, card_id, hp, damage):
@@ -6439,8 +6456,8 @@ def check_q568_high_low(page, origin, database, name, password, directory, choic
     stored = [quest[:2] + (2, quest[3], 34, 1, 4, 0, 0)]
     if not terminal:
         assert quest_inventory(database, avatar_id) == stored and quest_deck(database, avatar_id) == locked
-    result, profile, added = check_high_low_panel(page, stage, directory, database, player_id, choice, card_id, duel,
-                                                 checkpoints=checkpoints)
+    result, profile, added, next_samples = check_high_low_panel(page, stage, directory, database, player_id, choice, card_id, duel,
+                                                               checkpoints=checkpoints)
     expect(battle).to_have_count(0)
     if terminal:
         extra_gems = 3 if choice == "terminal-get" else 0
@@ -6482,6 +6499,8 @@ def check_q568_high_low(page, origin, database, name, password, directory, choic
         "questProgress": 2 if terminal else 34, "questInjury": [0 if terminal else 4, 0, 0],
         "deckLocked": (deck if terminal else locked[0])[-1], "inventoryAdded": added,
     }
+    if next_samples:
+        trace["persistedReward"]["nextSamples"] = next_samples
     if terminal:
         trace["terminalReward"] = {
             "inventoryId": inventory_id, "result": "failed", "archivedStatus": 5, "finishSlot": 5,

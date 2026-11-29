@@ -16,9 +16,9 @@ const nextX = 54;
 const nextY = 35;
 const nextWidth = 112;
 const nextHeight = 5;
+const nextSurfaces = new Map();
 let artwork;
 let fonts;
-let nextSurfaces;
 
 function loadArtwork() {
   artwork ??= fetch(new URL('index.json', ART), { redirect: 'error' }).then(async response => {
@@ -117,32 +117,43 @@ function drawNextGrowthCells(context, requirements, count, originX, originY) {
   context.restore();
 }
 
-function nextSamplingSurfaces() {
-  if (nextSurfaces) return nextSurfaces;
+function nextSamplingSurfaces(step) {
+  const existing = nextSurfaces.get(step);
+  if (existing) return existing;
   const bitmap = document.createElement('canvas');
   bitmap.width = nextWidth;
   bitmap.height = nextHeight;
   const source = bitmap.getContext('2d', { willReadFrequently: true });
   const sampled = document.createElement('canvas');
-  sampled.width = nextWidth / 2;
+  sampled.width = Math.ceil((nextX + nextWidth) / step) - Math.floor(nextX / step);
   sampled.height = 2;
   const target = sampled.getContext('2d');
   if (!source || !target) return null;
   const pixels = target.createImageData(sampled.width, sampled.height);
-  nextSurfaces = { source, sampled, target, pixels, sampledWords: new Uint32Array(pixels.data.buffer) };
-  return nextSurfaces;
+  const surfaces = { source, sampled, target, pixels, sampledWords: new Uint32Array(pixels.data.buffer) };
+  nextSurfaces.set(step, surfaces);
+  return surfaces;
 }
 
-function drawHalfScaleNextGrowth(context, requirements, count, surfaces) {
+function drawSampledNextGrowth(context, requirements, count, step, surfaces) {
   const { source, sampled, target, pixels, sampledWords } = surfaces;
   source.clearRect(0, 0, nextWidth, nextHeight);
   drawNextGrowthCells(source, requirements, count, 0, 0);
   const raw = source.getImageData(0, 0, nextWidth, nextHeight).data;
   const sourceWords = new Uint32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
+  const quarter = step === 4;
+  const last = sampled.width - 1;
   for (let row = 0; row < sampled.height; row += 1) {
-    const sourceStart = (row * 2 + 1) * nextWidth;
+    const sourceStart = (row * 2 + (quarter ? 0 : 1)) * nextWidth;
     for (let column = 0; column < sampled.width; column += 1) {
-      sampledWords[row * sampled.width + column] = sourceWords[sourceStart + column * 2];
+      const to = row * sampled.width + column;
+      sampledWords[to] = sourceWords[sourceStart + Math.min(column * step, nextWidth - 1)];
+      // At quarter size, the bitmap covers only a quarter of the top pixel row
+      // and half of each side pixel in the lower row. Its top right misses the sample.
+      if (quarter) {
+        const coverage = row === 0 ? (column === last ? 0 : .25) : (column === 0 || column === last ? .5 : 1);
+        pixels.data[to * 4 + 3] *= coverage;
+      }
     }
   }
   target.putImageData(pixels, 0, 0);
@@ -150,9 +161,10 @@ function drawHalfScaleNextGrowth(context, requirements, count, surfaces) {
   context.imageSmoothingEnabled = false;
   context.shadowColor = 'transparent';
   context.shadowBlur = 0;
-  // The original half-size Flash card samples even face pixels. Duplicate each
-  // sample before the common face is scaled so it does not blend with a hairline.
-  context.drawImage(sampled, nextX, nextY + 1, nextWidth, sampled.height * 2);
+  // Repeat each Flash sample before the common face scales to its display size.
+  const x = Math.floor(nextX / step) * step;
+  const y = quarter ? Math.floor(nextY / step) * step : nextY + 1;
+  context.drawImage(sampled, x, y, sampled.width * step, sampled.height * step);
   context.restore();
 }
 
@@ -161,8 +173,9 @@ function paintNextGrowth(context, requirements, scale) {
     Number.isSafeInteger(row?.count) && row.count > 0 && Number.isSafeInteger(row.owned) && row.owned >= 0)) return;
   const count = requirements.reduce((sum, row) => sum + row.count, 0);
   if (!Number.isSafeInteger(count)) return;
-  const surfaces = scale === .5 ? nextSamplingSurfaces() : null;
-  if (surfaces) drawHalfScaleNextGrowth(context, requirements, count, surfaces);
+  const step = scale === .5 ? 2 : 4;
+  const surfaces = scale === .5 || scale === .25 ? nextSamplingSurfaces(step) : null;
+  if (surfaces) drawSampledNextGrowth(context, requirements, count, step, surfaces);
   else drawNextGrowthCells(context, requirements, count, nextX, nextY);
 }
 
@@ -176,7 +189,7 @@ function completeCard(card) {
 /**
  * Paint the original face using the authenticated card definition, optional deck damage,
  * and the ordered [{count, owned}] requirements of a known own card's NEXT recipe.
- * nextGrowthScale can opt a known half-size face into the original bitmap sampling.
+ * nextGrowthScale can opt a known half- or quarter-size face into the original bitmap sampling.
  * A false result leaves the caller's verified card label available.
  */
 export async function renderCharacterCard(canvas, card, { signal, damage = 0, nextGrowth, nextGrowthScale } = {}) {

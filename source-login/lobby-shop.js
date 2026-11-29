@@ -634,7 +634,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
             const paintCharacter = () => {
               const nextGrowth = readCharacterNextGrowth(session.initialData, nextCards.get(product.id));
               void renderCharacterCard(canvas, product.character, {
-                signal, nextGrowth, nextGrowthScale: nextGrowth && scale === .5 ? scale : undefined,
+                signal, nextGrowth, nextGrowthScale: nextGrowth ? scale : undefined,
               });
             };
             characterFaces.set(canvas, paintCharacter);

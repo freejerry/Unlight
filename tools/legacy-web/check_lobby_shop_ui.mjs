@@ -114,8 +114,8 @@ const context = createContext({
     const request = new URL(url, 'https://fixture.invalid');
     if (request.pathname === '/api/deck-character-catalog') {
       const ids = request.searchParams.get('ids').split(',').map(Number);
-      const cards = ids.includes(11) ? [{ id: 11, nextCardId: 12,
-        growth: { upgrades: [{ cardId: 12, requirements: [{ cardId: 11, count: 2 }] }] } }] : [];
+      const cards = [11, 301].filter(id => ids.includes(id)).map(id => ({ id, nextCardId: id + 1,
+        growth: { upgrades: [{ cardId: id + 1, requirements: [{ cardId: id, count: 2 }] }] } }));
       return { ok: true, json: () => ({ cards }) };
     }
     return { ok: true, json: () => JSON.parse(read(`lobby-shop-art/${request.pathname.split('/').at(-1)}`)) };
@@ -155,7 +155,7 @@ const stubs = {
   './bgm.js': { playBackClick: () => { clickSounds++; } },
   './battle-card.js': { renderActionCard: async () => true },
   './character-card.js': { renderCharacterCard: async (canvas, card, options) => {
-    if (card.id === 11) nextPaints.set(canvas, options);
+    if (card.id === 11 || card.id === 301) nextPaints.set(canvas, options);
     return true;
   } },
   './item-inventory-data.js': { loadItemInventoryData: async () => JSON.parse(read('item-inventory-art/index.json')) },
@@ -192,7 +192,11 @@ let paintAvatar;
 let paintEventCards;
 let paintWeaponCards;
 const session = {
-  initialData: { avatar: { id: 1, gems: 1000 }, deckCollection: { binder: [{ cardId: 10001 }] } },
+  initialData: {
+    avatar: { id: 1, gems: 1000 },
+    deckCollection: { binder: [{ cardId: 10001 }] },
+    deckChoices: [{ index: 1, cards: [{ cardId: 10011, inventoryId: 900 }] }],
+  },
   readAvatarItems: () => inventory,
   readLobbyEventCards: () => eventInventory,
   readLobbyWeaponCards: () => weaponInventory,
@@ -452,7 +456,7 @@ const characterGridFace = find('product-4-11').querySelector('canvas');
 const characterDetailFace = find('details').querySelector('canvas');
 assert.deepEqual(Array.from(nextPaints.get(characterGridFace).nextGrowth, row => [row.count, row.owned]), [[2, 2]]);
 assert.deepEqual(Array.from(nextPaints.get(characterDetailFace).nextGrowth, row => [row.count, row.owned]), [[2, 2]]);
-assert.equal(nextPaints.get(characterGridFace).nextGrowthScale, undefined);
+assert.equal(nextPaints.get(characterGridFace).nextGrowthScale, .25);
 assert.equal(nextPaints.get(characterDetailFace).nextGrowthScale, .5);
 assert.equal(find('product-name').textContent, '艾依查庫');
 assert.equal(find('product-time').textContent, '-');
@@ -520,6 +524,16 @@ await waitForUpdate();
 assert.equal(errors[3].message, '所持GEM或硬幣不足');
 assert.equal(find('product-owned').textContent, '4');
 assert.equal(find('before-gems').textContent, '0');
+
+click('tab-premium');
+click('subtab-2');
+click('product-4-301');
+const premiumGridFace = find('product-4-301').querySelector('canvas');
+const premiumDetailFace = find('details').querySelector('canvas');
+assert.deepEqual(Array.from(nextPaints.get(premiumGridFace).nextGrowth, row => [row.count, row.owned]), [[2, 0]]);
+assert.equal(nextPaints.get(premiumGridFace).nextGrowthScale, .25);
+assert.equal(nextPaints.get(premiumDetailFace).nextGrowthScale, .5);
+click('tab-cards');
 
 assert.deepEqual([...module.namespace.shopBuyQuantities(7500, 500)], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15]);
 assert.equal(module.namespace.shopBuyQuantities(100000, 500).at(-1), 100);

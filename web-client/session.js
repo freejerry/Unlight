@@ -2524,6 +2524,7 @@ function observeQuestBattleReward(socket, { canPlay, knowsCard, applyClaim, publ
       if (phase === 'uncertain') throw new SessionError('quest-reward-uncertain');
       socket.assertOpen();
     } catch (error) {
+      if (phase === 'claimed') throw error;
       if (sent) {
         if (error.kind === 'quest-reward-item-rejected' || error.kind === 'quest-reward-item-insufficient') throw error;
         fail();
@@ -5190,7 +5191,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   }
 
   function hasCharacterInventory(inventoryId) {
-    const { deckCollection, deckChoices, selectedDeck } = initialData;
+    const { deckCollection, deckChoices, selectedDeck } = initialData ?? {};
     return confirmedQuestAwards.has(inventoryId) || consumedLobbyCharacters.has(inventoryId)
       || deckCollection?.binder.some(card => card.inventoryId === inventoryId)
       || deckCollection?.deck.cards.some(card => card.inventoryId === inventoryId)
@@ -6745,9 +6746,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             itemInventory: rewardItemInventory,
             ownCardLevel1Id,
             mapBefore: { questFlag: questData.questFlag, questClearNum: questData.questClearNum },
-            knowsCard: (id) => confirmedQuestAwards.has(id)
-              || initialData?.deckCollection?.binder.some(({ inventoryId }) => inventoryId === id)
-              || initialData?.deckChoices?.some(({ cards }) => cards.some(({ inventoryId }) => inventoryId === id)),
+            knowsCard: hasCharacterInventory,
             claimReward(receipt) {
               if (questScene !== scene || scene.adventure !== current || current.state !== 'encounter') {
                 throw new SessionError('protocol');
@@ -7010,7 +7009,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const deltas = { exp: null, gems: null, level: null };
     if (!avatar) return deltas;
 
-    for (const { inventoryId } of receipt.cards ?? []) confirmedQuestAwards.add(inventoryId);
+    const { deckCollection } = initialData;
+    const grants = [];
+    for (const { inventoryId, cardId } of receipt.cards ?? []) {
+      if (deckCollection && !hasCharacterInventory(inventoryId)) grants.push(Object.freeze({ inventoryId, cardId }));
+      confirmedQuestAwards.add(inventoryId);
+    }
+    if (grants.length) {
+      initialData.deckCollection = Object.freeze({ ...deckCollection, binder: Object.freeze([...deckCollection.binder, ...grants]) });
+    }
     const nextLevel = receipt.avatar.level;
     const leveled = nextLevel !== null && nextLevel !== avatar.level;
     if (questScene?.energyOwned && (leveled || receipt.avatar.energy !== null)) ownQuestEnergy(questScene);

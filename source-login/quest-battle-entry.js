@@ -2677,7 +2677,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     showTable('blank');
     duelResult = mountQuestDuelResult(battle, {
       outcome: duel, receipt, playerCardId: actors.player.cardId, signal, canReturn, onSound: onBattleSound, reward: latest.reward, loadCards, onAlert,
-      openingPortrait: stands?.[actors.player.cardId]?.opening,
+      openingPortrait: stands?.[actors.player.cardId]?.opening, readNextGrowth,
       onReturn: () => !signal.aborted && isCurrent() && latest.outcome?.canReturn === true && returnToMap?.(),
       runRewardAction(action, rewardRound, inventoryId) {
         if (signal.aborted || !isCurrent()) return false;

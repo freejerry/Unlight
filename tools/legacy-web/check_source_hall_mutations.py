@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import struct
+from io import BytesIO
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -617,9 +618,22 @@ def check_shop_character(page, stage, args, read):
     points = [(70, 36), (130, 36)]
     empty = [(102, 76, 76)] * 2
     full = [(229, 0, 0)] * 2
-    next_samples = {"tile-empty": canvas_rgb(page, tile_face, points, empty),
-                    "detail-empty": canvas_rgb(page, detail_face, points, empty)}
-    capture(stage, args.screens, "27-native-shop-character-next-empty.png", animations="allow")
+
+    def check_thumbnail(expected, name):
+        from PIL import Image
+
+        # These probes are on the stage after the browser composites the quarter-size face.
+        canvas_rgb(page, tile_face, points, [expected] * 2)
+        screenshot = stage.screenshot(path=args.screens / name if args.screens else None, scale="css", animations="allow")
+        with Image.open(BytesIO(screenshot)) as frame:
+            assert frame.size == (780, 680)
+            rgb = frame.convert("RGB")
+            probes = [rgb.getpixel((x, 126)) for x in (159, 177)]
+        assert all(max(abs(value - target) for value, target in zip(pixel, expected)) <= 1 for pixel in probes), probes
+        return probes
+
+    next_samples = {"detail-empty": canvas_rgb(page, detail_face, points, empty),
+                    "tile-empty": check_thumbnail((51, 38, 38), "27-native-shop-character-next-empty.png")}
 
     buy.click()
     expect(confirm.locator("#lobby-shop-buy-name")).to_have_text("艾依查庫")
@@ -645,8 +659,8 @@ def check_shop_character(page, stage, args, read):
     expect(shop).to_have_attribute("data-purchase-state", "idle", timeout=TIMEOUT)
     expect(balance).to_have_text("0")
     expect(owned).to_have_text("2")
-    next_samples["tile-full"] = canvas_rgb(page, tile_face, points, full)
     next_samples["detail-full"] = canvas_rgb(page, detail_face, points, full)
+    next_samples["tile-full"] = check_thumbnail((115, 0, 0), "29-native-shop-character-purchased.png")
     expect(stage.locator("#login-alert")).to_be_hidden()
 
     bought = read()
@@ -658,7 +672,6 @@ def check_shop_character(page, stage, args, read):
     assert success == {"sent": [packet(19, "i", 0), packet(22, "iii", 0, 11, 2)],
                        "replies": [[32, None], *(packet(31, "ii", row[1], 11) for row in grants),
                                    packet(29, "I", 0), packet(25, "i", 0)]}, success
-    capture(stage, args.screens, "29-native-shop-character-purchased.png", animations="allow")
 
     rejected_at = wire(page)
     buy.click()

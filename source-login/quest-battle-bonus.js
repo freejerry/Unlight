@@ -108,7 +108,7 @@ function cardName(card) {
   return `${kinds[card.genre] ?? '獎勵'} #${card.id}`;
 }
 
-function createCard(parent, source, assets, loadCards, signal) {
+function createCard(parent, source, assets, { loadCards, readNextGrowth, signal }) {
   const node = append(parent, 'div');
   node.className = 'quest-battle-bonus-card';
   node.setAttribute('role', 'img');
@@ -148,22 +148,29 @@ function createCard(parent, source, assets, loadCards, signal) {
     }
     setName(skin.title.text);
   }
+  let paintFace;
   if (character.has(source.genre) && source.id > 0) {
     const canvas = append(face, 'canvas');
     canvas.hidden = true;
     place(canvas, 0, 0, 168, 240);
-    void loadCards?.([source.id]).then(async known => {
-      const card = known.get(source.id);
-      if (!card || signal.aborted) return;
-      setName(card.name ?? name);
-      caption.textContent = card.name ?? name;
-      if (await renderCharacterCard(canvas, card, { signal }) && !signal.aborted) {
-        canvas.hidden = false;
-        caption.hidden = true;
-      }
-    }).catch(() => {});
+    const definition = loadCards?.([source.id]).then(known => known.get(source.id));
+    let paintRequest = 0;
+    paintFace = scale => {
+      const request = ++paintRequest;
+      void definition?.then(async card => {
+        if (!card || signal.aborted || request !== paintRequest) return;
+        setName(card.name ?? name);
+        caption.textContent = card.name ?? name;
+        const nextGrowth = readNextGrowth?.(card);
+        const painted = await renderCharacterCard(canvas, card, { signal, nextGrowth, nextGrowthScale: scale });
+        if (painted && !signal.aborted && request === paintRequest) {
+          canvas.hidden = false;
+          caption.hidden = true;
+        }
+      }).catch(() => {});
+    };
   }
-  return { node, quantity, source };
+  return { node, quantity, source, paintFace };
 }
 
 function cardPosition(zone, index, size) {
@@ -189,6 +196,7 @@ function positionCard(card, zone, index, size, signal, duration = 0, incoming = 
   node.dataset.zone = zone;
   node.dataset.index = String(index);
   card.pose = [x, y, scale, labelX, labelY];
+  if (pose?.[2] !== scale) card.paintFace?.(scale);
   if (!duration) return Promise.resolve();
   const before = pose ?? (incoming ? [x + 1024, y, scale, labelX + 1024, labelY] : card.pose);
   return Promise.all([
@@ -362,7 +370,7 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
   return { update, close: options => setOpen(false, options), toggle: () => setOpen(!open), get open() { return open; } };
 }
 
-export function mountQuestBattleBonus(parent, { assets, reward, runAction, loadCards, signal, onSound, onClaim, onAlert }) {
+export function mountQuestBattleBonus(parent, { assets, reward, runAction, loadCards, readNextGrowth, signal, onSound, onClaim, onAlert }) {
   const frame = assets?.bonus ?? {};
   const board = append(parent, 'section');
   board.id = 'quest-battle-bonus';
@@ -458,7 +466,9 @@ export function mountQuestBattleBonus(parent, { assets, reward, runAction, loadC
   }
 
   function make(source) {
-    return createCard(cards, source, { cards: { gem: assets?.treasure?.gem, ...frame.cards }, items: frame.items }, loadCards, signal);
+    return createCard(cards, source, { cards: { gem: assets?.treasure?.gem, ...frame.cards }, items: frame.items }, {
+      loadCards, readNextGrowth, signal,
+    });
   }
 
   async function bringOn(snapshot) {
@@ -577,6 +587,8 @@ export function mountQuestBattleBonus(parent, { assets, reward, runAction, loadC
       genre: String(claim.reward.genre), id: String(claim.reward.id), amount: String(claim.reward.amount),
     });
     claimOutput.value = claim.reward ? cardName(claim.reward) : '未獲得額外獎勵';
+    // The confirmed claim updates ownership before this result, including reused reward faces.
+    for (const card of [current, ...upcoming, ...discarded]) card?.paintFace?.(card.pose?.[2]);
     if (!claim.reward) board.dataset.claimTransition = 'rank';
     await motion(rank, [{ opacity: 1 }, { opacity: 0 }], 200 / resultSpeed, signal);
     rank.hidden = true;
