@@ -169,7 +169,7 @@
 .quest-battle-character-inspect, .quest-battle-character-review { transform-origin: 80px 120px; }
 .quest-battle-character-inspect :is(.quest-battle-character-review, .quest-battle-character-card) { inset: 0; }
 .quest-battle-character-review { pointer-events: none; }
-.quest-battle-layer :is(.quest-battle-character-flip, .quest-battle-character-feat) {
+.quest-battle-layer :is(.quest-battle-character-flip, .quest-battle-character-feat, .quest-battle-character-reverse-control) {
   pointer-events: auto;
   cursor: pointer;
 }
@@ -178,7 +178,10 @@
   src: url("./card-art/card-feat-description.woff") format("woff");
   font-display: swap;
 }
-.quest-battle-character-inspect .quest-battle-character-feat { color: white; overflow: visible; }
+.quest-battle-character-inspect :is(.quest-battle-character-feat, .quest-battle-character-reverse-control) {
+  color: white;
+  overflow: visible;
+}
 .quest-battle-character-feat-name {
   position: absolute;
   box-sizing: border-box;
@@ -196,6 +199,18 @@
   pointer-events: none;
 }
 .quest-battle-character-inspect .quest-battle-character-feat[data-condition-changed="true"] { color: #0ee0fc; }
+.quest-battle-character-passive-name { --quest-card-feat-name-size: 14px; }
+.quest-battle-character-reverse-control [data-art-state] { visibility: hidden; }
+.quest-battle-character-reverse-control:not([aria-pressed="true"]) [data-art-state="up"],
+.quest-battle-character-reverse-control:not([aria-pressed="true"]):is(:hover, :focus-visible) [data-art-state="over"],
+.quest-battle-character-reverse-control:not([aria-pressed="true"]):active [data-art-state="down"],
+.quest-battle-character-reverse-control[aria-pressed="true"] [data-art-state="selected"] {
+  visibility: visible;
+}
+.quest-battle-character-reverse-control:not([aria-pressed="true"]):is(:hover, :focus-visible, :active) [data-art-state="up"],
+.quest-battle-character-reverse-control:not([aria-pressed="true"]):active [data-art-state="over"] {
+  visibility: hidden;
+}
 .quest-battle-character-chip { position: absolute; pointer-events: none; }
 .quest-battle-character-review img, .quest-battle-character-description, .quest-battle-character-requirements {
   position: absolute;

@@ -242,6 +242,12 @@ MemoryLand 用同一套 Quest 戰鬥畫面。原版區域選擇只切換 `QUEST_
 
 Q82 在己方候補卡查看「猛擊」#25，Q970 從左上敵方卡籤翻卡，在「碧之魔眼」#521 和「青與白之座」#524 之間切換。兩版的三個技能標題與各列說明，文字上下緣及換行一致。測到的左右外框差距最多 2 px。 [Q82 三版卡背](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/Q82-25-comparison.png) · [Q970 #521 三版卡背](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/Q970-521-comparison.png) · [Q970 #524 原版與新版](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/Q970-524-comparison.png) · [換行與字形外框紀錄](/workspace/shared/unlight-web-port/flash-parity/character-reverse-type/typography-evidence.json)
 
+#### 角色卡背被動技能
+
+原版從角色資料的被動技能關聯建立卡背右側 `PASSIVE` 頁籤。切換後可從左上 `ACTIVE` 回到主動技能。頁籤的有效區為 83×18，各技能列沿用 30 px 間距。繁中說明先由 Ruby 代入數值和名稱，再在客戶端移除組別前綴並於第一個 `|` 換行。新版直接用原版 `ccframe_a.swf` 的按鈕及底圖，載入繁中字型，收合後依角色和欄位保留選取。角色本身被替換時重新從正面和預設主動頁籤開始。 [卡背原始配置](../../../app/client/src/view/image/game/CharaCardFrame.as#L487) · [繁中說明格式](../../../app/server/src/model/passive_skill.rb#L98) · [圖層來源與點擊範圍](../../../source-login/battle-card-art/index.json)
+
+在同一場 Q973，新版於 #20020 及 #20011 兩種形態的卡背讀到「創造主」#7 和完整繁中說明。各自收合重開後保留 `PASSIVE`，可切回 `ACTIVE` 而不翻卡。檢視期間沒有新增對局指令。變身前刻意留在被動頁籤，第二形態首次翻面仍從主動技能開始。 [第一形態](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/native/04-q973-old-vesta-raised-passive.png) · [第二形態](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/native/10-q973-new-vesta-raised-passive.png) · [實戰紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/native/battle-numbered-wire.json)
+
 #### 敵方單獨倒下後接替
 
 原版 `SC73` 先讓出戰欄位的 HP 歸零，狀態列換為倒下樣式並隱藏當前 HP。待原版 `SC57` 的死亡換角演出處理後，該欄位正反面在 500 ms 內線性降至 50% 亮度。`SC72` 確認接替欄位，等 `SC58` 才讓兩張原物件在 500 ms 內按 ease-out sine 換位。展開中的卡身同時回到 y−240。原先翻到背面的卡，其狀態隨原欄位保留。若只有敵方需要接替，己方候補列仍可檢視。 [狀態列更新](../../../app/client/src/view/image/game/CharaCardSelectTabImage.as#L178) · [原版死亡換角啟動](../../../app/client/src/view/scene/game/DuelCharaCards.as#L735) · [卡面亮度](../../../app/client/src/view/scene/game/DuelCharaCardClip.as#L167) · [原版換位](../../../app/client/src/view/scene/game/DuelCharaCards.as#L807)

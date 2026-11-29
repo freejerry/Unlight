@@ -5895,6 +5895,96 @@
       "sha256": "f71592df12257832512c7106fb1f78161f372f437a2244db4c9674d1260d92e9",
       "sourceInstance": "up",
       "sourceShape": 2
+    },
+    "chara-reverse-passive-plate.png": {
+      "source": "data/image/ccframe_a.swf",
+      "sourceSha256": "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec",
+      "sha256": "ee49104f4610f06ea515102989b5618955a217414637982477678b05eb319d68",
+      "sourceFrame": 1,
+      "sourceInstance": "base_passive",
+      "sourceSprite": 6
+    },
+    "chara-reverse-passive-row-up.png": {
+      "source": "data/image/ccframe_a.swf",
+      "sourceSha256": "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec",
+      "sha256": "0529739b2d774d4d2f1671cbd86b2493aef97491b694f8c633306d8c08effc4d",
+      "sourceFrame": 1,
+      "sourceShape": 30,
+      "sourceInstance": "skill_p0",
+      "sourceSprite": 31
+    },
+    "chara-reverse-passive-row-over.png": {
+      "source": "data/image/ccframe_a.swf",
+      "sourceSha256": "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec",
+      "sha256": "e49db677f005ee11ebfa090b92651c4678e2a8f7b26117e1a91ad3d039152135",
+      "sourceFrame": 1,
+      "sourceButton": 24,
+      "sourceShape": 22,
+      "sourceStates": [
+        "over",
+        "down"
+      ],
+      "sourceInstance": "skill_p0",
+      "sourceSprite": 31
+    },
+    "chara-reverse-passive-row-selected.png": {
+      "source": "data/image/ccframe_a.swf",
+      "sourceSha256": "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec",
+      "sha256": "9cc4ee87e7c511c93cc7db335db4df14eaca4d832e3a0153f3799cdc3bdf5da7",
+      "sourceFrame": 2,
+      "sourceShape": 26,
+      "sourceInstance": "skill_p0",
+      "sourceSprite": 31
+    },
+    "chara-reverse-passive-switch-feat-up.png": {
+      "source": "data/image/ccframe_a.swf",
+      "sourceSha256": "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec",
+      "sha256": "ee69287e4f587f894fabceedc9a9f7355c7bae644041ab1fe3c45d63f0c94e0e",
+      "sourceFrame": 1,
+      "sourceShape": 33,
+      "sourceStates": [
+        "up"
+      ],
+      "sourceInstance": "tab_skill_a",
+      "sourceButton": 36
+    },
+    "chara-reverse-passive-switch-feat-over.png": {
+      "source": "data/image/ccframe_a.swf",
+      "sourceSha256": "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec",
+      "sha256": "893bcee0b7da473a5c8e462230ec2bb0773bca83ffb91d47ad3c9f52c8699986",
+      "sourceFrame": 1,
+      "sourceShape": 35,
+      "sourceStates": [
+        "over",
+        "down"
+      ],
+      "sourceInstance": "tab_skill_a",
+      "sourceButton": 36
+    },
+    "chara-reverse-passive-switch-passive-up.png": {
+      "source": "data/image/ccframe_a.swf",
+      "sourceSha256": "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec",
+      "sha256": "ce2f32800fda6e1063136d9f23c2d9d7b89530caa785046eaea7662a13643b19",
+      "sourceFrame": 1,
+      "sourceShape": 38,
+      "sourceStates": [
+        "up"
+      ],
+      "sourceInstance": "tab_skill_b",
+      "sourceButton": 41
+    },
+    "chara-reverse-passive-switch-passive-over.png": {
+      "source": "data/image/ccframe_a.swf",
+      "sourceSha256": "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec",
+      "sha256": "fb60b7a5044e7feefda5addfd0b25d43921d2582b296dfddf124872c019c4944",
+      "sourceFrame": 1,
+      "sourceShape": 40,
+      "sourceStates": [
+        "over",
+        "down"
+      ],
+      "sourceInstance": "tab_skill_b",
+      "sourceButton": 41
     }
   },
   "characterReverse": {
@@ -5992,6 +6082,112 @@
             "height": 11
           }
         ]
+      }
+    },
+    "passive": {
+      "plate": {
+        "file": "chara-reverse-passive-plate.png",
+        "x": 84,
+        "y": 1,
+        "width": 83,
+        "height": 18
+      },
+      "switches": {
+        "feat": {
+          "up": {
+            "file": "chara-reverse-passive-switch-feat-up.png",
+            "x": 1,
+            "y": 1,
+            "width": 83,
+            "height": 18
+          },
+          "over": {
+            "file": "chara-reverse-passive-switch-feat-over.png",
+            "x": 1,
+            "y": 1,
+            "width": 83,
+            "height": 18
+          },
+          "down": {
+            "file": "chara-reverse-passive-switch-feat-over.png",
+            "x": 1,
+            "y": 1,
+            "width": 83,
+            "height": 18
+          },
+          "hit": {
+            "x": 1.0,
+            "y": 1.0,
+            "width": 82.95,
+            "height": 17.95
+          }
+        },
+        "passive": {
+          "up": {
+            "file": "chara-reverse-passive-switch-passive-up.png",
+            "x": 84,
+            "y": 1,
+            "width": 83,
+            "height": 18
+          },
+          "over": {
+            "file": "chara-reverse-passive-switch-passive-over.png",
+            "x": 84,
+            "y": 1,
+            "width": 83,
+            "height": 18
+          },
+          "down": {
+            "file": "chara-reverse-passive-switch-passive-over.png",
+            "x": 84,
+            "y": 1,
+            "width": 83,
+            "height": 18
+          },
+          "hit": {
+            "x": 84.0,
+            "y": 1.0,
+            "width": 82.95,
+            "height": 17.95
+          }
+        }
+      },
+      "tab": {
+        "up": {
+          "file": "chara-reverse-passive-row-up.png",
+          "x": 5,
+          "y": 25,
+          "width": 158,
+          "height": 26
+        },
+        "over": {
+          "file": "chara-reverse-passive-row-over.png",
+          "x": 4,
+          "y": 23,
+          "width": 160,
+          "height": 30
+        },
+        "down": {
+          "file": "chara-reverse-passive-row-over.png",
+          "x": 4,
+          "y": 23,
+          "width": 160,
+          "height": 30
+        },
+        "selected": {
+          "file": "chara-reverse-passive-row-selected.png",
+          "x": 5,
+          "y": 25,
+          "width": 158,
+          "height": 26
+        },
+        "hit": {
+          "x": 5.0,
+          "y": 24.0,
+          "width": 158.0,
+          "height": 28.0
+        },
+        "stepY": 30
       }
     },
     "requirementChips": {

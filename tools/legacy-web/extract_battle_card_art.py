@@ -152,6 +152,69 @@ def character_front_turn(assets, save):
     }
 
 
+def passive_character_reverse(movie, root, art):
+    instances = {item.get("name"): item for item in root}
+
+    def place_at(child, parent):
+        sx, skew_x, skew_y, sy, x, y = matrix(parent["matrix"])
+        child_sx, child_skew_x, child_skew_y, child_sy, child_x, child_y = matrix(child["matrix"])
+        if (sx, skew_x, skew_y, sy) != (1, 0, 0, 1) or (child_sx, child_skew_x, child_skew_y, child_sy) != (1, 0, 0, 1):
+            raise ValueError("Unexpected transform in character passive reverse")
+        return dict(child, matrix=f"t{x + child_x},{y + child_y}")
+
+    def button_records(placement):
+        symbol = movie.symbols[placement["idref"]]
+        if kind(symbol) != "DefineButton2":
+            raise ValueError("Expected an original character passive button")
+        return {state: place_at(item.attrib, placement) for item in symbol if kind(item) == "buttonRecord"
+                for state in item.attrib["states"].split(",")}
+
+    def hit(placement):
+        _, _, _, _, x, y = matrix(placement["matrix"])
+        width, height = map(int, movie.symbols[placement["idref"]].attrib["bounds"].split("x"))
+        return {"x": x / 20, "y": y / 20, "width": width / 20, "height": height / 20}
+
+    def mode_switch(name, instance):
+        placement = instances[instance]
+        records = button_records(placement)
+        provenance = {"sourceInstance": instance, "sourceButton": int(placement["idref"])}
+        up = art(f"passive-switch-{name}-up", [records["up"]], 1,
+                 sourceShape=int(records["up"]["idref"]), sourceStates=["up"], **provenance)
+        over = art(f"passive-switch-{name}-over", [records["over"]], 1,
+                   sourceShape=int(records["over"]["idref"]), sourceStates=["over", "down"], **provenance)
+        if records["over"] != records["down"]:
+            raise ValueError("Original passive switch has distinct mouse down artwork")
+        return {"up": up, "over": over, "down": over, "hit": hit(records["hitTest"])}
+
+    plate_placement = instances["base_passive"]
+    plate = art("passive-plate", [plate_placement], 1, sourceInstance="base_passive",
+                sourceSprite=int(plate_placement["idref"]))
+
+    row = instances["skill_p0"]
+    row_sprite = movie.symbols[row["idref"]]
+    up_shape, row_button = (place_at(item, row) for item in movie.frame(row_sprite, 1))
+    (selected_shape,) = (place_at(item, row) for item in movie.frame(row_sprite, 2))
+    records = button_records(row_button)
+    if records["over"] != records["down"]:
+        raise ValueError("Original passive row has distinct mouse down artwork")
+    provenance = {"sourceInstance": "skill_p0", "sourceSprite": int(row["idref"])}
+    up = art("passive-row-up", [up_shape], 1, sourceShape=int(up_shape["idref"]), **provenance)
+    over = art("passive-row-over", [up_shape, records["over"]], 1, sourceButton=int(row_button["idref"]),
+               sourceShape=int(records["over"]["idref"]), sourceStates=["over", "down"], **provenance)
+    selected = art("passive-row-selected", [selected_shape], 2,
+                   sourceShape=int(selected_shape["idref"]), **provenance)
+    row_placements = [instances[f"skill_p{i}"] for i in range(4)]
+    if any(item["idref"] != row["idref"] or item["matrix"] != f"t100,{480 + i * 600}"
+           for i, item in enumerate(row_placements)):
+        raise ValueError("Unexpected original passive row positions")
+    return {
+        "plate": plate,
+        "switches": {"feat": mode_switch("feat", "tab_skill_a"), "passive": mode_switch("passive", "tab_skill_b")},
+        "tab": {"up": up, "over": over, "down": over, "selected": selected,
+                "hit": hit(records["hitTest"]), "stepY": 30},
+    }
+
+
 def character_reverse(open_movie, save, assets):
     movie = open_movie(CHARACTER_FRAME)
     bounds = (0, 0, 168, 240)
@@ -159,11 +222,12 @@ def character_reverse(open_movie, save, assets):
     tab = next(item for item in root if item.get("name") == "tab0")
     frames = [movie.frame(movie.symbols[tab["idref"]], number) for number in (1, 2)]
 
-    def art(name, placements, frame):
+    def art(name, placements, frame, **provenance):
         image = positive(render(movie, placements, bounds))
         x, y, right, bottom = image.getbbox()
         return {"file": save(f"chara-reverse-{name}.png", image.crop((x, y, right, bottom)), CHARACTER_FRAME,
-                             sourceFrame=frame), "x": x, "y": y, "width": right - x, "height": bottom - y}
+                             sourceFrame=frame, **provenance),
+                "x": x, "y": y, "width": right - x, "height": bottom - y}
 
     def icon(name, frame):
         placement = next(item for item in frames[0] if item.get("name") == name)
@@ -185,6 +249,7 @@ def character_reverse(open_movie, save, assets):
             "ranges": {key: [icon(f"icon_range{n}", frame) for frame in (1, 2)]
                        for n, key in enumerate(("近", "中", "遠"))},
         },
+        "passive": passive_character_reverse(movie, root, art),
         "requirementChips": requirement_chips(open_movie, save),
         "frontTurn": character_front_turn(assets, save),
     }

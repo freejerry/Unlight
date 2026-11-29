@@ -80,11 +80,11 @@
     "repository": "https://github.com/UnlightCloud/shell",
     "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
     "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
-    "sha256": "f70e695a30c8609a0cf3d61673052c95344211c13fc9abdfe99dafcb0f6ee6b5",
+    "sha256": "27aa4d2268899d491efe901d5587d58ba3e6d51f9b6596279e0c2a8b0fa489e6",
     "license": "GPL-2.0-or-later",
     "licenseFile": "FONT-LICENSE.txt",
     "locale": "zh-Hant",
-    "codepoints": 1105,
+    "codepoints": 1153,
     "missingGlyphs": "",
     "textSources": [
       {
@@ -98,6 +98,15 @@
         "source": "app/server/data/csv/ja/Feats.csv",
         "sourceSha256": "3a84055abb3119b7fe079bdac6ac3b400c40c570935c9d2100355eae07661059",
         "rows": 1728,
+        "columns": [
+          "name_tcn",
+          "name"
+        ]
+      },
+      {
+        "source": "app/server/data/csv/ja/PassiveSkills.csv",
+        "sourceSha256": "46f522be5e163e474020322e111ceff773260a4d018ba889b11717e2d6b5fa40",
+        "rows": 151,
         "columns": [
           "name_tcn",
           "name"
@@ -437,17 +446,26 @@
     "repository": "https://github.com/UnlightCloud/shell",
     "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
     "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
-    "sha256": "6447072f474cdc209b8bce0adc0f5bda9c085b27bb70403562f1a0dea8a58389",
+    "sha256": "e67bc397029a453713655c72784839cb2bb7ebb8e9662cf9c8db0e76f2a094e3",
     "license": "GPL-2.0-or-later",
     "licenseFile": "FONT-LICENSE.txt",
     "locale": "zh-Hant",
-    "codepoints": 1264,
+    "codepoints": 1331,
     "missingGlyphs": "\u30fb\u4f1a\u4f24\u5024\u5bf9\u5c06\u6483\u6e0f\u706d\u8fde",
     "textSources": [
       {
         "source": "app/server/data/csv/ja/Feats.csv",
         "sourceSha256": "3a84055abb3119b7fe079bdac6ac3b400c40c570935c9d2100355eae07661059",
         "rows": 1728,
+        "columns": [
+          "caption_tcn",
+          "caption"
+        ]
+      },
+      {
+        "source": "app/server/data/csv/ja/PassiveSkills.csv",
+        "sourceSha256": "46f522be5e163e474020322e111ceff773260a4d018ba889b11717e2d6b5fa40",
+        "rows": 151,
         "columns": [
           "caption_tcn",
           "caption"

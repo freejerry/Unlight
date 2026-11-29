@@ -369,6 +369,27 @@ def native_quest_feat_catalog():
     return feats
 
 
+def native_character_passives():
+    definitions = {}
+    # TCN uses the shared PassiveSkills master and imports its localized columns.
+    with (SERVER_CSV / "ja/PassiveSkills.csv").open(encoding="utf-8-sig", newline="") as source:
+        for row in DictReader(source):
+            passive_id = int(row["id"])
+            name = row["name_tcn"] or row["name"]
+            caption = row["caption_tcn"] or row["caption"]
+            # Match PassiveSkill#replaced_caption, including the spacing around a removed "+".
+            caption = caption.replace("__POW__", str(int(row["pow"]))).replace("__NAME__", name.replace("+", ""))
+            definitions[passive_id] = {"id": passive_id, "name": name, "caption": caption}
+
+    passives = {}
+    # CharaCard#passives_id preserves the inventory row order.
+    with (SERVER_CSV / "tcn/PassiveSkillInventories.csv").open(encoding="utf-8-sig", newline="") as source:
+        for row in DictReader(source):
+            if passive := definitions.get(int(row["passive_skill_id"])):
+                passives.setdefault(int(row["chara_card_id"]), []).append(passive)
+    return passives
+
+
 def native_deck_character_card_catalog():
     with (SERVER_CSV / "ja/Charactors.csv").open(encoding="utf-8-sig", newline="") as source:
         characters = {int(row["id"]): row for row in DictReader(source)}
@@ -381,6 +402,7 @@ def native_deck_character_card_catalog():
             if feat := feats.get(int(row["feat_id"])):
                 skills.setdefault(int(row["chara_card_id"]), []).append(feat)
 
+    passives = native_character_passives()
     with (SERVER_CSV / "ja/CharaCards.csv").open(encoding="utf-8-sig", newline="") as source:
         master_cards = list(DictReader(source))
 
@@ -410,6 +432,7 @@ def native_deck_character_card_catalog():
             "caption": row["caption_tcn"] or row["caption"],
             "standImage": row["stand_image"],
             "skills": skills.get(card_id, []),
+            "passives": passives.get(card_id, []),
             "kind": kind,
             "level": int(row["level"]),
             "slot": int(row["slot"]),

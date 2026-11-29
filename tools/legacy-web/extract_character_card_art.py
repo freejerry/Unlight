@@ -27,6 +27,7 @@ DESCRIPTION_FONT_SHA = "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64
 PROJECT = Path(__file__).resolve().parents[2]
 CSV = PROJECT / "app/server/data/csv/ja/CharaCards.csv"
 FEAT_CSV = CSV.with_name("Feats.csv")
+PASSIVE_CSV = CSV.with_name("PassiveSkills.csv")
 FONT_LICENSE = PROJECT / "source-login/card-art/FONT-LICENSE.txt"
 FEAT_LABELS = "條件效果階段距離卡片近中遠全合計以上以下劍槍特移防無攻擊力防禦力移動力"
 CARD_SIZE = (168, 240)
@@ -271,10 +272,12 @@ def font_subset(source, filename, source_name, expected_sha, glyphs, text_source
 def character_fonts(bold, body, output, cards):
     with FEAT_CSV.open(encoding="utf-8-sig", newline="") as source:
         feats = list(DictReader(source))
+    with PASSIVE_CSV.open(encoding="utf-8-sig", newline="") as source:
+        passives = list(DictReader(source))
     # Match the gateway's TCN column preference and retain original punctuation.
     names = [card["name_tcn"] for card in cards]
-    names.extend(row["name_tcn"] or row["name"] for row in feats)
-    descriptions = [row["caption_tcn"] or row["caption"] for row in feats]
+    names.extend(row["name_tcn"] or row["name"] for row in feats + passives)
+    descriptions = [row["caption_tcn"] or row["caption"] for row in feats + passives]
     descriptions.append(FEAT_LABELS)
 
     def corpus(strings):
@@ -286,13 +289,17 @@ def character_fonts(bold, body, output, cards):
                     "columns": ["name_tcn"]}
     feats_source = {"source": csv_source + FEAT_CSV.name, "sourceSha256": sha256(FEAT_CSV.read_bytes()).hexdigest(),
                     "rows": len(feats)}
+    passives_source = {"source": csv_source + PASSIVE_CSV.name,
+                       "sourceSha256": sha256(PASSIVE_CSV.read_bytes()).hexdigest(), "rows": len(passives)}
+    name_columns = {"columns": ["name_tcn", "name"]}
+    caption_columns = {"columns": ["caption_tcn", "caption"]}
     bold_data, bold_metadata = font_subset(
         bold, "card-names.woff", "wt004.ttf", FONT_SHA, corpus(names),
-        [cards_source, feats_source | {"columns": ["name_tcn", "name"]}],
+        [cards_source, feats_source | name_columns, passives_source | name_columns],
     )
     body_data, body_metadata = font_subset(
         body, "card-feat-description.woff", "cwming.ttf", DESCRIPTION_FONT_SHA, corpus(descriptions),
-        [feats_source | {"columns": ["caption_tcn", "caption"]}],
+        [feats_source | caption_columns, passives_source | caption_columns],
     )
     license_path = output / FONT_LICENSE.name
     if license_path.resolve() != FONT_LICENSE:

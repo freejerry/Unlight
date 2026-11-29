@@ -420,8 +420,97 @@ function fitCharacterFeatNames(labels, signal) {
   else void document.fonts.load(font, sample).then(fit, () => {});
 }
 
+function skinCharacterReverseControl(button, { hit, ...artwork }, offsetY = 0) {
+  place(button, hit.x, hit.y + offsetY, hit.width, hit.height);
+  for (const state of ['up', 'over', 'down', 'selected']) {
+    const image = artwork[state];
+    if (!image) continue;
+    sprite(button, { ...image, x: image.x - hit.x, y: image.y - hit.y }, BATTLE_CARD_ART).dataset.artState = state;
+  }
+}
+
+function mountPassiveSkillReview(card, rear, active, passives, art, { view, signal, canSelect }) {
+  sprite(rear, art.plate, BATTLE_CARD_ART);
+  active.id = `${card.id}-active-skills`;
+  const pane = document.createElement('div');
+  pane.id = `${card.id}-passive-skills`;
+  pane.className = 'quest-battle-character-passives';
+  pane.hidden = true;
+  rear.append(pane);
+  const description = document.createElement('p');
+  description.className = 'quest-battle-character-description';
+  description.id = `${card.id}-passive-description`;
+  place(description, 4, 146, 160, 100);
+  const buttonClass = 'quest-battle-character-reverse-control';
+  const rows = passives.map((skill, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = buttonClass;
+    button.dataset.passiveIndex = String(index);
+    button.dataset.passiveId = String(skill.id);
+    skinCharacterReverseControl(button, art.tab, art.tab.stepY * index);
+    const name = document.createElement('span');
+    name.className = 'quest-battle-character-feat-name quest-battle-character-passive-name';
+    name.textContent = skill.name;
+    place(name, 6 - art.tab.hit.x, 26 - art.tab.hit.y, 140, 65);
+    button.append(name);
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      if (!canSelect()) return;
+      view.passiveIndex = index;
+      selectPassive();
+    });
+    pane.append(button);
+    return { button, name };
+  });
+  pane.append(description);
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = buttonClass;
+  rear.append(toggle);
+
+  function selectPassive() {
+    const index = passives[view.passiveIndex] ? view.passiveIndex : 0;
+    const skill = passives[index];
+    for (const [position, { button }] of rows.entries()) {
+      const selected = position === index;
+      button.setAttribute('aria-pressed', String(selected));
+      if (selected) button.setAttribute('aria-describedby', description.id);
+      else button.removeAttribute('aria-describedby');
+    }
+    description.dataset.passiveId = String(skill.id);
+    // CharaCardFrame removes the optional leading group and replaces the first pipe only.
+    description.textContent = skill.caption.replace(/^\[[^\]]*\](?=[\s\S])/, '').replace('|', '\n');
+  }
+
+  function showTab() {
+    const passive = view.skillTab === 'passive';
+    const target = passive ? 'active' : 'passive';
+    active.hidden = passive;
+    pane.hidden = !passive;
+    card.dataset.skillTab = passive ? 'passive' : 'active';
+    if (toggle.dataset.skillSwitch !== target) {
+      toggle.dataset.skillSwitch = target;
+      toggle.setAttribute('aria-label', passive ? '查看主動技能' : '查看被動技能');
+      toggle.setAttribute('aria-controls', passive ? active.id : pane.id);
+      toggle.replaceChildren();
+      skinCharacterReverseControl(toggle, passive ? art.switches.feat : art.switches.passive);
+    }
+    if (passive) selectPassive();
+  }
+
+  toggle.addEventListener('click', event => {
+    event.stopPropagation();
+    if (!canSelect()) return;
+    view.skillTab = toggle.dataset.skillSwitch;
+    showTab();
+  });
+  fitCharacterFeatNames(rows.map(({ name }) => name), signal);
+  return showTab;
+}
+
 function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 0, elementId = 'quest-battle-player-character',
-  view = { face: 'front', featIndex: 0 }) {
+  view = { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' }) {
   const card = document.createElement('div');
   card.id = elementId;
   card.className = 'quest-battle-character-inspect';
@@ -467,6 +556,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     refreshConditions();
   }
   const skills = (definition?.skills ?? []).slice(0, 4).map(skill => ({ ...skill, detail: formatBattleSkill(skill) }));
+  const passives = (definition?.passives ?? []).slice(0, 4);
   const reverseReady = Promise.all([ready, battleCharacterReverse(signal)]).then(([painted, art]) => {
     if (signal.aborted || !painted) return;
     if (!art) {
@@ -542,7 +632,8 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
         name.textContent = skill.name;
         place(name, -1 - tab.x, -2 - tab.y, 154, 18);
         feat.append(name);
-        feat.addEventListener('click', () => {
+        feat.addEventListener('click', event => {
+          event.stopPropagation();
           if (signal.aborted || flipping || selected) return;
           view.featIndex = i;
           select(i);
@@ -567,10 +658,14 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
       refreshConditions();
       fitCharacterFeatNames(groups.map(({ name }) => name), signal);
     }
+    const restoreSkillTab = passives.length && art.passive
+      ? mountPassiveSkillReview(card, rear, content, passives, art.passive, { view, signal, canSelect: () => !flipping && !signal.aborted })
+      : null;
     refreshTurnCue = mountCharacterTurnCue(flip, art.frontTurn, signal, () => !flipping && card.dataset.face === 'front');
     restoreInspection = () => {
       if (signal.aborted || flipping) return;
       select(skills[view.featIndex] ? view.featIndex : 0);
+      restoreSkillTab?.();
       showFace(view.face === 'back');
       refreshTurnCue?.();
     };
@@ -1522,7 +1617,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const slots = inspections[side];
     let view = slots.get(index);
     if (view?.cardId !== id) {
-      view = { cardId: id, face: 'front', featIndex: 0 };
+      view = { cardId: id, face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' };
       slots.set(index, view);
     }
     return inspectCharacter(parent, definition, id, damage, cardSignal, index, elementId, view);

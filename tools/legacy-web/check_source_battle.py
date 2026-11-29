@@ -499,7 +499,7 @@ def check_bench_hover(page, stage, battle, directory, *, reserve_index, card_id,
 def check_opponent_hover(page, stage, battle, directory, *,
                          stats=(1004, '蝙蝠', 1, 3, 1, 1), skills=(), slot=None, lane=0,
                          restore_front=True, prefix='05-q1-opponent', typography=None, player_hp=7,
-                         player_max_hp=None, ready_phase='move', current_hp=None):
+                         player_max_hp=None, ready_phase='move', current_hp=None, passive=None):
     card_id, name, hp, attack, defense, level = stats
     shown_hp = hp if current_hp is None else current_hp
     index = 0 if slot is None else slot
@@ -602,6 +602,12 @@ def check_opponent_hover(page, stage, battle, directory, *,
     feats = card.locator('.quest-battle-character-feat')
     expect(feats).to_have_count(len(skills))
     assert feats.evaluate_all('buttons => buttons.map(button => Number(button.dataset.featId))') == list(skills)
+    switch = card.locator('button[data-skill-switch]')
+    if passive is not None:
+        expect(switch).to_have_count(int(bool(passive)))
+    if passive:
+        expect(card).to_have_attribute('data-skill-tab', 'active')
+        expect(switch).to_have_attribute('data-skill-switch', 'passive')
     reverse = snapshot(page, stage, directory, f'{prefix}-raised-reverse')
     collapse()
     expand('back')
@@ -614,6 +620,46 @@ def check_opponent_hover(page, stage, battle, directory, *,
                      check_reverse_typography(page, stage, directory, card, skills[1], second)]
         card.locator(f'.quest-battle-character-feat[data-feat-id="{skills[0]}"]').click()
         expect(card.locator('.quest-battle-character-description')).to_have_text(REVERSE_CAPTIONS[skills[0]][1])
+    if passive:
+        passive_id, passive_name, caption = passive
+        rows = card.locator('.quest-battle-character-passives button[data-passive-index]')
+        selected = card.locator(f'.quest-battle-character-passives button[data-passive-id="{passive_id}"][data-passive-index="0"]')
+        detail = card.locator(f'.quest-battle-character-description[data-passive-id="{passive_id}"]')
+
+        def show_passive():
+            expect(switch).to_have_attribute('data-skill-switch', 'passive')
+            switch.click()
+
+        def expect_passive():
+            expect(card).to_have_attribute('data-face', 'back')
+            expect(card).to_have_attribute('data-skill-tab', 'passive')
+            expect(switch).to_have_attribute('data-skill-switch', 'active')
+            expect(rows).to_have_count(1)
+            expect(selected).to_be_visible()
+            expect(selected).to_have_attribute('aria-pressed', 'true')
+            expect(selected.locator('.quest-battle-character-passive-name')).to_have_text(passive_name)
+            expect(detail).to_be_visible()
+            assert detail.text_content() == caption
+            expect(feats.first).to_be_hidden()
+
+        show_passive()
+        expect_passive()
+        passive_open = snapshot(page, stage, directory, f'{prefix}-raised-passive')
+        collapse()
+        expand('back')
+        expect_passive()
+        passive_reopened = snapshot(page, stage, directory, f'{prefix}-reopened-passive')
+        switch.click()
+        expect(card).to_have_attribute('data-face', 'back')
+        expect(card).to_have_attribute('data-skill-tab', 'active')
+        expect(switch).to_have_attribute('data-skill-switch', 'passive')
+        expect(rows.first).to_be_hidden()
+        expect(feats.first).to_be_visible()
+        passive_active = snapshot(page, stage, directory, f'{prefix}-active-after-passive')
+        if not restore_front:
+            # Leave the old identity on Passive so a true replacement must reset it to Active.
+            show_passive()
+            expect_passive()
     if restore_front:
         flip.click(position={'x': 110, 'y': 170})
         expect(card).to_have_attribute('data-face', 'front')
@@ -628,7 +674,8 @@ def check_opponent_hover(page, stage, battle, directory, *,
     restored = snapshot(page, stage, directory, f'{prefix}-tab-restored')
     return {'rest': rest, 'front': front, 'reverse': reverse, 'reopened': reopened, 'restored': restored,
             'restBounds': collapsed, 'openedBounds': opened, 'raisedPlateBounds': raised_plate, 'hitPoints': hit_points,
-            'turnCueBounds': cue_bounds, 'raster': raster, **({'typography': lettering} if typography else {})}
+            'turnCueBounds': cue_bounds, 'raster': raster, **({'typography': lettering} if typography else {}),
+            **({'passive': {'opened': passive_open, 'reopened': passive_reopened, 'active': passive_active}} if passive else {})}
 
 
 def check_multi_opponent_hover(page, stage, battle, directory, *, player_hp=7, second_front=False, typography=None):
@@ -1481,7 +1528,7 @@ def check_enemy_first(page, stage, battle, directory, defense):
     assert flights, backs
     inspection = check_opponent_hover(
         page, stage, battle, directory, stats=(1001, '森林侏儒', 3, 2, 2, 1),
-        player_hp=6, player_max_hp=7, ready_phase='defense', prefix='07-q4-opponent-during-defense',
+        player_hp=6, player_max_hp=7, ready_phase='defense', prefix='07-q4-opponent-during-defense', passive=(),
     )
     expect_covered(opponent)
     expect(revealed).to_have_count(0)
@@ -3888,11 +3935,12 @@ def check_q973_transform(page, stage, battle, directory, source):
     expect(stand).to_have_attribute('data-stand-source-card-id', str(old_id))
     # The Vesta land uses event type 2; Flash's stage-15 track lookup falls back to 000.
     track = 'bgm000.mp3'
+    creator_passive = (7, '創造主', '不會受到致命的傷害。不會暈眩。減輕詛咒效果\n創造世界的造物主。')
     qa.music(page, 'quest-duel', track)
     audio = page.locator('#stage > audio[data-bgm-scene="quest-duel"]').element_handle()
     before = check_opponent_hover(page, stage, battle, directory, stats=(old_id, '炎之聖女', 40, 16, 14, 10),
                                   skills=(865, 866, 867, 543), current_hp=1, player_hp=13, restore_front=False,
-                                  prefix='04-q973-old-vesta')
+                                  prefix='04-q973-old-vesta', passive=creator_passive)
     record = {'oldCard': before, 'sourceDamageAndTransformation': lethal}
 
     def wait_gate(opcode):
@@ -4031,7 +4079,7 @@ def check_q973_transform(page, stage, battle, directory, source):
     play_q817_rounds(page, battle, source, submit=submit)
     record['newCard'] = check_opponent_hover(
         page, stage, battle, directory, stats=(new_id, '炎之聖女', 70, 16, 14, 10), skills=(544, 545, 546, 547),
-        player_hp=own['hp'][0], player_max_hp=own['maxHp'], prefix='10-q973-new-vesta',
+        player_hp=own['hp'][0], player_max_hp=own['maxHp'], prefix='10-q973-new-vesta', passive=creator_passive,
     )
     assert record['newCard']['raster'] != before['raster'], record
     return record

@@ -178,6 +178,8 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case event-heal \
 
 將新版測試包解到前綴為 `/tmp/unlight-source-battle-q973-transform-projected.` 的新目錄，建立 `allow-browser` 後執行 `python3 -Bu battle.py`。該腳本使用 `--case q973-transform --plan stock-plan.json`。驗收分別暫緩真正的 `SC112` 與 `SC111`，接著放行完整的次回合封包組。核對舊角色降至 0 HP、左上同欄卡籤更新、創造主、玩家人偶淡出、王座 16、`bgm000.mp3` 延續，並檢查換景完成後才開放次回合 Move。 [戰鬥測例](../../../tools/legacy-web/check_source_battle.py#L3847)
 
+同一 `q973-transform` 測例會從左上滑入兩種形態的卡籤並翻面，點 `PASSIVE` 讀取「創造主」，檢查完整原文換行、收合後保留頁籤、回到 `ACTIVE`，以及變身後新卡恢復預設主動頁籤。切換中原 Quest 連線維持同一組戰鬥指令。Q4 `presentation` 另檢查沒有被動技能的森林侏儒。 [卡背驗收紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-opponent-passive-details/native/battle-numbered-wire.json)
+
 繁中 Flash 測試包解到前綴為 `/tmp/unlight-original-q973-transform-projected.` 的新目錄，使用 `allow-browser` 和 `python3 -Bu run.py`。種子 3 的發牌和實際滑鼠出牌在首回合觸發變身。新版測例另外核對所載入的繁中來源雜湊及特寫第 29 幀的字幕，Flash 實拍保存為對照。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/original-flash-fixture.tar.gz) · [兩版繁中特寫](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/creator-tcn-original-and-native.png)
 
 ### 重跑聖女玉座第 18 回合存活變身
