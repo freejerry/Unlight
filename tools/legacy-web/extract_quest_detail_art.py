@@ -119,6 +119,7 @@ SOURCE_DIGESTS = {
     "standmon003_00_f": "63d67d31585cddce6f3582956bf722ad00bd3353afc3d27356d77af09ad31e5a",
     "standmon003_01_f": "9c1a3914b9d660e98a7e34534637bea8e312a00db98289e76ebef37d061c72d7",
     "standmon028_00_f": "8cfbf8b27f1d026c91c544cd0b98137ead7cbf41d941b5d2f59be6d539582ea2",
+    "standmon038_00_f": "d9f66641962240a957e4b37eea37fb8b6cef0b395b62c5b2ab7b3508db2c7154",
     "standmon043_00_f": "56c8e1db0f5aba9bea614a1272761e256776d1fb81cfc6f9eb303f2b41c423af",
     "standmon043_02_f": "bdbde398a499dccef051833c7b1e8008643d339d3ee68c62bbb1d041e7aa5214",
     "standmon044_00_f": "0b1950f6a492e39028304a1f9b9384f87f0bf2dc24bd1dd8b0827a69234f9a72",
@@ -150,7 +151,8 @@ MOVE_FACE_SOURCES = {
     "1079": "standmon028_00_f", "94": "standchara10_f",
     "1109": "standmon043_00_f", "1111": "standmon043_02_f",
     "1124": "standmon050_00_f",
-    "20007": "standmon044_00_f", "20020": "standmon099_00_f", "20011": "standmon100_00_f",
+    "20004": "standmon038_00_f", "20007": "standmon044_00_f",
+    "20020": "standmon099_00_f", "20011": "standmon100_00_f",
     "1033": "standmon012_02_f", "1034": "standmon011_00_f",
     "1050": "standmon017_01_f", "2001": "standchara01n_f", "40001": "standmon3001_00_f",
 }
