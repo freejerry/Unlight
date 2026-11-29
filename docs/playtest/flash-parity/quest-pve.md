@@ -368,7 +368,13 @@ Q1 以原版牌組功能讓重生艾伯李斯特 #2001 裝備普通武器「咒�
 
 新版由同一原版 Ruby 進入 Q1。暫緩送達真正的 `SC116` 時拍到兩列同時啟用，再放行以核對首回合八張牌的順序。Move 時從相同座標核對上列白框、下列青框與完整繁中效果。卡背的被動頁只顯示固有技能。實拍亦核對 #2001 立繪。 [兩列同時亮起](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native/03-q1-innate-and-weapon-passives-active-before-sc116.png) · [重疊區的武器浮窗](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native/08-q1-left-overlap-hands-off-to-weapon-tooltip.png) · [新版卡背](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native/09-q1-card-reverse-intrinsic-passive.png) · [實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native/battle-numbered-wire.json)
 
-原版畫面佇列完整播放 `SC44` 的一般牌，再播放 `SC87` 的追加牌。`SC116` 停用固有被動後才播放 `SC45` 事件牌，然後開放 Move。新版目前將兩批行動牌接在同一段動畫，依到達的狀態回覆更新徽章。分批發牌、批次之間的徽章切換及聲音時點仍待移植。 [Flash 回覆轉接](../../../app/client/src/net/server/QuestServer.as#L1550) · [Flash 畫面佇列](../../../app/client/src/view/QuestView.as#L907) · [原版逐批發牌](../../../app/client/src/view/scene/game/DuelTable.as#L283) · [新版發牌](../../../source-login/quest-battle-entry.js#L872)
+#### 一般牌、追加牌與事件牌的分批動畫
+
+原版畫面佇列依序播放 `SC44` 一般牌、`SC87` 追加牌、`SC116` 停用固有被動及 `SC45` 事件牌。行動牌各批的飛行間隔為 300 ms，雙方同批有牌時交錯發出。每張播放 `ulse06` 並扣一張牌庫。`SC45` 在手牌位置淡入，保留原 Draw 桌面而不播放 `ulse06` 或扣牌庫。Draw 和 Move 的 `ulse12` 分別在 `SC44` 與 `SC46` 播放。原版實拍取到一般牌五張與兩列被動皆亮的畫格，以及八張到齊後的 Move。 [Flash 畫面佇列](../../../app/client/src/view/QuestView.as#L907) · [原版逐批發牌](../../../app/client/src/view/scene/game/DuelTable.as#L283) · [原版五張一般牌](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/original/02-five-ordinary-cards-with-two-active-badges.png) · [原版 Move](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/original/03-eight-own-cards-and-move.png)
+
+新版同一場 Q1 實跑前兩回合。首回合兩批播放 10 次和 2 次發牌聲，牌庫依序為 52→42→40。追加牌飛完才關閉「帝國戰術」，事件牌淡入後仍維持 40 張。暫緩真正的 `SC46` 時八張牌已顯示，出牌、方向和計時保持鎖定，放行後才開始 Move。第 2 回合保留原八張實體牌的畫面元素，先給敵方兩張匿名一般牌，再追加己方 #14、#9，最後淡入 #261 與一張敵方事件牌。牌庫為 40→38→36，11 張己方手牌依批次重新排列。多列手牌與各張牌片的縮放仍待移植。 [新版一般發牌](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/03-q1-both-passives-on-during-normal-refill.png) · [暫緩 SC46](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/02-deck-and-draw-before-sc46.png) · [第 2 回合](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/10-q1-turn2-survivors-and-original-refills.png) · [封包、逐幀與音效](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/battle-numbered-wire.json)
+
+原版模型封包回放核對前兩回合的五筆客戶端指令。測試另以原版編碼格式加入兩筆匿名追加牌，確認只保留張數及各自的批次，也驗證提早的 `SC46` 和資料不符的 `SC87` 不會開放移動。 [原版兩回合回放](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/replay/stock-q1-two-turns.jsonl) · [匿名追加測例](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/replay/derived-anonymous-counts.jsonl) · [格式錯誤測例](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/replay/rejected-draw-replies.txt)
 
 #### 莉莉的兩個戰場被動
 

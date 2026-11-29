@@ -1370,20 +1370,28 @@ def check_quest_opening(page, stage, directory, *, drop_reply, starting_hp=7):
     assert [reply[0] for reply in ready] == [43, 44, 45] and ready[0] == [43, 3, 1], ready
     assert [packet for packet in trace["sent"] if packet[0] == 22] == [[22, 5]]
     assert trace["readySends"] == [["settled", "complete"]], trace["readySends"]
-    expect(hand).to_have_count(0)
-    assert opponent_hand.locator("canvas").count() == 0
+    expected_hand = [
+        [card_id, bool((mask >> index) & 1), kind]
+        for kind, (_, _, ids, mask, _) in zip(("action", "event"), ready[1:])
+        for index, card_id in enumerate(ids)
+    ]
+    assert expected_hand, ready
+    expect(battle).to_have_attribute("data-draw-state", "awaiting-move", timeout=TIMEOUT)
     expect(battle).to_have_attribute("data-phase", "draw")
     expect(battle).to_have_attribute("data-turn", "1")
+    expect(hand).to_have_count(len(expected_hand))
+    expect(opponent_hand.locator("canvas")).to_have_count(ready[1][4] + ready[2][4])
+    expect(hand.locator(".quest-battle-card-primary")).to_have_count(0)
     expect(page.locator("#quest-battle-move-time")).to_have_count(0)
-    assert all(file != "ulse06.mp3" for file, _ in trace["openingEffects"])
     capture(stage, directory, "17a-ready-awaiting-move-reply.png")
 
     if drop_reply:
         expect(battle).to_have_attribute("data-phase", "uncertain", timeout=TIMEOUT)
         assert page.evaluate("window.qaQuestWire.endActionHold(true)") > 0
         expect(battle).to_have_attribute("data-phase", "uncertain")
-        expect(hand).to_have_count(0)
-        assert opponent_hand.locator("canvas").count() == 0
+        expect(hand).to_have_count(len(expected_hand))
+        expect(hand.locator(".quest-battle-card-primary")).to_have_count(0)
+        expect(battle.locator('button[data-move-command]:visible')).to_have_count(0)
         expect(page.locator("#quest-battle-move-time")).to_have_count(0)
         capture(stage, directory, "17b-ready-uncertain.png")
         return
@@ -1392,12 +1400,6 @@ def check_quest_opening(page, stage, directory, *, drop_reply, starting_hp=7):
     expect(battle).to_have_attribute("data-phase", "move", timeout=TIMEOUT)
     expect(battle).to_have_attribute("data-turn", "1")
     expect(battle).to_have_attribute("data-distance", "2")
-    expected_hand = [
-        [card_id, bool((mask >> index) & 1), kind]
-        for kind, (_, _, ids, mask, _) in zip(("action", "event"), ready[1:])
-        for index, card_id in enumerate(ids)
-    ]
-    assert expected_hand, ready
     check_dealt_cards(hand, expected_hand)
     check_opponent_backs(page, ready[1][4] + ready[2][4])
     assert opponent_hand.locator("canvas").evaluate_all("""backs => backs.every((card, index) => index === 0
@@ -2009,7 +2011,7 @@ def check_quest_next_turn(page, stage, directory, initial_hand):
         else:
             expect(battle).to_have_attribute("data-turn", "2", timeout=TIMEOUT)
             expect(battle).to_have_attribute("data-phase", "draw")
-            expect(battle).to_have_attribute("data-draw-state", "awaiting-cards")
+            expect(battle).to_have_attribute("data-draw-state", "awaiting-move", timeout=TIMEOUT)
             expect(battle).to_have_attribute("data-ready-turn", "1")
             expect(battle.locator("#quest-battle-turn")).to_have_text("2")
             expect(hand.locator('.quest-battle-card-primary[aria-disabled="true"]')).to_have_count(len(survivors))

@@ -1991,6 +1991,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let combatDeadline;
   let readyParts = {};
   let readyStep = 0;
+  let draw = null;
   let pending = null;
   let opponentHeldCount = null;
   let opponentMoveCount = null;
@@ -2109,20 +2110,28 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         if (next !== (ready?.turn ?? 0) + 1) throw new SessionError('protocol');
         turn = next;
         readyParts.turn = next;
+        if (onStateChange) {
+          draw = { turn: next, status: 'receiving', passiveBaseline: null,
+            opponentCountBefore: next === 1 ? 0 : opponentHeldCount, steps: [] };
+        }
         clearTimeout(settlementTimer);
         settlementTimer = setTimeout(uncertain, TIMEOUT);
         break;
       }
       case QUEST_ACTION_REFILL_REPLY:
         readyParts.action = readQuestRefillReply(reply);
+        if (draw) draw.passiveBaseline = freezePassiveBadges();
+        recordDrawRefill(reply.command, readyParts.action);
         break;
       case QUEST_EVENT_REFILL_REPLY:
         readyParts.event = readQuestRefillReply(reply);
+        recordDrawRefill(reply.command, readyParts.event);
         break;
       case QUEST_MOVE_PHASE_START_REPLY:
         readQuestMovePhaseReply(reply);
         moveStartedAt = performance.now();
         ready = readyParts;
+        if (draw) draw.status = 'complete';
         if (onStateChange) {
           if (ready.turn === 1) opponentHeldCount = 0;
           if (opponentHeldCount !== null) opponentHeldCount += ready.action.opponentDrawCount + ready.event.opponentDrawCount;
@@ -2150,6 +2159,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         break;
     }
     readyStep += 1;
+  }
+
+  function recordDrawRefill(command, { cards, opponentDrawCount, player }) {
+    if (!draw) return false;
+    draw.steps.push(Object.freeze({ command, cards: freezeCards(cards), opponentDrawCount,
+      ...(player !== undefined ? { player } : {}),
+    }));
+    return true;
   }
 
   function prepareCard(command, { id, up }, combat) {
@@ -2594,10 +2611,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (characterChange && !characterChange.applied[side] && !characterChange[player ? 'playerDone' : 'opponentDone']) return false;
     const badge = passiveBadges[side][0];
     if (!badge) return false;
-    if (!enabled) return badge.activeNos.delete(passiveNo);
-    if (badge.activeNos.has(passiveNo) || badge.activeNos.size >= QUEST_PASSIVE_BADGE_LIMIT) return false;
-    badge.activeNos.add(passiveNo);
-    return true;
+    const { index, cardId, activeNos } = badge;
+    const active = activeNos.has(passiveNo);
+    if (enabled && !active && activeNos.size >= QUEST_PASSIVE_BADGE_LIMIT) return false;
+    const duringDraw = phase === 'preparing' && draw?.passiveBaseline != null;
+    if (duringDraw) draw.steps.push(Object.freeze({ command: reply.command, player, index, cardId, passiveNo, enabled }));
+    if (enabled) activeNos.add(passiveNo);
+    else activeNos.delete(passiveNo);
+    return duringDraw || enabled !== active;
   }
 
   function awaitingCreatorAttack() {
@@ -3247,7 +3268,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (reply.command === QUEST_SPECIAL_DEAL_REPLY && phase === 'preparing'
           && QUEST_TURN_REPLIES[readyStep] === QUEST_EVENT_REFILL_REPLY) {
         // Original additional action draws can follow SC44 before the event refill.
-        const extra = readQuestSpecialDealReply(reply);
+        const extra = readQuestSpecialDealReply(reply, { includePlayer: Boolean(draw) });
+        combatChanged = recordDrawRefill(reply.command, extra);
         readyParts.action.cards.push(...extra.cards);
         readyParts.action.opponentDrawCount += extra.opponentDrawCount;
         return;
@@ -3335,6 +3357,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (QUEST_TURN_REPLIES.includes(reply.command)) {
         receiveReady(reply);
+        combatChanged = Boolean(draw);
         return;
       }
       if (exchange && reply.command === QUEST_DIRECTION_REPLY) {
@@ -3521,6 +3544,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return Object.freeze(cards.map(({ id, up }) => Object.freeze({ id, up })));
   }
 
+  function freezePassiveBadges() {
+    const freezeSide = badges => Object.freeze(badges.map(({ index, cardId, activeNos }) => Object.freeze({
+      index, cardId, activeNos: Object.freeze([...activeNos]),
+    })));
+    return Object.freeze({ player: freezeSide(passiveBadges.player), opponent: freezeSide(passiveBadges.opponent) });
+  }
+
   function freezeHand(cards) {
     return cards && Object.freeze(cards.map(({ id, up, event }) => {
       const recovery = event && eventCards.get(id) === 'recovery';
@@ -3580,9 +3610,6 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const freezeSide = ({ activeIndex, cards }) => Object.freeze({ activeIndex,
         cards: Object.freeze(cards.map((card) => Object.freeze({ ...card }))),
       });
-      const freezeBadges = (badges) => Object.freeze(badges.map(({ index, cardId, activeNos }) => Object.freeze({
-        index, cardId, activeNos: Object.freeze([...activeNos]),
-      })));
       const freezeChoice = (choice) => choice && Object.freeze({ index: choice.index, cardId: choice.cardId });
       const freezeChangedSides = ({ player, opponent }) => ({ player: freezeChoice(player), opponent: freezeChoice(opponent) });
       const choices = characterChoices();
@@ -3597,6 +3624,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           used: Object.freeze(usedFeats.slice()),
         }),
         ready: ready && Object.freeze({ turn: ready.turn, action: freezeRefill(ready.action), event: freezeRefill(ready.event) }),
+        draw: draw && Object.freeze({ ...draw, steps: Object.freeze(draw.steps.slice()) }),
         actionHand: hand && freezeCards(hand.filter((card) => !card.event)),
         eventHand: hand && freezeCards(hand.filter((card) => card.event)),
         hand: freezeHand(hand), moveTable: freezeHand(moveTable),
@@ -3610,9 +3638,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         outcome: outcomeSnapshot(),
         ...(reward ? { reward: reward.snapshot() } : {}),
         roster: Object.freeze({ player: freezeSide(roster.player), opponent: freezeSide(roster.opponent) }),
-        passiveBadges: Object.freeze({
-          player: freezeBadges(passiveBadges.player), opponent: freezeBadges(passiveBadges.opponent),
-        }),
+        passiveBadges: freezePassiveBadges(),
         weaponBonuses: Object.freeze({
           player: Object.freeze(weaponBonuses.player.slice()), opponent: Object.freeze(weaponBonuses.opponent.slice()),
         }),

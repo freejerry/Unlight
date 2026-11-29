@@ -121,9 +121,9 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4390 \
 
 ### 重跑首戰開場、抽牌與首次移動畫面
 
-上一節的一般測試會從首格繼續進入戰鬥。完成開場後只發一次無參數 Quest `CS22`。測試暫緩 Ruby 的真 `SC46`，確認 Draw 已顯示回合，手牌與計時尚未開始。放行後，用實際 `SC44–45` 的 ID、方向與張數核對渲染，並以遮蔽的 `SC61–62` 核對 CPU 手中和桌上的牌背。另驗生命、60 秒畫面計時、階段音、發牌聲和戰鬥 BGM。
+上一節的一般測試會從首格繼續進入戰鬥。完成開場後只發一次無參數 Quest `CS22`。測試暫緩 Ruby 的真 `SC46`，用實際 `SC44–45` 核對 Draw 的手牌及對手牌背已到位，計時與出牌仍鎖定。放行後核對牌 ID、方向與張數，並以遮蔽的 `SC61–62` 核對 CPU 手牌和桌上的牌背。另驗生命、60 秒畫面計時、階段音、發牌聲和戰鬥 BGM。
 
-以另一位全新隔離角色加 `--quest-start-fault ready`。保留 `SC43–45`，暫緩 `SC46` 至結果無法確認。之後放行同一份 Ruby 真回覆，檢查仍維持該狀態、未重送 Ready，手牌及計時保持空白。正常與遺失兩例都核對 AP、牌組鎖和同一條 Quest。[原版實跑及封包](/workspace/shared/unlight-web-port/flash-parity/quest-opening-original/README.md) · [自動驗收](../../../tools/legacy-web/check_source_lobby.py)
+以另一位全新隔離角色加 `--quest-start-fault ready`。保留 `SC43–45`，暫緩 `SC46` 至結果無法確認。接著放行同一份 Ruby 真回覆，確認未重送 Ready，畫面保留已發的牌供查看，出牌、方向和計時仍鎖定。正常與遺失兩例都核對 AP、牌組鎖和同一條 Quest。 [新版逾時畫面](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/lobby-ready-fault/17b-ready-uncertain.png) · [原版實跑及封包](/workspace/shared/unlight-web-port/flash-parity/quest-opening-original/README.md) · [自動驗收](../../../tools/legacy-web/check_source_lobby.py)
 
 ### 重跑首回合移動
 
@@ -226,7 +226,7 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case skill \
 
 兩個案例都保留 780×680 PNG、實際封包及瀏覽器逐幀資料於各自的 `--screens` 目錄。Playwright 只暫緩與轉交 Ruby 的原始回覆。隔離環境的隨機種子用於重跑相同牌序。Q4 的 `presentation` 在實際 `SC56` 後取樣骰子飛行和落定兩個階段與左下角色卡的重疊。驗證 WebGL 畫布高於主戰卡及雙方卡籤、允許指標穿透，並比對落定時的 WebGL 像素與瀏覽器畫面。 [逐項來源與動畫順序](battle-regressions.md) · [瀏覽器腳本](../../../tools/legacy-web/check_source_battle.py)
 
-`presentation` 將第一次含 #1001 的角色目錄請求回覆為 HTTP 503，第二次由服務正常回覆 200。實際滑入左上角開啟對手詳情，核對可翻面、收回與再次展開，並驗證敵方行動牌維持蓋牌。擲骰時同時比對瀏覽器合成影格與 WebGL 像素，檢查飛行與落定期間骰子是否覆蓋左下角色卡。 [Q4 實跑](battle-regressions.md#新版實戰證據)
+`presentation` 另驗左上 #1001 可滑入、翻面、收回及再次展開。敵方行動牌在雙方確認前維持蓋牌。調整分批發牌後重跑至勝利結算及返回大廳，飛行與落定的骰子圖層各有 64／64 點合成取樣吻合。 [本輪 Q4 回歸封包](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/q4-regression/battle-numbered-wire.json)
 
 ### 重跑馬庫斯的攻防抗衡
 
@@ -270,7 +270,7 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case eased-condition \
 
 ### 重跑 Q1 固有與武器的混合被動
 
-兩版都先用原版流程將 #2001 放在 Deck 1 首位，裝上普通 #208，用種子 0 搜尋 Q1，從原始 5 AP 花費 1 AP。兩版由持有清單進同一場地 11，以種子 0 對蝙蝠 #1004。新版測試包解至前綴為 `/tmp/unlight-source-battle-q1-mixed-passive.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。測例 `q1-mixed-passive-rows` 比對真正的 `SC92/115/87/116` 及發牌和 Ready 回覆，驗證兩列、首回合八張牌、重疊區命中和卡背。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/native-fixture.tar.gz) · [原版模型封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/source/stock-mixed-passive-q1.json)
+兩版都先用原版流程將 #2001 放在 Deck 1 首位，裝上普通 #208，用種子 0 搜尋 Q1，從原始 5 AP 花費 1 AP。兩版由持有清單進同一場地 11，以種子 0 對蝙蝠 #1004。新版測試包解至前綴為 `/tmp/unlight-source-battle-q1-mixed-passive.` 的新目錄，建立 `allow-native`，執行 `python3 -Bu battle.py`。測例 `q1-mixed-passive-rows` 首回合暫緩原始 `SC46`，核對逐批動畫、兩列狀態、音效、牌庫及八張牌，另驗重疊區命中和卡背。首回合停留且攻守兩次以空桌確認，核對第 2 回合保留八張舊牌和新補進的 #14、#9、#261。 [新版測試包](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native-fixture.tar.gz) · [兩回合實跑](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/native/battle-numbered-wire.json) · [原版模型封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/source/stock-mixed-passive-q1.json)
 
 繁中 Flash 測試包解至前綴為 `/tmp/unlight-original-q1-mixed-passives.` 的新目錄，建立 `allow-browser`，執行 `python3 -Bu run.py`。在 Move 亮起後再滑入兩列以核對各自的色框、重疊處的交接和滑離。開場取樣持續至收到真實 `SC46` 後 21 秒，實拍有在 Draw 同時亮起的畫格。 [Flash 測試包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/original-fixture.tar.gz) · [原版實跑封包](/workspace/shared/unlight-web-port/flash-parity/quest-mixed-passive-rows/original/wire.json)
 
@@ -450,6 +450,8 @@ python3 -Bu "$case_dir/battle.py"
 
 展開候補卡的圖層測試使用相同牌序與啟動方式，改解壓下列測試包。送出實際攻擊 OK 後暫緩 `SC55`，在 `(252,664)` 滑入候補 #10。在 `SC56` 飛行及落定時擷取畫面，之後放行原始技能與扣血回覆。 [展開候補卡的測試包](/workspace/shared/unlight-web-port/flash-parity/quest-battle-user-recheck/q817-expanded/fixture.tar.gz) · [圖層回歸](battle-regressions.md#新版實戰證據)
 
+分批發牌接入後重跑有骰測例，確認同卡號敵人完成換位後先補牌。暫緩 `SC46` 時已顯示欄位 1 和新手牌，放行後才開放第 2 回合 Move。 [換位後等待 SC46](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/q817-regression/10-q817-slot1-confirmed-before-original-sc46.png) · [原始回覆](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/q817-regression/battle-numbered-wire.json)
+
 ### 重跑 Q819 的「殘像劍」
 
 備妥 7 AP、暗黑塔旗標 29 和 55 次通關，Deck 1 放 #30、#10、#40。由原版頭目取得流程使用種子 3 得到 Q819，只在測試角色的首戰初始化使用種子 85。核對首格地形 3703、敵人 #1111 與我方 13/13 HP。首回合停留並空桌確認移動，進入防禦後再空桌確認。驗收暫緩真實 `SC110`、再暫緩 `SC55`，核對技能封包和 6 點直接傷害、畫面仍維持原血量。放行後確認原版影格、鏡像、音效，監看角色卡／場上數字依序為 13／13、7／13、7／7，並檢查沒有正常擲骰畫面。 [牌序與封包](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/stock-ruby-q819.json) · [Flash 實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/original-flash/wire.json) · [新版實跑](/workspace/shared/unlight-web-port/flash-parity/quest-shadow-sword-496/native/wire.json)
@@ -478,7 +480,7 @@ python3 -Bu tools/legacy-web/check_source_battle.py --case multi-opponent-knocko
 
 以另一位全新隔離角色使用上一節的 `--quest-start-user` 指令，加上 `--quest-next-turn`。用 Ruby 實際先手決定哪一組可放防禦牌，攻擊組以空桌確認。暫緩第二筆 `SC51` 後放行。核對同回合攻守反轉、首組完整結算、兩組獨立的牌與骰值，以及唯一的 `CS33` 和 `CS34`。攻擊骰為空的組別略過 3D 擲骰和骰聲。核對第二組雙方點數使用真正的 `SC82`，包含牌清單為空而舊遮罩仍有位元的情況。
 
-讓真正的次回合 `SC43–45` 通過，暫緩 `SC46`，確認 Draw、倖存手牌及暫不可操作的 Move。放行後核對新增牌的 ID、朝向、順序、第二回合字圖和原始 60 秒時間條。實際按方向，等待本方 `SC60` 後再確認方向改變。同一 Quest、原來四條服務連線、唯一 `CS22`、AP 與牌組鎖均應保留。使用不同測試角色，完整保留 Ruby 真結果。[原版封包和取樣](/workspace/shared/unlight-web-port/flash-parity/quest-exchange-two-original/wire.json) · [固定舞台腳本](../../../tools/legacy-web/check_source_lobby.py)
+讓真正的次回合 `SC43–45` 通過，暫緩 `SC46`，確認 Draw 保留倖存手牌、補發的牌已顯示，Move 仍無法操作。放行後核對新增牌的 ID、朝向、順序、第二回合字圖和原始 60 秒時間條。實際按方向，等待本方 `SC60` 後再確認方向改變。同一 Quest、原來四條服務連線、唯一 `CS22`、AP 與牌組鎖均應保留。使用不同測試角色，完整保留 Ruby 真結果。 [新版第 2 回合等待 SC46](/workspace/shared/unlight-web-port/flash-parity/quest-staged-draw/lobby-next-turn/22-next-draw-before-move-reply.png) · [原版封包和取樣](/workspace/shared/unlight-web-port/flash-parity/quest-exchange-two-original/wire.json) · [固定舞台腳本](../../../tools/legacy-web/check_source_lobby.py)
 
 ### 重跑單格任務終局
 

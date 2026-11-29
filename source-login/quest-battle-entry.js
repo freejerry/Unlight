@@ -852,6 +852,10 @@ async function actionCards(ids, signal) {
   return new Map();
 }
 
+function handCardX(index, count) {
+  return 202 + index * Math.min(60, Math.max(.68 * 60, 560 / count));
+}
+
 function playerCard(parent, entry, index, count) {
   const card = document.createElement('li');
   card.className = 'quest-battle-hand-card';
@@ -863,26 +867,24 @@ function playerCard(parent, entry, index, count) {
   const detail = document.createElement('span');
   detail.textContent = `#${entry.id}`;
   card.append(detail);
-  const spacing = 60 * Math.max(.68, Math.min(1, 560 / count / 60));
-  place(card, 202 + index * spacing, 512);
+  place(card, handCardX(index, count), 512);
   parent.append(card);
   return card;
 }
 
-async function revealHand(hands, ready, signal, { onDeal, onEvent, opponentHandCount, covered }) {
-  const entries = [
-    ...ready.action.cards.map(card => ({ ...card, kind: 'action' })),
-    ...ready.event.cards.map(card => ({ ...card, kind: 'event' })),
-  ];
+async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentCount, newOpponentCount }) {
+  const eventCards = step.command === 45;
+  const entries = step.cards.map(card => ({ ...card, kind: eventCards ? 'event' : 'action' }));
   const metadata = actionCards(entries.map(card => card.id), signal);
-  const newlyDrawn = ready.action.opponentDrawCount + ready.event.opponentDrawCount;
-  const count = Number.isInteger(opponentHandCount) ? opponentHandCount : newlyDrawn;
-  const survivors = hands.player.children.length;
-  const players = entries.map((entry, index) => playerCard(hands.player, entry, survivors + index, survivors + entries.length));
-  const opponents = covered.draw(count, 0, false).slice(Math.max(0, count - newlyDrawn));
-  if (ready.turn > 1 && !Number.isInteger(opponentHandCount)) {
+  const survivors = Array.from(hands.player.children);
+  const total = survivors.length + entries.length;
+  const players = entries.map((entry, index) => playerCard(hands.player, entry, survivors.length + index, total));
+  hands.player.dataset.count = String(total);
+  const count = (opponentCount ?? 0) + newOpponentCount;
+  const opponents = covered.draw(count, 0, false).slice(count - step.opponentDrawCount);
+  if (opponentCount === null) {
     delete hands.opponent.dataset.count;
-    hands.opponent.setAttribute('aria-label', `對手本次補牌 ${newlyDrawn} 張`);
+    hands.opponent.setAttribute('aria-label', `對手本次補牌 ${newOpponentCount} 張`);
   }
 
   const faceRendering = metadata.then(cards => {
@@ -897,42 +899,77 @@ async function revealHand(hands, ready, signal, { onDeal, onEvent, opponentHandC
         node.dataset.faceValue = String(face.value);
       }
       const canvas = document.createElement('canvas');
-      if (await renderActionCard(canvas, definition, { signal, reversed: !entry.up }) && !signal.aborted) {
+      if (await renderActionCard(canvas, definition, { signal, reversed: !entry.up }).catch(() => false) && !signal.aborted) {
         node.replaceChildren(canvas);
       }
     }));
   });
 
+  const stock = [];
   const deal = (node, i) => {
     const delay = 20 + i * 300;
-    if (!reduced()) void wait(delay * .9, signal).then(() => playQuestBattleEffect('deal', signal));
-    if (reduced()) onDeal();
-    else void wait(10 + i * 330, signal).then(() => { if (!signal.aborted) onDeal(); });
+    if (reduced()) {
+      onDeal();
+      return;
+    }
     const x = 40 - Number.parseFloat(node.style.left);
     const y = 105 - Number.parseFloat(node.style.top);
+    stock.push(
+      wait(10 + i * 330, signal).then(() => { if (!signal.aborted) onDeal(); }),
+    );
     return Promise.all([
+      wait(Math.floor(delay * .9), signal).then(() => playQuestBattleEffect('deal', signal)),
       animate(node, [{ opacity: 0 }, { opacity: 1 }], 100 / 1.7, signal, delay),
       animate(node, [{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], 300 / 1.7, signal, delay),
     ]);
   };
-  const playerActions = players.slice(0, ready.action.cards.length);
-  const foeActions = opponents.slice(0, ready.action.opponentDrawCount);
-  const interleaved = [];
-  for (let index = 0; index < Math.max(playerActions.length, foeActions.length); index += 1) {
-    if (playerActions[index]) interleaved.push(playerActions[index]);
-    if (foeActions[index]) interleaved.push(foeActions[index]);
+  const cards = [];
+  for (let index = 0; index < Math.max(players.length, opponents.length); index += 1) {
+    if (players[index]) cards.push(players[index]);
+    if (opponents[index]) cards.push(opponents[index]);
   }
-  const eventCards = [...players.slice(playerActions.length), ...opponents.slice(foeActions.length)];
-  for (const card of eventCards) card.hidden = true;
-  await Promise.all(interleaved.map(deal));
-  if (signal.aborted) return;
-  if (eventCards.length) onEvent();
-  await Promise.all(eventCards.map(card => {
-    card.hidden = false;
-    return animate(card, [{ opacity: 0 }, { opacity: 1 }], 400 / 1.7, signal, 100 / 1.7);
-  }));
-  await faceRendering;
+  const animateEvent = card => animate(card, [{ opacity: 0 }, { opacity: 1 }], 400 / 1.7, signal, 100 / 1.7);
+  const batch = Promise.all(cards.map(eventCards ? animateEvent : deal)).then(() => {
+    if (signal.aborted || !cards.length) return;
+    // BaseHand's per-batch refan leaves the retained cards at the next hand's spacing.
+    const duration = 200 / 1.7;
+    const reflow = players.length ? survivors.flatMap((node, index) => {
+      const x = handCardX(index, total);
+      const previous = Number.parseFloat(node.style.left);
+      if (x === previous) return [];
+      place(node, x, 512);
+      return [animate(node, [{ translate: `${previous - x}px 0` }, { translate: '0 0' }], duration, signal)];
+    }) : [];
+    if (reflow.length) return Promise.all(reflow);
+    if (!reduced()) return wait(duration, signal);
+  });
+  await Promise.all([faceRendering, batch, ...stock]);
   return metadata;
+}
+
+function applyDrawBadge(badges, { player, index, cardId, passiveNo, enabled }) {
+  const side = player ? 'player' : 'opponent';
+  return { ...badges, [side]: badges[side].map(row => {
+    if (row.index !== index || row.cardId !== cardId) return row;
+    const activeNos = new Set(row.activeNos);
+    if (enabled) activeNos.add(passiveNo);
+    else activeNos.delete(passiveNo);
+    return { ...row, activeNos: [...activeNos] };
+  }) };
+}
+
+function drawBadgeFrame(signal) {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise(resolve => {
+    // Let this command reach a painted frame before applying another queued badge change.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(finish); });
+    function finish() {
+      cancelAnimationFrame(frame);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    }
+    signal.addEventListener('abort', finish, { once: true });
+  });
 }
 
 function assetAt(parent, part, x, y, flip = false) {
@@ -1851,7 +1888,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   battle.dataset.distance = String(distance);
   let visibleTurn = 0;
   let turnArt;
-  let drawingTurn;
+  let drawing;
   let latest;
   const observedExchanges = new Map();
   const observedMoves = new Map();
@@ -1967,7 +2004,15 @@ async function renderBattleHud(battle, sourceAvatar, {
     const roster = visualRoster();
     skillPresentation.observe({ ...latest, roster }, latest.exchange ?? (combatView && latest.exchangeHistory?.at(-1)));
     activeFace.updateConditions(roster?.player?.cards[actors.player.index]);
-    passiveBadges?.update(actors, latest.passiveBadges, latest.weaponBonuses);
+    updatePassivePresentation();
+  }
+
+  function updatePassivePresentation() {
+    const source = latest.draw;
+    const pendingDraw = source && (source.turn > visibleTurn || (source.turn === visibleTurn && !drawn));
+    const staged = pendingDraw && drawing?.turn === source.turn ? drawing.badges : null;
+    const baseline = pendingDraw ? source.passiveBaseline : null;
+    passiveBadges?.update(actors, staged ?? baseline ?? latest.passiveBadges, latest.weaponBonuses);
   }
 
   function standShift(side, actor) {
@@ -2458,6 +2503,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   async function presentDuelResult() {
+    drawing?.controller.abort();
     onBattleFinish?.();
     void closeMoveCutIns();
     const { duel, receipt, canReturn } = latest.outcome;
@@ -2505,14 +2551,13 @@ async function renderBattleHud(battle, sourceAvatar, {
     status.className = phase === 'uncertain' ? 'quest-battle-status' : 'sr-only';
     controls.hidden = !['move', 'committing', 'settling', 'moved'].includes(phase);
     phaseSprites.replaceChildren();
-    const phaseArt = { draw: 'drw', move: 'mov', committing: 'mov', settling: 'mov', moved: 'mov' }[phase];
+    const phaseArt = { move: 'mov', committing: 'mov', settling: 'mov', moved: 'mov' }[phase];
     sprite(phaseSprites, hud.phase?.[phaseArt ?? 'blk']);
-    if ((phase === 'draw' || (phase === 'move' && !stopTimer)) && hud.phaseAnimation?.[phaseArt]) {
+    if (phase === 'move' && !stopTimer && hud.phaseAnimation?.[phaseArt]) {
       void runFrames(phaseSprites, hud.phaseAnimation[phaseArt], signal).then(frame => frame?.remove());
     }
     const showsMove = ['move', 'committing', 'settling', 'moved'].includes(phase);
-    const tableState = showsMove ? encounter.duel.multi ? 'mov3on3' : 'mov'
-      : phase === 'draw' ? 'drw_act' : 'blank';
+    const tableState = showsMove ? encounter.duel.multi ? 'mov3on3' : 'mov' : 'blank';
     showTable(tableState);
     if (phase === 'settling' || phase === 'moved') stopTimer?.freeze?.();
     else if (!['move', 'committing'].includes(phase)) {
@@ -2524,10 +2569,13 @@ async function renderBattleHud(battle, sourceAvatar, {
       stopTimer = startMoveTimer(main, hud.time, signal, move.onTimeout);
       playQuestBattleEffect('phase', signal);
     }
-    if (phase === 'draw') playQuestBattleEffect('phase', signal);
   }
 
   function startDraw(turnNumber) {
+    drawing?.controller.abort();
+    const controller = new AbortController();
+    drawing = { turn: turnNumber, controller, signal: AbortSignal.any([signal, controller.signal]),
+      nextStep: 0, pending: false, eventDrawn: false, badges: null, newOpponentCount: 0, metadata: new Map() };
     visibleTurn = turnNumber;
     for (const [key, exchange] of observedExchanges) if (exchange.turn < turnNumber) observedExchanges.delete(key);
     for (const priorTurn of observedMoves.keys()) if (priorTurn < turnNumber) observedMoves.delete(priorTurn);
@@ -2550,6 +2598,9 @@ async function renderBattleHud(battle, sourceAvatar, {
     main.querySelector('#quest-battle-move-result')?.remove();
     battle.dataset.turn = String(turnNumber);
     battle.dataset.drawState = 'awaiting-cards';
+    delete battle.dataset.drawStep;
+    delete battle.dataset.drawCommand;
+    delete battle.dataset.drawStepState;
     turn.value = String(turnNumber);
     turnArt?.remove();
     turnArt = sprite(main, hud.turn?.[turnNumber]);
@@ -2557,6 +2608,62 @@ async function renderBattleHud(battle, sourceAvatar, {
     const incoming = new Set(draw ? [...draw.action.cards, ...draw.event.cards].map(({ id }) => id) : []);
     move.beginDraw(turnNumber, (latest.hand ?? []).filter(({ id }) => !incoming.has(id)));
     paint('draw');
+    updatePassivePresentation();
+  }
+
+  function advanceDraw(source) {
+    const current = drawing;
+    if (!current || source?.turn !== current.turn || drawn || current.signal.aborted) return;
+    const ready = source.status === 'complete' && latest.ready?.turn === current.turn;
+    if (ready) battle.dataset.readyTurn = String(current.turn);
+    if (current.pending) return;
+    const step = source.steps[current.nextStep];
+    if (!step) {
+      if (!current.eventDrawn) return;
+      if (!ready) {
+        battle.dataset.drawState = 'awaiting-move';
+        return;
+      }
+      move.attach(current.metadata);
+      drawn = true;
+      battle.dataset.drawState = 'settled';
+      updatePassivePresentation();
+      return;
+    }
+    current.pending = true;
+    current.badges ??= source.passiveBaseline;
+    const drawSignal = current.signal;
+    const live = () => !drawSignal.aborted && isCurrent() && drawing === current;
+    battle.dataset.drawState = 'dealing';
+    battle.dataset.drawStep = String(current.nextStep + 1);
+    battle.dataset.drawCommand = String(step.command);
+    battle.dataset.drawStepState = 'playing';
+    if (step.command === 44) {
+      deck.startDeal();
+      showPhase('drw');
+      showTable('drw_act');
+      playQuestBattleEffect('phase', drawSignal);
+    }
+    async function presentStep() {
+      if (step.command === 115 || step.command === 116) {
+        if (current.badges) current.badges = applyDrawBadge(current.badges, step);
+        updatePassivePresentation();
+        await drawBadgeFrame(drawSignal);
+      } else {
+        current.newOpponentCount += step.opponentDrawCount;
+        const metadata = await revealHandBatch(hands, step, drawSignal, {
+          onDeal: deck.deal, covered, opponentCount: source.opponentCountBefore, newOpponentCount: current.newOpponentCount,
+        });
+        if (live()) for (const [id, definition] of metadata) current.metadata.set(id, definition);
+      }
+      if (!live()) return;
+      if (step.command === 45) current.eventDrawn = true;
+      current.nextStep += 1;
+      current.pending = false;
+      battle.dataset.drawStepState = 'settled';
+      advance();
+    }
+    void presentStep();
   }
 
   function advance() {
@@ -2609,29 +2716,13 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
     if (!visibleTurn && Number.isInteger(latest.turn)) startDraw(latest.turn);
     if (['uncertain', 'closed'].includes(latest.phase)) {
+      drawing?.controller.abort();
       void closeMoveCutIns();
       paint(latest.phase);
       return;
     }
 
-    const ready = latest.ready;
-    if (ready?.turn === visibleTurn && drawingTurn !== visibleTurn) {
-      drawingTurn = visibleTurn;
-      battle.dataset.readyTurn = String(ready.turn);
-      battle.dataset.drawState = 'dealing';
-      deck.startDeal();
-      void revealHand(hands, ready, signal, {
-        opponentHandCount: latest.opponentHandCount, covered,
-        onDeal: deck.deal,
-        onEvent() { if (renderedState === 'draw') showTable('drw_evt'); },
-      }).then(metadata => {
-        if (signal.aborted || !isCurrent() || ready.turn !== visibleTurn) return;
-        move.attach(metadata);
-        drawn = true;
-        battle.dataset.drawState = 'settled';
-        advance();
-      });
-    }
+    advanceDraw(latest.draw);
     if (!drawn) return;
     const result = observedMoves.get(visibleTurn);
     if (result) {
@@ -2724,6 +2815,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   void recoverOpponentDefinitions();
   void scene.readyBattle({ signal, encounterKey: encounter.key }).then(() => receive(scene.snapshot)).catch(() => {
     if (signal.aborted || !isCurrent()) return;
+    drawing?.controller.abort();
     reserveTabs?.update(visualRoster()?.player, false, { enabled: false });
     opponentInspectionEnabled = false;
     opponentCatalog.abort();

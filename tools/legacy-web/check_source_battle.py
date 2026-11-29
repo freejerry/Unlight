@@ -263,7 +263,7 @@ def observe_battle_motion(page):
           }
           if (phase === 'draw') {
             for (const node of battle.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card')) {
-              series(evidence.deals, node, root, now);
+              series(evidence.deals, node, root, now, {turn: Number(turn), command: Number(battle.dataset.drawCommand)});
             }
           }
           for (const node of battle.querySelectorAll('[data-covered-transfer]')) {
@@ -769,8 +769,65 @@ def close_battle_lobby_notices(page, stage, origin):
     assert qa.read_lobby_achievement_trace(page)['sent'] == check['sent']
 
 
+def observe_staged_draw(page):
+    page.evaluate("""() => {
+      const evidence = window.qaStagedDraw = {frames: [], commands: [], sounds: []};
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        const file = this.src.split('/').at(-1);
+        const stage = document.getElementById('quest-map-battle');
+        if (!stage || !['ulse06.mp3', 'ulse12.mp3'].includes(file)) return play.call(this);
+        const sample = {file, turn: Number(stage.dataset.turn), command: Number(stage.dataset.drawCommand),
+          phase: stage.dataset.phase, at: performance.now()};
+        return play.call(this).then(() => { evidence.sounds.push(sample); });
+      };
+
+      let observed;
+      let last;
+      function frame(at) {
+        const stage = document.getElementById('quest-map-battle');
+        if (stage && stage !== observed) {
+          observed = stage;
+          new MutationObserver(records => {
+            records.forEach((record, index) => {
+              const next = records[index + 1];
+              const value = next ? next.oldValue : stage.dataset.drawCommand;
+              if (value != null && value !== record.oldValue) {
+                evidence.commands.push({turn: Number(stage.dataset.turn), command: Number(value), at: performance.now()});
+              }
+            });
+          }).observe(stage, {attributes: true, attributeOldValue: true, attributeFilter: ['data-draw-command']});
+        }
+        if (stage && ['draw', 'move'].includes(stage.dataset.phase)) {
+          const origin = stage.getBoundingClientRect();
+          const {phase, turn, drawCommand, drawStep, drawStepState, drawState} = stage.dataset;
+          const cards = [...stage.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card')];
+          const events = cards.filter(card => card.dataset.kind === 'event').map(card => {
+            const box = card.getBoundingClientRect();
+            const style = getComputedStyle(card);
+            return {id: Number(card.dataset.cardId), x: Math.round(box.x - origin.x), y: Math.round(box.y - origin.y),
+              alpha: card.hidden || style.visibility === 'hidden' ? 0 : Math.round(Number(style.opacity) * 100) / 100};
+          });
+          const badges = [...stage.querySelectorAll('#quest-battle-passives [data-side="player"][data-passive-no]')]
+            .map(row => [Number(row.dataset.passiveNo), row.dataset.passiveState]);
+          const move = stage.querySelector('button[data-move-command="done"]');
+          const state = {phase, turn: Number(turn), command: Number(drawCommand), step: Number(drawStep),
+            stepState: drawStepState, drawState, hand: cards.map(card => Number(card.dataset.cardId)), events, badges,
+            opponent: Number(stage.querySelector('#quest-battle-opponent-hand')?.dataset.count),
+            deck: Number(stage.querySelector('#quest-battle-deck-stock')?.dataset.count),
+            move: Boolean(move?.getClientRects().length && !move.disabled)};
+          const key = JSON.stringify(state);
+          if (key !== last) evidence.frames.push({at, ...state});
+          last = key;
+        }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }""")
+
+
 def enter_battle(page, origin, database, user, password, directory, quest_id, *, hold_ready_before=None, roster_size=1,
-                 memory_land=False):
+                 memory_land=False, observe_draw_batches=False):
     ((player_id, flags),) = qa.player(database, user)
     (profile,) = qa.avatar(database, player_id)
     avatar_id = profile[0]
@@ -839,6 +896,8 @@ def enter_battle(page, origin, database, user, password, directory, quest_id, *,
     page.emulate_media(reduced_motion='no-preference')
     observe_battle_motion(page)
     qa.observe_quest_opening_audio(page)
+    if observe_draw_batches:
+        observe_staged_draw(page)
     if hold_ready_before is not None:
         page.evaluate('code => window.qaQuestWire.holdAction(22, {before: [code]})', hold_ready_before)
     else:
@@ -857,14 +916,27 @@ def check_draw(page, stage, battle, directory, *, release=qa.release_movement_re
     replies = [packet for packet in trace['replies'] if 43 <= packet[0] <= 46]
     assert [packet[0] for packet in replies] == [43, 44, 45], replies
     assert trace['readySends'] == [['settled', 'complete']], trace['readySends']
+    refills = [('action', *replies[1][2:]), ('event', *replies[2][2:])]
+    if extra_action_refill is not None:
+        refills.insert(1, ('action', *extra_action_refill))
+    cards = [[card_id, bool(mask & (1 << index)), kind]
+             for kind, ids, mask, _ in refills
+             for index, card_id in enumerate(ids)]
+    opponent_count = sum(foe_count for _, _, _, foe_count in refills)
+    remaining = deck_size - sum(len(ids) + foe_count for kind, ids, _, foe_count in refills if kind == 'action')
     expect(battle).to_have_attribute('data-phase', 'draw')
-    expect(battle.locator(f'{HAND} .quest-battle-hand-card')).to_have_count(0)
+    expect(battle).to_have_attribute('data-draw-state', 'awaiting-move', timeout=qa.TIMEOUT)
+    expect(battle.locator('button[data-move-command="done"]')).to_be_hidden()
+    hand = battle.locator(f'{HAND} .quest-battle-hand-card')
+    expect(hand).to_have_count(len(cards))
+    assert hand.evaluate_all('cards => cards.map(card => Number(card.dataset.cardId))') == [row[0] for row in cards]
+    assert not any(packet[0] == 46 for packet in qa.read_movement_trace(page)['replies'])
     deck_count = battle.locator('#quest-battle-deck-count')
-    expect(deck_count).to_have_text(str(deck_size))
+    expect(deck_count).to_have_text(str(remaining))
     # The native view must paint the source main deck, not just a numeric counter.
     deck = battle.locator('#quest-battle-deck-stock')
     expect(deck).to_be_visible()
-    expect(deck).to_have_attribute('data-count', str(deck_size))
+    expect(deck).to_have_attribute('data-count', str(remaining))
     assert deck.evaluate("""canvas => {
       const {width, height} = canvas;
       const style = getComputedStyle(canvas);
@@ -875,15 +947,8 @@ def check_draw(page, stage, battle, directory, *, release=qa.release_movement_re
     checkpoints = [snapshot(page, stage, directory, '02-deck-and-draw-before-sc46')]
     release(page)
     expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
-    refills = [('action', *replies[1][2:]), ('event', *replies[2][2:])]
-    if extra_action_refill is not None:
-        refills.insert(1, ('action', *extra_action_refill))
-    cards = [[card_id, bool(mask & (1 << index)), kind]
-             for kind, ids, mask, _ in refills
-             for index, card_id in enumerate(ids)]
-    qa.check_dealt_cards(battle.locator(f'{HAND} .quest-battle-hand-card'), cards)
-    qa.check_opponent_backs(page, sum(foe_count for _, _, _, foe_count in refills))
-    remaining = deck_size - sum(len(ids) + foe_count for kind, ids, _, foe_count in refills if kind == 'action')
+    qa.check_dealt_cards(hand, cards)
+    qa.check_opponent_backs(page, opponent_count)
     expect(deck_count).to_have_text(str(remaining))
     expect(deck).to_have_attribute('data-count', str(remaining))
     evidence = page.evaluate('window.qaBattleMotion.deals')
@@ -3469,7 +3534,7 @@ def check_foe_replacement(page, stage, battle, directory, plan, turn, commit, co
         visible_slot(1, restored_hp)
         expect(battle).to_have_attribute('data-turn', str(turn + 1), timeout=qa.TIMEOUT)
         expect(battle).to_have_attribute('data-phase', 'draw', timeout=qa.TIMEOUT)
-        expect(battle).to_have_attribute('data-draw-state', 'awaiting-cards')
+        expect(battle).to_have_attribute('data-draw-state', 'awaiting-move', timeout=qa.TIMEOUT)
         expect(picker).to_have_count(0)
         expect(battle).not_to_have_attribute('data-ready-turn', str(turn + 1))
         expect(move_done).to_be_hidden()
@@ -4005,26 +4070,19 @@ def check_mixed_passive_opening(page, stage, battle, directory, source):
         return [row[:-1] for row in qa.read_movement_trace(page)['battleAudit'] if row[0] in ready_codes]
 
     rows = battle.locator('#quest-battle-passives .quest-battle-passive-row[data-side="player"]')
-    try:
-        assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 116
-        assert opening_wire() == expected[:6], opening_wire()
-        page.wait_for_function("""() => {
-          const badges = document.querySelectorAll('#quest-battle-passives .quest-battle-passive-row[data-side="player"]');
-          return badges.length === 2 && [...badges].every(badge => badge.dataset.passiveState === 'on'
-            && Number(getComputedStyle(badge).opacity) > .98 && badge.querySelector('img')?.naturalWidth > 0);
-        }""", timeout=3000)
-        assert rows.evaluate_all('rows => rows.map(({dataset}) => [+dataset.passiveId, +dataset.passiveNo, dataset.passiveSource])') == [
-            [1, 1, 'innate'], [39, 35, 'weapon'],
-        ]
-        expect(battle.locator(f'{HAND} .quest-battle-hand-card')).to_have_count(0)
-        both = snapshot(page, stage, directory, '03-q1-innate-and-weapon-passives-active-before-sc116')
-    finally:
-        defer_battle_frames(page, 46)
-
-    page.wait_for_function('() => window.qaQuestWire.battleFrameHold.frames[0]?.command === 46', timeout=qa.TIMEOUT)
     assert opening_wire() == expected[:-1], opening_wire()
-    draw = check_draw(page, stage, battle, directory, release=release_battle_frames, extra_action_refill=(extras, mask, 0))
+    page.wait_for_function("""() => {
+      const battle = document.getElementById('quest-map-battle');
+      const badges = battle?.querySelectorAll('#quest-battle-passives .quest-battle-passive-row[data-side="player"]');
+      return battle?.dataset.drawCommand === '44' && badges?.length === 2 && [...badges].every(badge =>
+        badge.dataset.passiveState === 'on' && Number(getComputedStyle(badge).opacity) > .98 && badge.querySelector('img')?.naturalWidth > 0);
+    }""", timeout=3000)
+    both = snapshot(page, stage, directory, '03-q1-both-passives-on-during-normal-refill')
+    draw = check_draw(page, stage, battle, directory, extra_action_refill=(extras, mask, 0))
     assert opening_wire() == expected, opening_wire()
+    assert rows.evaluate_all('rows => rows.map(({dataset}) => [+dataset.passiveId, +dataset.passiveNo, dataset.passiveSource])') == [
+        [1, 1, 'innate'], [39, 35, 'weapon'],
+    ]
     expect(battle).to_have_attribute('data-ready-turn', '1')
     expect(battle.locator('#quest-battle-player-hp[data-card-id="2001"]')).to_have_text('14/14')
     expect(battle.locator('.quest-battle-stand[data-side="player"]')).to_have_attribute('data-stand-source-card-id', '2001')
@@ -4073,6 +4131,78 @@ def check_mixed_passive_opening(page, stage, battle, directory, source):
     assert sent_quest_actions(page) == sent
     return draw, {'opening': expected, 'bothOn': both, 'innateOff': innate, 'weaponOn': weapon,
                   'overlap': overlap, 'reverse': reverse}
+
+
+def check_mixed_draw_turn(page, source, turn, survivors):
+    def refill(fields, kind):
+        ids, mask, _ = fields
+        return [[int(card_id), bool(mask & (1 << index)), kind] for index, card_id in enumerate(filter(None, ids.split(',')))]
+
+    replies = source['replies']
+    start = next(index for index, row in enumerate(replies) if row['opcode'] == 43 and row['fields'] == [turn])
+    end = next(index for index, row in enumerate(replies[start:], start) if row['opcode'] == 46)
+    batches = {row['opcode']: row['fields'] for row in replies[start:end] if row['opcode'] in (44, 87, 45)}
+    normal = refill(batches[44], 'action')
+    assert batches[87][0] is True
+    bonus = refill(batches[87][1:], 'action')
+    events = refill(batches[45], 'event')
+    full_hand = survivors + normal + bonus + events
+    regular_ids = [card[0] for card in survivors + normal]
+    bonus_ids = [card[0] for card in survivors + normal + bonus]
+    final_ids = [card[0] for card in full_hand]
+    event_ids = [card[0] for card in events]
+    assert len(event_ids) == 1, batches
+
+    audit = qa.read_movement_trace(page)['battleAudit']
+    first = [index for index, row in enumerate(audit) if row[0] == 43][turn - 1]
+    ready = next(index for index, row in enumerate(audit[first:], first) if row[0] == 46)
+    actual = [row for row in audit[first:ready + 1] if row[0] in (43, 44, 87, 116, 45, 46)]
+    assert [row[0] for row in actual] == [43, 44, 87, 116, 45, 46], actual
+    assert actual[2][2:-1] == [int(batches[87][0]), *batches[87][1:]], actual
+    assert actual[3][:-1] == [116, 7, 1, 1], actual
+    page.wait_for_function("""turn => window.qaStagedDraw.frames.some(frame => frame.turn === turn && frame.phase === 'move')
+      && window.qaStagedDraw.sounds.some(sound => sound.turn === turn && sound.phase === 'move' && sound.file === 'ulse12.mp3')""",
+                           arg=turn, timeout=3000)
+    evidence = page.evaluate('window.qaStagedDraw')
+    timeline = [row for row in evidence['commands'] if row['turn'] == turn]
+    assert [row['command'] for row in timeline] == [44, 87, 116, 45], timeline
+    frames = [row for row in evidence['frames'] if row['turn'] == turn]
+    before_move = [row for row in frames if row['phase'] == 'draw']
+    on = [[1, 'on'], [35, 'on']]
+    off = [[1, 'off'], [35, 'on']]
+    assert any(row['command'] == 44 and row['hand'] == regular_ids and row['badges'] == on for row in before_move), before_move
+    assert any(row['command'] == 87 and row['hand'] == bonus_ids and row['badges'] == on for row in before_move), before_move
+    assert any(row['command'] == 45 and row['hand'] == final_ids and row['badges'] == off for row in before_move), before_move
+    if turn == 1:
+        assert any(row['drawState'] == 'awaiting-move' and row['hand'] == final_ids for row in before_move), before_move
+    event_frames = [event for row in before_move if row['command'] == 45 for event in row['events'] if event['id'] in event_ids]
+    assert any(0 < event['alpha'] < 1 for event in event_frames), event_frames
+    assert len({(event['x'], event['y']) for event in event_frames if event['alpha'] > 0}) == 1, event_frames
+    assert not any(row['move'] for row in before_move) and frames[-1]['phase'] == 'move' and frames[-1]['move'], frames
+    assert frames[-1]['hand'] == final_ids and frames[-1]['badges'] == off, frames[-1]
+
+    sounds = [row for row in evidence['sounds'] if row['turn'] == turn]
+    throws = [row for row in sounds if row['phase'] == 'draw' and row['file'] == 'ulse06.mp3']
+    assert [item['command'] for item in throws] == [44] * (len(normal) + batches[44][-1]) + [87] * len(bonus), throws
+    for command in (44, 87):
+        times = [sound['at'] for sound in throws if sound['command'] == command]
+        assert all(150 <= right - left <= 500 for left, right in zip(times, times[1:])), times
+    phase_cues = [row for row in sounds if row['file'] == 'ulse12.mp3' and row['phase'] in ('draw', 'move')]
+    assert [row['phase'] for row in phase_cues] == ['draw', 'move'], phase_cues
+    assert actual[1][-1] <= phase_cues[0]['at'] <= throws[0]['at'] and actual[-1][-1] <= phase_cues[1]['at'], phase_cues
+
+    movements = page.evaluate('Object.values(window.qaBattleMotion.deals)')
+    flew = {}
+    for command, cards in ((44, normal), (87, bonus)):
+        identities = {card[0] for card in cards}
+        for track in movements:
+            samples = [sample for sample in track if sample['turn'] == turn and sample['command'] == command
+                       and sample['cardId'] in identities and sample['opacity'] > .1]
+            if len(samples) >= 2 and samples[-1]['position'][1] - samples[0]['position'][1] > 150:
+                flew.setdefault(command, []).append([samples[0], samples[-1]])
+        if identities:
+            assert flew.get(command), (command, identities)
+    return full_hand, {'wire': actual, 'frames': frames, 'sounds': sounds, 'commands': timeline, 'flights': flew}
 
 
 def check_q20855_passive_rows(page, stage, battle, directory, source):
@@ -4518,9 +4648,9 @@ def check_battle(page, args, plan):
     foe_catalog = defer_foe_catalog_recovery(page, origin, 1001) if args.case == 'presentation' else None
     stage, battle, live, errors, avatar_id, quest, deck = enter_battle(
         page, origin, args.database, args.user, args.password_file.read_text().rstrip('\r\n'), args.screens, quest_id,
-        hold_ready_before=120 if eased else 116 if mixed_passives else None,
+        hold_ready_before=120 if eased else None,
         roster_size=len(plan['decks']['player']) if lily_passives else 3 if right_change or q817 or post_dice or foe_afterimage or transformation else 2 if two_cards else 1,
-        memory_land=memory_land)
+        memory_land=memory_land, observe_draw_batches=mixed_passives)
     assert deck[0][1] == player_card, deck
     if two_cards:
         assert [entry[1] for entry in deck] == ([21, 82] if forced else [635, 21]), deck
@@ -4543,9 +4673,32 @@ def check_battle(page, args, plan):
             assert encounter[2:] == [-1, 'CPU', '2001', '1004', 11, 0, 0, 0, 0, 0, 0], encounter
             evidence['encounter'] = encounter
             evidence['2-and-6'], evidence['mixedPassiveRows'] = check_mixed_passive_opening(page, stage, battle, args.screens, source)
+            opening_hand, turn_one = check_mixed_draw_turn(page, source, 1, [])
+            assert opening_hand == evidence['2-and-6']['hand']
+            evidence['mixedPassiveRows']['turnOne'] = turn_one
+            nodes = battle.locator(f'{HAND} .quest-battle-hand-card')
+            nodes.evaluate_all('cards => { window.qaMixedOpeningCards = cards; }')
+            before = nodes.evaluate_all('cards => cards.map(card => card.offsetLeft)')
+
+            commands = [row for row in source['commands'] if row['turn'] == 1]
+            play_q817_rounds(page, battle, {'commands': commands, 'replies': source['replies']})
+            expect(battle).to_have_attribute('data-ready-turn', '2', timeout=qa.TIMEOUT)
+            expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
+            second_hand, turn_two = check_mixed_draw_turn(page, source, 2, opening_hand)
+            evidence['mixedPassiveRows']['turnTwo'] = turn_two
+            qa.check_dealt_cards(nodes, second_hand)
+            assert nodes.evaluate_all('cards => window.qaMixedOpeningCards.every((card, index) => cards[index] === card)')
+            after = nodes.evaluate_all('cards => cards.map(card => card.offsetLeft)')
+            left = 202 - 56 / 2  # The original 202 anchor is the center of the 56-pixel action card.
+            assert len(second_hand) == 11 and before[0] == after[0] == left and after[7] < before[7], (before, after)
+            spacing = 60 * max(.68, min(1, 560 / (len(second_hand) * 60)))
+            assert all(abs(x - (left + index * spacing)) <= 1 for index, x in enumerate(after)), after
+            turn_two['survivorFan'] = {'start': before, 'settled': after}
+            turn_two['hand'] = second_hand
+            turn_two['frame'] = snapshot(page, stage, args.screens, '10-q1-turn2-survivors-and-original-refills')
             trace = qa.read_movement_trace(page)
             assert trace['actions'] == [[13, quest[0], 1], [16, quest[0], 1, 1]], trace['actions']
-            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22]
+            assert [code for code, _ in sent_quest_actions(page) if code >= 22] == [22, 23, 26, 33, 34]
             assert qa.quest_inventory(args.database, avatar_id) == [quest[:2] + (2,) + quest[3:]]
             assert qa.quest_deck(args.database, avatar_id) == [entry[:3] + (1,) for entry in deck]
             assert len(live) == 5 and all(not socket.is_closed() for socket in live), live

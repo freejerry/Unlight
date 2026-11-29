@@ -664,7 +664,7 @@ export function readQuestRefillReply(reply) {
   return { cards, opponentDrawCount };
 }
 
-export function readQuestSpecialDealReply(reply) {
+export function readQuestSpecialDealReply(reply, { includePlayer = false } = {}) {
   if (reply.command !== QUEST_SPECIAL_DEAL_REPLY) throw new Error('Unexpected quest special deal reply.');
   const player = readDuelBoolean(reply);
   const cards = readRefillCards(reply);
@@ -673,7 +673,7 @@ export function readQuestSpecialDealReply(reply) {
   if (count < 0 || count > REFILL_ORIENTATION_BITS || (player ? cards.length !== count : cards.length !== 0)) {
     throw new Error('Invalid quest special deal reply.');
   }
-  return { cards, opponentDrawCount: player ? 0 : count };
+  return { cards, opponentDrawCount: player ? 0 : count, ...(includePlayer ? { player } : {}) };
 }
 
 export function readQuestMovePhaseReply(reply) {
