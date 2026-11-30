@@ -1,0 +1,268 @@
+{
+  "k": "dbe5dfe0704fee4c85ff106ecd38117d33bcfe50",
+  "cases": [
+    {
+      "user": "playtest",
+      "pass": "password1",
+      "salt": "3c6366f3",
+      "a": "40b25eac438260c9ad4e3142adc38a8d0885e5f3",
+      "b": "438834e7c36b0a9dd0e991a3f4fabeef033faae2",
+      "x": "1e0e6684271d60a43081148230754781dc3f5b02",
+      "v": "d25b3a63cadf877f2e912582fc377f932df397db390c6e18b686fa2cda07921d",
+      "A": "fd69f41ae66e8b82f4c789c2a35acdbe562677eaa469bb2b9ba21114314bff3b",
+      "B": "c91d21c9e02b13c669360636f9694145e8ba612052638b88bc2d3e8387c8821e",
+      "u": "8eb2ba9c9c25d5d0ccce31adead50b659a3e96d2",
+      "S": "3161c48409873549a9125f6fd5fbaaa2c1a46e2e2827cdb01df97aea8149a94c",
+      "strong": "5ca9eabc2511525f324578dc4a17f27fffd99c12",
+      "matcher": "ccc6ed1737bd1df0a7673f1f5837d7296ff6f9fd",
+      "cert": "4b59970e338e85b29c56faa1613fa9f732abd647"
+    },
+    {
+      "user": "テスト",
+      "pass": "パス",
+      "salt": "bdb534d88",
+      "a": "f29bc91bbdab169fc0c0a326965953d11c7dff83",
+      "b": "e83ca2a65d6f90a809c8570c6c905a941b87732",
+      "x": "5e6362b6cecc7db942b96cdeed487c2a19bd76ff",
+      "v": "ef5bae547bbfa27b71a66bcb470ce3a8da9638fb61ca1a30c72d944219678231",
+      "A": "2ade20d38aa4da8da2e128d2208cc4175dff64327b8275c0b8eec50c96c0accd",
+      "B": "bf4cbb22971eeffb6f48b24eec97ff2688c73cbeb8f5b981662802cb399f14d6",
+      "u": "49d47e49e3a0ad05e58ab897dac4624dad7d0edb",
+      "S": "f9a4a8fc4d5e3371c3335c8fe192a74842958153510c7f265c4dbd36aaa5ed7f",
+      "strong": "c7f8e8290d87f808c36434bcc1caa50062bc6fb0",
+      "matcher": "7a8f55b153978e6607e8f23bcef749cd6ebf964d",
+      "cert": "946551c748e928ceee4e83446afc59f2b5b75519"
+    },
+    {
+      "user": "a",
+      "pass": "b",
+      "salt": "6baa5061cd",
+      "a": "b9f85daa6f83cf02ce5c31913d1f64d3f5c8fade",
+      "b": "32f28ea03b1b20126629d2ca63fc6665b0bbb604",
+      "x": "1a5b5fe596615191ab0e3a6c8e71904a5ac48661",
+      "v": "d49e4c8a9aab62f72555b71a02e44a6db70957d03cdcf72d9d485363324bb139",
+      "A": "e1a6adec5c545a06fbe3004b2ec8d9307a97932dce7324c17111ca6dd0749971",
+      "B": "c537b3ac707eb5530f66a640417cab15057a44179771753537e73da8cd391efe",
+      "u": "e4dc0b0db314f48d575f968670e61aff859e4d43",
+      "S": "ba0cbe7517e312efba8ab5261bc6b8843799564dcd347c51ff9a489fea8ef67a",
+      "strong": "ed547570f1032df5284c264cfc6902515564d60b",
+      "matcher": "af18c8495da07ccf6f0ccae7e242a76ce96532bf",
+      "cert": "3c7a5672a823cb36a14d18fb5c8b69c42a1f2587"
+    },
+    {
+      "user": "user_with_long_name_0123456789",
+      "pass": "p@ss:w0rd",
+      "salt": "27b1e31486f",
+      "a": "252bc06763afb3b6c2a0802f7346700ab55f46f5",
+      "b": "3a5fd0ea5ac115cc0ec34e63db15f090c85a5ca",
+      "x": "e19cd8d328570d3e7b019fdd004a2a9e5ae3b3dd",
+      "v": "8c021d6549d1ec4518d8487e8d81ec8c9d5276c96c93f993f64e7a01f7ee2891",
+      "A": "2d2ab0185199c5115feff0f2c8aa6b3cad882e07e29acbbc330debc83821446a",
+      "B": "ebeb669ffc2bbc4f558ce533d8d7d1a4effbf37065c0d8ddfdf437d51d6724f0",
+      "u": "09d9652083a9dce66e2f672a04c7747668546d33",
+      "S": "f2a66ccfa72ee1ac81182775afdadc626cc6632b3740c554eb3051a7678ecaa1",
+      "strong": "7a0022cb2b6d77449de2d43953c6ba4f7f52e3c1",
+      "matcher": "51d3443af0f5d5ddf0501c60af4b74928b45a5f6",
+      "cert": "70ec335a94edf487493d766895d891cd53c6ae96"
+    },
+    {
+      "user": "playtest",
+      "pass": "password1",
+      "salt": "31141215a26f",
+      "a": "21440dba05ffe31f6c6bf299dd8da0ff0a5fff52",
+      "b": "a6ca17b3772d8cc88f1e0e19031efbdcae66b5d2",
+      "x": "792b47b748977c1a9e16a96d7ab287ff44848398",
+      "v": "d2f531ee1f6b788477de23d9e972bbe468e075d59d0ce7fbc83c841321dee5d7",
+      "A": "10d802e7fea23c97dc53d6e0769aa81c0fdd9cae6fbf636f9f130874efddbdd13",
+      "B": "1149b78e49b531a1157cb32bd88e3a50d6affd979acd64db321afff79bf2ed58",
+      "u": "414d1f9cb8d249a9b88d2b7d4a71bd62244fce0d",
+      "S": "169d34f95cd4d77c38c1bc91b99c3a747a32d4e2165ed4d81ede7a127a8d3df0",
+      "strong": "16e85f95112aa02237ce9095fe21c97834527cb1",
+      "matcher": "02e7ddfd7a163dce9a24af335a25955efb246735",
+      "cert": "2409ca747a5e5b6b3b0c3b404618688cd543232f"
+    },
+    {
+      "user": "テスト",
+      "pass": "パス",
+      "salt": "0c2c86232da0b",
+      "a": "0e8c4304837e44c4e8d02820617bcbf7306458f7",
+      "b": "f2572963e23536237aa766222a33c4d2606684f",
+      "x": "f2062e8d8c02c4ed86d1a043f5b89304a1c130b2",
+      "v": "b1325a9778e11e9607fb4d9918a6c0fb193d47fc36b598e5f27c465d88b8b2b9",
+      "A": "d8bd2414bb68f3c08a1af628e978339d468c4a8ae34b8ebec2c92dd33686a6a6",
+      "B": "ab4e20ed8a94704fa93799b846e980bcc2739c06a0d28da4727e2cfad88e906c",
+      "u": "552016291b13aa646e4ba5961b5f055f1a989fc7",
+      "S": "bb6583485294dc76155fe3ef071a6a647889de6c880ddc68fa14ce507d90eeed",
+      "strong": "cfb51bcfb2d2ca241228dcd159f630de298e3f75",
+      "matcher": "b69a73aa4b8bbd2e67b0d4faef419bd50811f98d",
+      "cert": "d0edb691d6c883c6858fef427702c07a7de54979"
+    },
+    {
+      "user": "a",
+      "pass": "b",
+      "salt": "4e9da61d3fbad0",
+      "a": "b591abbba2f4de490ee0c8b9b34690f986a07db7",
+      "b": "07a5d2c54ca81141164e3d9d9f0bd01ef61fa192",
+      "x": "a8fe914c7ab3ddaa9c3dd9b3ed002e4a7159d8d2",
+      "v": "6a317cec2d80bfc47aff00429d0073806f67ddd30ebaa60dad0153bdfcb3b432",
+      "A": "701adb4211fb655ced641750e01e087d4bf38ffe938f5876c4a93c70b0de172a",
+      "B": "8b4d087641d37d0fd7ba7c91a9ef2159a2c9cdeee6e3a87c8b21b478ee22bfd7",
+      "u": "79263b85ad792be12535547523116962fde54356",
+      "S": "7f81e03e692bf366581b28cab7c9ec702c584b5afaa352d1b7379d4046a32222",
+      "strong": "f05245c6d92f54f6aae33c4174ff5a5c96041b77",
+      "matcher": "d370866005337ecda4aeb499abc223727baf1345",
+      "cert": "9e8ae430a296956dafa8a150a66f0447fc5b6c5e"
+    },
+    {
+      "user": "user_with_long_name_0123456789",
+      "pass": "p@ss:w0rd",
+      "salt": "9c6de10b9a954cc",
+      "a": "6f11328affdaa6105a09a80d49b296b42bede60f",
+      "b": "0af3c855d8d73e72da7af92e35b59d16716066b",
+      "x": "b23f16f6d720e0d0663a591d4217a77d5a6b0b7d",
+      "v": "1a62ff3a004634a1c979199f856a972e299f6373662495d342025eb11a2425a8",
+      "A": "d145b693fcec104498d1ef83669b25cc5828b1624f6369dadc1b3ca41af1164b",
+      "B": "1790f790103bbb3b47fa6eabfe4c3057fc07bc7ebe1b9c7df1856872a3a288f4",
+      "u": "dc0e73ca6f6dae41fc5342a315baf8b014517acb",
+      "S": "64f6fcbf745ec66ad6bbddc28dbe61c551bcc2d0c5adeeb721bfbaf7dfcbfb80",
+      "strong": "be4beb28ff4f8b1491ee863b4b77ade53a8bd995",
+      "matcher": "963a0806c8c585a628b852a85b48f5af7d566440",
+      "cert": "e610e682a0b49ecfcf5fcbe01a9babfbeff1d8f0"
+    },
+    {
+      "user": "playtest",
+      "pass": "password1",
+      "salt": "d3ddf00323fe6236",
+      "a": "b6485633f4901443360d61967ca307d7257f7dd9",
+      "b": "bacd36d82914be00c27fe0401da330db7174167f",
+      "x": "a0c347398bc72a7edd6d171a108d51d345d347d0",
+      "v": "66937d644b38b238b9d398a9de17917d25a60478735be73fcacf1e2cb82f5e32",
+      "A": "b0a6afdd412fabe3579ca610ce3f0cc7ac92404f100632110fb4b6798b78f0ab",
+      "B": "8bd06fa02d95bc358150b77874bd049723e29408e523484b71549863044ffe0c",
+      "u": "7179e55893e6f4b5ab787dda2572cf8fc2752bfd",
+      "S": "64ac1075d25b88f637923bc6810603d7b51513ad1420e58e60b0dc3e17372b11",
+      "strong": "1072aab18c848d0f26b412c17776ac83c71138e4",
+      "matcher": "157f4f58ccb17c77681b6ef171231d5eff245a30",
+      "cert": "484697772c843671b10e01d0c17aa23a3d604b09"
+    },
+    {
+      "user": "テスト",
+      "pass": "パス",
+      "salt": "d171c7735bc2c58fc",
+      "a": "bb65d5af60f06ca654295bbce73e2d43310f732e",
+      "b": "3a9ced8c934fdf36f9c4061b641950eade1e5d2",
+      "x": "cb206ff75086784e3e2253fceb17a0e20afc4c2d",
+      "v": "ee5ee0e3f47f56acf8d7bcbe988d5850eb9f8fc52abafe7bf9bf03b433949f75",
+      "A": "e872347f6c25e213992a3052fff81edf26cfd4cad603cfa5482cb6be87b9fb39",
+      "B": "ff4e6a3173e8a56b769da40bd65be638f6c39d0e099cee50cc5aafb8c6bc7654",
+      "u": "c9bf7ce92cec8b5684b16253b55f6c3c4a4bf5cb",
+      "S": "10f1a4f59159322aee9d271f482efb8d8f71bafa462dfad19eb6dc22cc31b8346",
+      "strong": "52618c8a3cbbf9275fa91da3c88a30c3c26f8a4a",
+      "matcher": "11f72746c938b91466aa09ff231f443c35339440",
+      "cert": "c5a8c18dccf2644f0e1b56bf8c67d6d2ee2ab0f9"
+    },
+    {
+      "user": "a",
+      "pass": "b",
+      "salt": "ac19b20e37ecadb484",
+      "a": "b7a06bf6b2ef9a37f9bdc17f2b18b522f0a08afc",
+      "b": "1e7cf1c1e77503bd192ece23d39c7c162b3ddc89",
+      "x": "56b32930e6d9063995d5c2a4b4330ae7e9379592",
+      "v": "6402e32a6958d677e439b2ecfb4c960ea850750dca5e84c12dfe7eefb9fd109e",
+      "A": "be2f6bbe8f83b60ae2d7243ecfc91c9a5934c7d20535155aa4679c62d82c922d",
+      "B": "5af57969c84469b495a36b06b80089935259ae757841d67f59dd8a198e35caa",
+      "u": "f2361ed28f65f2449fd10173509b901e3925d079",
+      "S": "9e7eef374a178b49f2a5261413a497bade394fc3e72aacc52f19b46b131949d1",
+      "strong": "97b98a2d1dee417f139cf4fbe8474d3eae3460a8",
+      "matcher": "34c5bc1e579eab175d4dc6a7b39dbe606eb07ee1",
+      "cert": "1b0f03abae7c083a0f2d865f1e486cd32b6b4e60"
+    },
+    {
+      "user": "user_with_long_name_0123456789",
+      "pass": "p@ss:w0rd",
+      "salt": "f94f9ad203bd7aed748",
+      "a": "8093d995f066734046dbf5f2224400418733d521",
+      "b": "18e0521aed5762b30e5fa1f65cd1fefd85a41de",
+      "x": "4027e2e0ec2acaa9d81b20fcaba78dac06fac495",
+      "v": "372c6bf9ae4da6fdfbcc498ff2560e9b91afa356b0ae6319e5d0fc6b107d973d",
+      "A": "c9cf4b6de1f3d0bd4faffed8a34b0ef8c787be7fc71ea456e6b92f888f2feebd",
+      "B": "fec03d9226b85b01ef10546bb9b50ec065a1cd39c4eda74bbfcc99d6eaa85d87",
+      "u": "360559b6e699c3527fa17618d256e5273474bb00",
+      "S": "10fd7657267b810fd489f21a08a088e61a7f15b0be9ea706ee9ada2d4d2feb330",
+      "strong": "4bf06a1efa227c6fe9e027022e84d668853f6f3b",
+      "matcher": "352d07008896584d8cd58f660055978eaa2c046d",
+      "cert": "ed076a15e6641e47e22c9402ede58b8ba2c08ea3"
+    }
+  ],
+  "hex2array": [
+    [
+      "",
+      [
+
+      ]
+    ],
+    [
+      "a",
+      [
+        10
+      ]
+    ],
+    [
+      "abc",
+      [
+        171,
+        12
+      ]
+    ],
+    [
+      "0x",
+      [
+        0
+      ]
+    ],
+    [
+      "zz",
+      [
+        0
+      ]
+    ],
+    [
+      "g1",
+      [
+        0
+      ]
+    ],
+    [
+      "-1",
+      [
+        -1
+      ]
+    ],
+    [
+      "_a",
+      [
+        0
+      ]
+    ],
+    [
+      "a_",
+      [
+        10
+      ]
+    ],
+    [
+      "ffff0",
+      [
+        255,
+        255,
+        0
+      ]
+    ],
+    [
+      "A9",
+      [
+        169
+      ]
+    ]
+  ]
+}

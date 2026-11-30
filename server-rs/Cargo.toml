@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["crates/unlight-protocol", "crates/unlight-srp"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+version = "0.1.0"
+
+[workspace.dependencies]
+unlight-protocol = { path = "crates/unlight-protocol" }
+unlight-srp = { path = "crates/unlight-srp" }

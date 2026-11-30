@@ -1,0 +1,17 @@
+[package]
+name = "unlight-protocol"
+description = "Wire format of the original Unlight servers, generated from the Ruby command tables"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+flate2 = "1"
+
+[build-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+serde_json = "1"
+hex = "0.4"
