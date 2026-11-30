@@ -371,7 +371,7 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
 }
 
 export function mountQuestBattleBonus(parent, {
-  assets, reward, runAction, loadCards, readNextGrowth, subscribeNextGrowth, signal, onSound, onClaim, onAlert,
+  assets, reward, runAction, loadCards, readNextGrowth, subscribeNextGrowth, signal, onSound, onClaim, onAlert, allowRewardItems = true,
 }) {
   const frame = assets?.bonus ?? {};
   const board = append(parent, 'section');
@@ -396,8 +396,8 @@ export function mountQuestBattleBonus(parent, {
   const controls = append(board, 'div');
   controls.className = 'quest-battle-bonus-controls';
   const buttons = Object.fromEntries(Object.keys(names).map(key => [key, createButton(controls, key, frame.controls?.[key], act, signal)]));
-  const itemPanel = mountRewardItems(board, frame.itemPanel, { launcher: buttons.item,
-    onUse: item => void submit('item-use', item.inventoryId), onSound, signal });
+  const itemPanel = allowRewardItems ? mountRewardItems(board, frame.itemPanel, { launcher: buttons.item,
+    onUse: item => void submit('item-use', item.inventoryId), onSound, signal }) : null;
   const failedControls = itemPanel && frame.controls?.item ? ['item', 'exit'] : ['exit'];
   const dice = append(board, 'canvas', 'dice');
   dice.hidden = true;

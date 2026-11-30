@@ -180,15 +180,15 @@ function displayProfile(layer, idPrefix, playerId, avatar) {
     typeof firstDeck?.name === 'string' && firstDeck.name.trim() ? firstDeck.name : '';
 }
 
-async function loadExperienceTable(signal) {
+export async function loadExperienceTable(signal) {
   try {
     const response = await fetch('/source-login/avatar-levels.json', {
       redirect: 'error',
       signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
     });
     if (!response.ok) return null;
-    const { levelMax, thresholds } = await response.json();
-    return Number.isSafeInteger(levelMax) && levelMax > 0 ? { levelMax, thresholds } : null;
+    const { levelMax, thresholds, apBonusLevels } = await response.json();
+    return Number.isSafeInteger(levelMax) && levelMax > 0 ? { levelMax, thresholds, apBonusLevels } : null;
   } catch {
     // The current experience value is available even without the original table.
     return null;

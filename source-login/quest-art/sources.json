@@ -13930,6 +13930,566 @@
       "width": 56,
       "height": 31,
       "sha256": "397362860b5b1975bcbb9a5157aad81aade147e49058b392012bb2c4c5609068"
+    },
+    "quest-battle-bonus-knockout-1.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 1,
+          "box": [
+            24,
+            17,
+            15,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 114,
+      "height": 32,
+      "sha256": "2a6e54db6606f8533d8f3a28e225dfc819cf3a4b501f66fbcd141b8a944ecd8a"
+    },
+    "quest-battle-bonus-knockout-2.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 2,
+          "box": [
+            24,
+            17,
+            31,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 114,
+      "height": 32,
+      "sha256": "43fa844c93add380135797d6c1afca38f71819249ebbc386692d3f512a464175"
+    },
+    "quest-battle-bonus-knockout.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 3,
+          "box": [
+            24,
+            17,
+            47,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 114,
+      "height": 32,
+      "sha256": "bd73743b986bbbfe29c417025330859273f008ec80e92a59e0e039f49a36db0f"
+    },
+    "quest-battle-bonus-knockout-4.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 4,
+          "box": [
+            24,
+            17,
+            63,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 114,
+      "height": 32,
+      "sha256": "dd898ffd922e3e810fe897289048cdd25bd020ec6f2c605cbb2a1ee00300ae72"
+    },
+    "quest-battle-bonus-knockout-5.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 5,
+          "box": [
+            24,
+            17,
+            79,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 114,
+      "height": 32,
+      "sha256": "eab79c5f205eb2aabd93825e01ea07013ecda740b645dc362f31951d30ded6f4"
+    },
+    "quest-battle-bonus-knockout-6.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 6,
+          "box": [
+            24,
+            17,
+            95,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 120,
+      "height": 32,
+      "sha256": "650f45104753c3fee9849310e138a4d08f599b03ee2e71e6b339084595d1329a"
+    },
+    "quest-battle-bonus-knockout-7.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 7,
+          "box": [
+            24,
+            17,
+            111,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 136,
+      "height": 32,
+      "sha256": "b820bab609f001ada10cf4ff10744e70c48a00c4433b07754c5bea1b64985749"
+    },
+    "quest-battle-bonus-knockout-8.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 8,
+          "box": [
+            24,
+            17,
+            127,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 152,
+      "height": 32,
+      "sha256": "40db5aa90cf4b0e45a6da89ab50202a1abdba6ef1b1477bf52b71c86bea738b1"
+    },
+    "quest-battle-bonus-knockout-9.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 9,
+          "box": [
+            24,
+            17,
+            143,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 168,
+      "height": 32,
+      "sha256": "d2843a8c6c6b5b3c888c12f471f56fba190a7a8f9dc40977c09685c3409b5e45"
+    },
+    "quest-battle-bonus-knockout-10.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        1,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        1,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_cri",
+          "spriteId": 3,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            114,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 10,
+          "box": [
+            24,
+            17,
+            159,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 184,
+      "height": 32,
+      "sha256": "048a3142206dbfc1b4a9fdcaedcddfdee08d2b870a1b1614a2f7ea1a8d14b5eb"
     }
   },
   "searchThumbnails": {
@@ -21751,6 +22311,120 @@
           "y": 0.0,
           "width": 56,
           "height": 31
+        },
+        "knockout": {
+          "file": "quest-battle-bonus-knockout.png",
+          "x": -1.0,
+          "y": 0.0,
+          "width": 114,
+          "height": 32
+        },
+        "knockoutFrames": {
+          "1": {
+            "file": "quest-battle-bonus-knockout-1.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 114,
+            "height": 32
+          },
+          "2": {
+            "file": "quest-battle-bonus-knockout-2.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 114,
+            "height": 32
+          },
+          "3": {
+            "file": "quest-battle-bonus-knockout.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 114,
+            "height": 32
+          },
+          "4": {
+            "file": "quest-battle-bonus-knockout-4.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 114,
+            "height": 32
+          },
+          "5": {
+            "file": "quest-battle-bonus-knockout-5.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 114,
+            "height": 32
+          },
+          "6": {
+            "file": "quest-battle-bonus-knockout-6.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 120,
+            "height": 32
+          },
+          "7": {
+            "file": "quest-battle-bonus-knockout-7.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 136,
+            "height": 32
+          },
+          "8": {
+            "file": "quest-battle-bonus-knockout-8.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 152,
+            "height": 32
+          },
+          "9": {
+            "file": "quest-battle-bonus-knockout-9.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 168,
+            "height": 32
+          },
+          "10": {
+            "file": "quest-battle-bonus-knockout-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 32
+          },
+          "11": {
+            "file": "quest-battle-bonus-knockout-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 32
+          },
+          "12": {
+            "file": "quest-battle-bonus-knockout-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 32
+          },
+          "13": {
+            "file": "quest-battle-bonus-knockout-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 32
+          },
+          "14": {
+            "file": "quest-battle-bonus-knockout-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 32
+          },
+          "15": {
+            "file": "quest-battle-bonus-knockout-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 32
+          }
         }
       },
       "characterChange": {

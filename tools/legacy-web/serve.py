@@ -214,7 +214,11 @@ def source_avatar_levels():
     thresholds = [int(value) for value in values.split(",") if value.strip()]
     if level_max < 1 or len(thresholds) < level_max or thresholds[0] != 0:
         raise ValueError("Invalid avatar level progression in Const.as")
-    return {"levelMax": level_max, "thresholds": thresholds[:level_max]}
+    descriptions = source.split("const LEVEL_UP_STR:Array", 1)[1].split("[", 1)[1].split("];", 1)[0]
+    descriptions = " ".join(line.partition("//")[0] for line in descriptions.splitlines())
+    messages = re.findall(r"\[([^\]]*)\]", descriptions)
+    ap_bonus_levels = [level for level, message in enumerate(messages) if message.strip() == "_TRANS_AP1UP"]
+    return {"levelMax": level_max, "thresholds": thresholds[:level_max], "apBonusLevels": ap_bonus_levels}
 
 
 def native_quest_catalog():
@@ -990,7 +994,7 @@ def create_app(
         for filename in (
             "client.js", "style.css", "transport.js", "session.js",
             "wire.js", "srp.js", "login.js", "panel.js", "panel-webgl.js", "data-bootstrap.js", "quest-data.js", "achievement-data.js",
-            "friend-data.js", "library-data.js", "match-data.js", "match-duel-data.js", "match-duel-play.js",
+            "friend-data.js", "library-data.js", "match-data.js", "match-duel-data.js", "match-duel-play.js", "match-duel-reward.js",
             "replay.js", "replay-model.js", "replay.css", "news.js",
         ):
             app.router.add_get(f"/{filename}", serve_file(NATIVE_ROOT / filename))

@@ -384,6 +384,32 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     (focus ?? back).focus({ preventScroll: true });
   }
 
+  function watchDuel(opened, connectionSignal, channelButton) {
+    void opened.gameOpening?.then(opening => {
+      if (!opening || receipt !== opened || connectionSignal.aborted || !onMatchDuel) return;
+      handedOff = true;
+      // MatchWaitingView removes the panel before MatchView fades the room into Game.
+      setPhase('handoff');
+      return onMatchDuel(opening, connectionSignal, async () => {
+        const result = await session.returnFromMatchDuel({ signal: connectionSignal });
+        if (receipt !== opened || connectionSignal.aborted) return false;
+        hosting = undefined;
+        delete view.dataset.hostRoomId;
+        handedOff = false;
+        roomTitle.textContent = result.channel.name;
+        setRoomSelection(undefined);
+        setPhase('rooms');
+        updateRoomList(result.rooms);
+        watchDuel(opened, connectionSignal, channelButton);
+        return true;
+      });
+    }).catch(() => {
+      if (receipt !== opened || connectionSignal.aborted) return;
+      handedOff = false;
+      void leave({ focus: channelButton, message: '無法開啟對戰。' });
+    });
+  }
+
   async function enter(channel, button) {
     if (lifetime.aborted || drawerOpen() || !['channels', 'error'].includes(view.dataset.phase)) return;
     const request = new AbortController();
@@ -405,7 +431,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       chatMessage.scrollTop = chatMessage.scrollHeight;
       updateRoomList(opened.readRooms?.() ?? opened.rooms);
       opened.subscribeRooms?.(rows => {
-        if (receipt !== opened || connectionSignal.aborted || ['creating', 'cancelling'].includes(view.dataset.phase)) return;
+        if (receipt !== opened || connectionSignal.aborted || handedOff || ['creating', 'cancelling'].includes(view.dataset.phase)) return;
         if (hosting && !rows.some(room => room.id === hosting.id)) finishHosting(opened);
         else updateRoomList(rows, { playSelectedUpdate: true });
       }, { signal: connectionSignal });
@@ -418,17 +444,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
           void leave({ focus: button, message: '頻道連線已中斷。' });
         }
       });
-      void opened.gameOpening?.then(opening => {
-        if (!opening || receipt !== opened || connectionSignal.aborted || !onMatchDuel) return;
-        handedOff = true;
-        // MatchWaitingView removes the panel before MatchView fades the room into Game.
-        setPhase('handoff');
-        return onMatchDuel(opening, lifetime);
-      }).catch(() => {
-        if (receipt !== opened || connectionSignal.aborted) return;
-        handedOff = false;
-        void leave({ focus: button, message: '無法開啟對戰。' });
-      });
+      watchDuel(opened, connectionSignal, button);
     } catch {
       if (!connectionSignal.aborted) void leave({ focus: button, message: '無法進入頻道。' });
     }

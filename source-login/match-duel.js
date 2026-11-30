@@ -1,5 +1,6 @@
 import { renderLobbyAvatar } from './lobby-avatar.js';
 import { mountMatchBattleOpening, prepareQuestBattleStage } from './quest-battle-entry.js';
+import { loadExperienceTable } from './avatar-layer.js';
 
 async function readOpeningData(path, signal) {
   const response = await fetch(path, { redirect: 'error', signal });
@@ -7,17 +8,33 @@ async function readOpeningData(path, signal) {
   return response.json();
 }
 
-export async function prepareMatchOpening({ room, role, opening, play }, { document, session, sourceAvatar, signal }) {
+export async function prepareMatchOpening(duel, { document, session, sourceAvatar, signal, onBattleFinish, onBattleSound, returnFromBattle }) {
+  const { room, role, opening, play, avatarBefore } = duel;
   const { stage, playerCardIds, opponentCardIds, deckSize, distance, multi, opponentName } = opening;
   const ids = [...new Set([...playerCardIds, ...opponentCardIds].filter(id => id > 0))];
   const opponentAvatarId = room.players[role === 'host' ? 1 : 0].id;
   const opponentAvatar = document.createElement('canvas');
-  const query = new URLSearchParams({ ids: ids.join(',') });
   const readSignal = AbortSignal.any([signal, AbortSignal.timeout(9000)]);
-  const [{ battle }, match, { cards }] = await Promise.all([
+  const experienceTable = avatarBefore && loadExperienceTable(signal);
+  async function readRewardLevel({ totalExp }) {
+    const table = await experienceTable;
+    if (!table || avatarBefore.level >= table.levelMax || !Number.isSafeInteger(totalExp) || totalExp < 0) return null;
+    const nextExp = table.thresholds?.[avatarBefore.level];
+    const exp = avatarBefore.exp + totalExp;
+    if (!Number.isSafeInteger(nextExp) || nextExp <= 0 || !Number.isSafeInteger(exp) || exp < nextExp) return null;
+    // ResultAvatarLevelUpImage displays the first crossed level when an award crosses several thresholds.
+    const level = avatarBefore.level + 1;
+    return { level, apAdded: table.apBonusLevels?.includes(level) ?? level === 2 };
+  }
+  async function loadCards(ids, { signal: cardSignal = signal } = {}) {
+    const query = new URLSearchParams({ ids: ids.join(',') });
+    const { cards } = await readOpeningData(`/api/deck-character-catalog?${query}`, cardSignal);
+    return new Map(cards.filter(card => ids.includes(card.id)).map(card => [card.id, card]));
+  }
+  const [{ battle }, match, definitions] = await Promise.all([
     readOpeningData('/source-login/quest-art/sources.json', readSignal),
     readOpeningData('/source-login/match-art/index.json', readSignal),
-    readOpeningData(`/api/deck-character-catalog?${query}`, readSignal),
+    loadCards(ids, { signal: readSignal }),
     session.readMatchRoomAvatar(opponentAvatarId, { signal: readSignal }).then(profile =>
       renderLobbyAvatar(opponentAvatar, profile.equippedPartIds, { signal: readSignal, fadeOnly: true })),
   ]);
@@ -25,7 +42,6 @@ export async function prepareMatchOpening({ room, role, opening, play }, { docum
   if (!layers?.length || !match.gameOpening?.down?.frames?.length || !await prepareQuestBattleStage(layers)) {
     throw new Error('Original Match opening art is unavailable.');
   }
-  const definitions = new Map(cards.filter(card => ids.includes(card.id)).map(card => [card.id, card]));
   if (definitions.size !== ids.length) throw new Error('Match opening card data is incomplete.');
   signal.throwIfAborted();
   const assets = { ...battle, opening: { ...battle.opening, down: match.gameOpening.down } };
@@ -36,5 +52,6 @@ export async function prepareMatchOpening({ room, role, opening, play }, { docum
   };
   return view => mountMatchBattleOpening(view, {
     assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay: play,
+    loadCards, onBattleFinish, onBattleSound, returnFromBattle, readMatchReward: () => duel.reward, readRewardLevel,
   });
 }

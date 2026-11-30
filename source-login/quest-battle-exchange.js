@@ -58,7 +58,7 @@ export function createQuestBattleExchange(battle, {
   const phaseCloses = new Set();
   let tableCloseTask;
   let rolled = false;
-  let bonusQueued = false;
+  const queuedBonuses = new Set();
   let lastFeatSequence = 0;
   let healthEventCount = 0;
   let earlyHp = [];
@@ -397,9 +397,12 @@ export function createQuestBattleExchange(battle, {
       }
       earlyHp = [];
     }
-    if (playBonus && exchange.bonus && !bonusQueued) {
-      bonusQueued = true;
-      steps.push({ order: exchange.bonus.presentationOrder, play: () => playBonus(exchange.bonus) });
+    if (playBonus) {
+      for (const bonus of [exchange.bonus, exchange.knockoutBonus]) {
+        if (!bonus || queuedBonuses.has(bonus.type)) continue;
+        queuedBonuses.add(bonus.type);
+        steps.push({ order: bonus.presentationOrder, play: () => playBonus(bonus) });
+      }
     }
     // QuestView drains each source command's visual sequence before shifting the next command.
     const order = step => step.order ?? Number.MAX_SAFE_INTEGER;

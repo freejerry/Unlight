@@ -64,14 +64,24 @@
 
 新版以相同起手牌驗證槍點亮光、技能提示，以及 #9 翻至移動面、翻回、撤下與重放，攻擊值依序為 5、0、11、0、11、0、11。對手在攻擊揭牌前只看到牌背，揭牌後才看見攻擊 11。技能獎勵只由使用者看見，雙端各播放一次 `ulse13.mp3`，用原圖播放使用者視角與鏡射視角。切入期間保持攻防標示、凍結的計時條與角色小圖，收牌後才清除，接續原服的 11 顆攻擊骰與 10 顆防禦骰。切入本身使用原版 24 fps，全舞台暫時降幀及戰鬥訊息待驗收。 [新版雙端實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [技能切入並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-precision-shot-comparisons/05-own-cutin.png)
 
+### 真人 1vs1 致死、領獎與返場
+
+繁中 Flash 使用兩個普通帳號在誘惑森林實跑。測例固定起手洗牌、首組普通骰和勝方首次猜高低用的亂數來源。訪客用 #30 移到近距離後打出 #26 的劍 4，房主空防。兩端收到同樣的 8 顆攻擊骰及 5 顆防禦骰，七點命中使房主從 7 HP 降到 0。勝方獨收首傷與一擊擊倒獎勵，各端再收到自己的 `SC11` 並送出一次 Match `CS13`。 [原版勝敗畫面與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-terminal/README.md)
+
+原版敗方直接領第一個候選，勝方按 Next 後選 High，雙骰合計同為 6 時成功，之後領到一份道具 #11，原服保存實體庫存。勝方在領獎後另確認原版升級畫面。兩端沿同一 Game 連線完成領取，各自用 Lobby `CS17` 與 Match `CS4` 刷新資料，再回同一頻道。兩端各扣一次免費場次，勝方由等級 1 升至 3，AP 與上限變為 6。 [原版高低骰](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-terminal/25-original-guest-terminal-guess-won.png) · [原版同頻道返場](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-terminal/28-original-guest-terminal-channel-return.png)
+
+新版以相同起手與骰池完成雙端結算。動畫依序擲骰、扣到 0 HP、播放勝方首傷與三蝶一擊擊倒提示，再淡出名牌及其他 HUD，顯示勝敗。測試暫緩房主的真 `SC11`，房間先從 Match 消失，放行後房主仍只送一次完賽。兩端各自接收獎勵，敗方直接領取，勝方猜高成功後領取，兩份道具均核對實體入庫。暫緩敗方 `SC96` 時，返回仍鎖定。勝方確認領獎後，升級演出顯示「等級提升為2」與「增加1點AP」，比對存檔的最後等級為 3。 [新版雙端實測](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) · [勝敗對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-terminal-comparisons/02-winner-result.jpg) · [升級對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-terminal-comparisons/06-winner-level.jpg)
+
+兩端沿用原有連線回到同一頻道並恢復頻道 BGM，實測戰績、等級、Gem、EXP、AP 及免費場次與存檔一致。房主可在原 Match 連線再建房及取消，訪客即時收到通知。原版返場時有短暫的 `Now Loading` 視窗，出現及消失時機仍待對齊。測例的 Gem 金額與獎勵候選由 Ruby 決定，並排取自各自運行的結果。 [返場畫面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-terminal-comparisons/07-winner-return.jpg) · [新版封包、畫面時序及存檔](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/proof.json)
+
 ## 目前整合版
 
 | 項目 | 整合版基準可證明的行為 |
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
-| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進，以及艾伯李斯特 Lv1 的精密射擊。次回合完整移動結算、後續攻防、其他技能及事件牌、戰鬥訊息、完整賽果、3vs3、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) |
-| AP／免費對戰次數 | 大廳能顯示已登入角色的 AP、免費對戰次數。多人進場扣除、結算及更新後的重新讀取尚未驗證。 |
+| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領取獎品及猜高成功、升級和同頻道返場。次回合完整移動結算、其他技能及事件牌、戰鬥訊息、猜錯畫面及重骰道具、和局、3vs3、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [普通終局實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) |
+| AP／免費對戰次數 | 普通 1vs1 完賽後驗到兩端免費場次 3→2。敗方 AP 維持 5/5，勝方因升級取得 6/6，返場顯示與 Ruby 存檔一致。免費場次用完後的 AP 扣除待驗收。 [雙端實測](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
 
 [Lobby DOM](../../../source-login/lobby.js#L44) · [Ruby 開發啟動器](../../../tools/legacy-server/run.py#L26) · [WebSocket 閘道](../../../tools/legacy-web/serve.py#L18) · [任務戰鬥截圖](../desktop/08-quest-battle.jpg)

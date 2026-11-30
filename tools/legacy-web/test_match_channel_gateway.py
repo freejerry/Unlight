@@ -88,8 +88,9 @@ class MatchChannelGatewayTest(unittest.IsolatedAsyncioTestCase):
                     if enabled:
                         self.assertEqual(await response.json(), {"serverOffset": 8920})
                         self.assertEqual(response.headers["Cache-Control"], "no-store")
-                async with client.get("/match-data.js") as response:
-                    self.assertEqual(response.status, 200)
+                for path in ("/match-data.js", "/match-duel-reward.js"):
+                    async with client.get(path) as response:
+                        self.assertEqual(response.status, 200)
                 for port in (12010, 12016, 12080):
                     async with client.get(f"/socket/{port}", headers={"Origin": ORIGIN}) as response:
                         self.assertEqual(response.status, 400 if enabled else 404)

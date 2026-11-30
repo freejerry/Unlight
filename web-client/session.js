@@ -11,6 +11,7 @@ import {
 } from './match-data.js';
 import { observeMatchDuelOpening } from './match-duel-data.js';
 import { observeMatchDuelPlay } from './match-duel-play.js';
+import { observeMatchDuelReward } from './match-duel-reward.js';
 import {
   AVATAR_COMMAND, LOBBY_AVATAR_COMMAND, REGISTRATION_COMMAND, VERSION_COMMAND, readDataProfile, readLobbyAvatar, readVersions,
 } from './data-bootstrap.js';
@@ -91,6 +92,7 @@ const MATCH_ROOM_DELETED_REPLY = 9;
 const MATCH_DELETE_ROOM_REQUEST = 10;
 const MATCH_ROOM_ERROR_REPLY = 10;
 const MATCH_DUEL_STARTED_REPLY = 11;
+const MATCH_DUEL_FINISHED_REQUEST = 13;
 const MATCH_ROOM_FRIENDS_REQUEST = 15;
 const MATCH_ROOM_FRIENDS_REPLY = 21;
 const MATCH_GAME_OPPONENT_LOGOUT = 55;
@@ -138,10 +140,12 @@ const LOBBY_ENERGY_REPLY = 17;
 const LOBBY_ENERGY_MAX_REPLY = 18;
 const LOBBY_FRIEND_MAX_REPLY = 19;
 const LOBBY_PART_MAX_REPLY = 20;
+const LOBBY_EXP_REPLY = 21;
 const LOBBY_LEVEL_REPLY = 22;
 const LOBBY_DECK_EXP_REPLY = 23;
 const LOBBY_DECK_LEVEL_REPLY = 24;
 const LOBBY_GEMS_REPLY = 25;
+const LOBBY_MATCH_RESULT_REPLY = 26;
 const LOBBY_ITEM_GRANTED_REPLY = 27;
 const LOBBY_ITEM_CONSUMED_REPLY = 28;
 const LOBBY_COIN_CONSUMED_REPLY = 29;
@@ -955,6 +959,19 @@ function observeLobbyAvatar(reply, publish) {
       case LOBBY_RECOVERY_INTERVAL_REPLY: {
         const energyRecoveryInterval = reply.int();
         if (energyRecoveryInterval > 0) patch = { energyRecoveryInterval };
+        break;
+      }
+      case LOBBY_EXP_REPLY: {
+        const exp = reply.int();
+        if (exp >= 0) patch = { exp };
+        break;
+      }
+      case LOBBY_MATCH_RESULT_REPLY: {
+        const point = reply.int();
+        const win = reply.int();
+        const lose = reply.int();
+        const draw = reply.int();
+        if (win >= 0 && lose >= 0 && draw >= 0) patch = { point, win, lose, draw };
         break;
       }
       case LOBBY_GEMS_REPLY: {
@@ -5404,6 +5421,19 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return { roomId: room.id, role, stage: room.stage, rule: room.rule, playerId };
   }
 
+  function createMatchDuelRound(entry) {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([entry.controller.signal, controller.signal]);
+    const round = { controller, signal };
+    round.duel = new Promise((resolve) => { round.resolveDuel = resolve; });
+    round.gameOpening = new Promise((resolve, reject) => {
+      round.resolveGameOpening = resolve;
+      round.rejectGameOpening = reject;
+    });
+    void round.gameOpening.catch(() => {});
+    return round;
+  }
+
   function rejectMatchGameOpening(entry, failure) {
     const duel = entry.matchDuel;
     if (!duel || entry.controller.signal.aborted || entry.failedGameOpening) return;
@@ -5416,11 +5446,48 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         // A closed Match peer releases its own room through the server's disconnect handler.
       }
     }
-    entry.rejectGameOpening(new SessionError(failure?.kind ?? 'match-duel-unavailable', failure?.errorCode ?? undefined));
+    entry.round.rejectGameOpening(new SessionError(failure?.kind ?? 'match-duel-unavailable', failure?.errorCode ?? undefined));
+  }
+
+  function recordMatchDuelAward(entry, round, { cards, items, slots }) {
+    if (matchEntry !== entry || entry.round !== round || round.signal.aborted || !initialData?.avatar) return;
+    const { deckCollection } = initialData;
+    if (deckCollection) {
+      const grants = cards.filter(({ inventoryId }) => !hasCharacterInventory(inventoryId));
+      if (grants.length) {
+        const binder = Object.freeze([...deckCollection.binder, ...grants]);
+        initialData.deckCollection = Object.freeze({ ...deckCollection, binder });
+        publishAvatar();
+      }
+    }
+    for (const item of items) {
+      try { rememberItemGrant(item); } catch { replaceAvatarItems(null); }
+    }
+    for (const { inventoryId, kind, cardId } of slots) {
+      rememberLobbySlotGrant({ inventoryId, cardId, slotKind: kind });
+    }
+  }
+
+  function finishMatchDuel(entry, round, outcome) {
+    if (matchEntry !== entry || entry.round !== round || round.signal.aborted || round.outcome) return;
+    round.outcome = outcome;
+    entry.receivedDuelResult = true;
+    // SC92 can follow SC11 in this Game buffer. Install its observer in the same dispatch.
+    try {
+      round.reward = observeMatchDuelReward(entry.gameSocket, outcome, {
+        signal: round.signal,
+        onAward: (award) => recordMatchDuelAward(entry, round, award),
+      });
+    } finally {
+      // The other player may already have removed the room from our Match list.
+      entry.matchSocket.send(MATCH_DUEL_FINISHED_REQUEST, []);
+      round.finishSent = true;
+    }
   }
 
   function observeMatchGame(entry, gameSocket) {
-    const signal = entry.controller.signal;
+    const round = entry.round;
+    const { signal } = round;
     const observer = observeMatchDuelOpening(gameSocket, { signal });
     observer.subscribe(opening => {
       const duel = entry.matchDuel;
@@ -5430,8 +5497,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         return;
       }
       try {
-        const play = opening.rule === 0 ? observeMatchDuelPlay(gameSocket, opening, { signal }) : null;
-        entry.resolveGameOpening(Object.freeze({ ...duel, opening, play }));
+        const { level, exp } = initialData.avatar;
+        const avatarBefore = Number.isInteger(level) && level > 0 && Number.isInteger(exp) && exp >= 0
+          ? Object.freeze({ level, exp }) : null;
+        const play = opening.rule === 0 ? observeMatchDuelPlay(gameSocket, opening, {
+          signal, onFinish: (outcome) => finishMatchDuel(entry, round, outcome),
+        }) : null;
+        round.resolveGameOpening(Object.freeze({ ...duel, opening, play, avatarBefore,
+          get reward() { return round.reward ?? null; },
+        }));
       } catch {
         rejectMatchGameOpening(entry);
       }
@@ -5442,7 +5516,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   function settleMatchDuel(entry, room, role) {
     if (entry.matchDuel || entry.closing) return;
     entry.matchDuel = Object.freeze({ room, role });
-    entry.resolveDuel(entry.matchDuel);
+    entry.round.resolveDuel(entry.matchDuel);
     if (!entry.gameObserver.confirm(matchGameBoundary(room, role))) {
       rejectMatchGameOpening(entry, entry.gameObserver.readFailure());
     }
@@ -5502,6 +5576,46 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return entry.rooms;
     } finally {
       entry.roomListUpdates = undefined;
+    }
+  }
+
+  async function returnFromMatchDuel({ signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    const entry = matchEntry;
+    const round = entry?.round;
+    if (!entry?.ready || entry.closing || !round.finishSent || round.reward?.snapshot.phase !== 'claimed') {
+      throw new SessionError('match-duel-return-unavailable');
+    }
+    if (entry.roomRequest || profileRequest || questRequest || questReturn) throw new SessionError('busy');
+    entry.roomRequest = true;
+    const wait = entry.controller.signal;
+    let dispatched = false;
+    try {
+      if (entry.heartbeat) await bounded(entry.heartbeat, signal ? AbortSignal.any([wait, signal]) : wait);
+      if (signal?.aborted) throw new SessionError('cancelled');
+      wait.throwIfAborted();
+      if (profileRequest || questRequest || questReturn) throw new SessionError('busy');
+      if (!lobby.verified || !sendLobbyRefresh()) throw new SessionError('network');
+      dispatched = true;
+      const rooms = await readMatchRoomList(entry, wait);
+      wait.throwIfAborted();
+      const avatarId = initialData?.avatar?.id;
+      if (rooms.some(({ players }) => players.some(player => player?.id === avatarId))) throw new SessionError('protocol');
+      round.controller.abort(new SessionError('cancelled'));
+      entry.matchDuel = entry.hostedRoom = entry.hostStartRoomId = undefined;
+      entry.failedGameOpening = false;
+      entry.round = createMatchDuelRound(entry);
+      entry.gameObserver = observeMatchGame(entry, entry.gameSocket);
+      dispatched = false;
+      if (signal?.aborted) throw new SessionError('cancelled');
+      return Object.freeze({ channel: entry.channel, rooms });
+    } catch (error) {
+      if (!dispatched || wait.aborted) throw error;
+      // A later SC5 on this peer cannot be attributed after an incomplete refresh.
+      await closeMatchChannel(entry, 'network');
+      throw new SessionError('match-duel-return-uncertain');
+    } finally {
+      entry.roomRequest = false;
     }
   }
 
@@ -5679,16 +5793,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     auth.assertOpen();
     const entry = { channel, controller: new AbortController(), peers: [], ready: false,
       rooms: Object.freeze([]), roomSubscriptions: new Set(), roomFriendLookups: new Map() };
+    entry.round = createMatchDuelRound(entry);
     const closed = new Promise((resolve) => { entry.resolveClosed = resolve; });
-    const duel = new Promise((resolve) => { entry.resolveDuel = resolve; });
-    const gameOpening = new Promise((resolve, reject) => {
-      entry.resolveGameOpening = resolve;
-      entry.rejectGameOpening = reject;
-    });
-    void gameOpening.catch(() => {});
     void closed.then(() => {
-      entry.resolveDuel(null);
-      entry.resolveGameOpening(null);
+      entry.round.resolveDuel(null);
+      entry.round.resolveGameOpening(null);
     });
     const cancel = () => { void closeMatchChannel(entry, 'closed'); };
     matchEntry = entry;
@@ -5703,7 +5812,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const wait = entry.controller.signal;
       const confirmations = await Promise.all(entry.peers.map(async (peer) => {
         const receipt = await confirmMatchPeer(peer, channel.id, playerId, sessionKey, wait);
-        if (peer.service === 'game') entry.gameObserver = observeMatchGame(entry, peer.socket);
+        if (peer.service === 'game') {
+          entry.gameSocket = peer.socket;
+          entry.gameObserver = observeMatchGame(entry, peer.socket);
+        }
         if (peer.service !== 'match') return [peer.service, receipt];
         entry.matchSocket = peer.socket;
         peer.socket.observe([MATCH_ROOM_UPDATE_REPLY, MATCH_ROOM_DELETED_REPLY, MATCH_DUEL_STARTED_REPLY, MATCH_ROOM_FRIENDS_REPLY],
@@ -5717,7 +5829,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       }
       entry.ready = true;
       const { match: rooms, chat } = Object.fromEntries(confirmations);
-      return Object.freeze({ channel, rooms, chat, closed, duel, gameOpening,
+      return Object.freeze({ channel, rooms, chat, closed,
+        get duel() { return entry.round.duel; },
+        get gameOpening() { return entry.round.gameOpening; },
         readRooms: () => entry.rooms,
         subscribeRooms(listener, { signal } = {}) {
           if (entry.closing || signal?.aborted || typeof listener !== 'function') return () => {};
@@ -6683,6 +6797,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (!initialData) return;
     if (event && !patch) recordLobbyEvent(event);
     recordLobbyRefresh(patch, command, marker);
+    if (command === LOBBY_EXP_REPLY || command === LOBBY_MATCH_RESULT_REPLY) {
+      if (!matchEntry?.receivedDuelResult) return;
+    } else if (command === LOBBY_LEVEL_REPLY && matchEntry?.receivedDuelResult && marker > 0) {
+      patch = { level: marker };
+    }
     if (!patch || (questScene?.energyOwned && (command === LOBBY_ENERGY_REPLY || command === LOBBY_ENERGY_MAX_REPLY))) return;
     const avatar = initialData.avatar;
     if (avatar) {
@@ -8169,6 +8288,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     createMatchRoom,
     cancelMatchRoom,
     joinMatchRoom,
+    returnFromMatchDuel,
     readMatchRoomAvatar,
     readLibraryCatalog,
     readLibraryStory,

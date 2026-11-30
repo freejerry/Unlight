@@ -334,30 +334,36 @@ function points(player, ids, mask, value) {
   return packet(52, int(Number(player), 1), string(ids), int(mask), int(value));
 }
 
-function gamePeer(t, { verifiedOpening = opening, beforeSend = () => {}, assertOpen = () => {}, now = () => 750 } = {}) {
-  let observer;
+function gamePeer(t, { verifiedOpening = opening, beforeSend = () => {}, assertOpen = () => {}, now = () => 750,
+  onFinish } = {}) {
+  const observers = new Set();
   let close;
   const lifetime = new AbortController();
   const writes = [];
   const closed = new Promise(resolve => { close = resolve; });
-  const duel = observeMatchDuelPlay({
+  const socket = {
     closed,
     assertOpen,
     observe(commands, receive) {
-      observer = { commands, receive };
-      return () => { observer = undefined; };
+      const observer = { commands, receive };
+      observers.add(observer);
+      return () => observers.delete(observer);
     },
     send(command, fields) {
       const body = Buffer.from(encodeCommand(command, fields).slice(2, -1)).toString('hex');
       writes.push(body);
       beforeSend(body);
     },
-  }, verifiedOpening, { now, signal: lifetime.signal });
+  };
+  const duel = observeMatchDuelPlay(socket, verifiedOpening, { now, onFinish, signal: lifetime.signal });
   t.after(() => lifetime.abort());
-  return { duel, writes, close, closed, receive(...bodies) {
+  return { duel, socket, writes, close, closed, receive(...bodies) {
     for (const hex of bodies) {
-      const reply = readReply(Buffer.from(hex, 'hex'));
-      if (observer?.commands.includes(reply.command)) observer.receive(reply);
+      const body = Buffer.from(hex, 'hex');
+      const command = body.readUInt16BE();
+      for (const observer of [...observers]) {
+        if (observers.has(observer) && observer.commands.includes(command)) observer.receive(readReply(body));
+      }
     }
   } };
 }
@@ -869,6 +875,122 @@ test('Game rejects malformed or unverified Precision Shot uses without publishin
     assert.equal(duel.snapshot.exchange.featBonus, null);
     assert.equal(duel.snapshot.exchange.cards, null);
     assert.equal(duel.snapshot.exchange.dice, null);
+  }
+});
+
+function finishDuel(result, { exp = 10, bonus = true } = {}) {
+  return packet(11, int(result, 1), ...[12, exp, 4, 100, 100, 12, 14].map(value => int(value)), int(Number(bonus), 1));
+}
+
+test('Game authoritative knockout finishes each peer once and retains same-buffer reward traffic', async t => {
+  // Original two-client forest duel, Evarist #1 wins with Sword4 against Grunwald #21.
+  const winner = {
+    actions: '000e0000000d342c33302c32382c32362c33320000001f05', events: '000f000000033435390000000101',
+    finish: '000b000000000c000000050000002800000064000000640000000c0000002d01',
+    offer: '005c00000006322c31312c3100000005332c312c3100000006322c31312c3100000005342c312c3100000016',
+    baseDice: '005d00000003332c33',
+    payout: { result: 0, gems: 12, exp: 5, expBonus: 40, gemsPow: 100, expPow: 100, totalGems: 12, totalExp: 45, bonus: true },
+  };
+  const loser = {
+    actions: '000e0000000d322c34342c31372c34322c32310000001f05', events: '000f000000033435370000000101',
+    finish: '000b010000000200000002000000000000006400000064000000020000000201',
+    offer: '005c00000005322c352c3100000007312c302c31323000000007302c302c31333000000005322c352c3100000002',
+    baseDice: '005d00000003352c34',
+    payout: { result: 1, gems: 2, exp: 2, expBonus: 0, gemsPow: 100, expPow: 100, totalGems: 2, totalExp: 2, bonus: true },
+  };
+  for (const playerAttacks of [true, false]) {
+    const source = playerAttacks ? winner : loser;
+    const receipts = [];
+    const rewardCommands = [];
+    const scope = { encounterKey: opening.roomId, exchangeKey: '1:1' };
+    const { duel, socket, receive, writes } = gamePeer(t, { onFinish(value) {
+      receipts.push(value);
+      assert.equal(duel.snapshot.outcome.duel, value);
+      socket.observe([92, 93], reply => rewardCommands.push(reply.command));
+      if (!playerAttacks) throw new Error('Companion reward view failed.');
+    } });
+    const started = duel.ready();
+    receive('000d01', source.actions, source.events, '0010');
+    await started;
+    if (playerAttacks) {
+      const movement = duel.addMoveCard(30);
+      assert.equal(writes.at(-1), '00090000001e0101');
+      receive('001f01010000001e');
+      await movement;
+    } else receive('001f000100000000');
+    receive('0011', moveResult(playerAttacks
+      ? { local: '30', localFace: 'true', distance: 1 }
+      : { foe: '30', foeFace: 'true', distance: 1, playerInitiative: false }), packet(21, int(Number(playerAttacks), 1)));
+    const attacks = [{ id: 26, up: true }];
+    if (playerAttacks) {
+      const action = duel.addBattleCard(26, scope);
+      assert.equal(writes.at(-1), '000d0000001a0201');
+      receive('002301000000001a');
+      await action;
+    } else receive('0023000000000000');
+    const [own, foe] = playerAttacks ? [attacks, []] : [[], attacks];
+    receive(combatCards(22, own, foe), packet(23, int(Number(!playerAttacks), 1)),
+      combatCards(24, own, foe), combatCards(25, own, foe),
+      `${playerAttacks ? '001a01' : '001a00'}0000000f352c352c352c352c342c342c322c3500000009332c312c332c312c31`);
+    assert.equal(duel.snapshot.outcome, null);
+    receive(playerAttacks ? '002b000000000700' : '002b010000000700');
+    if (playerAttacks) receive('00430101', '00430203');
+    assert.equal(duel.snapshot.outcome, null);
+    assert.deepEqual(receipts, []);
+
+    receive(source.finish, source.offer, source.baseDice, source.finish, packet(21, int(Number(!playerAttacks), 1)));
+    assert.equal(duel.snapshot.phase, 'terminal');
+    assert.equal(duel.snapshot.outcome.state, 'bonus-pending');
+    assert.equal(duel.snapshot.outcome.canReturn, false);
+    assert.deepEqual(duel.snapshot.outcome.duel, source.payout);
+    assert.deepEqual(receipts, [duel.snapshot.outcome.duel]);
+    assert.ok(Object.isFrozen(receipts[0]));
+    assert.deepEqual(rewardCommands, [92, 93]);
+    const { exchange, exchangeHistory } = duel.snapshot;
+    assert.equal(exchange.duelFinish, receipts[0]);
+    assert.deepEqual(exchangeHistory, [exchange]);
+    assert.equal(exchange.phase, 'terminal');
+    assert.equal(exchange.boundary, 'terminal');
+    assert.equal(exchange.inputAvailable, false);
+    assert.equal(exchange.damage[0].damage, 7);
+    assert.equal(exchange.damage[0].player, !playerAttacks);
+    assert.deepEqual(exchange.bonus, playerAttacks ? { type: 1, value: 1, presentationOrder: 3 } : null);
+    assert.deepEqual(exchange.knockoutBonus, playerAttacks ? { type: 2, value: 3, presentationOrder: 4 } : null);
+    assert.equal(exchange.dice.attackDice.length, 8);
+    await assert.rejects(duel.commitBattle(scope), { kind: 'match-duel-play-unavailable' });
+    await assert.rejects(duel.chooseMove(-1, { moveTurn: 1 }), { kind: 'match-duel-play-unavailable' });
+    assert.equal(writes.length, playerAttacks ? 3 : 1);
+  }
+});
+
+test('Game duel finish before a matching normal damage and valid result never transfers ownership', async t => {
+  const cases = [
+    { stage: 'opening', finish: finishDuel(0) },
+    { stage: 'dice', finish: finishDuel(0) },
+    { stage: 'wound', finish: finishDuel(1) },
+    { stage: 'wound', finish: finishDuel(2) },
+    { stage: 'wound', finish: finishDuel(0, { exp: -1 }) },
+    { stage: 'wound', finish: finishDuel(0, { bonus: false }) },
+    { stage: 'wound', finish: `${finishDuel(0)}00` },
+    { stage: 'wound', finish: finishDuel(0), bonus: '00430202' },
+  ];
+  for (const { stage, finish, bonus } of cases) {
+    const receipts = [];
+    const { duel, receive } = gamePeer(t, { onFinish: value => receipts.push(value) });
+    if (stage !== 'opening') {
+      const started = duel.ready();
+      receive(...originalDraw.host, '0011', moveResult(), '001501');
+      await started;
+      receive(combatCards(22, [], []), '001700', combatCards(24, [], []), combatCards(25, [], []),
+        packet(26, int(1, 1), string('5'), string('0')));
+      if (stage === 'wound') receive('002b000000000700');
+      if (bonus) receive(bonus);
+    }
+    receive(finish);
+    assert.equal(duel.snapshot.phase, 'uncertain');
+    assert.equal(duel.snapshot.outcome, null);
+    assert.deepEqual(duel.snapshot.exchangeHistory, []);
+    assert.deepEqual(receipts, []);
   }
 });
 

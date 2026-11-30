@@ -1,12 +1,14 @@
 import {
   QUEST_ACTION_REFILL_REPLY, QUEST_ATTACK_PHASE_START_REPLY, QUEST_ATTACK_PHASE_FINISH_REPLY,
   QUEST_BATTLE_CARD_ADD_REPLY, QUEST_BATTLE_CARD_REMOVE_REPLY, QUEST_BATTLE_CARDS_REPLY, QUEST_BATTLE_DICE_REPLY,
-  QUEST_DAMAGE_REPLY, QUEST_DEFENCE_PHASE_START_REPLY, QUEST_DEFENCE_PHASE_FINISH_REPLY, QUEST_DIRECTION_REPLY, QUEST_DUEL_BONUS_REPLY,
+  QUEST_DAMAGE_REPLY, QUEST_DEFENCE_PHASE_START_REPLY, QUEST_DEFENCE_PHASE_FINISH_REPLY, QUEST_DIRECTION_REPLY,
+  QUEST_DUEL_BONUS_REPLY, QUEST_DUEL_FINISH_REPLY,
   QUEST_EVENT_REFILL_REPLY, QUEST_HIT_POINT_REPLY, QUEST_MOVE_CARD_ADD_REPLY,
   QUEST_MOVE_CARD_REMOVE_REPLY, QUEST_MOVE_PHASE_FINISH_REPLY, QUEST_MOVE_PHASE_START_REPLY,
   QUEST_MOVE_RESULT_REPLY, QUEST_POINT_REWRITE_REPLY, QUEST_PUBLIC_MOVE_DISTANCE_REPLY, QUEST_TURN_REPLY,
   readQuestAttackPhaseReply, readQuestBattleCardReply, readQuestBattleCardsReply, readQuestBattleDiceReply, readQuestDamageReply,
-  readQuestDefencePhaseReply, readQuestDirectionReply, readQuestDuelBonusReply, readQuestHitPointReply, readQuestPointRewriteReply,
+  readQuestDefencePhaseReply, readQuestDirectionReply, readQuestDuelBonusReply, readQuestDuelFinishReply,
+  readQuestHitPointReply, readQuestPointRewriteReply,
   readQuestMoveCardReply, readQuestMovePhaseReply, readQuestMoveResultReply, readQuestPublicMoveDistanceReply,
   readQuestRefillReply, readQuestTurnReply,
 } from './quest-data.js';
@@ -22,6 +24,7 @@ const BATTLE_COMMANDS = {
   attack: { add: 13, remove: 14, commit: 18 },
   defense: { add: 15, remove: 16, commit: 19 },
 };
+const GAME_DUEL_FINISH = 11;
 const GAME_TURN = 13;
 const GAME_ACTION_REFILL = 14;
 const GAME_EVENT_REFILL = 15;
@@ -57,6 +60,7 @@ const GAME_FEAT_ON = 77;
 const GAME_FEAT_OFF = 78;
 const GAME_FEAT_USED = 80;
 const GAME_FIRST_ATTACK_BONUS = 1;
+const GAME_KNOCKOUT_BONUS = 2;
 const GAME_FEAT_BONUS = 4;
 const PRECISION_SHOT_FEAT_ID = 1;
 const EVARIST_LEVEL_ONE_CARD_ID = 1;
@@ -90,9 +94,10 @@ const FIELD_COMMANDS = {
   [GAME_HP]: QUEST_HIT_POINT_REPLY,
   [GAME_POINT_REWRITE]: QUEST_POINT_REWRITE_REPLY,
   [GAME_DUEL_BONUS]: QUEST_DUEL_BONUS_REPLY,
+  [GAME_DUEL_FINISH]: QUEST_DUEL_FINISH_REPLY,
 };
 // These out-of-slice events affect the duel, the hand, the table, or deck stock.
-const UNSUPPORTED = [4, 11, 12, 34, 44, 45, 48, 54, 55, 56, 57, 58, 59, 60, 61, 69, 71, 72];
+const UNSUPPORTED = [4, 12, 34, 44, 45, 48, 54, 55, 56, 57, 58, 59, 60, 61, 69, 71, 72];
 const COMBAT_REPLIES = [
   GAME_ATTACK_START, GAME_ATTACK_CLOSE, GAME_DEFENSE_START, GAME_DEFENSE_CLOSE, GAME_COMBAT_CARDS, GAME_COMBAT_DICE,
   GAME_COMBAT_ADD_REPLY, GAME_COMBAT_REMOVE_REPLY, GAME_ATTACK_DONE, GAME_DEFENSE_DONE, GAME_DAMAGE, GAME_HP, GAME_POINT_REWRITE,
@@ -100,7 +105,7 @@ const COMBAT_REPLIES = [
 const REPLIES = [
   ...NEXT_DRAW_REPLY, GAME_MOVE_FINISH, GAME_MOVE_RESULT, GAME_DIRECTION_REPLY, GAME_ADD_REPLY, GAME_REMOVE_REPLY,
   GAME_ROTATE_REPLY, GAME_DONE_REPLY, GAME_PUBLIC_DISTANCE, GAME_HIDDEN_DISTANCE, GAME_HEAL, GAME_POINTS,
-  ...COMBAT_REPLIES, GAME_DUEL_BONUS, GAME_FEAT_SEALED, GAME_CLEAR_CARD_LOCKS,
+  ...COMBAT_REPLIES, GAME_DUEL_BONUS, GAME_DUEL_FINISH, GAME_FEAT_SEALED, GAME_CLEAR_CARD_LOCKS,
   GAME_FEAT_ON, GAME_FEAT_OFF, GAME_FEAT_USED, ...UNSUPPORTED,
 ];
 const REPLY_TIMEOUT_MS = 7_000;
@@ -142,7 +147,7 @@ function waitForView(task, signal) {
 }
 
 // A caller must hold the same authenticated Game peer and its verified opening.
-export function observeMatchDuelPlay(socket, opening, { signal, now = () => performance.now() } = {}) {
+export function observeMatchDuelPlay(socket, opening, { signal, now = () => performance.now(), onFinish } = {}) {
   if (opening?.rule !== 0 || opening.multi !== false || !/^[0-9a-f]{11}$/.test(opening.roomId)
       || ![opening.deckSize, opening.playerEventDeckSize, opening.opponentEventDeckSize]
         .every(size => Number.isInteger(size) && size >= 0 && size <= 127)
@@ -173,6 +178,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   let opponentHandCount = 0;
   let opponentMoveCount = 0;
   let result = null;
+  let outcome = null;
   let pending;
   let phaseTimer;
   let unsubscribe;
@@ -208,7 +214,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   function readSnapshot() {
     const locked = phase === 'uncertain';
     return Object.freeze({
-      phase, turn, encounterKey, startDistance, direction, ready, result,
+      phase, turn, encounterKey, startDistance, direction, ready, result, outcome,
       hand: freezeCards(hand), moveTable: freezeCards(moveTable), moveStartedAt, moveDurationMs: MOVE_DURATION_MS,
       moveSubmitted, opponentMoveSubmitted, movePoints: locked ? null : movePoints,
       publicMoveDistance, moveHeals: Object.freeze(moveHeals.slice()), canRequestCharacterChange: false,
@@ -456,7 +462,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       submitted: false, opponentSubmitted: false, inputAvailable: true, boundary: null,
       attackStartedAt: now(), defenceStartedAt: null, durationMs: COMBAT_DURATION_MS,
       battleTable: [], opponentTableCount: 0, points: { player, opponent }, playerPointCards,
-      attackCards: null, defenceCards: null, cards: null, dice: null, bonus: null, featBonus: null,
+      attackCards: null, defenceCards: null, cards: null, dice: null, bonus: null, featBonus: null, knockoutBonus: null,
       damage: [], healthEvents: [], hitPoints: { player: null, opponent: null },
     };
     openingPoints = { player: null, opponent: null };
@@ -607,6 +613,29 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     publish();
   }
 
+  function receiveDuelFinish(fields) {
+    const duel = Object.freeze(readQuestDuelFinishReply(fields, { awards: true }));
+    const { result, bonus, ...payout } = duel;
+    if (phase !== 'moved' || pending || !exchange?.dice || !exchange.damage.some(({ damage }) => damage > 0)
+        || result !== (exchange.playerAttacks ? 0 : 1) || !bonus || Object.values(payout).some(value => value < 0)) {
+      throw new Error('Unexpected Game ordinary duel finish.');
+    }
+    exchange.duelFinish = duel;
+    exchange.phase = 'terminal';
+    exchange.boundary = 'terminal';
+    exchange.inputAvailable = false;
+    exchangeHistory.push(readExchange());
+    outcome = Object.freeze({ state: 'bonus-pending', duel, receipt: null, canReturn: false });
+    phase = 'terminal';
+    nextCombatCommand = null;
+    playFinished = true;
+    pauseObservation();
+    snapshot = readSnapshot();
+    // The owner can attach the reward observer before the next frame on this Game peer.
+    try { onFinish?.(duel); } catch { /* The combat announcement remains verified on this peer. */ }
+    publish();
+  }
+
   function receiveCombat(command, reply, fields) {
     if (command === GAME_ATTACK_START) {
       if (nextCombatCommand !== command) throw new Error('Unexpected Game attack.');
@@ -712,11 +741,22 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
             throw new Error('Unexpected Game feat bonus.');
           }
           pendingFeatBonus = Object.freeze({ ...bonus, presentationOrder: ++combatSerial });
+        } else if (bonus.type === GAME_KNOCKOUT_BONUS && exchange?.dice && exchange.playerAttacks) {
+          const damage = exchange.damage[0]?.damage;
+          if (exchange.knockoutBonus || !damage || bonus.value !== Math.floor(damage / 2)) {
+            throw new Error('Unexpected Game knockout bonus.');
+          }
+          exchange.knockoutBonus = Object.freeze({ ...bonus, presentationOrder: ++combatSerial });
+          publish();
         } else if (exchange?.dice && exchange.playerAttacks && exchange.key === firstDamageExchangeKey
             && !exchange.bonus && bonus.type === GAME_FIRST_ATTACK_BONUS && bonus.value === 1) {
           exchange.bonus = Object.freeze({ ...bonus, presentationOrder: ++combatSerial });
           publish();
         }
+        return;
+      }
+      if (command === GAME_DUEL_FINISH) {
+        receiveDuelFinish(fields);
         return;
       }
       if (command === GAME_FEAT_SEALED) {

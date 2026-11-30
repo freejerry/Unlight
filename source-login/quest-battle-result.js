@@ -198,7 +198,7 @@ async function portraitLayer(playerCardId, signal, openingPortrait) {
 /** Show the original Quest battle awards and any confirmed bonus before returning to the map. */
 export function mountQuestDuelResult(battle, {
   outcome, playerCardId, openingPortrait, signal, canReturn = false, receipt, onReturn, onSound, reward, runRewardAction,
-  loadCards, readNextGrowth, subscribeNextGrowth, onAlert,
+  loadCards, readNextGrowth, subscribeNextGrowth, onAlert, allowRewardItems = true, readRewardLevel,
 }) {
   const controller = new AbortController();
   const visual = controller.signal;
@@ -249,6 +249,7 @@ export function mountQuestDuelResult(battle, {
   let assets;
   let missingArt = false;
   let level = levelFrom(receipt);
+  let levelAP = level === 2;
   let levelTask;
   let levelPlaying = false;
   let bonusStarted = false;
@@ -288,7 +289,7 @@ export function mountQuestDuelResult(battle, {
       const animation = assets?.levelUp;
       const decoration = graphic(levelLayer, null);
       const label = nodeIn(levelLayer, 'div');
-      label.textContent = `虛擬人物的等級提升為${level}。${level === 2 ? '\n增加1點AP' : ''}`;
+      label.textContent = `虛擬人物的等級提升為${level}。${levelAP ? '\n增加1點AP' : ''}`;
       put(label, { x: 192, y: 500, width: 380, height: 80 });
       Object.assign(label.style, { color: '#fff', textAlign: 'center', whiteSpace: 'pre-line', opacity: '0',
         font: '14px "Noto Serif TC", serif', letterSpacing: '1px' });
@@ -304,7 +305,10 @@ export function mountQuestDuelResult(battle, {
 
   function setCanReturn(value) { returnAllowed = value === true; gate(); }
   function setLevelUp(next) {
-    if (!levelTask) level = levelFrom(next) ?? level;
+    if (!levelTask && !readRewardLevel) {
+      level = levelFrom(next) ?? level;
+      levelAP = level === 2;
+    }
     if (!outcome.bonus || showBonusLevel) void showLevel();
   }
   function setReward(next) {
@@ -315,6 +319,12 @@ export function mountQuestDuelResult(battle, {
 
   async function showClaim(claim) {
     if (visual.aborted) return;
+    if (readRewardLevel) {
+      const reached = await readRewardLevel(claim);
+      if (visual.aborted) return;
+      level = reached?.level ?? null;
+      levelAP = reached?.apAdded === true;
+    }
     bonusClaim = claim;
     showBonusLevel = !claim.reward;
     const values = { totalGems: claim.totalGems, totalExp: claim.totalExp };
@@ -349,7 +359,7 @@ export function mountQuestDuelResult(battle, {
       button.hidden = destination.hidden = true;
       bonus = mountQuestBattleBonus(overlay, {
         assets, reward, runAction: runRewardAction, loadCards, readNextGrowth, subscribeNextGrowth,
-        signal: visual, onSound: sound, onClaim: showClaim, onAlert,
+        signal: visual, onSound: sound, onClaim: showClaim, onAlert, allowRewardItems,
       });
       return;
     }

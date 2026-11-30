@@ -1902,27 +1902,33 @@ function bonusEntrance() {
   });
 }
 
-function createGameBonusPlayback(parent, meter, { firstAttack, feat, initial }, signal) {
+function createGameBonusPlayback(parent, meter, { firstAttack, feat, knockout, knockoutFrames, initial }, signal) {
   let count = initial;
   const notices = new Map([
-    [1, { artwork: firstAttack, id: 'quest-battle-initial-damage', label: '首次傷害獎勵' }],
-    [4, { artwork: feat, id: 'quest-battle-feat-bonus', label: '技能獎勵' }],
+    ['1:1', { artwork: firstAttack, id: 'quest-battle-initial-damage', label: '首次傷害獎勵' }],
+    ['4:1', { artwork: feat, id: 'quest-battle-feat-bonus', label: '技能獎勵' }],
   ]);
+  for (const [value, artwork] of Object.entries(knockoutFrames ?? { 3: knockout })) {
+    notices.set(`2:${value}`, { artwork, id: 'quest-battle-knockout-bonus', label: '一擊擊倒獎勵' });
+  }
+  const images = new Map();
   for (const notice of notices.values()) {
     if (!notice.artwork) continue;
     const { file, x, y, width, height } = notice.artwork;
-    const image = new Image(width, height);
-    image.src = new URL(file, art);
-    image.alt = '';
-    place(image, x, y, width, height);
-    notice.image = image;
-    notice.ready = image.decode().then(() => true, () => false);
+    if (!images.has(file)) {
+      const image = new Image(width, height);
+      image.src = new URL(file, art);
+      image.alt = '';
+      place(image, x, y, width, height);
+      images.set(file, { image, ready: image.decode().then(() => true, () => false) });
+    }
+    Object.assign(notice, images.get(file));
   }
 
   return async ({ type, value }) => {
-    const source = notices.get(type);
-    if (!source || value !== 1 || signal.aborted) return;
-    if (!reduced() && await source.ready && !signal.aborted) {
+    if (![1, 2, 4].includes(type) || !Number.isSafeInteger(value) || value < 1 || signal.aborted) return;
+    const source = notices.get(`${type}:${type === 2 ? Math.min(value, 15) : value}`);
+    if (!reduced() && await source?.ready && !signal.aborted) {
       const { image, artwork, id, label } = source;
       const notice = layer(parent, id, 0, id);
       place(notice, 10, 174, artwork.width, artwork.height);
@@ -1989,8 +1995,8 @@ function showMoveArrows(battle, assets, result, signal) {
 }
 
 async function renderBattleHud(battle, sourceAvatar, {
-  assets, encounter, scene, matchPlay, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-  returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth,
+  assets, encounter, scene, matchPlay, readMatchReward, readRewardLevel, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
+  returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth, matchOpponentBar,
 }) {
   const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
   const { hud } = assets;
@@ -2160,6 +2166,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let terminalTask;
   let duelResult;
   let resultStatus;
+  let matchReward;
   let characterPresentation;
   let defeatedChange;
   let opponentFaceDefeat;
@@ -2804,25 +2811,39 @@ async function renderBattleHud(battle, sourceAvatar, {
     combatView = undefined;
   }
 
+  const currentReward = () => matchPlay ? matchReward?.snapshot : latest.reward;
+  const canLeaveResult = () => matchPlay ? currentReward()?.phase === 'claimed' : latest.outcome?.canReturn === true;
+
+  function connectMatchReward() {
+    if (!matchPlay || matchReward || !latest.outcome?.duel) return;
+    matchReward = readMatchReward?.();
+    matchReward?.subscribe(() => {
+      if (!signal.aborted && isCurrent()) updateDuelOutcome(latest.outcome);
+    }, { signal });
+  }
+
   function updateDuelOutcome(outcome) {
-    battle.dataset.outcomeState = outcome.state;
+    const reward = currentReward();
+    const outcomeState = matchPlay && reward?.phase === 'claimed' ? 'settled'
+      : matchPlay && reward?.phase === 'uncertain' ? 'uncertain' : outcome.state;
+    battle.dataset.outcomeState = outcomeState;
     duelResult?.setLevelUp?.(outcome.receipt);
-    duelResult?.setReward(latest.reward);
-    duelResult?.setCanReturn(outcome.canReturn === true);
+    duelResult?.setReward(reward);
+    duelResult?.setCanReturn(canLeaveResult());
     if (!resultStatus) return;
     resultStatus.value = {
       'awaiting-settlement': '正在等待任務結算確認。',
-      uncertain: '無法確認任務結算。',
+      uncertain: matchPlay ? '無法確認對戰結算。' : '無法確認任務結算。',
       'bonus-pending': '正在等待獎勵結算。',
-    }[outcome.state] ?? '';
-    resultStatus.className = outcome.state === 'uncertain' ? 'quest-battle-status' : 'sr-only';
+    }[outcomeState] ?? '';
+    resultStatus.className = outcomeState === 'uncertain' ? 'quest-battle-status' : 'sr-only';
   }
 
   async function presentDuelResult() {
     drawing?.controller.abort();
     onBattleFinish?.();
     void closeMoveCutIns();
-    const { duel, receipt, canReturn } = latest.outcome;
+    const { duel, receipt } = latest.outcome;
     renderedState = 'terminal';
     battle.dataset.phase = 'terminal';
     stopTimer?.();
@@ -2833,19 +2854,29 @@ async function renderBattleHud(battle, sourceAvatar, {
     setOpponentInspectionEnabled(false);
     standEffectScopes.clear();
     const pieces = [...battleChrome, hands.root];
+    if (matchOpponentBar) pieces.push(matchOpponentBar);
     for (const node of pieces) node.inert = true;
     await Promise.all([passiveBadges?.setShown(false),
       ...pieces.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 500 / 1.7, signal))]);
     if (signal.aborted || !isCurrent()) return;
     for (const node of pieces) node.hidden = true;
     showTable('blank');
+    connectMatchReward();
     duelResult = mountQuestDuelResult(battle, {
-      outcome: duel, receipt, playerCardId: actors.player.cardId, signal, canReturn, onSound: onBattleSound, reward: latest.reward, loadCards, onAlert,
+      outcome: duel, receipt, playerCardId: actors.player.cardId, signal, canReturn: canLeaveResult(),
+      onSound: onBattleSound, reward: currentReward(), loadCards, onAlert, allowRewardItems: !matchPlay, readRewardLevel,
       openingPortrait: stands?.[actors.player.cardId]?.opening, readNextGrowth, subscribeNextGrowth,
-      onReturn: () => !signal.aborted && isCurrent() && latest.outcome?.canReturn === true && returnToMap?.(),
+      onReturn: () => !signal.aborted && isCurrent() && canLeaveResult() && returnToMap?.(),
       runRewardAction(action, rewardRound, inventoryId) {
         if (signal.aborted || !isCurrent()) return false;
         const options = { signal, encounterKey: encounter.key, rewardRound };
+        if (matchPlay) {
+          if (!matchReward) return false;
+          if (action === 'next') return matchReward.next(options);
+          if (action === 'high' || action === 'low') return matchReward.guess(action, options);
+          if (action === 'get' || action === 'exit') return matchReward.take(options);
+          return false;
+        }
         if (action === 'next') return scene.nextBattleReward(options);
         if (action === 'high' || action === 'low') return scene.guessBattleReward(action, options);
         if (action === 'item-use') return scene.useBattleRewardItem(inventoryId, { ...options, mapIndex });
@@ -3128,7 +3159,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     setOpponentInspectionEnabled(battleInspectable && (!terminalTask || opponentInspectionEnabled));
     if (outcome) updateDuelOutcome(outcome);
     if (terminalTask) return;
-    if (!combatView && latest.phase === 'terminal' && outcome?.duel) {
+    if (!matchPlay && !combatView && latest.phase === 'terminal' && outcome?.duel) {
       terminalTask = presentDuelResult();
       return;
     }
@@ -3233,6 +3264,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next) return;
     latest = next;
+    connectMatchReward();
     if (matchPlay) {
       battle.dataset.moveSubmitted = String(latest.moveSubmitted);
       battle.dataset.opponentMoveSubmitted = String(latest.opponentMoveSubmitted);
@@ -3315,13 +3347,17 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
   ]);
 }
 
-export async function mountMatchBattleOpening(view, { assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay }) {
+export async function mountMatchBattleOpening(view, {
+  assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
+  loadCards, onBattleFinish, onBattleSound, returnFromBattle,
+}) {
   const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
   if (signal.aborted) return;
   const { battle, title } = createBattleElement(encounter);
   battle.dataset.roomId = encounter.key;
   const initialStage = mountBattleStage(battle, layers, signal);
-  const opponentName = output(layer(battle, 'match-battle-opponent', 22), 'match-battle-opponent-name', '', 600, 36, 168, 20);
+  const matchOpponentBar = layer(battle, 'match-battle-opponent', 22);
+  const opponentName = output(matchOpponentBar, 'match-battle-opponent-name', '', 600, 36, 168, 20);
   opponentName.textContent = encounter.opponentName;
   opponentName.style.transform = 'translateY(-66px)';
   view.append(battle);
@@ -3331,8 +3367,9 @@ export async function mountMatchBattleOpening(view, { assets, layers, encounter,
   });
   if (signal.aborted) return;
   await renderBattleHud(battle, sourceAvatar, {
-    assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted, matchPlay,
-    initialStage, passiveArt,
+    assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted, matchPlay, readMatchReward, readRewardLevel,
+    loadCards, onBattleFinish, onBattleSound, returnToMap: returnFromBattle,
+    initialStage, passiveArt, matchOpponentBar,
   });
 }
 

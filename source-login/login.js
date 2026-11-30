@@ -530,18 +530,51 @@ async function openLobbyScene(session, name) {
       onMatchWarning({ title, message, focus, signal: warningScope = signal }) {
         return showScopedAlert('lobby-match-room-warning', title, message, focus, warningScope, 'lobby-message');
       },
-      async onMatchDuel(receipt, connectionSignal) {
+      async onMatchDuel(receipt, connectionSignal, restoreMatchRooms) {
         const match = postLogin.querySelector('#lobby-match');
-        const openingSignal = AbortSignal.any([signal, connectionSignal]);
+        const duelScope = new AbortController();
+        const openingSignal = AbortSignal.any([signal, connectionSignal, duelScope.signal]);
         if (!match || route.leaving || openingSignal.aborted || lobbyRoute !== route) return;
-        const prepare = prepareMatchOpening(receipt, {
-          document, session, sourceAvatar: match.querySelector('#lobby-match-avatar'), signal: openingSignal,
-        });
-        match.inert = true;
-        changeSoundscape('silent');
         const view = document.createElement('section');
         view.className = 'source-quest-map';
         view.id = 'lobby-match-duel';
+        async function returnFromBattle() {
+          if (openingSignal.aborted || lobbyRoute !== route) return false;
+          if (!await restoreMatchRooms()) return false;
+          if (openingSignal.aborted || lobbyRoute !== route) return false;
+          view.inert = true;
+          stage.dataset.lobbyTransition = 'out';
+          await animateLobbyScene(route, view, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+          if (openingSignal.aborted || lobbyRoute !== route) return false;
+          route.animation?.cancel();
+          duelScope.abort();
+          view.remove();
+          match.hidden = false;
+          setScreen('match', 'match');
+          stage.dataset.lobbyTransition = 'in';
+          await animateLobbyScene(route, match, [{ opacity: 0 }, { opacity: 1 }], lobbyFadeMs);
+          if (signal.aborted || lobbyRoute !== route) return true;
+          route.animation?.cancel();
+          route.animation = undefined;
+          delete stage.dataset.lobbyTransition;
+          match.inert = false;
+          match.querySelector('#lobby-match-room-title')?.focus({ preventScroll: true });
+          return true;
+        }
+        const prepare = prepareMatchOpening(receipt, {
+          document, session, sourceAvatar: match.querySelector('#lobby-match-avatar'), signal: openingSignal,
+          onBattleFinish() {
+            if (!openingSignal.aborted && lobbyRoute === route) changeSoundscape('silent');
+          },
+          onBattleSound(cue) {
+            if (openingSignal.aborted || lobbyRoute !== route) return;
+            if (cue === 'confirm') playBackClick();
+            else playQuestBattleEffect(cue, openingSignal);
+          },
+          returnFromBattle,
+        });
+        match.inert = true;
+        changeSoundscape('silent');
         try {
           const [open] = await Promise.all([prepare,
             animateLobbyScene(route, match, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs),
@@ -556,6 +589,7 @@ async function openLobbyScene(session, name) {
           await open(view);
         } catch (error) {
           if (openingSignal.aborted) return;
+          duelScope.abort();
           route.animation?.cancel();
           route.animation = undefined;
           view.remove();

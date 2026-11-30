@@ -1113,22 +1113,33 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
 
     def duel_bonus_art():
         source = movie("message_bonus")
-        # These opening bonus receipts both use frame 1 of num_w.
         # Flash moves the message and the count together as one clip.
-        mark = source.instance("num_w") | {"spriteFrame": 1}
-        bonus = {}
-        for key, name, filename, box in (
-            ("firstAttack", "bonus_ini", "bonus-initial-damage", [7, -1, 134, 32]),
-            ("feat", "bonus_fea", "bonus-feat", [-1, 0, 56, 31]),
-        ):
+        white_marks = source.instance("num_w")
+
+        def bonus_with_marks(name, filename, box, count):
             motif = source.instance(name)
+            mark = white_marks | {"spriteFrame": count}
             parts = [
                 {"instance": name, "spriteId": source.original_id(motif), "frame": 1, "box": box},
-                {"instance": "num_w", "spriteId": source.original_id(mark), "frame": 1, "box": [24, 17, 15, 14]},
+                {"instance": "num_w", "spriteId": source.original_id(mark), "frame": count,
+                 "box": [24, 17, 15 + 16 * (count - 1), 14]},
             ]
-            bonus[key] = battle_art(source, filename, [motif, mark], sourceDepths=[int(motif["depth"]), 20],
-                                    sourceParts=parts)
-        return bonus
+            return battle_art(source, filename, [motif, mark], sourceDepths=[int(motif["depth"]), 20],
+                              sourceParts=parts)
+
+        knockout_frames = {}
+        for count in range(1, 11):
+            filename = "bonus-knockout" if count == 3 else f"bonus-knockout-{count}"
+            knockout_frames[str(count)] = bonus_with_marks("bonus_cri", filename, [-1, 0, 114, 32], count)
+        # The final five source frames retain all ten visible marks.
+        for count in range(11, 16):
+            knockout_frames[str(count)] = knockout_frames["10"]
+        return {
+            "firstAttack": bonus_with_marks("bonus_ini", "bonus-initial-damage", [7, -1, 134, 32], 1),
+            "feat": bonus_with_marks("bonus_fea", "bonus-feat", [-1, 0, 56, 31], 1),
+            "knockout": knockout_frames["3"],
+            "knockoutFrames": knockout_frames,
+        }
 
     def chat_art():
         source = movie("chat_base")
