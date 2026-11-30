@@ -1472,5 +1472,24 @@
       "depth": 12,
       "hoverOnly": true
     }
-  }
+  },
+  "persistentHolds": [
+    {
+      "fromFrame": 34,
+      "throughFrame": 73,
+      "holdFiles": [
+        "bonus-hold-74-34.webp",
+        "bonus-hold-74-54.webp",
+        "bonus-hold-74-73.webp"
+      ]
+    },
+    {
+      "fromFrame": 132,
+      "throughFrame": 145,
+      "holdFiles": [
+        "bonus-hold-85-132.webp",
+        "bonus-hold-85-145.webp"
+      ]
+    }
+  ]
 }

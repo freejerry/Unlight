@@ -51,6 +51,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   let prepared = new Map();
   let frameTimers = [];
   let holdAnimations = [];
+  let persistentHolds = [];
+  let activePersistentHold;
   let ambientRequest = 0;
   let ambientImage;
   let ambience;
@@ -67,6 +69,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   signal.addEventListener('abort', () => {
     frameTimers.forEach(timer => window.clearTimeout(timer));
     cancelHold();
+    showPersistentHold();
     view.remove();
   }, { once: true });
 
@@ -91,7 +94,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   function holdLayer(image, layer) {
     if (!layer.sheet) {
       image.style.zIndex = layer.depth ?? '';
-      return image;
+      return { node: image };
     }
     const { columns, frames, phase = 0 } = layer.sheet;
     const clip = document.createElement('span');
@@ -106,8 +109,38 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const y = Math.floor(cell / columns) * -layer.height;
       return { transform: `translate(${x}px, ${y}px)`, easing: 'steps(1, end)' };
     });
-    holdAnimations.push(image.animate(cells, { duration: frames * 1000 / frameRate, iterations: Infinity }));
-    return clip;
+    const animation = image.animate(cells, { duration: frames * 1000 / frameRate, iterations: Infinity });
+    return { node: clip, animation };
+  }
+
+  async function preparePersistentHolds(tracks = []) {
+    if (reducedMotion.matches) return [];
+    const decoded = await Promise.all(tracks.map(async track => {
+      const layer = segments.find(segment => segment.stopFrame === track.fromFrame)?.holdLayers
+        ?.find(layer => layer.sheet && layer.file === track.holdFiles?.[0]);
+      const image = await read(layer).catch(() => null);
+      return image && { ...track, layer, image };
+    }));
+    return decoded.filter(Boolean);
+  }
+
+  function showPersistentHold(frame) {
+    const next = reducedMotion.matches ? undefined : persistentHolds.find(({ fromFrame, throughFrame }) =>
+      fromFrame <= frame && frame <= throughFrame);
+    if (activePersistentHold?.definition === next) return;
+    if (activePersistentHold) {
+      activePersistentHold.animation.cancel();
+      activePersistentHold.node.remove();
+      activePersistentHold = undefined;
+    }
+    if (!next) return;
+    const { node, animation } = holdLayer(next.image, next.layer);
+    node.dataset.persistentHold = String(next.fromFrame);
+    node.style.pointerEvents = 'none';
+    node.setAttribute('aria-hidden', 'true');
+    // Keep this sprite's animation running as the baked root frames are replaced.
+    view.append(node);
+    activePersistentHold = { definition: next, node, animation };
   }
 
   async function prepareButton(button, art, definition) {
@@ -269,6 +302,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     const base = hold ?? still;
     cancelHold();
     movie.replaceChildren(base);
+    showPersistentHold(segment.stopFrame);
     view.dataset.frame = String(segment.stopFrame);
     showChoices(segment, segment.stopFrame, true);
     const canAdvance = segment.control?.type === 'continue' && segments[continueIndex(segment)];
@@ -298,7 +332,13 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     if (holdLayers) void holdLayers.then(images => {
       if (signal.aborted || movie.firstElementChild !== base || view.dataset.state === 'loading'
         || !images.length || images.some(image => !image)) return;
-      const layers = images.map((image, index) => holdLayer(image, segment.holdLayers[index]));
+      const layers = [];
+      for (const [index, layer] of segment.holdLayers.entries()) {
+        if (activePersistentHold?.definition.holdFiles.includes(layer.file)) continue;
+        const { node, animation } = holdLayer(images[index], layer);
+        layers.push(node);
+        if (animation) holdAnimations.push(animation);
+      }
       base.replaceWith(...layers);
       choiceHolder.toggleAttribute('data-layered', true);
     });
@@ -329,6 +369,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     view.dataset.frame = String(startFrame);
     cancelHold();
     movie.replaceChildren(result.motion);
+    showPersistentHold(startFrame);
     timeAmbience(startFrame, stopFrame);
     timeOuter(segment, startFrame, stopFrame, true);
     timeChoices(segment, startFrame, stopFrame);
@@ -391,8 +432,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         choices.set(name, state);
         return prepareButton(button, art, definition);
       });
-      const [initial, cueImage] = await Promise.all([
-        prepare(segments[0]), read(cue?.strip),
+      const [initial, cueImage, decodedHolds] = await Promise.all([
+        prepare(segments[0]), read(cue?.strip), preparePersistentHolds(manifest.persistentHolds),
         prepareButton(outer, outerArt, { label: '任務的進行方式', shape: 'diamond', ...nextButton }),
         ...branchArtwork,
       ]);
@@ -400,6 +441,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       if (!initial || segments.some(segment => segment.control?.type === 'continue') && !cueImage) {
         throw new Error('Tutorial artwork unavailable');
       }
+      persistentHolds = decodedHolds;
       if (cue) cue.image = cueImage;
       try {
         onEnter?.();

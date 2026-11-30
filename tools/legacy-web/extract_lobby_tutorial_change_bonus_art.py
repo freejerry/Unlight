@@ -353,6 +353,18 @@ def motion_asset(output, files, name, frames):
     return layer, verify_animation(path, frames)
 
 
+def persistent_bonus_holds(segments, files):
+    tracks = []
+    for first, last, count in ((34, 73, 3), (132, 145, 2)):
+        layers = [layer for segment in segments if first <= segment['stopFrame'] <= last
+                  for layer in segment['holdLayers'] if layer['depth'] == 49 and 'sheet' in layer]
+        sprites = {(files[layer['file']], layer['x'], layer['y'], layer['width'], layer['height']) for layer in layers}
+        if len(layers) != count or len(sprites) != 1:
+            raise ValueError(f'Original Bonus sprite changed across frames {first}–{last}')
+        tracks.append(dict(fromFrame=first, throughFrame=last, holdFiles=[layer['file'] for layer in layers]))
+    return tracks
+
+
 def extract(source, ffdec, name, film, output, scratch):
     output.mkdir(parents=True, exist_ok=True)
     java = ['java', '-Djava.awt.headless=true', '-Xms16m', '-Xmx160m', '-XX:ActiveProcessorCount=2',
@@ -427,6 +439,8 @@ def extract(source, ffdec, name, film, output, scratch):
                     nextButton=button, outerPositions=track, cue=cue, segments=segments, files=files)
     if buttons:
         manifest['buttons'] = buttons
+    if name == 'bonus':
+        manifest['persistentHolds'] = persistent_bonus_holds(segments, files)
     temporary = output / f'.topic-{topic}.tmp'
     temporary.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     temporary.replace(output / f'topic-{topic}.json')
