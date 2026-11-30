@@ -72,7 +72,17 @@
 
 新版以相同起手與骰池完成雙端結算。動畫依序擲骰、扣到 0 HP、播放勝方首傷與三蝶一擊擊倒提示，再淡出名牌及其他 HUD，顯示勝敗。測試暫緩房主的真 `SC11`，房間先從 Match 消失，放行後房主仍只送一次完賽。兩端各自接收獎勵，敗方直接領取，勝方猜高成功後領取，兩份道具均核對實體入庫。暫緩敗方 `SC96` 時，返回仍鎖定。勝方確認領獎後，升級演出顯示「等級提升為2」與「增加1點AP」，比對存檔的最後等級為 3。 [新版雙端實測](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) · [勝敗對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-terminal-comparisons/02-winner-result.jpg) · [升級對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-terminal-comparisons/06-winner-level.jpg)
 
-兩端沿用原有連線回到同一頻道並恢復頻道 BGM，實測戰績、等級、Gem、EXP、AP 及免費場次與存檔一致。房主可在原 Match 連線再建房及取消，訪客即時收到通知。原版返場時有短暫的 `Now Loading` 視窗，出現及消失時機仍待對齊。測例的 Gem 金額與獎勵候選由 Ruby 決定，並排取自各自運行的結果。 [返場畫面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-terminal-comparisons/07-winner-return.jpg) · [新版封包、畫面時序及存檔](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/proof.json)
+兩端沿用原有連線回到同一頻道並恢復頻道 BGM，實測戰績、等級、Gem、EXP、AP 及免費場次與存檔一致。房主可在原 Match 連線再建房及取消，訪客即時收到通知。這輪返場畫面記錄的 `Now Loading` 差異已在後續高低骰道具測例接入並驗收。測例的 Gem 金額與獎勵候選由 Ruby 決定，並排取自各自運行的結果。 [第一輪返場畫面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-terminal-comparisons/07-winner-return.jpg) · [新版封包、畫面時序及存檔](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/proof.json)
+
+### 真人 1vs1 高低骰猜錯與道具
+
+繁中 Flash 以原版 Ruby 流程實跑兩端的猜錯分支。房主對 10 點猜高擲出 7，使用幸運四葉草後，上一擲的 `[1,6]` 成為新基準，保留失敗圖樣與骰面並重新開放 High／Low。房主再次猜高擲出 5，按 Exit 收到空 `SC8` 與空 `SC96`，保留原局的基礎 Gem 和 EXP。 [原版四葉草重猜](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-reward-items/25d-original-host-clover-rearmed.png) · [原版道具與退出封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-reward-items/README.md)
+
+原版訪客對 10 點猜高擲出 8。白色石楠 1 不足以補上 2 點，用後保留同一實體道具及道具窗。白色石楠 3 則由 `SC97` 扣除道具，`SC93` 設為失敗的原骰，`SC94` 改判成功。補正全程沿用骰面 `[2,6]`。最後實際領取獎勵，雙方回到同一頻道。 [原版不足仍保留](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-reward-items/25c-original-guest-heather1-rejected.png) · [原版補正成功](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-reward-items/25f-original-guest-amended-get-ready.png)
+
+新版同局重跑驗證四葉草的實體扣除與基準切換，暫緩真 `SC93` 時維持操作鎖定。再次猜錯可退出，並收到空獎品與原本的基礎 Gem 和 EXP。白色石楠 1 送出原始使用命令，再以同一條 Game 連線的有序 Pong 確認原服已處理。原窗、選取與未使用的實體庫存均保留。白色石楠 3 暫緩 `SC94` 時仍不能領取，放行後才顯示成功並開放領獎。音效順序與本局判定一致，補正沒有再擲骰。Game 使用成功沿用原版的無提示窗行為。 [新版實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [重猜對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-reward-item-comparisons/02-clover-rearmed.jpg) · [補正對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-reward-item-comparisons/04-heather-success.jpg)
+
+返場時先恢復 Match 畫面與 BGM。暫緩真 `SC5` 時，驗到 `(85,170)` 的 200×100 載入窗及建房鎖定。放行後載入窗消失，原 Match 連線可再建房。載入文字字體與部分候選獎品卡面仍有差異。 [載入窗對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-reward-item-comparisons/06-return-loading.jpg) · [完整雙端驗收記錄](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/proof.json)
 
 ## 目前整合版
 
@@ -80,7 +90,7 @@
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
-| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領取獎品及猜高成功、升級和同頻道返場。次回合完整移動結算、其他技能及事件牌、戰鬥訊息、猜錯畫面及重骰道具、和局、3vs3、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [普通終局實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) |
+| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領獎、猜高成功、猜錯退出、四葉草重猜、白色石楠 1 不足與石楠 3 補正、升級及同頻道載入返場。次回合完整移動、其他技能及事件牌、戰鬥訊息、其他道具等級及失效道具提示、和局、3vs3、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [猜錯與道具](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [3vs3 原版盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-3v3-roster-switch-source.md) |
 | AP／免費對戰次數 | 普通 1vs1 完賽後驗到兩端免費場次 3→2。敗方 AP 維持 5/5，勝方因升級取得 6/6，返場顯示與 Ruby 存檔一致。免費場次用完後的 AP 扣除待驗收。 [雙端實測](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
 

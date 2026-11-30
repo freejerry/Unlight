@@ -1,17 +1,21 @@
 import {
-  QUEST_ITEM_GRANTED_REPLY, QUEST_REWARD_AWARD_REPLY, QUEST_REWARD_BASE_DICE_REPLY, QUEST_REWARD_CANDIDATES_REPLY,
-  QUEST_REWARD_DECISION_REPLY, QUEST_REWARD_FINAL_REPLY, QUEST_REWARD_ROLLED_DICE_REPLY, readQuestItemReply, readQuestRewardReply,
+  QUEST_ERROR_REPLY, QUEST_ITEM_CONSUMED_REPLY, QUEST_ITEM_GRANTED_REPLY, QUEST_REWARD_AWARD_REPLY,
+  QUEST_REWARD_BASE_DICE_REPLY, QUEST_REWARD_CANDIDATES_REPLY, QUEST_REWARD_DECISION_REPLY, QUEST_REWARD_FINAL_REPLY,
+  QUEST_REWARD_ROLLED_DICE_REPLY, readQuestErrorReply, readQuestItemReply, readQuestRewardReply,
 } from './quest-data.js';
 
+const GAME_ERROR = 4;
 const GAME_AWARD = 8;
 const GAME_CANDIDATES = 92;
 const GAME_BASE_DICE = 93;
 const GAME_DECISION = 94;
 const GAME_ROLLED_DICE = 95;
 const GAME_FINAL = 96;
+const GAME_ITEM_USED = 97;
 const GAME_ITEM_GRANT = 98;
 const GAME_SLOT_GRANT = 99;
-const REQUESTS = { high: 21, low: 22, take: 23, next: 24 };
+const GAME_ITEM_MISSING = 72;
+const REQUESTS = { high: 21, low: 22, take: 23, next: 24, item: 25 };
 const RESPONSE_FIELDS = {
   [GAME_AWARD]: QUEST_REWARD_AWARD_REPLY,
   [GAME_CANDIDATES]: QUEST_REWARD_CANDIDATES_REPLY,
@@ -20,13 +24,14 @@ const RESPONSE_FIELDS = {
   [GAME_ROLLED_DICE]: QUEST_REWARD_ROLLED_DICE_REPLY,
   [GAME_FINAL]: QUEST_REWARD_FINAL_REPLY,
 };
-const REPLIES = [...Object.keys(RESPONSE_FIELDS).map(Number), GAME_ITEM_GRANT, GAME_SLOT_GRANT];
+const REPLIES = [...Object.keys(RESPONSE_FIELDS).map(Number), GAME_ERROR, GAME_ITEM_USED, GAME_ITEM_GRANT, GAME_SLOT_GRANT];
 const REPLY_TIMEOUT_MS = 8_000;
 const SLOT_KIND = { 6: 2, 7: 0 }; // Reward event/weapon genres and the original Binder slot kinds.
+const ITEM_EFFECTS = new Map([[4, null], [5, 1], [6, 3], [7, 5], [8, 12]]); // AvatarItems master IDs and authored limits.
 const EMPTY = Object.freeze([]);
 
-function rewardError(kind) {
-  return Object.assign(new Error(kind), { kind });
+function rewardError(kind, code) {
+  return Object.assign(new Error(kind), { kind, ...(code === undefined ? {} : { code }) });
 }
 
 function sameReward(first, second) {
@@ -54,7 +59,7 @@ function readSlotGrant(reply) {
 }
 
 /** Attach synchronously after the validated Game SC11 on its authenticated socket. */
-export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
+export function observeMatchDuelReward(socket, duel, { signal, onAward, itemInventory } = {}) {
   if (duel?.bonus !== true || ![0, 1, 2].includes(duel.result)
       || ![duel.totalGems, duel.totalExp].every(Number.isInteger)) throw rewardError('match-duel-reward-unavailable');
   const { totalGems, totalExp } = duel;
@@ -67,6 +72,8 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
   let baseDice = null;
   let rolledDice = null;
   let decision = null;
+  let itemUse = null;
+  let itemBaseDiceReceived = false;
   let nextReward;
   let award = null;
   let claim = null;
@@ -76,10 +83,23 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
   let unsubscribe;
   let snapshot = readSnapshot();
 
+  function readItems(usable) {
+    if (!itemInventory) return EMPTY;
+    const rows = itemInventory.available();
+    return Object.freeze(rows.filter(({ inventoryId, itemId, state }) => ITEM_EFFECTS.has(itemId)
+      && Number.isInteger(inventoryId) && inventoryId > 0 && inventoryId <= 0x7fffffff
+      && (state === undefined || state === 0)).map(({ inventoryId, itemId, blocked }) => {
+      const maximumDifference = ITEM_EFFECTS.get(itemId);
+      return Object.freeze({ inventoryId, itemId, maximumDifference, kind: maximumDifference === null ? 'reroll' : 'amend',
+        usable: usable && !blocked });
+    }));
+  }
+
   function readSnapshot() {
     const offer = !pending && phase === 'offer';
+    const items = readItems(offer && decision?.won === false);
     return Object.freeze({ phase, round, rank, choices, baseDice, rolledDice, decision, award, claim,
-      items: EMPTY, canUseItem: false, canNext: offer && decision?.won !== false,
+      items, itemUse, itemBaseDiceReceived, canUseItem: items.some(item => item.usable), canNext: offer && decision?.won !== false,
       canTake: offer, canGuess: !pending && phase === 'guess' });
   }
 
@@ -96,6 +116,7 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
   function settle(error) {
     const operation = pending;
     pending = undefined;
+    operation?.stopWaitingForView?.();
     clearTimeout(timer);
     const value = publish();
     if (error) operation?.reject(error);
@@ -109,9 +130,16 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
 
   function uncertain() {
     if (['uncertain', 'claimed', 'closed'].includes(phase)) return;
+    quarantineItemUse();
     phase = 'uncertain';
     stop();
     settle(rewardError('match-duel-reward-uncertain'));
+  }
+
+  function quarantineItemUse() {
+    if (pending?.action !== 'item') return;
+    if (!pending.dispatched) pending.controller?.abort();
+    else if (!pending.consumed) itemInventory.block(pending.item.inventoryId);
   }
 
   function getOfferedReward() {
@@ -155,6 +183,67 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
     stop();
   }
 
+  function acceptDecision(data, won) {
+    if (data.won !== won || data.bonus !== nextReward.rank
+        || (won && (!sameReward(data.current, choices[1]) || !sameReward(data.next, nextReward.choice)))) {
+      throw new Error('Invalid Game high/low outcome.');
+    }
+    if (won) choices = Object.freeze([data.current, ...choices.slice(2), data.next]);
+    rank = data.bonus;
+    decision = data;
+    phase = 'offer';
+    expected = null;
+  }
+
+  function rejectItem(kind, code) {
+    phase = 'offer';
+    expected = null;
+    settle(rewardError(kind, code));
+  }
+
+  function receiveItem(reply) {
+    const { command } = reply;
+    const operation = pending;
+    if (!operation.dispatched) throw new Error('Game item receipt before request.');
+    if (command === GAME_ERROR) {
+      const code = readQuestErrorReply({ ...reply, command: QUEST_ERROR_REPLY });
+      if (expected !== GAME_ITEM_USED || code !== GAME_ITEM_MISSING) throw new Error('Unexpected Game item error.');
+      itemInventory.block(operation.item.inventoryId);
+      rejectItem('match-duel-reward-item-rejected', code);
+      return;
+    }
+    if (command !== expected) throw new Error('Unexpected Game item receipt order.');
+    if (command === GAME_ITEM_USED) {
+      const { inventoryId } = readQuestItemReply({ ...reply, command: QUEST_ITEM_CONSUMED_REPLY });
+      const { itemId, kind } = operation.item;
+      if (inventoryId !== operation.item.inventoryId) throw new Error('Wrong Game reward item consumed.');
+      operation.consumed = true;
+      itemUse = Object.freeze({ inventoryId, itemId, kind });
+      itemBaseDiceReceived = false;
+      itemInventory.consume(inventoryId);
+      expected = GAME_BASE_DICE;
+    } else if (command === GAME_BASE_DICE) {
+      const dice = readQuestRewardReply({ ...reply, command: QUEST_REWARD_BASE_DICE_REPLY });
+      if (!dice.every((eye, index) => eye === rolledDice[index])) throw new Error('Invalid Game item base dice.');
+      operation.dice = dice;
+      itemBaseDiceReceived = true;
+      if (operation.item.kind === 'amend') expected = GAME_DECISION;
+      else {
+        baseDice = dice;
+        round += 1;
+        rolledDice = decision = null;
+        phase = 'guess';
+        expected = null;
+      }
+    } else {
+      const data = readQuestRewardReply({ ...reply, command: QUEST_REWARD_DECISION_REPLY });
+      acceptDecision(data, true);
+      baseDice = operation.dice;
+    }
+    if (expected === null) settle();
+    else publish();
+  }
+
   function receive(reply) {
     const { command } = reply;
     try {
@@ -162,6 +251,8 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
         if (pending?.action === 'take' && expected === GAME_AWARD) receiveGrant(reply);
         return;
       }
+      if (pending?.action === 'item') return receiveItem(reply);
+      if (command === GAME_ERROR) return;
       if (command !== expected) throw new Error('Unexpected Game reward reply.');
       const data = readQuestRewardReply({ ...reply, command: RESPONSE_FIELDS[command] });
       switch (command) {
@@ -198,15 +289,7 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
         case GAME_DECISION: {
           const difference = rolledDice[0] + rolledDice[1] - baseDice[0] - baseDice[1];
           const won = pending.action === 'high' ? difference >= 0 : difference <= 0;
-          if (data.won !== won || data.bonus !== nextReward.rank
-              || (won && (!sameReward(data.current, choices[1]) || !sameReward(data.next, nextReward.choice)))) {
-            throw new Error('Invalid Game high/low outcome.');
-          }
-          if (won) choices = Object.freeze([data.current, ...choices.slice(2), data.next]);
-          rank = data.bonus;
-          decision = data;
-          phase = 'offer';
-          expected = null;
+          acceptDecision(data, won);
           break;
         }
         case GAME_AWARD:
@@ -250,8 +333,77 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
     return waitForView(task, signal);
   }
 
+  function useItem(inventoryId, { signal: viewSignal, rewardRound } = {}) {
+    if (viewSignal?.aborted) return Promise.reject(rewardError('cancelled'));
+    if (phase === 'uncertain') return Promise.reject(rewardError('match-duel-reward-uncertain'));
+    const matches = readItems(!pending && phase === 'offer' && decision?.won === false)
+      .filter(item => item.inventoryId === inventoryId && item.usable);
+    if (rewardRound !== round || matches.length !== 1) return Promise.reject(rewardError('match-duel-reward-item-unavailable'));
+    const [item] = matches;
+    const difference = Math.abs(baseDice[0] + baseDice[1] - rolledDice[0] - rolledDice[1]);
+    const needsFence = item.maximumDifference !== null && difference > item.maximumDifference;
+    if (needsFence && !itemInventory.fence) return Promise.reject(rewardError('match-duel-reward-item-unavailable'));
+    try { socket.assertOpen(); } catch {
+      uncertain();
+      return Promise.reject(rewardError('match-duel-reward-uncertain'));
+    }
+    const task = new Promise((resolve, reject) => { pending = { action: 'item', item, resolve, reject }; });
+    const operation = pending;
+    const observed = waitForView(task, viewSignal);
+    phase = 'using-item';
+    expected = GAME_ITEM_USED;
+    timer = setTimeout(() => {
+      operation.controller?.abort();
+      rejectItem('match-duel-reward-item-unavailable');
+    }, REPLY_TIMEOUT_MS);
+
+    if (needsFence && viewSignal) {
+      const cancel = () => {
+        if (pending !== operation || operation.dispatched) return;
+        operation.controller?.abort();
+        rejectItem('cancelled');
+      };
+      viewSignal.addEventListener('abort', cancel, { once: true });
+      operation.stopWaitingForView = () => viewSignal.removeEventListener('abort', cancel);
+    }
+
+    function send() {
+      const current = readItems(true).filter(row => row.inventoryId === inventoryId && row.itemId === item.itemId && row.usable);
+      if (pending !== operation || operation.dispatched || viewSignal?.aborted
+          || current.length !== 1) {
+        throw rewardError(viewSignal?.aborted ? 'cancelled' : 'match-duel-reward-item-unavailable');
+      }
+      socket.assertOpen();
+      clearTimeout(timer);
+      timer = setTimeout(uncertain, REPLY_TIMEOUT_MS);
+      operation.dispatched = true;
+      socket.send(REQUESTS.item, [inventoryId]);
+    }
+
+    function failed(error) {
+      if (pending !== operation) return;
+      if (operation.dispatched) uncertain();
+      else rejectItem(error?.kind === 'cancelled' ? 'cancelled' : 'match-duel-reward-item-unavailable');
+    }
+
+    try {
+      if (needsFence) {
+        operation.controller = new AbortController();
+        const fenceSignal = signal ? AbortSignal.any([signal, operation.controller.signal]) : operation.controller.signal;
+        void Promise.resolve(itemInventory.fence(fenceSignal, send)).then(() => {
+          if (pending !== operation || operation.consumed) return;
+          // In the undersized case an ordered Pong proves the original silent refusal.
+          rejectItem(operation.dispatched ? 'match-duel-reward-item-insufficient' : 'match-duel-reward-item-unavailable');
+        }, failed);
+      } else send();
+      if (pending === operation) publish();
+    } catch (error) { failed(error); }
+    return observed;
+  }
+
   function dispose() {
     if (phase === 'closed') return;
+    quarantineItemUse();
     phase = 'closed';
     stop();
     signal?.removeEventListener('abort', dispose);
@@ -283,6 +435,7 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward } = {}) {
     next: options => request('next', options),
     guess: (action, options) => request(action, options),
     take: options => request('take', options),
+    useItem,
     dispose,
   });
 }

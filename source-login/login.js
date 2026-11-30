@@ -540,26 +540,30 @@ async function openLobbyScene(session, name) {
         view.id = 'lobby-match-duel';
         async function returnFromBattle() {
           if (openingSignal.aborted || lobbyRoute !== route) return false;
-          if (!await restoreMatchRooms()) return false;
-          if (openingSignal.aborted || lobbyRoute !== route) return false;
-          view.inert = true;
-          stage.dataset.lobbyTransition = 'out';
-          await animateLobbyScene(route, view, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
-          if (openingSignal.aborted || lobbyRoute !== route) return false;
-          route.animation?.cancel();
-          duelScope.abort();
-          view.remove();
-          match.hidden = false;
-          setScreen('match', 'match');
-          stage.dataset.lobbyTransition = 'in';
-          await animateLobbyScene(route, match, [{ opacity: 0 }, { opacity: 1 }], lobbyFadeMs);
-          if (signal.aborted || lobbyRoute !== route) return true;
-          route.animation?.cancel();
-          route.animation = undefined;
-          delete stage.dataset.lobbyTransition;
-          match.inert = false;
-          match.querySelector('#lobby-match-room-title')?.focus({ preventScroll: true });
-          return true;
+          const restored = await restoreMatchRooms(async () => {
+            view.inert = true;
+            stage.dataset.lobbyTransition = 'out';
+            await animateLobbyScene(route, view, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+            openingSignal.throwIfAborted();
+            route.animation?.cancel();
+            duelScope.abort();
+            view.remove();
+            match.hidden = false;
+            match.inert = false;
+            setScreen('match', 'match');
+            stage.dataset.lobbyTransition = 'in';
+            await animateLobbyScene(route, match, [{ opacity: 0 }, { opacity: 1 }], lobbyFadeMs);
+            if (signal.aborted || lobbyRoute !== route) return;
+            route.animation?.cancel();
+            route.animation = undefined;
+            delete stage.dataset.lobbyTransition;
+            connectionSignal.throwIfAborted();
+            match.querySelector('#lobby-match-cancel-entry')?.focus({ preventScroll: true });
+          });
+          if (restored && !connectionSignal.aborted && lobbyRoute === route) {
+            match.querySelector('#lobby-match-room-title')?.focus({ preventScroll: true });
+          }
+          return restored;
         }
         const prepare = prepareMatchOpening(receipt, {
           document, session, sourceAvatar: match.querySelector('#lobby-match-avatar'), signal: openingSignal,

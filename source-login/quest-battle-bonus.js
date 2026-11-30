@@ -371,7 +371,7 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
 }
 
 export function mountQuestBattleBonus(parent, {
-  assets, reward, runAction, loadCards, readNextGrowth, subscribeNextGrowth, signal, onSound, onClaim, onAlert, allowRewardItems = true,
+  assets, reward, runAction, loadCards, readNextGrowth, subscribeNextGrowth, signal, onSound, onClaim, onAlert,
 }) {
   const frame = assets?.bonus ?? {};
   const board = append(parent, 'section');
@@ -396,8 +396,8 @@ export function mountQuestBattleBonus(parent, {
   const controls = append(board, 'div');
   controls.className = 'quest-battle-bonus-controls';
   const buttons = Object.fromEntries(Object.keys(names).map(key => [key, createButton(controls, key, frame.controls?.[key], act, signal)]));
-  const itemPanel = allowRewardItems ? mountRewardItems(board, frame.itemPanel, { launcher: buttons.item,
-    onUse: item => void submit('item-use', item.inventoryId), onSound, signal }) : null;
+  const itemPanel = mountRewardItems(board, frame.itemPanel, { launcher: buttons.item,
+    onUse: item => void submit('item-use', item.inventoryId), onSound, signal });
   const failedControls = itemPanel && frame.controls?.item ? ['item', 'exit'] : ['exit'];
   const dice = append(board, 'canvas', 'dice');
   dice.hidden = true;
@@ -514,7 +514,8 @@ export function mountQuestBattleBonus(parent, {
     if (key !== 'item-use') onSound?.('bonus-select');
     try { await runAction(key, latest.round, inventoryId); }
     catch (error) {
-      if (!signal.aborted && latest?.phase !== 'uncertain' && error?.kind !== 'quest-reward-item-insufficient') {
+      const insufficient = error?.kind === 'quest-reward-item-insufficient' || error?.kind === 'match-duel-reward-item-insufficient';
+      if (!signal.aborted && latest?.phase !== 'uncertain' && !insufficient) {
         display.value = '無法確認獎勵操作。';
       }
     } finally {

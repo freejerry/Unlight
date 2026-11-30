@@ -5468,6 +5468,30 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
+  async function fenceMatchRewardItem(entry, round, signal, send) {
+    const wait = signal ? AbortSignal.any([round.signal, signal]) : round.signal;
+    wait.throwIfAborted();
+    if (matchEntry !== entry || entry.round !== round || !round.finishSent || entry.closing ||
+        entry.rewardFence || entry.rewardFenceUncertain) throw new SessionError('match-duel-reward-unavailable');
+    entry.rewardFence = true;
+    let probeSent = false;
+    try {
+      if (entry.heartbeat) await bounded(entry.heartbeat, wait);
+      wait.throwIfAborted();
+      const socket = entry.gameSocket;
+      socket.assertOpen();
+      send();
+      // CS25 may return quietly. This same-peer Pong is ordered behind its possible replies.
+      const pong = await socket.ask(3, [], [3], { signal: wait, allowOther: true, onSend() { probeSent = true; } });
+      pong.done();
+    } catch (error) {
+      if (probeSent && !round.signal.aborted) entry.rewardFenceUncertain = true;
+      throw error;
+    } finally {
+      entry.rewardFence = false;
+    }
+  }
+
   function finishMatchDuel(entry, round, outcome) {
     if (matchEntry !== entry || entry.round !== round || round.signal.aborted || round.outcome) return;
     round.outcome = outcome;
@@ -5477,6 +5501,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       round.reward = observeMatchDuelReward(entry.gameSocket, outcome, {
         signal: round.signal,
         onAward: (award) => recordMatchDuelAward(entry, round, award),
+        itemInventory: {
+          ...rewardItemInventory,
+          consume(id) {
+            // Lobby can already have applied this physical consume before Game SC97.
+            if (!removedAvatarItems.has(id)) rewardItemInventory.consume(id);
+          },
+          fence: (signal, send) => fenceMatchRewardItem(entry, round, signal, send),
+        },
       });
     } finally {
       // The other player may already have removed the room from our Match list.
@@ -5579,14 +5611,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
-  async function returnFromMatchDuel({ signal } = {}) {
+  async function returnFromMatchDuel({ signal, beforeRoomList } = {}) {
     if (signal?.aborted) throw new SessionError('cancelled');
     const entry = matchEntry;
     const round = entry?.round;
     if (!entry?.ready || entry.closing || !round.finishSent || round.reward?.snapshot.phase !== 'claimed') {
       throw new SessionError('match-duel-return-unavailable');
     }
-    if (entry.roomRequest || profileRequest || questRequest || questReturn) throw new SessionError('busy');
+    if (entry.roomRequest || entry.rewardFence || profileRequest || questRequest || questReturn) throw new SessionError('busy');
     entry.roomRequest = true;
     const wait = entry.controller.signal;
     let dispatched = false;
@@ -5596,6 +5628,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       wait.throwIfAborted();
       if (profileRequest || questRequest || questReturn) throw new SessionError('busy');
       if (!lobby.verified || !sendLobbyRefresh()) throw new SessionError('network');
+      if (beforeRoomList) {
+        await bounded(Promise.resolve(beforeRoomList()), signal ? AbortSignal.any([wait, signal]) : wait);
+        wait.throwIfAborted();
+        if (signal?.aborted) throw new SessionError('cancelled');
+      }
       dispatched = true;
       const rooms = await readMatchRoomList(entry, wait);
       wait.throwIfAborted();
@@ -5852,8 +5889,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   function maintainMatchChannel() {
     const entry = matchEntry;
-    if (!entry?.ready || entry.closing || entry.heartbeat || entry.roomRequest) return;
-    entry.heartbeat = Promise.all(entry.peers.map(({ socket, pong }) => socket.ask(3, [], [pong], {
+    if (!entry?.ready || entry.closing || entry.heartbeat || entry.roomRequest || entry.rewardFence) return;
+    // A late Game Pong cannot be attributed following an incomplete item fence.
+    const peers = entry.rewardFenceUncertain ? entry.peers.filter(({ service }) => service !== 'game') : entry.peers;
+    entry.heartbeat = Promise.all(peers.map(({ socket, pong }) => socket.ask(3, [], [pong], {
       signal: entry.controller.signal, allowOther: true,
     }))).then((replies) => {
       for (const reply of replies) reply.done();

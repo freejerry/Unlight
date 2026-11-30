@@ -2864,7 +2864,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     connectMatchReward();
     duelResult = mountQuestDuelResult(battle, {
       outcome: duel, receipt, playerCardId: actors.player.cardId, signal, canReturn: canLeaveResult(),
-      onSound: onBattleSound, reward: currentReward(), loadCards, onAlert, allowRewardItems: !matchPlay, readRewardLevel,
+      onSound: onBattleSound, reward: currentReward(), loadCards, onAlert: matchPlay ? undefined : onAlert, readRewardLevel,
       openingPortrait: stands?.[actors.player.cardId]?.opening, readNextGrowth, subscribeNextGrowth,
       onReturn: () => !signal.aborted && isCurrent() && canLeaveResult() && returnToMap?.(),
       runRewardAction(action, rewardRound, inventoryId) {
@@ -2874,6 +2874,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           if (!matchReward) return false;
           if (action === 'next') return matchReward.next(options);
           if (action === 'high' || action === 'low') return matchReward.guess(action, options);
+          if (action === 'item-use') return matchReward.useItem(inventoryId, options);
           if (action === 'get' || action === 'exit') return matchReward.take(options);
           return false;
         }

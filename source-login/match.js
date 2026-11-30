@@ -21,7 +21,7 @@ const roomRejections = {
 };
 const guestPhases = ['joining', 'guest-wait'];
 const waitingPhases = ['hosting', 'cancelling', ...guestPhases];
-const roomPhases = ['rooms', 'create', 'creating', ...waitingPhases, 'handoff'];
+const roomPhases = ['rooms', 'create', 'creating', ...waitingPhases, 'handoff', 'returning'];
 
 function place(node, [x, y, width, height]) {
   Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
@@ -327,14 +327,16 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   bindLobbyFriendIndicator(friendTrigger, { session, signal: lifetime });
 
   function setPhase(phase, message = '') {
+    const returning = phase === 'returning';
     view.dataset.phase = phase;
     selector.hidden = !['channels', 'error'].includes(phase);
     rooms.hidden = !roomPhases.includes(phase);
-    cancelEntry.hidden = phase !== 'entering';
+    cancelEntry.hidden = phase !== 'entering' && !returning;
+    cancelEntry.setAttribute('aria-label', returning ? '返回頻道列表' : '取消進入頻道');
     channelBack.disabled = phase !== 'rooms';
-    back.disabled = ['loading', 'leaving'].includes(phase);
+    back.disabled = returning || ['loading', 'leaving'].includes(phase);
     for (const trigger of [recordTrigger, friendTrigger, itemTrigger]) trigger.disabled = !canOpenDrawer();
-    const roomLocked = roomPhases.includes(phase) && phase !== 'rooms';
+    const roomLocked = roomPhases.includes(phase) && phase !== 'rooms' && !returning;
     for (const child of view.children) if (child !== roomOverlay) child.inert = roomLocked;
     roomOverlay.hidden = !roomLocked;
     createDialog.hidden = phase !== 'create';
@@ -390,14 +392,32 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       handedOff = true;
       // MatchWaitingView removes the panel before MatchView fades the room into Game.
       setPhase('handoff');
-      return onMatchDuel(opening, connectionSignal, async () => {
-        const result = await session.returnFromMatchDuel({ signal: connectionSignal });
+      return onMatchDuel(opening, connectionSignal, async (showReturningMatch) => {
+        let result;
+        try {
+          result = await session.returnFromMatchDuel({
+            signal: connectionSignal,
+            async beforeRoomList() {
+              // The selected Flash ChannelClip announces reconnect while MatchView opens.
+              // RoomArea clears the old rows and shows this panel before requesting a list.
+              hosting = undefined;
+              delete view.dataset.hostRoomId;
+              setRoomSelection(undefined);
+              setPhase('returning');
+              updateRoomList([]);
+              await showReturningMatch();
+            },
+          });
+        } catch (error) {
+          if (receipt !== opened || connectionSignal.aborted) return false;
+          if (view.dataset.phase !== 'returning') throw error;
+          handedOff = false;
+          await leave({ returnToSelector: true, focus: channelButton, message: '無法更新頻道房間。' });
+          return false;
+        }
         if (receipt !== opened || connectionSignal.aborted) return false;
-        hosting = undefined;
-        delete view.dataset.hostRoomId;
         handedOff = false;
         roomTitle.textContent = result.channel.name;
-        setRoomSelection(undefined);
         setPhase('rooms');
         updateRoomList(result.rooms);
         watchDuel(opened, connectionSignal, channelButton);
@@ -461,7 +481,9 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     if (!drawerOpen() && view.dataset.phase === 'rooms') void leave({ returnToSelector: true, focus: selectedChannel() });
   });
   listen(cancelEntry, 'click', () => {
-    if (view.dataset.phase === 'entering') void leave({ returnToSelector: true, focus: selectedChannel() });
+    if (['entering', 'returning'].includes(view.dataset.phase)) {
+      void leave({ returnToSelector: true, focus: selectedChannel() });
+    }
   });
 
   function selectedRoom() {
