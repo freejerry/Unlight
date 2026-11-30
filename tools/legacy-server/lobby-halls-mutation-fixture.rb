@@ -17,8 +17,10 @@ active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin'
                    'weapon-synthesis-dedicated-craft' => 1, 'weapon-synthesis-dedicated-craft-levelup' => 1,
                    'weapon-synthesis-dedicated-craft-passive' => 1, 'weapon-synthesis-add-passive' => 1,
                    'weapon-synthesis-passive-material' => 1, 'weapon-synthesis-passive-base' => 1,
-                   'weapon-synthesis-passive-dedicated' => 1 }.fetch(mode)
+                   'weapon-synthesis-passive-dedicated' => 1, 'deck-grunwald-controls' => 1, 'lobby-stand-source' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
+deck_grunwald_controls = mode == 'deck-grunwald-controls'
+lobby_stand_source = mode == 'lobby-stand-source'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
 weapon_synthesis_equip = mode == 'weapon-synthesis-equip'
@@ -77,16 +79,40 @@ DB.transaction do
   avatar.get_avatar_info_set
   binder_ids = [1, 22, 31, 1004]
   binder_ids += [COIN_CARD_ID] * 10 + [COIN_CARD_ID + 3] if coin_trade || weapon_synthesis_ordinary
-  binder_ids << 3 if dedicated_weapon_roster
+  binder_ids << 3 if dedicated_weapon_roster || lobby_stand_source
+  binder_ids.concat([11, 41]) if lobby_stand_source
   binder_ids.each { |card_id| abort 'Original Binder grant failed' unless avatar.get_chara_card(card_id) }
   party_ids = [21]
   party_ids += [1, 31] if mode == 'extended' || coin_trade
   party_ids += [1004, 31] if equipped && !equipped_sole
-  party_ids << 3 if dedicated_weapon_roster
+  party_ids << 3 if dedicated_weapon_roster || lobby_stand_source
+  party_ids << 41 if lobby_stand_source
   party_ids.drop(1).each_with_index do |card_id, index|
     row = avatar.binder.card_inventories.find { |candidate| candidate.chara_card_id == card_id }
     abort 'Original party setup failed' unless row && avatar.update_chara_card_deck(row.id, 1, index + 1).zero?
     binder_ids.delete(card_id)
+  end
+  if lobby_stand_source
+    alternate = avatar.binder.card_inventories.find { |row| row.chara_card_id == 31 }
+    abort 'Unexpected original lobby stand profile' unless alternate && CharaCard[11].charactor_id == 2 &&
+      avatar.update_chara_card_deck(alternate.id, 2, 0).zero?
+    avatar.set_favorite_chara_id(2)
+    binder_ids.delete(31)
+    binder_ids.sort!
+  end
+  if deck_grunwald_controls
+    product = RealMoneyItem[327]
+    abort 'Unexpected original additional deck product' unless product &&
+      [product.rm_item_type, product.item_id, product.num, product.extra_id] == [RMI_TYPE_DECK, 114060, 1, 0]
+    avatar.real_money_item_to_item(product)
+    fourth_deck = avatar.refresh.chara_card_decks.fetch(4)
+    card = avatar.binder.card_inventories.find { |row| row.chara_card_id == 31 }
+    white_event = avatar.get_slot_card(SCT_EVENT, 33, false)
+    abort 'Unexpected original paid deck or White event fixture' unless
+      [fourth_deck.name, fourth_deck.exp] == ['Deck 4', 114060] && avatar.current_deck == 1 &&
+      card && avatar.update_chara_card_deck(card.id, 4, 0).zero? &&
+      white_event && white_event.card.color == 1 && white_event.chara_card_deck_id == avatar.binder.id
+    binder_ids.delete(31)
   end
   placements = []
   if weapon_synthesis || equipped
@@ -323,7 +349,8 @@ DB.transaction do
   abort 'Unexpected initial party' unless decks[1].card_inventories.sort_by(&:position).map(&:chara_card_id) == party_ids
   slots = decks[1].chara_card_slot_inventories.map { |row| [row.kind, row.card_id, row.deck_position, row.card_position] }
   abort 'Unexpected attached slots in Deck 1' unless slots.sort == placements.sort
-  abort 'Expected an empty Deck 2' unless decks[2].card_inventories.empty?
+  expected_second_deck = lobby_stand_source ? [31] : []
+  abort 'Unexpected Deck 2' unless decks[2].card_inventories.map(&:chara_card_id) == expected_second_deck
   if slot_browse
     binder_slots = decks[0].chara_card_slot_inventories.map { |row| [row.kind, row.card_id, row.deck_position, row.card_position] }
     expected_slots = [[SCT_WEAPON, 2, 0, 0]] * 2 + [[SCT_EVENT, 9, 0, 0]] * 2

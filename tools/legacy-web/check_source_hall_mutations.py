@@ -2615,7 +2615,23 @@ def check_deck(page, stage, args, read):
     no_write_at = wire(page)
     interrupt_deck_drag(page, stage, deck, card, args.screens)
     drag(page, stage, card, 710, 140)
-    drag(page, stage, binder.locator('button[data-card-id="22"]'), 270, 520)
+    ghost = deck.locator('.lobby-deck-drag-ghost')
+    expect(ghost).to_have_count(0)
+    duplicate = binder.locator('button[data-card-id="22"]')
+    expect(duplicate.locator('canvas.lobby-deck-card-face:not([hidden])')).to_be_visible(timeout=TIMEOUT)
+    duplicate.click()
+    expect(deck.locator('#lobby-deck-card-id')).to_have_text('22')
+    capture(stage, args.screens, 'native-grunwald-lv2-inspected.png', animations='allow')
+    alert = stage.locator('#login-alert[data-kind="lobby-deck-duplicate-character"]')
+    drag(page, stage, duplicate, 270, 520, moving=lambda: expect(alert).to_be_hidden())
+    expect(alert.locator('#login-alert-ok')).to_be_focused(timeout=TIMEOUT)
+    assert stage_box(stage, alert) == [303, 290, 174, 100]
+    expect(deck.locator('#lobby-deck-status')).to_be_hidden()
+    expect(ghost).to_have_count(0)
+    check_alert(stage, 'lobby-deck-duplicate-character', '警告', '無法放入相同的角色', args.screens,
+                'native-duplicate-grunwald-warning.png')
+    expect(duplicate).to_be_focused()
+    expect(deck.locator('#lobby-deck-party [data-card-id="22"]')).to_have_count(0)
     expect(slot).to_have_attribute("data-drop-state", "available")
     expect(party_card).to_have_count(0)
     assert wire_since(page, no_write_at)["sent"] == [] and read() == before
@@ -2639,7 +2655,9 @@ def check_deck(page, stage, args, read):
     assert read() == placed
     capture(stage, args.screens, "08-native-deck-binder-saved.png", animations="allow")
     close_hall(stage, "deck", deck)
-    return {"placement": success, "movedInventory": candidate}
+    return {"placement": success, "movedInventory": candidate,
+            "duplicateCharacter": {"card": 22, "equippedCard": 21, "modal": [303, 290, 174, 100],
+                                   "mutationRequests": 0, "storageUnchanged": True}}
 
 
 def check_deck_side_card_drag(page, stage, args, read):

@@ -258,6 +258,7 @@ const stubs = {
     return true;
   } },
   './item-inventory-data.js': { loadItemInventoryData: () => heldItemInventory },
+  './lobby-deck-slot-card.js': { loadDeckWeaponIcon: async () => null },
   './lobby.js': { bindLobbyFriendIndicator: () => {} },
   './lobby-friend.js': { mountLobbyFriend: mountDrawer },
   './lobby-item.js': { mountLobbyItem: mountDrawer },

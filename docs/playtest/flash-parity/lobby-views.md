@@ -40,6 +40,10 @@
 - 成本版使用 `edit_deck_base_cost_ch.swf`、`deckcase.swf` 與卡片素材。主容器有背景、卡詳情、Binder、Deck、排序／篩選，合成容器、角色／標題及複製確認在較高 stage 深度。Binder 裁切 `(5,42) 652×382`，卡格步距 `88×122`，Deck 容器 `(215,443)`，標題 `(15,5)`。進場約 470.6ms。 [DeckEditView.as](../../../app/client/src/view/DeckEditView.as#L271) · [BinderArea.as](../../../app/client/src/view/scene/edit/BinderArea.as#L87) · [DeckArea.as](../../../app/client/src/view/scene/edit/DeckArea.as#L121) · [Deck BG.as](../../../app/client/src/view/image/edit/BG.as#L16)
 - 角色／武器／事件／怪物／其他入口，怪物和其他共享部分角色資料區。Deck 左右切換與 Binder 各自分頁。選卡、拖放、刪除、合成／系譜／複製有不同 handler。「設定目前牌組」在此版本留於註解。原版 Back 經 `DeckEditor.finalize` 存檔，庫存仍在同步時顯示原 loading。新版已在實際牌組頁接入角色與支援的武器、事件卡拖放，按 Back 才將草稿送原服。同人、成本、類別、位置和使用中限制以原版規則及原服回覆確認。 [原版分頁](../../../app/client/src/view/DeckEditView.as#L505) · [原版存檔](../../../app/client/src/model/DeckEditor.as#L758) · [新版編輯](../../../source-login/lobby-deck.js) · [目前逐項驗收](#牌組商店與暗房的瀏覽驗收)
 - 牌組底部各卡位的成本隨卡匣及分類狀態更新。新進牌組時切武器／事件仍可看到已占用卡位的成本，於武器分頁經空牌組前後切換時依原版清除，回角色分頁恢復。鄰側卡匣的露出分頁保留原版命中區。角色、武器及事件卡主檔一次讀取失敗會重試缺少的定義。多個批次只取得部分資料時，已確認資料保留，需缺漏資料驗證的寫入維持停用。 [原版 DeckArea](../../../app/client/src/view/scene/edit/DeckArea.as) · [實拍與存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-shop-deck-control-audit/README.md)
+- 相鄰牌組的白色卡匣會蓋到右側詳情欄。點白色紙面保持原頁，露出的側籤切換卡片分類，左下角箭頭循環切換瀏覽中的牌組。隔離原服實測新帳號的三副和已購買的第四副，瀏覽及 Back 都保留原本的出戰牌組。原服上限為十副可出戰牌組。 [原版開放規則](../../../app/server/src/model/avatar.rb) · [原版實拍](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-grunwald-controls/original-flash/README.md) · [新版實測](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-grunwald-controls/native-selector/)
+- 古魯瓦爾多 Lv2 #22 在卡冊可選取並查看原始卡面。已有 Lv1 #21 時，把 Lv2 拖到有效牌位，放開才顯示「警告」與「無法放入相同的角色」，播放 `ulse02` 並讓卡片滑回。警告視窗為 `(303,290) 174×100`，阻擋操作直到確認。兩版的卡冊與牌組存檔均維持原值。Ruby 另在 `SC34(17)` 回覆「牌組裡已有同樣的角色卡」。 [原版條件](../../../app/client/src/model/CharaCardDeck.as#L280) · [Lv2 卡面並排](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-grunwald-controls/grunwald-lv2-comparison.png) · [警告並排](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-grunwald-controls/duplicate-grunwald-comparison.png)
+- 共用 `AvatarView` Gem 數字沿用繁中裝置字型，右齊到舞台 `x=357` 的欄位基準。實拍 `0` 和 `1000` 與原版字面座標相符，另用十位數餘額確認仍在欄內。 [原版狀態列](../../../app/client/src/view/scene/common/AvatarView.as) · [Gem 並排與量測](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-gem-hud/README.md)
+- 逐筆核對原版牌組卡表，封裝 1,445 張角色、怪物及其他 `CharaCards`、351 張武器卡和全部 105 張事件卡。角色圖原始 SWF 位元組相同才共用檔案。事件卡圖依原版 `EventCard` 到實體 `ActionCard` 的對應匯出。查過的鏡像仍缺 82 張角色與怪物卡、42 張武器卡所引用的 SWF，卡號和路徑保留在索引。 [角色與怪物索引](../../../source-login/card-art/index.json) · [武器索引](../../../source-login/lobby-deck-weapon-art/index.json) · [事件卡索引](../../../source-login/lobby-deck-art/event-actions.json)
 
 ## 圖書館及故事
 
@@ -61,7 +65,7 @@
 ### 最愛角色與大廳立繪
 
 - 原版最愛按鈕在持有的角色列 `(512,134)` 起，每列相隔 24 px。選中位置顯示原版靜態標記，未持有角色及怪物無可按的最愛入口。點擊立即送出 Lobby `CS43`，Ruby 保存 `avatars.favorite_chara_id` 後以 `SC63` 回傳同一 ID，這時才換標記。Back 只返回大廳。新版等待回覆時避免重複送出。 [Flash 清單與按鈕](../../../app/client/src/view/scene/library/CharaCardListScene.as#L1619) · [Ruby 寫入](../../../app/server/src/model/avatar.rb#L4927) · [兩版畫面與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-library-favorite/README.md)
-- 大廳從已確認的 ID 載入 `Charactor.lobbyImage` 的 `up` 素材，外層依原版從 x−580 滑到 x−80、y80。兩版測例以古魯瓦爾多 `3` 開始，依序設定艾伯李斯特 `1` 與復活艾伯李斯特 `4001`。重新登入保留 `4001`。 [Flash 大廳立繪](../../../app/client/src/view/scene/lobby/LobbyStandChara.as#L78) · [立繪素材來源](../../../source-login/lobby-art/favorite-stands.json) · [重跑驗收](qa.md#重跑圖書館最愛角色)
+- 大廳從圖書館設定的最愛角色 ID 載入 `Charactor.lobbyImage` 的 `up` 素材，外層依原版從 x−580 滑到 x−80、y80。兩版測例維持牌組首位為古魯瓦爾多 #21，同時在最愛設定依序選取艾伯李斯特 `1` 與復活艾伯李斯特 `4001`。重新登入保留 `4001`。 [Flash 大廳立繪](../../../app/client/src/view/scene/lobby/LobbyStandChara.as#L78) · [立繪素材來源](../../../source-login/lobby-art/favorite-stands.json) · [重跑驗收](qa.md#重跑圖書館最愛角色)
 
 ### 戰果圖切換
 

@@ -4,6 +4,7 @@ import { renderActionCard } from './battle-card.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadCharacterNextGrowthCatalog, readCharacterNextGrowth } from './character-card-next.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
+import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { bindLobbyFriendIndicator } from './lobby.js';
 import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
@@ -666,8 +667,14 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
         place(card, x, y, 168 * scale, 240 * scale);
         const face = product.kind === 4 ? undefined : art.cardFrames?.[product.color ?? 0];
         if (face) paint(card, face, 0, 0, scale);
-        if (product.kind === 3 && art.weapons?.[product.weaponImage]) {
-          paint(card, art.weapons[product.weaponImage], 83 * scale, 100 * scale, scale);
+        if (product.kind === 3) {
+          const icon = art.weapons?.[product.weaponImage];
+          if (icon) paint(card, icon, 83 * scale, 100 * scale, scale);
+          else void loadDeckWeaponIcon(product.weaponImage, signal).then(fallback => {
+            if (!fallback?.file || !card.isConnected || signal?.aborted) return;
+            const painted = paint(card, fallback, 83 * scale, 100 * scale, scale);
+            card.insertBefore(painted, card.querySelector('.lobby-shop-card-name'));
+          }).catch(() => {});
         }
         if (product.kind === 3 || product.kind === 2) {
           const label = add(card, 'span', null, 'lobby-shop-card-name');

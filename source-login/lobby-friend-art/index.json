@@ -1035,8 +1035,8 @@
       "source": "res/data/cwming.ttf",
       "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
       "sourceRevision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
-      "sha256": "3c73c989e4fc6987b3353bcfa8f95c7337968d4c812536f08f4387116193f3ab",
-      "glyphs": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~中了享人代你使來信個值再分刪到加動包卡友同名向吧含告單嗎增大好字定家封對少已待從您意成技把拒搜擇數方是最朋檢此法為無片玩用申的確碼等索結絕能被製複要解認請證警追送連達選邀還鎖除需？",
+      "sha256": "1cce0bbedc6ed20fce67260ce85174a438aa0397898c877551dd46ab3bf1e52e",
+      "glyphs": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~中了享人代你使來信個值入再分刪到加動包卡友同名向吧含告單嗎增大好字定家封對少已待從您意成技把拒搜擇放數方是最有朋樣檢此法為無片牌玩用申的相確碼等索組結絕能色被裡製複要角解認請證警追送連達選邀還鎖除需？",
       "confirmationWording": [
         {
           "source": "app/client/src/view/scene/common/FriendListContainer.as",
@@ -1093,6 +1093,23 @@
             "_TRANS_SET_ERR_USE_YET",
             "_TRANS_SET_ERR_CANT_MORE_PSV",
             "_TRANS_SET_ERR_CANT_MORE"
+          ]
+        }
+      ],
+      "deckWarningWording": [
+        {
+          "source": "app/client/src/model/CharaCardDeck.as",
+          "sourceSha256": "852d1a5353971fcdc64f01e774906405aa148ebeb8e02cde5f57c4db8df055cf",
+          "constants": [
+            "_TRANS_ALERT",
+            "_TRANS_ALERT_MSG1"
+          ]
+        },
+        {
+          "source": "app/client/lib/Const.as",
+          "sourceSha256": "5a435fb317e87df50bbdab59ffcd84c43415450f88ed7522c57bba176805330e",
+          "constants": [
+            "_TRANS_ERR_MSG17"
           ]
         }
       ]

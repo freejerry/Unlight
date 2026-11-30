@@ -205,8 +205,10 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0, ne
     const level = Math.min(card.level, 5);
     const tail = card.id % 10;
     const requestedOverlay = [0, 8, 11].includes(card.kind) ? level + (tail === 0 || tail > 5 ? 6 : 0) : level + 11;
-    // Flash clamps the Episode overlay's requested frame to the end of its five-frame timeline.
-    const overlayNumber = group === 'episode' ? Math.min(requestedOverlay, 5) : requestedOverlay;
+    const overlays = index.overlays?.[group];
+    // Flash clamps numeric gotoAndStop requests to the authored timeline.
+    const lastFrame = Math.max(...Object.keys(overlays ?? {}).map(Number));
+    const overlayNumber = Math.min(Math.max(requestedOverlay, 1), lastFrame);
     const colors = String(card.slot).split('').filter(color => color !== '0').sort();
     const localArt = index.illustrations?.[card.id];
     const illustration = localArt
@@ -215,7 +217,7 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0, ne
     const [base, portrait, overlay, emptySlots, stars] = await Promise.all([
       originalLayer(index.base?.[frameNumber]),
       illustration,
-      frameNumber === 2 ? originalLayer(index.overlays?.[group]?.[overlayNumber]) : null,
+      frameNumber === 2 ? originalLayer(overlays?.[overlayNumber]) : null,
       frameNumber === 2 ? originalLayer(index.emptySlots?.[group]) : null,
       frameNumber === 2 ? Promise.all(colors.map(color => originalLayer(index.stars?.[color]))) : [],
       loadFonts(index),

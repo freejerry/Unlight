@@ -1019,6 +1019,8 @@ def create_app(
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
             app.router.add_get("/source-login/lobby-ap-tooltip.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-ap-tooltip.woff", {"Content-Type": "font/woff"}))
+            app.router.add_get("/source-login/lobby-art/status-digits.woff",
+                               serve_file(SOURCE_LOGIN_ROOT / "lobby-art/status-digits.woff", {"Content-Type": "font/woff"}))
             for name in (
                 "ap", "ap-fill", "ap-frame", "ap-mask", "background", "entrances", "favorite", "friend", "header",
                 "item", "ranking", "record", "status", *(f"duel-stars-{count}" for count in range(4)),
@@ -1079,7 +1081,7 @@ def create_app(
                     app.router.add_get(f"/source-login/lobby-item-art/{artifact.name}", serve_file(artifact, headers))
             for directory in (
                 "lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art", "lobby-library-art",
-                "lobby-story-art", "lobby-deck-growth-art", "lobby-deck-combine-art",
+                "lobby-story-art", "lobby-deck-growth-art", "lobby-deck-combine-art", "lobby-deck-weapon-art",
             ):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
                     if artifact.suffix in (".png", ".jpg", ".woff", ".json"):

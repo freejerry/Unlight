@@ -4,6 +4,7 @@ const deck = new URL('./lobby-deck-art/', import.meta.url);
 const shop = new URL('./lobby-shop-art/', import.meta.url);
 const battle = new URL('./battle-card-art/', import.meta.url);
 const cards = new URL('./card-art/', import.meta.url);
+const weapons = new URL('./lobby-deck-weapon-art/', import.meta.url);
 const originalColors = ['179 179 179', '255 255 255', '0 0 0', '255 0 0', '0 255 0', '0 0 255', '255 255 0', '255 0 255'];
 const artwork = new Map();
 const indexes = new Map();
@@ -62,6 +63,14 @@ export async function loadDeckSlotArt(signal) {
   }
 }
 
+export async function loadDeckWeaponIcon(reference, signal) {
+  if (typeof reference !== 'string' || signal?.aborted) return null;
+  const index = await readIndex(new URL('index.json', weapons));
+  if (signal?.aborted || !Object.hasOwn(index.weapons, reference)) return null;
+  const icon = index.weapons[reference];
+  return icon.file ? { ...icon, url: new URL(icon.file, weapons).href } : icon;
+}
+
 // EventCardSlotScene draws this plate at runtime before laying in the physical card face.
 export function styleDeckEventSlot(slot, color) {
   if (!Number.isInteger(color) || color < 0 || color >= originalColors.length) return false;
@@ -88,6 +97,22 @@ export function styleDeckEventSlot(slot, color) {
 
 async function eventAction(card, art, signal) {
   // EventCardClip uses its physical ActionCard, including the authored frame selection.
+  const bundle = await readIndex(new URL('event-actions.json', deck)).catch(() => null);
+  if (signal?.aborted) return null;
+  const entry = bundle?.events?.[card.id];
+  if (entry?.sourceActionId === card.eventNo) {
+    const { file, width, height, columns } = bundle.atlas;
+    const image = await readImage(deck, file);
+    const face = document.createElement('canvas');
+    face.width = width;
+    face.height = height;
+    const context = face.getContext('2d');
+    if (!context) return null;
+    const x = (entry.tile % columns) * width;
+    const y = Math.floor(entry.tile / columns) * height;
+    context.drawImage(image, x, y, width, height, 0, 0, width, height);
+    return [face];
+  }
   const layer = art.events?.[card.id];
   const bound = layer && art.provenance?.[layer.file]?.sourceActionId === card.eventNo;
   if (bound) {
@@ -161,11 +186,13 @@ export async function renderDeckSlotCard(canvas, card, { signal, compact = false
     } else {
       const extra = await loadDeckSlotArt(signal);
       const supplied = extra?.weapons?.[card.image];
-      const weapon = supplied ?? art.weapons?.[card.image];
+      const weapon = supplied ?? art.weapons?.[card.image] ?? await loadDeckWeaponIcon(card.image, signal);
       if (!weapon) return false;
-      pictures = readImage(supplied ? deck : shop, weapon.file).then(image => [image]);
-      x = 83 + weapon.x;
-      y = 100 + weapon.y;
+      if (weapon.file) {
+        pictures = readImage(supplied ? deck : shop, weapon.url ?? weapon.file).then(image => [image]);
+        x = 83 + weapon.x;
+        y = 100 + weapon.y;
+      } else pictures = [];
     }
     const frame = compact ? null : readImage(shop, art.cardFrames[color].file);
     const star = !compact && color > 0 && color < 7 ? readImage(cards, `star-${color}.png`) : null;

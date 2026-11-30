@@ -59,6 +59,10 @@ COMBINE_WARNING_SOURCES = {
         "_TRANS_ALERT_TITLE", "_TRANS_SET_ERR_USE_YET", "_TRANS_SET_ERR_CANT_MORE_PSV", "_TRANS_SET_ERR_CANT_MORE",
     ),
 }
+DECK_WARNING_SOURCES = {
+    "app/client/src/model/CharaCardDeck.as": ("_TRANS_ALERT", "_TRANS_ALERT_MSG1"),
+    "app/client/lib/Const.as": ("_TRANS_ERR_MSG17",),
+}
 
 
 def fixed_wording_glyphs(wording_sources):
@@ -209,8 +213,10 @@ def extract(assets, output, swfdump, device_font, mincho_font):
     confirmation, confirmation_sources = fixed_wording_glyphs(CONFIRM_WORDING_SOURCES)
     invitation, invitation_sources = fixed_wording_glyphs(INVITE_WORDING_SOURCES)
     combine_warning, combine_warning_sources = fixed_wording_glyphs(COMBINE_WARNING_SOURCES)
+    deck_warning, deck_warning_sources = fixed_wording_glyphs(DECK_WARNING_SOURCES)
     glyphs = "".join(map(chr, range(32, 127))) + "".join(
-        (*WORDING.values(), *SEARCH_WORDING.values(), *INVITE_LABELS.values(), confirmation, invitation, combine_warning)
+        (*WORDING.values(), *SEARCH_WORDING.values(), *INVITE_LABELS.values(), confirmation, invitation,
+         combine_warning, deck_warning)
     )
     index["fonts"] = {
         "mincho": font_subset(device_font, output, "friend-mincho.woff", DEVICE_FONT, glyphs, provenance),
@@ -222,6 +228,7 @@ def extract(assets, output, swfdump, device_font, mincho_font):
     word_evidence["confirmationWording"] = confirmation_sources
     word_evidence["invitationWording"] = invitation_sources
     word_evidence["combineWarningWording"] = combine_warning_sources
+    word_evidence["deckWarningWording"] = deck_warning_sources
     bradley_path = SOURCE_LOGIN / "fonts/bradley-gratis.ttf"
     if sha256(bradley_path.read_bytes()).hexdigest() != BRADLEY[1]:
         raise ValueError("Expected the exact historical nbr.ttf for Friend List levels")

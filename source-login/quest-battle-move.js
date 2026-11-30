@@ -618,6 +618,13 @@ export function createQuestBattleMove({
     installCardArt,
     cardPlacement(id) { return cards.get(id)?.placement; },
     cardUseSettled(sequence) { return cardUseAnimations.get(sequence); },
+    placementsSettled() {
+      const placements = [];
+      for (const { node, flight } of cards.values()) {
+        if (flight && (node.parentNode === hands.player || node.parentNode === hands.playerTable)) placements.push(flight.finished);
+      }
+      return Promise.allSettled(placements);
+    },
     discardsSettled() { return Promise.all([...discardAnimations]); },
     setDealState(state) { dealState = state; },
     beginCombat(key = snapshot?.exchange?.key ?? `${snapshot?.exchange?.turn}:${snapshot?.exchange?.index}`) {

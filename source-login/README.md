@@ -36,7 +36,7 @@ done
 
 四個模組應與工作樹檔案逐位元組一致。根目錄 `/` 是服務診斷頁。
 
-五張起始角色卡已封裝原始插畫與卡框。要從相同素材鏡像按需讀取其他角色卡插畫，請在執行 gateway 的 Python 環境安裝 Pillow。插畫在解碼前比對原始 SWF 的 SHA-256。角色名稱、等級、槽色和數值取自原版角色卡資料表。[卡面來源](card-art/index.json) · [插畫的雜湊](card-art/illustration-sources.json)
+牌組卡面直接讀取倉庫內的原版插畫、武器圖與事件卡圖集。匯出時驗證來源版本與 SWF 的 SHA-256，角色名稱、等級、槽色與數值則來自原版卡表。三份索引各自記錄卡號及原檔，並列出素材鏡像仍缺少的參照。[角色與怪物](card-art/index.json) · [武器](lobby-deck-weapon-art/index.json) · [事件卡](lobby-deck-art/event-actions.json)
 
 Auth 憑證驗證成功後，標題先按原版淡出，再播放 `loading.swf` 的玫瑰。玫瑰以每秒 24 幀播放，在第 100 幀跳回第 23 幀。大廳、資料與聊天連線在轉場期間繼續初始化。資料就緒後，大廳或新手開場進入舞台。[標題轉場](../app/client/src/view/TitleView.as#L194) · [玫瑰載入](../app/client/src/Main.as#L242)
 

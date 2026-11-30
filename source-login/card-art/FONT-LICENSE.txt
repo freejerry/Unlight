@@ -5,7 +5,8 @@ Copyright Dr. Hann-Tzong Wang, 2002–2004.
 Original font source
 https://github.com/UnlightCloud/shell/blob/4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc/res/data/wt004.ttf
 
-card-feat-description.woff is a subset of cwming.ttf (cwTeX Ming).
+card-feat-description.woff and ../lobby-art/status-digits.woff are subsets of
+cwming.ttf (cwTeX Ming). The status font contains the digits 0–9.
 Copyright 2005 Tsong-Min Wu, Tsong-Huey Wu and Edward G.J. Lee.
 The original font notice attributes CM-LGC to Alexej Kryukov and Un-fonts to
 Koanughi Un, both under the GNU GPL.

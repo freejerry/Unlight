@@ -515,6 +515,10 @@ async function openLobbyScene(session, name) {
       onMonsterFirst(focus) {
         showScopedAlert('lobby-deck-monster-first', '警告', '怪物卡無法放置於牌組第一張。', focus, signal, 'lobby-message');
       },
+      onDeckDuplicateCharacter(focus, serverRejected = false) {
+        const message = serverRejected ? '牌組裡已有同樣的角色卡' : '無法放入相同的角色';
+        showScopedAlert('lobby-deck-duplicate-character', '警告', message, focus, signal, 'lobby-message');
+      },
       onDeckSlotRejected({ code, focus }) {
         if (Number.isInteger(code) && Object.hasOwn(deckSlotWarnings, code)) {
           showScopedAlert('lobby-deck-slot-rejected', '警告', deckSlotWarnings[code], focus, signal, 'lobby-message');

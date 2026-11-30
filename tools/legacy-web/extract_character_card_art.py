@@ -31,6 +31,7 @@ CSV = PROJECT / "app/server/data/csv/ja/CharaCards.csv"
 FEAT_CSV = CSV.with_name("Feats.csv")
 PASSIVE_CSV = CSV.with_name("PassiveSkills.csv")
 FONT_LICENSE = PROJECT / "source-login/card-art/FONT-LICENSE.txt"
+ILLUSTRATION_SOURCES = FONT_LICENSE.with_name("illustration-sources.json")
 FEAT_LABELS = "條件效果階段距離卡片近中遠全合計以上以下劍槍特移防無攻擊力防禦力移動力"
 CARD_SIZE = (168, 240)
 PLACEMENT = bytes.fromhex("060100020000")
@@ -40,13 +41,6 @@ RECTANGLES = {bytes.fromhex(value) for value in (
     "0200700006900000960001410100d9400005000000001013d8d20f14b03b25c1e36a0000",
 )}
 BITMAP_TAGS = {6, 20, 35, 36}
-STARTERS = {
-    1: ("cc01_01", "9974558ec450c26b0a757e1c93e1b870cafec48537f04016a8ed0857452cfd29"),
-    21: ("cc03_01", "524c6943068066b2d7451de87ddd52f4906d2870ebe71afafeb5484294fbcd65"),
-    31: ("cc04_01", "b91ccf50e66f23c19e9e095e05e1b15e902e720e4f922fa09ef50f34824f1c03"),
-    101: ("cc11_01", "91f702ef1236adf503fa2112c3a8ed349a704f8a8ade052d25181eab58e32898"),
-    111: ("cc12_01", "b97442277dbbc526e99a9a8a6efc00d52ee9217e05df8a43f389f1a7945b19d2"),
-}
 FRAME = ("data/image/ccframe_a.swf", "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec")
 OVERLAYS = {
     "normal": ("data/image/ccframe_a_over.swf", "b1dbca3f720850122eef106f688fa5dc6bb5f196523567a56f52c8bca1b7a267"),
@@ -118,6 +112,35 @@ def checked_source(root, pin):
     if sha256(path.read_bytes()).hexdigest() != digest:
         raise ValueError(f"Incorrect source digest for {relative}")
     return path
+
+
+def export_card_illustrations(assets, cards, source_pins, save):
+    if source_pins["assetRevision"] != REVISION:
+        raise ValueError("Character illustration pins use a different asset revision")
+    paths = {}
+    for filename in sorted({card["chara_image"] for card in cards}):
+        if not re.fullmatch(r"[a-zA-Z0-9_]+\.swf", filename):
+            raise ValueError(f"Unexpected character card source path {filename!r}")
+        digest = source_pins["files"].get(filename)
+        if digest:
+            pin = (f"public/image/{filename}", digest)
+            paths[filename] = (pin, checked_source(assets, pin))
+
+    illustrations, unavailable, by_digest = {}, {}, {}
+    for card in sorted(cards, key=lambda row: int(row["id"])):
+        card_id, filename = int(card["id"]), card["chara_image"]
+        if filename not in paths:
+            unavailable.setdefault(filename, []).append(card_id)
+            continue
+        pin, path = paths[filename]
+        digest = pin[1]
+        if digest not in by_digest:
+            data = decode_card_illustration(path)
+            if data is None:
+                raise ValueError(f"Unexpected original illustration {pin[0]}")
+            by_digest[digest] = save(f"illustration-{card_id}.png", data, pin)
+        illustrations[str(card_id)] = by_digest[digest]
+    return illustrations, dict(sorted(unavailable.items()))
 
 
 def matrix(value):
@@ -485,31 +508,17 @@ def generate(args):
         )), STAR)
         for index, color in enumerate(CHANNELS, 1)
     }
-    illustrations = {}
-    for card_id, (stem, digest) in STARTERS.items():
-        pin = (f"public/image/{stem}.swf", digest)
-        data = decode_card_illustration(checked_source(args.assets, pin))
-        if data is None:
-            raise ValueError(f"Unexpected original illustration {pin[0]}")
-        illustrations[str(card_id)] = save(f"illustration-{card_id}.png", data, pin)
+    pin_data = ILLUSTRATION_SOURCES.read_bytes()
+    illustrations, unavailable = export_card_illustrations(args.assets, cards, json.loads(pin_data), save)
+    (args.output / ILLUSTRATION_SOURCES.name).write_bytes(pin_data)
 
     fonts = character_fonts(args.font, args.body_font, args.output, cards)
-    filenames = sorted({card["chara_image"] for card in cards})
-    pinned_illustrations = {}
-    for filename in filenames:
-        if not re.fullmatch(r"[a-zA-Z0-9_]+\.swf", filename):
-            raise ValueError(f"Unexpected character card source path {filename!r}")
-        image_source = args.assets / "public" / "image" / filename
-        if image_source.is_file():
-            pinned_illustrations[filename] = sha256(image_source.read_bytes()).hexdigest()
-    (args.output / "illustration-sources.json").write_text(json.dumps(
-        {"assetRevision": REVISION, "files": pinned_illustrations}, indent=2,
-    ) + "\n")
     manifest = {
         "assetRevision": REVISION, "assetRepository": "https://github.com/ni-light/Unlight-Images",
         "assetLicense": "CC-BY-ND-4.0", "width": CARD_SIZE[0], "height": CARD_SIZE[1],
         "base": base, "overlays": overlays, "emptySlots": empty_slots, "stars": stars,
         "illustrations": illustrations,
+        "unavailableIllustrations": unavailable,
         **fonts,
         "layers": layers,
         "weaponModifiers": export_weapon_modifiers(args.assets, args.output, args.swfdump),

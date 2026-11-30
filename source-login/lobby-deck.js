@@ -30,8 +30,7 @@ const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
 
 function hasCombinedWeaponFace(row) {
-  return row?.kind === 0 && row.combined === true && row.combinedData
-    && (isLobbyAddedPassiveBase(row.cardId) || isLobbyCrestWeapon(row.cardId));
+  return row?.kind === 0 && row.combined === true && row.combinedData;
 }
 // DeckArea.showInventory places the previous, current, and next cases at these origins.
 const deckCasePositions = [[42, 458, .7], [215, 443, 1], [492, 458, .7]];
@@ -359,7 +358,8 @@ const sortChoices = [
 const slotSortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']];
 
 export function mountLobbyDeck(host, {
-  session, signal: route, onBack, onMonsterFirst, onDeckSlotRejected, onDeckGrowthRejected, onDeckCombineRejected,
+  session, signal: route, onBack, onMonsterFirst, onDeckDuplicateCharacter,
+  onDeckSlotRejected, onDeckGrowthRejected, onDeckCombineRejected,
 } = {}) {
   const scope = new AbortController();
   const { signal } = scope;
@@ -1074,7 +1074,7 @@ export function mountLobbyDeck(host, {
       }
     }
 
-    function draftBinderCard(row) {
+    function draftBinderCard(row, _destination, { focus }) {
       if (busy() || editBlocked()) return false;
       const deck = decks[deckIndex];
       const position = deckAppendPosition(deck);
@@ -1083,10 +1083,13 @@ export function mountLobbyDeck(host, {
         return false;
       }
       const current = deck.cards.map(({ cardId }) => catalog.get(cardId));
-      const duplicate = partyContainsCharacter(current, row.card);
-      if (duplicate || !canAppendDeckCharacter(row.card, current)) {
-        const reason = duplicate ? '無法放入相同的角色'
-          : position === 0 && bookCategory(row.card) === 'monster' ? '怪物卡不能放在牌組第一張' : '此卡片無法放入牌組';
+      if (partyContainsCharacter(current, row.card)) {
+        editNotice('rejected');
+        onDeckDuplicateCharacter?.(focus);
+        return false;
+      }
+      if (!canAppendDeckCharacter(row.card, current)) {
+        const reason = position === 0 && bookCategory(row.card) === 'monster' ? '怪物卡不能放在牌組第一張' : '此卡片無法放入牌組';
         editNotice('rejected', reason);
         return false;
       }
@@ -1311,7 +1314,9 @@ export function mountLobbyDeck(host, {
         if (signal.aborted) return;
         const uncertain = !error.kind || error.kind === 'deck-edit-uncertain';
         const rejectedSlot = !savingWeaponRanks && remaining[0]?.kind === 'slot' && error.kind === 'deck-edit-rejected' && Number.isInteger(error.code);
-        const message = rejectedSlot && onDeckSlotRejected ? '' : uncertain ? '牌組更新尚未確認。請重新登入查看。'
+        const duplicate = remaining[0]?.kind === 'append' && error.kind === 'deck-edit-rejected' && error.code === 17;
+        const hasModal = (rejectedSlot && onDeckSlotRejected) || (duplicate && onDeckDuplicateCharacter);
+        const message = hasModal ? '' : uncertain ? '牌組更新尚未確認。請重新登入查看。'
           : error.kind === 'busy' ? '目前無法儲存牌組，請再試一次。'
           : error.code === 17 ? '無法放入相同的角色'
           : deckMoveRejectedMessage(savingWeaponRanks ? 'slot' : remaining[0]?.kind);
@@ -1324,6 +1329,10 @@ export function mountLobbyDeck(host, {
           const selector = `[data-slot-inventory-id="${inventoryId}"]`;
           const returned = binder.querySelector(selector) ?? party.querySelector(selector);
           onDeckSlotRejected?.({ code: error.code, focus: returned ?? back });
+        }
+        if (duplicate) {
+          const returned = binder.querySelector(`button[data-inventory-id="${remaining[0].inventoryId}"]`);
+          onDeckDuplicateCharacter?.(returned ?? back, true);
         }
         return;
       } finally {

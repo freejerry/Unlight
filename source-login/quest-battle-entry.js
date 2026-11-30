@@ -1274,23 +1274,31 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
 
   battle.dataset.intro = 'roster';
   const names = openingNames(scene, encounter, definitions, signal);
-  await interval(1600);
-  if (signal.aborted) return;
   const lineup = [];
-  for (const [ids, damage, x, step, readGrowth] of [
-    [encounter.playerCardIds, encounter.playerDamage, 272, -56, readNextGrowth],
-    [encounter.opponentCardIds, encounter.opponentDamage, 404, 56],
+  const lineupY = 456;
+  for (const [side, ids, damage, x, step, readGrowth] of [
+    ['player', encounter.playerCardIds, encounter.playerDamage, 272, -56, readNextGrowth],
+    ['opponent', encounter.opponentCardIds, encounter.opponentDamage, 404, 56],
   ]) {
-    ids.forEach((id, index) => {
+    // DuelCharaCards adds the outer cards first, leaving each lead in front of its reserves.
+    for (let index = ids.length - 1; index >= 0; index -= 1) {
+      const id = ids[index];
       const definition = definitions.get(id);
-      const { canvas, ready } = character(scene, definition, id, damage[index], x + index * step, 456, .5, signal, {
-        nextGrowth: readGrowth?.(definition),
+      const { canvas, ready } = character(scene, definition, id, damage[index], x + index * step, lineupY, .5, signal, {
+        reveal: false, nextGrowth: readGrowth?.(definition),
       });
-      lineup.push(ready, animate(canvas, [{ transform: 'translateY(224px)' }, { transform: 'none' }], 500 / 1.7, signal,
-        (600 - 200 * index) / 1.7));
-    });
+      canvas.dataset.side = side;
+      canvas.dataset.rosterIndex = String(index);
+      lineup.push({ canvas, ready, index });
+    }
   }
-  await Promise.all([names, ...lineup]);
+  const [painted] = await Promise.all([Promise.all(lineup.map(({ ready }) => ready)), interval(1600)]);
+  if (signal.aborted) return;
+  await Promise.all([names, ...lineup.map(({ canvas, index }, slot) => {
+    canvas.hidden = !painted[slot];
+    return animate(canvas, [{ transform: `translateY(${-300 - lineupY}px)` }, { transform: 'none' }], 500, signal,
+      600 - 200 * index);
+  })]);
   await interval(1000);
   if (signal.aborted) return;
 
@@ -1804,7 +1812,7 @@ function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands) {
   return async () => { await Promise.all(poses.map(exit => exit())); cutIn.remove(); };
 }
 
-function revealMoveCards(hands, result, signal) {
+function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false } = {}) {
   const rows = [
     [hands.playerTable, result.playerCards, false, 380, 389, false],
     [hands.opponentTable, result.opponentCards, result.opponentLocked, 378, 127, true],
@@ -1853,7 +1861,7 @@ function revealMoveCards(hands, result, signal) {
       if (side && painted && !locked) await animate(canvas, [{ scale: '.02 1' }, { scale: '1 1' }], duration, signal);
       else if (side && !reduced()) await wait(duration, signal);
     }
-    if (side && nodes.length && !reduced()) await wait(300, signal);
+    if (side && (nodes.length || holdEmptyOpponent) && !reduced()) await wait(300, signal);
   }));
 }
 
@@ -2507,7 +2515,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
     await presentMoveHeals();
     if (signal.aborted || !isCurrent()) return;
-    await Promise.all([covered.settled(), move.discardsSettled()]);
+    // QuestView drains the hand animation from the last confirmed play ahead of SC48.
+    await Promise.all([covered.settled(), move.placementsSettled(), move.discardsSettled()]);
     if (signal.aborted || !isCurrent()) return;
     // The original queues DeckArea.initDeck before the feat and Move result from the same settlement.
     for (const { count } of result.deckAdditions ?? []) {
@@ -2515,7 +2524,11 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (signal.aborted || !isCurrent()) return;
     }
     hands.opponentTable.hidden = false;
-    await Promise.all([revealMoveCards(hands, result, signal), featPlayback.play(latest.feats?.used, visibleTurn, null)]);
+    // FoeHand's opening thread keeps its final pause even when no opponent cards were placed.
+    await Promise.all([
+      revealMoveCards(hands, result, signal, { holdEmptyOpponent: true }),
+      featPlayback.play(latest.feats?.used, visibleTurn, null),
+    ]);
     if (signal.aborted || !isCurrent()) return;
     await showMoveArrows(battle, hud.movePresentation, result, signal);
     if (signal.aborted || !isCurrent()) return;

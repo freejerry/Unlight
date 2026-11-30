@@ -1,0 +1,5448 @@
+{
+  "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+  "assetRepository": "https://github.com/ni-light/Unlight-Images",
+  "assetLicense": "CC-BY-ND-4.0",
+  "source": "app/server/data/csv/ja/WeaponCards.csv",
+  "sourceSha256": "c51d4f917572442de1b81a692cf5f9503fc7be59af382155fd8be0f4e597876f",
+  "sourceCardOrigin": [
+    83,
+    100
+  ],
+  "renderer": "JPEXS FFDec 26.6.0",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "weapons": {
+    "item_b_a000.swf": {
+      "cardIds": [
+        1,
+        4,
+        5,
+        9,
+        10,
+        14,
+        15
+      ],
+      "source": "public/image/card_weapon/item_b_a000.swf",
+      "sourceSha256": "0d2b7cfdc2537ccdb63fa28e351bc7cea643129b329aaa1f14506f68c0f7a74f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-a000.png",
+      "x": -68.58795310000001,
+      "y": -66.4666762,
+      "width": 136,
+      "height": 136,
+      "sha256": "7197b871ebf8c92e657d905200e2bde56b206681efb3c862c56579fd2335e705"
+    },
+    "item_b_a001.swf": {
+      "cardIds": [
+        6
+      ],
+      "source": "public/image/card_weapon/item_b_a001.swf",
+      "sourceSha256": "49626b3eb67abc4ca79a730b0515c7f347a3409a9be83aac709e0f0c89ab3df3",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-a001.png",
+      "x": -68.58795310000001,
+      "y": -66.4666762,
+      "width": 136,
+      "height": 136,
+      "sha256": "c7c9f8a2fb901d41a1348c1f7cae63cb2027a6db9f17157de6f1c1cb622df6f5"
+    },
+    "item_b_a002.swf": {
+      "cardIds": [
+        11
+      ],
+      "source": "public/image/card_weapon/item_b_a002.swf",
+      "sourceSha256": "d4308abc3c34d85fd0f9840a00ab7d54c2aa3925adb5d3cffc6f0a1ce2fdc3ed",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6c6cda1a74633d5373d065c3be40d6121b073f6e1410ca2419681b2e6987c28c",
+      "file": "item_b_a002.png",
+      "x": -52,
+      "y": -46,
+      "width": 98,
+      "height": 98
+    },
+    "item_b_b000.swf": {
+      "cardIds": [
+        2
+      ],
+      "source": "public/image/card_weapon/item_b_b000.swf",
+      "sourceSha256": "9b119783d161b69b3a7265b2b0f04984bd06e214b7c2e04965c8eadf260ee1bc",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-b000.png",
+      "x": -42.4264524,
+      "y": -42.4264524,
+      "width": 90,
+      "height": 90,
+      "sha256": "fca19c3d455d1a157e6c1ef8d443bb6c51805c0237c5a491eb900fcf8e843a44"
+    },
+    "item_b_b001.swf": {
+      "cardIds": [
+        7
+      ],
+      "source": "public/image/card_weapon/item_b_b001.swf",
+      "sourceSha256": "7a5ec8487bdaeb0de3336e840d2a13d52f244adec57f8adcd0804becb4f269c2",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-b001.png",
+      "x": -42.4264524,
+      "y": -42.4264524,
+      "width": 90,
+      "height": 90,
+      "sha256": "eebd08d57fd5de7c9812e2bddb7725f3ce17b7509b1c2a3d13a5b83ddbfa83cc"
+    },
+    "item_b_b002.swf": {
+      "cardIds": [
+        12
+      ],
+      "source": "public/image/card_weapon/item_b_b002.swf",
+      "sourceSha256": "3a95bef7cd446349e9dbb20f655631ba90ef076453d9932703dc68b79810f7b6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "9d01019fa4b3c32a2935eb81cff251db230c2b3213f74f7758c2ffa0e993f64f",
+      "file": "item_b_b002.png",
+      "x": -36,
+      "y": -36,
+      "width": 82,
+      "height": 82
+    },
+    "item_b_c000.swf": {
+      "cardIds": [
+        3
+      ],
+      "source": "public/image/card_weapon/item_b_c000.swf",
+      "sourceSha256": "d355960b10cb0ebad7d82458f2db7cfd0d0f7aba59c9aa0f986ab88dd8655a8b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-c000.png",
+      "x": -81.81057911,
+      "y": -81.81057911,
+      "width": 156,
+      "height": 156,
+      "sha256": "0fa4dffddf3e82f09404ce492a51a134db487c2ec6906e39020d0dc196b028f1"
+    },
+    "item_b_c001.swf": {
+      "cardIds": [
+        8
+      ],
+      "source": "public/image/card_weapon/item_b_c001.swf",
+      "sourceSha256": "9668ae2a8875f87690e142fb97ad2453455a76329685f681f1283a37ff4f7ebf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-c001.png",
+      "x": -81.81057911,
+      "y": -81.81057911,
+      "width": 156,
+      "height": 156,
+      "sha256": "618e189e7b85e53bf36ca5987c302202c2bde115a96ac89082c4f26a7dca7d39"
+    },
+    "item_b_c002.swf": {
+      "cardIds": [
+        13
+      ],
+      "source": "public/image/card_weapon/item_b_c002.swf",
+      "sourceSha256": "6dbae3101ab91a3259e7b2ab08ed45446b22fb23b6a39f916aebe2803193bd2b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "53d5f033e6bf006efbc17d8bf0e1d31bf7b2574e781fb3e8c189fd27c5f09bd4",
+      "file": "item_b_c002.png",
+      "x": -53,
+      "y": -53,
+      "width": 105,
+      "height": 105
+    },
+    "item_b_f000.swf": {
+      "cardIds": [
+        16
+      ],
+      "source": "public/image/card_weapon/item_b_f000.swf",
+      "sourceSha256": "0befc799fbc1d9071d6054beee33dbb926ee04fbbdb2496a7c94b96b4d83896f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-f000.png",
+      "x": -62.68992582,
+      "y": -56.5686032,
+      "width": 119,
+      "height": 116,
+      "sha256": "27437079035d983e405bcf61f3d329c6332778722ad755c75fd0ddd9358abfa4"
+    },
+    "item_b_f001.swf": {
+      "cardIds": [
+        17
+      ],
+      "source": "public/image/card_weapon/item_b_f001.swf",
+      "sourceSha256": "615344dcb9b9b0ba2e97ae0ab13c4779f78422ee29f05c0613e65930418f0cb8",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "564507cedbaf37d761de0f53dff359bb5a806599080aa81a97923a5b4af88b87",
+      "file": "item_b_f001.png",
+      "x": -56,
+      "y": -46,
+      "width": 112,
+      "height": 103
+    },
+    "item_b_g000.swf": {
+      "cardIds": [
+        18
+      ],
+      "source": "public/image/card_weapon/item_b_g000.swf",
+      "sourceSha256": "423f4b8f90d9d68ae7ddc9222a370da4bc5114f25d527bbdbb05e4c8c9214d06",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-g000.png",
+      "x": -73.29169652099999,
+      "y": -81.812342378,
+      "width": 156,
+      "height": 156,
+      "sha256": "4f4a4ca2f0b1763cf67a6d827cfb366deea2fa944e643e7db8d74d3ae6b4c5cd"
+    },
+    "item_b_g001.swf": {
+      "cardIds": [
+        19
+      ],
+      "source": "public/image/card_weapon/item_b_g001.swf",
+      "sourceSha256": "aa3f3e4427d5afe944ad8e3feace095533f768e64217c9b776b89a8b15c59d5a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "9ced54d26b3d260c0f26723d881888de6aaab6725d6d13c4b7ed00e984d08797",
+      "file": "item_b_g001.png",
+      "x": -52,
+      "y": -53,
+      "width": 105,
+      "height": 105
+    },
+    "item_b_h000.swf": {
+      "cardIds": [
+        20
+      ],
+      "source": "public/image/card_weapon/item_b_h000.swf",
+      "sourceSha256": "1d6504f6b25f85a4681ed6d3eacc5a55ba2386f372b6ac39ec9d5b26a3d79def",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-h000.png",
+      "x": -73.29169652099999,
+      "y": -81.812342378,
+      "width": 156,
+      "height": 156,
+      "sha256": "d77765a04bef8bd8a408d607bd8c24d5a2a80e125a172f82dff4e475841e0553"
+    },
+    "item_b_h001.swf": {
+      "cardIds": [
+        21
+      ],
+      "source": "public/image/card_weapon/item_b_h001.swf",
+      "sourceSha256": "476e71fdf2b85f466defddd350abeab43d246a45de1e0c3360571bb302e8a1bc",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2c0b2a8dcc751daab75302412a1a4682f75629c641dc3063bc27f9dd865ad115",
+      "file": "item_b_h001.png",
+      "x": -52,
+      "y": -53,
+      "width": 105,
+      "height": 105
+    },
+    "item_b_i000.swf": {
+      "cardIds": [
+        5001
+      ],
+      "source": "public/image/card_weapon/item_b_i000.swf",
+      "sourceSha256": "6874c8d75f070f3726addf3a460ed8004ac5f496299f69c3b4e5160fd7be524e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c0f6ae637c74b4817253c336585206e420283976f69b126b632923b868166414",
+      "file": "item_b_i000.png",
+      "x": -38,
+      "y": -38,
+      "width": 81,
+      "height": 81
+    },
+    "item_b_i001.swf": {
+      "cardIds": [
+        5005
+      ],
+      "source": "public/image/card_weapon/item_b_i001.swf",
+      "sourceSha256": "c994c1f6e78bf2d50ae4e54ce5292dd96846bb271a3dc766e6481dd182b9feb7",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "924b403c8d57de25ddd0e7bd1dc2372f5c56796d0191bdd8e00efb101a2767fa",
+      "file": "item_b_i001.png",
+      "x": -38,
+      "y": -38,
+      "width": 81,
+      "height": 81
+    },
+    "item_b_i010.swf": {
+      "cardIds": [
+        5002
+      ],
+      "source": "public/image/card_weapon/item_b_i010.swf",
+      "sourceSha256": "efb16bc5e2dcdcd9fbfb3c34847791a2fdbe79a4ff5b635d814b01f52203cb9a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "88ff0b9c4ce80ad9cd8b7f0e06cf611cae8f060a7a8f98e100c96170a5daadb9",
+      "file": "item_b_i010.png",
+      "x": -36,
+      "y": -36,
+      "width": 71,
+      "height": 71
+    },
+    "item_b_i011.swf": {
+      "cardIds": [
+        5006
+      ],
+      "source": "public/image/card_weapon/item_b_i011.swf",
+      "sourceSha256": "dfba3aaca2cd00b0411074c41da7ceaa40bc5072272daea449484fa4c1786e19",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "eec8e5edf306c5e0de0de95cc079d836305c87f57b567e93ab51b9960e0074aa",
+      "file": "item_b_i011.png",
+      "x": -36,
+      "y": -36,
+      "width": 71,
+      "height": 71
+    },
+    "item_b_i020.swf": {
+      "cardIds": [
+        5003
+      ],
+      "source": "public/image/card_weapon/item_b_i020.swf",
+      "sourceSha256": "d48431b2fecb904c23872d922c980aeb85392de5d5b4c54fad2b6c4bc459ee4e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6db45cbe81d58bbd9aea225406a153ac4419e033ee4f6da474fd77f133ab2fe5",
+      "file": "item_b_i020.png",
+      "x": -15,
+      "y": -38,
+      "width": 30,
+      "height": 76
+    },
+    "item_b_i021.swf": {
+      "cardIds": [
+        5007
+      ],
+      "source": "public/image/card_weapon/item_b_i021.swf",
+      "sourceSha256": "608ae1d3306cb34b2a70bb49999e53bcd886a3d5c1bdf13de26bf13d0a9f9bd8",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2b898bd89f9634c3fab866700c3f1809b39f04599566858a09217976b05e5fd4",
+      "file": "item_b_i021.png",
+      "x": -15,
+      "y": -38,
+      "width": 30,
+      "height": 76
+    },
+    "item_b_i030.swf": {
+      "cardIds": [
+        5004
+      ],
+      "source": "public/image/card_weapon/item_b_i030.swf",
+      "sourceSha256": "57a04448345aaf52cc906d6959a51a5455f6aa018399522a9228d0236fb0f584",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "f53491f8bb9e4c2a3b18be03e83e951cb25a584427f44b33f3ece30d0fae728f",
+      "file": "item_b_i030.png",
+      "x": -42,
+      "y": -42,
+      "width": 82,
+      "height": 82
+    },
+    "item_b_i031.swf": {
+      "cardIds": [
+        5008
+      ],
+      "source": "public/image/card_weapon/item_b_i031.swf",
+      "sourceSha256": "e868f4ecebedeb7c78c9eecde8535a84911961d3b1392e71ca717ab8fc42cb9a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "8380c4cf500c5fde41a07d2be5fc5c0171bc293fe9910ad29ca80e98e4da2a11",
+      "file": "item_b_i031.png",
+      "x": -42,
+      "y": -42,
+      "width": 82,
+      "height": 82
+    },
+    "item_b_i040.swf": {
+      "cardIds": [
+        5009
+      ],
+      "source": "public/image/card_weapon/item_b_i040.swf",
+      "sourceSha256": "158def4ab79debb90984e91ac0b98bf651db0f8e5b85ac55e680154a1bcf83cd",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "42c92f1c1de141c0c74118c900b7cb06741e6d3f2623e97832f46e13fb8229e5",
+      "file": "item_b_i040.png",
+      "x": -31,
+      "y": -39,
+      "width": 62,
+      "height": 78
+    },
+    "item_b_i041.swf": {
+      "cardIds": [
+        5013
+      ],
+      "source": "public/image/card_weapon/item_b_i041.swf",
+      "sourceSha256": "d38bc093cf1d4639af9ced3b5db3aeda2522e7d3a292c5179a01b8ce789ccda8",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b61b1460749dd23c5e781bca9785cf9891a86f61549729633b59e44bebaf362c",
+      "file": "item_b_i041.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_i042.swf": {
+      "cardIds": [
+        5017
+      ],
+      "source": "public/image/card_weapon/item_b_i042.swf",
+      "sourceSha256": "8bddc2ddae373a3fd4ba8154980220426ec3da90beb1db92a2f031d8416879bf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "1bc5af940070263368023dfab27dcd03a070bc7fc0415a28e655574e7e587a72",
+      "file": "item_b_i042.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_i050.swf": {
+      "cardIds": [
+        5010
+      ],
+      "source": "public/image/card_weapon/item_b_i050.swf",
+      "sourceSha256": "bcfcff171a247fbdf63069e261473df7ed752339436f1342be0acc773951f8a0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b95f86239e0dd30a89f63c28182106a9a9562ae5135556323c4a3a50d842da76",
+      "file": "item_b_i050.png",
+      "x": -31,
+      "y": -39,
+      "width": 62,
+      "height": 78
+    },
+    "item_b_i051.swf": {
+      "cardIds": [
+        5014
+      ],
+      "source": "public/image/card_weapon/item_b_i051.swf",
+      "sourceSha256": "478e3802beeccf1bafbed1a74f02cc90e9057fa5d20374c74b561b4c818c53a1",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "3e9e79e7b779c0c62fde86ae3d16b8043984b5a6a7cf081292a03d92e709c7d7",
+      "file": "item_b_i051.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_i052.swf": {
+      "cardIds": [
+        5018
+      ],
+      "source": "public/image/card_weapon/item_b_i052.swf",
+      "sourceSha256": "c57a808230991a83dde1078ebdb7dd6e8167e328eb553a1e2ab020dd994b8ddf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "3bde7c8f0483f9f403e285114bb21d964a3fdcd9e23db0fc0d9b4442ab154099",
+      "file": "item_b_i052.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_i060.swf": {
+      "cardIds": [
+        5011
+      ],
+      "source": "public/image/card_weapon/item_b_i060.swf",
+      "sourceSha256": "ac2ff12b3e3087e2f0890e843eb78629a575ca48729b23b2284a28edb12986d0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c9d20b05cd80e8f0265f8194bd7f64b8a99a9f141e6f820d1a2930a3f31da5f0",
+      "file": "item_b_i060.png",
+      "x": -31,
+      "y": -39,
+      "width": 62,
+      "height": 78
+    },
+    "item_b_i061.swf": {
+      "cardIds": [
+        5015
+      ],
+      "source": "public/image/card_weapon/item_b_i061.swf",
+      "sourceSha256": "b271ed4c6cac1e398a9d6472f4a1e35b6d84cefb9b2ae268d06e9f8490e90edb",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c100e9163329d2de49af7e93c30ea859fe1fccf31e6acdb43f5eca85094495c5",
+      "file": "item_b_i061.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_i062.swf": {
+      "cardIds": [
+        5019
+      ],
+      "source": "public/image/card_weapon/item_b_i062.swf",
+      "sourceSha256": "4937528e830fc8f34415495632e636f3e5b6f458677a1775c4321378356f94ad",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "9d3d600b135a5f2dce61c8583adb1571f41bf440bf72399f3c0fdfe573906568",
+      "file": "item_b_i062.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_i070.swf": {
+      "cardIds": [
+        5012
+      ],
+      "source": "public/image/card_weapon/item_b_i070.swf",
+      "sourceSha256": "67276126e95e021a92071140972885d264874c53c42731adefa860718e5385cd",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ec1f52df361b7ea354b1de9b96df62dba8200cc8a3fc3e0e9170127603cd601d",
+      "file": "item_b_i070.png",
+      "x": -31,
+      "y": -39,
+      "width": 62,
+      "height": 78
+    },
+    "item_b_i071.swf": {
+      "cardIds": [
+        5016
+      ],
+      "source": "public/image/card_weapon/item_b_i071.swf",
+      "sourceSha256": "490a21c3985baace859f0565be78910c49cd528c9e2813ace67bcf2d384dff75",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "483750dcdc4c2eef14230339385a833cfd99288e7c7f4a3bf89fe09df364f3a9",
+      "file": "item_b_i071.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_i072.swf": {
+      "cardIds": [
+        5020
+      ],
+      "source": "public/image/card_weapon/item_b_i072.swf",
+      "sourceSha256": "875f26d264ae74d0ce2b481736c57a1ad106b3d3d1e12bde2a7a65a23c290fe6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "39d62fea8bf77dbd5d25d3f1685fe2fb389e9694f287232fa48f11beb999af92",
+      "file": "item_b_i072.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_j000.swf": {
+      "cardIds": [
+        5021
+      ],
+      "source": "public/image/card_weapon/item_b_j000.swf",
+      "sourceSha256": "1d65ec88a41650fb74fbfba1306ebe2712932b383961b650eb1f96c3f050c21d",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "9ed93ac907e534f1302a527bf624d48b5ce992fcbc0b0f44845fb321a1d28c7b",
+      "file": "item_b_j000.png",
+      "x": -33,
+      "y": -33,
+      "width": 67,
+      "height": 67
+    },
+    "item_b_j001.swf": {
+      "cardIds": [
+        5022
+      ],
+      "source": "public/image/card_weapon/item_b_j001.swf",
+      "sourceSha256": "f9c26b9509a067b5a377cdfee13f8213bee944442a77a0f23eed26c812ca405e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6a33b36adc9025fe32d34eb90ccdbc7da6b7a7181222561d78e70789203b9a21",
+      "file": "item_b_j001.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_j002.swf": {
+      "cardIds": [
+        5023
+      ],
+      "source": "public/image/card_weapon/item_b_j002.swf",
+      "sourceSha256": "e54817ca4658582fd342fb3c10000ac57fa87d710112d6fbdff89472c6b4830e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "a35d2e1a0bc9b523bc91a995b6df03402f3d7d843305cfe25e3622bdaf50e4d9",
+      "file": "item_b_j002.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_b_k000.swf": {
+      "cardIds": [
+        6000
+      ],
+      "source": "public/image/card_weapon/item_b_k000.swf",
+      "sourceSha256": "daa23bb9af3adc9a38c00d3927794d2b6daa5bb7e8ec745a7843ca64a5264c59",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2b7b8257edd3a208af6f6cb358ee9ea6c30474cd3fe3a5fa8bac8237c016c8d8",
+      "file": "item_b_k000.png",
+      "x": -47,
+      "y": -52,
+      "width": 94,
+      "height": 104
+    },
+    "item_b_k001.swf": {
+      "cardIds": [
+        6001
+      ],
+      "source": "public/image/card_weapon/item_b_k001.swf",
+      "sourceSha256": "e10f42f8bd7cfc3fd030f32c0bbaa843b549d79a31c11620847175fbb5925251",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-6001.png",
+      "x": -47,
+      "y": -52,
+      "width": 94,
+      "height": 104,
+      "sha256": "de72b5bb45a1ad2f82ed41f7709729590a546b5f7b776ffdd3278c768ae895f0"
+    },
+    "item_b_k002.swf": {
+      "cardIds": [
+        6002
+      ],
+      "source": "public/image/card_weapon/item_b_k002.swf",
+      "sourceSha256": "2c7f89f4e0c15ce3591d31f80e42b51d4dfa334c4fc3e4374f08e1ce47d1ac7e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "25ea61cd89ad0521f88e3c9c8dc3a7526e7e7860aa78d93c31cd1d3c14f7d0ff",
+      "file": "item_b_k002.png",
+      "x": -47,
+      "y": -52,
+      "width": 94,
+      "height": 104
+    },
+    "item_b_k003.swf": {
+      "cardIds": [
+        6003
+      ],
+      "source": "public/image/card_weapon/item_b_k003.swf",
+      "sourceSha256": "9dabd15c6eb222cd70a248ecd833c58ffb035e7ce941a730c5b2c717a46078fe",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-6003.png",
+      "x": -47,
+      "y": -52,
+      "width": 94,
+      "height": 104,
+      "sha256": "b1205f14cfba30149c47be769bd9290f85dafc9b94ca73bb684dd2906d89485c"
+    },
+    "item_b_k135.swf": {
+      "cardIds": [
+        6005
+      ],
+      "source": "public/image/card_weapon/item_b_k135.swf",
+      "sourceSha256": "520243def27090e8556b3910e893360dd16691be37a56e1bf3a60d07281e87bb",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "0042d3fc0cb2808157a28db71b04a532133358376da744b51fc18f3845184c07",
+      "file": "item_b_k135.png",
+      "x": -47,
+      "y": -52,
+      "width": 94,
+      "height": 104
+    },
+    "item_b_k138.swf": {
+      "cardIds": [
+        6004
+      ],
+      "source": "public/image/card_weapon/item_b_k138.swf",
+      "sourceSha256": "07432a3e40774f953792eebdae978e3a87757ce08e404030f4b98f4747f7c3f2",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "60760965a5b3e7cab24f1e7d6cb3dde932f6e8a8f332a1cdf7f151e531a565bd",
+      "file": "item_b_k138.png",
+      "x": -47,
+      "y": -52,
+      "width": 94,
+      "height": 104
+    },
+    "item_b_l000.swf": {
+      "cardIds": [
+        7000
+      ],
+      "source": "public/image/card_weapon/item_b_l000.swf",
+      "sourceSha256": "985d62dc95832b9ff47b9f3d4ec0520e347bd66f08878664c48edab9b7f9bc87",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-7000.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128,
+      "sha256": "c0bb76bbc89a65f1fb3e3641f2a65329ccb150d1e5df27ef16ce51c720b9c3f3"
+    },
+    "item_b_l001.swf": {
+      "cardIds": [
+        7001
+      ],
+      "source": "public/image/card_weapon/item_b_l001.swf",
+      "sourceSha256": "f4052f5c715a3da70481b89e4613008e43fdb5ef1a50f1142a2eec4545d01238",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-7001.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128,
+      "sha256": "c2214bf87238100d583ca693312bbcc29effe3b686ebbee262fa4da0249c9435"
+    },
+    "item_b_l002.swf": {
+      "cardIds": [
+        7002
+      ],
+      "source": "public/image/card_weapon/item_b_l002.swf",
+      "sourceSha256": "c3cad8798c36fd7851a44318b2b4ef420181f2d987a360c178ca4e2abb587f6f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-7002.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128,
+      "sha256": "675e8e06fe634851f7b92c137846f88b725761348134beffb2f372dc8b82fd7e"
+    },
+    "item_b_l003.swf": {
+      "cardIds": [
+        7003
+      ],
+      "source": "public/image/card_weapon/item_b_l003.swf",
+      "sourceSha256": "52125d2eed2513febe8777677a7e18abf9a60c6229fc21fdb8a5a7f3b9bcf548",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-7003.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128,
+      "sha256": "a6ffe388384d3b659a4c8bec490d5449a11c0bde02a4685e5896f59592745c54"
+    },
+    "item_b_l100.swf": {
+      "cardIds": [
+        7004
+      ],
+      "source": "public/image/card_weapon/item_b_l100.swf",
+      "sourceSha256": "88fd5c8fad7ed24c8bcc044189429301fe5749f6457662d37e01814e98630197",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-7004.png",
+      "x": -35,
+      "y": -32,
+      "width": 70,
+      "height": 64,
+      "sha256": "e897b9d84d62beec5f6965b479764e4e6b025cd916b233b75f53ba47dd4f40f9"
+    },
+    "item_b_l101.swf": {
+      "cardIds": [
+        7005
+      ],
+      "source": "public/image/card_weapon/item_b_l101.swf",
+      "sourceSha256": "45c58f75b4d62c9bc1fa09ace438d37f3040abf246abb1aa5ee701ec29156d81",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-7005.png",
+      "x": -45,
+      "y": -48,
+      "width": 90,
+      "height": 99,
+      "sha256": "1f0ccb15e1f08dc7cba5fa324a0bb0f2a5ed485e147bec8bb47c280847babcfe"
+    },
+    "item_b_m000.swf": {
+      "cardIds": [
+        5000
+      ],
+      "source": "public/image/card_weapon/item_b_m000.swf",
+      "sourceSha256": "f8f7676e9dae88ef72376b45dcb65bb3d0c8dc293fcf47cc7b5f69725291a060",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-5000.png",
+      "x": -57,
+      "y": -32,
+      "width": 111,
+      "height": 72,
+      "sha256": "1ea70da3ace6ba89f33008f539b62d7af6d110863eb665c26c19ec0c07110b38"
+    },
+    "item_b_n000.swf": {
+      "cardIds": [
+        5024
+      ],
+      "source": "public/image/card_weapon/item_b_n000.swf",
+      "sourceSha256": "631dbbc8c5c18ae492f20fac87efc466899f3a84e6436a46df270402211eb265",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "4afb02dd5bc1b872252dfb4ee32d779dc61f850077e23e976c18cdc83caa3d07",
+      "file": "item_b_n000.png",
+      "x": -41,
+      "y": -35,
+      "width": 82,
+      "height": 70
+    },
+    "item_b_n001.swf": {
+      "cardIds": [
+        5025
+      ],
+      "source": "public/image/card_weapon/item_b_n001.swf",
+      "sourceSha256": "91d1cfa54abb63cca2157fae4a208b3b93058c76fc26a5ecab2950a9fea3dfb0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-5025.png",
+      "x": -41,
+      "y": -35,
+      "width": 82,
+      "height": 70,
+      "sha256": "8c6cac7fd428b7fa47108f321f46da4d9ca5f96980aade592eb90e327632d54d"
+    },
+    "item_b_n002.swf": {
+      "cardIds": [
+        5026,
+        5027,
+        5028,
+        5029
+      ],
+      "source": "public/image/card_weapon/item_b_n002.swf",
+      "sourceSha256": "1d737b86aad859aed895e04c59f9ce5b2da4addb3d06ef31a709c80ecd6ccca7",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "03f72fecad3c761e699070d64c014ce858d88001bf9021e04e4840dd9b3b93cd",
+      "file": "item_b_n002.png",
+      "x": -41,
+      "y": -35,
+      "width": 82,
+      "height": 70
+    },
+    "item_b_x000.swf": {
+      "cardIds": [
+        24
+      ],
+      "source": "public/image/card_weapon/item_b_x000.swf",
+      "sourceSha256": "40935195144478a4108133a068be0425e5c46abd310b22cfebfc334c85beac6e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2900ac6a3ae4ed64ae4fd85057c698bc6be5993562f81566d12b8ac2aa7341dc",
+      "file": "item_b_x000.png",
+      "x": -49,
+      "y": -53,
+      "width": 101,
+      "height": 111
+    },
+    "item_b_x001.swf": {
+      "cardIds": [
+        22
+      ],
+      "source": "public/image/card_weapon/item_b_x001.swf",
+      "sourceSha256": "60555fd1cbe5fc16c6c7a2589d25c59e5ebd1f075bb9d7bf4bf04c29751cf019",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "fdebcb5692c3c405a832146f23e3f0b98f7f8f756a68eaca0cbba42dbd4e3505",
+      "file": "item_b_x001.png",
+      "x": -58,
+      "y": -54,
+      "width": 113,
+      "height": 113
+    },
+    "item_b_x002.swf": {
+      "cardIds": [
+        23
+      ],
+      "source": "public/image/card_weapon/item_b_x002.swf",
+      "sourceSha256": "cbe46bdb18b8d7e5c84764b90acf06db4156d5370dca7b483941fc1c5066350b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ed05ac168a75c6e61c52928743b5c665ee051fcd08ec7bed4c854095f5bb0ee9",
+      "file": "item_b_x002.png",
+      "x": -57,
+      "y": -57,
+      "width": 119,
+      "height": 119
+    },
+    "item_b_x003.swf": {
+      "cardIds": [
+        25
+      ],
+      "source": "public/image/card_weapon/item_b_x003.swf",
+      "sourceSha256": "7c0ec96a9e3ff7a675c80dafc3018c3a82cd43e411833160e451e8879976d4d5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "bc0a256b70f08acdc16c5634eaf480ecb7e4af20c51fbe36ffe6a0d8ddcd4a72",
+      "file": "item_b_x003.png",
+      "x": -44,
+      "y": -43,
+      "width": 88,
+      "height": 87
+    },
+    "item_b_x004.swf": {
+      "cardIds": [
+        165
+      ],
+      "source": "public/image/card_weapon/item_b_x004.swf",
+      "sourceSha256": "b618e6ca6f97cf0617a1c53e8800c0dfb4cb1265ba990ea0a284a326eabedd4e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ddbaa57666df8215730c062dead952a99e19ce4a803ec889b0ea5af22973e746",
+      "file": "item_b_x004.png",
+      "x": -62,
+      "y": -57,
+      "width": 114,
+      "height": 114
+    },
+    "item_b_x005.swf": {
+      "cardIds": [
+        166
+      ],
+      "source": "public/image/card_weapon/item_b_x005.swf",
+      "sourceSha256": "73554b593cadbb64cfa981a04f60fb8041ac56bbe2f97b224b9fbfac4d64d2d0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d31c0786795ec704b766e3f4ba9979c4ee463fe6db63d995c28f48c29fa1f21f",
+      "file": "item_b_x005.png",
+      "x": -54,
+      "y": -31,
+      "width": 100,
+      "height": 77
+    },
+    "item_b_x006.swf": {
+      "cardIds": [
+        188
+      ],
+      "source": "public/image/card_weapon/item_b_x006.swf",
+      "sourceSha256": "ab91aba1372195f864c666a3b49b4d37fe131934ee7c3e62efa26cd6bf6d2cbf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d05f3a272d6f003cb0ef52de788aba1d559607362aad69bd60e51fe16a9c3566",
+      "file": "item_b_x006.png",
+      "x": -53,
+      "y": -54,
+      "width": 108,
+      "height": 109
+    },
+    "item_b_x007.swf": {
+      "cardIds": [
+        227
+      ],
+      "source": "public/image/card_weapon/item_b_x007.swf",
+      "sourceSha256": "bc97f7350eb3c01dc88e64c323a8f00f59686d2c719333c8071685d037f52b43",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "8be9f5877dc9bfb738c462ccc6d06721de6f35b694d47f5478006f616d258cd1",
+      "file": "item_b_x007.png",
+      "x": -53,
+      "y": -53,
+      "width": 109,
+      "height": 109
+    },
+    "item_b_x008.swf": {
+      "cardIds": [
+        268
+      ],
+      "source": "public/image/card_weapon/item_b_x008.swf",
+      "sourceSha256": "7bdbc372615a95c108899cef08ded8aa4afcf50a338ccada365896b996a3f3d4",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ba9957fb6fae5a8ecb90e110e7faed82a604b733e773ae1834b619aacbfd744b",
+      "file": "item_b_x008.png",
+      "x": -52,
+      "y": -52,
+      "width": 104,
+      "height": 104
+    },
+    "item_b_y001.swf": {
+      "cardIds": [
+        9005
+      ],
+      "source": "public/image/card_weapon/item_b_y001.swf",
+      "sourceSha256": "3aec9a9b67cf5d65e13b19428878444449ddb4da1d788d4a20f66892c12582b9",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-9005.png",
+      "x": -46,
+      "y": -46,
+      "width": 98,
+      "height": 98,
+      "sha256": "ca36748661f62b78992243c3915451ebbb0dc219d78f9fac629bcf4475d298a2"
+    },
+    "item_b_y011.swf": {
+      "cardIds": [
+        9004
+      ],
+      "source": "public/image/card_weapon/item_b_y011.swf",
+      "sourceSha256": "f828dcbbeb2a5e3e869c2a9e95a5e84a8573f9bdabffda6b018455784fba6cc8",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-9004.png",
+      "x": -45,
+      "y": -35,
+      "width": 80,
+      "height": 80,
+      "sha256": "2ad31e6484aad436f5021eba34a48e863a13948ddfffd8f93c358757b5c72d65"
+    },
+    "item_b_y021.swf": {
+      "cardIds": [
+        9003
+      ],
+      "source": "public/image/card_weapon/item_b_y021.swf",
+      "sourceSha256": "fdc7d22202b600c84398c71c6bcd59d3287698c0eb5a1df0c323fc1408169ccc",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-9003.png",
+      "x": -52,
+      "y": -53,
+      "width": 105,
+      "height": 105,
+      "sha256": "6e9eadffa83f89953fac19e976bc0dc64ff52c72b513bcf46dd86bd054dd73f7"
+    },
+    "item_b_y031.swf": {
+      "cardIds": [
+        9000
+      ],
+      "source": "public/image/card_weapon/item_b_y031.swf",
+      "sourceSha256": "2f305437d7f8f3ca83408cb982b3617200b018a6eff555d16e1aa09843b3df70",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-9000.png",
+      "x": -52,
+      "y": -53,
+      "width": 105,
+      "height": 105,
+      "sha256": "0126a5bb616a7079d618444700d0e57a152b0b04da8b7d30985bbc04abf20dd0"
+    },
+    "item_b_y041.swf": {
+      "cardIds": [
+        9001
+      ],
+      "source": "public/image/card_weapon/item_b_y041.swf",
+      "sourceSha256": "c1cc6f8dc7d5107d2649c475b82c0644e01d8048cbdf075deb68ad06c07eb957",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-9001.png",
+      "x": -52,
+      "y": -53,
+      "width": 105,
+      "height": 105,
+      "sha256": "90b69e3a39a697e7bdd4e79a0b3cdbd82fbf4adb0966ab545feb35ff1f131cf2"
+    },
+    "item_b_y051.swf": {
+      "cardIds": [
+        9002
+      ],
+      "source": "public/image/card_weapon/item_b_y051.swf",
+      "sourceSha256": "243585a35bd6e4bbeff6ac064467c2d37c4a8918e024f1c41ea27b52becef5cb",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-9002.png",
+      "x": -56,
+      "y": -46,
+      "width": 112,
+      "height": 103,
+      "sha256": "388c628b13fb85d83c60f839be2224a0f78cba61d13bff1ed701cf464b8d0f67"
+    },
+    "item_b_z001.swf": {
+      "cardIds": [
+        10000
+      ],
+      "source": "public/image/card_weapon/item_b_z001.swf",
+      "sourceSha256": "02d8c93c6e033ff4e73a50b5710aee27aeb6dd92723ccd8ba713fd22de391aeb",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10000.png",
+      "x": -61,
+      "y": -61,
+      "width": 120,
+      "height": 120,
+      "sha256": "44ae659c8607623a7425b784b9a1f8db0590aec09dc418447513018773f27cc6"
+    },
+    "item_b_z002.swf": {
+      "cardIds": [
+        10001
+      ],
+      "source": "public/image/card_weapon/item_b_z002.swf",
+      "sourceSha256": "a98b49deaeddf33ce366928b4f11bb0be6ad31d652d43f4c34ecd22010db90d5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10001.png",
+      "x": -64,
+      "y": -64,
+      "width": 121,
+      "height": 121,
+      "sha256": "6d48dcd24f94f3da958c542b22afa34775b055c5e7ea8b0c88a3a4127b5390d0"
+    },
+    "item_b_z003.swf": {
+      "cardIds": [
+        10002
+      ],
+      "source": "public/image/card_weapon/item_b_z003.swf",
+      "sourceSha256": "8f2e0a3cfd6e5ceb9fef3a44b9cb331194afb276e9b77504c749a987d4500622",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10002.png",
+      "x": -63,
+      "y": -63,
+      "width": 124,
+      "height": 124,
+      "sha256": "a670014187946e689939811075701ba163374400ecac63d0c76b8255ac3700ac"
+    },
+    "item_b_z004.swf": {
+      "cardIds": [
+        10003
+      ],
+      "source": "public/image/card_weapon/item_b_z004.swf",
+      "sourceSha256": "aa9b2be2adaf8ce5de3382d2b30de9033baabbc643c5e94ce2bb6b7ffc63e5cf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10003.png",
+      "x": -60,
+      "y": -63,
+      "width": 122,
+      "height": 127,
+      "sha256": "aca9e933cdb3eab801db208eab4751df82afb11ac80cd1a9122549cef0c8d828"
+    },
+    "item_b_z005.swf": {
+      "cardIds": [
+        10004
+      ],
+      "source": "public/image/card_weapon/item_b_z005.swf",
+      "sourceSha256": "e59987c5f58e89d878f456f6b587d9bafa8b01efdd59f74b58260b8d5ccf4c0b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10004.png",
+      "x": -48,
+      "y": -49,
+      "width": 93,
+      "height": 100,
+      "sha256": "21a714bcd4b26439753f0ca56228cab2cd9ed5d33627cc4b07b8bce304904a7c"
+    },
+    "item_b_z006.swf": {
+      "cardIds": [
+        10005
+      ],
+      "source": "public/image/card_weapon/item_b_z006.swf",
+      "sourceSha256": "46aeb8e0d6bdd9d67235dd0ec4acbca50f0ab0a39b5500fb81bebdf5f3816eec",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10005.png",
+      "x": -44,
+      "y": -51,
+      "width": 89,
+      "height": 103,
+      "sha256": "30705fe2c01fc362ef39f50c083b87a8ad0c22420623d3b4704c724b19894008"
+    },
+    "item_b_z007.swf": {
+      "cardIds": [
+        10006
+      ],
+      "source": "public/image/card_weapon/item_b_z007.swf",
+      "sourceSha256": "23a7fb612eae9739f13711113134e3d53359ea1339046a417242730abc786332",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10006.png",
+      "x": -49,
+      "y": -49,
+      "width": 104,
+      "height": 104,
+      "sha256": "7c35b5ba4dabebe79e569e1f855f882e2d52bce9fa3cc0cc593443690d945570"
+    },
+    "item_b_z008.swf": {
+      "cardIds": [
+        10007
+      ],
+      "source": "public/image/card_weapon/item_b_z008.swf",
+      "sourceSha256": "0e18899808e604114acaec1c3b833b2e82c5e0e728727219a0f03b6f234824d2",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10007.png",
+      "x": -53,
+      "y": -63,
+      "width": 109,
+      "height": 127,
+      "sha256": "7c0bdf5a194902ef6edc393404006beb03b1962602978224af4c3b33b50801aa"
+    },
+    "item_b_z009.swf": {
+      "cardIds": [
+        10008
+      ],
+      "source": "public/image/card_weapon/item_b_z009.swf",
+      "sourceSha256": "a56d99a01ac53361afc602f59aa8966c49b2567878eddd37ed36b31e61feb3bb",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10008.png",
+      "x": -42,
+      "y": -57,
+      "width": 84,
+      "height": 116,
+      "sha256": "4e63b395bcc69e2eaa0d90380987e812ce00feac4fb6f27e5d7a7b5700cf7906"
+    },
+    "item_b_z010.swf": {
+      "cardIds": [
+        10009
+      ],
+      "source": "public/image/card_weapon/item_b_z010.swf",
+      "sourceSha256": "87e0bf6b3412adb0512d3a12e59a6ec16b74f02875b28bce1bb32a49eeb8059a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10009.png",
+      "x": -58,
+      "y": -57,
+      "width": 116,
+      "height": 116,
+      "sha256": "35d462d98f42ccff887d87a60c29ec523fff9fe812de40523d7af2a4863d03ae"
+    },
+    "item_b_z011.swf": {
+      "cardIds": [
+        10010
+      ],
+      "source": "public/image/card_weapon/item_b_z011.swf",
+      "sourceSha256": "dc462ad6359fc44039656256808d995f1aa0f8ce050fd5ccbdef6a6c49c2cd91",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c78b8e1d00fce67121c70c96bc4184bb61db6ec82354b79deaf425c8c64c618b",
+      "file": "item_b_z011.png",
+      "x": -58,
+      "y": -50,
+      "width": 119,
+      "height": 108
+    },
+    "item_b_z012.swf": {
+      "cardIds": [
+        10011
+      ],
+      "source": "public/image/card_weapon/item_b_z012.swf",
+      "sourceSha256": "f8ed948911a4cfc4d7d7147240912c56fb45d4872f9d1242f1d0bce642ef59fe",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "0a2e79d9bd15f302cf08f977ff272b052e49ad8505721fccdfb29f46b97522d3",
+      "file": "item_b_z012.png",
+      "x": -61,
+      "y": -53,
+      "width": 119,
+      "height": 111
+    },
+    "item_b_z013.swf": {
+      "cardIds": [
+        10012
+      ],
+      "source": "public/image/card_weapon/item_b_z013.swf",
+      "sourceSha256": "587ba78d0f40e3be92ea35550cee81bba0d3b8d6c1d5aec458607fffddef168c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10012.png",
+      "x": -57,
+      "y": -58,
+      "width": 115,
+      "height": 115,
+      "sha256": "5e973c30c2949a10fe2d7afa20a3308481f88d93ea4059584af5c6ee879fab6b"
+    },
+    "item_b_z014.swf": {
+      "cardIds": [
+        10013
+      ],
+      "source": "public/image/card_weapon/item_b_z014.swf",
+      "sourceSha256": "9df10fe3d5ce63ec593f36130a33648270028a08c055d1b34f5ae6db44c4abca",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10013.png",
+      "x": -63,
+      "y": -60,
+      "width": 126,
+      "height": 121,
+      "sha256": "f3eb6f742eb3010d9a205c157ac938879209be1ea2d2ab4cedc9ad547b2bce3e"
+    },
+    "item_b_z015.swf": {
+      "cardIds": [
+        10014
+      ],
+      "source": "public/image/card_weapon/item_b_z015.swf",
+      "sourceSha256": "11c2549ca5ad93f39d4a8f79b496cdb7148dda66fb5eff18f6a49fcbf46f8910",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b65260b24a59f45dab788edbaf78a1e7686e982c342f27b0e7a3754cb70f964b",
+      "file": "item_b_z015.png",
+      "x": -37,
+      "y": -42,
+      "width": 80,
+      "height": 85
+    },
+    "item_b_z016.swf": {
+      "cardIds": [
+        10015
+      ],
+      "source": "public/image/card_weapon/item_b_z016.swf",
+      "sourceSha256": "7e76433a25558509bd29af9cebba01f07207b2cc5774357073a47148937ff005",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "767af4402b4a4ea9fa4bd131bb67e84f3e1dc659d33351127b0d3b1ae93be0b4",
+      "file": "item_b_z016.png",
+      "x": -60,
+      "y": -62,
+      "width": 122,
+      "height": 126
+    },
+    "item_b_z017.swf": {
+      "cardIds": [
+        10016
+      ],
+      "source": "public/image/card_weapon/item_b_z017.swf",
+      "sourceSha256": "caaa8e99477bae654e2ce01718c61d1156152370d85a89ba85802238b7d83b5b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10016.png",
+      "x": -62,
+      "y": -57,
+      "width": 123,
+      "height": 114,
+      "sha256": "ba8e07f162f269f30a6b5e3698a9cfd70eb4f993c96cdf68cfd4125a89d90bf9"
+    },
+    "item_b_z018.swf": {
+      "cardIds": [
+        10017
+      ],
+      "source": "public/image/card_weapon/item_b_z018.swf",
+      "sourceSha256": "2bad781952beee72300df3be7ccae5fca0a62142ac718df7748d4483aacfea5b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10017.png",
+      "x": -67,
+      "y": -62,
+      "width": 127,
+      "height": 126,
+      "sha256": "a8ea39a6f97e0874431afe996c474421fc433da48c73ce1b3491b339c433fb10"
+    },
+    "item_b_z019.swf": {
+      "cardIds": [
+        10018
+      ],
+      "source": "public/image/card_weapon/item_b_z019.swf",
+      "sourceSha256": "38ff93a14649b5e669a38a4e6d4888bd968a2f4179cc3ae781b5a25c7b1cee67",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10018.png",
+      "x": -51,
+      "y": -51,
+      "width": 107,
+      "height": 107,
+      "sha256": "10d9962151e640b7e79c0fbf49b90a80ef465bae25b66baba9c764e7d2fea198"
+    },
+    "item_b_z020.swf": {
+      "cardIds": [
+        10019
+      ],
+      "source": "public/image/card_weapon/item_b_z020.swf",
+      "sourceSha256": "98931ab8c73b7dfafaefadbddb798cb6598d82c44c16ffe9362874fef1747c29",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b5422783af247112121c390c3187c857caa2e4ef00179f4fa7f218f971379c5f",
+      "file": "item_b_z020.png",
+      "x": -56,
+      "y": -62,
+      "width": 113,
+      "height": 124
+    },
+    "item_b_z021.swf": {
+      "cardIds": [
+        10020
+      ],
+      "source": "public/image/card_weapon/item_b_z021.swf",
+      "sourceSha256": "af02ca7dbf826541d86906452b8ba9e92fdab815605e1f9e690da340b04779d5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10020.png",
+      "x": -45,
+      "y": -45,
+      "width": 90,
+      "height": 90,
+      "sha256": "8f5c5da9cf792053b67ecdb6f7758a0531561d1264c0eda05f4f808cd747bf9b"
+    },
+    "item_b_z022.swf": {
+      "cardIds": [
+        10021
+      ],
+      "source": "public/image/card_weapon/item_b_z022.swf",
+      "sourceSha256": "7af416fe94996436b1e500b85f46d4aaa2d60c36986ae235cd2cbef38c19ea79",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10021.png",
+      "x": -56,
+      "y": -56,
+      "width": 114,
+      "height": 114,
+      "sha256": "8293c6c1364d25497b792878c124877c800c79359dade5fc34b38269d8b375dd"
+    },
+    "item_b_z023.swf": {
+      "cardIds": [
+        10022
+      ],
+      "source": "public/image/card_weapon/item_b_z023.swf",
+      "sourceSha256": "b838bede4d2f06aca75036d773d49ad839970f2973faeb01f074eaa93097ff6c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "5dcb0c13e9de19ba8ba2067ec95f905c3d6bc93aa6bde99e1c3339abe685ff5d",
+      "file": "item_b_z023.png",
+      "x": -54,
+      "y": -54,
+      "width": 116,
+      "height": 116
+    },
+    "item_b_z024.swf": {
+      "cardIds": [
+        10023
+      ],
+      "source": "public/image/card_weapon/item_b_z024.swf",
+      "sourceSha256": "54791ffe93aac8a2d9fc969e857eb0fab46e7de6df3381b6a62db3b495a6c252",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10023.png",
+      "x": -50,
+      "y": -56,
+      "width": 99,
+      "height": 111,
+      "sha256": "de3b70b655b6f6feeeba7d10634b6d14115083300bdadb34b83226452b8b6b90"
+    },
+    "item_b_z025.swf": {
+      "cardIds": [
+        10024
+      ],
+      "source": "public/image/card_weapon/item_b_z025.swf",
+      "sourceSha256": "e21d6e7e09de2da83fc4950df444cf209de616000f6e350a0d02d1ad1b57c6e6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10024.png",
+      "x": -57,
+      "y": -57,
+      "width": 114,
+      "height": 114,
+      "sha256": "187527730cdd96ba4f50e9329c5269daf9c535731a0b2d549d4b1ba02d9ab16d"
+    },
+    "item_b_z026.swf": {
+      "cardIds": [
+        10025
+      ],
+      "source": "public/image/card_weapon/item_b_z026.swf",
+      "sourceSha256": "30d991a78449e2e96f04fa30d361a6dc42e6a811a8cc28589be6d6407967d5fc",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10025.png",
+      "x": -55,
+      "y": -59,
+      "width": 115,
+      "height": 118,
+      "sha256": "5736bf6be4000dcd5eef56a42c6ea63ee99715d78583c5296980a438aafb9482"
+    },
+    "item_b_z027.swf": {
+      "cardIds": [
+        10026
+      ],
+      "source": "public/image/card_weapon/item_b_z027.swf",
+      "sourceSha256": "f92593a4dfa580c89dc08b71317e11d6617a6b9e0975dd2a52ae0210cdbe68f9",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6198ca6f18694c846566e625eb2051159e830be3272bc664f06c438317b58242",
+      "file": "item_b_z027.png",
+      "x": -63,
+      "y": -62,
+      "width": 124,
+      "height": 125
+    },
+    "item_b_z028.swf": {
+      "cardIds": [
+        10027
+      ],
+      "source": "public/image/card_weapon/item_b_z028.swf",
+      "sourceSha256": "e60e680493156344692d6f04155d89e4cd39720e345ee3943f45603fb3452d35",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "072501b72f5dc9bb7216bebb7ce8aace6c190a75d0ab7652748607c46725b56b",
+      "file": "item_b_z028.png",
+      "x": -63,
+      "y": -61,
+      "width": 126,
+      "height": 123
+    },
+    "item_b_z029.swf": {
+      "cardIds": [
+        10028
+      ],
+      "source": "public/image/card_weapon/item_b_z029.swf",
+      "sourceSha256": "e4438741141111d0cefd0b372323a52b9ff7b12e0e9597c3534030038f23be4d",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10028.png",
+      "x": -39,
+      "y": -39,
+      "width": 80,
+      "height": 80,
+      "sha256": "7e41070d1e561ac88c76faf750ad6d7e946144179ef2612f10fc092d42b64ea6"
+    },
+    "item_b_z030.swf": {
+      "cardIds": [
+        10029
+      ],
+      "source": "public/image/card_weapon/item_b_z030.swf",
+      "sourceSha256": "e24b198574fee67ec1640e34d38ab069efef06207984ccd79792fef8d94c49b6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10029.png",
+      "x": -56,
+      "y": -62,
+      "width": 112,
+      "height": 125,
+      "sha256": "10278d408e4f42cd26dbaeb4d0b8384fe72bbaec7ad0447d27bcff6118bc4363"
+    },
+    "item_b_z031.swf": {
+      "cardIds": [
+        10030
+      ],
+      "source": "public/image/card_weapon/item_b_z031.swf",
+      "sourceSha256": "a8de381793762772312a9c69b690df8fbad7919d6160ad26fd28ae400ddae47b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10030.png",
+      "x": -64,
+      "y": -60,
+      "width": 128,
+      "height": 121,
+      "sha256": "c1b2005bcb97f0e66859e32412d15547294bc8394e944a210273eca4d45234d9"
+    },
+    "item_b_z032.swf": {
+      "cardIds": [
+        10031
+      ],
+      "source": "public/image/card_weapon/item_b_z032.swf",
+      "sourceSha256": "56e6da04e14edc77355ea0b7ef6e2978edc028fe3db6f71f52a1506ea7c3b005",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10031.png",
+      "x": -58,
+      "y": -58,
+      "width": 121,
+      "height": 121,
+      "sha256": "a5009e31541ff21db312a1524aee8094894f2235dd6c2d13f16c379125cc491e"
+    },
+    "item_b_z033.swf": {
+      "cardIds": [
+        10032
+      ],
+      "source": "public/image/card_weapon/item_b_z033.swf",
+      "sourceSha256": "e7d2e632754dd8d30367568f49531e39f58331939e8946635edca8d7708449d8",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10032.png",
+      "x": -60,
+      "y": -55,
+      "width": 126,
+      "height": 117,
+      "sha256": "e64a4bf65c349790195d49e5fd54c4a5d91db63cb7aeed8bbe9853e24616d771"
+    },
+    "item_b_z034.swf": {
+      "cardIds": [
+        10033
+      ],
+      "source": "public/image/card_weapon/item_b_z034.swf",
+      "sourceSha256": "5f0da42d01c0122dd8896162adfc423862334b4ddf017f7b40ec8b98b0a3bd85",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "81db75083dc23425648c39ffc346b36e8b7ea2dbd2148788bcc8becd72431065",
+      "file": "item_b_z034.png",
+      "x": -55,
+      "y": -55,
+      "width": 111,
+      "height": 111
+    },
+    "item_b_z035.swf": {
+      "cardIds": [
+        10034
+      ],
+      "source": "public/image/card_weapon/item_b_z035.swf",
+      "sourceSha256": "8844311be9a4c82620531e1bc0c354cf15f2aef3e5ca47b2fd6af111feb1cb12",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10034.png",
+      "x": -46,
+      "y": -46,
+      "width": 92,
+      "height": 92,
+      "sha256": "941cdb9ef765f15b512c6e8aeec076bcccbadad3268ca886eaa7651ff9a6ea55"
+    },
+    "item_b_z036.swf": {
+      "cardIds": [
+        10035
+      ],
+      "source": "public/image/card_weapon/item_b_z036.swf",
+      "sourceSha256": "534ebac6e2122823d93a98ce4bb88d3c799fefa155969740e94d9826e66b2a13",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10035.png",
+      "x": -42,
+      "y": -51,
+      "width": 87,
+      "height": 103,
+      "sha256": "43588d9a421df92cbc218e8cbc438b548f77773cec9f261b23f386440bf034e5"
+    },
+    "item_b_z037.swf": {
+      "cardIds": [
+        10036
+      ],
+      "source": "public/image/card_weapon/item_b_z037.swf",
+      "sourceSha256": "8e3a5ec40f59ff8c2e1ef752e9880224f49091b06745892b3aae11d12c9829da",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10036.png",
+      "x": -47,
+      "y": -50,
+      "width": 96,
+      "height": 102,
+      "sha256": "9be90ff4209e3bccf9da5535e508e907d32794362d2d25cd11160a2883704818"
+    },
+    "item_b_z038.swf": {
+      "cardIds": [
+        10037
+      ],
+      "source": "public/image/card_weapon/item_b_z038.swf",
+      "sourceSha256": "e5336e4cafe2a2fd7e3bc4659386a2453035638d445d2a8d08a7e30245f536d8",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "25ea3ebdf72dcc695f038334c2b0a96e78c94eec26bb3a905bec381f46241a19",
+      "file": "item_b_z038.png",
+      "x": -47,
+      "y": -36,
+      "width": 86,
+      "height": 89
+    },
+    "item_b_z039.swf": {
+      "cardIds": [
+        10038
+      ],
+      "source": "public/image/card_weapon/item_b_z039.swf",
+      "sourceSha256": "2c98a43271674c690508e55334ec1fe0d6899b978e0ab52d22c0478e75c15a84",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10038.png",
+      "x": -57,
+      "y": -56,
+      "width": 112,
+      "height": 111,
+      "sha256": "3ec202efa77c996d6f212ffe1e10875d236d7c0790a3081bf1bc8381ae49f8ce"
+    },
+    "item_b_z040.swf": {
+      "cardIds": [
+        10039
+      ],
+      "source": "public/image/card_weapon/item_b_z040.swf",
+      "sourceSha256": "7f603a537b8e2851aa2a40c56838eab5b97e92a42615767e1b05f42b74e99bc5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10039.png",
+      "x": -54,
+      "y": -51,
+      "width": 108,
+      "height": 102,
+      "sha256": "25143f3d8824ded596aa0aa32bb74342e37efb76ab3ea21e7046a4cc6e371ed1"
+    },
+    "item_b_z041.swf": {
+      "cardIds": [
+        10040
+      ],
+      "source": "public/image/card_weapon/item_b_z041.swf",
+      "sourceSha256": "63eafff9ae6dd5c8f96bf55c5fdf59e90912d686e879668a3a9681115790ff2b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "48696d95dcd9180abd3a04af0661e383b492dafbf1043d63594dce456fc320f9",
+      "file": "item_b_z041.png",
+      "x": -48,
+      "y": -49,
+      "width": 102,
+      "height": 103
+    },
+    "item_b_z042.swf": {
+      "cardIds": [
+        10041
+      ],
+      "source": "public/image/card_weapon/item_b_z042.swf",
+      "sourceSha256": "7a4650006ab5b8fac6cbd9667cb83734e4600ddbd533ee77fa3db434d0b40994",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10041.png",
+      "x": -60,
+      "y": -60,
+      "width": 120,
+      "height": 120,
+      "sha256": "5f0798c76fefb73d3e0b1da576435879443272d0cbe6b3a6f334dd35c5af0e69"
+    },
+    "item_b_z043.swf": {
+      "cardIds": [
+        10042
+      ],
+      "source": "public/image/card_weapon/item_b_z043.swf",
+      "sourceSha256": "4db18638620b191ab137edc86aa1592a70db982ad304a65c04b61e1ae8b1fcfa",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10042.png",
+      "x": -38,
+      "y": -52,
+      "width": 76,
+      "height": 110,
+      "sha256": "7d36e0cf4d9554738cc8e47cedf1db5e92d30c37ac841297afb4422e6c71bff3"
+    },
+    "item_b_z044.swf": {
+      "cardIds": [
+        10043
+      ],
+      "source": "public/image/card_weapon/item_b_z044.swf",
+      "sourceSha256": "fc7a9f095a2f7af513f538d180c7e53744869ff97c08adff5b9897628b53600f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10043.png",
+      "x": -52,
+      "y": -52,
+      "width": 104,
+      "height": 106,
+      "sha256": "e77b3c644e234494e79ae18c2d0159d3258f782d903140ee55605b8c93b946ee"
+    },
+    "item_b_z045.swf": {
+      "cardIds": [
+        10044
+      ],
+      "source": "public/image/card_weapon/item_b_z045.swf",
+      "sourceSha256": "01d875e51c79bc6176e5f85f0f7c48194faa068564c546990d86911ba9b2e3cf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c56fcf759569a0f65dc53e0490810d499a8398e9a273aa9f74f8bb13f644b183",
+      "file": "item_b_z045.png",
+      "x": -42,
+      "y": -63,
+      "width": 84,
+      "height": 126
+    },
+    "item_b_z046.swf": {
+      "cardIds": [
+        10045
+      ],
+      "source": "public/image/card_weapon/item_b_z046.swf",
+      "sourceSha256": "35cec82daba2bd8a7a546aab9894ceb5a00ee863ad2a22f6d8efa80d5dd657de",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10045.png",
+      "x": -55,
+      "y": -55,
+      "width": 110,
+      "height": 110,
+      "sha256": "eb91a47113c3a3d9476c8271371f0bfc6626fadc3eee022d6015d3ff4306748d"
+    },
+    "item_b_z047.swf": {
+      "cardIds": [
+        10046
+      ],
+      "source": "public/image/card_weapon/item_b_z047.swf",
+      "sourceSha256": "345f114a6f4bc18bdc644a69178f6a28ddc820d46bc997af385e02e980ed3995",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d5bc6e03480375e33b878eb8bdf6e8d15fef48928d86f951c62bcd4fc7c2b911",
+      "file": "item_b_z047.png",
+      "x": -53,
+      "y": -58,
+      "width": 108,
+      "height": 116
+    },
+    "item_b_z048.swf": {
+      "cardIds": [
+        10047
+      ],
+      "source": "public/image/card_weapon/item_b_z048.swf",
+      "sourceSha256": "890425920bca3bc3cf34ebc928c44d3fbef9fc4462cf5751e1534647884cf499",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10047.png",
+      "x": -48,
+      "y": -57,
+      "width": 97,
+      "height": 116,
+      "sha256": "3791b5b9fc2778e45731cf81ddcd2572046db298164d7956830d0ced3dce7b59"
+    },
+    "item_b_z049.swf": {
+      "cardIds": [
+        10048
+      ],
+      "source": "public/image/card_weapon/item_b_z049.swf",
+      "sourceSha256": "6adf33489ec10acd40e63e7c270140eb8f23b7dce6feacd85cb44c07b9de89a9",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "9113c7bfeee3dc5bec5a885cafdc6d962ae0934452519846e2e2be01c1ae1fd6",
+      "file": "item_b_z049.png",
+      "x": -60,
+      "y": -56,
+      "width": 120,
+      "height": 115
+    },
+    "item_b_z050.swf": {
+      "cardIds": [
+        10049
+      ],
+      "source": "public/image/card_weapon/item_b_z050.swf",
+      "sourceSha256": "fa839af297471082b24dfa7a42eecc70c90094a89e0cf3cbb1d5008c7def486b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10049.png",
+      "x": -57,
+      "y": -57,
+      "width": 115,
+      "height": 115,
+      "sha256": "54661d64d520b82573a0f3595c507fbb2fde27d8ee924d351ae80aef3b8a1c5b"
+    },
+    "item_b_z051.swf": {
+      "cardIds": [
+        10050
+      ],
+      "source": "public/image/card_weapon/item_b_z051.swf",
+      "sourceSha256": "c0b794852d057b5903f01c4e33c80722053fab85bf511e5a678528199d5ff5eb",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10050.png",
+      "x": -58,
+      "y": -58,
+      "width": 118,
+      "height": 118,
+      "sha256": "47366f43cf378cbb7fc3313fe1e72a1d3918d9cd62a39deb44a8d919966b9a0f"
+    },
+    "item_b_z052.swf": {
+      "cardIds": [
+        10051
+      ],
+      "source": "public/image/card_weapon/item_b_z052.swf",
+      "sourceSha256": "e4cc2792abf227f7a7c2db545f207598a39a3151adb0f58723f3ad4e471f150d",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10051.png",
+      "x": -45,
+      "y": -47,
+      "width": 91,
+      "height": 91,
+      "sha256": "b6616271a5fd2e0e2226709568bbe76a93875f8d2819319a5ac3ebeed938ad96"
+    },
+    "item_b_z053.swf": {
+      "cardIds": [
+        10052
+      ],
+      "source": "public/image/card_weapon/item_b_z053.swf",
+      "sourceSha256": "9fd9ab36478cc1f91e09d2e879e14c107195d3b9f857bb720a25c7eeb665015f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10052.png",
+      "x": -58,
+      "y": -58,
+      "width": 118,
+      "height": 118,
+      "sha256": "247b9ad3d44dcb44871c837410717669caadfc76e91ac85d27b49309c0d64132"
+    },
+    "item_b_z054.swf": {
+      "cardIds": [
+        10053
+      ],
+      "source": "public/image/card_weapon/item_b_z054.swf",
+      "sourceSha256": "ac3630b0d0a6034473a1bddc6342717115106d29f5dd102e6eb0d21c473ed0a9",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10053.png",
+      "x": -53,
+      "y": -56,
+      "width": 111,
+      "height": 115,
+      "sha256": "fd1cebf3f12b6a6859b33f3b39cc7f4d7023cc4347ee30e5401fe0e1e46ef6cb"
+    },
+    "item_b_z055.swf": {
+      "cardIds": [
+        10054
+      ],
+      "source": "public/image/card_weapon/item_b_z055.swf",
+      "sourceSha256": "1f1126010545c39e08e78f0e31385a8b214c9150bad98d30e9f9451d88456214",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10054.png",
+      "x": -46,
+      "y": -50,
+      "width": 86,
+      "height": 103,
+      "sha256": "aefcbd089c1a5d340da189fe109efb71c5df2c30fb6a9c0076e642f8669a11cd"
+    },
+    "item_b_z056.swf": {
+      "cardIds": [
+        10055
+      ],
+      "source": "public/image/card_weapon/item_b_z056.swf",
+      "sourceSha256": "fe3e5b5a903078215658931b6ce694303ec66d41ffec4a4554fa9bc9e55f8f92",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10055.png",
+      "x": -57,
+      "y": -59,
+      "width": 109,
+      "height": 120,
+      "sha256": "ed28ba711fb900250eaffc220bd2e318b048b97aec31c072b0d940fba3c8a3c9"
+    },
+    "item_b_z057.swf": {
+      "cardIds": [
+        10056
+      ],
+      "source": "public/image/card_weapon/item_b_z057.swf",
+      "sourceSha256": "671bb12a3e49420259340d58e5691575d8eb4eacc28f525828345bffdffa4f7f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10056.png",
+      "x": -58,
+      "y": -58,
+      "width": 118,
+      "height": 118,
+      "sha256": "fb0cdc9691d2d2e7ebed00be3d06398103ede2dd7e8e8dc1c2f96fdadef850d2"
+    },
+    "item_b_z058.swf": {
+      "cardIds": [
+        10057
+      ],
+      "source": "public/image/card_weapon/item_b_z058.swf",
+      "sourceSha256": "b9bc5df307aeabda2120c547597ce9a1eaabdbb3ea1c422f6689cb4f5523f132",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c26dcc0e96a823f122db1eac36a783a324cd7fa34509ff2f14bc2e5f97e842bc",
+      "file": "item_b_z058.png",
+      "x": -61,
+      "y": -58,
+      "width": 122,
+      "height": 119
+    },
+    "item_b_z059.swf": {
+      "cardIds": [
+        10058
+      ],
+      "source": "public/image/card_weapon/item_b_z059.swf",
+      "sourceSha256": "a30c130e8c3883921b3a306fb3865b66fe343dd9c565a01d2fc60df9c45ce162",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10058.png",
+      "x": -43,
+      "y": -43,
+      "width": 96,
+      "height": 96,
+      "sha256": "553fd444be14dbf0d291f88920baadb2c2f4244347af19f4ec4c87ce4b7d0f8f"
+    },
+    "item_b_z060.swf": {
+      "cardIds": [
+        10059
+      ],
+      "source": "public/image/card_weapon/item_b_z060.swf",
+      "sourceSha256": "ca47555fee36a288e166819a35eaf3709751fd447de37b574dd708ce0dede256",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10059.png",
+      "x": -54,
+      "y": -41,
+      "width": 105,
+      "height": 77,
+      "sha256": "9c5e5e0ff921ed769a8fbb8f373f97067df6eacf6443ae3477e2253bc9dff65b"
+    },
+    "item_b_z061.swf": {
+      "cardIds": [
+        10060
+      ],
+      "source": "public/image/card_weapon/item_b_z061.swf",
+      "sourceSha256": "0e48428485d271bbe768bb93a91ea153c1e16782ed0176fc4092cdaa5b76d8ec",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10060.png",
+      "x": -44,
+      "y": -47,
+      "width": 93,
+      "height": 97,
+      "sha256": "0103d84f2655608fd0fc29c80a65a7500253a85abbdcaba4da4b1f471e20603a"
+    },
+    "item_b_z062.swf": {
+      "cardIds": [
+        10061
+      ],
+      "source": "public/image/card_weapon/item_b_z062.swf",
+      "sourceSha256": "1a19174f266a4341070243466013b57c338883d0bed58b65e2c9bcdf59805bcf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10061.png",
+      "x": -58,
+      "y": -58,
+      "width": 114,
+      "height": 114,
+      "sha256": "e9c4d7fe00a0237c4c0a8e0a631ef9e74c3d2078635e31fccb8ea11798dfbb66"
+    },
+    "item_b_z063.swf": {
+      "cardIds": [
+        10062
+      ],
+      "source": "public/image/card_weapon/item_b_z063.swf",
+      "sourceSha256": "38e796656b84462c081cded16b7da11af8d64c9d6aaa0e42c467b4db22f2bcf0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10062.png",
+      "x": -36,
+      "y": -40,
+      "width": 72,
+      "height": 81,
+      "sha256": "8c421c0cf920dbd538cc46795032df8841a332a5d13bcda43fa13c1001998049"
+    },
+    "item_b_z064.swf": {
+      "cardIds": [
+        10063
+      ],
+      "source": "public/image/card_weapon/item_b_z064.swf",
+      "sourceSha256": "076c208fbbc75d8347c0fe559b5952e8c87bc8065c050b613ca45d5fb1b65617",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c163f329030c4b19b3505df1cb6c2cfcccd0c87a8d72a35883103941fc73638e",
+      "file": "item_b_z064.png",
+      "x": -61,
+      "y": -55,
+      "width": 117,
+      "height": 111
+    },
+    "item_b_z065.swf": {
+      "cardIds": [
+        10064
+      ],
+      "source": "public/image/card_weapon/item_b_z065.swf",
+      "sourceSha256": "b2a3e552ec2cac5ce842d6f35183df59958260c8e39290b33b04ed0a732a4393",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10064.png",
+      "x": -50,
+      "y": -58,
+      "width": 103,
+      "height": 117,
+      "sha256": "6f5b72671eb882f9fb64736a4f24884616356c7d1e3872ecc6037f95cee9a568"
+    },
+    "item_b_z066.swf": {
+      "cardIds": [
+        10065
+      ],
+      "source": "public/image/card_weapon/item_b_z066.swf",
+      "sourceSha256": "551a43d48496192c9b32f049cf2da269641aeeb1c76d59124313d1d103a3bfa5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2ee253a05c3ca8caf485cd34a099040d0905a3c9025f9e88b888c064f341a319",
+      "file": "item_b_z066.png",
+      "x": -44,
+      "y": -50,
+      "width": 98,
+      "height": 102
+    },
+    "item_b_z067.swf": {
+      "cardIds": [
+        10066
+      ],
+      "source": "public/image/card_weapon/item_b_z067.swf",
+      "sourceSha256": "d1178c366a8a174b7b35414c745c1030d6d360060058b343b4af9add6dfa602d",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10066.png",
+      "x": -41,
+      "y": -41,
+      "width": 81,
+      "height": 81,
+      "sha256": "c650ba92f8c6c6de007117d48ece663ab4758c4bd034208b4b6b1b0812cb66e3"
+    },
+    "item_b_z068.swf": {
+      "cardIds": [
+        10067
+      ],
+      "source": "public/image/card_weapon/item_b_z068.swf",
+      "sourceSha256": "b44826d03c6c5532acf256b3ab0feca38ba7b8567d1ed2130efd037d595640bb",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10067.png",
+      "x": -63,
+      "y": -63,
+      "width": 126,
+      "height": 126,
+      "sha256": "f38f9afe2cd391e35d981dfcd243aacedfb54c57ba45487235329472fca0c775"
+    },
+    "item_b_z069.swf": {
+      "cardIds": [
+        10068
+      ],
+      "source": "public/image/card_weapon/item_b_z069.swf",
+      "sourceSha256": "8b4d40ad9dca9f0d070bb35dd2eaa9f09e16ea9978885d7fd38f035a0d676726",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10068.png",
+      "x": -53,
+      "y": -55,
+      "width": 101,
+      "height": 107,
+      "sha256": "ce6508e29aba8f5f6082c98e94ee879c62d0a79cce3c83fcd97340b5b9cd4691"
+    },
+    "item_b_z070.swf": {
+      "cardIds": [
+        10069
+      ],
+      "source": "public/image/card_weapon/item_b_z070.swf",
+      "sourceSha256": "43293ae1a67cfd071a027621e43234ea3333c78abf2c80ce6f363c0b48b68fb1",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "3e5913f8e77910317c7c21957a1cb7fec5b51ab11cd07e4a7e6027911f310cdc",
+      "file": "item_b_z070.png",
+      "x": -56,
+      "y": -31,
+      "width": 112,
+      "height": 67
+    },
+    "item_b_z071.swf": {
+      "cardIds": [
+        10070
+      ],
+      "source": "public/image/card_weapon/item_b_z071.swf",
+      "sourceSha256": "2f83da659b4ec87259146afd2b80153f8dae37d8e9b443cd7bc18f2f2722da21",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10070.png",
+      "x": -57,
+      "y": -57,
+      "width": 114,
+      "height": 114,
+      "sha256": "a0fde7bc99908b1638f6b13bd06f882aa340193e0ff30c7844e31527982b2f46"
+    },
+    "item_b_z072.swf": {
+      "cardIds": [
+        10071
+      ],
+      "source": "public/image/card_weapon/item_b_z072.swf",
+      "sourceSha256": "8912929796e83a3c4bf38dcd37618038e6541e1ae786434d6336835f5239125b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10071.png",
+      "x": -56,
+      "y": -49,
+      "width": 112,
+      "height": 98,
+      "sha256": "1c6d36b7f0fe81866845525880aeb3e4304fb704ba648fea9ba7cf8b75b9c707"
+    },
+    "item_b_z073.swf": {
+      "cardIds": [
+        10072
+      ],
+      "source": "public/image/card_weapon/item_b_z073.swf",
+      "sourceSha256": "939b248151517945972774bf4cea7440a16e87558345c882d12068727b352609",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10072.png",
+      "x": -45,
+      "y": -45,
+      "width": 85,
+      "height": 85,
+      "sha256": "cfddd7d87e7ee2b86e2592edf6cd9df16d1a1bb3ebd9624186113c39ddfaa341"
+    },
+    "item_b_z074.swf": {
+      "cardIds": [
+        10073
+      ],
+      "source": "public/image/card_weapon/item_b_z074.swf",
+      "sourceSha256": "35c3afbdda493452bfce721c6214629f6172b5d983159bc9efc8078596b072b2",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "48cdfe4403570cd7fd21ce6485110369f14b69bb2f0505ae21602b740437493c",
+      "file": "item_b_z074.png",
+      "x": -57,
+      "y": -57,
+      "width": 113,
+      "height": 113
+    },
+    "item_b_z075.swf": {
+      "cardIds": [
+        10074
+      ],
+      "source": "public/image/card_weapon/item_b_z075.swf",
+      "sourceSha256": "274ff9ff198068d180532c26fd2038fccddee6b379c6b87f64d2521aad694709",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10074.png",
+      "x": -64,
+      "y": -64,
+      "width": 127,
+      "height": 127,
+      "sha256": "d13e42457220b8fe2bf98cd4deb3f1c44f96fc4a5f3dd09d94cd7244da2c63d2"
+    },
+    "item_b_z076.swf": {
+      "cardIds": [
+        10075
+      ],
+      "source": "public/image/card_weapon/item_b_z076.swf",
+      "sourceSha256": "b6050ba4b03215ddd78e3b44f21831d17379d48cbaef0891cbf43244b4d58aa2",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-combine-art/weapon-10075.png",
+      "x": -63,
+      "y": -63,
+      "width": 127,
+      "height": 127,
+      "sha256": "ab8e3e29236c7b3898c5883d247b89d1852d34fbed0bd92e1ad5b558904591c0"
+    },
+    "item_f_a000.swf": {
+      "cardIds": [
+        26
+      ],
+      "source": "public/image/card_weapon/item_f_a000.swf",
+      "sourceSha256": "2fd868a63518146c2f7acf3fc9200a56d31a492ba8939c60abd8d55093256e93",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "4da93ae15cb27dc850469709c39679ac32d092dd585febb3afa649a684e4e753",
+      "file": "item_f_a000.png",
+      "x": -47,
+      "y": -60,
+      "width": 94,
+      "height": 119
+    },
+    "item_f_a001.swf": {
+      "cardIds": [
+        27
+      ],
+      "source": "public/image/card_weapon/item_f_a001.swf",
+      "sourceSha256": "4771008a6f46a732e0294bd31c2447dcfa13b6ad71425f636687d44afae6c3c0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-premium-a001.png",
+      "x": -71.84412383,
+      "y": -65.12674698,
+      "width": 134,
+      "height": 134,
+      "sha256": "25c158cd27d949a967fde343025a195a3507d4d8f0bfa0f45f93d0762c21d64e"
+    },
+    "item_f_a002.swf": {
+      "cardIds": [
+        28
+      ],
+      "source": "public/image/card_weapon/item_f_a002.swf",
+      "sourceSha256": "b7d5d81ebfefd03d26773c0f013bc9b88a1c593c46113e7e801e2bac3291a303",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6af6d21b08572654882926458eb060e5dd73e2ad7cc2492c63b9a13e61b2cff1",
+      "file": "item_f_a002.png",
+      "x": -62,
+      "y": -62,
+      "width": 125,
+      "height": 125
+    },
+    "item_f_b000.swf": {
+      "cardIds": [
+        29
+      ],
+      "source": "public/image/card_weapon/item_f_b000.swf",
+      "sourceSha256": "7e99d72e202c51e858460576c33d745c8085d4797a5acf6139c12739a06c3000",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "077ce2f1b3b1a1c8cf36f1c58afd382cc739ad285b5b576e1a764f0ac7bd391a",
+      "file": "item_f_b000.png",
+      "x": -49,
+      "y": -49,
+      "width": 98,
+      "height": 98
+    },
+    "item_f_b001.swf": {
+      "cardIds": [
+        30
+      ],
+      "source": "public/image/card_weapon/item_f_b001.swf",
+      "sourceSha256": "dd7c759d7ed0c3dcee0ba8f18ac2154d4faf1a01602f0d50aaf47b5a3e43e27e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b0be9dae3a91f6bb3c360b3e939b4eedb89b60bb08479b6256f0d0c26ba2eaf8",
+      "file": "item_f_b001.png",
+      "x": -59,
+      "y": -59,
+      "width": 121,
+      "height": 120
+    },
+    "item_f_b002.swf": {
+      "cardIds": [
+        31
+      ],
+      "source": "public/image/card_weapon/item_f_b002.swf",
+      "sourceSha256": "fd589b757b0a8f7b3d4849a541e298629cc025ae2827f21a728f4493e6379d54",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "503cd8c8831d0c8ed2c3f9cdbc082bb19945ff7fa2fb0477be4ad1697d4c74ce",
+      "file": "item_f_b002.png",
+      "x": -61,
+      "y": -60,
+      "width": 123,
+      "height": 123
+    },
+    "item_f_c000.swf": {
+      "cardIds": [
+        32
+      ],
+      "source": "public/image/card_weapon/item_f_c000.swf",
+      "sourceSha256": "6deb082dd2ee373e1de69cd3770496bdeae122072937d176e86f1121f9f731c0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "3802937b6d1bfbbdcd177037c1786ff2d418e3d919867722bab6ba069a2491b6",
+      "file": "item_f_c000.png",
+      "x": -50,
+      "y": -50,
+      "width": 99,
+      "height": 99
+    },
+    "item_f_c001.swf": {
+      "cardIds": [
+        33
+      ],
+      "source": "public/image/card_weapon/item_f_c001.swf",
+      "sourceSha256": "5156dcd7cf2545dda4faa9812c055f84d0042618bfec7ab8974c8fc438df5acc",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-premium-c001.png",
+      "x": -73.859336885,
+      "y": -73.859336885,
+      "width": 146,
+      "height": 146,
+      "sha256": "1539e3095758b6684779b0a421dd8b142b09b31cfbdd48ccd18c1f2aed20bd6a"
+    },
+    "item_f_c002.swf": {
+      "cardIds": [
+        34
+      ],
+      "source": "public/image/card_weapon/item_f_c002.swf",
+      "sourceSha256": "350ae4541e936e5dda393dfb30847d836e913ee646313908f3a366f5b08414a4",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "af50a6af006c30fef16431f16c26a59ead5928e62ffa41be7b2679633d9365a6",
+      "file": "item_f_c002.png",
+      "x": -56,
+      "y": -59,
+      "width": 115,
+      "height": 116
+    },
+    "item_f_d000.swf": {
+      "cardIds": [
+        35
+      ],
+      "source": "public/image/card_weapon/item_f_d000.swf",
+      "sourceSha256": "b3b3a04c853f524328bbde50881eacb9740b7a04a0f1128c89d12552ab3a0d8d",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "290f3251793412306961aff9e4030034bab0f4b272b2c98fc9d624a123ba8df1",
+      "file": "item_f_d000.png",
+      "x": -57,
+      "y": -57,
+      "width": 113,
+      "height": 113
+    },
+    "item_f_d001.swf": {
+      "cardIds": [
+        36
+      ],
+      "source": "public/image/card_weapon/item_f_d001.swf",
+      "sourceSha256": "89161d0c3c0d353a8726b93f860a44a44cb85ba93b73e7531dbe32e316977f59",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-premium-d001.png",
+      "x": -74.142173805,
+      "y": -64.41965468000001,
+      "width": 140,
+      "height": 140,
+      "sha256": "e2047c7dad5b1c86a2a868faf80e8a59fc8b89e9ee14e80e6dc94bfac4a4ef5e"
+    },
+    "item_f_d002.swf": {
+      "cardIds": [
+        37
+      ],
+      "source": "public/image/card_weapon/item_f_d002.swf",
+      "sourceSha256": "34263b492c5e9d63d17c038dbd1a92cad6933022199e77c24505f758533a20a5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c129345bd3eb5a72ac7b8e6d74f19cfc6a7c1f851bf69268e0202fb4ba1e8669",
+      "file": "item_f_d002.png",
+      "x": -58,
+      "y": -58,
+      "width": 117,
+      "height": 117
+    },
+    "item_f_e000.swf": {
+      "cardIds": [
+        38
+      ],
+      "source": "public/image/card_weapon/item_f_e000.swf",
+      "sourceSha256": "d8bb58e9eca1a09cc0c635893f838849b378720dd5a22854f73977f5a14f4911",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "a33c957a69aebb6949c5d5f76fd7bc5b7758285a22a9aa9e56c06d0d1a471279",
+      "file": "item_f_e000.png",
+      "x": -33,
+      "y": -33,
+      "width": 65,
+      "height": 65
+    },
+    "item_f_e001.swf": {
+      "cardIds": [
+        39
+      ],
+      "source": "public/image/card_weapon/item_f_e001.swf",
+      "sourceSha256": "8ff7b2604aa57fe66c23bc3a846b8279d4fd2325819e5d540cf08ee36c17c286",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "0f85b942d00f3c32de8175556a8f8954457da8622496dc0fc708faebb02d43a1",
+      "file": "item_f_e001.png",
+      "x": -48,
+      "y": -49,
+      "width": 93,
+      "height": 100
+    },
+    "item_f_e002.swf": {
+      "cardIds": [
+        40
+      ],
+      "source": "public/image/card_weapon/item_f_e002.swf",
+      "sourceSha256": "c406e4f4d7e64d3b9dde225b3cbd81b1a18fd4511090ec261bb095bf3984aee6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "845389861aff3cc4631c4205ea76b5dfb89810573a5e2614243ea840e99da676",
+      "file": "item_f_e002.png",
+      "x": -48,
+      "y": -55,
+      "width": 93,
+      "height": 110
+    },
+    "item_f_f000.swf": {
+      "cardIds": [
+        41
+      ],
+      "source": "public/image/card_weapon/item_f_f000.swf",
+      "sourceSha256": "67f8cf24058376e9b10a5d0fdc43f4c3d13f9e06da8d5710bf1e09abdfa0b409",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "38e4f919b6564b901e98558c1decc8f40577f59ef68526dcf019fae22767d49b",
+      "file": "item_f_f000.png",
+      "x": -46,
+      "y": -50,
+      "width": 92,
+      "height": 100
+    },
+    "item_f_f001.swf": {
+      "cardIds": [
+        42
+      ],
+      "source": "public/image/card_weapon/item_f_f001.swf",
+      "sourceSha256": "c371cf2cb691e7b5a92fc02a769572201ef267f5b78b67baae1c58bd70e8e221",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2883df44655d4141cb2fe6d899a13c7236991926dfa428782330417495c04ba0",
+      "file": "item_f_f001.png",
+      "x": -44,
+      "y": -51,
+      "width": 89,
+      "height": 103
+    },
+    "item_f_f002.swf": {
+      "cardIds": [
+        43
+      ],
+      "source": "public/image/card_weapon/item_f_f002.swf",
+      "sourceSha256": "353e3c997a5ae308f5490762db36133dc12ea6af7d6ed0a37d920bc08cc6d0b7",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "bff696d943ad79b239f5a6826ad808abd346eb90819df8a221cc13135cb7adfd",
+      "file": "item_f_f002.png",
+      "x": -51,
+      "y": -59,
+      "width": 102,
+      "height": 118
+    },
+    "item_f_g000.swf": {
+      "cardIds": [
+        44
+      ],
+      "source": "public/image/card_weapon/item_f_g000.swf",
+      "sourceSha256": "82719c6903356b198c5732c49acd54835b5f74c8fcb19195a4657a887f7684b1",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "a74e748a175eec4d586bbd5bc8ece014004f64439fa89f8fba36425cc07de453",
+      "file": "item_f_g000.png",
+      "x": -47,
+      "y": -53,
+      "width": 90,
+      "height": 97
+    },
+    "item_f_g001.swf": {
+      "cardIds": [
+        45
+      ],
+      "source": "public/image/card_weapon/item_f_g001.swf",
+      "sourceSha256": "4f67b91c69c357c5b4223e08390e0f72ecf7cb066e0ad6b4f4ec9f47a9c3f7e3",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "4d48a92b752501214d911ddce2611a798a333d4d9599d00c980d84cc17b25140",
+      "file": "item_f_g001.png",
+      "x": -49,
+      "y": -49,
+      "width": 104,
+      "height": 104
+    },
+    "item_f_g002.swf": {
+      "cardIds": [
+        46
+      ],
+      "source": "public/image/card_weapon/item_f_g002.swf",
+      "sourceSha256": "b5b6bec8cf9dc84243d7b9ac545dda3e51e4f2ef437ce5b185767d5eea105a6a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "4d6111b48cd15cf4d8ce250a510e1c9fc2372b3c120770d2b9854f781db79e4b",
+      "file": "item_f_g002.png",
+      "x": -50,
+      "y": -52,
+      "width": 103,
+      "height": 105
+    },
+    "item_f_h000.swf": {
+      "cardIds": [
+        47
+      ],
+      "source": "public/image/card_weapon/item_f_h000.swf",
+      "sourceSha256": "079ed7cde04314230840b601646e16c18823a78187fe599b08a9f9e7c870b581",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "5bbb3b24f5e4517667a7e81fdef24b180e5e3a8bbe55e1a1d95b3f4ba725c1c2",
+      "file": "item_f_h000.png",
+      "x": -21,
+      "y": -28,
+      "width": 41,
+      "height": 56
+    },
+    "item_f_h001.swf": {
+      "cardIds": [
+        48
+      ],
+      "source": "public/image/card_weapon/item_f_h001.swf",
+      "sourceSha256": "454c4ff26be0947bc7aaea8a38aefcde0092b14aeb7f6743b94c6f1681617187",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "59396a5ac47ad59aa5fc38785da9c76a8e917f7abdd1f816f15c4052e0890681",
+      "file": "item_f_h001.png",
+      "x": -53,
+      "y": -63,
+      "width": 109,
+      "height": 127
+    },
+    "item_f_h002.swf": {
+      "cardIds": [
+        49
+      ],
+      "source": "public/image/card_weapon/item_f_h002.swf",
+      "sourceSha256": "bb02cad50f702abe4b0df91a4540b3e8797c053ce9c92609ada5f71d525fc5c4",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "a89c3156a0fa462ae60ece63b86db77a25ed098e2643befe6af978dac91ce260",
+      "file": "item_f_h002.png",
+      "x": -50,
+      "y": -54,
+      "width": 98,
+      "height": 115
+    },
+    "item_f_i000.swf": {
+      "cardIds": [
+        50
+      ],
+      "source": "public/image/card_weapon/item_f_i000.swf",
+      "sourceSha256": "1e08925805d220a6be328de9d6e1651fba1c006be8aec1c06deb937eb367bc92",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "f8b471df8ae92342b353c64d8992a4b289cafe4dade6b6d449af250bd0b372bf",
+      "file": "item_f_i000.png",
+      "x": -33,
+      "y": -49,
+      "width": 66,
+      "height": 98
+    },
+    "item_f_i001.swf": {
+      "cardIds": [
+        51
+      ],
+      "source": "public/image/card_weapon/item_f_i001.swf",
+      "sourceSha256": "4a07cb676624a12aef5961fe4dbc6d054339ff9dbb1d3627ab372ec4b989a4cc",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "55c80e2b8e7ff392620901b00877ca25021e1eebf4c61256bcac1e63cc97b9a3",
+      "file": "item_f_i001.png",
+      "x": -42,
+      "y": -57,
+      "width": 84,
+      "height": 116
+    },
+    "item_f_i002.swf": {
+      "cardIds": [
+        52
+      ],
+      "source": "public/image/card_weapon/item_f_i002.swf",
+      "sourceSha256": "35e65964fc4b214407a90d8a18da091381bad0b718d3e1d62a07d37827517c18",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "913771b2e4d792c371448c301c253ff472acc2959de38c8f2066f9732d7d9801",
+      "file": "item_f_i002.png",
+      "x": -47,
+      "y": -57,
+      "width": 94,
+      "height": 118
+    },
+    "item_f_j000.swf": {
+      "cardIds": [
+        53
+      ],
+      "source": "public/image/card_weapon/item_f_j000.swf",
+      "sourceSha256": "760b7183ff23aa27a075469fe492485d92681edc04d9e7b7d4b071e9c0420fe7",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "94ba98221679b93f17a6b222b12cf1d280853a615384110958c3710fde1e80e7",
+      "file": "item_f_j000.png",
+      "x": -52,
+      "y": -52,
+      "width": 103,
+      "height": 103
+    },
+    "item_f_j001.swf": {
+      "cardIds": [
+        54
+      ],
+      "source": "public/image/card_weapon/item_f_j001.swf",
+      "sourceSha256": "0470d4feef969cc7ce41493c4e57c93036b8195ab9b54eff9da63f061bba02ee",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "f77f04a31d2d1140ffd1abcffafc0563686a05f7edfbfd2aa21c388284dce6f3",
+      "file": "item_f_j001.png",
+      "x": -58,
+      "y": -57,
+      "width": 116,
+      "height": 116
+    },
+    "item_f_j002.swf": {
+      "cardIds": [
+        55
+      ],
+      "source": "public/image/card_weapon/item_f_j002.swf",
+      "sourceSha256": "db9ac1c8f4f4e3779affe38856e0878a0c2b65e731cc8d3fa65a4932aff952e8",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "cecf8e3f64da09683cc95c1a4fe576de8873239916438fcfb790f34bf87e0cca",
+      "file": "item_f_j002.png",
+      "x": -55,
+      "y": -54,
+      "width": 110,
+      "height": 109
+    },
+    "item_f_k000.swf": {
+      "cardIds": [
+        56
+      ],
+      "source": "public/image/card_weapon/item_f_k000.swf",
+      "sourceSha256": "1412369aeed4b81a5fdf5a8960d6da8ef8dfba282eb018988d315a01166e67aa",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "7b79642522c7cfc1421825d06f9572ce7e7bdb9f0b1b18075da54d5779910fee",
+      "file": "item_f_k000.png",
+      "x": -37,
+      "y": -36,
+      "width": 74,
+      "height": 72
+    },
+    "item_f_k001.swf": {
+      "cardIds": [
+        57
+      ],
+      "source": "public/image/card_weapon/item_f_k001.swf",
+      "sourceSha256": "1ece671b643d44a001119d699d4e236f85c0a6076284d32be9d1a0ee165904e2",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-premium-k001.png",
+      "x": -75.552812255,
+      "y": -77.42660685000001,
+      "width": 160,
+      "height": 160,
+      "sha256": "d60a60895754effe1c8ad7468b21aa260e93234ef9cade83cc3b2ee2353a6086"
+    },
+    "item_f_k002.swf": {
+      "cardIds": [
+        58
+      ],
+      "source": "public/image/card_weapon/item_f_k002.swf",
+      "sourceSha256": "f36ee89b9c421ffb9683eca63304d412dca4a65d7ca71aaac76ce1aef5ae765f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "20a14d18ac893fcaee19374f34a2829a20faf1a0d9624f8e032996876faaea6d",
+      "file": "item_f_k002.png",
+      "x": -58,
+      "y": -57,
+      "width": 115,
+      "height": 115
+    },
+    "item_f_k003.swf": {
+      "cardIds": [
+        164
+      ],
+      "source": "public/image/card_weapon/item_f_k003.swf",
+      "sourceSha256": "f791a794be8b0fed8d66c3c88c48d7b2ab3cfefc3c0d38121d0ed9838f0fbe1b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "e07aa034bd8774db667f41fc2ab13d1179ce4ece7387cb7a8c36b0256ad7326e",
+      "file": "item_f_k003.png",
+      "x": -54,
+      "y": -60,
+      "width": 108,
+      "height": 119
+    },
+    "item_f_l000.swf": {
+      "cardIds": [
+        59
+      ],
+      "source": "public/image/card_weapon/item_f_l000.swf",
+      "sourceSha256": "d0916d90abf2ab89f569255b0b58c0cddbaeef9c30258f528aa4af96eec47621",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "06f3fa45dd6b10897f5244b79b5f16146a07d0ce0122bc8b8bc906440b13ef73",
+      "file": "item_f_l000.png",
+      "x": -62,
+      "y": -62,
+      "width": 124,
+      "height": 124
+    },
+    "item_f_l001.swf": {
+      "cardIds": [
+        60
+      ],
+      "source": "public/image/card_weapon/item_f_l001.swf",
+      "sourceSha256": "1bca2e56de73381d3732cc08d4f89c506a6c9df8169aa0b62b17839a3a881384",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-premium-l001.png",
+      "x": -64.0,
+      "y": -64.0,
+      "width": 128,
+      "height": 128,
+      "sha256": "cc7afad16ab6819e2745be5fa963eba3c538cea484da18c0b851258b06150708"
+    },
+    "item_f_l002.swf": {
+      "cardIds": [
+        61
+      ],
+      "source": "public/image/card_weapon/item_f_l002.swf",
+      "sourceSha256": "91deae4e1294e2b90db1cc6fa80218dd6a16fd3602d41f6e9e2300f8281e3c85",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "eea82059f169bb09796cddc8b3ed54368fda5b556c3d116816a5370322fe5c16",
+      "file": "item_f_l002.png",
+      "x": -60,
+      "y": -59,
+      "width": 117,
+      "height": 116
+    },
+    "item_f_m000.swf": {
+      "cardIds": [
+        62
+      ],
+      "source": "public/image/card_weapon/item_f_m000.swf",
+      "sourceSha256": "bf126b72fc93f1f1be5adb3d3c8b5bed2c98b49cb4755f7f9018b1fff6a436ae",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "bcb544f16f02be83652d164fe7f264b4ecc231df2768af81d0546d943926bfe3",
+      "file": "item_f_m000.png",
+      "x": -62,
+      "y": -62,
+      "width": 123,
+      "height": 123
+    },
+    "item_f_m001.swf": {
+      "cardIds": [
+        63
+      ],
+      "source": "public/image/card_weapon/item_f_m001.swf",
+      "sourceSha256": "e1c3cf4d092c094f956f70cd41e5baa275775a354b85cf9532071d0b108a557d",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "9b07c311c856e84802cfcabec410ba4a79d96e54bc3a934bbbf7c7380ab0763b",
+      "file": "item_f_m001.png",
+      "x": -57,
+      "y": -58,
+      "width": 115,
+      "height": 115
+    },
+    "item_f_m002.swf": {
+      "cardIds": [
+        64
+      ],
+      "source": "public/image/card_weapon/item_f_m002.swf",
+      "sourceSha256": "1f3e2886b7ef6b8f11a4f57e3145fafddca98b9eafc4a308013f09a9d149cd97",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "f801223659325ff9a320fd30333f4f52e08fbb1fb49a8c239288e86dd9216cbc",
+      "file": "item_f_m002.png",
+      "x": -61,
+      "y": -63,
+      "width": 125,
+      "height": 125
+    },
+    "item_f_n000.swf": {
+      "cardIds": [
+        65
+      ],
+      "source": "public/image/card_weapon/item_f_n000.swf",
+      "sourceSha256": "56981fced6e15e94e9c54ed440df15f73cad2aedb9f3b4bdee6eee50f62084cf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d1e1602e3379b845a9738d2c8b242daa9b18083dfeb2c0dd8b78a7b99c7b739c",
+      "file": "item_f_n000.png",
+      "x": -56,
+      "y": -55,
+      "width": 111,
+      "height": 109
+    },
+    "item_f_n001.swf": {
+      "cardIds": [
+        66
+      ],
+      "source": "public/image/card_weapon/item_f_n001.swf",
+      "sourceSha256": "7c64f57f73bf8135b2f1a3ef8aab28d2ea429e2073d60381a590a25d367349d1",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "5df5d835183fca14148cb8fafc62db65f207270026642bcb964e68b601caa8d4",
+      "file": "item_f_n001.png",
+      "x": -63,
+      "y": -60,
+      "width": 126,
+      "height": 121
+    },
+    "item_f_n002.swf": {
+      "cardIds": [
+        67
+      ],
+      "source": "public/image/card_weapon/item_f_n002.swf",
+      "sourceSha256": "e65e3fd768972617f7b248423839830f18d82d62dd7642ee92b784bd18c2299e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "98671f7966a89aead492f1d13d93cd45a98353a40c4bb22ffe3d5c1ce52769f0",
+      "file": "item_f_n002.png",
+      "x": -61,
+      "y": -61,
+      "width": 118,
+      "height": 124
+    },
+    "item_f_o000.swf": {
+      "cardIds": [
+        68
+      ],
+      "source": "public/image/card_weapon/item_f_o000.swf",
+      "sourceSha256": "d1150acd0afcd52a18e4d4eed7c1284175284741897ea1b93d5ff36af8f2047a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "7df7caa29df5246ce8cb3d340cb022e360de2c1e4a9acc17d4d2df8505a00dc1",
+      "file": "item_f_o000.png",
+      "x": -47,
+      "y": -47,
+      "width": 94,
+      "height": 94
+    },
+    "item_f_o001.swf": {
+      "cardIds": [
+        69
+      ],
+      "source": "public/image/card_weapon/item_f_o001.swf",
+      "sourceSha256": "7d53d8bcd4401d48330f0f3009b455ded1bf263e765befe0dc2775516c48da61",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-premium-o001.png",
+      "x": -50.91174288,
+      "y": -50.91174288,
+      "width": 102,
+      "height": 102,
+      "sha256": "217faf1b909fcfa600918be76c6baab056d87a25e399a61807f6dded688b90ec"
+    },
+    "item_f_o002.swf": {
+      "cardIds": [
+        70
+      ],
+      "source": "public/image/card_weapon/item_f_o002.swf",
+      "sourceSha256": "22e217738a4bbca49a63ac3715e0b41dc96e1bc965c27f8597ac12cfa5086c2c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "7706a6b3702413904652f377650e98702b1e8abd7d1c5a1e6b17b6b1f27541f9",
+      "file": "item_f_o002.png",
+      "x": -46,
+      "y": -59,
+      "width": 92,
+      "height": 117
+    },
+    "item_f_p000.swf": {
+      "cardIds": [
+        71
+      ],
+      "source": "public/image/card_weapon/item_f_p000.swf",
+      "sourceSha256": "c8c485c0884dd78a28f9b7dc487b03975c95619e21e5012542c82fa9381fc479",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "784105147be10e643c8c582003fbd8ea42a95572bc1fbdeb1906d78c1605ce2f",
+      "file": "item_f_p000.png",
+      "x": -62,
+      "y": -63,
+      "width": 123,
+      "height": 127
+    },
+    "item_f_p001.swf": {
+      "cardIds": [
+        72
+      ],
+      "source": "public/image/card_weapon/item_f_p001.swf",
+      "sourceSha256": "4076841f86c8a7baf98c7421b7b7ed9a95e6d8e4b5abf63108689c3fb7af0525",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-shop-art/weapon-premium-p001.png",
+      "x": -80.404980368,
+      "y": -68.68893418500001,
+      "width": 157,
+      "height": 172,
+      "sha256": "90ddbff2cdbf1981a0857046d7fd818f35351e07780488f6113de361caeb74b5"
+    },
+    "item_f_p002.swf": {
+      "cardIds": [
+        73
+      ],
+      "source": "public/image/card_weapon/item_f_p002.swf",
+      "sourceSha256": "94368ec63d0b257cfb359d97efc97285f0ec9148f822697c17730a64fa997410",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "1b5cec8e38853d56f9fc5e72cc472698971c98c429f4f11947f589a8df12ec9e",
+      "file": "item_f_p002.png",
+      "x": -63,
+      "y": -62,
+      "width": 127,
+      "height": 126
+    },
+    "item_f_q000.swf": {
+      "cardIds": [
+        74
+      ],
+      "source": "public/image/card_weapon/item_f_q000.swf",
+      "sourceSha256": "e9590e99eff8dc88a21032a190f6bad05f06a2bc9ee5ac562818bbc92214a1ee",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "5bdf286a4d4a9b5abd799fece19c95b4c8d8ac0f565eed4ce982c1916194d21c",
+      "file": "item_f_q000.png",
+      "x": -56,
+      "y": -57,
+      "width": 113,
+      "height": 121
+    },
+    "item_f_q001.swf": {
+      "cardIds": [
+        75
+      ],
+      "source": "public/image/card_weapon/item_f_q001.swf",
+      "sourceSha256": "d55b209d1471b6ed5edeb9c0eb0ab80e38c5a156ec34cdd57029626f9db430bc",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "fd26e5f2a373ee459900ac7cc4c005432e70c0cd174a91bd43125dc9dd6db8c9",
+      "file": "item_f_q001.png",
+      "x": -62,
+      "y": -57,
+      "width": 123,
+      "height": 114
+    },
+    "item_f_q002.swf": {
+      "cardIds": [
+        76
+      ],
+      "source": "public/image/card_weapon/item_f_q002.swf",
+      "sourceSha256": "729cdc323fe2057fbeabe31a2709677f58a6f14bbb5d18bcf4c7a8d00a0157ee",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b9ec316ccbc80432b11db969c48a545557bfc5951189fa0230f1f2a17d61f17b",
+      "file": "item_f_q002.png",
+      "x": -59,
+      "y": -55,
+      "width": 119,
+      "height": 110
+    },
+    "item_f_r000.swf": {
+      "cardIds": [
+        77
+      ],
+      "source": "public/image/card_weapon/item_f_r000.swf",
+      "sourceSha256": "bed32b51c4c971b3717107359c64a3f79b0f520d19f4d2db755fcb615d8f28b5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "24afa7fd94c982d7ec1ee5c046fe9441e170018e8be6564d529649fc7cdc27e7",
+      "file": "item_f_r000.png",
+      "x": -65,
+      "y": -63,
+      "width": 127,
+      "height": 127
+    },
+    "item_f_r001.swf": {
+      "cardIds": [
+        78
+      ],
+      "source": "public/image/card_weapon/item_f_r001.swf",
+      "sourceSha256": "133335909e7aac84c4670f06887be59e13ea39665cf847b3df549a0f1cf4ebe6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "3366ef16344af7028b0aa82bae69b157243d542534fecd26606859b56c966cdb",
+      "file": "item_f_r001.png",
+      "x": -67,
+      "y": -62,
+      "width": 127,
+      "height": 126
+    },
+    "item_f_r002.swf": {
+      "cardIds": [
+        79
+      ],
+      "source": "public/image/card_weapon/item_f_r002.swf",
+      "sourceSha256": "77cb1775c7b1aa81650509b7c184047a7b799d5c94df51e0a4a9589aa76d9a0f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6eed435d17640c06f4bd1bfe4ffaf3de745e3a1cf9e27f22dab65c785d27671d",
+      "file": "item_f_r002.png",
+      "x": -64,
+      "y": -64,
+      "width": 130,
+      "height": 130
+    },
+    "item_f_s000.swf": {
+      "cardIds": [
+        80
+      ],
+      "source": "public/image/card_weapon/item_f_s000.swf",
+      "sourceSha256": "a407ab1e21518515ffab35556a1124dc006d03bc25981693fab549daa6251f3f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "5d3278bad6b817e48c416fc4ef40b7a9d396add779c5f3ba2116b2a46ebdc85f",
+      "file": "item_f_s000.png",
+      "x": -53,
+      "y": -53,
+      "width": 105,
+      "height": 105
+    },
+    "item_f_s001.swf": {
+      "cardIds": [
+        81
+      ],
+      "source": "public/image/card_weapon/item_f_s001.swf",
+      "sourceSha256": "7548b610bd177c5f191e22000fcf7d5c238557023d9f22e0203e93046d1a7857",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "cf036b511973d708c6c84b586ffb9718ee764dcac690d31e828ef2adea48246c",
+      "file": "item_f_s001.png",
+      "x": -51,
+      "y": -51,
+      "width": 107,
+      "height": 107
+    },
+    "item_f_s002.swf": {
+      "cardIds": [
+        82
+      ],
+      "source": "public/image/card_weapon/item_f_s002.swf",
+      "sourceSha256": "dae90a6126e16e8745c0a541ce3a8aec50381e83dd9a5fd2fe44c983bb030554",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "bbb839bebc15cd95847943a2b5fc0e6087d1ada2f3ce25566565bade091d2ea2",
+      "file": "item_f_s002.png",
+      "x": -48,
+      "y": -49,
+      "width": 96,
+      "height": 96
+    },
+    "item_f_t000.swf": {
+      "cardIds": [
+        83
+      ],
+      "source": "public/image/card_weapon/item_f_t000.swf",
+      "sourceSha256": "bf309f023435e53679b8375ca09290ef42e45327843439df31b177fe363e5308",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ccf752bd2572ae05b2decd13ab033deb2c7c61e4ecabb59e3c3a7cbe21031db8",
+      "file": "item_f_t000.png",
+      "x": -63,
+      "y": -63,
+      "width": 127,
+      "height": 127
+    },
+    "item_f_t001.swf": {
+      "cardIds": [
+        84
+      ],
+      "source": "public/image/card_weapon/item_f_t001.swf",
+      "sourceSha256": "aedb3999509ebaceb0ede52d8093bea247eef491fc23c840753df9bc16dacf5e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ab2d7cf0b188324e31d3e707329dac9ea35a20a507a5f644bd9003785540eee1",
+      "file": "item_f_t001.png",
+      "x": -56,
+      "y": -62,
+      "width": 113,
+      "height": 124
+    },
+    "item_f_t002.swf": {
+      "cardIds": [
+        85
+      ],
+      "source": "public/image/card_weapon/item_f_t002.swf",
+      "sourceSha256": "d876a6197b4c42f7e411df0942df983793dfee6a1ed4dde812e1cafd221ea636",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2a662bc47b73e5da386270ab89c2ee7f14d4e4f10da5691e583e9cb104fa67bb",
+      "file": "item_f_t002.png",
+      "x": -57,
+      "y": -57,
+      "width": 118,
+      "height": 108
+    },
+    "item_f_u000.swf": {
+      "cardIds": [
+        86
+      ],
+      "source": "public/image/card_weapon/item_f_u000.swf",
+      "sourceSha256": "d2fb9ac9fa5533186fcae330d33818b31be6d7fb5ab1dfee1df23a120d30ad24",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "a858d7dbf008556d08300a22fb0b2942bf142e116d15016e38796def4cb5548b",
+      "file": "item_f_u000.png",
+      "x": -61,
+      "y": -61,
+      "width": 123,
+      "height": 123
+    },
+    "item_f_u001.swf": {
+      "cardIds": [
+        87
+      ],
+      "source": "public/image/card_weapon/item_f_u001.swf",
+      "sourceSha256": "ddce725d1437c507ba883ffc212a3f35eb0a58c4990cdd656aa6a6b07f30fb3c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "21579e4ba317f223ae3d4f84318099e494becdfc6d63387d272693863aab9283",
+      "file": "item_f_u001.png",
+      "x": -45,
+      "y": -45,
+      "width": 90,
+      "height": 90
+    },
+    "item_f_u002.swf": {
+      "cardIds": [
+        88
+      ],
+      "source": "public/image/card_weapon/item_f_u002.swf",
+      "sourceSha256": "449cf095fccbaa4a8e0927803af5dfbedb78ef85baee0e978e9e5e32af68b886",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "441fd0fd044f5460ce38a986bfcd9fc8555796a7098a235f8394e8e3bd03d739",
+      "file": "item_f_u002.png",
+      "x": -43,
+      "y": -53,
+      "width": 86,
+      "height": 108
+    },
+    "item_f_v000.swf": {
+      "cardIds": [
+        89
+      ],
+      "source": "public/image/card_weapon/item_f_v000.swf",
+      "sourceSha256": "5c6d81b3444d34376456ddcd54943d7fa0b457fa0da82d66b4f45dbef27a30f0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "aae093c7f8a16dfb81b23b9d31d531435b387fa776ea9c57ed7deb5dc3130087",
+      "file": "item_f_v000.png",
+      "x": -51,
+      "y": -51,
+      "width": 97,
+      "height": 111
+    },
+    "item_f_v001.swf": {
+      "cardIds": [
+        90
+      ],
+      "source": "public/image/card_weapon/item_f_v001.swf",
+      "sourceSha256": "86f764819839618f8b4a2c672926f7a4efb56c654b228a8f5f3041a877b0c4e7",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "992358cfc2a6d83f6a1f25c5b9bcec707893150b05b7f4271d2a9dfc67cc6f50",
+      "file": "item_f_v001.png",
+      "x": -56,
+      "y": -56,
+      "width": 114,
+      "height": 114
+    },
+    "item_f_v002.swf": {
+      "cardIds": [
+        91
+      ],
+      "source": "public/image/card_weapon/item_f_v002.swf",
+      "sourceSha256": "dd09b2e5a943b7778104eff16118968bfe7d4f137c18252b848c35868049d211",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "4fb54361945ad007e58d1412f894da08577beb71d3f2235cc81992bc78b76e70",
+      "file": "item_f_v002.png",
+      "x": -56,
+      "y": -56,
+      "width": 115,
+      "height": 118
+    },
+    "item_f_w000.swf": {
+      "cardIds": [
+        92
+      ],
+      "source": "public/image/card_weapon/item_f_w000.swf",
+      "sourceSha256": "7b0e7eeb44e40fef48255064bf877b5bf6b74c51cad85540e3f1189f484b05b3",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "862d0d1c54ad0ed0aa85c9c2abc74548896e936ad44f76353bf5ff6672bee773",
+      "file": "item_f_w000.png",
+      "x": -54,
+      "y": -52,
+      "width": 110,
+      "height": 110
+    },
+    "item_f_w001.swf": {
+      "cardIds": [
+        93
+      ],
+      "source": "public/image/card_weapon/item_f_w001.swf",
+      "sourceSha256": "2c95bd3db265e6e449d61277f6445e7c33f21114179168275ea8cf7b693c365c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d9d6043478f208d081bfce1f9b8945d6b2673b1773f0d556d77197af2384dc4c",
+      "file": "item_f_w001.png",
+      "x": -54,
+      "y": -54,
+      "width": 116,
+      "height": 116
+    },
+    "item_f_w002.swf": {
+      "cardIds": [
+        94
+      ],
+      "source": "public/image/card_weapon/item_f_w002.swf",
+      "sourceSha256": "11c015baccdd1262f382e189d58f9cfd5b5a30c1832ca9c48a026f86efd61735",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "84e16ea563303c57705865c1d2a1b91e9812c8743c8d0ac494f55e13015d9365",
+      "file": "item_f_w002.png",
+      "x": -61,
+      "y": -60,
+      "width": 122,
+      "height": 121
+    },
+    "item_f_x000.swf": {
+      "cardIds": [
+        95
+      ],
+      "source": "public/image/card_weapon/item_f_x000.swf",
+      "sourceSha256": "baeaaea8dd4ce3bb58b736dffd475fbf12cca930ff3ed8523b9959e07772fd40",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "9e93b5b847a5d71b53808a7996c7bb5eda4db9b605fa8857b79cd04bef25fb29",
+      "file": "item_f_x000.png",
+      "x": -37,
+      "y": -61,
+      "width": 83,
+      "height": 122
+    },
+    "item_f_x001.swf": {
+      "cardIds": [
+        96
+      ],
+      "source": "public/image/card_weapon/item_f_x001.swf",
+      "sourceSha256": "e117f202d585e29a30e0b50b18fb59494cb44c90c2889ab04288220258aca48a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b7e215386406af3d6a488ffc1472b37d6675efd49d027dde4d3a4b10aeae93e3",
+      "file": "item_f_x001.png",
+      "x": -50,
+      "y": -56,
+      "width": 99,
+      "height": 111
+    },
+    "item_f_x002.swf": {
+      "cardIds": [
+        97
+      ],
+      "source": "public/image/card_weapon/item_f_x002.swf",
+      "sourceSha256": "1756cf76b522d4479c28137430ed035b7352e1520c6a5f4ccbc8b4345ca5c866",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "8ac1cdcda8c132c8fea68625b46c9af764cb2bd37da66570fef8662ff72b361b",
+      "file": "item_f_x002.png",
+      "x": -56,
+      "y": -57,
+      "width": 111,
+      "height": 117
+    },
+    "item_f_y000.swf": {
+      "cardIds": [
+        98
+      ],
+      "source": "public/image/card_weapon/item_f_y000.swf",
+      "sourceSha256": "69621d29486526d28166d90a1d92fbed4c41892f05cbff006f74bc41d3fcb403",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "a0d62ffc04f4c58f55038a9368b789251844855b7d931d09b57843e9ddcb3505",
+      "file": "item_f_y000.png",
+      "x": -43,
+      "y": -43,
+      "width": 86,
+      "height": 86
+    },
+    "item_f_y001.swf": {
+      "cardIds": [
+        99
+      ],
+      "source": "public/image/card_weapon/item_f_y001.swf",
+      "sourceSha256": "1df87454ae4377f9d4045ba7a97608379353fb1fb46ef5e3b23343f804e466e3",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "03a74159edc530aad62b6fa2f052df0fa8115dafc9eef748be3bd8f20c0b4c10",
+      "file": "item_f_y001.png",
+      "x": -57,
+      "y": -57,
+      "width": 114,
+      "height": 114
+    },
+    "item_f_y002.swf": {
+      "cardIds": [
+        100
+      ],
+      "source": "public/image/card_weapon/item_f_y002.swf",
+      "sourceSha256": "610c1e6658cc902521836c617b2b002e5a2a8a391827b78687233360ac8ed15c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "0d69ac555c4427b5ea97703571a0f84ff91f67ea15654f719295c050f06c7678",
+      "file": "item_f_y002.png",
+      "x": -53,
+      "y": -53,
+      "width": 106,
+      "height": 106
+    },
+    "item_f_z000.swf": {
+      "cardIds": [
+        101
+      ],
+      "source": "public/image/card_weapon/item_f_z000.swf",
+      "sourceSha256": "263011d75832e303eb918e29434420799fb76a0f83afd6cfd957ec3d199d3c3c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b4003de1da37afe565212ae9ec32c688ed164aeb60b76e3fdfb99d1f9290ca00",
+      "file": "item_f_z000.png",
+      "x": -60,
+      "y": -57,
+      "width": 121,
+      "height": 111
+    },
+    "item_f_z001.swf": {
+      "cardIds": [
+        102
+      ],
+      "source": "public/image/card_weapon/item_f_z001.swf",
+      "sourceSha256": "f89873f084726e29e0b18921ffe6aa511d60fbcd059ca160a5e3d0d29af27b75",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "4faf05205a74e698afb1a7dbb7e800e4bc8e55c3936fba4003c10db63d59d96b",
+      "file": "item_f_z001.png",
+      "x": -55,
+      "y": -59,
+      "width": 114,
+      "height": 118
+    },
+    "item_f_z002.swf": {
+      "cardIds": [
+        103
+      ],
+      "source": "public/image/card_weapon/item_f_z002.swf",
+      "sourceSha256": "9644200b94d2808c9c6e5f93b0e0bc697262dbf103e9c765266936e067514426",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2b9270c8ef71e2551831e27b52caaf8a8559cdd960763173236043e8b883bdfa",
+      "file": "item_f_z002.png",
+      "x": -52,
+      "y": -59,
+      "width": 106,
+      "height": 120
+    },
+    "item_f_za00.swf": {
+      "cardIds": [
+        104
+      ],
+      "source": "public/image/card_weapon/item_f_za00.swf",
+      "sourceSha256": "675f5e74c3e74ecc77119bae2cb957ea73d4cab02a11672d61a4443057c3c092",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2600eb3751764c93d4eee8bf9275795f62cdc10574dbda8d219e0db35c8a95b4",
+      "file": "item_f_za00.png",
+      "x": -60,
+      "y": -62,
+      "width": 126,
+      "height": 126
+    },
+    "item_f_za01.swf": {
+      "cardIds": [
+        105
+      ],
+      "source": "public/image/card_weapon/item_f_za01.swf",
+      "sourceSha256": "c72ff9a85c43f31be780fdf201e699379ad335aabac5d87522ee02449e6fdcc6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "97d90a08f687842b235676933709a002440bec59aa7059d880e2247b8a461a38",
+      "file": "item_f_za01.png",
+      "x": -63,
+      "y": -62,
+      "width": 124,
+      "height": 125
+    },
+    "item_f_za02.swf": {
+      "cardIds": [
+        106
+      ],
+      "source": "public/image/card_weapon/item_f_za02.swf",
+      "sourceSha256": "8b31644436cb40ff47f0c0444363acc138aa25f4619da01025df0474a0ca09b2",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "926b0669a18e77ad4a034a31571c0952ae70b46b86c8cbf23df76de42aed27c9",
+      "file": "item_f_za02.png",
+      "x": -37,
+      "y": -52,
+      "width": 74,
+      "height": 109
+    },
+    "item_f_zb00.swf": {
+      "cardIds": [
+        107
+      ],
+      "source": "public/image/card_weapon/item_f_zb00.swf",
+      "sourceSha256": "26d69cfbd8dc76965e1754641dd5c779ab7afa2b9a6fa767280d64dd7e7fd1c5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "13a7838aeff401c86e92e5b6ecc060270d1851f319b40ecce216b04b283e7157",
+      "file": "item_f_zb00.png",
+      "x": -51,
+      "y": -62,
+      "width": 92,
+      "height": 123
+    },
+    "item_f_zb01.swf": {
+      "cardIds": [
+        108
+      ],
+      "source": "public/image/card_weapon/item_f_zb01.swf",
+      "sourceSha256": "79c2705943a4cb1c655216af6d4683ae902cb9188df7eee27a2fb944bc1629c1",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "56bb83b9d01b879d8236d6d87e0088142750150181091b906f54a6633eb41eee",
+      "file": "item_f_zb01.png",
+      "x": -57,
+      "y": -55,
+      "width": 114,
+      "height": 111
+    },
+    "item_f_zb02.swf": {
+      "cardIds": [
+        109
+      ],
+      "source": "public/image/card_weapon/item_f_zb02.swf",
+      "sourceSha256": "69f17270d954d1df923cee5552aa9b1e07cc12917d1069a34f89638d11bd617f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "63909bb10c4bf77264686c3067101aed651b4d54f36b9d3b3813f68f036bf6fa",
+      "file": "item_f_zb02.png",
+      "x": -64,
+      "y": -63,
+      "width": 127,
+      "height": 126
+    },
+    "item_f_zc00.swf": {
+      "cardIds": [
+        110
+      ],
+      "source": "public/image/card_weapon/item_f_zc00.swf",
+      "sourceSha256": "338ab659b978a9cd33a94dcee1a41b3c1a11668ec8031b22a9efb794c8cff03c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "fc290415470a0acd2e77b3d88b61ab5f16456d6439c6d64b011a09a118057c51",
+      "file": "item_f_zc00.png",
+      "x": -50,
+      "y": -60,
+      "width": 102,
+      "height": 119
+    },
+    "item_f_zc01.swf": {
+      "cardIds": [
+        111
+      ],
+      "source": "public/image/card_weapon/item_f_zc01.swf",
+      "sourceSha256": "d1240e92fc27b7a6dd2269bdf903586ef94a07a3289df9e53f8334452524b2d5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "e35e6e03fa9e9d9aef2ea1e2fa6600416a130af1ee11f6204c21663335f325cb",
+      "file": "item_f_zc01.png",
+      "x": -39,
+      "y": -39,
+      "width": 80,
+      "height": 80
+    },
+    "item_f_zc02.swf": {
+      "cardIds": [
+        112
+      ],
+      "source": "public/image/card_weapon/item_f_zc02.swf",
+      "sourceSha256": "0bd726691040c63deb0a9dfca4222a3203ab3fe0ac4b44fe7524064e7c2350c8",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "7524ae9ed30fdeb61397ef784b929ed88c880b029fecce5f260cb368349990c1",
+      "file": "item_f_zc02.png",
+      "x": -59,
+      "y": -59,
+      "width": 118,
+      "height": 118
+    },
+    "item_f_zd00.swf": {
+      "cardIds": [
+        113
+      ],
+      "source": "public/image/card_weapon/item_f_zd00.swf",
+      "sourceSha256": "3d40de809688816dce4bf93ad704181b5e03362ba602d6e1073352c185518e6b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "faeb8544bf798c3bf3f5d8a6434569c1b6a339bc529738e58ed794e2a8b68778",
+      "file": "item_f_zd00.png",
+      "x": -34,
+      "y": -56,
+      "width": 77,
+      "height": 113
+    },
+    "item_f_zd01.swf": {
+      "cardIds": [
+        114
+      ],
+      "source": "public/image/card_weapon/item_f_zd01.swf",
+      "sourceSha256": "3a8b9b539133d8b600eccd69e652af060a860d90806e84d9788112e0a8850339",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6175d7015464458b1611371f36fff59fcd37759d71f2f1f887463e75b977ce92",
+      "file": "item_f_zd01.png",
+      "x": -56,
+      "y": -62,
+      "width": 112,
+      "height": 125
+    },
+    "item_f_zd02.swf": {
+      "cardIds": [
+        115
+      ],
+      "source": "public/image/card_weapon/item_f_zd02.swf",
+      "sourceSha256": "4b3fa338f17275fdc46942490f277ef5e1df184804e6f2828e8702ef4bb46f93",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d7495c89f72a4d20d6827a9608308454642914b7f48b2a92e6e29c72b8e2d000",
+      "file": "item_f_zd02.png",
+      "x": -44,
+      "y": -53,
+      "width": 79,
+      "height": 115
+    },
+    "item_f_ze00.swf": {
+      "cardIds": [
+        116
+      ],
+      "source": "public/image/card_weapon/item_f_ze00.swf",
+      "sourceSha256": "361e7f954f674fde844c095d8e7f566ccfdaf52a133cbbb8e9b07c6783a4b658",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "32c3fe37721f852947907a079b5a8d351166bb7f579d163d92de21f3dfae1f4a",
+      "file": "item_f_ze00.png",
+      "x": -59,
+      "y": -59,
+      "width": 119,
+      "height": 119
+    },
+    "item_f_ze01.swf": {
+      "cardIds": [
+        117
+      ],
+      "source": "public/image/card_weapon/item_f_ze01.swf",
+      "sourceSha256": "f3c50de3a155364f408adf3bcade4ef13d1104946a7f9866705ffb84cf9521f2",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "0f0525b3a067a49c77011c2625c001cbfecbca9b05a1330a6292209cc9cb726b",
+      "file": "item_f_ze01.png",
+      "x": -64,
+      "y": -60,
+      "width": 128,
+      "height": 121
+    },
+    "item_f_ze02.swf": {
+      "cardIds": [
+        118
+      ],
+      "source": "public/image/card_weapon/item_f_ze02.swf",
+      "sourceSha256": "db86e93febccc59b1c0d80c509066c2dcb41c2f7d3b6c6722b54efe8f950f81b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "580f851f69e7f63c352f4d45429833f127f774ddea7bef85bb4c7077e6a9584c",
+      "file": "item_f_ze02.png",
+      "x": -60,
+      "y": -60,
+      "width": 119,
+      "height": 119
+    },
+    "item_f_zf00.swf": {
+      "cardIds": [
+        119
+      ],
+      "source": "public/image/card_weapon/item_f_zf00.swf",
+      "sourceSha256": "a39718b68916644b60d5fcf361831900cdfadf0c68f6b804e4226c20f5fbc510",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "908da2c78378036ea2cbc031cdebc251c4263d0b2d46c2529d0b87a6c25fdc59",
+      "file": "item_f_zf00.png",
+      "x": -57,
+      "y": -53,
+      "width": 114,
+      "height": 99
+    },
+    "item_f_zf01.swf": {
+      "cardIds": [
+        120
+      ],
+      "source": "public/image/card_weapon/item_f_zf01.swf",
+      "sourceSha256": "c31983207f5f3865f1f2cf28a5e698f91f89b1eb5c8cdd5d60e1beae0f9ca1e0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "8cb14f3ab38ad604ac5c80727f7a91a2cffb71ef3b4c006776d87b72386a5ce8",
+      "file": "item_f_zf01.png",
+      "x": -58,
+      "y": -58,
+      "width": 121,
+      "height": 121
+    },
+    "item_f_zf02.swf": {
+      "cardIds": [
+        121
+      ],
+      "source": "public/image/card_weapon/item_f_zf02.swf",
+      "sourceSha256": "ede585441c3a97785795d38f8c5cb800f7f7e5eb5ed4968feaf121d12c5d37e0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6f6c10f8cc1526dce5c81c13c2c8e3c63f4d5f83f8e52cb9880cdea1ee92685b",
+      "file": "item_f_zf02.png",
+      "x": -40,
+      "y": -58,
+      "width": 78,
+      "height": 118
+    },
+    "item_f_zg00.swf": {
+      "cardIds": [
+        122
+      ],
+      "source": "public/image/card_weapon/item_f_zg00.swf",
+      "sourceSha256": "12e78436f19afc5a19128637dac93bde1efcd9e3ce5d44e7b541bfd65ff38316",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "655cbaf2a86a9bc75bbca334eb966fd9f4894708b51a96f557657079e3c8a9e1",
+      "file": "item_f_zg00.png",
+      "x": -55,
+      "y": -55,
+      "width": 112,
+      "height": 115
+    },
+    "item_f_zg01.swf": {
+      "cardIds": [
+        123
+      ],
+      "source": "public/image/card_weapon/item_f_zg01.swf",
+      "sourceSha256": "770d7e7fec129e575eb16e8a2ad7ab51c4f725b5b7d4b59846647aa7952d7ebf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "479c851dd51681e971dce4964687aaeb349a3f66a59ce1905f3b855fce059485",
+      "file": "item_f_zg01.png",
+      "x": -60,
+      "y": -55,
+      "width": 126,
+      "height": 117
+    },
+    "item_f_zg02.swf": {
+      "cardIds": [
+        124
+      ],
+      "source": "public/image/card_weapon/item_f_zg02.swf",
+      "sourceSha256": "45477df3aad0709cf1d469fe5ae8751e142164c625d4c30d9e626a0600eb238f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "91c4680913ec5159a672450d4303caef98a7690b059c4cc18d39a5abeaa21f11",
+      "file": "item_f_zg02.png",
+      "x": -54,
+      "y": -54,
+      "width": 109,
+      "height": 109
+    },
+    "item_f_zh00.swf": {
+      "cardIds": [
+        125
+      ],
+      "source": "public/image/card_weapon/item_f_zh00.swf",
+      "sourceSha256": "6bb564eec68ff5ad1f9e906b1533b61352491017b8948e1e6954a0695dcd9de7",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "89268248fb7d0821a4c2595cb01253f8c78da5566d8e12cc9711ae1e6b874ce3",
+      "file": "item_f_zh00.png",
+      "x": -50,
+      "y": -50,
+      "width": 101,
+      "height": 103
+    },
+    "item_f_zh01.swf": {
+      "cardIds": [
+        126
+      ],
+      "source": "public/image/card_weapon/item_f_zh01.swf",
+      "sourceSha256": "8973f816686c732f8b33cd4d5205406dfe5146f6d4a2c56b45f58dc7c2235bf6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "003ea0518a08385971f1971a1359fd6864f3fc3265b997f47a023170017c465c",
+      "file": "item_f_zh01.png",
+      "x": -55,
+      "y": -55,
+      "width": 111,
+      "height": 111
+    },
+    "item_f_zh02.swf": {
+      "cardIds": [
+        127
+      ],
+      "source": "public/image/card_weapon/item_f_zh02.swf",
+      "sourceSha256": "b4b48c018aa5f57dfb95401f6238d2961a325e3722323fa2bbc0b07b189aa67e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6909545ee81e7bf026838ba131d607caa751426b6966326a116edfc9f5d30ab5",
+      "file": "item_f_zh02.png",
+      "x": -41,
+      "y": -45,
+      "width": 81,
+      "height": 90
+    },
+    "item_f_zi00.swf": {
+      "cardIds": [
+        128
+      ],
+      "source": "public/image/card_weapon/item_f_zi00.swf",
+      "sourceSha256": "e30806be2498f10a8e39ecc42035c2e0fa0f001254b82f2660485c890056f6cf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "50c11bd8f69eb208494edb6c9c87ae82f48a9c6b7335cc16bbbb1fd7d87c870e",
+      "file": "item_f_zi00.png",
+      "x": -46,
+      "y": -46,
+      "width": 92,
+      "height": 92
+    },
+    "item_f_zi01.swf": {
+      "cardIds": [
+        129
+      ],
+      "source": "public/image/card_weapon/item_f_zi01.swf",
+      "sourceSha256": "5c8519b1a5f96a1caf37ab58012f516571d66a7a59ed192708f44cfd2783e726",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2bba62ca810b7cf496affc350385fefcf4930c109bf7687e160f32715337b293",
+      "file": "item_f_zi01.png",
+      "x": -46,
+      "y": -46,
+      "width": 92,
+      "height": 92
+    },
+    "item_f_zi02.swf": {
+      "cardIds": [
+        130
+      ],
+      "source": "public/image/card_weapon/item_f_zi02.swf",
+      "sourceSha256": "b4e1965997fdbb021f56f087545e374344327f9a73503e25bc1b22fbb123eefa",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "66f5e52c9eaa851f81f0f1487e352f6035d76f4406d2b53b10111595d3717a9f",
+      "file": "item_f_zi02.png",
+      "x": -46,
+      "y": -46,
+      "width": 92,
+      "height": 92
+    },
+    "item_f_zj00.swf": {
+      "cardIds": [
+        131
+      ],
+      "source": "public/image/card_weapon/item_f_zj00.swf",
+      "sourceSha256": "62cb5d6b1b08cbca526b650230e820c08603d863215f53900a40270d18f06fca",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "8d24a9fd685f7fa078b525c1e8b0e681d7ad91e89c369c1613b11edf9031b219",
+      "file": "item_f_zj00.png",
+      "x": -46,
+      "y": -46,
+      "width": 98,
+      "height": 98
+    },
+    "item_f_zj01.swf": {
+      "cardIds": [
+        132
+      ],
+      "source": "public/image/card_weapon/item_f_zj01.swf",
+      "sourceSha256": "b16251b2d0289f1033151cfbc83fd84911fcf934d9665fd257025476a1062d2c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "84f38b35e480f4643ae7099b2be94ecf5a9bcf05ca459cef18bffee54673b21d",
+      "file": "item_f_zj01.png",
+      "x": -42,
+      "y": -51,
+      "width": 87,
+      "height": 103
+    },
+    "item_f_zj02.swf": {
+      "cardIds": [
+        133
+      ],
+      "source": "public/image/card_weapon/item_f_zj02.swf",
+      "sourceSha256": "a0576d634cce402dd665168c1c4f92ae4c833ceac5fc319cf09db250065e386c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "70ac77ff54e06ef8d07bd0d8f9e7f2abdadfd0e2872bad455336a858fb6d6865",
+      "file": "item_f_zj02.png",
+      "x": -46,
+      "y": -45,
+      "width": 97,
+      "height": 91
+    },
+    "item_f_zk00.swf": {
+      "cardIds": [
+        134
+      ],
+      "source": "public/image/card_weapon/item_f_zk00.swf",
+      "sourceSha256": "21d1caea664d5bfcaaa5a08ca79e90a6cf128c75f07d7396c83b675e251e69ad",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6b998652493d818a655b68939152a32e9cfef1ec2a82aec503ccedc216762545",
+      "file": "item_f_zk00.png",
+      "x": -51,
+      "y": -51,
+      "width": 106,
+      "height": 106
+    },
+    "item_f_zk01.swf": {
+      "cardIds": [
+        135
+      ],
+      "source": "public/image/card_weapon/item_f_zk01.swf",
+      "sourceSha256": "8051f9322acb7618935e7406861b65087f98709f8fabcd8cb8eccd1c908c9370",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "e6557c9447ea9f95b6e4736bbf4b020182026c05800e7d49d2e78c4bacfe0489",
+      "file": "item_f_zk01.png",
+      "x": -47,
+      "y": -50,
+      "width": 96,
+      "height": 102
+    },
+    "item_f_zk02.swf": {
+      "cardIds": [
+        136
+      ],
+      "source": "public/image/card_weapon/item_f_zk02.swf",
+      "sourceSha256": "1ab1fb48d1764b2feecdd08f08cce0e388cff4e30e5d6772bcfde3732937bdaf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "363bf5e6976be18b1d95eae792ef584add27f041247f9f0fe4574bef2eb16041",
+      "file": "item_f_zk02.png",
+      "x": -56,
+      "y": -38,
+      "width": 110,
+      "height": 81
+    },
+    "item_f_zl00.swf": {
+      "cardIds": [
+        137
+      ],
+      "source": "public/image/card_weapon/item_f_zl00.swf",
+      "sourceSha256": "f1397c97e1633b1291d383c1dc1ded2e364208a2d9524970c84bbbac431d9a63",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "811d37e3702a85212091ac6ead00a4e8d5fcdb39fd593a7bea23aeeeec670c17",
+      "file": "item_f_zl00.png",
+      "x": -44,
+      "y": -50,
+      "width": 88,
+      "height": 103
+    },
+    "item_f_zl01.swf": {
+      "cardIds": [
+        138
+      ],
+      "source": "public/image/card_weapon/item_f_zl01.swf",
+      "sourceSha256": "9983410830fa04e028ac2e4324d0d5ae370590cc59d533b428e84fbc5216d48b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "034dedec63db8022777f6db7c8c0e54f4ce5606d024054b0504bee8d7a4ea152",
+      "file": "item_f_zl01.png",
+      "x": -47,
+      "y": -36,
+      "width": 86,
+      "height": 89
+    },
+    "item_f_zl02.swf": {
+      "cardIds": [
+        139
+      ],
+      "source": "public/image/card_weapon/item_f_zl02.swf",
+      "sourceSha256": "2bf7420910fe4abf55259fca25e14ec912083e75bfbe8c1bad0a01705c6dfb1b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "db7aefb9d095eb6fe4cf440644e5d4e0a521c4f4f26a89ac95b6552865a8b9d9",
+      "file": "item_f_zl02.png",
+      "x": -55,
+      "y": -39,
+      "width": 110,
+      "height": 89
+    },
+    "item_f_zm00.swf": {
+      "cardIds": [
+        140
+      ],
+      "source": "public/image/card_weapon/item_f_zm00.swf",
+      "sourceSha256": "9af46a938da3de2ba462569b77b5a8fefb29506f1f2ca0d5b48e0a64c6901808",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "cbc9872f695cdb783cb83c12cfca0076b5ce371a338f7f9a9cdf317ce4ba278c",
+      "file": "item_f_zm00.png",
+      "x": -59,
+      "y": -59,
+      "width": 118,
+      "height": 118
+    },
+    "item_f_zm01.swf": {
+      "cardIds": [
+        141
+      ],
+      "source": "public/image/card_weapon/item_f_zm01.swf",
+      "sourceSha256": "33ce54a2bd06c90f2ca6856ebc608906945313119abd6573af8d4a22d6cf4b0d",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "0ff07b166517534a2543c9318724ef524b9b0f879104dce88f57140a12b37d19",
+      "file": "item_f_zm01.png",
+      "x": -57,
+      "y": -56,
+      "width": 112,
+      "height": 111
+    },
+    "item_f_zm02.swf": {
+      "cardIds": [
+        142
+      ],
+      "source": "public/image/card_weapon/item_f_zm02.swf",
+      "sourceSha256": "5350879b8426d7ba6ee9e8607f8d4ba84eac49f70b7b682982e6f1134ecfafbf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ae4fbdd61906f22127b0f2ade524b0d2e9b32dae02121ca63cef29a2ed733e95",
+      "file": "item_f_zm02.png",
+      "x": -56,
+      "y": -56,
+      "width": 112,
+      "height": 112
+    },
+    "item_f_zn00.swf": {
+      "cardIds": [
+        143
+      ],
+      "source": "public/image/card_weapon/item_f_zn00.swf",
+      "sourceSha256": "32702baa0e9e0213b34780e2030c3b51632740bc4caeb7ca184765756bcbd3a6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "740c4f1e9bfd974287afd343b2e4e31f152db6dcd601c5d3f8cb91fcf2203321",
+      "file": "item_f_zn00.png",
+      "x": -51,
+      "y": -51,
+      "width": 102,
+      "height": 102
+    },
+    "item_f_zn01.swf": {
+      "cardIds": [
+        144
+      ],
+      "source": "public/image/card_weapon/item_f_zn01.swf",
+      "sourceSha256": "c6ae7498b23e2a0ad3265ac7cbe4891f041ccaf110587f50550bf7e8ad81a210",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "f24d82ab5dea7be820d87561c476f2150583048c68d5f7fe4eccd508e0e73efb",
+      "file": "item_f_zn01.png",
+      "x": -54,
+      "y": -51,
+      "width": 108,
+      "height": 102
+    },
+    "item_f_zn02.swf": {
+      "cardIds": [
+        145
+      ],
+      "source": "public/image/card_weapon/item_f_zn02.swf",
+      "sourceSha256": "d4166fb2eb7bddaeee310e44958866ea09eb05b8650d086a2a6aa65a550cb80a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "62606a70af083e3313ca58baba0b82305a0701fd122d0900ee9030e6cf25a31c",
+      "file": "item_f_zn02.png",
+      "x": -55,
+      "y": -56,
+      "width": 110,
+      "height": 112
+    },
+    "item_f_zo00.swf": {
+      "cardIds": [
+        146
+      ],
+      "source": "public/image/card_weapon/item_f_zo00.swf",
+      "sourceSha256": "059f81768a55a057c4bc6ec951126802fcb151798af7549e2a4c404df33a5ef4",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "9ac5cc38d031e719791626a2d569f86e17ce3a1bd052b641b1b078a2aa205ea9",
+      "file": "item_f_zo00.png",
+      "x": -50,
+      "y": -51,
+      "width": 104,
+      "height": 104
+    },
+    "item_f_zo01.swf": {
+      "cardIds": [
+        147
+      ],
+      "source": "public/image/card_weapon/item_f_zo01.swf",
+      "sourceSha256": "3a84c37f2e93099078cd7a3b0012b51864da001197023d603aa0374e5de5869a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "402c6d5c2d09e5beddd1f0ed0c4e61cc0fd1e106ab44eebbaaef72aec68e998d",
+      "file": "item_f_zo01.png",
+      "x": -48,
+      "y": -49,
+      "width": 102,
+      "height": 103
+    },
+    "item_f_zo02.swf": {
+      "cardIds": [
+        148
+      ],
+      "source": "public/image/card_weapon/item_f_zo02.swf",
+      "sourceSha256": "eb0ff8ec0f72195bacbf568e355d7dd58629897dc09bbd7bc675cdb30c14d44e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "5d5733441d7d6fb4452a5287a9f8e4806b7f1d89f3fd2222a526e4f38f614018",
+      "file": "item_f_zo02.png",
+      "x": -49,
+      "y": -49,
+      "width": 98,
+      "height": 98
+    },
+    "item_f_zp00.swf": {
+      "cardIds": [
+        149
+      ],
+      "source": "public/image/card_weapon/item_f_zp00.swf",
+      "sourceSha256": "34d58cb8eb7723f16d1e8a54c5a9669154584b2c574fa4781c91d65c752fdf21",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "7977548bf0e9f9fd0dccdad2ff145668e317dc8cdd77a89f2688199b09777e54",
+      "file": "item_f_zp00.png",
+      "x": -58,
+      "y": -58,
+      "width": 116,
+      "height": 116
+    },
+    "item_f_zp01.swf": {
+      "cardIds": [
+        150
+      ],
+      "source": "public/image/card_weapon/item_f_zp01.swf",
+      "sourceSha256": "eab1d90ee377165468d5fad2c09bf74c309022645a3f044c84e3940018e6aa28",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6bff5dc8ebf138156be95ae03e3dc2bbd46e69fa84fdd408373cc93fe89dbdaf",
+      "file": "item_f_zp01.png",
+      "x": -60,
+      "y": -60,
+      "width": 120,
+      "height": 120
+    },
+    "item_f_zp02.swf": {
+      "cardIds": [
+        151
+      ],
+      "source": "public/image/card_weapon/item_f_zp02.swf",
+      "sourceSha256": "64cfa980311130f25366120130a3e5cf2e5492e594587ab51bd4acca5a78a606",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6c33c165018e51439c98165f3ac09060141ba843b94be995ea822e15f7c82413",
+      "file": "item_f_zp02.png",
+      "x": -57,
+      "y": -58,
+      "width": 114,
+      "height": 115
+    },
+    "item_f_zq00.swf": {
+      "cardIds": [
+        152
+      ],
+      "source": "public/image/card_weapon/item_f_zq00.swf",
+      "sourceSha256": "5cc89a830db941fe502167462b1c51f8d781037bb3efafda3621c42e1ef654e5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "a6c6fe375be07ca68f9c7fcbf1576d27b3d830fc76a1b9bda344552076c074da",
+      "file": "item_f_zq00.png",
+      "x": -28,
+      "y": -53,
+      "width": 57,
+      "height": 112
+    },
+    "item_f_zq01.swf": {
+      "cardIds": [
+        153
+      ],
+      "source": "public/image/card_weapon/item_f_zq01.swf",
+      "sourceSha256": "206dd0c0dbdea90450193cc072942a5d95d41826bbae8da288c70a973e2194e6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "436ad5d939dd82c5a7323f46baa070fd68c5b71cd3b93240563eaffa2a0df809",
+      "file": "item_f_zq01.png",
+      "x": -38,
+      "y": -52,
+      "width": 76,
+      "height": 110
+    },
+    "item_f_zq02.swf": {
+      "cardIds": [
+        154
+      ],
+      "source": "public/image/card_weapon/item_f_zq02.swf",
+      "sourceSha256": "dda1ddd5cd30b8f37e99d1e76a749ade87f4cef9a56c6b6addb5459e14cd9876",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6ac96fddfbbea70e08a9add2c01ec0b9ae47414deff0eb41257072575e937d37",
+      "file": "item_f_zq02.png",
+      "x": -31,
+      "y": -54,
+      "width": 62,
+      "height": 112
+    },
+    "item_f_zr00.swf": {
+      "cardIds": [
+        155
+      ],
+      "source": "public/image/card_weapon/item_f_zr00.swf",
+      "sourceSha256": "f8f17baceb006785d6b6845af9e8178e71d1d280a29e173064f07e77989f09ab",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "35e7e2d651c35a8704806d346d5ac66baf320506898eb71bee2fac4e4421ffcf",
+      "file": "item_f_zr00.png",
+      "x": -53,
+      "y": -53,
+      "width": 113,
+      "height": 110
+    },
+    "item_f_zr01.swf": {
+      "cardIds": [
+        156
+      ],
+      "source": "public/image/card_weapon/item_f_zr01.swf",
+      "sourceSha256": "07a0a05775bb8472e14d4c3dce3e483370562a78b7912b18635c2183682961cb",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "82284d1ae1dec1795d3d93843207841f51ef032695f0436359d3403d58530b06",
+      "file": "item_f_zr01.png",
+      "x": -52,
+      "y": -52,
+      "width": 104,
+      "height": 106
+    },
+    "item_f_zr02.swf": {
+      "cardIds": [
+        157
+      ],
+      "source": "public/image/card_weapon/item_f_zr02.swf",
+      "sourceSha256": "f66f8950f9247e8ac4069f0d72b2d6346de895ea1824dc6681a4897e55c75844",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "e528743c05757d53f151149ca0d2c773b81132be40e78729b9ebed4f6c32ef84",
+      "file": "item_f_zr02.png",
+      "x": -62,
+      "y": -45,
+      "width": 124,
+      "height": 90
+    },
+    "item_f_zs00.swf": {
+      "cardIds": [
+        158
+      ],
+      "source": "public/image/card_weapon/item_f_zs00.swf",
+      "sourceSha256": "8ac9902aa0b03afa329a6b19d5bc1ec8b825b7a9512d4012b13cc09668d5be23",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b43368a255725cfe8b7fa9ffe6f077f8dee84fa15d4e555e22649eb8bb3449c7",
+      "file": "item_f_zs00.png",
+      "x": -46,
+      "y": -46,
+      "width": 92,
+      "height": 92
+    },
+    "item_f_zs01.swf": {
+      "cardIds": [
+        159
+      ],
+      "source": "public/image/card_weapon/item_f_zs01.swf",
+      "sourceSha256": "fc09af08a93222d17b2ed545f701e757a7c5669063e4a8fcc60589a8c2d26b63",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "1c3fb4387fa1ee65cf4a626976ee73b4ee6523a426f851792ae06e0bc41d4dce",
+      "file": "item_f_zs01.png",
+      "x": -42,
+      "y": -63,
+      "width": 84,
+      "height": 126
+    },
+    "item_f_zs02.swf": {
+      "cardIds": [
+        160
+      ],
+      "source": "public/image/card_weapon/item_f_zs02.swf",
+      "sourceSha256": "860d847157d78c79cccdb094cf7153da71733764ede1ab6b6844e20576e445a4",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "0f385cb90b656cb00e52f2849eaa398313bf1fe57b88a9e5ce0c2e5cc8dda722",
+      "file": "item_f_zs02.png",
+      "x": -60,
+      "y": -34,
+      "width": 120,
+      "height": 69
+    },
+    "item_f_zt00.swf": {
+      "cardIds": [
+        161
+      ],
+      "source": "public/image/card_weapon/item_f_zt00.swf",
+      "sourceSha256": "f7dfa1e2c621d717d61a0d9f96bec99cb9170b0b48ad9d157d0acacc39b7bc13",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "db28dc7816b7eb731dc58c5f63a2fbe3a00aa636ac3faf3d0f069136f8245e61",
+      "file": "item_f_zt00.png",
+      "x": -50,
+      "y": -50,
+      "width": 100,
+      "height": 100
+    },
+    "item_f_zt01.swf": {
+      "cardIds": [
+        162
+      ],
+      "source": "public/image/card_weapon/item_f_zt01.swf",
+      "sourceSha256": "fccb12b9f5011e41b87808a92af592d82109473973a1b81e3370143b8eef6723",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "0b67ef9d7431f20d99d1ceb53a58289bceb83595e620de008b3ad6b32b62dc20",
+      "file": "item_f_zt01.png",
+      "x": -55,
+      "y": -55,
+      "width": 110,
+      "height": 110
+    },
+    "item_f_zt02.swf": {
+      "cardIds": [
+        163
+      ],
+      "source": "public/image/card_weapon/item_f_zt02.swf",
+      "sourceSha256": "7e61aac00a5bba4b830453df5d4c64533bcd1978ae6eff8c283f664fed535be1",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b800ad313b0a275777aff87adc29add79be65ad3259bdfc4d039cf18942b9227",
+      "file": "item_f_zt02.png",
+      "x": -59,
+      "y": -55,
+      "width": 118,
+      "height": 114
+    },
+    "item_f_zu00.swf": {
+      "cardIds": [
+        167
+      ],
+      "source": "public/image/card_weapon/item_f_zu00.swf",
+      "sourceSha256": "9eaa8e65a08d9f75f39719f560b5b863571072ad837b8b1daa5a1dcfcdf7f1e9",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "092b54a984d0eb1ee46b8bdc7294a9c2cd07398591598b3292f6f790e6d2f7d9",
+      "file": "item_f_zu00.png",
+      "x": -53,
+      "y": -54,
+      "width": 110,
+      "height": 113
+    },
+    "item_f_zu01.swf": {
+      "cardIds": [
+        168
+      ],
+      "source": "public/image/card_weapon/item_f_zu01.swf",
+      "sourceSha256": "7a98c8f24f6275f511213304ca621159e3f1044945314cb19ccaf12afcb6099c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "e504f17b7f7af3a823d705dcfb579519607656ae0bd18ccf30920b233e5db881",
+      "file": "item_f_zu01.png",
+      "x": -50,
+      "y": -58,
+      "width": 108,
+      "height": 116
+    },
+    "item_f_zu02.swf": {
+      "cardIds": [
+        169
+      ],
+      "source": "public/image/card_weapon/item_f_zu02.swf",
+      "sourceSha256": "3478e1a3c0cd1ab1cd27f33c6e145ed4268440a47c07ebc455944048f9eb2dc1",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "e939708bed4019923062655133cd4bb271c2e5489113905817b62d8bafd80dab",
+      "file": "item_f_zu02.png",
+      "x": -53,
+      "y": -56,
+      "width": 110,
+      "height": 115
+    },
+    "item_f_zv00.swf": {
+      "cardIds": [
+        170
+      ],
+      "source": "public/image/card_weapon/item_f_zv00.swf",
+      "sourceSha256": "9d1efd0e61858d5ee80864bc3e7a090d5e2809530a011d07163af660a47f9751",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c1240be934b4596b97d02845e9ac75f4d30bf7d32ce7ed962670df7988964e57",
+      "file": "item_f_zv00.png",
+      "x": -51,
+      "y": -56,
+      "width": 106,
+      "height": 115
+    },
+    "item_f_zv01.swf": {
+      "cardIds": [
+        171
+      ],
+      "source": "public/image/card_weapon/item_f_zv01.swf",
+      "sourceSha256": "a33010b8eff5584ff09ea175312dd1e94002c6d0a2ba8fe170dbd99e69c18ecc",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "3bea800662d4585566d676f9d94593be4b1d01fc7485a25cd6d6bf1ec343bb8b",
+      "file": "item_f_zv01.png",
+      "x": -48,
+      "y": -57,
+      "width": 97,
+      "height": 116
+    },
+    "item_f_zv02.swf": {
+      "cardIds": [
+        172
+      ],
+      "source": "public/image/card_weapon/item_f_zv02.swf",
+      "sourceSha256": "79cc505a001a7046c6cc138716c27a0315ae258266248ba8382ebccd95d7f6e0",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "777d0ec8de2824204388980172421049788f74a90d0273314d4e839b90f61a6b",
+      "file": "item_f_zv02.png",
+      "x": -50,
+      "y": -57,
+      "width": 105,
+      "height": 113
+    },
+    "item_f_zw00.swf": {
+      "cardIds": [
+        173
+      ],
+      "source": "public/image/card_weapon/item_f_zw00.swf",
+      "sourceSha256": "cc3735245fc313f2dfe6e43deff91389db520705179827e09f92a65764a7ba8b",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "a1258f54e385ea34225ad0d7c109cff2c101e2b12a4b731d43a685e082c773bf",
+      "file": "item_f_zw00.png",
+      "x": -47,
+      "y": -42,
+      "width": 119,
+      "height": 79
+    },
+    "item_f_zw01.swf": {
+      "cardIds": [
+        174
+      ],
+      "source": "public/image/card_weapon/item_f_zw01.swf",
+      "sourceSha256": "fd1fcf41def53d9b77ecb7e4d932d8268814089b91e0a790f20f5e2b70c49a74",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d38de6937ec74130964de521d547934fbff1eba39d70c475ad753907b2cc9ab8",
+      "file": "item_f_zw01.png",
+      "x": -60,
+      "y": -56,
+      "width": 120,
+      "height": 115
+    },
+    "item_f_zw02.swf": {
+      "cardIds": [
+        175
+      ],
+      "source": "public/image/card_weapon/item_f_zw02.swf",
+      "sourceSha256": "61e819be5dec1c63658dfb52ffc18a62c6c9c7e0401c69cb7b7e5958b6fba88c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6fb068ab3bbda6a35962f19f7457c9fb3ca556ecd23c6d62e602052d0b9837d1",
+      "file": "item_f_zw02.png",
+      "x": -59,
+      "y": -59,
+      "width": 121,
+      "height": 121
+    },
+    "item_f_zx00.swf": {
+      "cardIds": [
+        176
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zx00.swf"
+    },
+    "item_f_zx01.swf": {
+      "cardIds": [
+        177
+      ],
+      "source": "public/image/card_weapon/item_f_zx01.swf",
+      "sourceSha256": "1f430f0049c0b16765babaf6ca8577b0828b14230da27532ec1b179b08a4e2df",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "76ac771dfb881605e9cce24f1e4253ea3cc582f2279a2c17611761ae9ba79c2b",
+      "file": "item_f_zx01.png",
+      "x": -57,
+      "y": -57,
+      "width": 115,
+      "height": 115
+    },
+    "item_f_zx02.swf": {
+      "cardIds": [
+        178
+      ],
+      "source": "public/image/card_weapon/item_f_zx02.swf",
+      "sourceSha256": "6b6448ad67a68aaa74f88773657d981c75cc50e65ba3ccda05d6981697f9b206",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6d8ce1dc4fc9cdca1380adf7467e97b2314c5ed30462ae57df07d571820b77ab",
+      "file": "item_f_zx02.png",
+      "x": -64,
+      "y": -64,
+      "width": 128,
+      "height": 128
+    },
+    "item_f_zy00.swf": {
+      "cardIds": [
+        179
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zy00.swf"
+    },
+    "item_f_zy01.swf": {
+      "cardIds": [
+        180
+      ],
+      "source": "public/image/card_weapon/item_f_zy01.swf",
+      "sourceSha256": "f330b44c4cfe82bf75f58d4f122eac213498fd21944e163c40318085ccaea936",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "48e933364b038b2366d1f21a6d0dbf8b2662050ecdcfe37dd2f327724be8b197",
+      "file": "item_f_zy01.png",
+      "x": -58,
+      "y": -58,
+      "width": 118,
+      "height": 118
+    },
+    "item_f_zy02.swf": {
+      "cardIds": [
+        181
+      ],
+      "source": "public/image/card_weapon/item_f_zy02.swf",
+      "sourceSha256": "518402bb0992c26add82aad5668dc63d57934d7da97bce14923d39190ae32b06",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "1f6429038beaab7c1e961b3044032023600edfe708966bc886c75a27cb69c981",
+      "file": "item_f_zy02.png",
+      "x": -63,
+      "y": -63,
+      "width": 127,
+      "height": 127
+    },
+    "item_f_zz00.swf": {
+      "cardIds": [
+        182
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zz00.swf"
+    },
+    "item_f_zz01.swf": {
+      "cardIds": [
+        183
+      ],
+      "source": "public/image/card_weapon/item_f_zz01.swf",
+      "sourceSha256": "e8ecd7ecb1b912a94cfcace52353abfc9dc287b0e4d030d6fb96909b990c404e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ad6626ed82f42faba12e03f1edb605e0031af7da79bf464b05e7bf61db7ddfbb",
+      "file": "item_f_zz01.png",
+      "x": -45,
+      "y": -47,
+      "width": 91,
+      "height": 91
+    },
+    "item_f_zz02.swf": {
+      "cardIds": [
+        184
+      ],
+      "source": "public/image/card_weapon/item_f_zz02.swf",
+      "sourceSha256": "628012be823481645bf6de0e744bc1643f7d4dc530294e590a314927aa933983",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "40a61b46061b166074c575b1e96fbf54c828f116a9ef0ca78d254d2a6e14bb4e",
+      "file": "item_f_zz02.png",
+      "x": -59,
+      "y": -59,
+      "width": 122,
+      "height": 122
+    },
+    "item_f_zza00.swf": {
+      "cardIds": [
+        185
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zza00.swf"
+    },
+    "item_f_zza01.swf": {
+      "cardIds": [
+        186
+      ],
+      "source": "public/image/card_weapon/item_f_zza01.swf",
+      "sourceSha256": "68d37d3493f423580c2f83e764947ab0f48ccfcf66717ae132200d083c60243c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "439d7ff1f5d5628936cd1dbe0b1d8dc535561b05facbbdcae488da6fc11fa881",
+      "file": "item_f_zza01.png",
+      "x": -58,
+      "y": -58,
+      "width": 118,
+      "height": 118
+    },
+    "item_f_zza02.swf": {
+      "cardIds": [
+        187
+      ],
+      "source": "public/image/card_weapon/item_f_zza02.swf",
+      "sourceSha256": "a28ce4c3fa46077cb2dabb992cb0fbbbea18494d205f3370e9b76eac267e0e06",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ba26cdc47b8bd144b4876d75e97300c852f6bc8a891cdae884309e0ee95f492b",
+      "file": "item_f_zza02.png",
+      "x": -53,
+      "y": -53,
+      "width": 112,
+      "height": 112
+    },
+    "item_f_zzb00.swf": {
+      "cardIds": [
+        189
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzb00.swf"
+    },
+    "item_f_zzb01.swf": {
+      "cardIds": [
+        190
+      ],
+      "source": "public/image/card_weapon/item_f_zzb01.swf",
+      "sourceSha256": "009b668c5c7827ccb142da04d23fe2e820435b82194c3619aeb23b1f6dacf56d",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "daee9a9be030f3ab509f2106b66b8d2174b60f2b715762d78672d2ef8c172c78",
+      "file": "item_f_zzb01.png",
+      "x": -53,
+      "y": -56,
+      "width": 111,
+      "height": 115
+    },
+    "item_f_zzb02.swf": {
+      "cardIds": [
+        191
+      ],
+      "source": "public/image/card_weapon/item_f_zzb02.swf",
+      "sourceSha256": "4fa2d5e02053ac48958591ad40f1588ee785690d97b543e03b8b03b61911b97c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "fbec0556ff1b71e15ca19a31db32520bea39e15dd3a02c885a34535f70153281",
+      "file": "item_f_zzb02.png",
+      "x": -60,
+      "y": -60,
+      "width": 119,
+      "height": 121
+    },
+    "item_f_zzc00.swf": {
+      "cardIds": [
+        193
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzc00.swf"
+    },
+    "item_f_zzc01.swf": {
+      "cardIds": [
+        194
+      ],
+      "source": "public/image/card_weapon/item_f_zzc01.swf",
+      "sourceSha256": "952611c681019709afcf6261150f9b355b62455959bc4c801da3076cf95a2a29",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "094e63d457fd8185d391858e3597bad34151c6273f345a7ad0522a71afed01fd",
+      "file": "item_f_zzc01.png",
+      "x": -46,
+      "y": -50,
+      "width": 86,
+      "height": 103
+    },
+    "item_f_zzc02.swf": {
+      "cardIds": [
+        195
+      ],
+      "source": "public/image/card_weapon/item_f_zzc02.swf",
+      "sourceSha256": "52f4c9c9d982888abcf8a791b2fcfe9c92968946b0ca33f91f0699d20226567e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c6a4c3060bf3cd736dbb5abfb1efa8f9611ec0ded58aec9ba917551a56c368eb",
+      "file": "item_f_zzc02.png",
+      "x": -54,
+      "y": -43,
+      "width": 111,
+      "height": 89
+    },
+    "item_f_zzd00.swf": {
+      "cardIds": [
+        196
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzd00.swf"
+    },
+    "item_f_zzd01.swf": {
+      "cardIds": [
+        197
+      ],
+      "source": "public/image/card_weapon/item_f_zzd01.swf",
+      "sourceSha256": "a968654e95082533512ffd5adb09e79fe6f303a1b3885574b0cb24e56100d453",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "c594560c02aafc632431a7464dc5e1d14129574669a6723fbee4d9773e06ea89",
+      "file": "item_f_zzd01.png",
+      "x": -57,
+      "y": -59,
+      "width": 109,
+      "height": 120
+    },
+    "item_f_zzd02.swf": {
+      "cardIds": [
+        198
+      ],
+      "source": "public/image/card_weapon/item_f_zzd02.swf",
+      "sourceSha256": "11bc96967076d8e5f43fddaee17ce7cfb85943e3af9fc3d54e007364eaa6d424",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "338a48815e79eee4eafb4bc7f3225f839cc0b382a4fd690d615406b41bbbaad9",
+      "file": "item_f_zzd02.png",
+      "x": -58,
+      "y": -55,
+      "width": 114,
+      "height": 115
+    },
+    "item_f_zze00.swf": {
+      "cardIds": [
+        199
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zze00.swf"
+    },
+    "item_f_zze01.swf": {
+      "cardIds": [
+        200
+      ],
+      "source": "public/image/card_weapon/item_f_zze01.swf",
+      "sourceSha256": "c572b55b56175c9b106d2296f95de5990aad63b2429cba23b37584cf74137df8",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "8571dacba7c20619a471e0d7f9619eefae75fdca4b2688177dab5ae826d2a95f",
+      "file": "item_f_zze01.png",
+      "x": -58,
+      "y": -58,
+      "width": 118,
+      "height": 118
+    },
+    "item_f_zze02.swf": {
+      "cardIds": [
+        201
+      ],
+      "source": "public/image/card_weapon/item_f_zze02.swf",
+      "sourceSha256": "52865ef83ffdf38a522ac800b708a9af15ff8abb35507b1e0000129bbee689cd",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "79de912a74cc0d9aca24a744fc877db5e16660d9fd23b7b422bf841d16084266",
+      "file": "item_f_zze02.png",
+      "x": -51,
+      "y": -56,
+      "width": 102,
+      "height": 115
+    },
+    "item_f_zzf00.swf": {
+      "cardIds": [
+        205
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzf00.swf"
+    },
+    "item_f_zzf01.swf": {
+      "cardIds": [
+        206
+      ],
+      "source": "public/image/card_weapon/item_f_zzf01.swf",
+      "sourceSha256": "c2dbfd5c5c22febdaa07cafb35af74fd8930c6c616210ddf46e1e4598756022a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d9230736d26ae5ab8cc45b7571157d170330b4e0e1a8b49dbb4b06c14a228943",
+      "file": "item_f_zzf01.png",
+      "x": -61,
+      "y": -58,
+      "width": 122,
+      "height": 119
+    },
+    "item_f_zzf02.swf": {
+      "cardIds": [
+        207
+      ],
+      "source": "public/image/card_weapon/item_f_zzf02.swf",
+      "sourceSha256": "8bdb614cffe818c6a712f795db8ada541218029ef93a9ef790f32d7cd5100249",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "1936f437b3fb3a0e84beb29e4e51fc8c685a1845cfd173e06c486dcb3cf9842e",
+      "file": "item_f_zzf02.png",
+      "x": -55,
+      "y": -55,
+      "width": 112,
+      "height": 112
+    },
+    "item_f_zzg00.swf": {
+      "cardIds": [
+        209
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzg00.swf"
+    },
+    "item_f_zzg01.swf": {
+      "cardIds": [
+        210
+      ],
+      "source": "public/image/card_weapon/item_f_zzg01.swf",
+      "sourceSha256": "7fa0e1cb040f93c440472c134a8115797061015bbc2293e1ee62e13a09ba18d2",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "42615a2bec914f6e7964b14e5462c0e202aa9dcb10a7570d785e9ee67a7028fc",
+      "file": "item_f_zzg01.png",
+      "x": -43,
+      "y": -43,
+      "width": 96,
+      "height": 96
+    },
+    "item_f_zzg02.swf": {
+      "cardIds": [
+        211
+      ],
+      "source": "public/image/card_weapon/item_f_zzg02.swf",
+      "sourceSha256": "1b6b2599cdf04a97d02f072a2d0aca66872bd7b3f1f6ef0c6077beb1ad296f61",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ec3a04cc47840dbf4a2a35fd4bb8336fd7285a37dbe0e9a9f00e80525a0fee1e",
+      "file": "item_f_zzg02.png",
+      "x": -54,
+      "y": -54,
+      "width": 112,
+      "height": 112
+    },
+    "item_f_zzh00.swf": {
+      "cardIds": [
+        212
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzh00.swf"
+    },
+    "item_f_zzh01.swf": {
+      "cardIds": [
+        213
+      ],
+      "source": "public/image/card_weapon/item_f_zzh01.swf",
+      "sourceSha256": "3ec5b06cae1a3b520e3350835dd8a84c18ac040a80fe6d0197b0fe9f67b0b44a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "460848b4bcb759d581278b67d792f9f8d28d9b4850e5a23e2387ba3f90b48ff2",
+      "file": "item_f_zzh01.png",
+      "x": -54,
+      "y": -41,
+      "width": 105,
+      "height": 77
+    },
+    "item_f_zzh02.swf": {
+      "cardIds": [
+        214
+      ],
+      "source": "public/image/card_weapon/item_f_zzh02.swf",
+      "sourceSha256": "b28f466a371a8067ad45299c2457eccc348700b35d57a2f8196bf59ffe7d7dd6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "f5ee1203fb3fecf7e5959bc8a365c30109cf76a033f78d4a200712c3ff0f705b",
+      "file": "item_f_zzh02.png",
+      "x": -47,
+      "y": -47,
+      "width": 92,
+      "height": 92
+    },
+    "item_f_zzi00.swf": {
+      "cardIds": [
+        215
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzi00.swf"
+    },
+    "item_f_zzi01.swf": {
+      "cardIds": [
+        216
+      ],
+      "source": "public/image/card_weapon/item_f_zzi01.swf",
+      "sourceSha256": "16e321c616ce3ed4d1e876c304c18de1e71d72f8c994b8596b1dfa3ffe522343",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "b5adf027500c6f1f79e9956736e4295d0b0bb51243797715bab0c63d34557305",
+      "file": "item_f_zzi01.png",
+      "x": -45,
+      "y": -47,
+      "width": 94,
+      "height": 97
+    },
+    "item_f_zzi02.swf": {
+      "cardIds": [
+        217
+      ],
+      "source": "public/image/card_weapon/item_f_zzi02.swf",
+      "sourceSha256": "97557f1b2a86a590cca5619082f90ae72b03403bfc62bb00279edede7ee42802",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "053ae56abc0612ae8eb41c8d710f33cf0af1058c23a40013a045b83a7b632c16",
+      "file": "item_f_zzi02.png",
+      "x": -48,
+      "y": -53,
+      "width": 99,
+      "height": 108
+    },
+    "item_f_zzj00.swf": {
+      "cardIds": [
+        218
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzj00.swf"
+    },
+    "item_f_zzj01.swf": {
+      "cardIds": [
+        219
+      ],
+      "source": "public/image/card_weapon/item_f_zzj01.swf",
+      "sourceSha256": "16dced404f89d435c37ee839beb46cc3e285a757de1370af9effc6daf2d2a53a",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "aff5835a646402f40aa649ea4c02496e5c5b590b0a6c5313b70a48cf3479f8c4",
+      "file": "item_f_zzj01.png",
+      "x": -56,
+      "y": -57,
+      "width": 114,
+      "height": 115
+    },
+    "item_f_zzj02.swf": {
+      "cardIds": [
+        220
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzj02.swf"
+    },
+    "item_f_zzk00.swf": {
+      "cardIds": [
+        221
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzk00.swf"
+    },
+    "item_f_zzk01.swf": {
+      "cardIds": [
+        222
+      ],
+      "source": "public/image/card_weapon/item_f_zzk01.swf",
+      "sourceSha256": "a131894107eda912514f3125929956ed286e8bc3ceab151d05fe5f9a1bbb268c",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d7183646eb280b0c7f340893e9db2a00e6c176d7c48fc124a2cccb8c1c2a56ba",
+      "file": "item_f_zzk01.png",
+      "x": -36,
+      "y": -40,
+      "width": 72,
+      "height": 81
+    },
+    "item_f_zzk02.swf": {
+      "cardIds": [
+        223
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzk02.swf"
+    },
+    "item_f_zzl00.swf": {
+      "cardIds": [
+        224
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzl00.swf"
+    },
+    "item_f_zzl01.swf": {
+      "cardIds": [
+        225
+      ],
+      "source": "public/image/card_weapon/item_f_zzl01.swf",
+      "sourceSha256": "48c9dddf40ff5b155e1a5f6bd7885a74c0071fd744b8d34ad3b733a58c331d84",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "99409473c9097107f7c15703687fe2b0ec1e603f8291555c14c9b0be2939bca8",
+      "file": "item_f_zzl01.png",
+      "x": -59,
+      "y": -53,
+      "width": 117,
+      "height": 111
+    },
+    "item_f_zzl02.swf": {
+      "cardIds": [
+        226
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzl02.swf"
+    },
+    "item_f_zzm00.swf": {
+      "cardIds": [
+        228
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzm00.swf"
+    },
+    "item_f_zzm01.swf": {
+      "cardIds": [
+        229
+      ],
+      "source": "public/image/card_weapon/item_f_zzm01.swf",
+      "sourceSha256": "8b860d87e8938ff010b1604ca0f98055e1c69d39940e622ec5f9cbfc6ebfac49",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "26a48c0d3ab8b0406927586c7b3f28d329ad3dd165e9e213d52dc2564e5b25bb",
+      "file": "item_f_zzm01.png",
+      "x": -50,
+      "y": -59,
+      "width": 104,
+      "height": 118
+    },
+    "item_f_zzm02.swf": {
+      "cardIds": [
+        230
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzm02.swf"
+    },
+    "item_f_zzn00.swf": {
+      "cardIds": [
+        232
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzn00.swf"
+    },
+    "item_f_zzn01.swf": {
+      "cardIds": [
+        233
+      ],
+      "source": "public/image/card_weapon/item_f_zzn01.swf",
+      "sourceSha256": "a26dc7c1d1075aa7a6a806c70f992665c8aabef24b7a97e1a71963ec6cfa0d18",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "817bc2a8a37a597bd5acf28fb9fb701b0983fc2a801384420a80710be7e346fb",
+      "file": "item_f_zzn01.png",
+      "x": -45,
+      "y": -51,
+      "width": 98,
+      "height": 101
+    },
+    "item_f_zzn02.swf": {
+      "cardIds": [
+        234
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzn02.swf"
+    },
+    "item_f_zzo00.swf": {
+      "cardIds": [
+        235
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzo00.swf"
+    },
+    "item_f_zzo01.swf": {
+      "cardIds": [
+        236
+      ],
+      "source": "public/image/card_weapon/item_f_zzo01.swf",
+      "sourceSha256": "aadf75bb79733a81e8792aac87c787f329fde88ffcfb666fbf32a64caacfd241",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "6d1cfb056995e6a7c03fb699bf95a2a2d5eeccd0c7c86bc776ad5376a1015353",
+      "file": "item_f_zzo01.png",
+      "x": -41,
+      "y": -41,
+      "width": 81,
+      "height": 81
+    },
+    "item_f_zzo02.swf": {
+      "cardIds": [
+        237
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzo02.swf"
+    },
+    "item_f_zzp00.swf": {
+      "cardIds": [
+        238
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzp00.swf"
+    },
+    "item_f_zzp01.swf": {
+      "cardIds": [
+        239
+      ],
+      "source": "public/image/card_weapon/item_f_zzp01.swf",
+      "sourceSha256": "91b474d2f21cab019178b4132e1b31ad3b993a0348272e4b3fa1ea81a2f4f172",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "95943b12237a9f04de77640bf558da4098a4bd7f37861cd8d581d438556273e5",
+      "file": "item_f_zzp01.png",
+      "x": -63,
+      "y": -63,
+      "width": 126,
+      "height": 126
+    },
+    "item_f_zzp02.swf": {
+      "cardIds": [
+        240
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzp02.swf"
+    },
+    "item_f_zzq00.swf": {
+      "cardIds": [
+        241
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzq00.swf"
+    },
+    "item_f_zzq01.swf": {
+      "cardIds": [
+        242
+      ],
+      "source": "public/image/card_weapon/item_f_zzq01.swf",
+      "sourceSha256": "b4147115c2fc15519de7a622e4714a9accfc2488d5a39e6f05d02d81096d2bff",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "3312e2267c67e86fc3f2f35766ee07c4740208f439b2ec8d8e8b81e1f1b13474",
+      "file": "item_f_zzq01.png",
+      "x": -53,
+      "y": -55,
+      "width": 101,
+      "height": 107
+    },
+    "item_f_zzq02.swf": {
+      "cardIds": [
+        243
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzq02.swf"
+    },
+    "item_f_zzr00.swf": {
+      "cardIds": [
+        244
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzr00.swf"
+    },
+    "item_f_zzr01.swf": {
+      "cardIds": [
+        245
+      ],
+      "source": "public/image/card_weapon/item_f_zzr01.swf",
+      "sourceSha256": "3ab62f472131882a125f20245ba665010a2f258f66f3ad260082dcd441356ab5",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "f6d4db091a61aede53ff85c5577f301c1b1510ce2cdd4a68c377fd4f66392ec1",
+      "file": "item_f_zzr01.png",
+      "x": -56,
+      "y": -31,
+      "width": 112,
+      "height": 67
+    },
+    "item_f_zzr02.swf": {
+      "cardIds": [
+        246
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzr02.swf"
+    },
+    "item_f_zzs00.swf": {
+      "cardIds": [
+        247
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzs00.swf"
+    },
+    "item_f_zzs01.swf": {
+      "cardIds": [
+        248
+      ],
+      "source": "public/image/card_weapon/item_f_zzs01.swf",
+      "sourceSha256": "802562aa856e8bed0862798b5316b83361fab52c7ff7728e221e7b304a9a016f",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "43f000c76298d144a9e20d9ebd728a4a6774f46a63f6eac1f70f825231dacac5",
+      "file": "item_f_zzs01.png",
+      "x": -57,
+      "y": -57,
+      "width": 114,
+      "height": 114
+    },
+    "item_f_zzs02.swf": {
+      "cardIds": [
+        249
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzs02.swf"
+    },
+    "item_f_zzt00.swf": {
+      "cardIds": [
+        250
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzt00.swf"
+    },
+    "item_f_zzt01.swf": {
+      "cardIds": [
+        251
+      ],
+      "source": "public/image/card_weapon/item_f_zzt01.swf",
+      "sourceSha256": "9dcdf68335e6e487ef3efac60738e4ad00396bccf09cd0e7bb260b1211cb1e6d",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "4cb309fdd90008aa585bb4ba993892edd6864a2646ea417940b68fbd16c551ca",
+      "file": "item_f_zzt01.png",
+      "x": -56,
+      "y": -49,
+      "width": 112,
+      "height": 98
+    },
+    "item_f_zzt02.swf": {
+      "cardIds": [
+        252
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzt02.swf"
+    },
+    "item_f_zzu00.swf": {
+      "cardIds": [
+        253
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzu00.swf"
+    },
+    "item_f_zzu01.swf": {
+      "cardIds": [
+        254
+      ],
+      "source": "public/image/card_weapon/item_f_zzu01.swf",
+      "sourceSha256": "3c6dac13268264484e30eb04173d05974fb321c59366475408d613acf9985a86",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2467b609a3a68a5fb5f17ce73e5d3edbc9b533037ea6c1543acbaa1d6a6fe738",
+      "file": "item_f_zzu01.png",
+      "x": -45,
+      "y": -45,
+      "width": 85,
+      "height": 85
+    },
+    "item_f_zzu02.swf": {
+      "cardIds": [
+        255
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzu02.swf"
+    },
+    "item_f_zzv00.swf": {
+      "cardIds": [
+        257
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzv00.swf"
+    },
+    "item_f_zzv01.swf": {
+      "cardIds": [
+        258
+      ],
+      "source": "public/image/card_weapon/item_f_zzv01.swf",
+      "sourceSha256": "43eb5e485394d0cd3aabc3048f68326ff0244f93727469bbffcf03c1d3519486",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ea1d776a37445675992185e31ed7b0edb4969d0a9a2f6cfa8599897c439a929d",
+      "file": "item_f_zzv01.png",
+      "x": -57,
+      "y": -57,
+      "width": 113,
+      "height": 113
+    },
+    "item_f_zzv02.swf": {
+      "cardIds": [
+        259
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzv02.swf"
+    },
+    "item_f_zzw00.swf": {
+      "cardIds": [
+        261
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzw00.swf"
+    },
+    "item_f_zzw01.swf": {
+      "cardIds": [
+        262
+      ],
+      "source": "public/image/card_weapon/item_f_zzw01.swf",
+      "sourceSha256": "5f71a3bd1813854a4def17ae1de4d2577a902a82ecab31dd9694f02efe172445",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "2a40f3a2b48eb2116d01af4641478e5a6d09d19ced98d6fe8c15ae2882a20db4",
+      "file": "item_f_zzw01.png",
+      "x": -64,
+      "y": -64,
+      "width": 127,
+      "height": 127
+    },
+    "item_f_zzw02.swf": {
+      "cardIds": [
+        263
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzw02.swf"
+    },
+    "item_f_zzx00.swf": {
+      "cardIds": [
+        264
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzx00.swf"
+    },
+    "item_f_zzx01.swf": {
+      "cardIds": [
+        265
+      ],
+      "source": "public/image/card_weapon/item_f_zzx01.swf",
+      "sourceSha256": "56af82b93643efef65ffa81bf16ada0d513a19e27d3fb392bad5ff6c21613089",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "3f990236b08ba51b1a3d518eacc6e5b44676bd724e74ab7402080abf249464f2",
+      "file": "item_f_zzx01.png",
+      "x": -63,
+      "y": -63,
+      "width": 127,
+      "height": 127
+    },
+    "item_f_zzx02.swf": {
+      "cardIds": [
+        266
+      ],
+      "state": "source-unavailable",
+      "source": "public/image/card_weapon/item_f_zzx02.swf"
+    },
+    "item_g_a000.swf": {
+      "cardIds": [
+        192
+      ],
+      "source": "public/image/card_weapon/item_g_a000.swf",
+      "sourceSha256": "4c52211876e7a3db4256539ad297e6787c8fa501f7a1fc1a3a679b7cc87057fa",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "8524f2df59341ff560d35f271ecb9b1f2c267c7eb03fb8dd84468aa123367b3d",
+      "file": "item_g_a000.png",
+      "x": -49,
+      "y": -49,
+      "width": 107,
+      "height": 107
+    },
+    "item_g_a001.swf": {
+      "cardIds": [
+        208
+      ],
+      "source": "public/image/card_weapon/item_g_a001.swf",
+      "sourceSha256": "033a6e30c86c278e00024532b271530e3f9ed95802ae596c286b30a47e00b1a6",
+      "sourceFrame": 1,
+      "state": "ready",
+      "file": "../lobby-deck-art/slot-weapon-208.png",
+      "x": -59.39703336,
+      "y": -59.39703336,
+      "width": 119,
+      "height": 119,
+      "sha256": "52075df0bbf1878990390ffdf0232028cff07320a849dc710af5450e036da7b0"
+    },
+    "item_g_a002.swf": {
+      "cardIds": [
+        231
+      ],
+      "source": "public/image/card_weapon/item_g_a002.swf",
+      "sourceSha256": "43ea79437024625760b44b54cd9791750d8524521be14bb760b0f5bc7733ff16",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "9e4ddafe1311c2daf7622cefb9be92fd959a5449bccff7c7ab9e0b185c1d695e",
+      "file": "item_g_a002.png",
+      "x": -49,
+      "y": -49,
+      "width": 107,
+      "height": 107
+    },
+    "item_g_a003.swf": {
+      "cardIds": [
+        260
+      ],
+      "source": "public/image/card_weapon/item_g_a003.swf",
+      "sourceSha256": "4e35c2ffc5d5bdcb27c309255099747e788866c36445999a62fd070f33216517",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "1ae97581a4bd50e20efbf9675ade0b9a9adad3054bcbdd6a6618f28c48f37ebe",
+      "file": "item_g_a003.png",
+      "x": -49,
+      "y": -49,
+      "width": 107,
+      "height": 107
+    },
+    "item_g_a004.swf": {
+      "cardIds": [
+        267
+      ],
+      "source": "public/image/card_weapon/item_g_a004.swf",
+      "sourceSha256": "769b8e0b8fcdd6db8ef198efc54778872e3a5dffce8f4ef79363c08cea8c2f97",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "1e7a895801ba1e05ef2958c7428fa7b6959ea392ff408f56255e0e0c28e1dde9",
+      "file": "item_g_a004.png",
+      "x": -49,
+      "y": -49,
+      "width": 107,
+      "height": 107
+    },
+    "item_g_a005.swf": {
+      "cardIds": [
+        269
+      ],
+      "source": "public/image/card_weapon/item_g_a005.swf",
+      "sourceSha256": "e6e6c31ed97f9212b9be1e02bc3e34084d428b1fe8090feeda87467cfdb5b329",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ae788c97abba39afa2c6489eb5c7fbecc97a03e174ba453e0c9b5a30132f347a",
+      "file": "item_g_a005.png",
+      "x": -49,
+      "y": -49,
+      "width": 107,
+      "height": 107
+    },
+    "item_g_j000.swf": {
+      "cardIds": [
+        202
+      ],
+      "source": "public/image/card_weapon/item_g_j000.swf",
+      "sourceSha256": "4c69bff3c124cb78699ad001b3f65e2a7d5220e5223d9869f821609130bfd9bf",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "32baef241cdce1923e40c2c61387a02fa7dfed7d0e5a3468bf3b9bad54215915",
+      "file": "item_g_j000.png",
+      "x": -50,
+      "y": -50,
+      "width": 107,
+      "height": 107
+    },
+    "item_g_j001.swf": {
+      "cardIds": [
+        203
+      ],
+      "source": "public/image/card_weapon/item_g_j001.swf",
+      "sourceSha256": "0a2966f6602bc8599148874f33781067ed21e2a4051f312d0364906ed793c70e",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "d8224d857f3d869e3909b6ede84e796c9fbedc54791856512944e1043ae86bd4",
+      "file": "item_g_j001.png",
+      "x": -61,
+      "y": -53,
+      "width": 124,
+      "height": 115
+    },
+    "item_g_j002.swf": {
+      "cardIds": [
+        204
+      ],
+      "source": "public/image/card_weapon/item_g_j002.swf",
+      "sourceSha256": "e99a4588a82786642e5ba843e7b898cc1463b638277485f216c694da1e1e02b9",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "ebaa6bb92b0c7bc6f8ce33d7ef19d4bab6c77e47407849938fea2ae78562e7d8",
+      "file": "item_g_j002.png",
+      "x": -61,
+      "y": -59,
+      "width": 124,
+      "height": 121
+    },
+    "item_g_j006.swf": {
+      "cardIds": [
+        256
+      ],
+      "source": "public/image/card_weapon/item_g_j006.swf",
+      "sourceSha256": "41cfa18c23b2cf74352feffa13851aaf0ecf4094a51883a3069ac5de186d7bd3",
+      "sourceFrame": 1,
+      "state": "ready",
+      "sha256": "62a5ed1074fd78ac26d171041bf9d685d29be09e5639e1ebaf5b37663891de73",
+      "file": "item_g_j006.png",
+      "x": -59,
+      "y": -59,
+      "width": 120,
+      "height": 120
+    }
+  }
+}

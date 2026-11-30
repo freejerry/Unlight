@@ -1,4 +1,5 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
+import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { flashNumericSort } from '/quest-data.js';
 import {
   canCombineLobbyWeaponSelection, getSynthesisPassiveId, LOBBY_PASSIVE_SYNTHESIS_MATERIALS,
@@ -146,13 +147,15 @@ async function drawWeaponFace(parent, row, { signal, manifest, scale = 1 } = {})
     const artwork = manifest ?? await loadDeckCombineArt(signal);
     if (signal?.aborted || !parent.isConnected) return false;
     const frame = data ? artwork.card.frames[String(data.baseMax)] : artwork.card.normalFrame;
-    const icon = artwork.card.icons[row.card?.image];
-    if (!frame || !icon) return false;
+    if (!frame) return false;
+    const icon = artwork.card.icons[row.card?.image] ?? await loadDeckWeaponIcon(row.card?.image, signal);
+    if (!icon || signal?.aborted || !parent.isConnected) return false;
     const face = node(parent, 'span', null, 'lobby-deck-combine-face');
     face.setAttribute('aria-hidden', 'true');
     face.hidden = true;
     face.style.setProperty('--synthesis-card-scale', String(scale));
-    const images = [draw(face, frame), draw(face, icon, 83, 100)];
+    const images = [draw(face, frame)];
+    if (icon.file) images.push(draw(face, icon, 83, 100));
     label(face, weaponName(row), data ? 10 : 0, 5, 164, 50, 'lobby-deck-combine-face-name');
     if (data) {
       label(face, data.level, 17, 17, 25, 20, 'lobby-deck-combine-face-level');
