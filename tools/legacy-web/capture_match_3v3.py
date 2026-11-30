@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 from secrets import token_hex
 
@@ -143,10 +144,10 @@ def play_plain_move(pages, out):
         page.screenshot(path=str(out / f"{role}-after-move.png"))
 
 
-def drop_all(page):
+def drop_all(page, limit=8):
     battle = page.locator("#quest-map-battle")
     hand = battle.locator("#quest-battle-player-hand .quest-battle-hand-card")
-    for _ in range(8):
+    for _ in range(limit):
         cards = hand.evaluate_all("cards => cards.filter(c => c.dataset.kind === 'action').map(c => c.dataset.cardId)")
         if not cards:
             return
@@ -196,6 +197,75 @@ def play_until_defeated_change(pages, out):
     return False
 
 
+def play_to_finish(pages, out, seconds=540):
+    """Keep closing to short range and attacking with every action card until both peers show the result."""
+    handled = {}
+    shots = set()
+    last = {}
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        finished = 0
+        for role, page in pages.items():
+            state = page.evaluate("""() => { const b = document.querySelector('#quest-map-battle'); if (!b) return null;
+              const d = b.dataset; return [d.turn, d.phase, d.exchangePhase, d.exchangeIndex, d.combatRole, d.outcomeState,
+              d.characterChangeKind ?? '', d.characterChangePresentation ?? '', d.moveResult ?? '',
+              b.querySelector('.quest-battle-status')?.value ?? ''].join(' '); }""")
+            if state != last.get(role):
+                last[role] = state
+                print(round(time.monotonic(), 1), role, state, flush=True)
+        if all(" uncertain " in (value or "") for value in last.values()) and len(last) == len(pages):
+            return False
+        for role, page in pages.items():
+            battle = page.locator("#quest-map-battle")
+            if page.locator("#quest-battle-result").count() and page.locator("#quest-battle-result").is_visible():
+                finished += 1
+                if (role, "result") not in shots:
+                    shots.add((role, "result"))
+                    page.wait_for_timeout(2500)
+                    page.screenshot(path=str(out / f"{role}-finish-result.png"))
+                continue
+            if not battle.count():
+                continue
+            turn = battle.get_attribute("data-turn")
+            chooser = page.locator("#quest-battle-character-change")
+            if chooser.count() and chooser.is_visible():
+                target = chooser.locator("button[data-slot]:not([disabled])").first
+                tried = handled.get((role, "chooser"))
+                if target.count() and (tried is None or tried[0] != turn or time.monotonic() - tried[1] > 4):
+                    if tried is None or tried[0] != turn:
+                        page.wait_for_timeout(1200)
+                        page.screenshot(path=str(out / f"{role}-turn{turn}-chooser.png"))
+                    handled[(role, "chooser")] = (turn, time.monotonic())
+                    target.click()
+                continue
+            done = page.locator('[data-move-command="done"]')
+            if done.count() and done.is_visible() and done.is_enabled() and handled.get((role, "move")) != turn:
+                handled[(role, "move")] = turn
+                forward = page.locator('[data-move-command="forward"]')
+                if forward.is_enabled():
+                    forward.click()
+                    page.wait_for_timeout(600)
+                done.click()
+                continue
+            fight = page.locator('button[data-combat-command="done"]')
+            combat_role = battle.get_attribute("data-combat-role")
+            key = (turn, battle.get_attribute("data-exchange-index"), combat_role)
+            if combat_role in ("attack", "defense") and fight.is_visible() and fight.is_enabled() and handled.get(role) != key:
+                handled[role] = key
+                try:
+                    drop_all(page)
+                except Exception:
+                    pass
+                if (role, turn) not in shots:
+                    shots.add((role, turn))
+                    page.screenshot(path=str(out / f"{role}-turn{turn}-{combat_role}.png"))
+                fight.click()
+        if finished == len(pages):
+            return True
+        pages["host"].wait_for_timeout(500)
+    return False
+
+
 def record_frames(page, log):
     def attach(socket):
         url = socket.url
@@ -219,7 +289,7 @@ def main():
     parser.add_argument("--guest-roster", default="21,3,41")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--wait", type=int, default=25, help="Seconds to record after the guest joins")
-    parser.add_argument("--scenario", choices=("open", "change", "move", "defeat"), default="change")
+    parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish"), default="change")
     parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="Original room rule: 0 is 1vs1, 1 is 3vs3")
     parser.add_argument("--stop", choices=("lobby", "opening"), default="opening")
     args = parser.parse_args()
@@ -241,7 +311,15 @@ def main():
             page = context.new_page()
             pages[role] = page
             register(page, origin, actor["name"], actor["password"])
-            actor["seed"] = seed(server, actor["name"], actor["avatar"], actor["roster"])
+            for attempt in range(3):
+                try:
+                    actor["seed"] = seed(server, actor["name"], actor["avatar"], actor["roster"])
+                    break
+                except subprocess.CalledProcessError as error:
+                    # The original name check can refuse a random name; the account still has no avatar.
+                    if attempt == 2 or "unused original avatar name" not in (error.stderr or ""):
+                        raise
+                    actor["avatar"] = actor["avatar"][:2] + token_hex(2).translate(DIGITS)
             record_frames(page, actor["frames"])
             tap_wire(page, origin)
             login(page, origin, actor["name"], actor["password"])
@@ -270,6 +348,8 @@ def main():
                 play_plain_move(pages, args.out)
             elif args.scenario == "defeat":
                 play_until_defeated_change(pages, args.out)
+            elif args.scenario == "finish":
+                actors["host"]["finished"] = play_to_finish(pages, args.out)
             for _ in range(args.wait):
                 host.wait_for_timeout(1000)
             for role, page in pages.items():

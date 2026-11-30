@@ -76,7 +76,7 @@ const GAME_DIRECTION_PENDING = 2;
 const GAME_DIRECTION_CHANGE = 3; // Ruby DIRECTION_CHARA_CHANGE.
 const RULE_1VS1 = 0;
 const RULE_3VS3 = 1;
-const LAST_MOVE_TURN = 2;
+const BATTLE_TIMEOUT_TURN = 18; // Ruby BATTLE_TIMEOUT_TURN.
 const HAND_ZONE = 0;
 const MOVE_TABLE_ZONE = 1;
 const BATTLE_TABLE_ZONE = 2;
@@ -342,7 +342,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     if (turn === null) {
       if (next !== 1 || phase !== 'preparing' || drawIndex !== 0) throw new Error('Unexpected Game first turn.');
     } else {
-      if (next !== LAST_MOVE_TURN || next !== turn + 1 || phase !== 'moved' || nextCombatCommand !== GAME_TURN
+      if (next !== turn + 1 || phase !== 'moved' || nextCombatCommand !== GAME_TURN
           || !turnDirectionReset || pending) throw new Error('Unexpected Game next turn.');
       exchange.phase = 'complete';
       exchange.boundary ??= 'next-turn';
@@ -352,6 +352,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       exchange = null;
       precisionShotReady = false;
       turnDirectionReset = false;
+      nextCombatCommand = GAME_ATTACK_START;
       direction = null;
       moveStartedAt = null;
       moveSubmitted = false;
@@ -781,11 +782,18 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   function receiveDuelFinish(fields) {
     const duel = Object.freeze(readQuestDuelFinishReply(fields, { awards: true }));
     const { result, bonus, ...payout } = duel;
-    if (phase !== 'moved' || pending || !exchange?.dice || !exchange.damage.some(({ damage }) => damage > 0)
-        || result !== (exchange.playerAttacks ? 0 : 1) || !bonus || Object.values(payout).some(value => value < 0)) {
+    const defender = roster[exchange?.playerAttacks ? 'opponent' : 'player'];
+    // A knockout finish follows damage that leaves the defender without a living reserve.
+    const knockout = exchange?.dice && exchange.damage.some(({ damage }) => damage > 0)
+      && result === (exchange.playerAttacks ? 0 : 1)
+      && defender.cards.every(card => card.index === defender.activeIndex || !card.alive);
+    // Ruby MultiDuel#finish_game also closes the last turn by total HP, which may be a draw.
+    const timeUp = turn === BATTLE_TIMEOUT_TURN && exchange?.index === 2 && exchange.dice && nextCombatCommand === GAME_TURN;
+    if (phase !== 'moved' || pending || !(knockout || timeUp) || !bonus || Object.values(payout).some(value => value < 0)) {
       throw new Error('Unexpected Game ordinary duel finish.');
     }
     exchange.duelFinish = duel;
+    exchange.finishReason = knockout ? 'knockout' : 'time-up';
     exchange.phase = 'terminal';
     exchange.boundary = 'terminal';
     exchange.inputAvailable = false;
@@ -883,10 +891,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
         moveTable.length = 0;
         movePoints = null;
         phase = 'moved';
-        if (turn === LAST_MOVE_TURN) {
-          playFinished = true;
-          pauseObservation();
-        } else watchPhase(REPLY_TIMEOUT_MS);
+        watchPhase(REPLY_TIMEOUT_MS);
         settle();
         return;
       }
@@ -1013,8 +1018,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       : battle ? phase === 'moved' && exchange?.inputAvailable && exchange.phase === action.role
       && exchange.key === exchangeKey && !exchange.submitted : phase === (starting ? 'opening' : 'move');
     if (pending || !available || (!starting && !choosing && now() - activeSince >= (battle ? COMBAT_DURATION_MS : MOVE_DURATION_MS))
-        || (key !== undefined && key !== encounterKey) || (moveTurn !== undefined && moveTurn !== turn)
-        || (!starting && !battle && !choosing && turn === LAST_MOVE_TURN && moveTurn !== turn)) {
+        || (key !== undefined && key !== encounterKey) || (moveTurn !== undefined && moveTurn !== turn)) {
       return Promise.reject(gamePlayError('match-duel-play-unavailable'));
     }
     try { socket.assertOpen(); } catch { return Promise.reject(gamePlayError('match-duel-play-unavailable')); }

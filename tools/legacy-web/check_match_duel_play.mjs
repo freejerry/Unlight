@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { observeMatchDuelPlay } from '../../web-client/match-duel-play.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
 
@@ -1549,5 +1550,56 @@ test('3vs3 replays an original knockout, the defeated change and the next draw o
     assert.deepEqual(exchangeHistory.map(({ key, boundary }) => [key, boundary]), [['1:1', 'character-change']]);
     if (!host) assert.deepEqual(roster.opponent.cards.map(({ cardId }) => cardId), [423, 1, 0]);
     else assert.equal(duel.snapshot.hand.length, 7);
+  }
+});
+
+test('3vs3 replays an original 18-turn Match with a turn-two knockout through the total-HP draw on both peers', async t => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/match-3v3-time-up.json', import.meta.url), 'utf8'));
+  for (const role of ['host', 'guest']) {
+    const { roster, trace } = fixture[role];
+    const other = fixture[role === 'host' ? 'guest' : 'host'].roster;
+    const finished = [];
+    const { duel, writes, receive } = gamePeer(t, {
+      verifiedOpening: { ...opening3v3, playerCardIds: roster, opponentCardIds: [other[0], 0, 0] },
+      onFinish: value => finished.push(value),
+    });
+    const scope = extra => ({ ...extra, exchangeKey: duel.snapshot.exchange?.key });
+    const requests = {
+      7: () => duel.ready(),
+      8: body => duel.chooseMove(body.readInt8(2)),
+      9: body => duel.addMoveCard(body.readInt32BE(2), { up: body.readInt8(7) === 1 }),
+      10: body => duel.removeMoveCard(body.readInt32BE(2)),
+      11: () => duel.commitMove(),
+      13: body => duel.addBattleCard(body.readInt32BE(2), scope({ up: body.readInt8(7) === 1 })),
+      15: body => duel.addBattleCard(body.readInt32BE(2), scope({ up: body.readInt8(7) === 1 })),
+      18: () => duel.commitBattle(scope()),
+      19: () => duel.commitBattle(scope()),
+      20: body => duel.chooseCharacter(body.readInt8(2)),
+    };
+    const actions = [];
+    for (const line of trace) {
+      const [direction, hex] = line.split(' ');
+      const body = Buffer.from(hex, 'hex');
+      if (direction === 'CS') {
+        const action = requests[body.readUInt16BE()](body);
+        actions.push(action);
+        void action.catch(() => {});
+        assert.equal(writes.at(-1), hex, `${role} ${line}`);
+      } else {
+        receive(hex);
+        assert.notEqual(duel.snapshot.phase, 'uncertain', `${role} ${line}`);
+      }
+    }
+    await Promise.allSettled(actions);
+    const { phase, turn, outcome, exchangeHistory } = duel.snapshot;
+    assert.equal(phase, 'terminal');
+    assert.equal(turn, 18);
+    assert.equal(finished.length, 1);
+    assert.equal(outcome.duel.result, role === 'host' || fixture.hostResult === 2 ? fixture.hostResult : 1 - fixture.hostResult);
+    const last = exchangeHistory.at(-1);
+    assert.deepEqual([last.key, last.boundary, last.finishReason], ['18:2', 'terminal', 'time-up']);
+    assert.deepEqual(exchangeHistory.filter(({ boundary }) => boundary === 'character-change').map(({ key }) => key), ['2:1']);
+    // The knockout skips the second exchange of turn two.
+    assert.equal(exchangeHistory.length, 35);
   }
 });
