@@ -24,9 +24,15 @@
 
 兩名一般帳號依次進入同一個隔離自由頻道，以各自的 TCP 來源登入。房主建立 `Room Alpha` 1vs1，場地索引 1。訪客指向、選取房列皆沒有入房指令，點原圖「進入」才送 `Match CS8`。入房後雙方收到同一份 24 欄滿房 `SC6`，已選房列顯示兩位玩家與 VS，右側保留先前預覽。訪客候房窗隱藏 Cancel，房主仍可見。原版與新版皆暫緩房主的真實 `Game CS4` 以核對兩種候房窗，資料庫當時有同一筆未啟動戰局，兩人 AP 5/5、Gems 100、牌組及戰績讀值相同。 [原版雙帳號實跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-room-join/README.md) · [訪客候房並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-join-comparisons/05-guest-joined-wait-comparison.png) · [房主候房並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-join-comparisons/06-host-full-wait-comparison.png)
 
-房主收到 `Match SC11` 後在已認證 Game 連線送出與房號一致的 `CS4`。訪客於已認證 Game 連線等待，兩端的 `Game SC7`／`SC10` 與原版同角色、同場地的實跑逐位元組一致。放行後，Ruby 將同一筆戰局改為已啟動，兩個新舊版個案都沒有同 IP 警告。新版接到實際 Forest 場地、兩位化身、初始手牌桌、對手名稱及場地音樂。原版雙方完成動畫後各送 `Game CS7`，Ruby 隨之開啟首回合 Draw/Move。新版目前到開場與 HUD，Ready 及實戰操作仍在移植。開場台詞及配音、部分轉場與捲軸、公開對戰聊天尚待對齊。 [新版雙帳號重跑與畫面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-room-join/README.md) · [Game 開場來源](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-opening-source-audit.md)
+房主收到 `Match SC11` 後在已認證 Game 連線送出與房號一致的 `CS4`。訪客於已認證 Game 連線等待，兩端的 `Game SC7`／`SC10` 與原版同角色、同場地的實跑逐位元組一致。放行後，Ruby 將同一筆戰局改為已啟動，兩個新舊版個案都沒有同 IP 警告。新版接到實際 Forest 場地、兩位化身、初始手牌桌、對手名稱及場地音樂。開場台詞及配音、部分轉場與捲軸、公開對戰聊天尚待對齊。 [新版雙帳號重跑與畫面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-room-join/README.md) · [Game 開場來源](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-opening-source-audit.md)
 
 十個普通房間場地已備齊原版圖層。此次補齊場地 4、5、6、8 的背景與地板，以及場地 9 的天空、循環雲層、固定背景及前景。雙帳號執行驗收本次用場地 1，新增場地經來源座標、素材雜湊及選擇性重跑驗證。 [原版場地素材清單](../../../source-login/quest-art/sources.json) · [擷取程式](../../../tools/legacy-web/extract_quest_detail_art.py)
+
+### 真人 1vs1 首回合 Draw 與 Move
+
+繁中 Flash 的雙帳號實跑沿用場地 1 和房主／訪客兩條 Game 連線。雙方各自送出 Ready `CS7` 後進首回合，`SC14` 各給五張行動牌，`SC15` 各給一張事件牌，對方只收到數量。兩人實際選擇前進，從各自手牌放入、撤回並重放 #5 與 #20。對手端收到的 `SC31`／`SC32` 保留索引，牌號為 0。房主先按 OK 後，雙端收到 `SC37`，訪客畫面維持牌背和可操作的 OK。訪客確認後才收到 `SC17`、公開距離 `SC40(2)` 與揭牌 `SC18`。這場雙方選用的牌都沒有移動點，距離維持 2。 [原版截圖與重跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-first-move/README.md) · [原版雙端封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-first-move/proof.json)
+
+新版雙帳號從原連線進首回合，暫緩訪客真實 Ready 時兩端仍等候，放行後才發出首手牌。兩版每人各取五張行動牌及一張事件牌，行動牌庫由 50 降到 40。新版實測旋轉、放牌、撤回、重放及雙方確認，對手端的牌背帶著同一物件來回，只有 `SC18` 後才渲染牌面。另跑一方前進、一方待機，真正 `SC40(1)` 已更新畫面至近距離而 `SC18` 仍暫緩，兩張立繪可見且牌仍蓋牌。兩個新版實跑都核對原版 Game 身分、原始回執與戰局記錄。移動顯示限時 60 秒，Ruby 仍以 120 秒為階段期限。 [新版驗收與對照截圖](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-move/README.md) · [近距離、揭牌暫緩](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-move/distance-change/16-native-host-public-move-reveal-held.png)
 
 ## 目前整合版
 
@@ -34,7 +40,7 @@
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
-| 戰鬥 | 原版 Ruby 的 Game 已在本機開發啟動器清單，既有原生畫面與試玩證據覆蓋任務戰鬥。多人、旁觀與襲擊的協定及狀態順序需要各自驗證。 |
+| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑到首回合移動揭牌及距離結算。特殊事件牌操作、多人攻防及結果、3vs3 實戰、旁觀與襲擊仍待接入。 [下一段原版攻防封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-combat-source.md) |
 | AP／免費對戰次數 | 大廳能顯示已登入角色的 AP、免費對戰次數。多人進場扣除、結算及更新後的重新讀取尚未驗證。 |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
 

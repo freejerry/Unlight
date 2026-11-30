@@ -36,6 +36,9 @@ const CURRENT_PLAYER = [2, '館舍驗收', 1, 1500, 0, 0, 0, 1, -1, -1];
 const OPEN_ROOM = [OTHER_ROOM_ID, 'Room Alpha', 1, 0, ...OTHER_HOST.slice(0, 7), -1, -1, -1,
   ...Array(10).fill(-1)].join(',');
 const FULL_ROOM = [OTHER_ROOM_ID, 'Room Alpha', 1, 0, ...OTHER_HOST, ...CURRENT_PLAYER].join(',');
+// Server frames from the original hosted account's first draw on the authenticated Game peer.
+const ORIGINAL_FIRST_DRAW = ['000d01', '000e0000000c35312c31392c34392c352c390000001f05',
+  '000f0000000236320000000101', '0010'];
 
 function uint(value, width = 4) {
   const bytes = Buffer.alloc(width);
@@ -52,10 +55,10 @@ function reply(command, ...fields) {
   return Buffer.concat([uint(command, 2), ...fields]);
 }
 
-function gameOpeningReplies(ownCardId, opponentCardId) {
+function gameOpeningReplies(ownCardIds, opponentCardIds, multi = false) {
   return [
-    reply(7, uint(3), string('房主驗收'), string(String(ownCardId)), string(String(opponentCardId)), string('開場'), uint(0)),
-    reply(10, Buffer.from([30, 0, 0, 2, 0])),
+    reply(7, uint(3), string('房主驗收'), string(String(ownCardIds)), string(String(opponentCardIds)), string('開場'), uint(0)),
+    reply(10, Buffer.from([50, 5, 5, 2, Number(multi)])),
   ];
 }
 
@@ -120,6 +123,8 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
           : reply(5, deflateSync(string(rooms))));
       } else if (command === 4 && this.port === 12004) {
         assert.deepEqual(frame, encodeCommand(4, [ROOM_ID], PLAYER_KEY));
+      } else if (command === 7 && this.port === 12004) {
+        assert.deepEqual(frame, encodeCommand(7, [], PLAYER_KEY));
       } else if (command === 7 && this.port === 12016) {
         assert.equal(this.room, undefined);
         const length = body.readUInt16BE(2);
@@ -406,6 +411,7 @@ test('interrupting a dispatched create closes Match, and a later full room deliv
   assert.equal(receipt.room.id, ROOM_ID);
   assert.equal(receipt.role, 'host');
   assert.deepEqual(receipt.opening.playerCardIds, [1]);
+  assert.equal(receipt.play.snapshot.phase, 'opening');
   assert.ok(peers.slice(4).every(peer => peer.readyState === 1));
   assert.deepEqual(peers[4].writes, [0, 1, 4, 7, 15, 15]);
   assert.deepEqual(peers[5].writes, [0, 1, 4]);
@@ -477,6 +483,7 @@ test('guest browses and joins the exact broadcast room with one CS8 and no Game 
   assert.equal(receipt.role, 'guest');
   assert.equal(receipt.room, full);
   assert.deepEqual(receipt.opening.opponentCardIds, [21]);
+  assert.equal(receipt.play.snapshot.encounterKey, OTHER_ROOM_ID);
   assert.deepEqual(full.players.map(player => [player.id, player.cardIds[0]]), [[3, 21], [2, 1]]);
   assert.deepEqual(match.friendQueries, [[OTHER_ROOM_ID, 3, 0], [ROOM_ID, 3, 2],
     [OTHER_ROOM_ID, 3, 4], [OTHER_ROOM_ID, 3, 2]]);
@@ -545,4 +552,62 @@ test('Game opponent logout deletes the host’s own room once and rejects the op
   assert.deepEqual(peers[1].writes, [0, 1, 4]);
   assert.ok(peers.every(({ readyState }) => readyState === 1));
   assert.deepEqual(retained, []);
+});
+
+test('verified normal duel attaches play to the authenticated Game peer and waits for the view ready', async (t) => {
+  const { session, peers, retained } = authenticatedMatch(t);
+  await session.readMatchChannels();
+  const entry = await session.enterMatchChannel(1);
+  const created = await session.createMatchRoom({ name: '房間驗收', stage: 1, rule: 0 });
+  const own = [...CURRENT_PLAYER.slice(0, 7), 21, -1, -1];
+  const foe = [...OTHER_HOST.slice(0, 7), 1, -1, -1];
+  const full = [created.id, created.name, created.stage, created.rule, ...own, ...foe].join(',');
+  const [match, game] = peers;
+  match.receive(reply(6, string(full)), reply(11, string(ROOM_ID)));
+  await entry.duel;
+  game.receive(...gameOpeningReplies(21, 1));
+  const { opening, play } = await entry.gameOpening;
+  assert.equal(Object.isFrozen(play), true);
+  assert.equal(play.snapshot.phase, 'opening');
+  assert.deepEqual(opening.playerCardIds, [21]);
+  assert.deepEqual(game.writes, [0, 1, 4]);
+  const snapshots = [];
+  play.subscribe(snapshot => snapshots.push(snapshot));
+  const ready = play.ready({ encounterKey: ROOM_ID });
+  await assert.rejects(play.ready(), { kind: 'match-duel-play-unavailable' });
+  assert.deepEqual(game.writes, [0, 1, 4, 7]);
+  game.receive(...ORIGINAL_FIRST_DRAW.map(hex => Buffer.from(hex, 'hex')));
+  const first = await ready;
+  assert.equal(first.turn, 1);
+  assert.equal(first.phase, 'move');
+  assert.deepEqual(first.hand.map(({ id }) => id), [51, 19, 49, 5, 9, 62]);
+  assert.equal(first.opponentHandCount, 6);
+  assert.equal(first.result, null);
+  assert.equal(snapshots.at(-1), first);
+  await session.leaveMatchChannel();
+  assert.equal(await entry.closed, 'closed');
+  assert.equal(play.snapshot.phase, 'closed');
+  await assert.rejects(play.chooseMove(0), { kind: 'match-duel-play-unavailable' });
+  assert.deepEqual(game.writes, [0, 1, 4, 7]);
+  assert.ok(peers.every(({ readyState }) => readyState === 3));
+  assert.deepEqual(retained, []);
+});
+
+test('three-card Game opening keeps the original masked rivals and does not attach one-v-one play', async (t) => {
+  const { session, peers } = authenticatedMatch(t);
+  await session.readMatchChannels();
+  const entry = await session.enterMatchChannel(1);
+  const created = await session.createMatchRoom({ name: '房間驗收', stage: 1, rule: 1 });
+  const own = [...CURRENT_PLAYER.slice(0, 7), 21, 22, 23];
+  const foe = [...OTHER_HOST.slice(0, 7), 1, 2, 3];
+  const full = [created.id, created.name, created.stage, created.rule, ...own, ...foe].join(',');
+  const [match, game] = peers;
+  match.receive(reply(6, string(full)), reply(11, string(ROOM_ID)));
+  await entry.duel;
+  game.receive(...gameOpeningReplies([21, 22, 23], [1, 0, 0], true));
+  const { opening, play } = await entry.gameOpening;
+  assert.deepEqual(opening.playerCardIds, [21, 22, 23]);
+  assert.deepEqual(opening.opponentCardIds, [1, 0, 0]);
+  assert.equal(play, null);
+  assert.deepEqual(game.writes, [0, 1, 4]);
 });

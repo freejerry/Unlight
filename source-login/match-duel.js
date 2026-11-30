@@ -7,7 +7,7 @@ async function readOpeningData(path, signal) {
   return response.json();
 }
 
-export async function prepareMatchOpening({ room, role, opening }, { document, session, sourceAvatar, signal }) {
+export async function prepareMatchOpening({ room, role, opening, play }, { document, session, sourceAvatar, signal }) {
   const { stage, playerCardIds, opponentCardIds, deckSize, distance, multi, opponentName } = opening;
   const ids = [...new Set([...playerCardIds, ...opponentCardIds].filter(id => id > 0))];
   const opponentAvatarId = room.players[role === 'host' ? 1 : 0].id;
@@ -34,5 +34,7 @@ export async function prepareMatchOpening({ room, role, opening }, { document, s
     playerDamage: playerCardIds.map(() => 0), opponentDamage: opponentCardIds.map(() => 0),
     duel: { deckSize, distance, multi },
   };
-  return view => mountMatchBattleOpening(view, { assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal });
+  return view => mountMatchBattleOpening(view, {
+    assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay: play,
+  });
 }

@@ -21,6 +21,8 @@ const quadIn = 'linear(0, .015625, .0625, .140625, .25, .390625, .5625, .765625,
 const characterFlipTime = 300;
 const characterFlipSwap = -Math.log2(1 - 94 / 180) * characterFlipTime / 10;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isActionRefill = command => command === 14 || command === 44;
+const isEventRefill = command => command === 15 || command === 45;
 
 export function prepareQuestBattleStage(layers) {
   if (!decodedStages.has(layers)) {
@@ -986,7 +988,7 @@ function refanHand(cards, count, opponent, signal) {
 }
 
 async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentCount, newOpponentCount }) {
-  const eventCards = step.command === 45;
+  const eventCards = isEventRefill(step.command);
   const extraDeal = step.command === 102;
   const entries = step.cards.map(card => ({ ...card, kind: eventCards ? 'event' : 'action' }));
   const metadata = actionCards(entries.map(card => card.id), signal);
@@ -1921,9 +1923,10 @@ function showMoveArrows(battle, assets, result, signal) {
 }
 
 async function renderBattleHud(battle, sourceAvatar, {
-  assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
+  assets, encounter, scene, matchPlay, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
   returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth,
 }) {
+  const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
   const { hud } = assets;
   const standees = layer(battle, 'quest-battle-standees', 2);
   const distanceArt = hud.movePresentation?.distance;
@@ -1962,9 +1965,11 @@ async function renderBattleHud(battle, sourceAvatar, {
   const controls = layer(main, 'quest-battle-move-controls', 2, 'quest-battle-move-controls');
   controls.hidden = true;
   sprite(controls, hud.done?.plate);
-  const combatControls = layer(main, 'quest-battle-combat-controls', 2, 'quest-battle-combat-controls');
-  combatControls.hidden = true;
-  sprite(combatControls, hud.done?.plate);
+  const combatControls = matchPlay ? null : layer(main, 'quest-battle-combat-controls', 2, 'quest-battle-combat-controls');
+  if (combatControls) {
+    combatControls.hidden = true;
+    sprite(combatControls, hud.done?.plate);
+  }
   const turn = output(main, 'quest-battle-turn', 'sr-only', 0, 0);
   turn.setAttribute('aria-label', '回合');
   if (hud.bonus) {
@@ -2026,7 +2031,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const covered = createCoveredOpponentCards(hands, signal);
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
     roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
-  const move = createQuestBattleMove({ battle, scene, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
+  const move = createQuestBattleMove({ battle, scene: matchPlay ?? scene, readBattle, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
     multi: encounter.duel.multi, signal, isCurrent, animate, wait,
     holdCardUse({ sequence, turn, exchangeKey }) {
       return latest?.extraDeckRebuilds?.some(step => step.turn === turn && step.exchangeKey === exchangeKey
@@ -2037,7 +2042,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (combatView?.key === exchangeKey) return combatView.view.pendingPresentation();
     },
   });
-  const changeView = createQuestBattleChange(battle, { scene, encounterKey: encounter.key, signal, isCurrent, assets: hud, definitions,
+  const changeView = matchPlay ? null : createQuestBattleChange(battle, { scene, encounterKey: encounter.key, signal, isCurrent, assets: hud, definitions,
     inspect(parent, row, cardSignal, elementId) {
       const definition = definitions.get(row.cardId);
       const damage = Number.isInteger(row.hp) && Number.isInteger(definition?.hp) ? Math.max(0, definition.hp - row.hp) : row.seedDamage;
@@ -2159,7 +2164,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   async function recoverOpponentDefinitions() {
-    if (!opponentTab) return;
+    if (!opponentTab || !loadCards) return;
     const live = () => !opponentCatalogSignal.aborted && isCurrent();
     const missing = () => [...new Set(opponentCardIds)].filter(id => confirmedCardId(id) && !definitions.has(id));
     for (const delay of [300, 900, 2000]) {
@@ -2868,7 +2873,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     battle.dataset.drawStep = String(current.nextStep + 1);
     battle.dataset.drawCommand = String(step.command);
     battle.dataset.drawStepState = 'playing';
-    if (step.command === 44) {
+    if (isActionRefill(step.command)) {
       deck.startDeal();
       showPhase('drw');
       showTable('drw_act');
@@ -2889,7 +2894,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         if (live()) for (const [id, definition] of metadata) current.metadata.set(id, definition);
       }
       if (!live()) return;
-      if (step.command === 45) current.eventDrawn = true;
+      if (isEventRefill(step.command)) current.eventDrawn = true;
       current.nextStep += 1;
       current.pending = false;
       battle.dataset.drawStepState = 'settled';
@@ -3006,7 +3011,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       ? defeatedChange?.change.exchangeKey === change.exchangeKey && defeatedChange?.sweepState === 'settled'
       : battle.dataset.moveResult === 'settled';
     if (presentable && change && !change.closed) passiveBadges?.setShown(false);
-    changeView.update(latest, { presentable });
+    changeView?.update(latest, { presentable });
     const pickingPlayer = presentable && change?.playerDone === false && (change.kind === 'movement' || change.kind === 'defeated');
     const changingPlayer = characterPresentation?.turn === visibleTurn && !characterPresentation.settled
       && (characterPresentation.kind !== 'defeated' || defeatedChange?.change.playerDone === false);
@@ -3122,8 +3127,12 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   function receive(next) {
-    if (signal.aborted || !isCurrent() || !next.adventure?.battle) return;
-    latest = next.adventure.battle;
+    if (signal.aborted || !isCurrent() || !next) return;
+    latest = next;
+    if (matchPlay) {
+      battle.dataset.moveSubmitted = String(latest.moveSubmitted);
+      battle.dataset.opponentMoveSubmitted = String(latest.opponentMoveSubmitted);
+    }
     const roster = visualRoster();
     for (const side of ['player', 'opponent']) {
       const cards = roster?.[side]?.cards;
@@ -3158,10 +3167,13 @@ async function renderBattleHud(battle, sourceAvatar, {
   if (signal.aborted || !isCurrent()) return;
   battle.dataset.intro = 'complete';
   paint('preparing');
-  if (!scene) return;
-  scene.subscribe(receive, { signal });
+  if (!scene && !matchPlay) return;
+  if (matchPlay) matchPlay.subscribe(receive, { signal });
+  else scene.subscribe(next => receive(next.adventure?.battle), { signal });
   void recoverOpponentDefinitions();
-  void scene.readyBattle({ signal, encounterKey: encounter.key }).then(() => receive(scene.snapshot)).catch(() => {
+  const options = { signal, encounterKey: encounter.key };
+  const ready = matchPlay ? matchPlay.ready(options) : scene.readyBattle(options);
+  void ready.then(() => receive(readBattle())).catch(() => {
     if (signal.aborted || !isCurrent()) return;
     drawing?.controller.abort();
     reserveTabs?.update(visualRoster()?.player, false, { enabled: false });
@@ -3199,7 +3211,7 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
   ]);
 }
 
-export async function mountMatchBattleOpening(view, { assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal }) {
+export async function mountMatchBattleOpening(view, { assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay }) {
   const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
   if (signal.aborted) return;
   const { battle, title } = createBattleElement(encounter);
@@ -3215,7 +3227,7 @@ export async function mountMatchBattleOpening(view, { assets, layers, encounter,
   });
   if (signal.aborted) return;
   await renderBattleHud(battle, sourceAvatar, {
-    assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted,
+    assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted, matchPlay,
     initialStage, passiveArt,
   });
 }

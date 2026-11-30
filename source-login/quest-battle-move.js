@@ -251,7 +251,8 @@ export function createCoveredOpponentCards(hands, signal) {
 }
 
 export function createQuestBattleMove({
-  battle, scene, encounterKey, hud, hands, controls, combatControls, status, multi, signal, isCurrent, animate, wait,
+  battle, scene, readBattle = () => scene?.snapshot?.adventure?.battle,
+  encounterKey, hud, hands, controls, combatControls, status, multi, signal, isCurrent, animate, wait,
   beforeCardUse, holdCardUse,
 }) {
   const cards = new Map();
@@ -294,14 +295,14 @@ export function createQuestBattleMove({
     clearTimeout(clickGate);
     clickGate = setTimeout(() => {
       clickGate = undefined;
-      update(scene.snapshot.adventure?.battle);
+      update(readBattle());
     }, milliseconds);
   }
 
   function errorMessage(error) {
-    if (error?.kind === 'quest-battle-uncertain') return combat ? '無法確認攻防操作。' : '無法確認移動操作。';
-    if (error?.kind === 'quest-card-rejected') return '伺服器未接受這張牌的操作。';
-    if (error?.kind === 'quest-direction-rejected') return '伺服器未接受這個移動方向。';
+    if (['quest-battle-uncertain', 'match-duel-play-uncertain'].includes(error?.kind)) return combat ? '無法確認攻防操作。' : '無法確認移動操作。';
+    if (['quest-card-rejected', 'match-duel-card-rejected', 'match-duel-rotation-rejected'].includes(error?.kind)) return '伺服器未接受這張牌的操作。';
+    if (['quest-direction-rejected', 'match-duel-direction-rejected'].includes(error?.kind)) return '伺服器未接受這個移動方向。';
     if (error?.kind === 'quest-character-unavailable') return '目前無法更換角色。';
     return '';
   }
@@ -315,7 +316,7 @@ export function createQuestBattleMove({
       direction: 'chooseMove', rotate: 'rotateMoveCard', add: 'addMoveCard',
       remove: 'removeMoveCard', commit: 'commitMove',
     })[kind];
-    if (typeof scene[operation] !== 'function') return;
+    if (typeof scene?.[operation] !== 'function') return;
     const entry = cards.get(value)?.entry;
     const eventDrop = kind === 'add' && (entry?.recovery || entry?.chance);
     const previous = document.activeElement === origin && origin?.matches(':focus-visible');
@@ -328,7 +329,7 @@ export function createQuestBattleMove({
       const scope = combat ? { exchangeKey } : { moveTurn: turn };
       const next = await scene[operation](...args, { signal, encounterKey, ...scope });
       if (!live()) return;
-      update(next ?? scene.snapshot.adventure?.battle);
+      update(next ?? readBattle());
       const ownCard = cards.get(value);
       if (kind === 'rotate') {
         pauseClicks(150);
@@ -349,7 +350,7 @@ export function createQuestBattleMove({
     } finally {
       localAction = null;
       if (live()) {
-        update(scene.snapshot.adventure?.battle);
+        update(readBattle());
       }
     }
   }
@@ -492,14 +493,15 @@ export function createQuestBattleMove({
       combatDone.hidden = !ownDrop || snapshot.exchange.submitted === true;
       combatDone.setAttribute('aria-disabled', String(!combat || !enabled));
     }
+    const canRotate = typeof scene?.[combat ? 'rotateBattleCard' : 'rotateMoveCard'] === 'function';
     for (const { node, primary, rotate, entry } of cards.values()) {
       const allowed = enabled && !dealState && entry.playable;
       node.dataset.playable = String(entry.playable);
       primary.tabIndex = active && !dealState && entry.playable ? 0 : -1;
-      rotate.tabIndex = primary.tabIndex;
+      rotate.tabIndex = canRotate ? primary.tabIndex : -1;
       primary.setAttribute('aria-disabled', String(!allowed));
-      rotate.setAttribute('aria-disabled', String(!allowed));
-      rotate.hidden = !active || !entry.playable || !cardArt?.rotate?.up;
+      rotate.setAttribute('aria-disabled', String(!allowed || !canRotate));
+      rotate.hidden = !active || !entry.playable || !canRotate || !cardArt?.rotate?.up;
     }
   }
 
@@ -637,7 +639,7 @@ export function createQuestBattleMove({
       compactSignature = undefined;
       hands.playerTable.replaceChildren();
       hands.playerTable.hidden = false;
-      update(scene.snapshot.adventure?.battle);
+      update(readBattle());
     },
     setCombatRole(role) {
       combatRole = role;
@@ -662,7 +664,7 @@ export function createQuestBattleMove({
       moveEnabled = true;
       compactSignature = undefined;
       hands.playerTable.hidden = false;
-      update(scene.snapshot.adventure?.battle);
+      update(readBattle());
     },
     attach(metadata) {
       if (!live()) return;
@@ -674,7 +676,7 @@ export function createQuestBattleMove({
       }
       drawn = true;
       installCardArt(cardArt);
-      update(scene.snapshot.adventure?.battle);
+      update(readBattle());
     },
     onTimeout() {
       timedOut = true;

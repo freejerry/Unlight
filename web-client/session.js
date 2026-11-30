@@ -10,6 +10,7 @@ import {
   readMatchRoomFriends, readMatchRoomId, readMatchRoomsReply, readMatchRoomUpdate,
 } from './match-data.js';
 import { observeMatchDuelOpening } from './match-duel-data.js';
+import { observeMatchDuelPlay } from './match-duel-play.js';
 import {
   AVATAR_COMMAND, LOBBY_AVATAR_COMMAND, REGISTRATION_COMMAND, VERSION_COMMAND, readDataProfile, readLobbyAvatar, readVersions,
 } from './data-bootstrap.js';
@@ -5423,10 +5424,17 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const observer = observeMatchDuelOpening(gameSocket, { signal });
     observer.subscribe(opening => {
       const duel = entry.matchDuel;
-      if (duel?.room.id === opening.roomId && duel.role === opening.role
-          && duel.room.stage === opening.stage && duel.room.rule === opening.rule) {
-        entry.resolveGameOpening(Object.freeze({ ...duel, opening }));
-      } else rejectMatchGameOpening(entry);
+      if (duel?.room.id !== opening.roomId || duel.role !== opening.role
+          || duel.room.stage !== opening.stage || duel.room.rule !== opening.rule) {
+        rejectMatchGameOpening(entry);
+        return;
+      }
+      try {
+        const play = opening.rule === 0 ? observeMatchDuelPlay(gameSocket, opening, { signal }) : null;
+        entry.resolveGameOpening(Object.freeze({ ...duel, opening, play }));
+      } catch {
+        rejectMatchGameOpening(entry);
+      }
     }, { signal, onFailure: failure => rejectMatchGameOpening(entry, failure) });
     return observer;
   }
