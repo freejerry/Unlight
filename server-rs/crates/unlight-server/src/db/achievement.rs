@@ -395,6 +395,8 @@ pub enum AchEvent {
     /// `update_recovery_interval_event` and the other part effect updates:
     /// `(which, value)` with `which` one of the `PartStat` names.
     PartStat(&'static str, i64),
+    /// `update_combine_weapon_data`.
+    CombineWeaponData(Box<crate::db::combine::CombineWeaponData>),
     /// `sc_achievement_clear(achi_id, item_type, item_id, item_num, slot_type)`
     Clear([i64; 5]),
     /// `sc_add_new_achievement`

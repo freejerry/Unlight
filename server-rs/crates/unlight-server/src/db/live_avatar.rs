@@ -35,7 +35,7 @@ const SCT_EVENT: i64 = 2;
 const SLOT_MAX_WEAPON: usize = 1;
 const SLOT_MAX_EVENT: usize = 6;
 /// `CHARA_GROUP_MEMBERS` (weapon restrictions naming a group).
-const CHARA_GROUP_MEMBERS: [(&str, &[i64]); 2] =
+pub(crate) const CHARA_GROUP_MEMBERS: [(&str, &[i64]); 2] =
     [("regiment", &[1, 2, 3, 4, 5, 8, 10, 13, 14, 24, 25, 54, 58, 62, 66]), ("lonsbrough", &[3, 20, 27, 48])];
 const PAYMENT_LOG_STATE_PAYED: i64 = 1;
 

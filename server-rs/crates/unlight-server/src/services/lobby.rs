@@ -154,6 +154,32 @@ impl LobbyServer {
                     send::sc_create_deck_success(name, u(k), u(l), u(e), u(st), u(c), u(mc), cards)
                 }
                 AchEvent::VanishPart(inv, alert) => send::sc_vanish_part(u(inv), alert),
+                AchEvent::CombineWeaponData(d) => {
+                    let c = |v: i64| v as i8;
+                    send::sc_update_combine_weapon_data(
+                        u(d.inv_id),
+                        u(d.card_id),
+                        c(d.base[0]),
+                        c(d.base[1]),
+                        c(d.base[2]),
+                        c(d.base[3]),
+                        u(d.base_max),
+                        c(d.add[0]),
+                        c(d.add[1]),
+                        c(d.add[2]),
+                        c(d.add[3]),
+                        u(d.add_max),
+                        &d.passive_id,
+                        &d.restriction,
+                        &d.cnt,
+                        &d.cnt_max,
+                        u(d.level),
+                        u(d.exp),
+                        c(d.psv_num_max),
+                        &d.psv_pass_set,
+                        &d.vani_psv_ids,
+                    )
+                }
                 AchEvent::PartStat(which, v) => match which {
                     "recovery_interval" => send::sc_update_recovery_interval(u(v)),
                     "quest_inventory_max" => send::sc_update_quest_inv_max(u(v)),
@@ -726,6 +752,12 @@ impl LobbyServer {
                     let lost = lost.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
                     Self::reply(ctx, av, send::sc_exchange_result(ok, id, inv as u32, lost));
                 }
+            }
+            Request::CsRequestCombine { inv_id_list } => {
+                let list = text(&inv_id_list);
+                tracing::info!("<UID:{uid}>LobbyServer: [:cs_request_combine] {list}");
+                let (ok, id, inv) = av.combine(&list).await?;
+                Self::reply(ctx, av, send::sc_combine_result(ok, id as u32, inv as u32));
             }
             Request::CsSetAvatarPart { id } => Self::set_avatar_part(ctx, av, uid, id as i64).await?,
             Request::CsPartsVanishCheck => av.check_time_over_part().await?,

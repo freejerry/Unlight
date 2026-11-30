@@ -1,0 +1,1066 @@
+//! Weapon combining: `CharaCardSlotInventory` combine parameters
+//! (`model/chara_card_slot_inventory.rb`), `CombineCase`
+//! (`model/combine_case.rb`) and `Avatar#combine`.
+
+use rand::Rng;
+use sqlx::{FromRow, SqlitePool};
+
+use crate::db::achievement::{ruby_to_i, AchEvent};
+use crate::db::live_avatar::{n, LiveAvatar, CHARA_GROUP_MEMBERS};
+use crate::time;
+
+const SCT_WEAPON: i64 = 0;
+const SCT_EQUIP: i64 = 1;
+const SCT_EVENT: i64 = 2;
+
+/// The fields packed into `combine_param1_str` / `combine_param2` /
+/// `combine_param3`, in the order `before_save` writes them back.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum F {
+    BaseSap,
+    BaseSdp,
+    BaseAap,
+    BaseAdp,
+    AddSap,
+    AddSdp,
+    AddAap,
+    AddAdp,
+    BaseMax,
+    CntA,
+    CntAMax,
+    AddMax,
+    PassA,
+    PsvNumMax,
+    CntB,
+    CntBMax,
+    PassB,
+}
+
+const FIELDS: [F; 17] = [
+    F::BaseSap,
+    F::BaseSdp,
+    F::BaseAap,
+    F::BaseAdp,
+    F::AddSap,
+    F::AddSdp,
+    F::AddAap,
+    F::AddAdp,
+    F::BaseMax,
+    F::CntA,
+    F::CntAMax,
+    F::AddMax,
+    F::PassA,
+    F::PsvNumMax,
+    F::CntB,
+    F::CntBMax,
+    F::PassB,
+];
+
+/// `(param number, mask, shift)` of a field (`COMB_PARAM_MASK_*`).
+fn mask(f: F) -> (u8, u64, u32) {
+    match f {
+        F::BaseSap => (1, 0xFF << 56, 56),
+        F::BaseSdp => (1, 0xFF << 48, 48),
+        F::BaseAap => (1, 0xFF << 40, 40),
+        F::BaseAdp => (1, 0xFF << 32, 32),
+        F::AddSap => (1, 0xFF << 24, 24),
+        F::AddSdp => (1, 0xFF << 16, 16),
+        F::AddAap => (1, 0xFF << 8, 8),
+        F::AddAdp => (1, 0xFF, 0),
+        F::BaseMax => (2, 0xF000_0000, 28),
+        F::CntA => (2, 0x0F80_0000, 23),
+        F::CntAMax => (2, 0x007C_0000, 18),
+        F::AddMax => (2, 0x0003_FE00, 9),
+        F::PassA => (2, 0x0000_01FF, 0),
+        F::PsvNumMax => (3, 0xF000_0000, 28),
+        F::CntB => (3, 0x0F80_0000, 23),
+        F::CntBMax => (3, 0x007C_0000, 18),
+        F::PassB => (3, 0x0000_01FF, 0),
+    }
+}
+
+pub const COMB_BASE_PARAM_MAX: i64 = 9;
+pub const COMB_BASE_PARAM_MIN: i64 = -2;
+const COMB_ADD_PARAM_MIN: i64 = 0;
+const COMB_LEVEL_MAX: i64 = 20;
+const COMB_ADD_PARAM_REST_SET: i64 = 5;
+/// `COMB_PASSIVE_SET`: `[passive id, cost, count]`.
+pub const COMB_PASSIVE_SET: [[i64; 3]; 15] = [
+    [43, 0, 5],
+    [44, 0, 5],
+    [45, 0, 5],
+    [46, 0, 5],
+    [47, 0, 5],
+    [48, 0, 5],
+    [49, 0, 5],
+    [50, 0, 5],
+    [51, 0, 5],
+    [120, 0, 5],
+    [121, 0, 5],
+    [122, 0, 5],
+    [129, 0, 5],
+    [130, 0, 5],
+    [131, 0, 5],
+];
+const COMB_BASE_COST_RULE: [i64; 3] = [3, 6, 9];
+const COMB_PASSIVE_RELEASE_LEVEL_RULE: [i64; 2] = [2, 29];
+const COMB_SEND_EXP_COEFFICIENT: i64 = 2;
+/// `SC_LEVEL_EXP_TABLE`.
+const SC_LEVEL_EXP_TABLE: [i64; 21] =
+    [0, 10, 31, 56, 97, 152, 210, 271, 334, 402, 493, 589, 700, 818, 940, 1083, 1229, 1402, 1579, 1770, 999999999];
+const COMB_BASE_TOTAL_MAX: i64 = 2;
+const COMB_ADD_TOTAL_MAX: i64 = 20;
+const COMB_EXP_ITEM_IDS: [i64; 6] = [5024, 5025, 5026, 5027, 5028, 5029];
+
+/// `param64_to_point`: 8-bit sign and magnitude.
+fn param64_to_point(num: u64, f: F) -> i64 {
+    let (_, bit, shift) = mask(f);
+    let x = ((num & bit) >> shift) as i32;
+    let ret = (x & 127) as i64;
+    if x >> 7 != 0 {
+        -ret
+    } else {
+        ret
+    }
+}
+
+/// `param32_to_point`.
+fn param32_to_point(num: i64, f: F) -> i64 {
+    let (_, bit, shift) = mask(f);
+    (((num as u64 as u32 as u64) & bit) >> shift) as u32 as i32 as i64
+}
+
+/// `String#to_i` for the 64-bit `combine_param1_str`, as `NUM2ULL` reads it.
+fn param1_value(s: &str) -> u64 {
+    let t = s.trim_start();
+    let (neg, t) = match t.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, t.strip_prefix('+').unwrap_or(t)),
+    };
+    let digits: String = t.chars().take_while(|c| c.is_ascii_digit() || *c == '_').filter(|c| *c != '_').collect();
+    let v: u128 = digits.parse().unwrap_or(0);
+    let v = v as u64;
+    if neg {
+        v.wrapping_neg()
+    } else {
+        v
+    }
+}
+
+/// A weapon, equip or event card of a slot inventory (`card`).
+#[derive(Debug, Clone, Default)]
+pub struct SlotCard {
+    pub restriction: String,
+    pub passive_id: String,
+    pub weapon_type: i64,
+    pub material_exp: i64,
+    pub card_cost: i64,
+    pub is_weapon: bool,
+}
+
+async fn slot_card(pool: &SqlitePool, kind: i64, id: i64) -> anyhow::Result<Option<SlotCard>> {
+    Ok(match kind {
+        SCT_WEAPON => {
+            type W = (Option<String>, Option<String>, Option<i64>, Option<i64>, Option<i64>);
+            let r: Option<W> = sqlx::query_as(
+                "SELECT restriction, passive_id, weapon_type, material_exp, card_cost FROM weapon_cards WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+            r.map(|(r, p, w, m, c)| SlotCard {
+                restriction: r.unwrap_or_default(),
+                passive_id: p.unwrap_or_default(),
+                weapon_type: n(w),
+                material_exp: n(m),
+                card_cost: n(c),
+                is_weapon: true,
+            })
+        }
+        SCT_EQUIP | SCT_EVENT => {
+            let table = if kind == SCT_EQUIP { "equip_cards" } else { "event_cards" };
+            let r: Option<(Option<i64>,)> = sqlx::query_as(&format!("SELECT card_cost FROM {table} WHERE id = ?"))
+                .bind(id)
+                .fetch_optional(pool)
+                .await?;
+            r.map(|(c,)| SlotCard { card_cost: n(c), ..Default::default() })
+        }
+        _ => None,
+    })
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct SlotRow {
+    pub id: i64,
+    pub chara_card_deck_id: Option<i64>,
+    pub kind: Option<i64>,
+    pub card_id: Option<i64>,
+    pub combine_param1_str: Option<String>,
+    pub combine_param2: Option<i64>,
+    pub combine_param3: Option<i64>,
+    pub level: Option<i64>,
+    pub exp: Option<i64>,
+    pub before_deck_id: Option<i64>,
+}
+
+const SLOT_COLS: &str = "id, chara_card_deck_id, kind, card_id, combine_param1_str, combine_param2, combine_param3, \
+     level, exp, before_deck_id";
+
+/// A `CharaCardSlotInventory` object with its memoised combine fields.
+#[derive(Debug, Clone)]
+pub struct Slot {
+    pub row: SlotRow,
+    memo: [Option<i64>; 17],
+    pub card: Option<SlotCard>,
+}
+
+impl Slot {
+    pub async fn load(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
+        let r: Option<SlotRow> = sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?"))
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+        match r {
+            Some(r) => Ok(Some(Self::from_row(pool, r).await?)),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn from_row(pool: &SqlitePool, row: SlotRow) -> anyhow::Result<Self> {
+        let card = slot_card(pool, n(row.kind), n(row.card_id)).await?;
+        Ok(Self { row, memo: [None; 17], card })
+    }
+
+    /// Re-read `card` after `card_id` changed.
+    async fn reload_card(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+        self.card = slot_card(pool, n(self.row.kind), n(self.row.card_id)).await?;
+        Ok(())
+    }
+
+    fn card(&self) -> anyhow::Result<&SlotCard> {
+        self.card.as_ref().ok_or_else(|| anyhow::anyhow!("undefined method for nil:NilClass (card)"))
+    }
+
+    fn idx(f: F) -> usize {
+        FIELDS.iter().position(|x| *x == f).unwrap()
+    }
+
+    /// The field getter (`combine_base_sap` and friends), memoised.
+    pub fn get(&mut self, f: F) -> i64 {
+        let i = Self::idx(f);
+        if let Some(v) = self.memo[i] {
+            return v;
+        }
+        let v = match mask(f).0 {
+            1 => param64_to_point(param1_value(self.row.combine_param1_str.as_deref().unwrap_or("")), f),
+            2 => param32_to_point(n(self.row.combine_param2), f),
+            _ => param32_to_point(n(self.row.combine_param3), f),
+        };
+        self.memo[i] = Some(v);
+        v
+    }
+
+    pub fn set(&mut self, f: F, v: i64) {
+        self.memo[Self::idx(f)] = Some(v);
+    }
+
+    fn cnt_field(idx: usize) -> anyhow::Result<(F, F, F)> {
+        match idx {
+            0 => Ok((F::CntA, F::CntAMax, F::PassA)),
+            1 => Ok((F::CntB, F::CntBMax, F::PassB)),
+            _ => anyhow::bail!("undefined method `+' for nil:NilClass"),
+        }
+    }
+
+    pub fn cnt(&mut self, idx: usize) -> anyhow::Result<i64> {
+        Ok(self.get(Self::cnt_field(idx)?.0))
+    }
+
+    fn pass(&mut self, idx: usize) -> anyhow::Result<i64> {
+        Ok(self.get(Self::cnt_field(idx)?.2))
+    }
+
+    pub fn exp(&self) -> i64 {
+        n(self.row.exp)
+    }
+
+    pub fn level(&self) -> i64 {
+        n(self.row.level)
+    }
+
+    /// `combined?`
+    pub fn combined(&self) -> bool {
+        self.exp() > 0
+    }
+
+    fn restriction_add_param(&self) -> anyhow::Result<i64> {
+        Ok(if self.card()?.restriction.is_empty() { 0 } else { COMB_ADD_PARAM_REST_SET })
+    }
+
+    /// `combine_cost`: from the base points only (the passive costs are
+    /// added to a value that is thrown away).
+    pub fn combine_cost(&mut self) -> i64 {
+        let total = self.get(F::BaseSap) + self.get(F::BaseSdp) + self.get(F::BaseAap) + self.get(F::BaseAdp);
+        for (i, c) in COMB_BASE_COST_RULE.iter().rev().enumerate() {
+            if total > *c {
+                return (COMB_BASE_COST_RULE.len() - i) as i64;
+            }
+        }
+        0
+    }
+
+    /// `combine_passive_set_idx`.
+    fn passive_set_idx(&mut self) -> anyhow::Result<usize> {
+        let mut c = 0;
+        for i in 0..self.get(F::PsvNumMax).max(0) as usize {
+            if self.cnt(i)? > 0 {
+                c += 1;
+            }
+        }
+        Ok(c)
+    }
+
+    /// `combine_passive_pass_set`.
+    pub fn passive_pass_set(&mut self) -> anyhow::Result<Vec<i64>> {
+        let mut l = Vec::new();
+        for i in 0..self.get(F::PsvNumMax).max(0) as usize {
+            if self.cnt(i)? > 0 {
+                l.push(self.pass(i)?);
+            }
+        }
+        Ok(l)
+    }
+
+    /// `combine_passive_id(idx)`.
+    fn passive_id(&mut self, idx: usize) -> anyhow::Result<i64> {
+        let p = self.pass(idx)?;
+        Ok(match crate::db::live_avatar::ruby_index(COMB_PASSIVE_SET.len(), p) {
+            Some(i) if self.cnt(idx)? > 0 => COMB_PASSIVE_SET[i][0],
+            _ => 0,
+        })
+    }
+
+    /// `get_all_passive_id`.
+    pub fn all_passive_id(&mut self) -> anyhow::Result<Vec<i64>> {
+        let mut ret: Vec<i64> =
+            self.card()?.passive_id.split('|').filter(|s| !s.is_empty()).map(ruby_to_i).collect();
+        for i in 0..self.get(F::PsvNumMax).max(0) as usize {
+            if self.cnt(i)? > 0 {
+                ret.push(self.passive_id(i)?);
+            }
+        }
+        Ok(ret)
+    }
+
+    /// `have_exp`.
+    fn have_exp(&self) -> anyhow::Result<i64> {
+        let mut ret = 0;
+        if self.combined() && self.exp() > 0 {
+            ret = self.exp().div_euclid(COMB_SEND_EXP_COEFFICIENT);
+        }
+        let card = self.card()?;
+        if !card.is_weapon {
+            anyhow::bail!("undefined method `material_exp'");
+        }
+        Ok(ret.max(card.material_exp))
+    }
+
+    /// `update_exp(sci_list, false)`.
+    fn update_exp(&mut self, list: &[Slot]) -> anyhow::Result<()> {
+        let mut add = 0;
+        for s in list {
+            add += s.have_exp()?;
+        }
+        self.row.exp = Some(self.exp() + add);
+        let mut set_level = 0;
+        for prm in SC_LEVEL_EXP_TABLE {
+            if self.exp() < prm {
+                break;
+            }
+            set_level += 1;
+        }
+        set_level = set_level.min(COMB_LEVEL_MAX);
+        if self.level() < COMB_LEVEL_MAX {
+            self.row.level = Some(set_level);
+        }
+        let mut psv = 0;
+        for (i, l) in COMB_PASSIVE_RELEASE_LEVEL_RULE.iter().rev().enumerate() {
+            if self.level() > *l {
+                psv = (COMB_PASSIVE_RELEASE_LEVEL_RULE.len() - i) as i64;
+                break;
+            }
+        }
+        self.set(F::PsvNumMax, psv);
+        Ok(())
+    }
+
+    /// `before_save` + `save_changes`: pack the memoised fields back.
+    pub async fn save(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+        for (i, f) in FIELDS.iter().enumerate() {
+            let Some(mut v) = self.memo[i] else { continue };
+            if v < 0 {
+                v = -v + 128;
+            }
+            let (p, bit, shift) = mask(*f);
+            match p {
+                1 => {
+                    let num = param1_value(self.row.combine_param1_str.as_deref().unwrap_or(""));
+                    let m = (v as i32 as u64).wrapping_shl(shift);
+                    self.row.combine_param1_str = Some(((num & !bit) | m).to_string());
+                }
+                2 => {
+                    let num = (n(self.row.combine_param2) as u64 & !bit) as u32;
+                    let m = (v as i32 as u32).wrapping_shl(shift);
+                    self.row.combine_param2 = Some((m | num) as i64);
+                }
+                _ => {
+                    let num = (n(self.row.combine_param3) as u64 & !bit) as u32;
+                    let m = (v as i32 as u32).wrapping_shl(shift);
+                    self.row.combine_param3 = Some((m | num) as i64);
+                }
+            }
+        }
+        let r = &self.row;
+        sqlx::query(
+            "UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, card_id = ?, combine_param1_str = ?, \
+             combine_param2 = ?, combine_param3 = ?, level = ?, exp = ?, before_deck_id = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(r.chara_card_deck_id)
+        .bind(r.card_id)
+        .bind(&r.combine_param1_str)
+        .bind(r.combine_param2)
+        .bind(r.combine_param3)
+        .bind(r.level)
+        .bind(r.exp)
+        .bind(r.before_deck_id)
+        .bind(time::format(time::now()))
+        .bind(r.id)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    fn limit(v: i64, max: i64, min: i64) -> i64 {
+        if v > max {
+            max
+        } else if v < min {
+            min
+        } else {
+            v
+        }
+    }
+
+    fn add_limit(&self, v: i64) -> anyhow::Result<i64> {
+        Ok(Self::limit(v, self.level() + self.restriction_add_param()?, COMB_ADD_PARAM_MIN))
+    }
+
+    /// `combine_update(result)`.
+    async fn combine_update(&mut self, pool: &SqlitePool, result: &[(String, i64)]) -> anyhow::Result<()> {
+        let mut incre: Vec<F> = Vec::new();
+        for (k, v) in result {
+            let field = match k.as_str() {
+                "base_sap" => Some(F::BaseSap),
+                "base_sdp" => Some(F::BaseSdp),
+                "base_aap" => Some(F::BaseAap),
+                "base_adp" => Some(F::BaseAdp),
+                "add_sap" => Some(F::AddSap),
+                "add_sdp" => Some(F::AddSdp),
+                "add_aap" => Some(F::AddAap),
+                "add_adp" => Some(F::AddAdp),
+                "base_max" => Some(F::BaseMax),
+                "add_max" => Some(F::AddMax),
+                _ => None,
+            };
+            match (k.as_str(), field) {
+                ("base_sap" | "base_sdp" | "base_aap" | "base_adp", Some(f)) => {
+                    let a = self.get(f);
+                    self.set(f, Self::limit(a + v, COMB_BASE_PARAM_MAX, COMB_BASE_PARAM_MIN));
+                }
+                ("add_sap" | "add_sdp" | "add_aap" | "add_adp", Some(f)) => {
+                    let a = self.get(f);
+                    let x = self.add_limit(a + v)?;
+                    self.set(f, x);
+                }
+                (_, Some(f)) => self.set(f, *v),
+                ("passive_id", None) => {
+                    let idx = self.passive_set_idx()?;
+                    let (cnt, cnt_max, pass) = Self::cnt_field(idx)?;
+                    let Some(i) = crate::db::live_avatar::ruby_index(COMB_PASSIVE_SET.len(), *v) else {
+                        anyhow::bail!("undefined method `[]' for nil:NilClass");
+                    };
+                    self.get(pass);
+                    self.set(pass, *v);
+                    self.set(cnt, COMB_PASSIVE_SET[i][2]);
+                    self.set(cnt_max, COMB_PASSIVE_SET[i][2]);
+                }
+                ("new_weapon_id", None) => {
+                    self.row.card_id = Some(*v);
+                    self.reload_card(pool).await?;
+                }
+                _ => {}
+            }
+            if k != "set" && *v > 0 {
+                if let Some(f) = field {
+                    incre.push(f);
+                }
+            }
+        }
+        self.over_check(&incre);
+        self.normal_combine_id_check(pool).await?;
+        Ok(())
+    }
+
+    /// `over_check(keys)`: random decreases until the base total fits.
+    fn over_check(&mut self, keys: &[F]) {
+        let all = [F::BaseSap, F::BaseSdp, F::BaseAap, F::BaseAdp];
+        let total: i64 = all.iter().map(|f| self.get(*f)).sum();
+        let max = self.get(F::BaseMax);
+        if total <= max {
+            return;
+        }
+        let mut decre = total - max;
+        let mut l: Vec<F> = all.iter().copied().filter(|f| !keys.contains(f)).collect();
+        if l.is_empty() {
+            l = all.to_vec();
+        }
+        let mut rng = rand::thread_rng();
+        while decre != 0 {
+            let r = rng.gen_range(0..l.len());
+            let f = l[r];
+            if self.get(f) > COMB_BASE_PARAM_MIN {
+                let v = self.get(f);
+                self.set(f, v - 1);
+                decre -= 1;
+            } else {
+                l.retain(|x| *x != f);
+                if l.is_empty() {
+                    l = all.to_vec();
+                }
+            }
+        }
+    }
+
+    /// `normal_combine_id_check`: the weapon type follows the highest base points.
+    async fn normal_combine_id_check(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+        if !self.card()?.restriction.is_empty() {
+            return Ok(());
+        }
+        let set = [
+            (F::BaseSap, self.get(F::BaseSap)),
+            (F::BaseSdp, self.get(F::BaseSdp)),
+            (F::BaseAap, self.get(F::BaseAap)),
+            (F::BaseAdp, self.get(F::BaseAdp)),
+        ];
+        let mut keys: Vec<Option<F>> = vec![Some(F::BaseSdp)];
+        let mut max = 0;
+        for (k, v) in set {
+            if v > max {
+                keys = vec![Some(k)];
+                max = v;
+            } else if v == max && v != 0 {
+                keys.push(Some(k));
+            }
+        }
+        if keys.len() <= 1 {
+            keys.push(None);
+        }
+        // COMB_NORMAL_TYPE_PARAM_ID_RULE
+        let id = match (keys[0], keys[1]) {
+            (Some(F::BaseSap), None) => Some(9005),
+            (Some(F::BaseSap), Some(F::BaseSdp)) => Some(9000),
+            (Some(F::BaseSap), Some(F::BaseAap)) => Some(9002),
+            (Some(F::BaseSap), Some(F::BaseAdp)) => Some(9005),
+            (Some(F::BaseSdp), None) => Some(9003),
+            (Some(F::BaseSdp), Some(F::BaseAap)) => Some(9004),
+            (Some(F::BaseSdp), Some(F::BaseAdp)) => Some(9003),
+            (Some(F::BaseAap), None) => Some(9004),
+            (Some(F::BaseAap), Some(F::BaseAdp)) => Some(9001),
+            (Some(F::BaseAdp), None) => Some(9003),
+            _ => None,
+        };
+        self.row.card_id = id;
+        self.reload_card(pool).await?;
+        Ok(())
+    }
+
+    /// `change_restriction_act`.
+    async fn change_restriction_act(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+        let add = self.restriction_add_param()?;
+        for f in [F::AddSap, F::AddSdp, F::AddAap, F::AddAdp] {
+            let a = self.get(f);
+            let x = self.add_limit(a + add)?;
+            self.set(f, x);
+        }
+        self.save(pool).await
+    }
+
+    /// `delete_from_deck`.
+    async fn delete_from_deck(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+        self.row.before_deck_id = self.row.chara_card_deck_id;
+        self.row.chara_card_deck_id = Some(0);
+        self.save(pool).await
+    }
+
+    /// The values of `update_combine_weapon_data_event`.
+    pub fn weapon_data(&mut self, vanish: &str) -> anyhow::Result<AchEvent> {
+        let ids: Vec<String> = self.all_passive_id()?.iter().map(|i| i.to_string()).collect();
+        let pass: Vec<String> = self.passive_pass_set()?.iter().map(|i| i.to_string()).collect();
+        let restriction = self.card()?.restriction.clone();
+        Ok(AchEvent::CombineWeaponData(Box::new(CombineWeaponData {
+            inv_id: self.row.id,
+            card_id: n(self.row.card_id),
+            base: [self.get(F::BaseSap), self.get(F::BaseSdp), self.get(F::BaseAap), self.get(F::BaseAdp)],
+            base_max: self.get(F::BaseMax),
+            add: [self.get(F::AddSap), self.get(F::AddSdp), self.get(F::AddAap), self.get(F::AddAdp)],
+            add_max: self.get(F::AddMax),
+            passive_id: ids.join("|"),
+            restriction,
+            cnt: format!("{}|{}", self.get(F::CntA), self.get(F::CntB)),
+            cnt_max: format!("{}|{}", self.get(F::CntAMax), self.get(F::CntBMax)),
+            level: self.level(),
+            exp: self.exp(),
+            psv_num_max: self.get(F::PsvNumMax),
+            psv_pass_set: pass.join("|"),
+            vani_psv_ids: vanish.to_string(),
+        })))
+    }
+}
+
+/// Arguments of `sc_update_combine_weapon_data`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CombineWeaponData {
+    pub inv_id: i64,
+    pub card_id: i64,
+    pub base: [i64; 4],
+    pub base_max: i64,
+    pub add: [i64; 4],
+    pub add_max: i64,
+    pub passive_id: String,
+    pub restriction: String,
+    pub cnt: String,
+    pub cnt_max: String,
+    pub level: i64,
+    pub exp: i64,
+    pub psv_num_max: i64,
+    pub psv_pass_set: String,
+    pub vani_psv_ids: String,
+}
+
+/// A parsed Ruby literal of `CombineCase#requirement`.
+#[derive(Debug, Clone)]
+enum Lit {
+    Int(i64),
+    Range(i64, i64, bool),
+    Arr(Vec<Lit>),
+    Hash(Vec<(String, Lit)>),
+}
+
+struct Parser<'a> {
+    s: &'a [u8],
+    i: usize,
+}
+
+impl Parser<'_> {
+    fn ws(&mut self) {
+        while self.i < self.s.len() && self.s[self.i].is_ascii_whitespace() {
+            self.i += 1;
+        }
+    }
+
+    fn eat(&mut self, t: &str) -> bool {
+        self.ws();
+        if self.s[self.i..].starts_with(t.as_bytes()) {
+            self.i += t.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn int(&mut self) -> Option<i64> {
+        self.ws();
+        let st = self.i;
+        if self.i < self.s.len() && self.s[self.i] == b'-' {
+            self.i += 1;
+        }
+        while self.i < self.s.len() && (self.s[self.i].is_ascii_digit() || self.s[self.i] == b'_') {
+            self.i += 1;
+        }
+        std::str::from_utf8(&self.s[st..self.i]).ok()?.replace('_', "").parse().ok()
+    }
+
+    fn value(&mut self) -> Option<Lit> {
+        self.ws();
+        if self.eat("{") {
+            let mut v = Vec::new();
+            loop {
+                if self.eat("}") {
+                    return Some(Lit::Hash(v));
+                }
+                if !self.eat(":") {
+                    return None;
+                }
+                let st = self.i;
+                while self.i < self.s.len() && (self.s[self.i].is_ascii_alphanumeric() || self.s[self.i] == b'_') {
+                    self.i += 1;
+                }
+                let k = String::from_utf8_lossy(&self.s[st..self.i]).to_string();
+                if !self.eat("=>") {
+                    return None;
+                }
+                v.push((k, self.value()?));
+                self.eat(",");
+            }
+        }
+        if self.eat("[") {
+            let mut v = Vec::new();
+            loop {
+                if self.eat("]") {
+                    return Some(Lit::Arr(v));
+                }
+                v.push(self.value()?);
+                self.eat(",");
+            }
+        }
+        let a = self.int()?;
+        if self.eat("...") {
+            return Some(Lit::Range(a, self.int()?, true));
+        }
+        if self.eat("..") {
+            return Some(Lit::Range(a, self.int()?, false));
+        }
+        Some(Lit::Int(a))
+    }
+}
+
+/// `get_range_judge_proc`.
+fn judge(l: &Lit, v: i64) -> bool {
+    match l {
+        Lit::Int(i) => *i == v,
+        Lit::Range(a, b, ex) => *a <= v && if *ex { v < *b } else { v <= *b },
+        _ => false,
+    }
+}
+
+/// A `combine_cases` row.
+#[derive(Debug, Clone, FromRow)]
+pub struct Case {
+    pub id: i64,
+    pub requirement: Option<String>,
+    pub mod_type: Option<i64>,
+    pub mod_args: Option<String>,
+    pub limited: Option<i64>,
+    pub priority: Option<i64>,
+    pub combined_w_id: Option<i64>,
+    pub pow: Option<i64>,
+}
+
+impl Case {
+    /// `condition`: `{:base=>[], :add=>[[]]}` merged with the requirement.
+    fn condition(&self) -> anyhow::Result<(Vec<Lit>, Vec<Vec<Lit>>)> {
+        let mut base = Vec::new();
+        let mut add = vec![Vec::new()];
+        let req = self.requirement.clone().unwrap_or_default();
+        if !req.is_empty() {
+            let r = req.replace('|', ",");
+            let Some(Lit::Hash(h)) = (Parser { s: r.as_bytes(), i: 0 }).value() else {
+                anyhow::bail!("combine case {}: cannot read requirement {req:?}", self.id);
+            };
+            for (k, v) in h {
+                match (k.as_str(), v) {
+                    ("base", Lit::Arr(a)) => base = a,
+                    ("add", Lit::Arr(a)) => {
+                        add = a.into_iter().map(|x| if let Lit::Arr(y) = x { y } else { vec![x] }).collect();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok((base, add))
+    }
+
+    /// `check?(base_id, add_id_list)`.
+    fn check(&self, base_id: i64, adds: &[i64]) -> anyhow::Result<bool> {
+        let (base, add) = self.condition()?;
+        let mut ret = base.is_empty() || base.iter().any(|c| judge(c, base_id));
+        if ret {
+            let mut used = vec![false; adds.len()];
+            for ac in &add {
+                for (i, a) in adds.iter().enumerate() {
+                    ret = false;
+                    // An empty condition list accepts any material.
+                    if !used[i] && (ac.is_empty() || ac.iter().any(|c| judge(c, *a))) {
+                        used[i] = true;
+                        ret = true;
+                        break;
+                    }
+                }
+                if !ret {
+                    break;
+                }
+            }
+        }
+        Ok(ret)
+    }
+
+    /// `get_mod_args`.
+    fn mod_args(&self) -> Vec<Arg> {
+        self.mod_args
+            .clone()
+            .unwrap_or_default()
+            .split('|')
+            .filter(|c| !c.is_empty())
+            .map(|c| match c.strip_prefix(':') {
+                Some(s) => Arg::Sym(s.to_string()),
+                None => Arg::Int(ruby_to_i(c)),
+            })
+            .collect()
+    }
+
+    /// `get_result_combined_param`.
+    fn result(&self) -> anyhow::Result<Vec<(String, i64)>> {
+        let mut ret: Vec<(String, i64)> = Vec::new();
+        let a = self.mod_args();
+        let bad = || anyhow::anyhow!("combine case {}: wrong mod_args", self.id);
+        let sym = |i: usize| match a.get(i) {
+            Some(Arg::Sym(s)) => Ok(s.clone()),
+            _ => Err(bad()),
+        };
+        let int = |i: usize| match a.get(i) {
+            Some(Arg::Int(v)) => Ok(*v),
+            _ => Err(bad()),
+        };
+        let mut rng = rand::thread_rng();
+        let base_list = ["base_sap", "base_sdp", "base_aap", "base_adp"];
+        let add_list = ["add_sap", "add_sdp", "add_aap", "add_adp"];
+        let shift = |list: &[&str], t: String, n: i64, rng: &mut rand::rngs::ThreadRng| {
+            let l: Vec<&str> = list.iter().copied().filter(|x| *x != t).collect();
+            let mut r = vec![(t, -n)];
+            for _ in 0..n {
+                let k = l[rng.gen_range(0..l.len())].to_string();
+                match r.iter_mut().find(|(a, _)| *a == k) {
+                    Some(e) => e.1 += 1,
+                    None => r.push((k, 1)),
+                }
+            }
+            r
+        };
+        match n(self.mod_type) {
+            0 => {}
+            1 => ret.push((sym(0)?, int(1)?)),
+            2 => {
+                let (t, min, max) = (sym(0)?, int(1)?, int(2)?);
+                anyhow::ensure!(max > 0, "rand(0) gives a Float");
+                ret.push((t, rng.gen_range(0..max) + min));
+            }
+            3 => ret = shift(&base_list, sym(0)?, int(1)?, &mut rng),
+            4 => ret = shift(&add_list, sym(0)?, int(1)?, &mut rng),
+            5 | 6 => {
+                let (f, t, v) = (sym(0)?, sym(1)?, int(2)?);
+                ret.push((f, -v));
+                match ret.iter_mut().find(|(k, _)| *k == t) {
+                    Some(e) => e.1 = v,
+                    None => ret.push((t, v)),
+                }
+            }
+            7 => {
+                ret.push(("set".into(), 1));
+                ret.push((sym(0)?, int(1)?));
+            }
+            8 => {
+                ret.push(("set".into(), 1));
+                ret.push(("passive_id".into(), int(0)?));
+            }
+            9 => {
+                ret = shift(&base_list, sym(0)?, int(1)?, &mut rng);
+                ret.push(("base_max".into(), COMB_BASE_TOTAL_MAX));
+                ret.push(("add_max".into(), COMB_ADD_TOTAL_MAX));
+            }
+            m => anyhow::bail!("undefined mod type {m}"),
+        }
+        if n(self.combined_w_id) > 0 {
+            set_key(&mut ret, "new_weapon_id", n(self.combined_w_id));
+        }
+        Ok(ret)
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Arg {
+    Sym(String),
+    Int(i64),
+}
+
+fn set_key(h: &mut Vec<(String, i64)>, k: &str, v: i64) {
+    match h.iter_mut().find(|(a, _)| a == k) {
+        Some(e) => e.1 = v,
+        None => h.push((k.to_string(), v)),
+    }
+}
+
+/// `CombineCase::choose_one`.
+fn choose_one(set: &[Case]) -> Option<Case> {
+    let mut prob = 0;
+    let mut list = vec![0; set.len()];
+    for (i, s) in set.iter().enumerate() {
+        list[i] = prob;
+        prob += n(s.pow);
+    }
+    if prob < 100 {
+        prob = 100;
+    }
+    let r = rand::thread_rng().gen_range(0..prob);
+    for (i, c) in list.iter().rev().enumerate() {
+        if r > *c {
+            return Some(set[list.len() - 1 - i].clone());
+        }
+    }
+    None
+}
+
+/// `CombineCase::combine(base_id, add_id_list, case_list)`.
+fn combine_cases(base_id: i64, adds: &[i64], cases: &[Case]) -> anyhow::Result<Vec<(String, i64)>> {
+    let mut ok: Vec<(i64, Vec<Case>)> = Vec::new();
+    for c in cases {
+        if c.check(base_id, adds)? {
+            let l = n(c.limited);
+            match ok.iter_mut().find(|(k, _)| *k == l) {
+                Some(e) => e.1.push(c.clone()),
+                None => ok.push((l, vec![c.clone()])),
+            }
+        }
+    }
+    let mut list: Vec<(i64, Vec<Case>)> = Vec::new();
+    for (_, o) in &ok {
+        let mut max = 0;
+        for c in o {
+            let l = n(c.limited);
+            let pos = match list.iter().position(|(k, _)| *k == l) {
+                Some(p) => p,
+                None => {
+                    list.push((l, Vec::new()));
+                    list.len() - 1
+                }
+            };
+            let p = n(c.priority);
+            if max < p {
+                list[pos].1 = vec![c.clone()];
+                max = p;
+            } else if max == p {
+                list[pos].1.push(c.clone());
+            }
+        }
+    }
+    let mut ret: Vec<Case> = Vec::new();
+    for (i, r) in list {
+        if i == 0 || r.len() < 2 {
+            ret.extend(r);
+        } else if let Some(c) = choose_one(&r) {
+            ret.push(c);
+        }
+    }
+    // get_update_param_hash
+    let points = ["add_sap", "add_sdp", "add_aap", "add_adp", "base_sap", "base_sdp", "base_aap", "base_adp"];
+    let mut h: Vec<(String, i64)> = Vec::new();
+    for c in ret {
+        for (k, v) in c.result()? {
+            match h.iter_mut().find(|(a, _)| *a == k) {
+                Some(e) if points.contains(&k.as_str()) => e.1 += v,
+                Some(e) => e.1 = v,
+                None => h.push((k, v)),
+            }
+        }
+    }
+    Ok(h)
+}
+
+impl LiveAvatar {
+    /// `combine(inv_id_list)`: `(success, card id, inventory id)`.
+    pub async fn combine(&mut self, list_str: &str) -> anyhow::Result<(bool, i64, i64)> {
+        let pool = self.pool.clone();
+        let mut ids: Vec<&str> = list_str.split(',').collect();
+        while ids.last().is_some_and(|s| s.is_empty()) {
+            ids.pop();
+        }
+        if list_str.is_empty() {
+            ids.clear();
+        }
+        let base_id = if ids.is_empty() { None } else { Some(ids.remove(0)) };
+        let mut set_ids: Vec<i64> = ids.iter().map(|s| ruby_to_i(s)).collect();
+        // binder.get_slot_card_inventory(set_id_list)
+        let binder = self.decks().await?.first().map(|d| d.id).unwrap_or(0);
+        let rows: Vec<SlotRow> = sqlx::query_as(&format!(
+            "SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY id"
+        ))
+        .bind(binder)
+        .fetch_all(&pool)
+        .await?;
+        let mut sci_set: Vec<Slot> = Vec::new();
+        if !set_ids.is_empty() {
+            for r in rows {
+                if set_ids.contains(&r.id) {
+                    set_ids.retain(|x| *x != r.id);
+                    sci_set.push(Slot::from_row(&pool, r).await?);
+                    if set_ids.is_empty() {
+                        break;
+                    }
+                }
+            }
+        }
+        // CharaCardSlotInventory[base_id]: the id as SQLite reads a string.
+        let base = match base_id.and_then(|s| s.trim().parse::<i64>().ok()) {
+            Some(id) => Slot::load(&pool, id).await?,
+            None => None,
+        };
+        let Some(mut base) = base else { return Ok((false, 0, 0)) };
+        if sci_set.is_empty() {
+            return Ok((false, 0, 0));
+        }
+        let mut cases: Vec<Case> = Vec::new();
+        let mut use_ids = Vec::new();
+        for c in &sci_set {
+            if !c.card()?.is_weapon {
+                anyhow::bail!("undefined method `combine_cases'");
+            }
+            let cs: Vec<Case> = sqlx::query_as(
+                "SELECT id, requirement, mod_type, mod_args, limited, priority, combined_w_id, pow FROM combine_cases \
+                 WHERE weapon_card_id = ? ORDER BY id",
+            )
+            .bind(c.row.card_id)
+            .fetch_all(&pool)
+            .await?;
+            cases.extend(cs);
+            use_ids.push(n(c.row.card_id));
+        }
+        let pre_restriction = base.card()?.restriction.clone();
+        if cases.len() > 1
+            && !pre_restriction.is_empty()
+            && !CHARA_GROUP_MEMBERS.iter().any(|(k, _)| *k == pre_restriction)
+        {
+            let cid = n(base.row.card_id);
+            cases.retain(|c| n(c.combined_w_id) != cid);
+        }
+        let result = combine_cases(n(base.row.card_id), &use_ids, &cases)?;
+        tracing::info!(
+            "<UID:{}>Avatar: [combine_result] base_inv:{} base_card_id:{:?} use_card_ids:{use_ids:?} result:{result:?}",
+            n(self.row.player_id),
+            base.row.id,
+            base.row.card_id
+        );
+        let success = !result.is_empty() || use_ids.iter().any(|c| COMB_EXP_ITEM_IDS.contains(c));
+        if success {
+            base.combine_update(&pool, &result).await?;
+            base.update_exp(&sci_set)?;
+            base.save(&pool).await?;
+            if pre_restriction.is_empty() && !base.card()?.restriction.is_empty() {
+                base.change_restriction_act(&pool).await?;
+            }
+            for c in sci_set.iter_mut() {
+                c.delete_from_deck(&pool).await?;
+            }
+            let ev = base.weapon_data("")?;
+            self.push(ev);
+        }
+        Ok((success, n(base.row.card_id), base.row.id))
+    }
+}
