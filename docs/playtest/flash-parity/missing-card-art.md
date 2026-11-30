@@ -14,6 +14,21 @@
 - 可達性以正式繁中資料優先，缺少整張繁中表時沿用共用 `ja` 表。依欄位類型追查取得、成長、商店、暗房、任務敵隊與獎勵、活動及合成。卡號、地形號、CPU 隊伍號及商品號各自查表。例如任務 #488、#10113 都引用地形 #20035，該地形的敵隊是 #10012。巴克貝亞德的卡號同為 #20035，實際出現在另一組關卡。 [原版資料匯入](../../../tools/legacy-build/README.md) · [繁中任務表](../../../app/server/data/csv/tcn/Quests.csv) · [共用地形表](../../../app/server/data/csv/ja/QuestLands.csv)
 - 「目前未找到入口」指所查的固定繁中資料及原版流程沒有找到正常取得或出場路徑。它可作為現行一般流程的良性缺漏判定。舊存檔、活動資料與其他發行版仍需按實際持有或下發的卡號判斷。
 
+## 其他公開來源
+
+這一輪逐一追查 **83 個檔名**，包含 82 個卡面和巴克貝亞德立繪。以不分大小寫的檔名和去除語系尾碼後的檔名比對，也查了同名的其他副檔名。下列來源均未找到可驗證的對應檔案。
+
+| 來源 | 查核結果 |
+| --- | --- |
+| `caminkunick/unlight-resource` | 掃描 `67a6e9a` 全部 7,106 個路徑。`swf/` 的 6,685 個 SWF 均有對應的固定鏡像 `public/image/` 路徑。另抽查 `item_f_zx01.swf`、`item_f_zzj01.swf`，兩者各自與固定鏡像的 SHA-256 相同。現有 PNG 也沒有缺檔的同名項目。 [提交樹](https://github.com/caminkunick/unlight-resource/tree/67a6e9aa352bfb1bd9c18c4bbd9ad5a5fc5f4760) |
+| `Unlight-Images` 公開分支與 `UnlightCloud/shell` | 53 個可讀的公開素材鏡像目前指向三個不同提交。沿固定素材及 `jbblily` 歷史和 Shell 的全部六個預覽標籤追查，共去重掃描 98 個提交樹，83 個檔名全數未命中。用 `cc03_02.swf`、`cc11n_01.swf`、`item_f_zx01.swf` 驗證掃描有抓到既存檔。 [Shell 預覽標籤](https://github.com/UnlightCloud/shell/tags) |
+| `UnlightCloud/shell` Windows 發佈 ZIP | 直接掃描預覽版 +5 和 +6 的封裝目錄。每份各有 6,936 個項目，含 6,521 個 SWF。兩份都找到相鄰編號的 `standmon070_00.swf`、`standmon072_00.swf`，83 個目標檔全數未命中。 [預覽 +5](https://github.com/UnlightCloud/shell/releases/tag/v0.1.0-preview%2B5) · [預覽 +6](https://github.com/UnlightCloud/shell/releases/tag/v0.1.0-preview%2B6) |
+| `houshiner/unlightdocker` | 檢查 `6972835` 的 `Unlight-docker.zip` 內全部 2,029 個項目，沒有 SWF 或內層壓縮檔。 [封裝所在提交](https://github.com/houshiner/unlightdocker/tree/69728359252bb0c0469bdc886ba0417321f4bcf7) |
+| `Stvchm9703/unlight-zwei-unity` | `535f713` 沒有 SWF。瑪格莉特的同名 `cc15.ab` 是 Zwei 的角色素材包，唯一轉生封面 `cover_n1.png` 的可見像素與已收錄的原版 Lv1（#2141）相同。包內卡表沒有缺圖的 #2148–2150。 [素材包清單](https://github.com/Stvchm9703/unlight-zwei-unity/blob/535f7138be2cd4eae033ca04f3b822e69caba0ab/Assets/StreamingAssets/mac/cc15.ab.manifest) · [卡表](https://github.com/Stvchm9703/unlight-zwei-unity/blob/535f7138be2cd4eae033ca04f3b822e69caba0ab/Assets/Data/cc15/card_set.json) |
+| 其他專案 | `ULGG_Unlight`、`Ix-Tap3/Unlight`、`unlight-copycat` 以及 `unlightvbe` 的 QS、玩家版和 Zeta 所查提交樹沒有 SWF，也沒有這批缺檔的同名素材。 [ULGG](https://github.com/Leway1118/ULGG_Unlight/tree/311e829b6b5eae4116a7cfe876adc53baa69f1a7) · [Ix-Tap3](https://github.com/Ix-Tap3/Unlight/tree/007065195b12a88d61722bbac726f8bb229920f1) · [Copycat](https://github.com/BaeMinCheon/unlight-copycat/tree/837e829e77426c5993007f400bece0b1c3520406) · [QS](https://github.com/unlightvbe/unlightvbe_qs/tree/ec993ba97cc2da5dc1f9d272dbfc8a96eb7c7a5c) · [QS 玩家版](https://github.com/unlightvbe/unlightvbe_qs_user/tree/02aa695bb3b70d217112bb45686bfe076f6f658e) · [Zeta](https://github.com/unlightvbe/unlightvbe_zeta/tree/d718fe54a2e830476fcf3d7d62b48fae1f1b9616) |
+
+2015 年的合作公告可核對活動背景。日文社群資料站有巴克貝亞德的文字條目，也將黑水仙、鐵處女、蝶蛹、巨木之弓等列在未實裝裝備。這些條目只有文字，無法提供對應的原版檔案。歷史 CPA GitHub 素材庫目前回傳 404。Flashpoint、Wayback 及 Software Heritage 相關索引在這次查核中無法讀取，是否有封存仍待確認。 [合作公告](https://gnn.gamer.com.tw/detail.php?sn=113762) · [日文社群資料站](https://wikiwiki.jp/schizo/%E3%83%96%E3%83%A9%E3%82%A6%E3%82%B6%E7%89%88%E6%9C%AA%E5%AE%9F%E8%A3%85%E8%A6%81%E7%B4%A0) · [當年開源紀錄](https://www.ptt.cc/bbs/Unlight/M.1564472505.A.3C0.html)
+
 ## 角色與怪物卡
 
 ### 81 張轉生卡
@@ -24,7 +39,7 @@
 
 ### 巴克貝亞德 #20035
 
-這張曾用於繁中《鬼太郎》合作活動。活動任務 #20999–21031 共 33 筆，皆在地圖 #300「斷絕之谷」。原版資料從任務進入地形 #20365–20370，再以 CPU 隊伍 #10175–10177 生成巴克貝亞德。繁中任務文字標示活動結束後消失。對應成就 #675–677 的有效期間為 2015 年 4 月 23 日到 30 日。地圖 #300 是活動用地形，目前的普通地圖選區與普通任務搜尋沒有該入口。 [繁中活動任務表](../../../app/server/data/csv/tcn/Quests.csv#L2487) · [原版地形](../../../app/server/data/csv/ja/QuestLands.csv#L1698) · [敵隊](../../../app/server/data/csv/ja/CpuCardDatas.csv#L311) · [繁中活動成就](../../../app/server/data/csv/tcn/Achievements.csv#L676) · [合作備註](../../../app/server/data/csv/ja/Achievements.csv#L676) · [普通地圖設定](../../../app/server/src/constants/common_constants.rb#L1699)
+原版繁中資料將這張卡配置於《鬼太郎》合作活動。活動任務 #20999–21031 共 33 筆，皆在地圖 #300「斷絕之谷」。原版資料從任務進入地形 #20365–20370，再以 CPU 隊伍 #10175–10177 生成巴克貝亞德。繁中任務文字標示活動結束後消失。對應成就 #675–677 的有效期間為 2015 年 4 月 23 日到 30 日。地圖 #300 是活動用地形，目前的普通地圖選區與普通任務搜尋沒有該入口。 [繁中活動任務表](../../../app/server/data/csv/tcn/Quests.csv#L2487) · [原版地形](../../../app/server/data/csv/ja/QuestLands.csv#L1698) · [敵隊](../../../app/server/data/csv/ja/CpuCardDatas.csv#L311) · [繁中活動成就](../../../app/server/data/csv/tcn/Achievements.csv#L676) · [合作備註](../../../app/server/data/csv/ja/Achievements.csv#L676) · [普通地圖設定](../../../app/server/src/constants/common_constants.rb#L1699)
 
 若有一筆合法且未完成的活動任務庫存，Ruby 的進場檢查仍依持有人、任務狀態、空閒牌組與任務的 1 AP 處理。這使缺圖可以在有效庫存下重現。目前能確認的是原版規則和匯入的任務資料。歷史營運是否清掉舊玩家庫存沒有封存資料可核對。 [原版進場檢查](../../../app/server/src/model/avatar.rb#L3096) · [原版登入清理](../../../app/server/src/model/avatar.rb#L3455)
 
