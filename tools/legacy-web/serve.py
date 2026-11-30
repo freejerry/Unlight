@@ -6,7 +6,7 @@ from contextlib import suppress
 from csv import DictReader
 from functools import lru_cache
 from hashlib import sha256
-from json import loads
+from json import dumps, loads
 from pathlib import Path
 import re
 from xml.etree import ElementTree
@@ -27,6 +27,12 @@ SERVICES = (
     ("GlobalChat", 12020, 3, 3),
 )
 PORTS = tuple(port for _, port, _, _ in SERVICES)
+MATCH_CHANNEL_SOURCE_HOSTS = {
+    12004: HOST,
+    12010: HOST,
+    12016: "0.0.0.0",  # The pinned Match service advertises its original bind alias in Data SC14.
+    12080: HOST,
+}
 ROOT = Path(__file__).resolve().parent
 PUBLIC_CONFIG = ROOT.parents[1] / "app/client/public"
 NATIVE_ROOT = ROOT.parents[1] / "web-client"
@@ -789,6 +795,32 @@ def client_config(server_offset, direct_sockets):
     return ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
+def match_channel_player(server_offset):
+    aliases = []
+    for logical_port, host in MATCH_CHANNEL_SOURCE_HOSTS.items():
+        advertised_port = logical_port + server_offset
+        if host == HOST and advertised_port in PORTS:
+            if advertised_port != logical_port:
+                raise ValueError("--match-channel requires an offset that does not collide with original client ports")
+            continue
+        aliases.append(dict(host=host, port=advertised_port, logicalPort=logical_port))
+
+    source = (ROOT / "player.js").read_text(encoding="utf-8")
+    socket_proxy = """      socketProxy: serverPorts.map(port => ({
+        host: "127.0.0.1",
+        port,
+        proxyUrl: new URL("/socket/" + port, location.href.replace(/^http/, "ws")).href,
+      })),"""
+    if source.count(socket_proxy) != 1:
+        raise ValueError("Original player.js socketProxy block changed")
+    additional_proxies = f""".concat({dumps(aliases)}.map(({{host, port, logicalPort}}) => ({{
+        host,
+        port,
+        proxyUrl: new URL("/socket/" + logicalPort, location.href.replace(/^http/, "ws")).href,
+      }}))),"""
+    return source.replace(socket_proxy, socket_proxy.removesuffix(",") + additional_proxies, 1).encode("utf-8")
+
+
 def https_origin(value):
     try:
         url = URL(value)
@@ -812,8 +844,15 @@ def validate_news(path):
 def create_app(
     client, assets, ruffle, listen_port, server_offset,
     preview_origin=None, direct_sockets=False, *, native=False, news=None,
-    tcn_device_font=None, source_login_wasm=None,
+    tcn_device_font=None, source_login_wasm=None, match_channel=False,
 ):
+    relay_ports = set(PORTS)
+    if match_channel:
+        if native or direct_sockets or preview_origin:
+            raise ValueError("--match-channel is for loopback Ruffle Web")
+        relay_ports.update(MATCH_CHANNEL_SOURCE_HOSTS)
+        if any(not 0 < port + server_offset <= 65535 for port in relay_ports):
+            raise ValueError("ports must be between 1 and 65535")
     if native and (preview_origin or direct_sockets):
         raise ValueError("native mode uses loopback WebSocket clients")
     if native and tcn_device_font is not None:
@@ -865,7 +904,7 @@ def create_app(
 
     async def relay(request):
         port = int(request.match_info["port"])
-        if port not in PORTS:
+        if port not in relay_ports:
             raise web.HTTPNotFound()
         if request.headers.get("Origin") not in origins:
             raise web.HTTPForbidden()
@@ -1408,8 +1447,10 @@ def create_app(
         app.router.add_get("/", classic_index)
     else:
         app.router.add_get("/", serve_file(index_path))
-    for filename in ("player.css", "player.js"):
-        app.router.add_get(f"/{filename}", serve_file(ROOT / filename))
+    app.router.add_get("/player.css", serve_file(ROOT / "player.css"))
+    player = (serve_bytes(match_channel_player(server_offset), "text/javascript") if match_channel
+              else serve_file(ROOT / "player.js"))
+    app.router.add_get("/player.js", player)
     app.router.add_get("/Unlight.swf", serve_file(client))
     app.router.add_get("/public/config.xml", config)
     app.router.add_get("/public/{filename:.*}", static_asset)
@@ -1431,9 +1472,12 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--direct-sockets", action="store_true", help="Use TCP ports for Ruffle Desktop")
     modes.add_argument("--native", action="store_true", help="Serve loopback native diagnostics")
+    modes.add_argument("--match-channel", action="store_true", help="Proxy the isolated Match channel in loopback Ruffle Web")
     args = parser.parse_args()
     if args.preview_origin and args.direct_sockets:
         parser.error("--direct-sockets is for a loopback Ruffle Desktop session")
+    if args.preview_origin and args.match_channel:
+        parser.error("--match-channel is for loopback Ruffle Web")
     if not 0 < args.port <= 65535 or any(not 0 < port + args.server_offset <= 65535 for port in PORTS):
         parser.error("ports must be between 1 and 65535")
     if args.source_login_wasm is not None and not args.native:
@@ -1465,7 +1509,7 @@ def main():
             app = create_app(
                 args.client.resolve(), args.assets.resolve(), args.ruffle.resolve(),
                 args.port, args.server_offset, args.preview_origin, args.direct_sockets,
-                news=args.news, tcn_device_font=args.tcn_device_font,
+                news=args.news, tcn_device_font=args.tcn_device_font, match_channel=args.match_channel,
             )
         except ValueError as error:
             parser.error(str(error))

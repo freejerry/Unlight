@@ -31,6 +31,11 @@ SERVICES = (
     ("quest", "quest", 12005, 3, 3),
     ("global-chat", "global_chat", 12020, 3, 3),
 )
+MATCH_SERVICES = (
+    ("match", "matching", 12016, 3, 16),
+    ("chat", "chat", 12010, 3, 7),
+    ("watch", "watch", 12080, 3, 3),
+)
 
 
 @contextlib.contextmanager
@@ -197,15 +202,15 @@ def request(connection, stream, command, arguments=b""):
     return stream.read(struct.unpack("!I", header)[0] + 1)
 
 
-def start_services(stack, run_dir, server, env, offset):
+def start_services(stack, run_dir, server, env, offset, service_specs=SERVICES):
     running = []
-    for label, entrypoint, port, ping, pong in SERVICES:
+    for label, entrypoint, port, ping, pong in service_specs:
         port += offset
         command = [
             "ruby", "-r", "optparse", "-r", str(HERE / "loopback.rb"),
             f"src/{entrypoint}.rb", "-p", str(port),
         ]
-        if label == "game":
+        if label in {"game", "match", "watch"}:
             command.extend(("-i", "1"))
         process, log = start_process(stack, run_dir, label, command, server, env)
         running.append(process)
@@ -220,6 +225,15 @@ def start_services(stack, run_dir, server, env, offset):
                     raise RuntimeError("auth: unexpected response for unregistered player.")
                 print("auth: unregistered player rejected", flush=True)
     return running
+
+
+def check_match_channel_ready(server, port):
+    with contextlib.closing(sqlite3.connect(server / "data/game_dev2.db")) as db:
+        channel = db.execute(
+            "SELECT state FROM channels WHERE host = '0.0.0.0' AND port = ?", (port,)
+        ).fetchone()
+    if channel != (0,):
+        raise RuntimeError("The original Match service did not open its isolated channel.")
 
 
 def characterize(args, run_dir, server, env):
@@ -255,15 +269,17 @@ def characterize(args, run_dir, server, env):
 
 def main(args):
     port_offset = args.port_offset
-    services = args.mode in {"serve", "smoke"}
-    service_ports = tuple(s[2] + port_offset for s in SERVICES) if services else ()
-    for port in service_ports:
+    service_specs = SERVICES if args.mode in {"serve", "smoke"} else ()
+    if args.match_channel:
+        service_specs += MATCH_SERVICES
+    service_ports = {label: port + port_offset for label, _, port, _, _ in service_specs}
+    for port in service_ports.values():
         if not 1 <= port <= 65535:
             raise ValueError(f"Invalid service port {port}.")
         available_port(port)
-    if not 0 <= args.cache_port <= 65535 or args.cache_port in service_ports:
+    if not 0 <= args.cache_port <= 65535 or args.cache_port in service_ports.values():
         raise ValueError("Invalid or conflicting Memcached port.")
-    cache_port = available_port(args.cache_port, service_ports)
+    cache_port = available_port(args.cache_port, service_ports.values())
 
     password = None
     if args.playtest_user:
@@ -282,13 +298,18 @@ def main(args):
             prep_args.append("first-quest")
         # Bootstrap the schema before loading models and their column accessors again.
         run_ruby("prepare.rb", prep_args, server, env, run_dir / "prepare.log", stdin=password)
-        if not services:
+        if args.match_channel:
+            ports = [str(service_ports[label]) for label in ("match", "game", "chat", "watch")]
+            run_ruby("match-channel-fixture.rb", ports, server, env, run_dir / "match-channel-fixture.log")
+        if not service_specs:
             characterize(args, run_dir, server, env)
             return
 
         print(f"Legacy source {revision[:8]} · {run_dir}", flush=True)
-        running = start_services(stack, run_dir, server, env, port_offset)
-        print(f"All {len(SERVICES)} original Ruby services ready on loopback.", flush=True)
+        running = start_services(stack, run_dir, server, env, port_offset, service_specs)
+        if args.match_channel:
+            check_match_channel_ready(server, service_ports["match"])
+        print(f"All {len(service_specs)} original Ruby services ready on loopback.", flush=True)
         if args.mode == "serve":
             while all(process.poll() is None for process in [cache, *running]):
                 time.sleep(1)
@@ -314,6 +335,10 @@ if __name__ == "__main__":
     )
     parser.add_argument("--playtest-user", help="Prompt for a local playtest account password.")
     parser.add_argument(
+        "--match-channel", action="store_true",
+        help="Seed one isolated free channel and run Match, Chat and Watch with the standard services.",
+    )
+    parser.add_argument(
         "--playtest-first-quest", action="store_true",
         help="Prepare the original first quest for a disposable playtest account.",
     )
@@ -323,6 +348,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.playtest_first_quest and (args.mode != "serve" or not args.playtest_user or not args.master):
         parser.error("--playtest-first-quest requires serve, --playtest-user and --master")
+    if args.mode == "characterize" and args.match_channel:
+        parser.error("--match-channel requires serve or smoke")
     if args.mode == "characterize" and (args.master or args.playtest_user):
         parser.error("characterize always uses a fresh database without any accounts.")
     if args.mode != "characterize" and (args.check or args.output):

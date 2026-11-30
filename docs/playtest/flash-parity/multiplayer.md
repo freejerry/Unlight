@@ -1,6 +1,12 @@
 # Unlight 原版多人對戰與襲擊盤點
 
-基準為整合工作樹 `cc2ef53`。以下區分原版 Flash／Ruby 已有邏輯、素材鏡像實際存在的檔案，以及整合版能證明的範圍。這次只讀程式和檔案，沒有連線多人服務、試玩或截圖，也沒有修改產品。
+來源與素材盤點以整合工作樹 `cc2ef53` 為起點。自由頻道實跑記錄補上原版在隔離 Ruby 服務中的實際行為。
+
+## 自由頻道的繁中 Flash 實跑
+
+隔離啟動器與 Ruffle 閘道均可加上 `--match-channel`。兩邊使用相同的埠偏移。原版 SQLite 測試底庫的頻道表為空，由原版 Ruby 模型建立一筆自由頻道，再啟動 Match、Chat、Watch。Ruffle 依原版 Data 回覆中的四個位址選連線，閘道將指定埠轉至同一台機器的回環位址。 [Ruby 啟動器](../../../tools/legacy-server/run.py) · [頻道資料](../../../tools/legacy-server/match-channel-fixture.rb) · [閘道](../../../tools/legacy-web/serve.py) · [隔離重跑說明](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/channel-entry.md)
+
+繁中 Flash 實跑登入 → 對戰 → 頻道 → 退出 → 重進 → 大廳。「對戰」從 Data `SC14` 讀取端點，兩次選頻道都完成 Match、Game、Chat、Watch 認證。Match 各回覆頻道 ID 1 和 24 個空房位。兩次退出各關閉四條連線，Auth、Data、Lobby 持續使用首次登入的連線。SQLite 核對 AP 5/5、100 Gems、三次免費對戰及 Deck 1。實拍比較已涵蓋頻道列表、入頻道、退出、重入和返回大廳。下一步為新版接入同一路徑，並驗證有真人或有房間的情境。 [原版畫面、封包與前後資料](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-channel-entry/README.md)
 
 ## 目前整合版
 
@@ -64,8 +70,8 @@
 
 ## 服務支援的缺口與未驗證項目
 
-- 開發 Ruby 啟動器及 WebSocket 閘道都只列 Auth、Lobby、Data、Game、Quest、GlobalChat。Match、Chat、Watch、Raid、RaidData、RaidChat、RaidRank 未包含在兩者。原版 Ruby 實作存在，目前沒有這七個服務從瀏覽器可達或完成認證的證據。 [Ruby 服務清單](../../../tools/legacy-server/run.py#L26) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
-- 頻道的 Match、Game、Chat、Watch 主機與埠由 Ruby Channel 資料透過 Data 發送，MatchServer 用監聽位址比對已設的 Channel 資料。個別頻道旁觀模式預設與全域 Watch 模式是兩層設定。要讀目前隔離資料庫與服務啟動後的實際頻道回傳，這次沒有查證種子頻道資料是否存在。 [MatchServer](../../../app/server/src/protocol/matchserver.rb#L16) · [Channel schema 與清單](../../../app/server/src/model/channel.rb) · [Watch 常數](../../../app/server/src/constants/constants.rb#L93)
+- 開發 Ruby 啟動器的預設服務是 Auth、Lobby、Data、Game、Quest、GlobalChat。`--match-channel` 為隔離的原版 Flash 驗收增加 Match、Chat、Watch。Raid、RaidData、RaidChat、RaidRank 還需各自接通驗證。 [Ruby 服務清單](../../../tools/legacy-server/run.py#L26) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
+- 頻道的 Match、Game、Chat、Watch 主機與埠由 Ruby Channel 資料透過 Data 發送，MatchServer 用監聽位址比對已設的 Channel 資料。隔離頻道的 Watch 欄位及認證連線已實測。個別頻道旁觀模式與全域 Watch 模式仍需驗證呈現和實際觀戰。 [MatchServer](../../../app/server/src/protocol/matchserver.rb#L16) · [Channel schema 與清單](../../../app/server/src/model/channel.rb) · [Watch 常數](../../../app/server/src/constants/constants.rb#L93)
 - 原版 XML 明列 Raid、RaidData、RaidChat、RaidRank 端點，依序 `12050/12100/12090/12070`。這些埠目前不在 WebSocket 閘道的轉發清單。sandbox AS 有 `RAID_EVENT_ON` 及其他編譯旗標，實際內容受所選 build 及活動資料限制。 [XML](../../../app/client/public/config.xml.orig#L42) · [sandbox AS 設定](../../../app/client/src/Unlight-config_sandbox.xml#L118) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
 - 沒有已驗證的兩位真人同步配對、觀眾晚入、Raid 多帳號共享 Boss HP 或對應的原版擷取畫面。Raid 開場封包的回合值被直接傳進 MultiDuel，上述查驗路徑未見硬性回合白名單。既有任務戰鬥錄影、重放及 Rust 規則試驗不足以確認多人斷線、隱藏資訊、實際扣除或結算。未找到獨立玩家投降命令，需以原碼可證實的退出、對手離開與 AI 接續分支驗收。
 
