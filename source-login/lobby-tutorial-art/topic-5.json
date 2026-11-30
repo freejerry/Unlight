@@ -1,0 +1,262 @@
+{
+  "source": "public/image/tutorial/tut_event_ch.swf",
+  "sourceSha256": "0ff6e985e65912c40851f0899451276730a6985edf30dd0efc54a783fee80298",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "frameCount": 127,
+  "labels": {
+    "bonus": 1,
+    "event": 62
+  },
+  "startLabel": "bonus",
+  "nextButton": {
+    "label": "返回",
+    "shape": "diamond",
+    "hit": [
+      773.8,
+      570.8,
+      80.4,
+      80.4
+    ],
+    "depth": 26,
+    "clipPath": "path(evenodd, \"M 40.199219 0 C 39.265885 0 38.366667 0.43411458 37.5 1.3007812 L 1.25 37.449219 C 0.45 38.315885 0.033333333 39.232552 0 40.199219 C 0 41.132552 0.41666667 42.016276 1.25 42.849609 L 29.199219 70.837891 L 29.199219 76.150391 L 34.503906 76.150391 L 37.449219 79.099609 C 38.315885 79.966276 39.232552 80.400391 40.199219 80.400391 C 41.165885 80.400391 42.082552 79.983724 42.949219 79.150391 L 45.941406 76.150391 L 51.150391 76.150391 L 51.150391 70.925781 L 79.099609 42.900391 C 79.966276 42.033724 80.400391 41.132552 80.400391 40.199219 C 80.400391 39.199219 79.966276 38.267057 79.099609 37.400391 L 42.949219 1.25 C 42.115885 0.41666667 41.199219 0 40.199219 0 z M 40.212891 1.2128906 C 40.837891 1.2045573 41.466276 1.4996094 42.099609 2.0996094 L 78.199219 38.300781 C 79.465885 39.567448 79.483333 40.817448 78.25 42.050781 L 51.150391 69.224609 L 51.150391 67.25 L 77.050781 41.349609 C 77.817448 40.582943 77.817448 39.817448 77.050781 39.050781 L 41.349609 3.25 L 39.050781 3.3496094 L 3.3007812 39.099609 C 2.6007812 39.799609 2.6007812 40.499219 3.3007812 41.199219 L 29.199219 67.134766 L 29.199219 69.0625 L 2.0996094 42 C 0.89960938 40.8 0.89960938 39.567448 2.0996094 38.300781 L 38.349609 2.1503906 C 38.966276 1.533724 39.587891 1.221224 40.212891 1.2128906 z M 36.298828 76.150391 L 38.203125 76.150391 L 39.050781 77 L 41.300781 77.099609 L 42.25 76.150391 L 44.244141 76.150391 L 42.099609 78.300781 C 40.832943 79.467448 39.567448 79.417057 38.300781 78.150391 L 36.298828 76.150391 z\")",
+    "up": {
+      "file": "entrance-exit-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "event-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "event-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "pulse": {
+      "still": {
+        "file": "entrance-exit-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "entrance-exit-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    }
+  },
+  "outerPositions": [
+    {
+      "frame": 57,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.19921875
+    },
+    {
+      "frame": 58,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.3984375
+    },
+    {
+      "frame": 59,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.6015625
+    },
+    {
+      "frame": 60,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.80078125
+    },
+    {
+      "frame": 61,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 1.0
+    }
+  ],
+  "cue": {
+    "x": 704,
+    "y": 592,
+    "width": 32,
+    "height": 44,
+    "strip": {
+      "file": "entrance-continue-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 25,
+      "motion": {
+        "file": "event-play-1-25.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "event-stop-25.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 32,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 22
+    },
+    {
+      "startFrame": 26,
+      "stopFrame": 46,
+      "motion": {
+        "file": "event-play-26-46.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "event-stop-46.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 32,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 22,
+      "holdLayers": [
+        {
+          "file": "event-hold-base-46.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 16
+        },
+        {
+          "file": "event-hold-42-46.webp",
+          "width": 103,
+          "height": 42,
+          "sheet": {
+            "columns": 19,
+            "frames": 40,
+            "phase": 20
+          },
+          "x": 12,
+          "y": 133,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 47,
+      "stopFrame": 61,
+      "motion": {
+        "file": "event-play-47-61.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "event-stop-61.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      }
+    }
+  ],
+  "files": {
+    "entrance-exit-up.png": "448c3dd516f94a9f5a55952bf5001df7d2c96f522a85b04e57051bef664aae62",
+    "entrance-exit-pulse.png": "794452c1e5793c15cf01a998a04293c5a910ba4f6989ae4829c50d3e4d0f677a",
+    "entrance-exit-pulse.webp": "2b2a887662826989e2c1849093fa1216f46e87f40bf1f662d7ffd9bffe779b05",
+    "entrance-continue-cue.png": "7917d818d9b70384a883f1804b5b333f683b4cc62bf4cdc831dff9993887e752",
+    "event-exit-over.png": "c18e65503f16acfe505bcb083bc9e966867589ab46e07415d8d72e287889ea92",
+    "event-play-1-25.webp": "5691f16010efc74ceeb6f48ac571dff97c690013e55b3db97c98036020ce1a6a",
+    "event-stop-25.webp": "320906002dc19b910d7c4d9def96a7d57cb76f5e8fd4942dbcf2d1d4393c220c",
+    "event-play-26-46.webp": "0a179f0f01e3701ee1d5846482bb89f388cd6555690d1752695932981cba65e4",
+    "event-stop-46.webp": "c3bd240aa325db8be58e8da029c2d73721a3370b8bc80f822b2edfa37f5b1d2d",
+    "event-hold-42-46.webp": "a412a824d7f652d6030992d5824acc5ca5d8a0ef3f576a1885be611ae48d7fa2",
+    "event-hold-base-46.webp": "f3ee40fe5c9ac867d2256a44734ebe731f94beeb4fbb7ba80bb3914207784e81",
+    "event-play-47-61.webp": "a947b8ed85b8c62c30c0d39d5bd0b141b86defb6df60144bf8cd79ad67ed5e83",
+    "event-stop-61.webp": "742e0e883a6b52dfb15ca15cc942fcb3b15bf5f58b1f79cd4c5cf2c65c00e3dc"
+  }
+}

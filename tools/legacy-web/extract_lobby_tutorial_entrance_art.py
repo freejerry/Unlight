@@ -74,9 +74,9 @@ def source_records(source):
     return records, frame_ends
 
 
-def exit_button_records(records, variant):
+def exit_button_records(records, variant, exit_id):
     for kind, data in records:
-        if kind == 34 and unpack_from('<H', data)[0] == EXIT_ID:
+        if kind == 34 and unpack_from('<H', data)[0] == exit_id:
             pieces = (EXIT_PULSE_RECORD, EXIT_BASE_RECORD, *EXIT_FOREGROUND_RECORDS)
             if data[3:5] != b'\0\0' or any(data.count(piece) != 1 for piece in pieces):
                 raise ValueError('Unexpected original Entrance exit layers')
@@ -89,29 +89,30 @@ def exit_button_records(records, variant):
         yield kind, data
 
 
-def controls(source, records, java, scratch, publish, animate):
+def controls(source, records, java, scratch, publish, animate, *,
+             exit_id=EXIT_ID, cue_id=CUE_ID, frame_count=STOPS[-1]):
     sprites = scratch / 'sprites'
-    run([*java, '-selectid', f'{CUE_ID},{EXIT_PULSE_ID}', '-select',
-         f'{CUE_ID}:1-{CUE_FRAMES},{EXIT_PULSE_ID}:1-{EXIT_PULSE_FRAMES}', '-format', 'sprite:png',
+    run([*java, '-selectid', f'{cue_id},{EXIT_PULSE_ID}', '-select',
+         f'{cue_id}:1-{CUE_FRAMES},{EXIT_PULSE_ID}:1-{EXIT_PULSE_FRAMES}', '-format', 'sprite:png',
          '-export', 'sprite', sprites, source], check=True, stdout=DEVNULL)
     states = {}
     for variant in ('plain', 'base', 'foreground'):
         movie = scratch / f'exit-{variant}.swf'
-        movie.write_bytes(export_swf(source, VIEWPORT, list(exit_button_records(records, variant)), STOPS[-1]))
+        movie.write_bytes(export_swf(source, VIEWPORT, list(exit_button_records(records, variant, exit_id)), frame_count))
         destination = scratch / variant
-        run([*java, '-selectid', str(EXIT_ID), '-format', 'button:png', '-export', 'button',
+        run([*java, '-selectid', str(exit_id), '-format', 'button:png', '-export', 'button',
              destination, movie], check=True, stdout=DEVNULL)
-        folder = destination / f'DefineButton2_{EXIT_ID}'
+        folder = destination / f'DefineButton2_{exit_id}'
         states[variant] = load(folder / '1_up.png')
         if variant == 'plain':
             states['over'] = load(folder / '2_over.png')
             states['down'] = load(folder / '3_down.png')
         movie.unlink()
     if any(image.size != (81, 81) for image in states.values()):
-        raise ValueError('Unexpected original Entrance exit bounds')
+        raise ValueError('Unexpected original tutorial exit bounds')
     combined = Image.alpha_composite(states['base'], states['foreground'])
     if difference(combined, states['plain']) > 3:
-        raise ValueError('Original Entrance exit foreground does not match its stationary artwork')
+        raise ValueError('Original tutorial exit foreground does not match its stationary artwork')
     exit_button = dict(label='返回', shape='diamond', hit=EXIT_START, depth=EXIT_DEPTH,
                        clipPath=EXIT_CLIP_PATH,
                        up=publish('entrance-exit-up.png', states['base']),
@@ -123,18 +124,19 @@ def controls(source, records, java, scratch, publish, animate):
     exit_button['pulse'] = dict(still=publish('entrance-exit-pulse.png', pulse[19]),
                                 motion=animate('entrance-exit-pulse.webp', pulse, loop=0))
     strip = Image.new('RGBA', (32, 44 * CUE_FRAMES))
-    for index, image in enumerate(get_sprite(sprites, CUE_ID, CUE_FRAMES)):
+    for index, image in enumerate(get_sprite(sprites, cue_id, CUE_FRAMES)):
         if image.size != (32, 44):
-            raise ValueError('Unexpected original Entrance page cue size')
+            raise ValueError('Unexpected original tutorial page cue size')
         strip.paste(image, (0, 44 * index))
     cue = dict(x=704, y=592, width=32, height=44, strip=publish('entrance-continue-cue.png', strip))
     return exit_button, cue
 
 
-def hold_layers(source, records, frame_end, stop, position, still, java, scratch, output, files, atlas_cache):
+def hold_layers(source, records, frame_end, stop, position, still, java, scratch, output, files, atlas_cache, *,
+                prefix='entrance', depth=HOLD_DEPTH):
     # These source clips use ADD as PlaceObject3, so sample the small region
     # after normal SWF blending. This retains all source depths and their color.
-    movie = scratch / 'entrance-held.swf'
+    movie = scratch / f'{prefix}-held.swf'
     held = [*records[:frame_end], *([(1, b'')] * HOLD_FRAMES)]
     movie.write_bytes(export_swf(source, VIEWPORT, held, stop + HOLD_FRAMES))
     frames = render(movie, java, scratch, stop, stop + HOLD_FRAMES)
@@ -151,15 +153,15 @@ def hold_layers(source, records, frame_end, stop, position, still, java, scratch
         digest.update(image.tobytes())
     key = (cycle[0].size, digest.hexdigest())
     if key not in atlas_cache:
-        atlas_cache[key] = phase_sheet(output, files, f"entrance-hold-{position['symbol']}-{stop}.webp", cycle)
+        atlas_cache[key] = phase_sheet(output, files, f"{prefix}-hold-{position['symbol']}-{stop}.webp", cycle)
     atlas = atlas_cache[key]
-    animated = atlas | dict(x=location[0], y=location[1], depth=HOLD_DEPTH, sheet=atlas['sheet'] | dict(phase=phase))
-    background = compact_still(output, files, f'entrance-hold-base-{stop}.webp', fixed) | dict(depth=HOLD_DEPTH-1)
+    animated = atlas | dict(x=location[0], y=location[1], depth=depth, sheet=atlas['sheet'] | dict(phase=phase))
+    background = compact_still(output, files, f'{prefix}-hold-base-{stop}.webp', fixed) | dict(depth=depth - 1)
     # The two runtime planes recombine to the original stage at the wait tick.
     restored = fixed.copy()
     restored.alpha_composite(changing[0], location)
     if difference(restored, still):
-        raise ValueError(f'Entrance hold layers do not reproduce source frame {stop}')
+        raise ValueError(f'{prefix} hold layers do not reproduce source frame {stop}')
     return [background, animated]
 
 

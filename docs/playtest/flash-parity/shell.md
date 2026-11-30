@@ -52,7 +52,9 @@
 - **新版已實跑** 780×680 舞台、14 個原版名稱與圖樣、預設及懸停畫面、「虛擬人物」空操作、遊戲說明四章與返回目錄。進度 `14→1→2→3` 落在原版 Ruby，放棄載入時停在目錄且保留先前進度。開啟教學與返回大廳各觀測到一次 `Lobby CS17`，四條登入連線持續使用。紀錄、好友、道具均能從目錄開啟，關閉後回各自入口焦點。教學曲起播前退掉仍在淡出的大廳曲，章內及 Game 返回目錄時沿用同一教學曲。 [素材清單](../../../source-login/lobby-tutorial-art/index.json) · [原版與新版並排](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/comparisons/menu-comparison.png) · [實跑紀錄](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/native/README.md)
 - **入口已實跑** 兩版都從大廳目錄開啟 `tut_entrance_ch.swf` 對應的「入口」影片。原片 186 幀、24 fps，共有 9 次點擊續播。5 個停格保持原版 40 幀的局部動畫。右緣可從 `(779,611)` 提前返回，第 184 幀移至畫面內，片末從 `(704,608)` 返回。兩個空角皆未觸發。 [素材時間軸](../../../source-login/lobby-tutorial-art/topic-7.json) · [原版實跑](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/entrance-original/README.md) · [新舊片末並排](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/entrance-comparisons/frame-186-comparison.png)
 - 「入口」每次實際播放才送 `Auth CS9(8)`。兩次重播都寫入 `000908`，待載入或載入失敗時保留舊進度。提前退出、完整退出及逐頁點擊不多寫封包，返回目錄保持同一個 `bgm011.mp3`，之後的 Back 恢復大廳曲及同一角色。 [新版實跑](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/entrance-native/README.md)
-- **待接入** 其餘 11 個影片主題與 Raid 求援。原版與新版的局部混色仍有差異。原版在停格前一幀已放入透明續播按鈕，該幀的手形游標切換尚待比對。等待時間造成的跨段動畫相位差仍待校正。 [剩餘影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md)
+- **戰鬥獎勵與事件卡已實跑** 兩個選項共用 `tut_event_ch.swf`。「戰鬥獎勵」從 `bonus` 第 1 幀開始，停格依序是 25、46、61。「事件卡」從 `event` 第 62 幀開始，停格依序是 86、108、127。兩個分支在各自終點停住。第 46 與 108 幀的原版局部標示各持續播放 40 幀。 [戰鬥獎勵時間軸](../../../source-login/lobby-tutorial-art/topic-5.json) · [事件卡時間軸](../../../source-login/lobby-tutorial-art/topic-6.json) · [原版實跑](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/event-original/README.md)
+- 兩段都可從右緣 `(779,611)` 提早返回。終點前五幀按鈕移至 `(704,608)`，以原版的 `51/102/154/205/256` 五個不透明度階段淡入。兩版各播放四次，均未寫 `Auth CS9`，保留同一個教學音源。只有目錄 Back 回大廳，留存原角色和四條登入連線。 [戰鬥獎勵片末並排](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/event-comparisons/bonus-f61-comparison.png) · [事件卡片末並排](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/event-comparisons/event-f127-comparison.png) · [新版實跑](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/event-native/README.md)
+- **待接入** 其餘九個影片主題與 Raid 求援。原版與新版的局部混色仍有差異。原版在停格前一幀已放入透明續播按鈕，該幀的手形游標切換尚待比對。等待時間造成的跨段動畫相位差仍待校正。 [剩餘影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md)
 
 ## 大廳場景、公告與全域控制
 
@@ -75,7 +77,7 @@
 
 - 原版視覺基準 `docs/playtest/desktop/01-title.jpg` 至 `07-quest-map.jpg`。逐場景 780 × 680 的 Ruffle 基準 `docs/playtest/browser/02-browser-lobby.png`、`03-browser-quest.png`、`12-browser-latest-news.png`、`29-browser-panel-current.png`。原版與相容補丁差異用同份素材與已核對 SWF 來源分開呈現。歷史發布繁中公告缺來源，實測用已標記的繁中 XML。
 - 固定舞台 `check_source_login.py` 和 `check_source_lobby.py` 涵蓋嚴格自動播放、真實拒絕和 Auth 玫瑰、建立角色、同登入資料切換、真裝備及兩種外觀、原版入口懸停、公告與重新登入。任務測例走實際地圖入口與 Back，並核對 Quest 和四條原登入連線。[可重跑環境](qa.md)
-- 接續同一部影片的「戰鬥獎勵」與「事件卡」。兩個原版入口從不同標籤開始，均不寫 Auth 進度。任務入口的實跑進度另見任務章。 [影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md) · [任務及 PvE](quest-pve.md)
+- 接續「商店」與「道具」影片。兩者可共用已比對的提示及返回圖樣，各自保留原版停格、局部動畫、終點按鈕與 Auth 類型 13、12。任務入口的實跑進度另見任務章。 [影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md) · [任務及 PvE](quest-pve.md)
 
 ### 共用與開發類別
 
