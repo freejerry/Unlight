@@ -997,7 +997,7 @@ def create_app(
             app.router.add_get("/source-login/avatar-levels.json", avatar_level_curve)
             for filename in (
                 "style.css", "login.js", "stage.js", "panel-skin.js", "swf-vector.js", "title-motion.js", "news.js", "bgm.js",
-                "onboarding.js", "onboarding.css", "lobby.js", "lobby.css", "lobby-achievement.js", "lobby-achievement.css",
+                "onboarding.js", "onboarding.css", "onboarding-tutorial.js", "lobby.js", "lobby.css", "lobby-achievement.js", "lobby-achievement.css",
                 "lobby-ap-tooltip.js", "lobby-ap-tooltip.css",
                 "lobby-record.js", "lobby-record.css",
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
@@ -1081,11 +1081,13 @@ def create_app(
                     app.router.add_get(f"/source-login/lobby-item-art/{artifact.name}", serve_file(artifact, headers))
             for directory in (
                 "lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art", "lobby-library-art",
-                "lobby-story-art", "lobby-deck-growth-art", "lobby-deck-combine-art", "lobby-deck-weapon-art",
+                "lobby-story-art", "lobby-deck-growth-art", "lobby-deck-combine-art", "lobby-deck-weapon-art", "onboarding-tutorial-art",
             ):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
-                    if artifact.suffix in (".png", ".jpg", ".woff", ".json"):
-                        headers = {"Content-Type": "font/woff"} if artifact.suffix == ".woff" else None
+                    if (artifact.suffix in (".png", ".jpg", ".woff", ".json")
+                            or directory == "onboarding-tutorial-art" and artifact.suffix == ".webp"):
+                        media_type = {".woff": "font/woff", ".webp": "image/webp"}.get(artifact.suffix)
+                        headers = {"Content-Type": media_type} if media_type else None
                         app.router.add_get(f"/source-login/{directory}/{artifact.name}", serve_file(artifact, headers))
             lobby_friend_art = SOURCE_LOGIN_ROOT / "lobby-friend-art"
             for artifact in sorted(lobby_friend_art.glob("*")):

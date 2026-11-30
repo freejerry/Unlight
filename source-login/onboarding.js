@@ -1,4 +1,5 @@
 import { SessionError } from '/session.js';
+import { mountOnboardingTutorial } from './onboarding-tutorial.js';
 
 const catalogUrl = '/api/avatar-starter-catalog';
 const partLabels = ['素體', '眼睛', '嘴型', '髮型'];
@@ -8,10 +9,9 @@ const titles = {
   appearance: '選擇外觀',
   starter: '選擇起始角色卡',
 };
-// The original first-run TutorialView advances from the opening to Quest, then
-// battle and the lobby. These native instructions do not play the original films.
+// The first movie plays on its original timeline. Its chapter control leads
+// to the existing native guidance until the remaining movies are available.
 const chapters = [
-  ['遊戲教學', '在大廳可查看角色、行動力與 Gem，也能讀取最新消息和目前持有的任務。'],
   ['任務', '探索時，在任務地圖選擇區域並搜尋。取得任務後，打開任務卡、選擇牌組，再進入關卡。'],
   ['戰鬥', '每回合依序進行移動、攻擊與防禦。選擇手牌後確認操作。攻防的擲骰結果會影響造成的傷害。'],
   ['進入大廳', '準備好後，進入大廳查看剛建立的角色與任務資料。'],
@@ -259,7 +259,7 @@ export function mountOnboarding(host, { session, onComplete, onLogout, onTutoria
     const last = chapter === chapters.length - 1;
     title.textContent = heading;
     find('#onboarding-chapter-copy').textContent = content;
-    root.dataset.chapter = String(chapter);
+    root.dataset.chapter = String(chapter + 1);
     tutorialNext.textContent = last ? '進入大廳' : '下一段';
     tutorialSkip.hidden = last;
     showStep('tutorial');
@@ -284,8 +284,24 @@ export function mountOnboarding(host, { session, onComplete, onLogout, onTutoria
       (safeRetry ? retry : logout).focus();
       return;
     }
-    fields.disabled = false;
-    showChapter();
+    const movieLifetime = new AbortController();
+    const showGuidance = () => {
+      if (signal.aborted || movieLifetime.signal.aborted) return;
+      movieLifetime.abort();
+      delete root.dataset.tutorialMode;
+      root.setAttribute('aria-labelledby', 'onboarding-title');
+      fields.disabled = false;
+      showChapter();
+    };
+    root.dataset.step = 'tutorial';
+    root.dataset.chapter = '0';
+    root.dataset.tutorialMode = 'authored';
+    root.setAttribute('aria-labelledby', 'onboarding-tutorial-title');
+    mountOnboardingTutorial(root, {
+      signal: AbortSignal.any([signal, movieLifetime.signal]),
+      onNext: showGuidance,
+      onUnavailable: showGuidance,
+    });
     onTutorialStart?.();
   }
 

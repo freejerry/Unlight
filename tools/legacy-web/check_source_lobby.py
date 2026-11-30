@@ -7318,6 +7318,7 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     assert portrait.evaluate("image => image.complete && image.naturalWidth === 379 && image.naturalHeight === 468")
     capture(stage, directory, "06-character-starter.png")
     assert not avatar(database, player_id), "Previewing starter choices created the avatar"
+    auth_frames = len(sockets[first][1])
     page.locator("#onboarding-create").click()
     expect(onboarding).to_have_attribute("data-step", "tutorial", timeout=TIMEOUT)
     expect(onboarding).to_have_attribute("data-chapter", "0")
@@ -7326,14 +7327,31 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     verify_starter(database, profile[0], selected_parts)
     assert len(sockets) == first + 4 and all(not socket.is_closed() for socket in live[first:])
     music(page, "tutorial", "bgm011.mp3")
-    capture(stage, directory, "07-avatar-created-guidance.png")
+    tutorial = page.locator("#onboarding-tutorial")
+    continue_dialogue = page.locator("#onboarding-tutorial-continue")
+    expect(tutorial).to_have_attribute("data-frame", "29", timeout=TIMEOUT)
+    expect(tutorial).to_have_attribute("data-state", "waiting")
+    expect(continue_dialogue).to_be_visible()
+    capture(stage, directory, "07-avatar-created-guidance.png", animations="allow")
+    bounds = stage.bounding_box()
+    if verify_login_rose:
+        page.mouse.click(bounds["x"] + 720, bounds["y"] + 610)
+    else:
+        continue_dialogue.press("Enter")
+    expect(tutorial).to_have_attribute("data-frame", "43", timeout=TIMEOUT)
+    expect(tutorial).to_have_attribute("data-state", "waiting")
+    assert len(sockets[first][1]) == auth_frames
+    capture(stage, directory, "07a-avatar-tutorial-dialogue-advanced.png", animations="allow")
+    # Flash leaves only the left edge of this control inside the fixed stage.
+    page.mouse.click(bounds["x"] + 773, bounds["y"] + 529)
+    expect(tutorial).to_have_count(0)
 
     tutorial_next = page.locator("#onboarding-tutorial-next")
     for chapter, filename in enumerate(("08-task-guidance.png", "09-battle-guidance.png", "10-guidance-complete.png"), 1):
-        tutorial_next.click()
         expect(onboarding).to_have_attribute("data-chapter", str(chapter))
         capture(stage, directory, filename)
-    tutorial_next.click()
+        tutorial_next.click()
+    assert len(sockets[first][1]) == auth_frames
     screen(stage, "lobby")
     check_lobby(page, player_id, profile)
     expect(onboarding).to_be_hidden()

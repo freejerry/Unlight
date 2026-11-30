@@ -1,0 +1,620 @@
+{
+  "source": "public/image/tutorial/tut_start_ch.swf",
+  "sourceSha256": "da9f9abc9faf16210b6cc43a19fff7369fddefc334a572d21eb09f12ac1d9447",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 29,
+      "still": {
+        "file": "tutorial-stop-29.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-1-29.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 30,
+      "stopFrame": 43,
+      "still": {
+        "file": "tutorial-stop-43.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-30-43.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 44,
+      "stopFrame": 69,
+      "still": {
+        "file": "tutorial-stop-69.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-44-69.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 70,
+      "stopFrame": 85,
+      "still": {
+        "file": "tutorial-stop-85.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-70-85.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 86,
+      "stopFrame": 106,
+      "still": {
+        "file": "tutorial-stop-106.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-86-106.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 107,
+      "stopFrame": 128,
+      "still": {
+        "file": "tutorial-stop-128.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-107-128.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 129,
+      "stopFrame": 148,
+      "still": {
+        "file": "tutorial-stop-148.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-129-148.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 149,
+      "stopFrame": 161,
+      "still": {
+        "file": "tutorial-stop-161.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-149-161.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 162,
+      "stopFrame": 185,
+      "still": {
+        "file": "tutorial-stop-185.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-162-185.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 186,
+      "stopFrame": 208,
+      "still": {
+        "file": "tutorial-stop-208.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-186-208.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 209,
+      "stopFrame": 223,
+      "still": {
+        "file": "tutorial-stop-223.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-209-223.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 224,
+      "stopFrame": 235,
+      "still": {
+        "file": "tutorial-stop-235.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-224-235.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 236,
+      "stopFrame": 251,
+      "still": {
+        "file": "tutorial-stop-251.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-236-251.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 252,
+      "stopFrame": 267,
+      "still": {
+        "file": "tutorial-stop-267.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-252-267.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 268,
+      "stopFrame": 280,
+      "still": {
+        "file": "tutorial-stop-280.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-268-280.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 281,
+      "stopFrame": 302,
+      "still": {
+        "file": "tutorial-stop-302.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-281-302.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      }
+    },
+    {
+      "startFrame": 303,
+      "stopFrame": 316,
+      "still": {
+        "file": "tutorial-stop-316.png",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "tutorial-play-303-316.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "outerHit": [
+        671.8,
+        568,
+        80.4,
+        80.4
+      ]
+    }
+  ],
+  "nextButton": {
+    "hit": [
+      759.8,
+      488,
+      80.4,
+      80.4
+    ],
+    "up": {
+      "file": "next-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "next-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "next-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "pulse": {
+      "still": {
+        "file": "next-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "next-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    }
+  },
+  "cue": {
+    "x": 704,
+    "y": 592,
+    "width": 32,
+    "height": 44,
+    "strip": {
+      "file": "continue-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "ambience": [
+    {
+      "frame": 165,
+      "layer": {
+        "file": "ambient-66.webp",
+        "x": 220,
+        "y": 160,
+        "width": 144,
+        "height": 200
+      }
+    },
+    {
+      "frame": 189,
+      "layer": {
+        "file": "ambient-66.webp",
+        "x": 396,
+        "y": 160,
+        "width": 144,
+        "height": 200
+      }
+    },
+    {
+      "frame": 209,
+      "layer": null
+    },
+    {
+      "frame": 283,
+      "layer": {
+        "file": "ambient-81.webp",
+        "x": 8,
+        "y": 229,
+        "width": 512,
+        "height": 248
+      }
+    },
+    {
+      "frame": 303,
+      "layer": {
+        "file": "ambient-100.webp",
+        "x": 268,
+        "y": 128,
+        "width": 104,
+        "height": 104
+      }
+    }
+  ],
+  "files": {
+    "next-up.png": "8a0a3750b6c7eeae2a86d05355bc36beb4f711c9a2e0fcb6b7fdba907dd9a0d2",
+    "next-over.png": "64e353e0d3d2a377b9e106599f25550a539866df35d8a19bd04157438d4db0a1",
+    "next-pulse.png": "36883b9c6d27043594406180574c5e7c1ee1a9ceae606c927e4d052b9f9e41b5",
+    "next-pulse.webp": "816cd30e9fee75596fad7cc6cc6b9b4ed90f7361b5d23ee978b8926cc1af73f8",
+    "continue-cue.png": "7917d818d9b70384a883f1804b5b333f683b4cc62bf4cdc831dff9993887e752",
+    "ambient-66.webp": "e1dbc8b935bcc1a53f7192fac2b5d4c369365d390424ad92dc9682abfdaec3e6",
+    "ambient-81.webp": "f733b9469b2d77106d48709c152242b2ad13464129ebb91f17d319cb4c2203c8",
+    "ambient-100.webp": "51738fc678e7a479177ece7b53a539d3047fa1cdba78d5faa7f0a2fe5eaa8e81",
+    "tutorial-stop-29.png": "7ef8d6114d9c8d972d7e29984887cf6ba75e126fe37ed0e5bf4002d2b069dd42",
+    "tutorial-play-1-29.webp": "a0b5a6c89b2d5ad86d4a4c79f7f3be61011552408db06e979c54c54f8f3a9a2c",
+    "tutorial-stop-43.png": "82b9af9406b306e01432f45530129dc7aa85fa1fb8bca1ccc391a47e85f07735",
+    "tutorial-play-30-43.webp": "ba83f2c053b9b8b223f8604966f752f98a10359610d5fb81404c03c5494c9eb7",
+    "tutorial-stop-69.png": "077b9b991307fbb033b363b36d9c89c1bad2b2fe6af7f5a94dbc4bfdbae59da4",
+    "tutorial-play-44-69.webp": "efc93d4a0794e1e3b00f8a4094034fef016e644573b7c62b7ae1dc5e75b38afe",
+    "tutorial-stop-85.png": "7d2e3ad8395488128775a2e8d46e9db5e93c4a19582561522777a72f37dd8825",
+    "tutorial-play-70-85.webp": "a4c1dd4e7f4fd3072519c01a25aee35fa614463e67d9e703e70f2c2289e5fd62",
+    "tutorial-stop-106.png": "a65955cf3f9b05be96a969d00c769daedbb5ac5df9632e010f70fec727640fe4",
+    "tutorial-play-86-106.webp": "139999be207f1063f323d3aaf4093369ea267936cd9fc3fbe8e2284b455e5545",
+    "tutorial-stop-128.png": "df2bf7fbc9ea96a3a2c939116a2e8da6cbc76d18eb6367ea0664e57b9a761166",
+    "tutorial-play-107-128.webp": "57ccdbf04ce499ab0d9ba6b399a2fe9e50573413974b56b10dfc132c0411f77d",
+    "tutorial-stop-148.png": "03f94f78d920ea8ee28ab9799e733e7739a60fc3cee4a05014fec754366a7269",
+    "tutorial-play-129-148.webp": "55a257b36f7cd3f45ca8d0324d9e02a2319db4c4e74ff6c9f3105c7839c76b84",
+    "tutorial-stop-161.png": "f2ff6d49e5ee807ce9f22f73d04ae455e2cf7bfcb3c56ba57e157c6b38c55b61",
+    "tutorial-play-149-161.webp": "7467264213362ef249b0fa352b2fb40527ab60609ceaa1b5bbece396595e216c",
+    "tutorial-stop-185.png": "29478e8098d2a0653e3e995154cb64dfd77e2f76b851195397f44d44c55fc700",
+    "tutorial-play-162-185.webp": "15b7067d632b6379ca63c8a503459ba166d6347c38bceeaf6664b7454e2b9d08",
+    "tutorial-stop-208.png": "c9ab2580a780c1b52f137be0fcf03d942a9f97af67ad8d19ad5e154e3a4ff71b",
+    "tutorial-play-186-208.webp": "6e071c561a826b5f04525378dbfec074d591dea94de1247103b1450229df38d9",
+    "tutorial-stop-223.png": "092cfb4109af12e7b020062fa22e827a0a089d2e177e418660c97ace0d74d14a",
+    "tutorial-play-209-223.webp": "1fa1989858d2863704558998fc7233f0fb65a40155d8310b21e62c1f5155f3ad",
+    "tutorial-stop-235.png": "a85f148d4705a10ce7a76e3b48148c78df7c02b140d1500420497606b5322c2a",
+    "tutorial-play-224-235.webp": "4dcc899384204fe18527e5f9f12b8c0845f947f1b27b7ca5163f0a3c6bf93868",
+    "tutorial-stop-251.png": "2a1a347d74c4e5cca54568fb9aa2a49523ff6f93f614e340c693c853ead2a522",
+    "tutorial-play-236-251.webp": "e02da81dcee689a5a74c520bd5724344b78d88cf19571acae92bf7fa376d8fb9",
+    "tutorial-stop-267.png": "1d6b321c2dafbe6f1ed00c92b6f67804322150ee7546a49c1594e27868831c75",
+    "tutorial-play-252-267.webp": "65e197d0655ea3efd5919f6964eab7975ecf21c547ad7de4ba2c035d4ad1e684",
+    "tutorial-stop-280.png": "eed687521af8d29e764fd28c81ea2a84dcb64992503f10b76fb5bf9f15664da3",
+    "tutorial-play-268-280.webp": "6690dca24f6fb412d2d476a08e3c5e7eeed3f947a1caadf199dbd00a6121af70",
+    "tutorial-stop-302.png": "49b7bdc45fb89a4e0d5e1e212bb9d8daa2caa075cf1721fb7fac4ae15c4dc106",
+    "tutorial-play-281-302.webp": "300728226c81dea1b8c7246334592dfd3e7487e765cc285b93c894abd1fca205",
+    "tutorial-stop-316.png": "701b2ac848bbf976aa1e682abe6373b8c7bbf85295b7c9dbd13e41d990d14a77",
+    "tutorial-play-303-316.webp": "ce28e49bc13f71c9fbd071c4196c8ee712d21fef9d10e052a89b20f39af9ff0e"
+  }
+}
