@@ -361,6 +361,137 @@ const original3v3Change = Object.freeze({
     'SC 001501',
   ]),
 });
+// Original Ruby 015d92e two-account 3vs3 capture through a knockout. Both step forward; the guest
+// [421,3,41] attacks with every action card and defeats the host's Bridget #423 in the first exchange.
+// The host replaces it with Evarist #1 in the defeated-change phase, and turn two starts.
+const original3v3Defeat = Object.freeze({
+  host: Object.freeze([
+    'CS 0007',
+    'SC 004e000002e1',
+    'SC 004e000002e3',
+    'SC 004e000002e6',
+    'SC 003e0100000032302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c00000034302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c30',
+    'SC 000d01',
+    'SC 000e0000000e31352c34312c32382c35342c35310000001f05',
+    'SC 000f000000033435370000000101',
+    'SC 0010',
+    'CS 0008ff',
+    'SC 001e01ff',
+    'CS 000b00000000',
+    'SC 002501',
+    'SC 002500',
+    'SC 0011',
+    'SC 002802',
+    'SC 000600000008343ae79bb8e6898b',
+    'SC 001200020000000000000000000000000000000000000000',
+    'SC 000600000003353a32',
+    'SC 003401000000000000000000000004',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000000000004',
+    'SC 001500',
+    'SC 0023000000000000',
+    'SC 0023000000000000',
+    'SC 0023000000000000',
+    'SC 0023000000000000',
+    'SC 0023000000000000',
+    'SC 002600',
+    'SC 0034000000000e31332c34352c32372c34372c3430000000140000000f',
+    'SC 003401000000000000000000000004',
+    'SC 001600000000000000000000000e31332c34352c32372c34372c343000000018747275652c747275652c747275652c747275652c747275650000',
+    'SC 0034000000000e31332c34352c32372c34372c3430000000140000000f',
+    'SC 003401000000000000000000000004',
+    'SC 001701',
+    'CS 001300000000',
+    'SC 002701',
+    'SC 0034000000000e31332c34352c32372c34372c3430000000140000000f',
+    'SC 003401000000000000000000000004',
+    'SC 001800000000000000000000000e31332c34352c32372c34372c343000000018747275652c747275652c747275652c747275652c747275650000',
+    'SC 000600000004373a3135',
+    'SC 001900000000000000000000000e31332c34352c32372c34372c343000000018747275652c747275652c747275652c747275652c747275650000',
+    'SC 001a000000001d322c302c322c312c302c322c332c352c352c352c352c332c352c332c3400000007302c332c332c35',
+    'SC 003f0106',
+    'SC 002b010000000500',
+    'SC 001b00010000000000000000',
+    'CS 001401',
+    'SC 002a01010000000100000010302c302c302c302c302c302c302c302c',
+    'SC 002a0000000001a500000010302c302c302c302c302c302c302c302c',
+    'SC 000600000002363a',
+    'SC 001c',
+    'SC 0046',
+    'SC 0046',
+    'SC 001e0102',
+    'SC 004e00000001',
+    'SC 000d02',
+    'SC 000e000000000000000004',
+    'SC 000f0000000236340000000101',
+    'SC 0010',
+  ]),
+  guest: Object.freeze([
+    'CS 0007',
+    'SC 004e000002e0',
+    'SC 003e0100000032302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c00000034302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c30',
+    'SC 000d01',
+    'SC 000e0000000e31332c34352c32372c34372c34300000001f05',
+    'SC 000f0000000238300000000101',
+    'SC 0010',
+    'SC 002500',
+    'CS 0008ff',
+    'SC 001e01ff',
+    'CS 000b00000000',
+    'SC 002501',
+    'SC 0011',
+    'SC 002802',
+    'SC 00060000000b343ae38182e381aae3819f',
+    'SC 001201020000000000000000000000000000000000000000',
+    'SC 000600000003353a32',
+    'SC 003401000000000000000000000000',
+    'SC 003400000000000000000000000004',
+    'SC 003401000000000000000000000000',
+    'SC 001501',
+    'CS 000d0000000d0001',
+    'SC 002301000000000d',
+    'CS 000d0000002d0001',
+    'SC 002301000000002d',
+    'CS 000d0000001b0001',
+    'SC 0034010000000831332c34352c3237000000040000000c',
+    'SC 002301000000001b',
+    'CS 000d0000002f0001',
+    'SC 002301000000002f',
+    'CS 000d000000280001',
+    'SC 0034010000000e31332c34352c32372c34372c3430000000140000000f',
+    'SC 0023010000000028',
+    'CS 001200000000',
+    'SC 002601',
+    'SC 003400000000000000000000000004',
+    'SC 0034010000000e31332c34352c32372c34372c3430000000140000000f',
+    'SC 00160000000e31332c34352c32372c34372c343000000018747275652c747275652c747275652c747275652c7472756500000000000000000000',
+    'SC 003400000000000000000000000004',
+    'SC 0034010000000e31332c34352c32372c34372c3430000000140000000f',
+    'SC 001700',
+    'SC 002700',
+    'SC 003400000000000000000000000004',
+    'SC 0034010000000e31332c34352c32372c34372c3430000000140000000f',
+    'SC 00180000000e31332c34352c32372c34372c343000000018747275652c747275652c747275652c747275652c7472756500000000000000000000',
+    'SC 000600000004373a3135',
+    'SC 00190000000e31332c34352c32372c34372c343000000018747275652c747275652c747275652c747275652c7472756500000000000000000000',
+    'SC 001a010000001d322c302c322c312c302c322c332c352c352c352c352c332c352c332c3400000007302c332c332c35',
+    'SC 002b000000000500',
+    'SC 00430101',
+    'SC 00430202',
+    'SC 001b01000000000000000000',
+    'SC 002a00010000000100000010302c302c302c302c302c302c302c302c',
+    'SC 000600000002363a',
+    'SC 001c',
+    'SC 0046',
+    'SC 0046',
+    'SC 001e0102',
+    'SC 004e000002e0',
+    'SC 000d02',
+    'SC 000e0000000a31392c35322c362c31320000000f00',
+    'SC 000f0000000237340000000101',
+    'SC 0010',
+  ]),
+});
 const opening3v3 = Object.freeze({ roomId: 'a1b2c3d4e50', rule: 1, multi: true, distance: 2,
   deckSize: 57, playerEventDeckSize: 18, opponentEventDeckSize: 18 });
 
@@ -1356,4 +1487,67 @@ test('3vs3 rejects a change request outside the chooser and a foe disclosure tha
   // The foe's slot zero was confirmed as #21 by the opening.
   receive('002a00000000000200000010302c302c302c302c302c302c302c302c');
   assert.equal(duel.snapshot.phase, 'uncertain');
+});
+
+test('3vs3 replays an original knockout, the defeated change and the next draw on both peers', async t => {
+  const rosters = { host: [423, 1, 31], guest: [421, 3, 41] };
+  for (const [role, trace] of Object.entries(original3v3Defeat)) {
+    const host = role === 'host';
+    const { duel, writes, receive } = gamePeer(t, {
+      verifiedOpening: { ...opening3v3, playerCardIds: rosters[role], opponentCardIds: [host ? 421 : 423, 0, 0] },
+    });
+    const scope = () => ({ exchangeKey: duel.snapshot.exchange?.key });
+    const requests = {
+      7: () => duel.ready(),
+      8: body => duel.chooseMove(body.readInt8(2)),
+      11: () => duel.commitMove(),
+      13: body => duel.addBattleCard(body.readInt32BE(2), scope()),
+      18: () => duel.commitBattle(scope()),
+      19: () => duel.commitBattle(scope()),
+      20: body => duel.chooseCharacter(body.readInt8(2)),
+    };
+    const actions = [];
+    let sawDefeat = false;
+    for (const line of trace) {
+      const [direction, hex] = line.split(' ');
+      const body = Buffer.from(hex, 'hex');
+      const code = body.readUInt16BE();
+      if (direction === 'CS') {
+        if (code === 20) {
+          const { characterChange } = duel.snapshot;
+          assert.equal(characterChange.kind, 'defeated');
+          assert.deepEqual(characterChange.choices.map(({ index }) => index), [1, 2]);
+        }
+        const action = requests[code](body);
+        actions.push(action);
+        void action.catch(() => {});
+        assert.equal(writes.at(-1), hex);
+      } else {
+        receive(hex);
+        assert.notEqual(duel.snapshot.phase, 'uncertain', `${role} ${line}`);
+        if (code === 27) {
+          sawDefeat = true;
+          const { characterChange, roster, exchange } = duel.snapshot;
+          assert.equal(characterChange.playerDone, !host);
+          assert.equal(characterChange.opponentDone, host);
+          assert.equal(exchange.boundary, 'character-change');
+          assert.equal(roster[host ? 'player' : 'opponent'].cards[0].alive, false);
+          assert.equal(characterChange.canSelect, host);
+        }
+      }
+    }
+    await Promise.all(actions);
+    assert.ok(sawDefeat);
+    const { roster, lastCharacterChange, phase, turn, exchangeHistory } = duel.snapshot;
+    assert.equal(phase, 'move');
+    assert.equal(turn, 2);
+    const fallen = roster[host ? 'player' : 'opponent'];
+    assert.equal(fallen.activeIndex, 1);
+    assert.equal(fallen.cards[1].cardId, 1);
+    assert.deepEqual(fallen.cards[0], { index: 0, cardId: 423, seedDamage: 5, hp: 0, alive: false });
+    assert.equal(lastCharacterChange.kind, 'defeated');
+    assert.deepEqual(exchangeHistory.map(({ key, boundary }) => [key, boundary]), [['1:1', 'character-change']]);
+    if (!host) assert.deepEqual(roster.opponent.cards.map(({ cardId }) => cardId), [423, 1, 0]);
+    else assert.equal(duel.snapshot.hand.length, 7);
+  }
 });

@@ -115,7 +115,7 @@ def play_voluntary_change(pages, out):
     change = host.locator('[data-move-command="change"]')
     expect(change).to_be_enabled(timeout=TIMEOUT)
     change.click()
-    expect(host.locator("#quest-battle")).to_have_attribute("data-move-direction", "change", timeout=TIMEOUT) \
+    expect(host.locator("#quest-map-battle")).to_have_attribute("data-move-direction", "change", timeout=TIMEOUT) \
         if host.locator("#quest-battle[data-move-direction]").count() else None
     host.wait_for_timeout(800)
     host.locator('[data-move-command="done"]').click()
@@ -143,6 +143,59 @@ def play_plain_move(pages, out):
         page.screenshot(path=str(out / f"{role}-after-move.png"))
 
 
+def drop_all(page):
+    battle = page.locator("#quest-map-battle")
+    hand = battle.locator("#quest-battle-player-hand .quest-battle-hand-card")
+    for _ in range(8):
+        cards = hand.evaluate_all("cards => cards.filter(c => c.dataset.kind === 'action').map(c => c.dataset.cardId)")
+        if not cards:
+            return
+        before = hand.count()
+        hand.and_(battle.locator(f'[data-card-id="{cards[0]}"]')).locator(".quest-battle-card-primary").click(
+            position={"x": 27, "y": 18})
+        page.wait_for_function("([n]) => document.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card').length < n",
+                               arg=[before], timeout=TIMEOUT)
+
+
+def play_until_defeated_change(pages, out):
+    """Attacker drops every action card, defender passes, until a 3vs3 defeated-change chooser appears."""
+    for page in pages.values():
+        wait_move(page)
+    for page in pages.values():
+        # Both step forward so the next exchange is at short range, where sword cards count.
+        page.locator('[data-move-command="forward"]').click()
+        page.wait_for_timeout(800)
+        page.locator('[data-move-command="done"]').click()
+    handled = {}
+    for step in range(240):
+        for role, page in pages.items():
+            chooser = page.locator('#quest-battle-character-change[data-kind="defeated"]')
+            if chooser.count() and chooser.is_visible():
+                page.wait_for_timeout(1500)
+                page.screenshot(path=str(out / f"{role}-defeated-chooser.png"))
+                for other, other_page in pages.items():
+                    if other != role:
+                        other_page.screenshot(path=str(out / f"{other}-defeated-waiting.png"))
+                target = chooser.locator('button[data-slot]:not([disabled])').first
+                target.click()
+                page.wait_for_timeout(6000)
+                for name, shot in pages.items():
+                    shot.screenshot(path=str(out / f"{name}-after-defeated-change.png"))
+                return True
+            battle = page.locator("#quest-map-battle")
+            done = page.locator('button[data-combat-command="done"]')
+            combat_role = battle.get_attribute("data-combat-role") if battle.count() else None
+            key = (battle.get_attribute("data-exchange-index") if battle.count() else None, combat_role)
+            if combat_role in ("attack", "defense") and done.is_visible() and done.is_enabled() and handled.get(role) != key:
+                handled[role] = key
+                if combat_role == "attack":
+                    drop_all(page)
+                page.screenshot(path=str(out / f"{role}-combat-{key[0]}-{combat_role}.png"))
+                done.click()
+        pages["host"].wait_for_timeout(500)
+    return False
+
+
 def record_frames(page, log):
     def attach(socket):
         url = socket.url
@@ -166,7 +219,7 @@ def main():
     parser.add_argument("--guest-roster", default="21,3,41")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--wait", type=int, default=25, help="Seconds to record after the guest joins")
-    parser.add_argument("--scenario", choices=("open", "change", "move"), default="change")
+    parser.add_argument("--scenario", choices=("open", "change", "move", "defeat"), default="change")
     parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="Original room rule: 0 is 1vs1, 1 is 3vs3")
     parser.add_argument("--stop", choices=("lobby", "opening"), default="opening")
     args = parser.parse_args()
@@ -215,6 +268,8 @@ def main():
                 play_voluntary_change(pages, args.out)
             elif args.scenario == "move":
                 play_plain_move(pages, args.out)
+            elif args.scenario == "defeat":
+                play_until_defeated_change(pages, args.out)
             for _ in range(args.wait):
                 host.wait_for_timeout(1000)
             for role, page in pages.items():

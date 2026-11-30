@@ -16,19 +16,24 @@ abort 'Specify one or three distinct original character cards' unless [1, 3].inc
 abort 'Specify an unused original avatar name' unless Avatar.name_check(avatar_name) == Avatar::NAME_INPUT_SUCCESS
 
 DB.transaction do
-  # The original starter Grunwald (#21) takes deck slot 0, like the stock onboarding.
-  avatar = Avatar.regist(avatar_name, account.id, [2, 12, 26, 38], [roster.first], account.server_type)
+  # The stock onboarding starts with Grunwald (#21). Other leads are granted and moved in through the original deck edit.
+  starter = 21
+  avatar = Avatar.regist(avatar_name, account.id, [2, 12, 26, 38], [starter], account.server_type)
   abort 'Original avatar setup failed' unless avatar&.id
   account.update_played_tutorial(14)
   account.update_login_at
   avatar.init
   avatar.get_avatar_info_set
-  roster.drop(1).each_with_index do |card_id, index|
-    abort 'Original Binder grant failed' unless avatar.get_chara_card(card_id)
-    row = avatar.refresh.binder.card_inventories.find { |candidate| candidate.chara_card_id == card_id }
-    abort 'Original party setup failed' unless row && avatar.update_chara_card_deck(row.id, 1, index + 1).zero?
+  unless roster.include?(starter)
+    row = avatar.refresh.chara_card_decks.fetch(1).card_inventories.find { |candidate| candidate.chara_card_id == starter }
+    abort 'Original starter return failed' unless row && avatar.update_chara_card_deck(row.id, 0, 0).zero?
+  end
+  roster.each_with_index do |card_id, index|
+    abort 'Original Binder grant failed' unless card_id == starter || avatar.get_chara_card(card_id)
+    row = avatar.refresh.chara_card_decks.flat_map(&:card_inventories).find { |candidate| candidate.chara_card_id == card_id }
+    abort 'Original party setup failed' unless row && avatar.update_chara_card_deck(row.id, 1, index).zero?
   end
   deck = avatar.refresh.chara_card_decks.fetch(1)
-  abort "Unexpected original 3vs3 deck #{deck.cards_id.inspect}" unless deck.cards_id == roster && avatar.current_deck == 1
+  abort "Unexpected original Match deck #{deck.cards_id.inspect}" unless deck.cards_id == roster && avatar.current_deck == 1
   puts({ avatar: avatar.id, deck: deck.cards_id, energy: avatar.energy }.inspect)
 end

@@ -765,7 +765,10 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     if (phase !== 'character-change' || characterChange.closed) throw new Error('Game character outside its change phase.');
     const side = update.player ? 'player' : 'opponent';
     const card = roster[side].cards[update.index];
-    if (!card?.alive || (characterChange.kind === 'defeated' && update.index === roster[side].activeIndex)
+    const done = characterChange[update.player ? 'playerDone' : 'opponentDone'];
+    // The phase finish repeats the current actor of a side that had nothing to change.
+    const unchanged = done && update.index === roster[side].activeIndex;
+    if (!card?.alive || (done && !unchanged) || (!done && characterChange.kind === 'defeated' && update.index === roster[side].activeIndex)
         || (side === 'player' ? card.cardId !== update.cardId : card.cardId !== 0 && card.cardId !== update.cardId)
         || characterChange.applied[side]) throw new Error('Invalid Game character change.');
     characterChange.applied[side] = { index: update.index, cardId: update.cardId };
