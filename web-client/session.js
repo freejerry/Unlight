@@ -367,6 +367,7 @@ const messages = {
   'avatar-create-uncertain': '未能確認角色是否已建立，請重新登入查看。',
   'avatar-tutorial-uncertain': '角色已建立，但角色資料尚未切換。請重新登入。',
   'avatar-registration-unavailable': '本次登入目前無法建立角色。',
+  'lobby-tutorial-unavailable': '目前無法播放大廳教學。',
   'deck-edit-unavailable': '目前無法編輯牌組。',
   'deck-card-unavailable': '目前無法將這張卡移入牌組。',
   'deck-slot-unavailable': '目前無法裝上或卸下這張卡。',
@@ -7809,6 +7810,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return subscribeSessionValue(friendChangeSubscriptions, listener, signal);
     },
     refreshLobbyAvatar,
+    recordLobbyTutorialTopic(type, { signal } = {}) {
+      if (signal?.aborted) throw new SessionError('cancelled');
+      if (!initialData) throw new SessionError('network');
+      if (!initialData.avatar || !Number.isInteger(type) || type < 1 || type > 14 || type === 7) {
+        throw new SessionError('lobby-tutorial-unavailable');
+      }
+      // The original manual menu only records films started by playMovie(), including repeats.
+      auth.send(AUTH_TUTORIAL_PLAYED_REQUEST, [signedByte(type)]);
+    },
     checkLobbyAchievements({ signal, onBatchReady } = {}) {
       const profileBusy = profileRequest && (profileRequest.channel !== lobby || profileRequest.owner?.kind !== 'friend-write');
       if (!(signal instanceof AbortSignal) || signal.aborted || checkedLobbyShows.has(signal) || !initialData?.avatar

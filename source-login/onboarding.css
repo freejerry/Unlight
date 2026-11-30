@@ -243,7 +243,7 @@
   to { transform: translateY(-1672px); }
 }
 
-#onboarding #onboarding-tutorial :is(#onboarding-tutorial-continue, .onboarding-tutorial-button) {
+:is(#onboarding, #lobby-tutorial) #onboarding-tutorial :is(#onboarding-tutorial-continue, .onboarding-tutorial-button) {
   position: absolute;
   min-block-size: 0;
   padding: 0;
@@ -253,14 +253,14 @@
   pointer-events: auto;
 }
 
-#onboarding #onboarding-tutorial button:hover { filter: none; }
-#onboarding #onboarding-tutorial button:focus-visible { outline-offset: -2px; }
+:is(#onboarding, #lobby-tutorial) #onboarding-tutorial button:hover { filter: none; }
+:is(#onboarding, #lobby-tutorial) #onboarding-tutorial button:focus-visible { outline-offset: -2px; }
 
 .onboarding-tutorial-button[data-shape='diamond'] {
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-#onboarding #onboarding-tutorial .onboarding-tutorial-button:disabled {
+:is(#onboarding, #lobby-tutorial) #onboarding-tutorial .onboarding-tutorial-button:disabled {
   opacity: 1;
   pointer-events: none;
 }

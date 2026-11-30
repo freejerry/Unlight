@@ -1,4 +1,5 @@
-const artPath = '/source-login/onboarding-tutorial-art/';
+const onboardingArtPath = '/source-login/onboarding-tutorial-art/';
+const lobbyArtPath = '/source-login/lobby-tutorial-art/';
 
 function place(node, [x, y, width, height]) {
   Object.assign(node.style, {
@@ -6,7 +7,7 @@ function place(node, [x, y, width, height]) {
   });
 }
 
-async function readImage(document, layer) {
+async function readImage(document, artPath, layer) {
   if (!layer || !/^[a-z\d][a-z\d._-]*\.(?:png|webp)$/i.test(layer.file)) return null;
   const image = document.createElement('img');
   image.alt = '';
@@ -17,8 +18,10 @@ async function readImage(document, layer) {
   return image;
 }
 
-export function mountOnboardingTutorial(host, { chapter = 0, signal, onEnter, onNext, onUnavailable }) {
+export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, signal, onEnter, onNext, onUnavailable }) {
   const document = host.ownerDocument;
+  const artPath = topicManifest === undefined ? onboardingArtPath : lobbyArtPath;
+  const read = layer => readImage(document, artPath, layer);
   const view = document.createElement('section');
   view.id = 'onboarding-tutorial';
   view.dataset.chapter = String(chapter);
@@ -70,11 +73,11 @@ export function mountOnboardingTutorial(host, { chapter = 0, signal, onEnter, on
   async function prepare(segment) {
     const moving = !reducedMotion.matches;
     const holdLayers = moving && segment.holdLayers?.length
-      ? Promise.all(segment.holdLayers.map(layer => readImage(document, layer))).catch(() => []) : null;
+      ? Promise.all(segment.holdLayers.map(read)).catch(() => []) : null;
     const [still, motion, hold] = await Promise.all([
-      readImage(document, segment.still),
-      moving ? readImage(document, segment.motion).catch(() => null) : null,
-      moving ? readImage(document, segment.hold).catch(() => null) : null,
+      read(segment.still),
+      moving ? read(segment.motion).catch(() => null) : null,
+      moving ? read(segment.hold).catch(() => null) : null,
     ]).catch(() => []);
     return still && { still, motion, hold, holdLayers };
   }
@@ -115,14 +118,13 @@ export function mountOnboardingTutorial(host, { chapter = 0, signal, onEnter, on
     place(art, definition.hit);
     if (!definition.up) return;
     const readStates = ({ up, over = up, down = over }) =>
-      Promise.all([up, over, down].map(layer => readImage(document, layer)));
+      Promise.all([up, over, down].map(read));
     const [images, flattened] = await Promise.all([
       readStates(definition), definition.flattened ? readStates(definition.flattened).catch(() => []) : [],
     ]);
     if (definition.pulse) {
       const motion = reducedMotion.matches ? null : definition.pulse.motion;
-      const pulse = await readImage(document, motion).catch(() => null)
-        ?? await readImage(document, definition.pulse.still);
+      const pulse = await read(motion).catch(() => null) ?? await read(definition.pulse.still);
       images.splice(1, 0, pulse);
     }
     if (images.some(image => !image)) throw new Error('Tutorial controls unavailable');
@@ -151,7 +153,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, signal, onEnter, on
     } else if (ambientImage?.dataset.file === layer.file) {
       place(ambientImage, [layer.x, layer.y, layer.width, layer.height]);
     } else {
-      void readImage(document, layer).then(image => {
+      void read(layer).then(image => {
         if (!image || signal.aborted || request !== ambientRequest) return;
         image.dataset.file = layer.file;
         ambientHolder.replaceChildren(image);
@@ -347,7 +349,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, signal, onEnter, on
 
   void (async () => {
     try {
-      const file = chapter === 0 ? 'index.json' : `chapter-${chapter + 1}.json`;
+      const file = topicManifest ?? (chapter === 0 ? 'index.json' : `chapter-${chapter + 1}.json`);
+      if (!/^[a-z\d][a-z\d._-]*\.json$/i.test(file)) throw new Error('Tutorial artwork unavailable');
       const response = await fetch(artPath + file, {
         redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
       });
@@ -381,7 +384,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, signal, onEnter, on
         return prepareButton(button, art, definition);
       });
       const [initial, cueImage] = await Promise.all([
-        prepare(segments[0]), readImage(document, cue?.strip),
+        prepare(segments[0]), read(cue?.strip),
         prepareButton(outer, outerArt, { label: '任務的進行方式', shape: 'diamond', ...nextButton }),
         ...branchArtwork,
       ]);

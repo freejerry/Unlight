@@ -279,6 +279,8 @@ function playSceneMusic() {
       || (scene === "lobby" && (departingScene === "quest-duel" || departingScene === "darkroom"))) {
     fadeSceneMusic();
   }
+  // LobbyCtrl.playBGM removes the outgoing lobby channel before playing the tutorial track.
+  if (scene === "tutorial") clearSceneFades("lobby");
   const path = scene === "quest-duel" ? `/public/sound/bgm/bgm${duelTrack}.mp3` : sceneTracks[scene] ?? theme;
   if (scene === "title" && music !== titleMusic) {
     musicRequest += 1;

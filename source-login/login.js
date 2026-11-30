@@ -6,6 +6,7 @@ import { mountLobbyDeck } from './lobby-deck.js';
 import { mountLobbyLibrary } from './lobby-library.js';
 import { initializeMainItemOrder, mountLobbyMainItem } from './lobby-main-item.js';
 import { mountLobbyShop } from './lobby-shop.js';
+import { mountLobbyTutorial } from './lobby-tutorial.js';
 import { mountOnboarding } from './onboarding.js';
 import { mountOptions } from './options.js';
 import { mountQuestMap } from './quest-map.js';
@@ -92,10 +93,12 @@ let questRoute;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const lobbyFadeMs = 800 / 1.7;
 const lobbyScenes = {
-  darkroom: { mount: mountLobbyDarkroom, enterMs: 0, leaveMs: lobbyFadeMs + 500 / 1.7, name: '暗房' },
+  darkroom: { mount: mountLobbyDarkroom, enterMs: 0, leaveMs: lobbyFadeMs + 500 / 1.7, name: '暗房', soundscape: 'darkroom' },
   deck: { mount: mountLobbyDeck, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '牌組' },
   library: { mount: mountLobbyLibrary, enterMs: 0, leaveMs: lobbyFadeMs * 2, name: '圖書館' },
   shop: { mount: mountLobbyShop, enterMs: 200 / 1.7, leaveMs: lobbyFadeMs, name: '商店' },
+  tutorial: { mount: mountLobbyTutorial, enterMs: 0, fadeOutMs: 1000 / 1.7, leaveMs: 1500 / 1.7,
+    name: '遊戲教學', soundscape: 'tutorial' },
 };
 const sineOut = CSS.supports('animation-timing-function', 'linear(0, .7071, 1)')
   ? 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)'
@@ -353,6 +356,7 @@ function showLobby(session, returnFocus) {
     onDarkroom: () => openLobbyScene(session, 'darkroom'),
     onDeck: () => openLobbyScene(session, 'deck'),
     onLibrary: () => openLobbyScene(session, 'library'),
+    onTutorial: () => openLobbyScene(session, 'tutorial'),
     onQuest: () => openQuest(session),
     onSelectableClaimed: confirmLobbyReward,
     onFriendSearchInvalid: showFriendSearchError,
@@ -471,11 +475,12 @@ async function openLobbyScene(session, name) {
   lobbyRoute = route;
   lobby.inert = true;
   stage.dataset.lobbyTransition = 'out';
+  if (name === 'tutorial') session.refreshLobbyAvatar();
   playLobbyClick();
   if (name === 'deck') session.refreshLobbyAvatar();
-  else session.checkLobbyItemEntry({ signal });
-  // LobbyView stops the lobby audio ahead of LotView.
-  if (name === 'darkroom') changeSoundscape('silent');
+  else if (name !== 'tutorial') session.checkLobbyItemEntry({ signal });
+  // LobbyView stops the lobby audio before mounting LotView or TutorialView.
+  if (config.soundscape) changeSoundscape('silent');
   await animateLobbyScene(route, lobby, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
   if (signal.aborted) return;
 
@@ -494,14 +499,15 @@ async function openLobbyScene(session, name) {
     view.inert = true;
     playBackClick();
     stage.dataset.lobbyTransition = 'out';
-    const frames = [{ opacity: 1 }, { opacity: 0, offset: lobbyFadeMs / config.leaveMs }];
+    const fadeOutMs = config.fadeOutMs ?? lobbyFadeMs;
+    const frames = [{ opacity: 1 }, { opacity: 0, offset: fadeOutMs / config.leaveMs }];
     // LotView and LibraryView join their remaining hide threads after fading to black.
-    if (config.leaveMs > lobbyFadeMs) frames.push({ opacity: 0 });
+    if (config.leaveMs > fadeOutMs) frames.push({ opacity: 0 });
     await animateLobbyScene(route, view, frames, config.leaveMs);
     restoreLobby();
   }
 
-  changeScreen(name, name === 'darkroom' ? 'darkroom' : 'lobby');
+  changeScreen(name, config.soundscape ?? 'lobby');
   stage.dataset.lobbyTransition = 'in';
   try {
     const scene = config.mount(postLogin, {

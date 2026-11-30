@@ -104,6 +104,7 @@
 .source-lobby .utility-entries li { height: 27px; }
 .source-lobby .options { left: 536px; top: 160px; width: 104px; }
 .source-lobby .tutorial { left: 640.05px; top: 159.95px; width: 119.95px; }
+#lobby-tutorial-open { position: absolute; top: 4.05px; left: 6.95px; width: 113px; height: 26px; }
 .source-lobby .serial { left: 652px; top: 200px; width: 108px; }
 
 .avatar-layer .side-entries {
@@ -120,21 +121,21 @@
   inset: 0 auto auto 0;
 }
 
-:is(.source-lobby, .source-options) :is(.lobby-art-up, .lobby-art-over) {
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) :is(.lobby-art-up, .lobby-art-over) {
   position: absolute;
   pointer-events: none;
 }
-:is(.source-lobby, .source-options) .lobby-art-up { display: var(--lobby-art-up, block); }
-:is(.source-lobby, .source-options) .lobby-art-over { display: var(--lobby-art-over, none); overflow: hidden; }
-:is(.source-lobby, .source-options) .lobby-art-still { display: block; }
-:is(.source-lobby, .source-options) .lobby-art-motion { display: none; }
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-up { display: var(--lobby-art-up, block); }
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-over { display: var(--lobby-art-over, none); overflow: hidden; }
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-still { display: block; }
+:is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-motion { display: none; }
 .source-lobby [data-symbol]:has(> button:focus-visible) { --lobby-art-up: none; --lobby-art-over: block; }
 @media (any-hover: hover) {
   :is(.source-lobby, .source-options) [data-symbol]:hover { --lobby-art-up: none; --lobby-art-over: block; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.source-lobby, .source-options) .lobby-art-over:has(> .lobby-art-motion) > .lobby-art-still { display: none; }
-  :is(.source-lobby, .source-options) .lobby-art-motion {
+  :is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-over:has(> .lobby-art-motion) > .lobby-art-still { display: none; }
+  :is(.source-lobby, .source-options, .lobby-tutorial-menu) .lobby-art-motion {
     display: block;
     animation-name: lobby-art-over-frames;
     animation-fill-mode: both;
@@ -275,14 +276,14 @@
 .source-item-open { top: 576px; }
 :is(.source-record-open, .source-friend-open, .source-item-open):disabled { cursor: default; }
 
-:is(.source-lobby, .source-options):has(> .source-record-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol="record"],
-:is(.source-lobby, .source-options):has(> .source-friend-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol="friend"],
-:is(.source-lobby, .source-options):has(> .source-item-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol="item"] {
+:is(.source-lobby, .source-options, .lobby-tutorial-menu):has(> .source-record-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol="record"],
+:is(.source-lobby, .source-options, .lobby-tutorial-menu):has(> .source-friend-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol="friend"],
+:is(.source-lobby, .source-options, .lobby-tutorial-menu):has(> .source-item-open:not(:disabled):is(:hover, :focus-visible)) [data-symbol="item"] {
   --lobby-art-up: none;
   --lobby-art-over: block;
 }
 
-:is(.source-lobby, .source-options):has(> .source-friend-open[data-pending="true"]) [data-symbol="friend"] {
+:is(.source-lobby, .source-options, .lobby-tutorial-menu):has(> .source-friend-open[data-pending="true"]) [data-symbol="friend"] {
   visibility: hidden;
 }
 

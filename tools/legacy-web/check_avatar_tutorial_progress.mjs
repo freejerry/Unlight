@@ -26,6 +26,7 @@ function authenticatedSession(t, initialData = {
   avatar: null, registration: { partIds: starter.partIds, cardIds: [1] },
 }) {
   const authFrames = [];
+  const lobbyFrames = [];
   const channel = { assertOpen() {}, closed: new Promise(() => {}), async close() {} };
   const auth = {
     ...channel,
@@ -47,7 +48,9 @@ function authenticatedSession(t, initialData = {
       onSend();
       return readReply(Buffer.from(command === 11 ? '000600000000' : '0023', 'hex'));
     },
-    send(command) {
+    send(command, fields) {
+      lobbyFrames.push(Buffer.from(encodeCommand(command, fields)).toString('hex'));
+      if (command === 17) return;
       assert.equal(command, 10);
       for (const body of ['000501', avatarReply]) receiveLobby(readReply(Buffer.from(body, 'hex')));
     },
@@ -65,7 +68,7 @@ function authenticatedSession(t, initialData = {
     { socket: data, port: 12003, verified: true, pong: 5 },
   ], 2, new Uint8Array(20), initialData, () => {}, true, [], createAchievementRecords());
   t.after(() => session.close());
-  return { session, authFrames, auth };
+  return { session, authFrames, lobbyFrames, auth };
 }
 
 test('registration sends the captured one-byte Auth CS9 chapters without waiting for a reply', async t => {
@@ -92,5 +95,37 @@ test('registration sends the captured one-byte Auth CS9 chapters without waiting
 test('an existing-avatar session cannot write registration tutorial progress', t => {
   const { session, authFrames } = authenticatedSession(t, { avatar: { id: 2 }, registration: null });
   assert.throws(() => session.recordAvatarTutorialChapter(1), { kind: 'avatar-registration-unavailable' });
+  assert.deepEqual(authFrames, []);
+});
+
+test('manual tutorial entry refreshes Lobby while every played movie writes its original Auth type', t => {
+  const { session, authFrames, lobbyFrames } = authenticatedSession(t, { avatar: { id: 2 }, registration: null });
+  assert.equal(session.refreshLobbyAvatar(), true);
+  assert.equal(session.refreshLobbyAvatar(), false);
+  assert.deepEqual(lobbyFrames, ['000200110a']);
+  assert.deepEqual(authFrames, []);
+
+  for (const type of [0, 7, 15, '1']) {
+    assert.throws(() => session.recordLobbyTutorialTopic(type), { kind: 'lobby-tutorial-unavailable' });
+  }
+  assert.throws(() => session.recordLobbyTutorialTopic(1, { signal: AbortSignal.abort() }), { kind: 'cancelled' });
+  assert.deepEqual(authFrames, []);
+
+  for (const type of [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 4, 4]) {
+    assert.equal(session.recordLobbyTutorialTopic(type), undefined);
+  }
+  assert.deepEqual(authFrames, [
+    '00030009010a', '00030009020a', '00030009030a', '00030009040a', '00030009050a', '00030009060a', '00030009080a',
+    '00030009090a', '000300090a0a', '000300090b0a', '000300090c0a', '000300090d0a', '000300090e0a', '00030009040a',
+    '00030009040a',
+  ]);
+  assert.deepEqual(lobbyFrames, ['000200110a']);
+});
+
+test('manual tutorial cannot update Auth before an avatar exists or after session closure', async t => {
+  const { session, authFrames } = authenticatedSession(t);
+  assert.throws(() => session.recordLobbyTutorialTopic(1), { kind: 'lobby-tutorial-unavailable' });
+  await session.close();
+  assert.throws(() => session.recordLobbyTutorialTopic(1), { kind: 'network' });
   assert.deepEqual(authFrames, []);
 });

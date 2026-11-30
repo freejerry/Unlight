@@ -7382,7 +7382,7 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     first_portrait = check_avatar_canvas(page, stage, parts, responses)
     assert sorted(page.locator("#lobby-view button:visible").evaluate_all("nodes => nodes.map(node => node.id)")) == [
         "lobby-ap-gauge", "lobby-friend-open", "lobby-item-open", "lobby-main-item-open", "lobby-option-open", "lobby-quest-load",
-        "lobby-record-open",
+        "lobby-record-open", "lobby-tutorial-open",
     ]
     assert len(sockets) == first + 5 and all(not socket.is_closed() for socket in live[first:first + 4])
     assert query(database, marker_query, player_id) == [(3,)]
