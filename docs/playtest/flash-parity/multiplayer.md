@@ -46,13 +46,23 @@
 
 新版的固定亂數測例由訪客以近距離 #26 攻擊，房主翻轉 #2 防禦。兩端收到實際 2 點命中對 1 點格擋，房主的血量在骰子退場後才由 7 降為 6。只有訪客收到 `SC67(1,1)`。顯示初擊圖樣時仍為 `Bonus 0`，圖樣離場後才改成 `Bonus 1`。原始 SWF 圖樣已保留，外光使用 CSS 近似。實拍亦驗了左上角對手角色卡可展開和翻面。快照依實際角色、距離與取樣時點而異。戰鬥訊息欄的出牌及傷害文字待接入。 [新版固定亂數測例](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-combat/seeded-wound/README.md) · [擲骰與扣血後並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-first-combat-comparisons/06-hp-and-bonus-after.png)
 
+### 真人 1vs1 第二組攻防與次回合
+
+繁中 Flash 以兩個一般帳號在誘惑森林實跑。首回合都選原地並提交一張移動牌。兩人輪流空攻擊，在防禦時各提交一張普通牌。第二組依序收到 `SC24`、`SC25`、`SC26`，由空攻擊骰的路徑完成收桌，血量維持。第二筆 `SC26` 後，兩端在同一條 Game 連線依序收到 `SC30(true,2)` 重置移動、`SC13(2)` 開新回合、`SC14` 補行動牌、`SC15` 補事件牌和 `SC16` 開移動。 [原版雙帳號實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-turn-two/README.md) · [原始流程](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-source.md)
+
+原版次回合兩邊各保留四張牌，按原順序追加一張行動牌與一張事件牌。共用行動牌庫依序為 50、40、38，個別事件牌庫為 5、4、3。兩方看見對手六張牌背，距離仍為 2，並各以 `CS8(−1)` 選擇前進，收到自己的 `SC30(true,−1)`。 [原版四張牌的 Draw 畫面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-turn-two/37-original-guest-turn2-draw.png) · [原版六張牌的 Move 畫面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-turn-two/38-original-guest-turn2-move-six-cards.png)
+
+新版連同一版原服採用相同出牌策略，驗到第二組攻守角色、牌背、空骰收桌和兩組紀錄。第二筆 `SC26` 後，兩端各收到兩筆空內容的 `SC70` 清鎖通知，再收到己方 `SC30(true,2)`。第一次新版實跑把 `SC70` 當成未支援的封包，因而停在首回合，已依原始回合結束邏輯接入。舊版封存器過濾了 `SC70` 與 `SC78`，新版的雙端封包保存兩者，原版重跑解碼器亦已補上。 [原版清鎖來源](../../../app/server/src/model/chara_card.rb#L4178) · [新版雙端封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/proof.json)
+
+新版分別暫緩真正的 `SC14`、`SC15` 與 `SC16`。放行後確認保留的四張牌順序和朝向一致，行動牌追加後牌庫依序顯示 40、39、38，事件牌接續追加，第六張到位後仍等待 `SC16`。兩人各在第二回合送出一次前進並收到原服回覆，初始 Ready 只送一次。新版 Draw 的 OK 圖樣與戰鬥訊息待補齊。 [新版完整驗收與重跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [訪客第二回合並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-comparisons/03-guest-turn-2-move.png)
+
 ## 目前整合版
 
 | 項目 | 整合版基準可證明的行為 |
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
-| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、首組普通攻防、階段揭牌、骰值、扣血、初擊獎勵及攻守互換。第二組操作、次回合、特殊牌和技能、完整賽果、3vs3、旁觀與襲擊仍待接入。 [第二組攻防與次回合盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-source.md) |
+| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵及次回合補牌和前進。次回合完整移動結算、後續攻防、特殊牌和技能、完整賽果、3vs3、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) |
 | AP／免費對戰次數 | 大廳能顯示已登入角色的 AP、免費對戰次數。多人進場扣除、結算及更新後的重新讀取尚未驗證。 |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
 

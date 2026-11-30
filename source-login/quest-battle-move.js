@@ -479,7 +479,7 @@ export function createQuestBattleMove({
     const { direction, phase, operation, moveSubmitted, canRequestCharacterChange } = snapshot;
     battle.dataset.operation = operation ?? localAction ?? '';
     battle.dataset.direction = Number.isInteger(direction) ? String(direction) : '';
-    const active = combat ? selectable() : phase === 'move' || phase === 'committing';
+    const active = combat ? selectable() : moveEnabled && drawn && (phase === 'move' || phase === 'committing');
     for (const [key, , value] of directions) {
       const button = buttons.get(key);
       if (!button) continue;
@@ -650,6 +650,7 @@ export function createQuestBattleMove({
       combat = false;
       combatRole = undefined;
       moveEnabled = false;
+      drawn = false;
       turn = nextTurn;
       timedOut = false;
       autoSent = false;

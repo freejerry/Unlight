@@ -2903,6 +2903,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     delete battle.dataset.characterChangePresentation;
     main.querySelector('#quest-battle-move-result')?.remove();
     battle.dataset.turn = String(turnNumber);
+    delete battle.dataset.readyTurn;
     battle.dataset.drawState = 'awaiting-cards';
     delete battle.dataset.drawStep;
     delete battle.dataset.drawCommand;
@@ -2914,9 +2915,16 @@ async function renderBattleHud(battle, sourceAvatar, {
     turn.value = String(turnNumber);
     turnArt?.remove();
     turnArt = sprite(main, hud.turn?.[turnNumber]);
-    const draw = latest.ready?.turn === turnNumber ? latest.ready : null;
-    const incoming = new Set(draw ? [...draw.action.cards, ...draw.event.cards].map(({ id }) => id) : []);
-    move.beginDraw(turnNumber, (latest.hand ?? []).filter(({ id }) => !incoming.has(id)));
+    const gameDraw = matchPlay && latest.draw?.turn === turnNumber ? latest.draw : null;
+    if (gameDraw?.handBefore) {
+      // SC13's surviving hand stays authoritative even when SC14–SC16 arrive during the previous sweep.
+      move.beginDraw(turnNumber, gameDraw.handBefore);
+      covered.draw(gameDraw.opponentCountBefore, 0, false);
+    } else {
+      const draw = latest.ready?.turn === turnNumber ? latest.ready : null;
+      const incoming = new Set(draw ? [...draw.action.cards, ...draw.event.cards].map(({ id }) => id) : []);
+      move.beginDraw(turnNumber, (latest.hand ?? []).filter(({ id }) => !incoming.has(id)));
+    }
     paint('draw');
     updatePassivePresentation();
   }

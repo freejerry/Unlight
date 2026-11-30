@@ -48,10 +48,14 @@ const GAME_HIDDEN_DISTANCE = 41;
 const GAME_DAMAGE = 43;
 const GAME_HEAL = 47;
 const GAME_HP = 49;
+const GAME_FEAT_SEALED = 51;
 const GAME_POINTS = 52;
 const GAME_POINT_REWRITE = 53;
 const GAME_DUEL_BONUS = 67;
+const GAME_CLEAR_CARD_LOCKS = 70;
 const GAME_FIRST_ATTACK_BONUS = 1;
+const GAME_DIRECTION_PENDING = 2;
+const LAST_MOVE_TURN = 2;
 const HAND_ZONE = 0;
 const MOVE_TABLE_ZONE = 1;
 const BATTLE_TABLE_ZONE = 2;
@@ -82,7 +86,7 @@ const FIELD_COMMANDS = {
   [GAME_DUEL_BONUS]: QUEST_DUEL_BONUS_REPLY,
 };
 // These out-of-slice events affect the duel, the hand, the table, or deck stock.
-const UNSUPPORTED = [4, 11, 12, 34, 44, 45, 48, 54, 55, 56, 57, 58, 59, 60, 61, 69, 70, 71, 72, 80];
+const UNSUPPORTED = [4, 11, 12, 34, 44, 45, 48, 54, 55, 56, 57, 58, 59, 60, 61, 69, 71, 72, 80];
 const COMBAT_REPLIES = [
   GAME_ATTACK_START, GAME_ATTACK_CLOSE, GAME_DEFENSE_START, GAME_DEFENSE_CLOSE, GAME_COMBAT_CARDS, GAME_COMBAT_DICE,
   GAME_COMBAT_ADD_REPLY, GAME_COMBAT_REMOVE_REPLY, GAME_ATTACK_DONE, GAME_DEFENSE_DONE, GAME_DAMAGE, GAME_HP, GAME_POINT_REWRITE,
@@ -90,7 +94,7 @@ const COMBAT_REPLIES = [
 const REPLIES = [
   ...NEXT_DRAW_REPLY, GAME_MOVE_FINISH, GAME_MOVE_RESULT, GAME_DIRECTION_REPLY, GAME_ADD_REPLY, GAME_REMOVE_REPLY,
   GAME_ROTATE_REPLY, GAME_DONE_REPLY, GAME_PUBLIC_DISTANCE, GAME_HIDDEN_DISTANCE, GAME_HEAL, GAME_POINTS,
-  ...COMBAT_REPLIES, GAME_DUEL_BONUS, ...UNSUPPORTED,
+  ...COMBAT_REPLIES, GAME_DUEL_BONUS, GAME_FEAT_SEALED, GAME_CLEAR_CARD_LOCKS, ...UNSUPPORTED,
 ];
 const REPLY_TIMEOUT_MS = 7_000;
 const START_TIMEOUT_MS = 60_000 + REPLY_TIMEOUT_MS;
@@ -145,7 +149,10 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   const moveHeals = [];
   let phase = 'opening';
   let drawIndex = 0;
+  let drawHandBefore = Object.freeze([]);
+  let drawOpponentCountBefore = 0;
   let turn = null;
+  let startDistance = opening.distance;
   let ready = null;
   let direction = null;
   let moveStartedAt = null;
@@ -166,7 +173,9 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   let nextCombatCommand = GAME_ATTACK_START;
   let openingPoints = { player: null, opponent: null };
   let combatSerial = 0;
-  let combatStopped = false;
+  let firstDamageExchangeKey;
+  let turnDirectionReset = false;
+  let playFinished = false;
   const exchangeHistory = [];
   let snapshot = readSnapshot();
 
@@ -186,7 +195,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   function readSnapshot() {
     const locked = phase === 'uncertain';
     return Object.freeze({
-      phase, turn, encounterKey, startDistance: opening.distance, direction, ready, result,
+      phase, turn, encounterKey, startDistance, direction, ready, result,
       hand: freezeCards(hand), moveTable: freezeCards(moveTable), moveStartedAt, moveDurationMs: MOVE_DURATION_MS,
       moveSubmitted, opponentMoveSubmitted, movePoints: locked ? null : movePoints,
       publicMoveDistance, moveHeals: Object.freeze(moveHeals.slice()), canRequestCharacterChange: false,
@@ -194,7 +203,8 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       opponentMoveCount: locked || result ? null : opponentMoveCount,
       deckSize, playerEventDeckSize, opponentEventDeckSize, operation: pending?.kind ?? null,
       exchange: readExchange(), exchangeHistory: Object.freeze(exchangeHistory.slice()),
-      draw: turn && Object.freeze({ turn, status: ready ? 'complete' : 'receiving', opponentCountBefore: 0,
+      draw: turn && Object.freeze({ turn, status: ready ? 'complete' : 'receiving',
+        handBefore: drawHandBefore, opponentCountBefore: drawOpponentCountBefore,
         steps: Object.freeze(drawSteps.slice()) }),
     });
   }
@@ -227,7 +237,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   }
 
   function uncertain() {
-    if (phase === 'uncertain' || phase === 'closed' || combatStopped) return;
+    if (phase === 'uncertain' || phase === 'closed' || playFinished) return;
     phase = 'uncertain';
     if (exchange) exchange.phase = 'uncertain';
     pauseObservation();
@@ -239,23 +249,54 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     phaseTimer = setTimeout(uncertain, timeout);
   }
 
+  function receiveTurn(fields) {
+    const next = readQuestTurnReply(fields);
+    if (turn === null) {
+      if (next !== 1 || phase !== 'preparing' || drawIndex !== 0) throw new Error('Unexpected Game first turn.');
+    } else {
+      if (next !== LAST_MOVE_TURN || next !== turn + 1 || phase !== 'moved' || nextCombatCommand !== GAME_TURN
+          || !turnDirectionReset || pending) throw new Error('Unexpected Game next turn.');
+      exchange.phase = 'complete';
+      exchange.boundary = 'next-turn';
+      exchangeHistory.push(readExchange());
+      startDistance = result.distance;
+      result = null;
+      exchange = null;
+      turnDirectionReset = false;
+      direction = null;
+      moveStartedAt = null;
+      moveSubmitted = false;
+      opponentMoveSubmitted = false;
+      movePoints = null;
+      publicMoveDistance = null;
+      opponentMoveCount = 0;
+      moveHeals.length = 0;
+      moveTable.length = 0;
+      drawSteps.length = 0;
+      ready = null;
+      phase = 'preparing';
+    }
+    turn = next;
+    drawIndex = 1;
+    drawHandBefore = freezeCards(hand);
+    drawOpponentCountBefore = opponentHandCount;
+    watchPhase(REPLY_TIMEOUT_MS);
+    publish();
+  }
+
   function receiveDraw(command, fields) {
     if (phase !== 'preparing' || NEXT_DRAW_REPLY[drawIndex] !== command) throw new Error('Unexpected Game draw order.');
     drawIndex += 1;
-    if (command === GAME_TURN) {
-      if (readQuestTurnReply(fields) !== 1) throw new Error('Unexpected Game turn.');
-      turn = 1;
-    } else if (command === GAME_MOVE_START) {
+    if (command === GAME_MOVE_START) {
       readQuestMovePhaseReply(fields);
       const [action, event] = drawSteps;
       const dealt = drawSteps.flatMap(step => step.cards.map(card => {
         const isEvent = step.command === GAME_EVENT_REFILL;
         return { ...card, event: isEvent, playable: !isEvent };
       }));
-      if (new Set(dealt.map(card => card.id)).size !== dealt.length) throw new Error('Repeated card in Game hand.');
       ready = Object.freeze({ turn, action, event });
       hand.push(...dealt);
-      opponentHandCount = action.opponentDrawCount + event.opponentDrawCount;
+      if (opponentHandCount !== null) opponentHandCount += action.opponentDrawCount + event.opponentDrawCount;
       phase = 'move';
       moveStartedAt = now();
       watchPhase(MOVE_DURATION_MS + REPLY_TIMEOUT_MS);
@@ -263,6 +304,8 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       return;
     } else {
       const { cards, opponentDrawCount } = readQuestRefillReply(fields);
+      const dealt = [...hand, ...drawSteps.flatMap(step => step.cards), ...cards];
+      if (new Set(dealt.map(card => card.id)).size !== dealt.length) throw new Error('Repeated card in Game hand.');
       if (command === GAME_ACTION_REFILL) {
         const spent = cards.length + opponentDrawCount;
         if (spent > deckSize) throw new Error('Invalid Game action deck stock.');
@@ -284,8 +327,9 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     const adding = command === GAME_ADD_REPLY;
     if (!player) {
       if (index < 0) return;
-      if (index >= (adding ? opponentHandCount : opponentMoveCount)) throw new Error('Invalid covered Game transfer.');
-      opponentHandCount += adding ? -1 : 1;
+      const sourceCount = adding ? opponentHandCount : opponentMoveCount;
+      if (sourceCount !== null && index >= sourceCount) throw new Error('Invalid covered Game transfer.');
+      if (opponentHandCount !== null) opponentHandCount += adding ? -1 : 1;
       opponentMoveCount += adding ? 1 : -1;
       publish();
       return;
@@ -384,7 +428,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     const { player, opponent, playerPointCards } = openingPoints;
     exchange = {
       key: `${turn}:${index}`, turn, index, phase: playerAttacks ? 'attack' : 'awaiting-defense', playerAttacks,
-      submitted: false, opponentSubmitted: false, inputAvailable: index === 1, boundary: null,
+      submitted: false, opponentSubmitted: false, inputAvailable: true, boundary: null,
       attackStartedAt: now(), defenceStartedAt: null, durationMs: COMBAT_DURATION_MS,
       battleTable: [], opponentTableCount: 0, points: { player, opponent }, playerPointCards,
       attackCards: null, defenceCards: null, cards: null, dice: null, bonus: null,
@@ -392,10 +436,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     };
     openingPoints = { player: null, opponent: null };
     nextCombatCommand = GAME_ATTACK_CLOSE;
-    if (index === 2) {
-      combatStopped = true;
-      pauseObservation();
-    } else watchPhase(COMBAT_DURATION_MS + REPLY_TIMEOUT_MS);
+    watchPhase(COMBAT_DURATION_MS + REPLY_TIMEOUT_MS);
     publish();
   }
 
@@ -488,8 +529,11 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     const side = event.player ? 'player' : 'opponent';
     const presentationOrder = ++combatSerial;
     if (event.kind === 'absolute') exchange.hitPoints[side] = event.value;
-    if (event.kind === 'damage') exchange.damage.push(Object.freeze({ player: event.player, damage: event.value,
-      nonHostile: event.nonHostile, presentationOrder }));
+    if (event.kind === 'damage') {
+      if (event.value > 0) firstDamageExchangeKey ??= exchange.key;
+      exchange.damage.push(Object.freeze({ player: event.player, damage: event.value,
+        nonHostile: event.nonHostile, presentationOrder }));
+    }
     exchange.healthEvents.push(Object.freeze({ ...event, beforeReveal: false, presentationOrder }));
     publish();
   }
@@ -536,7 +580,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       if (dice.playerAttacks !== exchange.playerAttacks) throw new Error('Invalid Game dice side.');
       exchange.dice = Object.freeze({ ...dice, attackDice: Object.freeze(dice.attackDice),
         defenceDice: Object.freeze(dice.defenceDice), presentationOrder: ++combatSerial });
-      nextCombatCommand = GAME_ATTACK_START;
+      nextCombatCommand = exchange.index === 1 ? GAME_ATTACK_START : GAME_TURN;
       watchPhase(REPLY_TIMEOUT_MS);
       publish();
     } else receiveCombatReveal(command, fields);
@@ -546,6 +590,10 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     const command = reply.command;
     const fields = { ...reply, command: FIELD_COMMANDS[command] };
     try {
+      if (command === GAME_TURN) {
+        receiveTurn(fields);
+        return;
+      }
       if (NEXT_DRAW_REPLY.includes(command)) {
         receiveDraw(command, fields);
         return;
@@ -564,7 +612,10 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
         moveTable.length = 0;
         movePoints = null;
         phase = 'moved';
-        watchPhase(REPLY_TIMEOUT_MS);
+        if (turn === LAST_MOVE_TURN) {
+          playFinished = true;
+          pauseObservation();
+        } else watchPhase(REPLY_TIMEOUT_MS);
         settle();
         return;
       }
@@ -587,11 +638,32 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       }
       if (command === GAME_DUEL_BONUS) {
         const bonus = readQuestDuelBonusReply(fields);
-        if (exchange?.dice && exchange.playerAttacks && exchange.damage.some(hit => hit.damage > 0)
+        if (exchange?.dice && exchange.playerAttacks && exchange.key === firstDamageExchangeKey
             && !exchange.bonus && bonus.type === GAME_FIRST_ATTACK_BONUS && bonus.value === 1) {
           exchange.bonus = Object.freeze({ ...bonus, presentationOrder: ++combatSerial });
           publish();
         }
+        return;
+      }
+      if (command === GAME_FEAT_SEALED) {
+        readBoolean(reply);
+        reply.done();
+        // Regular cards have no pending skill projection to clear here.
+        return;
+      }
+      if (command === GAME_CLEAR_CARD_LOCKS) {
+        reply.done();
+        if (phase !== 'moved' || nextCombatCommand !== GAME_TURN || turnDirectionReset) {
+          throw new Error('Unexpected Game round card lock reset.');
+        }
+        // At this boundary there are no projected card locks or open selections.
+        return;
+      }
+      if (command === GAME_DIRECTION_REPLY && phase === 'moved') {
+        const update = readQuestDirectionReply(fields);
+        if (nextCombatCommand !== GAME_TURN || turnDirectionReset || !update.player
+            || update.direction !== GAME_DIRECTION_PENDING) throw new Error('Unexpected Game turn direction reset.');
+        turnDirectionReset = true;
         return;
       }
       if (phase === 'moved' && (COMBAT_REPLIES.includes(command) || command === GAME_ROTATE_REPLY)) {
@@ -644,7 +716,8 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     const available = battle ? phase === 'moved' && exchange?.inputAvailable && exchange.phase === action.role
       && exchange.key === exchangeKey && !exchange.submitted : phase === (starting ? 'opening' : 'move');
     if (pending || !available || (!starting && now() - activeSince >= (battle ? COMBAT_DURATION_MS : MOVE_DURATION_MS))
-        || (key !== undefined && key !== encounterKey) || (moveTurn !== undefined && moveTurn !== turn)) {
+        || (key !== undefined && key !== encounterKey) || (moveTurn !== undefined && moveTurn !== turn)
+        || (!starting && !battle && turn === LAST_MOVE_TURN && moveTurn !== turn)) {
       return Promise.reject(gamePlayError('match-duel-play-unavailable'));
     }
     try { socket.assertOpen(); } catch { return Promise.reject(gamePlayError('match-duel-play-unavailable')); }
@@ -736,7 +809,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     },
     addMoveCard: (id, options) => transfer(id, true, options),
     removeMoveCard: (id, options) => transfer(id, false, options),
-    rotateMoveCard: rotate,
+    rotateMoveCard: (id, options) => rotate(id, options),
     commitMove: options => send({ kind: 'commit' }, GAME_DONE, ['', ''], options),
     addBattleCard: (id, options) => battleAction('add', id, options),
     removeBattleCard: (id, options) => battleAction('remove', id, options),

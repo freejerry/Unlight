@@ -162,6 +162,143 @@ const originalCombat = Object.freeze({
     'SC 001501',
   ]),
 });
+// Original two-client Game traffic through both turn-one exchanges, draw, and
+// the first turn-two direction. Each trace has one ready and no turn-two Done.
+const originalTurnTwo = Object.freeze({
+  host: Object.freeze([
+    'CS 0007',
+    'SC 000d01',
+    'SC 000e0000000e31382c33362c33382c35322c32350000001f05',
+    'SC 000f000000033235390000000101',
+    'SC 0010',
+    'CS 000800',
+    'SC 001e0100',
+    'CS 0009000000120001',
+    'SC 0034010000000231380000000000000000',
+    'SC 001f010000000012',
+    'SC 001f000000000000',
+    'CS 000b00000000',
+    'SC 002501',
+    'SC 002500',
+    'SC 0011',
+    'SC 002f0100',
+    'SC 002802',
+    'SC 002f0000',
+    'SC 001200020000000231380000000474727565000000023430000000047472756500000000',
+    'SC 003401000000000000000000000005',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000000000005',
+    'SC 001500',
+    'SC 002600',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000000000005',
+    'SC 0016000000000000000000000000000000000000',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000000000005',
+    'SC 001701',
+    'CS 000f000000240001',
+    'SC 0023010000000024',
+    'CS 001300000000',
+    'SC 002701',
+    'SC 003400000000000000000000000000',
+    'SC 0034010000000233360000000000000005',
+    'SC 0018000000023336000000047472756500000000000000000000',
+    'SC 0019000000023336000000047472756500000000000000000000',
+    'SC 001a000000000000000009322c322c302c342c35',
+    'SC 003401000000000000000000000000',
+    'SC 003400000000000000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 001501',
+    'CS 001200000000',
+    'SC 002601',
+    'SC 003400000000000000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 0016000000000000000000000000000000000000',
+    'SC 003400000000000000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 001700',
+    'SC 0023000000000000',
+    'SC 002700',
+    'SC 0034000000000233350000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 0018000000000000000000000002333500000004747275650000',
+    'SC 0019000000000000000000000002333500000004747275650000',
+    'SC 001a010000000000000009312c302c302c322c30',
+    'SC 001e0102',
+    'SC 000d02',
+    'SC 000e0000000234350000000101',
+    'SC 000f0000000236310000000101',
+    'SC 0010',
+    'CS 0008ff',
+    'SC 001e01ff',
+  ]),
+  guest: Object.freeze([
+    'CS 0007',
+    'SC 000d01',
+    'SC 000e0000000d34302c33352c352c35332c31300000001f05',
+    'SC 000f0000000236340000000101',
+    'SC 0010',
+    'SC 001f000000000000',
+    'CS 000800',
+    'SC 001e0100',
+    'CS 0009000000280001',
+    'SC 0034010000000234300000000000000000',
+    'SC 001f010000000028',
+    'SC 002500',
+    'CS 000b00000000',
+    'SC 002501',
+    'SC 0011',
+    'SC 002f0000',
+    'SC 002f0100',
+    'SC 002802',
+    'SC 001201020000000234300000000474727565000000023138000000047472756500000000',
+    'SC 003400000000000000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 001501',
+    'CS 001200000000',
+    'SC 002601',
+    'SC 003400000000000000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 0016000000000000000000000000000000000000',
+    'SC 003400000000000000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 001700',
+    'SC 0023000000000000',
+    'SC 002700',
+    'SC 0034000000000233360000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 0018000000000000000000000002333600000004747275650000',
+    'SC 0019000000000000000000000002333600000004747275650000',
+    'SC 001a010000000000000009322c322c302c342c35',
+    'SC 003401000000000000000000000005',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000000000005',
+    'SC 001500',
+    'SC 002600',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000000000005',
+    'SC 0016000000000000000000000000000000000000',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000000000005',
+    'SC 001701',
+    'CS 000f000000230001',
+    'SC 0023010000000023',
+    'CS 001300000000',
+    'SC 002701',
+    'SC 003400000000000000000000000000',
+    'SC 0034010000000233350000000000000005',
+    'SC 0018000000023335000000047472756500000000000000000000',
+    'SC 0019000000023335000000047472756500000000000000000000',
+    'SC 001a000000000000000009312c302c302c322c30',
+    'SC 001e0102',
+    'SC 000d02',
+    'SC 000e0000000233390000000101',
+    'SC 000f0000000236330000000101',
+    'SC 0010',
+    'CS 0008ff',
+    'SC 001e01ff',
+  ]),
+});
 const opening = Object.freeze({ roomId: 'a1b2c3d4e50', rule: 0, multi: false, distance: 2,
   deckSize: 50, playerEventDeckSize: 5, opponentEventDeckSize: 5 });
 
@@ -451,7 +588,7 @@ test('replays both original Game combat peers through the mirrored dice and role
     assert.equal(first.playerAttacks, host);
     assert.equal(first.boundary, 'next-attack');
     assert.equal(exchange.playerAttacks, !host);
-    assert.equal(exchange.inputAvailable, false);
+    assert.equal(exchange.inputAvailable, true);
     assert.equal(opponentHandCount, 5);
   }
 });
@@ -545,9 +682,9 @@ test('Game combat authorizes only the active role and reveals SC22 and SC24 sepa
     assert.equal(exchangeHistory[0].phase, 'complete');
     assert.equal(exchange.playerAttacks, attacker);
     assert.equal(exchange.key, '1:2');
-    assert.equal(exchange.inputAvailable, false);
+    assert.equal(exchange.inputAvailable, true);
     assert.equal(exchange.cards, null);
-    await assert.rejects(peer.duel.commitBattle({ ...scope, exchangeKey: '1:2' }), { kind: 'match-duel-play-unavailable' });
+    await assert.rejects(peer.duel.commitBattle(scope), { kind: 'match-duel-play-unavailable' });
   }
 });
 
@@ -565,6 +702,120 @@ test('out-of-order dice or a premature opponent reveal cannot create a Game exch
     assert.equal(exchange.cards, null);
     assert.equal(exchange.dice, null);
     assert.deepEqual(exchange.healthEvents, []);
+  }
+});
+
+test('replays both original peers through the second exchange and turn-two Forward', async t => {
+  for (const [role, trace] of Object.entries(originalTurnTwo)) {
+    const { duel, receive, writes } = gamePeer(t);
+    const survivors = role === 'host' ? [38, 52, 25, 259] : [5, 53, 10, 64];
+    const incoming = role === 'host' ? [45, 61] : [39, 63];
+    const tasks = [];
+    for (const row of trace) {
+      const [direction, hex] = row.split(' ');
+      const body = Buffer.from(hex, 'hex');
+      const code = body.readUInt16BE();
+      const { turn, exchange } = duel.snapshot;
+      const moveScope = { encounterKey: opening.roomId, moveTurn: turn };
+      const attackScope = { encounterKey: opening.roomId, exchangeKey: exchange?.key };
+      if (direction === 'CS') {
+        const requests = {
+          7: () => duel.ready(),
+          8: () => duel.chooseMove(body.readInt8(2), moveScope),
+          9: () => duel.addMoveCard(body.readInt32BE(2), moveScope),
+          11: () => duel.commitMove(moveScope),
+          15: () => duel.addBattleCard(body.readInt32BE(2), attackScope),
+          18: () => duel.commitBattle(attackScope),
+          19: () => duel.commitBattle(attackScope),
+        };
+        const task = requests[code]();
+        tasks.push(task);
+        void task.catch(() => {});
+        assert.equal(writes.at(-1), hex);
+        continue;
+      }
+
+      receive(hex);
+      const next = duel.snapshot;
+      assert.notEqual(next.phase, 'uncertain');
+      if (hex === '001e0102') {
+        assert.equal(next.turn, 1);
+        assert.equal(next.exchangeHistory.length, 1);
+      }
+      if (hex === '000d02') {
+        assert.deepEqual(next.exchangeHistory.map(({ boundary }) => boundary), ['next-attack', 'next-turn']);
+        assert.equal(next.exchange, null);
+        assert.equal(next.result, null);
+        assert.equal(next.moveStartedAt, null);
+        assert.equal(next.draw.opponentCountBefore, 4);
+        assert.deepEqual(next.draw.handBefore.map(card => card.id), survivors);
+        await assert.rejects(duel.ready(), { kind: 'match-duel-play-unavailable' });
+      }
+      if (next.turn === 2 && [13, 14, 15].includes(code)) {
+        assert.equal(next.ready, null);
+        assert.equal(next.phase, 'preparing');
+        assert.deepEqual(next.hand.map(card => card.id), survivors);
+        assert.equal(next.opponentHandCount, 4);
+        await assert.rejects(duel.chooseMove(-1, { ...moveScope, moveTurn: 2 }), { kind: 'match-duel-play-unavailable' });
+      }
+      if (turn === 2 && code === 16) {
+        assert.equal(next.phase, 'move');
+        assert.equal(next.ready.turn, 2);
+        assert.equal(next.draw.status, 'complete');
+        assert.equal(next.moveSubmitted, false);
+        assert.equal(next.opponentMoveSubmitted, false);
+        assert.equal(next.opponentMoveCount, 0);
+        await assert.rejects(duel.chooseMove(-1, { ...moveScope, moveTurn: 1 }), { kind: 'match-duel-play-unavailable' });
+      }
+    }
+    await Promise.all(tasks);
+    const { turn, hand, direction, startDistance, opponentHandCount, exchangeHistory, draw } = duel.snapshot;
+    assert.equal(turn, 2);
+    assert.equal(direction, -1);
+    assert.equal(startDistance, 2);
+    assert.equal(opponentHandCount, 6);
+    assert.deepEqual(hand.map(card => card.id), [...survivors, ...incoming]);
+    assert.deepEqual(draw.steps.map(step => [step.command, step.opponentDrawCount]), [[14, 1], [15, 1]]);
+    assert.deepEqual(exchangeHistory.map(({ playerAttacks }) => playerAttacks), role === 'host' ? [false, true] : [true, false]);
+    assert.deepEqual([duel.snapshot.deckSize, duel.snapshot.playerEventDeckSize, duel.snapshot.opponentEventDeckSize], [38, 3, 3]);
+    assert.equal(writes.filter(hex => hex === '0007').length, 1);
+    assert.equal(writes.filter(hex => hex === '000b00000000').length, 1);
+  }
+});
+
+test('ordinary turn-two reset accepts two bodyless lock clears and rejects invalid resets', async t => {
+  const resetCases = [
+    { packets: ['0046', '0046', '001e0102'], accepted: true },
+    { packets: ['004600', '001e0102'], accepted: false },
+    { packets: ['001e0102', '0046'], accepted: false },
+    { packets: ['001e0002'], accepted: false },
+  ];
+  for (const { packets, accepted } of resetCases) {
+    const { duel, receive, writes } = gamePeer(t);
+    const ready = duel.ready();
+    receive(...originalDraw.host, '0011', moveResult());
+    await ready;
+    for (const attack of [true, false]) {
+      receive(packet(21, int(Number(attack), 1)), combatCards(22, [], []), packet(23, int(Number(!attack), 1)),
+        combatCards(24, [], []), combatCards(25, [], []), packet(26, int(Number(attack), 1), string(''), string('4')));
+    }
+    receive(...packets, '003301', '003300');
+    assert.equal(duel.snapshot.turn, 1);
+    assert.equal(duel.snapshot.exchangeHistory.length, 1);
+    receive('000d02');
+    if (!accepted) {
+      assert.equal(duel.snapshot.phase, 'uncertain');
+      assert.equal(duel.snapshot.turn, 1);
+      assert.equal(duel.snapshot.exchangeHistory.length, 1);
+      continue;
+    }
+    receive('000e000000000000000000', packet(15, string('63'), int(1), int(1, 1)), '0010');
+    assert.equal(duel.snapshot.phase, 'move');
+    assert.deepEqual(duel.snapshot.ready.action, { command: 14, cards: [], opponentDrawCount: 0 });
+    assert.deepEqual(duel.snapshot.hand.map(card => card.id), [51, 19, 49, 5, 9, 62, 63]);
+    assert.equal(duel.snapshot.deckSize, 40);
+    assert.equal(duel.snapshot.opponentHandCount, 7);
+    assert.deepEqual(writes, ['0007']);
   }
 });
 
@@ -617,7 +868,8 @@ test('view abort stops waiting but leaves the exact transport receipt owned by t
 });
 
 test('wrong ordering, false Game shapes, and unsupported physical effects fail closed', async t => {
-  const cases = [originalDraw.host.slice(1), ['000d02'], ['000d01', '000e00000000000000007f'],
+  const cases = [originalDraw.host.slice(1), ['000d02'], ['0033'], ['000d01', '000e00000000000000007f'],
+    [...originalDraw.host, '0046'],
     [...originalDraw.host, moveResult()], [...originalDraw.host, '001f000100000013'],
     [...originalDraw.host, '0036000000003e']];
   for (const wrong of cases) {
