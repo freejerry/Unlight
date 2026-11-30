@@ -378,7 +378,8 @@
 
 - 普通 Lv1–3 共 150 張。原版成長樹由左到右依序是同階幣、金幣及白金幣。鐵、銅、銀幣各消耗一張對應等級的怪物卡。金幣消耗三張同款，白金幣消耗同族 Lv1、Lv2、Lv3 各一張。按釋放直接交換，收到成功回覆後播放 `ulse24.mp3` 並淡入原版錢幣卡。 [原版成長樹](../../../app/server/src/model/chara_card_requirement.rb#L53) · [Flash 材料列](../../../app/client/src/view/RequirementsView.as#L737) · [Flash 結果](../../../app/client/src/view/RequirementsView.as#L899)
 - 兩版從大廳進入正式牌組，依序換鐵、金、白金，再到「其他卡」查看結果。三筆請求、成功回覆和實體卡扣除順序逐位元組一致，牌組原有的矮人保留。銅、銀與金幣材料不足的伺服器結果另用原服隔離驗證。白金幣全尺寸畫面及結果的中央取樣逐像素一致，半尺寸怪物素材和卡冊持有數字仍有取樣差異。 [兩版實拍與原服讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-monster-coin/README.md)
-- 144 張的白金幣配方在兩邊一致。編號 #1137–1139 和 #20039–20041 的 Flash 預覽與 Ruby 選取的實際卡族不同。新版顯示 Flash 預覽，暫停這六張的白金幣交易，避免從玩家未選擇的卡族扣卡。同階幣與金幣可正常交易。31 張 Lv5／Lv10 怪物沒有對應的同階硬幣，這批卡的成長樹與交換分支待驗。 [Ruby 白金幣材料](../../../app/server/src/model/chara_card_requirement.rb#L92)
+- 144 張的白金幣配方在兩邊一致。編號 #1137–1139 和 #20039–20041 的 Flash 預覽與 Ruby 選取的實際卡族不同。新版顯示 Flash 預覽，暫停這六張的白金幣交易，避免從玩家未選擇的卡族扣卡。同階幣與金幣可正常交易。 [Ruby 白金幣材料](../../../app/server/src/model/chara_card_requirement.rb#L96) · [Flash 預覽](../../../app/client/src/view/RequirementsView.as#L737)
+- 31 張 Lv5／Lv10 怪物沒有對應的同階幣。新版依原版保留左側 Unknown、中央金幣及右側白金幣，中央每次交換使用三張同款卡冊卡。隔離原服實跑 Lv5 #20053 與 Lv10 #20026，核對各自扣除三張實體、牌組內同款卡留在原位，以及材料不足和白金幣預覽時沒有寫入。這批白金幣的 Flash 預覽與 Ruby 材料仍不一致。 [原版分支](../../../app/server/src/model/chara_card_requirement.rb#L49) · [新版實跑與封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-growth-monster-coin/high-level-native/README.md)
 
 ### 卡面 NEXT 進度
 

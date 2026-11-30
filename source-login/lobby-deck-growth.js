@@ -1,4 +1,5 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
+import { UNKNOWN_CHARACTER_CARD } from './character-card.js';
 
 const art = new URL('./lobby-deck-growth-art/', import.meta.url);
 const targetPositions = [[246], [142, 350], [38, 246, 454], [142, 246, 350, 454], [38, 142, 246, 350, 454]];
@@ -93,7 +94,8 @@ export function mountLobbyDeckGrowth(view, {
   let detailVersion = 0;
   const controls = new Map();
   const recipes = source.card.growth.upgrades;
-  const catalogIds = [source.cardId, ...new Set(recipes.flatMap(recipe => [recipe.cardId, ...recipe.requirements.map(row => row.cardId)]))];
+  const catalogIds = [source.cardId, ...recipes.flatMap(recipe => [recipe.cardId, ...recipe.requirements.map(row => row.cardId)])]
+    .filter(id => id > 0);
 
   function setState(state, text = '') {
     growth.dataset.state = state;
@@ -122,7 +124,12 @@ export function mountLobbyDeckGrowth(view, {
 
   function card(parent, cardId, x, y, scale, { button, focus, chains, showNextGrowth = true } = {}) {
     const node = button ?? element(parent, 'div', null, 'lobby-deck-growth-card');
-    const target = button && buttons.target;
+    const unknown = cardId === 0;
+    const target = (button || unknown) && buttons.target;
+    if (unknown) {
+      node.setAttribute('role', 'img');
+      node.setAttribute('aria-label', UNKNOWN_CHARACTER_CARD.name);
+    }
     const [left, top, width, height] = target?.hit ?? [0, 0, 168, 240];
     place(node, x + left * scale, y + top * scale, width * scale, height * scale);
     const fullFace = element(node, 'span', null, 'lobby-deck-growth-card-content');
@@ -131,11 +138,12 @@ export function mountLobbyDeckGrowth(view, {
     fullFace.style.scale = String(scale);
     if (target) {
       draw(fullFace, target.up).dataset.skin = 'up';
-      if (target.over) draw(fullFace, target.over).dataset.skin = 'over';
+      if (button && target.over) draw(fullFace, target.over).dataset.skin = 'over';
     }
     if (focus && layers.targetFocus) draw(fullFace, layers.targetFocus).classList.add('lobby-deck-growth-target-focus');
     const face = element(fullFace, 'span', null, 'lobby-deck-growth-face');
-    const definition = definitions?.get(cardId) ?? (cardId === source.cardId ? source.card : undefined);
+    const definition = unknown ? UNKNOWN_CHARACTER_CARD
+      : definitions?.get(cardId) ?? (cardId === source.cardId ? source.card : undefined);
     const nextGrowthScale = showNextGrowth && scale === .5 ? scale : undefined;
     paintCard(face, { cardId, card: definition }, { showNextGrowth, nextGrowthScale, signal });
     const chain = effects?.chain?.lockedByCount?.[chains] ?? (chains === 1 ? effects?.chain?.locked : null);
@@ -480,6 +488,10 @@ export function mountLobbyDeckGrowth(view, {
     if (arrows[recipes.length]) draw(targets, arrows[recipes.length]);
     recipes.forEach((recipe, index) => {
       const x = positions[index];
+      if (recipe.cardId === 0) {
+        card(targets, 0, x, 160, .5, { showNextGrowth: false });
+        return;
+      }
       const button = element(targets, 'button', null, 'lobby-deck-growth-target');
       button.type = 'button';
       button.dataset.growthTargetId = String(recipe.cardId);

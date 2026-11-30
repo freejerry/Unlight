@@ -535,8 +535,10 @@ def native_monster_coin_growth(cards, master_cards):
 
     for card_id, card in cards.items():
         level = card["level"]
-        if card["kind"] != ORDINARY_MONSTER_CARD_KIND or not 1 <= level <= len(MONSTER_NORMAL_COIN_IDS):
+        if card["kind"] != ORDINARY_MONSTER_CARD_KIND or level not in (1, 2, 3, 5, 10):
             continue
+        # Ruby's empty COIN_SET entry is parsed by GrowthTree as the Unknown card (ID 0).
+        normal_coin = MONSTER_NORMAL_COIN_IDS[level - 1] if level <= len(MONSTER_NORMAL_COIN_IDS) else 0
         # RequirementsView shows these by arithmetic even for repeat monster families.
         trio = list(range(card_id - level + 1, card_id - level + 4))
         platinum_matches = trio == families[card["characterId"]][:3] and all(
@@ -544,7 +546,7 @@ def native_monster_coin_growth(cards, master_cards):
             for index, material in enumerate(trio, 1)
         )
         recipes = (
-            (MONSTER_NORMAL_COIN_IDS[level - 1], ((card_id, 1),), True),
+            (normal_coin, ((card_id, 1),) if normal_coin else (), bool(normal_coin)),
             (MONSTER_GOLD_COIN_ID, ((card_id, 3),), True),
             (MONSTER_PLATINUM_COIN_ID, tuple((material, 1) for material in trio), platinum_matches),
         )

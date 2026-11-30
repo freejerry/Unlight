@@ -788,14 +788,13 @@ async function readDeckGrowthRequirements(sourceCardId, targetCardId, signal) {
     const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp, recipe.episodeLevelUp, recipe.chaosConversion]
       .every(flag => flag === undefined || flag === false);
     if (!exclusive || source.kind !== DECK_ORDINARY_MONSTER_KIND || target.kind !== DECK_COIN_KIND
-        || !validQuestCardId(source.characterId) || !Number.isInteger(source.level)) return null;
+        || !validQuestCardId(source.characterId) || !Number.isInteger(source.level) || source.level < 1) return null;
     const normalCoin = DECK_MONSTER_NORMAL_COINS[source.level - 1];
-    if (!normalCoin) return null;
     if (target.id === normalCoin || target.id === DECK_MONSTER_GOLD_COIN) {
       const cost = target.id === normalCoin ? 1 : 3;
       return material.cardId === source.id && material.count === cost && others.length === 0 ? rows : null;
     }
-    if (target.id !== DECK_MONSTER_PLATINUM_COIN || rows.length !== 3) return null;
+    if (!normalCoin || target.id !== DECK_MONSTER_PLATINUM_COIN || rows.length !== 3) return null;
     const firstLevelId = source.id - source.level + 1;
     if (!validQuestCardId(firstLevelId) || rows.some((row, index) => row?.cardId !== firstLevelId + index || row.count !== 1)) {
       return null;

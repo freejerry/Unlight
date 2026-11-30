@@ -888,6 +888,41 @@ test('monster conversion uses only complete Binder recipes, and the original Gol
   assert.equal(session.getLobbyDeckGrowthState(), 'idle');
 });
 
+for (const [sourceCardId, level, characterId, command] of [
+  [20053, 5, 2037, '000f0000271400004e55'],
+  [20026, 10, 2025, '000f0000271400004e3a'],
+]) {
+  test(`Lv${level} monster Gold uses three same-master Binder copies and leaves the equipped copy in place`, async t => {
+    const targetCardId = 10004;
+    const gold = { sourceCardId, targetCardId };
+    const equipped = { inventoryId: 1952, cardId: sourceCardId, position: 1 };
+    const decks = [{ ...monsterDecks[0], cards: [monsterDecks[0].cards[0], equipped] }];
+    const copies = [1953, 1954, 1955].map(inventoryId => ({ inventoryId, cardId: sourceCardId }));
+    const trio = [0, 1, 2].map(index => ({ cardId: sourceCardId - level + 1 + index, count: 1 }));
+    const catalog = [...monsterCoinCatalog(), { id: sourceCardId, kind: 1, level, characterId, growth: { upgrades: [
+      { cardId: 0, requirements: [] },
+      { cardId: 10004, monsterConversion: true, requirements: [{ cardId: sourceCardId, count: 3 }] },
+      { cardId: 10005, requirements: trio },
+    ] } }];
+    const { session, feed, writes, deck } = authenticatedDeck(t, { binder: [...unchanged, ...copies.slice(0, 2)], catalog, decks });
+    await assert.rejects(session.levelUpLobbyDeckCard(gold), { kind: 'deck-growth-unavailable' });
+    for (const unavailableId of [0, 10003, 10005]) {
+      await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId, targetCardId: unavailableId }),
+        { kind: 'deck-growth-unavailable' });
+    }
+    assert.deepEqual(writes, []);
+    feed(`001f000007a3${sourceCardId.toString(16).padStart(8, '0')}`);
+    const exchange = session.levelUpLobbyDeckCard(gold);
+    await tick();
+    assert.deepEqual(writes, [command]);
+    const consumedInventoryIds = [1955, 1954, 1953];
+    feed(growthPacket(targetCardId, 1956, consumedInventoryIds));
+    assert.deepEqual(await exchange, { ...gold, inventoryId: 1956, consumedInventoryIds });
+    assert.deepEqual(session.initialData.deckCollection.binder, [...unchanged, { inventoryId: 1956, cardId: targetCardId }]);
+    assert.equal(session.initialData.deckCollection.deck, deck);
+  });
+}
+
 test('wrong monster tier, category, ordered recipe or conflicting flags do not send', async t => {
   const catalog = monsterCoinCatalog();
   const { session, writes } = authenticatedDeck(t, { binder: monsterBinder, catalog, decks: monsterDecks });

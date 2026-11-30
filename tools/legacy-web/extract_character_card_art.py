@@ -42,6 +42,7 @@ RECTANGLES = {bytes.fromhex(value) for value in (
 )}
 BITMAP_TAGS = {6, 20, 35, 36}
 FRAME = ("data/image/ccframe_a.swf", "ce17bc134ef39b8aced7ef5a382ab9b21b83bf4091abc4bcf5475771be2e18ec")
+UNKNOWN_CARD = ("public/image/cc00.swf", "3cdf8047b2067758958e9dfd863c3970f6b7479edf82b22e546ba2226d816c3c")
 OVERLAYS = {
     "normal": ("data/image/ccframe_a_over.swf", "b1dbca3f720850122eef106f688fa5dc6bb5f196523567a56f52c8bca1b7a267"),
     "reborn": ("data/image/ccframe_b_over.swf", "0af93b453b47676f5b17594956e31455f7c7b368683f61155a202547dd7a002e"),
@@ -510,6 +511,8 @@ def generate(args):
     }
     pin_data = ILLUSTRATION_SOURCES.read_bytes()
     illustrations, unavailable = export_card_illustrations(args.assets, cards, json.loads(pin_data), save)
+    unknown = DisplayList(checked_source(args.assets, UNKNOWN_CARD), args.swfdump)
+    illustrations = {"0": save("illustration-0.png", png_bytes(unknown.render(1, CARD_SIZE)), UNKNOWN_CARD), **illustrations}
     (args.output / ILLUSTRATION_SOURCES.name).write_bytes(pin_data)
 
     fonts = character_fonts(args.font, args.body_font, args.output, cards)

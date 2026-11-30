@@ -68,6 +68,7 @@
     "7": "star-7.png"
   },
   "illustrations": {
+    "0": "illustration-0.png",
     "1": "illustration-1.png",
     "2": "illustration-2.png",
     "3": "illustration-3.png",
@@ -8423,6 +8424,12 @@
       "sourceSha256": "b0fffe623338aad063aceb2ddef94f67224b7a4dd8e0c415e00fb8d6071f97de",
       "sourceFrame": 1,
       "sha256": "8086799dc6d103fe7b0d848667729b7f3b261789adda7a04d46b5d7d971bc012"
+    },
+    "illustration-0.png": {
+      "source": "public/image/cc00.swf",
+      "sourceSha256": "3cdf8047b2067758958e9dfd863c3970f6b7479edf82b22e546ba2226d816c3c",
+      "sourceFrame": 1,
+      "sha256": "4cb625ed3e5a683b241376735b7e3d5fb218180ebd1953292ff1b1bbe48b1a61"
     }
   },
   "weaponModifiers": {

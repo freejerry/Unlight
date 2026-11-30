@@ -20,6 +20,8 @@ const nextSurfaces = new Map();
 let artwork;
 let fonts;
 
+export const UNKNOWN_CHARACTER_CARD = Object.freeze({ id: 0, name: 'Unknown', kind: 0, level: 0, slot: 0, hp: 0, ap: 0, dp: 0 });
+
 function loadArtwork() {
   artwork ??= fetch(new URL('index.json', ART), { redirect: 'error' }).then(async response => {
     if (!response.ok) throw new Error('Card artwork index unavailable.');
@@ -195,7 +197,8 @@ function completeCard(card) {
 export async function renderCharacterCard(canvas, card, { signal, damage = 0, nextGrowth, nextGrowthScale } = {}) {
   const request = {};
   pending.set(canvas, request);
-  if (signal?.aborted || !completeCard(card) || !Number.isSafeInteger(damage) || damage < 0) return false;
+  const unknown = card === UNKNOWN_CHARACTER_CARD;
+  if (signal?.aborted || (!unknown && !completeCard(card)) || !Number.isSafeInteger(damage) || damage < 0) return false;
   const current = () => !signal?.aborted && pending.get(canvas) === request;
   try {
     const index = await loadArtwork();
@@ -245,10 +248,10 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0, ne
       context.shadowColor = '#000';
       context.shadowBlur = 2;
       const hpColor = hp >= card.hp ? '#fff' : hp >= card.hp / 2 ? '#ffff30' : '#ff7070';
-      number(context, hp < 100 ? hp : '@', 33, 235, hpColor);
-      number(context, card.ap, 81, 235);
-      number(context, card.dp, 142, 235);
-      number(context, card.level, 30, 34);
+      number(context, unknown ? '?' : hp < 100 ? hp : '@', 33, 235, hpColor);
+      number(context, unknown ? '?' : card.ap, 81, 235);
+      number(context, unknown ? '?' : card.dp, 142, 235);
+      number(context, unknown ? '?' : card.level, 30, 34);
     }
     context.textAlign = 'center';
     context.textBaseline = 'alphabetic';
@@ -258,7 +261,7 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0, ne
     nameLabel(context, card.name);
     paintNextGrowth(context, nextGrowth, nextGrowthScale);
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `${card.name} Lv.${card.level} · HP ${hp} · ATK ${card.ap} · DEF ${card.dp}`);
+    canvas.setAttribute('aria-label', unknown ? card.name : `${card.name} Lv.${card.level} · HP ${hp} · ATK ${card.ap} · DEF ${card.dp}`);
     return true;
   } catch {
     return false;
