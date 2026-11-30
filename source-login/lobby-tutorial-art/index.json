@@ -16,6 +16,9 @@
     680
   ],
   "frameRate": 24,
+  "films": {
+    "7": "topic-7.json"
+  },
   "layers": {
     "background": {
       "file": "background.png",

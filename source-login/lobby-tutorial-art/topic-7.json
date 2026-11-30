@@ -1,0 +1,576 @@
+{
+  "source": "public/image/tutorial/tut_entrance_ch.swf",
+  "sourceSha256": "335f6df36b7a44f7e776ae2f2aef5708f814bbc2d0c8ab5730d6519955bd27da",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "frameCount": 186,
+  "labels": {
+    "ent": 1
+  },
+  "nextButton": {
+    "label": "返回",
+    "shape": "diamond",
+    "hit": [
+      773.8,
+      570.8,
+      80.4,
+      80.4
+    ],
+    "depth": 37,
+    "clipPath": "path(evenodd, \"M 40.199219 0 C 39.265885 0 38.366667 0.43411458 37.5 1.3007812 L 1.25 37.449219 C 0.45 38.315885 0.033333333 39.232552 0 40.199219 C 0 41.132552 0.41666667 42.016276 1.25 42.849609 L 29.199219 70.837891 L 29.199219 76.150391 L 34.503906 76.150391 L 37.449219 79.099609 C 38.315885 79.966276 39.232552 80.400391 40.199219 80.400391 C 41.165885 80.400391 42.082552 79.983724 42.949219 79.150391 L 45.941406 76.150391 L 51.150391 76.150391 L 51.150391 70.925781 L 79.099609 42.900391 C 79.966276 42.033724 80.400391 41.132552 80.400391 40.199219 C 80.400391 39.199219 79.966276 38.267057 79.099609 37.400391 L 42.949219 1.25 C 42.115885 0.41666667 41.199219 0 40.199219 0 z M 40.212891 1.2128906 C 40.837891 1.2045573 41.466276 1.4996094 42.099609 2.0996094 L 78.199219 38.300781 C 79.465885 39.567448 79.483333 40.817448 78.25 42.050781 L 51.150391 69.224609 L 51.150391 67.25 L 77.050781 41.349609 C 77.817448 40.582943 77.817448 39.817448 77.050781 39.050781 L 41.349609 3.25 L 39.050781 3.3496094 L 3.3007812 39.099609 C 2.6007812 39.799609 2.6007812 40.499219 3.3007812 41.199219 L 29.199219 67.134766 L 29.199219 69.0625 L 2.0996094 42 C 0.89960938 40.8 0.89960938 39.567448 2.0996094 38.300781 L 38.349609 2.1503906 C 38.966276 1.533724 39.587891 1.221224 40.212891 1.2128906 z M 36.298828 76.150391 L 38.203125 76.150391 L 39.050781 77 L 41.300781 77.099609 L 42.25 76.150391 L 44.244141 76.150391 L 42.099609 78.300781 C 40.832943 79.467448 39.567448 79.417057 38.300781 78.150391 L 36.298828 76.150391 z\")",
+    "up": {
+      "file": "entrance-exit-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "entrance-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "entrance-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "pulse": {
+      "still": {
+        "file": "entrance-exit-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "entrance-exit-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    }
+  },
+  "outerPositions": [
+    {
+      "frame": 184,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ]
+    }
+  ],
+  "cue": {
+    "x": 704,
+    "y": 592,
+    "width": 32,
+    "height": 44,
+    "strip": {
+      "file": "entrance-continue-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 25,
+      "motion": {
+        "file": "entrance-play-1-25.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-25.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 33
+    },
+    {
+      "startFrame": 26,
+      "stopFrame": 48,
+      "motion": {
+        "file": "entrance-play-26-48.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-48.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 33,
+      "holdLayers": [
+        {
+          "file": "entrance-hold-base-48.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 12
+        },
+        {
+          "file": "entrance-hold-41-48.webp",
+          "width": 512,
+          "height": 248,
+          "sheet": {
+            "columns": 4,
+            "frames": 40,
+            "phase": 22
+          },
+          "x": 8,
+          "y": 229,
+          "depth": 13
+        }
+      ]
+    },
+    {
+      "startFrame": 49,
+      "stopFrame": 63,
+      "motion": {
+        "file": "entrance-play-49-63.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-63.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 33,
+      "holdLayers": [
+        {
+          "file": "entrance-hold-base-63.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 12
+        },
+        {
+          "file": "entrance-hold-41-48.webp",
+          "width": 512,
+          "height": 248,
+          "sheet": {
+            "columns": 4,
+            "frames": 40,
+            "phase": 37
+          },
+          "x": 8,
+          "y": 229,
+          "depth": 13
+        }
+      ]
+    },
+    {
+      "startFrame": 64,
+      "stopFrame": 78,
+      "motion": {
+        "file": "entrance-play-64-78.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-78.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 33,
+      "holdLayers": [
+        {
+          "file": "entrance-hold-base-78.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 12
+        },
+        {
+          "file": "entrance-hold-41-48.webp",
+          "width": 512,
+          "height": 248,
+          "sheet": {
+            "columns": 4,
+            "frames": 40,
+            "phase": 12
+          },
+          "x": 8,
+          "y": 229,
+          "depth": 13
+        }
+      ]
+    },
+    {
+      "startFrame": 79,
+      "stopFrame": 91,
+      "motion": {
+        "file": "entrance-play-79-91.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-91.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 33
+    },
+    {
+      "startFrame": 92,
+      "stopFrame": 113,
+      "motion": {
+        "file": "entrance-play-92-113.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-113.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 33,
+      "holdLayers": [
+        {
+          "file": "entrance-hold-base-113.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 12
+        },
+        {
+          "file": "entrance-hold-66-113.webp",
+          "width": 234,
+          "height": 190,
+          "sheet": {
+            "columns": 8,
+            "frames": 40,
+            "phase": 21
+          },
+          "x": 139,
+          "y": 129,
+          "depth": 13
+        }
+      ]
+    },
+    {
+      "startFrame": 114,
+      "stopFrame": 132,
+      "motion": {
+        "file": "entrance-play-114-132.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-132.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 33
+    },
+    {
+      "startFrame": 133,
+      "stopFrame": 155,
+      "motion": {
+        "file": "entrance-play-133-155.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-155.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 33,
+      "holdLayers": [
+        {
+          "file": "entrance-hold-base-155.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 12
+        },
+        {
+          "file": "entrance-hold-83-155.webp",
+          "width": 512,
+          "height": 108,
+          "sheet": {
+            "columns": 4,
+            "frames": 40,
+            "phase": 22
+          },
+          "x": 8,
+          "y": 40,
+          "depth": 13
+        }
+      ]
+    },
+    {
+      "startFrame": 156,
+      "stopFrame": 172,
+      "motion": {
+        "file": "entrance-play-156-172.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-172.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704,
+        592,
+        32,
+        44.05035400390625
+      ],
+      "cueDepth": 33
+    },
+    {
+      "startFrame": 173,
+      "stopFrame": 186,
+      "motion": {
+        "file": "entrance-play-173-186.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "entrance-stop-186.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      }
+    }
+  ],
+  "files": {
+    "entrance-exit-up.png": "448c3dd516f94a9f5a55952bf5001df7d2c96f522a85b04e57051bef664aae62",
+    "entrance-exit-over.png": "858128533023e72d75f9bcb7857632a993677b0e4bdd8d36f30c668384e275b1",
+    "entrance-exit-pulse.png": "794452c1e5793c15cf01a998a04293c5a910ba4f6989ae4829c50d3e4d0f677a",
+    "entrance-exit-pulse.webp": "2b2a887662826989e2c1849093fa1216f46e87f40bf1f662d7ffd9bffe779b05",
+    "entrance-continue-cue.png": "7917d818d9b70384a883f1804b5b333f683b4cc62bf4cdc831dff9993887e752",
+    "entrance-play-1-25.webp": "f27bda0abc6299974230e9db63fac3fef9e1c6d8c0660a1720e80c476640bf17",
+    "entrance-stop-25.webp": "a0cb2c979528d33337c7ecaa6fb1f64627595b79f00b2b90f8bbd3a4f5b45af1",
+    "entrance-play-26-48.webp": "c919cb90ed09b5df537109653e85228e28a9ccede23bd09752fb48e98e8abae6",
+    "entrance-stop-48.webp": "efd1364f595377167e392b4ebf65755d633d7870480d9c394702b23da474b2cd",
+    "entrance-hold-41-48.webp": "49902e8fbe347c7915d0d94322f7205862a2cf652f6a1034c629b6fc0c9fe50f",
+    "entrance-hold-base-48.webp": "afffa8a6bf9346af3e925fc1b126301dc69892a59dc9532b90c1f21976a8220b",
+    "entrance-play-49-63.webp": "57156d6d92e71c5f63ea5ae289a8a96b3fe4e6f3193489796ce4d1bcf73a8dd2",
+    "entrance-stop-63.webp": "6408a21389db4071f3d7a5a67657828e92f667deaa3e8853e760f1cc01c511e5",
+    "entrance-hold-base-63.webp": "29d3cb9636dff1810d20335164b8dfd238a098b2e28603e1aec483976165a31c",
+    "entrance-play-64-78.webp": "bccf2507b4ccacb34eb51193a758d8ac005ba56c1544252fc86ab8bc74efc948",
+    "entrance-stop-78.webp": "eb126e2d79e7e2f05967e3d9871d69e0a1f7c89a799bef964d9c5c55a34afac7",
+    "entrance-hold-base-78.webp": "c8f0f073d1fe62e3d53ac843d7a5ed2cd42937b5b278e1b0fbafb41e97fece41",
+    "entrance-play-79-91.webp": "4f7b244d337055f82396a1964a725f86217e5883ce8fa1785b1310fe3e73e787",
+    "entrance-stop-91.webp": "b1b0fe1a0f077cffb0e8912889d249400c4d21b783fc0c410c1a45f0beb740d1",
+    "entrance-play-92-113.webp": "e51c3f29f8826ee9ce92c03c08ead743ef8e648c7e609640f227c3ce69ef6d10",
+    "entrance-stop-113.webp": "c381baf26d7e414bf56281ab8f6e0b9745e22d2b9a1315921339e89a12caf208",
+    "entrance-hold-66-113.webp": "3ad3c3222d787ef9c60e0b6f22a66b18279f02a17de9a8ed5fa0a56d5c439777",
+    "entrance-hold-base-113.webp": "96bc2c8af1e6b8036f75797071ec854a9cf44a61a5036f3be56c2f74d6f6a929",
+    "entrance-play-114-132.webp": "c29ce7a97732b64c74a4ec0842e2ba895d1f0692fb56ebc82646cec13ff235e9",
+    "entrance-stop-132.webp": "75dc7559503f7a1e9a795a4d42ca52c0ba7b4b817c4a5cc1e5d7fa0c45eafd23",
+    "entrance-play-133-155.webp": "ae41824d6a1d2d37ae76382c152e041ebd6a958a4fed21f7fa3828039406ed59",
+    "entrance-stop-155.webp": "b141c8e163707704d406d60c7ca2c440a801a1db15c92353155697819054a9ef",
+    "entrance-hold-83-155.webp": "0515efdaeb9dc1639810f3c22dbbd392364cb81aed24f3d04075f0149e82f92f",
+    "entrance-hold-base-155.webp": "1be9b0b359f99bb6b09eaaeca81513f70eae38f8b9f4664d38a8814f2729db03",
+    "entrance-play-156-172.webp": "6f31d66fccd44b3851220be1862c45a754a20b0f1efdccfcc3b25734d2260053",
+    "entrance-stop-172.webp": "39985318c5d2771e3f807525976ccb3617a4fbff6f480c623562e8de580360b6",
+    "entrance-play-173-186.webp": "993d650dde22a5699f9f3fb2be0d248e8c336e19345f93efce6112a2a0090159",
+    "entrance-stop-186.webp": "56c9b29ac595557c7ab485945ea724b7053c376990ff58717ee3b3cac88ff3a8"
+  }
+}

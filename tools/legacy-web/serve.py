@@ -1087,7 +1087,7 @@ def create_app(
             ):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
                     if (artifact.suffix in (".png", ".jpg", ".woff", ".json")
-                            or directory == "onboarding-tutorial-art" and artifact.suffix == ".webp"):
+                            or directory in ("onboarding-tutorial-art", "lobby-tutorial-art") and artifact.suffix == ".webp"):
                         media_type = {".woff": "font/woff", ".webp": "image/webp"}.get(artifact.suffix)
                         headers = {"Content-Type": media_type} if media_type else None
                         app.router.add_get(f"/source-login/{directory}/{artifact.name}", serve_file(artifact, headers))
