@@ -906,6 +906,17 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case dedicate
   --screens "$proof_dir/dedicated-level-up"
 ```
 
+### 重跑紋章合成取得專用武器
+
+為兩版各建立全新的隔離 `weapon-synthesis-dedicated-craft` 帳號。原服種子先合成 Lv5／105 EXP 的強化匕首 #9005，再發放瑪爾斯紋章 #6001 和哈烏美亞紋章 #6003。啟動隔離 Ruby 時設定 `UNLIGHT_WEAPON_DEDICATED_CRAFT_PLAYER` 為該帳號，並以 `RUBYOPT` 預載 `weapon-dedicated-craft-qa-rng.rb`。腳本只固定這名測試角色的兩次原服抽選。單紋章先抽到空結果，答覆後原材料留在合成列。再拖入另一枚紋章，雙紋章抽中凱旋之棘。新版暫緩真 `SC15`，核對兩枚材料、結果畫面、存檔與重新登入。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [測試抽選](../../../tools/legacy-server/weapon-dedicated-craft-qa-rng.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case dedicated-craft \
+  --port 4397 --database "$server_dir/data/game_dev2.db" \
+  --user thorncraftqa --password-file "$proof_dir/thorncraftqa-password" \
+  --screens "$proof_dir/dedicated-craft"
+```
+
 ### 重跑牌組卡面 NEXT
 
 用 `episode-first` 與 `rare-first` 測例核對回覆前後的 `NEXT` 顏色、R1 五組材料及成長素材不繪製進度。另用 `next-matrix` 種子和 `--case next-matrix` 進入牌組，查看分放在兩副牌組的兩張 Lv2。兩副牌組的 Lv2 都顯示 `2/4`，卡冊仍為 `0/2`，普通 Lv5 保持無下一階進度。從大廳進出過程核對原服存檔及零交換。 [測試腳本](../../../tools/legacy-web/check_source_deck_growth_rare.py) · [原版與新版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)

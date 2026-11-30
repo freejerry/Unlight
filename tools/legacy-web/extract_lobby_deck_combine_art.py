@@ -39,8 +39,73 @@ WEAPONS = {
     9003: ('item_b_y021.swf', 'fdc7d22202b600c84398c71c6bcd59d3287698c0eb5a1df0c323fc1408169ccc'),
     9004: ('item_b_y011.swf', 'f828dcbbeb2a5e3e869c2a9e95a5e84a8573f9bdabffda6b018455784fba6cc8'),
     9005: ('item_b_y001.swf', '3aec9a9b67cf5d65e13b19428878444449ddb4da1d788d4a20f66892c12582b9'),
-    10000: ('item_b_z001.swf', '02d8c93c6e033ff4e73a50b5710aee27aeb6dd92723ccd8ba713fd22de391aeb'),
 }
+
+CREST_MATERIALS = (6001, 6003)
+CREST_CASES = Path('app/server/data/csv/tcn/CombineCases.csv')
+CREST_CASES_SHA = 'a1ec7668fdcd968ab1ae5dd24648a6b3ec15577aa4abbd35ddbb691cb288a426'
+CREST_WEAPONS = {
+    6001: ('item_b_k001.swf', 'e10f42f8bd7cfc3fd030f32c0bbaa843b549d79a31c11620847175fbb5925251'),
+    6003: ('item_b_k003.swf', '9dabd15c6eb222cd70a248ecd833c58ffb035e7ce941a730c5b2c717a46078fe'),
+    10000: ('item_b_z001.swf', '02d8c93c6e033ff4e73a50b5710aee27aeb6dd92723ccd8ba713fd22de391aeb'),
+    10001: ('item_b_z002.swf', 'a98b49deaeddf33ce366928b4f11bb0be6ad31d652d43f4c34ecd22010db90d5'),
+    10002: ('item_b_z003.swf', '8f2e0a3cfd6e5ceb9fef3a44b9cb331194afb276e9b77504c749a987d4500622'),
+    10003: ('item_b_z004.swf', 'aa9b2be2adaf8ce5de3382d2b30de9033baabbc643c5e94ce2bb6b7ffc63e5cf'),
+    10004: ('item_b_z005.swf', 'e59987c5f58e89d878f456f6b587d9bafa8b01efdd59f74b58260b8d5ccf4c0b'),
+    10005: ('item_b_z006.swf', '46aeb8e0d6bdd9d67235dd0ec4acbca50f0ab0a39b5500fb81bebdf5f3816eec'),
+    10006: ('item_b_z007.swf', '23a7fb612eae9739f13711113134e3d53359ea1339046a417242730abc786332'),
+    10007: ('item_b_z008.swf', '0e18899808e604114acaec1c3b833b2e82c5e0e728727219a0f03b6f234824d2'),
+    10008: ('item_b_z009.swf', 'a56d99a01ac53361afc602f59aa8966c49b2567878eddd37ed36b31e61feb3bb'),
+    10009: ('item_b_z010.swf', '87e0bf6b3412adb0512d3a12e59a6ec16b74f02875b28bce1bb32a49eeb8059a'),
+    10012: ('item_b_z013.swf', '587ba78d0f40e3be92ea35550cee81bba0d3b8d6c1d5aec458607fffddef168c'),
+    10013: ('item_b_z014.swf', '9df10fe3d5ce63ec593f36130a33648270028a08c055d1b34f5ae6db44c4abca'),
+    10016: ('item_b_z017.swf', 'caaa8e99477bae654e2ce01718c61d1156152370d85a89ba85802238b7d83b5b'),
+    10017: ('item_b_z018.swf', '2bad781952beee72300df3be7ccae5fca0a62142ac718df7748d4483aacfea5b'),
+    10018: ('item_b_z019.swf', '38ff93a14649b5e669a38a4e6d4888bd968a2f4179cc3ae781b5a25c7b1cee67'),
+    10020: ('item_b_z021.swf', 'af02ca7dbf826541d86906452b8ba9e92fdab815605e1f9e690da340b04779d5'),
+    10021: ('item_b_z022.swf', '7af416fe94996436b1e500b85f46d4aaa2d60c36986ae235cd2cbef38c19ea79'),
+    10023: ('item_b_z024.swf', '54791ffe93aac8a2d9fc969e857eb0fab46e7de6df3381b6a62db3b495a6c252'),
+    10024: ('item_b_z025.swf', 'e21d6e7e09de2da83fc4950df444cf209de616000f6e350a0d02d1ad1b57c6e6'),
+    10025: ('item_b_z026.swf', '30d991a78449e2e96f04fa30d361a6dc42e6a811a8cc28589be6d6407967d5fc'),
+    10028: ('item_b_z029.swf', 'e4438741141111d0cefd0b372323a52b9ff7b12e0e9597c3534030038f23be4d'),
+    10029: ('item_b_z030.swf', 'e24b198574fee67ec1640e34d38ab069efef06207984ccd79792fef8d94c49b6'),
+    10030: ('item_b_z031.swf', 'a8de381793762772312a9c69b690df8fbad7919d6160ad26fd28ae400ddae47b'),
+    10031: ('item_b_z032.swf', '56e6da04e14edc77355ea0b7ef6e2978edc028fe3db6f71f52a1506ea7c3b005'),
+    10032: ('item_b_z033.swf', 'e7d2e632754dd8d30367568f49531e39f58331939e8946635edca8d7708449d8'),
+    10034: ('item_b_z035.swf', '8844311be9a4c82620531e1bc0c354cf15f2aef3e5ca47b2fd6af111feb1cb12'),
+    10035: ('item_b_z036.swf', '534ebac6e2122823d93a98ce4bb88d3c799fefa155969740e94d9826e66b2a13'),
+    10036: ('item_b_z037.swf', '8e3a5ec40f59ff8c2e1ef752e9880224f49091b06745892b3aae11d12c9829da'),
+    10038: ('item_b_z039.swf', '2c98a43271674c690508e55334ec1fe0d6899b978e0ab52d22c0478e75c15a84'),
+    10039: ('item_b_z040.swf', '7f603a537b8e2851aa2a40c56838eab5b97e92a42615767e1b05f42b74e99bc5'),
+    10041: ('item_b_z042.swf', '7a4650006ab5b8fac6cbd9667cb83734e4600ddbd533ee77fa3db434d0b40994'),
+    10042: ('item_b_z043.swf', '4db18638620b191ab137edc86aa1592a70db982ad304a65c04b61e1ae8b1fcfa'),
+    10043: ('item_b_z044.swf', 'fc7a9f095a2f7af513f538d180c7e53744869ff97c08adff5b9897628b53600f'),
+    10045: ('item_b_z046.swf', '35cec82daba2bd8a7a546aab9894ceb5a00ee863ad2a22f6d8efa80d5dd657de'),
+    10047: ('item_b_z048.swf', '890425920bca3bc3cf34ebc928c44d3fbef9fc4462cf5751e1534647884cf499'),
+    10049: ('item_b_z050.swf', 'fa839af297471082b24dfa7a42eecc70c90094a89e0cf3cbb1d5008c7def486b'),
+    10050: ('item_b_z051.swf', 'c0b794852d057b5903f01c4e33c80722053fab85bf511e5a678528199d5ff5eb'),
+    10051: ('item_b_z052.swf', 'e4cc2792abf227f7a7c2db545f207598a39a3151adb0f58723f3ad4e471f150d'),
+    10052: ('item_b_z053.swf', '9fd9ab36478cc1f91e09d2e879e14c107195d3b9f857bb720a25c7eeb665015f'),
+    10053: ('item_b_z054.swf', 'ac3630b0d0a6034473a1bddc6342717115106d29f5dd102e6eb0d21c473ed0a9'),
+    10054: ('item_b_z055.swf', '1f1126010545c39e08e78f0e31385a8b214c9150bad98d30e9f9451d88456214'),
+    10055: ('item_b_z056.swf', 'fe3e5b5a903078215658931b6ce694303ec66d41ffec4a4554fa9bc9e55f8f92'),
+    10056: ('item_b_z057.swf', '671bb12a3e49420259340d58e5691575d8eb4eacc28f525828345bffdffa4f7f'),
+    10058: ('item_b_z059.swf', 'a30c130e8c3883921b3a306fb3865b66fe343dd9c565a01d2fc60df9c45ce162'),
+    10059: ('item_b_z060.swf', 'ca47555fee36a288e166819a35eaf3709751fd447de37b574dd708ce0dede256'),
+    10060: ('item_b_z061.swf', '0e48428485d271bbe768bb93a91ea153c1e16782ed0176fc4092cdaa5b76d8ec'),
+    10061: ('item_b_z062.swf', '1a19174f266a4341070243466013b57c338883d0bed58b65e2c9bcdf59805bcf'),
+    10062: ('item_b_z063.swf', '38e796656b84462c081cded16b7da11af8d64c9d6aaa0e42c467b4db22f2bcf0'),
+    10064: ('item_b_z065.swf', 'b2a3e552ec2cac5ce842d6f35183df59958260c8e39290b33b04ed0a732a4393'),
+    10066: ('item_b_z067.swf', 'd1178c366a8a174b7b35414c745c1030d6d360060058b343b4af9add6dfa602d'),
+    10067: ('item_b_z068.swf', 'b44826d03c6c5532acf256b3ab0feca38ba7b8567d1ed2130efd037d595640bb'),
+    10068: ('item_b_z069.swf', '8b4d40ad9dca9f0d070bb35dd2eaa9f09e16ea9978885d7fd38f035a0d676726'),
+    10070: ('item_b_z071.swf', '2f83da659b4ec87259146afd2b80153f8dae37d8e9b443cd7bc18f2f2722da21'),
+    10071: ('item_b_z072.swf', '8912929796e83a3c4bf38dcd37618038e6541e1ae786434d6336835f5239125b'),
+    10072: ('item_b_z073.swf', '939b248151517945972774bf4cea7440a16e87558345c882d12068727b352609'),
+    10074: ('item_b_z075.swf', '274ff9ff198068d180532c26fd2038fccddee6b379c6b87f64d2521aad694709'),
+    10075: ('item_b_z076.swf', 'b6050ba4b03215ddd78e3b44f21831d17379d48cbaef0891cbf43244b4d58aa2'),
+}
+WEAPONS.update(CREST_WEAPONS)
 
 MATERIAL_AREA_Y = 430
 CARD_SIZE = (168, 240)
@@ -50,6 +115,29 @@ LEVEL_UP_STOP = 50  # MainTimeline AS3 frame script.
 LEVEL_UP_SPARKLE_STOPS = {12: 13, 21: 15}  # Linked sparkle child and parent AS3 frame scripts.
 LEVEL_UP_X = -100  # CombineResultExp._LV_IMG_X.
 FRAME_RATE = 24
+
+
+def crest_recipe():
+    source = PROJECT / CREST_CASES
+    digest = sha256(source.read_bytes()).hexdigest()
+    if digest != CREST_CASES_SHA:
+        raise ValueError('Original TCN crest recipes changed')
+    with source.open(encoding='utf-8-sig', newline='') as stream:
+        cases = [row for row in DictReader(stream) if row['limited'] == '600']
+
+    def outputs(crest, condition, priority):
+        return sorted({int(row['combined_w_id']) for row in cases if row['weapon_card_id'] == str(crest)
+                       and row['requirement'] == condition and row['priority'] == str(priority)})
+
+    mars, haumea = CREST_MATERIALS
+    single = {crest: outputs(crest, '{:base=>[9000..11000]}', 0) for crest in CREST_MATERIALS}
+    dual = outputs(mars, '{:add=>[[6003]]}', 5)
+    if dual != outputs(haumea, '{:add=>[[6001]]}', 5):
+        raise ValueError('Original TCN dual crest recipes must have symmetric outputs')
+    if set(CREST_WEAPONS) != set(CREST_MATERIALS).union(*single.values(), dual):
+        raise ValueError('Crest asset coverage differs from the authored TCN output pools')
+    return {'materialIds': list(CREST_MATERIALS), 'singleOutputIds': single, 'dualOutputIds': dual,
+            'source': CREST_CASES.as_posix(), 'sourceSha256': digest}
 
 
 def export_swf(source, viewport, records, frame_count):
@@ -207,15 +295,23 @@ def synthesis_fonts(source, output, files):
     text_sources.append({'source': charactors.relative_to(PROJECT).as_posix(),
                          'sourceSha256': sha256(charactors.read_bytes()).hexdigest(),
                          'characterIds': sorted(restrictions), 'fields': ['name_tcn']})
-    for name, label in (('CombineSetClip', '所持數x'), ('CombineResultExp', '剩餘:'),
-                        ('CombineResult', '專用武器')):
+    labels = {
+        'CombineSetClip': ('所持數x',),
+        'CombineResultExp': ('剩餘:',),
+        'CombineResult': (
+            '專用武器', 'Parameter Up!!', '變成__TXT__了！', '全合成參數提昇了__PRM__！',
+            '合成參數的最大值提昇了__PRM__！',
+        ),
+    }
+    for name, source_labels in labels.items():
         script = PROJECT / f'app/client/src/view/scene/edit/{name}.as'
         data = script.read_bytes()
-        if label.encode() not in data:
-            raise ValueError(f'Original synthesis label changed in {script.name}')
-        glyphs.update(map(ord, label))
-        text_sources.append({'source': script.relative_to(PROJECT).as_posix(),
-                             'sourceSha256': sha256(data).hexdigest(), 'text': label})
+        for label in source_labels:
+            if label.encode() not in data:
+                raise ValueError(f'Original synthesis label changed in {script.name}')
+            glyphs.update(map(ord, label))
+            text_sources.append({'source': script.relative_to(PROJECT).as_posix(),
+                                 'sourceSha256': sha256(data).hexdigest(), 'text': label})
     passive_ids = {int(rows[card_id]['passive_id']) for card_id in card_ids if rows[card_id]['passive_id']}
     passive_master = csv.with_name('PassiveSkills.csv')
     caption_glyphs = set()
@@ -258,6 +354,7 @@ def synthesis_fonts(source, output, files):
 def extract(assets, output, swfdump, mincho_font, ffdec):
     if sha256(ffdec.read_bytes()).hexdigest() != FFDEC_SHA256:
         raise ValueError('Expected ffdec.jar from the JPEXS 26.6.0 release')
+    recipe = crest_recipe()
     output.mkdir(parents=True, exist_ok=True)
     files = {}
 
@@ -425,7 +522,7 @@ def extract(assets, output, swfdump, mincho_font, ffdec):
     manifest = {'assetRevision': REVISION, 'assetRepository': 'https://github.com/ni-light/Unlight-Images',
                 'assetLicense': 'CC-BY-ND-4.0', 'stage': [760, 680], 'layers': layers, 'buttons': buttons,
                 'card': card, 'resultMarks': result_marks, 'resultSlots': result_slots, 'effects': {'levelUp': animation},
-                'font': synthesis_fonts(mincho_font, output, files), 'files': files}
+                'font': synthesis_fonts(mincho_font, output, files), 'recipes': {'crest': recipe}, 'files': files}
     (output / 'index.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
 
 

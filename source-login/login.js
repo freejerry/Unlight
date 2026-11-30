@@ -523,8 +523,9 @@ async function openLobbyScene(session, name) {
       onDeckGrowthRejected(focus, scope) {
         showScopedAlert('lobby-deck-growth-rejected', '合成結果', '合成失敗', focus, scope ?? signal, 'lobby-message');
       },
-      onDeckCombineRejected(focus, scope, { title = '合成結果', message = '合成失敗', levelUp = false } = {}) {
-        const kind = levelUp ? 'lobby-deck-combine-notice' : 'lobby-deck-combine-rejected';
+      onDeckCombineRejected(focus, scope, { title = '合成結果', message = '合成失敗', levelUp = false, parameterUp = false } = {}) {
+        const kind = parameterUp ? 'lobby-deck-combine-parameter-notice'
+          : levelUp ? 'lobby-deck-combine-notice' : 'lobby-deck-combine-rejected';
         return showScopedAlert(kind, title, message, focus, scope ?? signal, 'lobby-message');
       },
       onPurchaseSuccess({ message, focus }) {

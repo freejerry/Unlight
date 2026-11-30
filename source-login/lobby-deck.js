@@ -1,6 +1,6 @@
 import {
   applyDeckSlotMoves, canAppendDeckCharacter, deckCharacterCosts, deckSlotCardCost, deckSwapBlock, SessionError,
-  deckWithAppendedCharacter, deckWithoutCharacters, deckWithSwappedCharacters, orderFlashDeckSlots,
+  deckWithAppendedCharacter, deckWithoutCharacters, deckWithSwappedCharacters, isLobbyCrestWeapon, orderFlashDeckSlots,
   planDeckRemovalEquipment, planDeckRosterRemoval, planDeckSlotEdit, planDeckSlotSwap, readDeckEventColors, removedDeckSlotCost,
 } from '/session.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
@@ -24,10 +24,15 @@ const categories = {
 const slotKinds = new Map([['weapon', 0], ['event', 2]]);
 const slotColorNames = ['NONE', 'WHITE', 'BLACK', 'RED', 'GREEN', 'BLUE', 'YELLOW', 'PURPLE'];
 const combinedWeaponStartId = 50000; // Const.COMBINE_WEAPON_START_ID.
-const dedicatedCombinedWeaponMaster = 10000;
-const supportedCombinedWeaponMasters = new Set([9003, 9004, 9005, dedicatedCombinedWeaponMaster]);
+const supportedCombinedWeaponMasters = new Set([9003, 9004, 9005, 10000]);
+const synthesisMaterialMasters = new Set([5000, 5025, 6001, 6003]);
 const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
+
+function hasCombinedWeaponFace(row) {
+  return row?.kind === 0 && row.combined === true && row.combinedData
+    && (supportedCombinedWeaponMasters.has(row.cardId) || isLobbyCrestWeapon(row.cardId));
+}
 // DeckArea.showInventory places the previous, current, and next cases at these origins.
 const deckCasePositions = [[42, 458, .7], [215, 443, 1], [492, 458, .7]];
 // Flash's DeckEditor keeps the edit type while a new DeckArea is being constructed.
@@ -461,8 +466,8 @@ export function mountLobbyDeck(host, {
     const card = row?.card;
     if (slotKinds.has(category)) {
       slotSelections.set(category, row);
-      const knownCombined = row?.combined === true && row.combinedData && supportedCombinedWeaponMasters.has(row.cardId);
-      slotDetails.toggleAttribute('data-dedicated-weapon', Boolean(knownCombined && row.cardId === dedicatedCombinedWeaponMaster));
+      const knownCombined = hasCombinedWeaponFace(row);
+      slotDetails.toggleAttribute('data-dedicated-weapon', Boolean(knownCombined && isLobbyCrestWeapon(row.cardId)));
       const showMasterEffect = row?.kind !== 0 || row.combined === false || knownCombined;
       const knownCost = row?.kind !== 0 || typeof row.combined === 'boolean';
       const values = {
@@ -491,11 +496,11 @@ export function mountLobbyDeck(host, {
   }
 
   function slotFace(parent, row, compact = false, scale = 1) {
-    if (row.kind === 0 && row.combined && row.combinedData && supportedCombinedWeaponMasters.has(row.cardId)) {
+    if (hasCombinedWeaponFace(row)) {
       void paintCombinedDeckWeapon(parent, row, { signal, scale });
       return;
     }
-    if (row.kind === 0 && !row.combined && [5000, 5025].includes(row.cardId)) {
+    if (row.kind === 0 && row.combined === false && synthesisMaterialMasters.has(row.cardId)) {
       void paintSynthesisMaterialWeapon(parent, row, { signal, scale });
       return;
     }

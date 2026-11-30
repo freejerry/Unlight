@@ -1,10 +1,12 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { flashNumericSort } from '/quest-data.js';
-import { canCombineLobbyWeaponPair } from '/session.js';
+import { canCombineLobbyWeaponSelection } from '/session.js';
 
 const artBase = new URL('./lobby-deck-combine-art/', import.meta.url);
 const pageSize = 18;
 const materialLimit = 10; // CombineEditDeck.USE_MAX_NUM
+const crestMinimumLevel = 5; // Const.CMB_CREST_CAN_USE_LV
+const dedicatedBonus = 5; // WeaponCard.RESTRICTION_SET_ADD_PARAM
 const sortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']];
 const expThresholds = [0, 10, 31, 56, 97, 152, 210, 271, 334, 402, 493, 589, 700, 818, 940, 1083, 1229, 1402, 1579, 1770];
 const emptyAttributes = Object.freeze({ level: 1, exp: 0, baseMax: 0, addMax: 0, passiveSlots: 0, base: [0, 0, 0, 0], add: [0, 0, 0, 0] });
@@ -93,10 +95,13 @@ function weaponName(row) {
   return row.card?.name || String(row.cardId);
 }
 
+function weaponRestriction(row) {
+  return row.card?.restriction ?? row.combinedData?.restriction;
+}
+
 function weaponAddLimit(row) {
   if (!row.combinedData) return 0;
-  const restriction = row.card?.restriction ?? row.combinedData.restriction;
-  return row.combinedData.level + (restriction ? 5 : 0);
+  return row.combinedData.level + (weaponRestriction(row) ? dedicatedBonus : 0);
 }
 
 async function readInnatePassives(ids, signal) {
@@ -376,22 +381,22 @@ export function mountLobbyDeckCombine(view, {
   function maxQuantity(row) {
     const owned = ownWeaponRows(session).filter(candidate => isInBinder(candidate) && groupKey(candidate) === groupKey(row)).length;
     // The original Lv1 tray limit allows one copy of this ordinary material.
-    if (row.cardId === 1 && verifiedPair({ row, quantity: 1 })) return Math.min(owned, 1);
+    if (row.cardId === 1 && verifiedSelection([{ row, quantity: 1 }])) return Math.min(owned, 1);
     return Math.min(owned, materialLimit, Math.max(1, row.card?.materialUseCount || materialLimit));
   }
 
-  function verifiedPair(material) {
-    if (!base || material?.quantity !== 1) return;
+  function verifiedSelection(groups = materials) {
+    if (!base || groups.length < 1 || groups.length > 2 || groups.some(group => group.quantity !== 1)) return;
     const stock = ownWeaponRows(session);
     const current = selected => stock.find(row =>
       row.inventoryId === selected.inventoryId && row.cardId === selected.cardId && isInBinder(row));
     const before = current(base);
-    const input = current(material.row);
-    if (!before || !input) return;
+    const inputs = groups.map(group => current(group.row));
+    if (!before || inputs.some(input => !input)) return;
     const baseDefinition = readWeapon(before.cardId) ?? base.card;
-    const materialDefinition = readWeapon(input.cardId) ?? material.row.card;
-    if (canCombineLobbyWeaponPair(before, input, baseDefinition, materialDefinition)) {
-      return { before: { ...before, card: baseDefinition }, input };
+    const definitions = inputs.map((input, index) => readWeapon(input.cardId) ?? groups[index].row.card);
+    if (canCombineLobbyWeaponSelection(before, inputs, baseDefinition, definitions)) {
+      return { before: { ...before, card: baseDefinition }, inputs };
     }
   }
 
@@ -434,7 +439,7 @@ export function mountLobbyDeckCombine(view, {
     }
     const canCombine = Boolean(base && materials.length);
     submit.hidden = amount.hidden = !canCombine;
-    submit.disabled = !canCombine || materials.length !== 1 || !verifiedPair(materials[0]);
+    submit.disabled = !canCombine || !verifiedSelection();
   }
 
   function paintBoard() {
@@ -475,6 +480,9 @@ export function mountLobbyDeckCombine(view, {
     }
     if (row.combined === true || (row.card.weaponType === 0 && !row.card.materialAddParams)) {
       return showWarning('錯誤', '此卡片無法當作素材使用', focus);
+    }
+    if (manifest.recipes?.crest?.materialIds?.includes(row.cardId) && !(base.combinedData?.level >= crestMinimumLevel)) {
+      return showWarning('警告', '此卡片還無法使用', focus);
     }
     if (row.cardId === 5025 && base.combinedData?.level >= expThresholds.length) {
       return showWarning('警告', '此卡片無法再追加', focus);
@@ -615,9 +623,8 @@ export function mountLobbyDeckCombine(view, {
     const old = before.combinedData ?? emptyAttributes;
     const data = after.combinedData;
     label(popup, weaponName(after), 20, 60, 350, 70, 'lobby-deck-combine-result-name');
-    if (after.card?.restrictionLabel) {
-      label(popup, `${after.card.restrictionLabel}專用武器`, 350, 75, 200, 40, 'lobby-deck-combine-restriction');
-    }
+    const restriction = after.card?.restrictionLabel ? `${after.card.restrictionLabel}專用武器` : '';
+    if (restriction) label(popup, restriction, 350, 75, 200, 40, 'lobby-deck-combine-restriction');
     draw(popup, manifest.card.icons[after.card?.image], 481, 225);
     function valueWithChange(value, was, x, y, className, diffX, diffY) {
       const displayed = label(popup, value, x, y, 100, 60, className);
@@ -682,6 +689,9 @@ export function mountLobbyDeckCombine(view, {
         const count = data.passiveSlots - old.passiveSlots;
         const message = `武器Lv提昇了${levelIncrease}！\n合成參數的最大值提昇了${levelIncrease}！${count > 0 ? `\n追加被動技能數提昇了${count}！` : ''}`;
         await onRejected?.(ok, signal, { title, message, levelUp: true });
+      } else if (restriction && !weaponRestriction(before)) {
+        const message = `變成${restriction}了！\n全合成參數提昇了${dedicatedBonus}！\n合成參數的最大值提昇了${dedicatedBonus}！`;
+        await onRejected?.(ok, signal, { title: 'Parameter Up!!', message, parameterUp: true });
       }
       effect?.remove();
       if (signal.aborted) return;
@@ -746,14 +756,14 @@ export function mountLobbyDeckCombine(view, {
   }
 
   listen(submit, 'click', async () => {
-    if (state !== 'ready' || submit.disabled || materials.length !== 1) return;
-    const pair = verifiedPair(materials[0]);
-    if (!pair) { paintBoard(); return; }
-    const { before, input } = pair;
+    if (state !== 'ready' || submit.disabled) return;
+    const selection = verifiedSelection();
+    if (!selection) { paintBoard(); return; }
+    const { before, inputs } = selection;
     setState('pending');
     try {
       const receipt = await session.combineLobbyWeapon({
-        baseInventoryId: before.inventoryId, materialInventoryIds: [input.inventoryId],
+        baseInventoryId: before.inventoryId, materialInventoryIds: inputs.map(input => input.inventoryId),
       }, { signal });
       if (signal.aborted) return;
       restoreInventoryId = receipt.weapon.inventoryId;

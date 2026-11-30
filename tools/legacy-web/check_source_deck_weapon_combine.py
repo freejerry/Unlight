@@ -15,6 +15,7 @@ from check_source_deck_combined_weapon_slot import observe_profile, packed_slots
 from check_source_deck_growth import observe_chain_audio
 from check_source_hall_mutations import (added_slot_cards, await_held_reply, close_hall, deliver_reply, hold_reply,
                                          observe_mutations, open_hall, packet, snapshot, stage_box, track_sends, wire, wire_since)
+from check_source_hall_mutations import drag as drag_to_stage
 from check_source_library import track_library_session_key
 from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixture, player, query, wait_logout
 
@@ -71,6 +72,22 @@ def check_level_up_notice(stage, alert, message):
     _, top, _, height = stage_box(stage, text)
     assert abs(top + height / 2 - 344) < 0.1, (top, height)
     assert stage_box(stage, alert.locator("#login-alert-ok")) == [358, 383, 64, 22]
+
+
+def open_synthesis_fixture(browser, args, player_id, *, observe_exchange=False):
+    origin = f"http://127.0.0.1:{args.port}"
+    password = args.password_file.read_text().rstrip("\r\n")
+    page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
+    observe_profile(page, origin)
+    trace = observe_synthesis(page) if observe_exchange else None
+    if observe_exchange:
+        observe_chain_audio(page)
+    stage, peers, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True)
+    assert len(peers) == 4 and all(not peer.is_closed() for peer in peers) and not errors, errors
+    if observe_exchange:
+        track_library_session_key(args.database, player_id, trace)
+    music(page, "lobby", "ulbgm02.mp3")
+    return page, stage, peers, errors, trace, page.evaluate("window.qaCombinedSlotProfile")
 
 
 def check_weapons(browser, args):
@@ -453,8 +470,6 @@ def check_dedicated_level_up(browser, args):
     (profile,) = avatar(args.database, player_id)
     avatar_id = profile[0]
     assert flags == 0
-    origin = f"http://127.0.0.1:{args.port}"
-    password = args.password_file.read_text().rstrip("\r\n")
 
     def stored():
         return snapshot(args, avatar_id, player_id)
@@ -467,20 +482,7 @@ def check_dedicated_level_up(browser, args):
     before_packed = packed_slots(args.database, avatar_id)
     assert (base_id, 10000, 2, 10, "0", 536881152, 0) in before_packed
 
-    def login(with_trace=False):
-        page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
-        observe_profile(page, origin)
-        trace = observe_synthesis(page) if with_trace else None
-        if with_trace:
-            observe_chain_audio(page)
-        stage, peers, errors = open_quest_fixture(page, origin, player_id, args.user, password, startup_records=True)
-        assert len(peers) == 4 and all(not peer.is_closed() for peer in peers) and not errors, errors
-        if with_trace:
-            track_library_session_key(args.database, player_id, trace)
-        music(page, "lobby", "ulbgm02.mp3")
-        return page, stage, peers, errors, trace, page.evaluate("window.qaCombinedSlotProfile")
-
-    page, stage, peers, errors, trace, initial = login(with_trace=True)
+    page, stage, peers, errors, trace, initial = open_synthesis_fixture(browser, args, player_id, observe_exchange=True)
     source_row = physical_row(initial, base_id)
     assert source_row["combinedData"] == {"level": 2, "exp": 10, "base": [0] * 4, "baseMax": 2, "add": [0] * 4,
                                            "addMax": 20, "counts": [0, 0], "maxCounts": [0, 0], "passiveSlots": 0,
@@ -584,7 +586,7 @@ def check_dedicated_level_up(browser, args):
     assert all(not peer.is_closed() for peer in peers) and not errors, errors
     sign_out(page, args.database, player_id)
 
-    page, stage, _, errors, _, restored = login()
+    page, stage, _, errors, _, restored = open_synthesis_fixture(browser, args, player_id)
     expected_row = dict(source_row, combinedData=dict(source_row["combinedData"], level=3, exp=40, passiveSlots=1))
     assert restored == dict(initial, slots=[expected_row])
     deck, binder, _ = weapon_tab(stage)
@@ -603,6 +605,157 @@ def check_dedicated_level_up(browser, args):
         (args.screens / "native-dedicated-levelup-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 
 
+def check_dedicated_craft(browser, args):
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    avatar_id = profile[0]
+    assert flags == 0
+
+    def stored():
+        return snapshot(args, avatar_id, player_id)
+
+    before = stored()
+    stock = {row[3]: row for row in before["slots"] if row[0] == "Binder" and row[2] == 0}
+    assert set(stock) == {9005, 6001, 6003}, stock
+    base, mars, haumea = (stock[card_id][1] for card_id in (9005, 6001, 6003))
+    initial_packed = packed_slots(args.database, avatar_id)
+    page, stage, peers, errors, trace, initial = open_synthesis_fixture(browser, args, player_id, observe_exchange=True)
+    initial_base = physical_row(initial, base)
+    stats = initial_base["combinedData"]
+    assert (stats["level"], stats["exp"], stats["passiveSlots"], stats["base"], stats["add"]) == (
+        5, 105, 1, [1, 0, 0, -1], [0, 0, 0, 0]), stats
+    deck, binder, _ = weapon_tab(stage)
+    binder.locator(f'button[data-slot-inventory-id="{base}"]').click()
+    deck.locator("#lobby-deck-combine-open").click()
+    scene = deck.locator("#lobby-deck-combine")
+
+    def slot(index):
+        return scene.locator(f'[data-combine-slot="{index}"]')
+
+    submit = scene.locator("#lobby-deck-combine-submit")
+    presentation = scene.locator("#lobby-deck-combine-presentation")
+    comparison = scene.locator("#lobby-deck-combine-result")
+    back = deck.locator("#lobby-deck-back")
+    expect(slot(0)).to_have_attribute("data-inventory-id", str(base), timeout=TIMEOUT)
+
+    def draft(card_id, identity, index):
+        tile = scene.locator(f'#lobby-deck-combine-binder button[data-card-id="{card_id}"][data-inventory-id="{identity}"]')
+        expect(tile).to_have_attribute("data-free-copies", "1")
+        drag_to_stage(page, stage, tile, 65 + 100 * index, 593)
+        expect(slot(index)).to_have_attribute("data-inventory-id", str(identity))
+        expect(submit).to_be_enabled()
+
+    def shot(label):
+        page.mouse.move(548, 655)
+        capture(stage, args.screens, f"native-dedicated-craft-{label}.png", animations="allow")
+
+    draft(6001, mars, 1)
+    assert not trace["sent"] and not trace["replies"] and stored() == before
+    shot("single-staged")
+    submit.click()
+    refusal = stage.locator('#login-alert[data-kind="lobby-deck-combine-rejected"]')
+    expect(refusal.locator("#login-alert-title")).to_have_text("合成結果", timeout=TIMEOUT)
+    expect(refusal.locator("#login-alert-message")).to_have_text("合成失敗")
+    refusal_box = stage_box(stage, refusal)
+    assert refusal_box == [303, 290, 174, 100]
+    assert stage_box(stage, refusal.locator("#login-alert-ok")) == [358, 358, 64, 22]
+    assert [row["physicalIds"] for row in trace["sent"]] == [[base, mars]], trace
+    (refused,) = trace["replies"]
+    assert (refused["command"], refused["success"], refused["cardId"], refused["inventoryId"]) == (15, 0, 9005, base)
+    assert stored() == before and packed_slots(args.database, avatar_id) == initial_packed
+    assert page.evaluate("window.qaGrowthChain.requested") == 0
+    shot("single-refused")
+    refusal.locator("#login-alert-ok").click()
+    expect(refusal).to_have_count(0)
+    expect(slot(1)).to_have_attribute("data-inventory-id", str(mars))
+
+    draft(6003, haumea, 2)
+    assert len(trace["sent"]) == 1 and stored() == before
+    shot("dual-staged")
+    hold_reply(page, 16, 15, 11)
+    submit.click()
+    await_held_reply(page, timeout=TIMEOUT)
+    try:
+        expect(presentation).to_be_hidden()
+        expect(back).to_be_disabled()
+        expect(slot(1)).to_have_attribute("data-inventory-id", str(mars))
+        expect(slot(2)).to_have_attribute("data-inventory-id", str(haumea))
+        assert page.evaluate("window.qaGrowthChain.requested") == 0
+        shot("sc15-held")
+    finally:
+        deliver_reply(page)
+    expect(presentation).to_be_visible(timeout=TIMEOUT)
+    assert [row["physicalIds"] for row in trace["sent"]] == [[base, mars], [base, mars, haumea]], trace
+    assert [row["command"] for row in trace["replies"]] == [15, 66, 15]
+    raw, confirmed = trace["replies"][-2:]
+    assert (confirmed["success"], confirmed["cardId"], confirmed["inventoryId"]) == (1, 10000, base)
+    assert struct.unpack_from(">ii", bytes.fromhex(raw["uncompressedHex"])) == (base, 10000)
+    created = presentation.locator("#lobby-deck-combine-created-weapon")
+    expect(created).to_have_attribute("data-level", "5")
+    expect(created).to_have_attribute("data-exp", "125")
+    expect(created.locator('img[data-weapon-passive="41"]')).to_be_visible(timeout=TIMEOUT)
+    page.wait_for_function("window.qaGrowthChain.playing === 1", timeout=TIMEOUT)
+    shot("presentation")
+    presentation.locator("#lobby-deck-combine-presentation-ok").click()
+    notice = stage.locator('#login-alert[data-kind="lobby-deck-combine-parameter-notice"]')
+    expect(notice.locator("#login-alert-title")).to_have_text("Parameter Up!!", timeout=TIMEOUT)
+    expect(notice.locator("#login-alert-message")).to_have_text(
+        "變成艾伯李斯特專用武器了！\n全合成參數提昇了5！\n合成參數的最大值提昇了5！")
+    expect(comparison.locator('img[src*="synthesis-level-up.png"]')).to_have_count(0)
+    notice_box = stage_box(stage, notice)
+    assert notice_box == [303, 265, 174, 150]
+    assert stage_box(stage, notice.locator("#login-alert-ok")) == [358, 383, 64, 22]
+    _, text_top, _, text_height = stage_box(stage, notice.locator("#login-alert-message"))
+    assert 33 <= text_height <= 39 and abs(text_top + text_height / 2 - 344) < 0.1, (text_top, text_height)
+    shot("parameter-up")
+    notice.locator("#login-alert-ok").click()
+    expect(comparison).to_have_attribute("data-exp-state", "complete")
+    expect(comparison.locator(".lobby-deck-combine-restriction")).to_have_text("艾伯李斯特專用武器")
+    expect(comparison.locator('[data-combine-passive-id="41"]')).to_contain_text("茨林", timeout=TIMEOUT)
+    expect(comparison.locator('[data-combine-passive-slot="0"][data-passive-kind="innate"]')).to_be_visible()
+    expect(comparison.locator('[data-combine-passive-slot="1"][data-passive-kind="added"]')).to_be_visible()
+    expect(comparison.locator('[data-combine-passive-slot="2"]')).to_have_count(0)
+    for name, expected in zip(("near-attack", "near-defence", "far-attack", "far-defence"), (6, 5, 5, 4)):
+        expect(comparison.locator(f'[data-result-stat="{name}-add"]')).to_have_text("5")
+        expect(comparison.locator(f'[data-result-stat="{name}-total"]')).to_have_text(str(expected))
+        cap = comparison.locator(f'[data-result-stat="{name}-cap"]')
+        expect(cap).to_have_text("10")
+        expect(cap).to_have_attribute("data-previous-value", "5")
+    shot("comparison")
+    comparison.locator("#lobby-deck-combine-result-ok").click()
+    expect(slot(0)).to_have_attribute("data-card-id", "10000")
+    expect(slot(0)).to_have_attribute("data-inventory-id", str(base))
+    expect(slot(1)).not_to_have_attribute("data-inventory-id", str(mars))
+    expect(slot(2)).not_to_have_attribute("data-inventory-id", str(haumea))
+    back.click()
+    expect(scene).to_have_count(0)
+    close_hall(stage, "deck", deck)
+    after = stored()
+    expected_slots = [(name, identity, kind, 10000 if identity == base else card_id, position, index)
+                      for name, identity, kind, card_id, position, index in before["slots"] if identity not in (mars, haumea)]
+    assert after == dict(before, slots=expected_slots), after
+    assert all(not peer.is_closed() for peer in peers) and not errors, errors
+    sign_out(page, args.database, player_id)
+
+    page, stage, _, errors, _, restored = open_synthesis_fixture(browser, args, player_id)
+    assert restored == dict(initial, slots=[dict(initial_base, cardId=10000, combinedData=dict(stats, exp=125, add=[5] * 4))
+                                           if row["inventoryId"] == base else row for row in initial["slots"]
+                                           if row["inventoryId"] not in (mars, haumea)])
+    deck, binder, _ = weapon_tab(stage)
+    restored_card = binder.locator(f'button[data-slot-inventory-id="{base}"][data-card-id="10000"]')
+    restored_card.click()
+    expect(restored_card.locator('img[data-weapon-passive="41"]')).to_be_visible(timeout=TIMEOUT)
+    expect(deck.locator("#lobby-deck-slot-restriction")).to_have_text("艾伯李斯特")
+    shot("relogin")
+    close_hall(stage, "deck", deck)
+    assert after == stored() and not errors, errors
+    if args.screens:
+        proof = {"stage": [780, 680], "notice": {"refusal": refusal_box, "specialization": notice_box}, "before": before, "after": after,
+                 "packed": [initial_packed, packed_slots(args.database, avatar_id)], "profiles": [initial, restored],
+                 "synthesis": {"sent": trace["sent"], "replies": trace["replies"]}}
+        (args.screens / "native-dedicated-craft-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -610,7 +763,7 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
-    parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon", "dedicated-exp"), default="mineral-and-exp")
+    parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon", "dedicated-exp", "dedicated-craft"), default="mineral-and-exp")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -623,6 +776,8 @@ def main():
                 check_purchased_weapon_material(browser, args)
             elif args.case == "dedicated-exp":
                 check_dedicated_level_up(browser, args)
+            elif args.case == "dedicated-craft":
+                check_dedicated_craft(browser, args)
             else:
                 check_weapons(browser, args)
         finally:

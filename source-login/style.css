@@ -506,22 +506,22 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login-alert:is([data-kind="lobby-friend-warning"], [data-layout="lobby-message"]) #login-alert-ok { left: calc(50% - 32px); }
 
-#login-alert[data-kind="lobby-deck-combine-notice"] {
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"]) {
   inline-size: 174px;
   block-size: 150px;
 }
 
-#login-alert[data-kind="lobby-deck-combine-notice"]::before {
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"])::before {
   border: solid transparent;
   border-width: 60px 42px 32px;
   border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
   background: none;
 }
 
-#login-alert[data-kind="lobby-deck-combine-notice"]:has(> .stage-panel-skin)::before { content: none; }
-#login-alert[data-kind="lobby-deck-combine-notice"] > .stage-panel-skin { display: block; }
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"]):has(> .stage-panel-skin)::before { content: none; }
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"]) > .stage-panel-skin { display: block; }
 
-#login-alert[data-kind="lobby-deck-combine-notice"] #login-alert-message {
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"]) #login-alert-message {
   position: absolute;
   inset-block-start: 79px;
   inset-inline: 23px 12px;
@@ -531,7 +531,13 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   white-space: pre-line;
 }
 
-#login-alert[data-kind="lobby-deck-combine-notice"] #login-alert-ok { top: 118px; }
+#login-alert[data-kind="lobby-deck-combine-parameter-notice"] #login-alert-message {
+  inset-inline: 21px 10px;
+  font-size: 10px;
+  white-space: pre;
+}
+
+#login-alert:is([data-kind="lobby-deck-combine-notice"], [data-kind="lobby-deck-combine-parameter-notice"]) #login-alert-ok { top: 118px; }
 
 #login-alert[data-kind="lobby-deck-monster-first"] { inline-size: 181px; }
 

@@ -7,7 +7,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
-import { canCombineLobbyWeaponPair } from '../../web-client/session.js';
+import { canCombineLobbyWeaponPair, canCombineLobbyWeaponSelection, isLobbyCrestWeapon } from '../../web-client/session.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
 
 const sessionSource = new URL('../../web-client/session.js', import.meta.url);
@@ -52,11 +52,12 @@ weapons.find(row => row.id === 5025).materialAddParams = 0;
 weapons.push({ id: 10000, weaponType: 2, cardCost: 1, materialUseCount: 10, materialExp: 30, restriction: '1', passiveIds: [41] });
 const grunwald = { inventoryId: 1947, id: 21, parentId: 3, kind: 0, slot: 0, deckCost: 8 };
 
-function authenticatedLobby(t, rows = initialRows, cost, actors = [grunwald]) {
+function authenticatedLobby(t, rows = initialRows, cost, actors = [grunwald], weaponDefinitions = weapons) {
   let pushed;
   let observer;
   let waitingPong;
   const writes = [];
+  const weaponRequests = [];
   t.mock.method(globalThis, 'fetch', async url => {
     const request = new URL(url, 'http://localhost');
     assert.equal(request.pathname, '/api/deck-character-catalog');
@@ -65,7 +66,8 @@ function authenticatedLobby(t, rows = initialRows, cost, actors = [grunwald]) {
       return Response.json({ cards: actors.filter(actor => ids.includes(actor.id)) });
     }
     const ids = request.searchParams.get('weaponIds').split(',').map(Number);
-    return Response.json({ weapons: weapons.filter(row => ids.includes(row.id)) });
+    weaponRequests.push(ids);
+    return Response.json({ weapons: weaponDefinitions.filter(row => ids.includes(row.id)) });
   });
   const auth = { assertOpen() {}, closed: new Promise(() => {}), async close() {} };
   const lobby = { ...auth,
@@ -92,7 +94,7 @@ function authenticatedLobby(t, rows = initialRows, cost, actors = [grunwald]) {
       deckCollection: { binder: [], deck }, selectedDeck: deck, deckChoices: [deck], slotInventory: rows,
     }, listener => { pushed = listener; }, true, [], createAchievementRecords());
   t.after(() => session.close());
-  return { session, writes, feed(...packets) {
+  return { session, writes, weaponRequests, feed(...packets) {
     for (const hex of packets) {
       const body = Buffer.from(hex, 'hex');
       const reply = readReply(body);
@@ -459,4 +461,159 @@ test('original wrong-parent refusal leaves Triumph Thorn in the Binder', async t
   await rejected;
   assert.equal(session.initialData.slotInventory, rows);
   assert.equal(session.initialData.deckChoices[0].cost, 22);
+});
+
+const crestCases = (await readFile(new URL('../../app/server/data/csv/tcn/CombineCases.csv', import.meta.url), 'utf8'))
+  .split(/\r?\n/).map(line => line.split(',')).filter(([material]) => material === '6001' || material === '6003');
+const crestSingles = new Map([6001, 6003].map(id => [id, new Set(crestCases.filter(([material, condition, , , limit, priority]) =>
+  Number(material) === id && condition === '"{:base=>[9000..11000]}"' && limit === '600' && priority === '0')
+  .map(row => Number(row[6])))]));
+const crestDual = new Set(crestCases.filter(([material, condition, , , limit, priority]) =>
+  condition === `"{:add=>[[${material === '6001' ? '6003' : '6001'}]]}"` && limit === '600' && priority === '5')
+  .map(row => Number(row[6])));
+const crestUnion = new Set([...crestSingles.values()].flatMap(ids => [...ids]));
+const crestResultMasters = (await readFile(new URL('../../app/server/data/csv/ja/WeaponCards.csv', import.meta.url), 'utf8'))
+  .split(/\r?\n/).map(line => /^(\d+),"(?:[^"]|"")*",\d+,(\d+),(\d+),(\d+),"(?:[^"]|"")*","(?:[^"]|"")*",(\d+),/.exec(line))
+  .filter(match => match && crestUnion.has(Number(match[1])))
+  .map(([, id, passive, cost, restriction, type]) => ({ id: Number(id), passiveIds: [Number(passive)], cardCost: Number(cost),
+    restriction, weaponType: Number(type), }));
+const crestCatalog = [...weapons.filter(row => !crestUnion.has(row.id)), ...crestResultMasters,
+  ...[6001, 6003].map(id => ({ id, weaponType: 1, cardCost: 0, restriction: '', materialUseCount: 1,
+    materialExp: 10, materialAddParams: 0 }))];
+const { passiveIds: omittedCrestPassives, restriction: omittedCrestRestriction, ...crestPacked }
+  = combinedData(5, 105, 1);
+const crestBase = Object.freeze({ ...weapon(15306, 9005), combined: true, combinedData: Object.freeze(crestPacked) });
+const mars = weapon(15309, 6001);
+const haumea = weapon(15310, 6003);
+const crestRows = Object.freeze([crestBase, mars, haumea]);
+const crestStock = [grunwald, evarist];
+const crestInput = (...materials) => ({ baseInventoryId: crestBase.inventoryId, materialInventoryIds: materials.map(row => row.inventoryId) });
+const crestFalse = '000f000000232d00003bca';
+// The pinned stock controller refused the single roll on zero, then crafted with both from the same inventory.
+const crestSingleMarsCommand = '0010000b31353330362c3135333039';
+const crestDualCommand = '0010001131353330362c31353330392c3135333130';
+const crestDualThorn = '0042789c6360b03ec5c0a02ec0c8c0f09f81818189150880b408886d620824194104b3418d01820229a8056a800000cde70541';
+const crestThornSuccess = '000f010000271000003bca';
+const crestSingleMars = '0042789c6360b03ec5c0a02ec4c8c0f09f81818189150880b408886d620c24194104b3418d0182022928066a800000ce83053d';
+const crestSingleMarsSuccess = '000f010000271200003bca';
+
+test('the three Crest requests preflight exactly the authored results and accept the original zero-roll refusal', async t => {
+  assert.deepEqual([crestSingles.get(6001).size, crestSingles.get(6003).size, crestDual.size, crestResultMasters.length], [46, 40, 29, 57]);
+  const artwork = JSON.parse(await readFile(new URL('../../source-login/lobby-deck-combine-art/index.json', import.meta.url), 'utf8'));
+  const artRecipe = artwork.recipes.crest;
+  assert.deepEqual(artRecipe.materialIds, [6001, 6003]);
+  for (const [material, results] of crestSingles) assert.deepEqual(new Set(artRecipe.singleOutputIds[material]), results);
+  assert.deepEqual(new Set(artRecipe.dualOutputIds), crestDual);
+  const rendered = Array.from({ length: 76 }, (_, index) => 10000 + index).filter(isLobbyCrestWeapon);
+  assert.deepEqual(new Set(rendered), crestUnion);
+  const { session, feed, writes, weaponRequests } = authenticatedLobby(t, crestRows, 22, crestStock, crestCatalog);
+  const attempts = [
+    [[mars], crestSingles.get(6001), crestSingleMarsCommand],
+    [[haumea], crestSingles.get(6003), '0010000b31353330362c3135333130'],
+    [[haumea, mars], crestDual, '0010001131353330362c31353331302c3135333039'],
+  ];
+  for (const [index, [materials, results, command]] of attempts.entries()) {
+    const refused = assert.rejects(session.combineLobbyWeapon(crestInput(...materials)), { kind: 'lobby-weapon-synthesis-rejected' });
+    await tick();
+    assert.equal(writes[index], command);
+    assert.deepEqual(new Set(weaponRequests[index]), new Set([crestBase.cardId, ...materials.map(row => row.cardId), ...results]));
+    feed(crestFalse);
+    await refused;
+    assert.equal(session.getLobbyWeaponSynthesisState(), 'idle');
+    assert.equal(session.initialData.slotInventory, crestRows);
+  }
+});
+
+test('both physically present distinct Crests are consumed only after complete original success', async t => {
+  const { session, feed, writes } = authenticatedLobby(t, crestRows, 22, crestStock, crestCatalog);
+  const roster = session.initialData.deckChoices;
+  const refuseSingle = assert.rejects(session.combineLobbyWeapon(crestInput(mars)), { kind: 'lobby-weapon-synthesis-rejected' });
+  await tick();
+  feed(crestFalse);
+  await refuseSingle;
+  assert.equal(session.initialData.slotInventory, crestRows);
+  const pending = session.combineLobbyWeapon(crestInput(mars, haumea));
+  await tick();
+  assert.deepEqual(writes, [crestSingleMarsCommand, crestDualCommand]);
+  feed(crestDualThorn);
+  await tick();
+  assert.equal(session.getLobbyWeaponSynthesisState(), 'pending');
+  assert.equal(session.initialData.slotInventory, crestRows);
+  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'busy' });
+  feed(crestThornSuccess);
+  const receipt = await pending;
+  const crafted = { ...crestBase, cardId: 10000, combinedData: { ...combinedData(5, 125, 1),
+    add: [5, 5, 5, 5], restriction: '1', passiveIds: [41],
+  } };
+  assert.deepEqual(receipt, { weapon: crafted, consumedInventoryIds: [15309, 15310] });
+  assert.deepEqual(session.initialData.slotInventory, [crafted]);
+  assert.equal(session.initialData.deckChoices, roster);
+  assert.equal(session.initialData.avatar.gems, 1000);
+  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, [crestSingleMarsCommand, crestDualCommand]);
+});
+
+for (const [name, materials, update, success, cardId, restriction, passiveId, exp] of [
+  ['single Mars result unique to its pool', [mars], crestSingleMars, crestSingleMarsSuccess, 10002, '3', 43, 115],
+  ['single Haumea result', [haumea],
+    '0042789c6360b03ec5c0a02ec0c8c0f09f81818189150880b408886d620824194104b3418d0182022928066a800000cd830537',
+    crestThornSuccess, 10000, '1', 41, 115],
+  ['alternate result of both Crests', [mars, haumea],
+    '0042789c6360b03ec5c0a02ec8c8c0f09f81818189150880b408886d620424194104b3418d01820229a8056a800000ce670544',
+    '000f010000271100003bca', 10001, '2', 42, 125],
+]) {
+  test(`Crest crafting verifies the genuine ${name}`, async t => {
+    const { session, feed } = authenticatedLobby(t, crestRows, 22, crestStock, crestCatalog);
+    const pending = session.combineLobbyWeapon(crestInput(...materials));
+    await tick();
+    feed(update, success);
+    const receipt = await pending;
+    assert.deepEqual(receipt, { weapon: { ...crestBase, cardId, combinedData: { ...combinedData(5, exp, 1),
+      add: [5, 5, 5, 5], restriction, passiveIds: [passiveId],
+    } }, consumedInventoryIds: materials.map(row => row.inventoryId) });
+    assert.deepEqual(session.initialData.slotInventory, [receipt.weapon, ...[mars, haumea].filter(row => !materials.includes(row))]);
+  });
+}
+
+test('a result authorized for Mars alone cannot settle a dual Crest request', async t => {
+  const { session, feed, writes } = authenticatedLobby(t, crestRows, 22, crestStock, crestCatalog);
+  const refused = assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-uncertain' });
+  await tick();
+  feed(crestSingleMars, crestSingleMarsSuccess);
+  await refused;
+  assert.equal(session.initialData.slotInventory, crestRows);
+  assert.deepEqual(writes, [crestDualCommand]);
+});
+
+test('the selected Crest master and exact additive update must match the staged SC66', async t => {
+  const { session, feed, writes } = authenticatedLobby(t, crestRows, 22, crestStock, crestCatalog);
+  const refused = assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-uncertain' });
+  await tick();
+  const invalid = inflateSync(Buffer.from(crestDualThorn.slice(4), 'hex'));
+  invalid.writeInt8(6, 16);
+  feed('0042' + deflateSync(invalid).toString('hex'), crestThornSuccess);
+  await refused;
+  assert.equal(session.initialData.slotInventory, crestRows);
+  assert.deepEqual(writes, [crestDualCommand]);
+});
+
+test('Crest crafting sends no command for duplicate, out-of-scope base or conflicting source master', async t => {
+  const master = crestCatalog.find(row => row.id === 9005);
+  const definitions = [6001, 6003].map(id => crestCatalog.find(row => row.id === id));
+  assert.equal(canCombineLobbyWeaponSelection(crestBase, [mars, haumea], master, definitions), true);
+  assert.equal(canCombineLobbyWeaponSelection(ordinaryBase, [mars, haumea], master, definitions), false);
+  assert.equal(canCombineLobbyWeaponSelection(crestBase, [mars, { ...haumea, cardId: 6001 }], master, definitions), false);
+  assert.equal(canCombineLobbyWeaponSelection(crestBase, [mars, haumea], { ...master, restriction: '1' }, definitions), false);
+  const catalog = crestCatalog.map(row => row === master ? { ...row, weaponType: 0 } : row);
+  const { session, writes } = authenticatedLobby(t, crestRows, 22, crestStock, catalog);
+  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, mars)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, []);
+});
+
+test('no Crest request can write with an incomplete prospective outcome catalog', async t => {
+  const catalog = crestCatalog.filter(row => row.id !== 10074);
+  const { session, writes } = authenticatedLobby(t, crestRows, 22, crestStock, catalog);
+  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, []);
 });

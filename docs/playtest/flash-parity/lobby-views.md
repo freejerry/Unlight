@@ -291,7 +291,12 @@
 ### 凱旋之棘合成升級
 
 - 原版 `LEVELUP!` 從武器卡冊所選實體開啟，已裝備時隱藏。卡冊 Lv2／10 EXP 的凱旋之棘 #10000 放入一張銅之妖精的浮雕 #5025，原服固定增加 30 EXP，升 Lv3。保持艾伯李斯特限制與固有被動 #41，增加一個空的追加被動槽。結果欄的加算上限由 7 升到 8，四項攻防維持 0。 [原版入口](../../../app/client/src/view/scene/edit/DataArea.as#L1040) · [原版畫面](../../../app/client/src/view/scene/edit/CombineResult.as#L515) · [原服封包與讀回](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-levelup/stock-ruby/README.md>)
-- 繁中 Flash 與新版皆從正式大廳完成操作。`CS16`、`SC66`、`SC15` 三筆逐位元組一致。新版暫緩 `SC15` 時保留材料，放行後播放鏈條音效，依序顯示取得武器、經驗動畫、三行升級提示與同一把武器的對照。結果以原版圖層顯示金色固有欄「茨林 +」及第二列空欄，原繁中字型已補齊技能名稱及說明。重新登入由 `SC6` 讀到同一實體 `15306` 的 Lv3／40 EXP 和一個追加空槽，牌組未異動。取得專用武器的配方、其他起始等級與材料依矩陣繼續驗證。 [兩版實拍、封包與字形差異](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-levelup/README.md>) · [重跑步驟](qa.md#重跑凱旋之棘升級)
+- 繁中 Flash 與新版皆從正式大廳完成操作。`CS16`、`SC66`、`SC15` 三筆逐位元組一致。新版暫緩 `SC15` 時保留材料，放行後播放鏈條音效，依序顯示取得武器、經驗動畫、三行升級提示與同一把武器的對照。結果以原版圖層顯示金色固有欄「茨林 +」及第二列空欄，原繁中字型已補齊技能名稱及說明。重新登入由 `SC6` 讀到同一實體 `15306` 的 Lv3／40 EXP 和一個追加空槽，牌組未異動。其他起始等級與升級材料依矩陣繼續驗證。 [兩版實拍、封包與字形差異](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-levelup/README.md>) · [重跑步驟](qa.md#重跑凱旋之棘升級)
+
+### 紋章合成取得專用武器
+
+- Flash 從 Lv5 起允許將瑪爾斯紋章 #6001 或哈烏美亞紋章 #6003 拖進合成列，每種一枚。單用瑪爾斯有 46 種候選，單用哈烏美亞有 40 種，合用時選取兩者共有的 29 種最高優先配方。三種抽選都可能無結果。機率、消耗與武器變更由 Ruby 結算。新版沿用候選清單，收錄共 57 把武器的原版卡圖、角色限制與固有技能字型。 [Flash 紋章限制](../../../app/client/src/model/CombineEditDeck.as#L1137) · [原版候選表](../../../app/server/data/csv/tcn/CombineCases.csv#L476) · [原版權重程式](../../../app/server/src/model/combine_case.rb#L169) · [素材索引](../../../source-login/lobby-deck-combine-art/index.json)
+- 實跑以 Lv5／105 EXP 的強化匕首 #9005 開啟 `LEVELUP!`，先用一枚瑪爾斯抽到失敗，保留原材料，再加入哈烏美亞並抽中凱旋之棘。新版暫緩 `SC15` 時維持合成列，放行後才顯示取得武器與 `Parameter Up!!`。兩版核對同一實體 `15306` 轉為 #10000、Lv5／125 EXP，四項加算各 +5，角色限制與「茨林 +」正確，追加欄仍有一個空槽。重新登入保留原武器實體及結果。另以真實原版 Ruby 核對兩種單枚成功與另一個雙紋章結果。不同基底經驗、混合其他素材及其他紋章列入後續驗收。 [新舊實拍及逐位元組比對](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-craft/README.md>) · [重跑步驟](qa.md#重跑紋章合成取得專用武器)
 
 ### 普通角色卡升級
 
