@@ -1,0 +1,1932 @@
+{
+  "source": "public/image/tutorial/tut_comp_ch.swf",
+  "sourceSha256": "791e32ea29259da307c90a740bbfdd7acc4972068746a258492dfa17a3e996d0",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "frameCount": 668,
+  "labels": {
+    "gousei_outline": 1,
+    "root": 109,
+    "gousei_synthesis": 117,
+    "gousei_crest": 462
+  },
+  "startLabel": "gousei_outline",
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 35,
+      "motion": {
+        "file": "comp-play-1-35.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-35.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 31
+    },
+    {
+      "startFrame": 36,
+      "stopFrame": 56,
+      "motion": {
+        "file": "comp-play-36-56.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-56.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "refocusOnPointer": false,
+      "choices": [
+        {
+          "button": "action-56",
+          "fromFrame": 56,
+          "stoppedOnly": true,
+          "targetFrame": 57
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "comp-hold-base-56.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-action-back-56.png",
+          "x": 589,
+          "y": 279,
+          "width": 152,
+          "height": 60,
+          "depth": 11
+        },
+        {
+          "file": "comp-hold-action-front-56.webp",
+          "width": 152,
+          "height": 60,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 0
+          },
+          "x": 589,
+          "y": 279,
+          "depth": 13
+        },
+        {
+          "file": "comp-hold-50-56-17.webp",
+          "width": 5,
+          "height": 3,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 8
+          },
+          "x": 592,
+          "y": 271,
+          "depth": 17
+        },
+        {
+          "file": "comp-hold-55-56-21.webp",
+          "width": 33,
+          "height": 58,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 5
+          },
+          "x": 652,
+          "y": 242,
+          "depth": 21
+        },
+        {
+          "file": "comp-hold-55-56-24.webp",
+          "width": 33,
+          "height": 58,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 5
+          },
+          "x": 55,
+          "y": 37,
+          "depth": 24
+        }
+      ]
+    },
+    {
+      "startFrame": 57,
+      "stopFrame": 94,
+      "motion": {
+        "file": "comp-play-57-94.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-94.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        397.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 31,
+      "holdLayers": [
+        {
+          "file": "comp-stop-94.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-65-94.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 23
+          },
+          "x": 21,
+          "y": 473,
+          "depth": 13
+        }
+      ]
+    },
+    {
+      "startFrame": 95,
+      "stopFrame": 116,
+      "motion": {
+        "file": "comp-play-95-116.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-116.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "synthesis",
+          "fromFrame": 107,
+          "enabledFromFrame": 114,
+          "targetFrame": 117
+        },
+        {
+          "button": "crest",
+          "fromFrame": 107,
+          "enabledFromFrame": 114,
+          "targetFrame": 462
+        }
+      ]
+    },
+    {
+      "startFrame": 117,
+      "stopFrame": 149,
+      "motion": {
+        "file": "comp-play-117-149.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-149.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        397.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 31
+    },
+    {
+      "startFrame": 150,
+      "stopFrame": 171,
+      "motion": {
+        "file": "comp-play-150-171.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-171.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        397.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 31,
+      "holdLayers": [
+        {
+          "file": "comp-stop-171.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-94-171.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 21
+          },
+          "x": 205,
+          "y": 42,
+          "depth": 23
+        },
+        {
+          "file": "comp-hold-91-171.webp",
+          "width": 568,
+          "height": 195,
+          "sheet": {
+            "columns": 3,
+            "frames": 40,
+            "phase": 21
+          },
+          "x": 0,
+          "y": 463,
+          "depth": 19
+        }
+      ]
+    },
+    {
+      "startFrame": 172,
+      "stopFrame": 227,
+      "motion": {
+        "file": "comp-play-172-227.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-227.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "refocusOnPointer": false,
+      "choices": [
+        {
+          "button": "action-227",
+          "fromFrame": 227,
+          "stoppedOnly": true,
+          "targetFrame": 228
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "comp-hold-base-227.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-action-back-227.png",
+          "x": 672,
+          "y": 552,
+          "width": 81,
+          "height": 64,
+          "depth": 13
+        },
+        {
+          "file": "comp-hold-action-front-227.webp",
+          "width": 81,
+          "height": 64,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 0
+          },
+          "x": 672,
+          "y": 552,
+          "depth": 15
+        },
+        {
+          "file": "comp-hold-107-227-19.webp",
+          "width": 5,
+          "height": 3,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 10
+          },
+          "x": 675,
+          "y": 546,
+          "depth": 19
+        },
+        {
+          "file": "comp-hold-55-227-23.webp",
+          "width": 33,
+          "height": 58,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 7
+          },
+          "x": 700,
+          "y": 512,
+          "depth": 23
+        }
+      ]
+    },
+    {
+      "startFrame": 228,
+      "stopFrame": 255,
+      "motion": {
+        "file": "comp-play-228-255.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-255.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        60.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 33
+    },
+    {
+      "startFrame": 256,
+      "stopFrame": 271,
+      "motion": {
+        "file": "comp-play-256-271.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-play-256-271.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        60.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 33
+    },
+    {
+      "startFrame": 272,
+      "stopFrame": 299,
+      "motion": {
+        "file": "comp-play-272-299.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-299.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        397.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 33
+    },
+    {
+      "startFrame": 300,
+      "stopFrame": 324,
+      "motion": {
+        "file": "comp-play-300-324.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-324.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        397.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 33,
+      "holdLayers": [
+        {
+          "file": "comp-stop-324.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-94-324.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 0
+          },
+          "x": 205,
+          "y": 42,
+          "depth": 25
+        },
+        {
+          "file": "comp-hold-91-324.webp",
+          "width": 568,
+          "height": 195,
+          "sheet": {
+            "columns": 3,
+            "frames": 40,
+            "phase": 24
+          },
+          "x": 0,
+          "y": 463,
+          "depth": 21
+        }
+      ]
+    },
+    {
+      "startFrame": 325,
+      "stopFrame": 376,
+      "motion": {
+        "file": "comp-play-325-376.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-376.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "refocusOnPointer": false,
+      "choices": [
+        {
+          "button": "action-376",
+          "fromFrame": 376,
+          "stoppedOnly": true,
+          "targetFrame": 377
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "comp-hold-base-376.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-action-back-376.png",
+          "x": 672,
+          "y": 552,
+          "width": 81,
+          "height": 64,
+          "depth": 14
+        },
+        {
+          "file": "comp-hold-action-front-376.webp",
+          "width": 81,
+          "height": 64,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 0
+          },
+          "x": 672,
+          "y": 552,
+          "depth": 16
+        },
+        {
+          "file": "comp-hold-107-376-20.webp",
+          "width": 5,
+          "height": 3,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 6
+          },
+          "x": 675,
+          "y": 546,
+          "depth": 20
+        },
+        {
+          "file": "comp-hold-55-376-24.webp",
+          "width": 33,
+          "height": 58,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 700,
+          "y": 512,
+          "depth": 24
+        }
+      ]
+    },
+    {
+      "startFrame": 377,
+      "stopFrame": 404,
+      "motion": {
+        "file": "comp-play-377-404.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-404.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        60.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 32,
+      "holdLayers": [
+        {
+          "file": "comp-stop-404.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-128-404.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 20
+          },
+          "x": 258,
+          "y": 506,
+          "depth": 21
+        }
+      ]
+    },
+    {
+      "startFrame": 405,
+      "stopFrame": 429,
+      "motion": {
+        "file": "comp-play-405-429.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-429.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        586.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 32,
+      "holdLayers": [
+        {
+          "file": "comp-stop-429.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-135-429.webp",
+          "width": 269,
+          "height": 8,
+          "sheet": {
+            "columns": 7,
+            "frames": 40,
+            "phase": 17
+          },
+          "x": 122,
+          "y": 170,
+          "depth": 14
+        }
+      ]
+    },
+    {
+      "startFrame": 430,
+      "stopFrame": 445,
+      "motion": {
+        "file": "comp-play-430-445.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-445.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        586.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 33,
+      "holdLayers": [
+        {
+          "file": "comp-stop-445.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-135-445.webp",
+          "width": 269,
+          "height": 8,
+          "sheet": {
+            "columns": 7,
+            "frames": 40,
+            "phase": 33
+          },
+          "x": 122,
+          "y": 170,
+          "depth": 14
+        }
+      ]
+    },
+    {
+      "startFrame": 446,
+      "stopFrame": 461,
+      "motion": {
+        "file": "comp-play-446-461.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-461.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 109,
+        "label": "返回武器合成教學選單"
+      },
+      "cuePosition": [
+        704.0,
+        586.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 32,
+      "holdLayers": [
+        {
+          "file": "comp-stop-461.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-135-461.webp",
+          "width": 269,
+          "height": 8,
+          "sheet": {
+            "columns": 7,
+            "frames": 40,
+            "phase": 9
+          },
+          "x": 122,
+          "y": 170,
+          "depth": 14
+        }
+      ]
+    },
+    {
+      "startFrame": 462,
+      "stopFrame": 484,
+      "motion": {
+        "file": "comp-play-462-484.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-484.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        397.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 32
+    },
+    {
+      "startFrame": 485,
+      "stopFrame": 508,
+      "motion": {
+        "file": "comp-play-485-508.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-508.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        397.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 32
+    },
+    {
+      "startFrame": 509,
+      "stopFrame": 524,
+      "motion": {
+        "file": "comp-play-509-524.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-play-509-524.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        397.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 32
+    },
+    {
+      "startFrame": 525,
+      "stopFrame": 548,
+      "motion": {
+        "file": "comp-play-525-548.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-548.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        397.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 32,
+      "holdLayers": [
+        {
+          "file": "comp-stop-548.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-94-548.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 23
+          },
+          "x": 205,
+          "y": 42,
+          "depth": 24
+        },
+        {
+          "file": "comp-hold-91-548.webp",
+          "width": 568,
+          "height": 195,
+          "sheet": {
+            "columns": 3,
+            "frames": 40,
+            "phase": 23
+          },
+          "x": 0,
+          "y": 463,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 549,
+      "stopFrame": 603,
+      "motion": {
+        "file": "comp-play-549-603.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-603.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "refocusOnPointer": false,
+      "choices": [
+        {
+          "button": "action-603",
+          "fromFrame": 603,
+          "stoppedOnly": true,
+          "targetFrame": 604
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "comp-hold-base-603.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-action-back-603.png",
+          "x": 672,
+          "y": 552,
+          "width": 81,
+          "height": 64,
+          "depth": 14
+        },
+        {
+          "file": "comp-hold-action-front-603.webp",
+          "width": 81,
+          "height": 64,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 0
+          },
+          "x": 672,
+          "y": 552,
+          "depth": 16
+        },
+        {
+          "file": "comp-hold-107-603-20.webp",
+          "width": 5,
+          "height": 3,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 8
+          },
+          "x": 675,
+          "y": 546,
+          "depth": 20
+        },
+        {
+          "file": "comp-hold-55-603-24.webp",
+          "width": 33,
+          "height": 58,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 5
+          },
+          "x": 700,
+          "y": 512,
+          "depth": 24
+        }
+      ]
+    },
+    {
+      "startFrame": 604,
+      "stopFrame": 636,
+      "motion": {
+        "file": "comp-play-604-636.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-636.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        60.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 29,
+      "holdLayers": [
+        {
+          "file": "comp-stop-636.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-161-636.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 18
+          },
+          "x": 45,
+          "y": 169,
+          "depth": 21
+        }
+      ]
+    },
+    {
+      "startFrame": 637,
+      "stopFrame": 652,
+      "motion": {
+        "file": "comp-play-637-652.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-652.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        60.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 29,
+      "holdLayers": [
+        {
+          "file": "comp-stop-652.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-161-652.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 10
+          },
+          "x": 45,
+          "y": 169,
+          "depth": 21
+        }
+      ]
+    },
+    {
+      "startFrame": 653,
+      "stopFrame": 668,
+      "motion": {
+        "file": "comp-play-653-668.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-668.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 43,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 109,
+        "label": "返回武器合成教學選單"
+      },
+      "cuePosition": [
+        704.0,
+        60.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 29,
+      "holdLayers": [
+        {
+          "file": "comp-stop-668.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "comp-hold-161-668.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 2
+          },
+          "x": 45,
+          "y": 169,
+          "depth": 21
+        }
+      ]
+    },
+    {
+      "startFrame": 109,
+      "stopFrame": 116,
+      "motion": {
+        "file": "comp-play-109-116.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "comp-stop-116.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "synthesis",
+          "fromFrame": 109,
+          "enabledFromFrame": 114,
+          "targetFrame": 117
+        },
+        {
+          "button": "crest",
+          "fromFrame": 109,
+          "enabledFromFrame": 114,
+          "targetFrame": 462
+        }
+      ]
+    }
+  ],
+  "buttons": {
+    "synthesis": {
+      "up": {
+        "file": "comp-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "comp-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "comp-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "comp-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "atlas": {
+          "file": "comp-menu-pulse-atlas.webp",
+          "width": 160,
+          "height": 17,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0.95,
+          "y": 1
+        }
+      },
+      "label": "卡片的複製詳細說明",
+      "depth": 17,
+      "hit": [
+        568.05,
+        107,
+        161.95,
+        18.95
+      ]
+    },
+    "crest": {
+      "up": {
+        "file": "comp-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "comp-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "comp-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "comp-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "atlas": {
+          "file": "comp-menu-pulse-atlas.webp",
+          "width": 160,
+          "height": 17,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0.95,
+          "y": 1
+        }
+      },
+      "label": "專用強化武器詳細說明",
+      "depth": 14,
+      "hit": [
+        568.05,
+        203,
+        161.95,
+        18.95
+      ]
+    },
+    "action-56": {
+      "up": {
+        "file": "comp-action-56-up.png",
+        "x": -0.5499999999999545,
+        "y": -0.5500000000000114,
+        "width": 152,
+        "height": 60
+      },
+      "over": {
+        "file": "comp-action-56-over.png",
+        "x": -0.5499999999999545,
+        "y": -0.5500000000000114,
+        "width": 152,
+        "height": 60
+      },
+      "label": "升級",
+      "hit": [
+        589.55,
+        279.55,
+        151,
+        59
+      ],
+      "depth": 12,
+      "down": {
+        "file": "comp-action-56-over.png",
+        "x": -0.5499999999999545,
+        "y": -0.5500000000000114,
+        "width": 152,
+        "height": 60
+      },
+      "flattened": {
+        "up": {
+          "file": "comp-action-56-flat-up.png",
+          "x": -0.5499999999999545,
+          "y": -0.5500000000000114,
+          "width": 152,
+          "height": 60
+        },
+        "over": {
+          "file": "comp-action-56-flat-over.png",
+          "x": -0.5499999999999545,
+          "y": -0.5500000000000114,
+          "width": 152,
+          "height": 60
+        },
+        "down": {
+          "file": "comp-action-56-flat-over.png",
+          "x": -0.5499999999999545,
+          "y": -0.5500000000000114,
+          "width": 152,
+          "height": 60
+        }
+      }
+    },
+    "action-227": {
+      "up": {
+        "file": "comp-action-227-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 64
+      },
+      "over": {
+        "file": "comp-action-227-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 64
+      },
+      "label": "進行合成",
+      "hit": [
+        672,
+        552,
+        80.050048828125,
+        63.04998779296875
+      ],
+      "depth": 14,
+      "down": {
+        "file": "comp-action-227-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 64
+      },
+      "flattened": {
+        "up": {
+          "file": "comp-action-227-flat-up.png",
+          "x": 0,
+          "y": 0,
+          "width": 81,
+          "height": 64
+        },
+        "over": {
+          "file": "comp-action-227-flat-over.png",
+          "x": 0,
+          "y": 0,
+          "width": 81,
+          "height": 64
+        },
+        "down": {
+          "file": "comp-action-227-flat-over.png",
+          "x": 0,
+          "y": 0,
+          "width": 81,
+          "height": 64
+        }
+      }
+    },
+    "action-376": {
+      "up": {
+        "file": "comp-action-376-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 64
+      },
+      "over": {
+        "file": "comp-action-376-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 64
+      },
+      "label": "進行合成",
+      "hit": [
+        672,
+        552,
+        80.050048828125,
+        63.04998779296875
+      ],
+      "depth": 15,
+      "down": {
+        "file": "comp-action-376-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 64
+      },
+      "flattened": {
+        "up": {
+          "file": "comp-action-376-flat-up.png",
+          "x": 0,
+          "y": 0,
+          "width": 81,
+          "height": 64
+        },
+        "over": {
+          "file": "comp-action-376-flat-over.png",
+          "x": 0,
+          "y": 0,
+          "width": 81,
+          "height": 64
+        },
+        "down": {
+          "file": "comp-action-376-flat-over.png",
+          "x": 0,
+          "y": 0,
+          "width": 81,
+          "height": 64
+        }
+      }
+    },
+    "action-603": {
+      "up": {
+        "file": "comp-action-603-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 64
+      },
+      "over": {
+        "file": "comp-action-603-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 64
+      },
+      "label": "進行合成",
+      "hit": [
+        672,
+        552,
+        80.050048828125,
+        63.04998779296875
+      ],
+      "depth": 15,
+      "down": {
+        "file": "comp-action-603-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 64
+      },
+      "flattened": {
+        "up": {
+          "file": "comp-action-603-flat-up.png",
+          "x": 0,
+          "y": 0,
+          "width": 81,
+          "height": 64
+        },
+        "over": {
+          "file": "comp-action-603-flat-over.png",
+          "x": 0,
+          "y": 0,
+          "width": 81,
+          "height": 64
+        },
+        "down": {
+          "file": "comp-action-603-flat-over.png",
+          "x": 0,
+          "y": 0,
+          "width": 81,
+          "height": 64
+        }
+      }
+    }
+  },
+  "nextButton": {
+    "label": "返回",
+    "shape": "diamond",
+    "hit": [
+      784.1,
+      577.1,
+      80.4,
+      80.4
+    ],
+    "depth": 37,
+    "clipPath": "path(evenodd, \"M 40.199219 0 C 39.265885 0 38.366667 0.43411458 37.5 1.3007812 L 1.25 37.449219 C 0.45 38.315885 0.033333333 39.232552 0 40.199219 C 0 41.132552 0.41666667 42.016276 1.25 42.849609 L 29.199219 70.837891 L 29.199219 76.150391 L 34.503906 76.150391 L 37.449219 79.099609 C 38.315885 79.966276 39.232552 80.400391 40.199219 80.400391 C 41.165885 80.400391 42.082552 79.983724 42.949219 79.150391 L 45.941406 76.150391 L 51.150391 76.150391 L 51.150391 70.925781 L 79.099609 42.900391 C 79.966276 42.033724 80.400391 41.132552 80.400391 40.199219 C 80.400391 39.199219 79.966276 38.267057 79.099609 37.400391 L 42.949219 1.25 C 42.115885 0.41666667 41.199219 0 40.199219 0 z M 40.212891 1.2128906 C 40.837891 1.2045573 41.466276 1.4996094 42.099609 2.0996094 L 78.199219 38.300781 C 79.465885 39.567448 79.483333 40.817448 78.25 42.050781 L 51.150391 69.224609 L 51.150391 67.25 L 77.050781 41.349609 C 77.817448 40.582943 77.817448 39.817448 77.050781 39.050781 L 41.349609 3.25 L 39.050781 3.3496094 L 3.3007812 39.099609 C 2.6007812 39.799609 2.6007812 40.499219 3.3007812 41.199219 L 29.199219 67.134766 L 29.199219 69.0625 L 2.0996094 42 C 0.89960938 40.8 0.89960938 39.567448 2.0996094 38.300781 L 38.349609 2.1503906 C 38.966276 1.533724 39.587891 1.221224 40.212891 1.2128906 z M 36.298828 76.150391 L 38.203125 76.150391 L 39.050781 77 L 41.300781 77.099609 L 42.25 76.150391 L 44.244141 76.150391 L 42.099609 78.300781 C 40.832943 79.467448 39.567448 79.417057 38.300781 78.150391 L 36.298828 76.150391 z\")",
+    "up": {
+      "file": "entrance-exit-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "comp-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "comp-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "pulse": {
+      "still": {
+        "file": "comp-exit-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "comp-exit-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    }
+  },
+  "outerPositions": [
+    {
+      "frame": 108,
+      "hit": [
+        671.8,
+        567.8,
+        80.4,
+        80.4
+      ]
+    },
+    {
+      "frame": 117,
+      "hit": [
+        784.1,
+        577.1,
+        80.4,
+        80.4
+      ]
+    }
+  ],
+  "cue": {
+    "x": 704,
+    "y": 592,
+    "width": 32,
+    "height": 44,
+    "strip": {
+      "file": "entrance-continue-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "persistentHolds": [
+    {
+      "fromFrame": 429,
+      "throughFrame": 461,
+      "holdFiles": [
+        "comp-hold-135-429.webp",
+        "comp-hold-135-445.webp",
+        "comp-hold-135-461.webp"
+      ]
+    },
+    {
+      "fromFrame": 636,
+      "throughFrame": 668,
+      "holdFiles": [
+        "comp-hold-161-636.webp",
+        "comp-hold-161-652.webp",
+        "comp-hold-161-668.webp"
+      ]
+    }
+  ],
+  "prefetchChoices": true,
+  "files": {
+    "entrance-exit-up.png": "448c3dd516f94a9f5a55952bf5001df7d2c96f522a85b04e57051bef664aae62",
+    "comp-exit-over.png": "e408ff33477e20d7ad6f10c74be0e3aee412a8a18df93c338423cfb35633b37a",
+    "comp-exit-pulse.png": "7b2fc5eec8c857b48dccf82abcf251dd574edf837a4170cf552a10c7a0a453f9",
+    "comp-exit-pulse.webp": "3f0763ff25f734dd64fff293916585e7bd3c7d79bd1c1eac4200f89808e31baf",
+    "entrance-continue-cue.png": "7917d818d9b70384a883f1804b5b333f683b4cc62bf4cdc831dff9993887e752",
+    "comp-menu-over.png": "9fbeabe6eb6d8434a0cfdc8ed01584201ee4907298eef07ca193c32f50cd5d73",
+    "comp-menu-up.png": "30c4e5be431b0032afc14141e8acb108f752750af22821f8598991394e1f57e6",
+    "comp-menu-pulse.png": "1bdcf03ca47503add599d921d9ecae8d067066462e5e60a25dd1ecbdd2040c08",
+    "comp-menu-pulse-atlas.webp": "1f9adc2e94b8b9435e0de4b2ca815db1f9f051fbdfcfd48c67d838e4887629c5",
+    "comp-play-1-35.webp": "352ee55bd2570c0bc073e6f764718542913e9a9c189f387e6029db544ec96808",
+    "comp-stop-35.webp": "57cde77e5fb4cb1da33e64a9768d3ddcf5c22e3d3e7a3445b069c186ae463517",
+    "comp-play-36-56.webp": "e7a61aa04b0649a5b1b3a4a298bcda34c4d945b16c28763ef57e1b86b0ef8753",
+    "comp-stop-56.webp": "11d29b36200034c4d7502945f581544e91116ae1ac72b3e6da1ce0dde0ff3819",
+    "comp-action-56-up.png": "adff2032094319bc35ceabcb0837447f1a56d8a19526d0c562948adb7122492a",
+    "comp-action-56-over.png": "1cf9fe36124e8460c3ba7fa6de737435ca1ef08a3306742432a65f70cb8079ee",
+    "comp-action-56-flat-up.png": "97ce41f76d7a0ed54b77f96c7524f2775bb5cbb68fb236539c86879106402a58",
+    "comp-action-56-flat-over.png": "8cf62d267d51d7509163c2ca0bf34941c35aa6cb429257067a4fb45ecf486baf",
+    "comp-hold-50-56-17.webp": "b9259aa99e099edbcecb7be22d1a95b59b8377f6f2121d58747850e467b0d939",
+    "comp-hold-55-56-21.webp": "006409e62504757af0300978f8c24aebf9ce5544f6b31e016f0d951ccc0e50a5",
+    "comp-hold-55-56-24.webp": "fd4123f1bc3baa5d2bf905e807b39b54c5cd49d84b2ecd6f2787fbe919513e18",
+    "comp-hold-action-back-56.png": "c5bf96d114e315a2cfed230c15e733f566394c6c5f6829aa37d56d680b4f1810",
+    "comp-hold-action-front-56.webp": "331d25067da6775d073d069bfccd595ba081e0d8ddba9bd6624742f85c32be5e",
+    "comp-hold-base-56.webp": "bb388d9c792fc7332207be86b725d31ec65e811d63749bbe18646a492065e041",
+    "comp-play-57-94.webp": "560d2662e5f957bd1b57013cfd8a60ee5058aaa1d34b5896eb23a28c7260c0a2",
+    "comp-stop-94.webp": "fe8c3bf4131f19c45a3e34ed65eab2d8f67e6478c0c3a8b3b7e3125ff32ef905",
+    "comp-hold-65-94.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "comp-play-95-116.webp": "5148183ad4a90f8dd2e65a1872107d99e8ce89cf8ebda1736b3970e159d10284",
+    "comp-play-109-116.webp": "1ee7154a5404f9076cc68c3555506b62602d54592bd56f965caa0dc885a93bdc",
+    "comp-stop-116.webp": "5ef9e765d6a6f3e020dc418d7a69a5ec4e2fd74a833e87d161ff27142809f562",
+    "comp-play-117-149.webp": "5c2b5e3ea9bd7ee486404713d568e6ca23f127ea9adf7dd338a2d9073e03472a",
+    "comp-stop-149.webp": "9524d9dbbd2287ecee697ebcba84c9bf344c2226abf7ae028015f85c6791f82f",
+    "comp-play-150-171.webp": "85b4385b4a12ea6f3e71372cd59e64c7efc2046c2e645b012bcb02a17ccc3709",
+    "comp-stop-171.webp": "a65968153f8652c33b947340ee02d1acb470b82f3e351bc64e77ff7e96ff0476",
+    "comp-hold-94-171.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "comp-hold-91-171.webp": "df6054c4b1ab8002ee5d13af82470f324d9356c29559d024949d3ad00c0cd402",
+    "comp-play-172-227.webp": "e999aa63a768e3e9b717c79c363b61f36cc8762e556630f97d7f251697c498b0",
+    "comp-stop-227.webp": "35819f839cd0e0bc078bab45e4e467a22d11655d09e5b4260319ebe4a953b0e4",
+    "comp-action-227-up.png": "d8420263db9a05935d249ea3d8992e0ebebd1275c65b38463feff5e0a877c753",
+    "comp-action-227-over.png": "2aa3d311d4b542964f92f680e2d473661ff709093351b556294afbe8a063fabf",
+    "comp-action-227-flat-up.png": "f372b85d57cfc170480ac97db1005548f3bb54d97890329a658dfec90dc26720",
+    "comp-action-227-flat-over.png": "b4d53cd3bfcb6e794fd721d46aea5ae350f0723f51307805cd4ca6366c507404",
+    "comp-hold-107-227-19.webp": "b9259aa99e099edbcecb7be22d1a95b59b8377f6f2121d58747850e467b0d939",
+    "comp-hold-55-227-23.webp": "48fdbc2b508230001457e7a0ff3f3766183d18b3058354f1c106d34dc135ab5f",
+    "comp-hold-action-back-227.png": "7ea6b8817656395d30b2d99bd2d4b983fbc7b3171cebe394cdc0bea0367a27f6",
+    "comp-hold-action-front-227.webp": "2369934a0e4052374ee8fb1af6c7685821dc485dfefa30b39304e226f47abb02",
+    "comp-hold-base-227.webp": "82d104a5510a111ce7c5b8bff20470eb7b8d34c73f5d1b59d6e5bd80479dd2db",
+    "comp-play-228-255.webp": "4f0f7307c454c9f5c5e1683d36eeec83add417ecf0d269773a30bfb7ce2ac7f3",
+    "comp-stop-255.webp": "51a40edebc8a4d2c38e84ca2ca9fb1376e95933b7cd703a7a1428c75c9f864d6",
+    "comp-play-256-271.webp": "9c427281a92b01a8b21d14d38dd4ea885a23e15e390816d59ab3b869eeb70e2f",
+    "comp-play-272-299.webp": "93c5edc4ad3f5ce6b70cfdd98f502086ae7ab1829698a362bc5ab2099dfca4fa",
+    "comp-stop-299.webp": "08d3ae22b48c4f8928303e2f3e8c68250748b089d4e3109569f716ddb6753c44",
+    "comp-play-300-324.webp": "4e741ecf3d16c10f0f51cf6e791b2ba9cdf02e2f0971c7874a16eb3cc97de890",
+    "comp-stop-324.webp": "b0a6cdcfd3e36dd17a14e06e11217b9b0592eddf1372a174f4647c5dafbf1fe5",
+    "comp-hold-94-324.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "comp-hold-91-324.webp": "f754eec8745684a8b3f8c886565e8e60a84159e1121113e7c6b8609918d3e3f1",
+    "comp-play-325-376.webp": "ff8e05421810128a3c2b9a783b1071d96af89c513afce7bbd0da0d20edf68b9c",
+    "comp-stop-376.webp": "8e5b0246442a306ff060e0e4495b5271f139fbef3a99a777fd0f2012abb84c82",
+    "comp-action-376-up.png": "d8420263db9a05935d249ea3d8992e0ebebd1275c65b38463feff5e0a877c753",
+    "comp-action-376-over.png": "2aa3d311d4b542964f92f680e2d473661ff709093351b556294afbe8a063fabf",
+    "comp-action-376-flat-up.png": "9517f0bd5ba507eec684f04630f88526bf6951806aa9162fccd98dfca4ce63a2",
+    "comp-action-376-flat-over.png": "7e7e1a185d67c40ccb799a279eca4c1651eb6f1f52556672b6857b045f859338",
+    "comp-hold-107-376-20.webp": "b9259aa99e099edbcecb7be22d1a95b59b8377f6f2121d58747850e467b0d939",
+    "comp-hold-55-376-24.webp": "48fdbc2b508230001457e7a0ff3f3766183d18b3058354f1c106d34dc135ab5f",
+    "comp-hold-action-back-376.png": "7ea6b8817656395d30b2d99bd2d4b983fbc7b3171cebe394cdc0bea0367a27f6",
+    "comp-hold-action-front-376.webp": "b6eba24b5399d27a7de5e70cc0d90ff845f3aed2e78af10c14ece8240bb31e06",
+    "comp-hold-base-376.webp": "2867a4a6f2a58903f91cd9305aba02ad03b65bfb0542c3eb125e43e4c57d74df",
+    "comp-play-377-404.webp": "21611a80ab216398814a3107f0b93d444dca69bc80af294f12aa04298980bfc9",
+    "comp-stop-404.webp": "cd1eb0055cbd2a50d8b2524b11fc29bdd26e4c867cda9896bc0cb44c26a97c00",
+    "comp-hold-128-404.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "comp-play-405-429.webp": "a6b1f288b90514d337429db031439cdf99880285dbe5a193f28d7d18d4333743",
+    "comp-stop-429.webp": "4eeb7240a6479a4df95f1a3d445e06a168b01d066d30fbd2474474a50f01c688",
+    "comp-hold-135-429.webp": "df324015fa4d3d25ed797a36bb9b2158126e8307d6fd9cf3d03681926467fe2d",
+    "comp-play-430-445.webp": "5fb07054a36bc21408bf378e008042c0d9f26754b0f41b342f5cb46459b156bc",
+    "comp-stop-445.webp": "2fd0ec9482bf9d882b2add66e6cc6877234d216435081012750101c2541532a6",
+    "comp-hold-135-445.webp": "df324015fa4d3d25ed797a36bb9b2158126e8307d6fd9cf3d03681926467fe2d",
+    "comp-play-446-461.webp": "9dea0a6bb8f4fc09d9d9ca1fa413c2526df0fff5bde7453a4202fddf117dcf91",
+    "comp-stop-461.webp": "6f7c54ac28b853a45b6b5dac6c982c29d88cc4f49a8bde246e56875f24c5f9be",
+    "comp-hold-135-461.webp": "df324015fa4d3d25ed797a36bb9b2158126e8307d6fd9cf3d03681926467fe2d",
+    "comp-play-462-484.webp": "ad92bf7a6d2b2041b836f3a0401f9ff58af35bef18dad048db185403c8ebd03e",
+    "comp-stop-484.webp": "af77a463caf402b410a14b13163d1abad92abcb7ed577e2da7450292268b4e99",
+    "comp-play-485-508.webp": "ea72176bcab7aafdf4fd1485bda8308dde845134ad10b20aacd135ae62dfb6bc",
+    "comp-stop-508.webp": "200458de0003c7431f5dd47699ac15280fa33e09ce9c5fca514ccb3d016eeaad",
+    "comp-play-509-524.webp": "69c650e916efc410d5d150f085acff5fb26f18b45bcdfb9e51b17e6924d9c259",
+    "comp-play-525-548.webp": "a53d4a2361a3e718fc178ebb69a8053ec16f9facf2d7a302c1c2f3e1f0c8bb11",
+    "comp-stop-548.webp": "2897619f57ac7f3ba0664994b39ac9b6f0d43cef507bafa87f5b7c92c9c5c0e2",
+    "comp-hold-94-548.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "comp-hold-91-548.webp": "916ebae6eb2dccbb9030d499bbaec09d1b30d4fb8af3987ceca8df42fbc3b4ea",
+    "comp-play-549-603.webp": "cff2c9484cb3cc8b24935c4657cbaee492a3e3683ef2d51c971b654182260863",
+    "comp-stop-603.webp": "07648a9bbcab1798e7329f3eb3d2aa7502c6b450a17e08e6b3c8e6d3945ac770",
+    "comp-action-603-up.png": "d8420263db9a05935d249ea3d8992e0ebebd1275c65b38463feff5e0a877c753",
+    "comp-action-603-over.png": "2aa3d311d4b542964f92f680e2d473661ff709093351b556294afbe8a063fabf",
+    "comp-action-603-flat-up.png": "8d5cd9a75266162cd916d9605312c03fdbf780398cab38a087481128275f8429",
+    "comp-action-603-flat-over.png": "f3e8b0505da5641c3badb62b47aab788d9b1d12b95e50231d27224daf400b287",
+    "comp-hold-107-603-20.webp": "b9259aa99e099edbcecb7be22d1a95b59b8377f6f2121d58747850e467b0d939",
+    "comp-hold-55-603-24.webp": "48fdbc2b508230001457e7a0ff3f3766183d18b3058354f1c106d34dc135ab5f",
+    "comp-hold-action-back-603.png": "7ea6b8817656395d30b2d99bd2d4b983fbc7b3171cebe394cdc0bea0367a27f6",
+    "comp-hold-action-front-603.webp": "843b8acb11cb8eb23da234cf8d6f43912dde3c968c579140e06f932a6f0d817b",
+    "comp-hold-base-603.webp": "2c5a6cf3da3c8cca2b229ba4024db7d91e1073a22cbc62f5a07636a269bc90df",
+    "comp-play-604-636.webp": "622771ecbb437ac83f2a0c3d25ad2bf0671e492a46065a2c888aca9b00027fc1",
+    "comp-stop-636.webp": "de66a4cbcdc03fdee33f82780c10c5c84eaa3a06c850f60a103ccbf50761ccd2",
+    "comp-hold-161-636.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "comp-play-637-652.webp": "e43d61617315b127d2c2fafed6f34f5dc496163e812825fc2b7a8411f3396e08",
+    "comp-stop-652.webp": "bfb95f684dd1c0fc7f455c70ccbf2b223bfc3e9917ebbffff1a0339008bd6ded",
+    "comp-hold-161-652.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "comp-play-653-668.webp": "544cd8eefbda478d493032fbb85765004618b6ac1f09b16cb200d6a56c9a474c",
+    "comp-stop-668.webp": "feab4416600c7c5e0451d4d2ba57675b5847504e2c8d556147ba01da46141a24",
+    "comp-hold-161-668.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097"
+  }
+}

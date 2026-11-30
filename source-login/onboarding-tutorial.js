@@ -298,10 +298,11 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     return segment.control?.targetFrame ? segmentAt(segment.control.targetFrame) : index + 1;
   }
 
-  function advanceTo(nextIndex) {
+  function advanceTo(nextIndex, event) {
     const segment = segments[nextIndex];
     if (signal.aborted || ending || !segment) return;
-    const refocus = Boolean(document.activeElement?.closest('#onboarding-tutorial button'));
+    const refocus = Boolean(document.activeElement?.closest('#onboarding-tutorial button'))
+      && !(segment.refocusOnPointer === false && event?.detail > 0);
     advance.hidden = true;
     outer.disabled ||= !isOnStage(segment.outerHit ?? outerAt(segment.startFrame).hit);
     showChoices(null, 0);
@@ -395,9 +396,9 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     atFrame(startFrame, stopFrame, () => waitAt(segment, result, refocus));
   }
 
-  advance.addEventListener('click', () => {
+  advance.addEventListener('click', event => {
     if (signal.aborted || advance.hidden || view.dataset.state !== 'waiting') return;
-    advanceTo(continueIndex(segments[index]));
+    advanceTo(continueIndex(segments[index]), event);
   });
   outer.addEventListener('click', () => {
     if (signal.aborted || outer.hidden || outer.disabled) return;
@@ -443,8 +444,9 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
           button.addEventListener('mousedown', event => event.preventDefault());
         } else {
           button.type = 'button';
-          button.addEventListener('click', () => {
-            if (!button.hidden && !button.disabled && state.target !== null) advanceTo(segmentAt(state.target));
+          button.addEventListener('click', event => {
+            if (button.hidden || button.disabled || state.target === null) return;
+            advanceTo(segmentAt(state.target), event);
           });
         }
         choiceHolder.append(button, art);
