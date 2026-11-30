@@ -1,0 +1,1476 @@
+{
+  "source": "public/image/tutorial/tut_bonus_ch.swf",
+  "sourceSha256": "87f83bf522a3d03b5bd6ec035838961760b28d2a3eb8b5378368e1d22e42959e",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "frameCount": 539,
+  "labels": {
+    "bonus": 1
+  },
+  "startLabel": "bonus",
+  "nextButton": {
+    "label": "返回",
+    "shape": "diamond",
+    "hit": [
+      770.1,
+      9.15,
+      80.4,
+      80.4
+    ],
+    "depth": 66,
+    "clipPath": "path(evenodd, \"M 40.199219 0 C 39.265885 0 38.366667 0.43411458 37.5 1.3007812 L 1.25 37.449219 C 0.45 38.315885 0.033333333 39.232552 0 40.199219 C 0 41.132552 0.41666667 42.016276 1.25 42.849609 L 29.199219 70.837891 L 29.199219 76.150391 L 34.503906 76.150391 L 37.449219 79.099609 C 38.315885 79.966276 39.232552 80.400391 40.199219 80.400391 C 41.165885 80.400391 42.082552 79.983724 42.949219 79.150391 L 45.941406 76.150391 L 51.150391 76.150391 L 51.150391 70.925781 L 79.099609 42.900391 C 79.966276 42.033724 80.400391 41.132552 80.400391 40.199219 C 80.400391 39.199219 79.966276 38.267057 79.099609 37.400391 L 42.949219 1.25 C 42.115885 0.41666667 41.199219 0 40.199219 0 z M 40.212891 1.2128906 C 40.837891 1.2045573 41.466276 1.4996094 42.099609 2.0996094 L 78.199219 38.300781 C 79.465885 39.567448 79.483333 40.817448 78.25 42.050781 L 51.150391 69.224609 L 51.150391 67.25 L 77.050781 41.349609 C 77.817448 40.582943 77.817448 39.817448 77.050781 39.050781 L 41.349609 3.25 L 39.050781 3.3496094 L 3.3007812 39.099609 C 2.6007812 39.799609 2.6007812 40.499219 3.3007812 41.199219 L 29.199219 67.134766 L 29.199219 69.0625 L 2.0996094 42 C 0.89960938 40.8 0.89960938 39.567448 2.0996094 38.300781 L 38.349609 2.1503906 C 38.966276 1.533724 39.587891 1.221224 40.212891 1.2128906 z M 36.298828 76.150391 L 38.203125 76.150391 L 39.050781 77 L 41.300781 77.099609 L 42.25 76.150391 L 44.244141 76.150391 L 42.099609 78.300781 C 40.832943 79.467448 39.567448 79.417057 38.300781 78.150391 L 36.298828 76.150391 z\")",
+    "up": {
+      "file": "entrance-exit-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "bonus-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "bonus-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "pulse": {
+      "still": {
+        "file": "bonus-exit-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "bonus-exit-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    }
+  },
+  "outerPositions": [
+    {
+      "frame": 535,
+      "hit": [
+        663.8,
+        7.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.19921875
+    },
+    {
+      "frame": 536,
+      "hit": [
+        663.8,
+        7.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.46484375
+    },
+    {
+      "frame": 537,
+      "hit": [
+        663.8,
+        7.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.734375
+    },
+    {
+      "frame": 538,
+      "hit": [
+        663.8,
+        7.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 1.0
+    }
+  ],
+  "cue": {
+    "x": 704,
+    "y": 592,
+    "width": 32,
+    "height": 44,
+    "strip": {
+      "file": "bonus-continue-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 16,
+      "motion": {
+        "file": "bonus-play-1-16.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-16.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      }
+    },
+    {
+      "startFrame": 17,
+      "stopFrame": 34,
+      "motion": {
+        "file": "bonus-play-17-34.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-34.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-34.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-74-34.webp",
+          "width": 11,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 10
+          },
+          "x": 152,
+          "y": 41,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 35,
+      "stopFrame": 54,
+      "motion": {
+        "file": "bonus-play-35-54.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-54.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-54.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-74-54.webp",
+          "width": 11,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 6
+          },
+          "x": 152,
+          "y": 41,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 55,
+      "stopFrame": 73,
+      "motion": {
+        "file": "bonus-play-55-73.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-73.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-73.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-74-73.webp",
+          "width": 11,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 1
+          },
+          "x": 152,
+          "y": 41,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 74,
+      "stopFrame": 88,
+      "motion": {
+        "file": "bonus-play-74-88.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-88.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-88.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-80-88.webp",
+          "width": 11,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 8
+          },
+          "x": 292,
+          "y": 304,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 89,
+      "stopFrame": 115,
+      "motion": {
+        "file": "bonus-play-89-115.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-115.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-115.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-82-115.webp",
+          "width": 12,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 17
+          },
+          "x": 400,
+          "y": 128,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 116,
+      "stopFrame": 132,
+      "motion": {
+        "file": "bonus-play-116-132.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-132.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-132.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-85-132.webp",
+          "width": 11,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 15
+          },
+          "x": 478,
+          "y": 440,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 133,
+      "stopFrame": 145,
+      "motion": {
+        "file": "bonus-play-133-145.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-145.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-145.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-85-145.webp",
+          "width": 11,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 4
+          },
+          "x": 478,
+          "y": 440,
+          "depth": 49
+        },
+        {
+          "file": "bonus-hold-89-145.webp",
+          "width": 27,
+          "height": 47,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 509,
+          "y": 500,
+          "depth": 53
+        },
+        {
+          "file": "bonus-hold-82-145.webp",
+          "width": 12,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 7
+          },
+          "x": 265,
+          "y": 128,
+          "depth": 55
+        }
+      ]
+    },
+    {
+      "startFrame": 146,
+      "stopFrame": 155,
+      "motion": {
+        "file": "bonus-play-146-155.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-155.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-155.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-96-155.webp",
+          "width": 33,
+          "height": 58,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 300,
+          "y": 144,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 156,
+      "stopFrame": 174,
+      "motion": {
+        "file": "bonus-play-156-174.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-174.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-174.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-109-174.webp",
+          "width": 11,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 15
+          },
+          "x": 499,
+          "y": 18,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 175,
+      "stopFrame": 186,
+      "motion": {
+        "file": "bonus-play-175-186.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-186.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      }
+    },
+    {
+      "startFrame": 187,
+      "stopFrame": 199,
+      "motion": {
+        "file": "bonus-play-187-199.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-199.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-199.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-96-199.webp",
+          "width": 33,
+          "height": 58,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 4
+          },
+          "x": 368,
+          "y": 211,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 200,
+      "stopFrame": 246,
+      "motion": {
+        "file": "bonus-play-200-246.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-246.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      }
+    },
+    {
+      "startFrame": 247,
+      "stopFrame": 261,
+      "motion": {
+        "file": "bonus-play-247-261.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-261.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-261.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-96-261.webp",
+          "width": 33,
+          "height": 58,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 300,
+          "y": 144,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 262,
+      "stopFrame": 278,
+      "motion": {
+        "file": "bonus-play-262-278.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-278.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      }
+    },
+    {
+      "startFrame": 279,
+      "stopFrame": 293,
+      "motion": {
+        "file": "bonus-play-279-293.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-293.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-293.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-96-293.webp",
+          "width": 33,
+          "height": 58,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 368,
+          "y": 67,
+          "depth": 49
+        }
+      ]
+    },
+    {
+      "startFrame": 294,
+      "stopFrame": 327,
+      "motion": {
+        "file": "bonus-play-294-327.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-327.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      }
+    },
+    {
+      "startFrame": 328,
+      "stopFrame": 344,
+      "motion": {
+        "file": "bonus-play-328-344.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-344.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-344.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-82-344.webp",
+          "width": 12,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 16
+          },
+          "x": 400,
+          "y": 128,
+          "depth": 40
+        }
+      ]
+    },
+    {
+      "startFrame": 345,
+      "stopFrame": 361,
+      "motion": {
+        "file": "bonus-play-345-361.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-361.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-361.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-82-361.webp",
+          "width": 12,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 9
+          },
+          "x": 265,
+          "y": 128,
+          "depth": 40
+        }
+      ]
+    },
+    {
+      "startFrame": 362,
+      "stopFrame": 390,
+      "motion": {
+        "file": "bonus-play-362-390.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        612.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 62,
+      "still": {
+        "file": "bonus-stop-390.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      }
+    },
+    {
+      "startFrame": 391,
+      "stopFrame": 452,
+      "motion": {
+        "file": "bonus-play-391-452.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        32.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 47,
+      "still": {
+        "file": "bonus-stop-452.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-452.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-153-452.webp",
+          "width": 11,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 13
+          },
+          "x": 39,
+          "y": 335,
+          "depth": 32
+        }
+      ]
+    },
+    {
+      "startFrame": 453,
+      "stopFrame": 463,
+      "motion": {
+        "file": "bonus-play-453-463.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        32.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 47,
+      "still": {
+        "file": "bonus-stop-463.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-463.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-82-463.webp",
+          "width": 12,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 5
+          },
+          "x": 400,
+          "y": 128,
+          "depth": 40
+        }
+      ]
+    },
+    {
+      "startFrame": 464,
+      "stopFrame": 522,
+      "motion": {
+        "file": "bonus-play-464-522.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 72,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        32.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 47,
+      "still": {
+        "file": "bonus-stop-522.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "holdLayers": [
+        {
+          "file": "bonus-hold-base-522.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "bonus-hold-172-522.webp",
+          "width": 11,
+          "height": 11,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 5
+          },
+          "x": 9,
+          "y": 575,
+          "depth": 29
+        }
+      ]
+    },
+    {
+      "startFrame": 523,
+      "stopFrame": 539,
+      "motion": {
+        "file": "bonus-play-523-539.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "decorative-ok",
+          "fromFrame": 539,
+          "stoppedOnly": true,
+          "depth": 12
+        }
+      ],
+      "still": {
+        "file": "bonus-stop-539.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      }
+    }
+  ],
+  "files": {
+    "entrance-exit-up.png": "448c3dd516f94a9f5a55952bf5001df7d2c96f522a85b04e57051bef664aae62",
+    "bonus-exit-over.png": "6f2f7dd77069886170e961e9ffade725e0017166b84fe69a126fa34f167e67d9",
+    "bonus-exit-pulse.png": "3751dc753d7208f6c7ade2a298fbee1dcfdf389bf2a60f139ce1868fb33deab1",
+    "bonus-exit-pulse.webp": "8f3ec1fc9ef8d13c99d3ab9427e7cd87d6cf069cb4a32e2bbd4f0f4cdf493326",
+    "bonus-continue-cue.png": "95ce4dbefb4c84ec9c03867b66c2dee8c8c247492ac37f6c28f5e7c63b6b223b",
+    "bonus-play-1-16.webp": "14ef5cb2c2ac7fac890e2a8f33ae33b56ab4c6eecf1337c18392a33b197c099f",
+    "bonus-stop-16.webp": "bd47736aab02d842993cb1d26eb9f2980540e1bb4bd6467eb7294b54db682234",
+    "bonus-play-17-34.webp": "b295119166223edd97357d71275b427e857c996f0ea908a7fcce53b5f4d26b0b",
+    "bonus-stop-34.webp": "d1b1ec4a0e325d9c6b9824a912a0951fc93de817703be024e32dfdb3274b34a0",
+    "bonus-hold-74-34.webp": "e16940a1f0b6f53d14660f0e9c16e1106f9022a9678aa7853c19c416fde3977b",
+    "bonus-hold-base-34.webp": "12f5a8f5b2113b41e0e11d7ef8b969c5415584c92045fc405550309a66e942f1",
+    "bonus-play-35-54.webp": "153721147665487e653be828027ac19df2bb50ece47c112a0d3a6e38a9f0921f",
+    "bonus-stop-54.webp": "cdb3dde6fdfd46ed16fd679d3424f34ad0b0622940cb23bd190ded51e11f7d78",
+    "bonus-hold-74-54.webp": "e16940a1f0b6f53d14660f0e9c16e1106f9022a9678aa7853c19c416fde3977b",
+    "bonus-hold-base-54.webp": "de4543dbe90c1d551dda34afcb6d9bfaadbe4e774a2f561bf458a191d659087d",
+    "bonus-play-55-73.webp": "141ab632d502734a9d11416e8b778b662b9f3ab35a292bb14b8352f47df840b1",
+    "bonus-stop-73.webp": "e1356d5eb173a867a0b569dc84218b8c739f1987997218ff37cc3fdf8629d196",
+    "bonus-hold-74-73.webp": "e16940a1f0b6f53d14660f0e9c16e1106f9022a9678aa7853c19c416fde3977b",
+    "bonus-hold-base-73.webp": "780905b3d09329df2a4f53c4159e8e8b9f6ecddddaefc5c7843c159bb7362c33",
+    "bonus-play-74-88.webp": "ba11f8857e70a7264361deede4c9725b095184ba0834beca5355eb4b2e18f504",
+    "bonus-stop-88.webp": "a30fc2bc1a34e3b0ae25ec60c5168dc8194ff63ca415a0f588b09870424987de",
+    "bonus-hold-80-88.webp": "e16940a1f0b6f53d14660f0e9c16e1106f9022a9678aa7853c19c416fde3977b",
+    "bonus-hold-base-88.webp": "a258d7db4e7620296284d3c479146fa7abbe0aed1d7d6a3a28c4380315fe175a",
+    "bonus-play-89-115.webp": "2937dca0e05e74f1eb5ef4479bce524fcb6a10a291ee8a4da21bf191f6c1ab60",
+    "bonus-stop-115.webp": "7c0a8e30f61e89b950a2aa9d279caf30f53e98601cf6f4c13844c78b8fbfa940",
+    "bonus-hold-82-115.webp": "fd650e2dd092f44bd7e8b0d16565c7ff0fa47fe11e715f9cf6de464ecb7549cf",
+    "bonus-hold-base-115.webp": "7a9867f4fb636ccdf26b70c2dc009ab138a8b02fe43f61a669954fdfaa8c66a4",
+    "bonus-play-116-132.webp": "7f4d10dd22f4472c237bce1051813efa65a06bc8172584eb713ea26f8076505c",
+    "bonus-stop-132.webp": "4ba7c713ae8655c348b23a600ee04b460ed0323759cef38e8724e51f18bf1fc2",
+    "bonus-hold-85-132.webp": "e16940a1f0b6f53d14660f0e9c16e1106f9022a9678aa7853c19c416fde3977b",
+    "bonus-hold-base-132.webp": "8c2ff18d03d83597b3924d939f45de581c191fd7c21edf85411cc10ba27d031f",
+    "bonus-play-133-145.webp": "90b13ef24a82e15653b92c1e7b8820a975ebe4155291ccaa723cb85d5ebae4dd",
+    "bonus-stop-145.webp": "96e8dd305bcfb534a468972399a8c62e5e3aac2dbbdd7ac457c35b1d9ce49b0e",
+    "bonus-hold-85-145.webp": "e16940a1f0b6f53d14660f0e9c16e1106f9022a9678aa7853c19c416fde3977b",
+    "bonus-hold-89-145.webp": "1e1b2b34151acd224f1e536f1f4f38621dac1ffca7d77a0a61a84f1db4eaf8c9",
+    "bonus-hold-82-145.webp": "fd650e2dd092f44bd7e8b0d16565c7ff0fa47fe11e715f9cf6de464ecb7549cf",
+    "bonus-hold-base-145.webp": "acd59c7a99d893781ee42900cfc63b8da46281a35747da02579b6a0e65a83f47",
+    "bonus-play-146-155.webp": "212aeae4ccf43d421fde3200a0c79b2dcfb2c35b00ac505759e04f735f558259",
+    "bonus-stop-155.webp": "bffc5edd26c762f3ef15372a88fa29c05e44733d2e451d445c34422f892bcbd3",
+    "bonus-hold-96-155.webp": "fc60ae59e4c3231a88f712026dc66224d2657b1cc713b433ca74059597097668",
+    "bonus-hold-base-155.webp": "222535086467b7a2b8b58ba675fc0610297bf33d4dd2fdc08fe5e20ca9d1a415",
+    "bonus-play-156-174.webp": "467c83603d32ecfb5184d9b1240eedccbacd8780b011639ba0956d8dd87a0e51",
+    "bonus-stop-174.webp": "ca00d3743df06a86399077903a6a72c1c674322ced89f5cd5c6131e6281896ae",
+    "bonus-hold-109-174.webp": "e16940a1f0b6f53d14660f0e9c16e1106f9022a9678aa7853c19c416fde3977b",
+    "bonus-hold-base-174.webp": "6f3c1ac0048f1b1387a1dc654f38dc6618b1ea75d96b1f41e3ba7518abd4ddf3",
+    "bonus-play-175-186.webp": "955e3ba2dc49d44aa623a28df746e55860376c995ab122aeeab1a7299a4e643b",
+    "bonus-stop-186.webp": "b29c4ca2c4cec721ef7691a6e665e1484f5388ca530ae860f997d9340295f53f",
+    "bonus-play-187-199.webp": "564a0233eedd36c6e2a2fd070edbd985b2af98beee8104ae3fec7216d7229ebf",
+    "bonus-stop-199.webp": "d876be2ca3376ec6592fe5441f38b84009870beed3a62d641bdcc76a0c052cc1",
+    "bonus-hold-96-199.webp": "8319146e6e75b5032328319c7ae19343c1252e26488c201edb06ab940ca78f5e",
+    "bonus-hold-base-199.webp": "35a86ae1a5c4e744af8e76176ce8e7b3175c4f7cd8cce23d0a6af1299b6d79fe",
+    "bonus-play-200-246.webp": "41235362a7e34ec9df2a66cac3113a117bc7d7da522724ea46a5ba9450a391aa",
+    "bonus-stop-246.webp": "b7e146425508f46175d00746bf0d9f1a4fd4471900fbb00d1cff8ef351012f2b",
+    "bonus-play-247-261.webp": "9fc4dd2aef4655e01b4a67746c6d1eeb10f0b367f42c580eb41c0e1b9aa0e331",
+    "bonus-stop-261.webp": "00e7b623e98cba6e101905af3370ef7fb55dd9ab3dcd014377e96232d414b2df",
+    "bonus-hold-96-261.webp": "fc60ae59e4c3231a88f712026dc66224d2657b1cc713b433ca74059597097668",
+    "bonus-hold-base-261.webp": "c987d401d50eb84ed511ef0e4462681aa5226281c298435d7c3d64b7333a4eec",
+    "bonus-play-262-278.webp": "da9df88425c112fe11d69ff752bced35719c58684c5fbfd4068700328755bd84",
+    "bonus-stop-278.webp": "8a6add0c9fd53ae3a1886b24ec63c23080d4243aabfbeba9d3ad5f4a6cdb46e9",
+    "bonus-play-279-293.webp": "8443aa0ffda31bb67635e18c4748c66ab6fbd7b14a8cc6c7898cfc1e6ae99475",
+    "bonus-stop-293.webp": "f4ec40513d124bb5fe039d5da2e02312d36e6d3519b3ffa20a06423e00df8c3d",
+    "bonus-hold-96-293.webp": "26387ea81d04dd22e1067ff672f472e7a275ae4322d06047362c02519b20a8fc",
+    "bonus-hold-base-293.webp": "919fd8686307a519f26d025f201a5c4b4a775b4f87ad618f007980dfa12794c4",
+    "bonus-play-294-327.webp": "9ac2c3f94eb5a33199c8ad4d594024644096a1e496e24a07eda4106b17168edb",
+    "bonus-stop-327.webp": "983567d093b2a5671e8bc9197ae5cdbe2ed3a844ddc64c29ec6a29ae4324cdb1",
+    "bonus-play-328-344.webp": "985054d387bb4b52c6563893483de1e20a420bcb33c987816db2593c6b40612d",
+    "bonus-stop-344.webp": "0ab346bfe96e2766b8885988d018b4cfe3359087c7d4b9498e95ec004ef6dfb0",
+    "bonus-hold-82-344.webp": "fd650e2dd092f44bd7e8b0d16565c7ff0fa47fe11e715f9cf6de464ecb7549cf",
+    "bonus-hold-base-344.webp": "6e822639d7e4a72ad2de2de7c286c0710210f9cebc3e55305148a58bcef82ee4",
+    "bonus-play-345-361.webp": "dcb5f94ea32b28efada7904738ce3f00b96a67ca8853093a313c86eb9f0d6de5",
+    "bonus-stop-361.webp": "1075084839e84965e8cd44dc807970e2470ce87d9daad1ad3991685043cde6e2",
+    "bonus-hold-82-361.webp": "fd650e2dd092f44bd7e8b0d16565c7ff0fa47fe11e715f9cf6de464ecb7549cf",
+    "bonus-hold-base-361.webp": "1270411d4aef7b93549bbd45bf1b9ec15e4f1ab6f67f4097d7e10f142db4d041",
+    "bonus-play-362-390.webp": "8ebede1de992fdd4e1c56740727806a08974ddb23e31bd1ca0c48ddee9146619",
+    "bonus-stop-390.webp": "5e44f290bd4238c55c5172c84ac47a8fa66fa937d53a595e36d86fa797d1734b",
+    "bonus-play-391-452.webp": "ae113670c5140759cd0e6f4e04290c3104d5b4b8bb96499d9b9504dedc808d1e",
+    "bonus-stop-452.webp": "25efc9d3ea6c7e2ce9377553ae3b366ae39abd4740c64d82ecdb96f68905bb47",
+    "bonus-hold-153-452.webp": "e16940a1f0b6f53d14660f0e9c16e1106f9022a9678aa7853c19c416fde3977b",
+    "bonus-hold-base-452.webp": "edc7f5dd9932365da990cfb2e3dcb34df9a7c70dd6f8f99345e1d65f37d6dec7",
+    "bonus-play-453-463.webp": "82ce60bb0691fdd935c9e92f900c33c581285fbedab9a62e741e7b24ea90696c",
+    "bonus-stop-463.webp": "2ee03ff0dd1b387daed07db3e4f5982d9072ab6f6863426d4d7c6c377ffc4846",
+    "bonus-hold-82-463.webp": "fd650e2dd092f44bd7e8b0d16565c7ff0fa47fe11e715f9cf6de464ecb7549cf",
+    "bonus-hold-base-463.webp": "6fe4bd119f1ac75feb7d710d57a28e097cd2c078148ae533ff91a8ae592c48da",
+    "bonus-play-464-522.webp": "af57ee539e061c4342ae4e4d92d583d44a5666bbc6126c7a9d299b17862a41e8",
+    "bonus-stop-522.webp": "36775657f7481436da2c38b5064305c13a9ccd29179ccbc722f31118b1b6a68c",
+    "bonus-hold-172-522.webp": "e16940a1f0b6f53d14660f0e9c16e1106f9022a9678aa7853c19c416fde3977b",
+    "bonus-hold-base-522.webp": "520af4d7bcad1dc4c575c6321cad5c52c8b8f35819c3c18e35ab8d3cf7546a10",
+    "bonus-play-523-539.webp": "ecd7b13aa9dc8d45942fccf233172093f215f018c26682a7f0c925d190fa7f78",
+    "bonus-stop-539.webp": "6a88afa196a745f5e2de352f3c37834e815bf00dbbb635fc4b6be223175310c1"
+  },
+  "buttons": {
+    "decorative-ok": {
+      "hit": [
+        583.05,
+        599.05,
+        159.95,
+        31.95
+      ],
+      "depth": 12,
+      "hoverOnly": true
+    }
+  }
+}

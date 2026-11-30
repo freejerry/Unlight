@@ -260,6 +260,8 @@
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
+.onboarding-tutorial-button[data-hover-only] { cursor: pointer; }
+
 :is(#onboarding, #lobby-tutorial) #onboarding-tutorial .onboarding-tutorial-button:disabled {
   opacity: 1;
   pointer-events: none;

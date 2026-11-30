@@ -111,7 +111,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   }
 
   async function prepareButton(button, art, definition) {
-    button.setAttribute('aria-label', definition.label);
+    if (!definition.hoverOnly) button.setAttribute('aria-label', definition.label);
     button.dataset.shape = definition.shape ?? 'rect';
     if (definition.clipPath) button.style.clipPath = definition.clipPath;
     place(button, definition.hit);
@@ -218,9 +218,10 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const covered = coveringDepth !== undefined && depth < coveringDepth;
       const enabled = !ending && visible && isOnStage(hit) && !covered && choice.enabled !== false
         && (choice.enabledFromFrame ?? 0) <= frame && frame <= (choice.enabledToFrame ?? stop);
-      state.target = enabled ? choice.targetFrame : null;
+      state.target = enabled && !definition.hoverOnly ? choice.targetFrame : null;
       button.hidden = !visible;
-      button.disabled = !enabled;
+      if (definition.hoverOnly) button.style.pointerEvents = enabled ? '' : 'none';
+      else button.disabled = !enabled;
       art.hidden = !visible;
       if (!visible) continue;
       place(button, hit);
@@ -291,7 +292,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       advance.hidden = ending;
     }
     if (refocus && !ending) {
-      const firstChoice = [...choices.values()].find(({ button }) => !button.hidden && !button.disabled)?.button;
+      const firstChoice = [...choices.values()].find(({ target }) => Number.isInteger(target))?.button;
       (canAdvance ? advance : firstChoice ?? (outer.disabled ? heading : outer)).focus({ preventScroll: true });
     }
     if (holdLayers) void holdLayers.then(images => {
@@ -308,8 +309,9 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     if (signal.aborted || ending) return;
     if (!result) return onUnavailable();
     const segment = segments[index];
-    const queued = new Set((segment.choices ?? []).filter(choice => prefetchChoices || choice.preload)
-      .map(choice => segmentAt(choice.targetFrame)));
+    const queued = new Set((segment.choices ?? [])
+      .filter(({ targetFrame, preload }) => Number.isInteger(targetFrame) && (prefetchChoices || preload))
+      .map(({ targetFrame }) => segmentAt(targetFrame)));
     if (segment.control?.type === 'continue') queued.add(continueIndex(segment));
     prepared = new Map([...queued].filter(next => segments[next]).map(next => [next, prepare(segments[next])]));
     status.hidden = true;
@@ -366,21 +368,27 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       outer.style.zIndex = nextButton.depth ?? '';
       outerArt.style.zIndex = nextButton.depth ?? '';
       const branchArtwork = Object.entries(buttons).map(([name, definition]) => {
-        const button = document.createElement('button');
+        const button = document.createElement(definition.hoverOnly ? 'span' : 'button');
         button.id = `onboarding-tutorial-${name}`;
         button.className = 'onboarding-tutorial-button';
-        button.type = 'button';
         button.hidden = true;
         const art = document.createElement('div');
         art.className = 'onboarding-tutorial-button-art';
         art.setAttribute('aria-hidden', 'true');
         art.hidden = true;
-        choiceHolder.append(button, art);
         const state = { button, art, definition, target: null };
+        if (definition.hoverOnly) {
+          button.dataset.hoverOnly = '';
+          button.setAttribute('aria-hidden', 'true');
+          button.addEventListener('mousedown', event => event.preventDefault());
+        } else {
+          button.type = 'button';
+          button.addEventListener('click', () => {
+            if (!button.hidden && !button.disabled && state.target !== null) advanceTo(segmentAt(state.target));
+          });
+        }
+        choiceHolder.append(button, art);
         choices.set(name, state);
-        button.addEventListener('click', () => {
-          if (!button.hidden && !button.disabled && state.target !== null) advanceTo(segmentAt(state.target));
-        });
         return prepareButton(button, art, definition);
       });
       const [initial, cueImage] = await Promise.all([

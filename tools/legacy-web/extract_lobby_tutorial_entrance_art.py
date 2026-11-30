@@ -74,31 +74,32 @@ def source_records(source):
     return records, frame_ends
 
 
-def exit_button_records(records, variant, exit_id):
+def exit_button_records(records, variant, exit_id, pieces):
+    pulse, base, title, label = pieces
     for kind, data in records:
         if kind == 34 and unpack_from('<H', data)[0] == exit_id:
-            pieces = (EXIT_PULSE_RECORD, EXIT_BASE_RECORD, *EXIT_FOREGROUND_RECORDS)
             if data[3:5] != b'\0\0' or any(data.count(piece) != 1 for piece in pieces):
                 raise ValueError('Unexpected original Entrance exit layers')
-            data = data.replace(EXIT_PULSE_RECORD, b'', 1)
+            data = data.replace(pulse, b'', 1)
             if variant == 'base':
-                title, label = EXIT_FOREGROUND_RECORDS
                 data = data.replace(title, b'\x0e' + title[1:], 1).replace(label, b'', 1)
             elif variant == 'foreground':
-                data = data.replace(EXIT_BASE_RECORD, b'', 1)
+                data = data.replace(base, b'', 1)
         yield kind, data
 
 
 def controls(source, records, java, scratch, publish, animate, *,
-             exit_id=EXIT_ID, cue_id=CUE_ID, frame_count=STOPS[-1]):
+             exit_id=EXIT_ID, cue_id=CUE_ID, pulse_id=EXIT_PULSE_ID, frame_count=STOPS[-1],
+             pieces=(EXIT_PULSE_RECORD, EXIT_BASE_RECORD, *EXIT_FOREGROUND_RECORDS)):
     sprites = scratch / 'sprites'
-    run([*java, '-selectid', f'{cue_id},{EXIT_PULSE_ID}', '-select',
-         f'{cue_id}:1-{CUE_FRAMES},{EXIT_PULSE_ID}:1-{EXIT_PULSE_FRAMES}', '-format', 'sprite:png',
+    run([*java, '-selectid', f'{cue_id},{pulse_id}', '-select',
+         f'{cue_id}:1-{CUE_FRAMES},{pulse_id}:1-{EXIT_PULSE_FRAMES}', '-format', 'sprite:png',
          '-export', 'sprite', sprites, source], check=True, stdout=DEVNULL)
     states = {}
     for variant in ('plain', 'base', 'foreground'):
         movie = scratch / f'exit-{variant}.swf'
-        movie.write_bytes(export_swf(source, VIEWPORT, list(exit_button_records(records, variant, exit_id)), frame_count))
+        movie.write_bytes(export_swf(source, VIEWPORT, list(exit_button_records(records, variant, exit_id, pieces)),
+                                     frame_count))
         destination = scratch / variant
         run([*java, '-selectid', str(exit_id), '-format', 'button:png', '-export', 'button',
              destination, movie], check=True, stdout=DEVNULL)
@@ -120,7 +121,7 @@ def controls(source, records, java, scratch, publish, animate, *,
     exit_button['down'] = (exit_button['over'] if states['down'].tobytes() == states['over'].tobytes()
                            else publish('entrance-exit-down.png', states['down']))
     pulse = [Image.alpha_composite(image, states['foreground'])
-             for image in get_sprite(sprites, EXIT_PULSE_ID, EXIT_PULSE_FRAMES)]
+             for image in get_sprite(sprites, pulse_id, EXIT_PULSE_FRAMES)]
     exit_button['pulse'] = dict(still=publish('entrance-exit-pulse.png', pulse[19]),
                                 motion=animate('entrance-exit-pulse.webp', pulse, loop=0))
     strip = Image.new('RGBA', (32, 44 * CUE_FRAMES))
