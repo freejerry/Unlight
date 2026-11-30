@@ -1,0 +1,7090 @@
+{
+  "source": "public/image/tutorial/tut_startbtl_ch.swf",
+  "sourceSha256": "bb36a377e9b17c6553a208ed720e7c2df8ad189e694bd1f0572adea0c6e71549",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "frameCount": 1903,
+  "labels": {
+    "btl": 1,
+    "root": 97,
+    "drwact": 106,
+    "drw_evt": 309,
+    "mov": 313,
+    "atk": 903,
+    "wait_atk": 1136,
+    "def": 1506
+  },
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 24,
+      "still": {
+        "file": "chapter-3-stop-24.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1-24.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        521.55,
+        224.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 27,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-177a1ee7a91c283d.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 19
+        },
+        {
+          "file": "chapter-3-layer-14-e39565e986.webp",
+          "width": 61,
+          "height": 70,
+          "sheet": {
+            "columns": 2,
+            "frames": 2,
+            "phase": 1
+          },
+          "x": 359,
+          "y": 308,
+          "depth": 20
+        },
+        {
+          "file": "chapter-3-layer-static-cf88eb3c68a43d39.webp",
+          "x": 143,
+          "y": 199,
+          "width": 426,
+          "height": 106,
+          "depth": 26
+        }
+      ]
+    },
+    {
+      "startFrame": 25,
+      "stopFrame": 29,
+      "still": {
+        "file": "chapter-3-stop-29.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-25-29.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        521.55,
+        224.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 27,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-177a1ee7a91c283d.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 19
+        },
+        {
+          "file": "chapter-3-layer-14-e39565e986.webp",
+          "width": 61,
+          "height": 70,
+          "sheet": {
+            "columns": 2,
+            "frames": 2,
+            "phase": 0
+          },
+          "x": 359,
+          "y": 308,
+          "depth": 20
+        },
+        {
+          "file": "chapter-3-layer-static-07c808d3831aa665.webp",
+          "x": 143,
+          "y": 199,
+          "width": 426,
+          "height": 106,
+          "depth": 26
+        }
+      ]
+    },
+    {
+      "startFrame": 30,
+      "stopFrame": 34,
+      "still": {
+        "file": "chapter-3-stop-34.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-30-34.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        521.55,
+        224.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 27,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-177a1ee7a91c283d.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 19
+        },
+        {
+          "file": "chapter-3-layer-14-e39565e986.webp",
+          "width": 61,
+          "height": 70,
+          "sheet": {
+            "columns": 2,
+            "frames": 2,
+            "phase": 1
+          },
+          "x": 359,
+          "y": 308,
+          "depth": 20
+        },
+        {
+          "file": "chapter-3-layer-static-7825824374f6a242.webp",
+          "x": 143,
+          "y": 199,
+          "width": 426,
+          "height": 106,
+          "depth": 26
+        }
+      ]
+    },
+    {
+      "startFrame": 35,
+      "stopFrame": 59,
+      "still": {
+        "file": "chapter-3-stop-59.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-35-59.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-da0a473af01bc3cf.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 19
+        },
+        {
+          "file": "chapter-3-layer-14-8b1533c0b1.webp",
+          "width": 61,
+          "height": 70,
+          "sheet": {
+            "columns": 2,
+            "frames": 2,
+            "phase": 0
+          },
+          "x": 34,
+          "y": 160,
+          "depth": 20
+        },
+        {
+          "file": "chapter-3-layer-static-bf50d4245c99273f.webp",
+          "x": 0,
+          "y": 184,
+          "width": 760,
+          "height": 472,
+          "depth": 110
+        }
+      ]
+    },
+    {
+      "startFrame": 60,
+      "stopFrame": 66,
+      "still": {
+        "file": "chapter-3-stop-66.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-60-66.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-da0a473af01bc3cf.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 19
+        },
+        {
+          "file": "chapter-3-layer-14-4050273d71.webp",
+          "width": 60,
+          "height": 70,
+          "sheet": {
+            "columns": 2,
+            "frames": 2,
+            "phase": 1
+          },
+          "x": 665,
+          "y": 160,
+          "depth": 20
+        },
+        {
+          "file": "chapter-3-layer-static-0550c3c13e10e817.webp",
+          "x": 0,
+          "y": 184,
+          "width": 760,
+          "height": 472,
+          "depth": 110
+        }
+      ]
+    },
+    {
+      "startFrame": 67,
+      "stopFrame": 72,
+      "still": {
+        "file": "chapter-3-stop-72.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-67-72.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-da0a473af01bc3cf.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 19
+        },
+        {
+          "file": "chapter-3-layer-14-fb73ca3da2.webp",
+          "width": 61,
+          "height": 70,
+          "sheet": {
+            "columns": 2,
+            "frames": 2,
+            "phase": 1
+          },
+          "x": 665,
+          "y": 370,
+          "depth": 20
+        },
+        {
+          "file": "chapter-3-layer-static-da589d7c6545e250.webp",
+          "x": 0,
+          "y": 184,
+          "width": 760,
+          "height": 472,
+          "depth": 110
+        }
+      ]
+    },
+    {
+      "startFrame": 73,
+      "stopFrame": 78,
+      "still": {
+        "file": "chapter-3-stop-78.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-73-78.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-da0a473af01bc3cf.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 19
+        },
+        {
+          "file": "chapter-3-layer-14-d84e2bf7ea.webp",
+          "width": 61,
+          "height": 70,
+          "sheet": {
+            "columns": 2,
+            "frames": 2,
+            "phase": 1
+          },
+          "x": 34,
+          "y": 372,
+          "depth": 20
+        },
+        {
+          "file": "chapter-3-layer-static-db58a623539a53d5.webp",
+          "x": 0,
+          "y": 184,
+          "width": 760,
+          "height": 472,
+          "depth": 110
+        }
+      ]
+    },
+    {
+      "startFrame": 79,
+      "stopFrame": 84,
+      "still": {
+        "file": "chapter-3-stop-84.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-79-84.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-da0a473af01bc3cf.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 19
+        },
+        {
+          "file": "chapter-3-layer-14-ae8e9a182a.webp",
+          "width": 61,
+          "height": 70,
+          "sheet": {
+            "columns": 2,
+            "frames": 2,
+            "phase": 1
+          },
+          "x": 33,
+          "y": 166,
+          "depth": 20
+        },
+        {
+          "file": "chapter-3-layer-static-91dda4bb7c860ede.webp",
+          "x": 0,
+          "y": 184,
+          "width": 760,
+          "height": 472,
+          "depth": 110
+        }
+      ]
+    },
+    {
+      "startFrame": 85,
+      "stopFrame": 90,
+      "still": {
+        "file": "chapter-3-stop-90.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-85-90.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 111
+    },
+    {
+      "startFrame": 91,
+      "stopFrame": 96,
+      "still": {
+        "file": "chapter-3-stop-96.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-91-96.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 111
+    },
+    {
+      "startFrame": 97,
+      "stopFrame": 105,
+      "still": {
+        "file": "chapter-3-stop-105.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-97-105.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "draw",
+          "targetFrame": 106,
+          "fromFrame": 98,
+          "enabledFromFrame": 105
+        },
+        {
+          "button": "movement",
+          "targetFrame": 313,
+          "fromFrame": 98,
+          "enabledFromFrame": 105
+        },
+        {
+          "button": "defense",
+          "targetFrame": 1506,
+          "fromFrame": 98,
+          "enabledFromFrame": 105
+        },
+        {
+          "button": "attack",
+          "targetFrame": 903,
+          "fromFrame": 98,
+          "enabledFromFrame": 105
+        }
+      ]
+    },
+    {
+      "startFrame": 106,
+      "stopFrame": 192,
+      "still": {
+        "file": "chapter-3-stop-192.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-106-192.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 106,
+          "toFrame": 141,
+          "opacity": 1,
+          "hit": [
+            793.5,
+            634.6,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 142,
+          "toFrame": 142,
+          "opacity": 0.25,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 143,
+          "toFrame": 143,
+          "opacity": 0.4375,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 144,
+          "toFrame": 144,
+          "opacity": 0.625,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 145,
+          "toFrame": 145,
+          "opacity": 0.8125,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 146,
+          "toFrame": 192,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-3261b3b6cdfbc137.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 110
+        },
+        {
+          "file": "chapter-3-layer-137-c040217d91.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 19
+          },
+          "x": 457,
+          "y": 435,
+          "depth": 116
+        }
+      ]
+    },
+    {
+      "startFrame": 193,
+      "stopFrame": 214,
+      "still": {
+        "file": "chapter-3-stop-214.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-193-214.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 193,
+          "toFrame": 214,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-84a4dc2b72a0fa4a.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 77
+        },
+        {
+          "file": "chapter-3-layer-144-62025b3dcb.webp",
+          "width": 536,
+          "height": 198,
+          "sheet": {
+            "columns": 3,
+            "frames": 37,
+            "phase": 21
+          },
+          "x": 112,
+          "y": 360,
+          "depth": 78
+        },
+        {
+          "file": "chapter-3-layer-static-ba7add48b7d917c7.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 110
+        },
+        {
+          "file": "chapter-3-layer-137-8c7b2bb819.webp",
+          "width": 60,
+          "height": 80,
+          "sheet": {
+            "columns": 34,
+            "frames": 36,
+            "phase": 5
+          },
+          "x": 624,
+          "y": 363,
+          "depth": 116
+        }
+      ]
+    },
+    {
+      "startFrame": 215,
+      "stopFrame": 239,
+      "still": {
+        "file": "chapter-3-stop-239.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-215-239.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 215,
+          "toFrame": 239,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 112,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-5d12c5a5ebf906aa.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 92
+        },
+        {
+          "file": "chapter-3-layer-159-4d0ff94b31.webp",
+          "width": 100,
+          "height": 100,
+          "sheet": {
+            "columns": 20,
+            "frames": 85,
+            "phase": 11
+          },
+          "x": 210,
+          "y": 182,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-static-4e91769376f1297d.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 111
+        },
+        {
+          "file": "chapter-3-layer-137-e3ae4587d7.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 30
+          },
+          "x": 170,
+          "y": 179,
+          "depth": 116
+        }
+      ]
+    },
+    {
+      "startFrame": 240,
+      "stopFrame": 255,
+      "still": {
+        "file": "chapter-3-stop-255.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-240-255.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 240,
+          "toFrame": 255,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 112,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-5d12c5a5ebf906aa.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 92
+        },
+        {
+          "file": "chapter-3-layer-159-4d0ff94b31.webp",
+          "width": 100,
+          "height": 100,
+          "sheet": {
+            "columns": 20,
+            "frames": 85,
+            "phase": 27
+          },
+          "x": 210,
+          "y": 182,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-static-e623d2da7b6cae7d.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 111
+        },
+        {
+          "file": "chapter-3-layer-137-e3ae4587d7.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 10
+          },
+          "x": 170,
+          "y": 179,
+          "depth": 116
+        }
+      ]
+    },
+    {
+      "startFrame": 256,
+      "stopFrame": 272,
+      "still": {
+        "file": "chapter-3-stop-272.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-256-272.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 256,
+          "toFrame": 272,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 112,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-5d12c5a5ebf906aa.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 92
+        },
+        {
+          "file": "chapter-3-layer-159-4d0ff94b31.webp",
+          "width": 100,
+          "height": 100,
+          "sheet": {
+            "columns": 20,
+            "frames": 85,
+            "phase": 44
+          },
+          "x": 210,
+          "y": 182,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-static-13bdfecb5ed38cf9.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 111
+        },
+        {
+          "file": "chapter-3-layer-137-e3ae4587d7.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 27
+          },
+          "x": 170,
+          "y": 179,
+          "depth": 116
+        }
+      ]
+    },
+    {
+      "startFrame": 273,
+      "stopFrame": 289,
+      "still": {
+        "file": "chapter-3-stop-289.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-273-289.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 273,
+          "toFrame": 289,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 112,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-5d12c5a5ebf906aa.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 92
+        },
+        {
+          "file": "chapter-3-layer-159-4d0ff94b31.webp",
+          "width": 100,
+          "height": 100,
+          "sheet": {
+            "columns": 20,
+            "frames": 85,
+            "phase": 61
+          },
+          "x": 210,
+          "y": 182,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-static-cf0bfcd1214af1f4.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 111
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 8
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 116
+        }
+      ]
+    },
+    {
+      "startFrame": 290,
+      "stopFrame": 308,
+      "still": {
+        "file": "chapter-3-stop-308.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-290-308.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 290,
+          "toFrame": 306,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 307,
+          "toFrame": 308,
+          "opacity": 1,
+          "hit": [
+            793.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162,
+        "targetFrame": 97,
+        "label": "返回戰鬥教學"
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 112,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-b62f6a59a1f63764.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 111
+        },
+        {
+          "file": "chapter-3-layer-137-203bb13580.webp",
+          "width": 60,
+          "height": 80,
+          "sheet": {
+            "columns": 34,
+            "frames": 36,
+            "phase": 27
+          },
+          "x": 500,
+          "y": 19,
+          "depth": 116
+        }
+      ]
+    },
+    {
+      "startFrame": 313,
+      "stopFrame": 354,
+      "still": {
+        "file": "chapter-3-stop-354.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-313-354.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 313,
+          "toFrame": 354,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-a19cef2d0dae875b.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 2
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 355,
+      "stopFrame": 378,
+      "still": {
+        "file": "chapter-3-stop-378.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-355-378.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 355,
+          "toFrame": 378,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-e819ac1d9bd38e30.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 26
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 379,
+      "stopFrame": 400,
+      "still": {
+        "file": "chapter-3-stop-400.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-379-400.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 379,
+          "toFrame": 400,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-4be4f44fe6a6a6db.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 12
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 401,
+      "stopFrame": 420,
+      "still": {
+        "file": "chapter-3-stop-420.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-401-420.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 401,
+          "toFrame": 420,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-8dfa942e666aa6a2.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 32
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 421,
+      "stopFrame": 445,
+      "still": {
+        "file": "chapter-3-stop-445.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-421-445.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 421,
+          "toFrame": 445,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-639d40926c4a97b8.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 21
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 446,
+      "stopFrame": 475,
+      "still": {
+        "file": "chapter-3-stop-475.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-446-475.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 446,
+          "toFrame": 475,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-818d76a8e6171744.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-6437f3b29b.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 15
+          },
+          "x": 545,
+          "y": 331,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 476,
+      "stopFrame": 500,
+      "still": {
+        "file": "chapter-3-stop-500.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-476-500.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 476,
+          "toFrame": 500,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-5d322243af267c57.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 4
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 501,
+      "stopFrame": 511,
+      "still": {
+        "file": "chapter-3-stop-511.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-501-511.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 501,
+          "toFrame": 511,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-df7510f4b6f8cd2c.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 15
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 512,
+      "stopFrame": 538,
+      "still": {
+        "file": "chapter-3-stop-538.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-512-538.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 512,
+          "toFrame": 538,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-538",
+          "fromFrame": 538,
+          "targetFrame": 539,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-9895c434fd027a01.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-225-b089d3e072.webp",
+          "width": 62,
+          "height": 104,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 8
+          },
+          "x": 169,
+          "y": 453,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-17b2732a61048292.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-a305803b24.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 6
+          },
+          "x": 177,
+          "y": 387,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 539,
+      "stopFrame": 564,
+      "still": {
+        "file": "chapter-3-stop-564.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-539-564.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 539,
+          "toFrame": 564,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-564",
+          "fromFrame": 564,
+          "targetFrame": 565,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-ef7085f864fa799c.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-234-4dc9ae2e8e.webp",
+          "width": 44,
+          "height": 50,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 358,
+          "y": 365,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-26f95591c3972303.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-0b73837235.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 32
+          },
+          "x": 306,
+          "y": 299,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 565,
+      "stopFrame": 592,
+      "still": {
+        "file": "chapter-3-stop-592.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-565-592.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 565,
+          "toFrame": 592,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-592",
+          "fromFrame": 592,
+          "targetFrame": 593,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-2c4b12cac82e0c78.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-243-78bc03e3a6.webp",
+          "width": 56,
+          "height": 74,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 408,
+          "y": 245,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-c54f08a478cd8171.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-9baba37c76.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 24
+          },
+          "x": 362,
+          "y": 179,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 593,
+      "stopFrame": 622,
+      "still": {
+        "file": "chapter-3-stop-622.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-593-622.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 593,
+          "toFrame": 622,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-622",
+          "fromFrame": 622,
+          "targetFrame": 623,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-2c4b12cac82e0c78.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-225-b089d3e072.webp",
+          "width": 62,
+          "height": 104,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 169,
+          "y": 453,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-d648348d205ccb40.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-d8e63683fc.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 18
+          },
+          "x": 169,
+          "y": 379,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 623,
+      "stopFrame": 637,
+      "still": {
+        "file": "chapter-3-stop-637.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-623-637.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 623,
+          "toFrame": 637,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-ee0e58e654589cc4.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-9a29978fb0.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 33
+          },
+          "x": 170,
+          "y": 379,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 638,
+      "stopFrame": 655,
+      "still": {
+        "file": "chapter-3-stop-655.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-638-655.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 638,
+          "toFrame": 655,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-117346916c139875.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-db196db737.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 15
+          },
+          "x": 482,
+          "y": 555,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 656,
+      "stopFrame": 665,
+      "still": {
+        "file": "chapter-3-stop-665.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-656-665.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 656,
+          "toFrame": 665,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-88c3390925501574.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-db196db737.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 25
+          },
+          "x": 482,
+          "y": 555,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 666,
+      "stopFrame": 700,
+      "still": {
+        "file": "chapter-3-stop-700.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-666-700.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 666,
+          "toFrame": 700,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-335ca0a5dbf8c765.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-5a1273c7ce.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 24
+          },
+          "x": 401,
+          "y": 104,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 701,
+      "stopFrame": 717,
+      "still": {
+        "file": "chapter-3-stop-717.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-701-717.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 701,
+          "toFrame": 717,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-717",
+          "fromFrame": 717,
+          "targetFrame": 718,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-action-717-26.webp",
+          "x": 528,
+          "y": 565,
+          "width": 62,
+          "height": 62,
+          "depth": 26
+        },
+        {
+          "file": "chapter-3-layer-action-717-93.webp",
+          "x": 528,
+          "y": 565,
+          "width": 62,
+          "height": 62,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-static-8594b95f051e5687.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-243-46fc3ffa8c.webp",
+          "width": 56,
+          "height": 74,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 532,
+          "y": 557,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-5f7c063d1b92c3d5.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-404ab740c0.webp",
+          "width": 60,
+          "height": 80,
+          "sheet": {
+            "columns": 34,
+            "frames": 36,
+            "phase": 5
+          },
+          "x": 578,
+          "y": 531,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 718,
+      "stopFrame": 768,
+      "still": {
+        "file": "chapter-3-stop-768.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-718-768.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 718,
+          "toFrame": 768,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        472.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-52d0a8190bb161fb.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-e90f00b8b1.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 20
+          },
+          "x": 577,
+          "y": 531,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 769,
+      "stopFrame": 789,
+      "still": {
+        "file": "chapter-3-stop-789.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-769-789.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 769,
+          "toFrame": 789,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        472.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-cf89c552b6a45112.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-c9f581f6f1.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 5
+          },
+          "x": 401,
+          "y": 99,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 790,
+      "stopFrame": 809,
+      "still": {
+        "file": "chapter-3-stop-809.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-790-809.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 790,
+          "toFrame": 809,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        472.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-a02d7b95a959013d.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-3fa363c55c.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 25
+          },
+          "x": 193,
+          "y": 187,
+          "depth": 121
+        },
+        {
+          "file": "chapter-3-layer-137-f6527a12e3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 18
+          },
+          "x": 506,
+          "y": 187,
+          "depth": 123
+        }
+      ]
+    },
+    {
+      "startFrame": 810,
+      "stopFrame": 844,
+      "still": {
+        "file": "chapter-3-stop-844.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-810-844.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 810,
+          "toFrame": 844,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        472.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-873c0a58f7a8f58a.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-f2df1774d6.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 24
+          },
+          "x": 625,
+          "y": 371,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 845,
+      "stopFrame": 861,
+      "still": {
+        "file": "chapter-3-stop-861.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-845-861.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 845,
+          "toFrame": 861,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        472.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-2b4ced13880af6dd.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-f2df1774d6.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 5
+          },
+          "x": 625,
+          "y": 371,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 862,
+      "stopFrame": 879,
+      "still": {
+        "file": "chapter-3-stop-879.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-862-879.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 862,
+          "toFrame": 879,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        472.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-3a59a8cdfb0dd067.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-279-daec935eb9.webp",
+          "width": 56,
+          "height": 68,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 17
+          },
+          "x": 352,
+          "y": 248,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-2ad2f699ec27a012.webp",
+          "x": 0,
+          "y": 440,
+          "width": 760,
+          "height": 240,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-f2df1774d6.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 23
+          },
+          "x": 625,
+          "y": 371,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 880,
+      "stopFrame": 898,
+      "still": {
+        "file": "chapter-3-stop-898.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-880-898.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 880,
+          "toFrame": 896,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 897,
+          "toFrame": 898,
+          "opacity": 1,
+          "hit": [
+            793.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162,
+        "targetFrame": 97,
+        "label": "返回戰鬥教學"
+      },
+      "cuePosition": [
+        704.0,
+        472.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 113,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-980414b18c266a8a.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 112
+        },
+        {
+          "file": "chapter-3-layer-137-f2df1774d6.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 6
+          },
+          "x": 625,
+          "y": 371,
+          "depth": 121
+        }
+      ]
+    },
+    {
+      "startFrame": 903,
+      "stopFrame": 920,
+      "still": {
+        "file": "chapter-3-stop-920.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-903-920.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 903,
+          "toFrame": 920,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 115,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-e6ac27a950b7759e.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-status-920.webp",
+          "width": 96,
+          "height": 64,
+          "sheet": {
+            "columns": 21,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 324,
+          "y": 256,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 14
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 921,
+      "stopFrame": 944,
+      "still": {
+        "file": "chapter-3-stop-944.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-921-944.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 921,
+          "toFrame": 944,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-944",
+          "fromFrame": 944,
+          "targetFrame": 945,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-4da8c227ab9a0fde.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-status-944.webp",
+          "width": 96,
+          "height": 64,
+          "sheet": {
+            "columns": 21,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 324,
+          "y": 256,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-225-b089d3e072.webp",
+          "width": 62,
+          "height": 104,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 7
+          },
+          "x": 169,
+          "y": 453,
+          "depth": 96
+        },
+        {
+          "file": "chapter-3-layer-static-25f18897a559bf27.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-137-e799bcd20d.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 2
+          },
+          "x": 193,
+          "y": 379,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 945,
+      "stopFrame": 967,
+      "still": {
+        "file": "chapter-3-stop-967.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-945-967.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 945,
+          "toFrame": 967,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 115,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-35edc3c50b129f5d.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-status-967.webp",
+          "width": 96,
+          "height": 64,
+          "sheet": {
+            "columns": 21,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 324,
+          "y": 256,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-337-444f4fa3f9.webp",
+          "width": 62,
+          "height": 84,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 13
+          },
+          "x": 166,
+          "y": 240,
+          "depth": 96
+        },
+        {
+          "file": "chapter-3-layer-static-bfeec485b3156481.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-137-091daa6358.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 25
+          },
+          "x": 217,
+          "y": 203,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 968,
+      "stopFrame": 987,
+      "still": {
+        "file": "chapter-3-stop-987.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-968-987.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 968,
+          "toFrame": 987,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 115,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-35edc3c50b129f5d.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-status-987.webp",
+          "width": 96,
+          "height": 64,
+          "sheet": {
+            "columns": 21,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 324,
+          "y": 256,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-341-c044b0953f.webp",
+          "width": 53,
+          "height": 44,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 12
+          },
+          "x": 338,
+          "y": 339,
+          "depth": 96
+        },
+        {
+          "file": "chapter-3-layer-341-cd2dd466c1.webp",
+          "width": 52,
+          "height": 42,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 12
+          },
+          "x": 80,
+          "y": 638,
+          "depth": 100
+        },
+        {
+          "file": "chapter-3-layer-static-e056b352ca0aad8e.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-137-2b69a35487.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 9
+          },
+          "x": 89,
+          "y": 571,
+          "depth": 143
+        },
+        {
+          "file": "chapter-3-layer-137-ec819e7cc1.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 19
+          },
+          "x": 282,
+          "y": 307,
+          "depth": 145
+        }
+      ]
+    },
+    {
+      "startFrame": 988,
+      "stopFrame": 1050,
+      "still": {
+        "file": "chapter-3-stop-1050.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-988-1050.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 988,
+          "toFrame": 1050,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 115,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-35edc3c50b129f5d.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-status-1050.webp",
+          "width": 96,
+          "height": 64,
+          "sheet": {
+            "columns": 21,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 324,
+          "y": 256,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-337-444f4fa3f9.webp",
+          "width": 62,
+          "height": 84,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 13
+          },
+          "x": 166,
+          "y": 240,
+          "depth": 96
+        },
+        {
+          "file": "chapter-3-layer-static-3450c7e6afb70850.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-137-0011aa0561.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 0
+          },
+          "x": 225,
+          "y": 219,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 1051,
+      "stopFrame": 1073,
+      "still": {
+        "file": "chapter-3-stop-1073.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1051-1073.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1051,
+          "toFrame": 1073,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 115,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-03881806e19b2ba5.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-status-1073.webp",
+          "width": 96,
+          "height": 64,
+          "sheet": {
+            "columns": 21,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 324,
+          "y": 256,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 23
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 1074,
+      "stopFrame": 1103,
+      "still": {
+        "file": "chapter-3-stop-1103.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1074-1103.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1074,
+          "toFrame": 1103,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-1103",
+          "fromFrame": 1103,
+          "targetFrame": 1104,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-35edc3c50b129f5d.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-status-1103.webp",
+          "width": 96,
+          "height": 64,
+          "sheet": {
+            "columns": 21,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 324,
+          "y": 256,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-225-b089d3e072.webp",
+          "width": 62,
+          "height": 104,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 7
+          },
+          "x": 169,
+          "y": 453,
+          "depth": 96
+        },
+        {
+          "file": "chapter-3-layer-static-f31c5b61e4364581.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-137-b24189ebb3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 17
+          },
+          "x": 201,
+          "y": 379,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 1104,
+      "stopFrame": 1135,
+      "still": {
+        "file": "chapter-3-stop-1135.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1104-1135.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1104,
+          "toFrame": 1135,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-1135",
+          "fromFrame": 1135,
+          "targetFrame": 1136,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-action-1135-26.webp",
+          "x": 528,
+          "y": 565,
+          "width": 62,
+          "height": 62,
+          "depth": 26
+        },
+        {
+          "file": "chapter-3-layer-action-1135-95.webp",
+          "x": 528,
+          "y": 565,
+          "width": 62,
+          "height": 62,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-static-9e438ef84b20a882.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-status-1135.webp",
+          "width": 96,
+          "height": 64,
+          "sheet": {
+            "columns": 21,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 324,
+          "y": 256,
+          "depth": 95
+        },
+        {
+          "file": "chapter-3-layer-243-77a9ea4b15.webp",
+          "width": 56,
+          "height": 74,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 532,
+          "y": 558,
+          "depth": 96
+        },
+        {
+          "file": "chapter-3-layer-static-1e3bce618c2086ef.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 114
+        },
+        {
+          "file": "chapter-3-layer-137-a4bc8a6cb7.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 13
+          },
+          "x": 476,
+          "y": 531,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 1136,
+      "stopFrame": 1189,
+      "still": {
+        "file": "chapter-3-stop-1189.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1136-1189.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1136,
+          "toFrame": 1189,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-8853d4401dacaae5.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-status-1189.webp",
+          "width": 96,
+          "height": 64,
+          "sheet": {
+            "columns": 21,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 324,
+          "y": 256,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-f32056e94f.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 31
+          },
+          "x": 465,
+          "y": 459,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 1190,
+      "stopFrame": 1226,
+      "still": {
+        "file": "chapter-3-stop-1226.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1190-1226.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1190,
+          "toFrame": 1226,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 128,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-0eba43b68e6bdf3f.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 127
+        },
+        {
+          "file": "chapter-3-layer-137-f32056e94f.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 32
+          },
+          "x": 465,
+          "y": 459,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 1227,
+      "stopFrame": 1277,
+      "still": {
+        "file": "chapter-3-stop-1277.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1227-1277.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1227,
+          "toFrame": 1277,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 128,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-6a216f1a899a9a26.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 91
+        },
+        {
+          "file": "chapter-3-layer-391-4fd12a8a03.webp",
+          "width": 248,
+          "height": 240,
+          "sheet": {
+            "columns": 8,
+            "frames": 24,
+            "phase": 20
+          },
+          "x": 28,
+          "y": 191,
+          "depth": 92
+        },
+        {
+          "file": "chapter-3-layer-391-f036b5940e.webp",
+          "width": 249,
+          "height": 240,
+          "sheet": {
+            "columns": 8,
+            "frames": 24,
+            "phase": 21
+          },
+          "x": 485,
+          "y": 192,
+          "depth": 96
+        },
+        {
+          "file": "chapter-3-layer-static-686da285f44a48cc.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 127
+        },
+        {
+          "file": "chapter-3-layer-137-b6c1aaa2df.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 11
+          },
+          "x": 440,
+          "y": 219,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 1278,
+      "stopFrame": 1304,
+      "still": {
+        "file": "chapter-3-stop-1304.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1278-1304.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1278,
+          "toFrame": 1304,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 139,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-fc281ec82699b9fb.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 106
+        },
+        {
+          "file": "chapter-3-layer-337-53bed0c9dd.webp",
+          "width": 68,
+          "height": 92,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 0
+          },
+          "x": 661,
+          "y": 267,
+          "depth": 108
+        },
+        {
+          "file": "chapter-3-layer-337-d60d3cb439.webp",
+          "width": 66,
+          "height": 90,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 1
+          },
+          "x": 142,
+          "y": 361,
+          "depth": 112
+        },
+        {
+          "file": "chapter-3-layer-337-a5caad6ebe.webp",
+          "width": 64,
+          "height": 86,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 2
+          },
+          "x": 195,
+          "y": 314,
+          "depth": 116
+        },
+        {
+          "file": "chapter-3-layer-337-f1a522a848.webp",
+          "width": 62,
+          "height": 84,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 3
+          },
+          "x": 111,
+          "y": 184,
+          "depth": 120
+        },
+        {
+          "file": "chapter-3-layer-static-c53dd28a1fd090d1.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 601,
+          "depth": 138
+        },
+        {
+          "file": "chapter-3-layer-137-2ac0f4c99e.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 2
+          },
+          "x": 161,
+          "y": 163,
+          "depth": 143
+        },
+        {
+          "file": "chapter-3-layer-137-0067545cc7.webp",
+          "width": 60,
+          "height": 80,
+          "sheet": {
+            "columns": 34,
+            "frames": 36,
+            "phase": 19
+          },
+          "x": 247,
+          "y": 296,
+          "depth": 145
+        },
+        {
+          "file": "chapter-3-layer-137-c29e5d5192.webp",
+          "width": 60,
+          "height": 80,
+          "sheet": {
+            "columns": 34,
+            "frames": 36,
+            "phase": 19
+          },
+          "x": 95,
+          "y": 346,
+          "depth": 147
+        },
+        {
+          "file": "chapter-3-layer-137-8cde055b38.webp",
+          "width": 60,
+          "height": 80,
+          "sheet": {
+            "columns": 34,
+            "frames": 36,
+            "phase": 19
+          },
+          "x": 605,
+          "y": 252,
+          "depth": 149
+        }
+      ]
+    },
+    {
+      "startFrame": 1305,
+      "stopFrame": 1328,
+      "still": {
+        "file": "chapter-3-stop-1328.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1305-1328.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1305,
+          "toFrame": 1328,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 139,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-fc281ec82699b9fb.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 106
+        },
+        {
+          "file": "chapter-3-layer-337-ba4c2f2451.webp",
+          "width": 62,
+          "height": 84,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 0
+          },
+          "x": 664,
+          "y": 271,
+          "depth": 108
+        },
+        {
+          "file": "chapter-3-layer-337-bcf0d1c976.webp",
+          "width": 62,
+          "height": 84,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 1
+          },
+          "x": 144,
+          "y": 364,
+          "depth": 112
+        },
+        {
+          "file": "chapter-3-layer-337-3c6cb968a5.webp",
+          "width": 62,
+          "height": 84,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 2
+          },
+          "x": 196,
+          "y": 315,
+          "depth": 116
+        },
+        {
+          "file": "chapter-3-layer-337-f1a522a848.webp",
+          "width": 62,
+          "height": 84,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 3
+          },
+          "x": 111,
+          "y": 184,
+          "depth": 120
+        },
+        {
+          "file": "chapter-3-layer-static-81d7c90c88a203d7.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 601,
+          "depth": 138
+        },
+        {
+          "file": "chapter-3-layer-137-2ac0f4c99e.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 26
+          },
+          "x": 161,
+          "y": 163,
+          "depth": 143
+        },
+        {
+          "file": "chapter-3-layer-137-0067545cc7.webp",
+          "width": 60,
+          "height": 80,
+          "sheet": {
+            "columns": 34,
+            "frames": 36,
+            "phase": 7
+          },
+          "x": 247,
+          "y": 296,
+          "depth": 145
+        },
+        {
+          "file": "chapter-3-layer-137-c29e5d5192.webp",
+          "width": 60,
+          "height": 80,
+          "sheet": {
+            "columns": 34,
+            "frames": 36,
+            "phase": 7
+          },
+          "x": 95,
+          "y": 346,
+          "depth": 147
+        },
+        {
+          "file": "chapter-3-layer-137-8cde055b38.webp",
+          "width": 60,
+          "height": 80,
+          "sheet": {
+            "columns": 34,
+            "frames": 36,
+            "phase": 7
+          },
+          "x": 605,
+          "y": 252,
+          "depth": 149
+        }
+      ]
+    },
+    {
+      "startFrame": 1329,
+      "stopFrame": 1392,
+      "still": {
+        "file": "chapter-3-stop-1392.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1329-1392.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1329,
+          "toFrame": 1392,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 139,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-7f176f33836a3623.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 138
+        },
+        {
+          "file": "chapter-3-layer-137-e8937f3d10.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 18
+          },
+          "x": 378,
+          "y": 280,
+          "depth": 143
+        }
+      ]
+    },
+    {
+      "startFrame": 1393,
+      "stopFrame": 1458,
+      "still": {
+        "file": "chapter-3-stop-1458.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1393-1458.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1393,
+          "toFrame": 1458,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-a758ed7e1594edb8.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 110
+        },
+        {
+          "file": "chapter-3-layer-137-675d0ebf02.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 29
+          },
+          "x": 489,
+          "y": 363,
+          "depth": 115
+        }
+      ]
+    },
+    {
+      "startFrame": 1459,
+      "stopFrame": 1482,
+      "still": {
+        "file": "chapter-3-stop-1482.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1459-1482.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1459,
+          "toFrame": 1482,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-451524f8517bd235.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 110
+        },
+        {
+          "file": "chapter-3-layer-137-675d0ebf02.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 17
+          },
+          "x": 489,
+          "y": 363,
+          "depth": 115
+        }
+      ]
+    },
+    {
+      "startFrame": 1483,
+      "stopFrame": 1503,
+      "still": {
+        "file": "chapter-3-stop-1503.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1483-1503.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1483,
+          "toFrame": 1501,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1502,
+          "toFrame": 1503,
+          "opacity": 1,
+          "hit": [
+            793.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162,
+        "targetFrame": 97,
+        "label": "返回戰鬥教學"
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-21a47f8ae98f57c5.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 110
+        },
+        {
+          "file": "chapter-3-layer-137-71df920a12.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 2
+          },
+          "x": 506,
+          "y": 19,
+          "depth": 115
+        }
+      ]
+    },
+    {
+      "startFrame": 1506,
+      "stopFrame": 1527,
+      "still": {
+        "file": "chapter-3-stop-1527.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1506-1527.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1506,
+          "toFrame": 1527,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-46c48ec1bfb57cee.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 20
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1528,
+      "stopFrame": 1620,
+      "still": {
+        "file": "chapter-3-stop-1620.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1528-1620.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1528,
+          "toFrame": 1620,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-cd6e598522ef37c8.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-status-1620.webp",
+          "width": 558,
+          "height": 65,
+          "sheet": {
+            "columns": 3,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 255,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 5
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1621,
+      "stopFrame": 1646,
+      "still": {
+        "file": "chapter-3-stop-1646.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1621-1646.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1621,
+          "toFrame": 1646,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-1646",
+          "fromFrame": 1646,
+          "targetFrame": 1647,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-6969bf8bb9f68b8e.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-status-1646.webp",
+          "width": 558,
+          "height": 65,
+          "sheet": {
+            "columns": 3,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 255,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-234-76c8f6ecae.webp",
+          "width": 44,
+          "height": 50,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 178,
+          "y": 481,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-58512b2112c42225.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-940800b73b.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 31
+          },
+          "x": 201,
+          "y": 411,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1647,
+      "stopFrame": 1665,
+      "still": {
+        "file": "chapter-3-stop-1665.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1647-1665.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1647,
+          "toFrame": 1665,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-1665",
+          "fromFrame": 1665,
+          "targetFrame": 1666,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-9bdf988376492170.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-status-1665.webp",
+          "width": 558,
+          "height": 65,
+          "sheet": {
+            "columns": 3,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 255,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-225-1e6655e7e2.webp",
+          "width": 63,
+          "height": 105,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 168,
+          "y": 452,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-f7d9787cab249c25.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-b24189ebb3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 14
+          },
+          "x": 201,
+          "y": 379,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1666,
+      "stopFrame": 1682,
+      "still": {
+        "file": "chapter-3-stop-1682.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1666-1682.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1666,
+          "toFrame": 1682,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-c4c6e3943f7b58ab.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-status-1682.webp",
+          "width": 558,
+          "height": 65,
+          "sheet": {
+            "columns": 3,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 255,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-fec336fadc.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 31
+          },
+          "x": 82,
+          "y": 355,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1683,
+      "stopFrame": 1702,
+      "still": {
+        "file": "chapter-3-stop-1702.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1683-1702.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1683,
+          "toFrame": 1702,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-b36d84c9ddb44677.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-status-1702.webp",
+          "width": 558,
+          "height": 65,
+          "sheet": {
+            "columns": 3,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 255,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-fec336fadc.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 15
+          },
+          "x": 82,
+          "y": 355,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1703,
+      "stopFrame": 1759,
+      "still": {
+        "file": "chapter-3-stop-1759.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1703-1759.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1703,
+          "toFrame": 1759,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 114,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-8c6a66e16747191e.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-status-1759.webp",
+          "width": 558,
+          "height": 65,
+          "sheet": {
+            "columns": 3,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 255,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-337-444f4fa3f9.webp",
+          "width": 62,
+          "height": 84,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 19
+          },
+          "x": 166,
+          "y": 240,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-2c7f9443c1261f7e.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-2f36267b65.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 0
+          },
+          "x": 114,
+          "y": 219,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1760,
+      "stopFrame": 1783,
+      "still": {
+        "file": "chapter-3-stop-1783.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1760-1783.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1760,
+          "toFrame": 1783,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "action-1783",
+          "fromFrame": 1783,
+          "targetFrame": 1784,
+          "stoppedOnly": true
+        }
+      ],
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-action-1783-26.webp",
+          "x": 528,
+          "y": 565,
+          "width": 62,
+          "height": 62,
+          "depth": 26
+        },
+        {
+          "file": "chapter-3-layer-action-1783-93.webp",
+          "x": 528,
+          "y": 565,
+          "width": 62,
+          "height": 62,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-static-92d88258b52a7fde.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-status-1783.webp",
+          "width": 558,
+          "height": 65,
+          "sheet": {
+            "columns": 3,
+            "frames": 25,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 255,
+          "depth": 93
+        },
+        {
+          "file": "chapter-3-layer-243-46fc3ffa8c.webp",
+          "width": 56,
+          "height": 74,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 3
+          },
+          "x": 532,
+          "y": 557,
+          "depth": 94
+        },
+        {
+          "file": "chapter-3-layer-static-06790bc8dc148e4b.webp",
+          "x": 0,
+          "y": 56,
+          "width": 760,
+          "height": 624,
+          "depth": 113
+        },
+        {
+          "file": "chapter-3-layer-137-b3a2a41604.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 24
+          },
+          "x": 498,
+          "y": 531,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1784,
+      "stopFrame": 1865,
+      "still": {
+        "file": "chapter-3-stop-1865.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1784-1865.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1784,
+          "toFrame": 1865,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 111,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-61c3f32b5c387afd.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 110
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 34
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1866,
+      "stopFrame": 1889,
+      "still": {
+        "file": "chapter-3-stop-1889.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1866-1889.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1866,
+          "toFrame": 1889,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 112,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-8498db21749c7563.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 111
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 22
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 120
+        }
+      ]
+    },
+    {
+      "startFrame": 1890,
+      "stopFrame": 1903,
+      "still": {
+        "file": "chapter-3-stop-1903.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "motion": {
+        "file": "chapter-3-play-1890-1903.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1890,
+          "toFrame": 1901,
+          "opacity": 1,
+          "hit": [
+            709.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        },
+        {
+          "button": "return",
+          "targetFrame": 97,
+          "fromFrame": 1902,
+          "toFrame": 1903,
+          "opacity": 1,
+          "hit": [
+            793.5,
+            634.5,
+            36.9998,
+            42.9999
+          ]
+        }
+      ],
+      "control": {
+        "type": "continue",
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "depth": 162,
+        "targetFrame": 97,
+        "label": "返回戰鬥教學"
+      },
+      "cuePosition": [
+        704.0,
+        88.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 112,
+      "holdLayers": [
+        {
+          "file": "chapter-3-layer-static-18c62cdb32b51fe4.webp",
+          "x": 0,
+          "y": 0,
+          "width": 760,
+          "height": 680,
+          "depth": 111
+        },
+        {
+          "file": "chapter-3-layer-137-369c810fe3.webp",
+          "width": 61,
+          "height": 79,
+          "sheet": {
+            "columns": 33,
+            "frames": 36,
+            "phase": 0
+          },
+          "x": 649,
+          "y": 179,
+          "depth": 120
+        }
+      ]
+    }
+  ],
+  "nextButton": {
+    "up": {
+      "file": "chapter-3-next-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "chapter-3-next-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "chapter-3-next-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "hit": [
+      775.8,
+      535.8,
+      80.4,
+      80.4
+    ],
+    "label": "最後",
+    "shape": "diamond",
+    "depth": 156,
+    "pulse": {
+      "still": {
+        "file": "chapter-3-next-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "chapter-3-next-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    }
+  },
+  "buttons": {
+    "draw": {
+      "up": {
+        "file": "chapter-3-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "chapter-3-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "chapter-3-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "chapter-3-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "motion": {
+          "file": "chapter-3-menu-pulse.webp",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        }
+      },
+      "label": "抽牌",
+      "hit": [
+        136.05,
+        160,
+        161.95,
+        18.95
+      ],
+      "depth": 39,
+      "shape": "rect"
+    },
+    "movement": {
+      "up": {
+        "file": "chapter-3-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "chapter-3-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "chapter-3-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "chapter-3-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "motion": {
+          "file": "chapter-3-menu-pulse.webp",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        }
+      },
+      "label": "移動",
+      "hit": [
+        464.05,
+        160,
+        161.95,
+        18.95
+      ],
+      "depth": 42,
+      "shape": "rect"
+    },
+    "defense": {
+      "up": {
+        "file": "chapter-3-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "chapter-3-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "chapter-3-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "chapter-3-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "motion": {
+          "file": "chapter-3-menu-pulse.webp",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        }
+      },
+      "label": "防禦",
+      "hit": [
+        136,
+        517.05,
+        161.95,
+        18.95
+      ],
+      "depth": 45,
+      "shape": "rect"
+    },
+    "attack": {
+      "up": {
+        "file": "chapter-3-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "chapter-3-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "chapter-3-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "chapter-3-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "motion": {
+          "file": "chapter-3-menu-pulse.webp",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        }
+      },
+      "label": "攻擊",
+      "hit": [
+        464,
+        517.05,
+        161.95,
+        18.95
+      ],
+      "depth": 48,
+      "shape": "rect"
+    },
+    "return": {
+      "up": {
+        "file": "chapter-3-return-up.png",
+        "x": -21.5,
+        "y": -4.5,
+        "width": 72,
+        "height": 50
+      },
+      "over": {
+        "file": "chapter-3-return-over.png",
+        "x": -21.5,
+        "y": -4.5,
+        "width": 72,
+        "height": 50
+      },
+      "down": {
+        "file": "chapter-3-return-over.png",
+        "x": -21.5,
+        "y": -4.5,
+        "width": 72,
+        "height": 50
+      },
+      "label": "返回戰鬥教學",
+      "hit": [
+        709.5,
+        634.5,
+        36.9998,
+        42.9999
+      ],
+      "depth": 151,
+      "shape": "rect"
+    },
+    "action-538": {
+      "up": {
+        "file": "chapter-3-button-231-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "over": {
+        "file": "chapter-3-button-231-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "down": {
+        "file": "chapter-3-button-231-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "clipPath": "path(\"M 19 0 L 36.95 0 L 36.95 6 L 55.95 6 L 55.95 91.95 L 0 91.95 L 0 6 L 19 6 Z\")",
+      "label": "選擇移動卡",
+      "hit": [
+        171.9991,
+        461.9932,
+        55.9517,
+        92.0566
+      ],
+      "depth": 114,
+      "shape": "rect"
+    },
+    "action-564": {
+      "up": {
+        "file": "chapter-3-button-240-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 22,
+        "height": 60
+      },
+      "over": {
+        "file": "chapter-3-button-240-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 22,
+        "height": 60
+      },
+      "down": {
+        "file": "chapter-3-button-240-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 22,
+        "height": 60
+      },
+      "label": "切換移動方向",
+      "hit": [
+        369.05,
+        385.05,
+        21.95,
+        21.95
+      ],
+      "depth": 114,
+      "shape": "rect"
+    },
+    "action-592": {
+      "up": {
+        "file": "chapter-3-button-247-up.png",
+        "x": -27,
+        "y": -27,
+        "width": 101,
+        "height": 101
+      },
+      "over": {
+        "file": "chapter-3-button-247-over.png",
+        "x": -27,
+        "y": -27,
+        "width": 101,
+        "height": 101
+      },
+      "down": {
+        "file": "chapter-3-button-247-over.png",
+        "x": -27,
+        "y": -27,
+        "width": 101,
+        "height": 101
+      },
+      "label": "選擇移動",
+      "hit": [
+        412,
+        261,
+        48,
+        54
+      ],
+      "depth": 114,
+      "shape": "rect"
+    },
+    "action-622": {
+      "up": {
+        "file": "chapter-3-button-249-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "over": {
+        "file": "chapter-3-button-249-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "down": {
+        "file": "chapter-3-button-249-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "clipPath": "path(\"M 19 0 L 36.95 0 L 36.95 6 L 55.95 6 L 55.95 91.95 L 0 91.95 L 0 6 L 19 6 Z\")",
+      "label": "選擇移動卡",
+      "hit": [
+        171.9996,
+        461.9932,
+        55.9509,
+        92.0566
+      ],
+      "depth": 114,
+      "shape": "rect"
+    },
+    "action-717": {
+      "up": {
+        "file": "chapter-3-button-261-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "over": {
+        "file": "chapter-3-button-261-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "chapter-3-button-261-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "label": "確定",
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "depth": 27,
+      "shape": "rect",
+      "flattened": {
+        "up": {
+          "file": "chapter-3-action-717-up.png",
+          "x": 0,
+          "y": 0,
+          "width": 56,
+          "height": 56
+        },
+        "over": {
+          "file": "chapter-3-action-717-over.png",
+          "x": 0,
+          "y": 0,
+          "width": 56,
+          "height": 56
+        },
+        "down": {
+          "file": "chapter-3-action-717-down.png",
+          "x": 0,
+          "y": 0,
+          "width": 56,
+          "height": 56
+        }
+      }
+    },
+    "action-944": {
+      "up": {
+        "file": "chapter-3-button-333-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "over": {
+        "file": "chapter-3-button-333-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "down": {
+        "file": "chapter-3-button-333-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "clipPath": "path(\"M 19 0 L 36.95 0 L 36.95 6 L 55.95 6 L 55.95 91.95 L 0 91.95 L 0 6 L 19 6 Z\")",
+      "label": "選擇攻擊卡",
+      "hit": [
+        172,
+        462,
+        55.95,
+        91.95
+      ],
+      "depth": 115,
+      "shape": "rect"
+    },
+    "action-1103": {
+      "up": {
+        "file": "chapter-3-button-346-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "over": {
+        "file": "chapter-3-button-346-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "down": {
+        "file": "chapter-3-button-346-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "clipPath": "path(\"M 19 0 L 36.95 0 L 36.95 6 L 55.95 6 L 55.95 91.95 L 0 91.95 L 0 6 L 19 6 Z\")",
+      "label": "選擇攻擊卡",
+      "hit": [
+        172,
+        462,
+        55.95,
+        91.95
+      ],
+      "depth": 115,
+      "shape": "rect"
+    },
+    "action-1135": {
+      "up": {
+        "file": "chapter-3-button-261-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "over": {
+        "file": "chapter-3-button-261-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "chapter-3-button-261-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "label": "確定",
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "depth": 27,
+      "shape": "rect",
+      "flattened": {
+        "up": {
+          "file": "chapter-3-action-1135-up.png",
+          "x": 0,
+          "y": 0,
+          "width": 56,
+          "height": 56
+        },
+        "over": {
+          "file": "chapter-3-action-1135-over.png",
+          "x": 0,
+          "y": 0,
+          "width": 56,
+          "height": 56
+        },
+        "down": {
+          "file": "chapter-3-action-1135-down.png",
+          "x": 0,
+          "y": 0,
+          "width": 56,
+          "height": 56
+        }
+      }
+    },
+    "action-1646": {
+      "up": {
+        "file": "chapter-3-button-521-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 22,
+        "height": 22
+      },
+      "over": {
+        "file": "chapter-3-button-521-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 22,
+        "height": 22
+      },
+      "down": {
+        "file": "chapter-3-button-521-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 22,
+        "height": 22
+      },
+      "label": "切換卡牌方向",
+      "hit": [
+        189.05,
+        501.05,
+        21.95,
+        21.95
+      ],
+      "depth": 114,
+      "shape": "rect"
+    },
+    "action-1665": {
+      "up": {
+        "file": "chapter-3-button-523-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "over": {
+        "file": "chapter-3-button-523-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "down": {
+        "file": "chapter-3-button-523-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 92
+      },
+      "clipPath": "path(\"M 19 0 L 36.95 0 L 36.95 6 L 55.95 6 L 55.95 91.95 L 0 91.95 L 0 6 L 19 6 Z\")",
+      "label": "選擇防禦卡",
+      "hit": [
+        172,
+        462.05,
+        55.95,
+        91.9
+      ],
+      "depth": 114,
+      "shape": "rect"
+    },
+    "action-1783": {
+      "up": {
+        "file": "chapter-3-button-261-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "over": {
+        "file": "chapter-3-button-261-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "down": {
+        "file": "chapter-3-button-261-down.png",
+        "x": 0,
+        "y": 0,
+        "width": 56,
+        "height": 56
+      },
+      "label": "確定",
+      "hit": [
+        532,
+        569,
+        53.95,
+        53.95
+      ],
+      "depth": 27,
+      "shape": "rect",
+      "flattened": {
+        "up": {
+          "file": "chapter-3-action-1783-up.png",
+          "x": 0,
+          "y": 0,
+          "width": 56,
+          "height": 56
+        },
+        "over": {
+          "file": "chapter-3-action-1783-over.png",
+          "x": 0,
+          "y": 0,
+          "width": 56,
+          "height": 56
+        },
+        "down": {
+          "file": "chapter-3-action-1783-down.png",
+          "x": 0,
+          "y": 0,
+          "width": 56,
+          "height": 56
+        }
+      }
+    }
+  },
+  "outerPositions": [
+    {
+      "frame": 1,
+      "hit": [
+        775.8,
+        535.8,
+        80.4,
+        80.4
+      ]
+    },
+    {
+      "frame": 101,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.19921875
+    },
+    {
+      "frame": 102,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.3984375
+    },
+    {
+      "frame": 103,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.6015625
+    },
+    {
+      "frame": 104,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.80078125
+    },
+    {
+      "frame": 105,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 1.0
+    },
+    {
+      "frame": 106,
+      "hit": [
+        767.8,
+        687.8,
+        80.4,
+        80.4
+      ]
+    }
+  ],
+  "cue": {
+    "x": 704,
+    "y": 88,
+    "width": 32,
+    "height": 44,
+    "depth": 111,
+    "strip": {
+      "file": "chapter-3-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "ambience": [],
+  "files": {
+    "chapter-3-next-up.png": "448c3dd516f94a9f5a55952bf5001df7d2c96f522a85b04e57051bef664aae62",
+    "chapter-3-next-over.png": "4c5ea4e1e7bae7b87ed49754d59af78e183492469d2320492e8e82533370b683",
+    "chapter-3-next-pulse.png": "fd78610b20a2a1bac4dcde54507b30df1aa0b8dfb9780221c429fb24dfafd67a",
+    "chapter-3-next-pulse.webp": "8bedb8e5f491cd574e6b5bb6e4191f4a77636a2cad55c2088bb4244e82a1bb2a",
+    "chapter-3-menu-up.png": "84f1e527d0fc0731c6c4d3824a77ce02fe8efe8dac073e0511338d7d07554f3b",
+    "chapter-3-menu-over.png": "b994f2d94a0ac11d021660971675d3b480aa114c51e46572f3b20ee41291d0dd",
+    "chapter-3-menu-pulse.png": "9fa7d95df0104b3a8c58612e59a462fd5ae6ae3f5a4f8fd269e14021e7521461",
+    "chapter-3-menu-pulse.webp": "8af74d9cad2a501fe9d6c5c7d688d060b90e403752cd816bdcfe63a29bfbe78e",
+    "chapter-3-return-up.png": "ce94786aa2d381f9760659013f7e98b722c22a014826a21d8fd3ad0cbd96a7ae",
+    "chapter-3-return-over.png": "1ee50ed0309d5accefee755155a7034d2a88766a72f642059c4cfc24a82880f1",
+    "chapter-3-button-231-up.png": "e01041c05be61a5d6fbff88b1ae5c824cc3653dc6dd06ea9f326e13772784828",
+    "chapter-3-button-231-over.png": "22f6bf4eec834dc2b9465acd902ddb8a231dbb54b125b3f901bc1d3ef9f92edb",
+    "chapter-3-button-240-up.png": "b40135a4d6b213e3e5d619b43514aa10d94e714cd1354780833843ca86c5dd69",
+    "chapter-3-button-240-over.png": "9a757996d45cec1b3f58c137ea2cfd27517ef73389932489b466d73e4f097cdc",
+    "chapter-3-button-240-down.png": "fee844b236d56489494117eb0dae14e6a9c23e9a433909bcc39ef6c3aceb584a",
+    "chapter-3-button-247-up.png": "d92346b1a69283420a6de990edee5eda81a764043d8f321e3d0976aa31d62e03",
+    "chapter-3-button-247-over.png": "c2a8c8f2a12794201f1c8010873ffb0ef8c025804c60d76066e4c7bc0f6f25ae",
+    "chapter-3-button-249-up.png": "c7c86638cd63ffab93789a0142265ad243cab683fe6057c3f6eb3136b2e79dc8",
+    "chapter-3-button-249-over.png": "66e7f7262a4689660a1645db2b138433930368bd7b66bb680d53e31fa0c52ee2",
+    "chapter-3-button-261-up.png": "9cadce69a1ea630f85533beea5ee182bd4f85e912bff2ed82707d0c62f7179bc",
+    "chapter-3-button-261-over.png": "a7f6157e152f9396434e9b6921ff29b00ee760e3583991d48c51b6a032de6f35",
+    "chapter-3-button-261-down.png": "dfcff733e5dc347813ecd6649ca28a77ec4618933ffd6ea2604a3564372e7562",
+    "chapter-3-button-333-up.png": "c719a0937d8acdf77b9f09d6578743fb3ea3279ce730a92bf2461375adc8d8ab",
+    "chapter-3-button-333-over.png": "5f67307e70d60b873b8e97d2ba21c2b6d68d2e035f46c642f4d54695be2ff2be",
+    "chapter-3-button-346-up.png": "ea133c6a9081ce112f39d892f0a33446e121ac6bb51c92068378328bb54c67e7",
+    "chapter-3-button-346-over.png": "fdae2f86758c9df081e3f4b5fb3e95fb579934c8524a6554652d56f14964ed0b",
+    "chapter-3-button-521-up.png": "a8c66e1cbbfa16663f6bee02977b58bfa321aed2c52e21583bb62a5c10ed1d47",
+    "chapter-3-button-521-over.png": "0400bf8116cef5a2ce265f908e79ea27bc44e75aa600f2f7bdb24bba36a90e9c",
+    "chapter-3-button-521-down.png": "0fd03fd068f73b5ce827ebc3bc6a6e164dda908515bf9438b74542bb8b8d4d86",
+    "chapter-3-button-523-up.png": "48564a79254ac5d2d26377ef051c8ee96d923f2d92b6ab8818cc176272fe83c6",
+    "chapter-3-button-523-over.png": "e577e6b7442368ca58b6abb5232fe08bc1d27ceb4f2a681d3a2d97dc4e5faff9",
+    "chapter-3-cue.png": "7917d818d9b70384a883f1804b5b333f683b4cc62bf4cdc831dff9993887e752",
+    "chapter-3-stop-24.webp": "dfbf893c35e9c05a9420c335d4a722e97c9596839e6c9c487514df64c2e359f0",
+    "chapter-3-play-1-24.webp": "c651ec7c625045a696dc45aa83c24bfc72bdc4d239527081f672d62f7d3891e4",
+    "chapter-3-stop-29.webp": "95e468f2dceeaae5c7f7aec0e221bc9919a53dda3e95ee30db557c5e7cca4ab4",
+    "chapter-3-play-25-29.webp": "fee3042566aa7f180f5842bdd6244ec4306061f499d9d610af95a945e1d0b6f2",
+    "chapter-3-stop-34.webp": "15073254e99be15c20fe67d6564a2b6f6ee585e95b70ccaced6dfa800f57b718",
+    "chapter-3-play-30-34.webp": "d9fb53abae556aea226092a32b9f6e4fb6d15ac00c0dd962593708782dfbd84f",
+    "chapter-3-stop-59.webp": "63a51e91ba178a66c21f3a44c919df816be984840aab7d87dce5c9ce8fe5e262",
+    "chapter-3-play-35-59.webp": "15ed3035e8ffbaaad17e6b42a93820af48937e3462178c1e3b64a63f84c6ea4f",
+    "chapter-3-stop-66.webp": "d7b17811e2b7357672a9350aae0378375cf09e80c8a9b6e625e6fcd68501bdd9",
+    "chapter-3-play-60-66.webp": "f2a2b37af518b6bef592545e82592abfa4b38d746310f6846fb916c3d0dc6bb3",
+    "chapter-3-stop-72.webp": "9609137cef8a2b67d4fdf2a9b9109416a00e42526021e70b99f59592dbfd8fef",
+    "chapter-3-play-67-72.webp": "7ec13439207ec6a43f47b8d402aab35923cb682a5b63d88e7731058a462e5ad9",
+    "chapter-3-stop-78.webp": "e6835f4101af5386762186a342d3fc1252727a478359ab225437a6b8b5256e1d",
+    "chapter-3-play-73-78.webp": "71df59a1b7d61f596b544521f2c5a29300a31ab692d46ae24a57ff4eb804f52b",
+    "chapter-3-stop-84.webp": "ccab67b2a29e847db84ed0f0310e7c5efdf7a1644e3df03ae97c41aaa721c5f1",
+    "chapter-3-play-79-84.webp": "1d53df83539f5c5a3d44aff75b592ebab3ce1619e5b5f413c5d7eebe38a7e2fc",
+    "chapter-3-stop-90.webp": "a97f8c98f9eba9473ff96a88412fdf5fe7de9c7e17676be1b12857ccc278f2cc",
+    "chapter-3-play-85-90.webp": "92e4661e8845a7e406d3103fd1c3d8fc98fa0ac12a39408d69f373dda99a6db0",
+    "chapter-3-stop-96.webp": "f3ad53eb05951ef28e3a7e3ebf28e068d5724154e9db646400711c5bdb071cef",
+    "chapter-3-play-91-96.webp": "d39e2f6821e34e45b3e12d173592171a03c616c81035678d118a8fe53be6ac67",
+    "chapter-3-stop-105.webp": "3797b11c434be59e15cdbfe1b84bf05e8f778bcbd40e226e1f59e9a743705d3c",
+    "chapter-3-play-97-105.webp": "b5cfd210bb1602f1899fa320ebe72aa79880383be3e8526130666fb913dd25c7",
+    "chapter-3-stop-192.webp": "d59003aff5b6c3ad523f1a5ff1cd51d8fbac910e40c8593cba769c531dc98f5a",
+    "chapter-3-play-106-192.webp": "fefb563b01c38867672a711526f7807ce5e3885c3f65dd26fa8c28432b3d398e",
+    "chapter-3-stop-214.webp": "857b9ee5a7600409be658ff354281d936fa5e0a181365e7f6e777fd852a16009",
+    "chapter-3-play-193-214.webp": "057b2a6719547c6d7780f5615b3d8fb2a1ef083a1f39eb403a0de2193e50c685",
+    "chapter-3-stop-239.webp": "250f59d4ddf8535f017292669f62fad60e0a5749dbd0a184b2726da0a28ed342",
+    "chapter-3-play-215-239.webp": "d2ce51204e10c05de29a2733f042db95809c75b4d6b2d1a73429371dc14e2252",
+    "chapter-3-stop-255.webp": "0d1b2401e49b43a1f4817747af908b6e783dc560125126d0165131632f83deda",
+    "chapter-3-play-240-255.webp": "3cd0522da92847855e446d211e2de33c49303c4b5ee93bb278c21764e41e7821",
+    "chapter-3-stop-272.webp": "dd2f61e1d9a1737b6db81f6b00c7b7ca9f28d848b07ed0ed9aefa2331b259b9e",
+    "chapter-3-play-256-272.webp": "6424a30f30fc0ceee3f447069b9eff494d04b73b6183357cd10d764f4f41b255",
+    "chapter-3-stop-289.webp": "1430496c628af8e54c2cea355623e6ffac598e18ad644ca860e4017afbe2193c",
+    "chapter-3-play-273-289.webp": "d82243be6c87a33733721809ced92978253b5918dc4a04e0921ee0627ad61c67",
+    "chapter-3-stop-308.webp": "fa7d550ce611e89bd3a7c44be6dd15d41b1dcda70595006d5e15f2687489f198",
+    "chapter-3-play-290-308.webp": "8f342753e1f5386158eb2dcb05b9947ea15bdb4016b3fa45b21c0b616290d6b1",
+    "chapter-3-stop-354.webp": "d390a17d3ab5badea32828175f81466a184291cc49cb0b0f7ebfadcae948a7ec",
+    "chapter-3-play-313-354.webp": "e49d79d836d45a112e792448b3cc6446426c8cee49cbd8857be3ae2b22db0a69",
+    "chapter-3-stop-378.webp": "b064762c593326047572cc74cb43ddcc1e78450343606df5b28fc7fae3e6088a",
+    "chapter-3-play-355-378.webp": "227f6a44c83e7949e669baafa536328242502dff7495825b73981b4de76ef54d",
+    "chapter-3-stop-400.webp": "53fd8d4c66ae0b357b76149b6049ad55d65c3d97f933d721aec030c4e3aa354c",
+    "chapter-3-play-379-400.webp": "5bb2ddac9c30035925a5d40d047cff0f7cae2d07ddd4e00c6c77a60a8b3fe658",
+    "chapter-3-stop-420.webp": "50b266dcabe138445dfe0ca9877891617c92795f63a2c6a232c860b65601fa78",
+    "chapter-3-play-401-420.webp": "d30494a210de63231c7ce3104fa434b7bc1186f95dd500bd46f7052a5f57551a",
+    "chapter-3-stop-445.webp": "42dc651205fb1b47520380b589606df6c036ccdc3d18951f958a344dfca049ad",
+    "chapter-3-play-421-445.webp": "4671e0f00681af827f3fbb939a27b7edd73cc5933363c0123b7b9ff81788acfb",
+    "chapter-3-stop-475.webp": "b679a0c19c4e9efde19a62bc13a473d0f942cf027ec6e3843fbb0121388aeb03",
+    "chapter-3-play-446-475.webp": "671f901196f50cf6d04871969240ee9a288fae6e4dafc17b1d96ed56241e7f91",
+    "chapter-3-stop-500.webp": "a77af4096bf77fa0b9ea34367874113ae6fa97fee1eb61726ab6510cc69fd2c5",
+    "chapter-3-play-476-500.webp": "a1cfde4e3fa72687a5a37fb3828286dd33d64c85cc2641a36838f58fcb55fd79",
+    "chapter-3-stop-511.webp": "b2bc3195f699a0872df8d844ab181e20a4a4bbd3a2d1194cb2e7064964ee7a10",
+    "chapter-3-play-501-511.webp": "94f3a55ce44230698b72a3e7484ac66d9f63fc7a81e093640635e2f668627b36",
+    "chapter-3-stop-538.webp": "f1c7c4e4d95f2fc4844424e4e0121f36a3d5aebba19b1689de8b0badac417943",
+    "chapter-3-play-512-538.webp": "d261404a2ad5ac1f3875ee41537b3f8b57448b001ed639738b76f58b10134cb9",
+    "chapter-3-stop-564.webp": "5be173ad63c52fad7d2ea71725ec958a9041486fd5276bc2645703fb83e6f75d",
+    "chapter-3-play-539-564.webp": "4c565957fb447ff5efc8fb8f4d8944e4c83b79bd6e137d23138db59d7d365007",
+    "chapter-3-stop-592.webp": "cc0265d306875ca4d092345695c60c340026d8a59e49d9fed95ca901dc04ef1b",
+    "chapter-3-play-565-592.webp": "6a8bfa055c3e804689885c49754501bdec44a9c8bf0d90fedc091a7692c04b3b",
+    "chapter-3-stop-622.webp": "b4de48a247695ef9c71706672fad5993ac22a37f41f06ae41c37b0f1ee9e5ace",
+    "chapter-3-play-593-622.webp": "c364b4f8b4b9c787df0a3dee0ec361b59b69677e45032958a2ccb94693715949",
+    "chapter-3-stop-637.webp": "2a0987694add01affcdb178ef709e3cdf91a236e2d466f9c9ef318584d5d60ee",
+    "chapter-3-play-623-637.webp": "a2804e144bb02b7443d21d86ad207d3860a08549085ec76ecb4f2820e177863f",
+    "chapter-3-stop-655.webp": "4999e676235d9415d8dc5b743c6a8ae8aab668b2eb6ed90dec75bd61fd1ae79d",
+    "chapter-3-play-638-655.webp": "6495990112caaa0d0147e55ee6e478505f71470d8dba8cfed8f3cc5f86fd101a",
+    "chapter-3-stop-665.webp": "09faa7411a9d9a27d398154930e2c703b0d525e75304b7b1bc27e899a03dd533",
+    "chapter-3-play-656-665.webp": "4d7c0b5f072738e20894685a484a8cdb816f8ddd9752c8037906406caff4e1b4",
+    "chapter-3-stop-700.webp": "fb55c4ef2428edef05e617cbfc732ec3062da84ffa8cb7532816fbaad3daca95",
+    "chapter-3-play-666-700.webp": "6745546c81511ee7eaa8613a0ea2b7519d65eeb94d70e48959921529573db05d",
+    "chapter-3-stop-717.webp": "537e82c1ef26d7dfaa4c751cc59397a1828110ebedeeb3ac111b98f82de8c617",
+    "chapter-3-play-701-717.webp": "5cd3f9ea8b15f8e2bf38013af8d1c7995231837de03a4678d916f7f4ad00fdcb",
+    "chapter-3-stop-768.webp": "e0fee985f6512b7ff5c448f94771e8f918cf4a22ba43e0705491437a6ad4b490",
+    "chapter-3-play-718-768.webp": "10469e94aa83171604629880d8820e529d209fee6f6d0a48b50ad466403d4048",
+    "chapter-3-stop-789.webp": "ad66b747a118d97ba2706ca1009af8d5fe930d1950797122d4360393990fdc41",
+    "chapter-3-play-769-789.webp": "0188a29488d2cfaf952e3f9764c67943775a91d70166b6ff99e6e103c203712d",
+    "chapter-3-stop-809.webp": "bdac6fcea60999300e40feede1363e75e7eda7ba802b032e439dfd08a22541f1",
+    "chapter-3-play-790-809.webp": "0b0103d3c80183154ca40d29c9fb1ace78a4cad2808f1a269a8f2bb23a4170f0",
+    "chapter-3-stop-844.webp": "c996b1f91d3ec52eb59d8a80f60358af51b307390eb52df3e4cbc4c9f90d5296",
+    "chapter-3-play-810-844.webp": "ace672fd10b08d50468435f35f54d70c21129815bea56e95cf93320530aba8db",
+    "chapter-3-stop-861.webp": "00f8fba88b85e80e306045aeb4c096da9b5264e93663980524da82c28923bfa0",
+    "chapter-3-play-845-861.webp": "74d9fd7ad0717d17578c5c31a651b7c8ce6a7df154efe0a77caafa0bfab69e75",
+    "chapter-3-stop-879.webp": "595a6df8adbe71cacc05b5879bd7405525e23647bd251a81e3068b894421f419",
+    "chapter-3-play-862-879.webp": "cd6726f878117c325e0ac0cc264a5bcf5c3424f5a56e88c606a82d99f13af1eb",
+    "chapter-3-stop-898.webp": "c53839a6615c807e1ca11693cd27f8213476614601c3a298d51c2351e4c7f59b",
+    "chapter-3-play-880-898.webp": "1343a701167fbe8678a51fa6ece94b67789f97dc71e50186e8156e9063c9bcb2",
+    "chapter-3-stop-920.webp": "2d1628e4494bec590be24bc7b3e7ce81375353a61a322d7945dd5c07959a622c",
+    "chapter-3-play-903-920.webp": "3e6d6dbed2369d2db70c93d825f7db9b037a4e89394e11359c17db279f1cbf08",
+    "chapter-3-stop-944.webp": "23334885fc03618924ed5a9b61b614034a58a034336a71276434a54a13fc0633",
+    "chapter-3-play-921-944.webp": "431807afd1d6b85c49295e2ef78804d31fc471529bfa78f0564006d309e9dbf9",
+    "chapter-3-stop-967.webp": "dd7a6472690659feffbeacaa137f1defde9286d73ca503356c7f150c19ca099e",
+    "chapter-3-play-945-967.webp": "2cd587ed27e7ef61c576e61e6abf5f0f88a2866c718d8c8278c636276c86c57f",
+    "chapter-3-stop-987.webp": "e53d486aa97b078688fa389ec0761d24f5f7ee6443c293f113063f16145536c0",
+    "chapter-3-play-968-987.webp": "436f7a50d5cdb8f052bbe00cf36fe885069641e1240fee73fc1ae655c607f17c",
+    "chapter-3-stop-1050.webp": "e8e9e78f3886c735e5418790c6039c51b9d2b00c61f2d0c2160fd1550e56c469",
+    "chapter-3-play-988-1050.webp": "038f3008eaa2f919db056bc05c0620c62340b32e038828052d2ad1255eea8bd2",
+    "chapter-3-stop-1073.webp": "c996b7256d8a6468df65f00f156d507f908eb815d75bb0f36ba2fe82c6dbe9fc",
+    "chapter-3-play-1051-1073.webp": "3a57035e3cf1498a4fa53bf01b56c8e8476b115740c11aee35b0af693768e852",
+    "chapter-3-stop-1103.webp": "1ffed6fee5fca49257633cfe93cd3a8dcdc1f574ad42988d5e06c8ca96cadb0a",
+    "chapter-3-play-1074-1103.webp": "64f2914cef9d05db37fdae5b64c33574ffe03745ee1501a68759de48b5243ad3",
+    "chapter-3-stop-1135.webp": "31fb8b9a5883deeb87f02eff788613e324e707c82da885598fdd2b2d7f6f1621",
+    "chapter-3-play-1104-1135.webp": "d6a2e25ba87b0a6eb57a25cdb3007a3e675c3e49f6683db34df60304741c52a7",
+    "chapter-3-stop-1189.webp": "fc2dfc5a08c633a438cf00ce8875a4a7efedbc0a9261c2e23f643a423a8b35b3",
+    "chapter-3-play-1136-1189.webp": "1fc007054ffe238e8a5d61e4a0f45e19de497a2352edb7d16832ed8769d878db",
+    "chapter-3-stop-1226.webp": "64df7fa5c8f4c4175a45d522b14e22861f94c3ad2265e45ea78f3c26a824304a",
+    "chapter-3-play-1190-1226.webp": "2eb88f6068f74f33527923ae1981816dd1715141156110b1a0a0bbd864840e4b",
+    "chapter-3-stop-1277.webp": "55eb85b8e5462dfc670bad973514eb571e5627e39dca21d90ea570a94189e784",
+    "chapter-3-play-1227-1277.webp": "c67d89073c41c647a679e63d177bbcfe5d19061599bf7e0882f4bf7c95292d7f",
+    "chapter-3-stop-1304.webp": "cf2f3f6c3bf24b40cae296728859fde9279528a994b546d5203e8ef63a4665ee",
+    "chapter-3-play-1278-1304.webp": "1db048d157f8774ec840d35d02e4900694865caef06d7011a5fee597b3e104dd",
+    "chapter-3-stop-1328.webp": "39bf76507d1dded9c99df5258cb2e8872780a8755c1fc5779caff74419000369",
+    "chapter-3-play-1305-1328.webp": "96d11eaf78304544b60b2919eb5711e7986c8868f2fb9ef524c94118a917f763",
+    "chapter-3-stop-1392.webp": "bac0ed73d150a84b5eaa1dc879c67deff3def408d0db500c0fc33bf96e192d34",
+    "chapter-3-play-1329-1392.webp": "e65ced8406808f367ff7d58f4f21e38fceb9565574d8bf0b1a0dfe347f269ae6",
+    "chapter-3-stop-1458.webp": "ec8c5f473b6849765e5ac3c83d6527b1c2b7e531cf51bd8dbf08901511db565b",
+    "chapter-3-play-1393-1458.webp": "41d8411a0939f2097accec4e307212017edb3468ac637ce2e7493fe7647a748b",
+    "chapter-3-stop-1482.webp": "ace45cf983a2b54e20da533c65513d1cd12d5f268264d8e6507d92bf429de84c",
+    "chapter-3-play-1459-1482.webp": "67526581483b9f97e9e2c24db85ea41773c63e0a124f44dee8f07d6e908b9fdd",
+    "chapter-3-stop-1503.webp": "0927bfc447c9d47208c1ddb82691dbf8f6363a8ea2f4070b215c2c2080dbe153",
+    "chapter-3-play-1483-1503.webp": "46ea22d66f602d520612af8e8ff39c20cc79ac9a7f4e894a46d5821bb1ac290f",
+    "chapter-3-stop-1527.webp": "b4c2d1aaf7629f129cfa26806caa0fad4dbac7cbfe61ff5d466104098a1d5cd8",
+    "chapter-3-play-1506-1527.webp": "f9f9603ce1f1335018ed7fc5b68ff222ae84e615fb184eea157f8e7c62028641",
+    "chapter-3-stop-1620.webp": "363b9a490d9915043371844e7f9faedea18770cb3047d3e84c09a87db34bf473",
+    "chapter-3-play-1528-1620.webp": "ddabe2c99d2c840072e33f196ab50430fc9f9c94ae493726208eb67b4307a729",
+    "chapter-3-stop-1646.webp": "13111eaac519a3f3243662b8f2e4b4a77d9760ee9faa26b8a3f269e9473b4af2",
+    "chapter-3-play-1621-1646.webp": "69437bfff853bc77a66d5700742f174dd988853f03151b68b62c5431e0c5c3c2",
+    "chapter-3-stop-1665.webp": "e4fe80829810bfe11eb2d99917da7b32c2e9174a0731bcb2db34eeb09d95271d",
+    "chapter-3-play-1647-1665.webp": "a74e087c363f3170dfbff56a4ff1c2972925b257ee22494ede00d4268d7a1f8d",
+    "chapter-3-stop-1682.webp": "16252f7a72ca8a1902afa4d716c71aa45dd2035285fb138837432d39acee5fff",
+    "chapter-3-play-1666-1682.webp": "4f75572c9025ae32e9f3e9298f24e935437a2a665fb52b29c3296f5cb70dcad4",
+    "chapter-3-stop-1702.webp": "8b59600f20d0b5b36e44d27378ba86890289558c675684896aaf880c509756aa",
+    "chapter-3-play-1683-1702.webp": "c34d2bb689752a3940a6068bf32117d08a0050932c3e30b8d3c50b4663a56100",
+    "chapter-3-stop-1759.webp": "b7989c370927143cb06d5c85b96f89c63a1772f77bdd0f002db89e53a01c7bef",
+    "chapter-3-play-1703-1759.webp": "4f44c9d50988c52a74ee8006241886681389d17f14bdb153c7ddea4e866eb9a2",
+    "chapter-3-stop-1783.webp": "0ba42b92e81831bc73990013c839de223bc653c908276f5af6e4b90d1d6915bb",
+    "chapter-3-play-1760-1783.webp": "3cb5838068626a96571ca35c853c4f0367e4309c687875c231e164f62a1be674",
+    "chapter-3-stop-1865.webp": "6b71cb8eec28285b40fd5339f904343fe76db1c68407a85da257a3f55aa8f8fe",
+    "chapter-3-play-1784-1865.webp": "6fd139411bae6ea5e7dccbb314e21e53f889ab4d3eee8d8947c2313c021c67bd",
+    "chapter-3-stop-1889.webp": "856cb9673f9b901b9405c2dfcbacdaa4d34e25c44999b7e1896bd8e326346af9",
+    "chapter-3-play-1866-1889.webp": "eda7edc523b9d381987bb90c4eec4ffdf2b514d5c99455b8c65979b3ca6014a6",
+    "chapter-3-stop-1903.webp": "8ae1cfc475af43f5636a0785b95dcec545bf68502bdc6f395bf30f3c37e2c624",
+    "chapter-3-play-1890-1903.webp": "4c8eddb641b63bf5f106065e90ecb2fcd1a338ecdc98d2ebf45a3e2def28edab",
+    "chapter-3-action-717-up.png": "242f693932459dbde53bdd3739fd9a44517916f250dcb0fb1ac806f1efaa4dda",
+    "chapter-3-action-1135-up.png": "7949cc281f719aec90ebeff2d8f08c534d3b30e0069b44158d882c75961b12d0",
+    "chapter-3-action-1783-up.png": "68a036dd2e8998a268cabc9ef9ce20a19c1a11791601fd475e327a45ef0a1730",
+    "chapter-3-action-717-over.png": "5acaf4856af45021e3d7e37ade1d60e4252e5700f700860b778c596431d7f01e",
+    "chapter-3-action-1135-over.png": "e0cd28267f5376d4e3f66133ab6d97d04d1ebf02cc200a8dcc6f7f41e9308eb9",
+    "chapter-3-action-1783-over.png": "20ad72b2e961464ab737eac598237118d1acd94e5464bf811dbc32ed85b36948",
+    "chapter-3-action-717-down.png": "5b729f96f585cc4a1cebc83d7146253a6b52f7c57689a9816be8d93bc9d60100",
+    "chapter-3-action-1135-down.png": "374934bc6850def04f6432137e77700fd03fa29d353d085ee3ce83a5315382c0",
+    "chapter-3-action-1783-down.png": "b0de873e1eee2c5e390bb88c623f4305b8544e7b57b4a84fe79852985d2eb8d1",
+    "chapter-3-layer-137-0011aa0561.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-0067545cc7.webp": "075680367e042bb7795652b93a1739aec5cb3c9b9212bdc2a071e7b666c2fee0",
+    "chapter-3-layer-137-091daa6358.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-0b73837235.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-203bb13580.webp": "e2a1eaa8f1694edbbec8c2a52c62ec235199b08bf0b9df255134940606035010",
+    "chapter-3-layer-137-2ac0f4c99e.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-2b69a35487.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-2f36267b65.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-369c810fe3.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-3fa363c55c.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-404ab740c0.webp": "1870b8cf8b4fad0596a2abca271735f6fe7d647639cdb21ab120ac7fbef14422",
+    "chapter-3-layer-137-5a1273c7ce.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-6437f3b29b.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-675d0ebf02.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-71df920a12.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-8c7b2bb819.webp": "26959c55de03e034e08b01cb66674c88922ddb8116ae3ba642eebcbcc31c0c09",
+    "chapter-3-layer-137-8cde055b38.webp": "48b118743b1dfb9475f75f6fd49a37e228f0172802f34ad1f4e3c2628bc21749",
+    "chapter-3-layer-137-940800b73b.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-9a29978fb0.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-9baba37c76.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-a305803b24.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-a4bc8a6cb7.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-b24189ebb3.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-b3a2a41604.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-b6c1aaa2df.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-c040217d91.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-c29e5d5192.webp": "48b118743b1dfb9475f75f6fd49a37e228f0172802f34ad1f4e3c2628bc21749",
+    "chapter-3-layer-137-c9f581f6f1.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-d8e63683fc.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-db196db737.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-e3ae4587d7.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-e799bcd20d.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-e8937f3d10.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-e90f00b8b1.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-ec819e7cc1.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-f2df1774d6.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-f32056e94f.webp": "ed14462f20a218e32719e910e657bc797f644533468e8a98cae386791a1a5366",
+    "chapter-3-layer-137-f6527a12e3.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-137-fec336fadc.webp": "5d8e78603089ad291fbf969aaed2aa2e40f98f1739c1b641546db5f021c6e961",
+    "chapter-3-layer-14-4050273d71.webp": "dce3d475b72817f0c33094d27faaa3549702f37ac32d31277e50f859387f8d6f",
+    "chapter-3-layer-14-8b1533c0b1.webp": "1ef7a6aa6a50e409af7bb348bc8e48f73519a7059f26f9eaebbef810db66f144",
+    "chapter-3-layer-14-ae8e9a182a.webp": "e2864aa70d407332a66578d0b68b3d593f21b5228efabf30c80e98a13c9a6d93",
+    "chapter-3-layer-14-d84e2bf7ea.webp": "e2864aa70d407332a66578d0b68b3d593f21b5228efabf30c80e98a13c9a6d93",
+    "chapter-3-layer-14-e39565e986.webp": "bf940e70ee89e5d4d52ae8107270ed976453d7b288f973669df363c617ec20fd",
+    "chapter-3-layer-14-fb73ca3da2.webp": "ae125e00216a52406747eaab87c636ed176e6db08d119184dea1c95993541146",
+    "chapter-3-layer-144-62025b3dcb.webp": "9a23110ed5b41594fd3da3e21dee2a53de467b2fa9830a04c11a6e4334905305",
+    "chapter-3-layer-159-4d0ff94b31.webp": "47afd4719569df86ee379a1508a0b9270b7be67e0c070cf96644201756dcc7ba",
+    "chapter-3-layer-225-1e6655e7e2.webp": "c2c5949694935bc1fad6675c3ab838d97adaf6337b3c3c3294de4d9658d27169",
+    "chapter-3-layer-225-b089d3e072.webp": "7d27f5347c58876726d41241ee20b7219dd043263e28addfbe0a5a6abaceaebf",
+    "chapter-3-layer-234-4dc9ae2e8e.webp": "0220cf1e0fc999fda962ac2ab054244ed20fd57c3116f2056b15238414f999a5",
+    "chapter-3-layer-234-76c8f6ecae.webp": "0220cf1e0fc999fda962ac2ab054244ed20fd57c3116f2056b15238414f999a5",
+    "chapter-3-layer-243-46fc3ffa8c.webp": "d3e5a5a5c1501e8465a715b0145a8eeab2304cc16e1e3dc0f66f8ca63a5766cc",
+    "chapter-3-layer-243-77a9ea4b15.webp": "d3e5a5a5c1501e8465a715b0145a8eeab2304cc16e1e3dc0f66f8ca63a5766cc",
+    "chapter-3-layer-243-78bc03e3a6.webp": "d3e5a5a5c1501e8465a715b0145a8eeab2304cc16e1e3dc0f66f8ca63a5766cc",
+    "chapter-3-layer-279-daec935eb9.webp": "8dd275dce128866ad6fc2f640f88b55fd125c5e7a5f3a5512a6e064feb4ec928",
+    "chapter-3-layer-337-3c6cb968a5.webp": "9da133681d7acd2dfb249f91c535c608ebb024951d47b354043740774fc4f5ac",
+    "chapter-3-layer-337-444f4fa3f9.webp": "e02a60936eabea17d6861052c0f687796a73945868a17b40f30fa85d57e8c848",
+    "chapter-3-layer-337-53bed0c9dd.webp": "be9cb1d3bd192018699bbb998d8f3500c9b58e283d104fb402fff56982f0b88a",
+    "chapter-3-layer-337-a5caad6ebe.webp": "ef80cfa61cdd5e4b1c960f59614e5010e4abfd1925b23e321883f7d0991ca1e3",
+    "chapter-3-layer-337-ba4c2f2451.webp": "9da133681d7acd2dfb249f91c535c608ebb024951d47b354043740774fc4f5ac",
+    "chapter-3-layer-337-bcf0d1c976.webp": "9da133681d7acd2dfb249f91c535c608ebb024951d47b354043740774fc4f5ac",
+    "chapter-3-layer-337-d60d3cb439.webp": "647ca49954ac24844a10b458fc9ce79eb654a58212a34ef051d34e1a2630eeaf",
+    "chapter-3-layer-337-f1a522a848.webp": "9da133681d7acd2dfb249f91c535c608ebb024951d47b354043740774fc4f5ac",
+    "chapter-3-layer-341-c044b0953f.webp": "f241a890aac391a0f559d7a33ba52f123272f31b78281e27f832a9f3e9e74c90",
+    "chapter-3-layer-341-cd2dd466c1.webp": "ac437dfa99dda978a541dac6df4a1ee9f7ed13b8dd22ea549db73a5643aa68b7",
+    "chapter-3-layer-391-4fd12a8a03.webp": "f8d17ea98f1b67a486426ddf7fe9c2416ec5e8368a455c9ab1f2d867fca7f533",
+    "chapter-3-layer-391-f036b5940e.webp": "ec140b440783174de74735e06ec971014aab55958ddb199c13440e8e1ea198bc",
+    "chapter-3-layer-action-1135-26.webp": "07b7520a9bb0681712d18081863f16da26a7b88123def0546374bf1abbb3453c",
+    "chapter-3-layer-action-1135-95.webp": "04403460d4d5ec2778c4820fa3be1bed685e359a82d5cb0e90809eeb844a34e6",
+    "chapter-3-layer-action-1783-26.webp": "07b7520a9bb0681712d18081863f16da26a7b88123def0546374bf1abbb3453c",
+    "chapter-3-layer-action-1783-93.webp": "04403460d4d5ec2778c4820fa3be1bed685e359a82d5cb0e90809eeb844a34e6",
+    "chapter-3-layer-action-717-26.webp": "07b7520a9bb0681712d18081863f16da26a7b88123def0546374bf1abbb3453c",
+    "chapter-3-layer-action-717-93.webp": "04403460d4d5ec2778c4820fa3be1bed685e359a82d5cb0e90809eeb844a34e6",
+    "chapter-3-layer-static-03881806e19b2ba5.webp": "1d7030b7cc0f98172169c6836d8b4897bd4364f4ad58d42b915155259630f804",
+    "chapter-3-layer-static-0550c3c13e10e817.webp": "32b73ff2f90c3c4bcc7f5c6a5fcdd0ce12ced3326f9ed6ea445654dd4384adb3",
+    "chapter-3-layer-static-06790bc8dc148e4b.webp": "49fb0c95232faf402c61dd575d0b6c548b7eb51c092936c90e124b0632da9b76",
+    "chapter-3-layer-static-07c808d3831aa665.webp": "15cc179b0a80e4ccdad826060a9c6428fcc6040d5d979b6833fefe99223337bb",
+    "chapter-3-layer-static-0eba43b68e6bdf3f.webp": "46fcfec491fcf8a5d69afdd458e03f9fd14c3cce168aacb160d81e57452bb7be",
+    "chapter-3-layer-static-117346916c139875.webp": "a15cd9d36c6a3fe6ee04f9c89d5c72e313508415c57f98fdeda35e568777b3a6",
+    "chapter-3-layer-static-13bdfecb5ed38cf9.webp": "ea06839efeb55ddc4e13ce90752278e640df3713b7800b2b17f568d08a385a61",
+    "chapter-3-layer-static-177a1ee7a91c283d.webp": "eef6e58c561f5a0c64aa4ada2511c703c2a340982291a50c9f5e99c2f2bed146",
+    "chapter-3-layer-static-17b2732a61048292.webp": "c1793df5cf63072a6b707e442773217d2b4f5012783745f52318bc60a83278d8",
+    "chapter-3-layer-static-18c62cdb32b51fe4.webp": "67b9d1d7c16cd535cd8a6c0a81179263b08a7573f0f1bd735d902e2cbc993f7d",
+    "chapter-3-layer-static-1e3bce618c2086ef.webp": "ed3161ac51a033952f6fb6bb992bdb30ae721e17a188c6463180f2aeada843c8",
+    "chapter-3-layer-static-21a47f8ae98f57c5.webp": "38de2a553592a1ec1c34164afac5dbfe8a720bf7c34cabc6c5f767c41e36892c",
+    "chapter-3-layer-static-25f18897a559bf27.webp": "9a869585fe192d94cbf0018f0b4439eda4329e8bcaec229a3465dc2596c8418b",
+    "chapter-3-layer-static-26f95591c3972303.webp": "dd66d23b8eda71b19430b78f74aeb34b42651b8168cf380e8848d73a671bfaee",
+    "chapter-3-layer-static-2ad2f699ec27a012.webp": "32c2fd526994a9214580fc7ecc53056135d049611cbe21c1e0ef90e5ea9aa107",
+    "chapter-3-layer-static-2b4ced13880af6dd.webp": "1442b254455b7ac3f7379cc1dbf5a5643ed3a4ab5637553b41940fd6a020b1c8",
+    "chapter-3-layer-static-2c4b12cac82e0c78.webp": "11361cf326eb0b0c48218a302213aa90020c4e786287959b53b0e979001b00e8",
+    "chapter-3-layer-static-2c7f9443c1261f7e.webp": "20aaae08bc5bfb6dbbcca6d08b20b7dd288aad42f8a30f9113e8fa7610e0d378",
+    "chapter-3-layer-static-3261b3b6cdfbc137.webp": "5047a4898e8627e3ed152efab2951e0e90095739668a26ba20c136146eb3f9ff",
+    "chapter-3-layer-static-335ca0a5dbf8c765.webp": "7a1870d389d1631e75d198245511eac52916e91ea4beb99efab23b7b690bdb51",
+    "chapter-3-layer-static-3450c7e6afb70850.webp": "178598e3a88fce133314e74f22bc18a9cadb751033703a2cb5bf1c27d16ee47f",
+    "chapter-3-layer-static-35edc3c50b129f5d.webp": "85cacbbb55694df5ae1eb0c2936ca9179b8bc0075f444354d4e336ef9c3ba9f6",
+    "chapter-3-layer-static-3a59a8cdfb0dd067.webp": "8079a3d160f34bfa7ec2cb85c38aa8633254062a48d5e8005218f1c82d7361eb",
+    "chapter-3-layer-static-451524f8517bd235.webp": "785da29f4a712c664b14ee122c0430957e0b190e07570138781215cd807c1feb",
+    "chapter-3-layer-static-46c48ec1bfb57cee.webp": "483d723e1430bfcd4cfec455a815cf421d4d8edb8611a8326f33f25fe3566924",
+    "chapter-3-layer-static-4be4f44fe6a6a6db.webp": "97d1ba1182d5c68fa88275f3a16ef930a48fb94080f809737b0e11d97bbd284c",
+    "chapter-3-layer-static-4da8c227ab9a0fde.webp": "c1ede499e197ea94947646a0ed9d1e78f4eec949662a06db3fb812478e08554c",
+    "chapter-3-layer-static-4e91769376f1297d.webp": "d99f70543f5caf89597ffd36ff86e170dacc2c76bd261a0ea9c802a15c5914b9",
+    "chapter-3-layer-static-52d0a8190bb161fb.webp": "33f265fbc4f39e169abb811de803a446b67ee2e7e6005afb2d05f12a53c5718b",
+    "chapter-3-layer-static-58512b2112c42225.webp": "4c84b1c839e9b6eb34340a16dd9d5d59e64d0687a915d666f992f4917067ea84",
+    "chapter-3-layer-static-5d12c5a5ebf906aa.webp": "daeea72c41d5482192f7e1147460c6098473b2bbaaa5a31da086ee67d4250211",
+    "chapter-3-layer-static-5d322243af267c57.webp": "46d6743b037304470f724bf33ca0d1d4be469b489774691b920ca62dd308e5ec",
+    "chapter-3-layer-static-5f7c063d1b92c3d5.webp": "d650f1015d39c768d08a02f84bf1d28ae016e1214b78811c6f18ab2a50ff4064",
+    "chapter-3-layer-static-61c3f32b5c387afd.webp": "ae2c2cab99ea66615e7355300725b07986cf427655e841a5ecfd3a97397b8fe8",
+    "chapter-3-layer-static-639d40926c4a97b8.webp": "ab82d6f4467f688c23814631b237bf3441b9e3aebb2ec6bf0df02f13c76d062a",
+    "chapter-3-layer-static-686da285f44a48cc.webp": "2f8f2d58cc8577f7375822ff9c315767ed28a114e0cd57ca227604f3e7d42d0e",
+    "chapter-3-layer-static-6969bf8bb9f68b8e.webp": "2844bd9f132a11542e6003ac743d16164575849d1d7ca4b1be84c0ace468f393",
+    "chapter-3-layer-static-6a216f1a899a9a26.webp": "7a4a2f707e0412d5f461f4f8d8135ae54e50109de49deb820bb06636e7f495b5",
+    "chapter-3-layer-static-7825824374f6a242.webp": "4c3e00dfde09018bcc008291f131a5ac5be9fb7d0096e2f1ed9bbbedb60323ed",
+    "chapter-3-layer-static-7f176f33836a3623.webp": "1085e58d0b9cb714853b260ab42005183b7995699d2373dd9086fdd73cebf7a4",
+    "chapter-3-layer-static-818d76a8e6171744.webp": "8de8d4a284623123ff6bba352c9f386fda1ba04912b59fc0ecb8136304203ee4",
+    "chapter-3-layer-static-81d7c90c88a203d7.webp": "96bbe1a3d99716baf16b1e4c0f064128d76c2464483813bcad97c5c4a2fa1c6a",
+    "chapter-3-layer-static-8498db21749c7563.webp": "fa5172983c21d7069b48eaa864a8cda2465baf36ca4041517cb8b25274d4a72c",
+    "chapter-3-layer-static-84a4dc2b72a0fa4a.webp": "ed2a0f6f3b0084a54197d6790f37871cb3268ef26941cd505c8500957e93adf9",
+    "chapter-3-layer-static-8594b95f051e5687.webp": "8bb7da7dff9b9b7fceee88707073b0fef33e390b12280512a07204eb0e56f596",
+    "chapter-3-layer-static-873c0a58f7a8f58a.webp": "b673c3777aae7f57dc49c8173acded8faa3d2e5c83dd014d698677ac715ebb1e",
+    "chapter-3-layer-static-8853d4401dacaae5.webp": "86ca7bfe3c9175dddb7572363d08743c156744beb4e440aaefe42dacc8d4b7b5",
+    "chapter-3-layer-static-88c3390925501574.webp": "f31ac14f6746523719e28dd2dd8b40558112c3eaaa1d631a8e20912affbf20e8",
+    "chapter-3-layer-static-8c6a66e16747191e.webp": "19dfeebb3a0d97de6dc0de3d81f83d828e06a94d981885bd1facac20bfe2f4e6",
+    "chapter-3-layer-static-8dfa942e666aa6a2.webp": "067c622436470078464a7a7588096e2e11d7fdd1ff67d6e11f156decbab487c3",
+    "chapter-3-layer-static-91dda4bb7c860ede.webp": "08242bba833918841ab61fe0cc5976143f850693f7a5451b67a7b1e1d0feec3e",
+    "chapter-3-layer-static-92d88258b52a7fde.webp": "3c69e1320527f37f208bfc6aecda9bb2ea97279ff43186e35dc5f09a5c2ba6e9",
+    "chapter-3-layer-static-980414b18c266a8a.webp": "a8df0300b1e46525d0be3d619282794c41958058cf416042fcf7370a0b227614",
+    "chapter-3-layer-static-9895c434fd027a01.webp": "d5497fcbbb57e00211433e6c425ddc7e3d9f7852aa31c154fd99ee938bcd729a",
+    "chapter-3-layer-static-9bdf988376492170.webp": "6469b984efcb858802cd0b6dc73725237f2559d0290347315cbeb93c37fe4d69",
+    "chapter-3-layer-static-9e438ef84b20a882.webp": "f2c6cd867d502e27b29db9110b02690b5dff97c34bd55b559596b5e95f8f5a9b",
+    "chapter-3-layer-static-a02d7b95a959013d.webp": "afef984370e460cc2d3dcbb137a3081ce2d9c5cf690bae005de157f098917bde",
+    "chapter-3-layer-static-a19cef2d0dae875b.webp": "570bb54688e4e572dd80dfb3f50dedd800ee75ef2c634b6013078acf8b5393fe",
+    "chapter-3-layer-static-a758ed7e1594edb8.webp": "ce23fc29c9ff993c874b34cd4af2f0341fa1373c618ebd7b8893ef9022ffdb2f",
+    "chapter-3-layer-static-b36d84c9ddb44677.webp": "2cd4efcf337e2d50c449d77c1d7c9495591713ffb7d7a748c6977f5a8477a627",
+    "chapter-3-layer-static-b62f6a59a1f63764.webp": "2169e278782baf514f1e488ee06083bdb6c6bc302532b1ec30e47de0e2a8be0b",
+    "chapter-3-layer-static-ba7add48b7d917c7.webp": "7a43f50dafb6f59fb8bf610bf5117826a8433a72467dca26a9a8516bd99218b2",
+    "chapter-3-layer-static-bf50d4245c99273f.webp": "c9fcc9f7f9dca4f93544987cb8de362bdf5174ca5f35c9ee24cc4cf61278d792",
+    "chapter-3-layer-static-bfeec485b3156481.webp": "629e48df64c08d50078550de2c7c0ddb6419dfa8b50466111bb69a28089a9d0d",
+    "chapter-3-layer-static-c4c6e3943f7b58ab.webp": "a2e99de0458cfc686e2956e5c32836730f018efd64f9f89ed9808acd4f3c4967",
+    "chapter-3-layer-static-c53dd28a1fd090d1.webp": "d727fab072e17a44d6c0c5918abbe0c501be840a55a48816eb94154b13457ceb",
+    "chapter-3-layer-static-c54f08a478cd8171.webp": "888270ced20dd5d9307154806df8c4be99ec2844ab8b8a29d96656c939d2bd99",
+    "chapter-3-layer-static-cd6e598522ef37c8.webp": "8d7171c520fe0a4834ebc42b902580450ba98eb849d473d8645757381a9b1e7b",
+    "chapter-3-layer-static-cf0bfcd1214af1f4.webp": "b40c5469251690f2adc80ee8f437a162b29c703a0e31657ca94d4945ac749d80",
+    "chapter-3-layer-static-cf88eb3c68a43d39.webp": "c6fd87ae7f7c35fd70fbd3b22d3b1c8f53fcbc8ac004ef2e7d8fc2a846f3877d",
+    "chapter-3-layer-static-cf89c552b6a45112.webp": "dda801540ee45408a2ecd4d49395f16d53990974e2ee4740d58ff24361159e71",
+    "chapter-3-layer-static-d648348d205ccb40.webp": "56632fb8e1167e3bd283405cb6eb5721199f1a1edbf1c2aae9f576f427054289",
+    "chapter-3-layer-static-da0a473af01bc3cf.webp": "17af617f79458183c41cead2feac853c03d65422abffad71bb1f1c29e27ffa80",
+    "chapter-3-layer-static-da589d7c6545e250.webp": "30734bedda23f3efeefe09a0b330bd05b01c9a0f1fbd761bffa53741e8832627",
+    "chapter-3-layer-static-db58a623539a53d5.webp": "78ebcc086c04d4981fac888f08e80612821ffa7223a55d7e12d681ed0d6fc85b",
+    "chapter-3-layer-static-df7510f4b6f8cd2c.webp": "255ddd72c7d5d530cb7eca21d99b6705dc1aa93096ba111125711dda1456d439",
+    "chapter-3-layer-static-e056b352ca0aad8e.webp": "2fd2d9e0ea288a00a15b20025e100db4f1fde9798924c414d52c3f180fe23554",
+    "chapter-3-layer-static-e623d2da7b6cae7d.webp": "b7a435861a6e7c75b184599f3011798c061b3a6912baec26e3268d250b70d6f7",
+    "chapter-3-layer-static-e6ac27a950b7759e.webp": "e11f94a66bf77eff4b3f4f542a7ac64f233964a51bb1c3706f7e31a9208fe497",
+    "chapter-3-layer-static-e819ac1d9bd38e30.webp": "9abb6e34f87cd312513e2052b6af3fa9bd462fc4e893520935798aad02d4cf04",
+    "chapter-3-layer-static-ee0e58e654589cc4.webp": "6f45fe59439c602134fc85e2a48e94fc405f53c139b25df79817b46ad9a1357d",
+    "chapter-3-layer-static-ef7085f864fa799c.webp": "a891e94e2d3988ff5a521e15ef2497eed4b3040d9dd3ac7f0d2fbb3cc2188c57",
+    "chapter-3-layer-static-f31c5b61e4364581.webp": "67a3f00af57357392d28a0e5147e8e24fb8956e8b5c3fdb575d7eebd5c17ab60",
+    "chapter-3-layer-static-f7d9787cab249c25.webp": "9e7eaed6f3ae2046a737c4a7372f745a205199e8cdb9bba6bf44b6b26569385f",
+    "chapter-3-layer-static-fc281ec82699b9fb.webp": "9cf1240e63dcbc84f89fb328282b32343fb6e659626d3276faa965bf5ec7938a",
+    "chapter-3-layer-status-1050.webp": "e136fb355a47bd5bc17f8105bb7d440888e95fc4b5b70c7fff4cfc5e8e66d977",
+    "chapter-3-layer-status-1073.webp": "ca9a68e58eec35c4ecb3e2e4499b9e635a6a020e98fed0ec1fd2dd7131b97ecf",
+    "chapter-3-layer-status-1103.webp": "2868accd2f9e3f4ebf881d35c422491c7ae11937e06806841e3264303ea4b980",
+    "chapter-3-layer-status-1135.webp": "ca23401223d07e4b53f90a4c604170441f5401037e274532d5fd6aab84b13873",
+    "chapter-3-layer-status-1189.webp": "d1fc724b57f6c9c54b5030650e4416b01b767c204d5ee107b1ec86d86f7a8b22",
+    "chapter-3-layer-status-1620.webp": "45f2edda908b1fe5d9be3858446c683423c4c9cb018278c27c18563d25ac6508",
+    "chapter-3-layer-status-1646.webp": "71a83caa2c03e93b71f8b87e0cb0c46d36766cf2dd6c97a4e0023b0a5fac5838",
+    "chapter-3-layer-status-1665.webp": "b0042c253f5a2aba06809f2923ffbd03e26fed461e9ddff9517233252caf999a",
+    "chapter-3-layer-status-1682.webp": "1607bb98cc19770075d7118aa6f8d847cc7b1ce1d324599f01759d98e036ad31",
+    "chapter-3-layer-status-1702.webp": "977694b068de3da4ac356b153e2d1fc64f6ef646477ec5abae478b67202e085b",
+    "chapter-3-layer-status-1759.webp": "666a11badab6644cfd69af5626286101517e0b6746eb649fd85f1a61794cd685",
+    "chapter-3-layer-status-1783.webp": "9988c4bd99b4b0b8c868388fc80b81074e109cec5541d5042691862cc71f8b16",
+    "chapter-3-layer-status-920.webp": "71fd67381bf9acfb7d77a84e99c0a897d048dd906ca127847fba21515979b6ae",
+    "chapter-3-layer-status-944.webp": "5269a0d24201815022f0267b5faad89d6ce86e45af5d7b3b86ea45e61904120e",
+    "chapter-3-layer-status-967.webp": "b835c66c914618a4c93da1a15ccef49444620a1d54c16c52a9933e164d724303",
+    "chapter-3-layer-status-987.webp": "56405ff0a67312c1567da0d5d3b1acd3b925f6668d2310f55316900701ffae0e"
+  }
+}

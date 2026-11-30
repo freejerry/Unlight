@@ -226,6 +226,7 @@
 .onboarding-tutorial-ambience img { opacity: .19921875; mix-blend-mode: plus-lighter; }
 
 .onboarding-tutorial-cue { position: absolute; overflow: hidden; transform-origin: top left; }
+.onboarding-tutorial-hold-tile { position: absolute; overflow: hidden; }
 
 .onboarding-tutorial-cue img {
   animation: onboarding-cue-intro 166.6667ms steps(4, end),
@@ -259,7 +260,15 @@
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
+#onboarding #onboarding-tutorial .onboarding-tutorial-button:disabled {
+  opacity: 1;
+  pointer-events: none;
+}
+
 .onboarding-tutorial-button-art { position: absolute; pointer-events: none; }
+
+.onboarding-tutorial-choices[data-layered] img[data-button-variant='flat'],
+.onboarding-tutorial-choices:not([data-layered]) img[data-button-variant='layered'] { display: none; }
 
 .onboarding-tutorial-button-art > img,
 .onboarding-tutorial-button:is(:hover, :focus-visible) + .onboarding-tutorial-button-art >

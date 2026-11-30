@@ -700,6 +700,7 @@ function showPostLogin(session) {
       onTutorialStart: () => {
         if (activeSession === session) changeSoundscape('tutorial');
       },
+      onTutorialFinish: playBackClick,
       onComplete: () => showLobby(session),
       onLogout: () => requestLogout(session),
     });

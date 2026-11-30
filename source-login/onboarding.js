@@ -2,6 +2,7 @@ import { SessionError } from '/session.js';
 import { mountOnboardingTutorial } from './onboarding-tutorial.js';
 
 const catalogUrl = '/api/avatar-starter-catalog';
+const tutorialExitMs = 1500 / 1.7;
 const partLabels = ['素體', '眼睛', '嘴型', '髮型'];
 const titles = {
   intro: '序幕',
@@ -9,8 +10,7 @@ const titles = {
   appearance: '選擇外觀',
   starter: '選擇起始角色卡',
 };
-// The original opening and Quest films lead to the existing guidance while
-// the later authored chapters are being ported.
+// Keep the existing guidance available if an authored chapter cannot open.
 const chapters = [
   ['任務', '探索時，在任務地圖選擇區域並搜尋。取得任務後，打開任務卡、選擇牌組，再進入關卡。'],
   ['戰鬥', '每回合依序進行移動、攻擊與防禦。選擇手牌後確認操作。攻防的擲骰結果會影響造成的傷害。'],
@@ -67,7 +67,7 @@ function bindPreview(select, preview, collection) {
   return refresh;
 }
 
-export function mountOnboarding(host, { session, onComplete, onLogout, onTutorialStart }) {
+export function mountOnboarding(host, { session, onComplete, onLogout, onTutorialStart, onTutorialFinish }) {
   const controller = new AbortController();
   const { signal } = controller;
   const root = document.createElement('section');
@@ -290,11 +290,11 @@ export function mountOnboarding(host, { session, onComplete, onLogout, onTutoria
       onEnter: chapterIndex ? () => session.recordAvatarTutorialChapter(chapterIndex, { signal: lifetime }) : undefined,
       onNext: () => {
         if (lifetime.aborted) return;
-        if (chapterIndex === 0) showMovie(1);
-        else showGuidance(2);
+        if (chapterIndex < 3) showMovie(chapterIndex + 1);
+        else finish(true);
       },
       onUnavailable: reason => {
-        if (!lifetime.aborted) showGuidance(1, reason);
+        if (!lifetime.aborted) showGuidance(Math.max(1, chapterIndex), reason);
       },
     });
   }
@@ -343,10 +343,17 @@ export function mountOnboarding(host, { session, onComplete, onLogout, onTutoria
     await enterTutorial();
   }
 
-  function finish() {
+  function finish(fromMovie = false) {
     if (completed || signal.aborted) return;
     completed = true;
-    onComplete(session, receipt);
+    const complete = () => {
+      if (!signal.aborted) onComplete(session, receipt);
+    };
+    if (!fromMovie) return complete();
+    onTutorialFinish?.();
+    // TutorialView and AvatarView fade in series behind the separate movie.
+    const timer = window.setTimeout(complete, tutorialExitMs);
+    signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
   }
 
   start.addEventListener('click', () => showStep('name', name));
@@ -363,7 +370,7 @@ export function mountOnboarding(host, { session, onComplete, onLogout, onTutoria
     else if (root.dataset.step === 'starter') void confirmStarter();
   });
   retry.addEventListener('click', () => { void retryAction?.(); });
-  tutorialSkip.addEventListener('click', finish);
+  tutorialSkip.addEventListener('click', () => finish());
   tutorialNext.addEventListener('click', () => {
     if (chapter === chapters.length - 1) finish();
     else {

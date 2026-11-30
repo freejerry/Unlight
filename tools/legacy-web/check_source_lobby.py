@@ -7342,28 +7342,35 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     expect(tutorial).to_have_attribute("data-state", "waiting")
     assert len(sockets[first][1]) == auth_frames
     capture(stage, directory, "07a-avatar-tutorial-dialogue-advanced.png", animations="allow")
-    # Flash leaves only the left edge of this control inside the fixed stage.
-    page.mouse.click(bounds["x"] + 773, bounds["y"] + 529)
-    expect(onboarding).to_have_attribute("data-chapter", "1")
-    expect(onboarding).to_have_attribute("data-tutorial-mode", "authored")
-    expect(tutorial).to_have_attribute("data-frame", "26", timeout=TIMEOUT)
-    expect(tutorial).to_have_attribute("data-state", "waiting")
     marker_query = "SELECT tutorial FROM players WHERE id = ?"
-    deadline = monotonic() + 3
-    while query(database, marker_query, player_id) != [(1,)]:
-        assert monotonic() < deadline, "The original Auth service did not persist the chapter 2 marker"
-        page.wait_for_timeout(25)
-    tutorial_auth = sockets[first][1][auth_frames:]
-    assert frames_for(tutorial_auth, 2, 1, exact=True) == [b"\x00\x09\x01"]
-    capture(stage, directory, "08-authored-task-guidance.png", animations="allow")
-    page.mouse.click(bounds["x"] + 773, bounds["y"] + 609)
-    expect(tutorial).to_have_count(0)
-
-    tutorial_next = page.locator("#onboarding-tutorial-next")
-    for chapter, filename in enumerate(("09-battle-guidance.png", "10-guidance-complete.png"), 2):
+    assert query(database, marker_query, player_id) == [(0,)]
+    expected_auth = []
+    # The early Flash chapter controls expose only their left edge inside the stage.
+    chapter_entries = (
+        ((773, 529), 26, "08-authored-task-guidance.png"),
+        ((773, 609), 24, "09-authored-battle-guidance.png"),
+        ((779, 576), 20, "10-authored-final-guidance.png"),
+    )
+    for chapter, ((x, y), frame, filename) in enumerate(chapter_entries, 1):
+        page.mouse.click(bounds["x"] + x, bounds["y"] + y)
         expect(onboarding).to_have_attribute("data-chapter", str(chapter))
-        capture(stage, directory, filename)
-        tutorial_next.click()
+        expect(onboarding).to_have_attribute("data-tutorial-mode", "authored")
+        expect(tutorial).to_have_attribute("data-frame", str(frame), timeout=TIMEOUT)
+        expect(tutorial).to_have_attribute("data-state", "waiting")
+        deadline = monotonic() + 3
+        while query(database, marker_query, player_id) != [(chapter,)]:
+            assert monotonic() < deadline, f"The original Auth service did not persist tutorial marker {chapter}"
+            page.wait_for_timeout(25)
+        expected_auth.append(bytes((0, 9, chapter)))
+        tutorial_auth = sockets[first][1][auth_frames:]
+        assert frames_for(tutorial_auth, 2, chapter, exact=True) == expected_auth
+        capture(stage, directory, filename, animations="allow")
+    for frame in (37, 54):
+        page.mouse.click(bounds["x"] + 432, bounds["y"] + 598)
+        expect(tutorial).to_have_attribute("data-frame", str(frame), timeout=TIMEOUT)
+    expect(tutorial).to_have_attribute("data-state", "checkpoint")
+    capture(stage, directory, "10a-authored-final-game.png", animations="allow")
+    page.mouse.click(bounds["x"] + 704, bounds["y"] + 608)
     assert sockets[first][1][auth_frames:] == tutorial_auth
     screen(stage, "lobby")
     check_lobby(page, player_id, profile)
@@ -7378,7 +7385,7 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
         "lobby-record-open",
     ]
     assert len(sockets) == first + 5 and all(not socket.is_closed() for socket in live[first:first + 4])
-    assert query(database, marker_query, player_id) == [(1,)]
+    assert query(database, marker_query, player_id) == [(3,)]
     music(page, "lobby", "ulbgm02.mp3")
     hover_start = len(requests)
     check_lobby_hover(page, stage, directory)
@@ -7443,7 +7450,7 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     assert "onboarding" not in page.evaluate("window.reloginScreens")
     active_session_traffic(sockets, live, second, player_id)
     assert avatar(database, player_id) == [profile]
-    assert query(database, marker_query, player_id) == [(1,)]
+    assert query(database, marker_query, player_id) == [(3,)]
     verify_starter(database, profile[0], selected_parts)
     assert check_avatar_canvas(page, stage, equipped_parts(database, profile[0]), responses) == first_portrait
     music(page, "lobby", "ulbgm02.mp3")
