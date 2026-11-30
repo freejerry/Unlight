@@ -37,8 +37,8 @@ function presentation(exchange, distance) {
 
 export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
-  initialHp, revealCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
-  playHit, playHeal, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
+  initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
+  playHit, playHeal, playBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -52,8 +52,13 @@ export function createQuestBattleExchange(battle, {
   let cutInExit;
   let seenReveal = false;
   let revealTask = Promise.resolve();
+  let phaseReveal;
+  let opponentDisclosed = false;
+  let latestState;
+  const phaseCloses = new Set();
   let tableCloseTask;
   let rolled = false;
+  let bonusQueued = false;
   let lastFeatSequence = 0;
   let healthEventCount = 0;
   let earlyHp = [];
@@ -113,7 +118,9 @@ export function createQuestBattleExchange(battle, {
       }
       return;
     }
-    const activeInput = ['attack', 'defense'].includes(next.role);
+    const ownDrop = ['attack', 'defense'].includes(next.role);
+    const activeInput = ownDrop && exchange.inputAvailable !== false;
+    if (revealOpponentCards && (ownDrop ? exchange.submitted : exchange.opponentSubmitted)) next.timer = false;
     battle.dataset.combatRole = next.role;
     const label = { attack: '攻擊階段', defense: '防禦階段', waiting: '等待對手', result: '結算攻防' }[next.role];
     if (exchange.phase === 'uncertain') {
@@ -135,7 +142,7 @@ export function createQuestBattleExchange(battle, {
         stopTimer = next.timer ? startTimer(activeInput ? move.onTimeout : undefined) : undefined;
       }
     }
-    if (activeInput && next.role !== shown?.role) playQuestBattleEffect('phase', signal);
+    if (ownDrop && next.role !== shown?.role) playQuestBattleEffect('phase', signal);
     shown = next;
   }
 
@@ -381,6 +388,10 @@ export function createQuestBattleExchange(battle, {
       }
       earlyHp = [];
     }
+    if (playBonus && exchange.bonus && !bonusQueued) {
+      bonusQueued = true;
+      steps.push({ order: exchange.bonus.presentationOrder, play: () => playBonus(exchange.bonus) });
+    }
     // QuestView drains each source command's visual sequence before shifting the next command.
     const order = step => step.order ?? Number.MAX_SAFE_INTEGER;
     if (steps.length && root.dataset.presentation === 'settled') root.dataset.presentation = 'settling';
@@ -395,14 +406,15 @@ export function createQuestBattleExchange(battle, {
 
   async function whenPresented() {
     if (root.dataset.presentation !== 'settled') root.dataset.presentation = 'settling';
-    let queued, table, exit;
+    let queued, table, reveal, exit;
     do {
       queued = presentationTail;
       table = tableCloseTask;
+      reveal = revealTask;
       exit = cutInExit;
-      await Promise.all([queued, table, exit]);
+      await Promise.all([queued, table, reveal, exit]);
       await transformedActor;
-    } while (live() && (queued !== presentationTail || table !== tableCloseTask || exit !== cutInExit));
+    } while (live() && (queued !== presentationTail || table !== tableCloseTask || reveal !== revealTask || exit !== cutInExit));
     if (!live()) return false;
     root.dataset.presentation = 'settled';
     return true;
@@ -418,9 +430,33 @@ export function createQuestBattleExchange(battle, {
     onSettled?.(exchange);
   }
 
+  function closeDropPhase(stage, reveal, opponentDropped) {
+    if (!reveal || phaseCloses.has(stage)) return;
+    phaseCloses.add(stage);
+    opponentDisclosed ||= opponentDropped;
+    stopTimer?.freeze?.();
+    combatControls.hidden = true;
+    move.setCombatRole(undefined);
+    // Game's table opens the opponent's cards in each drop-finish command, before the next view command.
+    const pending = revealTask.then(async () => {
+      if (!live() || interrupted) return;
+      if (opponentDropped) {
+        root.dataset.revealStage = stage;
+        await revealOpponentCards(reveal);
+      } else if (!reduced()) await wait(300, signal);
+    });
+    revealTask = phaseReveal = pending;
+    void pending.then(() => {
+      if (phaseReveal !== pending || !live()) return;
+      phaseReveal = undefined;
+      update(latestState);
+    });
+  }
+
   function update(state) {
     const exchange = state?.exchange;
     if (!exchange || !live()) return;
+    latestState = state;
     interrupted = ['uncertain', 'closed'].includes(exchange.phase) || ['uncertain', 'closed'].includes(state.phase);
     root.dataset.exchangeKey = exchange.key ?? `${exchange.turn}:${exchange.index}`;
     battle.dataset.exchangeIndex = String(exchange.index);
@@ -428,20 +464,30 @@ export function createQuestBattleExchange(battle, {
     if (exchange.playerAttacks !== null) battle.dataset.playerAttacks = String(exchange.playerAttacks);
     const distance = state.result?.distance ?? Number(battle.dataset.distance);
     const hadPointTray = Boolean(shown && shown.role !== 'result');
-    paintRole(exchange, distance);
+    if (revealOpponentCards) {
+      if (Number.isSafeInteger(exchange.opponentTableCount) && !seenReveal && !exchange.cards) {
+        drawOpponent(opponentDisclosed ? undefined : exchange.opponentTableCount);
+      }
+      closeDropPhase('attack', exchange.attackCards, exchange.playerAttacks === false);
+      closeDropPhase('defense', exchange.defenceCards, exchange.playerAttacks === true);
+    }
+    if (!phaseReveal || interrupted) paintRole(exchange, distance);
     if (!seenReveal) {
       // SC54 freezes input. Confirmed points remain live until SC55 starts the ordered table close.
       const showPoints = (shown && shown.role !== 'result') || (exchange.cards && hadPointTray);
       paintPoints(exchange, showPoints);
     }
-    if (Number.isSafeInteger(exchange.opponentTableCount) && !seenReveal && !exchange.cards) {
+    if (!revealOpponentCards && Number.isSafeInteger(exchange.opponentTableCount) && !seenReveal && !exchange.cards) {
       drawOpponent(exchange.opponentTableCount);
     }
-    // The exchange can be rendered during defense, but only the final server packet opens either table.
     if (exchange.cards && !seenReveal) {
       seenReveal = true;
-      root.dataset.revealStage = 'final';
-      revealTask = Promise.resolve().then(() => live() && revealCards(exchange.cards));
+      if (!revealOpponentCards) root.dataset.revealStage = 'final';
+      revealTask = revealTask.then(() => {
+        if (!live() || (revealOpponentCards && interrupted)) return;
+        root.dataset.revealStage = 'final';
+        return revealCards(exchange.cards);
+      });
       tableCloseTask = revealTask.then(() => live() && sweepPlayedCards(exchange.cards)).then(closeBattlePoints);
     }
     queuePresentation(exchange, state.feats?.used, distance);

@@ -63,6 +63,105 @@ const originalMove = Object.freeze({
     'SC 0012000200000002323000000004747275650000000135000000047472756500000000',
   ]),
 });
+// Authenticated bodies from the original two-client first-combat capture.
+// Host attacks with #37 and guest defends with #46. This roll dealt no damage.
+const originalCombat = Object.freeze({
+  host: Object.freeze([
+    'CS 0007',
+    'SC 000d01',
+    'SC 000e0000000d34322c34382c322c33372c32330000001f05',
+    'SC 000f0000000236310000000101',
+    'SC 0010',
+    'CS 0008ff',
+    'SC 001e01ff',
+    'CS 000b00000000',
+    'SC 002501',
+    'SC 002500',
+    'SC 0011',
+    'SC 002802',
+    'SC 001201020000000000000000000000000000000000000000',
+    'SC 003401000000000000000000000000',
+    'SC 003400000000000000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 001501',
+    'CS 000d000000250301',
+    'SC 0034010000000233370000000100000006',
+    'SC 0023010000000025',
+    'CS 000e0000002500',
+    'SC 003401000000000000000000000000',
+    'SC 0024010000000025',
+    'CS 000d000000250501',
+    'SC 0034010000000233370000000100000006',
+    'SC 0023010000000025',
+    'CS 001200000000',
+    'SC 002601',
+    'SC 003400000000000000000000000005',
+    'SC 0034010000000233370000000100000006',
+    'SC 0016000000023337000000047472756500000000000000000000',
+    'SC 003400000000000000000000000005',
+    'SC 0034010000000233370000000100000006',
+    'SC 001700',
+    'SC 0023000000000000',
+    'SC 0024000000000000',
+    'SC 0023000000000000',
+    'SC 002700',
+    'SC 0034000000000234360000000000000005',
+    'SC 0034010000000233370000000100000006',
+    'SC 0018000000023337000000047472756500000002343600000004747275650000',
+    'SC 0019000000023337000000047472756500000002343600000004747275650000',
+    'SC 001a010000000b322c342c322c312c312c3000000009342c352c332c352c34',
+    'SC 003401000000000000000000000005',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000100000005',
+    'SC 001500',
+  ]),
+  guest: Object.freeze([
+    'CS 0007',
+    'SC 000d01',
+    'SC 000e0000000d34362c31392c35362c33342c380000001f05',
+    'SC 000f0000000236330000000101',
+    'SC 0010',
+    'SC 002500',
+    'CS 0008ff',
+    'SC 001e01ff',
+    'CS 000b00000000',
+    'SC 002501',
+    'SC 0011',
+    'SC 002802',
+    'SC 001200020000000000000000000000000000000000000000',
+    'SC 003401000000000000000000000005',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000000000005',
+    'SC 001500',
+    'SC 0023000000000000',
+    'SC 0024000000000000',
+    'SC 0023000000000000',
+    'SC 002600',
+    'SC 0034000000000233370000000100000006',
+    'SC 003401000000000000000000000005',
+    'SC 0016000000000000000000000002333700000004747275650000',
+    'SC 0034000000000233370000000100000006',
+    'SC 003401000000000000000000000005',
+    'SC 001701',
+    'CS 000f0000002e0001',
+    'SC 002301000000002e',
+    'CS 00100000002e00',
+    'SC 002401000000002e',
+    'CS 000f0000002e0001',
+    'SC 002301000000002e',
+    'CS 001300000000',
+    'SC 002701',
+    'SC 0034000000000233370000000100000006',
+    'SC 0034010000000234360000000000000005',
+    'SC 0018000000023436000000047472756500000002333700000004747275650000',
+    'SC 0019000000023436000000047472756500000002333700000004747275650000',
+    'SC 001a000000000b322c342c322c312c312c3000000009342c352c332c352c34',
+    'SC 003401000000000000000000000000',
+    'SC 003400000000000000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 001501',
+  ]),
+});
 const opening = Object.freeze({ roomId: 'a1b2c3d4e50', rule: 0, multi: false, distance: 2,
   deckSize: 50, playerEventDeckSize: 5, opponentEventDeckSize: 5 });
 
@@ -86,6 +185,16 @@ function packet(command, ...fields) {
 function moveResult({ local = '', localFace = '', foe = '', foeFace = '', playerInitiative = true, distance = 2 } = {}) {
   return packet(18, Buffer.from([Number(playerInitiative), distance]), string(local), string(localFace),
     string(foe), string(foeFace), Buffer.from([0, 0, 0, 0]));
+}
+
+function combatCards(command, player, opponent) {
+  const fields = [player, opponent].flatMap(cards => [string(cards.map(card => card.id).join(',')),
+    string(cards.map(card => card.up).join(','))]);
+  return packet(command, ...fields, Buffer.from([0, 0]));
+}
+
+function points(player, ids, mask, value) {
+  return packet(52, int(Number(player), 1), string(ids), int(mask), int(value));
 }
 
 function gamePeer(t, { beforeSend = () => {}, assertOpen = () => {}, now = () => 750 } = {}) {
@@ -289,6 +398,174 @@ test('a source timed closure may settle without either Done receipt', async t =>
   assert.equal(duel.snapshot.opponentMoveSubmitted, false);
   assert.equal(duel.snapshot.result.playerInitiative, false);
   assert.deepEqual(writes, ['0007']);
+});
+
+test('replays both original Game combat peers through the mirrored dice and role swap', async t => {
+  for (const [actor, trace] of Object.entries(originalCombat)) {
+    const host = actor === 'host';
+    const { duel, receive, writes } = gamePeer(t);
+    const scope = { encounterKey: opening.roomId, exchangeKey: '1:1' };
+    const requests = {
+      7: () => duel.ready(),
+      8: body => duel.chooseMove(body.readInt8(2)),
+      11: () => duel.commitMove(),
+      13: body => duel.addBattleCard(body.readInt32BE(2), scope),
+      14: body => duel.removeBattleCard(body.readInt32BE(2), scope),
+      15: body => duel.addBattleCard(body.readInt32BE(2), scope),
+      16: body => duel.removeBattleCard(body.readInt32BE(2), scope),
+      18: () => duel.commitBattle(scope),
+      19: () => duel.commitBattle(scope),
+    };
+    const tasks = [];
+    let attackClosed = false;
+    let defenseClosed = false;
+    for (const row of trace) {
+      const [direction, hex] = row.split(' ');
+      const body = Buffer.from(hex, 'hex');
+      const code = body.readUInt16BE();
+      if (direction === 'CS') {
+        const task = requests[code](body);
+        tasks.push(task);
+        void task.catch(() => {});
+        assert.equal(writes.at(-1), hex);
+      } else {
+        receive(hex);
+        assert.notEqual(duel.snapshot.phase, 'uncertain');
+        const { exchange } = duel.snapshot;
+        if (code === 22) {
+          attackClosed = true;
+          assert.deepEqual(exchange.attackCards.opponentCards, host ? [] : [{ id: 37, up: true }]);
+        } else if (!attackClosed) assert.equal(exchange?.attackCards ?? null, null);
+        if (code === 24) {
+          defenseClosed = true;
+          assert.deepEqual(exchange.defenceCards.opponentCards, [{ id: host ? 46 : 37, up: true }]);
+        } else if (!defenseClosed) assert.equal(exchange?.defenceCards ?? null, null);
+      }
+    }
+    await Promise.all(tasks);
+    const { exchange, exchangeHistory, opponentHandCount } = duel.snapshot;
+    const [first] = exchangeHistory;
+    assert.deepEqual(first.dice.attackDice, [2, 4, 2, 1, 1, 0]);
+    assert.deepEqual(first.dice.defenceDice, [4, 5, 3, 5, 4]);
+    assert.deepEqual(first.damage, []);
+    assert.equal(first.playerAttacks, host);
+    assert.equal(first.boundary, 'next-attack');
+    assert.equal(exchange.playerAttacks, !host);
+    assert.equal(exchange.inputAvailable, false);
+    assert.equal(opponentHandCount, 5);
+  }
+});
+
+test('Game combat authorizes only the active role and reveals SC22 and SC24 separately', async t => {
+  const host = gamePeer(t);
+  const guest = gamePeer(t);
+  const scope = { encounterKey: opening.roomId, exchangeKey: '1:1' };
+  for (const [peer, role] of [[host, 'host'], [guest, 'guest']]) {
+    const ready = peer.duel.ready();
+    const attacker = role === 'host';
+    peer.receive(...originalDraw[role], '0011', moveResult({ playerInitiative: attacker }),
+      points(false, '', 0, attacker ? 0 : 3), points(true, '', 0, attacker ? 3 : 0), packet(21, int(Number(attacker), 1)));
+    await ready;
+  }
+  assert.equal(host.duel.snapshot.exchange.phase, 'attack');
+  assert.equal(guest.duel.snapshot.exchange.phase, 'awaiting-defense');
+  await assert.rejects(guest.duel.commitBattle(scope), { kind: 'match-duel-play-unavailable' });
+  await assert.rejects(host.duel.addBattleCard(19, { ...scope, exchangeKey: '1:2' }), { kind: 'match-duel-play-unavailable' });
+  const placeAttack = host.duel.addBattleCard(19, scope);
+  assert.equal(host.writes.at(-1), '000d000000130101');
+  host.receive(points(true, '19', 1, 5), '0023010000000013');
+  assert.deepEqual((await placeAttack).exchange.activePlayerCardIds, [19]);
+  guest.receive('0023000000000000', points(false, '19', 1, 5));
+  assert.equal(guest.duel.snapshot.exchange.opponentTableCount, 1);
+  assert.equal(guest.duel.snapshot.exchange.attackCards, null);
+  assert.equal(guest.duel.snapshot.exchange.activePlayerCardIds?.includes(19) ?? false, false);
+
+  const doneAttack = host.duel.commitBattle(scope);
+  assert.equal(host.writes.at(-1), '001200000000');
+  host.receive('002601');
+  guest.receive('002600');
+  assert.equal(host.duel.snapshot.exchange.submitted, true);
+  assert.equal(guest.duel.snapshot.exchange.opponentSubmitted, true);
+  assert.equal(guest.duel.snapshot.exchange.attackCards, null);
+  const attackCards = [{ id: 19, up: true }];
+  host.receive(combatCards(22, attackCards, []));
+  guest.receive(combatCards(22, [], attackCards));
+  await doneAttack;
+  assert.deepEqual(guest.duel.snapshot.exchange.attackCards.opponentCards, attackCards);
+  assert.equal(guest.duel.snapshot.exchange.defenceCards, null);
+  host.receive('001700');
+  guest.receive('001701');
+  assert.equal(guest.duel.snapshot.exchange.opponentTableCount, 1);
+  assert.equal(guest.duel.snapshot.exchange.opponentSubmitted, false);
+  assert.equal(guest.duel.snapshot.exchange.phase, 'defense');
+  await assert.rejects(host.duel.commitBattle(scope), { kind: 'match-duel-play-unavailable' });
+
+  const placeDefense = guest.duel.addBattleCard(44, scope);
+  assert.equal(guest.writes.at(-1), '000f0000002c0001'); // Defense add requests use the default index.
+  guest.receive('002301000000002c');
+  host.receive('0023000000000000');
+  await placeDefense;
+  const turnDefense = guest.duel.rotateBattleCard(44, scope);
+  assert.equal(guest.writes.at(-1), '00110000002c020000');
+  guest.receive('00210102000000002c00');
+  host.receive('00210002000000000000');
+  await turnDefense;
+  const doneDefense = guest.duel.commitBattle(scope);
+  assert.equal(guest.writes.at(-1), '001300000000');
+  guest.receive('002701');
+  host.receive('002700');
+  assert.equal(host.duel.snapshot.exchange.defenceCards, null);
+  const defenceCards = [{ id: 44, up: false }];
+  host.receive(combatCards(24, attackCards, defenceCards));
+  guest.receive(combatCards(24, defenceCards, attackCards));
+  await doneDefense;
+  assert.deepEqual(host.duel.snapshot.exchange.defenceCards.opponentCards, defenceCards);
+  assert.equal(host.duel.snapshot.exchange.cards, null);
+  host.receive(combatCards(25, attackCards, defenceCards));
+  guest.receive(combatCards(25, defenceCards, attackCards));
+  assert.equal(host.duel.snapshot.exchange.opponentTableCount, null);
+
+  host.receive(packet(26, int(1, 1), string('4,5,2'), string('4')));
+  guest.receive(packet(26, int(0, 1), string('4,5,2'), string('4')));
+  assert.deepEqual(host.duel.snapshot.exchange.damage, []);
+  assert.deepEqual(guest.duel.snapshot.exchange.healthEvents, []);
+  host.receive('002b000000000100', '00430101');
+  guest.receive('002b010000000100', '00310100000009');
+  const hostExchange = host.duel.snapshot.exchange;
+  assert.deepEqual(hostExchange.bonus, { type: 1, value: 1, presentationOrder: 3 });
+  assert.ok(hostExchange.dice.presentationOrder < hostExchange.healthEvents[0].presentationOrder);
+  assert.ok(hostExchange.healthEvents[0].presentationOrder < hostExchange.bonus.presentationOrder);
+  assert.equal(guest.duel.snapshot.exchange.bonus, null);
+  assert.deepEqual(guest.duel.snapshot.exchange.hitPoints, { player: 9, opponent: null });
+  assert.equal(guest.duel.snapshot.exchange.damage[0].damage, 1);
+  for (const [peer, attacker] of [[host, false], [guest, true]]) {
+    peer.receive(points(false, '', 0, 5), points(true, '', 0, 0), packet(21, int(Number(attacker), 1)));
+    const { exchange, exchangeHistory } = peer.duel.snapshot;
+    assert.equal(exchangeHistory[0].boundary, 'next-attack');
+    assert.equal(exchangeHistory[0].phase, 'complete');
+    assert.equal(exchange.playerAttacks, attacker);
+    assert.equal(exchange.key, '1:2');
+    assert.equal(exchange.inputAvailable, false);
+    assert.equal(exchange.cards, null);
+    await assert.rejects(peer.duel.commitBattle({ ...scope, exchangeKey: '1:2' }), { kind: 'match-duel-play-unavailable' });
+  }
+});
+
+test('out-of-order dice or a premature opponent reveal cannot create a Game exchange result', async t => {
+  for (const invalid of [packet(26, int(1, 1), string('4'), string('5')),
+    combatCards(22, [], [{ id: 47, up: true }])]) {
+    const peer = gamePeer(t);
+    const ready = peer.duel.ready();
+    peer.receive(...originalDraw.host, '0011', moveResult(), '001501');
+    await ready;
+    peer.receive(invalid);
+    const { phase, exchange } = peer.duel.snapshot;
+    assert.equal(phase, 'uncertain');
+    assert.equal(exchange.attackCards, null);
+    assert.equal(exchange.cards, null);
+    assert.equal(exchange.dice, null);
+    assert.deepEqual(exchange.healthEvents, []);
+  }
 });
 
 test('source refusals are recoverable while ambiguous late replies cannot change hand', async t => {

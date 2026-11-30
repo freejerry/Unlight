@@ -285,7 +285,8 @@ export function createQuestBattleMove({
   }
   function selectable() {
     if (!combat) return moveEnabled && snapshot?.phase === 'move' && (snapshot.ready?.turn ?? turn) === turn && !snapshot.moveSubmitted;
-    return combatTurn() && !snapshot.exchange.submitted && ['attack', 'defense'].includes(combatRole) && snapshot.exchange.phase === combatRole;
+    return combatTurn() && snapshot.exchange.inputAvailable !== false && !snapshot.exchange.submitted &&
+      ['attack', 'defense'].includes(combatRole) && snapshot.exchange.phase === combatRole;
   }
   function canSend() { return live() && drawn && selectable() && !snapshot.operation && !localAction && !clickGate; }
 
@@ -489,7 +490,7 @@ export function createQuestBattleMove({
       button.setAttribute('aria-disabled', String(combat || !enabled || button.disabled));
     }
     if (combatDone) {
-      const ownDrop = combatTurn() && ['attack', 'defense', 'committing'].includes(snapshot.exchange.phase);
+      const ownDrop = combatTurn() && snapshot.exchange.inputAvailable !== false && ['attack', 'defense', 'committing'].includes(snapshot.exchange.phase);
       combatDone.hidden = !ownDrop || snapshot.exchange.submitted === true;
       combatDone.setAttribute('aria-disabled', String(!combat || !enabled));
     }

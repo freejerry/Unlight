@@ -1834,11 +1834,11 @@ function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands) {
   return async () => { await Promise.all(poses.map(exit => exit())); cutIn.remove(); };
 }
 
-function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false } = {}) {
+function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sides = 'both' } = {}) {
   const rows = [
     [hands.playerTable, result.playerCards, false, 380, 389, false],
     [hands.opponentTable, result.opponentCards, result.opponentLocked, 378, 127, true],
-  ];
+  ].filter(([, , , , , foe]) => sides === 'both' || sides === (foe ? 'opponent' : 'player'));
   const definitions = actionCards(rows.flatMap(([, cards, locked]) => locked ? [] : cards.map(card => card.id)), signal);
   return Promise.all(rows.map(async ([parent, cards, locked, cx, cy, side]) => {
     const backs = side ? Array.from(parent.children).filter(node => node.classList.contains('quest-battle-dealt-back')) : [];
@@ -1885,6 +1885,64 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false } = 
     }
     if (side && (nodes.length || holdEmptyOpponent) && !reduced()) await wait(300, signal);
   }));
+}
+
+function opponentRevealKey({ opponentLocked, opponentBackCount = 0, opponentCards }) {
+  return JSON.stringify([opponentLocked, opponentBackCount, opponentCards.map(({ id, up }) => [id, up])]);
+}
+
+function initialDamageEntrance() {
+  // BetweenAS3 Bounce.easeIn, sampled for the source's 100ms move from x=-140 to x=10.
+  return Array.from({ length: 31 }, (_, tick) => {
+    const t = 1 - tick / 30;
+    const [turn, offset] = t < 1 / 2.75 ? [0, 0] : t < 2 / 2.75 ? [1.5, .75]
+      : t < 2.5 / 2.75 ? [2.25, .9375] : [2.625, .984375];
+    const bounce = 7.5625 * (t - turn / 2.75) ** 2 + offset;
+    return { translate: `${-150 * bounce}px 0` };
+  });
+}
+
+function createInitialDamageBonus(parent, meter, artwork, initial, signal) {
+  let count = initial;
+  let image, ready;
+  if (artwork) {
+    image = new Image(artwork.width, artwork.height);
+    image.src = new URL(artwork.file, art);
+    image.alt = '';
+    place(image, artwork.x, artwork.y, artwork.width, artwork.height);
+    ready = image.decode().then(() => true, () => false);
+  }
+
+  return async ({ type, value }) => {
+    if (type !== 1 || value !== 1 || signal.aborted) return;
+    if (!reduced() && await ready && !signal.aborted) {
+      const notice = layer(parent, 'quest-battle-initial-damage', 0, 'quest-battle-initial-damage');
+      place(notice, 10, 174, artwork.width, artwork.height);
+      notice.setAttribute('role', 'img');
+      notice.setAttribute('aria-label', '首次傷害獎勵');
+      notice.append(image);
+      const glow = 'drop-shadow(0 0 3px white)';
+      try {
+        notice.dataset.state = 'entering';
+        await animate(notice, initialDamageEntrance(), 100, signal, 0, 'linear');
+        await animate(notice, [{ filter: 'drop-shadow(0 0 1.8px red)' }, { filter: glow }], 200, signal, 0, 'linear');
+        if (signal.aborted) return;
+        notice.style.filter = glow;
+        notice.dataset.state = 'shown';
+        await wait(1000, signal);
+        await animate(notice, [{ filter: glow }, { filter: 'drop-shadow(0 0 0 transparent)' }], 100, signal, 0, 'linear');
+        notice.style.filter = '';
+        if (signal.aborted) return;
+        notice.dataset.state = 'leaving';
+        await animate(notice, [{ translate: '0 0' }, { translate: '-150px 0' }], 100, signal, 0, quadIn);
+      } finally {
+        notice.remove();
+      }
+    }
+    if (signal.aborted) return;
+    count += value;
+    meter.value = `Bonus ${count}`;
+  };
 }
 
 function showMoveArrows(battle, assets, result, signal) {
@@ -1965,20 +2023,25 @@ async function renderBattleHud(battle, sourceAvatar, {
   const controls = layer(main, 'quest-battle-move-controls', 2, 'quest-battle-move-controls');
   controls.hidden = true;
   sprite(controls, hud.done?.plate);
-  const combatControls = matchPlay ? null : layer(main, 'quest-battle-combat-controls', 2, 'quest-battle-combat-controls');
-  if (combatControls) {
-    combatControls.hidden = true;
-    sprite(combatControls, hud.done?.plate);
-  }
+  const combatControls = layer(main, 'quest-battle-combat-controls', 2, 'quest-battle-combat-controls');
+  combatControls.hidden = true;
+  sprite(combatControls, hud.done?.plate);
   const turn = output(main, 'quest-battle-turn', 'sr-only', 0, 0);
   turn.setAttribute('aria-label', '回合');
+  let bonusLayer;
+  let playBonus;
   if (hud.bonus) {
-    const { initial, x, y, width, height, color, fontSize, letterSpacing } = hud.bonus;
-    const bonus = output(main, 'quest-battle-bonus-meter', 'quest-battle-bonus', x, y, width, height);
+    const { initial, x, y, width, height, color, fontSize, letterSpacing, firstAttack } = hud.bonus;
+    if (matchPlay) bonusLayer = layer(battle, 'quest-battle-bonus-notice', 25);
+    const bonus = output(bonusLayer ?? main, 'quest-battle-bonus-meter', 'quest-battle-bonus', x, y, width, height);
     bonus.value = `Bonus ${initial}`;
     bonus.style.color = color;
     bonus.style.fontSize = `${fontSize}px`;
     bonus.style.letterSpacing = `${letterSpacing}px`;
+    if (matchPlay) {
+      bonus.style.zIndex = '1';
+      playBonus = createInitialDamageBonus(bonusLayer, bonus, firstAttack, initial, signal);
+    }
   }
   const deck = mountDeckStock(battle, encounter.duel.deckSize, signal);
   const roster = layer(battle, 'quest-battle-roster', 30);
@@ -2009,7 +2072,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const opponentCardIds = [...encounter.opponentCardIds];
   const confirmedCardId = id => Number.isSafeInteger(id) && id > 0;
   const knownOpponentCard = id => confirmedCardId(id) && definitions.has(id);
-  // Quest's SC37 identifies the CPU deck. Flash installs rollover for its cards on every map.
+  // Flash installs rollover for each known foe card, including slot 0 in a normal Game duel.
   const opponentTab = opponentCardIds.some(confirmedCardId) ? createQuestBattleReserve(battle, {
       artwork: hud.characterChange?.reserveTab, definitions, signal, side: 'opponent',
       inspect: (parent, definition, row, damage, cardSignal, elementId) => inspectRosterCard(
@@ -2030,7 +2093,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const hands = createHands(battle);
   const covered = createCoveredOpponentCards(hands, signal);
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
-    roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
+    bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
   const move = createQuestBattleMove({ battle, scene: matchPlay ?? scene, readBattle, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
     multi: encounter.duel.multi, signal, isCurrent, animate, wait,
     holdCardUse({ sequence, turn, exchangeKey }) {
@@ -2134,7 +2197,8 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function updateOpponentInspection() {
     if (!opponentTab) return;
-    const party = visualRoster()?.opponent;
+    // The Game 1vs1 opening already confirms its only foe. Its play receipts have no Quest roster.
+    const party = matchPlay ? { activeIndex: 0, cards: [actors.opponent] } : visualRoster()?.opponent;
     const active = opponentTransformCard ?? party?.cards?.[party.activeIndex];
     const hp = opponentTransformCard ? active.hp : presentedOpponentHp(active?.index, active?.cardId);
     if (!active || party.cards.length !== opponentCardIds.length
@@ -2647,13 +2711,16 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
     if (!combatView) {
       const active = { key, turn: source.turn, index: source.index, settled: false };
+      let shownOpponent;
       combatView = active;
+      const live = () => !signal.aborted && combatView === active && isCurrent();
       active.view = createQuestBattleExchange(battle, {
         signal, isCurrent, assets: hud.combat, status, hands, move, combatControls, showTable, showPhase, layer, sprite, place, animate, wait,
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands),
         startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
+        playBonus,
         playHit: playQuestHitEffect, playHeal: playQuestHealEffect, getEffectSignal: standEffectScopes.get,
         playAttackPose: playQuestAttackPose, cardPlacement: move.cardPlacement,
         playTransform: event => presentTransform(event, active),
@@ -2666,18 +2733,27 @@ async function renderBattleHud(battle, sourceAvatar, {
         updateHp,
         initialHp: Object.fromEntries(healthIndicators.map(([side, indicator]) => [side, Number(indicator?.dataset.hp)])),
         drawOpponent: count => {
-          hands.opponentTable.hidden = false;
+          if (count !== undefined) hands.opponentTable.hidden = false;
           const current = latest.exchange;
           const currentKey = current?.key ?? `${current?.turn}:${current?.index}`;
           covered.draw(currentKey === key ? latest.opponentHandCount : null, count);
         },
+        revealOpponentCards: matchPlay ? async reveal => {
+          await covered.settled();
+          if (!live()) return;
+          hands.opponentTable.hidden = false;
+          await revealMoveCards(hands, reveal, signal, { sides: 'opponent', holdEmptyOpponent: true });
+          shownOpponent = opponentRevealKey(reveal);
+        } : undefined,
         revealCards: async reveal => {
-          await Promise.all([covered.settled(), move.discardsSettled()]);
-          if (signal.aborted || combatView !== active || !isCurrent()) return;
+          const placements = matchPlay ? move.placementsSettled() : undefined;
+          await Promise.all([covered.settled(), move.discardsSettled(), placements]);
+          if (!live()) return;
           hands.opponentTable.hidden = false;
           const spent = new Set(reveal.playerCards.map(({ id }) => id));
           for (const card of Array.from(hands.player.children)) if (spent.has(Number(card.dataset.cardId))) card.remove();
-          await revealMoveCards(hands, reveal, signal);
+          const sides = matchPlay && shownOpponent === opponentRevealKey(reveal) ? 'player' : 'both';
+          await revealMoveCards(hands, reveal, signal, { sides });
         },
       });
       covered.draw(null, 0, false);
@@ -3110,7 +3186,8 @@ async function renderBattleHud(battle, sourceAvatar, {
             status.value = '等待角色更換。';
             return;
           }
-          const current = confirmedBattleActors(latest);
+          // Game 1vs1 uses the fixed actors confirmed by the opening; it has no Quest roster switches.
+          const current = matchPlay ? actors : confirmedBattleActors(latest);
           if (current && ['player', 'opponent'].every(side => current[side].cardId === actors[side].cardId
             && current[side].index === actors[side].index)) updateCombat(source);
         }

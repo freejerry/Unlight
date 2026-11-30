@@ -13836,6 +13836,53 @@
       "width": 166,
       "height": 52,
       "sha256": "db0ae512e1d2a61a68f98cd1ced79059f62ede19d1550c7c1111aa3d3b8a11c5"
+    },
+    "quest-battle-bonus-initial-damage.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8,
+        17
+      ],
+      "bitmapIds": [
+        7,
+        16
+      ],
+      "sourceDepths": [
+        5,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_ini",
+          "spriteId": 9,
+          "frame": 1,
+          "box": [
+            7,
+            -1,
+            134,
+            32
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 1,
+          "box": [
+            24,
+            17,
+            15,
+            14
+          ]
+        }
+      ],
+      "x": 7.0,
+      "y": -1.0,
+      "width": 134,
+      "height": 32,
+      "sha256": "20ecc11054de892300e72b2dcff6eb9a2a58a057332d17daff2162e3125c2199"
     }
   },
   "searchThumbnails": {
@@ -21643,7 +21690,14 @@
         "height": 100,
         "color": "#e0e0e0",
         "fontSize": 18,
-        "letterSpacing": 2
+        "letterSpacing": 2,
+        "firstAttack": {
+          "file": "quest-battle-bonus-initial-damage.png",
+          "x": 7.0,
+          "y": -1.0,
+          "width": 134,
+          "height": 32
+        }
       },
       "characterChange": {
         "panel": {

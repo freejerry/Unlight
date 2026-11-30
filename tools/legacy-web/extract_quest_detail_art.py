@@ -42,6 +42,7 @@ DEFINITION_TAGS = {
     6: "DefineBits", 20: "DefineBitsLossless", 35: "DefineBitsJPEG3", 36: "DefineBitsLossless2",
 }
 SOURCE_DIGESTS = {
+    "message_bonus": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
     "btn_mapback_ch": "b7fcfdaef7346263f02b5fe5887ec05861a2b24af4fd05669053184059f36804",
     "btn_quest": "3cdd8a9f8cd256058566c581c6813c0d20146172d95a1753960152778ee5b237",
     "map_data": "c8a1784e2202fa4e317482fdd7ece2b93f910fbf220b30aa3dd3a8cb0a2fd81e",
@@ -149,7 +150,7 @@ BATTLE_SOURCE_DIRS = {
                      "bg_btl99a", "bg_btl99b"), "bg"),
     **dict.fromkeys(("base", "phase", "space", "range_ch", "time_base", "life_base", "card_base", "cardempty", "ok",
                      "chat_base", "skill_base", "avatar_ch", "arrow_move", "num_btl_p", "panel_change", "think",
-                     "chara_status"), "game"),
+                     "chara_status", "message_bonus"), "game"),
     **dict.fromkeys(("op_hukidashi", "op_up", "op_down", "op_name"), "game/opening"),
     **dict.fromkeys(("move_f_ch", "move_b_ch", "move_s_ch", "move_c_ch"), ""),
 }
@@ -864,7 +865,7 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
     return pieces, shapes
 
 
-def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False):
+def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False):
     manifest_path = art / "sources.json"
     manifest = json.loads(manifest_path.read_text())
     if manifest["assetRevision"] != REVISION:
@@ -874,7 +875,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     castle_stages = {stage: previous_stages[stage] for stage in ("0", "10") if stage in previous_stages}
     castle_art = {name: layer for name, layer in manifest["layers"].items()
                   if castle_stages and name.startswith("quest-battle-stage00-")}
-    if not (move_faces or battle_stages or character_change):
+    selective = move_faces or battle_stages or character_change or battle_bonus
+    if not selective:
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
             if not name.startswith(("quest-detail-", "quest-battle-"))
@@ -1109,6 +1111,20 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             opening["names"][key] = battle_art(source, f"opening-name-{key}", lines, number, sourceLabel=key)
         return opening
 
+    def first_attack_bonus_art():
+        source = movie("message_bonus")
+        # DuelBonusMessImage enables bonus_ini and selects frame 1 of num_w
+        # for SC67(1,1). The original scene moves the composite as one clip.
+        motif = source.instance("bonus_ini")
+        mark = source.instance("num_w") | {"spriteFrame": 1}
+        return battle_art(source, "bonus-initial-damage", [motif, mark], sourceDepths=[5, 20],
+                          sourceParts=[
+                              {"instance": "bonus_ini", "spriteId": source.original_id(motif),
+                               "frame": 1, "box": [7, -1, 134, 32]},
+                              {"instance": "num_w", "spriteId": source.original_id(mark),
+                               "frame": 1, "box": [24, 17, 15, 14]},
+                          ])
+
     def chat_art():
         source = movie("chat_base")
         chat = source.instance("chat_base")
@@ -1260,7 +1276,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
                               "framesPerSecond": QUEST_STAGE_FRAME_RATE}
         return faces
 
-    if move_faces or battle_stages or character_change:
+    if selective:
         if move_faces:
             faces = manifest["battle"]["hud"]["movePresentation"]["cutIns"]
             faces.update(move_face_art(move_faces))
@@ -1271,6 +1287,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             hud = manifest["battle"]["hud"]
             hud["characterChange"] = character_change_art()
             hud["table"]["change"] = character_change_table()
+        if battle_bonus:
+            manifest["battle"]["hud"]["bonus"]["firstAttack"] = first_attack_bonus_art()
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
         return
 
@@ -1455,7 +1473,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "chat": chat_art(),
             "skills": skill_art(),
             "bonus": {"initial": 0, "x": 10, "y": 150, "width": 170, "height": 100,
-                      "color": "#e0e0e0", "fontSize": 18, "letterSpacing": 2},
+                      "color": "#e0e0e0", "fontSize": 18, "letterSpacing": 2,
+                      "firstAttack": first_attack_bonus_art()},
         }
     def hit_rect(source, placement):
         x0, y0, x1, y1 = bounds(source.symbol(placement))
@@ -1594,5 +1613,8 @@ if __name__ == "__main__":
                         help="refresh only this battle stage in an existing output (repeatable)")
     parser.add_argument("--character-change", action="store_true",
                         help="refresh only the source character change scene artwork")
+    parser.add_argument("--battle-bonus", action="store_true",
+                        help="refresh only the first-attack bonus artwork")
     args = parser.parse_args()
-    extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage, args.character_change)
+    extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
+            args.character_change, battle_bonus=args.battle_bonus)

@@ -34,13 +34,25 @@
 
 新版雙帳號從原連線進首回合，暫緩訪客真實 Ready 時兩端仍等候，放行後才發出首手牌。兩版每人各取五張行動牌及一張事件牌，行動牌庫由 50 降到 40。新版實測旋轉、放牌、撤回、重放及雙方確認，對手端的牌背帶著同一物件來回，只有 `SC18` 後才渲染牌面。另跑一方前進、一方待機，真正 `SC40(1)` 已更新畫面至近距離而 `SC18` 仍暫緩，兩張立繪可見且牌仍蓋牌。兩個新版實跑都核對原版 Game 身分、原始回執與戰局記錄。移動顯示限時 60 秒，Ruby 仍以 120 秒為階段期限。 [新版驗收與對照截圖](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-move/README.md) · [近距離、揭牌暫緩](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-move/distance-change/16-native-host-public-move-reveal-held.png)
 
+### 真人 1vs1 首組普通攻防
+
+移動結束後，原版 Game 由 `SC21` 指定攻擊者。攻擊者放牌／撤回使用 `CS13`／`CS14`，防禦者使用 `CS15`／`CS16`。雙方收到 `SC35`／`SC36`，對手端牌號遮為 0。攻擊者按 OK 送 `CS18`，收到 `SC38`、`SC22` 揭露攻擊牌，接著 `SC23` 才進防禦。防禦者按 OK 送 `CS19`，收到 `SC39`、`SC24` 揭露防禦牌，隨後 `SC25` 收桌、`SC26` 擲骰。兩個 OK 指令均有兩個空字串欄位。有傷害時由 `SC43` 確認傷害，原版也可推送 `SC49` 表示絕對血量。雙方存活時，以反向的 `SC21` 開始同回合下一組攻防。 [原版 Ruby 階段回覆](../../../app/server/src/controller/duel_controller.rb#L545) · [Flash 接收時序](../../../app/client/src/net/server/GameServer.as#L589) · [封包與 UI 盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-combat-source.md)
+
+繁中 Flash 實跑誘惑森林中距離，房主用 #37 攻擊，訪客用 #46 防禦。兩人各放牌、收回、重放。對手的攻擊牌在 `SC22` 後出現在防禦者桌面。兩端收到相同的骰點，攻擊 1 點命中、防禦 4 點格擋，血量維持 7/7 與 8/8，並收到反向 `SC21`。原版畫面取樣涵蓋擲骰前後，骰點與攻守交換另由雙端封包確認。 [原版實跑與截圖](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-first-combat/README.md) · [防禦階段的攻擊牌面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-first-combat/20-original-guest-defense-hand.png)
+
+新版在同一原版 Ruby 服務實跑近距離普通攻防。兩端實際 `SC22`、`SC24` 暫緩時分別維持攻擊牌背與防禦牌背，放行後按照各自階段揭露。回覆 `SC25` 收桌時保留已公開的對手牌，接續用 `SC26` 的同一組骰點呈現兩端畫面。正常亂數案例為 1 點命中、2 點格擋，雙方血量維持，已驗到反向 `SC21` 和首組攻防歸檔。左上角對手角色卡使用開場確認的角色，血量跟隨戰場上已顯示的讀值。 [兩版畫面並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-first-combat-comparisons/03-revealed-attack.png) · [新版實跑與重跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-combat/README.md)
+
+隔離的繁中 Flash 固定亂數測例以原版規則實際造成 1 點傷害。骰子仍在場上時，訪客維持 8 HP。接到兩端相對應的 `SC43` 並完成演出後，訪客顯示 7 HP，房主獨有 `Bonus 1`，隨後輪到訪客攻擊。原版快照記錄骰點和傷害，初擊獎勵由畫面與原版發送邏輯核對。 [原版固定亂數測例](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-first-combat/seeded-wound/README.md) · [初擊獎勵來源](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-first-damage-bonus-source.md)
+
+新版的固定亂數測例由訪客以近距離 #26 攻擊，房主翻轉 #2 防禦。兩端收到實際 2 點命中對 1 點格擋，房主的血量在骰子退場後才由 7 降為 6。只有訪客收到 `SC67(1,1)`。顯示初擊圖樣時仍為 `Bonus 0`，圖樣離場後才改成 `Bonus 1`。原始 SWF 圖樣已保留，外光使用 CSS 近似。實拍亦驗了左上角對手角色卡可展開和翻面。快照依實際角色、距離與取樣時點而異。戰鬥訊息欄的出牌及傷害文字待接入。 [新版固定亂數測例](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-first-combat/seeded-wound/README.md) · [擲骰與扣血後並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-first-combat-comparisons/06-hp-and-bonus-after.png)
+
 ## 目前整合版
 
 | 項目 | 整合版基準可證明的行為 |
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
-| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑到首回合移動揭牌及距離結算。特殊事件牌操作、多人攻防及結果、3vs3 實戰、旁觀與襲擊仍待接入。 [下一段原版攻防封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-combat-source.md) |
+| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、首組普通攻防、階段揭牌、骰值、扣血、初擊獎勵及攻守互換。第二組操作、次回合、特殊牌和技能、完整賽果、3vs3、旁觀與襲擊仍待接入。 [第二組攻防與次回合盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-source.md) |
 | AP／免費對戰次數 | 大廳能顯示已登入角色的 AP、免費對戰次數。多人進場扣除、結算及更新後的重新讀取尚未驗證。 |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
 
