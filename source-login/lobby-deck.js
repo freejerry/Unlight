@@ -398,6 +398,8 @@ export function mountLobbyDeck(host, {
   let saveDrafts;
   let growth;
   let combine;
+  const returnedWeaponRanks = new Map();
+  const dirtyWeaponRanks = new Set();
   let syncGrowthEntry = () => {};
   let syncCombineEntry = () => {};
   let drag;
@@ -430,6 +432,50 @@ export function mountLobbyDeck(host, {
     leaving = true;
     onBack();
   }
+
+  function forgetWeaponRank(inventoryId) {
+    returnedWeaponRanks.delete(inventoryId);
+    dirtyWeaponRanks.delete(inventoryId);
+  }
+
+  function rememberWeaponReturns(returned, tray, stock) {
+    const staged = new Set(tray.map(row => row.inventoryId));
+    const binder = new Map(stock.filter(row => row.kind === 0 && row.deckIndex === 0).map(row => [row.inventoryId, row]));
+    let rank = [...binder.values()].filter(row => !staged.has(row.inventoryId)
+      && (row.deckPosition === 0 || returnedWeaponRanks.has(row.inventoryId))).length;
+    for (const { inventoryId } of returned) {
+      const row = binder.get(inventoryId);
+      if (!row) continue;
+      const previous = returnedWeaponRanks.get(inventoryId) ?? row.cardPosition;
+      returnedWeaponRanks.set(inventoryId, rank);
+      if (previous !== rank) {
+        // Each changed card goes to the end of Flash's dirty order, even if its rank changes back.
+        dirtyWeaponRanks.delete(inventoryId);
+        dirtyWeaponRanks.add(inventoryId);
+      }
+      rank += 1;
+    }
+  }
+
+  function pendingWeaponRanks(drafts = []) {
+    if (!session?.saveLobbyWeaponBinderPositions || session.getLobbyWeaponSynthesisState?.() === 'uncertain') return [];
+    const stock = session.initialData?.slotInventory;
+    if (!stock) return [];
+    const owned = new Set(stock.filter(row => row.kind === 0 && row.deckIndex === 0).map(row => row.inventoryId));
+    const moved = new Set(drafts.filter(row => row.kind === 'slot' && row.slotKind === 0).map(row => row.inventoryId));
+    const placements = [];
+    for (const inventoryId of dirtyWeaponRanks) {
+      if (!owned.has(inventoryId)) {
+        forgetWeaponRank(inventoryId);
+        continue;
+      }
+      const cardPosition = returnedWeaponRanks.get(inventoryId);
+      if (!moved.has(inventoryId) && cardPosition <= 127) placements.push({ inventoryId, cardPosition });
+    }
+    return placements;
+  }
+
+  const hasPendingEdits = () => projection?.drafts.length || pendingWeaponRanks().length;
   listen(back, 'click', () => {
     if (growth) {
       growth.close();
@@ -440,7 +486,7 @@ export function mountLobbyDeck(host, {
       return;
     }
     if (!onBack || busy() || signal.aborted || view.dataset.editState === 'uncertain') return;
-    if (projection?.drafts.length) void saveDrafts(true);
+    if (hasPendingEdits()) void saveDrafts(true);
     else leave();
   });
 
@@ -1147,6 +1193,19 @@ export function mountLobbyDeck(host, {
             same(receipt.slotRows[index], after) && live?.some(row => same(row, after)))) {
         throw new Error('Mismatch in the verified slot inventory');
       }
+      for (const { after } of changes) if (after.kind === 0) forgetWeaponRank(after.inventoryId);
+    }
+
+    function confirmWeaponRanks(placements, rows, rejected = false) {
+      const matches = (row, placement) => row.kind === 0 && row.deckIndex === 0 && row.deckPosition === 0
+        && row.inventoryId === placement.inventoryId && row.cardPosition === placement.cardPosition;
+      if (!Array.isArray(rows) || (rejected ? rows.length >= placements.length : rows.length !== placements.length)
+          || rows.some((row, index) => !matches(row, placements[index])
+            || !session.initialData.slotInventory?.some(stock => matches(stock, placements[index])))) {
+        throw new Error('Mismatch in the verified Binder weapon positions');
+      }
+      for (const row of rows) forgetWeaponRank(row.inventoryId);
+      if (rejected) forgetWeaponRank(placements[rows.length].inventoryId);
     }
 
     // Flash applies card moves locally and writes pending changes from DeckEditor.finalize().
@@ -1155,6 +1214,25 @@ export function mountLobbyDeck(host, {
       let remaining = projection.drafts.slice();
       if (remaining.every(draft => draft.kind === 'append')) remaining.sort((first, second) => first.deckIndex - second.deckIndex);
       if (remaining.every(draft => draft.kind === 'slot')) remaining.sort((first, second) => first.slotKind - second.slotKind);
+      let savingWeaponRanks = false;
+      let weaponRanksSaved = false;
+      async function saveWeaponRanks() {
+        const placements = pendingWeaponRanks(remaining);
+        if (placements.length) {
+          savingWeaponRanks = true;
+          try {
+            const receipt = await session.saveLobbyWeaponBinderPositions(placements, { signal });
+            if (signal.aborted) return;
+            if (!receipt.verified) throw new Error('Unverified Binder weapon positions');
+            confirmWeaponRanks(placements, receipt.slotRows);
+          } catch (error) {
+            if (!signal.aborted && error.kind === 'deck-edit-rejected') confirmWeaponRanks(placements, error.slotRows, true);
+            throw error;
+          }
+          savingWeaponRanks = false;
+        }
+        weaponRanksSaved = true;
+      }
       writing = true;
       back.disabled = true;
       editNotice('moving', '正在儲存牌組…');
@@ -1162,6 +1240,8 @@ export function mountLobbyDeck(host, {
         while (remaining.length) {
           const [draft, ...next] = remaining;
           const { inventoryId, cardId, deckIndex, kind, targetInventoryId, targetCardId } = draft;
+          if (kind === 'slot' && !weaponRanksSaved) await saveWeaponRanks();
+          if (signal.aborted) return;
           const deck = session.initialData.deckChoices.find(choice => choice.index === deckIndex);
           if (kind === 'slot') {
             await persistSlotMove(deck, draft);
@@ -1210,6 +1290,7 @@ export function mountLobbyDeck(host, {
               || receipt.deckIndex !== deckIndex || receipt.position !== position || !hasPlacement) {
             throw new Error('Mismatch in the verified deck inventory');
           }
+          for (const row of receipt.slotRows ?? []) if (row.kind === 0) forgetWeaponRank(row.inventoryId);
           remaining = next;
           if (receipt.slotFailures?.length) {
             const update = projectLobbyDeckInventory(session.initialData, remaining, catalog, eventColors, slotCatalog);
@@ -1219,6 +1300,8 @@ export function mountLobbyDeck(host, {
             return;
           }
         }
+        if (!weaponRanksSaved) await saveWeaponRanks();
+        if (signal.aborted) return;
         const update = projectLobbyDeckInventory(session.initialData);
         if (!update) throw new Error('Missing source deck inventory');
         editNotice('confirmed');
@@ -1226,13 +1309,13 @@ export function mountLobbyDeck(host, {
       } catch (error) {
         if (signal.aborted) return;
         const uncertain = !error.kind || error.kind === 'deck-edit-uncertain';
-        const rejectedSlot = remaining[0]?.kind === 'slot' && error.kind === 'deck-edit-rejected' && Number.isInteger(error.code);
+        const rejectedSlot = !savingWeaponRanks && remaining[0]?.kind === 'slot' && error.kind === 'deck-edit-rejected' && Number.isInteger(error.code);
         const message = rejectedSlot && onDeckSlotRejected ? '' : uncertain ? '牌組更新尚未確認。請重新登入查看。'
           : error.kind === 'busy' ? '目前無法儲存牌組，請再試一次。'
           : error.code === 17 ? '無法放入相同的角色'
-          : deckMoveRejectedMessage(remaining[0]?.kind);
+          : deckMoveRejectedMessage(savingWeaponRanks ? 'slot' : remaining[0]?.kind);
         editNotice(uncertain ? 'uncertain' : 'rejected', message);
-        const drafts = uncertain ? [] : error.kind === 'busy' ? remaining : remaining.slice(1);
+        const drafts = uncertain ? [] : savingWeaponRanks || error.kind === 'busy' ? remaining : remaining.slice(1);
         const update = projectLobbyDeckInventory(session.initialData, drafts, catalog, eventColors, slotCatalog);
         if (update) renderProjection(update);
         if (rejectedSlot) {
@@ -1344,7 +1427,7 @@ export function mountLobbyDeck(host, {
           const source = selection;
           if (busy() || editBlocked() || entry.hidden || signal.aborted) return;
           // DataArea saves existing DeckEditor intentions before it opens Requirements.
-          if (projection.drafts.length && !await saveDrafts()) return;
+          if (hasPendingEdits() && !await saveDrafts()) return;
           if (signal.aborted) return;
           playBackClick();
           view.dataset.growthOpen = 'true';
@@ -1396,7 +1479,7 @@ export function mountLobbyDeck(host, {
         listen(entry, 'click', async () => {
           if (busy() || editBlocked() || entry.hidden || signal.aborted) return;
           const selectedId = selection.inventoryId;
-          if (projection.drafts.length && !await saveDrafts()) return;
+          if (hasPendingEdits() && !await saveDrafts()) return;
           if (signal.aborted) return;
           const source = slotBinderRows(0).find(row => row.inventoryId === selectedId);
           if (!eligible(source)) return;
@@ -1412,6 +1495,7 @@ export function mountLobbyDeck(host, {
             readWeapon: cardId => slotCatalog.get(0)?.get(cardId),
             loadWeapon,
             onBackLock: locked => { back.disabled = locked; },
+            onBinderReturn: rememberWeaponReturns,
             onRejected: onDeckCombineRejected,
             async onVerified(receipt) {
               const definition = await loadWeapon(receipt.weapon.cardId, signal);

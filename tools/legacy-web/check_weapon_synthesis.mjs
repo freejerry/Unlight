@@ -335,6 +335,66 @@ test('original occupied-slot SC11 is definitive for a combined weapon after the 
   assert.equal(session.initialData.deckChoices[0].cost, 8);
 });
 
+test('Binder position saves preserve dirty order and encode unchanged and signed-boundary ranks', async t => {
+  const returned = { ...packedCombined, deckPosition: 2 };
+  const ordinary = weapon(15308, 1);
+  const wrongKind = { ...weapon(15309, 1), kind: 2 };
+  const rows = Object.freeze([returned, ordinary, equipped, wrongKind]);
+  const { session, feed, writes, weaponRequests } = authenticatedLobby(t, rows, 10);
+  const place = (inventoryId, cardPosition = 0) => ({ inventoryId, cardPosition });
+  assert.deepEqual(await session.saveLobbyWeaponBinderPositions([]), { slotRows: [], verified: true });
+  for (const invalid of [
+    [place(15307, -1)], [place(15307, 128)], [place(15307, 1.5)], [place(15307), place(15307, 1)],
+    [place(15306)], [place(15309)], [place(15310)], [place(15307), undefined],
+  ]) await assert.rejects(session.saveLobbyWeaponBinderPositions(invalid), { kind: 'deck-slot-unavailable' });
+  assert.deepEqual(writes, []);
+  assert.equal(session.initialData.slotInventory, rows);
+
+  const pending = session.saveLobbyWeaponBinderPositions([place(15308), place(15307, 127)]);
+  await tick();
+  assert.deepEqual(writes, ['00060000003bcc000000']);
+  await assert.rejects(session.saveLobbyWeaponBinderPositions([place(15307)]), { kind: 'busy' });
+  feed('0044');
+  await tick();
+  assert.deepEqual(writes, ['00060000003bcc000000', '0003']);
+  feed('0023');
+  await tick();
+  assert.deepEqual(writes, ['00060000003bcc000000', '0003', '00060000003bcb00007f']);
+  assert.equal(session.initialData.slotInventory, rows);
+  feed('0044');
+  await tick();
+  assert.equal(writes.at(-1), '0003');
+  feed('0023');
+  const updated = { ...returned, deckPosition: 0, cardPosition: 127 };
+  assert.deepEqual(await pending, { slotRows: [ordinary, updated], verified: true });
+  assert.deepEqual(session.initialData.slotInventory, [updated, ordinary, equipped, wrongKind]);
+  assert.equal(session.initialData.slotInventory[0].combinedData, returned.combinedData);
+  assert.equal(session.initialData.deckChoices[0].cost, 10);
+  assert.deepEqual(weaponRequests, []);
+});
+
+test('Binder position saving becomes uncertain when a later move repeats SC68 before Pong', async t => {
+  const ordinary = weapon(15308, 1);
+  const rows = [packedCombined, ordinary, equipped];
+  const { session, feed, writes } = authenticatedLobby(t, rows, 10);
+  const placements = [{ inventoryId: packedCombined.inventoryId, cardPosition: 1 }, { inventoryId: ordinary.inventoryId, cardPosition: 2 }];
+  const rejected = assert.rejects(session.saveLobbyWeaponBinderPositions(placements), { kind: 'deck-edit-uncertain' });
+  await tick();
+  feed('0044');
+  await tick();
+  feed('0023');
+  await tick();
+  feed('0044');
+  await tick();
+  assert.equal(session.initialData.slotInventory, rows);
+  feed('0044', '0023');
+  await rejected;
+  assert.equal(session.deckEditState, 'uncertain');
+  assert.equal(session.initialData.slotInventory, null);
+  await assert.rejects(session.saveLobbyWeaponBinderPositions(placements), { kind: 'deck-edit-unavailable' });
+  assert.deepEqual(writes, ['00060000003bcb000001', '0003', '00060000003bcc000002', '0003']);
+});
+
 // Original Triumph Thorn initializes with Iron Fairy Relief and reloads as `2|10|0|0|536881152|0`.
 const triumph = Object.freeze({ ...weapon(15306, 10000), combined: true, combinedData: Object.freeze({
   base: Object.freeze([0, 0, 0, 0]), baseMax: 2, add: Object.freeze([0, 0, 0, 0]), addMax: 20,
@@ -517,13 +577,28 @@ const carapaceCatalog = [...crestCatalog, carapaceDefinition];
 const carapaceCommand = '0010000b31353330362c3135333039';
 const carapaceUpdate = '0042789c6360b03ec5c0a0accbc8c0f09f81818189010244406c1313288fd9b4c60041b1027105503d03a321481200ce04054e';
 const carapaceSuccess = '000f010000232d00003bca';
-const carapaceFreshData = '0006789c8551bd4ec4300cf6d11e3dae0b3f230231307ab0f3d77645bc08e28a84400c076c7d0084041312032b032c4c8807'
+const carapaceAfterSynthesisData = '0006789c8551bd4ec4300cf6d11e3dae0b3f230231307ab0f3d77645bc08e28a84400c076c7d0084041312032b032c4c8807'
   + '6162b8f9d47b0b1cd25e8b1870f2d9fe9cc4c9a700c00a006c2e9e5fea9bbbfaed76fef4be787d9c3f7c004435041b088601'
   + 'c928948633f86dab8254a3418b0e33cc85ae2b6485caa1ced12834da6f615c0e4f099703c253226922212e907d290a2bb160'
   + 'fbe0f462524ef1b03c3edbe3105408be75d2f549ba1bfad52e1d112ad5e4a9b1d8ce46c80e17264771f288c29277ec69e633'
   + '251b36d89fd7522432a818755fcc1f6ddc684bd96a7228fe47db5a41643123e24ee8f86a7a5de2c9d1f965296cdf56aca862'
   + '97659936b6a2cae6c4da14ac2be572a3adb1ae3bdc0b31fc6363c16e246ed262d02e45e1cfd3cf4093af10b7eebdff06aa4a'
   + '4f7b';
+const carapaceAfterBinderSaveData = '0006789c8551bd4ec33010be92949466e167442006c61beefc9bac881741344808c45060cb03202498901858196061423c08'
+  + '1343e72a7d0bceb8698a1838fbbbbbef6c9ffdc900b002009bb3e797e6e6ae79bb9d3ebdcf5e1fa70f1f004903d17a827e44'
+  + '3688a5fe047edbaa20d768d0a2438f85d07585ac5039d4051a8546872d8c8b1128e162407c4a224d24a4257228257125156c'
+  + '1f9c5e8caa311e56c7677b1c838a21b4ceba3e5977c372b54b07844acdf3dc586ce75cc80e97a64071f288d252701ca80f99'
+  + '920d1b1cce6b291219548c7a59cc1f6d3cd796b3d5e450fc8fb6b592c8a227e24ee8f06a7c5de1c9d1f965256cdfd6aca866'
+  + 'e7bdd7c6d654db82589b9275ad5c61b435d67587dbc04829fc6343c16e226ed4a2d72e25f1cff3cf48b3af18b7ee83ff06aa'
+  + 'a64f7c';
+
+function readStockSlotRows(body) {
+  const reader = createQuestDataReader();
+  const reply = readReply(Buffer.from(body, 'hex'));
+  assert.equal(reply.command, 6);
+  reader.push(inflateSync(reply.takeRest(2048)));
+  return reader.slotInventory();
+}
 
 test('direct passive installation matches original Lobby confirmation and fresh Data inventory', async t => {
   const { session, feed, writes, weaponRequests } = authenticatedLobby(t, carapaceRows, 22, crestStock, carapaceCatalog);
@@ -541,15 +616,29 @@ test('direct passive installation matches original Lobby confirmation and fresh 
   assert.deepEqual(receipt, { weapon: { ...packedWeapon, combinedData: { ...installed, passiveIds: [44], restriction: '' } },
     consumedInventoryIds: [carapace.inventoryId] });
   assert.deepEqual(session.initialData.slotInventory, [receipt.weapon, spareCarapace]);
-  const reader = createQuestDataReader();
-  const dataReply = readReply(Buffer.from(carapaceFreshData, 'hex'));
-  assert.equal(dataReply.command, 6);
-  reader.push(inflateSync(dataReply.takeRest(2048)));
-  assert.deepEqual(reader.slotInventory(), [packedWeapon, spareCarapace]);
+  assert.deepEqual(readStockSlotRows(carapaceAfterSynthesisData), [packedWeapon, spareCarapace]);
 
   await assert.rejects(session.combineLobbyWeapon(crestInput(spareCarapace)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  const placement = { inventoryId: crestBase.inventoryId, cardPosition: 1 };
+  const consumed = { inventoryId: carapace.inventoryId, cardPosition: 0 };
+  await assert.rejects(session.saveLobbyWeaponBinderPositions([placement, consumed]), { kind: 'deck-slot-unavailable' });
   assert.deepEqual(writes, [carapaceCommand]);
   assert.deepEqual(session.initialData.slotInventory, [receipt.weapon, spareCarapace]);
+
+  const save = session.saveLobbyWeaponBinderPositions([placement]);
+  await tick();
+  // Original Flash emits this CS6 on Deck Back after the successful result and Combine Back.
+  assert.deepEqual(writes, [carapaceCommand, '00060000003bca000001']);
+  feed('0044');
+  await tick();
+  assert.deepEqual(writes, [carapaceCommand, '00060000003bca000001', '0003']);
+  assert.equal(session.initialData.slotInventory[0], receipt.weapon);
+  feed('0023');
+  const savedWeapon = { ...receipt.weapon, cardPosition: 1 };
+  assert.deepEqual(await save, { slotRows: [savedWeapon], verified: true });
+  assert.deepEqual(session.initialData.slotInventory, [savedWeapon, spareCarapace]);
+  assert.equal(session.initialData.slotInventory[0].combinedData, receipt.weapon.combinedData);
+  assert.deepEqual(readStockSlotRows(carapaceAfterBinderSaveData), [{ ...packedWeapon, cardPosition: 1 }, spareCarapace]);
 });
 
 test('direct passive installation checks the original open slot, stock and master before CS16', async t => {

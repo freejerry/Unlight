@@ -14,7 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 from check_source_deck_combined_weapon_slot import observe_profile, packed_slots, physical_row, sign_out, weapon_tab
 from check_source_deck_growth import observe_chain_audio
 from check_source_hall_mutations import (added_slot_cards, await_held_reply, close_hall, deliver_reply, hold_reply,
-                                         observe_mutations, open_hall, packet, snapshot, stage_box, track_sends, wire, wire_since)
+                                         observe_mutations, open_hall, packet, save_deck_edit, snapshot, stage_box, track_sends, wire, wire_since)
 from check_source_hall_mutations import drag as drag_to_stage
 from check_source_library import track_library_session_key
 from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixture, player, query, wait_logout
@@ -74,11 +74,13 @@ def check_level_up_notice(stage, alert, message):
     assert stage_box(stage, alert.locator("#login-alert-ok")) == [358, 383, 64, 22]
 
 
-def open_synthesis_fixture(browser, args, player_id, *, observe_exchange=False):
+def open_synthesis_fixture(browser, args, player_id, *, observe_exchange=False, observe_placement=False):
     origin = f"http://127.0.0.1:{args.port}"
     password = args.password_file.read_text().rstrip("\r\n")
     page = browser.new_page(viewport={"width": 780, "height": 680}, device_scale_factor=1)
     observe_profile(page, origin)
+    if observe_placement:
+        observe_mutations(page, origin)
     trace = observe_synthesis(page) if observe_exchange else None
     if observe_exchange:
         observe_chain_audio(page)
@@ -86,6 +88,8 @@ def open_synthesis_fixture(browser, args, player_id, *, observe_exchange=False):
     assert len(peers) == 4 and all(not peer.is_closed() for peer in peers) and not errors, errors
     if observe_exchange:
         track_library_session_key(args.database, player_id, trace)
+    if observe_placement:
+        track_sends(page)
     music(page, "lobby", "ulbgm02.mp3")
     return page, stage, peers, errors, trace, page.evaluate("window.qaCombinedSlotProfile")
 
@@ -820,13 +824,16 @@ def check_add_passive(browser, args):
     assert [base[3], used[3], spare[3]] == [9005, 7001, 7001]
     assert all((row[0], row[2], row[4:]) == ("Binder", 0, (0, 0)) for row in (base, used, spare)), before
     initial_packed = packed_slots(args.database, avatar_id)
-    page, stage, peers, errors, trace, initial = open_synthesis_fixture(browser, args, player_id, observe_exchange=True)
+    page, stage, peers, errors, trace, initial = open_synthesis_fixture(
+        browser, args, player_id, observe_exchange=True, observe_placement=True)
     assert stage_box(stage, stage) == [0, 0, 780, 680]
     source = physical_row(initial, base_id)
     stats = source["combinedData"]
     assert stats == {"level": 5, "exp": 105, "base": [1, 0, 0, -1], "baseMax": 2, "add": [0] * 4,
                      "addMax": 20, "counts": [0, 0], "maxCounts": [0, 0], "passiveSlots": 1, "passivePasses": []}, stats
     deck, binder, _ = weapon_tab(stage)
+    no_placement = {"sent": [], "replies": []}
+    placement_checkpoint = wire(page)
     base_tile = binder.locator(f'button[data-slot-inventory-id="{base_id}"]')
     base_tile.click()
     badge = 'img[data-weapon-passive="44"][data-weapon-passive-pass="1"]'
@@ -938,13 +945,18 @@ def check_add_passive(browser, args):
     expect(alert).to_have_count(0)
     back.click()
     expect(scene).to_have_count(0)
-    close_hall(stage, "deck", deck)
+    expect(base_tile).to_be_visible()
+    assert stored() == after and wire_since(page, placement_checkpoint) == no_placement
+    stage_wire = save_deck_edit(page, stage, deck, [packet(6, "bibbb", 0, base_id, 0, 0, 1)], base_tile,
+                               on_held=lambda: shot("rank-save-held"))
+    final_state = dict(after, slots=[(*base[:-1], 1), spare])
+    assert stored() == final_state and packed_slots(args.database, avatar_id) == after_packed
     assert all(not peer.is_closed() for peer in peers) and not errors, errors
     sign_out(page, args.database, player_id)
 
     page, stage, _, errors, _, restored = open_synthesis_fixture(browser, args, player_id)
     updated = dict(stats, exp=120, counts=[5, 0], maxCounts=[5, 0], passivePasses=[1])
-    assert restored == dict(initial, slots=[dict(source, combinedData=updated), physical_row(initial, spare_id)])
+    assert restored == dict(initial, slots=[dict(source, cardPosition=1, combinedData=updated), physical_row(initial, spare_id)])
     deck, binder, _ = weapon_tab(stage)
     restored_tile = binder.locator(f'button[data-slot-inventory-id="{base_id}"][data-card-id="9005"]')
     restored_tile.click()
@@ -952,12 +964,134 @@ def check_add_passive(browser, args):
     expect_new_passive(deck.locator("#lobby-deck-preview"))
     shot("relogin")
     close_hall(stage, "deck", deck)
-    assert stored() == after and not errors, errors
+    assert stored() == final_state and not errors, errors
     if args.screens:
         proof = {"stage": [780, 680], "fullSlotAlert": alert_box, "before": before, "after": after,
+                 "afterDeckExit": final_state, "placement": stage_wire,
                  "physical": {"base": base_id, "used": used_id, "spare": spare_id}, "packed": [initial_packed, after_packed],
                  "profiles": [initial, restored], "synthesis": {"sent": trace["sent"], "replies": trace["replies"]}}
         (args.screens / "native-add-passive-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
+
+
+def check_cancelled_binder_ranks(browser, args):
+    reopen = args.case == "binder-rank-reopen"
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    avatar_id = profile[0]
+    assert flags == 0
+
+    def stored():
+        return snapshot(args, avatar_id, player_id)
+
+    before = stored()
+    base, first, spare = before["slots"]
+    base_id, first_id, spare_id = (row[1] for row in (base, first, spare))
+    assert [base[3], first[3], spare[3]] == [9005, 7001, 7001]
+    assert all((row[0], row[2], row[4:]) == ("Binder", 0, (0, 0)) for row in (base, first, spare)), before
+    packed = packed_slots(args.database, avatar_id)
+    page, stage, peers, errors, trace, initial = open_synthesis_fixture(
+        browser, args, player_id, observe_exchange=True, observe_placement=True)
+    no_writes = {"sent": [], "replies": []}
+    checkpoint = wire(page)
+    deck, _, _ = weapon_tab(stage)
+    close_hall(stage, "deck", deck)
+    assert wire_since(page, checkpoint) == no_writes and stored() == before
+
+    deck, binder, _ = weapon_tab(stage)
+    base_tile = binder.locator(f'button[data-slot-inventory-id="{base_id}"]')
+    base_tile.click()
+    entry = deck.locator("#lobby-deck-combine-open")
+    back = deck.locator("#lobby-deck-back")
+    scene = deck.locator("#lobby-deck-combine")
+    base_slot = scene.locator('[data-combine-slot="0"]')
+    material_slot = scene.locator('[data-combine-slot="1"]')
+    submit = scene.locator("#lobby-deck-combine-submit")
+    local_storage = before
+
+    def shot(label):
+        page.mouse.move(548, 655)
+        capture(stage, args.screens, f"native-binder-rank-{label}.png", animations="allow")
+
+    def check_local_only():
+        assert wire_since(page, checkpoint) == no_writes
+        assert not trace["sent"] and not trace["replies"]
+        assert stored() == local_storage and packed_slots(args.database, avatar_id) == packed
+
+    before_reopen = None
+    if reopen:
+        entry.click()
+        expect(base_slot).to_have_attribute("data-inventory-id", str(base_id), timeout=TIMEOUT)
+        expect(submit).to_be_hidden()
+        shot("empty-combine")
+        back.click()
+        expect(scene).to_have_count(0)
+        expect(base_tile).to_be_visible()
+        check_local_only()
+    expect(entry).to_be_visible()
+    if reopen:
+        hold_reply(page, 6, 68, 2)
+    entry.click()
+    if reopen:
+        await_held_reply(page, timeout=TIMEOUT)
+        try:
+            expect(scene).to_have_count(0)
+            expect(deck).to_have_attribute("data-edit-state", "moving")
+            expect(back).to_be_disabled()
+            assert wire_since(page, checkpoint) == {"sent": [packet(6, "bibbb", 0, base_id, 0, 0, 2)], "replies": []}
+            shot("reopen-save-held")
+        finally:
+            deliver_reply(page)
+    expect(base_slot).to_have_attribute("data-inventory-id", str(base_id), timeout=TIMEOUT)
+    if reopen:
+        before_reopen = wire_since(page, checkpoint)
+        assert before_reopen == {"sent": [packet(6, "bibbb", 0, base_id, 0, 0, 2)], "replies": [packet(68)]}, before_reopen
+        checkpoint = wire(page)
+        local_storage = dict(before, slots=[(*base[:-1], 2), first, spare])
+        check_local_only()
+    tile = scene.locator('#lobby-deck-combine-binder button[data-card-id="7001"]')
+    expect(tile).to_have_attribute("data-free-copies", "2")
+    expect(tile).to_have_attribute("data-inventory-id", str(first_id))
+    drag_to_stage(page, stage, tile, 165, 593)
+    expect(material_slot).to_have_attribute("data-inventory-id", str(first_id))
+    expect(submit).to_be_enabled()
+    shot("staged")
+    check_local_only()
+    back.click()
+    expect(scene).to_have_count(0)
+    expect(base_tile).to_be_visible()
+    expect(binder.locator('button[data-card-id="7001"]')).to_be_visible()
+    shot("cancelled")
+    check_local_only()
+
+    placements = [(first_id, 1), (base_id, 2)]
+    exit_placements = placements[:1] if reopen else placements
+    frames = [packet(6, "bibbb", 0, identity, 0, 0, rank) for identity, rank in exit_placements]
+    rank_wire = save_deck_edit(page, stage, deck, frames, base_tile, on_held=lambda: shot("save-held"))
+    assert not trace["sent"] and not trace["replies"]
+    after = dict(before, slots=[(*base[:-1], 2), (*first[:-1], 1), spare])
+    assert stored() == after and packed_slots(args.database, avatar_id) == packed
+    assert all(not peer.is_closed() for peer in peers) and not errors, errors
+    sign_out(page, args.database, player_id)
+
+    page, stage, _, errors, _, restored = open_synthesis_fixture(browser, args, player_id, observe_placement=True)
+    deck, binder, _ = weapon_tab(stage)
+    binder.locator(f'button[data-slot-inventory-id="{base_id}"]').click()
+    expect(deck.locator("#lobby-deck-preview .lobby-deck-combine-face-level")).to_have_text("5")
+    expect(deck.locator('#lobby-deck-preview img[data-weapon-passive="44"]')).to_have_count(0)
+    shot("relogin")
+    expected_ranks = dict(placements)
+    assert restored == dict(initial, slots=[dict(row, cardPosition=expected_ranks.get(row["inventoryId"], row["cardPosition"]))
+                                           for row in initial["slots"]])
+    checkpoint = wire(page)
+    close_hall(stage, "deck", deck)
+    assert wire_since(page, checkpoint) == no_writes and stored() == after and not errors, errors
+
+    if args.screens:
+        proof = {"stage": [780, 680], "before": before, "after": after, "packed": packed, "profiles": [initial, restored],
+                 "placement": rank_wire, "beforeReopen": before_reopen, "placements": placements,
+                 "synthesis": {"sent": trace["sent"], "replies": trace["replies"]},
+                 "cleanBackDidNotWrite": True, "combineBacksDidNotWrite": True}
+        (args.screens / "native-binder-rank-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 
 
 def main():
@@ -968,7 +1102,8 @@ def main():
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
     parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon", "dedicated-exp", "dedicated-craft",
-                                           "dedicated-craft-levelup", "dedicated-craft-passive", "add-passive"), default="mineral-and-exp")
+                                           "dedicated-craft-levelup", "dedicated-craft-passive", "add-passive",
+                                           "binder-rank-cancel", "binder-rank-reopen"), default="mineral-and-exp")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -985,6 +1120,8 @@ def main():
                 check_dedicated_craft(browser, args)
             elif args.case == "add-passive":
                 check_add_passive(browser, args)
+            elif args.case in ("binder-rank-cancel", "binder-rank-reopen"):
+                check_cancelled_binder_ranks(browser, args)
             else:
                 check_weapons(browser, args)
         finally:

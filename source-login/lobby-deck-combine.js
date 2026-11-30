@@ -220,7 +220,7 @@ function groupKey(row) {
 
 export function mountLobbyDeckCombine(view, {
   source, session, manifest, signal: route, readWeapon, loadWeapon, paintWeapon,
-  onBackLock, onVerified, onRejected, onClose,
+  onBackLock, onVerified, onRejected, onClose, onBinderReturn,
 }) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -286,6 +286,7 @@ export function mountLobbyDeckCombine(view, {
 
   function close() {
     if (state !== 'ready' && state !== 'uncertain') return;
+    if (state === 'ready') clearTray();
     setState('closing');
     void waitAnimation(root, 200 / 1.7, 1, 0).then(() => {
       if (signal.aborted) return;
@@ -531,6 +532,19 @@ export function mountLobbyDeckCombine(view, {
     if (previous.button.hasPointerCapture?.(previous.id)) previous.button.releasePointerCapture(previous.id);
   }
 
+  function reportReturns(rows, stock = ownWeaponRows(session)) {
+    const staged = [base, ...materials.map(group => group.row)].filter(Boolean);
+    if (rows.length) onBinderReturn?.(rows, staged, stock);
+  }
+
+  function clearTray(stock) {
+    // Removing the first clip recursively removes the remaining clips before returning it to Binder.
+    if (!base) return;
+    reportReturns([...materials.map(group => group.row).reverse(), base], stock);
+    base = null;
+    materials = [];
+  }
+
   function point(event) {
     const rect = root.getBoundingClientRect();
     return [(event.clientX - rect.left) * 760 / rect.width, (event.clientY - rect.top) * 680 / rect.height];
@@ -580,10 +594,11 @@ export function mountLobbyDeckCombine(view, {
       if (index === -1 && trayHit) {
         if (!appendMaterial(row, button)) return;
       }
-      else if (index === 0 && binderHit) {
-        base = null;
-        materials = [];
-      } else if (index > 0 && binderHit) materials.splice(index - 1, 1);
+      else if (index === 0 && binderHit) clearTray();
+      else if (index > 0 && binderHit) {
+        reportReturns([materials[index - 1].row]);
+        materials.splice(index - 1, 1);
+      }
       else return;
       paintBoard();
     });
@@ -593,8 +608,7 @@ export function mountLobbyDeckCombine(view, {
 
   listen(reset, 'click', () => {
     if (state !== 'ready') return;
-    base = null;
-    materials = [];
+    clearTray();
     showSelected(null);
     paintBoard();
   });
@@ -798,8 +812,6 @@ export function mountLobbyDeckCombine(view, {
   }
 
   function present(before, after) {
-    base = null;
-    materials = [];
     showSelected(after);
     paintBoard();
     setState('presentation');
@@ -826,6 +838,10 @@ export function mountLobbyDeckCombine(view, {
         baseInventoryId: before.inventoryId, materialInventoryIds: inputs.map(input => input.inventoryId),
       }, { signal });
       if (signal.aborted) return;
+      // Flash puts the tray back before deleting paid rows. Here the verified session already removed them.
+      const stock = ownWeaponRows(session);
+      const paid = new Set(receipt.consumedInventoryIds);
+      clearTray([...stock, ...inputs.filter(input => paid.has(input.inventoryId))]);
       restoreInventoryId = receipt.weapon.inventoryId;
       playQuestBattleEffect('deck-growth', signal);
       const definition = readWeapon(receipt.weapon.cardId) ?? await (

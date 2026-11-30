@@ -932,6 +932,12 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
   --screens "$proof_dir/add-passive"
 ```
 
+### 重跑合成還卡與卡冊順位
+
+三條路徑各用一個全新的 `weapon-synthesis-add-passive` 隔離帳號。`--case binder-rank-cancel` 核對拖入一張甲羅後直接取消合成。合成 Back 只還卡，整個牌組 Back 才依序保存甲羅與匕首的順位。`--case binder-rank-reopen` 先退出一次空合成，再開合成時保存匕首順位。拖入甲羅後取消並離開牌組，原服只收到甲羅的順位。兩條路徑都實測普通進出牌組時零寫入，並在重新登入後讀回兩張素材及匕首。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py)
+
+`--case add-passive` 驗證成功時只消耗一張甲羅，離開牌組時只保存存活匕首的順位。三條路徑都暫緩真正的 `SC68` 核對儲存階段，並在收到回覆後透過同一 Lobby 的 Pong 完成確認。 [重跑證據](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-combine-binder-rank/README.md>)
+
 ### 重跑牌組卡面 NEXT
 
 用 `episode-first` 與 `rare-first` 測例核對回覆前後的 `NEXT` 顏色、R1 五組材料及成長素材不繪製進度。另用 `next-matrix` 種子和 `--case next-matrix` 進入牌組，查看分放在兩副牌組的兩張 Lv2。兩副牌組的 Lv2 都顯示 `2/4`，卡冊仍為 `0/2`，普通 Lv5 保持無下一階進度。從大廳進出過程核對原服存檔及零交換。 [測試腳本](../../../tools/legacy-web/check_source_deck_growth_rare.py) · [原版與新版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)

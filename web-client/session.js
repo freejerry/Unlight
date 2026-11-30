@@ -6512,6 +6512,75 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     publishAvatar();
   }
 
+  async function saveLobbyWeaponBinderPositions(placements, { signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (!Array.isArray(placements)) throw new SessionError('deck-slot-unavailable');
+    if (placements.length === 0) return Object.freeze({ slotRows: Object.freeze([]), verified: true });
+    if (!initialData) throw new SessionError('network');
+    if (profileRequest || lobbyCommerce || lobbyItemUse || questRequest || questReturn
+        || weaponSynthesisState === 'pending' || deckGrowthState === 'pending') throw new SessionError('busy');
+    if (deckEditState || !initialData.slotInventory || !editableDeck(initialData.selectedDeck?.index ?? 1, true)) {
+      throw new SessionError('deck-edit-unavailable');
+    }
+
+    const moves = [];
+    const ids = new Set();
+    for (const placement of placements) {
+      const { inventoryId, cardPosition } = placement ?? {};
+      const before = lobbySlots.get(inventoryId);
+      if (!validQuestCardId(inventoryId) || ids.has(inventoryId) || consumedLobbyWeaponMaterials.has(inventoryId)
+          || before?.kind !== LOBBY_WEAPON_SLOT || before.deckIndex !== 0
+          || !Number.isInteger(before.deckPosition) || before.deckPosition < 0 || before.deckPosition > 127
+          || !Number.isInteger(cardPosition) || cardPosition < 0 || cardPosition > 127) {
+        throw new SessionError('deck-slot-unavailable');
+      }
+      ids.add(inventoryId);
+      // Flash's dirty flag survives a temporary move, even when the final placement matches the server.
+      moves.push({ before, after: { ...before, deckPosition: 0, cardPosition } });
+    }
+
+    auth.assertOpen();
+    const holderId = initialData.avatar.id;
+    const sameStock = () => initialData?.avatar.id === holderId && initialData.slotInventory
+      && moves.every(({ before }) => lobbySlots.get(before.inventoryId) === before);
+    let sent = false;
+    deckEditState = 'moving';
+    try {
+      return await withRegistrationChannel(lobby, signal, async (socket, editSignal) => {
+        socket.assertOpen();
+        const committed = [];
+        let rejection = null;
+        for (const move of moves) {
+          if (!sameStock()) throw new SessionError('deck-slot-unavailable');
+          rejection = await submitDeckSlotMove(socket, move, editSignal, () => { sent = true; });
+          editSignal.throwIfAborted();
+          if (rejection !== null) break;
+          committed.push(move);
+        }
+        if (!sameStock()) throw new SessionError('protocol');
+        if (committed.length) {
+          replaceLobbySlotInventory(applyDeckSlotMoves(initialData.slotInventory, committed));
+          publishAvatar();
+        }
+        sent = false;
+        const slotRows = Object.freeze(committed.map(({ after }) => after));
+        if (rejection !== null) {
+          const error = new SessionError('deck-edit-rejected', rejection);
+          error.slotRows = slotRows;
+          throw error;
+        }
+        return Object.freeze({ slotRows, verified: true });
+      });
+    } catch (error) {
+      if (!sent) throw error;
+      deckEditState = 'uncertain';
+      if (initialData) replaceLobbySlotInventory(null);
+      throw new SessionError('deck-edit-uncertain');
+    } finally {
+      if (deckEditState === 'moving') deckEditState = undefined;
+    }
+  }
+
   async function editDeckSlot(inventoryId, { signal, deckIndex, deckPosition, kind, direction } = {}) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (!initialData) throw new SessionError('network');
@@ -7577,6 +7646,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return subscribeLobbySlotCards(LOBBY_WEAPON_SLOT, listener, signal);
     },
     combineLobbyWeapon,
+    saveLobbyWeaponBinderPositions,
     getLobbyWeaponSynthesisState: () => weaponSynthesisState,
     drawLobbyDarkroom,
     getLobbyDarkroomDrawState() {
