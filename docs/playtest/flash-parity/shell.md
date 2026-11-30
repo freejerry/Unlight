@@ -27,8 +27,19 @@
 | 開場／命名 | `RegistView.as:217–241,274–338` 開場 `PreStory` → 命名，播放標題同一原始 MP3。 `PreStory.as:23,66–83` 使用 TCN 內嵌 `data/image/regist/prestory_ch.swf`，Skip 只中止本地影片。 `NameInput.as:45–50,119–130,181–189` 主動聚焦名稱，3–12 個 AS 字串長度單位，排除半／全形空格、雙引號、逗號及 `***`。原始 Lobby CS11 名稱檢查回 SC6 0 可用、1 已存在、2 保留，Ruby `Avatar.name_check` 拒絕 `_rename$`。原有可選招待碼要先驗證被邀請者，普通未邀請註冊用 0。 | 開場正常／略過、無寫入。命名 3、12、短過 3、累積字形／非法值、已用及保留、邀請碼另作隔離測例。名稱成功仍保持資料庫無角色。 |
 | 外觀／起始牌／往返 | `RegistView.as:342–359,379–420,498–545` 外觀依部件驗證後進起始牌，Back 保留選擇。 `AvatarStyleEditor.as:50–62,234–262` 須 Body、Eyes、Mouth、Hair 各一，只預選 Body ID1。 `CardSelector.as:59–73,148–152,344–398` 起始牌無預選。原版 SC8 提供 24 件、五卡 1/21/31/101/111，源素材來自 `make_bg`、`make_frame`、`make_1name`、`make_2avatar[_item]`、`make_3card`／`make_3chara` 與有名稱的對應 TCN 原始素材。 | 全四類必選、只出現伺服器確實提供的內容、預覽不寫入。實際來源縮圖／肖像以及可變裝備內容分別檢查。固定版已可用 24 原始縮圖與五張肖像圖層，完整建角預覽、原始開場時間軸與動態卡片展示待驗。 |
 | 建角送出及 Data 切換 | Lobby CS10 送名字、四部件、一原始起始牌及邀請 ID。Ruby `lobby_controller.rb:86–101` 真正寫角色、裝備及牌組，再 SC5 bool、SC4 壓縮角色，首登獎勵依原始活動。 `avatar.rb:165–241` 建 Deck 1–3、起始牌置 Deck 1 位0、預設衣物42、43，事件牌初始空。 Lobby SC4 使註冊中轉 STATE_TUTORIAL。 `LobbyView.as:848–878` 原版在教學前只發 Data CS4 重綁，Ruby `data_controller.rb:15–22` 沒有專用回覆。固定版以 Data Pong 確認順序。 | 確認失敗、重名重試、截住真 SC4 及 Data Pong、登出後晚回覆。同工作階段成功只新增一次，唯讀 SQLite 比對物理牌、已裝備部件與 SC4，銜接教學。 |
-| 角色完成後的原版教學 | 首次 `TutorialView(stage,true)` 自動進場，原始 `/public/image/tutorial/tut_start.swf` → `tut_startquest.swf` → `tut_startbtl.swf` → `tut_startfinish.swf`。第一段 `playLabel()` 不發 Auth CS9。後三段實際開始播放時寫整數 1→2→3。最後 Game、或教學離開按鈕只切回 STATE_LOBBY。教學 BGM `bgm011.mp3`，入退場正弦 1.0 / 1.7 秒。 `TutorialView.as:136–146,194–197,245–260,292–314,393–433,457–463,470–507`、`TutorialMovie.as:29–77,165–203`、`AuthCommand.as:122–128`、`player.rb:645–648`。 | 驗證首段、逐步揭露及最後遊戲按鈕、教學中途離開、生效時序及回到同一角色大廳。固定版四段繁中說明可操作，原始教學影片、章節動畫與 Auth CS9 狀態仍待實測，說明畫面不應替原始影片寫完成。 |
+| 角色完成後的原版教學 | 首次 `TutorialView(stage,true)` 自動進場，原始 `/public/image/tutorial/tut_start.swf` → `tut_startquest.swf` → `tut_startbtl.swf` → `tut_startfinish.swf`。第一段 `playLabel()` 不發 Auth CS9。後三段實際開始播放時寫整數 1→2→3。最後 Game、或教學離開按鈕只切回 STATE_LOBBY。教學 BGM `bgm011.mp3`，入退場正弦 1.0 / 1.7 秒。 `TutorialView.as:136–146,194–197,245–260,292–314,393–433,457–463,470–507`、`TutorialMovie.as:29–77,165–203`、`AuthCommand.as:122–128`、`player.rb:645–648`。 | 第一章正式接入並以真實建角流程實跑。後續逐章替換既有說明。Auth 進度由對應原版章節開始播放觸發，另驗中途離開和同一角色返回大廳。 [逐章狀態](#首次教學逐章驗收) |
 | 回訪及大廳教學 | 已有角色直接入廳，哪怕 `players.tutorial=0`。大廳另外有 `btn_d` 進 `TutorialView(stage,false)`，可看概論、戰鬥、換角、事件、入口、任務、牌組、決鬥、道具、商店、合成等源章節。Auth CS9 寫最後播放類型，不是位元遮罩或關卡解鎖，數值14是合成主題。原版的教學地圖是獨立任務類型，與普通魔女山谷及初次教學影片分離。來源 `LobbyView.as:510–517,883–911`、`TutorialMovie.as:61–77`、`QuestSelectMapWindow.as:94–119`。 | 確認回訪沒有重播建角，教學目錄按鈕和 Back 都可返回。普通任務入手需循原版搜尋，角色建立與教學不附送 Q1。 |
+
+## 首次教學逐章驗收
+
+固定繁中原版以新帳號從登入、建角實跑至大廳。同一角色進入四章，跨章標記依序是 `0 → 1 → 2 → 3`。章內點擊維持當前標記。回訪已建角色走大廳分流，另開的大廳教學主題屬另一個入口。 [原版畫面與逐步封包](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/original-flash/README.md)
+
+| 章節 | 原版操作及寫入 | 新版狀態 |
+| --- | --- | --- |
+| 1 布勞的問候 | 舞台內的圓形指示前進台詞，右側菱形跳轉任務章。章內沒有 Auth 寫入。 | **已實跑** 17 個停點、原始光效、菱形命中區及脈動、減少動態與缺圖還原。 [截圖與驗收](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/native/README.md) |
+| 2 任務 | 首次開始播放送 `Auth CS9(1)`。搜尋及任務的個別主題從選單進出，右側菱形接戰鬥章。 | **待移植** 原版主題操作及進度寫入。 |
+| 3 戰鬥 | 首次開始播放送 `Auth CS9(2)`。右側菱形接結尾章。 | **待移植** 原版戰鬥教學與進度寫入。 |
+| 4 結尾 | 首次開始播放送 `Auth CS9(3)`。啟動遊戲回到同一角色，原版有首次「新挑戰」通知。 | **待移植** 原版結尾與進度寫入。 |
 
 ## 大廳場景、公告與全域控制
 
