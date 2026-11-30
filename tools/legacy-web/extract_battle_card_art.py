@@ -5,7 +5,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
-from struct import unpack_from
+from struct import pack, unpack_from
 from subprocess import check_output
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
@@ -302,13 +302,76 @@ def passive_bar_art(open_movie, save):
     return result
 
 
-def atlas(frames, bounds):
+def atlas(frames, bounds, *, columns=4, allow_empty=False):
     _, _, w, h = bounds
-    columns = 4
     sprite = Image.new("RGBA", (columns * w, ((len(frames) + columns - 1) // columns) * h))
     for i, frame in enumerate(frames):
-        sprite.paste(positive(frame), (i % columns * w, i // columns * h))
+        sprite.paste(frame if allow_empty else positive(frame), (i % columns * w, i // columns * h))
     return sprite, columns
+
+
+def action_bow_mark(args, save):
+    from extract_onboarding_tutorial_battle_hold_art import bits, encode_matrix
+    from extract_quest_feat_art import render_frames, tag_bytes
+
+    pin = VALUES["2"]
+    source = checked_source(args.assets, pin)
+    _, _, card_width, card_height = CARD_VIEW
+    # Render the ordinary line and the intact masked shine side by side.
+    width, height = 40 * card_width, 20 * card_height
+    bit_count = max(width, height).bit_length() + 1
+    stage = bits([(bit_count, 5), (0, bit_count), (width, bit_count), (0, bit_count), (height, bit_count)])
+
+    def place(symbol, depth, x, y):
+        translation = encode_matrix(((65536, 65536), (0, 0), (x, y)))
+        return tag_bytes(26, pack("<BHH", 0x06, depth, symbol) + translation)
+
+    definitions = b"".join(tag_bytes(tag, data) for tag, data in tags(source)
+                           if tag in (2, 6, 20, 22, 32, 35, 36, 39, 46, 83, 84))
+    left, top, _, _ = CARD_VIEW
+    x, y = -20 * left, -20 * top
+    right = x + 20 * card_width
+    # #8 originates at (-526,-827). Display the intact on_bow #14 above
+    # its opaque mask #3, whose zero red channel measures white shine coverage.
+    actors = place(8, 1, x - 526, y - 827) + place(3, 2, right, y) + place(14, 3, right, y)
+    frame_count = 31
+    content = stage + pack("<HH", 24 * 256, frame_count) + definitions + actors + tag_bytes(1, b"") * frame_count
+    content += tag_bytes(0, b"")
+    with TemporaryDirectory(prefix="unlight-action-bow-") as temporary:
+        scratch = Path(temporary)
+        movie = scratch / "action-bow-mark.swf"
+        movie.write_bytes(b"FWS" + bytes([9]) + pack("<I", len(content) + 8) + content)
+        frames_dir = scratch / "frames"
+        render_frames(args.ffdec, movie, frames_dir, heap_mib=32)
+        lanes = []
+        for lane, (name, symbol, count, box) in enumerate((
+            ("line", 8, 31, (1, 1, 53, 4)),
+            ("shine", 13, 28, (2, 6, 52, 3)),
+        )):
+            # #13's authored f29 jumps to f1. #8 uses its natural 31f loop.
+            left, top, w, h = box
+            offset = card_width * lane
+            frames = []
+            for number in range(1, count + 1):
+                with Image.open(frames_dir / f"{number + lane}.png") as image:
+                    if image.size != (2 * card_width, card_height):
+                        raise ValueError("Unexpected original bow mark viewport")
+                    frame = image.convert("RGBA").crop((offset + left, top, offset + left + w, top + h))
+                if lane:
+                    # Flash adds white before interpolating opacity. White
+                    # alpha over the opaque card reproduces that blend.
+                    coverage = frame.getchannel("R")
+                    frame = Image.new("RGBA", frame.size, (255, 255, 255))
+                    frame.putalpha(coverage)
+                frames.append(frame)
+            sheet, columns = atlas(frames, box, columns=8, allow_empty=True)
+            evidence = {"sourceBlendMode": 8, "sourceOpacityReferenceShape": 3} if lane else {}
+            file = save(f"action-bow-mark-{name}.png", sheet, pin, sourceInstance="on_bow",
+                        sourceOuterSprite=14, sourceSprite=symbol, sourceFrames=count, sourceBox=list(box),
+                        renderer="JPEXS FFDec 26.6.0", rendererSha256=FFDEC_SHA256, **evidence)
+            lanes.append(dict(file=file, x=left, y=top, width=w, height=h, columns=columns, frameCount=count,
+                              delayFrames=1, reducedFrame=7, blend="normal"))
+    return dict(framesPerSecond=QUEST_STAGE_FRAME_RATE, layers=lanes)
 
 
 def card_controls(movie, save):
@@ -468,14 +531,16 @@ def dice_hit(args, movie, sprite, normal, save):
 def generate(args):
     args.output.mkdir(parents=True, exist_ok=True)
     index_path = args.output / "index.json"
-    if args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar:
+    partial = args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar or args.action_bow_mark
+    if args.action_bow_mark or not partial:
+        if sha256(args.ffdec.read_bytes()).hexdigest() != FFDEC_SHA256:
+            raise ValueError("Expected ffdec.jar from the JPEXS 26.6.0 ZIP release")
+    if partial:
         index = json.loads(index_path.read_text())
         if index.get("assetRevision") != REVISION:
             raise ValueError("Battle art manifest uses a different asset revision")
         provenance = index["provenance"]
     else:
-        if sha256(args.ffdec.read_bytes()).hexdigest() != FFDEC_SHA256:
-            raise ValueError("Expected ffdec.jar from the JPEXS 26.6.0 ZIP release")
         provenance = {}
 
     def save_bytes(filename, data, pin, **details):
@@ -516,6 +581,11 @@ def generate(args):
 
     if args.passive_bar:
         index["passiveBar"] = passive_bar_art(open_movie, save)
+        index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+        return
+
+    if args.action_bow_mark:
+        index["actionValues"]["2"]["mark"] = action_bow_mark(args, save)
         index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
         return
 
@@ -607,6 +677,7 @@ def generate(args):
         picture, columns = atlas(images, CARD_VIEW)
         values[type_id] = {"file": save(f"value-{type_id}.png", picture, pin, sourceFrames=len(images)),
                            "columns": columns, "frameCount": len(images)}
+    values["2"]["mark"] = action_bow_mark(args, save)
 
     events = event_values(EVENTS)
     controls = card_controls(open_movie(CONTROLS), save)
@@ -654,9 +725,12 @@ if __name__ == "__main__":
                          help="refresh the authored character reverse art in an existing output")
     partial.add_argument("--passive-bar", action="store_true",
                          help="refresh the authored battlefield passive bar in an existing output")
+    partial.add_argument("--action-bow-mark", action="store_true",
+                         help="refresh the authored active gun mark in an existing output")
     partial.add_argument("--event", action="append", choices=EVENTS,
                          help="refresh only this event card face in an existing output (repeatable)")
     args = parser.parse_args()
-    if not (args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar) and args.ffdec is None:
-        parser.error("--ffdec is required for a full export")
+    if args.ffdec is None and (args.action_bow_mark or not (
+            args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar)):
+        parser.error("--ffdec is required for a full export or active gun mark")
     generate(args)

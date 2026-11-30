@@ -53,7 +53,13 @@ const GAME_POINTS = 52;
 const GAME_POINT_REWRITE = 53;
 const GAME_DUEL_BONUS = 67;
 const GAME_CLEAR_CARD_LOCKS = 70;
+const GAME_FEAT_ON = 77;
+const GAME_FEAT_OFF = 78;
+const GAME_FEAT_USED = 80;
 const GAME_FIRST_ATTACK_BONUS = 1;
+const GAME_FEAT_BONUS = 4;
+const PRECISION_SHOT_FEAT_ID = 1;
+const EVARIST_LEVEL_ONE_CARD_ID = 1;
 const GAME_DIRECTION_PENDING = 2;
 const LAST_MOVE_TURN = 2;
 const HAND_ZONE = 0;
@@ -86,7 +92,7 @@ const FIELD_COMMANDS = {
   [GAME_DUEL_BONUS]: QUEST_DUEL_BONUS_REPLY,
 };
 // These out-of-slice events affect the duel, the hand, the table, or deck stock.
-const UNSUPPORTED = [4, 11, 12, 34, 44, 45, 48, 54, 55, 56, 57, 58, 59, 60, 61, 69, 71, 72, 80];
+const UNSUPPORTED = [4, 11, 12, 34, 44, 45, 48, 54, 55, 56, 57, 58, 59, 60, 61, 69, 71, 72];
 const COMBAT_REPLIES = [
   GAME_ATTACK_START, GAME_ATTACK_CLOSE, GAME_DEFENSE_START, GAME_DEFENSE_CLOSE, GAME_COMBAT_CARDS, GAME_COMBAT_DICE,
   GAME_COMBAT_ADD_REPLY, GAME_COMBAT_REMOVE_REPLY, GAME_ATTACK_DONE, GAME_DEFENSE_DONE, GAME_DAMAGE, GAME_HP, GAME_POINT_REWRITE,
@@ -94,7 +100,8 @@ const COMBAT_REPLIES = [
 const REPLIES = [
   ...NEXT_DRAW_REPLY, GAME_MOVE_FINISH, GAME_MOVE_RESULT, GAME_DIRECTION_REPLY, GAME_ADD_REPLY, GAME_REMOVE_REPLY,
   GAME_ROTATE_REPLY, GAME_DONE_REPLY, GAME_PUBLIC_DISTANCE, GAME_HIDDEN_DISTANCE, GAME_HEAL, GAME_POINTS,
-  ...COMBAT_REPLIES, GAME_DUEL_BONUS, GAME_FEAT_SEALED, GAME_CLEAR_CARD_LOCKS, ...UNSUPPORTED,
+  ...COMBAT_REPLIES, GAME_DUEL_BONUS, GAME_FEAT_SEALED, GAME_CLEAR_CARD_LOCKS,
+  GAME_FEAT_ON, GAME_FEAT_OFF, GAME_FEAT_USED, ...UNSUPPORTED,
 ];
 const REPLY_TIMEOUT_MS = 7_000;
 const START_TIMEOUT_MS = 60_000 + REPLY_TIMEOUT_MS;
@@ -172,11 +179,17 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   let exchange;
   let nextCombatCommand = GAME_ATTACK_START;
   let openingPoints = { player: null, opponent: null };
+  let heldOpponentPoints = null;
   let combatSerial = 0;
   let firstDamageExchangeKey;
+  let precisionShotReady = false;
+  let pendingFeat;
+  let pendingFeatBonus;
+  let earnedFeatBonus = false;
   let turnDirectionReset = false;
   let playFinished = false;
   const exchangeHistory = [];
+  const usedFeats = [];
   let snapshot = readSnapshot();
 
   function readExchange() {
@@ -203,6 +216,8 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       opponentMoveCount: locked || result ? null : opponentMoveCount,
       deckSize, playerEventDeckSize, opponentEventDeckSize, operation: pending?.kind ?? null,
       exchange: readExchange(), exchangeHistory: Object.freeze(exchangeHistory.slice()),
+      feats: Object.freeze({ readyIds: Object.freeze(precisionShotReady ? [PRECISION_SHOT_FEAT_ID] : []),
+        used: Object.freeze(usedFeats.slice()) }),
       draw: turn && Object.freeze({ turn, status: ready ? 'complete' : 'receiving',
         handBefore: drawHandBefore, opponentCountBefore: drawOpponentCountBefore,
         steps: Object.freeze(drawSteps.slice()) }),
@@ -239,6 +254,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   function uncertain() {
     if (phase === 'uncertain' || phase === 'closed' || playFinished) return;
     phase = 'uncertain';
+    precisionShotReady = false;
     if (exchange) exchange.phase = 'uncertain';
     pauseObservation();
     settle(gamePlayError('match-duel-play-uncertain'));
@@ -262,6 +278,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       startDistance = result.distance;
       result = null;
       exchange = null;
+      precisionShotReady = false;
       turnDirectionReset = false;
       direction = null;
       moveStartedAt = null;
@@ -408,6 +425,12 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       if (player) openingPoints.playerPointCards = pointCards;
       return;
     }
+    const role = currentBattleRole();
+    if (!player && (role === 'attack' ? !exchange.playerAttacks : role === 'defense' && exchange.playerAttacks)) {
+      // The closing SC52 precedes the drop-phase command that reveals this table.
+      heldOpponentPoints = value;
+      return;
+    }
     if (player) exchange.playerPointCards = pointCards;
     exchange.points[side] = value;
     publish();
@@ -426,12 +449,14 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       exchangeHistory.push(readExchange());
     }
     const { player, opponent, playerPointCards } = openingPoints;
+    precisionShotReady = false;
+    heldOpponentPoints = null;
     exchange = {
       key: `${turn}:${index}`, turn, index, phase: playerAttacks ? 'attack' : 'awaiting-defense', playerAttacks,
       submitted: false, opponentSubmitted: false, inputAvailable: true, boundary: null,
       attackStartedAt: now(), defenceStartedAt: null, durationMs: COMBAT_DURATION_MS,
       battleTable: [], opponentTableCount: 0, points: { player, opponent }, playerPointCards,
-      attackCards: null, defenceCards: null, cards: null, dice: null, bonus: null,
+      attackCards: null, defenceCards: null, cards: null, dice: null, bonus: null, featBonus: null,
       damage: [], healthEvents: [], hitPoints: { player: null, opponent: null },
     };
     openingPoints = { player: null, opponent: null };
@@ -444,6 +469,38 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     if (nextCombatCommand === GAME_ATTACK_CLOSE) return 'attack';
     if (nextCombatCommand === GAME_DEFENSE_CLOSE) return 'defense';
     return null;
+  }
+
+  function isPrecisionShotActor(player) {
+    const cardIds = player ? opening.playerCardIds : opening.opponentCardIds;
+    return phase === 'moved' && exchange?.playerAttacks === player && cardIds?.[0] === EVARIST_LEVEL_ONE_CARD_ID
+      && (result.distance === 2 || result.distance === 3);
+  }
+
+  function receiveFeat(command, reply) {
+    const used = command === GAME_FEAT_USED;
+    const player = !used || readBoolean(reply);
+    const featId = reply.int();
+    reply.done();
+    if (featId <= 0) throw new Error('Invalid Game feat ID.');
+    if (used) {
+      if (featId !== PRECISION_SHOT_FEAT_ID || !isPrecisionShotActor(player)
+          || nextCombatCommand !== GAME_COMBAT_CARDS || pendingFeat) throw new Error('Unexpected Game feat use.');
+      // Retain SC80's order, but wait for the final card receipt before starting the effect.
+      const presentationOrder = ++combatSerial;
+      pendingFeat = Object.freeze({ featId, player, turn, exchangeKey: exchange.key,
+        sequence: presentationOrder, presentationOrder });
+    } else {
+      if (featId !== PRECISION_SHOT_FEAT_ID || opening.playerCardIds?.[0] !== EVARIST_LEVEL_ONE_CARD_ID) return;
+      if (command === GAME_FEAT_ON && (!isPrecisionShotActor(true) || currentBattleRole() !== 'attack')) {
+        throw new Error('Unexpected Game feat readiness.');
+      }
+    }
+    if (!player) return;
+    const ready = command === GAME_FEAT_ON;
+    if (precisionShotReady === ready) return;
+    precisionShotReady = ready;
+    publish();
   }
 
   function receiveCombatTransfer(command, fields) {
@@ -502,6 +559,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       const inactive = exchange.playerAttacks ? reveal.opponentCards : reveal.playerCards;
       if (inactive.length) throw new Error('Game revealed a defense hand before defense.');
       exchange.attackCards = freezeReveal(reveal, exchange.opponentTableCount);
+      if (!exchange.playerAttacks && heldOpponentPoints !== null) exchange.points.opponent = heldOpponentPoints;
       exchange.phase = 'awaiting-defense';
       nextCombatCommand = GAME_DEFENSE_START;
     } else if (command === GAME_DEFENSE_CLOSE) {
@@ -509,15 +567,26 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       const prior = exchange.playerAttacks ? exchange.attackCards.playerCards : exchange.attackCards.opponentCards;
       if (!sameCards(prior, attackCards)) throw new Error('Game attack changed during ordinary defense.');
       exchange.defenceCards = freezeReveal(reveal, exchange.opponentTableCount);
+      if (exchange.playerAttacks && heldOpponentPoints !== null) exchange.points.opponent = heldOpponentPoints;
       exchange.phase = 'resolving';
       nextCombatCommand = GAME_COMBAT_CARDS;
     } else {
       if (!sameCards(exchange.defenceCards.opponentCards, reveal.opponentCards)) throw new Error('Game final opponent table changed.');
+      if (pendingFeatBonus && !pendingFeat?.player) throw new Error('Game feat bonus without a matching use.');
+      if (pendingFeat) usedFeats.push(pendingFeat);
+      if (pendingFeatBonus) {
+        exchange.featBonus = pendingFeatBonus;
+        earnedFeatBonus = true;
+      }
+      pendingFeat = undefined;
+      pendingFeatBonus = undefined;
+      precisionShotReady = false;
       exchange.cards = freezeReveal(reveal, exchange.opponentTableCount);
       exchange.opponentTableCount = null;
       exchange.battleTable.length = 0;
       nextCombatCommand = GAME_COMBAT_DICE;
     }
+    heldOpponentPoints = null;
     watchPhase(REPLY_TIMEOUT_MS);
     if (pending?.kind === 'commit') settle();
     else if (pending) throw new Error('Game combat closed during a card edit.');
@@ -638,7 +707,12 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       }
       if (command === GAME_DUEL_BONUS) {
         const bonus = readQuestDuelBonusReply(fields);
-        if (exchange?.dice && exchange.playerAttacks && exchange.key === firstDamageExchangeKey
+        if (bonus.type === GAME_FEAT_BONUS && isPrecisionShotActor(true) && nextCombatCommand === GAME_COMBAT_CARDS) {
+          if (bonus.value !== 1 || earnedFeatBonus || pendingFeatBonus || pendingFeat) {
+            throw new Error('Unexpected Game feat bonus.');
+          }
+          pendingFeatBonus = Object.freeze({ ...bonus, presentationOrder: ++combatSerial });
+        } else if (exchange?.dice && exchange.playerAttacks && exchange.key === firstDamageExchangeKey
             && !exchange.bonus && bonus.type === GAME_FIRST_ATTACK_BONUS && bonus.value === 1) {
           exchange.bonus = Object.freeze({ ...bonus, presentationOrder: ++combatSerial });
           publish();
@@ -646,9 +720,16 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
         return;
       }
       if (command === GAME_FEAT_SEALED) {
-        readBoolean(reply);
+        const player = readBoolean(reply);
         reply.done();
-        // Regular cards have no pending skill projection to clear here.
+        if (player && precisionShotReady) {
+          precisionShotReady = false;
+          publish();
+        }
+        return;
+      }
+      if (command === GAME_FEAT_ON || command === GAME_FEAT_OFF || command === GAME_FEAT_USED) {
+        receiveFeat(command, reply);
         return;
       }
       if (command === GAME_CLEAR_CARD_LOCKS) {
@@ -776,6 +857,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   function dispose() {
     if (phase === 'closed') return;
     phase = 'closed';
+    precisionShotReady = false;
     pauseObservation();
     signal?.removeEventListener('abort', dispose);
     for (const subscriber of listeners) subscriber.stop();

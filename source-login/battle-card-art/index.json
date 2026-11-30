@@ -5471,7 +5471,36 @@
     "2": {
       "file": "value-2.png",
       "columns": 4,
-      "frameCount": 20
+      "frameCount": 20,
+      "mark": {
+        "framesPerSecond": 40.8,
+        "layers": [
+          {
+            "file": "action-bow-mark-line.png",
+            "x": 1,
+            "y": 1,
+            "width": 53,
+            "height": 4,
+            "columns": 8,
+            "frameCount": 31,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          },
+          {
+            "file": "action-bow-mark-shine.png",
+            "x": 2,
+            "y": 6,
+            "width": 52,
+            "height": 3,
+            "columns": 8,
+            "frameCount": 28,
+            "delayFrames": 1,
+            "reducedFrame": 7,
+            "blend": "normal"
+          }
+        ]
+      }
     },
     "3": {
       "file": "value-3.png",
@@ -7560,6 +7589,42 @@
       "sha256": "0a1d32114e0b88425f40716404a82691c1903e66da5f3793dc6fd8a404476cdf",
       "sourceInstance": "up",
       "sourceShape": 2
+    },
+    "action-bow-mark-line.png": {
+      "source": "data/image/game/acbow.swf",
+      "sourceSha256": "e1067ace938650908ed1928d25b1f221c822570a077f8fd2bf28e2e3df1a6f1c",
+      "sha256": "7df1fc13e4ff860ff841ff72223f2c21abcffac0eda4350d52783abb827a489a",
+      "sourceInstance": "on_bow",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 8,
+      "sourceFrames": 31,
+      "sourceBox": [
+        1,
+        1,
+        53,
+        4
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "action-bow-mark-shine.png": {
+      "source": "data/image/game/acbow.swf",
+      "sourceSha256": "e1067ace938650908ed1928d25b1f221c822570a077f8fd2bf28e2e3df1a6f1c",
+      "sha256": "05f68249e481f0e6ecf4b3843791231ce0b9cf571b8cde4c4210ae3942390b2b",
+      "sourceInstance": "on_bow",
+      "sourceOuterSprite": 14,
+      "sourceSprite": 13,
+      "sourceFrames": 28,
+      "sourceBox": [
+        2,
+        6,
+        52,
+        3
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sourceBlendMode": 8,
+      "sourceOpacityReferenceShape": 3
     }
   },
   "characterReverse": {

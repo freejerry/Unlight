@@ -1111,19 +1111,24 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             opening["names"][key] = battle_art(source, f"opening-name-{key}", lines, number, sourceLabel=key)
         return opening
 
-    def first_attack_bonus_art():
+    def duel_bonus_art():
         source = movie("message_bonus")
-        # DuelBonusMessImage enables bonus_ini and selects frame 1 of num_w
-        # for SC67(1,1). The original scene moves the composite as one clip.
-        motif = source.instance("bonus_ini")
+        # These opening bonus receipts both use frame 1 of num_w.
+        # Flash moves the message and the count together as one clip.
         mark = source.instance("num_w") | {"spriteFrame": 1}
-        return battle_art(source, "bonus-initial-damage", [motif, mark], sourceDepths=[5, 20],
-                          sourceParts=[
-                              {"instance": "bonus_ini", "spriteId": source.original_id(motif),
-                               "frame": 1, "box": [7, -1, 134, 32]},
-                              {"instance": "num_w", "spriteId": source.original_id(mark),
-                               "frame": 1, "box": [24, 17, 15, 14]},
-                          ])
+        bonus = {}
+        for key, name, filename, box in (
+            ("firstAttack", "bonus_ini", "bonus-initial-damage", [7, -1, 134, 32]),
+            ("feat", "bonus_fea", "bonus-feat", [-1, 0, 56, 31]),
+        ):
+            motif = source.instance(name)
+            parts = [
+                {"instance": name, "spriteId": source.original_id(motif), "frame": 1, "box": box},
+                {"instance": "num_w", "spriteId": source.original_id(mark), "frame": 1, "box": [24, 17, 15, 14]},
+            ]
+            bonus[key] = battle_art(source, filename, [motif, mark], sourceDepths=[int(motif["depth"]), 20],
+                                    sourceParts=parts)
+        return bonus
 
     def chat_art():
         source = movie("chat_base")
@@ -1288,7 +1293,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             hud["characterChange"] = character_change_art()
             hud["table"]["change"] = character_change_table()
         if battle_bonus:
-            manifest["battle"]["hud"]["bonus"]["firstAttack"] = first_attack_bonus_art()
+            manifest["battle"]["hud"]["bonus"].update(duel_bonus_art())
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
         return
 
@@ -1474,7 +1479,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "skills": skill_art(),
             "bonus": {"initial": 0, "x": 10, "y": 150, "width": 170, "height": 100,
                       "color": "#e0e0e0", "fontSize": 18, "letterSpacing": 2,
-                      "firstAttack": first_attack_bonus_art()},
+                      **duel_bonus_art()},
         }
     def hit_rect(source, placement):
         x0, y0, x1, y1 = bounds(source.symbol(placement))
@@ -1614,7 +1619,7 @@ if __name__ == "__main__":
     parser.add_argument("--character-change", action="store_true",
                         help="refresh only the source character change scene artwork")
     parser.add_argument("--battle-bonus", action="store_true",
-                        help="refresh only the first-attack bonus artwork")
+                        help="refresh only the duel bonus message artwork")
     args = parser.parse_args()
     extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
             args.character_change, battle_bonus=args.battle_bonus)

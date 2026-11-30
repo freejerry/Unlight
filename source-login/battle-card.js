@@ -137,11 +137,15 @@ export async function battlePassiveBar(signal) {
 }
 
 /** Original guidance arrow and rotate button, positioned about the authored card centre. */
-export async function battleCardControls(signal) {
+export async function battleCardControls(signal, { bowMark = false } = {}) {
   if (signal?.aborted) return null;
   try {
-    const { actionControls } = await loadManifest();
-    return signal?.aborted ? null : actionControls ?? null;
+    const { actionControls, actionValues } = await loadManifest();
+    if (signal?.aborted || !actionControls) return null;
+    const mark = bowMark && actionValues?.[2]?.mark;
+    if (!Array.isArray(mark?.layers)) return actionControls;
+    void Promise.all(mark.layers.map(({ file }) => loadImage(file))).catch(() => {});
+    return { ...actionControls, bowMark: mark };
   } catch {
     return null;
   }

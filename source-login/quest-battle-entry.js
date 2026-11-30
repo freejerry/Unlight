@@ -1891,7 +1891,7 @@ function opponentRevealKey({ opponentLocked, opponentBackCount = 0, opponentCard
   return JSON.stringify([opponentLocked, opponentBackCount, opponentCards.map(({ id, up }) => [id, up])]);
 }
 
-function initialDamageEntrance() {
+function bonusEntrance() {
   // BetweenAS3 Bounce.easeIn, sampled for the source's 100ms move from x=-140 to x=10.
   return Array.from({ length: 31 }, (_, tick) => {
     const t = 1 - tick / 30;
@@ -1902,29 +1902,37 @@ function initialDamageEntrance() {
   });
 }
 
-function createInitialDamageBonus(parent, meter, artwork, initial, signal) {
+function createGameBonusPlayback(parent, meter, { firstAttack, feat, initial }, signal) {
   let count = initial;
-  let image, ready;
-  if (artwork) {
-    image = new Image(artwork.width, artwork.height);
-    image.src = new URL(artwork.file, art);
+  const notices = new Map([
+    [1, { artwork: firstAttack, id: 'quest-battle-initial-damage', label: '首次傷害獎勵' }],
+    [4, { artwork: feat, id: 'quest-battle-feat-bonus', label: '技能獎勵' }],
+  ]);
+  for (const notice of notices.values()) {
+    if (!notice.artwork) continue;
+    const { file, x, y, width, height } = notice.artwork;
+    const image = new Image(width, height);
+    image.src = new URL(file, art);
     image.alt = '';
-    place(image, artwork.x, artwork.y, artwork.width, artwork.height);
-    ready = image.decode().then(() => true, () => false);
+    place(image, x, y, width, height);
+    notice.image = image;
+    notice.ready = image.decode().then(() => true, () => false);
   }
 
   return async ({ type, value }) => {
-    if (type !== 1 || value !== 1 || signal.aborted) return;
-    if (!reduced() && await ready && !signal.aborted) {
-      const notice = layer(parent, 'quest-battle-initial-damage', 0, 'quest-battle-initial-damage');
+    const source = notices.get(type);
+    if (!source || value !== 1 || signal.aborted) return;
+    if (!reduced() && await source.ready && !signal.aborted) {
+      const { image, artwork, id, label } = source;
+      const notice = layer(parent, id, 0, id);
       place(notice, 10, 174, artwork.width, artwork.height);
       notice.setAttribute('role', 'img');
-      notice.setAttribute('aria-label', '首次傷害獎勵');
+      notice.setAttribute('aria-label', label);
       notice.append(image);
       const glow = 'drop-shadow(0 0 3px white)';
       try {
         notice.dataset.state = 'entering';
-        await animate(notice, initialDamageEntrance(), 100, signal, 0, 'linear');
+        await animate(notice, bonusEntrance(), 100, signal, 0, 'linear');
         await animate(notice, [{ filter: 'drop-shadow(0 0 1.8px red)' }, { filter: glow }], 200, signal, 0, 'linear');
         if (signal.aborted) return;
         notice.style.filter = glow;
@@ -2023,6 +2031,13 @@ async function renderBattleHud(battle, sourceAvatar, {
   const controls = layer(main, 'quest-battle-move-controls', 2, 'quest-battle-move-controls');
   controls.hidden = true;
   sprite(controls, hud.done?.plate);
+  const drawDone = matchPlay ? layer(main, 'quest-battle-draw-ok', 2, 'quest-battle-draw-ok') : null;
+  if (drawDone) {
+    drawDone.hidden = true;
+    drawDone.setAttribute('aria-hidden', 'true');
+    sprite(drawDone, hud.done?.plate);
+    sprite(drawDone, hud.done?.up);
+  }
   const combatControls = layer(main, 'quest-battle-combat-controls', 2, 'quest-battle-combat-controls');
   combatControls.hidden = true;
   sprite(combatControls, hud.done?.plate);
@@ -2031,7 +2046,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let bonusLayer;
   let playBonus;
   if (hud.bonus) {
-    const { initial, x, y, width, height, color, fontSize, letterSpacing, firstAttack } = hud.bonus;
+    const { initial, x, y, width, height, color, fontSize, letterSpacing } = hud.bonus;
     if (matchPlay) bonusLayer = layer(battle, 'quest-battle-bonus-notice', 25);
     const bonus = output(bonusLayer ?? main, 'quest-battle-bonus-meter', 'quest-battle-bonus', x, y, width, height);
     bonus.value = `Bonus ${initial}`;
@@ -2040,7 +2055,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     bonus.style.letterSpacing = `${letterSpacing}px`;
     if (matchPlay) {
       bonus.style.zIndex = '1';
-      playBonus = createInitialDamageBonus(bonusLayer, bonus, firstAttack, initial, signal);
+      playBonus = createGameBonusPlayback(bonusLayer, bonus, hud.bonus, signal);
     }
   }
   const deck = mountDeckStock(battle, encounter.duel.deckSize, signal);
@@ -2114,7 +2129,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       return view;
     },
     animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true), status });
-  void battleCardControls(signal).then(move.installCardArt);
+  void battleCardControls(signal, { bowMark: Boolean(matchPlay) }).then(move.installCardArt);
   const distance = encounter.duel.distance;
   battle.dataset.distance = String(distance);
   let visibleTurn = 0;
@@ -2152,7 +2167,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   let opponentInspectionEnabled = false;
   const opponentCatalog = new AbortController();
   const opponentCatalogSignal = AbortSignal.any([signal, opponentCatalog.signal]);
-  const featPlayback = createQuestFeatPlayback(battle, { signal, isCurrent, onSound: onBattleSound, wait });
+  const featPlayback = createQuestFeatPlayback(battle, { signal, isCurrent,
+    onSound: matchPlay ? cue => playQuestBattleEffect(cue, signal) : onBattleSound, wait });
+  if (matchPlay && Object.values(actors).some(({ cardId }) => cardId === 1)) featPlayback.warmup(1);
   const standEffectScopes = createStandEffectScopes(standees, signal, visualRoster);
   signal.addEventListener('abort', () => tableLoop?.cancel(), { once: true });
 
@@ -2851,6 +2868,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       uncertain: drawn ? '無法確認移動操作。' : '無法確認就緒結果。', closed: '戰鬥連線已結束。' }[phase] ?? '';
     status.className = phase === 'uncertain' ? 'quest-battle-status' : 'sr-only';
     controls.hidden = !['move', 'committing', 'settling', 'moved'].includes(phase);
+    if (drawDone && phase !== 'draw') drawDone.hidden = true;
     phaseSprites.replaceChildren();
     const phaseArt = { move: 'mov', committing: 'mov', settling: 'mov', moved: 'mov' }[phase];
     sprite(phaseSprites, hud.phase?.[phaseArt ?? 'blk']);
@@ -2961,6 +2979,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       deck.startDeal();
       showPhase('drw');
       showTable('drw_act');
+      if (drawDone) drawDone.hidden = false;
       playQuestBattleEffect('phase', drawSignal);
     }
     async function presentStep() {

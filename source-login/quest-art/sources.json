@@ -13883,6 +13883,53 @@
       "width": 134,
       "height": 32,
       "sha256": "20ecc11054de892300e72b2dcff6eb9a2a58a057332d17daff2162e3125c2199"
+    },
+    "quest-battle-bonus-feat.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 1,
+          "box": [
+            24,
+            17,
+            15,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 56,
+      "height": 31,
+      "sha256": "397362860b5b1975bcbb9a5157aad81aade147e49058b392012bb2c4c5609068"
     }
   },
   "searchThumbnails": {
@@ -21697,6 +21744,13 @@
           "y": -1.0,
           "width": 134,
           "height": 32
+        },
+        "feat": {
+          "file": "quest-battle-bonus-feat.png",
+          "x": -1.0,
+          "y": 0.0,
+          "width": 56,
+          "height": 31
         }
       },
       "characterChange": {

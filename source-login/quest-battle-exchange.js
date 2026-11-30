@@ -63,6 +63,7 @@ export function createQuestBattleExchange(battle, {
   let healthEventCount = 0;
   let earlyHp = [];
   let interrupted = false;
+  let holdingFeatResult = false;
   let presentationTail = Promise.resolve();
   let transformedActor;
   let pointsKey;
@@ -350,6 +351,16 @@ export function createQuestBattleExchange(battle, {
     if (hit) await wait(1000, signal);
   }
 
+  function takeFeats(exchange, events) {
+    const found = [];
+    for (const feat of events ?? []) {
+      if (feat.turn !== exchange.turn || feat.exchangeKey !== root.dataset.exchangeKey || feat.sequence <= lastFeatSequence) continue;
+      lastFeatSequence = feat.sequence;
+      found.push(feat);
+    }
+    return found;
+  }
+
   function queuePresentation(exchange, feats, distance) {
     const hpUpdates = recordHealthEvents(exchange);
     if (interrupted) {
@@ -357,10 +368,8 @@ export function createQuestBattleExchange(battle, {
       return;
     }
     const steps = [];
-    if (exchange.cards && playFeats) {
-      for (const feat of feats ?? []) {
-        if (feat.turn !== exchange.turn || feat.exchangeKey !== root.dataset.exchangeKey || feat.sequence <= lastFeatSequence) continue;
-        lastFeatSequence = feat.sequence;
+    if (exchange.cards && playFeats && !revealOpponentCards) {
+      for (const feat of takeFeats(exchange, feats)) {
         steps.push({ order: feat.presentationOrder, play: () => playFeats(feat) });
       }
     }
@@ -463,6 +472,11 @@ export function createQuestBattleExchange(battle, {
     battle.dataset.exchangePhase = exchange.phase;
     if (exchange.playerAttacks !== null) battle.dataset.playerAttacks = String(exchange.playerAttacks);
     const distance = state.result?.distance ?? Number(battle.dataset.distance);
+    const finalReveal = exchange.cards && !seenReveal;
+    const gameFeats = finalReveal && revealOpponentCards && playFeats ? takeFeats(exchange, state.feats?.used) : [];
+    if (gameFeats.length) holdingFeatResult = true;
+    const interruptedFeat = interrupted && holdingFeatResult;
+    if (interruptedFeat) holdingFeatResult = false;
     const hadPointTray = Boolean(shown && shown.role !== 'result');
     if (revealOpponentCards) {
       if (Number.isSafeInteger(exchange.opponentTableCount) && !seenReveal && !exchange.cards) {
@@ -471,8 +485,9 @@ export function createQuestBattleExchange(battle, {
       closeDropPhase('attack', exchange.attackCards, exchange.playerAttacks === false);
       closeDropPhase('defense', exchange.defenceCards, exchange.playerAttacks === true);
     }
-    if (!phaseReveal || interrupted) paintRole(exchange, distance);
-    if (!seenReveal) {
+    if ((!phaseReveal && !holdingFeatResult) || interrupted) paintRole(exchange, distance);
+    if (interruptedFeat) paintPoints(exchange, false);
+    else if (!seenReveal) {
       // SC54 freezes input. Confirmed points remain live until SC55 starts the ordered table close.
       const showPoints = (shown && shown.role !== 'result') || (exchange.cards && hadPointTray);
       paintPoints(exchange, showPoints);
@@ -480,15 +495,31 @@ export function createQuestBattleExchange(battle, {
     if (!revealOpponentCards && Number.isSafeInteger(exchange.opponentTableCount) && !seenReveal && !exchange.cards) {
       drawOpponent(exchange.opponentTableCount);
     }
-    if (exchange.cards && !seenReveal) {
+    if (finalReveal) {
       seenReveal = true;
       if (!revealOpponentCards) root.dataset.revealStage = 'final';
-      revealTask = revealTask.then(() => {
+      revealTask = revealTask.then(async () => {
+        if (!live() || (revealOpponentCards && interrupted)) return;
+        // SC80 precedes SC25. FeatScene joins the insertion, then the clip continues over the table sweep.
+        if (revealOpponentCards && exchange.featBonus) await playBonus?.(exchange.featBonus);
+        for (const feat of gameFeats) {
+          if (!live() || interrupted) return;
+          await playFeats(feat);
+        }
         if (!live() || (revealOpponentCards && interrupted)) return;
         root.dataset.revealStage = 'final';
         return revealCards(exchange.cards);
       });
-      tableCloseTask = revealTask.then(() => live() && sweepPlayedCards(exchange.cards)).then(closeBattlePoints);
+      tableCloseTask = revealTask.then(() => {
+        if (live() && !(gameFeats.length && interrupted)) return sweepPlayedCards(exchange.cards);
+      }).then(() => {
+        if (!holdingFeatResult) return closeBattlePoints();
+        holdingFeatResult = false;
+        if (!live() || interrupted) return;
+        // Duel determines the points after the player and foe sweeps. Only then does DuelTable hide the phase HUD.
+        paintRole(latestState.exchange, distance);
+        return Promise.all([closeBattlePoints(), cutInExit]);
+      });
     }
     queuePresentation(exchange, state.feats?.used, distance);
     if ((exchange.phase === 'terminal' || exchange.phase === 'complete') && exchange.boundary && !resultFinished) {

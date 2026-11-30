@@ -49,6 +49,36 @@ function bounds(hit, art) {
   return [x, y, width, height];
 }
 
+function mountBowMark(parent, { framesPerSecond, layers }, bornAt, signal) {
+  const mark = document.createElement('span');
+  mark.dataset.activeBowMark = '';
+  mark.setAttribute('aria-hidden', 'true');
+  Object.assign(mark.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+  parent.append(mark);
+  const elapsed = performance.now() - bornAt;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const frameMs = 1000 / framesPerSecond;
+  for (const { file, x, y, width, height, columns, frameCount, blend, reducedFrame, delayFrames = 0 } of layers) {
+    const strip = document.createElement('span');
+    position(strip, x, y, width, height);
+    Object.assign(strip.style, { position: 'absolute',
+      backgroundImage: `url("${BATTLE_CARD_ART}${file}")`, backgroundRepeat: 'no-repeat', mixBlendMode: blend });
+    mark.append(strip);
+    const offset = frame => `${-(frame % columns) * width}px ${-Math.floor(frame / columns) * height}px`;
+    if (reduced) strip.style.backgroundPosition = offset(reducedFrame ?? Math.floor(frameCount / 2));
+    else {
+      const frames = Array.from({ length: frameCount + 1 }, (_, i) => ({
+        backgroundPosition: offset(i % frameCount), easing: 'steps(1, end)',
+      }));
+      const duration = frameCount * frameMs;
+      const animation = strip.animate(frames, { duration, iterations: Infinity });
+      animation.currentTime = Math.max(0, elapsed - delayFrames * frameMs) % duration;
+      signal.addEventListener('abort', () => animation.cancel(), { once: true });
+    }
+  }
+  return mark;
+}
+
 function displaced(node, frames, signal) {
   if (signal.aborted || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const animation = node.animate(frames, { duration: moveMs, easing: sineOut });
@@ -402,7 +432,7 @@ export function createQuestBattleMove({
     hint.className = 'quest-battle-card-hint';
     hint.setAttribute('aria-hidden', 'true');
     node.append(primary, hint, rotate);
-    const record = { node, primary, rotate, hint, entry, zone: 'hand' };
+    const record = { node, primary, rotate, hint, entry, zone: 'hand', bornAt: performance.now() };
     cards.set(id, record);
     primary.addEventListener('click', () => {
       if (record.entry.playable) void send(record.zone === 'hand' ? 'add' : 'remove', id, primary);
@@ -495,7 +525,10 @@ export function createQuestBattleMove({
       combatDone.setAttribute('aria-disabled', String(!combat || !enabled));
     }
     const canRotate = typeof scene?.[combat ? 'rotateBattleCard' : 'rotateMoveCard'] === 'function';
-    for (const { node, primary, rotate, entry } of cards.values()) {
+    const bowMark = cardArt?.bowMark;
+    const activePoints = bowMark && combatTurn() && snapshot.exchange.playerAttacks ? snapshot.exchange.activePlayerCardIds : null;
+    for (const record of cards.values()) {
+      const { node, primary, rotate, entry } = record;
       const allowed = enabled && !dealState && entry.playable;
       node.dataset.playable = String(entry.playable);
       primary.tabIndex = active && !dealState && entry.playable ? 0 : -1;
@@ -503,6 +536,9 @@ export function createQuestBattleMove({
       primary.setAttribute('aria-disabled', String(!allowed));
       rotate.setAttribute('aria-disabled', String(!allowed || !canRotate));
       rotate.hidden = !active || !entry.playable || !canRotate || !cardArt?.rotate?.up;
+      const activeBow = record.zone === 'table' && node.dataset.faceType === '2' && activePoints?.includes(entry.id);
+      if (activeBow) record.bowMark ??= mountBowMark(node, bowMark, record.bornAt, signal);
+      if (record.bowMark) record.bowMark.hidden = !activeBow;
     }
   }
 

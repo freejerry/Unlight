@@ -87,7 +87,8 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
     active.get(key)?.remove();
     active.set(key, node);
     battle.append(node);
-    const setFrame = frame => {
+    const setFrame = (frame, index) => {
+      node.dataset.frame = String(index + 1);
       picture.hidden = !frame;
       if (!frame) return;
       picture.src = clip.images.get(frame.file).src;
@@ -103,14 +104,16 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
       const { frames, framesPerSecond } = clip;
       const frameMs = 1000 / framesPerSecond;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        setFrame(frames[Math.floor(frames.length / 2)] ?? frames.find(Boolean));
+        const middle = Math.floor(frames.length / 2);
+        const index = frames[middle] ? middle : frames.findIndex(Boolean);
+        setFrame(frames[index], index);
         await wait(frameMs * frames.length, signal);
         return;
       }
       const startedAt = performance.now();
       for (let index = 0; index < frames.length; index += 1) {
         if (!live() || active.get(key) !== node) return;
-        setFrame(frames[index]);
+        setFrame(frames[index], index);
         await wait(frameMs * (index + 1) - (performance.now() - startedAt), signal);
       }
     };
@@ -148,5 +151,5 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
     mount({ featId: event.passiveId, sequence: event.presentationOrder, player: event.player }, clip, 'passives');
     return true;
   }
-  return { preload, play, playPassive };
+  return { preload, play, playPassive, warmup(featId) { if (live()) void loadClip(featId, 'feats'); } };
 }

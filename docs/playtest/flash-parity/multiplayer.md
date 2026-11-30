@@ -54,7 +54,15 @@
 
 新版連同一版原服採用相同出牌策略，驗到第二組攻守角色、牌背、空骰收桌和兩組紀錄。第二筆 `SC26` 後，兩端各收到兩筆空內容的 `SC70` 清鎖通知，再收到己方 `SC30(true,2)`。第一次新版實跑把 `SC70` 當成未支援的封包，因而停在首回合，已依原始回合結束邏輯接入。舊版封存器過濾了 `SC70` 與 `SC78`，新版的雙端封包保存兩者，原版重跑解碼器亦已補上。 [原版清鎖來源](../../../app/server/src/model/chara_card.rb#L4178) · [新版雙端封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/proof.json)
 
-新版分別暫緩真正的 `SC14`、`SC15` 與 `SC16`。放行後確認保留的四張牌順序和朝向一致，行動牌追加後牌庫依序顯示 40、39、38，事件牌接續追加，第六張到位後仍等待 `SC16`。兩人各在第二回合送出一次前進並收到原服回覆，初始 Ready 只送一次。新版 Draw 的 OK 圖樣與戰鬥訊息待補齊。 [新版完整驗收與重跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [訪客第二回合並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-comparisons/03-guest-turn-2-move.png)
+新版分別暫緩真正的 `SC14`、`SC15` 與 `SC16`。放行後確認保留的四張牌順序和朝向一致，行動牌追加後牌庫依序顯示 40、39、38，事件牌接續追加，第六張到位後仍等待 `SC16`。兩人各在第二回合送出一次前進並收到原服回覆，初始 Ready 只送一次。精密射擊測例另外驗證了 Draw 的 OK 圖樣，實際點擊未送出 `CS11`。戰鬥訊息待接入。 [新版完整驗收與重跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [訪客第二回合並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-turn-two-comparisons/03-guest-turn-2-move.png) · [Draw 實拍](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/09-native-host-draw-inactive-ok.png)
+
+### 真人 1vs1 艾伯李斯特 Lv1「精密射擊」
+
+繁中 Flash 固定誘惑森林首次行動牌洗牌，先攻與骰子由原版 Ruby 執行。雙方選原地，訪客用 #30 的移動 2 取得中距離先攻。訪客出 #6 的槍 1 時攻擊為 5，出 #9 的槍 2 時先收到普通值 6，再收到私人 `SC77(1)` 和攻擊 11。收回 #9 後收到 `SC78(1)` 和攻擊 0，重放又亮起。房主收到牌背，攻擊結束 `SC22` 之後才看見 #9 和攻擊 11，接著以 #57 的防禦 5 將防禦值提高到 10。草稿截圖取樣期間仍可見中間數值 6，封存的 `SC52` 另記錄了完整變化。 [原版封包與畫面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-precision-shot/README.md) · [原版攻擊 11、防禦 10](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-precision-shot/26-original-host-shield5-atk11.png)
+
+防禦結束後，訪客收到私人技能獎勵 `SC67(4,1)`，接著雙端收到側別相反的 `SC80(1)`，再收到 `SC25` 和 `SC26`。這次原版擲出 11 顆攻擊骰對 10 顆防禦骰，沒有扣血。繁中 Flash 實拍涵蓋使用者特寫與雙端骰子。素材來源的鏡射基準為 x760，切入使用 `ulse13.mp3`。 [原版使用者切入](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-duel-precision-shot/30-original-guest-precision-cutin-1.png) · [原版技能與素材規格](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-precision-shot-source.md)
+
+新版以相同起手牌驗證槍點亮光、技能提示，以及 #9 翻至移動面、翻回、撤下與重放，攻擊值依序為 5、0、11、0、11、0、11。對手在攻擊揭牌前只看到牌背，揭牌後才看見攻擊 11。技能獎勵只由使用者看見，雙端各播放一次 `ulse13.mp3`，用原圖播放使用者視角與鏡射視角。切入期間保持攻防標示、凍結的計時條與角色小圖，收牌後才清除，接續原服的 11 顆攻擊骰與 10 顆防禦骰。切入本身使用原版 24 fps，全舞台暫時降幀及戰鬥訊息待驗收。 [新版雙端實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [技能切入並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-precision-shot-comparisons/05-own-cutin.png)
 
 ## 目前整合版
 
@@ -62,7 +70,7 @@
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
-| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵及次回合補牌和前進。次回合完整移動結算、後續攻防、特殊牌和技能、完整賽果、3vs3、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) |
+| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進，以及艾伯李斯特 Lv1 的精密射擊。次回合完整移動結算、後續攻防、其他技能及事件牌、戰鬥訊息、完整賽果、3vs3、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) |
 | AP／免費對戰次數 | 大廳能顯示已登入角色的 AP、免費對戰次數。多人進場扣除、結算及更新後的重新讀取尚未驗證。 |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
 

@@ -334,7 +334,7 @@ function points(player, ids, mask, value) {
   return packet(52, int(Number(player), 1), string(ids), int(mask), int(value));
 }
 
-function gamePeer(t, { beforeSend = () => {}, assertOpen = () => {}, now = () => 750 } = {}) {
+function gamePeer(t, { verifiedOpening = opening, beforeSend = () => {}, assertOpen = () => {}, now = () => 750 } = {}) {
   let observer;
   let close;
   const lifetime = new AbortController();
@@ -352,7 +352,7 @@ function gamePeer(t, { beforeSend = () => {}, assertOpen = () => {}, now = () =>
       writes.push(body);
       beforeSend(body);
     },
-  }, opening, { now, signal: lifetime.signal });
+  }, verifiedOpening, { now, signal: lifetime.signal });
   t.after(() => lifetime.abort());
   return { duel, writes, close, closed, receive(...bodies) {
     for (const hex of bodies) {
@@ -702,6 +702,173 @@ test('out-of-order dice or a premature opponent reveal cannot create a Game exch
     assert.equal(exchange.cards, null);
     assert.equal(exchange.dice, null);
     assert.deepEqual(exchange.healthEvents, []);
+  }
+});
+
+test('Game Precision Shot uses private ready/points and the public matching exchange receipt', async t => {
+  const guest = gamePeer(t, { verifiedOpening: { ...opening, playerCardIds: [1], opponentCardIds: [21] } });
+  const host = gamePeer(t, { verifiedOpening: { ...opening, playerCardIds: [21], opponentCardIds: [1] } });
+  const scope = { encounterKey: opening.roomId, exchangeKey: '1:1' };
+  const originalHands = [
+    [guest, '000e0000000c392c33302c362c31342c32300000001f05', '000f0000000236320000000101'],
+    [host, '000e0000000e31372c33322c35372c33392c34370000001f05', '000f0000000236310000000101'],
+  ];
+  for (const [peer, actions, events] of originalHands) {
+    const ready = peer.duel.ready();
+    peer.receive('000d01', actions, events, '0010');
+    await ready;
+  }
+  const move = guest.duel.addMoveCard(30);
+  assert.equal(guest.writes.at(-1), '00090000001e0101');
+  guest.receive('001f01010000001e');
+  host.receive('001f000100000000');
+  await move;
+  guest.receive('0011', '001201020000000233300000000474727565000000000000000000000000',
+    points(false, '', 0, 5), points(true, '', 0, 0), '001501');
+  host.receive('0011', '001200020000000000000000000000023330000000047472756500000000',
+    points(false, '', 1, 0), points(true, '', 0, 5), '001500');
+
+  let action = guest.duel.addBattleCard(6, scope);
+  assert.equal(guest.writes.at(-1), '000d000000060101');
+  guest.receive('00340100000001360000000100000005', '0023010000000006');
+  host.receive('0023000000000000');
+  assert.deepEqual((await action).feats.readyIds, []);
+  assert.equal(guest.duel.snapshot.exchange.points.player, 5);
+  action = guest.duel.removeBattleCard(6, scope);
+  guest.receive(points(true, '', 0, 0), '0024010000000006');
+  host.receive('0024000000000000');
+  await action;
+
+  action = guest.duel.addBattleCard(9, scope);
+  assert.equal(guest.writes.at(-1), '000d000000090001');
+  guest.receive('00340100000001390000000100000006', '0023010000000009');
+  assert.deepEqual((await action).feats.readyIds, []);
+  guest.receive('004d00000001', '0034010000000139000000010000000b');
+  const readyShot = guest.duel.snapshot;
+  assert.deepEqual(readyShot.feats.readyIds, [1]);
+  assert.deepEqual(readyShot.exchange.activePlayerCardIds, [9]);
+  assert.equal(readyShot.exchange.points.player, 11);
+  host.receive('0023000000000000', points(false, '9', 1, 11));
+  assert.deepEqual(host.duel.snapshot.feats, { readyIds: [], used: [] });
+  assert.equal(host.duel.snapshot.exchange.opponentTableCount, 1);
+  assert.equal(host.duel.snapshot.exchange.points.opponent, 0);
+  assert.equal(host.duel.snapshot.exchange.attackCards, null);
+  assert.equal(host.duel.snapshot.exchange.activePlayerCardIds?.includes(9) ?? false, false);
+
+  // Exercise source CS17 acknowledgments in addition to the captured withdraw/re-add.
+  action = guest.duel.rotateBattleCard(9, scope);
+  assert.equal(guest.writes.at(-1), '001100000009020000');
+  guest.receive('004e00000001', points(true, '9', 0, 0), '00210102000000000900');
+  host.receive('00210002000000000000');
+  assert.deepEqual((await action).feats.readyIds, []);
+  assert.deepEqual(guest.duel.snapshot.exchange.activePlayerCardIds, []);
+  assert.equal(guest.duel.snapshot.exchange.points.player, 0);
+  assert.equal(guest.duel.snapshot.exchange.battleTable[0].up, false);
+
+  action = guest.duel.rotateBattleCard(9, scope);
+  guest.receive('004d00000001', points(true, '9', 1, 11), '00210102000000000901');
+  host.receive('00210002000000000001');
+  assert.deepEqual((await action).feats.readyIds, [1]);
+  assert.equal(guest.duel.snapshot.exchange.battleTable[0].up, true);
+
+  action = guest.duel.removeBattleCard(9, scope);
+  assert.equal(guest.writes.at(-1), '000e0000000900');
+  guest.receive('003401000000000000000100000005'); // Original transient score with a stale mask.
+  assert.equal(guest.duel.snapshot.exchange.points.player, 5);
+  assert.equal(guest.duel.snapshot.exchange.activePlayerCardIds, null);
+  guest.receive('004e00000001', points(true, '', 0, 0), '0024010000000009');
+  host.receive('0024000000000000');
+  assert.deepEqual((await action).feats.readyIds, []);
+  assert.equal(host.duel.snapshot.exchange.opponentTableCount, 0);
+
+  action = guest.duel.addBattleCard(9, scope);
+  assert.equal(guest.writes.at(-1), '000d000000090401');
+  guest.receive('00340100000001390000000100000006', '0023010000000009');
+  host.receive('0023000000000000');
+  await action;
+  guest.receive('004d00000001', '0034010000000139000000010000000b');
+  guest.receive('003300');
+  assert.deepEqual(guest.duel.snapshot.feats.readyIds, [1]);
+  guest.receive('003301');
+  assert.deepEqual(guest.duel.snapshot.feats.readyIds, []);
+  guest.receive('004d00000001');
+  assert.deepEqual(readyShot.feats.readyIds, [1]);
+  assert.ok(Object.isFrozen(readyShot.feats.readyIds));
+
+  const attackCards = [{ id: 9, up: true }];
+  action = guest.duel.commitBattle(scope);
+  guest.receive('002601', combatCards(22, attackCards, []), '001700');
+  host.receive('002600', points(false, '9', 1, 11), combatCards(22, [], attackCards), '001701');
+  await action;
+  assert.deepEqual(host.duel.snapshot.exchange.attackCards.opponentCards, attackCards);
+  assert.equal(host.duel.snapshot.exchange.points.opponent, 11);
+  action = host.duel.addBattleCard(57, scope);
+  assert.equal(host.writes.at(-1), '000f000000390001');
+  host.receive('003401000000023537000000010000000a', '0023010000000039');
+  guest.receive('0023000000000000');
+  await action;
+  const defenceCards = [{ id: 57, up: true }];
+  action = host.duel.commitBattle(scope);
+  host.receive('002701', combatCards(24, defenceCards, attackCards));
+  guest.receive('002700', '003400000000023537000000010000000a');
+  assert.equal(guest.duel.snapshot.exchange.points.opponent, 5);
+  guest.receive(combatCards(24, attackCards, defenceCards));
+  assert.equal(guest.duel.snapshot.exchange.points.opponent, 10);
+  await action;
+
+  guest.receive('00430401', '00500100000001');
+  host.receive('00500000000001');
+  assert.deepEqual(guest.duel.snapshot.feats.readyIds, []);
+  assert.deepEqual(guest.duel.snapshot.feats.used, []);
+  assert.deepEqual(host.duel.snapshot.feats.used, []);
+  assert.equal(guest.duel.snapshot.exchange.featBonus, null);
+  for (const [peer, player] of [[guest, true], [host, false]]) {
+    peer.receive(player ? combatCards(25, attackCards, defenceCards) : combatCards(25, defenceCards, attackCards));
+    const order = player ? 2 : 1;
+    assert.deepEqual(peer.duel.snapshot.feats.used, [{ featId: 1, player, turn: 1, exchangeKey: '1:1',
+      sequence: order, presentationOrder: order }]);
+    assert.deepEqual(peer.duel.snapshot.exchange.featBonus, player ? { type: 4, value: 1, presentationOrder: 1 } : null);
+    assert.equal(peer.duel.snapshot.exchange.dice, null);
+    peer.receive(`${player ? '001a01' : '001a00'}00000015332c352c352c332c312c302c302c302c322c322c3200000013312c352c332c322c352c332c332c312c332c30`);
+    assert.deepEqual(peer.duel.snapshot.exchange.dice.attackDice, [3, 5, 5, 3, 1, 0, 0, 0, 2, 2, 2]);
+    assert.deepEqual(peer.duel.snapshot.exchange.dice.defenceDice, [1, 5, 3, 2, 5, 3, 3, 1, 3, 0]);
+    assert.ok(peer.duel.snapshot.exchange.dice.presentationOrder > order);
+    assert.equal(peer.duel.snapshot.exchange.bonus, null);
+    peer.receive('004e00000001', packet(21, int(Number(!player), 1)));
+    assert.equal(peer.duel.snapshot.exchange.key, '1:2');
+    assert.equal(peer.duel.snapshot.feats.used.length, 1);
+    assert.deepEqual(peer.duel.snapshot.feats.readyIds, []);
+  }
+});
+
+test('Game rejects malformed or unverified Precision Shot uses without publishing skill results', async t => {
+  const cases = [
+    { packets: ['004dffffffff'] },
+    { packets: ['004e000000'] },
+    { packets: ['004d00000001'], distance: 1 },
+    { packets: ['00500100000001'] },
+    { packets: ['00500000000001'], afterDefence: true },
+    { packets: ['00500100000001'], afterDefence: true, cardId: 21 },
+    { packets: ['00500100000001', '00500100000001'], afterDefence: true },
+    { packets: ['00430401', combatCards(25, [], [])], afterDefence: true },
+  ];
+  for (const { packets, cardId = 1, distance = 2, afterDefence } of cases) {
+    const { duel, receive } = gamePeer(t, { verifiedOpening: { ...opening, playerCardIds: [cardId], opponentCardIds: [1] } });
+    const ready = duel.ready();
+    receive(...originalDraw.host, '0011', moveResult({ distance }), '001501');
+    await ready;
+    if (cardId !== 1) {
+      receive('004d00000001');
+      assert.equal(duel.snapshot.phase, 'moved');
+      assert.deepEqual(duel.snapshot.feats.readyIds, []);
+    }
+    if (afterDefence) receive(combatCards(22, [], []), '001700', combatCards(24, [], []));
+    receive(...packets);
+    assert.equal(duel.snapshot.phase, 'uncertain');
+    assert.deepEqual(duel.snapshot.feats, { readyIds: [], used: [] });
+    assert.equal(duel.snapshot.exchange.featBonus, null);
+    assert.equal(duel.snapshot.exchange.cards, null);
+    assert.equal(duel.snapshot.exchange.dice, null);
   }
 });
 
