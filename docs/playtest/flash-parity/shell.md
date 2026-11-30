@@ -38,8 +38,8 @@
 | --- | --- | --- |
 | 1 布勞的問候 | 舞台內的圓形指示前進台詞，右側菱形跳轉任務章。章內沒有 Auth 寫入。 | **已實跑** 17 個停點、原始光效、菱形命中區及脈動、減少動態與缺圖還原。 [截圖與驗收](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/native/README.md) |
 | 2 任務 | 首次開始播放送 `Auth CS9(1)`。「探索」和「攻略」各自從第 72 幀選單進入，分支完成後從第 58 幀播回選單。右側菱形接戰鬥章。 | **已實跑** 正常建角後的全部 19 個停點、兩條分支及返回。Ruby 由 0 寫至 1，章內沒有額外寫入。素材清單載入失敗時走既有指引，進度維持 0。兩個測例重登都直接回同一角色的大廳。 [原版實跑](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapter2-original-flash/README.md) · [新版對照](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapter2-native/README.md) |
-| 3 戰鬥 | 首次開始播放送 `Auth CS9(2)`。第 105 幀選單有補牌、移動、攻擊及防禦四條分支。右側菱形接結尾章。 | **待移植** 原版戰鬥教學與進度寫入。原版停格、特定操作按鈕、分支返回和時間軸已盤點。 [原版停格與點擊區](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapters-3-4-source/manifest.json) |
-| 4 結尾 | 首次開始播放送 `Auth CS9(3)`。啟動遊戲回到同一角色，原版有首次「新挑戰」通知。 | **待移植** 原版結尾與進度寫入。 |
+| 3 戰鬥 | 開始播放時送 `Auth CS9(2)`。第 105 幀選單有抽牌、移動、攻擊與防禦。原版已實點 70 個不同停格，驗證 11 處指定操作、分支正常返回及攻擊章提前返回重做。右側「最後」通往結尾章。 | **待移植** 原版戰鬥教學與進度寫入。 [原版四分支實跑](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapter34-original-flash/README.md) · [停格與點擊區](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapters-3-4-source/manifest.json) |
+| 4 結尾 | 開始播放時送 `Auth CS9(3)`。原版已驗第 20、37 幀兩句台詞和第 54 幀「啟動遊戲」。點擊播放 `ulse01.mp3`，結尾移除後回到同一角色及大廳連線，首登出現「新挑戰」。 | **待移植** 原版結尾與進度寫入。 [原版啟動畫面](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapter34-original-flash/chapter4-onstage-game-54.png) · [返回大廳](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapter34-original-flash/chapter4-returned-lobby-with-new-challenge.png) |
 
 任務章的根時間軸為 24 FPS，原始素材內容為 760×680，外層舞台仍為 780×680。兩章延續同一個 `bgm011.mp3` 播放實例。圓形提示、選項框與原版外層菱形各自保留點擊區及動畫。11 個停格的巢狀指標與高亮共同循環 120 幀，逐檔驗證為 5 秒且持續播放。 [任務章素材與來源雜湊](../../../source-login/onboarding-tutorial-art/chapter-2.json) · [停格循環量測](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapter2-native/held-cycle-verification.json) · [驗收腳本](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapter2-native/repro/)
 
