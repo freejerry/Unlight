@@ -1,0 +1,471 @@
+//! Port of `protocol/lobbyserver.rb` + `controller/lobby_controller.rb`
+//! (`LobbyServer`, port 12002).
+//!
+//! Ported so far: negotiation and login with the login bonus, free duel
+//! reset, daily / weekly records and `update_check`; deck name, index and
+//! deletion; avatar name check; friend apply / confirm / delete / block;
+//! achievement checks and info; notices; sale time; favorite chara; result
+//! image; deck count and inventory update checks.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use rand::Rng;
+use sqlx::SqlitePool;
+use unlight_protocol::lobby::{send, Request};
+use unlight_protocol::Inbound;
+
+use crate::db::achievement::AchEvent;
+use crate::db::avatar::AvatarState;
+use crate::db::live_avatar::{LiveAvatar, DECK_MAX};
+use crate::db::player::text;
+use crate::db::social;
+use crate::net::{ConnCtx, Service};
+use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
+use crate::time;
+
+/// `LOGIN_BONUS_ITEM` (locale_constants.rb): `[type, slot, id, num]`.
+pub const LOGIN_BONUS_ITEM: [[i64; 4]; 149] = include!("lobby_login_bonus.in");
+
+const QUEST_TUTORIAL_ID: i64 = 2;
+const QUEST_EVENT_ID: i64 = 9;
+const QUEST_CHARA_VOTE_ID: i64 = 4;
+const NAME_INPUT_SUCCESS: u32 = 0;
+const NAME_ALREADY_USED: u32 = 1;
+const NAME_CANT_USE: u32 = 2;
+const ITEM_STATE_NOT_USE: i64 = 0;
+const ITEM_STATE_USING: i64 = 1;
+/// `do_login` recalculates cleared records once for players last seen before this.
+const CLEARED_ACHIEVEMENT_RECHECK_BEFORE: &str = "2012-12-20 15:00:00";
+
+#[derive(Debug)]
+pub enum Control {
+    /// `pushout`: close the older connection of the same player.
+    PushOut,
+    KeepAlive,
+}
+
+pub struct LobbyServer {
+    pool: SqlitePool,
+    keys: ClientKeys,
+    online: OnlineList<Control>,
+    /// `CACHE "update_(slot_)card_inventory_info_#{player_id}"` (1 hour).
+    updating: Mutex<HashMap<(i64, bool), Instant>>,
+    /// Fixed login bonus index for comparisons with the Ruby server
+    /// (`UNLIGHT_LOGIN_BONUS_INDEX`); random otherwise, like `Array#sample`.
+    bonus_index: Option<usize>,
+}
+
+#[derive(Default)]
+pub struct LobbyConn {
+    session: Session,
+    avatar: Option<LiveAvatar>,
+}
+
+impl LobbyServer {
+    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+        let bonus_index = std::env::var("UNLIGHT_LOGIN_BONUS_INDEX").ok().and_then(|v| v.parse().ok());
+        Arc::new(Self { pool, keys, online: OnlineList::default(), updating: Mutex::new(HashMap::new()), bonus_index })
+    }
+
+    pub fn spawn_timers(self: &Arc<Self>) {
+        let me = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(60));
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                let Some(s) = me.upgrade() else { break };
+                for tx in s.online.due_this_minute() {
+                    let _ = tx.send(Control::KeepAlive);
+                }
+                tracing::info!("LobbyServer: [Login Num] {}", s.online.len());
+            }
+        });
+    }
+
+    fn updating(&self, player_id: i64, slot: bool) -> bool {
+        let m = self.updating.lock().unwrap();
+        m.get(&(player_id, slot)).is_some_and(|t| t.elapsed() < Duration::from_secs(3600))
+    }
+
+    /// Send the avatar events the Lobby controller listens to.
+    fn flush(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar) {
+        let u = |v: i64| v as u32;
+        for ev in av.ach.events.drain(..) {
+            ctx.send(match ev {
+                AchEvent::Clear([id, t, i, n, s]) => send::sc_achievement_clear(u(id), u(t), u(i), u(n), u(s)),
+                AchEvent::AddNew(id) => send::sc_add_new_achievement(u(id)),
+                AchEvent::Delete(id) => send::sc_delete_achievement(u(id)),
+                AchEvent::Update(l) => {
+                    let [a, b, c, d, e] = l.strings();
+                    send::sc_update_achievement_info(a, b, c, d, e)
+                }
+                AchEvent::Drop(id) => send::sc_drop_achievement(u(id)),
+                AchEvent::ItemGet(inv, id) => send::sc_get_item(u(inv), u(id)),
+                AchEvent::PartGet(inv, id) => send::sc_get_part(u(inv), u(id)),
+                AchEvent::SlotCardGet(inv, k, id) => send::sc_get_slot_card(u(inv), u(k), u(id)),
+                AchEvent::CharaCardGet(inv, id) => send::sc_get_chara_card(u(inv), u(id)),
+                AchEvent::Gems(g) => send::sc_update_gems(u(g)),
+                AchEvent::Energy(e, r) => send::sc_energy_info(u(e), u(r)),
+                AchEvent::FreeDuelCount(f) => send::sc_free_duel_count_info(f as i8),
+                AchEvent::EnergyMax(m) => send::sc_update_energy_max(u(m)),
+                AchEvent::Exp(e) => send::sc_get_exp(u(e)),
+                AchEvent::LevelUp(l) => send::sc_level_up(u(l)),
+                AchEvent::DeckExp(e) => send::sc_get_deck_exp(u(e)),
+                AchEvent::DeckLevelUp(l) => send::sc_deck_level_up(u(l)),
+                AchEvent::Result([p, w, l, d]) => send::sc_update_result(u(p), u(w), u(l), u(d)),
+                AchEvent::StartSale(t, r) => send::sc_update_sale_rest_time(t as i8, u(r)),
+                AchEvent::FavoriteChara(id) => send::sc_change_favorite_chara_id(u(id)),
+            });
+        }
+    }
+
+    /// `Player#login_bonus_set`: a new day since the last login (or more
+    /// than a day ago). Always moves `login_at` to now.
+    async fn login_bonus_set(&self, player_id: i64) -> anyhow::Result<bool> {
+        let r: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT login_at FROM players WHERE id = ?").bind(player_id).fetch_optional(&self.pool).await?;
+        let login_at = r.and_then(|r| r.0).as_deref().and_then(time::parse);
+        let now = time::now();
+        let Some(login_at) = login_at else { anyhow::bail!("login_bonus_set: login_at is nil") };
+        use chrono::Datelike;
+        let ret = login_at.ordinal() != now.ordinal() || login_at + chrono::Duration::days(1) < now;
+        let s = time::format(time::now());
+        sqlx::query("UPDATE players SET login_at = ?, updated_at = ? WHERE id = ?")
+            .bind(&s)
+            .bind(&s)
+            .bind(player_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(ret)
+    }
+
+    /// `do_login`.
+    async fn do_login(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
+        let Some(player) = conn.session.player.clone() else { return Ok(()) };
+        let first: Option<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+            .bind(player.id)
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some((avatar_id,)) = first else { return Ok(()) };
+        let Some(av) = LiveAvatar::load(&self.pool, avatar_id).await? else { return Ok(()) };
+        let av = conn.avatar.insert(av);
+        // TAG_COLLECT_EVENT_ON / XMAS_EVENT_ON are false in the shipped locale.
+        let Some(login_at) = player.login_at.as_deref().and_then(time::parse) else {
+            anyhow::bail!("do_login: login_at is nil");
+        };
+        if login_at < time::parse(CLEARED_ACHIEVEMENT_RECHECK_BEFORE).unwrap() {
+            tracing::warn!("<UID:{}>LobbyServer: cleared_achievement_progress_update is not ported", player.id);
+        }
+        // create_event_quest_flag
+        for ev in [QUEST_TUTORIAL_ID, QUEST_EVENT_ID, QUEST_CHARA_VOTE_ID] {
+            AvatarState::event_flag(&self.pool, av.id(), ev).await?;
+        }
+        // event_start_item_send only applies to logins before 2006-09-14.
+        if self.login_bonus_set(player.id).await? {
+            // TOWER_LOGIN_BONUS_FLAG / EVENT_LOGIN_BONUS_FLAG / PLUS_EVENT_LOGIN_BONUS_FLAG are false.
+            let i = self.bonus_index.unwrap_or_else(|| rand::thread_rng().gen_range(0..LOGIN_BONUS_ITEM.len()));
+            let [kind, slot, id, num] = LOGIN_BONUS_ITEM[i % LOGIN_BONUS_ITEM.len()];
+            av.ach.get_treasures(kind, id, Some(slot), num, true).await?;
+            av.sync().await?;
+            Self::flush(ctx, av);
+            ctx.send(send::sc_login_bonus(kind as u32, slot as u32, id as u32, num as u32));
+            tracing::info!(
+                "<UID:{}>LobbyServer: [sc_login_bonus] tg_type:{kind} slot_type:{slot} value or id:{id}",
+                player.id
+            );
+            av.reset_free_duel_count().await?;
+            av.ach.check_set_end_at_records().await?;
+            av.sync().await?;
+            av.ach.all_week_record_check().await?;
+            av.sync().await?;
+        }
+        av.update_check(false).await?;
+        Self::flush(ctx, av);
+        tracing::info!("<UID:{}>LobbyServer: [sc_avatar_info] #{}", player.id, av.row.name.clone().unwrap_or_default());
+        Ok(())
+    }
+
+    /// `Avatar.name_check(name)`.
+    async fn name_check(&self, name: &str) -> anyhow::Result<u32> {
+        // Ruby's `$` also matches before a newline.
+        if name.split('\n').any(|l| l.ends_with("_rename")) {
+            return Ok(NAME_CANT_USE);
+        }
+        let (n,): (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = ?").bind(name).fetch_one(&self.pool).await?;
+        Ok(if n == 0 { NAME_INPUT_SUCCESS } else { NAME_ALREADY_USED })
+    }
+
+    /// `set_result_image(id, image_no)`.
+    async fn set_result_image(&self, av: &mut LiveAvatar, id: u32, image_no: u32) -> anyhow::Result<()> {
+        av.refresh().await?;
+        let item: Option<(i64,)> = sqlx::query_as("SELECT id FROM avatar_items WHERE cond = ? LIMIT 1")
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some((item_id,)) = item else { anyhow::bail!("set_result_image: no item for {id}") };
+        sqlx::query("UPDATE item_inventories SET state = ? WHERE avatar_id = ? AND avatar_item_id = ? AND state = ?")
+            .bind(ITEM_STATE_NOT_USE)
+            .bind(av.id())
+            .bind(item_id)
+            .bind(ITEM_STATE_USING)
+            .execute(&self.pool)
+            .await?;
+        if image_no > 0 {
+            sqlx::query("UPDATE item_inventories SET state = ? WHERE avatar_id = ? AND avatar_item_id = ?")
+                .bind(ITEM_STATE_USING)
+                .bind(av.id())
+                .bind(item_id)
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+
+    fn do_logout(&self, conn: &mut LobbyConn, ctx: &ConnCtx<Control>) {
+        self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
+    }
+}
+
+/// Ruby `Hash[*(args.split(","))]` raises on an odd number of fields.
+fn check_pairs(args: &[u8]) -> anyhow::Result<()> {
+    let s = text(args);
+    let mut v: Vec<&str> = if s.is_empty() { Vec::new() } else { s.split(',').collect() };
+    while v.last() == Some(&"") {
+        v.pop();
+    }
+    if v.len() % 2 == 1 {
+        anyhow::bail!("odd number of arguments for Hash");
+    }
+    Ok(())
+}
+
+impl Service for LobbyServer {
+    type Conn = LobbyConn;
+    type Control = Control;
+
+    fn name(&self) -> &'static str {
+        "LobbyServer"
+    }
+
+    fn command_count(&self) -> usize {
+        Request::COUNT
+    }
+
+    fn new_conn(&self) -> LobbyConn {
+        LobbyConn::default()
+    }
+
+    async fn handle(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
+        let uid = conn.session.uid;
+        let req = Request::decode(cmd.cmd, &cmd.body)?;
+        let pool = &self.pool;
+        match req {
+            Request::Negotiation { uid } => {
+                if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
+                    ctx.send(send::nego_cert(sign, "are you ok"));
+                }
+            }
+            Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
+                LoginStep::Accepted { previous } => {
+                    if let Some((_, is_self)) = previous {
+                        tracing::info!("<UID:{uid}>LobbyServer: [login push out] pushed out");
+                        if is_self {
+                            ctx.close();
+                            conn.session.player = None;
+                            return Ok(());
+                        }
+                        if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
+                            let _ = tx.send(Control::PushOut);
+                        }
+                    }
+                    let id = conn.session.player.as_ref().unwrap().id;
+                    self.online.regist(ctx, id);
+                    ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
+                    let r = self.do_login(conn, ctx).await;
+                    if let Some(av) = conn.avatar.as_mut() {
+                        Self::flush(ctx, av);
+                    }
+                    r?;
+                }
+                LoginStep::Rejected => {
+                    ctx.send(send::login_fail());
+                    ctx.close();
+                }
+                LoginStep::Ignored => {}
+            },
+            Request::Logout => self.logout(conn, ctx).await,
+            Request::CsKeepAlive => {
+                ctx.send(send::sc_keep_alive());
+                tracing::info!("<UID:{uid}> LobbyServer : KeepAlive!");
+            }
+            Request::CsCreateDeck => {}
+            Request::CsCheckAvatarName { name } => {
+                let code = self.name_check(&text(&name)).await?;
+                ctx.send(send::sc_check_avatar_name(code));
+            }
+            Request::CsFriendApply { id } => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_apply] {id}");
+                let mut ret = social::ERROR_FRIEND_APPLY;
+                if let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) {
+                    ret = social::create_friend_link(pool, p.id, id as i64, p.server_type.unwrap_or(0)).await?;
+                }
+                ctx.send(if ret == 0 { send::sc_friend_apply_success(id) } else { send::sc_error_no(ret) });
+            }
+            Request::CsBlockApply { id } => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_block_apply] {id}");
+                let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) else {
+                    anyhow::bail!("undefined method `[]' for false");
+                };
+                let ret = social::create_block_link(pool, p.id, id as i64, p.server_type.unwrap_or(0)).await?;
+                ctx.send(if ret == 0 { send::sc_friend_block_success(id) } else { send::sc_error_no(ret) });
+            }
+            Request::CsFriendConfirm { id } => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_confirm] {id}");
+                let mut ok = false;
+                if let Some(p) = &conn.session.player {
+                    ok = social::confirm_friend_link(pool, p.id, id as i64, p.server_type.unwrap_or(0)).await?;
+                }
+                ctx.send(if ok { send::sc_friend_confirm_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_CONFIRM) });
+            }
+            Request::CsFriendDelete { id } => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_delete] {id}");
+                let mut ok = false;
+                if let Some(p) = &conn.session.player {
+                    ok = social::delete_friend_link(pool, p.id, id as i64, p.server_type.unwrap_or(0)).await?;
+                }
+                ctx.send(if ok { send::sc_friend_delete_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_DELETE) });
+            }
+            Request::CsInventoryUpdateCheck => {
+                let (mut c, mut s) = (false, false);
+                if conn.avatar.is_some() {
+                    let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
+                    c = self.updating(pid, false);
+                    s = self.updating(pid, true);
+                }
+                ctx.send(send::sc_inventory_update_check(c, s));
+            }
+            other => {
+                let Some(av) = conn.avatar.as_mut() else {
+                    if matches!(other, Request::CsDeckMaxCheck) {
+                        anyhow::bail!("cs_deck_max_check without an avatar");
+                    }
+                    if matches!(other, Request::CsRequestAvaterInfo | Request::CsRequestFriendList | Request::CsRequestFriendInfo) {
+                        anyhow::bail!("undefined method `{}'", other.name());
+                    }
+                    return Ok(());
+                };
+                let r = self.avatar_command(av, ctx, uid, other).await;
+                Self::flush(ctx, av);
+                r?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn control(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
+        match msg {
+            Control::PushOut => {
+                ctx.close();
+                conn.session.player = None;
+            }
+            Control::KeepAlive => ctx.send(send::sc_keep_alive()),
+        }
+        Ok(())
+    }
+
+    async fn logout(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>) {
+        if conn.session.player.is_some() {
+            self.do_logout(conn, ctx);
+            tracing::info!("<UID:{}>LobbyServer: [LogOut] {}", conn.session.uid, ctx.ip);
+            conn.session.player = None;
+        }
+        ctx.close();
+    }
+
+    async fn unbind(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>) {
+        if conn.session.player.is_some() {
+            self.logout(conn, ctx).await;
+        } else {
+            self.online.delete(ctx, None);
+        }
+        tracing::info!("LobbyServer: Connection unbind >> {}", ctx.ip);
+    }
+}
+
+impl LobbyServer {
+    /// Commands that act on `@avatar` (all of them do nothing without one).
+    async fn avatar_command(
+        &self,
+        av: &mut LiveAvatar,
+        ctx: &mut ConnCtx<Control>,
+        uid: i64,
+        req: Request,
+    ) -> anyhow::Result<()> {
+        match req {
+            Request::CsAvatarUpdateCheck => av.update_check(true).await?,
+            Request::CsUpdateDeckName { index, name } => av.update_deck_name(index as i64, &text(&name)).await?,
+            Request::CsDeleteDeck { index } => {
+                if av.delete_deck(index as i64).await? {
+                    ctx.send(send::sc_delete_deck_success(index));
+                }
+                av.update_current_deck_index(1).await?;
+            }
+            Request::CsUpdateCurrentDeckIndex { index } => {
+                av.update_current_deck_index(index as i64).await?;
+                ctx.send(send::sc_update_current_deck_index(av.row.current_deck.unwrap_or(0) as u32));
+            }
+            Request::CsAchievementClearCheck { notice_check } => {
+                av.ach.achievement_check(None, None, 0, true, false).await?;
+                av.sync().await?;
+                if notice_check {
+                    let n = av.get_notice().await?;
+                    if !n.is_empty() {
+                        Self::flush(ctx, av);
+                        ctx.send(send::sc_add_notice(n));
+                    }
+                }
+            }
+            Request::CsAchievementSpecialClearCheck { .. } => {
+                let r = av.ach.achievement_check_integer().await;
+                av.sync().await?;
+                r?;
+            }
+            Request::CsNoticeClear { num, args } => {
+                check_pairs(&args)?;
+                av.clear_notice(num as i64).await?;
+            }
+            Request::CsRequestSaleLimitInfo => {
+                let rest = av.get_sale_limit_rest_time(true).await?;
+                ctx.send(send::sc_update_sale_rest_time(av.row.sale_type.unwrap_or(0) as i8, rest as u32));
+            }
+            Request::CsRequestAchievementInfo => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_request_achievement_info]");
+                let [a, b, c, d, e] = av.ach.info_set().await?;
+                av.sync().await?;
+                ctx.send(send::sc_update_achievement_info(a, b, c, d, e));
+            }
+            Request::CsChangeFavoriteCharaId { id } => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_change_favorite_chara_id] set id:{id}");
+                av.set_favorite_chara_id(id as i64).await?;
+            }
+            Request::CsChangeResultImage { id, image_no } => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_change_result_image] set id:{id}, image_no{image_no}");
+                self.set_result_image(av, id, image_no).await?;
+            }
+            Request::CsProfoundNoticeClear { num } => av.profound_notice_clear(num as i64).await?,
+            Request::CsDeckMaxCheck => {
+                let n = av.get_all_deck_num_include_payment_log().await?;
+                ctx.send(send::sc_deck_max_check_result(n < DECK_MAX));
+            }
+            Request::CsRequestAvaterInfo | Request::CsRequestFriendList | Request::CsRequestFriendInfo => {
+                anyhow::bail!("undefined method `{}'", req.name());
+            }
+            other => tracing::warn!("<UID:{uid}>LobbyServer: [{}] not ported yet", other.name()),
+        }
+        Ok(())
+    }
+}

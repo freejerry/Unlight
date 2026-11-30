@@ -1,0 +1,175 @@
+//! End-to-end tests of the Rust LobbyServer, logged in through the Rust AuthServer.
+//!
+//! Set `UNLIGHT_TARGET_AUTH`, `UNLIGHT_TARGET_LOBBY` and `UNLIGHT_TARGET_DB`
+//! (the database those servers use) to run the same checks against the
+//! original Ruby servers.
+
+use std::time::Duration;
+
+use tokio::net::TcpListener;
+use unlight_protocol::{auth, lobby, Crypt};
+use unlight_server::client::Client;
+use unlight_server::db;
+use unlight_server::net::serve;
+use unlight_server::services::auth::AuthServer;
+use unlight_server::services::lobby::LobbyServer;
+use unlight_server::session::ClientKeys;
+use unlight_srp::Srp;
+
+const T: Duration = Duration::from_secs(3);
+
+struct Stack {
+    auth: String,
+    lobby: String,
+    pool: sqlx::SqlitePool,
+    _dir: tempfile::TempDir,
+}
+
+async fn start() -> Stack {
+    let dir = tempfile::tempdir().unwrap();
+    if let (Ok(auth), Ok(lobby), Ok(path)) = (
+        std::env::var("UNLIGHT_TARGET_AUTH"),
+        std::env::var("UNLIGHT_TARGET_LOBBY"),
+        std::env::var("UNLIGHT_TARGET_DB"),
+    ) {
+        let pool = db::connect(&path).await.unwrap();
+        return Stack { auth, lobby, pool, _dir: dir };
+    }
+    let path = dir.path().join("game.db");
+    std::fs::File::create(&path).unwrap();
+    let pool = db::connect(path.to_str().unwrap()).await.unwrap();
+    db::create_schema(&pool).await.unwrap();
+    let la = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ll = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (auth, lobby) = (la.local_addr().unwrap().to_string(), ll.local_addr().unwrap().to_string());
+    tokio::spawn(serve(AuthServer::new(pool.clone()).await.unwrap(), la));
+    tokio::spawn(serve(LobbyServer::new(pool.clone(), ClientKeys::default()), ll));
+    Stack { auth, lobby, pool, _dir: dir }
+}
+
+fn uniq(base: &str) -> String {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() % 1_000_000_000_000;
+    format!("{base}{t}")
+}
+
+/// Register and log in; returns (auth connection kept open, uid, strong key).
+async fn login(addr: &str, user: &str) -> (Client, u32, String) {
+    let srp = Srp::new();
+    let salt = "saltsalt";
+    let mut c = Client::connect(addr).await.unwrap();
+    let x = srp.private_key(user, "pw", salt);
+    let reg = auth::Request::Register {
+        name: user.as_bytes().to_vec(),
+        email: b"qa@example.invalid".to_vec(),
+        salt: salt.as_bytes().to_vec(),
+        verifire: srp.verifier(&x).into_bytes(),
+        server_type: 0,
+    };
+    c.send(&reg.encode()).await.unwrap();
+    c.recv(T).await.unwrap().unwrap();
+    let a = srp.rand_hex();
+    let a_pub = srp.client_public_key(&a);
+    c.send(&auth::Request::AuthStart { name: user.as_bytes().to_vec(), client_pub_key: a_pub.clone().into_bytes() }.encode())
+        .await
+        .unwrap();
+    let f = c.recv(T).await.unwrap().unwrap();
+    let auth::Response::AuthReturn { salt, server_pub_key } = auth::Response::decode(f.cmd, &f.body).unwrap() else {
+        panic!()
+    };
+    let (salt, b_pub) = (String::from_utf8(salt).unwrap(), String::from_utf8(server_pub_key).unwrap());
+    let strong = srp.strong_key(&srp.client_session_key(&b_pub, &x, &a, &a_pub));
+    let m = srp.matcher(&a_pub, &b_pub, user.as_bytes(), &salt, &strong);
+    c.send(&auth::Request::AuthGetMatcher { matcher: m.into_bytes() }.encode()).await.unwrap();
+    let f = c.recv(T).await.unwrap().unwrap();
+    let auth::Response::AuthCert { uid, .. } = auth::Response::decode(f.cmd, &f.body).unwrap() else { panic!() };
+    (c, uid, strong)
+}
+
+async fn recv(c: &mut Client, t: Duration) -> Option<lobby::Response> {
+    let f = c.recv(t).await.unwrap()?;
+    Some(lobby::Response::decode(f.cmd, &f.body).unwrap())
+}
+
+/// Give the player an avatar with a binder and one deck, last seen two days ago.
+async fn make_avatar(pool: &sqlx::SqlitePool, uid: u32, name: &str) {
+    let sql = format!(
+        "UPDATE players SET login_at = datetime('now', '-2 days') WHERE id = {uid};
+         INSERT INTO avatars (name, player_id, server_type, energy, energy_max, current_deck, free_duel_count, friend_max)
+           VALUES ('{name}', {uid}, 0, 5, 5, 1, 0, 10);
+         INSERT INTO chara_card_decks (avatar_id, name) VALUES (last_insert_rowid(), 'Binder');
+         INSERT INTO chara_card_decks (avatar_id, name)
+           SELECT avatar_id, 'Deck 1' FROM chara_card_decks WHERE id = last_insert_rowid();"
+    );
+    sqlx::raw_sql(&sql).execute(pool).await.unwrap();
+}
+
+/// Negotiate and log in to the Lobby; returns every reply up to the first quiet moment.
+async fn lobby_login(addr: &str, uid: u32, strong: &str) -> (Client, Vec<lobby::Response>) {
+    let mut c = Client::connect(addr).await.unwrap();
+    c.send(&lobby::Request::Negotiation { uid }.encode()).await.unwrap();
+    c.crypt = Crypt::from_hex(strong);
+    let Some(lobby::Response::NegoCert { crypted_sign, ok }) = recv(&mut c, T).await else { panic!("nego_cert") };
+    c.send(&lobby::Request::Login { ok, crypted_sign }.encode()).await.unwrap();
+    let mut got = Vec::new();
+    while let Some(r) = recv(&mut c, Duration::from_millis(800)).await {
+        got.push(r);
+    }
+    (c, got)
+}
+
+fn names(rs: &[lobby::Response]) -> Vec<&'static str> {
+    rs.iter().map(|r| r.name()).collect()
+}
+
+/// The first login of a day hands out a login bonus, resets the free duel
+/// count, starts the weekly records and ends with `update_check`.
+#[tokio::test]
+async fn daily_login_bonus_and_update_check() {
+    let s = start().await;
+    let user = uniq("lobby");
+    let (_a, uid, strong) = login(&s.auth, &user).await;
+    make_avatar(&s.pool, uid, &format!("L{uid}")).await;
+    let (_c, got) = lobby_login(&s.lobby, uid, &strong).await;
+    let n = names(&got);
+    assert_eq!(n[0], "login_cert");
+    let bonus = n.iter().position(|x| *x == "sc_login_bonus").expect("login bonus");
+    assert_eq!(n[bonus + 1], "sc_free_duel_count_info");
+    assert!(matches!(got[bonus + 1], lobby::Response::ScFreeDuelCountInfo { fdc: 3 }));
+    let weekly = got.iter().filter(|r| matches!(r, lobby::Response::ScAddNewAchievement { achi_id: 288 | 429 })).count();
+    assert_eq!(weekly, 2, "weekly duel and quest records start: {n:?}");
+    assert_eq!(&n[n.len() - 4..], ["sc_energy_info", "sc_free_duel_count_info", "sc_get_deck_exp", "sc_deck_level_up"]);
+
+    // A second login the same day gets no bonus.
+    drop(_c);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let (_a2, uid2, strong2) = login(&s.auth, &user).await;
+    assert_eq!(uid, uid2);
+    let (_c2, got2) = lobby_login(&s.lobby, uid2, &strong2).await;
+    assert!(!names(&got2).contains(&"sc_login_bonus"), "{:?}", names(&got2));
+}
+
+/// Friend requests: own limit, the other side's limit, and blocking.
+#[tokio::test]
+async fn friend_apply_confirm_and_block() {
+    let s = start().await;
+    let (_a1, me, strong) = login(&s.auth, &uniq("fme")).await;
+    let (_a2, other, _) = login(&s.auth, &uniq("fother")).await;
+    make_avatar(&s.pool, me, &format!("M{me}")).await;
+    make_avatar(&s.pool, other, &format!("O{other}")).await;
+    let (mut c, _) = lobby_login(&s.lobby, me, &strong).await;
+    c.send(&lobby::Request::CsFriendApply { id: other }.encode()).await.unwrap();
+    assert!(matches!(recv(&mut c, T).await, Some(lobby::Response::ScFriendApplySuccess { id }) if id == other));
+    c.send(&lobby::Request::CsFriendApply { id: other }.encode()).await.unwrap();
+    assert!(matches!(recv(&mut c, T).await, Some(lobby::Response::ScErrorNo { error_type: 60 })));
+    c.send(&lobby::Request::CsBlockApply { id: other }.encode()).await.unwrap();
+    assert!(matches!(recv(&mut c, T).await, Some(lobby::Response::ScFriendBlockSuccess { id }) if id == other));
+    let (kind,): (i64,) = sqlx::query_as(&format!(
+        "SELECT friend_type FROM friend_links WHERE relating_player_id = {me} AND related_player_id = {other}"
+    ))
+    .fetch_one(&s.pool)
+    .await
+    .unwrap();
+    assert_eq!(kind, 2);
+    c.send(&lobby::Request::CsCheckAvatarName { name: format!("O{other}").into_bytes() }.encode()).await.unwrap();
+    assert!(matches!(recv(&mut c, T).await, Some(lobby::Response::ScCheckAvatarName { code: 1 })));
+}

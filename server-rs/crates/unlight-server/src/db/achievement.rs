@@ -58,6 +58,15 @@ const EVENT_GET_PART: [(i64, i64); 3] = [(555, 696), (640, 860), (641, 861)];
 const EVENT_ITEM_FULL_CHECK_IDS: (i64, [i64; 5]) = (379, [851, 852, 853, 854, 855]);
 const RARE_CARD_RECORD_IDS: [i64; 20] =
     [306, 308, 310, 312, 314, 316, 318, 320, 322, 324, 326, 328, 330, 332, 334, 336, 338, 340, 342, 344];
+const WEEK_DUEL_ACHIEVEMENT_IDS: [i64; 14] = [288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301];
+const WEEK_QUEST_ACHIEVEMENT_IDS: [i64; 14] = [429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442];
+const WEEK_DUEL_ACHIEVEMENT_CHECK_IDS: [i64; 7] = [288, 289, 290, 291, 292, 293, 294];
+const WEEK_QUEST_ACHIEVEMENT_CHECK_IDS: [i64; 7] = [429, 430, 431, 432, 433, 434, 435];
+const DAILY_ACHIEVEMENT_IDS: [i64; 43] = [
+    890, 891, 892, 942, 983, 984, 985, 986, 1000, 1001, 1002, 1031, 1032, 1047, 1048, 1049, 1050, 1051, 1080, 1081, 1082,
+    1083, 1084, 1085, 1086, 1089, 1090, 1091, 1101, 1102, 1103, 1104, 1105, 1129, 1130, 1131, 1145, 1146, 1147, 1149,
+    1183, 1194, 1205,
+];
 const CLEAR_CODE_STATE_UNUSE: i64 = 0;
 const CLEAR_CODE_STATE_USED: i64 = 1;
 
@@ -334,9 +343,42 @@ type Inv = Arc<Mutex<InvRow>>;
 
 const INV_COLS: &str = "id, avatar_id, achievement_id, state, progress, before_avatar_id, end_at, code, created_at";
 
-/// Messages for the Data client, in the order the Ruby event handlers send them.
+/// Avatar events (`AvatarEvent`), in the order the Ruby code fires them.
+/// Each server forwards only the ones its controller listens to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AchEvent {
+    /// `sc_drop_achievement`
+    Drop(i64),
+    /// `item_get_event(inv_id, item_id)`
+    ItemGet(i64, i64),
+    /// `part_get_event(inv_id, part_id)`
+    PartGet(i64, i64),
+    /// `slot_card_get_event(inv_id, kind, card_id)`
+    SlotCardGet(i64, i64, i64),
+    /// `chara_card_get_event(inv_id, card_id)`
+    CharaCardGet(i64, i64),
+    /// `update_gems_event` (the new total)
+    Gems(i64),
+    /// `use_energy_event` / `update_remain_time_event`: `[energy, remain]`
+    Energy(i64, i64),
+    /// `use_free_duel_count_event`
+    FreeDuelCount(i64),
+    /// `update_energy_max_event`
+    EnergyMax(i64),
+    /// `get_exp_event`
+    Exp(i64),
+    /// `level_up_event`
+    LevelUp(i64),
+    /// `get_deck_exp_event`
+    DeckExp(i64),
+    /// `deck_level_up_event`
+    DeckLevelUp(i64),
+    /// `update_result_event`: `[point, win, lose, draw]`
+    Result([i64; 4]),
+    /// `start_sale_event(type, rest)`
+    StartSale(i64, i64),
+    /// `change_favorite_chara_id_event`
+    FavoriteChara(i64),
     /// `sc_achievement_clear(achi_id, item_type, item_id, item_num, slot_type)`
     Clear([i64; 5]),
     /// `sc_add_new_achievement`
@@ -365,6 +407,12 @@ impl InfoLists {
         self.progress.push(p);
         self.end_at.push(end_at_str(inv.end_at.as_deref()));
         self.codes.push(inv.code.clone().unwrap_or_default());
+    }
+
+    /// Lists already joined (`get_achievement_info_set`).
+    pub fn from_strings([a, b, c, d, e]: [String; 5]) -> Self {
+        let one = |s: String| vec![s];
+        Self { ids: one(a), states: one(b), progress: one(c), end_at: one(d), codes: one(e) }
     }
 
     /// `[ids, states, progress, end_at, codes]` joined like the Ruby code.
@@ -400,6 +448,9 @@ pub struct Achievements {
     invs: Option<Vec<Inv>>,
     get_weapon_record_check: bool,
     pub events: Vec<AchEvent>,
+    /// Set whenever the avatar was refreshed, so a caller holding its own
+    /// copy of the avatar row knows to reload it.
+    pub refreshed: bool,
 }
 
 #[derive(Debug, FromRow)]
@@ -431,6 +482,7 @@ impl Achievements {
             invs: None,
             get_weapon_record_check: false,
             events: Vec::new(),
+            refreshed: false,
         })
     }
 
@@ -439,8 +491,9 @@ impl Achievements {
     }
 
     /// `Avatar#refresh`: drops the cached associations.
-    fn refresh(&mut self) {
+    pub fn refresh(&mut self) {
         self.invs = None;
+        self.refreshed = true;
     }
 
     /// `avatar.achievement_inventories` (cached until `refresh`).
@@ -897,7 +950,7 @@ impl Achievements {
                 let id = a.lock().unwrap().ach_id();
                 if a_set.contains(&id.to_string()) {
                     self.inv_detach(&a, false).await?;
-                    // drop_achievement_event has no listener in the Data server.
+                    self.events.push(AchEvent::Drop(id));
                 }
             }
             let new_id = a_set.iter().map(|s| ruby_to_i(s)).min().unwrap_or(0);
@@ -912,6 +965,113 @@ impl Achievements {
             }
             Ok(())
         })
+    }
+
+    /// `achievement_check(n)` with an Integer `n`, as `cs_achievement_special_clear_check`
+    /// passes it: `no.include?` raises at the first running record.
+    pub async fn achievement_check_integer(&mut self) -> anyhow::Result<()> {
+        self.check_new_achievement(0, None).await?;
+        for ai in self.inventories().await? {
+            if ai.lock().unwrap().state == ACHIEVEMENT_STATE_START {
+                anyhow::bail!("undefined method `include?' for Integer");
+            }
+        }
+        self.achievement_check(Some(Vec::new()), None, 0, false, false).await
+    }
+
+    /// `AchievementInventory#is_end`.
+    fn inv_is_end(r: &InvRow) -> bool {
+        match r.end_at.as_deref() {
+            None => true,
+            Some(e) => time::parse(e).is_some_and(|e| e < time::now()),
+        }
+    }
+
+    /// `check_set_end_at_records`: once one daily record has expired, every
+    /// daily record is dropped.
+    pub async fn check_set_end_at_records(&mut self) -> anyhow::Result<()> {
+        let mut invs = self.inventories().await?;
+        invs.sort_by_key(|a| a.lock().unwrap().ach_id());
+        let mut drop = Vec::new();
+        let mut reset = false;
+        for ai in invs {
+            let r = ai.lock().unwrap().clone();
+            if DAILY_ACHIEVEMENT_IDS.contains(&r.ach_id()) {
+                reset |= Self::inv_is_end(&r);
+                drop.push(ai);
+            }
+        }
+        if reset {
+            for ai in drop {
+                self.inv_detach(&ai, false).await?;
+                let id = ai.lock().unwrap().ach_id();
+                self.events.push(AchEvent::Drop(id));
+            }
+        }
+        Ok(())
+    }
+
+    /// `all_week_record_check` (`CONDITIONS_DAILY_ACHIEVEMENT_FLAG` is false
+    /// and `DAILY_ACHIEVEMENT_CHECK_IDS` empty in the shipped locale).
+    pub async fn all_week_record_check(&mut self) -> anyhow::Result<()> {
+        self.week_record_check(&WEEK_DUEL_ACHIEVEMENT_CHECK_IDS, &WEEK_DUEL_ACHIEVEMENT_IDS).await?;
+        self.week_record_check(&WEEK_QUEST_ACHIEVEMENT_CHECK_IDS, &WEEK_QUEST_ACHIEVEMENT_IDS).await
+    }
+
+    /// `week_record_check(check_list, all_list)`: keeps one record of the
+    /// chain running until tomorrow, moving on to the next one after a clear.
+    async fn week_record_check(&mut self, check_list: &[i64], all_list: &[i64]) -> anyhow::Result<()> {
+        let Some(&first) = check_list.first() else { return Ok(()) };
+        let day = |t: NaiveDateTime| t.date().and_hms_opt(0, 0, 0).unwrap() + chrono::Duration::days(1);
+        let next_end_at = day(time::now()) + chrono::Duration::seconds(LOGIN_BONUS_OFFSET_TIME);
+        let mut invs = self.inventories().await?;
+        invs.sort_by_key(|a| a.lock().unwrap().ach_id());
+        let mut records: Vec<Inv> =
+            invs.into_iter().filter(|a| all_list.contains(&a.lock().unwrap().ach_id())).collect();
+        let mut new_ai = None;
+        if records.is_empty() {
+            new_ai = Some(self.create_inv(first, None, Some(next_end_at)).await?);
+        } else {
+            let last = records.last().unwrap().lock().unwrap().clone();
+            if Self::inv_is_end(&last) {
+                let mut reset = true;
+                if last.state == ACHIEVEMENT_STATE_FINISH {
+                    let Some(last_end) = last.end_at.as_deref().and_then(time::parse) else {
+                        anyhow::bail!("week_record_check: finished record without end_at");
+                    };
+                    let check_end_at = day(last_end) + chrono::Duration::seconds(LOGIN_BONUS_OFFSET_TIME + 1);
+                    if check_end_at > next_end_at {
+                        let next_idx =
+                            check_list.iter().rposition(|id| *id == last.ach_id()).map_or(0, |i| i + 1);
+                        let next = check_list.get(next_idx).filter(|_| next_idx != 0).copied();
+                        if let Some(next) = next.filter(|n| n <= check_list.last().unwrap()) {
+                            new_ai = Some(self.create_inv(next, None, Some(next_end_at)).await?);
+                            reset = false;
+                        }
+                    }
+                }
+                if reset {
+                    let ids: Vec<i64> = records.iter().map(|r| r.lock().unwrap().ach_id()).collect();
+                    for r in records.drain(..) {
+                        self.inv_detach(&r, false).await?;
+                    }
+                    self.events.extend(ids.into_iter().map(AchEvent::Drop));
+                    new_ai = Some(self.create_inv(first, None, Some(next_end_at)).await?);
+                }
+            }
+        }
+        if let Some(ai) = new_ai {
+            let id = ai.lock().unwrap().ach_id();
+            self.events.push(AchEvent::AddNew(id));
+            records.push(ai);
+        }
+        let mut lists = InfoLists::default();
+        for r in &records {
+            let r = r.lock().unwrap().clone();
+            lists.push(self.def(r.ach_id()).as_ref(), &r);
+        }
+        self.events.push(AchEvent::Update(lists));
+        Ok(())
     }
 
     /// `get_achievement_info_set` (refreshes first).
@@ -1412,6 +1572,9 @@ impl Achievements {
             .bind(self.avatar_id)
             .execute(&self.pool)
             .await?;
+        let (gems,): (Option<i64>,) =
+            sqlx::query_as("SELECT gems FROM avatars WHERE id = ?").bind(self.avatar_id).fetch_one(&self.pool).await?;
+        self.events.push(AchEvent::Gems(gems.unwrap_or(0)));
         Ok(())
     }
 
@@ -1424,7 +1587,7 @@ impl Achievements {
             return Ok(0);
         }
         let now = time::format(time::now());
-        sqlx::query(
+        let inv = sqlx::query(
             "INSERT INTO part_inventories (avatar_id, avatar_part_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
         )
         .bind(self.avatar_id)
@@ -1432,7 +1595,9 @@ impl Achievements {
         .bind(&now)
         .bind(&now)
         .execute(&self.pool)
-        .await?;
+        .await?
+        .last_insert_rowid();
+        self.events.push(AchEvent::PartGet(inv, part_id));
         for (part, record) in EVENT_GET_PART {
             if part == part_id {
                 self.achievement_check(Some(vec![record]), None, 0, true, false).await?;
@@ -1446,7 +1611,7 @@ impl Achievements {
         if self.exists("avatar_items", item_id).await? {
             let st = self.avatar().await?.server_type.unwrap_or(0);
             let now = time::format(time::now());
-            sqlx::query(
+            let inv = sqlx::query(
                 "INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) \
                  VALUES (?, ?, ?, ?, ?, ?)",
             )
@@ -1457,7 +1622,9 @@ impl Achievements {
             .bind(&now)
             .bind(&now)
             .execute(&self.pool)
-            .await?;
+            .await?
+            .last_insert_rowid();
+            self.events.push(AchEvent::ItemGet(inv, item_id));
         }
         // CHARA_VOTE_EVENT is false in the shipped locale.
         if item_id == EVENT_ITEM_FULL_CHECK_IDS.0 {
@@ -1479,7 +1646,7 @@ impl Achievements {
         }
         let binder = self.binder_id().await?;
         // before_create sets only updated_at on slot inventories.
-        sqlx::query(
+        let inv = sqlx::query(
             "INSERT INTO chara_card_slot_inventories (chara_card_deck_id, deck_position, card_position, kind, card_id, updated_at) \
              VALUES (?, 0, 0, ?, ?, ?)",
         )
@@ -1488,7 +1655,9 @@ impl Achievements {
         .bind(card_id)
         .bind(time::format(time::now()))
         .execute(&self.pool)
-        .await?;
+        .await?
+        .last_insert_rowid();
+        self.events.push(AchEvent::SlotCardGet(inv, kind.unwrap_or(0), card_id));
         if check_record {
             if weapon {
                 self.achievement_check(Some(GET_WEAPON_ACHIEVEMENT_IDS.to_vec()), None, 0, true, false).await?;
@@ -1506,7 +1675,7 @@ impl Achievements {
         }
         let binder = self.binder_id().await?;
         let now = time::format(time::now());
-        sqlx::query(
+        let inv = sqlx::query(
             "INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)",
         )
         .bind(binder)
@@ -1514,11 +1683,13 @@ impl Achievements {
         .bind(&now)
         .bind(&now)
         .execute(&self.pool)
-        .await?;
+        .await?
+        .last_insert_rowid();
         let ids = card_check_achievement_ids(Some(&[card_id]));
         self.achievement_check(Some(ids), Some(CardList { is_update: true, list: vec![card_id] }), 0, true, false)
             .await?;
         self.get_card_level_record_check(&[card_id]).await?;
+        self.events.push(AchEvent::CharaCardGet(inv, card_id));
         Ok(())
     }
 

@@ -132,6 +132,7 @@ impl DataServer {
                     let [a, b, c, d, e] = l.strings();
                     send::sc_update_achievement_info(a, b, c, d, e)
                 }
+                _ => continue,
             });
         }
     }

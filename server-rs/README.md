@@ -53,6 +53,7 @@ cargo test
 - **成就**：`protocol/achievement_conditions.json` 由 `tools/dump_achievement_conditions.rb` 從原版 `CONDITION_SET` 匯出。`src/db/achievement.rs` 依原版重現 Sequel 關聯快取：迴圈沿用開始時讀到的陣列，巢狀呼叫 `refresh` 後才重新讀取，所以訊息順序與其中的舊值（例如 `check_new_achievement` 回報的進度）都和原版相同。
 - **GlobalChat**：`tests/global_chat.rs` 設定 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_GLOBAL_CHAT`、`UNLIGHT_TARGET_DB` 後可對原版執行。
 - **Data**：`tests/data.rs` 用 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_DATA` 指向其他伺服器即可重跑同一組測試。
+- **Lobby**：`tests/lobby.rs` 設定 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_LOBBY`、`UNLIGHT_TARGET_DB` 後可對原版執行。`src/db/live_avatar.rs` 是整條連線共用的 `@avatar`，牌組、通知與成就清單的關聯快取一樣要等 `refresh` 才重新讀取。`unlight-probe --lobby` 改連 Lobby；登入獎勵原版用 `Array#sample` 隨機抽，比對時以 `UNLIGHT_LOGIN_BONUS_INDEX` 讓 Rust 版取同一項。
 
 - **混合堆疊**：用 Rust Auth 登入後，原版 Ruby Lobby 接受同一個工作階段金鑰並完成 `negotiation` 與 `login`。
 
@@ -86,7 +87,7 @@ ruby server-rs/tools/srp_vectors.rb > server-rs/fixtures/srp_vectors.json
 | Auth | `authserver.rb` | 12001 | 10／10 | 完成，原版斷言與混合堆疊皆通過 |
 | Data | `dataserver.rb` + `data_controller.rb` | 12003 | 17／27 | 16 個收到的命令已完成並對原版比對一致：登入（`sc_avatar_info`、補償道具、成就訊息與 `sc_achievement_info`）、好友清單、邀請與回歸邀請、頻道清單、自己的排名與排行榜、他人角色資料、故事、查詢。剩下 `cs_get_profound`（取得渦），依賴 Raid 的渦模型，與 Raid 一起做 |
 | GlobalChat | `globalchatserver.rb` + `global_chat_controller.rb` | 12020 | 5／5 | 完成：交握、登入、求援登記與每 10 秒的求援廣播（略過發起者與被封鎖者）；同一組測試對原版也通過 |
-| Lobby | `lobbyserver.rb` + `lobby_controller.rb` | 12002 | 55／71 | 待做 |
+| Lobby | `lobbyserver.rb` + `lobby_controller.rb` | 12002 | 55／71 | 第 1 批完成並對原版比對一致：登入（登入獎勵、免費對戰次數重設、每日與每週紀錄、`update_check` 與行動力回復）、更新檢查、牌組名稱／目前牌組／刪除、角色名稱檢查、好友申請／許可／刪除／封鎖、成就檢查與成就資訊、通知清除、特賣剩餘時間、最愛角色、結算圖、牌組數上限、卡片編輯中檢查。待做：牌組卡片編輯、商店與道具、零件、抽獎、合成與複製、建立角色、大廳角色對話、序號、Clamps、渦相關通知 |
 | Quest | `quest_server.rb` + `quest_controller.rb` | 12005 | 41／136 | 待做，需要對戰引擎 |
 | Game | `gameserver.rb` + `game_controller.rb`、`duel_controller.rb` | 12004 | 27／105 | 待做，需要對戰引擎 |
 | Match、Chat、Watch | `matchserver.rb`、`chatserver.rb`、`watchserver.rb` | 12016、12010、12080 | 16／22、13／8、10／97 | 待做 |
@@ -99,6 +100,7 @@ ruby server-rs/tools/srp_vectors.rb > server-rs/fixtures/srp_vectors.json
 
 - 原版每次 `receive_data` 只解析當下收到的位元組，跨 TCP 封包的命令會被丟棄。Rust 版會緩衝到命令完整，原版接受的輸入都照樣接受。
 - 原版 `COMEBACK_EVENT`、`RANDOM_SALE_FLAG` 在附帶的地區設定中為 `false`，登入時的回歸禮物與隨機特賣尚未移植。
+- Lobby 登入時，最後登入早於 2012-12-20 的玩家原版會重算一次已達成紀錄的進度（`cleared_achievement_progress_update`），尚未移植，只記錄警告。刪除牌組時，原版只把牌組內的角色卡移回卡冊，Rust 版移動的是資料庫中目前屬於該牌組的卡（原版用的是可能較舊的關聯快取）。
 - 成就條件中 `get_rare_card_check`、`raid_all_damage_check`、`other_duel_cnt_check` 與獎勵類型 `TG_OWN_CARD` 尚未移植（登入時不會觸發，會記錄警告）。成就檢查讀取的角色等級、勝場等欄位直接查資料庫，原版用的是 Sequel 物件上可能較舊的值；目前比對的情境沒有差別。
 - 原版放在 memcached 的快取改為各服務自己的記憶體：他人角色資料（300 秒）、頻道清單（120 秒）、求援內容（10 天）。排行榜字串與前 1000 名名單的 5 分鐘快取沒有沿用，Rust 版每次都查資料庫，所以排名異動會立即反映，原版則最多晚 5 分鐘。原版的排名升降箭頭要靠其他伺服器更新排行時寫入的「前一次排名」，Data 伺服器本身不會產生，所以兩邊在這種情況下都送出空值。
 - 原版有兩處把 `CAST(x AS varchar)` 和數字比較（週間對戰排行、推估排名），在 SQLite 上會變成字串比較（例如週間對戰排行只會取到 id 為 1、10、100 的列）。Rust 版沿用同一段 SQL，結果與原版相同。

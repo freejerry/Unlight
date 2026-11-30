@@ -2,6 +2,7 @@
 
 pub mod achievement;
 pub mod avatar;
+pub mod live_avatar;
 pub mod model;
 pub mod player;
 pub mod profound;
