@@ -14,7 +14,7 @@ active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin'
                    'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'weapon-synthesis' => 1,
                    'weapon-synthesis-equip' => 1, 'weapon-synthesis-dedicated' => 1,
                    'weapon-synthesis-ordinary' => 1, 'weapon-synthesis-dedicated-levelup' => 1,
-                   'weapon-synthesis-dedicated-craft' => 1 }.fetch(mode)
+                   'weapon-synthesis-dedicated-craft' => 1, 'weapon-synthesis-dedicated-craft-levelup' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
@@ -22,7 +22,8 @@ weapon_synthesis_equip = mode == 'weapon-synthesis-equip'
 weapon_synthesis = mode == 'weapon-synthesis' || weapon_synthesis_equip
 weapon_synthesis_dedicated_levelup = mode == 'weapon-synthesis-dedicated-levelup'
 weapon_synthesis_dedicated = mode == 'weapon-synthesis-dedicated' || weapon_synthesis_dedicated_levelup
-weapon_synthesis_dedicated_craft = mode == 'weapon-synthesis-dedicated-craft'
+weapon_synthesis_dedicated_craft_levelup = mode == 'weapon-synthesis-dedicated-craft-levelup'
+weapon_synthesis_dedicated_craft = mode == 'weapon-synthesis-dedicated-craft' || weapon_synthesis_dedicated_craft_levelup
 dedicated_weapon_roster = weapon_synthesis_dedicated || weapon_synthesis_dedicated_craft
 weapon_synthesis_ordinary = mode == 'weapon-synthesis-ordinary'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
@@ -138,12 +139,21 @@ DB.transaction do
     end
   end
   if weapon_synthesis_dedicated_craft
-    base, mineral, relief = [1, 5000, 5026].map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
-    abort 'Unexpected original crest base recipe' unless base && mineral && relief &&
-      relief.card.material_exp == 100 && relief.card.combine_cases.empty?
+    relief_requirements = [[5026, 100]]
+    relief_requirements.concat([[5025, 30], [5024, 10]]) if weapon_synthesis_dedicated_craft_levelup
+    base, mineral = [1, 5000].map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
+    reliefs = relief_requirements.map do |id, experience|
+      relief = avatar.get_slot_card(SCT_WEAPON, id, false)
+      abort 'Unexpected original crest EXP material' unless relief &&
+        relief.card.material_exp == experience && relief.card.combine_cases.empty?
+      relief
+    end
+    abort 'Unexpected original crest base recipe' unless base && mineral && mineral.card.material_exp == 5
+    materials = [mineral, *reliefs]
+    experience = 5 + relief_requirements.sum { |_, amount| amount }
     Kernel.srand(3)
     begin
-      [mineral, relief].each do |material|
+      materials.each do |material|
         avatar.binder.refresh
         outcome = avatar.combine([base.id.to_s, material.id.to_s])
         abort 'Original unrestricted crest base preparation failed' unless outcome == [true, 9005, base.id]
@@ -156,10 +166,10 @@ DB.transaction do
     crests = [6001, 6003].map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
     prepared = [base.level, base.exp, base.combine_passive_num_max, base.combine_param1_str, base.combine_param2, base.combine_param3]
     abort 'Unexpected original crest synthesis fixture' unless base.card.restriction.empty? &&
-      prepared == [5, 105, 1, '72058148088709120', 536881152, 268435456] &&
+      prepared == [5, experience, 1, '72058148088709120', 536881152, 268435456] &&
       crests.all? { |row| row && !row.combined? && row.card.material_exp == 10 } &&
       binder.refresh.chara_card_slot_inventories.map(&:id).sort == [base.id, *crests.map(&:id)].sort &&
-      [mineral, relief].all? { |row| row.refresh.chara_card_deck_id.zero? && row.before_deck_id == binder.id } &&
+      materials.all? { |row| row.refresh.chara_card_deck_id.zero? && row.before_deck_id == binder.id } &&
       CharaCardSlotInventory.combine_check(base, crests)
   end
   if clothes_potion

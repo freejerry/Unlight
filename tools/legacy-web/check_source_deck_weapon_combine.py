@@ -610,6 +610,10 @@ def check_dedicated_craft(browser, args):
     (profile,) = avatar(args.database, player_id)
     avatar_id = profile[0]
     assert flags == 0
+    crosses_level = args.case == "dedicated-craft-levelup"
+    start_exp = 145 if crosses_level else 105
+    result_exp = start_exp + 20
+    result_level = 6 if crosses_level else 5
 
     def stored():
         return snapshot(args, avatar_id, player_id)
@@ -623,7 +627,7 @@ def check_dedicated_craft(browser, args):
     initial_base = physical_row(initial, base)
     stats = initial_base["combinedData"]
     assert (stats["level"], stats["exp"], stats["passiveSlots"], stats["base"], stats["add"]) == (
-        5, 105, 1, [1, 0, 0, -1], [0, 0, 0, 0]), stats
+        5, start_exp, 1, [1, 0, 0, -1], [0, 0, 0, 0]), stats
     deck, binder, _ = weapon_tab(stage)
     binder.locator(f'button[data-slot-inventory-id="{base}"]').click()
     deck.locator("#lobby-deck-combine-open").click()
@@ -691,24 +695,38 @@ def check_dedicated_craft(browser, args):
     assert (confirmed["success"], confirmed["cardId"], confirmed["inventoryId"]) == (1, 10000, base)
     assert struct.unpack_from(">ii", bytes.fromhex(raw["uncompressedHex"])) == (base, 10000)
     created = presentation.locator("#lobby-deck-combine-created-weapon")
-    expect(created).to_have_attribute("data-level", "5")
-    expect(created).to_have_attribute("data-exp", "125")
+    expect(created).to_have_attribute("data-level", str(result_level))
+    expect(created).to_have_attribute("data-exp", str(result_exp))
     expect(created.locator('img[data-weapon-passive="41"]')).to_be_visible(timeout=TIMEOUT)
     page.wait_for_function("window.qaGrowthChain.playing === 1", timeout=TIMEOUT)
     shot("presentation")
     presentation.locator("#lobby-deck-combine-presentation-ok").click()
-    notice = stage.locator('#login-alert[data-kind="lobby-deck-combine-parameter-notice"]')
-    expect(notice.locator("#login-alert-title")).to_have_text("Parameter Up!!", timeout=TIMEOUT)
-    expect(notice.locator("#login-alert-message")).to_have_text(
-        "變成艾伯李斯特專用武器了！\n全合成參數提昇了5！\n合成參數的最大值提昇了5！")
-    expect(comparison.locator('img[src*="synthesis-level-up.png"]')).to_have_count(0)
+    level_effect = comparison.locator('img[src*="synthesis-level-up.png"]')
+    notice_kind = "level-parameter-notice" if crosses_level else "parameter-notice"
+    notice = stage.locator(f'#login-alert[data-kind="lobby-deck-combine-{notice_kind}"]')
+    if crosses_level:
+        expect(notice.locator("#login-alert-title")).to_have_text("Level Up!!&Parameter Up!!", timeout=TIMEOUT)
+        expect(notice.locator("#login-alert-message")).to_have_text(
+            "武器Lv提昇了1！\n變成艾伯李斯特專用武器了！\n合成參數的最大值提昇了6！\n全合成參數提昇了5！")
+        expect(level_effect).to_be_visible(timeout=TIMEOUT)
+        shot("notice-entered")
+        if args.screens:
+            level_effect.evaluate("async image => { await image.decode(); await new Promise(resolve => setTimeout(resolve, 2100)); }")
+    else:
+        expect(notice.locator("#login-alert-title")).to_have_text("Parameter Up!!", timeout=TIMEOUT)
+        expect(notice.locator("#login-alert-message")).to_have_text(
+            "變成艾伯李斯特專用武器了！\n全合成參數提昇了5！\n合成參數的最大值提昇了5！")
+        expect(level_effect).to_have_count(0)
     notice_box = stage_box(stage, notice)
-    assert notice_box == [303, 265, 174, 150]
-    assert stage_box(stage, notice.locator("#login-alert-ok")) == [358, 383, 64, 22]
-    _, text_top, _, text_height = stage_box(stage, notice.locator("#login-alert-message"))
-    assert 33 <= text_height <= 39 and abs(text_top + text_height / 2 - 344) < 0.1, (text_top, text_height)
+    ok_box = stage_box(stage, notice.locator("#login-alert-ok"))
+    text_box = stage_box(stage, notice.locator("#login-alert-message"))
+    assert notice_box == ([302, 265, 176, 150] if crosses_level else [303, 265, 174, 150])
+    assert ok_box == [358, 383, 64, 22]
+    _, text_top, _, text_height = text_box
+    assert text_height == (52 if crosses_level else 39) and abs(text_top + text_height / 2 - 344) < 0.1, text_box
     shot("parameter-up")
     notice.locator("#login-alert-ok").click()
+    expect(level_effect).to_have_count(0)
     expect(comparison).to_have_attribute("data-exp-state", "complete")
     expect(comparison.locator(".lobby-deck-combine-restriction")).to_have_text("艾伯李斯特專用武器")
     expect(comparison.locator('[data-combine-passive-id="41"]')).to_contain_text("茨林", timeout=TIMEOUT)
@@ -719,7 +737,7 @@ def check_dedicated_craft(browser, args):
         expect(comparison.locator(f'[data-result-stat="{name}-add"]')).to_have_text("5")
         expect(comparison.locator(f'[data-result-stat="{name}-total"]')).to_have_text(str(expected))
         cap = comparison.locator(f'[data-result-stat="{name}-cap"]')
-        expect(cap).to_have_text("10")
+        expect(cap).to_have_text(str(result_level + 5))
         expect(cap).to_have_attribute("data-previous-value", "5")
     shot("comparison")
     comparison.locator("#lobby-deck-combine-result-ok").click()
@@ -738,19 +756,22 @@ def check_dedicated_craft(browser, args):
     sign_out(page, args.database, player_id)
 
     page, stage, _, errors, _, restored = open_synthesis_fixture(browser, args, player_id)
-    assert restored == dict(initial, slots=[dict(initial_base, cardId=10000, combinedData=dict(stats, exp=125, add=[5] * 4))
+    updated = dict(stats, level=result_level, exp=result_exp, add=[5] * 4)
+    assert restored == dict(initial, slots=[dict(initial_base, cardId=10000, combinedData=updated)
                                            if row["inventoryId"] == base else row for row in initial["slots"]
                                            if row["inventoryId"] not in (mars, haumea)])
     deck, binder, _ = weapon_tab(stage)
     restored_card = binder.locator(f'button[data-slot-inventory-id="{base}"][data-card-id="10000"]')
     restored_card.click()
+    expect(restored_card.locator(".lobby-deck-combine-face-level")).to_have_text(str(result_level), timeout=TIMEOUT)
     expect(restored_card.locator('img[data-weapon-passive="41"]')).to_be_visible(timeout=TIMEOUT)
     expect(deck.locator("#lobby-deck-slot-restriction")).to_have_text("艾伯李斯特")
     shot("relogin")
     close_hall(stage, "deck", deck)
     assert after == stored() and not errors, errors
     if args.screens:
-        proof = {"stage": [780, 680], "notice": {"refusal": refusal_box, "specialization": notice_box}, "before": before, "after": after,
+        proof = {"stage": [780, 680], "notice": {"refusal": refusal_box, "specialization": notice_box,
+                                                "specializationText": text_box, "specializationOK": ok_box}, "before": before, "after": after,
                  "packed": [initial_packed, packed_slots(args.database, avatar_id)], "profiles": [initial, restored],
                  "synthesis": {"sent": trace["sent"], "replies": trace["replies"]}}
         (args.screens / "native-dedicated-craft-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
@@ -763,7 +784,8 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
-    parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon", "dedicated-exp", "dedicated-craft"), default="mineral-and-exp")
+    parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon", "dedicated-exp", "dedicated-craft",
+                                           "dedicated-craft-levelup"), default="mineral-and-exp")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -776,7 +798,7 @@ def main():
                 check_purchased_weapon_material(browser, args)
             elif args.case == "dedicated-exp":
                 check_dedicated_level_up(browser, args)
-            elif args.case == "dedicated-craft":
+            elif args.case in ("dedicated-craft", "dedicated-craft-levelup"):
                 check_dedicated_craft(browser, args)
             else:
                 check_weapons(browser, args)

@@ -1,6 +1,6 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { flashNumericSort } from '/quest-data.js';
-import { canCombineLobbyWeaponSelection } from '/session.js';
+import { canCombineLobbyWeaponSelection, SYNTHESIS_LEVEL_EXPERIENCE as expThresholds } from '/session.js';
 
 const artBase = new URL('./lobby-deck-combine-art/', import.meta.url);
 const pageSize = 18;
@@ -8,7 +8,6 @@ const materialLimit = 10; // CombineEditDeck.USE_MAX_NUM
 const crestMinimumLevel = 5; // Const.CMB_CREST_CAN_USE_LV
 const dedicatedBonus = 5; // WeaponCard.RESTRICTION_SET_ADD_PARAM
 const sortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']];
-const expThresholds = [0, 10, 31, 56, 97, 152, 210, 271, 334, 402, 493, 589, 700, 818, 940, 1083, 1229, 1402, 1579, 1770];
 const emptyAttributes = Object.freeze({ level: 1, exp: 0, baseMax: 0, addMax: 0, passiveSlots: 0, base: [0, 0, 0, 0], add: [0, 0, 0, 0] });
 let artworkRequest;
 
@@ -653,10 +652,11 @@ export function mountLobbyDeckCombine(view, {
     resultPassives(popup, after);
     const displayedLevel = label(popup, old.level, 60, 100, 100, 60, 'lobby-deck-combine-level');
     label(popup, '剩餘:', 325, 100, 100, 60, 'lobby-deck-combine-exp-caption');
-    const nextAmount = exp => data.level === expThresholds.length ? '------' : String(expPosition(exp).next);
+    const atMaxLevel = data.level === expThresholds.length;
+    const nextAmount = exp => atMaxLevel ? '------' : String(expPosition(exp).next);
     const next = label(popup, nextAmount(old.exp), 355, 95, 100, 60, 'lobby-deck-combine-exp');
     const remaining = label(popup, data.exp - old.exp, 435, 95, 100, 60, 'lobby-deck-combine-exp lobby-deck-combine-exp-remaining');
-    const fill = gauge(popup, expPosition(old.exp).progress, 285, 121, 258, 7);
+    const fill = gauge(popup, atMaxLevel ? 1 : expPosition(old.exp).progress, 285, 121, 258, 7);
     const ok = control(popup, 'result-ok', 'OK', manifest.buttons.resultOk);
     ok.disabled = true;
     listen(ok, 'click', () => { playBackClick(); returnToBoard(after); });
@@ -664,21 +664,25 @@ export function mountLobbyDeckCombine(view, {
     skip.type = 'button';
     skip.setAttribute('aria-label', '完成經驗值顯示');
 
-    const title = 'Level Up!!';
     const levelIncrease = data.level - old.level;
+    const parameterUp = Boolean(restriction && !weaponRestriction(before));
+    const leveledAndSpecialized = levelIncrease > 0 && parameterUp;
+    skip.disabled = leveledAndSpecialized;
     let effect;
     let presentedLevel = old.level;
-    function showLevelEffect(level) {
+    function showLevelEffect(level, restart = false) {
       const image = manifest.effects?.levelUp;
       if (!image || reducedMotion) return;
       effect?.remove();
-      effect = draw(popup, { ...image, url: `${layerURL(image)}?level=${level}` });
+      const source = `${layerURL(image)}?level=${level}${restart ? '&restart=1' : ''}`;
+      effect = draw(popup, { ...image, url: source });
       effect.dataset.levelUp = String(level);
     }
 
-    async function finish() {
+    async function finish(skipped = false) {
       if (signal.aborted || !skip.isConnected) return;
       if (animationFrame !== undefined) win.cancelAnimationFrame(animationFrame);
+      if (skipped && leveledAndSpecialized) showLevelEffect(data.level, true);
       skip.remove();
       displayedLevel.textContent = String(data.level);
       next.textContent = nextAmount(data.exp);
@@ -687,9 +691,16 @@ export function mountLobbyDeckCombine(view, {
       popup.dataset.expState = 'complete';
       if (levelIncrease > 0) {
         const count = data.passiveSlots - old.passiveSlots;
-        const message = `武器Lv提昇了${levelIncrease}！\n合成參數的最大值提昇了${levelIncrease}！${count > 0 ? `\n追加被動技能數提昇了${count}！` : ''}`;
-        await onRejected?.(ok, signal, { title, message, levelUp: true });
-      } else if (restriction && !weaponRestriction(before)) {
+        const lines = [`武器Lv提昇了${levelIncrease}！`];
+        if (parameterUp) lines.push(`變成${restriction}了！`);
+        lines.push(`合成參數的最大值提昇了${levelIncrease + (parameterUp ? dedicatedBonus : 0)}！`);
+        if (parameterUp) lines.push(`全合成參數提昇了${dedicatedBonus}！`);
+        if (count > 0) lines.push(`追加被動技能數提昇了${count}！`);
+        const title = parameterUp ? 'Level Up!!&Parameter Up!!' : 'Level Up!!';
+        const notice = { title, message: lines.join('\n'), levelUp: true };
+        if (parameterUp) notice.parameterUp = true;
+        await onRejected?.(ok, signal, notice);
+      } else if (parameterUp) {
         const message = `變成${restriction}了！\n全合成參數提昇了${dedicatedBonus}！\n合成參數的最大值提昇了${dedicatedBonus}！`;
         await onRejected?.(ok, signal, { title: 'Parameter Up!!', message, parameterUp: true });
       }
@@ -699,12 +710,12 @@ export function mountLobbyDeckCombine(view, {
       ok.focus({ preventScroll: true });
     }
 
-    listen(skip, 'click', finish);
+    listen(skip, 'click', () => { if (!skip.disabled) void finish(true); });
     if (reducedMotion || data.exp <= old.exp) {
       finish();
       return;
     }
-    skip.focus({ preventScroll: true });
+    if (!skip.disabled) skip.focus({ preventScroll: true });
     const earned = data.exp - old.exp;
     const duration = earned >= 200 ? 3000 : earned >= 100 ? 2000 : 1000;
     let start;
@@ -726,13 +737,17 @@ export function mountLobbyDeckCombine(view, {
       displayedLevel.textContent = String(progress.level);
       next.textContent = nextAmount(exp);
       remaining.textContent = String(data.exp - exp);
-      fill(progress.progress);
+      if (!atMaxLevel) fill(progress.progress);
       animationFrame = win.requestAnimationFrame(frame);
     }
     popup.dataset.expState = 'opening';
     void waitAnimation(popup, 500 / 1.7, 0, 1).then(() => {
       if (signal.aborted || !skip.isConnected) return;
       popup.dataset.expState = 'counting';
+      if (skip.disabled) {
+        skip.disabled = false;
+        skip.focus({ preventScroll: true });
+      }
       animationFrame = win.requestAnimationFrame(frame);
     });
   }

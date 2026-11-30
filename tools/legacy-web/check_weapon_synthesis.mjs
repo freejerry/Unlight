@@ -483,6 +483,7 @@ const crestCatalog = [...weapons.filter(row => !crestUnion.has(row.id)), ...cres
 const { passiveIds: omittedCrestPassives, restriction: omittedCrestRestriction, ...crestPacked }
   = combinedData(5, 105, 1);
 const crestBase = Object.freeze({ ...weapon(15306, 9005), combined: true, combinedData: Object.freeze(crestPacked) });
+const crestBaseAt = (level, exp, changes) => ({ ...crestBase, combinedData: { ...crestPacked, level, exp, ...changes } });
 const mars = weapon(15309, 6001);
 const haumea = weapon(15310, 6003);
 const crestRows = Object.freeze([crestBase, mars, haumea]);
@@ -496,6 +497,88 @@ const crestDualThorn = '0042789c6360b03ec5c0a02ec0c8c0f09f81818189150880b408886d
 const crestThornSuccess = '000f010000271000003bca';
 const crestSingleMars = '0042789c6360b03ec5c0a02ec4c8c0f09f81818189150880b408886d620c24194104b3418d0182022928066a800000ce83053d';
 const crestSingleMarsSuccess = '000f010000271200003bca';
+
+test('Crest eligibility follows all original level boundaries and guards signed EXP before dispatch', async () => {
+  const constants = await readFile(new URL('../../app/server/src/constants/common_constants.rb', import.meta.url), 'utf8');
+  const [, table] = constants.match(/SC_LEVEL_EXP_TABLE = \[([^\]]+)\]/);
+  const thresholds = table.split('\n').map(line => line.match(/^\s*(\d+),/)?.[1]).filter(Boolean).map(Number).slice(0, 20);
+  const master = crestCatalog.find(row => row.id === 9005);
+  const definitions = [6001, 6003].map(id => crestCatalog.find(row => row.id === id));
+  const eligible = (base, dual = true) => canCombineLobbyWeaponSelection(base,
+    dual ? [mars, haumea] : [mars], master, dual ? definitions : definitions.slice(0, 1));
+  assert.equal(thresholds.length, 20);
+  for (const [index, exp] of thresholds.entries()) {
+    const level = index + 1;
+    assert.equal(eligible(crestBaseAt(level, exp)), level >= 5, `${level} at its threshold`);
+    assert.equal(eligible(crestBaseAt(level, exp - 1)), false, `${level} before its threshold`);
+  }
+  assert.equal(eligible(crestBaseAt(5, 145, { counts: [1, 0], maxCounts: [5, 0], passivePasses: [0] })), false);
+  assert.equal(eligible(crestBaseAt(5, 145, { passiveSlots: 2 })), false);
+  assert.equal(eligible(crestBaseAt(5, 145, { add: [6, 0, 0, 0] })), false);
+  assert.equal(eligible(crestBaseAt(5, 145.5)), false);
+  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 20)), true);
+  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 19)), false);
+  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 10), false), true);
+  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 9), false), false);
+});
+
+function crestReplyWithExperience(body, level, exp) {
+  const payload = inflateSync(Buffer.from(body.slice(4), 'hex'));
+  // SC66 ends with level and EXP, the slot byte, and two empty length-prefixed fields.
+  payload.writeInt32BE(level, payload.length - 17);
+  payload.writeInt32BE(exp, payload.length - 13);
+  return payload;
+}
+
+test('Crest crafting confirms the first level crossing only after both receipts', async t => {
+  const base = crestBaseAt(5, 145);
+  const levelMars = weapon(15311, 6001);
+  const levelHaumea = weapon(15312, 6003);
+  const rows = [base, levelMars, levelHaumea];
+  const { session, feed, writes } = authenticatedLobby(t, rows, 22, crestStock, crestCatalog);
+  const pending = session.combineLobbyWeapon(crestInput(levelMars, levelHaumea));
+  await tick();
+  // Original Lobby, with the genuine Lv5/145 fixture and a fixed draw selecting Triumph Thorn.
+  assert.deepEqual(writes, ['0010001131353330362c31353331312c3135333132']);
+  feed('0042789c6360b03ec5c0a02ec0c8c0f09f81818189150880b408886d620824194104b3418d01826203e2a5400d100000cf85056a');
+  await tick();
+  assert.equal(session.initialData.slotInventory, rows);
+  feed(crestThornSuccess);
+  const receipt = await pending;
+  assert.deepEqual(receipt, { weapon: { ...base, cardId: 10000, combinedData: { ...combinedData(6, 165, 1),
+    add: [5, 5, 5, 5], passiveIds: [41], restriction: '1' } }, consumedInventoryIds: [levelMars.inventoryId, levelHaumea.inventoryId] });
+  assert.deepEqual(session.initialData.slotInventory, [receipt.weapon]);
+});
+
+test('Crest crafting rejects the wrong result level at the exact EXP threshold', async t => {
+  const rows = [crestBaseAt(5, 142), mars, haumea];
+  const { session, feed } = authenticatedLobby(t, rows, 22, crestStock, crestCatalog);
+  const pending = assert.rejects(session.combineLobbyWeapon(crestInput(mars)), { kind: 'lobby-weapon-synthesis-uncertain' });
+  await tick();
+  const noLevelUp = crestReplyWithExperience(crestSingleMars, 5, 152);
+  feed('0042' + deflateSync(noLevelUp).toString('hex'), crestSingleMarsSuccess);
+  await pending;
+  assert.equal(session.initialData.slotInventory, rows);
+});
+
+test('Crest crafting settles at Lv20 and the last signed EXP value with the original specialization cap', async t => {
+  const max = 0x7fffffff;
+  const base = crestBaseAt(20, max - 10, { add: [20, 0, 1, 2] });
+  const rows = [base, mars, haumea];
+  const { session, feed, writes } = authenticatedLobby(t, rows, 22, crestStock, crestCatalog);
+  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, []);
+  const pending = session.combineLobbyWeapon(crestInput(mars));
+  await tick();
+  assert.deepEqual(writes, [crestSingleMarsCommand]);
+  const update = crestReplyWithExperience(crestSingleMars, 20, max);
+  update.set([25, 5, 6, 7], 16);
+  feed('0042' + deflateSync(update).toString('hex'), crestSingleMarsSuccess);
+  const receipt = await pending;
+  assert.deepEqual(receipt, { weapon: { ...base, cardId: 10002, combinedData: { ...combinedData(20, max, 1),
+    add: [25, 5, 6, 7], passiveIds: [43], restriction: '3' } }, consumedInventoryIds: [mars.inventoryId] });
+  assert.deepEqual(session.initialData.slotInventory, [receipt.weapon, haumea]);
+});
 
 test('the three Crest requests preflight exactly the authored results and accept the original zero-roll refusal', async t => {
   assert.deepEqual([crestSingles.get(6001).size, crestSingles.get(6003).size, crestDual.size, crestResultMasters.length], [46, 40, 29, 57]);

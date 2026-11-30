@@ -35,11 +35,12 @@ module WeaponDedicatedCraftFixture
     private :rand
   end
 
-  def self.install(player_name, rolls)
+  def self.install(player_name, rolls, start_exp: 105)
     stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
     abort 'Use a named test actor in a marked isolated Ruby stage' unless
       stage.start_with?('/tmp/') && stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging') &&
       player_name.match?(/\A[a-z][a-z0-9]{2,30}\z/) && !rolls.empty?
+    abort 'Unsupported original dedicated-weapon fixture EXP' unless [105, 145].include?(start_exp)
     remaining = rolls.dup
     remaining.each do |materials, value|
       count, weight = POOLS.fetch(materials)
@@ -62,7 +63,7 @@ module WeaponDedicatedCraftFixture
         base, *crests = stock
         next unless request.first == base.id.to_s && base.combined? && base.card.restriction.empty? &&
           [base.level, base.exp, base.combine_param1_str, base.combine_param2, base.combine_param3] ==
-            [5, 105, '72058148088709120', 536881152, 268435456] && crests.none?(&:combined?)
+            [5, start_exp, '72058148088709120', 536881152, 268435456] && crests.none?(&:combined?)
 
         selected = request.drop(1).map { |id| crests.find { |row| row.id.to_s == id } }
         next if selected.any?(&:nil?)
@@ -93,5 +94,6 @@ end
 if File.basename($PROGRAM_NAME) == 'lobby.rb' && (actor = ENV['UNLIGHT_WEAPON_DEDICATED_CRAFT_PLAYER'])
   stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
   abort 'Preload only the isolated original Lobby service' unless File.realpath($PROGRAM_NAME) == File.join(stage, 'src', 'lobby.rb')
-  WeaponDedicatedCraftFixture.install(actor, { [6001] => 0, [6001, 6003] => 1 })
+  start_exp = Integer(ENV.fetch('UNLIGHT_WEAPON_DEDICATED_CRAFT_START_EXP', '105'), 10)
+  WeaponDedicatedCraftFixture.install(actor, { [6001] => 0, [6001, 6003] => 1 }, start_exp: start_exp)
 end
