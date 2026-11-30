@@ -93,6 +93,7 @@ export const QUEST_MOVE_CARD_ADD_REPLY = 61;
 export const QUEST_MOVE_CARD_REMOVE_REPLY = 62;
 export const QUEST_BATTLE_CARD_ADD_REPLY = 65;
 export const QUEST_BATTLE_CARD_REMOVE_REPLY = 66;
+export const QUEST_PUBLIC_MOVE_DISTANCE_REPLY = 70;
 export const QUEST_CHARA_CHANGE_REPLY = 72;
 export const QUEST_DAMAGE_REPLY = 73;
 export const QUEST_POINT_REWRITE_REPLY = 83;
@@ -962,6 +963,15 @@ export function readQuestMoveCardReply(reply) {
     throw new Error('Invalid quest move card reply.');
   }
   return { player, index, id };
+}
+
+export function readQuestPublicMoveDistanceReply(reply) {
+  if (reply.command !== QUEST_PUBLIC_MOVE_DISTANCE_REPLY) throw new Error('Unexpected quest move distance reply.');
+  const distance = reply.byte();
+  reply.done();
+  // Entrant#move returns 0 when it cannot expose the true distance.
+  if (distance < 0 || distance > 3) throw new Error('Invalid quest public move distance.');
+  return distance;
 }
 
 export function readQuestMoveResultReply(reply) {

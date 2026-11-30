@@ -131,7 +131,7 @@ def observe_battle_receipts(page, origin):
       export function readReply(body) {
         const reply = read(body);
         const trace = window.qaQuestWire?.receiving;
-        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,72,73,77,83,84,85,87,92,101,102,107,108,109,110,111,112,115,116,120].includes(reply.command)) return reply;
+        if (!trace || captured.has(body) || ![40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,60,61,62,65,66,67,68,69,70,72,73,77,83,84,85,87,92,101,102,107,108,109,110,111,112,115,116,120].includes(reply.command)) return reply;
         captured.add(body);
         const audit = read(body);
         const values = reply.command === 40 && body.byteLength === 7 ? [audit.byte(), audit.byte(), audit.byte()]
@@ -145,7 +145,7 @@ def observe_battle_receipts(page, origin):
           : reply.command === 57 && body.byteLength >= 12 ? [audit.byte(), audit.byte(), audit.string(4096, true), audit.string(4096, true)]
           : reply.command === 49 && body.byteLength === 4 ? [audit.byte(), audit.byte()]
           : reply.command === 77 && body.byteLength === 4 ? [audit.byte(), audit.byte()]
-          : [51,67,68,69,101].includes(reply.command) && body.byteLength === 3 ? [audit.byte()] : [];
+          : [51,67,68,69,70,101].includes(reply.command) && body.byteLength === 3 ? [audit.byte()] : [];
         (trace.battleAudit ??= []).push([reply.command, body.byteLength, ...values, performance.now()]);
         return reply;
       }
@@ -1334,7 +1334,11 @@ def play_movement(page, stage, battle, directory, direction, movement_cards):
     before = snapshot(page, stage, directory, '08-move-ok-before-authoritative-reveal')
     qa.release_movement_reply(page)
     expect(battle).to_have_attribute('data-move-result', 'settled', timeout=qa.TIMEOUT)
-    (result,) = [packet for packet in qa.read_movement_trace(page)['replies'][len(start['replies']):] if packet[0] == 48]
+    trace = qa.read_movement_trace(page)
+    (result,) = [packet for packet in trace['replies'][len(start['replies']):] if packet[0] == 48]
+    public_distances = [packet[2] for packet in trace['battleAudit'][len(start['battleAudit']):]
+                        if packet[:2] == [70, 3] and 1 <= packet[2] <= 3]
+    sweep_distance = public_distances[-1] if public_distances else initial_distance
     assert result[4] == movement_cards, result
     expect(battle).to_have_attribute('data-distance', str(result[3]))
     page.wait_for_function("() => window.qaBattleMotion.stages.some(sample => sample.moveResult === 'settled')")
@@ -1352,8 +1356,9 @@ def play_movement(page, stage, battle, directory, direction, movement_cards):
         ], sample
     position_before_sweep = (during_result or in_move)[-1]['stands']
     for sample in during_sweep:
-        assert sample['distance'] == initial_distance and sample['standDistances'] == [initial_distance] * 2, sample
-        assert sample['stands'] == position_before_sweep, sample
+        assert sample['distance'] == sweep_distance and sample['standDistances'] == [sweep_distance] * 2, sample
+        if sweep_distance == initial_distance:
+            assert sample['stands'] == position_before_sweep, sample
 
     sweeps = list(animation['moveSweeps'].values())
     for side, cards, locked, start_y in (
@@ -1365,7 +1370,7 @@ def play_movement(page, stage, battle, directory, direction, movement_cards):
         ], (side, cards, flights)
         for flight in flights:
             assert len(flight) > 1, flight
-            assert all(sample['zone'] == zone and sample['distance'] == initial_distance for sample in flight), flight
+            assert all(sample['zone'] == zone and sample['distance'] == sweep_distance for sample in flight), flight
             start_x, first_y, width, height = flight[0]['position']
             end_x, end_y, *_ = flight[-1]['position']
             assert (width, height) == (56, 86) and start_x > 290 and first_y == start_y, flight
@@ -1373,11 +1378,15 @@ def play_movement(page, stage, battle, directory, direction, movement_cards):
 
     distance_changed_at = None
     if initial_distance != result[3]:
-        distance_changed_at = next(sample['at'] for sample in animation['stages']
-                                   if sample.get('moveResult') in ('sweeping', 'settled') and sample['distance'] == result[3])
-        assert all(sample['at'] < distance_changed_at for sample in during_sweep), during_sweep
+        if sweep_distance == result[3]:
+            distance_changed_at = next(sample['at'] for sample in animation['stages'] if sample['distance'] == result[3])
+            assert all(sample['at'] >= distance_changed_at for sample in during_sweep), during_sweep
+        else:
+            distance_changed_at = next(sample['at'] for sample in animation['stages']
+                                       if sample.get('moveResult') in ('sweeping', 'settled') and sample['distance'] == result[3])
+            assert all(sample['at'] < distance_changed_at for sample in during_sweep), during_sweep
     return {'before': before, 'receipt': result, 'standing': motion, 'initialDistance': initial_distance,
-            'distanceChangedAt': distance_changed_at, 'discardSweep': sweeps,
+            'publicDistances': public_distances, 'distanceChangedAt': distance_changed_at, 'discardSweep': sweeps,
             'after': snapshot(page, stage, directory, '09-actors-after-real-move-receipt')}
 
 

@@ -18,6 +18,7 @@ import {
   QUEST_MOVE_CARD_ADD_REQUEST, QUEST_MOVE_CARD_REMOVE_REQUEST, QUEST_MOVE_CARD_ADD_REPLY, QUEST_MOVE_CARD_REMOVE_REPLY,
   QUEST_ACTION_REFILL_REPLY, QUEST_EVENT_REFILL_REPLY, QUEST_MOVE_PHASE_START_REPLY,
   QUEST_MOVE_PHASE_FINISH_REPLY, QUEST_MOVE_RESULT_REPLY, QUEST_DIRECTION_REPLY, QUEST_ATTACK_PHASE_START_REPLY,
+  QUEST_PUBLIC_MOVE_DISTANCE_REPLY,
   QUEST_ATTACK_CARD_ADD_REQUEST, QUEST_ATTACK_CARD_REMOVE_REQUEST, QUEST_ATTACK_DONE_REQUEST,
   QUEST_DEFENCE_CARD_ADD_REQUEST, QUEST_DEFENCE_CARD_REMOVE_REQUEST, QUEST_DEFENCE_DONE_REQUEST,
   QUEST_ATTACK_PHASE_FINISH_REPLY, QUEST_DEFENCE_PHASE_START_REPLY, QUEST_DEFENCE_PHASE_FINISH_REPLY,
@@ -42,6 +43,7 @@ import {
   readQuestTurnReply, readQuestRefillReply, readQuestDuelBonusReply, readQuestDeckInitReply, readQuestSpecialDealReply, readQuestChanceDealReply,
   readQuestMovePhaseReply,
   readQuestDirectionReply, readQuestMoveCardReply, readQuestMoveResultReply, readQuestAttackPhaseReply,
+  readQuestPublicMoveDistanceReply,
   readQuestDefencePhaseReply, readQuestBattleCardReply, readQuestBattleCardsReply, readQuestBattleDiceReply,
   readQuestDuelFinishReply, readQuestCombatBoundaryReply,
   readQuestHandEffectReply, readQuestFeatReply, readQuestPointRewriteReply,
@@ -2966,6 +2968,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let opponentHeldCount = null;
   let opponentMoveCount = null;
   let movePoints = null;
+  let publicMoveDistance = null;
   let moveSubmitted = false;
   const moveHeals = [];
   let moveStartedAt = null;
@@ -3114,6 +3117,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           opponentMoveCount = 0;
         }
         movePoints = null;
+        publicMoveDistance = null;
         moveSubmitted = false;
         moveHeals.length = 0;
         // The original action draws precede SC45 and follow any surviving hand cards.
@@ -4308,6 +4312,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     QUEST_BATTLE_CARD_ADD_REPLY, QUEST_BATTLE_CARD_REMOVE_REPLY, ...QUEST_COMBAT_REPLIES, ...QUEST_SETTLEMENT_REPLIES,
     ...QUEST_HAND_EFFECT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_CHARA_TRANSFORM_REPLY, ...QUEST_ROSTER_HP_REPLIES,
     ...(onStateChange ? [QUEST_MOVE_SUBMITTED_REPLY, QUEST_ATTACK_SUBMITTED_REPLY, QUEST_DEFENCE_SUBMITTED_REPLY,
+      QUEST_PUBLIC_MOVE_DISTANCE_REPLY,
       QUEST_POINT_UPDATE_REPLY, QUEST_POINT_REWRITE_REPLY, QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
       QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_DUEL_BONUS_REPLY,
       QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
@@ -4317,6 +4322,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   ];
   function receiveReply(reply) {
     if (phase === 'closed') return;
+    if (reply.command === QUEST_PUBLIC_MOVE_DISTANCE_REPLY) {
+      if (phase !== 'settling') return;
+      try {
+        const distance = readQuestPublicMoveDistanceReply(reply);
+        if (distance && distance !== publicMoveDistance) {
+          publicMoveDistance = distance;
+          publishBattlePhase(true);
+        }
+      } catch { /* SC48 still carries the authoritative result. */ }
+      return;
+    }
     if (reply.command === QUEST_DECK_INIT_REPLY && (phase !== 'preparing' || draw?.status !== 'receiving')) {
       // The same SC101 can report a Chance refill or a card inserted by an ability.
       if (phase === 'settling') stageMoveDeckAddition(reply);
@@ -4808,7 +4824,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         phase, turn, startDistance: startDistance ?? encounter.duel.distance, moveStartedAt,
         encounterKey: `${inventoryId}:${slot}`,
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,
-        operation, moveSubmitted, movePoints: phase === 'uncertain' ? null : movePoints,
+        operation, moveSubmitted, publicMoveDistance, movePoints: phase === 'uncertain' ? null : movePoints,
         moveHeals: Object.freeze(moveHeals.slice()),
         feats: Object.freeze({
           readyIds: Object.freeze(phase === 'uncertain' || exchange?.phase === 'uncertain' ? [] : [...readyFeats]),

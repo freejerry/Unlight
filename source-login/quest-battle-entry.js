@@ -2034,6 +2034,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let drawing;
   const observedExchanges = new Map();
   const observedMoves = new Map();
+  const observedMoveDistances = new Map();
   const observedMoveHeals = new Map();
   const archivedCombat = [];
   let stopTimer;
@@ -2044,6 +2045,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   let presentedMove = false;
   let presentedHealCount = 0;
   let moveHealPresentation = Promise.resolve();
+  let queuedMoveDistance;
+  let moveDistanceStart = Promise.resolve();
+  let moveDistanceAnimation;
   let extraDealSequence = 0;
   let extraDeckRebuildSequence = 0;
   let playingExtraDeal;
@@ -2491,6 +2495,33 @@ async function renderBattleHud(battle, sourceAvatar, {
     return moveHealPresentation;
   }
 
+  async function settleMoveTable() {
+    await presentMoveHeals();
+    if (signal.aborted || !isCurrent()) return false;
+    // QuestView drains the last confirmed play's hand animation before its next command.
+    await Promise.all([covered.settled(), move.placementsSettled(), move.discardsSettled()]);
+    return !signal.aborted && isCurrent();
+  }
+
+  function applyMoveDistance(distance) {
+    if (Number(battle.dataset.distance) === distance) return;
+    range?.remove();
+    range = sprite(main, hud.range?.[rangeNames[distance - 1]]);
+    battle.dataset.distance = String(distance);
+    return moveStands(standees, distance, signal, distanceArt);
+  }
+
+  function queueMoveDistance(distance) {
+    if (queuedMoveDistance === distance) return;
+    queuedMoveDistance = distance;
+    const turn = visibleTurn;
+    // Original SC70 starts its public distance tween before SC48 opens the table.
+    moveDistanceStart = moveDistanceStart.then(async () => {
+      if (!await settleMoveTable() || visibleTurn !== turn || ['uncertain', 'closed'].includes(latest.phase)) return;
+      moveDistanceAnimation = applyMoveDistance(distance) ?? moveDistanceAnimation;
+    });
+  }
+
   async function presentMove(result) {
     if (presentedMove) return;
     presentedMove = true;
@@ -2513,10 +2544,8 @@ async function renderBattleHud(battle, sourceAvatar, {
         receipt.dataset[`${side}Healing`] = String(amount);
       }
     }
-    await presentMoveHeals();
-    if (signal.aborted || !isCurrent()) return;
-    // QuestView drains the hand animation from the last confirmed play ahead of SC48.
-    await Promise.all([covered.settled(), move.placementsSettled(), move.discardsSettled()]);
+    if (!await settleMoveTable()) return;
+    await moveDistanceStart;
     if (signal.aborted || !isCurrent()) return;
     // The original queues DeckArea.initDeck before the feat and Move result from the same settlement.
     for (const { count } of result.deckAdditions ?? []) {
@@ -2535,10 +2564,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     battle.dataset.moveResult = 'sweeping';
     await sweepQuestTableCards(hands, result, { signal, isCurrent, animate, wait });
     if (signal.aborted || !isCurrent()) return;
-    range?.remove();
-    range = sprite(main, hud.range?.[rangeNames[result.distance - 1]]);
-    const shift = moveStands(standees, result.distance, signal, distanceArt);
-    battle.dataset.distance = String(result.distance);
+    const shift = applyMoveDistance(result.distance) ?? moveDistanceAnimation;
     battle.dataset.initiative = result.playerInitiative ? 'player' : 'opponent';
     const change = latest.characterChange ?? latest.lastCharacterChange;
     const approachingChange = latest.direction === 3 || (change?.kind === 'movement' && change.turn === visibleTurn);
@@ -2754,11 +2780,15 @@ async function renderBattleHud(battle, sourceAvatar, {
     visibleTurn = turnNumber;
     for (const [key, exchange] of observedExchanges) if (exchange.turn < turnNumber) observedExchanges.delete(key);
     for (const priorTurn of observedMoves.keys()) if (priorTurn < turnNumber) observedMoves.delete(priorTurn);
+    for (const priorTurn of observedMoveDistances.keys()) if (priorTurn < turnNumber) observedMoveDistances.delete(priorTurn);
     for (const priorTurn of observedMoveHeals.keys()) if (priorTurn < turnNumber) observedMoveHeals.delete(priorTurn);
     drawn = false;
     presentedMove = false;
     presentedHealCount = 0;
     moveHealPresentation = Promise.resolve();
+    queuedMoveDistance = undefined;
+    moveDistanceStart = Promise.resolve();
+    moveDistanceAnimation = undefined;
     moveTransformation = undefined;
     endCutIns = undefined;
     delete battle.dataset.moveResult;
@@ -3018,6 +3048,8 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (['settling', 'moved'].includes(latest.phase)) stopTimer?.freeze?.();
       return;
     }
+    const publicDistance = observedMoveDistances.get(visibleTurn);
+    if (publicDistance !== undefined) queueMoveDistance(publicDistance);
     const result = observedMoves.get(visibleTurn);
     if (result) {
       if (!presentedMove) {
@@ -3088,6 +3120,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (battle.dataset.moveResult === 'settled') void featPlayback.play(latest.feats?.used, visibleTurn, null);
     const moveTurn = latest.ready?.turn ?? latest.turn;
     if (latest.moveHeals?.length && moveTurn >= visibleTurn) observedMoveHeals.set(moveTurn, latest.moveHeals);
+    if (latest.publicMoveDistance && moveTurn >= visibleTurn) observedMoveDistances.set(moveTurn, latest.publicMoveDistance);
     if (latest.result && Number.isInteger(moveTurn) && !observedMoves.has(moveTurn)) observedMoves.set(moveTurn, latest.result);
     for (const source of [...(latest.exchangeHistory ?? []), latest.exchange]) {
       if (!source || source.turn < visibleTurn || (source.turn === visibleTurn && source.index < combatView?.index)) continue;
