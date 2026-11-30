@@ -111,6 +111,7 @@ def check_weapons(browser, args):
     before = inventory()
     normals = {row[1]: row for row in before if row[5] == "Binder"}
     assert set(normals) == {1, 5000, 5025}, before
+    assert all(row[6:8] == (0, 0) for row in normals.values()), before
     (equipped,) = [row for row in before if row[5] == "Deck 1"]
     assert equipped[1:8] == (208, 0, 1, 0, "Deck 1", 0, 0), equipped
     base = normals[1][0]
@@ -195,6 +196,10 @@ def check_weapons(browser, args):
     expect(scene).to_be_hidden(timeout=TIMEOUT)
     assert not trace["sent"] and not trace["replies"] and inventory() == before
     enter()
+    # Flash returns the mineral before the base at the same Binder seat and saves on reentry.
+    reopened_ranks = {row[1]: row[7] for row in inventory() if row[5] == "Binder"}
+    assert reopened_ranks == {5025: 0, 5000: 1, 1: 2}, reopened_ranks
+    base_rank = reopened_ranks[1]
 
     steps = []
     latest_card = None
@@ -234,8 +239,8 @@ def check_weapons(browser, args):
         expect(created.locator(".lobby-deck-combine-face")).to_be_visible(timeout=TIMEOUT)
         actual = inventory()
         (weapon,) = [row for row in actual if row[0] == base]
-        # The persisted inventory type remains the original value. Ruby's combined? uses EXP.
-        assert weapon[1:8] == (master, normals[1][2], level, exp, "Binder", 0, 0), weapon
+        # Synthesis updates the base in place, keeping its Binder rank and inventory type.
+        assert weapon[1:8] == (master, normals[1][2], level, exp, "Binder", 0, base_rank), weapon
         assert actual == [weapon if row[0] == base else row for row in step_start if row[1] != material], actual
         page.wait_for_function("count => window.qaGrowthChain.playing >= count", arg=index, timeout=TIMEOUT)
         shot(f"{index}-presentation")
@@ -268,6 +273,7 @@ def check_weapons(browser, args):
     close_hall(stage, "deck", deck)
     after = inventory()
     assert len(after) == 2 and equipped in after and avatar(args.database, player_id) == [original_profile]
+    assert [row for row in after if row[0] == base] == [(*weapon[:7], 0, *weapon[8:])], after
     assert tuple(peers) == original_peers and len(peers) == 4 and not any(peer.is_closed() for peer in peers) and not errors, errors
     page.reload(wait_until="domcontentloaded")
     wait_logout(page, args.database, player_id)
@@ -286,7 +292,7 @@ def check_weapons(browser, args):
     close_hall(stage, "deck", deck)
     assert inventory() == after and not errors, errors
     if args.screens:
-        proof = {"stage": [780, 680], "before": before, "after": after, "sent": trace["sent"],
+        proof = {"stage": [780, 680], "before": before, "reopenedBinderRanks": reopened_ranks, "after": after, "sent": trace["sent"],
                  "equipped": equipped, "phases": steps, "readAgainAfterLogin": True}
         (args.screens / "native-weapon-combine-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 

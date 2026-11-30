@@ -31,12 +31,21 @@ STARTER_CARD = 21
 TIMEOUT = 16000
 LOBBY_ART_PATH = "/source-login/lobby-art/"
 LOBBY_ART = {
-    "ap", "ap-fill", "ap-frame", "ap-mask", "background", "duel-stars-3", "entrances", "favorite", "friend", "header", "item",
+    "ap", "ap-fill", "ap-frame", "ap-mask", "background", "duel-stars-3", "entrances", "friend", "header", "item",
     "ranking", "record", "status",
 }
-LOBBY_ENTRY_SYMBOLS = {
-    "btn_b", "btn_c", "btn_d", "btn_e", "btn_f", "btn_g", "btn_h", "btn_i", "btn_j", "btn_k", "btn_serial",
+LOBBY_ENTRY_BUTTONS = {
+    "btn_i": "lobby-shop-open",
+    "btn_j": "lobby-darkroom-open",
+    "btn_g": "lobby-deck-open",
+    "btn_e": "lobby-main-item-open",
+    "btn_c": "lobby-library-open",
+    "btn_f": "lobby-match-open",
+    "btn_b": "lobby-quest-load",
+    "btn_h": "lobby-option-open",
+    "btn_d": "lobby-tutorial-open",
 }
+LOBBY_ENTRY_SYMBOLS = LOBBY_ENTRY_BUTTONS.keys() | {"btn_k", "btn_serial"}
 LOBBY_SIDE_SYMBOLS = {"record", "friend", "item"}
 OPTION_DEFAULTS = {"bgm": 50, "se": 50, "cv": 50, "toolTip": True, "arrow": True}
 OPTION_EDITS = {"bgm": 0, "se": 99, "cv": 1, "toolTip": False, "arrow": False}
@@ -693,9 +702,16 @@ def verify_starter(database, avatar_id, selected_parts):
     assert equipped_parts(database, avatar_id) == [*selected_parts, 42, 43]
 
 
-def check_avatar_assets(responses, parts):
+def check_avatar_assets(responses, parts, favorite_id, favorite_image):
     by_path = {urlsplit(response.url).path: response for response in responses}
     art = {path: response for path, response in by_path.items() if path.startswith(LOBBY_ART_PATH)}
+    favorites = art.pop(LOBBY_ART_PATH + "favorite-stands.json")
+    status_font = art.pop(LOBBY_ART_PATH + "status-digits.woff")
+    assert favorites.ok and status_font.ok
+    assert status_font.headers["content-type"].split(";")[0] == "font/woff"
+    selected_stand = favorites.json()["characters"][str(favorite_id)]
+    expected_stand = LOBBY_ART_PATH + selected_stand["file"]
+    assert favorite_image == expected_stand, (favorite_id, favorite_image, expected_stand)
     hover_path = LOBBY_ART_PATH + "hover/"
     manifest = art.pop(hover_path + "index.json")
     assert manifest.ok
@@ -703,6 +719,7 @@ def check_avatar_assets(responses, parts):
     buttons = hover["buttons"]
     assert set(buttons) == LOBBY_ENTRY_SYMBOLS | LOBBY_SIDE_SYMBOLS, sorted(buttons)
     expected_art = {LOBBY_ART_PATH + name + ".png" for name in LOBBY_ART}
+    expected_art.add(expected_stand)
     expected_art.add(hover_path + hover["entrancesBase"])
     expected_art.update(hover_path + frames[state] for frames in buttons.values() for state in ("up", "over"))
     assert {symbol for symbol, frames in buttons.items() if frames.get("animation")} == LOBBY_HOVER_TIMELINES.keys()
@@ -732,11 +749,15 @@ def check_avatar_assets(responses, parts):
     return layers
 
 
-def check_avatar_canvas(page, stage, parts, responses):
+def check_avatar_canvas(page, stage, parts, responses, favorite_id):
     canvas = page.locator("#post-login #lobby-avatar")
     expect(canvas).to_have_attribute("data-avatar-state", "ready", timeout=TIMEOUT)
     expect(canvas).to_have_attribute("data-avatar-parts", ",".join(map(str, parts)))
-    expected_layers = check_avatar_assets(responses, parts)
+    standing = page.locator("#lobby-view .standing-character")
+    expect(standing).to_have_attribute("data-character-id", str(favorite_id))
+    expect(standing).to_have_attribute("data-state", "ready", timeout=TIMEOUT)
+    favorite_image = urlsplit(standing.locator("img").get_attribute("src")).path
+    expected_layers = check_avatar_assets(responses, parts, favorite_id, favorite_image)
     assert expected_layers > 0
     expect(canvas).to_have_attribute("data-avatar-layers", str(expected_layers))
     assert canvas.get_attribute("data-avatar-missing-parts") is None
@@ -7078,8 +7099,11 @@ def check_lobby_hover(page, stage, directory):
                         clip={"x": box["x"] + 646, "y": box["y"] + 605, "width": 124, "height": 75})
     for entry in entries.all():
         symbol = entry.get_attribute("data-symbol")
-        if symbol not in {"btn_b", "btn_e", "btn_h"}:
-            expect(entry.locator("button, a[href], [role='button'], [tabindex]")).to_have_count(0)
+        control = entry.locator("button, a[href], [role='button'], [tabindex]")
+        button = LOBBY_ENTRY_BUTTONS.get(symbol)
+        expect(control).to_have_count(int(button is not None))
+        if button is not None:
+            expect(control).to_have_attribute("id", button)
         up = entry.locator(".lobby-art-up")
         over = entry.locator(".lobby-art-over")
         expect(up).to_be_visible()
@@ -7102,22 +7126,19 @@ def check_lobby_hover(page, stage, directory):
         expect(over).to_be_hidden()
         assert page.screenshot(clip=clip, scale="css", animations="disabled") == resting, symbol
 
-    items = page.locator("#lobby-main-item-open")
-    items_over = lobby.locator("[data-symbol='btn_e'] .lobby-art-over")
-    quest = page.locator("#lobby-quest-load")
-    quest_over = lobby.locator("[data-symbol='btn_b'] .lobby-art-over")
     page.locator("#lobby-title").focus()
-    page.keyboard.press("Tab")
-    expect(items).to_be_focused()
-    expect(items_over).to_be_visible()
-    expect(quest_over).to_be_hidden()
-    page.keyboard.press("Tab")
-    expect(quest).to_be_focused()
-    expect(items_over).to_be_hidden()
-    expect(quest_over).to_be_visible()
+    previous_over = None
+    for symbol, button in LOBBY_ENTRY_BUTTONS.items():
+        page.keyboard.press("Tab")
+        expect(lobby.locator(f"#{button}")).to_be_focused()
+        over = lobby.locator(f"[data-symbol='{symbol}'] .lobby-art-over")
+        expect(over).to_be_visible()
+        if previous_over is not None:
+            expect(previous_over).to_be_hidden()
+        previous_over = over
     expect(page.locator("#lobby-quest")).to_be_hidden()
     page.locator("#lobby-title").focus()
-    expect(quest_over).to_be_hidden()
+    expect(previous_over).to_be_hidden()
 
     page.emulate_media(reduced_motion="no-preference")
     for symbol in sorted(LOBBY_HOVER_TIMELINES):
@@ -7431,11 +7452,11 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     assert not quest_inventory(database, profile[0])
     check_quest_scene(page, stage, directory, database, player_id, profile, sockets, live, animate=verify_login_rose)
     parts = equipped_parts(database, profile[0])
-    first_portrait = check_avatar_canvas(page, stage, parts, responses)
-    assert sorted(page.locator("#lobby-view button:visible").evaluate_all("nodes => nodes.map(node => node.id)")) == [
-        "lobby-ap-gauge", "lobby-friend-open", "lobby-item-open", "lobby-main-item-open", "lobby-option-open", "lobby-quest-load",
-        "lobby-record-open", "lobby-tutorial-open",
-    ]
+    ((favorite_id,),) = query(database, "SELECT favorite_chara_id FROM avatars WHERE id = ?", profile[0])
+    first_portrait = check_avatar_canvas(page, stage, parts, responses, favorite_id)
+    assert sorted(page.locator("#lobby-view button:visible").evaluate_all("nodes => nodes.map(node => node.id)")) == sorted([
+        *LOBBY_ENTRY_BUTTONS.values(), "lobby-ap-gauge", "lobby-friend-open", "lobby-item-open", "lobby-record-open",
+    ])
     assert len(sockets) == first + 5 and all(not socket.is_closed() for socket in live[first:first + 4])
     assert query(database, marker_query, player_id) == [(3,)]
     music(page, "lobby", "ulbgm02.mp3")
@@ -7456,7 +7477,7 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
         check_options_scene(page, stage, profile, parts, first_portrait, directory, edit=edit)
         assert avatar(database, player_id) == [profile] and equipped_parts(database, profile[0]) == parts
         check_lobby(page, player_id, profile)
-        assert check_avatar_canvas(page, stage, parts, responses) == first_portrait
+        assert check_avatar_canvas(page, stage, parts, responses, favorite_id) == first_portrait
         assert len(sockets) == len(live) == socket_count and all(not live[index].is_closed() for index in active)
         refresh_packets = []
         for start, index in zip(sent_before, active):
@@ -7504,7 +7525,7 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     assert avatar(database, player_id) == [profile]
     assert query(database, marker_query, player_id) == [(3,)]
     verify_starter(database, profile[0], selected_parts)
-    assert check_avatar_canvas(page, stage, equipped_parts(database, profile[0]), responses) == first_portrait
+    assert check_avatar_canvas(page, stage, equipped_parts(database, profile[0]), responses, favorite_id) == first_portrait
     music(page, "lobby", "ulbgm02.mp3")
     capture(stage, directory, "13-direct-lobby-after-login.png")
     if verify_login_rose:

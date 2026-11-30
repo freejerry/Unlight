@@ -1129,8 +1129,10 @@ def check_darkroom(page, stage, args, read):
     darkroom.locator("#lobby-darkroom-silver").hover()
     expect(darkroom).to_have_attribute("data-preview", "silver")
     preview = '.lobby-darkroom-prize-cell[data-article-id="377"] canvas:not([hidden])'
+    # The five-material purple sample can vary by two color levels in software Chromium.
     preview_next = canvas_rgb(page, preview, [(x, 36) for x in (55, 60, 90, 118, 153)],
-                              [(102, 76, 76), (76, 102, 76), (76, 0, 102), (102, 76, 76), (76, 102, 76)])
+                              [(102, 76, 76), (76, 102, 76), (76, 0, 102), (102, 76, 76), (76, 102, 76)],
+                              tolerance=2)
     capture(stage, args.screens, "03-native-darkroom-silver-next-preview.png", animations="allow")
     result = draw_darkroom_tier(page, stage, args, read, darkroom, "bronze", 0, 1, BRONZE_CHOICES,
                                "恭喜您得到了「幸運四葉草 x 2」",

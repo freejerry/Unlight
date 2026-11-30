@@ -36,8 +36,7 @@ def check_first_growth(page, args):
     recipe = dict(EPISODE_RECIPE) if episode else dict.fromkeys(MATERIALS, 10)
     short = args.case.endswith("-short")
     label_prefix = "episode-first" if episode else "rare-first"
-    face_paths = {"/source-login/card-art/illustration-1.png",
-                  *(f"/source-login/card-illustration/{card_id}.png" for card_id in (target_id, *tuple(recipe)[1:]))}
+    face_paths = {f"/source-login/card-art/illustration-{card_id}.png" for card_id in (1, target_id, *tuple(recipe)[1:])}
     ((player_id, flags),) = player(args.database, args.user)
     (profile,) = avatar(args.database, player_id)
     assert flags == 0 and profile[5:7] == (5, 5)
@@ -214,7 +213,8 @@ def check_first_growth(page, args):
         else:
             next_samples["r1-five-materials"] = canvas_rgb(page, f'#lobby-deck-growth-result {FACE}',
                                                              [(x, 36) for x in (55, 60, 90, 118, 153)],
-                                                             [RED, (76, 102, 76), (76, 0, 102), MUTED_RED, (76, 102, 76)])
+                                                             [RED, (76, 102, 76), (76, 0, 102), MUTED_RED, (76, 102, 76)],
+                                                             tolerance=2)
         shot("result-settled")
         click(288, 607)
         expect(growth).to_be_hidden(timeout=TIMEOUT)

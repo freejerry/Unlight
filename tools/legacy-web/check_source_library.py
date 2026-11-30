@@ -483,8 +483,10 @@ def check_library(page, args):
     face = "#lobby-library-preview canvas:not([hidden])"
     next_samples["lv1-half"] = canvas_rgb(page, face, [(70, 36), (130, 36)], [(229, 0, 0), (102, 76, 76)])
     select(7, "艾伯李斯特", "evarist-r2")
+    # The five-material purple sample can vary by two color levels in software Chromium.
     next_samples["r2-five-materials"] = canvas_rgb(page, face, [(x, 36) for x in (55, 60, 90, 118, 153)],
-                                                  [(229, 0, 0), (76, 102, 76), (76, 0, 102), (102, 76, 76), (76, 102, 76)])
+                                                  [(229, 0, 0), (76, 102, 76), (76, 0, 102), (102, 76, 76), (76, 102, 76)],
+                                                  tolerance=2)
     expect(library.locator("#lobby-library-read-story")).to_be_enabled()
     expect(library.locator("#lobby-library-read-story img")).to_have_attribute("src", re.compile("/readStory-over\\.png$"))
     story_proof = None

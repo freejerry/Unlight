@@ -19,7 +19,7 @@ from check_source_lobby import TIMEOUT, avatar, capture, music, open_quest_fixtu
 
 
 EPISODE_ART = {
-    "/source-login/card-illustration/5001.png": "f00bb07a3aae209249e939a604f7bd514bbd2296c530469cf64556a81e8d050c",
+    "/source-login/card-art/illustration-5001.png": "f00bb07a3aae209249e939a604f7bd514bbd2296c530469cf64556a81e8d050c",
     "/source-login/card-art/overlay-episode-5.png": "c4335733db88373517ff688603bdbd428e99f759bf38bbc58d77d4d6bd946eef",
 }
 TARGET_FOCUS = "/source-login/lobby-deck-growth-art/target-focus.png"
@@ -271,7 +271,7 @@ def check_growth_chain(page, args):
     assert start["currency"] == [(1000, 1)] and not start["slots"] and not start["payments"]
     trace = observe_growth_wire(page)
     observe_chain_audio(page)
-    expected_art = {f"/source-login/card-illustration/{card}.png" for card in (2, 3, 4, 5, 7, 8, 9)}
+    expected_art = {f"/source-login/card-art/illustration-{card}.png" for card in (2, 3, 4, 5, 7, 8, 9)}
     expected_art.update(f"/source-login/card-art/overlay-normal-{level}.png" for level in (2, 3, 4, 5, 8, 9, 10))
     arrow_path = "/source-login/lobby-deck-growth-art/arrow-2.png"
     expected_art.add(arrow_path)
