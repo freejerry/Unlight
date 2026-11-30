@@ -2434,7 +2434,7 @@ def check_shop_deck_controls(page, stage, args, read):
     expect(deck).to_have_attribute("data-deck-index", "2")
     deck.locator("#lobby-deck-party").evaluate(
         "party => Promise.all(party.getAnimations({subtree: true}).map(animation => animation.finished))")
-    click(644, 513)
+    deck.locator('.lobby-deck-side-right [data-case-category="weapon"]').click()
     expect(deck).to_have_attribute("data-category", "weapon")
     deck_index, position, drop_point = 2, 0, (183, 535)
     if deck_assets:
@@ -2532,7 +2532,7 @@ def check_deck_selector_character_pending(page, stage, args, read):
     settle(2)
     click(432, 522)
     expect(deck).to_have_attribute("data-category", "character")
-    click(644, 513)
+    deck.locator('.lobby-deck-side-right [data-case-category="weapon"]').click()
     expect(deck).to_have_attribute("data-category", "weapon")
     expect(deck).to_have_attribute("data-deck-index", "2")
     capture(stage, args.screens, "native-deck-character-catalog-held-empty-weapon.png", animations="allow")

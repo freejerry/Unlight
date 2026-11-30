@@ -32,8 +32,8 @@ const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
 function hasCombinedWeaponFace(row) {
   return row?.kind === 0 && row.combined === true && row.combinedData;
 }
-// DeckArea.showInventory places the previous, current, and next cases at these origins.
-const deckCasePositions = [[42, 458, .7], [215, 443, 1], [492, 458, .7]];
+// DeckArea.showInventory positions and turns the previous, current, and next cases.
+const deckCasePositions = [[42, 458, .7, -80], [215, 443, 1, 0], [492, 458, .7, 70]];
 // Flash's DeckEditor keeps the edit type while a new DeckArea is being constructed.
 const lastDeckCategories = new WeakMap();
 const layout = `
@@ -931,8 +931,9 @@ export function mountLobbyDeck(host, {
       }
     }
 
-    function caseTransform([x, y, scale]) {
-      return `translate(${x - 215}px, ${y - 443}px) scale(${scale})`;
+    function caseTransform([x, y, scale, rotation]) {
+      // Flash's positive Z points away from the viewer; CSS's points toward it.
+      return `translate(${x - 215}px, ${y - 443}px) rotateY(${-rotation}deg) scale(${scale})`;
     }
 
     function caseDepth(index) {
@@ -941,11 +942,11 @@ export function mountLobbyDeck(host, {
       return caseDepths.get(index);
     }
 
-    function paintCaseTabs(panel, active, useKeyboard) {
+    function paintCaseTabs(panel, active) {
       for (const [key, over] of Object.entries(manifest.caseTabs)) {
         const tab = element(panel, 'button', 'lobby-deck-art-button lobby-deck-case-tab', active ? `case-tab-${key}` : null);
         tab.type = 'button';
-        tab.tabIndex = useKeyboard ? 0 : -1;
+        tab.tabIndex = active ? 0 : -1;
         tab.dataset.caseCategory = key;
         tab.setAttribute('aria-label', categories[key]);
         tab.setAttribute('aria-pressed', String(key === category));
@@ -957,12 +958,11 @@ export function mountLobbyDeck(host, {
       }
     }
 
-    function sideCase(deck, index, slotKind, activeDepth) {
+    function sideCase(deck, index, slotKind) {
       const panel = element(party, 'div', `lobby-deck-side-case lobby-deck-side-${index === 0 ? 'left' : 'right'}`);
       panel.dataset.previewDeckIndex = String(deck.index);
       panel.style.transform = caseTransform(deckCasePositions[index]);
-      const depth = caseDepth(deck.index);
-      panel.style.zIndex = String(depth);
+      panel.style.zIndex = String(caseDepth(deck.index));
       draw(panel, casePaper).classList.add('lobby-deck-case-paper');
       if (slotKind !== undefined) paintEquipped(panel, deck, slotKind, undefined, false);
       else for (const member of deck.cards) {
@@ -972,7 +972,7 @@ export function mountLobbyDeck(host, {
         place(face, 143 + member.position * 89, 463, 84, 120);
         cardFace(face, { ...member, card: catalog.get(member.cardId) });
       }
-      paintCaseTabs(panel, false, index === 2 && depth > activeDepth);
+      paintCaseTabs(panel, false);
       return panel;
     }
 
@@ -988,8 +988,8 @@ export function mountLobbyDeck(host, {
       const sides = new Map();
       const activeDepth = caseDepth(deck.index);
       if (decks.length > 1) {
-        sides.set(0, sideCase(decks[(deckIndex - 1 + decks.length) % decks.length], 0, slotKind, activeDepth));
-        sides.set(2, sideCase(decks[(deckIndex + 1) % decks.length], 2, slotKind, activeDepth));
+        sides.set(0, sideCase(decks[(deckIndex - 1 + decks.length) % decks.length], 0, slotKind));
+        sides.set(2, sideCase(decks[(deckIndex + 1) % decks.length], 2, slotKind));
       }
       const main = element(party, 'div', 'lobby-deck-main-case');
       main.style.zIndex = String(activeDepth);
@@ -1021,7 +1021,7 @@ export function mountLobbyDeck(host, {
           }
         }
       }
-      paintCaseTabs(main, true, !sides.has(2) || Number(sides.get(2).style.zIndex) <= activeDepth);
+      paintCaseTabs(main, true);
       if (focusedTab) party.querySelector(`[data-case-category="${focusedTab}"][tabindex="0"]`)?.focus({ preventScroll: true });
       deckName.firstElementChild.textContent = `${deck.index}. `;
       deckName.lastElementChild.textContent = deck.name;
@@ -1051,7 +1051,7 @@ export function mountLobbyDeck(host, {
         partyAnimation?.cancel();
         partyAnimation = slide(main, deckCasePositions[entering], center);
         slide(sides.get(exiting), center, deckCasePositions[exiting]);
-        slide(sides.get(entering), [215 - delta * 225, 458, .3], deckCasePositions[entering], 0);
+        slide(sides.get(entering), [215 - delta * 225, 458, .3, deckCasePositions[entering][3]], deckCasePositions[entering], 0);
       }
     }
 

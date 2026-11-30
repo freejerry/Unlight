@@ -32,7 +32,13 @@
 #lobby-deck-chrome, #lobby-deck-party, #lobby-deck-details, #lobby-deck-avatar-layer { pointer-events: none; }
 #lobby-deck-details { z-index: 1; }
 #lobby-deck-binder { z-index: 2; clip-path: inset(42px 123px 256px 5px); }
-#lobby-deck-party { z-index: 2; }
+#lobby-deck-party {
+  z-index: 2;
+  /* MainView's 15° field of view, projected about the center of the stage. */
+  perspective: 2962.34px;
+  perspective-origin: 390px 340px;
+  clip-path: inset(0 214px 0 0); /* The details sidebar begins at x566. */
+}
 #lobby-deck-controls { z-index: 4; pointer-events: none; }
 #lobby-deck-avatar-layer { z-index: 4; }
 

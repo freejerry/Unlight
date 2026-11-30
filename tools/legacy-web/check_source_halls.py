@@ -17,6 +17,7 @@ def storage(database, avatar_id, player_id):
         "cards": query(database, """SELECT d.name, i.id, i.chara_card_id, i.position
             FROM chara_card_decks d LEFT JOIN card_inventories i ON i.chara_card_deck_id = d.id
             WHERE d.avatar_id = ? ORDER BY d.id, i.id""", avatar_id),
+        "deck_count": query(database, "SELECT COUNT(*) - 1 FROM chara_card_decks WHERE avatar_id = ?", avatar_id)[0][0],
         "items": owned_avatar_items(database, avatar_id),
         "currency": query(database, "SELECT gems, current_deck FROM avatars WHERE id = ?", avatar_id),
         "payments": query(database, "SELECT id, result FROM payment_logs WHERE player_id = ? ORDER BY id", player_id),
@@ -26,6 +27,9 @@ def storage(database, avatar_id, player_id):
 def check_deck_selector(page, stage, deck, before, directory):
     origin = stage.bounding_box()
     assert (origin['width'], origin['height']) == (780, 680), origin
+    deck_count = before['deck_count']
+    party = deck.locator('#lobby-deck-party')
+    geometry = {}
 
     def click(x, y):
         page.mouse.click(origin['x'] + x, origin['y'] + y)
@@ -33,12 +37,43 @@ def check_deck_selector(page, stage, deck, before, directory):
     def show_case(name):
         paper = deck.locator('.lobby-deck-main-case .lobby-deck-case-paper')
         expect(paper).to_be_visible()
-        deck.locator('#lobby-deck-party').evaluate('party => Promise.all(party.getAnimations({subtree: true}).map(a => a.finished))')
+        party.evaluate('party => Promise.all(party.getAnimations({subtree: true}).map(a => a.finished))')
         rect = paper.bounding_box()
         assert (rect['x'] - origin['x'], rect['y'] - origin['y'], rect['width'], rect['height']) == (115, 443, 329, 156)
         if name != 'weapon-hover':
             page.mouse.move(origin['x'] + 555, origin['y'] + 600)
         capture(stage, directory, f"native-deck-selector-{name}.png", animations="allow")
+
+    def check_parked_cases(index):
+        geometry[index] = party.evaluate("""party => {
+          const {x,y} = party.closest('#stage').getBoundingClientRect();
+          const bounds = node => {
+            const rect = node.getBoundingClientRect();
+            return [rect.left-x, rect.top-y, rect.right-x, rect.bottom-y].map(value => Math.round(value * 100) / 100);
+          };
+          const cases = ['side-left', 'main-case', 'side-right'].map(side => {
+            const row = party.querySelector('.lobby-deck-' + side);
+            return {deck:Number(row.dataset.previewDeckIndex ?? party.dataset.deckIndex),
+              paper:bounds(row.querySelector('.lobby-deck-case-paper')),
+              tabs:[...row.querySelectorAll('[data-case-category]')].map(tab => {
+                const rect = tab.getBoundingClientRect();
+                const hit = document.elementFromPoint((rect.left+rect.right)/2,(rect.top+rect.bottom)/2);
+                return {category:tab.dataset.caseCategory, bounds:bounds(tab), hitsTab:hit?.closest('button') === tab};
+              })};
+          });
+          const sidebarClear = [566,568,590,620,644,675,712,748,759].every(left =>
+            [443,455,473,495,519,542,565,590,605].every(top =>
+              !document.elementsFromPoint(x+left,y+top).some(node => node === party || party.contains(node))));
+          return {cases, sidebarClear};
+        }""")
+        measurement = geometry[index]
+        assert measurement['sidebarClear'], measurement
+        left, middle, right = measurement['cases']
+        assert [left['deck'], middle['deck'], right['deck']] == [(index - 2) % deck_count + 1, index, index % deck_count + 1]
+        assert middle['paper'] == [115, 443, 444, 599]
+        assert 21 < left['paper'][0] < 22 and 86 <= left['paper'][2] < 87, left
+        assert 466 <= right['paper'][0] < 467 and 555 <= right['paper'][2] < 556, right
+        assert all(tab['hitsTab'] and tab['bounds'][2] < 566 for case in measurement['cases'] for tab in case['tabs']), measurement
 
     expect(deck).to_have_attribute('data-deck-index', '1')
     expect(deck).to_have_attribute('data-slot-browse', re.compile('ready|partial'), timeout=TIMEOUT)
@@ -76,30 +111,35 @@ def check_deck_selector(page, stage, deck, before, directory):
         expect(left.locator('[data-deck-preview-card]').first).to_have_css('pointer-events', 'none')
         show_case('empty')
         click(432, 522)
-        expect(deck).to_have_attribute('data-category', 'character')
-        expect(deck.locator('#lobby-deck-case-tab-weapon')).to_have_attribute('tabindex', '-1')
-        show_case('empty-covered')
-        click(644, 513)
         expect(deck).to_have_attribute('data-category', 'weapon')
+        expect(deck.locator('#lobby-deck-case-tab-weapon')).to_have_attribute('tabindex', '0')
         expect(deck).to_have_attribute('data-deck-index', '2')
-        show_case('empty-neighbor')
-        event = deck.locator('.lobby-deck-side-right [data-case-category="event"][tabindex="0"]')
-        event.focus()
-        page.keyboard.press('Enter')
+        show_case('empty-center-tab')
+        deck.locator('.lobby-deck-side-right [data-case-category="event"]').click()
         expect(deck).to_have_attribute('data-category', 'event')
-        expect(event).to_be_focused()
-        click(45, 44)
+        show_case('empty-neighbor')
+        character = deck.locator('#lobby-deck-case-tab-character')
+        character.focus()
+        character.press('Enter')
         expect(deck).to_have_attribute('data-category', 'character')
+        expect(character).to_be_focused()
         click(16, 644)
         expect(deck).to_have_attribute('data-deck-index', '1')
         show_case('restored')
-    if ('Deck 3', None, None, None) in before['cards']:
-        click(16, 644)
-        expect(deck).to_have_attribute('data-deck-index', '3')
-        show_case('wrapped')
+    for index in range(1, deck_count + 1):
+        expect(deck).to_have_attribute('data-deck-index', str(index))
+        show_case(f'deck-{index}-clear-sidebar')
+        check_parked_cases(index)
         click(48, 644)
-        expect(deck).to_have_attribute('data-deck-index', '1')
-        show_case('wrapped-back')
+    expect(deck).to_have_attribute('data-deck-index', '1')
+    show_case('wrapped-back')
+    click(16, 644)
+    expect(deck).to_have_attribute('data-deck-index', str(deck_count))
+    show_case('wrapped')
+    click(48, 644)
+    expect(deck).to_have_attribute('data-deck-index', '1')
+    if directory:
+        (directory / 'native-carousel-geometry.json').write_text(json.dumps(geometry, indent=2) + '\n')
 
 
 def check_halls(page, args):
