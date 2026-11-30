@@ -19,7 +19,9 @@
   "films": {
     "5": "topic-5.json",
     "6": "topic-6.json",
-    "7": "topic-7.json"
+    "7": "topic-7.json",
+    "12": "topic-12.json",
+    "13": "topic-13.json"
   },
   "layers": {
     "background": {
