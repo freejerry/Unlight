@@ -1,0 +1,351 @@
+//! Port of `protocol/authserver.rb` (`AuthServer`, port 12001).
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use chrono::Timelike;
+use sqlx::SqlitePool;
+use tokio::sync::mpsc;
+use unlight_protocol::auth::{send, Request};
+use unlight_protocol::Inbound;
+use unlight_srp::Srp;
+
+use crate::constants::*;
+use crate::db::player::{text, Player};
+use crate::net::{ConnCtx, Service};
+
+/// Messages one connection sends another.
+#[derive(Debug)]
+pub enum Control {
+    /// `AuthServer#pushout` run against the older connection of the same player.
+    PushOut,
+    /// Periodic `sc_keep_alive` (`ULServer.check_connection`).
+    KeepAlive,
+}
+
+struct Registered {
+    conn_id: u64,
+    tx: mpsc::UnboundedSender<Control>,
+}
+
+#[derive(Default)]
+struct Shared {
+    /// `@@online_list`: player id -> connection.
+    online: HashMap<i64, Registered>,
+    /// `@@check_list`: minute -> connections to ping in that minute.
+    check: HashMap<u64, (u32, mpsc::UnboundedSender<Control>)>,
+}
+
+pub struct AuthServer {
+    pool: SqlitePool,
+    srp: Srp,
+    shared: Mutex<Shared>,
+    /// `SERVER_USER_LIMIT`; 0 disables the limit.
+    user_limit: usize,
+}
+
+#[derive(Default)]
+pub struct AuthConn {
+    player: Option<Player>,
+    salt: Option<String>,
+    rnd: Option<String>,
+    c_pub: Option<String>,
+    s_pub: Option<String>,
+    strong_key: Option<String>,
+}
+
+impl AuthServer {
+    /// `AuthServer.setup`: clears auth flags left by a previous run.
+    pub async fn new(pool: SqlitePool) -> anyhow::Result<Arc<Self>> {
+        Self::with_user_limit(pool, SERVER_USER_LIMIT).await
+    }
+
+    pub async fn with_user_limit(pool: SqlitePool, user_limit: usize) -> anyhow::Result<Arc<Self>> {
+        Player::auth_off_all(&pool).await?;
+        Ok(Arc::new(Self { pool, srp: Srp::new(), shared: Mutex::new(Shared::default()), user_limit }))
+    }
+
+    pub fn online_count(&self) -> usize {
+        self.shared.lock().unwrap().online.len()
+    }
+
+    /// `ULServer.check_connection`, called once a minute.
+    pub fn check_connection(&self) {
+        let minute = chrono::Utc::now().minute();
+        let shared = self.shared.lock().unwrap();
+        for (min, tx) in shared.check.values() {
+            if *min == minute {
+                let _ = tx.send(Control::KeepAlive);
+            }
+        }
+        tracing::info!("AuthServer: [Login Num] {}", shared.online.len());
+    }
+
+    /// Spawn the once-a-minute keep-alive timer.
+    pub fn spawn_timers(self: &Arc<Self>) {
+        let me = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                match me.upgrade() {
+                    Some(s) => s.check_connection(),
+                    None => break,
+                }
+            }
+        });
+    }
+
+    /// `ULServer#regist_connection`.
+    fn regist_connection(&self, ctx: &ConnCtx<Control>, player_id: i64) {
+        let mut shared = self.shared.lock().unwrap();
+        let minute = chrono::Utc::now().minute();
+        shared.check.insert(ctx.id, (minute, ctx.control_sender()));
+        shared.online.insert(player_id, Registered { conn_id: ctx.id, tx: ctx.control_sender() });
+    }
+
+    /// `ULServer#delete_connection`.
+    fn delete_connection(&self, ctx: &ConnCtx<Control>, player_id: Option<i64>) {
+        let mut shared = self.shared.lock().unwrap();
+        if let Some(id) = player_id {
+            shared.online.remove(&id);
+        }
+        shared.check.remove(&ctx.id);
+    }
+
+    /// Begin SRP for a registered player (shared by `auth_start` and `cs_open_social_auth`).
+    async fn begin_auth(
+        &self,
+        conn: &mut AuthConn,
+        ctx: &mut ConnCtx<Control>,
+        mut player: Player,
+        client_pub_key: String,
+        open_social: bool,
+    ) -> anyhow::Result<()> {
+        let name = player.name.clone().unwrap_or_default();
+        if player.is_penalty() {
+            tracing::error!("AuthServer: [auth_fail] penalty {name}");
+            ctx.send(send::sc_error_no(ERROR_LOCK_ACOUNT));
+        } else if player.is_auth() {
+            tracing::error!("AuthServer: [auth_fail] already Authed {name}");
+            ctx.send(send::auth_fail());
+            if open_social {
+                player.auth_off(&self.pool).await?;
+            }
+        } else {
+            player.auth_on(&self.pool).await?;
+            let salt = player.salt.clone().unwrap_or_default();
+            let rnd = self.srp.rand_hex();
+            let s_pub = self.srp.server_public_key(&rnd, player.verifier.as_deref().unwrap_or(""));
+            tracing::info!("AuthServer: [auth_return] {salt},{s_pub}");
+            ctx.send(send::auth_return(&salt, &s_pub));
+            conn.salt = Some(salt);
+            conn.rnd = Some(rnd);
+            conn.c_pub = Some(client_pub_key);
+            conn.s_pub = Some(s_pub);
+        }
+        // Ruby keeps @player even when the attempt is refused.
+        conn.player = Some(player);
+        Ok(())
+    }
+
+    /// `cert(m)`: confirm the client, log the player in and push out an older session.
+    async fn cert(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, m: &str) -> anyhow::Result<()> {
+        let strong = conn.strong_key.clone().unwrap_or_default();
+        let c_pub = conn.c_pub.clone().unwrap_or_default();
+        let Some(player) = conn.player.as_mut() else { return Ok(()) };
+        tracing::info!("AuthServer: [auth_cert] {}", player.name.as_deref().unwrap_or(""));
+        ctx.send(send::auth_cert(self.srp.cert(&c_pub, m, &strong), player.id as u32));
+        player.login(&self.pool, &ctx.ip, &strong).await?;
+        let id = player.id;
+        let previous = {
+            let shared = self.shared.lock().unwrap();
+            shared.online.get(&id).map(|r| (r.conn_id, r.tx.clone()))
+        };
+        if let Some((conn_id, tx)) = previous {
+            tracing::info!("<UID:{id}>AuthServer: [login push out] pushed out");
+            if conn_id == ctx.id {
+                self.push_out(conn, ctx).await?;
+            } else {
+                let _ = tx.send(Control::PushOut);
+            }
+        }
+        if conn.player.is_some() {
+            self.regist_connection(ctx, id);
+        }
+        Ok(())
+    }
+
+    /// Body of `pushout` as it runs on the pushed-out connection.
+    async fn push_out(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
+        ctx.send(send::sc_error_no(ERROR_DOUBLE_LOGIN));
+        if let Some(p) = conn.player.as_mut() {
+            p.logout(&self.pool, true).await?;
+        }
+        ctx.send(send::sc_keep_alive());
+        conn.player = None;
+        Ok(())
+    }
+}
+
+impl Service for AuthServer {
+    type Conn = AuthConn;
+    type Control = Control;
+
+    fn name(&self) -> &'static str {
+        "AuthServer"
+    }
+
+    fn command_count(&self) -> usize {
+        Request::COUNT
+    }
+
+    fn new_conn(&self) -> AuthConn {
+        AuthConn::default()
+    }
+
+    async fn handle(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
+        let req = Request::decode(cmd.cmd, &cmd.body)?;
+        match req {
+            Request::Register { name, email, salt, verifire, server_type } => {
+                let (name, email, salt, verifier) = (text(&name), text(&email), text(&salt), text(&verifire));
+                tracing::info!("AuthServer: [register] {name} ,{salt}, {verifier}, {server_type}");
+                let r = Player::regist(&self.pool, &name, &email, &salt, &verifier, server_type as i64).await?;
+                ctx.send(send::regist_result(r));
+            }
+            Request::AuthStart { name, client_pub_key } => {
+                let (name, c_pub) = (text(&name), text(&client_pub_key));
+                if self.user_limit > 0 && self.online_count() >= self.user_limit {
+                    tracing::error!("AuthServer: [auth_fail] user limit over");
+                    ctx.send(send::auth_user_limit());
+                    return Ok(());
+                }
+                tracing::info!("AuthServer: [auth_start] {name} ,{c_pub} ,{}", self.online_count());
+                match Player::find_by_name(&self.pool, &name).await? {
+                    Some(p) => self.begin_auth(conn, ctx, p, c_pub, false).await?,
+                    None => {
+                        tracing::error!("AuthServer: [auth_fail] no registration  {name}");
+                        conn.player = None;
+                        ctx.send(send::auth_fail());
+                    }
+                }
+            }
+            Request::AuthGetMatcher { matcher } => {
+                let matcher = text(&matcher);
+                let (Some(player), Some(c_pub), Some(s_pub), Some(rnd), Some(salt)) =
+                    (conn.player.as_ref(), conn.c_pub.clone(), conn.s_pub.clone(), conn.rnd.clone(), conn.salt.clone())
+                else {
+                    anyhow::bail!("auth_get_matcher before auth_start");
+                };
+                let verifier = player.verifier.clone().unwrap_or_default();
+                let name = player.name.clone().unwrap_or_default();
+                let sess = self.srp.session_key(&c_pub, &s_pub, &verifier, &rnd);
+                let strong = self.srp.strong_key(&sess);
+                let m = self.srp.matcher(&c_pub, &s_pub, name.as_bytes(), &salt, &strong);
+                conn.strong_key = Some(strong);
+                if matcher == m {
+                    if player.is_auth() {
+                        self.cert(conn, ctx, &m).await?;
+                    } else {
+                        tracing::info!("AuthServer: [auth_fail] no Auth {name}");
+                        ctx.send(send::auth_fail());
+                    }
+                } else {
+                    tracing::info!("AuthServer: [auth_fail] wrong pass {name}");
+                    if let Some(p) = conn.player.as_mut() {
+                        p.pass_failed(&self.pool).await?;
+                    }
+                    ctx.send(send::sc_request_reregist());
+                }
+            }
+            Request::Logout => self.logout(conn, ctx).await,
+            Request::CsOpenSocialAuth { user_id, client_pub_key } => {
+                let (name, c_pub) = (text(&user_id), text(&client_pub_key));
+                tracing::info!("AuthServer: [cs_os_auth_start] {name} ,{c_pub}");
+                match Player::find_by_name(&self.pool, &name).await? {
+                    Some(p) => self.begin_auth(conn, ctx, p, c_pub, true).await?,
+                    None => {
+                        tracing::info!("AuthServer: [sc_open_social_not_regist] {name} ,{c_pub}");
+                        conn.player = None;
+                        ctx.send(send::sc_open_social_not_regist());
+                    }
+                }
+            }
+            Request::CsOpenSocialRegister { use_id, salt, verifire, server_type } => {
+                let (name, salt, verifier) = (text(&use_id), text(&salt), text(&verifire));
+                tracing::info!("AuthServer: [cs_os_register] {name} ,{salt}, {verifier}, {server_type}");
+                let r = Player::regist(&self.pool, &name, "openplatform@dena.jp", &salt, &verifier, server_type as i64)
+                    .await?;
+                ctx.send(send::regist_result(r));
+            }
+            Request::CsKeepAlive => {
+                ctx.send(send::sc_keep_alive());
+                tracing::info!("AuthServer : KeepAlive!");
+            }
+            Request::CsReregister { use_id, salt, verifire, server_type } => {
+                let (name, salt, verifier) = (text(&use_id), text(&salt), text(&verifire));
+                tracing::info!("AuthServer: [cs_os_reregister] {name} ,{salt}, {verifier} ({server_type})");
+                Player::reregist(&self.pool, &name, "openplatform@dena.jp", &salt, &verifier).await?;
+            }
+            Request::CsUpdateInvitedUser { users } => {
+                // InviteLog.invite checks Player[:name => self.name] first, which
+                // always exists, so the original never records anything here.
+                if let Some(p) = &conn.player {
+                    tracing::info!("<UID:{}>AUTHServer: [cs_update_invited_users] {}", p.id, text(&users));
+                }
+            }
+            Request::CsUpdateTutoPlay { r#type } => {
+                if let Some(p) = conn.player.as_mut() {
+                    tracing::info!("<UID:{}>AUTHServer: [cs_update_tute_play] {}", p.id, r#type);
+                    p.update_played_tutorial(&self.pool, r#type as i64).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn control(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
+        match msg {
+            Control::PushOut => self.push_out(conn, ctx).await,
+            Control::KeepAlive => {
+                ctx.send(send::sc_keep_alive());
+                if let Some(p) = &conn.player {
+                    tracing::info!("<UID:{}>AuthServer: [keep alive go]", p.id);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// `ULServer#logout`. AuthServer has no `do_logout`, so the player row is
+    /// left as is; only the registration is dropped.
+    async fn logout(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>) {
+        if let Some(p) = conn.player.take() {
+            self.delete_connection(ctx, Some(p.id));
+            tracing::info!("<UID:{}>AuthServer: [LogOut] {}", p.id, ctx.ip);
+        }
+        ctx.close();
+    }
+
+    async fn unbind(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>) {
+        if let Some(mut p) = conn.player.take() {
+            let r: anyhow::Result<()> = async {
+                p.auth_off(&self.pool).await?;
+                p.logout(&self.pool, false).await?;
+                Ok(())
+            }
+            .await;
+            if let Err(e) = r {
+                tracing::error!("AuthServer: unbind {e:#}");
+            }
+            // delete_connection removes whoever is registered under this id,
+            // as in Ruby.
+            self.delete_connection(ctx, Some(p.id));
+            tracing::info!("AuthServer: [online num] {}", self.online_count());
+        } else {
+            self.delete_connection(ctx, None);
+        }
+        tracing::info!("AuthServer: Connection unbind >> {}", ctx.ip);
+    }
+}

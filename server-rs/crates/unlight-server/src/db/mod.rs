@@ -1,0 +1,22 @@
+//! Access to the original SQLite database (`app/server/data/game_dev2.db`).
+
+pub mod player;
+
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::SqlitePool;
+use std::str::FromStr;
+
+pub async fn connect(path: &str) -> anyhow::Result<SqlitePool> {
+    let opts = SqliteConnectOptions::from_str(&format!("sqlite://{path}"))?
+        .create_if_missing(false)
+        .busy_timeout(std::time::Duration::from_secs(10));
+    Ok(SqlitePoolOptions::new().max_connections(4).connect_with(opts).await?)
+}
+
+/// Create the original schema (as dumped from a database the Ruby models
+/// built) in an empty database. Used by tests and fresh installs.
+pub async fn create_schema(pool: &SqlitePool) -> anyhow::Result<()> {
+    let sql = include_str!("../../../../fixtures/schema.sql");
+    sqlx::raw_sql(sql).execute(pool).await?;
+    Ok(())
+}

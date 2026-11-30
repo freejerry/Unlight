@@ -1,0 +1,68 @@
+use std::sync::Arc;
+
+use clap::{Parser, ValueEnum};
+use tokio::net::TcpListener;
+use unlight_server::constants::ports;
+use unlight_server::db;
+use unlight_server::net::serve;
+use unlight_server::services::auth::AuthServer;
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum ServiceKind {
+    Auth,
+}
+
+/// Rust rewrite of the original Unlight servers.
+#[derive(Parser, Debug)]
+#[command(version)]
+struct Args {
+    /// Service to run.
+    #[arg(long, value_enum)]
+    service: ServiceKind,
+    /// Original SQLite database (app/server/data/game_dev2.db).
+    #[arg(long)]
+    db: String,
+    /// TCP port; defaults to the original port for the service (`-p` in Ruby).
+    #[arg(short = 'p', long)]
+    port: Option<u16>,
+    /// Address to bind (Ruby listened on 0.0.0.0).
+    #[arg(long, default_value = "0.0.0.0")]
+    bind: String,
+    /// Create the original schema when the database file does not exist yet.
+    #[arg(long)]
+    init_schema: bool,
+    /// Auth: maximum online players (`SERVER_USER_LIMIT`), 0 for no limit.
+    #[arg(long, default_value_t = unlight_server::constants::SERVER_USER_LIMIT)]
+    user_limit: usize,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .init();
+    let args = Args::parse();
+    if args.init_schema && !std::path::Path::new(&args.db).exists() {
+        std::fs::File::create(&args.db)?;
+        db::create_schema(&db::connect(&args.db).await?).await?;
+    }
+    let pool = db::connect(&args.db).await?;
+    match args.service {
+        ServiceKind::Auth => {
+            let port = args.port.unwrap_or(ports::AUTH);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service: Arc<AuthServer> = AuthServer::with_user_limit(pool.clone(), args.user_limit).await?;
+            service.spawn_timers();
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => {
+                    // AuthServer.exit_server
+                    unlight_server::db::player::Player::auth_off_all(&pool).await?;
+                    unlight_server::db::player::Player::logout_all(&pool).await?;
+                    tracing::info!("AuthServer: ShutDown!");
+                }
+            }
+        }
+    }
+    Ok(())
+}

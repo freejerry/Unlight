@@ -1,0 +1,12 @@
+//! Rust rewrite of the original Unlight servers (`app/server`).
+//!
+//! Every service listens on the original TCP port and speaks the original
+//! wire protocol, so the Flash client, the Ruffle build and the native web
+//! client keep working unchanged. Persistence uses the original SQLite schema.
+
+pub mod client;
+pub mod constants;
+pub mod db;
+pub mod net;
+pub mod services;
+pub mod time;

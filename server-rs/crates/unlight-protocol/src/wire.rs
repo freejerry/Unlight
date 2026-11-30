@@ -137,7 +137,7 @@ impl<'a> Reader<'a> {
     pub fn boolean(&mut self, size: u32, name: &'static str) -> Result<bool, DecodeError> {
         let b = self.field(size, FieldType::Boolean, name)?;
         // Ruby: `unpack('C')[0]==0 ? false : true` (nil counts as true).
-        Ok(b.first().map_or(true, |&v| v != 0))
+        Ok(b.first().is_none_or(|&v| v != 0))
     }
 }
 

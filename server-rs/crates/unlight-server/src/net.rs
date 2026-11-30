@@ -1,0 +1,192 @@
+//! Connection handling shared by every service (`protocol/ulserver.rb`).
+//!
+//! Each TCP connection runs in one task that owns the service's connection
+//! state, so handlers run one at a time per connection like EventMachine's
+//! callbacks. Other connections reach it through a control channel (used for
+//! push-out on double login and the periodic keep-alive).
+
+use std::future::Future;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc;
+use unlight_protocol::{encode_server_frame, ClientFrameDecoder, Crypt, Inbound};
+
+use crate::constants::COMMAND_ERROR_MAX;
+
+static NEXT_CONN_ID: AtomicU64 = AtomicU64::new(1);
+
+/// Per-connection I/O context handed to service handlers.
+pub struct ConnCtx<C> {
+    pub id: u64,
+    pub ip: String,
+    crypt: Crypt,
+    out: mpsc::UnboundedSender<Vec<u8>>,
+    pending: Vec<Vec<u8>>,
+    control_tx: mpsc::UnboundedSender<C>,
+    closing: bool,
+}
+
+impl<C> ConnCtx<C> {
+    /// Frame and queue a server payload (`ULServer#send_data`).
+    ///
+    /// Like EventMachine, frames are written once the current handler
+    /// returns, so database changes made by the handler are visible before
+    /// the client sees the reply.
+    pub fn send(&mut self, payload: Vec<u8>) {
+        self.pending.push(encode_server_frame(&payload, &self.crypt));
+    }
+
+    fn flush(&mut self) {
+        for f in self.pending.drain(..) {
+            let _ = self.out.send(f);
+        }
+    }
+
+    /// `set_session_key`: encryption applies to the following frames in both directions.
+    pub fn set_session_key(&mut self, key: &str) {
+        self.crypt = Crypt::from_hex(key);
+    }
+
+    pub fn clear_session_key(&mut self) {
+        self.crypt = Crypt::none();
+    }
+
+    /// `close_connection`: stop reading; queued frames are still flushed.
+    pub fn close(&mut self) {
+        self.closing = true;
+    }
+
+    pub fn is_closing(&self) -> bool {
+        self.closing
+    }
+
+    /// Sender other connections use to reach this one.
+    pub fn control_sender(&self) -> mpsc::UnboundedSender<C> {
+        self.control_tx.clone()
+    }
+}
+
+/// One original server (`AuthServer`, `LobbyServer`, ...).
+pub trait Service: Send + Sync + 'static {
+    type Conn: Send + 'static;
+    type Control: Send + 'static;
+
+    /// Class name used in logs (`@@class_name`).
+    fn name(&self) -> &'static str;
+
+    /// Size of the Ruby `@func_list` (number of receive commands).
+    fn command_count(&self) -> usize;
+
+    fn new_conn(&self) -> Self::Conn;
+
+    /// Dispatch one decoded command.
+    fn handle(
+        &self,
+        conn: &mut Self::Conn,
+        ctx: &mut ConnCtx<Self::Control>,
+        cmd: Inbound,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// A message from another connection or a timer.
+    fn control(
+        &self,
+        conn: &mut Self::Conn,
+        ctx: &mut ConnCtx<Self::Control>,
+        msg: Self::Control,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// `ULServer#logout`, used when a client sends too many invalid commands.
+    fn logout(&self, conn: &mut Self::Conn, ctx: &mut ConnCtx<Self::Control>) -> impl Future<Output = ()> + Send;
+
+    /// `unbind`: the socket closed.
+    fn unbind(&self, conn: &mut Self::Conn, ctx: &mut ConnCtx<Self::Control>) -> impl Future<Output = ()> + Send;
+}
+
+pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow::Result<()> {
+    tracing::info!("{}: Start. {}", service.name(), listener.local_addr()?);
+    loop {
+        let (stream, addr) = listener.accept().await?;
+        let service = service.clone();
+        tokio::spawn(async move {
+            if let Err(e) = run_conn(service.clone(), stream, addr).await {
+                tracing::warn!("{}: connection error {e}", service.name());
+            }
+        });
+    }
+}
+
+async fn run_conn<S: Service>(service: Arc<S>, stream: TcpStream, addr: SocketAddr) -> anyhow::Result<()> {
+    let _ = stream.set_nodelay(true);
+    let ip = addr.ip().to_string();
+    tracing::info!("{}: [Connected IP:] {ip}", service.name());
+    let (mut rd, mut wr) = stream.into_split();
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    let writer = tokio::spawn(async move {
+        while let Some(frame) = out_rx.recv().await {
+            if wr.write_all(&frame).await.is_err() {
+                break;
+            }
+        }
+        let _ = wr.shutdown().await;
+    });
+
+    let (control_tx, mut control_rx) = mpsc::unbounded_channel();
+    let mut ctx = ConnCtx {
+        id: NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed),
+        ip,
+        crypt: Crypt::none(),
+        out: out_tx,
+        pending: Vec::new(),
+        control_tx,
+        closing: false,
+    };
+    let mut conn = service.new_conn();
+    let mut decoder = ClientFrameDecoder::new();
+    let mut buf = vec![0u8; 16 * 1024];
+    let mut errors = 0u32;
+
+    'conn: while !ctx.closing {
+        tokio::select! {
+            n = rd.read(&mut buf) => {
+                let n = match n { Ok(0) | Err(_) => break, Ok(n) => n };
+                decoder.push(&buf[..n]);
+                // Commands are decrypted one by one so a session key set by a
+                // handler applies to the next command in the same chunk.
+                while let Some(cmd) = decoder.next(&ctx.crypt) {
+                    let count = service.command_count();
+                    if cmd.cmd as usize > count {
+                        tracing::error!("{}: [invalid comanndNo.] >> {}", service.name(), cmd.cmd);
+                        if errors > COMMAND_ERROR_MAX {
+                            tracing::error!("{}: [ErrorMAX disconnect!] >> {}", service.name(), cmd.cmd);
+                            service.logout(&mut conn, &mut ctx).await;
+                        } else {
+                            errors += 1;
+                        }
+                    } else if let Err(e) = service.handle(&mut conn, &mut ctx, cmd).await {
+                        tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
+                    }
+                    ctx.flush();
+                    if ctx.closing {
+                        break 'conn;
+                    }
+                }
+            }
+            Some(msg) = control_rx.recv() => {
+                if let Err(e) = service.control(&mut conn, &mut ctx, msg).await {
+                    tracing::error!("{}: [control] fatal error {e:#}", service.name());
+                }
+                ctx.flush();
+            }
+        }
+    }
+
+    service.unbind(&mut conn, &mut ctx).await;
+    ctx.flush();
+    drop(ctx);
+    let _ = writer.await;
+    Ok(())
+}
