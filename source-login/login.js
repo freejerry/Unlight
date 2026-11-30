@@ -7,6 +7,7 @@ import { mountLobbyLibrary } from './lobby-library.js';
 import { initializeMainItemOrder, mountLobbyMainItem } from './lobby-main-item.js';
 import { mountLobbyShop } from './lobby-shop.js';
 import { mountLobbyTutorial } from './lobby-tutorial.js';
+import { mountMatch } from './match.js';
 import { mountOnboarding } from './onboarding.js';
 import { mountOptions } from './options.js';
 import { mountQuestMap } from './quest-map.js';
@@ -97,6 +98,7 @@ const lobbyScenes = {
   deck: { mount: mountLobbyDeck, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '牌組' },
   library: { mount: mountLobbyLibrary, enterMs: 0, leaveMs: lobbyFadeMs * 2, name: '圖書館' },
   shop: { mount: mountLobbyShop, enterMs: 200 / 1.7, leaveMs: lobbyFadeMs, name: '商店' },
+  match: { mount: mountMatch, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '對戰', soundscape: 'match' },
   tutorial: { mount: mountLobbyTutorial, enterMs: 0, fadeOutMs: 1000 / 1.7, leaveMs: 1500 / 1.7,
     name: '遊戲教學', soundscape: 'tutorial' },
 };
@@ -357,6 +359,7 @@ function showLobby(session, returnFocus) {
     onDeck: () => openLobbyScene(session, 'deck'),
     onLibrary: () => openLobbyScene(session, 'library'),
     onTutorial: () => openLobbyScene(session, 'tutorial'),
+    onMatch: () => openLobbyScene(session, 'match'),
     onQuest: () => openQuest(session),
     onSelectableClaimed: confirmLobbyReward,
     onFriendSearchInvalid: showFriendSearchError,
@@ -477,9 +480,9 @@ async function openLobbyScene(session, name) {
   stage.dataset.lobbyTransition = 'out';
   if (name === 'tutorial') session.refreshLobbyAvatar();
   playLobbyClick();
-  if (name === 'deck') session.refreshLobbyAvatar();
+  if (name === 'deck' || name === 'match') session.refreshLobbyAvatar();
   else if (name !== 'tutorial') session.checkLobbyItemEntry({ signal });
-  // LobbyView stops the lobby audio before mounting LotView or TutorialView.
+  // LobbyView stops the lobby audio before mounting a scene with its own BGM.
   if (config.soundscape) changeSoundscape('silent');
   await animateLobbyScene(route, lobby, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
   if (signal.aborted) return;
@@ -498,6 +501,7 @@ async function openLobbyScene(session, name) {
     route.leaving = true;
     view.inert = true;
     playBackClick();
+    if (name === 'match') changeSoundscape('silent');
     stage.dataset.lobbyTransition = 'out';
     const fadeOutMs = config.fadeOutMs ?? lobbyFadeMs;
     const frames = [{ opacity: 1 }, { opacity: 0, offset: fadeOutMs / config.leaveMs }];

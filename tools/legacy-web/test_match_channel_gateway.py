@@ -26,6 +26,8 @@ class MatchChannelGatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assets = Path(temporary.name)
 
     def gateway(self, offset=0, **options):
+        if options.get("native"):
+            return create_app(None, None, None, 4330, offset, **options)
         return create_app(self.assets / "client.swf", self.assets, self.assets, 4330, offset, **options)
 
     async def test_default_preserves_the_original_player_and_relay_ports(self):
@@ -78,9 +80,26 @@ class MatchChannelGatewayTest(unittest.IsolatedAsyncioTestCase):
                         await socket.send_bytes(b"echo")
                         self.assertEqual(await socket.receive_bytes(timeout=3), b"ohce")
 
+    async def test_native_advertises_only_the_opt_in_local_relay(self):
+        for enabled in (False, True):
+            async with TestClient(TestServer(self.gateway(8920, native=True, match_channel=enabled))) as client:
+                async with client.get("/api/match-channel-config") as response:
+                    self.assertEqual(response.status, 200 if enabled else 404)
+                    if enabled:
+                        self.assertEqual(await response.json(), {"serverOffset": 8920})
+                        self.assertEqual(response.headers["Cache-Control"], "no-store")
+                async with client.get("/match-data.js") as response:
+                    self.assertEqual(response.status, 200)
+                for port in (12010, 12016, 12080):
+                    async with client.get(f"/socket/{port}", headers={"Origin": ORIGIN}) as response:
+                        self.assertEqual(response.status, 400 if enabled else 404)
+                for port in (12011, 12050, 20936):
+                    async with client.get(f"/socket/{port}", headers={"Origin": ORIGIN}) as response:
+                        self.assertEqual(response.status, 404)
+
     def test_flag_rejects_incompatible_modes_and_unusable_aliases(self):
-        for options in ({"native": True}, {"direct_sockets": True}, {"preview_origin": "https://example.invalid"}):
-            with self.assertRaisesRegex(ValueError, "loopback Ruffle Web"):
+        for options in ({"direct_sockets": True}, {"preview_origin": "https://example.invalid"}):
+            with self.assertRaisesRegex(ValueError, "loopback WebSocket gateway"):
                 self.gateway(match_channel=True, **options)
         with self.assertRaisesRegex(ValueError, "collide"):
             self.gateway(16, match_channel=True)

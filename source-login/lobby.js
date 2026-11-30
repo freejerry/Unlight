@@ -25,7 +25,7 @@ const layout = `
         <li data-symbol="btn_c"><button id="lobby-library-open" class="source-lobby-hall-entry" type="button" aria-label="圖書館"></button></li>
       </ul>
       <ul class="play-entries" aria-label="遊戲入口">
-        <li class="duel" data-symbol="btn_f"><span class="sr-only">對戰</span></li>
+        <li class="duel" data-symbol="btn_f"><button id="lobby-match-open" class="source-lobby-hall-entry" type="button" aria-label="對戰"></button></li>
         <li class="quest" data-symbol="btn_b">
           <button id="lobby-quest-load" class="source-lobby-quest-entry" type="button" aria-label="任務"></button>
         </li>
@@ -176,7 +176,7 @@ function mountLobbyFavorite(view, session, signal) {
   session.subscribeAvatarItems?.(paint, { signal });
 }
 
-export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onLibrary, onTutorial, onQuest, onSelectableClaimed,
+export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onLibrary, onTutorial, onMatch, onQuest, onSelectableClaimed,
   onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
@@ -269,7 +269,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   if (canOpenQuest) quest.addEventListener('click', onQuest, { signal });
   const hallEntries = [
     ['main-item', onMainItem], ['shop', onShop], ['darkroom', onDarkroom], ['deck', onDeck], ['library', onLibrary],
-    ['tutorial', onTutorial],
+    ['tutorial', onTutorial], ['match', onMatch],
   ].map(([name, open]) => {
     const trigger = view.querySelector(`#lobby-${name}-open`);
     trigger.disabled = true;

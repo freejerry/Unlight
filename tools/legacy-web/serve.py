@@ -848,8 +848,8 @@ def create_app(
 ):
     relay_ports = set(PORTS)
     if match_channel:
-        if native or direct_sockets or preview_origin:
-            raise ValueError("--match-channel is for loopback Ruffle Web")
+        if direct_sockets or preview_origin:
+            raise ValueError("--match-channel requires a loopback WebSocket gateway")
         relay_ports.update(MATCH_CHANNEL_SOURCE_HOSTS)
         if any(not 0 < port + server_offset <= 65535 for port in relay_ports):
             raise ValueError("ports must be between 1 and 65535")
@@ -982,10 +982,15 @@ def create_app(
         app.router.add_get("/", serve_file(NATIVE_ROOT / "index.html"))
         app.router.add_get("/replay/", serve_file(NATIVE_ROOT / "replay.html"))
         app.router.add_get("/api/replay-baseline", serve_file(REPLAY_BASELINE))
+        if match_channel:
+            async def match_channel_config(_request):
+                return web.json_response({"serverOffset": server_offset}, headers={"Cache-Control": "no-store"})
+
+            app.router.add_get("/api/match-channel-config", match_channel_config)
         for filename in (
             "client.js", "style.css", "transport.js", "session.js",
             "wire.js", "srp.js", "login.js", "panel.js", "panel-webgl.js", "data-bootstrap.js", "quest-data.js", "achievement-data.js",
-            "friend-data.js", "library-data.js",
+            "friend-data.js", "library-data.js", "match-data.js",
             "replay.js", "replay-model.js", "replay.css", "news.js",
         ):
             app.router.add_get(f"/{filename}", serve_file(NATIVE_ROOT / filename))
@@ -1049,6 +1054,7 @@ def create_app(
                 "lobby-shop.js", "lobby-shop.css", "lobby-library.js", "lobby-library.css",
                 "lobby-library-story.js", "lobby-library-story.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
+                "match.js", "match.css",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
                 "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js",
@@ -1124,11 +1130,11 @@ def create_app(
             for directory in (
                 "lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art", "lobby-library-art",
                 "lobby-story-art", "lobby-deck-growth-art", "lobby-deck-combine-art", "lobby-deck-weapon-art", "onboarding-tutorial-art",
-                "lobby-tutorial-art",
+                "lobby-tutorial-art", "match-art",
             ):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
                     if (artifact.suffix in (".png", ".jpg", ".woff", ".json")
-                            or directory in ("onboarding-tutorial-art", "lobby-tutorial-art") and artifact.suffix == ".webp"):
+                            or directory in ("onboarding-tutorial-art", "lobby-tutorial-art", "match-art") and artifact.suffix == ".webp"):
                         media_type = {".woff": "font/woff", ".webp": "image/webp"}.get(artifact.suffix)
                         headers = {"Content-Type": media_type} if media_type else None
                         app.router.add_get(f"/source-login/{directory}/{artifact.name}", serve_file(artifact, headers))
@@ -1472,12 +1478,12 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--direct-sockets", action="store_true", help="Use TCP ports for Ruffle Desktop")
     modes.add_argument("--native", action="store_true", help="Serve loopback native diagnostics")
-    modes.add_argument("--match-channel", action="store_true", help="Proxy the isolated Match channel in loopback Ruffle Web")
+    parser.add_argument("--match-channel", action="store_true", help="Proxy the isolated Match channel over loopback WebSockets")
     args = parser.parse_args()
     if args.preview_origin and args.direct_sockets:
         parser.error("--direct-sockets is for a loopback Ruffle Desktop session")
-    if args.preview_origin and args.match_channel:
-        parser.error("--match-channel is for loopback Ruffle Web")
+    if args.match_channel and (args.preview_origin or args.direct_sockets):
+        parser.error("--match-channel requires a loopback WebSocket gateway")
     if not 0 < args.port <= 65535 or any(not 0 < port + args.server_offset <= 65535 for port in PORTS):
         parser.error("ports must be between 1 and 65535")
     if args.source_login_wasm is not None and not args.native:
@@ -1489,7 +1495,7 @@ def main():
             app = create_app(
                 None, args.assets, None, args.port, args.server_offset,
                 native=True, news=args.news, tcn_device_font=args.tcn_device_font,
-                source_login_wasm=args.source_login_wasm,
+                source_login_wasm=args.source_login_wasm, match_channel=args.match_channel,
             )
         except ValueError as error:
             parser.error(str(error))

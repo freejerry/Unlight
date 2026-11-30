@@ -6,6 +6,9 @@ import {
 } from './friend-data.js';
 import { availableLibraryStory, loadLibraryCatalog, readLibraryStoryReply } from './library-data.js';
 import {
+  MATCH_PEERS, localMatchChannels, readMatchChannelsReply, readMatchChannelOffset, readMatchChatWelcome, readMatchRoomsReply,
+} from './match-data.js';
+import {
   AVATAR_COMMAND, LOBBY_AVATAR_COMMAND, REGISTRATION_COMMAND, VERSION_COMMAND, readDataProfile, readLobbyAvatar, readVersions,
 } from './data-bootstrap.js';
 import {
@@ -65,11 +68,18 @@ const DATA_AVATAR_CREATED_REQUEST = 4;
 const DATA_FRIEND_AVATAR_REQUEST = 5;
 const DATA_LIBRARY_STORY_REQUEST = 6;
 const DATA_FRIEND_PAGE_REQUEST = 8;
+const DATA_MATCH_CHANNEL_LIST_REQUEST = 12;
 const DATA_FRIEND_SEARCH_REQUEST = 15;
 const DATA_FRIEND_AVATAR_REPLY = 9;
 const DATA_LIBRARY_STORY_REPLY = 10;
 const DATA_FRIEND_PAGE_REPLY = 12;
+const DATA_MATCH_CHANNEL_LIST_REPLY = 14;
 const DATA_FRIEND_SEARCH_REPLY = 26;
+const MATCH_CHANNEL_JOINED_REPLY = 3;
+const MATCH_ROOM_LIST_REQUEST = 4;
+const MATCH_ROOM_LIST_REPLY = 5;
+const MATCH_CHAT_WELCOME_REPLY = 5;
+const MATCH_CHAT_RESET_REQUEST = 9;
 const FRIEND_PAGE_CACHE_MS = 5 * 60 * 1000;
 const DATA_ACHIEVEMENT_BASELINE_REPLY = 7;
 const DATA_ACHIEVEMENT_REPLIES = { clear: 22, add: 23, fail: 24, updates: 25 };
@@ -351,6 +361,8 @@ const LOGIN_FIELD = /^[A-Za-z0-9_.-]{1,16}$/;
 const messages = {
   credentials: '登入未通過，請確認帳號和密碼。',
   network: '無法連線至遊戲服務，請稍後再試。',
+  'match-unavailable': '目前無法進入這個頻道。',
+  'match-list-uncertain': '目前無法確認頻道清單，請重新登入後再試。',
   protocol: '遊戲服務回傳的登入資料無法驗證。',
   timeout: '遊戲服務未及時回覆，請再試一次。',
   cancelled: '已取消連線。',
@@ -1085,6 +1097,41 @@ async function confirmChannel(channel, playerId, sessionKey, signal, publishAchi
   } finally {
     initial?.dispose();
   }
+}
+
+async function confirmMatchPeer(peer, channelId, playerId, sessionKey, signal) {
+  if (peer.service !== 'match' && peer.service !== 'chat') {
+    return confirmChannel(peer, playerId, sessionKey, signal);
+  }
+  const isMatch = peer.service === 'match';
+  const { socket } = peer;
+  let unsubscribe;
+  // Ruby can send the channel acknowledgement or welcome in the certificate's TCP chunk.
+  const notice = new Promise((resolve, reject) => {
+    unsubscribe = socket.observe([isMatch ? MATCH_CHANNEL_JOINED_REPLY : MATCH_CHAT_WELCOME_REPLY], (reply) => {
+      try {
+        if (!peer.verified) throw new SessionError('protocol');
+        if (!isMatch) {
+          resolve(readMatchChatWelcome(reply));
+          return;
+        }
+        if (reply.uint() !== channelId) throw new SessionError('protocol');
+        reply.done();
+        resolve();
+      } catch {
+        reject(new SessionError('protocol'));
+      }
+    });
+  });
+  let initial;
+  try {
+    [, initial] = await Promise.all([confirmChannel(peer, playerId, sessionKey, signal), bounded(notice, signal)]);
+  } finally {
+    unsubscribe();
+  }
+  if (!isMatch) return initial;
+  const rooms = await socket.ask(MATCH_ROOM_LIST_REQUEST, [], [MATCH_ROOM_LIST_REPLY], { signal, allowOther: true });
+  return readMatchRoomsReply(rooms, signal);
 }
 
 function avatarRegistrationOptions(registration) {
@@ -4999,6 +5046,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let friendSearchRows = [];
   let friendSearchReceivedAt = -Infinity;
   let dataReadQueue;
+  let matchChannelRows = [];
+  let matchListUncertain = false;
+  let matchEntry;
   let friendRevision = 0;
   let friendWrite;
   const blockedQuestItems = new Set();
@@ -5259,6 +5309,113 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     })();
     dataReadQueue = task;
     return task.finally(() => { if (dataReadQueue === task) dataReadQueue = undefined; });
+  }
+
+  async function readMatchChannels({ signal } = {}) {
+    const lifetime = dataReadLifetime.signal;
+    return queueDataRead(async () => {
+      if (signal?.aborted) throw new SessionError('cancelled');
+      if (!initialData?.avatar || !data.verified) throw new SessionError('match-unavailable');
+      if (profileRequest?.channel === data) throw new SessionError('busy');
+      if (matchListUncertain) throw new SessionError('match-list-uncertain');
+      if (data.heartbeat) (await bounded(data.heartbeat, lifetime)).done();
+      if (signal?.aborted) throw new SessionError('cancelled');
+      lifetime.throwIfAborted();
+      auth.assertOpen();
+      let dispatched = false;
+      let reply;
+      try {
+        reply = await data.socket.ask(DATA_MATCH_CHANNEL_LIST_REQUEST, [], [DATA_MATCH_CHANNEL_LIST_REPLY], {
+          signal: lifetime, allowOther: true, onSend() { dispatched = true; },
+        });
+      } catch (error) {
+        if (!dispatched || lifetime.aborted) throw error;
+        matchListUncertain = true;
+        throw new SessionError('match-list-uncertain');
+      }
+      try {
+        const rows = await readMatchChannelsReply(reply, lifetime);
+        if (signal?.aborted) throw new SessionError('cancelled');
+        const offset = rows.length
+          ? await readMatchChannelOffset(AbortSignal.any([lifetime, signal ?? lifetime, AbortSignal.timeout(TIMEOUT)]))
+          : null;
+        lifetime.throwIfAborted();
+        if (signal?.aborted) throw new SessionError('cancelled');
+        matchChannelRows = localMatchChannels(rows, offset);
+        return matchChannelRows;
+      } catch (error) {
+        lifetime.throwIfAborted();
+        if (signal?.aborted) throw new SessionError('cancelled');
+        throw error instanceof SessionError ? error : new SessionError('protocol');
+      }
+    });
+  }
+
+  function closeMatchChannel(entry, reason, returnToSelector = false) {
+    if (entry.closing) return entry.closing;
+    if (returnToSelector && entry.ready) {
+      // The small Back resets Chat to channel A before closing the peers.
+      try { entry.peers.find(({ service }) => service === 'chat').socket.send(MATCH_CHAT_RESET_REQUEST, [0]); } catch {
+        // A lost chat socket does not prevent leaving the channel.
+      }
+    }
+    entry.controller.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
+    entry.closing = Promise.allSettled(entry.peers.map(({ socket }) => socket.close())).then(() => {
+      if (matchEntry === entry) matchEntry = undefined;
+      entry.resolveClosed(reason);
+    });
+    return entry.closing;
+  }
+
+  async function enterMatchChannel(channelId, { signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (matchEntry) throw new SessionError('busy');
+    const channel = matchChannelRows.find(({ id }) => id === channelId);
+    if (!initialData?.avatar || !channel?.available) throw new SessionError('match-unavailable');
+    auth.assertOpen();
+    const entry = { controller: new AbortController(), peers: [], ready: false };
+    const closed = new Promise((resolve) => { entry.resolveClosed = resolve; });
+    const cancel = () => { void closeMatchChannel(entry, 'closed'); };
+    matchEntry = entry;
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      for (const definition of MATCH_PEERS) {
+        const peer = { ...definition, verified: false };
+        peer.socket = new SessionSocket(peer.port, (error) => entry.controller.abort(error));
+        entry.peers.push(peer);
+        peer.socket.closed.then(() => { void closeMatchChannel(entry, 'network'); });
+      }
+      const confirmations = await Promise.all(entry.peers.map(async (peer) => [peer.service,
+        await confirmMatchPeer(peer, channel.id, playerId, sessionKey, entry.controller.signal),
+      ]));
+      entry.controller.signal.throwIfAborted();
+      for (const { socket } of entry.peers) {
+        socket.assertOpen();
+        socket.finishStartup();
+      }
+      entry.ready = true;
+      const { match: rooms, chat } = Object.fromEntries(confirmations);
+      return Object.freeze({ channel, rooms, chat, closed });
+    } catch (error) {
+      await closeMatchChannel(entry, 'network');
+      throw error instanceof SessionError ? error : new SessionError('protocol');
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+
+  async function leaveMatchChannel({ returnToSelector = false } = {}) {
+    if (matchEntry) await closeMatchChannel(matchEntry, 'closed', returnToSelector);
+  }
+
+  function maintainMatchChannel() {
+    const entry = matchEntry;
+    if (!entry?.ready || entry.closing || entry.heartbeat) return;
+    entry.heartbeat = Promise.all(entry.peers.map(({ socket, pong }) => socket.ask(3, [], [pong], {
+      signal: entry.controller.signal, allowOther: true,
+    }))).then((replies) => {
+      for (const reply of replies) reply.done();
+    }).catch(() => closeMatchChannel(entry, 'network')).finally(() => { entry.heartbeat = undefined; });
   }
 
   function readFriendData(signal, key, work) {
@@ -6234,6 +6391,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       for (const subscription of friendSubscriptions) subscription.unsubscribe();
       for (const subscription of friendChangeSubscriptions) subscription.unsubscribe();
       dataReadLifetime.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
+      const leavingMatch = matchEntry && closeMatchChannel(matchEntry, reason === 'closed' ? 'closed' : 'network');
+      matchChannelRows = [];
       libraryStories.clear();
       libraryCatalog = undefined;
       friendWrite = undefined;
@@ -6279,6 +6438,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           retained.nonCombatObserver?.stop();
           await closeChannel(retained.channel);
         }
+        await leavingMatch;
         await closeSession(auth, channels);
         resolveClosed(reason);
       })();
@@ -7647,6 +7807,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const timer = setInterval(async () => {
     maintainQuestScene();
     maintainAdventure();
+    maintainMatchChannel();
     try {
       const replies = await Promise.all([
         auth.ask(6, [], [7], { allowOther: true }),
@@ -7674,6 +7835,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     dataVerified: true,
     chatVerified: true,
     get initialData() { return initialData; },
+    readMatchChannels,
+    enterMatchChannel,
+    leaveMatchChannel,
     readLibraryCatalog,
     readLibraryStory,
     setLibraryFavoriteCharacter,

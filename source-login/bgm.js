@@ -7,6 +7,7 @@ const sceneTracks = {
   lobby: "/public/sound/bgm/ulbgm02.mp3",
   darkroom: "/public/sound/bgm/bgm012.mp3",
   story: "/public/sound/bgm/bgm013.mp3",
+  match: "/public/sound/bgm/ulbgm03.mp3",
   quest: "/public/sound/bgm/ulbgm03.mp3",
 };
 // DuelBGM.as uses the same castle track for stage IDs 0, 10, and 11.
@@ -264,7 +265,7 @@ function playSceneMusic() {
   warmingMusic = false;
   const departingScene = music?.dataset.bgmScene;
   if (scene === "silent") {
-    if (departingScene === "lobby" || departingScene === "quest" || departingScene === "quest-duel") fadeSceneMusic();
+    if (departingScene === "lobby" || departingScene === "match" || departingScene === "quest" || departingScene === "quest-duel") fadeSceneMusic();
     else {
       musicRequest += 1;
       music?.pause();

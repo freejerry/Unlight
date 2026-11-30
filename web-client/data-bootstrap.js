@@ -36,7 +36,7 @@ function starterIds(list) {
 async function readAvatar(compressed, signal, includeDeckCollection = false) {
   const receivedAt = performance.now();
   // Keep the fixed-size avatar header and selected appearance, deck and quest fields only.
-  const prefix = new Uint8Array(4 + 4 + MAX_NAME_BYTES + 7 * 4);
+  const prefix = new Uint8Array(4 + 4 + MAX_NAME_BYTES + 11 * 4);
   let prefixLength = 0;
   let total = 0;
   let reader;
@@ -123,6 +123,11 @@ async function readAvatar(compressed, signal, includeDeckCollection = false) {
       }
     } catch {
       // A shorter legacy header still provides the existing avatar snapshot.
+    }
+    try {
+      Object.assign(avatar, { point: fields.int(), win: fields.int(), lose: fields.int(), draw: fields.int() });
+    } catch {
+      // Match results are unavailable when the legacy header ends before them.
     }
     avatarItemInventory = quests?.itemInventory() ?? avatarItemInventory;
     let questData = null;

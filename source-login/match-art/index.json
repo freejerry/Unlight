@@ -1,0 +1,1434 @@
+{
+  "assetRevision": "0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e",
+  "stage": [
+    780,
+    680
+  ],
+  "artStage": [
+    760,
+    680
+  ],
+  "layers": {
+    "lobby": {
+      "file": "lobby.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 680
+    },
+    "rooms": {
+      "file": "rooms.png",
+      "x": 16.0,
+      "y": 418.0,
+      "width": 336,
+      "height": 32
+    },
+    "channel": {
+      "file": "channel-list.png",
+      "x": 1.0,
+      "y": 32.0,
+      "width": 366,
+      "height": 420
+    },
+    "deckVolume": [
+      {
+        "file": "deck-vol-1.png",
+        "x": 531.1001865000001,
+        "y": 638.0,
+        "width": 13,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-2.png",
+        "x": 518.1503730000001,
+        "y": 638.0,
+        "width": 26,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-3.png",
+        "x": 506.19669899999997,
+        "y": 638.0,
+        "width": 38,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-4.png",
+        "x": 494.24302500000005,
+        "y": 638.0,
+        "width": 50,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-5.png",
+        "x": 482.289351,
+        "y": 638.0,
+        "width": 62,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-6.png",
+        "x": 470.33567700000003,
+        "y": 638.0,
+        "width": 74,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-7.png",
+        "x": 458.382003,
+        "y": 638.0,
+        "width": 86,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-8.png",
+        "x": 446.428329,
+        "y": 638.0,
+        "width": 98,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-9.png",
+        "x": 434.474655,
+        "y": 638.0,
+        "width": 110,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-10.png",
+        "x": 422.520981,
+        "y": 638.0,
+        "width": 122,
+        "height": 13
+      }
+    ],
+    "deckPosition": [
+      {
+        "file": "deck-vol-posi-1.png",
+        "x": 531.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-2.png",
+        "x": 519.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-3.png",
+        "x": 507.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-4.png",
+        "x": 495.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-5.png",
+        "x": 483.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-6.png",
+        "x": 471.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-7.png",
+        "x": 459.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-8.png",
+        "x": 447.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-9.png",
+        "x": 435.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      },
+      {
+        "file": "deck-vol-posi-10.png",
+        "x": 423.05,
+        "y": 638.0,
+        "width": 12,
+        "height": 13
+      }
+    ],
+    "deckCase": {
+      "url": "/source-login/quest-art/quest-deck-case.png",
+      "x": 382,
+      "y": 543,
+      "width": 164.5,
+      "height": 78,
+      "source": "data/image/edit/deckcase.swf",
+      "sourceSha256": "c83956fccb6585eeaf38aa4a5b8d0fe087b54b043ae9e03bea1dc2c9dc827586",
+      "sha256": "a7131e7529496e2c92b6737bc78959afe5f6f512d9a7659b5ba8990af7aa1ac8"
+    }
+  },
+  "buttons": {
+    "quick": {
+      "hit": [
+        217.0,
+        418.0,
+        134.95,
+        31.95
+      ],
+      "up": {
+        "file": "quick-up.png",
+        "x": 217.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      },
+      "over": {
+        "file": "quick-over.png",
+        "x": 217.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      },
+      "down": {
+        "file": "quick-over.png",
+        "x": 217.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      }
+    },
+    "create": {
+      "hit": [
+        16.0,
+        418.0,
+        134.95,
+        31.95
+      ],
+      "up": {
+        "file": "create-up.png",
+        "x": 16.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      },
+      "over": {
+        "file": "create-over.png",
+        "x": 16.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      },
+      "down": {
+        "file": "create-over.png",
+        "x": 16.0,
+        "y": 418.0,
+        "width": 135,
+        "height": 32
+      }
+    },
+    "channelBack": {
+      "hit": [
+        331.0,
+        32.0,
+        35.95,
+        15.95
+      ],
+      "up": {
+        "file": "channel-back-up.png",
+        "x": 331.0,
+        "y": 32.0,
+        "width": 36,
+        "height": 16
+      },
+      "over": {
+        "file": "channel-back-over.png",
+        "x": 331.0,
+        "y": 32.0,
+        "width": 36,
+        "height": 16
+      },
+      "down": {
+        "file": "channel-back-over.png",
+        "x": 331.0,
+        "y": 32.0,
+        "width": 36,
+        "height": 16
+      }
+    },
+    "pageBack": {
+      "hit": [
+        329.0,
+        398.0,
+        18.95,
+        16.95
+      ],
+      "up": {
+        "file": "page-back-up.png",
+        "x": 329.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      },
+      "over": {
+        "file": "page-back-over.png",
+        "x": 329.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      },
+      "down": {
+        "file": "page-back-over.png",
+        "x": 329.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      }
+    },
+    "pageNext": {
+      "hit": [
+        348.0,
+        398.0,
+        18.95,
+        16.95
+      ],
+      "up": {
+        "file": "page-next-up.png",
+        "x": 348.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      },
+      "over": {
+        "file": "page-next-over.png",
+        "x": 348.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      },
+      "down": {
+        "file": "page-next-over.png",
+        "x": 348.0,
+        "y": 398.0,
+        "width": 19,
+        "height": 17
+      }
+    },
+    "deckBack": {
+      "hit": [
+        334.05,
+        636.0,
+        17.95,
+        15.95
+      ],
+      "up": {
+        "file": "deck-back-up.png",
+        "x": 334.05,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      },
+      "over": {
+        "file": "deck-back-over.png",
+        "x": 334.05,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      },
+      "down": {
+        "file": "deck-back-over.png",
+        "x": 334.05,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      }
+    },
+    "deckNext": {
+      "hit": [
+        352.0,
+        636.0,
+        17.95,
+        15.95
+      ],
+      "up": {
+        "file": "deck-next-up.png",
+        "x": 352.0,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      },
+      "over": {
+        "file": "deck-next-over.png",
+        "x": 352.0,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      },
+      "down": {
+        "file": "deck-next-over.png",
+        "x": 352.0,
+        "y": 636.0,
+        "width": 18,
+        "height": 16
+      }
+    },
+    "chatSend": {
+      "hit": [
+        338.0,
+        612.0,
+        22.95,
+        17.95
+      ],
+      "up": {
+        "file": "chat-send-up.png",
+        "x": 338.0,
+        "y": 612.0,
+        "width": 23,
+        "height": 18
+      },
+      "over": {
+        "file": "chat-send-over.png",
+        "x": 338.0,
+        "y": 612.0,
+        "width": 23,
+        "height": 18
+      },
+      "down": {
+        "file": "chat-send-down.png",
+        "x": 338.0,
+        "y": 612.0,
+        "width": 23,
+        "height": 18
+      }
+    },
+    "channel": {
+      "hit": [
+        0.0,
+        0.0,
+        162.0,
+        50.0
+      ],
+      "up": {
+        "file": "channel-up.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 162,
+        "height": 50
+      },
+      "over": {
+        "file": "channel-over.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 162,
+        "height": 50
+      },
+      "down": {
+        "file": "channel-over.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 162,
+        "height": 50
+      },
+      "disabled": {
+        "file": "channel-disabled.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 50
+      },
+      "capacity": [
+        {
+          "file": "capacity-1.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        },
+        {
+          "file": "capacity-2.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        },
+        {
+          "file": "capacity-3.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        },
+        {
+          "file": "capacity-4.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        },
+        {
+          "file": "capacity-5.png",
+          "x": 134,
+          "y": 44,
+          "width": 22,
+          "height": 2
+        }
+      ]
+    }
+  },
+  "fonts": {
+    "mincho": {
+      "file": "match-mincho.woff",
+      "sha256": "07a554f8a5858f74ff23dcd919f96b0595186a40a60b87fff8a38c304d3141e7"
+    },
+    "device": {
+      "file": "match-device.woff",
+      "sha256": "a7482433e2cca8726293ecaa2b5e3a1abe374a29747495a3f62b83c4c99bf46c"
+    },
+    "bradley": {
+      "url": "/source-login/fonts/bradley-gratis.ttf",
+      "sha256": "fd3f93f469227f2c796f60cf9984baa351f5ed13e1e7d86dedae0241efa83520"
+    }
+  },
+  "files": {
+    "lobby.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "531dcdf7cbbcc5cca54c943406da1d4a195a14206371164d8f15a442325a0249",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        2
+      ]
+    },
+    "rooms.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "8a617ad047368b504eeb88fbc2b809037bec5bc3f466ef679b483749415f3324",
+      "sourceShapes": [
+        4,
+        6
+      ],
+      "sourceBitmaps": [
+        3,
+        5
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        3,
+        4
+      ]
+    },
+    "channel-list.png": {
+      "source": "data/image/match/lobby_channel_ch.swf",
+      "sourceSha256": "fadfa75d9824343c1e897ae654f0063dd6b46454a20a3b84f3145f9899a5985e",
+      "sha256": "4574caa700746af645a009eefa2cdebe5f999c2003bde4c1f07b451174bb1492",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceSprite": 3
+    },
+    "quick-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "4b42a8cadaf701f8ad24f69a10e3f68b4c8d7f5733a6577147091728b788d4c2",
+      "sourceShapes": [
+        8
+      ],
+      "sourceBitmaps": [
+        7
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "quickmatch",
+      "sourceButton": 11,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "quick-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "0b09fcbd93c09e362b06d79d452a439574689ceea65f17040066fe4bdfdee863",
+      "sourceShapes": [
+        10
+      ],
+      "sourceBitmaps": [
+        9
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "quickmatch",
+      "sourceButton": 11,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "create-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "666c2dddf60280bddbf3b92dd4153f43713acc66f3bf4b00ba54aa854818d4bf",
+      "sourceShapes": [
+        13
+      ],
+      "sourceBitmaps": [
+        12
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "createroom",
+      "sourceButton": 16,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "create-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "78b4732af14368805dd6e4ce8baf4355e8aecbe5512fbec2dd3029512958be41",
+      "sourceShapes": [
+        15
+      ],
+      "sourceBitmaps": [
+        14
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "createroom",
+      "sourceButton": 16,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "channel-back-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "01e1367b9f8e71992cd15666f4edcd530b293593ddeb6fdd5e5a7040c916865a",
+      "sourceShapes": [
+        18
+      ],
+      "sourceBitmaps": [
+        17
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_ch_back",
+      "sourceButton": 21,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "channel-back-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "5e1de7aa4d44d207e3e5b90e170550b24f137eb6b271e23c79f92bbd84efad62",
+      "sourceShapes": [
+        20
+      ],
+      "sourceBitmaps": [
+        19
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_ch_back",
+      "sourceButton": 21,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "page-back-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "6ad4931ae94917fbf2da04630e231417c04f38f0d8bf56bfc21deee3c08ef7fd",
+      "sourceShapes": [
+        28
+      ],
+      "sourceBitmaps": [
+        27
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_p_back",
+      "sourceButton": 31,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "page-back-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "1c8fb084dda6749003617d0583653bccbc631c791346de15012e1e008c081ee7",
+      "sourceShapes": [
+        30
+      ],
+      "sourceBitmaps": [
+        29
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_p_back",
+      "sourceButton": 31,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "page-next-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "8983df73a433bf3db2328ceb37d689752f12296e0c21e8337beeb14c075c37c9",
+      "sourceShapes": [
+        23
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_p_next",
+      "sourceButton": 26,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "page-next-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "2ba0ebfcd7a9f7b410e88242f5517ffd08511bc407f257d1fb4f3e963b39fca1",
+      "sourceShapes": [
+        25
+      ],
+      "sourceBitmaps": [
+        24
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_p_next",
+      "sourceButton": 26,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "deck-back-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "c3a88486ed07f4a782a0cab3ccfef8d3ca0f7f30d9cd13d2b519c648bae0744a",
+      "sourceShapes": [
+        33
+      ],
+      "sourceBitmaps": [
+        32
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "back",
+      "sourceButton": 36,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "deck-back-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "570f7f849af94c41dd6328ffc72ca4f0bf7abad3159642432efad7feb43b6842",
+      "sourceShapes": [
+        35
+      ],
+      "sourceBitmaps": [
+        34
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "back",
+      "sourceButton": 36,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "deck-next-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "9374c92b8b17549584b2efdd0e9abb4a5da550730409e973b6939ab3c12c2661",
+      "sourceShapes": [
+        38
+      ],
+      "sourceBitmaps": [
+        37
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "next",
+      "sourceButton": 41,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "deck-next-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "f08d55b6aa64d8a72c8bb24960fc4835c14e614e13925212a578142293503d1d",
+      "sourceShapes": [
+        40
+      ],
+      "sourceBitmaps": [
+        39
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "next",
+      "sourceButton": 41,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "chat-send-up.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "42bdae4d154726f0b068b0dfac5870c440bae704242ee056ac74c0e67057087c",
+      "sourceShapes": [
+        43
+      ],
+      "sourceBitmaps": [
+        42
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "button_chat",
+      "sourceButton": 48,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "chat-send-over.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "bada0f811d24fcbd9239a56f98892aeb667eda489c7d94299e66f3c0911daa20",
+      "sourceShapes": [
+        45
+      ],
+      "sourceBitmaps": [
+        44
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "button_chat",
+      "sourceButton": 48,
+      "sourceStates": [
+        "over"
+      ]
+    },
+    "chat-send-down.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "54461993e399b94daf52ec0e4f0f76377f7aa23f2c1307018b278a564d1ec63f",
+      "sourceShapes": [
+        47
+      ],
+      "sourceBitmaps": [
+        46
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "button_chat",
+      "sourceButton": 48,
+      "sourceStates": [
+        "down"
+      ]
+    },
+    "deck-vol-1.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "35f6ab5fd2fe50349ac6ef3f68a611c07ad5ea7d9a8803719b8afb22ff6f5c47",
+      "sourceShapes": [
+        50
+      ],
+      "sourceBitmaps": [
+        49
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 1,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-2.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "b0f9d7af16f4e5335d3d9e37fbae51b00eeff43016fca439f2e412a13efd554d",
+      "sourceShapes": [
+        50,
+        52
+      ],
+      "sourceBitmaps": [
+        49,
+        51
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 2,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-3.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "2271def14c0cf14b3aeea1fa9a608bb4ec83619ba3106256e7ad1a8aef55f951",
+      "sourceShapes": [
+        50,
+        52,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 3,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-4.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "dbef25d1dc5b86e9494c28afbe8ea29db9e050b5bf73f59859d2dc665f082fb7",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 4,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-5.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "c23a02f9b3f20cd052c9dd198d850b9674f6d5d365b440f348a86144cedf70dd",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 5,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-6.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "594f1c1bf38f2ab1e386d1e2fc083868e65bd30d1814d95a1c25a65f0637dbfe",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 6,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-7.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "1c3d0a480329cf822db88c23be6d85a412987adc7d94a94f9dcd51bd0fe0cbbe",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 7,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-8.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "0cc33d583e5534cc1cc244bd98c1914a19b66fb7ef9fe2c931d1c74168049a95",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 8,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-9.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "eec2a4257b3dd9a893d358e3e25c1685285179bf593c5fdfc469e1b2069cadb3",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 9,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-10.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "1cfeec0d17843732f03af47b30674fd85e61515c43ce5629adab3302cac481ac",
+      "sourceShapes": [
+        50,
+        52,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54
+      ],
+      "sourceBitmaps": [
+        49,
+        51,
+        53
+      ],
+      "sourceSprite": 55,
+      "sourceFrame": 10,
+      "sourceInstance": "deck_vol"
+    },
+    "deck-vol-posi-1.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 1,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-2.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 2,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-3.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 3,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-4.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 4,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-5.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 5,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-6.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 6,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-7.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 7,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-8.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 8,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-9.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 9,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "deck-vol-posi-10.png": {
+      "source": "data/image/match/b_lobby_base_ch.swf",
+      "sourceSha256": "2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52",
+      "sha256": "30694966c17552ac5b25f0c1673226718145b33b31e050ef359d6765343840b3",
+      "sourceShapes": [
+        57
+      ],
+      "sourceBitmaps": [
+        56
+      ],
+      "sourceSprite": 58,
+      "sourceFrame": 10,
+      "sourceInstance": "deck_vol_posi"
+    },
+    "channel-up.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "a1e83a01801dd08e3b92ab858318b37e76ce4b2af0c0ba525d1b851e518257af",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "channel",
+      "sourceButton": 5,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "channel-over.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "eb218724872e2c9f491a15d44124cbcb3a6180418bffd803c6fd501952439c0d",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "channel",
+      "sourceButton": 5,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "channel-disabled.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "1f9ac5a0cf2d4fab7c4f3d153e53994f64832522f8a50dd58c5d49803e09897a",
+      "sourceButton": 5,
+      "sourceFrame": 1,
+      "sourceColorMultiplier": [
+        0.3,
+        0.3,
+        0.3,
+        1
+      ]
+    },
+    "capacity-1.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "6df4c7e15df200f86b564b12bb12a0caf7f35afefc627e1e2153035cadf081ad",
+      "sourceSprite": 9,
+      "sourceFrame": 1,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "capacity-2.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "b00dc47403a52811f56f92746dee121290cc17833adde05549c9b9202ca29f23",
+      "sourceSprite": 9,
+      "sourceFrame": 2,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "capacity-3.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "6a94cb4ccd52fe4a85f5d3c61b08022e4981a0b2bad33be8e4ab3a809ec37fec",
+      "sourceSprite": 9,
+      "sourceFrame": 3,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "capacity-4.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "a146422a105ace40308b7f3befb6436cabd33454679c737babc7599d55c3c3c6",
+      "sourceSprite": 9,
+      "sourceFrame": 4,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "capacity-5.png": {
+      "source": "data/image/match/btn_channel.swf",
+      "sourceSha256": "77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500",
+      "sha256": "dfe0bfc9fb7235261614504983830638ba9822edc5123ac32aac7601fb3f9047",
+      "sourceSprite": 9,
+      "sourceFrame": 5,
+      "sourceInstance": "capacity",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+    },
+    "match-mincho.woff": {
+      "file": "match-mincho.woff",
+      "source": "res/data/wt004.ttf",
+      "repository": "https://github.com/UnlightCloud/shell",
+      "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
+      "sha256": "07a554f8a5858f74ff23dcd919f96b0595186a40a60b87fff8a38c304d3141e7",
+      "license": "GPL-2.0-or-later",
+      "licenseFile": "../card-art/FONT-LICENSE.txt",
+      "locale": "zh-Hant",
+      "codepoints": 136,
+      "missingGlyphs": "",
+      "textSources": [
+        {
+          "source": "app/client/src/view/MatchView.as",
+          "sourceSha256": "501bea9055f4be8f9fcea61c6650b54294564006c5ef31f118d5a8d24b1eb684"
+        },
+        {
+          "source": "app/client/src/view/scene/match/ChannelClip.as",
+          "sourceSha256": "d9a08b4272b1b4e53f5b240df3c46bea8b1f67bb59637e13c2164c2e8c6191e0"
+        },
+        {
+          "source": "app/client/src/view/scene/match/RoomArea.as",
+          "sourceSha256": "53876ef6436876a2ae10e45fb1b0f39ec527f4d2df4e303178e854d09b6c209e"
+        },
+        {
+          "source": "app/client/src/view/scene/match/ChatArea.as",
+          "sourceSha256": "aa3fb2684432430e22086aec267189c211d161c4508ddc18952f33040b43f7c7"
+        },
+        {
+          "source": "tools/legacy-server/match-channel-fixture.rb",
+          "sourceSha256": "887a94da5a263b520c0f000015996a76be4f422f214807bd49d1f59e19393d5d"
+        }
+      ]
+    },
+    "match-device.woff": {
+      "file": "match-device.woff",
+      "source": "res/data/cwming.ttf",
+      "repository": "https://github.com/UnlightCloud/shell",
+      "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
+      "sha256": "a7482433e2cca8726293ecaa2b5e3a1abe374a29747495a3f62b83c4c99bf46c",
+      "license": "GPL-2.0-or-later",
+      "licenseFile": "../card-art/FONT-LICENSE.txt",
+      "locale": "zh-Hant",
+      "codepoints": 340,
+      "missingGlyphs": "〄々〆〇〖〗〘〙〚〛〜〟〠〪〭〫〬〰〱〲〳〴〵〶〷〸〹〺〻〼〽〾〿぀ゔゕゖ゗゘゙゚゛゜ゝゞゟ゠ヷヸヹヺ・ーヽヾヿ",
+      "textSources": [
+        {
+          "source": "app/client/src/view/MatchView.as",
+          "sourceSha256": "501bea9055f4be8f9fcea61c6650b54294564006c5ef31f118d5a8d24b1eb684"
+        },
+        {
+          "source": "app/client/src/view/scene/match/ChannelClip.as",
+          "sourceSha256": "d9a08b4272b1b4e53f5b240df3c46bea8b1f67bb59637e13c2164c2e8c6191e0"
+        },
+        {
+          "source": "app/client/src/view/scene/match/RoomArea.as",
+          "sourceSha256": "53876ef6436876a2ae10e45fb1b0f39ec527f4d2df4e303178e854d09b6c209e"
+        },
+        {
+          "source": "app/client/src/view/scene/match/ChatArea.as",
+          "sourceSha256": "aa3fb2684432430e22086aec267189c211d161c4508ddc18952f33040b43f7c7"
+        },
+        {
+          "source": "tools/legacy-server/match-channel-fixture.rb",
+          "sourceSha256": "887a94da5a263b520c0f000015996a76be4f422f214807bd49d1f59e19393d5d"
+        }
+      ]
+    }
+  },
+  "channel": {
+    "columns": 2,
+    "rows": 7,
+    "x": 15,
+    "y": 55,
+    "stepX": 176,
+    "stepY": 55,
+    "capacityThresholds": [
+      0.4,
+      0.7,
+      0.9,
+      1
+    ]
+  },
+  "labels": {
+    "title": "MatchingLobby",
+    "titleTcn": "對戰大廳"
+  },
+  "room": {
+    "first": [
+      16,
+      56
+    ],
+    "stepY": 42,
+    "pageSize": 8,
+    "pageLabel": [
+      151,
+      398,
+      60,
+      20
+    ]
+  },
+  "chat": {
+    "disabledOverlay": [
+      0,
+      452,
+      367,
+      180
+    ],
+    "disabledOpacity": 0.7,
+    "input": [
+      7,
+      613,
+      329,
+      16
+    ],
+    "log": [
+      7,
+      468,
+      357,
+      141
+    ],
+    "channel": [
+      8,
+      455,
+      48,
+      14
+    ]
+  },
+  "deck": {
+    "origin": [
+      432,
+      543
+    ],
+    "scale": 0.5,
+    "firstCard": [
+      396,
+      553
+    ],
+    "stepX": 44.5,
+    "cardScale": 0.25
+  },
+  "entrance": {
+    "durationMs": 470.5882352941177,
+    "ease": "ease-out-sine"
+  }
+}

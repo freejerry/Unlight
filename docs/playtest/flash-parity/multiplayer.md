@@ -2,18 +2,22 @@
 
 來源與素材盤點以整合工作樹 `cc2ef53` 為起點。自由頻道實跑記錄補上原版在隔離 Ruby 服務中的實際行為。
 
-## 自由頻道的繁中 Flash 實跑
+## 自由頻道的新舊版實跑
 
 隔離啟動器與 Ruffle 閘道均可加上 `--match-channel`。兩邊使用相同的埠偏移。原版 SQLite 測試底庫的頻道表為空，由原版 Ruby 模型建立一筆自由頻道，再啟動 Match、Chat、Watch。Ruffle 依原版 Data 回覆中的四個位址選連線，閘道將指定埠轉至同一台機器的回環位址。 [Ruby 啟動器](../../../tools/legacy-server/run.py) · [頻道資料](../../../tools/legacy-server/match-channel-fixture.rb) · [閘道](../../../tools/legacy-web/serve.py) · [隔離重跑說明](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/channel-entry.md)
 
-繁中 Flash 實跑登入 → 對戰 → 頻道 → 退出 → 重進 → 大廳。「對戰」從 Data `SC14` 讀取端點，兩次選頻道都完成 Match、Game、Chat、Watch 認證。Match 各回覆頻道 ID 1 和 24 個空房位。兩次退出各關閉四條連線，Auth、Data、Lobby 持續使用首次登入的連線。SQLite 核對 AP 5/5、100 Gems、三次免費對戰及 Deck 1。實拍比較已涵蓋頻道列表、入頻道、退出、重入和返回大廳。下一步為新版接入同一路徑，並驗證有真人或有房間的情境。 [原版畫面、封包與前後資料](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-channel-entry/README.md)
+繁中 Flash 實跑登入 → 對戰 → 頻道 → 退出 → 重進 → 大廳。「對戰」從 Data `SC14` 讀取端點，兩次選頻道都完成 Match、Game、Chat、Watch 認證。Match 各回覆頻道 ID 1 和 24 個空房位。兩次退出各關閉四條連線，Auth、Data、Lobby 持續使用首次登入的連線。SQLite 核對 AP 5/5、100 Gems、三次免費對戰及 Deck 1。實拍比較已涵蓋頻道列表、入頻道、退出、重入和返回大廳。 [原版畫面、封包與前後資料](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-channel-entry/README.md)
+
+新版從正式大廳接入同一路徑。原版與新版的 Data `CS12`／`SC14` 和 Match `SC3`／`CS4`／`SC5` 實跑封包一致。第一次回頻道清單送 Chat `CS9(0)` 再釋放四條頻道連線，重進使用四條新連線。第二次的原版 Ruby `SC5` 暫緩時，畫面留在可取消的載入狀態，收到原始回覆才顯示空房清單。返回大廳保留 Auth、Lobby、Data、GlobalChat，並用 SQLite 核對卡牌、戰績、Gems、AP 和免費對戰次數。 [新版截圖、封包與重跑腳本](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-channel-entry/README.md)
+
+新版閘道使用 `--native --match-channel`，同一個原版 Ruby 啟動器使用 `--match-channel`，兩邊設定相同的埠偏移。只有 `SC14` 中四個來源位址都吻合此回環部署時，頻道卡才可連入。預設隔離資料庫空清單仍可從原大廳進出。 [新版對戰舞台](../../../source-login/match.js) · [資料與連線](../../../web-client/match-data.js) · [原版素材清單](../../../source-login/match-art/index.json)
 
 ## 目前整合版
 
 | 項目 | 整合版基準可證明的行為 |
 | --- | --- |
-| 大廳入口 | 對戰 `btn_f`、襲擊 `btn_k` 有圖和螢幕閱讀器名稱，DOM 沒有互動按鈕或連線路由。任務入口另有自己的互動。 |
-| 好友／頻道／房間 | 網頁尚無原版 Match、Chat、Watch 場景，也沒有從 Data 取得頻道表後接上各服務的流程。 |
+| 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
+| 好友／頻道／房間 | 對戰使用原版頻道卡、房間外框、共用虛擬人物與狀態列。已接入 Data、Match、Game、Chat、Watch 並實跑自由頻道的空房清單。建房、快速比賽、發送聊天與切換牌組的控制仍待接入。 |
 | 戰鬥 | 原版 Ruby 的 Game 已在本機開發啟動器清單，既有原生畫面與試玩證據覆蓋任務戰鬥。多人、旁觀與襲擊的協定及狀態順序需要各自驗證。 |
 | AP／免費對戰次數 | 大廳能顯示已登入角色的 AP、免費對戰次數。多人進場扣除、結算及更新後的重新讀取尚未驗證。 |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
@@ -70,7 +74,7 @@
 
 ## 服務支援的缺口與未驗證項目
 
-- 開發 Ruby 啟動器的預設服務是 Auth、Lobby、Data、Game、Quest、GlobalChat。`--match-channel` 為隔離的原版 Flash 驗收增加 Match、Chat、Watch。Raid、RaidData、RaidChat、RaidRank 還需各自接通驗證。 [Ruby 服務清單](../../../tools/legacy-server/run.py#L26) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
+- 開發 Ruby 啟動器的預設服務是 Auth、Lobby、Data、Game、Quest、GlobalChat。`--match-channel` 為隔離的新舊版驗收增加 Match、Chat、Watch。Raid、RaidData、RaidChat、RaidRank 還需各自接通驗證。 [Ruby 服務清單](../../../tools/legacy-server/run.py#L26) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
 - 頻道的 Match、Game、Chat、Watch 主機與埠由 Ruby Channel 資料透過 Data 發送，MatchServer 用監聽位址比對已設的 Channel 資料。隔離頻道的 Watch 欄位及認證連線已實測。個別頻道旁觀模式與全域 Watch 模式仍需驗證呈現和實際觀戰。 [MatchServer](../../../app/server/src/protocol/matchserver.rb#L16) · [Channel schema 與清單](../../../app/server/src/model/channel.rb) · [Watch 常數](../../../app/server/src/constants/constants.rb#L93)
 - 原版 XML 明列 Raid、RaidData、RaidChat、RaidRank 端點，依序 `12050/12100/12090/12070`。這些埠目前不在 WebSocket 閘道的轉發清單。sandbox AS 有 `RAID_EVENT_ON` 及其他編譯旗標，實際內容受所選 build 及活動資料限制。 [XML](../../../app/client/public/config.xml.orig#L42) · [sandbox AS 設定](../../../app/client/src/Unlight-config_sandbox.xml#L118) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
 - 沒有已驗證的兩位真人同步配對、觀眾晚入、Raid 多帳號共享 Boss HP 或對應的原版擷取畫面。Raid 開場封包的回合值被直接傳進 MultiDuel，上述查驗路徑未見硬性回合白名單。既有任務戰鬥錄影、重放及 Rust 規則試驗不足以確認多人斷線、隱藏資訊、實際扣除或結算。未找到獨立玩家投降命令，需以原碼可證實的退出、對手離開與 AI 接續分支驗收。
