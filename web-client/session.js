@@ -151,9 +151,15 @@ const SYNTHESIS_MARS_CREST_ID = 6001;
 const SYNTHESIS_HAUMEA_CREST_ID = 6003;
 const SYNTHESIS_CREST_MINIMUM_LEVEL = 5;
 const SYNTHESIS_CREST_EXPERIENCE = 10;
-const SYNTHESIS_CARAPACE_ID = 7001;
-const SYNTHESIS_CARAPACE_PASS = 1;
-const SYNTHESIS_CARAPACE_EXPERIENCE = 15;
+// Flash CMB_PASSIVE_MATERIAL_SET checks the card during staging. TCN CombineCases installs the actual pass.
+export const LOBBY_PASSIVE_SYNTHESIS_MATERIALS = Object.freeze({
+  7000: Object.freeze({ eligibilityPass: 0, installedPass: 0, experience: 15 }),
+  7001: Object.freeze({ eligibilityPass: 1, installedPass: 1, experience: 15 }),
+  7002: Object.freeze({ eligibilityPass: 2, installedPass: 2, experience: 15 }),
+  7003: Object.freeze({ eligibilityPass: 3, installedPass: 3, experience: 15 }),
+  7004: Object.freeze({ eligibilityPass: 9, installedPass: 10, experience: 15 }),
+  7005: Object.freeze({ eligibilityPass: 13, installedPass: 13, experience: 15 }),
+});
 const SYNTHESIS_RESTRICTION_BONUS = 5;
 const SYNTHESIS_MAX_EXPERIENCE = 0x7fffffff;
 // SC_LEVEL_EXP_TABLE, through the original Lv20 cap in CharaCardSlotInventory#update_exp.
@@ -1419,8 +1425,9 @@ function lobbyWeaponSynthesisRecipe(base, material) {
   if (base.combined === true && base.cardId === TRIUMPH_THORN_WEAPON_ID && material.cardId === SYNTHESIS_RELIEF_ID
       && data?.level === 2 && data.exp === 10 && hasNoAddedSynthesisPassives(data, TRIUMPH_THORN_PASSIVES)
       && Array.isArray(data.add) && data.add.length === 4 && Array.from(data.add).every(Number.isInteger)) return 'dedicated-relief';
-  if (base.combined === true && base.cardId === SYNTHESIS_FORTIFIED_DAGGER_ID && material.cardId === SYNTHESIS_CARAPACE_ID
-      && Number.isInteger(data?.exp) && data.exp <= SYNTHESIS_MAX_EXPERIENCE - SYNTHESIS_CARAPACE_EXPERIENCE
+  const passiveMaterial = Number.isInteger(material.cardId) ? LOBBY_PASSIVE_SYNTHESIS_MATERIALS[material.cardId] : undefined;
+  if (base.combined === true && base.cardId === SYNTHESIS_FORTIFIED_DAGGER_ID && passiveMaterial
+      && Number.isInteger(data?.exp) && data.exp <= SYNTHESIS_MAX_EXPERIENCE - passiveMaterial.experience
       && data.level === weaponLevelForExperience(data.exp) && weaponPassiveSlotsForLevel(data.level) === 1
       && hasNoAddedSynthesisPassives(data, [], 1) && hasCoherentUnrestrictedAddStats(data)) return 'added-passive';
   if (base.combined !== true || !SYNTHESIS_INITIAL_RESULTS.has(base.cardId) || !(data?.level < 20)) return null;
@@ -1454,9 +1461,11 @@ export function canCombineLobbyWeaponPair(base, material, baseDefinition, materi
       && materialDefinition.materialAddParams === 0x01000000;
   }
   if (recipe === 'added-passive') {
-    if (!Array.isArray(baseDefinition.passiveIds) || baseDefinition.passiveIds.length !== 0
+    const { experience } = LOBBY_PASSIVE_SYNTHESIS_MATERIALS[material.cardId];
+    if (baseDefinition.id !== base.cardId || materialDefinition.id !== material.cardId
+        || !Array.isArray(baseDefinition.passiveIds) || baseDefinition.passiveIds.length !== 0
         || materialDefinition.weaponType !== 1 || materialDefinition.restriction !== '' || materialDefinition.materialUseCount !== 1
-        || materialDefinition.materialExp !== SYNTHESIS_CARAPACE_EXPERIENCE || materialDefinition.materialAddParams !== 0
+        || materialDefinition.materialExp !== experience || materialDefinition.materialAddParams !== 0
         || !hasCoherentSynthesisStats(base, baseDefinition)) return false;
     // Ruby's normal_combine_id_check rechecks the master, even for a passive-only recipe.
     const [nearAttack, nearDefense, farAttack, farDefense] = base.combinedData.base;
@@ -1546,13 +1555,13 @@ function matchesDedicatedWeaponLevelUp(before, after) {
     && sameValues(after.passivePasses, before.passivePasses);
 }
 
-function matchesAddedWeaponPassive(before, after, expectedExperience) {
+function matchesAddedWeaponPassive(before, after, expectedExperience, installedPass) {
   const level = weaponLevelForExperience(expectedExperience);
   return after.level === level && after.passiveSlots === weaponPassiveSlotsForLevel(level)
     && sameValues(after.base, before.base) && after.baseMax === before.baseMax
     && sameValues(after.add, before.add) && after.addMax === before.addMax
-    && sameValues(after.passiveIds, [getSynthesisPassiveId(SYNTHESIS_CARAPACE_PASS)])
-    && sameValues(after.passivePasses, [SYNTHESIS_CARAPACE_PASS])
+    && sameValues(after.passiveIds, [getSynthesisPassiveId(installedPass)])
+    && sameValues(after.passivePasses, [installedPass])
     && sameValues(after.counts, [SYNTHESIS_ADDED_PASSIVE_USES, 0])
     && sameValues(after.maxCounts, [SYNTHESIS_ADDED_PASSIVE_USES, 0]);
 }
@@ -6425,7 +6434,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
               || update.combinedData.restriction !== resultDefinition.restriction || update.combinedData.exp !== expectedExp
               || (recipe === 'ordinary' && !matchesOrdinaryWeaponSynthesis(base.combinedData, update.combinedData))
               || (recipe === 'dedicated-relief' && !matchesDedicatedWeaponLevelUp(base.combinedData, update.combinedData))
-              || (recipe === 'added-passive' && !matchesAddedWeaponPassive(base.combinedData, update.combinedData, expectedExp))
+              || (recipe === 'added-passive' && !matchesAddedWeaponPassive(base.combinedData, update.combinedData, expectedExp,
+                LOBBY_PASSIVE_SYNTHESIS_MATERIALS[materials[0].cardId].installedPass))
               || (crestResults && !matchesCrestWeaponSynthesis(base.combinedData, update.combinedData, resultDefinition, expectedExp))) {
             throw new SessionError('protocol');
           }

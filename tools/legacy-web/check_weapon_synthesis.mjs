@@ -8,7 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
 import { createQuestDataReader } from '../../web-client/quest-data.js';
-import { canCombineLobbyWeaponPair, canCombineLobbyWeaponSelection, getSynthesisPassiveId, isLobbyCrestWeapon } from '../../web-client/session.js';
+import { canCombineLobbyWeaponPair, canCombineLobbyWeaponSelection, getSynthesisPassiveId, isLobbyCrestWeapon,
+  LOBBY_PASSIVE_SYNTHESIS_MATERIALS } from '../../web-client/session.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
 
 const sessionSource = new URL('../../web-client/session.js', import.meta.url);
@@ -569,8 +570,9 @@ const occupiedCrestThorn = '0042789c6360b03ec5c0a02ec0c8c0f09f81818189150880b408
 const occupiedCrestPayload = inflateSync(Buffer.from(occupiedCrestThorn.slice(4), 'hex'));
 const carapace = weapon(15309, 7001);
 const spareCarapace = weapon(15310, 7001);
-const carapaceDefinition = { id: 7001, weaponType: 1, cardCost: 0, restriction: '', materialUseCount: 1, materialExp: 15,
-  materialAddParams: 0 };
+const passiveMaterialDefinition = id => ({ id, weaponType: 1, cardCost: 0, restriction: '', materialUseCount: 1, materialExp: 15,
+  materialAddParams: 0 });
+const carapaceDefinition = passiveMaterialDefinition(carapace.cardId);
 const carapaceRows = Object.freeze([crestBase, carapace, spareCarapace]);
 const carapaceCatalog = [...crestCatalog, carapaceDefinition];
 // Captured from the original Lobby and a fresh Data login with the spare copy still in the Binder.
@@ -598,6 +600,59 @@ function readStockSlotRows(body) {
   assert.equal(reply.command, 6);
   reader.push(inflateSync(reply.takeRest(2048)));
   return reader.slotInventory();
+}
+
+// Independent original Lobby captures. Each run starts with the same Lv3/35 weapon and two copies of one material.
+const passiveMaterialUpdates = [
+  [7000, 0, 43, '0042789c6360b03ec5c0a0accbc8c0f09f81818189010244406c1363288fd9b4c60089026223a07a0646108f0100caba0504'],
+  [7001, 1, 44, '0042789c6360b03ec5c0a0accbc8c0f09f81818189010244406c1313288fd9b4c60089026223a07a064643902400cae40506'],
+  [7002, 2, 45, '0042789c6360b03ec5c0a0accbc8c0f09f81818189010244406c1353288fd9b4c60089026223a07a064623902400cb0e0508'],
+  [7003, 3, 46, '0042789c6360b03ec5c0a0accbc8c0f09f81818189010244406c1333288fd9b4c60089026223a07a064663902400cb38050a'],
+  [7004, 10, 121, '0042789c6360b03ec5c0a0accbc8c0f09f818181890102448098d9d0c810ca6536ad3140a280d88811a4da10c4650000da600564'],
+  [7005, 13, 130, '0042789c6360b03ec5c0a0accbc8c0f09f818181890102448098d9d0d800ca6536ad3140a280d88811a4dad018240b00da700567'],
+];
+const passiveMaterialFreshData = new Map([
+  [7000, '0006789c8551bd4ec4300cf6d11e3dae0b3f230221b17ab0f3d77645bc08e28a84400c076c7d0084041312032b032c4c8807'
+    + '6162b8f9d47b0b1cd25e8b1870f2d9fe9cc4c9a700c00a006c2e9e5fea9bbbfaed76fef4be787d9c3f7c004435041b088601'
+    + 'c928948633f86dab8254a3418b0e33cc85ae2b6485caa1ced12834da6f615c0e4f099703c253226922212e907d290a2bb160'
+    + 'fbe0f462524ef1b03c3edbe3105408be75d2f549ba1bfad52e1d112ad5e4a9b1d8ce46c80e17264771f288c29277ec69e633'
+    + '251b36d89fd7522432a818755fcc1f6ddc684bd96a7228fe47db5a41643123ea091d5f4daf4b3c393abf2c85edebca52c52e'
+    + 'cb326d6c4595cd89b5295855cae5465b635d77b61762f8c7c682dd48dca4c5a05d8ac297a79f81265f216edd7bff0d4b864f48'],
+  [7004, '0006789c8551bd4ec4300cf6d11e3dae0b3f230221b17a889d9fb62be24510572404623860eb03202498901858196061423c'
+    + '0813c3cda7de5be090f65ac48093cff6e7244e3e050056006073f1fc52dfdcd56fb7f3a7f7c5ebe3fce10320aa21d840300c'
+    + '4846a1349cc16f5b15a41a0d5a7498612e749d9118d9a1ced1301aedb7102e87a70a9703c253226922212e907c290a2bb160'
+    + 'fbe0f462524ef1b03c3edba3103804df3ae9fa24dd0dfd6a978e143237796a2cb6b311b24385c9519c3ca2b0ca3bf234f319'
+    + 'cb860df2e7b5149532c884ba2fe68f366ab4a564b57228fe47db5aa194c54c5a7442c757d3eb124f8ece2f4b61fbbab2aa22'
+    + '97659936b65295cd1569533057ec72a3adb1ae3bdb0b31fc6363c16e246ed262d02e45e1cbd3cf4093af10b7eebdff064eac4f4d'],
+]);
+
+for (const [id, pass, passiveId, update] of passiveMaterialUpdates) {
+  test(`original #${id} installs pass ${pass} on a Lv3 weapon`, async t => {
+    const base = crestBaseAt(3, 35);
+    const material = weapon(15309, id);
+    const spare = weapon(15310, id);
+    const rows = Object.freeze([base, material, spare]);
+    const catalog = [...crestCatalog, passiveMaterialDefinition(id)];
+    const { session, feed, writes, weaponRequests } = authenticatedLobby(t, rows, 22, crestStock, catalog);
+    const pending = session.combineLobbyWeapon(crestInput(material));
+    await tick();
+    assert.deepEqual(writes, [carapaceCommand]);
+    assert.deepEqual(weaponRequests, [[9005, id]]);
+    feed(update);
+    await tick();
+    assert.equal(session.initialData.slotInventory, rows);
+    feed(carapaceSuccess);
+    const receipt = await pending;
+    const installed = { ...base.combinedData, exp: 50, passivePasses: [pass], counts: [5, 0], maxCounts: [5, 0] };
+    assert.deepEqual(receipt, { weapon: { ...base, combinedData: { ...installed, passiveIds: [passiveId], restriction: '' } },
+      consumedInventoryIds: [material.inventoryId] });
+    assert.deepEqual(session.initialData.slotInventory, [receipt.weapon, spare]);
+    if (passiveMaterialFreshData.has(id)) {
+      assert.deepEqual(readStockSlotRows(passiveMaterialFreshData.get(id)), [{ ...base, combinedData: installed }, spare]);
+    }
+    await assert.rejects(session.combineLobbyWeapon(crestInput(spare)), { kind: 'lobby-weapon-synthesis-unavailable' });
+    assert.deepEqual(writes, [carapaceCommand]);
+  });
 }
 
 test('direct passive installation matches original Lobby confirmation and fresh Data inventory', async t => {
@@ -642,10 +697,29 @@ test('direct passive installation matches original Lobby confirmation and fresh 
 });
 
 test('direct passive installation checks the original open slot, stock and master before CS16', async t => {
-  const recipes = await readFile(new URL('../../app/server/data/csv/tcn/CombineCases.csv', import.meta.url), 'utf8');
-  assert.deepEqual(recipes.split(/\r?\n/).filter(row => row.startsWith('7001,')),
-    ['7001,"{:base=>[9000..11000]}",8,1,40,0,0,100']);
+  const [recipes, weaponMaster, flashConstants] = await Promise.all([
+    '../../app/server/data/csv/tcn/CombineCases.csv', '../../app/server/data/csv/ja/WeaponCards.csv', '../../app/client/lib/Const.as',
+  ].map(path => readFile(new URL(path, import.meta.url), 'utf8')));
+  const [, flashChecks] = flashConstants.match(/CMB_PASSIVE_MATERIAL_SET:Object = \{([^}]+)\}/);
+  const legality = new Map(flashChecks.split(',').map(pair => pair.split(':').map(Number)));
+  const installation = new Map([...recipes.matchAll(/^(700[0-5]),"\{:base=>\[9000\.\.11000\]\}",8,(\d+),40,0,0,100$/gm)]
+    .map(([, id, pass]) => [Number(id), Number(pass)]));
+  const experience = new Map([...weaponMaster.matchAll(/^(700[0-5]),"[^"]*",0,,0,,"[^"]*","[^"]*",1,1,0,(\d+),/gm)]
+    .map(([, id, exp]) => [Number(id), Number(exp)]));
+  assert.equal(legality.size, 6);
+  const expected = Object.fromEntries([...legality].map(([id, eligibilityPass]) => [id, {
+    eligibilityPass, installedPass: installation.get(id), experience: experience.get(id),
+  }]));
+  assert.deepEqual(LOBBY_PASSIVE_SYNTHESIS_MATERIALS, expected);
   const master = crestCatalog.find(row => row.id === 9005);
+  for (const id of legality.keys()) {
+    const material = weapon(15309, id);
+    const definition = passiveMaterialDefinition(id);
+    assert.equal(canCombineLobbyWeaponSelection(crestBaseAt(3, 31), [material], master, [definition]), true,
+      `#${id} when its first slot opens at Lv3`);
+    assert.equal(canCombineLobbyWeaponSelection(occupiedCrestBase, [material], master, [definition]), false);
+    assert.equal(canCombineLobbyWeaponSelection(crestBase, [material], master, [{ ...definition, id: id - 1 }]), false);
+  }
   const eligible = base => canCombineLobbyWeaponSelection(base, [carapace], master, [carapaceDefinition]);
   assert.equal(eligible(crestBaseAt(3, 31)), true);
   assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 15)), true);
@@ -664,6 +738,21 @@ test('direct passive installation checks the original open slot, stock and maste
   const { session, writes } = authenticatedLobby(t, rows, 22, crestStock, carapaceCatalog);
   await assert.rejects(session.combineLobbyWeapon(crestInput(carapace)), { kind: 'lobby-weapon-synthesis-unavailable' });
   await assert.rejects(session.combineLobbyWeapon(crestInput(carapace, spareCarapace)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, []);
+  assert.equal(session.initialData.slotInventory, rows);
+});
+
+test('passive installation sends no CS16 for multiple, mixed, or unauthorized materials', async t => {
+  const claws = weapon(15308, 7000);
+  const flint = weapon(15311, 7004);
+  const other = weapon(15312, 7006);
+  const reliefStock = weapon(15313, 5025);
+  const rows = Object.freeze([crestBase, claws, carapace, flint, other, reliefStock, haumea]);
+  const catalog = [...carapaceCatalog, ...[7000, 7004, 7006].map(passiveMaterialDefinition)];
+  const { session, writes } = authenticatedLobby(t, rows, 22, crestStock, catalog);
+  for (const inputs of [[claws, carapace], [flint, haumea], [flint, reliefStock], [other]]) {
+    await assert.rejects(session.combineLobbyWeapon(crestInput(...inputs)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  }
   assert.deepEqual(writes, []);
   assert.equal(session.initialData.slotInventory, rows);
 });
@@ -755,6 +844,22 @@ function synthesisReplyWithChangedText(payload, field, replacement) {
   }
   throw new Error(`Unknown SC66 text field: ${field}`);
 }
+
+test('a #7004 reply containing Flash’s eligibility pass instead of the installed pass cannot settle', async t => {
+  const material = weapon(15309, 7004);
+  const rows = [crestBaseAt(3, 35), material, weapon(15310, 7004)];
+  const { session, feed, writes } = authenticatedLobby(t, rows, 22, crestStock, [...crestCatalog, passiveMaterialDefinition(7004)]);
+  const pending = assert.rejects(session.combineLobbyWeapon(crestInput(material)), { kind: 'lobby-weapon-synthesis-uncertain' });
+  await tick();
+  const [, , , reply] = passiveMaterialUpdates.find(([id]) => id === 7004);
+  const payload = inflateSync(Buffer.from(reply.slice(4), 'hex'));
+  const withCheckedId = synthesisReplyWithChangedText(payload, 'passiveIds', '120');
+  const withCheckedPass = synthesisReplyWithChangedText(withCheckedId, 'passivePasses', '9');
+  feed('0042' + deflateSync(withCheckedPass).toString('hex'), carapaceSuccess);
+  await pending;
+  assert.equal(session.initialData.slotInventory, rows);
+  assert.deepEqual(writes, [carapaceCommand]);
+});
 
 for (const [field, replacement] of [['passiveIds', '45'], ['passivePasses', '2'], ['counts', '4|0'], ['maxCounts', '6|0']]) {
   test(`direct passive installation leaves inventory intact after mismatched SC66 ${field}`, async t => {

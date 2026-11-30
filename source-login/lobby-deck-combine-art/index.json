@@ -790,12 +790,47 @@
         "width": 82,
         "height": 70
       },
+      "item_b_l000.swf": {
+        "file": "weapon-7000.png",
+        "x": -64,
+        "y": -64,
+        "width": 128,
+        "height": 128
+      },
       "item_b_l001.swf": {
         "file": "weapon-7001.png",
         "x": -64,
         "y": -64,
         "width": 128,
         "height": 128
+      },
+      "item_b_l002.swf": {
+        "file": "weapon-7002.png",
+        "x": -64,
+        "y": -64,
+        "width": 128,
+        "height": 128
+      },
+      "item_b_l003.swf": {
+        "file": "weapon-7003.png",
+        "x": -64,
+        "y": -64,
+        "width": 128,
+        "height": 128
+      },
+      "item_b_l100.swf": {
+        "file": "weapon-7004.png",
+        "x": -35,
+        "y": -32,
+        "width": 70,
+        "height": 64
+      },
+      "item_b_l101.swf": {
+        "file": "weapon-7005.png",
+        "x": -45,
+        "y": -48,
+        "width": 90,
+        "height": 99
       },
       "item_b_y021.swf": {
         "file": "weapon-9003.png",
@@ -1931,6 +1966,19 @@
       "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
       "sha256": "8c6cac7fd428b7fa47108f321f46da4d9ca5f96980aade592eb90e327632d54d"
     },
+    "weapon-7000.png": {
+      "source": "public/image/card_weapon/item_b_l000.swf",
+      "sourceSha256": "985d62dc95832b9ff47b9f3d4ec0520e347bd66f08878664c48edab9b7f9bc87",
+      "sourceFrame": 1,
+      "sourceWeaponId": 7000,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "c0bb76bbc89a65f1fb3e3641f2a65329ccb150d1e5df27ef16ce51c720b9c3f3"
+    },
     "weapon-7001.png": {
       "source": "public/image/card_weapon/item_b_l001.swf",
       "sourceSha256": "f4052f5c715a3da70481b89e4613008e43fdb5ef1a50f1142a2eec4545d01238",
@@ -1943,6 +1991,58 @@
       "renderer": "JPEXS FFDec 26.6.0",
       "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
       "sha256": "c2214bf87238100d583ca693312bbcc29effe3b686ebbee262fa4da0249c9435"
+    },
+    "weapon-7002.png": {
+      "source": "public/image/card_weapon/item_b_l002.swf",
+      "sourceSha256": "c3cad8798c36fd7851a44318b2b4ef420181f2d987a360c178ca4e2abb587f6f",
+      "sourceFrame": 1,
+      "sourceWeaponId": 7002,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "675e8e06fe634851f7b92c137846f88b725761348134beffb2f372dc8b82fd7e"
+    },
+    "weapon-7003.png": {
+      "source": "public/image/card_weapon/item_b_l003.swf",
+      "sourceSha256": "52125d2eed2513febe8777677a7e18abf9a60c6229fc21fdb8a5a7f3b9bcf548",
+      "sourceFrame": 1,
+      "sourceWeaponId": 7003,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "a6ffe388384d3b659a4c8bec490d5449a11c0bde02a4685e5896f59592745c54"
+    },
+    "weapon-7004.png": {
+      "source": "public/image/card_weapon/item_b_l100.swf",
+      "sourceSha256": "88fd5c8fad7ed24c8bcc044189429301fe5749f6457662d37e01814e98630197",
+      "sourceFrame": 1,
+      "sourceWeaponId": 7004,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "e897b9d84d62beec5f6965b479764e4e6b025cd916b233b75f53ba47dd4f40f9"
+    },
+    "weapon-7005.png": {
+      "source": "public/image/card_weapon/item_b_l101.swf",
+      "sourceSha256": "45c58f75b4d62c9bc1fa09ace438d37f3040abf246abb1aa5ee701ec29156d81",
+      "sourceFrame": 1,
+      "sourceWeaponId": 7005,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "1f0ccb15e1f08dc7cba5fa324a0bb0f2a5ed485e147bec8bb47c280847babcfe"
     },
     "weapon-9003.png": {
       "source": "public/image/card_weapon/item_b_y021.swf",
@@ -3220,11 +3320,11 @@
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
       "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
-      "sha256": "038a26d0ec373171733023e522e2c58cdae735aa52b724e78a68cbc2c0a45d47",
+      "sha256": "ece15e20131bfd1705c4fd60c75147de733706c11b224dbfc84c5f8789ea81ad",
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 777,
+      "codepoints": 789,
       "missingGlyphs": "",
       "textSources": [
         {
@@ -3236,7 +3336,12 @@
             5025,
             6001,
             6003,
+            7000,
             7001,
+            7002,
+            7003,
+            7004,
+            7005,
             9003,
             9004,
             9005,

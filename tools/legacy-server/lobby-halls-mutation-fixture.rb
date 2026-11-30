@@ -15,7 +15,8 @@ active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin'
                    'weapon-synthesis-equip' => 1, 'weapon-synthesis-dedicated' => 1,
                    'weapon-synthesis-ordinary' => 1, 'weapon-synthesis-dedicated-levelup' => 1,
                    'weapon-synthesis-dedicated-craft' => 1, 'weapon-synthesis-dedicated-craft-levelup' => 1,
-                   'weapon-synthesis-dedicated-craft-passive' => 1, 'weapon-synthesis-add-passive' => 1 }.fetch(mode)
+                   'weapon-synthesis-dedicated-craft-passive' => 1, 'weapon-synthesis-add-passive' => 1,
+                   'weapon-synthesis-passive-material' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
@@ -27,7 +28,21 @@ weapon_synthesis_dedicated_craft_levelup = mode == 'weapon-synthesis-dedicated-c
 weapon_synthesis_dedicated_craft_passive = mode == 'weapon-synthesis-dedicated-craft-passive'
 weapon_synthesis_dedicated_craft = mode == 'weapon-synthesis-dedicated-craft' ||
   weapon_synthesis_dedicated_craft_levelup || weapon_synthesis_dedicated_craft_passive
-weapon_synthesis_add_passive = mode == 'weapon-synthesis-add-passive'
+weapon_synthesis_passive_material = mode == 'weapon-synthesis-passive-material'
+weapon_synthesis_add_passive = mode == 'weapon-synthesis-add-passive' || weapon_synthesis_passive_material
+passive_material_id = 7001
+avatar_name = '館舍變更驗收'
+if weapon_synthesis_passive_material
+  requested_material = ARGV[3]
+  abort 'Specify one original passive material ID from 7000 to 7005' unless requested_material&.match?(/\A700[0-5]\z/)
+  passive_material_id = requested_material.to_i
+  if ARGV[4]
+    avatar_name = ARGV[4]
+    length = avatar_name.encode(Encoding::UTF_16LE).bytesize / 2 if avatar_name.valid_encoding?
+    abort 'Specify an unused original avatar name of 3 to 12 characters' unless length&.between?(3, 12) &&
+      Avatar.name_check(avatar_name) == Avatar::NAME_INPUT_SUCCESS
+  end
+end
 dedicated_weapon_roster = weapon_synthesis_dedicated || weapon_synthesis_dedicated_craft || weapon_synthesis_add_passive
 weapon_synthesis_ordinary = mode == 'weapon-synthesis-ordinary'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
@@ -39,7 +54,7 @@ starting_gems = coin_trade || equipped ? 2_000 : 1_000
 starting_gems = 6_000 if clothes_potion
 
 DB.transaction do
-  avatar = Avatar.regist('館舍變更驗收', account.id, [2, 12, 26, 38], [21], account.server_type)
+  avatar = Avatar.regist(avatar_name, account.id, [2, 12, 26, 38], [21], account.server_type)
   abort 'Original avatar setup failed' unless avatar&.id
 
   account.update_played_tutorial(14)
@@ -143,7 +158,8 @@ DB.transaction do
     end
   end
   if weapon_synthesis_dedicated_craft || weapon_synthesis_add_passive
-    relief_requirements = [[5026, 100]]
+    relief_requirements = weapon_synthesis_passive_material ? [[5025, 30]] : [[5026, 100]]
+    expected_level = weapon_synthesis_passive_material ? 3 : 5
     relief_requirements.concat([[5025, 30], [5024, 10]]) if weapon_synthesis_dedicated_craft_levelup
     base, mineral = [1, 5000].map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
     reliefs = relief_requirements.map do |id, experience|
@@ -185,12 +201,12 @@ DB.transaction do
       experience += passive_material.card.material_exp
       expected_param2 = 563357697
     end
-    material_ids = weapon_synthesis_add_passive ? [7001, 7001] : [6001, 6003]
+    material_ids = weapon_synthesis_add_passive ? [passive_material_id, passive_material_id] : [6001, 6003]
     material_exp = weapon_synthesis_add_passive ? 15 : 10
     available_materials = material_ids.map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
     prepared = [base.level, base.exp, base.combine_passive_num_max, base.combine_param1_str, base.combine_param2, base.combine_param3]
     abort 'Unexpected original combined weapon fixture' unless base.card.restriction.empty? &&
-      prepared == [5, experience, 1, '72058148088709120', expected_param2, 268435456] &&
+      prepared == [expected_level, experience, 1, '72058148088709120', expected_param2, 268435456] &&
       available_materials.all? { |row| row && !row.combined? && row.card.material_exp == material_exp } &&
       binder.refresh.chara_card_slot_inventories.map(&:id).sort == [base.id, *available_materials.map(&:id)].sort &&
       materials.all? { |row| row.refresh.chara_card_deck_id.zero? && row.before_deck_id == binder.id }

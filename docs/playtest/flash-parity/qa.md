@@ -932,6 +932,18 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
   --screens "$proof_dir/add-passive"
 ```
 
+### 重跑六種追加被動素材
+
+用 `lobby-halls-mutation-fixture.rb` 的 `weapon-synthesis-passive-material 7000` 至 `weapon-synthesis-passive-material 7005` 各準備一個新的隔離帳號。原服配置 Lv3／35 EXP 的強化匕首和兩張指定素材。多帳號用同一隔離資料庫時，可在素材號碼後加一個不同的角色名。從武器頁拖入一張素材，暫緩 `SC15`，再以結果、第二張素材被拒絕、順位保存及重新登入確認 5／5。打火石的卡面仍顯示 Lv10，測例依原版實際規則從 Lv3 運作。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [獨立原版 Ruby](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-materials/stock-ruby/README.md>)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-passive \
+  --passive-material 7004 --passive-start-exp 35 \
+  --port 4397 --database "$server_dir/data/game_dev2.db" \
+  --user flintqa --password-file "$proof_dir/flintqa-password" \
+  --screens "$proof_dir/flint"
+```
+
 ### 重跑合成還卡與卡冊順位
 
 三條路徑各用一個全新的 `weapon-synthesis-add-passive` 隔離帳號。`--case binder-rank-cancel` 核對拖入一張甲羅後直接取消合成。合成 Back 只還卡，整個牌組 Back 才依序保存甲羅與匕首的順位。`--case binder-rank-reopen` 先退出一次空合成，再開合成時保存匕首順位。拖入甲羅後取消並離開牌組，原服只收到甲羅的順位。兩條路徑都實測普通進出牌組時零寫入，並在重新登入後讀回兩張素材及匕首。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py)

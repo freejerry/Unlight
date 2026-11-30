@@ -95,8 +95,11 @@
 .lobby-deck-combine-face-passive-count {
   padding-inline-start: 2px;
   font-size: 8px;
-  line-height: 11px;
+  line-height: 14px;
   text-align: left;
+  text-shadow: none;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
 }
 
 .lobby-deck-combine-face-level,
