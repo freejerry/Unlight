@@ -1,6 +1,6 @@
 import {
   applyDeckSlotMoves, canAppendDeckCharacter, deckCharacterCosts, deckSlotCardCost, deckSwapBlock, SessionError,
-  deckWithAppendedCharacter, deckWithoutCharacters, deckWithSwappedCharacters, isLobbyCrestWeapon,
+  deckWithAppendedCharacter, deckWithoutCharacters, deckWithSwappedCharacters, isLobbyAddedPassiveBase, isLobbyCrestWeapon,
   LOBBY_PASSIVE_SYNTHESIS_MATERIALS, orderFlashDeckSlots,
   planDeckRemovalEquipment, planDeckRosterRemoval, planDeckSlotEdit, planDeckSlotSwap, readDeckEventColors, removedDeckSlotCost,
 } from '/session.js';
@@ -25,14 +25,13 @@ const categories = {
 const slotKinds = new Map([['weapon', 0], ['event', 2]]);
 const slotColorNames = ['NONE', 'WHITE', 'BLACK', 'RED', 'GREEN', 'BLUE', 'YELLOW', 'PURPLE'];
 const combinedWeaponStartId = 50000; // Const.COMBINE_WEAPON_START_ID.
-const supportedCombinedWeaponMasters = new Set([9003, 9004, 9005, 10000]);
 const synthesisMaterialMasters = new Set([5000, 5025, 6001, 6003]);
 const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
 
 function hasCombinedWeaponFace(row) {
   return row?.kind === 0 && row.combined === true && row.combinedData
-    && (supportedCombinedWeaponMasters.has(row.cardId) || isLobbyCrestWeapon(row.cardId));
+    && (isLobbyAddedPassiveBase(row.cardId) || isLobbyCrestWeapon(row.cardId));
 }
 // DeckArea.showInventory places the previous, current, and next cases at these origins.
 const deckCasePositions = [[42, 458, .7], [215, 443, 1], [492, 458, .7]];
@@ -1471,7 +1470,7 @@ export function mountLobbyDeck(host, {
     if (session?.combineLobbyWeapon) {
       const eligible = row => category === 'weapon' && row?.binder > 0 && row.card && (
         (row.combined === false && row.cardId === 1)
-        || (row.combined === true && row.combinedData && supportedCombinedWeaponMasters.has(row.cardId)));
+        || (row.combined === true && row.combinedData && isLobbyAddedPassiveBase(row.cardId)));
       void Promise.all([growthArtwork, loadDeckCombineArt(signal)]).then(([growthArt, combineArt]) => {
         if (signal.aborted) return;
         const entry = createDeckGrowthButton(controls, 'combine-entry', '合成', growthArt.buttons.entry);

@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
 import { createQuestDataReader } from '../../web-client/quest-data.js';
-import { canCombineLobbyWeaponPair, canCombineLobbyWeaponSelection, getSynthesisPassiveId, isLobbyCrestWeapon,
+import { canCombineLobbyWeaponPair, canCombineLobbyWeaponSelection, getSynthesisPassiveId, isLobbyAddedPassiveBase, isLobbyCrestWeapon,
   LOBBY_PASSIVE_SYNTHESIS_MATERIALS } from '../../web-client/session.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
 
@@ -757,6 +757,162 @@ test('passive installation sends no CS16 for multiple, mixed, or unauthorized ma
   assert.equal(session.initialData.slotInventory, rows);
 });
 
+const genericPassiveBaseIds = [9000, 9001, 9002, 9003, 9004, 9005];
+const genericPassiveBaseDefinition = id => ({ id, weaponType: 2, cardCost: 1, restriction: '', passiveIds: [] });
+const triumphPassiveBaseDefinition = crestCatalog.find(row => row.id === 10000);
+const passiveBaseAt = (cardId, level, exp, changes) => ({ ...crestBaseAt(level, exp, changes), cardId });
+
+// Original Lobby synthesis and a fresh original Data read after the independent Binder save.
+const fortifiedShortSetPassiveStock = {
+  command: '0010000b31353330362c3135333131',
+  update: '0042789c6360b03ec5c0a0acc1c8c8f09f81818189010244406c1363288fd9b4c600890262734620c108e2310000ca030505',
+  success: '000f010000232800003bca',
+  freshData: '0006789c8551bd4e03310c76b92b577a0b3f230221b17ab09de49a5b112f82e82121104381ed1e0021c184c4c0ca000b13e2'
+    + '41981898abf62d7094bb5e11034ebecffe9cc4891500580180cdf9f3cbece66ef6763b7d7a9fbf3e4e1f3e00921944eb29fa'
+    + '11d920a6fadff0db5615b9418b0e0b1ca157b92ec88252a0f16805ad095b18172348c2c580f894448ba84b4be4904ae24aaa'
+    + 'd83e38bd1857133cac8ecff6383a892e94ceba3a5977c372b60b0784224d9c5b87ed6c1ad9e1d27a54d247948e027190a310'
+    + '896ed8e070de6892c8a2309ae566fef4c64d6f393b43052a73a8b25612118e94ba46875793eb0a4f8ece2f2b55fba676aee6'
+    + 'c25bf19e6baa9d2736b664a94593c6595774675bc74829fc6343c56ea2346ed16b9792f8e5f96794d957f45bf7817f004b96'
+    + '4f49',
+};
+const directTriumphThornPassiveStock = {
+  command: '0010000b31353330362c3135333039',
+  update: '0042789c6360b03ec5c0a02ec000014c505a0488d94c0c6b0c8d0d802c464320c16c5a63804401b139234887a131480300ce530569',
+  success: '000f010000271000003bca',
+  freshData: '0006789c85513b4ec430109d2559b24a1a3e251f718029666c4f3e2de222880d1202512cd0e50008092a240a5a0a68a81007'
+    + 'a1a2a05e656fc1186f368b2898f19b9f3d633f190056006063f6f4dc5edfb6af37d3c7b7d9cbc3f4fe1d206a21c840310c48'
+    + '46a134fc82dfb2aac82c3a14ccb1c052d335836cd0e4684b74069df5471817ea53c28542784aa443d4c515b22f456127566c'
+    + 'ed9f9c8feb091ed447a77b1c9c09ce8f4efa39497fc372b50f4784c6cce3cc09766b4e64872b57a21a7d4425e40dfbb4f091'
+    + 'd103ebecfbad16891c1a46bb4ce60f379e73cb582ce5a8f6875baadd44581049cf34bd9c5cd5787c7876516bb66d1b918654'
+    + 'a524b6ae32d298bc74569ce47d53e71829867f2455ec466ac61d06dd56143e3bfb0869f219fce69db7df059c4dfc',
+};
+const crestTriumphThornPassiveStock = {
+  command: '0010000b31353330362c3135333131',
+  update: '0042789c6360b03ec5c0a02ec0c8c0f09f81818189150880b40810b39918d6181a1b00598c864082d9b4c600418114f5308274181a0349060013c306d4',
+  success: '000f010000271000003bca',
+  freshData: '0006789c8551bd4ec33010be929654c9c2cf8840ecdc70e7df64ad7811448384400c05b63c00428209898195011626c48330'
+    + '313057e95b709693a68881b3bfef7e6c9ffdc900b006005b8be797e6e6ae79bb9d3fbd2f5e1fe70f1f004903d1068251443a'
+    + '8ea5d137fcb67541aed1a045871e0b493714b242e5501768141a1db6302e4748099703e2531269226e58228752125786829d'
+    + 'c9e9c5b49ae161757cb6cfd1a9e842ebb4ef93f637ac56fb704ca8541be7c662375b21bb5c9a0285e411a5a5401c521f2225'
+    + '1b36399cd7522432a818f5aa983fdab8d596b3d5e4509843974c4e13a127b2bdd2ec6a765de1c9d1f96525d981add950cdce'
+    + '7baf8dad0ba3d89204b620d6a654b656ae30da1aebfa1e9d63a421fc6399602f119a7618744b49fcfbfc33a6e957f4dbf781'
+    + '7f00b07b511f',
+};
+
+for (const [id, baseStats, materialId, materialInventoryId, pass, passiveIds, stock] of [
+  [9000, [1, 1, 0, -1], 7000, 15311, 0, [43], fortifiedShortSetPassiveStock],
+  [10000, [0, 0, 0, 0], 7005, 15309, 13, [41, 130], directTriumphThornPassiveStock],
+]) {
+  test(`original #${id} preserves its master and receives exactly one new passive`, async t => {
+    const base = passiveBaseAt(id, 3, 40, { base: baseStats });
+    const material = weapon(materialInventoryId, materialId);
+    const spare = weapon(materialInventoryId + 1, materialId);
+    const definition = id === 10000 ? triumphPassiveBaseDefinition : genericPassiveBaseDefinition(id);
+    const catalog = [definition, passiveMaterialDefinition(materialId)];
+    const rows = Object.freeze([base, material, spare]);
+    const { session, feed, writes } = authenticatedLobby(t, rows, 22, crestStock, catalog);
+    const pending = session.combineLobbyWeapon(crestInput(material));
+    await tick();
+    assert.deepEqual(writes, [stock.command]);
+    feed(stock.update);
+    await tick();
+    assert.equal(session.initialData.slotInventory, rows);
+    feed(stock.success);
+    const installed = { ...base.combinedData, exp: 55, passivePasses: [pass], counts: [5, 0], maxCounts: [5, 0] };
+    const expected = { ...base, combinedData: { ...installed, passiveIds, restriction: definition.restriction } };
+    assert.deepEqual(await pending, { weapon: expected, consumedInventoryIds: [materialInventoryId] });
+    assert.deepEqual(session.initialData.slotInventory, [expected, spare]);
+    assert.deepEqual(readStockSlotRows(stock.freshData), [{ ...base, cardPosition: 1, combinedData: installed }, spare]);
+  });
+}
+
+test('a Crest-created Triumph Thorn installs the new passive after its innate one and saves its Binder rank', async t => {
+  const material = weapon(15311, 7005);
+  const spare = weapon(15312, 7005);
+  const stock = crestTriumphThornPassiveStock;
+  const { session, feed, writes } = authenticatedLobby(t, crestRows, 22, crestStock, [...crestCatalog, passiveMaterialDefinition(7005)]);
+  const crestPending = session.combineLobbyWeapon(crestInput(mars, haumea));
+  await tick();
+  assert.deepEqual(writes, [crestDualCommand]);
+  feed(crestDualThorn, crestThornSuccess,
+    '001e00003bcf0000000000001b5d', '001e00003bd00000000000001b5d');
+  const { weapon: before } = await crestPending;
+  assert.deepEqual(before.combinedData.passiveIds, [41]);
+  assert.deepEqual(before.combinedData.add, [5, 5, 5, 5]);
+  assert.deepEqual(session.initialData.slotInventory, [before, material, spare]);
+
+  const passivePending = session.combineLobbyWeapon(crestInput(material));
+  await tick();
+  assert.deepEqual(writes, [crestDualCommand, stock.command]);
+  feed(stock.update, stock.success);
+  const { weapon: result, consumedInventoryIds } = await passivePending;
+  assert.deepEqual(consumedInventoryIds, [material.inventoryId]);
+  const installed = { ...before.combinedData, exp: 140, passivePasses: [13], passiveIds: [41, 130], counts: [5, 0], maxCounts: [5, 0] };
+  assert.deepEqual(result, { ...before, combinedData: installed });
+  assert.deepEqual(session.initialData.slotInventory, [result, spare]);
+
+  const saved = session.saveLobbyWeaponBinderPositions([{ inventoryId: result.inventoryId, cardPosition: 1 }]);
+  await tick();
+  assert.deepEqual(writes, [crestDualCommand, stock.command, '00060000003bca000001']);
+  feed('0044');
+  await tick();
+  assert.equal(writes.at(-1), '0003');
+  assert.deepEqual(session.initialData.slotInventory, [result, spare]);
+  feed('0023');
+  const savedWeapon = { ...result, cardPosition: 1 };
+  assert.deepEqual(await saved, { slotRows: [savedWeapon], verified: true });
+  assert.deepEqual(session.initialData.slotInventory, [savedWeapon, spare]);
+  const { passiveIds, restriction, ...packed } = installed;
+  assert.deepEqual(readStockSlotRows(stock.freshData), [{ ...savedWeapon, combinedData: packed }, spare]);
+});
+
+test('passive installation predicts every original generic master and rejects mismatched signed base shapes', async () => {
+  const original = await readFile(new URL('../../app/server/src/model/chara_card_slot_inventory.rb', import.meta.url), 'utf8');
+  const [, originalRule] = original.match(/COMB_NORMAL_TYPE_PARAM_ID_RULE = \{([\s\S]+?)^    \}/m);
+  const rules = new Map([...originalRule.matchAll(/:base_(\w+)\s*=>\s*\{([^}]+)\}/g)].map(([, first, columns]) => [first,
+    new Map([...columns.matchAll(/(?:0|:base_\w+)\s*=>\s*\d+/g)].map(([item]) => {
+      const [second, id] = item.split('=>').map(value => value.trim());
+      return [second.replace(':base_', ''), Number(id)];
+    }))]));
+  const flashOrder = ['sap', 'sdp', 'aap', 'adp'];
+  const seen = new Set();
+  for (let mask = 0; mask < 1 << flashOrder.length; mask++) {
+    const base = flashOrder.map((_, index) => (mask & (1 << index)) ? 1 : -1);
+    const [first = 'sdp', second = '0'] = flashOrder.filter((_, index) => base[index] === 1);
+    const expected = rules.get(first).get(second);
+    seen.add(expected);
+    const baseMax = Math.max(2, base.reduce((sum, value) => sum + value, 0));
+    for (const id of genericPassiveBaseIds) {
+      const weapon = passiveBaseAt(id, 3, 40, { base, baseMax });
+      const definition = genericPassiveBaseDefinition(id);
+      assert.equal(canCombineLobbyWeaponSelection(weapon, [carapace], definition, [carapaceDefinition]), id === expected,
+        `#${id} with base [${base}] should preserve #${expected}`);
+    }
+  }
+  const strongerFarAttack = passiveBaseAt(9004, 3, 40, { base: [1, 1, 2, 0], baseMax: 4 });
+  assert.equal(canCombineLobbyWeaponSelection(strongerFarAttack, [carapace], genericPassiveBaseDefinition(9004), [carapaceDefinition]), true);
+  assert.deepEqual([...seen].sort(), genericPassiveBaseIds);
+  for (const id of [...genericPassiveBaseIds, 10000]) assert.equal(isLobbyAddedPassiveBase(id), true);
+  for (const id of [8999, 9006, 10001, '9000']) assert.equal(isLobbyAddedPassiveBase(id), false);
+});
+
+test('Triumph Thorn passive eligibility requires its innate passive, original restriction and additive cap', () => {
+  const base = passiveBaseAt(10000, 5, 125, { add: [5, 5, 5, 5] });
+  const eligible = (changes, master = triumphPassiveBaseDefinition) => canCombineLobbyWeaponSelection(
+    { ...base, combinedData: { ...base.combinedData, ...changes } }, [carapace], master, [carapaceDefinition]);
+  assert.equal(eligible({}), true);
+  assert.equal(eligible({ passiveIds: [41], restriction: '1', add: [10, 5, 0, 0] }), true);
+  assert.equal(eligible({ add: [11, 5, 0, 0] }), false);
+  assert.equal(eligible({ add: [-1, 5, 0, 0] }), false);
+  assert.equal(eligible({ passiveIds: [] }), false);
+  assert.equal(eligible({ passiveIds: [41, 44] }), false);
+  assert.equal(eligible({ passiveIds: [41], restriction: '' }), false);
+  assert.equal(eligible({}, { ...triumphPassiveBaseDefinition, restriction: '2' }), false);
+  assert.equal(eligible({}, { ...triumphPassiveBaseDefinition, passiveIds: [42] }), false);
+  assert.equal(eligible({ passiveSlots: 2 }), false);
+  assert.equal(eligible({ exp: 152 }), false);
+});
+
 test('Crest eligibility follows all original level boundaries and guards signed EXP before dispatch', async () => {
   const constants = await readFile(new URL('../../app/server/src/constants/common_constants.rb', import.meta.url), 'utf8');
   const [, table] = constants.match(/SC_LEVEL_EXP_TABLE = \[([^\]]+)\]/);
@@ -843,6 +999,31 @@ function synthesisReplyWithChangedText(payload, field, replacement) {
     offset = end;
   }
   throw new Error(`Unknown SC66 text field: ${field}`);
+}
+
+for (const [name, corrupt] of [
+  ['swapped innate and added skills', payload => synthesisReplyWithChangedText(payload, 'passiveIds', '130|41')],
+  ['different restricted character', payload => synthesisReplyWithChangedText(payload, 'restriction', '2')],
+  ['changed additive stats', payload => {
+    payload.writeInt8(1, 16); // First additive stat, after the two IDs, signed base vector and baseMax.
+    return payload;
+  }],
+]) {
+  test(`Triumph Thorn passive installation cannot settle with ${name}`, async t => {
+    const base = passiveBaseAt(10000, 3, 40, { base: [0, 0, 0, 0] });
+    const material = weapon(15309, 7005);
+    const rows = [base, material, weapon(15310, 7005)];
+    const catalog = [triumphPassiveBaseDefinition, passiveMaterialDefinition(7005)];
+    const { session, feed, writes } = authenticatedLobby(t, rows, 22, crestStock, catalog);
+    const pending = assert.rejects(session.combineLobbyWeapon(crestInput(material)), { kind: 'lobby-weapon-synthesis-uncertain' });
+    await tick();
+    const stock = directTriumphThornPassiveStock;
+    const update = corrupt(inflateSync(Buffer.from(stock.update.slice(4), 'hex')));
+    feed('0042' + deflateSync(update).toString('hex'), stock.success);
+    await pending;
+    assert.equal(session.initialData.slotInventory, rows);
+    assert.deepEqual(writes, [stock.command]);
+  });
 }
 
 test('a #7004 reply containing Flash’s eligibility pass instead of the installed pass cannot settle', async t => {

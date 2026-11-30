@@ -161,7 +161,9 @@ async function drawWeaponFace(parent, row, { signal, manifest, scale = 1 } = {})
       for (const [index, passive] of weaponPassiveSlots(row).entries()) {
         if (!passive.id) continue;
         const added = passive.kind === 'added';
-        const passiveIcon = added ? passiveIcons?.added?.[passive.pass] : passiveIcons?.innate;
+        // WeaponCard.setCombineWeaponParam drops live pass 0 (frame 1); setCombineWeaponParamByteData keeps it (frame 2).
+        const liveZeroPass = passive.pass === 0 && Array.isArray(data.passiveIds);
+        const passiveIcon = added && !liveZeroPass ? passiveIcons?.added?.[passive.pass] : passiveIcons?.innate;
         const badge = draw(face, passiveIcon, 4 + index * 48, 152);
         if (!badge) continue;
         Object.assign(badge.dataset, { weaponPassive: String(passive.id), passiveKind: passive.kind });

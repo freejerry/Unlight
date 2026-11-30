@@ -16,7 +16,7 @@ active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin'
                    'weapon-synthesis-ordinary' => 1, 'weapon-synthesis-dedicated-levelup' => 1,
                    'weapon-synthesis-dedicated-craft' => 1, 'weapon-synthesis-dedicated-craft-levelup' => 1,
                    'weapon-synthesis-dedicated-craft-passive' => 1, 'weapon-synthesis-add-passive' => 1,
-                   'weapon-synthesis-passive-material' => 1 }.fetch(mode)
+                   'weapon-synthesis-passive-material' => 1, 'weapon-synthesis-passive-base' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
@@ -29,21 +29,28 @@ weapon_synthesis_dedicated_craft_passive = mode == 'weapon-synthesis-dedicated-c
 weapon_synthesis_dedicated_craft = mode == 'weapon-synthesis-dedicated-craft' ||
   weapon_synthesis_dedicated_craft_levelup || weapon_synthesis_dedicated_craft_passive
 weapon_synthesis_passive_material = mode == 'weapon-synthesis-passive-material'
+weapon_synthesis_passive_base = mode == 'weapon-synthesis-passive-base'
 weapon_synthesis_add_passive = mode == 'weapon-synthesis-add-passive' || weapon_synthesis_passive_material
 passive_material_id = 7001
-avatar_name = '館舍變更驗收'
 if weapon_synthesis_passive_material
   requested_material = ARGV[3]
   abort 'Specify one original passive material ID from 7000 to 7005' unless requested_material&.match?(/\A700[0-5]\z/)
   passive_material_id = requested_material.to_i
-  if ARGV[4]
-    avatar_name = ARGV[4]
-    length = avatar_name.encode(Encoding::UTF_16LE).bytesize / 2 if avatar_name.valid_encoding?
-    abort 'Specify an unused original avatar name of 3 to 12 characters' unless length&.between?(3, 12) &&
-      Avatar.name_check(avatar_name) == Avatar::NAME_INPUT_SUCCESS
-  end
 end
-dedicated_weapon_roster = weapon_synthesis_dedicated || weapon_synthesis_dedicated_craft || weapon_synthesis_add_passive
+if weapon_synthesis_passive_base
+  requested_base = ARGV[3]
+  abort 'Specify original passive base ID 9000 or 10000' unless %w[9000 10000].include?(requested_base)
+  passive_base_id = requested_base.to_i
+end
+avatar_name = '館舍變更驗收'
+if (weapon_synthesis_passive_material || weapon_synthesis_passive_base) && ARGV[4]
+  avatar_name = ARGV[4]
+  length = avatar_name.encode(Encoding::UTF_16LE).bytesize / 2 if avatar_name.valid_encoding?
+  abort 'Specify an unused original avatar name of 3 to 12 characters' unless length&.between?(3, 12) &&
+    Avatar.name_check(avatar_name) == Avatar::NAME_INPUT_SUCCESS
+end
+dedicated_weapon_roster = weapon_synthesis_dedicated || weapon_synthesis_dedicated_craft ||
+  weapon_synthesis_add_passive || weapon_synthesis_passive_base
 weapon_synthesis_ordinary = mode == 'weapon-synthesis-ordinary'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
 slot_edit = mode == 'slot-edit'
@@ -217,6 +224,43 @@ DB.transaction do
     elsif !weapon_synthesis_dedicated_craft_passive && !CharaCardSlotInventory.combine_check(base, available_materials)
       abort 'Unexpected original crest material eligibility'
     end
+  end
+  if weapon_synthesis_passive_base
+    fortified_short_range = passive_base_id == 9000
+    if fortified_short_range
+      base = avatar.get_slot_card(SCT_WEAPON, 1, false)
+      preparation = [[5000, 5, 9005], [5002, 15, 9000], [5024, 10, 9000], [5024, 10, 9000]]
+      material_id, restriction, innate, stats = 7000, '', [], [1, 1, 0, -1]
+    else
+      base = avatar.get_slot_card(SCT_WEAPON, 10000, false)
+      preparation = [[5024, 10, 10000], [5025, 30, 10000]]
+      material_id, restriction, innate, stats = 7005, '1', [41], [0, 0, 0, 0]
+    end
+    abort 'Original passive base grant failed' unless base
+    Kernel.srand(3) if fortified_short_range
+    begin
+      retired = preparation.map do |id, experience, result_id|
+        ingredient = avatar.get_slot_card(SCT_WEAPON, id, false)
+        abort 'Unexpected original passive base ingredient' unless ingredient && ingredient.card.material_exp == experience
+        avatar.binder.refresh
+        abort 'Original passive base preparation failed' unless
+          avatar.combine([base.id.to_s, ingredient.id.to_s]) == [true, result_id, base.id]
+        ingredient.refresh
+      end
+    ensure
+      Kernel.srand if fortified_short_range
+    end
+    materials = Array.new(2) { avatar.get_slot_card(SCT_WEAPON, material_id, false) }
+    base.refresh
+    binder = avatar.binder.refresh
+    abort 'Unexpected original passive base fixture' unless base.combined? && base.card.restriction == restriction &&
+      [base.level, base.exp, base.combine_base_max, base.combine_add_max, base.combine_passive_num_max] == [3, 40, 2, 20, 1] &&
+      [base.combine_base_sap, base.combine_base_sdp, base.combine_base_aap, base.combine_base_adp] == stats &&
+      [base.combine_add_sap, base.combine_add_sdp, base.combine_add_aap, base.combine_add_adp] == [0, 0, 0, 0] &&
+      base.get_all_passive_id == innate && base.combine_passive_pass_set.empty? &&
+      materials.all? { |row| row && !row.combined? && row.card.material_exp == 15 && CharaCardSlotInventory.combine_check(base, [row]) } &&
+      binder.chara_card_slot_inventories.map(&:id).sort == [base.id, *materials.map(&:id)].sort &&
+      retired.all? { |row| row.chara_card_deck_id.zero? && row.before_deck_id == binder.id }
   end
   if clothes_potion
     2.times { abort 'Original Witch potion grant failed' unless avatar.get_item(3) }

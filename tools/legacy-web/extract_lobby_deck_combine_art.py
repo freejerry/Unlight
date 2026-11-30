@@ -43,6 +43,9 @@ WEAPONS = {
     7003: ('item_b_l003.swf', '52125d2eed2513febe8777677a7e18abf9a60c6229fc21fdb8a5a7f3b9bcf548'),
     7004: ('item_b_l100.swf', '88fd5c8fad7ed24c8bcc044189429301fe5749f6457662d37e01814e98630197'),
     7005: ('item_b_l101.swf', '45c58f75b4d62c9bc1fa09ace438d37f3040abf246abb1aa5ee701ec29156d81'),
+    9000: ('item_b_y031.swf', '2f305437d7f8f3ca83408cb982b3617200b018a6eff555d16e1aa09843b3df70'),
+    9001: ('item_b_y041.swf', 'c1cc6f8dc7d5107d2649c475b82c0644e01d8048cbdf075deb68ad06c07eb957'),
+    9002: ('item_b_y051.swf', '243585a35bd6e4bbeff6ac064467c2d37c4a8918e024f1c41ea27b52becef5cb'),
     9003: ('item_b_y021.swf', 'fdc7d22202b600c84398c71c6bcd59d3287698c0eb5a1df0c323fc1408169ccc'),
     9004: ('item_b_y011.swf', 'f828dcbbeb2a5e3e869c2a9e95a5e84a8573f9bdabffda6b018455784fba6cc8'),
     9005: ('item_b_y001.swf', '3aec9a9b67cf5d65e13b19428878444449ddb4da1d788d4a20f66892c12582b9'),
@@ -165,6 +168,31 @@ def icon_export_viewport(source):
     if sum(kind == 1 for kind, _ in records) != 1:
         raise ValueError(f'Expected a single original weapon icon frame in {source.name}')
     return export_swf(source, (-x, width - x, -y, height - y), records, 1)
+
+
+def combined_frame_viewport(source, sprite_id, base_max):
+    records = list(tags(source))
+    index = next(index for index, (kind, data) in enumerate(records)
+                 if kind == 39 and unpack_from('<H', data)[0] == sprite_id)
+    _, sprite = records[index]
+    # CardFrame calls gotoAndStop(baseMax) on the nested movie. Replay its
+    # display-list operations into one frame for the static exporter.
+    body = bytearray(pack('<HH', sprite_id, 1))
+    remaining = base_max
+    for kind, data in nested_tags(sprite):
+        if kind == 1:
+            remaining -= 1
+            if not remaining:
+                break
+        elif kind in (26, 28):
+            body.extend(swf_tag(kind, data))
+        else:
+            raise ValueError(f'Unexpected operation in original weapon cap sprite {sprite_id}')
+    if remaining:
+        raise ValueError(f'Original weapon cap sprite {sprite_id} lacks frame {base_max}')
+    records[index] = (39, bytes(body) + swf_tag(1) + swf_tag(0))
+    width, height = CARD_SIZE
+    return export_swf(source, (0, width, 0, height), records, 1)
 
 
 def render_frames(source, directory, ffdec, selection):
@@ -503,16 +531,19 @@ def extract(assets, output, swfdump, mincho_font, ffdec):
 
     combined = movies['combined']
     combined_nodes = next(timeline(combined.root))[1]
-    combined_max = 2
     max_node = next(node for node in combined_nodes if node.get('name') == 'max')
-    if combined.frame(max_node, 1)[1] != combined.frame(max_node, combined_max)[1]:
-        raise ValueError('The exported original weapon frame must depict the default base v=2')
     # Use the pinned renderer for the authored LINESTYLE2 paths and stroke caps.
     renderer = {'renderer': 'JPEXS FFDec 26.6.0', 'rendererSha256': FFDEC_SHA256}
-    with TemporaryDirectory() as scratch:
-        frame = render_frame(combined.source, Path(scratch), ffdec)
-    combined_frame = publish('combined-frame-max2', combined, frame, 0, 0, sourceFrame=1,
-                             sourceNestedFrames={'max': combined_max}, **renderer)
+    combined_frames = {}
+    max_sprite = combined.original_id(max_node)
+    for base_max in range(2, 6):
+        with TemporaryDirectory() as scratch:
+            directory = Path(scratch)
+            source = directory / combined.source.name
+            source.write_bytes(combined_frame_viewport(combined.source, max_sprite, base_max))
+            frame = render_frame(source, directory, ffdec)
+        combined_frames[base_max] = publish(f'combined-frame-max{base_max}', combined, frame, 0, 0, sourceFrame=1,
+                                            sourceNestedFrames={'max': base_max}, **renderer)
 
     shop_directory = 'lobby-shop-art'
     shop = json.loads((PROJECT / 'source-login' / shop_directory / 'index.json').read_text())
@@ -545,7 +576,7 @@ def extract(assets, output, swfdump, mincho_font, ffdec):
                              sourceCardOrigins=PASSIVE_CARD_ORIGINS)
              for index, skill in enumerate(added_skills)}
     card = {'normalFrame': shared_layer(shop_directory, shop['cardFrames']['0']),
-            'frames': {combined_max: combined_frame}, 'icons': icons, 'passiveIcons': {'innate': innate, 'added': added},
+            'frames': combined_frames, 'icons': icons, 'passiveIcons': {'innate': innate, 'added': added},
             'width': CARD_SIZE[0], 'height': CARD_SIZE[1]}
 
     level_up = movies['levelUp']

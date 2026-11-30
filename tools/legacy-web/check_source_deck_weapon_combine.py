@@ -825,6 +825,11 @@ WEAPON_PASSIVE_RESULT_CAPTIONS = {
     121: "對可可果的精靈造成的傷害變為2倍",
     130: "給予龍魚類2倍的傷害值",
 }
+WEAPON_PASSIVE_BASES = {
+    9000: ([1, 1, 0, -1], "72339623065419776"),
+    9005: ([1, 0, 0, -1], "72058148088709120"),
+    10000: ([0, 0, 0, 0], "0"),
+}
 
 
 def check_add_passive(browser, args):
@@ -834,10 +839,15 @@ def check_add_passive(browser, args):
     assert flags == 0
     material = args.passive_material
     material_name, passive_pass, passive_id, passive_name = WEAPON_PASSIVE_CASES[material]
+    base_master = args.passive_base
+    base_stats, packed_attributes = WEAPON_PASSIVE_BASES[base_master]
+    dedicated = base_master == 10000
+    added_slot = int(dedicated)
     start_exp = args.passive_start_exp
     end_exp = start_exp + 15
-    level = 3 if start_exp == 35 else 5
+    level = 5 if start_exp == 105 else 3
     level_text, experience_text = str(level), str(end_exp)
+    cap_text = str(level + (5 if dedicated else 0))
     material_caption = WEAPON_PASSIVE_MATERIAL_CAPTIONS.get(material, "合成之後暫時附加強化被動技")
     skill_caption = WEAPON_PASSIVE_RESULT_CAPTIONS.get(passive_id, "發動此技能所需要的行動卡值-1")
 
@@ -847,7 +857,7 @@ def check_add_passive(browser, args):
     before = stored()
     base, used, spare = before["slots"]
     base_id, used_id, spare_id = (row[1] for row in (base, used, spare))
-    assert [base[3], used[3], spare[3]] == [9005, material, material]
+    assert [base[3], used[3], spare[3]] == [base_master, material, material]
     assert all((row[0], row[2], row[4:]) == ("Binder", 0, (0, 0)) for row in (base, used, spare)), before
     initial_packed = packed_slots(args.database, avatar_id)
     page, stage, peers, errors, trace, initial = open_synthesis_fixture(
@@ -855,7 +865,7 @@ def check_add_passive(browser, args):
     assert stage_box(stage, stage) == [0, 0, 780, 680]
     source = physical_row(initial, base_id)
     stats = source["combinedData"]
-    assert stats == {"level": level, "exp": start_exp, "base": [1, 0, 0, -1], "baseMax": 2, "add": [0] * 4,
+    assert stats == {"level": level, "exp": start_exp, "base": base_stats, "baseMax": 2, "add": [0] * 4,
                      "addMax": 20, "counts": [0, 0], "maxCounts": [0, 0], "passiveSlots": 1, "passivePasses": []}, stats
     deck, binder, _ = weapon_tab(stage)
     no_placement = {"sent": [], "replies": []}
@@ -865,16 +875,27 @@ def check_add_passive(browser, args):
     badge = f'img[data-weapon-passive="{passive_id}"][data-weapon-passive-pass="{passive_pass}"]'
     count = f'[data-weapon-passive-count-for="{passive_id}"]'
 
-    def expect_new_passive(card):
+    def expect_new_passive(card, *, from_inventory=False):
+        badge_asset = "innate" if passive_pass == 0 and not from_inventory else f"added-{passive_pass}"
         expect(card.locator(badge)).to_be_visible(timeout=TIMEOUT)
-        expect(card.locator(badge)).to_have_attribute("src", re.compile(fr"/weapon-passive-added-{passive_pass}\.png$"))
+        expect(card.locator(badge)).to_have_attribute("src", re.compile(fr"/weapon-passive-{badge_asset}\.png$"))
         expect(card.locator(count)).to_have_text("5/5")
+        if dedicated:
+            expect_innate(card)
+
+    def expect_innate(card):
+        expect(card.locator('img[data-weapon-passive="41"]')).to_be_visible(timeout=TIMEOUT)
+        expect(card.locator('[data-weapon-passive-count-for="41"]')).to_have_count(0)
 
     def shot(label):
         page.mouse.move(548, 655)
         capture(stage, args.screens, f"native-add-passive-{label}.png", animations="allow")
 
     expect(base_tile.locator(badge)).to_have_count(0)
+    expect(base_tile.locator(f'img[src$="/weapon-{base_master}.png"]')).to_be_visible(timeout=TIMEOUT)
+    if dedicated:
+        expect_innate(base_tile)
+        expect(deck.locator("#lobby-deck-slot-restriction")).to_have_text("艾伯李斯特")
     shot("binder-before")
     deck.locator("#lobby-deck-combine-open").click()
     scene = deck.locator("#lobby-deck-combine")
@@ -915,8 +936,8 @@ def check_add_passive(browser, args):
     assert [row["physicalIds"] for row in trace["sent"]] == [[base_id, used_id]], trace
     assert [row["command"] for row in trace["replies"]] == [66, 15], trace
     raw, confirmed = trace["replies"]
-    assert struct.unpack_from(">ii", bytes.fromhex(raw["uncompressedHex"])) == (base_id, 9005)
-    assert (confirmed["success"], confirmed["cardId"], confirmed["inventoryId"]) == (1, 9005, base_id)
+    assert struct.unpack_from(">ii", bytes.fromhex(raw["uncompressedHex"])) == (base_id, base_master)
+    assert (confirmed["success"], confirmed["cardId"], confirmed["inventoryId"]) == (1, base_master, base_id)
     created = presentation.locator("#lobby-deck-combine-created-weapon")
     expect(created).to_have_attribute("data-level", level_text)
     expect(created).to_have_attribute("data-exp", experience_text)
@@ -927,23 +948,36 @@ def check_add_passive(browser, args):
     expect(comparison).to_have_attribute("data-exp-state", "complete", timeout=TIMEOUT)
     expect(stage.locator("#login-alert[open]")).to_have_count(0)
     expect(comparison.locator('img[src*="synthesis-level-up.png"]')).to_have_count(0)
-    expect(comparison.locator("#lobby-deck-combine-previous-weapon").locator(badge)).to_have_count(0)
+    before_card = comparison.locator("#lobby-deck-combine-previous-weapon")
+    expect(before_card.locator(badge)).to_have_count(0)
     expect_new_passive(comparison.locator("#lobby-deck-combine-result-weapon"))
-    row = comparison.locator('[data-combine-passive-slot="0"][data-passive-kind="added"]')
+    row = comparison.locator(f'[data-combine-passive-slot="{added_slot}"][data-passive-kind="added"]')
     expect(row).to_have_attribute("data-passive-occupied", "true")
-    expect(row).to_have_attribute("src", re.compile(r"/result-skill-a\.png$"))
-    assert stage_box(stage, row) == [12, 364, 536, 54]
-    expect(comparison.locator('[data-combine-passive-slot="1"]')).to_have_count(0)
+    frame = "b" if dedicated else "a"
+    expect(row).to_have_attribute("src", re.compile(fr"/result-skill-{frame}\.png$"))
+    assert stage_box(stage, row) == [12, 364 + 72 * added_slot, 536, 54]
+    expect(comparison.locator(f'[data-combine-passive-slot="{added_slot + 1}"]')).to_have_count(0)
+    if dedicated:
+        expect_innate(before_card)
+        innate = comparison.locator('[data-combine-passive-slot="0"][data-passive-kind="innate"]')
+        expect(innate).to_have_attribute("src", re.compile(r"/result-skill-u\.png$"))
+        expect(comparison.locator('[data-combine-passive-id="41"]')).to_have_text("茨林 +")
+        expect(comparison.locator('[data-combine-passive-count-for="41"]')).to_have_text("@")
+        expect(comparison.locator('[data-combine-passive-delta-for="41"]')).to_have_count(0)
+        expect(comparison.locator(".lobby-deck-combine-restriction")).to_have_text("艾伯李斯特專用武器")
     expect(comparison.locator(f'[data-combine-passive-id="{passive_id}"]')).to_have_text(passive_name, timeout=TIMEOUT)
     expect(comparison.locator(f'[data-combine-passive-count-for="{passive_id}"]')).to_have_text("5")
     expect(comparison.locator(f'[data-combine-passive-delta-for="{passive_id}"]')).to_have_text("5")
     gain = comparison.locator(f'[data-combine-passive-gain-for="{passive_id}"]')
     expect(gain).to_have_attribute("src", re.compile(r"/result-mark-plus\.png$"))
-    assert all(abs(actual - source) < .1 for actual, source in zip(stage_box(stage, gain), [449.05, 372.05, 16, 16]))
+    assert all(abs(actual - source) < .1 for actual, source in zip(stage_box(stage, gain), [449.05, 372.05 + 72 * added_slot, 16, 16]))
     expect(comparison.locator(f'[data-combine-passive-caption-for="{passive_id}"]')).to_contain_text(skill_caption)
-    for name in ("near-attack", "near-defence", "far-attack", "far-defence"):
+    for name, value in zip(("near-attack", "near-defence", "far-attack", "far-defence"), base_stats, strict=True):
+        expect(comparison.locator(f'[data-result-stat="{name}-base"]')).to_have_text(str(value))
         expect(comparison.locator(f'[data-result-stat="{name}-add"]')).to_have_text("0")
-        expect(comparison.locator(f'[data-result-stat="{name}-cap"]')).to_have_attribute("data-previous-value", level_text)
+        cap = comparison.locator(f'[data-result-stat="{name}-cap"]')
+        expect(cap).to_have_text(cap_text)
+        expect(cap).to_have_attribute("data-previous-value", cap_text)
     shot("comparison")
 
     comparison.locator("#lobby-deck-combine-result-ok").click()
@@ -958,7 +992,7 @@ def check_add_passive(browser, args):
     after_packed = packed_slots(args.database, avatar_id)
     spare_packed = next(row for row in initial_packed if row[0] == spare_id)
     # The lowest nine bits of param2 carry the installed passive pass.
-    assert after_packed == [(base_id, 9005, level, end_exp, "72058148088709120", 580134912 + passive_pass, 268435456),
+    assert after_packed == [(base_id, base_master, level, end_exp, packed_attributes, 580134912 + passive_pass, 268435456),
                             spare_packed], after_packed
 
     drag_to_stage(page, stage, tile, 165, 593)
@@ -988,10 +1022,12 @@ def check_add_passive(browser, args):
     updated = dict(stats, exp=end_exp, counts=[5, 0], maxCounts=[5, 0], passivePasses=[passive_pass])
     assert restored == dict(initial, slots=[dict(source, cardPosition=1, combinedData=updated), physical_row(initial, spare_id)])
     deck, binder, _ = weapon_tab(stage)
-    restored_tile = binder.locator(f'button[data-slot-inventory-id="{base_id}"][data-card-id="9005"]')
+    restored_tile = binder.locator(f'button[data-slot-inventory-id="{base_id}"][data-card-id="{base_master}"]')
     restored_tile.click()
-    expect_new_passive(restored_tile)
-    expect_new_passive(deck.locator("#lobby-deck-preview"))
+    expect_new_passive(restored_tile, from_inventory=True)
+    expect_new_passive(deck.locator("#lobby-deck-preview"), from_inventory=True)
+    if dedicated:
+        expect(deck.locator("#lobby-deck-slot-restriction")).to_have_text("艾伯李斯特")
     shot("relogin")
     close_hall(stage, "deck", deck)
     assert stored() == final_state and not errors, errors
@@ -999,7 +1035,7 @@ def check_add_passive(browser, args):
         proof = {"stage": [780, 680], "fullSlotAlert": alert_box, "before": before, "after": after,
                  "recipe": {"material": material, "skillId": passive_id, "pass": passive_pass, "level": level,
                             "expBefore": start_exp, "expAfter": end_exp},
-                 "afterDeckExit": final_state, "placement": stage_wire,
+                 "weaponMaster": base_master, "afterDeckExit": final_state, "placement": stage_wire,
                  "physical": {"base": base_id, "used": used_id, "spare": spare_id}, "packed": [initial_packed, after_packed],
                  "profiles": [initial, restored], "synthesis": {"sent": trace["sent"], "replies": trace["replies"]}}
         (args.screens / "native-add-passive-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
@@ -1134,7 +1170,8 @@ def main():
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
     parser.add_argument("--passive-material", type=int, choices=WEAPON_PASSIVE_CASES, default=7001)
-    parser.add_argument("--passive-start-exp", type=int, choices=(35, 105), default=105)
+    parser.add_argument("--passive-base", type=int, choices=WEAPON_PASSIVE_BASES, default=9005)
+    parser.add_argument("--passive-start-exp", type=int, choices=(35, 40, 105), default=105)
     parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon", "dedicated-exp", "dedicated-craft",
                                            "dedicated-craft-levelup", "dedicated-craft-passive", "add-passive",
                                            "binder-rank-cancel", "binder-rank-reopen"), default="mineral-and-exp")

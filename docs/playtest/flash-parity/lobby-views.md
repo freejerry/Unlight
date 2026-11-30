@@ -307,13 +307,20 @@
 
 ### 以玄帝的甲羅追加被動
 
-- 原版武器卡冊選一把尚有空的追加槽的合成武器，進 `LEVELUP!` 後拖入玄帝的甲羅 #7001。原值有一個空槽的強化匕首 #9005 Lv5／105 EXP，合成後保留武器實體和攻防數值，增加 15 EXP 並追加索引 1 的「霸王閃擊 +」#44，剩餘與上限各為 5。Flash 在拖放時判斷空槽和重複技能。專用武器及混合配方列入後續驗收。 [原版拖放](../../../app/client/src/model/CombineEditDeck.as#L1116) · [原版加算與消耗](../../../app/server/src/model/chara_card_slot_inventory.rb#L877) · [重跑步驟](qa.md#重跑以玄帝的甲羅追加被動)
+- 原版武器卡冊選一把尚有空的追加槽的合成武器，進 `LEVELUP!` 後拖入玄帝的甲羅 #7001。原值有一個空槽的強化匕首 #9005 Lv5／105 EXP，合成後保留武器實體和攻防數值，增加 15 EXP 並追加索引 1 的「霸王閃擊 +」#44，剩餘與上限各為 5。Flash 在拖放時判斷空槽和重複技能。 [原版拖放](../../../app/client/src/model/CombineEditDeck.as#L1116) · [原版加算與消耗](../../../app/server/src/model/chara_card_slot_inventory.rb#L877) · [重跑步驟](qa.md#重跑以玄帝的甲羅追加被動)
 - 兩版實際從正式牌組拖入第一張甲羅，按合成後播放揭曉，新版亦實測原版鏈條音的播放時機。三筆合成封包相同。比較畫面第一列顯示 `× 5 ( + 5 )`，卡面顯示 `5/5`，結果 OK 後直接返回合成盤。第二張甲羅觸發「警告／被動技能無法再增加」，外框同為舞台 `(303,290)`、174×100，並保留材料。兩版重新登入後皆可看到同一武器與 5／5。小字白色光暈仍有渲染差異。 [兩版畫面與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-add-passive/README.md>)
 
 ### 六種追加被動素材
 
 - 強化匕首 #9005 有空槽時可各用一張 #7000 至 #7005。原版獨立 Ruby 以 Lv3／35 EXP 逐款實測，武器均維持 Lv3、升至 50 EXP、增加一個 5／5 技能。索引依序為 `0, 1, 2, 3, 10, 13`。打火石卡面顯示 Lv10，繁中 Flash 實際允許 Lv3 匕首放入並合成。原版拖放查重用索引 9，真正的繁中配方安裝索引 10 的「破岩 x2」。新版保留原卡面文字，依原服回覆顯示技能及剩餘次數。 [繁中配方](../../../app/server/data/csv/tcn/CombineCases.csv#L470) · [原版卡片文字](../../../app/server/data/csv/ja/WeaponCards.csv#L311) · [獨立原版 Ruby](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-materials/stock-ruby/README.md>)
 - 新版六種卡均已實際拖放，暫緩真正 `SC15`，再驗揭曉、滿槽拒絕、牌組順位與重新登入。只消耗選中的素材。赤死獸的爪回讀索引 0，銅鑼顯示「滅龍 x2」。繁中 Flash 實拍這兩種與打火石，三款各三筆合成封包都與獨立原服一致。打火石的三筆新版封包也逐位元組一致。打火石結果的 5／5 白色描邊已加強，仍有像素取樣差異。 [並排畫面及逐款驗收](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-materials/README.md>) · [重跑步驟](qa.md#重跑六種追加被動素材)
+
+### 不同武器基底的追加被動
+
+- 六種追加素材的單張配方擴展至 #9000–#9005 與凱旋之棘 #10000。通用武器依原服基礎四項攻防的最高值及並列順序判定卡號，已超過加算或基礎合成上限的資料另需驗證。強化近裝 #9000 的固定測例由原服合成準備 `[1,1,0,-1]`，加一張赤死獸的爪後維持武器種類及原數值，追加索引 0 的「血之恩賜 +」。 [原版通用武器判定](../../../app/server/src/model/chara_card_slot_inventory.rb#L921) · [原版固定資料](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-bases/stock-ruby/README.md>)
+- 凱旋之棘 #10000 維持艾伯李斯特限制和固有索引 #41。追加「滅龍 x2」的回覆同時含 `41|130`，原卡與新卡都保留金色固有圖示，追加圖示與 5／5 只在新卡出現。原服另實測先從雙紋章取得凱旋之棘，再追加銅鑼。Lv5／125 EXP 升至 Lv5／140 EXP，保留四項各 +5 及角色限制。其他專用武器及混合素材配方仍列入後續驗收。 [原服紋章成品回歸](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-bases/stock-ruby/10000-crest.json>) · [瀏覽器重跑](qa.md#重跑不同武器基底的追加被動)
+- 「血之恩賜 +」的追加索引為 0。原版 Flash 從即時 `SC66` 的字串讀入時，卡面採用金色徽章。重新登入的 `SC6` 按位元讀入索引 0，卡面改用原圖集的綠色徽章。技能名稱及 5／5 都維持。新版依同一資料來源選用圖示，並沿用原圖集的合成上限 2–5 卡框。 [原版字串讀法](../../../app/client/src/model/WeaponCard.as#L443) · [原版位元讀法](../../../app/client/src/model/WeaponCard.as#L383) · [原版素材索引](../../../source-login/lobby-deck-combine-art/index.json)
+- 強化近裝與凱旋之棘都從正式大廳實跑合成、第二張素材滿槽拒絕、卡冊順位與重新登入。兩組各五筆合成及順位封包與獨立原服逐位元組一致。通用武器的其餘卡號用原服原始碼的最高值與並列規則測試。兩版的細字與武器邊緣仍有取樣差異。 [兩組並排畫面與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-bases/README.md>)
 
 ### 合成還卡與卡冊順位
 

@@ -944,6 +944,20 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
   --screens "$proof_dir/flint"
 ```
 
+### 重跑不同武器基底的追加被動
+
+以兩個全新隔離帳號分別執行 `lobby-halls-mutation-fixture.rb` 的 `weapon-synthesis-passive-base 9000` 和 `weapon-synthesis-passive-base 10000` 模式。原版合成準備 Lv3／40 EXP 的強化近裝或凱旋之棘，每組有兩張對應材料。強化近裝搭配赤死獸的爪，核對武器實體和攻防不變及索引 0。凱旋之棘搭配銅鑼，核對「艾伯李斯特專用武器」、金色固有列「茨林 +」及獨立追加列「滅龍 x2」。兩組都暫緩 `SC15`，再核對第二張素材的滿槽拒絕、卡冊順位 `CS6` 和重新登入的 `SC6`。 [隔離種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-passive \
+  --passive-base 10000 --passive-material 7005 --passive-start-exp 40 \
+  --port 4397 --database "$server_dir/data/game_dev2.db" \
+  --user thornpassiveqa --password-file "$proof_dir/thornpassiveqa-password" \
+  --screens "$proof_dir/thorn-passive"
+```
+
+強化近裝使用 `--passive-base 9000 --passive-material 7000`。兩組成功後都維持 Lv3／55 EXP。 [原版固定資料](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-bases/stock-ruby/README.md>)
+
 ### 重跑合成還卡與卡冊順位
 
 三條路徑各用一個全新的 `weapon-synthesis-add-passive` 隔離帳號。`--case binder-rank-cancel` 核對拖入一張甲羅後直接取消合成。合成 Back 只還卡，整個牌組 Back 才依序保存甲羅與匕首的順位。`--case binder-rank-reopen` 先退出一次空合成，再開合成時保存匕首順位。拖入甲羅後取消並離開牌組，原服只收到甲羅的順位。兩條路徑都實測普通進出牌組時零寫入，並在重新登入後讀回兩張素材及匕首。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py)
