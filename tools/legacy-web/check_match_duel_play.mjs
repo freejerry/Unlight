@@ -300,7 +300,69 @@ const originalTurnTwo = Object.freeze({
   ]),
 });
 const opening = Object.freeze({ roomId: 'a1b2c3d4e50', rule: 0, multi: false, distance: 2,
-  deckSize: 50, playerEventDeckSize: 5, opponentEventDeckSize: 5 });
+  deckSize: 50, playerEventDeckSize: 5, opponentEventDeckSize: 5, playerCardIds: [21], opponentCardIds: [21] });
+
+// Original Ruby 015d92e two-account 3vs3 Game capture (tools/legacy-web/capture_match_3v3.py).
+// The host [21,1,31] chooses the change direction and swaps to Evarist #1; the guest [21,3,41] stays.
+// Each peer only sees its foe's reserve after the change phase discloses that seat.
+const original3v3Change = Object.freeze({
+  host: Object.freeze([
+    'CS 0007',
+    'SC 004e00000019',
+    'SC 003e0100000032302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c00000034302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c30',
+    'SC 000d01',
+    'SC 000e0000000d392c34372c31382c34392c35350000001f05',
+    'SC 000f000000033236310000000101',
+    'SC 0010',
+    'CS 000803',
+    'SC 001e0103',
+    'CS 000b00000000',
+    'SC 002501',
+    'SC 002500',
+    'SC 0011',
+    'SC 002802',
+    'SC 000600000008343ae79bb8e6898b',
+    'SC 001200020000000000000000000000000000000000000000',
+    'SC 000600000003353a32',
+    'SC 00130001',
+    'CS 001401',
+    'SC 002a01010000000100000010302c302c302c302c302c302c302c302c',
+    'SC 002a00000000001500000010302c302c302c302c302c302c302c302c',
+    'SC 000600000002363a',
+    'SC 0014',
+    'SC 003401000000000000000000000005',
+    'SC 003400000000000000000000000000',
+    'SC 003401000000000000000000000005',
+    'SC 001500',
+  ]),
+  guest: Object.freeze([
+    'CS 0007',
+    'SC 004e00000019',
+    'SC 003e0100000032302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c00000034302c302c302c302c302c302c302c302c2c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c302c30',
+    'SC 000d01',
+    'SC 000e0000000c31352c332c32372c34322c380000001f05',
+    'SC 000f0000000237340000000101',
+    'SC 0010',
+    'SC 002500',
+    'CS 000b00000000',
+    'SC 002501',
+    'SC 0011',
+    'SC 002802',
+    'SC 00060000000b343ae38182e381aae3819f',
+    'SC 001201020000000000000000000000000000000000000000',
+    'SC 000600000003353a32',
+    'SC 00130100',
+    'SC 002a00010000000100000010302c302c302c302c302c302c302c302c',
+    'SC 000600000002363a',
+    'SC 0014',
+    'SC 003401000000000000000000000000',
+    'SC 003400000000000000000000000005',
+    'SC 003401000000000000000000000000',
+    'SC 001501',
+  ]),
+});
+const opening3v3 = Object.freeze({ roomId: 'a1b2c3d4e50', rule: 1, multi: true, distance: 2,
+  deckSize: 57, playerEventDeckSize: 18, opponentEventDeckSize: 18 });
 
 function int(value, width = 4) {
   const buffer = Buffer.alloc(width);
@@ -1213,4 +1275,85 @@ test('a failed socket preflight sends nothing and an ambiguous send cannot be re
   assert.equal(duel.snapshot.phase, 'uncertain');
   await assert.rejects(duel.ready(), { kind: 'match-duel-play-unavailable' });
   assert.deepEqual(writes, ['0007']);
+});
+
+test('3vs3 replays the original voluntary change with masked foe reserves on both peers', async t => {
+  const rosters = { host: [21, 1, 31], guest: [21, 3, 41] };
+  for (const [role, trace] of Object.entries(original3v3Change)) {
+    const host = role === 'host';
+    const { duel, writes, receive } = gamePeer(t, {
+      verifiedOpening: { ...opening3v3, playerCardIds: rosters[role], opponentCardIds: [21, 0, 0] },
+    });
+    assert.deepEqual(duel.snapshot.roster.opponent.cards.map(({ cardId }) => cardId), [21, 0, 0]);
+    const requests = {
+      7: () => duel.ready(),
+      8: body => duel.chooseMove(body.readInt8(2)),
+      11: () => duel.commitMove(),
+      20: body => duel.chooseCharacter(body.readInt8(2)),
+    };
+    const actions = [];
+    for (const line of trace) {
+      const [direction, hex] = line.split(' ');
+      const body = Buffer.from(hex, 'hex');
+      const code = body.readUInt16BE();
+      if (direction === 'CS') {
+        if (code === 8) assert.equal(duel.snapshot.canRequestCharacterChange, true);
+        if (code === 20) {
+          const { characterChange } = duel.snapshot;
+          assert.equal(characterChange.kind, 'movement');
+          assert.equal(characterChange.canSelect, true);
+          assert.deepEqual(characterChange.choices.map(({ index }) => index), [0, 1, 2]);
+        }
+        const action = requests[code](body);
+        actions.push(action);
+        void action.catch(() => {});
+        assert.equal(writes.at(-1), hex);
+      } else {
+        receive(hex);
+        assert.notEqual(duel.snapshot.phase, 'uncertain');
+        if (code === 19) {
+          assert.equal(duel.snapshot.phase, 'character-change');
+          assert.equal(duel.snapshot.characterChange.playerDone, !host);
+          assert.equal(duel.snapshot.characterChange.opponentDone, host);
+          if (!host) assert.equal(duel.snapshot.characterChange.canSelect, false);
+        }
+        // Before SC20 an applied foe change must not leak into the roster.
+        if (code === 42) assert.deepEqual(duel.snapshot.roster.opponent.cards.map(({ cardId }) => cardId), [21, 0, 0]);
+      }
+    }
+    await Promise.all(actions);
+    const { roster, lastCharacterChange, characterChange, exchange, phase } = duel.snapshot;
+    assert.equal(phase, 'moved');
+    assert.equal(characterChange, null);
+    assert.equal(roster.player.activeIndex, host ? 1 : 0);
+    assert.equal(roster.opponent.activeIndex, host ? 0 : 1);
+    assert.deepEqual(roster.opponent.cards.map(({ cardId }) => cardId), host ? [21, 0, 0] : [21, 1, 0]);
+    assert.deepEqual(lastCharacterChange, { kind: 'movement', turn: 1,
+      player: host ? { index: 1, cardId: 1 } : null,
+      opponent: host ? { index: 0, cardId: 21 } : { index: 1, cardId: 1 } });
+    assert.equal(exchange.playerAttacks, !host);
+    assert.ok(Object.isFrozen(roster.opponent.cards[1]));
+  }
+});
+
+test('3vs3 rejects a change request outside the chooser and a foe disclosure that rewrites a known seat', async t => {
+  const { duel, receive } = gamePeer(t, {
+    verifiedOpening: { ...opening3v3, playerCardIds: [21, 1, 31], opponentCardIds: [21, 0, 0] },
+  });
+  await assert.rejects(duel.chooseCharacter(1), { kind: 'match-duel-play-unavailable' });
+  await assert.rejects(duel.chooseMove(3), { kind: 'match-duel-play-unavailable' });
+  const trace = original3v3Change.host;
+  const ready = duel.ready();
+  receive(...trace.slice(1, 7).map(line => line.split(' ')[1]));
+  await ready;
+  void duel.chooseMove(3);
+  receive('001e0103');
+  void duel.commitMove().catch(() => {});
+  receive(...trace.slice(10, 18).map(line => line.split(' ')[1]));
+  assert.equal(duel.snapshot.phase, 'character-change');
+  void duel.chooseCharacter(1).catch(() => {});
+  receive(trace[19].split(' ')[1]);
+  // The foe's slot zero was confirmed as #21 by the opening.
+  receive('002a00000000000200000010302c302c302c302c302c302c302c302c');
+  assert.equal(duel.snapshot.phase, 'uncertain');
 });

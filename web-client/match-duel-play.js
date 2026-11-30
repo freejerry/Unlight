@@ -1,6 +1,8 @@
 import {
   QUEST_ACTION_REFILL_REPLY, QUEST_ATTACK_PHASE_START_REPLY, QUEST_ATTACK_PHASE_FINISH_REPLY,
   QUEST_BATTLE_CARD_ADD_REPLY, QUEST_BATTLE_CARD_REMOVE_REPLY, QUEST_BATTLE_CARDS_REPLY, QUEST_BATTLE_DICE_REPLY,
+  QUEST_CHARA_CHANGE_FINISH_REPLY, QUEST_CHARA_CHANGE_REPLY, QUEST_CHARA_CHANGE_START_REPLY,
+  QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_REPLY, readQuestCharaChangeReply, readQuestCombatBoundaryReply,
   QUEST_DAMAGE_REPLY, QUEST_DEFENCE_PHASE_START_REPLY, QUEST_DEFENCE_PHASE_FINISH_REPLY, QUEST_DIRECTION_REPLY,
   QUEST_DUEL_BONUS_REPLY, QUEST_DUEL_FINISH_REPLY,
   QUEST_EVENT_REFILL_REPLY, QUEST_HIT_POINT_REPLY, QUEST_MOVE_CARD_ADD_REPLY,
@@ -20,6 +22,7 @@ const GAME_ADD_CARD = 9;
 const GAME_REMOVE_CARD = 10;
 const GAME_DONE = 11;
 const GAME_ROTATE_CARD = 17;
+const GAME_CHARA_CHANGE = 20;
 const BATTLE_COMMANDS = {
   attack: { add: 13, remove: 14, commit: 18 },
   defense: { add: 15, remove: 16, commit: 19 },
@@ -31,10 +34,14 @@ const GAME_EVENT_REFILL = 15;
 const GAME_MOVE_START = 16;
 const GAME_MOVE_FINISH = 17;
 const GAME_MOVE_RESULT = 18;
+const GAME_CHANGE_START = 19;
+const GAME_CHANGE_FINISH = 20;
 const GAME_ATTACK_START = 21;
 const GAME_ATTACK_CLOSE = 22;
 const GAME_DEFENSE_START = 23;
 const GAME_DEFENSE_CLOSE = 24;
+const GAME_DEAD_CHANGE_START = 27;
+const GAME_DEAD_CHANGE_FINISH = 28;
 const GAME_COMBAT_CARDS = 25;
 const GAME_COMBAT_DICE = 26;
 const GAME_DIRECTION_REPLY = 30;
@@ -48,6 +55,7 @@ const GAME_ATTACK_DONE = 38;
 const GAME_DEFENSE_DONE = 39;
 const GAME_PUBLIC_DISTANCE = 40;
 const GAME_HIDDEN_DISTANCE = 41;
+const GAME_CHARACTER_CHANGED = 42;
 const GAME_DAMAGE = 43;
 const GAME_HEAL = 47;
 const GAME_HP = 49;
@@ -65,6 +73,9 @@ const GAME_FEAT_BONUS = 4;
 const PRECISION_SHOT_FEAT_ID = 1;
 const EVARIST_LEVEL_ONE_CARD_ID = 1;
 const GAME_DIRECTION_PENDING = 2;
+const GAME_DIRECTION_CHANGE = 3; // Ruby DIRECTION_CHARA_CHANGE.
+const RULE_1VS1 = 0;
+const RULE_3VS3 = 1;
 const LAST_MOVE_TURN = 2;
 const HAND_ZONE = 0;
 const MOVE_TABLE_ZONE = 1;
@@ -95,7 +106,13 @@ const FIELD_COMMANDS = {
   [GAME_POINT_REWRITE]: QUEST_POINT_REWRITE_REPLY,
   [GAME_DUEL_BONUS]: QUEST_DUEL_BONUS_REPLY,
   [GAME_DUEL_FINISH]: QUEST_DUEL_FINISH_REPLY,
+  [GAME_CHANGE_START]: QUEST_CHARA_CHANGE_START_REPLY,
+  [GAME_CHANGE_FINISH]: QUEST_CHARA_CHANGE_FINISH_REPLY,
+  [GAME_DEAD_CHANGE_START]: QUEST_DEAD_CHARA_CHANGE_REPLY,
+  [GAME_DEAD_CHANGE_FINISH]: QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY,
+  [GAME_CHARACTER_CHANGED]: QUEST_CHARA_CHANGE_REPLY,
 };
+const CHANGE_REPLIES = [GAME_CHANGE_START, GAME_CHANGE_FINISH, GAME_DEAD_CHANGE_START, GAME_DEAD_CHANGE_FINISH, GAME_CHARACTER_CHANGED];
 // These out-of-slice events affect the duel, the hand, the table, or deck stock.
 const UNSUPPORTED = [4, 12, 34, 44, 45, 48, 54, 55, 56, 57, 58, 59, 60, 61, 69, 71, 72];
 const COMBAT_REPLIES = [
@@ -106,12 +123,13 @@ const REPLIES = [
   ...NEXT_DRAW_REPLY, GAME_MOVE_FINISH, GAME_MOVE_RESULT, GAME_DIRECTION_REPLY, GAME_ADD_REPLY, GAME_REMOVE_REPLY,
   GAME_ROTATE_REPLY, GAME_DONE_REPLY, GAME_PUBLIC_DISTANCE, GAME_HIDDEN_DISTANCE, GAME_HEAL, GAME_POINTS,
   ...COMBAT_REPLIES, GAME_DUEL_BONUS, GAME_DUEL_FINISH, GAME_FEAT_SEALED, GAME_CLEAR_CARD_LOCKS,
-  GAME_FEAT_ON, GAME_FEAT_OFF, GAME_FEAT_USED, ...UNSUPPORTED,
+  GAME_FEAT_ON, GAME_FEAT_OFF, GAME_FEAT_USED, ...CHANGE_REPLIES, ...UNSUPPORTED,
 ];
 const REPLY_TIMEOUT_MS = 7_000;
 const START_TIMEOUT_MS = 60_000 + REPLY_TIMEOUT_MS;
 const MOVE_DURATION_MS = 120_000; // Ruby INIT_WAIT_TIME.
 const COMBAT_DURATION_MS = 120_000; // Ruby BATTLE_WAIT_TIME.
+const CHANGE_DURATION_MS = 120_000; // Ruby CHARA_CHANGE_WAIT_TIME.
 
 function gamePlayError(kind) {
   return Object.assign(new Error(kind), { kind });
@@ -148,7 +166,13 @@ function waitForView(task, signal) {
 
 // A caller must hold the same authenticated Game peer and its verified opening.
 export function observeMatchDuelPlay(socket, opening, { signal, now = () => performance.now(), onFinish } = {}) {
-  if (opening?.rule !== 0 || opening.multi !== false || !/^[0-9a-f]{11}$/.test(opening.roomId)
+  const multi = opening?.rule === RULE_3VS3;
+  const rosterSize = multi ? 3 : 1;
+  if (![RULE_1VS1, RULE_3VS3].includes(opening?.rule) || opening.multi !== multi || !/^[0-9a-f]{11}$/.test(opening.roomId)
+      || opening.playerCardIds?.length !== rosterSize || opening.opponentCardIds?.length !== rosterSize
+      || !opening.playerCardIds.every(id => Number.isSafeInteger(id) && id > 0)
+      // Original Entrant#mask hides the foe's reserves as zero until the Game peer reveals them.
+      || !opening.opponentCardIds.every((id, index) => Number.isSafeInteger(id) && (index === 0 ? id > 0 : id >= 0))
       || ![opening.deckSize, opening.playerEventDeckSize, opening.opponentEventDeckSize]
         .every(size => Number.isInteger(size) && size >= 0 && size <= 127)
       || ![1, 2, 3].includes(opening.distance)) throw gamePlayError('match-duel-play-unavailable');
@@ -196,7 +220,48 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   let playFinished = false;
   const exchangeHistory = [];
   const usedFeats = [];
+  const roster = {
+    player: { activeIndex: 0, cards: opening.playerCardIds.map((cardId, index) => ({ index, cardId, seedDamage: 0, hp: null, alive: true })) },
+    opponent: { activeIndex: 0, cards: opening.opponentCardIds.map((cardId, index) => ({ index, cardId, seedDamage: 0, hp: null, alive: true })) },
+  };
+  let characterChange = null;
+  let lastCharacterChange = null;
   let snapshot = readSnapshot();
+
+  function activeCardId(player) {
+    const side = roster[player ? 'player' : 'opponent'];
+    return side.cards[side.activeIndex].cardId;
+  }
+
+  function canRequestCharacterChange() {
+    return multi && phase === 'move' && !moveSubmitted && roster.player.cards.filter(card => card.alive).length > 1;
+  }
+
+  function characterChoices() {
+    if (phase !== 'character-change' || !characterChange || characterChange.closed || characterChange.playerDone
+        || characterChange.applied.player) return [];
+    return roster.player.cards.filter(card => card.alive
+      && (characterChange.kind === 'movement' || card.index !== roster.player.activeIndex));
+  }
+
+  function readRoster() {
+    const side = ({ activeIndex, cards }) => Object.freeze({ activeIndex,
+      cards: Object.freeze(cards.map(card => Object.freeze({ ...card }))) });
+    return Object.freeze({ player: side(roster.player), opponent: side(roster.opponent) });
+  }
+
+  function readCharacterChange() {
+    if (!characterChange) return null;
+    const choice = value => value && Object.freeze({ index: value.index, cardId: value.cardId });
+    const choices = characterChoices();
+    const { kind, turn: changeTurn, playerDone, opponentDone, closed, requestedIndex, applied } = characterChange;
+    return Object.freeze({
+      kind, turn: changeTurn, playerDone, opponentDone, closed, requestedIndex,
+      canSelect: requestedIndex === null && choices.length > 0, choices: Object.freeze(choices.map(choice)),
+      applied: closed ? Object.freeze({ player: choice(applied.player), opponent: choice(applied.opponent) }) : null,
+      ...(characterChange.sweep ? { exchangeKey: characterChange.exchangeKey, sweep: characterChange.sweep } : {}),
+    });
+  }
 
   function readExchange() {
     if (!exchange) return null;
@@ -217,7 +282,8 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       phase, turn, encounterKey, startDistance, direction, ready, result, outcome,
       hand: freezeCards(hand), moveTable: freezeCards(moveTable), moveStartedAt, moveDurationMs: MOVE_DURATION_MS,
       moveSubmitted, opponentMoveSubmitted, movePoints: locked ? null : movePoints,
-      publicMoveDistance, moveHeals: Object.freeze(moveHeals.slice()), canRequestCharacterChange: false,
+      publicMoveDistance, moveHeals: Object.freeze(moveHeals.slice()), canRequestCharacterChange: canRequestCharacterChange(),
+      roster: readRoster(), characterChange: readCharacterChange(), lastCharacterChange,
       opponentHandCount: locked ? null : opponentHandCount,
       opponentMoveCount: locked || result ? null : opponentMoveCount,
       deckSize, playerEventDeckSize, opponentEventDeckSize, operation: pending?.kind ?? null,
@@ -279,7 +345,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       if (next !== LAST_MOVE_TURN || next !== turn + 1 || phase !== 'moved' || nextCombatCommand !== GAME_TURN
           || !turnDirectionReset || pending) throw new Error('Unexpected Game next turn.');
       exchange.phase = 'complete';
-      exchange.boundary = 'next-turn';
+      exchange.boundary ??= 'next-turn';
       exchangeHistory.push(readExchange());
       startDistance = result.distance;
       result = null;
@@ -478,8 +544,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
   }
 
   function isPrecisionShotActor(player) {
-    const cardIds = player ? opening.playerCardIds : opening.opponentCardIds;
-    return phase === 'moved' && exchange?.playerAttacks === player && cardIds?.[0] === EVARIST_LEVEL_ONE_CARD_ID
+    return phase === 'moved' && exchange?.playerAttacks === player && activeCardId(player) === EVARIST_LEVEL_ONE_CARD_ID
       && (result.distance === 2 || result.distance === 3);
   }
 
@@ -497,7 +562,7 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
       pendingFeat = Object.freeze({ featId, player, turn, exchangeKey: exchange.key,
         sequence: presentationOrder, presentationOrder });
     } else {
-      if (featId !== PRECISION_SHOT_FEAT_ID || opening.playerCardIds?.[0] !== EVARIST_LEVEL_ONE_CARD_ID) return;
+      if (featId !== PRECISION_SHOT_FEAT_ID || activeCardId(true) !== EVARIST_LEVEL_ONE_CARD_ID) return;
       if (command === GAME_FEAT_ON && (!isPrecisionShotActor(true) || currentBattleRole() !== 'attack')) {
         throw new Error('Unexpected Game feat readiness.');
       }
@@ -610,6 +675,103 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
         nonHostile: event.nonHostile, presentationOrder }));
     }
     exchange.healthEvents.push(Object.freeze({ ...event, beforeReveal: false, presentationOrder }));
+    const party = roster[side];
+    const active = party.cards[party.activeIndex];
+    // Each Game seat starts undamaged. Damage and heal receipts keep the original running total for reserves.
+    if (event.kind === 'absolute') active.hp = event.value;
+    else {
+      const delta = event.kind === 'damage' ? event.value : -event.value;
+      active.seedDamage = Math.max(0, active.seedDamage + delta);
+      if (active.hp !== null) active.hp = Math.max(0, active.hp - delta);
+    }
+    publish();
+  }
+
+  function openCharacterChange(kind, state) {
+    characterChange = {
+      kind, turn, playerDone: state.playerDone, opponentDone: state.opponentDone, closed: false,
+      requestedIndex: null, applied: { player: null, opponent: null },
+    };
+    phase = 'character-change';
+    watchPhase(CHANGE_DURATION_MS + REPLY_TIMEOUT_MS);
+  }
+
+  function receiveCharacterBoundary(command, fields) {
+    const state = readQuestCombatBoundaryReply(fields, { includeOpponentCards: true });
+    if (!multi) throw new Error('Game character change outside 3vs3.');
+    if (command === GAME_CHANGE_START) {
+      if (phase !== 'moved' || exchange || nextCombatCommand !== GAME_ATTACK_START || pending
+          || (state.playerDone && state.opponentDone)) throw new Error('Unexpected Game character change.');
+      openCharacterChange('movement', state);
+      publish();
+      return;
+    }
+    if (command === GAME_DEAD_CHANGE_START) {
+      if (phase !== 'moved' || !exchange?.dice || pending || (state.playerDone && state.opponentDone)
+          || ![GAME_ATTACK_START, GAME_TURN].includes(nextCombatCommand)) throw new Error('Unexpected Game defeated change.');
+      for (const [side, done] of [['player', state.playerDone], ['opponent', state.opponentDone]]) {
+        if (done) continue;
+        const party = roster[side];
+        Object.assign(party.cards[party.activeIndex], { hp: 0, alive: false });
+      }
+      const discarded = new Set(state.playerCards);
+      for (let index = hand.length - 1; index >= 0; index--) if (discarded.has(hand[index].id)) hand.splice(index, 1);
+      exchange.phase = 'complete';
+      exchange.boundary = 'character-change';
+      exchange.inputAvailable = false;
+      openCharacterChange('defeated', state);
+      characterChange.exchangeKey = exchange.key;
+      characterChange.sweep = Object.freeze({ playerCardIds: Object.freeze(state.playerCards.slice()),
+        opponentCardCount: state.opponentCards.length, opponentCardIds: Object.freeze(state.opponentCards.slice()) });
+      publish();
+      return;
+    }
+    const expected = characterChange?.kind === 'movement' ? GAME_CHANGE_FINISH : GAME_DEAD_CHANGE_FINISH;
+    const { applied, playerDone, opponentDone } = characterChange ?? {};
+    if (phase !== 'character-change' || characterChange.closed || command !== expected
+        || (!playerDone && !applied.player) || (!opponentDone && !applied.opponent)) {
+      throw new Error('Unexpected Game character change finish.');
+    }
+    characterChange.closed = true;
+    for (const side of ['player', 'opponent']) {
+      const update = applied[side];
+      if (!update) continue;
+      const party = roster[side];
+      const selected = party.cards[update.index];
+      if (selected.cardId !== update.cardId) {
+        // The original foe seat was masked until this change disclosed it.
+        if (side === 'player' || selected.cardId !== 0) throw new Error('Game changed a known character.');
+        selected.cardId = update.cardId;
+      }
+      if (side === 'player' && party.activeIndex !== update.index) precisionShotReady = false;
+      party.activeIndex = update.index;
+    }
+    const freezeChoice = value => value && Object.freeze({ index: value.index, cardId: value.cardId });
+    lastCharacterChange = Object.freeze({ kind: characterChange.kind, turn: characterChange.turn,
+      player: freezeChoice(applied.player), opponent: freezeChoice(applied.opponent) });
+    const action = pending?.kind === 'character' ? pending : null;
+    characterChange = null;
+    phase = 'moved';
+    nextCombatCommand = expected === GAME_CHANGE_FINISH ? GAME_ATTACK_START : GAME_TURN;
+    watchPhase(REPLY_TIMEOUT_MS);
+    if (action) {
+      if (applied.player?.index === action.index) settle();
+      else settle(gamePlayError('match-duel-character-overridden'));
+    } else publish();
+  }
+
+  function receiveChangedCharacter(fields) {
+    const update = readQuestCharaChangeReply(fields);
+    if (phase !== 'character-change' || characterChange.closed) throw new Error('Game character outside its change phase.');
+    const side = update.player ? 'player' : 'opponent';
+    const card = roster[side].cards[update.index];
+    if (!card?.alive || (characterChange.kind === 'defeated' && update.index === roster[side].activeIndex)
+        || (side === 'player' ? card.cardId !== update.cardId : card.cardId !== 0 && card.cardId !== update.cardId)
+        || characterChange.applied[side]) throw new Error('Invalid Game character change.');
+    characterChange.applied[side] = { index: update.index, cardId: update.cardId };
+    if (update.player && pending?.kind === 'character' && pending.index !== update.index) {
+      throw new Error('Unmatched Game character change.');
+    }
     publish();
   }
 
@@ -690,6 +852,14 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     try {
       if (command === GAME_TURN) {
         receiveTurn(fields);
+        return;
+      }
+      if (command === GAME_CHARACTER_CHANGED) {
+        receiveChangedCharacter(fields);
+        return;
+      }
+      if (CHANGE_REPLIES.includes(command)) {
+        receiveCharacterBoundary(command, fields);
         return;
       }
       if (NEXT_DRAW_REPLY.includes(command)) {
@@ -834,11 +1004,14 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     const starting = action.kind === 'ready';
     const battle = Boolean(action.role);
     const activeSince = battle ? (action.role === 'attack' ? exchange?.attackStartedAt : exchange?.defenceStartedAt) : moveStartedAt;
-    const available = battle ? phase === 'moved' && exchange?.inputAvailable && exchange.phase === action.role
+    const choosing = action.kind === 'character';
+    const available = choosing ? characterChoices().some(card => card.index === action.index)
+      && characterChange.requestedIndex === null
+      : battle ? phase === 'moved' && exchange?.inputAvailable && exchange.phase === action.role
       && exchange.key === exchangeKey && !exchange.submitted : phase === (starting ? 'opening' : 'move');
-    if (pending || !available || (!starting && now() - activeSince >= (battle ? COMBAT_DURATION_MS : MOVE_DURATION_MS))
+    if (pending || !available || (!starting && !choosing && now() - activeSince >= (battle ? COMBAT_DURATION_MS : MOVE_DURATION_MS))
         || (key !== undefined && key !== encounterKey) || (moveTurn !== undefined && moveTurn !== turn)
-        || (!starting && !battle && turn === LAST_MOVE_TURN && moveTurn !== turn)) {
+        || (!starting && !battle && !choosing && turn === LAST_MOVE_TURN && moveTurn !== turn)) {
       return Promise.reject(gamePlayError('match-duel-play-unavailable'));
     }
     try { socket.assertOpen(); } catch { return Promise.reject(gamePlayError('match-duel-play-unavailable')); }
@@ -850,6 +1023,9 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     } else if (action.kind === 'commit') {
       if (battle) exchange.phase = 'committing';
       else phase = 'committing';
+    } else if (choosing) {
+      // Ruby confirms the choice with SC42 at once, but only SC20/SC28 completes the phase.
+      characterChange.requestedIndex = action.index;
     } else pending.timer = setTimeout(uncertain, REPLY_TIMEOUT_MS);
     try {
       socket.send(command, fields);
@@ -926,13 +1102,19 @@ export function observeMatchDuelPlay(socket, opening, { signal, now = () => perf
     },
     ready: options => send({ kind: 'ready' }, GAME_READY, [], options),
     chooseMove(direction, options) {
-      if (![-1, 0, 1].includes(direction)) return Promise.reject(gamePlayError('match-duel-play-unavailable'));
+      if (![-1, 0, 1].includes(direction) && !(direction === GAME_DIRECTION_CHANGE && canRequestCharacterChange())) {
+        return Promise.reject(gamePlayError('match-duel-play-unavailable'));
+      }
       return send({ kind: 'direction', direction }, GAME_DIRECTION, [signedByte(direction)], options);
     },
     addMoveCard: (id, options) => transfer(id, true, options),
     removeMoveCard: (id, options) => transfer(id, false, options),
     rotateMoveCard: (id, options) => rotate(id, options),
     commitMove: options => send({ kind: 'commit' }, GAME_DONE, ['', ''], options),
+    chooseCharacter(index, options) {
+      if (!Number.isInteger(index) || index < 0 || index >= rosterSize) return Promise.reject(gamePlayError('match-duel-play-unavailable'));
+      return send({ kind: 'character', index }, GAME_CHARA_CHANGE, [signedByte(index)], options);
+    },
     addBattleCard: (id, options) => battleAction('add', id, options),
     removeBattleCard: (id, options) => battleAction('remove', id, options),
     rotateBattleCard: (id, options) => battleAction('rotate', id, options),

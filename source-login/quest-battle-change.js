@@ -76,7 +76,7 @@ function showThinker(parent, source, side, distance) {
 
 /** Original chooser after the preceding battle presentation and confirmed SC49 or SC57. */
 export function createQuestBattleChange(battle, {
-  scene, encounterKey, signal, isCurrent, assets, definitions, inspect, animate, startTimer, status,
+  scene, readSnapshot, encounterKey, signal, isCurrent, assets, definitions, inspect, animate, startTimer, status,
 }) {
   const artSet = assets.characterChange;
   let snapshot;
@@ -143,7 +143,7 @@ export function createQuestBattleChange(battle, {
       status.value = error?.kind === 'quest-battle-uncertain' ? '無法確認角色更換。' : '無法選擇這名角色。';
     } finally {
       if (live() && view === current) {
-        snapshot = scene.snapshot?.adventure?.battle ?? snapshot;
+        snapshot = (readSnapshot ? readSnapshot() : scene.snapshot?.adventure?.battle) ?? snapshot;
         view.request = undefined;
         paint(view);
       }

@@ -5500,7 +5500,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const { level, exp } = initialData.avatar;
         const avatarBefore = Number.isInteger(level) && level > 0 && Number.isInteger(exp) && exp >= 0
           ? Object.freeze({ level, exp }) : null;
-        const play = opening.rule === 0 ? observeMatchDuelPlay(gameSocket, opening, {
+        const play = opening.rule === 0 || opening.rule === 1 ? observeMatchDuelPlay(gameSocket, opening, {
           signal, onFinish: (outcome) => finishMatchDuel(entry, round, outcome),
         }) : null;
         round.resolveGameOpening(Object.freeze({ ...duel, opening, play, avatarBefore,

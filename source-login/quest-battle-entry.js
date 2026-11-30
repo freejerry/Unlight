@@ -2126,7 +2126,10 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (combatView?.key === exchangeKey) return combatView.view.pendingPresentation();
     },
   });
-  const changeView = matchPlay ? null : createQuestBattleChange(battle, { scene, encounterKey: encounter.key, signal, isCurrent, assets: hud, definitions,
+  // A Game 3vs3 duel uses the same original chooser. Its Game peer stands in for the Quest scene.
+  const changeView = matchPlay && !encounter.duel.multi ? null : createQuestBattleChange(battle, {
+    scene: matchPlay ?? scene, readSnapshot: matchPlay ? readBattle : undefined,
+    encounterKey: encounter.key, signal, isCurrent, assets: hud, definitions,
     inspect(parent, row, cardSignal, elementId) {
       const definition = definitions.get(row.cardId);
       const damage = Number.isInteger(row.hp) && Number.isInteger(definition?.hp) ? Math.max(0, definition.hp - row.hp) : row.seedDamage;
@@ -2221,8 +2224,8 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function updateOpponentInspection() {
     if (!opponentTab) return;
-    // The Game 1vs1 opening already confirms its only foe. Its play receipts have no Quest roster.
-    const party = matchPlay ? { activeIndex: 0, cards: [actors.opponent] } : visualRoster()?.opponent;
+    // The Game 1vs1 opening already confirms its only foe. A 3vs3 Game peer reports the original roster.
+    const party = matchPlay && !encounter.duel.multi ? { activeIndex: 0, cards: [actors.opponent] } : visualRoster()?.opponent;
     const active = opponentTransformCard ?? party?.cards?.[party.activeIndex];
     const hp = opponentTransformCard ? active.hp : presentedOpponentHp(active?.index, active?.cardId);
     if (!active || party.cards.length !== opponentCardIds.length
@@ -2249,6 +2252,37 @@ async function renderBattleHud(battle, sourceAvatar, {
     opponentInspectionEnabled = enabled;
     if (!enabled) opponentCatalog.abort();
     updateOpponentInspection();
+  }
+
+  let revealedOpponents = Promise.resolve();
+  function syncRevealedOpponents(party) {
+    if (!matchPlay || !encounter.duel.multi || !party) return;
+    const ids = [];
+    party.cards.forEach((row, index) => {
+      if (opponentCardIds[index] !== 0 || !confirmedCardId(row?.cardId)) return;
+      opponentCardIds[index] = row.cardId;
+      if (!definitions.has(row.cardId)) ids.push(row.cardId);
+    });
+    if (!ids.length || !loadCards) return;
+    const loading = loadCards([...new Set(ids)], { signal }).then(found => {
+      for (const [id, card] of found ?? []) if (!definitions.has(id)) definitions.set(id, card);
+    }, () => {});
+    revealedOpponents = Promise.all([revealedOpponents, loading]).then(() => {
+      if (signal.aborted || !isCurrent()) return;
+      health.refreshActor('opponent');
+      receive(matchPlay.snapshot);
+    });
+  }
+
+  // Game seats begin undamaged, so a 3vs3 reserve's HP follows from its card and the received damage.
+  function withGameHitPoints(snapshot) {
+    if (!matchPlay || !encounter.duel.multi || !snapshot?.roster) return snapshot;
+    const side = party => Object.freeze({ ...party, cards: Object.freeze(party.cards.map(row => {
+      const max = definitions.get(row.cardId)?.hp;
+      if (row.hp !== null || !Number.isInteger(max) || !Number.isInteger(row.seedDamage)) return row;
+      return Object.freeze({ ...row, hp: Math.max(0, max - row.seedDamage) });
+    })) });
+    return { ...snapshot, roster: Object.freeze({ player: side(snapshot.roster.player), opponent: side(snapshot.roster.opponent) }) };
   }
 
   async function recoverOpponentDefinitions() {
@@ -2454,6 +2488,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   async function presentChangedActors() {
+    // A Game foe's reserve stays masked until SC42 and SC20 disclose it. Load its card before presenting it.
+    await revealedOpponents;
+    if (signal.aborted || !isCurrent()) return false;
     const next = charactersBeforeMoveTransformation();
     if (!next) return false;
     const shifts = [];
@@ -3245,8 +3282,8 @@ async function renderBattleHud(battle, sourceAvatar, {
             status.value = '等待角色更換。';
             return;
           }
-          // Game 1vs1 uses the fixed actors confirmed by the opening; it has no Quest roster switches.
-          const current = matchPlay ? actors : confirmedBattleActors(latest);
+          // Game 1vs1 uses the fixed actors confirmed by the opening; it has no roster switches.
+          const current = matchPlay && !encounter.duel.multi ? actors : confirmedBattleActors(latest);
           if (current && ['player', 'opponent'].every(side => current[side].cardId === actors[side].cardId
             && current[side].index === actors[side].index)) updateCombat(source);
         }
@@ -3264,7 +3301,8 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next) return;
-    latest = next;
+    latest = withGameHitPoints(next);
+    syncRevealedOpponents(latest.roster?.opponent);
     connectMatchReward();
     if (matchPlay) {
       battle.dataset.moveSubmitted = String(latest.moveSubmitted);

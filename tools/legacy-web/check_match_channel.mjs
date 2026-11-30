@@ -593,7 +593,7 @@ test('verified normal duel attaches play to the authenticated Game peer and wait
   assert.deepEqual(retained, []);
 });
 
-test('three-card Game opening keeps the original masked rivals and does not attach one-v-one play', async (t) => {
+test('three-card Game opening keeps the original masked rivals in its 3vs3 play roster', async (t) => {
   const { session, peers } = authenticatedMatch(t);
   await session.readMatchChannels();
   const entry = await session.enterMatchChannel(1);
@@ -608,6 +608,11 @@ test('three-card Game opening keeps the original masked rivals and does not atta
   const { opening, play } = await entry.gameOpening;
   assert.deepEqual(opening.playerCardIds, [21, 22, 23]);
   assert.deepEqual(opening.opponentCardIds, [1, 0, 0]);
-  assert.equal(play, null);
+  const { roster, canRequestCharacterChange, characterChange } = play.snapshot;
+  assert.deepEqual(roster.player.cards.map(({ index, cardId }) => [index, cardId]), [[0, 21], [1, 22], [2, 23]]);
+  assert.deepEqual(roster.opponent.cards.map(({ index, cardId }) => [index, cardId]), [[0, 1], [1, 0], [2, 0]]);
+  assert.equal(roster.player.activeIndex, 0);
+  assert.equal(canRequestCharacterChange, false);
+  assert.equal(characterChange, null);
   assert.deepEqual(game.writes, [0, 1, 4]);
 });
