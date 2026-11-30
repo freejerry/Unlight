@@ -7,6 +7,8 @@ const pageSize = 18;
 const materialLimit = 10; // CombineEditDeck.USE_MAX_NUM
 const crestMinimumLevel = 5; // Const.CMB_CREST_CAN_USE_LV
 const dedicatedBonus = 5; // WeaponCard.RESTRICTION_SET_ADD_PARAM
+const passiveMaterialId = 7001;
+const passiveMaterialPass = 1; // Const.CMB_PASSIVE_MATERIAL_SET[7001]
 const sortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']];
 const emptyAttributes = Object.freeze({ level: 1, exp: 0, baseMax: 0, addMax: 0, passiveSlots: 0, base: [0, 0, 0, 0], add: [0, 0, 0, 0] });
 let artworkRequest;
@@ -503,6 +505,16 @@ export function mountLobbyDeckCombine(view, {
     if (manifest.recipes?.crest?.materialIds?.includes(row.cardId) && !(base.combinedData?.level >= crestMinimumLevel)) {
       return showWarning('警告', '此卡片還無法使用', focus);
     }
+    if (row.cardId === passiveMaterialId) {
+      const data = base.combinedData;
+      if (!data?.passiveSlots) return showWarning('警告', '此卡片還無法使用', focus);
+      if (data.counts?.filter(count => count > 0).length >= data.passiveSlots) {
+        return showWarning('警告', '被動技能無法再增加', focus);
+      }
+      if (weaponPassiveSlots(base).some(slot => slot.id === getSynthesisPassiveId(passiveMaterialPass))) {
+        return showWarning('警告', '此卡片無法再追加', focus);
+      }
+    }
     if (row.cardId === 5025 && base.combinedData?.level >= expThresholds.length) {
       return showWarning('警告', '此卡片無法再追加', focus);
     }
@@ -633,7 +645,7 @@ export function mountLobbyDeckCombine(view, {
           const change = count - previousCount;
           if (change) label(parent, Math.abs(change), 384, y, 100, 60, 'lobby-deck-combine-result-passive-count')
             .dataset.combinePassiveDeltaFor = String(id);
-          if (change > 0) draw(parent, manifest.resultMarks.plus, 449, y + 5);
+          if (change > 0) draw(parent, manifest.resultMarks.plus, 449, y + 5).dataset.combinePassiveGainFor = String(id);
         }
       }
     }).catch(() => {});

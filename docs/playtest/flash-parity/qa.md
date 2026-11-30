@@ -921,6 +921,17 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case dedicate
 
 保留追加被動用全新的 `weapon-synthesis-dedicated-craft-passive` 帳號，隔離 Ruby 設 `UNLIGHT_WEAPON_DEDICATED_CRAFT_START_EXP=120`，驗收器改用 `--case dedicated-craft-passive`。種子以原版 #7001 配方加上「霸王閃擊 +」，再用原版消耗方法把剩餘次數從 5 降至 3。拖放、單枚拒絕和雙枚成功沿用同一個測例。核對合成前後、結果列和重新登入的技能索引、ID、3／5 次數與兩枚確切消耗。 [原版封包與種子](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-crest-retains-passive/stock-ruby/README.md>)
 
+### 重跑以玄帝的甲羅追加被動
+
+用 `lobby-halls-mutation-fixture.rb` 的 `weapon-synthesis-add-passive` 模式建立全新隔離帳號。卡冊中有已開放一個空槽的 Lv5／105 EXP 強化匕首 #9005 和兩張玄帝的甲羅 #7001。玩家合成沿用原服的固定配方。從武器卡冊進 `LEVELUP!`，將一張甲羅拖入材料欄。新版驗收暫緩真正的 `SC15`，放行後核對取得動畫、鏈條音、Lv5／120 EXP 和追加技能的 `5/5` 及 `+5` 結果列。用第二張甲羅再拖一次驗槽位滿的提示與零送出，重新登入核對武器與剩餘材料。 [種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-passive \
+  --port 4397 --database "$server_dir/data/game_dev2.db" \
+  --user addpassiveqa --password-file "$proof_dir/addpassiveqa-password" \
+  --screens "$proof_dir/add-passive"
+```
+
 ### 重跑牌組卡面 NEXT
 
 用 `episode-first` 與 `rare-first` 測例核對回覆前後的 `NEXT` 顏色、R1 五組材料及成長素材不繪製進度。另用 `next-matrix` 種子和 `--case next-matrix` 進入牌組，查看分放在兩副牌組的兩張 Lv2。兩副牌組的 Lv2 都顯示 `2/4`，卡冊仍為 `0/2`，普通 Lv5 保持無下一階進度。從大廳進出過程核對原服存檔及零交換。 [測試腳本](../../../tools/legacy-web/check_source_deck_growth_rare.py) · [原版與新版對照](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-next-progress/README.md)

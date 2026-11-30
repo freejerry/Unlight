@@ -7,6 +7,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
+import { createQuestDataReader } from '../../web-client/quest-data.js';
 import { canCombineLobbyWeaponPair, canCombineLobbyWeaponSelection, getSynthesisPassiveId, isLobbyCrestWeapon } from '../../web-client/session.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
 
@@ -506,6 +507,77 @@ const occupiedCrestRows = [occupiedCrestBase, occupiedCrestMars, occupiedCrestHa
 const occupiedCrestCommand = '0010001131353330362c31353331302c3135333131';
 const occupiedCrestThorn = '0042789c6360b03ec5c0a02ec0c8c0f09f81818189150880b40810b39a18d6989800198c864082d9b8c60044998229909a1e46981c030001830671';
 const occupiedCrestPayload = inflateSync(Buffer.from(occupiedCrestThorn.slice(4), 'hex'));
+const carapace = weapon(15309, 7001);
+const spareCarapace = weapon(15310, 7001);
+const carapaceDefinition = { id: 7001, weaponType: 1, cardCost: 0, restriction: '', materialUseCount: 1, materialExp: 15,
+  materialAddParams: 0 };
+const carapaceRows = Object.freeze([crestBase, carapace, spareCarapace]);
+const carapaceCatalog = [...crestCatalog, carapaceDefinition];
+// Captured from the original Lobby and a fresh Data login with the spare copy still in the Binder.
+const carapaceCommand = '0010000b31353330362c3135333039';
+const carapaceUpdate = '0042789c6360b03ec5c0a0accbc8c0f09f81818189010244406c1313288fd9b4c60041b1027105503d03a321481200ce04054e';
+const carapaceSuccess = '000f010000232d00003bca';
+const carapaceFreshData = '0006789c8551bd4ec4300cf6d11e3dae0b3f230231307ab0f3d77645bc08e28a84400c076c7d0084041312032b032c4c8807'
+  + '6162b8f9d47b0b1cd25e8b1870f2d9fe9cc4c9a700c00a006c2e9e5fea9bbbfaed76fef4be787d9c3f7c004435041b088601'
+  + 'c928948633f86dab8254a3418b0e33cc85ae2b6485caa1ced12834da6f615c0e4f099703c253226922212e907d290a2bb160'
+  + 'fbe0f462524ef1b03c3edbe3105408be75d2f549ba1bfad52e1d112ad5e4a9b1d8ce46c80e17264771f288c29277ec69e633'
+  + '251b36d89fd7522432a818755fcc1f6ddc684bd96a7228fe47db5a41643123e24ee8f86a7a5de2c9d1f965296cdf56aca862'
+  + '97659936b6a2cae6c4da14ac2be572a3adb1ae3bdc0b31fc6363c16e246ed262d02e45e1cfd3cf4093af10b7eebdff06aa4a'
+  + '4f7b';
+
+test('direct passive installation matches original Lobby confirmation and fresh Data inventory', async t => {
+  const { session, feed, writes, weaponRequests } = authenticatedLobby(t, carapaceRows, 22, crestStock, carapaceCatalog);
+  const pending = session.combineLobbyWeapon(crestInput(carapace));
+  await tick();
+  assert.deepEqual(writes, [carapaceCommand]);
+  assert.deepEqual(weaponRequests, [[9005, 7001]]);
+  feed(carapaceUpdate);
+  await tick();
+  assert.equal(session.initialData.slotInventory, carapaceRows);
+  feed(carapaceSuccess);
+  const receipt = await pending;
+  const installed = { ...crestPacked, exp: 120, counts: [5, 0], maxCounts: [5, 0], passivePasses: [1] };
+  const packedWeapon = { ...crestBase, combinedData: installed };
+  assert.deepEqual(receipt, { weapon: { ...packedWeapon, combinedData: { ...installed, passiveIds: [44], restriction: '' } },
+    consumedInventoryIds: [carapace.inventoryId] });
+  assert.deepEqual(session.initialData.slotInventory, [receipt.weapon, spareCarapace]);
+  const reader = createQuestDataReader();
+  const dataReply = readReply(Buffer.from(carapaceFreshData, 'hex'));
+  assert.equal(dataReply.command, 6);
+  reader.push(inflateSync(dataReply.takeRest(2048)));
+  assert.deepEqual(reader.slotInventory(), [packedWeapon, spareCarapace]);
+
+  await assert.rejects(session.combineLobbyWeapon(crestInput(spareCarapace)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, [carapaceCommand]);
+  assert.deepEqual(session.initialData.slotInventory, [receipt.weapon, spareCarapace]);
+});
+
+test('direct passive installation checks the original open slot, stock and master before CS16', async t => {
+  const recipes = await readFile(new URL('../../app/server/data/csv/tcn/CombineCases.csv', import.meta.url), 'utf8');
+  assert.deepEqual(recipes.split(/\r?\n/).filter(row => row.startsWith('7001,')),
+    ['7001,"{:base=>[9000..11000]}",8,1,40,0,0,100']);
+  const master = crestCatalog.find(row => row.id === 9005);
+  const eligible = base => canCombineLobbyWeaponSelection(base, [carapace], master, [carapaceDefinition]);
+  assert.equal(eligible(crestBaseAt(3, 31)), true);
+  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 15)), true);
+  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 14)), false);
+  assert.equal(eligible(crestBaseAt(2, 30, { passiveSlots: 0 })), false);
+  assert.equal(eligible(crestBaseAt(2, 30)), false);
+  assert.equal(eligible(occupiedCrestBase), false);
+  assert.equal(eligible(crestBaseAt(5, 105, { base: [1, 1, 0, -1] })), false);
+  assert.equal(eligible(crestBaseAt(5, 105, { base: [1, 0, -1, 1] })), true);
+  assert.equal(eligible(crestBaseAt(5, 105, { base: [2, 0, -1, 2] })), false);
+  assert.equal(eligible({ ...crestBase, deckIndex: 1 }), false);
+  assert.equal(canCombineLobbyWeaponSelection(crestBase, [{ ...carapace, deckIndex: 1 }], master, [carapaceDefinition]), false);
+  assert.equal(canCombineLobbyWeaponSelection(crestBase, [carapace], master, [{ ...carapaceDefinition, materialExp: 10 }]), false);
+
+  const rows = [crestBaseAt(2, 30, { passiveSlots: 0 }), carapace, spareCarapace];
+  const { session, writes } = authenticatedLobby(t, rows, 22, crestStock, carapaceCatalog);
+  await assert.rejects(session.combineLobbyWeapon(crestInput(carapace)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  await assert.rejects(session.combineLobbyWeapon(crestInput(carapace, spareCarapace)), { kind: 'lobby-weapon-synthesis-unavailable' });
+  assert.deepEqual(writes, []);
+  assert.equal(session.initialData.slotInventory, rows);
+});
 
 test('Crest eligibility follows all original level boundaries and guards signed EXP before dispatch', async () => {
   const constants = await readFile(new URL('../../app/server/src/constants/common_constants.rb', import.meta.url), 'utf8');
@@ -579,7 +651,7 @@ test('Crest crafting retains the occupied original pass and its remaining and ma
   assert.deepEqual(session.initialData.slotInventory, [receipt.weapon]);
 });
 
-function crestReplyWithChangedText(payload, field, replacement) {
+function synthesisReplyWithChangedText(payload, field, replacement) {
   let offset = 24; // Physical ID, master ID, and the fixed base/add stats and maxima.
   for (const name of ['passiveIds', 'restriction', 'counts', 'maxCounts', 'passivePasses']) {
     if (name === 'passivePasses') offset += 9; // Level, EXP, and passive slot count.
@@ -595,6 +667,20 @@ function crestReplyWithChangedText(payload, field, replacement) {
   throw new Error(`Unknown SC66 text field: ${field}`);
 }
 
+for (const [field, replacement] of [['passiveIds', '45'], ['passivePasses', '2'], ['counts', '4|0'], ['maxCounts', '6|0']]) {
+  test(`direct passive installation leaves inventory intact after mismatched SC66 ${field}`, async t => {
+    const { session, feed, writes } = authenticatedLobby(t, carapaceRows, 22, crestStock, carapaceCatalog);
+    const pending = assert.rejects(session.combineLobbyWeapon(crestInput(carapace)), { kind: 'lobby-weapon-synthesis-uncertain' });
+    await tick();
+    const payload = inflateSync(Buffer.from(carapaceUpdate.slice(4), 'hex'));
+    const changed = synthesisReplyWithChangedText(payload, field, replacement);
+    feed('0042' + deflateSync(changed).toString('hex'), carapaceSuccess);
+    await pending;
+    assert.equal(session.initialData.slotInventory, carapaceRows);
+    assert.deepEqual(writes, [carapaceCommand]);
+  });
+}
+
 for (const [name, field, replacement] of [
   ['missing added passive', 'passiveIds', '41'],
   ['substituted added passive', 'passiveIds', '41|45'],
@@ -608,7 +694,7 @@ for (const [name, field, replacement] of [
     const pending = assert.rejects(session.combineLobbyWeapon(crestInput(occupiedCrestMars, occupiedCrestHaumea)),
       { kind: 'lobby-weapon-synthesis-uncertain' });
     await tick();
-    const changed = crestReplyWithChangedText(occupiedCrestPayload, field, replacement);
+    const changed = synthesisReplyWithChangedText(occupiedCrestPayload, field, replacement);
     feed('0042' + deflateSync(changed).toString('hex'), crestThornSuccess);
     await pending;
     assert.equal(session.initialData.slotInventory, occupiedCrestRows);
@@ -621,9 +707,9 @@ test('Crest crafting retains an added passive that also occurs as the result wea
   const { session, feed } = authenticatedLobby(t, [base, occupiedCrestMars, occupiedCrestHaumea], 22, crestStock, crestCatalog);
   const pending = session.combineLobbyWeapon(crestInput(occupiedCrestMars, occupiedCrestHaumea));
   await tick();
-  const withIds = crestReplyWithChangedText(occupiedCrestPayload, 'passiveIds', '48|48');
-  const withRestriction = crestReplyWithChangedText(withIds, 'restriction', '8');
-  const update = crestReplyWithChangedText(withRestriction, 'passivePasses', '5');
+  const withIds = synthesisReplyWithChangedText(occupiedCrestPayload, 'passiveIds', '48|48');
+  const withRestriction = synthesisReplyWithChangedText(withIds, 'restriction', '8');
+  const update = synthesisReplyWithChangedText(withRestriction, 'passivePasses', '5');
   update.writeInt32BE(10007, 4);
   feed('0042' + deflateSync(update).toString('hex'), '000f010000271700003bca');
   const { weapon: result } = await pending;

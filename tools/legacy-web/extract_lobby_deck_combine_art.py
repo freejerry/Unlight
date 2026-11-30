@@ -37,6 +37,7 @@ PINS = {
 WEAPONS = {
     5000: ('item_b_m000.swf', 'f8f7676e9dae88ef72376b45dcb65bb3d0c8dc293fcf47cc7b5f69725291a060'),
     5025: ('item_b_n001.swf', '91d1cfa54abb63cca2157fae4a208b3b93058c76fc26a5ecab2950a9fea3dfb0'),
+    7001: ('item_b_l001.swf', 'f4052f5c715a3da70481b89e4613008e43fdb5ef1a50f1142a2eec4545d01238'),
     9003: ('item_b_y021.swf', 'fdc7d22202b600c84398c71c6bcd59d3287698c0eb5a1df0c323fc1408169ccc'),
     9004: ('item_b_y011.swf', 'f828dcbbeb2a5e3e869c2a9e95a5e84a8573f9bdabffda6b018455784fba6cc8'),
     9005: ('item_b_y001.swf', '3aec9a9b67cf5d65e13b19428878444449ddb4da1d788d4a20f66892c12582b9'),

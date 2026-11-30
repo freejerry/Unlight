@@ -157,6 +157,7 @@
 .lobby-deck-combine-restriction { text-align: right; }
 .lobby-deck-combine-result-passive-name { font-size: 16px; }
 .lobby-deck-combine-result-passive-count {
+  padding-block-start: 2px;
   padding-inline-end: 2px;
   color: #e0e0e0;
   font: 24px 'Bradley Gratis', serif;

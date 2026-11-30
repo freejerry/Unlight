@@ -151,6 +151,9 @@ const SYNTHESIS_MARS_CREST_ID = 6001;
 const SYNTHESIS_HAUMEA_CREST_ID = 6003;
 const SYNTHESIS_CREST_MINIMUM_LEVEL = 5;
 const SYNTHESIS_CREST_EXPERIENCE = 10;
+const SYNTHESIS_CARAPACE_ID = 7001;
+const SYNTHESIS_CARAPACE_PASS = 1;
+const SYNTHESIS_CARAPACE_EXPERIENCE = 15;
 const SYNTHESIS_RESTRICTION_BONUS = 5;
 const SYNTHESIS_MAX_EXPERIENCE = 0x7fffffff;
 // SC_LEVEL_EXP_TABLE, through the original Lv20 cap in CharaCardSlotInventory#update_exp.
@@ -1416,6 +1419,10 @@ function lobbyWeaponSynthesisRecipe(base, material) {
   if (base.combined === true && base.cardId === TRIUMPH_THORN_WEAPON_ID && material.cardId === SYNTHESIS_RELIEF_ID
       && data?.level === 2 && data.exp === 10 && hasNoAddedSynthesisPassives(data, TRIUMPH_THORN_PASSIVES)
       && Array.isArray(data.add) && data.add.length === 4 && Array.from(data.add).every(Number.isInteger)) return 'dedicated-relief';
+  if (base.combined === true && base.cardId === SYNTHESIS_FORTIFIED_DAGGER_ID && material.cardId === SYNTHESIS_CARAPACE_ID
+      && Number.isInteger(data?.exp) && data.exp <= SYNTHESIS_MAX_EXPERIENCE - SYNTHESIS_CARAPACE_EXPERIENCE
+      && data.level === weaponLevelForExperience(data.exp) && weaponPassiveSlotsForLevel(data.level) === 1
+      && hasNoAddedSynthesisPassives(data, [], 1) && hasCoherentUnrestrictedAddStats(data)) return 'added-passive';
   if (base.combined !== true || !SYNTHESIS_INITIAL_RESULTS.has(base.cardId) || !(data?.level < 20)) return null;
   if (material.cardId === SYNTHESIS_RELIEF_ID) return 'relief';
   if (base.cardId !== SYNTHESIS_FORTIFIED_DAGGER_ID || material.cardId !== SYNTHESIS_EL_KNIFE_ID
@@ -1430,6 +1437,11 @@ function hasCoherentSynthesisStats(base, definition) {
     && baseValues.reduce((sum, value) => sum + value, 0) <= baseMax;
 }
 
+function hasCoherentUnrestrictedAddStats({ add, level }) {
+  return Array.isArray(add) && add.length === 4
+    && Array.from(add).every(value => Number.isInteger(value) && value >= 0 && value <= level);
+}
+
 export function canCombineLobbyWeaponPair(base, material, baseDefinition, materialDefinition) {
   const recipe = lobbyWeaponSynthesisRecipe(base, material);
   const dedicated = recipe === 'dedicated-relief';
@@ -1440,6 +1452,15 @@ export function canCombineLobbyWeaponPair(base, material, baseDefinition, materi
     // The authored #1 recipe adds 1 or 2 near ATK. The old Lv1 cap clamps either roll to 1.
     return materialDefinition.weaponType === 0 && materialDefinition.restriction === '' && materialDefinition.materialExp === 5
       && materialDefinition.materialAddParams === 0x01000000;
+  }
+  if (recipe === 'added-passive') {
+    if (!Array.isArray(baseDefinition.passiveIds) || baseDefinition.passiveIds.length !== 0
+        || materialDefinition.weaponType !== 1 || materialDefinition.restriction !== '' || materialDefinition.materialUseCount !== 1
+        || materialDefinition.materialExp !== SYNTHESIS_CARAPACE_EXPERIENCE || materialDefinition.materialAddParams !== 0
+        || !hasCoherentSynthesisStats(base, baseDefinition)) return false;
+    // Ruby's normal_combine_id_check rechecks the master, even for a passive-only recipe.
+    const [nearAttack, nearDefense, farAttack, farDefense] = base.combinedData.base;
+    return nearAttack > 0 && nearAttack > nearDefense && nearAttack > farAttack && nearAttack >= farDefense;
   }
   if (materialDefinition.weaponType !== 1 || materialDefinition.materialExp !== (recipe === 'initial' ? 5 : 30)) return false;
   return !dedicated || (materialDefinition.restriction === '' && materialDefinition.materialAddParams === 0
@@ -1478,8 +1499,7 @@ function crestSynthesisResults(base, materials) {
   if (base?.kind !== LOBBY_WEAPON_SLOT || base.deckIndex !== 0 || base.cardId !== SYNTHESIS_FORTIFIED_DAGGER_ID
       || base.combined !== true || !Number.isInteger(data?.exp) || !(data.level >= SYNTHESIS_CREST_MINIMUM_LEVEL)
       || data.level !== weaponLevelForExperience(data.exp) || !hasCoherentCrestPassives(data)
-      || !Array.isArray(data.add) || data.add.length !== 4
-      || !Array.from(data.add).every(value => Number.isInteger(value) && value >= 0 && value <= data.level)
+      || !hasCoherentUnrestrictedAddStats(data)
       || !Array.isArray(materials) || materials.length < 1 || materials.length > 2
       || !Array.from(materials).every(row => row?.kind === LOBBY_WEAPON_SLOT && row.deckIndex === 0
         && row.combined === false && row.inventoryId !== base.inventoryId && SYNTHESIS_SINGLE_CREST_RESULTS.has(row.cardId))) return null;
@@ -1524,6 +1544,17 @@ function matchesDedicatedWeaponLevelUp(before, after) {
     && sameValues(after.add, before.add) && after.addMax === before.addMax
     && sameValues(after.counts, before.counts) && sameValues(after.maxCounts, before.maxCounts)
     && sameValues(after.passivePasses, before.passivePasses);
+}
+
+function matchesAddedWeaponPassive(before, after, expectedExperience) {
+  const level = weaponLevelForExperience(expectedExperience);
+  return after.level === level && after.passiveSlots === weaponPassiveSlotsForLevel(level)
+    && sameValues(after.base, before.base) && after.baseMax === before.baseMax
+    && sameValues(after.add, before.add) && after.addMax === before.addMax
+    && sameValues(after.passiveIds, [getSynthesisPassiveId(SYNTHESIS_CARAPACE_PASS)])
+    && sameValues(after.passivePasses, [SYNTHESIS_CARAPACE_PASS])
+    && sameValues(after.counts, [SYNTHESIS_ADDED_PASSIVE_USES, 0])
+    && sameValues(after.maxCounts, [SYNTHESIS_ADDED_PASSIVE_USES, 0]);
 }
 
 function matchesCrestWeaponSynthesis(before, after, definition, expectedExperience) {
@@ -6394,6 +6425,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
               || update.combinedData.restriction !== resultDefinition.restriction || update.combinedData.exp !== expectedExp
               || (recipe === 'ordinary' && !matchesOrdinaryWeaponSynthesis(base.combinedData, update.combinedData))
               || (recipe === 'dedicated-relief' && !matchesDedicatedWeaponLevelUp(base.combinedData, update.combinedData))
+              || (recipe === 'added-passive' && !matchesAddedWeaponPassive(base.combinedData, update.combinedData, expectedExp))
               || (crestResults && !matchesCrestWeaponSynthesis(base.combinedData, update.combinedData, resultDefinition, expectedExp))) {
             throw new SessionError('protocol');
           }

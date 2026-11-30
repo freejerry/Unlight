@@ -302,8 +302,13 @@
 ### 紋章合成保留追加被動
 
 - 原版卡冊登入資料保存追加技能的索引、剩餘次數和上限。原服 `COMB_PASSIVE_SET` 定義 15 個索引，索引 0 也代表技能，是否佔用依剩餘次數判定。合成回覆先列成品固有技能，再列有剩餘次數的追加技能。用完時原版清掉次數、上限與索引。 [原版索引](../../../app/server/src/model/chara_card_slot_inventory.rb#L70) · [原版消耗](../../../app/server/src/model/chara_card_slot_inventory.rb#L665) · [原版回覆順序](../../../app/server/src/model/chara_card_slot_inventory.rb#L768)
-- 隔離原服用玄帝的甲羅 #7001 追加「霸王閃擊 +」，以原版方法消耗兩次，準備 Lv5／120 EXP 與 3／5 次的強化匕首。雙紋章變更成凱旋之棘時，Lv5／140 EXP 的同一實體保留索引 1、追加技能 #44 與 3／5 次，新增固有技能 #41。加入追加被動素材的玩家操作另待驗收。 [原版固定資料與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-crest-retains-passive/stock-ruby/README.md>)
+- 隔離原服用玄帝的甲羅 #7001 追加「霸王閃擊 +」，以原版方法消耗兩次，準備 Lv5／120 EXP 與 3／5 次的強化匕首。雙紋章變更成凱旋之棘時，Lv5／140 EXP 的同一實體保留索引 1、追加技能 #44 與 3／5 次，新增固有技能 #41。 [原版固定資料與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-crest-retains-passive/stock-ruby/README.md>)
 - 兩版從正式大廳進牌組，實測單枚失敗保留材料，雙枚成功才消耗，五筆封包逐位元組一致。`Parameter Up!!` 外框同為舞台 `(303,265)`、174×150。Flash 比較畫面的上方原卡複本隱藏追加圖示，下方新卡及返回卡冊均顯示 3／5。新版沿用原版 15 格圖示並保留同一顯示規則，重新登入讀回同一實體與 3／5。結果第二列的次數 `3` 沒有加減值，卡面小字的取樣和光暈仍有差異。另以原服 Raid 模型核對扣次與用盡回覆，新版戰鬥畫面的即時扣次與用盡顯示待驗。 [原版比較複本](../../../app/client/src/model/WeaponCard.as#L810) · [兩版畫面與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-crest-retains-passive/README.md>)
+
+### 以玄帝的甲羅追加被動
+
+- 原版武器卡冊選一把尚有空的追加槽的合成武器，進 `LEVELUP!` 後拖入玄帝的甲羅 #7001。原值有一個空槽的強化匕首 #9005 Lv5／105 EXP，合成後保留武器實體和攻防數值，增加 15 EXP 並追加索引 1 的「霸王閃擊 +」#44，剩餘與上限各為 5。Flash 在拖放時判斷空槽和重複技能。專用武器、其他素材和混合配方列入後續驗收。 [原版拖放](../../../app/client/src/model/CombineEditDeck.as#L1116) · [原版加算與消耗](../../../app/server/src/model/chara_card_slot_inventory.rb#L877) · [重跑步驟](qa.md#重跑以玄帝的甲羅追加被動)
+- 兩版實際從正式牌組拖入第一張甲羅，按合成後播放揭曉，新版亦實測原版鏈條音的播放時機。三筆合成封包相同。比較畫面第一列顯示 `× 5 ( + 5 )`，卡面顯示 `5/5`，結果 OK 後直接返回合成盤。第二張甲羅觸發「警告／被動技能無法再增加」，外框同為舞台 `(303,290)`、174×100，並保留材料。兩版重新登入後皆可看到同一武器與 5／5。原版離開牌組會透過 `CS6`／`SC68` 把匕首存到卡冊第二格，新版仍保存原來的排序值。小字白色光暈仍有渲染差異。 [兩版畫面與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-add-passive/README.md>)
 
 ### 普通角色卡升級
 

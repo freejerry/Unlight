@@ -790,6 +790,13 @@
         "width": 82,
         "height": 70
       },
+      "item_b_l001.swf": {
+        "file": "weapon-7001.png",
+        "x": -64,
+        "y": -64,
+        "width": 128,
+        "height": 128
+      },
       "item_b_y021.swf": {
         "file": "weapon-9003.png",
         "x": -52,
@@ -1923,6 +1930,19 @@
       "renderer": "JPEXS FFDec 26.6.0",
       "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
       "sha256": "8c6cac7fd428b7fa47108f321f46da4d9ca5f96980aade592eb90e327632d54d"
+    },
+    "weapon-7001.png": {
+      "source": "public/image/card_weapon/item_b_l001.swf",
+      "sourceSha256": "f4052f5c715a3da70481b89e4613008e43fdb5ef1a50f1142a2eec4545d01238",
+      "sourceFrame": 1,
+      "sourceWeaponId": 7001,
+      "sourceCardOrigin": [
+        83,
+        100
+      ],
+      "renderer": "JPEXS FFDec 26.6.0",
+      "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+      "sha256": "c2214bf87238100d583ca693312bbcc29effe3b686ebbee262fa4da0249c9435"
     },
     "weapon-9003.png": {
       "source": "public/image/card_weapon/item_b_y021.swf",
@@ -3200,11 +3220,11 @@
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
       "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
-      "sha256": "eb06cd94c071fe56e0a8b35e2c7a7dd111241abbf76952f6ec0d059555bcb006",
+      "sha256": "038a26d0ec373171733023e522e2c58cdae735aa52b724e78a68cbc2c0a45d47",
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 773,
+      "codepoints": 777,
       "missingGlyphs": "",
       "textSources": [
         {
@@ -3216,6 +3236,7 @@
             5025,
             6001,
             6003,
+            7001,
             9003,
             9004,
             9005,

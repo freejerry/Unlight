@@ -15,7 +15,7 @@ active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin'
                    'weapon-synthesis-equip' => 1, 'weapon-synthesis-dedicated' => 1,
                    'weapon-synthesis-ordinary' => 1, 'weapon-synthesis-dedicated-levelup' => 1,
                    'weapon-synthesis-dedicated-craft' => 1, 'weapon-synthesis-dedicated-craft-levelup' => 1,
-                   'weapon-synthesis-dedicated-craft-passive' => 1 }.fetch(mode)
+                   'weapon-synthesis-dedicated-craft-passive' => 1, 'weapon-synthesis-add-passive' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
@@ -27,7 +27,8 @@ weapon_synthesis_dedicated_craft_levelup = mode == 'weapon-synthesis-dedicated-c
 weapon_synthesis_dedicated_craft_passive = mode == 'weapon-synthesis-dedicated-craft-passive'
 weapon_synthesis_dedicated_craft = mode == 'weapon-synthesis-dedicated-craft' ||
   weapon_synthesis_dedicated_craft_levelup || weapon_synthesis_dedicated_craft_passive
-dedicated_weapon_roster = weapon_synthesis_dedicated || weapon_synthesis_dedicated_craft
+weapon_synthesis_add_passive = mode == 'weapon-synthesis-add-passive'
+dedicated_weapon_roster = weapon_synthesis_dedicated || weapon_synthesis_dedicated_craft || weapon_synthesis_add_passive
 weapon_synthesis_ordinary = mode == 'weapon-synthesis-ordinary'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
 slot_edit = mode == 'slot-edit'
@@ -141,7 +142,7 @@ DB.transaction do
       abort "Unexpected prepared source for ordinary weapon synthesis: #{[result, weapon_ids, packed, mineral.chara_card_deck_id, mineral.before_deck_id].inspect}"
     end
   end
-  if weapon_synthesis_dedicated_craft
+  if weapon_synthesis_dedicated_craft || weapon_synthesis_add_passive
     relief_requirements = [[5026, 100]]
     relief_requirements.concat([[5025, 30], [5024, 10]]) if weapon_synthesis_dedicated_craft_levelup
     base, mineral = [1, 5000].map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
@@ -184,15 +185,20 @@ DB.transaction do
       experience += passive_material.card.material_exp
       expected_param2 = 563357697
     end
-    crests = [6001, 6003].map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
+    material_ids = weapon_synthesis_add_passive ? [7001, 7001] : [6001, 6003]
+    material_exp = weapon_synthesis_add_passive ? 15 : 10
+    available_materials = material_ids.map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
     prepared = [base.level, base.exp, base.combine_passive_num_max, base.combine_param1_str, base.combine_param2, base.combine_param3]
-    abort 'Unexpected original crest synthesis fixture' unless base.card.restriction.empty? &&
+    abort 'Unexpected original combined weapon fixture' unless base.card.restriction.empty? &&
       prepared == [5, experience, 1, '72058148088709120', expected_param2, 268435456] &&
-      crests.all? { |row| row && !row.combined? && row.card.material_exp == 10 } &&
-      binder.refresh.chara_card_slot_inventories.map(&:id).sort == [base.id, *crests.map(&:id)].sort &&
+      available_materials.all? { |row| row && !row.combined? && row.card.material_exp == material_exp } &&
+      binder.refresh.chara_card_slot_inventories.map(&:id).sort == [base.id, *available_materials.map(&:id)].sort &&
       materials.all? { |row| row.refresh.chara_card_deck_id.zero? && row.before_deck_id == binder.id }
+    if weapon_synthesis_add_passive
+      eligible = available_materials.all? { |material| CharaCardSlotInventory.combine_check(base, [material]) }
+      abort 'Unexpected original passive material eligibility' unless eligible
     # The legacy helper rejects full passive slots globally, unlike Flash's checkCrest and Avatar.combine.
-    if !weapon_synthesis_dedicated_craft_passive && !CharaCardSlotInventory.combine_check(base, crests)
+    elsif !weapon_synthesis_dedicated_craft_passive && !CharaCardSlotInventory.combine_check(base, available_materials)
       abort 'Unexpected original crest material eligibility'
     end
   end

@@ -25,7 +25,7 @@ const slotKinds = new Map([['weapon', 0], ['event', 2]]);
 const slotColorNames = ['NONE', 'WHITE', 'BLACK', 'RED', 'GREEN', 'BLUE', 'YELLOW', 'PURPLE'];
 const combinedWeaponStartId = 50000; // Const.COMBINE_WEAPON_START_ID.
 const supportedCombinedWeaponMasters = new Set([9003, 9004, 9005, 10000]);
-const synthesisMaterialMasters = new Set([5000, 5025, 6001, 6003]);
+const synthesisMaterialMasters = new Set([5000, 5025, 6001, 6003, 7001]);
 const cardLabel = row => row?.card?.name || `卡片 #${row.cardId}`;
 const returnCardEase = 'cubic-bezier(.39,.575,.565,1)';
 

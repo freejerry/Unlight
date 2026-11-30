@@ -805,6 +805,161 @@ def check_dedicated_craft(browser, args):
         (args.screens / "native-dedicated-craft-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 
 
+def check_add_passive(browser, args):
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    avatar_id = profile[0]
+    assert flags == 0
+
+    def stored():
+        return snapshot(args, avatar_id, player_id)
+
+    before = stored()
+    base, used, spare = before["slots"]
+    base_id, used_id, spare_id = (row[1] for row in (base, used, spare))
+    assert [base[3], used[3], spare[3]] == [9005, 7001, 7001]
+    assert all((row[0], row[2], row[4:]) == ("Binder", 0, (0, 0)) for row in (base, used, spare)), before
+    initial_packed = packed_slots(args.database, avatar_id)
+    page, stage, peers, errors, trace, initial = open_synthesis_fixture(browser, args, player_id, observe_exchange=True)
+    assert stage_box(stage, stage) == [0, 0, 780, 680]
+    source = physical_row(initial, base_id)
+    stats = source["combinedData"]
+    assert stats == {"level": 5, "exp": 105, "base": [1, 0, 0, -1], "baseMax": 2, "add": [0] * 4,
+                     "addMax": 20, "counts": [0, 0], "maxCounts": [0, 0], "passiveSlots": 1, "passivePasses": []}, stats
+    deck, binder, _ = weapon_tab(stage)
+    base_tile = binder.locator(f'button[data-slot-inventory-id="{base_id}"]')
+    base_tile.click()
+    badge = 'img[data-weapon-passive="44"][data-weapon-passive-pass="1"]'
+    count = '[data-weapon-passive-count-for="44"]'
+
+    def expect_new_passive(card):
+        expect(card.locator(badge)).to_be_visible(timeout=TIMEOUT)
+        expect(card.locator(count)).to_have_text("5/5")
+
+    def shot(label):
+        page.mouse.move(548, 655)
+        capture(stage, args.screens, f"native-add-passive-{label}.png", animations="allow")
+
+    expect(base_tile.locator(badge)).to_have_count(0)
+    shot("binder-before")
+    deck.locator("#lobby-deck-combine-open").click()
+    scene = deck.locator("#lobby-deck-combine")
+    base_slot = scene.locator('[data-combine-slot="0"]')
+    material_slot = scene.locator('[data-combine-slot="1"]')
+    submit = scene.locator("#lobby-deck-combine-submit")
+    presentation = scene.locator("#lobby-deck-combine-presentation")
+    comparison = scene.locator("#lobby-deck-combine-result")
+    back = deck.locator("#lobby-deck-back")
+    expect(base_slot).to_have_attribute("data-inventory-id", str(base_id), timeout=TIMEOUT)
+    tile = scene.locator('#lobby-deck-combine-binder button[data-card-id="7001"]')
+    expect(tile).to_have_attribute("data-inventory-id", str(used_id))
+    expect(tile).to_have_attribute("data-free-copies", "2")
+    expect(tile.locator(".lobby-deck-combine-face-name")).to_have_text("玄帝的甲羅", timeout=TIMEOUT)
+    expect(tile.locator(".lobby-deck-combine-face-caption")).to_have_text("合成之後暫時附加強化被動技")
+    drag_to_stage(page, stage, tile, 165, 593)
+    expect(material_slot).to_have_attribute("data-inventory-id", str(used_id))
+    expect(material_slot).to_have_attribute("data-quantity", "1")
+    expect(scene.locator("#lobby-deck-combine-quantity-1-increase")).to_have_count(0)
+    expect(submit).to_be_enabled()
+    assert not trace["sent"] and not trace["replies"] and stored() == before
+    shot("staged")
+
+    hold_reply(page, 16, 15, 11)
+    submit.click()
+    await_held_reply(page, timeout=TIMEOUT)
+    try:
+        expect(presentation).to_be_hidden()
+        expect(comparison).to_be_hidden()
+        expect(back).to_be_disabled()
+        expect(material_slot).to_have_attribute("data-inventory-id", str(used_id))
+        assert page.evaluate("window.qaGrowthChain.requested") == 0
+        shot("sc15-held")
+    finally:
+        deliver_reply(page)
+    expect(presentation).to_be_visible(timeout=TIMEOUT)
+    assert [row["physicalIds"] for row in trace["sent"]] == [[base_id, used_id]], trace
+    assert [row["command"] for row in trace["replies"]] == [66, 15], trace
+    raw, confirmed = trace["replies"]
+    assert struct.unpack_from(">ii", bytes.fromhex(raw["uncompressedHex"])) == (base_id, 9005)
+    assert (confirmed["success"], confirmed["cardId"], confirmed["inventoryId"]) == (1, 9005, base_id)
+    created = presentation.locator("#lobby-deck-combine-created-weapon")
+    expect(created).to_have_attribute("data-level", "5")
+    expect(created).to_have_attribute("data-exp", "120")
+    expect_new_passive(created)
+    page.wait_for_function("window.qaGrowthChain.playing === 1", timeout=TIMEOUT)
+    shot("presentation")
+    presentation.locator("#lobby-deck-combine-presentation-ok").click()
+    expect(comparison).to_have_attribute("data-exp-state", "complete", timeout=TIMEOUT)
+    expect(stage.locator("#login-alert[open]")).to_have_count(0)
+    expect(comparison.locator('img[src*="synthesis-level-up.png"]')).to_have_count(0)
+    expect(comparison.locator("#lobby-deck-combine-previous-weapon").locator(badge)).to_have_count(0)
+    expect_new_passive(comparison.locator("#lobby-deck-combine-result-weapon"))
+    row = comparison.locator('[data-combine-passive-slot="0"][data-passive-kind="added"]')
+    expect(row).to_have_attribute("data-passive-occupied", "true")
+    expect(row).to_have_attribute("src", re.compile(r"/result-skill-a\.png$"))
+    assert stage_box(stage, row) == [12, 364, 536, 54]
+    expect(comparison.locator('[data-combine-passive-slot="1"]')).to_have_count(0)
+    expect(comparison.locator('[data-combine-passive-id="44"]')).to_have_text("霸王閃擊 +", timeout=TIMEOUT)
+    expect(comparison.locator('[data-combine-passive-count-for="44"]')).to_have_text("5")
+    expect(comparison.locator('[data-combine-passive-delta-for="44"]')).to_have_text("5")
+    gain = comparison.locator('[data-combine-passive-gain-for="44"]')
+    expect(gain).to_have_attribute("src", re.compile(r"/result-mark-plus\.png$"))
+    assert all(abs(actual - source) < .1 for actual, source in zip(stage_box(stage, gain), [449.05, 372.05, 16, 16]))
+    expect(comparison.locator('[data-combine-passive-caption-for="44"]')).to_contain_text("發動此技能所需要的行動卡值-1")
+    for name in ("near-attack", "near-defence", "far-attack", "far-defence"):
+        expect(comparison.locator(f'[data-result-stat="{name}-add"]')).to_have_text("0")
+        expect(comparison.locator(f'[data-result-stat="{name}-cap"]')).to_have_attribute("data-previous-value", "5")
+    shot("comparison")
+
+    comparison.locator("#lobby-deck-combine-result-ok").click()
+    expect(base_slot).to_have_attribute("data-inventory-id", str(base_id))
+    expect(base_slot).to_have_attribute("data-exp", "120")
+    expect_new_passive(base_slot)
+    expect(material_slot).not_to_have_attribute("data-inventory-id", str(used_id))
+    expect(tile).to_have_attribute("data-inventory-id", str(spare_id))
+    expect(tile).to_have_attribute("data-free-copies", "1")
+    after = stored()
+    assert after == dict(before, slots=[base, spare]), after
+    after_packed = packed_slots(args.database, avatar_id)
+    spare_packed = next(row for row in initial_packed if row[0] == spare_id)
+    assert after_packed == [(base_id, 9005, 5, 120, "72058148088709120", 580134913, 268435456), spare_packed], after_packed
+
+    drag_to_stage(page, stage, tile, 165, 593)
+    alert = stage.locator('#login-alert[data-kind="lobby-deck-combine-rejected"]')
+    expect(alert.locator("#login-alert-title")).to_have_text("警告", timeout=TIMEOUT)
+    expect(alert.locator("#login-alert-message")).to_have_text("被動技能無法再增加")
+    expect(material_slot).not_to_have_attribute("data-inventory-id", str(spare_id))
+    expect(submit).to_be_hidden()
+    assert len(trace["sent"]) == 1 and len(trace["replies"]) == 2
+    assert stored() == after and packed_slots(args.database, avatar_id) == after_packed
+    alert_box = stage_box(stage, alert)
+    shot("full-slot")
+    alert.locator("#login-alert-ok").click()
+    expect(alert).to_have_count(0)
+    back.click()
+    expect(scene).to_have_count(0)
+    close_hall(stage, "deck", deck)
+    assert all(not peer.is_closed() for peer in peers) and not errors, errors
+    sign_out(page, args.database, player_id)
+
+    page, stage, _, errors, _, restored = open_synthesis_fixture(browser, args, player_id)
+    updated = dict(stats, exp=120, counts=[5, 0], maxCounts=[5, 0], passivePasses=[1])
+    assert restored == dict(initial, slots=[dict(source, combinedData=updated), physical_row(initial, spare_id)])
+    deck, binder, _ = weapon_tab(stage)
+    restored_tile = binder.locator(f'button[data-slot-inventory-id="{base_id}"][data-card-id="9005"]')
+    restored_tile.click()
+    expect_new_passive(restored_tile)
+    expect_new_passive(deck.locator("#lobby-deck-preview"))
+    shot("relogin")
+    close_hall(stage, "deck", deck)
+    assert stored() == after and not errors, errors
+    if args.screens:
+        proof = {"stage": [780, 680], "fullSlotAlert": alert_box, "before": before, "after": after,
+                 "physical": {"base": base_id, "used": used_id, "spare": spare_id}, "packed": [initial_packed, after_packed],
+                 "profiles": [initial, restored], "synthesis": {"sent": trace["sent"], "replies": trace["replies"]}}
+        (args.screens / "native-add-passive-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -813,7 +968,7 @@ def main():
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
     parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon", "dedicated-exp", "dedicated-craft",
-                                           "dedicated-craft-levelup", "dedicated-craft-passive"), default="mineral-and-exp")
+                                           "dedicated-craft-levelup", "dedicated-craft-passive", "add-passive"), default="mineral-and-exp")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -828,6 +983,8 @@ def main():
                 check_dedicated_level_up(browser, args)
             elif args.case in ("dedicated-craft", "dedicated-craft-levelup", "dedicated-craft-passive"):
                 check_dedicated_craft(browser, args)
+            elif args.case == "add-passive":
+                check_add_passive(browser, args)
             else:
                 check_weapons(browser, args)
         finally:
