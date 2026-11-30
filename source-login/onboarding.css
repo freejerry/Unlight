@@ -226,11 +226,12 @@
 .onboarding-tutorial-ambience img { opacity: .19921875; mix-blend-mode: plus-lighter; }
 
 .onboarding-tutorial-cue { position: absolute; overflow: hidden; transform-origin: top left; }
-.onboarding-tutorial-hold-tile { position: absolute; overflow: hidden; }
+:is(.onboarding-tutorial-hold-tile, .onboarding-tutorial-pulse-tile) { position: absolute; overflow: hidden; }
 
 .onboarding-tutorial-cue img {
   animation: onboarding-cue-intro 166.6667ms steps(4, end),
     onboarding-cue-cycle 1416.6667ms steps(34, end) 166.6667ms infinite;
+  animation-delay: var(--onboarding-cue-delay, 0ms), calc(166.6667ms + var(--onboarding-cue-delay, 0ms));
 }
 
 @keyframes onboarding-cue-intro {
@@ -272,15 +273,15 @@
 .onboarding-tutorial-choices[data-layered] img[data-button-variant='flat'],
 .onboarding-tutorial-choices:not([data-layered]) img[data-button-variant='layered'] { display: none; }
 
-.onboarding-tutorial-button-art > img,
+.onboarding-tutorial-button-art > [data-button-state],
 .onboarding-tutorial-button:is(:hover, :focus-visible) + .onboarding-tutorial-button-art >
-    img:is([data-button-state='pulse'], [data-button-state='up']) {
+    :is([data-button-state='pulse'], [data-button-state='up']) {
   visibility: hidden;
 }
 
-.onboarding-tutorial-button-art > img:is([data-button-state='pulse'], [data-button-state='up']),
-.onboarding-tutorial-button:is(:hover, :focus-visible):not(:active) + .onboarding-tutorial-button-art > img[data-button-state='over'],
-.onboarding-tutorial-button:active + .onboarding-tutorial-button-art > img[data-button-state='down'] {
+.onboarding-tutorial-button-art > :is([data-button-state='pulse'], [data-button-state='up']),
+.onboarding-tutorial-button:is(:hover, :focus-visible):not(:active) + .onboarding-tutorial-button-art > [data-button-state='over'],
+.onboarding-tutorial-button:active + .onboarding-tutorial-button-art > [data-button-state='down'] {
   visibility: visible;
 }
 

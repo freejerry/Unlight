@@ -70,6 +70,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     frameTimers.forEach(timer => window.clearTimeout(timer));
     cancelHold();
     showPersistentHold();
+    for (const { pulseAnimation } of choices.values()) pulseAnimation?.cancel();
     view.remove();
   }, { once: true });
 
@@ -155,9 +156,18 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     const [images, flattened] = await Promise.all([
       readStates(definition), definition.flattened ? readStates(definition.flattened).catch(() => []) : [],
     ]);
+    let pulseAnimation;
     if (definition.pulse) {
-      const motion = reducedMotion.matches ? null : definition.pulse.motion;
-      const pulse = await read(motion).catch(() => null) ?? await read(definition.pulse.still);
+      const { atlas, motion, still } = definition.pulse;
+      const sprite = !reducedMotion.matches && atlas?.sheet ? await read(atlas).catch(() => null) : null;
+      let pulse;
+      if (sprite) {
+        ({ node: pulse, animation: pulseAnimation } = holdLayer(sprite, atlas));
+        pulse.className = 'onboarding-tutorial-pulse-tile';
+        pulseAnimation.cancel();
+      } else {
+        pulse = await read(reducedMotion.matches ? null : motion).catch(() => null) ?? await read(still);
+      }
       images.splice(1, 0, pulse);
     }
     if (images.some(image => !image)) throw new Error('Tutorial controls unavailable');
@@ -172,6 +182,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       images.push(...flattened);
     }
     art.append(...images);
+    return pulseAnimation;
   }
 
   function atFrame(start, frame, action) {
@@ -241,7 +252,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     const stop = segment?.stopFrame;
     const coveringDepth = stopped ? segment.control?.depth : undefined;
     for (const [name, state] of choices) {
-      const { button, art, definition } = state;
+      const { button, art, definition, pulseAnimation } = state;
       const choice = entries.findLast(entry => entry.button === name && (!entry.stoppedOnly || stopped)
         && (entry.fromFrame ?? stop) <= frame && frame <= (entry.toFrame ?? stop));
       const hit = choice?.hit ?? definition.hit;
@@ -252,6 +263,11 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const enabled = !ending && visible && isOnStage(hit) && !covered && choice.enabled !== false
         && (choice.enabledFromFrame ?? 0) <= frame && frame <= (choice.enabledToFrame ?? stop);
       state.target = enabled && !definition.hoverOnly ? choice.targetFrame : null;
+      const wasVisible = !button.hidden;
+      if (visible !== wasVisible) {
+        if (visible) pulseAnimation?.play();
+        else pulseAnimation?.cancel();
+      }
       button.hidden = !visible;
       if (definition.hoverOnly) button.style.pointerEvents = enabled ? '' : 'none';
       else button.disabled = !enabled;
@@ -312,6 +328,9 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const cueWindow = document.createElement('span');
       cueWindow.className = 'onboarding-tutorial-cue';
       cueWindow.style.zIndex = segment.cueDepth ?? '';
+      if (segment.cuePhase) {
+        cueWindow.style.setProperty('--onboarding-cue-delay', `${-segment.cuePhase * 1000 / frameRate}ms`);
+      }
       const [x, y, width, height] = segment.cuePosition ?? [cue.x, cue.y, cue.width, cue.height];
       place(cueWindow, [x, y, cue.width, cue.height]);
       if (width !== cue.width || height !== cue.height) {
@@ -408,7 +427,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       outerPositions = [{ frame: 1, hit: nextButton.hit }, ...(manifest.outerPositions ?? [])];
       outer.style.zIndex = nextButton.depth ?? '';
       outerArt.style.zIndex = nextButton.depth ?? '';
-      const branchArtwork = Object.entries(buttons).map(([name, definition]) => {
+      const branchArtwork = Object.entries(buttons).map(async ([name, definition]) => {
         const button = document.createElement(definition.hoverOnly ? 'span' : 'button');
         button.id = `onboarding-tutorial-${name}`;
         button.className = 'onboarding-tutorial-button';
@@ -430,7 +449,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         }
         choiceHolder.append(button, art);
         choices.set(name, state);
-        return prepareButton(button, art, definition);
+        state.pulseAnimation = await prepareButton(button, art, definition);
       });
       const [initial, cueImage, decodedHolds] = await Promise.all([
         prepare(segments[0]), read(cue?.strip), preparePersistentHolds(manifest.persistentHolds),

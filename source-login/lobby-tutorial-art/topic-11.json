@@ -1,0 +1,1657 @@
+{
+  "source": "public/image/tutorial/tut_duel_ch.swf",
+  "sourceSha256": "962253da3194bfe9e4071c65e1304b4e899ad47962a24a176b36935c19930d13",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "frameCount": 419,
+  "labels": {
+    "duel": 1,
+    "root": 141,
+    "ch": 150,
+    "room": 219,
+    "quick": 339
+  },
+  "startLabel": "duel",
+  "nextButton": {
+    "label": "返回",
+    "shape": "diamond",
+    "hit": [
+      807.8,
+      23.8,
+      80.4,
+      80.4
+    ],
+    "depth": 41,
+    "clipPath": "path(evenodd, \"M 40.199219 0 C 39.265885 0 38.366667 0.43411458 37.5 1.3007812 L 1.25 37.449219 C 0.45 38.315885 0.033333333 39.232552 0 40.199219 C 0 41.132552 0.41666667 42.016276 1.25 42.849609 L 29.199219 70.837891 L 29.199219 76.150391 L 34.503906 76.150391 L 37.449219 79.099609 C 38.315885 79.966276 39.232552 80.400391 40.199219 80.400391 C 41.165885 80.400391 42.082552 79.983724 42.949219 79.150391 L 45.941406 76.150391 L 51.150391 76.150391 L 51.150391 70.925781 L 79.099609 42.900391 C 79.966276 42.033724 80.400391 41.132552 80.400391 40.199219 C 80.400391 39.199219 79.966276 38.267057 79.099609 37.400391 L 42.949219 1.25 C 42.115885 0.41666667 41.199219 0 40.199219 0 z M 40.212891 1.2128906 C 40.837891 1.2045573 41.466276 1.4996094 42.099609 2.0996094 L 78.199219 38.300781 C 79.465885 39.567448 79.483333 40.817448 78.25 42.050781 L 51.150391 69.224609 L 51.150391 67.25 L 77.050781 41.349609 C 77.817448 40.582943 77.817448 39.817448 77.050781 39.050781 L 41.349609 3.25 L 39.050781 3.3496094 L 3.3007812 39.099609 C 2.6007812 39.799609 2.6007812 40.499219 3.3007812 41.199219 L 29.199219 67.134766 L 29.199219 69.0625 L 2.0996094 42 C 0.89960938 40.8 0.89960938 39.567448 2.0996094 38.300781 L 38.349609 2.1503906 C 38.966276 1.533724 39.587891 1.221224 40.212891 1.2128906 z M 36.298828 76.150391 L 38.203125 76.150391 L 39.050781 77 L 41.300781 77.099609 L 42.25 76.150391 L 44.244141 76.150391 L 42.099609 78.300781 C 40.832943 79.467448 39.567448 79.417057 38.300781 78.150391 L 36.298828 76.150391 z\")",
+    "up": {
+      "file": "duel-exit-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "duel-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "duel-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "pulse": {
+      "still": {
+        "file": "duel-exit-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "duel-exit-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    }
+  },
+  "outerPositions": [
+    {
+      "frame": 139,
+      "hit": [
+        671.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.19921875
+    },
+    {
+      "frame": 140,
+      "hit": [
+        671.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.6015625
+    },
+    {
+      "frame": 141,
+      "hit": [
+        671.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 1.0
+    },
+    {
+      "frame": 150,
+      "hit": [
+        787.8,
+        533.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 1.0
+    }
+  ],
+  "cue": {
+    "x": 704,
+    "y": 592,
+    "width": 32,
+    "height": 44,
+    "strip": {
+      "file": "duel-continue-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "buttons": {
+    "channel": {
+      "label": "頻道詳細說明",
+      "hit": [
+        568,
+        124,
+        161.90057678222655,
+        18.89997634887695
+      ],
+      "depth": 32,
+      "up": {
+        "file": "duel-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "duel-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "duel-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "duel-menu-pulse.png",
+          "x": 0,
+          "y": 0,
+          "width": 162,
+          "height": 19
+        },
+        "atlas": {
+          "file": "duel-menu-pulse.webp",
+          "width": 162,
+          "height": 19,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    "room": {
+      "label": "對戰室詳細說明",
+      "hit": [
+        568,
+        236,
+        161.90057678222655,
+        18.89997634887695
+      ],
+      "depth": 35,
+      "up": {
+        "file": "duel-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "duel-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "duel-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "duel-menu-pulse.png",
+          "x": 0,
+          "y": 0,
+          "width": 162,
+          "height": 19
+        },
+        "atlas": {
+          "file": "duel-menu-pulse.webp",
+          "width": 162,
+          "height": 19,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    "quick": {
+      "label": "快速比賽詳細說明",
+      "hit": [
+        568,
+        348,
+        161.90057678222655,
+        18.89997634887695
+      ],
+      "depth": 38,
+      "up": {
+        "file": "duel-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "duel-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "duel-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "duel-menu-pulse.png",
+          "x": 0,
+          "y": 0,
+          "width": 162,
+          "height": 19
+        },
+        "atlas": {
+          "file": "duel-menu-pulse.webp",
+          "width": 162,
+          "height": 19,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0,
+          "y": 0
+        }
+      }
+    }
+  },
+  "prefetchChoices": true,
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 32,
+      "motion": {
+        "file": "duel-play-1-32.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-32.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 32
+    },
+    {
+      "startFrame": 33,
+      "stopFrame": 52,
+      "motion": {
+        "file": "duel-play-33-52.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-52.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.05,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 32
+    },
+    {
+      "startFrame": 53,
+      "stopFrame": 77,
+      "motion": {
+        "file": "duel-play-53-77.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-77.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 32,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-77.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-52-77.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 23
+          },
+          "x": 14,
+          "y": 309,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 78,
+      "stopFrame": 102,
+      "motion": {
+        "file": "duel-play-78-102.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-102.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 32,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-102.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-55-102.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 23
+          },
+          "x": 268,
+          "y": 298,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 103,
+      "stopFrame": 127,
+      "motion": {
+        "file": "duel-play-103-127.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-127.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 32,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-127.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-55-127.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 23
+          },
+          "x": 266,
+          "y": 368,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 128,
+      "stopFrame": 149,
+      "motion": {
+        "file": "duel-play-128-149.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-149.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "channel",
+          "fromFrame": 141,
+          "enabledFromFrame": 147,
+          "toFrame": 149,
+          "targetFrame": 150
+        },
+        {
+          "button": "room",
+          "fromFrame": 141,
+          "enabledFromFrame": 147,
+          "toFrame": 149,
+          "targetFrame": 219
+        },
+        {
+          "button": "quick",
+          "fromFrame": 141,
+          "enabledFromFrame": 147,
+          "toFrame": 149,
+          "targetFrame": 339
+        }
+      ]
+    },
+    {
+      "startFrame": 150,
+      "stopFrame": 169,
+      "motion": {
+        "file": "duel-play-150-169.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-169.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 24,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-169.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-67-169.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 11
+          },
+          "x": 21,
+          "y": 43,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 170,
+      "stopFrame": 192,
+      "motion": {
+        "file": "duel-play-170-192.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-192.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 24,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-192.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-67-192.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 10
+          },
+          "x": 197,
+          "y": 43,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 193,
+      "stopFrame": 206,
+      "motion": {
+        "file": "duel-play-193-206.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-206.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 24
+    },
+    {
+      "startFrame": 207,
+      "stopFrame": 218,
+      "motion": {
+        "file": "duel-play-207-218.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-218.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ],
+        "targetFrame": 141,
+        "label": "返回對戰大廳教學選單"
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 24
+    },
+    {
+      "startFrame": 219,
+      "stopFrame": 233,
+      "motion": {
+        "file": "duel-play-219-233.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-233.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 28
+    },
+    {
+      "startFrame": 234,
+      "stopFrame": 241,
+      "motion": {
+        "file": "duel-play-234-241.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-241.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          1.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 28,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-241.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-67-241.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 4
+          },
+          "x": 196,
+          "y": 42,
+          "depth": 16
+        },
+        {
+          "file": "duel-hold-77-241.webp",
+          "width": 27,
+          "height": 48,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 1
+          },
+          "x": 263,
+          "y": 46,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 242,
+      "stopFrame": 274,
+      "motion": {
+        "file": "duel-play-242-274.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-274.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 28,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-274.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-83-274.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 12
+          },
+          "x": 21,
+          "y": 85,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 275,
+      "stopFrame": 284,
+      "motion": {
+        "file": "duel-play-275-284.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-284.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.05,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 28,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-284.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-89-284.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 7
+          },
+          "x": 21,
+          "y": 85,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 285,
+      "stopFrame": 304,
+      "motion": {
+        "file": "duel-play-285-304.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-304.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 28,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-304.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-94-304.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 3
+          },
+          "x": 393,
+          "y": 268,
+          "depth": 16
+        },
+        {
+          "file": "duel-hold-89-304.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 14
+          },
+          "x": 21,
+          "y": 43,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 305,
+      "stopFrame": 317,
+      "motion": {
+        "file": "duel-play-305-317.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-317.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 28,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-317.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-97-317.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 3
+          },
+          "x": 22,
+          "y": 406,
+          "depth": 16
+        },
+        {
+          "file": "duel-hold-89-317.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 3
+          },
+          "x": 21,
+          "y": 43,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 318,
+      "stopFrame": 329,
+      "motion": {
+        "file": "duel-play-318-329.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-329.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 28,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-329.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-89-329.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 15
+          },
+          "x": 21,
+          "y": 43,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 330,
+      "stopFrame": 338,
+      "motion": {
+        "file": "duel-play-330-338.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-338.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          -1.0,
+          -1.0,
+          760,
+          680
+        ],
+        "targetFrame": 141,
+        "label": "返回對戰大廳教學選單"
+      },
+      "cuePosition": [
+        708.0,
+        589.05,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 28,
+      "cuePhase": 1,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-338.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-89-338.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 0
+          },
+          "x": 21,
+          "y": 43,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 339,
+      "stopFrame": 353,
+      "motion": {
+        "file": "duel-play-339-353.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-353.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        708.0,
+        589.05,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 27
+    },
+    {
+      "startFrame": 354,
+      "stopFrame": 365,
+      "motion": {
+        "file": "duel-play-354-365.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-365.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        708.0,
+        589.05,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 27,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-365.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-67-365.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 11
+          },
+          "x": 21,
+          "y": 42,
+          "depth": 16
+        },
+        {
+          "file": "duel-hold-77-365.webp",
+          "width": 27,
+          "height": 48,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 8
+          },
+          "x": 87,
+          "y": 46,
+          "depth": 20
+        }
+      ]
+    },
+    {
+      "startFrame": 366,
+      "stopFrame": 390,
+      "motion": {
+        "file": "duel-play-366-390.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-390.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        708.0,
+        589.05,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 27,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-390.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-97-390.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 11
+          },
+          "x": 223,
+          "y": 406,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 391,
+      "stopFrame": 403,
+      "motion": {
+        "file": "duel-play-391-403.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-403.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          0.0,
+          0.0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        708.0,
+        589.05,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 27,
+      "holdLayers": [
+        {
+          "file": "duel-hold-base-403.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "duel-hold-97-403.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 0
+          },
+          "x": 223,
+          "y": 406,
+          "depth": 16
+        }
+      ]
+    },
+    {
+      "startFrame": 404,
+      "stopFrame": 419,
+      "motion": {
+        "file": "duel-play-404-419.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-419.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 47,
+        "hit": [
+          -1.0,
+          -1.0,
+          760,
+          680
+        ],
+        "targetFrame": 141,
+        "label": "返回對戰大廳教學選單"
+      },
+      "cuePosition": [
+        708.0,
+        589.05,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 27,
+      "cuePhase": 1
+    },
+    {
+      "startFrame": 141,
+      "stopFrame": 149,
+      "motion": {
+        "file": "duel-play-141-149.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "duel-stop-149.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "channel",
+          "fromFrame": 141,
+          "enabledFromFrame": 147,
+          "toFrame": 149,
+          "targetFrame": 150
+        },
+        {
+          "button": "room",
+          "fromFrame": 141,
+          "enabledFromFrame": 147,
+          "toFrame": 149,
+          "targetFrame": 219
+        },
+        {
+          "button": "quick",
+          "fromFrame": 141,
+          "enabledFromFrame": 147,
+          "toFrame": 149,
+          "targetFrame": 339
+        }
+      ]
+    }
+  ],
+  "files": {
+    "duel-exit-up.png": "448c3dd516f94a9f5a55952bf5001df7d2c96f522a85b04e57051bef664aae62",
+    "duel-exit-over.png": "c18e65503f16acfe505bcb083bc9e966867589ab46e07415d8d72e287889ea92",
+    "duel-exit-pulse.png": "794452c1e5793c15cf01a998a04293c5a910ba4f6989ae4829c50d3e4d0f677a",
+    "duel-exit-pulse.webp": "2b2a887662826989e2c1849093fa1216f46e87f40bf1f662d7ffd9bffe779b05",
+    "duel-continue-cue.png": "241b34dc0e8fe8e2faee31af13021606229307c4b8dfb82bfb369783312cc522",
+    "duel-menu-pulse.png": "5283ab83286659874bbecba2bdff844b2d1eea12b0437cdbf2dde5d5fbad0099",
+    "duel-menu-pulse.webp": "496c87c9884e75c7efbe3512b5bd0286371849fb3b44ce59df2e5162c95b21bd",
+    "duel-menu-up.png": "30c4e5be431b0032afc14141e8acb108f752750af22821f8598991394e1f57e6",
+    "duel-menu-over.png": "958f4e7b62332e59f20970cc9d798d54808f24cb6736e8ba62295c7e34c4247b",
+    "duel-play-1-32.webp": "1959c4effb3a0d1a29fd930a0828ed4f7ddb41af3f5e99a52b1092f9f54b1a81",
+    "duel-stop-32.webp": "d3a31dbc25e34e1c0636c87f4e4a87d1fccb980b7cfa1f8046349c26590a3460",
+    "duel-play-33-52.webp": "459935d7a13b2181037e2b9dec4d5cf54ac0db6236ecd8ee2639bbe2ddff9beb",
+    "duel-stop-52.webp": "ab303f2fc47af9e42052d1413b530704b342e33530151a08d96d2a70c9e87391",
+    "duel-play-53-77.webp": "b60ce250e29742f8e47541b7ed2b909003a30c5ddd7eb8bb7e50163b5b446a94",
+    "duel-stop-77.webp": "b99f99c477bfea68d7046f1fe38bd5aa68a8ed902d9cfbe861c837d960c08047",
+    "duel-hold-52-77.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-77.webp": "9e140c78343f469cc0c7fc998234d2ef9fb8f5e156ebf8dd97308c4edb8b955a",
+    "duel-play-78-102.webp": "d2c44a86ef9175daef096c59061aa0fb6f5dd80d5349318bc559942be29a9915",
+    "duel-stop-102.webp": "93f7f62823e09c527fd93a0fc1325b28e816b1abf6873b89fd1c5f9c21f476f4",
+    "duel-hold-55-102.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-102.webp": "f4c4f1b4e50b75697b6877e4f8039c108b1fe6680cb9ada885e3a0cb4ad2020f",
+    "duel-play-103-127.webp": "690ad08ed4ca747ee01466b70c66c57956441fcf950baf1051135954aad7bf9c",
+    "duel-stop-127.webp": "1e21362230fd725438ad961d771b5e97d7d3ee312437752706624c5a143ff829",
+    "duel-hold-55-127.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-127.webp": "66e20496e4bdb225dd6fe22d2787cda15952455931f769a17d5079a800d03ff7",
+    "duel-play-128-149.webp": "c1e8f18cfc71dfdd15b1b0ebf57541439cecff15bf51d64ec3cdb749d7bf2d91",
+    "duel-stop-149.webp": "2d47519580150ea238e8db4f7048fbc6b35a674b3d94bd2dae5e55bb71564e5b",
+    "duel-play-141-149.webp": "6c3738a28becb7dc2578f75682b330d023d09dc15c903ab1e635700c9958bada",
+    "duel-play-150-169.webp": "46b6b28d0c736d71a36b1b93be5aada747c02799e50f2f5c978d6e5ff2ef648c",
+    "duel-stop-169.webp": "0768ad375c468d85a93153ced8943637f4a9f9886a3fb8ff6826f8705ec75262",
+    "duel-hold-67-169.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-169.webp": "79421fcfe466f19a2350434b2944bbcbc3826f6217d6bc42aab98680151c5346",
+    "duel-play-170-192.webp": "18f7ccdaa9e40d5a6eca37c8505c8a427d50499a00de2b3de3db2e0fe3607bae",
+    "duel-stop-192.webp": "aed8614449410590c35c4e5e274a56088dbc604d0a63c5454eb8f0200277ef80",
+    "duel-hold-67-192.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-192.webp": "0e42ef9759ddbc5852365546df7b98fbd851aec55b2cbe52ee55e129576d8963",
+    "duel-play-193-206.webp": "d9584597d635b175095bed145aa08bdcc2bcd3c2f1d66752480669a8aa480528",
+    "duel-stop-206.webp": "35e9ce4d34b349c4c1f2d6cf58b983df7eec0bcee7bdfc308104bd1aea3d2780",
+    "duel-play-207-218.webp": "f07e7d28963e8db76b8ad0c947dcf8813985b81730c2651f96c92409fa1d6904",
+    "duel-stop-218.webp": "dde3fcca1713608a7831b80089bf2f7b9bc10e41346e61be1011a359331a37c0",
+    "duel-play-219-233.webp": "f13c0e6faca64cc95a6af9efca8cc00cc75cfda036f24a3f37fb0ab3d154d7a2",
+    "duel-stop-233.webp": "d59cf99385f8cf858a9553415442705d21a9b1e2d570f8cf7624b7d5eba794f9",
+    "duel-play-234-241.webp": "5b3abca8f4367a0725bec75121e7347b67f6ac0adf007db6df861d906584c4f0",
+    "duel-stop-241.webp": "a424b51b8414fc8e5fcbb85a24b0cb32fc4161b7a37e7271ee68498fd22ed8ab",
+    "duel-hold-67-241.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-77-241.webp": "c84ddfd9bf0bb2b24f1046fa555f1235dc9971db6e2a596b48fbe875a79c3eea",
+    "duel-hold-base-241.webp": "b42880e37d383c1b5d10233d2a1cba2300a10b44029cbdc0deb7e18ac82b0daf",
+    "duel-play-242-274.webp": "c2da1fb408936e5303cc09de500132089feef0d7f5ecd6e1836d57c99e2ce622",
+    "duel-stop-274.webp": "f34c5c67ffe3e0de804b92e894a2c1f7e42119c4423f69eafb32bfb06e6128e3",
+    "duel-hold-83-274.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-274.webp": "05cd74c691843ca0ff543242ea1f8234f23837af8a648684673d2ef5acfc5d2d",
+    "duel-play-275-284.webp": "76966f4e95012f4d3b24ca6063352740e8a33bd0fb0c6270c3635dc347866b65",
+    "duel-stop-284.webp": "9b2b77fd1e80521dd61501d2671cb6b0e74ad1b14c06f9e47271c0789d884bd0",
+    "duel-hold-89-284.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-284.webp": "4c4240cd70ae37597b222f4e62c055b8b91be2b3cdd452eaa063f0c8b7f050ca",
+    "duel-play-285-304.webp": "21a65824a036eaa6b4c292fde52d8ed0f42cd57e364aef2a5d41c53d038dc107",
+    "duel-stop-304.webp": "3e060fe7170fa5c3a231048035ef2bd5ce1af51100ed41b139c965474e96a2a5",
+    "duel-hold-94-304.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-89-304.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-304.webp": "0ab18d489ef3efb47fb50f6d6d83977e4ccf39a2dec6848ee2c351d0f830f5b0",
+    "duel-play-305-317.webp": "968bef96b74b6370ccf805b4f086c09b0b9edc500cf57073e0c139d7704327f5",
+    "duel-stop-317.webp": "c466b9dc8efd84a5b35f184c5b490a66edb51a182fc46ebba963038f47ca8dac",
+    "duel-hold-97-317.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-89-317.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-317.webp": "1f79f592d39e3cb2ecaef1b398e76e0a2d85833d2472dbff02b8bcb0ce99def4",
+    "duel-play-318-329.webp": "36a4803f00a8717995a60ba49abbde7c2b62df2a1d2f2cc0848c067d377248d2",
+    "duel-stop-329.webp": "f1df354a86d6f5675dd7bb972a9890bdca74e70851e846f7a4c70344b7e42b22",
+    "duel-hold-89-329.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-329.webp": "edd98cdd32db53cee7357008dc3cc1a24f891f07a1e0e96edc8103dff2bfd0ce",
+    "duel-play-330-338.webp": "9ef806f0c7978293c49ba36bd1bac3402ecbcd7b81f897d46001b3356b3f0dc4",
+    "duel-stop-338.webp": "03e043df2c37abd29a467c498379d578c9bdf986dacc5d42c3ab6e1eae96ab54",
+    "duel-hold-89-338.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-338.webp": "0feace6d0a2fc066297b57df239c204918fb837ae487913f21f6db0e5772b1cf",
+    "duel-play-339-353.webp": "f52bfa4943ec0f15febcf36835819dedfbb63a456d1e3feb5dd24d9348ab324f",
+    "duel-stop-353.webp": "93c3bf3803b5e5f07c48e85d2eb52c2ddedf4129497b7fe0bffa3b6a3aa72d50",
+    "duel-play-354-365.webp": "34e7d7f808dbb44ee1f78b75e23c79699639bb51cf3177487641fec40a2ae0d7",
+    "duel-stop-365.webp": "8f7c062391eb05c30c796d1abe0789c7ed8a06965f178b877e3eb236bad40140",
+    "duel-hold-67-365.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-77-365.webp": "8c80c06d2601bb1c6177cc8f9d28a7b1cd1c1e3de2f846d4d5d7d2b63847a51c",
+    "duel-hold-base-365.webp": "d441194db4900ff379dfaa7695fb6109b712bdf2907ad5e2a18f2c22ccfa2978",
+    "duel-play-366-390.webp": "5e2ac1d05d90f428a7a2585dcc0e8b287f162fbf1845ae965d599e6bd752e788",
+    "duel-stop-390.webp": "96ab5e4f206496e48d7ef25bd62d57470c8080c98fb8ac9a14b41e73850d48dc",
+    "duel-hold-97-390.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-390.webp": "18b986bd275b2eaa8a2f30950d4b8362eaf492bcd8f9cacd5dc1394fec4a5d4c",
+    "duel-play-391-403.webp": "f4310689dd8eca90dd0beeeccf3796f34b86edd1db19d1ceb5b2d16dabd3b999",
+    "duel-stop-403.webp": "424b758489ede9a1639068e711705ee0e828af038f4d62709cbdb368d6448ef5",
+    "duel-hold-97-403.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "duel-hold-base-403.webp": "301609909ec118d7dc38794d0b2f8ec684582b0c27a8902aaa8ec85087b7cac6",
+    "duel-play-404-419.webp": "10f4830f3195b5393f84e4f482716d36adcbad0fd3fbe12ceab4246a9aef16f2",
+    "duel-stop-419.webp": "fcde9d75d19174a1920467a83545b58828bccce954ab5aee01debdf1ce581ae9"
+  },
+  "persistentHolds": [
+    {
+      "fromFrame": 304,
+      "throughFrame": 338,
+      "holdFiles": [
+        "duel-hold-89-304.webp",
+        "duel-hold-89-317.webp",
+        "duel-hold-89-329.webp",
+        "duel-hold-89-338.webp"
+      ]
+    },
+    {
+      "fromFrame": 390,
+      "throughFrame": 403,
+      "holdFiles": [
+        "duel-hold-97-390.webp",
+        "duel-hold-97-403.webp"
+      ]
+    }
+  ]
+}

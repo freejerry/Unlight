@@ -1,0 +1,1318 @@
+{
+  "source": "public/image/tutorial/tut_quest_ch.swf",
+  "sourceSha256": "afef9eeb38d4236c94a047d71322a50e7e5d30a5e4310ca40c49ec8801d436f8",
+  "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3",
+  "labels": {
+    "quest_outline": 1,
+    "quest": 58,
+    "quest_search": 73,
+    "quest_quest": 179
+  },
+  "stage": [
+    780,
+    680
+  ],
+  "movieStage": [
+    760,
+    680
+  ],
+  "frameRate": 24,
+  "frameCount": 368,
+  "startLabel": "quest_outline",
+  "nextButton": {
+    "label": "返回",
+    "shape": "diamond",
+    "hit": [
+      759.8,
+      568.0,
+      80.4,
+      80.4
+    ],
+    "depth": 36,
+    "clipPath": "path(evenodd, \"M 40.199219 0 C 39.265885 0 38.366667 0.43411458 37.5 1.3007812 L 1.25 37.449219 C 0.45 38.315885 0.033333333 39.232552 0 40.199219 C 0 41.132552 0.41666667 42.016276 1.25 42.849609 L 29.199219 70.837891 L 29.199219 76.150391 L 34.503906 76.150391 L 37.449219 79.099609 C 38.315885 79.966276 39.232552 80.400391 40.199219 80.400391 C 41.165885 80.400391 42.082552 79.983724 42.949219 79.150391 L 45.941406 76.150391 L 51.150391 76.150391 L 51.150391 70.925781 L 79.099609 42.900391 C 79.966276 42.033724 80.400391 41.132552 80.400391 40.199219 C 80.400391 39.199219 79.966276 38.267057 79.099609 37.400391 L 42.949219 1.25 C 42.115885 0.41666667 41.199219 0 40.199219 0 z M 40.212891 1.2128906 C 40.837891 1.2045573 41.466276 1.4996094 42.099609 2.0996094 L 78.199219 38.300781 C 79.465885 39.567448 79.483333 40.817448 78.25 42.050781 L 51.150391 69.224609 L 51.150391 67.25 L 77.050781 41.349609 C 77.817448 40.582943 77.817448 39.817448 77.050781 39.050781 L 41.349609 3.25 L 39.050781 3.3496094 L 3.3007812 39.099609 C 2.6007812 39.799609 2.6007812 40.499219 3.3007812 41.199219 L 29.199219 67.134766 L 29.199219 69.0625 L 2.0996094 42 C 0.89960938 40.8 0.89960938 39.567448 2.0996094 38.300781 L 38.349609 2.1503906 C 38.966276 1.533724 39.587891 1.221224 40.212891 1.2128906 z M 36.298828 76.150391 L 38.203125 76.150391 L 39.050781 77 L 41.300781 77.099609 L 42.25 76.150391 L 44.244141 76.150391 L 42.099609 78.300781 C 40.832943 79.467448 39.567448 79.417057 38.300781 78.150391 L 36.298828 76.150391 z\")",
+    "up": {
+      "file": "entrance-exit-up.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "over": {
+      "file": "entrance-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "down": {
+      "file": "entrance-exit-over.png",
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 81
+    },
+    "pulse": {
+      "still": {
+        "file": "entrance-exit-pulse.png",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      },
+      "motion": {
+        "file": "entrance-exit-pulse.webp",
+        "x": 0,
+        "y": 0,
+        "width": 81,
+        "height": 81
+      }
+    }
+  },
+  "outerPositions": [
+    {
+      "frame": 1,
+      "hit": [
+        759.8,
+        568.0,
+        80.4,
+        80.4
+      ],
+      "opacity": 1.0
+    },
+    {
+      "frame": 65,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.19921875
+    },
+    {
+      "frame": 66,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.3984375
+    },
+    {
+      "frame": 67,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.6015625
+    },
+    {
+      "frame": 68,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 0.80078125
+    },
+    {
+      "frame": 69,
+      "hit": [
+        663.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 1.0
+    },
+    {
+      "frame": 73,
+      "hit": [
+        775.8,
+        567.8,
+        80.4,
+        80.4
+      ],
+      "opacity": 1.0
+    }
+  ],
+  "buttons": {
+    "search": {
+      "up": {
+        "file": "quest-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "quest-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "atlas": {
+          "file": "quest-menu-pulse-atlas.webp",
+          "width": 160,
+          "height": 17,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0.95,
+          "y": 1
+        }
+      },
+      "depth": 30,
+      "hit": [
+        560.05,
+        40,
+        161.95,
+        18.95
+      ],
+      "label": "探索詳細說明"
+    },
+    "quest": {
+      "up": {
+        "file": "quest-menu-up.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "over": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "down": {
+        "file": "quest-menu-over.png",
+        "x": 0,
+        "y": 0,
+        "width": 162,
+        "height": 19
+      },
+      "pulse": {
+        "still": {
+          "file": "quest-menu-pulse.png",
+          "x": 0.95,
+          "y": 1,
+          "width": 160,
+          "height": 17
+        },
+        "atlas": {
+          "file": "quest-menu-pulse-atlas.webp",
+          "width": 160,
+          "height": 17,
+          "sheet": {
+            "columns": 12,
+            "frames": 35,
+            "phase": 0
+          },
+          "x": 0.95,
+          "y": 1
+        }
+      },
+      "depth": 33,
+      "hit": [
+        568.05,
+        472,
+        161.95,
+        18.95
+      ],
+      "label": "攻略詳細說明"
+    }
+  },
+  "cue": {
+    "x": 704,
+    "y": 592,
+    "width": 32,
+    "height": 44,
+    "strip": {
+      "file": "entrance-continue-cue.png",
+      "x": 0,
+      "y": 0,
+      "width": 32,
+      "height": 1716
+    }
+  },
+  "segments": [
+    {
+      "startFrame": 1,
+      "stopFrame": 26,
+      "motion": {
+        "file": "quest-play-1-26.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-26.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 30
+    },
+    {
+      "startFrame": 27,
+      "stopFrame": 43,
+      "motion": {
+        "file": "quest-play-27-43.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-43.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 30
+    },
+    {
+      "startFrame": 44,
+      "stopFrame": 57,
+      "motion": {
+        "file": "quest-play-44-57.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-57.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        704.0,
+        592.0,
+        32.0,
+        44.05035400390625
+      ],
+      "cueDepth": 30
+    },
+    {
+      "startFrame": 58,
+      "stopFrame": 72,
+      "motion": {
+        "file": "quest-play-58-72.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-72.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "choices": [
+        {
+          "button": "search",
+          "fromFrame": 65,
+          "targetFrame": 73
+        },
+        {
+          "button": "quest",
+          "fromFrame": 65,
+          "targetFrame": 179
+        }
+      ]
+    },
+    {
+      "startFrame": 73,
+      "stopFrame": 96,
+      "motion": {
+        "file": "quest-play-73-96.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-96.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30
+    },
+    {
+      "startFrame": 97,
+      "stopFrame": 109,
+      "motion": {
+        "file": "quest-play-97-109.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-109.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-109.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-70-109.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 3
+          },
+          "x": 264,
+          "y": 291,
+          "depth": 12
+        }
+      ]
+    },
+    {
+      "startFrame": 110,
+      "stopFrame": 131,
+      "motion": {
+        "file": "quest-play-110-131.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-131.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-131.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-74-131.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 15
+          },
+          "x": 52,
+          "y": 131,
+          "depth": 13
+        },
+        {
+          "file": "quest-hold-78-131.webp",
+          "width": 27,
+          "height": 48,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 0
+          },
+          "x": 229,
+          "y": 232,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 132,
+      "stopFrame": 153,
+      "motion": {
+        "file": "quest-play-132-153.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-153.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-153.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-85-153.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 17
+          },
+          "x": 492,
+          "y": 29,
+          "depth": 14
+        }
+      ]
+    },
+    {
+      "startFrame": 154,
+      "stopFrame": 167,
+      "motion": {
+        "file": "quest-play-154-167.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-167.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-167.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-85-167.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 7
+          },
+          "x": 492,
+          "y": 29,
+          "depth": 14
+        }
+      ]
+    },
+    {
+      "startFrame": 168,
+      "stopFrame": 178,
+      "motion": {
+        "file": "quest-play-168-178.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-178.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 58,
+        "label": "返回任務頁"
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30
+    },
+    {
+      "startFrame": 179,
+      "stopFrame": 201,
+      "motion": {
+        "file": "quest-play-179-201.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-201.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30
+    },
+    {
+      "startFrame": 202,
+      "stopFrame": 222,
+      "motion": {
+        "file": "quest-play-202-222.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-222.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-222.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-85-222.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 18
+          },
+          "x": 492,
+          "y": 29,
+          "depth": 13
+        },
+        {
+          "file": "quest-hold-78-222.webp",
+          "width": 27,
+          "height": 48,
+          "sheet": {
+            "columns": 12,
+            "frames": 12,
+            "phase": 4
+          },
+          "x": 596,
+          "y": 12,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 223,
+      "stopFrame": 243,
+      "motion": {
+        "file": "quest-play-223-243.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-243.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-243.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-101-243.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 5
+          },
+          "x": 20,
+          "y": 59,
+          "depth": 17
+        }
+      ]
+    },
+    {
+      "startFrame": 244,
+      "stopFrame": 264,
+      "motion": {
+        "file": "quest-play-244-264.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-264.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-264.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-110-264.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 4
+          },
+          "x": 37,
+          "y": 461,
+          "depth": 18
+        },
+        {
+          "file": "quest-hold-107-264.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 14
+          },
+          "x": 221,
+          "y": 37,
+          "depth": 22
+        }
+      ]
+    },
+    {
+      "startFrame": 265,
+      "stopFrame": 287,
+      "motion": {
+        "file": "quest-play-265-287.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-287.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-287.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-113-287.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 4
+          },
+          "x": 470,
+          "y": 306,
+          "depth": 18
+        },
+        {
+          "file": "quest-hold-107-287.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 19
+          },
+          "x": 221,
+          "y": 100,
+          "depth": 22
+        }
+      ]
+    },
+    {
+      "startFrame": 288,
+      "stopFrame": 311,
+      "motion": {
+        "file": "quest-play-288-311.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-311.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-311.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-107-311.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 20
+          },
+          "x": 221,
+          "y": 186,
+          "depth": 18
+        }
+      ]
+    },
+    {
+      "startFrame": 312,
+      "stopFrame": 334,
+      "motion": {
+        "file": "quest-play-312-334.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-334.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-334.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-116-334.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 19
+          },
+          "x": 246,
+          "y": 310,
+          "depth": 18
+        }
+      ]
+    },
+    {
+      "startFrame": 335,
+      "stopFrame": 357,
+      "motion": {
+        "file": "quest-play-335-357.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-357.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ]
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30,
+      "holdLayers": [
+        {
+          "file": "quest-hold-base-357.webp",
+          "x": 0,
+          "y": 0,
+          "width": 780,
+          "height": 680,
+          "depth": 0
+        },
+        {
+          "file": "quest-hold-101-357.webp",
+          "width": 3,
+          "height": 10,
+          "sheet": {
+            "columns": 24,
+            "frames": 24,
+            "phase": 21
+          },
+          "x": 20,
+          "y": 59,
+          "depth": 18
+        }
+      ]
+    },
+    {
+      "startFrame": 358,
+      "stopFrame": 368,
+      "motion": {
+        "file": "quest-play-358-368.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "still": {
+        "file": "quest-stop-368.webp",
+        "x": 0,
+        "y": 0,
+        "width": 780,
+        "height": 680
+      },
+      "control": {
+        "type": "continue",
+        "depth": 42,
+        "hit": [
+          0,
+          0,
+          760,
+          680
+        ],
+        "targetFrame": 58,
+        "label": "返回任務頁"
+      },
+      "cuePosition": [
+        705.55,
+        432.55,
+        32.0,
+        44.0
+      ],
+      "cueDepth": 30
+    }
+  ],
+  "persistentHolds": [
+    {
+      "fromFrame": 153,
+      "throughFrame": 167,
+      "holdFiles": [
+        "quest-hold-85-153.webp",
+        "quest-hold-85-167.webp"
+      ]
+    }
+  ],
+  "files": {
+    "entrance-exit-up.png": "448c3dd516f94a9f5a55952bf5001df7d2c96f522a85b04e57051bef664aae62",
+    "entrance-exit-over.png": "858128533023e72d75f9bcb7857632a993677b0e4bdd8d36f30c668384e275b1",
+    "entrance-exit-pulse.png": "794452c1e5793c15cf01a998a04293c5a910ba4f6989ae4829c50d3e4d0f677a",
+    "entrance-exit-pulse.webp": "2b2a887662826989e2c1849093fa1216f46e87f40bf1f662d7ffd9bffe779b05",
+    "entrance-continue-cue.png": "7917d818d9b70384a883f1804b5b333f683b4cc62bf4cdc831dff9993887e752",
+    "quest-menu-over.png": "b994f2d94a0ac11d021660971675d3b480aa114c51e46572f3b20ee41291d0dd",
+    "quest-menu-up.png": "84f1e527d0fc0731c6c4d3824a77ce02fe8efe8dac073e0511338d7d07554f3b",
+    "quest-menu-pulse.png": "9fa7d95df0104b3a8c58612e59a462fd5ae6ae3f5a4f8fd269e14021e7521461",
+    "quest-menu-pulse-atlas.webp": "1f9adc2e94b8b9435e0de4b2ca815db1f9f051fbdfcfd48c67d838e4887629c5",
+    "quest-play-1-26.webp": "16ae73f2302134cb8472f8c3864f35cd5d810ccb65a829f8bff697ee0594baa3",
+    "quest-stop-26.webp": "70cf7907c04f90b92fd715b34228f6f4da48fe79097c08913b561b79b4fd377e",
+    "quest-play-27-43.webp": "6cdae3eb270d717aab1cb3349f135cd48eccc1b85ec89309566b06da2b2feab1",
+    "quest-stop-43.webp": "42564b8adca07d8851cc88d9c1302c8fe6c6954367c39e7607350275215f2f85",
+    "quest-play-44-57.webp": "abaad1020c229bf433dde2127cde79f9c1ac5cf928201f115c714c770f2e8b10",
+    "quest-stop-57.webp": "3f9881e5f36145d2a74e12fa2a61360b3685b41d9f2e6370496d823526fd49db",
+    "quest-play-58-72.webp": "363ff3cac74c49348f5b6dfbcf446585c23528484785be1592621499e7a5cb24",
+    "quest-stop-72.webp": "7de3b468762c749274ead4e99a5e064668b5c1691976ba6359d350af07f486cc",
+    "quest-play-73-96.webp": "90b32865954b6620f2394c0c29cfb04158c0c025553cf1d57f4a26e2a8a863ce",
+    "quest-stop-96.webp": "6e9e498c79b116303ed62ff8a49179b8ea999d0d444f4ef7142a93b8e78f0ce8",
+    "quest-play-97-109.webp": "c4003760c79969c639ef3d70f40dac6565230d024f36aeae46761bcdc8e570a4",
+    "quest-stop-109.webp": "30434e4eaf256651be8f52ee547e3d9b11c0c1e79643db23fb7dea3f2f264f62",
+    "quest-hold-70-109.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-base-109.webp": "99a91580310491fe442b68f708ac89caaa16ed275b1a35404878ccd2647164ab",
+    "quest-play-110-131.webp": "c8f187a5c26f263efdf628dacd8ca4c6a8cac8c9a24d9d639b3089fee050c35b",
+    "quest-stop-131.webp": "aa911ae0bf029c136502513a75b92288566f823c7a28ea9f4e80e49fc670d4a1",
+    "quest-hold-74-131.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-78-131.webp": "25cd1a2727739e48f4592e4dc4dc31bcd4ae6bac26247e5b86ddc45218718264",
+    "quest-hold-base-131.webp": "05d2a1b677d7128abf7334db4a5acde57ee2b5da80925f61a29a3ca6f21db0cb",
+    "quest-play-132-153.webp": "629356383adf5bafc62b181242f73c3eb6b0f8789d00acbde970539593ad199f",
+    "quest-stop-153.webp": "69f77b8d1d3e8dd54c0226e9ff2af331c7d279aa14e825fc00094e839a322d01",
+    "quest-hold-85-153.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-base-153.webp": "7d1115ad6b456f98b2ad33b2f3787d8701f46c1309fb0e9e8ef64ff23aeb622d",
+    "quest-play-154-167.webp": "955d417a2ce1a48cc050785c8aa1505ed49cf7dcf95e3efa85df06778ded1e63",
+    "quest-stop-167.webp": "04aa030dd8edadb5424e9e3f3bf145107275b9d30538cbae0bccea41512fff0e",
+    "quest-hold-85-167.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-base-167.webp": "cc2dcd3d22ececfbcdcec2b7c240e1983fc018a630e7b420a5c210dec8188675",
+    "quest-play-168-178.webp": "43b8a50560535b6cfc2e4ae859dcf446b78c96217cc0268e7d89fe558afab71c",
+    "quest-stop-178.webp": "400c747f382e5068fe5e2eb27aa447e6d3ac834aae0bb43da5e05ab6439edd8c",
+    "quest-play-179-201.webp": "0cb37d18a4e5c20992b574208b1b1fe4d4aeba802db0e2296ec82360b2f21e93",
+    "quest-stop-201.webp": "56e746188c3fb8cabee2de8446f27d90704227e1b2bba33cd562111916165afd",
+    "quest-play-202-222.webp": "904b846eb518839a96382b5b4669a8d12269205eb1eec3328261711027b111e8",
+    "quest-stop-222.webp": "4e3fcd66e3cc46bc56bbdbf610f73cd6a2170cee66fee72714ed1621bfb44791",
+    "quest-hold-85-222.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-78-222.webp": "2f4855529da250ed00c108c26a11c27db9f4a3b73283bc16b5f3e3e4699014d9",
+    "quest-hold-base-222.webp": "75060753bd0987fdee09aad9402fdd81fec68a7bb08a6fd72274e4a794ffdf0f",
+    "quest-play-223-243.webp": "100995cf783a754b7062daafc0f7006fc9a34121bda621f661f8835b630843c7",
+    "quest-stop-243.webp": "38cdcbb79912f6316abac3de75266de52043307ac8c8cf5879203f17669d143b",
+    "quest-hold-101-243.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-base-243.webp": "34fd2c86be0bf4c9d1415eb96ed5d6db868a81f118a91ab98d5179eb0d9e7fd1",
+    "quest-play-244-264.webp": "4210c5a68d27527586f46a56935a553c16c2f2a261c92c3f81a05aa5d76bbf1d",
+    "quest-stop-264.webp": "46d8325f2d5c1b9d2d5779668b0f2cf151a36f4b4faaf3ba87f34322eae1e940",
+    "quest-hold-110-264.webp": "7a72cd88f4abd58120a58c4fe72e2eb6ac6513f4d087ce0c95dedd58a76520ae",
+    "quest-hold-107-264.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-base-264.webp": "644a46b7ce4e2b947079593b7f749779f83f49f489e010758fbf89d3f99d012a",
+    "quest-play-265-287.webp": "770405bd4cbe16983ae6867b29d110eeb3272590f80f3d913b28b75b122e9163",
+    "quest-stop-287.webp": "341d642dc96e7e87ea1c3c1efefff6e889640bfa46eb0ec59dd6a6a9c8d44da6",
+    "quest-hold-113-287.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-107-287.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-base-287.webp": "1c4bf31c90bf5253dbc2e1b6c555bf6d479330edf8f827e783dc066e0e037a15",
+    "quest-play-288-311.webp": "161d1a4c0c91298749ff3eb6ceb1f7ee5a154253c30b1a96c0e520973da7249f",
+    "quest-stop-311.webp": "44ef26a55f64bb81b7af74f53b40d7482841919757f348468bceed8afb03d8f0",
+    "quest-hold-107-311.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-base-311.webp": "4ac030ce7f29cec69f5d9faa3a6145bbbf13aeb532243490c7abf6471a01c96f",
+    "quest-play-312-334.webp": "7ac028dbaa60589ec39c6eba247744662b2271f90060df6bd7113583cb526073",
+    "quest-stop-334.webp": "131392b8e2a8351c9c3544568b7f4047626d6ac6bdb49984887f2fb9072d153d",
+    "quest-hold-116-334.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-base-334.webp": "66547221726df5c26d21f14b5549a72729b3bb81b514e3e556ce27f4ad010d68",
+    "quest-play-335-357.webp": "5aedcf269b6fc47471f07c43a2842a2686c72d787a2f91cd1c628cae25b43654",
+    "quest-stop-357.webp": "e640b6e7bffb0936ed7cca32b0e3f6b917e2592974f011cdb6e6f84552cf2d14",
+    "quest-hold-101-357.webp": "51f30b2c84c7c68f4c2ebfa9425669b3f4a9213ded4584198b466c2903707097",
+    "quest-hold-base-357.webp": "22b057110daae20f4a869f78968480bfc919a427cbcb33536eb9b37149371f29",
+    "quest-play-358-368.webp": "591f1a14c61e589135a7f8ccf4328277890028cebdff5593d599b0226ab8daba",
+    "quest-stop-368.webp": "3d12a5cbae9cbaeaed48f096cbc961b9dd9bcfe1e0e9e85a40dac65793722ec4"
+  }
+}

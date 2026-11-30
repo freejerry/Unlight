@@ -59,7 +59,9 @@
 - **交換角色與獎勵遊戲已實跑** 固定舞台保留 469、539 幀與 19、23 次推進。交換角色第 332 幀沒有翻頁提示，只有右側確認可推進。左側確認與關閉保留原版的手形指標，點擊後留在原頁，關閉圖示另保留原版滑鼠圖樣。交換角色第 462 幀才把返回按鈕移入 `(704,104)`。 [交換角色時間軸](../../../source-login/lobby-tutorial-art/topic-3.json) · [第 332 幀並排](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/change-bonus-comparisons/change-f332-comparison.png)
 - 獎勵遊戲可從 `(779,49)` 提早返回，片末返回於第 535–538 幀以原版 `51/119/188/256` 四階不透明度移入 `(704,48)`。第 522 幀的 OK 點擊推進一次，第 539 幀同位置顯示手形但不推進。兩版正常連播的 `Auth CS9` 依序為 `000905`、`000906`。保留道具存量、Gem、角色、教學曲與四條登入連線。 [獎勵遊戲時間軸](../../../source-login/lobby-tutorial-art/topic-4.json) · [原版實跑](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/change-bonus-original/README.md) · [新版實跑](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/change-bonus-native/README.md)
 - **獎勵遊戲的跨段相位已實跑** 第 34 與 132 幀的兩個巢狀實例帶著各自的時鐘續播，第 74、146 幀移除。用五種停留時間驗證同一動畫實例、下一段讀取延遲及重播歸零。四張局部畫面與原版圖集相位逐像素一致。 [原版相位量測](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/bonus-phase-feasibility/README.md) · [新版相位實跑](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/bonus-phase-native/README.md)
-- **待接入** 其餘五個影片主題與 Raid 求援。「交換角色」保留停格中的巢狀循環，切到下一段時目前仍從素材的起始相位接續。幾處局部混色及停格前一幀的透明按鈕手形游標尚待比對。 [交換角色跨段盤點](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/change-persistent-instances.json) · [剩餘影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md)
+- **任務與對戰大廳已實跑** 兩片依原版 368、419 幀播放。任務「探索／攻略」從第 178／368 幀回到本片選單，仍可從舞台最右側提早退出。對戰大廳「頻道／對戰室／快速比賽」從第 218／338／419 幀回到本片選單，選單提供正式退出。每次返回本片選單都重設按鈕的 35 幀原版循環。 [原版與新版實跑](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/quest-duel-native/README.md) · [任務選單](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/quest-duel-comparisons/quest-f72-comparison.png) · [對戰大廳選單](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/quest-duel-comparisons/duel-f149-comparison.png)
+- 正常開啟任務、對戰大廳依序寫入 `000909`、`00090b`。分支、返回、等待素材和載入失敗保留既有進度。從選單 Back 回到同一角色，錢包、牌組、道具與任務資料保持原值。任務第 153→167 幀的動畫已實跑延續同一時鐘。對戰大廳第 147 幀前的選項懸停，以及部分移動中的局部動畫續播相位仍有差異。 [封包及試玩資料](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/quest-duel-native/proof.json) · [原版媒體核對](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/duel-asset-proof/proof.json)
+- **待接入** 其餘三個影片主題與 Raid 求援。「交換角色」保留停格中的巢狀循環，切到下一段時目前仍從素材的起始相位接續。幾處局部混色及停格前一幀的透明按鈕手形游標尚待比對。 [交換角色跨段盤點](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/change-persistent-instances.json) · [剩餘影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md)
 
 ## 大廳場景、公告與全域控制
 
@@ -82,7 +84,7 @@
 
 - 原版視覺基準 `docs/playtest/desktop/01-title.jpg` 至 `07-quest-map.jpg`。逐場景 780 × 680 的 Ruffle 基準 `docs/playtest/browser/02-browser-lobby.png`、`03-browser-quest.png`、`12-browser-latest-news.png`、`29-browser-panel-current.png`。原版與相容補丁差異用同份素材與已核對 SWF 來源分開呈現。歷史發布繁中公告缺來源，實測用已標記的繁中 XML。
 - 固定舞台 `check_source_login.py` 和 `check_source_lobby.py` 涵蓋嚴格自動播放、真實拒絕和 Auth 玫瑰、建立角色、同登入資料切換、真裝備及兩種外觀、原版入口懸停、公告與重新登入。任務測例走實際地圖入口與 Back，並核對 Quest 和四條原登入連線。[可重跑環境](qa.md)
-- 接續「任務」與「對戰大廳」的教學影片，依原版局部按鈕選分支、重播並返回本片選單。可遊玩的任務入口另見任務章。 [影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md) · [任務及 PvE](quest-pve.md)
+- 接續「武器合成」教學。驗收兩條原版分支、指定的升級與合成按鈕、片內返回，以及停留多久會影響下一段動畫的兩處接點。可遊玩的任務入口另見任務章。 [影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md) · [任務及 PvE](quest-pve.md)
 
 ### 共用與開發類別
 
