@@ -17,6 +17,7 @@
   ],
   "frameRate": 24,
   "films": {
+    "2": "topic-2.json",
     "3": "topic-3.json",
     "4": "topic-4.json",
     "5": "topic-5.json",

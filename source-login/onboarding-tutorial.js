@@ -52,7 +52,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   let frameTimers = [];
   let holdAnimations = [];
   let persistentHolds = [];
-  let activePersistentHold;
+  const activePersistentHolds = new Map();
   let ambientRequest = 0;
   let ambientImage;
   let ambience;
@@ -69,7 +69,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   signal.addEventListener('abort', () => {
     frameTimers.forEach(timer => window.clearTimeout(timer));
     cancelHold();
-    showPersistentHold();
+    showPersistentHolds();
     for (const { pulseAnimation } of choices.values()) pulseAnimation?.cancel();
     view.remove();
   }, { once: true });
@@ -118,30 +118,49 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     if (reducedMotion.matches) return [];
     const decoded = await Promise.all(tracks.map(async track => {
       const layer = segments.find(segment => segment.stopFrame === track.fromFrame)?.holdLayers
-        ?.find(layer => layer.sheet && layer.file === track.holdFiles?.[0]);
+        ?.find(layer => layer.sheet && layer.file === track.holdFiles?.[0]
+          && (track.depth === undefined || layer.depth === track.depth));
       const image = await read(layer).catch(() => null);
+      // Battle motion omits these actors, so their atlas is required to play it.
+      if (!image && track.transparent) throw new Error('Tutorial artwork unavailable');
       return image && { ...track, layer, image };
     }));
     return decoded.filter(Boolean);
   }
 
-  function showPersistentHold(frame) {
-    const next = reducedMotion.matches ? undefined : persistentHolds.find(({ fromFrame, throughFrame }) =>
-      fromFrame <= frame && frame <= throughFrame);
-    if (activePersistentHold?.definition === next) return;
-    if (activePersistentHold) {
-      activePersistentHold.animation.cancel();
-      activePersistentHold.node.remove();
-      activePersistentHold = undefined;
+  function showPersistentHolds(frame, withFallback = false) {
+    for (const track of persistentHolds) {
+      let active = activePersistentHolds.get(track);
+      const withinTrack = !reducedMotion.matches && track.fromFrame <= frame && frame <= track.throughFrame;
+      if (!withinTrack) {
+        if (active) {
+          active.animation.cancel();
+          active.node.remove();
+          activePersistentHolds.delete(track);
+        }
+        continue;
+      }
+      if (!active) {
+        active = holdLayer(track.image, track.layer);
+        active.node.dataset.persistentHold = String(track.fromFrame);
+        active.node.dataset.persistentDepth = String(track.layer.depth ?? '');
+        active.node.style.pointerEvents = 'none';
+        active.node.setAttribute('aria-hidden', 'true');
+        view.append(active.node);
+        activePersistentHolds.set(track, active);
+      }
+      // The baked still already includes the translucent sprite. Keep its clock
+      // running while the painted copy waits for its own depth layers.
+      if (track.transparent) active.node.style.visibility = withFallback ? 'hidden' : '';
     }
-    if (!next) return;
-    const { node, animation } = holdLayer(next.image, next.layer);
-    node.dataset.persistentHold = String(next.fromFrame);
-    node.style.pointerEvents = 'none';
-    node.setAttribute('aria-hidden', 'true');
-    // Keep this sprite's animation running as the baked root frames are replaced.
-    view.append(node);
-    activePersistentHold = { definition: next, node, animation };
+  }
+
+  function timePersistentHolds(start, stop) {
+    showPersistentHolds(start);
+    const removals = new Set([...activePersistentHolds.keys()].map(track => track.throughFrame + 1));
+    for (const frame of removals) {
+      if (frame < stop) atFrame(start, frame, () => showPersistentHolds(frame));
+    }
   }
 
   async function prepareButton(button, art, definition) {
@@ -258,8 +277,10 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const hit = choice?.hit ?? definition.hit;
       const depth = choice?.depth ?? definition.depth;
       const visible = Boolean(choice);
-      // The stopped full-movie click target takes priority over a lower Return.
-      const covered = coveringDepth !== undefined && depth < coveringDepth;
+      // Some source Returns receive clicks above the full-movie target while their art stays lower.
+      const hitDepth = choice?.aboveContinue && coveringDepth !== undefined && depth < coveringDepth
+        ? coveringDepth + 1 : depth;
+      const covered = coveringDepth !== undefined && hitDepth < coveringDepth;
       const enabled = !ending && visible && isOnStage(hit) && !covered && choice.enabled !== false
         && (choice.enabledFromFrame ?? 0) <= frame && frame <= (choice.enabledToFrame ?? stop);
       state.target = enabled && !definition.hoverOnly ? choice.targetFrame : null;
@@ -275,7 +296,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       if (!visible) continue;
       place(button, hit);
       place(art, hit);
-      button.style.zIndex = depth ?? '';
+      button.style.zIndex = hitDepth ?? '';
       art.style.zIndex = depth ?? '';
       art.style.opacity = choice.opacity ?? '';
     }
@@ -319,7 +340,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     const base = hold ?? still;
     cancelHold();
     movie.replaceChildren(base);
-    showPersistentHold(segment.stopFrame);
+    showPersistentHolds(segment.stopFrame, true);
     view.dataset.frame = String(segment.stopFrame);
     showChoices(segment, segment.stopFrame, true);
     const canAdvance = segment.control?.type === 'continue' && segments[continueIndex(segment)];
@@ -355,13 +376,15 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       if (signal.aborted || movie.firstElementChild !== base || view.dataset.state === 'loading'
         || !images.length || images.some(image => !image)) return;
       const layers = [];
+      const active = [...activePersistentHolds.keys()];
       for (const [index, layer] of segment.holdLayers.entries()) {
-        if (activePersistentHold?.definition.holdFiles.includes(layer.file)) continue;
+        if (active.some(track => track.layer.depth === layer.depth && track.holdFiles.includes(layer.file))) continue;
         const { node, animation } = holdLayer(images[index], layer);
         layers.push(node);
         if (animation) holdAnimations.push(animation);
       }
       base.replaceWith(...layers);
+      showPersistentHolds(segment.stopFrame);
       choiceHolder.toggleAttribute('data-layered', true);
     });
   }
@@ -391,7 +414,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     view.dataset.frame = String(startFrame);
     cancelHold();
     movie.replaceChildren(result.motion);
-    showPersistentHold(startFrame);
+    timePersistentHolds(startFrame, stopFrame);
     timeAmbience(startFrame, stopFrame);
     timeOuter(segment, startFrame, stopFrame, true);
     timeChoices(segment, startFrame, stopFrame);

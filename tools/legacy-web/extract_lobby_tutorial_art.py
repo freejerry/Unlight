@@ -168,7 +168,7 @@ def extract(source, ffdec, mincho, device, output, scratch):
                     assetLicense='CC-BY-ND-4.0', source=SOURCE,
                     sourceSha256=SOURCE_SHA256, rendererSha256=FFDEC_SHA256, sourceFrame=1,
                     sourceLabel='list', stage=STAGE, movieStage=MOVIE_STAGE, frameRate=FRAME_RATE,
-                    films={'3': 'topic-3.json', '4': 'topic-4.json', '5': 'topic-5.json',
+                    films={'2': 'topic-2.json', '3': 'topic-3.json', '4': 'topic-4.json', '5': 'topic-5.json',
                            '6': 'topic-6.json', '7': 'topic-7.json',
                            '9': 'topic-9.json', '10': 'topic-10.json', '11': 'topic-11.json',
                            '12': 'topic-12.json', '13': 'topic-13.json', '14': 'topic-14.json'},

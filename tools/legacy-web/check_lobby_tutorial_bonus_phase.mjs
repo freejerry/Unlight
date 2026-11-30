@@ -14,7 +14,7 @@ const selectors = [
   '#onboarding-tutorial-continue', '#onboarding-tutorial-outer-next',
 ];
 
-async function mount({ reduced = false, holdMotion, missingAtlas } = {}) {
+async function mount({ reduced = false, holdMotion, missingAtlas, film = manifest } = {}) {
   const timers = new Map();
   const events = [];
   const controller = new AbortController();
@@ -69,7 +69,7 @@ async function mount({ reduced = false, holdMotion, missingAtlas } = {}) {
     AbortSignal,
     fetch(url) {
       assert.equal(url, '/source-login/lobby-tutorial-art/topic-4.json');
-      return Promise.resolve({ ok: true, json: () => structuredClone(manifest) });
+      return Promise.resolve({ ok: true, json: () => structuredClone(film) });
     },
     window: {
       matchMedia: () => ({ matches: reduced }),
@@ -95,18 +95,25 @@ async function mount({ reduced = false, holdMotion, missingAtlas } = {}) {
   const outer = view.querySelector('#onboarding-tutorial-outer-next');
 
   const frame = () => Number(view.dataset.frame);
-  const active = () => view.children.find(node => node.dataset.persistentHold);
+  const activeTracks = () => view.children.filter(node => node.dataset.persistentHold);
+  const active = () => activeTracks()[0];
   const tiles = () => movie.children.filter(node => node.className === 'onboarding-tutorial-hold-tile');
+  function choice(name) {
+    const nodes = view.querySelector('.onboarding-tutorial-choices').children;
+    const index = nodes.findIndex(node => node.id === `onboarding-tutorial-${name}`);
+    return { button: nodes[index], art: nodes[index + 1] };
+  }
   const advance = async () => { continueButton.events.click(); await tick(); };
-  async function stopAt(expected) {
-    for (const [callback] of [...timers].sort((a, b) => a[1] - b[1])) {
+  async function stopAt(expected, through = Infinity) {
+    for (const [callback, delay] of [...timers].sort((a, b) => a[1] - b[1])) {
+      if (delay > through) break;
       if (!timers.delete(callback)) continue;
       callback();
       await tick();
     }
     assert.equal(frame(), expected);
   }
-  return { active, advance, controller, events, frame, host, movie, outer, release, stopAt, tiles };
+  return { active, activeTracks, advance, choice, controller, events, frame, host, movie, outer, release, stopAt, tiles };
 }
 
 test('Bonus keeps one sprite clock through its authored cuts and removes it at the first outside paint', async () => {
@@ -216,4 +223,146 @@ test('Bonus keeps its still and ordinary holds when persistent animation cannot 
   assert.equal(missing.tiles().length, 1);
   assert.deepEqual(missing.events, ['start']);
   missing.controller.abort();
+});
+
+test('a translucent carry stays hidden over a baked still while its clock continues', async () => {
+  const film = structuredClone(manifest);
+  film.persistentHolds[0].transparent = true;
+  const run = await mount({ film, holdMotion: 'bonus-hold-base-34.webp', missingAtlas: 'bonus-hold-base-54.webp' });
+  await run.stopAt(16);
+  await run.advance();
+  await run.stopAt(34);
+  const retained = run.active();
+  const clock = retained.firstElementChild.animation;
+  assert.match(run.movie.firstElementChild.src, /bonus-stop-34\.webp$/);
+  assert.equal(retained.style.visibility, 'hidden');
+  clock.currentTime = 375;
+
+  run.release();
+  await tick();
+  assert.match(run.movie.firstElementChild.src, /bonus-hold-base-34\.webp$/);
+  assert.equal(run.active(), retained);
+  assert.equal(retained.style.visibility, '');
+  assert.equal(retained.firstElementChild.animation, clock);
+  assert.equal(clock.currentTime, 375);
+
+  await run.advance();
+  assert.equal(run.frame(), 35);
+  assert.equal(retained.style.visibility, '');
+  await run.stopAt(54);
+  assert.match(run.movie.firstElementChild.src, /bonus-stop-54\.webp$/);
+  assert.equal(retained.style.visibility, 'hidden');
+  clock.currentTime = 750;
+
+  await run.advance();
+  assert.equal(run.frame(), 55);
+  assert.match(run.movie.firstElementChild.src, /bonus-play-55-73\.webp$/);
+  assert.equal(run.active(), retained);
+  assert.equal(retained.style.visibility, '');
+  assert.equal(retained.firstElementChild.animation, clock);
+  assert.equal(clock.currentTime, 750);
+  assert.equal(clock.cancelled, undefined);
+  run.controller.abort();
+  assert.equal(clock.cancelled, true);
+});
+
+test('a missing required carry fails before progress, while reduced motion uses the baked still', async () => {
+  const film = structuredClone(manifest);
+  const track = film.persistentHolds[0];
+  track.transparent = true;
+  const missingAtlas = track.holdFiles[0];
+
+  const full = await mount({ film, missingAtlas });
+  assert.deepEqual(full.events, ['unavailable']);
+  assert.equal(full.movie.firstElementChild, undefined);
+  full.controller.abort();
+
+  const reduced = await mount({ film, missingAtlas, reduced: true });
+  assert.deepEqual(reduced.events, ['start']);
+  await reduced.advance();
+  assert.equal(reduced.frame(), 34);
+  assert.equal(reduced.active(), undefined);
+  assert.match(reduced.movie.firstElementChild.src, /bonus-stop-34\.webp$/);
+  reduced.controller.abort();
+});
+
+test('concurrent holds with a shared atlas keep independent phases and expire at their authored frames', async () => {
+  const film = structuredClone(manifest);
+  const firstHold = film.segments.find(segment => segment.stopFrame === 34);
+  const source = firstHold.holdLayers.find(layer => layer.sheet);
+  const secondLayer = { ...source, x: 174, depth: 54, sheet: { ...source.sheet, phase: 7 } };
+  const ordinaryLayer = { ...source, x: 196, depth: 75 };
+  firstHold.holdLayers.push(secondLayer, ordinaryLayer);
+  film.persistentHolds.push({ fromFrame: 34, throughFrame: 48, depth: 54, holdFiles: [source.file] });
+  const laterHold = film.segments.find(segment => segment.stopFrame === 54);
+  const laterLayer = { ...source, x: 218, depth: 58, sheet: { ...source.sheet, phase: 3 } };
+  laterHold.holdLayers.push(laterLayer);
+  film.persistentHolds.push({ fromFrame: 54, throughFrame: 70, depth: 58, holdFiles: [source.file] });
+
+  const run = await mount({ film });
+  await run.stopAt(16);
+  await run.advance();
+  await run.stopAt(34);
+  const [first, second] = run.activeTracks();
+  assert.deepEqual(run.activeTracks().map(node => node.dataset.persistentDepth), ['49', '54']);
+  assert.deepEqual(run.tiles().map(node => node.style.zIndex), [75]);
+  const firstClock = first.firstElementChild.animation;
+  const secondClock = second.firstElementChild.animation;
+  assert.equal(firstClock.cells[0].transform, 'translate(-110px, 0px)');
+  assert.equal(secondClock.cells[0].transform, 'translate(-77px, 0px)');
+  firstClock.currentTime = 200;
+  secondClock.currentTime = 100;
+
+  await run.advance();
+  await run.stopAt(35, (48 - 35) * 1000 / 24);
+  assert.deepEqual(run.activeTracks(), [first, second]);
+  await run.stopAt(35, (49 - 35) * 1000 / 24);
+  assert.deepEqual(run.activeTracks(), [first]);
+  assert.equal(secondClock.cancelled, true);
+  assert.equal(firstClock.cancelled, undefined);
+  assert.equal(firstClock.currentTime, 200);
+  await run.stopAt(54);
+  assert.equal(run.active(), first);
+  assert.equal(first.firstElementChild.animation, firstClock);
+  assert.deepEqual(run.activeTracks().map(node => node.dataset.persistentDepth), ['49', '58']);
+  const laterClock = run.activeTracks()[1].firstElementChild.animation;
+  assert.equal(laterClock.cells[0].transform, 'translate(-33px, 0px)');
+  run.controller.abort();
+  assert.equal(firstClock.cancelled, true);
+  assert.equal(laterClock.cancelled, true);
+});
+
+test('an authored Return can receive the click above Continue while its art stays at source depth', async () => {
+  const film = structuredClone(manifest);
+  film.buttons.return = { label: '返回選單', hit: [709.5, 634.5, 37, 43], depth: 151 };
+  for (const stop of [34, 54]) {
+    const scene = film.segments.find(segment => segment.stopFrame === stop);
+    scene.control.depth = 162;
+    scene.choices = [{ button: 'return', targetFrame: 1, stoppedOnly: true, aboveContinue: stop === 34 }];
+  }
+  const run = await mount({ film });
+  await run.stopAt(16);
+  await run.advance();
+  await run.stopAt(34);
+  const { button, art } = run.choice('return');
+  assert.equal(button.disabled, false);
+  assert.equal(button.style.zIndex, 163);
+  assert.equal(art.style.zIndex, 151);
+  button.events.click();
+  await tick();
+  assert.equal(run.frame(), 1);
+  assert.deepEqual(run.events, ['start']);
+
+  await run.stopAt(16);
+  await run.advance();
+  await run.stopAt(34);
+  await run.advance();
+  await run.stopAt(54);
+  assert.equal(button.disabled, true);
+  assert.equal(button.style.zIndex, 151);
+  assert.equal(art.style.zIndex, 151);
+  button.events.click();
+  await tick();
+  assert.equal(run.frame(), 54);
+  run.controller.abort();
 });
