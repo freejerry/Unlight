@@ -1,0 +1,21 @@
+bbfdb12340d5c55928b306ef113f4547e61e302a
+Exit 1
+
+✖ replays original Game Clover, silent Heather 1, and Heather 3 before both final claims (4.430818ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 60.530463
+
+✖ failing tests:
+
+test at tools/legacy-web/check_match_duel_reward.mjs:240:1
+✖ replays original Game Clover, silent Heather 1, and Heather 3 before both final claims (4.430818ms)
+  TypeError [Error]: host.reward.useItem is not a function
+      at TestContext.<anonymous> (file://<snapshot>/tools/legacy-web/check_match_duel_reward.mjs:258:25)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)

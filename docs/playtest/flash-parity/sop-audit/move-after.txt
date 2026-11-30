@@ -1,0 +1,12 @@
+fd64c2604993bf557f9dbd9733fe60a91a947577
+Exit 0
+
+✔ the retained Quest observer receives public distance before the genuine Move result (39.493829ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 194.805034

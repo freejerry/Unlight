@@ -1,0 +1,58 @@
+ce7e9db8a1aabd73b82ececc66f57f2974194e5f
+Exit 1
+
+(node:1511935) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ undefined
+- Element [EventTarget] {
+-   Symbol(events.maxEventTargetListeners): 10,
+-   Symbol(events.maxEventTargetListenersWarned): false,
+-   Symbol(kEvents): undefined,
+-   Symbol(kHandlers): undefined,
+-   attributes: Map(0) {},
+-   children: [],
+-   classList: {
+-     add: [Function: add]
+-   },
+-   dataset: {},
+-   disabled: false,
+-   getContext: [Function (anonymous)],
+-   height: 312,
+-   style: {},
+-   tagName: 'CANVAS',
+-   width: 688
+- }
+
+    at checkFractionalSkinRetry (file://<snapshot>/tools/legacy-web/check_lobby_shop_ui.mjs:133:10)
+    at async file://<snapshot>/tools/legacy-web/check_lobby_shop_ui.mjs:349:1 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: undefined,
+  expected: Element [EventTarget] {
+    tagName: 'CANVAS',
+    children: [],
+    attributes: Map(0) {},
+    dataset: {},
+    style: {},
+    disabled: false,
+    classList: { add: [Function: add] },
+    getContext: [Function (anonymous)],
+    width: 688,
+    height: 312,
+    Symbol(kEvents): undefined,
+    Symbol(events.maxEventTargetListeners): 10,
+    Symbol(events.maxEventTargetListenersWarned): false,
+    Symbol(kHandlers): undefined
+  },
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.3

@@ -1,0 +1,12 @@
+ac945e2b24dc493f51f1bce15b8cab9726b98a45
+Exit 0
+
+✔ replays original Game Clover, silent Heather 1, and Heather 3 before both final claims (8.217245ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 82.401033

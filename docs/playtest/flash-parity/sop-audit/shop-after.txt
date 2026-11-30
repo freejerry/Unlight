@@ -1,0 +1,6 @@
+82776345c4b6c6cddde9e25f6403dcb2fc18429a
+Exit 0
+
+(node:1511946) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Shop Items, Event Cards, mixed-price Weapons, and Character Cards share verified settlement and rejection.
