@@ -23,6 +23,8 @@ use crate::db::live_avatar_items::{create_lot_log, Lot,
     self, ERROR_GEM_DEFICIT, SHOP_CHARA_CARD, SHOP_ITEM, SHOP_WEAPON_CARD,
 };
 use crate::db::player::text;
+use crate::db::achievement::{self, CardList};
+use crate::db::regist;
 use crate::db::social;
 use crate::net::{ConnCtx, Service};
 use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
@@ -41,6 +43,7 @@ const ITEM_STATE_NOT_USE: i64 = 0;
 const ITEM_STATE_USING: i64 = 1;
 const ERROR_COPY_CARD: u32 = 73;
 const ERROR_DRAW_LOT: u32 = 70;
+const ACTV_START: i8 = 1;
 /// `do_login` recalculates cleared records once for players last seen before this.
 const CLEARED_ACHIEVEMENT_RECHECK_BEFORE: &str = "2012-12-20 15:00:00";
 
@@ -343,6 +346,9 @@ impl Service for LobbyServer {
                 tracing::info!("<UID:{uid}> LobbyServer : KeepAlive!");
             }
             Request::CsCreateDeck => {}
+            Request::CsCreateAvatar { name, parts, cards, invite_code } => {
+                self.create_avatar(conn, ctx, &text(&name), &text(&parts), &text(&cards), invite_code as i64).await?;
+            }
             Request::CsCheckAvatarName { name } => {
                 let code = self.name_check(&text(&name)).await?;
                 ctx.send(send::sc_check_avatar_name(code));
@@ -489,6 +495,70 @@ impl Service for LobbyServer {
 
 impl LobbyServer {
     /// Commands that act on `@avatar` (all of them do nothing without one).
+    /// `cs_create_avatar(name, parts, cards, invite_code)`.
+    async fn create_avatar(
+        &self,
+        conn: &mut LobbyConn,
+        ctx: &mut ConnCtx<Control>,
+        name: &str,
+        parts: &str,
+        cards: &str,
+        invite_code: i64,
+    ) -> anyhow::Result<()> {
+        let pool = &self.pool;
+        let player = conn.session.player.clone();
+        if let Some(p) = &player {
+            let inviter: Option<(i64, Option<i64>)> =
+                sqlx::query_as("SELECT id, server_type FROM players WHERE id = ?").bind(invite_code).fetch_optional(pool).await?;
+            if let Some((iid, st)) = inviter {
+                if st == p.server_type {
+                    regist::invite(pool, iid, p.name.as_deref().unwrap_or_default()).await?;
+                }
+            }
+        }
+        let cards = regist::split_ints(cards);
+        let created = match &player {
+            Some(p) => {
+                let pname = p.name.clone().unwrap_or_default();
+                let st = p.server_type.unwrap_or(0);
+                regist::regist(pool, name, p.id, &pname, &regist::split_ints(parts), &cards, st).await?.is_some()
+            }
+            None => false,
+        };
+        if !created {
+            ctx.send(send::sc_create_avatar_success(false));
+            return Ok(());
+        }
+        let player = player.unwrap();
+        let first: Option<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+            .bind(player.id)
+            .fetch_optional(pool)
+            .await?;
+        let Some(av) = (match first {
+            Some((id,)) => LiveAvatar::load(pool, id).await?,
+            None => None,
+        }) else {
+            anyhow::bail!("create_avatar: no avatar")
+        };
+        let av = conn.avatar.insert(av);
+        regist::rookie_present(av, &cards).await?;
+        // The presents went to an avatar whose events were not registered yet.
+        av.ach.events.clear();
+        ctx.send(send::sc_create_avatar_success(true));
+        if let Some(mut st) = AvatarState::load(pool, av.id()).await? {
+            let info = st.info_set(pool).await?;
+            let list = st.decks.iter().flat_map(|d| d.cards.iter().map(|c| c.chara_card_id.unwrap_or(0))).collect();
+            let ids = achievement::card_check_achievement_ids(None);
+            av.ach.achievement_check(Some(ids), Some(CardList { is_update: false, list }), 0, true, false).await?;
+            av.sync().await?;
+            Self::reply(ctx, av, info.encode_lobby());
+        }
+        av.ach.all_week_record_check().await?;
+        av.sync().await?;
+        Self::reply(ctx, av, send::sc_activity_feed(ACTV_START));
+        Ok(())
+    }
+
     /// `cs_set_avatar_part(id)`.
     async fn set_avatar_part(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar, uid: i64, id: i64) -> anyhow::Result<()> {
         let r = av.equip_part(id).await?;

@@ -82,7 +82,9 @@ fn encode_request(table: &[CommandDef], spec: &str) -> anyhow::Result<Vec<u8>> {
         .iter()
         .find(|d| d.name == name)
         .ok_or_else(|| anyhow::anyhow!("unknown command {name}"))?;
-    let vals: Vec<&str> = if vals.is_empty() { Vec::new() } else { vals.split(',').collect() };
+    // Values are split on `;` when there is one (for strings holding commas), else on `,`.
+    let sep = if vals.contains(';') { ';' } else { ',' };
+    let vals: Vec<&str> = if vals.is_empty() { Vec::new() } else { vals.split(sep).collect() };
     anyhow::ensure!(vals.len() == def.fields.len(), "{name} takes {} values", def.fields.len());
     let mut w = Writer::new(def.id, Side::Receive, false);
     for (f, v) in def.fields.iter().zip(vals) {

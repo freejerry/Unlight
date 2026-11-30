@@ -1,0 +1,273 @@
+//! Avatar creation: `Avatar.regist`, `Avatar#rookie_present`,
+//! `InviteLog::invite` and `Player#invite_succeed`.
+
+use std::sync::LazyLock;
+
+use serde_json::Value;
+use sqlx::SqlitePool;
+
+use crate::db::achievement::{ruby_to_i, Achievements};
+use crate::db::avatar::AvatarState;
+use crate::db::live_avatar::LiveAvatar;
+use crate::time;
+
+/// Constants dumped by `tools/dump_regist_constants.rb`.
+static C: LazyLock<Value> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../../../protocol/regist_constants.json")).unwrap());
+
+fn ints(name: &str) -> Vec<i64> {
+    C[name].as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default()
+}
+
+fn int(name: &str) -> i64 {
+    C[name].as_i64().unwrap_or(0)
+}
+
+/// `"1,2,3".split(",").map(&:to_i)`.
+pub fn split_ints(s: &str) -> Vec<i64> {
+    if s.is_empty() {
+        return Vec::new();
+    }
+    let mut v: Vec<&str> = s.split(',').collect();
+    // String#split drops trailing empty fields.
+    while v.last().is_some_and(|x| x.is_empty()) {
+        v.pop();
+    }
+    v.into_iter().map(ruby_to_i).collect()
+}
+
+/// `a & b == a`: every element allowed and none repeated.
+fn subset_unique(a: &[i64], allowed: &[i64]) -> bool {
+    a.iter().enumerate().all(|(i, x)| allowed.contains(x) && !a[..i].contains(x))
+}
+
+async fn insert_deck(pool: &SqlitePool, avatar_id: i64, name: &str) -> anyhow::Result<i64> {
+    let now = time::format(time::now());
+    Ok(sqlx::query("INSERT INTO chara_card_decks (name, avatar_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+        .bind(name)
+        .bind(avatar_id)
+        .bind(&now)
+        .bind(&now)
+        .execute(pool)
+        .await?
+        .last_insert_rowid())
+}
+
+/// `PartInventory.new { avatar_id; avatar_part_id; equip }`.
+async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -> anyhow::Result<()> {
+    let duration: Option<(Option<i64>,)> =
+        sqlx::query_as("SELECT duration FROM avatar_parts WHERE id = ?").bind(part_id).fetch_optional(pool).await?;
+    let mut used = 1;
+    let mut end_at = None;
+    if let Some((Some(d),)) = duration {
+        if d != 0 {
+            end_at = Some(time::format(time::now() + chrono::Duration::seconds(d * 60)));
+            used |= 2;
+        }
+    }
+    let now = time::format(time::now());
+    sqlx::query(
+        "INSERT INTO part_inventories (avatar_id, avatar_part_id, used, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(avatar_id)
+    .bind(part_id)
+    .bind(used)
+    .bind(end_at)
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// `InviteLog::invite(pid, name, false)`.
+pub async fn invite(pool: &SqlitePool, inviter: i64, name: &str) -> anyhow::Result<()> {
+    let now = time::format(time::now());
+    sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+        .bind(inviter)
+        .bind(name)
+        .bind(&now)
+        .bind(&now)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Pending `InviteLog`s of a player name (`check_invited?`).
+async fn invited(pool: &SqlitePool, player_name: &str) -> anyhow::Result<Vec<(i64, i64)>> {
+    let rows: Vec<(i64, Option<i64>)> =
+        sqlx::query_as("SELECT id, invite_player_id FROM invite_logs WHERE invited_user_id = ? AND invited = 0 ORDER BY id")
+            .bind(player_name)
+            .fetch_all(pool)
+            .await?;
+    Ok(rows.into_iter().map(|(i, p)| (i, p.unwrap_or(0))).collect())
+}
+
+async fn first_avatar(pool: &SqlitePool, player_id: i64) -> anyhow::Result<Option<i64>> {
+    let r: Option<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+        .bind(player_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(r.map(|r| r.0))
+}
+
+/// `Player#invite_succeed(my_name)` for the new player `player_name`:
+/// presents to the current avatar of each inviter (no events reach anyone).
+async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name: &str) -> anyhow::Result<()> {
+    let presents = ints("INVITE_PRESENTS");
+    let mut counter = 0;
+    for (log_id, inviter) in invited(pool, player_name).await? {
+        let Some(avatar_id) = first_avatar(pool, inviter).await? else { continue };
+        let mut ach = Achievements::new(pool, avatar_id).await?;
+        ach.no_event = true;
+        if counter < int("INVITE_MAX") {
+            let mut nums: Vec<(i64, i64)> = Vec::new();
+            for pre in &presents {
+                ach.get_item(*pre).await?;
+                match nums.iter_mut().find(|(k, _)| k == pre) {
+                    Some(e) => e.1 += 1,
+                    None => nums.push((*pre, 1)),
+                }
+            }
+            let list: Vec<String> = nums.iter().map(|(k, n)| format!("{k}_{n}")).collect();
+            let notice = format!("{my_name},{}", list.join(","));
+            tracing::info!("<UID:?>: [player.invite_succeed]{inviter}: {notice}");
+            ach.write_notice(int("NOTICE_TYPE_INVITE_SUCC"), &notice).await?;
+        }
+        counter += 1;
+        sqlx::query("UPDATE invite_logs SET invited = 1, updated_at = ? WHERE id = ?")
+            .bind(time::format(time::now()))
+            .bind(log_id)
+            .execute(pool)
+            .await?;
+        ach.achievement_check(Some(ints("INVITE_RECORD_IDS")), None, 0, true, false).await?;
+    }
+    Ok(())
+}
+
+/// `Avatar.regist(name, pid, parts, cards, server_type)`: the new avatar's
+/// id, or `None` when the parts, cards or name are refused.
+pub async fn regist(
+    pool: &SqlitePool,
+    name: &str,
+    player_id: i64,
+    player_name: &str,
+    parts: &[i64],
+    cards: &[i64],
+    server_type: i64,
+) -> anyhow::Result<Option<i64>> {
+    if !subset_unique(parts, &ints("REGIST_PARTS")) || !subset_unique(cards, &ints("REGIST_CARDS")) {
+        return Ok(None);
+    }
+    let fav: Option<(Option<i64>,)> = match cards.first() {
+        Some(c) => sqlx::query_as("SELECT charactor_id FROM chara_cards WHERE id = ?").bind(c).fetch_optional(pool).await?,
+        None => None,
+    };
+    let Some((fav,)) = fav else { anyhow::bail!("undefined method `charactor_id' for nil:NilClass") };
+    // validates uniqueness_of :name
+    let (taken,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = ?").bind(name).fetch_one(pool).await?;
+    if taken > 0 {
+        return Ok(None);
+    }
+    let now = time::format(time::now());
+    let id = sqlx::query(
+        "INSERT INTO avatars (name, player_id, energy, energy_max, gems, current_deck, server_type, favorite_chara_id, \
+         part_inventory_max, recovery_interval, created_at, updated_at) VALUES (?, ?, 5, 5, 100, 1, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(name)
+    .bind(player_id)
+    .bind(server_type)
+    .bind(fav)
+    .bind(int("AP_INV_MAX"))
+    .bind(crate::db::avatar::AVATAR_RECOVERY_SEC)
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await?
+    .last_insert_rowid();
+    // after_create: the binder.
+    insert_deck(pool, id, "Binder").await?;
+    let deck = insert_deck(pool, id, "Deck 1").await?;
+    insert_deck(pool, id, "Deck 2").await?;
+    insert_deck(pool, id, "Deck 3").await?;
+    sqlx::query("INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)")
+        .bind(deck)
+        .bind(cards[0])
+        .bind(&now)
+        .bind(&now)
+        .execute(pool)
+        .await?;
+    for p in parts.iter().chain(ints("DEFAULT_CLOTHES").iter()) {
+        insert_equipped_part(pool, id, *p).await?;
+    }
+    // REGIST_EVENT_CARDS is empty in the shipped constants.
+    for ev in [int("QUEST_TUTORIAL_ID"), int("QUEST_EVENT_ID"), int("QUEST_CHARA_VOTE_ID")] {
+        AvatarState::event_flag(pool, id, ev).await?;
+    }
+    if !invited(pool, player_name).await?.is_empty() {
+        if int("INVITE_SUCC_LEVEL") == 0 {
+            invite_succeed(pool, player_name, name).await?;
+        }
+        let mut ach = Achievements::new(pool, id).await?;
+        ach.no_event = true;
+        let mut nums: Vec<(i64, i64)> = Vec::new();
+        for pre in ints("INVITE_PRESENTS") {
+            ach.get_item(pre).await?;
+            match nums.iter_mut().find(|(k, _)| *k == pre) {
+                Some(e) => e.1 += 1,
+                None => nums.push((pre, 1)),
+            }
+        }
+        let tg = int("TG_AVATAR_ITEM");
+        let list: Vec<String> = nums.iter().map(|(k, n)| format!("{tg}_{k}_{n}")).collect();
+        ach.write_notice(int("NOTICE_TYPE_INVITED_SUCC"), &list.join(",")).await?;
+        ach.write_notice(int("NOTICE_TYPE_GET_SELECTABLE_ITEM"), "695").await?;
+    }
+    // TAG_COLLECT_EVENT_ON and ONE_DAY_SALE_FLAG are false in the shipped locale.
+    Ok(Some(id))
+}
+
+/// `rookie_present(player, cards)` on the avatar that becomes `@avatar`
+/// (before its events are registered, so nothing is sent).
+pub async fn rookie_present(av: &mut LiveAvatar, cards: &[i64]) -> anyhow::Result<()> {
+    if C["ROOKIE_PRESENT_FLAG"].as_bool() != Some(true) {
+        return Ok(());
+    }
+    let first = cards.first().copied().unwrap_or(0);
+    let (gem, item, chara, part) = (int("TG_GEM"), int("TG_AVATAR_ITEM"), int("TG_CHARA_CARD"), int("TG_AVATAR_PART"));
+    av.ach.no_event = true;
+    let mut set = Vec::new();
+    for pre in C["ROOKIE_PRESENTS"].as_array().cloned().unwrap_or_default() {
+        let t = pre["type"].as_i64().unwrap_or(0);
+        let num = pre["num"].as_i64().unwrap_or(0);
+        let mut set_id = String::from("0");
+        if t == gem {
+            av.ach.set_gems(num).await?;
+        } else if t == item {
+            let id = pre["id"].as_i64().unwrap_or(0);
+            for _ in 0..num {
+                av.ach.get_item(id).await?;
+            }
+            set_id = id.to_string();
+        } else if t == chara {
+            let id = pre["id"][first.to_string()].as_i64();
+            for _ in 0..num {
+                if let Some(id) = id {
+                    av.ach.get_chara_card(id).await?;
+                }
+            }
+            set_id = id.map(|i| i.to_string()).unwrap_or_default();
+        } else if t == part {
+            let id = pre["id"].as_i64().unwrap_or(0);
+            for _ in 0..num {
+                av.ach.get_part(id, false).await?;
+            }
+            set_id = id.to_string();
+        }
+        set.push(format!("{t}_{set_id}_{num}"));
+    }
+    av.ach.write_notice(int("NOTICE_TYPE_ROOKIE_START"), &set.join(",")).await?;
+    av.ach.no_event = false;
+    av.sync().await?;
+    Ok(())
+}

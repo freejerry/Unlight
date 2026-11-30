@@ -43,6 +43,7 @@ const CC_KINDS_FOR_LEVEL_RECORD: [i64; 4] = [0, 6, 8, 13]; // CHARA, BOSS_MONSTA
 
 const NOTICE_TYPE_SALE_START: i64 = 13;
 const NOTICE_TYPE_APOLOGY: i64 = 21;
+const NOTICE_TYPE_ACHI_SUCC: i64 = 1;
 const NOTICE_TYPE_GET_SELECTABLE_ITEM: i64 = 26;
 const SALE_TYPE_ROOKIE: i64 = 0;
 const ROOKIE_SALE_TIME: i64 = 60 * 60 * 24;
@@ -466,6 +467,9 @@ pub struct Achievements {
     /// Set whenever the avatar was refreshed, so a caller holding its own
     /// copy of the avatar row knows to reload it.
     pub refreshed: bool,
+    /// The avatar object has no `@event` (one not registered with a
+    /// controller): cleared records are written to its notices instead.
+    pub no_event: bool,
 }
 
 #[derive(Debug, FromRow)]
@@ -498,6 +502,7 @@ impl Achievements {
             get_weapon_record_check: false,
             events: Vec::new(),
             refreshed: false,
+            no_event: false,
         })
     }
 
@@ -829,10 +834,14 @@ impl Achievements {
         loop_stop: bool,
         now_exclusion: &mut Vec<String>,
     ) -> anyhow::Result<()> {
+        let mut notice_items: Vec<String> = Vec::new();
         for i in ach.get_items() {
             let g = |n: usize| i.get(n).copied();
             let r = self.get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), g(2).unwrap_or(0), false).await?;
-            if r != ERROR_PARTS_DUPE {
+            if r != ERROR_PARTS_DUPE && self.no_event {
+                let s3 = g(3).map(|v| v.to_string()).unwrap_or_default();
+                notice_items.push(format!("{}_{}_{}_{s3}", g(0).unwrap_or(0), g(1).unwrap_or(0), g(2).unwrap_or(0)));
+            } else if r != ERROR_PARTS_DUPE {
                 self.events.push(AchEvent::Clear([
                     ach.id,
                     g(0).unwrap_or(0),
@@ -856,6 +865,10 @@ impl Achievements {
             if can > 0 {
                 self.write_notice(NOTICE_TYPE_GET_SELECTABLE_ITEM, &ach.id.to_string()).await?;
             }
+        }
+        if !notice_items.is_empty() {
+            notice_items.insert(0, ach.id.to_string());
+            self.write_notice(NOTICE_TYPE_ACHI_SUCC, &notice_items.join(",")).await?;
         }
         if ach.id == ROOKIE_SALE_CHECK_ACHEVEMENT_ID && self.can_sale_start().await? {
             self.write_notice(NOTICE_TYPE_SALE_START, &format!("{SALE_TYPE_ROOKIE},{ROOKIE_SALE_TIME}")).await?;
@@ -1468,7 +1481,7 @@ impl Achievements {
     }
 
     /// `write_notice(type, body)` (refreshes first).
-    async fn write_notice(&mut self, kind: i64, body: &str) -> anyhow::Result<()> {
+    pub(crate) async fn write_notice(&mut self, kind: i64, body: &str) -> anyhow::Result<()> {
         self.refresh();
         let b = format!("{kind}:{body}");
         let now = time::format(time::now());
@@ -1579,7 +1592,7 @@ impl Achievements {
     }
 
     /// `set_gems` (refreshes first).
-    async fn set_gems(&mut self, n: i64) -> anyhow::Result<()> {
+    pub(crate) async fn set_gems(&mut self, n: i64) -> anyhow::Result<()> {
         self.refresh();
         sqlx::query("UPDATE avatars SET gems = gems + ?, updated_at = ? WHERE id = ?")
             .bind(n)

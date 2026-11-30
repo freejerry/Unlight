@@ -858,27 +858,39 @@ pub struct AvatarInfo {
     pub chara_vote_quest_clear_num: i64,
 }
 
-impl AvatarInfo {
-    /// Encode as `sc_avatar_info` (`int` packs as `N`, `char` as `c`).
-    pub fn encode(&self) -> Vec<u8> {
+macro_rules! avatar_info_call {
+    ($s:ident, $f:path) => {{
         let i = |v: i64| v as u32;
         let c = |v: i64| v as i8;
-        unlight_protocol::data::send::sc_avatar_info(
-            i(self.id), &self.name, i(self.gems), i(self.exp), i(self.level), i(self.energy), i(self.energy_max),
-            i(self.recov_inter), i(self.remain_time), i(self.point), i(self.win), i(self.lose), i(self.draw),
-            i(self.part_num), &self.part_inv_id, &self.part_array, &self.part_used, &self.part_end_at,
-            i(self.item_num), &self.item_inv_id, &self.item_array, &self.item_state_array, i(self.deck_num),
-            &self.deck_name, &self.deck_kind, &self.deck_level, &self.deck_exp, &self.deck_status, &self.deck_cost,
-            &self.deck_max_cost, i(self.card_num), &self.card_inv_id, &self.card_array, &self.deck_index,
-            &self.deck_position, i(self.slots_num), &self.slot_inv_id, &self.slot_array, &self.slot_type,
-            &self.slot_combined, &self.slot_combine_data, &self.slot_deck_index, &self.slot_deck_position,
-            &self.slot_card_position, c(self.quest_max), c(self.quest_num), &self.quest_inv_id, &self.quest_array,
-            &self.quest_status, &self.quest_find_time, &self.quest_ba_name, i(self.quest_flag), i(self.quest_clear_num),
-            i(self.friend_max), i(self.part_max), c(self.free_duel_count), i(self.exp_pow), i(self.gem_pow),
-            i(self.quest_find_pow), c(self.current_deck), c(self.sale_type), i(self.sale_limit_rest_time),
-            i(self.favorite_chara_id), i(self.floor_count), i(self.event_quest_flag), i(self.event_quest_clear_num),
-            i(self.tutorial_quest_flag), i(self.tutorial_quest_clear_num), i(self.chara_vote_quest_flag),
-            i(self.chara_vote_quest_clear_num),
+        let s = $s;
+        $f(
+            i(s.id), &s.name, i(s.gems), i(s.exp), i(s.level), i(s.energy), i(s.energy_max),
+            i(s.recov_inter), i(s.remain_time), i(s.point), i(s.win), i(s.lose), i(s.draw),
+            i(s.part_num), &s.part_inv_id, &s.part_array, &s.part_used, &s.part_end_at,
+            i(s.item_num), &s.item_inv_id, &s.item_array, &s.item_state_array, i(s.deck_num),
+            &s.deck_name, &s.deck_kind, &s.deck_level, &s.deck_exp, &s.deck_status, &s.deck_cost,
+            &s.deck_max_cost, i(s.card_num), &s.card_inv_id, &s.card_array, &s.deck_index,
+            &s.deck_position, i(s.slots_num), &s.slot_inv_id, &s.slot_array, &s.slot_type,
+            &s.slot_combined, &s.slot_combine_data, &s.slot_deck_index, &s.slot_deck_position,
+            &s.slot_card_position, c(s.quest_max), c(s.quest_num), &s.quest_inv_id, &s.quest_array,
+            &s.quest_status, &s.quest_find_time, &s.quest_ba_name, i(s.quest_flag), i(s.quest_clear_num),
+            i(s.friend_max), i(s.part_max), c(s.free_duel_count), i(s.exp_pow), i(s.gem_pow),
+            i(s.quest_find_pow), c(s.current_deck), c(s.sale_type), i(s.sale_limit_rest_time),
+            i(s.favorite_chara_id), i(s.floor_count), i(s.event_quest_flag), i(s.event_quest_clear_num),
+            i(s.tutorial_quest_flag), i(s.tutorial_quest_clear_num), i(s.chara_vote_quest_flag),
+            i(s.chara_vote_quest_clear_num),
         )
+    }};
+}
+
+impl AvatarInfo {
+    /// Encode as the Data server's `sc_avatar_info` (`int` packs as `N`, `char` as `c`).
+    pub fn encode(&self) -> Vec<u8> {
+        avatar_info_call!(self, unlight_protocol::data::send::sc_avatar_info)
+    }
+
+    /// The same values as the Lobby server's `sc_avatar_info`.
+    pub fn encode_lobby(&self) -> Vec<u8> {
+        avatar_info_call!(self, unlight_protocol::lobby::send::sc_avatar_info)
     }
 }
