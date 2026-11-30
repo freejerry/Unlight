@@ -293,6 +293,8 @@
   color: #fff;
 }
 
+#lobby-match-host-wait:focus { outline: none; }
+
 #lobby-match :is(#lobby-match-create-title, #lobby-match-host-title) {
   color: #171719;
   font: 11px/15px 'Unlight Match Device', var(--interface-font);
@@ -435,6 +437,28 @@
 .match-room-row-name { top: 2px; left: 25px; color: #fff; }
 .match-room-row-player { top: 20px; left: 14px; max-width: 145px; color: #000; }
 
+.match-room-row-vs {
+  position: absolute;
+  padding: 2px 1px;
+  color: #000;
+  font: 12px/16px 'Unlight Match Device', var(--interface-font);
+  pointer-events: none;
+}
+
+.match-room-row-hit {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.match-room-row-hit:focus-visible {
+  outline: 1px solid #d3d9dc;
+  outline-offset: -2px;
+}
+
 #lobby-match-host-preview { position: absolute; inset: 0; pointer-events: none; }
 #lobby-match-host-preview :is(canvas, span) { position: absolute; }
 #lobby-match-host-preview span {
@@ -453,4 +477,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .match-create-options { animation: none; }
+}
+.match-battle-opponent output {
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 0 2px #000, 0 0 2px #000;
+  font: 12px/20px 'Unlight Match Device', var(--interface-font);
 }

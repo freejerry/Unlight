@@ -20,12 +20,20 @@
 
 新版在正式對戰場景驗證相同兩輪建房與取消，核對請求欄位、房列、好友狀態、同一連線和資料庫前後值。第二次收到刪除通知後暫緩真實 `SC8`，等待面板保持可見且取消鍵停用，放行後回空房清單。新版以登入時取得的自身化身繪製房主預覽，沿用原房列聲、取消聲和頻道曲。瀏覽器的字形、按鈕細節與動畫截圖相位仍有可見差異。 [新版實跑與畫面並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-room-create/README.md)
 
+### 雙帳號選房、入房與 Game 開場
+
+兩名一般帳號依次進入同一個隔離自由頻道，以各自的 TCP 來源登入。房主建立 `Room Alpha` 1vs1，場地索引 1。訪客指向、選取房列皆沒有入房指令，點原圖「進入」才送 `Match CS8`。入房後雙方收到同一份 24 欄滿房 `SC6`，已選房列顯示兩位玩家與 VS，右側保留先前預覽。訪客候房窗隱藏 Cancel，房主仍可見。原版與新版皆暫緩房主的真實 `Game CS4` 以核對兩種候房窗，資料庫當時有同一筆未啟動戰局，兩人 AP 5/5、Gems 100、牌組及戰績讀值相同。 [原版雙帳號實跑](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-room-join/README.md) · [訪客候房並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-join-comparisons/05-guest-joined-wait-comparison.png) · [房主候房並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-join-comparisons/06-host-full-wait-comparison.png)
+
+房主收到 `Match SC11` 後在已認證 Game 連線送出與房號一致的 `CS4`。訪客於已認證 Game 連線等待，兩端的 `Game SC7`／`SC10` 與原版同角色、同場地的實跑逐位元組一致。放行後，Ruby 將同一筆戰局改為已啟動，兩個新舊版個案都沒有同 IP 警告。新版接到實際 Forest 場地、兩位化身、初始手牌桌、對手名稱及場地音樂。原版雙方完成動畫後各送 `Game CS7`，Ruby 隨之開啟首回合 Draw/Move。新版目前到開場與 HUD，Ready 及實戰操作仍在移植。開場台詞及配音、部分轉場與捲軸、公開對戰聊天尚待對齊。 [新版雙帳號重跑與畫面](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-room-join/README.md) · [Game 開場來源](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-opening-source-audit.md)
+
+十個普通房間場地已備齊原版圖層。此次補齊場地 4、5、6、8 的背景與地板，以及場地 9 的天空、循環雲層、固定背景及前景。雙帳號執行驗收本次用場地 1，新增場地經來源座標、素材雜湊及選擇性重跑驗證。 [原版場地素材清單](../../../source-login/quest-art/sources.json) · [擷取程式](../../../tools/legacy-web/extract_quest_detail_art.py)
+
 ## 目前整合版
 
 | 項目 | 整合版基準可證明的行為 |
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
-| 好友／頻道／房間 | 對戰使用原版頻道卡、房間外框、共用虛擬人物與狀態列。已接入 Data、Match、Game、Chat、Watch，實跑空房清單、單一房主兩輪建房及取消。訪客加入、快速比賽、發送聊天與切換牌組待接入。 |
+| 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
 | 戰鬥 | 原版 Ruby 的 Game 已在本機開發啟動器清單，既有原生畫面與試玩證據覆蓋任務戰鬥。多人、旁觀與襲擊的協定及狀態順序需要各自驗證。 |
 | AP／免費對戰次數 | 大廳能顯示已登入角色的 AP、免費對戰次數。多人進場扣除、結算及更新後的重新讀取尚未驗證。 |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |

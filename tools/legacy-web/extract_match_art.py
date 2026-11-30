@@ -26,8 +26,11 @@ PINS = {
     'card': (f'{MATCH}/btn_channel.swf', '77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500'),
     'heart': (f'{MATCH}/hart.swf', '97e9d2e9192fe5abeeb65d17d252bb49e302f22ec22c1bc406a34661dc7ef7e1'),
     'roomRow': (f'{MATCH}/lobby_list_base.swf', 'd86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a'),
+    'roomJoin': (f'{MATCH}/roomin_ch.swf', 'aa4cef8a9d298cb3cf4b9235f0e7bd6db7d9c602af8966ff749914acb6a455c6'),
+    'roomFriend': ('data/image/friend/lobby_list_friend.swf', '74329f8ca07edead64bbcbdd3dfd0576d5a77eb63dfd615f69f7e1980149ba96'),
     'roomFrame': (f'{MATCH}/b_lobby_list_detail.swf', 'c7a55601349c2c3c2976fbe9537042209a34b49d6619e5ceca0daa8462262d29'),
     'roomStage': (f'{MATCH}/b_lobby_list_detail_stage00.swf', '4bda3fed27561421f67bafca2546486996c88d23589708071b55bdb8df7e0c2d'),
+    'gameOpeningDown': ('data/image/game/opening/op_down.swf', 'bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1'),
 }
 BG_BUTTONS = {
     'quick': 'quickmatch', 'create': 'createroom', 'channelBack': 'btn_ch_back',
@@ -106,19 +109,69 @@ def occupied_room_art(assets, movies, capture):
                    cancel=dict(label='Cancel', box=[90, 68, 60, 23]),
                    animation=dict(delayMs=100, durationMs=500, ease='ease-out-sine'))
 
-    label, items = next(timeline(movies['roomRow'].root))
-    if label != 'ch_a':
-        raise ValueError('Unexpected original Match Hall first room frame')
-    base, = [row for row in items if row['depth'] == '3']
-    row = dict(base=capture('room-row.png', 'roomRow', [base], sourceFrame=1, sourceDepths=[3]),
-               highlight=capture('room-row-selected.png', 'roomRow', [movies['roomRow'].instance('list_en')],
-                                 sourceFrame=1, sourceDepths=[1], sourceInstance='list_en'),
-               ruleBadges=[capture(f'room-row-{rule}.png', 'roomRow', [movies['roomRow'].instance(rule)],
-                                   sourceFrame=1, sourceInstance=rule) for rule in ('vs1', 'vs3')])
+    row_movie = movies['roomRow']
+    row_frames = list(timeline(row_movie.root))
+    row = {}
+    for key, file, frame, label, symbol in (
+        ('base', 'room-row.png', 1, 'ch_a', 4),
+        ('full', 'room-row-full.png', 4, 'ch_full', 16),
+    ):
+        frame_label, items = row_frames[frame - 1]
+        node, = [item for item in items if item['depth'] == '3']
+        if frame_label != label or row_movie.original_id(node) != symbol:
+            raise ValueError(f'Unexpected original Match Hall {label} room frame')
+        row[key] = capture(file, 'roomRow', [node], sourceFrame=frame, sourceDepths=[3],
+                           **({'sourceLabel': label} if key == 'full' else {}))
+    row['highlight'] = capture('room-row-selected.png', 'roomRow', [row_movie.instance('list_en')],
+                               sourceFrame=1, sourceDepths=[1], sourceInstance='list_en')
+    row['ruleBadges'] = [capture(f'room-row-{rule}.png', 'roomRow', [row_movie.instance(rule)],
+                                 sourceFrame=1, sourceInstance=rule) for rule in ('vs1', 'vs3')]
+    friend, = next(timeline(movies['roomFriend'].root))[1]
+    row['friendMark'] = capture('room-row-friend.png', 'roomFriend', [friend], sourceFrame=1, sourceDepths=[1])
+    row['friendMarkPositions'] = [[2, 22], [175, 22]]
+    row['vs'] = dict(label='VS', box=[155, 20, 24, 18])
     preview = {key: capture(f'room-preview-{key}.png', movie, next(timeline(movies[movie].root))[1],
                             sourceFrame=1)
                for key, movie in (('stage', 'roomStage'), ('frame', 'roomFrame'))}
     return dict(roomCreate=create, roomWaiting=waiting, roomRow=row, roomPreview=preview)
+
+
+def game_opening_art(movie, capture):
+    # GameView uses Opening() with blood_e visible. Quest's Opening(false)
+    # has the same pixels until the mirrored depth-5 sprite starts fading in.
+    quest_dir = PROJECT / 'source-login/quest-art'
+    quest = json.loads((quest_dir / 'sources.json').read_bytes())
+    shared_frames = quest['battle']['opening']['down']['frames']
+    frames = list(timeline(movie.root))
+    if len(frames) != 56 or len(shared_frames) != 55:
+        raise ValueError('Unexpected original Game OpeningDown timeline')
+
+    track, unique = [], {}
+    # OpeningDown's animation thread stops at totalFrames - 1.
+    for number, (_, placements) in enumerate(frames[:-1], 1):
+        foe, = [item for item in placements if item.get('name') == 'blood_e']
+        if movie.original_id(foe) != 6 or foe['depth'] != '5' or foe['matrix'] != 's-1.0,1.0 t15200,12160':
+            raise ValueError('Unexpected original opposing OpeningDown smear')
+        signature = repr(placements)
+        if signature not in unique:
+            if foe['cxform'] == '256r+0 256g+0 256b+0 0a+0':
+                shared = shared_frames[number - 1]
+                file = shared['file']
+                evidence = quest['layers'][file]
+                digest = evidence['sha256']
+                if (evidence['sourceSha256'] != movie.digest
+                        or sha256((quest_dir / file).read_bytes()).hexdigest() != digest):
+                    raise ValueError('Changed shared OpeningDown frame')
+                frame = shared | dict(file=f'/source-login/quest-art/{file}', sha256=digest)
+            else:
+                file = f'game-opening-down-{number:02d}.png'
+                frame = capture(file, 'gameOpeningDown', placements, crop=(0, 0, 15200, 13600),
+                                preserve_stroke_alpha=False, sourceFrame=number, sourceInstance='blood_e',
+                                sourceDepths=[int(item['depth']) for item in placements])
+                frame['file'] = f'/source-login/match-art/{file}'
+            unique[signature] = frame
+        track.append(unique[signature])
+    return dict(down=dict(frames=track, framesPerSecond=24 * 1.7))
 
 
 def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
@@ -133,8 +186,8 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
         files[file] = dict(source=source, sourceSha256=digest, sha256=sha256(content).hexdigest(), **evidence)
         return dict(file=file, **dict(zip(('x', 'y', 'width', 'height'), geometry, strict=True)))
 
-    def capture(file, name, nodes, *, crop=None, **evidence):
-        pieces, shapes = authored_primitives(movies[name], nodes, preserve_stroke_alpha=True)
+    def capture(file, name, nodes, *, crop=None, preserve_stroke_alpha=True, **evidence):
+        pieces, shapes = authored_primitives(movies[name], nodes, preserve_stroke_alpha=preserve_stroke_alpha)
         image, x, y = rasterize(pieces, crop=crop)
         return save(file, image, name, (x, y, image.width, image.height), sourceShapes=shapes,
                     sourceBitmaps=sorted({part.bitmap_id for part in pieces if part.bitmap_id is not None}), **evidence)
@@ -168,6 +221,11 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
     selector, = next(timeline(movies['channel'].root))[1]
     plates['channel'] = capture('channel-list.png', 'channel', [selector], sourceFrame=1, sourceSprite=3)
     buttons = {key: states(STATE_NAMES.get(key, key), 'lobby', lobby.instance(name)) for key, name in BG_BUTTONS.items()}
+    join_movie = movies['roomJoin']
+    join = join_movie.instance('roomin')
+    if join_movie.original_id(join) != 6 or button_hit(join_movie, join) != [388, 280, 112, 28]:
+        raise ValueError('Unexpected original Match Hall room join button')
+    buttons['roomJoin'] = states('room-join', 'roomJoin', join)
     voltage_plan = (('deckVolume', 'deck_vol', 55), ('deckPosition', 'deck_vol_posi', 58))
     for key, name, symbol in voltage_plan:
         node = lobby.instance(name)
@@ -233,7 +291,8 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
                  chat=dict(disabledOverlay=[0, 452, 367, 180], disabledOpacity=.7, input=[7, 613, 329, 16],
                            log=[7, 468, 357, 141], channel=[8, 455, 48, 14]),
                  deck=dict(origin=[432, 543], scale=.5, firstCard=[396, 553], stepX=44.5, cardScale=.25),
-                 entrance=dict(durationMs=800 / 1.7, ease='ease-out-sine'), **occupied)
+                 entrance=dict(durationMs=800 / 1.7, ease='ease-out-sine'),
+                 gameOpening=game_opening_art(movies['gameOpeningDown'], capture), **occupied)
     manifest = output / 'index.json'
     temporary = output / '.index.tmp'
     temporary.write_text(json.dumps(index, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

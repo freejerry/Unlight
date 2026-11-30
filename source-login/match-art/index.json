@@ -418,6 +418,35 @@
         "height": 18
       }
     },
+    "roomJoin": {
+      "hit": [
+        388.0,
+        280.0,
+        112.0,
+        28.0
+      ],
+      "up": {
+        "file": "room-join-up.png",
+        "x": 388.0,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      },
+      "over": {
+        "file": "room-join-over.png",
+        "x": 388.0,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      },
+      "down": {
+        "file": "room-join-over.png",
+        "x": 388.0,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      }
+    },
     "channel": {
       "hit": [
         0.0,
@@ -846,6 +875,41 @@
       "sourceInstance": "button_chat",
       "sourceButton": 48,
       "sourceStates": [
+        "down"
+      ]
+    },
+    "room-join-up.png": {
+      "source": "data/image/match/roomin_ch.swf",
+      "sourceSha256": "aa4cef8a9d298cb3cf4b9235f0e7bd6db7d9c602af8966ff749914acb6a455c6",
+      "sha256": "10c880e8fabe3d86276c87db87b6e34d442d8805306c0c623f47db1457e094a6",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "roomin",
+      "sourceButton": 6,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "room-join-over.png": {
+      "source": "data/image/match/roomin_ch.swf",
+      "sourceSha256": "aa4cef8a9d298cb3cf4b9235f0e7bd6db7d9c602af8966ff749914acb6a455c6",
+      "sha256": "f056dd1e680cc5b16d0dc0feb685f543eef720152545fd7547a305ba9fd30ddc",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "roomin",
+      "sourceButton": 6,
+      "sourceStates": [
+        "over",
         "down"
       ]
     },
@@ -1314,6 +1378,22 @@
         3
       ]
     },
+    "room-row-full.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "45843d542f59a299ad44f3c47918fb4f204887ff4fdcc373b91027afa0427773",
+      "sourceShapes": [
+        16
+      ],
+      "sourceBitmaps": [
+        15
+      ],
+      "sourceFrame": 4,
+      "sourceDepths": [
+        3
+      ],
+      "sourceLabel": "ch_full"
+    },
     "room-row-selected.png": {
       "source": "data/image/match/lobby_list_base.swf",
       "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
@@ -1353,6 +1433,21 @@
       ],
       "sourceFrame": 1,
       "sourceInstance": "vs3"
+    },
+    "room-row-friend.png": {
+      "source": "data/image/friend/lobby_list_friend.swf",
+      "sourceSha256": "74329f8ca07edead64bbcbdd3dfd0576d5a77eb63dfd615f69f7e1980149ba96",
+      "sha256": "9361980556683b241394ba1069c8a397c8cfcb1f5845ac534597a54fd8843a63",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        1
+      ]
     },
     "room-preview-stage.png": {
       "source": "data/image/match/b_lobby_list_detail_stage00.swf",
@@ -1489,6 +1584,256 @@
           "sourceSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d"
         }
       ]
+    },
+    "game-opening-down-10.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "985fd3f2476c421fe627bb24a8aad63ed73b40fe7e72b8dc4f6e735a0d99e615",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 10,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-11.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "4274a2b073ce2ac4cf85794eca34655054b8fcc9ddddd7ded624d259041e05a7",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 11,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-12.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "18f2b6e387aec96c9e42f8caddaec985d8ea199f02d27f73b7e5144ed45c926b",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 12,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-13.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "077b5933d93019d5e60525f088e61a4b94bff06d0de1bc0b88a8d771584dc710",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 13,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-14.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "24aa37c44fa225987e6afebf98851cfc01b3c3e7023ef3c9f4d4e9fed62eb9a1",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 14,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-15.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "dbdd7516303ba7d1d33f87fcc3a16833a19dec7a67c03b2caf0d7d94364f5ca5",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 15,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-16.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "7a7947bd335c0ba5c51e533c2737bc15272180a54bfb954d307cd170e6899a7a",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 16,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-17.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "005c5ddab823b4b2486416fc6e4c762dd2e6ac78ee6a494c8f777729e6568fb5",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 17,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-18.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "b3e044e2ee1aae6045b6d9cd5d4ef1a666f9304d581d375d0065c52d3238d389",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 18,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
+    },
+    "game-opening-down-19.png": {
+      "source": "data/image/game/opening/op_down.swf",
+      "sourceSha256": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
+      "sha256": "c71ef454b66ee7ab5ee518bed5553fdde105d8bc7a66e0af145aee5c01696fc1",
+      "sourceShapes": [
+        2,
+        3,
+        5,
+        5,
+        2
+      ],
+      "sourceBitmaps": [
+        1,
+        4
+      ],
+      "sourceFrame": 19,
+      "sourceInstance": "blood_e",
+      "sourceDepths": [
+        1,
+        2,
+        3,
+        5,
+        7
+      ]
     }
   },
   "channel": {
@@ -1566,6 +1911,407 @@
   "entrance": {
     "durationMs": 470.5882352941177,
     "ease": "ease-out-sine"
+  },
+  "gameOpening": {
+    "down": {
+      "frames": [
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-01.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "7cbafc0cdbe864a7bbc88cdc47405778bd21fb66e9badae4d2a2b74c62ec56e3"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-02.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "02cf4024189a27a9a537f036566a841bbb6c6664c0f7cb592da3ddf3e4e6166f"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-03.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "b51b4578e0e63a277c8ad3c911b7328c1ca568463434ef2dfd5ab199ebe24c41"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-04.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "3a6cc55e37b0a82f84f20857ca5d26c311ed703d8210ca998afaa3551d34ca82"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-05.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "6f588b6a797333677ed97ca8c4cae749d50af6fa240d387266c86971bb08eded"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-06.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "26f25cbfd2c22d196f2092a392b941bf6fb937ca7b3adf796787cc10ba667083"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-07.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "a2d544163cd949bbf51b5d826b9d5dec8b5344ed950e9b48a05f862d87352ca0"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-08.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "15d65d8bc624a5141a79532ef0b479f238301c1b062bde62ee67151457978a49"
+        },
+        {
+          "file": "/source-login/quest-art/quest-battle-opening-down-09.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680,
+          "sha256": "9d642420b98b74472d25f837c5ffe034aa21eec01306fb6688f015696064ab99"
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-10.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-11.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-12.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-13.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-14.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-15.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-16.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-17.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-18.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        },
+        {
+          "file": "/source-login/match-art/game-opening-down-19.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 760,
+          "height": 680
+        }
+      ],
+      "framesPerSecond": 40.8
+    }
   },
   "roomCreate": {
     "panel": {
@@ -1758,6 +2504,13 @@
       "width": 336,
       "height": 40
     },
+    "full": {
+      "file": "room-row-full.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 336,
+      "height": 40
+    },
     "highlight": {
       "file": "room-row-selected.png",
       "x": -1.0,
@@ -1780,7 +2533,33 @@
         "width": 18,
         "height": 18
       }
-    ]
+    ],
+    "friendMark": {
+      "file": "room-row-friend.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 14,
+      "height": 15
+    },
+    "friendMarkPositions": [
+      [
+        2,
+        22
+      ],
+      [
+        175,
+        22
+      ]
+    ],
+    "vs": {
+      "label": "VS",
+      "box": [
+        155,
+        20,
+        24,
+        18
+      ]
+    }
   },
   "roomPreview": {
     "stage": {

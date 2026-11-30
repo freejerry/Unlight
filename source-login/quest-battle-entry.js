@@ -1,6 +1,6 @@
 import { playQuestBattleEffect } from './bgm.js';
 import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, renderActionCard } from './battle-card.js';
-import { renderCharacterCard } from './character-card.js';
+import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { createQuestBattleExchange } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
 import { createQuestBattleReserve } from './quest-battle-reserve.js';
@@ -1138,11 +1138,11 @@ function drawStand(parent, stands, side, id, distance, opening, distanceArt) {
   return { image, part, foe };
 }
 
-function drawStands(parent, stands, encounter, opening = false, distanceArt) {
+function drawStands(parent, stands, encounter, opening = false, distanceArt, openingOpponent = -1) {
   const { playerCardIds, opponentCardIds, duel } = encounter;
   return [
     drawStand(parent, stands, 'player', playerCardIds[0], duel.distance, opening, distanceArt),
-    drawStand(parent, stands, 'opponent', opening ? opponentCardIds.at(-1) : opponentCardIds[0], duel.distance, opening, distanceArt),
+    drawStand(parent, stands, 'opponent', opening ? opponentCardIds.at(openingOpponent) : opponentCardIds[0], duel.distance, opening, distanceArt),
   ].filter(Boolean);
 }
 
@@ -1177,12 +1177,12 @@ function confirmedBattleActors(snapshot, actorsBeforeTransformation) {
   return actors;
 }
 
-function openingNames(parent, encounter, definitions, signal) {
+function openingNames(parent, encounter, definitions, signal, match) {
   const names = layer(parent, 'quest-battle-opening-names', 8);
   const single = encounter.playerCardIds.length === 1 && encounter.opponentCardIds.length === 1;
   for (const [ids, x, step] of [[encounter.playerCardIds, 104, 12], [encounter.opponentCardIds, 432, -12]]) {
     ids.forEach((id, index) => {
-      const definition = definitions.get(id);
+      const definition = match && id === 0 ? UNKNOWN_CHARACTER_CARD : definitions.get(id);
       if (!definition?.name) return;
       const name = document.createElement('div');
       name.className = 'quest-battle-opening-name';
@@ -1199,7 +1199,7 @@ function openingNames(parent, encounter, definitions, signal) {
       names.append(name);
     });
   }
-  return animate(names, [{ opacity: 0 }, { opacity: 1 }], 1000 / 1.7, signal, 500 / 1.7);
+  return animate(names, [{ opacity: 0 }, { opacity: 1 }], match ? 1000 : 1000 / 1.7, signal, match ? 500 : 500 / 1.7);
 }
 
 function bringOnStands(nodes, signal, framesPerSecond) {
@@ -1260,27 +1260,39 @@ async function runFrames(parent, timeline, signal) {
   return frame;
 }
 
-async function runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth }) {
+async function runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, match }) {
   const { opening } = assets;
   const scene = layer(battle, 'quest-battle-opening', 20, 'quest-battle-intro');
-  const interval = ms => reduced() ? Promise.resolve() : wait(ms, signal);
+  const interval = ms => reduced() ? Promise.resolve() : wait(match ? ms / 1.7 : ms, signal);
+  const slideTime = match ? 900 : 900 / 1.7;
   battle.dataset.intro = 'place';
   await interval(1000);
   if (signal.aborted) return;
 
   battle.dataset.intro = 'banner';
-  await Promise.all([runFrames(scene, opening.up, signal), runFrames(scene, opening.down, signal)]);
+  const showOpponentName = match && animate(match.opponentName,
+    [{ transform: 'translateY(-66px)' }, { transform: 'none' }], 500, signal).then(() => {
+    if (!signal.aborted) match.opponentName.style.transform = 'none';
+  });
+  await Promise.all([runFrames(scene, opening.up, signal), runFrames(scene, opening.down, signal),
+    showOpponentName,
+  ]);
   if (signal.aborted) return;
 
   const avatar = cloneAvatar(scene, sourceAvatar, 200, 230);
-  await animate(avatar, [{ transform: 'translateX(-380px) scaleX(-1)' }, { transform: 'scaleX(-1)' }], 900 / 1.7, signal);
+  const opponentAvatar = match && cloneAvatar(scene, match.avatar, 560, 230);
+  if (opponentAvatar) opponentAvatar.dataset.side = 'opponent';
+  await Promise.all([
+    animate(avatar, [{ transform: 'translateX(-380px) scaleX(-1)' }, { transform: 'scaleX(-1)' }], slideTime, signal),
+    animate(opponentAvatar, [{ transform: 'translateX(220px)' }, { transform: 'none' }], slideTime, signal),
+  ]);
   if (avatar) avatar.style.transform = 'scaleX(-1)';
   const single = encounter.playerCardIds.length === 1 && encounter.opponentCardIds.length === 1;
   const namesArt = sprite(scene, opening.names?.[single ? '1on1' : '3on3']);
   await animate(namesArt, [{ opacity: 0 }, { opacity: 1 }], 500 / 1.7, signal);
 
   battle.dataset.intro = 'roster';
-  const names = openingNames(scene, encounter, definitions, signal);
+  const names = openingNames(scene, encounter, definitions, signal, match);
   const lineup = [];
   const lineupY = 456;
   for (const [side, ids, damage, x, step, readGrowth] of [
@@ -1290,7 +1302,7 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
     // DuelCharaCards adds the outer cards first, leaving each lead in front of its reserves.
     for (let index = ids.length - 1; index >= 0; index -= 1) {
       const id = ids[index];
-      const definition = definitions.get(id);
+      const definition = match && id === 0 ? UNKNOWN_CHARACTER_CARD : definitions.get(id);
       const { canvas, ready } = character(scene, definition, id, damage[index], x + index * step, lineupY, .5, signal, {
         reveal: false, nextGrowth: readGrowth?.(definition),
       });
@@ -1310,14 +1322,15 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
   if (signal.aborted) return;
 
   battle.dataset.intro = 'characters';
-  const openingStands = drawStands(scene, stands, encounter, true);
+  const openingStands = drawStands(scene, stands, encounter, true, undefined, match ? 0 : -1);
   await Promise.all([bringOnStands(openingStands, signal, assets.transition.framesPerSecond), interval(1000 / 1.7)]);
   await interval(2000);
   if (signal.aborted) return;
   battle.dataset.intro = 'exit';
   await Promise.all([
-    animate(scene, [{ opacity: 1 }, { opacity: 0 }], 900 / 1.7, signal),
-    animate(avatar, [{ transform: 'scaleX(-1)' }, { transform: 'translateX(-380px) scaleX(-1)' }], 900 / 1.7, signal),
+    animate(scene, [{ opacity: 1 }, { opacity: 0 }], slideTime, signal),
+    animate(avatar, [{ transform: 'scaleX(-1)' }, { transform: 'translateX(-380px) scaleX(-1)' }], slideTime, signal),
+    animate(opponentAvatar, [{ transform: 'none' }, { transform: 'translateX(220px)' }], slideTime, signal),
   ]);
   scene.remove();
 }
@@ -3145,6 +3158,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   if (signal.aborted || !isCurrent()) return;
   battle.dataset.intro = 'complete';
   paint('preparing');
+  if (!scene) return;
   scene.subscribe(receive, { signal });
   void recoverOpponentDefinitions();
   void scene.readyBattle({ signal, encounterKey: encounter.key }).then(() => receive(scene.snapshot)).catch(() => {
@@ -3156,16 +3170,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   });
 }
 
-export async function mountQuestBattleEntry(view, board, {
-  encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, subscribeNextGrowth,
-  isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap,
-}) {
-  const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
-  const { transition: timing } = assets;
-  const delay = timing.delayAfterDetermineMs - (performance.now() - encounter.receivedAt);
-  await wait(delay, signal);
-  if (signal.aborted || view.inert || !isCurrent()) return;
-
+function createBattleElement(encounter, landSlot) {
   const battle = document.createElement('section');
   battle.id = 'quest-map-battle';
   battle.dataset.stage = String(encounter.stage);
@@ -3179,6 +3184,53 @@ export async function mountQuestBattleEntry(view, board, {
   title.tabIndex = -1;
   title.textContent = '戰鬥開場';
   battle.append(title);
+  return { battle, title };
+}
+
+async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPortraits) {
+  const { up, down, names } = assets.opening;
+  const openingLayers = new Map([...assets.common, ...(up?.frames ?? []), ...(down?.frames ?? []),
+    ...Object.values(names ?? {})].filter(Boolean).map(item => [item.file, item]));
+  return Promise.all([
+    definitionsTask,
+    definitionsTask.then(definitions => battleStands(signal, definitions, resultPortraits)),
+    battlePassiveBar(signal),
+    prepareQuestBattleStage([...openingLayers.values()]),
+  ]);
+}
+
+export async function mountMatchBattleOpening(view, { assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal }) {
+  const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
+  if (signal.aborted) return;
+  const { battle, title } = createBattleElement(encounter);
+  battle.dataset.roomId = encounter.key;
+  const initialStage = mountBattleStage(battle, layers, signal);
+  const opponentName = output(layer(battle, 'match-battle-opponent', 22), 'match-battle-opponent-name', '', 600, 36, 168, 20);
+  opponentName.textContent = encounter.opponentName;
+  opponentName.style.transform = 'translateY(-66px)';
+  view.append(battle);
+  title.focus({ preventScroll: true });
+  await runOpening(battle, sourceAvatar, { assets, encounter, definitions: cards, stands, signal,
+    match: { avatar: opponentAvatar, opponentName },
+  });
+  if (signal.aborted) return;
+  await renderBattleHud(battle, sourceAvatar, {
+    assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted,
+    initialStage, passiveArt,
+  });
+}
+
+export async function mountQuestBattleEntry(view, board, {
+  encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, subscribeNextGrowth,
+  isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap,
+}) {
+  const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
+  const { transition: timing } = assets;
+  const delay = timing.delayAfterDetermineMs - (performance.now() - encounter.receivedAt);
+  await wait(delay, signal);
+  if (signal.aborted || view.inert || !isCurrent()) return;
+
+  const { battle, title } = createBattleElement(encounter, landSlot);
   const initialStage = mountBattleStage(battle, layers, signal);
   const moveFocus = board.contains(document.activeElement) || document.activeElement === document.body;
   view.append(battle);
@@ -3193,16 +3245,8 @@ export async function mountQuestBattleEntry(view, board, {
   }
   if (!assets.opening || !assets.hud || !scene?.readyBattle) return;
   const cards = [...new Set([...encounter.playerCardIds, ...encounter.opponentCardIds])];
-  const { up, down, names } = assets.opening;
-  const openingLayers = new Map([...assets.common, ...(up?.frames ?? []), ...(down?.frames ?? []),
-    ...Object.values(names ?? {})].filter(Boolean).map(item => [item.file, item]));
-  const definitionsTask = loadCards(cards, { retryMissing: true, signal });
-  const [definitions, stands, passiveArt] = await Promise.all([
-    definitionsTask,
-    definitionsTask.then(definitions => battleStands(signal, definitions, resultPortraits)),
-    battlePassiveBar(signal),
-    prepareQuestBattleStage([...openingLayers.values()]),
-  ]);
+  const [definitions, stands, passiveArt] = await prepareOpeningArtwork(
+    assets, loadCards(cards, { retryMissing: true, signal }), signal, resultPortraits);
   if (signal.aborted || view.inert || !isCurrent()) return;
   const sourceAvatar = board.querySelector('#quest-map-avatar');
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth });

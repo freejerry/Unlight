@@ -76,7 +76,15 @@ SOURCE_DIGESTS = {
     "bg_btl00a_book": "34615ce7fe027f31b3ff7f858bcb677d457cc698a47fdf857c48dcc2728187ba",
     "bg_btl02a": "6efa988629c9288fecac1b529d6dba7c58c98a5062e9000bf0e9c6c9597fc927",
     "bg_btl03a": "2a46c9649848ac593073f801fd90bb5a8e3414b77c4e88bd38b90feb8fe25f12",
+    "bg_btl04a": "4a67eda6066500ec2fd413af4330f74dc82dc18218409d17dbc2866c36127e7c",
+    "bg_btl05a": "e9f589d461c03b1ea553e6b528886bc3898f82f3a54ab644a34e7229c9bb7d03",
+    "bg_btl06a": "b6f5ca99c18a8adfc0102df24329b966b5a5d926fd17bd77e253de8169af11b2",
     "bg_btl07a": "ab487378eee6fb1ccaa8b4bd45f60de265d63e4e23a2fc45e5907a4e112b1736",
+    "bg_btl08a": "9455ab6fb75f30ff33598bfa85739d2fbbe7a08c638cec29f2a278460e4992a0",
+    "bg_btl09a_far": "31b0127c9700d175cca8366a49b90174224971fe0eaa58e5818bbb91e22123b7",
+    "bg_btl09a_cloud": "013fed417d5ea2fb61c3f68a41780ba969bc0e1bc3093ceae4d5f775e766f189",
+    "bg_btl09a": "4ae46a25ff5cb5ca454abd649ba2a84a3e456cae358701045cdf17eaa25a0e22",
+    "bg_btl09a_book": "22e6841e36f4adbcee873d50798e67997e6b409521072e8e160e857999121997",
     "bg_btl11a": "94ed3904e83f1c63821174378456ee10f8ddea1566c2de1219658159d84d910f",
     "bg_btl11a_book": "1e278239f01ed3a2f8fbb4ca695552396ccb2a8ecd769031f62c2b890740c8a5",
     "bg_btl12a": "9f5f76fab4ebccdcbd49f51a31bb8ac369d064fff98f6aaab5cbd238de9aa256",
@@ -136,7 +144,9 @@ SOURCE_DIGESTS = {
 }
 BATTLE_SOURCE_DIRS = {
     **dict.fromkeys(("bg_btl00a", "bg_btl00a_far", "bg_btl00a_book", "bg_btl01a", "bg_btl01a_book", "bg_btl02a", "bg_btl03a",
-                     "bg_btl07a", "bg_btl11a", "bg_btl11a_book", "bg_btl12a", "bg_btl99a", "bg_btl99b"), "bg"),
+                     "bg_btl04a", "bg_btl05a", "bg_btl06a", "bg_btl07a", "bg_btl08a", "bg_btl09a_far",
+                     "bg_btl09a_cloud", "bg_btl09a", "bg_btl09a_book", "bg_btl11a", "bg_btl11a_book", "bg_btl12a",
+                     "bg_btl99a", "bg_btl99b"), "bg"),
     **dict.fromkeys(("base", "phase", "space", "range_ch", "time_base", "life_base", "card_base", "cardempty", "ok",
                      "chat_base", "skill_base", "avatar_ch", "arrow_move", "num_btl_p", "panel_change", "think",
                      "chara_status"), "game"),
@@ -918,22 +928,26 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         ]
         return [dict(far_art, depth=0), *(dict(part, depth=3) for part in near_parts)]
 
-    @cache
-    def castle_scroll_band():
-        far = movie("bg_btl00a_far")
+    def far_scroll_band(far, filename, image_size):
         _, far_placements = next(timeline(far.root))
         pieces, shapes = far.primitives(far_placements)
-        # FarBG draws the raw 760×273 picture into a transparent 760×350 BitmapData.
+        # FarBG draws the source into a transparent 760×350 BitmapData,
+        # cropping any bitmap columns beyond its width before scrolling.
         (band,) = pieces
-        if band.bounds != (0, 0, 15200, 5460) or band.image.size != (760, 273):
-            raise ValueError("Unexpected original stage 2 far band")
+        width, height = image_size
+        if band.bounds != (0, 0, width * TWIPS, height * TWIPS) or band.image.size != image_size:
+            raise ValueError(f"Unexpected original far band in {far.path}")
         bitmap = Image.new("RGBA", (760, 350))
         bitmap.paste(band.image, (0, 0))
         motion = {"direction": -1, "stepsPerSecond": QUEST_STAGE_FRAME_RATE / 2}
-        far_art = publish(far, "quest-battle-stage02-far.png", png_bytes(bitmap),
+        far_art = publish(far, f"quest-battle-{filename}.png", png_bytes(bitmap),
                           dict(x=0, y=0, width=760, height=350), "stage", 1,
                           shapeIds=shapes, bitmapIds=[band.bitmap_id], sourceDepth=1, scroll=motion)
         return dict(far_art, depth=0, scroll=motion)
+
+    @cache
+    def castle_scroll_band():
+        return far_scroll_band(movie("bg_btl00a_far"), "stage02-far", (760, 273))
 
     def stage2_battle_layers():
         road = movie("bg_btl02a")
@@ -946,6 +960,28 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         _, placements = next(timeline(lake.root))
         layer = add(lake, "stage03-lake", placements, "stage", art_set="battle", sourceDepth=3)
         return [dict(layer, depth=0)]
+
+    def static_battle_layers(stage):
+        source = movie(f"bg_btl{stage}a")
+        _, placements = next(timeline(source.root))
+        (terrain,) = placements
+        if terrain["depth"] != "3" or source.original_id(terrain) != 2:
+            raise ValueError(f"Unexpected original stage {stage} FarBG composition")
+        # The shape adds a gradient and the opaque floor over its 760×567 JPEG.
+        layer = battle_art(source, f"stage{stage}-far", placements, crop=(0, 0, 15200, 13600), sourceDepth=3)
+        return [dict(layer, depth=0)]
+
+    def stage9_battle_layers():
+        sky = battle_far_jpeg(movie("bg_btl09a_far"), "stage09-sky")
+        clouds = far_scroll_band(movie("bg_btl09a_cloud"), "stage09-cloud", (762, 256))
+        terrain = movie("bg_btl09a")
+        _, terrain_parts = next(timeline(terrain.root))
+        fixed = battle_art(terrain, "stage09-terrain", terrain_parts, sourceDepths=[1, 3],
+                           crop=(0, 980, 15200, 13600))
+        near = movie("bg_btl09a_book")
+        _, near_parts = next(timeline(near.root))
+        overlay = battle_art(near, "stage09-near", near_parts, sourceDepth=1)
+        return [dict(sky, depth=0), clouds, dict(fixed, depth=0), dict(overlay, depth=3)]
 
     def stage13_battle_layers():
         stone = movie("bg_btl12a")
@@ -986,7 +1022,12 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         "1": (lambda: layered_battle_background("01", ("near-foreground", "near-bottom")), "001"),
         "2": (stage2_battle_layers, "002"),
         "3": (stage3_battle_layers, "003"),
+        "4": (lambda: static_battle_layers("04"), "004"),
+        "5": (lambda: static_battle_layers("05"), "005"),
+        "6": (lambda: static_battle_layers("06"), "006"),
         "7": (lambda: [dict(battle_far_jpeg(movie("bg_btl07a"), "stage07-far"), depth=0)], "007"),
+        "8": (lambda: static_battle_layers("08"), "008"),
+        "9": (stage9_battle_layers, "009"),
         "11": (lambda: layered_battle_background("11", ("near-bottom", "near-foreground")), "000"),
         "13": (stage13_battle_layers, "000"),
         # The throne land uses event 2, so DuelBGM falls back to its stage-0 track.
@@ -1548,7 +1589,8 @@ if __name__ == "__main__":
     parser.add_argument("--swfdump", default="swfdump", help="Apache Flex SDK swfdump")
     parser.add_argument("--move-face", action="append", choices=MOVE_FACE_SOURCES,
                         help="refresh only this cut-in in an existing output (repeatable)")
-    parser.add_argument("--battle-stage", action="append", choices=("1", "2", "3", "7", "11", "13", "15", "16"),
+    parser.add_argument("--battle-stage", action="append",
+                        choices=("1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "13", "15", "16"),
                         help="refresh only this battle stage in an existing output (repeatable)")
     parser.add_argument("--character-change", action="store_true",
                         help="refresh only the source character change scene artwork")

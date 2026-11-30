@@ -13683,6 +13683,159 @@
       "width": 248,
       "height": 80,
       "sha256": "4e60f11ad3c1f2fb6ba36ec1aaa0ff8a30d9abb175de3c7f65f06e529b4bc5ae"
+    },
+    "quest-battle-stage04-far.png": {
+      "source": "data/image/bg/bg_btl04a.swf",
+      "sourceSha256": "4a67eda6066500ec2fd413af4330f74dc82dc18218409d17dbc2866c36127e7c",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepth": 3,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 680,
+      "sha256": "585071ef1dcfe4f8e4db1a7ffd07e4f4c05dfd03a23d85b214653bb2b1ac047b"
+    },
+    "quest-battle-stage05-far.png": {
+      "source": "data/image/bg/bg_btl05a.swf",
+      "sourceSha256": "e9f589d461c03b1ea553e6b528886bc3898f82f3a54ab644a34e7229c9bb7d03",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepth": 3,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 680,
+      "sha256": "915f52d1e81ecc49705b4a0d31fece7fa1c045e4acc1ad187476fb07db37b256"
+    },
+    "quest-battle-stage06-far.png": {
+      "source": "data/image/bg/bg_btl06a.swf",
+      "sourceSha256": "b6f5ca99c18a8adfc0102df24329b966b5a5d926fd17bd77e253de8169af11b2",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepth": 3,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 680,
+      "sha256": "d9c0e5cac4b06d58662f3ef53af6ae2fafdb08d70e21f6252e1c38ad5992eb22"
+    },
+    "quest-battle-stage08-far.png": {
+      "source": "data/image/bg/bg_btl08a.swf",
+      "sourceSha256": "9455ab6fb75f30ff33598bfa85739d2fbbe7a08c638cec29f2a278460e4992a0",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepth": 3,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 680,
+      "sha256": "9680c8f7ba891d556e4a96ec1587aa49f9e45ff0b6ecfa20830b4ff7f952b02f"
+    },
+    "quest-battle-stage09-sky.jpg": {
+      "source": "data/image/bg/bg_btl09a_far.swf",
+      "sourceSha256": "31b0127c9700d175cca8366a49b90174224971fe0eaa58e5818bbb91e22123b7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "representation": "unchanged SWF JPEG stream",
+      "sourceDepth": 1,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 256,
+      "sha256": "5a89dcd588e5aab42b5d6b2c714079462d454c8d089fa7e916ea00c1017b629f"
+    },
+    "quest-battle-stage09-cloud.png": {
+      "source": "data/image/bg/bg_btl09a_cloud.swf",
+      "sourceSha256": "013fed417d5ea2fb61c3f68a41780ba969bc0e1bc3093ceae4d5f775e766f189",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepth": 1,
+      "scroll": {
+        "direction": -1,
+        "stepsPerSecond": 20.4
+      },
+      "x": 0,
+      "y": 0,
+      "width": 760,
+      "height": 350,
+      "sha256": "c72ee99224595b0a6ae8f0dd463be9f1e38c3c628b0201bcb6ea2befe5a1f8ea"
+    },
+    "quest-battle-stage09-terrain.png": {
+      "source": "data/image/bg/bg_btl09a.swf",
+      "sourceSha256": "4ae46a25ff5cb5ca454abd649ba2a84a3e456cae358701045cdf17eaa25a0e22",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2,
+        3
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepths": [
+        1,
+        3
+      ],
+      "x": 0.0,
+      "y": 49.0,
+      "width": 760,
+      "height": 631,
+      "sha256": "03a328d48694ccd2e92ce334cd39da4bf5e0ad8f3d626cb3f4f98a5c6634f474"
+    },
+    "quest-battle-stage09-near.png": {
+      "source": "data/image/bg/bg_btl09a_book.swf",
+      "sourceSha256": "22e6841e36f4adbcee873d50798e67997e6b409521072e8e160e857999121997",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepth": 1,
+      "x": 526.0,
+      "y": 404.0,
+      "width": 166,
+      "height": 52,
+      "sha256": "db0ae512e1d2a61a68f98cd1ced79059f62ede19d1550c7c1111aa3d3b8a11c5"
     }
   },
   "searchThumbnails": {
@@ -15945,6 +16098,99 @@
           }
         ],
         "bgm": "/public/sound/bgm/bgm001.mp3"
+      },
+      "4": {
+        "layers": [
+          {
+            "file": "quest-battle-stage04-far.png",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 680,
+            "depth": 0
+          }
+        ],
+        "bgm": "/public/sound/bgm/bgm004.mp3"
+      },
+      "5": {
+        "layers": [
+          {
+            "file": "quest-battle-stage05-far.png",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 680,
+            "depth": 0
+          }
+        ],
+        "bgm": "/public/sound/bgm/bgm005.mp3"
+      },
+      "6": {
+        "layers": [
+          {
+            "file": "quest-battle-stage06-far.png",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 680,
+            "depth": 0
+          }
+        ],
+        "bgm": "/public/sound/bgm/bgm006.mp3"
+      },
+      "8": {
+        "layers": [
+          {
+            "file": "quest-battle-stage08-far.png",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 680,
+            "depth": 0
+          }
+        ],
+        "bgm": "/public/sound/bgm/bgm008.mp3"
+      },
+      "9": {
+        "layers": [
+          {
+            "file": "quest-battle-stage09-sky.jpg",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 256,
+            "depth": 0
+          },
+          {
+            "file": "quest-battle-stage09-cloud.png",
+            "x": 0,
+            "y": 0,
+            "width": 760,
+            "height": 350,
+            "depth": 0,
+            "scroll": {
+              "direction": -1,
+              "stepsPerSecond": 20.4
+            }
+          },
+          {
+            "file": "quest-battle-stage09-terrain.png",
+            "x": 0.0,
+            "y": 49.0,
+            "width": 760,
+            "height": 631,
+            "depth": 0
+          },
+          {
+            "file": "quest-battle-stage09-near.png",
+            "x": 526.0,
+            "y": 404.0,
+            "width": 166,
+            "height": 52,
+            "depth": 3
+          }
+        ],
+        "bgm": "/public/sound/bgm/bgm009.mp3"
       }
     },
     "common": [

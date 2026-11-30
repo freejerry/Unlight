@@ -30,6 +30,12 @@ const WELCOME = '館舍驗收:****** チャンネルAにログイン [参加人�
 const CHANNEL_PACKET = '000e789c6360606034646060107ab663cd8b95cb5eb4af7a3e65e3cb05bb5f364e068a321a00091623030310cd6ea007864026ab9181a5b11990c16968640e1635848a1a9960133536c0143584980ab642e8e5ac292f672f82d8fb72e5f46753b6c1a430080098ec26e7';
 const EMPTY_ROOM_PACKET = '0005789c63606070d735d4a1060200dfb20d0c';
 const ROOM_ID = 'a1b2c3d4e50';
+const OTHER_ROOM_ID = '0d123281d93';
+const OTHER_HOST = [3, '房主驗收', 3, 1515, 1, 0, 1, 21, -1, -1];
+const CURRENT_PLAYER = [2, '館舍驗收', 1, 1500, 0, 0, 0, 1, -1, -1];
+const OPEN_ROOM = [OTHER_ROOM_ID, 'Room Alpha', 1, 0, ...OTHER_HOST.slice(0, 7), -1, -1, -1,
+  ...Array(10).fill(-1)].join(',');
+const FULL_ROOM = [OTHER_ROOM_ID, 'Room Alpha', 1, 0, ...OTHER_HOST, ...CURRENT_PLAYER].join(',');
 
 function uint(value, width = 4) {
   const bytes = Buffer.alloc(width);
@@ -44,6 +50,13 @@ function string(value) {
 
 function reply(command, ...fields) {
   return Buffer.concat([uint(command, 2), ...fields]);
+}
+
+function gameOpeningReplies(ownCardId, opponentCardId) {
+  return [
+    reply(7, uint(3), string('房主驗收'), string(String(ownCardId)), string(String(opponentCardId)), string('開場'), uint(0)),
+    reply(10, Buffer.from([30, 0, 0, 2, 0])),
+  ];
 }
 
 function protectedFrame(body) {
@@ -71,6 +84,7 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
       assert.ok(PEER_PORTS.includes(this.port));
       this.readyState = 0;
       this.writes = [];
+      this.friendQueries = [];
       peers.push(this);
       queueMicrotask(() => {
         if (this.readyState !== 0) return;
@@ -101,8 +115,11 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
         else if (this.port !== options.stalledPort) this.receive(certificate);
       } else if (command === 4 && this.port === 12016) {
         assert.equal(body.toString('hex'), '0004');
-        this.receive(this.room === undefined || options.hideRoomReadback ? Buffer.from(EMPTY_ROOM_PACKET, 'hex')
-          : reply(5, deflateSync(string(this.room))));
+        const rooms = this.room ?? options.initialRooms?.join(',');
+        this.receive(!rooms || options.hideRoomReadback ? Buffer.from(EMPTY_ROOM_PACKET, 'hex')
+          : reply(5, deflateSync(string(rooms))));
+      } else if (command === 4 && this.port === 12004) {
+        assert.deepEqual(frame, encodeCommand(4, [ROOM_ID], PLAYER_KEY));
       } else if (command === 7 && this.port === 12016) {
         assert.equal(this.room, undefined);
         const length = body.readUInt16BE(2);
@@ -121,16 +138,31 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
           else if (options.holdCreateUpdate) this.receive(reply(7, string(ROOM_ID)));
           else this.receive(reply(7, string(ROOM_ID)), update);
         }
+      } else if (command === 8 && this.port === 12016) {
+        assert.equal(body.toString('hex'), '0008000b3064313233323831643933');
+        this.joinBody = body.toString('hex');
+        if (options.joinError) this.receive(reply(10, uint(options.joinError)));
+        else if (!options.joinNoMembership) {
+          this.room = FULL_ROOM;
+          if (!options.dropJoinUpdate) this.receive(reply(6, string(FULL_ROOM)));
+        }
       } else if (command === 9 && this.port === 12016) {
         assert.equal(body.toString('hex'), '0009');
         assert.ok(this.room);
         this.room = undefined;
         if (options.dropExitAck) this.receive(reply(9, string(ROOM_ID)));
         else this.receive(reply(9, string(ROOM_ID)), reply(8));
-      } else if (command === 15 && this.port === 12016) {
+      } else if (command === 10 && this.port === 12016) {
         assert.ok(this.room);
-        assert.deepEqual(frame, encodeCommand(15, [ROOM_ID, PLAYER_ID, 0], PLAYER_KEY));
-        this.receive(reply(21, string(ROOM_ID), Buffer.from([0, 0])));
+        assert.deepEqual(frame, encodeCommand(10, [ROOM_ID], PLAYER_KEY));
+        this.room = undefined;
+        this.receive(reply(9, string(ROOM_ID)), reply(8));
+      } else if (command === 15 && this.port === 12016) {
+        assert.equal(body.length, 23);
+        assert.equal(body.readUInt16BE(2), 11);
+        const id = body.subarray(4, 15).toString('utf-8');
+        this.friendQueries.push([id, body.readUInt32BE(15), body.readUInt32BE(19)]);
+        if (!options.holdFriends) this.receive(reply(21, string(id), Buffer.from([0, 0])));
       } else if (command === 9 && this.port === 12010) {
         assert.equal(body.toString('hex'), '000900000000');
       } else assert.fail(`Unexpected Match ${this.port} command ${command}`);
@@ -157,6 +189,18 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
   });
   const data = {
     ...retainedSocket(12003),
+    observe(commands, receive) {
+      assert.deepEqual(commands, [9]);
+      this.receive = receive;
+      return () => { this.receive = undefined; };
+    },
+    send(command, fields) {
+      assert.deepEqual([command, fields], [5, [3]]);
+      dataReads.push(command);
+      const respond = () => this.receive?.(readReply(reply(9, uint(3), string('房主驗收'), uint(3), string('1,5,10,15'), uint(1515))));
+      if (options.holdAvatarRead) options.respondAvatar = respond;
+      else queueMicrotask(respond);
+    },
     async ask(command, fields, expected, { onSend }) {
       assert.deepEqual([command, fields, expected], [12, [], [14]]);
       onSend();
@@ -168,7 +212,8 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
     { port: 12002, socket: retainedSocket(12002), verified: true },
     { port: 12003, socket: data, verified: true },
     { port: 12020, socket: retainedSocket(12020), verified: true },
-  ], PLAYER_ID, PLAYER_KEY.slice(), { avatar: { id: 2, name: '館舍驗收' } }, () => {}, true, [], createAchievementRecords());
+  ], PLAYER_ID, PLAYER_KEY.slice(),
+  { avatar: { id: 2, name: '館舍驗收', equippedPartIds: [4, 8, 9, 20] } }, () => {}, true, [], createAchievementRecords());
   t.after(async () => {
     await session.close();
     globalThis.location = location;
@@ -271,6 +316,8 @@ test('host Create waits for the exact SC6 row and Cancel for matching delete and
   assert.deepEqual(room.players[0].cardIds, [-1, -1, -1]);
   assert.equal(room.players[1], null);
   assert.deepEqual(entry.readRooms()[0].friendFlags, [false, false]);
+  assert.deepEqual(await session.readMatchRoomAvatar(2), { avatarId: 2, name: '館舍驗收', level: 1, bp: 1500,
+    equippedPartIds: [4, 8, 9, 20] });
   options.dropExitAck = true;
   const cancel = session.cancelMatchRoom().then(removed => {
     results.push(removed);
@@ -305,11 +352,11 @@ test('room refusals and lost acknowledgements permit a same-peer authoritative r
   options.dropCreateAck = true;
   const create = session.createMatchRoom(draft);
   await tick();
-  assert.deepEqual(match.writes, [0, 1, 4, 7, 7]);
+  assert.deepEqual(match.writes, [0, 1, 4, 7, 7, 15]);
   t.mock.timers.tick(8000);
   const room = await create;
   assert.equal(room.name, '');
-  assert.deepEqual(match.writes, [0, 1, 4, 7, 7, 4, 15]);
+  assert.deepEqual(match.writes, [0, 1, 4, 7, 7, 15, 4]);
 
   options.dropExitAck = true;
   const cancel = session.cancelMatchRoom();
@@ -317,11 +364,11 @@ test('room refusals and lost acknowledgements permit a same-peer authoritative r
   t.mock.timers.tick(8000);
   assert.equal((await cancel).id, ROOM_ID);
   assert.deepEqual(entry.readRooms(), []);
-  assert.deepEqual(match.writes, [0, 1, 4, 7, 7, 4, 15, 9, 4]);
+  assert.deepEqual(match.writes, [0, 1, 4, 7, 7, 15, 4, 9, 4]);
   assert.deepEqual(retained, []);
 });
 
-test('interrupting a dispatched create or receiving a duel start releases the Match group', async (t) => {
+test('interrupting a dispatched create closes Match, and a later full room delivers only the matching host SC11', async (t) => {
   const { session, peers, options, retained } = authenticatedMatch(t);
   await session.readMatchChannels();
   const entry = await session.enterMatchChannel(1);
@@ -333,17 +380,35 @@ test('interrupting a dispatched create or receiving a duel start releases the Ma
   controller.abort();
   await create;
   assert.equal(await entry.closed, 'closed');
-  assert.deepEqual(peers[0].writes, [0, 1, 4, 7]);
+  assert.deepEqual(peers[0].writes, [0, 1, 4, 7, 15]);
+  assert.equal(await entry.duel, null);
+  assert.equal(await entry.gameOpening, null);
   assert.ok(peers.every(peer => peer.readyState === 3));
   assert.deepEqual(retained, []);
 
   delete options.dropCreateAck;
   const reentered = await session.enterMatchChannel(1);
-  await session.createMatchRoom(draft);
+  const created = await session.createMatchRoom(draft);
+  const updates = [];
+  void reentered.duel.then(duel => updates.push(duel));
+  const full = [created.id, created.name, created.stage, created.rule, ...CURRENT_PLAYER, ...OTHER_HOST].join(',');
+  peers[4].receive(reply(6, string(full)), reply(11, string(OTHER_ROOM_ID)));
+  await tick();
+  assert.deepEqual(updates, []);
+  assert.deepEqual(peers[5].writes, [0, 1]);
   peers[4].receive(reply(11, string(ROOM_ID)));
-  assert.equal(await reentered.closed, 'network');
-  assert.ok(peers.every(peer => peer.readyState === 3));
-  assert.deepEqual(peers[4].writes, [0, 1, 4, 7, 15]);
+  const started = await reentered.duel;
+  assert.equal(started.role, 'host');
+  assert.equal(started.room.players[1].id, 3);
+  peers[4].receive(reply(11, string(ROOM_ID)));
+  peers[5].receive(...gameOpeningReplies(1, 21));
+  const receipt = await reentered.gameOpening;
+  assert.equal(receipt.room.id, ROOM_ID);
+  assert.equal(receipt.role, 'host');
+  assert.deepEqual(receipt.opening.playerCardIds, [1]);
+  assert.ok(peers.slice(4).every(peer => peer.readyState === 1));
+  assert.deepEqual(peers[4].writes, [0, 1, 4, 7, 15, 15]);
+  assert.deepEqual(peers[5].writes, [0, 1, 4]);
   assert.deepEqual(retained, []);
 });
 
@@ -360,7 +425,124 @@ test('an unresolved create closes the four room peers after one readback and one
   t.mock.timers.tick(8000);
   await uncertain;
   assert.equal(await entry.closed, 'network');
-  assert.deepEqual(peers[0].writes, [0, 1, 4, 7, 4]);
+  assert.deepEqual(peers[0].writes, [0, 1, 4, 7, 15, 4]);
   assert.ok(peers.every(peer => peer.readyState === 3));
+  assert.deepEqual(retained, []);
+});
+
+test('guest browses and joins the exact broadcast room with one CS8 and no Game start write', async (t) => {
+  const { session, peers, options, dataReads, retained } = authenticatedMatch(t);
+  options.holdFriends = true;
+  options.joinNoMembership = true;
+  options.initialRooms = [OPEN_ROOM];
+  await session.readMatchChannels();
+  const entry = await session.enterMatchChannel(1);
+  const match = peers[0];
+  assert.deepEqual(match.friendQueries, [[OTHER_ROOM_ID, 3, 0]]);
+  const initial = entry.readRooms()[0];
+  assert.equal(initial.id, OTHER_ROOM_ID);
+  assert.equal(initial.players[0].id, 3);
+  assert.equal(initial.players[1], null);
+  assert.deepEqual(await session.readMatchRoomAvatar(3), { avatarId: 3, name: '房主驗收',
+    level: 3, equippedPartIds: [1, 5, 10, 15], bp: 1515 });
+  await session.readMatchRoomAvatar(3);
+  await assert.rejects(session.readMatchRoomAvatar(99), { kind: 'match-room-unavailable' });
+  assert.deepEqual(dataReads, [12, 5]);
+
+  const take = [];
+  const joined = session.joinMatchRoom(OTHER_ROOM_ID).then(value => {
+    take.push(value);
+    return value;
+  });
+  await tick();
+  assert.deepEqual(take, []);
+  assert.equal(match.joinBody, '0008000b3064313233323831643933');
+  await assert.rejects(session.joinMatchRoom(OTHER_ROOM_ID), { kind: 'busy' });
+  match.receive(reply(6, string(FULL_ROOM.replace(OTHER_ROOM_ID, ROOM_ID))));
+  await tick();
+  assert.deepEqual(take, []);
+  match.receive(reply(6, string(FULL_ROOM.replace(',2,館舍驗收,', ',4,其他玩家,'))));
+  await tick();
+  assert.deepEqual(take, []);
+
+  const openings = [];
+  void entry.gameOpening.then(value => openings.push(value));
+  peers[1].receive(...gameOpeningReplies(1, 21));
+  await tick();
+  assert.deepEqual(openings, []);
+  match.receive(reply(6, string(FULL_ROOM)));
+  const full = await joined;
+  assert.deepEqual(await entry.duel, { room: full, role: 'guest' });
+  const receipt = await entry.gameOpening;
+  assert.equal(receipt.role, 'guest');
+  assert.equal(receipt.room, full);
+  assert.deepEqual(receipt.opening.opponentCardIds, [21]);
+  assert.deepEqual(full.players.map(player => [player.id, player.cardIds[0]]), [[3, 21], [2, 1]]);
+  assert.deepEqual(match.friendQueries, [[OTHER_ROOM_ID, 3, 0], [ROOM_ID, 3, 2],
+    [OTHER_ROOM_ID, 3, 4], [OTHER_ROOM_ID, 3, 2]]);
+  match.receive(reply(21, string(OTHER_ROOM_ID), Buffer.from([1, 0])),
+    reply(21, string(OTHER_ROOM_ID), Buffer.from([0, 1])));
+  await tick();
+  assert.equal(entry.readRooms().find(({ id }) => id === OTHER_ROOM_ID).friendFlags, undefined);
+  match.receive(reply(21, string(OTHER_ROOM_ID), Buffer.from([1, 0])));
+  await tick();
+  assert.deepEqual(entry.readRooms().find(({ id }) => id === OTHER_ROOM_ID).friendFlags, [true, false]);
+  assert.deepEqual(match.writes.filter(command => command === 8 || command === 9), [8]);
+  assert.deepEqual(peers[1].writes, [0, 1]);
+  assert.deepEqual(retained, []);
+});
+
+test('guest refusal permits another join without ending the Match peers; missing SC6 uses one readback', async (t) => {
+  const { session, peers, options } = authenticatedMatch(t);
+  options.initialRooms = [OPEN_ROOM];
+  await session.readMatchChannels();
+  const entry = await session.enterMatchChannel(1);
+  options.joinError = 50;
+  await assert.rejects(session.joinMatchRoom(OTHER_ROOM_ID), { kind: 'match-room-rejected', code: 50 });
+  assert.ok(peers.every(({ readyState }) => readyState === 1));
+  delete options.joinError;
+  options.dropJoinUpdate = true;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const joining = session.joinMatchRoom(OTHER_ROOM_ID);
+  await tick();
+  t.mock.timers.tick(8000);
+  assert.equal((await joining).players[1].id, 2);
+  assert.equal((await entry.duel).role, 'guest');
+  assert.deepEqual(peers[0].writes, [0, 1, 4, 15, 8, 8, 4, 15]);
+});
+
+test('leaving a row while an avatar read is in flight discards that portrait', async (t) => {
+  const { session, peers, options } = authenticatedMatch(t);
+  options.initialRooms = [OPEN_ROOM];
+  options.holdAvatarRead = true;
+  await session.readMatchChannels();
+  const entry = await session.enterMatchChannel(1);
+  const reading = assert.rejects(session.readMatchRoomAvatar(3), { kind: 'match-room-unavailable' });
+  const match = peers[0];
+  match.receive(reply(9, string(OTHER_ROOM_ID)));
+  await tick();
+  assert.deepEqual(entry.readRooms(), []);
+  options.respondAvatar();
+  await reading;
+  await assert.rejects(session.joinMatchRoom(OTHER_ROOM_ID), { kind: 'match-room-unavailable' });
+  assert.deepEqual(match.writes, [0, 1, 4, 15]);
+});
+
+test('Game opponent logout deletes the host’s own room once and rejects the opening', async (t) => {
+  const { session, peers, retained } = authenticatedMatch(t);
+  await session.readMatchChannels();
+  const entry = await session.enterMatchChannel(1);
+  const created = await session.createMatchRoom({ name: '房間驗收', stage: 1, rule: 0 });
+  const full = [created.id, created.name, created.stage, created.rule, ...CURRENT_PLAYER, ...OTHER_HOST].join(',');
+  peers[0].receive(reply(6, string(full)), reply(11, string(ROOM_ID)));
+  await entry.duel;
+  const failed = assert.rejects(entry.gameOpening, { kind: 'match-duel-rejected', code: 55 });
+  peers[1].receive(reply(4, uint(55)), reply(4, uint(55)));
+  await failed;
+  await tick();
+  assert.deepEqual(entry.readRooms(), []);
+  assert.deepEqual(peers[0].writes, [0, 1, 4, 7, 15, 15, 10]);
+  assert.deepEqual(peers[1].writes, [0, 1, 4]);
+  assert.ok(peers.every(({ readyState }) => readyState === 1));
   assert.deepEqual(retained, []);
 });

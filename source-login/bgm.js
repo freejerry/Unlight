@@ -265,7 +265,7 @@ function playSceneMusic() {
   warmingMusic = false;
   const departingScene = music?.dataset.bgmScene;
   if (scene === "silent") {
-    if (departingScene === "lobby" || departingScene === "match" || departingScene === "quest" || departingScene === "quest-duel") fadeSceneMusic();
+    if (["lobby", "match", "quest", "quest-duel", "match-duel"].includes(departingScene)) fadeSceneMusic();
     else {
       musicRequest += 1;
       music?.pause();
@@ -282,7 +282,8 @@ function playSceneMusic() {
   }
   // LobbyCtrl.playBGM removes the outgoing lobby channel before playing the tutorial track.
   if (scene === "tutorial") clearSceneFades("lobby");
-  const path = scene === "quest-duel" ? `/public/sound/bgm/bgm${duelTrack}.mp3` : sceneTracks[scene] ?? theme;
+  const path = scene === "quest-duel" || scene === "match-duel"
+    ? `/public/sound/bgm/bgm${duelTrack}.mp3` : sceneTracks[scene] ?? theme;
   if (scene === "title" && music !== titleMusic) {
     musicRequest += 1;
     if (music) discardSceneMusic(music);

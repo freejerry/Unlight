@@ -8,6 +8,7 @@ import { initializeMainItemOrder, mountLobbyMainItem } from './lobby-main-item.j
 import { mountLobbyShop } from './lobby-shop.js';
 import { mountLobbyTutorial } from './lobby-tutorial.js';
 import { mountMatch } from './match.js';
+import { prepareMatchOpening } from './match-duel.js';
 import { mountOnboarding } from './onboarding.js';
 import { mountOptions } from './options.js';
 import { mountQuestMap } from './quest-map.js';
@@ -296,6 +297,13 @@ function changeSoundscape(soundscape) {
   stage.dispatchEvent(new Event('game-screen-change'));
 }
 
+function setScreen(screen, soundscape) {
+  postLogin.hidden = screen === 'title';
+  postLogin.dataset.screen = screen;
+  stage.dataset.screen = screen;
+  changeSoundscape(soundscape);
+}
+
 function changeScreen(screen, soundscape = screen) {
   optionExit?.cancel();
   optionExit = undefined;
@@ -306,10 +314,7 @@ function changeScreen(screen, soundscape = screen) {
   cleanupScreen?.();
   cleanupScreen = undefined;
   postLogin.replaceChildren();
-  postLogin.hidden = screen === 'title';
-  postLogin.dataset.screen = screen;
-  stage.dataset.screen = screen;
-  changeSoundscape(soundscape);
+  setScreen(screen, soundscape);
 }
 
 function returnToTitle(session, reason, focus = true) {
@@ -524,6 +529,41 @@ async function openLobbyScene(session, name) {
       onFriendError: showFriendWarning,
       onMatchWarning({ title, message, focus, signal: warningScope = signal }) {
         return showScopedAlert('lobby-match-room-warning', title, message, focus, warningScope, 'lobby-message');
+      },
+      async onMatchDuel(receipt, connectionSignal) {
+        const match = postLogin.querySelector('#lobby-match');
+        const openingSignal = AbortSignal.any([signal, connectionSignal]);
+        if (!match || route.leaving || openingSignal.aborted || lobbyRoute !== route) return;
+        const prepare = prepareMatchOpening(receipt, {
+          document, session, sourceAvatar: match.querySelector('#lobby-match-avatar'), signal: openingSignal,
+        });
+        match.inert = true;
+        changeSoundscape('silent');
+        const view = document.createElement('section');
+        view.className = 'source-quest-map';
+        view.id = 'lobby-match-duel';
+        try {
+          const [open] = await Promise.all([prepare,
+            animateLobbyScene(route, match, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs),
+          ]);
+          if (openingSignal.aborted) return;
+          match.hidden = true;
+          route.animation?.cancel();
+          route.animation = undefined;
+          postLogin.append(view);
+          selectQuestDuelMusic(receipt.opening.stage, false);
+          setScreen('match-duel', 'match-duel');
+          await open(view);
+        } catch (error) {
+          if (openingSignal.aborted) return;
+          route.animation?.cancel();
+          route.animation = undefined;
+          view.remove();
+          match.hidden = false;
+          match.inert = false;
+          setScreen('match', 'match');
+          throw error;
+        }
       },
       onMonsterFirst(focus) {
         showScopedAlert('lobby-deck-monster-first', '警告', '怪物卡無法放置於牌組第一張。', focus, signal, 'lobby-message');
