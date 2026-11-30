@@ -9,7 +9,7 @@
 | `protocol/commands.json` | 用 `tools/dump_protocol.rb` 從原版 13 份命令表（`app/server/src/protocol/command/*.rb`）匯出的定義，共 2,952 個命令。 |
 | `crates/unlight-protocol` | 建置時從上面的 JSON 產生每個服務的 `Request`、`Response` 和 `send::*` 編碼函式，另含封包框架與 XOR 加密。 |
 | `crates/unlight-srp` | `net/srp.rb` 的移植，保留原版十六進位字串雜湊的所有細節（例如奇數長度的最後一個半位元組）。 |
-| `crates/unlight-server` | 服務本體。`net.rs` 對應 `ULServer`（連線、錯誤計數、回覆在處理完才送出），`db/` 對應 Sequel 模型，`services/` 每個檔案對應一個原版伺服器。 |
+| `crates/unlight-server` | 服務本體。`net.rs` 對應 `ULServer`（連線、錯誤計數、回覆在處理完才送出，`close_connection` 會丟棄同一次處理中尚未送出的回覆），`session.rs` 是 Auth 以外服務共用的 `negotiation`／`login`，`db/` 對應 Sequel 模型，`services/` 每個檔案對應一個原版伺服器。 |
 | `fixtures/` | 由原版 Ruby 產生的測試資料：全部命令的編解碼向量、SRP 向量，以及原版模型建出的 SQLite 結構。 |
 
 ### 原版協定摘要
@@ -26,6 +26,8 @@
 cd server-rs
 cargo run --release -- --service auth --db /path/to/game_dev2.db            # 預設埠 12001
 cargo run --release -- --service auth --db /tmp/new.db --init-schema -p 13001
+UNLIGHT_CONSTDATA_ENCRYPTKEY=... UNLIGHT_IMAGEFILE_HASHKEY=... \
+  cargo run --release -- --service data --db /path/to/game_dev2.db            # 預設埠 12003
 ```
 
 `RUST_LOG=debug` 可看到每個命令。
@@ -46,6 +48,8 @@ cargo test
   UNLIGHT_TARGET_DB=/path/to/legacy-run/app/server/data/game_dev2.db \
   cargo test --test auth
   ```
+
+- **Data**：`tests/data.rs` 用 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_DATA` 指向其他伺服器即可重跑同一組測試。
 
 - **混合堆疊**：用 Rust Auth 登入後，原版 Ruby Lobby 接受同一個工作階段金鑰並完成 `negotiation` 與 `login`。
 
@@ -68,7 +72,7 @@ ruby server-rs/tools/srp_vectors.rb > server-rs/fixtures/srp_vectors.json
 | 服務 | 原版 | 埠 | 命令（收／送） | 狀態 |
 | --- | --- | --- | --- | --- |
 | Auth | `authserver.rb` | 12001 | 10／10 | 完成，原版斷言與混合堆疊皆通過 |
-| Data | `dataserver.rb` + `data_controller.rb` | 12003 | 17／27 | 下一個 |
+| Data | `dataserver.rb` + `data_controller.rb` | 12003 | 17／27 | 進行中：交握、登入、新角色的註冊選項、故事文字、玩家查詢與角色搜尋已完成，同一組測試在 Rust、原版 Ruby、Ruby Auth＋Rust Data 三種組合都通過。已有角色的 `sc_avatar_info` 與成就資料是下一步 |
 | GlobalChat | `globalchatserver.rb` + `global_chat_controller.rb` | 12020 | 5／5 | 待做 |
 | Lobby | `lobbyserver.rb` + `lobby_controller.rb` | 12002 | 55／71 | 待做 |
 | Quest | `quest_server.rb` + `quest_controller.rb` | 12005 | 41／136 | 待做，需要對戰引擎 |

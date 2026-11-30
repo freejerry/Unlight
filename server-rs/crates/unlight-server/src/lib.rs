@@ -9,4 +9,5 @@ pub mod constants;
 pub mod db;
 pub mod net;
 pub mod services;
+pub mod session;
 pub mod time;

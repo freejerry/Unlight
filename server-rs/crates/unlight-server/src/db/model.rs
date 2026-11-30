@@ -1,0 +1,80 @@
+//! Small read models used by the Data service. Larger models (avatar
+//! inventories, achievements) get their own modules as they are ported.
+
+use sqlx::{FromRow, SqlitePool};
+
+use crate::time;
+
+/// `MODEL_CACHE_INT` (constants.rb).
+pub const MODEL_CACHE_INT: i64 = 10_000_000;
+
+/// `updated_at.to_i % MODEL_CACHE_INT` (the `version` of cached master models).
+pub fn version_of(updated_at: Option<&str>) -> u32 {
+    updated_at
+        .and_then(time::parse)
+        .map(|t| t.and_utc().timestamp().rem_euclid(MODEL_CACHE_INT) as u32)
+        .unwrap_or(0)
+}
+
+/// `Model::data_version`: version of the most recently updated row, 0 for an empty table.
+pub async fn data_version(pool: &SqlitePool, table: &str) -> sqlx::Result<u32> {
+    let row: Option<(Option<String>,)> =
+        sqlx::query_as(&format!("SELECT updated_at FROM {table} ORDER BY updated_at DESC LIMIT 1"))
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map_or(0, |(u,)| version_of(u.as_deref())))
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Avatar {
+    pub id: i64,
+    pub name: Option<String>,
+    pub player_id: Option<i64>,
+    pub server_type: Option<i64>,
+}
+
+impl Avatar {
+    /// `player.avatars[0]`.
+    pub async fn first_of_player(pool: &SqlitePool, player_id: i64) -> sqlx::Result<Option<Avatar>> {
+        sqlx::query_as("SELECT id, name, player_id, server_type FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+            .bind(player_id)
+            .fetch_optional(pool)
+            .await
+    }
+
+    /// `Avatar.filter{ [Sequel.like(:name, "#{name}%"), player_id > 0, server_type => st] }`
+    /// as `(player_id, avatar_id)` pairs.
+    pub async fn search_by_name_prefix(pool: &SqlitePool, prefix: &str, server_type: i64) -> sqlx::Result<Vec<(i64, i64)>> {
+        sqlx::query_as(
+            "SELECT player_id, id FROM avatars WHERE name LIKE ? ESCAPE '\\' AND player_id > 0 AND server_type = ?",
+        )
+        .bind(format!("{prefix}%"))
+        .bind(server_type)
+        .fetch_all(pool)
+        .await
+    }
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct CharaCardStory {
+    pub id: i64,
+    pub book_type: Option<i64>,
+    pub title: Option<String>,
+    pub content: Option<String>,
+    pub image: Option<String>,
+    pub age_no: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+impl CharaCardStory {
+    pub async fn find(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Self>> {
+        sqlx::query_as("SELECT id, book_type, title, content, image, age_no, updated_at FROM chara_card_stories WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+    }
+
+    pub fn version(&self) -> u32 {
+        version_of(self.updated_at.as_deref())
+    }
+}

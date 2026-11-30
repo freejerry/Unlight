@@ -1819,6 +1819,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
+ "rand",
  "sqlx",
  "tempfile",
  "tokio",

@@ -55,9 +55,11 @@ impl<C> ConnCtx<C> {
         self.crypt = Crypt::none();
     }
 
-    /// `close_connection`: stop reading; queued frames are still flushed.
+    /// `close_connection`: EventMachine closes at once and discards what the
+    /// current handler queued, so those frames never reach the client.
     pub fn close(&mut self) {
         self.closing = true;
+        self.pending.clear();
     }
 
     pub fn is_closing(&self) -> bool {

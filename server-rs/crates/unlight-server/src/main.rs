@@ -6,10 +6,13 @@ use unlight_server::constants::ports;
 use unlight_server::db;
 use unlight_server::net::serve;
 use unlight_server::services::auth::AuthServer;
+use unlight_server::services::data::DataServer;
+use unlight_server::session::ClientKeys;
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum ServiceKind {
     Auth,
+    Data,
 }
 
 /// Rust rewrite of the original Unlight servers.
@@ -61,6 +64,17 @@ async fn main() -> anyhow::Result<()> {
                     unlight_server::db::player::Player::logout_all(&pool).await?;
                     tracing::info!("AuthServer: ShutDown!");
                 }
+            }
+        }
+        ServiceKind::Data => {
+            // login_cert keys come from UNLIGHT_CONSTDATA_ENCRYPTKEY / UNLIGHT_IMAGEFILE_HASHKEY.
+            let port = args.port.unwrap_or(ports::DATA);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service = DataServer::new(pool.clone(), ClientKeys::from_env());
+            service.spawn_timers();
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => tracing::info!("DataServer: [ShutDown!]"),
             }
         }
     }
