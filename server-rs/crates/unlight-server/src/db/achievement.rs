@@ -379,6 +379,21 @@ pub enum AchEvent {
     StartSale(i64, i64),
     /// `change_favorite_chara_id_event`
     FavoriteChara(i64),
+    /// `coin_use_event(inv_ids)`
+    CoinUse(Vec<i64>),
+    /// `item_use_event(inv_id)`
+    ItemUse(i64),
+    /// `update_friend_max_event`
+    FriendMax(i64),
+    /// `update_part_max_event`
+    PartMax(i64),
+    /// `deck_get_event(name, kind, level, exp, status, cost, max_cost, cards)`
+    DeckGet(String, [i64; 6], String),
+    /// `vanish_part_event(inv_id, alert)`
+    VanishPart(i64, bool),
+    /// `update_recovery_interval_event` and the other part effect updates:
+    /// `(which, value)` with `which` one of the `PartStat` names.
+    PartStat(&'static str, i64),
     /// `sc_achievement_clear(achi_id, item_type, item_id, item_num, slot_type)`
     Clear([i64; 5]),
     /// `sc_add_new_achievement`
@@ -1552,7 +1567,7 @@ impl Achievements {
     }
 
     /// `parts_dupe_check` (refreshes first).
-    async fn parts_dupe_check(&mut self, part_id: i64) -> anyhow::Result<bool> {
+    pub async fn parts_dupe_check(&mut self, part_id: i64) -> anyhow::Result<bool> {
         self.refresh();
         let r: Option<(i64,)> =
             sqlx::query_as("SELECT id FROM part_inventories WHERE avatar_id = ? AND avatar_part_id = ? LIMIT 1")
@@ -1579,7 +1594,7 @@ impl Achievements {
     }
 
     /// `get_part(part_id, check)`.
-    async fn get_part(&mut self, part_id: i64, check: bool) -> anyhow::Result<i64> {
+    pub async fn get_part(&mut self, part_id: i64, check: bool) -> anyhow::Result<i64> {
         if check && self.parts_dupe_check(part_id).await? {
             return Ok(ERROR_PARTS_DUPE);
         }
@@ -1607,7 +1622,7 @@ impl Achievements {
     }
 
     /// `get_item(item_id)`.
-    async fn get_item(&mut self, item_id: i64) -> anyhow::Result<()> {
+    pub async fn get_item(&mut self, item_id: i64) -> anyhow::Result<()> {
         if self.exists("avatar_items", item_id).await? {
             let st = self.avatar().await?.server_type.unwrap_or(0);
             let now = time::format(time::now());
@@ -1634,7 +1649,7 @@ impl Achievements {
     }
 
     /// `get_slot_card(sct_type, card_id, check_record)`.
-    async fn get_slot_card(&mut self, kind: Option<i64>, card_id: i64, check_record: bool) -> anyhow::Result<()> {
+    pub async fn get_slot_card(&mut self, kind: Option<i64>, card_id: i64, check_record: bool) -> anyhow::Result<()> {
         let (table, weapon) = match kind {
             Some(SCT_WEAPON) => ("weapon_cards", true),
             Some(SCT_EQUIP) => ("equip_cards", false),
@@ -1669,7 +1684,7 @@ impl Achievements {
     }
 
     /// `get_chara_card(card_id)`.
-    async fn get_chara_card(&mut self, card_id: i64) -> anyhow::Result<()> {
+    pub async fn get_chara_card(&mut self, card_id: i64) -> anyhow::Result<()> {
         if !self.exists("chara_cards", card_id).await? {
             return Ok(());
         }

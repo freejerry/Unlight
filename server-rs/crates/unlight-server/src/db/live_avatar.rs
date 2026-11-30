@@ -58,6 +58,7 @@ pub struct Row {
     pub quest_point: Option<i64>,
     pub free_duel_count: Option<i64>,
     pub friend_max: Option<i64>,
+    pub part_inventory_max: Option<i64>,
     pub sale_type: Option<i64>,
     pub sale_limit_at: Option<String>,
     pub favorite_chara_id: Option<i64>,
@@ -67,7 +68,7 @@ pub struct Row {
 }
 
 const COLS: &str = "id, name, player_id, gems, exp, level, energy, energy_max, recovery_interval, current_deck, \
-     win, lose, draw, point, quest_point, free_duel_count, friend_max, sale_type, sale_limit_at, favorite_chara_id, \
+     win, lose, draw, point, quest_point, free_duel_count, friend_max, part_inventory_max, sale_type, sale_limit_at, favorite_chara_id, \
      server_type, last_recovery_at, created_at";
 
 #[derive(Debug, Clone, FromRow)]
@@ -109,12 +110,12 @@ pub enum Val {
     S(Option<String>),
 }
 
-fn n(v: Option<i64>) -> i64 {
+pub(crate) fn n(v: Option<i64>) -> i64 {
     v.unwrap_or(0)
 }
 
 /// Seconds between two times, as Ruby's `Time - Time` (a Float).
-fn secs(d: chrono::Duration) -> f64 {
+pub(crate) fn secs(d: chrono::Duration) -> f64 {
     d.num_microseconds().unwrap_or(0) as f64 / 1e6
 }
 
@@ -136,11 +137,11 @@ fn notice_type(mes: &str) -> i64 {
 }
 
 pub struct LiveAvatar {
-    pool: SqlitePool,
+    pub(crate) pool: SqlitePool,
     pub row: Row,
-    decks: Option<Vec<DeckRow>>,
+    pub(crate) decks: Option<Vec<DeckRow>>,
     /// `avatar_notice` (`Some(None)`: loaded, no row).
-    notice: Option<Option<(i64, String)>>,
+    pub(crate) notice: Option<Option<(i64, String)>>,
     pub ach: Achievements,
 }
 
@@ -197,7 +198,7 @@ impl LiveAvatar {
         Ok(())
     }
 
-    fn push(&mut self, e: AchEvent) {
+    pub(crate) fn push(&mut self, e: AchEvent) {
         self.ach.events.push(e);
     }
 
@@ -354,7 +355,7 @@ impl LiveAvatar {
     }
 
     /// `recovery_energy(x, r)`.
-    async fn recovery_energy(&mut self, x: i64, r: bool) -> anyhow::Result<bool> {
+    pub(crate) async fn recovery_energy(&mut self, x: i64, r: bool) -> anyhow::Result<bool> {
         if r {
             self.refresh().await?;
         }

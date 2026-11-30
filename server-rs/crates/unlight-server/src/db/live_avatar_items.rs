@@ -1,0 +1,641 @@
+//! Shop purchases, coins, tickets and item use of the Lobby `@avatar`
+//! (`buy_*`, `coins`, `use_coin`, `use_item`, `AvatarItem#use`, `create_deck`,
+//! `copy_card` in `model/avatar.rb`, `model/avatar_item.rb`, `model/shop.rb`).
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use serde_json::Value;
+use sqlx::SqlitePool;
+
+use crate::db::achievement::AchEvent;
+use crate::db::live_avatar::{n, LiveAvatar, Val};
+use crate::time;
+
+pub const SHOP_ITEM: i64 = 0;
+pub const SHOP_PART: i64 = 1;
+pub const SHOP_EVENT_CARD: i64 = 2;
+pub const SHOP_WEAPON_CARD: i64 = 3;
+pub const SHOP_CHARA_CARD: i64 = 4;
+pub const ERROR_GEM_DEFICIT: u32 = 20;
+pub const ERROR_PARTS_DUPE: u32 = 22;
+pub const ERROR_ITEM_NOT_EXIST: i64 = 72;
+const COIN_CARD_ID: i64 = 10001;
+const TIPS_CARD_ID: i64 = 10006;
+const EX_COIN_CARD_ID: i64 = 10011;
+const RARE_CARD_TICKET: i64 = 9;
+const COPY_TICKET: i64 = 10;
+const ITEM_STATE_NOT_USE: i64 = 0;
+const ITEM_STATE_USING: i64 = 1;
+const ITEM_STATE_USED: i64 = 2;
+const DEFAULT_RATING_POINT: i64 = 1500;
+const AP_INV_MAX: i64 = 30;
+const RANKING_COUNT_NUM: i64 = 1000;
+/// `EVENT_USE_ITEM_RECORD_ID`.
+const EVENT_USE_ITEM_RECORD_ID: ([i64; 5], [i64; 1]) = ([361, 362, 363, 364, 365], [984]);
+const SCT_WEAPON: i64 = 0;
+const SCT_EVENT: i64 = 2;
+const DECK_LEVEL_EXP_TABLE: [i64; 151] = include!("deck_level_exp.in");
+
+/// `AvatarItem::ITEM_EFFECTS`, dumped by `tools/dump_item_effects.rb`.
+static ITEM_EFFECTS: LazyLock<HashMap<i64, (String, Value)>> = LazyLock::new(|| {
+    let v: Vec<Value> =
+        serde_json::from_str(include_str!("../../../../protocol/item_effects.json")).unwrap();
+    v.into_iter()
+        .map(|e| {
+            (
+                e["item_no"].as_i64().unwrap(),
+                (e["effect"].as_str().unwrap().to_string(), e["arg"].clone()),
+            )
+        })
+        .collect()
+});
+
+/// A `shops` row as `Shop::get_sale_list` returns it.
+type SaleRow = [Option<i64>; 9];
+
+/// `Shop::get_sale_list(shop)`.
+pub async fn sale_list(pool: &SqlitePool, shop: i64) -> sqlx::Result<Vec<SaleRow>> {
+    type R = (
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+    );
+    let rows: Vec<R> = sqlx::query_as(
+        "SELECT article_kind, article_id, price, coin_0, coin_1, coin_2, coin_3, coin_4, coin_ex FROM shops WHERE shop_type = ? ORDER BY id",
+    )
+    .bind(shop)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| [r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8])
+        .collect())
+}
+
+/// `list.join(",")` of the sale list (nil fields become empty).
+pub fn sale_list_str(list: &[SaleRow]) -> String {
+    list.iter()
+        .flatten()
+        .map(|v| v.map_or(String::new(), |v| v.to_string()))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// `Shop::buy_article`: the gems left and the coins to spend, or `None`.
+fn buy_article(
+    list: &[SaleRow],
+    kind: i64,
+    id: i64,
+    gems: i64,
+    coins: &[Vec<i64>; 6],
+    amount: i64,
+) -> Option<(i64, [i64; 6])> {
+    let mut ret = None;
+    for a in list {
+        let a: Vec<i64> = a.iter().map(|v| v.unwrap_or(0)).collect();
+        let ok =
+            a[2] * amount <= gems && (0..6).all(|i| a[3 + i] * amount <= coins[i].len() as i64);
+        if a[0] == kind && a[1] == id && ok {
+            ret = Some((
+                gems - a[2] * amount,
+                std::array::from_fn(|i| a[3 + i] * amount),
+            ));
+        }
+    }
+    ret
+}
+
+impl LiveAvatar {
+    async fn binder_cards(&mut self) -> anyhow::Result<Vec<(i64, i64)>> {
+        let binder = self
+            .decks()
+            .await?
+            .first()
+            .map(|d| d.id)
+            .ok_or_else(|| anyhow::anyhow!("no binder"))?;
+        let rows: Vec<(i64, Option<i64>)> =
+            sqlx::query_as("SELECT id, chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id")
+                .bind(binder)
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(rows.into_iter().map(|(i, c)| (i, n(c))).collect())
+    }
+
+    /// `coins` (refreshes): binder coin card inventories by coin type.
+    pub async fn coins(&mut self) -> anyhow::Result<[Vec<i64>; 6]> {
+        self.refresh().await?;
+        let mut ret: [Vec<i64>; 6] = Default::default();
+        for (inv, c) in self.binder_cards().await? {
+            if (COIN_CARD_ID..TIPS_CARD_ID).contains(&c) {
+                ret[(c - COIN_CARD_ID) as usize].push(inv);
+            } else if c == EX_COIN_CARD_ID {
+                ret[5].push(inv);
+            }
+        }
+        Ok(ret)
+    }
+
+    /// `use_coin(uses)`: takes the newest coins of each type out of the binder.
+    pub async fn use_coin(&mut self, uses: [i64; 6]) -> anyhow::Result<()> {
+        let mut nums: HashMap<i64, Vec<i64>> = HashMap::new();
+        for (inv, c) in self.binder_cards().await? {
+            nums.entry(c).or_default().push(inv);
+        }
+        let mut ret = Vec::new();
+        for (i, u) in uses.iter().enumerate() {
+            let cid = if i as i64 >= TIPS_CARD_ID - COIN_CARD_ID {
+                EX_COIN_CARD_ID
+            } else {
+                COIN_CARD_ID + i as i64
+            };
+            for _ in 0..*u {
+                let Some(inv) = nums.get_mut(&cid).and_then(|v| v.pop()) else {
+                    anyhow::bail!("not enough coins")
+                };
+                ret.push(inv);
+                // CardInventory#delete_from_deck
+                sqlx::query(
+                    "UPDATE card_inventories SET before_deck_id = chara_card_deck_id, chara_card_deck_id = 0, updated_at = ? WHERE id = ?",
+                )
+                .bind(time::format(time::now()))
+                .bind(inv)
+                .execute(&self.pool)
+                .await?;
+            }
+        }
+        self.push(AchEvent::CoinUse(ret));
+        Ok(())
+    }
+
+    /// The end of every `buy_*`: spend the coins, store the gems left, `update_gems_event`.
+    async fn pay(&mut self, gems: i64, uses: [i64; 6]) -> anyhow::Result<()> {
+        self.use_coin(uses).await?;
+        if self.row.gems != Some(gems) {
+            self.row.gems = Some(gems);
+            self.save(&[("gems", Val::I(Some(gems)))]).await?;
+        }
+        self.push(AchEvent::Gems(gems));
+        Ok(())
+    }
+
+    /// `buy_item`, `buy_slot_card(sct_type)`, `buy_chara_card`: whether it was bought.
+    pub async fn buy(
+        &mut self,
+        shop: i64,
+        what: i64,
+        sct_type: i64,
+        id: i64,
+        amount: i64,
+    ) -> anyhow::Result<bool> {
+        if what == SHOP_ITEM {
+            self.refresh().await?;
+        }
+        let kind = match what {
+            SHOP_ITEM => SHOP_ITEM,
+            SHOP_CHARA_CARD => SHOP_CHARA_CARD,
+            _ => match sct_type - 1 {
+                SCT_EVENT => SHOP_EVENT_CARD,
+                SCT_WEAPON => SHOP_WEAPON_CARD,
+                _ => return Ok(false),
+            },
+        };
+        let gems = n(self.row.gems);
+        let coins = self.coins().await?;
+        let list = sale_list(&self.pool, shop).await?;
+        let Some((left, uses)) = buy_article(&list, kind, id, gems, &coins, amount) else {
+            return Ok(false);
+        };
+        if what != SHOP_ITEM {
+            self.refresh().await?;
+        }
+        for _ in 0..amount {
+            match what {
+                SHOP_ITEM => self.ach.get_item(id).await?,
+                SHOP_CHARA_CARD => {
+                    self.ach.get_chara_card(id).await?;
+                }
+                _ => self.ach.get_slot_card(Some(sct_type - 1), id, true).await?,
+            }
+            self.sync().await?;
+        }
+        self.pay(left, uses).await?;
+        Ok(true)
+    }
+
+    /// `buy_part(shop_id, part_id)`: 0 or an error number.
+    pub async fn buy_part(&mut self, shop: i64, part_id: i64) -> anyhow::Result<u32> {
+        if self.ach.parts_dupe_check(part_id).await? {
+            self.sync().await?;
+            return Ok(ERROR_PARTS_DUPE);
+        }
+        self.sync().await?;
+        let gems = n(self.row.gems);
+        let coins = self.coins().await?;
+        let list = sale_list(&self.pool, shop).await?;
+        let Some((left, uses)) = buy_article(&list, SHOP_PART, part_id, gems, &coins, 1) else {
+            return Ok(ERROR_GEM_DEFICIT);
+        };
+        self.refresh().await?;
+        self.ach.get_part(part_id, false).await?;
+        self.sync().await?;
+        self.pay(left, uses).await?;
+        Ok(0)
+    }
+
+    /// Unused item inventories of one item (`tickets`, `copy_tickets`).
+    async fn unused_items(&mut self, item_id: i64) -> anyhow::Result<Vec<i64>> {
+        self.refresh().await?;
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT id FROM item_inventories WHERE avatar_id = ? AND state = ? AND avatar_item_id = ? ORDER BY id",
+        )
+        .bind(self.id())
+        .bind(ITEM_STATE_NOT_USE)
+        .bind(item_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(|r| r.0).collect())
+    }
+
+    /// `use_ticket(num)`.
+    pub async fn use_ticket(&mut self, num: i64) -> anyhow::Result<bool> {
+        let t = self.unused_items(RARE_CARD_TICKET).await?;
+        if (t.len() as i64) < num {
+            return Ok(false);
+        }
+        for id in t.into_iter().take(num.max(1) as usize) {
+            self.inventory_use(id).await?;
+            self.push(AchEvent::ItemUse(id));
+        }
+        Ok(true)
+    }
+
+    /// `use_copy_tickets`.
+    pub async fn use_copy_tickets(&mut self) -> anyhow::Result<bool> {
+        let Some(&id) = self.unused_items(COPY_TICKET).await?.first() else {
+            return Ok(false);
+        };
+        self.inventory_use(id).await?;
+        self.push(AchEvent::ItemUse(id));
+        Ok(true)
+    }
+
+    /// `copy_card(id)`: a rarity 5 or lower card the avatar owns, for a copy ticket.
+    pub async fn copy_card(&mut self, id: i64) -> anyhow::Result<bool> {
+        // cards_list (refreshes): every chara card id in every deck.
+        self.refresh().await?;
+        let owned: Option<(i64,)> = sqlx::query_as(
+            "SELECT ci.id FROM card_inventories ci JOIN chara_card_decks d ON d.id = ci.chara_card_deck_id \
+             WHERE d.avatar_id = ? AND ci.chara_card_id = ? LIMIT 1",
+        )
+        .bind(self.id())
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let rarity: Option<(Option<i64>,)> =
+            sqlx::query_as("SELECT rarity FROM chara_cards WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        if owned.is_some() && rarity.is_some_and(|r| n(r.0) < 6) && self.use_copy_tickets().await? {
+            self.ach.get_chara_card(id).await?;
+            self.sync().await?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// `ItemInventory#use` without the effect: mark the inventory used.
+    /// Returns the previous `(state, use_at)` and the item's `item_no`.
+    async fn inventory_use(&mut self, inv_id: i64) -> anyhow::Result<Option<i64>> {
+        let r: Option<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT i.state, a.duration, a.item_no FROM item_inventories i LEFT JOIN avatar_items a ON a.id = i.avatar_item_id WHERE i.id = ?",
+        )
+        .bind(inv_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some((state, duration, item_no)) = r else {
+            return Ok(None);
+        };
+        if n(state) != ITEM_STATE_NOT_USE {
+            return Ok(None);
+        }
+        let st = if n(duration) > 0 {
+            ITEM_STATE_USING
+        } else {
+            ITEM_STATE_USED
+        };
+        sqlx::query(
+            "UPDATE item_inventories SET state = ?, use_at = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(st)
+        .bind(time::format(time::now()))
+        .bind(time::format(time::now()))
+        .bind(inv_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(Some(n(item_no)))
+    }
+
+    /// `use_item(inv_id)`: 0 on success, an error number, or -1.
+    /// Item effects that need the quest, reward or raid models are not ported
+    /// yet and return `Err` before anything changes.
+    pub async fn use_item(&mut self, inv_id: i64) -> anyhow::Result<i64> {
+        self.refresh().await?;
+        let r: Option<[Option<i64>; 4]> =
+            sqlx::query_as::<_, (Option<i64>, Option<i64>, Option<i64>, Option<i64>)>(
+                "SELECT i.state, i.avatar_id, i.avatar_item_id, a.item_no FROM item_inventories i \
+             LEFT JOIN avatar_items a ON a.id = i.avatar_item_id WHERE i.id = ?",
+            )
+            .bind(inv_id)
+            .fetch_optional(&self.pool)
+            .await?
+            .map(|(a, b, c, d)| [a, b, c, d]);
+        let Some([state, avatar_id, item_id, item_no]) = r else {
+            return Ok(ERROR_ITEM_NOT_EXIST);
+        };
+        if n(state) != ITEM_STATE_NOT_USE || avatar_id != Some(self.id()) {
+            return Ok(ERROR_ITEM_NOT_EXIST);
+        }
+        let effect = ITEM_EFFECTS.get(&n(item_no)).cloned();
+        if let Some((name, _)) = &effect {
+            if !matches!(
+                name.as_str(),
+                "heal_ap"
+                    | "heal_ap_force"
+                    | "ap_max_up"
+                    | "ticket_use"
+                    | "not_use"
+                    | "quest_max_up"
+                    | "friend_max_up"
+                    | "part_max_up"
+                    | "reset_result"
+                    | "reset_bp"
+                    | "get_gems"
+                    | "get_new_deck"
+                    | "reward_dice_reroll"
+                    | "reward_dice_amend"
+            ) {
+                anyhow::bail!("use_item: item effect {name} is not ported yet");
+            }
+        }
+        self.inventory_use(inv_id).await?;
+        let ret = match effect {
+            None => None,
+            Some((name, arg)) => Some(self.item_effect(&name, arg.as_i64().unwrap_or(0)).await?),
+        };
+        if ret != Some(0) {
+            sqlx::query("UPDATE item_inventories SET state = ?, updated_at = ? WHERE id = ?")
+                .bind(ITEM_STATE_NOT_USE)
+                .bind(time::format(time::now()))
+                .bind(inv_id)
+                .execute(&self.pool)
+                .await?;
+        }
+        let Some(ret) = ret else {
+            anyhow::bail!("use_item: item_no {item_no:?} has no effect")
+        };
+        if ret == 0 {
+            self.push(AchEvent::ItemUse(inv_id));
+            if EVENT_USE_ITEM_RECORD_ID.0.contains(&n(item_id)) {
+                self.ach
+                    .achievement_check(
+                        Some(EVENT_USE_ITEM_RECORD_ID.1.to_vec()),
+                        None,
+                        0,
+                        true,
+                        false,
+                    )
+                    .await?;
+                self.sync().await?;
+            }
+        }
+        Ok(ret)
+    }
+
+    /// `AvatarItem#use` for the effects the Lobby can apply.
+    async fn item_effect(&mut self, name: &str, v: i64) -> anyhow::Result<i64> {
+        Ok(match name {
+            "heal_ap" => {
+                if self.recovery_energy(v, true).await? {
+                    0
+                } else {
+                    -1
+                }
+            }
+            "heal_ap_force" => {
+                self.refresh().await?;
+                let e = n(self.row.energy) + v;
+                self.row.energy = Some(e);
+                self.save(&[("energy", Val::I(Some(e)))]).await?;
+                self.use_energy_event(false).await?;
+                0
+            }
+            "ap_max_up" => {
+                let m = self.row.energy_max.unwrap_or(5) + v;
+                self.row.energy_max = Some(m);
+                self.push(AchEvent::EnergyMax(m));
+                self.save(&[("energy_max", Val::I(Some(m)))]).await?;
+                0
+            }
+            "friend_max_up" => {
+                let m = self.row.friend_max.unwrap_or(10) + v;
+                self.row.friend_max = Some(m);
+                self.push(AchEvent::FriendMax(m));
+                self.save(&[("friend_max", Val::I(Some(m)))]).await?;
+                0
+            }
+            "part_max_up" => {
+                let m = self.row.part_inventory_max.unwrap_or(AP_INV_MAX) + v;
+                self.row.part_inventory_max = Some(m);
+                self.push(AchEvent::PartMax(m));
+                self.save(&[("part_inventory_max", Val::I(Some(m)))])
+                    .await?;
+                0
+            }
+            "reset_result" => {
+                let mut cols = Vec::new();
+                for (c, f) in [
+                    ("win", &mut self.row.win),
+                    ("lose", &mut self.row.lose),
+                    ("draw", &mut self.row.draw),
+                ] {
+                    if *f != Some(0) {
+                        *f = Some(0);
+                        cols.push((c, Val::I(Some(0))));
+                    }
+                }
+                let r = &self.row;
+                let ev = AchEvent::Result([n(r.point), 0, 0, 0]);
+                self.push(ev);
+                self.save(&cols).await?;
+                0
+            }
+            "reset_bp" => {
+                let changed = self.row.point != Some(DEFAULT_RATING_POINT);
+                self.row.point = Some(DEFAULT_RATING_POINT);
+                let st = n(self.row.server_type);
+                let name = self.row.name.clone().unwrap_or_default();
+                update_total_duel_ranking(&self.pool, self.id(), &name, DEFAULT_RATING_POINT, st)
+                    .await?;
+                let r = &self.row;
+                let ev = AchEvent::Result([DEFAULT_RATING_POINT, n(r.win), n(r.lose), n(r.draw)]);
+                self.push(ev);
+                if changed {
+                    self.save(&[("point", Val::I(Some(DEFAULT_RATING_POINT)))])
+                        .await?;
+                }
+                0
+            }
+            "get_gems" => {
+                self.refresh().await?;
+                let g = n(self.row.gems) + v;
+                self.row.gems = Some(g);
+                self.save(&[("gems", Val::I(Some(g)))]).await?;
+                self.push(AchEvent::Gems(g));
+                0
+            }
+            "get_new_deck" => {
+                self.create_deck(v).await?;
+                0
+            }
+            "ticket_use" => 0,
+            // not_use, quest_max_up; reward_dice_* need the reward game, which the Lobby never has.
+            _ => -1,
+        })
+    }
+
+    /// `create_deck(exp)` (without the real money card list).
+    pub async fn create_deck(&mut self, exp: i64) -> anyhow::Result<()> {
+        let num = self.decks_num().await?;
+        let name = format!("Deck {num}");
+        let (mut level, mut max_cost) = (1, 45);
+        while exp
+            >= DECK_LEVEL_EXP_TABLE
+                .get(level as usize)
+                .copied()
+                .unwrap_or(i64::MAX)
+        {
+            max_cost += 1;
+            level += 1;
+        }
+        let now = time::format(time::now());
+        sqlx::query(
+            "INSERT INTO chara_card_decks (name, avatar_id, exp, level, max_cost, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&name)
+        .bind(self.id())
+        .bind(exp)
+        .bind(level)
+        .bind(max_cost)
+        .bind(&now)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+        let (kind, status): (Option<i64>, Option<i64>) = sqlx::query_as(
+            "SELECT kind, status FROM chara_card_decks WHERE id = last_insert_rowid()",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        self.push(AchEvent::DeckGet(
+            name,
+            [n(kind), level, exp, n(status), 0, max_cost],
+            String::new(),
+        ));
+        Ok(())
+    }
+}
+
+/// `TotalDuelRanking::update_ranking(a_id, a_name, a_point, server_type)`.
+async fn update_total_duel_ranking(
+    pool: &SqlitePool,
+    a_id: i64,
+    name: &str,
+    point: i64,
+    st: i64,
+) -> anyhow::Result<()> {
+    let (count,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM total_duel_rankings WHERE server_type = ?")
+            .bind(st)
+            .fetch_one(pool)
+            .await?;
+    let lr = if count < RANKING_COUNT_NUM {
+        0
+    } else {
+        let (m,): (Option<i64>,) =
+            sqlx::query_as("SELECT MIN(point) FROM total_duel_rankings WHERE server_type = ?")
+                .bind(st)
+                .fetch_one(pool)
+                .await?;
+        m.unwrap_or(0)
+    };
+    let r: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM total_duel_rankings WHERE server_type = ? AND avatar_id = ? ORDER BY id LIMIT 1")
+            .bind(st)
+            .bind(a_id)
+            .fetch_optional(pool)
+            .await?;
+    let now = time::format(time::now());
+    let target = if lr < point {
+        match r {
+            Some((id,)) => Some(id),
+            None if lr == 0 => None,
+            None => {
+                let last: Option<(i64,)> = sqlx::query_as(&format!(
+                    "SELECT id FROM (SELECT id, point FROM total_duel_rankings WHERE server_type = ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}) \
+                     ORDER BY point ASC LIMIT 1"
+                ))
+                .bind(st)
+                .fetch_optional(pool)
+                .await?;
+                last.map(|l| l.0)
+            }
+        }
+    } else if let Some((id,)) = r {
+        sqlx::query("UPDATE total_duel_rankings SET point = ?, server_type = ?, updated_at = ? WHERE id = ?")
+            .bind(point)
+            .bind(st)
+            .bind(&now)
+            .bind(id)
+            .execute(pool)
+            .await?;
+        return Ok(());
+    } else {
+        return Ok(());
+    };
+    match target {
+        Some(id) => {
+            sqlx::query(
+                "UPDATE total_duel_rankings SET avatar_id = ?, name = ?, point = ?, server_type = ?, updated_at = ? WHERE id = ?",
+            )
+            .bind(a_id)
+            .bind(name)
+            .bind(point)
+            .bind(st)
+            .bind(&now)
+            .bind(id)
+            .execute(pool)
+            .await?;
+        }
+        None => {
+            sqlx::query(
+                "INSERT INTO total_duel_rankings (avatar_id, name, point, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .bind(a_id)
+            .bind(name)
+            .bind(point)
+            .bind(st)
+            .bind(&now)
+            .bind(&now)
+            .execute(pool)
+            .await?;
+        }
+    }
+    Ok(())
+}

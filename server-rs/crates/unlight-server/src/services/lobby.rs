@@ -19,6 +19,9 @@ use unlight_protocol::Inbound;
 use crate::db::achievement::AchEvent;
 use crate::db::avatar::AvatarState;
 use crate::db::live_avatar::{LiveAvatar, DECK_MAX};
+use crate::db::live_avatar_items::{
+    self, ERROR_GEM_DEFICIT, SHOP_CHARA_CARD, SHOP_ITEM, SHOP_WEAPON_CARD,
+};
 use crate::db::player::text;
 use crate::db::social;
 use crate::net::{ConnCtx, Service};
@@ -36,6 +39,7 @@ const NAME_ALREADY_USED: u32 = 1;
 const NAME_CANT_USE: u32 = 2;
 const ITEM_STATE_NOT_USE: i64 = 0;
 const ITEM_STATE_USING: i64 = 1;
+const ERROR_COPY_CARD: u32 = 73;
 /// `do_login` recalculates cleared records once for players last seen before this.
 const CLEARED_ACHIEVEMENT_RECHECK_BEFORE: &str = "2012-12-20 15:00:00";
 
@@ -99,6 +103,12 @@ impl LobbyServer {
         m.get(&(player_id, slot)).is_some_and(|t| t.elapsed() < Duration::from_secs(3600))
     }
 
+    /// Send a reply after the avatar events fired before it.
+    fn reply(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar, msg: Vec<u8>) {
+        Self::flush(ctx, av);
+        ctx.send(msg);
+    }
+
     /// Send the avatar events the Lobby controller listens to.
     fn flush(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar) {
         let u = |v: i64| v as u32;
@@ -127,6 +137,26 @@ impl LobbyServer {
                 AchEvent::Result([p, w, l, d]) => send::sc_update_result(u(p), u(w), u(l), u(d)),
                 AchEvent::StartSale(t, r) => send::sc_update_sale_rest_time(t as i8, u(r)),
                 AchEvent::FavoriteChara(id) => send::sc_change_favorite_chara_id(u(id)),
+                AchEvent::CoinUse(ids) => send::sc_use_coin(
+                    ids.iter()
+                        .map(|i| i.to_string())
+                        .collect::<Vec<_>>()
+                        .join(","),
+                ),
+                AchEvent::ItemUse(id) => send::sc_use_item(u(id)),
+                AchEvent::FriendMax(m) => send::sc_update_friend_max(u(m)),
+                AchEvent::PartMax(m) => send::sc_update_part_max(u(m)),
+                AchEvent::DeckGet(name, [k, l, e, st, c, mc], cards) => {
+                    send::sc_create_deck_success(name, u(k), u(l), u(e), u(st), u(c), u(mc), cards)
+                }
+                AchEvent::VanishPart(inv, alert) => send::sc_vanish_part(u(inv), alert),
+                AchEvent::PartStat(which, v) => match which {
+                    "recovery_interval" => send::sc_update_recovery_interval(u(v)),
+                    "quest_inventory_max" => send::sc_update_quest_inv_max(u(v)),
+                    "exp_pow" => send::sc_update_exp_pow(u(v)),
+                    "gem_pow" => send::sc_update_gem_pow(u(v)),
+                    _ => send::sc_update_quest_find_pow(u(v)),
+                },
             });
         }
     }
@@ -391,6 +421,14 @@ impl Service for LobbyServer {
                 self.set_updating(pid, true, false);
                 ctx.send(send::sc_update_slot_card_inventory_info_finish());
             }
+            Request::CsRequestShopInfo { shop_type } => {
+                let list = live_avatar_items::sale_list(pool, shop_type as i64).await?;
+                if !list.is_empty() {
+                    let s = live_avatar_items::sale_list_str(&list);
+                    tracing::info!("<UID:{uid}>LobbyServer: [sc_shop_info] {s}");
+                    ctx.send(send::sc_shop_info(shop_type, s));
+                }
+            }
             Request::CsInventoryUpdateCheck => {
                 let (mut c, mut s) = (false, false);
                 if conn.avatar.is_some() {
@@ -462,13 +500,14 @@ impl LobbyServer {
             Request::CsUpdateDeckName { index, name } => av.update_deck_name(index as i64, &text(&name)).await?,
             Request::CsDeleteDeck { index } => {
                 if av.delete_deck(index as i64).await? {
-                    ctx.send(send::sc_delete_deck_success(index));
+                    Self::reply(ctx, av, send::sc_delete_deck_success(index));
                 }
                 av.update_current_deck_index(1).await?;
             }
             Request::CsUpdateCurrentDeckIndex { index } => {
                 av.update_current_deck_index(index as i64).await?;
-                ctx.send(send::sc_update_current_deck_index(av.row.current_deck.unwrap_or(0) as u32));
+                let m = send::sc_update_current_deck_index(av.row.current_deck.unwrap_or(0) as u32);
+                Self::reply(ctx, av, m);
             }
             Request::CsAchievementClearCheck { notice_check } => {
                 av.ach.achievement_check(None, None, 0, true, false).await?;
@@ -476,8 +515,7 @@ impl LobbyServer {
                 if notice_check {
                     let n = av.get_notice().await?;
                     if !n.is_empty() {
-                        Self::flush(ctx, av);
-                        ctx.send(send::sc_add_notice(n));
+                        Self::reply(ctx, av, send::sc_add_notice(n));
                     }
                 }
             }
@@ -492,13 +530,14 @@ impl LobbyServer {
             }
             Request::CsRequestSaleLimitInfo => {
                 let rest = av.get_sale_limit_rest_time(true).await?;
-                ctx.send(send::sc_update_sale_rest_time(av.row.sale_type.unwrap_or(0) as i8, rest as u32));
+                let m = send::sc_update_sale_rest_time(av.row.sale_type.unwrap_or(0) as i8, rest as u32);
+                Self::reply(ctx, av, m);
             }
             Request::CsRequestAchievementInfo => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_request_achievement_info]");
                 let [a, b, c, d, e] = av.ach.info_set().await?;
                 av.sync().await?;
-                ctx.send(send::sc_update_achievement_info(a, b, c, d, e));
+                Self::reply(ctx, av, send::sc_update_achievement_info(a, b, c, d, e));
             }
             Request::CsChangeFavoriteCharaId { id } => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_change_favorite_chara_id] set id:{id}");
@@ -509,9 +548,78 @@ impl LobbyServer {
                 self.set_result_image(av, id, image_no).await?;
             }
             Request::CsProfoundNoticeClear { num } => av.profound_notice_clear(num as i64).await?,
+            Request::CsAvatarBuyItem {
+                shop_id,
+                inv_id,
+                amount,
+            } => {
+                if !av
+                    .buy(shop_id as i64, SHOP_ITEM, 0, inv_id as i64, amount as i64)
+                    .await?
+                {
+                    Self::reply(ctx, av, send::sc_error_no(ERROR_GEM_DEFICIT));
+                }
+            }
+            Request::CsAvatarBuySlotCard {
+                shop_id,
+                kind,
+                inv_id,
+                amount,
+            } => {
+                if !av
+                    .buy(
+                        shop_id as i64,
+                        SHOP_WEAPON_CARD,
+                        kind as i64,
+                        inv_id as i64,
+                        amount as i64,
+                    )
+                    .await?
+                {
+                    Self::reply(ctx, av, send::sc_error_no(ERROR_GEM_DEFICIT));
+                }
+            }
+            Request::CsAvatarBuyCharaCard {
+                shop_id,
+                inv_id,
+                amount,
+            } => {
+                if !av
+                    .buy(
+                        shop_id as i64,
+                        SHOP_CHARA_CARD,
+                        0,
+                        inv_id as i64,
+                        amount as i64,
+                    )
+                    .await?
+                {
+                    Self::reply(ctx, av, send::sc_error_no(ERROR_GEM_DEFICIT));
+                }
+            }
+            Request::CsAvatarBuyPart { shop_id, inv_id } => {
+                let ret = av.buy_part(shop_id as i64, inv_id as i64).await?;
+                if ret != 0 {
+                    Self::reply(ctx, av, send::sc_error_no(ret));
+                }
+            }
+            Request::CsAvatarUseItem { inv_id } => {
+                let e = av.use_item(inv_id as i64).await?;
+                if e <= 0 {
+                    tracing::info!("<UID:{uid}>LobbyServer: [avatar_use_item] inv_id:{inv_id}");
+                }
+            }
+            Request::CsCopyCard { id } => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_copy_card] id:{id}");
+                if av.copy_card(id as i64).await? {
+                    Self::reply(ctx, av, send::sc_copy_card_success(id));
+                } else {
+                    Self::reply(ctx, av, send::sc_error_no(ERROR_COPY_CARD));
+                }
+            }
             Request::CsDeckMaxCheck => {
                 let n = av.get_all_deck_num_include_payment_log().await?;
-                ctx.send(send::sc_deck_max_check_result(n < DECK_MAX));
+                Self::reply(ctx, av, send::sc_deck_max_check_result(n < DECK_MAX));
             }
             Request::CsRequestAvaterInfo | Request::CsRequestFriendList | Request::CsRequestFriendInfo => {
                 anyhow::bail!("undefined method `{}'", req.name());
