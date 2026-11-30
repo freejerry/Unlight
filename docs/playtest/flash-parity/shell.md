@@ -63,7 +63,8 @@
 - 正常開啟任務、對戰大廳依序寫入 `000909`、`00090b`。分支、返回、等待素材和載入失敗保留既有進度。從選單 Back 回到同一角色，錢包、牌組、道具與任務資料保持原值。任務第 153→167 幀的動畫已實跑延續同一時鐘。對戰大廳第 147 幀前的選項懸停，以及部分移動中的局部動畫續播相位仍有差異。 [封包及試玩資料](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/quest-duel-native/proof.json) · [原版媒體核對](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/duel-asset-proof/proof.json)
 - **武器合成已實跑** 668 幀、24 個停格，完整走過「卡片的複製」與「專用強化武器」。第 56 幀只接受升級鍵，第 227／376／603 幀只接受指定合成鍵。第 461／668 幀回到片內選單，重播兩個 35 幀按鈕動畫。兩段跨停格動畫各延續同一時鐘，回選單才移除。Ruby 實測只寫一次 `00090e`，武器、材料和錢包保持原值。第 105–113 幀的短暫懸停畫面仍待細比。 [實跑與並排截圖](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/comp-native/README.md) · [原版相位與圖層證據](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/comp-phase-audit/README.md)
 - 武器合成的已選材料在卡冊以原版 25% 不透明度顯示。擷取時保留原版的點陣圖透明度與半尺寸取樣，四個停格都用兩版瀏覽器實拍核對。 [素材修正及量測](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/comp-phase-audit/comp-indexed-alpha-proof.json) · [兩版實拍像素比較](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/comp-comparisons/image-delta.json)
-- **待接入** 其餘兩個影片主題與 Raid 求援。「交換角色」保留停格中的巢狀循環，切到下一段時目前仍從素材的起始相位接續。幾處局部混色及停格前一幀的透明按鈕手形游標尚待比對。 [交換角色跨段盤點](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/change-persistent-instances.json) · [剩餘影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md)
+- **牌組編輯已實跑** 1,187 幀、50 個停格，完整走過「收藏夾」、「卡片的詳細」、「牌組」、「提升等級」。片內選單可返回四次，未啟用的「卡片的複製」區域已實點驗證。第 192 幀無提示箭頭仍可翻頁，第 312 幀排序視窗固定在局部第 10 幀，第 1073 幀點「釋放」前進到第 1090 幀。四段跨停格動畫分別保持同一時鐘。第 640、665、708 幀的 50% 透明卡面與原版實拍平均 RGB 差為 0.619。進入時只送一次 `00090a`，Ruby 進度從 14 更新為 10。牌組、卡片及其他遊戲資料維持原值。第 202–208 幀的短暫懸停畫面仍待細比。 [實跑與並排截圖](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/deck-native/README.md) · [原版相位證據](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/deck-phase-audit/README.md)
+- **待接入** 「戰鬥流程」與 Raid 求援。「交換角色」保留停格中的巢狀循環，切到下一段時目前仍從素材的起始相位接續。幾處局部混色及停格前一幀的透明按鈕手形游標尚待比對。 [交換角色跨段盤點](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/change-persistent-instances.json) · [剩餘影片來源和順序](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/implementation-order.md)
 
 ## 大廳場景、公告與全域控制
 
@@ -86,7 +87,7 @@
 
 - 原版視覺基準 `docs/playtest/desktop/01-title.jpg` 至 `07-quest-map.jpg`。逐場景 780 × 680 的 Ruffle 基準 `docs/playtest/browser/02-browser-lobby.png`、`03-browser-quest.png`、`12-browser-latest-news.png`、`29-browser-panel-current.png`。原版與相容補丁差異用同份素材與已核對 SWF 來源分開呈現。歷史發布繁中公告缺來源，實測用已標記的繁中 XML。
 - 固定舞台 `check_source_login.py` 和 `check_source_lobby.py` 涵蓋嚴格自動播放、真實拒絕和 Auth 玫瑰、建立角色、同登入資料切換、真裝備及兩種外觀、原版入口懸停、公告與重新登入。任務測例走實際地圖入口與 Back，並核對 Quest 和四條原登入連線。[可重跑環境](qa.md)
-- 接續「牌組編輯」教學。來源已盤點四條分支、50 個停格與四段持續動畫，匯出時保留卡冊分支 5.5 秒的連續片段，並核對加法混色。可遊玩的牌組功能另見大廳章。 [牌組教學來源](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/deck-source-followup.md) · [大廳功能](lobby-views.md#牌組)
+- 接續「戰鬥流程」教學。來源已盤點四條分支、68 個停格與 11 個指定點擊區。須驗證同時運作的子動畫相位，並用實拍確認半透明圖層。 [來源與驗收筆記](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/battle-source-followup.md)
 
 ### 共用與開發類別
 

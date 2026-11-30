@@ -324,7 +324,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     showChoices(segment, segment.stopFrame, true);
     const canAdvance = segment.control?.type === 'continue' && segments[continueIndex(segment)];
     view.dataset.state = ending ? 'ending' : canAdvance ? 'waiting' : 'checkpoint';
-    if (canAdvance) {
+    if (canAdvance && segment.cue !== false) {
       // The root timeline stops while the nested page indicator keeps playing.
       const cueWindow = document.createElement('span');
       cueWindow.className = 'onboarding-tutorial-cue';
@@ -339,6 +339,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       }
       cueWindow.append(cue.image);
       movie.append(cueWindow);
+    }
+    if (canAdvance) {
       place(advance, segment.control.hit);
       advance.style.zIndex = segment.control.depth ?? '';
       advance.setAttribute('aria-label', segment.control.label ?? '下一步');
@@ -453,17 +455,18 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         choices.set(name, state);
         state.pulseAnimation = await prepareButton(button, art, definition);
       });
+      const needsCue = segments.some(segment => segment.control?.type === 'continue' && segment.cue !== false);
       const [initial, cueImage, decodedHolds] = await Promise.all([
-        prepare(segments[0]), read(cue?.strip), preparePersistentHolds(manifest.persistentHolds),
+        prepare(segments[0]), needsCue ? read(cue?.strip) : null, preparePersistentHolds(manifest.persistentHolds),
         prepareButton(outer, outerArt, { label: '任務的進行方式', shape: 'diamond', ...nextButton }),
         ...branchArtwork,
       ]);
       if (signal.aborted) return;
-      if (!initial || segments.some(segment => segment.control?.type === 'continue') && !cueImage) {
+      if (!initial || needsCue && !cueImage) {
         throw new Error('Tutorial artwork unavailable');
       }
       persistentHolds = decodedHolds;
-      if (cue) cue.image = cueImage;
+      if (cueImage) cue.image = cueImage;
       try {
         onEnter?.();
       } catch {
