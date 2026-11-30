@@ -99,6 +99,7 @@
 
 ### 右側道具速查
 
+- 大廳、設定、商店及暗房的速查視窗停在固定舞台 `(498,107)`，尺寸 `208×360`。原版與新版實拍套用相同邊緣樣本量測。新版另驗證視窗置中、捲動、重新開啟和 1.25 倍像素比時仍對齊舞台。牌組編輯頁的原版 AvatarView 會隱藏右下三個入口。 [並排截圖與定位量測](/workspace/shared/unlight-web-port/flash-parity/lobby-item-quick-position/README.md)
 - 大廳與設定的 `btn_map_item` 開啟 `WindowItemListPanel`。固定窗體 208×360，沿 `x798→498`、`y107` 用 200 ms Quad-out 滑入，150 ms sine-out 退出。按道具編號排序後每頁最多六組，箭頭循環翻頁。選取播放 `ulse01`。翻頁保留選取詳情，關閉後重開保留頁次並清除詳情。沿用所在場景的 BGM。[原版入口](../../../app/client/src/view/image/common/ItemListButton.as#L78) · [窗體轉場](../../../app/client/src/view/ItemListView.as#L40) · [素材與字體](../../../source-login/lobby-item-art/index.json)
 - 讀取已登入角色的 Data `SC6` 實體道具清單。新角色快照來自 Lobby `SC4`，後續依 `SC27` 及 `SC28` 按實體 ID 更新。速查只列這個場景的虛擬人物類道具，已收錄 32 筆繁中定義。開關、選取和翻頁沿用現有連線與資料，瀏覽不發送寫入。[原始使用路由](../../../app/client/src/view/scene/item/WindowItemListPanel.as#L193) · [庫存解碼](../../../web-client/data-bootstrap.js)
 - 行動力道具 #1、#2、#3 送 Lobby `CS18`。原版用同一組道具的第一筆實體庫存，收到對應 `SC28` 才扣除，AP 由 `SC17` 獨立更新。大廳把 Lobby 提示關閉，魔女秘藥在原版實跑中維持速查窗與選取，數量由 2 降至 1，無彈窗或使用音效。整頁道具介面的確認窗有自己的入口。藥水 #3 已用原版與新版的隔離角色實跑，#1、#2 與其餘道具效果待各自驗收。[大廳提示開關](../../../app/client/src/view/LobbyView.as#L123) · [繁中使用回覆](../../../app/client/src/net/server/LobbyServer.as#L1218) · [整頁確認](../../../app/client/src/view/scene/item/ItemListPanel.as#L147) · [並排截圖及封包](/workspace/shared/unlight-web-port/flash-parity/lobby-item-quick-live/README.md)
