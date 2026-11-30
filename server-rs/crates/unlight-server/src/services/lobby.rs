@@ -18,8 +18,8 @@ use unlight_protocol::Inbound;
 
 use crate::db::achievement::AchEvent;
 use crate::db::avatar::AvatarState;
-use crate::db::live_avatar::{LiveAvatar, DECK_MAX};
-use crate::db::live_avatar_items::{
+use crate::db::live_avatar::{n, LiveAvatar, DECK_MAX};
+use crate::db::live_avatar_items::{create_lot_log, Lot, 
     self, ERROR_GEM_DEFICIT, SHOP_CHARA_CARD, SHOP_ITEM, SHOP_WEAPON_CARD,
 };
 use crate::db::player::text;
@@ -40,6 +40,7 @@ const NAME_CANT_USE: u32 = 2;
 const ITEM_STATE_NOT_USE: i64 = 0;
 const ITEM_STATE_USING: i64 = 1;
 const ERROR_COPY_CARD: u32 = 73;
+const ERROR_DRAW_LOT: u32 = 70;
 /// `do_login` recalculates cleared records once for players last seen before this.
 const CLEARED_ACHIEVEMENT_RECHECK_BEFORE: &str = "2012-12-20 15:00:00";
 
@@ -488,6 +489,19 @@ impl Service for LobbyServer {
 
 impl LobbyServer {
     /// Commands that act on `@avatar` (all of them do nothing without one).
+    /// `cs_set_avatar_part(id)`.
+    async fn set_avatar_part(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar, uid: i64, id: i64) -> anyhow::Result<()> {
+        let r = av.equip_part(id).await?;
+        if r.error == 0 {
+            let list = r.unequipped.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+            Self::reply(ctx, av, send::sc_equip_change_succ(r.id as u32, list, r.remain as u32, r.used as i8));
+        } else {
+            tracing::info!("<UID:{uid}>LobbyServer: [sc_equip_change_succ] error id:{id}, error_no:{}", r.error);
+            Self::reply(ctx, av, send::sc_error_no(r.error));
+        }
+        Ok(())
+    }
+
     async fn avatar_command(
         &self,
         av: &mut LiveAvatar,
@@ -617,6 +631,42 @@ impl LobbyServer {
                     Self::reply(ctx, av, send::sc_error_no(ERROR_COPY_CARD));
                 }
             }
+            Request::CsDrawLot { kind } => match av.draw_lot(kind as i64).await? {
+                None => Self::reply(ctx, av, send::sc_error_no(ERROR_DRAW_LOT)),
+                Some([a, b, c]) => {
+                    tracing::info!(
+                        "<UID:{uid}>LobbyServer: [draw_lot_result] lot_kind:{kind} got_item_kind:{:?} got_item_id:{:?} ,blank:RCL_ID:{},RCL_ID:{}",
+                        a.article_kind, a.article_id, b.id, c.id
+                    );
+                    create_lot_log(&self.pool, uid, kind as i64, &a).await?;
+                    let f = |l: &Lot| (n(l.article_kind) as i8, n(l.article_id) as u32, n(l.num) as i8);
+                    let ((ak, ai, an), (bk, bi, bn), (ck, ci, cn)) = (f(&a), f(&b), f(&c));
+                    Self::reply(ctx, av, send::sc_draw_rare_card_success(ak, ai, an, bk, bi, bn, ck, ci, cn));
+                }
+            },
+            Request::CsRequestExchangeableInfo { id, .. } => {
+                if card_exists(&self.pool, id as i64).await? {
+                    // The original calls the misspelt `@avatar.exchageable`.
+                    anyhow::bail!("undefined method `exchageable'");
+                }
+            }
+            Request::CsRequestExchange { id, c_id } => {
+                if card_exists(&self.pool, id as i64).await? {
+                    let (ok, inv, lost) = av.exchange(id as i64, c_id as i64).await?;
+                    let lost = lost.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+                    Self::reply(ctx, av, send::sc_exchange_result(ok, id, inv as u32, lost));
+                }
+            }
+            Request::CsSetAvatarPart { id } => Self::set_avatar_part(ctx, av, uid, id as i64).await?,
+            Request::CsPartsVanishCheck => av.check_time_over_part().await?,
+            Request::CsPartDrop { invid: inv_id } => {
+                if let Some((equiped, part)) = av.own_part(inv_id as i64).await? {
+                    if equiped {
+                        Self::set_avatar_part(ctx, av, uid, inv_id as i64).await?;
+                    }
+                    av.part_drop(part).await?;
+                }
+            }
             Request::CsDeckMaxCheck => {
                 let n = av.get_all_deck_num_include_payment_log().await?;
                 Self::reply(ctx, av, send::sc_deck_max_check_result(n < DECK_MAX));
@@ -628,4 +678,9 @@ impl LobbyServer {
         }
         Ok(())
     }
+}
+
+/// `CharaCard[id]`.
+async fn card_exists(pool: &SqlitePool, id: i64) -> anyhow::Result<bool> {
+    Ok(sqlx::query("SELECT 1 FROM chara_cards WHERE id = ?").bind(id).fetch_optional(pool).await?.is_some())
 }

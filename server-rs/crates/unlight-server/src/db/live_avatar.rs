@@ -50,6 +50,10 @@ pub struct Row {
     pub energy: Option<i64>,
     pub energy_max: Option<i64>,
     pub recovery_interval: Option<i64>,
+    pub quest_inventory_max: Option<i64>,
+    pub exp_pow: Option<i64>,
+    pub gem_pow: Option<i64>,
+    pub quest_find_pow: Option<i64>,
     pub current_deck: Option<i64>,
     pub win: Option<i64>,
     pub lose: Option<i64>,
@@ -67,7 +71,8 @@ pub struct Row {
     pub created_at: Option<String>,
 }
 
-const COLS: &str = "id, name, player_id, gems, exp, level, energy, energy_max, recovery_interval, current_deck, \
+const COLS: &str = "id, name, player_id, gems, exp, level, energy, energy_max, recovery_interval, \
+     quest_inventory_max, exp_pow, gem_pow, quest_find_pow, current_deck, \
      win, lose, draw, point, quest_point, free_duel_count, friend_max, part_inventory_max, sale_type, sale_limit_at, favorite_chara_id, \
      server_type, last_recovery_at, created_at";
 

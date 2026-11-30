@@ -639,3 +639,238 @@ async fn update_total_duel_ranking(
     }
     Ok(())
 }
+
+/// `LOT_TIKECT_NUM`.
+const LOT_TICKET_NUM: [i64; 3] = [1, 3, 5];
+/// `LOT_REALITY` (with `OLD_LOT = false`) and `LOT_REALITY_NUM`.
+const LOT_REALITY: [i64; 10] = [1000000, 970000, 920000, 770000, 470000, 0, 0, 0, 0, 0];
+const LOT_REALITY_NUM: i64 = 1000000;
+
+/// A `rare_card_lots` row.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct Lot {
+    pub id: i64,
+    pub article_kind: Option<i64>,
+    pub article_id: Option<i64>,
+    pub num: Option<i64>,
+    pub description: Option<String>,
+}
+
+const LOT_SELECT: &str = "SELECT id, article_kind, article_id, num, description FROM rare_card_lots";
+
+/// `RareCardLot::get_realty`.
+fn lot_realty() -> i64 {
+    use rand::Rng;
+    let r = rand::thread_rng().gen_range(0..LOT_REALITY_NUM);
+    let mut ret = 1;
+    for (i, v) in LOT_REALITY.iter().enumerate() {
+        if *v > r {
+            ret = i as i64 + 1;
+        } else {
+            break;
+        }
+    }
+    ret
+}
+
+/// `RareCardLot::draw_lot(kind)`: a random lot of the drawn rarity, falling
+/// back to more common ones, and to `RareCardLot[1]` when none is left.
+pub async fn draw_one_lot(pool: &SqlitePool, kind: i64) -> anyhow::Result<Lot> {
+    use rand::Rng;
+    let mut r = lot_realty();
+    let mut q: Vec<Lot>;
+    loop {
+        q = sqlx::query_as(&format!("{LOT_SELECT} WHERE rarity = ? AND lot_kind = ? ORDER BY id"))
+            .bind(r)
+            .bind(kind)
+            .fetch_all(pool)
+            .await?;
+        r -= 1;
+        if !q.is_empty() || r == 0 {
+            break;
+        }
+    }
+    if !q.is_empty() {
+        let i = rand::thread_rng().gen_range(0..q.len());
+        return Ok(q.swap_remove(i));
+    }
+    sqlx::query_as(&format!("{LOT_SELECT} WHERE id = 1"))
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("undefined method `article_kind' for nil:NilClass"))
+}
+
+/// `LotLog::create_log(player_id, kind, lot_no)`.
+pub async fn create_lot_log(pool: &SqlitePool, player_id: i64, kind: i64, lot: &Lot) -> anyhow::Result<()> {
+    let d = format!("[{}:{}]{}", n(lot.article_kind), n(lot.article_id), lot.description.clone().unwrap_or_default());
+    let t = time::format(time::now());
+    sqlx::query(
+        "INSERT INTO lot_logs (player_id, lot_type, geted_lot_no, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(player_id)
+    .bind(kind)
+    .bind(lot.id)
+    .bind(d)
+    .bind(&t)
+    .bind(&t)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+impl LiveAvatar {
+    /// `draw_lot(kind)`: `None` when the kind is unknown or tickets run short.
+    pub async fn draw_lot(&mut self, kind: i64) -> anyhow::Result<Option<[Lot; 3]>> {
+        let Some(i) = crate::db::live_avatar::ruby_index(LOT_TICKET_NUM.len(), kind) else { return Ok(None) };
+        if !self.use_ticket(LOT_TICKET_NUM[i]).await? {
+            return Ok(None);
+        }
+        let mut a = draw_one_lot(&self.pool, kind).await?;
+        let b = draw_one_lot(&self.pool, kind).await?;
+        let c = draw_one_lot(&self.pool, kind).await?;
+        while n(a.article_kind) == SHOP_PART && self.ach.parts_dupe_check(n(a.article_id)).await? {
+            a = draw_one_lot(&self.pool, kind).await?;
+        }
+        let num = a.num.unwrap_or(1);
+        let id = n(a.article_id);
+        match n(a.article_kind) {
+            SHOP_ITEM => {
+                for _ in 0..num {
+                    self.ach.get_item(id).await?;
+                }
+            }
+            SHOP_PART => {
+                self.ach.get_part(id, false).await?;
+            }
+            SHOP_EVENT_CARD => {
+                for _ in 0..num {
+                    self.ach.get_slot_card(Some(SCT_EVENT), id, true).await?;
+                }
+            }
+            SHOP_WEAPON_CARD => {
+                for _ in 0..num {
+                    self.ach.get_slot_card(Some(SCT_WEAPON), id, true).await?;
+                }
+            }
+            SHOP_CHARA_CARD => {
+                for _ in 0..num {
+                    self.ach.get_chara_card(id).await?;
+                }
+            }
+            _ => {}
+        }
+        self.sync().await?;
+        Ok(Some([a, b, c]))
+    }
+}
+
+const CC_KIND_CHARA: i64 = 0;
+const CC_KIND_COIN: i64 = 2;
+const COIN_IRON_ID: i64 = 10001;
+const COIN_SILVER_ID: i64 = 10003;
+const COIN_GOLD_ID: i64 = 10004;
+const COIN_PLATINUM_ID: i64 = 10005;
+const EX_TIPS_CARD_ID: i64 = 10012;
+const EX_COIN_RATE: i64 = 1;
+const EX_COIN_GOLD_RATE: i64 = 3;
+const EX_COIN_PLATINUM_RATE: i64 = 1;
+const EX_TIPS_RATE: i64 = 1;
+
+/// `CharaCardRequirement::exchange(cc_id, nums, c_id)`: whether the binder
+/// holds every required card, and the requirements in `Hash` order.
+async fn exchange_requirements(
+    pool: &SqlitePool,
+    cc_id: i64,
+    nums: &HashMap<i64, Vec<i64>>,
+    c_id: i64,
+) -> anyhow::Result<(bool, Vec<(i64, i64)>)> {
+    let card = |id: i64| async move {
+        sqlx::query_as::<_, (Option<i64>, Option<i64>, Option<i64>)>(
+            "SELECT kind, rarity, charactor_id FROM chara_cards WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+    };
+    let Some((kind, _, _)) = card(cc_id).await? else { return Ok((false, Vec::new())) };
+    let cc2 = card(c_id).await?;
+    let mut down: Vec<(i64, i64)> = Vec::new();
+    let mut set = |k: i64, v: i64| match down.iter_mut().find(|(a, _)| *a == k) {
+        Some(e) => e.1 = v,
+        None => down.push((k, v)),
+    };
+    let nil = || anyhow::anyhow!("undefined method for nil:NilClass");
+    if n(kind) == CC_KIND_COIN {
+        match cc_id {
+            COIN_IRON_ID..=COIN_SILVER_ID => set(c_id, EX_COIN_RATE),
+            COIN_GOLD_ID => set(c_id, EX_COIN_GOLD_RATE),
+            COIN_PLATINUM_ID => {
+                let ch = cc2.ok_or_else(nil)?.2;
+                let ids: Vec<(i64,)> = sqlx::query_as("SELECT id FROM chara_cards WHERE charactor_id IS ? ORDER BY id LIMIT 3")
+                    .bind(ch)
+                    .fetch_all(pool)
+                    .await?;
+                for (id,) in ids {
+                    set(id, EX_COIN_PLATINUM_RATE);
+                }
+            }
+            _ => {}
+        }
+    } else if cc_id == EX_TIPS_CARD_ID && {
+        let c = cc2.ok_or_else(nil)?;
+        n(c.0) == CC_KIND_CHARA && n(c.1) > 5
+    } {
+        set(c_id, EX_TIPS_RATE);
+    } else {
+        let reqs: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT require_chara_card_id, require_num FROM chara_card_requirements WHERE chara_card_id = ? ORDER BY id",
+        )
+        .bind(cc_id)
+        .fetch_all(pool)
+        .await?;
+        for (k, v) in reqs {
+            set(n(k), n(v));
+        }
+    }
+    let ok = !down.is_empty() && down.iter().all(|(k, v)| nums.get(k).map_or(0, |l| l.len()) as i64 >= *v);
+    Ok((ok, down))
+}
+
+impl LiveAvatar {
+    /// `exchange(id, c_id)`: `(success, inventory id, lost inventory ids)`.
+    pub async fn exchange(&mut self, id: i64, c_id: i64) -> anyhow::Result<(bool, i64, Vec<i64>)> {
+        self.refresh().await?;
+        let mut nums: HashMap<i64, Vec<i64>> = HashMap::new();
+        for (inv, c) in self.binder_cards().await? {
+            nums.entry(c).or_default().push(inv);
+        }
+        let (ok, down) = exchange_requirements(&self.pool, id, &nums, c_id).await?;
+        let mut lost = Vec::new();
+        let mut inv_id = 0;
+        if ok {
+            for (k, v) in down {
+                for _ in 0..v {
+                    let Some(inv) = nums.get_mut(&k).and_then(|l| l.pop()) else {
+                        anyhow::bail!("undefined method `id' for nil:NilClass")
+                    };
+                    lost.push(inv);
+                    sqlx::query(
+                        "UPDATE card_inventories SET before_deck_id = chara_card_deck_id, chara_card_deck_id = 0, updated_at = ? WHERE id = ?",
+                    )
+                    .bind(time::format(time::now()))
+                    .bind(inv)
+                    .execute(&self.pool)
+                    .await?;
+                }
+                tracing::info!(
+                    "<UID:{}>Avatar: [exchange succ] CCID:{k} Remain Num:{}",
+                    n(self.row.player_id),
+                    nums.get(&k).map_or(0, |l| l.len())
+                );
+            }
+            inv_id = self.ach.add_chara_card(id).await?;
+            self.sync().await?;
+        }
+        Ok((ok, inv_id, lost))
+    }
+}

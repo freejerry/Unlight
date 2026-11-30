@@ -1,0 +1,136 @@
+{
+  "REGIST_PARTS": [
+    1,
+    2,
+    3,
+    5,
+    6,
+    7,
+    10,
+    11,
+    12,
+    15,
+    16,
+    17,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    32,
+    33,
+    34,
+    37,
+    38,
+    39
+  ],
+  "REGIST_CARDS": [
+    1,
+    21,
+    31,
+    101,
+    111
+  ],
+  "DEFAULT_CLOTHES": [
+    42,
+    43
+  ],
+  "REGIST_EVENT_CARDS": [
+
+  ],
+  "AP_INV_MAX": 30,
+  "ROOKIE_PRESENT_FLAG": true,
+  "INVITE_PRESENTS": [
+    3,
+    12,
+    9
+  ],
+  "INVITE_SUCC_LEVEL": 0,
+  "INVITE_MAX": 3,
+  "INVITE_RECORD_IDS": [
+    490,
+    491,
+    492,
+    689,
+    690,
+    691,
+    692,
+    693
+  ],
+  "TAG_COLLECT_EVENT_ON": false,
+  "ONE_DAY_SALE_FLAG": false,
+  "ONE_DAY_SALE_TIME": 86400,
+  "SALE_TYPE_ROOKIE": 0,
+  "QUEST_TUTORIAL_ID": 2,
+  "QUEST_CHARA_VOTE_ID": 4,
+  "QUEST_EVENT_ID": 9,
+  "NOTICE_TYPE_ROOKIE_START": 14,
+  "NOTICE_TYPE_INVITED_SUCC": 23,
+  "NOTICE_TYPE_INVITE_SUCC": 8,
+  "NOTICE_TYPE_GET_SELECTABLE_ITEM": 26,
+  "ACTV_START": 1,
+  "TG_GEM": 5,
+  "TG_AVATAR_ITEM": 3,
+  "TG_CHARA_CARD": 1,
+  "TG_AVATAR_PART": 4,
+  "ONE_DAY_SALE_CHECK_AT": "2016-05-05 18:00:00",
+  "ROOKIE_PRESENTS": [
+    {
+      "type": 4,
+      "id": 337,
+      "num": 1
+    },
+    {
+      "type": 4,
+      "id": 340,
+      "num": 1
+    },
+    {
+      "type": 4,
+      "id": 343,
+      "num": 1
+    },
+    {
+      "type": 4,
+      "id": 346,
+      "num": 1
+    },
+    {
+      "type": 3,
+      "id": 12,
+      "num": 5
+    },
+    {
+      "type": 3,
+      "id": 3,
+      "num": 5
+    },
+    {
+      "type": 3,
+      "id": 4,
+      "num": 5
+    },
+    {
+      "type": 3,
+      "id": 9,
+      "num": 10
+    },
+    {
+      "type": 1,
+      "id": {
+        "1": 6,
+        "21": 26,
+        "31": 36,
+        "101": 106,
+        "111": 116
+      },
+      "num": 1
+    },
+    {
+      "type": 5,
+      "id": 0,
+      "num": 3000
+    }
+  ]
+}

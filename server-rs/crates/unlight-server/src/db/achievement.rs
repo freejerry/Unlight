@@ -1688,6 +1688,14 @@ impl Achievements {
         if !self.exists("chara_cards", card_id).await? {
             return Ok(());
         }
+        let inv = self.add_chara_card(card_id).await?;
+        self.events.push(AchEvent::CharaCardGet(inv, card_id));
+        Ok(())
+    }
+
+    /// The binder inventory and record checks of `get_chara_card` (also the
+    /// end of `exchange`, which sends no `chara_card_get` event).
+    pub async fn add_chara_card(&mut self, card_id: i64) -> anyhow::Result<i64> {
         let binder = self.binder_id().await?;
         let now = time::format(time::now());
         let inv = sqlx::query(
@@ -1704,8 +1712,7 @@ impl Achievements {
         self.achievement_check(Some(ids), Some(CardList { is_update: true, list: vec![card_id] }), 0, true, false)
             .await?;
         self.get_card_level_record_check(&[card_id]).await?;
-        self.events.push(AchEvent::CharaCardGet(inv, card_id));
-        Ok(())
+        Ok(inv)
     }
 
     /// `get_card_level_record_check(card_ids)`.
