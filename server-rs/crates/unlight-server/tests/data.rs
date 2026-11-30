@@ -265,3 +265,45 @@ async fn first_login_clears_and_unlocks_records() {
         .unwrap();
     assert_eq!(items, 3);
 }
+
+/// Friend list statuses and counts, and the weekly duel ranking, whose
+/// original query compares ids as strings on SQLite (only ids 1, 10 and 100
+/// pass `CAST(id AS varchar(255)) <= 100`).
+#[tokio::test]
+async fn friend_list_and_weekly_ranking() {
+    let s = start().await;
+    let Some(pool) = s.pool.clone() else { return };
+    let user = uniq("social");
+    let (_auth, uid, strong) = login(&s.auth, &user).await;
+    let sql = format!(
+        "INSERT INTO players (id, name, state, server_type) VALUES (900, 'alice', 1, 0), (901, 'bob', 0, 0), (902, 'carol', 0, 0);
+         INSERT INTO avatars (id, name, player_id, server_type) VALUES (9, '{user}', {uid}, 0), (900, 'A', 900, 0), (901, 'B', 901, 0), (903, 'B2', 901, 0), (902, 'C', 902, 0);
+         INSERT INTO chara_card_decks (id, name, avatar_id) VALUES (30, 'Binder', 9);
+         INSERT INTO friend_links (relating_player_id, related_player_id, friend_type, server_type) VALUES
+           ({uid}, 900, 1, 0), (901, {uid}, 1, 0), ({uid}, 902, 0, 0), (902, {uid}, 2, 0), ({uid}, 999, 1, 0);
+         INSERT INTO weekly_duel_rankings (avatar_id, name, point, arrow, server_type) VALUES
+           (900,'A',30,3,0),(902,'C',20,1,0),(9,'me',10,0,0),(0,'',0,0,0),(0,'',0,0,0),(0,'',0,0,0),(0,'',0,0,0),(0,'',0,0,0),(0,'',0,0,0),(901,'B',5,2,0),(0,'',0,0,0);"
+    );
+    sqlx::raw_sql(&sql).execute(&pool).await.unwrap();
+    let mut d = data_login(&s.data, uid, &strong).await;
+    // Skip the login replies up to sc_achievement_info.
+    while !matches!(recv(&mut d).await, data::Response::ScAchievementInfo { .. }) {}
+    d.send(&data::Request::CsRequestFriendList { r#type: 1, offset: 0, count: 10 }.encode()).await.unwrap();
+    let data::Response::ScFriendList { id, avatar_ids, status, sns_ids, fl_num, bl_num, rq_num, .. } = recv(&mut d).await
+    else {
+        panic!("expected sc_friend_list")
+    };
+    // Player 999 does not exist and is left out; alice is online (FR_ST_LOGIN),
+    // bob's last avatar is listed.
+    assert_eq!((id, avatar_ids, status, sns_ids), (b"900,901".to_vec(), b"900,903".to_vec(), b"6,2".to_vec(), b"alice,bob".to_vec()));
+    assert_eq!((fl_num, bl_num, rq_num), (3, 0, 1));
+    d.send(&data::Request::CsRequestFriendList { r#type: 0, offset: 0, count: 10 }.encode()).await.unwrap();
+    let data::Response::ScFriendList { status, .. } = recv(&mut d).await else { panic!() };
+    assert_eq!(status, b"0".to_vec(), "a request I sent waits for the other side");
+    d.send(&data::Request::CsRequestRankingList { kind: 0, offset: 0, count: 10, server_type: 0 }.encode()).await.unwrap();
+    let data::Response::ScUpdateWeeklyDuelRankingList { start, name_list } = recv(&mut d).await else { panic!() };
+    assert_eq!((start, name_list), (0, b"A,3,30,B,2,5".to_vec()));
+    d.send(&data::Request::CsRequestRankInfo { kind: 0, server_type: 0 }.encode()).await.unwrap();
+    let data::Response::ScUpdateRank { r#type, rank, point } = recv(&mut d).await else { panic!() };
+    assert_eq!((r#type, rank, point), (0, 3, 10), "weekly rank is the row id");
+}

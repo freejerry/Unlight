@@ -14,6 +14,8 @@ use unlight_protocol::Inbound;
 
 use crate::db::achievement::{self, AchEvent, Achievements, CardList};
 use crate::db::avatar::AvatarState;
+use crate::db::social::{self, OtherAvatar, TtlCache};
+use crate::db::ranking;
 use crate::db::model;
 use crate::db::player::{text, Player};
 use crate::net::{ConnCtx, Service};
@@ -34,6 +36,10 @@ pub struct DataServer {
     pool: SqlitePool,
     keys: ClientKeys,
     online: OnlineList<Control>,
+    /// `CACHE "oa#{id}"` (300 s).
+    other_avatars: TtlCache<i64, OtherAvatar>,
+    /// `CACHE "channel_list_info_#{server_type}"` (120 s).
+    channel_lists: TtlCache<i64, [String; 19]>,
 }
 
 #[derive(Default)]
@@ -48,7 +54,13 @@ fn join(v: &[u32]) -> String {
 
 impl DataServer {
     pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
-        Arc::new(Self { pool, keys, online: OnlineList::default() })
+        Arc::new(Self {
+            pool,
+            keys,
+            online: OnlineList::default(),
+            other_avatars: TtlCache::new(300),
+            channel_lists: TtlCache::new(120),
+        })
     }
 
     pub fn spawn_timers(self: &Arc<Self>) {
@@ -209,6 +221,107 @@ impl Service for DataServer {
                 }
             }
             Request::CsRequestFriendsInfo => {}
+            Request::CsRequestOtherAvatarInfo { id } => {
+                let id = id as i64;
+                let a = match self.other_avatars.get(&id) {
+                    Some(a) => Some(a),
+                    None => {
+                        let a = social::other_avatar_info(&self.pool, id).await?;
+                        if let Some(a) = &a {
+                            self.other_avatars.set(id, a.clone());
+                        }
+                        a
+                    }
+                };
+                // Avatar[id] being nil raises in the original: nothing is sent.
+                if let Some(a) = a {
+                    ctx.send(send::sc_other_avatar_info(a.id as u32, &a.name, a.level as u32, &a.parts, a.point as u32));
+                    tracing::info!("<UID:{uid}>DataServer: [sc_other_avatar_info] {}", a.id);
+                }
+            }
+            Request::CsRequestFriendList { r#type, offset, count } => {
+                tracing::info!("<UID:{uid}>DataServer: [cs_request_friend_list] type:{type} offset:{offset} count:{count}");
+                if let Some(p) = &conn.session.player {
+                    let st = p.server_type.unwrap_or(0);
+                    let kind = r#type as i64;
+                    if let Some(l) =
+                        social::friend_list(&self.pool, p.id, st, kind, offset as i64, count as i64).await?
+                    {
+                        ctx.send(send::sc_friend_list(
+                            l.ids,
+                            l.avatar_ids,
+                            l.status,
+                            l.sns_ids,
+                            r#type,
+                            offset,
+                            l.fl_num as u32,
+                            l.bl_num as u32,
+                            l.rq_num as u32,
+                        ));
+                    }
+                }
+            }
+            Request::CsFriendInvite { uid: name } => {
+                let name = text(&name);
+                tracing::info!("<UID:{uid}>DataServer: [cs_friend_invite] {name}");
+                if let Some(p) = &conn.session.player {
+                    social::invite(&self.pool, p.id, &name).await?;
+                }
+            }
+            Request::CsSendComebackFriend { uid: name } => {
+                let name = text(&name);
+                tracing::info!("<UID:{uid}>DataServer: [cs_friend_comeback] {name}");
+                if let Some(p) = &conn.session.player {
+                    social::comeback(&self.pool, p.id, &name).await?;
+                }
+            }
+            Request::CsRequestChannelListInfo => {
+                if let Some(a) = &conn.avatar {
+                    let st = a.server_type.unwrap_or(0);
+                    let l = match self.channel_lists.get(&st) {
+                        Some(l) => l,
+                        None => {
+                            let l = social::channel_list_info(&self.pool, st).await?;
+                            self.channel_lists.set(st, l.clone());
+                            l
+                        }
+                    };
+                    let [a, b, c, d, e, f, g, h, i, j, k, l2, m, n, o, p, q, r, s] = l;
+                    ctx.send(send::sc_channel_list_info(a, b, c, d, e, f, g, h, i, j, k, l2, m, n, o, p, q, r, s));
+                }
+            }
+            Request::CsRequestRankInfo { kind, server_type } => {
+                if let Some(a) = &conn.avatar {
+                    let row: Option<(Option<i64>, Option<i64>)> =
+                        sqlx::query_as("SELECT point, quest_point FROM avatars WHERE id = ?")
+                            .bind(a.id)
+                            .fetch_optional(&self.pool)
+                            .await?;
+                    let (point, qp) = row.map_or((0, 0), |r| (r.0.unwrap_or(0), r.1.unwrap_or(0)));
+                    let d = ranking::rank_of(&self.pool, kind as i64, server_type as i64, a.id, point, qp).await?;
+                    if let Some(d) = d {
+                        ctx.send(send::sc_update_rank(kind, d.rank as u32, d.point as u32));
+                    }
+                }
+            }
+            Request::CsRequestRankingList { kind, offset, count, server_type } => {
+                tracing::info!("<UID:{uid}>DataServer: [cs_request_ranking_list],{kind},{offset},{server_type},{count}");
+                let (st, from, to) = (server_type as i64, offset as i64, offset as i64 + count as i64 - 1);
+                let k = kind as i64;
+                // The chara vote ranking is hidden since CHARA_VOTE_RANKING_HIDE_TIME (2014-04-28).
+                if k != ranking::RANK_TYPE_TV && (ranking::RANK_TYPE_WD..=ranking::RANK_TYPE_TE).contains(&k) {
+                    let ret = ranking::ranking_str(&self.pool, k, st, from, to).await?;
+                    if ret.chars().count() > 1 {
+                        ctx.send(match k {
+                            ranking::RANK_TYPE_TD => send::sc_update_total_duel_ranking_list(offset, ret),
+                            ranking::RANK_TYPE_TQ => send::sc_update_total_quest_ranking_list(offset, ret),
+                            ranking::RANK_TYPE_WD => send::sc_update_weekly_duel_ranking_list(offset, ret),
+                            ranking::RANK_TYPE_WQ => send::sc_update_weekly_quest_ranking_list(offset, ret),
+                            _ => send::sc_update_total_event_ranking_list(offset, ret),
+                        });
+                    }
+                }
+            }
             Request::CsCheckExistPlayer { uid: name } => {
                 let name = text(&name);
                 if let Some(p) = Player::find_by_name(&self.pool, &name).await? {

@@ -4,6 +4,9 @@ pub mod achievement;
 pub mod avatar;
 pub mod model;
 pub mod player;
+pub mod profound;
+pub mod ranking;
+pub mod social;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::SqlitePool;

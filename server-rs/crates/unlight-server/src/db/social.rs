@@ -1,0 +1,316 @@
+//! Friends, invitations, other avatars' profiles and the channel list used by
+//! the Data server (`Player#get_friend_list_offset_str`, `InviteLog`,
+//! `ComebackLog`, `Avatar#get_other_avatar_info_set`,
+//! `Channel::get_channel_list_info`).
+
+use std::collections::HashMap;
+
+use sqlx::{FromRow, SqlitePool};
+
+use crate::constants::ST_LOGIN;
+use crate::time;
+
+pub const TYPE_CONFIRM: i64 = 0;
+pub const TYPE_FRIEND: i64 = 1;
+pub const TYPE_BLOCK: i64 = 2;
+
+const FR_ST_OTHER_CONFIRM: i64 = 0;
+const FR_ST_MINE_CONFIRM: i64 = 1;
+const FR_ST_FRIEND: i64 = 2;
+const FR_ST_BLOCK: i64 = 3;
+const FR_ST_BLOCKED: i64 = 4;
+const FR_ST_LOGIN: i64 = 6;
+const APS_USED: i64 = 0b0001;
+
+#[derive(Debug, Clone, FromRow)]
+struct FriendLink {
+    relating_player_id: Option<i64>,
+    related_player_id: Option<i64>,
+    friend_type: Option<i64>,
+}
+
+impl FriendLink {
+    fn other_id(&self, me: i64) -> i64 {
+        if Some(me) == self.relating_player_id {
+            self.related_player_id.unwrap_or(0)
+        } else {
+            self.relating_player_id.unwrap_or(0)
+        }
+    }
+
+    /// `status(me_id)`; `None` for an unknown type (Ruby `nil`).
+    fn status(&self, me: i64) -> Option<i64> {
+        let relating = Some(me) == self.relating_player_id;
+        match self.friend_type {
+            Some(TYPE_CONFIRM) => Some(if relating { FR_ST_OTHER_CONFIRM } else { FR_ST_MINE_CONFIRM }),
+            Some(TYPE_FRIEND) => Some(FR_ST_FRIEND),
+            Some(TYPE_BLOCK) => Some(if relating { FR_ST_BLOCK } else { FR_ST_BLOCKED }),
+            _ => None,
+        }
+    }
+}
+
+const LINK_COLS: &str = "relating_player_id, related_player_id, friend_type";
+const EITHER_SIDE: &str = "(relating_player_id = ? OR related_player_id = ?)";
+
+async fn count(pool: &SqlitePool, sql: &str, binds: &[i64]) -> sqlx::Result<i64> {
+    let mut q = sqlx::query_as::<_, (i64,)>(sql);
+    for b in binds {
+        q = q.bind(b);
+    }
+    Ok(q.fetch_one(pool).await?.0)
+}
+
+/// Arguments of `sc_friend_list`, or `None` where the Ruby code raises
+/// (a listed player without any avatar).
+pub struct FriendList {
+    pub ids: String,
+    pub avatar_ids: String,
+    pub status: String,
+    pub sns_ids: String,
+    pub fl_num: i64,
+    pub bl_num: i64,
+    pub rq_num: i64,
+}
+
+/// `Player#get_friend_list_offset_str(type, offset, count)`.
+pub async fn friend_list(
+    pool: &SqlitePool,
+    me: i64,
+    server_type: i64,
+    kind: i64,
+    offset: i64,
+    count_: i64,
+) -> sqlx::Result<Option<FriendList>> {
+    let fl_num = count(
+        pool,
+        &format!("SELECT COUNT(*) FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type = ?"),
+        &[me, me, TYPE_FRIEND, server_type],
+    )
+    .await?;
+    let bl_num = count(
+        pool,
+        "SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ? AND friend_type = ? AND server_type = ?",
+        &[me, TYPE_BLOCK, server_type],
+    )
+    .await?;
+    let rq_num = count(
+        pool,
+        &format!("SELECT COUNT(*) FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type = ?"),
+        &[me, me, TYPE_CONFIRM, server_type],
+    )
+    .await?;
+    let links: Vec<FriendLink> = if matches!(kind, TYPE_FRIEND | TYPE_CONFIRM | TYPE_BLOCK) {
+        sqlx::query_as(&format!(
+            "SELECT {LINK_COLS} FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type = ? \
+             ORDER BY id LIMIT ? OFFSET ?"
+        ))
+        .bind(me)
+        .bind(me)
+        .bind(kind)
+        .bind(server_type)
+        .bind(count_)
+        .bind(offset)
+        .fetch_all(pool)
+        .await?
+    } else {
+        Vec::new()
+    };
+    let (mut ids, mut avs, mut sts, mut names) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for f in &links {
+        let other = f.other_id(me);
+        let pl: Option<(Option<String>, Option<i64>)> =
+            sqlx::query_as("SELECT name, state FROM players WHERE id = ?").bind(other).fetch_optional(pool).await?;
+        let Some((name, state)) = pl else { continue };
+        // ava_cache keeps the last avatar of each player.
+        let av: Option<(i64,)> =
+            sqlx::query_as("SELECT id FROM avatars WHERE player_id = ? ORDER BY id DESC LIMIT 1")
+                .bind(other)
+                .fetch_optional(pool)
+                .await?;
+        let Some((av_id,)) = av else {
+            tracing::error!("friend_list: player {other} has no avatar (NoMethodError in the original)");
+            return Ok(None);
+        };
+        ids.push(other.to_string());
+        let mut st = f.status(me);
+        if st == Some(FR_ST_FRIEND) && state.unwrap_or(0) & ST_LOGIN != 0 {
+            st = Some(FR_ST_LOGIN);
+        }
+        sts.push(st.map_or(String::new(), |s| s.to_string()));
+        names.push(name.unwrap_or_default());
+        avs.push(av_id.to_string());
+    }
+    Ok(Some(FriendList {
+        ids: ids.join(","),
+        avatar_ids: avs.join(","),
+        status: sts.join(","),
+        sns_ids: names.join(","),
+        fl_num,
+        bl_num,
+        rq_num,
+    }))
+}
+
+/// `InviteLog::invite(pid, uid, true)`.
+pub async fn invite(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool> {
+    let player: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM players WHERE name = ? LIMIT 1").bind(uid).fetch_optional(pool).await?;
+    let exists: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM invite_logs WHERE invite_player_id = ? AND invited_user_id = ? LIMIT 1")
+            .bind(pid)
+            .bind(uid)
+            .fetch_optional(pool)
+            .await?;
+    if player.is_some() || exists.is_some() {
+        return Ok(false);
+    }
+    let now = time::format(time::now());
+    sqlx::query("INSERT INTO invite_logs (invite_player_id, invited_user_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+        .bind(pid)
+        .bind(uid)
+        .bind(&now)
+        .bind(&now)
+        .execute(pool)
+        .await?;
+    Ok(true)
+}
+
+/// `ComebackLog::comeback(pid, uid)`.
+pub async fn comeback(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bool> {
+    let exists: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM comeback_logs WHERE send_player_id = ? AND comebacked_player_id = ? LIMIT 1")
+            .bind(pid)
+            .bind(uid)
+            .fetch_optional(pool)
+            .await?;
+    if exists.is_some() {
+        return Ok(false);
+    }
+    let now = time::format(time::now());
+    sqlx::query(
+        "INSERT INTO comeback_logs (send_player_id, comebacked_player_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(pid)
+    .bind(uid)
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(true)
+}
+
+/// `get_other_avatar_info_set`: id, name, level, equipped part ids, point.
+#[derive(Debug, Clone)]
+pub struct OtherAvatar {
+    pub id: i64,
+    pub name: String,
+    pub level: i64,
+    pub parts: String,
+    pub point: i64,
+}
+
+pub async fn other_avatar_info(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<OtherAvatar>> {
+    type Row = (i64, Option<String>, Option<i64>, Option<i64>);
+    let row: Option<Row> =
+        sqlx::query_as("SELECT id, name, level, point FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
+    let Some((id, name, level, point)) = row else { return Ok(None) };
+    let parts: Vec<(Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT avatar_part_id, used FROM part_inventories WHERE avatar_id = ? ORDER BY id")
+            .bind(id)
+            .fetch_all(pool)
+            .await?;
+    let parts: Vec<String> = parts
+        .into_iter()
+        .filter(|(_, used)| used.unwrap_or(0) & APS_USED == APS_USED)
+        .map(|(p, _)| p.map_or(String::new(), |p| p.to_string()))
+        .collect();
+    Ok(Some(OtherAvatar {
+        id,
+        name: name.unwrap_or_default(),
+        level: level.unwrap_or(0),
+        parts: parts.join(","),
+        point: point.unwrap_or(0),
+    }))
+}
+
+/// `Channel::get_channel_list_info(server_type)`: the 19 comma lists of
+/// `sc_channel_list_info`, in the command's field order.
+pub async fn channel_list_info(pool: &SqlitePool, server_type: i64) -> sqlx::Result<[String; 19]> {
+    #[derive(FromRow)]
+    struct Ch {
+        id: i64,
+        name: Option<String>,
+        rule: Option<i64>,
+        max: Option<i64>,
+        host: Option<String>,
+        port: Option<i64>,
+        chat_host: Option<String>,
+        chat_port: Option<i64>,
+        duel_host: Option<String>,
+        duel_port: Option<i64>,
+        watch_host: Option<String>,
+        watch_port: Option<i64>,
+        state: Option<i64>,
+        caption: Option<String>,
+        count: Option<i64>,
+        penalty_type: Option<i64>,
+        cost_limit_min: Option<i64>,
+        cost_limit_max: Option<i64>,
+        watch_mode: Option<i64>,
+    }
+    let rows: Vec<Ch> = sqlx::query_as(
+        "SELECT id, name, rule, max, host, port, chat_host, chat_port, duel_host, duel_port, watch_host, watch_port, \
+         state, caption, count, penalty_type, cost_limit_min, cost_limit_max, watch_mode FROM channels \
+         WHERE server_type = ? ORDER BY `order`, id",
+    )
+    .bind(server_type)
+    .fetch_all(pool)
+    .await?;
+    let s = |v: &Option<String>| v.clone().unwrap_or_default();
+    let n = |v: &Option<i64>| v.map_or(String::new(), |v| v.to_string());
+    let col = |f: &dyn Fn(&Ch) -> String| rows.iter().map(f).collect::<Vec<_>>().join(",");
+    Ok([
+        col(&|c| c.id.to_string()),
+        col(&|c| s(&c.name)),
+        col(&|c| n(&c.rule)),
+        col(&|c| n(&c.max)),
+        col(&|c| s(&c.host)),
+        col(&|c| n(&c.port)),
+        col(&|c| s(&c.duel_host)),
+        col(&|c| n(&c.duel_port)),
+        col(&|c| s(&c.chat_host)),
+        col(&|c| n(&c.chat_port)),
+        col(&|c| s(&c.watch_host)),
+        col(&|c| n(&c.watch_port)),
+        col(&|c| n(&c.state)),
+        col(&|c| s(&c.caption)),
+        col(&|c| n(&c.count)),
+        col(&|c| n(&c.penalty_type)),
+        col(&|c| n(&c.cost_limit_min)),
+        col(&|c| n(&c.cost_limit_max)),
+        col(&|c| n(&c.watch_mode)),
+    ])
+}
+
+/// Small TTL cache standing in for the memcached entries the Data server
+/// keeps (`oa#{id}` for 300 s, `channel_list_info_#{st}` for 120 s).
+pub struct TtlCache<K, V> {
+    ttl: std::time::Duration,
+    map: std::sync::Mutex<HashMap<K, (std::time::Instant, V)>>,
+}
+
+impl<K: std::hash::Hash + Eq, V: Clone> TtlCache<K, V> {
+    pub fn new(secs: u64) -> Self {
+        Self { ttl: std::time::Duration::from_secs(secs), map: Default::default() }
+    }
+
+    pub fn get(&self, k: &K) -> Option<V> {
+        let map = self.map.lock().unwrap();
+        map.get(k).filter(|(t, _)| t.elapsed() < self.ttl).map(|(_, v)| v.clone())
+    }
+
+    pub fn set(&self, k: K, v: V) {
+        self.map.lock().unwrap().insert(k, (std::time::Instant::now(), v));
+    }
+}

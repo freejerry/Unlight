@@ -1,0 +1,384 @@
+//! Port of `protocol/globalchatserver.rb` + `controller/global_chat_controller.rb`
+//! (`GlobalChatServer`, port 12020).
+//!
+//! Clients register raid help requests (`cs_add_help_list(key, hash)`, the
+//! key being the owner's player id). Every `RAID_HELP_SEND_TIME` seconds the
+//! first request is sent to a slice of the online players
+//! (`sending_help_list`); the next tick drops it and moves on to the next one.
+//!
+//! The help payloads live in memcached in the original
+//! (`global_chat_help_list:#{key}`, ten days); here they are kept in memory.
+//! `PRF_AUTO_CREATE_EVENT_FLAG` is false in the shipped locale, so the
+//! automatic vortex timers are not ported.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use sqlx::SqlitePool;
+use tokio::sync::mpsc;
+use unlight_protocol::global_chat::{send, Request};
+use unlight_protocol::Inbound;
+
+use crate::db::profound::Profound;
+use crate::db::social::TYPE_BLOCK;
+use crate::net::{ConnCtx, Service};
+use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
+
+const HELP_CACHE_TTL: Duration = Duration::from_secs(60 * 60 * 24 * 10);
+const HELP_SEND_SET_CNT_MAX: i64 = 1000;
+const HELP_SEND_SET_CNT_MIN: i64 = 100;
+const HELP_SEND_SET_FRACTION_POW: i64 = 10;
+/// `RAID_HELP_SEND_TIME`.
+pub const RAID_HELP_SEND_TIME: Duration = Duration::from_secs(10);
+
+#[derive(Debug)]
+pub enum Control {
+    /// The player logged in again elsewhere: drop this connection.
+    PushOut,
+    KeepAlive,
+    /// `sending_help(key, name, help)`.
+    SendHelp { key: String, name: String, help: String },
+}
+
+struct Recipient {
+    player_id: i64,
+    server_type: i64,
+    tx: mpsc::UnboundedSender<Control>,
+}
+
+/// The controller's class variables.
+#[derive(Default)]
+struct HelpState {
+    /// `@@recipient_list`, in insertion order like a Ruby hash.
+    recipients: Vec<Recipient>,
+    /// `@@help_key_list`
+    help_keys: Vec<String>,
+    /// `@@sending_key_list`
+    sending_keys: Vec<i64>,
+    /// `@@sending_idx`
+    sending_idx: usize,
+    /// `@@sending_set_cnt`
+    sending_set_cnt: i64,
+    /// The memcached entries `global_chat_help_list:#{key}`.
+    cache: HashMap<String, (Instant, String)>,
+}
+
+impl HelpState {
+    fn get_help(&self, key: &str) -> Option<String> {
+        self.cache.get(key).filter(|(t, _)| t.elapsed() < HELP_CACHE_TTL).map(|(_, v)| v.clone())
+    }
+
+    fn set_recipient(&mut self, r: Recipient) {
+        match self.recipients.iter_mut().find(|x| x.player_id == r.player_id) {
+            Some(x) => *x = r,
+            None => self.recipients.push(r),
+        }
+    }
+
+    fn delete_recipient(&mut self, player_id: i64) {
+        self.recipients.retain(|r| r.player_id != player_id);
+    }
+}
+
+pub struct GlobalChatServer {
+    pool: SqlitePool,
+    keys: ClientKeys,
+    online: OnlineList<Control>,
+    state: Mutex<HelpState>,
+}
+
+#[derive(Default)]
+pub struct GlobalChatConn {
+    session: Session,
+}
+
+impl GlobalChatServer {
+    pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
+        Arc::new(Self { pool, keys, online: OnlineList::default(), state: Mutex::default() })
+    }
+
+    pub fn spawn_timers(self: &Arc<Self>) {
+        let me = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(RAID_HELP_SEND_TIME);
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                let Some(s) = me.upgrade() else { break };
+                if let Err(e) = s.sending_help_list().await {
+                    tracing::error!("GlobalChatServer: [sending_help_list:] fatal error {e}");
+                }
+            }
+        });
+        let me = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(60));
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                let Some(s) = me.upgrade() else { break };
+                for tx in s.online.due_this_minute() {
+                    let _ = tx.send(Control::KeepAlive);
+                }
+                tracing::info!("GlobalChatServer: [Login Num] {}", s.online.len());
+            }
+        });
+    }
+
+    /// `add_help_list(key, help)`.
+    pub fn add_help_list(&self, key: &str, help: &str) -> bool {
+        let mut st = self.state.lock().unwrap();
+        if st.help_keys.iter().any(|k| k == key) {
+            return false;
+        }
+        st.cache.insert(key.to_string(), (Instant::now(), help.to_string()));
+        st.help_keys.push(key.to_string());
+        true
+    }
+
+    /// `GlobalChatController.sending_init`: drop the request sent last time
+    /// and choose who receives the next one.
+    async fn sending_init(&self) -> anyhow::Result<(Option<String>, Option<String>)> {
+        let (key, help) = {
+            let mut st = self.state.lock().unwrap();
+            if !st.sending_keys.is_empty() {
+                if !st.help_keys.is_empty() {
+                    let pop = st.help_keys.remove(0);
+                    let del = st.get_help(&pop);
+                    st.cache.remove(&pop);
+                    tracing::info!("GlobalChatController: [sending_init] help cache delete!! key:{pop} help:{del:?}");
+                }
+                st.sending_keys.clear();
+            }
+            let key = st.help_keys.first().cloned();
+            let help = key.as_deref().and_then(|k| st.get_help(k));
+            (key, help)
+        };
+        if let (Some(_), Some(h)) = (&key, &help) {
+            let limit = match Profound::find_by_hash(&self.pool, h).await? {
+                Some(p) => p.member_limit(&self.pool).await?.unwrap_or(HELP_SEND_SET_CNT_MIN),
+                None => HELP_SEND_SET_CNT_MIN,
+            };
+            let mut st = self.state.lock().unwrap();
+            st.sending_set_cnt = (limit / HELP_SEND_SET_FRACTION_POW).clamp(HELP_SEND_SET_CNT_MIN, HELP_SEND_SET_CNT_MAX);
+            let cnt = st.sending_set_cnt as usize;
+            let candidates: Vec<i64> = st.recipients.iter().map(|r| r.player_id).collect();
+            if candidates.len() < cnt {
+                st.sending_keys = candidates;
+            } else {
+                let slice = |from: usize| -> Vec<i64> {
+                    if from > candidates.len() {
+                        Vec::new()
+                    } else {
+                        candidates[from..(from + cnt).min(candidates.len())].to_vec()
+                    }
+                };
+                st.sending_keys = slice(st.sending_idx);
+                if st.sending_keys.len() < cnt {
+                    st.sending_idx = 0;
+                    let more = slice(0);
+                    st.sending_keys.extend(more);
+                }
+            }
+            tracing::info!(
+                "GlobalChatController: [sending_init] send data init!! list_num:{} idx:{} set_cnt:{}",
+                st.sending_keys.len(),
+                st.sending_idx,
+                st.sending_set_cnt
+            );
+        }
+        Ok((key, help))
+    }
+
+    /// `GlobalChatController.sending_help_list` (every `RAID_HELP_SEND_TIME`).
+    pub async fn sending_help_list(&self) -> anyhow::Result<()> {
+        if self.state.lock().unwrap().help_keys.is_empty() {
+            return Ok(());
+        }
+        let (Some(key), Some(help)) = self.sending_init().await? else { return Ok(()) };
+        if self.state.lock().unwrap().recipients.is_empty() {
+            return Ok(());
+        }
+        // A missing vortex raises NoMethodError in the original; the tick ends.
+        let Some(mut prf) = Profound::find_by_hash(&self.pool, &help).await? else {
+            anyhow::bail!("no profound for hash {help}")
+        };
+        if prf.is_finished(&self.pool).await? || prf.is_vanished(&self.pool, 0).await? {
+            return Ok(());
+        }
+        let owner_id = ruby_to_i(&key);
+        let owner: Option<(Option<i64>,)> =
+            sqlx::query_as("SELECT server_type FROM players WHERE id = ?").bind(owner_id).fetch_optional(&self.pool).await?;
+        let Some((owner_st,)) = owner else { return Ok(()) };
+        let owner_st = owner_st.unwrap_or(0);
+        let name: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT name FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
+                .bind(owner_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some((name,)) = name else { anyhow::bail!("owner {owner_id} has no avatar") };
+        let name = name.unwrap_or_default();
+        // FriendLink::is_blocked(owner, recipient): the owner's block links.
+        let blocked: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT relating_player_id, related_player_id FROM friend_links \
+             WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type = ? AND server_type = ?",
+        )
+        .bind(owner_id)
+        .bind(owner_id)
+        .bind(TYPE_BLOCK)
+        .bind(owner_st)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut st = self.state.lock().unwrap();
+        let mut cnt = 0;
+        tracing::info!("GlobalChatController: [sending_help_list] help sending!! key:{key} help:{help}");
+        for k in st.sending_keys.clone() {
+            let Some(r) = st.recipients.iter().find(|r| r.player_id == k) else { continue };
+            if r.server_type != owner_st {
+                continue;
+            }
+            let is_blocked = blocked.iter().any(|(a, b)| *a == Some(k) || *b == Some(k));
+            if !is_blocked && r.player_id != owner_id {
+                let _ = r.tx.send(Control::SendHelp { key: key.clone(), name: name.clone(), help: help.clone() });
+            }
+            cnt += 1;
+        }
+        tracing::info!("GlobalChatController: [sending_help_list] help sending!! had sent num:{cnt}");
+        let keys: Vec<i64> = st.recipients.iter().map(|r| r.player_id).collect();
+        // recipient_keys.index(last) + 1: nil + 1 raises when the last
+        // recipient logged out meanwhile; the index then stays as it was.
+        if let Some(i) = st.sending_keys.last().and_then(|l| keys.iter().position(|k| k == l)) {
+            st.sending_idx = i + 1;
+            if st.sending_idx >= keys.len() {
+                st.sending_idx = 0;
+            }
+        } else if st.sending_keys.is_empty() {
+            anyhow::bail!("sending key list is empty");
+        }
+        Ok(())
+    }
+
+    fn do_login(&self, conn: &GlobalChatConn, ctx: &ConnCtx<Control>) {
+        if let Some(p) = &conn.session.player {
+            self.state.lock().unwrap().set_recipient(Recipient {
+                player_id: p.id,
+                server_type: p.server_type.unwrap_or(0),
+                tx: ctx.control_sender(),
+            });
+        }
+    }
+
+    fn do_logout(&self, conn: &GlobalChatConn) {
+        if let Some(p) = &conn.session.player {
+            self.state.lock().unwrap().delete_recipient(p.id);
+        }
+    }
+}
+
+/// Ruby `String#to_i`.
+fn ruby_to_i(s: &str) -> i64 {
+    crate::db::achievement::ruby_to_i(s)
+}
+
+impl Service for GlobalChatServer {
+    type Conn = GlobalChatConn;
+    type Control = Control;
+
+    fn name(&self) -> &'static str {
+        "GlobalChatServer"
+    }
+
+    fn command_count(&self) -> usize {
+        Request::COUNT
+    }
+
+    fn new_conn(&self) -> GlobalChatConn {
+        GlobalChatConn::default()
+    }
+
+    async fn handle(&self, conn: &mut GlobalChatConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
+        let uid = conn.session.uid;
+        match Request::decode(cmd.cmd, &cmd.body)? {
+            Request::Negotiation { uid } => {
+                if let Some(sign) = conn.session.negotiation(&self.pool, ctx, uid).await? {
+                    ctx.send(send::nego_cert(sign, "are you ok"));
+                }
+            }
+            Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
+                LoginStep::Accepted { previous } => {
+                    let id = conn.session.player.as_ref().unwrap().id;
+                    if let Some((_, is_self)) = previous {
+                        tracing::info!("<UID:{id}>GlobalChatServer: [login push out] pushed out");
+                        // pushout: online_list[id].logout, then @@recipient_list.delete(id).
+                        if is_self {
+                            self.logout(conn, ctx).await;
+                            return Ok(());
+                        }
+                        if let Some((_, tx)) = self.online.get(id) {
+                            self.online.delete_player(id);
+                            self.state.lock().unwrap().delete_recipient(id);
+                            let _ = tx.send(Control::PushOut);
+                        }
+                    }
+                    self.online.regist(ctx, id);
+                    ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
+                    self.do_login(conn, ctx);
+                }
+                LoginStep::Rejected => {
+                    ctx.send(send::login_fail());
+                    ctx.close();
+                }
+                LoginStep::Ignored => {}
+            },
+            Request::Logout => self.logout(conn, ctx).await,
+            Request::CsKeepAlive => {
+                ctx.send(send::sc_keep_alive());
+                tracing::info!("<UID:{uid}> GlobalChatServer : KeepAlive!");
+            }
+            Request::CsAddHelpList { key, help } => {
+                let (key, help) = (String::from_utf8_lossy(&key).into_owned(), String::from_utf8_lossy(&help).into_owned());
+                if self.add_help_list(&key, &help) {
+                    tracing::info!("GlobalChatController: [cs_add_help_list] add help success! key:{key} help:{help}");
+                } else {
+                    tracing::info!("GlobalChatController:: [cs_add_help_list] add help failed... key:{key} help:{help}");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn control(&self, conn: &mut GlobalChatConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
+        match msg {
+            Control::PushOut => {
+                // The new connection already removed this one from the lists.
+                self.online.delete(ctx, None);
+                conn.session.player = None;
+                ctx.close();
+            }
+            Control::KeepAlive => ctx.send(send::sc_keep_alive()),
+            Control::SendHelp { key, name, help } => ctx.send(send::sc_send_help(key, name, help)),
+        }
+        Ok(())
+    }
+
+    async fn logout(&self, conn: &mut GlobalChatConn, ctx: &mut ConnCtx<Control>) {
+        if let Some(p) = &conn.session.player {
+            let id = p.id;
+            self.online.delete(ctx, Some(id));
+            self.do_logout(conn);
+            tracing::info!("<UID:{id}>GlobalChatServer: [LogOut] {}", ctx.ip);
+            conn.session.player = None;
+        }
+        ctx.close();
+    }
+
+    async fn unbind(&self, conn: &mut GlobalChatConn, ctx: &mut ConnCtx<Control>) {
+        if conn.session.player.is_some() {
+            self.logout(conn, ctx).await;
+        } else {
+            self.online.delete(ctx, None);
+        }
+        tracing::info!("GlobalChatServer: Connection unbind >> {}", ctx.ip);
+    }
+}

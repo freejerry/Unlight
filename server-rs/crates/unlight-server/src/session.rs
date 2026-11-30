@@ -76,6 +76,14 @@ impl<C> OnlineList<C> {
         self.check.lock().unwrap().remove(&ctx.id);
     }
 
+    /// Forget the connection registered for `player_id` (another connection's
+    /// `delete_connection` called from a pushout).
+    pub fn delete_player(&self, player_id: i64) {
+        if let Some(r) = self.online.lock().unwrap().remove(&player_id) {
+            self.check.lock().unwrap().remove(&r.conn_id);
+        }
+    }
+
     /// Senders registered in the current minute (`check_connection`).
     pub fn due_this_minute(&self) -> Vec<mpsc::UnboundedSender<C>> {
         let minute = chrono::Utc::now().minute();

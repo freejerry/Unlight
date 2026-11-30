@@ -1,7 +1,12 @@
 //! Log in to a running Auth + Data pair (Rust or original Ruby) and print
 //! every Data reply, for comparing implementations.
 //!
-//! unlight-probe --auth 127.0.0.1:13001 --data 127.0.0.1:13003 --user NAME --pass PASS
+//! unlight-probe --auth 127.0.0.1:13001 --data 127.0.0.1:13003 --user NAME --pass PASS \
+//!     [--send cs_request_friend_list=1,0,10 ...]
+//!
+//! Each `--send` names a Data command and its field values separated by
+//! commas; it is sent after the login replies and its replies are printed
+//! under a `>> name` line.
 
 use std::time::Duration;
 
@@ -23,6 +28,31 @@ struct Args {
     /// Seconds to keep reading Data replies.
     #[arg(long, default_value_t = 2)]
     wait: u64,
+    /// `command=v1,v2,...` sent after login, in order.
+    #[arg(long)]
+    send: Vec<String>,
+}
+
+/// Encode a Data command from its name and comma-separated field values.
+fn encode_request(spec: &str) -> anyhow::Result<Vec<u8>> {
+    use unlight_protocol::wire::{FieldType, Side, Writer};
+    let (name, vals) = spec.split_once('=').unwrap_or((spec, ""));
+    let def = data::RECEIVE_TABLE
+        .iter()
+        .find(|d| d.name == name)
+        .ok_or_else(|| anyhow::anyhow!("unknown Data command {name}"))?;
+    let vals: Vec<&str> = if vals.is_empty() { Vec::new() } else { vals.split(',').collect() };
+    anyhow::ensure!(vals.len() == def.fields.len(), "{name} takes {} values", def.fields.len());
+    let mut w = Writer::new(def.id, Side::Receive, false);
+    for (f, v) in def.fields.iter().zip(vals) {
+        match f.ty {
+            FieldType::String => w.string(f.size, v.as_bytes()),
+            FieldType::Int => w.int(f.size, v.parse::<i64>()? as u32),
+            FieldType::Char => w.char(f.size, v.parse()?),
+            FieldType::Boolean => w.boolean(f.size, v == "true"),
+        }
+    }
+    Ok(w.finish())
 }
 
 fn show(v: &[u8]) -> String {
@@ -60,7 +90,18 @@ async fn main() -> anyhow::Result<()> {
     d.send(&data::Request::Negotiation { uid }.encode()).await?;
     d.crypt = Crypt::from_hex(&strong);
     let mut logged_in = false;
-    while let Some(f) = d.recv(Duration::from_secs(args.wait)).await? {
+    let mut pending = args.send.iter();
+    loop {
+        let Some(f) = d.recv(Duration::from_secs(args.wait)).await? else {
+            match pending.next() {
+                Some(spec) => {
+                    println!(">> {spec}");
+                    d.send(&encode_request(spec)?).await?;
+                    continue;
+                }
+                None => break,
+            }
+        };
         let r = data::Response::decode(f.cmd, &f.body)?;
         if let data::Response::NegoCert { crypted_sign, ok } = &r {
             if !logged_in {
