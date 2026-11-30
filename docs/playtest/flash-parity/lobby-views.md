@@ -252,8 +252,8 @@
 ### 新挑戰與可選角色卡
 
 - 「新挑戰」接續直接獎勵進入同一通知佇列，採用 `info_login.swf` 的標誌及既有大廳外框。新手及一般版本各用原始標誌。#2 的條件為 Lv3，按 OK 由客戶端確認，沒有領獎封包。參考 Ruffle 實跑可見完整面板，三處 OK 點擊及 Tab 未能關閉面板。新版按 ActionScript 定義提供本機確認。[原始處理](../../../app/client/src/view/scene/lobby/NoticePanel.as) · [原版畫面及封包](/workspace/shared/unlight-web-port/flash-parity/quest-record-choice-original/README.md)
-- Level 3 的 `26:2` 有 21 個按原始索引排列的角色卡。閉合選單在舞台 `(300,493)`、`160×18`。選擇時使用 `ulse22`，預覽翻牌使用 `ulse23`。未選擇時 OK 停用，瀏覽選項及預覽不寫入庫存。實際領取須先從當前已驗證 Lobby 收到 `SC54` 待領及配套 `SC71`，再送一次 `CS51(成就,索引)`。[畫面、佇列及音效](../../../source-login/lobby-achievement.js) · [Lobby 封包](../../../app/server/src/protocol/command/lobbycommand.rb)
-- 固定 Flash 選第一項後，實際送出 `CS52` 及 `CS37`。目前 Ruby 將前者路由為襲擊通知處理，原版畫面出現領取提示，但 SQLite 只清了待領，沒有新增卡。修正後 Ruby 在同一交易發卡並移除所選通知，提交後才發 `SC72`。新版收到與 `SC31` 卡片入庫事件相符的確認再顯示情報；無效索引保留待領，重複領取不再發卡。[原版指令差異](/workspace/shared/unlight-web-port/flash-parity/quest-lobby-record-original/q3/selectable-source-mismatch.json) · [Ruby 交易](../../../app/server/src/model/avatar.rb)
+- Level 3 的 `26:2` 有 21 個按原始索引排列的角色卡。閉合選單在舞台 `(300,493)`、`160×18`。選擇時使用 `ulse22`，預覽翻牌使用 `ulse23`。未選擇時 OK 停用，瀏覽選項及預覽不寫入庫存。新版收到 `SC54` 待領通知，取原成就資料的選項，重新確認單筆待領後送一次 `CS51(成就,索引)`。 [畫面、佇列及音效](../../../source-login/lobby-achievement.js) · [Lobby 封包](../../../app/server/src/protocol/command/lobbycommand.rb)
+- 固定 Flash 與歷史驗收用的 Ruby 有命令編號差異。這組實跑的 Flash 送出 `CS52` 及 `CS37`，顯示領取提示，SQLite 只清除待領。新版接回 `015d92e` 的 `CS51`，先確認同連線收到相符的 `SC31` 實體入庫事件，再等 Pong 後顯示情報。原版領取會一次清除所有選獎通知，現有介面支援成就 #2 單筆領取，多筆待領時保留服務端通知。 [原版指令差異](/workspace/shared/unlight-web-port/flash-parity/quest-lobby-record-original/q3/selectable-source-mismatch.json) · [原版 Ruby 領取封包](/workspace/shared/unlight-web-port/flash-parity/stock-ruby-restore/lobby/claim/lobby-selectable-wire.json)
 
 ## 公告、事件資訊與聊天
 

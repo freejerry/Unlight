@@ -190,7 +190,7 @@ Chromium 使用隔離 Ruby 的真實 Data 回覆，取得任務 ID `0`、狀態 
 
 ### 確認搜尋結果
 
-按「確認搜尋結果」才建立原版 Quest 連線。服務尚未重送該筆已發現的任務時，原生頁面沿用原版命令 `17`，送出持有紀錄 ID，並檢查對應的任務狀態回覆。Ruby 以原版的嚴格時間條件判斷到期，寫入時同時核對持有人、待定狀態、截止時間和任務 ID。伺服器確認後，頁面更新該筆紀錄並讀取既有的繁中關卡及地形說明。[原版指令](../../app/client/src/net/command/QuestCommand.as#L316) · [狀態回覆](../../app/server/src/protocol/command/questcommand.rb#L466) · [Ruby 到期檢查](../../app/server/src/model/avatar_quest_inventory.rb#L119)
+按「確認搜尋結果」才建立 Quest 連線。先讀取 Quest 登入重送的庫存資料。該筆任務仍在搜尋中且沒有已發現的任務 ID 時，頁面才用原版命令 `17` 送出持有紀錄 ID。伺服器確認後，頁面更新該筆紀錄並讀取既有的繁中關卡及地形說明。下方歷史截圖使用含 `d3772f5` 的 Ruby。 [原版指令](../../app/client/src/net/command/QuestCommand.as#L316) · [狀態回覆](../../app/server/src/protocol/command/questcommand.rb#L466) · [原版 Ruby 到期檢查](../../app/server/src/model/avatar_quest_inventory.rb#L119)
 
 Chromium 以 320 CSS 像素、DPR 2 連到隔離 Ruby，先用受控瀏覽器時鐘讓按鈕在實際截止前約 4.2 秒出現。當時 Ruby 保留狀態 `4`，頁面顯示尚未確認。同一筆任務跨過真實截止後重試，原版回覆及 SQLite 都顯示狀態 `0`。畫面可讀到「落日大蝙蝠」與完整繁中說明，行動力、通關及獎勵資料維持一致。驗收也延遲真實回覆，確認重試可透過原版 Quest 登入補送取回結果，登出則會清除畫面並忽略延遲回覆。[尚未確認](native/34-native-quest-confirm-unconfirmed.png) · [確認後的繁中關卡資料](native/35-native-quest-confirm-discovered.png)
 

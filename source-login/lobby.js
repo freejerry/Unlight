@@ -200,9 +200,8 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     onFlip: () => playQuestBattleEffect('flip', signal),
     onChoice: () => playQuestBattleEffect('lobby-choice', signal),
     onAcknowledge: receipt => session.acknowledgeLobbyAchievement(receipt),
-    getSelectableOptions: receipt => session.getLobbyAchievementOptions(receipt),
     getSelectableState: receipt => session.getLobbyAchievementRewardState(receipt),
-    onClaimSelectable: (receipt, index, options) => session.claimLobbyAchievementReward(receipt, index, options),
+    onClaimSelectable: (receipt, choice, options) => session.claimLobbyAchievementReward(receipt, choice, options),
     onSelectableClaimed: details => onSelectableClaimed?.(details, signal),
     onIdle: presentNotices,
   });

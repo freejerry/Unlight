@@ -17,6 +17,8 @@
 
 先記下正式遊戲入口、要交付的操作和預期結果，依這一輪指定的範圍施工。從對應的 ActionScript、原始素材與 Ruby 規則列出這次會影響的版面元素、狀態及轉場，沿用固定的繁中 780 × 680 基準。既有證據能回答這次的問題就直接引用，行為或基準版本有疑義才補擷取或實跑。原始設計、相容執行結果及使用者指定的偏差分開記錄。 [對照版本](../flash-parity.md#對照版本與證據)
 
+客戶端移植以 `015d92e` 的原版 Ruby 程式、遊戲規則與封包為準。先依原有協定完成新版客戶端。遇到原版缺陷或協定限制就記入驗收矩陣，後端修正需另取得使用者同意。測試環境所需的相容調整只套用於隔離執行副本，並記明所用版本和補丁。
+
 ### 2. 移植並驗收
 
 沿用原始素材和既有元件，接進 `/source-login/` 的正式流程。來源盤點、素材、畫面和協定可獨立施工時，分派子代理並先約定共用介面與檔案。主代理從正式入口試玩更動路徑。建置、相容補丁或試玩入口有變動時，先在實際提供給玩家的入口核對新版資源或 SWF 的版本。
@@ -34,7 +36,7 @@
 
 在驗收矩陣更新受影響的項目，記下實際核對或跑過的範圍、已知差異與重跑入口。附能看出差異的對照圖，封包或存檔結果只保留支撐驗收判定的部分。 [驗收矩陣](../flash-parity.md) · [高低骰雙帳號實跑及重跑方式](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md)
 
-提交前核對暫存差異。交付時列出提交雜湊及所在分支。推送完成後以 `git ls-remote` 核對遠端指向，再附 GitHub 提交連結。提供試玩或介面操作指引時，以已核實的網址、可達入口及目前介面文字為準。 [歷史提交與回歸檢驗](sop-audit.md)
+提交前核對暫存差異。客戶端移植用 `git diff --exit-code 015d92e -- app/server` 核對 Ruby 原版程式。交付時列出提交雜湊及所在分支。推送完成後以 `git ls-remote` 核對遠端指向，再附 GitHub 提交連結。提供試玩或介面操作指引時，以已核實的網址、可達入口及目前介面文字為準。 [歷史提交與回歸檢驗](sop-audit.md)
 
 ## 直接重播指定戰鬥狀態
 
@@ -135,7 +137,7 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4390 \
 
 ### 重跑定時任務搜尋
 
-1. 使用原版與新版各自隔離的測試角色，空庫存進魔女山谷，先選 `0分` 並確認取得。選 `3分` 再按 OK。以原版效率 100% 為條件，記錄 Ruby 的 `find_at`、持有 ID、當前 AP 和清單容量。等候列應為資料庫狀態 4，對外任務 ID 為 0。
+1. 用 `--revision 015d92e` 啟動隔離 Ruby，為原版與新版各準備測試角色。空庫存進魔女山谷，先選 `0分` 並確認取得。選 `3分` 再按 OK。以原版效率 100% 為條件，記錄 Ruby 的 `find_at`、持有 ID、當前 AP 和清單容量。等候列應為資料庫狀態 4，對外任務 ID 為 0。
 2. 保留遊戲舞台及相同 Quest 連線，等待實際 180 秒。觀察到期檢查 `CS17` 的送出時間，以及 Ruby 回覆的同一持有 ID、NEW 狀態和真正任務 ID。畫面只更新這一列，AP 維持 3/5、庫存維持 2/4。Back 返回大廳後，其他四條連線仍應存活。
 3. 以尚未到期的新搜尋再跑一次。倒數中先 Back 回大廳，再進任務。確認同一筆等待列，然後重新登入並再進入。記錄重登入後到期查詢的時間，須在原始 `find_at` 之後，並且只送一次 `CS17`。測試自然到期時保留原本 Ruby 時鐘。需要測遺失回覆時，可在測試瀏覽器暫緩原始回覆，查核 SQLite 並驗證再登入的對帳結果。[原始倒數發送](../../../app/client/src/view/scene/quest/QuestItem.as#L350) · [Ruby 到期判斷](../../../app/server/src/model/avatar_quest_inventory.rb#L110) · [完整原版操作及封包](/workspace/shared/unlight-web-port/flash-parity/quest-search/README.md)
 
@@ -612,16 +614,16 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4390 \
 
 ### 重跑可選角色卡
 
-用目前提交的 Ruby `--revision HEAD` 建立獨立服務，指定新的 `--playtest-user`，再啟動相同 offset 的新版 gateway。使用活動中的獨立 Ruby 快取。準備帳號時只在含 `.legacy-server-staging` 的執行副本操作，使用 `Avatar.regist` 建立原始人偶及牌組，完成教學旗標 14。執行 `avatar.init`、`avatar.get_avatar_info_set` 及 `avatar.set_exp(30)` 後，以 `avatar.achievement_check([2])` 產生 Lv3 待領 `26:2`。確認 Binder 中沒有成就 #2 的候選角色卡，且獨立帳號現有旗標為 0。第一次登入的「新挑戰」另用完成教學、尚未完成任何成就的 Lv1 帳號觀察。保留首張 #1 抽獎券通知以核對順序。[隔離伺服器](../../../tools/legacy-server/README.md) · [通知規格](lobby-views.md#新挑戰與可選角色卡)
+用 Ruby `--revision 015d92e` 建立獨立服務，指定新的 `--playtest-user`，再啟動相同 offset 的新版 gateway。使用活動中的獨立 Ruby 快取。準備帳號時只在含 `.legacy-server-staging` 的執行副本操作，使用 `Avatar.regist` 建立原始人偶及牌組，完成教學旗標 14。執行 `avatar.init`、`avatar.get_avatar_info_set` 及 `avatar.set_exp(30)` 後，以 `avatar.achievement_check([2])` 產生 Lv3 待領 `26:2`。確認 Binder 中沒有成就 #2 的候選角色卡，且獨立帳號現有旗標為 0。第一次登入的「新挑戰」另用完成教學、尚未完成任何成就的 Lv1 帳號觀察。保留首張 #1 抽獎券通知以核對順序。 [隔離伺服器](../../../tools/legacy-server/README.md) · [通知規格](lobby-views.md#新挑戰與可選角色卡)
 
 ```bash
 python3 -Bu tools/legacy-web/check_source_lobby.py --port 4390 \
   --database /path/to/isolated/game_dev2.db \
   --quest-start-user record-choice --quest-start-password-file /path/to/disposable-password \
-  --lobby-selectable --screens /tmp/unlight-record-choice
+  --lobby-selectable claim --screens /tmp/unlight-record-choice
 ```
 
-測例核對 21 個原始索引、空選擇、鍵盤與滑鼠、選擇和翻牌音效、領取前重新登入、領取時連點及底層場景互斥。暫緩實際 `SC72` 直到 `SC31` 抵達，確認畫面仍在等候。放行後核對情報、回到大廳、SQLite 唯一 Binder 卡片及再次登入無重複。原版對照用獨立的 `ee38622` Ruby 和固定繁中 Ruffle，留存原命令與實際 SQLite 結果。[自動驗收](../../../tools/legacy-web/check_source_lobby.py) · [原版試跑](/workspace/shared/unlight-web-port/flash-parity/quest-record-choice-original/README.md)
+測例核對 21 個原始索引、空選擇、鍵盤與滑鼠、選擇和翻牌音效、領取前重新登入、領取時連點及底層場景互斥。依序暫緩真 `SC31` 及其後同連線的 Pong，兩段都保持等候。放行後核對情報、回到大廳、SQLite 唯一 Binder 卡片及再次登入無重複。用另一個帳號放入 `26:2|26:691`，改跑 `--lobby-selectable multiple`，確認離開提示及重登入後兩筆待領仍在，且沒有領取封包。 [自動驗收](../../../tools/legacy-web/check_source_lobby.py) · [單筆領取封包](/workspace/shared/unlight-web-port/flash-parity/stock-ruby-restore/lobby/claim/lobby-selectable-wire.json) · [多筆待領封包](/workspace/shared/unlight-web-port/flash-parity/stock-ruby-restore/lobby/multiple/lobby-selectable-multiple-wire.json)
 
 ### 重跑右側紀錄清單
 

@@ -182,20 +182,20 @@ async function makeFace(doc, artSource, receipt, signal) {
   return { caption, face, name };
 }
 
-async function makePresentation(doc, source, receipt, signal, options) {
+async function makePresentation(doc, source, receipt, signal) {
   if (receipt.kind === 'achievement') return makeFace(doc, source, receipt, signal);
   const caption = source.achievements?.[receipt.achievementId];
   if (!caption) return null;
   if (isSelectableAchievement(receipt)) {
     const selectable = source.selectable;
     const authored = selectable?.choices?.[receipt.achievementId];
-    if (!Array.isArray(authored) || !Array.isArray(options) || !options.length || typeof selectable.messageTemplate !== 'string') return null;
-    const choices = options.map(option => {
-      const definition = source.card.characters?.[option.itemId];
-      if (option.type !== 1 || option.amount !== 1 || option.slotType !== 0 || authored[option.index] !== option.itemId || !definition) return null;
-      return { ...option, name: `${definition.name} Lv.${definition.level}` };
+    if (!Array.isArray(authored) || !authored.length || authored.length > 255 || typeof selectable.messageTemplate !== 'string') return null;
+    const choices = authored.map((itemId, index) => {
+      const definition = source.card.characters?.[itemId];
+      if (!Number.isSafeInteger(itemId) || itemId <= 0 || !definition) return null;
+      return { itemId, index, type: 1, amount: 1, slotType: 0, name: `${definition.name} Lv.${definition.level}` };
     });
-    if (choices.some(choice => !choice) || new Set(choices.map(({ index }) => index)).size !== choices.length) return null;
+    if (choices.some(choice => !choice)) return null;
     return { caption, choices };
   }
   const challenge = source.newChallenge;
@@ -327,7 +327,7 @@ function rewardChoice(parent, options, layout, signal, onSelect) {
 
 /** Present same-session server achievement receipts. OK only acknowledges the visible receipt. */
 export function mountLobbyAchievementNotices(view, {
-  signal, getSelectableOptions, getSelectableState, onFlip, onChoice, onAcknowledge, onClaimSelectable, onSelectableClaimed,
+  signal, getSelectableState, onFlip, onChoice, onAcknowledge, onClaimSelectable, onSelectableClaimed,
   onIdle, returnFocus,
 } = {}) {
   const controller = new AbortController();
@@ -533,9 +533,9 @@ export function mountLobbyAchievementNotices(view, {
       uncertain: '無法確認獎勵是否已領取。請重新登入後查看。',
     }[outcome];
     status.hidden = false;
-    ok.disabled = entry.blocked;
+    ok.disabled = false;
     entry.choiceControl.lock(entry.blocked);
-    if (!entry.blocked) ok.focus({ preventScroll: true });
+    ok.focus({ preventScroll: true });
   }
 
   async function closeNotice() {
@@ -558,13 +558,11 @@ export function mountLobbyAchievementNotices(view, {
     const startedAt = performance.now();
     let result;
     try {
-      result = await onClaimSelectable(receipt, selection.index, { signal: alive });
+      result = await onClaimSelectable(receipt, selection, { signal: alive });
     } catch (error) {
       if (alive.aborted) return;
-      const retry = error?.kind === 'busy' || error?.kind === 'cancelled' ||
-        (error?.kind === 'lobby-reward-rejected' && error.code === 1);
-      const unavailable = error?.kind === 'lobby-reward-unavailable' ||
-        (error?.kind === 'lobby-reward-rejected' && error.code === 2);
+      const retry = error?.kind === 'busy' || error?.kind === 'cancelled';
+      const unavailable = error?.kind === 'lobby-reward-unavailable';
       showClaimFailure(entry, retry ? 'retry' : unavailable ? 'unavailable' : 'uncertain');
       return;
     }
@@ -598,8 +596,8 @@ export function mountLobbyAchievementNotices(view, {
       while (!visual.aborted && queue.length) {
         sortNoticeList(queue);
         const receipt = queue[0];
-        const options = isSelectableAchievement(receipt) && typeof onClaimSelectable === 'function' ? getSelectableOptions?.(receipt) : null;
-        const card = source ? await makePresentation(doc, source, receipt, visual, options).catch(() => null) : null;
+        const presentable = source && (!isSelectableAchievement(receipt) || typeof onClaimSelectable === 'function');
+        const card = presentable ? await makePresentation(doc, source, receipt, visual).catch(() => null) : null;
         if (visual.aborted) return;
         if (!card) {
           removeReceipt(receipt);
@@ -654,7 +652,7 @@ export function mountLobbyAchievementNotices(view, {
 
   function activateOK() {
     if (!current || visual.aborted || modal.ok.disabled) return;
-    if (isSelectableAchievement(current.receipt)) {
+    if (isSelectableAchievement(current.receipt) && !current.blocked) {
       void claimSelectable(current);
       return;
     }
@@ -665,7 +663,7 @@ export function mountLobbyAchievementNotices(view, {
     modal.dialog.dataset.state = 'loading';
     modal.reward.replaceChildren();
     removeReceipt(receipt);
-    onAcknowledge?.(receipt);
+    if (!isSelectableAchievement(receipt)) onAcknowledge?.(receipt);
     void advance();
   }
 

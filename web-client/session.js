@@ -160,11 +160,8 @@ const LOBBY_RECOVERY_INTERVAL_REPLY = 45;
 const LOBBY_PART_VANISH_REPLY = 50;
 const LOBBY_NOTICE_REPLY = 54;
 const LOBBY_LIBRARY_FAVORITE_REPLY = 63;
-const LOBBY_SELECTABLE_OPTIONS_REPLY = 71;
-const LOBBY_SELECTABLE_RESULT_REPLY = 72;
-const LOBBY_SELECTABLE_NOTICE_TYPE = '26';
+const LOBBY_SELECTABLE_NOTICE_TYPE = 26;
 const LOBBY_NOTICE_MAX_BYTES = 1024 * 1024 - 6;
-const LOBBY_SELECTABLE_OPTIONS_MAX_BYTES = 4096;
 const LOBBY_AP_ITEM_IDS = new Set([1, 2, 3]); // Original basis potions, effects 0–2.
 const LOBBY_NORMAL_SHOP = 0;
 const LOBBY_SHOP_PART = 1;
@@ -719,46 +716,17 @@ function observeAchievementReply(reply, commands, publish) {
 
 function readSelectableLobbyNotices(reply) {
   const body = reply.string(LOBBY_NOTICE_MAX_BYTES, true);
-  const unique = new Set();
+  const pending = [];
+  const prefix = `${LOBBY_SELECTABLE_NOTICE_TYPE}:`;
   for (const row of body.split('|')) {
-    if (!row.startsWith(`${LOBBY_SELECTABLE_NOTICE_TYPE}:`)) continue;
-    const idText = row.slice(LOBBY_SELECTABLE_NOTICE_TYPE.length + 1);
+    if (Number.parseInt(row, 10) !== LOBBY_SELECTABLE_NOTICE_TYPE) continue;
+    const idText = row.slice(prefix.length);
     const achievementId = Number(idText);
-    if (!/^[1-9]\d{0,9}$/.test(idText) || achievementId > 0x7fffffff || unique.has(achievementId)) {
-      throw new SessionError('protocol');
-    }
-    unique.add(achievementId);
+    // Count every row the stock server can consume, even duplicates or an invalid ID.
+    pending.push(row.startsWith(prefix) && /^[1-9]\d{0,9}$/.test(idText) && achievementId <= 0x7fffffff
+      ? achievementId : null);
   }
-  return [...unique];
-}
-
-function readSelectableLobbyOptions(reply) {
-  const achievementId = reply.int();
-  const packed = reply.string(LOBBY_SELECTABLE_OPTIONS_MAX_BYTES);
-  if (achievementId <= 0) throw new SessionError('protocol');
-  let previous = -1;
-  const choices = packed.split(',').map((row) => {
-    if (!/^\d{1,10}(\/\d{1,10}){4}$/.test(row)) throw new SessionError('protocol');
-    const [index, type, itemId, amount, slotType] = row.split('/').map(Number);
-    if (index <= previous || index >= 255 || type !== 1 || itemId < 1 || itemId > 0x7fffffff || amount !== 1 || slotType !== 0) {
-      throw new SessionError('protocol');
-    }
-    previous = index;
-    return Object.freeze({ index, type, itemId, amount, slotType });
-  });
-  return { kind: 'selectable-options', achievementId, choices: Object.freeze(choices) };
-}
-
-function readSelectableLobbyResult(reply, achievementId, selectionIndex) {
-  const id = reply.int();
-  const index = reply.int();
-  const code = reply.byte();
-  const inventoryId = reply.int();
-  const cardId = reply.int();
-  reply.done();
-  if (id !== achievementId || index !== selectionIndex || (code === 0 && (inventoryId < 1 || cardId < 1))
-    || (code !== 0 && ((code !== 1 && code !== 2) || inventoryId !== 0 || cardId !== 0))) throw new SessionError('protocol');
-  return { code, inventoryId, cardId };
+  return pending;
 }
 
 function readLobbyShopOffer(reply, articleKind, articleId) {
@@ -1019,9 +987,6 @@ function observeLobbyAvatar(reply, publish) {
       case LOBBY_NOTICE_REPLY:
         event = { kind: 'selectable-notices', achievementIds: readSelectableLobbyNotices(reply) };
         break;
-      case LOBBY_SELECTABLE_OPTIONS_REPLY:
-        event = readSelectableLobbyOptions(reply);
-        break;
       case LOBBY_FREE_DUEL_COUNT_REPLY: {
         const freeDuelCount = reply.byte();
         if (freeDuelCount >= 0 && freeDuelCount <= 3) patch = { freeDuelCount };
@@ -1197,11 +1162,11 @@ function avatarRegistrationFields({ name, partIds, cardId }, { partGroups, cardI
 
 const unresolvedLobbyPongs = new WeakSet();
 
-async function finishLobbyObservation(socket, signal) {
+async function finishLobbyObservation(socket, signal, onReply) {
   let sent = false;
   try {
     const pong = await socket.ask(3, [], [LOBBY_PONG], {
-      signal, allowOther: true, onSend() { sent = true; },
+      signal, allowOther: true, onSend() { sent = true; }, onReply,
     });
     pong.done();
   } catch (error) {
@@ -2104,16 +2069,19 @@ function questDiscoveryDue(row, profileReceivedAt) {
   return receivedAt + (row.findSeconds < 0 ? 0 : (row.findSeconds + 1) * 1000);
 }
 
-async function readQuestDiscovery(socket, confirm, signal, inventoryId) {
+async function readQuestDiscovery(socket, confirm, signal, pending) {
   // Recover a committed discovery when its original reply did not reach this session.
   const rows = await readQuestInventoryPushes(socket, confirm, signal);
-  const existing = rows.find((row) => row.inventoryId === inventoryId && row.questId > 0);
-  if (existing) return existing;
+  const existing = rows.find((row) => row.inventoryId === pending.inventoryId);
+  if (existing) return existing.questId > 0 ? existing : null;
 
-  return sendQuestDiscovery(socket, signal, inventoryId);
+  return sendQuestDiscovery(socket, signal, pending);
 }
 
-async function sendQuestDiscovery(socket, signal, inventoryId, markDispatched) {
+async function sendQuestDiscovery(socket, signal, pending, markDispatched) {
+  // Stock Ruby can reset any overdue owned quest to NEW. Only a pending search may use CS17.
+  if (pending.status !== QUEST_PENDING || pending.questId !== 0) return null;
+  const { inventoryId } = pending;
   let discovered = null;
   const unsubscribe = socket.observe([QUEST_DISCOVERY_REPLY], (reply) => {
     try {
@@ -5026,7 +4994,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const checkedLobbyShows = new WeakSet();
   const checkedItemEntries = new WeakSet();
   const selectableLobbyAchievements = new Map();
-  let selectableLobbyNoticeIds = new Set();
+  let selectableLobbyNoticeIds = [];
   let selectableLobbyClaim;
   let uncertainSelectableCardId;
   let lobbyAchievementFenceUncertain = false;
@@ -6235,20 +6203,18 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return;
     }
     if (event.kind === 'selectable-notices') {
-      selectableLobbyNoticeIds = new Set(event.achievementIds);
+      selectableLobbyNoticeIds = event.achievementIds;
       for (const { offer, state } of selectableLobbyAchievements.values()) {
-        if (state === 'available' && !selectableLobbyNoticeIds.has(offer.achievementId)) {
+        if (state === 'available' && !selectableLobbyNoticeIds.includes(offer.achievementId)) {
           invalidateLobbyReward(offer);
         }
       }
-      return;
-    }
-    if (event.kind === 'selectable-options') {
-      const { achievementId, choices } = event;
-      if (!selectableLobbyNoticeIds.has(achievementId) || selectableLobbyAchievements.has(achievementId)) return;
-      const offer = Object.freeze({ kind: 'selectable-achievement', achievementId, choices });
-      selectableLobbyAchievements.set(achievementId, { offer, state: 'available' });
-      publishLobbyEvent(offer);
+      for (const achievementId of selectableLobbyNoticeIds) {
+        if (achievementId === null || selectableLobbyAchievements.has(achievementId)) continue;
+        const offer = Object.freeze({ kind: 'selectable-achievement', achievementId });
+        selectableLobbyAchievements.set(achievementId, { offer, state: 'available' });
+        publishLobbyEvent(offer);
+      }
       return;
     }
     if (event.kind === 'item') {
@@ -6271,9 +6237,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const { inventoryId, cardId } = event;
       const { deckCollection } = initialData;
       if (hasCharacterInventory(inventoryId)) return;
-      if (selectableLobbyClaim?.dispatched && selectableLobbyClaim.choice.itemId === cardId) {
-        if (selectableLobbyClaim.grant) selectableLobbyClaim.duplicate = true;
-        else selectableLobbyClaim.grant = Object.freeze({ inventoryId, cardId });
+      if (selectableLobbyClaim?.dispatched && selectableLobbyClaim.grants && selectableLobbyClaim.cardId === cardId) {
+        selectableLobbyClaim.grants.set(inventoryId, Object.freeze({ inventoryId, cardId }));
         return;
       }
       if (uncertainSelectableCardId === cardId) return;
@@ -6291,6 +6256,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (receipt?.kind !== 'selectable-achievement') return null;
     const entry = selectableLobbyAchievements.get(receipt.achievementId);
     return entry?.offer === receipt ? entry : null;
+  }
+
+  function isSolePendingLobbyReward(achievementId) {
+    // Stock CS51 clears every selectable notice, including choices omitted from the request.
+    return selectableLobbyNoticeIds.length === 1 && selectableLobbyNoticeIds[0] === achievementId;
   }
 
   function invalidateLobbyReward(receipt) {
@@ -6615,56 +6585,64 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
-  async function claimLobbyReward(receipt, selectionIndex, signal) {
+  async function claimLobbyReward(receipt, { index: selectionIndex, itemId: cardId } = {}, signal) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (!initialData?.avatar || !initialData.deckCollection || !lobby.verified) throw new SessionError('lobby-reward-unavailable');
     if (selectableLobbyClaim || profileRequest || questRequest || questReturn || questScene || adventure) throw new SessionError('busy');
     if (uncertainSelectableCardId !== undefined) throw new SessionError('lobby-reward-uncertain');
     const entry = lobbyRewardEntry(receipt);
-    const choice = entry?.offer.choices.find(({ index }) => index === selectionIndex);
-    if (entry?.state !== 'available' || !choice) throw new SessionError('lobby-reward-unavailable');
+    if (entry?.state !== 'available' || !isSolePendingLobbyReward(receipt.achievementId)
+        || !Number.isInteger(selectionIndex) || selectionIndex < 0 || selectionIndex >= 255
+        || !Number.isInteger(cardId) || cardId <= 0 || cardId > 0x7fffffff) {
+      throw new SessionError('lobby-reward-unavailable');
+    }
     auth.assertOpen();
     const { achievementId } = receipt;
-    const claim = { choice, dispatched: false };
+    const claim = { cardId, grants: new Map(), dispatched: false };
     selectableLobbyClaim = claim;
     entry.state = 'claiming';
     try {
       // A view may leave after sending. Keep observing the session's authoritative reply.
       return await withRegistrationChannel(lobby, undefined, async (socket, requestSignal) => {
         if (signal?.aborted) throw new SessionError('cancelled');
-        if (!selectableLobbyNoticeIds.has(achievementId)) throw new SessionError('lobby-reward-unavailable');
-        let grantAtResult;
-        const reply = await socket.ask(LOBBY_SELECTABLE_REWARD_REQUEST, [`${achievementId},${selectionIndex}`],
-          [LOBBY_SELECTABLE_RESULT_REPLY], {
-            signal: requestSignal,
-            allowOther: true,
-            onSend() { claim.dispatched = true; },
-            onReply() { grantAtResult = claim.grant; },
-          });
-        const result = readSelectableLobbyResult(reply, achievementId, selectionIndex);
-        if (result.code !== 0) {
-          if (claim.grant) throw new SessionError('protocol');
-          claim.dispatched = false;
-          if (result.code === 2) invalidateLobbyReward(receipt);
-          throw new SessionError('lobby-reward-rejected', result.code);
+        if (lobbyAchievementFenceUncertain || unresolvedLobbyPongs.has(socket)) {
+          throw new SessionError('lobby-reward-uncertain');
         }
-        if (!grantAtResult || claim.duplicate || result.inventoryId !== grantAtResult.inventoryId
-          || result.cardId !== choice.itemId || !initialData) throw new SessionError('protocol');
+        if (!isSolePendingLobbyReward(achievementId)) throw new SessionError('lobby-reward-unavailable');
+        const previousNotices = selectableLobbyNoticeIds;
+        // This is the stock command that also sends the current notice snapshot.
+        socket.send(LOBBY_ACHIEVEMENT_CHECK, [signedByte(1)]);
+        await finishLobbyObservation(socket, requestSignal);
+        requestSignal.throwIfAborted();
+        if (signal?.aborted) throw new SessionError('cancelled');
+        if (selectableLobbyNoticeIds === previousNotices) selectableLobbyNoticeIds = [];
+        if (!isSolePendingLobbyReward(achievementId)) throw new SessionError('lobby-reward-unavailable');
+
+        socket.send(LOBBY_SELECTABLE_REWARD_REQUEST, [`${achievementId},${selectionIndex}`]);
+        claim.dispatched = true;
+        let grants;
+        // The original command grants SC31 on this connection, with no dedicated result.
+        await finishLobbyObservation(socket, requestSignal, () => {
+          grants = [...claim.grants.values()];
+          claim.grants = null;
+        });
+        requestSignal.throwIfAborted();
+        if (grants.length !== 1 || !initialData) throw new SessionError('protocol');
         claim.dispatched = false;
         entry.state = 'claimed';
         pendingLobbyAchievements.delete(receipt);
-        selectableLobbyNoticeIds.delete(achievementId);
-        recordLobbyEvent({ kind: 'card', ...grantAtResult });
-        return Object.freeze({ achievementId, selectionIndex, grants: Object.freeze([grantAtResult]) });
+        selectableLobbyNoticeIds = selectableLobbyNoticeIds.filter(id => id !== achievementId);
+        recordLobbyEvent({ kind: 'card', ...grants[0] });
+        return Object.freeze({ achievementId, selectionIndex, grants: Object.freeze(grants) });
       });
     } catch (error) {
       if (claim.dispatched) {
         entry.state = 'uncertain';
-        uncertainSelectableCardId = choice.itemId;
+        uncertainSelectableCardId = cardId;
         throw new SessionError('lobby-reward-uncertain');
       }
       if (entry.state === 'claiming') {
-        if (selectableLobbyNoticeIds.has(achievementId)) entry.state = 'available';
+        if (selectableLobbyNoticeIds.includes(achievementId)) entry.state = 'available';
         else invalidateLobbyReward(receipt);
       }
       throw error;
@@ -6898,7 +6876,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       for (const subscription of lobbyAchievementSubscriptions) subscription.unsubscribe();
       pendingLobbyAchievements.clear();
       selectableLobbyAchievements.clear();
-      selectableLobbyNoticeIds.clear();
+      selectableLobbyNoticeIds = [];
       boundQuestDecks.clear();
       attemptedDiscoveries.clear();
       questConfirmations.clear();
@@ -8133,7 +8111,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         return;
       }
       void runQuestSceneOperation(scene, 'discovery', undefined, async (socket, signal) => {
-        const update = await sendQuestDiscovery(socket, signal, row.inventoryId, () => {
+        // This operation may have waited for a heartbeat after the timer fired.
+        if (!questData.rows.includes(row) || activeSceneAdventure(scene)) return;
+        const update = await sendQuestDiscovery(socket, signal, row, () => {
           attemptedDiscoveries.add(row.inventoryId);
         });
         signal.throwIfAborted();
@@ -8508,14 +8488,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return (receipt?.kind === 'achievement' || receipt?.kind === 'new-achievement')
         && pendingLobbyAchievements.delete(receipt);
     },
-    getLobbyAchievementOptions(receipt) {
-      return lobbyRewardEntry(receipt)?.offer.choices ?? null;
-    },
     getLobbyAchievementRewardState(receipt) {
-      return lobbyRewardEntry(receipt)?.state ?? 'unavailable';
+      const state = lobbyRewardEntry(receipt)?.state;
+      return state === 'available' && !isSolePendingLobbyReward(receipt.achievementId) ? 'unavailable' : state ?? 'unavailable';
     },
-    claimLobbyAchievementReward(receipt, selectionIndex, { signal } = {}) {
-      return claimLobbyReward(receipt, selectionIndex, signal);
+    claimLobbyAchievementReward(receipt, choice, { signal } = {}) {
+      return claimLobbyReward(receipt, choice, signal);
     },
     subscribeAvatar(listener, { signal } = {}) {
       if (!initialData || signal?.aborted || typeof listener !== 'function') return () => {};
@@ -8876,7 +8854,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (row.status !== QUEST_PENDING) return row.questId > 0 ? { ...row } : null;
 
       return readFromQuest(
-        (socket, confirm, questSignal) => readQuestDiscovery(socket, confirm, questSignal, inventoryId),
+        (socket, confirm, questSignal) => readQuestDiscovery(socket, confirm, questSignal, row),
         signal,
         (confirmed) => {
           if (!confirmed) return null;

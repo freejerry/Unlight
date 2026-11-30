@@ -4950,21 +4950,19 @@ def check_lobby_record(page, origin, database, name, password, directory):
         (directory / "lobby-record-wire.json").write_text(json.dumps(evidence, indent=2) + "\n")
 
 
-def open_selectable_lobby(page, origin, player_id, name, password):
+def open_selectable_lobby(page, origin, player_id, name, password, *, state="ready"):
     stage, live, errors = open_quest_fixture(page, origin, player_id, name, password, lobby_achievements=True,
                                             defer_lobby_notices=True)
     trace = wait_lobby_achievement_check(page, 1)
     notices = [p[2] for p in trace["replies"] if p[0] == 54]
     assert any({"type": 26, "achievementId": 2} in notice for notice in notices), trace["replies"]
     source = (51, 61, 71, 81, 91, 121, 131, 141, 151, 161, 171, 181, 191, 211, 221, 231, 251, 261, 271, 281, 291)
-    choices = [[index, 1, card, 1, 0] for index, card in enumerate(source)]
-    assert [p[2:] for p in trace["replies"] if p[0] == 71] == [[2, choices]], trace["replies"]
-    assert next(i for i, p in enumerate(trace["replies"]) if p[0] == 54) < next(i for i, p in enumerate(trace["replies"]) if p[0] == 71)
+    assert not any(p[0] in (71, 72) for p in trace["replies"]), trace["replies"]
     notice = page.locator('#lobby-achievement-notice[open][data-kind="selectable-achievement"][data-achievement-id="2"]')
     page.wait_for_function("""() => document.querySelector('#lobby-news[open], #lobby-achievement-notice[open]')""", timeout=TIMEOUT)
     if page.locator("#lobby-news[open]").is_visible():
         close_lobby_news(page, stage, None, restores_title=False)
-    expect(notice).to_have_attribute("data-state", "ready", timeout=TIMEOUT)
+    expect(notice).to_have_attribute("data-state", state, timeout=TIMEOUT)
     expect(notice.locator("#lobby-achievement-notice-message")).to_contain_text("虛擬人物Lv到達3")
     return stage, notice, live, errors, source, trace
 
@@ -5073,7 +5071,7 @@ def check_lobby_selectable(page, origin, database, name, password, directory):
 
     size = ok.bounding_box()
     assert size
-    hold_lobby_reply(page, 51, 72, 19)
+    hold_lobby_reply(page, 51, 31, 10)
     ok.click()
     wait_held_lobby_reply(page)
     try:
@@ -5083,12 +5081,30 @@ def check_lobby_selectable(page, origin, database, name, password, directory):
         expect(page.locator("#login-alert[open]")).to_have_count(0)
         held = read_lobby_achievement_trace(page)
         assert held["claims"] == [[51, 10, "2,0"]]
-        (grant,) = [p for p in held["replies"][len(restored["replies"]):] if p[:2] == [31, 10]]
-        assert grant[2] > 0 and grant[3] == 51 and not any(p[0] == 72 for p in held["replies"]), held
+        claim_at = next(index for index, packet in enumerate(held["sent"]) if packet[0] == 51)
+        assert [packet[0] for packet in held["sent"][claim_at - 2:claim_at + 2]] == [35, 3, 51, 3], held
+        assert not any(p[0] in (31, 71, 72) for p in held["replies"][len(restored["replies"]):]), held
+        stored = bonus_profile(database, player_id)["cards"] - before["cards"]
+        ((inventory_id, card_id),) = stored
+        assert inventory_id > 0 and card_id == 51 and not pending_selectable_record(database, avatar_id)
         page.mouse.click(size["x"] + size["width"] / 2, size["y"] + size["height"] / 2)
         assert read_lobby_achievement_trace(page)["claims"] == held["claims"]
         assert len(warm_live) == 4 and all(not peer.is_closed() for peer in warm_live)
-        capture(stage, directory, "05-real-card-event-with-postcommit-held.png", animations="allow")
+        capture(stage, directory, "05-stock-card-event-held.png", animations="allow")
+        page.evaluate("""() => {
+          const wire = window.qaQuestWire;
+          const {key, resume} = wire.lobbyHold;
+          wire.lobbyHold = {key, reply: 35, bodyLength: 2};
+          resume();
+        }""")
+        wait_held_lobby_reply(page)
+        fenced = read_lobby_achievement_trace(page)
+        grant = [31, 10, inventory_id, card_id]
+        fenced_delta = fenced["replies"][len(held["replies"]):]
+        assert [p for p in fenced_delta if p[0] in (31, 71, 72)] == [grant], fenced
+        assert [35, 2] not in fenced_delta, fenced
+        expect(notice).to_have_attribute("data-state", "claiming")
+        expect(page.locator("#login-alert[open]")).to_have_count(0)
     finally:
         release_lobby_reply(page)
     alert = page.locator('#login-alert[open][data-kind="lobby-selectable-reward"]')
@@ -5103,8 +5119,8 @@ def check_lobby_selectable(page, origin, database, name, password, directory):
 
     settled = read_lobby_achievement_trace(page)
     delta = settled["replies"][len(restored["replies"]):]
-    receipt = [72, 19, 2, 0, 0, grant[2], 51]
-    assert [p for p in delta if p[0] in (31, 72)] == [grant, receipt], delta
+    assert [p for p in delta if p[0] in (31, 71, 72)] == [grant], delta
+    assert [35, 2] in delta[delta.index(grant) + 1:], delta
     assert settled["claims"] == held["claims"] and not any(p[0] in (37, 52) for p in settled["sent"]), settled
     assert not pending_selectable_record(database, avatar_id)
     after = bonus_profile(database, player_id)
@@ -5124,9 +5140,45 @@ def check_lobby_selectable(page, origin, database, name, password, directory):
     assert bonus_profile(database, player_id)["cards"] == after["cards"] and not errors, errors
     capture(stage, directory, "07-signed-in-again-without-duplicate.png", animations="allow")
     if directory is not None:
-        evidence = {"preview": previews, "previewSounds": preview_sounds, "restored": restored, "held": held, "settled": settled, "relogin": final,
+        evidence = {"preview": previews, "previewSounds": preview_sounds, "restored": restored,
+                    "held": held, "fenced": fenced, "settled": settled, "relogin": final,
                     "binderCard": grant[2:], "pendingToken": {"before": True, "restored": True, "settled": False, "relogin": False}}
         (directory / "lobby-selectable-wire.json").write_text(json.dumps(evidence, indent=2) + "\n")
+
+
+def check_lobby_selectable_multiple(page, origin, database, name, password, directory):
+    ((player_id, flags),) = player(database, name)
+    before = bonus_profile(database, player_id)
+    avatar_id = before["profile"][0]
+    where = "SELECT body FROM avatar_notices WHERE avatar_id = ?"
+    pending = query(database, where, avatar_id)
+    assert flags == 0 and pending == [("26:2|26:691",)], pending
+    checks = []
+    for index in range(2):
+        stage, notice, live, errors, _, trace = open_selectable_lobby(
+            page, origin, player_id, name, password, state="unavailable")
+        entries = {entry["achievementId"] for packet in trace["replies"] if packet[0] == 54
+                   for entry in packet[2] if entry["type"] == 26}
+        assert entries == {2, 691}, trace["replies"]
+        expect(notice.get_by_role("combobox")).to_be_disabled()
+        ok = notice.locator("#lobby-achievement-notice-ok")
+        expect(ok).to_be_enabled()
+        if index == 0:
+            capture(stage, directory, "08-stock-multiple-choices-preserved.png", animations="allow")
+        ok.click()
+        expect(notice).to_have_count(0)
+        expect(page.locator("#login-alert[open]")).to_have_count(0)
+        closed = read_lobby_achievement_trace(page)
+        assert not closed.get("claims") and not any(p[0] in (37, 52) for p in closed["sent"]), closed
+        assert query(database, where, avatar_id) == pending
+        assert bonus_profile(database, player_id)["cards"] == before["cards"]
+        assert len(live) == 4 and all(not peer.is_closed() for peer in live) and not errors
+        checks.append(closed)
+        if index == 0:
+            page = reopen_lobby_fixture(page, database, player_id, errors)
+    if directory is not None:
+        evidence = {"firstLobby": checks[0], "relogin": checks[1], "savedPending": pending[0][0]}
+        (directory / "lobby-selectable-multiple-wire.json").write_text(json.dumps(evidence, indent=2) + "\n")
 
 
 def observe_lobby_achievement_notices(page):
@@ -7678,8 +7730,8 @@ def main():
                         help="Use an owned q3 fixture to win both battles and hold the genuine fixed treasure reply")
     parser.add_argument("--lobby-achievements", action="store_true",
                         help="Extend the original boss fixture through native Lobby record awards and a second Return")
-    parser.add_argument("--lobby-selectable", action="store_true",
-                        help="Verify the pending original Record 2 choice and saved physical Binder card")
+    parser.add_argument("--lobby-selectable", nargs="?", const="claim", choices=("claim", "multiple"),
+                        help="Verify the stock Record 2 claim or preservation of two pending choices")
     parser.add_argument("--lobby-record", action="store_true",
                         help="Verify the native read-only Record book using a warm level 1 original fixture")
     parser.add_argument("--lobby-item", choices=("populated", "empty", "potion"),
@@ -7800,6 +7852,10 @@ def main():
                     check_owned_quest_inventory(page, origin, args.database, args.quest_user,
                                                 args.quest_password_file.read_text().rstrip("\r\n"), args.screens)
                     print("Real Quest certificate cancellation, discovered + pending inventory, and clean Back passed.")
+                elif args.lobby_selectable == "multiple":
+                    check_lobby_selectable_multiple(page, origin, args.database, args.quest_start_user,
+                                                    args.quest_start_password_file.read_text().rstrip("\r\n"), args.screens)
+                    print("Stock Lobby kept both pending selectable rewards through dismissal and re-login.")
                 elif args.lobby_selectable:
                     check_lobby_selectable(page, origin, args.database, args.quest_start_user,
                                            args.quest_start_password_file.read_text().rstrip("\r\n"), args.screens)

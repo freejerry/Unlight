@@ -51,18 +51,46 @@ function shopQuote(offers = shopOffers) {
   return readReply(Buffer.concat([header, csv]));
 }
 
+function lobbyNotices(body) {
+  const text = Buffer.from(body);
+  const header = Buffer.alloc(6);
+  header.writeUInt16BE(54);
+  header.writeUInt32BE(text.length, 2);
+  return Buffer.concat([header, text]).toString('hex');
+}
+
 function authenticatedLobby({
-  tickets = true, gems = 2000, parts = [], holdQuote = false, energy = 4, energyMax = 5, binder = coinInventory, items,
+  tickets = true, gems = 2000, parts = [], holdQuote = false, energy = 4, energyMax = 5, binder = coinInventory, items, holdPong,
 } = {}) {
   let publish;
   let observer;
   let releaseQuote;
+  let releasePong;
   const writes = [];
   const socket = {
     send(command, args) {
       writes.push(Buffer.from(encodeCommand(command, args).subarray(2, -1)).toString('hex'));
     },
-    async ask(command, args, replies, { signal }) {
+    async ask(command, args, replies, { signal, onSend, onReply }) {
+      if (holdPong && command === 3) {
+        assert.deepEqual(replies, [35]);
+        assert.equal(releasePong, undefined);
+        this.send(command, args);
+        onSend();
+        return new Promise((resolve, reject) => {
+          const cancel = () => {
+            releasePong = undefined;
+            reject(signal.reason);
+          };
+          signal.addEventListener('abort', cancel, { once: true });
+          releasePong = () => {
+            signal.removeEventListener('abort', cancel);
+            const reply = readReply(Buffer.from('0023', 'hex'));
+            onReply?.(reply);
+            resolve(reply);
+          };
+        });
+      }
       assert.equal(command, 19);
       assert.deepEqual(replies, [32]);
       this.send(command, args);
@@ -108,6 +136,12 @@ function authenticatedLobby({
       releaseQuote(offers);
       releaseQuote = undefined;
     },
+    pong() {
+      assert.equal(typeof releasePong, 'function');
+      const release = releasePong;
+      releasePong = undefined;
+      release();
+    },
     owned: () => session.readAvatarItems().rows.map(row => row.inventoryId),
     feed(...packets) {
       for (const hex of packets) {
@@ -119,6 +153,75 @@ function authenticatedLobby({
     },
   };
 }
+
+const firstReward = { index: 0, itemId: 51 };
+
+function stockSelectable(t, body = '26:2') {
+  const connection = authenticatedLobby({ binder: [], holdPong: true });
+  const offers = [];
+  connection.session.subscribeLobbyAchievementEvents(event => {
+    if (event.kind === 'selectable-achievement') offers.push(event);
+  });
+  connection.feed(lobbyNotices(body));
+  t.after(() => connection.session.close());
+  assert.ok(offers[0]);
+  return { ...connection, offer: offers[0] };
+}
+
+test('stock selectable reward rechecks the notice and confirms a physical SC31 at the final Pong', async t => {
+  const { session, offer, writes, feed, pong } = stockSelectable(t);
+  const claim = session.claimLobbyAchievementReward(offer, firstReward);
+  assert.deepEqual(writes, ['002301', '0003']);
+  feed(lobbyNotices('26:2'), '001f0000000800000033');
+  pong();
+  await tick();
+  assert.deepEqual(writes, ['002301', '0003', '00330003322c30', '0003']);
+  feed('001f0000000900000033');
+  assert.equal(session.getLobbyAchievementRewardState(offer), 'claiming');
+  assert.deepEqual(session.initialData.deckCollection.binder, [{ inventoryId: 8, cardId: 51 }]);
+  pong();
+  assert.deepEqual(await claim, { achievementId: 2, selectionIndex: 0, grants: [{ inventoryId: 9, cardId: 51 }] });
+  assert.deepEqual(session.initialData.deckCollection.binder, [{ inventoryId: 8, cardId: 51 }, { inventoryId: 9, cardId: 51 }]);
+  await assert.rejects(session.claimLobbyAchievementReward(offer, firstReward), { kind: 'lobby-reward-unavailable' });
+  assert.equal(writes.length, 4);
+});
+
+test('stock selectable reward preserves concurrent and duplicate pending notices', async t => {
+  for (const body of ['26:2|26:691', '26:2|26:2', '26:2|26:bad']) {
+    const { session, offer, writes } = stockSelectable(t, body);
+    assert.equal(session.getLobbyAchievementRewardState(offer), 'unavailable');
+    await assert.rejects(session.claimLobbyAchievementReward(offer, firstReward), { kind: 'lobby-reward-unavailable' });
+    assert.deepEqual(writes, []);
+  }
+  const { session, offer, writes, feed, pong } = stockSelectable(t);
+  const claim = session.claimLobbyAchievementReward(offer, firstReward);
+  feed(lobbyNotices('26:2|26:691'));
+  pong();
+  await assert.rejects(claim, { kind: 'lobby-reward-unavailable' });
+  assert.deepEqual(writes, ['002301', '0003']);
+});
+
+test('stock selectable reward sends nothing when its refreshed notice is absent', async t => {
+  const { session, offer, writes, pong } = stockSelectable(t);
+  const claim = session.claimLobbyAchievementReward(offer, firstReward);
+  pong();
+  await assert.rejects(claim, { kind: 'lobby-reward-unavailable' });
+  assert.equal(session.getLobbyAchievementRewardState(offer), 'unavailable');
+  assert.deepEqual(writes, ['002301', '0003']);
+});
+
+test('stock selectable reward cannot count a same-chunk late SC31 or resend without proof', async t => {
+  const { session, offer, writes, feed, pong } = stockSelectable(t);
+  const claim = session.claimLobbyAchievementReward(offer, firstReward);
+  feed(lobbyNotices('26:2'));
+  pong();
+  await tick();
+  pong();
+  feed('001f0000000900000033');
+  await assert.rejects(claim, { kind: 'lobby-reward-uncertain' });
+  await assert.rejects(session.claimLobbyAchievementReward(offer, firstReward), { kind: 'lobby-reward-uncertain' });
+  assert.equal(writes.length, 4);
+});
 
 test('a physical AP potion can settle while the original Darkroom award is held', async t => {
   const { session, writes, owned, feed } = authenticatedLobby();

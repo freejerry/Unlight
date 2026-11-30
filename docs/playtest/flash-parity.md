@@ -8,7 +8,7 @@
 | --- | --- |
 | Flash 舞台 | Flex 編譯的繁中版 780 × 680、24 FPS。原版編譯 SWF SHA-256 `2a375905f3effc06476cd99f578f48d3040a2e9eecbbc6cfd33ce5d5f34ddc44`。Ruffle 本機服務相容版 SHA-256 `263647832e0132f07a17f1d547913dab8c45a26ffff2b9ceace6fd428c8103b9`。每份畫面證據註明使用的版本。[來源及編譯](../../tools/legacy-build/README.md) |
 | 原始素材 | 固定的 Unlight-Images 版本 `0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e`。依 SWF 的圖層、時間軸和事件使用來源圖像。保留來源路徑和雜湊，便於重跑資產擷取。[大廳素材清單](../../source-login/lobby-art/sources.json) |
-| Ruby | 參考 `ee38622` 的隔離運行副本。兩版使用同源的繁中資料和獨立測試帳號，戰鬥重跑時記下牌組與亂數輸入。在 SQLite 核對操作結果。[建立測試服務](../../tools/legacy-server/README.md) |
+| Ruby | `app/server` 與原版 `015d92e` 一致。部分歷史驗收使用的 `ee38622` 含任務確認修正 `d3772f5`，早期選獎驗收另含 `59a3c99`。兩版使用同源繁中資料與獨立測試帳號，戰鬥重跑記下牌組和亂數輸入，並在 SQLite 核對結果。 [建立測試服務](../../tools/legacy-server/README.md) · [原版 Ruby 選獎驗收](flash-parity/qa.md#重跑可選角色卡) |
 | 新版起始基線 | `cc2ef53`，已實跑標題、驗證後的玫瑰、角色建立、簡要新手指引及大廳。後續里程碑記錄設定、角色刷新與普通任務地圖。每列標註的完成狀態只涵蓋列出的行為。[固定舞台啟動](../../source-login/README.md) |
 
 ## 驗收方式
@@ -73,6 +73,9 @@
 - 真實 Chromium 量到大廳及任務兩方向各十步音量衰減，均約 2001 ms，切換時前後 BGM 可重疊。MemoryLand 保留原版可見飾帶，以真實解鎖旗標提供可操作地標。未修補 Ruffle 曾保留前一張底圖，新版依已選區域換圖。[MemoryLand 並排](/workspace/shared/unlight-web-port/flash-parity/quest-preview/qa-comparison-memoryland.png) · [原始模式與來源驗收](flash-parity/quest-pve.md#map-選區搜尋預覽與音樂)
 
 ### 魔女山谷即時與定時搜尋
+
+- 還原 Ruby `015d92e` 後，從新版固定舞台以同一 Quest 連線實跑即時取得及自然等待 180 秒。到期只送一次 `CS17`，該次比 Ruby 截止時間晚約 9 ms，收到 `NEW` 並更新原持有 ID。庫存為 2/4，AP 為 3/5。診斷入口的手動確認也用原版 Ruby 核對 SQLite 狀態。 [正式舞台到期畫面](/workspace/shared/unlight-web-port/flash-parity/stock-quest-discovery/root-03-native-timed-found.png) · [時序紀錄](/workspace/shared/unlight-web-port/flash-parity/stock-quest-discovery/root-continuous-timing.json) · [診斷驗收](/workspace/shared/unlight-web-port/flash-parity/stock-quest-discovery/diagnostic-proof.json)
+- 攔下原版 Ruby 的到期回覆 `SC17` 時，SQLite 已更新，畫面仍顯示搜尋中。Back 再進任務由原版登入庫存 `SC6` 讀回結果。開啟詳情及重新登入後保持「未完成」，重進與重登入皆未重送 `CS17`。 [遺失回覆與重登紀錄](/workspace/shared/unlight-web-port/flash-parity/stock-quest-discovery/lost-reply-proof.json)
 
 - 原版繁中 SWF 與新版固定舞台皆使用隔離 Ruby 的真正搜尋。即時顯示落日大蝙蝠「取得」，3 分鐘搜尋自然到期後將同一持有項目更新為 NEW。每次扣 1 AP，同一 Quest 內從 AP 5/5、庫存 0/4 到 AP 3/5、庫存 2/4。Back 只關閉 Quest 連線。新版在原連線與重新登入兩條路徑分別在 Ruby 截止時間約 38 ms、889 ms 後送出唯一的到期查詢。[即時取得並排](/workspace/shared/unlight-web-port/flash-parity/quest-search-live/instant-acquisition-comparison.png) · [搜尋中並排](/workspace/shared/unlight-web-port/flash-parity/quest-search-live/timed-pending-comparison.png) · [到期並排](/workspace/shared/unlight-web-port/flash-parity/quest-search-live/timed-found-comparison.png) · [到期測例](flash-parity/qa.md#重跑定時任務搜尋)
 - 真實 Ruby 拒絕 AP 不足時顯示「警告」，AP 和庫存維持原值。測試暫緩真正的搜尋成功通知時，畫面不提前追加任務。通知確定遺失時鎖住重送，重新登入後讀到 Ruby 已保存的唯一任務及扣除後的 AP。[AP 不足](/workspace/shared/unlight-web-port/flash-parity/quest-search-live/qa-06-native-rejected-ap.png) · [結果不明提示](/workspace/shared/unlight-web-port/flash-parity/quest-search-live/qa-07-native-search-uncertain.png) · [新版脫敏封包](/workspace/shared/unlight-web-port/flash-parity/quest-search-live/qa-native-search-wire.json)
@@ -156,7 +159,7 @@
 ### 大廳新挑戰與可選角色卡
 
 - 首次登入實跑 #1 抽獎券後的 #2、#31、#180 新挑戰。玩家逐一確認後返回同一大廳，SQLite 只增加原始三件抽獎券。固定繁中 Ruffle 的 #2 畫面可見，該次三處 OK 實點未能關閉。新版使用原始大廳外框、一般與新手「新挑戰」標誌及 ActionScript 的本機確認流程。[新挑戰並排](/workspace/shared/unlight-web-port/flash-parity/quest-record-choice-live/new-challenge-comparison.png) · [原版點擊紀錄](/workspace/shared/unlight-web-port/flash-parity/quest-record-choice-original/README.md)
-- Lv3 可選角色卡實跑核對 21 個原始選項、選取音、翻牌聲及登入後的待領狀態。實際 `CS51` 只送一次，暫緩 `SC72` 時不提前顯示成功，放行後 SQLite 的 Binder 只有一張新增角色卡，重新登入沒有再次發放。固定 Flash 先前會顯示領取提示，但 `CS52` 和 `CS37` 清除待領且沒有實體卡。兩版保留獨立的封包與存檔證據。[選卡及確認並排](/workspace/shared/unlight-web-port/flash-parity/quest-record-choice-live/README.md) · [重跑可選角色卡](flash-parity/qa.md#重跑可選角色卡)
+- 原版 Ruby `015d92e` 實跑 Lv3 角色卡的 21 個原始選項、選取音、翻牌聲及重登入後的待領狀態。新版只送一次 `CS51`。分別暫緩原版 `SC31` 和同連線的 Pong，兩段都維持等候。放行後 SQLite 的 Binder 只有一張新增角色卡，重登無重複。原版 `CS51` 會清除整批選獎通知，遇到多筆待領時提示玩家並保留全部待領，已用兩筆通知實跑。 [領取畫面](/workspace/shared/unlight-web-port/flash-parity/stock-ruby-restore/lobby/claim/06-verified-selectable-card-info.png) · [多筆待領驗收](/workspace/shared/unlight-web-port/flash-parity/stock-ruby-restore/lobby/multiple/lobby-selectable-multiple-wire.json) · [重跑可選角色卡](flash-parity/qa.md#重跑可選角色卡)
 - 新版與未改動的 Ruby 重跑 q3 兩戰、寶箱及返回。四筆直接獎勵後依序顯示 #3、#32 新挑戰。再次進出任務沒有重發，舊 Ruby 的 `26:2` 持續待領。[#3 新挑戰](/workspace/shared/unlight-web-port/flash-parity/quest-record-choice-live/q3-return/42-record-new-challenge.png) · [#32 新挑戰](/workspace/shared/unlight-web-port/flash-parity/quest-record-choice-live/q3-return/42-record-hexrealm-challenge.png) · [回歸封包](/workspace/shared/unlight-web-port/flash-parity/quest-record-choice-live/q3-return/lobby-achievement-wire.json)
 
 ### 右側紀錄清單
