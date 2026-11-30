@@ -188,7 +188,7 @@ impl CharaCardRow {
             self.charactor_id()
         }
     }
-    fn parent(&self) -> i64 {
+    pub(crate) fn parent(&self) -> i64 {
         match self.parent_id {
             None | Some(0) => self.charactor_id(),
             Some(p) => p,
@@ -212,7 +212,7 @@ fn join<T: ToString>(v: impl IntoIterator<Item = T>) -> String {
     v.into_iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")
 }
 
-async fn chara_card(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<CharaCardRow>> {
+pub(crate) async fn chara_card(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<CharaCardRow>> {
     sqlx::query_as(
         "SELECT c.id, c.kind, c.deck_cost, c.charactor_id, ch.parent_id FROM chara_cards c \
          LEFT JOIN charactors ch ON ch.id = c.charactor_id WHERE c.id = ?",

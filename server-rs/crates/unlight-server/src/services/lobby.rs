@@ -85,6 +85,15 @@ impl LobbyServer {
         });
     }
 
+    fn set_updating(&self, player_id: i64, slot: bool, on: bool) {
+        let mut m = self.updating.lock().unwrap();
+        if on {
+            m.insert((player_id, slot), Instant::now());
+        } else {
+            m.remove(&(player_id, slot));
+        }
+    }
+
     fn updating(&self, player_id: i64, slot: bool) -> bool {
         let m = self.updating.lock().unwrap();
         m.get(&(player_id, slot)).is_some_and(|t| t.elapsed() < Duration::from_secs(3600))
@@ -338,6 +347,49 @@ impl Service for LobbyServer {
                     ok = social::delete_friend_link(pool, p.id, id as i64, p.server_type.unwrap_or(0)).await?;
                 }
                 ctx.send(if ok { send::sc_friend_delete_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_DELETE) });
+            }
+            Request::CsUpdateCardInventoryInfo { inv_id, index, position } => {
+                tracing::info!(
+                    "<UID:{uid}>LobbyServer: [cs_update_card_inventory_info] id:{inv_id} index:{index} position:{position} "
+                );
+                let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
+                let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
+                self.set_updating(pid, false, true);
+                let e = av.update_chara_card_deck(inv_id as i64, index as i64, position as i64).await;
+                Self::flush(ctx, av);
+                let e = e?;
+                if e != 0 {
+                    ctx.send(send::sc_error_no(e));
+                }
+                self.set_updating(pid, false, false);
+                ctx.send(send::sc_update_card_inventory_info_finish());
+            }
+            Request::CsUpdateSlotCardInventoryInfo { kind, inv_id, index, deck_position, card_position } => {
+                let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
+                let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
+                self.set_updating(pid, true, true);
+                // An exception leaves the flag set, as the memcached entry in the original.
+                let ret = av
+                    .update_slot_card_deck(
+                        inv_id as i64,
+                        index as i64,
+                        kind as i64,
+                        deck_position as i64,
+                        card_position as i64,
+                    )
+                    .await?;
+                if let Some((e, f)) = ret {
+                    ctx.send(send::sc_update_slot_card_inventory_failed(
+                        kind,
+                        e,
+                        f.inv_id as u32,
+                        f.deck_index as i8,
+                        f.deck_position as i8,
+                        f.card_position as i8,
+                    ));
+                }
+                self.set_updating(pid, true, false);
+                ctx.send(send::sc_update_slot_card_inventory_info_finish());
             }
             Request::CsInventoryUpdateCheck => {
                 let (mut c, mut s) = (false, false);

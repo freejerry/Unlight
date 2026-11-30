@@ -22,6 +22,21 @@ pub const DECK_MAX: i64 = 11;
 const RM_ITEM_DECK_ID: [i64; 3] = [327, 2207, 3222];
 const DECK_ITEM_ID: [i64; 3] = [85, 86, 87];
 const ITEM_STATE_NOT_USE: i64 = 0;
+pub const ERROR_NOT_EXIST_INVETORY: u32 = 6;
+pub const ERROR_DECK_MAX: u32 = 10;
+pub const ERROR_RESTRICT_CHARA: u32 = 12;
+pub const ERROR_SLOT_MAX: u32 = 14;
+pub const ERROR_NOT_EXIST_CHARA: u32 = 15;
+pub const ERROR_NOT_EXIST_DECK: u32 = 16;
+pub const ERROR_DECK_DUBBLE_CHARA: u32 = 17;
+const CHARA_CARD_DECK_MAX: usize = 3;
+const SCT_WEAPON: i64 = 0;
+const SCT_EVENT: i64 = 2;
+const SLOT_MAX_WEAPON: usize = 1;
+const SLOT_MAX_EVENT: usize = 6;
+/// `CHARA_GROUP_MEMBERS` (weapon restrictions naming a group).
+const CHARA_GROUP_MEMBERS: [(&str, &[i64]); 2] =
+    [("regiment", &[1, 2, 3, 4, 5, 8, 10, 13, 14, 24, 25, 54, 58, 62, 66]), ("lonsbrough", &[3, 20, 27, 48])];
 const PAYMENT_LOG_STATE_PAYED: i64 = 1;
 
 #[derive(Debug, Clone, FromRow)]
@@ -61,6 +76,31 @@ pub struct DeckRow {
     pub name: Option<String>,
     pub level: Option<i64>,
     pub exp: Option<i64>,
+    /// `card_inventories` of this deck object (cached).
+    #[sqlx(skip)]
+    pub cards: Option<Vec<CardRow>>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct CardRow {
+    pub id: i64,
+    pub chara_card_deck_id: Option<i64>,
+    pub chara_card_id: Option<i64>,
+    pub position: Option<i64>,
+}
+
+/// Ruby `array[i]` with negative indexes counted from the end.
+pub fn ruby_index(len: usize, i: i64) -> Option<usize> {
+    let i = if i < 0 { i + len as i64 } else { i };
+    (0..len as i64).contains(&i).then_some(i as usize)
+}
+
+/// What `sc_update_slot_card_inventory_failed` reports about the slot card.
+pub struct SlotFail {
+    pub inv_id: i64,
+    pub deck_index: i64,
+    pub deck_position: i64,
+    pub card_position: i64,
 }
 
 /// A value written by `save_changes`.
@@ -581,4 +621,276 @@ async fn destroy_deck(pool: &SqlitePool, deck_id: i64, binder_id: i64) -> anyhow
         .await?;
     sqlx::query("DELETE FROM chara_card_decks WHERE id = ?").bind(deck_id).execute(pool).await?;
     Ok(())
+}
+
+type BoxFut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<T>> + Send + 'a>>;
+
+async fn deck_card_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<CardRow>> {
+    sqlx::query_as(
+        "SELECT id, chara_card_deck_id, chara_card_id, position FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id",
+    )
+    .bind(deck_id)
+    .fetch_all(pool)
+    .await
+}
+
+/// `(id, deck_id, deck_position, card_position, kind, card_id, exp)` of a slot inventory.
+type SlotRow = (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
+
+async fn deck_slot_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<SlotRow>> {
+    sqlx::query_as(
+        "SELECT id, chara_card_deck_id, deck_position, card_position, kind, card_id, exp FROM chara_card_slot_inventories \
+         WHERE chara_card_deck_id = ? ORDER BY id",
+    )
+    .bind(deck_id)
+    .fetch_all(pool)
+    .await
+}
+
+async fn exists(pool: &SqlitePool, table: &str, id: i64) -> sqlx::Result<bool> {
+    let r: Option<(i64,)> =
+        sqlx::query_as(&format!("SELECT id FROM {table} WHERE id = ?")).bind(id).fetch_optional(pool).await?;
+    Ok(r.is_some())
+}
+
+impl LiveAvatar {
+    /// `chara_card_decks[i].card_inventories` (cached on the deck object).
+    async fn deck_cards(&mut self, i: usize) -> anyhow::Result<Vec<CardRow>> {
+        self.decks().await?;
+        let d = &mut self.decks.as_mut().unwrap()[i];
+        if d.cards.is_none() {
+            d.cards = Some(deck_card_rows(&self.pool, d.id).await?);
+        }
+        Ok(d.cards.clone().unwrap())
+    }
+
+    /// `inventories_list` (refreshes, then reads every deck's chara cards).
+    async fn inventories_list(&mut self) -> anyhow::Result<Vec<i64>> {
+        self.refresh().await?;
+        let n = self.decks().await?.len();
+        let mut ret = Vec::new();
+        for i in 0..n {
+            ret.extend(self.deck_cards(i).await?.iter().map(|c| c.id));
+        }
+        Ok(ret)
+    }
+
+    /// `CharaCardDeck#chara_card_check(cci)`: another card of the same person in the deck.
+    async fn chara_card_check(&mut self, deck: usize, cci: &CardRow) -> anyhow::Result<u32> {
+        let Some(c) = crate::db::avatar::chara_card(&self.pool, n(cci.chara_card_id)).await? else {
+            anyhow::bail!("chara_card_check: no chara card {:?}", cci.chara_card_id);
+        };
+        let mut ret = 0;
+        for ci in self.deck_cards(deck).await? {
+            let Some(cic) = crate::db::avatar::chara_card(&self.pool, n(ci.chara_card_id)).await? else {
+                anyhow::bail!("chara_card_check: no chara card {:?}", ci.chara_card_id);
+            };
+            if ci.id != cci.id && cic.same_person(&c) {
+                ret = ERROR_DECK_DUBBLE_CHARA;
+            }
+        }
+        Ok(ret)
+    }
+
+    /// `update_chara_card_deck(inv_id, index, position)`: 0 or an error number.
+    pub fn update_chara_card_deck(&mut self, inv_id: i64, index: i64, position: i64) -> BoxFut<'_, u32> {
+        Box::pin(async move {
+            let len = self.decks().await?.len();
+            let Some(di) = ruby_index(len, index) else { return Ok(ERROR_NOT_EXIST_DECK) };
+            if self.deck_cards(di).await?.len() > CHARA_CARD_DECK_MAX && index > 0 {
+                return Ok(ERROR_DECK_MAX);
+            }
+            let a: Option<CardRow> = sqlx::query_as(
+                "SELECT id, chara_card_deck_id, chara_card_id, position FROM card_inventories WHERE id = ?",
+            )
+            .bind(inv_id)
+            .fetch_optional(&self.pool)
+            .await?;
+            let Some(a) = a else { return Ok(ERROR_NOT_EXIST_INVETORY) };
+            if !self.inventories_list().await?.contains(&a.id) {
+                return Ok(ERROR_NOT_EXIST_INVETORY);
+            }
+            let len = self.decks().await?.len();
+            let Some(di) = ruby_index(len, index) else { anyhow::bail!("deck {index} vanished") };
+            if index != 0 {
+                let ret = self.chara_card_check(di, &a).await?;
+                if ret != 0 {
+                    return Ok(ret);
+                }
+            }
+            let target = self.decks().await?[di].id;
+            let binder = self.decks().await?[0].id;
+            let old_deck = a.chara_card_deck_id;
+            if old_deck != Some(target) || a.position != Some(position) {
+                sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, position = ?, updated_at = ? WHERE id = ?")
+                    .bind(target)
+                    .bind(position)
+                    .bind(time::format(time::now()))
+                    .bind(a.id)
+                    .execute(&self.pool)
+                    .await?;
+            }
+            if old_deck != Some(target) && old_deck != Some(binder) {
+                // removed_deck_remain_card_update(old_deck)
+                let Some(old) = old_deck else { anyhow::bail!("card without a deck") };
+                let mut list = deck_card_rows(&self.pool, old).await?;
+                list.sort_by_key(|c| c.position);
+                for (i, c) in list.iter().enumerate() {
+                    let decks = self.decks().await?;
+                    let Some(oi) = decks.iter().position(|d| d.id == old) else {
+                        anyhow::bail!("removed_deck_remain_card_update: deck {old} is not the avatar's");
+                    };
+                    self.update_chara_card_deck(c.id, oi as i64, i as i64).await?;
+                }
+            }
+            Ok(0)
+        })
+    }
+
+    /// `update_slot_card_deck(inv_id, index, kind, deck_position, card_position)`.
+    /// `Ok(None)` when the slot card was placed; Ruby raises (`Err`) for an
+    /// unknown deck or a card that is not the avatar's.
+    pub async fn update_slot_card_deck(
+        &mut self,
+        inv_id: i64,
+        index: i64,
+        kind: i64,
+        deck_position: i64,
+        card_position: i64,
+    ) -> anyhow::Result<Option<(u32, SlotFail)>> {
+        self.refresh().await?;
+        let len = self.decks().await?.len();
+        if ruby_index(len, index).is_none() {
+            anyhow::bail!("undefined method `[]' for nil");
+        }
+        let a: Option<SlotRow> = sqlx::query_as(
+            "SELECT id, chara_card_deck_id, deck_position, card_position, kind, card_id, exp FROM chara_card_slot_inventories WHERE id = ?",
+        )
+        .bind(inv_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        // slot_inventories_list (refreshes)
+        self.refresh().await?;
+        let decks: Vec<i64> = self.decks().await?.iter().map(|d| d.id).collect();
+        let mut mine = Vec::new();
+        for d in &decks {
+            mine.extend(deck_slot_rows(&self.pool, *d).await?.into_iter().map(|r| r.0));
+        }
+        let Some(a) = a.filter(|a| mine.contains(&a.0)) else { anyhow::bail!("wrong card inventory id") };
+        let di = ruby_index(decks.len(), index).unwrap();
+        let ret = if index != 0 { self.slot_check(di, kind, n(a.5), deck_position, a.0).await? } else { 0 };
+        let now = time::format(time::now());
+        if ret == 0 {
+            sqlx::query(
+                "UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, deck_position = ?, card_position = ?, updated_at = ? WHERE id = ?",
+            )
+            .bind(decks[di])
+            .bind(deck_position)
+            .bind(card_position)
+            .bind(&now)
+            .bind(a.0)
+            .execute(&self.pool)
+            .await?;
+            Ok(None)
+        } else {
+            if a.1 != Some(decks[0]) {
+                sqlx::query("UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
+                    .bind(decks[0])
+                    .bind(&now)
+                    .bind(a.0)
+                    .execute(&self.pool)
+                    .await?;
+            }
+            Ok(Some((ret, SlotFail { inv_id: a.0, deck_index: 0, deck_position: n(a.2), card_position: n(a.3) })))
+        }
+    }
+
+    /// `CharaCardDeck#slot_check(kind, id, pos, inv)` on a freshly read deck.
+    async fn slot_check(&mut self, di: usize, kind: i64, id: i64, pos: i64, inv_id: i64) -> anyhow::Result<u32> {
+        let deck_id = self.decks().await?[di].id;
+        // cards(r): chara cards ordered by position, missing ones skipped.
+        let mut invs = deck_card_rows(&self.pool, deck_id).await?;
+        if let Some(d) = self.decks.as_mut().and_then(|d| d.get_mut(di)) {
+            d.cards = Some(invs.clone());
+        }
+        if invs.iter().any(|c| c.position.is_none()) {
+            anyhow::bail!("undefined method `positon='");
+        }
+        invs.sort_by_key(|c| c.position);
+        let mut cards = Vec::new();
+        for c in &invs {
+            if let Some(cc) = crate::db::avatar::chara_card(&self.pool, n(c.chara_card_id)).await? {
+                cards.push(cc);
+            }
+        }
+        let Some(cc) = ruby_index(cards.len(), pos).map(|i| cards[i].clone()) else { return Ok(ERROR_NOT_EXIST_CHARA) };
+        let slots = deck_slot_rows(&self.pool, deck_id).await?;
+        // weapon_cards / event_cards: per chara position, Ruby indexes [[],[],[]].
+        let count_at = |want: i64, table_ok: &dyn Fn(i64) -> bool| -> anyhow::Result<usize> {
+            let Some(p) = ruby_index(3, pos) else { anyhow::bail!("undefined method `length' for nil") };
+            Ok(slots
+                .iter()
+                .filter(|s| {
+                    s.4 == Some(want) && s.2.and_then(|dp| ruby_index(3, dp)) == Some(p) && table_ok(n(s.5))
+                })
+                .count())
+        };
+        let mut ret = 0;
+        match kind {
+            SCT_WEAPON => {
+                let w: Option<(Option<String>,)> = sqlx::query_as("SELECT restriction FROM weapon_cards WHERE id = ?")
+                    .bind(id)
+                    .fetch_optional(&self.pool)
+                    .await?;
+                if let Some((restriction,)) = w {
+                    let r = restriction.unwrap_or_default();
+                    let charas: Vec<i64> = match CHARA_GROUP_MEMBERS.iter().find(|(k, _)| *k == r) {
+                        Some((_, m)) => m.to_vec(),
+                        None => r.split('|').filter(|s| !s.is_empty()).map(crate::db::achievement::ruby_to_i).collect(),
+                    };
+                    if !charas.is_empty() && !charas.contains(&cc.parent()) {
+                        ret = ERROR_RESTRICT_CHARA;
+                    }
+                    let mut weapon_ids = Vec::new();
+                    for s in &slots {
+                        if s.4 == Some(SCT_WEAPON) && exists(&self.pool, "weapon_cards", n(s.5)).await? {
+                            weapon_ids.push(n(s.5));
+                        }
+                    }
+                    let len = count_at(SCT_WEAPON, &|cid| weapon_ids.contains(&cid))?;
+                    if len >= SLOT_MAX_WEAPON {
+                        ret = ERROR_SLOT_MAX;
+                    }
+                    if len == SLOT_MAX_WEAPON && slots.iter().any(|s| s.0 == inv_id) {
+                        ret = 0;
+                    }
+                }
+            }
+            SCT_EVENT => {
+                if exists(&self.pool, "event_cards", id).await? {
+                    // slot_color_num compares characters with an Integer, so the colour check never fails.
+                    let mut event_ids = Vec::new();
+                    for s in &slots {
+                        if s.4 == Some(SCT_EVENT) && exists(&self.pool, "event_cards", n(s.5)).await? {
+                            event_ids.push(n(s.5));
+                        }
+                    }
+                    let len = count_at(SCT_EVENT, &|cid| event_ids.contains(&cid))?;
+                    if len >= SLOT_MAX_EVENT * 3 {
+                        ret = ERROR_SLOT_MAX;
+                    }
+                    if len == SLOT_MAX_EVENT * 3 && slots.iter().any(|s| s.0 == inv_id) {
+                        ret = 0;
+                    }
+                }
+            }
+            _ => {
+                // SCT_EQUIP: `e_cards[pos][pos].length` raises for any existing equip card.
+                if kind == 1 && exists(&self.pool, "equip_cards", id).await? {
+                    anyhow::bail!("undefined method `length' for EquipCard");
+                }
+            }
+        }
+        Ok(ret)
+    }
 }
