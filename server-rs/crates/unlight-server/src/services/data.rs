@@ -74,10 +74,14 @@ impl DataServer {
         let player_id = conn.session.player.as_ref().map(|p| p.id).unwrap_or_default();
         match model::Avatar::first_of_player(&self.pool, player_id).await? {
             Some(avatar) => {
-                tracing::warn!(
-                    "<UID:{player_id}>DataServer: avatar {} login needs sc_avatar_info, not ported yet",
-                    avatar.id
-                );
+                if let Some(mut st) = crate::db::avatar::AvatarState::load(&self.pool, avatar.id).await? {
+                    st.deck_clean_up_all(&self.pool).await?;
+                    st.quest_all_out(&self.pool).await?;
+                    // set_one_day_sale_start_check: ONE_DAY_SALE_FLAG is false in the shipped locale.
+                    // TODO: get_apology_items and the achievement checks/events.
+                    let info = st.info_set(&self.pool).await?;
+                    ctx.send(info.encode());
+                }
                 conn.avatar = Some(avatar);
             }
             None => {

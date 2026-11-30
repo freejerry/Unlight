@@ -1,0 +1,884 @@
+//! Port of the parts of `model/avatar.rb` that the Data server's login uses:
+//! `deck_clean_up_all`, `quest_all_out` and `get_avatar_info_set`.
+//!
+//! Sequel caches an association the first time it is read and keeps the
+//! loaded objects even after they are changed or detached in the database.
+//! `get_avatar_info_set` relies on that (an expired part is vanished but still
+//! listed, a found quest reports its new status), so this module loads each
+//! association once into memory and mutates those copies in the same order.
+
+use sqlx::{FromRow, SqlitePool};
+
+use crate::time;
+
+pub const AVATAR_RECOVERY_SEC: i64 = 1800;
+pub const QUEST_MAX: i64 = 4;
+pub const APS_USED: i64 = 0b0001;
+pub const ITEM_STATE_USED: i64 = 2;
+pub const QS_NEW: i64 = 0;
+pub const QS_INPROGRESS: i64 = 2;
+pub const QS_SOLVED: i64 = 3;
+pub const QS_PENDING: i64 = 4;
+pub const QS_FAILED: i64 = 5;
+pub const CDS_NONE: i64 = 0;
+pub const CDS_QUEST: i64 = 1;
+pub const CHARA_CARD_DECK_MAX: usize = 3;
+pub const DECK_COST_CORRECTION_CRITERIA: i64 = 7;
+pub const DECK_COST_CORRECTION_VALUE: i64 = 5;
+pub const SCT_WEAPON: i64 = 0;
+pub const SCT_EQUIP: i64 = 1;
+pub const SCT_EVENT: i64 = 2;
+pub const CC_KIND_CHARA: i64 = 0;
+pub const CC_KIND_REBORN_CHARA: i64 = 8;
+pub const CC_KIND_RENTAL: i64 = 12;
+pub const CC_KIND_EPISODE: i64 = 13;
+pub const CHARACTOR_ID_OFFSET_REBORN: i64 = 4000;
+pub const QUEST_PRESENT_AVATAR_NAME_NIL: &str = "n";
+pub const QUEST_TUTORIAL_ID: i64 = 2;
+pub const QUEST_EVENT_ID: i64 = 9;
+pub const QUEST_CHARA_VOTE_ID: i64 = 4;
+pub const QUEST_TUTORIAL_MAP_START: i64 = 2008;
+pub const QUEST_EVENT_MAP_START: i64 = 3026;
+pub const QUEST_CHARA_VOTE_MAP_END: i64 = 5006;
+pub const RESULT_PO_DELETE: i64 = 5;
+pub const QM_EV_INFINITE_TOWER: i64 = 991;
+
+// AvatarPart::PART_EFFECTS indexes
+const PE_SHORTEN_RECOVERY_TIME: i64 = 1;
+const PE_INCREASE_QUEST_INVENTORY_MAX: i64 = 2;
+const PE_MULTIPLY_EXP_POW: i64 = 3;
+const PE_MULTIPLY_GEM_POW: i64 = 4;
+const PE_SHORTEN_QUEST_FIND_TIME: i64 = 5;
+
+#[derive(Debug, Clone, FromRow)]
+pub struct AvatarRow {
+    pub id: i64,
+    pub name: Option<String>,
+    pub player_id: Option<i64>,
+    pub gems: Option<i64>,
+    pub exp: Option<i64>,
+    pub level: Option<i64>,
+    pub energy: Option<i64>,
+    pub energy_max: Option<i64>,
+    pub recovery_interval: Option<i64>,
+    pub current_deck: Option<i64>,
+    pub win: Option<i64>,
+    pub lose: Option<i64>,
+    pub draw: Option<i64>,
+    pub point: Option<i64>,
+    pub free_duel_count: Option<i64>,
+    pub friend_max: Option<i64>,
+    pub part_inventory_max: Option<i64>,
+    pub quest_inventory_max: Option<i64>,
+    pub quest_flag: Option<i64>,
+    pub quest_clear_num: Option<i64>,
+    pub exp_pow: Option<i64>,
+    pub gem_pow: Option<i64>,
+    pub quest_find_pow: Option<i64>,
+    pub sale_type: Option<i64>,
+    pub sale_limit_at: Option<String>,
+    pub favorite_chara_id: Option<i64>,
+    pub floor_count: Option<i64>,
+    pub server_type: Option<i64>,
+    pub last_recovery_at: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Deck {
+    pub id: i64,
+    pub name: Option<String>,
+    pub kind: Option<i64>,
+    pub level: Option<i64>,
+    pub exp: Option<i64>,
+    pub max_cost: Option<i64>,
+    pub status: Option<i64>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct CardInv {
+    pub id: i64,
+    pub chara_card_deck_id: Option<i64>,
+    pub chara_card_id: Option<i64>,
+    pub position: i64,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct SlotInv {
+    pub id: i64,
+    pub chara_card_deck_id: Option<i64>,
+    pub deck_position: Option<i64>,
+    pub card_position: Option<i64>,
+    pub kind: Option<i64>,
+    pub card_id: Option<i64>,
+    pub combine_param1_str: Option<String>,
+    pub combine_param2: Option<i64>,
+    pub combine_param3: Option<i64>,
+    pub level: Option<i64>,
+    pub exp: Option<i64>,
+}
+
+impl SlotInv {
+    pub fn combined(&self) -> bool {
+        self.exp.unwrap_or(0) > 0
+    }
+    fn param1(&self) -> i128 {
+        self.combine_param1_str.as_deref().and_then(|s| s.trim().parse::<i128>().ok()).unwrap_or(0)
+    }
+    pub fn combine_param1_upper(&self) -> i128 {
+        self.param1() >> 32
+    }
+    pub fn combine_param1_lower(&self) -> i128 {
+        self.param1() & 0xFFFF_FFFF
+    }
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct PartInv {
+    pub id: i64,
+    pub avatar_id: Option<i64>,
+    pub avatar_part_id: Option<i64>,
+    pub used: Option<i64>,
+    pub end_at: Option<String>,
+}
+
+impl PartInv {
+    pub fn equiped(&self) -> bool {
+        self.avatar_id.unwrap_or(0) != 0 && self.used.unwrap_or(0) & APS_USED == APS_USED
+    }
+    /// `get_end_at(now)`.
+    pub fn end_at_secs(&self, now: chrono::NaiveDateTime) -> i64 {
+        self.end_at.as_deref().and_then(time::parse).map_or(0, |e| secs_trunc(e - now))
+    }
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct ItemInv {
+    pub id: i64,
+    pub avatar_item_id: Option<i64>,
+    pub state: Option<i64>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct QuestInv {
+    pub id: i64,
+    pub quest_id: Option<i64>,
+    pub status: Option<i64>,
+    pub deck_index: Option<i64>,
+    pub before_avatar_id: Option<i64>,
+    pub find_at: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct CharaCardRow {
+    pub id: i64,
+    pub kind: Option<i64>,
+    pub deck_cost: Option<i64>,
+    pub charactor_id: Option<i64>,
+    pub parent_id: Option<i64>,
+}
+
+impl CharaCardRow {
+    fn charactor_id(&self) -> i64 {
+        self.charactor_id.unwrap_or(0)
+    }
+    fn unlight_charactor_id(&self) -> i64 {
+        if self.kind == Some(CC_KIND_REBORN_CHARA) && self.charactor_id() > CHARACTOR_ID_OFFSET_REBORN {
+            self.charactor_id() - CHARACTOR_ID_OFFSET_REBORN
+        } else {
+            self.charactor_id()
+        }
+    }
+    fn parent(&self) -> i64 {
+        match self.parent_id {
+            None | Some(0) => self.charactor_id(),
+            Some(p) => p,
+        }
+    }
+    /// `same_person?`.
+    pub fn same_person(&self, o: &CharaCardRow) -> bool {
+        o.charactor_id() == self.charactor_id()
+            || o.unlight_charactor_id() == self.unlight_charactor_id()
+            || o.parent() == self.parent()
+    }
+}
+
+/// Ruby `(t1 - t2).to_i` truncates toward zero.
+fn secs_trunc(d: chrono::Duration) -> i64 {
+    let us = d.num_microseconds().unwrap_or(0);
+    us / 1_000_000
+}
+
+fn join<T: ToString>(v: impl IntoIterator<Item = T>) -> String {
+    v.into_iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")
+}
+
+async fn chara_card(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<CharaCardRow>> {
+    sqlx::query_as(
+        "SELECT c.id, c.kind, c.deck_cost, c.charactor_id, ch.parent_id FROM chara_cards c \
+         LEFT JOIN charactors ch ON ch.id = c.charactor_id WHERE c.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+}
+
+async fn card_cost(pool: &SqlitePool, table: &str, id: i64) -> sqlx::Result<Option<i64>> {
+    let r: Option<(Option<i64>,)> = sqlx::query_as(&format!("SELECT card_cost FROM {table} WHERE id = ?"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(r.map(|(c,)| c.unwrap_or(0)))
+}
+
+/// A deck with its card and slot inventories (`chara_card_decks`, cached).
+#[derive(Debug, Clone)]
+pub struct DeckSet {
+    pub deck: Deck,
+    pub cards: Vec<CardInv>,
+    pub slots: Vec<SlotInv>,
+}
+
+pub struct AvatarState {
+    pub row: AvatarRow,
+    pub decks: Vec<DeckSet>,
+    parts: Option<Vec<PartInv>>,
+    quests: Vec<QuestInv>,
+}
+
+const AVATAR_COLS: &str = "id, name, player_id, gems, exp, level, energy, energy_max, recovery_interval, current_deck, \
+     win, lose, draw, point, free_duel_count, friend_max, part_inventory_max, quest_inventory_max, quest_flag, \
+     quest_clear_num, exp_pow, gem_pow, quest_find_pow, sale_type, sale_limit_at, favorite_chara_id, floor_count, \
+     server_type, last_recovery_at";
+
+async fn load_decks(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<Vec<DeckSet>> {
+    let decks: Vec<Deck> =
+        sqlx::query_as("SELECT id, name, kind, level, exp, max_cost, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+            .bind(avatar_id)
+            .fetch_all(pool)
+            .await?;
+    let mut out = Vec::new();
+    for deck in decks {
+        let cards = sqlx::query_as(
+            "SELECT id, chara_card_deck_id, chara_card_id, position FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id",
+        )
+        .bind(deck.id)
+        .fetch_all(pool)
+        .await?;
+        let slots = sqlx::query_as(
+            "SELECT id, chara_card_deck_id, deck_position, card_position, kind, card_id, combine_param1_str, \
+             combine_param2, combine_param3, level, exp FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY id",
+        )
+        .bind(deck.id)
+        .fetch_all(pool)
+        .await?;
+        out.push(DeckSet { deck, cards, slots });
+    }
+    Ok(out)
+}
+
+impl AvatarState {
+    pub async fn load(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<Option<Self>> {
+        let Some(row) = sqlx::query_as::<_, AvatarRow>(&format!("SELECT {AVATAR_COLS} FROM avatars WHERE id = ?"))
+            .bind(avatar_id)
+            .fetch_optional(pool)
+            .await?
+        else {
+            return Ok(None);
+        };
+        let decks = load_decks(pool, avatar_id).await?;
+        let quests = sqlx::query_as(
+            "SELECT id, quest_id, status, deck_index, before_avatar_id, find_at FROM avatar_quest_inventories WHERE avatar_id = ? ORDER BY id",
+        )
+        .bind(avatar_id)
+        .fetch_all(pool)
+        .await?;
+        Ok(Some(Self { row, decks, parts: None, quests }))
+    }
+
+    fn id(&self) -> i64 {
+        self.row.id
+    }
+
+    async fn touch(pool: &SqlitePool, table: &str, id: i64, set: &str, binds: Vec<Option<i64>>) -> sqlx::Result<()> {
+        let sql = format!("UPDATE {table} SET {set}, updated_at = ? WHERE id = ?");
+        let mut q = sqlx::query(&sql);
+        for b in binds {
+            q = q.bind(b);
+        }
+        q.bind(time::format(time::now())).bind(id).execute(pool).await?;
+        Ok(())
+    }
+
+    /// `deck.cards(false)`: chara cards of a deck ordered by position.
+    async fn deck_cards(pool: &SqlitePool, d: &DeckSet) -> sqlx::Result<Vec<CharaCardRow>> {
+        let mut invs = d.cards.clone();
+        invs.sort_by_key(|i| i.position);
+        let mut out = Vec::new();
+        for i in invs {
+            if let Some(c) = chara_card(pool, i.chara_card_id.unwrap_or(0)).await? {
+                out.push(c);
+            }
+        }
+        Ok(out)
+    }
+
+    /// `deck_clean_up_all`. The slot restriction check (`slot_check`) is not
+    /// ported yet; slots are treated as valid.
+    pub async fn deck_clean_up_all(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+        if self.decks.is_empty() {
+            return Ok(());
+        }
+        let binder_id = self.decks[0].deck.id;
+        for idx in 1..self.decks.len() {
+            let d = &self.decks[idx];
+            let cs = Self::deck_cards(pool, d).await?;
+            let mut ok = cs.len() <= CHARA_CARD_DECK_MAX;
+            if ok && !cs.is_empty() {
+                ok = matches!(cs[0].kind.unwrap_or(0), CC_KIND_CHARA | CC_KIND_REBORN_CHARA | CC_KIND_RENTAL | CC_KIND_EPISODE);
+            }
+            if ok {
+                for cci in &d.cards {
+                    let Some(c) = chara_card(pool, cci.chara_card_id.unwrap_or(0)).await? else { continue };
+                    for ci in &d.cards {
+                        if ci.id == cci.id {
+                            continue;
+                        }
+                        if let Some(cic) = chara_card(pool, ci.chara_card_id.unwrap_or(0)).await? {
+                            if cic.same_person(&c) {
+                                ok = false;
+                            }
+                        }
+                    }
+                }
+            }
+            if ok && !cs.is_empty() && d.cards.iter().any(|c| c.position as usize >= cs.len()) {
+                ok = false;
+            }
+            if !ok {
+                // deck_reset(binder)
+                for s in &d.slots {
+                    Self::touch(pool, "chara_card_slot_inventories", s.id, "chara_card_deck_id = ?, deck_position = ?", vec![Some(binder_id), Some(0)]).await?;
+                }
+                for c in &d.cards {
+                    Self::touch(pool, "card_inventories", c.id, "chara_card_deck_id = ?, position = ?", vec![Some(binder_id), Some(0)]).await?;
+                }
+                tracing::info!("Avatar: [deck_reset] ID: {}", d.deck.id);
+                // Sequel keeps the deck's cached inventories; the binder's
+                // cache was already loaded, so neither list changes in memory.
+            }
+        }
+        Ok(())
+    }
+
+    /// `quest_all_out`.
+    pub async fn quest_all_out(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+        let mut keep = Vec::new();
+        for q in std::mem::take(&mut self.quests) {
+            let st = q.status.unwrap_or(-1);
+            if st == QS_INPROGRESS || st == QS_SOLVED || st == QS_FAILED {
+                // clear_all(false)
+                sqlx::query("UPDATE avatar_quest_inventories SET status = ?, before_avatar_id = avatar_id, avatar_id = 0, updated_at = ? WHERE id = ?")
+                    .bind(QS_FAILED)
+                    .bind(time::format(time::now()))
+                    .bind(q.id)
+                    .execute(pool)
+                    .await?;
+                tracing::info!("QUEST_INV: [clear_all]inv_id:{},succ false", q.id);
+                self.quest_clear_log(pool, &q).await?;
+            } else {
+                keep.push(q);
+            }
+        }
+        self.quests = keep;
+        for d in &mut self.decks {
+            if d.deck.status == Some(CDS_QUEST) {
+                d.deck.status = Some(CDS_NONE);
+                Self::touch(pool, "chara_card_decks", d.deck.id, "status = ?", vec![Some(CDS_NONE)]).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `QuestClearLog.create_log(id, inv, nil, RESULT_PO_DELETE, server_type, floor_count)`.
+    async fn quest_clear_log(&self, pool: &SqlitePool, q: &QuestInv) -> sqlx::Result<()> {
+        let decks = load_decks(pool, self.id()).await?;
+        let d_i = q.deck_index.unwrap_or(1).max(0) as usize;
+        let ids: Vec<i64> = match decks.get(d_i) {
+            Some(d) => Self::deck_cards(pool, d).await?.into_iter().map(|c| c.id).collect(),
+            None => Vec::new(),
+        };
+        let map: Option<(Option<i64>,)> = sqlx::query_as("SELECT quest_map_id FROM quests WHERE id = ?")
+            .bind(q.quest_id.unwrap_or(0))
+            .fetch_optional(pool)
+            .await?;
+        let qp = if map.and_then(|m| m.0) == Some(QM_EV_INFINITE_TOWER) { self.row.floor_count.unwrap_or(0) } else { 0 };
+        let now = time::format(time::now());
+        sqlx::query(
+            "INSERT INTO quest_clear_logs (avatar_id, quest_inventory_id, finish_point, chara_card_id_0, chara_card_id_1, \
+             chara_card_id_2, result, quest_point, server_type, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(self.id())
+        .bind(q.id)
+        .bind(ids.first().copied().unwrap_or(0))
+        .bind(ids.get(1).copied().unwrap_or(0))
+        .bind(ids.get(2).copied().unwrap_or(0))
+        .bind(RESULT_PO_DELETE)
+        .bind(qp)
+        .bind(self.row.server_type.unwrap_or(0))
+        .bind(&now)
+        .bind(&now)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn parts(&mut self, pool: &SqlitePool) -> sqlx::Result<&mut Vec<PartInv>> {
+        if self.parts.is_none() {
+            self.parts = Some(
+                sqlx::query_as("SELECT id, avatar_id, avatar_part_id, used, end_at FROM part_inventories WHERE avatar_id = ? ORDER BY id")
+                    .bind(self.id())
+                    .fetch_all(pool)
+                    .await?,
+            );
+        }
+        Ok(self.parts.as_mut().unwrap())
+    }
+
+    /// `PartInventory#work_end?` on every loaded part: expired parts are
+    /// unequipped and detached from the avatar but stay in the cached list.
+    async fn expire_parts(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+        let now = time::now();
+        let player = self.row.player_id.unwrap_or(0);
+        let parts = self.parts(pool).await?;
+        for p in parts.iter_mut() {
+            let Some(end) = p.end_at.as_deref().and_then(time::parse) else { continue };
+            if now > end {
+                if p.equiped() {
+                    p.used = Some(p.used.unwrap_or(0) ^ APS_USED);
+                }
+                let before = p.avatar_id;
+                p.avatar_id = Some(0);
+                sqlx::query("UPDATE part_inventories SET used = ?, before_avatar_id = ?, avatar_id = 0, updated_at = ? WHERE id = ?")
+                    .bind(p.used)
+                    .bind(before)
+                    .bind(time::format(time::now()))
+                    .bind(p.id)
+                    .execute(pool)
+                    .await?;
+                tracing::info!("<UID:{player}>Avatart:[chck_time_over] {}", p.id);
+            }
+        }
+        Ok(())
+    }
+
+    /// `all_equiped_parts_check` followed by `save_changes`.
+    async fn all_equiped_parts_check(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+        let mut recovery = AVATAR_RECOVERY_SEC;
+        let mut quest_max = QUEST_MAX;
+        let (mut exp_pow, mut gem_pow, mut find_pow) = (100, 100, 100);
+        let equipped: Vec<i64> =
+            self.parts(pool).await?.iter().filter(|p| p.equiped()).filter_map(|p| p.avatar_part_id).collect();
+        for part_id in equipped {
+            let r: Option<(Option<i64>, Option<i64>)> = sqlx::query_as("SELECT power_type, power FROM avatar_parts WHERE id = ?")
+                .bind(part_id)
+                .fetch_optional(pool)
+                .await?;
+            let Some((pt, pw)) = r else { continue };
+            let pw = pw.unwrap_or(0);
+            match pt.unwrap_or(0) {
+                PE_SHORTEN_RECOVERY_TIME => {
+                    recovery -= pw * 60;
+                    if recovery < 60 {
+                        recovery = 60;
+                    }
+                }
+                PE_INCREASE_QUEST_INVENTORY_MAX => quest_max += pw,
+                PE_MULTIPLY_EXP_POW => exp_pow += pw,
+                PE_MULTIPLY_GEM_POW => gem_pow += pw,
+                PE_SHORTEN_QUEST_FIND_TIME => find_pow -= pw,
+                _ => {}
+            }
+        }
+        let r = &mut self.row;
+        let changed = r.recovery_interval != Some(recovery)
+            || r.quest_inventory_max != Some(quest_max)
+            || r.exp_pow != Some(exp_pow)
+            || r.gem_pow != Some(gem_pow)
+            || r.quest_find_pow != Some(find_pow);
+        r.recovery_interval = Some(recovery);
+        r.quest_inventory_max = Some(quest_max);
+        r.exp_pow = Some(exp_pow);
+        r.gem_pow = Some(gem_pow);
+        r.quest_find_pow = Some(find_pow);
+        if changed {
+            sqlx::query(
+                "UPDATE avatars SET recovery_interval = ?, quest_inventory_max = ?, exp_pow = ?, gem_pow = ?, quest_find_pow = ?, updated_at = ? WHERE id = ?",
+            )
+            .bind(recovery)
+            .bind(quest_max)
+            .bind(exp_pow)
+            .bind(gem_pow)
+            .bind(find_pow)
+            .bind(time::format(time::now()))
+            .bind(r.id)
+            .execute(pool)
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// `get_next_recovery_time(false)`.
+    async fn next_recovery_time(&mut self, pool: &SqlitePool) -> sqlx::Result<i64> {
+        let r = &mut self.row;
+        let max = r.energy.unwrap_or(0) >= r.energy_max.unwrap_or(0);
+        let mut ret = 0;
+        if let (Some(last), false) = (r.last_recovery_at.as_deref().and_then(time::parse), max) {
+            let t = time::now();
+            let mut last = last;
+            if last > t {
+                last = t;
+                r.last_recovery_at = Some(time::format(t));
+                Self::touch_avatar_last_recovery(pool, r.id, r.last_recovery_at.as_deref().unwrap()).await?;
+            }
+            let interval = r.recovery_interval.unwrap_or(0).max(1);
+            ret = interval - secs_trunc(t - last);
+        }
+        Ok(ret.max(0))
+    }
+
+    async fn touch_avatar_last_recovery(pool: &SqlitePool, id: i64, at: &str) -> sqlx::Result<()> {
+        sqlx::query("UPDATE avatars SET last_recovery_at = ?, updated_at = ? WHERE id = ?")
+            .bind(at)
+            .bind(time::format(time::now()))
+            .bind(id)
+            .execute(pool)
+            .await?;
+        Ok(())
+    }
+
+    /// `get_event_quest_flag_inventory(event_id)`, creating it when missing.
+    async fn event_flag(pool: &SqlitePool, avatar_id: i64, event_id: i64) -> sqlx::Result<(i64, i64)> {
+        let rows: Vec<(i64, Option<i64>, Option<i64>)> =
+            sqlx::query_as("SELECT event_id, quest_flag, quest_clear_num FROM event_quest_flag_inventories WHERE avatar_id = ?")
+                .bind(avatar_id)
+                .fetch_all(pool)
+                .await?;
+        // Ruby keeps the last match.
+        if let Some(r) = rows.iter().rev().find(|r| r.0 == event_id) {
+            return Ok((r.1.unwrap_or(0), r.2.unwrap_or(0)));
+        }
+        let map_start = match event_id {
+            QUEST_TUTORIAL_ID => QUEST_TUTORIAL_MAP_START,
+            QUEST_CHARA_VOTE_ID => QUEST_CHARA_VOTE_MAP_END,
+            _ => QUEST_EVENT_MAP_START,
+        };
+        let now = time::format(time::now());
+        sqlx::query(
+            "INSERT INTO event_quest_flag_inventories (avatar_id, event_id, quest_flag, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(avatar_id)
+        .bind(event_id)
+        .bind(map_start)
+        .bind(&now)
+        .bind(&now)
+        .execute(pool)
+        .await?;
+        Ok((map_start, 0))
+    }
+
+    async fn deck_cost(pool: &SqlitePool, d: &DeckSet) -> sqlx::Result<i64> {
+        let mut ret = 0;
+        if d.cards.len() > CHARA_CARD_DECK_MAX {
+            return Ok(0);
+        }
+        let mut costs = Vec::new();
+        for i in &d.cards {
+            if let Some(cc) = chara_card(pool, i.chara_card_id.unwrap_or(0)).await? {
+                costs.push(cc.deck_cost.unwrap_or(0));
+            }
+        }
+        if d.cards.len() == 1 {
+            ret += costs.first().copied().unwrap_or(0);
+        } else if let Some(&max) = costs.iter().max() {
+            for c in &costs {
+                let rem = ((max - c) / DECK_COST_CORRECTION_CRITERIA).min(2);
+                ret += c + rem * DECK_COST_CORRECTION_VALUE;
+            }
+        }
+        for s in &d.slots {
+            let id = s.card_id.unwrap_or(0);
+            ret += match s.kind.unwrap_or(-1) {
+                SCT_WEAPON => {
+                    if s.combined() {
+                        tracing::warn!("slot {}: combined weapon cost not ported yet, using card cost", s.id);
+                    }
+                    card_cost(pool, "weapon_cards", id).await?.unwrap_or(0)
+                }
+                SCT_EQUIP => card_cost(pool, "equip_cards", id).await?.unwrap_or(0),
+                SCT_EVENT => card_cost(pool, "event_cards", id).await?.unwrap_or(0),
+                _ => 0,
+            };
+        }
+        Ok(ret)
+    }
+
+    /// Arguments of `sc_avatar_info`, in order (`get_avatar_info_set`).
+    pub async fn info_set(&mut self, pool: &SqlitePool) -> sqlx::Result<AvatarInfo> {
+        self.expire_parts(pool).await?;
+        self.all_equiped_parts_check(pool).await?;
+        let remain = self.next_recovery_time(pool).await?;
+        let now = time::now();
+        let parts = self.parts(pool).await?.clone();
+        let items: Vec<ItemInv> =
+            sqlx::query_as("SELECT id, avatar_item_id, state FROM item_inventories WHERE avatar_id = ? AND state < ? ORDER BY id")
+                .bind(self.id())
+                .bind(ITEM_STATE_USED)
+                .fetch_all(pool)
+                .await?;
+        let decks = self.decks.clone();
+        let cards: Vec<&CardInv> = decks.iter().flat_map(|d| d.cards.iter()).collect();
+        let slots: Vec<(usize, &SlotInv)> =
+            decks.iter().enumerate().flat_map(|(i, d)| d.slots.iter().map(move |s| (i, s))).collect();
+        let mut costs = Vec::new();
+        for d in &decks {
+            costs.push(Self::deck_cost(pool, d).await?);
+        }
+
+        // Quests: quest_find? marks found quests as new in the cached objects.
+        let mut quest_ids = Vec::new();
+        for q in self.quests.iter_mut() {
+            if q.status == Some(QS_PENDING) {
+                let found = q.find_at.as_deref().and_then(time::parse).is_some_and(|f| time::now() > f);
+                if found {
+                    q.status = Some(QS_NEW);
+                    Self::touch(pool, "avatar_quest_inventories", q.id, "status = ?", vec![Some(QS_NEW)]).await?;
+                    quest_ids.push(q.quest_id.unwrap_or(0));
+                } else {
+                    quest_ids.push(0);
+                }
+            } else {
+                quest_ids.push(q.quest_id.unwrap_or(0));
+            }
+        }
+        let qnow = time::now();
+        let find_times: Vec<i64> = self
+            .quests
+            .iter()
+            .map(|q| {
+                if q.status == Some(QS_PENDING) {
+                    q.find_at.as_deref().and_then(time::parse).map_or(0, |f| secs_trunc(f - qnow))
+                } else {
+                    0
+                }
+            })
+            .collect();
+        let mut ba_names = Vec::new();
+        for q in &self.quests {
+            let name = match q.before_avatar_id {
+                None | Some(0) => None,
+                Some(id) => {
+                    let r: Option<(Option<String>,)> =
+                        sqlx::query_as("SELECT name FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?;
+                    r.and_then(|r| r.0)
+                }
+            };
+            ba_names.push(name.unwrap_or_else(|| QUEST_PRESENT_AVATAR_NAME_NIL.to_string()));
+        }
+
+        let sale_rest = self
+            .row
+            .sale_limit_at
+            .as_deref()
+            .and_then(time::parse)
+            .map_or(0, |l| if now <= l { secs_trunc(l - now) } else { 0 });
+        let (ev_flag, ev_clear) = Self::event_flag(pool, self.id(), QUEST_EVENT_ID).await?;
+        let (tu_flag, tu_clear) = Self::event_flag(pool, self.id(), QUEST_TUTORIAL_ID).await?;
+        let (cv_flag, cv_clear) = Self::event_flag(pool, self.id(), QUEST_CHARA_VOTE_ID).await?;
+
+        let r = &self.row;
+        Ok(AvatarInfo {
+            id: r.id,
+            name: r.name.clone().unwrap_or_default(),
+            gems: r.gems.unwrap_or(0),
+            exp: r.exp.unwrap_or(0),
+            level: r.level.unwrap_or(0),
+            energy: r.energy.unwrap_or(0),
+            energy_max: r.energy_max.unwrap_or(0),
+            recov_inter: r.recovery_interval.unwrap_or(0),
+            remain_time: remain,
+            point: r.point.unwrap_or(0),
+            win: r.win.unwrap_or(0),
+            lose: r.lose.unwrap_or(0),
+            draw: r.draw.unwrap_or(0),
+            part_num: parts.len() as i64,
+            part_inv_id: join(parts.iter().map(|p| p.id)),
+            part_array: join(parts.iter().map(|p| p.avatar_part_id.unwrap_or(0))),
+            part_used: join(parts.iter().map(|p| p.used.unwrap_or(0))),
+            part_end_at: join(parts.iter().map(|p| p.end_at_secs(now))),
+            item_num: items.len() as i64,
+            item_inv_id: join(items.iter().map(|i| i.id)),
+            item_array: join(items.iter().map(|i| i.avatar_item_id.unwrap_or(0))),
+            item_state_array: join(items.iter().map(|i| i.state.unwrap_or(0))),
+            deck_num: decks.len() as i64,
+            deck_name: decks.iter().map(|d| d.deck.name.clone().unwrap_or_default()).collect::<Vec<_>>().join(","),
+            deck_kind: join(decks.iter().map(|d| d.deck.kind.unwrap_or(0))),
+            deck_level: join(decks.iter().map(|d| d.deck.level.unwrap_or(0))),
+            deck_exp: join(decks.iter().map(|d| d.deck.exp.unwrap_or(0))),
+            deck_status: join(decks.iter().map(|d| d.deck.status.unwrap_or(0))),
+            deck_cost: join(costs),
+            deck_max_cost: join(decks.iter().map(|d| d.deck.max_cost.unwrap_or(0))),
+            card_num: cards.len() as i64,
+            card_inv_id: join(cards.iter().map(|c| c.id)),
+            card_array: join(cards.iter().map(|c| c.chara_card_id.unwrap_or(0))),
+            deck_index: join(cards.iter().map(|c| {
+                decks.iter().position(|d| Some(d.deck.id) == c.chara_card_deck_id).map_or(String::new(), |i| i.to_string())
+            })),
+            deck_position: join(cards.iter().map(|c| c.position)),
+            slots_num: slots.len() as i64,
+            slot_inv_id: join(slots.iter().map(|(_, s)| s.id)),
+            slot_array: join(slots.iter().map(|(_, s)| s.card_id.unwrap_or(0))),
+            slot_type: join(slots.iter().map(|(_, s)| s.kind.unwrap_or(0))),
+            slot_combined: join(slots.iter().map(|(_, s)| s.combined())),
+            slot_combine_data: join(slots.iter().filter(|(_, s)| s.combined()).map(|(_, s)| {
+                format!(
+                    "{}|{}|{}|{}|{}|{}",
+                    s.level.unwrap_or(0),
+                    s.exp.unwrap_or(0),
+                    s.combine_param1_upper(),
+                    s.combine_param1_lower(),
+                    s.combine_param2.unwrap_or(0),
+                    s.combine_param3.unwrap_or(0)
+                )
+            })),
+            slot_deck_index: join(slots.iter().map(|(i, _)| *i)),
+            slot_deck_position: join(slots.iter().map(|(_, s)| s.deck_position.map_or(String::new(), |v| v.to_string()))),
+            slot_card_position: join(slots.iter().map(|(_, s)| s.card_position.map_or(String::new(), |v| v.to_string()))),
+            quest_max: r.quest_inventory_max.unwrap_or(0),
+            quest_num: self.quests.len() as i64,
+            quest_inv_id: join(self.quests.iter().map(|q| q.id)),
+            quest_array: join(quest_ids),
+            quest_status: join(self.quests.iter().map(|q| q.status.map_or(String::new(), |v| v.to_string()))),
+            quest_find_time: join(find_times),
+            quest_ba_name: ba_names.join(","),
+            quest_flag: r.quest_flag.unwrap_or(0),
+            quest_clear_num: r.quest_clear_num.unwrap_or(0),
+            friend_max: r.friend_max.unwrap_or(10),
+            part_max: r.part_inventory_max.unwrap_or(30),
+            free_duel_count: r.free_duel_count.unwrap_or(0),
+            exp_pow: r.exp_pow.unwrap_or(0),
+            gem_pow: r.gem_pow.unwrap_or(0),
+            quest_find_pow: r.quest_find_pow.unwrap_or(0),
+            current_deck: r.current_deck.unwrap_or(0),
+            sale_type: r.sale_type.unwrap_or(0),
+            sale_limit_rest_time: sale_rest,
+            favorite_chara_id: r.favorite_chara_id.unwrap_or(0),
+            floor_count: r.floor_count.unwrap_or(0),
+            event_quest_flag: ev_flag,
+            event_quest_clear_num: ev_clear,
+            tutorial_quest_flag: tu_flag,
+            tutorial_quest_clear_num: tu_clear,
+            chara_vote_quest_flag: cv_flag,
+            chara_vote_quest_clear_num: cv_clear,
+        })
+    }
+}
+
+/// Values of `sc_avatar_info`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AvatarInfo {
+    pub id: i64,
+    pub name: String,
+    pub gems: i64,
+    pub exp: i64,
+    pub level: i64,
+    pub energy: i64,
+    pub energy_max: i64,
+    pub recov_inter: i64,
+    pub remain_time: i64,
+    pub point: i64,
+    pub win: i64,
+    pub lose: i64,
+    pub draw: i64,
+    pub part_num: i64,
+    pub part_inv_id: String,
+    pub part_array: String,
+    pub part_used: String,
+    pub part_end_at: String,
+    pub item_num: i64,
+    pub item_inv_id: String,
+    pub item_array: String,
+    pub item_state_array: String,
+    pub deck_num: i64,
+    pub deck_name: String,
+    pub deck_kind: String,
+    pub deck_level: String,
+    pub deck_exp: String,
+    pub deck_status: String,
+    pub deck_cost: String,
+    pub deck_max_cost: String,
+    pub card_num: i64,
+    pub card_inv_id: String,
+    pub card_array: String,
+    pub deck_index: String,
+    pub deck_position: String,
+    pub slots_num: i64,
+    pub slot_inv_id: String,
+    pub slot_array: String,
+    pub slot_type: String,
+    pub slot_combined: String,
+    pub slot_combine_data: String,
+    pub slot_deck_index: String,
+    pub slot_deck_position: String,
+    pub slot_card_position: String,
+    pub quest_max: i64,
+    pub quest_num: i64,
+    pub quest_inv_id: String,
+    pub quest_array: String,
+    pub quest_status: String,
+    pub quest_find_time: String,
+    pub quest_ba_name: String,
+    pub quest_flag: i64,
+    pub quest_clear_num: i64,
+    pub friend_max: i64,
+    pub part_max: i64,
+    pub free_duel_count: i64,
+    pub exp_pow: i64,
+    pub gem_pow: i64,
+    pub quest_find_pow: i64,
+    pub current_deck: i64,
+    pub sale_type: i64,
+    pub sale_limit_rest_time: i64,
+    pub favorite_chara_id: i64,
+    pub floor_count: i64,
+    pub event_quest_flag: i64,
+    pub event_quest_clear_num: i64,
+    pub tutorial_quest_flag: i64,
+    pub tutorial_quest_clear_num: i64,
+    pub chara_vote_quest_flag: i64,
+    pub chara_vote_quest_clear_num: i64,
+}
+
+impl AvatarInfo {
+    /// Encode as `sc_avatar_info` (`int` packs as `N`, `char` as `c`).
+    pub fn encode(&self) -> Vec<u8> {
+        let i = |v: i64| v as u32;
+        let c = |v: i64| v as i8;
+        unlight_protocol::data::send::sc_avatar_info(
+            i(self.id), &self.name, i(self.gems), i(self.exp), i(self.level), i(self.energy), i(self.energy_max),
+            i(self.recov_inter), i(self.remain_time), i(self.point), i(self.win), i(self.lose), i(self.draw),
+            i(self.part_num), &self.part_inv_id, &self.part_array, &self.part_used, &self.part_end_at,
+            i(self.item_num), &self.item_inv_id, &self.item_array, &self.item_state_array, i(self.deck_num),
+            &self.deck_name, &self.deck_kind, &self.deck_level, &self.deck_exp, &self.deck_status, &self.deck_cost,
+            &self.deck_max_cost, i(self.card_num), &self.card_inv_id, &self.card_array, &self.deck_index,
+            &self.deck_position, i(self.slots_num), &self.slot_inv_id, &self.slot_array, &self.slot_type,
+            &self.slot_combined, &self.slot_combine_data, &self.slot_deck_index, &self.slot_deck_position,
+            &self.slot_card_position, c(self.quest_max), c(self.quest_num), &self.quest_inv_id, &self.quest_array,
+            &self.quest_status, &self.quest_find_time, &self.quest_ba_name, i(self.quest_flag), i(self.quest_clear_num),
+            i(self.friend_max), i(self.part_max), c(self.free_duel_count), i(self.exp_pow), i(self.gem_pow),
+            i(self.quest_find_pow), c(self.current_deck), c(self.sale_type), i(self.sale_limit_rest_time),
+            i(self.favorite_chara_id), i(self.floor_count), i(self.event_quest_flag), i(self.event_quest_clear_num),
+            i(self.tutorial_quest_flag), i(self.tutorial_quest_clear_num), i(self.chara_vote_quest_flag),
+            i(self.chara_vote_quest_clear_num),
+        )
+    }
+}

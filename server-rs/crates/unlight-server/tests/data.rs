@@ -17,6 +17,7 @@ const T: Duration = Duration::from_secs(3);
 struct Stack {
     auth: String,
     data: String,
+    pool: Option<sqlx::SqlitePool>,
     _dir: tempfile::TempDir,
 }
 
@@ -26,7 +27,7 @@ struct Stack {
 async fn start() -> Stack {
     let dir = tempfile::tempdir().unwrap();
     if let (Ok(auth), Ok(data)) = (std::env::var("UNLIGHT_TARGET_AUTH"), std::env::var("UNLIGHT_TARGET_DATA")) {
-        return Stack { auth, data, _dir: dir };
+        return Stack { auth, data, pool: None, _dir: dir };
     }
     let path = dir.path().join("game.db");
     std::fs::File::create(&path).unwrap();
@@ -36,8 +37,8 @@ async fn start() -> Stack {
     let ld = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (auth, data) = (la.local_addr().unwrap().to_string(), ld.local_addr().unwrap().to_string());
     tokio::spawn(serve(AuthServer::new(pool.clone()).await.unwrap(), la));
-    tokio::spawn(serve(DataServer::new(pool, ClientKeys::default()), ld));
-    Stack { auth, data, _dir: dir }
+    tokio::spawn(serve(DataServer::new(pool.clone(), ClientKeys::default()), ld));
+    Stack { auth, data, pool: Some(pool), _dir: dir }
 }
 
 fn uniq(base: &str) -> String {
@@ -167,4 +168,43 @@ async fn unknown_player_lookup_is_silent_and_search_excludes_self() {
     d.send(&data::Request::CsCheckExistPlayer { uid: b"nobody-here".to_vec() }.encode()).await.unwrap();
     d.send(&data::Request::CsFindAvatar { avatar_name: b"zz-no-such-avatar".to_vec() }.encode()).await.unwrap();
     assert_eq!(recv(&mut d).await, data::Response::ScResultAvatarsList { avatars: Vec::new() });
+}
+
+/// Avatar info for an existing avatar, built directly in the database.
+/// The values follow `Avatar#get_avatar_info_set` (deck cost correction,
+/// deck index lists, event flag inventories created on first read).
+#[tokio::test]
+async fn existing_avatar_gets_avatar_info() {
+    let s = start().await;
+    let Some(pool) = s.pool.clone() else { return };
+    let user = uniq("veteran");
+    let (_auth, uid, strong) = login(&s.auth, &user).await;
+    let sql = format!(
+        "INSERT INTO charactors (id, name, parent_id) VALUES (1, 'A', 0), (2, 'B', 0), (3, 'C', 0);
+         INSERT INTO chara_cards (id, name, kind, deck_cost, charactor_id) VALUES (1, 'a', 0, 10, 1), (21, 'b', 0, 3, 2), (31, 'c', 0, 17, 3);
+         INSERT INTO avatars (id, name, player_id, gems, energy, energy_max) VALUES (7, '{user}', {uid}, 100, 5, 5);
+         INSERT INTO chara_card_decks (id, name, avatar_id) VALUES (10, 'Binder', 7), (11, 'Deck 1', 7);
+         INSERT INTO card_inventories (id, chara_card_deck_id, chara_card_id, position) VALUES (100, 11, 1, 0), (101, 11, 21, 1), (102, 11, 31, 2), (103, 10, 1, 0);
+         INSERT INTO part_inventories (id, avatar_id, avatar_part_id, used) VALUES (5, 7, 1, 1);
+         INSERT INTO avatar_parts (id, name, power_type, power) VALUES (1, 'p', 3, 20);"
+    );
+    sqlx::raw_sql(&sql).execute(&pool).await.unwrap();
+    let mut d = data_login(&s.data, uid, &strong).await;
+    recv(&mut d).await;
+    let data::Response::ScAvatarInfo { id, deck_num, deck_cost, card_inv_id, deck_index, deck_position, exp_pow, part_used, event_quest_flag, tutorial_quest_flag, chara_vote_quest_flag, quest_ba_name, .. } = recv(&mut d).await else {
+        panic!("expected sc_avatar_info")
+    };
+    assert_eq!(id, 7);
+    assert_eq!(deck_num, 2);
+    // costs 10, 3, 17: max 17, corrections (7/7)*5, (14/7)*5, 0 -> 15 + 13 + 17
+    assert_eq!(deck_cost, b"10,45".to_vec());
+    assert_eq!(card_inv_id, b"103,100,101,102".to_vec());
+    assert_eq!(deck_index, b"0,1,1,1".to_vec());
+    assert_eq!(deck_position, b"0,0,1,2".to_vec());
+    assert_eq!(exp_pow, 120, "equipped part raises exp_pow");
+    assert_eq!(part_used, b"1".to_vec());
+    assert_eq!((event_quest_flag, tutorial_quest_flag, chara_vote_quest_flag), (3026, 2008, 5006));
+    assert_eq!(quest_ba_name, Vec::<u8>::new());
+    let n: (i64,) = sqlx::query_as("SELECT count(*) FROM event_quest_flag_inventories WHERE avatar_id = 7").fetch_one(&pool).await.unwrap();
+    assert_eq!(n.0, 3);
 }

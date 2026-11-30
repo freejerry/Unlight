@@ -59,6 +59,14 @@ cargo test
   cargo test --test auth rust_auth_session_is_accepted_by_ruby_lobby
   ```
 
+- **已有角色的登入**：`unlight-probe` 會登入任一組 Auth＋Data 並列出每個 Data 回覆的欄位。對同一份資料庫快照分別跑原版和 Rust，再比較輸出：
+
+  ```bash
+  cargo run --bin unlight-probe -- --auth 127.0.0.1:13001 --data 127.0.0.1:13003 --user NAME --pass PASS
+  ```
+
+  主資料用 `tools/legacy-build` 的 `import-tcn.rb` 與 `bootstrap-cpu.rb` 匯入（不需要 Flex），再以 `run.py serve --master ... --playtest-user NAME --playtest-first-quest` 建立有角色、牌組與任務的測試帳號。
+
 重新產生 Ruby 參考資料（`srp_vectors.rb` 需要 `gmp` gem）：
 
 ```bash
@@ -72,7 +80,7 @@ ruby server-rs/tools/srp_vectors.rb > server-rs/fixtures/srp_vectors.json
 | 服務 | 原版 | 埠 | 命令（收／送） | 狀態 |
 | --- | --- | --- | --- | --- |
 | Auth | `authserver.rb` | 12001 | 10／10 | 完成，原版斷言與混合堆疊皆通過 |
-| Data | `dataserver.rb` + `data_controller.rb` | 12003 | 17／27 | 進行中：交握、登入、新角色的註冊選項、故事文字、玩家查詢與角色搜尋已完成，同一組測試在 Rust、原版 Ruby、Ruby Auth＋Rust Data 三種組合都通過。已有角色的 `sc_avatar_info` 與成就資料是下一步 |
+| Data | `dataserver.rb` + `data_controller.rb` | 12003 | 17／27 | 進行中：交握、登入、新角色註冊選項、故事、查詢完成；已有角色的 `sc_avatar_info` 已對原版逐欄比對一致（只差隨時間變動的 AP 回復秒數）。成就系統、補償道具、好友與排行榜待做 |
 | GlobalChat | `globalchatserver.rb` + `global_chat_controller.rb` | 12020 | 5／5 | 待做 |
 | Lobby | `lobbyserver.rb` + `lobby_controller.rb` | 12002 | 55／71 | 待做 |
 | Quest | `quest_server.rb` + `quest_controller.rb` | 12005 | 41／136 | 待做，需要對戰引擎 |
