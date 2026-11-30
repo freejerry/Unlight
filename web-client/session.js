@@ -188,6 +188,21 @@ const SYNTHESIS_SINGLE_CREST_RESULTS = new Map([
   [SYNTHESIS_HAUMEA_CREST_ID, new Set([...SYNTHESIS_DUAL_CREST_RESULTS, 10017, 10035, 10042, 10050, 10052,
     10055, 10059, 10061, 10067, 10071, 10075])],
 ]);
+// WeaponCards.csv, restricted characters and innate passives for the reachable Crest masters.
+const SYNTHESIS_CREST_MASTER_FIELDS = new Map([
+  [10000, '1', 41], [10001, '2', 42], [10002, '3', 43], [10003, '4', 44], [10004, '5', 45],
+  [10005, '6', 46], [10006, '7', 47], [10007, '8', 48], [10008, '9', 49], [10009, '10', 50],
+  [10012, '13', 53], [10013, '14', 54], [10016, '17', 57], [10017, '18', 58], [10018, '19', 59],
+  [10020, '21', 61], [10021, '22', 62], [10023, '24', 64], [10024, '25', 65], [10025, '26', 66],
+  [10028, '29', 68], [10029, '30', 69], [10030, '31', 71], [10031, '32', 72], [10032, '33', 73],
+  [10034, '35', 75], [10035, '36', 76], [10036, '37', 77], [10038, '39', 79], [10039, '40', 80],
+  [10041, '42', 82], [10042, '43', 83], [10043, '44', 84], [10045, '46', 86], [10047, '48', 88],
+  [10049, '50', 90], [10050, '51', 91], [10051, '52', 92], [10052, '53', 93], [10053, '54', 94],
+  [10054, '55', 95], [10055, '57', 97], [10056, '58', 98], [10058, '60', 100], [10059, '61', 101],
+  [10060, '62', 102], [10061, '63', 103], [10062, '64', 110], [10064, '66', 112], [10066, '68', 117],
+  [10067, '69', 118], [10068, '70', 119], [10070, '72', 125], [10071, '73', 127], [10072, '74', 128],
+  [10074, '76', 136], [10075, '77', 137],
+].map(([id, restriction, passiveId]) => [id, { restriction, passiveId }]));
 // AvatarItems.csv: kind ITEM_RESULT (5), item ID followed by its unique character condition.
 const LIBRARY_RESULT_PORTRAIT_CHARACTERS = new Map([[501, 1], [502, 10], [503, 41], [504, 48], [505, 46], [506, 3]]);
 const LOBBY_SHOP_COIN_CARDS = [10001, 10002, 10003, 10004, 10005, 10011];
@@ -1430,7 +1445,7 @@ function genericSynthesisMaster(baseStats) {
 }
 
 export function isLobbyAddedPassiveBase(cardId) {
-  return cardId === TRIUMPH_THORN_WEAPON_ID || (Number.isInteger(cardId) && cardId >= 9000 && cardId <= 9005);
+  return isLobbyCrestWeapon(cardId) || (Number.isInteger(cardId) && cardId >= 9000 && cardId <= 9005);
 }
 
 function hasNoAddedSynthesisPassives(data, innatePassives, passiveSlots = 0) {
@@ -1450,11 +1465,14 @@ function lobbyWeaponSynthesisRecipe(base, material) {
       && data?.level === 2 && data.exp === 10 && hasNoAddedSynthesisPassives(data, TRIUMPH_THORN_PASSIVES)
       && Array.isArray(data.add) && data.add.length === 4 && Array.from(data.add).every(Number.isInteger)) return 'dedicated-relief';
   const passiveMaterial = Number.isInteger(material.cardId) ? LOBBY_PASSIVE_SYNTHESIS_MATERIALS[material.cardId] : undefined;
+  const crestMaster = SYNTHESIS_CREST_MASTER_FIELDS.get(base.cardId);
   if (base.combined === true && isLobbyAddedPassiveBase(base.cardId) && passiveMaterial
       && Number.isInteger(data?.exp) && data.exp <= SYNTHESIS_MAX_EXPERIENCE - passiveMaterial.experience
       && data.level === weaponLevelForExperience(data.exp) && weaponPassiveSlotsForLevel(data.level) === 1
-      && hasNoAddedSynthesisPassives(data, triumphThorn ? TRIUMPH_THORN_PASSIVES : [], 1)
-      && hasCoherentSynthesisAddStats(data, triumphThorn ? SYNTHESIS_RESTRICTION_BONUS : 0)) return 'added-passive';
+      && hasNoAddedSynthesisPassives(data, crestMaster ? [crestMaster.passiveId] : [], 1)
+      // Flash's duplicate check uses its eligibility pass, which differs from the Ruby-installed pass for #7004.
+      && crestMaster?.passiveId !== getSynthesisPassiveId(passiveMaterial.eligibilityPass)
+      && hasCoherentSynthesisAddStats(data, crestMaster ? SYNTHESIS_RESTRICTION_BONUS : 0)) return 'added-passive';
   if (base.combined !== true || !SYNTHESIS_INITIAL_RESULTS.has(base.cardId) || !(data?.level < 20)) return null;
   if (material.cardId === SYNTHESIS_RELIEF_ID) return 'relief';
   if (base.cardId !== SYNTHESIS_FORTIFIED_DAGGER_ID || material.cardId !== SYNTHESIS_EL_KNIFE_ID
@@ -1480,8 +1498,8 @@ function hasCoherentSynthesisAddStats({ add, level }, restrictionBonus = 0) {
 export function canCombineLobbyWeaponPair(base, material, baseDefinition, materialDefinition) {
   const recipe = lobbyWeaponSynthesisRecipe(base, material);
   const dedicated = recipe === 'dedicated-relief';
-  const restricted = dedicated || (recipe === 'added-passive' && base.cardId === TRIUMPH_THORN_WEAPON_ID);
-  const restriction = restricted ? '1' : '';
+  const crestMaster = recipe === 'added-passive' ? SYNTHESIS_CREST_MASTER_FIELDS.get(base.cardId) : undefined;
+  const restriction = dedicated ? '1' : (crestMaster?.restriction ?? '');
   if (!recipe || baseDefinition?.weaponType !== (recipe === 'initial' ? 0 : 2) || baseDefinition.restriction !== restriction
       || !Number.isInteger(materialDefinition?.materialUseCount) || materialDefinition.materialUseCount < 1) return false;
   if ((dedicated || recipe === 'ordinary') && !hasCoherentSynthesisStats(base, baseDefinition)) return false;
@@ -1495,13 +1513,14 @@ export function canCombineLobbyWeaponPair(base, material, baseDefinition, materi
     const data = base.combinedData;
     if (baseDefinition.id !== base.cardId || materialDefinition.id !== material.cardId
         || !Number.isSafeInteger(baseDefinition.cardCost) || baseDefinition.cardCost < 0
-        || !Array.isArray(baseDefinition.passiveIds) || !sameValues(baseDefinition.passiveIds, restricted ? TRIUMPH_THORN_PASSIVES : [])
+        || !Array.isArray(baseDefinition.passiveIds)
         || materialDefinition.weaponType !== 1 || materialDefinition.restriction !== '' || materialDefinition.materialUseCount !== 1
         || materialDefinition.materialExp !== experience || materialDefinition.materialAddParams !== 0
         || !hasCombinedWeaponBaseShape(data, restriction) || !hasSynthesisStatsWithinMaxima(data)
         || data.baseMax < 0 || data.baseMax > 15 || data.addMax < 0 || data.addMax > 511) return false;
     // Ruby rechecks the unrestricted master even for a passive-only recipe.
-    return restricted || genericSynthesisMaster(data.base) === base.cardId;
+    return crestMaster ? validCrestResultDefinition(baseDefinition)
+      : baseDefinition.passiveIds.length === 0 && genericSynthesisMaster(data.base) === base.cardId;
   }
   if (materialDefinition.weaponType !== 1 || materialDefinition.materialExp !== (recipe === 'initial' ? 5 : 30)) return false;
   return !dedicated || (materialDefinition.restriction === '' && materialDefinition.materialAddParams === 0
@@ -1568,8 +1587,9 @@ export function isLobbyCrestWeapon(cardId) {
 }
 
 function validCrestResultDefinition(definition) {
-  return definition?.weaponType === 2 && typeof definition.restriction === 'string' && /^[1-9]\d*$/.test(definition.restriction)
-    && Array.isArray(definition.passiveIds) && definition.passiveIds.length === 1 && validQuestCardId(definition.passiveIds[0]);
+  const expected = SYNTHESIS_CREST_MASTER_FIELDS.get(definition?.id);
+  return Boolean(expected) && definition.weaponType === 2 && definition.cardCost === 1 && definition.restriction === expected.restriction
+    && Array.isArray(definition.passiveIds) && sameValues(Array.from(definition.passiveIds), [expected.passiveId]);
 }
 
 function matchesOrdinaryWeaponSynthesis(before, after) {

@@ -958,6 +958,18 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
 
 強化近裝使用 `--passive-base 9000 --passive-material 7000`。兩組成功後都維持 Lv3／55 EXP。 [原版固定資料](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-bases/stock-ruby/README.md>)
 
+### 重跑紋章專用武器的追加與重複檢查
+
+使用 `lobby-halls-mutation-fixture.rb` 的 `weapon-synthesis-passive-dedicated 10007` 或 `weapon-synthesis-passive-dedicated 10002`，各準備一個全新的隔離帳號。種子從強化匕首用原服紋章配方取得指定武器。殞星搭配打火石，使用 `--passive-base 10007 --passive-material 7004 --passive-start-exp 125`。黑之王搭配銅鑼，使用 `--passive-base 10002 --passive-material 7005 --passive-start-exp 115`，先拖入赤死獸的爪驗空槽時的固有技能重複警告。兩組再驗另一次滿槽拖放、卡冊順位、原角色限制及重新登入。 [隔離種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [原服與階段截圖](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-dedicated/README.md>)
+
+```bash
+python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-passive \
+  --passive-base 10002 --passive-material 7005 --passive-start-exp 115 \
+  --port 4397 --database "$server_dir/data/game_dev2.db" \
+  --user blackkingqa --password-file "$proof_dir/blackkingqa-password" \
+  --screens "$proof_dir/black-king"
+```
+
 ### 重跑合成還卡與卡冊順位
 
 三條路徑各用一個全新的 `weapon-synthesis-add-passive` 隔離帳號。`--case binder-rank-cancel` 核對拖入一張甲羅後直接取消合成。合成 Back 只還卡，整個牌組 Back 才依序保存甲羅與匕首的順位。`--case binder-rank-reopen` 先退出一次空合成，再開合成時保存匕首順位。拖入甲羅後取消並離開牌組，原服只收到甲羅的順位。兩條路徑都實測普通進出牌組時零寫入，並在重新登入後讀回兩張素材及匕首。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py)

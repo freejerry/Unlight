@@ -322,6 +322,11 @@
 - 「血之恩賜 +」的追加索引為 0。原版 Flash 從即時 `SC66` 的字串讀入時，卡面採用金色徽章。重新登入的 `SC6` 按位元讀入索引 0，卡面改用原圖集的綠色徽章。技能名稱及 5／5 都維持。新版依同一資料來源選用圖示，並沿用原圖集的合成上限 2–5 卡框。 [原版字串讀法](../../../app/client/src/model/WeaponCard.as#L443) · [原版位元讀法](../../../app/client/src/model/WeaponCard.as#L383) · [原版素材索引](../../../source-login/lobby-deck-combine-art/index.json)
 - 強化近裝與凱旋之棘都從正式大廳實跑合成、第二張素材滿槽拒絕、卡冊順位與重新登入。兩組各五筆合成及順位封包與獨立原服逐位元組一致。通用武器的其餘卡號用原服原始碼的最高值與並列規則測試。兩版的細字與武器邊緣仍有取樣差異。 [兩組並排畫面與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-bases/README.md>)
 
+### 紋章專用武器的追加與重複檢查
+
+- 六種單張追加素材擴展至瑪爾斯與哈烏美亞可取得的 57 把專用武器。寫入前核對原主檔的角色限制與固有技能。黑之王、十握劍、塔敏莎利和異端之書各有一種素材會重複其固有技能。空槽時拖入這些配對，原版用「此卡片無法再追加」拒絕。已滿則先顯示「被動技能無法再增加」。佩莉絲與刻瑞斯另覆蓋的 19 把和混合配方仍依矩陣推進。 [原版排序檢查](../../../app/client/src/model/CombineEditDeck.as#L1116) · [原版素材與候選索引](../../../source-login/lobby-deck-combine-art/index.json)
+- 兩版實跑殞星加打火石及黑之王加銅鑼，保留武器實體、固有技能、角色限制和四項各 +5。殞星維持 Lv5、125→140 EXP，黑之王維持 Lv5、115→130 EXP。黑之王在空槽時拒絕重複素材，後續滿槽時保留第二張銅鑼。實跑兩組合成與卡冊順位各五筆封包，並重登確認同一武器、追加技能 5／5。細字與武器邊緣仍有取樣差異。 [兩版重複警告、結果與重登](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-passive-dedicated/README.md>) · [重跑步驟](qa.md#重跑紋章專用武器的追加與重複檢查)
+
 ### 合成還卡與卡冊順位
 
 - 原版還卡時先放回材料，再放回基底。每張的順位取當下卡冊中同座位的實體武器數量，同款素材逐張計入。暫時改變順位也會留下異動標記。外層牌組 Back 或再開合成／成長前才儲存，每次按原本的異動順序寫回仍存在的實體。已消耗的素材從清單移除。純瀏覽退出無寫入。 [原版還卡](../../../app/client/src/model/CombineEditDeck.as#L334) · [原版追加順位](../../../app/client/src/model/WeaponCardDeck.as#L104) · [保存入口](../../../app/client/src/view/scene/edit/DataArea.as#L646) · [重跑步驟](qa.md#重跑合成還卡與卡冊順位)

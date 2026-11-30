@@ -16,7 +16,8 @@ active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin'
                    'weapon-synthesis-ordinary' => 1, 'weapon-synthesis-dedicated-levelup' => 1,
                    'weapon-synthesis-dedicated-craft' => 1, 'weapon-synthesis-dedicated-craft-levelup' => 1,
                    'weapon-synthesis-dedicated-craft-passive' => 1, 'weapon-synthesis-add-passive' => 1,
-                   'weapon-synthesis-passive-material' => 1, 'weapon-synthesis-passive-base' => 1 }.fetch(mode)
+                   'weapon-synthesis-passive-material' => 1, 'weapon-synthesis-passive-base' => 1,
+                   'weapon-synthesis-passive-dedicated' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
@@ -30,6 +31,7 @@ weapon_synthesis_dedicated_craft = mode == 'weapon-synthesis-dedicated-craft' ||
   weapon_synthesis_dedicated_craft_levelup || weapon_synthesis_dedicated_craft_passive
 weapon_synthesis_passive_material = mode == 'weapon-synthesis-passive-material'
 weapon_synthesis_passive_base = mode == 'weapon-synthesis-passive-base'
+weapon_synthesis_passive_dedicated = mode == 'weapon-synthesis-passive-dedicated'
 weapon_synthesis_add_passive = mode == 'weapon-synthesis-add-passive' || weapon_synthesis_passive_material
 passive_material_id = 7001
 if weapon_synthesis_passive_material
@@ -42,15 +44,20 @@ if weapon_synthesis_passive_base
   abort 'Specify original passive base ID 9000 or 10000' unless %w[9000 10000].include?(requested_base)
   passive_base_id = requested_base.to_i
 end
+if weapon_synthesis_passive_dedicated
+  requested_base = ARGV[3]
+  abort 'Specify original dedicated passive base ID 10002 or 10007' unless %w[10002 10007].include?(requested_base)
+  passive_dedicated_id = requested_base.to_i
+end
 avatar_name = '館舍變更驗收'
-if (weapon_synthesis_passive_material || weapon_synthesis_passive_base) && ARGV[4]
+if (weapon_synthesis_passive_material || weapon_synthesis_passive_base || weapon_synthesis_passive_dedicated) && ARGV[4]
   avatar_name = ARGV[4]
   length = avatar_name.encode(Encoding::UTF_16LE).bytesize / 2 if avatar_name.valid_encoding?
   abort 'Specify an unused original avatar name of 3 to 12 characters' unless length&.between?(3, 12) &&
     Avatar.name_check(avatar_name) == Avatar::NAME_INPUT_SUCCESS
 end
 dedicated_weapon_roster = weapon_synthesis_dedicated || weapon_synthesis_dedicated_craft ||
-  weapon_synthesis_add_passive || weapon_synthesis_passive_base
+  weapon_synthesis_add_passive || weapon_synthesis_passive_base || weapon_synthesis_passive_dedicated
 weapon_synthesis_ordinary = mode == 'weapon-synthesis-ordinary'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
 slot_edit = mode == 'slot-edit'
@@ -164,7 +171,7 @@ DB.transaction do
       abort "Unexpected prepared source for ordinary weapon synthesis: #{[result, weapon_ids, packed, mineral.chara_card_deck_id, mineral.before_deck_id].inspect}"
     end
   end
-  if weapon_synthesis_dedicated_craft || weapon_synthesis_add_passive
+  if weapon_synthesis_dedicated_craft || weapon_synthesis_add_passive || weapon_synthesis_passive_dedicated
     relief_requirements = weapon_synthesis_passive_material ? [[5025, 30]] : [[5026, 100]]
     expected_level = weapon_synthesis_passive_material ? 3 : 5
     relief_requirements.concat([[5025, 30], [5024, 10]]) if weapon_synthesis_dedicated_craft_levelup
@@ -223,6 +230,34 @@ DB.transaction do
     # The legacy helper rejects full passive slots globally, unlike Flash's checkCrest and Avatar.combine.
     elsif !weapon_synthesis_dedicated_craft_passive && !CharaCardSlotInventory.combine_check(base, available_materials)
       abort 'Unexpected original crest material eligibility'
+    end
+    if weapon_synthesis_passive_dedicated
+      require_relative 'weapon-dedicated-craft-qa-rng'
+      crest_ids, roll, innate, restriction, passive_material_ids = {
+        10002 => [[6001], 201, [43], '3', [7000, 7005, 7005]],
+        10007 => [[6001, 6003], 2001, [48], '8', [7004, 7004]],
+      }.fetch(passive_dedicated_id)
+      selected = available_materials.select { |row| crest_ids.include?(row.card_id) }
+      draw = WeaponDedicatedCraftFixture.install(account.name, {crest_ids=>roll})
+      begin
+        avatar.binder.refresh
+        abort 'Unexpected original dedicated weapon draw' unless
+          avatar.combine([base.id, *selected.map(&:id)].map(&:to_s)) == [true, passive_dedicated_id, base.id]
+      ensure
+        draw.disable
+      end
+      # Put the unselected Crest aside in the single-Crest fixture before testing passives.
+      (available_materials - selected).each(&:delete_from_deck)
+      passive_rows = passive_material_ids.map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
+      base.refresh
+      abort 'Unexpected original dedicated passive fixture' unless
+        [base.level, base.exp, base.combine_param1_str, base.combine_param2, base.combine_param3] ==
+          [5, 105 + 10 * crest_ids.size, '72058148172924165', 536881152, 268435456] &&
+        base.card.restriction == restriction && base.get_all_passive_id == innate && base.combine_passive_pass_set.empty? &&
+        passive_rows.all? { |row| row && !row.combined? && row.card.material_exp == 15 } &&
+        passive_rows.map { |row| CharaCardSlotInventory.combine_check(base, [row]) } == passive_material_ids.map { |id| id != 7000 } &&
+        binder.refresh.chara_card_slot_inventories.map(&:id).sort == [base.id, *passive_rows.map(&:id)].sort &&
+        available_materials.all? { |row| row.refresh.chara_card_deck_id.zero? && row.before_deck_id == binder.id }
     end
   end
   if weapon_synthesis_passive_base
