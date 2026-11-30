@@ -1,7 +1,7 @@
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
-import { renderCharacterCard } from './character-card.js';
+import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { bindLobbyFriendIndicator } from './lobby.js';
 import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
@@ -10,7 +10,13 @@ import { mountLobbyRecord } from './lobby-record.js';
 const artwork = '/source-login/match-art/';
 const channelLimit = 14;
 const roomLimit = 8;
-const rankedRule = 4;
+const rankedRules = new Set([2, 4, 5, 6]);
+const createRuleWarning = 'チャンネルルールに合わないため、作成できませんでした。';
+const roomRejections = {
+  1: 'AP不足', 2: '這個牌組不存在', 3: '這個牌組不符合遊戲規則', 25: '因為懲罰，而無法創建對戰室',
+  27: '為舉行活動，此頻道除了指定玩家以外無法創建對戰室。',
+};
+const roomPhases = ['rooms', 'create', 'creating', 'hosting', 'cancelling'];
 
 function place(node, [x, y, width, height]) {
   Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
@@ -48,6 +54,102 @@ function crowdedFrame(count, capacity) {
   return frame < 0 ? 5 : frame + 1;
 }
 
+function mountRoomPicker(trigger, options, label, values, onChange, signal) {
+  const document = trigger.ownerDocument;
+  const text = trigger.querySelector('span');
+  const choices = [];
+  let selected = 0;
+  let active = 0;
+  const setActive = (index, scroll = false) => {
+    active = index;
+    trigger.setAttribute('aria-activedescendant', choices[active].id);
+    choices.forEach((option, position) => { option.dataset.active = String(position === active); });
+    if (scroll) {
+      const { offsetTop, offsetHeight } = choices[active];
+      const bottom = offsetTop + offsetHeight - options.clientHeight;
+      options.scrollTop = Math.min(offsetTop, Math.max(options.scrollTop, bottom));
+    }
+  };
+  const close = () => {
+    options.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.removeAttribute('aria-activedescendant');
+  };
+  const open = () => {
+    options.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    setActive(selected);
+    options.scrollTop = Math.max(0, selected - 1) * choices[0].offsetHeight;
+  };
+  const select = index => {
+    selected = index;
+    text.textContent = values[index];
+    choices.forEach((option, position) => option.setAttribute('aria-selected', String(position === selected)));
+    close();
+    onChange?.(selected);
+  };
+  trigger.setAttribute('aria-label', label);
+  for (const [index, value] of values.entries()) {
+    const option = document.createElement('div');
+    option.id = `${trigger.id}-option-${index}`;
+    option.setAttribute('role', 'option');
+    option.textContent = value;
+    option.addEventListener('pointermove', () => setActive(index), { signal });
+    option.addEventListener('pointerdown', event => event.preventDefault(), { signal });
+    option.addEventListener('click', () => { select(index); trigger.focus({ preventScroll: true }); }, { signal });
+    choices.push(option);
+  }
+  options.replaceChildren(...choices);
+  select(0);
+  trigger.addEventListener('click', () => { if (options.hidden) open(); else close(); }, { signal });
+  trigger.addEventListener('blur', close, { signal });
+  trigger.addEventListener('keydown', event => {
+    const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (direction) {
+      event.preventDefault();
+      if (options.hidden) open();
+      else setActive(Math.min(choices.length - 1, Math.max(0, active + direction)), true);
+    } else if (!options.hidden && ['Enter', ' ', 'Escape'].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === 'Escape') close();
+      else select(active);
+    }
+  }, { signal });
+  return { value: () => selected, close };
+}
+
+function animateWaitingText(label, text, { delayMs, durationMs }) {
+  const window = label.ownerDocument.defaultView;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    label.textContent = text;
+    return () => {};
+  }
+  const started = window.performance.now();
+  let next;
+  function tick(now) {
+    const motion = Math.max(0, ((now - started) % (delayMs + durationMs) - delayMs) / durationMs);
+    const length = Math.round(Math.sin(motion * Math.PI / 2) * text.length);
+    const visible = text.slice(0, length);
+    if (label.textContent !== visible) label.textContent = visible;
+    next = window.requestAnimationFrame(tick);
+  }
+  label.textContent = '';
+  next = window.requestAnimationFrame(tick);
+  return () => window.cancelAnimationFrame(next);
+}
+
+async function paintUnknownRoomCard(canvas, signal) {
+  if (!await renderCharacterCard(canvas, UNKNOWN_CHARACTER_CARD, { signal }) || signal.aborted) return;
+  const context = canvas.getContext('2d');
+  // ccframe_a_over frame 6, depth 44 applies this ColorMatrix only to the unknown badge.
+  const badge = context.getImageData(2, 2, 42, 42);
+  for (let offset = 0; offset < badge.data.length; offset += 4) {
+    const gray = Math.round(badge.data[offset] * .3086 + badge.data[offset + 1] * .6094 + badge.data[offset + 2] * .082);
+    badge.data[offset] = badge.data[offset + 1] = badge.data[offset + 2] = gray;
+  }
+  context.putImageData(badge, 2, 2);
+}
+
 async function paintDeckCards(deck, holder, session, signal) {
   holder.replaceChildren();
   const cards = deck?.cards.filter(({ position }) => position >= 0 && position < 3) ?? [];
@@ -80,7 +182,7 @@ async function paintDeckCards(deck, holder, session, signal) {
   }
 }
 
-export function mountMatch(host, { session, signal, onBack, onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
+export function mountMatch(host, { session, signal, onBack, onFriendSearchInvalid, onFriendConfirm, onFriendError, onMatchWarning }) {
   const controller = new AbortController();
   const lifetime = AbortSignal.any([controller.signal, signal]);
   const document = host.ownerDocument;
@@ -99,9 +201,10 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       <h2 id="lobby-match-room-title" tabindex="-1"></h2>
       <button id="lobby-match-channel-back" type="button" aria-label="返回頻道列表"></button>
       <ul id="lobby-match-room-list" aria-labelledby="lobby-match-room-title"></ul>
+      <div id="lobby-match-host-preview" aria-hidden="true" hidden></div>
       <span class="match-room-page" aria-hidden="true">1/1</span>
       <div class="match-room-actions">
-        <button id="lobby-match-create-room" type="button" aria-label="創建對戰室" aria-disabled="true" tabindex="-1" hidden></button>
+        <button id="lobby-match-create-room" type="button" aria-label="創建對戰室" disabled hidden></button>
         <button id="lobby-match-quick" type="button" aria-label="快速比賽" aria-disabled="true" tabindex="-1" hidden></button>
       </div>
     </div>
@@ -129,7 +232,29 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     <button id="lobby-match-cancel-entry" class="stage-panel" type="button" aria-label="取消進入頻道" hidden>
       <span class="stage-panel-title">loading</span><span>Now Loading</span>
     </button>
-    <p class="match-status" role="status" hidden></p>`;
+    <p class="match-status" role="status" hidden></p>
+    <div class="match-room-overlay" hidden>
+      <form id="lobby-match-create-dialog" class="stage-panel" role="dialog" aria-modal="true" aria-labelledby="lobby-match-create-title" hidden>
+        <h2 id="lobby-match-create-title" class="stage-panel-title">創建對戰房間</h2>
+        <label class="match-create-label" for="lobby-match-room-name">房間名</label>
+        <input id="lobby-match-room-name" name="roomName" type="text" maxlength="32" autocomplete="off" spellcheck="false" value="請多關照">
+        <span id="lobby-match-stage-label" class="match-create-label">對戰地點</span>
+        <button id="lobby-match-room-stage" class="match-create-picker" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-match-stage-options"><span></span></button>
+        <span id="lobby-match-rule-label" class="match-create-label">對戰規則</span>
+        <button id="lobby-match-room-rule" class="match-create-picker" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-match-rule-options"><span></span></button>
+        <span id="lobby-match-create-cost" aria-label="所需行動力">x2</span>
+        <button id="lobby-match-create-submit" class="match-room-panel-button" type="submit">ok</button>
+        <button id="lobby-match-create-cancel" class="match-room-panel-button" type="button">cancel</button>
+        <div id="lobby-match-stage-options" class="match-create-options" role="listbox" aria-labelledby="lobby-match-stage-label" hidden></div>
+        <div id="lobby-match-rule-options" class="match-create-options" role="listbox" aria-labelledby="lobby-match-rule-label" hidden></div>
+      </form>
+      <section id="lobby-match-host-wait" class="stage-panel" role="dialog" aria-modal="true" aria-labelledby="lobby-match-host-title" aria-describedby="lobby-match-host-description" hidden>
+        <h2 id="lobby-match-host-title" class="stage-panel-title">Waiting...</h2>
+        <span id="lobby-match-host-description" class="sr-only">正在等待對手加入</span>
+        <p id="lobby-match-host-message" aria-hidden="true"></p>
+        <button id="lobby-match-host-cancel" class="match-room-panel-button" type="button">Cancel</button>
+      </section>
+    </div>`;
   host.append(view);
 
   const get = selector => view.querySelector(selector);
@@ -149,6 +274,16 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const recordTrigger = get('.source-record-open');
   const friendTrigger = get('.source-friend-open');
   const itemTrigger = get('.source-item-open');
+  const roomOverlay = get('.match-room-overlay');
+  const createDialog = get('#lobby-match-create-dialog');
+  const nameInput = get('#lobby-match-room-name');
+  const stagePicker = get('#lobby-match-room-stage');
+  const rulePicker = get('#lobby-match-room-rule');
+  const submit = get('#lobby-match-create-submit');
+  const createCancel = get('#lobby-match-create-cancel');
+  const hostWait = get('#lobby-match-host-wait');
+  const hostCancel = get('#lobby-match-host-cancel');
+  const preview = get('#lobby-match-host-preview');
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal: lifetime });
   let attempt;
   let receipt;
@@ -156,6 +291,12 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   let deckScope;
   let deckArt;
   let deckIndicator = '';
+  let roomArt;
+  let stageChoice;
+  let ruleChoice;
+  let hosting;
+  let stopWaitingText;
+  let warningOpen;
 
   const canOpenDrawer = () => ['channels', 'rooms', 'error'].includes(view.dataset.phase);
   const record = mountLobbyRecord(view, { session, signal: lifetime, trigger: recordTrigger,
@@ -172,11 +313,23 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   function setPhase(phase, message = '') {
     view.dataset.phase = phase;
     selector.hidden = !['channels', 'error'].includes(phase);
-    rooms.hidden = phase !== 'rooms';
+    rooms.hidden = !roomPhases.includes(phase);
     cancelEntry.hidden = phase !== 'entering';
     channelBack.disabled = phase !== 'rooms';
     back.disabled = ['loading', 'leaving'].includes(phase);
     for (const trigger of [recordTrigger, friendTrigger, itemTrigger]) trigger.disabled = !canOpenDrawer();
+    const roomLocked = roomPhases.includes(phase) && phase !== 'rooms';
+    for (const child of view.children) if (child !== roomOverlay) child.inert = roomLocked;
+    roomOverlay.hidden = !roomLocked;
+    createDialog.hidden = phase !== 'create';
+    hostWait.hidden = !['hosting', 'cancelling'].includes(phase);
+    hostCancel.disabled = phase !== 'hosting';
+    create.disabled = !roomArt || phase !== 'rooms';
+    if (hostWait.hidden && stopWaitingText) {
+      stopWaitingText();
+      stopWaitingText = undefined;
+    }
+    if (hostWait.hidden) preview.hidden = true;
     status.textContent = message;
     status.hidden = !message;
   }
@@ -185,6 +338,8 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     attempt?.abort();
     attempt = undefined;
     receipt = undefined;
+    hosting = undefined;
+    delete view.dataset.hostRoomId;
     delete view.dataset.channelId;
     chat.dataset.connected = 'false';
     roomList.replaceChildren();
@@ -227,16 +382,14 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       chat.dataset.connected = 'true';
       if (opened.chat.message) chatMessage.append(chatMessage.textContent ? '\n' : '', opened.chat.message);
       chatMessage.scrollTop = chatMessage.scrollHeight;
-      const page = get('.match-room-page');
-      page.textContent = `1/${Math.max(1, Math.ceil(opened.rooms.length / roomLimit))}`;
-      for (const room of opened.rooms.slice(0, roomLimit)) {
-        const row = document.createElement('li');
-        row.dataset.roomId = String(room.id);
-        row.textContent = room.name;
-        roomList.append(row);
-      }
-      create.hidden = matching.rule === rankedRule;
-      quick.hidden = matching.rule !== rankedRule;
+      paintRooms(opened.readRooms?.() ?? opened.rooms);
+      opened.subscribeRooms?.(rows => {
+        if (receipt !== opened || connectionSignal.aborted || ['creating', 'cancelling'].includes(view.dataset.phase)) return;
+        if (hosting && !rows.some(room => room.id === hosting.id)) finishHosting(opened);
+        else paintRooms(rows);
+      }, { signal: connectionSignal });
+      create.hidden = rankedRules.has(matching.rule);
+      quick.hidden = !rankedRules.has(matching.rule);
       setPhase('rooms');
       roomTitle.focus({ preventScroll: true });
       void opened.closed.then(reason => {
@@ -256,6 +409,230 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   listen(back, 'click', () => { if (!drawerOpen()) void leave({ lobby: true }); });
   listen(channelBack, 'click', () => { if (!drawerOpen()) void leave({ returnToSelector: true, focus: selectedChannel() }); });
   listen(cancelEntry, 'click', () => { void leave({ returnToSelector: true, focus: selectedChannel() }); });
+
+  function paintRooms(rows) {
+    get('.match-room-page').textContent = `1/${Math.max(1, Math.ceil(rows.length / roomLimit))}`;
+    roomList.replaceChildren();
+    for (const room of rows.slice(0, roomLimit)) {
+      const row = document.createElement('li');
+      row.dataset.roomId = String(room.id);
+      if (roomArt?.row) {
+        const selected = room.id === hosting?.id;
+        const { base, highlight, ruleBadges } = roomArt.row;
+        if (selected) {
+          row.dataset.selected = 'true';
+          row.append(sprite(document, highlight));
+        }
+        row.append(sprite(document, base));
+        const badge = ruleBadges[room.rule];
+        if (badge) row.append(sprite(document, badge));
+        const name = document.createElement('span');
+        name.className = 'match-room-row-name';
+        name.textContent = room.name;
+        row.append(name);
+        const host = room.players[0];
+        if (host) {
+          const player = document.createElement('span');
+          player.className = 'match-room-row-player';
+          player.textContent = `Lv.${host.level} ${host.name}`;
+          row.append(player);
+        }
+      } else {
+        row.textContent = room.name;
+      }
+      roomList.append(row);
+    }
+  }
+
+  function paintHostPreview(room, scope) {
+    if (!roomArt.preview) return;
+    const { stage, frame } = roomArt.preview;
+    preview.replaceChildren(sprite(document, stage), sprite(document, frame));
+    const host = room.players[0];
+    if (!host) return;
+    const portrait = document.createElement('canvas');
+    portrait.width = 98;
+    portrait.height = 120;
+    place(portrait, [387, 35, 98, 120]);
+    const context = portrait.getContext('2d');
+    if (context) {
+      // AvatarClip draws the same parts mirrored into its 98×120 Match Room crop.
+      context.setTransform(-1, 0, 0, 1, 180, -70);
+      context.drawImage(get('#lobby-match-avatar'), 0, 0);
+    }
+    preview.append(portrait);
+    const total = host.wins + host.losses + host.draws;
+    const lines = [
+      [`Level.${host.level}`, 474, 53, false], [host.name, 468, 65, true],
+      ['BattlePoint', 474, 77, false], [host.point, 468, 89, true],
+      ['勝負', 474, 101, false], [`${host.wins}勝${host.losses}負`, 468, 113, true],
+      ['勝率', 474, 125, false], [`${total ? Math.trunc(host.wins * 100 / total) : 0}％`, 468, 137, true],
+    ];
+    for (const [content, x, y, value] of lines) {
+      const label = document.createElement('span');
+      label.dataset.value = String(value);
+      label.textContent = content;
+      place(label, [x, y, 80, 20]);
+      preview.append(label);
+    }
+    for (const [index, id] of host.cardIds.slice(0, room.rule === 0 ? 1 : 3).entries()) {
+      if (id !== -1) continue;
+      const face = document.createElement('canvas');
+      place(face, [555 + 47 * index, 35, 84, 120]);
+      void paintUnknownRoomCard(face, scope);
+      preview.append(face);
+    }
+    preview.hidden = false;
+  }
+
+  function finishHosting(opened) {
+    if (lifetime.aborted || opened !== receipt) return;
+    hosting = undefined;
+    delete view.dataset.hostRoomId;
+    setPhase('rooms');
+    paintRooms(opened.readRooms?.() ?? opened.rooms);
+    create.focus({ preventScroll: true });
+  }
+
+  function warn(title, message, focus) {
+    if (warningOpen) return;
+    warningOpen = true;
+    const scope = AbortSignal.any([lifetime, attempt.signal]);
+    if (onMatchWarning) {
+      void Promise.resolve(onMatchWarning({ title, message, focus, signal: scope })).finally(() => { warningOpen = false; });
+    } else {
+      status.textContent = message;
+      status.hidden = false;
+      warningOpen = false;
+    }
+  }
+
+  function showCreate() {
+    if (view.dataset.phase !== 'rooms' || !roomArt || drawerOpen() || warningOpen || !receipt) return;
+    const { costLimitMin, costLimitMax } = receipt.channel;
+    const { deckChoices, selectedDeck } = session.initialData;
+    const deck = deckChoices?.find(({ index }) => index === selectedDeck?.index);
+    if (costLimitMin && costLimitMax && (!Number.isSafeInteger(deck?.cost) || deck.cost < costLimitMin || deck.cost > costLimitMax)) {
+      warn('警告', '牌組COST與此區規定不合，所以無法編排。', create);
+      return;
+    }
+    setPhase('create');
+    nameInput.focus({ preventScroll: true });
+  }
+
+  function cancelDraft() {
+    if (view.dataset.phase !== 'create' || warningOpen) return;
+    stageChoice.close();
+    ruleChoice.close();
+    setPhase('rooms');
+    create.focus({ preventScroll: true });
+  }
+
+  async function createRoom(event) {
+    event.preventDefault();
+    if (!receipt || view.dataset.phase !== 'create' || warningOpen) return;
+    const rule = ruleChoice.value();
+    const { selectedDeck } = session.initialData;
+    if (selectedDeck?.cards.length !== (rule === 0 ? 1 : 3)) {
+      warn('情報', createRuleWarning, submit);
+      return;
+    }
+    const opened = receipt;
+    const scope = AbortSignal.any([attempt.signal, lifetime]);
+    stageChoice.close();
+    ruleChoice.close();
+    setPhase('creating');
+    let created;
+    try {
+      created = await session.createMatchRoom({ name: nameInput.value, stage: stageChoice.value(), rule }, { signal: scope });
+    } catch (error) {
+      if (scope.aborted || opened !== receipt || error.kind === 'match-room-uncertain') return;
+      setPhase('rooms');
+      create.focus({ preventScroll: true });
+      warn('警告', roomRejections[error.code] ?? '無法創建對戰室。', create);
+      return;
+    }
+    if (scope.aborted || opened !== receipt) return;
+    hosting = created;
+    view.dataset.hostRoomId = String(created.id);
+    setPhase('hosting');
+    hostCancel.focus({ preventScroll: true });
+    stopWaitingText = animateWaitingText(get('#lobby-match-host-message'), get('#lobby-match-host-description').textContent, roomArt.animation);
+    playQuestBattleEffect('lobby-choice', scope);
+    paintRooms(opened.readRooms?.() ?? [created]);
+    paintHostPreview(created, scope);
+  }
+
+  async function cancelHost() {
+    if (view.dataset.phase !== 'hosting' || !receipt || !hosting || warningOpen) return;
+    const opened = receipt;
+    const scope = AbortSignal.any([attempt.signal, lifetime]);
+    playBackClick();
+    setPhase('cancelling');
+    try {
+      await session.cancelMatchRoom({ signal: scope });
+    } catch (error) {
+      if (scope.aborted || opened !== receipt || error.kind === 'match-room-uncertain') return;
+      setPhase('hosting');
+      hostCancel.focus({ preventScroll: true });
+      warn('警告', roomRejections[error.code] ?? '無法關閉對戰室。', hostCancel);
+      return;
+    }
+    finishHosting(opened);
+  }
+
+  listen(create, 'click', showCreate);
+  listen(createDialog, 'submit', event => { void createRoom(event); });
+  listen(createCancel, 'click', cancelDraft);
+  listen(hostCancel, 'click', () => { void cancelHost(); });
+  listen(nameInput, 'keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    stagePicker.focus({ preventScroll: true });
+  });
+  listen(nameInput, 'input', () => {
+    if (!/[",]/.test(nameInput.value)) return;
+    const caret = nameInput.value.slice(0, nameInput.selectionStart).replace(/[",]/g, '').length;
+    nameInput.value = nameInput.value.replace(/[",]/g, '');
+    nameInput.setSelectionRange(caret, caret);
+  });
+
+  function loadRoomArt(art) {
+    if (!art.roomCreate || !art.roomWaiting || !session.createMatchRoom || !session.cancelMatchRoom) return;
+    const config = art.roomCreate;
+    const waiting = art.roomWaiting;
+    place(createDialog, config.panel.box);
+    createDialog.querySelector('h2').textContent = config.labels.title;
+    place(hostWait, waiting.panel.box);
+    place(hostCancel, waiting.cancel.box);
+    place(get('#lobby-match-host-message'), waiting.textBox);
+    get('#lobby-match-host-description').textContent = waiting.text;
+    const { name, stage, rule } = config.fields;
+    nameInput.defaultValue = name.initialValue;
+    nameInput.maxLength = name.maxLength;
+    place(nameInput, name.box);
+    place(stagePicker, stage.box);
+    place(rulePicker, rule.box);
+    for (const [field, label] of [[name, createDialog.querySelector('label')],
+      [stage, get('#lobby-match-stage-label')], [rule, get('#lobby-match-rule-label')]]) {
+      place(label, [...field.labelAt, 85, 20]);
+    }
+    place(submit, config.buttons.ok.box);
+    place(createCancel, config.buttons.cancel.box);
+    const cost = get('#lobby-match-create-cost');
+    place(cost, config.heartLabel);
+    createDialog.append(sprite(document, config.heart));
+    for (const [field, list] of [[stage, get('#lobby-match-stage-options')], [rule, get('#lobby-match-rule-options')]]) {
+      const [x, y, width] = field.box;
+      const { rows, rowHeight, anchorY } = field.dropdown;
+      place(list, [x, y + anchorY + 1, width, rows * rowHeight]);
+      list.style.setProperty('--match-option-height', `${rowHeight}px`);
+    }
+    stageChoice = mountRoomPicker(stagePicker, get('#lobby-match-stage-options'), stage.label, config.stages, null, lifetime);
+    ruleChoice = mountRoomPicker(rulePicker, get('#lobby-match-rule-options'), rule.label, config.rules.map(({ label }) => label),
+      ruleIndex => { cost.textContent = `x${config.rules[ruleIndex].ap}`; }, lifetime);
+    roomArt = { row: art.roomRow, preview: art.roomPreview, animation: waiting.animation };
+  }
 
   function paintAvatar(avatar) {
     const { point, win, lose, draw } = avatar;
@@ -324,6 +701,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     const art = await response.json();
     if (lifetime.aborted) return;
     deckArt = art.layers;
+    loadRoomArt(art);
     for (const [layer, parent] of Object.entries({ lobby: '.match-backdrop', channel: '.match-channel-art', rooms: '.match-room-art' })) {
       get(parent).append(sprite(document, art.layers[layer]));
     }
@@ -348,6 +726,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
 
   lifetime.addEventListener('abort', () => {
     const connected = Boolean(attempt || receipt);
+    stopWaitingText?.();
     clearChannel();
     if (connected) void session.leaveMatchChannel().catch(() => {});
   }, { once: true });

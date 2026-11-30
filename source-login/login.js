@@ -522,6 +522,9 @@ async function openLobbyScene(session, name) {
       onFriendSearchInvalid: showFriendSearchError,
       onFriendConfirm: confirmLobbyFriend,
       onFriendError: showFriendWarning,
+      onMatchWarning({ title, message, focus, signal: warningScope = signal }) {
+        return showScopedAlert('lobby-match-room-warning', title, message, focus, warningScope, 'lobby-message');
+      },
       onMonsterFirst(focus) {
         showScopedAlert('lobby-deck-monster-first', '警告', '怪物卡無法放置於牌組第一張。', focus, signal, 'lobby-message');
       },

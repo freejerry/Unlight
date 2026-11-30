@@ -14,7 +14,7 @@
   isolation: isolate;
   width: 780px;
   height: 680px;
-  overflow: hidden;
+  overflow: clip;
   color: #fff;
   background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
 }
@@ -112,7 +112,6 @@
   height: 342px;
   margin: 0;
   padding: 0;
-  overflow: hidden;
   list-style: none;
   font: 12px/42px 'Unlight Match Mincho', var(--interface-font, serif);
 }
@@ -281,3 +280,177 @@
 #lobby-match-cancel-entry .stage-panel-title { position: absolute; left: 0; top: 0; }
 #lobby-match-cancel-entry span:last-child { position: absolute; left: 20px; top: 50px; font: bold 14px 'Bradley Gratis', serif; }
 .match-status { left: 16px; top: 32px; z-index: 3; margin: 0; font-size: 11px; background: #282828; }
+
+.match-room-overlay {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+}
+
+#lobby-match :is(#lobby-match-create-dialog, #lobby-match-host-wait) {
+  margin: 0;
+  padding: 0;
+  color: #fff;
+}
+
+#lobby-match :is(#lobby-match-create-title, #lobby-match-host-title) {
+  color: #171719;
+  font: 11px/15px 'Unlight Match Device', var(--interface-font);
+}
+
+#lobby-match-host-title { font-family: Georgia, 'Unlight Match Device', serif; }
+
+#lobby-match :is(.match-create-label, #lobby-match-room-name, .match-create-picker, .match-create-options,
+  #lobby-match-create-cost, .match-room-panel-button, #lobby-match-host-message) {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.match-create-label {
+  padding: 2px;
+  font: 12px/16px 'Unlight Match Device', var(--interface-font);
+}
+
+#lobby-match-room-name {
+  padding: 0 2px 2px;
+  border: 0;
+  border-radius: 0;
+  color: #fff;
+  background: rgb(0 0 0 / 40%);
+  font: 14px/18px 'Unlight Match Device', var(--interface-font);
+  outline: none;
+}
+
+#lobby-match :is(.match-room-panel-button, .match-create-picker) {
+  border: 1px solid #656565;
+  border-bottom-color: #343434;
+  color: #27282b;
+  background: linear-gradient(#d8dade 2.5%, #b8bcc3 27.5%, #878d98 47.5%, #818893 52.5%, #666e7b 97.5%);
+  background-clip: padding-box;
+  cursor: pointer;
+}
+
+#lobby-match .match-room-panel-button:not(:disabled):is(:hover, :focus-visible) {
+  border-color: #9a656c;
+  background: linear-gradient(#e2d6d9, #aba0a7 48%, #8c7279 52%, #846a71);
+  background-clip: padding-box;
+}
+
+#lobby-match :is(.match-room-panel-button, .match-create-picker):active {
+  background: linear-gradient(#ab8e94, #77767d);
+  background-clip: padding-box;
+}
+
+#lobby-match .match-room-panel-button {
+  padding: 0 2px;
+  border-radius: 3px;
+  font: 11px/17px 'Unlight Match Device', Georgia, serif;
+  letter-spacing: 1px;
+}
+
+#lobby-match .match-room-panel-button:disabled { cursor: default; }
+
+.match-create-picker {
+  overflow: hidden;
+  padding: 0 22px 1px 9px;
+  border-radius: 5px;
+  font: 12px/19px 'Unlight Match Device', var(--interface-font);
+  text-align: left;
+  white-space: nowrap;
+  outline: none;
+}
+
+.match-create-picker::before {
+  position: absolute;
+  inset: 2px 19px 2px auto;
+  width: 1px;
+  background: rgb(48 50 53 / 35%);
+  border-right: 1px solid rgb(255 255 255 / 38%);
+  content: '';
+}
+
+.match-create-picker::after {
+  position: absolute;
+  right: 6px;
+  top: 8px;
+  border: solid transparent;
+  border-width: 5px 4px 0;
+  border-top-color: #22252a;
+  content: '';
+}
+
+.match-create-options {
+  z-index: 2;
+  overflow: auto;
+  border: 0;
+  color: #111;
+  background: #fff;
+  scrollbar-color: #a5a7ad #dedfe3;
+  font: 12px/var(--match-option-height) 'Unlight Match Device', var(--interface-font);
+  animation: match-picker-open 250ms ease-out;
+}
+
+.match-create-options [role='option'] {
+  box-sizing: border-box;
+  height: var(--match-option-height);
+  padding: 0 5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#lobby-match-stage-options { scrollbar-gutter: stable; }
+
+.match-create-options [aria-selected='true'] { background: #ff7f7f; }
+.match-create-options [data-active='true']:not([aria-selected='true']) { background: #ffcccc; }
+
+@keyframes match-picker-open { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+
+#lobby-match-create-cost {
+  font: 16px/20px 'Bradley Gratis', serif;
+  letter-spacing: 1px;
+  text-align: center;
+  pointer-events: none;
+}
+
+#lobby-match-host-message {
+  margin: 0;
+  padding: 2px;
+  font: 12px/16px 'Unlight Match Mincho', var(--interface-font);
+}
+
+#lobby-match-room-list li {
+  position: relative;
+  height: 42px;
+}
+
+.match-room-row-name, .match-room-row-player {
+  position: absolute;
+  max-width: 275px;
+  overflow: hidden;
+  padding: 2px;
+  font: 12px/16px 'Unlight Match Device', var(--interface-font);
+  white-space: nowrap;
+}
+
+.match-room-row-name { top: 2px; left: 25px; color: #fff; }
+.match-room-row-player { top: 20px; left: 14px; max-width: 145px; color: #000; }
+
+#lobby-match-host-preview { position: absolute; inset: 0; pointer-events: none; }
+#lobby-match-host-preview :is(canvas, span) { position: absolute; }
+#lobby-match-host-preview span {
+  box-sizing: border-box;
+  padding: 2px;
+  color: #fff;
+  font: 9px/11px 'Unlight Match Device', var(--interface-font);
+  -webkit-text-stroke: 1.5px #000;
+  paint-order: stroke fill;
+}
+#lobby-match-host-preview [data-value='true'] {
+  color: #000;
+  text-align: right;
+  -webkit-text-stroke-color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .match-create-options { animation: none; }
+}

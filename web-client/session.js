@@ -6,7 +6,8 @@ import {
 } from './friend-data.js';
 import { availableLibraryStory, loadLibraryCatalog, readLibraryStoryReply } from './library-data.js';
 import {
-  MATCH_PEERS, localMatchChannels, readMatchChannelsReply, readMatchChannelOffset, readMatchChatWelcome, readMatchRoomsReply,
+  MATCH_PEERS, localMatchChannels, readMatchChannelsReply, readMatchChannelOffset, readMatchChatWelcome,
+  readMatchRoomFriends, readMatchRoomId, readMatchRoomsReply, readMatchRoomUpdate,
 } from './match-data.js';
 import {
   AVATAR_COMMAND, LOBBY_AVATAR_COMMAND, REGISTRATION_COMMAND, VERSION_COMMAND, readDataProfile, readLobbyAvatar, readVersions,
@@ -78,6 +79,16 @@ const DATA_FRIEND_SEARCH_REPLY = 26;
 const MATCH_CHANNEL_JOINED_REPLY = 3;
 const MATCH_ROOM_LIST_REQUEST = 4;
 const MATCH_ROOM_LIST_REPLY = 5;
+const MATCH_ROOM_UPDATE_REPLY = 6;
+const MATCH_CREATE_ROOM_REQUEST = 7;
+const MATCH_ROOM_CREATED_REPLY = 7;
+const MATCH_ROOM_EXITED_REPLY = 8;
+const MATCH_EXIT_ROOM_REQUEST = 9;
+const MATCH_ROOM_DELETED_REPLY = 9;
+const MATCH_ROOM_ERROR_REPLY = 10;
+const MATCH_DUEL_STARTED_REPLY = 11;
+const MATCH_ROOM_FRIENDS_REQUEST = 15;
+const MATCH_ROOM_FRIENDS_REPLY = 21;
 const MATCH_CHAT_WELCOME_REPLY = 5;
 const MATCH_CHAT_RESET_REQUEST = 9;
 const FRIEND_PAGE_CACHE_MS = 5 * 60 * 1000;
@@ -363,6 +374,9 @@ const messages = {
   network: '無法連線至遊戲服務，請稍後再試。',
   'match-unavailable': '目前無法進入這個頻道。',
   'match-list-uncertain': '目前無法確認頻道清單，請重新登入後再試。',
+  'match-room-unavailable': '目前無法進行這項房間操作。',
+  'match-room-rejected': '遊戲服務未接受這項房間操作。',
+  'match-room-uncertain': '暫時無法確認房間狀態，請重新進入頻道。',
   protocol: '遊戲服務回傳的登入資料無法驗證。',
   timeout: '遊戲服務未及時回覆，請再試一次。',
   cancelled: '已取消連線。',
@@ -1129,9 +1143,7 @@ async function confirmMatchPeer(peer, channelId, playerId, sessionKey, signal) {
   } finally {
     unsubscribe();
   }
-  if (!isMatch) return initial;
-  const rooms = await socket.ask(MATCH_ROOM_LIST_REQUEST, [], [MATCH_ROOM_LIST_REPLY], { signal, allowOther: true });
-  return readMatchRoomsReply(rooms, signal);
+  return initial;
 }
 
 function avatarRegistrationOptions(registration) {
@@ -5351,6 +5363,149 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
+  function publishMatchRooms(entry, rooms) {
+    entry.rooms = Object.freeze(rooms);
+    for (const subscription of [...entry.roomSubscriptions]) {
+      if (entry.roomSubscriptions.has(subscription)) notifyLobbyListener(subscription.listener, entry.rooms);
+    }
+  }
+
+  function applyMatchRoomUpdate(rooms, update) {
+    if (typeof update === 'string') return rooms.filter(({ id }) => id !== update);
+    if (!rooms.some(({ id }) => id === update.id)) return [update, ...rooms];
+    return rooms.map((room) => room.id === update.id ? update : room);
+  }
+
+  function observeMatchRooms(entry, reply) {
+    if (reply.command === MATCH_DUEL_STARTED_REPLY) {
+      readMatchRoomId(reply);
+      void closeMatchChannel(entry, 'network');
+      return;
+    }
+    if (reply.command === MATCH_ROOM_FRIENDS_REPLY) {
+      const { id, friendFlags } = readMatchRoomFriends(reply);
+      if (entry.hostedRoom?.id === id) {
+        publishMatchRooms(entry, entry.rooms.map((room) => room.id === id ? Object.freeze({ ...room, friendFlags }) : room));
+      }
+      return;
+    }
+    const update = reply.command === MATCH_ROOM_UPDATE_REPLY ? readMatchRoomUpdate(reply) : readMatchRoomId(reply);
+    if (update === entry.hostedRoom?.id) entry.hostedRoom = undefined;
+    if (entry.roomListUpdates) entry.roomListUpdates.push(update);
+    else publishMatchRooms(entry, applyMatchRoomUpdate(entry.rooms, update));
+  }
+
+  async function readMatchRoomList(entry, signal) {
+    try {
+      const response = await entry.matchSocket.ask(MATCH_ROOM_LIST_REQUEST, [], [MATCH_ROOM_LIST_REPLY], {
+        signal, allowOther: true, onReply() { entry.roomListUpdates = []; },
+      });
+      const rooms = await readMatchRoomsReply(response, signal);
+      // Room pushes received while inflating SC5 are newer than its snapshot.
+      publishMatchRooms(entry, entry.roomListUpdates.reduce(applyMatchRoomUpdate, rooms));
+      return entry.rooms;
+    } finally {
+      entry.roomListUpdates = undefined;
+    }
+  }
+
+  async function waitForMatchRoom(entry, find, signal) {
+    const ready = find(entry.rooms);
+    if (ready) return ready;
+    let unsubscribe;
+    const received = new Promise((resolve) => {
+      unsubscribe = subscribeSessionValue(entry.roomSubscriptions, (rooms) => {
+        const result = find(rooms);
+        if (result) resolve(result);
+      }, signal);
+    });
+    try { return await bounded(received, signal); } finally { unsubscribe(); }
+  }
+
+  function activeMatchRoomEntry(signal) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (!matchEntry?.ready || matchEntry.closing) throw new SessionError('match-room-unavailable');
+    if (matchEntry.roomRequest) throw new SessionError('busy');
+    return matchEntry;
+  }
+
+  async function matchRoomRequest(entry, { command, fields, acknowledgement, readAck, findResult }, signal) {
+    const wait = signal ? AbortSignal.any([entry.controller.signal, signal]) : entry.controller.signal;
+    entry.roomRequest = true;
+    let dispatched = false;
+    let receipt;
+    try {
+      if (entry.heartbeat) await bounded(entry.heartbeat, wait);
+      const reply = await entry.matchSocket.ask(command, fields, [acknowledgement, MATCH_ROOM_ERROR_REPLY], {
+        signal: wait, allowOther: true, onSend() { dispatched = true; },
+      });
+      if (reply.command === MATCH_ROOM_ERROR_REPLY) {
+        const code = reply.int();
+        reply.done();
+        throw new SessionError('match-room-rejected', code);
+      }
+      receipt = readAck(reply);
+      const result = await waitForMatchRoom(entry, (rooms) => findResult(rooms, receipt), wait);
+      wait.throwIfAborted();
+      return result;
+    } catch (error) {
+      if (error?.kind === 'match-room-rejected') throw error;
+      if (!dispatched) {
+        if (signal?.aborted) throw new SessionError('cancelled');
+        throw error;
+      }
+      if (!wait.aborted) {
+        // A receipt can be delayed. Reconcile on this peer instead of sending the write again.
+        const rooms = await readMatchRoomList(entry, wait).catch(() => null);
+        const resolved = rooms && findResult(rooms, receipt);
+        if (resolved && !wait.aborted) return resolved;
+      }
+      await closeMatchChannel(entry, signal?.aborted ? 'closed' : 'network');
+      throw new SessionError(signal?.aborted ? 'cancelled' : 'match-room-uncertain');
+    } finally {
+      entry.roomRequest = false;
+    }
+  }
+
+  async function createMatchRoom({ name, stage, rule } = {}, { signal } = {}) {
+    const entry = activeMatchRoomEntry(signal);
+    const avatarId = initialData?.avatar?.id;
+    if (!avatarId || entry.rooms.some(({ players }) => players[0]?.id === avatarId)
+        || [2, 4, 5, 6].includes(entry.channel.rule) || typeof name !== 'string' || name.length > 32 || /[",\r\n]/.test(name)
+        || !Number.isInteger(stage) || stage < 0 || stage >= 10 || (rule !== 0 && rule !== 1)) {
+      throw new SessionError('match-room-unavailable');
+    }
+    const room = await matchRoomRequest(entry, {
+      command: MATCH_CREATE_ROOM_REQUEST,
+      fields: [name, signedByte(stage), signedByte(rule), signedByte(0), signedByte(0)],
+      acknowledgement: MATCH_ROOM_CREATED_REPLY,
+      readAck: readMatchRoomId,
+      findResult: (rooms, id) => rooms.find((room) => (id === undefined || room.id === id)
+        && room.name === name && room.stage === stage && room.rule === rule
+        && room.players[0]?.id === avatarId && !room.players[1]),
+    }, signal);
+    entry.hostedRoom = room;
+    try {
+      entry.matchSocket.send(MATCH_ROOM_FRIENDS_REQUEST, [room.id, room.players[0].id, 0]);
+    } catch {
+      // The room is already confirmed. A companion read cannot undo its creation.
+    }
+    return room;
+  }
+
+  async function cancelMatchRoom({ signal } = {}) {
+    const entry = activeMatchRoomEntry(signal);
+    const room = entry.hostedRoom;
+    if (!room) throw new SessionError('match-room-unavailable');
+    const removed = await matchRoomRequest(entry, {
+      command: MATCH_EXIT_ROOM_REQUEST, fields: [], acknowledgement: MATCH_ROOM_EXITED_REPLY,
+      readAck: (reply) => reply.done(),
+      findResult: (rooms) => rooms.some(({ id }) => id === room.id) ? undefined : room,
+    }, signal);
+    entry.hostedRoom = undefined;
+    return removed;
+  }
+
   function closeMatchChannel(entry, reason, returnToSelector = false) {
     if (entry.closing) return entry.closing;
     if (returnToSelector && entry.ready) {
@@ -5360,6 +5515,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       }
     }
     entry.controller.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
+    for (const subscription of entry.roomSubscriptions) subscription.unsubscribe();
     entry.closing = Promise.allSettled(entry.peers.map(({ socket }) => socket.close())).then(() => {
       if (matchEntry === entry) matchEntry = undefined;
       entry.resolveClosed(reason);
@@ -5373,7 +5529,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const channel = matchChannelRows.find(({ id }) => id === channelId);
     if (!initialData?.avatar || !channel?.available) throw new SessionError('match-unavailable');
     auth.assertOpen();
-    const entry = { controller: new AbortController(), peers: [], ready: false };
+    const entry = { channel, controller: new AbortController(), peers: [], ready: false,
+      rooms: Object.freeze([]), roomSubscriptions: new Set() };
     const closed = new Promise((resolve) => { entry.resolveClosed = resolve; });
     const cancel = () => { void closeMatchChannel(entry, 'closed'); };
     matchEntry = entry;
@@ -5385,9 +5542,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         entry.peers.push(peer);
         peer.socket.closed.then(() => { void closeMatchChannel(entry, 'network'); });
       }
-      const confirmations = await Promise.all(entry.peers.map(async (peer) => [peer.service,
-        await confirmMatchPeer(peer, channel.id, playerId, sessionKey, entry.controller.signal),
-      ]));
+      const wait = entry.controller.signal;
+      const confirmations = await Promise.all(entry.peers.map(async (peer) => {
+        const receipt = await confirmMatchPeer(peer, channel.id, playerId, sessionKey, wait);
+        if (peer.service !== 'match') return [peer.service, receipt];
+        entry.matchSocket = peer.socket;
+        peer.socket.observe([MATCH_ROOM_UPDATE_REPLY, MATCH_ROOM_DELETED_REPLY, MATCH_DUEL_STARTED_REPLY, MATCH_ROOM_FRIENDS_REPLY],
+          (reply) => observeMatchRooms(entry, reply));
+        return [peer.service, await readMatchRoomList(entry, wait)];
+      }));
       entry.controller.signal.throwIfAborted();
       for (const { socket } of entry.peers) {
         socket.assertOpen();
@@ -5395,7 +5558,13 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       }
       entry.ready = true;
       const { match: rooms, chat } = Object.fromEntries(confirmations);
-      return Object.freeze({ channel, rooms, chat, closed });
+      return Object.freeze({ channel, rooms, chat, closed,
+        readRooms: () => entry.rooms,
+        subscribeRooms(listener, { signal } = {}) {
+          if (entry.closing || signal?.aborted || typeof listener !== 'function') return () => {};
+          return subscribeSessionValue(entry.roomSubscriptions, listener, signal);
+        },
+      });
     } catch (error) {
       await closeMatchChannel(entry, 'network');
       throw error instanceof SessionError ? error : new SessionError('protocol');
@@ -5410,7 +5579,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
 
   function maintainMatchChannel() {
     const entry = matchEntry;
-    if (!entry?.ready || entry.closing || entry.heartbeat) return;
+    if (!entry?.ready || entry.closing || entry.heartbeat || entry.roomRequest) return;
     entry.heartbeat = Promise.all(entry.peers.map(({ socket, pong }) => socket.ask(3, [], [pong], {
       signal: entry.controller.signal, allowOther: true,
     }))).then((replies) => {
@@ -7838,6 +8007,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     readMatchChannels,
     enterMatchChannel,
     leaveMatchChannel,
+    createMatchRoom,
+    cancelMatchRoom,
     readLibraryCatalog,
     readLibraryStory,
     setLibraryFavoriteCharacter,

@@ -89,6 +89,24 @@ export function localMatchChannels(rows, serverOffset) {
   })));
 }
 
+function roomId(id) {
+  if (!/^[0-9a-f]{11}$/.test(id)) throw new Error('Invalid Match room ID.');
+  return id;
+}
+
+function roomRow(values) {
+  if (values.length !== ROOM_FIELD_COUNT) throw new Error('Invalid Match room row.');
+  const [id, name, stage, rule, ...slots] = values;
+  const players = [slots.slice(0, 10), slots.slice(10)].map(([
+    avatarId, avatarName, level, point, wins, losses, draws, ...cardIds
+  ]) => avatarId === '-1' ? null : Object.freeze({
+    id: number(avatarId, 1), name: avatarName.replace('_rename', ''), level: number(level), point: number(point, -0x80000000),
+    wins: number(wins), losses: number(losses), draws: number(draws),
+    cardIds: Object.freeze(cardIds.map(cardId => number(cardId, -1))),
+  }));
+  return Object.freeze({ id: roomId(id), name, stage: number(stage), rule: number(rule), players: Object.freeze(players) });
+}
+
 export function readMatchRoomsReply(reply, signal) {
   return matchFields(reply, signal, (fields) => {
     const values = fields.string(MAX_MATCH_BYTES).split(',');
@@ -96,19 +114,31 @@ export function readMatchRoomsReply(reply, signal) {
     if (values.length % ROOM_FIELD_COUNT) throw new Error('Invalid Match room list.');
     const rooms = [];
     for (let index = 0; index < values.length; index += ROOM_FIELD_COUNT) {
-      const [id, name, stage, rule, ...slots] = values.slice(index, index + ROOM_FIELD_COUNT);
-      if (!/^[0-9a-f]{11}$/.test(id)) throw new Error('Invalid Match room ID.');
-      const players = [slots.slice(0, 10), slots.slice(10)].map(([
-        avatarId, avatarName, level, point, wins, losses, draws, ...cardIds
-      ]) => avatarId === '-1' ? null : Object.freeze({
-        id: number(avatarId, 1), name: avatarName, level: number(level), point: number(point, -0x80000000),
-        wins: number(wins), losses: number(losses), draws: number(draws),
-        cardIds: Object.freeze(cardIds.map(cardId => number(cardId, -1))),
-      }));
-      rooms.push(Object.freeze({ id, name, stage: number(stage), rule: number(rule), players: Object.freeze(players) }));
+      rooms.push(roomRow(values.slice(index, index + ROOM_FIELD_COUNT)));
     }
     return Object.freeze(rooms);
   });
+}
+
+export function readMatchRoomUpdate(reply) {
+  const room = roomRow(reply.string(MAX_MATCH_BYTES).split(','));
+  reply.done();
+  return room;
+}
+
+export function readMatchRoomId(reply) {
+  const id = roomId(reply.string(11));
+  reply.done();
+  return id;
+}
+
+export function readMatchRoomFriends(reply) {
+  const id = roomId(reply.string(11));
+  const host = reply.byte();
+  const guest = reply.byte();
+  reply.done();
+  if (host < 0 || host > 1 || guest < 0 || guest > 1) throw new Error('Invalid Match room friendship.');
+  return { id, friendFlags: Object.freeze([host === 1, guest === 1]) };
 }
 
 export function readMatchChatWelcome(reply) {

@@ -495,11 +495,11 @@
   "fonts": {
     "mincho": {
       "file": "match-mincho.woff",
-      "sha256": "07a554f8a5858f74ff23dcd919f96b0595186a40a60b87fff8a38c304d3141e7"
+      "sha256": "04a473206395d6cdc75181c9e235b499e931393279f3bc6c21137a684e17eb42"
     },
     "device": {
       "file": "match-device.woff",
-      "sha256": "a7482433e2cca8726293ecaa2b5e3a1abe374a29747495a3f62b83c4c99bf46c"
+      "sha256": "5f5bb476ca99cb47d06d228ea538e2b8713429aba90d6c8a5fe48e275e2ef3ea"
     },
     "bradley": {
       "url": "/source-login/fonts/bradley-gratis.ttf",
@@ -1284,18 +1284,114 @@
       "sourceInstance": "capacity",
       "rendererSha256": "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
     },
+    "room-create-heart.png": {
+      "source": "data/image/match/hart.swf",
+      "sourceSha256": "97e9d2e9192fe5abeeb65d17d252bb49e302f22ec22c1bc406a34661dc7ef7e1",
+      "sha256": "d8c422c8de78b47e7451dfe14083f73889e620f3d80558cc320b675c86a9fcbc",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        1
+      ]
+    },
+    "room-row.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "28a777461977e0a98a827aed346b8aa0a93edf53f6f3472534afe2b6c604ab82",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        3
+      ]
+    },
+    "room-row-selected.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "d3732ef68175484c881f969745d7d82298039f41f12775191d5e3843373f0cdf",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        1
+      ],
+      "sourceInstance": "list_en"
+    },
+    "room-row-vs1.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "d3fab946bb71606848c8d79461882f871a50bf365ac29ccb6052176598f67b2d",
+      "sourceShapes": [
+        6
+      ],
+      "sourceBitmaps": [
+        5
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "vs1"
+    },
+    "room-row-vs3.png": {
+      "source": "data/image/match/lobby_list_base.swf",
+      "sourceSha256": "d86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a",
+      "sha256": "2e1413739fbdb822f8946e72a60522117d40510ecbae91de14292407990ac853",
+      "sourceShapes": [
+        9
+      ],
+      "sourceBitmaps": [
+        8
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "vs3"
+    },
+    "room-preview-stage.png": {
+      "source": "data/image/match/b_lobby_list_detail_stage00.swf",
+      "sourceSha256": "4bda3fed27561421f67bafca2546486996c88d23589708071b55bdb8df7e0c2d",
+      "sha256": "578fe3999eeb8794906e003c14c6ae1ccdcb029085afbb3eec3341dac4a16f60",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "room-preview-frame.png": {
+      "source": "data/image/match/b_lobby_list_detail.swf",
+      "sourceSha256": "c7a55601349c2c3c2976fbe9537042209a34b49d6619e5ceca0daa8462262d29",
+      "sha256": "66ec5367eae2a9a440d3beb6d005588b1c69b5d9232845d351fcb7e784265b65",
+      "sourceShapes": [
+        1,
+        3,
+        4
+      ],
+      "sourceBitmaps": [
+        2
+      ],
+      "sourceFrame": 1
+    },
     "match-mincho.woff": {
       "file": "match-mincho.woff",
       "source": "res/data/wt004.ttf",
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
       "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
-      "sha256": "07a554f8a5858f74ff23dcd919f96b0595186a40a60b87fff8a38c304d3141e7",
+      "sha256": "04a473206395d6cdc75181c9e235b499e931393279f3bc6c21137a684e17eb42",
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 136,
-      "missingGlyphs": "",
+      "codepoints": 230,
+      "missingGlyphs": "いきしせたでなにまめわんチネャルンー",
       "textSources": [
         {
           "source": "app/client/src/view/MatchView.as",
@@ -1316,6 +1412,26 @@
         {
           "source": "tools/legacy-server/match-channel-fixture.rb",
           "sourceSha256": "887a94da5a263b520c0f000015996a76be4f422f214807bd49d1f59e19393d5d"
+        },
+        {
+          "source": "app/client/src/view/image/match/RoomCreatePanel.as",
+          "sourceSha256": "56435e8412e691e6b46d0088afa200c84735fda76642022018c9fdee1ee31c1e"
+        },
+        {
+          "source": "app/client/src/view/MatchWaitingView.as",
+          "sourceSha256": "3958c33295a000877cff5f4d26b4df9608ee2ece558432c1686dd7c0bc1fe644"
+        },
+        {
+          "source": "app/client/src/view/utils/WaitingPanel.as",
+          "sourceSha256": "a0e027c2f21c13edf00013c1f5f88e18dff9ae909bdf4a4d7641f4d957d2b4d0"
+        },
+        {
+          "source": "app/client/src/view/scene/match/DataArea.as",
+          "sourceSha256": "0f9df5646ee8349a3360704022bc255d836ac02ca37c83599734a9d8f9f7be17"
+        },
+        {
+          "source": "app/client/data/css/UL.css.cn",
+          "sourceSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d"
         }
       ]
     },
@@ -1325,11 +1441,11 @@
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
       "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
-      "sha256": "a7482433e2cca8726293ecaa2b5e3a1abe374a29747495a3f62b83c4c99bf46c",
+      "sha256": "5f5bb476ca99cb47d06d228ea538e2b8713429aba90d6c8a5fe48e275e2ef3ea",
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 340,
+      "codepoints": 432,
       "missingGlyphs": "〄々〆〇〖〗〘〙〚〛〜〟〠〪〭〫〬〰〱〲〳〴〵〶〷〸〹〺〻〼〽〾〿぀ゔゕゖ゗゘゙゚゛゜ゝゞゟ゠ヷヸヹヺ・ーヽヾヿ",
       "textSources": [
         {
@@ -1351,6 +1467,26 @@
         {
           "source": "tools/legacy-server/match-channel-fixture.rb",
           "sourceSha256": "887a94da5a263b520c0f000015996a76be4f422f214807bd49d1f59e19393d5d"
+        },
+        {
+          "source": "app/client/src/view/image/match/RoomCreatePanel.as",
+          "sourceSha256": "56435e8412e691e6b46d0088afa200c84735fda76642022018c9fdee1ee31c1e"
+        },
+        {
+          "source": "app/client/src/view/MatchWaitingView.as",
+          "sourceSha256": "3958c33295a000877cff5f4d26b4df9608ee2ece558432c1686dd7c0bc1fe644"
+        },
+        {
+          "source": "app/client/src/view/utils/WaitingPanel.as",
+          "sourceSha256": "a0e027c2f21c13edf00013c1f5f88e18dff9ae909bdf4a4d7641f4d957d2b4d0"
+        },
+        {
+          "source": "app/client/src/view/scene/match/DataArea.as",
+          "sourceSha256": "0f9df5646ee8349a3360704022bc255d836ac02ca37c83599734a9d8f9f7be17"
+        },
+        {
+          "source": "app/client/data/css/UL.css.cn",
+          "sourceSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d"
         }
       ]
     }
@@ -1430,5 +1566,236 @@
   "entrance": {
     "durationMs": 470.5882352941177,
     "ease": "ease-out-sine"
+  },
+  "roomCreate": {
+    "panel": {
+      "url": "/source-login/assets/panel_gene.png",
+      "source": "data/image/panel_gene.png",
+      "sha256": "81038be00fa27a1143ac651a789d0a665d51a7be326f322685c7f6cddb85ee3b",
+      "guides": {
+        "left": 42,
+        "right": 78,
+        "top": 60,
+        "bottom": 64
+      },
+      "styleSource": "app/client/data/css/UL.css.cn",
+      "styleSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d",
+      "contentOffset": [
+        0,
+        0
+      ],
+      "box": [
+        230,
+        200,
+        320,
+        225
+      ]
+    },
+    "labels": {
+      "title": "創建對戰房間"
+    },
+    "fields": {
+      "name": {
+        "box": [
+          120,
+          50,
+          150,
+          20
+        ],
+        "label": "房間名",
+        "labelAt": [
+          30,
+          50
+        ],
+        "initialValue": "請多關照",
+        "maxLength": 32
+      },
+      "stage": {
+        "box": [
+          120,
+          88,
+          120,
+          22
+        ],
+        "label": "對戰地點",
+        "labelAt": [
+          30,
+          90
+        ],
+        "dropdown": {
+          "rows": 5,
+          "rowHeight": 20,
+          "anchorY": 21
+        }
+      },
+      "rule": {
+        "box": [
+          120,
+          128,
+          66,
+          22
+        ],
+        "label": "對戰規則",
+        "labelAt": [
+          30,
+          130
+        ],
+        "dropdown": {
+          "rows": 2,
+          "rowHeight": 20,
+          "anchorY": 21
+        }
+      }
+    },
+    "stages": [
+      "雷德貝魯格城",
+      "誘惑森林",
+      "垃圾之街",
+      "冰封湖畔",
+      "人魂墓地",
+      "盡頭之村",
+      "風暴荒野",
+      "峰亥盧遺跡",
+      "魔都羅占布爾克",
+      "瘋狂山脈"
+    ],
+    "rules": [
+      {
+        "label": "1vs1",
+        "ap": 2
+      },
+      {
+        "label": "3vs3",
+        "ap": 5
+      }
+    ],
+    "buttons": {
+      "ok": {
+        "label": "ok",
+        "box": [
+          60,
+          180,
+          80,
+          20
+        ]
+      },
+      "cancel": {
+        "label": "cancel",
+        "box": [
+          160,
+          180,
+          80,
+          20
+        ]
+      }
+    },
+    "heartLabel": [
+      235,
+      131,
+      30,
+      20
+    ],
+    "heart": {
+      "file": "room-create-heart.png",
+      "x": 220.0,
+      "y": 133.0,
+      "width": 16,
+      "height": 15
+    }
+  },
+  "roomWaiting": {
+    "panel": {
+      "url": "/source-login/assets/panel_gene.png",
+      "source": "data/image/panel_gene.png",
+      "sha256": "81038be00fa27a1143ac651a789d0a665d51a7be326f322685c7f6cddb85ee3b",
+      "guides": {
+        "left": 42,
+        "right": 78,
+        "top": 60,
+        "bottom": 64
+      },
+      "styleSource": "app/client/data/css/UL.css.cn",
+      "styleSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d",
+      "contentOffset": [
+        0,
+        0
+      ],
+      "box": [
+        270,
+        280,
+        250,
+        105
+      ]
+    },
+    "title": "Waiting...",
+    "text": "正在等待對手加入",
+    "textBox": [
+      44,
+      45,
+      200,
+      50
+    ],
+    "cancel": {
+      "label": "Cancel",
+      "box": [
+        90,
+        68,
+        60,
+        23
+      ]
+    },
+    "animation": {
+      "delayMs": 100,
+      "durationMs": 500,
+      "ease": "ease-out-sine"
+    }
+  },
+  "roomRow": {
+    "base": {
+      "file": "room-row.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 336,
+      "height": 40
+    },
+    "highlight": {
+      "file": "room-row-selected.png",
+      "x": -1.0,
+      "y": -1.0,
+      "width": 338,
+      "height": 42
+    },
+    "ruleBadges": [
+      {
+        "file": "room-row-vs1.png",
+        "x": 313.0,
+        "y": 2.0,
+        "width": 18,
+        "height": 18
+      },
+      {
+        "file": "room-row-vs3.png",
+        "x": 313.0,
+        "y": 2.0,
+        "width": 18,
+        "height": 18
+      }
+    ]
+  },
+  "roomPreview": {
+    "stage": {
+      "file": "room-preview-stage.png",
+      "x": 384.0,
+      "y": 32.0,
+      "width": 352,
+      "height": 245
+    },
+    "frame": {
+      "file": "room-preview-frame.png",
+      "x": 384.0,
+      "y": 32.0,
+      "width": 352,
+      "height": 280
+    }
   }
 }

@@ -5,6 +5,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 from subprocess import DEVNULL, run
 from tempfile import TemporaryDirectory
 
@@ -23,6 +24,10 @@ PINS = {
     'lobby': (f'{MATCH}/b_lobby_base_ch.swf', '2a12d0180051fef8b4d0a7310704f2fb4733eab4c6801f6035ad173031f32a52'),
     'channel': (f'{MATCH}/lobby_channel_ch.swf', 'fadfa75d9824343c1e897ae654f0063dd6b46454a20a3b84f3145f9899a5985e'),
     'card': (f'{MATCH}/btn_channel.swf', '77f83e51bc49173992c156535982c5ed1d056ec244cc6e673b9070cafa33c500'),
+    'heart': (f'{MATCH}/hart.swf', '97e9d2e9192fe5abeeb65d17d252bb49e302f22ec22c1bc406a34661dc7ef7e1'),
+    'roomRow': (f'{MATCH}/lobby_list_base.swf', 'd86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a'),
+    'roomFrame': (f'{MATCH}/b_lobby_list_detail.swf', 'c7a55601349c2c3c2976fbe9537042209a34b49d6619e5ceca0daa8462262d29'),
+    'roomStage': (f'{MATCH}/b_lobby_list_detail_stage00.swf', '4bda3fed27561421f67bafca2546486996c88d23589708071b55bdb8df7e0c2d'),
 }
 BG_BUTTONS = {
     'quick': 'quickmatch', 'create': 'createroom', 'channelBack': 'btn_ch_back',
@@ -33,9 +38,16 @@ STATE_NAMES = {'channelBack': 'channel-back', 'pageBack': 'page-back', 'pageNext
                'deckBack': 'deck-back', 'deckNext': 'deck-next', 'chatSend': 'chat-send'}
 MATCH_TITLE = '對戰大廳'
 CHANNEL_TEXT = '測試自由頻道隔離頻道驗收對戰大廳伺服器房間選擇離線開放登入建立快速比賽新手規則人數自由加入返回'
+ROOM_CREATE = 'app/client/src/view/image/match/RoomCreatePanel.as'
+ROOM_WAIT = 'app/client/src/view/MatchWaitingView.as'
+ROOM_WAIT_PANEL = 'app/client/src/view/utils/WaitingPanel.as'
+ROOM_DETAIL = 'app/client/src/view/scene/match/DataArea.as'
+PANEL_STYLE = 'app/client/data/css/UL.css.cn'
+PANEL_SKIN = ('data/image/panel_gene.png', '81038be00fa27a1143ac651a789d0a665d51a7be326f322685c7f6cddb85ee3b')
 TEXT_SOURCES = ('app/client/src/view/MatchView.as', 'app/client/src/view/scene/match/ChannelClip.as',
                 'app/client/src/view/scene/match/RoomArea.as', 'app/client/src/view/scene/match/ChatArea.as',
-                'tools/legacy-server/match-channel-fixture.rb')
+                'tools/legacy-server/match-channel-fixture.rb', ROOM_CREATE, ROOM_WAIT, ROOM_WAIT_PANEL,
+                ROOM_DETAIL, PANEL_STYLE)
 SHARED_DECK_CASE = ('/source-login/quest-art/quest-deck-case.png',
                     'a7131e7529496e2c92b6737bc78959afe5f6f512d9a7659b5ba8990af7aa1ac8')
 
@@ -56,6 +68,57 @@ def capture_capacity(source, ffdec, scratch):
     if any(image.size != (22, 2) for image in frames):
         raise ValueError('Unexpected original channel capacity viewport')
     return frames
+
+
+def localized_constants(path):
+    source = (PROJECT / path).read_text(encoding='utf-8-sig')
+    return dict(re.findall(r'CONFIG::LOCALE_TCN\s+private static const\s+(\w+)\s*:\s*String\s*=\s*"([^"\n]*)";', source))
+
+
+def occupied_room_art(assets, movies, capture):
+    checked_source(assets, PANEL_SKIN)
+    panel = dict(url='/source-login/assets/panel_gene.png', source=PANEL_SKIN[0], sha256=PANEL_SKIN[1],
+                 guides=dict(left=42, right=78, top=60, bottom=64), styleSource=PANEL_STYLE,
+                 styleSha256=sha256((PROJECT / PANEL_STYLE).read_bytes()).hexdigest(), contentOffset=[0, 0])
+    original = localized_constants(ROOM_CREATE)
+    # The pinned runtime's absolute Panel layout uses the authored child
+    # coordinates directly. Flex measures the ComboBoxes from their content.
+    create = dict(panel=panel | dict(box=[230, 200, 320, 225]),
+                  labels=dict(title=original['_TRANS_MAKEROOM']),
+                  fields=dict(name=dict(box=[120, 50, 150, 20], label=original['_TRANS_ROOMNAME'], labelAt=[30, 50],
+                                        initialValue=original['_TRANS_GREET'], maxLength=32),
+                              stage=dict(box=[120, 88, 120, 22], label=original['_TRANS_DUELSTAGE'], labelAt=[30, 90],
+                                         dropdown=dict(rows=5, rowHeight=20, anchorY=21)),
+                              rule=dict(box=[120, 128, 66, 22], label=original['_TRANS_DUELRULE'], labelAt=[30, 130],
+                                        dropdown=dict(rows=2, rowHeight=20, anchorY=21))),
+                  stages=[original[f'_TRANS_MAP{number}'] for number in range(1, 11)],
+                  rules=[dict(label='1vs1', ap=2), dict(label='3vs3', ap=5)],
+                  buttons=dict(ok=dict(label='ok', box=[60, 180, 80, 20]),
+                               cancel=dict(label='cancel', box=[160, 180, 80, 20])),
+                  heartLabel=[235, 131, 30, 20])
+    heart, = next(timeline(movies['heart'].root))[1]
+    source_heart = capture('room-create-heart.png', 'heart', [heart], sourceFrame=1, sourceDepths=[1])
+    if (source_heart['width'], source_heart['height']) != (16, 15):
+        raise ValueError('Unexpected original Match Hall heart dimensions')
+    create['heart'] = source_heart | dict(x=220 + source_heart['x'], y=133 + source_heart['y'])
+    waiting = dict(panel=panel | dict(box=[270, 280, 250, 105]), title='Waiting...',
+                   text=localized_constants(ROOM_WAIT)['_TRANS_MSG'], textBox=[44, 45, 200, 50],
+                   cancel=dict(label='Cancel', box=[90, 68, 60, 23]),
+                   animation=dict(delayMs=100, durationMs=500, ease='ease-out-sine'))
+
+    label, items = next(timeline(movies['roomRow'].root))
+    if label != 'ch_a':
+        raise ValueError('Unexpected original Match Hall first room frame')
+    base, = [row for row in items if row['depth'] == '3']
+    row = dict(base=capture('room-row.png', 'roomRow', [base], sourceFrame=1, sourceDepths=[3]),
+               highlight=capture('room-row-selected.png', 'roomRow', [movies['roomRow'].instance('list_en')],
+                                 sourceFrame=1, sourceDepths=[1], sourceInstance='list_en'),
+               ruleBadges=[capture(f'room-row-{rule}.png', 'roomRow', [movies['roomRow'].instance(rule)],
+                                   sourceFrame=1, sourceInstance=rule) for rule in ('vs1', 'vs3')])
+    preview = {key: capture(f'room-preview-{key}.png', movie, next(timeline(movies[movie].root))[1],
+                            sourceFrame=1)
+               for key, movie in (('stage', 'roomStage'), ('frame', 'roomFrame'))}
+    return dict(roomCreate=create, roomWaiting=waiting, roomRow=row, roomPreview=preview)
 
 
 def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
@@ -139,10 +202,14 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
     plates['deckCase'] = dict(url=tray_url, x=382, y=543, width=164.5, height=78,
                              source=DECK_CASE[0], sourceSha256=DECK_CASE[1], sha256=tray_digest)
 
+    occupied = occupied_room_art(assets, movies, capture)
     fonts = {}
     provenance = [dict(source=path, sourceSha256=sha256((PROJECT / path).read_bytes()).hexdigest())
                   for path in TEXT_SOURCES]
-    common = set(map(ord, CHANNEL_TEXT)) | set(range(32, 127))
+    room_labels = (''.join(localized_constants(ROOM_CREATE).values()) + occupied['roomWaiting']['text']
+                   + ''.join(localized_constants(ROOM_DETAIL).values())
+                   + '房間驗收チャンネルルールに合わないため、作成できませんでした。情報這個牌組不存在不符合遊戲規則AP不足')
+    common = set(map(ord, CHANNEL_TEXT + room_labels)) | set(range(32, 127))
     device_codepoints = common | set(range(0x3000, 0x3100)) | {0xff0c, 0xff0e, 0xff1a, 0xff1b}
     for key, source, fontname, digest, codepoints in (
         ('mincho', mincho, 'wt004.ttf', FONT_SHA, common),
@@ -166,7 +233,7 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
                  chat=dict(disabledOverlay=[0, 452, 367, 180], disabledOpacity=.7, input=[7, 613, 329, 16],
                            log=[7, 468, 357, 141], channel=[8, 455, 48, 14]),
                  deck=dict(origin=[432, 543], scale=.5, firstCard=[396, 553], stepX=44.5, cardScale=.25),
-                 entrance=dict(durationMs=800 / 1.7, ease='ease-out-sine'))
+                 entrance=dict(durationMs=800 / 1.7, ease='ease-out-sine'), **occupied)
     manifest = output / 'index.json'
     temporary = output / '.index.tmp'
     temporary.write_text(json.dumps(index, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

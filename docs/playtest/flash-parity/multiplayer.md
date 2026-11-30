@@ -12,12 +12,20 @@
 
 新版閘道使用 `--native --match-channel`，同一個原版 Ruby 啟動器使用 `--match-channel`，兩邊設定相同的埠偏移。只有 `SC14` 中四個來源位址都吻合此回環部署時，頻道卡才可連入。預設隔離資料庫空清單仍可從原大廳進出。 [新版對戰舞台](../../../source-login/match.js) · [資料與連線](../../../web-client/match-data.js) · [原版素材清單](../../../source-login/match-art/index.json)
 
+### 自由頻道建房、等待與取消
+
+固定繁中 Flash 的建房窗位於 `(230,200)`，320×225。原版地點選單有十項，展開顯示五列。規則 1vs1／3vs3 顯示紅心與 x2／x5。房名欄按 Enter 移到下一個控制項。取消表單沒有送出建房命令，重開仍顯示相同草稿。候房窗位於 `(270,280)`，250×105，保留背景、選中的房列、固定 Stage00 預覽及循環逐字訊息。 [原版操作與截圖](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-room-create/README.md) · [原版視覺與音效來源](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-create-ui-source.md)
+
+原版用場地索引 1、2 各建一間 1vs1 房。Match `CS7` 依序收到帶房號的 `SC7` 與同房號的 `SC6`，並以 `CS15` 查房主與訪客的好友狀態。每次 Cancel 只送一次 `CS9`，收到同房號的刪除 `SC9` 和空內容 `SC8`。同一組四條頻道連線支援再次建房，返回大廳才關閉。原版 Ruby 的 AP 5/5、Gems 100、免費對戰 3 次、牌組與戰績前後相同，全程沒有新增 MatchLog。 [原版封包與存檔](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-room-create/proof.json) · [封包來源](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-create-source.md)
+
+新版在正式對戰場景驗證相同兩輪建房與取消，核對請求欄位、房列、好友狀態、同一連線和資料庫前後值。第二次收到刪除通知後暫緩真實 `SC8`，等待面板保持可見且取消鍵停用，放行後回空房清單。新版以登入時取得的自身化身繪製房主預覽，沿用原房列聲、取消聲和頻道曲。瀏覽器的字形、按鈕細節與動畫截圖相位仍有可見差異。 [新版實跑與畫面並排](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-room-create/README.md)
+
 ## 目前整合版
 
 | 項目 | 整合版基準可證明的行為 |
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
-| 好友／頻道／房間 | 對戰使用原版頻道卡、房間外框、共用虛擬人物與狀態列。已接入 Data、Match、Game、Chat、Watch 並實跑自由頻道的空房清單。建房、快速比賽、發送聊天與切換牌組的控制仍待接入。 |
+| 好友／頻道／房間 | 對戰使用原版頻道卡、房間外框、共用虛擬人物與狀態列。已接入 Data、Match、Game、Chat、Watch，實跑空房清單、單一房主兩輪建房及取消。訪客加入、快速比賽、發送聊天與切換牌組待接入。 |
 | 戰鬥 | 原版 Ruby 的 Game 已在本機開發啟動器清單，既有原生畫面與試玩證據覆蓋任務戰鬥。多人、旁觀與襲擊的協定及狀態順序需要各自驗證。 |
 | AP／免費對戰次數 | 大廳能顯示已登入角色的 AP、免費對戰次數。多人進場扣除、結算及更新後的重新讀取尚未驗證。 |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
