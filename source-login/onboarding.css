@@ -215,15 +215,17 @@
 
 #onboarding-tutorial,
 .onboarding-tutorial-movie,
-.onboarding-tutorial-ambience { position: absolute; inset: 0; }
+.onboarding-tutorial-ambience,
+.onboarding-tutorial-choices { position: absolute; inset: 0; }
 
 .onboarding-tutorial-movie,
-.onboarding-tutorial-ambience { pointer-events: none; }
+.onboarding-tutorial-ambience,
+.onboarding-tutorial-choices { pointer-events: none; }
 #onboarding-tutorial img { position: absolute; pointer-events: none; }
 
 .onboarding-tutorial-ambience img { opacity: .19921875; mix-blend-mode: plus-lighter; }
 
-.onboarding-tutorial-cue { position: absolute; overflow: hidden; }
+.onboarding-tutorial-cue { position: absolute; overflow: hidden; transform-origin: top left; }
 
 .onboarding-tutorial-cue img {
   animation: onboarding-cue-intro 166.6667ms steps(4, end),
@@ -240,35 +242,38 @@
   to { transform: translateY(-1672px); }
 }
 
-#onboarding #onboarding-tutorial :is(#onboarding-tutorial-continue, #onboarding-tutorial-outer-next) {
+#onboarding #onboarding-tutorial :is(#onboarding-tutorial-continue, .onboarding-tutorial-button) {
   position: absolute;
   min-block-size: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
+  pointer-events: auto;
 }
 
 #onboarding #onboarding-tutorial button:hover { filter: none; }
 #onboarding #onboarding-tutorial button:focus-visible { outline-offset: -2px; }
 
-#onboarding-tutorial-outer-next { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.onboarding-tutorial-button[data-shape='diamond'] {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
 
-.onboarding-tutorial-outer-art { position: absolute; pointer-events: none; }
+.onboarding-tutorial-button-art { position: absolute; pointer-events: none; }
 
-.onboarding-tutorial-outer-art > img,
-#onboarding-tutorial-outer-next:is(:hover, :focus-visible) + .onboarding-tutorial-outer-art >
+.onboarding-tutorial-button-art > img,
+.onboarding-tutorial-button:is(:hover, :focus-visible) + .onboarding-tutorial-button-art >
     img:is([data-button-state='pulse'], [data-button-state='up']) {
   visibility: hidden;
 }
 
-.onboarding-tutorial-outer-art > img:is([data-button-state='pulse'], [data-button-state='up']),
-#onboarding-tutorial-outer-next:is(:hover, :focus-visible):not(:active) + .onboarding-tutorial-outer-art > img[data-button-state='over'],
-#onboarding-tutorial-outer-next:active + .onboarding-tutorial-outer-art > img[data-button-state='down'] {
+.onboarding-tutorial-button-art > img:is([data-button-state='pulse'], [data-button-state='up']),
+.onboarding-tutorial-button:is(:hover, :focus-visible):not(:active) + .onboarding-tutorial-button-art > img[data-button-state='over'],
+.onboarding-tutorial-button:active + .onboarding-tutorial-button-art > img[data-button-state='down'] {
   visibility: visible;
 }
 
-#onboarding-tutorial-outer-next[data-entering] + .onboarding-tutorial-outer-art {
+#onboarding-tutorial-outer-next[data-entering] + .onboarding-tutorial-button-art {
   animation: onboarding-outer-next-in 125ms linear;
 }
 

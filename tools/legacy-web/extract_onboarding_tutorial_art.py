@@ -2,6 +2,7 @@
 """Render the pinned TCN registration tutorial up to the next chapter."""
 
 import argparse
+from functools import partial
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -76,23 +77,27 @@ def load(path):
         return original.convert('RGBA')
 
 
+def publish_layer(output, files, file, image, **args):
+    path = output / file
+    image.save(path, compress_level=9, **args)
+    files[file] = sha256(path.read_bytes()).hexdigest()
+    return dict(file=file, x=0, y=0, width=image.width, height=image.height)
+
+
+def publish_animation(output, files, file, frames, *, loop):
+    # WebP delays use integer milliseconds. Carry rounding across frames
+    # rather than adding a fixed 42 ms on every 24 fps tick.
+    ticks = [round(frame * 1000 / FRAME_RATE) for frame in range(len(frames) + 1)]
+    duration = [end - start for start, end in zip(ticks, ticks[1:])]
+    return publish_layer(output, files, file, frames[0], save_all=True, append_images=frames[1:], duration=duration,
+                         lossless=True, quality=75, method=3, minimize_size=True, loop=loop)
+
+
 def package(scratch, output):
     output.mkdir(parents=True, exist_ok=True)
     files = {}
-
-    def publish(file, image, **args):
-        path = output / file
-        image.save(path, compress_level=9, **args)
-        files[file] = sha256(path.read_bytes()).hexdigest()
-        return dict(file=file, x=0, y=0, width=image.width, height=image.height)
-
-    def animation(file, frames, *, loop):
-        # WebP delays use integer milliseconds. Carry rounding across frames
-        # rather than adding a fixed 42 ms on every 24 fps tick.
-        ticks = [round(frame * 1000 / FRAME_RATE) for frame in range(len(frames) + 1)]
-        duration = [end - start for start, end in zip(ticks, ticks[1:])]
-        return publish(file, frames[0], save_all=True, append_images=frames[1:], duration=duration,
-                       lossless=True, quality=75, method=3, minimize_size=True, loop=loop)
+    publish = partial(publish_layer, output, files)
+    animation = partial(publish_animation, output, files)
 
     next_states = scratch / 'button' / f'DefineButton2_{NEXT_ID}'
     up = publish('next-up.png', load(next_states / '1_up.png'))

@@ -57,6 +57,7 @@ import {
 const AUTH_PORT = 12001;
 const AUTH_REGISTER_REQUEST = 5;
 const AUTH_REGISTER_REPLY = 0;
+const AUTH_TUTORIAL_PLAYED_REQUEST = 9;
 const SERVER_SB = 0;
 const LOBBY_PORT = 12002;
 const DATA_PORT = 12003;
@@ -7958,6 +7959,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         }
         throw error;
       }
+    },
+    recordAvatarTutorialChapter(type, { signal } = {}) {
+      assertAvatarRegistration('active', signal);
+      if (![1, 2, 3].includes(type)) throw new SessionError('avatar-registration-unavailable');
+      // Auth CS9 stores the chapter when the original movie starts and has no reply.
+      auth.send(AUTH_TUTORIAL_PLAYED_REQUEST, [signedByte(type)]);
     },
     get deckEditState() {
       if (!initialData) return 'unavailable';

@@ -9,8 +9,8 @@ const titles = {
   appearance: '選擇外觀',
   starter: '選擇起始角色卡',
 };
-// The first movie plays on its original timeline. Its chapter control leads
-// to the existing native guidance until the remaining movies are available.
+// The original opening and Quest films lead to the existing guidance while
+// the later authored chapters are being ported.
 const chapters = [
   ['任務', '探索時，在任務地圖選擇區域並搜尋。取得任務後，打開任務卡、選擇牌組，再進入關卡。'],
   ['戰鬥', '每回合依序進行移動、攻擊與防禦。選擇手牌後確認操作。攻防的擲骰結果會影響造成的傷害。'],
@@ -156,6 +156,7 @@ export function mountOnboarding(host, { session, onComplete, onLogout, onTutoria
   let checkedName;
   let receipt;
   let chapter = 0;
+  let movieLifetime;
   let completed = false;
 
   function showStatus(state = 'idle', message = '', kind, action) {
@@ -265,6 +266,39 @@ export function mountOnboarding(host, { session, onComplete, onLogout, onTutoria
     showStep('tutorial');
   }
 
+  function showGuidance(chapterNumber, reason) {
+    movieLifetime?.abort();
+    delete root.dataset.tutorialMode;
+    root.setAttribute('aria-labelledby', 'onboarding-title');
+    fields.disabled = false;
+    chapter = chapterNumber - 1;
+    showChapter();
+    if (reason === 'progress') showStatus('failed', '暫時無法記錄教學進度。');
+  }
+
+  function showMovie(chapterIndex) {
+    movieLifetime?.abort();
+    movieLifetime = new AbortController();
+    const lifetime = AbortSignal.any([signal, movieLifetime.signal]);
+    root.dataset.step = 'tutorial';
+    root.dataset.chapter = String(chapterIndex);
+    root.dataset.tutorialMode = 'authored';
+    root.setAttribute('aria-labelledby', 'onboarding-tutorial-title');
+    mountOnboardingTutorial(root, {
+      chapter: chapterIndex,
+      signal: lifetime,
+      onEnter: chapterIndex ? () => session.recordAvatarTutorialChapter(chapterIndex, { signal: lifetime }) : undefined,
+      onNext: () => {
+        if (lifetime.aborted) return;
+        if (chapterIndex === 0) showMovie(1);
+        else showGuidance(2);
+      },
+      onUnavailable: reason => {
+        if (!lifetime.aborted) showGuidance(1, reason);
+      },
+    });
+  }
+
   async function enterTutorial() {
     pending('角色已建立，正在讀取資料…');
     try {
@@ -284,24 +318,7 @@ export function mountOnboarding(host, { session, onComplete, onLogout, onTutoria
       (safeRetry ? retry : logout).focus();
       return;
     }
-    const movieLifetime = new AbortController();
-    const showGuidance = () => {
-      if (signal.aborted || movieLifetime.signal.aborted) return;
-      movieLifetime.abort();
-      delete root.dataset.tutorialMode;
-      root.setAttribute('aria-labelledby', 'onboarding-title');
-      fields.disabled = false;
-      showChapter();
-    };
-    root.dataset.step = 'tutorial';
-    root.dataset.chapter = '0';
-    root.dataset.tutorialMode = 'authored';
-    root.setAttribute('aria-labelledby', 'onboarding-tutorial-title');
-    mountOnboardingTutorial(root, {
-      signal: AbortSignal.any([signal, movieLifetime.signal]),
-      onNext: showGuidance,
-      onUnavailable: showGuidance,
-    });
+    showMovie(0);
     onTutorialStart?.();
   }
 
