@@ -3048,12 +3048,66 @@ def check_deck_clear(page, stage, args, read, definitions, equipment):
             "save": trace, "rubyWhileRepliesHeld": snapshots}
 
 
+def check_deck_sidebar_flip(page, stage):
+    deck = stage.locator('#lobby-deck-view')
+    preview = deck.locator('#lobby-deck-preview-character')
+    flip = preview.get_by_role('button', name=re.compile('^翻轉'))
+    binder_card = deck.locator('#lobby-deck-binder button[data-card-id="22"]')
+    party_card = deck.locator('#lobby-deck-party .lobby-deck-main-case button[data-card-id="21"]')
+    checkpoint = wire(page)
+
+    def face(expected):
+        expect(preview).to_have_attribute('data-face', expected, timeout=TIMEOUT)
+        expect(flip).not_to_have_attribute('aria-disabled', 'true', timeout=TIMEOUT)
+        expect(flip).to_have_attribute('aria-pressed', str(expected == 'back').lower())
+        expect(preview.locator('canvas')).to_be_visible(visible=expected == 'front')
+
+    binder_card.click()
+    expect(preview).to_have_attribute('data-card-id', '22')
+    expect(flip).to_be_visible(timeout=TIMEOUT)
+    assert stage_box(stage, preview) == [580, 38, 168, 240]
+    face('front')
+    flip.click(position={'x': 82, 'y': 200})
+    face('back')
+    selected = preview.locator('[data-feat-index="1"]')
+    selected.click()
+    expect(selected).to_have_attribute('aria-pressed', 'true')
+    face('back')
+
+    party_card.click()
+    expect(preview).to_have_attribute('data-card-id', '21')
+    expect(flip).to_be_visible(timeout=TIMEOUT)
+    face('front')
+    binder_card.click()
+    expect(preview).to_have_attribute('data-card-id', '22')
+    expect(flip).to_be_visible(timeout=TIMEOUT)
+    face('back')
+    expect(selected).to_have_attribute('aria-pressed', 'true')
+    flip.focus()
+    page.keyboard.press('Enter')
+    face('front')
+    trace = wire_since(page, checkpoint)
+    assert trace == {'sent': [], 'replies': []}, trace
+    return {'partyMaster': 21, 'binderMaster': 22, 'bounds': [580, 38, 168, 240],
+            'retainedSkillIndex': 1, 'finalFace': 'front', 'wire': trace}
+
+
 def check_deck_monster_first(page, stage, args, read):
     before = read()
     roster = equipped_roster(before)
     deck = open_hall(stage, "deck", "#lobby-deck-view")
     expect(deck).to_have_attribute("data-deck-index", "1")
     checkpoint = wire(page)
+    extra = deck.locator('#lobby-deck-binder button[data-card-id="1"]')
+    ghost = deck.locator(".lobby-deck-drag-ghost")
+    expect(extra).to_have_attribute("data-draggable-card", "true", timeout=TIMEOUT)
+    drag(page, stage, extra, 360, 532, moving=lambda: expect(ghost).to_be_visible())
+    expect(ghost).to_have_count(0)
+    expect(extra).to_be_visible()
+    expect(stage.locator("#login-alert")).to_be_hidden()
+    expect(deck.locator("#lobby-deck-status")).to_be_hidden()
+    expect(deck).to_have_attribute("data-edit-state", "idle")
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []} and read() == before
     for origin, x, output in ((1, 183, args.screens), (0, 272, None)):
         card = party_inventory(deck, roster[origin][1])
         drag(page, stage, card, x, 532)
@@ -3073,9 +3127,58 @@ def check_deck_monster_first(page, stage, args, read):
         assert read() == before
     trace = wire_since(page, checkpoint)
     assert trace == {"sent": [], "replies": []}, trace
+    total = deck.locator("#lobby-deck-total")
+    expected_total = 24
+    slot_costs = []
+    for _, _, kind, card_id, _, _ in [slot for slot in before["slots"] if slot[0] == "Deck 1"]:
+        table = {0: "weapon_cards", 2: "event_cards"}[kind]
+        ((cost,),) = query(args.database, f"SELECT card_cost FROM {table} WHERE id = ?", card_id)
+        expected_total += cost
+        slot_costs.append((kind, card_id, cost))
+    expect(total).to_have_text(str(expected_total))
+    expect(total).to_have_css("font-size", "34px")
+    assert stage_box(stage, total) == [412, 600, 150, 32]
+    members = deck.locator(".lobby-deck-member-cost")
+    expect(members).to_have_text(["8", "8", "8"])
+    for seat, x in enumerate((110, 199, 288)):
+        assert stage_box(stage, members.nth(seat)) == [x, 605, 150, 24]
+    sidebar = check_deck_sidebar_flip(page, stage)
+    card_cost = deck.locator("#lobby-deck-card-cost")
+    expect(card_cost).to_have_css("font-size", "10px")
+    expect(card_cost).to_have_css("text-align", "center")
+    assert stage_box(stage, card_cost) == [707, 454, 40, 16]
+    tip = deck.locator("#lobby-deck-cost-tooltip")
+    card_box = card_cost.bounding_box()
+    assert card_box
+    page.mouse.move(card_box["x"] + 20, card_box["y"] + 8)
+    expect(tip).to_be_hidden()
+    tooltip_bounds = {}
+    for category, kind in (("weapon", 0), ("event", 2)):
+        _, master, cost = next(row for row in slot_costs if row[0] == kind)
+        deck.locator(f"#lobby-deck-tab-{category}").click()
+        weapon = deck.locator(f'#lobby-deck-party button[data-slot-inventory-id][data-card-id="{master}"]')
+        expect(weapon).to_be_visible(timeout=TIMEOUT)
+        weapon.click()
+        field = deck.locator("#lobby-deck-slot-cost")
+        expect(field).to_have_text(str(cost))
+        assert stage_box(stage, field) == [636, 378, 125, 16]
+        field.hover(position={"x": 118, "y": 8})
+        expect(tip).to_be_visible(timeout=TIMEOUT)
+        assert tip.inner_text() == "卡片的牌組需求值。\n影響牌組編輯。"
+        page.wait_for_function("""() => Math.abs(document.getElementById('lobby-deck-cost-tooltip').getBoundingClientRect().right
+          - document.getElementById('stage').getBoundingClientRect().right) < 1""", timeout=TIMEOUT)
+        bounds = stage_box(stage, tip)
+        assert abs(bounds[0] + bounds[2] - 780) < 1 and bounds[1] == 408, bounds
+        capture(stage, args.screens, f"native-deck-{category}-cost-tooltip.png", animations="allow")
+        tooltip_bounds[category] = bounds
+        page.mouse.move(10, 10)
+        expect(tip).to_be_hidden()
+    deck.locator("#lobby-deck-tab-character").click()
     close_hall(stage, "deck", deck)
     assert wire_since(page, checkpoint) == trace and read() == before
-    return {"keptRoster": [row[1] for row in roster], "unmodified": trace}
+    return {"keptRoster": [row[1] for row in roster], "fullPartyDropReturnedSilently": True,
+            "cost": {"total": expected_total, "memberCosts": [8, 8, 8], "tooltips": tooltip_bounds},
+            "sidebarFlip": sidebar, "unmodified": trace}
 
 
 def check_deck_equipped(page, stage, args, read):

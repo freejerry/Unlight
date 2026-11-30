@@ -4,6 +4,12 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Unlight Deck Help Ming';
+  src: url('./lobby-deck-art/cost-help.woff') format('woff');
+  font-display: swap;
+}
+
 #lobby-deck-view {
   position: absolute;
   inset: 0;
@@ -231,12 +237,49 @@
   text-align: right;
 }
 .lobby-deck-member-cost { position: absolute; text-align: center; }
-.lobby-deck-member-cost small { font-size: 16px; }
-.lobby-deck-member-cost[data-correction="5"] { color: #dfbc27; }
-.lobby-deck-member-cost[data-correction="10"] { color: #ba0000; }
+.lobby-deck-member-cost-base, .lobby-deck-member-cost-add {
+  position: absolute;
+  left: 50%;
+  width: max-content;
+  transform: translateX(-50%);
+  white-space: pre;
+}
+.lobby-deck-member-cost-base[data-width-text]::after,
+.lobby-deck-member-cost-add::before {
+  content: attr(data-width-text);
+  visibility: hidden;
+}
+.lobby-deck-member-cost-base::after { font-size: 16px; }
+.lobby-deck-member-cost-add { top: 8px; font-size: 16px; }
+.lobby-deck-member-cost-add::before { font-size: 26px; }
+.lobby-deck-member-cost[data-correction="5"] .lobby-deck-member-cost-base { color: #dfbc27; }
+.lobby-deck-member-cost[data-correction="10"] .lobby-deck-member-cost-base { color: #ba0000; }
 :is(.lobby-deck-main-case, .lobby-deck-side-case) { transform-origin: 215px 443px; }
 
-#lobby-deck-preview { position: absolute; top: 38px; left: 580px; width: 168px; height: 240px; }
+#lobby-deck-preview {
+  position: absolute;
+  top: 38px;
+  left: 580px;
+  width: 168px;
+  height: 240px;
+  /* The Flash stage projects from (390, 340) with a 15° field of view. */
+  perspective: 2962.34px;
+  perspective-origin: -190px 302px;
+}
+#lobby-deck-preview > .lobby-deck-card-fallback,
+#lobby-deck-preview .lobby-deck-card-face { position: absolute; inset: 0; }
+#lobby-deck-preview:has([data-front-art="ready"]) > .lobby-deck-card-fallback { visibility: hidden; }
+#lobby-deck-preview :is(.quest-battle-character-flip, .quest-battle-character-feat, .quest-battle-character-reverse-control) {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#lobby-deck-preview button img { position: absolute; }
+#lobby-deck-preview button:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
 #lobby-deck-card-fields > * {
   position: absolute;
   width: 125px;
@@ -279,6 +322,20 @@
 #lobby-deck-slot-name { top: 342px; }
 #lobby-deck-slot-color { top: 360px; }
 #lobby-deck-slot-cost { top: 378px; }
+:is(#lobby-deck-card-cost, #lobby-deck-slot-cost) { font-size: 10px; letter-spacing: 1px; }
+#lobby-deck-card-cost { text-align: center; }
+#lobby-deck-slot-cost { pointer-events: auto; }
+#lobby-deck-cost-tooltip {
+  position: absolute;
+  z-index: 12;
+  width: max-content;
+  padding: 2px 8px 4px;
+  border: 1px solid transparent;
+  border-image: url('./lobby-deck-art/cost-help.png') 12 11 11 12 fill / 12px 11px 11px 12px;
+  color: #fff;
+  font: 12px/15px 'Unlight Deck Help Ming', var(--interface-font, serif);
+  pointer-events: none;
+}
 #lobby-deck-slot-durability { top: 396px; }
 #lobby-deck-slot-restriction { top: 414px; }
 #lobby-deck-slot-level { top: 432px; }

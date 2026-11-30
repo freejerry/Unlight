@@ -543,7 +543,7 @@ function mountPassiveSkillReview(card, rear, active, passives, art, { view, sign
 
 function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 0, elementId = 'quest-battle-player-character',
   view = { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' },
-  { recoverFront = false, readNextGrowth, readWeaponPower } = {}) {
+  { recoverFront = false, readNextGrowth, readWeaponPower, sidebar = false, showTurnCue = true } = {}) {
   const card = document.createElement('div');
   card.id = elementId;
   card.className = 'quest-battle-character-inspect';
@@ -551,13 +551,13 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   card.dataset.rosterIndex = String(rosterIndex);
   const restoreBack = view.face === 'back';
   card.dataset.face = view.face;
-  place(card, 0, 440, 168, 240);
+  place(card, 0, sidebar ? 0 : 440, 168, 240);
   parent.append(card);
 
   const { canvas, ready } = character(card, definition, id, damage, 0, 0, 1, signal, {
     reveal: !restoreBack && !recoverFront, nextGrowth: readNextGrowth?.(definition),
   });
-  const updateWeaponModifiers = mountQuestBattleWeaponModifiers(card, { index: rosterIndex, cardId: id, signal });
+  const updateWeaponModifiers = sidebar ? null : mountQuestBattleWeaponModifiers(card, { index: rosterIndex, cardId: id, signal });
   const flip = document.createElement('button');
   flip.className = 'quest-battle-character-flip';
   flip.type = 'button';
@@ -583,7 +583,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   let frontUnavailable = false;
   function showFace(back, mirrored = false) {
     const frontReady = !recoverFront || card.dataset.frontArt === 'ready';
-    const showRear = back || (rearState === 'ready' && frontUnavailable);
+    const showRear = sidebar ? back && frontReady : back || (rearState === 'ready' && frontUnavailable);
     canvas.hidden = showRear || !frontReady;
     rear.hidden = !showRear;
     rear.style.transform = mirrored ? 'scaleX(-1)' : '';
@@ -618,7 +618,7 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
   function updateRoster(row) {
     if (signal.aborted) return;
     const matchesCard = row?.index === rosterIndex && row.cardId === id;
-    updateWeaponModifiers(matchesCard ? readWeaponPower?.() : undefined);
+    updateWeaponModifiers?.(matchesCard ? readWeaponPower?.() : undefined);
     if (row?.index !== rosterIndex) return;
     const next = matchesCard ? row.featConditions : undefined;
     if (next === overrides) return;
@@ -733,7 +733,9 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
     const restoreSkillTab = passives.length && art.passive
       ? mountPassiveSkillReview(card, rear, content, passives, art.passive, { view, signal, canSelect: () => !flipping && !signal.aborted })
       : null;
-    refreshTurnCue = mountCharacterTurnCue(flip, art.frontTurn, signal, () => !flipping && card.dataset.face === 'front');
+    if (showTurnCue) {
+      refreshTurnCue = mountCharacterTurnCue(flip, art.frontTurn, signal, () => !flipping && card.dataset.face === 'front');
+    }
     restoreInspection = () => {
       if (signal.aborted || flipping) return;
       select(skills[view.featIndex] ? view.featIndex : 0);
@@ -788,6 +790,11 @@ function inspectCharacter(parent, definition, id, damage, signal, rosterIndex = 
       }
     },
   };
+}
+
+export function mountDeckCharacterInspection(parent, definition, signal, view, { readNextGrowth, showTurnCue }) {
+  return inspectCharacter(parent, definition, definition.id, 0, signal, 0, 'lobby-deck-preview-character', view,
+    { sidebar: true, recoverFront: true, readNextGrowth, showTurnCue });
 }
 
 function createStandEffectScopes(standees, signal, activeRoster) {

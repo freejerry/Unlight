@@ -8,6 +8,8 @@ import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountAvatarLayer } from './avatar-layer.js';
 import { renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
+import { getPreferences } from './preferences.js';
+import { mountDeckCharacterInspection } from './quest-battle-entry.js';
 import { loadDeckSlotArt, renderDeckSlotCard, styleDeckEventSlot } from './lobby-deck-slot-card.js';
 import { createDeckGrowthButton, loadDeckGrowthArt, mountLobbyDeckGrowth } from './lobby-deck-growth.js';
 import {
@@ -74,6 +76,7 @@ const layout = `
   <p id="lobby-deck-total" aria-label="牌組總成本"></p>
   <p id="lobby-deck-page" aria-label="卡冊頁碼"></p>
   <p id="lobby-deck-status" role="status" hidden></p>
+  <span id="lobby-deck-cost-tooltip" role="tooltip" hidden>卡片的牌組需求值。<br>影響牌組編輯。</span>
 `;
 
 // InventorySet groups the copies in the binder and every deck, including a group with zero free copies.
@@ -379,11 +382,49 @@ export function mountLobbyDeck(host, {
   const pageLabel = find('page');
   const deckName = find('name');
   const total = find('total');
+  const slotCost = find('slot-cost');
+  const costTooltip = find('cost-tooltip');
+  const costHelpFont = view.ownerDocument.fonts?.load('12px "Unlight Deck Help Ming"', costTooltip.textContent).catch(() => {});
+  let costTipShow;
+  let costTipHide;
+  let costTipPointer;
+  function hideCostTip() {
+    clearTimeout(costTipShow);
+    clearTimeout(costTipHide);
+    costTooltip.hidden = true;
+  }
+  slotCost.setAttribute('aria-describedby', costTooltip.id);
+  slotCost.addEventListener('pointerenter', event => {
+    if (!slotCost.textContent || !getPreferences().toolTip || event.pointerType === 'touch') return;
+    costTipPointer = event;
+    costTipShow = setTimeout(() => {
+      if (slotDetails.hidden || !slotCost.textContent || !getPreferences().toolTip) return;
+      const origin = view.getBoundingClientRect();
+      const x = costTipPointer.clientX - origin.left + 11;
+      const y = costTipPointer.clientY - origin.top + 22;
+      costTooltip.hidden = false;
+      // Flex positions its help at cursor + (11, 22), clamped to the original stage.
+      const placeTip = () => {
+        if (costTooltip.hidden) return;
+        const { width, height } = costTooltip.getBoundingClientRect();
+        costTooltip.style.left = `${Math.min(x, origin.width - width)}px`;
+        costTooltip.style.top = `${Math.min(y, origin.height - height)}px`;
+      };
+      placeTip();
+      void costHelpFont?.then(placeTip);
+      costTipHide = setTimeout(hideCostTip, 10000);
+    }, 500);
+  }, { signal });
+  slotCost.addEventListener('pointermove', event => { costTipPointer = event; }, { signal });
+  slotCost.addEventListener('pointerleave', hideCostTip, { signal });
+  signal.addEventListener('abort', hideCostTip, { once: true });
   let projection = projectLobbyDeckInventory(session?.initialData);
   let deckIndex = Math.max(0, projection?.selected ?? 0);
   let category = 'character';
   let page = 0;
   let selection;
+  let previewInspection;
+  const inspectionByMaster = new Map();
   let nextGrowthCollection = session?.initialData?.deckCollection;
   let nextGrowthDeckChoices = session?.initialData?.deckChoices;
   const nextGrowthFaces = new WeakMap();
@@ -501,14 +542,44 @@ export function mountLobbyDeck(host, {
   if (route?.aborted) dispose();
   else route?.addEventListener('abort', dispose, { once: true });
 
+  function showPreview(row) {
+    const card = row?.slotKey ? undefined : row?.card;
+    if (card && card === previewInspection?.card) {
+      previewInspection.view.restoreInspection();
+      return;
+    }
+    previewInspection?.scope.abort();
+    previewInspection = undefined;
+    preview.replaceChildren();
+    if (row?.slotKey) slotFace(preview, row);
+    else if (row && !card) cardFace(preview, row);
+    else if (card) {
+      let inspection = inspectionByMaster.get(card.id);
+      if (!inspection) {
+        inspection = { face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' };
+        inspectionByMaster.set(card.id, inspection);
+      }
+      const fallback = element(preview, 'span', 'lobby-deck-card-fallback');
+      fallback.textContent = cardLabel(row);
+      const renderScope = new AbortController();
+      const request = AbortSignal.any([signal, renderScope.signal]);
+      const cardView = mountDeckCharacterInspection(preview, card, request, inspection, {
+        readNextGrowth: definition => readCharacterNextGrowth(session?.initialData, definition),
+        showTurnCue: !otherKinds.has(card.kind),
+      });
+      previewInspection = { card, scope: renderScope, view: cardView };
+      const { canvas, repaintFront } = cardView;
+      canvas.classList.add('lobby-deck-card-face');
+      if (card.nextCardId > 0) nextGrowthFaces.set(canvas, repaintFront);
+    }
+  }
+
   function selectCard(row, play = true) {
     selection = row;
     syncGrowthEntry();
     syncCombineEntry();
     if (row && play) playQuestBattleEffect('deck-card', signal);
-    preview.replaceChildren();
-    if (row?.slotKey) slotFace(preview, row);
-    else if (row) cardFace(preview, row);
+    showPreview(row);
     const card = row?.card;
     if (slotKinds.has(category)) {
       slotSelections.set(category, row);
@@ -1032,8 +1103,15 @@ export function mountLobbyDeck(host, {
         const label = element(party, 'span', 'lobby-deck-member-cost');
         place(label, 110 + position * 89, 605, 150, 24);
         label.dataset.correction = String(correction);
-        label.textContent = String(base);
-        if (correction) element(label, 'small').textContent = ` +${correction}`;
+        const value = element(label, 'span', 'lobby-deck-member-cost-base');
+        value.textContent = String(base);
+        if (correction) {
+          // DeckArea centers the base against the correction width, and the correction against the sum width.
+          const added = element(label, 'small', 'lobby-deck-member-cost-add');
+          value.dataset.widthText = ` +${correction}`;
+          added.textContent = value.dataset.widthText;
+          added.dataset.widthText = String(base + correction);
+        }
       }
       volume.replaceChildren();
       marker.replaceChildren();
@@ -1077,6 +1155,8 @@ export function mountLobbyDeck(host, {
     function draftBinderCard(row, _destination, { focus }) {
       if (busy() || editBlocked()) return false;
       const deck = decks[deckIndex];
+      // The original full-party drop returns the card to its Binder slot without a warning.
+      if (deck?.cards.length >= 3) return false;
       const position = deckAppendPosition(deck);
       if (position === null || !row.inventoryId || !session.addDeckCard) {
         editNotice('rejected', '此卡片無法放入牌組');
@@ -1358,6 +1438,7 @@ export function mountLobbyDeck(host, {
     }
     function changeCategory(key) {
       if (category === key || busy()) return;
+      hideCostTip();
       const refreshParty = slotKinds.has(category) || slotKinds.has(key);
       category = key;
       if (session) lastDeckCategories.set(session, key);
@@ -1441,7 +1522,7 @@ export function mountLobbyDeck(host, {
           if (signal.aborted) return;
           playBackClick();
           view.dataset.growthOpen = 'true';
-          binder.inert = party.inert = true;
+          binder.inert = party.inert = preview.inert = true;
           back.setAttribute('aria-label', '返回編輯牌組');
           back.focus({ preventScroll: true });
           growth = mountLobbyDeckGrowth(view, {
@@ -1462,7 +1543,7 @@ export function mountLobbyDeck(host, {
             onClose() {
               growth = null;
               delete view.dataset.growthOpen;
-              binder.inert = party.inert = false;
+              binder.inert = party.inert = preview.inert = false;
               back.disabled = false;
               back.setAttribute('aria-label', '返回大廳');
               const row = groups.find(group => group.cardId === source.cardId);
@@ -1495,7 +1576,7 @@ export function mountLobbyDeck(host, {
           if (!eligible(source)) return;
           playBackClick();
           view.dataset.combineOpen = 'true';
-          binder.inert = party.inert = true;
+          binder.inert = party.inert = preview.inert = true;
           for (const tab of tabs.values()) tab.disabled = true;
           back.setAttribute('aria-label', '返回編輯牌組');
           back.focus({ preventScroll: true });
@@ -1517,7 +1598,7 @@ export function mountLobbyDeck(host, {
             onClose({ baseInventoryId } = {}) {
               combine = null;
               delete view.dataset.combineOpen;
-              binder.inert = party.inert = false;
+              binder.inert = party.inert = preview.inert = false;
               for (const tab of tabs.values()) tab.disabled = false;
               back.disabled = false;
               back.setAttribute('aria-label', '返回大廳');
