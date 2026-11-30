@@ -1,0 +1,1658 @@
+//! Achievement records: `model/achievement.rb`, `model/achievement_inventory.rb`
+//! and the achievement and reward methods of `model/avatar.rb`
+//! (`achievement_check`, `check_new_achievement`, `get_treasures`,
+//! `get_achievement_info_set`, `get_apology_items`).
+//!
+//! The order of the client messages depends on how Sequel caches
+//! `avatar.achievement_inventories`: a loop keeps iterating the array it
+//! started with while nested calls `refresh` the avatar and reload the
+//! association, and objects of a stale array keep the state they were loaded
+//! with. The engine keeps the same cache (`invs`, cleared by `refresh`) and
+//! shares inventory objects between a cached array and its loops.
+
+use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, LazyLock, Mutex};
+
+use chrono::NaiveDateTime;
+use serde_json::Value;
+use sqlx::{FromRow, SqlitePool};
+
+use crate::time;
+
+pub const ACHIEVEMENT_STATE_START: i64 = 0;
+pub const ACHIEVEMENT_STATE_FINISH: i64 = 1;
+pub const ACHIEVEMENT_STATE_FAILED: i64 = 2;
+
+pub const TG_CHARA_CARD: i64 = 1;
+pub const TG_SLOT_CARD: i64 = 2;
+pub const TG_AVATAR_ITEM: i64 = 3;
+pub const TG_AVATAR_PART: i64 = 4;
+pub const TG_GEM: i64 = 5;
+pub const TG_OWN_CARD: i64 = 6;
+pub const ERROR_PARTS_DUPE: i64 = 22;
+
+const SCT_WEAPON: i64 = 0;
+const SCT_EQUIP: i64 = 1;
+const SCT_EVENT: i64 = 2;
+const ITEM_STATE_NOT_USE: i64 = 0;
+const QS_NEW: i64 = 0;
+const QS_UNSOLVE: i64 = 1;
+const CC_KINDS_FOR_LEVEL_RECORD: [i64; 4] = [0, 6, 8, 13]; // CHARA, BOSS_MONSTAR, REBORN_CHARA, EPISODE
+
+const NOTICE_TYPE_SALE_START: i64 = 13;
+const NOTICE_TYPE_APOLOGY: i64 = 21;
+const NOTICE_TYPE_GET_SELECTABLE_ITEM: i64 = 26;
+const SALE_TYPE_ROOKIE: i64 = 0;
+const ROOKIE_SALE_TIME: i64 = 60 * 60 * 24;
+const ROOKIE_SALE_START_COND_AT_TIME: i64 = 60 * 60 * 24 * 30;
+const ROOKIE_SALE_CHECK_ACHEVEMENT_ID: i64 = 43;
+const LOGIN_BONUS_OFFSET_TIME: i64 = 0;
+const END_AT_TYPE_DAY: i64 = 1;
+const END_AT_TYPE_HOUR: i64 = 2;
+const EVENT_DUEL_05: [i64; 1] = [1087];
+const LOW_AVATAR_DUEL_RECORD_LV: i64 = 20;
+const GET_WEAPON_ACHIEVEMENT_IDS: [i64; 2] = [376, 377];
+const EVENT_GET_PART: [(i64, i64); 3] = [(555, 696), (640, 860), (641, 861)];
+const EVENT_ITEM_FULL_CHECK_IDS: (i64, [i64; 5]) = (379, [851, 852, 853, 854, 855]);
+const RARE_CARD_RECORD_IDS: [i64; 20] =
+    [306, 308, 310, 312, 314, 316, 318, 320, 322, 324, 326, 328, 330, 332, 334, 336, 338, 340, 342, 344];
+const CLEAR_CODE_STATE_UNUSE: i64 = 0;
+const CLEAR_CODE_STATE_USED: i64 = 1;
+
+const CHARA_CARD_CHECK_SHIFT_BIT: i64 = 8;
+const CHARA_CARD_CHECK_COMP_NUM: i64 = 0b1111_1111;
+const ITEM_SET_CALC_CHECK_SHIFT_BIT: i64 = 6;
+const ITEM_SET_CALC_CHECK_COMP_NUM: i64 = 0b11_1111;
+
+/// One entry of `Achievement::CONDITION_SET`.
+#[derive(Debug)]
+pub struct Condition {
+    pub check: String,
+    pub args: Value,
+    pub any_time: bool,
+}
+
+struct ConditionSet {
+    by_id: HashMap<i64, Condition>,
+    /// Ids in the order of the Ruby hash literal.
+    order: Vec<i64>,
+}
+
+static CONDITIONS: LazyLock<ConditionSet> = LazyLock::new(|| {
+    let list: Vec<Value> = serde_json::from_str(include_str!("../../../../protocol/achievement_conditions.json"))
+        .expect("protocol/achievement_conditions.json");
+    let mut by_id = HashMap::new();
+    let mut order = Vec::new();
+    for e in list {
+        let id = e["id"].as_i64().unwrap_or(0);
+        let Some(check) = e["check"].as_str() else {
+            continue;
+        };
+        order.push(id);
+        by_id.insert(
+            id,
+            Condition {
+                check: check.to_string(),
+                args: e["args"].clone(),
+                any_time: e["any_time"].as_bool().unwrap_or(false),
+            },
+        );
+    }
+    ConditionSet { by_id, order }
+});
+
+pub fn condition(id: i64) -> Option<&'static Condition> {
+    CONDITIONS.by_id.get(&id)
+}
+
+fn is_chara_card_check(id: i64) -> bool {
+    condition(id).is_some_and(|c| c.check == "chara_card_check")
+}
+
+fn is_any_time_check(id: i64) -> bool {
+    condition(id).is_some_and(|c| c.any_time)
+}
+
+/// `Achievement::get_card_check_achievement_ids(card_ids)`.
+pub fn card_check_achievement_ids(card_ids: Option<&[i64]>) -> Vec<i64> {
+    CONDITIONS
+        .order
+        .iter()
+        .copied()
+        .filter(|id| {
+            let c = &CONDITIONS.by_id[id];
+            c.check == "chara_card_check"
+                && match card_ids {
+                    None => true,
+                    Some(ids) => arr(&c.args).iter().any(|v| ids.contains(&vi(&v[0]))),
+                }
+        })
+        .collect()
+}
+
+fn vi(v: &Value) -> i64 {
+    v.as_i64().unwrap_or(0)
+}
+
+fn arr(v: &Value) -> Vec<Value> {
+    v.as_array().cloned().unwrap_or_default()
+}
+
+fn ints(v: &Value) -> Vec<i64> {
+    arr(v).iter().map(vi).collect()
+}
+
+fn truthy(v: &Value) -> bool {
+    !matches!(v, Value::Null | Value::Bool(false))
+}
+
+/// Ruby `String#to_i`.
+pub fn ruby_to_i(s: &str) -> i64 {
+    let s = s.trim_start();
+    let (neg, rest) = match s.as_bytes().first() {
+        Some(b'-') => (true, &s[1..]),
+        Some(b'+') => (false, &s[1..]),
+        _ => (false, s),
+    };
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '_').filter(|c| *c != '_').collect();
+    let n: i64 = digits.parse().unwrap_or(0);
+    if neg {
+        -n
+    } else {
+        n
+    }
+}
+
+/// Ruby `String#split(sep)` for a non-empty separator (trailing empties dropped).
+fn ruby_split<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
+    let mut v: Vec<&str> = s.split(sep).collect();
+    while v.last() == Some(&"") {
+        v.pop();
+    }
+    v
+}
+
+/// `Time#strftime("%a %b %d %H:%M:%S %Z %Y")` of a UTC time.
+fn end_at_str(end_at: Option<&str>) -> String {
+    end_at.and_then(time::parse).map_or(String::new(), |t| t.format("%a %b %d %H:%M:%S UTC %Y").to_string())
+}
+
+/// A row of `achievements`.
+#[derive(Debug, Clone, FromRow)]
+pub struct Achievement {
+    pub id: i64,
+    pub cond: Option<i64>,
+    pub items: Option<String>,
+    pub prerequisite: Option<i64>,
+    pub exclusion: Option<String>,
+    #[sqlx(rename = "loop")]
+    pub loop_count: Option<i64>,
+    pub success_cond: Option<i64>,
+    pub set_loop: Option<String>,
+    pub set_end_type: Option<String>,
+    pub event_start_at: Option<String>,
+    pub event_end_at: Option<String>,
+    pub clear_code_type: Option<i64>,
+    pub clear_code_max: Option<i64>,
+}
+
+impl Achievement {
+    fn items_str(&self) -> &str {
+        self.items.as_deref().unwrap_or("")
+    }
+
+    /// `get_items`: `[type, id, num, slot_type]` of each fixed reward.
+    pub fn get_items(&self) -> Vec<Vec<i64>> {
+        ruby_split(self.items_str(), "+")
+            .into_iter()
+            .filter(|i| !i.starts_with('S'))
+            .map(|i| ruby_split(i, "/").into_iter().map(ruby_to_i).collect())
+            .collect()
+    }
+
+    fn get_selectable_items(&self) -> bool {
+        self.items_str().contains('S')
+    }
+
+    fn get_selectable_array(&self) -> Vec<Vec<i64>> {
+        let mut ret = Vec::new();
+        for ii in ruby_split(self.items_str(), "+") {
+            if let Some(rest) = ii.strip_prefix('S') {
+                for i in ruby_split(rest, "|") {
+                    ret.push(ruby_split(i, "/").into_iter().map(ruby_to_i).collect());
+                }
+            }
+        }
+        ret
+    }
+
+    fn get_exclusion_list(&self) -> Vec<String> {
+        ruby_split(self.exclusion.as_deref().unwrap_or(""), "+").into_iter().map(String::from).collect()
+    }
+
+    fn get_set_loop_list(&self) -> Vec<String> {
+        ruby_split(self.set_loop.as_deref().unwrap_or(""), "+").into_iter().map(String::from).collect()
+    }
+
+    /// `get_end_at`.
+    fn get_end_at(&self, now: NaiveDateTime) -> Option<NaiveDateTime> {
+        let t = self.set_end_type.as_deref().unwrap_or("0");
+        let mut parts = t.splitn(2, ':');
+        let kind = ruby_to_i(parts.next().unwrap_or(""));
+        let val = ruby_to_i(parts.next().unwrap_or(""));
+        match kind {
+            END_AT_TYPE_DAY => {
+                let d = now.date() + chrono::Duration::days(val);
+                Some(d.and_hms_opt(0, 0, 0).unwrap() + chrono::Duration::seconds(LOGIN_BONUS_OFFSET_TIME))
+            }
+            END_AT_TYPE_HOUR => Some(now + chrono::Duration::seconds(val * 60)),
+            _ => None,
+        }
+    }
+
+    /// `check_expiration`.
+    pub fn check_expiration(&self, now: NaiveDateTime) -> bool {
+        let mut ret = true;
+        if let Some(s) = self.event_start_at.as_deref().and_then(time::parse) {
+            ret = now > s;
+        }
+        if let Some(e) = self.event_end_at.as_deref().and_then(time::parse) {
+            if ret {
+                ret = e > now;
+            }
+        }
+        ret
+    }
+
+    /// `get_inheriting_progress`.
+    fn get_inheriting_progress(&self) -> i64 {
+        match condition(self.cond.unwrap_or(0)) {
+            Some(c)
+                if matches!(
+                    c.check.as_str(),
+                    "invite_count_check" | "raid_boss_defeat_check" | "other_duel_cnt_check" | "item_full_num_check"
+                ) =>
+            {
+                self.prerequisite.unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
+
+    /// `get_progress`: only card and item-set records report a value other
+    /// than the stored progress.
+    fn get_progress(&self, progress: i64, has_inv: bool) -> Option<String> {
+        let c = condition(self.id)?;
+        let bits = |n: usize, shift: i64, mask: i64| {
+            (0..n)
+                .map(|i| {
+                    if has_inv {
+                        ((progress & (mask << (shift * i as i64))) >> (shift * i as i64)).to_string()
+                    } else {
+                        "0".to_string()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        match c.check.as_str() {
+            "chara_card_check" => Some(bits(arr(&c.args).len(), CHARA_CARD_CHECK_SHIFT_BIT, CHARA_CARD_CHECK_COMP_NUM)),
+            "item_set_calc_check" => {
+                Some(bits(arr(&c.args[0]).len(), ITEM_SET_CALC_CHECK_SHIFT_BIT, ITEM_SET_CALC_CHECK_COMP_NUM))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// A row of `achievement_inventories`.
+#[derive(Debug, Clone, FromRow)]
+pub struct InvRow {
+    pub id: i64,
+    pub avatar_id: Option<i64>,
+    pub achievement_id: Option<i64>,
+    pub state: i64,
+    pub progress: Option<i64>,
+    pub before_avatar_id: Option<i64>,
+    pub end_at: Option<String>,
+    pub code: Option<String>,
+    pub created_at: Option<String>,
+}
+
+impl InvRow {
+    fn ach_id(&self) -> i64 {
+        self.achievement_id.unwrap_or(0)
+    }
+    fn progress(&self) -> i64 {
+        self.progress.unwrap_or(0)
+    }
+}
+
+type Inv = Arc<Mutex<InvRow>>;
+
+const INV_COLS: &str = "id, avatar_id, achievement_id, state, progress, before_avatar_id, end_at, code, created_at";
+
+/// Messages for the Data client, in the order the Ruby event handlers send them.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AchEvent {
+    /// `sc_achievement_clear(achi_id, item_type, item_id, item_num, slot_type)`
+    Clear([i64; 5]),
+    /// `sc_add_new_achievement`
+    AddNew(i64),
+    /// `sc_delete_achievement`
+    Delete(i64),
+    /// `sc_update_achievement_info` / `sc_achievement_info` fields
+    Update(InfoLists),
+}
+
+/// The five comma lists of `sc_update_achievement_info`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct InfoLists {
+    ids: Vec<String>,
+    states: Vec<String>,
+    progress: Vec<String>,
+    end_at: Vec<String>,
+    codes: Vec<String>,
+}
+
+impl InfoLists {
+    fn push(&mut self, ach: Option<&Achievement>, inv: &InvRow) {
+        self.ids.push(inv.ach_id().to_string());
+        self.states.push(inv.state.to_string());
+        let p = ach.and_then(|a| a.get_progress(inv.progress(), true)).unwrap_or_else(|| inv.progress().to_string());
+        self.progress.push(p);
+        self.end_at.push(end_at_str(inv.end_at.as_deref()));
+        self.codes.push(inv.code.clone().unwrap_or_default());
+    }
+
+    /// `[ids, states, progress, end_at, codes]` joined like the Ruby code.
+    pub fn strings(&self) -> [String; 5] {
+        [
+            self.ids.join(","),
+            self.states.join(","),
+            self.progress.join("_"),
+            self.end_at.join(","),
+            self.codes.join(","),
+        ]
+    }
+}
+
+/// `card_list` argument of `achievement_check` (`{:is_update, :list}`).
+#[derive(Debug, Clone)]
+pub struct CardList {
+    pub is_update: bool,
+    pub list: Vec<i64>,
+}
+
+/// Date label and rewards of one apology entry.
+type Apology = (String, Vec<Vec<i64>>);
+
+type BoxFut<'a, T> = Pin<Box<dyn Future<Output = anyhow::Result<T>> + Send + 'a>>;
+
+/// The achievement side of one avatar, with Sequel's association cache.
+pub struct Achievements {
+    pool: SqlitePool,
+    avatar_id: i64,
+    defs: HashMap<i64, Achievement>,
+    def_order: Vec<i64>,
+    invs: Option<Vec<Inv>>,
+    get_weapon_record_check: bool,
+    pub events: Vec<AchEvent>,
+}
+
+#[derive(Debug, FromRow)]
+struct AvatarCols {
+    level: Option<i64>,
+    win: Option<i64>,
+    quest_flag: Option<i64>,
+    quest_point: Option<i64>,
+    server_type: Option<i64>,
+    player_id: Option<i64>,
+    created_at: Option<String>,
+}
+
+impl Achievements {
+    pub async fn new(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<Self> {
+        let rows: Vec<Achievement> = sqlx::query_as(
+            "SELECT id, cond, items, prerequisite, exclusion, `loop`, success_cond, set_loop, set_end_type, \
+             event_start_at, event_end_at, clear_code_type, clear_code_max FROM achievements ORDER BY id",
+        )
+        .fetch_all(pool)
+        .await?;
+        let def_order = rows.iter().map(|a| a.id).collect();
+        let defs = rows.into_iter().map(|a| (a.id, a)).collect();
+        Ok(Self {
+            pool: pool.clone(),
+            avatar_id,
+            defs,
+            def_order,
+            invs: None,
+            get_weapon_record_check: false,
+            events: Vec::new(),
+        })
+    }
+
+    fn def(&self, id: i64) -> Option<Achievement> {
+        self.defs.get(&id).cloned()
+    }
+
+    /// `Avatar#refresh`: drops the cached associations.
+    fn refresh(&mut self) {
+        self.invs = None;
+    }
+
+    /// `avatar.achievement_inventories` (cached until `refresh`).
+    async fn inventories(&mut self) -> anyhow::Result<Vec<Inv>> {
+        if self.invs.is_none() {
+            let rows: Vec<InvRow> = sqlx::query_as(&format!(
+                "SELECT {INV_COLS} FROM achievement_inventories WHERE avatar_id = ? ORDER BY id"
+            ))
+            .bind(self.avatar_id)
+            .fetch_all(&self.pool)
+            .await?;
+            self.invs = Some(rows.into_iter().map(|r| Arc::new(Mutex::new(r))).collect());
+        }
+        Ok(self.invs.clone().unwrap())
+    }
+
+    async fn avatar(&self) -> anyhow::Result<AvatarCols> {
+        Ok(sqlx::query_as(
+            "SELECT level, win, quest_flag, quest_point, server_type, player_id, created_at FROM avatars WHERE id = ?",
+        )
+        .bind(self.avatar_id)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    // ---- AchievementInventory -------------------------------------------
+
+    /// `save_changes` of the given columns of an inventory row.
+    async fn save_inv(&self, inv: &Inv, cols: &[&str]) -> anyhow::Result<()> {
+        if cols.is_empty() {
+            return Ok(());
+        }
+        let r = inv.lock().unwrap().clone();
+        let set: Vec<String> = cols.iter().map(|c| format!("{c} = ?")).collect();
+        let sql = format!("UPDATE achievement_inventories SET {}, updated_at = ? WHERE id = ?", set.join(", "));
+        let mut q = sqlx::query(&sql);
+        for c in cols {
+            q = match *c {
+                "avatar_id" => q.bind(r.avatar_id),
+                "state" => q.bind(r.state),
+                "progress" => q.bind(r.progress),
+                "before_avatar_id" => q.bind(r.before_avatar_id),
+                "code" => q.bind(r.code.clone()),
+                other => unreachable!("column {other}"),
+            };
+        }
+        q.bind(time::format(time::now())).bind(r.id).execute(&self.pool).await?;
+        Ok(())
+    }
+
+    /// Set `progress` and `save_changes` (no write when unchanged).
+    async fn set_progress(&self, inv: &Inv, v: i64) -> anyhow::Result<()> {
+        let changed = {
+            let mut r = inv.lock().unwrap();
+            let changed = r.progress != Some(v);
+            r.progress = Some(v);
+            changed
+        };
+        if changed {
+            self.save_inv(inv, &["progress"]).await?;
+        }
+        Ok(())
+    }
+
+    async fn add_progress(&self, inv: &Inv, n: i64) -> anyhow::Result<i64> {
+        let v = inv.lock().unwrap().progress() + n;
+        self.set_progress(inv, v).await?;
+        Ok(v)
+    }
+
+    async fn set_state(&self, inv: &Inv, state: i64) -> anyhow::Result<bool> {
+        let mut r = inv.lock().unwrap();
+        let changed = r.state != state;
+        r.state = state;
+        Ok(changed)
+    }
+
+    /// `ai.refresh`.
+    async fn reload_inv(&self, inv: &Inv) -> anyhow::Result<()> {
+        let id = inv.lock().unwrap().id;
+        let row: Option<InvRow> =
+            sqlx::query_as(&format!("SELECT {INV_COLS} FROM achievement_inventories WHERE id = ?"))
+                .bind(id)
+                .fetch_optional(&self.pool)
+                .await?;
+        if let Some(row) = row {
+            *inv.lock().unwrap() = row;
+        }
+        Ok(())
+    }
+
+    /// `restart`.
+    async fn inv_restart(&self, inv: &Inv) -> anyhow::Result<()> {
+        let mut cols = Vec::new();
+        if self.set_state(inv, ACHIEVEMENT_STATE_START).await? {
+            cols.push("state");
+        }
+        {
+            let mut r = inv.lock().unwrap();
+            if r.progress != Some(0) {
+                r.progress = Some(0);
+                cols.push("progress");
+            }
+        }
+        self.save_inv(inv, &cols).await
+    }
+
+    /// `finish`.
+    async fn inv_finish(&self, inv: &Inv) -> anyhow::Result<()> {
+        let mut cols = Vec::new();
+        if self.set_state(inv, ACHIEVEMENT_STATE_FINISH).await? {
+            cols.push("state");
+        }
+        let ach_id = inv.lock().unwrap().ach_id();
+        if let Some(a) = self.def(ach_id) {
+            let code = self.clear_code(a.clear_code_type.unwrap_or(0), a.clear_code_max.unwrap_or(0)).await?;
+            let mut r = inv.lock().unwrap();
+            if r.code.as_deref() != Some(code.as_str()) {
+                r.code = Some(code);
+                cols.push("code");
+            }
+        }
+        self.save_inv(inv, &cols).await
+    }
+
+    /// `failed`.
+    async fn inv_failed(&self, inv: &Inv) -> anyhow::Result<()> {
+        if self.set_state(inv, ACHIEVEMENT_STATE_FAILED).await? {
+            self.save_inv(inv, &["state"]).await?;
+        }
+        Ok(())
+    }
+
+    /// Detach from the avatar (`finish_delete` / the time-over branch).
+    async fn inv_detach(&self, inv: &Inv, force_failed: bool) -> anyhow::Result<()> {
+        let mut cols = Vec::new();
+        {
+            let mut r = inv.lock().unwrap();
+            if r.before_avatar_id != r.avatar_id {
+                r.before_avatar_id = r.avatar_id;
+                cols.push("before_avatar_id");
+            }
+            if r.avatar_id != Some(0) {
+                r.avatar_id = Some(0);
+                cols.push("avatar_id");
+            }
+            if (force_failed || r.state != ACHIEVEMENT_STATE_FINISH) && r.state != ACHIEVEMENT_STATE_FAILED {
+                r.state = ACHIEVEMENT_STATE_FAILED;
+                cols.push("state");
+            }
+        }
+        self.save_inv(inv, &cols).await
+    }
+
+    /// `check_time_over?`.
+    async fn check_time_over(&self, inv: &Inv) -> anyhow::Result<bool> {
+        let (ach_id, end_at) = {
+            let r = inv.lock().unwrap();
+            (r.ach_id(), r.end_at.clone())
+        };
+        let Some(a) = self.def(ach_id) else {
+            return Ok(false);
+        };
+        let now = time::now();
+        let mut ret = false;
+        if let Some(e) = end_at.as_deref() {
+            ret = time::parse(e).is_none_or(|e| e < now);
+        }
+        if !ret {
+            ret = !a.check_expiration(now);
+        }
+        if ret {
+            self.inv_detach(inv, true).await?;
+        }
+        Ok(ret)
+    }
+
+    /// `progress_inheriting`.
+    async fn progress_inheriting(&self, inv: &Inv) -> anyhow::Result<()> {
+        let (avatar_id, ach_id) = {
+            let r = inv.lock().unwrap();
+            (r.avatar_id, r.ach_id())
+        };
+        let Some(a) = self.def(ach_id) else {
+            return Ok(());
+        };
+        let prev_id = a.get_inheriting_progress();
+        if prev_id != 0 {
+            let prev: Option<(Option<i64>,)> = sqlx::query_as(
+                "SELECT progress FROM achievement_inventories WHERE avatar_id = ? AND achievement_id = ? ORDER BY id LIMIT 1",
+            )
+            .bind(avatar_id)
+            .bind(prev_id)
+            .fetch_optional(&self.pool)
+            .await?;
+            if let Some((p,)) = prev {
+                self.set_progress(inv, p.unwrap_or(0)).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `AchievementInventory.new { ... ; save_changes }`.
+    async fn create_inv(&self, ach_id: i64, state: Option<i64>, end_at: Option<NaiveDateTime>) -> anyhow::Result<Inv> {
+        let now = time::format(time::now());
+        let mut cols = vec!["avatar_id", "achievement_id"];
+        if state.is_some() {
+            cols.push("state");
+        }
+        if end_at.is_some() {
+            cols.push("end_at");
+        }
+        cols.extend(["created_at", "updated_at"]);
+        let sql = format!(
+            "INSERT INTO achievement_inventories ({}) VALUES ({})",
+            cols.join(", "),
+            vec!["?"; cols.len()].join(", ")
+        );
+        let mut q = sqlx::query(&sql).bind(self.avatar_id).bind(ach_id);
+        if let Some(s) = state {
+            q = q.bind(s);
+        }
+        if let Some(e) = end_at {
+            q = q.bind(time::format(e));
+        }
+        let id = q.bind(&now).bind(&now).execute(&self.pool).await?.last_insert_rowid();
+        let row: InvRow = sqlx::query_as(&format!("SELECT {INV_COLS} FROM achievement_inventories WHERE id = ?"))
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(Arc::new(Mutex::new(row)))
+    }
+
+    /// `ClearCode::get_code(kind, max)`.
+    async fn clear_code(&self, kind: i64, max: i64) -> anyhow::Result<String> {
+        let (used,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM clear_codes WHERE kind = ? AND state = ?")
+            .bind(kind)
+            .bind(CLEAR_CODE_STATE_USED)
+            .fetch_one(&self.pool)
+            .await?;
+        if used > max {
+            return Ok(String::new());
+        }
+        let first: Option<(i64, Option<String>)> =
+            sqlx::query_as("SELECT id, code FROM clear_codes WHERE kind = ? AND state = ? ORDER BY id LIMIT 1")
+                .bind(kind)
+                .bind(CLEAR_CODE_STATE_UNUSE)
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some((id, code)) = first else {
+            return Ok(String::new());
+        };
+        sqlx::query("UPDATE clear_codes SET state = ?, updated_at = ? WHERE id = ?")
+            .bind(CLEAR_CODE_STATE_USED)
+            .bind(time::format(time::now()))
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(code.unwrap_or_default())
+    }
+
+    // ---- Avatar#achievement_check and friends -----------------------------
+
+    /// `achievement_check(no, card_list, point, zero_check, loop_stop)`.
+    /// `no == None` is Ruby's `false` (check every running record).
+    pub fn achievement_check<'a>(
+        &'a mut self,
+        no: Option<Vec<i64>>,
+        card_list: Option<CardList>,
+        point: i64,
+        zero_check: bool,
+        loop_stop: bool,
+    ) -> BoxFut<'a, ()> {
+        Box::pin(async move {
+            let mut lists = InfoLists::default();
+            let mut now_exclusion: Vec<String> = Vec::new();
+            if zero_check {
+                self.check_new_achievement(0, None).await?;
+            }
+            for ai in self.inventories().await? {
+                let (ach_id, state) = {
+                    let r = ai.lock().unwrap();
+                    (r.ach_id(), r.state)
+                };
+                let Some(ach) = self.def(ach_id) else {
+                    continue;
+                };
+                if !now_exclusion.is_empty() && now_exclusion.contains(&ach.id.to_string()) {
+                    continue;
+                }
+                let targeted = no.as_ref().is_none_or(|n| n.contains(&ach.id));
+                if state != ACHIEVEMENT_STATE_START || !targeted {
+                    continue;
+                }
+                if !self.check_time_over(&ai).await? {
+                    self.reload_inv(&ai).await?;
+                    let state = ai.lock().unwrap().state;
+                    if state == ACHIEVEMENT_STATE_START
+                        && self.cond_check(&ach, no.as_deref(), &ai, card_list.as_ref(), point).await?
+                    {
+                        self.clear(&ach, &ai, card_list.clone(), loop_stop, &mut now_exclusion).await?;
+                    }
+                }
+                let r = ai.lock().unwrap().clone();
+                lists.push(Some(&ach), &r);
+            }
+            self.events.push(AchEvent::Update(lists));
+            Ok(())
+        })
+    }
+
+    /// The success branch of `achievement_check`.
+    async fn clear(
+        &mut self,
+        ach: &Achievement,
+        ai: &Inv,
+        card_list: Option<CardList>,
+        loop_stop: bool,
+        now_exclusion: &mut Vec<String>,
+    ) -> anyhow::Result<()> {
+        for i in ach.get_items() {
+            let g = |n: usize| i.get(n).copied();
+            let r = self.get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), g(2).unwrap_or(0), false).await?;
+            if r != ERROR_PARTS_DUPE {
+                self.events.push(AchEvent::Clear([
+                    ach.id,
+                    g(0).unwrap_or(0),
+                    g(1).unwrap_or(0),
+                    g(2).unwrap_or(0),
+                    g(3).unwrap_or(0),
+                ]));
+            }
+        }
+        if ach.get_selectable_items() {
+            let mut can = 0;
+            for item in ach.get_selectable_array() {
+                if item.first() == Some(&TG_AVATAR_PART) {
+                    if !self.parts_dupe_check(item.get(1).copied().unwrap_or(0)).await? {
+                        can += 1;
+                    }
+                } else {
+                    can += 1;
+                }
+            }
+            if can > 0 {
+                self.write_notice(NOTICE_TYPE_GET_SELECTABLE_ITEM, &ach.id.to_string()).await?;
+            }
+        }
+        if ach.id == ROOKIE_SALE_CHECK_ACHEVEMENT_ID && self.can_sale_start().await? {
+            self.write_notice(NOTICE_TYPE_SALE_START, &format!("{SALE_TYPE_ROOKIE},{ROOKIE_SALE_TIME}")).await?;
+        }
+        self.inv_finish(ai).await?;
+        let exclusion = ach.get_exclusion_list();
+        self.check_exclusion_achievement(exclusion.clone(), card_list.clone()).await?;
+        for e in exclusion {
+            if !now_exclusion.contains(&e) {
+                now_exclusion.push(e);
+            }
+        }
+        self.check_new_achievement(ach.id, card_list.clone()).await?;
+        if ach.loop_count.unwrap_or(0) > 0 {
+            if loop_stop {
+                self.inv_failed(ai).await?;
+                self.events.push(AchEvent::Delete(ach.id));
+            } else {
+                self.inv_restart(ai).await?;
+                self.events.push(AchEvent::AddNew(ach.id));
+            }
+        }
+        self.check_set_loop_achievement(ach.get_set_loop_list(), card_list).await?;
+        if self.get_weapon_record_check {
+            self.achievement_check(Some(GET_WEAPON_ACHIEVEMENT_IDS.to_vec()), None, 0, true, false).await?;
+            self.get_weapon_record_check = false;
+        }
+        Ok(())
+    }
+
+    /// `check_new_achievement(a_id, card_list)`.
+    pub fn check_new_achievement(&mut self, a_id: i64, card_list: Option<CardList>) -> BoxFut<'_, ()> {
+        Box::pin(async move {
+            let mut lists = InfoLists::default();
+            let now = time::now();
+            let new_list: Vec<i64> = self
+                .def_order
+                .iter()
+                .filter(|id| {
+                    let a = &self.defs[id];
+                    a.check_expiration(now) && (a.prerequisite.unwrap_or(0) == 0 || a.prerequisite == Some(a_id))
+                })
+                .copied()
+                .collect();
+            for id in new_list {
+                let a = self.def(id).unwrap();
+                if self.inventories().await?.iter().any(|ai| ai.lock().unwrap().ach_id() == a.id) {
+                    continue;
+                }
+                let mut state = ACHIEVEMENT_STATE_START;
+                if EVENT_DUEL_05.contains(&a.id) && self.avatar().await?.level.unwrap_or(0) > LOW_AVATAR_DUEL_RECORD_LV
+                {
+                    state = ACHIEVEMENT_STATE_FAILED;
+                }
+                let new_ai = self.create_inv(a.id, Some(state), a.get_end_at(time::now())).await?;
+                self.progress_inheriting(&new_ai).await?;
+                if state == ACHIEVEMENT_STATE_START {
+                    self.events.push(AchEvent::AddNew(a.id));
+                }
+                self.refresh();
+                if is_any_time_check(a.id) {
+                    if is_chara_card_check(a.id) {
+                        self.achievement_check(Some(vec![a.id]), card_list.clone(), 0, true, false).await?;
+                    } else {
+                        self.achievement_check(Some(vec![a.id]), None, 0, false, false).await?;
+                    }
+                }
+                let r = new_ai.lock().unwrap().clone();
+                lists.push(Some(&a), &r);
+            }
+            self.events.push(AchEvent::Update(lists));
+            Ok(())
+        })
+    }
+
+    /// `check_exclusion_achievement(a_set, card_list)`.
+    fn check_exclusion_achievement(&mut self, a_set: Vec<String>, card_list: Option<CardList>) -> BoxFut<'_, ()> {
+        Box::pin(async move {
+            if a_set.is_empty() {
+                return Ok(());
+            }
+            for a in self.inventories().await? {
+                let id = a.lock().unwrap().ach_id();
+                if !a_set.contains(&id.to_string()) {
+                    continue;
+                }
+                self.inv_failed(&a).await?;
+                self.events.push(AchEvent::Delete(id));
+                self.refresh();
+                if is_chara_card_check(id) {
+                    self.achievement_check(Some(vec![id]), card_list.clone(), 0, true, false).await?;
+                } else {
+                    self.achievement_check(None, None, 0, true, false).await?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// `check_set_loop_achievement(a_set, card_list)`.
+    fn check_set_loop_achievement(&mut self, a_set: Vec<String>, card_list: Option<CardList>) -> BoxFut<'_, ()> {
+        Box::pin(async move {
+            if a_set.is_empty() {
+                return Ok(());
+            }
+            for a in self.inventories().await? {
+                let id = a.lock().unwrap().ach_id();
+                if a_set.contains(&id.to_string()) {
+                    self.inv_detach(&a, false).await?;
+                    // drop_achievement_event has no listener in the Data server.
+                }
+            }
+            let new_id = a_set.iter().map(|s| ruby_to_i(s)).min().unwrap_or(0);
+            let new_ai = self.create_inv(new_id, None, None).await?;
+            self.progress_inheriting(&new_ai).await?;
+            self.events.push(AchEvent::AddNew(new_id));
+            self.refresh();
+            if is_chara_card_check(new_id) {
+                self.achievement_check(Some(vec![new_id]), card_list, 0, true, false).await?;
+            } else {
+                self.achievement_check(None, None, 0, true, false).await?;
+            }
+            Ok(())
+        })
+    }
+
+    /// `get_achievement_info_set` (refreshes first).
+    pub async fn info_set(&mut self) -> anyhow::Result<[String; 5]> {
+        self.refresh();
+        let mut lists = InfoLists::default();
+        for p in self.inventories().await? {
+            let r = p.lock().unwrap().clone();
+            let a = self.def(r.ach_id());
+            lists.push(a.as_ref(), &r);
+        }
+        Ok(lists.strings())
+    }
+
+    // ---- Achievement#cond_check -------------------------------------------
+
+    async fn cond_check(
+        &mut self,
+        ach: &Achievement,
+        no: Option<&[i64]>,
+        inv: &Inv,
+        card_list: Option<&CardList>,
+        add_point: i64,
+    ) -> anyhow::Result<bool> {
+        let cond = ach.cond.unwrap_or(0);
+        let Some(c) = condition(cond) else {
+            return Ok(false);
+        };
+        if !(c.any_time || no.is_some_and(|n| n.contains(&cond))) {
+            return Ok(false);
+        }
+        if inv.lock().unwrap().state != ACHIEVEMENT_STATE_START {
+            return Ok(false);
+        }
+        let s_cond = ach.success_cond.filter(|s| *s > 0);
+        match c.check.as_str() {
+            "chara_card_check" => match card_list {
+                Some(cl) => self.chara_card_check(&c.args, inv, cl).await,
+                None => Ok(false),
+            },
+            // Additive record without a clear condition; only checked with points.
+            "event_point_check" => {
+                if add_point > 0 {
+                    self.add_progress(inv, add_point).await?;
+                }
+                Ok(false)
+            }
+            _ => self.run_check(&c.check, &c.args, inv, s_cond).await,
+        }
+    }
+
+    async fn run_check(&mut self, check: &str, v: &Value, inv: &Inv, s_cond: Option<i64>) -> anyhow::Result<bool> {
+        let av = self.avatar().await?;
+        let ach_id = inv.lock().unwrap().ach_id();
+        Ok(match check {
+            "level_check" => {
+                let l = av.level.unwrap_or(0);
+                self.set_progress(inv, l).await?;
+                l >= vi(v)
+            }
+            "duel_win_check" => {
+                let w = av.win.unwrap_or(0);
+                self.set_progress(inv, w).await?;
+                w >= vi(v)
+            }
+            "quest_clear_check" => {
+                let f = self.get_quest_flag(vi(v), &av).await?;
+                self.set_progress(inv, f).await?;
+                f >= vi(v)
+            }
+            "friend_num_check" => {
+                let n = self.confirmed_friend_num(&av).await?;
+                self.set_progress(inv, n).await?;
+                n >= vi(v)
+            }
+            "item_num_check" => {
+                let n = self.item_count(vi(&v[0])).await?;
+                self.set_progress(inv, n).await?;
+                n >= vi(&v[1])
+            }
+            "halloween_check" => {
+                let rarities: Vec<(Option<i64>,)> = sqlx::query_as(
+                    "SELECT q.rarity FROM avatar_quest_inventories i LEFT JOIN quests q ON q.id = i.quest_id \
+                     WHERE i.avatar_id = ? AND i.status IN (?, ?) ORDER BY i.id",
+                )
+                .bind(self.avatar_id)
+                .bind(QS_NEW)
+                .bind(QS_UNSOLVE)
+                .fetch_all(&self.pool)
+                .await?;
+                let want = ints(v);
+                let mut r: Vec<i64> = Vec::new();
+                for (x,) in rarities {
+                    let x = x.unwrap_or(0);
+                    if want.contains(&x) && !r.contains(&x) {
+                        r.push(x);
+                    }
+                }
+                self.set_progress(inv, r.len() as i64).await?;
+                let mut w = want.clone();
+                w.sort();
+                r.sort();
+                w == r
+            }
+            "item_check" => {
+                let mut ret = false;
+                for i in ints(v) {
+                    if self.item_count(i).await? > 0 {
+                        ret = true;
+                    }
+                }
+                ret
+            }
+            "item_complete_check" => {
+                let mut cnt = 0;
+                let mut ret = true;
+                for i in ints(v) {
+                    if self.item_count(i).await? == 0 {
+                        ret = false;
+                    } else {
+                        cnt += 1;
+                    }
+                }
+                self.set_progress(inv, cnt).await?;
+                ret
+            }
+            "item_calc_check" => {
+                let mut count = 0;
+                for i in ints(&v[0]) {
+                    count += self.item_count(i).await?;
+                }
+                self.set_progress(inv, count).await?;
+                count >= vi(&v[1])
+            }
+            "item_set_calc_check" => {
+                let mut ret = true;
+                let mut cnt = 0;
+                for (idx, i) in ints(&v[0]).into_iter().enumerate() {
+                    let mut num = self.item_count(i).await?;
+                    if num < vi(&v[1]) {
+                        ret = false;
+                    }
+                    num = num.min(ITEM_SET_CALC_CHECK_COMP_NUM);
+                    cnt |= num << (ITEM_SET_CALC_CHECK_SHIFT_BIT * idx as i64);
+                }
+                self.set_progress(inv, cnt).await?;
+                ret
+            }
+            "chara_card_deck_check" => {
+                let want = ints(v);
+                let decks: Vec<(i64,)> =
+                    sqlx::query_as("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+                        .bind(self.avatar_id)
+                        .fetch_all(&self.pool)
+                        .await?;
+                let mut ret = false;
+                for (deck_id,) in decks.into_iter().skip(1) {
+                    let cards: Vec<(Option<i64>,)> = sqlx::query_as(
+                        "SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY position, id",
+                    )
+                    .bind(deck_id)
+                    .fetch_all(&self.pool)
+                    .await?;
+                    let ids: Vec<i64> = cards.into_iter().map(|c| c.0.unwrap_or(0)).collect();
+                    ret = ids == want;
+                    if ret {
+                        break;
+                    }
+                }
+                ret
+            }
+            "quest_point_check" => {
+                let p = av.quest_point.unwrap_or(0);
+                self.set_progress(inv, p).await?;
+                p >= s_cond.unwrap_or(vi(v))
+            }
+            "weapon_multi_num_check" => {
+                let list = ints(&v[0]);
+                let mut kinds: Vec<i64> = Vec::new();
+                if !list.is_empty() {
+                    let rows: Vec<(Option<i64>,)> = sqlx::query_as(&format!(
+                        "SELECT s.card_id FROM chara_card_slot_inventories s JOIN chara_card_decks d ON d.id = s.chara_card_deck_id \
+                         WHERE d.avatar_id = ? AND s.kind = ? AND s.card_id IN ({}) ORDER BY s.id",
+                        list.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
+                    ))
+                    .bind(self.avatar_id)
+                    .bind(SCT_WEAPON)
+                    .fetch_all(&self.pool)
+                    .await?;
+                    for (c,) in rows {
+                        let c = c.unwrap_or(0);
+                        if !kinds.contains(&c) {
+                            kinds.push(c);
+                        }
+                    }
+                }
+                self.set_progress(inv, kinds.len() as i64).await?;
+                kinds.len() as i64 >= s_cond.unwrap_or(vi(&v[1]))
+            }
+            "created_days_check" => {
+                let created = av.created_at.as_deref().and_then(time::parse).unwrap_or_else(time::now);
+                let days = (time::now() - created).num_seconds().div_euclid(24 * 60 * 60);
+                self.set_progress(inv, days).await?;
+                days >= s_cond.unwrap_or(vi(v))
+            }
+            "event_point_cnt_check" => {
+                let src: Option<(Option<i64>,)> = sqlx::query_as(
+                    "SELECT progress FROM achievement_inventories WHERE avatar_id = ? AND achievement_id = ? ORDER BY id LIMIT 1",
+                )
+                .bind(self.avatar_id)
+                .bind(vi(&v[0]))
+                .fetch_optional(&self.pool)
+                .await?;
+                if let Some((p,)) = src {
+                    self.set_progress(inv, p.unwrap_or(0)).await?;
+                }
+                inv.lock().unwrap().progress() >= s_cond.unwrap_or(vi(&v[1]))
+            }
+            "item_full_num_check" => {
+                let n = self.full_item_count(vi(&v[0])).await?;
+                self.set_progress(inv, n).await?;
+                n >= vi(&v[1])
+            }
+            "item_later_num_check" | "item_later_calc_check" => {
+                let ids = if check == "item_later_num_check" { vec![vi(&v[0])] } else { ints(&v[0]) };
+                let since = inv.lock().unwrap().created_at.clone();
+                let n = self.item_count_later(&ids, since.as_deref()).await?;
+                self.set_progress(inv, n).await?;
+                n >= vi(&v[1])
+            }
+            // Counter records: each check is one more occurrence.
+            "quest_no_clear_check"
+            | "duel_clear_check"
+            | "duel_clear_win_check"
+            | "quest_present_check"
+            | "record_clear_check" => {
+                let p = self.add_progress(inv, 1).await?;
+                let ret = p >= vi(v);
+                if ret && check == "quest_no_clear_check" && RARE_CARD_RECORD_IDS.contains(&ach_id) {
+                    self.achievement_check(Some(vec![345]), None, 0, true, false).await?;
+                }
+                ret
+            }
+            "get_card_level_check" => self.add_progress(inv, 1).await? >= vi(&v[3]),
+            "week_duel_clear_check"
+            | "get_weapon_check"
+            | "week_quest_clear_check"
+            | "find_raid_profound"
+            | "raid_btl_cnt"
+            | "multi_quest_clear_check"
+            | "invite_count_check"
+            | "raid_boss_defeat_check"
+            | "get_part_check"
+            | "daily_record_clear_check"
+            | "other_raid_btl_cnt"
+            | "use_item_check"
+            | "self_raid_claer_check" => self.add_progress(inv, 1).await? >= s_cond.unwrap_or(vi(v)),
+            other => {
+                tracing::warn!("achievement {ach_id}: condition {other} not ported yet");
+                false
+            }
+        })
+    }
+
+    /// `chara_card_check`.
+    async fn chara_card_check(&self, v: &Value, inv: &Inv, card_list: &CardList) -> anyhow::Result<bool> {
+        let mut r_list: HashMap<i64, i64> = HashMap::new();
+        for c in &card_list.list {
+            *r_list.entry(*c).or_insert(0) += 1;
+        }
+        let progress = inv.lock().unwrap().progress();
+        let conds = arr(v);
+        let mut ret = 0;
+        let mut cnt = 0;
+        for (c, i) in conds.iter().enumerate() {
+            let (card, need) = (vi(&i[0]), vi(&i[1]));
+            let shift = CHARA_CARD_CHECK_SHIFT_BIT * c as i64;
+            if card_list.is_update {
+                let num = (progress & (CHARA_CARD_CHECK_COMP_NUM << shift)) >> shift;
+                *r_list.entry(card).or_insert(0) += num;
+            }
+            let mut set_cnt = 0;
+            if let Some(&have) = r_list.get(&card) {
+                if have >= need {
+                    ret += 1;
+                }
+                set_cnt = have.min(need);
+            }
+            cnt |= set_cnt << shift;
+        }
+        self.set_progress(inv, cnt).await?;
+        Ok(ret == conds.len())
+    }
+
+    // ---- avatar helpers used by the checks --------------------------------
+
+    async fn item_count(&self, item_id: i64) -> anyhow::Result<i64> {
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND state = ? AND avatar_item_id = ?",
+        )
+        .bind(self.avatar_id)
+        .bind(ITEM_STATE_NOT_USE)
+        .bind(item_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(n)
+    }
+
+    async fn full_item_count(&self, item_id: i64) -> anyhow::Result<i64> {
+        let (n,): (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND avatar_item_id = ?")
+                .bind(self.avatar_id)
+                .bind(item_id)
+                .fetch_one(&self.pool)
+                .await?;
+        Ok(n)
+    }
+
+    async fn item_count_later(&self, ids: &[i64], since: Option<&str>) -> anyhow::Result<i64> {
+        let Some(since) = since.and_then(time::parse) else {
+            return Ok(0);
+        };
+        let rows: Vec<(Option<i64>, Option<String>)> =
+            sqlx::query_as("SELECT avatar_item_id, created_at FROM item_inventories WHERE avatar_id = ? AND state = ?")
+                .bind(self.avatar_id)
+                .bind(ITEM_STATE_NOT_USE)
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(rows
+            .into_iter()
+            .filter(|(id, at)| {
+                ids.contains(&id.unwrap_or(0)) && at.as_deref().and_then(time::parse).is_some_and(|t| t > since)
+            })
+            .count() as i64)
+    }
+
+    /// `get_quest_flag(quest_map_id)`.
+    async fn get_quest_flag(&self, map_id: i64, av: &AvatarCols) -> anyhow::Result<i64> {
+        use crate::db::avatar::{AvatarState, QUEST_CHARA_VOTE_ID, QUEST_EVENT_ID, QUEST_TUTORIAL_ID};
+        const QUEST_CHARA_VOTE_MAP_START: i64 = 5000;
+        let event = if map_id < crate::db::avatar::QUEST_TUTORIAL_MAP_START {
+            return Ok(av.quest_flag.unwrap_or(0));
+        } else if map_id < crate::db::avatar::QUEST_EVENT_MAP_START {
+            QUEST_TUTORIAL_ID
+        } else if map_id < QUEST_CHARA_VOTE_MAP_START {
+            QUEST_EVENT_ID
+        } else {
+            QUEST_CHARA_VOTE_ID
+        };
+        Ok(AvatarState::event_flag(&self.pool, self.avatar_id, event).await?.0)
+    }
+
+    /// `player.confirmed_friend_num`.
+    async fn confirmed_friend_num(&self, av: &AvatarCols) -> anyhow::Result<i64> {
+        let pid = av.player_id.unwrap_or(0);
+        let server_type: Option<(Option<i64>,)> =
+            sqlx::query_as("SELECT server_type FROM players WHERE id = ?").bind(pid).fetch_optional(&self.pool).await?;
+        let st = server_type.and_then(|s| s.0).unwrap_or(0);
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM friend_links WHERE (relating_player_id = ? OR related_player_id = ?) \
+             AND friend_type = 1 AND server_type = ?",
+        )
+        .bind(pid)
+        .bind(pid)
+        .bind(st)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(n)
+    }
+
+    /// `can_sale_start`.
+    async fn can_sale_start(&self) -> anyhow::Result<bool> {
+        let av = self.avatar().await?;
+        Ok(av
+            .created_at
+            .as_deref()
+            .and_then(time::parse)
+            .is_some_and(|c| time::now() <= c + chrono::Duration::seconds(ROOKIE_SALE_START_COND_AT_TIME)))
+    }
+
+    /// `write_notice(type, body)` (refreshes first).
+    async fn write_notice(&mut self, kind: i64, body: &str) -> anyhow::Result<()> {
+        self.refresh();
+        let b = format!("{kind}:{body}");
+        let now = time::format(time::now());
+        let an: Option<(i64, Option<String>)> =
+            sqlx::query_as("SELECT id, body FROM avatar_notices WHERE avatar_id = ? ORDER BY id LIMIT 1")
+                .bind(self.avatar_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        match an {
+            Some((id, old)) => {
+                let old = old.unwrap_or_default();
+                let new = if old.is_empty() { b } else { format!("{old}|{b}") };
+                sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
+                    .bind(new)
+                    .bind(&now)
+                    .bind(id)
+                    .execute(&self.pool)
+                    .await?;
+            }
+            None => {
+                sqlx::query("INSERT INTO avatar_notices (avatar_id, body, created_at, updated_at) VALUES (?, ?, ?, ?)")
+                    .bind(self.avatar_id)
+                    .bind(b)
+                    .bind(&now)
+                    .bind(&now)
+                    .execute(&self.pool)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn exists(&self, table: &str, id: i64) -> anyhow::Result<bool> {
+        let r: Option<(i64,)> =
+            sqlx::query_as(&format!("SELECT id FROM {table} WHERE id = ?")).bind(id).fetch_optional(&self.pool).await?;
+        Ok(r.is_some())
+    }
+
+    /// `binder.id` (first deck).
+    async fn binder_id(&self) -> anyhow::Result<i64> {
+        let r: Option<(i64,)> =
+            sqlx::query_as("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id LIMIT 1")
+                .bind(self.avatar_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(r.map_or(0, |r| r.0))
+    }
+
+    // ---- rewards ----------------------------------------------------------
+
+    /// `get_treasures(genr, id, type, num, weapon_record_check)`.
+    pub fn get_treasures(
+        &mut self,
+        genr: i64,
+        id: i64,
+        kind: Option<i64>,
+        num: i64,
+        weapon_record_check: bool,
+    ) -> BoxFut<'_, i64> {
+        Box::pin(async move {
+            let id = if genr == TG_GEM && id == 0 { num } else { id };
+            let mut ret = 0;
+            match genr {
+                TG_CHARA_CARD => {
+                    for _ in 0..num {
+                        self.get_chara_card(id).await?;
+                    }
+                }
+                TG_SLOT_CARD => {
+                    for _ in 0..num {
+                        self.get_slot_card(kind, id, weapon_record_check).await?;
+                    }
+                }
+                TG_AVATAR_ITEM => {
+                    for _ in 0..num {
+                        self.get_item(id).await?;
+                    }
+                }
+                TG_AVATAR_PART => {
+                    if self.parts_dupe_check(id).await? {
+                        ret = ERROR_PARTS_DUPE;
+                    } else {
+                        for _ in 0..num {
+                            self.get_part(id, true).await?;
+                        }
+                    }
+                }
+                TG_GEM => self.set_gems(id).await?,
+                TG_OWN_CARD => {
+                    tracing::warn!("get_treasures: TG_OWN_CARD (get_own_card) not ported yet")
+                }
+                _ => {}
+            }
+            Ok(ret)
+        })
+    }
+
+    /// `parts_dupe_check` (refreshes first).
+    async fn parts_dupe_check(&mut self, part_id: i64) -> anyhow::Result<bool> {
+        self.refresh();
+        let r: Option<(i64,)> =
+            sqlx::query_as("SELECT id FROM part_inventories WHERE avatar_id = ? AND avatar_part_id = ? LIMIT 1")
+                .bind(self.avatar_id)
+                .bind(part_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(r.is_some())
+    }
+
+    /// `set_gems` (refreshes first).
+    async fn set_gems(&mut self, n: i64) -> anyhow::Result<()> {
+        self.refresh();
+        sqlx::query("UPDATE avatars SET gems = gems + ?, updated_at = ? WHERE id = ?")
+            .bind(n)
+            .bind(time::format(time::now()))
+            .bind(self.avatar_id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// `get_part(part_id, check)`.
+    async fn get_part(&mut self, part_id: i64, check: bool) -> anyhow::Result<i64> {
+        if check && self.parts_dupe_check(part_id).await? {
+            return Ok(ERROR_PARTS_DUPE);
+        }
+        if !self.exists("avatar_parts", part_id).await? {
+            return Ok(0);
+        }
+        let now = time::format(time::now());
+        sqlx::query(
+            "INSERT INTO part_inventories (avatar_id, avatar_part_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+        )
+        .bind(self.avatar_id)
+        .bind(part_id)
+        .bind(&now)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+        for (part, record) in EVENT_GET_PART {
+            if part == part_id {
+                self.achievement_check(Some(vec![record]), None, 0, true, false).await?;
+            }
+        }
+        Ok(1)
+    }
+
+    /// `get_item(item_id)`.
+    async fn get_item(&mut self, item_id: i64) -> anyhow::Result<()> {
+        if self.exists("avatar_items", item_id).await? {
+            let st = self.avatar().await?.server_type.unwrap_or(0);
+            let now = time::format(time::now());
+            sqlx::query(
+                "INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) \
+                 VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .bind(self.avatar_id)
+            .bind(item_id)
+            .bind(ITEM_STATE_NOT_USE)
+            .bind(st)
+            .bind(&now)
+            .bind(&now)
+            .execute(&self.pool)
+            .await?;
+        }
+        // CHARA_VOTE_EVENT is false in the shipped locale.
+        if item_id == EVENT_ITEM_FULL_CHECK_IDS.0 {
+            self.achievement_check(Some(EVENT_ITEM_FULL_CHECK_IDS.1.to_vec()), None, 0, true, false).await?;
+        }
+        Ok(())
+    }
+
+    /// `get_slot_card(sct_type, card_id, check_record)`.
+    async fn get_slot_card(&mut self, kind: Option<i64>, card_id: i64, check_record: bool) -> anyhow::Result<()> {
+        let (table, weapon) = match kind {
+            Some(SCT_WEAPON) => ("weapon_cards", true),
+            Some(SCT_EQUIP) => ("equip_cards", false),
+            Some(SCT_EVENT) => ("event_cards", false),
+            _ => return Ok(()),
+        };
+        if !self.exists(table, card_id).await? {
+            return Ok(());
+        }
+        let binder = self.binder_id().await?;
+        // before_create sets only updated_at on slot inventories.
+        sqlx::query(
+            "INSERT INTO chara_card_slot_inventories (chara_card_deck_id, deck_position, card_position, kind, card_id, updated_at) \
+             VALUES (?, 0, 0, ?, ?, ?)",
+        )
+        .bind(binder)
+        .bind(kind)
+        .bind(card_id)
+        .bind(time::format(time::now()))
+        .execute(&self.pool)
+        .await?;
+        if check_record {
+            if weapon {
+                self.achievement_check(Some(GET_WEAPON_ACHIEVEMENT_IDS.to_vec()), None, 0, true, false).await?;
+            }
+        } else {
+            self.get_weapon_record_check = weapon;
+        }
+        Ok(())
+    }
+
+    /// `get_chara_card(card_id)`.
+    async fn get_chara_card(&mut self, card_id: i64) -> anyhow::Result<()> {
+        if !self.exists("chara_cards", card_id).await? {
+            return Ok(());
+        }
+        let binder = self.binder_id().await?;
+        let now = time::format(time::now());
+        sqlx::query(
+            "INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)",
+        )
+        .bind(binder)
+        .bind(card_id)
+        .bind(&now)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+        let ids = card_check_achievement_ids(Some(&[card_id]));
+        self.achievement_check(Some(ids), Some(CardList { is_update: true, list: vec![card_id] }), 0, true, false)
+            .await?;
+        self.get_card_level_record_check(&[card_id]).await?;
+        Ok(())
+    }
+
+    /// `get_card_level_record_check(card_ids)`.
+    async fn get_card_level_record_check(&mut self, card_ids: &[i64]) -> anyhow::Result<()> {
+        let mut cards = Vec::new();
+        for id in card_ids {
+            let r: Option<(Option<i64>, Option<i64>, Option<i64>)> =
+                sqlx::query_as("SELECT kind, rarity, level FROM chara_cards WHERE id = ?")
+                    .bind(id)
+                    .fetch_optional(&self.pool)
+                    .await?;
+            if let Some((k, r, l)) = r {
+                cards.push((k.unwrap_or(0), r.unwrap_or(0), l.unwrap_or(0)));
+            }
+        }
+        let mut ids = Vec::new();
+        for id in &CONDITIONS.order {
+            let c = &CONDITIONS.by_id[id];
+            if c.check != "get_card_level_check" {
+                continue;
+            }
+            let v = &c.args;
+            for (kind, rarity, level) in &cards {
+                if CC_KINDS_FOR_LEVEL_RECORD.contains(kind) {
+                    let hit = if truthy(&v[2]) {
+                        if vi(&v[0]) == 0 {
+                            *rarity >= vi(&v[1])
+                        } else {
+                            *rarity >= vi(&v[1]) && *level == vi(&v[0])
+                        }
+                    } else {
+                        *level == vi(&v[0])
+                    };
+                    if hit {
+                        ids.push(*id);
+                        break;
+                    }
+                }
+            }
+        }
+        if !ids.is_empty() {
+            self.achievement_check(Some(ids), None, 0, true, false).await?;
+        }
+        Ok(())
+    }
+
+    /// `get_apology_items`. Returns whether a reward was handed out, which
+    /// also means the avatar was refreshed (`write_notice`).
+    pub async fn get_apology_items(&mut self) -> anyhow::Result<bool> {
+        let row: Option<(i64, Option<String>)> =
+            sqlx::query_as("SELECT id, body FROM avatar_apologies WHERE avatar_id = ? ORDER BY id LIMIT 1")
+                .bind(self.avatar_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some((apology_id, body)) = row else {
+            return Ok(false);
+        };
+        // Keyed by date like the Ruby hash, then sorted.
+        let mut apologies: BTreeMap<(i64, i64, i64), Apology> = BTreeMap::new();
+        for s in ruby_split(body.as_deref().unwrap_or(""), "|") {
+            if s.is_empty() {
+                continue;
+            }
+            let mut parts = s.split('_');
+            let date_str = parts.next().unwrap_or("");
+            let item_str = parts.next().unwrap_or("");
+            let ymd: Vec<i64> = date_str.split('-').map(ruby_to_i).chain(std::iter::repeat(1)).take(3).collect();
+            let items = ruby_split(item_str, "+")
+                .into_iter()
+                .map(|i| ruby_split(i, "/").into_iter().map(ruby_to_i).collect())
+                .collect();
+            apologies.insert((ymd[0], ymd[1], ymd[2]), (date_str.replace('-', "/"), items));
+        }
+        let mut added = false;
+        for (_, (date, items)) in apologies {
+            let mut notice = vec![date];
+            for i in items {
+                let g = |n: usize| i.get(n).copied();
+                let r = self.get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), g(2).unwrap_or(0), true).await?;
+                if r != ERROR_PARTS_DUPE {
+                    notice.push(i.iter().map(i64::to_string).collect::<Vec<_>>().join("_"));
+                }
+            }
+            self.write_notice(NOTICE_TYPE_APOLOGY, &notice.join(",")).await?;
+            added = true;
+        }
+        if added {
+            sqlx::query("UPDATE avatar_apologies SET body = '', updated_at = ? WHERE id = ? AND body != ''")
+                .bind(time::format(time::now()))
+                .bind(apology_id)
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(added)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn condition_table_matches_ruby() {
+        assert_eq!(CONDITIONS.by_id.len(), 1204);
+        assert_eq!(condition(1).unwrap().check, "level_check");
+        assert!(is_any_time_check(1));
+        assert!(is_chara_card_check(52));
+        assert!(card_check_achievement_ids(Some(&[181])).contains(&52));
+        assert!(!card_check_achievement_ids(Some(&[1])).contains(&52));
+    }
+
+    #[test]
+    fn reward_strings() {
+        assert_eq!(ruby_to_i("12/"), 12);
+        assert_eq!(ruby_to_i(""), 0);
+        assert_eq!(ruby_to_i("S1"), 0);
+        let a = Achievement {
+            id: 2,
+            cond: Some(2),
+            items: Some("3/9/1/0+1/10006/7/0+S1/51/1/0|1/61/1/0".into()),
+            prerequisite: Some(1),
+            exclusion: Some(String::new()),
+            loop_count: Some(0),
+            success_cond: Some(3),
+            set_loop: None,
+            set_end_type: Some("0".into()),
+            event_start_at: None,
+            event_end_at: None,
+            clear_code_type: Some(0),
+            clear_code_max: Some(0),
+        };
+        assert_eq!(a.get_items(), vec![vec![3, 9, 1, 0], vec![1, 10006, 7, 0]]);
+        assert_eq!(a.get_selectable_array(), vec![vec![1, 51, 1, 0], vec![1, 61, 1, 0]]);
+        assert!(a.get_exclusion_list().is_empty());
+    }
+}

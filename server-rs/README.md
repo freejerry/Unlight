@@ -49,6 +49,7 @@ cargo test
   cargo test --test auth
   ```
 
+- **成就**：`protocol/achievement_conditions.json` 由 `tools/dump_achievement_conditions.rb` 從原版 `CONDITION_SET` 匯出。`src/db/achievement.rs` 依原版重現 Sequel 關聯快取：迴圈沿用開始時讀到的陣列，巢狀呼叫 `refresh` 後才重新讀取，所以訊息順序與其中的舊值（例如 `check_new_achievement` 回報的進度）都和原版相同。
 - **Data**：`tests/data.rs` 用 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_DATA` 指向其他伺服器即可重跑同一組測試。
 
 - **混合堆疊**：用 Rust Auth 登入後，原版 Ruby Lobby 接受同一個工作階段金鑰並完成 `negotiation` 與 `login`。
@@ -80,7 +81,7 @@ ruby server-rs/tools/srp_vectors.rb > server-rs/fixtures/srp_vectors.json
 | 服務 | 原版 | 埠 | 命令（收／送） | 狀態 |
 | --- | --- | --- | --- | --- |
 | Auth | `authserver.rb` | 12001 | 10／10 | 完成，原版斷言與混合堆疊皆通過 |
-| Data | `dataserver.rb` + `data_controller.rb` | 12003 | 17／27 | 進行中：交握、登入、新角色註冊選項、故事、查詢完成；已有角色的 `sc_avatar_info` 已對原版逐欄比對一致（只差隨時間變動的 AP 回復秒數）。成就系統、補償道具、好友與排行榜待做 |
+| Data | `dataserver.rb` + `data_controller.rb` | 12003 | 17／27 | 進行中：交握、登入、新角色註冊選項、故事、查詢完成；已有角色登入時的 `sc_avatar_info`、補償道具發放、成就的新增／達成／獎勵訊息與 `sc_achievement_info` 已對原版逐則比對一致（首次登入、再次登入、帶補償道具三種情境，資料庫結果也相同）。好友、排行榜、頻道、渦與其餘命令待做 |
 | GlobalChat | `globalchatserver.rb` + `global_chat_controller.rb` | 12020 | 5／5 | 待做 |
 | Lobby | `lobbyserver.rb` + `lobby_controller.rb` | 12002 | 55／71 | 待做 |
 | Quest | `quest_server.rb` + `quest_controller.rb` | 12005 | 41／136 | 待做，需要對戰引擎 |
@@ -95,4 +96,5 @@ ruby server-rs/tools/srp_vectors.rb > server-rs/fixtures/srp_vectors.json
 
 - 原版每次 `receive_data` 只解析當下收到的位元組，跨 TCP 封包的命令會被丟棄。Rust 版會緩衝到命令完整，原版接受的輸入都照樣接受。
 - 原版 `COMEBACK_EVENT`、`RANDOM_SALE_FLAG` 在附帶的地區設定中為 `false`，登入時的回歸禮物與隨機特賣尚未移植。
+- 成就條件中 `get_rare_card_check`、`raid_all_damage_check`、`other_duel_cnt_check` 與獎勵類型 `TG_OWN_CARD` 尚未移植（登入時不會觸發，會記錄警告）。成就檢查讀取的角色等級、勝場等欄位直接查資料庫，原版用的是 Sequel 物件上可能較舊的值；目前比對的情境沒有差別。
 - `cs_select_game_session`（Quest）的 `id` 宣告為 1 byte 的 `int`，原版會以 `nil` 呼叫處理函式；Rust 版目前視為無效命令並記錄。

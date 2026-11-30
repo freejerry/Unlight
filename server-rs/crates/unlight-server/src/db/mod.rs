@@ -1,5 +1,6 @@
 //! Access to the original SQLite database (`app/server/data/game_dev2.db`).
 
+pub mod achievement;
 pub mod avatar;
 pub mod model;
 pub mod player;

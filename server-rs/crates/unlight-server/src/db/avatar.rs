@@ -557,7 +557,7 @@ impl AvatarState {
     }
 
     /// `get_event_quest_flag_inventory(event_id)`, creating it when missing.
-    async fn event_flag(pool: &SqlitePool, avatar_id: i64, event_id: i64) -> sqlx::Result<(i64, i64)> {
+    pub(crate) async fn event_flag(pool: &SqlitePool, avatar_id: i64, event_id: i64) -> sqlx::Result<(i64, i64)> {
         let rows: Vec<(i64, Option<i64>, Option<i64>)> =
             sqlx::query_as("SELECT event_id, quest_flag, quest_clear_num FROM event_quest_flag_inventories WHERE avatar_id = ?")
                 .bind(avatar_id)

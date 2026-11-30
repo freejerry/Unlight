@@ -3,9 +3,8 @@
 //!
 //! Ported so far: negotiation and login, the data version header, the
 //! registration choices for players without an avatar, story text, player
-//! lookup and avatar search. Players that already have an avatar need the
-//! avatar info set (`Avatar#get_avatar_info_set`) and achievements, which are
-//! the next step; until then their login stops after `sc_data_version_info`.
+//! lookup and avatar search, and for players with an avatar the avatar info,
+//! apology rewards and achievement records sent at login.
 
 use std::sync::Arc;
 
@@ -13,6 +12,8 @@ use sqlx::SqlitePool;
 use unlight_protocol::data::{send, Request};
 use unlight_protocol::Inbound;
 
+use crate::db::achievement::{self, AchEvent, Achievements, CardList};
+use crate::db::avatar::AvatarState;
 use crate::db::model;
 use crate::db::player::{text, Player};
 use crate::net::{ConnCtx, Service};
@@ -74,13 +75,27 @@ impl DataServer {
         let player_id = conn.session.player.as_ref().map(|p| p.id).unwrap_or_default();
         match model::Avatar::first_of_player(&self.pool, player_id).await? {
             Some(avatar) => {
-                if let Some(mut st) = crate::db::avatar::AvatarState::load(&self.pool, avatar.id).await? {
+                if let Some(mut st) = AvatarState::load(&self.pool, avatar.id).await? {
                     st.deck_clean_up_all(&self.pool).await?;
                     st.quest_all_out(&self.pool).await?;
                     // set_one_day_sale_start_check: ONE_DAY_SALE_FLAG is false in the shipped locale.
-                    // TODO: get_apology_items and the achievement checks/events.
+                    let mut ach = Achievements::new(&self.pool, avatar.id).await?;
+                    if ach.get_apology_items().await? {
+                        // write_notice refreshed the avatar: its associations are read again.
+                        st = AvatarState::load(&self.pool, avatar.id).await?.unwrap_or(st);
+                    }
+                    Self::send_achievement_events(ctx, &mut ach);
                     let info = st.info_set(&self.pool).await?;
+                    // get_avatar_info_set checks the card records after building its reply.
+                    let cards =
+                        st.decks.iter().flat_map(|d| d.cards.iter().map(|c| c.chara_card_id.unwrap_or(0))).collect();
+                    let ids = achievement::card_check_achievement_ids(None);
+                    let list = CardList { is_update: false, list: cards };
+                    ach.achievement_check(Some(ids), Some(list), 0, true, false).await?;
+                    Self::send_achievement_events(ctx, &mut ach);
                     ctx.send(info.encode());
+                    let [a, b, c, d, e] = ach.info_set().await?;
+                    ctx.send(send::sc_achievement_info(a, b, c, d, e));
                 }
                 conn.avatar = Some(avatar);
             }
@@ -90,6 +105,23 @@ impl DataServer {
             }
         }
         Ok(())
+    }
+
+    /// The four avatar events the Data controller listens to.
+    fn send_achievement_events(ctx: &mut ConnCtx<Control>, ach: &mut Achievements) {
+        for ev in ach.events.drain(..) {
+            ctx.send(match ev {
+                AchEvent::Clear([id, t, i, n, s]) => {
+                    send::sc_achievement_clear(id as u32, t as u32, i as u32, n as u32, s as u32)
+                }
+                AchEvent::AddNew(id) => send::sc_add_new_achievement(id as u32),
+                AchEvent::Delete(id) => send::sc_delete_achievement(id as u32),
+                AchEvent::Update(l) => {
+                    let [a, b, c, d, e] = l.strings();
+                    send::sc_update_achievement_info(a, b, c, d, e)
+                }
+            });
+        }
     }
 
     /// `do_logout`.

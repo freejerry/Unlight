@@ -191,6 +191,10 @@ async fn existing_avatar_gets_avatar_info() {
     sqlx::raw_sql(&sql).execute(&pool).await.unwrap();
     let mut d = data_login(&s.data, uid, &strong).await;
     recv(&mut d).await;
+    // With no achievement master rows the record checks still report two empty updates.
+    for _ in 0..2 {
+        assert!(matches!(recv(&mut d).await, data::Response::ScUpdateAchievementInfo { achievements, .. } if achievements.is_empty()));
+    }
     let data::Response::ScAvatarInfo { id, deck_num, deck_cost, card_inv_id, deck_index, deck_position, exp_pow, part_used, event_quest_flag, tutorial_quest_flag, chara_vote_quest_flag, quest_ba_name, .. } = recv(&mut d).await else {
         panic!("expected sc_avatar_info")
     };
@@ -207,4 +211,57 @@ async fn existing_avatar_gets_avatar_info() {
     assert_eq!(quest_ba_name, Vec::<u8>::new());
     let n: (i64,) = sqlx::query_as("SELECT count(*) FROM event_quest_flag_inventories WHERE avatar_id = 7").fetch_one(&pool).await.unwrap();
     assert_eq!(n.0, 3);
+}
+
+/// First login of a new avatar with the real records 1 ("create an avatar",
+/// cleared at once with 3 x item 9) and 2 ("reach level 3", unlocked by 1).
+/// The order and the stale values follow the original server's output.
+#[tokio::test]
+async fn first_login_clears_and_unlocks_records() {
+    let s = start().await;
+    let Some(pool) = s.pool.clone() else { return };
+    let user = uniq("rookie");
+    let (_auth, uid, strong) = login(&s.auth, &user).await;
+    let sql = format!(
+        "INSERT INTO achievements (id, kind, cond, items, prerequisite, success_cond, event_start_at) VALUES
+           (1, 0, 1, '3/9/3/0', 0, 0, '2011-09-14 05:31:00.000000'),
+           (2, 0, 2, '3/9/1/0+S1/51/1/0|1/61/1/0', 1, 3, '2011-09-14 05:31:00.000000');
+         INSERT INTO avatar_items (id, name) VALUES (9, 'ticket');
+         INSERT INTO avatars (id, name, player_id, gems, level, energy, energy_max) VALUES (8, '{user}', {uid}, 100, 1, 5, 5);
+         INSERT INTO chara_card_decks (id, name, avatar_id) VALUES (20, 'Binder', 8), (21, 'Deck 1', 8);"
+    );
+    sqlx::raw_sql(&sql).execute(&pool).await.unwrap();
+    let mut d = data_login(&s.data, uid, &strong).await;
+    assert!(matches!(recv(&mut d).await, data::Response::ScDataVersionInfo { .. }));
+    use data::Response::*;
+    let update = |r: data::Response| match r {
+        ScUpdateAchievementInfo { achievements, achievements_state, achievements_progress, .. } => [
+            String::from_utf8(achievements).unwrap(),
+            String::from_utf8(achievements_state).unwrap(),
+            String::from_utf8(achievements_progress).unwrap(),
+        ],
+        other => panic!("expected sc_update_achievement_info, got {other:?}"),
+    };
+    assert!(matches!(recv(&mut d).await, ScAddNewAchievement { achi_id: 1 }));
+    assert!(matches!(
+        recv(&mut d).await,
+        ScAchievementClear { achi_id: 1, item_type: 3, item_id: 9, item_num: 3, slot_type: 0 }
+    ));
+    assert!(matches!(recv(&mut d).await, ScAddNewAchievement { achi_id: 2 }));
+    assert_eq!(update(recv(&mut d).await), ["2", "0", "1"], "record 2 checked: progress is the level");
+    assert_eq!(update(recv(&mut d).await), ["2", "0", "0"], "check_new_achievement reports its stale object");
+    assert_eq!(update(recv(&mut d).await), ["1", "1", "1"]);
+    assert_eq!(update(recv(&mut d).await), ["1", "0", "0"], "outer check_new_achievement is stale too");
+    assert_eq!(update(recv(&mut d).await), ["", "", ""], "card records");
+    let ScAvatarInfo { item_num, .. } = recv(&mut d).await else { panic!("expected sc_avatar_info") };
+    assert_eq!(item_num, 0, "the avatar info is built before the rewards");
+    let ScAchievementInfo { achievements, achievements_state, achievements_progress, .. } = recv(&mut d).await else {
+        panic!("expected sc_achievement_info")
+    };
+    assert_eq!((achievements, achievements_state, achievements_progress), (b"1,2".to_vec(), b"1,0".to_vec(), b"1_1".to_vec()));
+    let (items,): (i64,) = sqlx::query_as("SELECT count(*) FROM item_inventories WHERE avatar_id = 8 AND avatar_item_id = 9")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(items, 3);
 }

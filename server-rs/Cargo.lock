@@ -1820,6 +1820,7 @@ dependencies = [
  "chrono",
  "clap",
  "rand",
+ "serde_json",
  "sqlx",
  "tempfile",
  "tokio",
