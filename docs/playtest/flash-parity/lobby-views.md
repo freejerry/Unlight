@@ -297,7 +297,13 @@
 
 - Flash 從 Lv5 起允許將瑪爾斯紋章 #6001 或哈烏美亞紋章 #6003 拖進合成列，每種一枚。單用瑪爾斯有 46 種候選，單用哈烏美亞有 40 種，合用時選取兩者共有的 29 種最高優先配方。三種抽選都可能無結果。機率、消耗與武器變更由 Ruby 結算。新版沿用候選清單，收錄共 57 把武器的原版卡圖、角色限制與固有技能字型。 [Flash 紋章限制](../../../app/client/src/model/CombineEditDeck.as#L1137) · [原版候選表](../../../app/server/data/csv/tcn/CombineCases.csv#L476) · [原版權重程式](../../../app/server/src/model/combine_case.rb#L169) · [素材索引](../../../source-login/lobby-deck-combine-art/index.json)
 - 實跑以 Lv5／105 EXP 的強化匕首 #9005 開啟 `LEVELUP!`，先用一枚瑪爾斯抽到失敗，保留原材料，再加入哈烏美亞並抽中凱旋之棘。新版暫緩 `SC15` 時維持合成列，放行後才顯示取得武器與 `Parameter Up!!`。兩版核對同一實體 `15306` 轉為 #10000、Lv5／125 EXP，四項加算各 +5，角色限制與「茨林 +」正確，追加欄仍有一個空槽。重新登入保留原武器實體及結果。另以真實原版 Ruby 核對兩種單枚成功與另一個雙紋章結果。 [新舊實拍及逐位元組比對](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-craft/README.md>) · [重跑步驟](qa.md#重跑紋章合成取得專用武器)
-- 已依原版經驗門檻支援 Lv5 至 Lv20、追加被動欄為空的 #9005。兩版實跑 Lv5／145 EXP 使用兩枚紋章跨過 152 EXP 門檻，升為 Lv6／165 EXP。四項加算各 +5，上限由 5 到 11。五筆封包相同，新版重新登入讀到同一武器及數值。金色升級動畫在 176×150、四行 `Level Up!!&Parameter Up!!` 提示關閉後收起。Lv20 等級上限、滿格顯示及封包能表示的最大 EXP 另以回歸測例核對。帶追加被動、其他基底及混合素材仍依矩陣驗收。 [原版經驗門檻](../../../app/server/src/constants/common_constants.rb#L625) · [原版提示](../../../app/client/src/view/scene/edit/CombineResult.as#L690) · [兩版實拍與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-craft-levelup/README.md>)
+- 已依原版經驗門檻支援 Lv5 至 Lv20 的 #9005。兩版以追加被動欄為空的 Lv5／145 EXP 基底實跑，使用兩枚紋章跨過 152 EXP 門檻，升為 Lv6／165 EXP。四項加算各 +5，上限由 5 到 11。五筆封包相同，新版重新登入讀到同一武器及數值。金色升級動畫在 176×150、四行 `Level Up!!&Parameter Up!!` 提示關閉後收起。Lv20 等級上限、滿格顯示及封包能表示的最大 EXP 另以回歸測例核對。其他基底及混合素材依矩陣繼續驗收。 [原版經驗門檻](../../../app/server/src/constants/common_constants.rb#L625) · [原版提示](../../../app/client/src/view/scene/edit/CombineResult.as#L690) · [兩版實拍與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-craft-levelup/README.md>)
+
+### 紋章合成保留追加被動
+
+- 原版卡冊登入資料保存追加技能的索引、剩餘次數和上限。原服 `COMB_PASSIVE_SET` 定義 15 個索引，索引 0 也代表技能，是否佔用依剩餘次數判定。合成回覆先列成品固有技能，再列有剩餘次數的追加技能。用完時原版清掉次數、上限與索引。 [原版索引](../../../app/server/src/model/chara_card_slot_inventory.rb#L70) · [原版消耗](../../../app/server/src/model/chara_card_slot_inventory.rb#L665) · [原版回覆順序](../../../app/server/src/model/chara_card_slot_inventory.rb#L768)
+- 隔離原服用玄帝的甲羅 #7001 追加「霸王閃擊 +」，以原版方法消耗兩次，準備 Lv5／120 EXP 與 3／5 次的強化匕首。雙紋章變更成凱旋之棘時，Lv5／140 EXP 的同一實體保留索引 1、追加技能 #44 與 3／5 次，新增固有技能 #41。加入追加被動素材的玩家操作另待驗收。 [原版固定資料與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-crest-retains-passive/stock-ruby/README.md>)
+- 兩版從正式大廳進牌組，實測單枚失敗保留材料，雙枚成功才消耗，五筆封包逐位元組一致。`Parameter Up!!` 外框同為舞台 `(303,265)`、174×150。Flash 比較畫面的上方原卡複本隱藏追加圖示，下方新卡及返回卡冊均顯示 3／5。新版沿用原版 15 格圖示並保留同一顯示規則，重新登入讀回同一實體與 3／5。結果第二列的次數 `3` 沒有加減值，卡面小字的取樣和光暈仍有差異。另以原服 Raid 模型核對扣次與用盡回覆，新版戰鬥畫面的即時扣次與用盡顯示待驗。 [原版比較複本](../../../app/client/src/model/WeaponCard.as#L810) · [兩版畫面與封包](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-crest-retains-passive/README.md>)
 
 ### 普通角色卡升級
 

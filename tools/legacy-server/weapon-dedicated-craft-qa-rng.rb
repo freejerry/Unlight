@@ -6,6 +6,7 @@ module WeaponDedicatedCraftFixture
     [6003] => [40, 100, 0],
     [6001, 6003] => [58, 1000, 5],
   }.freeze
+  START_PARAM2 = { 105 => 536881152, 120 => 563357697, 145 => 536881152 }.freeze
 
   module ScopedRandom
     def choose_one(cases)
@@ -40,7 +41,8 @@ module WeaponDedicatedCraftFixture
     abort 'Use a named test actor in a marked isolated Ruby stage' unless
       stage.start_with?('/tmp/') && stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging') &&
       player_name.match?(/\A[a-z][a-z0-9]{2,30}\z/) && !rolls.empty?
-    abort 'Unsupported original dedicated-weapon fixture EXP' unless [105, 145].include?(start_exp)
+    abort 'Unsupported original dedicated-weapon fixture EXP' unless START_PARAM2.key?(start_exp)
+    expected_param2 = START_PARAM2.fetch(start_exp)
     remaining = rolls.dup
     remaining.each do |materials, value|
       count, weight = POOLS.fetch(materials)
@@ -63,7 +65,7 @@ module WeaponDedicatedCraftFixture
         base, *crests = stock
         next unless request.first == base.id.to_s && base.combined? && base.card.restriction.empty? &&
           [base.level, base.exp, base.combine_param1_str, base.combine_param2, base.combine_param3] ==
-            [5, start_exp, '72058148088709120', 536881152, 268435456] && crests.none?(&:combined?)
+            [5, start_exp, '72058148088709120', expected_param2, 268435456] && crests.none?(&:combined?)
 
         selected = request.drop(1).map { |id| crests.find { |row| row.id.to_s == id } }
         next if selected.any?(&:nil?)

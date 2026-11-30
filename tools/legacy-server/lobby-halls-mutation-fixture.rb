@@ -14,7 +14,8 @@ active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin'
                    'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'weapon-synthesis' => 1,
                    'weapon-synthesis-equip' => 1, 'weapon-synthesis-dedicated' => 1,
                    'weapon-synthesis-ordinary' => 1, 'weapon-synthesis-dedicated-levelup' => 1,
-                   'weapon-synthesis-dedicated-craft' => 1, 'weapon-synthesis-dedicated-craft-levelup' => 1 }.fetch(mode)
+                   'weapon-synthesis-dedicated-craft' => 1, 'weapon-synthesis-dedicated-craft-levelup' => 1,
+                   'weapon-synthesis-dedicated-craft-passive' => 1 }.fetch(mode)
 coin_trade = mode == 'reorder-coin'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
@@ -23,7 +24,9 @@ weapon_synthesis = mode == 'weapon-synthesis' || weapon_synthesis_equip
 weapon_synthesis_dedicated_levelup = mode == 'weapon-synthesis-dedicated-levelup'
 weapon_synthesis_dedicated = mode == 'weapon-synthesis-dedicated' || weapon_synthesis_dedicated_levelup
 weapon_synthesis_dedicated_craft_levelup = mode == 'weapon-synthesis-dedicated-craft-levelup'
-weapon_synthesis_dedicated_craft = mode == 'weapon-synthesis-dedicated-craft' || weapon_synthesis_dedicated_craft_levelup
+weapon_synthesis_dedicated_craft_passive = mode == 'weapon-synthesis-dedicated-craft-passive'
+weapon_synthesis_dedicated_craft = mode == 'weapon-synthesis-dedicated-craft' ||
+  weapon_synthesis_dedicated_craft_levelup || weapon_synthesis_dedicated_craft_passive
 dedicated_weapon_roster = weapon_synthesis_dedicated || weapon_synthesis_dedicated_craft
 weapon_synthesis_ordinary = mode == 'weapon-synthesis-ordinary'
 medicines = { 1 => 2, 2 => 3, 3 => 2 }
@@ -163,14 +166,35 @@ DB.transaction do
     end
     base.refresh
     binder = avatar.binder.refresh
+    expected_param2 = 536881152
+    if weapon_synthesis_dedicated_craft_passive
+      passive_material = avatar.get_slot_card(SCT_WEAPON, 7001, false)
+      abort 'Unexpected original crest passive material' unless passive_material &&
+        passive_material.card.material_exp == 15 && CharaCardSlotInventory.combine_check(base, [passive_material])
+      binder.refresh
+      outcome = avatar.combine([base.id.to_s, passive_material.id.to_s])
+      abort 'Unexpected original addition of passive skill 44' unless outcome == [true, 9005, base.id] &&
+        [base.refresh.get_all_passive_id, base.combine_cnt_str, base.combine_cnt_max_str, base.combine_passive_pass_set] ==
+          [[44], '5|0', '5|0', [1]]
+      2.times { abort 'Original passive expired during fixture preparation' unless base.use_combine_passive.empty? }
+      abort 'Unexpected prepared original remaining passive uses' unless
+        [base.refresh.get_all_passive_id, base.combine_cnt_str, base.combine_cnt_max_str, base.combine_passive_pass_set] ==
+          [[44], '3|0', '5|0', [1]]
+      materials << passive_material
+      experience += passive_material.card.material_exp
+      expected_param2 = 563357697
+    end
     crests = [6001, 6003].map { |id| avatar.get_slot_card(SCT_WEAPON, id, false) }
     prepared = [base.level, base.exp, base.combine_passive_num_max, base.combine_param1_str, base.combine_param2, base.combine_param3]
     abort 'Unexpected original crest synthesis fixture' unless base.card.restriction.empty? &&
-      prepared == [5, experience, 1, '72058148088709120', 536881152, 268435456] &&
+      prepared == [5, experience, 1, '72058148088709120', expected_param2, 268435456] &&
       crests.all? { |row| row && !row.combined? && row.card.material_exp == 10 } &&
       binder.refresh.chara_card_slot_inventories.map(&:id).sort == [base.id, *crests.map(&:id)].sort &&
-      materials.all? { |row| row.refresh.chara_card_deck_id.zero? && row.before_deck_id == binder.id } &&
-      CharaCardSlotInventory.combine_check(base, crests)
+      materials.all? { |row| row.refresh.chara_card_deck_id.zero? && row.before_deck_id == binder.id }
+    # The legacy helper rejects full passive slots globally, unlike Flash's checkCrest and Avatar.combine.
+    if !weapon_synthesis_dedicated_craft_passive && !CharaCardSlotInventory.combine_check(base, crests)
+      abort 'Unexpected original crest material eligibility'
+    end
   end
   if clothes_potion
     2.times { abort 'Original Witch potion grant failed' unless avatar.get_item(3) }

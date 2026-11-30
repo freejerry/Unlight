@@ -1,6 +1,6 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { flashNumericSort } from '/quest-data.js';
-import { canCombineLobbyWeaponSelection, SYNTHESIS_LEVEL_EXPERIENCE as expThresholds } from '/session.js';
+import { canCombineLobbyWeaponSelection, getSynthesisPassiveId, SYNTHESIS_LEVEL_EXPERIENCE as expThresholds } from '/session.js';
 
 const artBase = new URL('./lobby-deck-combine-art/', import.meta.url);
 const pageSize = 18;
@@ -103,7 +103,21 @@ function weaponAddLimit(row) {
   return row.combinedData.level + (weaponRestriction(row) ? dedicatedBonus : 0);
 }
 
-async function readInnatePassives(ids, signal) {
+function weaponPassiveSlots(row) {
+  const slots = (row.card?.passiveIds ?? []).map(id => ({ id, kind: 'innate' }));
+  const data = row.combinedData;
+  let occupied = 0;
+  for (let slot = 0; slot < (data?.passiveSlots ?? 0); slot++) {
+    const count = data.counts?.[slot];
+    const pass = count > 0 ? data.passivePasses?.[occupied++] : undefined;
+    // The snapshot compacts occupied pass indexes, while the counters retain their physical slots.
+    const id = getSynthesisPassiveId(pass);
+    slots.push({ id, kind: 'added', pass, count, maxCount: data.maxCounts?.[slot] });
+  }
+  return slots.slice(0, 3);
+}
+
+async function readWeaponPassives(ids, signal) {
   const query = new URLSearchParams({ ids: ids.join(',') });
   const response = await fetch(`/api/quest-passive-catalog?${query}`, { redirect: 'error', signal });
   if (!response.ok) return [];
@@ -140,13 +154,19 @@ async function drawWeaponFace(parent, row, { signal, manifest, scale = 1 } = {})
     if (data) {
       label(face, data.level, 17, 17, 25, 20, 'lobby-deck-combine-face-level');
       gauge(face, expPosition(data.exp).progress, 42, 27, 121, 1);
-      const innate = row.card?.passiveIds?.[0];
-      if (Number.isInteger(innate) && innate > 0) {
-        const passive = draw(face, artwork.card.passiveIcons?.innate, 4, 152);
-        if (passive) {
-          passive.dataset.weaponPassive = String(innate);
-          images.push(passive);
-        }
+      const passiveIcons = artwork.card.passiveIcons;
+      for (const [index, passive] of weaponPassiveSlots(row).entries()) {
+        if (!passive.id) continue;
+        const added = passive.kind === 'added';
+        const passiveIcon = added ? passiveIcons?.added?.[passive.pass] : passiveIcons?.innate;
+        const badge = draw(face, passiveIcon, 4 + index * 48, 152);
+        if (!badge) continue;
+        Object.assign(badge.dataset, { weaponPassive: String(passive.id), passiveKind: passive.kind });
+        images.push(badge);
+        if (!added) continue;
+        badge.dataset.weaponPassivePass = String(passive.pass);
+        label(face, `${passive.count}/${passive.maxCount}`, 22 + index * 48, 158, 50, 20,
+          'lobby-deck-combine-face-passive-count').dataset.weaponPassiveCountFor = String(passive.id);
       }
       for (const [index, x] of [10, 80, 43, 115].entries()) {
         label(face, data.base[index], x, 185, 50, 28, 'lobby-deck-combine-face-attr');
@@ -584,28 +604,37 @@ export function mountLobbyDeckCombine(view, {
     return card;
   }
 
-  function resultPassives(parent, row) {
-    const innate = row.card?.passiveIds ?? [];
-    const slots = manifest.resultSlots;
-    for (const [index, standard] of slots.normal.entries()) {
-      const fixed = index < innate.length;
-      if (index >= innate.length + row.combinedData.passiveSlots) break;
-      const frame = draw(parent, fixed ? slots.unique : standard);
+  function resultPassives(parent, before, after) {
+    const slots = weaponPassiveSlots(after);
+    const previous = weaponPassiveSlots(before);
+    for (const [index, slot] of slots.entries()) {
+      const frame = draw(parent, slot.kind === 'innate' ? manifest.resultSlots.unique : manifest.resultSlots.normal[index]);
       frame.dataset.combinePassiveSlot = String(index);
-      frame.dataset.passiveKind = fixed ? 'innate' : 'added';
+      frame.dataset.passiveKind = slot.kind;
+      frame.dataset.passiveOccupied = String(Boolean(slot.id));
     }
-    const visible = innate.slice(0, slots.normal.length);
-    if (!visible.length) return;
-    void readInnatePassives(visible, signal).then(definitions => {
+    const ids = [...new Set(slots.map(slot => slot.id).filter(Boolean))];
+    if (!ids.length) return;
+    void readWeaponPassives(ids, signal).then(definitions => {
       if (signal.aborted || !parent.isConnected) return;
-      for (const [index, id] of visible.entries()) {
+      for (const [index, { id, kind, count }] of slots.entries()) {
         const passive = definitions.find(definition => definition.id === id);
         if (!passive) continue;
         const y = 367 + index * 72;
-        label(parent, passive.name, 25, y, 390, 60, 'lobby-deck-combine-result-passive-name')
-          .dataset.combinePassiveId = String(id);
-        label(parent, '@', 344, y, 100, 60, 'lobby-deck-combine-result-passive-count');
-        label(parent, passive.caption.replace('|', '\n'), 16, y + 29, 530, 60, 'lobby-deck-combine-result-passive-caption');
+        const nameLabel = label(parent, passive.name, 25, y, 390, 60, 'lobby-deck-combine-result-passive-name');
+        Object.assign(nameLabel.dataset, { combinePassiveId: String(id), passiveKind: kind });
+        const countLabel = label(parent, kind === 'innate' ? '@' : count, 344, y, 100, 60, 'lobby-deck-combine-result-passive-count');
+        Object.assign(countLabel.dataset, { combinePassiveCountFor: String(id), passiveKind: kind });
+        const caption = label(parent, passive.caption.replace('|', '\n'), 16, y + 29, 530, 60,
+          'lobby-deck-combine-result-passive-caption');
+        Object.assign(caption.dataset, { combinePassiveCaptionFor: String(id), passiveKind: kind });
+        if (kind === 'added') {
+          const previousCount = previous.find(slot => slot.id === id && slot.kind === 'added')?.count ?? 0;
+          const change = count - previousCount;
+          if (change) label(parent, Math.abs(change), 384, y, 100, 60, 'lobby-deck-combine-result-passive-count')
+            .dataset.combinePassiveDeltaFor = String(id);
+          if (change > 0) draw(parent, manifest.resultMarks.plus, 449, y + 5);
+        }
       }
     }).catch(() => {});
   }
@@ -617,7 +646,11 @@ export function mountLobbyDeckCombine(view, {
     popup.id = 'lobby-deck-combine-result';
     setState('comparison');
     draw(popup, manifest.layers.result);
-    portrait(popup, before, 38, 'previous-weapon');
+    // Flash's comparison copy omits added passives, while the original row supplies the count delta.
+    const previousPortrait = before.combinedData
+      ? { ...before, combinedData: { ...before.combinedData, passiveSlots: 0 } }
+      : before;
+    portrait(popup, previousPortrait, 38, 'previous-weapon');
     portrait(popup, after, 304, 'result-weapon');
     const old = before.combinedData ?? emptyAttributes;
     const data = after.combinedData;
@@ -649,7 +682,7 @@ export function mountLobbyDeckCombine(view, {
       label(popup, data.base[index] + data.add[index], 302, y, 100, 60, 'lobby-deck-combine-result-number')
         .dataset.resultStat = `${stats[index]}-total`;
     }
-    resultPassives(popup, after);
+    resultPassives(popup, before, after);
     const displayedLevel = label(popup, old.level, 60, 100, 100, 60, 'lobby-deck-combine-level');
     label(popup, '剩餘:', 325, 100, 100, 60, 'lobby-deck-combine-exp-caption');
     const atMaxLevel = data.level === expThresholds.length;

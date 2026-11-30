@@ -1232,6 +1232,113 @@
         "y": 0.0,
         "width": 24,
         "height": 24
+      },
+      "added": {
+        "0": {
+          "file": "weapon-passive-added-0.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "1": {
+          "file": "weapon-passive-added-1.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "2": {
+          "file": "weapon-passive-added-2.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "3": {
+          "file": "weapon-passive-added-3.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "4": {
+          "file": "weapon-passive-added-4.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "5": {
+          "file": "weapon-passive-added-5.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "6": {
+          "file": "weapon-passive-added-6.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "7": {
+          "file": "weapon-passive-added-7.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "8": {
+          "file": "weapon-passive-added-8.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "9": {
+          "file": "weapon-passive-added-9.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "10": {
+          "file": "weapon-passive-added-10.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "11": {
+          "file": "weapon-passive-added-11.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "12": {
+          "file": "weapon-passive-added-12.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "13": {
+          "file": "weapon-passive-added-13.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        },
+        "14": {
+          "file": "weapon-passive-added-14.png",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 24,
+          "height": 24
+        }
       }
     },
     "width": 168,
@@ -2639,6 +2746,434 @@
       ],
       "sha256": "81a24c85490761e46af4e11737161b7d1836d4251772016f8d32609e0fe726eb"
     },
+    "weapon-passive-added-0.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        4,
+        5
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 2,
+      "sourcePassivePass": 0,
+      "sourcePassiveSkillId": 43,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "4279d5dba04354cc182ccfe2767a1a36670de8acab05030b2e4a010111eee5c1"
+    },
+    "weapon-passive-added-1.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        4,
+        6
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 3,
+      "sourcePassivePass": 1,
+      "sourcePassiveSkillId": 44,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "cff6acab21269eb18eb7cd74b735b5cea9747516dd15fb21c4bb72c11ea9cdea"
+    },
+    "weapon-passive-added-2.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        4,
+        7
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 4,
+      "sourcePassivePass": 2,
+      "sourcePassiveSkillId": 45,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "ec5c7a2d89db5fab41bd6d8b5c244c4f1770777dde5d453ae8871cab27a4ae36"
+    },
+    "weapon-passive-added-3.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        4,
+        8
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 5,
+      "sourcePassivePass": 3,
+      "sourcePassiveSkillId": 46,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "f7b3b8148773b6ddf6dc7330acff681564362ab48d84cbb02921d32235642e3a"
+    },
+    "weapon-passive-added-4.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        4,
+        9
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 6,
+      "sourcePassivePass": 4,
+      "sourcePassiveSkillId": 47,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "7d7bfe0006c57c521502a859b9cbf842d08be0f0abab19ac2c31af7d2ae427f1"
+    },
+    "weapon-passive-added-5.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        4,
+        10
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 7,
+      "sourcePassivePass": 5,
+      "sourcePassiveSkillId": 48,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "a9cff5f5f81c2c6a5d90e7d94fd5abf993fc0df3b113b1e3bc2553643797b465"
+    },
+    "weapon-passive-added-6.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        4,
+        11
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 8,
+      "sourcePassivePass": 6,
+      "sourcePassiveSkillId": 49,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "cc5128fac410fb5623ffed0ddf3e249f9c9b9a30bd4340a1cba3320e2e681880"
+    },
+    "weapon-passive-added-7.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        4,
+        12
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 9,
+      "sourcePassivePass": 7,
+      "sourcePassiveSkillId": 50,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "10ae0390815a1a326762eede5f63d2d80fdee2b3b2afaeba0d811a294c0750c2"
+    },
+    "weapon-passive-added-8.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        14
+      ],
+      "sourceBitmaps": [
+        13
+      ],
+      "sourceFrame": 10,
+      "sourcePassivePass": 8,
+      "sourcePassiveSkillId": 51,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "3b95f261d0cfcf2a1e726f4075f92f005fa409973b770e0d80973aee40d2e76a"
+    },
+    "weapon-passive-added-9.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        14
+      ],
+      "sourceBitmaps": [
+        13
+      ],
+      "sourceFrame": 11,
+      "sourcePassivePass": 9,
+      "sourcePassiveSkillId": 120,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "3b95f261d0cfcf2a1e726f4075f92f005fa409973b770e0d80973aee40d2e76a"
+    },
+    "weapon-passive-added-10.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        14
+      ],
+      "sourceBitmaps": [
+        13
+      ],
+      "sourceFrame": 12,
+      "sourcePassivePass": 10,
+      "sourcePassiveSkillId": 121,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "3b95f261d0cfcf2a1e726f4075f92f005fa409973b770e0d80973aee40d2e76a"
+    },
+    "weapon-passive-added-11.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        16
+      ],
+      "sourceBitmaps": [
+        15
+      ],
+      "sourceFrame": 13,
+      "sourcePassivePass": 11,
+      "sourcePassiveSkillId": 122,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "f2211262f04ccc251291f97f178ceb4d8408de61f42d78069fdaa7c64dd72f8e"
+    },
+    "weapon-passive-added-12.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        16
+      ],
+      "sourceBitmaps": [
+        15
+      ],
+      "sourceFrame": 14,
+      "sourcePassivePass": 12,
+      "sourcePassiveSkillId": 129,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "f2211262f04ccc251291f97f178ceb4d8408de61f42d78069fdaa7c64dd72f8e"
+    },
+    "weapon-passive-added-13.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        16
+      ],
+      "sourceBitmaps": [
+        15
+      ],
+      "sourceFrame": 15,
+      "sourcePassivePass": 13,
+      "sourcePassiveSkillId": 130,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "f2211262f04ccc251291f97f178ceb4d8408de61f42d78069fdaa7c64dd72f8e"
+    },
+    "weapon-passive-added-14.png": {
+      "source": "data/image/icon_p_skill.swf",
+      "sourceSha256": "e864bcf19d715a59d25856c9fdd6b4b4cf3210c806fd3aa0505b7d88e1ef04be",
+      "sourceShapes": [
+        14
+      ],
+      "sourceBitmaps": [
+        13
+      ],
+      "sourceFrame": 16,
+      "sourcePassivePass": 14,
+      "sourcePassiveSkillId": 131,
+      "sourceCardOrigins": [
+        [
+          4,
+          152
+        ],
+        [
+          52,
+          152
+        ],
+        [
+          100,
+          152
+        ]
+      ],
+      "sha256": "3b95f261d0cfcf2a1e726f4075f92f005fa409973b770e0d80973aee40d2e76a"
+    },
     "synthesis-level-up.png": {
       "source": "data/image/compo/compo_lvup.swf",
       "sourceSha256": "f9ac1709e852afaa9812c16eba67ec7c76222be64c0471778e9419ed53c01d05",
@@ -2665,11 +3200,11 @@
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
       "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
-      "sha256": "1d82b1c80650892fd41edf5dd44c981bf843a930233dc9b22a1e8ec4a00b792d",
+      "sha256": "eb06cd94c071fe56e0a8b35e2c7a7dd111241abbf76952f6ec0d059555bcb006",
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 771,
+      "codepoints": 773,
       "missingGlyphs": "",
       "textSources": [
         {
@@ -2863,6 +3398,7 @@
             48,
             49,
             50,
+            51,
             53,
             54,
             57,
@@ -2905,15 +3441,31 @@
             117,
             118,
             119,
+            120,
+            121,
+            122,
             125,
             127,
             128,
+            129,
+            130,
+            131,
             136,
             137
           ],
           "fields": [
             "name_tcn"
           ]
+        },
+        {
+          "source": "app/client/lib/Const.as",
+          "sourceSha256": "5a435fb317e87df50bbdab59ffcd84c43415450f88ed7522c57bba176805330e",
+          "table": "CMB_PASSIVE_SET:Array"
+        },
+        {
+          "source": "app/server/src/model/chara_card_slot_inventory.rb",
+          "sourceSha256": "e7632fae338f9ce81d40420ffdde019c928d3282328df432ae28cf6a1610606b",
+          "table": "COMB_PASSIVE_SET"
         }
       ]
     },
@@ -2923,11 +3475,11 @@
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
       "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
-      "sha256": "0fd210895dac72986933d900bc455b1a0b601b3da823b67f447e6716c08c5ca9",
+      "sha256": "34b4e0baec2abefb0d18c0ef5b32d6be458d1d72e25744cf09adb083f791340a",
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 211,
+      "codepoints": 229,
       "missingGlyphs": "",
       "textSources": [
         {
@@ -2944,6 +3496,7 @@
             48,
             49,
             50,
+            51,
             53,
             54,
             57,
@@ -2986,9 +3539,15 @@
             117,
             118,
             119,
+            120,
+            121,
+            122,
             125,
             127,
             128,
+            129,
+            130,
+            131,
             136,
             137
           ],
@@ -2997,6 +3556,16 @@
             "name_tcn",
             "pow"
           ]
+        },
+        {
+          "source": "app/client/lib/Const.as",
+          "sourceSha256": "5a435fb317e87df50bbdab59ffcd84c43415450f88ed7522c57bba176805330e",
+          "table": "CMB_PASSIVE_SET:Array"
+        },
+        {
+          "source": "app/server/src/model/chara_card_slot_inventory.rb",
+          "sourceSha256": "e7632fae338f9ce81d40420ffdde019c928d3282328df432ae28cf6a1610606b",
+          "table": "COMB_PASSIVE_SET"
         }
       ]
     }

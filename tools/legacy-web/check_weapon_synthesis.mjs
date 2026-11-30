@@ -7,7 +7,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
-import { canCombineLobbyWeaponPair, canCombineLobbyWeaponSelection, isLobbyCrestWeapon } from '../../web-client/session.js';
+import { canCombineLobbyWeaponPair, canCombineLobbyWeaponSelection, getSynthesisPassiveId, isLobbyCrestWeapon } from '../../web-client/session.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
 
 const sessionSource = new URL('../../web-client/session.js', import.meta.url);
@@ -49,6 +49,7 @@ const weapons = [[1, 0, 0, 10, 5], [208, 0, 2, 10, 5], [5000, 1, 0, 1, 5], [5025
   }));
 weapons[0].materialAddParams = 0x01000000;
 weapons.find(row => row.id === 5025).materialAddParams = 0;
+weapons.find(row => row.id === 9005).passiveIds = [];
 weapons.push({ id: 10000, weaponType: 2, cardCost: 1, materialUseCount: 10, materialExp: 30, restriction: '1', passiveIds: [41] });
 const grunwald = { inventoryId: 1947, id: 21, parentId: 3, kind: 0, slot: 0, deckCost: 8 };
 
@@ -497,6 +498,14 @@ const crestDualThorn = '0042789c6360b03ec5c0a02ec0c8c0f09f81818189150880b408886d
 const crestThornSuccess = '000f010000271000003bca';
 const crestSingleMars = '0042789c6360b03ec5c0a02ec4c8c0f09f81818189150880b408886d620c24194104b3418d0182022928066a800000ce83053d';
 const crestSingleMarsSuccess = '000f010000271200003bca';
+// Original Lobby, with the partially used pass 1 packed in Data SC6 before and after the draw.
+const occupiedCrestBase = crestBaseAt(5, 120, { counts: [3, 0], maxCounts: [5, 0], passivePasses: [1] });
+const occupiedCrestMars = weapon(15310, 6001);
+const occupiedCrestHaumea = weapon(15311, 6003);
+const occupiedCrestRows = [occupiedCrestBase, occupiedCrestMars, occupiedCrestHaumea];
+const occupiedCrestCommand = '0010001131353330362c31353331302c3135333131';
+const occupiedCrestThorn = '0042789c6360b03ec5c0a02ec0c8c0f09f81818189150880b40810b39a18d6989800198c864082d9b8c60044998229909a1e46981c030001830671';
+const occupiedCrestPayload = inflateSync(Buffer.from(occupiedCrestThorn.slice(4), 'hex'));
 
 test('Crest eligibility follows all original level boundaries and guards signed EXP before dispatch', async () => {
   const constants = await readFile(new URL('../../app/server/src/constants/common_constants.rb', import.meta.url), 'utf8');
@@ -512,7 +521,7 @@ test('Crest eligibility follows all original level boundaries and guards signed 
     assert.equal(eligible(crestBaseAt(level, exp)), level >= 5, `${level} at its threshold`);
     assert.equal(eligible(crestBaseAt(level, exp - 1)), false, `${level} before its threshold`);
   }
-  assert.equal(eligible(crestBaseAt(5, 145, { counts: [1, 0], maxCounts: [5, 0], passivePasses: [0] })), false);
+  assert.equal(eligible(crestBaseAt(5, 145, { counts: [1, 0], maxCounts: [5, 0], passivePasses: [0] })), true);
   assert.equal(eligible(crestBaseAt(5, 145, { passiveSlots: 2 })), false);
   assert.equal(eligible(crestBaseAt(5, 145, { add: [6, 0, 0, 0] })), false);
   assert.equal(eligible(crestBaseAt(5, 145.5)), false);
@@ -520,6 +529,108 @@ test('Crest eligibility follows all original level boundaries and guards signed 
   assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 19)), false);
   assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 10), false), true);
   assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 9), false), false);
+});
+
+test('Crest eligibility reads every packed added passive from both original tables', async () => {
+  const [ruby, flash] = await Promise.all([
+    readFile(new URL('../../app/server/src/model/chara_card_slot_inventory.rb', import.meta.url), 'utf8'),
+    readFile(new URL('../../app/client/lib/Const.as', import.meta.url), 'utf8'),
+  ]);
+  const readPassives = (source, expression) => [...source.match(expression)[1].matchAll(/\[(\d+)\s*,\s*\d+\s*,\s*(\d+)\]/g)]
+    .map(([, id, uses]) => [Number(id), Number(uses)]);
+  const original = readPassives(ruby, /COMB_PASSIVE_SET = \[([\s\S]+?)\n\s+\]/);
+  assert.deepEqual(readPassives(flash, /CMB_PASSIVE_SET:Array = \[([\s\S]+?)\n\s+\];/), original);
+  const master = crestCatalog.find(row => row.id === 9005);
+  const definitions = [6001, 6003].map(id => crestCatalog.find(row => row.id === id));
+  const eligible = changes => canCombineLobbyWeaponSelection(crestBaseAt(5, 120, changes), [mars, haumea], master, definitions);
+  assert.equal(original.length, 15);
+  for (const [index, [id, maxUses]] of original.entries()) {
+    assert.equal(getSynthesisPassiveId(index), id);
+    assert.equal(eligible({ counts: [3, 0], maxCounts: [maxUses, 0], passivePasses: [index] }), true);
+    assert.equal(eligible({ counts: [3, 0], maxCounts: [maxUses, 0], passivePasses: [index], passiveIds: [id] }), true);
+    assert.equal(eligible({ counts: [3, 0], maxCounts: [maxUses, 0], passivePasses: [index], passiveIds: [id + 1] }), false);
+  }
+  assert.equal(getSynthesisPassiveId(-1), undefined);
+  assert.equal(getSynthesisPassiveId(original.length), undefined);
+  assert.equal(getSynthesisPassiveId('0'), undefined);
+  assert.equal(eligible({ counts: [3, 0], maxCounts: [5, 0], passivePasses: [original.length] }), false);
+  assert.equal(eligible({ counts: [3, 0], maxCounts: [5, 0], passivePasses: [] }), false);
+  assert.equal(eligible({ counts: [0, 3], maxCounts: [0, 5], passivePasses: [1] }), false);
+  assert.equal(eligible({ counts: [3, 0], maxCounts: [4, 0], passivePasses: [1] }), false);
+  assert.equal(eligible({ counts: [6, 0], maxCounts: [5, 0], passivePasses: [1] }), false);
+  assert.equal(eligible({ counts: [0, 0], maxCounts: [5, 0], passivePasses: [] }), false);
+});
+
+test('Crest crafting retains the occupied original pass and its remaining and maximum uses', async t => {
+  const { session, feed, writes } = authenticatedLobby(t, occupiedCrestRows, 22, crestStock, crestCatalog);
+  const pending = session.combineLobbyWeapon(crestInput(occupiedCrestMars, occupiedCrestHaumea));
+  await tick();
+  assert.deepEqual(writes, [occupiedCrestCommand]);
+  feed(occupiedCrestThorn);
+  await tick();
+  assert.equal(session.initialData.slotInventory, occupiedCrestRows);
+  feed(crestThornSuccess);
+  const receipt = await pending;
+  assert.deepEqual(receipt, {
+    weapon: { ...occupiedCrestBase, cardId: 10000, combinedData: { ...occupiedCrestBase.combinedData,
+      exp: 140, add: [5, 5, 5, 5], passiveIds: [41, 44], restriction: '1' } },
+    consumedInventoryIds: [occupiedCrestMars.inventoryId, occupiedCrestHaumea.inventoryId],
+  });
+  assert.deepEqual(session.initialData.slotInventory, [receipt.weapon]);
+});
+
+function crestReplyWithChangedText(payload, field, replacement) {
+  let offset = 24; // Physical ID, master ID, and the fixed base/add stats and maxima.
+  for (const name of ['passiveIds', 'restriction', 'counts', 'maxCounts', 'passivePasses']) {
+    if (name === 'passivePasses') offset += 9; // Level, EXP, and passive slot count.
+    const end = offset + 4 + payload.readUInt32BE(offset);
+    if (name === field) {
+      const text = Buffer.from(replacement);
+      const size = Buffer.alloc(4);
+      size.writeUInt32BE(text.length);
+      return Buffer.concat([payload.subarray(0, offset), size, text, payload.subarray(end)]);
+    }
+    offset = end;
+  }
+  throw new Error(`Unknown SC66 text field: ${field}`);
+}
+
+for (const [name, field, replacement] of [
+  ['missing added passive', 'passiveIds', '41'],
+  ['substituted added passive', 'passiveIds', '41|45'],
+  ['swapped innate and added IDs', 'passiveIds', '44|41'],
+  ['different packed pass', 'passivePasses', '2'],
+  ['different remaining uses', 'counts', '4|0'],
+  ['different maximum uses', 'maxCounts', '4|0'],
+]) {
+  test(`Crest crafting cannot settle a reply with ${name}`, async t => {
+    const { session, feed, writes } = authenticatedLobby(t, occupiedCrestRows, 22, crestStock, crestCatalog);
+    const pending = assert.rejects(session.combineLobbyWeapon(crestInput(occupiedCrestMars, occupiedCrestHaumea)),
+      { kind: 'lobby-weapon-synthesis-uncertain' });
+    await tick();
+    const changed = crestReplyWithChangedText(occupiedCrestPayload, field, replacement);
+    feed('0042' + deflateSync(changed).toString('hex'), crestThornSuccess);
+    await pending;
+    assert.equal(session.initialData.slotInventory, occupiedCrestRows);
+    assert.deepEqual(writes, [occupiedCrestCommand]);
+  });
+}
+
+test('Crest crafting retains an added passive that also occurs as the result weapon’s innate ID', async t => {
+  const base = crestBaseAt(5, 120, { counts: [3, 0], maxCounts: [5, 0], passivePasses: [5] });
+  const { session, feed } = authenticatedLobby(t, [base, occupiedCrestMars, occupiedCrestHaumea], 22, crestStock, crestCatalog);
+  const pending = session.combineLobbyWeapon(crestInput(occupiedCrestMars, occupiedCrestHaumea));
+  await tick();
+  const withIds = crestReplyWithChangedText(occupiedCrestPayload, 'passiveIds', '48|48');
+  const withRestriction = crestReplyWithChangedText(withIds, 'restriction', '8');
+  const update = crestReplyWithChangedText(withRestriction, 'passivePasses', '5');
+  update.writeInt32BE(10007, 4);
+  feed('0042' + deflateSync(update).toString('hex'), '000f010000271700003bca');
+  const { weapon: result } = await pending;
+  assert.equal(result.cardId, 10007);
+  assert.deepEqual(result.combinedData.passiveIds, [48, 48]);
+  assert.deepEqual(result.combinedData.passivePasses, [5]);
+  assert.deepEqual(result.combinedData.counts, [3, 0]);
 });
 
 function crestReplyWithExperience(body, level, exp) {

@@ -7,6 +7,7 @@ from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+import re
 from struct import pack, unpack_from
 from subprocess import check_output
 from tempfile import TemporaryDirectory
@@ -111,6 +112,7 @@ MATERIAL_AREA_Y = 430
 CARD_SIZE = (168, 240)
 ICON_ORIGIN = (83, 100)  # WeaponCardClip._IMAGE_X/Y.
 INNATE_ORIGIN = (4, 152)  # WeaponCardClip._ICON_X_LIST[0] and _ICON_Y.
+PASSIVE_CARD_ORIGINS = (INNATE_ORIGIN, (52, 152), (100, 152))
 LEVEL_UP_STOP = 50  # MainTimeline AS3 frame script.
 LEVEL_UP_SPARKLE_STOPS = {12: 13, 21: 15}  # Linked sparkle child and parent AS3 frame scripts.
 LEVEL_UP_X = -100  # CombineResultExp._LV_IMG_X.
@@ -270,7 +272,24 @@ def shared_layer(directory, layer, *, dy=0):
     return {**layer, 'file': f'/source-login/{directory}/{layer["file"]}', 'y': layer['y'] + dy}
 
 
-def synthesis_fonts(source, output, files):
+def added_passive_catalog():
+    tables = [('app/client/lib/Const.as', 'CMB_PASSIVE_SET:Array'),
+              ('app/server/src/model/chara_card_slot_inventory.rb', 'COMB_PASSIVE_SET')]
+    entries, provenance = [], []
+    for path, name in tables:
+        data = (PROJECT / path).read_bytes()
+        array = re.search(fr'{re.escape(name)}\s*=\s*\[(.*?)^\s*\]', data.decode('utf-8'), re.M | re.S)
+        if not array:
+            raise ValueError(f'Missing original added passive table {name}')
+        triples = re.findall(r'\[\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\]', array[1])
+        entries.append([tuple(map(int, triple)) for triple in triples])
+        provenance.append({'source': path, 'sourceSha256': sha256(data).hexdigest(), 'table': name})
+    if not entries[0] or entries[0] != entries[1]:
+        raise ValueError('Original Flash and Ruby added passive tables disagree')
+    return [skill for skill, _, _ in entries[0]], provenance
+
+
+def synthesis_fonts(source, output, files, added_skills, added_sources):
     master = Path('app/server/data/csv/ja/WeaponCards.csv')
     csv = PROJECT / master
     card_ids = {1, *WEAPONS}
@@ -313,6 +332,7 @@ def synthesis_fonts(source, output, files):
             text_sources.append({'source': script.relative_to(PROJECT).as_posix(),
                                  'sourceSha256': sha256(data).hexdigest(), 'text': label})
     passive_ids = {int(rows[card_id]['passive_id']) for card_id in card_ids if rows[card_id]['passive_id']}
+    passive_ids.update(added_skills)
     passive_master = csv.with_name('PassiveSkills.csv')
     caption_glyphs = set()
     with passive_master.open(encoding='utf-8-sig', newline='') as source_rows:
@@ -331,6 +351,7 @@ def synthesis_fonts(source, output, files):
         'passiveIds': sorted(passive_ids),
     }
     text_sources.append({**passive_source, 'fields': ['name_tcn']})
+    text_sources.extend(added_sources)
 
     def publish(filename, font, source_name, digest, coverage, corpus):
         data, provenance = font_subset(font, filename, source_name, digest, coverage, corpus)
@@ -346,7 +367,7 @@ def synthesis_fonts(source, output, files):
         'captionFile': publish(
             'synthesis-passive-caption.woff', source.with_name('cwming.ttf'), 'cwming.ttf', DESCRIPTION_FONT_SHA,
             caption_glyphs,
-            [{**passive_source, 'fields': ['caption_tcn', 'name_tcn', 'pow']}],
+            [{**passive_source, 'fields': ['caption_tcn', 'name_tcn', 'pow']}, *added_sources],
         ),
     }
 
@@ -506,10 +527,19 @@ def extract(assets, output, swfdump, mincho_font, ffdec):
     # A master passive makes WeaponCardClip call changePassiveNo(0), whose
     # WeaponCardPassiveSkillIcon timeline selects frame 1 without a use count.
     passive = movies['weaponPassive']
-    _, innate_nodes = next(timeline(passive.root))
+    passive_frames = list(timeline(passive.root))
+    _, innate_nodes = passive_frames[0]
     innate = draw('weapon-passive-innate', passive, innate_nodes, sourceFrame=1, sourceCardOrigin=INNATE_ORIGIN)
+    added_skills, added_sources = added_passive_catalog()
+    if len(passive_frames) < len(added_skills) + 1:
+        raise ValueError('Original weapon icon timeline is missing an added passive frame')
+    # Flash passes (packed pass + 1) to changePassiveNo, then stops at (number + 1).
+    added = {str(index): draw(f'weapon-passive-added-{index}', passive, passive_frames[index + 1][1],
+                             sourceFrame=index + 2, sourcePassivePass=index, sourcePassiveSkillId=skill,
+                             sourceCardOrigins=PASSIVE_CARD_ORIGINS)
+             for index, skill in enumerate(added_skills)}
     card = {'normalFrame': shared_layer(shop_directory, shop['cardFrames']['0']),
-            'frames': {combined_max: combined_frame}, 'icons': icons, 'passiveIcons': {'innate': innate},
+            'frames': {combined_max: combined_frame}, 'icons': icons, 'passiveIcons': {'innate': innate, 'added': added},
             'width': CARD_SIZE[0], 'height': CARD_SIZE[1]}
 
     level_up = movies['levelUp']
@@ -522,7 +552,8 @@ def extract(assets, output, swfdump, mincho_font, ffdec):
     manifest = {'assetRevision': REVISION, 'assetRepository': 'https://github.com/ni-light/Unlight-Images',
                 'assetLicense': 'CC-BY-ND-4.0', 'stage': [760, 680], 'layers': layers, 'buttons': buttons,
                 'card': card, 'resultMarks': result_marks, 'resultSlots': result_slots, 'effects': {'levelUp': animation},
-                'font': synthesis_fonts(mincho_font, output, files), 'recipes': {'crest': recipe}, 'files': files}
+                'font': synthesis_fonts(mincho_font, output, files, added_skills, added_sources),
+                'recipes': {'crest': recipe}, 'files': files}
     (output / 'index.json').write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
 
 

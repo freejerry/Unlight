@@ -157,6 +157,9 @@ const SYNTHESIS_MAX_EXPERIENCE = 0x7fffffff;
 export const SYNTHESIS_LEVEL_EXPERIENCE = Object.freeze([0, 10, 31, 56, 97, 152, 210, 271, 334, 402, 493, 589, 700,
   818, 940, 1083, 1229, 1402, 1579, 1770]);
 const SYNTHESIS_PASSIVE_RELEASE_LEVELS = [2, 29];
+// CharaCardSlotInventory::COMB_PASSIVE_SET and Flash Const.CMB_PASSIVE_SET, indexed by the packed pass.
+const SYNTHESIS_ADDED_PASSIVE_IDS = [43, 44, 45, 46, 47, 48, 49, 50, 51, 120, 121, 122, 129, 130, 131];
+const SYNTHESIS_ADDED_PASSIVE_USES = 5;
 // TCN CombineCases.csv: the reciprocal priority-5 rows for Mars and Haumea.
 const SYNTHESIS_DUAL_CREST_RESULTS = new Set([10000, 10001, 10007, 10008, 10009, 10012, 10013, 10018, 10021, 10024,
   10025, 10029, 10030, 10032, 10036, 10039, 10041, 10043, 10045, 10047, 10049, 10051, 10053, 10056, 10058, 10060,
@@ -1452,11 +1455,29 @@ function weaponPassiveSlotsForLevel(level) {
   return SYNTHESIS_PASSIVE_RELEASE_LEVELS.filter(threshold => level > threshold).length;
 }
 
+export function getSynthesisPassiveId(passIndex) {
+  return Number.isInteger(passIndex) && passIndex >= 0 ? SYNTHESIS_ADDED_PASSIVE_IDS[passIndex] : undefined;
+}
+
+function hasCoherentCrestPassives(data) {
+  const { passiveSlots, counts, maxCounts, passivePasses, passiveIds } = data;
+  if (passiveSlots !== weaponPassiveSlotsForLevel(data.level) || !Array.isArray(counts) || counts.length !== 2
+      || !Array.isArray(maxCounts) || maxCounts.length !== 2 || !Array.isArray(passivePasses)) return false;
+  const usesAreValid = Array.from(counts).every((remaining, index) => remaining === 0 ? maxCounts[index] === 0
+    : index < passiveSlots && Number.isInteger(remaining) && remaining > 0 && remaining <= SYNTHESIS_ADDED_PASSIVE_USES
+      && maxCounts[index] === SYNTHESIS_ADDED_PASSIVE_USES);
+  // Data SC6 omits the IDs, while a previous synthesis can already supply them from SC66.
+  const addedIds = Array.from(passivePasses, getSynthesisPassiveId);
+  return usesAreValid && addedIds.length === counts.filter(remaining => remaining > 0).length
+    && addedIds.every(id => id !== undefined)
+    && (passiveIds === undefined || (Array.isArray(passiveIds) && sameValues(Array.from(passiveIds), addedIds)));
+}
+
 function crestSynthesisResults(base, materials) {
   const data = base?.combinedData;
   if (base?.kind !== LOBBY_WEAPON_SLOT || base.deckIndex !== 0 || base.cardId !== SYNTHESIS_FORTIFIED_DAGGER_ID
       || base.combined !== true || !Number.isInteger(data?.exp) || !(data.level >= SYNTHESIS_CREST_MINIMUM_LEVEL)
-      || data.level !== weaponLevelForExperience(data.exp) || !hasNoAddedSynthesisPassives(data, [], weaponPassiveSlotsForLevel(data.level))
+      || data.level !== weaponLevelForExperience(data.exp) || !hasCoherentCrestPassives(data)
       || !Array.isArray(data.add) || data.add.length !== 4
       || !Array.from(data.add).every(value => Number.isInteger(value) && value >= 0 && value <= data.level)
       || !Array.isArray(materials) || materials.length < 1 || materials.length > 2
@@ -1474,6 +1495,7 @@ export function canCombineLobbyWeaponSelection(base, materials, baseDefinition, 
   if (!Array.isArray(materials) || !Array.isArray(materialDefinitions) || materials.length !== materialDefinitions.length) return false;
   if (materials.length === 1 && canCombineLobbyWeaponPair(base, materials[0], baseDefinition, materialDefinitions[0])) return true;
   return Boolean(crestSynthesisResults(base, materials)) && baseDefinition?.weaponType === 2 && baseDefinition.restriction === ''
+    && Array.isArray(baseDefinition.passiveIds) && baseDefinition.passiveIds.length === 0
     && hasCoherentSynthesisStats(base, baseDefinition)
     && Array.from(materialDefinitions).every(definition => definition?.weaponType === 1 && definition.restriction === ''
       && definition.materialUseCount === 1 && definition.materialExp === SYNTHESIS_CREST_EXPERIENCE && definition.materialAddParams === 0);
@@ -1506,9 +1528,11 @@ function matchesDedicatedWeaponLevelUp(before, after) {
 
 function matchesCrestWeaponSynthesis(before, after, definition, expectedExperience) {
   const level = weaponLevelForExperience(expectedExperience);
+  // Ruby get_all_passive_id appends the occupied slots to the new weapon's innate IDs, even when an ID repeats.
+  const expectedPassives = [...definition.passiveIds, ...before.passivePasses.map(getSynthesisPassiveId)];
   // Avatar#combine calls change_restriction_act after update_exp. The new cap permits every coherent old value plus five.
   return after.level === level && after.passiveSlots === weaponPassiveSlotsForLevel(level)
-    && sameValues(after.passiveIds, definition.passiveIds)
+    && sameValues(after.passiveIds, expectedPassives)
     && sameValues(after.base, before.base) && after.baseMax === before.baseMax
     && after.add.every((value, index) => value === before.add[index] + SYNTHESIS_RESTRICTION_BONUS) && after.addMax === before.addMax
     && sameValues(after.counts, before.counts) && sameValues(after.maxCounts, before.maxCounts)

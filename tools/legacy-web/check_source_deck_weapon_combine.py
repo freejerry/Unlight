@@ -611,7 +611,8 @@ def check_dedicated_craft(browser, args):
     avatar_id = profile[0]
     assert flags == 0
     crosses_level = args.case == "dedicated-craft-levelup"
-    start_exp = 145 if crosses_level else 105
+    retains_passive = args.case == "dedicated-craft-passive"
+    start_exp = {"dedicated-craft": 105, "dedicated-craft-passive": 120, "dedicated-craft-levelup": 145}[args.case]
     result_exp = start_exp + 20
     result_level = 6 if crosses_level else 5
 
@@ -628,8 +629,20 @@ def check_dedicated_craft(browser, args):
     stats = initial_base["combinedData"]
     assert (stats["level"], stats["exp"], stats["passiveSlots"], stats["base"], stats["add"]) == (
         5, start_exp, 1, [1, 0, 0, -1], [0, 0, 0, 0]), stats
+    assert (stats["passivePasses"], stats["counts"], stats["maxCounts"]) == (
+        ([1], [3, 0], [5, 0]) if retains_passive else ([], [0, 0], [0, 0])), stats
+
+    def check_added_passive(card):
+        expect(card.locator('img[data-weapon-passive="44"][data-weapon-passive-pass="1"]')).to_be_visible(timeout=TIMEOUT)
+        expect(card.locator('[data-weapon-passive-count-for="44"]')).to_have_text("3/5")
+
     deck, binder, _ = weapon_tab(stage)
-    binder.locator(f'button[data-slot-inventory-id="{base}"]').click()
+    source_card = binder.locator(f'button[data-slot-inventory-id="{base}"]')
+    source_card.click()
+    if retains_passive:
+        check_added_passive(source_card)
+        check_added_passive(deck.locator("#lobby-deck-preview"))
+        capture(stage, args.screens, "native-dedicated-craft-occupied-binder.png", animations="allow")
     deck.locator("#lobby-deck-combine-open").click()
     scene = deck.locator("#lobby-deck-combine")
 
@@ -698,6 +711,8 @@ def check_dedicated_craft(browser, args):
     expect(created).to_have_attribute("data-level", str(result_level))
     expect(created).to_have_attribute("data-exp", str(result_exp))
     expect(created.locator('img[data-weapon-passive="41"]')).to_be_visible(timeout=TIMEOUT)
+    if retains_passive:
+        check_added_passive(created)
     page.wait_for_function("window.qaGrowthChain.playing === 1", timeout=TIMEOUT)
     shot("presentation")
     presentation.locator("#lobby-deck-combine-presentation-ok").click()
@@ -733,6 +748,16 @@ def check_dedicated_craft(browser, args):
     expect(comparison.locator('[data-combine-passive-slot="0"][data-passive-kind="innate"]')).to_be_visible()
     expect(comparison.locator('[data-combine-passive-slot="1"][data-passive-kind="added"]')).to_be_visible()
     expect(comparison.locator('[data-combine-passive-slot="2"]')).to_have_count(0)
+    if retains_passive:
+        expect(comparison.locator('[data-combine-passive-slot="1"]')).to_have_attribute("data-passive-occupied", "true")
+        previous_portrait = comparison.locator("#lobby-deck-combine-previous-weapon")
+        expect(previous_portrait.locator('img[data-weapon-passive="44"]')).to_have_count(0)
+        expect(previous_portrait.locator('[data-weapon-passive-count-for="44"]')).to_have_count(0)
+        check_added_passive(comparison.locator("#lobby-deck-combine-result-weapon"))
+        expect(comparison.locator('[data-combine-passive-id="44"]')).to_have_text("霸王閃擊 +", timeout=TIMEOUT)
+        expect(comparison.locator('[data-combine-passive-count-for="44"]')).to_have_text("3")
+        expect(comparison.locator('[data-combine-passive-caption-for="44"]')).to_contain_text("發動此技能所需要的行動卡值-1")
+        expect(comparison.locator('[data-combine-passive-delta-for="44"]')).to_have_count(0)
     for name, expected in zip(("near-attack", "near-defence", "far-attack", "far-defence"), (6, 5, 5, 4)):
         expect(comparison.locator(f'[data-result-stat="{name}-add"]')).to_have_text("5")
         expect(comparison.locator(f'[data-result-stat="{name}-total"]')).to_have_text(str(expected))
@@ -765,6 +790,9 @@ def check_dedicated_craft(browser, args):
     restored_card.click()
     expect(restored_card.locator(".lobby-deck-combine-face-level")).to_have_text(str(result_level), timeout=TIMEOUT)
     expect(restored_card.locator('img[data-weapon-passive="41"]')).to_be_visible(timeout=TIMEOUT)
+    if retains_passive:
+        check_added_passive(restored_card)
+        check_added_passive(deck.locator("#lobby-deck-preview"))
     expect(deck.locator("#lobby-deck-slot-restriction")).to_have_text("艾伯李斯特")
     shot("relogin")
     close_hall(stage, "deck", deck)
@@ -785,7 +813,7 @@ def main():
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
     parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon", "dedicated-exp", "dedicated-craft",
-                                           "dedicated-craft-levelup"), default="mineral-and-exp")
+                                           "dedicated-craft-levelup", "dedicated-craft-passive"), default="mineral-and-exp")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -798,7 +826,7 @@ def main():
                 check_purchased_weapon_material(browser, args)
             elif args.case == "dedicated-exp":
                 check_dedicated_level_up(browser, args)
-            elif args.case in ("dedicated-craft", "dedicated-craft-levelup"):
+            elif args.case in ("dedicated-craft", "dedicated-craft-levelup", "dedicated-craft-passive"):
                 check_dedicated_craft(browser, args)
             else:
                 check_weapons(browser, args)
