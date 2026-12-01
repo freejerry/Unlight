@@ -1,3 +1,4 @@
+import { playQuestBattleEffect } from './bgm.js';
 import { renderCharacterCard } from './character-card.js';
 import { renderDeckSlotCard } from './lobby-deck-slot-card.js';
 import { loadTreasureArt, renderGemCardFace } from './quest-treasure-panel.js';
@@ -275,6 +276,8 @@ export function mountRaidNotice(view, { art, session, signal, onNext }) {
   }
 
   async function flip(card, back, face, scope) {
+    // FlipCardThread.run: SE.playCharaCardRotate as the turn starts.
+    playQuestBattleEffect('flip', scope);
     if (!reduced.matches) {
       face.style.scale = '-1 1';
       const started = window.performance.now();
