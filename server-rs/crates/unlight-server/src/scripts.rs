@@ -356,3 +356,140 @@ pub async fn reset_model(pool: &SqlitePool, arg: Option<&str>) -> anyhow::Result
     }
     Ok(())
 }
+
+/// `script/bp_ranking_reward.rb`: season rewards by BP rank, then the BP and ranking resets.
+pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
+    use crate::db::achievement::Achievements;
+    const SCT_WEAPON: i64 = 0;
+    println!("sbサーバへ報酬を配布します。(y/n)");
+    if !["y", "Y", "yes", "Yes"].contains(&gets_chomp()?.as_str()) {
+        return Ok(());
+    }
+    // `Avatar.filter(:server_type=>THIS_SERVER).order(Sequel.desc(:point)).limit(n).all.last.point`
+    async fn border(pool: &SqlitePool, n: i64) -> anyhow::Result<Option<i64>> {
+        let rows: Vec<(Option<i64>,)> =
+            sqlx::query_as("SELECT point FROM avatars WHERE (server_type = 0) ORDER BY point DESC LIMIT ?").bind(n).fetch_all(pool).await?;
+        match rows.last() {
+            Some(r) => Ok(r.0),
+            None => anyhow::bail!("undefined method `point' for nil:NilClass (NoMethodError)"),
+        }
+    }
+    let show = |v: Option<i64>| v.map_or(String::new(), |x| x.to_string());
+    // The script's avatars have no `@event`: cleared records go to their notices.
+    async fn avatar(pool: &SqlitePool, id: i64) -> anyhow::Result<Achievements> {
+        let mut a = Achievements::new(pool, id).await?;
+        a.no_event = true;
+        Ok(a)
+    }
+
+    println!("BPランキング報酬の対象となる最低順位を入力してください(JP3/TCN30/SCN10)");
+    let top = gets_chomp()?;
+    println!("BPランキング上位者{top}名に付与する装備アイテムのIDを入力してください");
+    let val = gets_chomp()?;
+    println!("BPランキング上位者{top}名に装備id{val}を与えます(y/n)");
+    if gets_chomp()? == "y" {
+        let b = border(pool, ruby_to_i(&top)).await?;
+        println!("{top}位のBP {}", show(b));
+        let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE ((point >= ?) AND (server_type = 0))").bind(b).fetch_all(pool).await?;
+        for (id,) in &ret {
+            println!("id:{id}");
+            avatar(pool, *id).await?.get_slot_card(Some(SCT_WEAPON), ruby_to_i(&val), true).await?;
+        }
+        println!("{}", ret.len());
+    }
+
+    println!("追加報酬の配付ランクの区切りを入力してください");
+    println!("Format例：[1位～10位、11位～20位] => [10,20]");
+    let rank_list_str = gets_chomp()?;
+    println!("報酬内容を入力してください");
+    println!("Format例：[1位～{{5005魔の刀身2個+チケット2枚}}、11位～{{10021虚栄かけら1個}}] => [2/5005/2/0-3/9/2/0,1/10021/1/0]");
+    let rew_list_str = gets_chomp()?;
+    println!("[{rank_list_str}]の順位毎ににそれぞれ[{rew_list_str}]を配付しますか？");
+    if gets_chomp()? == "y" {
+        // String#split drops trailing empty fields.
+        fn split<'a>(s: &'a str, sep: char) -> Vec<&'a str> {
+            let mut v: Vec<&str> = s.split(sep).collect();
+            while v.last() == Some(&"") {
+                v.pop();
+            }
+            v
+        }
+        let ranks: Vec<i64> = split(&rank_list_str, ',').into_iter().map(ruby_to_i).collect();
+        let mut rewards: std::collections::VecDeque<Vec<[i64; 4]>> = split(&rew_list_str, ',')
+            .into_iter()
+            .map(|l| {
+                split(l, '-')
+                    .into_iter()
+                    .map(|r| {
+                        let a = split(r, '/');
+                        let g = |i: usize| a.get(i).map_or(0, |x| ruby_to_i(x));
+                        // type, id, num, sct_type
+                        [g(0), g(1), g(2), g(3)]
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut upper: i64 = 10000000000;
+        for rank in ranks {
+            println!("上限 {upper}");
+            let b = border(pool, rank).await?;
+            println!("{rank}位のBP {}", show(b));
+            let ret: Vec<(i64, Option<i64>)> = sqlx::query_as(
+                "SELECT id, point FROM avatars WHERE ((point < ?) AND (point >= ?) AND (server_type = 0)) ORDER BY point DESC",
+            )
+            .bind(upper)
+            .bind(b)
+            .fetch_all(pool)
+            .await?;
+            let rew_list = rewards.pop_front();
+            match &rew_list {
+                Some(l) => println!(
+                    "[{}]",
+                    l.iter().map(|r| format!("{{:type=>{}, :id=>{}, :num=>{}, :sct_type=>{}}}", r[0], r[1], r[2], r[3])).collect::<Vec<_>>().join(", ")
+                ),
+                None => println!("nil"),
+            }
+            for (id, point) in &ret {
+                println!("id:{id} point:{}", show(*point));
+                let Some(l) = &rew_list else { anyhow::bail!("undefined method `each' for nil:NilClass (NoMethodError)") };
+                let mut a = avatar(pool, *id).await?;
+                for r in l {
+                    a.get_treasures(r[0], r[1], Some(r[3]), r[2], true).await?;
+                }
+            }
+            println!("{}", ret.len());
+            let Some(b) = b else { anyhow::bail!("comparison of Integer with nil failed (ArgumentError)") };
+            upper = b;
+        }
+    }
+
+    println!("BP1800以上の対象者に冥府の印章を与えます(y/n)");
+    if gets_chomp()? == "y" {
+        let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE ((point >= 1800) AND (server_type = 0))").fetch_all(pool).await?;
+        for (id,) in ret {
+            println!("id:{id}");
+            avatar(pool, id).await?.get_chara_card(10011).await?;
+        }
+    }
+
+    println!("全てのアバターのBPをリセットします(y/n)");
+    if gets_chomp()? == "y" {
+        let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE ((point != 1500) AND (server_type = 0))").fetch_all(pool).await?;
+        for (id,) in ret {
+            sqlx::query("UPDATE avatars SET point = 1500, updated_at = ? WHERE (id = ?)").bind(time::format(time::now())).bind(id).execute(pool).await?;
+        }
+    }
+
+    println!("総合ランキングをリセットします(y/n)(!!! ヤバゲ・ニコはあとに回す方のみで実行 !!!)");
+    if gets_chomp()? == "y" {
+        let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM total_duel_rankings WHERE (point != 1500)").fetch_all(pool).await?;
+        for (id,) in ret {
+            sqlx::query("UPDATE total_duel_rankings SET point = 1500, updated_at = ? WHERE (id = ?)")
+                .bind(time::format(time::now()))
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
+    }
+    Ok(())
+}

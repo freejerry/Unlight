@@ -33,6 +33,8 @@ enum Script {
     DeleteAllCpuData,
     /// `script/debug_item_ins.rb`: give an avatar a number of items.
     DebugItemIns,
+    /// `script/bp_ranking_reward.rb`: BP ranking rewards and the season resets.
+    BpRankingReward,
     /// `script/event_ranking_reward.rb` (ends in the original's exceptions).
     EventRankingReward,
     /// `script/ranking_event_reward.rb`: list the mini raid event rewards reached.
@@ -69,6 +71,7 @@ async fn main() -> anyhow::Result<()> {
         Script::CreateEventProfound => {}
         Script::DeleteAllCpuData => scripts::delete_all_cpu_data(&pool).await?,
         Script::DebugItemIns => scripts::debug_item_ins(&pool).await?,
+        Script::BpRankingReward => scripts::bp_ranking_reward(&pool).await?,
         Script::EventRankingReward => scripts::event_ranking_reward()?,
         Script::RankingEventReward => scripts::ranking_event_reward(&pool).await?,
         Script::ResetModel { model } => scripts::reset_model(&pool, model.as_deref()).await?,
