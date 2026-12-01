@@ -1,3 +1,4 @@
+import { noteOperation } from '/operation-clock.js';
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
@@ -721,7 +722,15 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
 
   function startWaiting() {
     stopWaitingText?.();
-    stopWaitingText = animateWaitingText(get('#lobby-match-host-message'), get('#lobby-match-host-description').textContent, roomArt.animation);
+    const stopText = animateWaitingText(get('#lobby-match-host-message'), get('#lobby-match-host-description').textContent, roomArt.animation);
+    // MatchWaitingView calls Unlight.dummyClick on every pass so a long wait never counts as idle time.
+    noteOperation();
+    const keepAwake = setInterval(noteOperation, 1000);
+    stopWaitingText = () => {
+      stopText();
+      clearInterval(keepAwake);
+      noteOperation();
+    };
   }
 
   async function joinRoom() {

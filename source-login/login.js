@@ -13,6 +13,7 @@ import { mountOnboarding } from './onboarding.js';
 import { mountOptions } from './options.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
+import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
 
 const stage = document.querySelector('#stage');
 const postLogin = document.querySelector('#post-login');
@@ -126,6 +127,38 @@ function openAlert(kind, heading, message, field = null, layout = '') {
   alertReturnFocus = field;
   loginAlert.showModal();
   playTitleAlert();
+}
+
+// Main.as counts every click on the client as an operation.
+document.addEventListener('click', noteOperation, true);
+
+// Host#_DISSCONET_NO_OPERATION and GameServer#_DISSCONET_NO_OP_ALERT, CONFIG::LOCALE_TCN.
+const NO_OPERATION_CLOSED = '因長時間無操作的關係與伺服器的連線中斷。';
+const NO_OPERATION_WARNING = '暫時無法確認您的操作。\n若持續這樣的狀態，對戰將會被中斷。';
+
+/** Alerter.forceOff, then an alert whose OK runs Alerter.reloadWindow, as after an idle disconnect. */
+function showNoOperationClosed() {
+  if (loginAlert.open && loginAlert.dataset.kind === 'no-operation-closed') return;
+  if (loginAlert.open) loginAlert.close();
+  openAlert('no-operation-closed', '警告', NO_OPERATION_CLOSED);
+  loginAlertOK.focus({ preventScroll: true });
+  // Closing an earlier alert queues its own close event; only a close that leaves this alert shut reloads.
+  loginAlert.addEventListener('close', function reload() {
+    if (loginAlert.open) return;
+    loginAlert.removeEventListener('close', reload);
+    window.location.reload();
+  });
+}
+
+/** GameServer#checkMouseOperation: warn after five idle minutes, leave the Duel after eight. */
+function checkDuelOperation(session) {
+  if (idleLongerThan(DUEL_NO_OP_CLOSE_TIME)) {
+    showNoOperationClosed();
+    void session.leaveMatchChannel?.().catch(() => {});
+  } else if (idleLongerThan(DUEL_NO_OP_ALERT_TIME) && !loginAlert.open) {
+    openAlert('no-operation-warning', '警告', NO_OPERATION_WARNING);
+    loginAlertOK.focus({ preventScroll: true });
+  }
 }
 
 function showError(kind, message, field, alertKind = 'error') {
@@ -565,6 +598,9 @@ async function openLobbyScene(session, name) {
           }
           return restored;
         }
+        receipt.play?.subscribeOperationChecks?.(() => {
+          if (!openingSignal.aborted && lobbyRoute === route) checkDuelOperation(session);
+        }, { signal: openingSignal });
         const prepare = prepareMatchOpening(receipt, {
           document, session, sourceAvatar: match.querySelector('#lobby-match-avatar'), signal: openingSignal,
           onBattleFinish() {
@@ -875,6 +911,15 @@ form.addEventListener('submit', async event => {
     }
     activeSession = session;
     void session.closed.then(reason => returnToTitle(session, reason), () => returnToTitle(session, 'network'));
+    // Host#heartBeatHandler: every three minutes, an idle client past Main.DISCONNECT_TIME closes and reloads.
+    const idleWatch = setInterval(() => {
+      if (activeSession !== session) clearInterval(idleWatch);
+      else if (idleLongerThan(DISCONNECT_TIME)) {
+        clearInterval(idleWatch);
+        showNoOperationClosed();
+        void session.close().catch(() => {});
+      }
+    }, 180_000);
     try {
       if (attempt.transition) {
         const revealed = await attempt.transition.reveal(() => {

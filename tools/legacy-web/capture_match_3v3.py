@@ -284,6 +284,26 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
     return False
 
 
+def stay_idle(pages, out, seconds=600):
+    """Click nothing after joining: GameServer#checkMouseOperation warns at 5 idle minutes and leaves at 8."""
+    seen = {}
+    started = time.monotonic()
+    while time.monotonic() - started < seconds:
+        for role, page in pages.items():
+            alert = page.locator("#login-alert[open]")
+            kind = alert.get_attribute("data-kind") if alert.count() else None
+            battle = page.locator("#quest-map-battle")
+            turn = battle.get_attribute("data-turn") if battle.count() else None
+            state = (kind, turn)
+            if seen.get(role) != state:
+                seen[role] = state
+                elapsed = round(time.monotonic() - started)
+                print(elapsed, role, "alert", kind, "turn", turn, flush=True)
+                page.screenshot(path=str(out / f"{role}-idle-{elapsed:04}-{kind or 'none'}.png"))
+        pages["host"].wait_for_timeout(5000)
+    return seen
+
+
 def claim_rewards(pages, out, seconds=90):
     """Close each result, take the offered reward directly, and wait until both peers report the claim."""
     deadline = time.monotonic() + seconds
@@ -334,7 +354,7 @@ def main():
     parser.add_argument("--guest-roster", default="21,3,41")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--wait", type=int, default=25, help="Seconds to record after the guest joins")
-    parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish"), default="change")
+    parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish", "idle"), default="change")
     parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="Original room rule: 0 is 1vs1, 1 is 3vs3")
     parser.add_argument("--aggressive", action="store_true", help="Also play movement cards to close in (finish scenario)")
     parser.add_argument("--passive-guest", action="store_true", help="Guest keeps its cards so the host can wipe it out (finish scenario)")
@@ -395,6 +415,8 @@ def main():
                 play_plain_move(pages, args.out)
             elif args.scenario == "defeat":
                 play_until_defeated_change(pages, args.out)
+            elif args.scenario == "idle":
+                actors["host"]["idle"] = stay_idle(pages, args.out)
             elif args.scenario == "finish":
                 actors["host"]["finished"] = play_to_finish(pages, args.out, aggressive=args.aggressive, passive_guest=args.passive_guest)
             for _ in range(args.wait):

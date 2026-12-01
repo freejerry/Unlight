@@ -3975,6 +3975,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const { kind, playerDone, opponentDone, applied } = characterChange;
       if ((!playerDone && !applied.player) || (!opponentDone && !applied.opponent)) throw new SessionError('protocol');
       characterChange.closed = true;
+      if (reply.command === QUEST_CHARA_CHANGE_FINISH_REPLY) gameDuel?.onOperationCheck?.();
       // A Game foe's reserve stays masked as 0 until the closing phase discloses the seat it changed to.
       if (gameDuel && applied.opponent && roster.opponent.cards[applied.opponent.index].cardId === 0) {
         roster.opponent.cards[applied.opponent.index].cardId = applied.opponent.cardId;
@@ -4347,6 +4348,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     if (reply.command === QUEST_ATTACK_PHASE_START_REPLY && exchange.playerAttacks !== null) {
       const nextAttacker = readQuestAttackPhaseReply(reply);
+      if (!nextAttacker) gameDuel?.onOperationCheck?.();
       if (exchange.index === 1 && exchange.dice && nextAttacker !== exchange.playerAttacks) {
         const staged = sceneCombat?.nextAttackPoints;
         if (finishCombat('complete')) {
@@ -4366,6 +4368,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     switch (reply.command) {
       case QUEST_ATTACK_PHASE_START_REPLY: {
         const attacker = readQuestAttackPhaseReply(reply);
+        if (!attacker) gameDuel?.onOperationCheck?.();
         if (characterChange?.closed && characterChange.kind === 'movement') {
           phase = 'moved';
           completeCharacterChange();
@@ -4383,6 +4386,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       case QUEST_DEFENCE_PHASE_START_REPLY: {
         const playerDefends = readQuestDefencePhaseReply(reply);
         if (playerDefends === exchange.playerAttacks) throw new SessionError('protocol');
+        if (!playerDefends) gameDuel?.onOperationCheck?.();
         exchange.phase = playerDefends ? 'defense' : 'resolving';
         if (sceneCombat?.exchange === exchange) {
           sceneCombat.defenceStartedAt = performance.now();
@@ -5083,6 +5087,7 @@ function questReplyForGame(command) {
 
 /** Run a verified Match Game duel on the Quest battle core through the original command offsets. */
 export function observeGameDuel(gameSocket, opening, { signal, onFinish } = {}) {
+  const operationChecks = new Set();
   const socket = {
     get closed() { return gameSocket.closed; },
     assertOpen: () => gameSocket.assertOpen(),
@@ -5116,7 +5121,12 @@ export function observeGameDuel(gameSocket, opening, { signal, onFinish } = {}) 
     return value;
   };
   battle = observeQuestBattle(socket, { inventoryId: 0, questId: 0, deckIndex: 0 }, opening.roomId, encounter,
-    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, encounterKey: opening.roomId, openingMessages: opening.messages ?? [] });
+    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, encounterKey: opening.roomId, openingMessages: opening.messages ?? [],
+      onOperationCheck: () => {
+        for (const listener of [...operationChecks]) {
+          try { listener(); } catch { /* View errors cannot change the packet state. */ }
+        }
+      } });
   const encounterKey = opening.roomId;
   const stop = () => void battle.stop('closed');
   signal?.addEventListener('abort', stop, { once: true });
@@ -5153,6 +5163,14 @@ export function observeGameDuel(gameSocket, opening, { signal, onFinish } = {}) 
       const unsubscribe = () => listeners.delete(listener);
       viewSignal?.addEventListener('abort', unsubscribe, { once: true });
       try { listener(battle.sceneSnapshot(operation)); } catch { /* See publish. */ }
+      return unsubscribe;
+    },
+    // GameServer#checkMouseOperation runs at the change finish and when this player waits for the other's cards.
+    subscribeOperationChecks(listener, { signal: viewSignal } = {}) {
+      if (viewSignal?.aborted || typeof listener !== 'function') return () => {};
+      operationChecks.add(listener);
+      const unsubscribe = () => operationChecks.delete(listener);
+      viewSignal?.addEventListener('abort', unsubscribe, { once: true });
       return unsubscribe;
     },
     ready: (options) => run('ready', options, undefined, (active) => battle.ready(active)),
