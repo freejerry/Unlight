@@ -10,6 +10,11 @@ const TABLE_Y = 314;
 const CARD_X = 25; // CharaCardClip._BUFF_X, _BUFF_Y, _BUFF_OFFSET_Y
 const CARD_Y = 50;
 const CARD_STEP = 25;
+// Const.BUFF_STIGMATA, BUFF_CURSE and BUFF_TARGET never run out, so a Raid boss keeps their turn counters.
+const UNTIMED_BOSS_BUFFS = new Set([18, 21, 26]);
+const BOSS_PANEL = { labelX: 10, labelY: -3, clipX: 15, untimedX: 30, gaugeX: 50, gaugeY: 15 }; // RaidBossBuffPanel
+const BOSS_EXPIRED = '在這回合消滅';
+const BOSS_FINISH_GRACE_MS = 1500; // RaidBossBuff's WaitThread
 let manifestTask;
 
 function loadManifest() {
@@ -101,7 +106,23 @@ export function createStagedEvents(apply) {
   };
 }
 
-export function createQuestBattleBuffs(battle, { layer, place, signal }) {
+/**
+ * RaidBossBuffList#addBuff: the boss's time-limited statuses are one list keyed by status and value.
+ * `limitTime` is the rest in seconds; zero or less leaves the status without a limit.
+ */
+export function applyBossBuffLimit(list, { buffId, value, turn, limitTime }, now) {
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    // RaidBossBuff#finishHandler drops a status 1.5 s after its limit.
+    if (list[i].limitAt !== null && list[i].limitAt + BOSS_FINISH_GRACE_MS <= now) list.splice(i, 1);
+  }
+  const limitAt = limitTime > 0 ? now + limitTime * 1000 : null;
+  const current = list.findLast(buff => buff.buffId === buffId && buff.value === value);
+  if (current) Object.assign(current, { turn, limitAt });
+  else list.push({ buffId, value, turn, limitAt });
+  return list;
+}
+
+export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss = false, formatRest = String }) {
   const root = layer(battle, 'quest-battle-buffs', 26, 'quest-battle-buffs');
   const lists = new Map();
   const tables = new Map();
@@ -127,6 +148,14 @@ export function createQuestBattleBuffs(battle, { layer, place, signal }) {
     return tables.get(id);
   };
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // A Raid boss's BuffClips are made with viewTurn false unless the status never runs out.
+  const turnHidden = (side, buff) => raidBoss && side === 'opponent' && !UNTIMED_BOSS_BUFFS.has(buff.id);
+  const bossList = [];
+  const bossPanels = new Map(); // roster index -> the panels CharaCardClip#addBossBuffStatus made for that boss card
+  const bossPanelsFor = (index) => {
+    if (!bossPanels.has(index)) bossPanels.set(index, []);
+    return bossPanels.get(index);
+  };
 
   function hideTip() {
     clearTimeout(tipShow);
@@ -150,11 +179,13 @@ export function createQuestBattleBuffs(battle, { layer, place, signal }) {
     face.hidden = !frames;
     if (frames) cellStyle(face, frames[clampFrame(buff.valueFrame, frames.length) - 1]);
     cellStyle(count, manifest.turn[clampFrame(buff.turnFrame, manifest.turn.length) - 1]);
+    count.hidden = icon.dataset.turnHidden === 'true';
   }
 
-  function createIcon(buff, parent) {
+  function createIcon(buff, parent, hideTurn = false) {
     const icon = document.createElement('span');
     icon.className = 'quest-battle-buff';
+    icon.dataset.turnHidden = String(hideTurn);
     icon.setAttribute('role', 'img');
     // BuffImage: the status clip, then the turn counter that every status shares.
     icon.append(document.createElement('span'), document.createElement('span'));
@@ -217,7 +248,7 @@ export function createQuestBattleBuffs(battle, { layer, place, signal }) {
       if (!entry) {
         // A clip added while its table is brought off stays transparent until the next bring-on.
         const hidden = table.state === 'hide';
-        entry = { icon: createIcon(buff, root), visible: !hidden, alpha: hidden ? 0 : 1 };
+        entry = { icon: createIcon(buff, root, turnHidden(table.side, buff)), visible: !hidden, alpha: hidden ? 0 : 1 };
         entry.icon.dataset.side = table.side;
         entry.icon.dataset.rosterIndex = String(table.index);
         table.nodes.set(buff, entry);
@@ -231,7 +262,51 @@ export function createQuestBattleBuffs(battle, { layer, place, signal }) {
     for (const entry of table.nodes.values()) applyNode(entry);
   }
 
+  function paintBossPanel(node, panel) {
+    const rest = panel.limitAt === null ? 0 : Math.max(0, panel.limitAt - Date.now());
+    node.label.textContent = rest > 0 ? formatRest(rest) : BOSS_EXPIRED;
+    // TimeGauge: the green front shrinks from the status's full length, one minute a turn.
+    node.gauge.style.transform = `scaleX(${panel.turn > 0 ? Math.min(1, rest / (panel.turn * 60000)) : 0})`;
+  }
+
+  // CharaCardClip#updateBuffPosition for a Raid boss: RaidBossBuffPanel rows, or a plain BuffClip for an untimed status.
+  function layoutBossCard(view) {
+    const panels = bossPanelsFor(view.index);
+    for (const [panel, node] of view.nodes) {
+      if (panels.includes(panel)) continue;
+      node.root.remove();
+      view.nodes.delete(panel);
+    }
+    for (const [position, panel] of panels.entries()) {
+      let node = view.nodes.get(panel);
+      const buff = { id: panel.buffId, value: panel.value, turn: panel.untimed ? panel.turn : 1,
+        valueFrame: panel.value !== 0 ? panel.value : 1, turnFrame: panel.untimed && panel.value !== 0 ? panel.turn : 1 };
+      if (!node) {
+        node = { root: document.createElement('div') };
+        node.root.className = 'raid-boss-buff-panel';
+        node.icon = createIcon(buff, node.root, !panel.untimed);
+        place(node.icon, panel.untimed ? BOSS_PANEL.untimedX : BOSS_PANEL.clipX, 0);
+        if (!panel.untimed) {
+          node.label = document.createElement('span');
+          node.label.className = 'raid-boss-buff-limit';
+          place(node.label, BOSS_PANEL.labelX, BOSS_PANEL.labelY);
+          const back = document.createElement('span');
+          back.className = 'raid-boss-buff-gauge';
+          place(back, BOSS_PANEL.gaugeX, BOSS_PANEL.gaugeY);
+          node.gauge = document.createElement('span');
+          back.append(node.gauge);
+          node.root.append(node.label, back);
+        }
+        view.root.append(node.root);
+        view.nodes.set(panel, node);
+      } else paintIcon(node.icon, buff);
+      place(node.root, -CARD_X, CARD_STEP * position);
+      if (!panel.untimed) paintBossPanel(node, panel);
+    }
+  }
+
   function layoutCard(view) {
+    if (raidBoss && view.side === 'opponent') return layoutBossCard(view);
     const list = listFor(view.side, view.index);
     for (const [buff, icon] of view.nodes) {
       if (list.includes(buff)) continue;
@@ -259,7 +334,18 @@ export function createQuestBattleBuffs(battle, { layer, place, signal }) {
   }
 
   function apply(event) {
-    if (applyBuffEvent(listFor(event.side, event.index), event)) refresh(event.side, event.index);
+    if (raidBoss && event.side === 'opponent') {
+      // DuelCharaCards#foeBuffOffHandler and #foeBuffOffAllHandler: only a full cure takes the card's panels away.
+      if (event.op === 'off') {
+        for (let i = bossList.length - 1; i >= 0; i -= 1) {
+          if (bossList[i].buffId === event.id && bossList[i].value === event.value) { bossList.splice(i, 1); break; }
+        }
+      } else if (event.op === 'clear') {
+        bossList.length = 0;
+        bossPanelsFor(event.index).length = 0;
+      }
+    }
+    if (applyBuffEvent(listFor(event.side, event.index), event) || (raidBoss && event.op === 'clear')) refresh(event.side, event.index);
     battle.dataset.buffSequence = String(event.sequence);
   }
 
@@ -299,8 +385,20 @@ export function createQuestBattleBuffs(battle, { layer, place, signal }) {
     root.style.setProperty('--quest-buff-atlas', `url("${new URL(manifest.atlas, buffArt).href}")`);
     battle.style.setProperty('--quest-buff-atlas', `url("${new URL(manifest.atlas, buffArt).href}")`);
     for (const table of tables.values()) for (const [buff, entry] of table.nodes) paintIcon(entry.icon, buff);
-    for (const views of cards.values()) for (const view of views) for (const [buff, icon] of view.nodes) paintIcon(icon, buff);
+    for (const views of cards.values()) for (const view of views) layoutCard(view);
   });
+  if (raidBoss) {
+    // RaidBossBuffPanel's one-second Timer.
+    const clock = setInterval(() => {
+      for (const views of cards.values()) {
+        for (const view of views) {
+          if (view.side !== 'opponent') continue;
+          for (const [panel, node] of view.nodes) if (!panel.untimed) paintBossPanel(node, panel);
+        }
+      }
+    }, 1000);
+    signal.addEventListener('abort', () => clearInterval(clock), { once: true });
+  }
   signal.addEventListener('abort', () => { hideTip(); tooltip?.remove(); }, { once: true });
 
   return {
@@ -323,6 +421,27 @@ export function createQuestBattleBuffs(battle, { layer, place, signal }) {
     /** The exchange's own queue reached this status change. */
     present(sequence) {
       while (pending.length && pending[0].sequence <= sequence) apply(pending.shift());
+    },
+    /**
+     * sc_add_buff_limit (DuelCharaCards#bossBuffHandler): the whole boss list goes onto the current boss card again;
+     * a panel is found by its status alone.
+     */
+    bossLimit(limit) {
+      if (!raidBoss) return;
+      applyBossBuffLimit(bossList, limit, Date.now());
+      const { index } = actors.opponent;
+      const panels = bossPanelsFor(index);
+      for (const { buffId, value, turn, limitAt } of bossList) {
+        const untimed = UNTIMED_BOSS_BUFFS.has(buffId);
+        const panel = panels.findLast(row => row.buffId === buffId);
+        if (!panel) {
+          // RaidBossBuffPanel cannot be built without a limit.
+          if (untimed || limitAt !== null) panels.push({ buffId, value, turn, limitAt, untimed });
+        } else if (untimed) Object.assign(panel, { turn, value });
+        else Object.assign(panel, { turn, limitAt });
+      }
+      refresh('opponent', index);
+      battle.dataset.bossBuffPanels = panels.map(({ buffId, value, turn }) => `${buffId}:${value}:${turn}`).join(' ');
     },
     setActors(next) {
       actors = { player: { index: next.player.index }, opponent: { index: next.opponent.index } };

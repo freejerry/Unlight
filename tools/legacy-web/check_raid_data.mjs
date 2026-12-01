@@ -261,3 +261,17 @@ test('the Raid duel HUD art carries every selectable end turn and the label boxe
   assert.deepEqual([raid.point.x, raid.point.y], [512, 632]);
   assert.deepEqual([raid.score.x, raid.score.y, raid.time.x, raid.time.y, raid.time.width], [510, 645, 620, 30, 150]);
 });
+
+test('a Raid boss status limit list keeps one row per status and value and drops the ones that ran out', async () => {
+  const { applyBossBuffLimit } = await import('../../source-login/quest-battle-buff.js');
+  const list = [];
+  applyBossBuffLimit(list, { buffId: 1, value: 1, turn: 5, limitTime: 300 }, 1000);
+  applyBossBuffLimit(list, { buffId: 3, value: 2, turn: 9, limitTime: 0 }, 1000);
+  assert.deepEqual(list, [{ buffId: 1, value: 1, turn: 5, limitAt: 301000 }, { buffId: 3, value: 2, turn: 9, limitAt: null }]);
+  applyBossBuffLimit(list, { buffId: 1, value: 1, turn: 3, limitTime: 60 }, 2000);
+  assert.deepEqual(list[0], { buffId: 1, value: 1, turn: 3, limitAt: 62000 });
+  applyBossBuffLimit(list, { buffId: 1, value: 2, turn: 3, limitTime: 60 }, 63499);
+  assert.equal(list.length, 3);
+  applyBossBuffLimit(list, { buffId: 5, value: 1, turn: 1, limitTime: 60 }, 63500);
+  assert.deepEqual(list.map(({ buffId, value }) => [buffId, value]), [[3, 2], [1, 2], [5, 1]]);
+});

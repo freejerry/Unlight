@@ -25,11 +25,11 @@ STEPS = {"chat-open": "#lobby-raid-chat-open", "chat-close": "#lobby-raid-chat-c
          "copy-close": "#lobby-raid-copy-close", "alert-ok": "#login-alert button"}
 
 
-def grant_profounds(server, name, arguments):
+def grant_profounds(server, name, arguments, boss_buffs=""):
     result = subprocess.run(
         ["ruby", str(cm.ROOT / "tools/legacy-server/raid-profound-fixture.rb"),
          str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, *arguments],
-        cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC"},
+        cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC", "RAID_BOSS_BUFFS": boss_buffs},
         check=True, timeout=60, capture_output=True, text=True)
     return result.stdout.strip().splitlines()[-1]
 
@@ -41,11 +41,13 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--roster", default="1")
     parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
+    parser.add_argument("--boss-buffs", default="", help="ID:VALUE:TURN,... statuses put on each granted boss")
     parser.add_argument("--hover-vortex", action="store_true", help="Hover the first vortex and save the mini info")
     parser.add_argument("--select-row", type=int, help="Click this list row (from 0) and save the stage")
     parser.add_argument("--code", help="Text typed into the code panel before a code-confirm step")
     parser.add_argument("--duel-shots", type=int, default=0, help="After the steps, save this many stage frames")
     parser.add_argument("--duel-interval", type=float, default=4, help="Seconds between the duel frames")
+    parser.add_argument("--duel-hover", help="X,Y stage position hovered after the duel frames, then saved")
     parser.add_argument("--play", type=int, default=0,
                         help="After the steps, play the boss duel for up to this many seconds, close its result and wait for the Raid scene")
     parser.add_argument("--press-change", action="store_true",
@@ -67,7 +69,7 @@ def main():
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
         if args.profounds:
-            print(grant_profounds(server, name, args.profounds.split(",")), flush=True)
+            print(grant_profounds(server, name, args.profounds.split(","), args.boss_buffs), flush=True)
         stage = cm.login(page, origin, name, password)
         expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
         cm.close_news(page)
@@ -108,7 +110,15 @@ def main():
             stage.screenshot(path=str(args.out / f"duel-{index:03d}.png"))
             battle = page.locator("#quest-map-battle")
             print("duel", index, stage.get_attribute("data-screen"),
-                  battle.get_attribute("data-phase") if battle.count() else None, flush=True)
+                  battle.get_attribute("data-phase") if battle.count() else None,
+                  battle.get_attribute("data-opponent-buffs") if battle.count() else None,
+                  battle.get_attribute("data-boss-buff-panels") if battle.count() else None, flush=True)
+        if args.duel_hover:
+            x, y = (int(value) for value in args.duel_hover.split(","))
+            box = stage.bounding_box()
+            page.mouse.move(box["x"] + x, box["y"] + y)
+            page.wait_for_timeout(1500)
+            stage.screenshot(path=str(args.out / f"duel-hover-{x}-{y}.png"))
         if args.press_change:
             page.locator('[data-move-command="change"]').click()
             page.wait_for_timeout(800)

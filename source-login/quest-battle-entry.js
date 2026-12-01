@@ -2351,7 +2351,7 @@ function showMoveArrows(battle, assets, result, signal) {
 
 async function renderBattleHud(battle, sourceAvatar, {
   assets, encounter, scene, matchPlay, readMatchReward, readRewardLevel, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-  returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth, matchOpponentBar, watch,
+  returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth, matchOpponentBar, watch, raidBoss,
 }) {
   const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
   const { hud } = assets;
@@ -2433,7 +2433,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   status.tabIndex = -1;
   let latest;
   const inspections = { player: new Map(), opponent: new Map() };
-  const buffs = createQuestBattleBuffs(battle, { layer, place, signal });
+  const buffs = createQuestBattleBuffs(battle, { layer, place, signal, raidBoss: Boolean(raidBoss), formatRest: raidBoss?.formatRest });
+  raidBoss?.subscribeBuffLimit(buffs.bossLimit, signal);
   // Duel bonuses play one after another, each where the view sequence had reached when it arrived.
   let bonusTail = Promise.resolve();
   const bonuses = createStagedEvents(event => (bonusTail = bonusTail.then(() => playBonus?.(event))));
@@ -4135,7 +4136,7 @@ export async function mountRaidBattleEntry(view, board, {
   if (raidHud) mountRaidHud(battle, assets.hud.raid, raidHud, signal);
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted, matchPlay, readMatchReward, readRewardLevel,
-    loadCards, onBattleFinish, onBattleSound, returnToMap: returnFromBattle, initialStage, passiveArt,
+    loadCards, onBattleFinish, onBattleSound, returnToMap: returnFromBattle, initialStage, passiveArt, raidBoss: raidHud,
   });
 }
 

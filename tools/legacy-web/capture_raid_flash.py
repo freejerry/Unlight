@@ -24,11 +24,13 @@ def main():
     parser.add_argument("--server", type=Path, required=True, help="Isolated Ruby work dir containing app/server")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--roster", default="1")
+    parser.add_argument("--boss-buffs", default="", help="ID:VALUE:TURN,... statuses put on each granted boss")
     parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
     parser.add_argument("--hover", action="append", default=[], help="X,Y stage positions to hover after the scene opens")
     parser.add_argument("--frames", type=int, default=12)
     parser.add_argument("--after-frames", type=int, default=0, help="Frames saved after the clicks, for a boss duel")
     parser.add_argument("--after-interval", type=float, default=4, help="Seconds between those frames")
+    parser.add_argument("--after-hover", help="X,Y stage position hovered after those frames, then saved")
     parser.add_argument("--click", action="append", default=[], help="X,Y stage clicks after the scene opens")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
@@ -45,7 +47,7 @@ def main():
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
         if args.profounds:
-            print(capture_raid.grant_profounds(server, name, args.profounds.split(",")), flush=True)
+            print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs), flush=True)
         page.close()
         flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
         cf.at(flash, 632, 88)
@@ -77,6 +79,11 @@ def main():
             flash.wait_for_timeout(int(args.after_interval * 1000))
             flash.screenshot(path=str(args.out / f"after-{index:03d}.png"))
             print(round(time.monotonic(), 1), "after", index, flush=True)
+        if args.after_hover:
+            x, y = (int(value) for value in args.after_hover.split(","))
+            flash.mouse.move(cf.STAGE_X + x, cf.STAGE_Y + y)
+            flash.wait_for_timeout(1500)
+            flash.screenshot(path=str(args.out / f"after-hover-{x}-{y}.png"))
         browser.close()
 
 

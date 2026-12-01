@@ -3,6 +3,8 @@
 # Each Profound comes from Profound::get_new_profound_for_map, as the vortex-finding item makes it, and is taken with
 # Avatar#get_profound as its finder. With DATA_ID (0 keeps the drawn one) every row uses that ProfoundData and its
 # time limit instead. MAP:POS pins the drawn map region and cell of each row so two captures show the same layout.
+# RAID_BOSS_BUFFS=ID:VALUE:TURN,... puts those statuses on every new row's boss through Profound#set_boss_buff, as a
+# skill landing in an earlier duel leaves them (the limit is TURN minutes from now).
 $SERVER_NAME = 'source-raid-profound-fixture'
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
@@ -18,6 +20,8 @@ data_id = Integer(ARGV[4] || '0', 10)
 data = data_id.positive? ? ProfoundData[data_id] : nil
 abort 'Unknown ProfoundData' if data_id.positive? && !data
 places = (ARGV[5..] || []).join(',').split(',').map { |place| place.split(':').map { |value| Integer(value, 10) } }
+boss_buffs = ENV.fetch('RAID_BOSS_BUFFS', '').split(',').map { |buff| buff.split(':').map { |value| Integer(value, 10) } }
+abort 'RAID_BOSS_BUFFS takes ID:VALUE:TURN' unless boss_buffs.all? { |buff| buff.size == 3 }
 rows = []
 DB.transaction do
   count.times do |index|
@@ -32,6 +36,7 @@ DB.transaction do
       profound.map_id, profound.pos_idx = places[index]
       profound.save_changes
     end
+    boss_buffs.each { |id, value, turn| profound.set_boss_buff(id, value, turn) }
     inventory = avatar.get_profound(profound, true)
     abort "Original Profound grant failed: #{inventory.inspect}" unless inventory.instance_of?(ProfoundInventory)
     rows << { profound: profound.id, data: profound.data_id, hash: profound.profound_hash, map: profound.map_id,

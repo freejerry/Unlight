@@ -224,8 +224,10 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
       image.src = new URL(plate.file, art);
       place(image, plate.x, plate.y, plate.width, plate.height);
     }
-    const values = { name: definition?.name ?? '', hp: dead ? '' : hp ?? '?', level: definition?.level ?? '?',
-      attack: definition?.ap ?? '?', defense: definition?.dp ?? '?', maxHp: definition?.hp ?? '?' };
+    // CharaCardSelectTabImage: Const.DUEL_CC_VIEW_HP_MAX (100) and above read OVER_HP_STR ("@", the font's ∞) and "∞".
+    const overHp = value => Number.isInteger(value) && value >= 100;
+    const values = { name: definition?.name ?? '', hp: dead ? '' : overHp(hp) ? '@' : hp ?? '?', level: definition?.level ?? '?',
+      attack: definition?.ap ?? '?', defense: definition?.dp ?? '?', maxHp: overHp(definition?.hp) ? '∞' : definition?.hp ?? '?' };
     for (const [field, label] of labels) {
       const text = String(values[field]);
       if (label.textContent !== text) label.textContent = text;

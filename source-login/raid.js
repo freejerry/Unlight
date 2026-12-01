@@ -860,6 +860,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
 
   // RaidServer.scDetermineSession starts RaidCtrl.battle 1.1 s later; RaidView.loading then burns the scene away.
   const scoreListeners = new Set();
+  const limitListeners = new Set();
   async function openDuel(duel) {
     await new Promise(resolve => { window.setTimeout(resolve, 1100); });
     if (lifetime.aborted || !onRaidDuel) return;
@@ -873,6 +874,12 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
           subscribeScore(listener, scope) {
             scoreListeners.add(listener);
             scope.addEventListener('abort', () => scoreListeners.delete(listener), { once: true });
+          },
+          // sc_add_buff_limit can arrive before the duel's HUD exists; the HUD takes those first.
+          subscribeBuffLimit(listener, scope) {
+            for (const limit of duel.buffLimits) listener(limit);
+            limitListeners.add(listener);
+            scope.addEventListener('abort', () => limitListeners.delete(listener), { once: true });
           },
         },
         // RaidView.exitGame: the boss HP and the list are refreshed before the Raid scene shows again.
@@ -1029,8 +1036,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     raid = opened;
     await refreshProfounds();
     if (lifetime.aborted) return;
-    raid.subscribe(({ kind, profoundId, change, code, hash, duel, score }) => {
+    raid.subscribe(({ kind, profoundId, change, code, hash, duel, score, limit }) => {
       if (kind === 'duel-score') for (const listener of scoreListeners) listener(score);
+      else if (kind === 'duel-buff-limit') for (const listener of limitListeners) listener(limit);
       else if (kind === 'profound') void changeProfound(profoundId, change).catch(() => {});
       else if (kind === 'error') {
         showError(code);

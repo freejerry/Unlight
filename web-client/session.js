@@ -6981,6 +6981,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         duel.receipt = Object.freeze({ profoundId: duel.profoundId, turns: duel.turns, opening, play: duel.play,
           avatarBefore: Number.isInteger(level) && level > 0 && Number.isInteger(exp) && exp >= 0 ? Object.freeze({ level, exp }) : null,
           get score() { return duel.score; },
+          get buffLimits() { return duel.buffLimits.slice(); },
           get outcome() { return duel.outcome; },
           // RaidView.exitGame: the duel objects leave and the Raid scene comes back.
           close() {
@@ -7024,6 +7025,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           } else if (command === RAID_BUFF_LIMIT_REPLY) {
             const limit = Object.freeze({ buffId: reply.int(), value: reply.int(), turn: reply.int(), limitTime: reply.int() });
             reply.done();
+            entry.duel?.buffLimits.push(limit);
             if (entry.ready) publish({ kind: 'duel-buff-limit', limit });
           } else if (command === RAID_RAGE_REPLY) {
             const cards = reply.string(DUEL_MESSAGE_LIMIT, true);
