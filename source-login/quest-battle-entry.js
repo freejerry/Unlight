@@ -4,7 +4,7 @@ import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js
 import { createQuestBattleExchange } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
 import { createQuestBattleReserve } from './quest-battle-reserve.js';
-import { createQuestBattleBuffs } from './quest-battle-buff.js';
+import { createQuestBattleBuffs, createStagedEvents } from './quest-battle-buff.js';
 import { createQuestFeatPlayback } from './quest-battle-feat.js';
 import {
   animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, sweepQuestTableCards,
@@ -980,8 +980,10 @@ function playerCard(parent, entry, index, count) {
     // AudienceHand deals the host's cards face down.
     card.setAttribute('aria-label', entry.kind === 'event' ? '事件牌背面' : '行動牌背面');
     card.dataset.masked = 'true';
+    // ActionCardClip's own back at the host's card scale; the small back belongs to FoeHand.
     const back = document.createElement('canvas');
-    void renderActionCard(back, null, { back: true });
+    back.className = 'quest-battle-card-full-back';
+    void renderActionCard(back, null, { back: true, large: true });
     card.append(back);
   } else {
     const detail = document.createElement('span');
@@ -2179,7 +2181,12 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sid
   const reveal = async ([parent, cards, locked, cx, cy, foe]) => {
     const side = foe || openPlayer;
     const backs = foe ? Array.from(parent.children).filter(node => node.classList.contains('quest-battle-dealt-back'))
-      : side ? cards.map(() => { const back = document.createElement('canvas'); void renderActionCard(back, null, { back: true }); return back; })
+      : side ? cards.map(() => {
+        const back = document.createElement('canvas');
+        back.className = 'quest-battle-card-full-back';
+        void renderActionCard(back, null, { back: true, large: true });
+        return back;
+      })
         : [];
     parent.replaceChildren();
     parent.dataset.count = String(cards.length);
@@ -2243,19 +2250,21 @@ function bonusEntrance() {
   });
 }
 
-function createGameBonusPlayback(parent, meter, { firstAttack, feat, knockout, knockoutFrames, initial }, signal) {
+function createGameBonusPlayback(parent, meter, {
+  firstAttack, feat, featFrames, knockout, knockoutFrames, survivorFrames, initial,
+}, signal) {
   let count = initial;
-  const notices = new Map([
-    ['1:1', { artwork: firstAttack, id: 'quest-battle-initial-damage', label: '首次傷害獎勵' }],
-    ['4:1', { artwork: feat, id: 'quest-battle-feat-bonus', label: '技能獎勵' }],
-  ]);
-  for (const [value, artwork] of Object.entries(knockoutFrames ?? { 3: knockout })) {
-    notices.set(`2:${value}`, { artwork, id: 'quest-battle-knockout-bonus', label: '一擊擊倒獎勵' });
+  // DuelBonusMessImage: one clip per bonus type, with num_w stopped on the bonus value.
+  const notices = new Map([['1:1', { artwork: firstAttack, id: 'quest-battle-initial-damage', label: '首次傷害獎勵' }]]);
+  for (const [type, frames, id, label] of [
+    [2, knockoutFrames ?? { 3: knockout }, 'quest-battle-knockout-bonus', '一擊擊倒獎勵'],
+    [3, survivorFrames ?? {}, 'quest-battle-survivor-bonus', '生還獎勵'],
+    [4, featFrames ?? { 1: feat }, 'quest-battle-feat-bonus', '技能獎勵'],
+  ]) {
+    for (const [value, artwork] of Object.entries(frames)) notices.set(`${type}:${value}`, { artwork, id, label });
   }
   const images = new Map();
-  for (const notice of notices.values()) {
-    if (!notice.artwork) continue;
-    const { file, x, y, width, height } = notice.artwork;
+  const load = ({ file, x, y, width, height }) => {
     if (!images.has(file)) {
       const image = new Image(width, height);
       image.src = new URL(file, art);
@@ -2263,14 +2272,19 @@ function createGameBonusPlayback(parent, meter, { firstAttack, feat, knockout, k
       place(image, x, y, width, height);
       images.set(file, { image, ready: image.decode().then(() => true, () => false) });
     }
-    Object.assign(notice, images.get(file));
-  }
+    return images.get(file);
+  };
+  // The usual three are ready before their first use; the rarer values load when they are earned.
+  for (const key of ['1:1', '2:3', '4:1']) if (notices.get(key)?.artwork) load(notices.get(key).artwork);
 
   return async ({ type, value }) => {
-    if (![1, 2, 4].includes(type) || !Number.isSafeInteger(value) || value < 1 || signal.aborted) return;
-    const source = notices.get(`${type}:${type === 2 ? Math.min(value, 15) : value}`);
-    if (!reduced() && await source?.ready && !signal.aborted) {
-      const { image, artwork, id, label } = source;
+    // DuelBonusNum adds every bonus; DuelBonusMessImage only has clips for types 1 to 4.
+    if (!Number.isSafeInteger(value) || value < 1 || signal.aborted) return;
+    const source = notices.get(`${type}:${type === 1 ? value : Math.min(value, 15)}`);
+    const loaded = source?.artwork && !reduced() ? load(source.artwork) : null;
+    if (await loaded?.ready && !signal.aborted) {
+      const { artwork, id, label } = source;
+      const { image } = loaded;
       const notice = layer(parent, id, 0, id);
       place(notice, 10, 174, artwork.width, artwork.height);
       notice.setAttribute('role', 'img');
@@ -2407,10 +2421,9 @@ async function renderBattleHud(battle, sourceAvatar, {
     bonus.style.color = color;
     bonus.style.fontSize = `${fontSize}px`;
     bonus.style.letterSpacing = `${letterSpacing}px`;
-    if (matchPlay) {
-      bonus.style.zIndex = '1';
-      playBonus = createGameBonusPlayback(bonusLayer, bonus, hud.bonus, signal);
-    }
+    if (matchPlay) bonus.style.zIndex = '1';
+    // QuestView, GameView and the spectator's GameView all mount BonusMessScene.
+    playBonus = createGameBonusPlayback(bonusLayer ?? layer(battle, 'quest-battle-bonus-notice', 25), bonus, hud.bonus, signal);
   }
   const deck = mountDeckStock(battle, encounter.duel.deckSize, signal);
   let shownDeckReset;
@@ -2421,6 +2434,13 @@ async function renderBattleHud(battle, sourceAvatar, {
   let latest;
   const inspections = { player: new Map(), opponent: new Map() };
   const buffs = createQuestBattleBuffs(battle, { layer, place, signal });
+  // Duel bonuses play one after another, each where the view sequence had reached when it arrived.
+  let bonusTail = Promise.resolve();
+  const bonuses = createStagedEvents(event => (bonusTail = bonusTail.then(() => playBonus?.(event))));
+  const reachStage = (turn, stage) => {
+    buffs.reach(turn, stage);
+    bonuses.reach(turn, stage);
+  };
   function inspectRosterCard(side, parent, definition, id, damage, cardSignal, index = 0, elementId) {
     const slots = inspections[side];
     let view = slots.get(index);
@@ -2503,6 +2523,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const archivedCombat = [];
   let stopTimer;
   let drawn = false;
+  let joinDeal;
   let renderedState;
   let endCutIns;
   let moveCutInExit;
@@ -3086,7 +3107,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       controls.hidden = true;
       showTable('blank');
       battle.dataset.moveResult = 'settled';
-      buffs.reach(visibleTurn, 2);
+      reachStage(visibleTurn, 2);
       advance();
     }
   }
@@ -3137,7 +3158,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       let shownOpponent;
       combatView = active;
       const live = () => !signal.aborted && combatView === active && isCurrent();
-      buffs.reach(active.turn, 1 + 2 * active.index);
+      reachStage(active.turn, 1 + 2 * active.index);
       active.view = createQuestBattleExchange(battle, {
         signal, isCurrent, assets: hud.combat, status, hands, move, combatControls, showPhase, layer, sprite, place, animate, wait,
         // DuelTable brings the status tables on with each drop phase and off when the battle points are determined.
@@ -3146,11 +3167,14 @@ async function renderBattleHud(battle, sourceAvatar, {
           void buffs.setShown(state !== 'blank');
         },
         presentBuff: buffs.present,
+        presentBonus(sequence) {
+          bonuses.present(sequence);
+          return bonusTail;
+        },
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands),
         startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
-        playBonus,
         playHit: playQuestHitEffect, playHeal: playQuestHealEffect, getEffectSignal: standEffectScopes.get,
         playAttackPose: playQuestAttackPose, cardPlacement: move.cardPlacement,
         playTransform: event => presentTransform(event, active),
@@ -3158,7 +3182,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         onSettled() {
           if (combatView !== active) return;
           active.settled = true;
-          buffs.reach(active.turn, 2 + 2 * active.index);
+          reachStage(active.turn, 2 + 2 * active.index);
           advance();
         },
         updateHp,
@@ -3367,7 +3391,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     drawing = { turn: turnNumber, controller, signal: AbortSignal.any([signal, controller.signal]),
       nextStep: 0, pending: false, eventDrawn: false, badges: null, newOpponentCount: 0, metadata: new Map() };
     visibleTurn = turnNumber;
-    buffs.reach(turnNumber, 0);
+    reachStage(turnNumber, 0);
     for (const [key, exchange] of observedExchanges) if (exchange.turn < turnNumber) observedExchanges.delete(key);
     for (const priorTurn of observedMoves.keys()) if (priorTurn < turnNumber) observedMoves.delete(priorTurn);
     for (const priorTurn of observedMoveDistances.keys()) if (priorTurn < turnNumber) observedMoveDistances.delete(priorTurn);
@@ -3432,7 +3456,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         return;
       }
       drawn = true;
-      buffs.reach(current.turn, 1);
+      reachStage(current.turn, 1);
       syncExtraDealInput();
       move.attach(current.metadata);
       battle.dataset.drawState = 'settled';
@@ -3636,8 +3660,57 @@ async function renderBattleHud(battle, sourceAvatar, {
       archiveCombat();
       startDraw(latest.turn);
     }
-    // A spectator who joined during combat: the restated hand and counts show at once, as Flash deals them from
-    // SC15, and the rest of that turn is followed without its table.
+    // A spectator who joined in an attack or defence drop phase. Flash deals the restated refill under the draw
+    // band, moves the cards already dropped onto the table as their restated drops, and only then starts the phase.
+    const joined = audience && !combatView && !drawn && (joinDeal || latest.phase === 'moved')
+      ? Array.from(observedExchanges.values()).find(source => source.audienceJoin) : null;
+    if (joined) {
+      if (!joinDeal) {
+        drawing?.controller.abort();
+        drawing = undefined;
+        visibleTurn = joined.turn;
+        battle.dataset.turn = String(joined.turn);
+        turn.value = String(joined.turn);
+        turnArt?.remove();
+        turnArt = sprite(main, hud.turn?.[joined.turn]);
+        const state = joinDeal = { done: false };
+        battle.dataset.audienceJoin = 'dealing';
+        deck.startDeal();
+        showPhase('drw');
+        showTable('drw_act');
+        playQuestBattleEffect('phase', signal);
+        // The restated drops each took the first card of the hand, so they were dealt first.
+        const cards = [...joined.battleTable, ...(latest.hand ?? [])].map(({ id, up }) => ({ id, up }));
+        const step = { command: 44, cards, opponentDrawCount: latest.opponentHandCount ?? 0 };
+        void revealHandBatch(hands, step, signal, {
+          onDeal: deck.deal, covered, opponentCount: 0, newOpponentCount: step.opponentDrawCount,
+        }).then(metadata => {
+          if (signal.aborted || !isCurrent() || joinDeal !== state) return;
+          move.attach(metadata);
+          state.done = true;
+          advance();
+        }, () => {});
+        return;
+      }
+      if (!joinDeal.done) return;
+      joinDeal = undefined;
+      if (latest.deckReset && latest.deckReset.sequence !== shownDeckReset) {
+        shownDeckReset = latest.deckReset.sequence;
+        deck.reset(latest.deckReset.count);
+      }
+      drawn = true;
+      presentedMove = true;
+      paint('moved');
+      controls.hidden = true;
+      showTable('blank');
+      battle.dataset.moveResult = 'settled';
+      battle.dataset.audienceJoin = 'combat';
+      reachStage(joined.turn, 2);
+      updateCombat(joined);
+      return;
+    }
+    // A spectator who joined in any other phase after the movement: the restated hand and counts show at once, as
+    // Flash deals them from SC15, and the rest of that turn is followed without its table.
     if (latest.audienceHold && !visibleTurn) {
       if (Number.isInteger(latest.turn) && battle.dataset.turn !== String(latest.turn)) {
         battle.dataset.turn = String(latest.turn);
@@ -3660,7 +3733,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         battle.dataset.audienceHold = 'true';
         void buffs.setShown(true);
       }
-      buffs.reach(latest.turn ?? 0, 9);
+      reachStage(latest.turn ?? 0, 9);
       if (latest.deckReset && latest.deckReset.sequence !== shownDeckReset) {
         shownDeckReset = latest.deckReset.sequence;
         deck.reset(latest.deckReset.count);
@@ -3761,6 +3834,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     latest = withGameHitPoints(next);
     gameLog?.update(latest.messages);
     buffs.sync(latest.buffEvents);
+    bonuses.sync(latest.bonusEvents);
     syncDeckReset();
     syncRevealedOpponents(latest.roster?.opponent);
     connectMatchReward();

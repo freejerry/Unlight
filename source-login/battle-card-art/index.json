@@ -17184,7 +17184,7 @@
     "action-front.png": {
       "source": "data/image/game/acframe.swf",
       "sourceSha256": "180d95f8ef1455a59c284dbe4a125ab4c1a2ad9e1eeb4e65e0a863d979663bd9",
-      "sha256": "c2412cf73252cd1da6dd2435dec218cda352040ff78f6bf6e0e7596764fd5c4b",
+      "sha256": "c6d044e2bbedd9049ad3ee538d98a7f1778e2208ef47fd5fd49f4db3348a974b",
       "sourceFrame": 1
     },
     "action-back.png": {
@@ -17196,7 +17196,7 @@
     "action-back-large.png": {
       "source": "data/image/game/acframe.swf",
       "sourceSha256": "180d95f8ef1455a59c284dbe4a125ab4c1a2ad9e1eeb4e65e0a863d979663bd9",
-      "sha256": "c84e13c9a778b50cb8b8f832b9660e8ecace909412ea7cfe048362c4a22f3003",
+      "sha256": "963297c8fec16fb90493bab51a9a26cb08c7442ce3660523025a57bfb442e07d",
       "sourceFrame": 3
     },
     "action-back-locked.png": {
@@ -17208,7 +17208,7 @@
     "action-back-large-locked.png": {
       "source": "data/image/game/acframe.swf",
       "sourceSha256": "180d95f8ef1455a59c284dbe4a125ab4c1a2ad9e1eeb4e65e0a863d979663bd9",
-      "sha256": "d6eddd2a59ef5a82541ebcd1948e17a564064b6068bab241a44b8711d81be96e",
+      "sha256": "8b4fda9362e2425d101f5d1e16ee368148b5ef3f9e7c191e87ee26c9a9f91a82",
       "sourceFrame": 5
     },
     "value-1.png": {

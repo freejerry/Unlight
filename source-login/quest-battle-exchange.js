@@ -14,23 +14,25 @@ function append(parent, tag, id, className) {
 }
 
 function presentation(exchange, distance) {
-  const { phase, playerAttacks, attackCards, defenceCards, cards, defenceStartedAt, attackStartedAt } = exchange;
+  const { phase, playerAttacks, attackCards, defenceCards, cards, defenceStartedAt, attackStartedAt, phaseBanner } = exchange;
   const second = exchange.index === 2;
+  // In the turn a spectator joined, the core states the PhaseArea bar itself (it follows the restated initiative).
+  const banner = normal => phaseBanner ?? normal;
   if (playerAttacks === null) return null;
   if (cards || exchange.dice || exchange.duelFinish || ['complete', 'terminal', 'uncertain'].includes(phase)) return { role: 'result' };
   if (defenceCards) return null;
   if (phase === 'attack' || (phase === 'committing' && playerAttacks)) {
-    return { role: 'attack', banner: second ? 'def_b' : 'atk_a', table: distance === 1 ? 'atk' : distance === 4 ? 'atk_all' : 'atk_l',
+    return { role: 'attack', banner: banner(second ? 'def_b' : 'atk_a'), table: distance === 1 ? 'atk' : distance === 4 ? 'atk_all' : 'atk_l',
       timer: !attackCards, side: 'player' };
   }
   if (phase === 'defense' || (phase === 'committing' && !playerAttacks)) {
-    return { role: 'defense', banner: second ? 'atk_b' : 'def_a', table: 'def', timer: !defenceCards, side: 'player' };
+    return { role: 'defense', banner: banner(second ? 'atk_b' : 'def_a'), table: 'def', timer: !defenceCards, side: 'player' };
   }
   if (Number.isFinite(defenceStartedAt) && playerAttacks) {
-    return { role: 'waiting', table: 'wait_atk', timer: !defenceCards, side: 'opponent' };
+    return { role: 'waiting', ...(phaseBanner ? { banner: phaseBanner } : {}), table: 'wait_atk', timer: !defenceCards, side: 'opponent' };
   }
   if (Number.isFinite(attackStartedAt) && !playerAttacks) {
-    return { role: 'waiting', banner: second ? 'atk_b' : 'def_a', table: 'wait_def', timer: !attackCards, side: 'opponent' };
+    return { role: 'waiting', banner: banner(second ? 'atk_b' : 'def_a'), table: 'wait_def', timer: !attackCards, side: 'opponent' };
   }
   return null;
 }
@@ -38,7 +40,7 @@ function presentation(exchange, distance) {
 export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
-  playHit, playHeal, playBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
+  playHit, playHeal, presentBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
   presentBuff,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
@@ -59,7 +61,6 @@ export function createQuestBattleExchange(battle, {
   const phaseCloses = new Set();
   let tableCloseTask;
   let rolled = false;
-  const queuedBonuses = new Set();
   let lastFeatSequence = 0;
   let healthEventCount = 0;
   let earlyHp = [];
@@ -325,6 +326,8 @@ export function createQuestBattleExchange(battle, {
     const side = player ? 'player' : 'opponent';
     // A status change keeps its place in the source order of this exchange.
     if (kind === 'buff') return presentBuff?.(event.buffSequence);
+    // A duel bonus holds the queue while its notice plays, as BonusMessScene does in the view sequence.
+    if (kind === 'bonus') return presentBonus?.(event.bonusSequence);
     if (kind === 'transform-cinematic') return playTransformCinematic(event);
     await transformedActor;
     if (!live() || interrupted) return;
@@ -399,13 +402,6 @@ export function createQuestBattleExchange(battle, {
         });
       }
       earlyHp = [];
-    }
-    if (playBonus) {
-      for (const bonus of [exchange.bonus, exchange.knockoutBonus]) {
-        if (!bonus || queuedBonuses.has(bonus.type)) continue;
-        queuedBonuses.add(bonus.type);
-        steps.push({ order: bonus.presentationOrder, play: () => playBonus(bonus) });
-      }
     }
     // QuestView drains each source command's visual sequence before shifting the next command.
     const order = step => step.order ?? Number.MAX_SAFE_INTEGER;
@@ -507,7 +503,9 @@ export function createQuestBattleExchange(battle, {
       revealTask = revealTask.then(async () => {
         if (!live() || (revealOpponentCards && interrupted)) return;
         // SC80 precedes SC25. FeatScene joins the insertion, then the clip continues over the table sweep.
-        if (revealOpponentCards && exchange.featBonus) await playBonus?.(exchange.featBonus);
+        // A bonus that arrived before the reveal (the feat bonus precedes SC80) finishes its notice first.
+        const early = gameFeats.length ? exchange.healthEvents.filter(event => event.kind === 'bonus' && event.beforeReveal).at(-1) : null;
+        if (early) await presentBonus?.(early.bonusSequence);
         for (const feat of gameFeats) {
           if (!live() || interrupted) return;
           await playFeats(feat);

@@ -3023,6 +3023,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   const passiveBadges = { player: [], opponent: [] };
   // Status changes in arrival order. The scene replays them at the point its own presentation has reached.
   let buffEvents = Object.freeze([]);
+  let bonusEvents = Object.freeze([]);
   const weaponBonuses = {
     player: roster.player.cards.map(() => null),
     opponent: roster.opponent.cards.map(() => null),
@@ -3183,8 +3184,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     publishBattlePhase();
   }
 
+  // The exchange a spectator joined in is the turn's last unless another attack phase follows it.
+  const closesTurn = (current) => current.index === 2 || current.audienceJoin === true;
+
   function receiveReady(reply) {
-    if (phase === 'moved' && reply.command === QUEST_TURN_REPLY && exchange?.index === 2 && exchange.dice) {
+    if (phase === 'moved' && reply.command === QUEST_TURN_REPLY && exchange && closesTurn(exchange) && exchange.dice) {
       beginNextTurn();
     }
     if (phase === 'between-turns' && reply.command === QUEST_TURN_REPLY) phase = 'preparing';
@@ -3604,8 +3608,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
   }
 
-  function receiveCombatPoints(reply) {
-    // SC82 may precede a transfer ACK. Keep its points independently from the owned table.
+  function readCombatPoints(reply) {
     const player = reply.byte();
     if (player !== 0 && player !== 1) throw new SessionError('protocol');
     let activeCards = null;
@@ -3621,6 +3624,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (ids.length <= 32 && ids.every(validQuestCardId) && new Set(ids).size === ids.length
           && (ids.length === 32 || (mask >>> ids.length) === 0)) activeCards = { ids, mask };
     }
+    return { player, value, activeCards };
+  }
+
+  function receiveCombatPoints(reply) {
+    // SC82 may precede a transfer ACK. Keep its points independently from the owned table.
+    const { player, value, activeCards } = readCombatPoints(reply);
     if (exchange.dice) {
       // Ruby emits opponent then player SC82 immediately before the next SC51.
       if (!player) sceneCombat.nextAttackPoints = { opponent: value };
@@ -3753,9 +3762,23 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         exchange, opponentTableCount: null, opponentSelectedCount: null, attackStartedAt: null, defenceStartedAt: null,
         points: { player: openingPoints?.player?.value ?? null, opponent: openingPoints?.opponent ?? null },
         playerPointCards: openingPoints?.player?.activeCards ?? null, nextAttackPoints: null, boundary: null, submitted: false,
-        healthEvents: [],
+        healthEvents: [], phaseBanner: joinedPhase?.banner ?? null,
       };
     }
+  }
+
+  // PhaseArea in the turn a spectator joined. Its bar follows Duel#initi, which WatchServer restated with SC95, and
+  // not the order of the exchanges: battlePhaseUpdate for the host's own drop phases, toWaitingHandler for the foe's.
+  function moveJoinedPhase(defence, own) {
+    if (!joinedPhase) return;
+    const { initiative } = joinedPhase;
+    if (own) joinedPhase.banner = initiative ? (defence ? 'atk_b' : 'atk_a') : (defence ? 'def_a' : 'def_b');
+    else {
+      if (joinedPhase.waits === 0 && !initiative) joinedPhase.banner = 'def_a';
+      else if (joinedPhase.waits === 1 && initiative) joinedPhase.banner = 'atk_b';
+      joinedPhase.waits += 1;
+    }
+    if (sceneCombat?.exchange === exchange) sceneCombat.phaseBanner = joinedPhase.banner;
   }
 
   function openAttack(playerAttacks) {
@@ -3766,6 +3789,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       sceneCombat.attackStartedAt = performance.now();
       if (!playerAttacks) sceneCombat.opponentTableCount = 0;
     }
+    moveJoinedPhase(false, playerAttacks);
     waitForCombat(QUEST_ATTACK_PHASE_FINISH_REPLY, QUEST_COMBAT_WAIT + TIMEOUT);
   }
 
@@ -3815,6 +3839,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function beginNextTurn() {
     if (exchange.phase !== 'complete' && !finishCombat('complete', 'next-turn')) return;
+    joinedPhase = null;
     phase = 'between-turns';
     readyParts = {};
     readyStep = 0;
@@ -3939,6 +3964,22 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     buffEvents = Object.freeze([...buffEvents, Object.freeze({
       sequence, turn: joining ? 0 : turn ?? 0, stage, ...(combat ? { exchangeKey: `${exchange.turn}:${exchange.index}` } : {}),
       op, side, index: target, id, value, turns,
+    })]);
+  }
+
+  /** sc_duel_bonus_event: BonusMessScene queues the notice and the counter in the view sequence where it arrived. */
+  function recordBonus({ type, value }) {
+    if (bonusEvents.length >= 512) return;
+    const sequence = (bonusEvents.at(-1)?.sequence ?? 0) + 1;
+    const stage = buffStage();
+    const combat = phase === 'moved' && stage % 2 === 1 && sceneCombat?.exchange === exchange
+      && sceneCombat.healthEvents.length < 192;
+    if (combat) {
+      sceneCombat.healthEvents.push({ kind: 'bonus', player: true, value: 0, bonusSequence: sequence,
+        beforeReveal: !exchange.cards, presentationOrder: ++presentationOrder });
+    }
+    bonusEvents = Object.freeze([...bonusEvents, Object.freeze({
+      sequence, turn: turn ?? 0, stage, ...(combat ? { exchangeKey: `${exchange.turn}:${exchange.index}` } : {}), type, value,
     })]);
   }
 
@@ -4240,6 +4281,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   // deck, distance, the turn, then the current phase handler again. A spectator joining in the movement phase deals
   // that hand as the turn's draw. In any other phase it keeps the counts and joins at the next movement phase.
   let audienceJoin = null;
+  let joinedPhase = null;
+  let watchInitiative = false;
   const AUDIENCE_JOIN_REPLIES = new Set([...QUEST_TURN_REPLIES, QUEST_DIRECTION_REPLY, QUEST_MOVE_CARD_ADD_REPLY,
     QUEST_MOVE_CARD_REMOVE_REPLY, QUEST_MOVE_PHASE_FINISH_REPLY, QUEST_MOVE_RESULT_REPLY, QUEST_BATTLE_CARD_ADD_REPLY,
     QUEST_BATTLE_CARD_REMOVE_REPLY, ...QUEST_COMBAT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_DECK_INIT_REPLY,
@@ -4251,7 +4294,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (!audienceJoin) {
       // Only a replay of a recorded duel opens with the restated refill; a watch from the start opens with SC14.
       if (ready !== null || turn !== null || reply.command !== QUEST_ACTION_REFILL_REPLY) return false;
-      audienceJoin = { state: 'collecting', turn: null, playerTable: [], opponentTable: 0 };
+      audienceJoin = { state: 'collecting', turn: null, playerTable: [], opponentTable: 0, points: [] };
     }
     const join = audienceJoin;
     const command = reply.command;
@@ -4282,6 +4325,16 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     if (command === QUEST_MOVE_PHASE_START_REPLY && join.turn !== null) {
       startAudienceMove(reply);
+      return true;
+    }
+    // A restated drop phase states both sides' battle points first, the foe's then the host's.
+    if (join.state === 'phase' && command === QUEST_POINT_UPDATE_REPLY && join.points.length < 2) {
+      join.points.push(readCombatPoints(reply));
+      return true;
+    }
+    if (join.state === 'phase' && onStateChange
+        && (command === QUEST_ATTACK_PHASE_START_REPLY || command === QUEST_DEFENCE_PHASE_START_REPLY)) {
+      startAudienceCombat(reply);
       return true;
     }
     // Any other restated phase: Flash already holds the dealt hand, so the spectator sees it at once and the rest
@@ -4334,6 +4387,43 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       return true;
     }
     return true;
+  }
+
+  // A spectator joining while a side drops battle cards. WatchRealDuel restated the hands, each card already on the
+  // table and the drop phase itself, and Flash plays those handlers as it would live: the exchange opens in that
+  // phase with the restated tables. Whether it is the turn's first or second exchange is not restated.
+  function startAudienceCombat(reply) {
+    const join = audienceJoin;
+    audienceJoin = null;
+    hand ??= [];
+    turn = join.turn;
+    phase = 'moved';
+    joinedPhase = { initiative: watchInitiative, waits: 0, banner: 'drw' };
+    openExchange(1);
+    exchange.audienceJoin = true;
+    let foeDropping;
+    if (reply.command === QUEST_ATTACK_PHASE_START_REPLY) {
+      const playerAttacks = readQuestAttackPhaseReply(reply);
+      openAttack(playerAttacks);
+      foeDropping = !playerAttacks;
+    } else {
+      const playerDefends = readQuestDefencePhaseReply(reply);
+      confirmActiveCharacters();
+      exchange.playerAttacks = !playerDefends;
+      exchange.phase = playerDefends ? 'defense' : 'resolving';
+      sceneCombat.defenceStartedAt = performance.now();
+      moveJoinedPhase(true, playerDefends);
+      waitForCombat(QUEST_DEFENCE_PHASE_FINISH_REPLY, QUEST_COMBAT_WAIT + TIMEOUT);
+      // The attacker's cards stay on the table through the defence phase.
+      foeDropping = true;
+      if (playerDefends) sceneCombat.opponentSelectedCount = join.opponentTable;
+    }
+    exchange.battleTable.push(...join.playerTable);
+    sceneCombat.opponentTableCount = foeDropping ? join.opponentTable : null;
+    for (const { player, value, activeCards } of join.points) {
+      sceneCombat.points[player ? 'player' : 'opponent'] = value;
+      if (player) sceneCombat.playerPointCards = activeCards;
+    }
   }
 
   // The spectator's first movement phase: the hand held so far arrives as this turn's draw, then the restated drops.
@@ -4400,7 +4490,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         deckReset = Object.freeze({ count: readWatchDeckReset(reply), sequence: ++spectatorSequence });
         break;
       case WATCH_INITIATIVE_DISTANCE_REPLY:
-        startDistance = readWatchInitiative(reply).distance;
+        ({ initiative: watchInitiative, distance: startDistance } = readWatchInitiative(reply));
         break;
       default:
         return;
@@ -4621,7 +4711,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
     if (reply.command === QUEST_TURN_FINISH_REPLY) {
       readQuestCombatBoundaryReply(reply);
-      if (exchange.index === 2 && exchange.dice) beginNextTurn();
+      if (closesTurn(exchange) && exchange.dice) beginNextTurn();
       else uncertain();
       return;
     }
@@ -4671,6 +4761,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           sceneCombat.defenceStartedAt = performance.now();
           if (!playerDefends) sceneCombat.opponentTableCount = 0;
         }
+        moveJoinedPhase(true, playerDefends);
         waitForCombat(QUEST_DEFENCE_PHASE_FINISH_REPLY, QUEST_COMBAT_WAIT + TIMEOUT);
         break;
       }
@@ -4748,6 +4839,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     if (reply.command === QUEST_DUEL_BONUS_REPLY) {
       if (phase === 'settling') stageMoveFeatBonus(reply);
+      // The counter is presentation data: an unreadable bonus cannot change the duel state.
+      try {
+        recordBonus(readQuestDuelBonusReply(reply));
+      } catch { return; }
+      publishBattlePhase(true);
       return;
     }
     if (QUEST_BUFF_REPLIES.includes(reply.command)) {
@@ -4980,7 +5076,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (exchange && reply.command === QUEST_DIRECTION_REPLY) {
         const { player, direction: reset } = readQuestDirectionReply(reply);
-        if (phase === 'moved' && exchange.index === 2 && exchange.dice && player && reset === DIRECTION_PENDING) {
+        if (phase === 'moved' && closesTurn(exchange) && exchange.dice && player && reset === DIRECTION_PENDING) {
           beginNextTurn();
         }
         return;
@@ -5240,6 +5336,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return Object.freeze({
       key: `${current.turn}:${current.index}`, turn: current.turn, index: current.index,
       phase: current.phase, playerAttacks: current.playerAttacks,
+      ...(current.audienceJoin ? { audienceJoin: true } : {}), ...(sceneCombat.phaseBanner ? { phaseBanner: sceneCombat.phaseBanner } : {}),
       battleTable: freezeHand(current.battleTable), opponentTableCount: current.phase === 'uncertain' ? null : opponentTableCount,
       attackStartedAt, defenceStartedAt, durationMs: QUEST_COMBAT_WAIT, boundary, submitted,
       points: Object.freeze({ ...points }), activePlayerCardIds,
@@ -5306,6 +5403,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         roster: Object.freeze({ player: freezeSide(roster.player), opponent: freezeSide(roster.opponent) }),
         passiveBadges: freezePassiveBadges(),
         buffEvents,
+        bonusEvents,
         weaponBonuses: Object.freeze({
           player: Object.freeze(weaponBonuses.player.slice()), opponent: Object.freeze(weaponBonuses.opponent.slice()),
         }),

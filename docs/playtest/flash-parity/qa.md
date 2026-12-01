@@ -741,9 +741,11 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 ### 重跑觀戰
 
-`node --test tools/legacy-web/check_watch_duel.mjs` 以三份原版 WatchServer 封包重播觀戰核心：從頭觀看的 1vs1 整場到第 8 回合結算、第 3 回合中途加入的整場，以及打滿 18 回合後才收到 `SC92` 的整場。另驗房主手牌依位置出入桌面、`ERROR 4` 中止與 `SC96` 離房，以及攻防中加入時立即持有重送的手牌、下一回合照常補牌。
+`node --test tools/legacy-web/check_watch_duel.mjs` 以三份原版 WatchServer 封包重播觀戰核心：從頭觀看的 1vs1 整場到第 8 回合結算、第 3 回合中途加入的整場，以及打滿 18 回合後才收到 `SC92` 的整場。另驗房主手牌依位置出入桌面、`ERROR 4` 中止與 `SC96` 離房。`fixtures/watch-combat-join.json` 收錄兩份攻防出牌階段進場的原版封包：對手攻擊階段進場（重送的點數、`def_a` 階段列）與房主攻擊階段進場（桌面已有兩張牌、`def_b` 階段列、技能獎勵與初擊獎勵排進該組攻防的演出佇列），兩份都重播到下一回合。出牌階段以外的時點進場則驗立即持有重送的手牌、下一回合照常補牌。
 
-`python3 -B tools/legacy-web/capture_match_watch.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --enable-watch` 需以 `--match-channel` 啟動 Ruby 與閘道。`--enable-watch` 只改隔離資料庫的頻道 `watch_mode`。腳本讓兩個新版帳號開 1vs1 並全力出牌，第三個帳號選滿房、按觀戰並確認，每次畫面狀態改變就截圖，最後存下 Watch 連線的封包 `watch-trace.json`。加 `--join-turn 3` 改在第 3 回合才進場，再加 `--join-phase moved` 會等到該回合的攻防才進場；`--rule 1` 改為 3vs3。腳本進場後會送一行觀眾聊天，確認觀眾收到而兩位對戰者收不到。新增素材後須重啟閘道，靜態路由在啟動時建立。
+`python3 -B tools/legacy-web/capture_match_watch.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --enable-watch` 需以 `--match-channel` 啟動 Ruby 與閘道。`--enable-watch` 只改隔離資料庫的頻道 `watch_mode`。腳本讓兩個新版帳號開 1vs1 並全力出牌，第三個帳號選滿房、按觀戰並確認，每次畫面狀態改變就截圖，最後存下 Watch 連線的封包 `watch-trace.json`。加 `--join-turn 3` 改在第 3 回合才進場，再加 `--join-phase moved` 會等到該回合的攻防才進場；`--rule 1` 改為 3vs3。腳本進場後會送一行觀眾聊天，確認觀眾收到而兩位對戰者收不到。要在出牌階段中進場，加 `--idle guest`（該玩家完全不操作，每個階段等約 60 秒逾時）或 `--hold host`（房主出兩張牌但不按 OK，等到房主的牌已在桌面才進場；再加 `--join-role defense` 改等房主的防禦階段）。加 `--flash-port <Flash 閘道>` 會多開一個 Ruffle 中的原版 Flash 觀眾在同一時點進場，舞台畫面存成 `flash-NNN.png`，可與新版觀眾的 `watch-NNN.png` 並排。Flash 觀眾登入約需 100 秒，所以在開戰前就先進到房間列表。新增素材後須重啟閘道，靜態路由在啟動時建立。
+
+素材重匯：`python3 -B tools/legacy-web/extract_quest_detail_art.py <素材根目錄> source-login/quest-art --swfdump <swfdump> --battle-bonus` 只重匯 Bonus 提示（初擊、技能、一擊擊倒、生還各數值）；`python3 -B tools/legacy-web/extract_battle_card_art.py <素材根目錄> source-login/battle-card-art --swfdump <swfdump> --action-frames` 只重匯行動牌的正面與四種牌背。新增圖檔後須重啟閘道。
 
 ### 重跑狀態效果圖示
 

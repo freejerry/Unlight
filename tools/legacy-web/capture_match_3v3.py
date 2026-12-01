@@ -225,7 +225,8 @@ def face_up(page, kind):
                            arg=[target, before], timeout=TIMEOUT)
 
 
-def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None, attack_face=None):
+def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None, attack_face=None,
+                   hold=None):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
@@ -286,23 +287,29 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
             key = (turn, battle.get_attribute("data-exchange-index"), combat_role)
             if combat_role in ("attack", "defense") and fight.is_visible() and fight.is_enabled() and handled.get(role) != key:
                 handled[role] = key
+                if hold is not None and hold.get(role) == key:
+                    continue
                 # A passive guest commits empty defenses so the host can wipe out its whole party.
                 if not (passive_guest and role == "guest" and combat_role == "defense"):
                     try:
                         if combat_role == "attack" and attack_face and attack_face.get(role):
                             face_up(page, attack_face[role])
-                        drop_all(page)
+                        drop_all(page, limit=2 if hold is not None and role in hold else 8)
                     except Exception as error:
                         print(round(time.monotonic(), 1), role, "drop failed", str(error).splitlines()[0][:160], flush=True)
                 if (role, turn) not in shots:
                     shots.add((role, turn))
                     page.screenshot(path=str(out / f"{role}-turn{turn}-{combat_role}.png"))
+                if hold is not None and role in hold:
+                    # The cards stay on the table until the phase timeout confirms them.
+                    hold[role] = key
+                    continue
                 fight.click()
         if on_tick:
             on_tick()
         if finished == len(pages):
             return claim_rewards(pages, out)
-        pages["host"].wait_for_timeout(500)
+        next(iter(pages.values())).wait_for_timeout(500)
     return False
 
 

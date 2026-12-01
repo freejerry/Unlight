@@ -106,7 +106,7 @@ const build = Function(`{ battle, events, startShift, placement, signal }`, `
     moveStands = (_standees, distance) => startShift(distance),
     revealMoveCards = () => events.push('reveal'), showMoveArrows = () => events.push('arrows'),
     sweepQuestTableCards = () => events.push('sweep'), animate = () => {}, wait = () => {},
-    closeMoveCutIns = () => {}, showTable = () => {}, advance = () => {}, audience = false, buffs = {reach() {}};
+    closeMoveCutIns = () => {}, showTable = () => {}, advance = () => {}, audience = false, reachStage = () => {};
   let presentedMove = false, range, queuedMoveDistance, moveDistanceStart = Promise.resolve(), moveDistanceAnimation;
   ${presentation}
   return {queueMoveDistance, presentMove};`);

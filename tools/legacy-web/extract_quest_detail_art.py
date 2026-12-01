@@ -1128,25 +1128,32 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             motif = source.instance(name)
             mark = white_marks | {"spriteFrame": count}
             parts = [
-                {"instance": name, "spriteId": source.original_id(motif), "frame": 1, "box": box},
+                {"instance": name, "spriteId": source.original_id(motif), "frame": 1, **({"box": box} if box else {})},
                 {"instance": "num_w", "spriteId": source.original_id(mark), "frame": count,
                  "box": [24, 17, 15 + 16 * (count - 1), 14]},
             ]
             return battle_art(source, filename, [motif, mark], sourceDepths=[int(motif["depth"]), 20],
                               sourceParts=parts)
 
-        knockout_frames = {}
-        for count in range(1, 11):
-            filename = "bonus-knockout" if count == 3 else f"bonus-knockout-{count}"
-            knockout_frames[str(count)] = bonus_with_marks("bonus_cri", filename, [-1, 0, 114, 32], count)
-        # The final five source frames retain all ten visible marks.
-        for count in range(11, 16):
-            knockout_frames[str(count)] = knockout_frames["10"]
+        def mark_frames(name, stem, box, plain):
+            # DuelBonusMessImage stops num_w on the bonus value for every type.
+            frames = {}
+            for count in range(1, 11):
+                frames[str(count)] = bonus_with_marks(name, stem if count == plain else f"{stem}-{count}", box, count)
+            # The final five source frames retain all ten visible marks.
+            for count in range(11, 16):
+                frames[str(count)] = frames["10"]
+            return frames
+
+        knockout_frames = mark_frames("bonus_cri", "bonus-knockout", [-1, 0, 114, 32], 3)
+        feat_frames = mark_frames("bonus_fea", "bonus-feat", [-1, 0, 56, 31], 1)
         return {
             "firstAttack": bonus_with_marks("bonus_ini", "bonus-initial-damage", [7, -1, 134, 32], 1),
-            "feat": bonus_with_marks("bonus_fea", "bonus-feat", [-1, 0, 56, 31], 1),
+            "feat": feat_frames["1"],
+            "featFrames": feat_frames,
             "knockout": knockout_frames["3"],
             "knockoutFrames": knockout_frames,
+            "survivorFrames": mark_frames("bonus_sur", "bonus-survivor", None, 0),
         }
 
     def chat_art():

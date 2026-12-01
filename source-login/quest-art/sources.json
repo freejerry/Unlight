@@ -14811,6 +14811,1019 @@
       "width": 128,
       "height": 32,
       "sha256": "5195b1c91778f2fa49cc7bb555aa0a0b6b670079ca8eff7636968236bdd013f7"
+    },
+    "quest-battle-bonus-feat-2.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 2,
+          "box": [
+            24,
+            17,
+            31,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 56,
+      "height": 31,
+      "sha256": "c46166c7b321fcce7f6d38d319ba925028e930335b987375d3b3fd967b6bed60"
+    },
+    "quest-battle-bonus-feat-3.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 3,
+          "box": [
+            24,
+            17,
+            47,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 72,
+      "height": 31,
+      "sha256": "6b65f4f6968871ec56b9732c5b3bacc592349b9098583e13970593b070b3ac33"
+    },
+    "quest-battle-bonus-feat-4.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 4,
+          "box": [
+            24,
+            17,
+            63,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 88,
+      "height": 31,
+      "sha256": "a3d5125ac677a08746547a38999331588abdf4206b539e4427cd82efdc389960"
+    },
+    "quest-battle-bonus-feat-5.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 5,
+          "box": [
+            24,
+            17,
+            79,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 104,
+      "height": 31,
+      "sha256": "085c5aa44f971481b5e49fe61fa7dfd44fa0bc94da51cb6aeebef7029c6e3d59"
+    },
+    "quest-battle-bonus-feat-6.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 6,
+          "box": [
+            24,
+            17,
+            95,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 120,
+      "height": 31,
+      "sha256": "e749bef4d53582765bb521ea4b6b5f090cfdf8636686841de3948594cc66028c"
+    },
+    "quest-battle-bonus-feat-7.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 7,
+          "box": [
+            24,
+            17,
+            111,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 136,
+      "height": 31,
+      "sha256": "a0d20b2075d29cbd223127ecfcee875114938195520d1e63debb9bf299fc25a3"
+    },
+    "quest-battle-bonus-feat-8.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 8,
+          "box": [
+            24,
+            17,
+            127,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 152,
+      "height": 31,
+      "sha256": "dea686813e6830d499bd8e366606259ff92969ecefba39af143ca9309da0ec99"
+    },
+    "quest-battle-bonus-feat-9.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 9,
+          "box": [
+            24,
+            17,
+            143,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 168,
+      "height": 31,
+      "sha256": "7f7246bf9bc66f08a330e34640017a0c3c5223c30f66aff6ddedde8c3a7eb444"
+    },
+    "quest-battle-bonus-feat-10.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        5,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        4,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        3,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_fea",
+          "spriteId": 6,
+          "frame": 1,
+          "box": [
+            -1,
+            0,
+            56,
+            31
+          ]
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 10,
+          "box": [
+            24,
+            17,
+            159,
+            14
+          ]
+        }
+      ],
+      "x": -1.0,
+      "y": 0.0,
+      "width": 184,
+      "height": 31,
+      "sha256": "702ce125d6952240854486f73e38381209e63e4bedb53f9341698796346fdeee"
+    },
+    "quest-battle-bonus-survivor-1.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 1,
+          "box": [
+            24,
+            17,
+            15,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 89,
+      "height": 32,
+      "sha256": "6efd1d4a0f510c13b0e918873c39dc4da2cd28fe8f0896c1643f81ae3c195b21"
+    },
+    "quest-battle-bonus-survivor-2.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 2,
+          "box": [
+            24,
+            17,
+            31,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 89,
+      "height": 32,
+      "sha256": "5c38528ee075135c1c4e3b9f2eaf66eae6538c20297a74589e280e5ea52c1c1f"
+    },
+    "quest-battle-bonus-survivor-3.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 3,
+          "box": [
+            24,
+            17,
+            47,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 89,
+      "height": 32,
+      "sha256": "cd254b91fef0f3404337598a0a1e08b3e135de1c3c4db303485bbfa792d70994"
+    },
+    "quest-battle-bonus-survivor-4.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 4,
+          "box": [
+            24,
+            17,
+            63,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 89,
+      "height": 32,
+      "sha256": "b0d85cabc73cc985aae2f1ee168787b3e8d50613922667c2b669224b40c32ccf"
+    },
+    "quest-battle-bonus-survivor-5.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 5,
+          "box": [
+            24,
+            17,
+            79,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 102,
+      "height": 32,
+      "sha256": "7162f8b7f10c8e9f04198d673dc2f7f6acb42a86632dcb758476cd890cd0f694"
+    },
+    "quest-battle-bonus-survivor-6.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 6,
+          "box": [
+            24,
+            17,
+            95,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 118,
+      "height": 32,
+      "sha256": "9e028cc3c65cd2a3a9811098eed22cedc7b3624729132632f4eee7d0ef9d3c99"
+    },
+    "quest-battle-bonus-survivor-7.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 7,
+          "box": [
+            24,
+            17,
+            111,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 134,
+      "height": 32,
+      "sha256": "844eccc41eff2421f19c518674535cec350b4e229971b7279ef4080e6bc784c1"
+    },
+    "quest-battle-bonus-survivor-8.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 8,
+          "box": [
+            24,
+            17,
+            127,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 150,
+      "height": 32,
+      "sha256": "ed6f8a34f4a189ca98e992ef33bc6645347d8d3959312a387c3af9a9584d8675"
+    },
+    "quest-battle-bonus-survivor-9.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 9,
+          "box": [
+            24,
+            17,
+            143,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 166,
+      "height": 32,
+      "sha256": "2ae4aaf51abcf4a25f7fcdf0823c3ba53bdecfb93e31915de2292a6e00a2d4ae"
+    },
+    "quest-battle-bonus-survivor-10.png": {
+      "source": "data/image/game/message_bonus.swf",
+      "sourceSha256": "1cccb2750d9a34db3b2c8eb4b0003cb6bc51bb7665b230ca975ea0f5a92134c7",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "bitmapIds": [
+        10,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "sourceDepths": [
+        7,
+        20
+      ],
+      "sourceParts": [
+        {
+          "instance": "bonus_sur",
+          "spriteId": 12,
+          "frame": 1
+        },
+        {
+          "instance": "num_w",
+          "spriteId": 18,
+          "frame": 10,
+          "box": [
+            24,
+            17,
+            159,
+            14
+          ]
+        }
+      ],
+      "x": 1.0,
+      "y": 0.0,
+      "width": 182,
+      "height": 32,
+      "sha256": "47bda7b7618ecc89458162ae165020552a1b4f8ac604355c62f5657fa4e60b4b"
     }
   },
   "searchThumbnails": {
@@ -23119,6 +24132,220 @@
             "x": -1.0,
             "y": 0.0,
             "width": 184,
+            "height": 32
+          }
+        },
+        "featFrames": {
+          "1": {
+            "file": "quest-battle-bonus-feat.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 56,
+            "height": 31
+          },
+          "2": {
+            "file": "quest-battle-bonus-feat-2.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 56,
+            "height": 31
+          },
+          "3": {
+            "file": "quest-battle-bonus-feat-3.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 72,
+            "height": 31
+          },
+          "4": {
+            "file": "quest-battle-bonus-feat-4.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 88,
+            "height": 31
+          },
+          "5": {
+            "file": "quest-battle-bonus-feat-5.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 104,
+            "height": 31
+          },
+          "6": {
+            "file": "quest-battle-bonus-feat-6.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 120,
+            "height": 31
+          },
+          "7": {
+            "file": "quest-battle-bonus-feat-7.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 136,
+            "height": 31
+          },
+          "8": {
+            "file": "quest-battle-bonus-feat-8.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 152,
+            "height": 31
+          },
+          "9": {
+            "file": "quest-battle-bonus-feat-9.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 168,
+            "height": 31
+          },
+          "10": {
+            "file": "quest-battle-bonus-feat-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 31
+          },
+          "11": {
+            "file": "quest-battle-bonus-feat-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 31
+          },
+          "12": {
+            "file": "quest-battle-bonus-feat-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 31
+          },
+          "13": {
+            "file": "quest-battle-bonus-feat-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 31
+          },
+          "14": {
+            "file": "quest-battle-bonus-feat-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 31
+          },
+          "15": {
+            "file": "quest-battle-bonus-feat-10.png",
+            "x": -1.0,
+            "y": 0.0,
+            "width": 184,
+            "height": 31
+          }
+        },
+        "survivorFrames": {
+          "1": {
+            "file": "quest-battle-bonus-survivor-1.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 89,
+            "height": 32
+          },
+          "2": {
+            "file": "quest-battle-bonus-survivor-2.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 89,
+            "height": 32
+          },
+          "3": {
+            "file": "quest-battle-bonus-survivor-3.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 89,
+            "height": 32
+          },
+          "4": {
+            "file": "quest-battle-bonus-survivor-4.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 89,
+            "height": 32
+          },
+          "5": {
+            "file": "quest-battle-bonus-survivor-5.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 102,
+            "height": 32
+          },
+          "6": {
+            "file": "quest-battle-bonus-survivor-6.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 118,
+            "height": 32
+          },
+          "7": {
+            "file": "quest-battle-bonus-survivor-7.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 134,
+            "height": 32
+          },
+          "8": {
+            "file": "quest-battle-bonus-survivor-8.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 150,
+            "height": 32
+          },
+          "9": {
+            "file": "quest-battle-bonus-survivor-9.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 166,
+            "height": 32
+          },
+          "10": {
+            "file": "quest-battle-bonus-survivor-10.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 182,
+            "height": 32
+          },
+          "11": {
+            "file": "quest-battle-bonus-survivor-10.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 182,
+            "height": 32
+          },
+          "12": {
+            "file": "quest-battle-bonus-survivor-10.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 182,
+            "height": 32
+          },
+          "13": {
+            "file": "quest-battle-bonus-survivor-10.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 182,
+            "height": 32
+          },
+          "14": {
+            "file": "quest-battle-bonus-survivor-10.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 182,
+            "height": 32
+          },
+          "15": {
+            "file": "quest-battle-bonus-survivor-10.png",
+            "x": 1.0,
+            "y": 0.0,
+            "width": 182,
             "height": 32
           }
         }

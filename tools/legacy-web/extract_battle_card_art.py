@@ -597,7 +597,8 @@ def dice_hit(args, movie, sprite, normal, save):
 def generate(args):
     args.output.mkdir(parents=True, exist_ok=True)
     index_path = args.output / "index.json"
-    partial = args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar or args.action_bow_mark
+    partial = (args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar
+               or args.action_bow_mark or args.action_frames)
     if args.action_bow_mark or not partial:
         if sha256(args.ffdec.read_bytes()).hexdigest() != FFDEC_SHA256:
             raise ValueError("Expected ffdec.jar from the JPEXS 26.6.0 ZIP release")
@@ -715,6 +716,22 @@ def generate(args):
             variants[key].update(source=source, sourceSha256=digest)
         return variants
 
+    def action_frame_art():
+        frames = open_movie(FRAME)
+        action_frames = {}
+        # ActionCardClip's visible-value state calls onReverse (frame 1).
+        for frame_no, name in enumerate(("front", "back", "back-large", "back-locked", "back-large-locked"), 1):
+            view = LARGE_CARD_VIEW if name in ("back-large", "back-large-locked") else CARD_VIEW
+            picture = positive(render(frames, frames.frame(frames.movie, frame_no), view))
+            action_frames[name] = {"file": save(f"action-{name}.png", picture, FRAME, sourceFrame=frame_no),
+                                   "width": view[2], "height": view[3]}
+        return action_frames
+
+    if args.action_frames:
+        index["actionFrames"] = action_frame_art()
+        index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+        return
+
     if args.result_stands:
         index["resultStands"] = result_stands(index["stands"])
         index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
@@ -728,14 +745,7 @@ def generate(args):
         return
     stands.update({alias: stands[original] for alias, original in STAND_ALIASES.items()})
 
-    frames = open_movie(FRAME)
-    action_frames = {}
-    # ActionCardClip's visible-value state calls onReverse (frame 1).
-    for frame_no, name in enumerate(("front", "back", "back-large", "back-locked", "back-large-locked"), 1):
-        view = LARGE_CARD_VIEW if name in ("back-large", "back-large-locked") else CARD_VIEW
-        picture = positive(render(frames, frames.frame(frames.movie, frame_no), view))
-        action_frames[name] = {"file": save(f"action-{name}.png", picture, FRAME, sourceFrame=frame_no),
-                               "width": view[2], "height": view[3]}
+    action_frames = action_frame_art()
     values = {}
     for type_id, pin in VALUES.items():
         movie = open_movie(pin)
@@ -793,10 +803,13 @@ if __name__ == "__main__":
                          help="refresh the authored battlefield passive bar in an existing output")
     partial.add_argument("--action-bow-mark", action="store_true",
                          help="refresh the authored active gun mark in an existing output")
+    partial.add_argument("--action-frames", action="store_true",
+                         help="refresh only the action card front and back frames")
     partial.add_argument("--event", action="append", choices=EVENTS,
                          help="refresh only this event card face in an existing output (repeatable)")
     args = parser.parse_args()
     if args.ffdec is None and (args.action_bow_mark or not (
-            args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar)):
+            args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar
+            or args.action_frames)):
         parser.error("--ffdec is required for a full export or active gun mark")
     generate(args)

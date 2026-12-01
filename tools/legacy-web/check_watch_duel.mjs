@@ -172,33 +172,89 @@ test('a spectator joining in turn 3 deals the restated hands and follows the res
   assert.equal(play.snapshot.outcome.state, 'watch-finished');
 });
 
-test('a spectator joining during combat holds the restated hand and continues with an ordinary next turn', async t => {
+const combatJoin = JSON.parse(readFileSync(new URL('./fixtures/watch-combat-join.json', import.meta.url), 'utf8'));
+
+/** Replays a genuine mid-combat join: `stop` frames first, then the rest, never reaching the uncertain state. */
+async function joinCombat(t, { hostName, trace }, stop) {
+  installCatalog(t);
+  hostNames.set(trace, hostName);
+  const { play, receive } = watchPeer(t, watchOpening(trace), { onStateChange() {} });
+  const lines = trace.slice(trace.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '));
+  const queues = new Map();
+  const feed = async part => {
+    for (const line of part) {
+      receive(line);
+      await settle();
+      assert.notEqual(play.snapshot.phase, 'uncertain', `uncertain after ${line}`);
+      const { exchange } = play.snapshot;
+      if (exchange) queues.set(exchange.key, exchange.healthEvents);
+    }
+  };
+  await feed(lines.slice(0, stop));
+  return { play, queues, rest: () => feed(lines.slice(stop)) };
+}
+
+test('a spectator joining in the foe attack phase enters the exchange with the restated points', async t => {
+  // make_init_commands for :duel_attack_card_phase_start: masked hand, deck, SC95, turn, both points, then SC22.
+  const { play, rest } = await joinCombat(t, combatJoin.foeAttack, 7);
+  const joined = play.snapshot;
+  assert.deepEqual([joined.turn, joined.phase, joined.audienceHold, joined.hand.length, joined.opponentHandCount],
+    [1, 'moved', false, 3, 6]);
+  assert.deepEqual([joined.exchange.audienceJoin, joined.exchange.index, joined.exchange.phase, joined.exchange.playerAttacks],
+    [true, 1, 'awaiting-defense', false]);
+  // SC95 always restates initiative false (WatchRealDuel never assigns @initi), so PhaseArea's wait shows def_a.
+  assert.equal(joined.exchange.phaseBanner, 'def_a');
+  assert.deepEqual([joined.exchange.points, joined.exchange.battleTable.length, joined.exchange.opponentTableCount],
+    [{ player: 5, opponent: 0 }, 0, 0]);
+  await rest();
+  // The joined exchange is the turn's first; the turn closes after the next one and turn 2 is an ordinary turn.
+  const next = play.snapshot;
+  assert.deepEqual([next.turn, next.audienceHold, next.exchange?.audienceJoin ?? false], [2, false, false]);
+});
+
+test('a spectator joining in the host attack phase finds the cards already on the table', async t => {
+  // Two entrant_battle_card_add_action (player, 0, 0) frames restate the host's two dropped cards after the masked hand of three.
+  const { play, queues, rest } = await joinCombat(t, combatJoin.hostAttack, 9);
+  const joined = play.snapshot;
+  assert.deepEqual([joined.turn, joined.phase, joined.hand.length, joined.opponentHandCount], [1, 'moved', 1, 3]);
+  assert.deepEqual([joined.exchange.audienceJoin, joined.exchange.phase, joined.exchange.playerAttacks,
+    joined.exchange.battleTable.length, joined.exchange.phaseBanner], [true, 'attack', true, 2, 'def_b']);
+  assert.deepEqual(joined.exchange.points, { player: 0, opponent: 5 });
+  await rest();
+  assert.deepEqual([play.snapshot.turn, play.snapshot.audienceHold], [2, false]);
+  // sc_duel_bonus_event reaches the spectator for the host only: the feat bonus before the dice of the joined
+  // exchange, the first-attack bonus after its damage. Both keep their place in that exchange's queue.
+  assert.deepEqual(play.snapshot.bonusEvents, [
+    { sequence: 1, turn: 1, stage: 3, exchangeKey: '1:1', type: 4, value: 1 },
+    { sequence: 2, turn: 1, stage: 3, exchangeKey: '1:1', type: 1, value: 1 },
+  ]);
+  const queued = queues.get('1:1')
+    .filter(({ kind }) => kind === 'bonus' || kind === 'damage').map(({ kind, bonusSequence }) => bonusSequence ?? kind);
+  assert.deepEqual(queued, [1, 'damage', 2]);
+});
+
+test('a join restated in a phase without a drop table holds until the next turn', async t => {
   installCatalog(t);
   const opening = watchOpening(watchFromTurnThree);
-  const { play, receive } = watchPeer(t, opening);
+  const { play, receive } = watchPeer(t, opening, { onStateChange() {} });
   const ids = text => Buffer.from(text).toString('hex');
   const refill = (command, text, foe) =>
     `SC ${command}${text.length.toString(16).padStart(8, '0')}${ids(text)}00000000${foe.toString(16).padStart(2, '0')}`;
-  // make_init_commands for :duel_attack_card_phase_start: two host and one foe battle drops restated as (side, 0, 0).
-  for (const line of [refill('000f', '0,0,0,0,0,0', 6), 'SC 0024010000000000', 'SC 0024010000000000',
-    'SC 0024000000000000', 'SC 005e0000001b', 'SC 005f0000000002', 'SC 000e03', 'SC 001601']) receive(line);
+  // make_init_commands for :duel_attack_card_phase_finish restates no table; built from the frame shapes above.
+  for (const line of [refill('000f', '0,0,0,0,0,0', 6), 'SC 005e0000001b', 'SC 005f0000000002', 'SC 000e03', 'SC 002701']) receive(line);
   await settle();
   assert.deepEqual([play.snapshot.turn, play.snapshot.phase, play.snapshot.exchange], [3, 'preparing', null]);
-  // The restated hand shows at once: six host cards less two battle drops, six foe cards less one.
   assert.deepEqual([play.snapshot.audienceHold, play.snapshot.hand.length, play.snapshot.opponentHandCount,
-    play.snapshot.deckReset.count], [true, 4, 5, 27]);
+    play.snapshot.deckReset.count], [true, 6, 6, 27]);
   // SC55 spends the tables; turn 4 then deals two actions and one event to each side.
   for (const line of ['SC 001a000000000000000000000000000000000000', 'SC 001f0102', 'SC 000e04',
     refill('000f', '0,0', 1), refill('0010', '0', 1), 'SC 0011']) receive(line);
   await settle();
   const snapshot = play.snapshot;
   assert.deepEqual([snapshot.turn, snapshot.phase, snapshot.startDistance], [4, 'move', 2]);
-  assert.deepEqual([snapshot.hand.length, snapshot.hand.filter(card => card.event).length, snapshot.opponentHandCount],
-    [7, 1, 7]);
-  // Turn 4 is an ordinary turn over the held hand: only its own refills are dealt.
   assert.equal(snapshot.audienceHold, false);
-  assert.deepEqual([snapshot.draw.opponentCountBefore,
-    snapshot.draw.steps.map(step => [step.cards.length, step.opponentDrawCount])], [5, [[2, 1], [1, 1]]]);
+  assert.deepEqual([snapshot.hand.length, snapshot.hand.filter(card => card.event).length, snapshot.opponentHandCount],
+    [9, 1, 8]);
 });
 
 test('a spectator reaches the turn-18 limit and ends on SC92 after the last exchange closed', async t => {

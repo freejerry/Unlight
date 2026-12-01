@@ -243,7 +243,9 @@ class DisplayList:
             key = f"fill-{self.next_fill}"
             if kind(style) == "linestyle":
                 color = attributes["color"]
-                markup.append(f'<path d="{path}" fill="none" stroke="{color[:7]}" '
+                # A translucent hairline, such as the action card's 30% white edge, keeps its authored alpha.
+                opacity = f' stroke-opacity="{int(color[7:], 16) / 255}"' if len(color) > 7 else ""
+                markup.append(f'<path d="{path}" fill="none" stroke="{color[:7]}"{opacity} '
                               f'stroke-width="{attributes["width"]}" />')
             elif attributes["type"] == "0":
                 color = attributes["color"]

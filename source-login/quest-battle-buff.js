@@ -73,6 +73,34 @@ export function buffEventDue(event, progress) {
   return event.exchangeKey ? event.stage < progress.stage : event.stage <= progress.stage;
 }
 
+/** Presentation events staged like status changes: `apply` runs once the scene has presented their arrival point. */
+export function createStagedEvents(apply) {
+  const pending = [];
+  const progress = { turn: 0, stage: 0 };
+  let received = 0;
+  const flush = () => { while (pending.length && buffEventDue(pending[0], progress)) apply(pending.shift()); };
+  return {
+    sync(events) {
+      for (const event of events ?? []) {
+        if (event.sequence <= received) continue;
+        received = event.sequence;
+        pending.push(event);
+      }
+      flush();
+    },
+    reach(turn, stage) {
+      if (turn < progress.turn || (turn === progress.turn && stage <= progress.stage)) return;
+      progress.turn = turn;
+      progress.stage = stage;
+      flush();
+    },
+    /** The exchange's own queue reached this event. */
+    present(sequence) {
+      while (pending.length && pending[0].sequence <= sequence) apply(pending.shift());
+    },
+  };
+}
+
 export function createQuestBattleBuffs(battle, { layer, place, signal }) {
   const root = layer(battle, 'quest-battle-buffs', 26, 'quest-battle-buffs');
   const lists = new Map();

@@ -19,11 +19,13 @@ from secrets import token_hex
 from playwright.sync_api import expect, sync_playwright
 
 import capture_match_3v3 as cm
+import capture_match_flash_guest as cf
 
 
 def battle_state(page):
     return page.evaluate("""() => { const b = document.querySelector('#quest-map-battle'); if (!b) return null;
-      const d = b.dataset; return [d.turn, d.phase, d.exchangePhase, d.outcomeState, d.watchFinish].join(' '); }""")
+      const d = b.dataset; return [d.turn, d.phase, d.exchangePhase, d.outcomeState, d.watchFinish,
+        b.querySelector('#quest-battle-bonus-meter')?.value ?? ''].join(' '); }""")
 
 
 def buff_state(page):
@@ -46,6 +48,14 @@ def main():
     parser.add_argument("--passive-guest", action="store_true", help="Guest defends with no cards, so attack feats land")
     parser.add_argument("--host-attack-face", type=int, default=0,
                         help="Host turns one card to this type before each attack (4 move, 5 special) to meet a feat condition")
+    parser.add_argument("--idle", choices=("host", "guest"), default="",
+                        help="Leave this player to the phase timeouts (about 60 s each), so a join lands in a drop phase")
+    parser.add_argument("--hold", choices=("host", "guest"), default="",
+                        help="This player drops its cards but leaves OK to the phase timeout; a join waits for that drop")
+    parser.add_argument("--join-role", choices=("attack", "defense"), default="",
+                        help="With --hold: wait until that player holds its cards in this drop phase")
+    parser.add_argument("--flash-port", type=int, default=0,
+                        help="Flash gateway port: an original Flash spectator joins at the same point and its stage is saved")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -55,7 +65,7 @@ def main():
             db.execute("UPDATE channels SET watch_mode = 1 WHERE id = 1")
     args.out.mkdir(parents=True, exist_ok=True)
     rosters = {"host": [1] if args.rule == 0 else [1, 41, 351], "guest": [21] if args.rule == 0 else [21, 141, 191],
-               "watch": [31]}
+               "watch": [31], **({"flash": [31]} if args.flash_port else {})}
     for role in ("host", "guest"):
         chosen = getattr(args, f"{role}_roster")
         if chosen:
@@ -70,13 +80,17 @@ def main():
             ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
         pages = {}
         for role, actor in actors.items():
-            page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
-            pages[role] = page
+            context = browser.new_context(viewport={"width": 780, "height": 680})
+            page = context.new_page()
             cm.register(page, origin, actor["name"], actor["password"])
             try:
                 cm.seed(server, actor["name"], actor["avatar"], actor["roster"])
             except subprocess.CalledProcessError as error:
                 raise SystemExit(f"Fixture failed: {(error.stderr or error.stdout or '').strip()[-400:]}")
+            if role == "flash":
+                context.close()
+                continue
+            pages[role] = page
             cm.tap_wire(page, origin)
             cm.login(page, origin, actor["name"], actor["password"])
         for page in pages.values():
@@ -90,6 +104,13 @@ def main():
         host.locator("#lobby-match-create-submit").click()
         expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "hosting", timeout=cm.TIMEOUT)
         room_id = host.locator("#lobby-match").get_attribute("data-host-room-id")
+        flash = record = None
+        if args.flash_port:
+            # The Flash spectator needs about 100 s to reach the room list, so it enters before the duel starts.
+            flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
+            cf.flash_login(flash, actors["flash"]["name"], actors["flash"]["password"])
+            record = cf.Recorder(flash, args.out, every=1.0)
+            record(force=True)
         row = guest.locator(f'[data-room-id="{room_id}"]')
         expect(row).to_be_visible(timeout=cm.TIMEOUT)
         row.click()
@@ -97,7 +118,9 @@ def main():
         players = {"host": host, "guest": guest}
         for page in players.values():
             expect(page.locator("#quest-map-battle")).to_be_visible(timeout=60000)
+        players.pop(args.idle, None)
         buff_seen, buff_shots = {}, [0]
+        hold = {args.hold: None} if args.hold else None
 
         def shoot_buffs():
             # Status icons: one frame per actor each time its presented status list changes.
@@ -110,16 +133,29 @@ def main():
                 print(round(time.monotonic(), 1), role, "buffs", state, flush=True)
                 page.wait_for_timeout(300)
                 page.screenshot(path=str(args.out / f"buff-{buff_shots[0]:03d}-{role}.png"))
+            if record:
+                record()
         if args.join_turn:
             deadline = time.monotonic() + args.seconds
             def waiting():
                 turn, phase = ((battle_state(host) or "0 ").split(" ") + [""])[:2]
-                return int(turn or 0) < args.join_turn or (args.join_phase and phase != args.join_phase)
+                if int(turn or 0) < args.join_turn or (args.join_phase and phase != args.join_phase):
+                    return True
+                held = hold[args.hold] if hold else None
+                return bool(hold) and (held is None or int(held[0]) < args.join_turn
+                                       or (args.join_role and held[2] != args.join_role))
             while waiting():
                 assert time.monotonic() < deadline, "The live duel never reached the join point"
                 cm.play_to_finish(players, args.out, seconds=1 if args.join_phase else 3, aggressive=True, passive_guest=args.passive_guest,
-                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face})
+                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face}, hold=hold)
 
+        if flash:
+            # MatchView: the full room's row, RoomJoinButton in its watch state, then WatchConfirmPanel's Yes.
+            cf.at(flash, 185, 68, 1500)
+            record(force=True)
+            cf.at(flash, 440, 294, 1000)
+            record(force=True)
+            cf.at(flash, 325, 341, 200)
         # The spectator selects the full room: MatchView shows the watch button instead of join.
         watch_row = watcher.locator(f'[data-room-id="{room_id}"]')
         expect(watch_row).to_be_visible(timeout=cm.TIMEOUT)
@@ -139,14 +175,14 @@ def main():
         watcher.locator("#quest-battle-chat-input").press("Enter")
         expect(watcher.locator('.quest-battle-game-log-line[data-kind="chat"]')).to_have_text(line, timeout=cm.TIMEOUT)
         watcher.screenshot(path=str(args.out / "04-watch-chat.png"))
-        for page in players.values():
+        for page in (host, guest):
             assert page.locator('.quest-battle-game-log-line[data-kind="chat"]').count() == 0
 
         shots, last = 0, None
         deadline = time.monotonic() + args.seconds
         while time.monotonic() < deadline:
             cm.play_to_finish(players, args.out, seconds=3, aggressive=True, passive_guest=args.passive_guest,
-                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face})
+                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face}, hold=hold)
             state = battle_state(watcher)
             if state != last:
                 last = state
