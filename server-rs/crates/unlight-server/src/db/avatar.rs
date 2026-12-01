@@ -421,9 +421,13 @@ impl AvatarState {
     async fn quest_clear_log(&self, pool: &SqlitePool, q: &QuestInv) -> sqlx::Result<()> {
         let decks = load_decks(pool, self.id()).await?;
         let d_i = q.deck_index.unwrap_or(1).max(0) as usize;
-        let ids: Vec<i64> = match decks.get(d_i) {
-            Some(d) => Self::deck_cards(pool, d).await?.into_iter().map(|c| c.id).collect(),
-            None => Vec::new(),
+        // `c_n = cards_id[n] if deck`: NULL past the end of an existing deck, the initial 0 without one.
+        let ids: Vec<Option<i64>> = match decks.get(d_i) {
+            Some(d) => {
+                let c: Vec<i64> = Self::deck_cards(pool, d).await?.into_iter().map(|c| c.id).collect();
+                (0..3).map(|k| c.get(k).copied()).collect()
+            }
+            None => vec![Some(0); 3],
         };
         let map: Option<(Option<i64>,)> = sqlx::query_as("SELECT quest_map_id FROM quests WHERE id = ?")
             .bind(q.quest_id.unwrap_or(0))
@@ -437,9 +441,9 @@ impl AvatarState {
         )
         .bind(self.id())
         .bind(q.id)
-        .bind(ids.first().copied().unwrap_or(0))
-        .bind(ids.get(1).copied().unwrap_or(0))
-        .bind(ids.get(2).copied().unwrap_or(0))
+        .bind(ids[0])
+        .bind(ids[1])
+        .bind(ids[2])
         .bind(RESULT_PO_DELETE)
         .bind(qp)
         .bind(self.row.server_type.unwrap_or(0))

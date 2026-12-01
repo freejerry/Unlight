@@ -1083,9 +1083,10 @@ impl LiveAvatar {
         .bind(self.id())
         .bind(inv_id)
         .bind(no)
-        .bind(ids.first().copied().unwrap_or(0))
-        .bind(ids.get(1).copied().unwrap_or(0))
-        .bind(ids.get(2).copied().unwrap_or(0))
+        // `c_n = cards_id[n] if deck`: a deck shorter than three cards stores NULL, not the initial 0.
+        .bind(ids.first().copied())
+        .bind(ids.get(1).copied())
+        .bind(ids.get(2).copied())
         .bind(r)
         .bind(qp)
         .bind(self.row.server_type)
