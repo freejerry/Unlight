@@ -941,7 +941,7 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
     return pieces, shapes
 
 
-def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False,
+def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False, raid_hud=False,
             chat_tabs=False, watch_avatar=False):
     manifest_path = art / "sources.json"
     manifest = json.loads(manifest_path.read_text())
@@ -952,7 +952,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     castle_stages = {stage: previous_stages[stage] for stage in ("0", "10") if stage in previous_stages}
     castle_art = {name: layer for name, layer in manifest["layers"].items()
                   if castle_stages and name.startswith("quest-battle-stage00-")}
-    selective = move_faces or battle_stages or character_change or battle_bonus or chat_tabs or watch_avatar
+    selective = (move_faces or battle_stages or character_change or battle_bonus or chat_tabs or watch_avatar
+                 or raid_hud)
     if not selective:
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
@@ -1318,6 +1319,30 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "ownerName": {"x": 510, "y": 660, "width": 250, "height": 30, "color": "#FFFFFF", "align": "right"},
         }
 
+    def raid_hud_art():
+        # RaidView#battle: BaseCardFrame#setEndTurn stops the "turn_raid" child on the chosen turn count,
+        # DuelAvatars#raidPointView shows AvatarBase's "raid_point" and RaidScoreNum / RaidDuelTime add their labels.
+        base = movie("base")
+        end = base.instance("turn_raid")
+        count = len(list(timeline(base.symbol(end))))
+        if count != 20:
+            raise ValueError("Unexpected turn_raid timeline")
+        avatar = movie("avatar_ch")
+        point = avatar.instance("raid_point")
+        return {
+            "endTurn": {str(number): battle_art(base, f"raid-end-turn-{number:02}", [end | {"spriteFrame": number}],
+                                                number, outline_behind_fill=True, sourceInstance="turn_raid",
+                                                spriteId=base.original_id(end))
+                        for number in range(1, count + 1)},
+            "point": battle_art(avatar, "raid-point", [point], sourceInstance="raid_point"),
+            "score": {"x": 510, "y": 645, "width": 170, "height": 100, "fontSize": 28, "color": "#444444",
+                      "letterSpacing": 2, "align": "left", "source": "app/client/src/view/image/game/RaidScoreNum.as"},
+            "time": {"x": 620, "y": 30, "width": 150, "height": 30, "fontSize": 24, "color": "#E0E0E0",
+                     "letterSpacing": 2, "finishedFontSize": 14, "finishedText": "戰鬥結束",
+                     "help": "渦戰鬥僅存可能時間。", "source": "app/client/src/view/scene/raid/RaidDuelTime.as"},
+            "fadeMs": 500,
+        }
+
     def character_change_reserve():
         source = movie("chara_status")
         _, parts = next(timeline(source.root))
@@ -1433,6 +1458,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             manifest["battle"]["hud"]["bonus"].update(duel_bonus_art())
         if watch_avatar:
             manifest["battle"]["hud"]["movePresentation"]["watch"] = watch_avatar_art()
+        if raid_hud:
+            manifest["battle"]["hud"]["raid"] = raid_hud_art()
         if chat_tabs:
             manifest["battle"]["hud"]["chat"]["tabs"] = chat_tab_art()
             manifest["battle"]["hud"]["chat"]["talk"] = chat_talk_art()
@@ -1619,6 +1646,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "combat": {"points": {"digits": digits, "playerX": 219, "foeX": 543, "y": 263, "digitWidth": 40}},
             "chat": chat_art(),
             "skills": skill_art(),
+            "raid": raid_hud_art(),
             "bonus": {"initial": 0, "x": 10, "y": 150, "width": 170, "height": 100,
                       "color": "#e0e0e0", "fontSize": 18, "letterSpacing": 2,
                       **duel_bonus_art()},
@@ -1763,9 +1791,11 @@ if __name__ == "__main__":
     parser.add_argument("--chat-tabs", action="store_true", help="refresh only the Game/Match chat tab buttons")
     parser.add_argument("--watch-avatar", action="store_true",
                         help="refresh only the Watch spectator sign and room-out button")
+    parser.add_argument("--raid-hud", action="store_true",
+                        help="Only add the Raid duel turn limit, POINTS plate and label boxes to an existing manifest")
     parser.add_argument("--battle-bonus", action="store_true",
                         help="refresh only the duel bonus message artwork")
     args = parser.parse_args()
     extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
-            args.character_change, battle_bonus=args.battle_bonus, chat_tabs=args.chat_tabs,
+            args.character_change, battle_bonus=args.battle_bonus, raid_hud=args.raid_hud, chat_tabs=args.chat_tabs,
             watch_avatar=args.watch_avatar)

@@ -859,12 +859,22 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   }
 
   // RaidServer.scDetermineSession starts RaidCtrl.battle 1.1 s later; RaidView.loading then burns the scene away.
+  const scoreListeners = new Set();
   async function openDuel(duel) {
     await new Promise(resolve => { window.setTimeout(resolve, 1100); });
     if (lifetime.aborted || !onRaidDuel) return;
     try {
       await onRaidDuel(duel, {
         raidView: view, sourceAvatar: get('.avatar-portrait'),
+        // RaidView#battle: the chosen turn count, the selected vortex's rest time and the duel's score.
+        raidHud: {
+          turns: duel.turns, closeAtTime: selected()?.closeAtTime ?? null, formatRest: formatRaidClock,
+          readScore: () => duel.score,
+          subscribeScore(listener, scope) {
+            scoreListeners.add(listener);
+            scope.addEventListener('abort', () => scoreListeners.delete(listener), { once: true });
+          },
+        },
         // RaidView.exitGame: the boss HP and the list are refreshed before the Raid scene shows again.
         restore() {
           duel.close();
@@ -1019,8 +1029,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     raid = opened;
     await refreshProfounds();
     if (lifetime.aborted) return;
-    raid.subscribe(({ kind, profoundId, change, code, hash, duel }) => {
-      if (kind === 'profound') void changeProfound(profoundId, change).catch(() => {});
+    raid.subscribe(({ kind, profoundId, change, code, hash, duel, score }) => {
+      if (kind === 'duel-score') for (const listener of scoreListeners) listener(score);
+      else if (kind === 'profound') void changeProfound(profoundId, change).catch(() => {});
       else if (kind === 'error') {
         showError(code);
         if (duel === true && duelWait) setDuelWait(false);

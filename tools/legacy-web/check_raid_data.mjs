@@ -251,3 +251,13 @@ test('a Raid time-up reads as a duel result and has its own result clip', async 
   const stands = JSON.parse(await readFile(new URL('../../source-login/battle-card-art/index.json', import.meta.url), 'utf8'));
   for (const id of ['30001', '30019', '30129', '30135']) assert.ok(stands.stands[id]?.stand?.file, id);
 });
+
+test('the Raid duel HUD art carries every selectable end turn and the label boxes', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { battle } = JSON.parse(await readFile(new URL('../../source-login/quest-art/sources.json', import.meta.url), 'utf8'));
+  const { raid } = battle.hud;
+  assert.equal(Object.keys(raid.endTurn).length, 20);
+  for (const art of Object.values(raid.endTurn)) assert.deepEqual([art.width, art.height], [47, 23]);
+  assert.deepEqual([raid.point.x, raid.point.y], [512, 632]);
+  assert.deepEqual([raid.score.x, raid.score.y, raid.time.x, raid.time.y, raid.time.width], [510, 645, 620, 30, 150]);
+});

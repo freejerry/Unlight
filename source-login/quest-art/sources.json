@@ -16504,6 +16504,395 @@
       "width": 248,
       "height": 80,
       "sha256": "b7dcbdf40c9b2b3023b4650d18312ca855517faf0346ce36fcb31dda5d3ea040"
+    },
+    "quest-battle-raid-end-turn-01.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "b07cb6a1239817492e17fe11a3589cecdda2dd6e700ba877c6bf017cb0b8a1b3"
+    },
+    "quest-battle-raid-end-turn-02.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 2,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        13
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "0647c9ad80c604ef0fbfd3573230a7eb085bff6fd813a7ec7c0861114ed03f28"
+    },
+    "quest-battle-raid-end-turn-03.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 3,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        15
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "930a30c8b57120ed88fdfd02489ad523a9c5a5fa52dc0c32f84affba071f0774"
+    },
+    "quest-battle-raid-end-turn-04.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 4,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        17
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "a63614c11d783e46603ae8d6fd430f189fe67d9f6a5fd7c9f1833ff0f2edc385"
+    },
+    "quest-battle-raid-end-turn-05.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 5,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        19
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "db22ae7b3d9731c9bf8ba16e2005d005fc763476d3aa992b86358733bf0eafc0"
+    },
+    "quest-battle-raid-end-turn-06.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 6,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        21
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "167f66fafd915c11468f7e5b189402a7a0fcefae283ded683ad043b772bc6a99"
+    },
+    "quest-battle-raid-end-turn-07.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 7,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        23
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "04e07aa5c8e590d710a872a30c8ca55729a36f549c7263cfa44d7bbd0ab81167"
+    },
+    "quest-battle-raid-end-turn-08.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 8,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        25
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "d5a3a1ee9bb601febf96cd653f403a0401ca85ffe3c8b45a2b9a41cd0ebf0e55"
+    },
+    "quest-battle-raid-end-turn-09.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 9,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        27
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "4b17f7fd2593ad215f9e3c12495f9c70bfcda5ae21b6ebecc2b246c6b067fd94"
+    },
+    "quest-battle-raid-end-turn-10.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 10,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        29,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "0aa63f4d9f7530a3b1b11ed2edcf8970c7ed24a6c51b5ebf901cddd132fdc0f6"
+    },
+    "quest-battle-raid-end-turn-11.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 11,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        10,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "500a05ae36d6e4ff9bbe036ead7748186bcd9735df88928bb7d25a4bc744c3e7"
+    },
+    "quest-battle-raid-end-turn-12.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 12,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        13,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "9e18f34f724bfc53424229f098329905c22cfac7ac813a5aeae6b87e458b65f3"
+    },
+    "quest-battle-raid-end-turn-13.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 13,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        15,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "8fced02de6c7cd7ffba6e9b3626b4116e5a51d500071024bc822e7451be26d6d"
+    },
+    "quest-battle-raid-end-turn-14.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 14,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        17,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "c3b5ea595e56a3f7d171913f4ca806c5fa1be9b4b7d9233d60d40671875aedc8"
+    },
+    "quest-battle-raid-end-turn-15.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 15,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        19,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "4dbbbe0e757b5e5c77fe0615753031c9bd6c6819886cec020f30b71f1ed4214e"
+    },
+    "quest-battle-raid-end-turn-16.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 16,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        37,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "04358ff8bcf1b905f218cb6fc73e9dc12798256f36f378b7bca37474a87dcc98"
+    },
+    "quest-battle-raid-end-turn-17.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 17,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        38,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "dfa554ceae728bfd8bf704635efa281e198832d4d1a5d93be73814e20c6d1d76"
+    },
+    "quest-battle-raid-end-turn-18.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 18,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        39,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "480176841ef144a0dba4978e865e8ded73069b98cdf0fae4c4f4f21a41c49714"
+    },
+    "quest-battle-raid-end-turn-19.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 19,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        27,
+        10
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "d37eeb3d94e8b1948eb5ef7ee18725f45621ba1dfbb5da63c8467ee51f9437b6"
+    },
+    "quest-battle-raid-end-turn-20.png": {
+      "source": "data/image/game/base.swf",
+      "sourceSha256": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
+      "sourceFrame": 20,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        36,
+        29,
+        13
+      ],
+      "bitmapIds": [],
+      "sourceInstance": "turn_raid",
+      "spriteId": 40,
+      "x": 713.979866722,
+      "y": 58.00008702,
+      "width": 47,
+      "height": 23,
+      "sha256": "70ca3d4b229fa89b51d9d66ff2866ab3f99f6cf9ca10c7e628e20e34ac07cf9d"
+    },
+    "quest-battle-raid-point.png": {
+      "source": "data/image/game/avatar_ch.swf",
+      "sourceSha256": "bd27e6476cd9ba96467a367880c8701db8743a29a6594d5e20d36157f2b69d58",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        4
+      ],
+      "bitmapIds": [
+        3
+      ],
+      "sourceInstance": "raid_point",
+      "x": 512.0,
+      "y": 632.0,
+      "width": 40,
+      "height": 16,
+      "sha256": "02b2b93c49f7a94ff9b245d1bb69263fd38febe85bb1e931e948273bedcb6daf"
     }
   },
   "searchThumbnails": {
@@ -29008,6 +29397,182 @@
             ]
           }
         }
+      },
+      "raid": {
+        "endTurn": {
+          "1": {
+            "file": "quest-battle-raid-end-turn-01.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "2": {
+            "file": "quest-battle-raid-end-turn-02.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "3": {
+            "file": "quest-battle-raid-end-turn-03.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "4": {
+            "file": "quest-battle-raid-end-turn-04.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "5": {
+            "file": "quest-battle-raid-end-turn-05.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "6": {
+            "file": "quest-battle-raid-end-turn-06.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "7": {
+            "file": "quest-battle-raid-end-turn-07.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "8": {
+            "file": "quest-battle-raid-end-turn-08.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "9": {
+            "file": "quest-battle-raid-end-turn-09.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "10": {
+            "file": "quest-battle-raid-end-turn-10.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "11": {
+            "file": "quest-battle-raid-end-turn-11.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "12": {
+            "file": "quest-battle-raid-end-turn-12.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "13": {
+            "file": "quest-battle-raid-end-turn-13.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "14": {
+            "file": "quest-battle-raid-end-turn-14.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "15": {
+            "file": "quest-battle-raid-end-turn-15.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "16": {
+            "file": "quest-battle-raid-end-turn-16.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "17": {
+            "file": "quest-battle-raid-end-turn-17.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "18": {
+            "file": "quest-battle-raid-end-turn-18.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "19": {
+            "file": "quest-battle-raid-end-turn-19.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          },
+          "20": {
+            "file": "quest-battle-raid-end-turn-20.png",
+            "x": 713.979866722,
+            "y": 58.00008702,
+            "width": 47,
+            "height": 23
+          }
+        },
+        "point": {
+          "file": "quest-battle-raid-point.png",
+          "x": 512.0,
+          "y": 632.0,
+          "width": 40,
+          "height": 16
+        },
+        "score": {
+          "x": 510,
+          "y": 645,
+          "width": 170,
+          "height": 100,
+          "fontSize": 28,
+          "color": "#444444",
+          "letterSpacing": 2,
+          "align": "left",
+          "source": "app/client/src/view/image/game/RaidScoreNum.as"
+        },
+        "time": {
+          "x": 620,
+          "y": 30,
+          "width": 150,
+          "height": 30,
+          "fontSize": 24,
+          "color": "#E0E0E0",
+          "letterSpacing": 2,
+          "finishedFontSize": 14,
+          "finishedText": "戰鬥結束",
+          "help": "渦戰鬥僅存可能時間。",
+          "source": "app/client/src/view/scene/raid/RaidDuelTime.as"
+        },
+        "fadeMs": 500
       }
     },
     "opening": {

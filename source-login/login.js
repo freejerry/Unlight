@@ -657,7 +657,7 @@ async function openLobbyScene(session, name) {
         }
       },
       // RaidView.loading … exitGame: the Raid scene burns away to the boss duel and fades back in after its result.
-      async onRaidDuel(receipt, { raidView, sourceAvatar, restore }) {
+      async onRaidDuel(receipt, { raidView, sourceAvatar, restore, raidHud }) {
         const duelScope = new AbortController();
         const openingSignal = AbortSignal.any([signal, duelScope.signal]);
         if (route.leaving || openingSignal.aborted || lobbyRoute !== route) return;
@@ -698,7 +698,7 @@ async function openLobbyScene(session, name) {
             if (cue === 'confirm') playBackClick();
             else playQuestBattleEffect(cue, openingSignal);
           },
-          returnFromBattle,
+          returnFromBattle, raidHud,
         });
         if (openingSignal.aborted) return;
         // The duel sits under the Raid scene while the burn mask eats the scene away.

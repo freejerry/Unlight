@@ -4074,9 +4074,47 @@ export async function mountMatchBattleOpening(view, {
  * RaidView.loading and bring: the Raid scene burns away (Transition.getBurnigTransitionThread) to the boss duel.
  * Only the player's avatar joins the opening, and the duel runs on a Game-shaped play object.
  */
+/**
+ * RaidView#battle's additions to the duel: BaseCardFrame#setEndTurn ("/ N" over the word "turn"), AvatarBase's
+ * "raid_point" plate with RaidScoreNum, and RaidDuelTime's count-down of the vortex.
+ */
+function mountRaidHud(battle, art, { turns, closeAtTime, readScore, subscribeScore, formatRest }, signal) {
+  if (!art) return;
+  const fade = [{ opacity: 0 }, { opacity: 1 }];
+  const timing = { duration: art.fadeMs, easing: 'ease-out', fill: 'backwards' };
+  const frame = layer(battle, 'raid-battle-end-turn', 15, 'raid-battle-end-turn');
+  sprite(frame, art.endTurn[turns]);
+  const plate = layer(battle, 'raid-battle-point', 12, 'raid-battle-point');
+  sprite(plate, art.point);
+  const scoreLayer = layer(battle, 'raid-battle-score-layer', 26);
+  const { score: scoreBox, time: timeBox } = art;
+  const score = output(scoreLayer, 'raid-battle-score', 'raid-battle-score', scoreBox.x, scoreBox.y, scoreBox.width);
+  score.setAttribute('aria-label', 'POINTS');
+  const paintScore = (value) => {
+    score.value = String(value ?? 0);
+    // RaidScoreNum#setScore: the white glow blinks black for 0.2 s on every update.
+    score.getAnimations().forEach(animation => animation.cancel());
+    score.animate([{ textShadow: '0 0 10px #000' }, { textShadow: '0 0 2px #000' }], { duration: 200 });
+  };
+  paintScore(readScore());
+  subscribeScore(paintScore, signal);
+  const timeLayer = layer(battle, 'raid-battle-time-layer', 32);
+  const time = output(timeLayer, 'raid-battle-time', 'raid-battle-time', timeBox.x, timeBox.y, timeBox.width, timeBox.height);
+  time.title = timeBox.help;
+  const paintTime = () => {
+    const rest = closeAtTime === null || closeAtTime === undefined ? 0 : closeAtTime - Date.now();
+    time.dataset.finished = String(rest <= 0);
+    time.value = rest > 0 ? formatRest(rest) : timeBox.finishedText;
+  };
+  paintTime();
+  const clock = window.setInterval(paintTime, 1000);
+  signal.addEventListener('abort', () => window.clearInterval(clock), { once: true });
+  for (const node of [frame, plate, scoreLayer, timeLayer]) node.animate(fade, timing);
+}
+
 export async function mountRaidBattleEntry(view, board, {
   assets, layers, encounter, definitions, sourceAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
-  loadCards, onBattleFinish, onBattleSound, returnFromBattle,
+  loadCards, onBattleFinish, onBattleSound, returnFromBattle, raidHud,
 }) {
   const { battle, title } = createBattleElement(encounter);
   battle.dataset.roomId = encounter.key;
@@ -4094,6 +4132,7 @@ export async function mountRaidBattleEntry(view, board, {
   if (signal.aborted) return;
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions: cards, stands, signal });
   if (signal.aborted) return;
+  if (raidHud) mountRaidHud(battle, assets.hud.raid, raidHud, signal);
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted, matchPlay, readMatchReward, readRewardLevel,
     loadCards, onBattleFinish, onBattleSound, returnToMap: returnFromBattle, initialStage, passiveArt,
