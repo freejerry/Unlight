@@ -62,12 +62,19 @@ pub struct Ai {
 pub struct FeatAi {
     pub feat_id: i64,
     /// Hash ActionCard -> [up?, value].
-    pub del: Vec<(usize, (bool, i64))>,
+    pub del: Vec<(usize, (Option<bool>, i64))>,
     pub dist: Option<Vec<i64>>,
 }
 
 fn b(v: i64) -> V {
     V::B(v != 0)
+}
+
+/// Hand direction `nil` (feat cards picked by `wild_card`).
+const DIR_NIL: i64 = 2;
+
+fn dir(v: i64) -> V {
+    if v == DIR_NIL { V::Nil } else { b(v) }
 }
 
 impl Ai {
@@ -183,7 +190,7 @@ impl World {
             let mut del = false;
             if self.ents[e].cards.contains(&k) && v[0] >= min {
                 let id = self.cards[k].id;
-                del = self.ev(Obj::Ent(e as u8), action, vec![V::A(vec![V::I(id)]), V::A(vec![b(v[1])])]).truthy();
+                del = self.ev(Obj::Ent(e as u8), action, vec![V::A(vec![V::I(id)]), V::A(vec![dir(v[1])])]).truthy();
             }
             if !del {
                 keep.push((k, v));
@@ -263,16 +270,16 @@ impl World {
             let h = self.ai().hand();
             for (l, w) in v.del {
                 let old = hget(h, l).map(|x| x[0]).unwrap_or(0);
-                hset(h, l, [15 + old, w.0 as i64]);
+                hset(h, l, [15 + old, match w.0 { Some(d) => d as i64, None => DIR_NIL }]);
             }
         }
         V::Nil
     }
 
     /// `Feat::ai_card_check(owner, feat_id)`.
-    fn ai_card_check(&self, e: usize, feat_id: i64) -> Option<Vec<(usize, (bool, i64))>> {
+    fn ai_card_check(&self, e: usize, feat_id: i64) -> Option<Vec<(usize, (Option<bool>, i64))>> {
         let mut c: Vec<usize> = self.ents[e].cards.clone();
-        let mut ret: Vec<(usize, (bool, i64))> = vec![];
+        let mut ret: Vec<(usize, (Option<bool>, i64))> = vec![];
         for &(f, a1, a2) in &self.m.feat(feat_id).ai_card {
             let del = self.ai_card_fn(&mut c, f, a1, a2);
             if del.is_empty() {
@@ -288,20 +295,20 @@ impl World {
         Some(ret)
     }
 
-    fn ai_card_fn(&self, cards: &mut Vec<usize>, f: AiCardFn, a1: i64, a2: i64) -> Vec<(usize, (bool, i64))> {
-        let exist = |c: usize, t: i64, val: Option<i64>| -> Option<(bool, i64)> {
+    fn ai_card_fn(&self, cards: &mut Vec<usize>, f: AiCardFn, a1: i64, a2: i64) -> Vec<(usize, (Option<bool>, i64))> {
+        let exist = |c: usize, t: i64, val: Option<i64>| -> Option<(Option<bool>, i64)> {
             let k = &self.cards[c];
             let r = if k.u_type == t {
-                Some((true, k.u_value))
+                Some((Some(true), k.u_value))
             } else if k.b_type == t {
-                Some((false, k.b_value))
+                Some((Some(false), k.b_value))
             } else {
                 None
             };
             r.filter(|r| val.is_none_or(|v| r.1 == v))
         };
-        let mut del: Vec<(usize, (bool, i64))> = vec![];
-        let commit = |cards: &mut Vec<usize>, del: &Vec<(usize, (bool, i64))>| cards.retain(|c| !del.iter().any(|d| d.0 == *c));
+        let mut del: Vec<(usize, (Option<bool>, i64))> = vec![];
+        let commit = |cards: &mut Vec<usize>, del: &Vec<(usize, (Option<bool>, i64))>| cards.retain(|c| !del.iter().any(|d| d.0 == *c));
         match f {
             AiCardFn::Search => {
                 if let Some((c, r)) = cards.iter().find_map(|&c| exist(c, a1, Some(a2)).map(|r| (c, r))) {
@@ -313,9 +320,9 @@ impl World {
                 let found = cards.iter().find_map(|&c| {
                     let k = &self.cards[c];
                     if k.u_value == a1 {
-                        Some((c, (true, a1)))
+                        Some((c, (Some(true), a1)))
                     } else if k.b_value == a1 {
-                        Some((c, (false, a1)))
+                        Some((c, (Some(false), a1)))
                     } else {
                         None
                     }
@@ -362,10 +369,11 @@ impl World {
             // `greater_card_set(cards, "[SAD]".to_i, v)`: sign 0 returns no cards.
             AiCardFn::GreaterSet => {}
             AiCardFn::Wild => {
-                // `del[c] = c`: the value is the card itself (only its size matters here).
+                // `del[c] = c`: the value is the card itself, so `w[0]` (Sequel `card[0]`) is nil and
+                // the AI later drops it with direction nil (the card keeps its direction).
                 let mut cv = 0;
                 for &c in cards.iter() {
-                    del.push((c, (true, 0)));
+                    del.push((c, (None, 0)));
                     cv += 1;
                     if cv >= a1 {
                         break;

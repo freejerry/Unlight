@@ -54,6 +54,8 @@ pub struct Ent {
     /// `@trap`, in hash insertion order.
     pub trap: Vec<(i64, super::traps::Trap)>,
     pub table_cards_lock: bool,
+    /// Rakshasa stance singleton `greater_check`/`get_battle_table_point` (SWD only).
+    pub rakshasa: bool,
     /// sword_ap, sword_dice_bonus, sword_dp, sword_deffence_dice_bonus,
     /// arrow_ap, arrow_dice_bonus, arrow_dp, arrow_deffence_dice_bonus
     /// per chara card (None where the slot has no weapon array).
@@ -332,6 +334,9 @@ impl World {
 
     /// `get_battle_table_point`.
     pub fn get_battle_table_point(&mut self, e: usize, t: i64) -> i64 {
+        if self.ents[e].rakshasa && t != SWD {
+            return 0;
+        }
         self.ents[e].table_on_list = 0;
         self.table_battle_point(e, t)
     }

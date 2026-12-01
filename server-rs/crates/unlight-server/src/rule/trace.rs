@@ -233,6 +233,8 @@ const ENT_BASE: u32 = 200;
 pub struct FeatDuel {
     pub sides: [Vec<i64>; 2],
     pub ai_rank: i64,
+    /// Also run the DuelController listeners (`DUEL_CTRL=1` in duel_feat.rb).
+    pub ctrl: bool,
 }
 
 /// Runs the fixture duel; returns `{seed, outcome, trace}` or an error when
@@ -354,7 +356,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
     w.ext = Some(on_event);
     w.ext_data = Some(Box::new(Trace { events: Vec::new(), tick: 0, feat: feat.is_some() }));
     // DUEL_CTRL=1: also run the DuelController listeners and record what they send.
-    let with_ctrl = std::env::var("DUEL_CTRL").as_deref() == Ok("1");
+    let with_ctrl = feat.as_ref().is_some_and(|f| f.ctrl) || std::env::var("DUEL_CTRL").as_deref() == Ok("1");
     let mut ctrl_log: Vec<Value> = Vec::new();
     if with_ctrl {
         crate::duel_ctrl::set_duel_handler(&mut w, 0, RULE_3VS3);
@@ -402,6 +404,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
         }
     }
 
+    w.now = now(0);
     w.ents[0].start_ok = true;
     w.ev(d, "three_to_three_duel", vec![]);
     drain(&mut w, &mut ctrl_log, 0);

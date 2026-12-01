@@ -3,6 +3,7 @@
 pub mod achievement;
 pub mod avatar;
 pub mod combine;
+pub mod duel_load;
 pub mod live_avatar;
 pub mod live_avatar_items;
 pub mod live_avatar_money;

@@ -1599,9 +1599,15 @@ impl World {
                     self.set_fe(s, i, FEAT_HANDLED_SLASH_R, false);
                 }
             }
-            "check_rakshasa_stance_state_change" | "on_rakshasa_stance_feat" => {
+            "check_rakshasa_stance_state_change" => {
                 if fe(self, FEAT_RAKSHASA_STANCE) {
-                    unimplemented!("rakshasa stance (singleton greater_check)");
+                    self.ents[owner].rakshasa = true;
+                    self.on_feat_event(s, i, FEAT_RAKSHASA_STANCE);
+                }
+            }
+            "on_rakshasa_stance_feat" => {
+                if self.charas[s][i].using && fe(self, FEAT_RAKSHASA_STANCE) {
+                    self.ents[owner].rakshasa = true;
                 }
             }
             "use_rakshasa_stance_feat_result" => {
@@ -1609,9 +1615,14 @@ impl World {
                     self.duel.tmp_damage *= 2;
                 }
             }
-            "off_rakshasa_stance_feat" => {}
+            "off_rakshasa_stance_feat" => {
+                if self.charas[s][i].using && fe(self, FEAT_RAKSHASA_STANCE) {
+                    self.ents[owner].rakshasa = false;
+                }
+            }
             "finish_rakshasa_stance_feat" => {
                 if self.charas[s][i].using && fe(self, FEAT_RAKSHASA_STANCE) {
+                    self.ents[owner].rakshasa = false;
                     self.set_fe(s, i, FEAT_RAKSHASA_STANCE, false);
                 }
             }
@@ -2829,9 +2840,9 @@ impl World {
                     let mut dealt = 0;
                     while tp < p {
                         let cards = self.ev(Obj::Deck, "draw_cards_event", vec![V::I(1)]);
-                        for c in cards.arr() {
-                            tp += exist(self, c.cards()[0]);
-                            self.ev(Obj::Ent(owner as u8), "dealed_event", vec![c.clone()]);
+                        for c in cards.cards() {
+                            tp += exist(self, c);
+                            self.ev(Obj::Ent(owner as u8), "dealed_event", vec![V::Card(c)]);
                         }
                         self.ev(Obj::Ent(owner as u8), "special_dealed_event", vec![cards]);
                         dealt += 1;

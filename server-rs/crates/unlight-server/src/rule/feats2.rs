@@ -859,13 +859,13 @@ impl World {
                 if fe(self, FEAT_ATOM_HEART) {
                     let foe_pow_before = self.ents[foe].tmp_power;
                     let owner_pow_before = self.ents[owner].tmp_power;
-                    // reset_override_feats and the rakshasa stance singleton
-                    // methods: those feats are not ported yet, so nothing to undo.
+                    // reset_override_feats: skill override is not ported yet.
                     let fc = self.ents[foe].current_chara_card_no;
                     for st in self.charas[foe][fc].special_status.iter_mut() {
                         st[1] = 0;
                     }
                     self.off_field_effect(s, i, false);
+                    self.ents[foe].rakshasa = false;
                     self.ev(Obj::Ent(foe as u8), "sealed_event", vec![]);
                     self.point_check(foe, POINT_CHECK_BATTLE, false);
                     self.point_check(owner, POINT_CHECK_BATTLE, false);

@@ -30,15 +30,13 @@ const DUEL_MSGDLG_SWORD_DEF_UP: i64 = 24;
 const DUEL_MSGDLG_ARROW_DEF_UP: i64 = 25;
 
 /// `Time.now.min`; UNLIGHT_NOW_MIN pins it (the Ruby side reads the clock).
-fn now_min() -> i64 {
-    if let Some(m) = std::env::var("UNLIGHT_NOW_MIN").ok().and_then(|v| v.parse().ok()) {
-        return m;
-    }
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    ((secs / 60) % 60) as i64
-}
 
 impl World {
+    /// `Time.now.min` (the duel clock `now` is in microseconds).
+    fn now_min(&self) -> i64 {
+        (self.now.div_euclid(1_000_000) / 60).rem_euclid(60)
+    }
+
     /// `unlight_charactor_id` of the target's current card.
     pub(crate) fn unlight_charactor_id(&self, target: usize) -> i64 {
         let r = &self.cur_chara(target).row;
@@ -260,9 +258,7 @@ impl World {
                     for st in self.charas[foe][fc].special_status.iter_mut() {
                         st[1] = 0;
                     }
-                    if self.charas[foe][fc].vars.contains_key("rakshasa_stance") {
-                        unimplemented!("remove_singlton_method_rakshasa_stance_feat");
-                    }
+                    self.ents[foe].rakshasa = false;
                     self.ev(Obj::Ent(foe as u8), "sealed_event", vec![]);
                     self.off_passive_event(s, i, PASSIVE_SEALING_ATTACK);
                 }
@@ -360,7 +356,7 @@ impl World {
             // -------------------------------------------------- 11/12 harden, absorp
             "check_harden_passive" => {
                 if using {
-                    let m = now_min();
+                    let m = self.now_min();
                     if (10..=19).contains(&m) || (40..=49).contains(&m) {
                         self.force_on_passive(s, i, PASSIVE_HARDEN);
                     }
@@ -380,7 +376,7 @@ impl World {
             "finish_harden_passive" => self.finish_passive(s, i, PASSIVE_HARDEN),
             "check_absorp_passive" => {
                 if using {
-                    let m = now_min();
+                    let m = self.now_min();
                     if ((20..=29).contains(&m) || (50..=59).contains(&m)) && !pe(self, PASSIVE_HARDEN) {
                         self.force_on_passive(s, i, PASSIVE_ABSORP);
                     }

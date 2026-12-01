@@ -17,6 +17,7 @@ fn main() {
     let feat = args.get(5).map(|b| FeatDuel {
         sides: [ids(&args[4]), ids(b)],
         ai_rank: args.get(6).map(|a| a.parse().unwrap()).unwrap_or(10),
+        ctrl: false,
     });
     match run_with(root, seed, max_ticks, feat) {
         Ok(t) => println!("CHARACTERIZATION {t}"),

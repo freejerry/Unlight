@@ -373,6 +373,9 @@ impl World {
 
     /// `Entrant#greater_check`.
     pub fn greater_check(&mut self, e: usize, feat_no: i64, t: i64, point: i64) -> bool {
+        if self.ents[e].rakshasa && t != super::deck::SWD {
+            return false;
+        }
         let mut ret = false;
         let mut value = 0;
         for (counter, c) in self.ents[e].table.clone().into_iter().enumerate() {

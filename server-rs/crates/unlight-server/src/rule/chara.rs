@@ -801,7 +801,21 @@ impl World {
             }
             "check_harbour" => {
                 if using && !self.ents[owner].initiative && self.ents[owner].is_highgate && self.duel.tmp_damage > 0 {
-                    unimplemented!("harbour");
+                    let se = self.second_entrant();
+                    let hps: Vec<usize> = (0..self.ents[se].hit_points.len())
+                        .filter(|&k| self.ents[se].hit_points[k] > 0 && self.charas[se][k].row.charactor_id == 4010)
+                        .collect();
+                    if !hps.is_empty() {
+                        let d = self.duel.tmp_damage.div_euclid(2);
+                        self.attribute_party_damage(s, i, owner, vec![hps[0]], d, super::feats::ATTRIBUTE_CONSTANT,
+                                                    super::feats::TARGET_TYPE_SINGLE, 1, false);
+                        self.duel.tmp_damage = 0;
+                        self.set_state(owner, hps[0], STATE_SEAL, 1, 0);
+                        let v = self.charas[owner][hps[0]].status[STATE_SEAL][0];
+                        self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event",
+                                vec![V::B(true), V::I(hps[0] as i64), V::I(STATE_SEAL as i64), V::I(v)]);
+                    }
+                    self.ents[owner].is_highgate = false;
                 }
                 V::Nil
             }
