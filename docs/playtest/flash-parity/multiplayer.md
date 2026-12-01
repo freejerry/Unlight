@@ -116,7 +116,13 @@
 
 另跑一局 `[1,41,351]` 對 `[21,141,191]`，雙方都積極出牌：兩端各收到四次 `SC80` 技能使用（#49 劫影攻擊、#240 月光），也收到 `SC62` 武器更新和 `SC63` 手牌上限更新，核心都沒有轉為無法確認。期間發生三次死亡換角，最後一次的換角與第 18 回合的結算同時抵達，兩端都先完成換角演出，再進入結果並領獎。
 
-尚待驗收：其餘角色技能的真人實跑。另有繁中 Flash 雙端同局對照、和局後的領獎流程，以及 `SC62`、`SC63` 畫面表現與 Flash 的對照。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
+### 繁中 Flash 雙端 3vs3 對照
+
+雲端容器內就能跑原版：`/opt/unlight/ruffle-web` 配 `/tmp/unlight-legacy-build/dist/Unlight.swf`，用 `serve.py --match-channel --port 4391 --server-offset 7900 --client … --ruffle /opt/unlight/ruffle-web` 接上同一組 Ruby，Chromium 需加 `--use-gl=angle --use-angle=swiftshader`，頁面要套 `check_browser.route_original_debug_bridge`。帳號先由新版註冊，再用 `match-3v3-fixture.rb` 配好三張角色卡，之後在 Ruffle 舞台上以座標點擊：登入框 (632,88)／(632,121)／(614,154)，公告 OK (380,540)，DUEL (272,250)，頻道 (95,78)，建房 (83,434)，規則下拉 (384,341) 選 3vs3 (370,391)，房名 (424,259)，確定 (330,391)；訪客點房間 (185,68) 再按進入 (440,294)。
+
+兩端以 `[1,41,351]` 對 `[21,141,191]` 完成開場（雙方立繪、我方三卡與對手首卡加兩張 unknown、角色名與稱號）、抽牌、移動與攻防。新版同陣容同步實跑，戰場、立繪位置、距離標示、手牌列、底部候補欄（名稱、LV、ATK、DEF、HP）及攻防數值列都與 Flash 一致。差異：Flash 在訊息區顯示戰鬥訊息（開場為「Multi Duel」），新版這一區是空的；建房對話框的中文標籤在 Ruffle 中沒有字形，屬 Ruffle 字型限制。 [Flash 與新版對照](multiplayer-3v3/19-flash-vs-native-3v3-opening.jpg) · [Flash 雙端連續畫面](multiplayer-3v3/20-flash-two-client-3v3-sequence.jpg)
+
+尚待驗收：其餘角色技能的真人實跑、戰鬥訊息區。另有繁中 Flash 雙端同局對照、和局後的領獎流程，以及 `SC62`、`SC63` 畫面表現與 Flash 的對照。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
 
 ## 目前整合版
 
