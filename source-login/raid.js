@@ -96,7 +96,7 @@ async function paintDeckCards(deck, holder, session, signal) {
   }
 }
 
-export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWarning }) {
+export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWarning, onRaidDuel }) {
   const controller = new AbortController();
   const lifetime = AbortSignal.any([controller.signal, signal]);
   const document = host.ownerDocument;
@@ -271,6 +271,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   let timeScale = 0;
   let timers = [];
   const front = get('.raid-front');
+  let duelWait = false;
   const codeButton = get('#lobby-raid-code');
   const codePanel = get('#lobby-raid-code-panel');
   const codeInput = get('#lobby-raid-code-input');
@@ -842,6 +843,45 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     modalReturn = null;
   }
 
+  function setDuelWait(waiting) {
+    duelWait = waiting;
+    for (const child of view.children) if (child !== status) child.inert = waiting;
+  }
+
+  // RaidView.infoUpdate: the notices, the selected boss's HP and the ranking are read again.
+  function infoUpdate() {
+    raid?.requestNotice();
+    if (selectedId) {
+      raid?.requestBossHp(selectedId);
+      paintRankPage();
+      paintMyRank();
+    }
+  }
+
+  // RaidServer.scDetermineSession starts RaidCtrl.battle 1.1 s later; RaidView.loading then burns the scene away.
+  async function openDuel(duel) {
+    await new Promise(resolve => { window.setTimeout(resolve, 1100); });
+    if (lifetime.aborted || !onRaidDuel) return;
+    try {
+      await onRaidDuel(duel, {
+        raidView: view, sourceAvatar: get('.avatar-portrait'),
+        // RaidView.exitGame: the boss HP and the list are refreshed before the Raid scene shows again.
+        restore() {
+          duel.close();
+          setDuelWait(false);
+          paintHp();
+          paintInfoHp();
+          paintList();
+          infoUpdate();
+        },
+      });
+    } catch {
+      duel.close();
+      setDuelWait(false);
+      void onWarning?.({ title: '警告', message: '無法開啟對戰。', signal: lifetime });
+    }
+  }
+
   // BaseCtrl.errorAlert: Const.ERROR_STR under the "警告" title.
   function showError(code) {
     const message = ERROR_STRINGS[code];
@@ -979,9 +1019,12 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     raid = opened;
     await refreshProfounds();
     if (lifetime.aborted) return;
-    raid.subscribe(({ kind, profoundId, change, code, hash }) => {
+    raid.subscribe(({ kind, profoundId, change, code, hash, duel }) => {
       if (kind === 'profound') void changeProfound(profoundId, change).catch(() => {});
-      else if (kind === 'error') showError(code);
+      else if (kind === 'error') {
+        showError(code);
+        if (duel === true && duelWait) setDuelWait(false);
+      } else if (kind === 'duel') void openDuel(duel);
       else if (kind === 'hash') showCopyPanel(hash);
       else if (kind === 'rank') {
         paintTimes();
@@ -1058,8 +1101,10 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     const useAp = paintStartAp();
     const turns = startTurn.value() + 1;
     closePanel();
-    if (selectedId && useAp !== undefined && session.initialData.avatar.energy >= useAp) raid?.startBossDuel?.(selectedId, turns, useAp);
-    else void onWarning?.({ title: '警告', message: 'AP不足', signal: lifetime });
+    if (selectedId && useAp !== undefined && session.initialData.avatar.energy >= useAp) {
+      // The scene stays closed to the mouse until the duel opens or RaidCtrl.BTL_START_FAILED arrives.
+      if (raid?.startBossDuel(selectedId, turns, useAp)) setDuelWait(true);
+    } else void onWarning?.({ title: '警告', message: 'AP不足', signal: lifetime });
   });
   listen(get('#lobby-raid-url'), 'click', () => { if (selectedId && !modal) raid?.requestHash(selectedId); });
   listen(get('#lobby-raid-copy-close'), 'click', closePanel);

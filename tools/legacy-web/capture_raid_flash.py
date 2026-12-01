@@ -27,6 +27,8 @@ def main():
     parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
     parser.add_argument("--hover", action="append", default=[], help="X,Y stage positions to hover after the scene opens")
     parser.add_argument("--frames", type=int, default=12)
+    parser.add_argument("--after-frames", type=int, default=0, help="Frames saved after the clicks, for a boss duel")
+    parser.add_argument("--after-interval", type=float, default=4, help="Seconds between those frames")
     parser.add_argument("--click", action="append", default=[], help="X,Y stage clicks after the scene opens")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
@@ -71,6 +73,10 @@ def main():
             cf.at(flash, x, y, 3000)
             shot += 1
             flash.screenshot(path=str(args.out / f"raid-{shot:02d}-click-{x}-{y}.png"))
+        for index in range(args.after_frames):
+            flash.wait_for_timeout(int(args.after_interval * 1000))
+            flash.screenshot(path=str(args.out / f"after-{index:03d}.png"))
+            print(round(time.monotonic(), 1), "after", index, flush=True)
         browser.close()
 
 

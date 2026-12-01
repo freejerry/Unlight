@@ -38,7 +38,7 @@ GEM_TITLE = "GET GEM!!"
 STAGE = (760, 680)
 RESULT_ORIGIN = (380, 250)
 # ResultImage.as uses gotoAndPlay(1), then maincall's child scripts stop on these frames.
-OUTCOMES = {"win": (18, 28), "lose": (34, 26), "draw": (43, 24)}
+OUTCOMES = {"win": (18, 28), "lose": (34, 26), "draw": (43, 24), "timeup": (46, 24)}
 LEVEL_UP_STOP = 50
 LEVEL_UP_COUNT = 80
 

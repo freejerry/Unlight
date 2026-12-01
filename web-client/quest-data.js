@@ -705,7 +705,8 @@ export function readQuestDuelFinishReply(reply, { awards = false } = {}) {
   const [gems, exp, expBonus, gemsPow, expPow, totalGems, totalExp] = Array.from({ length: 7 }, () => reply.int());
   const bonus = readDuelBoolean(reply);
   reply.done();
-  if (result < 0 || result > 2) throw new Error('Invalid quest duel result.');
+  // constants.rb RESULT_*: win, lose, draw, dead end, deleted, Profound deleted, and time-up of a Raid duel.
+  if (result < 0 || result > 6) throw new Error('Invalid quest duel result.');
   return awards ? { result, gems, exp, expBonus, gemsPow, expPow, totalGems, totalExp, bonus } : { result, bonus };
 }
 

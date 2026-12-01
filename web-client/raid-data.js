@@ -374,3 +374,91 @@ export function createProfoundRanking({ requestList, requestMine, now = () => Da
   };
   return model;
 }
+
+// RaidServer (raidcommand.rb). Its duel commands are Game's (gamecommand.rb) under other numbers.
+export const RAID_ERROR_REPLY = 4;
+export const RAID_INVENTORY_REPLY = 5; // sc_resend_profound_inventory, as RaidData sends it
+export const RAID_INVENTORY_FINISH_REPLY = 6;
+export const RAID_DECK_INDEX_REPLY = 7;
+export const RAID_PROFOUND_MESSAGE_REPLY = 9; // sc_prf_message_str_data
+export const RAID_SESSION_REPLY = 10;
+export const RAID_DUEL_START_REPLY = 11;
+export const RAID_NOTICE_REPLY = 99;
+export const RAID_ACHIEVEMENT_REPLIES = [100, 101, 102, 103];
+export const RAID_COMBINE_WEAPON_REPLY = 104;
+export const RAID_BUFF_LIMIT_REPLY = 105; // sc_add_buff_limit(buff_id, value, turn, limit_time)
+export const RAID_SCORE_REPLY = 106;
+export const RAID_RAGE_REPLY = 107;
+export const RAID_FINISHED_DUEL_REPLY = 108;
+export const RAID_BOSS_DUEL_START_REQUEST = 5; // cs_boss_duel_start(inv_id, turn, use_ap)
+
+/** The RaidServer reply that carries a Game duel reply (gamecommand.rb number), or null when Raid has none. */
+export function raidReplyForGame(game) {
+  if (game === 4) return RAID_ERROR_REPLY;
+  if (game === 6) return 8; // sc_message_str_data
+  if (game === 11 || game === 12) return game + 1; // the two duel finishes
+  if (game >= 13 && game <= 66) return game + 1; // phases, entrant actions and events up to sc_set_field_status_event
+  if (game === 67 || game === 68) return game + 29; // sc_duel_bonus_event, sc_set_turn_event sit after the rewards
+  if (game >= 69 && game <= 96) return game - 1; // sc_card_lock_event … sc_reward_final_result
+  if (game === 97) return 98; // sc_use_item
+  return null;
+}
+
+export function gameReplyForRaid(raid) {
+  if (raid === RAID_ERROR_REPLY) return 4;
+  if (raid === 8) return 6;
+  if (raid === 12 || raid === 13) return raid - 1;
+  if (raid >= 14 && raid <= 67) return raid - 1;
+  if (raid >= 68 && raid <= 95) return raid + 1;
+  if (raid === 96 || raid === 97) return raid - 29;
+  if (raid === 98) return 97;
+  return null;
+}
+
+/** cs_start_ok … cs_retry_reward are Game 7–24 and Raid 6–23; cs_avatar_use_item is Game 25 and Raid 4. */
+export function raidRequestForGame(game) {
+  if (game >= 7 && game <= 24) return game - 1;
+  if (game === 25) return 4;
+  return null;
+}
+
+function readRaidRoster(reply) {
+  const text = reply.string(64);
+  const ids = text === '' ? [] : text.split(',').map(Number);
+  if (ids.length > 3 || ids.some((id, index) => !Number.isSafeInteger(id) || id < 0 || String(id) !== text.split(',')[index])) {
+    throw new Error('Invalid Raid roster.');
+  }
+  return Object.freeze(ids);
+}
+
+/** sc_determine_session: RaidController#do_determine_session(-1, "Boss", …) with the damage both decks start from. */
+export function readRaidSession(reply) {
+  const opponentPlayerId = reply.int();
+  const opponentName = reply.string(TEXT_LIMIT, true);
+  const playerCardIds = readRaidRoster(reply);
+  const opponentCardIds = readRaidRoster(reply);
+  const startDialogue = reply.string(64 * 1024, true);
+  const stage = reply.byte();
+  const damage = [reply.int(), reply.int(), reply.int(), reply.int(), reply.int(), reply.int()];
+  reply.done();
+  if (!playerCardIds.length || !opponentCardIds.length || stage < 0 || damage.some(value => value < 0)) {
+    throw new Error('Invalid Raid session.');
+  }
+  return Object.freeze({ opponentPlayerId, opponentName, playerCardIds, opponentCardIds, startDialogue, stage,
+    playerDamage: Object.freeze(damage.slice(0, playerCardIds.length)),
+    opponentDamage: Object.freeze(damage.slice(3, 3 + opponentCardIds.length)) });
+}
+
+/** sc_three_to_three_duel_start(deck, own event deck, foe event deck, distance, multi). */
+export function readRaidDuelStart(reply) {
+  const deckSize = reply.byte();
+  const playerEventDeckSize = reply.byte();
+  const opponentEventDeckSize = reply.byte();
+  const distance = reply.byte();
+  const multi = flag(reply);
+  reply.done();
+  if ([deckSize, playerEventDeckSize, opponentEventDeckSize].some(size => size < 0) || distance < 1 || distance > 3) {
+    throw new Error('Invalid Raid duel start.');
+  }
+  return Object.freeze({ deckSize, playerEventDeckSize, opponentEventDeckSize, distance, multi });
+}

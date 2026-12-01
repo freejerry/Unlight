@@ -198,3 +198,56 @@ test('the start panel art keeps raid_turn_ch geometry and StartBattlePanel boxes
   const strings = await import('../../source-login/error-strings.js');
   assert.equal(Object.keys(strings.ERROR_STRINGS).length, 113);
 });
+
+test('RaidServer duel replies map onto the Game numbering of gamecommand.rb', async () => {
+  const raid = await import('../../web-client/raid-data.js');
+  // name: [Game number, Raid number] read from gamecommand.rb and raidcommand.rb.
+  const replies = { sc_error_no: [4, 4], sc_message_str_data: [6, 8], sc_one_to_one_duel_finish: [11, 12],
+    sc_three_to_three_duel_finish: [12, 13], sc_duel_start_turn_phase: [13, 14], sc_duel_finish_turn_phase: [29, 30],
+    sc_entrant_constraint_event: [46, 47], sc_set_field_status_event: [66, 67], sc_duel_bonus_event: [67, 96],
+    sc_set_turn_event: [68, 97], sc_card_lock_event: [69, 68], sc_entrant_stuffed_toys_set_event: [91, 90],
+    sc_reward_final_result: [96, 95], sc_use_item: [97, 98] };
+  for (const [name, [game, wire]] of Object.entries(replies)) {
+    assert.equal(raid.raidReplyForGame(game), wire, name);
+    assert.equal(raid.gameReplyForRaid(wire), game, name);
+  }
+  const mapped = new Set();
+  for (let game = 0; game < 110; game += 1) {
+    const wire = raid.raidReplyForGame(game);
+    if (wire === null) continue;
+    assert.equal(raid.gameReplyForRaid(wire), game);
+    assert.equal(mapped.has(wire), false);
+    mapped.add(wire);
+  }
+  assert.equal(mapped.size, 89);
+  // Game's own opening, inventory and achievement replies have no duel counterpart on RaidServer.
+  for (const game of [5, 7, 8, 9, 10, 98, 99, 100]) assert.equal(raid.raidReplyForGame(game), null);
+  for (const wire of [5, 6, 7, 9, 10, 11, 99, 100, 105, 106, 107, 108]) assert.equal(raid.gameReplyForRaid(wire), null);
+  // cs_start_ok … cs_retry_reward, then cs_avatar_use_item.
+  assert.deepEqual([7, 8, 20, 24, 25, 6, 26].map(raid.raidRequestForGame), [6, 7, 19, 23, 4, null, null]);
+  assert.equal(raid.RAID_BOSS_DUEL_START_REQUEST, 5);
+
+  // sc_determine_session(-1, "Boss", cards, boss cards, "", stage, three damages each).
+  const session = Buffer.concat([Buffer.from([0, raid.RAID_SESSION_REPLY]), int(-1), text('Boss'), text('10'), text('30129'), text(''),
+    Buffer.from([4]), int(3), int(0), int(0), int(120), int(0), int(0)]);
+  assert.deepEqual(raid.readRaidSession(readReply(session)), { opponentPlayerId: -1, opponentName: 'Boss', playerCardIds: [10],
+    opponentCardIds: [30129], startDialogue: '', stage: 4, playerDamage: [3], opponentDamage: [120] });
+  const start = Buffer.concat([Buffer.from([0, raid.RAID_DUEL_START_REPLY]), Buffer.from([40, 6, 18, 2, 1])]);
+  assert.deepEqual(raid.readRaidDuelStart(readReply(start)), { deckSize: 40, playerEventDeckSize: 6, opponentEventDeckSize: 18,
+    distance: 2, multi: true });
+});
+
+test('a Raid time-up reads as a duel result and has its own result clip', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { readQuestDuelFinishReply } = await import('../../web-client/quest-data.js');
+  const finish = result => readQuestDuelFinishReply(readReply(Buffer.concat([Buffer.from([0, 41, result]),
+    ...[2, 15, 0, 100, 100, 2, 15].map(int), Buffer.from([0])])));
+  assert.deepEqual(finish(6), { result: 6, bonus: false });
+  assert.throws(() => finish(7));
+  const index = JSON.parse(await readFile(new URL('../../source-login/quest-result-art/index.json', import.meta.url), 'utf8'));
+  assert.equal(index.outcomes.timeup.frames.length, 24);
+  const view = await readFile(new URL('../../source-login/quest-battle-result.js', import.meta.url), 'utf8');
+  assert.match(view, /resultNames = \['win', 'lose', 'draw', 'lose', 'lose', 'lose', 'timeup'\]/);
+  const stands = JSON.parse(await readFile(new URL('../../source-login/battle-card-art/index.json', import.meta.url), 'utf8'));
+  for (const id of ['30001', '30019', '30129', '30135']) assert.ok(stands.stands[id]?.stand?.file, id);
+});

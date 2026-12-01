@@ -3,8 +3,9 @@ import { mountQuestBattleBonus } from './quest-battle-bonus.js';
 
 const resultArt = new URL('./quest-result-art/', import.meta.url);
 const standArt = new URL('./battle-card-art/', import.meta.url);
-const resultNames = ['win', 'lose', 'draw'];
-const resultText = ['勝利', '敗北', '平手'];
+// ResultImage.RESULT_IDX: dead end and the two deleted results show the lose clip, a Raid time-up its own.
+const resultNames = ['win', 'lose', 'draw', 'lose', 'lose', 'lose', 'timeup'];
+const resultText = ['勝利', '敗北', '平手', '敗北', '敗北', '敗北', '時間到'];
 const awardNames = ['gems', 'exp', 'expBonus', 'gemsPow', 'expPow', 'totalGems', 'totalExp'];
 const sineOut = 'linear(0,.1951,.3827,.5556,.7071,.8315,.9239,.9808,1)';
 const bitmaps = new Map();

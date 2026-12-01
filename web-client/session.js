@@ -23,7 +23,11 @@ import {
   RAID_DATA_NOTICE_REQUEST, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_DECK_INDEX_REQUEST, RAID_DATA_RANK_REPLY, RAID_DATA_BOSS_HP_REPLY,
   RAID_DATA_RANK_INFO_REQUEST, RAID_DATA_UPDATE_BOSS_HP_REQUEST, RAID_RANK_LIST_REQUEST, RAID_RANK_INFO_REQUEST, RAID_RANK_LIST_REPLY, RAID_RANK_REPLY,
   RAID_DATA_BOSS_DAMAGE_REPLY, RAID_DATA_GIVE_UP_REQUEST, RAID_DATA_GET_PROFOUND_REQUEST, RAID_DATA_HASH_REQUEST,
-  RAID_DATA_HASH_REPLY, RAID_DATA_CHANGE_CONFIG_REQUEST, RAID_DATA_CHECK_REWARD_REQUEST, profoundResendChange, readRaidError, readRaidHash, createProfoundRanking, readRaidBossDamage, readRaidRankingList, readRaidProfoundInventory, readRaidNotice, readRaidRank, readRaidBossHp, parseRaidTime,
+  RAID_DATA_HASH_REPLY, RAID_DATA_CHANGE_CONFIG_REQUEST, RAID_DATA_CHECK_REWARD_REQUEST,
+  RAID_ERROR_REPLY, RAID_INVENTORY_REPLY, RAID_INVENTORY_FINISH_REPLY, RAID_PROFOUND_MESSAGE_REPLY, RAID_SESSION_REPLY,
+  RAID_DUEL_START_REPLY, RAID_NOTICE_REPLY, RAID_BUFF_LIMIT_REPLY, RAID_SCORE_REPLY, RAID_RAGE_REPLY, RAID_FINISHED_DUEL_REPLY,
+  RAID_BOSS_DUEL_START_REQUEST, raidReplyForGame, gameReplyForRaid, raidRequestForGame, readRaidSession, readRaidDuelStart,
+  profoundResendChange, readRaidError, readRaidHash, createProfoundRanking, readRaidBossDamage, readRaidRankingList, readRaidProfoundInventory, readRaidNotice, readRaidRank, readRaidBossHp, parseRaidTime,
 } from './raid-data.js';
 import { formatDuelMessage, formatHitPointMessage } from './duel-message.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
@@ -3888,8 +3892,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
   }
 
+  // DropTable keeps the change button live in every 3vs3 duel; only a constraint event turns it off. With one
+  // character left, Entrant#move opens no change phase and the direction just skips the heal of staying.
   function canRequestCharacterChange() {
-    return phase === 'move' && encounter.duel.multi && roster.player.cards.filter((card) => card.alive === true).length > 1;
+    return phase === 'move' && encounter.duel.multi;
   }
 
   function characterChoices() {
@@ -5557,19 +5563,24 @@ function questReplyForGame(command) {
 }
 
 /** Run a verified Match Game duel on the Quest battle core through the original command offsets. */
-export function observeGameDuel(gameSocket, opening, { signal, onFinish, chat = null } = {}) {
+export function observeGameDuel(gameSocket, opening, { signal, onFinish, chat = null, wire = null } = {}) {
   const operationChecks = new Set();
+  // RaidServer carries the same duel commands under its own numbers (raidcommand.rb).
+  const replyFor = wire?.replyForGame ?? ((game) => game);
+  const gameFor = wire?.gameForReply ?? ((reply) => reply);
+  const requestFor = wire?.requestForGame ?? ((game) => (game < 6 || game > 25 ? null : game));
   const socket = {
     get closed() { return gameSocket.closed; },
     assertOpen: () => gameSocket.assertOpen(),
     observe(commands, receive) {
       const game = [...new Set(commands.map(gameReplyForQuest).filter((command) => command !== null))];
-      return gameSocket.observe(game, (reply) => receive({ ...reply, command: questReplyForGame(reply.command) }));
+      const sent = game.map(replyFor).filter((command) => command !== null);
+      return gameSocket.observe(sent, (reply) => receive({ ...reply, command: questReplyForGame(gameFor(reply.command)) }));
     },
     send(command, fields) {
-      const game = command - GAME_QUEST_REQUEST_OFFSET;
-      if (game < 6 || game > 25) throw new SessionError('protocol');
-      gameSocket.send(game, fields);
+      const request = requestFor(command - GAME_QUEST_REQUEST_OFFSET);
+      if (request === null) throw new SessionError('protocol');
+      gameSocket.send(request, fields);
     },
   };
   const multi = opening.rule === 1;
@@ -6871,7 +6882,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (!initialData?.avatar) throw new SessionError('raid-unavailable');
     auth.assertOpen();
     const entry = { controller: new AbortController(), peers: [], ready: false, profounds: new Map(), notices: [],
-      rankings: new Map(), listeners: new Set() };
+      rankings: new Map(), listeners: new Set(), duel: null, duelRoute: null, duelRequest: null, duelSession: null, duelCount: 0 };
     const publish = (change) => {
       for (const listener of [...entry.listeners]) {
         try { listener(change); } catch { /* A scene listener cannot break the Raid connection. */ }
@@ -6924,17 +6935,118 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       });
       let listed;
       const list = new Promise((resolve, reject) => { listed = { resolve, reject }; });
+      const receiveInventory = (reply) => {
+        const row = readRaidProfoundInventory(reply);
+        // Profound keeps the damage it shows (viewDamage) apart from the damage of the last inventory row.
+        const change = profoundResendChange(entry.profounds.get(row.profoundId), row);
+        entry.profounds.set(row.profoundId, Object.freeze({ ...row, viewDamage: row.damage,
+          closeAtTime: parseRaidTime(row.closeAt), createdAtTime: parseRaidTime(row.createdAt) }));
+        if (entry.ready) publish({ kind: 'profound', profoundId: row.profoundId, change });
+      };
+      // RaidServer: one observer for the whole connection. While a boss duel runs, its Game-shaped replies go to
+      // the battle core; the Raid-only ones stay here.
+      const raidPeer = entry.peers.find(({ service }) => service === 'raid');
+      const raidWire = Object.freeze({ replyForGame: raidReplyForGame, gameForReply: gameReplyForRaid, requestForGame: raidRequestForGame });
+      const duelSocket = {
+        get closed() { return raidPeer.socket.closed; },
+        assertOpen: () => raidPeer.socket.assertOpen(),
+        observe(commands, receive) {
+          const route = { commands: new Set(commands), receive };
+          entry.duelRoute = route;
+          return () => { if (entry.duelRoute === route) entry.duelRoute = null; };
+        },
+        send: (command, fields) => raidPeer.socket.send(command, fields),
+      };
+      const finishBossDuel = (duel, outcome) => {
+        if (entry.duel !== duel) return;
+        duel.outcome = outcome;
+        // The EXP and level of this duel reach the avatar through the Lobby's update check.
+        entry.receivedDuelResult = true;
+      };
+      const openBossDuel = (start) => {
+        const request = entry.duelRequest;
+        const session = entry.duelSession;
+        entry.duelSession = null;
+        if (!request || !session || entry.duel) throw new SessionError('protocol');
+        const { level, exp } = initialData.avatar;
+        const duel = { profoundId: request.profoundId, turns: request.turns, score: null, buffLimits: [], outcome: null };
+        const opening = Object.freeze({ roomId: `raid-${request.inventoryId}-${++entry.duelCount}`, rule: start.multi ? 1 : 0,
+          stage: session.stage, playerCardIds: session.playerCardIds, opponentCardIds: session.opponentCardIds,
+          playerDamage: session.playerDamage, opponentDamage: session.opponentDamage, opponentName: session.opponentName,
+          deckSize: start.deckSize, playerEventDeckSize: start.playerEventDeckSize,
+          opponentEventDeckSize: start.opponentEventDeckSize, distance: start.distance, messages: Object.freeze([]) });
+        entry.duel = duel;
+        duel.play = observeGameDuel(duelSocket, opening, { signal: entry.controller.signal, wire: raidWire,
+          onFinish: (outcome) => finishBossDuel(duel, outcome) });
+        duel.receipt = Object.freeze({ profoundId: duel.profoundId, turns: duel.turns, opening, play: duel.play,
+          avatarBefore: Number.isInteger(level) && level > 0 && Number.isInteger(exp) && exp >= 0 ? Object.freeze({ level, exp }) : null,
+          get score() { return duel.score; },
+          get outcome() { return duel.outcome; },
+          // RaidView.exitGame: the duel objects leave and the Raid scene comes back.
+          close() {
+            if (entry.duel !== duel) return;
+            duel.play.dispose();
+            entry.duel = null;
+            entry.duelRoute = null;
+            entry.duelRequest = null;
+            // RaidView.exitGame: LobbyCtrl.avatarUpdateCheck reads the avatar's level, EXP, Gem and AP again.
+            if (lobby.verified && !profileRequest && !questRequest && !questReturn) sendLobbyRefresh();
+          },
+        });
+        publish({ kind: 'duel', duel: duel.receipt });
+      };
+      raidPeer.socket.observe(Array.from({ length: 105 }, (_, index) => index + 4), (reply) => {
+        try {
+          const { command } = reply;
+          if (entry.duelRoute?.commands.has(command)) {
+            entry.duelRoute.receive(reply);
+          } else if (command === RAID_INVENTORY_REPLY) {
+            receiveInventory(reply);
+          } else if (command === RAID_INVENTORY_FINISH_REPLY) {
+            reply.done();
+          } else if (command === RAID_ERROR_REPLY) {
+            const code = readRaidError(reply);
+            // RaidServer.scErrorNo: the alert, and battleStartFailed for the codes of Const.PRF_ERROR_LIST.
+            if (!entry.duel) entry.duelRequest = null;
+            if (entry.ready) publish({ kind: 'error', code, duel: true });
+          } else if (command === RAID_SESSION_REPLY) {
+            entry.duelSession = readRaidSession(reply);
+          } else if (command === RAID_DUEL_START_REPLY) {
+            openBossDuel(readRaidDuelStart(reply));
+          } else if (command === RAID_NOTICE_REPLY) {
+            entry.notices.push(readRaidNotice(reply));
+            if (entry.ready) publish({ kind: 'notice' });
+          } else if (command === RAID_SCORE_REPLY) {
+            const score = reply.int();
+            reply.done();
+            if (entry.duel) entry.duel.score = score;
+            if (entry.ready) publish({ kind: 'duel-score', score });
+          } else if (command === RAID_BUFF_LIMIT_REPLY) {
+            const limit = Object.freeze({ buffId: reply.int(), value: reply.int(), turn: reply.int(), limitTime: reply.int() });
+            reply.done();
+            if (entry.ready) publish({ kind: 'duel-buff-limit', limit });
+          } else if (command === RAID_RAGE_REPLY) {
+            const cards = reply.string(DUEL_MESSAGE_LIMIT, true);
+            reply.done();
+            if (entry.ready) publish({ kind: 'duel-rage', cards: cards === '' ? [] : cards.split(',') });
+          } else if (command === RAID_PROFOUND_MESSAGE_REPLY) {
+            const text = reply.string(DUEL_MESSAGE_LIMIT, true);
+            reply.done();
+            if (entry.ready) publish({ kind: 'profound-message', text });
+          } else if (command === RAID_FINISHED_DUEL_REPLY) {
+            reply.done();
+            if (entry.ready) publish({ kind: 'duel-finished' });
+          }
+        } catch {
+          void closeRaid(entry, 'network');
+        }
+      });
       dataPeer.socket.observe([RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY,
         RAID_DATA_NOTICE_REPLY, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_RANK_REPLY, RAID_DATA_BOSS_HP_REPLY,
         RAID_DATA_BOSS_DAMAGE_REPLY, RAID_DATA_HASH_REPLY], (reply) => {
         try {
           if (reply.command === RAID_DATA_INVENTORY_REPLY) {
-            const row = readRaidProfoundInventory(reply);
-            // Profound keeps the damage it shows (viewDamage) apart from the damage of the last inventory row.
-            const change = profoundResendChange(entry.profounds.get(row.profoundId), row);
-            entry.profounds.set(row.profoundId, Object.freeze({ ...row, viewDamage: row.damage,
-              closeAtTime: parseRaidTime(row.closeAt), createdAtTime: parseRaidTime(row.createdAt) }));
-            if (entry.ready) publish({ kind: 'profound', profoundId: row.profoundId, change });
+            receiveInventory(reply);
           } else if (reply.command === RAID_DATA_ERROR_REPLY) {
             const code = readRaidError(reply);
             if (entry.ready) publish({ kind: 'error', code });
@@ -7006,6 +7118,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         giveUp(profoundId) {
           const row = entry.profounds.get(profoundId);
           if (live()) dataPeer.socket.send(RAID_DATA_GIVE_UP_REQUEST, [row?.inventoryId ?? 0]);
+        },
+        // RaidCtrl.bossDuelStart: cs_boss_duel_start takes the inventory row, the chosen turn count and its AP.
+        startBossDuel(profoundId, turns, useAp) {
+          const row = entry.profounds.get(profoundId);
+          if (!row || !live() || entry.duel || entry.duelRequest) return false;
+          entry.duelRequest = { profoundId, inventoryId: row.inventoryId, turns };
+          raidPeer.socket.send(RAID_BOSS_DUEL_START_REQUEST, [row.inventoryId, turns, useAp]);
+          return true;
         },
         requestNotice() { if (live()) dataPeer.socket.send(RAID_DATA_NOTICE_REQUEST, []); },
         checkReward() { if (live()) dataPeer.socket.send(RAID_DATA_CHECK_REWARD_REQUEST, []); },
@@ -8081,8 +8201,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (command === LOBBY_EXP_REPLY || command === LOBBY_MATCH_RESULT_REPLY) {
       // The purification flames (#40, #41) reset the record through the same SC26 outside a match.
       const itemReset = command === LOBBY_MATCH_RESULT_REPLY && lobbyItemUse?.dispatched;
-      if (!matchEntry?.receivedDuelResult && !itemReset) return;
-    } else if (command === LOBBY_LEVEL_REPLY && matchEntry?.receivedDuelResult && marker > 0) {
+      if (!matchEntry?.receivedDuelResult && !raidEntry?.receivedDuelResult && !itemReset) return;
+    } else if (command === LOBBY_LEVEL_REPLY && (matchEntry?.receivedDuelResult || raidEntry?.receivedDuelResult) && marker > 0) {
       patch = { level: marker };
     }
     if (!patch || (questScene?.energyOwned && (command === LOBBY_ENERGY_REPLY || command === LOBBY_ENERGY_MAX_REPLY))) return;

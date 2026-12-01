@@ -568,6 +568,180 @@
       ],
       "framesPerSecond": 40.8,
       "holdLast": true
+    },
+    "timeup": {
+      "frames": [
+        {
+          "file": "timeup-01.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-02.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-03.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-04.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-05.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-06.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-07.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-08.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-09.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-10.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-11.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        },
+        {
+          "file": "timeup-12.png",
+          "x": 220,
+          "y": 94,
+          "width": 320,
+          "height": 312
+        }
+      ],
+      "framesPerSecond": 40.8,
+      "holdLast": true
     }
   },
   "rewards": {
@@ -2931,6 +3105,102 @@
       "sourceShape": 2,
       "sourceSprite": 3,
       "sourceFrame": 1
+    },
+    "timeup-01.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "09dbd8429f03e0435b8ddc8c035e474b16863a56f8a585f56b94adec0b217659",
+      "sourceFrame": 1,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-02.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "d27611069c79b08e3cd2c875dc927fd1999a9168df4d4b95a93fef853b078f16",
+      "sourceFrame": 2,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-03.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "f261b6e656f3d86c6bb576f97fc35e10d29e31c323b514964294a72ef1aef1e4",
+      "sourceFrame": 3,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-04.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "24800ace980f7b7fdb188453a033eccbcf3c02d8111b307ba217604b25505c16",
+      "sourceFrame": 4,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-05.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "e8f0d1bc05a86f116c1e2793a9acf02587e3fbfe4c5c8a7b4f733291ad9af1f2",
+      "sourceFrame": 5,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-06.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "c4bd711d9c62d67345766283dd861f5548584ee9c56dbd23a880ff7e3f429f2c",
+      "sourceFrame": 6,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-07.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "56c570192ff8c9c494cd70addf53e05bd5230ebcde00462310cb09034839c6c2",
+      "sourceFrame": 7,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-08.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "e9ae0850e01602ddbadb29cdaf24f87e51dba80a317f52c8ea4ae028fdbd9be3",
+      "sourceFrame": 8,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-09.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "831974cf322625c4e290cae236be1d7306912879f7a924c44e132737c7248702",
+      "sourceFrame": 9,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-10.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "bbbe7f7a9c641a447cbe83da848ef684b7fd9357e92c520bc177b556e16c0dba",
+      "sourceFrame": 10,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-11.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "e6a125932ad9d3391ff9ccedd9308b2d50dc5a8e369fbc321ceb5567fa3b964f",
+      "sourceFrame": 11,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
+    },
+    "timeup-12.png": {
+      "source": "data/image/game/result/maincall.swf",
+      "sourceSha256": "2a29d06ae9bb830ffee6c22ba33a79ee7e21cb9a602390ecd5d2620080552f86",
+      "sha256": "82cce67db406b263f850f4403fc73cced02bb8f0aec6ec97583727c3cc02c6d0",
+      "sourceFrame": 12,
+      "sourceInstance": "timeup",
+      "sourceSprite": 46
     }
   },
   "bonus": {

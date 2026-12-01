@@ -4070,6 +4070,36 @@ export async function mountMatchBattleOpening(view, {
   });
 }
 
+/**
+ * RaidView.loading and bring: the Raid scene burns away (Transition.getBurnigTransitionThread) to the boss duel.
+ * Only the player's avatar joins the opening, and the duel runs on a Game-shaped play object.
+ */
+export async function mountRaidBattleEntry(view, board, {
+  assets, layers, encounter, definitions, sourceAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
+  loadCards, onBattleFinish, onBattleSound, returnFromBattle,
+}) {
+  const { battle, title } = createBattleElement(encounter);
+  battle.dataset.roomId = encounter.key;
+  const initialStage = mountBattleStage(battle, layers, signal);
+  view.append(battle);
+  board.inert = true;
+  title.focus({ preventScroll: true });
+  try {
+    dissolve(board, battle, assets.transition, signal);
+  } catch {
+    board.hidden = true;
+    battle.dataset.burn = 'settled';
+  }
+  const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
+  if (signal.aborted) return;
+  await runOpening(battle, sourceAvatar, { assets, encounter, definitions: cards, stands, signal });
+  if (signal.aborted) return;
+  await renderBattleHud(battle, sourceAvatar, {
+    assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted, matchPlay, readMatchReward, readRewardLevel,
+    loadCards, onBattleFinish, onBattleSound, returnToMap: returnFromBattle, initialStage, passiveArt,
+  });
+}
+
 export async function mountQuestBattleEntry(view, board, {
   encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, subscribeNextGrowth,
   isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap,

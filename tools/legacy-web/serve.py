@@ -1116,7 +1116,7 @@ def create_app(
                 "lobby-library-story.js", "lobby-library-story.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
                 "match.js", "match.css", "match-duel.js",
-                "raid.js", "raid.css", "flex-combo.js", "error-strings.js",
+                "raid.js", "raid.css", "raid-duel.js", "flex-combo.js", "error-strings.js",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
                 "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js",

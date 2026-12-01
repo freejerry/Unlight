@@ -44,6 +44,12 @@ def main():
     parser.add_argument("--hover-vortex", action="store_true", help="Hover the first vortex and save the mini info")
     parser.add_argument("--select-row", type=int, help="Click this list row (from 0) and save the stage")
     parser.add_argument("--code", help="Text typed into the code panel before a code-confirm step")
+    parser.add_argument("--duel-shots", type=int, default=0, help="After the steps, save this many stage frames")
+    parser.add_argument("--duel-interval", type=float, default=4, help="Seconds between the duel frames")
+    parser.add_argument("--play", type=int, default=0,
+                        help="After the steps, play the boss duel for up to this many seconds, close its result and wait for the Raid scene")
+    parser.add_argument("--press-change", action="store_true",
+                        help="In the first Move phase press the change button and OK before playing on")
     parser.add_argument("--step", action="append", default=[], choices=sorted(STEPS))
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
@@ -55,6 +61,7 @@ def main():
         browser = playwright.chromium.launch(executable_path=args.chromium)
         page = browser.new_context(viewport={"width": 780, "height": 680}, device_scale_factor=1).new_page()
         page.on("console", lambda message: print("console", message.type, message.text[:300], flush=True))
+        page.on("response", lambda response: response.status >= 400 and print("http", response.status, response.url, flush=True))
         page.on("pageerror", lambda error: print("pageerror", str(error)[:300], flush=True))
         cm.register(page, origin, name, password)
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
@@ -96,6 +103,38 @@ def main():
             else:
                 print(step, "deck", page.locator("#lobby-raid-active-deck-name").inner_text(), "phase",
                       view.get_attribute("data-phase"), flush=True)
+        for index in range(args.duel_shots):
+            page.wait_for_timeout(int(args.duel_interval * 1000))
+            stage.screenshot(path=str(args.out / f"duel-{index:03d}.png"))
+            battle = page.locator("#quest-map-battle")
+            print("duel", index, stage.get_attribute("data-screen"),
+                  battle.get_attribute("data-phase") if battle.count() else None, flush=True)
+        if args.press_change:
+            page.locator('[data-move-command="change"]').click()
+            page.wait_for_timeout(800)
+            stage.screenshot(path=str(args.out / "change-pressed.png"))
+            page.locator('[data-move-command="done"]').click()
+            for index in range(6):
+                page.wait_for_timeout(2500)
+                battle = page.locator("#quest-map-battle")
+                print("change", index, battle.get_attribute("data-phase"), battle.get_attribute("data-direction"),
+                      battle.get_attribute("data-combat-role"), flush=True)
+            stage.screenshot(path=str(args.out / "change-after.png"))
+        if args.play:
+            finished = cm.play_to_finish({"host": page}, args.out, seconds=args.play, aggressive=True)
+            print("finished", finished, flush=True)
+            page.wait_for_timeout(2500)
+            stage.screenshot(path=str(args.out / "result.png"))
+            for _ in range(20):
+                ok = page.locator("#quest-battle-result-ok")
+                if stage.get_attribute("data-screen") == "raid":
+                    break
+                if ok.count() and ok.is_visible() and ok.is_enabled():
+                    ok.click()
+                page.wait_for_timeout(1500)
+            page.wait_for_timeout(2500)
+            stage.screenshot(path=str(args.out / "returned.png"))
+            print("screen", stage.get_attribute("data-screen"), "count", page.locator("#lobby-raid-count").inner_text(), flush=True)
         browser.close()
 
 
