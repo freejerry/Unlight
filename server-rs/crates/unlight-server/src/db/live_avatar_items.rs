@@ -602,8 +602,20 @@ async fn update_total_duel_ranking(
     point: i64,
     st: i64,
 ) -> anyhow::Result<()> {
+    update_total_ranking(pool, "total_duel_rankings", a_id, name, point, st).await
+}
+
+/// `TotalRanking#update_ranking` on the ranking table `table`.
+pub(crate) async fn update_total_ranking(
+    pool: &SqlitePool,
+    table: &str,
+    a_id: i64,
+    name: &str,
+    point: i64,
+    st: i64,
+) -> anyhow::Result<()> {
     let (count,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM total_duel_rankings WHERE server_type = ?")
+        sqlx::query_as(&format!("SELECT COUNT(*) FROM {table} WHERE server_type = ?"))
             .bind(st)
             .fetch_one(pool)
             .await?;
@@ -611,14 +623,14 @@ async fn update_total_duel_ranking(
         0
     } else {
         let (m,): (Option<i64>,) =
-            sqlx::query_as("SELECT MIN(point) FROM total_duel_rankings WHERE server_type = ?")
+            sqlx::query_as(&format!("SELECT MIN(point) FROM {table} WHERE server_type = ?"))
                 .bind(st)
                 .fetch_one(pool)
                 .await?;
         m.unwrap_or(0)
     };
     let r: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM total_duel_rankings WHERE server_type = ? AND avatar_id = ? ORDER BY id LIMIT 1")
+        sqlx::query_as(&format!("SELECT id FROM {table} WHERE server_type = ? AND avatar_id = ? ORDER BY id LIMIT 1"))
             .bind(st)
             .bind(a_id)
             .fetch_optional(pool)
@@ -630,7 +642,7 @@ async fn update_total_duel_ranking(
             None if lr == 0 => None,
             None => {
                 let last: Option<(i64,)> = sqlx::query_as(&format!(
-                    "SELECT id FROM (SELECT id, point FROM total_duel_rankings WHERE server_type = ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}) \
+                    "SELECT id FROM (SELECT id, point FROM {table} WHERE server_type = ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}) \
                      ORDER BY point ASC LIMIT 1"
                 ))
                 .bind(st)
@@ -640,7 +652,7 @@ async fn update_total_duel_ranking(
             }
         }
     } else if let Some((id,)) = r {
-        sqlx::query("UPDATE total_duel_rankings SET point = ?, server_type = ?, updated_at = ? WHERE id = ?")
+        sqlx::query(&format!("UPDATE {table} SET point = ?, server_type = ?, updated_at = ? WHERE id = ?"))
             .bind(point)
             .bind(st)
             .bind(&now)
@@ -653,9 +665,9 @@ async fn update_total_duel_ranking(
     };
     match target {
         Some(id) => {
-            sqlx::query(
-                "UPDATE total_duel_rankings SET avatar_id = ?, name = ?, point = ?, server_type = ?, updated_at = ? WHERE id = ?",
-            )
+            sqlx::query(&format!(
+                "UPDATE {table} SET avatar_id = ?, name = ?, point = ?, server_type = ?, updated_at = ? WHERE id = ?"
+            ))
             .bind(a_id)
             .bind(name)
             .bind(point)
@@ -666,9 +678,9 @@ async fn update_total_duel_ranking(
             .await?;
         }
         None => {
-            sqlx::query(
-                "INSERT INTO total_duel_rankings (avatar_id, name, point, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-            )
+            sqlx::query(&format!(
+                "INSERT INTO {table} (avatar_id, name, point, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+            ))
             .bind(a_id)
             .bind(name)
             .bind(point)

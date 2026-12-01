@@ -2,9 +2,9 @@
 //! and print every reply, for comparing implementations.
 //!
 //! unlight-probe --auth 127.0.0.1:13001 --data 127.0.0.1:13003 --user NAME --pass PASS \
-//!     [--lobby] [--send cs_request_friend_list=1,0,10 ...]
+//!     [--lobby | --quest] [--send cs_request_friend_list=1,0,10 ...]
 //!
-//! With `--lobby` the `--data` address is a Lobby server. Each `--send`
+//! With `--lobby` (`--quest`) the `--data` address is a Lobby (Quest) server. Each `--send`
 //! names a command and its field values separated by commas; it is sent
 //! after the login replies and its replies are printed under a `>> name` line.
 
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use unlight_protocol::wire::{CommandDef, Value};
-use unlight_protocol::{auth, data, lobby, Crypt};
+use unlight_protocol::{auth, data, lobby, quest, Crypt};
 use unlight_server::client::Client;
 use unlight_srp::Srp;
 
@@ -35,6 +35,9 @@ struct Args {
     /// The `--data` address is a Lobby server.
     #[arg(long)]
     lobby: bool,
+    /// The `--data` address is a Quest server.
+    #[arg(long)]
+    quest: bool,
 }
 
 /// `Ok((crypted_sign, ok))` for `nego_cert`, else the reply's values.
@@ -69,6 +72,19 @@ const LOBBY: Proto = Proto {
     decode: |cmd, body| {
         Ok(match lobby::Response::decode(cmd, body)? {
             lobby::Response::NegoCert { crypted_sign, ok } => Ok((crypted_sign, ok)),
+            r => Err(r.values()),
+        })
+    },
+};
+
+const QUEST: Proto = Proto {
+    receive: quest::RECEIVE_TABLE,
+    send: quest::SEND_TABLE,
+    negotiation: |uid| quest::Request::Negotiation { uid }.encode(),
+    login: |ok, crypted_sign| quest::Request::Login { ok, crypted_sign }.encode(),
+    decode: |cmd, body| {
+        Ok(match quest::Response::decode(cmd, body)? {
+            quest::Response::NegoCert { crypted_sign, ok } => Ok((crypted_sign, ok)),
             r => Err(r.values()),
         })
     },
@@ -133,7 +149,7 @@ async fn main() -> anyhow::Result<()> {
         anyhow::bail!("login failed: {}", f.cmd)
     };
 
-    let p = if args.lobby { &LOBBY } else { &DATA };
+    let p = if args.quest { &QUEST } else if args.lobby { &LOBBY } else { &DATA };
     let mut d = Client::connect(&args.data).await?;
     d.send(&(p.negotiation)(uid)).await?;
     d.crypt = Crypt::from_hex(&strong);

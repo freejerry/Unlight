@@ -360,8 +360,10 @@ pub enum AchEvent {
     CharaCardGet(i64, i64),
     /// `update_gems_event` (the new total)
     Gems(i64),
-    /// `use_energy_event` / `update_remain_time_event`: `[energy, remain]`
+    /// `use_energy_event`: `[energy, remain]`
     Energy(i64, i64),
+    /// `update_remain_time_event`: `[energy, remain]`
+    RemainTime(i64, i64),
     /// `use_free_duel_count_event`
     FreeDuelCount(i64),
     /// `update_energy_max_event`
@@ -397,6 +399,8 @@ pub enum AchEvent {
     PartStat(&'static str, i64),
     /// `update_combine_weapon_data`.
     CombineWeaponData(Box<crate::db::combine::CombineWeaponData>),
+    /// Quest server events.
+    Quest(crate::db::live_avatar_quest::QuestEvent),
     /// `sc_achievement_clear(achi_id, item_type, item_id, item_num, slot_type)`
     Clear([i64; 5]),
     /// `sc_add_new_achievement`

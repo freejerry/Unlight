@@ -9,6 +9,7 @@ use unlight_server::services::auth::AuthServer;
 use unlight_server::services::data::DataServer;
 use unlight_server::services::global_chat::GlobalChatServer;
 use unlight_server::services::lobby::LobbyServer;
+use unlight_server::services::quest::QuestServer;
 use unlight_server::session::ClientKeys;
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -17,6 +18,7 @@ enum ServiceKind {
     Data,
     GlobalChat,
     Lobby,
+    Quest,
 }
 
 /// Rust rewrite of the original Unlight servers.
@@ -89,6 +91,16 @@ async fn main() -> anyhow::Result<()> {
             tokio::select! {
                 r = serve(service, listener) => r?,
                 _ = tokio::signal::ctrl_c() => tracing::info!("LobbyServer: [ShutDown!]"),
+            }
+        }
+        ServiceKind::Quest => {
+            let port = args.port.unwrap_or(ports::QUEST);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service = QuestServer::new(pool.clone(), ClientKeys::from_env());
+            service.spawn_timers();
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => tracing::info!("QuestServer: [ShutDown!]"),
             }
         }
         ServiceKind::GlobalChat => {

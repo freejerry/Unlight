@@ -446,3 +446,21 @@ pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: i64) 
     insert_link(pool, me, other, Some(TYPE_BLOCK), st).await?;
     Ok(0)
 }
+
+/// `Player#friend?(f_id)`: a friend link (not a block) between the players.
+pub async fn is_friend(pool: &SqlitePool, me: i64, other: i64, st: i64) -> sqlx::Result<bool> {
+    let links: Vec<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT relating_player_id, related_player_id, friend_type FROM friend_links \
+         WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type IS NOT ? AND server_type = ?",
+    )
+    .bind(me)
+    .bind(me)
+    .bind(TYPE_BLOCK)
+    .bind(st)
+    .fetch_all(pool)
+    .await?;
+    Ok(links.iter().any(|(a, b, t)| {
+        let other_id = if *a == Some(me) { *b } else { *a };
+        *t == Some(TYPE_FRIEND) && other_id == Some(other)
+    }))
+}

@@ -187,7 +187,7 @@ impl LobbyServer {
                 AchEvent::SlotCardGet(inv, k, id) => send::sc_get_slot_card(u(inv), u(k), u(id)),
                 AchEvent::CharaCardGet(inv, id) => send::sc_get_chara_card(u(inv), u(id)),
                 AchEvent::Gems(g) => send::sc_update_gems(u(g)),
-                AchEvent::Energy(e, r) => send::sc_energy_info(u(e), u(r)),
+                AchEvent::Energy(e, r) | AchEvent::RemainTime(e, r) => send::sc_energy_info(u(e), u(r)),
                 AchEvent::FreeDuelCount(f) => send::sc_free_duel_count_info(f as i8),
                 AchEvent::EnergyMax(m) => send::sc_update_energy_max(u(m)),
                 AchEvent::Exp(e) => send::sc_get_exp(u(e)),
@@ -210,6 +210,8 @@ impl LobbyServer {
                     send::sc_create_deck_success(name, u(k), u(l), u(e), u(st), u(c), u(mc), cards)
                 }
                 AchEvent::VanishPart(inv, alert) => send::sc_vanish_part(u(inv), alert),
+                // The Lobby registers no quest listeners.
+                AchEvent::Quest(_) => continue,
                 AchEvent::CombineWeaponData(d) => {
                     let c = |v: i64| v as i8;
                     send::sc_update_combine_weapon_data(

@@ -1,0 +1,1178 @@
+//! The quest part of `Avatar`: getting, starting, advancing, clearing,
+//! deleting and sending quests (`AvatarQuestInventory`, `Quest`,
+//! `QuestMap`, `QuestLand`, `QuestLog`, `QuestClearLog`).
+
+use std::sync::LazyLock;
+
+use rand::Rng;
+use serde_json::Value;
+use sqlx::{Row as _, SqlitePool};
+
+use crate::db::achievement::{AchEvent, TG_OWN_CARD};
+use crate::db::avatar::AvatarState;
+use crate::db::live_avatar::{n, LiveAvatar, Val};
+use crate::time;
+
+/// Constants dumped by `tools/dump_quest_constants.rb`.
+static C: LazyLock<Value> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../../../protocol/quest_constants.json")).unwrap());
+
+fn ints(v: &Value) -> Vec<i64> {
+    v.as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default()
+}
+
+pub const QS_NEW: i64 = 0;
+pub const QS_UNSOLVE: i64 = 1;
+pub const QS_INPROGRESS: i64 = 2;
+pub const QS_SOLVED: i64 = 3;
+pub const QS_PENDING: i64 = 4;
+pub const QS_FAILED: i64 = 5;
+pub const QS_PRESENTED: i64 = 6;
+const QT_ADVENTURE: i64 = 0;
+const QT_TREASURE: i64 = 1;
+const QT_BOSS: i64 = 2;
+pub const CDS_NONE: i64 = 0;
+pub const CDS_QUEST: i64 = 1;
+
+pub const RESULT_WIN: i64 = 0;
+pub const RESULT_LOSE: i64 = 1;
+pub const RESULT_DEAD_END: i64 = 3;
+pub const RESULT_DELETE: i64 = 4;
+
+pub const ERROR_AP_LACK: i64 = 1;
+pub const ERROR_NOT_EXIST_CHARA: i64 = 15;
+pub const ERROR_NOT_EXIST_DECK: i64 = 16;
+pub const ERROR_MAX_QUEST: i64 = 30;
+pub const ERROR_WRONG_QUEST_MAP_NO: i64 = 31;
+pub const ERROR_NOT_ENOUGH_LEVEL: i64 = 32;
+pub const ERROR_QUEST_INV_IS_NONE: i64 = 40;
+pub const ERROR_QUEST_STATUS_WRONG: i64 = 41;
+pub const ERROR_DECK_IS_ALREADY_QUESTED: i64 = 42;
+pub const ERROR_NEXT_QUEST_LAMD_WRONG: i64 = 43;
+pub const ERROR_SEND_QUEST: i64 = 80;
+pub const ERROR_SEND_QUEST_WRONG_QUEST: i64 = 81;
+pub const ERROR_SEND_QUEST_MAX: i64 = 82;
+pub const ERROR_SEND_QUEST_SAME_IP: i64 = 83;
+pub const ERROR_SEND_QUEST_NOT_SENDER: i64 = 84;
+pub const ERROR_SEND_QUEST_EVENT_QUEST: i64 = 85;
+
+const QUEST_TUTORIAL_MAP_START: i64 = 2008;
+const QUEST_EVENT_MAP_START: i64 = 3026;
+const QUEST_CHARA_VOTE_MAP_START: i64 = 5000;
+const QUEST_CAP: i64 = 35;
+const TUTORIAL_QUEST_CAP: i64 = 2012;
+const EVENT_QUEST_CAP: i64 = 3030;
+const CHARA_VOTE_QUEST_CAP: i64 = 5009;
+const QUEST_TUTORIAL_ID: i64 = 2;
+const QUEST_EVENT_ID: i64 = 9;
+const QUEST_CHARA_VOTE_ID: i64 = 4;
+const QUEST_TYPE_EVENT: i64 = 1;
+const QUEST_TYPE_TUTORIAL: i64 = 2;
+const QUEST_TYPE_CHARA_VOTE: i64 = 3;
+pub const QUEST_PRESENT_AVATAR_NAME_NIL: &str = "n";
+const QUEST_LOG_LIMIT: i64 = 20;
+const QUEST_LOG_TYPE_AVATAR: i64 = 0;
+const NOTICE_TYPE_QUEST_PRESENT: i64 = 6;
+const NOTICE_TYPE_QUEST_SUCC: i64 = 10;
+const QM_EV_INFINITE_TOWER: i64 = 991;
+const TG_BONUS_GAME: i64 = 7;
+const TREASURE_ALLOC_TYPE_COST: i64 = 1;
+const COLLUMN_PATH: [i64; 3] = [0b100, 0b010, 0b001];
+/// `QuestClearLog::VALUE`, by the number of cards in the deck.
+const CLEAR_LOG_VALUE: [f64; 4] = [0.0, 3.0, 1.5, 1.0];
+const QE_CHRISTMAS2014_START_ID: i64 = 20919;
+const QE_CHRISTMAS2014_END_ID: i64 = 20946;
+const QEV_XMAS_PART_ID: i64 = 200;
+const QEV_RARITY: i64 = 6;
+const QM_EV_XMAS2014_LAND: i64 = 226;
+const WEEK_DUEL_ACHIEVEMENT_CHECK_IDS: [i64; 7] = [288, 289, 290, 291, 292, 293, 294];
+const WEEK_QUEST_ACHIEVEMENT_CHECK_IDS: [i64; 7] = [429, 430, 431, 432, 433, 434, 435];
+const ACHIEVEMENT_STATE_FINISH: i64 = 1;
+
+/// Quest server events (`AvatarEvent` quest functions).
+#[derive(Debug, Clone, PartialEq)]
+pub enum QuestEvent {
+    /// `quest_get_event(inv, quest_id, timer, pow, state, ba_name)`
+    Get(i64, i64, i64, i64, i64, String),
+    /// `quest_state_update_event(inv, state, quest_id)`
+    StateUpdate(i64, i64, i64),
+    /// `quest_progress_update_event(inv, progress)`
+    ProgressUpdate(i64, i64),
+    /// `quest_deck_state_update_event(deck_index, state, hp0, hp1, hp2)`
+    DeckStateUpdate(i64, i64, i64, i64, i64),
+    /// `quest_deleted_event(inv)`
+    Deleted(i64),
+    /// `quest_flag_update_event(flag)`
+    FlagUpdate(i64),
+    /// `quest_clear_num_update_event(n)`
+    ClearNumUpdate(i64),
+    /// `event_quest_flag_update_event(type, flag)`
+    EventFlagUpdate(i64, i64),
+    /// `event_quest_clear_num_update_event(type, n)`
+    EventClearNumUpdate(i64, i64),
+    /// `get_quest_treasure_event(type, slot, value)`
+    Treasure(i64, i64, i64),
+}
+
+/// An `avatar_quest_inventories` row.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct QuestInv {
+    pub id: i64,
+    pub avatar_id: Option<i64>,
+    pub quest_id: Option<i64>,
+    pub status: Option<i64>,
+    pub progress: Option<i64>,
+    pub deck_index: Option<i64>,
+    pub hp0: Option<i64>,
+    pub hp1: Option<i64>,
+    pub hp2: Option<i64>,
+    pub before_avatar_id: Option<i64>,
+    pub find_at: Option<String>,
+}
+
+const INV_COLS: &str = "id, avatar_id, quest_id, status, progress, deck_index, hp0, hp1, hp2, before_avatar_id, find_at";
+
+impl QuestInv {
+    /// `AvatarQuestInventory[id]`.
+    pub async fn load(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
+        Ok(sqlx::query_as(&format!("SELECT {INV_COLS} FROM avatar_quest_inventories WHERE id = ?"))
+            .bind(id)
+            .fetch_optional(pool)
+            .await?)
+    }
+
+    /// `save_changes` of the given columns (with `updated_at`).
+    async fn save(&self, pool: &SqlitePool, cols: &[(&str, Option<i64>)]) -> anyhow::Result<()> {
+        if cols.is_empty() {
+            return Ok(());
+        }
+        let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
+        let sql = format!("UPDATE avatar_quest_inventories SET {}, updated_at = ? WHERE id = ?", set.join(", "));
+        let mut q = sqlx::query(&sql);
+        for (_, v) in cols {
+            q = q.bind(*v);
+        }
+        q.bind(time::format(time::now())).bind(self.id).execute(pool).await?;
+        Ok(())
+    }
+
+    fn unsolved(&self) -> bool {
+        matches!(self.status, Some(QS_UNSOLVE | QS_NEW | QS_PRESENTED))
+    }
+
+    fn presented(&self) -> bool {
+        self.avatar_id != self.before_avatar_id
+    }
+
+    /// `clear_all(succ)`.
+    async fn clear_all(&mut self, pool: &SqlitePool, succ: bool) -> anyhow::Result<()> {
+        self.status = Some(if succ { QS_SOLVED } else { QS_FAILED });
+        self.before_avatar_id = self.avatar_id;
+        self.avatar_id = Some(0);
+        tracing::info!("QUEST_INV: [clear_all]inv_id:{},succ {succ}", self.id);
+        self.save(pool, &[("status", self.status), ("before_avatar_id", self.before_avatar_id), ("avatar_id", Some(0))])
+            .await
+    }
+
+    /// `set_damage_set(set)`.
+    async fn set_damage_set(&mut self, pool: &SqlitePool, set: [i64; 3]) -> anyhow::Result<()> {
+        let mut cols = Vec::new();
+        for (i, c) in ["hp0", "hp1", "hp2"].into_iter().enumerate() {
+            let slot = match i {
+                0 => &mut self.hp0,
+                1 => &mut self.hp1,
+                _ => &mut self.hp2,
+            };
+            if *slot != Some(set[i]) {
+                *slot = Some(set[i]);
+                cols.push((c, Some(set[i])));
+            }
+        }
+        self.save(pool, &cols).await
+    }
+}
+
+/// A `quests` row with its land and road tables.
+#[derive(Debug, Clone)]
+pub struct Quest {
+    pub id: i64,
+    pub quest_map_id: i64,
+    pub ap: Option<i64>,
+    pub kind: i64,
+    pub difficulty: i64,
+    pub rarity: i64,
+    pub lands: [i64; 15],
+    pub nexts: [i64; 15],
+}
+
+const CELLS: [&str; 15] = ["0_0", "0_1", "0_2", "1_0", "1_1", "1_2", "2_0", "2_1", "2_2", "3_0", "3_1", "3_2", "4_0", "4_1", "4_2"];
+
+impl Quest {
+    /// `Quest[id]`.
+    pub async fn load(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
+        let Some(r) = sqlx::query("SELECT * FROM quests WHERE id = ?").bind(id).fetch_optional(pool).await? else {
+            return Ok(None);
+        };
+        let g = |c: &str| -> anyhow::Result<Option<i64>> { Ok(r.try_get::<Option<i64>, _>(c)?) };
+        let mut lands = [0; 15];
+        let mut nexts = [0; 15];
+        for (i, c) in CELLS.iter().enumerate() {
+            lands[i] = n(g(&format!("quest_land_id_{c}"))?);
+            nexts[i] = n(g(&format!("next_{c}"))?);
+        }
+        Ok(Some(Self {
+            id,
+            quest_map_id: n(g("quest_map_id")?),
+            ap: g("ap")?,
+            kind: n(g("kind")?),
+            difficulty: n(g("difficulty")?),
+            rarity: n(g("rarity")?),
+            lands,
+            nexts,
+        }))
+    }
+
+    /// Ruby `array[pos]` for a possibly negative position.
+    fn at(a: &[i64; 15], pos: i64) -> Option<i64> {
+        let i = if pos < 0 { pos + 15 } else { pos };
+        (0..15).contains(&i).then(|| a[i as usize])
+    }
+
+    async fn land(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<Option<(i64, i64, i64)>> {
+        let Some(id) = Self::at(&self.lands, pos) else { return Ok(None) };
+        let r: Option<(Option<i64>, Option<i64>, Option<i64>)> =
+            sqlx::query_as("SELECT monstar_no, treasure_no, stage FROM quest_lands WHERE id = ?")
+                .bind(id)
+                .fetch_optional(pool)
+                .await?;
+        Ok(r.map(|(m, t, s)| (n(m), n(t), n(s))))
+    }
+
+    /// `get_position_enemy(pos)`.
+    pub async fn position_enemy(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<i64> {
+        Ok(self.land(pool, pos).await?.map_or(0, |l| l.0))
+    }
+
+    /// `get_position_treasure(pos)`.
+    pub async fn position_treasure(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<i64> {
+        Ok(self.land(pool, pos).await?.map_or(0, |l| l.1))
+    }
+
+    /// `get_position_stage(pos)`.
+    pub async fn position_stage(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<i64> {
+        Ok(self.land(pool, pos).await?.map_or(0, |l| l.2))
+    }
+
+    /// `get_position_bonus_level(pos)`: the treasure value of a bonus game land.
+    pub async fn position_bonus_level(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<i64> {
+        let Some((_, t, _)) = self.land(pool, pos).await? else { return Ok(0) };
+        let td = treasure(pool, t).await?;
+        // treasure_genre / treasure_bonus_level fall back to treasure_no.
+        let genre = if t > 0 { td.map_or(t, |d| d.treasure_type) } else { t };
+        if genre != TG_BONUS_GAME {
+            return Ok(0);
+        }
+        Ok(if t > 0 { td.map_or(t, |d| d.value) } else { t })
+    }
+
+    /// `get_end_position_set`.
+    fn end_positions(&self) -> Vec<i64> {
+        (0..15).filter(|&i| self.lands[i] != 0 && self.nexts[i] == 0).map(|i| i as i64).collect()
+    }
+
+    /// `check_road_exist?(dept, dest)`.
+    fn check_road_exist(&self, dept: Option<i64>, dest: i64) -> anyhow::Result<bool> {
+        if dest.div_euclid(3) == 0 {
+            return Ok(true);
+        }
+        let Some(dept) = dept else { return Ok(false) };
+        let Some(path) = Self::at(&self.nexts, dept) else {
+            anyhow::bail!("undefined method `&' for nil:NilClass")
+        };
+        Ok(dept.div_euclid(3) + 1 == dest.div_euclid(3) && path & COLLUMN_PATH[dest.rem_euclid(3) as usize] > 0)
+    }
+}
+
+/// A `treasure_datas` row.
+#[derive(Debug, Clone, Copy)]
+struct Treasure {
+    treasure_type: i64,
+    slot_type: i64,
+    value: i64,
+}
+
+async fn treasure(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Treasure>> {
+    Ok(full_treasure(pool, id).await?.map(|t| t.0))
+}
+
+async fn full_treasure(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(Treasure, i64, String)>> {
+    type R = (Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<String>);
+    let r: Option<R> = sqlx::query_as(
+        "SELECT treasure_type, slot_type, value, allocation_type, allocation_id FROM treasure_datas WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(r.map(|(t, s, v, at, ai)| {
+        (Treasure { treasure_type: n(t), slot_type: n(s), value: n(v) }, n(at), ai.unwrap_or_default())
+    }))
+}
+
+/// `QuestMap[id]`: `(ap, difficulty)`.
+async fn quest_map(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(Option<i64>, i64)>> {
+    let r: Option<(Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT ap, difficulty FROM quest_maps WHERE id = ?").bind(id).fetch_optional(pool).await?;
+    Ok(r.map(|(a, d)| (a, n(d))))
+}
+
+/// `QuestMap::get_realty(time)`.
+fn get_realty(time: i64) -> i64 {
+    let r = rand::thread_rng().gen_range(0..n(C["MAP_REALITY_NUM"].as_i64()));
+    let mut ret = 1;
+    let table = usize::try_from(time).ok().and_then(|t| C["MAP_REALITY"].get(t)).map(ints);
+    if let Some(t) = table {
+        for (i, v) in t.iter().enumerate() {
+            if *v > r {
+                ret = i as i64 + 1;
+            } else {
+                break;
+            }
+        }
+    }
+    ret
+}
+
+/// `QuestMap#get_quest_id(clear_num, time, cleared_map)`.
+async fn get_quest_id(pool: &SqlitePool, map_id: i64, clear_num: i64, time: i64, cleared: bool) -> anyhow::Result<i64> {
+    tracing::info!("<UID:>QuestServer: [get_quest_id] clear_num:{clear_num},time:{time},cleard:{cleared}");
+    let difficulty = quest_map(pool, map_id).await?.map_or(0, |m| m.1);
+    let mut r = get_realty(time);
+    let boss = clear_num >= difficulty || cleared;
+    let max_kind = if boss { QT_BOSS } else { QT_TREASURE };
+    let mut q: Vec<i64>;
+    loop {
+        q = sqlx::query_scalar(
+            "SELECT id FROM quests WHERE quest_map_id = ? AND rarity = ? AND kind >= ? AND kind <= ?",
+        )
+        .bind(map_id)
+        .bind(r)
+        .bind(QT_ADVENTURE)
+        .bind(max_kind)
+        .fetch_all(pool)
+        .await?;
+        r -= 1;
+        if !q.is_empty() || r == 0 {
+            break;
+        }
+    }
+    let ret = if q.is_empty() { 1 } else { q[rand::thread_rng().gen_range(0..q.len())] };
+    tracing::info!("<UID:>QuestServer: [get_quest_id] ret:{ret}");
+    Ok(ret)
+}
+
+/// The quest clear records of `quest_all_clear` (`ROOKIE_QUEST_01`,
+/// `EVENT_QUEST_01`..`35`, `GODDESS_OF_FIRE_QUEST_01`..`03`), in order.
+static CLEAR_RECORDS: LazyLock<Vec<(Vec<i64>, Vec<i64>)>> = LazyLock::new(|| {
+    let mut names = vec!["ROOKIE_QUEST_01".to_string()];
+    names.extend((1..=35).map(|i| format!("EVENT_QUEST_{i:02}")));
+    names.extend((1..=3).map(|i| format!("GODDESS_OF_FIRE_QUEST_{i:02}")));
+    names.iter().map(|k| (ints(&C[k.as_str()][0]), ints(&C[k.as_str()][1]))).collect()
+});
+
+/// `QuestLog::get_page(a_id, page)`.
+pub async fn quest_log_page(pool: &SqlitePool, avatar_id: i64, page: i64) -> anyhow::Result<String> {
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM quest_logs WHERE avatar_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?",
+    )
+    .bind(avatar_id)
+    .bind(QUEST_LOG_LIMIT)
+    .bind(page * QUEST_LOG_LIMIT)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","))
+}
+
+/// `QuestLog[id].to_text`, or `None` without the log.
+pub async fn quest_log_text(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<String>> {
+    type R = (Option<i64>, Option<i64>, Option<i64>, Option<String>, Option<String>, Option<String>);
+    let r: Option<R> =
+        sqlx::query_as("SELECT avatar_id, type_no, type_id, name, body, created_at FROM quest_logs WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+    let Some((a, t, ti, name, body, created)) = r else { return Ok(None) };
+    let s = |v: Option<i64>| v.map(|v| v.to_string()).unwrap_or_default();
+    let Some(created) = created.as_deref().and_then(time::parse) else {
+        anyhow::bail!("undefined method `to_i' for nil:NilClass")
+    };
+    Ok(Some(
+        [s(a), s(t), s(ti), name.unwrap_or_default(), body.unwrap_or_default(), created.and_utc().timestamp().to_string()]
+            .join(","),
+    ))
+}
+
+impl LiveAvatar {
+    fn qpush(&mut self, e: QuestEvent) {
+        self.push(AchEvent::Quest(e));
+    }
+
+    /// `check_energy(ap)` (refreshes).
+    async fn check_energy(&mut self, ap: Option<i64>) -> anyhow::Result<bool> {
+        let Some(ap) = ap else { return Ok(false) };
+        self.refresh().await?;
+        Ok(n(self.row.energy) >= ap)
+    }
+
+    /// `energy_use(x)`.
+    pub async fn energy_use(&mut self, x: i64) -> anyhow::Result<()> {
+        self.refresh().await?;
+        if n(self.row.energy) >= x {
+            let mut cols = Vec::new();
+            if self.row.energy == self.row.energy_max {
+                self.row.last_recovery_at = Some(time::format(time::now()));
+                cols.push(("last_recovery_at", Val::S(self.row.last_recovery_at.clone())));
+            }
+            self.row.energy = Some(n(self.row.energy) - x);
+            if x != 0 {
+                cols.push(("energy", Val::I(self.row.energy)));
+            }
+            self.save(&cols).await?;
+            self.use_energy_event(false).await?;
+        }
+        Ok(())
+    }
+
+    /// `quests_num` (from the database, as after `refresh`).
+    async fn quests_num(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar("SELECT COUNT(*) FROM avatar_quest_inventories WHERE avatar_id = ?")
+            .bind(avatar_id)
+            .fetch_one(pool)
+            .await?)
+    }
+
+    fn event_id_of(map_id: i64) -> Option<(i64, i64)> {
+        if map_id < QUEST_TUTORIAL_MAP_START {
+            None
+        } else if map_id < QUEST_EVENT_MAP_START {
+            Some((QUEST_TUTORIAL_ID, QUEST_TYPE_TUTORIAL))
+        } else if map_id < QUEST_CHARA_VOTE_MAP_START {
+            Some((QUEST_EVENT_ID, QUEST_TYPE_EVENT))
+        } else {
+            Some((QUEST_CHARA_VOTE_ID, QUEST_TYPE_CHARA_VOTE))
+        }
+    }
+
+    /// `[get_quest_flag, get_quest_clear_num]` of the map's quest type.
+    async fn quest_progress(&mut self, map_id: i64) -> anyhow::Result<(i64, i64)> {
+        match Self::event_id_of(map_id) {
+            None => Ok((n(self.row.quest_flag), n(self.row.quest_clear_num))),
+            Some((ev, _)) => Ok(AvatarState::event_flag(&self.pool, self.id(), ev).await?),
+        }
+    }
+
+    /// `quest_clear_capaciry?(map_id)`.
+    async fn quest_clear_capacity(&mut self, map_id: i64) -> anyhow::Result<bool> {
+        let (flag, clear_num) = self.quest_progress(map_id).await?;
+        Ok(quest_map(&self.pool, flag + 1).await?.is_some_and(|(_, d)| d <= clear_num))
+    }
+
+    /// `quest_flag_capaciry?(map_id)`.
+    async fn quest_flag_capacity(&mut self, map_id: i64) -> anyhow::Result<bool> {
+        let cap = if map_id < QUEST_TUTORIAL_MAP_START {
+            QUEST_CAP
+        } else if map_id < QUEST_EVENT_MAP_START {
+            TUTORIAL_QUEST_CAP
+        } else if map_id < QUEST_CHARA_VOTE_MAP_START {
+            EVENT_QUEST_CAP
+        } else {
+            CHARA_VOTE_QUEST_CAP
+        };
+        Ok(self.quest_progress(map_id).await?.0 <= cap)
+    }
+
+    async fn event_flag_row(&self, ev: i64) -> anyhow::Result<Option<i64>> {
+        AvatarState::event_flag(&self.pool, self.id(), ev).await?;
+        let ids: Vec<(i64, Option<i64>)> =
+            sqlx::query_as("SELECT id, event_id FROM event_quest_flag_inventories WHERE avatar_id = ?")
+                .bind(self.id())
+                .fetch_all(&self.pool)
+                .await?;
+        Ok(ids.into_iter().rev().find(|r| r.1 == Some(ev)).map(|r| r.0))
+    }
+
+    /// `quest_map_clear(map_id)`. The avatar columns are saved later by the caller.
+    async fn quest_map_clear(&mut self, map_id: i64) -> anyhow::Result<()> {
+        match Self::event_id_of(map_id) {
+            None => {
+                self.row.quest_flag = Some(map_id);
+                self.row.quest_clear_num = Some(0);
+                self.qpush(QuestEvent::ClearNumUpdate(0));
+                self.qpush(QuestEvent::FlagUpdate(map_id));
+            }
+            Some((ev, ty)) => {
+                let Some(id) = self.event_flag_row(ev).await? else { return Ok(()) };
+                sqlx::query("UPDATE event_quest_flag_inventories SET quest_flag = ?, quest_clear_num = 0, updated_at = ? WHERE id = ?")
+                    .bind(map_id)
+                    .bind(time::format(time::now()))
+                    .bind(id)
+                    .execute(&self.pool)
+                    .await?;
+                self.qpush(QuestEvent::EventClearNumUpdate(ty, 0));
+                self.qpush(QuestEvent::EventFlagUpdate(ty, map_id));
+            }
+        }
+        Ok(())
+    }
+
+    /// `update_quest_clear_num(i, map_id)`.
+    async fn update_quest_clear_num(&mut self, i: i64, map_id: i64) -> anyhow::Result<()> {
+        match Self::event_id_of(map_id) {
+            None => {
+                self.row.quest_clear_num = Some(n(self.row.quest_clear_num) + i);
+                self.qpush(QuestEvent::ClearNumUpdate(n(self.row.quest_clear_num)));
+            }
+            Some((ev, ty)) => {
+                let Some(id) = self.event_flag_row(ev).await? else { return Ok(()) };
+                sqlx::query(
+                    "UPDATE event_quest_flag_inventories SET quest_clear_num = quest_clear_num + ?, updated_at = ? WHERE id = ?",
+                )
+                .bind(i)
+                .bind(time::format(time::now()))
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
+                let c: Option<i64> = sqlx::query_scalar("SELECT quest_clear_num FROM event_quest_flag_inventories WHERE id = ?")
+                    .bind(id)
+                    .fetch_one(&self.pool)
+                    .await?;
+                self.qpush(QuestEvent::EventClearNumUpdate(ty, n(c)));
+            }
+        }
+        Ok(())
+    }
+
+    /// `chara_card_decks[index]`: `(deck id, status)`.
+    async fn deck_at(&self, index: i64) -> anyhow::Result<Option<(i64, i64)>> {
+        let decks: Vec<(i64, Option<i64>)> =
+            sqlx::query_as("SELECT id, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+                .bind(self.id())
+                .fetch_all(&self.pool)
+                .await?;
+        let len = decks.len() as i64;
+        let i = if index < 0 { index + len } else { index };
+        Ok((0..len).contains(&i).then(|| (decks[i as usize].0, n(decks[i as usize].1))))
+    }
+
+    async fn set_deck_status(&self, deck_id: i64, status: i64) -> anyhow::Result<()> {
+        sqlx::query("UPDATE chara_card_decks SET status = ?, updated_at = ? WHERE id = ? AND status IS NOT ?")
+            .bind(status)
+            .bind(time::format(time::now()))
+            .bind(deck_id)
+            .bind(status)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// The chara card ids of a deck in position order (`cards_id`).
+    async fn deck_card_ids(&self, deck_id: i64) -> anyhow::Result<Vec<i64>> {
+        let c: Vec<Option<i64>> = sqlx::query_scalar(
+            "SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY position, id",
+        )
+        .bind(deck_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(c.into_iter().map(n).collect())
+    }
+
+    /// `resend_quest_inventory`.
+    pub async fn resend_quest_inventory(&mut self) -> anyhow::Result<()> {
+        let invs: Vec<QuestInv> =
+            sqlx::query_as(&format!("SELECT {INV_COLS} FROM avatar_quest_inventories WHERE avatar_id = ? ORDER BY id"))
+                .bind(self.id())
+                .fetch_all(&self.pool)
+                .await?;
+        for aqi in invs {
+            if aqi.status == Some(QS_PENDING) {
+                continue;
+            }
+            let ba_name = match aqi.before_avatar_id {
+                None | Some(0) => QUEST_PRESENT_AVATAR_NAME_NIL.to_string(),
+                Some(b) => {
+                    let name: Option<Option<String>> =
+                        sqlx::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(b).fetch_optional(&self.pool).await?;
+                    match name {
+                        Some(Some(name)) => name,
+                        _ => QUEST_PRESENT_AVATAR_NAME_NIL.to_string(),
+                    }
+                }
+            };
+            self.qpush(QuestEvent::Get(aqi.id, n(aqi.quest_id), 0, 100, n(aqi.status), ba_name));
+        }
+        Ok(())
+    }
+
+    async fn insert_quest_inv(&self, quest_id: i64, status: i64, find_at: Option<String>) -> anyhow::Result<i64> {
+        let now = time::format(time::now());
+        Ok(sqlx::query(
+            "INSERT INTO avatar_quest_inventories (avatar_id, quest_id, status, find_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(self.id())
+        .bind(quest_id)
+        .bind(status)
+        .bind(find_at)
+        .bind(&now)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?
+        .last_insert_rowid())
+    }
+
+    /// `get_quest(quest_map_id, timer)`: 0 or an error number.
+    pub async fn get_quest(&mut self, map_id: i64, timer: i64) -> anyhow::Result<i64> {
+        let Some((ap, _)) = quest_map(&self.pool, map_id).await? else { return Ok(ERROR_WRONG_QUEST_MAP_NO) };
+        if !self.check_energy(ap).await? {
+            return Ok(ERROR_AP_LACK);
+        }
+        self.refresh().await?;
+        if n(self.row.quest_inventory_max) <= Self::quests_num(&self.pool, self.id()).await? {
+            self.resend_quest_inventory().await?;
+            return Ok(ERROR_MAX_QUEST);
+        }
+        let (flag, clear_num) = self.quest_progress(map_id).await?;
+        if flag + 1 < map_id {
+            return Ok(ERROR_NOT_ENOUGH_LEVEL);
+        }
+        let cleared = flag >= map_id;
+        let ap = n(ap);
+        if timer == 0 {
+            let qid = get_quest_id(&self.pool, map_id, clear_num, 0, cleared).await?;
+            let inv = self.insert_quest_inv(qid, QS_NEW, None).await?;
+            self.energy_use(ap).await?;
+            self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+        } else {
+            self.refresh().await?;
+            let f_pow = n(self.row.quest_find_pow).max(1);
+            let qid = get_quest_id(&self.pool, map_id, clear_num, timer, cleared).await?;
+            // set_find_time(timer, f_pow)
+            let qft = ints(&C["QFT_SET"]);
+            let secs = qft.get(timer as usize).copied().unwrap_or(qft[10]);
+            let find_at = time::now() + chrono::Duration::seconds(secs * f_pow / 100);
+            let inv = self.insert_quest_inv(qid, QS_PENDING, Some(time::format(find_at))).await?;
+            self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+            self.energy_use(ap).await?;
+        }
+        Ok(0)
+    }
+
+    /// `check_find_quest(inv_id)`.
+    pub async fn check_find_quest(&mut self, inv_id: i64) -> anyhow::Result<()> {
+        let Some(mut inv) = QuestInv::load(&self.pool, inv_id).await? else { return Ok(()) };
+        if inv.avatar_id != Some(self.id()) {
+            return Ok(());
+        }
+        let Some(find_at) = inv.find_at.as_deref().and_then(time::parse) else {
+            anyhow::bail!("comparison of Time with nil failed")
+        };
+        if time::now() > find_at {
+            inv.status = Some(QS_NEW);
+            inv.save(&self.pool, &[("status", inv.status)]).await?;
+            self.qpush(QuestEvent::StateUpdate(inv_id, QS_NEW, n(inv.quest_id)));
+        }
+        Ok(())
+    }
+
+    /// `update_quest_state(inv, state, deck_index)`.
+    pub async fn update_quest_state(&mut self, inv: &mut QuestInv, state: i64, deck_index: i64) -> anyhow::Result<()> {
+        if inv.avatar_id != Some(self.id()) {
+            return Ok(());
+        }
+        let status = n(inv.status);
+        if status < state || status == QS_PRESENTED {
+            let mut cols = Vec::new();
+            if inv.status != Some(state) {
+                cols.push(("status", Some(state)));
+            }
+            inv.status = Some(state);
+            if deck_index != 0 && inv.deck_index != Some(deck_index) {
+                inv.deck_index = Some(deck_index);
+                cols.push(("deck_index", Some(deck_index)));
+            }
+            inv.save(&self.pool, &cols).await?;
+            self.qpush(QuestEvent::StateUpdate(inv.id, state, n(inv.quest_id)));
+        }
+        Ok(())
+    }
+
+    /// `quest_start(id, deck_index)`: 0 or an error number.
+    pub async fn quest_start(&mut self, id: i64, deck_index: i64) -> anyhow::Result<i64> {
+        let inv = QuestInv::load(&self.pool, id).await?;
+        let Some(mut inv) = inv.filter(|i| i.avatar_id == Some(self.id())) else { return Ok(ERROR_QUEST_INV_IS_NONE) };
+        let Some(quest) = Quest::load(&self.pool, n(inv.quest_id)).await? else {
+            anyhow::bail!("undefined method `ap' for nil:NilClass")
+        };
+        if !self.check_energy(quest.ap).await? {
+            return Ok(ERROR_AP_LACK);
+        }
+        if !inv.unsolved() {
+            return Ok(ERROR_QUEST_STATUS_WRONG);
+        }
+        let deck = if deck_index != 0 { self.deck_at(deck_index).await? } else { None };
+        let Some((deck_id, status)) = deck else { return Ok(ERROR_NOT_EXIST_DECK) };
+        if status != CDS_NONE {
+            return Ok(ERROR_DECK_IS_ALREADY_QUESTED);
+        }
+        tracing::info!("<UID:{}>Avatar: quest start:id{}, inv quest:id,{}", n(self.row.player_id), inv.id, quest.id);
+        self.energy_use(n(quest.ap)).await?;
+        self.update_quest_state(&mut inv, QS_INPROGRESS, deck_index).await?;
+        self.set_deck_status(deck_id, CDS_QUEST).await?;
+        Ok(0)
+    }
+
+    /// The chara cards of the deck the quest started with, for the
+    /// `quest_use_cards` log line.
+    pub async fn duel_deck_cards(&self) -> anyhow::Result<Vec<i64>> {
+        match self.deck_at(n(self.row.current_deck)).await? {
+            Some((id, _)) => self.deck_card_ids(id).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// `next_land(inv, deck_index, current_no, next_no)`.
+    pub async fn next_land(
+        &mut self,
+        inv: &mut QuestInv,
+        deck_index: i64,
+        current_no: Option<i64>,
+        next_no: i64,
+    ) -> anyhow::Result<i64> {
+        if inv.avatar_id != Some(self.id()) {
+            return Ok(ERROR_QUEST_INV_IS_NONE);
+        }
+        if inv.status != Some(QS_INPROGRESS) {
+            return Ok(ERROR_QUEST_STATUS_WRONG);
+        }
+        let deck = if deck_index != 0 { self.deck_at(deck_index).await? } else { None };
+        let Some((deck_id, status)) = deck else { return Ok(ERROR_NOT_EXIST_DECK) };
+        if status != CDS_QUEST {
+            return Ok(ERROR_DECK_IS_ALREADY_QUESTED);
+        }
+        let quest = Quest::load(&self.pool, n(inv.quest_id)).await?;
+        let ok = match &quest {
+            Some(q) => q.check_road_exist(current_no, next_no)?,
+            None => false,
+        };
+        if !ok {
+            return Ok(ERROR_NEXT_QUEST_LAMD_WRONG);
+        }
+        self.update_quest_state(inv, QS_INPROGRESS, deck_index).await?;
+        self.set_deck_status(deck_id, CDS_QUEST).await?;
+        Ok(0)
+    }
+
+    /// `chara_card_decks[deck_index].cards`: whether the deck has a first
+    /// card (`None` when there is no such deck).
+    pub async fn deck_has_chara(&self, deck_index: i64) -> anyhow::Result<Option<bool>> {
+        let Some((id, _)) = self.deck_at(deck_index).await? else { return Ok(None) };
+        let cards: Vec<i64> = sqlx::query_scalar(
+            "SELECT c.id FROM card_inventories i JOIN chara_cards c ON c.id = i.chara_card_id \
+             WHERE i.chara_card_deck_id = ? ORDER BY i.position, i.id",
+        )
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?;
+        let (total,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM card_inventories WHERE chara_card_deck_id = ?")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(Some(total > 0 && !cards.is_empty()))
+    }
+
+    /// `land_clear(inv, land_no)`.
+    pub async fn land_clear(&mut self, inv: &mut QuestInv, land_no: i64) -> anyhow::Result<()> {
+        if inv.avatar_id != Some(self.id()) {
+            return Ok(());
+        }
+        let bit = 1i64.checked_shl(land_no as u32).unwrap_or(0);
+        if n(inv.progress) & bit > 0 {
+            return Ok(());
+        }
+        inv.progress = Some(n(inv.progress) | bit);
+        inv.save(&self.pool, &[("progress", inv.progress)]).await?;
+        self.qpush(QuestEvent::ProgressUpdate(inv.id, n(inv.progress)));
+        let Some(quest) = Quest::load(&self.pool, n(inv.quest_id)).await? else { return Ok(()) };
+        let t = quest.position_treasure(&self.pool, land_no).await?;
+        if t == 0 {
+            return Ok(());
+        }
+        let Some((td, alloc, alloc_id)) = full_treasure(&self.pool, t).await? else { return Ok(()) };
+        self.refresh().await?;
+        let floor = n(self.row.floor_count);
+        let tower = [71, 61, 51, 41, 31, 21, 11];
+        let trs = if quest.quest_map_id == QM_EV_INFINITE_TOWER && tower.contains(&floor) {
+            let v = ints(&C[format!("TOWER_FLOOR_{floor}_REWARD").as_str()]);
+            Some((v[0], v[1], v[2]))
+        } else if alloc == TREASURE_ALLOC_TYPE_COST {
+            self.allocated_treasure(&alloc_id).await?
+        } else {
+            Some((td.treasure_type, td.slot_type, td.value))
+        };
+        // get_treasure returns the cost conditions list when none matches.
+        let Some((tt, slot, value)) = trs else {
+            anyhow::bail!("land_clear: no treasure allocation matched the deck cost")
+        };
+        self.ach.get_treasures(tt, value, Some(slot), 1, true).await?;
+        self.sync().await?;
+        if tt != TG_OWN_CARD {
+            self.qpush(QuestEvent::Treasure(tt, slot, value));
+        }
+        Ok(())
+    }
+
+    /// `TreasureData#get_treasure` for `TREASURE_ALLOC_TYPE_COST`.
+    async fn allocated_treasure(&mut self, alloc_id: &str) -> anyhow::Result<Option<(i64, i64, i64)>> {
+        let deck = self.deck_at(n(self.row.current_deck)).await?;
+        let cost = match deck {
+            Some((id, _)) => crate::db::avatar::deck_current_cost(&self.pool, self.id(), id).await?,
+            None => anyhow::bail!("undefined method `current_cost' for nil:NilClass"),
+        };
+        for cond in alloc_id.split(',') {
+            // scan(/([\d~]+):(\d+)/)[0]
+            let Some((range, id)) = cond.split_once(':') else { continue };
+            let range: String = range.chars().rev().take_while(|c| c.is_ascii_digit() || *c == '~').collect();
+            let range: String = range.chars().rev().collect();
+            let id: String = id.chars().take_while(char::is_ascii_digit).collect();
+            let mut r = range.splitn(2, '~').map(crate::db::achievement::ruby_to_i);
+            let (lo, hi) = (r.next().unwrap_or(0), r.next().unwrap_or(0));
+            let hit = if hi == 0 { lo < cost } else { lo <= cost && cost <= hi };
+            if hit {
+                let Some(td) = treasure(&self.pool, crate::db::achievement::ruby_to_i(&id)).await? else {
+                    anyhow::bail!("undefined method `treasure_type' for nil:NilClass")
+                };
+                return Ok(Some((td.treasure_type, td.slot_type, td.value)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// `check_end_position?(inv, land_no)`: 0 at an end, else 1.
+    pub async fn check_end_position(&self, inv: &QuestInv, land_no: i64) -> anyhow::Result<i64> {
+        if inv.avatar_id != Some(self.id()) {
+            return Ok(ERROR_QUEST_INV_IS_NONE);
+        }
+        let Some(q) = Quest::load(&self.pool, n(inv.quest_id)).await? else {
+            anyhow::bail!("undefined method `get_end_position_set' for nil:NilClass")
+        };
+        Ok(if q.end_positions().contains(&land_no) { 0 } else { 1 })
+    }
+
+    /// `clear_quest_deck(deck_index)`.
+    async fn clear_quest_deck(&self, deck_index: Option<i64>) -> anyhow::Result<()> {
+        let Some(di) = deck_index else { return Ok(()) };
+        let deck = if di != 0 { self.deck_at(di).await? } else { None };
+        if let Some((id, CDS_QUEST)) = deck {
+            self.set_deck_status(id, CDS_NONE).await?;
+        }
+        Ok(())
+    }
+
+    /// `is_daily_record_clear`.
+    async fn is_daily_record_clear(&self) -> anyhow::Result<bool> {
+        let rows: Vec<(Option<i64>, Option<i64>)> =
+            sqlx::query_as("SELECT achievement_id, state FROM achievement_inventories WHERE avatar_id = ?")
+                .bind(self.id())
+                .fetch_all(&self.pool)
+                .await?;
+        let list: Vec<i64> = WEEK_DUEL_ACHIEVEMENT_CHECK_IDS.iter().chain(&WEEK_QUEST_ACHIEVEMENT_CHECK_IDS).copied().collect();
+        Ok(!rows.iter().any(|(a, s)| list.contains(&n(*a)) && *s != Some(ACHIEVEMENT_STATE_FINISH)))
+    }
+
+    /// `quest_delete(inv, win)`.
+    async fn quest_delete(&mut self, inv: &mut QuestInv, win: bool) -> anyhow::Result<()> {
+        if inv.avatar_id == Some(self.id()) {
+            if win {
+                let Some(quest) = Quest::load(&self.pool, n(inv.quest_id)).await? else {
+                    anyhow::bail!("undefined method `quest_map_id' for nil:NilClass")
+                };
+                let map = quest.quest_map_id;
+                let mut record_check = false;
+                if map == self.quest_progress(map).await?.0 + 1 {
+                    if self.quest_clear_capacity(map).await? && quest.kind == QT_BOSS {
+                        self.quest_map_clear(map).await?;
+                    } else {
+                        self.update_quest_clear_num(1, map).await?;
+                    }
+                    record_check = true;
+                } else if !self.quest_flag_capacity(map).await?
+                    && (QUEST_TUTORIAL_MAP_START > map || !self.quest_flag_capacity(QUEST_CAP).await?)
+                {
+                    record_check = true;
+                }
+                if record_check {
+                    let ids = ints(&C["WEEK_QUEST_ACHIEVEMENT_IDS"]);
+                    if !ids.is_empty() {
+                        self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
+                        if self.is_daily_record_clear().await? {
+                            let daily = ints(&C["DAILY_ACHIEVEMENT_CLEAR_IDS"]);
+                            self.ach.achievement_check(Some(daily), None, 0, true, false).await?;
+                        }
+                    }
+                }
+                if inv.presented() {
+                    self.present_bonus(inv, quest.rarity).await?;
+                }
+                self.save(&[("quest_flag", Val::I(self.row.quest_flag)), ("quest_clear_num", Val::I(self.row.quest_clear_num))])
+                    .await?;
+            }
+            inv.clear_all(&self.pool, win).await?;
+            self.qpush(QuestEvent::Deleted(inv.id));
+        }
+        self.refresh().await
+    }
+
+    /// The `SEND_QUEST_BONUS` of a presented quest, given to its sender.
+    async fn present_bonus(&mut self, inv: &QuestInv, rarity: i64) -> anyhow::Result<()> {
+        let ba = n(inv.before_avatar_id);
+        let exists: Option<i64> = sqlx::query_scalar("SELECT id FROM avatars WHERE id = ?").bind(ba).fetch_optional(&self.pool).await?;
+        if exists.is_none() {
+            return Ok(());
+        }
+        let Some(bonus) = usize::try_from(rarity).ok().and_then(|r| C["SEND_QUEST_BONUS"].get(r)).filter(|b| !b.is_null()) else {
+            return Ok(());
+        };
+        let mut items = vec![self.row.name.clone().unwrap_or_default()];
+        let mut other = crate::db::achievement::Achievements::new(&self.pool, ba).await?;
+        other.no_event = true;
+        if let Some(g) = bonus["TG_GEM"].as_i64() {
+            tracing::info!(
+                "<UID:{}>Avatar: delete quest, add present bonus,avatar_id:{ba},bonus:{g}GEM",
+                n(self.row.player_id)
+            );
+            other.set_gems(g).await?;
+            items.extend([crate::db::achievement::TG_GEM.to_string(), "0".into(), g.to_string()]);
+        }
+        other.write_notice(NOTICE_TYPE_QUEST_SUCC, &items.join(",")).await?;
+        Ok(())
+    }
+
+    /// `quest_all_clear(inv, deck_index, no, win, r)`.
+    pub async fn quest_all_clear(
+        &mut self,
+        inv: &mut QuestInv,
+        deck_index: Option<i64>,
+        no: Option<i64>,
+        win: bool,
+        r: i64,
+    ) -> anyhow::Result<()> {
+        // set_damage_set(inv, [0, 0, 0])
+        inv.set_damage_set(&self.pool, [0, 0, 0]).await?;
+        self.qpush(QuestEvent::DeckStateUpdate(n(inv.deck_index), n(inv.status), 0, 0, 0));
+        self.clear_quest_deck(deck_index).await?;
+        self.quest_delete(inv, win).await?;
+        let qp = self.create_clear_log(inv.id, no, r).await?;
+        self.set_quest_point(qp).await?;
+        let qid = n(inv.quest_id);
+        if r == RESULT_WIN {
+            let records = CLEAR_RECORDS.clone();
+            for (quests, ids) in records {
+                if quests.contains(&qid) {
+                    self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
+                }
+            }
+            let times = match qid {
+                20568..=20618 => 1,
+                20619..=20643 => 3,
+                10001..=10288 => 5,
+                _ => 0,
+            };
+            for _ in 0..times {
+                self.ach.achievement_check(Some(vec![348, 349, 350, 351, 352, 353]), None, 0, true, false).await?;
+            }
+            // TOTAL_EVENT_RANKING_TYPE_ACHIEVEMENT is false in the shipped locale.
+            if ints(&C["EVENT_CHARA_VOTE_QUEST_IDS"]).contains(&qid) {
+                tracing::warn!("quest_all_clear: chara vote points (current_chara_cost) not ported yet");
+            }
+        }
+        self.sync().await
+    }
+
+    /// `QuestClearLog::create_log(a_id, q_iv, f_p, r, server_type, floor_count)`.
+    async fn create_clear_log(&mut self, inv_id: i64, no: Option<i64>, r: i64) -> anyhow::Result<i64> {
+        let Some(aqi) = QuestInv::load(&self.pool, inv_id).await? else { return Ok(0) };
+        let di = n(aqi.deck_index);
+        let deck = self.deck_at(di).await?;
+        let ids = match deck {
+            Some((id, _)) => self.deck_card_ids(id).await?,
+            None => Vec::new(),
+        };
+        let Some(num) = deck.map(|_| ids.len()) else {
+            anyhow::bail!("undefined method `cards' for nil:NilClass")
+        };
+        let Some(quest) = Quest::load(&self.pool, n(aqi.quest_id)).await? else {
+            anyhow::bail!("undefined method `difficulty' for nil:NilClass")
+        };
+        let mut qp = 0;
+        let mut point = 0;
+        if (r == RESULT_WIN || r == RESULT_DEAD_END) && num < CLEAR_LOG_VALUE.len() {
+            point = (quest.difficulty as f64 * CLEAR_LOG_VALUE[num]) as i64;
+            qp = point;
+        }
+        if qp == 0 && quest.quest_map_id == QM_EV_INFINITE_TOWER {
+            qp = n(self.row.floor_count);
+        }
+        let now = time::format(time::now());
+        sqlx::query(
+            "INSERT INTO quest_clear_logs (avatar_id, quest_inventory_id, finish_point, chara_card_id_0, chara_card_id_1, \
+             chara_card_id_2, result, quest_point, server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(self.id())
+        .bind(inv_id)
+        .bind(no)
+        .bind(ids.first().copied().unwrap_or(0))
+        .bind(ids.get(1).copied().unwrap_or(0))
+        .bind(ids.get(2).copied().unwrap_or(0))
+        .bind(r)
+        .bind(qp)
+        .bind(self.row.server_type)
+        .bind(&now)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?;
+        Ok(point)
+    }
+
+    /// `set_quest_point(i)`.
+    async fn set_quest_point(&mut self, i: i64) -> anyhow::Result<()> {
+        self.refresh().await?;
+        self.row.quest_point = Some(n(self.row.quest_point) + i);
+        if i != 0 {
+            self.save(&[("quest_point", Val::I(self.row.quest_point))]).await?;
+        }
+        let name = self.row.name.clone().unwrap_or_default();
+        crate::db::live_avatar_items::update_total_ranking(
+            &self.pool,
+            "total_quest_rankings",
+            self.id(),
+            &name,
+            n(self.row.quest_point),
+            n(self.row.server_type),
+        )
+        .await
+    }
+
+    /// `get_quest_log(page)`.
+    pub async fn get_quest_log(&self, page: i64) -> anyhow::Result<String> {
+        quest_log_page(&self.pool, self.id(), page).await
+    }
+
+    /// `set_quest_log(body)` (`QuestLog::write_log`): the new log id.
+    pub async fn set_quest_log(&self, body: &str) -> anyhow::Result<i64> {
+        let now = time::format(time::now());
+        Ok(sqlx::query(
+            "INSERT INTO quest_logs (avatar_id, type_no, type_id, name, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(self.id())
+        .bind(QUEST_LOG_TYPE_AVATAR)
+        .bind(self.id())
+        .bind(&self.row.name)
+        .bind(body)
+        .bind(&now)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?
+        .last_insert_rowid())
+    }
+
+    /// `send_quest(a_id, qi_id)`: 0 or an error number. `ip_sent` is the
+    /// `quest_sent_ip_check:#{a_id}` cache: checked, then set.
+    pub async fn send_quest(
+        &mut self,
+        a_id: i64,
+        qi_id: i64,
+        ip_sent: &mut (dyn FnMut(i64, bool) -> bool + Send),
+    ) -> anyhow::Result<i64> {
+        let ai = QuestInv::load(&self.pool, qi_id).await?;
+        let Some(mut ai) = ai.filter(|ai| ai.avatar_id == Some(self.id()) && ai.unsolved()) else {
+            return Ok(ERROR_SEND_QUEST_WRONG_QUEST);
+        };
+        let Some(quest) = Quest::load(&self.pool, n(ai.quest_id)).await? else {
+            anyhow::bail!("undefined method `ap' for nil:NilClass")
+        };
+        let Some(ap) = quest.ap else { anyhow::bail!("comparison of Integer with nil failed") };
+        if n(self.row.energy) < ap {
+            return Ok(ERROR_AP_LACK);
+        }
+        type A = (i64, Option<i64>, Option<i64>);
+        let a: Option<A> = sqlx::query_as("SELECT id, player_id, quest_inventory_max FROM avatars WHERE id = ?")
+            .bind(a_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        let me = n(self.row.player_id);
+        let friend = match a {
+            Some((_, pid, _)) => crate::db::social::is_friend(&self.pool, me, n(pid), n(self.row.server_type)).await?,
+            None => false,
+        };
+        let Some((_, a_pid, a_max)) = a.filter(|_| friend) else { return Ok(ERROR_SEND_QUEST) };
+        if Self::quests_num(&self.pool, a_id).await? >= n(a_max) * 5 {
+            return Ok(ERROR_SEND_QUEST_MAX);
+        }
+        let qid = n(ai.quest_id);
+        if (99991..=99996).contains(&qid) {
+            return Ok(ERROR_SEND_QUEST_EVENT_QUEST);
+        }
+        let ips: Vec<(i64, Option<String>, Option<i64>)> =
+            sqlx::query_as("SELECT id, last_ip, role FROM players WHERE id IN (?, ?)").bind(n(a_pid)).bind(me).fetch_all(&self.pool).await?;
+        let ip = |id: i64| ips.iter().find(|p| p.0 == id).map(|p| p.1.clone());
+        if ip(n(a_pid)) == ip(me) {
+            let admin = ips.iter().find(|p| p.0 == me).is_some_and(|p| p.2 == Some(1));
+            if ip_sent(a_id, false) && !admin {
+                return Ok(ERROR_SEND_QUEST_SAME_IP);
+            }
+            ip_sent(a_id, true);
+        }
+        if (QE_CHRISTMAS2014_START_ID..=QE_CHRISTMAS2014_END_ID).contains(&qid) && ai.before_avatar_id != Some(a_id) {
+            return Ok(ERROR_SEND_QUEST_NOT_SENDER);
+        }
+        let xmas: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM part_inventories WHERE avatar_id = ? AND avatar_part_id = ? AND (used & 1) = 1 LIMIT 1",
+        )
+        .bind(self.id())
+        .bind(QEV_XMAS_PART_ID)
+        .fetch_optional(&self.pool)
+        .await?;
+        let mut qid = qid;
+        if xmas.is_some() && quest.rarity >= QEV_RARITY {
+            qid = get_quest_id(&self.pool, QM_EV_XMAS2014_LAND, 0, 0, false).await?;
+            ai.quest_id = Some(qid);
+            ai.save(&self.pool, &[("quest_id", ai.quest_id)]).await?;
+        }
+        if ints(&C["QUEST_EVENT_QUEST_LIST"]).contains(&qid) {
+            return Ok(ERROR_SEND_QUEST_EVENT_QUEST);
+        }
+        let first_send = matches!(ai.before_avatar_id, None | Some(0));
+        if ints(&C["EVENT_QUEST_PRESENT_2014_RECORD"][0]).contains(&qid) && ai.before_avatar_id == Some(0) {
+            let ids = ints(&C["EVENT_QUEST_PRESENT_2014_RECORD"][1]);
+            self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
+        }
+        for key in ["EVENT_201412_RECORD_IDS", "EVENT_201701_RECORD_IDS"] {
+            let ids = ints(&C[key][quest.rarity.to_string().as_str()]);
+            if !ids.is_empty() && first_send {
+                self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
+            }
+        }
+        self.sync().await?;
+        self.energy_use(ap).await?;
+        // send_avatar(a_id)
+        ai.before_avatar_id = ai.avatar_id;
+        ai.avatar_id = Some(a_id);
+        ai.status = Some(QS_PRESENTED);
+        ai.save(&self.pool, &[("before_avatar_id", ai.before_avatar_id), ("avatar_id", ai.avatar_id), ("status", ai.status)])
+            .await?;
+        self.qpush(QuestEvent::Deleted(ai.id));
+        let mut other = crate::db::achievement::Achievements::new(&self.pool, a_id).await?;
+        other.no_event = true;
+        let body = format!("{},{qid}", self.row.name.clone().unwrap_or_default());
+        other.write_notice(NOTICE_TYPE_QUEST_PRESENT, &body).await?;
+        Ok(0)
+    }
+}

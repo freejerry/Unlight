@@ -53,7 +53,7 @@ cargo test
 - **成就**：`protocol/achievement_conditions.json` 由 `tools/dump_achievement_conditions.rb` 從原版 `CONDITION_SET` 匯出。`src/db/achievement.rs` 依原版重現 Sequel 關聯快取：迴圈沿用開始時讀到的陣列，巢狀呼叫 `refresh` 後才重新讀取，所以訊息順序與其中的舊值（例如 `check_new_achievement` 回報的進度）都和原版相同。
 - **GlobalChat**：`tests/global_chat.rs` 設定 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_GLOBAL_CHAT`、`UNLIGHT_TARGET_DB` 後可對原版執行。
 - **Data**：`tests/data.rs` 用 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_DATA` 指向其他伺服器即可重跑同一組測試。
-- **Lobby**：`tests/lobby.rs` 設定 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_LOBBY`、`UNLIGHT_TARGET_DB` 後可對原版執行。`src/db/live_avatar.rs` 是整條連線共用的 `@avatar`，牌組、通知與成就清單的關聯快取一樣要等 `refresh` 才重新讀取。`unlight-probe --lobby` 改連 Lobby；登入獎勵原版用 `Array#sample` 隨機抽，比對時以 `UNLIGHT_LOGIN_BONUS_INDEX` 讓 Rust 版取同一項。
+- **Lobby**：`tests/lobby.rs` 設定 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_LOBBY`、`UNLIGHT_TARGET_DB` 後可對原版執行。`src/db/live_avatar.rs` 是整條連線共用的 `@avatar`，牌組、通知與成就清單的關聯快取一樣要等 `refresh` 才重新讀取。`unlight-probe --lobby`（`--quest`）改連 Lobby（Quest）；登入獎勵原版用 `Array#sample` 隨機抽，比對時以 `UNLIGHT_LOGIN_BONUS_INDEX` 讓 Rust 版取同一項。
 
 - **混合堆疊**：用 Rust Auth 登入後，原版 Ruby Lobby 接受同一個工作階段金鑰並完成 `negotiation` 與 `login`。
 
@@ -88,7 +88,7 @@ ruby server-rs/tools/srp_vectors.rb > server-rs/fixtures/srp_vectors.json
 | Data | `dataserver.rb` + `data_controller.rb` | 12003 | 17／27 | 16 個收到的命令已完成並對原版比對一致：登入（`sc_avatar_info`、補償道具、成就訊息與 `sc_achievement_info`）、好友清單、邀請與回歸邀請、頻道清單、自己的排名與排行榜、他人角色資料、故事、查詢。剩下 `cs_get_profound`（取得渦），依賴 Raid 的渦模型，與 Raid 一起做 |
 | GlobalChat | `globalchatserver.rb` + `global_chat_controller.rb` | 12020 | 5／5 | 完成：交握、登入、求援登記與每 10 秒的求援廣播（略過發起者與被封鎖者）；同一組測試對原版也通過 |
 | Lobby | `lobbyserver.rb` + `lobby_controller.rb` | 12002 | 55／71 | 已完成全部 55 個收到的命令並對原版比對一致：登入（登入獎勵、免費對戰次數重設、每日與每週紀錄、`update_check` 與行動力回復）、更新檢查、牌組名稱／目前牌組／刪除、角色名稱檢查、牌組內角色卡與武器／事件卡的編輯（同角色重複、牌組上限、角色限制、欄位上限）、好友申請／許可／刪除／封鎖、成就檢查與成就資訊、通知清除、特賣剩餘時間、最愛角色、結算圖、牌組數上限、卡片編輯中檢查、商店清單與購買（道具、零件、武器／事件卡、角色卡，含金幣卡支付）、道具使用（回復、上限提升、重設戰績、寶石、新牌組、抽獎券）、複製券、零件裝備／丟棄／過期（含零件效果）、抽獎、卡片交換、建立角色（新手禮物、邀請獎勵與邀請紀錄）、武器合成（素材判定、經驗與等級、被動技能、上限、改造後卡號）、課金商品清單與付款紀錄發放（含牌組套組）、活動序號與 Infection 合作序號（含錯誤次數限制）、Clamps 出現與點擊、通知中的可選禮物、大廳角色對話（原版資料表為空，照原樣拋出例外）。待做：需要任務或渦的道具效果、`cs_new_profound_inventory_check` 的渦通知（等 Raid）、牌組費用中的合成武器費用 |
-| Quest | `quest_server.rb` + `quest_controller.rb` | 12005 | 41／136 | 待做，需要對戰引擎 |
+| Quest | `quest_server.rb` + `quest_controller.rb` | 12005 | 41／136 | 不需對戰的部分已完成並對原版比對一致：登入（重送持有任務）、地圖清單、取得任務（立即與探索）、探索完成檢查、確認、開始、前進到沒有怪物的地點（寶箱、終點結算、通關紀錄與任務點數排行）、放棄、刪除、贈送給好友、任務日誌、道具使用與購買；對戰相關命令在沒有對戰時照原版不動作。待做：有怪物地點的對戰（需要對戰引擎）、任務道具效果、人氣投票點數 |
 | Game | `gameserver.rb` + `game_controller.rb`、`duel_controller.rb` | 12004 | 27／105 | 待做，需要對戰引擎 |
 | Match、Chat、Watch | `matchserver.rb`、`chatserver.rb`、`watchserver.rb` | 12016、12010、12080 | 16／22、13／8、10／97 | 待做 |
 | Raid 系列 | `raid_*` 四個伺服器 | 依部署設定 | 64／142 | 待做 |
