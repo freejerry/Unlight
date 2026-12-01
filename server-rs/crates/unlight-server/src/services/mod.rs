@@ -7,3 +7,4 @@ pub mod global_chat;
 pub mod lobby;
 pub mod matching;
 pub mod quest;
+pub mod watch;

@@ -12,6 +12,7 @@ use unlight_server::services::global_chat::GlobalChatServer;
 use unlight_server::services::lobby::LobbyServer;
 use unlight_server::services::matching::MatchServer;
 use unlight_server::services::quest::QuestServer;
+use unlight_server::services::watch::WatchServer;
 use unlight_server::session::ClientKeys;
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -23,6 +24,7 @@ enum ServiceKind {
     Lobby,
     Match,
     Quest,
+    Watch,
 }
 
 /// Rust rewrite of the original Unlight servers.
@@ -141,6 +143,20 @@ async fn main() -> anyhow::Result<()> {
             tokio::select! {
                 r = serve(service, listener) => r?,
                 _ = tokio::signal::ctrl_c() => tracing::info!("GlobalChatServer: [ShutDown!]"),
+            }
+        }
+        ServiceKind::Watch => {
+            // WatchServer.setup: CharaCardDeck::initialize_CPU_deck.
+            db::cache::ensure(&pool).await?;
+            db::duel_load::initialize_cpu_decks(&pool).await?;
+            let port = args.port.unwrap_or(ports::WATCH);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service = WatchServer::new(pool.clone(), ClientKeys::from_env());
+            service.spawn_timers();
+            tracing::info!("WatchServer Start: ip[0.0.0.0] port[{port}]");
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => tracing::info!("WatchServer: [ShutDown!]"),
             }
         }
     }

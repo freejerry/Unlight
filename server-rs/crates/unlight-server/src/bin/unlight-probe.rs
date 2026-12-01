@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use unlight_protocol::wire::{CommandDef, Value};
-use unlight_protocol::{auth, data, game, lobby, quest, r#match, Crypt};
+use unlight_protocol::{auth, data, game, lobby, quest, r#match, watch, Crypt};
 use unlight_server::client::Client;
 use unlight_srp::Srp;
 
@@ -63,6 +63,18 @@ struct Args {
     /// Sent once when a reward game high/low is lost (e.g. `cs_avatar_use_item=5,0`).
     #[arg(long)]
     lose_send: Option<String>,
+    /// With `--game`: watch the match on this Watch server. The Game side
+    /// pauses when `--watch-turn` starts; `--watch-delay` seconds later the
+    /// same player sends `cs_watch_start` and then `cs_watch_command_get_start`,
+    /// and the Game side resumes once the set-up commands came.
+    #[arg(long)]
+    watch: Option<String>,
+    #[arg(long, default_value = "/dev/stdout")]
+    watch_out: String,
+    #[arg(long, default_value_t = 1)]
+    watch_turn: i64,
+    #[arg(long, default_value_t = 4)]
+    watch_delay: u64,
 }
 
 /// A fixed client policy: play every hand card in attack and defence, never move,
@@ -223,6 +235,92 @@ const MATCH: Proto = Proto {
     },
 };
 
+const WATCH: Proto = Proto {
+    receive: watch::RECEIVE_TABLE,
+    send: watch::SEND_TABLE,
+    negotiation: |uid| watch::Request::Negotiation { uid }.encode(),
+    login: |ok, crypted_sign| watch::Request::Login { ok, crypted_sign }.encode(),
+    decode: |cmd, body| {
+        Ok(match watch::Response::decode(cmd, body)? {
+            watch::Response::NegoCert { crypted_sign, ok } => Ok((crypted_sign, ok)),
+            r => Err(r.values()),
+        })
+    },
+};
+
+/// The Watch connection of `--watch`: once the Game side paused, watch its
+/// match; `resume` tells the Game side to go on.
+async fn watch_conn(
+    addr: String,
+    uid: u32,
+    strong: String,
+    out: String,
+    wait: u64,
+    delay: u64,
+    mut rooms: tokio::sync::mpsc::UnboundedReceiver<String>,
+    resume: tokio::sync::mpsc::UnboundedSender<()>,
+) -> anyhow::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(&out)?;
+    let p = &WATCH;
+    let Some(room) = rooms.recv().await else { return Ok(()) };
+    tokio::time::sleep(Duration::from_secs(delay)).await;
+    let mut w = Client::connect(&addr).await?;
+    w.send(&(p.negotiation)(uid)).await?;
+    w.crypt = Crypt::from_hex(&strong);
+    let step = Duration::from_millis(200);
+    let mut idle = Duration::ZERO;
+    let mut stage = 0;
+    let mut last_ka = std::time::Instant::now();
+    loop {
+        if stage > 0 && last_ka.elapsed() >= Duration::from_secs(30) {
+            w.send(&encode_request(p.receive, "cs_keep_alive")?).await?;
+            last_ka = std::time::Instant::now();
+        }
+        let Some(fr) = w.recv(step).await? else {
+            idle += step;
+            // Quiet for 3 s after the start: ask for the commands; 3 s more: resume the duel.
+            if stage == 2 && idle >= Duration::from_secs(3) {
+                writeln!(f, ">> cs_watch_command_get_start")?;
+                w.send(&encode_request(p.receive, "cs_watch_command_get_start")?).await?;
+                stage = 3;
+                idle = Duration::ZERO;
+            } else if stage == 3 && idle >= Duration::from_secs(3) {
+                writeln!(f, ">> (resume)")?;
+                let _ = resume.send(());
+                stage = 4;
+                idle = Duration::ZERO;
+            } else if stage == 4 && idle >= Duration::from_secs(wait) {
+                break;
+            }
+            continue;
+        };
+        let values = match (p.decode)(fr.cmd, &fr.body)? {
+            Ok((crypted_sign, ok)) => {
+                if stage == 0 {
+                    w.send(&(p.login)(ok, crypted_sign)).await?;
+                    stage = 1;
+                }
+                continue;
+            }
+            Err(v) => v,
+        };
+        let def = &p.send[fr.cmd as usize];
+        if def.name == "sc_keep_alive" {
+            continue;
+        }
+        idle = Duration::ZERO;
+        write!(f, "{}", fmt_values(def, values))?;
+        if def.name == "login_cert" && stage == 1 {
+            let spec = format!("cs_watch_start={room}");
+            writeln!(f, ">> {spec}")?;
+            w.send(&encode_request(p.receive, &spec)?).await?;
+            stage = 2;
+        }
+    }
+    Ok(())
+}
+
 const GAME: Proto = Proto {
     receive: game::RECEIVE_TABLE,
     send: game::SEND_TABLE,
@@ -262,10 +360,14 @@ async fn game_conn(
     quit_turn: Option<i64>,
     lose_send: Option<String>,
     mut rooms: tokio::sync::mpsc::UnboundedReceiver<String>,
+    mut pause: Option<(i64, tokio::sync::mpsc::UnboundedSender<String>, tokio::sync::mpsc::UnboundedReceiver<()>)>,
 ) -> anyhow::Result<()> {
     use std::io::Write;
     let mut f = std::fs::File::create(&out)?;
     let p = &GAME;
+    let mut room = String::new();
+    // Frames held while paused for the watcher: (name, values).
+    let mut held: Option<Vec<(&'static str, Vec<Value>)>> = None;
     let mut g = Client::connect(&addr).await?;
     g.send(&(p.negotiation)(uid)).await?;
     g.crypt = Crypt::from_hex(&strong);
@@ -281,7 +383,22 @@ async fn game_conn(
             g.send(&encode_request(p.receive, "cs_keep_alive")?).await?;
             last_ka = std::time::Instant::now();
         }
-        if let Ok(room) = rooms.try_recv() {
+        if let Some((_, _, resume)) = pause.as_mut() {
+            if held.is_some() && resume.try_recv().is_ok() {
+                writeln!(f, ">> (resume)")?;
+                for (name, values) in held.take().unwrap() {
+                    for spec in auto.react(name, &values) {
+                        writeln!(f, ">> {spec}")?;
+                        g.send(&encode_request(p.receive, &spec)?).await?;
+                    }
+                }
+                pause = None;
+                idle = Duration::ZERO;
+            }
+        }
+        if let Ok(r) = rooms.try_recv() {
+            room = r.clone();
+            let room = r;
             let spec = format!("cs_match_start={room}");
             writeln!(f, ">> {spec}")?;
             g.send(&encode_request(p.receive, &spec)?).await?;
@@ -300,7 +417,7 @@ async fn game_conn(
         };
         if p.send[fr.cmd as usize].name != "sc_keep_alive" {
             idle = Duration::ZERO;
-            started = logged_in;
+            started = started || (logged_in && p.send[fr.cmd as usize].name != "login_cert");
         }
         let values = match (p.decode)(fr.cmd, &fr.body)? {
             Ok((crypted_sign, ok)) => {
@@ -315,6 +432,21 @@ async fn game_conn(
         let def = &p.send[fr.cmd as usize];
         let quit = def.name == "sc_duel_start_turn_phase"
             && quit_turn.is_some_and(|t| AutoPlay::int_at(&values, 0) == t);
+        if def.name == "sc_duel_start_turn_phase" && held.is_none() {
+            if let Some((t, tx, _)) = pause.as_ref() {
+                if AutoPlay::int_at(&values, 0) == *t {
+                    writeln!(f, ">> (pause)")?;
+                    let _ = tx.send(room.clone());
+                    held = Some(Vec::new());
+                }
+            }
+        }
+        if let Some(h) = held.as_mut() {
+            h.push((def.name, values.clone()));
+            write!(f, "{}", fmt_values(def, values))?;
+            idle = Duration::ZERO;
+            continue;
+        }
         let replies = if autoplay && !quit { auto.react(def.name, &values) } else { Vec::new() };
         write!(f, "{}", fmt_values(def, values))?;
         if quit {
@@ -389,8 +521,16 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let (room_tx, room_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let mut pause = None;
+    let mut watch_task = None;
+    if let Some(addr) = args.watch.clone() {
+        let (wr_tx, wr_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+        let (res_tx, res_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+        pause = Some((args.watch_turn, wr_tx, res_rx));
+        watch_task = Some(tokio::spawn(watch_conn(addr, uid, strong.clone(), args.watch_out.clone(), args.game_wait, args.watch_delay, wr_rx, res_tx)));
+    }
     let game_task = args.game.clone().map(|addr| {
-        tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, args.game_quit_turn, args.lose_send.clone(), room_rx))
+        tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, args.game_quit_turn, args.lose_send.clone(), room_rx, pause))
     });
     let p = if args.matching { &MATCH } else if args.quest { &QUEST } else if args.lobby { &LOBBY } else { &DATA };
     let mut d = Client::connect(&args.data).await?;
@@ -452,6 +592,9 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     if let Some(t) = game_task {
+        t.await??;
+    }
+    if let Some(t) = watch_task {
         t.await??;
     }
     Ok(())
