@@ -240,3 +240,19 @@ test('a spectator stages the host status changes of an original Watch trace like
     { sequence: 2, turn: 4, stage: 5, exchangeKey: '4:2', op: 'update', side: 'player', index: 0, id: 3, value: 2, turns: -1 },
   ]);
 });
+
+test('a spectator joining a duel with a status in effect takes it from SC93 at once', async t => {
+  installCatalog(t);
+  const { watchJoin } = JSON.parse(readFileSync(new URL('./fixtures/match-buff-duel.json', import.meta.url), 'utf8'));
+  hostNames.set(watchJoin.trace, watchJoin.hostName);
+  const { play, receive } = watchPeer(t, watchOpening(watchJoin.trace));
+  for (const line of watchJoin.trace.slice(watchJoin.trace.indexOf('CS 0005') + 1)) {
+    receive(line);
+    await settle();
+    assert.notEqual(play.snapshot.phase, 'uncertain', `uncertain after ${line}`);
+  }
+  // make_init_commands: "id,value,turn,index" for the host's ATK+2 with two turns left, before the restated hands.
+  assert.deepEqual(play.snapshot.buffEvents,
+    [{ sequence: 1, turn: 0, stage: 0, op: 'on', side: 'player', index: 0, id: 3, value: 2, turns: 2 }]);
+  assert.deepEqual([play.snapshot.turn, play.snapshot.phase], [6, 'move']);
+});

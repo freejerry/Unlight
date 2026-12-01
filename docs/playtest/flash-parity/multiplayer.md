@@ -138,6 +138,27 @@
 
 實跑：兩個新版帳號在原版 Ruby 上互傳頻道訊息、切到 Ch:B 後互相收不到、再開 1vs1 互傳對戰訊息，並檢查分頁、黃字與說話圖示的透明度。另與 Ruffle 中的原版 Flash 在同頻道和 1vs1 對戰中互傳英文訊息，雙方都收到 `名字:內容`，對戰的 Chat 分頁兩邊都是黃字、行距 16px。下拉清單的位置、行高與選中底色已和 Flash 截圖對齊。Ruffle 缺中文字形，所以只能比對英數字。 [頻道選單比對](multiplayer-chat/01-channel-list-flash-vs-native.jpg) · [頻道記錄比對](multiplayer-chat/02-channel-log-flash-vs-native.jpg) · [對戰聊天比對](multiplayer-chat/03-duel-chat-flash-vs-native.jpg) · [重跑腳本](../../../tools/legacy-web/check_match_chat.py)
 
+### 狀態效果圖示
+
+原版以 `BuffClip`（`buff.swf` 的 `BuffImage`）顯示中毒、麻痺、攻防增減等 28 種狀態。Ruby 用四個命令通知：`sc_buff_on_event(player, index, buff_id, value, turn)`、`sc_buff_off_event(player, index, buff_id, value)`、`sc_buff_update_event(player, buff_id, value, index, turn)` 與 `sc_entrant_cured_event(player)`，Game 為 `SC73`／`SC74`／`SC75`／`SC50`，Quest 各加 30，Watch 的前三個同號、解除為 `SC51`，中途觀戰另以 `SC93` 重送「ID,數值,回合,角色」。新版由同一個戰鬥核心讀取，任務、對戰與觀戰共用。 [Flash 處理](../../../app/client/src/view/scene/game/DuelCharaCards.as#L503) · [Ruby 命令表](../../../app/server/src/protocol/command/gamecommand.rb) · [核心讀取](../../../web-client/quest-data.js)
+
+清單規則依 `CharaCardClip` 與 `CharaBuffsTable`：同一 ID 再次附加時沿用原位置並改寫回合與數值；移除與倒數要 ID 和數值都相同；倒數後回合上限 9，歸零即移除；解除會清掉控制（25）以外的全部狀態。數值為 0 的狀態不換格，停在第一格。
+
+畫面有兩處。桌面每方最多顯示 4 個，依剩餘回合、再依 ID 排序，我方從 x=310 往左、對手從 x=410 往右，間距 44，y=314。桌面圖示在補牌、攻擊、防禦與等待階段開始時以 1 秒淡入，決定攻防點數、兩種換角與收場時淡出。淡出期間新增的狀態要到下一次淡入才看得見。角色卡正面則依附加順序列出全部狀態，位置 (25, 50)、間距 25，翻到背面時隱藏。滑鼠停在圖示上 0.5 秒顯示 `BuffClip.as` 的繁中說明，沿用提示開關。圖示、十格數值與 100 格回合數字由 `extract_quest_buff_art.py` 從 `buff.swf` 逐格匯出，說明文字用原提示字型的子集（原字型沒有「呪」，Flash 同樣改用裝置字型）。 [圖示模組](../../../source-login/quest-battle-buff.js) · [匯出工具](../../../tools/legacy-web/extract_quest_buff_art.py)
+
+狀態變化與傷害、技能、骰子共用演出順序。核心替每筆變化記下抵達時的回合與階段；攻防中抵達的排進該組攻防的演出佇列，其餘在畫面演到同一階段時套用，所以不會早於同時抵達的傷害出現。
+
+實跑（隔離的原版 Ruby）：
+
+- 弗雷特里西 #131 以移動牌發動「一閃」，ATK+2 持續 3 回合。房主的桌面左側與角色卡、訪客的桌面右側、觀戰端同時出現圖示，回合末倒數為 2、1，再次發動時回到 3。
+- 利恩 #42 的「劫影攻擊」命中後讓對手麻痺 2 回合，三端依序顯示 2、1、歸零移除，之後再次附加。
+- 第 6 回合才進場的觀眾收到 `SC93`，進場當下就在桌面與角色卡顯示 ATK+2 剩 2 回合。
+- 同一組角色讓 Ruffle 中的原版 Flash 當訪客對照：第 1 回合第一組攻防取得的 ATK+2 在第二組攻防開始時才出現，位置、圖樣與數字和新版同位置逐像素對齊；擲骰與結果期間隱藏，下一回合補牌時淡入並已倒數為 2。
+
+[Flash 與新版桌面圖示](multiplayer-buffs/01-table-flash-vs-native.jpg) · [房主角色卡與觀戰端](multiplayer-buffs/02-host-card-and-spectator.jpg) · [麻痺與中途進場](multiplayer-buffs/03-paralysis-and-join.jpg) · [重跑步驟](qa.md#重跑狀態效果圖示)
+
+尚未對齊：中毒每回合扣血與血條的先後還沒有實跑（咒劍、毒牙的發動條件較難湊齊）；我方桌面與角色卡上的圖示位置只有新版畫面，Flash 一側僅對照了對手桌面；說明提示的外框沿用牌組成本提示的素材，尚未與 Flash 截圖比對；`sc_buff_off_event` 與解除在實跑中沒有出現，只有依命令定義組成的測例；封印狀態下第 20、27 號角色的專用立繪與臉圖尚未移植；任務 PvE 尚未以帶狀態技能的敵人實跑。
+
 ### 閒置警告與中斷
 
 原版 `Main.as` 把每一次點擊記為操作時間，等待配對時 `MatchWaitingView` 持續以 `dummyClick` 刷新。對戰中 `GameServer#checkMouseOperation` 在換角階段結束、對手攻擊開始（自己不攻擊）及自己不防禦的防禦開始時檢查：超過 5 分鐘無點擊顯示「警告／暫時無法確認您的操作。若持續這樣的狀態，對戰將會被中斷。」，超過 8 分鐘關閉 Game 與 Match 連線並顯示「因長時間無操作的關係與伺服器的連線中斷。」，按 OK 重新載入。大廳各連線的 `Host` 心跳每 3 分鐘檢查一次，繁中版閒置超過 3 小時同樣關閉並重新載入。新版用共用的操作時鐘重現這三條規則，等待房間時也持續刷新。雙方都不點擊的 3vs3 實跑：開局後約 6 分鐘第 2 回合的檢查點出現警告，約 8 分 20 秒出現中斷提示並離開對局。雲端 Flash 同樣在閒置 5 分鐘後跳出警告框（Ruffle 缺中文字形）。 [原版檢查點](../../../app/client/src/net/server/GameServer.as#L160) · [原版心跳](../../../app/client/src/net/Host.as#L301) · [Flash 與新版並排](multiplayer-3v3/23-idle-warning-flash-vs-native.jpg)
@@ -196,7 +217,6 @@
 尚未對齊：
 
 - 攻防階段中途進場時，重送的手牌與對手張數立即顯示，牌庫同時設為 `SC94` 的張數，下一回合照一般回合補牌。進場當回合剩下的攻防只更新手牌張數，不顯示桌面牌張、骰子與階段列；原版會把重送的補牌做成發牌動畫，新版直接擺出。
-- `SC93` 的狀態效果已讀取但未顯示。
 - 換角重送僅經核心測例，未實跑。
 
 #### HP 變化訊息與觀眾聊天

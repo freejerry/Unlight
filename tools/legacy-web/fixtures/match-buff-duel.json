@@ -614,5 +614,23 @@
    "SC 001000000001300000000001",
    "SC 0011"
   ]
+ },
+ "watchJoin": {
+  "source": "The same rosters watched from turn 6 (--join-turn 6): WatchServer restates the host's ATK+2 with two turns left in SC93 before the hands.",
+  "hostName": "對戰丙二八丙",
+  "trace": [
+   "CS 0004000b6666646330623533646331",
+   "SC 00080000001700000012e5b08de688b0e99bb6e4b881e4b999e59b9b000000033133310000000234320000002de5b0b1e8ae93e68891e4be86e795b6e4bda0e79a84e5b08de6898be590a7efbc8ce694bee9a6ace9818ee4be86000000ab0000000001360000000130",
+   "SC 000700000027313ae5b08de688b0e4b899e4ba8ce585abe4b8992ce5b08de688b0e99bb6e4b881e4b999e59b9b",
+   "SC 000b3905050200",
+   "SC 000700000002323a",
+   "CS 0005",
+   "SC 005d0100000007332c322c322c30",
+   "SC 000f00000009302c302c302c302c300000000005",
+   "SC 005e0000002f",
+   "SC 005f0000000002",
+   "SC 000e06",
+   "SC 0011"
+  ]
  }
 }

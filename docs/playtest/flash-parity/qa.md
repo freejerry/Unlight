@@ -745,6 +745,14 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 `python3 -B tools/legacy-web/capture_match_watch.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --enable-watch` 需以 `--match-channel` 啟動 Ruby 與閘道。`--enable-watch` 只改隔離資料庫的頻道 `watch_mode`。腳本讓兩個新版帳號開 1vs1 並全力出牌，第三個帳號選滿房、按觀戰並確認，每次畫面狀態改變就截圖，最後存下 Watch 連線的封包 `watch-trace.json`。加 `--join-turn 3` 改在第 3 回合才進場，再加 `--join-phase moved` 會等到該回合的攻防才進場；`--rule 1` 改為 3vs3。腳本進場後會送一行觀眾聊天，確認觀眾收到而兩位對戰者收不到。新增素材後須重啟閘道，靜態路由在啟動時建立。
 
+### 重跑狀態效果圖示
+
+`node --experimental-vm-modules --test tools/legacy-web/check_quest_buffs.mjs tools/legacy-web/check_game_duel.mjs tools/legacy-web/check_watch_duel.mjs`：第一份驗四個狀態命令的欄位順序、清單規則（同 ID 改寫、依 ID 與數值移除、倒數上限 9、歸零移除、解除保留控制）、桌面排序、演出時機與圖集內容；後兩份以 `fixtures/match-buff-duel.json` 的原版封包重播房主的 Game 連線與觀眾的 Watch 連線，確認「一閃」的 `SC73` 與回合末 `SC75` 都排進所屬攻防的演出佇列，以及第 6 回合進場時 `SC93` 重送的狀態。
+
+實跑沿用觀戰腳本：`python3 -B tools/legacy-web/capture_match_watch.py --server <Ruby 工作目錄> --out <輸出> --host-roster 131 --guest-roster 42 --host-attack-face 4` 讓房主每次攻擊前把一張牌轉成移動面以發動「一閃」；`--host-roster 42 --guest-roster 1 --host-attack-face 5 --passive-guest` 讓利恩以特殊牌發動「劫影攻擊」，訪客不防禦以確保命中；加 `--join-turn 6` 讓觀眾在已有狀態時進場。三端的狀態清單一有變化，腳本就存 `buff-NNN-<角色>.png`，並把房主的原始封包存為 `host-wire.json`。只放怪物卡的牌組無法建房。
+
+Flash 對照：`python3 -B tools/legacy-web/capture_match_flash_guest.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --rule 0 --host-roster 131 --guest-roster 42 --host-attack-face 4 --seconds 600`。原版訪客不操作，每個階段約等 60 秒，一回合約 4 分鐘。素材重匯：`python3 -B tools/legacy-web/extract_quest_buff_art.py <素材根目錄> source-login/quest-buff-art --ffdec <ffdec.jar> --font <wt004.ttf>`。
+
 ### 重跑空地與固定 Gem 後續戰
 
 使用獨立的隔離測試角色，各以 Deck 1 持有卡 21、起始 AP 5/5，並完成教學狀態。經原版 `quest_map_clear(map - 1)` 設定可達區域，再由模型執行 `get_quest(map, 0)`。「山丘矮人」用 map 2、搜尋種子 22。「紫色泥沼澤2」用 map 4、搜尋種子 106。核對得到的任務分別為 4 和 32、AP 4/5，兩位角色保存初始傷勢 `[1,0,0]`。戰鬥使用原有 Ruby 時間及亂數。[原版搜尋](../../../app/server/src/model/avatar.rb#L2798)
