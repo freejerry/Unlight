@@ -6,10 +6,19 @@
 //! varchar(255))` with a number, which SQLite evaluates as a string
 //! comparison; the Ruby server on SQLite behaves the same way.
 //!
-//! Rank arrows come from a "previous ranking" snapshot that the original
-//! keeps in memcached and only fills when another server updates a ranking.
-//! The Data server never fills it, so its arrows are `nil` (empty in the
-//! lists, not sent with `sc_update_rank`).
+//! The lists, the ids of the list, a "previous ranking" snapshot of those
+//! ids and the rank arrows derived from it live in the shared cache
+//! (memcached in the original, `db::cache` here) exactly as
+//! `model/total_ranking.rb` and `model/weekly_*_ranking.rb` keep them, so a
+//! list is up to `RANK_CACHE_TTL` old and the arrows compare with the ids
+//! another server process saw before a ranking changed.
+
+use std::collections::BTreeSet;
+use std::sync::Mutex;
+
+use serde_json::{json, Value};
+
+use crate::db::cache;
 
 use sqlx::SqlitePool;
 
@@ -20,6 +29,224 @@ pub const RANK_TYPE_TQ: i64 = 3;
 pub const RANK_TYPE_TE: i64 = 4;
 pub const RANK_TYPE_TV: i64 = 5;
 const RANKING_COUNT_NUM: i64 = 1000;
+/// `RANK_CACHE_TTL` / `RANK_ARROW_TTL`.
+const RANK_CACHE_TTL: i64 = 60 * 5;
+const RANK_ARROW_TTL: i64 = 60 * 60 * 24;
+const RANK_NONE: i64 = 0;
+const RANK_UP: i64 = 1;
+const RANK_DOWN: i64 = 2;
+const RANK_S_UP: i64 = 3;
+const RANK_S_DOWN: i64 = 4;
+const RANK_SUPER_DIFF: i64 = 5;
+/// `THIS_SERVER` (`SERVER_SB`): the server type `initialize_ranking` warms up.
+const SERVER_SB: i64 = 0;
+
+/// One `extend TotalRanking` model: its table and `data_type`.
+#[derive(Clone, Copy)]
+pub struct Total {
+    pub table: &'static str,
+    data_type: &'static str,
+}
+
+pub const TOTAL_DUEL: Total = Total { table: "total_duel_rankings", data_type: "duel" };
+pub const TOTAL_QUEST: Total = Total { table: "total_quest_rankings", data_type: "quest" };
+pub const TOTAL_EVENT: Total = Total { table: "total_event_rankings", data_type: "frog" };
+pub const TOTAL_CHARA_VOTE: Total = Total { table: "total_chara_vote_rankings", data_type: "chara_vote" };
+
+/// `@total_ranking_str_set`: the list strings this process cached. Only the
+/// process that cached a string deletes it when a ranking changes.
+static STR_SET: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// Ruby `Array#index` of an avatar id in a cached id list.
+fn index_of(ids: &Value, id: &Value) -> Option<i64> {
+    ids.as_array().and_then(|a| a.iter().position(|x| x == id)).map(|i| i as i64)
+}
+
+/// The arrow of the entry at `i` whose id was at `old_rank` before.
+fn arrow(old_rank: Option<i64>, i: i64) -> i64 {
+    match old_rank {
+        None => RANK_S_UP,
+        Some(o) if o == i => RANK_NONE,
+        Some(o) if o > i => {
+            if o - i >= RANK_SUPER_DIFF {
+                RANK_S_UP
+            } else {
+                RANK_UP
+            }
+        }
+        Some(o) => {
+            if i - o >= RANK_SUPER_DIFF {
+                RANK_S_DOWN
+            } else {
+                RANK_DOWN
+            }
+        }
+    }
+}
+
+impl Total {
+    pub fn of(kind: i64) -> Option<Total> {
+        match kind {
+            RANK_TYPE_TD => Some(TOTAL_DUEL),
+            RANK_TYPE_TQ => Some(TOTAL_QUEST),
+            RANK_TYPE_TE => Some(TOTAL_EVENT),
+            _ => None,
+        }
+    }
+
+    fn key(&self, what: &str, server_type: i64) -> String {
+        format!("total_{}_ranking:{what}_{server_type}", self.data_type)
+    }
+
+    /// The rows `ranking_data.filter(...).order(Sequel.desc(:point)).limit(RANKING_COUNT_NUM)` loads.
+    async fn load(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Vec<Value>> {
+        let rows: Vec<(Option<i64>, Option<String>, Option<i64>)> = sqlx::query_as(&format!(
+            "SELECT avatar_id, name, point FROM {} WHERE server_type = ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}",
+            self.table
+        ))
+        .bind(server_type)
+        .fetch_all(pool)
+        .await?;
+        Ok(rows.into_iter().map(|(a, n, p)| json!([a, n, p])).collect())
+    }
+
+    fn ids(rows: &[Value]) -> Value {
+        Value::Array(rows.iter().map(|r| r[0].clone()).collect())
+    }
+
+    /// `get_order_ranking(server_type)` before the `[st_i..end_i]` slice.
+    pub async fn order_ranking(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Vec<Value>> {
+        if let Some(Value::Array(ret)) = cache::get(pool, &self.key("all", server_type)).await? {
+            return Ok(ret);
+        }
+        let ret = self.load(pool, server_type).await?;
+        cache::set(pool, &self.key("all", server_type), &Value::Array(ret.clone()), RANK_CACHE_TTL).await?;
+        cache::set(pool, &self.key("all_id", server_type), &Self::ids(&ret), RANK_CACHE_TTL).await?;
+        self.create_arrow(pool, server_type).await?;
+        Ok(ret)
+    }
+
+    /// `create_arrow(server_type)`.
+    async fn create_arrow(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<()> {
+        let arrow_set = match cache::get(pool, &self.key("all_id_before", server_type)).await? {
+            Some(before) => {
+                let a_id_set = match cache::get(pool, &self.key("all_id", server_type)).await? {
+                    Some(v) => v,
+                    None => Self::ids(&self.load(pool, server_type).await?),
+                };
+                let ids = a_id_set.as_array().cloned().unwrap_or_default();
+                Value::Array(ids.iter().enumerate().map(|(i, rid)| json!(arrow(index_of(&before, rid), i as i64))).collect())
+            }
+            None => json!([]),
+        };
+        cache::set(pool, &self.key("arrow", server_type), &arrow_set, RANK_CACHE_TTL).await
+    }
+
+    /// `get_arrow_set(server_type)`.
+    async fn arrow_set(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Value> {
+        if let Some(ret) = cache::get(pool, &self.key("arrow", server_type)).await? {
+            return Ok(ret);
+        }
+        self.all_cache_delete(pool, server_type).await?;
+        self.order_ranking(pool, server_type).await?;
+        self.create_arrow(pool, server_type).await?;
+        Ok(cache::get(pool, &self.key("arrow", server_type)).await?.unwrap_or(Value::Null))
+    }
+
+    /// `get_order_ranking_id(server_type)`.
+    async fn order_ranking_id(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<Value> {
+        if let Some(ret) = cache::get(pool, &self.key("all_id", server_type)).await? {
+            return Ok(ret);
+        }
+        let ret = Self::ids(&self.load(pool, server_type).await?);
+        cache::set(pool, &self.key("all_id", server_type), &ret, RANK_CACHE_TTL).await?;
+        self.create_arrow(pool, server_type).await?;
+        Ok(ret)
+    }
+
+    /// `all_cache_delete(server_type)`.
+    pub async fn all_cache_delete(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<()> {
+        let before_key = self.key("all_id_before", server_type);
+        let b = cache::get(pool, &before_key).await?;
+        if !b.as_ref().and_then(|b| b.as_array()).is_some_and(|b| !b.is_empty()) {
+            let now = cache::get(pool, &self.key("all_id", server_type)).await?.unwrap_or(Value::Null);
+            cache::set(pool, &before_key, &now, RANK_ARROW_TTL).await?;
+        }
+        cache::delete(pool, &self.key("all", server_type)).await?;
+        cache::delete(pool, &self.key("all_id", server_type)).await?;
+        let prefix = format!("total_{}_ranking:", self.data_type);
+        let keys: Vec<String> = STR_SET.lock().unwrap().iter().filter(|k| k.starts_with(&prefix)).cloned().collect();
+        for k in keys {
+            cache::delete(pool, &k).await?;
+        }
+        Ok(())
+    }
+
+    /// `last_ranking(server_type)`.
+    pub async fn last_ranking(&self, pool: &SqlitePool, server_type: i64) -> anyhow::Result<i64> {
+        Ok(last_ranking(pool, self.table, server_type).await?)
+    }
+
+    /// `ranking_data.get_ranking(a_id, server_type, point)[:rank]` of the duel,
+    /// quest and event rankings.
+    pub async fn get_ranking(&self, pool: &SqlitePool, kind: i64, avatar_id: i64, server_type: i64, point: i64) -> anyhow::Result<i64> {
+        let index = index_of(&self.order_ranking_id(pool, server_type).await?, &json!(avatar_id));
+        let lr = self.last_ranking(pool, server_type).await?;
+        let top = if kind == RANK_TYPE_TE { RANKING_COUNT_NUM } else { 100 };
+        Ok(if lr >= point && point > 0 {
+            estimation(pool, kind, server_type, point).await?
+        } else if let Some(i) = index.filter(|i| *i < top) {
+            // `get_arrow_set(server_type)[index]`
+            let set = self.arrow_set(pool, server_type).await?;
+            if set.is_null() {
+                anyhow::bail!("undefined method `[]' for nil:NilClass");
+            }
+            i + 1
+        } else if kind == RANK_TYPE_TE {
+            0
+        } else {
+            estimation(pool, kind, server_type, point).await?
+        })
+    }
+
+    /// `get_ranking_str(server_type, st_i, end_i)`.
+    async fn ranking_str(&self, pool: &SqlitePool, server_type: i64, st: i64, en: i64) -> anyhow::Result<String> {
+        let key = format!("total_{}_ranking:{st}_{en}_{server_type}_str", self.data_type);
+        if let Some(Value::String(ret)) = cache::get(pool, &key).await? {
+            return Ok(ret);
+        }
+        let all = self.order_ranking(pool, server_type).await?;
+        let set = ruby_range(&all, st, en).map(|s| s.to_vec());
+        let arrow_set = self.arrow_set(pool, server_type).await?;
+        let mut out: Vec<String> = Vec::new();
+        if let Some(set) = set {
+            if !set.is_empty() && arrow_set.is_null() {
+                anyhow::bail!("undefined method `[]' for nil:NilClass");
+            }
+            for (i, row) in set.iter().enumerate() {
+                out.push(row[1].as_str().unwrap_or("").to_string());
+                out.push(arrow_set.get(i + st.max(0) as usize).and_then(|a| a.as_i64()).map_or(String::new(), |a| a.to_string()));
+                out.push(row[2].as_i64().map_or(String::new(), |p| p.to_string()));
+            }
+        }
+        let ret = out.join(",");
+        cache::set(pool, &key, &json!(ret), RANK_CACHE_TTL).await?;
+        STR_SET.lock().unwrap().insert(key);
+        Ok(ret)
+    }
+}
+
+/// `initialize_ranking` of the four `TotalRanking` models, which every
+/// original server process runs while it loads its models.
+pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
+    cache::ensure(pool).await?;
+    // Load order of unlight.rb.
+    for t in [TOTAL_DUEL, TOTAL_QUEST, TOTAL_CHARA_VOTE, TOTAL_EVENT] {
+        t.all_cache_delete(pool, SERVER_SB).await?;
+        t.order_ranking(pool, SERVER_SB).await?;
+    }
+    Ok(())
+}
 
 /// `{:rank, :point}` of `Avatar#get_rank`.
 pub struct Rank {
@@ -27,6 +254,7 @@ pub struct Rank {
     pub point: i64,
 }
 
+#[allow(dead_code)]
 fn total_table(kind: i64) -> Option<&'static str> {
     match kind {
         RANK_TYPE_TD => Some("total_duel_rankings"),
@@ -43,17 +271,6 @@ fn weekly_table(kind: i64) -> Option<(&'static str, &'static str)> {
         RANK_TYPE_WQ => Some(("weekly_quest_rankings", "id <= 100")),
         _ => None,
     }
-}
-
-/// `get_order_ranking`: the top `RANKING_COUNT_NUM` rows by point.
-async fn order_ranking(pool: &SqlitePool, table: &str, server_type: i64) -> sqlx::Result<Vec<(i64, String, i64)>> {
-    let rows: Vec<(Option<i64>, Option<String>, Option<i64>)> = sqlx::query_as(&format!(
-        "SELECT avatar_id, name, point FROM {table} WHERE server_type = ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}"
-    ))
-    .bind(server_type)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|(a, n, p)| (a.unwrap_or(0), n.unwrap_or_default(), p.unwrap_or(0))).collect())
 }
 
 /// `last_ranking`.
@@ -108,6 +325,15 @@ pub async fn estimation(pool: &SqlitePool, kind: i64, server_type: i64, p: i64) 
     }
 }
 
+/// The weekly ranking tables: table and `weekly_*_ranking` key prefix.
+fn weekly_prefix(kind: i64) -> &'static str {
+    if kind == RANK_TYPE_WD {
+        "weekly_duel_ranking"
+    } else {
+        "weekly_quest_ranking"
+    }
+}
+
 /// `Avatar#get_rank(kind, server_type)` for an avatar with the given duel
 /// point and quest point. `None` for an unknown kind.
 pub async fn rank_of(
@@ -117,42 +343,66 @@ pub async fn rank_of(
     avatar_id: i64,
     point: i64,
     quest_point: i64,
-) -> sqlx::Result<Option<Rank>> {
-    if let Some(table) = total_table(kind) {
+) -> anyhow::Result<Option<Rank>> {
+    if let Some(total) = Total::of(kind) {
         // TOTAL_EVENT_RANKING_TYPE_PRF_ALL_DMG: an avatar's own event point is 0.
         let point = match kind {
             RANK_TYPE_TD => point,
             RANK_TYPE_TQ => quest_point,
             _ => 0,
         };
-        let ids: Vec<i64> = order_ranking(pool, table, server_type).await?.into_iter().map(|r| r.0).collect();
-        let index = ids.iter().position(|a| *a == avatar_id).map(|i| i as i64);
-        let lr = last_ranking(pool, table, server_type).await?;
-        let top = if kind == RANK_TYPE_TE { RANKING_COUNT_NUM } else { 100 };
-        let rank = if lr >= point && point > 0 {
-            estimation(pool, kind, server_type, point).await?
-        } else if let Some(i) = index.filter(|i| *i < top) {
-            i + 1
-        } else if kind == RANK_TYPE_TE {
-            0
-        } else {
-            estimation(pool, kind, server_type, point).await?
-        };
+        let rank = total.get_ranking(pool, kind, avatar_id, server_type, point).await?;
         return Ok(Some(Rank { rank, point }));
     }
     if let Some((table, _)) = weekly_table(kind) {
-        let row: Option<(i64, Option<i64>)> =
-            sqlx::query_as(&format!("SELECT id, point FROM {table} WHERE avatar_id = ? AND server_type = ? LIMIT 1"))
+        // `get_ranking(a_id, server_type)`: a found row stays cached without a time limit.
+        let key = format!("{}:{avatar_id}_{server_type}", weekly_prefix(kind));
+        let ret = match cache::get(pool, &key).await? {
+            Some(v) => v,
+            None => {
+                let row: Option<(i64, Option<i64>, Option<i64>)> = sqlx::query_as(&format!(
+                    "SELECT id, arrow, point FROM {table} WHERE avatar_id = ? AND server_type = ? LIMIT 1"
+                ))
                 .bind(avatar_id)
                 .bind(server_type)
                 .fetch_optional(pool)
                 .await?;
-        return Ok(Some(row.map_or(Rank { rank: 0, point: 0 }, |(id, p)| Rank { rank: id, point: p.unwrap_or(0) })));
+                let v = row.map_or(Value::Null, |(id, arrow, point)| json!([id, arrow, point]));
+                cache::set(pool, &key, &v, 0).await?;
+                v
+            }
+        };
+        return Ok(Some(if ret.is_null() {
+            Rank { rank: 0, point: 0 }
+        } else {
+            Rank { rank: ret[0].as_i64().unwrap_or(0), point: ret[2].as_i64().unwrap_or(0) }
+        }));
     }
     if kind == RANK_TYPE_TV {
         return Ok(Some(Rank { rank: 0, point: 0 }));
     }
     Ok(None)
+}
+
+/// `Weekly*Ranking::get_order_ranking(server_type)` before the slice: rows of `[avatar_id, name, arrow, point]`.
+async fn weekly_order_ranking(pool: &SqlitePool, kind: i64, server_type: i64) -> anyhow::Result<Vec<Value>> {
+    let (table, cond) = weekly_table(kind).unwrap();
+    let prefix = weekly_prefix(kind);
+    if let Some(Value::Array(ret)) = cache::get(pool, &format!("{prefix}:all_{server_type}")).await? {
+        return Ok(ret);
+    }
+    let rows: Vec<(Option<i64>, Option<String>, Option<i64>, Option<i64>)> =
+        sqlx::query_as(&format!("SELECT avatar_id, name, arrow, point FROM {table} WHERE server_type = ? AND {cond}"))
+            .bind(server_type)
+            .fetch_all(pool)
+            .await?;
+    let ret: Vec<Value> = rows.into_iter().map(|(a, n, ar, p)| json!([a, n, ar, p])).collect();
+    cache::set(pool, &format!("{prefix}:all_{server_type}"), &Value::Array(ret.clone()), RANK_CACHE_TTL).await?;
+    let ids = Value::Array(ret.iter().map(|r| r[0].clone()).collect());
+    cache::set(pool, &format!("{prefix}:all_id_{server_type}"), &ids, RANK_CACHE_TTL).await?;
+    let arrows = Value::Array(ret.iter().map(|r| r[2].clone()).collect());
+    cache::set(pool, &format!("{prefix}:arrow_{server_type}"), &arrows, RANK_CACHE_TTL).await?;
+    Ok(ret)
 }
 
 /// Ruby `array[st..en]` (`None` when `st` is past the end).
@@ -169,29 +419,30 @@ fn ruby_range<T>(v: &[T], st: i64, en: i64) -> Option<&[T]> {
 
 /// `get_ranking_str(server_type, offset, offset + count - 1)`:
 /// `name,arrow,point,...` joined by commas.
-pub async fn ranking_str(pool: &SqlitePool, kind: i64, server_type: i64, st: i64, en: i64) -> sqlx::Result<String> {
-    let mut out: Vec<String> = Vec::new();
-    if let Some(table) = total_table(kind) {
-        let all = order_ranking(pool, table, server_type).await?;
-        for (_, name, point) in ruby_range(&all, st, en).unwrap_or(&[]) {
-            // The arrow set is empty in the Data server, so every arrow is nil.
-            out.extend([name.clone(), String::new(), point.to_string()]);
-        }
-    } else if let Some((table, cond)) = weekly_table(kind) {
-        let all: Vec<(Option<String>, Option<i64>, Option<i64>)> =
-            sqlx::query_as(&format!("SELECT name, arrow, point FROM {table} WHERE server_type = ? AND {cond}"))
-                .bind(server_type)
-                .fetch_all(pool)
-                .await?;
-        for (name, arrow, point) in ruby_range(&all, st, en).unwrap_or(&[]) {
-            out.extend([
-                name.clone().unwrap_or_default(),
-                arrow.map_or(String::new(), |a| a.to_string()),
-                point.map_or(String::new(), |p| p.to_string()),
-            ]);
-        }
+pub async fn ranking_str(pool: &SqlitePool, kind: i64, server_type: i64, st: i64, en: i64) -> anyhow::Result<String> {
+    if let Some(total) = Total::of(kind) {
+        return total.ranking_str(pool, server_type, st, en).await;
     }
-    Ok(out.join(","))
+    if weekly_table(kind).is_none() {
+        return Ok(String::new());
+    }
+    let key = format!("{}:{st}_{en}_{server_type}_str", weekly_prefix(kind));
+    if let Some(Value::String(ret)) = cache::get(pool, &key).await? {
+        return Ok(ret);
+    }
+    let all = weekly_order_ranking(pool, kind, server_type).await?;
+    let mut out: Vec<String> = Vec::new();
+    let cell = |v: &Value| match v {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        v => v.to_string(),
+    };
+    for row in ruby_range(&all, st, en).unwrap_or(&[]) {
+        out.extend([cell(&row[1]), cell(&row[2]), cell(&row[3])]);
+    }
+    let ret = out.join(",");
+    cache::set(pool, &key, &json!(ret), RANK_CACHE_TTL).await?;
+    Ok(ret)
 }
 
 #[cfg(test)]

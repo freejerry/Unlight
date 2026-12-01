@@ -33,6 +33,7 @@ async fn start() -> Stack {
     std::fs::File::create(&path).unwrap();
     let pool = db::connect(path.to_str().unwrap()).await.unwrap();
     db::create_schema(&pool).await.unwrap();
+    db::cache::ensure(&pool).await.unwrap();
     let la = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ld = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (auth, data) = (la.local_addr().unwrap().to_string(), ld.local_addr().unwrap().to_string());

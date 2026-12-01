@@ -74,6 +74,9 @@ async fn main() -> anyhow::Result<()> {
     let pool = db::connect(&args.db).await?;
     // The cache every model shares (memcached in the original).
     db::cache::ensure(&pool).await?;
+    db::cache::flush_all(&pool).await?;
+    // Every original server runs `initialize_ranking` while it loads its models.
+    db::ranking::initialize(&pool).await?;
     match args.service {
         ServiceKind::Auth => {
             let port = args.port.unwrap_or(ports::AUTH);

@@ -628,6 +628,29 @@ pub(crate) async fn update_total_ranking(
     point: i64,
     st: i64,
 ) -> anyhow::Result<()> {
+    use crate::db::ranking;
+    let (total, kind) = match table {
+        "total_duel_rankings" => (ranking::TOTAL_DUEL, ranking::RANK_TYPE_TD),
+        "total_quest_rankings" => (ranking::TOTAL_QUEST, ranking::RANK_TYPE_TQ),
+        _ => (ranking::TOTAL_EVENT, ranking::RANK_TYPE_TE),
+    };
+    if update_total_ranking_rows(pool, table, a_id, name, point, st).await? {
+        total.all_cache_delete(pool, st).await?;
+    }
+    // ranking_data.get_ranking(a_id, server_type, a_point): refills the id list and the arrows.
+    total.get_ranking(pool, kind, a_id, st, point).await?;
+    Ok(())
+}
+
+/// The row changes of `TotalRanking#update_ranking`; whether a row was saved.
+async fn update_total_ranking_rows(
+    pool: &SqlitePool,
+    table: &str,
+    a_id: i64,
+    name: &str,
+    point: i64,
+    st: i64,
+) -> anyhow::Result<bool> {
     let (count,): (i64,) =
         sqlx::query_as(&format!("SELECT COUNT(*) FROM {table} WHERE server_type = ?"))
             .bind(st)
@@ -673,9 +696,9 @@ pub(crate) async fn update_total_ranking(
             .bind(id)
             .execute(pool)
             .await?;
-        return Ok(());
+        return Ok(true);
     } else {
-        return Ok(());
+        return Ok(false);
     };
     match target {
         Some(id) => {
@@ -705,7 +728,7 @@ pub(crate) async fn update_total_ranking(
             .await?;
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// `LOT_TIKECT_NUM`.

@@ -20,6 +20,7 @@ pub mod profound;
 pub mod regist;
 pub mod scenario;
 pub mod ranking;
+pub mod ranking_update;
 pub mod social;
 pub mod watch_duel;
 

@@ -22,6 +22,13 @@ pub async fn ensure(pool: &SqlitePool) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `CACHE.flush_all`: constants.rb empties the whole cache every time a process loads
+/// ("キャッシュを念のため全削除"), so every server start and every script run does.
+pub async fn flush_all(pool: &SqlitePool) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM rs_cache").execute(pool).await?;
+    Ok(())
+}
+
 /// `CACHE.get(key)`.
 pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> {
     let row: Option<(Option<String>, Option<f64>)> =
