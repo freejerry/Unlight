@@ -53,6 +53,9 @@ struct Args {
     /// With `--autoplay`: keep the hand for the attack (play no card in defence).
     #[arg(long)]
     attack_only: bool,
+    /// With `--autoplay`: play the first N hand cards in the move phase.
+    #[arg(long, default_value_t = 0)]
+    move_cards: usize,
     /// With `--matching`: also log in to this Game server; the room id of
     /// `sc_match_join_ok` is sent there as `cs_match_start`. Game replies go
     /// to `--game-out` (autoplayed with `--autoplay`).
@@ -93,6 +96,7 @@ struct AutoPlay {
     dead: u32,
     lose_send: Option<String>,
     attack_only: bool,
+    move_cards: usize,
 }
 
 impl AutoPlay {
@@ -130,7 +134,18 @@ impl AutoPlay {
                 }
                 vec![]
             }
-            "sc_duel_move_card_drop_phase_start" => vec!["cs_init_done=;".into()],
+            "sc_duel_move_card_drop_phase_start" => {
+                let mut out: Vec<String> =
+                    self.hand.iter().take(self.move_cards).enumerate().map(|(k, (id, up))| format!("cs_move_card_add={id},{k},{up}")).collect();
+                out.push("cs_init_done=;".into());
+                out
+            }
+            // The move cards leave the hand.
+            "sc_duel_determine_move_phase" => {
+                let used = Self::ids(&Self::str_at(v, 2));
+                self.hand.retain(|(id, _)| !used.contains(id));
+                vec![]
+            }
             "sc_duel_attack_card_drop_phase_start" | "sc_duel_deffence_card_drop_phase_start" => {
                 let (add, done) = if name.contains("attack") {
                     ("cs_attack_card_add", "cs_attack_done=;")
@@ -583,6 +598,7 @@ async fn main() -> anyhow::Result<()> {
     let mut auto = AutoPlay {
         lose_send: if args.game.is_none() { args.lose_send.clone() } else { None },
         attack_only: args.attack_only,
+        move_cards: args.move_cards,
         ..Default::default()
     };
     let mut room = String::new();
