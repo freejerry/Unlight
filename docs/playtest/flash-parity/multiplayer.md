@@ -122,7 +122,11 @@
 
 兩端以 `[1,41,351]` 對 `[21,141,191]` 完成開場（雙方立繪、我方三卡與對手首卡加兩張 unknown、角色名與稱號）、抽牌、移動與攻防。新版同陣容同步實跑，戰場、立繪位置、距離標示、手牌列、底部候補欄（名稱、LV、ATK、DEF、HP）及攻防數值列都與 Flash 一致。差異：Flash 在訊息區顯示戰鬥訊息（開場為「Multi Duel」），新版這一區是空的；建房對話框的中文標籤在 Ruffle 中沒有字形，屬 Ruffle 字型限制。 [Flash 與新版對照](multiplayer-3v3/19-flash-vs-native-3v3-opening.jpg) · [Flash 雙端連續畫面](multiplayer-3v3/20-flash-two-client-3v3-sequence.jpg)
 
-尚待驗收：其餘角色技能的真人實跑、戰鬥訊息區。另有繁中 Flash 雙端同局對照、和局後的領獎流程，以及 `SC62`、`SC63` 畫面表現與 Flash 的對照。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
+### 戰鬥訊息區
+
+新版補上 Flash `ChatArea` 的對戰記錄。Ruby 以 `sc_message_str_data`（Game `SC6`、Quest `SC36`）送出「編號:參數」，新版照 `DuelMessage.as` 的繁中表轉成文字，`sc_message`（`SC5`／`SC35`）則原樣顯示。開場在 `SC10` 之前送出的「開始遊戲與 對手」由開場觀察者先收下，接進戰鬥後的記錄。訊息走同一個 Game 觀察者，但不改變戰鬥狀態，也不會讓戰鬥轉為無法確認。文字依 `GameChatArea`：白色 10px、每行約 15.5px，畫在 (168,560) 285×68 的區域，保留最近 999 行並捲到最新一行。實跑：3vs3 開局後顯示「開始遊戲與 對手名」「開始Multi Duel」「相手 取得主動權」「現在的距離 2」，與 Flash 同局的行位一致（Ruffle 缺中文字形，只看得到英數部分）。 [新版訊息區](multiplayer-3v3/21-native-game-log.jpg) · [訊息表](../../../web-client/duel-message.js)
+
+尚待驗收：其餘角色技能的真人實跑、訊息出現時機與 Flash 動畫佇列的逐格對照、All／Chat／Game 分頁切換。另有繁中 Flash 雙端同局對照、和局後的領獎流程，以及 `SC62`、`SC63` 畫面表現與 Flash 的對照。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
 
 ## 目前整合版
 

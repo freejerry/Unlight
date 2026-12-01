@@ -1447,6 +1447,37 @@ function renderChatDecoration(battle, chat) {
   return decoration;
 }
 
+// ChatArea's Game/All TextArea (GameChatArea: white 10px, leading 2, textIndent 1) shows DuelMessage lines.
+function renderGameLog(battle, chat) {
+  const area = chat?.log;
+  if (!area) return null;
+  const root = layer(battle, 'quest-battle-game-log', 17, 'quest-battle-game-log');
+  root.setAttribute('role', 'log');
+  root.setAttribute('aria-label', '對戰記錄');
+  place(root, area.x, area.y, area.width, area.height);
+  let shown = 0;
+  return {
+    update(messages) {
+      if (!messages || messages.length === shown) return;
+      // MessageLog keeps at most 999 lines; a shorter list means older lines were dropped.
+      const last = Number(root.lastElementChild?.dataset.sequence ?? 0);
+      for (const message of messages) {
+        if (message.sequence <= last) continue;
+        const line = document.createElement('p');
+        line.className = 'quest-battle-game-log-line';
+        line.dataset.sequence = String(message.sequence);
+        line.textContent = message.text;
+        root.append(line);
+      }
+      while (root.childElementCount > messages.length) root.firstElementChild.remove();
+      shown = messages.length;
+      battle.dataset.gameLogCount = String(shown);
+      // LogTextArea.update scrolls to the newest line.
+      root.scrollTop = root.scrollHeight;
+    },
+  };
+}
+
 function renderPassiveBadges(battle, art, definitions, signal) {
   if (!art) return null;
   const bySide = { player: [], opponent: [] };
@@ -2024,6 +2055,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     { signal, definitions });
   const skillPresentation = createSkillPresentation(skills);
   const chat = renderChatDecoration(battle, hud.chat);
+  const gameLog = renderGameLog(battle, hud.chat);
   const health = renderHealth(main, assets, encounter, definitions, signal);
   const opponentHealth = main.querySelector('#quest-battle-opponent-hp');
   const healthIndicators = [
@@ -3315,6 +3347,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next) return;
     latest = withGameHitPoints(next);
+    gameLog?.update(latest.messages);
     syncRevealedOpponents(latest.roster?.opponent);
     connectMatchReward();
     if (matchPlay) {

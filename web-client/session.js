@@ -10,6 +10,7 @@ import {
   readMatchRoomFriends, readMatchRoomId, readMatchRoomsReply, readMatchRoomUpdate,
 } from './match-data.js';
 import { observeMatchDuelOpening } from './match-duel-data.js';
+import { formatDuelMessage } from './duel-message.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
 import {
   AVATAR_COMMAND, LOBBY_AVATAR_COMMAND, REGISTRATION_COMMAND, VERSION_COMMAND, readDataProfile, readLobbyAvatar, readVersions,
@@ -284,6 +285,10 @@ const QUEST_IN_PROGRESS = 2;
 const QUEST_PENDING = 4;
 const QUEST_PRESENTED = 6;
 const QUEST_ACTION_CARD_COUNT_REPLY = 32;
+const QUEST_MESSAGE_REPLY = 35; // sc_message (Game SC5): a ready-made log line.
+const QUEST_MESSAGE_STR_DATA_REPLY = 36; // sc_message_str_data (Game SC6): a DuelMessage id and its data.
+const DUEL_MESSAGE_LIMIT = 4096;
+const DUEL_MESSAGE_LINES = 999; // MessageLog.LOG_LINE_MAX
 const MAX_QUEST_ROWS = 127; // The original Data inventory count is a signed byte.
 const QUEST_LAND_SLOTS = 15;
 const QUEST_GEM_TREASURE_TYPE = 5; // Original TG_GEM.
@@ -4406,13 +4411,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       QUEST_PUBLIC_MOVE_DISTANCE_REPLY,
       QUEST_POINT_UPDATE_REPLY, QUEST_POINT_REWRITE_REPLY, QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
       QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_DUEL_BONUS_REPLY,
-      QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
+      QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY, QUEST_MESSAGE_REPLY, QUEST_MESSAGE_STR_DATA_REPLY,
       ...QUEST_FEAT_REPLIES] : []),
     ...(fixedTreasure || bonusGameTreasure ? [QUEST_TREASURE_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
   ];
   function receiveReply(reply) {
     if (phase === 'closed') return;
+    if (reply.command === QUEST_MESSAGE_REPLY || reply.command === QUEST_MESSAGE_STR_DATA_REPLY) {
+      receiveDuelMessage(reply);
+      return;
+    }
     if (reply.command === QUEST_PUBLIC_MOVE_DISTANCE_REPLY) {
       if (phase !== 'settling') return;
       try {
@@ -4748,6 +4757,26 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
   }
   let unsubscribe = socket.observe(replies, receiveReply);
+  // Game log lines share the peer's one observer but stay outside the strict battle state: a line can neither advance nor stall the duel.
+  let duelMessageSequence = 0;
+  const duelMessages = [];
+  for (const { command, value } of gameDuel?.openingMessages ?? []) {
+    const text = command === 5 ? value : formatDuelMessage(value);
+    if (text) duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text }));
+  }
+  function receiveDuelMessage(reply) {
+    if (phase === 'closed' || !onStateChange) return;
+    let text = null;
+    try {
+      const value = reply.string(DUEL_MESSAGE_LIMIT, true);
+      reply.done();
+      text = reply.command === QUEST_MESSAGE_REPLY ? value : formatDuelMessage(value);
+    } catch { return; }
+    if (!text) return;
+    duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text }));
+    if (duelMessages.length > DUEL_MESSAGE_LINES) duelMessages.shift();
+    publishBattlePhase(true);
+  }
   void loadStartingHp().catch(() => {});
   loadRoute();
   // A retained scene already stops its current battle on peer closure and can reuse the socket.
@@ -4922,6 +4951,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,
         operation, moveSubmitted, publicMoveDistance, movePoints: phase === 'uncertain' ? null : movePoints,
         moveHeals: Object.freeze(moveHeals.slice()),
+        messages: Object.freeze(duelMessages.slice()),
         feats: Object.freeze({
           readyIds: Object.freeze(phase === 'uncertain' || exchange?.phase === 'uncertain' ? [] : [...readyFeats]),
           used: Object.freeze(usedFeats.slice()),
@@ -5069,7 +5099,7 @@ export function observeGameDuel(gameSocket, opening, { signal, onFinish } = {}) 
     return value;
   };
   battle = observeQuestBattle(socket, { inventoryId: 0, questId: 0, deckIndex: 0 }, opening.roomId, encounter,
-    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, encounterKey: opening.roomId });
+    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, encounterKey: opening.roomId, openingMessages: opening.messages ?? [] });
   const encounterKey = opening.roomId;
   const stop = () => void battle.stop('closed');
   signal?.addEventListener('abort', stop, { once: true });

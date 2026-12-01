@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { observeGameDuel } from '../../web-client/session.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
+import { formatDuelMessage } from '../../web-client/duel-message.js';
 
 import { opening, opening3v3, originalMove, originalCombat, originalTurnTwo, original3v3Change, original3v3Defeat }
   from './fixtures/match-duel-traces.mjs';
@@ -169,4 +170,36 @@ test('a movement feat that deals extra action cards lands in the hand and as an 
     for (const { id } of own.cards) assert.ok(hand.some(card => card.id === id), `${role} dealt ${id}`);
     assert.equal(feats.used.filter(({ featId }) => featId === 736).length, 2);
   }
+});
+
+test('Game log lines from SC5/SC6 land in the battle snapshot as DuelMessage text without touching the duel', async t => {
+  installCatalog(t);
+  const trace = original3v3Defeat.host;
+  const lines = trace.filter(line => line.startsWith('SC 0006')).map(line => {
+    const body = Buffer.from(line.slice(3), 'hex');
+    return body.subarray(6, 6 + body.readUInt32BE(2)).toString('utf8');
+  });
+  assert.ok(lines.length >= 3, 'the capture carries original log lines');
+  const { duel, writes, receive } = gamePeer(t, { ...opening3v3, playerCardIds: [423, 1, 31], opponentCardIds: [421, 0, 0] });
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, trace, 'defeated host'), []);
+  const { messages } = duel.snapshot;
+  assert.equal(Object.isFrozen(messages), true);
+  assert.deepEqual(messages.map(({ text }) => text), lines.map(formatDuelMessage).filter(Boolean));
+  assert.deepEqual(messages.map(({ sequence }) => sequence), messages.map((_, index) => index + 1));
+});
+
+test('DuelMessage formatting follows the Traditional Chinese client table', () => {
+  assert.equal(formatDuelMessage('0:對手'), '開始遊戲與 對手');
+  assert.equal(formatDuelMessage('3:'), '開始Multi Duel');
+  assert.equal(formatDuelMessage('4:あなた'), 'あなた 取得主動權');
+  assert.equal(formatDuelMessage('5:2'), '現在的距離 2');
+  assert.match(formatDuelMessage('5:4'), /^距離變成不明了。\n/);
+  assert.equal(formatDuelMessage('7:0'), '沒有攻擊');
+  assert.equal(formatDuelMessage('7:13'), ' 決定攻擊力 13 點');
+  assert.equal(formatDuelMessage('8:相手'), '相手 放棄攻擊');
+  assert.equal(formatDuelMessage('11:1,利恩'), '利恩 得到「毒」狀態');
+  assert.equal(formatDuelMessage('21:3,あなた'), 'あなた迴避了3點的傷害。');
+  assert.equal(formatDuelMessage('22:9,相手'), '相手目前為禁止 前進, 換角状態');
+  assert.equal(formatDuelMessage('10:'), null);
+  assert.equal(formatDuelMessage('28:'), null);
 });

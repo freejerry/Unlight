@@ -994,7 +994,7 @@ def create_app(
         for filename in (
             "client.js", "style.css", "transport.js", "session.js",
             "wire.js", "srp.js", "login.js", "panel.js", "panel-webgl.js", "data-bootstrap.js", "quest-data.js", "achievement-data.js",
-            "friend-data.js", "library-data.js", "match-data.js", "match-duel-data.js", "match-duel-reward.js",
+            "friend-data.js", "library-data.js", "match-data.js", "match-duel-data.js", "duel-message.js", "match-duel-reward.js",
             "replay.js", "replay-model.js", "replay.css", "news.js",
         ):
             app.router.add_get(f"/{filename}", serve_file(NATIVE_ROOT / filename))

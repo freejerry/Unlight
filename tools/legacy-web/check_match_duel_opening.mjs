@@ -57,6 +57,7 @@ test('host starts one Game only after confirmation of the expected Match boundar
   assert.equal(opening.read(), null);
   receive(10, Buffer.from([60, 1, 2, 2, 0]));
   assert.deepEqual(opening.read(), {
+    messages: [{ command: 6, value: '0:館舍驗收' }],
     roomId: host.roomId, role: 'host', stage: 1, rule: 0, opponentPlayerId: guest.playerId, opponentName: '館舍驗收',
     playerCardIds: [21], opponentCardIds: [1], startDialogue: '準備戰鬥', startDialogueId: 21,
     deckSize: 60, playerEventDeckSize: 1, opponentEventDeckSize: 2, distance: 2, multi: false,

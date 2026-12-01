@@ -3,6 +3,9 @@ const GAME_MATCH_START_REQUEST = 4;
 const GAME_SESSION_REPLY = 7;
 const GAME_OTHER_START_REPLY = 9;
 const GAME_DUEL_START_REPLY = 10;
+const GAME_MESSAGE_REPLY = 5;
+const GAME_MESSAGE_STR_DATA_REPLY = 6;
+const GAME_MESSAGE_LIMIT = 4096;
 const GAME_OPPONENT_LOGOUT = 55;
 const RULE_1VS1 = 0;
 const RULE_3VS3 = 1;
@@ -73,6 +76,8 @@ export function observeMatchDuelOpening(gameSocket, { signal } = {}) {
   let failure = null;
   let disposed = false;
   let stopObserving;
+  // Log lines sent before SC10 (DUEL_MSGDLG_START) belong to the battle's Game log.
+  const messages = [];
   const subscriptions = new Set();
 
   function notify(subscription) {
@@ -100,13 +105,19 @@ export function observeMatchDuelOpening(gameSocket, { signal } = {}) {
   function openWhenConfirmed() {
     if (disposed || opening || failure || !confirmed || !session || !start) return;
     const { roomId, role, stage, rule } = expected;
-    opening = Object.freeze({ roomId, role, stage, rule, ...session, ...start });
+    opening = Object.freeze({ roomId, role, stage, rule, ...session, ...start, messages: Object.freeze(messages.slice()) });
     publish();
   }
 
   function receive(reply) {
     if (!expected || (expected.role === 'host' && !confirmed) || disposed || opening || failure) return;
     try {
+      if (reply.command === GAME_MESSAGE_REPLY || reply.command === GAME_MESSAGE_STR_DATA_REPLY) {
+        const value = reply.string(GAME_MESSAGE_LIMIT, true);
+        reply.done();
+        if (session) messages.push(Object.freeze({ command: reply.command, value }));
+        return;
+      }
       if (reply.command === GAME_ERROR_REPLY) {
         const code = reply.int();
         reply.done();
@@ -135,7 +146,8 @@ export function observeMatchDuelOpening(gameSocket, { signal } = {}) {
 
   if (signal?.aborted) dispose();
   else {
-    stopObserving = gameSocket.observe([GAME_ERROR_REPLY, GAME_SESSION_REPLY, GAME_OTHER_START_REPLY, GAME_DUEL_START_REPLY], receive);
+    stopObserving = gameSocket.observe([GAME_ERROR_REPLY, GAME_SESSION_REPLY, GAME_OTHER_START_REPLY, GAME_DUEL_START_REPLY,
+      GAME_MESSAGE_REPLY, GAME_MESSAGE_STR_DATA_REPLY], receive);
     signal?.addEventListener('abort', dispose, { once: true });
     void gameSocket.closed.then(() => fail());
   }
