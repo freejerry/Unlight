@@ -307,3 +307,191 @@ pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, deck_cost: Option<i64>) -> 
         .fetch_optional(pool)
         .await?)
 }
+
+/// Ruby `str.split(/\+/)`: trailing empty fields are dropped.
+fn ruby_split<'a>(s: &'a str, sep: char) -> Vec<&'a str> {
+    let mut v: Vec<&str> = s.split(sep).collect();
+    while v.last() == Some(&"") {
+        v.pop();
+    }
+    v
+}
+
+/// `CpuCardData#weapon_cards_id` (and equip/event): `[[],[],[]]` filled from `a/b+c/d`.
+fn cpu_slot_ids(s: &str) -> anyhow::Result<Vec<Vec<i64>>> {
+    let mut ret = vec![Vec::new(), Vec::new(), Vec::new()];
+    for (i, part) in ruby_split(s, '+').into_iter().enumerate() {
+        for c in ruby_split(part, '/') {
+            let c = crate::db::achievement::ruby_to_i(c);
+            if c != 0 {
+                let Some(r) = ret.get_mut(i) else { anyhow::bail!("undefined method `<<' for nil:NilClass") };
+                r.push(c);
+            }
+        }
+    }
+    Ok(ret)
+}
+
+/// A deck's `cards_id`: the deck's existing chara cards by `position`.
+async fn deck_cards_id(pool: &SqlitePool, deck: i64) -> anyhow::Result<Vec<i64>> {
+    let rows: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT ci.position, ci.chara_card_id FROM card_inventories ci WHERE ci.chara_card_deck_id = ? ORDER BY ci.id",
+    )
+    .bind(deck)
+    .fetch_all(pool)
+    .await?;
+    let mut set = Vec::new();
+    for (pos, cc) in rows {
+        // A nil position hits the `positon` typo in `cards`.
+        let Some(pos) = pos else { anyhow::bail!("undefined method `positon=' for CardInventory") };
+        set.push((pos, cc));
+    }
+    set.sort_by_key(|r| r.0);
+    let mut ret = Vec::new();
+    for (_, cc) in set {
+        let Some(cc) = cc else { continue };
+        let ok: Option<i64> = sqlx::query_scalar("SELECT id FROM chara_cards WHERE id = ?").bind(cc).fetch_optional(pool).await?;
+        if ok.is_some() {
+            ret.push(cc);
+        }
+    }
+    Ok(ret)
+}
+
+/// A deck's `weapon_cards_id` / `equip_cards_id` / `event_cards_id` (slot `kind`).
+async fn deck_slot_ids(pool: &SqlitePool, deck: i64, kind: i64) -> anyhow::Result<Vec<Vec<i64>>> {
+    let mut rows: Vec<(Option<i64>, Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT card_position, deck_position, kind, card_id FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY id",
+    )
+    .bind(deck)
+    .fetch_all(pool)
+    .await?;
+    rows.sort_by_key(|r| r.0);
+    let mut ret = vec![Vec::new(), Vec::new(), Vec::new()];
+    for (_, dp, k, card) in rows {
+        let Some(dp) = dp else { continue };
+        let idx = if dp < 0 { dp + 3 } else { dp };
+        if k == Some(kind) && (0..3).contains(&idx) {
+            ret[idx as usize].push(card.unwrap_or(0));
+        }
+    }
+    Ok(ret)
+}
+
+/// `CharaCardDeck#complete_destroy`: drops the deck and its chara card
+/// inventories (its slot inventories stay behind).
+async fn complete_destroy(pool: &SqlitePool, deck: i64) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM card_inventories WHERE chara_card_deck_id = ?").bind(deck).execute(pool).await?;
+    sqlx::query("DELETE FROM chara_card_decks WHERE id = ?").bind(deck).execute(pool).await?;
+    Ok(())
+}
+
+/// `CharaCardDeck.initialize_CPU_deck`, run when the Game, Quest, Raid and
+/// Watch servers start: keeps one `Monster: <id>` deck of the CPU avatar in
+/// step with each `CpuCardData`.
+pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
+    const SCT_WEAPON: i64 = 0;
+    const SCT_EQUIP: i64 = 1;
+    const SCT_EVENT: i64 = 2;
+    let cpu = match cpu_avatar_id(pool).await? {
+        Some(a) => a,
+        None => {
+            let pid: Option<i64> =
+                sqlx::query_scalar("SELECT id FROM players WHERE role = ? ORDER BY id LIMIT 1").bind(ROLE_CPU).fetch_optional(pool).await?;
+            if pid.is_none() {
+                // Player.create then Avatar.regist("CPU", pid, [], []), which fails on the empty card list.
+                let now = crate::time::format(crate::time::now());
+                sqlx::query("INSERT INTO players (name, role, email, salt, created_at, updated_at) VALUES ('CPU', ?, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)")
+                    .bind(ROLE_CPU)
+                    .bind(&now)
+                    .bind(&now)
+                    .execute(pool)
+                    .await?;
+            }
+            anyhow::bail!("undefined method `charactor_id' for nil:NilClass (no CPU avatar)");
+        }
+    };
+    let ccds: Vec<(i64, Option<String>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT id, chara_card_id, weapon_card_id, equip_card_id, event_card_id FROM cpu_card_datas ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await?;
+    for (id, cc, wc, qc, ec) in ccds {
+        let s = |v: &Option<String>| -> anyhow::Result<String> {
+            v.clone().ok_or_else(|| anyhow::anyhow!("undefined method `split' for nil:NilClass"))
+        };
+        let name = format!("Monster: {id}");
+        let decks: Vec<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? AND name = ? ORDER BY id")
+            .bind(cpu)
+            .bind(&name)
+            .fetch_all(pool)
+            .await?;
+        let cc = s(&cc)?;
+        // `chara_cards_id` is the Integer 1001 for an empty field, never equal to a deck's list.
+        let cards: Option<Vec<i64>> =
+            if cc.is_empty() { None } else { Some(ruby_split(&cc, '+').into_iter().map(crate::db::achievement::ruby_to_i).collect()) };
+        let mut keep = None;
+        if let Some(&first) = decks.first() {
+            let same = match &cards {
+                Some(c) => {
+                    deck_cards_id(pool, first).await? == *c
+                        && deck_slot_ids(pool, first, SCT_EQUIP).await? == cpu_slot_ids(&s(&qc)?)?
+                        && deck_slot_ids(pool, first, SCT_WEAPON).await? == cpu_slot_ids(&s(&wc)?)?
+                        && deck_slot_ids(pool, first, SCT_EVENT).await? == cpu_slot_ids(&s(&ec)?)?
+                }
+                None => false,
+            };
+            if same {
+                keep = Some(first);
+                for &d in &decks[1..] {
+                    complete_destroy(pool, d).await?;
+                }
+            } else {
+                for &d in &decks {
+                    complete_destroy(pool, d).await?;
+                }
+            }
+        }
+        if keep.is_none() {
+            let now = crate::time::format(crate::time::now());
+            let deck = sqlx::query("INSERT INTO chara_card_decks (name, avatar_id, created_at, updated_at) VALUES (?, ?, ?, ?)")
+                .bind(&name)
+                .bind(cpu)
+                .bind(&now)
+                .bind(&now)
+                .execute(pool)
+                .await?
+                .last_insert_rowid();
+            let Some(cards) = cards else { anyhow::bail!("undefined method `each_index' for 1001:Integer") };
+            for (i, c) in cards.iter().enumerate() {
+                sqlx::query("INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+                    .bind(deck)
+                    .bind(c)
+                    .bind(i as i64)
+                    .bind(&now)
+                    .bind(&now)
+                    .execute(pool)
+                    .await?;
+            }
+            for (kind, src) in [(SCT_WEAPON, &wc), (SCT_EQUIP, &qc), (SCT_EVENT, &ec)] {
+                for (i, ids) in cpu_slot_ids(&s(src)?)?.iter().enumerate() {
+                    for (j, c) in ids.iter().enumerate() {
+                        sqlx::query(
+                            "INSERT INTO chara_card_slot_inventories (chara_card_deck_id, card_id, kind, deck_position, card_position, updated_at) \
+                             VALUES (?, ?, ?, ?, ?, ?)",
+                        )
+                        .bind(deck)
+                        .bind(c)
+                        .bind(kind)
+                        .bind(i as i64)
+                        .bind(j as i64)
+                        .bind(&now)
+                        .execute(pool)
+                        .await?;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}

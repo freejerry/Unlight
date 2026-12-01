@@ -165,11 +165,14 @@ impl Ent {
 
     /// `weapon_bonus(i)`: `[[8 values..., passives]]`.
     pub fn weapon_bonus(&self, i: usize) -> V {
-        let vals = match self.weapon_cards.get(i) {
-            Some(Some(_)) => self.wb[i].unwrap_or_default(),
-            _ => [0; 8],
+        // A weapon slot past the deck's charas has no bonus row (Ruby nils).
+        let mut a: Vec<V> = match self.weapon_cards.get(i) {
+            Some(Some(_)) => match self.wb.get(i).copied().flatten() {
+                Some(b) => b.iter().map(|&v| V::I(v)).collect(),
+                None => vec![V::Nil; 8],
+            },
+            _ => vec![V::I(0); 8],
         };
-        let mut a: Vec<V> = vals.iter().map(|&v| V::I(v)).collect();
         a.push(V::S(self.weapon_passives_str(i)));
         V::A(vec![V::A(a)])
     }

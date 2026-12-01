@@ -38,6 +38,93 @@ struct Args {
     /// The `--data` address is a Quest server.
     #[arg(long)]
     quest: bool,
+    /// Play Quest duels and the reward game automatically (fixed policy, for comparisons).
+    #[arg(long)]
+    autoplay: bool,
+}
+
+/// A fixed client policy: play every hand card in attack and defence, never move,
+/// reroll the first reward dice, then bet up until two wins.
+#[derive(Default)]
+struct AutoPlay {
+    hand: Vec<(i64, bool)>,
+    dice: u32,
+    wins: u32,
+}
+
+impl AutoPlay {
+    fn str_at(v: &[Value], k: usize) -> String {
+        match v.get(k) {
+            Some(Value::String(b)) => String::from_utf8_lossy(b).into_owned(),
+            _ => String::new(),
+        }
+    }
+
+    fn int_at(v: &[Value], k: usize) -> i64 {
+        match v.get(k) {
+            Some(Value::Int(i)) => *i as i64,
+            Some(Value::Char(i)) => *i as i64,
+            Some(Value::Boolean(b)) => *b as i64,
+            _ => 0,
+        }
+    }
+
+    fn ids(s: &str) -> Vec<i64> {
+        s.split(',').filter_map(|x| x.trim().parse().ok()).collect()
+    }
+
+    fn react(&mut self, name: &str, v: &[Value]) -> Vec<String> {
+        let b = |k: usize| Self::int_at(v, k) != 0;
+        match name {
+            "sc_three_to_three_duel_start" | "sc_one_to_one_duel_start" => {
+                self.hand.clear();
+                vec!["cs_start_ok".into()]
+            }
+            "sc_duel_refill_phase" | "sc_duel_refill_event_phase" => {
+                let dir = Self::int_at(v, 1);
+                for (k, id) in Self::ids(&Self::str_at(v, 0)).into_iter().enumerate() {
+                    self.hand.push((id, dir & (1 << k) != 0));
+                }
+                vec![]
+            }
+            "sc_duel_move_card_drop_phase_start" => vec!["cs_init_done=;".into()],
+            "sc_duel_attack_card_drop_phase_start" | "sc_duel_deffence_card_drop_phase_start" => {
+                let (add, done) = if name.contains("attack") {
+                    ("cs_attack_card_add", "cs_attack_done=;")
+                } else {
+                    ("cs_deffence_card_add", "cs_deffence_done=;")
+                };
+                if !b(0) {
+                    return vec![];
+                }
+                let mut out: Vec<String> =
+                    self.hand.iter().enumerate().map(|(k, (id, up))| format!("{add}={id},{k},{up}")).collect();
+                out.push(done.into());
+                out
+            }
+            "sc_duel_attack_card_drop_phase_finish" | "sc_duel_deffence_card_drop_phase_finish" => {
+                let used = Self::ids(&Self::str_at(v, 0));
+                self.hand.retain(|(id, _)| !used.contains(id));
+                vec![]
+            }
+            "sc_duel_dead_chara_change_phase_start" | "sc_duel_chara_change_phase_start" => {
+                if b(0) { vec![] } else { vec!["cs_chara_change=0".into()] }
+            }
+            "sc_bottom_dice_num" => {
+                self.dice += 1;
+                if self.dice == 1 { vec!["cs_retry_reward".into()] } else { vec!["cs_result_up".into()] }
+            }
+            "sc_high_low_result" => {
+                if b(0) {
+                    self.wins += 1;
+                    if self.wins >= 2 { vec!["cs_result_cancel".into()] } else { vec!["cs_result_up".into()] }
+                } else {
+                    vec![]
+                }
+            }
+            _ => vec![],
+        }
+    }
 }
 
 /// `Ok((crypted_sign, ok))` for `nego_cert`, else the reply's values.
@@ -155,6 +242,7 @@ async fn main() -> anyhow::Result<()> {
     d.crypt = Crypt::from_hex(&strong);
     let mut logged_in = false;
     let mut pending = args.send.iter();
+    let mut auto = AutoPlay::default();
     loop {
         let Some(f) = d.recv(Duration::from_secs(args.wait)).await? else {
             match pending.next() {
@@ -178,6 +266,7 @@ async fn main() -> anyhow::Result<()> {
         };
         let def = &p.send[f.cmd as usize];
         println!("{}", def.name);
+        let replies = if args.autoplay { auto.react(def.name, &values) } else { Vec::new() };
         for (fd, v) in def.fields.iter().zip(values) {
             let s = match v {
                 Value::String(b) => show(&b),
@@ -186,6 +275,10 @@ async fn main() -> anyhow::Result<()> {
                 Value::Boolean(b) => b.to_string(),
             };
             println!("  {} = {}", fd.name, s);
+        }
+        for spec in replies {
+            println!(">> {spec}");
+            d.send(&encode_request(p.receive, &spec)?).await?;
         }
     }
     Ok(())

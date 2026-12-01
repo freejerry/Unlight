@@ -94,6 +94,7 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         ServiceKind::Quest => {
+            db::duel_load::initialize_cpu_decks(&pool).await?;
             let port = args.port.unwrap_or(ports::QUEST);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = QuestServer::new(pool.clone(), ClientKeys::from_env());
