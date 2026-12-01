@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use unlight_protocol::wire::{CommandDef, Value};
-use unlight_protocol::{auth, data, game, lobby, quest, r#match, watch, Crypt};
+use unlight_protocol::{auth, data, game, lobby, quest, r#match, raid, raid_chat, raid_data, raid_rank, watch, Crypt};
 use unlight_server::client::Client;
 use unlight_srp::Srp;
 
@@ -44,9 +44,15 @@ struct Args {
     /// The `--data` address is a Match server; `{room}` in a `--send` is the last room id seen.
     #[arg(long)]
     matching: bool,
+    /// The `--data` address is one of the raid servers: `raid`, `raid_data`, `raid_rank` or `raid_chat`.
+    #[arg(long)]
+    proto: Option<String>,
     /// Play Quest duels and the reward game automatically (fixed policy, for comparisons).
     #[arg(long)]
     autoplay: bool,
+    /// With `--autoplay`: keep the hand for the attack (play no card in defence).
+    #[arg(long)]
+    attack_only: bool,
     /// With `--matching`: also log in to this Game server; the room id of
     /// `sc_match_join_ok` is sent there as `cs_match_start`. Game replies go
     /// to `--game-out` (autoplayed with `--autoplay`).
@@ -86,6 +92,7 @@ struct AutoPlay {
     wins: u32,
     dead: u32,
     lose_send: Option<String>,
+    attack_only: bool,
 }
 
 impl AutoPlay {
@@ -132,6 +139,9 @@ impl AutoPlay {
                 };
                 if !b(0) {
                     return vec![];
+                }
+                if self.attack_only && !name.contains("attack") {
+                    return vec![done.into()];
                 }
                 let mut out: Vec<String> =
                     self.hand.iter().enumerate().map(|(k, (id, up))| format!("{add}={id},{k},{up}")).collect();
@@ -247,6 +257,27 @@ const WATCH: Proto = Proto {
         })
     },
 };
+
+macro_rules! proto {
+    ($name:ident, $m:ident) => {
+        const $name: Proto = Proto {
+            receive: $m::RECEIVE_TABLE,
+            send: $m::SEND_TABLE,
+            negotiation: |uid| $m::Request::Negotiation { uid }.encode(),
+            login: |ok, crypted_sign| $m::Request::Login { ok, crypted_sign }.encode(),
+            decode: |cmd, body| {
+                Ok(match $m::Response::decode(cmd, body)? {
+                    $m::Response::NegoCert { crypted_sign, ok } => Ok((crypted_sign, ok)),
+                    r => Err(r.values()),
+                })
+            },
+        };
+    };
+}
+proto!(RAID, raid);
+proto!(RAID_DATA, raid_data);
+proto!(RAID_RANK, raid_rank);
+proto!(RAID_CHAT, raid_chat);
 
 /// The Watch connection of `--watch`: once the Game side paused, watch its
 /// match; `resume` tells the Game side to go on.
@@ -532,13 +563,28 @@ async fn main() -> anyhow::Result<()> {
     let game_task = args.game.clone().map(|addr| {
         tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, args.game_quit_turn, args.lose_send.clone(), room_rx, pause))
     });
-    let p = if args.matching { &MATCH } else if args.quest { &QUEST } else if args.lobby { &LOBBY } else { &DATA };
+    let p = match args.proto.as_deref() {
+        Some("raid") => &RAID,
+        Some("raid_data") => &RAID_DATA,
+        Some("raid_rank") => &RAID_RANK,
+        Some("raid_chat") => &RAID_CHAT,
+        Some(other) => anyhow::bail!("unknown --proto {other}"),
+        None if args.matching => &MATCH,
+        None if args.quest => &QUEST,
+        None if args.lobby => &LOBBY,
+        None => &DATA,
+    };
     let mut d = Client::connect(&args.data).await?;
     d.send(&(p.negotiation)(uid)).await?;
     d.crypt = Crypt::from_hex(&strong);
     let mut logged_in = false;
+    let t0 = std::time::Instant::now();
     let mut pending = args.send.iter().peekable();
-    let mut auto = AutoPlay { lose_send: if args.game.is_none() { args.lose_send.clone() } else { None }, ..Default::default() };
+    let mut auto = AutoPlay {
+        lose_send: if args.game.is_none() { args.lose_send.clone() } else { None },
+        attack_only: args.attack_only,
+        ..Default::default()
+    };
     let mut room = String::new();
     loop {
         let secs = if pending.peek().is_some() { args.pace.unwrap_or(args.wait) } else { args.wait };
@@ -564,6 +610,9 @@ async fn main() -> anyhow::Result<()> {
             Err(v) => v,
         };
         let def = &p.send[f.cmd as usize];
+        if std::env::var_os("PROBE_STAMP").is_some() {
+            println!("# {} ms", t0.elapsed().as_millis());
+        }
         println!("{}", def.name);
         if matches!(def.name, "sc_create_room_id" | "sc_matching_info_update" | "sc_match_join_ok" | "sc_quickmatch_join_ok") {
             if let Some(Value::String(b)) = values.first() {

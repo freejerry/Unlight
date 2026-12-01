@@ -69,9 +69,9 @@ pub enum Control {
     PushOut,
     KeepAlive,
     /// `MultiDuel.update` (every 0.3 s).
-    DuelTick,
+    DuelTick(tokio::sync::oneshot::Sender<()>),
     /// `AI.update` (every second).
-    AiTick,
+    AiTick(tokio::sync::oneshot::Sender<()>),
 }
 
 pub struct RaidServer {
@@ -790,17 +790,26 @@ impl RaidServer {
         // clock so that a tick running both updates the duel first.
         let tx = ctx.control_sender();
         conn.ticker = Some(tokio::spawn(async move {
-            let mut clock = tokio::time::interval(Duration::from_millis(100));
-            clock.tick().await;
             let mut tick: u64 = 0;
             loop {
-                clock.tick().await;
+                // An EventMachine periodic timer: the next tick is scheduled
+                // once this one's work is done, so two AI updates are always
+                // more than a second apart (the AI's one second waits count on it).
+                tokio::time::sleep(Duration::from_millis(100)).await;
                 tick += 1;
-                if tick % 3 == 0 && tx.send(Control::DuelTick).is_err() {
-                    break;
+                if tick % 3 == 0 {
+                    let (ack, done) = tokio::sync::oneshot::channel();
+                    if tx.send(Control::DuelTick(ack)).is_err() {
+                        break;
+                    }
+                    let _ = done.await;
                 }
-                if tick % 10 == 0 && tx.send(Control::AiTick).is_err() {
-                    break;
+                if tick % 10 == 0 {
+                    let (ack, done) = tokio::sync::oneshot::channel();
+                    if tx.send(Control::AiTick(ack)).is_err() {
+                        break;
+                    }
+                    let _ = done.await;
                 }
             }
         }));
@@ -1266,14 +1275,15 @@ impl Service for RaidServer {
         match msg {
             Control::PushOut => self.leave(conn, ctx, true).await,
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
-            Control::DuelTick => {
+            // The tick's sender is dropped (and the ticker goes on) when this returns.
+            Control::DuelTick(_ack) => {
                 if conn.world.is_some() {
                     let r = run(conn, |w| w.duel_update());
                     self.pump(conn, ctx).await?;
                     r?;
                 }
             }
-            Control::AiTick => {
+            Control::AiTick(_ack) => {
                 if conn.world.is_some() {
                     let r = run(conn, |w| w.ai_update());
                     self.pump(conn, ctx).await?;

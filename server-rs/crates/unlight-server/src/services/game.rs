@@ -343,11 +343,12 @@ impl GameServer {
     fn spawn_ticker(&self, id: u64) {
         let me = self.me.clone();
         tokio::spawn(async move {
-            let mut clock = tokio::time::interval(Duration::from_millis(100));
-            clock.tick().await;
             let mut tick: u64 = 0;
             loop {
-                clock.tick().await;
+                // An EventMachine periodic timer: the next tick is scheduled
+                // once this one's work is done, so two AI updates are always
+                // more than a second apart (the AI's one second waits count on it).
+                tokio::time::sleep(Duration::from_millis(100)).await;
                 tick += 1;
                 let Some(s) = me.upgrade() else { break };
                 if tick % 3 == 0 && !s.tick(id, false).await {
