@@ -9888,6 +9888,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         return Object.freeze({ count: results.length, rows: friendSearchRows });
       });
     },
+    // FriendLink.__blockSet: every block link (FR_ST_BLOCK 3, FR_ST_BLOCKED 4) read so far in this session; Flash asks
+    // for the avatar of each as the link is made.
+    readKnownBlockAvatarIds() {
+      return [...new Set(knownFriendRows().filter(({ status }) => status === 3 || status === 4).map(({ avatarId }) => avatarId))];
+    },
     async readLobbyFriendAvatar(avatarId, { signal } = {}) {
       if (!Number.isInteger(avatarId) || avatarId < 1 || avatarId > 0x7fffffff) throw new SessionError('friend-data-unavailable');
       return readFriendData(signal, `avatar:${avatarId}`, async request => {

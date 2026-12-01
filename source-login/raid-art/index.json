@@ -1846,6 +1846,22 @@
       }
     ]
   },
+  "chatScroll": {
+    "width": 16,
+    "thumbGrid": {
+      "left": 2,
+      "right": 5,
+      "top": 3,
+      "bottom": 9
+    },
+    "up": "chat-scroll-up0.png",
+    "upOver": "chat-scroll-up1.png",
+    "down": "chat-scroll-dn0.png",
+    "downOver": "chat-scroll-dn1.png",
+    "thumb": "chat-scroll-bar0.png",
+    "thumbOver": "chat-scroll-bar1.png",
+    "track": "chat-scroll-guide.png"
+  },
   "sources": [
     {
       "source": "app/client/src/view/image/raid/RaidBG.as",
@@ -3715,6 +3731,41 @@
         "over",
         "down"
       ]
+    },
+    "chat-scroll-up0.png": {
+      "source": "data/image/raid/scl_chat_up0.png",
+      "sourceSha256": "1e3e676531a94f1d0f454170c7c4aae3bf60ee6d83a5db43ee539813a7c69b5f",
+      "sha256": "1e3e676531a94f1d0f454170c7c4aae3bf60ee6d83a5db43ee539813a7c69b5f"
+    },
+    "chat-scroll-up1.png": {
+      "source": "data/image/raid/scl_chat_up1.png",
+      "sourceSha256": "93965d99512dddde864c792d1ea6622fa78cb9f9ea1056c866111ed77497181e",
+      "sha256": "93965d99512dddde864c792d1ea6622fa78cb9f9ea1056c866111ed77497181e"
+    },
+    "chat-scroll-dn0.png": {
+      "source": "data/image/raid/scl_chat_dn0.png",
+      "sourceSha256": "7120354b6f127d61bddefa62a61a172d7f24b67b0c0b784bc7255de425ba71dd",
+      "sha256": "7120354b6f127d61bddefa62a61a172d7f24b67b0c0b784bc7255de425ba71dd"
+    },
+    "chat-scroll-dn1.png": {
+      "source": "data/image/raid/scl_chat_dn1.png",
+      "sourceSha256": "27e4d859f77577a67dd4dc063e672f498d158e875f4251a9192b59732b0f943e",
+      "sha256": "27e4d859f77577a67dd4dc063e672f498d158e875f4251a9192b59732b0f943e"
+    },
+    "chat-scroll-bar0.png": {
+      "source": "data/image/raid/scl_chat_bar0.png",
+      "sourceSha256": "6b2fed7e2c554daa5a01125b7a44332aa9e62282bd7cb27432a423450c4fc6b5",
+      "sha256": "6b2fed7e2c554daa5a01125b7a44332aa9e62282bd7cb27432a423450c4fc6b5"
+    },
+    "chat-scroll-bar1.png": {
+      "source": "data/image/raid/scl_chat_bar1.png",
+      "sourceSha256": "78b6e84efdc4a9f2a06088c098b2ca970cb51c6990db307ad5b3e482724bbaae",
+      "sha256": "78b6e84efdc4a9f2a06088c098b2ca970cb51c6990db307ad5b3e482724bbaae"
+    },
+    "chat-scroll-guide.png": {
+      "source": "data/image/raid/scl_chat_guide.png",
+      "sourceSha256": "818c658df3d57ecee3c71c93e7296acd08e9ec64cb2dffb11ebb93aba5e10341",
+      "sha256": "818c658df3d57ecee3c71c93e7296acd08e9ec64cb2dffb11ebb93aba5e10341"
     }
   }
 }

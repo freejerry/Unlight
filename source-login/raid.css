@@ -454,10 +454,26 @@
   padding: 2px 3px;
   color: #fff;
   font: 12px/18px Arial, var(--interface-font);
-  scrollbar-color: #8d8d8d #000;
-  scrollbar-width: thin;
   outline: none;
   user-select: text;
+}
+/* RaidLogTextArea ends every line with a line break, so the newest line sits one row above the bottom. */
+#lobby-raid .raid-chat-log:not(:empty)::after { content: ''; display: block; height: 18px; }
+/* UL.css RaidChatScrollBar: 16 px Halo scroll bar with the raid/scl_chat_* skins; the thumb keeps its scale-9 grid. */
+#lobby-raid .raid-chat-log::-webkit-scrollbar { width: 16px; }
+#lobby-raid .raid-chat-log::-webkit-scrollbar-track { background: url(/source-login/raid-art/chat-scroll-guide.png) 0 0 / 100% 100% no-repeat; }
+#lobby-raid .raid-chat-log::-webkit-scrollbar-thumb {
+  border-style: solid; border-width: 3px 11px 7px 2px; background: none;
+  border-image: url(/source-login/raid-art/chat-scroll-bar0.png) 3 11 7 2 fill stretch;
+}
+#lobby-raid .raid-chat-log::-webkit-scrollbar-thumb:is(:hover, :active) { border-image-source: url(/source-login/raid-art/chat-scroll-bar1.png); }
+#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button { display: block; width: 16px; height: 16px; background: 0 0 / 16px 16px no-repeat; }
+#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button:vertical:decrement { background-image: url(/source-login/raid-art/chat-scroll-up0.png); }
+#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button:vertical:decrement:is(:hover, :active) { background-image: url(/source-login/raid-art/chat-scroll-up1.png); }
+#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button:vertical:increment { background-image: url(/source-login/raid-art/chat-scroll-dn0.png); }
+#lobby-raid .raid-chat-log::-webkit-scrollbar-button:single-button:vertical:increment:is(:hover, :active) { background-image: url(/source-login/raid-art/chat-scroll-dn1.png); }
+@supports not selector(::-webkit-scrollbar) {
+  #lobby-raid .raid-chat-log { scrollbar-color: #b8b7b7 #181515; scrollbar-width: auto; }
 }
 #lobby-raid .raid-chat-log > p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 #lobby-raid .raid-chat-log > p[data-comment='true'] { color: #ff0; }

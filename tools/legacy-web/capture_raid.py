@@ -84,7 +84,8 @@ def main():
     origin = f"http://127.0.0.1:{args.port}"
     name, password = "rn" + token_hex(4), token_hex(8)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=args.chromium)
+        # Headless Chromium hides scroll bars unless told otherwise; the chat areas have a skinned one.
+        browser = playwright.chromium.launch(executable_path=args.chromium, ignore_default_args=["--hide-scrollbars"])
         page = browser.new_context(viewport={"width": 780, "height": 680}, device_scale_factor=1).new_page()
         page.on("console", lambda message: print("console", message.type, message.text[:300], flush=True))
         page.on("response", lambda response: response.status >= 400 and print("http", response.status, response.url, flush=True))

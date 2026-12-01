@@ -258,7 +258,17 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   const chatInputs = chatBoxes.map(box => box.querySelector('.raid-chat-input'));
   // RaidLogTextArea.update: each text area shows its log of the chosen vortex and scrolls to the newest line.
   const commentListeners = new Set();
+  // FriendLink.getBlockNameList: the names of the block links read so far in this session, without the own name.
+  const blockNames = new Set();
+  async function loadBlockNames() {
+    const ids = session.readKnownBlockAvatarIds?.() ?? [];
+    const names = await Promise.allSettled(ids.map(id => session.readLobbyFriendAvatar(id, { signal: lifetime })));
+    for (const { status, value } of names) {
+      if (status === 'fulfilled' && value.name !== session.initialData.avatar.name) blockNames.add(value.name);
+    }
+  }
   const logs = createProfoundLogs({
+    isBlocked: name => blockNames.has(name),
     onUpdate: () => paintLogs(),
     onComment(profoundId, text) { if (profoundId === logs.selected) for (const listener of commentListeners) listener(text); },
   });
@@ -1324,6 +1334,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       return;
     }
     raid = opened;
+    void loadBlockNames().catch(() => {});
     await refreshProfounds();
     if (lifetime.aborted) return;
     noticePanel = mountRaidNotice(view, { art, session, signal: lifetime, onNext: nextNotice });

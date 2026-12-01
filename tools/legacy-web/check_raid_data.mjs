@@ -390,3 +390,21 @@ test('sc_send_help reads the key, the name and the hash of globalchatcommand.rb'
   assert.deepEqual({ ...help }, { playerId: 42, name: '求援者_rename', hash: 'e6ef8456860' });
   assert.equal(raid.GLOBAL_CHAT_ADD_HELP_REQUEST, 4);
 });
+
+test('a comment by a blocked name stays out of the vortex logs as ProfoundLogs.setMessagePrfId does', async () => {
+  const raid = await import('../../web-client/raid-data.js');
+  const logs = raid.createProfoundLogs({ isBlocked: name => name === '壞人' });
+  logs.select(7);
+  logs.receive({ profoundId: 7, comments: ['壞人:嗨', '朋友:壞人:你好'], lastId: 2 });
+  assert.deepEqual(logs.lines(raid.PROFOUND_LOG.chat).map(({ text }) => text), ['朋友:壞人:你好']);
+  assert.equal(logs.lastId(), 2);
+});
+
+test('the Raid chat scroll bar skins are copied as they are with the thumb grid of UL.css', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const index = JSON.parse(await readFile(new URL('../../source-login/raid-art/index.json', import.meta.url), 'utf8'));
+  const { width, thumbGrid, ...skins } = index.chatScroll;
+  assert.deepEqual([width, thumbGrid], [16, { left: 2, right: 5, top: 3, bottom: 9 }]);
+  assert.deepEqual(Object.keys(skins), ['up', 'upOver', 'down', 'downOver', 'thumb', 'thumbOver', 'track']);
+  for (const file of Object.values(skins)) assert.equal(index.files[file].sha256, index.files[file].sourceSha256, file);
+});

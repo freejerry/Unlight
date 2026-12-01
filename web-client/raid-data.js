@@ -305,7 +305,7 @@ export function formatProfoundMessage(text) {
  * most 999 lines. Five comments or fewer are shown at once; a longer reply waits in a stock of ten that the
  * five-second timer empties. A line is { text, comment }; Flash colours comment lines yellow.
  */
-export function createProfoundLogs({ onUpdate = () => {}, onComment = () => {} } = {}) {
+export function createProfoundLogs({ onUpdate = () => {}, onComment = () => {}, isBlocked = () => false } = {}) {
   const logs = new Map();
   const stock = [];
   let selected = 0;
@@ -325,6 +325,8 @@ export function createProfoundLogs({ onUpdate = () => {}, onComment = () => {} }
   const clean = text => text.replace('_rename', '');
   const addComment = (profoundId, text) => {
     if (profoundId === 0) return;
+    // ProfoundLogs.setMessagePrfId: a line whose name (the text before the first ":") is on the block list is dropped.
+    if (isBlocked(text.substring(0, text.indexOf(':')))) return;
     push(profoundId, [PROFOUND_LOG.chat, PROFOUND_LOG.all], Object.freeze({ text: clean(text), comment: true }));
     onComment(profoundId, clean(text));
   };

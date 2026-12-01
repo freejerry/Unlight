@@ -74,6 +74,23 @@ def pixels(node):
     return tuple(value / 20 for value in translation(node.get('matrix')))
 
 
+CHAT_SCROLL = dict(up='up0', upOver='up1', down='dn0', downOver='dn1', thumb='bar0', thumbOver='bar1', track='guide')
+
+
+def copy_chat_scroll(assets, output, files):
+    """Copy the Halo scroll bar skins of the Raid chat areas as they are."""
+    result = {}
+    for key, name in CHAT_SCROLL.items():
+        source = f'data/image/raid/scl_chat_{name}.png'
+        content = (assets / source).read_bytes()
+        file = f'chat-scroll-{name}.png'
+        (output / file).write_bytes(content)
+        digest = sha256(content).hexdigest()
+        files[file] = dict(source=source, sourceSha256=digest, sha256=digest)
+        result[key] = file
+    return dict(width=16, thumbGrid=dict(left=2, right=5, top=3, bottom=9), **result)
+
+
 def extract(assets, output, swfdump):
     output.mkdir(parents=True, exist_ok=True)
     movies = {name: Movie(assets, name, swfdump, pin=pin, dump_options=()) for name, pin in PINS.items()}
@@ -337,6 +354,8 @@ def extract(assets, output, swfdump):
                            slideMs=200, ease='ease-out-sine', disabledMultiplier=.3),
                  # ProfoundNoticePanel: the raid_win plate at (100, 140), dropped from y -120 in 0.3 s.
                  notice=dict(origin=[100, 140], startY=-120, frames=notice_frames),
+                 # UL.css RaidChatScrollBar: the arrows, the track and the thumb with its scale-9 grid (2, 5, 3, 9).
+                 chatScroll=copy_chat_scroll(assets, output, files),
                  sources=provenance, files=files)
     manifest = output / 'index.json'
     temporary = output / '.index.tmp'
