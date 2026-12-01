@@ -157,6 +157,8 @@ pub struct LiveAvatar {
     pub(crate) last_check_time: Option<chrono::NaiveDateTime>,
     /// `@present_has_received` of the Clamps event.
     pub(crate) present_has_received: bool,
+    /// The lobby character script being played.
+    pub(crate) lobby_script: crate::db::scenario::LobbyScript,
 }
 
 impl LiveAvatar {
@@ -172,6 +174,7 @@ impl LiveAvatar {
             ach,
             last_check_time: None,
             present_has_received: false,
+            lobby_script: Default::default(),
         }))
     }
 
@@ -522,6 +525,7 @@ impl LiveAvatar {
             self.save(&[("favorite_chara_id", Val::I(Some(id)))]).await?;
         }
         self.push(AchEvent::FavoriteChara(id));
+        self.lobby_script.list = None;
         Ok(())
     }
 

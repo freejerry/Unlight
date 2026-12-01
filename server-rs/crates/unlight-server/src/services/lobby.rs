@@ -23,6 +23,7 @@ use crate::db::live_avatar_money::{self as money, EventSerial, ERROR_EVENT_SERIA
 use crate::db::player::text;
 use crate::db::achievement::{self, CardList};
 use crate::db::regist;
+use crate::db::scenario::Cmd;
 use crate::db::social;
 use crate::net::{ConnCtx, Service};
 use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
@@ -161,6 +162,46 @@ impl LobbyServer {
         Ok(())
     }
 
+    /// `self.send(c.first, *c.last)` of the lobby character script commands;
+    /// the ones that go on call `cs_lobby_chara_dialogue_update` themselves.
+    async fn lobby_chara_command(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar, uid: i64, mut c: Cmd) -> anyhow::Result<()> {
+        for _ in 0..10_000 {
+            match c {
+                Cmd::Stop(_) => return Ok(()),
+                Cmd::Dialogue(t) => {
+                    Self::reply(ctx, av, send::sc_lobby_chara_dialogue(t));
+                    return Ok(());
+                }
+                Cmd::Panel(t) => {
+                    Self::reply(ctx, av, send::sc_lobby_chara_select_panel(t));
+                    return Ok(());
+                }
+                Cmd::Finish => {
+                    tracing::info!("<UID:{uid}>LobbyServer: [finish_lobby_chara_command_set]}}");
+                    av.finish_lobby_chara_script();
+                    return Ok(());
+                }
+                Cmd::FlagCheck => anyhow::bail!("wrong number of arguments (given 2, expected 1)"),
+                Cmd::FlagSet(1) => {
+                    tracing::info!("<UID:{uid}>LobbyServer: [flag_set_lobby_chara]");
+                    anyhow::bail!("undefined method `flag_set_lobby_chara' for Unlight::Avatar");
+                }
+                Cmd::FlagSet(n) => anyhow::bail!("wrong number of arguments (given {n}, expected 1)"),
+                Cmd::Jump(j) => {
+                    tracing::info!("<UID:{uid}>LobbyServer: [jump_lobby_chara] set jump:{j}");
+                    av.jump_lobby_chara(&j)?;
+                }
+                Cmd::GiveItem(item) => {
+                    tracing::info!("<UID:{uid}>LobbyServer: [give_item_lobby_chara] set item:{}", item.to_s());
+                    av.give_item_lobby_chara(&item).await?;
+                }
+            }
+            tracing::info!("<UID:{uid}>LobbyServer: [cs_lobby_chara_dialogue_update]");
+            c = av.run_lobby_chara_script()?;
+        }
+        anyhow::bail!("stack level too deep")
+    }
+
     /// Send a reply after the avatar events fired before it.
     fn reply(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar, msg: Vec<u8>) {
         Self::flush(ctx, av);
@@ -282,7 +323,7 @@ impl LobbyServer {
             anyhow::bail!("do_login: login_at is nil");
         };
         if login_at < time::parse(CLEARED_ACHIEVEMENT_RECHECK_BEFORE).unwrap() {
-            tracing::warn!("<UID:{}>LobbyServer: cleared_achievement_progress_update is not ported", player.id);
+            av.ach.cleared_achievement_progress_update().await?;
         }
         // create_event_quest_flag
         for ev in [QUEST_TUTORIAL_ID, QUEST_EVENT_ID, QUEST_CHARA_VOTE_ID] {
@@ -909,18 +950,26 @@ impl LobbyServer {
             }
             Request::CsLobbyCharaDialogueStart => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_lobby_chara_dialogue_start]");
-                if av.has_lobby_scenario().await? {
-                    tracing::warn!("<UID:{uid}>LobbyServer: lobby chara scenarios not ported yet");
-                } else {
-                    // start_lobby_chara_script returns nil without a scenario.
-                    anyhow::bail!("undefined method `first' for nil:NilClass");
-                }
+                // start_lobby_chara_script returns nil without a scenario.
+                let Some(c) = av.start_lobby_chara_script().await? else {
+                    anyhow::bail!("undefined method `first' for nil:NilClass")
+                };
+                Self::lobby_chara_command(ctx, av, uid, c).await?;
             }
-            // No script is ever running, so run_lobby_chara_script is [:stop].
-            Request::CsLobbyCharaDialogueUpdate => tracing::info!("<UID:{uid}>LobbyServer: [cs_lobby_chara_dialogue_update]"),
+            Request::CsLobbyCharaDialogueUpdate => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_lobby_chara_dialogue_update]");
+                let c = av.run_lobby_chara_script()?;
+                Self::lobby_chara_command(ctx, av, uid, c).await?;
+            }
             Request::CsLobbyCharaSelectPanel { index } => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_lobby_chara_select_panel] set i:{index}");
-                anyhow::bail!("undefined method `[]' for nil:NilClass");
+                if let Cmd::Stop(labels) = av.run_lobby_chara_script()? {
+                    let Some(labels) = labels else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
+                    // c[1][i]
+                    let at = if index < 0 { index as i64 + labels.len() as i64 } else { index as i64 };
+                    let jump = usize::try_from(at).ok().and_then(|a| labels.get(a)).map_or(String::new(), |l| l.to_s());
+                    Self::lobby_chara_command(ctx, av, uid, Cmd::Jump(jump)).await?;
+                }
             }
             other => tracing::warn!("<UID:{uid}>LobbyServer: [{}] not ported yet", other.name()),
         }

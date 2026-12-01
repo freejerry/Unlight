@@ -1131,6 +1131,37 @@ impl Achievements {
         Ok(lists.strings())
     }
 
+    /// `Avatar#cleared_achievement_progress_update`: `Achievement#progress_update`
+    /// of every inventory that is not in progress any more.
+    pub async fn cleared_achievement_progress_update(&mut self) -> anyhow::Result<()> {
+        for inv in self.inventories().await? {
+            self.reload_inv(&inv).await?;
+            if inv.lock().unwrap().state == ACHIEVEMENT_STATE_START {
+                continue;
+            }
+            if self.check_time_over(&inv).await? {
+                continue;
+            }
+            let ach_id = inv.lock().unwrap().ach_id();
+            let Some(ach) = self.def(ach_id) else { continue };
+            let Some(c) = condition(ach.cond.unwrap_or(0)) else { continue };
+            if !c.any_time {
+                continue;
+            }
+            match c.check.as_str() {
+                // card_list is nil here.
+                "chara_card_check" => anyhow::bail!("undefined method `[]' for nil:NilClass"),
+                // inv.progress += 0
+                "event_point_check" => {}
+                // The raw success_cond, zero included.
+                _ => {
+                    self.run_check(&c.check, &c.args, &inv, ach.success_cond).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     // ---- Achievement#cond_check -------------------------------------------
 
     async fn cond_check(

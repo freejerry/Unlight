@@ -18,6 +18,7 @@ pub mod model;
 pub mod player;
 pub mod profound;
 pub mod regist;
+pub mod scenario;
 pub mod ranking;
 pub mod social;
 pub mod watch_duel;

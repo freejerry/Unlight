@@ -511,20 +511,6 @@ impl LiveAvatar {
         .await?;
         Ok(c)
     }
-
-    /// Whether a lobby scenario could start (`get_lobby_chara_scenario`
-    /// finds one): the shipped data has none.
-    pub async fn has_lobby_scenario(&self) -> anyhow::Result<bool> {
-        let (c,): (i64,) = sqlx::query_as(
-            "SELECT (SELECT COUNT(*) FROM scenario_inventories WHERE avatar_id = ?) + \
-             (SELECT COUNT(*) FROM scenarios WHERE chara_id = ?)",
-        )
-        .bind(self.id())
-        .bind(self.row.favorite_chara_id)
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(c > 0)
-    }
 }
 
 #[cfg(test)]
