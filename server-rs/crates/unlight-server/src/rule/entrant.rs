@@ -5,6 +5,9 @@ use std::collections::BTreeMap;
 use super::deck::{ARW, DEF, FCS, MOVE, SPC, SWD};
 use super::{Obj, World, V};
 
+pub(crate) static DUEL_CONSTANTS: std::sync::LazyLock<serde_json::Value> =
+    std::sync::LazyLock::new(|| serde_json::from_str(include_str!("../../../../protocol/duel_constants.json")).unwrap());
+
 pub const DEFAULT_CARD_NUM: i64 = 5;
 pub const DISTANCE_MAX: i64 = 3;
 pub const POINT_CHECK_MOVE: i64 = 1;
@@ -410,7 +413,7 @@ impl World {
         ret
     }
 
-    fn attack_point(&self, e: usize) -> i64 {
+    pub(crate) fn attack_point(&self, e: usize) -> i64 {
         self.cur_chara(e).row.ap
     }
 
@@ -986,6 +989,31 @@ impl World {
                 V::A(vec![args[0].clone(), args[1].clone()])
             }
             "duel_message" => V::A(vec![arg(&args, 0), arg(&args, 1)]),
+            "special_message" => {
+                let key = match arg(&args, 0) {
+                    V::S(k) => k,
+                    v => panic!("special_message {v:?}"),
+                };
+                let mut m = DUEL_CONSTANTS["SPECIAL_MESSAGE_SET"][&key].as_str().map(str::to_string);
+                if let (Some(t), a) = (&m, arg(&args, 1)) {
+                    if a != V::Nil {
+                        let a = match a {
+                            V::S(x) => x,
+                            V::I(x) => x.to_string(),
+                            v => panic!("special_message arg {v:?}"),
+                        };
+                        m = Some(t.replace("__DAMAGE__", &a));
+                    }
+                }
+                m.map(V::S).unwrap_or(V::Nil)
+            }
+            "attribute_regist_message" => {
+                let key = match arg(&args, 0) {
+                    V::S(k) => k,
+                    v => panic!("attribute_regist_message {v:?}"),
+                };
+                DUEL_CONSTANTS["ATTRIBUTE_REGIST_MESSAGE_SET"][&key].as_str().map(|x| V::S(x.to_string())).unwrap_or(V::Nil)
+            }
             "alter_mp" | "mp_evaluation" | "set_initiative" => V::Nil,
             "bp_calc" => {
                 let ap = self.attack_point(e);

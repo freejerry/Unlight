@@ -26,10 +26,10 @@ start = next(i for i, l in enumerate(lines) if l.startswith('  class CharaCardEv
 funcs = []
 i = start
 while i < len(lines):
-    m = re.match(r'^    def (\w+[?!]?)(\(\))?\s*$', lines[i])
+    m = re.match(r'^ {2,4}def (\w+[?!]?)(\(\))?\s*$', lines[i])
     if m:
         j = i + 1
-        while not re.match(r'^    end\s*$', lines[j]):
+        while not re.match(r'^ {4,5}end\s*$', lines[j]):
             j += 1
         body = []
         for x in lines[i + 1:j]:

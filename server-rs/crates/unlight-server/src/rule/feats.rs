@@ -142,6 +142,15 @@ impl World {
         }
     }
 
+    /// `@passives_enable[no] = v`, keeping the hash's insertion order.
+    pub(crate) fn set_pe(&mut self, s: usize, i: usize, no: i64, v: bool) {
+        let pe = &mut self.charas[s][i].passives_enable;
+        match pe.iter_mut().find(|p| p.0 == no) {
+            Some(p) => p.1 = v,
+            None => pe.push((no, v)),
+        }
+    }
+
     /// `@passives_enable[no]`.
     pub(crate) fn pe(&self, s: usize, i: usize, no: i64) -> bool {
         self.charas[s][i].passives_enable.iter().any(|p| p.0 == no && p.1)
@@ -313,7 +322,7 @@ impl World {
 
     /// Feat functions ported by hand.
     fn feat_func_manual(&mut self, s: usize, i: usize, f: &str, args: &[V]) -> Option<V> {
-        self.feats_1(s, i, f, args)
+        self.feats_1(s, i, f, args).or_else(|| self.feats_2(s, i, f, args))
     }
 }
 
@@ -390,12 +399,100 @@ impl World {
         self.ev(Obj::Ent(e as u8), "damaged_event", vec![V::I(d)]);
     }
 
+    /// `damaged_event(d, IS_NOT_HOSTILE_DAMAGE)`.
+    pub(crate) fn damaged_event_nh(&mut self, e: usize, d: i64) {
+        self.ev(Obj::Ent(e as u8), "damaged_event", vec![V::I(d), V::B(true)]);
+    }
+
+    /// `use_feat_event(id)` with a feat id.
+    pub(crate) fn use_feat_id_event(&mut self, s: usize, i: usize, id: i64) {
+        self.ev(Obj::Chara(s as u8, i as u8), "use_feat_event", vec![V::I(id)]);
+    }
+
+    /// `attribute_party_damage(target, indexies, damage, attribute, type, attack_times, is_not_hostile)`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn attribute_party_damage(
+        &mut self,
+        s: usize,
+        i: usize,
+        target: usize,
+        idxs: Vec<usize>,
+        damage: i64,
+        attribute: i64,
+        ty: i64,
+        times: i64,
+        not_hostile: bool,
+    ) {
+        let mut idxs = idxs;
+        if idxs.is_empty() {
+            return;
+        }
+        match ty {
+            TARGET_TYPE_SINGLE => {
+                for _ in 0..times {
+                    self.damage_to_index(s, i, target, idxs[0], damage, attribute, ty, not_hostile);
+                }
+            }
+            TARGET_TYPE_RANDOM => {
+                for _ in 0..times {
+                    let t = idxs[self.rand(idxs.len() as i64) as usize];
+                    self.damage_to_index(s, i, target, t, damage, attribute, ty, not_hostile);
+                    if self.ents[target].hit_points[t] < 1 {
+                        idxs.retain(|x| *x != t);
+                    }
+                    if idxs.is_empty() {
+                        break;
+                    }
+                }
+            }
+            TARGET_TYPE_ALL => {
+                for _ in 0..times {
+                    for &t in &idxs.clone() {
+                        self.damage_to_index(s, i, target, t, damage, attribute, ty, not_hostile);
+                    }
+                }
+            }
+            TARGET_TYPE_HP_MIN => {
+                let mut hps: Vec<(usize, i64)> = idxs.iter().map(|&k| (k, self.ents[target].hit_points[k])).collect();
+                for _ in 0..times {
+                    // Ruby 2.7 sorts with glibc qsort_r (merge sort): stable
+                    hps.sort_by_key(|x| x.1);
+                    let t = hps[0].0;
+                    self.damage_to_index(s, i, target, t, damage, attribute, ty, not_hostile);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `damage_to_index`.
+    #[allow(clippy::too_many_arguments)]
+    fn damage_to_index(&mut self, s: usize, i: usize, target: usize, index: usize, damage: i64, attribute: i64, ty: i64, not_hostile: bool) {
+        let mut index = index;
+        let foe = 1 - self.charas[s][i].owner;
+        let tc = self.ents[target].current_chara_card_no;
+        if ty != TARGET_TYPE_ALL
+            && self.ents[target].current_hit_point() > 0
+            && self.pe(target, tc, PASSIVE_LOYALTY)
+            && index == self.ents[target].hit_points.len() - 1
+            && !not_hostile
+        {
+            index = tc;
+        }
+        if index == tc {
+            let d = self.attribute_damage(s, i, attribute, foe, damage);
+            self.ev(Obj::Ent(target as u8), "damaged_event", vec![V::I(d), V::B(not_hostile)]);
+        } else if self.charas[target][index].status[super::chara::STATE_UNDEAD2][1] <= 0 {
+            self.ev(Obj::Ent(target as u8), "party_damaged_event", vec![V::I(index as i64), V::I(damage), V::B(not_hostile)]);
+        }
+    }
+
     pub(crate) fn healed_event(&mut self, e: usize, d: i64) {
         self.ev(Obj::Ent(e as u8), "healed_event", vec![V::I(d)]);
     }
 
     /// `instant_kill_guard?(target)`.
-    fn instant_kill_guard(&self, target: usize) -> bool {
+    pub(crate) fn instant_kill_guard(&self, target: usize) -> bool {
         let c = self.cur_chara(target);
         if c.row.passives.iter().any(|p| [PASSIVE_INSTANT_KILL_GUARD, PASSIVE_LINKAGE, PASSIVE_CREATOR].contains(&p.0)) {
             unimplemented!("instant kill guard passives");

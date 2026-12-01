@@ -16,6 +16,7 @@ pub mod feat;
 pub mod feat_table;
 pub mod feats;
 pub mod feats1;
+pub mod feats2;
 pub mod rng;
 pub mod trace;
 
@@ -154,6 +155,9 @@ pub struct CcRow {
     pub hp: i64,
     pub ap: i64,
     pub dp: i64,
+    pub rarity: i64,
+    /// CharaCard kind (CC_KIND_*).
+    pub kind: i64,
     pub charactor_id: i64,
     /// feat_inventories: (feat_no, feat_id), in inventory order.
     pub feats: Vec<(i64, i64)>,
@@ -270,6 +274,11 @@ impl World {
 
     /// `rand(n)` (`n > 0`).
     pub fn rand(&mut self, n: i64) -> i64 {
+        if n == 0 {
+            // Kernel#rand(0) is rand(): a float, which callers use as index 0
+            self.rng.float();
+            return 0;
+        }
         self.rng.below(n as u64) as i64
     }
 }

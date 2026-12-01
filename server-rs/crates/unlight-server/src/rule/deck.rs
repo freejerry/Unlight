@@ -145,6 +145,43 @@ impl World {
         }
     }
 
+    /// EventDeck#replace_event_cards(id, n, insert): returns the count.
+    pub(crate) fn replace_event_cards(&mut self, d: Obj, id: i64, n: i64, insert: bool) -> i64 {
+        let ec = self.m.ec(id).clone();
+        let c_max = ec.max_in_deck - self.deck_ref(d).c_num.get(&ec.event_no).copied().unwrap_or(0);
+        let c_size = c_max.min(n);
+        let mut new_cards = vec![];
+        for _ in 0..c_size {
+            let num = self.deck_ref(d).c_num.get(&ec.event_no).copied().unwrap_or(0);
+            let mut ac_id = ec.event_no + num;
+            if !self.deck_ref(d).dir {
+                ac_id += ec.max_in_deck;
+            }
+            let c = self.new_card(ac_id, d);
+            if (1..=5).contains(&self.cards[c].event_no) {
+                self.ev(d, "create_chance_card_event", vec![V::Card(c)]);
+            }
+            let dk = self.deck_mut(d);
+            match dk.special.iter_mut().find(|x| x.0 == ac_id) {
+                Some(x) => x.1 = c,
+                None => dk.special.push((ac_id, c)),
+            }
+            new_cards.push(c);
+            *dk.c_num.entry(ec.event_no).or_default() += 1;
+        }
+        for _ in 0..c_size {
+            let c = new_cards.pop().expect("replace_event_cards");
+            if !insert {
+                let first = if self.deck_ref(d).deck_cards.is_empty() { None } else { self.deck_mut(d).deck_cards.remove(0) };
+                if let Some(f) = first {
+                    self.deck_mut(d).using.push(f);
+                }
+            }
+            self.deck_mut(d).deck_cards.push(Some(c));
+        }
+        c_size.max(0)
+    }
+
     /// `ActionCard[id]` + `init_card` / `init_event_card`.
     pub(crate) fn new_card(&mut self, id: i64, deck: Obj) -> usize {
         let r = self.m.ac(id);

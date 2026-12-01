@@ -317,6 +317,8 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
                     hp: int(r, "hp"),
                     ap: int(r, "ap"),
                     dp: int(r, "dp"),
+                    rarity: int(r, "rarity"),
+                    kind: int(r, "kind"),
                     charactor_id: int(r, "charactor_id"),
                     feats: fi
                         .iter()

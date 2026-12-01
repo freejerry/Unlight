@@ -231,7 +231,7 @@ impl World {
             }
         }
         if HAS_PILOTS.contains(&c.row.charactor_id) {
-            unimplemented!("check_unseal_active_armor_feat");
+            self.feat_func(s, i, "check_unseal_active_armor_feat", &[]);
         }
         V::Nil
     }
@@ -330,6 +330,16 @@ impl World {
                 V::A(vec![a(0), a(1), a(2), V::I(idx), turn])
             }
             "off_buff" => V::A(vec![a(0), a(1), a(2), a(3)]),
+            "on_transform" => {
+                let t = if a(0).truthy() { owner } else { foe };
+                self.ents[t].is_transforming = true;
+                V::A(vec![a(0), if a(1) == V::Nil { V::I(0) } else { a(1) }])
+            }
+            "off_transform" => {
+                let t = if a(0).truthy() { owner } else { foe };
+                self.ents[t].is_transforming = false;
+                a(0)
+            }
             "on_buff" => {
                 let (player, index, id, value, turn) = (a(0).truthy(), a(1).i() as usize, a(2).i() as usize, a(3).i(), a(4).i());
                 let target = if player { owner } else { foe };
@@ -442,7 +452,14 @@ impl World {
             }
             "finish_dead_count_state" => {
                 if alive && current && st(self, STATE_DEAD_COUNT) {
-                    unimplemented!("dead count state");
+                    if self.charas[s][i].status_update {
+                        self.charas[s][i].status[STATE_DEAD_COUNT][1] -= 1;
+                    }
+                    if self.charas[s][i].status[STATE_DEAD_COUNT][1] <= 0 {
+                        let d = self.attribute_damage(s, i, super::feats::ATTRIBUTE_DEATH, owner, 0);
+                        self.ev(Obj::Ent(owner as u8), "damaged_event", vec![V::I(d), V::B(true)]);
+                    }
+                    self.update_buff(s, i, STATE_DEAD_COUNT);
                 }
                 V::Nil
             }
@@ -455,7 +472,12 @@ impl World {
             }
             "check_stone_state" => {
                 if alive && current && st(self, STATE_STONE) {
-                    unimplemented!("stone state");
+                    let aw = super::feat_table::PASSIVE_AWAKENING_ONE;
+                    let fc = self.ents[foe].current_chara_card_no;
+                    let ini = self.ents[owner].initiative;
+                    if !((self.pe(foe, fc, aw) && !ini) || (self.pe(owner, self.ents[owner].current_chara_card_no, aw) && ini)) {
+                        self.duel.tmp_damage /= 2;
+                    }
                 }
                 V::Nil
             }
@@ -529,7 +551,13 @@ impl World {
             }
             "check_curse_attack_state" => {
                 if alive && current && st(self, STATE_CURSE) && self.ents[owner].initiative && self.duel.tmp_damage > 0 {
-                    unimplemented!("curse state");
+                    let mut cap = 10 - self.charas[s][i].status[STATE_CURSE][1];
+                    if self.instant_kill_guard(owner) && cap < 5 {
+                        cap = 5;
+                    }
+                    if self.duel.tmp_damage > cap {
+                        self.duel.tmp_damage = cap;
+                    }
                 }
                 V::Nil
             }
@@ -545,13 +573,30 @@ impl World {
             }
             "finish_poison2_state" => {
                 if alive && current && st(self, STATE_POISON2) {
-                    unimplemented!("poison2 state");
+                    if self.ents[owner].current_hit_point() > 0 {
+                        self.ev(Obj::Ent(owner as u8), "damaged_event", vec![V::I(2), V::B(true)]);
+                    }
+                    self.tick_state(s, i, STATE_POISON2);
                 }
                 V::Nil
             }
             "finish_control_state" => {
-                if alive && st(self, STATE_CONTROL) {
-                    unimplemented!("control state");
+                let cid = self.charas[s][i].row.charactor_id;
+                let revisers = self.m.charactors.get(&cid).is_some_and(|c| c.1.split(',').any(|a| a == "revisers"));
+                if alive && st(self, STATE_CONTROL) && !revisers {
+                    if self.charas[s][i].status_update {
+                        self.charas[s][i].status[STATE_CONTROL][1] -= 1;
+                    }
+                    if self.charas[s][i].status[STATE_CONTROL][1] <= 0 {
+                        use super::feats::{ATTRIBUTE_DEATH, TARGET_TYPE_SINGLE};
+                        self.attribute_party_damage(s, i, owner, vec![i], 99, ATTRIBUTE_DEATH, TARGET_TYPE_SINGLE, 1, true);
+                    }
+                    let v = self.charas[s][i].status[STATE_CONTROL][0];
+                    let mut args = vec![V::B(true), V::I(STATE_CONTROL as i64), V::I(v)];
+                    if !current {
+                        args.push(V::I(i as i64));
+                    }
+                    self.ev(Obj::Chara(s as u8, i as u8), "update_buff_event", args);
                 }
                 V::Nil
             }
@@ -569,7 +614,15 @@ impl World {
             }
             "finish_cat_state" => {
                 if alive && current && sp(self, SPECIAL_STATE_CAT) {
-                    unimplemented!("cat state");
+                    if self.charas[s][i].status_update {
+                        self.charas[s][i].special_status[SPECIAL_STATE_CAT][1] -= 1;
+                    }
+                    if self.charas[s][i].special_status[SPECIAL_STATE_CAT][1] == 0 {
+                        self.off_transform_sequence(s, i, true);
+                    } else {
+                        let idx = self.ents[owner].current_chara_card_no as i64;
+                        self.ev(Obj::Chara(s as u8, i as u8), "update_cat_state_event", vec![V::B(true), V::I(idx), V::B(true)]);
+                    }
                 }
                 V::Nil
             }
