@@ -2,6 +2,7 @@
 //! (`model/chara_card_slot_inventory.rb`), `CombineCase`
 //! (`model/combine_case.rb`) and `Avatar#combine`.
 
+use crate::rule::rng::RubyRandom;
 use rand::Rng;
 use sqlx::{FromRow, SqlitePool};
 
@@ -877,7 +878,7 @@ impl Case {
     }
 
     /// `get_result_combined_param`.
-    fn result(&self) -> anyhow::Result<Vec<(String, i64)>> {
+    fn result(&self, random: &mut CombineRandom) -> anyhow::Result<Vec<(String, i64)>> {
         let mut ret: Vec<(String, i64)> = Vec::new();
         let a = self.mod_args();
         let bad = || anyhow::anyhow!("combine case {}: wrong mod_args", self.id);
@@ -889,20 +890,19 @@ impl Case {
             Some(Arg::Int(v)) => Ok(*v),
             _ => Err(bad()),
         };
-        let mut rng = rand::thread_rng();
         let base_list = ["base_sap", "base_sdp", "base_aap", "base_adp"];
         let add_list = ["add_sap", "add_sdp", "add_aap", "add_adp"];
-        let shift = |list: &[&str], t: String, n: i64, rng: &mut rand::rngs::ThreadRng| {
+        let shift = |list: &[&str], t: String, n: i64, random: &mut CombineRandom| -> anyhow::Result<Vec<(String, i64)>> {
             let l: Vec<&str> = list.iter().copied().filter(|x| *x != t).collect();
             let mut r = vec![(t, -n)];
             for _ in 0..n {
-                let k = l[rng.gen_range(0..l.len())].to_string();
+                let k = l[random.rand(l.len() as i64, false)? as usize].to_string();
                 match r.iter_mut().find(|(a, _)| *a == k) {
                     Some(e) => e.1 += 1,
                     None => r.push((k, 1)),
                 }
             }
-            r
+            Ok(r)
         };
         match n(self.mod_type) {
             0 => {}
@@ -910,10 +910,10 @@ impl Case {
             2 => {
                 let (t, min, max) = (sym(0)?, int(1)?, int(2)?);
                 anyhow::ensure!(max > 0, "rand(0) gives a Float");
-                ret.push((t, rng.gen_range(0..max) + min));
+                ret.push((t, random.rand(max, false)? + min));
             }
-            3 => ret = shift(&base_list, sym(0)?, int(1)?, &mut rng),
-            4 => ret = shift(&add_list, sym(0)?, int(1)?, &mut rng),
+            3 => ret = shift(&base_list, sym(0)?, int(1)?, random)?,
+            4 => ret = shift(&add_list, sym(0)?, int(1)?, random)?,
             5 | 6 => {
                 let (f, t, v) = (sym(0)?, sym(1)?, int(2)?);
                 ret.push((f, -v));
@@ -931,7 +931,7 @@ impl Case {
                 ret.push(("passive_id".into(), int(0)?));
             }
             9 => {
-                ret = shift(&base_list, sym(0)?, int(1)?, &mut rng);
+                ret = shift(&base_list, sym(0)?, int(1)?, random)?;
                 ret.push(("base_max".into(), COMB_BASE_TOTAL_MAX));
                 ret.push(("add_max".into(), COMB_ADD_TOTAL_MAX));
             }
@@ -957,8 +957,34 @@ fn set_key(h: &mut Vec<(String, i64)>, k: &str, v: i64) {
     }
 }
 
+/// Where `CombineCase` takes its `rand` from. `Kernel` is the server's own; the other two are the
+/// twins of the frontend's optional Ruby preloaders `tools/legacy-server/weapon-synthesis-qa-rng.rb`
+/// (`Random.new(3)` for the whole class) and `weapon-dedicated-craft-qa-rng.rb` (one fixed `choose_one` roll).
+pub enum CombineRandom {
+    Kernel,
+    Seeded(RubyRandom),
+    Roll { value: i64, range: i64, drawn: bool },
+}
+
+impl CombineRandom {
+    fn rand(&mut self, max: i64, choosing: bool) -> anyhow::Result<i64> {
+        use rand::Rng;
+        Ok(match self {
+            CombineRandom::Seeded(r) => r.below(max as u64) as i64,
+            CombineRandom::Roll { value, range, drawn } if choosing => {
+                if *drawn || max != *range {
+                    anyhow::bail!("Unexpected extra random call in the original dedicated weapon draw");
+                }
+                *drawn = true;
+                *value
+            }
+            _ => rand::thread_rng().gen_range(0..max),
+        })
+    }
+}
+
 /// `CombineCase::choose_one`.
-fn choose_one(set: &[Case]) -> Option<Case> {
+fn choose_one(set: &[Case], random: &mut CombineRandom) -> anyhow::Result<Option<Case>> {
     let mut prob = 0;
     let mut list = vec![0; set.len()];
     for (i, s) in set.iter().enumerate() {
@@ -968,17 +994,17 @@ fn choose_one(set: &[Case]) -> Option<Case> {
     if prob < 100 {
         prob = 100;
     }
-    let r = rand::thread_rng().gen_range(0..prob);
+    let r = random.rand(prob, true)?;
     for (i, c) in list.iter().rev().enumerate() {
         if r > *c {
-            return Some(set[list.len() - 1 - i].clone());
+            return Ok(Some(set[list.len() - 1 - i].clone()));
         }
     }
-    None
+    Ok(None)
 }
 
 /// `CombineCase::combine(base_id, add_id_list, case_list)`.
-fn combine_cases(base_id: i64, adds: &[i64], cases: &[Case]) -> anyhow::Result<Vec<(String, i64)>> {
+fn combine_cases(base_id: i64, adds: &[i64], cases: &[Case], random: &mut CombineRandom) -> anyhow::Result<Vec<(String, i64)>> {
     let mut ok: Vec<(i64, Vec<Case>)> = Vec::new();
     for c in cases {
         if c.check(base_id, adds)? {
@@ -1014,7 +1040,7 @@ fn combine_cases(base_id: i64, adds: &[i64], cases: &[Case]) -> anyhow::Result<V
     for (i, r) in list {
         if i == 0 || r.len() < 2 {
             ret.extend(r);
-        } else if let Some(c) = choose_one(&r) {
+        } else if let Some(c) = choose_one(&r, random)? {
             ret.push(c);
         }
     }
@@ -1022,7 +1048,7 @@ fn combine_cases(base_id: i64, adds: &[i64], cases: &[Case]) -> anyhow::Result<V
     let points = ["add_sap", "add_sdp", "add_aap", "add_adp", "base_sap", "base_sdp", "base_aap", "base_adp"];
     let mut h: Vec<(String, i64)> = Vec::new();
     for c in ret {
-        for (k, v) in c.result()? {
+        for (k, v) in c.result(random)? {
             match h.iter_mut().find(|(a, _)| *a == k) {
                 Some(e) if points.contains(&k.as_str()) => e.1 += v,
                 Some(e) => e.1 = v,
@@ -1031,6 +1057,95 @@ fn combine_cases(base_id: i64, adds: &[i64], cases: &[Case]) -> anyhow::Result<V
         }
     }
     Ok(h)
+}
+
+/// The dedicated-weapon preloader's fixed rolls still to come: materials, value, `rand` range.
+static DEDICATED_CRAFT_ROLLS: std::sync::Mutex<[Option<(&[i64], i64, i64)>; 2]> =
+    std::sync::Mutex::new([Some((&[6001], 0, 46 * 100)), Some((&[6001, 6003], 1, 58 * 1000))]);
+static SYNTHESIS_SEED_LEFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+impl LiveAvatar {
+    /// The acceptance preloaders of the frontend branch, selected by the same environment variables
+    /// (`UNLIGHT_WEAPON_SYNTHESIS_PLAYER`, `UNLIGHT_WEAPON_DEDICATED_CRAFT_PLAYER`, `..._START_EXP`)
+    /// and admitted on the same exact Binder contents. Without them `Kernel` is returned.
+    async fn combine_fixture_random(&self, binder: i64, request: &[String], base: &Slot) -> anyhow::Result<CombineRandom> {
+        use std::sync::atomic::Ordering;
+        let synthesis = std::env::var("UNLIGHT_WEAPON_SYNTHESIS_PLAYER").ok();
+        let dedicated = std::env::var("UNLIGHT_WEAPON_DEDICATED_CRAFT_PLAYER").ok();
+        if synthesis.is_none() && dedicated.is_none() {
+            return Ok(CombineRandom::Kernel);
+        }
+        let name: Option<String> = sqlx::query_scalar("SELECT name FROM players WHERE id = ?").bind(self.row.player_id).fetch_optional(&self.pool).await?.flatten();
+        let stock = |order: &'static str| {
+            let pool = self.pool.clone();
+            async move {
+                sqlx::query_as::<_, SlotRow>(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY {order}"))
+                    .bind(binder)
+                    .fetch_all(&pool)
+                    .await
+            }
+        };
+        if synthesis.is_some() && synthesis == name && request.len() == 2 && SYNTHESIS_SEED_LEFT.load(Ordering::SeqCst) {
+            let rows = stock("card_id").await?;
+            if rows.iter().map(|r| n(r.card_id)).collect::<Vec<_>>() == [1, 5000, 5025]
+                && rows.iter().all(|r| r.kind == Some(SCT_WEAPON) && n(r.exp) == 0)
+                && request == [rows[0].id.to_string(), rows[1].id.to_string()]
+            {
+                SYNTHESIS_SEED_LEFT.store(false, Ordering::SeqCst);
+                tracing::warn!("Weapon synthesis seed 3 admitted for exact original Binder base and mineral.");
+                return Ok(CombineRandom::Seeded(RubyRandom::new(3)));
+            }
+        }
+        if dedicated.is_some() && dedicated == name && (2..=3).contains(&request.len()) {
+            let start_exp: i64 = std::env::var("UNLIGHT_WEAPON_DEDICATED_CRAFT_START_EXP").ok().and_then(|s| s.parse().ok()).unwrap_or(105);
+            let param2 = match start_exp {
+                105 | 145 => 536881152,
+                120 => 563357697,
+                _ => anyhow::bail!("Unsupported original dedicated-weapon fixture EXP"),
+            };
+            let rows = stock("id").await?;
+            if rows.iter().map(|r| n(r.card_id)).collect::<Vec<_>>() != [9005, 6001, 6003] || !rows.iter().all(|r| r.kind == Some(SCT_WEAPON)) {
+                return Ok(CombineRandom::Kernel);
+            }
+            let b = &rows[0];
+            if request[0] != b.id.to_string()
+                || !base.combined()
+                || !base.card()?.restriction.is_empty()
+                || (n(b.level), n(b.exp), b.combine_param1_str.as_deref(), n(b.combine_param2), n(b.combine_param3)) != (5, start_exp, Some("72058148088709120"), param2, 268435456)
+                || rows[1..].iter().any(|r| n(r.exp) > 0)
+            {
+                return Ok(CombineRandom::Kernel);
+            }
+            let mut materials = Vec::new();
+            for id in &request[1..] {
+                match rows[1..].iter().find(|r| r.id.to_string() == *id) {
+                    Some(r) => materials.push(n(r.card_id)),
+                    None => return Ok(CombineRandom::Kernel),
+                }
+            }
+            materials.sort();
+            if let Some((_, value, range)) = DEDICATED_CRAFT_ROLLS.lock().unwrap().iter().flatten().find(|(m, _, _)| *m == materials.as_slice()) {
+                return Ok(CombineRandom::Roll { value: *value, range: *range, drawn: false });
+            }
+        }
+        Ok(CombineRandom::Kernel)
+    }
+
+    fn combine_fixture_done(&self, random: &CombineRandom) -> anyhow::Result<()> {
+        if let CombineRandom::Roll { value, range, drawn } = random {
+            if !drawn {
+                anyhow::bail!("The expected original dedicated-weapon draw did not occur");
+            }
+            let mut rolls = DEDICATED_CRAFT_ROLLS.lock().unwrap();
+            for r in rolls.iter_mut() {
+                if r.is_some_and(|(_, v, g)| v == *value && g == *range) {
+                    tracing::warn!("Original isolated dedicated weapon draw fixed to {value}.");
+                    *r = None;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 impl LiveAvatar {
@@ -1044,6 +1159,7 @@ impl LiveAvatar {
         if list_str.is_empty() {
             ids.clear();
         }
+        let request: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
         let base_id = if ids.is_empty() { None } else { Some(ids.remove(0)) };
         let mut set_ids: Vec<i64> = ids.iter().map(|s| ruby_to_i(s)).collect();
         // binder.get_slot_card_inventory(set_id_list)
@@ -1099,7 +1215,9 @@ impl LiveAvatar {
             let cid = n(base.row.card_id);
             cases.retain(|c| n(c.combined_w_id) != cid);
         }
-        let result = combine_cases(n(base.row.card_id), &use_ids, &cases)?;
+        let mut random = self.combine_fixture_random(binder, &request, &base).await?;
+        let result = combine_cases(n(base.row.card_id), &use_ids, &cases, &mut random)?;
+        self.combine_fixture_done(&random)?;
         tracing::info!(
             "<UID:{}>Avatar: [combine_result] base_inv:{} base_card_id:{:?} use_card_ids:{use_ids:?} result:{result:?}",
             n(self.row.player_id),
