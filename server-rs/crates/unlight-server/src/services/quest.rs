@@ -564,6 +564,8 @@ impl QuestServer {
             av.land_clear(&mut inv, no_).await?;
             tracing::info!("<UID:{uid}>QuestServer: [duel land clear] {no_}");
             let dmg = res.damage.clone().ok_or_else(|| anyhow::anyhow!("undefined method `[]' for nil:NilClass"))?;
+            // The model setters typecast to the integer columns (`Integer(5.5)` is 5).
+            let dmg: Vec<i64> = dmg.iter().map(|d| d.to_i()).collect();
             av.set_damage_set_event(&mut inv, &dmg).await?;
             let error_no = av.check_end_position(&inv, no_).await?;
             if error_no == 0 {

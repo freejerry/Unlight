@@ -15,6 +15,7 @@
 //! * `profound_btl_fin_notice_#{id}`: `[[type, [param]]]`.
 //! * `prf_comment_#{id}`: `[[id, avatar_id, comment, name]]`.
 
+use crate::rule::num::Num;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -26,6 +27,8 @@ use crate::db::cache;
 use crate::time;
 
 pub const PRF_TYPE_NORMAL: i64 = 2;
+/// `PRF_TYPE_MMO_EVENT`: a vortex made by the operators.
+pub const PRF_TYPE_MMO_EVENT: i64 = 3;
 
 pub const PRF_ST_UNKNOWN: i64 = 0;
 pub const PRF_ST_BATTLE: i64 = 1;
@@ -417,14 +420,15 @@ impl Profound {
     /// `Profound::get_new_profound_for_map` / `get_new_profound_for_group`.
     pub async fn get_new_profound(
         pool: &SqlitePool,
-        found_avatar_id: i64,
+        found_avatar_id: Option<i64>,
         by_map: bool,
         key: i64,
         server_type: Option<i64>,
         pow: i64,
+        prf_type: i64,
     ) -> anyhow::Result<Option<Self>> {
         let r = crate::db::live_avatar_quest::get_realty(pow);
-        let q = Self::search_profound(pool, by_map, key, PRF_TYPE_NORMAL, r).await?;
+        let q = Self::search_profound(pool, by_map, key, prf_type, r).await?;
         if q.is_empty() {
             return Ok(None);
         }
@@ -950,7 +954,7 @@ impl ProfoundInventory {
     /// `ProfoundInventory::get_new_profound_inventory(avatar_id, prf_id, owner, start_score)`.
     pub async fn get_new_profound_inventory(
         pool: &SqlitePool,
-        avatar_id: i64,
+        avatar_id: Option<i64>,
         prf_id: i64,
         owner: bool,
         start_score: Option<i64>,
@@ -1174,20 +1178,22 @@ impl ProfoundInventory {
     pub async fn update_score(
         &mut self,
         pool: &SqlitePool,
-        s: i64,
+        s: impl Into<Num>,
         r: bool,
         rand: &mut (dyn FnMut(i64) -> i64 + Send),
     ) -> sqlx::Result<()> {
+        let s: Num = s.into();
         if r {
             self.refresh(pool).await?;
         }
-        let mut add_score = 0;
+        let mut add_score = Num::I(0);
         if s > 0 {
             let r = rand(PRF_SCORE_RAND_BASIS * 2) - PRF_SCORE_RAND_BASIS;
             add_score = s * PRF_SCORE_ADD_BASIS + r;
         }
         tracing::info!("<AID:{}>RaidServer: [update_score] add score:{add_score}", n(self.avatar_id));
-        self.score = Some(n(self.score) + add_score);
+        // The setter typecasts to the integer column (`Integer(5.5)` is 5).
+        self.score = Some((Num::I(n(self.score)) + add_score).to_i());
         self.save_changes(pool).await
     }
 
@@ -1195,17 +1201,18 @@ impl ProfoundInventory {
     pub async fn update_damage_count(
         &mut self,
         pool: &SqlitePool,
-        d: i64,
+        d: impl Into<Num>,
         turn: i64,
         r: bool,
         rand: &mut (dyn FnMut(i64) -> i64 + Send),
     ) -> sqlx::Result<()> {
+        let d: Num = d.into();
         if r {
             self.refresh(pool).await?;
         }
-        self.damage_count = Some(n(self.damage_count) + d);
+        self.damage_count = Some((Num::I(n(self.damage_count)) + d).to_i());
         self.save_changes(pool).await?;
-        let score = d.min(RAID_MAX_DAMAGE_SCORE);
+        let score = if d > RAID_MAX_DAMAGE_SCORE { Num::I(RAID_MAX_DAMAGE_SCORE) } else { d };
         tracing::info!("<AID:{}>RaidServer: [update_damage_count] score:{score} turn:{turn}", n(self.avatar_id));
         self.update_score(pool, score, false, rand).await
     }
@@ -1214,10 +1221,11 @@ impl ProfoundInventory {
     pub async fn update_defeat(
         &mut self,
         pool: &SqlitePool,
-        d: i64,
+        d: impl Into<Num>,
         turn: i64,
         rand: &mut (dyn FnMut(i64) -> i64 + Send),
     ) -> sqlx::Result<()> {
+        let d: Num = d.into();
         self.refresh(pool).await?;
         self.defeat = Some(true);
         self.state = Some(PRF_INV_ST_SOLVED);

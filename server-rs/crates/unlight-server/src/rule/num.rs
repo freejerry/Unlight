@@ -1,0 +1,319 @@
+//! A Ruby Integer or Float. Hit points and damage are Integers until a
+//! "x1.5" passive multiplies a damage by `1.5`; from then on the Ruby
+//! arithmetic carries Floats (`10 - 4.5`, `5.5 / 2`, `"5.5"`), so the values
+//! that can meet one are kept as `Num` and follow Ruby's rules: Integer
+//! division floors, any Float operand makes a Float.
+
+use std::cmp::Ordering;
+use std::ops::{Add, AddAssign, Div, Mul, MulAssign, Neg, Sub, SubAssign};
+
+use super::V;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Num {
+    I(i64),
+    F(f64),
+}
+
+impl Default for Num {
+    fn default() -> Num {
+        Num::I(0)
+    }
+}
+
+impl From<i64> for Num {
+    fn from(i: i64) -> Num {
+        Num::I(i)
+    }
+}
+
+impl From<f64> for Num {
+    fn from(f: f64) -> Num {
+        Num::F(f)
+    }
+}
+
+/// Ruby's Integer `/`: rounds toward negative infinity.
+fn floor_div(a: i64, b: i64) -> i64 {
+    if b == 0 {
+        panic!("divided by 0");
+    }
+    let q = a / b;
+    if (a % b != 0) && ((a < 0) != (b < 0)) {
+        q - 1
+    } else {
+        q
+    }
+}
+
+impl Num {
+    pub fn f(self) -> f64 {
+        match self {
+            Num::I(i) => i as f64,
+            Num::F(f) => f,
+        }
+    }
+
+    pub fn is_float(self) -> bool {
+        matches!(self, Num::F(_))
+    }
+
+    /// `to_i` (and what `pack("N")` makes of a Float): truncation.
+    pub fn to_i(self) -> i64 {
+        match self {
+            Num::I(i) => i,
+            Num::F(f) => f as i64,
+        }
+    }
+
+    pub fn v(self) -> V {
+        match self {
+            Num::I(i) => V::I(i),
+            Num::F(f) => V::F(f),
+        }
+    }
+
+    /// The number in a `V`; anything else is not a number.
+    pub fn of(v: &V) -> Num {
+        match v {
+            V::I(i) => Num::I(*i),
+            V::F(f) => Num::F(*f),
+            v => panic!("not a number: {v:?}"),
+        }
+    }
+
+    pub fn max(self, o: impl Into<Num>) -> Num {
+        let o = o.into();
+        if o > self {
+            o
+        } else {
+            self
+        }
+    }
+
+    pub fn min(self, o: impl Into<Num>) -> Num {
+        let o = o.into();
+        if o < self {
+            o
+        } else {
+            self
+        }
+    }
+
+    /// `abs`.
+    pub fn abs(self) -> Num {
+        match self {
+            Num::I(i) => Num::I(i.abs()),
+            Num::F(f) => Num::F(f.abs()),
+        }
+    }
+
+    /// The Integer this is, where Ruby needs one (`Integer#times`, an
+    /// Array index, ...): a Float there raises, with `what` as the message.
+    pub fn int_or(self, what: impl FnOnce(f64) -> String) -> i64 {
+        match self {
+            Num::I(i) => i,
+            Num::F(f) => panic!("{}", what(f)),
+        }
+    }
+
+    /// The count of `self.times { }`: Float has no `times`.
+    pub fn times(self) -> i64 {
+        self.int_or(|_| format!("undefined method `times' for {self}:Float"))
+    }
+
+    /// `(self * f).to_i`.
+    pub fn mul_f_to_i(self, f: f64) -> i64 {
+        (self.f() * f) as i64
+    }
+}
+
+/// Ruby's `Float#to_s` for the values the duel produces (`5.5`, `7.0`).
+impl std::fmt::Display for Num {
+    fn fmt(&self, w: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Num::I(i) => write!(w, "{i}"),
+            Num::F(f) if f.fract() == 0.0 && f.abs() < 1e16 => write!(w, "{f:.1}"),
+            Num::F(f) => write!(w, "{f}"),
+        }
+    }
+}
+
+fn bin(a: Num, b: Num, i: impl Fn(i64, i64) -> i64, f: impl Fn(f64, f64) -> f64) -> Num {
+    match (a, b) {
+        (Num::I(x), Num::I(y)) => Num::I(i(x, y)),
+        _ => Num::F(f(a.f(), b.f())),
+    }
+}
+
+impl<T: Into<Num>> Add<T> for Num {
+    type Output = Num;
+    fn add(self, o: T) -> Num {
+        bin(self, o.into(), |a, b| a + b, |a, b| a + b)
+    }
+}
+
+impl<T: Into<Num>> Sub<T> for Num {
+    type Output = Num;
+    fn sub(self, o: T) -> Num {
+        bin(self, o.into(), |a, b| a - b, |a, b| a - b)
+    }
+}
+
+impl<T: Into<Num>> Mul<T> for Num {
+    type Output = Num;
+    fn mul(self, o: T) -> Num {
+        bin(self, o.into(), |a, b| a * b, |a, b| a * b)
+    }
+}
+
+impl<T: Into<Num>> Div<T> for Num {
+    type Output = Num;
+    fn div(self, o: T) -> Num {
+        bin(self, o.into(), floor_div, |a, b| a / b)
+    }
+}
+
+impl<T: Into<Num>> std::ops::Rem<T> for Num {
+    type Output = Num;
+    fn rem(self, o: T) -> Num {
+        bin(
+            self,
+            o.into(),
+            |a, b| {
+                if b == 0 {
+                    panic!("divided by 0");
+                }
+                let r = a % b;
+                if r != 0 && ((r < 0) != (b < 0)) {
+                    r + b
+                } else {
+                    r
+                }
+            },
+            |a, b| a - b * (a / b).floor(),
+        )
+    }
+}
+
+impl<T: Into<Num>> std::ops::DivAssign<T> for Num {
+    fn div_assign(&mut self, o: T) {
+        *self = *self / o;
+    }
+}
+
+impl Sub<Num> for i64 {
+    type Output = Num;
+    fn sub(self, o: Num) -> Num {
+        Num::I(self) - o
+    }
+}
+
+impl Add<Num> for i64 {
+    type Output = Num;
+    fn add(self, o: Num) -> Num {
+        Num::I(self) + o
+    }
+}
+
+impl Mul<Num> for i64 {
+    type Output = Num;
+    fn mul(self, o: Num) -> Num {
+        Num::I(self) * o
+    }
+}
+
+impl Div<Num> for i64 {
+    type Output = Num;
+    fn div(self, o: Num) -> Num {
+        Num::I(self) / o
+    }
+}
+
+impl Neg for Num {
+    type Output = Num;
+    fn neg(self) -> Num {
+        match self {
+            Num::I(i) => Num::I(-i),
+            Num::F(f) => Num::F(-f),
+        }
+    }
+}
+
+impl<T: Into<Num>> AddAssign<T> for Num {
+    fn add_assign(&mut self, o: T) {
+        *self = *self + o;
+    }
+}
+
+impl<T: Into<Num>> SubAssign<T> for Num {
+    fn sub_assign(&mut self, o: T) {
+        *self = *self - o;
+    }
+}
+
+impl<T: Into<Num>> MulAssign<T> for Num {
+    fn mul_assign(&mut self, o: T) {
+        *self = *self * o;
+    }
+}
+
+impl PartialEq for Num {
+    fn eq(&self, o: &Num) -> bool {
+        match (*self, *o) {
+            (Num::I(a), Num::I(b)) => a == b,
+            (a, b) => a.f() == b.f(),
+        }
+    }
+}
+
+impl PartialOrd for Num {
+    fn partial_cmp(&self, o: &Num) -> Option<Ordering> {
+        match (*self, *o) {
+            (Num::I(a), Num::I(b)) => a.partial_cmp(&b),
+            (a, b) => a.f().partial_cmp(&b.f()),
+        }
+    }
+}
+
+impl PartialEq<i64> for Num {
+    fn eq(&self, o: &i64) -> bool {
+        *self == Num::I(*o)
+    }
+}
+
+impl PartialOrd<i64> for Num {
+    fn partial_cmp(&self, o: &i64) -> Option<Ordering> {
+        self.partial_cmp(&Num::I(*o))
+    }
+}
+
+impl PartialEq<Num> for i64 {
+    fn eq(&self, o: &Num) -> bool {
+        Num::I(*self) == *o
+    }
+}
+
+impl PartialOrd<Num> for i64 {
+    fn partial_cmp(&self, o: &Num) -> Option<Ordering> {
+        Num::I(*self).partial_cmp(o)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ruby_arithmetic() {
+        assert_eq!(Num::I(7) / 2, 3);
+        assert_eq!(Num::I(-7) / 2, -4);
+        assert_eq!((Num::I(10) - Num::I(3) * 1.5).to_string(), "5.5");
+        assert_eq!((Num::I(4) * 1.5).to_string(), "6.0");
+        assert_eq!((Num::F(5.5) / 2).to_string(), "2.75");
+        assert_eq!(Num::F(5.5).to_i(), 5);
+        assert!(Num::F(5.5) > 5 && !(Num::F(5.5) <= 5));
+        assert!(Num::F(1.0) - Num::F(0.5) < 1);
+        assert_eq!(Num::F(7.0), 7);
+    }
+}

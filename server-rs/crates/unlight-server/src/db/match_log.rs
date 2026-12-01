@@ -206,7 +206,7 @@ impl MatchLog {
     ) -> anyhow::Result<()> {
         self.refresh(pool).await?;
         let mut cols: Vec<(&str, Option<String>)> = Vec::new();
-        let join = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let join = |v: &[crate::rule::num::Num]| v.iter().map(|h| h.to_string()).collect::<Vec<_>>().join(",");
         let res = |i: usize| result.get(i).ok_or_else(|| anyhow::anyhow!("undefined method `[]' for nil:NilClass"));
         if self.state == Some(MATCH_START) {
             let now = time::format(time::now());

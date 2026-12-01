@@ -309,7 +309,7 @@ impl LiveAvatar {
                 Some(PRF_JOIN_ADD_SCORE)
             };
             let mut inv =
-                ProfoundInventory::get_new_profound_inventory(&pool, self.id(), profound.id, owner, start_score).await?;
+                ProfoundInventory::get_new_profound_inventory(&pool, Some(self.id()), profound.id, owner, start_score).await?;
             inv.init_ranking(&pool, false).await?;
             if owner {
                 self.resend_profound_inventory(None, false).await?;
@@ -334,7 +334,7 @@ impl LiveAvatar {
             return Ok(ERROR_PRF_HAVE_MAX_OVER);
         }
         let pool = self.pool_c();
-        match Profound::get_new_profound(&pool, self.id(), by_map, key, self.row.server_type, pow).await? {
+        match Profound::get_new_profound(&pool, Some(self.id()), by_map, key, self.row.server_type, pow, crate::db::profound::PRF_TYPE_NORMAL).await? {
             Some(mut pr) => Ok(match self.get_profound(&mut pr, true).await? {
                 GetProfound::Inventory(_) => 0,
                 GetProfound::Error(_) => -1,

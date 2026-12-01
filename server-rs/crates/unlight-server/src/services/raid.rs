@@ -9,6 +9,7 @@
 //! `ext_data` while the World runs. What the listeners send is queued with
 //! the duel controller's own commands, in order.
 
+use crate::rule::num::Num;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -279,7 +280,7 @@ fn reset_buff_data_handler(w: &mut World) {
 }
 
 /// `set_damage_log(ret)`: the damage this player dealt to the boss.
-fn set_damage_log(w: &mut World, ret: i64) {
+fn set_damage_log(w: &mut World, ret: Num) {
     step(w, |w, st| {
         let RaidSt { pool, av, prf_inv, boss_name, finished_duel_type, .. } = st;
         let (Some(av), Some(inv)) = (av.as_mut(), prf_inv.as_mut()) else { return Ok(()) };
@@ -292,7 +293,7 @@ fn set_damage_log(w: &mut World, ret: i64) {
         let boss_hp = w.charas[1][chara_no].row.hp;
         let atk_chara = w.cur_chara(0).row.charactor_id;
         let turn = w.duel.turn;
-        let total_hp: i64 = w.ents[1].hit_points.iter().sum();
+        let total_hp = w.ents[1].total_hit_point();
         block(async {
             let now_all_damage = ProfoundLog::get_all_damage(pool, prf_id).await?;
             let defeated = inv.need_profound(pool, "is_defeat?").await?.is_defeat(pool, true).await?;
@@ -318,7 +319,8 @@ fn set_damage_log(w: &mut World, ret: i64) {
                 av.id(),
                 av.row.name.as_deref(),
                 chara_no as i64,
-                ret,
+                // `pl.damage = dmg` typecasts to the integer column.
+                ret.to_i(),
                 boss.as_deref(),
                 Some(atk_chara),
             )
@@ -334,7 +336,7 @@ fn set_damage_log(w: &mut World, ret: i64) {
 }
 
 /// `set_heal_log(ret)`: the boss healed itself.
-fn set_heal_log(w: &mut World, ret: i64) {
+fn set_heal_log(w: &mut World, ret: Num) {
     step(w, |w, st| {
         let RaidSt { pool, av, prf_inv, boss_name, set_heal_log_ids, .. } = st;
         let (Some(_), Some(inv)) = (av.as_ref(), prf_inv.as_ref()) else { return Ok(()) };
@@ -349,7 +351,7 @@ fn set_heal_log(w: &mut World, ret: i64) {
             0,
             boss.as_deref(),
             no as i64,
-            ret,
+            ret.to_i(),
             Some(""),
             Some(0),
         ))?;
@@ -431,7 +433,7 @@ fn boss_duel_finish_check(w: &mut World) {
         if *finished_duel_type != Some(PRF_FINISHED_NONE) {
             w.set_over_turn();
             let cur = w.ents[1].current_chara_card_no;
-            w.ents[1].hit_points[cur] = 0;
+            w.ents[1].hit_points[cur] = Num::I(0);
             if *finished_duel_type == Some(PRF_FINISHED_TIME_UP) {
                 if let Some(inv) = prf_inv.as_mut() {
                     block(async {
@@ -487,22 +489,22 @@ fn raid_event(w: &mut World, id: u32, _src: Obj, ret: Option<&V>) {
         // damage_log_handler: the last value is the "save a log" flag.
         R_DAMAGE => {
             if last(&ret).truthy() {
-                set_damage_log(w, at(&ret, 0).i());
+                set_damage_log(w, Num::of(&at(&ret, 0)));
             }
         }
         R_PARTY_DAMAGE => {
             if at(&ret, 0) == V::I(0) && last(&ret).truthy() {
-                set_damage_log(w, at(&ret, 1).i());
+                set_damage_log(w, Num::of(&at(&ret, 1)));
             }
         }
         R_HEAL => {
             if last(&ret).truthy() {
-                set_heal_log(w, at(&ret, 0).i());
+                set_heal_log(w, Num::of(&at(&ret, 0)));
             }
         }
         R_PARTY_HEAL => {
             if at(&ret, 0) == V::I(0) && last(&ret).truthy() {
-                set_heal_log(w, at(&ret, 1).i());
+                set_heal_log(w, Num::of(&at(&ret, 1)));
             }
         }
         // reset_boss_buff_handler
@@ -866,7 +868,7 @@ impl RaidServer {
         let RaidConn { avatar, st, .. } = conn;
         let st = st.as_mut().unwrap();
         let (Some(av), Some(inv)) = (avatar.as_mut(), st.prf_inv.as_mut()) else { return Ok(()) };
-        let total = |w: &World, e: usize| w.ents[e].hit_points.iter().sum::<i64>();
+        let total = |w: &World, e: usize| w.ents[e].total_hit_point();
         let result = match st.finished_duel_type {
             Some(PRF_FINISHED_NONE) => {
                 if total(w, 1) <= 0 {

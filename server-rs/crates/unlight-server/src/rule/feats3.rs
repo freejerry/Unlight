@@ -2,6 +2,7 @@
 
 #![allow(unused_imports)]
 
+use super::num::Num;
 use super::chara::*;
 use super::deck::{ARW, DEF, MOVE, SPC, SWD};
 use super::entrant::{DIRECTION_BACKWARD, DIRECTION_CHARA_CHANGE, DIRECTION_FORWARD, DIRECTION_PEND, DIRECTION_STAY, POINT_CHECK_BATTLE, POINT_CHECK_MOVE, TABLE_BATTLE};
@@ -238,16 +239,16 @@ impl World {
 
     /// Living cards other than the current one as (index, hp), hp
     /// descending then index ascending.
-    fn others_by_hp_desc(&self, e: usize) -> Vec<(usize, i64)> {
-        let mut h: Vec<(usize, i64)> = self.get_hps(e, true).into_iter().map(|k| (k, self.ents[e].hit_points[k])).collect();
-        h.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    fn others_by_hp_desc(&self, e: usize) -> Vec<(usize, Num)> {
+        let mut h: Vec<(usize, Num)> = self.get_hps(e, true).into_iter().map(|k| (k, self.ents[e].hit_points[k])).collect();
+        h.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
         h
     }
 
     /// `get_min_values(a)`: the indexes of the smallest values.
-    fn min_value_indexes(a: &[i64]) -> Vec<usize> {
-        let Some(min) = a.iter().min() else { return vec![] };
-        a.iter().enumerate().filter(|(_, v)| *v == min).map(|(k, _)| k).collect()
+    fn min_value_indexes(a: &[Num]) -> Vec<usize> {
+        let Some(min) = a.iter().copied().reduce(|x, y| x.min(y)) else { return vec![] };
+        a.iter().enumerate().filter(|(_, v)| **v == min).map(|(k, _)| k).collect()
     }
 
     /// `battle_card_rotate_silence(id, dir)`.
@@ -283,7 +284,7 @@ impl World {
             self.point_check_silence(foe, POINT_CHECK_BATTLE);
             let now_on = self.get_enable_feats(foe, fc, None, foe);
             ids.push(id);
-            feats_nums.push(now_on.len() as i64);
+            feats_nums.push(Num::I(now_on.len() as i64));
             let mut sum = 0;
             for key in &now_on {
                 for (k, a) in attack_phase_feats.iter().enumerate() {
@@ -292,13 +293,13 @@ impl World {
                     }
                 }
             }
-            feats_index_sums.push(sum);
+            feats_index_sums.push(Num::I(sum));
             powers.push(self.ents[foe].tmp_power);
             let dir = !self.cards[c].up();
             self.battle_card_rotate_silence(foe, id, dir);
         }
         // Skills first, or power first.
-        let guideline: [&Vec<i64>; 3] = if self.cv(s, i, "burning_tail_mode_pow").truthy() {
+        let guideline: [&Vec<Num>; 3] = if self.cv(s, i, "burning_tail_mode_pow").truthy() {
             [&powers, &feats_nums, &feats_index_sums]
         } else {
             [&feats_nums, &feats_index_sums, &powers]
@@ -306,7 +307,7 @@ impl World {
         let mut selected = Self::min_value_indexes(guideline[0]);
         let mut k = 1;
         while selected.len() > 1 && k < 3 {
-            let tmp: Vec<i64> = selected.iter().map(|&idx| guideline[k][idx]).collect();
+            let tmp: Vec<Num> = selected.iter().map(|&idx| guideline[k][idx]).collect();
             selected = Self::min_value_indexes(&tmp).into_iter().map(|j| selected[j]).collect();
             k += 1;
         }
@@ -685,7 +686,7 @@ impl World {
             }
             "use_smile_feat" => {
                 if fe(self, FEAT_SMILE) {
-                    self.ents[owner].tmp_power = 0;
+                    self.ents[owner].tmp_power = Num::I(0);
                 }
             }
             "use_smile_feat_damage" => {
@@ -777,8 +778,8 @@ impl World {
                         filt.push(3);
                     }
                     let td = self.duel.tmp_damage;
-                    if filt.iter().any(|d| td.rem_euclid(*d) == 0) {
-                        self.duel.tmp_damage = 0;
+                    if filt.iter().any(|d| td % *d == 0) {
+                        self.duel.tmp_damage = Num::I(0);
                     }
                 }
             }
@@ -1343,7 +1344,7 @@ impl World {
                 if fe(self, FEAT_SCHNEEPART) {
                     if self.duel.tmp_damage > 1 && fe(self, FEAT_LICHTZWANG) && self.ents[owner].current_hit_point() > 0 {
                         // Feat.pow(FEAT_SCHNEEPART): the feat number used as a feat id
-                        let d = self.duel.tmp_damage.div_euclid(self.m.feat(FEAT_SCHNEEPART).row.pow);
+                        let d = (self.duel.tmp_damage / self.m.feat(FEAT_SCHNEEPART).row.pow).to_i();
                         self.healed_event(owner, d);
                     }
                     self.set_fe(s, i, FEAT_SCHNEEPART, false);
@@ -1497,7 +1498,7 @@ impl World {
                     self.duel.tmp_dice = res.clone();
                     self.ev(Obj::Ent(owner as u8), "dice_roll_event", vec![res]);
                     let dmg = self.duel.tmp_dice_heads_atk - self.duel.tmp_dice_heads_def;
-                    self.duel.tmp_damage = dmg.max(0);
+                    self.duel.tmp_damage = Num::I(dmg.max(0));
                 }
             }
             "finish_dokowo_feat" => {
@@ -1515,7 +1516,7 @@ impl World {
             "finish_mikitta_feat" => {
                 if fe(self, FEAT_MIKITTA) {
                     self.use_feat_event(s, i, FEAT_MIKITTA);
-                    self.duel.tmp_damage = 0;
+                    self.duel.tmp_damage = Num::I(0);
                     self.damaged_event_nh(owner, 1);
                     self.set_fe(s, i, FEAT_MIKITTA, false);
                 }
@@ -1536,7 +1537,7 @@ impl World {
                         self.duel.tmp_dice = res.clone();
                         self.ev(Obj::Ent(owner as u8), "dice_roll_event", vec![res]);
                         let dmg = self.duel.tmp_dice_heads_atk - self.duel.tmp_dice_heads_def;
-                        self.duel.tmp_damage = dmg.max(0);
+                        self.duel.tmp_damage = Num::I(dmg.max(0));
                     }
                 }
             }
@@ -1599,15 +1600,15 @@ impl World {
             }
             "use_thirteen_eyes_r_feat" => {
                 if fe(self, FEAT_THIRTEEN_EYES_R) {
-                    self.ents[owner].tmp_power = 13;
-                    self.ents[foe].tmp_power = 0;
+                    self.ents[owner].tmp_power = Num::I(13);
+                    self.ents[foe].tmp_power = Num::I(0);
                 }
             }
             "finish_thirteen_eyes_r_feat" => {
                 if fe(self, FEAT_THIRTEEN_EYES_R) {
                     self.use_feat_event(s, i, FEAT_THIRTEEN_EYES_R);
-                    self.ents[owner].tmp_power = 13;
-                    self.ents[foe].tmp_power = 0;
+                    self.ents[owner].tmp_power = Num::I(13);
+                    self.ents[foe].tmp_power = Num::I(0);
                     self.ev(Obj::Ent(owner as u8), "point_rewrite_event", vec![]);
                     self.ev(Obj::Ent(foe as u8), "point_rewrite_event", vec![]);
                 }
@@ -1743,7 +1744,8 @@ impl World {
                         let hps = self.get_hps(se, false);
                         if !hps.is_empty() {
                             let t = hps[self.rand(hps.len() as i64) as usize];
-                            let d = self.ents[foe].hit_points[t] / 2;
+                            // (foe.hit_points[target_index]/2).to_i
+                            let d = (self.ents[foe].hit_points[t] / 2).to_i();
                             self.attribute_party_damage(s, i, foe, vec![t], d, ATTRIBUTE_HALF, TARGET_TYPE_SINGLE, 1, false);
                         }
                     }
@@ -1765,16 +1767,17 @@ impl World {
                     let td = self.duel.tmp_damage;
                     if td > 0 {
                         let n = hps.len() as i64 + 1;
-                        let d = td / n;
+                        // d = (tmp_damage / (hps.size + 1)).to_i
+                        let d = (td / n).to_i();
                         let p = self.feat_pow(s, i, FEAT_BALANCE_LIFE);
-                        let mut m = if p < 2 { td % n } else { 0 };
-                        self.duel.tmp_damage = d;
+                        let mut m = if p < 2 { td % n } else { Num::I(0) };
+                        self.duel.tmp_damage = Num::I(d);
                         for (k, hp) in hps {
                             let mut dd = if m > 0 {
                                 m -= 1;
-                                d + 1
+                                Num::I(d + 1)
                             } else {
-                                d
+                                Num::I(d)
                             };
                             if p > 2 && hp <= dd {
                                 dd = hp - 1;
@@ -1809,9 +1812,10 @@ impl World {
                     self.use_feat_event(s, i, FEAT_LIFETIME_SOUND);
                     let save = if self.feat_pow(s, i, FEAT_LIFETIME_SOUND) > 0 { 1 } else { 0 };
                     let hps = self.others_by_hp_desc(owner);
-                    let mut absorb = 0;
+                    let mut absorb = Num::I(0);
                     if let Some(&(k, hp)) = hps.first() {
-                        absorb = (hp - save).min(self.cv(s, i, "lifetime_sound_sp_count").i());
+                        let cnt = self.cv(s, i, "lifetime_sound_sp_count").i();
+                        absorb = if hp - save < cnt { hp - save } else { Num::I(cnt) };
                         if absorb > 0 {
                             self.attribute_party_damage(s, i, owner, vec![k], absorb, ATTRIBUTE_CONSTANT, TARGET_TYPE_SINGLE, 1, true);
                         }
@@ -1824,7 +1828,9 @@ impl World {
             "use_coma_white_feat" => {
                 if fe(self, FEAT_COMA_WHITE) {
                     let en = &self.ents[owner];
-                    let d: i64 = (0..en.hit_points.len()).filter(|&k| en.hit_points[k] > 0).map(|k| en.hit_points_max[k] - en.hit_points[k]).sum();
+                    let d = (0..en.hit_points.len())
+                        .filter(|&k| en.hit_points[k] > 0)
+                        .fold(Num::I(0), |a, k| a + (en.hit_points_max[k] - en.hit_points[k]));
                     self.ents[owner].tmp_power += d;
                 }
             }
@@ -1987,7 +1993,7 @@ impl World {
                     if self.feat_pow(s, i, FEAT_KIRIGAKURE) == 2 {
                         p += 1;
                     }
-                    self.ents[owner].tmp_power = p;
+                    self.ents[owner].tmp_power = Num::I(p);
                 }
             }
             "use_kirigakure_feat" => {
@@ -2092,8 +2098,8 @@ impl World {
             "use_mutual_love_feat_damage" => {
                 if fe(self, FEAT_MUTUAL_LOVE) {
                     if fe(self, FEAT_KIRIGAKURE) && self.duel.tmp_damage > 0 {
-                        self.set_cv(s, i, "mutual_love_damage", V::I(self.duel.tmp_damage));
-                        self.duel.tmp_damage = 0;
+                        self.set_cv(s, i, "mutual_love_damage", (self.duel.tmp_damage).v());
+                        self.duel.tmp_damage = Num::I(0);
                     } else {
                         self.set_cv(s, i, "mutual_love_damage", V::I(0));
                     }
@@ -2106,7 +2112,7 @@ impl World {
                             self.set_pe(s, i, p, false);
                         }
                     }
-                    if let V::I(d) = self.cv(s, i, "mutual_love_damage") {
+                    if let Some(d) = self.cv(s, i, "mutual_love_damage").as_num() {
                         if d > 0 {
                             let hps = self.get_hps(foe, true);
                             if !hps.is_empty() {
@@ -2206,7 +2212,8 @@ impl World {
                     self.use_feat_event(s, i, FEAT_AVENGERS);
                     let div = if self.charas[s][i].status[STATE_CONTROL][1] > 0 { 5 } else { 10 };
                     if self.ents[foe].tmp_power >= div {
-                        let buff = self.ents[foe].tmp_power / div;
+                        // After the battle result a Float power has already raised (`@bp.times`).
+                        let buff = (self.ents[foe].tmp_power / div).to_i();
                         let se = self.second_entrant();
                         let n = self.ents[se].hit_points.len();
                         let cur = self.ents[owner].current_chara_card_no;
@@ -2258,8 +2265,8 @@ impl World {
                     && self.duel.tmp_damage > 0
                 {
                     let d = self.duel.tmp_damage;
-                    self.ev(Obj::Ent(owner as u8), "duel_message_event", vec![V::I(DUEL_MSGDLG_AVOID_DAMAGE), V::I(d)]);
-                    self.duel.tmp_damage = 0;
+                    self.ev(Obj::Ent(owner as u8), "duel_message_event", vec![V::I(DUEL_MSGDLG_AVOID_DAMAGE), (d).v()]);
+                    self.duel.tmp_damage = Num::I(0);
                     let t = self.charas[s][i].special_status[SPECIAL_STATE_SHARPEN_EDGE][1] - 1;
                     self.set_special_state(s, i, SPECIAL_STATE_SHARPEN_EDGE, 1, t);
                     if self.charas[s][i].special_status[SPECIAL_STATE_SHARPEN_EDGE][1] == 0 {
@@ -2388,13 +2395,13 @@ impl World {
                             .collect();
                         if !hps.is_empty() {
                             let n = hps.len() as i64;
-                            let dmg = (self.duel.tmp_damage + n - 1).div_euclid(n);
+                            let dmg = (self.duel.tmp_damage + n - 1) / n;
                             let fc = self.ents[foe].current_chara_card_no;
                             if let Some(p) = hps.iter().position(|&k| k == fc) {
                                 self.duel.tmp_damage = dmg;
                                 hps.remove(p);
                             } else {
-                                self.duel.tmp_damage = 0;
+                                self.duel.tmp_damage = Num::I(0);
                             }
                             if !hps.is_empty() {
                                 self.attribute_party_damage(s, i, foe, hps, dmg, ATTRIBUTE_CONSTANT, TARGET_TYPE_ALL, 1, false);
@@ -2602,7 +2609,7 @@ impl World {
                         let hps = self.get_hps(foe, false);
                         let d = self.duel.tmp_damage;
                         self.attribute_party_damage(s, i, foe, hps, d, ATTRIBUTE_CONSTANT, TARGET_TYPE_RANDOM, 1, false);
-                        self.duel.tmp_damage = 0;
+                        self.duel.tmp_damage = Num::I(0);
                     }
                     self.set_fe(s, i, FEAT_BACKBEARD, false);
                 }
@@ -2693,9 +2700,12 @@ impl World {
                 }
             }
             "use_three_thunder_feat" | "use_prime_heal_feat" | "use_four_comet_feat" => {
-                let (no, key, pred): (i64, &str, fn(i64) -> bool) = match f {
+                let (no, key, pred): (i64, &str, fn(Num) -> bool) = match f {
                     "use_three_thunder_feat" => (FEAT_THREE_THUNDER, "three_thunder", |h| h % 3 == 0),
-                    "use_prime_heal_feat" => (FEAT_PRIME_HEAL, "prime_heal", is_prime),
+                    // Prime.prime?(hp) takes Integers only
+                    "use_prime_heal_feat" => {
+                        (FEAT_PRIME_HEAL, "prime_heal", |h| is_prime(h.int_or(|_| format!("Expected an integer, got {h}"))))
+                    }
                     _ => (FEAT_FOUR_COMET, "four_comet", |h| h % 4 == 0),
                 };
                 if fe(self, no) {
@@ -2873,9 +2883,9 @@ impl World {
             }
             "use_mira_hp_feat_damage" => {
                 if fe(self, FEAT_MIRA_HP) {
-                    let b = self.cv(s, i, "mira_hp_before_hp").i();
+                    let b = Num::of(&self.cv(s, i, "mira_hp_before_hp"));
                     if self.ents[owner].current_hit_point() > b {
-                        self.ev(Obj::Ent(owner as u8), "hit_point_changed_event", vec![V::I(b)]);
+                        self.ev(Obj::Ent(owner as u8), "hit_point_changed_event", vec![b.v()]);
                     }
                     self.set_fe(s, i, FEAT_MIRA_HP, false);
                 }
@@ -2883,7 +2893,7 @@ impl World {
             "finish_mira_hp_feat" => {
                 if fe(self, FEAT_MIRA_HP) {
                     let oh = self.ents[owner].current_hit_point();
-                    self.set_cv(s, i, "mira_hp_before_hp", V::I(oh));
+                    self.set_cv(s, i, "mira_hp_before_hp", (oh).v());
                     let heal = self.ents[foe].current_hit_point() - oh;
                     if heal > 0 {
                         self.healed_event(owner, heal);
@@ -3011,7 +3021,7 @@ impl World {
                     }
                     self.set_cv(s, i, "feat_crows_clow_level", V::I(lvl));
                     if lvl > 0 {
-                        self.ents[owner].tmp_power = 5 * (3 + lvl);
+                        self.ents[owner].tmp_power = Num::I(5 * (3 + lvl));
                     }
                 }
             }
@@ -3042,7 +3052,7 @@ impl World {
             }
             "use_sunset_feat_damage_check" => {
                 if fe(self, FEAT_SUNSET) {
-                    self.set_cv(s, i, "feat_sunset_damage", V::I(self.duel.tmp_damage));
+                    self.set_cv(s, i, "feat_sunset_damage", (self.duel.tmp_damage).v());
                 }
             }
             "use_sunset_feat_const_damage" => {
@@ -3051,7 +3061,7 @@ impl World {
                     let se = self.second_entrant();
                     let fc = self.ents[foe].current_chara_card_no;
                     let hps: Vec<usize> = (0..self.ents[se].hit_points.len()).filter(|&k| self.ents[se].hit_points[k] > 0 && k != fc).collect();
-                    let d = self.cv(s, i, "feat_sunset_damage").i().min(self.feat_pow(s, i, FEAT_SUNSET));
+                    let d = Num::of(&self.cv(s, i, "feat_sunset_damage")).min(self.feat_pow(s, i, FEAT_SUNSET));
                     if d > 0 {
                         self.attribute_party_damage(s, i, foe, hps, d, ATTRIBUTE_CONSTANT, TARGET_TYPE_RANDOM, 1, false);
                     }
@@ -3406,7 +3416,7 @@ impl World {
                     if td >= pt && td <= pt + self.feat_pow(s, i, FEAT_AFTERGLOW) {
                         let d = self.attribute_damage(s, i, ATTRIBUTE_REFLECTION, foe, td);
                         self.damaged_event(foe, d);
-                        self.duel.tmp_damage = 0;
+                        self.duel.tmp_damage = Num::I(0);
                     }
                     self.set_fe(s, i, FEAT_AFTERGLOW, false);
                 }
@@ -3448,7 +3458,8 @@ impl World {
                     if self.duel.tmp_damage > 0 {
                         let mut aca = self.ents[foe].cards.clone();
                         self.rng.shuffle(&mut aca);
-                        for c in aca.into_iter().take(self.duel.tmp_damage as usize) {
+                        // duel.tmp_damage.times { ... }
+                        for c in aca.into_iter().take(self.duel.tmp_damage.times() as usize) {
                             self.chara_discard(s, i, foe, c);
                         }
                     }
@@ -3540,7 +3551,7 @@ impl World {
                     self.use_feat_event(s, i, FEAT_FLUTTER_SWORD_DANCE);
                     self.set_fe(s, i, FEAT_FLUTTER_SWORD_DANCE, false);
                     let o = self.ents[owner].tmp_power;
-                    self.ents[owner].tmp_power = if self.charas[s][i].status[STATE_PARALYSIS][1] > 0 { 0 } else { self.ents[foe].tmp_power };
+                    self.ents[owner].tmp_power = if self.charas[s][i].status[STATE_PARALYSIS][1] > 0 { Num::I(0) } else { self.ents[foe].tmp_power };
                     self.ents[foe].tmp_power = o;
                 }
             }
@@ -3876,7 +3887,7 @@ impl World {
                     self.set_fe(s, i, FEAT_DAMAGE_TRANSFER, false);
                     self.use_feat_event(s, i, FEAT_DAMAGE_TRANSFER);
                     let se = self.second_entrant();
-                    let mut hps: Vec<(usize, i64, i64)> = (0..self.ents[se].hit_points.len())
+                    let mut hps: Vec<(usize, Num, Num)> = (0..self.ents[se].hit_points.len())
                         .filter(|&k| self.ents[se].hit_points[k] > 0)
                         .map(|k| (k, self.ents[se].hit_points[k], self.charas[se][k].row.hp - self.ents[se].hit_points[k]))
                         .collect();
@@ -3885,14 +3896,14 @@ impl World {
                             self.rng.shuffle(&mut hps);
                         }
                         // sort! with <=> on hp (Ruby's sort is not stable in general; ties are resolved by the shuffle above)
-                        hps.sort_by_key(|h| h.1);
+                        hps.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
                         let chp = hps.remove(0);
-                        let mut dmg = 0;
+                        let mut dmg = Num::I(0);
                         for h in hps {
-                            self.ev(Obj::Ent(owner as u8), "party_healed_event", vec![V::I(h.0 as i64), V::I(h.2)]);
+                            self.ev(Obj::Ent(owner as u8), "party_healed_event", vec![V::I(h.0 as i64), h.2.v()]);
                             dmg += h.2;
                         }
-                        self.ev(Obj::Ent(se as u8), "party_damaged_event", vec![V::I(chp.0 as i64), V::I(dmg)]);
+                        self.ev(Obj::Ent(se as u8), "party_damaged_event", vec![V::I(chp.0 as i64), dmg.v()]);
                     }
                 }
             }
@@ -4030,7 +4041,7 @@ impl World {
             }
             "use_franken_tackle_feat" => {
                 if fe(self, FEAT_FRANKEN_TACKLE) && self.ents[owner].table.len() >= self.ents[foe].table.len() {
-                    self.ents[foe].tmp_power = self.ents[foe].tmp_power.div_euclid(2);
+                    self.ents[foe].tmp_power = self.ents[foe].tmp_power / 2;
                 }
             }
             "use_franken_tackle_feat_dice_attr" => {
@@ -4060,7 +4071,7 @@ impl World {
             "use_moving_one_r_feat" => {
                 if fe(self, FEAT_MOVING_ONE_R) {
                     let h = self.ents[owner].current_hit_point();
-                    self.set_cv(s, i, "moving_one_r_feat_tmp_hp", V::I(h));
+                    self.set_cv(s, i, "moving_one_r_feat_tmp_hp", (h).v());
                     let mv = self.table_point_check(owner, MOVE);
                     self.set_cv(s, i, "moving_one_r_feat_tmp_mv", V::I(mv));
                     if self.ents[foe].current_hit_point() > h {
@@ -4093,10 +4104,10 @@ impl World {
             "finish_turn_moving_one_r_feat" => {
                 if fe(self, FEAT_MOVING_ONE_R) {
                     self.set_fe(s, i, FEAT_MOVING_ONE_R, false);
-                    let b = self.cv(s, i, "moving_one_r_feat_tmp_hp").i();
+                    let b = Num::of(&self.cv(s, i, "moving_one_r_feat_tmp_hp"));
                     let h = self.ents[owner].current_hit_point();
                     if b > h && h > 0 {
-                        self.healed_event(owner, (b - h + 1).div_euclid(2));
+                        self.healed_event(owner, (b - h + 1) / 2);
                     }
                     self.off_transform_sequence(s, i, true);
                 }
@@ -4225,7 +4236,7 @@ impl World {
             }
             "use_acceleration_feat" => {
                 if fe(self, FEAT_ACCELERATION) {
-                    self.ents[owner].tmp_power = 0;
+                    self.ents[owner].tmp_power = Num::I(0);
                 }
             }
             "finish_acceleration_feat" => {
@@ -4259,9 +4270,9 @@ impl World {
                         let v = self.ents[foe].tmp_power + self.feat_pow(s, i, FEAT_WHITE_MOON);
                         self.ents[owner].tmp_power += v;
                         self.set_cv(s, i, "lock", V::B(true));
-                        self.set_cv(s, i, "locked_value", V::I(v));
+                        self.set_cv(s, i, "locked_value", (v).v());
                     } else {
-                        self.ents[owner].tmp_power += self.cv(s, i, "locked_value").i();
+                        self.ents[owner].tmp_power += Num::of(&self.cv(s, i, "locked_value"));
                     }
                 }
             }

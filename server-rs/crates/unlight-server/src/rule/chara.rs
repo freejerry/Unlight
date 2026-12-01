@@ -1,6 +1,7 @@
 //! CharaCard (model/chara_card.rb) in a duel: the model part (status arrays,
 //! owner) and its CharaCardEvent (feats, passives, state hooks).
 
+use super::num::Num;
 use super::defs::{list_events, DEFS};
 use super::entrant::{DIRECTION_BACKWARD, DIRECTION_FORWARD, DIRECTION_PEND, DIRECTION_STAY, FIELD_AC_LOCK, FIELD_FOG};
 use super::{CcRow, Obj, World, V};
@@ -424,7 +425,7 @@ impl World {
             }
             "check_paralysis_state" => {
                 if alive && current && st(self, STATE_PARALYSIS) {
-                    self.ents[owner].tmp_power = 0;
+                    self.ents[owner].tmp_power = Num::I(0);
                 }
                 V::Nil
             }
@@ -493,7 +494,7 @@ impl World {
                     }
                     if self.charas[s][i].status[STATE_DEAD_COUNT][1] <= 0 {
                         let d = self.attribute_damage(s, i, super::feats::ATTRIBUTE_DEATH, owner, 0);
-                        self.ev(Obj::Ent(owner as u8), "damaged_event", vec![V::I(d), V::B(true)]);
+                        self.ev(Obj::Ent(owner as u8), "damaged_event", vec![(d).v(), V::B(true)]);
                     }
                     self.update_buff(s, i, STATE_DEAD_COUNT);
                 }
@@ -502,7 +503,7 @@ impl World {
             "check_undead_state" | "check_undead2_state" => {
                 let id = if f == "check_undead_state" { STATE_UNDEAD } else { STATE_UNDEAD2 };
                 if alive && current && st(self, id) && !self.ents[owner].initiative {
-                    self.duel.tmp_damage = 0;
+                    self.duel.tmp_damage = Num::I(0);
                 }
                 V::Nil
             }
@@ -512,7 +513,8 @@ impl World {
                     let fc = self.ents[foe].current_chara_card_no;
                     let ini = self.ents[owner].initiative;
                     if !((self.pe(foe, fc, aw) && !ini) || (self.pe(owner, self.ents[owner].current_chara_card_no, aw) && ini)) {
-                        self.duel.tmp_damage /= 2;
+                        // (duel.tmp_damage * 0.5).to_i
+                        self.duel.tmp_damage = Num::I(self.duel.tmp_damage.mul_f_to_i(0.5));
                     }
                 }
                 V::Nil
@@ -592,7 +594,7 @@ impl World {
                         cap = 5;
                     }
                     if self.duel.tmp_damage > cap {
-                        self.duel.tmp_damage = cap;
+                        self.duel.tmp_damage = Num::I(cap);
                     }
                 }
                 V::Nil
@@ -638,13 +640,13 @@ impl World {
             }
             "check_cat_state_attack" => {
                 if alive && current && sp(self, SPECIAL_STATE_CAT) && self.ents[owner].initiative && self.ents[owner].tmp_power > 0 {
-                    self.ents[owner].tmp_power = 13;
+                    self.ents[owner].tmp_power = Num::I(13);
                 }
                 V::Nil
             }
             "check_cat_state_defence" => {
                 if alive && current && sp(self, SPECIAL_STATE_CAT) && !self.ents[owner].initiative {
-                    self.ents[owner].tmp_power = 7;
+                    self.ents[owner].tmp_power = Num::I(7);
                 }
                 V::Nil
             }
@@ -719,14 +721,14 @@ impl World {
             "use_monitoring_state_before_check" => {
                 if using && sp(self, SPECIAL_STATE_MONITORING) {
                     let h = self.ents[owner].hit_points[self.ents[owner].current_chara_card_no];
-                    self.set_cv(s, i, "monitoring_feat_before_hp", V::I(h));
+                    self.set_cv(s, i, "monitoring_feat_before_hp", h.v());
                 }
                 V::Nil
             }
             "use_monitoring_state_after_check" => {
                 if using && sp(self, SPECIAL_STATE_MONITORING) {
                     let h = self.ents[owner].hit_points[self.ents[owner].current_chara_card_no];
-                    let b = self.cv(s, i, "monitoring_feat_before_hp").i();
+                    let b = super::num::Num::of(&self.cv(s, i, "monitoring_feat_before_hp"));
                     if b < h {
                         self.healed_event(foe, h - b);
                     }
@@ -785,7 +787,7 @@ impl World {
             }
             "use_ax_guard_state" => {
                 if alive && sp(self, SPECIAL_STATE_AX_GUARD) && !self.ents[owner].initiative {
-                    self.duel.tmp_damage = self.duel.tmp_damage.div_euclid(2);
+                    self.duel.tmp_damage = Num::I((self.duel.tmp_damage / 2).to_i());
                 }
                 V::Nil
             }
@@ -810,7 +812,7 @@ impl World {
             }
             "check_barrier_state" => {
                 if self.ents[owner].invincible && !self.ents[owner].initiative && self.duel.tmp_damage > 0 {
-                    self.duel.tmp_damage = 0;
+                    self.duel.tmp_damage = Num::I(0);
                 }
                 V::Nil
             }
@@ -821,10 +823,10 @@ impl World {
                         .filter(|&k| self.ents[se].hit_points[k] > 0 && self.charas[se][k].row.charactor_id == 4010)
                         .collect();
                     if !hps.is_empty() {
-                        let d = self.duel.tmp_damage.div_euclid(2);
+                        let d = (self.duel.tmp_damage / 2).to_i();
                         self.attribute_party_damage(s, i, owner, vec![hps[0]], d, super::feats::ATTRIBUTE_CONSTANT,
                                                     super::feats::TARGET_TYPE_SINGLE, 1, false);
-                        self.duel.tmp_damage = 0;
+                        self.duel.tmp_damage = Num::I(0);
                         self.set_state(owner, hps[0], STATE_SEAL, 1, 0);
                         let v = self.charas[owner][hps[0]].status[STATE_SEAL][0];
                         self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event",

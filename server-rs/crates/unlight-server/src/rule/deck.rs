@@ -146,10 +146,12 @@ impl World {
     }
 
     /// EventDeck#replace_event_cards(id, n, insert): returns the count.
-    pub(crate) fn replace_event_cards(&mut self, d: Obj, id: i64, n: i64, insert: bool) -> i64 {
+    pub(crate) fn replace_event_cards(&mut self, d: Obj, id: i64, n: impl Into<super::num::Num>, insert: bool) -> i64 {
+        let n: super::num::Num = n.into();
         let ec = self.m.ec(id).clone();
         let c_max = ec.max_in_deck - self.deck_ref(d).c_num.get(&ec.event_no).copied().unwrap_or(0);
-        let c_size = c_max.min(n);
+        // c_size = c_max < n ? c_max : n; c_size.times
+        let c_size = if n > c_max { c_max } else { n.times() };
         let mut new_cards = vec![];
         for _ in 0..c_size {
             let num = self.deck_ref(d).c_num.get(&ec.event_no).copied().unwrap_or(0);
@@ -344,9 +346,10 @@ impl World {
                 V::I(self.deck.deck_cards.len() as i64)
             }
             "draw_cards" => {
-                let num = args[0].i();
+                // `while ret_cards.size != num`: a Float with a fraction never matches
+                let num = super::num::Num::of(&args[0]);
                 let mut ret = Vec::new();
-                while ret.len() as i64 != num {
+                while super::num::Num::I(ret.len() as i64) != num {
                     if ev {
                         if self.deck_ref(d).deck_cards.is_empty() {
                             break;

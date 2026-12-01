@@ -7,6 +7,7 @@ use super::chara::{SPECIAL_STATE_CAT, STATE_DOLL, STATE_SEAL};
 use super::deck::{ARW, DEF, SPC, SWD};
 use super::entrant::{POINT_CHECK_BATTLE, POINT_CHECK_MOVE};
 use super::feat_table::*;
+use super::num::Num;
 use super::{Obj, World, V};
 
 pub const PHASE_ATTACK: &str = "攻撃";
@@ -480,13 +481,13 @@ impl World {
         self.on_buff_event(s, i, true, idx, id, st[0], st[1]);
     }
 
-    pub(crate) fn damaged_event(&mut self, e: usize, d: i64) {
-        self.ev(Obj::Ent(e as u8), "damaged_event", vec![V::I(d)]);
+    pub(crate) fn damaged_event(&mut self, e: usize, d: impl Into<Num>) {
+        self.ev(Obj::Ent(e as u8), "damaged_event", vec![d.into().v()]);
     }
 
     /// `damaged_event(d, IS_NOT_HOSTILE_DAMAGE)`.
-    pub(crate) fn damaged_event_nh(&mut self, e: usize, d: i64) {
-        self.ev(Obj::Ent(e as u8), "damaged_event", vec![V::I(d), V::B(true)]);
+    pub(crate) fn damaged_event_nh(&mut self, e: usize, d: impl Into<Num>) {
+        self.ev(Obj::Ent(e as u8), "damaged_event", vec![d.into().v(), V::B(true)]);
     }
 
     /// `use_feat_event(id)` with a feat id.
@@ -502,12 +503,13 @@ impl World {
         i: usize,
         target: usize,
         idxs: Vec<usize>,
-        damage: i64,
+        damage: impl Into<Num>,
         attribute: i64,
         ty: i64,
         times: i64,
         not_hostile: bool,
     ) {
+        let damage: Num = damage.into();
         let mut idxs = idxs;
         if idxs.is_empty() {
             return;
@@ -538,10 +540,10 @@ impl World {
                 }
             }
             TARGET_TYPE_HP_MIN => {
-                let mut hps: Vec<(usize, i64)> = idxs.iter().map(|&k| (k, self.ents[target].hit_points[k])).collect();
+                let mut hps: Vec<(usize, Num)> = idxs.iter().map(|&k| (k, self.ents[target].hit_points[k])).collect();
                 for _ in 0..times {
                     // Ruby 2.7 sorts with glibc qsort_r (merge sort): stable
-                    hps.sort_by_key(|x| x.1);
+                    hps.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
                     let t = hps[0].0;
                     self.damage_to_index(s, i, target, t, damage, attribute, ty, not_hostile);
                 }
@@ -552,7 +554,7 @@ impl World {
 
     /// `damage_to_index`.
     #[allow(clippy::too_many_arguments)]
-    fn damage_to_index(&mut self, s: usize, i: usize, target: usize, index: usize, damage: i64, attribute: i64, ty: i64, not_hostile: bool) {
+    fn damage_to_index(&mut self, s: usize, i: usize, target: usize, index: usize, damage: Num, attribute: i64, ty: i64, not_hostile: bool) {
         let mut index = index;
         let foe = 1 - self.charas[s][i].owner;
         let tc = self.ents[target].current_chara_card_no;
@@ -566,14 +568,14 @@ impl World {
         }
         if index == tc {
             let d = self.attribute_damage(s, i, attribute, foe, damage);
-            self.ev(Obj::Ent(target as u8), "damaged_event", vec![V::I(d), V::B(not_hostile)]);
+            self.ev(Obj::Ent(target as u8), "damaged_event", vec![d.v(), V::B(not_hostile)]);
         } else if self.charas[target][index].status[super::chara::STATE_UNDEAD2][1] <= 0 {
-            self.ev(Obj::Ent(target as u8), "party_damaged_event", vec![V::I(index as i64), V::I(damage), V::B(not_hostile)]);
+            self.ev(Obj::Ent(target as u8), "party_damaged_event", vec![V::I(index as i64), damage.v(), V::B(not_hostile)]);
         }
     }
 
-    pub(crate) fn healed_event(&mut self, e: usize, d: i64) {
-        self.ev(Obj::Ent(e as u8), "healed_event", vec![V::I(d)]);
+    pub(crate) fn healed_event(&mut self, e: usize, d: impl Into<Num>) {
+        self.ev(Obj::Ent(e as u8), "healed_event", vec![d.into().v()]);
     }
 
     /// `instant_kill_guard?(target)`.
@@ -601,7 +603,11 @@ impl World {
     }
 
     /// CharaCardEvent#attribute_damage(attribute, target, d).
-    pub(crate) fn attribute_damage(&mut self, s: usize, i: usize, attribute: i64, target: usize, d: i64) -> i64 {
+    pub(crate) fn attribute_damage(&mut self, s: usize, i: usize, attribute: i64, target: usize, d: impl Into<Num>) -> Num {
+        self.attribute_damage_num(s, i, attribute, target, d.into())
+    }
+
+    fn attribute_damage_num(&mut self, s: usize, i: usize, attribute: i64, target: usize, d: Num) -> Num {
         let owner = self.charas[s][i].owner;
         let foe = 1 - owner;
         let tc = self.ents[target].current_chara_card_no;
@@ -619,58 +625,70 @@ impl World {
                 self.off_feat_event(target, tc, FEAT_SHARPEN_EDGE);
                 self.set_fe(target, tc, FEAT_SHARPEN_EDGE, false);
             }
-            self.ev(Obj::Ent(target as u8), "duel_message_event", vec![V::I(DUEL_MSGDLG_AVOID_DAMAGE), V::I(d)]);
-            return 0;
+            self.ev(Obj::Ent(target as u8), "duel_message_event", vec![V::I(DUEL_MSGDLG_AVOID_DAMAGE), d.v()]);
+            return Num::I(0);
         }
         let undead2 = |w: &World| w.cur_chara(target).status[super::chara::STATE_UNDEAD2][1] > 0;
         let hp = self.ents[target].current_hit_point();
-        let mut ret = match attribute {
+        let zero = Num::I(0);
+        let mut ret: Num = match attribute {
             ATTRIBUTE_DEATH => {
                 if self.instant_kill_guard(target) {
                     self.attribute_regist_message(owner, "ATTRIBUTE_REGIST_MESSAGE_DEATH");
-                    self.ents[target].instant_kill_damage
+                    Num::I(self.ents[target].instant_kill_damage)
                 } else {
-                    99
+                    Num::I(99)
                 }
             }
             ATTRIBUTE_HALF => {
                 if self.instant_kill_guard(target) {
                     self.attribute_regist_message(owner, "ATTRIBUTE_REGIST_MESSAGE_HALF");
-                    self.ents[target].instant_kill_damage / 2
+                    // (instant_kill_damage*0.5).to_i
+                    Num::I((self.ents[target].instant_kill_damage as f64 * 0.5) as i64)
                 } else {
-                    hp.div_euclid(2)
+                    // (hit_point/2).to_i
+                    Num::I((hp / 2).to_i())
                 }
             }
             ATTRIBUTE_CONSTANT => {
                 let sc = super::chara::SPECIAL_STATE_CONST_COUNTER;
                 if self.ents[target].invincible {
-                    0
+                    zero
                 } else if self.ents[target].is_indomitable {
                     let dmg = if hp - d < 1 { hp - 1 } else { d };
-                    dmg.max(0)
+                    if dmg < 0 {
+                        zero
+                    } else {
+                        dmg
+                    }
                 } else if self.ents[target].const_damage_guard {
                     // use_volition_deflect_feat_damage(d)
                     if self.rand(100) < 33 {
-                        let r = self.attribute_damage(s, i, ATTRIBUTE_REFLECTION, owner, d);
+                        let r = self.attribute_damage_num(s, i, ATTRIBUTE_REFLECTION, owner, d);
                         self.damaged_event(owner, r);
                     }
-                    0
-                } else if self.charas[target][tc].special_status[sc][1] > 0 && self.charas[target][tc].special_status[sc][0] >= d {
-                    let r = self.attribute_damage(s, i, ATTRIBUTE_REFLECTION, owner, d);
+                    zero
+                } else if self.charas[target][tc].special_status[sc][1] > 0 && d <= self.charas[target][tc].special_status[sc][0] {
+                    let r = self.attribute_damage_num(s, i, ATTRIBUTE_REFLECTION, owner, d);
                     self.damaged_event(owner, r);
-                    0
+                    zero
                 } else if undead2(self) {
-                    0
+                    zero
                 } else {
                     d
                 }
             }
             ATTRIBUTE_DYING => {
-                if self.instant_kill_guard(target) {
+                let r = if self.instant_kill_guard(target) {
                     self.attribute_regist_message(owner, "ATTRIBUTE_REGIST_MESSAGE_DYING");
-                    (self.ents[target].instant_kill_damage - d).max(0)
+                    self.ents[target].instant_kill_damage - d
                 } else {
-                    (hp - d).max(0)
+                    hp - d
+                };
+                if r < 0 {
+                    zero
+                } else {
+                    r
                 }
             }
             ATTRIBUTE_ZAKURO => {
@@ -703,20 +721,24 @@ impl World {
                     self.ents[target].instant_kill_damage - d
                 } else if self.ents[target].is_indomitable {
                     let dmg = if hp - dmg < 1 { hp - 1 } else { dmg };
-                    dmg.max(0)
+                    if dmg < 0 {
+                        zero
+                    } else {
+                        dmg
+                    }
                 } else {
                     max - d
                 }
             }
             ATTRIBUTE_SELF_INJURY => {
                 if undead2(self) {
-                    0
+                    zero
                 } else {
                     d
                 }
             }
             ATTRIBUTE_REFLECTION | ATTRIBUTE_COUNTER | ATTRIBUTE_SPECIAL_COUNTER => {
-                let mut dmg = if attribute != ATTRIBUTE_SPECIAL_COUNTER && undead2(self) { 0 } else { d };
+                let mut dmg = if attribute != ATTRIBUTE_SPECIAL_COUNTER && undead2(self) { zero } else { d };
                 if self.pe(target, tc, PASSIVE_SENKOU) {
                     dmg *= 7;
                 }
@@ -725,7 +747,7 @@ impl World {
                 }
                 dmg
             }
-            _ => 0,
+            _ => zero,
         };
         ret += self.ents[owner].tmp_focus;
         ret *= self.ents[target].magnification_hurt_const_damage;
@@ -747,10 +769,11 @@ impl World {
     }
 }
 
-/// `ret *= (n == 1 ? 1.5 : n)`: the 1.5 case makes the damage a Float in Ruby.
-fn mul_pow_digit(ret: i64, n: i64) -> i64 {
+/// `ret *= (n == 1 ? 1.5 : n)`: the 1.5 case makes the damage a Float.
+fn mul_pow_digit(ret: Num, n: i64) -> Num {
     if n == 1 {
-        unimplemented!("x1.5 damage multiplier on attribute damage (Float in Ruby)");
+        ret * 1.5
+    } else {
+        ret * n
     }
-    ret * n
 }

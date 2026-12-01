@@ -1,6 +1,7 @@
 //! Passive skills (model/chara_card.rb, the *_passive functions registered
 //! through CHARA_PASSIVE_SKILL_EVENT_NO).
 
+use super::num::Num;
 use super::chara::*;
 use super::deck::{ARW, DEF, SPC, SWD};
 use super::entrant::POINT_CHECK_BATTLE;
@@ -63,7 +64,7 @@ impl World {
         ghosts[cur] = old;
         let ghost = Obj::Chara((2 + owner) as u8, cur as u8);
         self.rekey_obj(Obj::Chara(owner as u8, cur as u8), ghost);
-        self.ents[owner].hit_points[cur] = hp;
+        self.ents[owner].hit_points[cur] = Num::I(hp);
         self.ents[owner].hit_points_max[cur] = hp;
         // `self` is the old card's event object wherever it lives now.
         let me = if (s, i) == (owner, cur) { ghost } else { Obj::Chara(s as u8, i as u8) };
@@ -450,7 +451,7 @@ impl World {
                     if has("special") && !has("physical") {
                         self.duel.tmp_damage *= 2;
                     } else if !has("special") {
-                        self.duel.tmp_damage = self.duel.tmp_damage.div_euclid(4);
+                        self.duel.tmp_damage = Num::I((self.duel.tmp_damage / 4).to_i());
                     }
                 }
             }
@@ -470,7 +471,7 @@ impl World {
                     let heal = self.duel.tmp_damage.min(5);
                     if has("special") && !has("physical") {
                         self.healed_event(owner, heal);
-                        self.duel.tmp_damage = 0;
+                        self.duel.tmp_damage = Num::I(0);
                     } else if has("special") && has("physical") {
                         self.healed_event(owner, heal);
                     } else {
@@ -503,7 +504,7 @@ impl World {
                 let jr = (n * 15 + 5 - reduce).min(cap);
                 if using && !self.ents[owner].initiative && r < jr && self.check_passive(s, i, PASSIVE_JUMP) {
                     self.set_pe(s, i, PASSIVE_JUMP, true);
-                    self.set_cv(s, i, "jump_passive_pre_hp", V::I(hp(self, owner)));
+                    self.set_cv(s, i, "jump_passive_pre_hp", (hp(self, owner)).v());
                     let cur = self.ents[owner].current_chara_card_no;
                     let st = V::A(self.charas[owner][cur].status.iter().map(|x| V::A(x.iter().map(|&v| V::I(v)).collect())).collect());
                     self.set_cv(s, i, "jump_passive_pre_status", st);
@@ -515,8 +516,8 @@ impl World {
                     self.on_passive_event(s, i, PASSIVE_JUMP);
                     self.off_transform_sequence(s, i, true);
                     // jump_passive_restore
-                    let pre_hp = self.cv(s, i, "jump_passive_pre_hp").i();
-                    self.ev(Obj::Ent(owner as u8), "hit_point_changed_event", vec![V::I(pre_hp)]);
+                    let pre_hp = self.cv(s, i, "jump_passive_pre_hp");
+                    self.ev(Obj::Ent(owner as u8), "hit_point_changed_event", vec![pre_hp]);
                     let pre: Vec<[i64; 2]> = self.cv(s, i, "jump_passive_pre_status").arr().iter().map(|x| [x.arr()[0].i(), x.arr()[1].i()]).collect();
                     let cur = self.ents[owner].current_chara_card_no;
                     for (k, p) in pre.into_iter().enumerate() {
@@ -574,14 +575,16 @@ impl World {
             "check_mistake_passive" => {
                 if using && !self.ents[owner].initiative && self.charas[s][i].status[STATE_UNDEAD2][1] <= 0 {
                     let cnt = self.cv(s, i, "passive_mistake_count").as_i().unwrap_or(0);
-                    let mut mr = 100;
+                    let mut mr = Num::I(100);
                     if cnt > 0 {
                         let h = hp(self, owner);
                         mr = h * 2 / h * 100;
                         mr = mr.min(100 - cnt * 30);
                     }
                     let r = self.rand(100);
-                    if r < mr && self.check_passive(s, i, PASSIVE_MISTAKE) {
+                    // return if r >= mistake_r || !check_passive
+                    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+                    if !(r >= mr) && self.check_passive(s, i, PASSIVE_MISTAKE) {
                         self.set_pe(s, i, PASSIVE_MISTAKE, true);
                     }
                 }
@@ -589,7 +592,7 @@ impl World {
             "use_mistake_passive_damage" => {
                 if pe(self, PASSIVE_MISTAKE) && self.duel.tmp_damage >= hp(self, owner) && self.charas[s][i].status[STATE_UNDEAD][1] <= 0 {
                     self.on_passive_event(s, i, PASSIVE_MISTAKE);
-                    self.duel.tmp_damage = 0;
+                    self.duel.tmp_damage = Num::I(0);
                     let p = pow(self, PASSIVE_MISTAKE);
                     self.buff_self_always(s, i, STATE_ATK_UP, 7, p);
                     self.buff_self_always(s, i, STATE_UNDEAD2, 1, p);
@@ -685,7 +688,7 @@ impl World {
                     let r = self.rand(100);
                     if trigger > r {
                         if lp {
-                            self.duel.tmp_damage = 0;
+                            self.duel.tmp_damage = Num::I(0);
                         } else {
                             self.duel.tmp_damage *= 2;
                         }
@@ -746,7 +749,7 @@ impl World {
                 if pe(self, PASSIVE_NIGHT_FOG) && i == self.ents[owner].current_chara_card_no && !self.ents[owner].initiative {
                     let p = pow(self, PASSIVE_NIGHT_FOG);
                     if self.duel.tmp_damage > p {
-                        self.duel.tmp_damage = p;
+                        self.duel.tmp_damage = Num::I(p);
                     }
                 }
             }
@@ -760,7 +763,8 @@ impl World {
             "use_double_boddy_passive" => {
                 if pe(self, PASSIVE_DOUBLE_BODDY) && !self.ents[owner].initiative && self.duel.tmp_damage > 0 {
                     let hps = self.get_hps(foe, false);
-                    let d = self.duel.tmp_damage / 2;
+                    // ((duel.tmp_damage)/2).to_i
+                    let d = (self.duel.tmp_damage / 2).to_i();
                     self.attribute_party_damage(s, i, foe, hps, d, ATTRIBUTE_REFLECTION, TARGET_TYPE_RANDOM, 1, false);
                 }
             }
@@ -773,7 +777,7 @@ impl World {
             }
             "use_wit_passive_draw" => {
                 if pe(self, PASSIVE_WIT) && hp(self, owner) <= 4 {
-                    let rate = WIT_PASSIVE_RATES[(4 - hp(self, owner)) as usize];
+                    let rate = WIT_PASSIVE_RATES[(4 - hp(self, owner)).to_i() as usize];
                     for _ in 0..2 {
                         let r = self.rand(100);
                         let card = if r <= rate[0] {
@@ -869,7 +873,8 @@ impl World {
                 if pe(self, no) && self.ents[owner].initiative && self.duel.tmp_damage > 0 && ids.contains(&self.cur_chara(foe).row.id) {
                     let p = pow(self, no);
                     let d = self.duel.tmp_damage;
-                    self.duel.tmp_damage = if p == 1 { d * 3 / 2 } else { d * p };
+                    // (duel.tmp_damage * multi_num).to_i, multi_num is 1.5 for pow 1
+                    self.duel.tmp_damage = Num::I(if p == 1 { d.mul_f_to_i(1.5) } else { (d * p).to_i() });
                 }
             }
             "finish_carapace_break_passive" => self.finish_passive(s, i, PASSIVE_CARAPACE_BREAKE),
@@ -1092,7 +1097,7 @@ impl World {
                 if pe(self, PASSIVE_LONSBROUGH_EVENT) && i == self.ents[owner].current_chara_card_no && !self.ents[owner].initiative {
                     // (d * 1.5).ceil
                     let d = self.duel.tmp_damage;
-                    self.duel.tmp_damage = (d * 3 + 1).div_euclid(2);
+                    self.duel.tmp_damage = Num::I((d.f() * 1.5).ceil() as i64);
                 }
             }
             // -------------------------------------------------- 48 projection
@@ -1122,7 +1127,8 @@ impl World {
                 {
                     let n = pow(self, PASSIVE_DAMAGE_MULTIPLIER) % 10;
                     let d = self.duel.tmp_damage;
-                    self.duel.tmp_damage = if n == 1 { d * 3 / 2 } else { d * n };
+                    // (duel.tmp_damage * gen_multipler_num(pow)).to_i
+                    self.duel.tmp_damage = Num::I(if n == 1 { d.mul_f_to_i(1.5) } else { (d * n).to_i() });
                 }
             }
             "finish_damage_multiplier_passive" => self.finish_passive(s, i, PASSIVE_DAMAGE_MULTIPLIER),

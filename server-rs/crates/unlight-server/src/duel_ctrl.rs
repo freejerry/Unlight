@@ -14,6 +14,7 @@ use unlight_protocol::wire::Value;
 use crate::rule::chara::Chara;
 use crate::rule::entrant::POINT_CHECK_BATTLE;
 use crate::rule::event::Listener;
+use crate::rule::num::Num;
 use crate::rule::{Obj, World, CTRL_BASE, V};
 
 pub const RULE_1VS1: i64 = 0;
@@ -140,7 +141,7 @@ fn to_s(w: &World, v: &V) -> String {
         V::Nil => String::new(),
         V::B(x) => x.to_string(),
         V::I(x) => x.to_string(),
-        V::F(x) => x.to_string(),
+        V::F(x) => Num::F(*x).to_string(),
         V::S(x) => x.clone(),
         V::A(a) => a.iter().map(|x| to_s(w, x)).collect::<Vec<_>>().join(","),
         V::Card(c) => format!("#<ActionCard id={}>", w.cards[*c].id),
@@ -200,6 +201,14 @@ fn ji(v: i64) -> J {
     J::from(v)
 }
 
+/// A Ruby Integer or Float.
+fn jn(v: Num) -> J {
+    match v {
+        Num::I(i) => J::from(i),
+        Num::F(f) => J::from(f),
+    }
+}
+
 fn js(v: impl Into<String>) -> J {
     J::String(v.into())
 }
@@ -237,8 +246,8 @@ fn watch_name(w: &World, k: usize) -> J {
 }
 
 /// `[f_on[0], f_on[1], foe_point_check]`.
-fn jpoint(p: &(String, i64), pc: i64) -> J {
-    J::Array(vec![js(p.0.clone()), ji(p.1), ji(pc)])
+fn jpoint(p: &(String, i64), pc: Num) -> J {
+    J::Array(vec![js(p.0.clone()), ji(p.1), jn(pc)])
 }
 
 fn jvals(vals: &[Value]) -> J {
@@ -554,7 +563,7 @@ pub fn debug_code(w: Option<&mut World>, slot: usize, code: i64) -> anyhow::Resu
                 for k in 0..w.charas[e].len() {
                     let hp = w.ents[e].hit_points[k];
                     if hp > 1 {
-                        w.ev(Obj::Ent(e as u8), "party_damaged_event", vec![V::I(k as i64), V::I(hp - 1)]);
+                        w.ev(Obj::Ent(e as u8), "party_damaged_event", vec![V::I(k as i64), (hp - 1).v()]);
                     }
                 }
             }
@@ -784,7 +793,7 @@ fn on_cards(w: &World, e: usize) -> (String, i64) {
 }
 
 /// `entrant.point_check` (returns `@before_point = tmp_power`).
-fn point_check(w: &mut World, e: usize) -> i64 {
+fn point_check(w: &mut World, e: usize) -> Num {
     w.point_check(e, POINT_CHECK_BATTLE, false);
     w.ents[e].tmp_power
 }
@@ -797,8 +806,8 @@ fn point_updates(w: &mut World, no: usize, foe: usize) -> [J; 2] {
     let ppc = point_check(w, no);
     let r = [jpoint(&f_on, fpc), jpoint(&p_on, ppc)];
     let c = ctrl(w);
-    c.send("sc_entrant_point_update_event", vec![b(false), s(f_on.0), i(f_on.1), i(fpc)]);
-    c.send("sc_entrant_point_update_event", vec![b(true), s(p_on.0), i(p_on.1), i(ppc)]);
+    c.send("sc_entrant_point_update_event", vec![b(false), s(f_on.0), i(f_on.1), i(fpc.to_i())]);
+    c.send("sc_entrant_point_update_event", vec![b(true), s(p_on.0), i(p_on.1), i(ppc.to_i())]);
     r
 }
 
@@ -1058,7 +1067,7 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             let t = tables(w, &ret, no, foe);
             let tj = jvals(&t);
             ctrl(w).send("sc_duel_determine_battle_point_phase", t);
-            rec(w, "duel_det_battle_point_phase_handler", vec![J::Array(vec![ji(DUEL_MSGDLG_BTL_POINT), ji(p)]), tj]);
+            rec(w, "duel_det_battle_point_phase_handler", vec![J::Array(vec![ji(DUEL_MSGDLG_BTL_POINT), jn(p)]), tj]);
         }
         H::BattleResult => {
             let initi = w.duel.initi[0] == no;

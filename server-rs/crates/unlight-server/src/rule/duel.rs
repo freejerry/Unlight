@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use super::num::Num;
 use super::entrant::{Weapon, FIELD_FOG};
 use super::event::Listener;
 use super::{CcRow, Chara, Master, Obj, RubyRandom, World, V};
@@ -65,8 +66,8 @@ pub struct DuelResult {
     pub result: i64,
     pub gems: i64,
     pub exp: i64,
-    pub damage: Option<Vec<i64>>,
-    pub remain_hp: Vec<i64>,
+    pub damage: Option<Vec<super::num::Num>>,
+    pub remain_hp: Vec<super::num::Num>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -77,8 +78,8 @@ pub struct DuelSt {
     pub ai_type: Option<AiType>,
     pub initi: [usize; 2],
     pub result: Vec<DuelResult>,
-    pub bp: Vec<i64>,
-    pub tmp_damage: i64,
+    pub bp: Vec<super::num::Num>,
+    pub tmp_damage: super::num::Num,
     pub tmp_dice: V,
     pub tmp_dice_heads_atk: i64,
     pub tmp_dice_heads_def: i64,
@@ -340,11 +341,11 @@ impl World {
                 let ap = self.ents[0].get_direction() * self.ents[0].tmp_power.abs();
                 let bp = self.ents[1].get_direction() * self.ents[1].tmp_power.abs();
                 let det = ap + bp;
-                let appear = |w: &World, e: usize, mp: i64| if w.ents[e].field_status[FIELD_FOG][1] > 0 { 0 } else { mp };
-                ret.push(V::I(appear(self, 0, ap)));
-                ret.push(V::I(appear(self, 1, bp)));
+                let appear = |w: &World, e: usize, mp: Num| if w.ents[e].field_status[FIELD_FOG][1] > 0 { Num::I(0) } else { mp };
+                ret.push(appear(self, 0, ap).v());
+                ret.push(appear(self, 1, bp).v());
                 for e in 0..2u8 {
-                    self.ev(Obj::Ent(e), "move_action", vec![V::I(det)]);
+                    self.ev(Obj::Ent(e), "move_action", vec![(det).v()]);
                     self.ev(Obj::Ent(e), "move_phase_init_event", vec![]);
                 }
                 V::A(ret)
@@ -362,7 +363,7 @@ impl World {
             "determine_battle_point" => {
                 let ret = V::A(vec![self.table_v(0), self.table_v(1)]);
                 let (a, b) = (self.first_entrant(), self.second_entrant());
-                self.duel.bp = vec![0, 0];
+                self.duel.bp = vec![Num::I(0), Num::I(0)];
                 self.ev(Obj::Ent(a as u8), "bp_calc_resolve", vec![]);
                 self.ev(Obj::Ent(b as u8), "dp_calc_resolve", vec![]);
                 self.duel.dice_attributes = self.ev(Obj::Ent(a as u8), "dice_attribute_regist_event", vec![]);
@@ -375,14 +376,17 @@ impl World {
                 let mut d = [0i64; 2];
                 for i in self.duel.initi {
                     let mut res = Vec::new();
-                    for _ in 0..self.duel.bp[i].max(0) {
+                    // `@bp[i].times`
+                    let bp = self.duel.bp[i];
+                    let n = bp.int_or(|_| format!("undefined method `times' for {bp}:Float"));
+                    for _ in 0..n.max(0) {
                         res.push(self.rand(6));
                     }
                     d[i] += res.iter().filter(|&&x| x > 3).count() as i64;
                     ret.push(V::A(res.into_iter().map(V::I).collect()));
                 }
                 let [a, b] = self.duel.initi;
-                self.duel.tmp_damage = d[a] - d[b];
+                self.duel.tmp_damage = Num::I(d[a] - d[b]);
                 self.duel.tmp_dice_heads_atk = d[a];
                 self.duel.tmp_dice_heads_def = d[b];
                 if self.duel.roll_cancel {
@@ -399,7 +403,7 @@ impl World {
                 let max = self.ents[b].current_hit_point_max();
                 let striked = max == self.ents[b].current_hit_point() && max <= dmg;
                 if dmg > 0 {
-                    self.ev(Obj::Ent(b as u8), "damaged_event", vec![V::I(dmg)]);
+                    self.ev(Obj::Ent(b as u8), "damaged_event", vec![(dmg).v()]);
                 }
                 if !self.duel.first_attack_bonus_done && self.duel.tmp_damage > 0 {
                     self.ev(Obj::Ent(a as u8), "duel_bonus_event", vec![V::I(DUEL_BONUS_FIRST_ATTACK), V::I(1)]);
@@ -409,7 +413,7 @@ impl World {
                     let p = self.ents[b].current_hit_point_max() / 2;
                     self.ev(Obj::Ent(a as u8), "duel_bonus_event", vec![V::I(DUEL_BONUS_STRIKE_KILL), V::I(p)]);
                 }
-                self.duel.tmp_damage = 0;
+                self.duel.tmp_damage = Num::I(0);
                 self.ev(Obj::Ent(a as u8), "battle_phase_init_event", vec![]);
                 self.ev(Obj::Ent(b as u8), "battle_phase_init_event", vec![]);
                 V::Nil

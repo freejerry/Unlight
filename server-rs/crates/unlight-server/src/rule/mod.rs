@@ -13,6 +13,7 @@ pub mod duel;
 pub mod entrant;
 pub mod event;
 pub mod feat;
+pub mod num;
 pub mod feat_table;
 pub mod feats;
 pub mod feats1;
@@ -117,6 +118,15 @@ impl V {
             V::I(i) => *i,
             V::F(f) => *f as i64,
             v => panic!("not an integer: {v:?}"),
+        }
+    }
+
+    /// The Integer or Float this is.
+    pub fn as_num(&self) -> Option<num::Num> {
+        match self {
+            V::I(i) => Some(num::Num::I(*i)),
+            V::F(f) => Some(num::Num::F(*f)),
+            _ => None,
         }
     }
 

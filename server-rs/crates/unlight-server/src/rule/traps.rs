@@ -1,6 +1,7 @@
 //! Distance traps (model/chara_card.rb: set_trap, open_trap_check,
 //! progress_trap, open_trap) and the feats that set them.
 
+use super::num::Num;
 use super::chara::*;
 use super::deck::{ARW, DEF, SWD};
 use super::entrant::{DIRECTION_PEND, POINT_CHECK_BATTLE, POINT_CHECK_MOVE};
@@ -297,7 +298,7 @@ impl World {
             }
             "use_batafly_atk_feat" => {
                 if fe(self, FEAT_BATAFLY_ATK) {
-                    self.ents[owner].tmp_power = (self.ents[owner].table.len() as i64 * 4).min(16);
+                    self.ents[owner].tmp_power = Num::I((self.ents[owner].table.len() as i64 * 4).min(16));
                 }
             }
             "use_batafly_def_feat" => {

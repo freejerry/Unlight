@@ -84,7 +84,7 @@ const INITIATIVE: u32 = 11;
 const FINISH_TURN: u32 = 12;
 
 fn record(w: &mut World, phase: &str, payload: Value) {
-    let hp = json!([w.ents[0].total_hit_point(), w.ents[1].total_hit_point()]);
+    let hp = json!([w.ents[0].total_hit_point().to_i(), w.ents[1].total_hit_point().to_i()]);
     let turn = w.duel.turn;
     let t = w.ext_data.as_mut().unwrap().downcast_mut::<Trace>().unwrap();
     let mut e = json!({"tick": t.tick, "turn": turn, "phase": phase, "hp": hp});
@@ -166,12 +166,12 @@ fn on_event(w: &mut World, id: u32, src: Obj, ret: Option<&V>) {
         }
         BATTLE_POINTS => {
             let tables = ids(w, ret.unwrap());
-            let p = json!({"points": w.duel.bp, "tables": tables});
+            let p = json!({"points": w.duel.bp.iter().map(|p| p.to_i()).collect::<Vec<_>>(), "tables": tables});
             record(w, "battle_points", p);
         }
         DICE => {
             let dice: Vec<Vec<i64>> = ret.unwrap().arr().iter().map(|d| d.arr().iter().map(|x| x.i()).collect()).collect();
-            let p = json!({"dice": dice, "damage": w.duel.tmp_damage});
+            let p = json!({"dice": dice, "damage": w.duel.tmp_damage.to_i()});
             record(w, "dice", p);
         }
         DAMAGE => record(w, "damage_resolved", json!({})),
@@ -440,7 +440,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
             _ => "?",
         })
         .collect();
-    let remain: Vec<Vec<i64>> = w.duel.result.iter().map(|r| r.remain_hp.clone()).collect();
+    let remain: Vec<Vec<i64>> = w.duel.result.iter().map(|r| r.remain_hp.iter().map(|h| h.to_i()).collect()).collect();
     record(&mut w, "finished", json!({"outcome": outcome, "remaining_hp": remain}));
     let t = w.ext_data.take().unwrap().downcast::<Trace>().unwrap();
     let mut out = json!({"seed": seed, "outcome": outcome, "trace": t.events});

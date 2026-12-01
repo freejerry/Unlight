@@ -49,7 +49,7 @@ pub struct Ai {
     pub hand_arw_value: Hand,
     pub hand_def_value: Hand,
     pub hand_useless_value: Vec<(usize, i64)>,
-    pub chara_change_value: Vec<i64>,
+    pub chara_change_value: Vec<super::num::Num>,
     /// `@chara_feat_value`: per feat inventory (in order), `false` (None) or
     /// `[cards_left, used_cards, dists]`.
     pub chara_feat_value: Vec<(usize, Option<FeatAi>)>,
@@ -471,7 +471,7 @@ impl World {
             }
             "set_chara_card" => {
                 let v = self.ai().chara_change_value.clone();
-                let max = v.iter().copied().max();
+                let max = v.iter().copied().reduce(|a, b| a.max(b));
                 let idx = max.and_then(|m| v.iter().position(|&x| x == m));
                 self.ev(eo, "chara_change_action", vec![idx.map(|i| V::I(i as i64)).unwrap_or(V::Nil)]);
                 self.ai().chara_change_value.clear();
@@ -640,7 +640,7 @@ impl World {
                 match self.ai().think_num {
                     0..=3 => self.ai().think_num += 1,
                     4 => {
-                        let v = self.ents[e].hit_points.iter().map(|&h| if h == 0 { 0 } else { 100 - h }).collect();
+                        let v = self.ents[e].hit_points.iter().map(|&h| if h == 0 { super::num::Num::I(0) } else { 100 - h }).collect();
                         let a = self.ai();
                         a.chara_change_value = v;
                         a.think_num = a.rank;

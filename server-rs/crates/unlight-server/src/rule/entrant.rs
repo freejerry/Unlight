@@ -2,6 +2,7 @@
 
 
 use super::deck::{ARW, DEF, FCS, MOVE, SPC, SWD};
+use super::num::Num;
 use super::{Obj, World, V};
 
 pub(crate) static DUEL_CONSTANTS: std::sync::LazyLock<serde_json::Value> =
@@ -49,7 +50,8 @@ pub struct Ent {
     pub cards: Vec<usize>,
     pub weapon_cards: Vec<Option<Vec<Weapon>>>,
     pub event_card_draw_num: i64,
-    pub hit_points: Vec<i64>,
+    /// `@hit_points`: Floats once a x1.5 damage landed (see `Num`).
+    pub hit_points: Vec<Num>,
     pub hit_points_max: Vec<i64>,
     /// `@trap`, in hash insertion order.
     pub trap: Vec<(i64, super::traps::Trap)>,
@@ -62,7 +64,7 @@ pub struct Ent {
     pub wb: Vec<Option<[i64; 8]>>,
     pub magnification_hurt_const_damage: i64,
     pub magnification_cause_const_damage: i64,
-    pub determined_damage: i64,
+    pub determined_damage: Num,
     pub weapon_passives: Vec<Option<Vec<i64>>>,
     pub special_gem_bonus_multi: i64,
     pub default_weapon_bonus: Vec<[i64; 8]>,
@@ -80,7 +82,7 @@ pub struct Ent {
     pub deffence_done: bool,
     pub change_done: bool,
     pub change_need: bool,
-    pub tmp_power: i64,
+    pub tmp_power: Num,
     pub tmp_focus: i64,
     pub instant_kill_damage: i64,
     pub is_indomitable: bool,
@@ -96,7 +98,7 @@ pub struct Ent {
     pub bp_calc_range_free: bool,
     pub seconds: bool,
     pub hiding_was_finished: bool,
-    pub before_damage: i64,
+    pub before_damage: Num,
     pub damaged_times: i64,
     pub locked_cards_id: Vec<i64>,
     pub monitoring: bool,
@@ -109,14 +111,14 @@ pub struct Ent {
     pub exp_pow: f64,
     pub reward_bonus: i64,
     pub before_on_cards: Option<i64>,
-    pub before_point: Option<i64>,
+    pub before_point: Option<Num>,
     pub chara_change_index: Option<i64>,
     pub chara_change_force: bool,
     pub damage_pow: i64,
 }
 
 impl Ent {
-    pub fn current_hit_point(&self) -> i64 {
+    pub fn current_hit_point(&self) -> Num {
         self.hit_points[self.current_chara_card_no]
     }
 
@@ -124,8 +126,8 @@ impl Ent {
         self.hit_points_max[self.current_chara_card_no]
     }
 
-    pub fn total_hit_point(&self) -> i64 {
-        self.hit_points.iter().sum()
+    pub fn total_hit_point(&self) -> Num {
+        self.hit_points.iter().fold(Num::I(0), |a, h| a + *h)
     }
 
     pub fn dead(&self) -> bool {
@@ -148,12 +150,12 @@ impl Ent {
         }
     }
 
-    pub fn damage_set(&self) -> Vec<i64> {
-        self.hit_points_max.iter().zip(&self.hit_points).map(|(m, h)| m - if *h < 1 { 1 } else { *h }).collect()
+    pub fn damage_set(&self) -> Vec<Num> {
+        self.hit_points_max.iter().zip(&self.hit_points).map(|(m, h)| *m - if *h < 1 { Num::I(1) } else { *h }).collect()
     }
 
-    pub fn remain_hp_set(&self) -> Vec<i64> {
-        self.hit_points.iter().map(|h| if *h < 1 { 0 } else { *h }).collect()
+    pub fn remain_hp_set(&self) -> Vec<Num> {
+        self.hit_points.iter().map(|h| if *h < 1 { Num::I(0) } else { *h }).collect()
     }
 
     fn weapon_passives_str(&self, i: usize) -> String {
@@ -358,7 +360,7 @@ impl World {
             c.row.hp += ups[0];
             c.row.ap += ups[1];
             c.row.dp += ups[2];
-            ent.hit_points.push(c.row.hp - d_set.get(s).copied().unwrap_or(0));
+            ent.hit_points.push(Num::I(c.row.hp - d_set.get(s).copied().unwrap_or(0)));
             ent.hit_points_max.push(c.row.hp);
             if let Some(Some(ws)) = ent.weapon_cards.get(s) {
                 let mut b = [0i64; 8];
@@ -614,17 +616,17 @@ impl World {
     }
 
     /// `damaged` body.
-    fn damaged(&mut self, e: usize, d: i64, not_hostile: bool, set_log: V) -> V {
+    fn damaged(&mut self, e: usize, d: Num, not_hostile: bool, set_log: V) -> V {
         let mut val = d;
         let cur = self.ents[e].current_chara_card_no;
         if self.ents[e].hit_points[cur] > 0 {
             if self.ents[e].monitoring && not_hostile {
-                self.ev(Self::eo(1 - e), "damaged_event", vec![V::I(d)]);
+                self.ev(Self::eo(1 - e), "damaged_event", vec![d.v()]);
             }
             if self.ents[e].hit_points[cur] - val < 1 {
                 val = self.ents[e].hit_points[cur];
                 self.ev(Self::eo(e), "init_done_action", vec![]);
-                self.ents[e].hit_points[cur] = 0;
+                self.ents[e].hit_points[cur] = Num::I(0);
                 if self.ents[e].hit_points.iter().any(|&v| v > 0) {
                     self.ents[e].change_done = false;
                     self.ents[e].change_need = true;
@@ -637,16 +639,16 @@ impl World {
                 self.ents[e].hit_points[cur] -= val;
             }
         } else {
-            val = 0;
+            val = Num::I(0);
         }
         if !not_hostile {
-            self.ev(Self::eo(e), "determine_damage_event", vec![V::I(val)]);
+            self.ev(Self::eo(e), "determine_damage_event", vec![val.v()]);
             if val > 0 {
                 self.ents[e].before_damage = val;
                 self.ents[e].damaged_times += 1;
             }
         }
-        V::A(vec![V::I(val), V::B(not_hostile), set_log])
+        V::A(vec![val.v(), V::B(not_hostile), set_log])
     }
 
     pub(crate) fn ent_pred(&mut self, e: usize, m: &str) -> bool {
@@ -902,17 +904,17 @@ impl World {
             }
             "move_card_add_succes" | "battle_card_add_succes" => V::A(vec![arg(&args, 0), arg(&args, 1)]),
             "damaged" => {
-                let d = args[0].i();
+                let d = Num::of(&args[0]);
                 let nh = arg(&args, 1).truthy();
                 let sl = if args.len() > 2 { args[2].clone() } else { V::B(true) };
                 self.damaged(e, d, nh, sl)
             }
             "determine_damage" => {
-                self.ents[e].determined_damage = args[0].i();
+                self.ents[e].determined_damage = Num::of(&args[0]);
                 args[0].clone()
             }
             "revive" => {
-                let (idx, rhp) = (args[0].i() as usize, args[1].i());
+                let (idx, rhp) = (args[0].i() as usize, Num::of(&args[1]));
                 if self.ents[e].hit_points[idx] < 1 {
                     self.ents[e].hit_points[idx] = rhp;
                 }
@@ -922,14 +924,14 @@ impl World {
             | "special_event_card_dealed" => arg(&args, 0),
             "party_damaged" => {
                 let idx = args[0].i() as usize;
-                let d = args[1].i();
+                let d = Num::of(&args[1]);
                 let nh = arg(&args, 2).truthy();
                 let sl = if args.len() > 3 { args[3].clone() } else { V::B(true) };
-                let mut val = 0;
+                let mut val = Num::I(0);
                 if self.ents[e].hit_points[idx] > 0 {
                     if self.ents[e].hit_points[idx] - d < 1 {
                         val = self.ents[e].hit_points[idx];
-                        self.ents[e].hit_points[idx] = 0;
+                        self.ents[e].hit_points[idx] = Num::I(0);
                         let any = self.ents[e].hit_points.iter().any(|&v| v > 0);
                         if idx == self.ents[e].current_chara_card_no && any {
                             self.ents[e].change_done = false;
@@ -948,16 +950,16 @@ impl World {
                     }
                 }
                 if !nh {
-                    self.ev(me, "determine_damage_event", vec![V::I(val)]);
+                    self.ev(me, "determine_damage_event", vec![val.v()]);
                     if val > 0 {
                         self.ents[e].before_damage = val;
                         self.ents[e].damaged_times += 1;
                     }
                 }
-                V::A(vec![V::I(idx as i64), V::I(val), V::B(nh), sl])
+                V::A(vec![V::I(idx as i64), val.v(), V::B(nh), sl])
             }
             "healed" => {
-                let d = args[0].i();
+                let d = Num::of(&args[0]);
                 let sl = if args.len() > 1 { args[1].clone() } else { V::B(true) };
                 let cur = self.ents[e].current_chara_card_no;
                 if self.chara_is_dark(e, cur) {
@@ -968,44 +970,44 @@ impl World {
                 if en.hit_points[cur] > 0 || en.transformable {
                     if en.hit_points[cur] + d > en.hit_points_max[cur] {
                         ret = en.hit_points_max[cur] - en.hit_points[cur];
-                        en.hit_points[cur] = en.hit_points_max[cur];
+                        en.hit_points[cur] = Num::I(en.hit_points_max[cur]);
                     } else {
                         en.hit_points[cur] += d;
                     }
                 } else {
-                    ret = 0;
+                    ret = Num::I(0);
                 }
-                V::A(vec![V::I(ret), sl])
+                V::A(vec![ret.v(), sl])
             }
             "hit_point_changed" => {
-                let pt = args[0].i();
+                let pt = Num::of(&args[0]);
                 let sl = if args.len() > 1 { args[1].clone() } else { V::B(true) };
                 let en = &mut self.ents[e];
                 let max = en.current_hit_point_max();
-                let set = if pt > max { max } else { pt };
+                let set = if pt > max { Num::I(max) } else { pt };
                 let cur = en.current_chara_card_no;
                 en.hit_points[cur] = set;
-                V::A(vec![V::I(set), sl])
+                V::A(vec![set.v(), sl])
             }
             "party_healed" => {
                 let idx = args[0].i() as usize;
-                let d = args[1].i();
+                let d = Num::of(&args[1]);
                 let sl = if args.len() > 2 { args[2].clone() } else { V::B(true) };
                 if self.chara_is_dark(e, idx) {
                     return V::A(vec![V::I(idx as i64), V::I(0), sl]);
                 }
                 let en = &mut self.ents[e];
-                let mut val = 0;
+                let mut val = Num::I(0);
                 if en.hit_points[idx] > 0 {
                     if en.hit_points[idx] + d > en.hit_points_max[idx] {
                         val = en.hit_points_max[idx] - en.hit_points[idx];
-                        en.hit_points[idx] = en.hit_points_max[idx];
+                        en.hit_points[idx] = Num::I(en.hit_points_max[idx]);
                     } else {
                         val = d;
                         en.hit_points[idx] += d;
                     }
                 }
-                V::A(vec![V::I(idx as i64), V::I(val), sl])
+                V::A(vec![V::I(idx as i64), val.v(), sl])
             }
             "cured" => {
                 let cur = self.ents[e].current_chara_card_no;
@@ -1053,7 +1055,7 @@ impl World {
                     None => V::I(0),
                 }
             }
-            "point_update" | "point_rewrite" => V::I(self.ents[e].tmp_power),
+            "point_update" | "point_rewrite" => (self.ents[e].tmp_power).v(),
             "grave_dealed" => {
                 for c in args[0].cards() {
                     self.ev(me, "dealed_event", vec![V::Card(c)]);
@@ -1122,18 +1124,18 @@ impl World {
                     let t = self.ents[e].attack_type();
                     self.battle_point_calc(e, t, ap)
                 };
-                self.ents[e].tmp_power = p;
+                self.ents[e].tmp_power = Num::I(p);
                 V::I(p)
             }
             "dp_calc" => {
                 let dp = self.deffence_point(e);
                 let p = self.battle_point_calc(e, DEF, dp);
-                self.ents[e].tmp_power = p;
+                self.ents[e].tmp_power = Num::I(p);
                 V::I(p)
             }
             "mp_calc" => {
                 let p = self.get_move_table_point(e);
-                self.ents[e].tmp_power = p;
+                self.ents[e].tmp_power = Num::I(p);
                 V::I(p)
             }
             "move_phase_init" => {
