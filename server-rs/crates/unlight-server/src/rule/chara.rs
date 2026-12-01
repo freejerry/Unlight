@@ -90,6 +90,9 @@ pub struct Chara {
     pub target_range: Option<Vec<i64>>,
     /// `@override_feats`: feat inventory index -> the feat put there.
     pub override_feats: Option<Vec<(usize, super::override_feats::OverrideFeat)>>,
+    /// `@easing_feat_list`: feat id -> (feat no, eased condition, whether
+    /// the generated check is empty and so evaluates to nil).
+    pub easing_feat_list: Vec<(i64, i64, super::feat::Cond, bool)>,
     /// Other CharaCardEvent instance variables the feat functions keep
     /// (`@mirage_checked`, ...); missing means nil.
     pub vars: std::collections::HashMap<&'static str, V>,
@@ -120,6 +123,7 @@ impl World {
         c.used_feats.clear();
         c.target_range = None;
         c.override_feats = None;
+        c.easing_feat_list.clear();
         c.vars.clear();
         c.passives = Vec::new();
         for &(no, id) in &c.row.passives {

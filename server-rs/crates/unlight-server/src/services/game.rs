@@ -371,9 +371,13 @@ impl GameServer {
         }
         d.w.now = time::now_micros();
         if ai {
-            d.w.ai_update();
+            if let Err(e) = d.w.ai_update_rescued() {
+                tracing::error!("GameServer: [AI:] fatal error {e}");
+            }
         } else if !d.w.duel.finished {
-            d.w.duel_update();
+            if let Err(e) = d.w.duel_update_rescued() {
+                tracing::error!("GameServer: [DUEL:] fatal error {e}");
+            }
         }
         if let Err(e) = self.pump(&mut st, id).await {
             let which = if ai { "AI" } else { "DUEL" };

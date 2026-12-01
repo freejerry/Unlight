@@ -83,6 +83,15 @@ impl Obj {
     }
 }
 
+/// The message of a caught panic (the Ruby exception message the engine
+/// raised, or the Rust panic text).
+pub fn panic_message(p: Box<dyn std::any::Any + Send>) -> String {
+    match p.downcast::<String>() {
+        Ok(s) => *s,
+        Err(p) => p.downcast_ref::<&str>().map(|s| s.to_string()).unwrap_or_else(|| "panic".to_string()),
+    }
+}
+
 /// A Ruby value passed to and returned from events.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum V {

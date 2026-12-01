@@ -1003,14 +1003,18 @@ impl Service for QuestServer {
             Control::DuelTick(_ack) => {
                 if let Some(w) = conn.world.as_mut().filter(|_| conn.duel_on) {
                     w.now = crate::time::now_micros();
-                    w.duel_update();
+                    if let Err(e) = w.duel_update_rescued() {
+                        tracing::error!("QuestServer: [QUEST:] fatal error {e}");
+                    }
                     self.pump(conn, ctx).await?;
                 }
             }
             Control::AiTick(_ack) => {
                 if let Some(w) = conn.world.as_mut().filter(|_| conn.duel_on) {
                     w.now = crate::time::now_micros();
-                    w.ai_update();
+                    if let Err(e) = w.ai_update_rescued() {
+                        tracing::error!("QuestServer: [AI:] fatal error {e}");
+                    }
                     self.pump(conn, ctx).await?;
                 }
             }

@@ -889,7 +889,9 @@ impl World {
                 if using {
                     self.force_on_passive(s, i, PASSIVE_EASING_CARD_CONDITION);
                     if !self.cv(s, i, "easing_card_condition_passive_used").truthy() {
-                        unimplemented!("easing_card_condition");
+                        let f_no = pow(self, PASSIVE_EASING_CARD_CONDITION);
+                        self.easing_card_condition(s, i, f_no, -1);
+                        self.set_cv(s, i, "easing_card_condition_passive_used", V::B(true));
                     }
                 }
             }

@@ -347,13 +347,108 @@ impl Cond {
     }
 }
 
+/// Ruby's `String#split(sep)` with a one character separator: trailing empty
+/// fields are dropped.
+fn ruby_split(s: &str, sep: char) -> Vec<&str> {
+    let mut v: Vec<&str> = s.split(sep).collect();
+    while v.last().is_some_and(|x| x.is_empty()) {
+        v.pop();
+    }
+    v
+}
+
+/// `CharaCardEvent#easing_condition_all_type`: the feat condition with every
+/// needed value of 2 or more moved by `num`, or one card type dropped when
+/// no value is above 1. Ruby's NoMethodErrors are panics with its message.
+pub fn easing_condition_all_type(condition: &str, num: i64) -> String {
+    static COND_PTN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"([ASDMEW]|\[.*\])(\d?)([+=-]?)(?:\*(\d))?").unwrap());
+    const REDUCTION_TYPE_PRIORITY: [&str; 6] = ["D", "M", "S", "A", "E", "W"];
+    if condition.is_empty() {
+        return String::new();
+    }
+    let parts = ruby_split(condition, ':');
+    let Some(dist_cond) = parts.first() else { panic!("undefined method `split' for nil:NilClass") };
+    let Some(ac_cond) = parts.get(1) else { panic!("undefined method `split' for nil:NilClass") };
+    // (type_sign, value, op, num)
+    let mut list: Vec<(String, i64, String, Option<String>)> = vec![];
+    for c_str in ruby_split(ac_cond, ',') {
+        let Some(ma) = COND_PTN.captures(c_str) else { panic!("undefined method `[]' for nil:NilClass") };
+        list.push((
+            ma[1].to_string(),
+            ruby_to_i(&ma[2]),
+            ma[3].to_string(),
+            ma.get(4).map(|m| m.as_str().to_string()),
+        ));
+    }
+    if !list.iter().any(|c| c.1 > 1) {
+        for t in REDUCTION_TYPE_PRIORITY {
+            if let Some(k) = list.iter().position(|c| c.0 == t) {
+                list.remove(k);
+                break;
+            }
+        }
+    } else {
+        for c in list.iter_mut() {
+            if c.0 != "W" && num < 0 && c.1 > 1 {
+                c.1 += if c.2 == "-" { -num } else { num };
+                c.1 = c.1.clamp(1, 9);
+            }
+        }
+    }
+    let ac: Vec<String> = list
+        .iter()
+        .map(|c| match (&c.3, c.0 == "W") {
+            (Some(n), true) => {
+                let mut r = "W1+,".repeat(ruby_to_i(n).max(0) as usize);
+                r.pop();
+                r
+            }
+            _ => format!("{}{}{}", c.0, c.1, c.2),
+        })
+        .collect();
+    format!("{}:{}", dist_cond, ac.join(","))
+}
+
+/// `Feat.sign_to_string`: the condition with the card signs as the kanji
+/// the client shows on the card back.
+pub fn sign_to_string(condition_str: &str) -> String {
+    let (dist, ac): (Option<String>, Option<String>) = if condition_str.contains(':') {
+        let p = ruby_split(condition_str, ':');
+        (p.first().map(|x| x.to_string()), p.get(1).map(|x| x.to_string()))
+    } else {
+        (Some(String::new()), Some(condition_str.to_string()))
+    };
+    let mut dist_str = match dist {
+        Some(d) => d,
+        None => panic!("undefined method `gsub!' for nil:NilClass"),
+    };
+    if !dist_str.is_empty() {
+        dist_str = dist_str.replace('L', "遠").replace('M', "中").replace('S', "近");
+        dist_str.push(':');
+    }
+    let Some(ac_str) = ac else { panic!("undefined method `gsub!' for nil:NilClass") };
+    let ac_str = ac_str
+        .replace('S', "近")
+        .replace('A', "遠")
+        .replace('E', "特")
+        .replace('D', "防")
+        .replace('M', "移")
+        .replace('W', "無");
+    dist_str + &ac_str
+}
+
 impl World {
     /// `Feat.check_feat(id, owner, range_free)`.
     pub fn check_feat(&mut self, feat_id: i64, e: usize, range_free: bool) -> bool {
         let m = self.m.clone();
         let f = m.feat(feat_id);
-        let feat_no = f.row.feat_no;
-        for t in &f.cond.terms {
+        self.check_cond(&f.cond, f.row.feat_no, e, range_free)
+    }
+
+    /// A generated condition evaluated for `feat_no`.
+    pub fn check_cond(&mut self, cond: &Cond, feat_no: i64, e: usize, range_free: bool) -> bool {
+        for t in &cond.terms {
             let ok = match *t {
                 Term::Dist { eq, n } => range_free || ((self.ents[e].distance == n) == eq),
                 Term::Greater { t, n } => self.greater_check(e, feat_no, t, n),
@@ -493,6 +588,26 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn easing_matches_ruby_on_samples() {
+        // (condition, eased, sign_to_string) from the Ruby methods.
+        for (c, e, s) in [
+            ("M:S3+,A3+", "M:S2+,A2+", "中:近2+,遠2+"),
+            ("MS:E2+M2+", "MS:E1+", "中近:特1+"),
+            (":S3+", ":S2+", "近2+"),
+            ("LM:W1*2,S2", "LM:W1+,W1+,S1", "遠中:無1+,無1+,近1"),
+            ("LM:[SA]1+,W*0", "LM:[SA]1+", "遠中:[近遠]1+"),
+            ("LM:S2=*3", "LM:S1=", "遠中:近1="),
+            ("LMS:E1+,A4-", "LMS:E1+,A5-", "遠中近:特1+,遠5-"),
+            ("S:S6+,A0,M0", "S:S5+,A0,M0", "近:近5+,遠0,移0"),
+            ("", "", ""),
+        ] {
+            assert_eq!(easing_condition_all_type(c, -1), e, "{c}");
+            assert_eq!(sign_to_string(e), s, "{c}");
+        }
+        assert_eq!(easing_condition_all_type("LMS:D1", -1), "LMS:");
+    }
 
     #[test]
     fn generators_match_ruby_on_samples() {

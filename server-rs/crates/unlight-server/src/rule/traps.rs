@@ -229,10 +229,10 @@ impl World {
     }
 
     fn batafly_min_val(&self, s: usize, i: usize) -> i64 {
-        if self.cv(s, i, "easing_feat_list").truthy() {
-            unimplemented!("easing_feat_list");
+        match self.feat_id(s, i, FEAT_BATAFLY_ATK) {
+            Some(fid) if self.charas[s][i].easing_feat_list.iter().any(|e| e.0 == fid) => 2,
+            _ => 3,
         }
-        3
     }
 
     pub(crate) fn traps_feat(&mut self, s: usize, i: usize, f: &str) -> Option<V> {

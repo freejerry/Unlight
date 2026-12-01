@@ -221,6 +221,18 @@ impl World {
     }
 
     /// MultiDuel#update.
+    /// `MultiDuel.update` under the server loop's `rescue`: an exception
+    /// leaves the context active, so later updates do nothing, and comes
+    /// back as the message to log.
+    pub fn duel_update_rescued(&mut self) -> Result<(), String> {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.duel_update())).map_err(super::panic_message)
+    }
+
+    /// `AI.update` under the server loop's `rescue`.
+    pub fn ai_update_rescued(&mut self) -> Result<(), String> {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.ai_update())).map_err(super::panic_message)
+    }
+
     pub fn duel_update(&mut self) {
         if !self.duel.finished {
             self.event_resume(Obj::Duel);

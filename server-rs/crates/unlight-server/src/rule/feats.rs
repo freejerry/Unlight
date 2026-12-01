@@ -203,6 +203,42 @@ impl World {
     }
 
     /// CharaCardEvent#check_feat.
+    /// `check_feat_core`: the eased condition when the card has one for the
+    /// feat (the singleton method `easing_card_condition` defines).
+    fn check_feat_core(&mut self, s: usize, i: usize, fid: i64, target: usize, range_free: bool) -> bool {
+        match self.charas[s][i].easing_feat_list.iter().find(|e| e.0 == fid).cloned() {
+            Some((_, _, _, true)) => false,
+            Some((_, f_no, cond, false)) => self.check_cond(&cond, f_no, target, range_free),
+            None => self.check_feat(fid, target, range_free),
+        }
+    }
+
+    /// `easing_card_condition(f_no, pow)`.
+    pub(crate) fn easing_card_condition(&mut self, s: usize, i: usize, f_no: i64, pow: i64) {
+        let mut f_no = f_no;
+        if f_no == FEAT_RAZORS_EDGE && self.feat_id(s, i, FEAT_EX_RAZORS_EDGE).is_some() {
+            f_no = FEAT_EX_RAZORS_EDGE;
+        } else if self.feat_id(s, i, f_no).is_none() {
+            return;
+        }
+        let f_id = self.feat_id(s, i, f_no).unwrap();
+        if !self.charas[s][i].easing_feat_list.iter().any(|e| e.0 == f_id) {
+            let eased = super::feat::easing_condition_all_type(&self.m.feat(f_id).row.condition, pow);
+            let code = super::feat::gen_check(&eased);
+            let cond = super::feat::Cond::parse(&code);
+            let owner = self.charas[s][i].owner;
+            let no = self.ents[owner].current_chara_card_no as i64;
+            let feats = &self.charas[s][i].feats;
+            let idx = feats.iter().position(|f| f.1 == f_id).unwrap_or(feats.len()) as i64;
+            self.ev(
+                Self::chara_obj(s, i),
+                "update_feat_condition_event",
+                vec![V::B(true), V::I(no), V::I(idx), V::S(eased)],
+            );
+            self.charas[s][i].easing_feat_list.push((f_id, f_no, cond, code.is_empty()));
+        }
+    }
+
     pub(crate) fn chara_check_feat(&mut self, s: usize, i: usize, no: i64) {
         let owner = self.charas[s][i].owner;
         if self.charas[s][i].using {
@@ -213,7 +249,7 @@ impl World {
             }
             let fid = self.feat_id(s, i, no).unwrap_or_else(|| panic!("feat {no} not on the card"));
             let range_free = self.charas[s][i].check_feat_range_free;
-            if self.check_feat(fid, owner, range_free)
+            if self.check_feat_core(s, i, fid, owner, range_free)
                 && self.charas[s][i].status[STATE_SEAL][1] <= 0
                 && self.charas[s][i].special_status[SPECIAL_STATE_CAT][1] <= 0
             {
@@ -318,6 +354,13 @@ impl World {
             "use_passive" | "change_chara_card" | "on_rage_against" => a(0),
             "on_passive" | "off_passive" => V::A(vec![a(0), a(1)]),
             "change_feat" => V::A(vec![a(0), a(1), a(2), a(3)]),
+            "update_feat_condition" => {
+                let c = match a(3) {
+                    V::S(c) => c,
+                    v => panic!("update_feat_condition {v:?}"),
+                };
+                V::A(vec![a(0), a(1), a(2), V::S(super::feat::sign_to_string(&c))])
+            }
             "on_lost_in_the_fog" | "off_lost_in_the_fog" => {
                 let owner = self.charas[s][i].owner;
                 let target = if a(0).truthy() { owner } else { 1 - owner };

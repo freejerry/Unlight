@@ -19,6 +19,22 @@ use crate::constants::COMMAND_ERROR_MAX;
 
 static NEXT_CONN_ID: AtomicU64 = AtomicU64::new(1);
 
+/// Ruby's `rescue => e` around a command or a timer: a panic (an exception
+/// the duel engine raised) becomes the error the caller logs, and the
+/// connection goes on.
+async fn rescued<T>(fut: impl Future<Output = anyhow::Result<T>>) -> anyhow::Result<T> {
+    use std::task::Poll;
+    let mut fut = std::pin::pin!(fut);
+    std::future::poll_fn(|cx| {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fut.as_mut().poll(cx))) {
+            Ok(Poll::Pending) => Poll::Pending,
+            Ok(Poll::Ready(r)) => Poll::Ready(r),
+            Err(p) => Poll::Ready(Err(anyhow::anyhow!(crate::rule::panic_message(p)))),
+        }
+    })
+    .await
+}
+
 /// Per-connection I/O context handed to service handlers.
 pub struct ConnCtx<C> {
     pub id: u64,
@@ -182,7 +198,7 @@ async fn run_conn<S: Service>(service: Arc<S>, stream: TcpStream, addr: SocketAd
                         } else {
                             errors += 1;
                         }
-                    } else if let Err(e) = service.handle(&mut conn, &mut ctx, cmd).await {
+                    } else if let Err(e) = rescued(service.handle(&mut conn, &mut ctx, cmd)).await {
                         tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
                     }
                     ctx.flush();
@@ -192,12 +208,12 @@ async fn run_conn<S: Service>(service: Arc<S>, stream: TcpStream, addr: SocketAd
                 }
             }
             Some(msg) = control_rx.recv() => {
-                if let Err(e) = service.control(&mut conn, &mut ctx, msg).await {
+                if let Err(e) = rescued(service.control(&mut conn, &mut ctx, msg)).await {
                     tracing::error!("{}: [control] fatal error {e:#}", service.name());
                 }
                 if ctx.closing && ctx.keep_pending {
                     while let Ok(msg) = control_rx.try_recv() {
-                        if let Err(e) = service.control(&mut conn, &mut ctx, msg).await {
+                        if let Err(e) = rescued(service.control(&mut conn, &mut ctx, msg)).await {
                             tracing::error!("{}: [control] fatal error {e:#}", service.name());
                         }
                     }

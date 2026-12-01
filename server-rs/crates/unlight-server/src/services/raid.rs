@@ -602,11 +602,15 @@ fn run(conn: &mut RaidConn, f: impl FnOnce(&mut World)) -> anyhow::Result<()> {
     st.av = conn.avatar.take();
     w.ext_data = Some(st);
     w.now = time::now_micros();
-    f(w);
+    // The controller state goes back even when the duel raised.
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(w)));
     let mut st = w.ext_data.take().and_then(|b| b.downcast::<RaidSt>().ok()).expect("raid state");
     conn.avatar = st.av.take();
     let err = st.err.take();
     conn.st = Some(st);
+    if let Err(p) = r {
+        std::panic::resume_unwind(p);
+    }
     err.map_or(Ok(()), Err)
 }
 
@@ -1278,14 +1282,22 @@ impl Service for RaidServer {
             // The tick's sender is dropped (and the ticker goes on) when this returns.
             Control::DuelTick(_ack) => {
                 if conn.world.is_some() {
-                    let r = run(conn, |w| w.duel_update());
+                    let r = run(conn, |w| {
+                        if let Err(e) = w.duel_update_rescued() {
+                            tracing::error!("RaidServer: [RAID:] fatal error {e}");
+                        }
+                    });
                     self.pump(conn, ctx).await?;
                     r?;
                 }
             }
             Control::AiTick(_ack) => {
                 if conn.world.is_some() {
-                    let r = run(conn, |w| w.ai_update());
+                    let r = run(conn, |w| {
+                        if let Err(e) = w.ai_update_rescued() {
+                            tracing::error!("RaidServer: [AI:] fatal error {e}");
+                        }
+                    });
                     self.pump(conn, ctx).await?;
                     r?;
                 }
