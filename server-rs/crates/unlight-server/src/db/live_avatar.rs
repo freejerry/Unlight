@@ -199,7 +199,10 @@ impl LiveAvatar {
     /// Pick up a refresh the achievement engine did on the shared avatar.
     pub async fn sync(&mut self) -> anyhow::Result<()> {
         if self.ach.refreshed {
+            // `write_notice` read `avatar_notice` after its refresh.
+            let seen = self.ach.notice_seen.take();
             self.refresh().await?;
+            self.ach.notice_seen = seen;
         }
         Ok(())
     }
@@ -526,6 +529,9 @@ impl LiveAvatar {
 
     /// `avatar_notice` (cached).
     pub(crate) async fn notice_row(&mut self) -> anyhow::Result<Option<(i64, String)>> {
+        if let Some(seen) = self.ach.notice_seen.take() {
+            self.notice = Some(seen);
+        }
         if self.notice.is_none() {
             let r: Option<(i64, Option<String>)> =
                 sqlx::query_as("SELECT id, body FROM avatar_notices WHERE avatar_id = ? ORDER BY id LIMIT 1")

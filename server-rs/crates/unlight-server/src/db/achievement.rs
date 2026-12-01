@@ -477,6 +477,11 @@ pub struct Achievements {
     /// Set whenever the avatar was refreshed, so a caller holding its own
     /// copy of the avatar row knows to reload it.
     pub refreshed: bool,
+    /// `avatar_notice` as `write_notice` left it cached on the avatar: the
+    /// row it found after its refresh, with the body it wrote (`None` inside:
+    /// there was no row yet, and the avatar keeps seeing none until its next
+    /// refresh).
+    pub notice_seen: Option<Option<(i64, String)>>,
     /// The avatar object has no `@event` (one not registered with a
     /// controller): cleared records are written to its notices instead.
     pub no_event: bool,
@@ -512,6 +517,7 @@ impl Achievements {
             get_weapon_record_check: false,
             events: Vec::new(),
             refreshed: false,
+            notice_seen: None,
             no_event: false,
         })
     }
@@ -524,6 +530,7 @@ impl Achievements {
     pub fn refresh(&mut self) {
         self.invs = None;
         self.refreshed = true;
+        self.notice_seen = None;
     }
 
     /// `avatar.achievement_inventories` (cached until `refresh`).
@@ -1529,6 +1536,7 @@ impl Achievements {
             Some((id, old)) => {
                 let old = old.unwrap_or_default();
                 let new = if old.is_empty() { b } else { format!("{old}|{b}") };
+                self.notice_seen = Some(Some((id, new.clone())));
                 sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
                     .bind(new)
                     .bind(&now)
@@ -1537,6 +1545,7 @@ impl Achievements {
                     .await?;
             }
             None => {
+                self.notice_seen = Some(None);
                 sqlx::query("INSERT INTO avatar_notices (avatar_id, body, created_at, updated_at) VALUES (?, ?, ?, ?)")
                     .bind(self.avatar_id)
                     .bind(b)
