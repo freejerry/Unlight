@@ -10,6 +10,7 @@ pub mod db;
 pub mod duel_ctrl;
 pub mod net;
 pub mod rule;
+pub mod scripts;
 pub mod services;
 pub mod session;
 pub mod time;
