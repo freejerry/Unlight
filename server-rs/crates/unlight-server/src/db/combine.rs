@@ -601,6 +601,46 @@ impl Slot {
         self.save(pool).await
     }
 
+    /// `use_combine_passive`: one use of every passive; the ids that ran out.
+    pub async fn use_combine_passive(&mut self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+        let mut vani = Vec::new();
+        // combine_passive_num.times
+        for i in 0..self.passive_set_idx()? {
+            let (cnt, max, pass) = Self::cnt_field(i)?;
+            let a = self.get(cnt);
+            if a > 0 {
+                self.set(cnt, a - 1);
+                if self.get(cnt) <= 0 {
+                    let p = self.get(pass);
+                    let Some(k) = crate::db::live_avatar::ruby_index(COMB_PASSIVE_SET.len(), p) else {
+                        anyhow::bail!("undefined method `[]' for nil:NilClass")
+                    };
+                    vani.push(COMB_PASSIVE_SET[k][0]);
+                    self.set(pass, 0);
+                    self.set(cnt, 0);
+                    self.set(max, 0);
+                }
+            }
+        }
+        // Passive B moves up when A ran out.
+        if self.get(F::CntA) <= 0 && self.get(F::CntB) > 0 {
+            let (p, c, m) = (self.get(F::PassB), self.get(F::CntB), self.get(F::CntBMax));
+            self.set(F::PassA, p);
+            self.set(F::CntA, c);
+            self.set(F::CntAMax, m);
+            self.set(F::PassB, 0);
+            self.set(F::CntB, 0);
+            self.set(F::CntBMax, 0);
+        }
+        self.save(pool).await?;
+        Ok(vani)
+    }
+
+    /// `combine_passive_id(0) != 0` of `check_use_combine_passive`.
+    pub fn first_passive_id(&mut self) -> anyhow::Result<i64> {
+        self.passive_id(0)
+    }
+
     /// The values of `update_combine_weapon_data_event`.
     pub fn weapon_data(&mut self, vanish: &str) -> anyhow::Result<AchEvent> {
         let ids: Vec<String> = self.all_passive_id()?.iter().map(|i| i.to_string()).collect();
@@ -1062,5 +1102,34 @@ impl LiveAvatar {
             self.push(ev);
         }
         Ok((success, n(base.row.card_id), base.row.id))
+    }
+}
+
+impl LiveAvatar {
+    /// `combine_weapon_passive_cnt_update`: the duel deck's combined weapons
+    /// each spend one use of their passives.
+    pub async fn combine_weapon_passive_cnt_update(&mut self) -> anyhow::Result<()> {
+        let pool = self.pool.clone();
+        let deck = self.duel_deck().await?.id;
+        // duel_deck.check_use_combine_passive
+        let rows: Vec<SlotRow> =
+            sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ?"))
+                .bind(deck)
+                .fetch_all(&pool)
+                .await?;
+        let mut list = Vec::new();
+        for row in rows {
+            let mut slot = Slot::from_row(&pool, row).await?;
+            if slot.combined() && slot.first_passive_id()? != 0 {
+                let vani = slot.use_combine_passive(&pool).await?;
+                list.push((slot, vani));
+            }
+        }
+        for (mut slot, vani) in list {
+            let vani: Vec<String> = vani.iter().map(i64::to_string).collect();
+            let ev = slot.weapon_data(&vani.join("|"))?;
+            self.push(ev);
+        }
+        Ok(())
     }
 }

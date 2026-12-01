@@ -92,6 +92,8 @@ pub struct DuelSt {
     pub avatar_names: [String; 2],
     pub ai_rank: i64,
     pub finished: bool,
+    /// `profound_id` (the raid vortex of this duel; nil elsewhere).
+    pub profound_id: Option<i64>,
 }
 
 impl World {
@@ -108,6 +110,7 @@ impl World {
             ext: None,
             ext_data: None,
             ctrl_ext: None,
+            prf_chara_ranking: None,
             ctrl: None,
             duel: DuelSt::default(),
             ents: Default::default(),
@@ -200,6 +203,13 @@ impl World {
         self.create_ai(e, crate::rule::ai::CPU_AI_FEAT_ON);
         self.ev(Obj::Ai, "one_to_one_ai", vec![]);
         self.duel.ai_type = Some(AiType::ProxyAi);
+    }
+
+    /// MultiDuel#set_over_turn: ends a raid duel at once.
+    pub fn set_over_turn(&mut self) {
+        let t = self.duel.battle_timeout_turn;
+        self.duel.turn = t;
+        self.st(Obj::Duel, "three_to_three_duel").counter = t;
     }
 
     pub fn first_entrant(&self) -> usize {

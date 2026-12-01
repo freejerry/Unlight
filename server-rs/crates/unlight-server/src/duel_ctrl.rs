@@ -76,6 +76,9 @@ pub struct DuelCtrl {
 pub struct Ctrls {
     pub cur: usize,
     pub c: [Option<DuelCtrl>; 2],
+    /// The Raid controller's overrides of the ten phase handlers: called
+    /// before each of them (`send_damage_handler; boss_duel_finish_check; super`).
+    pub pre_phase: Option<fn(&mut World)>,
 }
 
 fn ctrls(w: &mut World) -> &mut Ctrls {
@@ -87,6 +90,11 @@ pub fn ctrl(w: &mut World) -> &mut DuelCtrl {
     let c = ctrls(w);
     let cur = c.cur;
     c.c[cur].as_mut().expect("no DuelCtrl")
+}
+
+/// Installs the Raid controller's phase handler prelude.
+pub fn set_pre_phase(w: &mut World, f: fn(&mut World)) {
+    ctrls(w).pre_phase = Some(f);
 }
 
 /// The controller `set_duel_handler(no, ..)` installed for side `no`.
@@ -856,6 +864,23 @@ fn on_event(w: &mut World, id: u32, src: Obj, ret: Option<&V>) {
     let h = ALL[id as usize % ALL.len()];
     let slot = id as usize / ALL.len();
     let prev = std::mem::replace(&mut ctrls(w).cur, slot);
+    if matches!(
+        h,
+        H::StartTurn
+            | H::Refill
+            | H::RefillEvent
+            | H::MoveFinish
+            | H::DetermineMove
+            | H::AttackFinish
+            | H::DeffenceFinish
+            | H::BattlePoint
+            | H::BattleResult
+            | H::FinishTurn
+    ) {
+        if let Some(f) = ctrls(w).pre_phase {
+            f(w);
+        }
+    }
     on_side_event(w, h, src, ret);
     ctrls(w).cur = prev;
 }

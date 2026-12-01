@@ -1309,6 +1309,31 @@ impl Achievements {
                 self.set_progress(inv, kinds.len() as i64).await?;
                 kinds.len() as i64 >= s_cond.unwrap_or(vi(&v[1]))
             }
+            "raid_all_damage_check" => {
+                // ProfoundLog.filter(avatar_id).select_append{sum(damage)}.filter{created_at > inv.created_at}
+                let (since, progress) = {
+                    let r = inv.lock().unwrap();
+                    (r.created_at.as_deref().and_then(time::parse), r.progress)
+                };
+                let rows: Vec<(Option<i64>, Option<String>)> =
+                    sqlx::query_as("SELECT damage, created_at FROM profound_logs WHERE avatar_id = ?")
+                        .bind(self.avatar_id)
+                        .fetch_all(&self.pool)
+                        .await?;
+                let later: Vec<i64> = rows
+                    .into_iter()
+                    .filter(|(_, at)| match (at.as_deref().and_then(time::parse), since) {
+                        (Some(t), Some(s)) => t > s,
+                        _ => false,
+                    })
+                    .filter_map(|(d, _)| d)
+                    .collect();
+                // sum() of no rows (or only NULLs) is NULL: the progress stays.
+                let set = if later.is_empty() { progress } else { Some(later.iter().sum()) };
+                let Some(set) = set else { anyhow::bail!("undefined method `>=' for nil:NilClass") };
+                self.set_progress(inv, set).await?;
+                set >= s_cond.unwrap_or(vi(v))
+            }
             "created_days_check" => {
                 let created = av.created_at.as_deref().and_then(time::parse).unwrap_or_else(time::now);
                 let days = (time::now() - created).num_seconds().div_euclid(24 * 60 * 60);

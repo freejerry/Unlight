@@ -82,7 +82,7 @@ pub const NOTICE_TYPE_FIN_PRF_RANKING: i64 = 18;
 pub const NOTICE_TYPE_FIN_PRF_FAILED: i64 = 19;
 
 /// `CharaCardEvent::STATE_STIGMATA`, `STATE_CURSE`, `STATE_TARGET`.
-const NON_LIMIT_BUFFS: [i64; 3] = [15, 17, 22];
+const NON_LIMIT_BUFFS: [i64; 3] = [18, 21, 26];
 
 /// `ProfoundInventory::FIN_VIEW_RANKING_NUM`.
 const FIN_VIEW_RANKING_NUM: usize = 100;

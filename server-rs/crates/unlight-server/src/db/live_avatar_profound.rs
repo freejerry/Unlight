@@ -107,7 +107,8 @@ impl LiveAvatar {
         self.pool.clone()
     }
 
-    async fn check(&mut self, ids: &[i64]) -> anyhow::Result<()> {
+    /// `achievement_check(ids)`.
+    pub(crate) async fn check(&mut self, ids: &[i64]) -> anyhow::Result<()> {
         self.ach.achievement_check(Some(ids.to_vec()), None, 0, true, false).await?;
         self.sync().await
     }

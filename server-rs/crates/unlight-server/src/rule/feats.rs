@@ -295,7 +295,7 @@ impl World {
                 let id = a(0).i();
                 self.chara_use_feat(s, i, id)
             }
-            "use_passive" | "change_chara_card" => a(0),
+            "use_passive" | "change_chara_card" | "on_rage_against" => a(0),
             "on_passive" | "off_passive" => V::A(vec![a(0), a(1)]),
             "change_feat" => V::A(vec![a(0), a(1), a(2), a(3)]),
             "in_the_fog" => {

@@ -12,6 +12,7 @@ use unlight_server::services::global_chat::GlobalChatServer;
 use unlight_server::services::lobby::LobbyServer;
 use unlight_server::services::matching::MatchServer;
 use unlight_server::services::quest::QuestServer;
+use unlight_server::services::raid::RaidServer;
 use unlight_server::services::raid_chat::RaidChatServer;
 use unlight_server::services::raid_data::RaidDataServer;
 use unlight_server::services::raid_rank::RaidRankServer;
@@ -27,6 +28,7 @@ enum ServiceKind {
     Lobby,
     Match,
     Quest,
+    Raid,
     RaidChat,
     RaidData,
     RaidRank,
@@ -151,6 +153,19 @@ async fn main() -> anyhow::Result<()> {
             tokio::select! {
                 r = serve(service, listener) => r?,
                 _ = tokio::signal::ctrl_c() => tracing::info!("GlobalChatServer: [ShutDown!]"),
+            }
+        }
+        ServiceKind::Raid => {
+            // RaidServer.setup: CharaCardDeck::initialize_CPU_deck.
+            db::duel_load::initialize_cpu_decks(&pool).await?;
+            let port = args.port.unwrap_or(ports::RAID);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service = RaidServer::new(pool.clone(), ClientKeys::from_env());
+            service.spawn_timers();
+            tracing::info!("RaidServer Start: port[{port}]");
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => tracing::info!("RaidServer: [ShutDown!]"),
             }
         }
         ServiceKind::RaidRank => {

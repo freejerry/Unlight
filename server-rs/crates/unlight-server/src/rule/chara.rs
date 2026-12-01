@@ -256,6 +256,14 @@ impl World {
         V::Nil
     }
 
+    /// `set_state_raid(@status[id], power, turn)`: no probability check.
+    pub fn chara_set_state_raid(&mut self, s: usize, i: usize, id: usize, power: i64, turn: i64) {
+        if let Some(st) = self.charas[s][i].status.get_mut(id) {
+            st[0] = power.min(9);
+            st[1] = turn.min(9);
+        }
+    }
+
     /// `reset_feats` (`reset_feats_enable`).
     pub(crate) fn chara_reset_feats(&mut self, s: usize, i: usize) {
         for f in &mut self.charas[s][i].feats_enable {

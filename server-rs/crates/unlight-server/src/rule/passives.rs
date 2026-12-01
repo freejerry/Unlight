@@ -275,10 +275,35 @@ impl World {
             "check_rage_against_only_first_turn_passive" | "check_rage_against_passive" => {
                 if f == "check_rage_against_passive" || self.duel.turn == 0 {
                     // duel.profound_id is nil outside raids.
-                    if pe(self, PASSIVE_RAGE_AGAINST) {
-                        self.set_pe(s, i, PASSIVE_RAGE_AGAINST, false);
+                    match self.duel.profound_id.filter(|_| using) {
+                        Some(prf_id) => {
+                            let limit = pow(self, PASSIVE_RAGE_AGAINST);
+                            let chara_set = match self.prf_chara_ranking {
+                                Some(f) => f(self, prf_id, limit),
+                                None => Vec::new(),
+                            };
+                            let foe_chara = self.cur_chara(foe).row.charactor_id;
+                            if chara_set.contains(&Some(foe_chara)) {
+                                if !pe(self, PASSIVE_RAGE_AGAINST) {
+                                    self.on_passive_event(s, i, PASSIVE_RAGE_AGAINST);
+                                }
+                                self.set_pe(s, i, PASSIVE_RAGE_AGAINST, true);
+                                let set = V::A(chara_set.into_iter().map(|c| c.map_or(V::Nil, V::I)).collect());
+                                self.ev(Obj::Chara(s as u8, i as u8), "on_rage_against_event", vec![set]);
+                            } else {
+                                if pe(self, PASSIVE_RAGE_AGAINST) {
+                                    self.off_passive_event(s, i, PASSIVE_RAGE_AGAINST);
+                                }
+                                self.set_pe(s, i, PASSIVE_RAGE_AGAINST, false);
+                            }
+                        }
+                        None => {
+                            if pe(self, PASSIVE_RAGE_AGAINST) {
+                                self.set_pe(s, i, PASSIVE_RAGE_AGAINST, false);
+                            }
+                            self.off_passive_event(s, i, PASSIVE_RAGE_AGAINST);
+                        }
                     }
-                    self.off_passive_event(s, i, PASSIVE_RAGE_AGAINST);
                 }
             }
             "finish_rage_against_passive" => {

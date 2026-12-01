@@ -247,6 +247,9 @@ pub struct World {
     /// `Listener::Ext` ids at or above `CTRL_BASE`.
     pub ctrl_ext: Option<ExtFn>,
     pub ctrl: Option<Box<dyn Any + Send>>,
+    /// `ProfoundLog::get_chara_ranking_no_set(profound_id, rank_limit)` for
+    /// the rage passive of a raid boss (the Raid server reads the database).
+    pub prf_chara_ranking: Option<fn(&mut World, i64, i64) -> Vec<Option<i64>>>,
     pub duel: DuelSt,
     pub ents: [Ent; 2],
     pub deck: DeckSt,
