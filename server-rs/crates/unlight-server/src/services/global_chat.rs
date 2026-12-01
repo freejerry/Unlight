@@ -9,7 +9,8 @@
 //! The help payloads live in memcached in the original
 //! (`global_chat_help_list:#{key}`, ten days); here they are kept in memory.
 //! `PRF_AUTO_CREATE_EVENT_FLAG` is false in the shipped locale, so the
-//! automatic vortex timers are not ported.
+//! automatic vortex timers (`auto_create_prf`, `auto_prf_send_help`) never
+//! start; they are ported behind the same constant.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -20,7 +21,9 @@ use tokio::sync::mpsc;
 use unlight_protocol::global_chat::{send, Request};
 use unlight_protocol::Inbound;
 
-use crate::db::profound::Profound;
+use crate::db::live_avatar::LiveAvatar;
+use crate::db::player::Player;
+use crate::db::profound::{Profound, ProfoundInventory, PRF_ST_FINISH, PRF_ST_VANISH, PRF_TYPE_MMO_EVENT, PRF_TYPE_NORMAL};
 use crate::db::social::TYPE_BLOCK;
 use crate::net::{ConnCtx, Service};
 use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
@@ -31,6 +34,14 @@ const HELP_SEND_SET_CNT_MIN: i64 = 100;
 const HELP_SEND_SET_FRACTION_POW: i64 = 10;
 /// `RAID_HELP_SEND_TIME`.
 pub const RAID_HELP_SEND_TIME: Duration = Duration::from_secs(10);
+/// `PRF_AUTO_CREATE_EVENT_FLAG` (locale constants): the automatic vortexes are off.
+const PRF_AUTO_CREATE_EVENT_FLAG: bool = false;
+/// `PRF_AUTO_PRF_WDAY`: `Time#wday` (0 is Sunday).
+const PRF_AUTO_PRF_WDAY: [u32; 3] = [0, 3, 6];
+const PRF_AUTO_PRF_MAX: i64 = 10;
+const PRF_AUTO_CREATE_INTERVAL: Duration = Duration::from_secs(60 * 180);
+const PRF_AUTO_HELP_INTERVAL: Duration = Duration::from_secs(60 * 3);
+const RAID_EVENT_AUTO_CREATE_GROUP_ID: i64 = 9999;
 
 #[derive(Debug)]
 pub enum Control {
@@ -99,6 +110,33 @@ impl GlobalChatServer {
     }
 
     pub fn spawn_timers(self: &Arc<Self>) {
+        if PRF_AUTO_CREATE_EVENT_FLAG {
+            // Both timers log under the name of the DB check, as the original does.
+            let me = Arc::downgrade(self);
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(PRF_AUTO_CREATE_INTERVAL);
+                tick.tick().await;
+                loop {
+                    tick.tick().await;
+                    let Some(s) = me.upgrade() else { break };
+                    if let Err(e) = s.auto_create_prf().await {
+                        tracing::error!("GlobalChatServer: [check_db_connection:] fatal error {e}");
+                    }
+                }
+            });
+            let me = Arc::downgrade(self);
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(PRF_AUTO_HELP_INTERVAL);
+                tick.tick().await;
+                loop {
+                    tick.tick().await;
+                    let Some(s) = me.upgrade() else { break };
+                    if let Err(e) = s.auto_prf_send_help().await {
+                        tracing::error!("GlobalChatServer: [check_db_connection:] fatal error {e}");
+                    }
+                }
+            });
+        }
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(RAID_HELP_SEND_TIME);
@@ -124,6 +162,83 @@ impl GlobalChatServer {
                 tracing::info!("GlobalChatServer: [Login Num] {}", s.online.len());
             }
         });
+    }
+
+    /// `owner.current_avatar`: the player's first avatar. Without one the
+    /// original goes on with an unsaved `Avatar.new` (no id).
+    async fn prf_owner_avatar(&self, owner: &Player) -> anyhow::Result<Option<LiveAvatar>> {
+        let aid: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(owner.id).fetch_optional(&self.pool).await?;
+        let Some(aid) = aid else { return Ok(None) };
+        let mut a = LiveAvatar::load(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `get_prf_inv_num' for nil:NilClass"))?;
+        a.ach.no_event = true;
+        Ok(Some(a))
+    }
+
+    /// `GlobalChatController::auto_create_prf`.
+    async fn auto_create_prf(&self) -> anyhow::Result<()> {
+        use chrono::Datelike;
+        let pool = &self.pool;
+        if !PRF_AUTO_PRF_WDAY.contains(&crate::time::now().weekday().num_days_from_sunday()) {
+            return Ok(());
+        }
+        let owner = Player::get_prf_owner_player(pool).await?;
+        let mut avatar = self.prf_owner_avatar(&owner).await?;
+        let aid = avatar.as_ref().map(|a| a.id());
+        let num = match avatar.as_mut() {
+            Some(a) => a.get_prf_inv_num().await?,
+            None => 0,
+        };
+        if num < PRF_AUTO_PRF_MAX {
+            // The first call is short of one argument: 10 becomes the server
+            // type and the vortex type the power, with the normal type.
+            Profound::get_new_profound(pool, aid, false, RAID_EVENT_AUTO_CREATE_GROUP_ID, Some(10), PRF_TYPE_MMO_EVENT, PRF_TYPE_NORMAL).await?;
+            let mut pr =
+                Profound::get_new_profound(pool, aid, false, RAID_EVENT_AUTO_CREATE_GROUP_ID, owner.server_type, 10, PRF_TYPE_MMO_EVENT)
+                    .await?
+                    .ok_or_else(|| anyhow::anyhow!("undefined method `p_data' for nil:NilClass"))?;
+            let start_score = pr
+                .p_data(pool)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("undefined method `finder_start_point' for nil:NilClass"))?
+                .finder_start_point;
+            ProfoundInventory::get_new_profound_inventory(pool, aid, pr.id, true, start_score).await?;
+            tracing::info!("GlobalChatController: [auto_create_prf] create auto profound hash:{}", pr.profound_hash.as_deref().unwrap_or(""));
+        }
+        Ok(())
+    }
+
+    /// `GlobalChatController::auto_prf_send_help`.
+    async fn auto_prf_send_help(&self) -> anyhow::Result<()> {
+        let pool = &self.pool;
+        let owner = Player::get_prf_owner_player(pool).await?;
+        let Some(mut avatar) = self.prf_owner_avatar(&owner).await? else { return Ok(()) };
+        for mut pi in ProfoundInventory::get_avatar_battle_list(pool, avatar.id()).await? {
+            let is_vanish = avatar.is_vanished_profound(&mut pi, 0).await?;
+            let Some(p) = pi.profound(pool).await? else { continue };
+            if p.state != Some(PRF_ST_FINISH) && p.state != Some(PRF_ST_VANISH) && !is_vanish {
+                let key = owner.id.to_string();
+                let hash = p.profound_hash.clone();
+                let added = {
+                    let mut st = self.state.lock().unwrap();
+                    if st.help_keys.contains(&key) {
+                        false
+                    } else {
+                        // set_help_cache(key, data) if key&&data
+                        if let Some(h) = hash {
+                            st.cache.insert(key.clone(), (Instant::now(), h));
+                        }
+                        st.help_keys.push(key);
+                        true
+                    }
+                };
+                if added {
+                    // The log line reads a local that does not exist there.
+                    anyhow::bail!("undefined local variable or method `pr' for Unlight::GlobalChatController:Class");
+                }
+            }
+        }
+        Ok(())
     }
 
     /// `add_help_list(key, help)`.

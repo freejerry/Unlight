@@ -6,6 +6,9 @@
 
 use crate::constants::*;
 use crate::time;
+use crate::db::achievement::{ERROR_PARTS_DUPE, TG_AVATAR_ITEM, TG_AVATAR_PART, TG_SLOT_CARD};
+use crate::db::avatar::SCT_WEAPON;
+use crate::db::live_avatar::{LiveAvatar, NOTICE_TYPE_SALE_START};
 use sqlx::{FromRow, SqlitePool};
 
 #[derive(Debug, Clone, FromRow, PartialEq)]
@@ -28,6 +31,21 @@ pub struct Player {
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }
+
+/// `COMEBACK_EVENT` and `RANDOM_SALE_FLAG` (locale constants): both off.
+const COMEBACK_EVENT: bool = false;
+const COMEBACK_CHECK_PERIOD: i64 = 60 * 60 * 24 * 30;
+/// `COMEBACK_SEND_PRESENTS`: the item each friend of a returning player gets.
+const COMEBACK_SEND_PRESENTS: [i64; 1] = [9];
+/// `COMEBACKED_PRESENTS`: `(type, id, num, sct_type)` for the returning player.
+const COMEBACKED_PRESENTS: [(i64, i64, i64, i64); 4] =
+    [(TG_AVATAR_ITEM, 9, 5, SCT_WEAPON), (TG_SLOT_CARD, 5000, 2, SCT_WEAPON), (TG_SLOT_CARD, 5026, 1, SCT_WEAPON), (TG_SLOT_CARD, 6002, 1, SCT_WEAPON)];
+const RANDOM_SALE_FLAG: bool = false;
+const RANDOM_SALE_TIME: i64 = 60 * 60 * 2;
+const RANDOM_SALE_PROBABILITY: i64 = 14;
+const SALE_TYPE_TEN: i64 = 1;
+const NOTICE_TYPE_COMEBK_SUCC: i64 = 11;
+const NOTICE_TYPE_COMEBKED_SUCC: i64 = 12;
 
 const COLUMNS: &str = "id, name, email, salt, verifier, role, state, login_at, logout_at, total_time, \
      last_ip, penalty, session_key, tutorial, server_type, created_at, updated_at";
@@ -145,6 +163,34 @@ impl Player {
         Ok(RG_NG_NONE)
     }
 
+    /// `Player.get_prf_owner_player`: the owner of the automatic vortexes,
+    /// made (with its avatar) on first use. The original keeps the row in
+    /// memcached (`prf_owner`).
+    pub async fn get_prf_owner_player(pool: &SqlitePool) -> anyhow::Result<Player> {
+        const ROLE_ADMIN: i64 = 1;
+        let sql = format!("SELECT {COLUMNS} FROM players WHERE name = 'prf_owner' LIMIT 1");
+        if let Some(p) = sqlx::query_as::<_, Player>(&sql).fetch_optional(pool).await? {
+            return Ok(p);
+        }
+        let now = time::format(time::now());
+        let id = sqlx::query(
+            "INSERT INTO players (name, role, email, salt, created_at, updated_at) \
+             VALUES ('prf_owner', ?, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)",
+        )
+        .bind(ROLE_ADMIN)
+        .bind(&now)
+        .bind(&now)
+        .execute(pool)
+        .await?
+        .last_insert_rowid();
+        let ret = Self::find(pool, id).await?.ok_or_else(|| anyhow::anyhow!("undefined method `id' for nil:NilClass"))?;
+        // Avatar.regist("prf_owner", ret.id, [1], [1], ret.server_type)
+        crate::db::regist::regist(pool, "prf_owner", ret.id, "prf_owner", &[1], &[1], ret.server_type.unwrap_or(0)).await?;
+        // ret.save
+        sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?;
+        Ok(Self::find(pool, id).await?.unwrap_or(ret))
+    }
+
     /// `Player.reregist`. As in Ruby, `server_type` is assigned after the
     /// save and therefore never stored.
     pub async fn reregist(pool: &SqlitePool, name: &str, email: &str, salt: &str, verifier: &str) -> sqlx::Result<()> {
@@ -211,10 +257,88 @@ impl Player {
         self.save_ints(pool, &[("tutorial", self.tutorial)]).await
     }
 
-    /// `login(ip, s_key)`. The comeback presents and random sale branches
-    /// are behind `COMEBACK_EVENT` / `RANDOM_SALE_FLAG`, both `false` in the
-    /// shipped locale constants, and are not ported yet.
-    pub async fn login(&mut self, pool: &SqlitePool, ip: &str, s_key: &str) -> sqlx::Result<bool> {
+    /// `current_avatar` when it has an id: the player's first avatar, as a
+    /// model without events.
+    async fn current_avatar(&self, pool: &SqlitePool) -> anyhow::Result<Option<LiveAvatar>> {
+        let aid: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(self.id).fetch_optional(pool).await?;
+        let Some(aid) = aid else { return Ok(None) };
+        let Some(mut a) = LiveAvatar::load(pool, aid).await? else { return Ok(None) };
+        a.ach.no_event = true;
+        Ok(Some(a))
+    }
+
+    /// `comeback?`
+    fn is_comeback(&self) -> bool {
+        self.penalty() & PN_COMEBACK != 0
+    }
+
+    /// `comebacked?`: away for longer than `COMEBACK_CHECK_PERIOD`.
+    fn comebacked(&self) -> bool {
+        if !COMEBACK_EVENT {
+            return false;
+        }
+        let check_date = time::now() - chrono::Duration::seconds(COMEBACK_CHECK_PERIOD);
+        match self.logout_at.as_deref().and_then(time::parse) {
+            Some(t) => t < check_date,
+            None => false,
+        }
+    }
+
+    /// `comeback_succeed`: every friend gets `COMEBACK_SEND_PRESENTS`.
+    async fn comeback_succeed(&self, pool: &SqlitePool, avatar_name: &str) -> anyhow::Result<bool> {
+        let mut ret = false;
+        for (a, b, t) in crate::db::profound::friend_links(pool, self.id, self.server_type).await? {
+            if t != Some(crate::db::social::TYPE_FRIEND) {
+                continue;
+            }
+            let other = if a == Some(self.id) { b } else { a };
+            let pl = match other {
+                Some(o) => Player::find(pool, o).await?,
+                None => None,
+            };
+            let Some(pl) = pl else { continue };
+            let mut notice_str = format!("{avatar_name},");
+            let pre_no_set: Vec<String> = COMEBACK_SEND_PRESENTS.iter().map(|p| p.to_string()).collect();
+            match pl.current_avatar(pool).await? {
+                Some(mut av) => {
+                    for pre in COMEBACK_SEND_PRESENTS {
+                        av.ach.get_item(pre).await?;
+                        ret = true;
+                    }
+                    notice_str += &pre_no_set.join(",");
+                    tracing::info!("<UID:{}>: [player.comeback_succeed]{}: {notice_str}", self.id, pl.id);
+                    av.write_notice(NOTICE_TYPE_COMEBK_SUCC, &notice_str).await?;
+                }
+                None => {
+                    // A friend without an avatar is an unsaved `Avatar.new`:
+                    // the items are stored without an owner, then the
+                    // `refresh` of `write_notice` raises.
+                    for pre in COMEBACK_SEND_PRESENTS {
+                        let item: Option<i64> = sqlx::query_scalar("SELECT id FROM avatar_items WHERE id = ?").bind(pre).fetch_optional(pool).await?;
+                        if item.is_some() {
+                            let now = time::format(time::now());
+                            sqlx::query("INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) VALUES (NULL, ?, 0, NULL, ?, ?)")
+                                .bind(pre)
+                                .bind(&now)
+                                .bind(&now)
+                                .execute(pool)
+                                .await?;
+                        }
+                    }
+                    notice_str += &pre_no_set.join(",");
+                    tracing::info!("<UID:{}>: [player.comeback_succeed]{}: {notice_str}", self.id, pl.id);
+                    anyhow::bail!("Record not found");
+                }
+            }
+        }
+        Ok(ret)
+    }
+
+    /// `login(ip, s_key)`. The comeback presents and the random sale are
+    /// behind `COMEBACK_EVENT` / `RANDOM_SALE_FLAG`, both `false` in the
+    /// shipped locale constants.
+    pub async fn login(&mut self, pool: &SqlitePool, ip: &str, s_key: &str) -> anyhow::Result<bool> {
         if !self.is_auth() {
             return Ok(false);
         }
@@ -225,6 +349,69 @@ impl Player {
         } else {
             self.state = Some(self.state() | ST_LOGIN);
             tracing::info!("Player: Login id:{}", self.id);
+            // Both branches read constants that are off; the avatar is only
+            // looked up when one of them can run.
+            if COMEBACK_EVENT || RANDOM_SALE_FLAG {
+                if let Some(mut av) = self.current_avatar(pool).await? {
+                    // Back after a long absence.
+                    if !self.is_comeback() && self.comebacked() {
+                        let name = av.row.name.clone().unwrap_or_default();
+                        self.comeback_succeed(pool, &name).await?;
+                        let mut notice_str = format!("{name},");
+                        let mut pre_no_set = Vec::new();
+                        for (ty, id, num, sct) in COMEBACKED_PRESENTS {
+                            let mut is_set_pre = true;
+                            for _ in 0..num {
+                                match ty {
+                                    TG_AVATAR_ITEM => av.ach.get_item(id).await?,
+                                    TG_AVATAR_PART => {
+                                        if av.ach.get_part(id, true).await? == ERROR_PARTS_DUPE {
+                                            is_set_pre = false;
+                                        }
+                                    }
+                                    TG_SLOT_CARD => {
+                                        av.ach.get_slot_card(Some(sct), id, true).await?;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            if is_set_pre {
+                                pre_no_set.push(format!("{ty}_{id}_{num}_{sct}"));
+                            }
+                        }
+                        notice_str += &pre_no_set.join(",");
+                        av.write_notice(NOTICE_TYPE_COMEBKED_SUCC, &notice_str).await?;
+                        // comeback: its save_changes stores every pending column.
+                        self.penalty = Some(self.penalty() | PN_COMEBACK);
+                        let now = time::format(time::now());
+                        sqlx::query("UPDATE players SET last_ip = ?, session_key = ?, state = ?, penalty = ?, updated_at = ? WHERE id = ?")
+                            .bind(&self.last_ip)
+                            .bind(&self.session_key)
+                            .bind(self.state)
+                            .bind(self.penalty)
+                            .bind(&now)
+                            .bind(self.id)
+                            .execute(pool)
+                            .await?;
+                        self.updated_at = Some(now);
+                    }
+                    if RANDOM_SALE_FLAG {
+                        use chrono::Datelike;
+                        use rand::Rng;
+                        let now = time::now();
+                        // is_sale_time
+                        let sale = av.row.sale_limit_at.as_deref().and_then(time::parse).is_some_and(|limit| now <= limit);
+                        let login_at = self.login_at.as_deref().and_then(time::parse);
+                        if !sale && login_at.is_none_or(|t| t.ordinal() != now.ordinal()) {
+                            let r = rand::thread_rng().gen_range(0..RANDOM_SALE_PROBABILITY);
+                            if r == 0 {
+                                av.write_notice(NOTICE_TYPE_SALE_START, &format!("{SALE_TYPE_TEN},{RANDOM_SALE_TIME}")).await?;
+                                tracing::info!("Player: RandomSaleStartSet id:{}", self.id);
+                            }
+                        }
+                    }
+                }
+            }
         }
         // auth_off saves every pending change at once.
         self.state = Some(self.state() & !ST_AUTH);
