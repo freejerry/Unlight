@@ -25,6 +25,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--roster", default="1")
     parser.add_argument("--boss-buffs", default="", help="ID:VALUE:TURN,... statuses put on each granted boss")
+    parser.add_argument("--damage-logs", default="", help="CHARACTOR:DAMAGE,... earlier damage logged on each granted vortex")
     parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
     parser.add_argument("--hover", action="append", default=[], help="X,Y stage positions to hover after the scene opens")
     parser.add_argument("--frames", type=int, default=12)
@@ -47,7 +48,7 @@ def main():
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
         if args.profounds:
-            print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs), flush=True)
+            print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs), flush=True)
         page.close()
         flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
         cf.at(flash, 632, 88)

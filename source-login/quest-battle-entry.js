@@ -1168,6 +1168,80 @@ function drawStand(parent, stands, side, id, distance, opening, distanceArt) {
   return { image, part, foe };
 }
 
+const RAGE_PASSIVE_NO = 6; // Duel.RAGE_SKILL_NO
+
+/**
+ * StandCharaImage's Rage passive for a Raid boss: `stand_hate` takes the stand's place in 0.3 s and RageRankingEffect
+ * slides one QuestCharaImage per ranked character in from the right edge, holds it 2 s and takes it away.
+ */
+function createRaidRage(standees, stands, art, signal) {
+  const pawnFor = (character) => {
+    // QuestCharaImage: a reborn character past the reborn set, or any other unknown one, is the monster pawn.
+    const reborn = character > art.rebornBase;
+    return art.pawns[character] ?? (reborn ? undefined : art.pawns[0]);
+  };
+  let ranking = [];
+  function fadeStand(raged) {
+    const stand = standees.querySelector('.quest-battle-stand[data-side="opponent"]');
+    const pose = stands?.[stand?.dataset.standSourceKey ?? stand?.dataset.cardId];
+    // Without a stand_hate child the original tween fails and the stand stays as it is.
+    if (!stand || !pose?.hate) return;
+    const target = raged ? pose.hate : pose.stand;
+    if ((stand.dataset.rage === 'true') === raged) return;
+    stand.dataset.rage = String(raged);
+    const over = stand.cloneNode();
+    over.classList.remove('quest-battle-stand');
+    over.src = BATTLE_CARD_ART + target.file;
+    stand.after(over);
+    const settle = () => {
+      stand.src = over.src;
+      over.remove();
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return settle();
+    const timing = { duration: art.standFadeMs, easing: quadIn };
+    stand.animate([{ opacity: 1 }, { opacity: 0 }], timing);
+    over.animate([{ opacity: 0 }, { opacity: 1 }], timing).finished.then(settle, settle);
+  }
+  function showRanking() {
+    const chips = ranking;
+    ranking = [];
+    for (const [index, chip] of chips.entries()) {
+      const shift = `${art.shownX - art.x}px`;
+      const total = art.slideMs * 2 + art.holdMs;
+      const animation = chip.animate([
+        { translate: '0 0', easing: quadIn }, { translate: `${shift} 0`, offset: art.slideMs / total },
+        { translate: `${shift} 0`, offset: (art.slideMs + art.holdMs) / total, easing: quadIn }, { translate: '0 0' },
+      ], { duration: total, delay: 1 + art.staggerMs * index, fill: 'backwards' });
+      const leave = () => chip.remove();
+      animation.finished.then(leave, leave);
+    }
+  }
+  signal.addEventListener('abort', () => { for (const chip of ranking) chip.remove(); }, { once: true });
+  return {
+    /** sc_raid_rage_info: the boss's damage ranking by character. */
+    on(characters) {
+      for (const chip of ranking) chip.remove();
+      ranking = [];
+      for (const [index, character] of characters.entries()) {
+        const pawn = pawnFor(character);
+        const chip = pawn && sprite(standees, { ...pawn, x: art.x + pawn.x, y: art.y + art.step * index + pawn.y });
+        if (!chip) continue;
+        chip.className = 'raid-battle-rage-pawn';
+        chip.dataset.character = String(character);
+        chip.title = art.help;
+        ranking.push(chip);
+      }
+      fadeStand(true);
+      showRanking();
+    },
+    /** Duel#passiveSkillOff for the foe's Rage passive. */
+    off() {
+      fadeStand(false);
+      showRanking();
+    },
+  };
+}
+
 function drawStands(parent, stands, encounter, opening = false, distanceArt, openingOpponent = -1) {
   const { playerCardIds, opponentCardIds, duel } = encounter;
   return [
@@ -2435,6 +2509,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   const inspections = { player: new Map(), opponent: new Map() };
   const buffs = createQuestBattleBuffs(battle, { layer, place, signal, raidBoss: Boolean(raidBoss), formatRest: raidBoss?.formatRest });
   raidBoss?.subscribeBuffLimit(buffs.bossLimit, signal);
+  const raidRage = raidBoss && hud.raid?.rage ? createRaidRage(standees, stands, hud.raid.rage, signal) : null;
+  let ragePassive = false;
+  raidBoss?.subscribeRage?.(characters => raidRage?.on(characters), signal);
   // Duel bonuses play one after another, each where the view sequence had reached when it arrived.
   let bonusTail = Promise.resolve();
   const bonuses = createStagedEvents(event => (bonusTail = bonusTail.then(() => playBonus?.(event))));
@@ -2755,7 +2832,14 @@ async function renderBattleHud(battle, sourceAvatar, {
     const pendingDraw = source && (source.turn > visibleTurn || (source.turn === visibleTurn && !drawn));
     const staged = pendingDraw && drawing?.turn === source.turn ? drawing.badges : null;
     const baseline = pendingDraw ? source.passiveBaseline : null;
-    passiveBadges?.update(actors, staged ?? baseline ?? latest.passiveBadges, latest.weaponBonuses);
+    const badges = staged ?? baseline ?? latest.passiveBadges;
+    passiveBadges?.update(actors, badges, latest.weaponBonuses);
+    if (raidRage) {
+      const raged = Boolean(badges?.opponent?.some(actor => actor.activeNos?.includes?.(RAGE_PASSIVE_NO)
+        || actor.activeNos?.has?.(RAGE_PASSIVE_NO)));
+      if (ragePassive && !raged) raidRage.off();
+      ragePassive = raged;
+    }
   }
 
   function standShift(side, actor) {

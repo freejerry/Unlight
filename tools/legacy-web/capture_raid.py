@@ -25,11 +25,12 @@ STEPS = {"chat-open": "#lobby-raid-chat-open", "chat-close": "#lobby-raid-chat-c
          "copy-close": "#lobby-raid-copy-close", "alert-ok": "#login-alert button"}
 
 
-def grant_profounds(server, name, arguments, boss_buffs=""):
+def grant_profounds(server, name, arguments, boss_buffs="", damage_logs=""):
     result = subprocess.run(
         ["ruby", str(cm.ROOT / "tools/legacy-server/raid-profound-fixture.rb"),
          str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, *arguments],
-        cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC", "RAID_BOSS_BUFFS": boss_buffs},
+        cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC", "RAID_BOSS_BUFFS": boss_buffs,
+             "RAID_DAMAGE_LOGS": damage_logs},
         check=True, timeout=60, capture_output=True, text=True)
     return result.stdout.strip().splitlines()[-1]
 
@@ -42,6 +43,7 @@ def main():
     parser.add_argument("--roster", default="1")
     parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
     parser.add_argument("--boss-buffs", default="", help="ID:VALUE:TURN,... statuses put on each granted boss")
+    parser.add_argument("--damage-logs", default="", help="CHARACTOR:DAMAGE,... earlier damage logged on each granted vortex")
     parser.add_argument("--hover-vortex", action="store_true", help="Hover the first vortex and save the mini info")
     parser.add_argument("--select-row", type=int, help="Click this list row (from 0) and save the stage")
     parser.add_argument("--code", help="Text typed into the code panel before a code-confirm step")
@@ -69,7 +71,7 @@ def main():
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
         if args.profounds:
-            print(grant_profounds(server, name, args.profounds.split(","), args.boss_buffs), flush=True)
+            print(grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs), flush=True)
         stage = cm.login(page, origin, name, password)
         expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
         cm.close_news(page)
@@ -112,7 +114,9 @@ def main():
             print("duel", index, stage.get_attribute("data-screen"),
                   battle.get_attribute("data-phase") if battle.count() else None,
                   battle.get_attribute("data-opponent-buffs") if battle.count() else None,
-                  battle.get_attribute("data-boss-buff-panels") if battle.count() else None, flush=True)
+                  battle.get_attribute("data-boss-buff-panels") if battle.count() else None,
+                  page.evaluate("(() => { const s = document.querySelector('.quest-battle-stand[data-side=opponent]');"
+                                " return s ? `rage=${s.dataset.rage} ${s.src.split('/').pop()}` : null; })()"), flush=True)
         if args.duel_hover:
             x, y = (int(value) for value in args.duel_hover.split(","))
             box = stage.bounding_box()

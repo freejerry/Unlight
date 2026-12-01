@@ -70,6 +70,102 @@ SOURCE_DIGESTS = {
     "unit_chara04": "b2b425125e5897e0c460f49116d60f7a4354389022a44dfe3c75b27bcdf2cb26",
     "unit_chara11": "f6fdb01b3ff95d95d14f7bc650a102b79f7e0bcf150e01c318bedfaae0e939d2",
     "unit_chara12": "7c67cb97b7e14dfac14d5f54039ce786d91ed4266b04dadcdb1c572485675496",
+    # QuestCharaImage's whole set, which RageRankingEffect draws for the Raid boss's damage ranking.
+    "unit_mon01": "63cc122fcb9c3a16cc30840694efbd1b8521d67a9610910ca5c637b7c4a194cb",
+    "unit_chara02": "92652083473b434d0bf47aa3222e81025407bf94b6d6388506048e2813451970",
+    "unit_chara05": "8d783aa8c24c6aaa98af80802a55e58dc5fda47c61a8513edbf91b8a7619625e",
+    "unit_chara06": "37ebeb8e6eb4fb15eec776a900e6f7d751d67b06a0c7eaa218fa9153fc50207c",
+    "unit_chara07": "071eeef87d04fd99973c1c57a4b8db95085401727ef26faef2f6f9f2dd0023d4",
+    "unit_chara08": "6b563c56bae447a678da4eeb055b6e1ccad9a822a835cfa530cbe05774c82c5e",
+    "unit_chara09": "8a9b2134a9874e00f911c10d7e6945d5b2ee23ca9dc536b1775e1c0808c44e8e",
+    "unit_chara10": "ed4d9c41c507eea95e08450f71c93d4aefdfdb5d1c863dc2417667336c716cdb",
+    "unit_chara13": "bb3a1fc38deb46e91719cf70e3fd48dedd8811f7086f2e8ef9554e34ed88acae",
+    "unit_chara14": "931b7908a69778837d02f43844822caad8f04d75000acd23ee14bb95ac926690",
+    "unit_chara15": "b81f583535d18900ef7967f45ccaf74d6d46bbdba9f88a34c1508d9896f99910",
+    "unit_chara16": "41db10b0c2741d6483e0929dc22a00272752ff8ea001d5612363686eac8deea8",
+    "unit_chara17": "17f0372571228492d9ce94ab306242ffd0d2a0918f75c4bcca22d76aaeb9cb60",
+    "unit_chara18": "43249ec9e94337095ad776eea5bb5a9f921b9c57fe3ed032d76f1b5b3d25a47d",
+    "unit_chara19": "a7863e19a1724e4e8625dc58e27018b76b74b7c1e0f8fbc80f812a9b0d54f2d5",
+    "unit_chara20": "1e4747c8ee8d0e046ffeb2bde807623ec051b54d832e374f340725619ce822f6",
+    "unit_chara21": "cd8eaeb2a6e0a03d0c66f679ab27b78c1f2e0a46d5dfe70345f86c2747411129",
+    "unit_chara22": "3339f6fea9330b7b3a59ca2c2670c53c30ec20db7bddc365d08958deca7041d9",
+    "unit_chara23": "ca33abd42b2ce107c40c2273dcc19ea36e975324e74da7cd2cae6a67ba4ddca8",
+    "unit_chara24": "620282ae92cada21585b23e74e14c7cb032a8be15b4e925605b1b608c0081175",
+    "unit_chara25": "aa5a24283ac0a1e3fdee4f78d949eca4b053e8a05508523ea096d8e0f2594766",
+    "unit_chara26": "6a7f6977ee019ca7940cd4a2d322d78c22a7252d28e54d212a65593659949d27",
+    "unit_chara27": "41d6f7c322d60e867fab710c2c3ebd9da8b7e823faa5d4dae33ed0f4360e320c",
+    "unit_chara28": "3feb6178e1fe4d5d33e0f62060d6eba6dbfcfd82f108df05b1bd64c71906587c",
+    "unit_chara29": "99fa7d9083f609b97176dd610a6063a91ec41118d9a41bad189309ee70589af6",
+    "unit_chara30": "9cd8405c4751726894e56b6dfa09ace7e3fdaecbc7871867f62a72c5270d2dc5",
+    "unit_chara31": "08617477216780071a6a86c81d22a05e07670fed3fb704a5786897ec94314060",
+    "unit_chara32": "f168cb5c7580f3c2e513161e0ecdfd175c877e226314df59ea44c62577f797e0",
+    "unit_chara33": "936f647796b17732fc3a7ebe90787b7f607e605a375a72b5de2de6de78319bb0",
+    "unit_chara34": "063afd925834e2fafe92af3b4ec49754baccdbe9674de58d5a02b87d8b6c1c70",
+    "unit_chara35": "8a56795624523d4affaaf0964fc8d4c97094eababa02fc74ef98f89b6e2e0161",
+    "unit_chara36": "e321f530214e300f300ef5ccd3b7fdecf1a44cfdf83d1559cf5acae486a64663",
+    "unit_chara37": "86fd72e04730aa4143d58ac119334acbd5926c065b8b5a6117bca3a94a346162",
+    "unit_chara38": "32713eb0f83c2f95b192ac5aa63a0c1114aa961e3671ba5d0fc67c7f699765b9",
+    "unit_chara39": "1e0456882a7c399bfe5aae901e63bd6e3b471bacfd0a53b25a7bb43c339f1f5f",
+    "unit_chara40": "5b5c127b0e9d5186fac2bbda4b6e297a3888d3941b3ffdd1f894edd17af54903",
+    "unit_chara41": "76ea53a289fdecdefae219e5752b61f555fb603a2d69550ee69d8c51dc90f14e",
+    "unit_chara42": "f3028798d874296211e7b5a531b219977ba0f181ab36da1746c7993595184c35",
+    "unit_chara43": "ee69d458f3c801f5c1c2494f89b9cfca2c5ddec5d0eea8aeb0f60ea6b207ffdc",
+    "unit_chara44": "da880d60dfaed3f7a20c6d372f0bfb20c72473cf8fce50cf0ffa75e2c5994a1e",
+    "unit_chara45": "b369f0c9c5b91addd64edb21b862e064f5d4ea93096c09c956a9be197f932bb1",
+    "unit_chara46": "8a5ceb82d666f7a37f88ae2a82603e526251ef897128d3eb5aa7d8e3aa41a9fa",
+    "unit_chara47": "9a1ebeebe40692a30c484c0f872e7311a46a2bf6fd9d09010a0f46bc1576b5c9",
+    "unit_chara48": "fafbc070cd67ec7b37ebec70c0a8dfcaaa693be7864289f7dbb467a34ad863d9",
+    "unit_chara49": "86f6fe3e0284b3c637a5742963843b4b57b128c525d7a95abdb8096bc4f10403",
+    "unit_chara50": "266e48b04622286ad064d729288a3a3b58b4b17794c3510f37fb13355c27bcb1",
+    "unit_chara51": "a766b7568dd089cda7430f25d2948dc29f2a01b862a421f98494d6eac9cf9e58",
+    "unit_chara52": "c75be2678e5e1a3bbf4bc51402cc213da92db0ed35398cd3e59f28b8e9d9b1c8",
+    "unit_chara53": "2f9696821871814bf86b8fe7a116aae8b4ff11d83d2df5f4723bff2d96cbe47f",
+    "unit_chara54": "a533c72ff8a73d6b6792cc53f71ba6074300097d9f31848b5931696c4911092a",
+    "unit_chara55": "645b1e8ee68e31ec7a9d567b6fd4e16f1e818bd8cef823cba0e38060e84d0831",
+    "unit_chara56": "89053dc1530e3919d81485d427d445932c42729adac7c8fce73d0a90d309b8f0",
+    "unit_chara57": "b0a1b9e30f6551ed3569f23e0f0a30a8329a6015c690046e244b4160c3842978",
+    "unit_chara58": "3262101ae43ff1fcdfc9f6daa6d6bfee67d56809eb825035942447171ac1c488",
+    "unit_chara59": "7767670d4e5f59a0ccdba1357347a7c9ad2fb685d46c2fc9b5875aeff0a06f60",
+    "unit_chara60": "2c977d3eed9e15e92c049cc9e3006ac10aa7a50eb03f459303f07b0d45d9a365",
+    "unit_chara61": "c43087bde9344cc7e0d0f5ee1f7d91db343fc74a013942491e514fbebb6bf2a7",
+    "unit_chara62": "c09727b4acd255b3b80894c2f44626f95eab2efc989b09e296331b585bb1b230",
+    "unit_chara63": "004d6e49176a8bd7210b61f5508158aebbecbfe20c2a37fa4f52e083997d5ef8",
+    "unit_chara64": "03d12df3f108ddb7659d65246a1dc8e79b5e31e6b2a3a5d106ca37992ef00a77",
+    "unit_chara65": "e7aaac20775827e9f7903df9ef6d8500196edb1f76e3d01278cee553a868ba67",
+    "unit_chara66": "8431f294f4815b4487067ab8d8af28bac8105bfae992bedd48587237dbe91542",
+    "unit_chara67": "af7a960f48101a0c16538532ee6a1565b16f7c009cd2cefa419968622c7f83d3",
+    "unit_chara68": "4c4b707905bb6ee6215c906adc056630500fa75c6d87a04262008871a5eead65",
+    "unit_chara69": "cf1ff0c884fa9e455693ca763e348d7bda1088cc4412b8b43dbd627559c18a0a",
+    "unit_chara70": "6d3a494ede83e42fbbb005b42a0aed9d819b148709ce637d1766a4b3ddc75b76",
+    "unit_chara71": "f2540f81923351c30ac510eacf58179a00f4c9801d90ed30ed002545af6f8948",
+    "unit_chara72": "dc6870fdc7dec02b984d81f80d1edb4b2c32d52444bf9d60629a8a494fea14d4",
+    "unit_chara73": "d05bc603ceba2cb21af6dd13551703a709f9996eec4a8a9c2cf7cc8c7ee61c96",
+    "unit_chara74": "f61e07777282caa4a22f5c30cbfd1f4e8f246269063d77beb46737b1cbdff0c2",
+    "unit_chara75": "d819d12b9f542810949f58de4f3477209e6d2e131710a0d453b65614e1c12f8f",
+    "unit_chara76": "38db96fd5ed6840ff489ade02d6f847fa7706a9c3e41044e94702d2002ea73d5",
+    "unit_chara77": "da935297109d1ee507acd1f5c2f270e6d5b9e60cfccffed81a6a82eaa53c18b2",
+    "unit_chara01n": "b7b6a68cc786ba4ac43ca8c35a9a5cda0935fe0c00fe4382923684658899c41d",
+    "unit_chara02n": "92652083473b434d0bf47aa3222e81025407bf94b6d6388506048e2813451970",
+    "unit_chara03n": "6cd2e124f7efd8a71e8d332d9da104e6cb191c975222424012e4bb257ea75482",
+    "unit_chara04n": "b2b425125e5897e0c460f49116d60f7a4354389022a44dfe3c75b27bcdf2cb26",
+    "unit_chara05n": "8d783aa8c24c6aaa98af80802a55e58dc5fda47c61a8513edbf91b8a7619625e",
+    "unit_chara06n": "37ebeb8e6eb4fb15eec776a900e6f7d751d67b06a0c7eaa218fa9153fc50207c",
+    "unit_chara07n": "071eeef87d04fd99973c1c57a4b8db95085401727ef26faef2f6f9f2dd0023d4",
+    "unit_chara08n": "6b563c56bae447a678da4eeb055b6e1ccad9a822a835cfa530cbe05774c82c5e",
+    "unit_chara11n": "f6fdb01b3ff95d95d14f7bc650a102b79f7e0bcf150e01c318bedfaae0e939d2",
+    "unit_chara12n": "7c67cb97b7e14dfac14d5f54039ce786d91ed4266b04dadcdb1c572485675496",
+    "unit_chara13n": "bb3a1fc38deb46e91719cf70e3fd48dedd8811f7086f2e8ef9554e34ed88acae",
+    "unit_chara14n": "931b7908a69778837d02f43844822caad8f04d75000acd23ee14bb95ac926690",
+    "unit_chara15n": "b81f583535d18900ef7967f45ccaf74d6d46bbdba9f88a34c1508d9896f99910",
+    "unit_chara16n": "41db10b0c2741d6483e0929dc22a00272752ff8ea001d5612363686eac8deea8",
+    "unit_chara17n": "17f0372571228492d9ce94ab306242ffd0d2a0918f75c4bcca22d76aaeb9cb60",
+    "unit_chara18n": "43249ec9e94337095ad776eea5bb5a9f921b9c57fe3ed032d76f1b5b3d25a47d",
+    "unit_chara19n": "a7863e19a1724e4e8625dc58e27018b76b74b7c1e0f8fbc80f812a9b0d54f2d5",
+    "unit_chara22n": "3339f6fea9330b7b3a59ca2c2670c53c30ec20db7bddc365d08958deca7041d9",
+    "unit_chara24n": "620282ae92cada21585b23e74e14c7cb032a8be15b4e925605b1b608c0081175",
+    "unit_chara26n": "6a7f6977ee019ca7940cd4a2d322d78c22a7252d28e54d212a65593659949d27",
+    "unit_chara27n": "41d6f7c322d60e867fab710c2c3ebd9da8b7e823faa5d4dae33ed0f4360e320c",
+    "unit_chara28n": "3feb6178e1fe4d5d33e0f62060d6eba6dbfcfd82f108df05b1bd64c71906587c",
     "bg_btl00a": "d31ddf773955018d227b9bec7a9b3d40d566e111bde7eef10050792eed1b91b3",
     "bg_btl00a_far": "fc69665706cffedd9ca894d99dfde48a6db2cc0e6de40d4a2a123d54afb32170",
     "bg_btl01a": "98436e85b7ecc4dbf55dad84d98f87c917dae46feba78b2bc3bb7904b059ec8b",
@@ -190,6 +286,7 @@ BATTLE_SOURCE_DIRS = {
     **dict.fromkeys(("op_hukidashi", "op_up", "op_down", "op_name"), "game/opening"),
     **dict.fromkeys(("move_f_ch", "move_b_ch", "move_s_ch", "move_c_ch"), ""),
 }
+RAGE_REBORN_PAWNS = (1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 22, 24, 26, 27, 28)
 MOVE_FACE_SOURCES = {
     "1": "standchara01_f", "21": "standchara03_f", "31": "standchara04_f",
     "82": "standchara09_f",
@@ -941,7 +1038,7 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
     return pieces, shapes
 
 
-def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False, raid_hud=False,
+def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False, raid_hud=False, rage_pawns=False,
             chat_tabs=False, watch_avatar=False):
     manifest_path = art / "sources.json"
     manifest = json.loads(manifest_path.read_text())
@@ -953,7 +1050,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     castle_art = {name: layer for name, layer in manifest["layers"].items()
                   if castle_stages and name.startswith("quest-battle-stage00-")}
     selective = (move_faces or battle_stages or character_change or battle_bonus or chat_tabs or watch_avatar
-                 or raid_hud)
+                 or raid_hud or rage_pawns)
     if not selective:
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
@@ -1343,6 +1440,26 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "fadeMs": 500,
         }
 
+    def rage_ranking_art():
+        # RageRankingEffect: one QuestCharaImage per ranked character slides in from x 775 to 732 at y 175 + 34 * rank.
+        def pawn(name, filename):
+            source = movie(name)
+            frames = list(timeline(source.root))
+            if len(frames) != 1:
+                raise ValueError(f"Expected one frame in pawn {source.path}")
+            return add(source, filename, frames[0][1], "pawn")
+        pawns = {"0": pawn("unit_mon01", "pawn-mon01")}
+        pawns.update({str(number): pawn(f"unit_chara{number:02}", f"pawn-{number:02}") for number in range(1, 78)})
+        # _SourceSetReborn: characters 9, 10 and 20 keep their first pawn, 21, 23 and 25 fall back to the monster.
+        for number in range(1, 29):
+            if number in RAGE_REBORN_PAWNS:
+                pawns[str(4000 + number)] = pawn(f"unit_chara{number:02}n", f"pawn-{number:02}n")
+            else:
+                pawns[str(4000 + number)] = pawns[str(number)] if number in (9, 10, 20) else pawns["0"]
+        return {"pawns": pawns, "rebornBase": 4000, "x": 775, "shownX": 732, "y": 175, "step": 34,
+                "slideMs": 200, "holdMs": 2000, "staggerMs": 200, "standFadeMs": 300, "help": "Rage Ranking",
+                "source": "app/client/src/view/scene/raid/RageRankingEffect.as"}
+
     def character_change_reserve():
         source = movie("chara_status")
         _, parts = next(timeline(source.root))
@@ -1459,7 +1576,10 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         if watch_avatar:
             manifest["battle"]["hud"]["movePresentation"]["watch"] = watch_avatar_art()
         if raid_hud:
-            manifest["battle"]["hud"]["raid"] = raid_hud_art()
+            manifest["battle"]["hud"]["raid"] = raid_hud_art() | {
+                key: value for key, value in manifest["battle"]["hud"].get("raid", {}).items() if key == "rage"}
+        if rage_pawns:
+            manifest["battle"]["hud"]["raid"]["rage"] = rage_ranking_art()
         if chat_tabs:
             manifest["battle"]["hud"]["chat"]["tabs"] = chat_tab_art()
             manifest["battle"]["hud"]["chat"]["talk"] = chat_talk_art()
@@ -1646,7 +1766,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "combat": {"points": {"digits": digits, "playerX": 219, "foeX": 543, "y": 263, "digitWidth": 40}},
             "chat": chat_art(),
             "skills": skill_art(),
-            "raid": raid_hud_art(),
+            "raid": raid_hud_art() | {"rage": rage_ranking_art()},
             "bonus": {"initial": 0, "x": 10, "y": 150, "width": 170, "height": 100,
                       "color": "#e0e0e0", "fontSize": 18, "letterSpacing": 2,
                       **duel_bonus_art()},
@@ -1791,11 +1911,13 @@ if __name__ == "__main__":
     parser.add_argument("--chat-tabs", action="store_true", help="refresh only the Game/Match chat tab buttons")
     parser.add_argument("--watch-avatar", action="store_true",
                         help="refresh only the Watch spectator sign and room-out button")
+    parser.add_argument("--rage-pawns", action="store_true",
+                        help="Only add the Rage Ranking pawns of every character to an existing manifest")
     parser.add_argument("--raid-hud", action="store_true",
                         help="Only add the Raid duel turn limit, POINTS plate and label boxes to an existing manifest")
     parser.add_argument("--battle-bonus", action="store_true",
                         help="refresh only the duel bonus message artwork")
     args = parser.parse_args()
     extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
-            args.character_change, battle_bonus=args.battle_bonus, raid_hud=args.raid_hud, chat_tabs=args.chat_tabs,
+            args.character_change, battle_bonus=args.battle_bonus, raid_hud=args.raid_hud, rage_pawns=args.rage_pawns, chat_tabs=args.chat_tabs,
             watch_avatar=args.watch_avatar)

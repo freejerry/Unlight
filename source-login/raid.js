@@ -861,6 +861,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   // RaidServer.scDetermineSession starts RaidCtrl.battle 1.1 s later; RaidView.loading then burns the scene away.
   const scoreListeners = new Set();
   const limitListeners = new Set();
+  const rageListeners = new Set();
   async function openDuel(duel) {
     await new Promise(resolve => { window.setTimeout(resolve, 1100); });
     if (lifetime.aborted || !onRaidDuel) return;
@@ -874,6 +875,12 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
           subscribeScore(listener, scope) {
             scoreListeners.add(listener);
             scope.addEventListener('abort', () => scoreListeners.delete(listener), { once: true });
+          },
+          // sc_raid_rage_info comes with the first turn, before the HUD exists.
+          subscribeRage(listener, scope) {
+            if (duel.rage) listener(duel.rage);
+            rageListeners.add(listener);
+            scope.addEventListener('abort', () => rageListeners.delete(listener), { once: true });
           },
           // sc_add_buff_limit can arrive before the duel's HUD exists; the HUD takes those first.
           subscribeBuffLimit(listener, scope) {
@@ -1036,8 +1043,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     raid = opened;
     await refreshProfounds();
     if (lifetime.aborted) return;
-    raid.subscribe(({ kind, profoundId, change, code, hash, duel, score, limit }) => {
-      if (kind === 'duel-score') for (const listener of scoreListeners) listener(score);
+    raid.subscribe(({ kind, profoundId, change, code, hash, duel, score, limit, characters }) => {
+      if (kind === 'duel-rage') for (const listener of rageListeners) listener(characters);
+      else if (kind === 'duel-score') for (const listener of scoreListeners) listener(score);
       else if (kind === 'duel-buff-limit') for (const listener of limitListeners) listener(limit);
       else if (kind === 'profound') void changeProfound(profoundId, change).catch(() => {});
       else if (kind === 'error') {

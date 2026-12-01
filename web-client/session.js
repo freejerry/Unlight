@@ -6969,7 +6969,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         entry.duelSession = null;
         if (!request || !session || entry.duel) throw new SessionError('protocol');
         const { level, exp } = initialData.avatar;
-        const duel = { profoundId: request.profoundId, turns: request.turns, score: null, buffLimits: [], outcome: null };
+        const duel = { profoundId: request.profoundId, turns: request.turns, score: null, buffLimits: [], rage: null, outcome: null };
         const opening = Object.freeze({ roomId: `raid-${request.inventoryId}-${++entry.duelCount}`, rule: start.multi ? 1 : 0,
           stage: session.stage, playerCardIds: session.playerCardIds, opponentCardIds: session.opponentCardIds,
           playerDamage: session.playerDamage, opponentDamage: session.opponentDamage, opponentName: session.opponentName,
@@ -6982,6 +6982,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           avatarBefore: Number.isInteger(level) && level > 0 && Number.isInteger(exp) && exp >= 0 ? Object.freeze({ level, exp }) : null,
           get score() { return duel.score; },
           get buffLimits() { return duel.buffLimits.slice(); },
+          get rage() { return duel.rage; },
           get outcome() { return duel.outcome; },
           // RaidView.exitGame: the duel objects leave and the Raid scene comes back.
           close() {
@@ -7030,7 +7031,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           } else if (command === RAID_RAGE_REPLY) {
             const cards = reply.string(DUEL_MESSAGE_LIMIT, true);
             reply.done();
-            if (entry.ready) publish({ kind: 'duel-rage', cards: cards === '' ? [] : cards.split(',') });
+            // RaidController#boss_on_rage_against_event_handler: the ranked characters' IDs, comma separated.
+            const characters = Object.freeze(cards === '' ? [] : cards.split(',').map(Number));
+            if (characters.some(id => !Number.isSafeInteger(id) || id < 0)) throw new SessionError('protocol');
+            if (entry.duel) entry.duel.rage = characters;
+            if (entry.ready) publish({ kind: 'duel-rage', characters });
           } else if (command === RAID_PROFOUND_MESSAGE_REPLY) {
             const text = reply.string(DUEL_MESSAGE_LIMIT, true);
             reply.done();

@@ -275,3 +275,21 @@ test('a Raid boss status limit list keeps one row per status and value and drops
   applyBossBuffLimit(list, { buffId: 5, value: 1, turn: 1, limitTime: 60 }, 63500);
   assert.deepEqual(list.map(({ buffId, value }) => [buffId, value]), [[3, 2], [1, 2], [5, 1]]);
 });
+
+test('the Rage Ranking pawns cover every QuestCharaImage source and the enraged stands keep the stand box', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { battle } = JSON.parse(await readFile(new URL('../../source-login/quest-art/sources.json', import.meta.url), 'utf8'));
+  const { rage } = battle.hud.raid;
+  assert.equal(Object.keys(rage.pawns).length, 106);
+  assert.equal(rage.pawns[4009].file, rage.pawns[9].file);
+  assert.equal(rage.pawns[4021].file, rage.pawns[0].file);
+  assert.notEqual(rage.pawns[4001].file, rage.pawns[1].file);
+  assert.deepEqual([rage.x, rage.shownX, rage.y, rage.step], [775, 732, 175, 34]);
+  const { stands, provenance } = JSON.parse(await readFile(new URL('../../source-login/battle-card-art/index.json', import.meta.url), 'utf8'));
+  const enraged = Object.values(stands).filter(pose => pose.hate);
+  assert.equal(enraged.length, 11);
+  for (const { hate, stand } of enraged) {
+    assert.deepEqual([hate.x, hate.y, hate.width, hate.height], [stand.x, stand.y, stand.width, stand.height]);
+    assert.equal(provenance[hate.file].colorTransform, '128r+128 128g+0 128b+0');
+  }
+});

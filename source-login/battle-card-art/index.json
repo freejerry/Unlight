@@ -16504,6 +16504,13 @@
         "width": 230,
         "height": 291
       },
+      "hate": {
+        "file": "stand-30001-hate.png",
+        "x": -127,
+        "y": -289,
+        "width": 230,
+        "height": 291
+      },
       "opening": {
         "file": "stand-30001-opening.png",
         "x": -220,
@@ -16664,6 +16671,13 @@
       },
       "stand": {
         "file": "stand-30035-stand.png",
+        "x": -127,
+        "y": -289,
+        "width": 230,
+        "height": 291
+      },
+      "hate": {
+        "file": "stand-30035-hate.png",
         "x": -127,
         "y": -289,
         "width": 230,
@@ -16834,6 +16848,13 @@
         "width": 194,
         "height": 357
       },
+      "hate": {
+        "file": "stand-30006-hate.png",
+        "x": -107,
+        "y": -351,
+        "width": 194,
+        "height": 357
+      },
       "opening": {
         "file": "stand-30006-opening.png",
         "x": -220,
@@ -16999,6 +17020,13 @@
         "width": 95,
         "height": 130
       },
+      "hate": {
+        "file": "stand-30017-hate.png",
+        "x": -47,
+        "y": -271,
+        "width": 95,
+        "height": 130
+      },
       "opening": {
         "file": "stand-30017-opening.png",
         "x": -220,
@@ -17159,6 +17187,13 @@
       },
       "stand": {
         "file": "stand-30018-stand.png",
+        "x": -333,
+        "y": -372,
+        "width": 471,
+        "height": 385
+      },
+      "hate": {
+        "file": "stand-30018-hate.png",
         "x": -333,
         "y": -372,
         "width": 471,
@@ -17824,6 +17859,13 @@
         "width": 456,
         "height": 414
       },
+      "hate": {
+        "file": "stand-30033-hate.png",
+        "x": -288,
+        "y": -390,
+        "width": 456,
+        "height": 414
+      },
       "opening": {
         "file": "stand-30033-opening.png",
         "x": -220,
@@ -17989,6 +18031,13 @@
         "width": 456,
         "height": 414
       },
+      "hate": {
+        "file": "stand-30032-hate.png",
+        "x": -288,
+        "y": -390,
+        "width": 456,
+        "height": 414
+      },
       "opening": {
         "file": "stand-30032-opening.png",
         "x": -220,
@@ -18149,6 +18198,13 @@
       },
       "stand": {
         "file": "stand-30031-stand.png",
+        "x": -288,
+        "y": -390,
+        "width": 456,
+        "height": 414
+      },
+      "hate": {
+        "file": "stand-30031-hate.png",
         "x": -288,
         "y": -390,
         "width": 456,
@@ -21282,6 +21338,13 @@
         "width": 582,
         "height": 451
       },
+      "hate": {
+        "file": "stand-30010-hate.png",
+        "x": -356,
+        "y": -419,
+        "width": 582,
+        "height": 451
+      },
       "opening": {
         "file": "stand-30010-opening.png",
         "x": -220,
@@ -21440,6 +21503,13 @@
         "width": 582,
         "height": 451
       },
+      "hate": {
+        "file": "stand-30011-hate.png",
+        "x": -356,
+        "y": -419,
+        "width": 582,
+        "height": 451
+      },
       "opening": {
         "file": "stand-30011-opening.png",
         "x": -220,
@@ -21593,6 +21663,13 @@
     "30012": {
       "stand": {
         "file": "stand-30012-stand.png",
+        "x": -356,
+        "y": -419,
+        "width": 582,
+        "height": 451
+      },
+      "hate": {
+        "file": "stand-30012-hate.png",
         "x": -356,
         "y": -419,
         "width": 582,
@@ -25997,6 +26074,94 @@
       "sha256": "548c69f75d4469705f1525633f251fa92ec1f55ab85652c463ee58afb70dfc30",
       "sourceInstance": "up",
       "sourceShape": 2
+    },
+    "stand-30001-hate.png": {
+      "source": "public/image/standchara/standmon1001_00.swf",
+      "sourceSha256": "42c8aec18b7cbb602e3b5a0645010acb20659351fad9fad1fc40edbaf22c1fd4",
+      "sha256": "d8dd55b5b9c5e2e6c39a03bcb6413fbf348920e3872683d584e05aea68f516f2",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30035-hate.png": {
+      "source": "public/image/standchara/standmon1001_01.swf",
+      "sourceSha256": "34ff26e93dd8708bd9f3ca6066aa3aee6c24d1791d5753b6bd0963b2c7ac92e9",
+      "sha256": "47761c381fbc01add891d38a0f5aa16e389d899472c3a5fb659428ce08ae8165",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30006-hate.png": {
+      "source": "public/image/standchara/standmon1002_00.swf",
+      "sourceSha256": "bcab191ff5da6b298dbadec4890e0e3bc1ad41deff497ed0c70eac3f1b295b3e",
+      "sha256": "fad9ee6dab1a1e83a1535ce27213af673c96f5066ec2334a69c661ba65ae90a2",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30010-hate.png": {
+      "source": "public/image/standchara/standmon1003_00.swf",
+      "sourceSha256": "1964d468d1793340da44336c154bc978599898eed18c761f67fd0f15debfe077",
+      "sha256": "e258978996272c6d177f280abaf6eaad760a777e717c2bb61a3ff914a11d4ed9",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30011-hate.png": {
+      "source": "public/image/standchara/standmon1003_01.swf",
+      "sourceSha256": "e14714c003eb5a44f257f0b3b61aae1d455abb9d97ed1963321c0bbe22ebd373",
+      "sha256": "39c9514d8e619cfb794b5ba4d64bab97a8dbedbde65542ebc78ee0a379823ab6",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30012-hate.png": {
+      "source": "public/image/standchara/standmon1003_02.swf",
+      "sourceSha256": "f253e740d3dea4aabdbdecafddc70cd88f6f55f2db269a9420294f5fc7595f64",
+      "sha256": "fece6f5cf335b99ff726ede0f6784bd6d84644af2776f0f5898d7a6a18001ba2",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30017-hate.png": {
+      "source": "public/image/standchara/standmon1004_00.swf",
+      "sourceSha256": "b41f0bc8824512eb75b9c82625b272c3b8f5c71d5d5027dc4beaadc31f9351ee",
+      "sha256": "acc71b2cf69f40fb432cfee04f1032b613f85451cca0fa2307299107844c9152",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30018-hate.png": {
+      "source": "public/image/standchara/standmon1005_00.swf",
+      "sourceSha256": "2112873bd684a19ac43d4e1b168e780a305f62cdc9abc7721f06f2a0eba34c8c",
+      "sha256": "72477cbf4406b5e19a6cfdc9e0efdb8a644ad78d9bcf53d4b7171151e4fa2170",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30033-hate.png": {
+      "source": "public/image/standchara/standmon1007_00.swf",
+      "sourceSha256": "6e817cf9b24e6d6e30f01816af948b275cf7b03021fca7f7a64049671e0c437a",
+      "sha256": "b598cea99c43979dbb9d5337c62388a1878c3b797672284ae3ce091ff5356464",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30032-hate.png": {
+      "source": "public/image/standchara/standmon1007_01.swf",
+      "sourceSha256": "61a3a5fc022e8669a4bec78e0378ca1a67a118a5b6e1588e206a7b1f8eedadff",
+      "sha256": "65a3fce5d965aeef08f068bb60db1da587c16bdbdea722705b4033d7ab407fe6",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-30031-hate.png": {
+      "source": "public/image/standchara/standmon1007_02.swf",
+      "sourceSha256": "0b0a91321441e31582dc981331177f2d53f85be032113fad40eb6ac887460fa8",
+      "sha256": "0a86d5c01960cc7e6857707a901b144ca9de78154a6d816ab22f85e557a099ec",
+      "sourceInstance": "stand_hate",
+      "sourceFrame": 1,
+      "colorTransform": "128r+128 128g+0 128b+0"
     }
   },
   "characterReverse": {

@@ -5,6 +5,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 from struct import pack, unpack_from
 from subprocess import check_output
 from tempfile import TemporaryDirectory
@@ -696,10 +697,17 @@ def generate(args):
         index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
         return
 
-    def save_actor(id, name, movie, pin, shapes, *, reuse=None, **details):
+    def save_actor(id, name, movie, pin, shapes, *, reuse=None, tint=None, **details):
         # Opening portraits may extend outside the old 510px actor view.
         for view in ((-250, -560, 510, 650), (-640, -700, 1280, 900), (-640, -700, 1280, 1300)):
             layer = positive(render(movie, shapes, view))
+            if tint:
+                # The placement's color transform: each channel times a 8.8 fixed-point factor plus an offset.
+                bands = layer.split()
+                layer = Image.merge("RGBA", [
+                    band.point(lambda value, m=multiply, a=add: max(0, min(255, value * m // 256 + a)))
+                    for band, (multiply, add) in zip(bands[:3], tint)] + [bands[3]])
+                layer = Image.composite(layer, Image.new("RGBA", layer.size), bands[3].point(lambda alpha: 255 if alpha else 0))
             x0, y0, x1, y1 = layer.getbbox()
             if x0 == 0 or y0 == 0 or x1 == view[2] or y1 == view[3]:
                 continue
@@ -726,6 +734,16 @@ def generate(args):
             reuse = original[name]["file"] if original and name in original else None
             layers[name] = save_actor(id, name, movie, pin, layer,
                                       reuse=reuse, sourceInstance=name, sourceFrame=1)
+        if "stand_hate" in root:
+            # StandCharaImage: a Raid boss's enraged stand takes the stand's place (same position and scale).
+            hate = root["stand_hate"]
+            tint = re.fullmatch(r"(\d+)r\+(\d+) (\d+)g\+(\d+) (\d+)b\+(\d+)", hate.get("cxform", ""))
+            if not tint or hate["idref"] != root["stand"]["idref"]:
+                raise ValueError(f"Unexpected enraged stand in actor {id}")
+            tint = [int(value) for value in tint.groups()]
+            layer = movie.frame(movie.symbols[hate["idref"]], 1)
+            layers["hate"] = save_actor(id, "hate", movie, pin, layer, tint=list(zip(tint[::2], tint[1::2])),
+                                        sourceInstance="stand_hate", sourceFrame=1, colorTransform=hate["cxform"])
         symbol = root["up"]["idref"]
         sequence = list(timeline(movie.symbols[symbol]))
         drawable = next(frame[0]["idref"] for frame in sequence if frame)

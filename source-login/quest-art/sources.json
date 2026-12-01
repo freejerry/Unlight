@@ -16893,6 +16893,1621 @@
       "width": 40,
       "height": 16,
       "sha256": "02b2b93c49f7a94ff9b245d1bb69263fd38febe85bb1e931e948273bedcb6daf"
+    },
+    "quest-detail-pawn-mon01.png": {
+      "source": "data/image/quest/unit_mon01.swf",
+      "sourceSha256": "63cc122fcb9c3a16cc30840694efbd1b8521d67a9610910ca5c637b7c4a194cb",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "33e09c87cc552fbddcd040a23da2dd24037ea7f02abc4629ee7137a142f8c7c1"
+    },
+    "quest-detail-pawn-02.png": {
+      "source": "data/image/quest/unit_chara02.swf",
+      "sourceSha256": "92652083473b434d0bf47aa3222e81025407bf94b6d6388506048e2813451970",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "ee0af23af518c2e7b27f918d69f2f73015be042124b5c9e78228f2be51650a32"
+    },
+    "quest-detail-pawn-05.png": {
+      "source": "data/image/quest/unit_chara05.swf",
+      "sourceSha256": "8d783aa8c24c6aaa98af80802a55e58dc5fda47c61a8513edbf91b8a7619625e",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "c045a99bbcc86d1b2f89e4194444a0cc5f8d0e4a3a6eca0b1f7967a7138ec896"
+    },
+    "quest-detail-pawn-06.png": {
+      "source": "data/image/quest/unit_chara06.swf",
+      "sourceSha256": "37ebeb8e6eb4fb15eec776a900e6f7d751d67b06a0c7eaa218fa9153fc50207c",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "43245e1035c4175cc0c4bb672d086ed6f51e440eac4f26f36b727377ee76984c"
+    },
+    "quest-detail-pawn-07.png": {
+      "source": "data/image/quest/unit_chara07.swf",
+      "sourceSha256": "071eeef87d04fd99973c1c57a4b8db95085401727ef26faef2f6f9f2dd0023d4",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "fff10e7c410810d11d33a8a030db96780f60f455d392fd79d0ab7f4e65995518"
+    },
+    "quest-detail-pawn-08.png": {
+      "source": "data/image/quest/unit_chara08.swf",
+      "sourceSha256": "6b563c56bae447a678da4eeb055b6e1ccad9a822a835cfa530cbe05774c82c5e",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "b2cae2a745c02154a8404e245879e07be50d11788a763dd6fc251e860aa65dcd"
+    },
+    "quest-detail-pawn-09.png": {
+      "source": "data/image/quest/unit_chara09.swf",
+      "sourceSha256": "8a9b2134a9874e00f911c10d7e6945d5b2ee23ca9dc536b1775e1c0808c44e8e",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "6726f528e9bb9e7818799661b9f4091ce9143ef08ac0691cc9d8952504aba328"
+    },
+    "quest-detail-pawn-10.png": {
+      "source": "data/image/quest/unit_chara10.swf",
+      "sourceSha256": "ed4d9c41c507eea95e08450f71c93d4aefdfdb5d1c863dc2417667336c716cdb",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "590527174e62081577568c88baa37d615e099227463e0823d3cedf8a4c5273ad"
+    },
+    "quest-detail-pawn-13.png": {
+      "source": "data/image/quest/unit_chara13.swf",
+      "sourceSha256": "bb3a1fc38deb46e91719cf70e3fd48dedd8811f7086f2e8ef9554e34ed88acae",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "33c39858b71195990e0565671ebfb2e65126cea2ee5a3164110eec017afb8276"
+    },
+    "quest-detail-pawn-14.png": {
+      "source": "data/image/quest/unit_chara14.swf",
+      "sourceSha256": "931b7908a69778837d02f43844822caad8f04d75000acd23ee14bb95ac926690",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "dcdd634d3ae75aa76e852f692672ca03f1e7c009c9c7cf0747645103c1496579"
+    },
+    "quest-detail-pawn-15.png": {
+      "source": "data/image/quest/unit_chara15.swf",
+      "sourceSha256": "b81f583535d18900ef7967f45ccaf74d6d46bbdba9f88a34c1508d9896f99910",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "24b59c9579ce6c7f4bc8fe41912d2052d24ec70b8e964b4155ea5c4d44445b94"
+    },
+    "quest-detail-pawn-16.png": {
+      "source": "data/image/quest/unit_chara16.swf",
+      "sourceSha256": "41db10b0c2741d6483e0929dc22a00272752ff8ea001d5612363686eac8deea8",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "5d8102d7bdb5ae332662bdf451eac3417fee159e4471e7fbb048b4c5f8ee6829"
+    },
+    "quest-detail-pawn-17.png": {
+      "source": "data/image/quest/unit_chara17.swf",
+      "sourceSha256": "17f0372571228492d9ce94ab306242ffd0d2a0918f75c4bcca22d76aaeb9cb60",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "2cf28269ed59680cc3c3f2121434c721df15419e2873ef9fa18ae3ed116a6e78"
+    },
+    "quest-detail-pawn-18.png": {
+      "source": "data/image/quest/unit_chara18.swf",
+      "sourceSha256": "43249ec9e94337095ad776eea5bb5a9f921b9c57fe3ed032d76f1b5b3d25a47d",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "9dfaf4b4aac9624392c201d03233767ef6c7143d94ae53069089c21259449b0e"
+    },
+    "quest-detail-pawn-19.png": {
+      "source": "data/image/quest/unit_chara19.swf",
+      "sourceSha256": "a7863e19a1724e4e8625dc58e27018b76b74b7c1e0f8fbc80f812a9b0d54f2d5",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "0f45cca76c4c5c1e44ad9dbe585dc74a98ce120d1ce01e71e20f279a74c221c1"
+    },
+    "quest-detail-pawn-20.png": {
+      "source": "data/image/quest/unit_chara20.swf",
+      "sourceSha256": "1e4747c8ee8d0e046ffeb2bde807623ec051b54d832e374f340725619ce822f6",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "8e77e53a1ffab90957ed6b3ec11d3b2958243a1ed04eb9e1f8d6f968744956d9"
+    },
+    "quest-detail-pawn-21.png": {
+      "source": "data/image/quest/unit_chara21.swf",
+      "sourceSha256": "cd8eaeb2a6e0a03d0c66f679ab27b78c1f2e0a46d5dfe70345f86c2747411129",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "3450d1262953d145e7712a12ef97453ca1ac99cebd68a26885f8636f521697b4"
+    },
+    "quest-detail-pawn-22.png": {
+      "source": "data/image/quest/unit_chara22.swf",
+      "sourceSha256": "3339f6fea9330b7b3a59ca2c2670c53c30ec20db7bddc365d08958deca7041d9",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "51c1fb78568a50f5459a750125ce30f5bb4644253045ab462cebd9550d03c556"
+    },
+    "quest-detail-pawn-23.png": {
+      "source": "data/image/quest/unit_chara23.swf",
+      "sourceSha256": "ca33abd42b2ce107c40c2273dcc19ea36e975324e74da7cd2cae6a67ba4ddca8",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "ac8948b329c4fcceb8a3293ff46054d806228955727437147f8a0b72e58267cd"
+    },
+    "quest-detail-pawn-24.png": {
+      "source": "data/image/quest/unit_chara24.swf",
+      "sourceSha256": "620282ae92cada21585b23e74e14c7cb032a8be15b4e925605b1b608c0081175",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "5a42924c2c35ec94cbf9c3ea9050b45e35218a5bbe6d85525a966c0333391217"
+    },
+    "quest-detail-pawn-25.png": {
+      "source": "data/image/quest/unit_chara25.swf",
+      "sourceSha256": "aa5a24283ac0a1e3fdee4f78d949eca4b053e8a05508523ea096d8e0f2594766",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "729d64e2d8af7d03eed11934290d168d657935b0450e34f9fa8e8823dfd669e1"
+    },
+    "quest-detail-pawn-26.png": {
+      "source": "data/image/quest/unit_chara26.swf",
+      "sourceSha256": "6a7f6977ee019ca7940cd4a2d322d78c22a7252d28e54d212a65593659949d27",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "77d6647ac04bcb82182b8aa85b1590de1d30ddfa1c3ee01d163698365a9d8a38"
+    },
+    "quest-detail-pawn-27.png": {
+      "source": "data/image/quest/unit_chara27.swf",
+      "sourceSha256": "41d6f7c322d60e867fab710c2c3ebd9da8b7e823faa5d4dae33ed0f4360e320c",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "5928388796624a76a6a87b968d8b804e00489999a91728d32a937f11e3290cbf"
+    },
+    "quest-detail-pawn-28.png": {
+      "source": "data/image/quest/unit_chara28.swf",
+      "sourceSha256": "3feb6178e1fe4d5d33e0f62060d6eba6dbfcfd82f108df05b1bd64c71906587c",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "219d76ece6c6681899707877216d676f35a1a784a6e8fc771fd73bdb823b29a9"
+    },
+    "quest-detail-pawn-29.png": {
+      "source": "data/image/quest/unit_chara29.swf",
+      "sourceSha256": "99fa7d9083f609b97176dd610a6063a91ec41118d9a41bad189309ee70589af6",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "8435e5c51ff9098643ceeb2cfad4aec4108f30fe6a0b622951daaa05328a49f7"
+    },
+    "quest-detail-pawn-30.png": {
+      "source": "data/image/quest/unit_chara30.swf",
+      "sourceSha256": "9cd8405c4751726894e56b6dfa09ace7e3fdaecbc7871867f62a72c5270d2dc5",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "3f1a60713bc3c831e9e2ebf4af9c2050872feef75eca69d02dc95ad4a4806b03"
+    },
+    "quest-detail-pawn-31.png": {
+      "source": "data/image/quest/unit_chara31.swf",
+      "sourceSha256": "08617477216780071a6a86c81d22a05e07670fed3fb704a5786897ec94314060",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "a55b3c66db901e1acb71df8144519da81c299aa1a1f5d1d66acf7c4dd54e1020"
+    },
+    "quest-detail-pawn-32.png": {
+      "source": "data/image/quest/unit_chara32.swf",
+      "sourceSha256": "f168cb5c7580f3c2e513161e0ecdfd175c877e226314df59ea44c62577f797e0",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "123a55ef3c62fda53d7e7dbef96026252eb1a9a4fa9305f17242745ab54321e2"
+    },
+    "quest-detail-pawn-33.png": {
+      "source": "data/image/quest/unit_chara33.swf",
+      "sourceSha256": "936f647796b17732fc3a7ebe90787b7f607e605a375a72b5de2de6de78319bb0",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "1d45b159739bbccf9bd99740a830072f6ae7b0232b92959303d13a88f31ec185"
+    },
+    "quest-detail-pawn-34.png": {
+      "source": "data/image/quest/unit_chara34.swf",
+      "sourceSha256": "063afd925834e2fafe92af3b4ec49754baccdbe9674de58d5a02b87d8b6c1c70",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "7f0f92aedb0a63fe3cce71ed3500fff33ac50e14195dfd18d34b744fb76278aa"
+    },
+    "quest-detail-pawn-35.png": {
+      "source": "data/image/quest/unit_chara35.swf",
+      "sourceSha256": "8a56795624523d4affaaf0964fc8d4c97094eababa02fc74ef98f89b6e2e0161",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "96d40d1182f8b392f4eed99d52079ba67bfdb4791d527fbbcdab9a80d686692d"
+    },
+    "quest-detail-pawn-36.png": {
+      "source": "data/image/quest/unit_chara36.swf",
+      "sourceSha256": "e321f530214e300f300ef5ccd3b7fdecf1a44cfdf83d1559cf5acae486a64663",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "256555c448bad6fd710adf9d0dbcd695e9bd8c8da91335a4d87de5e96bf4f297"
+    },
+    "quest-detail-pawn-37.png": {
+      "source": "data/image/quest/unit_chara37.swf",
+      "sourceSha256": "86fd72e04730aa4143d58ac119334acbd5926c065b8b5a6117bca3a94a346162",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "252a37865b6a1d0db32db2e30da1f3e2d7b2eacc71c31d338f6e6229a089d9d5"
+    },
+    "quest-detail-pawn-38.png": {
+      "source": "data/image/quest/unit_chara38.swf",
+      "sourceSha256": "32713eb0f83c2f95b192ac5aa63a0c1114aa961e3671ba5d0fc67c7f699765b9",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "d0d80af4b97d0234075ff3a6631c8397e152be3b46537f4d0f025fb7411c1ffd"
+    },
+    "quest-detail-pawn-39.png": {
+      "source": "data/image/quest/unit_chara39.swf",
+      "sourceSha256": "1e0456882a7c399bfe5aae901e63bd6e3b471bacfd0a53b25a7bb43c339f1f5f",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "f4ab7b6d76799eb33b361d7249bb97cba6ca430f43234e1cac38a4c11d090883"
+    },
+    "quest-detail-pawn-40.png": {
+      "source": "data/image/quest/unit_chara40.swf",
+      "sourceSha256": "5b5c127b0e9d5186fac2bbda4b6e297a3888d3941b3ffdd1f894edd17af54903",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "08712c7de19ec76a093fac57bd978954116b1338e2400a60eaf7eef77ebbfc0a"
+    },
+    "quest-detail-pawn-41.png": {
+      "source": "data/image/quest/unit_chara41.swf",
+      "sourceSha256": "76ea53a289fdecdefae219e5752b61f555fb603a2d69550ee69d8c51dc90f14e",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "b070bc31fbe12e2195c74693d75189ec8926005482cda6c1edf4f7a2466a2bce"
+    },
+    "quest-detail-pawn-42.png": {
+      "source": "data/image/quest/unit_chara42.swf",
+      "sourceSha256": "f3028798d874296211e7b5a531b219977ba0f181ab36da1746c7993595184c35",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "435416a5bc1bad88853a250b1c100b9441d6175c02947f4165e311fa6f064ad1"
+    },
+    "quest-detail-pawn-43.png": {
+      "source": "data/image/quest/unit_chara43.swf",
+      "sourceSha256": "ee69d458f3c801f5c1c2494f89b9cfca2c5ddec5d0eea8aeb0f60ea6b207ffdc",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "12fd0ef0976287d2a88ceaf571713aa3de1bd2d788631779749483d7f061eeb8"
+    },
+    "quest-detail-pawn-44.png": {
+      "source": "data/image/quest/unit_chara44.swf",
+      "sourceSha256": "da880d60dfaed3f7a20c6d372f0bfb20c72473cf8fce50cf0ffa75e2c5994a1e",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "87aed7f08718fbf9e1ef87f438077be2fdfa8076140798f9fcc988e35c6f53a3"
+    },
+    "quest-detail-pawn-45.png": {
+      "source": "data/image/quest/unit_chara45.swf",
+      "sourceSha256": "b369f0c9c5b91addd64edb21b862e064f5d4ea93096c09c956a9be197f932bb1",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "07abb5fc9124ac396b9af7647338679d9742a29fbefd50f27a77565d4e7d65b8"
+    },
+    "quest-detail-pawn-46.png": {
+      "source": "data/image/quest/unit_chara46.swf",
+      "sourceSha256": "8a5ceb82d666f7a37f88ae2a82603e526251ef897128d3eb5aa7d8e3aa41a9fa",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "630c564ab23f2faeaa4398e6a438f39f1a31417265b2c451154639fc0aab8da8"
+    },
+    "quest-detail-pawn-47.png": {
+      "source": "data/image/quest/unit_chara47.swf",
+      "sourceSha256": "9a1ebeebe40692a30c484c0f872e7311a46a2bf6fd9d09010a0f46bc1576b5c9",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "93cd53f847b486fd9c3cd3387075a9455f708f9c27580c2565d7b4e5bea74afc"
+    },
+    "quest-detail-pawn-48.png": {
+      "source": "data/image/quest/unit_chara48.swf",
+      "sourceSha256": "fafbc070cd67ec7b37ebec70c0a8dfcaaa693be7864289f7dbb467a34ad863d9",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "40a86b2e511b1c5b68e8391102f6612ae3d7dd5fe2eba97e547ab07c496aa566"
+    },
+    "quest-detail-pawn-49.png": {
+      "source": "data/image/quest/unit_chara49.swf",
+      "sourceSha256": "86f6fe3e0284b3c637a5742963843b4b57b128c525d7a95abdb8096bc4f10403",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "dcb7a46aa8ffe78cd3d9fbed5a2dee271239e7cc68f25c6801958a7bb6db1bfd"
+    },
+    "quest-detail-pawn-50.png": {
+      "source": "data/image/quest/unit_chara50.swf",
+      "sourceSha256": "266e48b04622286ad064d729288a3a3b58b4b17794c3510f37fb13355c27bcb1",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "63b9167a2f67f32c49c5d7b046dbd2df555b60c18ae657f942578dd61f8f73b3"
+    },
+    "quest-detail-pawn-51.png": {
+      "source": "data/image/quest/unit_chara51.swf",
+      "sourceSha256": "a766b7568dd089cda7430f25d2948dc29f2a01b862a421f98494d6eac9cf9e58",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "b7437b7418e7f29118e1562ae0b9baaf04fbcc8b7edd06928797749a334ed64b"
+    },
+    "quest-detail-pawn-52.png": {
+      "source": "data/image/quest/unit_chara52.swf",
+      "sourceSha256": "c75be2678e5e1a3bbf4bc51402cc213da92db0ed35398cd3e59f28b8e9d9b1c8",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "a010412ca35af5cff2f627c0beb9f958588c04073e1afef29364ce5dd8101535"
+    },
+    "quest-detail-pawn-53.png": {
+      "source": "data/image/quest/unit_chara53.swf",
+      "sourceSha256": "2f9696821871814bf86b8fe7a116aae8b4ff11d83d2df5f4723bff2d96cbe47f",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "5db074fbd66f407b4c2132f18d838ee5a321d15bf4e485634cea9ea8e759c010"
+    },
+    "quest-detail-pawn-54.png": {
+      "source": "data/image/quest/unit_chara54.swf",
+      "sourceSha256": "a533c72ff8a73d6b6792cc53f71ba6074300097d9f31848b5931696c4911092a",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "e384926e2cfbed4ee84dc2e8eaef64eb40a7e4f1fe2af84e9ae354b956fc56f1"
+    },
+    "quest-detail-pawn-55.png": {
+      "source": "data/image/quest/unit_chara55.swf",
+      "sourceSha256": "645b1e8ee68e31ec7a9d567b6fd4e16f1e818bd8cef823cba0e38060e84d0831",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "efdc4f54042d4ca4dcba47843c6e58dcb7b24018ef87c66024883e4331c229f3"
+    },
+    "quest-detail-pawn-56.png": {
+      "source": "data/image/quest/unit_chara56.swf",
+      "sourceSha256": "89053dc1530e3919d81485d427d445932c42729adac7c8fce73d0a90d309b8f0",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "fd7181c86a80631adbec7e891d7765543922aefc40357d750e76fe4e3f2db515"
+    },
+    "quest-detail-pawn-57.png": {
+      "source": "data/image/quest/unit_chara57.swf",
+      "sourceSha256": "b0a1b9e30f6551ed3569f23e0f0a30a8329a6015c690046e244b4160c3842978",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "256644f00c14e8be0a0c0796ea04f6c4cc353e4e6394da937ba9580a425ead26"
+    },
+    "quest-detail-pawn-58.png": {
+      "source": "data/image/quest/unit_chara58.swf",
+      "sourceSha256": "3262101ae43ff1fcdfc9f6daa6d6bfee67d56809eb825035942447171ac1c488",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "dfa568a5e26320238183b47f38bbfd576efe3d9ffefc38370834ed33b2f04375"
+    },
+    "quest-detail-pawn-59.png": {
+      "source": "data/image/quest/unit_chara59.swf",
+      "sourceSha256": "7767670d4e5f59a0ccdba1357347a7c9ad2fb685d46c2fc9b5875aeff0a06f60",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "f16ff4328f9a5f1c923b773524259b8cce9dbc0b467d7f4829fb0e50f7f4e731"
+    },
+    "quest-detail-pawn-60.png": {
+      "source": "data/image/quest/unit_chara60.swf",
+      "sourceSha256": "2c977d3eed9e15e92c049cc9e3006ac10aa7a50eb03f459303f07b0d45d9a365",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "58ba2ef4c6075c99122d71b09d904f4f62c439a90cf758954a7d7014c45bc9de"
+    },
+    "quest-detail-pawn-61.png": {
+      "source": "data/image/quest/unit_chara61.swf",
+      "sourceSha256": "c43087bde9344cc7e0d0f5ee1f7d91db343fc74a013942491e514fbebb6bf2a7",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "c722943faef6f8b4cae40e13af3dea74fd5fbd025a0b44e01e4c5495cb2f9c9a"
+    },
+    "quest-detail-pawn-62.png": {
+      "source": "data/image/quest/unit_chara62.swf",
+      "sourceSha256": "c09727b4acd255b3b80894c2f44626f95eab2efc989b09e296331b585bb1b230",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "96ff6d976faedd29d87d4b49322f6c5788254325a9ae7215a2e17fa4c7c2c577"
+    },
+    "quest-detail-pawn-63.png": {
+      "source": "data/image/quest/unit_chara63.swf",
+      "sourceSha256": "004d6e49176a8bd7210b61f5508158aebbecbfe20c2a37fa4f52e083997d5ef8",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "9b9da5e9de9a47b74a0dbbc3aee8f34bd72b475722ea28c2956a3f499aaa23f3"
+    },
+    "quest-detail-pawn-64.png": {
+      "source": "data/image/quest/unit_chara64.swf",
+      "sourceSha256": "03d12df3f108ddb7659d65246a1dc8e79b5e31e6b2a3a5d106ca37992ef00a77",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "dd74a93e5055682886af3c803ddcbc10fce47e34a249693a953a242504269cb3"
+    },
+    "quest-detail-pawn-65.png": {
+      "source": "data/image/quest/unit_chara65.swf",
+      "sourceSha256": "e7aaac20775827e9f7903df9ef6d8500196edb1f76e3d01278cee553a868ba67",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "df52fe37c877c91215f6bd689fbafc6cc405fa1e155a50a32580d049716f9437"
+    },
+    "quest-detail-pawn-66.png": {
+      "source": "data/image/quest/unit_chara66.swf",
+      "sourceSha256": "8431f294f4815b4487067ab8d8af28bac8105bfae992bedd48587237dbe91542",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "79cdcdbc5098dd9129d5d563fed928e5b59d4f0d068f799e04bc3e9e2de3ae60"
+    },
+    "quest-detail-pawn-67.png": {
+      "source": "data/image/quest/unit_chara67.swf",
+      "sourceSha256": "af7a960f48101a0c16538532ee6a1565b16f7c009cd2cefa419968622c7f83d3",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "dd799839d0f2b5959c641d1b73212cbd87e7eaf7708bbea01600615fbb82d713"
+    },
+    "quest-detail-pawn-68.png": {
+      "source": "data/image/quest/unit_chara68.swf",
+      "sourceSha256": "4c4b707905bb6ee6215c906adc056630500fa75c6d87a04262008871a5eead65",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "54d4713e1e67dc22eb8a3f5aeb1c884e5b6d76fcf1f759cbc53f3919a26d9482"
+    },
+    "quest-detail-pawn-69.png": {
+      "source": "data/image/quest/unit_chara69.swf",
+      "sourceSha256": "cf1ff0c884fa9e455693ca763e348d7bda1088cc4412b8b43dbd627559c18a0a",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "70365d1523f082d66848c151570217f8ad99db5225a9f492402943b81214588a"
+    },
+    "quest-detail-pawn-70.png": {
+      "source": "data/image/quest/unit_chara70.swf",
+      "sourceSha256": "6d3a494ede83e42fbbb005b42a0aed9d819b148709ce637d1766a4b3ddc75b76",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "80bb316e9b7596edc37ccbb7aaec94e8e80a4d5bbcfc56cee8edf3198131ebff"
+    },
+    "quest-detail-pawn-71.png": {
+      "source": "data/image/quest/unit_chara71.swf",
+      "sourceSha256": "f2540f81923351c30ac510eacf58179a00f4c9801d90ed30ed002545af6f8948",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "897762a87c2ca4dab578f2a0ec3552e9e9cd7ec998c62cdf8c7a08aa9eb3e4ce"
+    },
+    "quest-detail-pawn-72.png": {
+      "source": "data/image/quest/unit_chara72.swf",
+      "sourceSha256": "dc6870fdc7dec02b984d81f80d1edb4b2c32d52444bf9d60629a8a494fea14d4",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "f23f65f8ef449e8816466040bb843eb1e38ab42368f8bee1b5d616940b0e4f6b"
+    },
+    "quest-detail-pawn-73.png": {
+      "source": "data/image/quest/unit_chara73.swf",
+      "sourceSha256": "d05bc603ceba2cb21af6dd13551703a709f9996eec4a8a9c2cf7cc8c7ee61c96",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "0570dca2fb01a6a3f70fcb0ac725eb3c7eac6c6b5d203a36261e927b40afcea7"
+    },
+    "quest-detail-pawn-74.png": {
+      "source": "data/image/quest/unit_chara74.swf",
+      "sourceSha256": "f61e07777282caa4a22f5c30cbfd1f4e8f246269063d77beb46737b1cbdff0c2",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "62385afe7c925a8f4c73762508cc5e645d44648e866d4be8aef8ef878964b7a0"
+    },
+    "quest-detail-pawn-75.png": {
+      "source": "data/image/quest/unit_chara75.swf",
+      "sourceSha256": "d819d12b9f542810949f58de4f3477209e6d2e131710a0d453b65614e1c12f8f",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "ea3a7b10e1a151df7f99abb5310bdd029670fbf79506dfcfb836a906227664f1"
+    },
+    "quest-detail-pawn-76.png": {
+      "source": "data/image/quest/unit_chara76.swf",
+      "sourceSha256": "38db96fd5ed6840ff489ade02d6f847fa7706a9c3e41044e94702d2002ea73d5",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "4763bd1527174e44abc45bc4062e0676dd37fe133cce9a8069e8e595ee65d5c3"
+    },
+    "quest-detail-pawn-77.png": {
+      "source": "data/image/quest/unit_chara77.swf",
+      "sourceSha256": "da935297109d1ee507acd1f5c2f270e6d5b9e60cfccffed81a6a82eaa53c18b2",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "4c33cd8bd55e9460ce9dfcd52efd8a25984627a8b3506fab13b228982bd95563"
+    },
+    "quest-detail-pawn-01n.png": {
+      "source": "data/image/quest/unit_chara01n.swf",
+      "sourceSha256": "b7b6a68cc786ba4ac43ca8c35a9a5cda0935fe0c00fe4382923684658899c41d",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "f745b6f8efd8135f5e5be71d7db9b50766be5e5b57f0542b5975d6448902b665"
+    },
+    "quest-detail-pawn-02n.png": {
+      "source": "data/image/quest/unit_chara02n.swf",
+      "sourceSha256": "92652083473b434d0bf47aa3222e81025407bf94b6d6388506048e2813451970",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "ee0af23af518c2e7b27f918d69f2f73015be042124b5c9e78228f2be51650a32"
+    },
+    "quest-detail-pawn-03n.png": {
+      "source": "data/image/quest/unit_chara03n.swf",
+      "sourceSha256": "6cd2e124f7efd8a71e8d332d9da104e6cb191c975222424012e4bb257ea75482",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "4d892c1d9dfc038dacdd2bef5ccff7f0a0c4705fdc3cb7732ddf2119c6c980f4"
+    },
+    "quest-detail-pawn-04n.png": {
+      "source": "data/image/quest/unit_chara04n.swf",
+      "sourceSha256": "b2b425125e5897e0c460f49116d60f7a4354389022a44dfe3c75b27bcdf2cb26",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "e0ce772b1e8acb614e1d9d363ab2785a6d42801b4c3e1096501c638286f412c1"
+    },
+    "quest-detail-pawn-05n.png": {
+      "source": "data/image/quest/unit_chara05n.swf",
+      "sourceSha256": "8d783aa8c24c6aaa98af80802a55e58dc5fda47c61a8513edbf91b8a7619625e",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "c045a99bbcc86d1b2f89e4194444a0cc5f8d0e4a3a6eca0b1f7967a7138ec896"
+    },
+    "quest-detail-pawn-06n.png": {
+      "source": "data/image/quest/unit_chara06n.swf",
+      "sourceSha256": "37ebeb8e6eb4fb15eec776a900e6f7d751d67b06a0c7eaa218fa9153fc50207c",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "43245e1035c4175cc0c4bb672d086ed6f51e440eac4f26f36b727377ee76984c"
+    },
+    "quest-detail-pawn-07n.png": {
+      "source": "data/image/quest/unit_chara07n.swf",
+      "sourceSha256": "071eeef87d04fd99973c1c57a4b8db95085401727ef26faef2f6f9f2dd0023d4",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "fff10e7c410810d11d33a8a030db96780f60f455d392fd79d0ab7f4e65995518"
+    },
+    "quest-detail-pawn-08n.png": {
+      "source": "data/image/quest/unit_chara08n.swf",
+      "sourceSha256": "6b563c56bae447a678da4eeb055b6e1ccad9a822a835cfa530cbe05774c82c5e",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "b2cae2a745c02154a8404e245879e07be50d11788a763dd6fc251e860aa65dcd"
+    },
+    "quest-detail-pawn-11n.png": {
+      "source": "data/image/quest/unit_chara11n.swf",
+      "sourceSha256": "f6fdb01b3ff95d95d14f7bc650a102b79f7e0bcf150e01c318bedfaae0e939d2",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "34bbfcb377af829946bf025e3d1583404a031ec1cd48cc7b3808d0adbbe72cc0"
+    },
+    "quest-detail-pawn-12n.png": {
+      "source": "data/image/quest/unit_chara12n.swf",
+      "sourceSha256": "7c67cb97b7e14dfac14d5f54039ce786d91ed4266b04dadcdb1c572485675496",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "6ceb5680c1de7b5aca93ab14dc45136a36bd0aa1198e08c3aeaf5cd06f235232"
+    },
+    "quest-detail-pawn-13n.png": {
+      "source": "data/image/quest/unit_chara13n.swf",
+      "sourceSha256": "bb3a1fc38deb46e91719cf70e3fd48dedd8811f7086f2e8ef9554e34ed88acae",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "33c39858b71195990e0565671ebfb2e65126cea2ee5a3164110eec017afb8276"
+    },
+    "quest-detail-pawn-14n.png": {
+      "source": "data/image/quest/unit_chara14n.swf",
+      "sourceSha256": "931b7908a69778837d02f43844822caad8f04d75000acd23ee14bb95ac926690",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "dcdd634d3ae75aa76e852f692672ca03f1e7c009c9c7cf0747645103c1496579"
+    },
+    "quest-detail-pawn-15n.png": {
+      "source": "data/image/quest/unit_chara15n.swf",
+      "sourceSha256": "b81f583535d18900ef7967f45ccaf74d6d46bbdba9f88a34c1508d9896f99910",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "24b59c9579ce6c7f4bc8fe41912d2052d24ec70b8e964b4155ea5c4d44445b94"
+    },
+    "quest-detail-pawn-16n.png": {
+      "source": "data/image/quest/unit_chara16n.swf",
+      "sourceSha256": "41db10b0c2741d6483e0929dc22a00272752ff8ea001d5612363686eac8deea8",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "5d8102d7bdb5ae332662bdf451eac3417fee159e4471e7fbb048b4c5f8ee6829"
+    },
+    "quest-detail-pawn-17n.png": {
+      "source": "data/image/quest/unit_chara17n.swf",
+      "sourceSha256": "17f0372571228492d9ce94ab306242ffd0d2a0918f75c4bcca22d76aaeb9cb60",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "2cf28269ed59680cc3c3f2121434c721df15419e2873ef9fa18ae3ed116a6e78"
+    },
+    "quest-detail-pawn-18n.png": {
+      "source": "data/image/quest/unit_chara18n.swf",
+      "sourceSha256": "43249ec9e94337095ad776eea5bb5a9f921b9c57fe3ed032d76f1b5b3d25a47d",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "9dfaf4b4aac9624392c201d03233767ef6c7143d94ae53069089c21259449b0e"
+    },
+    "quest-detail-pawn-19n.png": {
+      "source": "data/image/quest/unit_chara19n.swf",
+      "sourceSha256": "a7863e19a1724e4e8625dc58e27018b76b74b7c1e0f8fbc80f812a9b0d54f2d5",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "0f45cca76c4c5c1e44ad9dbe585dc74a98ce120d1ce01e71e20f279a74c221c1"
+    },
+    "quest-detail-pawn-22n.png": {
+      "source": "data/image/quest/unit_chara22n.swf",
+      "sourceSha256": "3339f6fea9330b7b3a59ca2c2670c53c30ec20db7bddc365d08958deca7041d9",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "51c1fb78568a50f5459a750125ce30f5bb4644253045ab462cebd9550d03c556"
+    },
+    "quest-detail-pawn-24n.png": {
+      "source": "data/image/quest/unit_chara24n.swf",
+      "sourceSha256": "620282ae92cada21585b23e74e14c7cb032a8be15b4e925605b1b608c0081175",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "5a42924c2c35ec94cbf9c3ea9050b45e35218a5bbe6d85525a966c0333391217"
+    },
+    "quest-detail-pawn-26n.png": {
+      "source": "data/image/quest/unit_chara26n.swf",
+      "sourceSha256": "6a7f6977ee019ca7940cd4a2d322d78c22a7252d28e54d212a65593659949d27",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "77d6647ac04bcb82182b8aa85b1590de1d30ddfa1c3ee01d163698365a9d8a38"
+    },
+    "quest-detail-pawn-27n.png": {
+      "source": "data/image/quest/unit_chara27n.swf",
+      "sourceSha256": "41d6f7c322d60e867fab710c2c3ebd9da8b7e823faa5d4dae33ed0f4360e320c",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "5928388796624a76a6a87b968d8b804e00489999a91728d32a937f11e3290cbf"
+    },
+    "quest-detail-pawn-28n.png": {
+      "source": "data/image/quest/unit_chara28n.swf",
+      "sourceSha256": "3feb6178e1fe4d5d33e0f62060d6eba6dbfcfd82f108df05b1bd64c71906587c",
+      "sourceFrame": 1,
+      "coordinateSpace": "pawn",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "x": -12.0,
+      "y": -37.0,
+      "width": 24,
+      "height": 40,
+      "sha256": "219d76ece6c6681899707877216d676f35a1a784a6e8fc771fd73bdb823b29a9"
     }
   },
   "searchThumbnails": {
@@ -29572,7 +31187,764 @@
           "help": "渦戰鬥僅存可能時間。",
           "source": "app/client/src/view/scene/raid/RaidDuelTime.as"
         },
-        "fadeMs": 500
+        "fadeMs": 500,
+        "rage": {
+          "pawns": {
+            "0": {
+              "file": "quest-detail-pawn-mon01.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "1": {
+              "file": "quest-detail-pawn-01.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "2": {
+              "file": "quest-detail-pawn-02.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "3": {
+              "file": "quest-detail-pawn-03.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4": {
+              "file": "quest-detail-pawn-04.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "5": {
+              "file": "quest-detail-pawn-05.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "6": {
+              "file": "quest-detail-pawn-06.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "7": {
+              "file": "quest-detail-pawn-07.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "8": {
+              "file": "quest-detail-pawn-08.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "9": {
+              "file": "quest-detail-pawn-09.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "10": {
+              "file": "quest-detail-pawn-10.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "11": {
+              "file": "quest-detail-pawn-11.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "12": {
+              "file": "quest-detail-pawn-12.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "13": {
+              "file": "quest-detail-pawn-13.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "14": {
+              "file": "quest-detail-pawn-14.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "15": {
+              "file": "quest-detail-pawn-15.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "16": {
+              "file": "quest-detail-pawn-16.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "17": {
+              "file": "quest-detail-pawn-17.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "18": {
+              "file": "quest-detail-pawn-18.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "19": {
+              "file": "quest-detail-pawn-19.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "20": {
+              "file": "quest-detail-pawn-20.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "21": {
+              "file": "quest-detail-pawn-21.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "22": {
+              "file": "quest-detail-pawn-22.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "23": {
+              "file": "quest-detail-pawn-23.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "24": {
+              "file": "quest-detail-pawn-24.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "25": {
+              "file": "quest-detail-pawn-25.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "26": {
+              "file": "quest-detail-pawn-26.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "27": {
+              "file": "quest-detail-pawn-27.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "28": {
+              "file": "quest-detail-pawn-28.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "29": {
+              "file": "quest-detail-pawn-29.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "30": {
+              "file": "quest-detail-pawn-30.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "31": {
+              "file": "quest-detail-pawn-31.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "32": {
+              "file": "quest-detail-pawn-32.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "33": {
+              "file": "quest-detail-pawn-33.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "34": {
+              "file": "quest-detail-pawn-34.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "35": {
+              "file": "quest-detail-pawn-35.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "36": {
+              "file": "quest-detail-pawn-36.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "37": {
+              "file": "quest-detail-pawn-37.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "38": {
+              "file": "quest-detail-pawn-38.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "39": {
+              "file": "quest-detail-pawn-39.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "40": {
+              "file": "quest-detail-pawn-40.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "41": {
+              "file": "quest-detail-pawn-41.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "42": {
+              "file": "quest-detail-pawn-42.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "43": {
+              "file": "quest-detail-pawn-43.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "44": {
+              "file": "quest-detail-pawn-44.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "45": {
+              "file": "quest-detail-pawn-45.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "46": {
+              "file": "quest-detail-pawn-46.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "47": {
+              "file": "quest-detail-pawn-47.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "48": {
+              "file": "quest-detail-pawn-48.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "49": {
+              "file": "quest-detail-pawn-49.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "50": {
+              "file": "quest-detail-pawn-50.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "51": {
+              "file": "quest-detail-pawn-51.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "52": {
+              "file": "quest-detail-pawn-52.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "53": {
+              "file": "quest-detail-pawn-53.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "54": {
+              "file": "quest-detail-pawn-54.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "55": {
+              "file": "quest-detail-pawn-55.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "56": {
+              "file": "quest-detail-pawn-56.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "57": {
+              "file": "quest-detail-pawn-57.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "58": {
+              "file": "quest-detail-pawn-58.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "59": {
+              "file": "quest-detail-pawn-59.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "60": {
+              "file": "quest-detail-pawn-60.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "61": {
+              "file": "quest-detail-pawn-61.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "62": {
+              "file": "quest-detail-pawn-62.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "63": {
+              "file": "quest-detail-pawn-63.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "64": {
+              "file": "quest-detail-pawn-64.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "65": {
+              "file": "quest-detail-pawn-65.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "66": {
+              "file": "quest-detail-pawn-66.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "67": {
+              "file": "quest-detail-pawn-67.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "68": {
+              "file": "quest-detail-pawn-68.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "69": {
+              "file": "quest-detail-pawn-69.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "70": {
+              "file": "quest-detail-pawn-70.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "71": {
+              "file": "quest-detail-pawn-71.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "72": {
+              "file": "quest-detail-pawn-72.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "73": {
+              "file": "quest-detail-pawn-73.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "74": {
+              "file": "quest-detail-pawn-74.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "75": {
+              "file": "quest-detail-pawn-75.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "76": {
+              "file": "quest-detail-pawn-76.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "77": {
+              "file": "quest-detail-pawn-77.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4001": {
+              "file": "quest-detail-pawn-01n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4002": {
+              "file": "quest-detail-pawn-02n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4003": {
+              "file": "quest-detail-pawn-03n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4004": {
+              "file": "quest-detail-pawn-04n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4005": {
+              "file": "quest-detail-pawn-05n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4006": {
+              "file": "quest-detail-pawn-06n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4007": {
+              "file": "quest-detail-pawn-07n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4008": {
+              "file": "quest-detail-pawn-08n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4009": {
+              "file": "quest-detail-pawn-09.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4010": {
+              "file": "quest-detail-pawn-10.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4011": {
+              "file": "quest-detail-pawn-11n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4012": {
+              "file": "quest-detail-pawn-12n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4013": {
+              "file": "quest-detail-pawn-13n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4014": {
+              "file": "quest-detail-pawn-14n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4015": {
+              "file": "quest-detail-pawn-15n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4016": {
+              "file": "quest-detail-pawn-16n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4017": {
+              "file": "quest-detail-pawn-17n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4018": {
+              "file": "quest-detail-pawn-18n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4019": {
+              "file": "quest-detail-pawn-19n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4020": {
+              "file": "quest-detail-pawn-20.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4021": {
+              "file": "quest-detail-pawn-mon01.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4022": {
+              "file": "quest-detail-pawn-22n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4023": {
+              "file": "quest-detail-pawn-mon01.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4024": {
+              "file": "quest-detail-pawn-24n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4025": {
+              "file": "quest-detail-pawn-mon01.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4026": {
+              "file": "quest-detail-pawn-26n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4027": {
+              "file": "quest-detail-pawn-27n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            },
+            "4028": {
+              "file": "quest-detail-pawn-28n.png",
+              "x": -12.0,
+              "y": -37.0,
+              "width": 24,
+              "height": 40
+            }
+          },
+          "rebornBase": 4000,
+          "x": 775,
+          "shownX": 732,
+          "y": 175,
+          "step": 34,
+          "slideMs": 200,
+          "holdMs": 2000,
+          "staggerMs": 200,
+          "standFadeMs": 300,
+          "help": "Rage Ranking",
+          "source": "app/client/src/view/scene/raid/RageRankingEffect.as"
+        }
       }
     },
     "opening": {
