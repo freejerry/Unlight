@@ -171,9 +171,11 @@
 
 Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動值變為0。」在 Ruffle 裡只畫出唯一的半形字「0」，提示框也只有一個字寬（圖示消失後還留在原處，是 Ruffle 沒收到移出事件）。所以能比對的只有外框左上角的位置與底色；文字的字形、寬度與行高沒有畫面可比，行高以 Verdana 12 px 的 15 px 加行距推定，陰影在 Ruffle 也看不出來，以原始碼為準。新版三端實跑：滑鼠停在訪客桌面圖示 (332, 326) 時外框在 (346, 349)，停在角色卡圖示 (47, 502) 時在 (61, 525)，寬 151、高 25 px。
 
-[Flash 與新版桌面圖示](multiplayer-buffs/01-table-flash-vs-native.jpg) · [房主角色卡與觀戰端](multiplayer-buffs/02-host-card-and-spectator.jpg) · [麻痺與中途進場](multiplayer-buffs/03-paralysis-and-join.jpg) · [中毒扣血先於倒數（房主、訪客、稍後的房主、觀眾）](multiplayer-buffs/04-poison-tick.jpg) · [解除與回合末回血（訪客）](multiplayer-buffs/05-cure-and-party-heal.jpg) · [我方桌面與角色卡圖示（Flash 訪客與新版訪客）](multiplayer-buffs/06-player-side-flash-vs-native.jpg) · [說明提示的外框位置（Flash 與新版）](multiplayer-buffs/07-help-face-position.jpg) · [任務中的狀態圖示](multiplayer-buffs/08-quest-statuses.jpg) · [重跑步驟](qa.md#重跑狀態效果圖示)
+[Flash 與新版桌面圖示](multiplayer-buffs/01-table-flash-vs-native.jpg) · [房主角色卡與觀戰端](multiplayer-buffs/02-host-card-and-spectator.jpg) · [麻痺與中途進場](multiplayer-buffs/03-paralysis-and-join.jpg) · [中毒扣血先於倒數（房主、訪客、稍後的房主、觀眾）](multiplayer-buffs/04-poison-tick.jpg) · [解除與回合末回血（訪客）](multiplayer-buffs/05-cure-and-party-heal.jpg) · [我方桌面與角色卡圖示（Flash 訪客與新版訪客）](multiplayer-buffs/06-player-side-flash-vs-native.jpg) · [說明提示的外框位置（Flash 與新版）](multiplayer-buffs/07-help-face-position.jpg) · [任務中的狀態圖示](multiplayer-buffs/08-quest-statuses.jpg) · [任務中敵人施加的中毒](multiplayer-buffs/09-quest-enemy-poison.jpg) · [重跑步驟](qa.md#重跑狀態效果圖示)
 
-尚未對齊：說明提示的文字字形、寬度與行高沒有可用的 Flash 畫面（見上）；`sc_buff_off_event` 在實跑中沒有出現，只有依命令定義組成的測例；封印狀態下第 20、27 號角色的專用立繪與臉圖尚未移植；任務裡由敵人對玩家施加狀態（玩家一側的桌面圖示）尚未實跑。
+任務裡由敵人施加的狀態也已實跑：第 7 張地圖的「漂浮空中的魂魄3」第一格是大蛙 L2（#1008，「噴毒」），玩家全程不出牌。第 2 回合中毒後，玩家一側的桌面（左側）與角色卡同時出現圖示，之後每回合移動階段開始先扣 1 HP 再倒數 3、2、1，中途再次中毒時回到 3，歸零後兩處圖示一起消失，記錄區寫入「你受到了1點傷害」。
+
+尚未對齊：說明提示的文字字形、寬度與行高沒有可用的 Flash 畫面（見上）；`sc_buff_off_event` 在實跑中沒有出現，只有依命令定義組成的測例；封印狀態下第 20、27 號角色的專用立繪與臉圖尚未移植。
 
 ### 閒置警告與中斷
 

@@ -763,6 +763,8 @@ Flash 對照：`python3 -B tools/legacy-web/capture_match_flash_guest.py --port 
 
 任務 PvE：`python3 -B tools/legacy-web/capture_quest_buffs.py --server <Ruby 工作目錄> --out <輸出> --roster 42 --attack-face 5 --map 4 --hover-buffs`。腳本註冊一個拋棄式帳號，用 `match-3v3-fixture.rb` 把指定角色放進牌組，再用 `quest-grant-fixture.rb` 經原版模型的 `quest_map_clear(map - 1)` 與 `get_quest(map, 0)` 取得一張已發現的任務；新版登入後關掉成就通知、開始任務、依序進入開放的地格直到遇敵，之後照對戰腳本的方式出牌。狀態清單或 Bonus 計數一有變動就輸出一行並截圖。`--roster 131 --attack-face 4 --map 1` 是弗雷特里西的 ATK+；蝙蝠只有 1 HP，要看倒數請用地圖 4。
 
+敵人對玩家施加狀態：`python3 -B tools/legacy-web/capture_quest_buffs.py --server <Ruby 工作目錄> --out <輸出> --map 7 --quest 105 --meek --roster 440 --hover-buffs`。`--quest` 讓 `quest-grant-fixture.rb` 把抽到的任務換成同一張地圖的指定任務（105 的第一格是會噴毒的大蛙 L2），`--meek` 讓玩家全程不出牌，#440 的 HP 21 足以撐過數次中毒。
+
 ### 重跑空地與固定 Gem 後續戰
 
 使用獨立的隔離測試角色，各以 Deck 1 持有卡 21、起始 AP 5/5，並完成教學狀態。經原版 `quest_map_clear(map - 1)` 設定可達區域，再由模型執行 `get_quest(map, 0)`。「山丘矮人」用 map 2、搜尋種子 22。「紫色泥沼澤2」用 map 4、搜尋種子 106。核對得到的任務分別為 4 和 32、AP 4/5，兩位角色保存初始傷勢 `[1,0,0]`。戰鬥使用原有 Ruby 時間及亂數。[原版搜尋](../../../app/server/src/model/avatar.rb#L2798)
