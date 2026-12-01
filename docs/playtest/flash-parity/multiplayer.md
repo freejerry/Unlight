@@ -122,24 +122,34 @@
 
 兩端以 `[1,41,351]` 對 `[21,141,191]` 完成開場（雙方立繪、我方三卡與對手首卡加兩張 unknown、角色名與稱號）、抽牌、移動與攻防。新版同陣容同步實跑，戰場、立繪位置、距離標示、手牌列、底部候補欄（名稱、LV、ATK、DEF、HP）及攻防數值列都與 Flash 一致。差異：Flash 在訊息區顯示戰鬥訊息（開場為「Multi Duel」），新版這一區是空的；建房對話框的中文標籤在 Ruffle 中沒有字形，屬 Ruffle 字型限制。 [Flash 與新版對照](multiplayer-3v3/19-flash-vs-native-3v3-opening.jpg) · [Flash 雙端連續畫面](multiplayer-3v3/20-flash-two-client-3v3-sequence.jpg)
 
+新版房主對 Ruffle 原版訪客的整場 3vs3（`capture_match_flash_guest.py`）已跑滿 18 回合。訪客只靠 Flash 自己的計時和 Ruby 的階段逾時推進，腳本每 60 秒點一下空白處，以免觸發 Flash 自己的 5／8 分鐘閒置中斷。中途經歷死亡換角，最後以總 HP 判負。Flash 的敗方結果畫面（lose 卡、Gem 8＋0、Exp 5＋0、OK 鈕）與新版敗方畫面的位置、元件與數值欄一致。新版截圖的頁面在 680px 高的測試視窗中會下捲 34px，比對時已對齊。 [Flash 與新版敗方結果](multiplayer-3v3/24-flash-guest-lose-vs-native.jpg)
+
 ### 戰鬥訊息區
 
 新版補上 Flash `ChatArea` 的對戰記錄。Ruby 以 `sc_message_str_data`（Game `SC6`、Quest `SC36`）送出「編號:參數」，新版照 `DuelMessage.as` 的繁中表轉成文字，`sc_message`（`SC5`／`SC35`）則原樣顯示。開場在 `SC10` 之前送出的「開始遊戲與 對手」由開場觀察者先收下，接進戰鬥後的記錄。訊息走同一個 Game 觀察者，但不改變戰鬥狀態，也不會讓戰鬥轉為無法確認。文字依 `GameChatArea`：白色 10px、每行約 15.5px，畫在 (168,560) 285×68 的區域，保留最近 999 行並捲到最新一行。實跑：3vs3 開局後顯示「開始遊戲與 對手名」「開始Multi Duel」「相手 取得主動權」「現在的距離 2」，與 Flash 同局的行位一致（Ruffle 缺中文字形，只看得到英數部分）。 [新版訊息區](multiplayer-3v3/21-native-game-log.jpg) · [訊息表](../../../web-client/duel-message.js)
 
 真人對戰另有 `ChatBase` 的三顆分頁按鈕（`tab_a/b/c`，由 `chat_base.swf` 抽出 up 狀態，`extract_quest_detail_art.py --chat-tabs`）。開場三顆都顯示，點選的那顆隱藏、標籤轉紅（`SelectedChatTab`），其餘標籤為黑。All 與 Game 顯示對戰記錄，Chat 是另一個聊天區，不含對戰記錄。任務用 `ChatArea(false)`，不顯示分頁按鈕。實跑在 3vs3 移動後依序點 Chat、Game、All 驗證。Flex 4 的 SwfxPrinter 把 `DefineShape4` 輸出成 `DefineShape6`，抽圖工具已視為同一種。 [Game 分頁](multiplayer-3v3/22-native-chat-tab-game.jpg)
 
+### 聊天
+
+對戰室聊天依 Flash `view/scene/match/ChatArea.as`：頻道選單 `ChannelComboBox` 在 (8,455) 48×14，清單寬 95px，有 Ch:A、Ch:B、Ch:C、Duel 四項，選了就送 Chat `CS9`（`cs_channel_in`）。輸入框為 `ChatTextInput(CHANNEL_LOG)`，最多 64 字，按 Enter 或 `MatchBG` 的送出鈕送 `CS7`（`cs_message_channel`，訊息與目前頻道）。Ruby 回 `SC5` 給同頻道所有人，記錄區照 `GameLobbyChatArea` 用白色 Arial 12px、行距 2。切頻道後兩個頻道互不相通，頻道歡迎詞也照 Ruby 原文顯示。未連線時輸入、送出與選單都停用，蓋上原本的 0.7 黑罩。`MatchView` 每次開啟會向 Data 要前 10 筆封鎖名單，新版同樣讀取，`MessageLog` 會略過被封鎖者在頻道和對戰中的發言。
+
+對戰中依 `view/scene/game/ChatArea.as`：開場送 `CS10`（`cs_channel_out`）離開所有頻道，輸入框在 (169,631) 258×20，白字透明底（`GameChatInput`），按 Enter 送 `CS6`（`cs_message_duel`），對象是 Game `SC7` 給的對手玩家 ID。Ruby 把 `SC4` 回給雙方，兩邊的 Chat 與 All 分頁都以黃字顯示，Game 分頁不顯示。對手的發言會讓 `talk.swf` 說話圖示（`ChatTalk`，位於 (172,61)）淡入 0.3 秒、停 0.5 秒、淡出 0.5 秒，自己的發言不會。圖示動畫依原檔：第 40 格跳回第 8 格，循環顯示一到四個點。圖示屬於 GameView 深度 6 的 `BaseCardFrameScene`，會被深度 14 的階段列蓋住，Flash 實跑時畫面上看不到，新版放在同一深度。對戰結束後送 `CS9(0)` 回到 A 頻道。Flash 回配對畫面時建立新的 `MatchView`，選單回到 Ch:A 並再送一次 `CS9(0)`，頻道記錄在開戰時清空，新版照做。
+
+實跑：兩個新版帳號在原版 Ruby 上互傳頻道訊息、切到 Ch:B 後互相收不到、再開 1vs1 互傳對戰訊息，並檢查分頁、黃字與說話圖示的透明度。另與 Ruffle 中的原版 Flash 在同頻道和 1vs1 對戰中互傳英文訊息，雙方都收到 `名字:內容`，對戰的 Chat 分頁兩邊都是黃字、行距 16px。下拉清單的位置、行高與選中底色已和 Flash 截圖對齊。Ruffle 缺中文字形，所以只能比對英數字。 [頻道選單比對](multiplayer-chat/01-channel-list-flash-vs-native.jpg) · [頻道記錄比對](multiplayer-chat/02-channel-log-flash-vs-native.jpg) · [對戰聊天比對](multiplayer-chat/03-duel-chat-flash-vs-native.jpg) · [重跑腳本](../../../tools/legacy-web/check_match_chat.py)
+
 ### 閒置警告與中斷
 
 原版 `Main.as` 把每一次點擊記為操作時間，等待配對時 `MatchWaitingView` 持續以 `dummyClick` 刷新。對戰中 `GameServer#checkMouseOperation` 在換角階段結束、對手攻擊開始（自己不攻擊）及自己不防禦的防禦開始時檢查：超過 5 分鐘無點擊顯示「警告／暫時無法確認您的操作。若持續這樣的狀態，對戰將會被中斷。」，超過 8 分鐘關閉 Game 與 Match 連線並顯示「因長時間無操作的關係與伺服器的連線中斷。」，按 OK 重新載入。大廳各連線的 `Host` 心跳每 3 分鐘檢查一次，繁中版閒置超過 3 小時同樣關閉並重新載入。新版用共用的操作時鐘重現這三條規則，等待房間時也持續刷新。雙方都不點擊的 3vs3 實跑：開局後約 6 分鐘第 2 回合的檢查點出現警告，約 8 分 20 秒出現中斷提示並離開對局。雲端 Flash 同樣在閒置 5 分鐘後跳出警告框（Ruffle 缺中文字形）。 [原版檢查點](../../../app/client/src/net/server/GameServer.as#L160) · [原版心跳](../../../app/client/src/net/Host.as#L301) · [Flash 與新版並排](multiplayer-3v3/23-idle-warning-flash-vs-native.jpg)
 
-尚待驗收：其餘角色技能的真人實跑、訊息出現時機與 Flash 動畫佇列的逐格對照。另有繁中 Flash 雙端同局對照、和局後的領獎流程，以及 `SC62`、`SC63` 畫面表現與 Flash 的對照。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
+尚待驗收：其餘角色技能的真人實跑、訊息出現時機與 Flash 動畫佇列的逐格對照。另有和局後的領獎流程，以及 `SC62`、`SC63` 畫面表現與 Flash 的對照。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
 
 ## 目前整合版
 
 | 項目 | 整合版基準可證明的行為 |
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
-| 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
+| 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知、Game 開場，以及頻道與對戰聊天。快速比賽與切換牌組待接入。 |
 | 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領獎、猜高成功、猜錯退出、四葉草重猜、白色石楠 1 不足與石楠 3 補正、升級及同頻道載入返場。3vs3 已實跑開場、對手候補遮蔽、首回合主動換角、死亡換角、18 回合連續對戰，以及第 18 回合依總 HP 判定的勝、敗與和局。真人對戰已改用任務戰鬥核心。3vs3 全滅收場已實跑。其他技能的真人實跑、戰鬥訊息、其他道具等級及失效道具提示、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [猜錯與道具](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [3vs3 原版盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-3v3-roster-switch-source.md) |
 | AP／免費對戰次數 | 普通 1vs1 完賽後驗到兩端免費場次 3→2。敗方 AP 維持 5/5，勝方因升級取得 6/6，返場顯示與 Ruby 存檔一致。免費場次用完後的 AP 扣除待驗收。 [雙端實測](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |

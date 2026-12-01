@@ -138,29 +138,58 @@
   content: '';
 }
 
+.match-chat :is(.match-chat-channel, .match-chat-input, #lobby-match-chat-send, .match-chat-channel-options) {
+  pointer-events: auto;
+}
+
+/* ChatChannelDropBox: minchoB 9px, black, centred, letterSpacing 1, cornerRadius 0; the list is 95px wide. */
 .match-chat-channel {
   left: 8px;
   top: 455px;
+  box-sizing: border-box;
   width: 48px;
   height: 14px;
-  padding: 0 10px 0 0;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid #5b5855;
-  border-radius: 1px;
-  color: #111;
+  border-radius: 0;
+  color: #000;
   background: linear-gradient(#fff, #c9c6be);
-  font: 10px/12px serif;
+  font: 9px/12px 'Unlight Match Device', var(--interface-font, serif);
+  letter-spacing: 1px;
+  text-align: center;
+  white-space: nowrap;
   opacity: 1;
+  outline: none;
+  cursor: pointer;
 }
 
-#lobby-match-chat-message {
-  top: 469px;
+.match-chat-channel:disabled { cursor: default; }
+
+
+#lobby-match .match-chat-channel-options {
+  --match-option-height: 20px;
   left: 8px;
-  width: 351px;
+  top: 469px;
+  width: 95px;
+  border: 1px solid #8b8b8b;
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+/* GameLobbyChatArea: white Arial 12px, leading 2, textIndent 1, in the 357x141 box at (7,468). */
+#lobby-match-chat-message {
+  top: 468px;
+  left: 7px;
+  box-sizing: border-box;
+  width: 357px;
   height: 141px;
   margin: 0;
+  padding: 2px 2px 2px 3px;
   overflow: auto;
-  color: #e5e0d8;
-  font: 12px/14px Arial, 'Unlight Match Device', var(--interface-font, serif);
+  color: #fff;
+  font: 12px/16px Arial, 'Unlight Match Device', var(--interface-font, serif);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -168,13 +197,17 @@
 .match-chat-input {
   top: 612px;
   left: 8px;
+  box-sizing: border-box;
   width: 328px;
   height: 16px;
-  padding: 0;
+  padding: 0 1px;
   border: 0;
   border-radius: 3px;
+  color: #000;
   background: #a6a19b;
+  font: 11px/16px Arial, 'Unlight Match Device', var(--interface-font, serif);
   opacity: 1;
+  outline: none;
 }
 
 #lobby-match .avatar-layer { pointer-events: none; }

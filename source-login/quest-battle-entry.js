@@ -1472,7 +1472,7 @@ function renderChatTabs(battle, chat, decoration, gameLog) {
     for (const label of decoration.querySelectorAll('.quest-battle-chat-label')) {
       label.style.color = label.dataset.tab === name ? CHAT_TAB_COLORS.selected : CHAT_TAB_COLORS.idle;
     }
-    gameLog?.show(name !== 'chat');
+    gameLog?.showTab(name);
   };
   for (const [index, tab] of chat.tabs.entries()) {
     const name = CHAT_TABS[index];
@@ -1506,30 +1506,141 @@ function renderGameLog(battle, chat) {
   root.setAttribute('role', 'log');
   root.setAttribute('aria-label', '對戰記錄');
   place(root, area.x, area.y, area.width, area.height);
+  root.dataset.tab = 'all';
   let shown = 0;
+  let last = 0;
+  let chatLines = 0;
+  const lines = kind => root.querySelectorAll(`.quest-battle-game-log-line[data-kind="${kind}"]`);
+  const append = (kind, text) => {
+    const line = document.createElement('p');
+    line.className = 'quest-battle-game-log-line';
+    line.dataset.kind = kind;
+    // MessageLog.setMessage drops the first "_rename" of each line.
+    line.textContent = text.replace('_rename', '');
+    root.append(line);
+    root.scrollTop = root.scrollHeight;
+  };
   return {
     root,
-    // The Chat tab shows ChatArea's separate chat TextArea, which no duel line reaches.
-    show(visible) { root.hidden = !visible; },
+    // ChatArea keeps three TextAreas: All (ALL_LOG), Chat (MATCH_LOG) and Game (GAME_LOG). One list holds every
+    // line in arrival order and each tab shows its own lines.
+    showTab(name) {
+      root.dataset.tab = name;
+      root.scrollTop = root.scrollHeight;
+    },
     update(messages) {
       if (!messages || messages.length === shown) return;
       // MessageLog keeps at most 999 lines; a shorter list means older lines were dropped.
-      const last = Number(root.lastElementChild?.dataset.sequence ?? 0);
       for (const message of messages) {
         if (message.sequence <= last) continue;
         const line = document.createElement('p');
         line.className = 'quest-battle-game-log-line';
+        line.dataset.kind = 'game';
         line.dataset.sequence = String(message.sequence);
         line.textContent = message.text;
         root.append(line);
+        last = message.sequence;
       }
-      while (root.childElementCount > messages.length) root.firstElementChild.remove();
+      const game = lines('game');
+      for (let index = 0; index < game.length - messages.length; index += 1) game[index].remove();
       shown = messages.length;
       battle.dataset.gameLogCount = String(shown);
       // LogTextArea.update scrolls to the newest line.
       root.scrollTop = root.scrollHeight;
     },
+    // MessageLog.setMessageNormal wraps MATCH_LOG lines in yellow for both the Chat and All logs.
+    appendChat(text) {
+      append('chat', text);
+      chatLines += 1;
+      if (chatLines > CHAT_LOG_LINE_MAX) {
+        lines('chat')[0].remove();
+        chatLines -= 1;
+      }
+      battle.dataset.chatLogCount = String(chatLines);
+    },
+    // Other ChatServer lines reach only ALL_LOG, uncoloured.
+    appendAll(text) {
+      append('all', text);
+      const all = lines('all');
+      if (all.length > CHAT_LOG_LINE_MAX) all[0].remove();
+    },
   };
+}
+
+const CHAT_LOG_LINE_MAX = 999; // MessageLog.LOG_LINE_MAX
+const sineIn = 'linear(0, .0192, .0761, .1685, .2929, .4444, .6173, .8049, 1)';
+
+// ChatTalk: talk.swf keeps playing from the duel start; each opponent line fades it in for 0.3 s, holds 0.5 s and
+// fades it out for 0.5 s (BetweenAS3 Sine.easeIn), so the dots show wherever the loop has reached.
+function renderChatTalk(battle, talk, signal) {
+  if (!talk?.frames?.length) return null;
+  // BaseCardFrameScene sits at GameView depth 6, so the phase bar (14) covers the bubble at (172,61).
+  const root = layer(battle, 'quest-battle-chat-talk', 6, 'quest-battle-chat-talk');
+  root.setAttribute('aria-hidden', 'true');
+  const image = sprite(root, talk.frames[0]);
+  image.style.opacity = '0';
+  const started = performance.now();
+  const lead = talk.loopStartFrame - 1;
+  let animation;
+  let frame;
+  const draw = now => {
+    const index = Math.floor((now - started) / 1000 * talk.framesPerSecond);
+    const next = talk.frames[Math.max(0, index - lead) % talk.frames.length];
+    if (next !== frame) {
+      frame = next;
+      image.src = new URL(next.file, art);
+    }
+    if (animation?.playState === 'running' && !signal?.aborted) requestAnimationFrame(draw);
+  };
+  return {
+    root,
+    flash() {
+      if (signal?.aborted) return;
+      const total = talk.fadeInMs + talk.holdMs + talk.fadeOutMs;
+      animation?.cancel();
+      animation = image.animate([
+        { opacity: 0, easing: sineIn },
+        { opacity: 1, offset: talk.fadeInMs / total },
+        { opacity: 1, offset: (talk.fadeInMs + talk.holdMs) / total, easing: sineIn },
+        { opacity: 0 },
+      ], { duration: total, fill: 'forwards' });
+      requestAnimationFrame(draw);
+    },
+  };
+}
+
+// Game ChatArea's ChatTextInput(MATCH_LOG): GameChatInput at (169,631) 258x20, 64 characters, sent on Enter.
+function renderDuelChatInput(battle, chat, gameLog, signal, onTalk) {
+  if (!chat || !gameLog) return null;
+  const input = document.createElement('input');
+  input.id = 'quest-battle-chat-input';
+  input.className = 'quest-battle-chat-input';
+  input.type = 'text';
+  input.maxLength = 64;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.setAttribute('aria-label', '對戰聊天');
+  place(input, 169, 631, 258, 20);
+  input.style.zIndex = '19';
+  battle.append(input);
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    if (input.value === '') return;
+    chat.send(input.value);
+    input.value = '';
+  });
+  chat.subscribe(message => {
+    // ChatServer sends duel lines to MATCH_LOG and sc_send_message to ALL_LOG; ChatArea.init left every channel.
+    if (message.kind === 'duel') {
+      gameLog.appendChat(message.text);
+      // ChatCtrl.setDuelChatMessage flashes ChatTalk when the line starts with the opponent's name.
+      if (message.text.replace('_rename', '').startsWith(`${chat.opponentName}:`)) onTalk?.();
+    } else gameLog.appendAll(message.text);
+  }, { signal });
+  chat.enter();
+  signal?.addEventListener('abort', () => chat.leave(), { once: true });
+  return input;
 }
 
 function renderPassiveBadges(battle, art, definitions, signal) {
@@ -2111,6 +2222,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
   const gameLog = renderGameLog(battle, hud.chat);
   const chatTabs = matchPlay ? renderChatTabs(battle, hud.chat, chat, gameLog) : null;
+  const chatTalk = matchPlay?.chat ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
+  const chatInput = matchPlay?.chat ? renderDuelChatInput(battle, matchPlay.chat, gameLog, signal, chatTalk?.flash) : null;
   const health = renderHealth(main, assets, encounter, definitions, signal);
   const opponentHealth = main.querySelector('#quest-battle-opponent-hp');
   const healthIndicators = [
@@ -2201,7 +2314,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const hands = createHands(battle);
   const covered = createCoveredOpponentCards(hands, signal);
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
-    gameLog?.root, chatTabs?.root, bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
+    gameLog?.root, chatTabs?.root, chatTalk?.root, chatInput, bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
   const move = createQuestBattleMove({ battle, scene: matchPlay ?? scene, readBattle, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
     multi: encounter.duel.multi, signal, isCurrent, animate, wait,
     holdCardUse({ sequence, turn, exchangeKey }) {

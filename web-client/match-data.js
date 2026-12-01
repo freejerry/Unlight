@@ -148,3 +148,23 @@ export function readMatchChatWelcome(reply) {
   if (channelId !== 0) throw new Error('Unexpected initial Match chat channel.');
   return Object.freeze({ channelId, message });
 }
+
+// ChatServer sc_send_message (3), sc_send_duel_message (4) and sc_send_channel_message (5), as ChatServer.as reads them.
+export const CHAT_BROADCAST_REPLY = 3;
+export const CHAT_DUEL_REPLY = 4;
+export const CHAT_CHANNEL_REPLY = 5;
+
+export function readMatchChatMessage(reply) {
+  if (reply.command === CHAT_BROADCAST_REPLY) {
+    const text = reply.string(MAX_MATCH_BYTES);
+    const type = reply.int();
+    reply.done();
+    return Object.freeze({ kind: 'all', type, text });
+  }
+  const id = reply.command === CHAT_DUEL_REPLY ? reply.int() : reply.uint();
+  const text = reply.string(MAX_MATCH_BYTES);
+  reply.done();
+  if (reply.command === CHAT_DUEL_REPLY) return Object.freeze({ kind: 'duel', avatarId: id, text });
+  if (reply.command === CHAT_CHANNEL_REPLY) return Object.freeze({ kind: 'channel', channelId: id, text });
+  throw new Error('Unexpected Match chat command.');
+}

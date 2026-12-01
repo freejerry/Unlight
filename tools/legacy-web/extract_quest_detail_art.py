@@ -113,6 +113,7 @@ SOURCE_DIGESTS = {
     "op_down": "bd53b99f51594d8198d31ab5239b19801367161540603242dce6365bfc7d5dd1",
     "op_name": "124e52af274046f3830d6499f72db87390ade8fe3a7c91d7de761f9206c15694",
     "chat_base": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+    "talk": "e1e3ee6df3653842e22d9ecc655daf2e08c95c328fc8f3c66a6bc58c09cea5d1",
     "skill_base": "00a20be5b6ef005c8d2b734296f769f2c002acda3e942ad6e788cc38c66c9d6a",
     "avatar_ch": "bd27e6476cd9ba96467a367880c8701db8743a29a6594d5e20d36157f2b69d58",
     "arrow_move": "3625dd0e19b5fc282d3b0943cfff306a580615acc594f68100430494e1109e4d",
@@ -149,7 +150,7 @@ BATTLE_SOURCE_DIRS = {
                      "bg_btl09a_cloud", "bg_btl09a", "bg_btl09a_book", "bg_btl11a", "bg_btl11a_book", "bg_btl12a",
                      "bg_btl99a", "bg_btl99b"), "bg"),
     **dict.fromkeys(("base", "phase", "space", "range_ch", "time_base", "life_base", "card_base", "cardempty", "ok",
-                     "chat_base", "skill_base", "avatar_ch", "arrow_move", "num_btl_p", "panel_change", "think",
+                     "chat_base", "talk", "skill_base", "avatar_ch", "arrow_move", "num_btl_p", "panel_change", "think",
                      "chara_status", "message_bonus"), "game"),
     **dict.fromkeys(("op_hukidashi", "op_up", "op_down", "op_name"), "game/opening"),
     **dict.fromkeys(("move_f_ch", "move_b_ch", "move_s_ch", "move_c_ch"), ""),
@@ -1169,6 +1170,25 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             tabs.append(battle_button(source, f"chat-{name.replace('_', '-')}", source.offset(part, chat)))
         return tabs
 
+    def chat_talk_art():
+        # BaseCardFrameScene's ChatTalk plays talk.swf at alpha 0 from the duel start. Its clip reveals the
+        # bubble over frames 1-7, then frame 40 loops back to frame 8, where one to four dots appear in turn.
+        source = movie("talk")
+        talk = source.instance(None)
+        images, track = {}, []
+        for frame, (_, contents) in enumerate(timeline(source.symbol(talk)), 1):
+            if frame < 8:
+                continue
+            layers = [source.offset(part, talk) for part in contents if "clipDepth" not in part]
+            key = ",".join(part["idref"] for part in layers)
+            if key not in images:
+                images[key] = battle_art(source, f"chat-talk-{len(images)}", layers, frame, sourceInstance="talk_1")
+            track.append(images[key])
+            if frame == 40:
+                break
+        return {"frames": track, "framesPerSecond": QUEST_STAGE_FRAME_RATE, "loopStartFrame": 8,
+                "fadeInMs": 300, "holdMs": 500, "fadeOutMs": 500}
+
     def skill_art():
         source = movie("skill_base")
         base = source.instance("base")
@@ -1321,6 +1341,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             manifest["battle"]["hud"]["bonus"].update(duel_bonus_art())
         if chat_tabs:
             manifest["battle"]["hud"]["chat"]["tabs"] = chat_tab_art()
+            manifest["battle"]["hud"]["chat"]["talk"] = chat_talk_art()
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
         return
 

@@ -87,10 +87,13 @@ function mountRoomPicker(trigger, options, label, values, onChange, signal) {
     setActive(selected);
     options.scrollTop = Math.max(0, selected - 1) * choices[0].offsetHeight;
   };
-  const select = index => {
+  const show = index => {
     selected = index;
     text.textContent = values[index];
     choices.forEach((option, position) => option.setAttribute('aria-selected', String(position === selected)));
+  };
+  const select = index => {
+    show(index);
     close();
     onChange?.(selected);
   };
@@ -121,7 +124,7 @@ function mountRoomPicker(trigger, options, label, values, onChange, signal) {
       else select(active);
     }
   }, { signal });
-  return { value: () => selected, close };
+  return { value: () => selected, close, show };
 }
 
 function animateWaitingText(label, text, { delayMs, durationMs }) {
@@ -220,9 +223,11 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       </div>
     </div>
     <section class="match-chat" aria-label="頻道聊天" data-connected="false">
-      <button class="match-chat-channel" type="button" disabled>Ch:A</button>
       <p id="lobby-match-chat-message" role="log"></p>
-      <input class="match-chat-input" aria-label="訊息" disabled>
+      <input id="lobby-match-chat-input" class="match-chat-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-label="訊息" disabled>
+      <button id="lobby-match-chat-send" type="button" aria-label="送出訊息" disabled></button>
+      <button id="lobby-match-chat-channel" class="match-chat-channel" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-match-chat-channel-options" disabled><span></span></button>
+      <div id="lobby-match-chat-channel-options" class="match-create-options match-chat-channel-options" role="listbox" aria-label="聊天頻道" hidden></div>
     </section>
     <div class="avatar-layer"></div>
     <div class="match-deck" aria-label="目前牌組">
@@ -279,6 +284,9 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const roomTitle = get('#lobby-match-room-title');
   const chat = get('.match-chat');
   const chatMessage = get('#lobby-match-chat-message');
+  const chatInput = get('#lobby-match-chat-input');
+  const chatSend = get('#lobby-match-chat-send');
+  const chatChannel = get('#lobby-match-chat-channel');
   const create = get('#lobby-match-create-room');
   const quick = get('#lobby-match-quick');
   const join = get('#lobby-match-join-room');
@@ -325,6 +333,54 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     canOpen: () => canOpenDrawer() && !record.isOpen() && !friend.isOpen(),
     onRowClick: playBackClick, onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options) });
   const drawerOpen = () => record.isOpen() || friend.isOpen() || item.isOpen();
+  // Match ChatArea: ChannelComboBox (Ch:A, Ch:B, Ch:C, Duel) joins a ChatServer channel; the input and MatchBG's
+  // chat button speak in the current one.
+  // ListEvent.CHANGE fires only when the selection changes.
+  let chatIndex = 0;
+  const chatChoice = mountRoomPicker(chatChannel, get('#lobby-match-chat-channel-options'), '聊天頻道',
+    ['Ch:A', 'Ch:B', 'Ch:C', 'Duel'], index => {
+      if (index === chatIndex) return;
+      chatIndex = index;
+      receipt?.selectChatChannel(index);
+    }, lifetime);
+  const resetChatChoice = () => {
+    chatIndex = 0;
+    chatChoice.show(0);
+  };
+  const sendChat = () => {
+    if (chatInput.value === '' || !receipt) return;
+    receipt.sendChannelChat(chatInput.value);
+    chatInput.value = '';
+  };
+  const appendChat = text => {
+    // LogTextArea(CHANNEL_LOG) joins MessageLog lines with newlines; MessageLog keeps 999 lines.
+    const lines = chatMessage.textContent ? chatMessage.textContent.split('\n') : [];
+    lines.push(text.replace('_rename', ''));
+    chatMessage.textContent = lines.slice(-999).join('\n');
+    chatMessage.scrollTop = chatMessage.scrollHeight;
+  };
+  const setChatEnabled = enabled => {
+    for (const control of [chatInput, chatSend, chatChannel]) control.disabled = !enabled;
+    if (!enabled) chatChoice.close();
+  };
+  listen(chatInput, 'keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    sendChat();
+  });
+  listen(chatSend, 'click', sendChat);
+  // MatchView asks Data for the first ten blocked links; MessageLog hides their Channel and Duel lines.
+  async function loadChatBlockNames(opened, connectionSignal) {
+    try {
+      const page = await session.readLobbyFriendPage(2, 0, { signal: connectionSignal });
+      const names = await Promise.allSettled(page.rows.filter(({ status }) => status === 3 || status === 4)
+        .map(row => session.readLobbyFriendAvatar(row.avatarId, { signal: connectionSignal }).then(({ name }) => name)));
+      const blocked = names.filter(({ status }) => status === 'fulfilled').map(({ value }) => value);
+      if (receipt === opened && !connectionSignal.aborted) opened.setChatBlockNames?.(blocked);
+    } catch {
+      // Flash keeps the chat open when the block list cannot be read.
+    }
+  }
   bindLobbyFriendIndicator(friendTrigger, { session, signal: lifetime });
 
   function setPhase(phase, message = '') {
@@ -366,6 +422,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     delete view.dataset.hostRoomId;
     delete view.dataset.channelId;
     chat.dataset.connected = 'false';
+    setChatEnabled(false);
     roomList.replaceChildren();
     create.hidden = true;
     quick.hidden = true;
@@ -393,6 +450,9 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       handedOff = true;
       // MatchWaitingView removes the panel before MatchView fades the room into Game.
       setPhase('handoff');
+      // Game ChatArea.init clears the Channel log; later Channel lines still land in it.
+      chatMessage.textContent = '';
+      chatChoice.close();
       return onMatchDuel(opening, connectionSignal, async (showReturningMatch) => {
         let result;
         try {
@@ -419,6 +479,10 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
         if (receipt !== opened || connectionSignal.aborted) return false;
         handedOff = false;
         roomTitle.textContent = result.channel.name;
+        // GameView opens a new MatchView: its ChatArea selects Ch:A, joins channel 0 and reloads the block list.
+        resetChatChoice();
+        opened.selectChatChannel?.(0);
+        void loadChatBlockNames(opened, connectionSignal);
         setPhase('rooms');
         updateRoomList(result.rooms);
         watchDuel(opened, connectionSignal, channelButton);
@@ -448,8 +512,13 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       const matching = opened.channel ?? channel;
       roomTitle.textContent = matching.name;
       chat.dataset.connected = 'true';
-      if (opened.chat.message) chatMessage.append(chatMessage.textContent ? '\n' : '', opened.chat.message);
-      chatMessage.scrollTop = chatMessage.scrollHeight;
+      if (opened.chat.message) appendChat(opened.chat.message);
+      resetChatChoice();
+      setChatEnabled(true);
+      opened.subscribeChat?.(message => {
+        if (receipt === opened && message.kind === 'channel') appendChat(message.text);
+      }, { signal: connectionSignal });
+      void loadChatBlockNames(opened, connectionSignal);
       updateRoomList(opened.readRooms?.() ?? opened.rooms);
       opened.subscribeRooms?.(rows => {
         if (receipt !== opened || connectionSignal.aborted || handedOff || ['creating', 'cancelling'].includes(view.dataset.phase)) return;
@@ -972,8 +1041,9 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     skin(channelBack, art.buttons.channelBack);
     skin(create, art.buttons.create);
     skin(quick, art.buttons.quick);
+    skin(chatSend, art.buttons.chatSend);
     for (const [key, parent] of Object.entries({ pageBack: '.match-room-art', pageNext: '.match-room-art',
-      deckBack: '.match-deck', deckNext: '.match-deck', chatSend: '.match-chat' })) {
+      deckBack: '.match-deck', deckNext: '.match-deck' })) {
       if (art.buttons[key]) get(parent).append(sprite(document, art.buttons[key].up));
     }
     const avatar = mountAvatarLayer(get('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-match' });

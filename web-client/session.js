@@ -6,7 +6,8 @@ import {
 } from './friend-data.js';
 import { availableLibraryStory, loadLibraryCatalog, readLibraryStoryReply } from './library-data.js';
 import {
-  MATCH_PEERS, localMatchChannels, readMatchChannelsReply, readMatchChannelOffset, readMatchChatWelcome,
+  CHAT_BROADCAST_REPLY, CHAT_CHANNEL_REPLY, CHAT_DUEL_REPLY, MATCH_PEERS, localMatchChannels, readMatchChannelsReply,
+  readMatchChannelOffset, readMatchChatMessage, readMatchChatWelcome,
   readMatchRoomFriends, readMatchRoomId, readMatchRoomsReply, readMatchRoomUpdate,
 } from './match-data.js';
 import { observeMatchDuelOpening } from './match-duel-data.js';
@@ -98,6 +99,13 @@ const MATCH_ROOM_FRIENDS_REPLY = 21;
 const MATCH_GAME_OPPONENT_LOGOUT = 55;
 const MATCH_CHAT_WELCOME_REPLY = 5;
 const MATCH_CHAT_RESET_REQUEST = 9;
+// ChatServer cs_message_duel (6), cs_message_channel (7), cs_channel_in (9) and cs_channel_out (10).
+const MATCH_CHAT_DUEL_REQUEST = 6;
+const MATCH_CHAT_CHANNEL_REQUEST = 7;
+const MATCH_CHAT_CHANNEL_IN_REQUEST = MATCH_CHAT_RESET_REQUEST;
+const MATCH_CHAT_CHANNEL_OUT_REQUEST = 10;
+const MATCH_CHAT_CHANNELS = 4; // ChannelComboBox: Ch:A, Ch:B, Ch:C and Duel.
+const MATCH_CHAT_MAX_CHARS = 64; // ChatTextInput.MAX_CHARS
 const FRIEND_PAGE_CACHE_MS = 5 * 60 * 1000;
 const DATA_ACHIEVEMENT_BASELINE_REPLY = 7;
 const DATA_ACHIEVEMENT_REPLIES = { clear: 22, add: 23, fail: 24, updates: 25 };
@@ -5088,7 +5096,7 @@ function questReplyForGame(command) {
 }
 
 /** Run a verified Match Game duel on the Quest battle core through the original command offsets. */
-export function observeGameDuel(gameSocket, opening, { signal, onFinish } = {}) {
+export function observeGameDuel(gameSocket, opening, { signal, onFinish, chat = null } = {}) {
   const operationChecks = new Set();
   const socket = {
     get closed() { return gameSocket.closed; },
@@ -5158,6 +5166,8 @@ export function observeGameDuel(gameSocket, opening, { signal, onFinish } = {}) 
 
   return Object.freeze({
     encounterKey,
+    // Game ChatArea's MATCH_LOG input and the opponent's name and id from sc_determine_session.
+    chat,
     get snapshot() { return battle.sceneSnapshot(operation); },
     subscribe(listener, { signal: viewSignal } = {}) {
       if (viewSignal?.aborted || typeof listener !== 'function') return () => {};
@@ -5731,7 +5741,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const avatarBefore = Number.isInteger(level) && level > 0 && Number.isInteger(exp) && exp >= 0
           ? Object.freeze({ level, exp }) : null;
         const play = opening.rule === 0 || opening.rule === 1 ? observeGameDuel(gameSocket, opening, {
-          signal, onFinish: (outcome) => finishMatchDuel(entry, round, outcome),
+          signal, onFinish: (outcome) => finishMatchDuel(entry, round, outcome), chat: matchDuelChat(entry, opening),
         }) : null;
         round.resolveGameOpening(Object.freeze({ ...duel, opening, play, avatarBefore,
           get reward() { return round.reward ?? null; },
@@ -6003,6 +6013,64 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
+  function observeMatchChat(entry, reply) {
+    let message;
+    try {
+      message = readMatchChatMessage(reply);
+    } catch {
+      return; // A malformed chat line cannot change the Match state.
+    }
+    // MessageLog.setMessageNormal drops Channel and Duel lines whose speaker is in FriendLink's block names.
+    const shown = message.text.replace('_rename', '');
+    if (message.kind !== 'all' && entry.chatBlockNames.has(shown.substring(0, shown.indexOf(':')))) return;
+    for (const { listener } of [...entry.chatSubscriptions]) {
+      try { listener(message); } catch { /* A view error cannot change the chat socket. */ }
+    }
+  }
+
+  // ChatCtrl only speaks while its ChatServer is authenticated; ChatTextInput sends any non-empty text.
+  function sendMatchChat(entry, command, text, target) {
+    if (!entry.ready || entry.closing || matchEntry !== entry) return false;
+    if (typeof text !== 'string' || text === '' || !Number.isInteger(target) || target < 0) return false;
+    try {
+      entry.chatSocket.send(command, [text.slice(0, MATCH_CHAT_MAX_CHARS), target]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function sendMatchChatChannel(entry, command, id) {
+    if (!entry.ready || entry.closing || matchEntry !== entry) return false;
+    try {
+      entry.chatSocket.send(command, [id]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function selectMatchChatChannel(entry, id) {
+    if (!Number.isInteger(id) || id < 0 || id >= MATCH_CHAT_CHANNELS) return false;
+    entry.chatChannel = id;
+    return sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_IN_REQUEST, id);
+  }
+
+  // Game ChatArea.init leaves every chat channel and its final returns to channel A (ChatCtrl.currentChannel stays).
+  function matchDuelChat(entry, opening) {
+    const { opponentPlayerId, opponentName } = opening;
+    return Object.freeze({
+      opponentName: opponentName.replace('_rename', ''),
+      enter: () => sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_OUT_REQUEST, 0),
+      leave: () => selectMatchChatChannel(entry, 0),
+      send: (text) => sendMatchChat(entry, MATCH_CHAT_DUEL_REQUEST, text, opponentPlayerId),
+      subscribe(listener, { signal } = {}) {
+        if (entry.closing || signal?.aborted || typeof listener !== 'function') return () => {};
+        return subscribeSessionValue(entry.chatSubscriptions, listener, signal);
+      },
+    });
+  }
+
   function closeMatchChannel(entry, reason, returnToSelector = false) {
     if (entry.closing) return entry.closing;
     if (returnToSelector && entry.ready) {
@@ -6013,6 +6081,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     entry.controller.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
     for (const subscription of entry.roomSubscriptions) subscription.unsubscribe();
+    for (const subscription of entry.chatSubscriptions) subscription.unsubscribe();
     entry.closing = Promise.allSettled(entry.peers.map(({ socket }) => socket.close())).then(() => {
       if (matchEntry === entry) matchEntry = undefined;
       entry.resolveClosed(reason);
@@ -6027,7 +6096,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (!initialData?.avatar || !channel?.available) throw new SessionError('match-unavailable');
     auth.assertOpen();
     const entry = { channel, controller: new AbortController(), peers: [], ready: false,
-      rooms: Object.freeze([]), roomSubscriptions: new Set(), roomFriendLookups: new Map() };
+      rooms: Object.freeze([]), roomSubscriptions: new Set(), roomFriendLookups: new Map(),
+      chatSubscriptions: new Set(), chatChannel: 0, chatBlockNames: new Set() };
     entry.round = createMatchDuelRound(entry);
     const closed = new Promise((resolve) => { entry.resolveClosed = resolve; });
     void closed.then(() => {
@@ -6062,12 +6132,26 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         socket.assertOpen();
         socket.finishStartup();
       }
+      entry.chatSocket = entry.peers.find(({ service }) => service === 'chat').socket;
+      entry.chatSocket.observe([CHAT_BROADCAST_REPLY, CHAT_DUEL_REPLY, CHAT_CHANNEL_REPLY],
+        (reply) => observeMatchChat(entry, reply));
       entry.ready = true;
       const { match: rooms, chat } = Object.fromEntries(confirmations);
       return Object.freeze({ channel, rooms, chat, closed,
         get duel() { return entry.round.duel; },
         get gameOpening() { return entry.round.gameOpening; },
         readRooms: () => entry.rooms,
+        // Match ChatArea: ChannelComboBox joins a channel and ChatTextInput(CHANNEL_LOG) speaks in it.
+        get chatChannel() { return entry.chatChannel; },
+        setChatBlockNames(names) {
+          entry.chatBlockNames = new Set([...names].filter(name => typeof name === 'string' && name !== initialData.avatar.name));
+        },
+        selectChatChannel: (id) => selectMatchChatChannel(entry, id),
+        sendChannelChat: (text) => sendMatchChat(entry, MATCH_CHAT_CHANNEL_REQUEST, text, entry.chatChannel),
+        subscribeChat(listener, { signal } = {}) {
+          if (entry.closing || signal?.aborted || typeof listener !== 'function') return () => {};
+          return subscribeSessionValue(entry.chatSubscriptions, listener, signal);
+        },
         subscribeRooms(listener, { signal } = {}) {
           if (entry.closing || signal?.aborted || typeof listener !== 'function') return () => {};
           return subscribeSessionValue(entry.roomSubscriptions, listener, signal);
