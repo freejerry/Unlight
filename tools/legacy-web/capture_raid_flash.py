@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Open the original Flash Raid scene in Ruffle for one seeded account and save its stage.
+
+The account is registered through the native client, seeded with `match-3v3-fixture.rb` and logged in to the
+original SWF. The lobby's Raid button is pressed and the stage is saved every few seconds, with optional clicks.
+Needs `run.py serve --raid` and a Ruffle gateway started with `--raid`.
+"""
+import argparse
+import time
+from pathlib import Path
+from secrets import token_hex
+
+from playwright.sync_api import sync_playwright
+
+import capture_match_3v3 as cm
+import capture_match_flash_guest as cf
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=4392, help="Native gateway, used to register the account")
+    parser.add_argument("--flash-port", type=int, default=4391)
+    parser.add_argument("--server", type=Path, required=True, help="Isolated Ruby work dir containing app/server")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--roster", default="1")
+    parser.add_argument("--frames", type=int, default=12)
+    parser.add_argument("--click", action="append", default=[], help="X,Y stage clicks after the scene opens")
+    parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
+    args = parser.parse_args()
+    server = (args.server / "app/server").resolve()
+    args.out.mkdir(parents=True, exist_ok=True)
+    name, password = "rf" + token_hex(4), token_hex(8)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=args.chromium,
+            args=["--autoplay-policy=no-user-gesture-required", "--use-gl=angle", "--use-angle=swiftshader"],
+            ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
+        page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
+        cm.register(page, f"http://127.0.0.1:{args.port}", name, password)
+        print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
+              flush=True)
+        page.close()
+        flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
+        cf.at(flash, 632, 88)
+        flash.keyboard.type(name, delay=60)
+        cf.at(flash, 632, 121)
+        flash.keyboard.type(password, delay=60)
+        cf.at(flash, 614, 154, 35000)
+        cf.at(flash, 380, 540, 3000)  # news OK
+        flash.screenshot(path=str(args.out / "00-lobby.png"))
+        cf.at(flash, 400, 395, 4000)  # Raid
+        shot = 0
+        for index in range(args.frames):
+            shot += 1
+            flash.screenshot(path=str(args.out / f"raid-{shot:02d}.png"))
+            print(round(time.monotonic(), 1), "frame", shot, flush=True)
+            flash.wait_for_timeout(4000)
+        for click in args.click:
+            x, y = (int(value) for value in click.split(","))
+            cf.at(flash, x, y, 3000)
+            shot += 1
+            flash.screenshot(path=str(args.out / f"raid-{shot:02d}-click-{x}-{y}.png"))
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

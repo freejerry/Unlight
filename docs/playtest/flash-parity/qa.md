@@ -1058,3 +1058,7 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)
 - 以可控制的真實 Ruby 結果重測多版本瀏覽器、實體觸控、GPU、DPR2 動畫及 WebGL 失效。現有 Chromium 軟體渲染效能、CDP 模擬觸控及在缺少音訊裝置的 Ruffle Desktop 紀錄各有環境限制。另補目標裝置可聽的整體混音及實際公告重載。 [原版瀏覽器環境](../../../tools/legacy-web/README.md) · [Chromium 音訊測試](../../../tools/legacy-web/check_source_login.py#L116)
 - 補足原版教學動畫／互動、原版任務場景和其後的固定舞台操作，以及其餘 13 個現有懸停位置的真入口流程。角色圖集證據涵蓋兩種實際裝備，`avatar-catalog.json` 有 824 個原始部件定義，三張圖集有 1,353 個可見片段、11 個透明片段，需繼續檢查其他實際裝備與來源缺件。 [大廳來源資產](../../../source-login/README.md) · [角色圖集](../../../source-login/avatar-wardrobe/index.json)
+
+### 重跑襲擊 Raid
+
+隔離 Ruby 加 `--raid` 會另外啟動 Raid（12050）、RaidRank（12070）、RaidChat（12090）、RaidData（12100）四個服務；兩個閘道也加 `--raid` 才會轉送這四個埠。`python3 -B tools/legacy-web/capture_raid_flash.py --server <Ruby 工作目錄> --out <輸出>` 以新版註冊並配好牌組的帳號登入 Ruffle 中的原版 Flash，按大廳的「襲擊」並每 4 秒存一張舞台畫面，`--click X,Y` 可在進場後追加點擊。原版進場畫面（四條連線完成、世界地圖、牌組、`Profound /10`、輸入 Raid 代碼）見 [Flash 襲擊入口](raid/01-flash-raid-entry.jpg)。新版的襲擊場景尚未移植。

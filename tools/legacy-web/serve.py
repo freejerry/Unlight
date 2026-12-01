@@ -33,6 +33,7 @@ MATCH_CHANNEL_SOURCE_HOSTS = {
     12016: "0.0.0.0",  # The pinned Match service advertises its original bind alias in Data SC14.
     12080: HOST,
 }
+RAID_PORTS = (12050, 12070, 12090, 12100)  # Raid, RaidRank, RaidChat, RaidData
 ROOT = Path(__file__).resolve().parent
 PUBLIC_CONFIG = ROOT.parents[1] / "app/client/public"
 NATIVE_ROOT = ROOT.parents[1] / "web-client"
@@ -799,9 +800,10 @@ def client_config(server_offset, direct_sockets):
     return ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def match_channel_player(server_offset):
-    aliases = []
-    for logical_port, host in MATCH_CHANNEL_SOURCE_HOSTS.items():
+def match_channel_player(server_offset, match_channel=True, raid=False):
+    # config.xml keeps the Raid services on their original ports; the relay adds the offset.
+    aliases = [dict(host=HOST, port=port, logicalPort=port) for port in RAID_PORTS] if raid else []
+    for logical_port, host in (MATCH_CHANNEL_SOURCE_HOSTS.items() if match_channel else ()):
         advertised_port = logical_port + server_offset
         if host == HOST and advertised_port in PORTS:
             if advertised_port != logical_port:
@@ -848,9 +850,13 @@ def validate_news(path):
 def create_app(
     client, assets, ruffle, listen_port, server_offset,
     preview_origin=None, direct_sockets=False, *, native=False, news=None,
-    tcn_device_font=None, source_login_wasm=None, match_channel=False,
+    tcn_device_font=None, source_login_wasm=None, match_channel=False, raid=False,
 ):
     relay_ports = set(PORTS)
+    if raid:
+        if direct_sockets or preview_origin:
+            raise ValueError("--raid requires a loopback WebSocket gateway")
+        relay_ports.update(RAID_PORTS)
     if match_channel:
         if direct_sockets or preview_origin:
             raise ValueError("--match-channel requires a loopback WebSocket gateway")
@@ -1462,7 +1468,7 @@ def create_app(
     else:
         app.router.add_get("/", serve_file(index_path))
     app.router.add_get("/player.css", serve_file(ROOT / "player.css"))
-    player = (serve_bytes(match_channel_player(server_offset), "text/javascript") if match_channel
+    player = (serve_bytes(match_channel_player(server_offset, match_channel, raid), "text/javascript") if match_channel or raid
               else serve_file(ROOT / "player.js"))
     app.router.add_get("/player.js", player)
     app.router.add_get("/Unlight.swf", serve_file(client))
@@ -1487,6 +1493,7 @@ def main():
     modes.add_argument("--direct-sockets", action="store_true", help="Use TCP ports for Ruffle Desktop")
     modes.add_argument("--native", action="store_true", help="Serve loopback native diagnostics")
     parser.add_argument("--match-channel", action="store_true", help="Proxy the isolated Match channel over loopback WebSockets")
+    parser.add_argument("--raid", action="store_true", help="Proxy the four Raid services over loopback WebSockets")
     args = parser.parse_args()
     if args.preview_origin and args.direct_sockets:
         parser.error("--direct-sockets is for a loopback Ruffle Desktop session")
@@ -1503,7 +1510,7 @@ def main():
             app = create_app(
                 None, args.assets, None, args.port, args.server_offset,
                 native=True, news=args.news, tcn_device_font=args.tcn_device_font,
-                source_login_wasm=args.source_login_wasm, match_channel=args.match_channel,
+                source_login_wasm=args.source_login_wasm, match_channel=args.match_channel, raid=args.raid,
             )
         except ValueError as error:
             parser.error(str(error))
@@ -1523,7 +1530,7 @@ def main():
             app = create_app(
                 args.client.resolve(), args.assets.resolve(), args.ruffle.resolve(),
                 args.port, args.server_offset, args.preview_origin, args.direct_sockets,
-                news=args.news, tcn_device_font=args.tcn_device_font, match_channel=args.match_channel,
+                news=args.news, tcn_device_font=args.tcn_device_font, match_channel=args.match_channel, raid=args.raid,
             )
         except ValueError as error:
             parser.error(str(error))
