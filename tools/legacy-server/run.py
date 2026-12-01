@@ -37,6 +37,13 @@ MATCH_SERVICES = (
     ("watch", "watch", 12080, 3, 3),
 )
 
+RAID_SERVICES = (
+    ("raid", "raid", 12050, 3, 3),
+    ("raid-rank", "raid_rank", 12070, 3, 3),
+    ("raid-chat", "raid_chat", 12090, 3, 3),
+    ("raid-data", "raid_data", 12100, 3, 3),
+)
+
 
 @contextlib.contextmanager
 def scratch_directory(path):
@@ -272,6 +279,8 @@ def main(args):
     service_specs = SERVICES if args.mode in {"serve", "smoke"} else ()
     if args.match_channel:
         service_specs += MATCH_SERVICES
+    if args.raid:
+        service_specs += RAID_SERVICES
     service_ports = {label: port + port_offset for label, _, port, _, _ in service_specs}
     for port in service_ports.values():
         if not 1 <= port <= 65535:
@@ -335,6 +344,10 @@ if __name__ == "__main__":
     )
     parser.add_argument("--playtest-user", help="Prompt for a local playtest account password.")
     parser.add_argument(
+        "--raid", action="store_true",
+        help="Also start the Raid, RaidRank, RaidChat and RaidData services",
+    )
+    parser.add_argument(
         "--match-channel", action="store_true",
         help="Seed one isolated free channel and run Match, Chat and Watch with the standard services.",
     )
@@ -348,6 +361,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.playtest_first_quest and (args.mode != "serve" or not args.playtest_user or not args.master):
         parser.error("--playtest-first-quest requires serve, --playtest-user and --master")
+    if args.mode == "characterize" and args.raid:
+        parser.error("--raid requires serve or smoke")
     if args.mode == "characterize" and args.match_channel:
         parser.error("--match-channel requires serve or smoke")
     if args.mode == "characterize" and (args.master or args.playtest_user):
