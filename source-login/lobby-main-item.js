@@ -168,7 +168,7 @@ async function preloadStageArt(view, manifest, images, signal) {
   }
 }
 
-export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed } = {}) {
+export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, onPartAlert, confirmPart } = {}) {
   const scope = new AbortController();
   const lifetime = scope.signal;
   const images = new Map();
@@ -244,6 +244,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
     let confirmation;
     let using = false;
     let uncertainId;
+    let writingPart = false;
 
     sprite(chrome, manifest.background);
     sprite(chrome, {
@@ -351,6 +352,10 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
     listen(yes, 'click', () => { void decideUse(true); });
     listen(no, 'click', () => { void decideUse(false); });
     listen(actions.use, 'click', () => {
+      if (category !== 'items') {
+        void usePart();
+        return;
+      }
       const group = selectedItem();
       if (!mayUse(group) || leaving || using || confirmation) return;
       confirmation = { inventoryId: group.row.inventoryId, itemId: group.id, name: group.definition.name };
@@ -358,6 +363,82 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
       paintUseControls();
       no.focus({ preventScroll: true });
     });
+
+    listen(actions.remove, 'click', () => {
+      if (!mayWritePart(selectedPart())) return;
+      playBackClick();
+      void writePart('set', selectedPart());
+    });
+    listen(actions.drop, 'click', async () => {
+      const group = selectedPart();
+      if (!mayWritePart(group)) return;
+      playBackClick();
+      // BodyListPanel#dropPartHandler: ConfirmPanel("確認", "真的要刪除這個道具嗎？").
+      writingPart = true;
+      paintUseControls();
+      const accepted = await confirmPart?.('確認', '真的要刪除這個道具嗎？', { focus: actions.drop, signal: lifetime });
+      writingPart = false;
+      if (accepted && selectedPart() === group) await writePart('drop', group);
+      else paintUseControls();
+    });
+
+    function selectedPart() {
+      if (category === 'items') return null;
+      const pane = categories[category];
+      return currentGroups(pane).find(group => group.id === pane.selected) ?? null;
+    }
+
+    function mayWritePart(group) {
+      return Boolean(group) && !leaving && !writingPart && !using && inventory.partsStatus === 'ready' &&
+        typeof session?.setLobbyAvatarPart === 'function';
+    }
+
+    async function usePart() {
+      const group = selectedPart();
+      if (!mayWritePart(group)) return;
+      playBackClick();
+      const { count, capacity: max } = inventory.partCapacity;
+      // BodyListPanel#useItemHandler: over capacity, only a warning; a timed part asks before its clock starts.
+      if (Number.isInteger(count) && Number.isInteger(max) && count > max) {
+        onPartAlert?.('警告：配件已滿', '虛擬人物配件超過最大持有數量。請捨棄任一配件。', actions.use);
+        return;
+      }
+      if (group.definition.durationMinutes > 0 && !group.activated) {
+        writingPart = true;
+        paintUseControls();
+        const accepted = await confirmPart?.('時效道具的確認',
+          '一旦使用之後，就會開始倒數計時，在時間歸零之後將會自動消失。\n確定要使用嗎？', { focus: actions.use, signal: lifetime });
+        writingPart = false;
+        if (!accepted || selectedPart() !== group) {
+          paintUseControls();
+          return;
+        }
+      }
+      await writePart('set', group);
+    }
+
+    async function writePart(kind, group) {
+      writingPart = true;
+      view.dataset.partState = 'pending';
+      paintUseControls();
+      let result;
+      try {
+        result = await (kind === 'set' ? session.setLobbyAvatarPart : session.dropLobbyAvatarPart)(
+          group.row.inventoryId, { signal: lifetime });
+      } catch (error) {
+        if (lifetime.aborted) return;
+        view.dataset.partState = error?.kind === 'lobby-part-uncertain' ? 'uncertain' : 'idle';
+      } finally {
+        writingPart = false;
+      }
+      if (lifetime.aborted) return;
+      if (result) {
+        // equipPartSuccessHandler and partVanishHandler both clear the selection.
+        view.dataset.partState = result.result;
+        categories[category].selected = null;
+      }
+      render();
+    }
 
     function currentGroups(pane) {
       const kind = metadata.tabs[category][pane.inner].kind;
@@ -394,7 +475,9 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
       if (visible) confirm.dataset.inventoryId = String(confirmation.inventoryId);
       else delete confirm.dataset.inventoryId;
       paneContent.inert = visible;
-      actions.use.disabled = leaving || using || visible || !mayUse(group);
+      const part = selectedPart();
+      actions.use.disabled = leaving || using || visible || (category === 'items' ? !mayUse(group) : !mayWritePart(part));
+      actions.remove.disabled = actions.drop.disabled = !mayWritePart(part);
       view.dataset.useState = using ? 'pending' : visible ? 'confirming' :
         group && uncertainId === group.row.inventoryId ? 'uncertain' : 'idle';
     }

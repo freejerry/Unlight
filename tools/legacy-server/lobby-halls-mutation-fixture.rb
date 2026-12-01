@@ -11,7 +11,7 @@ abort 'Use a new isolated player' unless account && account.avatars.empty?
 mode = ARGV.fetch(2, 'classic')
 active_tickets = { 'classic' => 1, 'extended' => 8, 'short' => 2, 'reorder-coin' => 1,
                    'equipped-character' => 1, 'equipped-sole' => 1, 'slot-browse' => 1, 'slot-edit' => 1,
-                   'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'main-item-basis' => 1, 'weapon-synthesis' => 1,
+                   'clothes-potion' => 1, 'main-item-ap-medicines' => 1, 'main-item-basis' => 1, 'main-item-parts' => 1, 'weapon-synthesis' => 1,
                    'weapon-synthesis-equip' => 1, 'weapon-synthesis-dedicated' => 1,
                    'weapon-synthesis-ordinary' => 1, 'weapon-synthesis-dedicated-levelup' => 1,
                    'weapon-synthesis-dedicated-craft' => 1, 'weapon-synthesis-dedicated-craft-levelup' => 1,
@@ -24,6 +24,8 @@ lobby_stand_source = mode == 'lobby-stand-source'
 clothes_potion = mode == 'clothes-potion'
 main_item_ap_medicines = mode == 'main-item-ap-medicines'
 main_item_basis = mode == 'main-item-basis'
+# Black blouse #69, black eye patch #83 and the 30-day Witch earring #63, one part over capacity.
+main_item_parts = mode == 'main-item-parts'
 # One of each ITEM_BASIS effect that is not an AP potion, plus #261, whose AvatarItem#not_use refuses silently.
 basis_items = { 25 => :friend_max_up, 37 => :part_max_up, 38 => :heal_ap_force, 39 => :ap_max_up, 40 => :reset_result,
                 41 => :reset_bp, 53 => :get_gems, 85 => :get_new_deck, 233 => :get_gems, 261 => :not_use }
@@ -56,7 +58,7 @@ if weapon_synthesis_passive_dedicated
   passive_dedicated_id = requested_base.to_i
 end
 avatar_name = '館舍變更驗收'
-avatar_name = ARGV.fetch(3) if main_item_basis && ARGV[3]
+avatar_name = ARGV.fetch(3) if (main_item_basis || main_item_parts) && ARGV[3]
 if (weapon_synthesis_passive_material || weapon_synthesis_passive_base || weapon_synthesis_passive_dedicated) && ARGV[4]
   avatar_name = ARGV[4]
   length = avatar_name.encode(Encoding::UTF_16LE).bytesize / 2 if avatar_name.valid_encoding?
@@ -330,6 +332,10 @@ DB.transaction do
   end
   if clothes_potion
     2.times { abort 'Original Witch potion grant failed' unless avatar.get_item(3) }
+  elsif main_item_parts
+    [69, 83, 63].each { |id| abort 'Original part grant failed' unless avatar.get_part(id, true) }
+    avatar.part_inventory_max = PartInventory.where(avatar_id: avatar.id).count - 1
+    avatar.save_changes
   elsif main_item_basis
     basis_items.each_key { |id| abort 'Original basis item grant failed' unless avatar.get_item(id) }
     # A visible record and BP so the purification flames have something to reset.

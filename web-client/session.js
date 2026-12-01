@@ -169,6 +169,8 @@ const LOBBY_BASIS_ITEM_IDS = new Set([1, 2, 3, 25, 26, 27, 28, 29, 37, 38, 39, 4
 // AvatarItem#not_use: Ruby returns -1 without any reply, so only a later refresh can show the refusal.
 const LOBBY_REFUSED_ITEM_IDS = new Set([261]);
 const LOBBY_CREATE_DECK_REPLY = 7;
+const LOBBY_SET_PART_REQUEST = 32; // cs_set_avatar_part toggles one part on or off.
+const LOBBY_DROP_PART_REQUEST = 34; // cs_part_drop removes it, unequipping it first.
 const LOBBY_MAX_DECK_NAME_BYTES = 1024;
 const LOBBY_MAX_DECK_CARDS_BYTES = 64 * 1024;
 const LOBBY_NORMAL_SHOP = 0;
@@ -5242,6 +5244,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const removedAvatarItems = new Set();
   const uncertainLobbyItemUses = new Set();
   let lobbyItemUse;
+  let lobbyPartWrite;
   let lobbyCommerce;
   let lobbyCommerceUncertain = false;
   const consumedLobbyCharacters = new Set();
@@ -5414,6 +5417,13 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return;
     }
     const { kind, inventoryId, partId, receivedAt } = event;
+    // The synchronous updates below finish before the waiting write resumes.
+    const write = lobbyPartWrite;
+    if (write?.dispatched && kind === 'part-vanish' && inventoryId === write.inventoryId) write.confirm('vanished');
+    else if (write?.dispatched && write.kind === 'set' && kind === 'part-equip') {
+      if (inventoryId === write.inventoryId) write.confirm('equipped');
+      else if (event.unequipped.includes(write.inventoryId)) write.confirm('removed');
+    }
     if (kind === 'part-capacity') {
       if (avatar.partMax === event.capacity || (avatar.partMax !== null && receivedAt < avatarPartBaselineAt)) return;
       avatar.partMax = event.capacity;
@@ -6554,6 +6564,36 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     } finally {
       if (attempt.request && profileRequest === attempt.request) profileRequest = null;
       lobbyItemUse = null;
+    }
+  }
+
+  /**
+   * BodyListPanel: Use and Remove both send cs_set_avatar_part, Drop sends cs_part_drop. Ruby answers with
+   * sc_equip_change_succ (SC43) or sc_vanish_part (SC50); an expired part vanishes instead of equipping.
+   */
+  async function writeLobbyAvatarPart(kind, inventoryId, { signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (profileRequest || lobbyItemUse || lobbyPartWrite || questRequest || questReturn || questScene || adventure) {
+      throw new SessionError('busy');
+    }
+    if (avatarPartStatus !== 'ready' || !avatarParts.has(inventoryId) || !lobby.verified) {
+      throw new SessionError('lobby-part-unavailable');
+    }
+    auth.assertOpen();
+    const attempt = { kind, inventoryId, dispatched: false };
+    lobbyPartWrite = attempt;
+    try {
+      return await withRegistrationChannel(lobby, signal, async (socket, requestSignal) => {
+        const confirmation = new Promise(resolve => { attempt.confirm = resolve; });
+        socket.send(kind === 'set' ? LOBBY_SET_PART_REQUEST : LOBBY_DROP_PART_REQUEST, [inventoryId]);
+        attempt.dispatched = true;
+        return Object.freeze({ inventoryId, result: await bounded(confirmation, requestSignal) });
+      });
+    } catch (error) {
+      if (attempt.dispatched) throw new SessionError('lobby-part-uncertain');
+      throw error;
+    } finally {
+      lobbyPartWrite = null;
     }
   }
 
@@ -8579,6 +8619,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     },
     canUseLobbyAvatarItem,
     useLobbyAvatarItem,
+    setLobbyAvatarPart: (inventoryId, options) => writeLobbyAvatarPart('set', inventoryId, options),
+    dropLobbyAvatarPart: (inventoryId, options) => writeLobbyAvatarPart('drop', inventoryId, options),
     buyLobbyShopItem,
     buyLobbyShopPart,
     buyLobbyShopEventCard,

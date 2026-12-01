@@ -34,6 +34,7 @@ const loginAlertOK = document.querySelector('#login-alert-ok');
 const friendConfirm = document.querySelector('#lobby-friend-confirm');
 const friendConfirmForm = friendConfirm.querySelector('form');
 const friendConfirmMessage = document.querySelector('#lobby-friend-confirm-message');
+const friendConfirmTitle = document.querySelector('#lobby-friend-confirm-title');
 const friendConfirmNo = document.querySelector('#lobby-friend-confirm-no');
 
 const failureMessages = {
@@ -202,9 +203,15 @@ function showFriendWarning(code, { focus, signal }) {
 function confirmLobbyFriend(action, { name, status, focus, signal }) {
   if (signal.aborted || loginAlert.open || friendConfirm.open || !Object.hasOwn(friendPrompts, action) ||
       typeof name !== 'string' || !name) return Promise.resolve(false);
+  return askConfirmPanel(action, '確認', friendPrompts[action](name, status), { focus, signal });
+}
 
+/** ConfirmPanel.show(title, text, …): the shared 250×150 YES/NO plate. */
+function askConfirmPanel(action, heading, message, { focus, signal }) {
+  if (signal.aborted || loginAlert.open || friendConfirm.open) return Promise.resolve(false);
   friendConfirm.dataset.action = action;
-  friendConfirmMessage.textContent = friendPrompts[action](name, status);
+  friendConfirmTitle.textContent = heading;
+  friendConfirmMessage.textContent = message;
   friendConfirm.showModal();
   friendConfirmNo.focus({ preventScroll: true });
   return new Promise(resolve => {
@@ -482,6 +489,11 @@ async function switchMainItem(session, opening) {
     onItemUsed({ name }, focus) {
       showScopedAlert('lobby-main-item-used', '訊息', `使用了${name}`, focus, signal);
     },
+    onPartAlert(heading, message, focus) {
+      showScopedAlert('lobby-main-item-part-full', heading, message, focus, signal);
+    },
+    confirmPart: (heading, message, { focus, signal: viewSignal }) =>
+      askConfirmPanel('main-item-part', heading, message, { focus, signal: AbortSignal.any([signal, viewSignal]) }),
   });
   cleanupScreen = scene.dispose;
   const itemView = postLogin.firstElementChild;
