@@ -238,3 +238,121 @@ pub fn update_const_keys() -> anyhow::Result<()> {
     )?;
     Ok(())
 }
+
+/// `script/event_ranking_reward.rb`. Both ways through it end in an exception in the original.
+pub fn event_ranking_reward() -> anyhow::Result<()> {
+    const REWARD_TYPE_STR: [&str; 6] = ["none", "消費アイテム", "アバター衣装", "キャラカード", "装備カード", "イベントカード"];
+    println!("イベントランキングを更新します（y/n）");
+    if gets_chomp()? == "y" {
+        // TotalEventRanking::start_up
+        anyhow::bail!("wrong number of arguments (given 0, expected 1) (ArgumentError)");
+    }
+    loop {
+        println!("イベントランキング報酬の対象となる最高順位を入力してください(1～)");
+        let max = gets_chomp()?;
+        println!("イベントランキング報酬の対象となる最低順位を入力してください(10000～)");
+        let min = gets_chomp()?;
+        println!("イベントランキング{max}位から{min}位に与える報酬のタイプを選んでください(1:消費アイテム/2:アバター衣装/3:キャラカード/4:装備カード/5:イベントカード)");
+        let t = ruby_to_i(&gets_chomp()?);
+        println!("イベントランキング{max}位から{min}位に与える報酬のIDを選んでください");
+        let i = ruby_to_i(&gets_chomp()?);
+        // Array#[] with a negative index counts from the end.
+        let idx = if t < 0 { t + REWARD_TYPE_STR.len() as i64 } else { t };
+        let name = usize::try_from(idx).ok().and_then(|x| REWARD_TYPE_STR.get(x)).copied().unwrap_or("");
+        println!("イベントランキング{max}位から{min}位に{name}ID:{i}を与えます(y/n)");
+        if gets_chomp()? == "y" {
+            // TotalEventRanking.order(:point.desc)
+            anyhow::bail!("undefined method `desc' for :point:Symbol (NoMethodError)");
+        }
+        println!("続けて報酬アイテムを渡しますか？(y/n)");
+        if gets_chomp()? != "y" {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// `script/ranking_event_reward.rb`: prints the mini raid event rewards the total damage
+/// reached and leaves (`exit()` comes before the distribution).
+pub async fn ranking_event_reward(pool: &SqlitePool) -> anyhow::Result<()> {
+    // (damage, table, id, num)
+    const ITEM_SET_LIST: [(i64, &str, i64, i64); 8] = [
+        (250000, "weapon_cards", 5025, 1),
+        (750000, "weapon_cards", 6000, 1),
+        (1250000, "avatar_parts", 752, 1),
+        (1750000, "weapon_cards", 6001, 1),
+        (2500000, "avatar_parts", 751, 1),
+        (2750000, "avatar_items", 4, 2),
+        (3000000, "avatar_items", 7, 2),
+        (3250000, "avatar_items", 9, 5),
+    ];
+    println!("ミニレイドイベント報酬配付(y/n)");
+    if gets_chomp()? == "y" {
+        let total_damage: Option<i64> = sqlx::query_scalar(
+            "SELECT sum(damage_count) FROM profound_inventories WHERE ((profound_id IN \
+             (SELECT id FROM profounds WHERE ((state IN (2, 3)) AND (created_at > '2016-09-14 17:00:00.000000') AND (created_at < '2016-09-28 13:00:00.000000')))) \
+             AND (state = 3) AND (score > 0))",
+        )
+        .fetch_one(pool)
+        .await?;
+        println!("total_damage:{}", total_damage.map_or(String::new(), |d| d.to_string()));
+        println!("reward list =====================");
+        for (val, table, id, num) in ITEM_SET_LIST {
+            let Some(total) = total_damage else { anyhow::bail!("comparison of Integer with nil failed (ArgumentError)") };
+            if val > total {
+                break;
+            }
+            let row: Option<(Option<String>,)> =
+                sqlx::query_as(&format!("SELECT name FROM {table} WHERE id = ?")).bind(id).fetch_optional(pool).await?;
+            let Some((name,)) = row else { anyhow::bail!("undefined method `name' for nil:NilClass (NoMethodError)") };
+            println!("dmg:{val} id:{id} name:{} num:{num}", name.unwrap_or_default());
+        }
+        println!("reward list =====================");
+    }
+    Ok(())
+}
+
+/// `script/reset_model.rb <model>`: drop and recreate the table of `src/model/<model>.rb`.
+pub async fn reset_model(pool: &SqlitePool, arg: Option<&str>) -> anyhow::Result<()> {
+    println!("{}", arg.unwrap_or(""));
+    let arg = arg.unwrap_or("");
+    let Some(model) = crate::db::MODEL_MIGRATIONS.as_array().unwrap().iter().find(|m| m["model"] == arg) else {
+        anyhow::bail!("cannot load such file -- model/{arg} (LoadError)")
+    };
+    // String#camelize of the script.
+    let class: String = arg
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase())
+        })
+        .collect();
+    if model["table"].is_null() {
+        let kind = model["class"].as_str().unwrap_or("Class");
+        anyhow::bail!("undefined method `table_exists?' for Unlight::{class}:{kind} (NoMethodError)");
+    }
+    let table = model["table"].as_str().unwrap();
+    // One connection: another pooled connection may still hold the old schema.
+    let mut conn = pool.acquire().await?;
+    // require "model/<arg>": a model `unlight.rb` does not load makes its table now.
+    crate::db::ensure_model(&mut conn, model).await?;
+    let cols: Vec<(String,)> = sqlx::query_as("SELECT name FROM pragma_table_info(?)").bind(table).fetch_all(&mut *conn).await?;
+    let reset = if !cols.is_empty() {
+        let col = cols.iter().map(|c| format!(":{}", c.0)).collect::<Vec<_>>().join(", ");
+        println!("既存のモデルデータ{arg}のテーブルをリセットしますか([{col}])(y/n)");
+        let yes = gets_chomp()? == "y";
+        if yes {
+            sqlx::query(&format!("DROP TABLE IF EXISTS `{table}`")).execute(&mut *conn).await?;
+        }
+        yes
+    } else {
+        println!("モデルデータが存在しないのでテーブルを作ります");
+        true
+    };
+    if reset {
+        for sql in model["create"].as_array().unwrap() {
+            sqlx::query(sql.as_str().unwrap()).execute(&mut *conn).await?;
+        }
+    }
+    Ok(())
+}

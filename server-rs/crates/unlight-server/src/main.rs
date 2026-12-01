@@ -75,6 +75,8 @@ async fn main() -> anyhow::Result<()> {
     // The cache every model shares (memcached in the original).
     db::cache::ensure(&pool).await?;
     db::cache::flush_all(&pool).await?;
+    // Loading the models creates missing tables and columns.
+    db::ensure_models(&pool).await?;
     // Every original server runs `initialize_ranking` while it loads its models.
     db::ranking::initialize(&pool).await?;
     match args.service {

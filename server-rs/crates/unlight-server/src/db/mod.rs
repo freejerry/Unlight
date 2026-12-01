@@ -42,3 +42,46 @@ pub async fn create_schema(pool: &SqlitePool) -> anyhow::Result<()> {
     sqlx::raw_sql(sql).execute(pool).await?;
     Ok(())
 }
+
+/// Every `src/model/*.rb` file in the load order of `unlight.rb` (the files it does not
+/// load come last): the table `create_table` builds from `set_schema`, and the columns the
+/// model adds with `DB.alter_table` when they are missing.
+pub static MODEL_MIGRATIONS: std::sync::LazyLock<serde_json::Value> =
+    std::sync::LazyLock::new(|| serde_json::from_str(include_str!("../../../../protocol/model_migrations.json")).unwrap());
+
+/// What loading the models does to the database: each model creates its table when it is
+/// missing and adds the columns later versions introduced.
+pub async fn ensure_models(pool: &SqlitePool) -> anyhow::Result<()> {
+    // One connection, so that every statement sees the schema the previous one left.
+    let mut conn = pool.acquire().await?;
+    for m in MODEL_MIGRATIONS.as_array().unwrap() {
+        if m["loaded"] == true {
+            ensure_model(&mut conn, m).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The table part of loading one model file (an entry of `MODEL_MIGRATIONS`).
+pub async fn ensure_model(conn: &mut sqlx::SqliteConnection, m: &serde_json::Value) -> anyhow::Result<()> {
+    let Some(table) = m["table"].as_str() else { return Ok(()) };
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM pragma_table_info(?)").bind(table).fetch_one(&mut *conn).await?;
+    if n == 0 {
+        for sql in m["create"].as_array().unwrap() {
+            sqlx::query(sql.as_str().unwrap()).execute(&mut *conn).await?;
+        }
+    }
+    for a in m["add"].as_array().unwrap() {
+        let has: i64 = sqlx::query_scalar("SELECT count(*) FROM pragma_table_info(?) WHERE name = ?")
+            .bind(a["table"].as_str().unwrap())
+            .bind(a["column"].as_str().unwrap())
+            .fetch_one(&mut *conn)
+            .await?;
+        if has == 0 {
+            for sql in a["sql"].as_array().unwrap() {
+                sqlx::query(sql.as_str().unwrap()).execute(&mut *conn).await?;
+            }
+        }
+    }
+    Ok(())
+}

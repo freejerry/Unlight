@@ -1,0 +1,1551 @@
+[
+ {
+  "model": "action_card",
+  "loaded": true,
+  "class": "Class",
+  "table": "action_cards",
+  "create": [
+   "CREATE TABLE `action_cards` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `u_type` integer DEFAULT (0), `u_value` integer DEFAULT (1), `b_type` integer DEFAULT (0), `b_value` integer DEFAULT (1), `event_no` integer DEFAULT (0), `caption` varchar(255), `image` varchar(255), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "card_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "card_inventories",
+  "create": [
+   "CREATE TABLE `card_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `chara_card_deck_id` integer, `chara_card_id` integer, `position` integer DEFAULT (0) NOT NULL, `before_deck_id` integer, `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "card_inventories",
+    "column": "before_deck_id",
+    "sql": [
+     "ALTER TABLE `card_inventories` ADD COLUMN `before_deck_id` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "channel",
+  "loaded": true,
+  "class": "Class",
+  "table": "channels",
+  "create": [
+   "CREATE TABLE `channels` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255) DEFAULT ('新規サーバ'), `order` integer DEFAULT (0), `rule` integer DEFAULT (0), `max` integer DEFAULT (2000), `host_name` varchar(255) DEFAULT (''), `host` varchar(255) DEFAULT (''), `port` integer DEFAULT (0), `chat_host` varchar(255) DEFAULT (''), `chat_port` integer DEFAULT (0), `duel_host` varchar(255) DEFAULT (''), `duel_port` integer DEFAULT (0), `watch_host` varchar(255) DEFAULT (''), `watch_port` integer DEFAULT (0), `state` integer DEFAULT (1), `caption` varchar(255) DEFAULT (''), `count` integer DEFAULT (0), `penalty_type` integer DEFAULT (0), `watch_mode` integer DEFAULT (0), `cost_limit_min` integer DEFAULT (0), `cost_limit_max` integer DEFAULT (0), `cpu_matching_type` integer DEFAULT (0), `cpu_matching_condition` varchar(255) DEFAULT (''), `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "channels",
+    "column": "count",
+    "sql": [
+     "ALTER TABLE `channels` ADD COLUMN `count` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "channels",
+    "column": "penalty_type",
+    "sql": [
+     "ALTER TABLE `channels` ADD COLUMN `penalty_type` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "channels",
+    "column": "cost_limit_min",
+    "sql": [
+     "ALTER TABLE `channels` ADD COLUMN `cost_limit_min` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "channels",
+    "column": "cost_limit_max",
+    "sql": [
+     "ALTER TABLE `channels` ADD COLUMN `cost_limit_max` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "channels",
+    "column": "watch_mode",
+    "sql": [
+     "ALTER TABLE `channels` ADD COLUMN `watch_mode` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "channels",
+    "column": "cpu_matching_type",
+    "sql": [
+     "ALTER TABLE `channels` ADD COLUMN `cpu_matching_type` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "channels",
+    "column": "cpu_matching_condition",
+    "sql": [
+     "ALTER TABLE `channels` ADD COLUMN `cpu_matching_condition` varchar(255) DEFAULT ('')"
+    ]
+   },
+   {
+    "table": "channels",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `channels` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "chara_card",
+  "loaded": true,
+  "class": "Class",
+  "table": "chara_cards",
+  "create": [
+   "CREATE TABLE `chara_cards` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `ab_name` varchar(255) DEFAULT (''), `level` integer DEFAULT (1), `hp` integer DEFAULT (1), `ap` integer DEFAULT (1), `dp` integer DEFAULT (1), `rarity` integer DEFAULT (1), `deck_cost` integer DEFAULT (1), `slot` integer DEFAULT (0), `stand_image` varchar(255) DEFAULT (''), `chara_image` varchar(255) DEFAULT (''), `artifact_image` varchar(255) DEFAULT (''), `bg_image` varchar(255) DEFAULT (''), `caption` varchar(255) DEFAULT (''), `charactor_id` integer, `next_id` integer, `created_at` datetime, `updated_at` datetime, `kind` integer DEFAULT (0))",
+   "CREATE INDEX `chara_cards_name_index` ON `chara_cards` (`name`)"
+  ],
+  "add": [
+   {
+    "table": "chara_cards",
+    "column": "kind",
+    "sql": [
+     "ALTER TABLE `chara_cards` ADD COLUMN `kind` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "chara_card_requirement",
+  "loaded": true,
+  "class": "Class",
+  "table": "chara_card_requirements",
+  "create": [
+   "CREATE TABLE `chara_card_requirements` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `chara_card_id` integer, `require_chara_card_id` integer, `require_num` integer, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `chara_card_requirements_chara_card_id_index` ON `chara_card_requirements` (`chara_card_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "chara_card_slot_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "chara_card_slot_inventories",
+  "create": [
+   "CREATE TABLE `chara_card_slot_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `chara_card_deck_id` integer, `deck_position` integer, `card_position` integer, `kind` integer, `card_id` integer, `weapon_type` integer DEFAULT (0), `before_deck_id` integer, `combine_param1` integer DEFAULT (0), `combine_param2` integer DEFAULT (536881152), `combine_param1_str` varchar(255) DEFAULT ('0'), `level` integer DEFAULT (1), `exp` integer DEFAULT (0), `combine_param3` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `chara_card_slot_inventories_chara_card_deck_id_index` ON `chara_card_slot_inventories` (`chara_card_deck_id`)"
+  ],
+  "add": [
+   {
+    "table": "chara_card_slot_inventories",
+    "column": "weapon_type",
+    "sql": [
+     "ALTER TABLE `chara_card_slot_inventories` ADD COLUMN `weapon_type` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "chara_card_slot_inventories",
+    "column": "before_deck_id",
+    "sql": [
+     "ALTER TABLE `chara_card_slot_inventories` ADD COLUMN `before_deck_id` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "chara_card_slot_inventories",
+    "column": "combine_param1",
+    "sql": [
+     "ALTER TABLE `chara_card_slot_inventories` ADD COLUMN `combine_param1` bignum DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "chara_card_slot_inventories",
+    "column": "combine_param2",
+    "sql": [
+     "ALTER TABLE `chara_card_slot_inventories` ADD COLUMN `combine_param2` int DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "chara_card_slot_inventories",
+    "column": "combine_param1_str",
+    "sql": [
+     "ALTER TABLE `chara_card_slot_inventories` ADD COLUMN `combine_param1_str` varchar(255) DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "chara_card_slot_inventories",
+    "column": "level",
+    "sql": [
+     "ALTER TABLE `chara_card_slot_inventories` ADD COLUMN `level` integer DEFAULT (1)"
+    ]
+   },
+   {
+    "table": "chara_card_slot_inventories",
+    "column": "exp",
+    "sql": [
+     "ALTER TABLE `chara_card_slot_inventories` ADD COLUMN `exp` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "chara_card_slot_inventories",
+    "column": "combine_param3",
+    "sql": [
+     "ALTER TABLE `chara_card_slot_inventories` ADD COLUMN `combine_param3` int DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "chara_card_deck",
+  "loaded": true,
+  "class": "Class",
+  "table": "chara_card_decks",
+  "create": [
+   "CREATE TABLE `chara_card_decks` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255) DEFAULT ('No Name'), `avatar_id` integer, `kind` integer DEFAULT (0), `level` integer DEFAULT (1), `exp` integer DEFAULT (0), `max_cost` integer DEFAULT (45), `status` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `chara_card_decks_name_index` ON `chara_card_decks` (`name`)",
+   "CREATE INDEX `chara_card_decks_avatar_id_index` ON `chara_card_decks` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "chara_card_decks",
+    "column": "level",
+    "sql": [
+     "ALTER TABLE `chara_card_decks` ADD COLUMN `level` integer DEFAULT (1)"
+    ]
+   },
+   {
+    "table": "chara_card_decks",
+    "column": "exp",
+    "sql": [
+     "ALTER TABLE `chara_card_decks` ADD COLUMN `exp` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "chara_card_story",
+  "loaded": true,
+  "class": "Class",
+  "table": "chara_card_stories",
+  "create": [
+   "CREATE TABLE `chara_card_stories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `chara_card_id` integer, `book_type` integer, `title` text DEFAULT (''), `content` text DEFAULT (''), `image` varchar(255) DEFAULT (''), `age_no` varchar(255) DEFAULT (''), `text_id` integer, `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "chara_card_stories",
+    "column": "age_no",
+    "sql": [
+     "ALTER TABLE `chara_card_stories` ADD COLUMN `age_no` varchar(255) DEFAULT ('')"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "chara_record",
+  "loaded": true,
+  "class": "Class",
+  "table": "chara_records",
+  "create": [
+   "CREATE TABLE `chara_records` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `charactor_id` integer, `chara_card_id` integer, `likability` integer DEFAULT (0), `hit_point` integer DEFAULT (0), `tension` integer DEFAULT (50), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "cpu_card_data",
+  "loaded": true,
+  "class": "Class",
+  "table": "cpu_card_datas",
+  "create": [
+   "CREATE TABLE `cpu_card_datas` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255) DEFAULT ('monster'), `allocation_type` integer DEFAULT (0), `chara_card_id` varchar(255) DEFAULT ('1001+1001+1001'), `weapon_card_id` varchar(255) DEFAULT ('0+0+0'), `equip_card_id` varchar(255) DEFAULT ('0+0+0'), `event_card_id` varchar(255) DEFAULT ('1/1/1+1/1/1+1/1/1'), `ai_rank` integer DEFAULT (10), `treasure_id` integer, `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "cpu_card_datas",
+    "column": "ai_rank",
+    "sql": [
+     "ALTER TABLE `cpu_card_datas` ADD COLUMN `ai_rank` integer DEFAULT (10)"
+    ]
+   },
+   {
+    "table": "cpu_card_datas",
+    "column": "allocation_type",
+    "sql": [
+     "ALTER TABLE `cpu_card_datas` ADD COLUMN `allocation_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "cpu_room_data",
+  "loaded": true,
+  "class": "Class",
+  "table": "cpu_room_datas",
+  "create": [
+   "CREATE TABLE `cpu_room_datas` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255) DEFAULT (''), `level` integer DEFAULT (0), `cpu_card_data_no` integer DEFAULT (0), `rule` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "dialogue",
+  "loaded": true,
+  "class": "Class",
+  "table": "dialogues",
+  "create": [
+   "CREATE TABLE `dialogues` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `content` text DEFAULT (''), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "dialogue_weight",
+  "loaded": true,
+  "class": "Class",
+  "table": "dialogue_weights",
+  "create": [
+   "CREATE TABLE `dialogue_weights` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `dialogue_type` integer DEFAULT (0), `chara_id` integer, `other_chara_id` integer DEFAULT (0), `dialogue_id` integer, `weight` integer DEFAULT (1), `level` integer DEFAULT (1), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "equip_card",
+  "loaded": true,
+  "class": "Class",
+  "table": "equip_cards",
+  "create": [
+   "CREATE TABLE `equip_cards` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `equip_no` integer, `card_cost` integer DEFAULT (0), `restriction` varchar(255) DEFAULT (''), `image` varchar(255) DEFAULT (''), `caption` varchar(255) DEFAULT (''), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "event_card",
+  "loaded": true,
+  "class": "Class",
+  "table": "event_cards",
+  "create": [
+   "CREATE TABLE `event_cards` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `event_no` integer, `card_cost` integer DEFAULT (0), `color` integer DEFAULT (0), `max_in_deck` integer DEFAULT (0), `restriction` varchar(255) DEFAULT (''), `image` varchar(255) DEFAULT (''), `caption` varchar(255) DEFAULT (''), `filler` Boolean DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "feat",
+  "loaded": true,
+  "class": "Class",
+  "table": "feats",
+  "create": [
+   "CREATE TABLE `feats` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `feat_no` integer, `pow` integer, `dice_attribute` varchar(255) DEFAULT (''), `effect_image` varchar(255) DEFAULT (''), `caption` varchar(255) DEFAULT (''), `condition` text DEFAULT (''), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `feats_name_index` ON `feats` (`name`)"
+  ],
+  "add": [
+   {
+    "table": "feats",
+    "column": "dice_attribute",
+    "sql": [
+     "ALTER TABLE `feats` ADD COLUMN `dice_attribute` string DEFAULT ('')"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "passive_skill",
+  "loaded": true,
+  "class": "Class",
+  "table": "passive_skills",
+  "create": [
+   "CREATE TABLE `passive_skills` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `passive_skill_no` integer, `pow` integer, `effect_image` varchar(255) DEFAULT (''), `caption` varchar(255) DEFAULT (''), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `passive_skills_name_index` ON `passive_skills` (`name`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "passive_skill_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "passive_skill_inventories",
+  "create": [
+   "CREATE TABLE `passive_skill_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `chara_card_id` integer, `passive_skill_id` integer, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `passive_skill_inventories_chara_card_id_index` ON `passive_skill_inventories` (`chara_card_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "feat_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "feat_inventories",
+  "create": [
+   "CREATE TABLE `feat_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `chara_card_id` integer, `feat_id` integer, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `feat_inventories_chara_card_id_index` ON `feat_inventories` (`chara_card_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "friend_link",
+  "loaded": true,
+  "class": "Class",
+  "table": "friend_links",
+  "create": [
+   "CREATE TABLE `friend_links` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `relating_player_id` integer, `related_player_id` integer, `friend_type` integer DEFAULT (0), `invated` Boolean DEFAULT (0), `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `friend_links_relating_player_id_index` ON `friend_links` (`relating_player_id`)",
+   "CREATE INDEX `friend_links_related_player_id_index` ON `friend_links` (`related_player_id`)",
+   "CREATE INDEX `friend_links_server_type_index` ON `friend_links` (`server_type`)"
+  ],
+  "add": [
+   {
+    "table": "friend_links",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `friend_links` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "invite_log",
+  "loaded": true,
+  "class": "Class",
+  "table": "invite_logs",
+  "create": [
+   "CREATE TABLE `invite_logs` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `invite_player_id` integer, `invited_user_id` varchar(255), `invited` Boolean DEFAULT (0), `sns_log_id` integer, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `invite_logs_invite_player_id_index` ON `invite_logs` (`invite_player_id`)",
+   "CREATE INDEX `invite_logs_invited_user_id_index` ON `invite_logs` (`invited_user_id`)",
+   "CREATE INDEX `invite_logs_sns_log_id_index` ON `invite_logs` (`sns_log_id`)"
+  ],
+  "add": [
+   {
+    "table": "invite_logs",
+    "column": "sns_log_id",
+    "sql": [
+     "ALTER TABLE `invite_logs` ADD COLUMN `sns_log_id` integer"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "comeback_log",
+  "loaded": true,
+  "class": "Class",
+  "table": "comeback_logs",
+  "create": [
+   "CREATE TABLE `comeback_logs` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `send_player_id` integer, `comebacked_player_id` varchar(255), `comebacked` Boolean DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `comeback_logs_send_player_id_index` ON `comeback_logs` (`send_player_id`)",
+   "CREATE INDEX `comeback_logs_comebacked_player_id_index` ON `comeback_logs` (`comebacked_player_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "item_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "item_inventories",
+  "create": [
+   "CREATE TABLE `item_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `avatar_item_id` integer, `state` integer DEFAULT (0), `server_type` integer DEFAULT (0), `use_at` datetime, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `item_inventories_avatar_id_index` ON `item_inventories` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "item_inventories",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `item_inventories` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "lot_log",
+  "loaded": true,
+  "class": "Class",
+  "table": "lot_logs",
+  "create": [
+   "CREATE TABLE `lot_logs` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `player_id` int, `lot_type` int, `description` varchar(255), `geted_lot_no` int, `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "match",
+  "loaded": true,
+  "class": "Class"
+ },
+ {
+  "model": "match_log",
+  "loaded": true,
+  "class": "Class",
+  "table": "match_logs",
+  "create": [
+   "CREATE TABLE `match_logs` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `channel_id` integer, `match_name` text DEFAULT (''), `match_rule` integer, `match_stage` integer, `a_avatar_id` integer, `b_avatar_id` integer, `a_chara_card_id_0` integer, `a_chara_card_id_1` integer, `a_chara_card_id_2` integer, `b_chara_card_id_0` integer, `b_chara_card_id_1` integer, `b_chara_card_id_2` integer, `a_deck_cost` integer, `b_deck_cost` integer, `cpu_card_data_id` integer DEFAULT (0), `state` integer, `match_option` integer DEFAULT (0), `match_level` integer, `winner_avatar_id` integer, `get_bp` integer, `lose_bp` integer, `channel_set_rule` integer DEFAULT (0), `a_remain_hp_set` varchar(255), `b_remain_hp_set` varchar(255), `turn_num` integer DEFAULT (0), `warn` integer DEFAULT (0), `watch_mode` integer DEFAULT (0), `server_type` integer DEFAULT (0), `start_at` datetime, `finish_at` datetime, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `match_logs_winner_avatar_id_index` ON `match_logs` (`winner_avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "match_logs",
+    "column": "watch_mode",
+    "sql": [
+     "ALTER TABLE `match_logs` ADD COLUMN `watch_mode` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "match_logs",
+    "column": "lose_bp",
+    "sql": [
+     "ALTER TABLE `match_logs` ADD COLUMN `lose_bp` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "match_logs",
+    "column": "a_deck_cost",
+    "sql": [
+     "ALTER TABLE `match_logs` ADD COLUMN `a_deck_cost` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "match_logs",
+    "column": "b_deck_cost",
+    "sql": [
+     "ALTER TABLE `match_logs` ADD COLUMN `b_deck_cost` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "match_logs",
+    "column": "channel_set_rule",
+    "sql": [
+     "ALTER TABLE `match_logs` ADD COLUMN `channel_set_rule` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "match_logs",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `match_logs` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "monster_treasure_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "monster_treasure_inventories",
+  "create": [
+   "CREATE TABLE `monster_treasure_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `cpu_card_data_id` integer, `treasure_data_id` integer, `num` integer, `step` integer, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `monster_treasure_inventories_cpu_card_data_id_index` ON `monster_treasure_inventories` (`cpu_card_data_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "part_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "part_inventories",
+  "create": [
+   "CREATE TABLE `part_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `avatar_part_id` integer, `used` integer DEFAULT (0), `end_at` datetime, `before_avatar_id` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `part_inventories_avatar_id_index` ON `part_inventories` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "part_inventories",
+    "column": "end_at",
+    "sql": [
+     "ALTER TABLE `part_inventories` ADD COLUMN `end_at` datetime"
+    ]
+   },
+   {
+    "table": "part_inventories",
+    "column": "before_avatar_id",
+    "sql": [
+     "ALTER TABLE `part_inventories` ADD COLUMN `before_avatar_id` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "payment_log",
+  "loaded": true,
+  "class": "Class",
+  "table": "payment_logs",
+  "create": [
+   "CREATE TABLE `payment_logs` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `player_id` integer, `real_money_item_id` integer, `payment_id` varchar(255), `num` integer DEFAULT (1), `amount` float DEFAULT (0), `result` integer DEFAULT (0), `buyer_data` text DEFAULT (''), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "player",
+  "loaded": true,
+  "class": "Class",
+  "table": "players",
+  "create": [
+   "CREATE TABLE `players` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255) UNIQUE, `email` varchar(255), `salt` varchar(255), `verifier` varchar(255), `role` integer DEFAULT (0), `state` integer DEFAULT (0), `game_session` integer, `login_at` datetime, `logout_at` datetime, `total_time` integer DEFAULT (0), `last_ip` varchar(255), `data_ver` varchar(255), `penalty` integer DEFAULT (0), `session_key` varchar(255), `tutorial` integer DEFAULT (0), `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `players_name_index` ON `players` (`name`)"
+  ],
+  "add": [
+   {
+    "table": "players",
+    "column": "tutorial",
+    "sql": [
+     "ALTER TABLE `players` ADD COLUMN `tutorial` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "players",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `players` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "quest",
+  "loaded": true,
+  "class": "Class",
+  "table": "quests",
+  "create": [
+   "CREATE TABLE `quests` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `quest_map_id` integer, `name` varchar(255) DEFAULT (''), `caption` varchar(255) DEFAULT (''), `ap` integer DEFAULT (0), `kind` integer DEFAULT (0), `difficulty` integer DEFAULT (0), `rarity` integer DEFAULT (0), `story_no` integer DEFAULT (0), `quest_land_id_0_0` integer DEFAULT (0) NOT NULL, `next_0_0` integer DEFAULT (0) NOT NULL, `quest_land_id_0_1` integer DEFAULT (0) NOT NULL, `next_0_1` integer DEFAULT (0) NOT NULL, `quest_land_id_0_2` integer DEFAULT (0) NOT NULL, `next_0_2` integer DEFAULT (0) NOT NULL, `quest_land_id_1_0` integer DEFAULT (0) NOT NULL, `next_1_0` integer DEFAULT (0) NOT NULL, `quest_land_id_1_1` integer DEFAULT (0) NOT NULL, `next_1_1` integer DEFAULT (0) NOT NULL, `quest_land_id_1_2` integer DEFAULT (0) NOT NULL, `next_1_2` integer DEFAULT (0) NOT NULL, `quest_land_id_2_0` integer DEFAULT (0) NOT NULL, `next_2_0` integer DEFAULT (0) NOT NULL, `quest_land_id_2_1` integer DEFAULT (0) NOT NULL, `next_2_1` integer DEFAULT (0) NOT NULL, `quest_land_id_2_2` integer DEFAULT (0) NOT NULL, `next_2_2` integer DEFAULT (0) NOT NULL, `quest_land_id_3_0` integer DEFAULT (0) NOT NULL, `next_3_0` integer DEFAULT (0) NOT NULL, `quest_land_id_3_1` integer DEFAULT (0) NOT NULL, `next_3_1` integer DEFAULT (0) NOT NULL, `quest_land_id_3_2` integer DEFAULT (0) NOT NULL, `next_3_2` integer DEFAULT (0) NOT NULL, `quest_land_id_4_0` integer DEFAULT (0) NOT NULL, `next_4_0` integer DEFAULT (0) NOT NULL, `quest_land_id_4_1` integer DEFAULT (0) NOT NULL, `next_4_1` integer DEFAULT (0) NOT NULL, `quest_land_id_4_2` integer DEFAULT (0) NOT NULL, `next_4_2` integer DEFAULT (0) NOT NULL, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `quests_quest_map_id_index` ON `quests` (`quest_map_id`)"
+  ],
+  "add": [
+   {
+    "table": "quests",
+    "column": "story_no",
+    "sql": [
+     "ALTER TABLE `quests` ADD COLUMN `story_no` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "achievement",
+  "loaded": true,
+  "class": "Class",
+  "table": "achievements",
+  "create": [
+   "CREATE TABLE `achievements` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `kind` integer DEFAULT (0), `cond` integer, `items` varchar(255) DEFAULT (''), `prerequisite` integer DEFAULT (0), `exclusion` varchar(255) DEFAULT (''), `loop` integer DEFAULT (0), `caption` varchar(255) DEFAULT (''), `success_cond` integer DEFAULT (0), `explanation` varchar(255) DEFAULT (''), `set_loop` varchar(255) DEFAULT (''), `set_end_type` varchar(255) DEFAULT ('0'), `event_start_at` datetime, `event_end_at` datetime, `clear_code_type` integer DEFAULT (0), `clear_code_max` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "achievements",
+    "column": "success_cond",
+    "sql": [
+     "ALTER TABLE `achievements` ADD COLUMN `success_cond` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "achievements",
+    "column": "explanation",
+    "sql": [
+     "ALTER TABLE `achievements` ADD COLUMN `explanation` varchar(255) DEFAULT ('')"
+    ]
+   },
+   {
+    "table": "achievements",
+    "column": "loop",
+    "sql": [
+     "ALTER TABLE `achievements` ADD COLUMN `loop` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "achievements",
+    "column": "set_loop",
+    "sql": [
+     "ALTER TABLE `achievements` ADD COLUMN `set_loop` varchar(255) DEFAULT ('')"
+    ]
+   },
+   {
+    "table": "achievements",
+    "column": "clear_code_type",
+    "sql": [
+     "ALTER TABLE `achievements` ADD COLUMN `clear_code_type` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "achievements",
+    "column": "clear_code_max",
+    "sql": [
+     "ALTER TABLE `achievements` ADD COLUMN `clear_code_max` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "achievements",
+    "column": "set_end_type",
+    "sql": [
+     "ALTER TABLE `achievements` ADD COLUMN `set_end_type` varchar(255) DEFAULT ('0')"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "achievement_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "achievement_inventories",
+  "create": [
+   "CREATE TABLE `achievement_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `achievement_id` integer, `state` integer DEFAULT (0) NOT NULL, `progress` integer DEFAULT (0), `before_avatar_id` integer DEFAULT (0), `end_at` datetime, `code` varchar(255) DEFAULT (''), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `achievement_inventories_avatar_id_index` ON `achievement_inventories` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "achievement_inventories",
+    "column": "progress",
+    "sql": [
+     "ALTER TABLE `achievement_inventories` ADD COLUMN `progress` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "achievement_inventories",
+    "column": "before_avatar_id",
+    "sql": [
+     "ALTER TABLE `achievement_inventories` ADD COLUMN `before_avatar_id` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "achievement_inventories",
+    "column": "end_at",
+    "sql": [
+     "ALTER TABLE `achievement_inventories` ADD COLUMN `end_at` datetime"
+    ]
+   },
+   {
+    "table": "achievement_inventories",
+    "column": "code",
+    "sql": [
+     "ALTER TABLE `achievement_inventories` ADD COLUMN `code` varchar(255) DEFAULT ('')"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "quest_clear_log",
+  "loaded": true,
+  "class": "Class",
+  "table": "quest_clear_logs",
+  "create": [
+   "CREATE TABLE `quest_clear_logs` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` int, `quest_inventory_id` int, `chara_card_id_0` integer, `chara_card_id_1` integer, `chara_card_id_2` integer, `finish_point` int, `result` int, `quest_point` int, `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "quest_clear_logs",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `quest_clear_logs` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "quest_land",
+  "loaded": true,
+  "class": "Class",
+  "table": "quest_lands",
+  "create": [
+   "CREATE TABLE `quest_lands` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255) DEFAULT (''), `monstar_no` integer DEFAULT (0), `treasure_no` integer DEFAULT (0), `event_no` integer DEFAULT (0), `stage` integer DEFAULT (0), `caption` varchar(255) DEFAULT (''), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "quest_log",
+  "loaded": true,
+  "class": "Class",
+  "table": "quest_logs",
+  "create": [
+   "CREATE TABLE `quest_logs` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `type_no` int, `type_id` int, `name` varchar(255), `body` varchar(255), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "quest_map",
+  "loaded": true,
+  "class": "Class",
+  "table": "quest_maps",
+  "create": [
+   "CREATE TABLE `quest_maps` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255) DEFAULT (''), `caption` varchar(255) DEFAULT (''), `region` integer DEFAULT (0), `level` integer DEFAULT (0), `difficulty` integer DEFAULT (1), `ap` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "rare_card_lot",
+  "loaded": true,
+  "class": "Class",
+  "table": "rare_card_lots",
+  "create": [
+   "CREATE TABLE `rare_card_lots` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `lot_kind` integer DEFAULT (0), `article_kind` integer DEFAULT (0), `article_id` integer, `order` integer DEFAULT (0), `rarity` integer DEFAULT (0), `visible` integer DEFAULT (0), `num` integer DEFAULT (1), `image_url` varchar(255) DEFAULT (''), `description` varchar(255) DEFAULT (''), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `rare_card_lots_lot_kind_index` ON `rare_card_lots` (`lot_kind`)"
+  ],
+  "add": [
+   {
+    "table": "rare_card_lots",
+    "column": "num",
+    "sql": [
+     "ALTER TABLE `rare_card_lots` ADD COLUMN `num` integer DEFAULT (1)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "real_money_item",
+  "loaded": true,
+  "class": "Class",
+  "table": "real_money_items",
+  "create": [
+   "CREATE TABLE `real_money_items` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255) DEFAULT ('real_money_item'), `price` float DEFAULT (0), `rm_item_type` integer DEFAULT (0), `item_id` integer DEFAULT (0), `num` integer DEFAULT (0), `order` integer DEFAULT (0), `state` integer DEFAULT (0), `image_url` varchar(255) DEFAULT (''), `tab` integer DEFAULT (0), `description` varchar(255) DEFAULT (''), `extra_id` integer DEFAULT (0), `view_frame` integer DEFAULT (0), `sale_type` integer DEFAULT (0), `deck_image_url` varchar(255) DEFAULT (''), `twd` float DEFAULT (0), `hkd` float DEFAULT (0), `usd` float DEFAULT (0), `eur` float DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "real_money_items",
+    "column": "extra_id",
+    "sql": [
+     "ALTER TABLE `real_money_items` ADD COLUMN `extra_id` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "real_money_items",
+    "column": "view_frame",
+    "sql": [
+     "ALTER TABLE `real_money_items` ADD COLUMN `view_frame` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "real_money_items",
+    "column": "sale_type",
+    "sql": [
+     "ALTER TABLE `real_money_items` ADD COLUMN `sale_type` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "real_money_items",
+    "column": "deck_image_url",
+    "sql": [
+     "ALTER TABLE `real_money_items` ADD COLUMN `deck_image_url` varchar(255) DEFAULT ('')"
+    ]
+   },
+   {
+    "table": "real_money_items",
+    "column": "twd",
+    "sql": [
+     "ALTER TABLE `real_money_items` ADD COLUMN `twd` float DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "real_money_items",
+    "column": "hkd",
+    "sql": [
+     "ALTER TABLE `real_money_items` ADD COLUMN `hkd` float DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "real_money_items",
+    "column": "usd",
+    "sql": [
+     "ALTER TABLE `real_money_items` ADD COLUMN `usd` float DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "real_money_items",
+    "column": "eur",
+    "sql": [
+     "ALTER TABLE `real_money_items` ADD COLUMN `eur` float DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "shop",
+  "loaded": true,
+  "class": "Class",
+  "table": "shops",
+  "create": [
+   "CREATE TABLE `shops` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `shop_type` integer, `article_kind` integer, `article_id` integer, `price` integer DEFAULT (0), `coin_0` integer DEFAULT (0), `coin_1` integer DEFAULT (0), `coin_2` integer DEFAULT (0), `coin_3` integer DEFAULT (0), `coin_4` integer DEFAULT (0), `coin_ex` integer DEFAULT (0), `view_frame` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `shops_article_kind_index` ON `shops` (`article_kind`)"
+  ],
+  "add": [
+   {
+    "table": "shops",
+    "column": "coin_ex",
+    "sql": [
+     "ALTER TABLE `shops` ADD COLUMN `coin_ex` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "shops",
+    "column": "view_frame",
+    "sql": [
+     "ALTER TABLE `shops` ADD COLUMN `view_frame` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "treasure_data",
+  "loaded": true,
+  "class": "Class",
+  "table": "treasure_datas",
+  "create": [
+   "CREATE TABLE `treasure_datas` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255) DEFAULT ('treasure'), `allocation_type` integer DEFAULT (0), `allocation_id` varchar(255) DEFAULT (''), `treasure_type` integer DEFAULT (0), `slot_type` integer DEFAULT (0), `value` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "treasure_datas",
+    "column": "allocation_type",
+    "sql": [
+     "ALTER TABLE `treasure_datas` ADD COLUMN `allocation_type` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "treasure_datas",
+    "column": "allocation_id",
+    "sql": [
+     "ALTER TABLE `treasure_datas` ADD COLUMN `allocation_id` varchar(255) DEFAULT ('')"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "weapon_card",
+  "loaded": true,
+  "class": "Class",
+  "table": "weapon_cards",
+  "create": [
+   "CREATE TABLE `weapon_cards` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `weapon_no` integer, `passive_id` varchar(255) DEFAULT (''), `card_cost` integer DEFAULT (0), `restriction` varchar(255) DEFAULT (''), `image` varchar(255) DEFAULT (''), `caption` varchar(255) DEFAULT (''), `weapon_type` integer DEFAULT (0), `material_use_cnt` integer DEFAULT (0), `material_add_param` integer DEFAULT (0), `material_exp` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "weapon_cards",
+    "column": "passive_id",
+    "sql": [
+     "ALTER TABLE `weapon_cards` ADD COLUMN `passive_id` varchar(255) DEFAULT ('')"
+    ]
+   },
+   {
+    "table": "weapon_cards",
+    "column": "material_use_cnt",
+    "sql": [
+     "ALTER TABLE `weapon_cards` ADD COLUMN `material_use_cnt` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "weapon_cards",
+    "column": "material_add_param",
+    "sql": [
+     "ALTER TABLE `weapon_cards` ADD COLUMN `material_add_param` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "weapon_cards",
+    "column": "material_exp",
+    "sql": [
+     "ALTER TABLE `weapon_cards` ADD COLUMN `material_exp` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "avatar_item",
+  "loaded": true,
+  "class": "Class",
+  "table": "avatar_items",
+  "create": [
+   "CREATE TABLE `avatar_items` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `item_no` integer, `kind` integer, `sub_kind` varchar(255) DEFAULT (''), `duration` integer DEFAULT (0), `cond` varchar(255) DEFAULT (''), `image` varchar(255) DEFAULT (''), `image_frame` integer DEFAULT (0), `effect_image` varchar(255) DEFAULT (''), `caption` varchar(255) DEFAULT (''), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "avatar_items",
+    "column": "sub_kind",
+    "sql": [
+     "ALTER TABLE `avatar_items` ADD COLUMN `sub_kind` varchar(255) DEFAULT ('')"
+    ]
+   },
+   {
+    "table": "avatar_items",
+    "column": "cond",
+    "sql": [
+     "ALTER TABLE `avatar_items` ADD COLUMN `cond` varchar(255) DEFAULT ('')"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "avatar_part",
+  "loaded": true,
+  "class": "Class",
+  "table": "avatar_parts",
+  "create": [
+   "CREATE TABLE `avatar_parts` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `image` text DEFAULT (''), `parts_type` integer DEFAULT (0), `power_type` integer DEFAULT (0), `power` integer DEFAULT (0), `duration` integer DEFAULT (0), `caption` text DEFAULT (''), `color` integer DEFAULT (0), `offset_x` integer DEFAULT (0), `offset_y` integer DEFAULT (0), `offset_scale` integer DEFAULT (100), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "avatar_quest_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "avatar_quest_inventories",
+  "create": [
+   "CREATE TABLE `avatar_quest_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `quest_id` integer, `status` integer, `progress` integer DEFAULT (0), `deck_index` integer DEFAULT (1), `hp0` integer DEFAULT (0), `hp1` integer DEFAULT (0), `hp2` integer DEFAULT (0), `before_avatar_id` integer, `find_at` datetime, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `avatar_quest_inventories_avatar_id_index` ON `avatar_quest_inventories` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "avatar_quest_inventories",
+    "column": "before_avatar_id",
+    "sql": [
+     "ALTER TABLE `avatar_quest_inventories` ADD COLUMN `before_avatar_id` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "charactor",
+  "loaded": true,
+  "class": "Class",
+  "table": "charactors",
+  "create": [
+   "CREATE TABLE `charactors` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `parent_id` integer DEFAULT (0), `chara_attribute` varchar(255) DEFAULT (''), `lobby_image` varchar(255) DEFAULT (''), `chara_voice` varchar(255) DEFAULT (''), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "charactors",
+    "column": "parent_id",
+    "sql": [
+     "ALTER TABLE `charactors` ADD COLUMN `parent_id` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "charactors",
+    "column": "lobby_image",
+    "sql": [
+     "ALTER TABLE `charactors` ADD COLUMN `lobby_image` varchar(255) DEFAULT ('')"
+    ]
+   },
+   {
+    "table": "charactors",
+    "column": "chara_attribute",
+    "sql": [
+     "ALTER TABLE `charactors` ADD COLUMN `chara_attribute` varchar(255) DEFAULT ('')"
+    ]
+   },
+   {
+    "table": "charactors",
+    "column": "chara_voice",
+    "sql": [
+     "ALTER TABLE `charactors` ADD COLUMN `chara_voice` varchar(255) DEFAULT ('')"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "avatar",
+  "loaded": true,
+  "class": "Class",
+  "table": "avatars",
+  "create": [
+   "CREATE TABLE `avatars` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `name` varchar(255), `player_id` integer, `gems` integer DEFAULT (0), `exp` integer DEFAULT (0), `level` integer DEFAULT (1), `energy` integer DEFAULT (5), `energy_max` integer DEFAULT (5), `recovery_interval` integer DEFAULT (1800), `current_deck` integer DEFAULT (1), `win` integer DEFAULT (0), `lose` integer DEFAULT (0), `draw` integer DEFAULT (0), `point` integer DEFAULT (1500), `free_duel_count` integer DEFAULT (3), `friend_max` integer DEFAULT (10), `part_inventory_max` integer DEFAULT (30), `quest_inventory_max` integer DEFAULT (4), `quest_flag` integer DEFAULT (0), `quest_clear_num` integer DEFAULT (0), `exp_pow` integer DEFAULT (100), `gem_pow` integer DEFAULT (100), `quest_find_pow` integer DEFAULT (100), `quest_point` integer DEFAULT (0), `sale_type` integer DEFAULT (0), `sale_limit_at` datetime, `favorite_chara_id` integer DEFAULT (1), `floor_count` integer DEFAULT (1), `server_type` integer DEFAULT (0), `last_recovery_at` datetime, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `avatars_name_index` ON `avatars` (`name`)"
+  ],
+  "add": [
+   {
+    "table": "avatars",
+    "column": "sale_type",
+    "sql": [
+     "ALTER TABLE `avatars` ADD COLUMN `sale_type` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "avatars",
+    "column": "sale_limit_at",
+    "sql": [
+     "ALTER TABLE `avatars` ADD COLUMN `sale_limit_at` datetime"
+    ]
+   },
+   {
+    "table": "avatars",
+    "column": "favorite_chara_id",
+    "sql": [
+     "ALTER TABLE `avatars` ADD COLUMN `favorite_chara_id` integer DEFAULT (1)"
+    ]
+   },
+   {
+    "table": "avatars",
+    "column": "floor_count",
+    "sql": [
+     "ALTER TABLE `avatars` ADD COLUMN `floor_count` integer DEFAULT (1)"
+    ]
+   },
+   {
+    "table": "avatars",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `avatars` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "total_ranking",
+  "loaded": true,
+  "class": "Module"
+ },
+ {
+  "model": "weekly_duel_ranking",
+  "loaded": true,
+  "class": "Class",
+  "table": "weekly_duel_rankings",
+  "create": [
+   "CREATE TABLE `weekly_duel_rankings` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `name` varchar(255) DEFAULT (''), `point` integer DEFAULT (0), `arrow` integer DEFAULT (0), `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `weekly_duel_rankings_avatar_id_index` ON `weekly_duel_rankings` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "weekly_duel_rankings",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `weekly_duel_rankings` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "total_duel_ranking",
+  "loaded": true,
+  "class": "Class",
+  "table": "total_duel_rankings",
+  "create": [
+   "CREATE TABLE `total_duel_rankings` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `name` varchar(255) DEFAULT (''), `point` integer DEFAULT (0), `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `total_duel_rankings_avatar_id_index` ON `total_duel_rankings` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "total_duel_rankings",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `total_duel_rankings` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "weekly_quest_ranking",
+  "loaded": true,
+  "class": "Class",
+  "table": "weekly_quest_rankings",
+  "create": [
+   "CREATE TABLE `weekly_quest_rankings` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `name` varchar(255) DEFAULT (''), `point` integer DEFAULT (0), `arrow` integer DEFAULT (0), `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `weekly_quest_rankings_avatar_id_index` ON `weekly_quest_rankings` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "weekly_quest_rankings",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `weekly_quest_rankings` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "total_quest_ranking",
+  "loaded": true,
+  "class": "Class",
+  "table": "total_quest_rankings",
+  "create": [
+   "CREATE TABLE `total_quest_rankings` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `name` varchar(255) DEFAULT (''), `point` integer DEFAULT (0), `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `total_quest_rankings_avatar_id_index` ON `total_quest_rankings` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "total_quest_rankings",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `total_quest_rankings` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "total_chara_vote_ranking",
+  "loaded": true,
+  "class": "Class",
+  "table": "total_chara_vote_rankings",
+  "create": [
+   "CREATE TABLE `total_chara_vote_rankings` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `name` varchar(255) DEFAULT (''), `point` integer DEFAULT (0), `avatar_item_id` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `total_chara_vote_rankings_avatar_id_index` ON `total_chara_vote_rankings` (`avatar_id`)",
+   "CREATE INDEX `total_chara_vote_rankings_avatar_item_id_index` ON `total_chara_vote_rankings` (`avatar_item_id`)"
+  ],
+  "add": [
+   {
+    "table": "total_chara_vote_rankings",
+    "column": "avatar_item_id",
+    "sql": [
+     "ALTER TABLE `total_chara_vote_rankings` ADD COLUMN `avatar_item_id` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "total_chara_vote_rankings",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `total_chara_vote_rankings` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "total_event_ranking",
+  "loaded": true,
+  "class": "Class",
+  "table": "total_event_rankings",
+  "create": [
+   "CREATE TABLE `total_event_rankings` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `name` varchar(255) DEFAULT (''), `point` integer DEFAULT (0), `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `total_event_rankings_avatar_id_index` ON `total_event_rankings` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "total_event_rankings",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `total_event_rankings` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "estimation_ranking",
+  "loaded": true,
+  "class": "Class",
+  "table": "estimation_rankings",
+  "create": [
+   "CREATE TABLE `estimation_rankings` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `rank_type` integer, `point` integer DEFAULT (0), `ranking` integer DEFAULT (0), `user_num` double precision DEFAULT (0), `rank_index` integer, `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "estimation_rankings",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `estimation_rankings` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "avatar_notice",
+  "loaded": true,
+  "class": "Class",
+  "table": "avatar_notices",
+  "create": [
+   "CREATE TABLE `avatar_notices` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `body` text DEFAULT (''), `created_at` datetime, `updated_at` datetime, `send_at` datetime)",
+   "CREATE INDEX `avatar_notices_avatar_id_index` ON `avatar_notices` (`avatar_id`)"
+  ],
+  "add": [
+   {
+    "table": "avatar_notices",
+    "column": "send_at",
+    "sql": [
+     "ALTER TABLE `avatar_notices` ADD COLUMN `send_at` datetime"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "avatar_apology",
+  "loaded": true,
+  "class": "Class",
+  "table": "avatar_apologies",
+  "create": [
+   "CREATE TABLE `avatar_apologies` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `body` text DEFAULT (''), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `avatar_apologies_avatar_id_index` ON `avatar_apologies` (`avatar_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "reward_data",
+  "loaded": true,
+  "class": "Class",
+  "table": "reward_datas",
+  "create": [
+   "CREATE TABLE `reward_datas` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `exps` integer DEFAULT (0), `gems` integer DEFAULT (0), `item_id` integer DEFAULT (0), `item_num` integer DEFAULT (0), `own_card_lv` integer DEFAULT (0), `own_card_num` integer DEFAULT (0), `random_card_rarity` integer DEFAULT (0), `random_card_num` integer DEFAULT (0), `rare_card_lv` integer DEFAULT (0), `event_card_id` integer DEFAULT (0), `event_card_num` integer DEFAULT (0), `weapon_card_id` integer DEFAULT (0), `weapon_card_num` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "event_serial",
+  "loaded": true,
+  "class": "Class",
+  "table": "event_serials",
+  "create": [
+   "CREATE TABLE `event_serials` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `serial` varchar(255) UNIQUE, `pass` varchar(255) DEFAULT ('pass'), `rm_item_type` integer DEFAULT (0), `item_id` integer DEFAULT (0), `num` integer DEFAULT (1), `extra_id` integer DEFAULT (0), `state` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `event_serials_serial_index` ON `event_serials` (`serial`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "clear_code",
+  "loaded": true,
+  "class": "Class",
+  "table": "clear_codes",
+  "create": [
+   "CREATE TABLE `clear_codes` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `code` varchar(255) UNIQUE, `kind` integer DEFAULT (0), `state` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `clear_codes_code_index` ON `clear_codes` (`code`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "infection_collabo_serial",
+  "loaded": true,
+  "class": "Class",
+  "table": "infection_collabo_serials",
+  "create": [
+   "CREATE TABLE `infection_collabo_serials` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `serial` varchar(255) UNIQUE, `player_id` integer UNIQUE, `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `infection_collabo_serials_serial_index` ON `infection_collabo_serials` (`serial`)",
+   "CREATE INDEX `infection_collabo_serials_player_id_index` ON `infection_collabo_serials` (`player_id`)"
+  ],
+  "add": [
+   {
+    "table": "infection_collabo_serials",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `infection_collabo_serials` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "watch_duel",
+  "loaded": true,
+  "class": "Class"
+ },
+ {
+  "model": "watch_real_duel",
+  "loaded": true,
+  "class": "Class"
+ },
+ {
+  "model": "profound_data",
+  "loaded": true,
+  "class": "Class",
+  "table": "profound_datas",
+  "create": [
+   "CREATE TABLE `profound_datas` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `prf_type` integer, `name` varchar(255), `rarity` integer, `level` integer, `ttl` varchar(255), `core_monster_id` integer, `quest_map_id` integer, `group_id` integer, `treasure_level` integer, `stage` integer, `finder_start_point` integer DEFAULT (10), `member_limit` integer DEFAULT (100), `caption` varchar(255) DEFAULT (''), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": [
+   {
+    "table": "profound_datas",
+    "column": "member_limit",
+    "sql": [
+     "ALTER TABLE `profound_datas` ADD COLUMN `member_limit` integer DEFAULT (100)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "profound",
+  "loaded": true,
+  "class": "Class",
+  "table": "profounds",
+  "create": [
+   "CREATE TABLE `profounds` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `data_id` integer, `profound_hash` varchar(255), `close_at` datetime, `state` integer, `map_id` integer, `pos_idx` integer, `copy_type` integer DEFAULT (1), `set_defeat_reward` Boolean DEFAULT (1), `found_avatar_id` integer, `defeat_avatar_id` integer, `finish_at` datetime, `server_type` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `profounds_profound_hash_index` ON `profounds` (`profound_hash`)"
+  ],
+  "add": [
+   {
+    "table": "profounds",
+    "column": "copy_type",
+    "sql": [
+     "ALTER TABLE `profounds` ADD COLUMN `copy_type` integer DEFAULT (1)"
+    ]
+   },
+   {
+    "table": "profounds",
+    "column": "set_defeat_reward",
+    "sql": [
+     "ALTER TABLE `profounds` ADD COLUMN `set_defeat_reward` Boolean DEFAULT (1)"
+    ]
+   },
+   {
+    "table": "profounds",
+    "column": "map_id",
+    "sql": [
+     "ALTER TABLE `profounds` ADD COLUMN `map_id` integer DEFAULT (12)"
+    ]
+   },
+   {
+    "table": "profounds",
+    "column": "found_avatar_id",
+    "sql": [
+     "ALTER TABLE `profounds` ADD COLUMN `found_avatar_id` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "profounds",
+    "column": "defeat_avatar_id",
+    "sql": [
+     "ALTER TABLE `profounds` ADD COLUMN `defeat_avatar_id` integer DEFAULT (0)"
+    ]
+   },
+   {
+    "table": "profounds",
+    "column": "finish_at",
+    "sql": [
+     "ALTER TABLE `profounds` ADD COLUMN `finish_at` datetime DEFAULT (NULL)"
+    ]
+   },
+   {
+    "table": "profounds",
+    "column": "server_type",
+    "sql": [
+     "ALTER TABLE `profounds` ADD COLUMN `server_type` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "profound_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "profound_inventories",
+  "create": [
+   "CREATE TABLE `profound_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `profound_id` integer, `deck_idx` integer DEFAULT (0), `chara_card_dmg_1` integer DEFAULT (0), `chara_card_dmg_2` integer DEFAULT (0), `chara_card_dmg_3` integer DEFAULT (0), `damage_count` integer DEFAULT (0), `score` integer DEFAULT (0), `state` integer DEFAULT (0), `found` Boolean DEFAULT (0), `defeat` Boolean DEFAULT (0), `reward_state` integer DEFAULT (0), `btl_count` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `profound_inventories_avatar_id_index` ON `profound_inventories` (`avatar_id`)",
+   "CREATE INDEX `profound_inventories_profound_id_index` ON `profound_inventories` (`profound_id`)",
+   "CREATE INDEX `profound_inventories_state_index` ON `profound_inventories` (`state`)"
+  ],
+  "add": [
+   {
+    "table": "profound_inventories",
+    "column": "score",
+    "sql": [
+     "ALTER TABLE `profound_inventories` ADD COLUMN `score` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "profound_log",
+  "loaded": true,
+  "class": "Class",
+  "table": "profound_logs",
+  "create": [
+   "CREATE TABLE `profound_logs` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `profound_id` integer, `avatar_id` integer, `avatar_name` varchar(255), `chara_no` integer, `boss_name` varchar(255), `damage` integer, `atk_charactor` integer, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `profound_logs_profound_id_index` ON `profound_logs` (`profound_id`)",
+   "CREATE INDEX `profound_logs_avatar_id_index` ON `profound_logs` (`avatar_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "profound_comment",
+  "loaded": true,
+  "class": "Class",
+  "table": "profound_comments",
+  "create": [
+   "CREATE TABLE `profound_comments` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `profound_id` integer, `avatar_id` integer, `name` varchar(255), `comment` varchar(255), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `profound_comments_profound_id_index` ON `profound_comments` (`profound_id`)",
+   "CREATE INDEX `profound_comments_avatar_id_index` ON `profound_comments` (`avatar_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "profound_treasure_data",
+  "loaded": true,
+  "class": "Class",
+  "table": "profound_treasure_datas",
+  "create": [
+   "CREATE TABLE `profound_treasure_datas` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `level` integer, `prf_trs_type` integer DEFAULT (0), `rank_min` integer DEFAULT (0), `rank_max` integer DEFAULT (0), `treasure_type` integer DEFAULT (0), `treasure_id` integer DEFAULT (0), `slot_type` integer DEFAULT (0), `value` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "scenario",
+  "loaded": true,
+  "class": "Class",
+  "table": "scenarios",
+  "create": [
+   "CREATE TABLE `scenarios` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `chara_id` integer, `script` text DEFAULT (''), `count` integer, `priority` integer, `event_start_at` datetime, `event_end_at` datetime, `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ },
+ {
+  "model": "scenario_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "scenario_inventories",
+  "create": [
+   "CREATE TABLE `scenario_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `scenario_id` integer, `state` integer, `end_at` datetime, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `scenario_inventories_avatar_id_index` ON `scenario_inventories` (`avatar_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "scenario_flag_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "scenario_flag_inventories",
+  "create": [
+   "CREATE TABLE `scenario_flag_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `flags` varchar(255) DEFAULT ('{}'), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `scenario_flag_inventories_avatar_id_index` ON `scenario_flag_inventories` (`avatar_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "event_quest_flag",
+  "loaded": true,
+  "class": "Class",
+  "table": "event_quest_flags",
+  "create": [
+   "CREATE TABLE `event_quest_flags` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `event_quest_flags_avatar_id_index` ON `event_quest_flags` (`avatar_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "event_quest_flag_inventory",
+  "loaded": true,
+  "class": "Class",
+  "table": "event_quest_flag_inventories",
+  "create": [
+   "CREATE TABLE `event_quest_flag_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `avatar_id` integer, `event_quest_flag_id` integer DEFAULT (0), `event_id` integer, `quest_flag` integer, `quest_clear_num` integer DEFAULT (0), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `event_quest_flag_inventories_avatar_id_index` ON `event_quest_flag_inventories` (`avatar_id`)",
+   "CREATE INDEX `event_quest_flag_inventories_event_quest_flag_id_index` ON `event_quest_flag_inventories` (`event_quest_flag_id`)",
+   "CREATE INDEX `event_quest_flag_inventories_event_id_index` ON `event_quest_flag_inventories` (`event_id`)"
+  ],
+  "add": [
+   {
+    "table": "event_quest_flag_inventories",
+    "column": "avatar_id",
+    "sql": [
+     "ALTER TABLE `event_quest_flag_inventories` ADD COLUMN `avatar_id` integer"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "combine_case",
+  "loaded": true,
+  "class": "Class",
+  "table": "combine_cases",
+  "create": [
+   "CREATE TABLE `combine_cases` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `weapon_card_id` integer DEFAULT (0), `requirement` varchar(255) DEFAULT (''), `mod_type` integer DEFAULT (0), `mod_args` varchar(255) DEFAULT (''), `limited` integer DEFAULT (0), `priority` integer DEFAULT (0), `combined_w_id` integer DEFAULT (0), `pow` integer DEFAULT (100), `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `combine_cases_weapon_card_id_index` ON `combine_cases` (`weapon_card_id`)"
+  ],
+  "add": []
+ },
+ {
+  "model": "reissue_request",
+  "loaded": true,
+  "class": "Class",
+  "table": "reissue_requests",
+  "create": [
+   "CREATE TABLE `reissue_requests` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `uniq_str` varchar(255), `email` varchar(255), `player_id` integer DEFAULT (0), `status` integer DEFAULT (0), `limit_at` datetime, `created_at` datetime, `updated_at` datetime)",
+   "CREATE INDEX `reissue_requests_uniq_str_index` ON `reissue_requests` (`uniq_str`)",
+   "CREATE INDEX `reissue_requests_email_index` ON `reissue_requests` (`email`)"
+  ],
+  "add": [
+   {
+    "table": "reissue_requests",
+    "column": "player_id",
+    "sql": [
+     "ALTER TABLE `reissue_requests` ADD COLUMN `player_id` integer DEFAULT (0)"
+    ]
+   }
+  ]
+ },
+ {
+  "model": "combine_weapon_card_inventory",
+  "loaded": false,
+  "class": "Class",
+  "table": "combine_weapon_card_inventories",
+  "create": [
+   "CREATE TABLE `combine_weapon_card_inventories` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `combine_cnt` integer DEFAULT (0), `combine_max` integer DEFAULT (10), `base_sap` integer DEFAULT (0), `base_sdp` integer DEFAULT (0), `base_aap` integer DEFAULT (0), `base_adp` integer DEFAULT (0), `add_sap` float DEFAULT (0.0), `add_sdp` float DEFAULT (0.0), `add_aap` float DEFAULT (0.0), `add_adp` float DEFAULT (0.0), `card_cost` integer DEFAULT (0), `passive_id` varchar(255) DEFAULT (''), `restriction` varchar(255) DEFAULT (''), `created_at` datetime, `updated_at` datetime)"
+  ],
+  "add": []
+ }
+]

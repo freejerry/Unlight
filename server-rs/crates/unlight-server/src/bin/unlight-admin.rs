@@ -33,6 +33,12 @@ enum Script {
     DeleteAllCpuData,
     /// `script/debug_item_ins.rb`: give an avatar a number of items.
     DebugItemIns,
+    /// `script/event_ranking_reward.rb` (ends in the original's exceptions).
+    EventRankingReward,
+    /// `script/ranking_event_reward.rb`: list the mini raid event rewards reached.
+    RankingEventReward,
+    /// `script/reset_model.rb <model>`: drop and recreate one model's table.
+    ResetModel { model: Option<String> },
     /// `script/update_const_keys.rb`: write new client keys (does not open the database).
     UpdateConstKeys,
 }
@@ -50,6 +56,8 @@ async fn main() -> anyhow::Result<()> {
     // Every script requires `unlight`, which loads the models like a server does.
     db::cache::ensure(&pool).await?;
     db::cache::flush_all(&pool).await?;
+    // Loading the models creates missing tables and columns.
+    db::ensure_models(&pool).await?;
     db::ranking::initialize(&pool).await?;
     match args.script {
         Script::UpdateRanking => db::ranking_update::update_ranking(&pool).await?,
@@ -61,6 +69,9 @@ async fn main() -> anyhow::Result<()> {
         Script::CreateEventProfound => {}
         Script::DeleteAllCpuData => scripts::delete_all_cpu_data(&pool).await?,
         Script::DebugItemIns => scripts::debug_item_ins(&pool).await?,
+        Script::EventRankingReward => scripts::event_ranking_reward()?,
+        Script::RankingEventReward => scripts::ranking_event_reward(&pool).await?,
+        Script::ResetModel { model } => scripts::reset_model(&pool, model.as_deref()).await?,
         Script::UpdateConstKeys => unreachable!(),
     }
     Ok(())
