@@ -125,7 +125,7 @@ pub(crate) fn secs(d: chrono::Duration) -> f64 {
 }
 
 /// Ruby `String#split` (trailing empty fields dropped).
-fn ruby_split<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
+pub(crate) fn ruby_split<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
     if s.is_empty() {
         return Vec::new();
     }
@@ -148,13 +148,25 @@ pub struct LiveAvatar {
     /// `avatar_notice` (`Some(None)`: loaded, no row).
     pub(crate) notice: Option<Option<(i64, String)>>,
     pub ach: Achievements,
+    /// `@last_check_time` of the Clamps event.
+    pub(crate) last_check_time: Option<chrono::NaiveDateTime>,
+    /// `@present_has_received` of the Clamps event.
+    pub(crate) present_has_received: bool,
 }
 
 impl LiveAvatar {
     pub async fn load(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<Option<Self>> {
         let Some(row) = Self::fetch(pool, avatar_id).await? else { return Ok(None) };
         let ach = Achievements::new(pool, avatar_id).await?;
-        Ok(Some(Self { pool: pool.clone(), row, decks: None, notice: None, ach }))
+        Ok(Some(Self {
+            pool: pool.clone(),
+            row,
+            decks: None,
+            notice: None,
+            ach,
+            last_check_time: None,
+            present_has_received: false,
+        }))
     }
 
     async fn fetch(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Row>> {
@@ -506,7 +518,7 @@ impl LiveAvatar {
     // ---- notices ----------------------------------------------------------
 
     /// `avatar_notice` (cached).
-    async fn notice_row(&mut self) -> anyhow::Result<Option<(i64, String)>> {
+    pub(crate) async fn notice_row(&mut self) -> anyhow::Result<Option<(i64, String)>> {
         if self.notice.is_none() {
             let r: Option<(i64, Option<String>)> =
                 sqlx::query_as("SELECT id, body FROM avatar_notices WHERE avatar_id = ? ORDER BY id LIMIT 1")
@@ -548,7 +560,7 @@ impl LiveAvatar {
     /// `AvatarNotice#get_type_message(types)` (`other == false`) and
     /// `get_other_type_message(types)` (`other == true`). Moves the selected
     /// entries to the end of the body and returns them.
-    async fn type_message(&mut self, id: i64, types: &[i64], other: bool) -> anyhow::Result<String> {
+    pub(crate) async fn type_message(&mut self, id: i64, types: &[i64], other: bool) -> anyhow::Result<String> {
         let body = self.notice_reload(id).await?;
         let (mut ret, mut leave) = (Vec::new(), Vec::new());
         for mes in ruby_split(&body, "|") {
@@ -565,7 +577,7 @@ impl LiveAvatar {
     }
 
     /// `AvatarNotice#clear_body(n)`: pops `n` entries off the end.
-    async fn clear_body(&mut self, id: i64, count: i64) -> anyhow::Result<Vec<Option<String>>> {
+    pub(crate) async fn clear_body(&mut self, id: i64, count: i64) -> anyhow::Result<Vec<Option<String>>> {
         let body = self.notice_reload(id).await?;
         let mut s: Vec<String> = ruby_split(&body, "|").into_iter().map(String::from).collect();
         let ret: Vec<Option<String>> = (0..count.max(0)).map(|_| s.pop()).collect();

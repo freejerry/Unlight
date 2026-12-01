@@ -5,6 +5,7 @@ pub mod avatar;
 pub mod combine;
 pub mod live_avatar;
 pub mod live_avatar_items;
+pub mod live_avatar_money;
 pub mod live_avatar_parts;
 pub mod model;
 pub mod player;

@@ -221,7 +221,9 @@ impl LiveAvatar {
                 SHOP_CHARA_CARD => {
                     self.ach.get_chara_card(id).await?;
                 }
-                _ => self.ach.get_slot_card(Some(sct_type - 1), id, true).await?,
+                _ => {
+                    self.ach.get_slot_card(Some(sct_type - 1), id, true).await?;
+                }
             }
             self.sync().await?;
         }
@@ -502,7 +504,7 @@ impl LiveAvatar {
                 0
             }
             "get_new_deck" => {
-                self.create_deck(v).await?;
+                self.create_deck(v, &[]).await?;
                 0
             }
             "ticket_use" => 0,
@@ -511,8 +513,9 @@ impl LiveAvatar {
         })
     }
 
-    /// `create_deck(exp)` (without the real money card list).
-    pub async fn create_deck(&mut self, exp: i64) -> anyhow::Result<()> {
+    /// `create_deck(exp, list)`: `list` holds the `(RMI_TYPE_*, inventory)`
+    /// pairs of a real money deck set (`None` where the card was missing).
+    pub async fn create_deck(&mut self, exp: i64, list: &[(i64, Option<i64>)]) -> anyhow::Result<()> {
         let num = self.decks_num().await?;
         let name = format!("Deck {num}");
         let (mut level, mut max_cost) = (1, 45);
@@ -526,7 +529,7 @@ impl LiveAvatar {
             level += 1;
         }
         let now = time::format(time::now());
-        sqlx::query(
+        let deck = sqlx::query(
             "INSERT INTO chara_card_decks (name, avatar_id, exp, level, max_cost, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&name)
@@ -537,20 +540,59 @@ impl LiveAvatar {
         .bind(&now)
         .bind(&now)
         .execute(&self.pool)
-        .await?;
-        let (kind, status): (Option<i64>, Option<i64>) = sqlx::query_as(
-            "SELECT kind, status FROM chara_card_decks WHERE id = last_insert_rowid()",
-        )
-        .fetch_one(&self.pool)
-        .await?;
+        .await?
+        .last_insert_rowid();
+        let (kind, status): (Option<i64>, Option<i64>) =
+            sqlx::query_as("SELECT kind, status FROM chara_card_decks WHERE id = ?").bind(deck).fetch_one(&self.pool).await?;
+        let mut cards = Vec::new();
+        let (mut chara_pos, mut event_pos, mut weapon_pos) = (-1i64, 0i64, 0i64);
+        for &(t, inv) in list {
+            // `h[:inv]` is false for a card that does not exist.
+            let Some(inv) = inv else { anyhow::bail!("undefined method `chara_card_deck_id=' for false:FalseClass") };
+            let now = time::format(time::now());
+            let q = match t {
+                RMI_TYPE_EVENT_CARD | RMI_TYPE_WEAPON_CARD => {
+                    let pos = if t == RMI_TYPE_EVENT_CARD { &mut event_pos } else { &mut weapon_pos };
+                    let q = sqlx::query(
+                        "UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, card_position = ?, deck_position = ?, \
+                         updated_at = ? WHERE id = ?",
+                    )
+                    .bind(deck)
+                    .bind(*pos)
+                    .bind(chara_pos);
+                    *pos += 1;
+                    q
+                }
+                _ => {
+                    chara_pos += 1;
+                    event_pos = 0;
+                    weapon_pos = 0;
+                    sqlx::query(
+                        "UPDATE card_inventories SET chara_card_deck_id = ?, position = ?, updated_at = ? WHERE id = ?",
+                    )
+                    .bind(deck)
+                    .bind(chara_pos)
+                }
+            };
+            q.bind(now).bind(inv).execute(&self.pool).await?;
+            cards.push(format!("{t},{inv}"));
+        }
+        let cost = crate::db::avatar::deck_current_cost(&self.pool, self.id(), deck).await?;
         self.push(AchEvent::DeckGet(
             name,
-            [n(kind), level, exp, n(status), 0, max_cost],
-            String::new(),
+            [n(kind), level, exp, n(status), cost, max_cost],
+            cards.join(","),
         ));
         Ok(())
     }
 }
+
+pub(crate) const RMI_TYPE_ITEM: i64 = 0;
+pub(crate) const RMI_TYPE_PARTS: i64 = 1;
+pub(crate) const RMI_TYPE_EVENT_CARD: i64 = 2;
+pub(crate) const RMI_TYPE_WEAPON_CARD: i64 = 3;
+pub(crate) const RMI_TYPE_CHARA_CARD: i64 = 4;
+pub(crate) const RMI_TYPE_DECK: i64 = 5;
 
 /// `TotalDuelRanking::update_ranking(a_id, a_name, a_point, server_type)`.
 async fn update_total_duel_ranking(

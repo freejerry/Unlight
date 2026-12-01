@@ -276,6 +276,15 @@ async fn load_decks(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<Vec<DeckS
     Ok(out)
 }
 
+/// `CharaCardDeck#current_cost` of the avatar's deck `deck_id`.
+pub(crate) async fn deck_current_cost(pool: &SqlitePool, avatar_id: i64, deck_id: i64) -> sqlx::Result<i64> {
+    let decks = load_decks(pool, avatar_id).await?;
+    match decks.iter().find(|d| d.deck.id == deck_id) {
+        Some(d) => AvatarState::deck_cost(pool, d).await,
+        None => Ok(0),
+    }
+}
+
 impl AvatarState {
     pub async fn load(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<Option<Self>> {
         let Some(row) = sqlx::query_as::<_, AvatarRow>(&format!("SELECT {AVATAR_COLS} FROM avatars WHERE id = ?"))

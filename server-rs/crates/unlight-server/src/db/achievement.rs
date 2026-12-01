@@ -33,9 +33,9 @@ pub const TG_GEM: i64 = 5;
 pub const TG_OWN_CARD: i64 = 6;
 pub const ERROR_PARTS_DUPE: i64 = 22;
 
-const SCT_WEAPON: i64 = 0;
+pub(crate) const SCT_WEAPON: i64 = 0;
 const SCT_EQUIP: i64 = 1;
-const SCT_EVENT: i64 = 2;
+pub(crate) const SCT_EVENT: i64 = 2;
 const ITEM_STATE_NOT_USE: i64 = 0;
 const QS_NEW: i64 = 0;
 const QS_UNSOLVE: i64 = 1;
@@ -1664,15 +1664,16 @@ impl Achievements {
     }
 
     /// `get_slot_card(sct_type, card_id, check_record)`.
-    pub async fn get_slot_card(&mut self, kind: Option<i64>, card_id: i64, check_record: bool) -> anyhow::Result<()> {
+    /// The new inventory id, or `None` when the card does not exist.
+    pub async fn get_slot_card(&mut self, kind: Option<i64>, card_id: i64, check_record: bool) -> anyhow::Result<Option<i64>> {
         let (table, weapon) = match kind {
             Some(SCT_WEAPON) => ("weapon_cards", true),
             Some(SCT_EQUIP) => ("equip_cards", false),
             Some(SCT_EVENT) => ("event_cards", false),
-            _ => return Ok(()),
+            _ => return Ok(None),
         };
         if !self.exists(table, card_id).await? {
-            return Ok(());
+            return Ok(None);
         }
         let binder = self.binder_id().await?;
         // before_create sets only updated_at on slot inventories.
@@ -1695,17 +1696,23 @@ impl Achievements {
         } else {
             self.get_weapon_record_check = weapon;
         }
-        Ok(())
+        Ok(Some(inv))
     }
 
     /// `get_chara_card(card_id)`.
-    pub async fn get_chara_card(&mut self, card_id: i64) -> anyhow::Result<()> {
+    /// The new inventory id, or `None` when the card does not exist.
+    pub async fn get_chara_card(&mut self, card_id: i64) -> anyhow::Result<Option<i64>> {
         if !self.exists("chara_cards", card_id).await? {
-            return Ok(());
+            return Ok(None);
         }
         let inv = self.add_chara_card(card_id).await?;
         self.events.push(AchEvent::CharaCardGet(inv, card_id));
-        Ok(())
+        Ok(Some(inv))
+    }
+
+    /// `Achievement[id].get_selectable_array`, or `None` for an unknown id.
+    pub fn selectable_array(&self, id: i64) -> Option<Vec<Vec<i64>>> {
+        self.defs.get(&id).map(Achievement::get_selectable_array)
     }
 
     /// The binder inventory and record checks of `get_chara_card` (also the

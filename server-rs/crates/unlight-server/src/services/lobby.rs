@@ -1,11 +1,10 @@
 //! Port of `protocol/lobbyserver.rb` + `controller/lobby_controller.rb`
 //! (`LobbyServer`, port 12002).
 //!
-//! Ported so far: negotiation and login with the login bonus, free duel
-//! reset, daily / weekly records and `update_check`; deck name, index and
-//! deletion; avatar name check; friend apply / confirm / delete / block;
-//! achievement checks and info; notices; sale time; favorite chara; result
-//! image; deck count and inventory update checks.
+//! Every received command is ported. Not ported: item effects that need
+//! quests or profounds, the profound inventory notices of
+//! `cs_new_profound_inventory_check` (Raid data) and lobby chara scenarios
+//! (the shipped `scenarios` table is empty, so the original raises).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -22,6 +21,7 @@ use crate::db::live_avatar::{n, LiveAvatar, DECK_MAX};
 use crate::db::live_avatar_items::{create_lot_log, Lot, 
     self, ERROR_GEM_DEFICIT, SHOP_CHARA_CARD, SHOP_ITEM, SHOP_WEAPON_CARD,
 };
+use crate::db::live_avatar_money::{self as money, EventSerial, ERROR_EVENT_SERIAL_CODE};
 use crate::db::player::text;
 use crate::db::achievement::{self, CardList};
 use crate::db::regist;
@@ -63,6 +63,9 @@ pub struct LobbyServer {
     /// Fixed login bonus index for comparisons with the Ruby server
     /// (`UNLIGHT_LOGIN_BONUS_INDEX`); random otherwise, like `Array#sample`.
     bonus_index: Option<usize>,
+    /// `CACHE "serial_error:#{uid}"` (`false`) and
+    /// `"collabo_serial_error:#{uid}"` (`true`): count and expiry.
+    serial_errors: Mutex<HashMap<(bool, i64), (i64, Instant)>>,
 }
 
 #[derive(Default)]
@@ -74,7 +77,14 @@ pub struct LobbyConn {
 impl LobbyServer {
     pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
         let bonus_index = std::env::var("UNLIGHT_LOGIN_BONUS_INDEX").ok().and_then(|v| v.parse().ok());
-        Arc::new(Self { pool, keys, online: OnlineList::default(), updating: Mutex::new(HashMap::new()), bonus_index })
+        Arc::new(Self {
+            pool,
+            keys,
+            online: OnlineList::default(),
+            updating: Mutex::new(HashMap::new()),
+            bonus_index,
+            serial_errors: Mutex::new(HashMap::new()),
+        })
     }
 
     pub fn spawn_timers(self: &Arc<Self>) {
@@ -105,6 +115,52 @@ impl LobbyServer {
     fn updating(&self, player_id: i64, slot: bool) -> bool {
         let m = self.updating.lock().unwrap();
         m.get(&(player_id, slot)).is_some_and(|t| t.elapsed() < Duration::from_secs(3600))
+    }
+
+    /// The live serial error count of `uid`.
+    fn serial_errors(&self, collabo: bool, uid: i64) -> Option<i64> {
+        let m = self.serial_errors.lock().unwrap();
+        m.get(&(collabo, uid)).filter(|(_, until)| Instant::now() < *until).map(|(c, _)| *c)
+    }
+
+    /// One more wrong serial: 2 minutes for the first, then 30 minutes.
+    fn serial_failed(&self, collabo: bool, uid: i64, count: Option<i64>) {
+        let (c, ttl) = match count {
+            Some(c) => (c + 1, 60 * 30),
+            None => (1, 60 * 2),
+        };
+        self.serial_errors.lock().unwrap().insert((collabo, uid), (c, Instant::now() + Duration::from_secs(ttl)));
+    }
+
+    /// `cs_event_serial_code(serial, pass)`.
+    async fn event_serial_code(
+        &self,
+        ctx: &mut ConnCtx<Control>,
+        av: Option<&mut LiveAvatar>,
+        uid: i64,
+        serial: &str,
+        pass: &str,
+    ) -> anyhow::Result<()> {
+        let error_count = self.serial_errors(false, uid);
+        if let Some(c) = error_count.filter(|c| *c > 20) {
+            tracing::info!("<UID:{uid}>LobbyServer:serial error_count [{c}]");
+            return Ok(());
+        }
+        let Some(es) = EventSerial::check(&self.pool, serial, pass).await? else {
+            ctx.send(send::sc_error_no(ERROR_EVENT_SERIAL_CODE));
+            self.serial_failed(false, uid, error_count);
+            return Ok(());
+        };
+        if let Some(av) = av {
+            let r = av.real_money_item_to_item(es.rmi).await;
+            av.sync().await?;
+            Self::flush(ctx, av);
+            r?;
+        }
+        let s = es.display_name(&self.pool).await?;
+        ctx.send(send::sc_serial_code_success(&s));
+        tracing::info!("<UID:{uid}>LobbyServer:serial success [{s}]");
+        Ok(())
     }
 
     /// Send a reply after the avatar events fired before it.
@@ -462,6 +518,17 @@ impl Service for LobbyServer {
                     ctx.send(send::sc_shop_info(shop_type, s));
                 }
             }
+            Request::CsRequestRealMoneyItemInfo => {
+                let (size, list) = money::real_money_sale_list(pool).await?;
+                if size > 0 {
+                    // The size goes out as one signed byte.
+                    ctx.send(send::sc_real_money_item_info(size as i8, list));
+                }
+            }
+            Request::CsEventSerialCode { serial, pass } => {
+                let (serial, pass) = (text(&serial), text(&pass));
+                self.event_serial_code(ctx, conn.avatar.as_mut(), uid, &serial, &pass).await?;
+            }
             Request::CsInventoryUpdateCheck => {
                 let (mut c, mut s) = (false, false);
                 if conn.avatar.is_some() {
@@ -478,6 +545,18 @@ impl Service for LobbyServer {
                     }
                     if matches!(other, Request::CsRequestAvaterInfo | Request::CsRequestFriendList | Request::CsRequestFriendInfo) {
                         anyhow::bail!("undefined method `{}'", other.name());
+                    }
+                    match other {
+                        Request::CsClampsAppearCheck => anyhow::bail!("undefined method `get_num_of_retries' for nil:NilClass"),
+                        Request::CsClampsClick => anyhow::bail!("undefined method `present_has_received?' for nil:NilClass"),
+                        Request::CsLobbyCharaDialogueStart => anyhow::bail!("undefined method `first' for nil:NilClass"),
+                        Request::CsInfectionCollaboSerialCode { serial } => {
+                            tracing::info!("<UID:{uid}>LobbyServer: [cs_infection_collabo_serial_code] serial:{}", text(&serial));
+                            if let Some(c) = self.serial_errors(true, uid).filter(|c| *c > 20) {
+                                tracing::info!("<UID:{uid}>LobbyServer:collabo serial error_count [{c}]");
+                            }
+                        }
+                        _ => {}
                     }
                     return Ok(());
                 };
@@ -775,6 +854,76 @@ impl LobbyServer {
             }
             Request::CsRequestAvaterInfo | Request::CsRequestFriendList | Request::CsRequestFriendInfo => {
                 anyhow::bail!("undefined method `{}'", req.name());
+            }
+            Request::CsRealMoneyItemResultCheck { .. } => {
+                for (payment_id, rm_item_id, num) in av.get_real_money_item().await? {
+                    tracing::info!(
+                        "<UID:{uid}>LobbyServer: [real_money_item_get_result] result{{:payment_id=>{payment_id}, :rm_item_id=>{rm_item_id}, :num=>{num}}}"
+                    );
+                }
+            }
+            Request::CsInfectionCollaboSerialCode { serial } => {
+                let serial = text(&serial);
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_infection_collabo_serial_code] serial:{serial}");
+                let error_count = self.serial_errors(true, uid);
+                if let Some(c) = error_count.filter(|c| *c > 20) {
+                    tracing::info!("<UID:{uid}>LobbyServer:collabo serial error_count [{c}]");
+                    return Ok(());
+                }
+                let (pid, st) = (av.row.player_id.unwrap_or(0), av.row.server_type.unwrap_or(0));
+                if money::infection_serial_check(&self.pool, &serial, pid, st).await? {
+                    av.infection_collabo_presents().await?;
+                    let names = money::infection_present_names(&self.pool).await?;
+                    Self::reply(ctx, av, send::sc_infection_collabo_serial_success(names));
+                    // The original then logs an undefined local `s`.
+                    anyhow::bail!("undefined local variable or method `s'");
+                }
+                tracing::info!("<UID:{uid}>LobbyServer:collabo serial failed!!!!");
+                Self::reply(ctx, av, send::sc_error_no(ERROR_EVENT_SERIAL_CODE));
+                self.serial_failed(true, uid, error_count);
+            }
+            Request::CsClampsAppearCheck => {
+                if av.clamps_appear() {
+                    Self::reply(ctx, av, send::sc_clamps_appear());
+                }
+            }
+            Request::CsClampsClick => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_clamps_click]");
+                let msg = av.clamps_click().await?;
+                if msg != "ERROR" {
+                    tracing::info!("<UID:{uid}>LobbyServer: [cs_clamps_click] {msg}");
+                }
+                Self::reply(ctx, av, send::sc_clamps_click_success(msg));
+            }
+            Request::CsGetNoticeSelectableItem { args } => {
+                let args = text(&args);
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_get_notice_selectable_item] args:{args}");
+                av.get_notice_selectable_item(&args).await?;
+            }
+            Request::CsNewProfoundInventoryCheck => {
+                if av.profound_battle_count().await? > 0 {
+                    // new_profound_inventory_check needs the Raid data, not ported yet.
+                    tracing::warn!("<UID:{uid}>LobbyServer: [cs_new_profound_inventory_check] profound inventories not ported yet");
+                }
+                let n = av.get_profound_notice().await?;
+                if !n.is_empty() {
+                    Self::reply(ctx, av, send::sc_add_notice(n));
+                }
+            }
+            Request::CsLobbyCharaDialogueStart => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_lobby_chara_dialogue_start]");
+                if av.has_lobby_scenario().await? {
+                    tracing::warn!("<UID:{uid}>LobbyServer: lobby chara scenarios not ported yet");
+                } else {
+                    // start_lobby_chara_script returns nil without a scenario.
+                    anyhow::bail!("undefined method `first' for nil:NilClass");
+                }
+            }
+            // No script is ever running, so run_lobby_chara_script is [:stop].
+            Request::CsLobbyCharaDialogueUpdate => tracing::info!("<UID:{uid}>LobbyServer: [cs_lobby_chara_dialogue_update]"),
+            Request::CsLobbyCharaSelectPanel { index } => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_lobby_chara_select_panel] set i:{index}");
+                anyhow::bail!("undefined method `[]' for nil:NilClass");
             }
             other => tracing::warn!("<UID:{uid}>LobbyServer: [{}] not ported yet", other.name()),
         }
