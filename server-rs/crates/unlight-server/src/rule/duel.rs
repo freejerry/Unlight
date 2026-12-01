@@ -103,6 +103,8 @@ impl World {
             resumed: HashSet::new(),
             ext: None,
             ext_data: None,
+            ctrl_ext: None,
+            ctrl: None,
             duel: DuelSt::default(),
             ents: Default::default(),
             deck: Default::default(),

@@ -352,6 +352,11 @@ impl World {
                 }
                 self.call_func(o, m, args);
             }
+            Listener::Ext(id) if id >= super::CTRL_BASE => {
+                if let Some(f) = self.ctrl_ext {
+                    f(self, id - super::CTRL_BASE, src, ret);
+                }
+            }
             Listener::Ext(id) => {
                 if let Some(f) = self.ext {
                     f(self, id, src, ret);

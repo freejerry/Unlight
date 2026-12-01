@@ -216,6 +216,9 @@ impl Master {
 
 /// An outside listener: called with the listener number, the object whose
 /// event fired, and the event's return value for finish listeners.
+/// First `Listener::Ext` id routed to `World::ctrl_ext`.
+pub const CTRL_BASE: u32 = 1 << 20;
+
 pub type ExtFn = fn(&mut World, u32, Obj, Option<&V>);
 
 pub struct World {
@@ -229,6 +232,10 @@ pub struct World {
     pub(crate) resumed: HashSet<Obj>,
     pub ext: Option<ExtFn>,
     pub ext_data: Option<Box<dyn Any + Send>>,
+    /// A second listener family (the connection's duel controller), for
+    /// `Listener::Ext` ids at or above `CTRL_BASE`.
+    pub ctrl_ext: Option<ExtFn>,
+    pub ctrl: Option<Box<dyn Any + Send>>,
     pub duel: DuelSt,
     pub ents: [Ent; 2],
     pub deck: DeckSt,

@@ -421,6 +421,15 @@ impl World {
         self.cur_chara(e).row.dp
     }
 
+    /// `distance_appearance`: 4 under fog.
+    pub fn distance_appearance(&self, e: usize) -> i64 {
+        if self.ents[e].field_status[FIELD_FOG][1] > 0 || self.ents[1 - e].field_status[FIELD_FOG][1] > 0 {
+            4
+        } else {
+            self.ents[e].distance
+        }
+    }
+
     /// `point_check`.
     pub fn point_check(&mut self, e: usize, t: i64, update_skip: bool) {
         self.ents[e].table_on_list = 0;

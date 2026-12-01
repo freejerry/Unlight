@@ -216,3 +216,24 @@ pub enum Value {
     Char(i8),
     Boolean(bool),
 }
+
+/// Encodes the server command `name` of `table` (a service's `SEND_TABLE`)
+/// from loosely typed values, for code shared by several servers whose
+/// command numbers differ (the duel controller of Game, Quest and Raid).
+/// Ints take the low 32 bits (Ruby `pack('N')`), chars the low 8.
+pub fn encode_named(table: &[CommandDef], name: &str, vals: &[Value]) -> Option<Vec<u8>> {
+    let c = table.iter().find(|c| c.name == name)?;
+    assert_eq!(c.fields.len(), vals.len(), "{name}: wrong field count");
+    let mut w = Writer::new(c.id, Side::Send, c.compressed);
+    for (f, v) in c.fields.iter().zip(vals) {
+        match (f.ty, v) {
+            (FieldType::String, Value::String(s)) => w.string(f.size, s),
+            (FieldType::Int, Value::Int(i)) => w.int(f.size, *i),
+            (FieldType::Char, Value::Char(i)) => w.char(f.size, *i),
+            (FieldType::Char, Value::Int(i)) => w.char(f.size, *i as i8),
+            (FieldType::Boolean, Value::Boolean(b)) => w.boolean(f.size, *b),
+            (t, v) => panic!("{name}.{}: {t:?} from {v:?}", f.name),
+        }
+    }
+    Some(w.finish())
+}

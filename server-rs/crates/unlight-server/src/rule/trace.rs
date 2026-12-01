@@ -353,6 +353,29 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
     let mut w = World::new_multi_duel(Arc::new(m), RubyRandom::new(seed), now(0), p);
     w.ext = Some(on_event);
     w.ext_data = Some(Box::new(Trace { events: Vec::new(), tick: 0, feat: feat.is_some() }));
+    // DUEL_CTRL=1: also run the DuelController listeners and record what they send.
+    let with_ctrl = std::env::var("DUEL_CTRL").as_deref() == Ok("1");
+    let mut ctrl_log: Vec<Value> = Vec::new();
+    if with_ctrl {
+        crate::duel_ctrl::set_duel_handler(&mut w, 0, RULE_3VS3);
+    }
+    let drain = |w: &mut World, log: &mut Vec<Value>, tick: i64| {
+        if w.ctrl.is_none() {
+            return;
+        }
+        for (name, vals) in crate::duel_ctrl::ctrl(w).out.drain(..) {
+            let vs: Vec<Value> = vals
+                .into_iter()
+                .map(|v| match v {
+                    unlight_protocol::wire::Value::Int(i) => json!(i as i32),
+                    unlight_protocol::wire::Value::Char(c) => json!(c),
+                    unlight_protocol::wire::Value::Boolean(b) => json!(b),
+                    unlight_protocol::wire::Value::String(s) => json!(String::from_utf8_lossy(&s)),
+                })
+                .collect();
+            log.push(json!([tick, name, vs]));
+        }
+    };
     let d = Obj::Duel;
     w.add_finish_listener(d, "start_turn_phase", Listener::Ext(START_TURN));
     w.add_finish_listener(d, "refill_card_phase", Listener::Ext(DRAW));
@@ -381,6 +404,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
 
     w.ents[0].start_ok = true;
     w.ev(d, "three_to_three_duel", vec![]);
+    drain(&mut w, &mut ctrl_log, 0);
     for tick in 1..=max_ticks {
         w.now = now(tick);
         w.ext_data.as_mut().unwrap().downcast_mut::<Trace>().unwrap().tick = tick;
@@ -390,6 +414,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
         if tick % 10 == 0 {
             w.ai_update();
         }
+        drain(&mut w, &mut ctrl_log, tick);
         if !w.duel.result.is_empty() {
             break;
         }
@@ -411,5 +436,9 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
     let remain: Vec<Vec<i64>> = w.duel.result.iter().map(|r| r.remain_hp.clone()).collect();
     record(&mut w, "finished", json!({"outcome": outcome, "remaining_hp": remain}));
     let t = w.ext_data.take().unwrap().downcast::<Trace>().unwrap();
-    Ok(json!({"seed": seed, "outcome": outcome, "trace": t.events}))
+    let mut out = json!({"seed": seed, "outcome": outcome, "trace": t.events});
+    if with_ctrl {
+        out["ctrl"] = json!(ctrl_log);
+    }
+    Ok(out)
 }
