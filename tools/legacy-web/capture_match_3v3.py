@@ -181,6 +181,8 @@ def play_until_defeated_change(pages, out):
         for role, page in pages.items():
             chooser = page.locator('#quest-battle-character-change[data-kind="defeated"]')
             if chooser.count() and chooser.is_visible():
+                if keep_chooser:
+                    continue  # Left open, so a spectator can join inside the character change phase.
                 page.wait_for_timeout(1500)
                 page.screenshot(path=str(out / f"{role}-defeated-chooser.png"))
                 for other, other_page in pages.items():
@@ -244,7 +246,7 @@ def face_up(page, kind, every=False):
 
 
 def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None, attack_face=None,
-                   hold=None, meek=(), move_face=None, stay=False):
+                   hold=None, meek=(), move_face=None, stay=False, keep_chooser=False):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
@@ -286,6 +288,8 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
             turn = battle.get_attribute("data-turn")
             chooser = page.locator("#quest-battle-character-change")
             if chooser.count() and chooser.is_visible():
+                if keep_chooser:
+                    continue  # Left open, so a spectator can join inside the character change phase.
                 target = chooser.locator("button[data-slot]:not([disabled])").first
                 tried = handled.get((role, "chooser"))
                 if target.count() and (tried is None or tried[0] != turn or time.monotonic() - tried[1] > 4):

@@ -2542,7 +2542,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     scene: matchPlay ?? scene, readSnapshot: matchPlay ? readBattle : undefined,
     encounterKey: encounter.key, signal, isCurrent, assets: hud, definitions,
     inspect(parent, row, cardSignal, elementId) {
-      const definition = definitions.get(row.cardId);
+      // A spectator's DuelCharaCardClip for a masked reserve is the unknown card, and the chooser shows it as such.
+      const definition = audience && row.cardId === 0 ? UNKNOWN_CHARACTER_CARD : definitions.get(row.cardId);
       const damage = Number.isInteger(row.hp) && Number.isInteger(definition?.hp) ? Math.max(0, definition.hp - row.hp) : row.seedDamage;
       const view = inspectRosterCard('player', parent, definition, row.cardId, damage, cardSignal, row.index, elementId);
       view.updateRoster(row);
@@ -2563,6 +2564,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   let stopTimer;
   let drawn = false;
   let joinDeal;
+  let holdDeal;
+  let heldChange;
+  let heldChangeFailure;
   let renderedState;
   let endCutIns;
   let moveCutInExit;
@@ -2684,6 +2688,26 @@ async function renderBattleHud(battle, sourceAvatar, {
     revealedOpponents = Promise.all([revealedOpponents, loading]).then(() => {
       if (signal.aborted || !isCurrent()) return;
       health.refreshActor('opponent');
+      receive(matchPlay.snapshot);
+    });
+  }
+
+  // WatchServer masks the host's reserves as well (CharaCardDeck#mask_cards_id); SC42 discloses each on its change.
+  const audiencePlayerIds = new Set(encounter.playerCardIds);
+  function syncRevealedPlayers(party) {
+    if (!audience || !encounter.duel.multi || !party || !loadCards) return;
+    const ids = party.cards.map(row => row?.cardId).filter(id => confirmedCardId(id) && !audiencePlayerIds.has(id));
+    if (!ids.length) return;
+    for (const id of ids) audiencePlayerIds.add(id);
+    const missing = ids.filter(id => !definitions.has(id));
+    if (!missing.length) return;
+    const loading = loadCards([...new Set(missing)], { signal }).then(async found => {
+      for (const [id, card] of found ?? []) if (!definitions.has(id)) definitions.set(id, card);
+      if (stands && found?.size) Object.assign(stands, await battleStands(signal, found) ?? {});
+    }, () => {});
+    revealedOpponents = Promise.all([revealedOpponents, loading]).then(() => {
+      if (signal.aborted || !isCurrent()) return;
+      health.refreshActor('player');
       receive(matchPlay.snapshot);
     });
   }
@@ -2939,6 +2963,28 @@ async function renderBattleHud(battle, sourceAvatar, {
       ...shifts.flatMap(({ entering }) => entering.map(image => animate(image, [{ opacity: 0 }, { opacity: 1 }], 500, signal))),
     ]);
     return !signal.aborted && isCurrent();
+  }
+
+  // A character change that arrives while a joined spectator waits for the next turn. Flash runs the change
+  // handler on SC42 itself, so the stand, card and gauge change at once without any chooser.
+  function presentHeldChange() {
+    if (heldChange) return;
+    const next = confirmedBattleActors(latest);
+    if (!next || ['player', 'opponent'].every(side => next[side].index === actors[side].index
+      && next[side].cardId === actors[side].cardId)) return;
+    const key = ['player', 'opponent'].map(side => `${next[side].index}:${next[side].cardId}`).join();
+    if (heldChangeFailure === key) return;
+    battle.dataset.characterChangePresentation = 'changing';
+    const run = heldChange = presentChangedActors().catch(() => false).then(settled => {
+      if (heldChange !== run) return;
+      heldChange = undefined;
+      if (signal.aborted || !isCurrent()) return;
+      if (!settled) heldChangeFailure = key;
+      if (battle.dataset.characterChangePresentation === 'changing') {
+        battle.dataset.characterChangePresentation = settled ? 'settled' : 'unavailable';
+      }
+      advance();
+    });
   }
 
   function startCharacterPresentation(turn, kind) {
@@ -3728,7 +3774,9 @@ async function renderBattleHud(battle, sourceAvatar, {
         playQuestBattleEffect('phase', signal);
         // The restated drops each took the first card of the hand, so they were dealt first.
         const cards = [...joined.battleTable, ...(latest.hand ?? [])].map(({ id, up }) => ({ id, up }));
-        const step = { command: 44, cards, opponentDrawCount: latest.opponentHandCount ?? 0 };
+        // FoeHand is dealt the restated count and then gives its first backs to the table, one per restated drop.
+        const foeTable = Number.isSafeInteger(joined.opponentTableCount) ? joined.opponentTableCount : 0;
+        const step = { command: 44, cards, opponentDrawCount: (latest.opponentHandCount ?? 0) + foeTable };
         void revealHandBatch(hands, step, signal, {
           onDeal: deck.deal, covered, opponentCount: 0, newOpponentCount: step.opponentDrawCount,
         }).then(metadata => {
@@ -3752,12 +3800,17 @@ async function renderBattleHud(battle, sourceAvatar, {
       showTable('blank');
       battle.dataset.moveResult = 'settled';
       battle.dataset.audienceJoin = 'combat';
+      if (Number.isSafeInteger(joined.opponentTableCount) && joined.opponentTableCount > 0) {
+        hands.opponentTable.hidden = false;
+        covered.draw(latest.opponentHandCount, joined.opponentTableCount);
+      }
       reachStage(joined.turn, 2);
       updateCombat(joined);
       return;
     }
     // A spectator who joined in any other phase after the movement: the restated hand and counts show at once, as
     // Flash deals them from SC15, and the rest of that turn is followed without its table.
+    if (holdDeal && !holdDeal.done) return;
     if (latest.audienceHold && !visibleTurn) {
       if (Number.isInteger(latest.turn) && battle.dataset.turn !== String(latest.turn)) {
         battle.dataset.turn = String(latest.turn);
@@ -3766,13 +3819,34 @@ async function renderBattleHud(battle, sourceAvatar, {
         turnArt = sprite(main, hud.turn?.[latest.turn]);
       }
       const held = latest.hand ?? [];
+      // Flash deals the restated refill from the stock under the draw band, as any refill, before the rest arrives.
+      if (!holdDeal) {
+        const state = holdDeal = { done: false };
+        battle.dataset.audienceJoin = 'dealing';
+        deck.startDeal();
+        showPhase('drw');
+        showTable('drw_act');
+        playQuestBattleEffect('phase', signal);
+        const step = { command: 44, cards: held.map(({ id, up }) => ({ id, up })), opponentDrawCount: latest.opponentHandCount ?? 0 };
+        void revealHandBatch(hands, step, signal, {
+          onDeal: deck.deal, covered, opponentCount: 0, newOpponentCount: step.opponentDrawCount,
+        }).then(metadata => {
+          if (signal.aborted || !isCurrent() || holdDeal !== state) return;
+          move.attach(metadata);
+          state.done = true;
+          battle.dataset.audienceJoin = 'held';
+          advance();
+        }, () => {});
+        return;
+      }
+      if (!holdDeal.done) return;
+      presentHeldChange();
       const present = new Set(Array.from(hands.player.children, node => Number(node.dataset.cardId)));
       held.forEach((card, index) => {
         if (!present.has(card.id)) {
           playerCard(hands.player, { id: card.id, up: card.up, kind: card.event ? 'event' : 'action' }, index, held.length);
         }
       });
-      move.attach(new Map());
       move.beginDraw(latest.turn, held);
       covered.draw(latest.opponentHandCount, 0, false);
       // The restated drop phase brings the status tables on; nothing in this turn is presented step by step.
@@ -3787,6 +3861,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       }
       return;
     }
+    if (audience && !visibleTurn && holdDeal) presentHeldChange();
     if (!visibleTurn && Number.isInteger(latest.turn)) startDraw(latest.turn);
     if (['uncertain', 'closed'].includes(latest.phase)) {
       drawing?.controller.abort();
@@ -3885,6 +3960,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     bonuses.sync(latest.bonusEvents);
     syncDeckReset();
     syncRevealedOpponents(latest.roster?.opponent);
+    syncRevealedPlayers(latest.roster?.player);
     connectMatchReward();
     if (matchPlay) {
       battle.dataset.moveSubmitted = String(latest.moveSubmitted);

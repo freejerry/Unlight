@@ -1,5 +1,6 @@
 # Give a seeded disposable avatar one found Quest of a map through the original model, with no search timer.
-# Usage: ruby quest-grant-fixture.rb ISOLATED_SERVER_RB PLAYER_NAME QUEST_MAP_ID
+# Usage: ruby quest-grant-fixture.rb ISOLATED_SERVER_RB PLAYER_NAME QUEST_MAP_ID [QUEST_ID]
+# With QUEST_ID the found Quest is replaced by that Quest of the same map, e.g. one whose first land holds a given enemy.
 $SERVER_NAME = 'source-quest-grant-fixture'
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
@@ -19,5 +20,11 @@ DB.transaction do
   result = avatar.get_quest(map_id, 0)
   abort "Original Quest grant failed: #{result}" unless result.zero?
   row = AvatarQuestInventory.filter(avatar_id: avatar.id).order(:id).last
+  if ARGV[3]
+    quest = Quest[Integer(ARGV[3], 10)]
+    abort 'Use a Quest of the same map' unless quest && quest.quest_map_id == map_id
+    row.quest_id = quest.id
+    row.save_changes
+  end
   puts({ avatar: avatar.id, inventory: row.id, quest: row.quest_id, status: row.status, energy: avatar.refresh.energy }.inspect)
 end

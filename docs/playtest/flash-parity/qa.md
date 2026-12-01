@@ -747,6 +747,8 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 素材重匯：`python3 -B tools/legacy-web/extract_quest_detail_art.py <素材根目錄> source-login/quest-art --swfdump <swfdump> --battle-bonus` 只重匯 Bonus 提示（初擊、技能、一擊擊倒、生還各數值）；`python3 -B tools/legacy-web/extract_battle_card_art.py <素材根目錄> source-login/battle-card-art --swfdump <swfdump> --action-frames` 只重匯行動牌的正面與四種牌背。新增圖檔後須重啟閘道。
 
+3vs3 換角：`fixtures/watch-change-join.json` 是觀眾在對手死亡換角時進場的原版封包，測例驗兩隊候補都被遮蔽、等待期間的 `SC42`、下一回合房主自己的死亡換角，以及已知與剛公開角色的 HP。實跑加 `--rule 1 --join-change`（等任一方的換角面板出現才進場，並在進場後連拍 14 張）或 `--rule 1 --meek-host`（房主全程不出牌，角色會逐一倒下）。`--join-turn 1 --hold guest --join-role attack` 在對手已出兩張攻擊牌時進場，進場連拍的紀錄行尾是對手手牌與桌面張數。
+
 ### 重跑狀態效果圖示
 
 `node --experimental-vm-modules --test tools/legacy-web/check_quest_buffs.mjs tools/legacy-web/check_game_duel.mjs tools/legacy-web/check_watch_duel.mjs`：第一份驗四個狀態命令的欄位順序、清單規則（同 ID 改寫、依 ID 與數值移除、倒數上限 9、歸零移除、解除保留控制）、桌面排序、演出時機與圖集內容；後兩份以 `fixtures/match-buff-duel.json` 的原版封包重播房主的 Game 連線與觀眾的 Watch 連線，確認「一閃」的 `SC73` 與回合末 `SC75` 都排進所屬攻防的演出佇列，以及第 6 回合進場時 `SC93` 重送的狀態。

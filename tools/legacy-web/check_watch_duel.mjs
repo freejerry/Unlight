@@ -15,6 +15,8 @@ function installCatalog(t) {
     const { pathname, searchParams } = new URL(url, 'http://catalog.invalid');
     if (pathname !== '/api/quest-character-cards') return { ok: false, json: async () => ({}) };
     const ids = searchParams.get('ids').split(',').map(Number);
+    // The gateway answers 400 for anything but positive IDs, a masked reserve's 0 included.
+    if (ids.some(id => !(id > 0))) return { ok: false, json: async () => ({}) };
     return { ok: true, json: async () => ({ cards: ids.filter(id => hitPoints.has(id)).map(id => ({ id, hp: hitPoints.get(id) })) }) };
   };
   t.after(() => { globalThis.fetch = original; });
@@ -255,6 +257,28 @@ test('a join restated in a phase without a drop table holds until the next turn'
   assert.equal(snapshot.audienceHold, false);
   assert.deepEqual([snapshot.hand.length, snapshot.hand.filter(card => card.event).length, snapshot.opponentHandCount],
     [9, 1, 8]);
+});
+
+test('a 3vs3 spectator joining during a dead character change takes the masked rosters and each change from SC42', async t => {
+  const changeJoin = JSON.parse(readFileSync(new URL('./fixtures/watch-change-join.json', import.meta.url), 'utf8'));
+  // make_init_commands for :dead_chara_change_phase_start: masked hand, deck, SC95, turn, then SC28 (foe still choosing).
+  const { play, rest } = await joinCombat(t, changeJoin, 6);
+  const state = () => {
+    const { turn, phase, audienceHold, roster } = play.snapshot;
+    return [turn, phase, audienceHold, ...['player', 'opponent'].flatMap(side =>
+      [roster[side].activeIndex, roster[side].cards.map(({ cardId }) => cardId).join()])];
+  };
+  // WatchServer sends CharaCardDeck#mask_cards_id for both decks, so a spectator knows no reserve of either side.
+  // The foe's SC42 arrives while the join still holds for the next turn, and names its second character.
+  assert.deepEqual(state(), [16, 'preparing', true, 0, '1,0,0', 1, '21,141,0']);
+  await rest();
+  // The host's own dead character change in turn 17 is followed as an ordinary one.
+  assert.deepEqual(state(), [18, 'move', false, 1, '1,41,0', 1, '21,141,0']);
+  // The known leads start from their own HP less the restated damage; a disclosed reserve takes its card's HP.
+  await settle();
+  const hp = side => play.snapshot.roster[side].cards.map(({ hp, alive }) => [hp, alive]);
+  assert.deepEqual(hp('player'), [[0, false], [7, true], [null, null]]);
+  assert.deepEqual(hp('opponent'), [[0, false], [6, true], [null, null]]);
 });
 
 test('a spectator reaches the turn-18 limit and ends on SC92 after the last exchange closed', async t => {

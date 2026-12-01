@@ -61,6 +61,8 @@ def main():
     parser.add_argument("--rule", type=int, choices=(0, 1), default=0, help="0 for 1vs1, 1 for 3vs3")
     parser.add_argument("--join-turn", type=int, default=0)
     parser.add_argument("--join-phase", default="", help="With --join-turn: also wait for this host phase, e.g. moved")
+    parser.add_argument("--join-change", action="store_true",
+                        help="3vs3: join while a player's character change chooser is open, a phase with no table to restate")
     parser.add_argument("--seconds", type=int, default=900)
     parser.add_argument("--enable-watch", action="store_true")
     parser.add_argument("--host-roster", default="", help="Character card IDs, e.g. 42 for a paralysis and poison feat")
@@ -70,6 +72,7 @@ def main():
                         help="Host turns one card to this type before each attack (4 move, 5 special) to meet a feat condition; "
                              "negative saves every card with it and two gun cards, passes each attack until the hand "
                              "holds two points of it and a weapon for the range, then attacks with the whole hand")
+    parser.add_argument("--meek-host", action="store_true", help="Host never drops a card, so its characters fall")
     parser.add_argument("--meek-guest", action="store_true", help="Guest never drops a card, so the duel lasts")
     parser.add_argument("--guest-move-face", type=int, default=0,
                         help="Guest drops one card of this type in each Move phase (5 special), for a movement feat")
@@ -149,7 +152,7 @@ def main():
         players.pop(args.idle, None)
         buff_seen, buff_shots = {}, [0]
         hold = {args.hold: None} if args.hold else None
-        meek = ("guest",) if args.meek_guest else ()
+        meek = (*(("guest",) if args.meek_guest else ()), *(("host",) if args.meek_host else ()))
 
         def shoot_buffs():
             # Status icons: one frame per actor each time its presented status list changes.
@@ -167,9 +170,12 @@ def main():
                     hover_buffs(page, args.out, f"buff-{buff_shots[0]:03d}-{role}", role)
             if record:
                 record()
-        if args.join_turn:
+        if args.join_turn or args.join_change:
             deadline = time.monotonic() + args.seconds
             def waiting():
+                if args.join_change:
+                    return not any(page.locator("#quest-battle-character-change").count()
+                                   and page.locator("#quest-battle-character-change").is_visible() for page in players.values())
                 turn, phase = ((battle_state(host) or "0 ").split(" ") + [""])[:2]
                 if int(turn or 0) < args.join_turn or (args.join_phase and phase != args.join_phase):
                     return True
@@ -178,9 +184,10 @@ def main():
                                        or (args.join_role and held[2] != args.join_role))
             while waiting():
                 assert time.monotonic() < deadline, "The live duel never reached the join point"
+                assert "terminal" not in (battle_state(host) or ""), "The live duel ended before the join point"
                 cm.play_to_finish(players, args.out, seconds=1 if args.join_phase else 3, aggressive=True, passive_guest=args.passive_guest,
                                   on_tick=shoot_buffs, attack_face={"host": args.host_attack_face}, hold=hold, meek=meek,
-                                  move_face={"guest": args.guest_move_face}, stay=args.stay)
+                                  move_face={"guest": args.guest_move_face}, stay=args.stay, keep_chooser=args.join_change)
 
         if flash:
             # MatchView: the full room's row, RoomJoinButton in its watch state, then WatchConfirmPanel's Yes.
@@ -202,6 +209,16 @@ def main():
         watcher.locator("#lobby-match-watch-yes").click()
         expect(watcher.locator("#quest-map-battle")).to_be_visible(timeout=60000)
         watcher.screenshot(path=str(args.out / "03-watch-opening.png"))
+        if args.join_change or args.join_turn:
+            # The restated hand is dealt before anything else of the joined turn shows.
+            for index in range(14):
+                print(round(time.monotonic(), 1), "watch join", watcher.evaluate("""() => { const b = document.querySelector('#quest-map-battle');
+                  return [b.dataset.audienceJoin, b.dataset.audienceHold, b.dataset.turn, b.dataset.phase,
+                    document.querySelectorAll('#quest-battle-player-hand > *').length,
+                    document.querySelector('#quest-battle-opponent-hand')?.dataset.count,
+                    document.querySelector('#quest-battle-opponent-table')?.dataset.count].join(' '); }"""), flush=True)
+                watcher.screenshot(path=str(args.out / f"03-watch-join-{index:02d}.png"))
+                watcher.wait_for_timeout(600)
         # ChatArea in watch mode: cs_audience_channel_in at init, then lines reach this room's spectators only.
         line = f'{actors["watch"]["avatar"]}:觀戰聊天'
         watcher.locator("#quest-battle-chat-input").fill("觀戰聊天")
@@ -223,6 +240,11 @@ def main():
                 shots += 1
                 print(round(time.monotonic(), 1), "watch", state, flush=True)
                 watcher.wait_for_timeout(500)  # Card backs paint shortly after the state attribute changes.
+                chooser = watcher.evaluate("""() => Array.from(document.querySelectorAll('[data-character-change-card]'), node => {
+                  const canvas = node.querySelector('canvas');
+                  return [node.dataset.slot, node.dataset.cardId, node.hidden, canvas?.hidden, node.firstElementChild?.dataset.face].join(':'); }).join(' ')""")
+                if chooser:
+                    print(round(time.monotonic(), 1), "watch chooser", chooser, flush=True)
                 watcher.screenshot(path=str(args.out / f"watch-{shots:03d}.png"))
             if watcher.locator("#lobby-match").is_visible():
                 break

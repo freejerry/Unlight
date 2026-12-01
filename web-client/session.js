@@ -3102,8 +3102,30 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     onStateChange();
   }
 
+  // A masked reserve disclosed by SC42: its HP is the card's own, less the opening damage and whatever arrived
+  // between the disclosure and this lookup.
+  async function loadRevealedHp(card) {
+    const { cardId } = card;
+    card.revealDelta = 0;
+    if (!onStateChange || !validQuestCardId(cardId)) return;
+    const signal = AbortSignal.any([catalogRequests.signal, AbortSignal.timeout(3500)]);
+    const response = await fetch(`/api/quest-character-cards?${new URLSearchParams({ ids: String(cardId) })}`, { signal });
+    if (!response.ok) return;
+    const { cards } = await response.json();
+    const base = Array.isArray(cards) && cards.length === 1 && cards[0].id === cardId ? cards[0].hp : null;
+    if (signal.aborted || !Number.isInteger(base) || base < 0 || card.cardId !== cardId || card.hp !== null
+        || !Number.isInteger(card.revealDelta)) return;
+    const hp = Math.max(0, Math.min(base, base - (card.seedDamage ?? 0) + card.revealDelta));
+    delete card.revealDelta;
+    if (card.alive === true && hp <= 0) return;
+    card.hp = hp;
+    card.alive = hp > 0;
+    publishBattlePhase(true);
+  }
+
   async function loadStartingHp() {
-    const startingCards = [...roster.player.cards];
+    // WatchServer masks a 3vs3 host's reserves like the foe's, and the card lookup refuses ID 0.
+    const startingCards = roster.player.cards.filter(({ cardId }) => validQuestCardId(cardId));
     const mapId = land?.mapId;
     // The original Quest controller adjusts CPU base HP only on Infinite Tower floors.
     if (gameDuel || (Number.isInteger(mapId) && mapId > 0 && mapId !== INFINITE_TOWER_QUEST_MAP)) {
@@ -4102,6 +4124,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         delete selected.featReplacements;
         selected.hp = null;
         changedHp.add(selected);
+        void loadRevealedHp(selected).catch(() => {});
       }
       selected.alive = true;
       roster[side].activeIndex = update.index;
@@ -4181,6 +4204,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (update.kind === 'absolute' || update.value !== 0) changedHp.add(card);
     if (update.kind === 'absolute') card.hp = update.value;
     else if (card.hp !== null) card.hp += update.kind === 'heal' ? update.value : -update.value;
+    else if (Number.isInteger(card.revealDelta)) card.revealDelta += update.kind === 'heal' ? update.value : -update.value;
+    if (update.kind === 'absolute') delete card.revealDelta;
     if (card.hp !== null) card.alive = card.hp > 0;
     else if (update.value !== 0) {
       const raises = update.kind === 'heal' ? update.value > 0 : update.value < 0;
@@ -4401,6 +4426,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         selected.cardId = update.cardId;
         selected.hp = null;
         changedHp.add(selected);
+        void loadRevealedHp(selected).catch(() => {});
       }
       roster[side].activeIndex = update.index;
       bindPassiveActor(side, update.index, update.cardId);

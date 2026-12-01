@@ -26,6 +26,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--roster", type=int, default=131, help="Lead character card, e.g. 131 for an ATK+ feat")
     parser.add_argument("--map", type=int, default=1, help="Quest map whose first found Quest is played")
+    parser.add_argument("--quest", type=int, default=0, help="Replace the found Quest by this Quest of the same map")
+    parser.add_argument("--meek", action="store_true", help="Never drop a card, so the enemy's attack feats land")
     parser.add_argument("--attack-face", type=int, default=4,
                         help="Turn one card to this type before each attack (4 move, 5 special) to meet a feat condition")
     parser.add_argument("--hover-buffs", action="store_true", help="Rest the pointer on each shown status icon")
@@ -46,7 +48,8 @@ def main():
         print(cm.seed(server, name, "任務" + token_hex(2).translate(cm.DIGITS), [args.roster]), flush=True)
         grant = subprocess.run(
             ["ruby", str(cm.ROOT / "tools/legacy-server/quest-grant-fixture.rb"),
-             str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, str(args.map)],
+             str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, str(args.map),
+             *([str(args.quest)] if args.quest else [])],
             cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC"},
             timeout=60, capture_output=True, text=True)
         if grant.returncode:
@@ -104,7 +107,7 @@ def main():
                     cw.hover_buffs(page, args.out, f"{kind}-{shots[0]:03d}", "quest")
 
         cm.play_to_finish({"host": page}, args.out, seconds=args.seconds, aggressive=True, on_tick=shoot,
-                          attack_face={"host": args.attack_face})
+                          attack_face={"host": args.attack_face}, meek=("host",) if args.meek else ())
         page.wait_for_timeout(1500)
         page.screenshot(path=str(args.out / "quest-finished.png"))
         browser.close()
