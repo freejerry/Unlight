@@ -747,12 +747,17 @@ pub struct Lot {
     pub description: Option<String>,
 }
 
+use crate::rule::rng::RubyRandom;
+
 const LOT_SELECT: &str = "SELECT id, article_kind, article_id, num, description FROM rare_card_lots";
 
 /// `RareCardLot::get_realty`.
-fn lot_realty() -> i64 {
+fn lot_realty(fixed: &mut Option<RubyRandom>) -> i64 {
     use rand::Rng;
-    let r = rand::thread_rng().gen_range(0..LOT_REALITY_NUM);
+    let r = match fixed {
+        Some(f) => f.below(LOT_REALITY_NUM as u64) as i64,
+        None => rand::thread_rng().gen_range(0..LOT_REALITY_NUM),
+    };
     let mut ret = 1;
     for (i, v) in LOT_REALITY.iter().enumerate() {
         if *v > r {
@@ -766,9 +771,9 @@ fn lot_realty() -> i64 {
 
 /// `RareCardLot::draw_lot(kind)`: a random lot of the drawn rarity, falling
 /// back to more common ones, and to `RareCardLot[1]` when none is left.
-pub async fn draw_one_lot(pool: &SqlitePool, kind: i64) -> anyhow::Result<Lot> {
+pub async fn draw_one_lot(pool: &SqlitePool, kind: i64, fixed: &mut Option<RubyRandom>) -> anyhow::Result<Lot> {
     use rand::Rng;
-    let mut r = lot_realty();
+    let mut r = lot_realty(fixed);
     let mut q: Vec<Lot>;
     loop {
         q = sqlx::query_as(&format!("{LOT_SELECT} WHERE rarity = ? AND lot_kind = ? ORDER BY id"))
@@ -782,7 +787,10 @@ pub async fn draw_one_lot(pool: &SqlitePool, kind: i64) -> anyhow::Result<Lot> {
         }
     }
     if !q.is_empty() {
-        let i = rand::thread_rng().gen_range(0..q.len());
+        let i = match fixed {
+            Some(f) => f.below(q.len() as u64) as usize,
+            None => rand::thread_rng().gen_range(0..q.len()),
+        };
         return Ok(q.swap_remove(i));
     }
     sqlx::query_as(&format!("{LOT_SELECT} WHERE id = 1"))
@@ -809,18 +817,39 @@ pub async fn create_lot_log(pool: &SqlitePool, player_id: i64, kind: i64, lot: &
     Ok(())
 }
 
+/// Seeds of the frontend's acceptance preloader `tools/legacy-server/lobby-halls-bronze-rng.rb`.
+static HALLS_FIRST_DRAW_SEEDS: std::sync::Mutex<[Option<u64>; 3]> = std::sync::Mutex::new([Some(7), Some(3), Some(0)]);
+
 impl LiveAvatar {
+    /// Twin of the frontend's optional Ruby preloader `lobby-halls-bronze-rng.rb`: with
+    /// `UNLIGHT_HALLS_MUTATION_PLAYER` set, that player's first successful draw of each tier
+    /// takes its `rand` from a fixed Ruby `Random`. Without the variable nothing changes.
+    async fn halls_fixture_random(&self, kind: i64) -> anyhow::Result<Option<RubyRandom>> {
+        let Ok(player) = std::env::var("UNLIGHT_HALLS_MUTATION_PLAYER") else { return Ok(None) };
+        if !(0..3).contains(&kind) {
+            return Ok(None);
+        }
+        let Some(seed) = HALLS_FIRST_DRAW_SEEDS.lock().unwrap()[kind as usize] else { return Ok(None) };
+        let name: Option<String> = sqlx::query_scalar("SELECT name FROM players WHERE id = ?").bind(self.row.player_id).fetch_optional(&self.pool).await?.flatten();
+        Ok((name.as_deref() == Some(player.as_str())).then(|| RubyRandom::new(seed)))
+    }
+
     /// `draw_lot(kind)`: `None` when the kind is unknown or tickets run short.
     pub async fn draw_lot(&mut self, kind: i64) -> anyhow::Result<Option<[Lot; 3]>> {
         let Some(i) = crate::db::live_avatar::ruby_index(LOT_TICKET_NUM.len(), kind) else { return Ok(None) };
+        let mut fixed = self.halls_fixture_random(kind).await?;
+        let pinned = fixed.is_some();
         if !self.use_ticket(LOT_TICKET_NUM[i]).await? {
             return Ok(None);
         }
-        let mut a = draw_one_lot(&self.pool, kind).await?;
-        let b = draw_one_lot(&self.pool, kind).await?;
-        let c = draw_one_lot(&self.pool, kind).await?;
+        let mut a = draw_one_lot(&self.pool, kind, &mut fixed).await?;
+        let b = draw_one_lot(&self.pool, kind, &mut fixed).await?;
+        let c = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         while n(a.article_kind) == SHOP_PART && self.ach.parts_dupe_check(n(a.article_id)).await? {
-            a = draw_one_lot(&self.pool, kind).await?;
+            a = draw_one_lot(&self.pool, kind, &mut fixed).await?;
+        }
+        if pinned {
+            HALLS_FIRST_DRAW_SEEDS.lock().unwrap()[kind as usize] = None;
         }
         let num = a.num.unwrap_or(1);
         let id = n(a.article_id);
