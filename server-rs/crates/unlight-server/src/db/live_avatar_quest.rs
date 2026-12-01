@@ -102,6 +102,8 @@ pub enum QuestEvent {
     DeckStateUpdate(i64, i64, i64, i64, i64),
     /// `quest_deleted_event(inv)`
     Deleted(i64),
+    /// `floor_count_update_event(floor)`
+    FloorCount(i64),
     /// `quest_flag_update_event(flag)`
     FlagUpdate(i64),
     /// `quest_clear_num_update_event(n)`
@@ -174,6 +176,29 @@ impl QuestInv {
             .await
     }
 
+    /// `get_damage_set`.
+    pub fn damage_set(&self) -> [i64; 3] {
+        [n(self.hp0), n(self.hp1), n(self.hp2)]
+    }
+
+    /// `set_damage_set(set)` with a duel's damage list (nil entries skipped).
+    pub async fn set_damage_list(&mut self, pool: &SqlitePool, set: &[i64]) -> anyhow::Result<()> {
+        let mut cols = Vec::new();
+        for (i, c) in ["hp0", "hp1", "hp2"].into_iter().enumerate() {
+            let Some(&v) = set.get(i) else { continue };
+            let slot = match i {
+                0 => &mut self.hp0,
+                1 => &mut self.hp1,
+                _ => &mut self.hp2,
+            };
+            if *slot != Some(v) {
+                *slot = Some(v);
+                cols.push((c, Some(v)));
+            }
+        }
+        self.save(pool, &cols).await
+    }
+
     /// `set_damage_set(set)`.
     async fn set_damage_set(&mut self, pool: &SqlitePool, set: [i64; 3]) -> anyhow::Result<()> {
         let mut cols = Vec::new();
@@ -203,6 +228,7 @@ pub struct Quest {
     pub rarity: i64,
     pub lands: [i64; 15],
     pub nexts: [i64; 15],
+    pub story_no: i64,
 }
 
 const CELLS: [&str; 15] = ["0_0", "0_1", "0_2", "1_0", "1_1", "1_2", "2_0", "2_1", "2_2", "3_0", "3_1", "3_2", "4_0", "4_1", "4_2"];
@@ -229,6 +255,7 @@ impl Quest {
             rarity: n(g("rarity")?),
             lands,
             nexts,
+            story_no: n(g("story_no")?),
         }))
     }
 
@@ -251,6 +278,11 @@ impl Quest {
     /// `get_position_enemy(pos)`.
     pub async fn position_enemy(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<i64> {
         Ok(self.land(pool, pos).await?.map_or(0, |l| l.0))
+    }
+
+    /// `get_land_id(pos)` (`land_set[pos]`).
+    pub fn land_id(&self, pos: i64) -> Option<i64> {
+        Self::at(&self.lands, pos)
     }
 
     /// `get_position_treasure(pos)`.
@@ -552,7 +584,7 @@ impl LiveAvatar {
     }
 
     /// `chara_card_decks[index]`: `(deck id, status)`.
-    async fn deck_at(&self, index: i64) -> anyhow::Result<Option<(i64, i64)>> {
+    pub async fn deck_at(&self, index: i64) -> anyhow::Result<Option<(i64, i64)>> {
         let decks: Vec<(i64, Option<i64>)> =
             sqlx::query_as("SELECT id, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
                 .bind(self.id())
@@ -1175,4 +1207,42 @@ impl LiveAvatar {
         other.write_notice(NOTICE_TYPE_QUEST_PRESENT, &body).await?;
         Ok(0)
     }
+}
+
+// ---------------------------------------------------------------- quest duels
+
+impl LiveAvatar {
+    /// `get_land_treasure(inv, no)` is a `TG_BONUS_GAME` TreasureData
+    /// (`duel_finish_handler`'s `bonus_on`).
+    pub async fn land_bonus_on(&self, inv: &QuestInv, land_no: i64) -> anyhow::Result<bool> {
+        let Some(quest) = Quest::load(&self.pool, q_id(inv)).await? else { return Ok(false) };
+        let tr = quest.position_treasure(&self.pool, land_no).await?;
+        Ok(treasure(&self.pool, tr).await?.is_some_and(|t| t.treasure_type == TG_BONUS_GAME))
+    }
+
+    /// `set_damage_set(inv, damage_set)`.
+    pub async fn set_damage_set_event(&mut self, inv: &mut QuestInv, set: &[i64]) -> anyhow::Result<()> {
+        inv.set_damage_list(&self.pool, set).await?;
+        let [a, b, c] = inv.damage_set();
+        self.qpush(QuestEvent::DeckStateUpdate(n(inv.deck_index), n(inv.status), a, b, c));
+        Ok(())
+    }
+
+    /// `floor_count_check`.
+    pub fn floor_count_check(&self) -> i64 {
+        n(self.row.floor_count)
+    }
+
+    /// `floor_count_up`.
+    pub async fn floor_count_up(&mut self) -> anyhow::Result<()> {
+        let f = n(self.row.floor_count) + 1;
+        self.row.floor_count = Some(f);
+        self.save(&[("floor_count", Val::I(Some(f)))]).await?;
+        self.qpush(QuestEvent::FloorCount(f));
+        Ok(())
+    }
+}
+
+fn q_id(inv: &QuestInv) -> i64 {
+    inv.quest_id.unwrap_or(0)
 }

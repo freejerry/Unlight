@@ -1,0 +1,178 @@
+//! What a duel result does to the avatar (`Avatar#set_exp`, `set_gems`,
+//! `set_duel_deck_exp`, `failed_achievement`) and the Reward game's
+//! effects on it (rule/reward.rb `cancel`).
+
+use std::sync::LazyLock;
+
+use crate::db::achievement::{card_check_achievement_ids, AchEvent, CardList};
+use crate::db::live_avatar::{n, LiveAvatar, Val};
+use crate::rule::reward::RewardEffect;
+use crate::time;
+
+fn ints(name: &str) -> Vec<i64> {
+    crate::rule::reward::C[name].as_array().unwrap().iter().map(|v| v.as_i64().unwrap()).collect()
+}
+
+static LEVEL_EXP_TABLE: LazyLock<Vec<i64>> = LazyLock::new(|| ints("LEVEL_EXP_TABLE"));
+static LEVEL_ENG_BOUNUS: LazyLock<Vec<i64>> = LazyLock::new(|| ints("LEVEL_ENG_BOUNUS"));
+const DECK_LEVEL_EXP_TABLE: [i64; 151] = include!("deck_level_exp.in");
+
+/// Integer column assignment of a Float (`Integer(value)`: truncates).
+fn trunc(f: f64) -> i64 {
+    f.trunc() as i64
+}
+
+impl LiveAvatar {
+    /// `set_exp(i)` (refreshes first). `i` may be a Float.
+    pub async fn set_exp(&mut self, i: f64) -> anyhow::Result<()> {
+        self.refresh().await?;
+        let old = n(self.row.exp);
+        let exp = trunc(old as f64 + i);
+        if self.row.exp != Some(exp) {
+            self.row.exp = Some(exp);
+            self.save(&[("exp", Val::I(Some(exp)))]).await?;
+        }
+        self.check_level_up().await?;
+        self.push(AchEvent::Exp(n(self.row.exp)));
+        Ok(())
+    }
+
+    /// `check_level_up`.
+    fn check_level_up(&mut self) -> crate::db::live_avatar::BoxFut<'_, ()> {
+        Box::pin(async move {
+            let level = n(self.row.level);
+            let need = *LEVEL_EXP_TABLE.get(level as usize).ok_or_else(|| {
+                anyhow::anyhow!("comparison of Integer with nil failed (LEVEL_EXP_TABLE[{level}])")
+            })?;
+            if n(self.row.exp) >= need {
+                let bonus = *LEVEL_ENG_BOUNUS
+                    .get(level as usize)
+                    .ok_or_else(|| anyhow::anyhow!("nil can't be coerced into Integer (LEVEL_ENG_BOUNUS[{level}])"))?;
+                let mut cols = Vec::new();
+                let em = n(self.row.energy_max) + bonus;
+                if self.row.energy_max != Some(em) {
+                    self.row.energy_max = Some(em);
+                    cols.push(("energy_max", Val::I(Some(em))));
+                }
+                if n(self.row.energy) < em {
+                    self.row.energy = Some(em);
+                    cols.push(("energy", Val::I(Some(em))));
+                }
+                self.row.level = Some(level + 1);
+                cols.push(("level", Val::I(Some(level + 1))));
+                self.save(&cols).await?;
+                self.push(AchEvent::LevelUp(level + 1));
+                // INVITE_SUCC_LEVEL is 0 in the shipped locale: never reached here.
+                self.check_level_up().await?;
+            }
+            Ok(())
+        })
+    }
+
+    /// `set_gems(i)` (refreshes first). `i` may be a Float.
+    pub async fn set_gems_f(&mut self, i: f64) -> anyhow::Result<()> {
+        self.refresh().await?;
+        let gems = trunc(n(self.row.gems) as f64 + i);
+        if self.row.gems != Some(gems) {
+            self.row.gems = Some(gems);
+            self.save(&[("gems", Val::I(Some(gems)))]).await?;
+        }
+        self.push(AchEvent::Gems(gems));
+        Ok(())
+    }
+
+    /// `set_duel_deck_exp(i, is_get_bp)`: `duel_deck.set_deck_exp`, then the
+    /// deck level ups.
+    pub async fn set_duel_deck_exp(&mut self, i: f64, is_get_bp: i64) -> anyhow::Result<()> {
+        let d = self.duel_deck().await?;
+        let (exp, level, max_cost): (Option<i64>, Option<i64>, Option<i64>) =
+            sqlx::query_as("SELECT exp, level, max_cost FROM chara_card_decks WHERE id = ?")
+                .bind(d.id)
+                .fetch_one(&self.pool)
+                .await?;
+        let pow = crate::rule::reward::C["RADDER_DUEL_DECK_EXP_POW"].as_i64().unwrap();
+        let calc = i + i * is_get_bp as f64 * (pow - 1) as f64;
+        let mut exp_v = trunc(exp.unwrap_or(0) as f64 + calc);
+        let pool = self.pool.clone();
+        let id = d.id;
+        let save = |cols: Vec<(&'static str, i64)>| {
+            let pool = pool.clone();
+            async move {
+                if cols.is_empty() {
+                    return anyhow::Ok(());
+                }
+                let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
+                let sql = format!("UPDATE chara_card_decks SET {}, updated_at = ? WHERE id = ?", set.join(", "));
+                let mut q = sqlx::query(&sql);
+                for (_, v) in &cols {
+                    q = q.bind(*v);
+                }
+                q.bind(time::format(time::now())).bind(id).execute(&pool).await?;
+                Ok(())
+            }
+        };
+        let mut cols = Vec::new();
+        if exp != Some(exp_v) {
+            cols.push(("exp", exp_v));
+        }
+        save(cols).await?;
+        // check_deck_level_up
+        let mut max_cost = max_cost.unwrap_or(45);
+        let mut level = level.unwrap_or(1);
+        loop {
+            let need = *DECK_LEVEL_EXP_TABLE
+                .get(level as usize)
+                .ok_or_else(|| anyhow::anyhow!("comparison of Integer with nil failed (DECK_LEVEL_EXP_TABLE)"))?;
+            if exp_v < need {
+                break;
+            }
+            max_cost += 1;
+            level += 1;
+            save(vec![("max_cost", max_cost), ("level", level)]).await?;
+            let d = self.duel_deck().await?;
+            self.push(AchEvent::DeckLevelUp(n(d.level)));
+            exp_v = n(d.exp);
+        }
+        let d = self.duel_deck().await?;
+        self.push(AchEvent::DeckExp(n(d.exp)));
+        Ok(())
+    }
+
+    /// `failed_achievement(a_set)`.
+    pub async fn failed_achievement(&mut self, set: &[i64]) -> anyhow::Result<()> {
+        self.ach.failed_achievement(set).await
+    }
+
+    /// Applies what a Reward queued for its avatar; returns the new
+    /// CardInventory ids (`final_result[4]`).
+    pub async fn apply_reward_effects(&mut self, effects: Vec<RewardEffect>) -> anyhow::Result<Vec<i64>> {
+        let mut inv_ids = Vec::new();
+        for e in effects {
+            match e {
+                RewardEffect::Exp(i) => self.set_exp(i as f64).await?,
+                RewardEffect::DeckExp(i) => self.set_duel_deck_exp(i as f64, 0).await?,
+                RewardEffect::Gems(i) => self.set_gems_f(i as f64).await?,
+                RewardEffect::Item(id) => {
+                    self.ach.get_item(id).await?;
+                }
+                RewardEffect::SlotCard(kind, id) => {
+                    self.ach.get_slot_card(Some(kind), id, true).await?;
+                }
+                RewardEffect::CharaCards(cards) => {
+                    for &c in &cards {
+                        inv_ids.push(self.ach.insert_card_inventory(c).await?);
+                    }
+                    if !cards.is_empty() {
+                        let ids = card_check_achievement_ids(Some(&cards));
+                        self.ach
+                            .achievement_check(Some(ids), Some(CardList { is_update: true, list: cards.clone() }), 0, true, false)
+                            .await?;
+                        self.ach.get_card_level_record_check(&cards).await?;
+                    }
+                }
+            }
+            self.sync().await?;
+        }
+        Ok(inv_ids)
+    }
+}

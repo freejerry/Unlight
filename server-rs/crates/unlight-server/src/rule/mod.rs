@@ -19,6 +19,7 @@ pub mod feats1;
 pub mod feats2;
 pub mod feats3;
 pub mod passives;
+pub mod reward;
 pub mod rng;
 pub mod traps;
 pub mod trace;
@@ -49,6 +50,8 @@ pub enum Obj {
     /// The CharaCardEvent of `World::charas[side][i]`.
     Chara(u8, u8),
     Ai,
+    /// `MultiDuel#alpha_reward` / `beta_reward`.
+    Reward(u8),
 }
 
 impl Obj {
@@ -61,6 +64,7 @@ impl Obj {
             Obj::Card(_) => "Unlight::ActionCardEvent",
             Obj::Chara(..) => "Unlight::CharaCardEvent",
             Obj::Ai => "Unlight::AI",
+            Obj::Reward(_) => "Unlight::Reward",
         }
     }
 
@@ -72,6 +76,7 @@ impl Obj {
     pub fn ctx_index(self, _w: &World) -> usize {
         match self {
             Obj::Ai => 1,
+            Obj::Reward(s) => 2 + s as usize,
             _ => 0,
         }
     }
@@ -189,6 +194,12 @@ pub struct Master {
     pub passive_skills: HashMap<i64, (i64, i64)>,
     /// Charactor id -> (parent_id, chara_attribute).
     pub charactors: HashMap<i64, (i64, String)>,
+    /// Charactor id -> name.
+    pub charactor_names: HashMap<i64, String>,
+    /// RewardData by id (step).
+    pub reward_datas: HashMap<i64, reward::RewardRow>,
+    /// chara_cards with id <= 1000, by id (`get_search_card_id`).
+    pub cc_search: Vec<reward::CcSearch>,
 }
 
 impl Master {
@@ -227,7 +238,7 @@ pub struct World {
     /// `Time.now` in microseconds.
     pub now: i64,
     pub(crate) chains: Vec<Chain>,
-    pub(crate) ctxs: [Vec<usize>; 2],
+    pub(crate) ctxs: [Vec<usize>; 4],
     pub(crate) states: HashMap<(Obj, Name), EvState>,
     pub(crate) resumed: HashSet<Obj>,
     pub ext: Option<ExtFn>,
@@ -243,6 +254,7 @@ pub struct World {
     pub cards: Vec<Card>,
     pub charas: [Vec<Chara>; 2],
     pub ai: Option<Ai>,
+    pub rewards: [Option<reward::RewardSt>; 2],
 }
 
 impl World {
@@ -274,6 +286,7 @@ impl World {
                 _ => panic!("deck predicate {m}"),
             },
             Obj::Ai => self.ai_pred(m),
+            Obj::Reward(s) => self.reward_pred(s as usize, m),
             Obj::Chara(s, i) => self.chara_pred(s as usize, i as usize, m),
             Obj::Card(_) => panic!("card predicate {m}"),
         }
@@ -288,6 +301,7 @@ impl World {
             Obj::Card(c) => self.card_func(c as usize, f, args),
             Obj::Chara(s, i) => self.chara_func(s as usize, i as usize, f, args),
             Obj::Ai => self.ai_func(f, args),
+            Obj::Reward(s) => self.reward_func(s as usize, f, args),
         }
     }
 

@@ -2,9 +2,9 @@
 //! (`QuestServer`, port 12005).
 //!
 //! Ported: login, quest maps, getting / confirming / starting / advancing /
-//! aborting / deleting / sending quests, quest logs, items. Not ported yet:
-//! the duels a land with a monster starts (the duel engine of `rule/`) and
-//! their rewards; quest item effects.
+//! aborting / deleting / sending quests, quest logs, items, the duels a land
+//! with a monster starts (the `rule/` engine with `duel_ctrl`) and their
+//! Reward high-low games. Not ported yet: quest item effects.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -14,8 +14,15 @@ use sqlx::SqlitePool;
 use unlight_protocol::quest::{send, Request};
 use unlight_protocol::Inbound;
 
+use unlight_protocol::quest::SEND_TABLE;
+use unlight_protocol::wire::encode_named;
+
 use crate::db::achievement::AchEvent;
-use crate::db::live_avatar::LiveAvatar;
+use crate::db::duel_load;
+use crate::duel_ctrl::{self, MSG_FINISH, MSG_REWARD_DONE, RULE_3VS3};
+use crate::rule::duel::{AiType, DuelParams, BATTLE_TIMEOUT_TURN, RESULT_WIN};
+use crate::rule::{Master, Obj, RubyRandom, World, V};
+use crate::db::live_avatar::{n, ruby_index, LiveAvatar};
 use crate::db::live_avatar_items::SHOP_ITEM;
 use crate::db::live_avatar_quest::{self as q, QuestEvent, QuestInv};
 use crate::net::{ConnCtx, Service};
@@ -30,6 +37,10 @@ pub enum Control {
     /// `pushout`: close the older connection of the same player.
     PushOut,
     KeepAlive,
+    /// `MultiDuel.update` (every 0.3 s).
+    DuelTick,
+    /// `AI.update` (every second).
+    AiTick,
 }
 
 pub struct QuestServer {
@@ -38,6 +49,8 @@ pub struct QuestServer {
     online: OnlineList<Control>,
     /// `CACHE "quest_sent_ip_check:#{a_id}"`.
     ip_sent: Mutex<HashMap<i64, Instant>>,
+    /// The duel engine's master data, read on the first duel.
+    master: tokio::sync::OnceCell<Arc<Master>>,
 }
 
 #[derive(Default)]
@@ -48,6 +61,11 @@ pub struct QuestConn {
     current_inv_id: i64,
     current_no: Option<i64>,
     current_deck_index: Option<i64>,
+    /// The MultiDuel and its Rewards; `duel_on` is `@duel`, `reward_on` is `@reward`.
+    world: Option<Box<World>>,
+    duel_on: bool,
+    reward_on: bool,
+    ticker: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl QuestConn {
@@ -61,7 +79,13 @@ impl QuestConn {
 
 impl QuestServer {
     pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
-        Arc::new(Self { pool, keys, online: OnlineList::default(), ip_sent: Mutex::new(HashMap::new()) })
+        Arc::new(Self {
+            pool,
+            keys,
+            online: OnlineList::default(),
+            ip_sent: Mutex::new(HashMap::new()),
+            master: tokio::sync::OnceCell::new(),
+        })
     }
 
     pub fn spawn_timers(self: &Arc<Self>) {
@@ -136,6 +160,7 @@ impl QuestServer {
                         send::sc_deck_state_update(c(d), c(st), c(a), c(b), c(cc))
                     }
                     QuestEvent::Deleted(inv) => send::sc_quest_deleted(u(inv)),
+                    QuestEvent::FloorCount(f) => send::sc_floor_count_update(u(f)),
                     QuestEvent::FlagUpdate(f) => send::sc_quest_flag_update(u(f)),
                     QuestEvent::ClearNumUpdate(n) => send::sc_quest_clear_num_update(u(n)),
                     QuestEvent::EventFlagUpdate(t, f) => send::sc_event_quest_flag_update(u(t), u(f)),
@@ -186,15 +211,21 @@ impl QuestServer {
         ctx: &mut ConnCtx<Control>,
         uid: i64,
         req: Request,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<DuelStart>> {
         let pool = &self.pool;
-        let QuestConn { avatar, current_inv_id, current_no, current_deck_index, .. } = conn;
+        let QuestConn { avatar, current_inv_id, current_no, current_deck_index, duel_on, world, reward_on, .. } = conn;
         let Some(av) = avatar.as_mut() else { unreachable!() };
         match req {
             Request::CsAvatarUpdateCheck => av.update_check(true).await?,
             Request::CsGetQuest { .. } => unreachable!(),
             Request::CsAvatarUseItem { inv_id, .. } => {
                 let e = av.use_item(inv_id as i64).await?;
+                // `@reward.update if @reward && !@reward.finished` (sent after this command).
+                if let Some(w) = world.as_mut().filter(|_| *reward_on) {
+                    if !w.reward(0).finished {
+                        w.reward_update(0);
+                    }
+                }
                 if e > 0 {
                     Self::reply(ctx, av, send::sc_error_no(e as u32));
                 } else {
@@ -234,10 +265,14 @@ impl QuestServer {
                 }
             }
             Request::CsQuestNextLand { inv_id, deck_index, next_no } => {
+                if *duel_on {
+                    tracing::warn!("<UID:{uid}>QuestServer: [quest_next_land] FAIL!! @duel is not null!! , {next_no}");
+                    return Ok(None);
+                }
                 let (id, di, next) = (inv_id as i64, deck_index as i64, next_no as i64);
                 let Some(mut inv) = QuestInv::load(pool, id).await? else {
                     tracing::warn!("<UID:{uid}>QuestServer: [quest_next_land] FAIL!! @avatar is null!! , {next_no}");
-                    return Ok(());
+                    return Ok(None);
                 };
                 let mut ret = av.next_land(&mut inv, di, *current_no, next).await?;
                 // The original then checks the deck's cards, raising without the deck.
@@ -252,7 +287,7 @@ impl QuestServer {
                     } else {
                         Self::reply(ctx, av, send::sc_error_no(ret as u32));
                     }
-                    return Ok(());
+                    return Ok(None);
                 }
                 let Some(quest) = q::Quest::load(pool, q_id(&inv)).await? else {
                     anyhow::bail!("undefined method `get_position_bonus_level' for nil:NilClass")
@@ -265,7 +300,16 @@ impl QuestServer {
                 *current_inv_id = id;
                 *current_deck_index = Some(di);
                 if enemy != 0 {
-                    anyhow::bail!("quest duel against monster {enemy} is not ported yet");
+                    let cost = match av.deck_at(n(av.row.current_deck)).await? {
+                        Some((d, _)) => Some(crate::db::avatar::deck_current_cost(pool, av.id(), d).await?),
+                        None => None,
+                    };
+                    let Some(cpu_deck) = duel_load::cpu_deck_id(pool, enemy, cost).await? else {
+                        anyhow::bail!("undefined method `card_inventories' for nil:NilClass")
+                    };
+                    if !duel_load::deck_card_ids(pool, cpu_deck).await?.is_empty() {
+                        return Ok(Some(DuelStart { inv, quest, enemy, cpu_deck, deck_index: di, next }));
+                    }
                 }
                 av.land_clear(&mut inv, next).await?;
                 let error_no = av.check_end_position(&inv, next).await?;
@@ -307,7 +351,402 @@ impl QuestServer {
             }
             other => tracing::warn!("<UID:{uid}>QuestServer: [{}] not ported yet", other.name()),
         }
+        Ok(None)
+    }
+}
+
+/// What `cs_quest_next_land` needs to start a land's duel.
+pub struct DuelStart {
+    inv: QuestInv,
+    quest: q::Quest,
+    enemy: i64,
+    cpu_deck: i64,
+    deck_index: i64,
+    next: i64,
+}
+
+const ERROR_GAME_QUIT: u32 = 4;
+const QM_EV_INFINITE_TOWER: i64 = 991;
+const LOW_AVATAR_DUEL_RECORD_LV: i64 = 20;
+const EVENT_DUEL_05: [i64; 1] = [1087];
+
+impl QuestServer {
+    async fn master(&self) -> anyhow::Result<Arc<Master>> {
+        Ok(self.master.get_or_try_init(|| async { duel_load::load_master(&self.pool).await.map(Arc::new) }).await?.clone())
+    }
+
+    /// The MultiDuel of `cs_quest_next_land` (land with an enemy), then
+    /// `do_determine_session`, `set_duel_handler` and `three_to_three_duel`.
+    async fn start_quest_duel(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, st: DuelStart) -> anyhow::Result<()> {
+        let pool = &self.pool;
+        let DuelStart { inv, quest, enemy, cpu_deck, deck_index, next } = st;
+        let m = self.master().await?;
+        let av = conn.avatar.as_mut().unwrap();
+        let ai_rank: Option<Option<i64>> =
+            sqlx::query_scalar("SELECT ai_rank FROM cpu_card_datas WHERE id = ?").bind(enemy).fetch_optional(pool).await?;
+        let ai_rank = ai_rank.flatten().unwrap_or(crate::rule::ai::CPU_AI_OLD);
+        let mut ups = [0i64; 3];
+        if quest.quest_map_id == QM_EV_INFINITE_TOWER {
+            let f = av.floor_count_check();
+            ups = [(f - 1) - 10, f.div_euclid(5) - 2, f.div_euclid(5) - 2];
+        }
+        let decks: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, status FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+            .bind(av.id())
+            .fetch_all(pool)
+            .await?;
+        let Some(pl_deck) = ruby_index(decks.len(), deck_index).map(|i| decks[i].0) else {
+            anyhow::bail!("undefined method for nil:NilClass (chara_card_decks[{deck_index}])")
+        };
+        let stage = quest.position_stage(pool, next).await?;
+        let dmg = inv.damage_set();
+        let bonus = quest.position_bonus_level(pool, next).await?;
+        let pl = duel_load::load_deck(pool, &m, pl_deck, AiType::QuestAi).await?;
+        let cpu = duel_load::load_deck(pool, &m, cpu_deck, AiType::QuestAi).await?;
+        let pl_ids = duel_load::deck_card_ids(pool, pl_deck).await?;
+        let cpu_ids = duel_load::deck_card_ids(pool, cpu_deck).await?;
+        let pl_one = pl_ids.len() == 1;
+        let p = DuelParams {
+            names: [av.row.name.clone().unwrap_or_default(), "Unlight::AI".into()],
+            decks: [pl, cpu],
+            rule: RULE_3VS3,
+            is_get_bp: true,
+            ai: AiType::QuestAi,
+            stage: stage as usize,
+            hp_sets: [dmg, [0; 3]],
+            bonus_level: bonus,
+            wild_items_id: 0,
+            timeout_turn: BATTLE_TIMEOUT_TURN,
+            ai_rank,
+            ups,
+            wild_items: None,
+        };
+        // Ruby's Kernel#rand is seeded at process start; UNLIGHT_DUEL_SEED pins it for comparisons.
+        let seed = std::env::var("UNLIGHT_DUEL_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(rand::random);
+        let mut w = Box::new(World::new_multi_duel(m, RubyRandom::new(seed), crate::time::now_micros(), p));
+        // do_determine_session
+        let join = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let map_id = quest.quest_map_id;
+        let land_id = quest.land_id(next);
+        let pl_id = crate::db::dialogue::chara_card_parent_id(pool, pl_ids.first().copied().unwrap_or(0)).await?;
+        let foe_id = crate::db::dialogue::chara_card_parent_id(pool, cpu_ids.last().copied().unwrap_or(0)).await?;
+        let pl_dlg = crate::db::dialogue::quest_start_dialogue(pool, pl_id, foe_id, map_id, land_id).await?;
+        let foe_dlg = crate::db::dialogue::quest_start_dialogue(pool, foe_id, pl_id, map_id, land_id).await?;
+        let c = |v: i64| v as i8;
+        ctx.send(send::sc_determine_session(
+            u32::MAX,
+            "CPU",
+            join(&pl_ids),
+            join(&cpu_ids),
+            pl_dlg,
+            foe_dlg,
+            c(stage),
+            c(dmg[0]),
+            c(dmg[1]),
+            c(dmg[2]),
+            0,
+            0,
+            0,
+        ));
+        duel_ctrl::set_duel_handler(&mut w, 0, RULE_3VS3);
+        let multi = !(pl_one && cpu_ids.is_empty());
+        ctx.send(send::sc_three_to_three_duel_start(
+            w.deck.deck_cards.len() as i8,
+            w.edecks[0].deck_cards.len() as i8,
+            w.edecks[1].deck_cards.len() as i8,
+            w.ents[0].distance as i8,
+            multi,
+        ));
+        w.now = crate::time::now_micros();
+        w.ev(Obj::Duel, "three_to_three_duel", vec![]);
+        conn.world = Some(w);
+        conn.duel_on = true;
+        // MultiDuel.update (0.3 s) and AI.update (1 s) timers, on one 0.1 s
+        // clock so that a tick running both updates the duel first.
+        let tx = ctx.control_sender();
+        conn.ticker = Some(tokio::spawn(async move {
+            let mut clock = tokio::time::interval(Duration::from_millis(100));
+            clock.tick().await;
+            let mut tick: u64 = 0;
+            loop {
+                clock.tick().await;
+                tick += 1;
+                if tick % 3 == 0 && tx.send(Control::DuelTick).is_err() {
+                    break;
+                }
+                if tick % 10 == 0 && tx.send(Control::AiTick).is_err() {
+                    break;
+                }
+            }
+        }));
+        self.pump(conn, ctx).await
+    }
+
+    /// Sends what the duel controller queued; runs `duel_finish_handler` and
+    /// the `@reward = nil` of `reward_finish_handler` where they were queued.
+    async fn pump(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
+        loop {
+            let Some(w) = conn.world.as_mut() else { return Ok(()) };
+            if w.ctrl.is_none() {
+                return Ok(());
+            }
+            let msgs = std::mem::take(&mut duel_ctrl::ctrl(w).out);
+            if msgs.is_empty() {
+                return Ok(());
+            }
+            let mut rest = msgs.into_iter();
+            while let Some((name, vals)) = rest.next() {
+                match name {
+                    MSG_FINISH => {
+                        // Anything queued after the marker goes out after the handler.
+                        let later: Vec<_> = rest.by_ref().collect();
+                        Box::pin(self.duel_finish_handler(conn, ctx)).await?;
+                        if let Some(w) = conn.world.as_mut() {
+                            let c = duel_ctrl::ctrl(w);
+                            let mut after = std::mem::take(&mut c.out);
+                            let mut all = later;
+                            all.append(&mut after);
+                            c.out = all;
+                        }
+                        break;
+                    }
+                    MSG_REWARD_DONE => conn.reward_on = false,
+                    _ => {
+                        if let Some(av) = conn.avatar.as_mut() {
+                            Self::flush(ctx, av);
+                        }
+                        match encode_named(SEND_TABLE, name, &vals) {
+                            Some(b) => ctx.send(b),
+                            None => tracing::error!("QuestServer: undefined method `{name}'"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn stop_duel(conn: &mut QuestConn) {
+        conn.duel_on = false;
+        if let Some(t) = conn.ticker.take() {
+            t.abort();
+        }
+    }
+
+    /// `duel_finish_handler(duel, ret)` (`@no` is 0).
+    async fn duel_finish_handler(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
+        let pool = &self.pool;
+        let uid = conn.session.uid;
+        Self::stop_duel(conn);
+        let Some(mut inv) = QuestInv::load(pool, conn.current_inv_id).await? else { return Ok(()) };
+        if conn.avatar.is_none() {
+            return Ok(());
+        }
+        let no_ = conn.current_no.unwrap_or(0);
+        let mut w = conn.world.take().unwrap();
+        let res = w.duel.result[0].clone();
+        let (base_exp, exp_bonus) = (w.ents[0].base_exp, w.ents[0].exp_bonus);
+        let av = conn.avatar.as_mut().unwrap();
+        let bonus_on = av.land_bonus_on(&inv, no_).await?;
+        let r = Self::duel_result_to_avatar(ctx, av, &mut w, &inv, &res, base_exp, exp_bonus, bonus_on, pool).await;
+        conn.reward_on = bonus_on;
+        if r.is_ok() && bonus_on {
+            duel_ctrl::set_reward_handler(&mut w, 0);
+            w.ev(Obj::Reward(0), "reward_event", vec![]);
+        }
+        conn.world = Some(w);
+        r?;
+        // The reward game's first phases.
+        self.pump(conn, ctx).await?;
+        let av = conn.avatar.as_mut().unwrap();
+        if res.result == RESULT_WIN {
+            av.land_clear(&mut inv, no_).await?;
+            tracing::info!("<UID:{uid}>QuestServer: [duel land clear] {no_}");
+            let dmg = res.damage.clone().ok_or_else(|| anyhow::anyhow!("undefined method `[]' for nil:NilClass"))?;
+            av.set_damage_set_event(&mut inv, &dmg).await?;
+            let error_no = av.check_end_position(&inv, no_).await?;
+            if error_no == 0 {
+                tracing::info!("<UID:{uid}>QuestServer: [duel finish quest win] {no_}, {}", conn.current_inv_id);
+                av.quest_all_clear(&mut inv, conn.current_deck_index, conn.current_no, true, res.result).await?;
+                Self::reply(ctx, av, send::sc_quest_finish(q::RESULT_WIN as i8, conn.current_inv_id as u32));
+                let quest = q::Quest::load(pool, inv.quest_id.unwrap_or(0)).await?;
+                let story = quest.as_ref().map_or(0, |q| q.story_no);
+                if story != 0 {
+                    let di = conn.current_deck_index.unwrap_or(0);
+                    let Some((deck, _)) = av.deck_at(di).await? else {
+                        anyhow::bail!("undefined method `cards' for nil:NilClass")
+                    };
+                    let first = duel_load::deck_card_ids(pool, deck).await?.first().copied().unwrap_or(0);
+                    let parent = crate::db::dialogue::chara_card_parent_id(pool, first).await?;
+                    for (d, id, t) in crate::db::dialogue::quest_clear_dialogue(pool, parent, story).await? {
+                        tracing::info!("<UID:{uid}>QuestServer: [sc_dialogue_info_update] {d}");
+                        Self::reply(ctx, av, send::sc_dialogue_info_update(d, id as u32, t as i8));
+                    }
+                }
+                conn.reset_current_param();
+            } else if error_no == 1 {
+                tracing::warn!("<UID:{uid}>QuestServer: [win next ok] {error_no}");
+            } else {
+                if error_no == q::ERROR_QUEST_INV_IS_NONE {
+                    Self::reply(ctx, av, send::sc_quest_deleted(conn.current_inv_id as u32));
+                }
+                tracing::error!(
+                    "<UID:{uid}>QuestServer: [duel finish quest win. But error] {error_no}, no:{no_}, inv_id:{}",
+                    conn.current_inv_id
+                );
+                Self::reply(ctx, av, send::sc_error_no(error_no as u32));
+            }
+        } else {
+            tracing::info!("<UID:{uid}>QuestServer: [duel lose quest failed] {no_}");
+            av.quest_all_clear(&mut inv, conn.current_deck_index, conn.current_no, false, res.result).await?;
+            Self::reply(ctx, av, send::sc_quest_finish(q::RESULT_LOSE as i8, conn.current_inv_id as u32));
+            conn.reset_current_param();
+        }
         Ok(())
+    }
+
+    /// The result half of `duel_finish_handler`: `sc_one_to_one_duel_finish`,
+    /// exp, gems (and the Reward's copy of them), the infinite tower floor.
+    #[allow(clippy::too_many_arguments)]
+    async fn duel_result_to_avatar(
+        ctx: &mut ConnCtx<Control>,
+        av: &mut LiveAvatar,
+        w: &mut World,
+        inv: &QuestInv,
+        res: &crate::rule::duel::DuelResult,
+        base_exp: f64,
+        exp_bonus: f64,
+        bonus_on: bool,
+        pool: &SqlitePool,
+    ) -> anyhow::Result<()> {
+        if bonus_on {
+            w.set_reward(0, 0);
+        }
+        av.refresh().await?;
+        let (exp_pow, gem_pow) = (n(av.row.exp_pow), n(av.row.gem_pow));
+        let tmp_exp = res.exp as f64 * (exp_pow as f64 * 0.01);
+        let tmp_gems = res.gems as f64 * (gem_pow as f64 * 0.01);
+        Self::reply(
+            ctx,
+            av,
+            send::sc_one_to_one_duel_finish(
+                res.result as i8,
+                res.gems as u32,
+                base_exp as i64 as u32,
+                exp_bonus as i64 as u32,
+                gem_pow as u32,
+                exp_pow as u32,
+                tmp_gems.trunc() as i64 as u32,
+                tmp_exp.trunc() as i64 as u32,
+                bonus_on,
+            ),
+        );
+        if !bonus_on && res.result == RESULT_WIN {
+            let quest = q::Quest::load(pool, inv.quest_id.unwrap_or(0)).await?;
+            let Some(quest) = quest else { anyhow::bail!("undefined method `quest_map_id' for nil:NilClass") };
+            if quest.quest_map_id == QM_EV_INFINITE_TOWER {
+                av.floor_count_up().await?;
+            }
+        }
+        av.set_exp(tmp_exp).await?;
+        av.set_duel_deck_exp(tmp_exp, 0).await?;
+        av.set_gems_f(tmp_gems).await?;
+        if bonus_on {
+            w.reward_send_result(0, tmp_gems, tmp_exp);
+        }
+        if n(av.row.level) > LOW_AVATAR_DUEL_RECORD_LV {
+            av.failed_achievement(&EVENT_DUEL_05).await?;
+        }
+        Self::flush(ctx, av);
+        Ok(())
+    }
+
+    /// A duel command (`cs_start_ok` ... `cs_chara_change`): `if @duel`.
+    async fn duel_command(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, req: &Request) -> anyhow::Result<()> {
+        if !conn.duel_on {
+            return Ok(());
+        }
+        let w = conn.world.as_mut().unwrap();
+        w.now = crate::time::now_micros();
+        let e = Obj::Ent(0);
+        let ids = |c: u32| V::A(vec![V::I(c as i64)]);
+        let dirs = |d: bool| V::A(vec![V::B(d)]);
+        match req {
+            Request::CsStartOk => w.ents[0].start_ok = true,
+            Request::CsSetDirection { dir } => {
+                w.ev(e, "set_direction_action", vec![V::I(*dir as i64)]);
+            }
+            Request::CsMoveCardAdd { card, index, dir } => {
+                w.ev(e, "move_card_add_action", vec![ids(*card), dirs(*dir), V::I(*index as i64)]);
+            }
+            Request::CsMoveCardRemove { card, index } => {
+                w.ev(e, "move_card_remove_action", vec![ids(*card), V::I(*index as i64)]);
+            }
+            Request::CsInitDone { .. } => {
+                w.ev(e, "init_done_action", vec![]);
+            }
+            Request::CsMoveDone { r#move, .. } => {
+                w.ev(e, "move_action", vec![V::I(*r#move as i64)]);
+            }
+            Request::CsAttackCardAdd { card, dir, .. } => {
+                w.ev(e, "attack_card_add_action", vec![ids(*card), dirs(*dir)]);
+            }
+            Request::CsAttackCardRemove { card, .. } => {
+                w.ev(e, "attack_card_remove_action", vec![ids(*card)]);
+            }
+            Request::CsDeffenceCardAdd { card, dir, .. } => {
+                w.ev(e, "deffence_card_add_action", vec![ids(*card), dirs(*dir)]);
+            }
+            Request::CsDeffenceCardRemove { card, .. } => {
+                w.ev(e, "deffence_card_remove_action", vec![ids(*card)]);
+            }
+            Request::CsAttackDone { .. } => {
+                w.ev(e, "attack_done_action", vec![]);
+            }
+            Request::CsDeffenceDone { .. } => {
+                w.ev(e, "deffence_done_action", vec![]);
+            }
+            Request::CsCardRotate { card, table, index, up } => {
+                w.ev(e, "card_rotate_action", vec![V::I(*card as i64), V::I(*table as i64), V::I(*index as i64), V::B(*up)]);
+            }
+            Request::CsCharaChange { index } => {
+                w.ev(e, "chara_change_action", vec![V::I(*index as i64)]);
+            }
+            _ => unreachable!(),
+        }
+        self.pump(conn, ctx).await
+    }
+
+    /// `cs_result_up` / `down` / `cancel` / `cs_retry_reward`.
+    async fn reward_command(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, ev: &'static str) -> anyhow::Result<()> {
+        if !conn.reward_on || conn.world.as_mut().is_none_or(|w| w.reward(0).finished) {
+            return Ok(());
+        }
+        let w = conn.world.as_mut().unwrap();
+        w.now = crate::time::now_micros();
+        w.reward_update(0);
+        w.ev(Obj::Reward(0), ev, vec![]);
+        // What the reward did to the avatar, before its finish handler.
+        let effects = std::mem::take(&mut w.reward(0).effects);
+        if !effects.is_empty() {
+            let av = conn.avatar.as_mut().unwrap();
+            let ids = av.apply_reward_effects(effects).await?;
+            Self::flush(ctx, av);
+            let w = conn.world.as_mut().unwrap();
+            if let Some(f) = w.reward(0).final_result.as_mut() {
+                f.inv_ids = ids;
+            }
+        }
+        self.pump(conn, ctx).await?;
+        conn.world.as_mut().unwrap().reward_update(0);
+        self.pump(conn, ctx).await
+    }
+
+    /// `cs_debug_code(code)` (admins only).
+    async fn debug_code(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, code: i64) -> anyhow::Result<()> {
+        let uid = conn.session.uid;
+        tracing::info!("<UID:{uid}>GameServer:[Cl] [cs_debug_code] {code}");
+        let w = conn.world.as_deref_mut().filter(|_| conn.duel_on);
+        duel_ctrl::debug_code(w, code)?;
+        self.pump(conn, ctx).await
     }
 }
 
@@ -415,10 +854,13 @@ impl Service for QuestServer {
                     None => None,
                 };
                 if admin == Some(Some(ROLE_ADMIN)) {
-                    tracing::warn!("<UID:{uid}>QuestServer: [cs_debug_code] {code}: duels are not ported yet");
+                    self.debug_code(conn, ctx, code as i64).await?;
                 }
             }
-            // Duel and reward commands do nothing without a duel or reward.
+            Request::CsResultUp => self.reward_command(conn, ctx, "up_event").await?,
+            Request::CsResultDown => self.reward_command(conn, ctx, "down_event").await?,
+            Request::CsResultCancel => self.reward_command(conn, ctx, "cancel_event").await?,
+            Request::CsRetryReward => self.reward_command(conn, ctx, "retry_reward_event").await?,
             Request::CsStartOk
             | Request::CsSetDirection { .. }
             | Request::CsMoveCardAdd { .. }
@@ -432,17 +874,21 @@ impl Service for QuestServer {
             | Request::CsCardRotate { .. }
             | Request::CsAttackDone { .. }
             | Request::CsDeffenceDone { .. }
-            | Request::CsCharaChange { .. }
-            | Request::CsResultUp
-            | Request::CsResultDown
-            | Request::CsResultCancel
-            | Request::CsRetryReward => {}
+            | Request::CsCharaChange { .. } => self.duel_command(conn, ctx, &req).await?,
             other => {
                 if conn.avatar.is_none() {
                     return Ok(());
                 }
                 let name = other.name();
                 let r = self.avatar_command(conn, ctx, uid, other).await;
+                if let Some(av) = conn.avatar.as_mut() {
+                    Self::flush(ctx, av);
+                }
+                let r = match r {
+                    Ok(Some(start)) => self.start_quest_duel(conn, ctx, start).await,
+                    Ok(None) => Ok(()),
+                    Err(e) => Err(e),
+                };
                 if let Some(av) = conn.avatar.as_mut() {
                     Self::flush(ctx, av);
                 }
@@ -461,14 +907,35 @@ impl Service for QuestServer {
                 conn.session.player = None;
             }
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
+            Control::DuelTick => {
+                if let Some(w) = conn.world.as_mut().filter(|_| conn.duel_on) {
+                    w.now = crate::time::now_micros();
+                    w.duel_update();
+                    self.pump(conn, ctx).await?;
+                }
+            }
+            Control::AiTick => {
+                if let Some(w) = conn.world.as_mut().filter(|_| conn.duel_on) {
+                    w.now = crate::time::now_micros();
+                    w.ai_update();
+                    self.pump(conn, ctx).await?;
+                }
+            }
         }
         Ok(())
     }
 
     async fn logout(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
-            self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
+            // do_logout
             conn.avatar = None;
+            self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
+            if conn.duel_on {
+                tracing::info!("<UID:{}>QuestServer: [Duel.destruct]", conn.session.uid);
+                Self::stop_duel(conn);
+                conn.world = None;
+                ctx.send(send::sc_error_no(ERROR_GAME_QUIT));
+            }
             tracing::info!("<UID:{}>QuestServer: [LogOut] {}", conn.session.uid, ctx.ip);
             conn.session.player = None;
         }

@@ -13,6 +13,7 @@ use crate::db::live_avatar::n;
 use crate::rule::duel::{AiType, DeckIn};
 use crate::rule::entrant::Weapon;
 use crate::rule::feat::{Feat, FeatRow};
+use crate::rule::reward::{CcSearch, RewardRow};
 use crate::rule::{AcRow, CcRow, EcRow, Master};
 
 const SCT_WEAPON: i64 = 0;
@@ -72,13 +73,57 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     {
         m.passive_skills.insert(id, (n(no), n(pow)));
     }
-    for (id, parent, attr) in sqlx::query_as::<_, (i64, Option<i64>, Option<String>)>(
-        "SELECT id, parent_id, chara_attribute FROM charactors",
+    for (id, parent, attr, name) in sqlx::query_as::<_, (i64, Option<i64>, Option<String>, Option<String>)>(
+        "SELECT id, parent_id, chara_attribute, name FROM charactors",
     )
     .fetch_all(pool)
     .await?
     {
         m.charactors.insert(id, (n(parent), attr.unwrap_or_default()));
+        m.charactor_names.insert(id, name.unwrap_or_default());
+    }
+    type Rd = (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
+    type Rd2 = (Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
+    for (a, b) in sqlx::query_as::<_, Rd>(
+        "SELECT id, exps, gems, item_id, item_num, own_card_lv, own_card_num, random_card_rarity FROM reward_datas ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .zip(
+        sqlx::query_as::<_, Rd2>(
+            "SELECT random_card_num, rare_card_lv, event_card_id, event_card_num, weapon_card_id, weapon_card_num \
+             FROM reward_datas ORDER BY id",
+        )
+        .fetch_all(pool)
+        .await?,
+    ) {
+        m.reward_datas.insert(
+            a.0,
+            RewardRow {
+                exps: n(a.1),
+                gems: n(a.2),
+                item_id: n(a.3),
+                item_num: n(a.4),
+                own_card_lv: n(a.5),
+                own_card_num: n(a.6),
+                random_card_rarity: n(a.7),
+                random_card_num: n(b.0),
+                rare_card_lv: n(b.1),
+                event_card_id: n(b.2),
+                event_card_num: n(b.3),
+                weapon_card_id: n(b.4),
+                weapon_card_num: n(b.5),
+            },
+        );
+    }
+    for (id, name, rarity, level, cid) in sqlx::query_as::<_, (i64, Option<String>, Option<i64>, Option<i64>, Option<i64>)>(
+        "SELECT id, name, rarity, level, charactor_id FROM chara_cards WHERE id BETWEEN 1 AND 1000 ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await?
+    {
+        m.cc_search.push(CcSearch { id, name: name.unwrap_or_default(), rarity: n(rarity), level: n(level), charactor_id: n(cid) });
     }
     Ok(m)
 }

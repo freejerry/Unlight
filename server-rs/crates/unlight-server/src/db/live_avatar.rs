@@ -644,7 +644,7 @@ async fn destroy_deck(pool: &SqlitePool, deck_id: i64, binder_id: i64) -> anyhow
     Ok(())
 }
 
-type BoxFut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<T>> + Send + 'a>>;
+pub(crate) type BoxFut<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<T>> + Send + 'a>>;
 
 async fn deck_card_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<CardRow>> {
     sqlx::query_as(

@@ -1719,6 +1719,42 @@ impl Achievements {
         self.defs.get(&id).map(Achievement::get_selectable_array)
     }
 
+    /// `failed_achievement(a_set)`.
+    pub async fn failed_achievement(&mut self, set: &[i64]) -> anyhow::Result<()> {
+        if set.is_empty() {
+            return Ok(());
+        }
+        for inv in self.inventories().await? {
+            let (id, state) = {
+                let r = inv.lock().unwrap();
+                (r.ach_id(), r.state)
+            };
+            if set.contains(&id) && state == ACHIEVEMENT_STATE_START {
+                self.inv_failed(&inv).await?;
+                if !self.no_event {
+                    self.events.push(AchEvent::Delete(id));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `CardInventory.new { chara_card_deck_id = binder.id; chara_card_id = id }`.
+    pub async fn insert_card_inventory(&mut self, card_id: i64) -> anyhow::Result<i64> {
+        let binder = self.binder_id().await?;
+        let now = time::format(time::now());
+        Ok(sqlx::query(
+            "INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)",
+        )
+        .bind(binder)
+        .bind(card_id)
+        .bind(&now)
+        .bind(&now)
+        .execute(&self.pool)
+        .await?
+        .last_insert_rowid())
+    }
+
     /// The binder inventory and record checks of `get_chara_card` (also the
     /// end of `exchange`, which sends no `chara_card_get` event).
     pub async fn add_chara_card(&mut self, card_id: i64) -> anyhow::Result<i64> {
@@ -1742,7 +1778,7 @@ impl Achievements {
     }
 
     /// `get_card_level_record_check(card_ids)`.
-    async fn get_card_level_record_check(&mut self, card_ids: &[i64]) -> anyhow::Result<()> {
+    pub(crate) async fn get_card_level_record_check(&mut self, card_ids: &[i64]) -> anyhow::Result<()> {
         let mut cards = Vec::new();
         for id in card_ids {
             let r: Option<(Option<i64>, Option<i64>, Option<i64>)> =

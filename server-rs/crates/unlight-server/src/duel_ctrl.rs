@@ -42,6 +42,11 @@ const PASSIVE_CREATOR: i64 = 7;
 pub const DUEL_NAME_PL: &str = "あなた";
 pub const DUEL_NAME_FOE: &str = "相手";
 
+/// Queued markers (not commands): `duel_finish_handler` runs here, and
+/// `reward_finish_handler` cleared `@reward`.
+pub const MSG_FINISH: &str = "@finish";
+pub const MSG_REWARD_DONE: &str = "@reward_done";
+
 /// One queued server command.
 pub type Msg = (&'static str, Vec<Value>);
 
@@ -252,6 +257,11 @@ enum H {
     InFog(bool),
     UpdateFeatCondition(bool),
     StuffedToys(bool),
+    RewardCandidate,
+    RewardBottomDice,
+    RewardHighLow,
+    RewardResultDice,
+    RewardFinish,
 }
 
 const ALL: &[H] = &[
@@ -391,10 +401,74 @@ const ALL: &[H] = &[
     H::UpdateFeatCondition(false),
     H::StuffedToys(true),
     H::StuffedToys(false),
+    H::RewardCandidate,
+    H::RewardBottomDice,
+    H::RewardHighLow,
+    H::RewardResultDice,
+    H::RewardFinish,
 ];
 
 fn l(h: H) -> Listener {
     Listener::Ext(CTRL_BASE + ALL.iter().position(|x| *x == h).unwrap() as u32)
+}
+
+/// `cs_debug_code(code)` on the connection's duel (`None`: `@duel` is nil).
+pub fn debug_code(w: Option<&mut World>, code: i64) -> anyhow::Result<()> {
+    let no_duel = || anyhow::anyhow!("undefined method `entrants' for nil:NilClass");
+    let (no, foe) = match w.as_ref().and_then(|w| w.ctrl.as_ref()).and_then(|c| c.downcast_ref::<DuelCtrl>()) {
+        Some(c) => (c.no, c.foe),
+        None => (0, 1),
+    };
+    match code {
+        0 => {
+            if let Some(w) = w {
+                w.ev(Obj::Ent(foe as u8), "damaged_event", vec![V::I(10)]);
+            }
+        }
+        1 => {
+            if let Some(w) = w {
+                w.ev(Obj::Ent(no as u8), "damaged_event", vec![V::I(1)]);
+            }
+        }
+        2 => {
+            if let Some(w) = w {
+                // set_last_turn
+                let t = crate::rule::duel::BATTLE_TIMEOUT_TURN - 1;
+                w.duel.turn = t;
+                w.st(Obj::Duel, "three_to_three_duel").counter = t;
+            }
+        }
+        3 => {
+            let w = w.ok_or_else(no_duel)?;
+            for e in [no, foe] {
+                for k in 0..w.charas[e].len() {
+                    let hp = w.ents[e].hit_points[k];
+                    if hp > 1 {
+                        w.ev(Obj::Ent(e as u8), "party_damaged_event", vec![V::I(k as i64), V::I(hp - 1)]);
+                    }
+                }
+            }
+        }
+        4 => {
+            let w = w.ok_or_else(no_duel)?;
+            for k in 0..w.charas[no].len() {
+                w.ev(Obj::Ent(no as u8), "party_damaged_event", vec![V::I(k as i64), V::I(1)]);
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The reward game listeners of `duel_finish_handler` (Quest, Game) on
+/// side `s`'s Reward.
+pub fn set_reward_handler(w: &mut World, s: usize) {
+    let r = Obj::Reward(s as u8);
+    w.add_finish_listener(r, "candidate_cards_list_phase", l(H::RewardCandidate));
+    w.add_finish_listener(r, "bottom_dice_num_phase", l(H::RewardBottomDice));
+    w.add_finish_listener(r, "high_low_phase", l(H::RewardHighLow));
+    w.add_finish_listener(r, "result_dice_event", l(H::RewardResultDice));
+    w.add_finish_listener(r, "reward_event", l(H::RewardFinish));
 }
 
 /// `set_duel_handler(no, rule)`: installs a fresh DuelCtrl in `w.ctrl`.
@@ -679,7 +753,75 @@ fn on_event(w: &mut World, id: u32, src: Obj, ret: Option<&V>) {
                 ctrl(w).message(m, &[]);
             }
         }
-        H::Finish => ctrl(w).finished = true,
+        H::Finish => {
+            let c = ctrl(w);
+            c.finished = true;
+            c.send(MSG_FINISH, vec![]);
+        }
+        H::RewardCandidate => {
+            if ret.truthy() {
+                let list = at(&ret, 0);
+                let j = |k: usize| match at(list, k) {
+                    V::Nil => String::new(),
+                    x => to_s(w, x),
+                };
+                let (a, b_, c, d) = (j(0), j(1), j(2), j(3));
+                let bonus = val(at(&ret, 1));
+                ctrl(w).send("sc_reward_candidate_cards_list", vec![s(a), s(b_), s(c), s(d), bonus]);
+            }
+        }
+        H::RewardBottomDice => {
+            if ret.truthy() {
+                let d = to_s(w, &ret);
+                ctrl(w).send("sc_bottom_dice_num", vec![s(d)]);
+            }
+        }
+        H::RewardHighLow => {
+            if ret.truthy() && at(&ret, 3).truthy() {
+                let get = to_s(w, at(&ret, 1));
+                let next = to_s(w, at(&ret, 2));
+                let (win, bonus) = (val(at(&ret, 0)), val(at(&ret, 3)));
+                ctrl(w).send("sc_high_low_result", vec![win, s(get), s(next), bonus]);
+            }
+        }
+        H::RewardResultDice => {
+            let d = to_s(w, &ret);
+            ctrl(w).send("sc_reward_result_dice", vec![s(d)]);
+        }
+        H::RewardFinish => {
+            let Obj::Reward(rs) = src else { unreachable!() };
+            let r = w.reward(rs as usize).clone();
+            let f = r.final_result.clone().expect("undefined method `[]' for nil:NilClass");
+            let c = ctrl(w);
+            let get = match &f.card {
+                Some(card) => {
+                    let get = card.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+                    let inv = f.inv_ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+                    c.send("sc_chara_card_inventory_info", vec![s(inv), s(get.clone())]);
+                    get
+                }
+                None => String::new(),
+            };
+            c.send(
+                "sc_reward_final_result",
+                vec![s(get), i(r.total_gems.trunc() as i64), i(r.total_exp.trunc() as i64), i(r.add_point)],
+            );
+            match &f.card {
+                // The log line reads `r[1][0]` and raises before `@reward = nil`.
+                None => tracing::error!("duel_high_low_finish: undefined method `[]' for nil:NilClass"),
+                Some(card) => {
+                    tracing::info!(
+                        "[duel_high_low_finish] reward_type:{:?} reward_id:{:?} reward_value:{:?} step_num:{} inv_id:{:?}",
+                        card.first(),
+                        card.get(1),
+                        card.get(2),
+                        f.step_num,
+                        f.inv_ids
+                    );
+                    c.send(MSG_REWARD_DONE, vec![]);
+                }
+            }
+        }
         H::StartTurn => ctrl(w).send("sc_duel_start_turn_phase", vec![val(&ret)]),
         H::Refill | H::RefillEvent => {
             if ret.truthy() {

@@ -351,6 +351,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
         timeout_turn: BATTLE_TIMEOUT_TURN,
         ai_rank: feat.as_ref().map_or(CPU_AI_OLD, |f| f.ai_rank),
         ups: [0; 3],
+        wild_items: None,
     };
     let mut w = World::new_multi_duel(Arc::new(m), RubyRandom::new(seed), now(0), p);
     w.ext = Some(on_event);
@@ -366,6 +367,9 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
             return;
         }
         for (name, vals) in crate::duel_ctrl::ctrl(w).out.drain(..) {
+            if name.starts_with('@') {
+                continue;
+            }
             let vs: Vec<Value> = vals
                 .into_iter()
                 .map(|v| match v {

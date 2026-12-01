@@ -54,6 +54,9 @@ pub struct DuelParams {
     pub timeout_turn: i64,
     pub ai_rank: i64,
     pub ups: [i64; 3],
+    /// `CpuCardData[wild_items_id].treasure_items` (`None` without one):
+    /// (step, [type, id, num]) by step.
+    pub wild_items: Option<Vec<(i64, [i64; 3])>>,
 }
 
 /// One entry of `@result`.
@@ -85,6 +88,7 @@ pub struct DuelSt {
     pub first_attack_bonus_done: bool,
     pub bonus_level: i64,
     pub wild_items_id: i64,
+    pub wild_items: Option<Vec<(i64, [i64; 3])>>,
     pub avatar_names: [String; 2],
     pub ai_rank: i64,
     pub finished: bool,
@@ -98,7 +102,7 @@ impl World {
             rng,
             now,
             chains: Vec::new(),
-            ctxs: [Vec::new(), Vec::new()],
+            ctxs: Default::default(),
             states: HashMap::new(),
             resumed: HashSet::new(),
             ext: None,
@@ -112,6 +116,7 @@ impl World {
             cards: Vec::new(),
             charas: [Vec::new(), Vec::new()],
             ai: None,
+            rewards: [None, None],
         };
         w.init_events(Obj::Duel);
         w.duel.rule = p.rule;
@@ -177,6 +182,7 @@ impl World {
         }
         w.duel.bonus_level = p.bonus_level;
         w.duel.wild_items_id = p.wild_items_id;
+        w.duel.wild_items = if p.wild_items_id != 0 { p.wild_items.clone() } else { None };
         w
     }
 
@@ -426,7 +432,26 @@ impl World {
         }
     }
 
-    /// `finish_game` (the Reward high-low games are not built yet).
+    /// `get_reward_result(r)`.
+    fn get_reward_result(&self, r: i64) -> i64 {
+        use super::reward::*;
+        match self.duel.ai_type {
+            Some(AiType::None | AiType::DuelAi | AiType::ProxyAi) | None => {
+                if self.duel.rule == RULE_1VS1 {
+                    if r == RESULT_WIN { RESULT_1VS1_WIN } else { RESULT_1VS1_LOSE }
+                } else if self.duel.rule == RULE_3VS3 {
+                    if r == RESULT_WIN { RESULT_3VS3_WIN } else { RESULT_3VS3_LOSE }
+                } else {
+                    RESULT_1VS1_LOSE
+                }
+            }
+            _ => {
+                if r == RESULT_WIN { RESULT_CPU_WIN } else { RESULT_CPU_LOSE }
+            }
+        }
+    }
+
+    /// `finish_game`.
     fn finish_game(&mut self) {
         let (t0, t1) = (self.ents[0].total_hit_point(), self.ents[1].total_hit_point());
         let (r0, r1) = if t0 == t1 {
@@ -445,11 +470,13 @@ impl World {
             (RESULT_LOSE, RESULT_WIN)
         };
         // Reward.new for each side draws its own and the foe's chara card.
-        let (n0, n1) = (self.charas[0].len() as i64, self.charas[1].len() as i64);
-        for (a, b) in [(n0, n1), (n1, n0)] {
-            self.rand(a);
-            self.rand(b);
-        }
+        let (n0, n1) = (self.charas[0].len(), self.charas[1].len());
+        let rr = |r: i64| self.get_reward_result(r);
+        let (g0, g1) = (rr(r0), rr(r1));
+        let lv = self.duel.bonus_level;
+        // Only the winner's reward gets the wild items (neither on a draw).
+        self.reward_new(0, n1, g0, lv, r0 == RESULT_WIN && t0 != t1);
+        self.reward_new(1, n0, g1, lv, r1 == RESULT_WIN && t0 != t1);
         let mut ret = Vec::new();
         for (e, r) in [(0, r0), (1, r1)] {
             let gems = self.update_gems(e, r);
