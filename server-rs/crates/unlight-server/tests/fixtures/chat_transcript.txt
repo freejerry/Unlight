@@ -1,0 +1,45 @@
+01 a logs in a: login_cert
+01 a logs in a: channel 0 "<A>:****** チャンネルAにログイン [参加人数:1] *****"
+02 b and c log in b: login_cert
+02 b and c log in b: channel 0 "<B>:****** チャンネルAにログイン [参加人数:2] *****"
+02 b and c log in c: login_cert
+02 b and c log in c: channel 0 "<C>:****** チャンネルAにログイン [参加人数:3] *****"
+03 a message a: message "<A>:hi" 0
+03 a message b: message "<A>:hi" 0
+03 a message c: message "<A>:hi" 0
+04 a channel 0 a: channel 0 "<A>:ch"
+04 a channel 0 b: channel 0 "<A>:ch"
+04 a channel 0 c: channel 0 "<A>:ch"
+05 b enters channel 1 b: channel 1 "<B>:****** チャンネルBにログイン [参加人数:1] *****"
+06 a channel 0 a: channel 0 "<A>:x"
+06 a channel 0 c: channel 0 "<A>:x"
+07 b channel 1 b: channel 0 "<B>:y"
+10 a duel message to b a: duel <ida> "<A>:d"
+10 a duel message to b b: duel <ida> "<A>:d"
+10 a duel message to b c: channel 0 "<A>:d"
+13 a keep alive a: keep_alive
+16 a audience message a: audience 0 "<A>:w"
+16 a audience message b: audience 0 "<A>:w"
+19 a audience message a: audience 0 "<A>:w2"
+23 a channel 4 c: channel 0 "<A>:q2"
+28 a audience message to room2 a: audience 0 "<A>:w4"
+28 a audience message to room2 b: audience 0 "<A>:w4"
+31 b message a: message "<B>:all" 0
+31 b message b: message "<B>:all" 0
+31 b message c: message "<B>:all" 0
+32 a enters channel 2 a: channel 2 "<A>:****** チャンネルCにログイン [参加人数:1] *****"
+35 a channel 9 a: channel 0 "<A>:nine"
+36 a logs in again a2: login_cert
+36 a logs in again a2: channel 0 "<A>:****** チャンネルAにログイン [参加人数:1] *****"
+37 d logs in d: login_cert
+40 b message a2: message "<B>:m" 0
+40 b message b: message "<B>:m" 0
+40 b message c: message "<B>:m" 0
+40 b message d: message "<B>:m" 0
+41 a2 channel 0 a2: channel 0 "<A>:zero"
+43 a2 message a2: message "<A>:n" 0
+43 a2 message c: message "<A>:n" 0
+43 a2 message d: message "<A>:n" 0
+44 a2 negotiates again a2: nego_cert
+46 c message c: message "<C>:last" 0
+46 c message d: message "<C>:last" 0

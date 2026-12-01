@@ -1,6 +1,7 @@
 //! Ported services. Each module mirrors one `app/server/src/protocol/*server.rb`.
 
 pub mod auth;
+pub mod chat;
 pub mod data;
 pub mod game;
 pub mod global_chat;
