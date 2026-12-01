@@ -726,6 +726,8 @@ impl GameServer {
             .await?;
         let Some(b_pid) = b_pid else { anyhow::bail!("undefined method `player_id' for nil:NilClass") };
         let opp = b_pid.and_then(|p| self.online.get(p)).map(|(c, _)| c).filter(|c| st.sides.contains_key(c));
+        // `@opponent_player = online_list[...]`.
+        st.sides.get_mut(&me).unwrap().opponent = opp;
         let Some(opp) = opp else {
             send_to(st, me, send::sc_error_no(ERROR_DUEL_OPPONENT_LOGOUT));
             return Ok(());

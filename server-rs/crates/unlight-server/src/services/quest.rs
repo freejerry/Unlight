@@ -23,7 +23,7 @@ use crate::duel_ctrl::{self, MSG_FINISH, MSG_REWARD_DONE, RULE_3VS3};
 use crate::rule::duel::{AiType, DuelParams, BATTLE_TIMEOUT_TURN, RESULT_WIN};
 use crate::rule::{Master, Obj, RubyRandom, World, V};
 use crate::db::live_avatar::{n, ruby_index, LiveAvatar};
-use crate::db::live_avatar_items::SHOP_ITEM;
+use crate::db::live_avatar_items::{WorldReward, SHOP_ITEM};
 use crate::db::live_avatar_quest::{self as q, QuestEvent, QuestInv};
 use crate::net::{ConnCtx, Service};
 use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
@@ -65,6 +65,10 @@ pub struct QuestConn {
     world: Option<Box<World>>,
     duel_on: bool,
     reward_on: bool,
+    /// `@avatar.get_reward` is the Reward of `world`.
+    avatar_reward: bool,
+    /// The World holding `@avatar.get_reward` once a later duel replaced it.
+    reward_world: Option<Box<World>>,
     ticker: Option<tokio::task::JoinHandle<()>>,
 }
 
@@ -213,30 +217,11 @@ impl QuestServer {
         req: Request,
     ) -> anyhow::Result<Option<DuelStart>> {
         let pool = &self.pool;
-        let QuestConn { avatar, current_inv_id, current_no, current_deck_index, duel_on, world, reward_on, .. } = conn;
+        let QuestConn { avatar, current_inv_id, current_no, current_deck_index, duel_on, .. } = conn;
         let Some(av) = avatar.as_mut() else { unreachable!() };
         match req {
             Request::CsAvatarUpdateCheck => av.update_check(true).await?,
             Request::CsGetQuest { .. } => unreachable!(),
-            Request::CsAvatarUseItem { inv_id, .. } => {
-                let e = av.use_item(inv_id as i64).await?;
-                // `@reward.update if @reward && !@reward.finished` (sent after this command).
-                if let Some(w) = world.as_mut().filter(|_| *reward_on) {
-                    if !w.reward(0).finished {
-                        w.reward_update(0);
-                    }
-                }
-                if e > 0 {
-                    Self::reply(ctx, av, send::sc_error_no(e as u32));
-                } else {
-                    let item: Option<Option<i64>> = sqlx::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
-                        .bind(inv_id)
-                        .fetch_optional(pool)
-                        .await?;
-                    let Some(item) = item else { anyhow::bail!("undefined method `avatar_item_id' for nil:NilClass") };
-                    tracing::info!("<UID:{uid}>QuestServer: [avatar_use_item] use_item_id:{}", item.unwrap_or(0));
-                }
-            }
             Request::CsAvatarBuyItem { shop_id, inv_id } => {
                 av.buy(shop_id as i64, SHOP_ITEM, 0, inv_id as i64, 1).await?;
             }
@@ -458,7 +443,10 @@ impl QuestServer {
         ));
         w.now = crate::time::now_micros();
         w.ev(Obj::Duel, "three_to_three_duel", vec![]);
-        conn.world = Some(w);
+        let old = conn.world.replace(w);
+        if std::mem::take(&mut conn.avatar_reward) {
+            conn.reward_world = old;
+        }
         conn.duel_on = true;
         // MultiDuel.update (0.3 s) and AI.update (1 s) timers, on one 0.1 s
         // clock so that a tick running both updates the duel first.
@@ -548,6 +536,11 @@ impl QuestServer {
         let bonus_on = av.land_bonus_on(&inv, no_).await?;
         let r = Self::duel_result_to_avatar(ctx, av, &mut w, &inv, &res, base_exp, exp_bonus, bonus_on, pool).await;
         conn.reward_on = bonus_on;
+        if bonus_on {
+            // `@avatar.set_reward(@reward)`.
+            conn.avatar_reward = true;
+            conn.reward_world = None;
+        }
         if r.is_ok() && bonus_on {
             duel_ctrl::set_reward_handler(&mut w, 0);
             w.ev(Obj::Reward(0), "reward_event", vec![]);
@@ -715,6 +708,54 @@ impl QuestServer {
         self.pump(conn, ctx).await
     }
 
+    /// `cs_avatar_use_item(inv_id, quest_map_no)`.
+    async fn avatar_use_item(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, uid: i64, inv_id: i64) -> anyhow::Result<()> {
+        // `@avatar.get_reward`: the Reward of the current World, or of the
+        // one a later duel replaced; its listeners still send here.
+        let old = !conn.avatar_reward && conn.reward_world.is_some();
+        if old {
+            std::mem::swap(&mut conn.world, &mut conn.reward_world);
+        }
+        let held = conn.avatar_reward || old;
+        let av = conn.avatar.as_mut().unwrap();
+        let e = match conn.world.as_mut().filter(|_| held) {
+            Some(w) => {
+                w.now = crate::time::now_micros();
+                let mut r = WorldReward(w, 0);
+                av.use_item_with(inv_id, Some(&mut r)).await
+            }
+            None => av.use_item(inv_id).await,
+        };
+        let e = match e {
+            Ok(e) => self.pump(conn, ctx).await.map(|_| e),
+            Err(e) => Err(e),
+        };
+        if old {
+            std::mem::swap(&mut conn.world, &mut conn.reward_world);
+        }
+        let e = e?;
+        // `@reward.update if @reward && !@reward.finished`.
+        if let Some(w) = conn.world.as_mut().filter(|_| conn.reward_on) {
+            if !w.reward(0).finished {
+                w.now = crate::time::now_micros();
+                w.reward_update(0);
+            }
+        }
+        self.pump(conn, ctx).await?;
+        let av = conn.avatar.as_mut().unwrap();
+        if e > 0 {
+            Self::reply(ctx, av, send::sc_error_no(e as u32));
+        } else {
+            let item: Option<Option<i64>> = sqlx::query_scalar("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
+                .bind(inv_id)
+                .fetch_optional(&self.pool)
+                .await?;
+            let Some(item) = item else { anyhow::bail!("undefined method `avatar_item_id' for nil:NilClass") };
+            tracing::info!("<UID:{uid}>QuestServer: [avatar_use_item] use_item_id:{}", item.unwrap_or(0));
+        }
+        Ok(())
+    }
+
     /// `cs_result_up` / `down` / `cancel` / `cs_retry_reward`.
     async fn reward_command(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, ev: &'static str) -> anyhow::Result<()> {
         if !conn.reward_on || conn.world.as_mut().is_none_or(|w| w.reward(0).finished) {
@@ -875,6 +916,18 @@ impl Service for QuestServer {
             | Request::CsAttackDone { .. }
             | Request::CsDeffenceDone { .. }
             | Request::CsCharaChange { .. } => self.duel_command(conn, ctx, &req).await?,
+            Request::CsAvatarUseItem { inv_id, .. } => {
+                if conn.avatar.is_none() {
+                    return Ok(());
+                }
+                let r = self.avatar_use_item(conn, ctx, uid, inv_id as i64).await;
+                if let Some(av) = conn.avatar.as_mut() {
+                    Self::flush(ctx, av);
+                }
+                if let Err(e) = r {
+                    anyhow::bail!("cs_avatar_use_item: {e}");
+                }
+            }
             other => {
                 if conn.avatar.is_none() {
                     return Ok(());
@@ -929,6 +982,8 @@ impl Service for QuestServer {
         if conn.session.player.is_some() {
             // do_logout
             conn.avatar = None;
+            conn.avatar_reward = false;
+            conn.reward_world = None;
             self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
             if conn.duel_on {
                 tracing::info!("<UID:{}>QuestServer: [Duel.destruct]", conn.session.uid);

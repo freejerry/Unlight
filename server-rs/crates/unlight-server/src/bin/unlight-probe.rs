@@ -57,6 +57,9 @@ struct Args {
     /// Seconds of silence that end the Game connection.
     #[arg(long, default_value_t = 20)]
     game_wait: u64,
+    /// Drop the Game connection when this turn starts (disconnect tests).
+    #[arg(long)]
+    game_quit_turn: Option<i64>,
 }
 
 /// A fixed client policy: play every hand card in attack and defence, never move,
@@ -252,6 +255,7 @@ async fn game_conn(
     out: String,
     wait: u64,
     autoplay: bool,
+    quit_turn: Option<i64>,
     mut rooms: tokio::sync::mpsc::UnboundedReceiver<String>,
 ) -> anyhow::Result<()> {
     use std::io::Write;
@@ -280,7 +284,7 @@ async fn game_conn(
             started = true;
         }
         let Some(fr) = g.recv(step).await? else {
-            // The idle limit counts only once a match was started here.
+            // The idle limit counts only once a match was started (or other traffic came).
             if started {
                 idle += step;
             }
@@ -291,6 +295,7 @@ async fn game_conn(
         };
         if p.send[fr.cmd as usize].name != "sc_keep_alive" {
             idle = Duration::ZERO;
+            started = logged_in;
         }
         let values = match (p.decode)(fr.cmd, &fr.body)? {
             Ok((crypted_sign, ok)) => {
@@ -303,8 +308,14 @@ async fn game_conn(
             Err(v) => v,
         };
         let def = &p.send[fr.cmd as usize];
-        let replies = if autoplay { auto.react(def.name, &values) } else { Vec::new() };
+        let quit = def.name == "sc_duel_start_turn_phase"
+            && quit_turn.is_some_and(|t| AutoPlay::int_at(&values, 0) == t);
+        let replies = if autoplay && !quit { auto.react(def.name, &values) } else { Vec::new() };
         write!(f, "{}", fmt_values(def, values))?;
+        if quit {
+            writeln!(f, ">> (disconnect)")?;
+            return Ok(());
+        }
         for spec in replies {
             writeln!(f, ">> {spec}")?;
             g.send(&encode_request(p.receive, &spec)?).await?;
@@ -374,7 +385,7 @@ async fn main() -> anyhow::Result<()> {
 
     let (room_tx, room_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     let game_task = args.game.clone().map(|addr| {
-        tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, room_rx))
+        tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, args.game_quit_turn, room_rx))
     });
     let p = if args.matching { &MATCH } else if args.quest { &QUEST } else if args.lobby { &LOBBY } else { &DATA };
     let mut d = Client::connect(&args.data).await?;
