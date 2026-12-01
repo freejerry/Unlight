@@ -88,6 +88,8 @@ pub struct Chara {
     pub used_feats: Vec<i64>,
     /// `@target_range` (in_the_fog).
     pub target_range: Option<Vec<i64>>,
+    /// `@override_feats`: feat inventory index -> the feat put there.
+    pub override_feats: Option<Vec<(usize, super::override_feats::OverrideFeat)>>,
     /// Other CharaCardEvent instance variables the feat functions keep
     /// (`@mirage_checked`, ...); missing means nil.
     pub vars: std::collections::HashMap<&'static str, V>,
@@ -117,6 +119,7 @@ impl World {
         }
         c.used_feats.clear();
         c.target_range = None;
+        c.override_feats = None;
         c.vars.clear();
         c.passives = Vec::new();
         for &(no, id) in &c.row.passives {
@@ -165,7 +168,7 @@ impl World {
     pub(crate) fn chara_init_event(&mut self, s: usize, i: usize) {
         let o = Obj::Chara(s as u8, i as u8);
         self.charas[s][i].using = true;
-        let fnos: Vec<i64> = self.charas[s][i].row.feats.iter().map(|f| f.0).collect();
+        let fnos: Vec<i64> = self.get_feat_nos(s, i);
         for fno in fnos {
             for g in list_events("CHARA_FEAT_EVENT_NO", fno as usize) {
                 self.ev(o, g, vec![]);

@@ -252,9 +252,7 @@ impl World {
                         self.off_transform_sequence(s, i, false);
                     }
                     let fc = self.ents[foe].current_chara_card_no;
-                    if self.charas[foe][fc].vars.contains_key("override_feats") {
-                        unimplemented!("reset_override_feats");
-                    }
+                    self.reset_override_feats(foe, fc);
                     for st in self.charas[foe][fc].special_status.iter_mut() {
                         st[1] = 0;
                     }

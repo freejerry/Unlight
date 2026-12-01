@@ -9,6 +9,10 @@ use super::feat_table::*;
 use super::feats::*;
 use super::{Obj, World, V};
 
+/// The feats skill drain puts in place (`COFFIN_*`).
+const COFFIN_DAMAGE: i64 = 1264;
+const COFFIN_BAD_STATUS: i64 = 1266;
+const COFFIN_ATK: i64 = 1265;
 const BLESS_MAX: i64 = 3;
 /// constants.rb
 const FOCUS_EVENT_CARD_MOVE20: i64 = 94;
@@ -16,6 +20,7 @@ const FOCUS_EVENT_CARD_MOVE20: i64 = 94;
 const TRANSFORM_TYPE_CAT: i64 = 1;
 /// constants.rb DUEL_MSGDLG_CONSTRAINT.
 const DUEL_MSGDLG_CONSTRAINT: i64 = 22;
+const DUEL_MSGDLG_WEAPON_STATUS_UP: i64 = 23;
 /// BAD_STATUS_REVOVARE (HIGH, MID, LOW).
 const BAD_STATUS_REVOVARE: [&[usize]; 3] = [
     &[STATE_MOVE_DOWN, STATE_BIND],
@@ -239,6 +244,267 @@ impl World {
         h
     }
 
+    /// `get_min_values(a)`: the indexes of the smallest values.
+    fn min_value_indexes(a: &[i64]) -> Vec<usize> {
+        let Some(min) = a.iter().min() else { return vec![] };
+        a.iter().enumerate().filter(|(_, v)| *v == min).map(|(k, _)| k).collect()
+    }
+
+    /// `battle_card_rotate_silence(id, dir)`.
+    fn battle_card_rotate_silence(&mut self, e: usize, id: i64, dir: bool) {
+        for c in self.ents[e].table.clone() {
+            if self.cards[c].id == id {
+                self.cards[c].set_up(Some(dir));
+            }
+        }
+    }
+
+    /// The card turning of `finish_burning_tail_feat`: try every card of the
+    /// foe's table turned over and turn the one that hurts the foe most.
+    fn burning_tail(&mut self, s: usize, i: usize) {
+        let foe = 1 - self.charas[s][i].owner;
+        let fc = self.ents[foe].current_chara_card_no;
+        let mut attack_phase_feats: Vec<i64> = Vec::new();
+        for fid in self.get_feat_ids(foe, fc) {
+            let f = &self.m.feat(fid).row;
+            if f.caption.contains("[攻撃:") {
+                attack_phase_feats.push(f.feat_no);
+            }
+        }
+        let (mut ids, mut feats_nums, mut feats_index_sums, mut powers) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for c in self.ents[foe].table.clone() {
+            let id = self.cards[c].id;
+            let dir = !self.cards[c].up();
+            self.battle_card_rotate_silence(foe, id, dir);
+            for &f in &attack_phase_feats {
+                self.ents[foe].reset_feat_on_cards(f);
+                self.chara_check_feat_bg(foe, fc, f);
+            }
+            self.point_check_silence(foe, POINT_CHECK_BATTLE);
+            let now_on = self.get_enable_feats(foe, fc, None, foe);
+            ids.push(id);
+            feats_nums.push(now_on.len() as i64);
+            let mut sum = 0;
+            for key in &now_on {
+                for (k, a) in attack_phase_feats.iter().enumerate() {
+                    if a == key {
+                        sum += k as i64;
+                    }
+                }
+            }
+            feats_index_sums.push(sum);
+            powers.push(self.ents[foe].tmp_power);
+            let dir = !self.cards[c].up();
+            self.battle_card_rotate_silence(foe, id, dir);
+        }
+        // Skills first, or power first.
+        let guideline: [&Vec<i64>; 3] = if self.cv(s, i, "burning_tail_mode_pow").truthy() {
+            [&powers, &feats_nums, &feats_index_sums]
+        } else {
+            [&feats_nums, &feats_index_sums, &powers]
+        };
+        let mut selected = Self::min_value_indexes(guideline[0]);
+        let mut k = 1;
+        while selected.len() > 1 && k < 3 {
+            let tmp: Vec<i64> = selected.iter().map(|&idx| guideline[k][idx]).collect();
+            selected = Self::min_value_indexes(&tmp).into_iter().map(|j| selected[j]).collect();
+            k += 1;
+        }
+        let pick = selected[self.rand(selected.len() as i64) as usize];
+        for c in self.ents[foe].table.clone() {
+            if self.cards[c].id == ids[pick] {
+                let dir = !self.cards[c].up();
+                let args = vec![V::I(ids[pick]), V::I(TABLE_BATTLE), V::I(0), V::B(dir)];
+                self.ev(Obj::Ent(foe as u8), "event_card_rotate_action", args);
+                break;
+            }
+        }
+        let now_on = self.get_enable_feats(foe, fc, None, foe);
+        for f in attack_phase_feats {
+            if !now_on.contains(&f) {
+                self.off_feat_event(foe, fc, f);
+            }
+        }
+    }
+
+    /// `Entrant#convert_to_arrow(type)`: the event cards the table's cards of
+    /// that type break up into.
+    fn convert_to_arrow(&mut self, e: usize, t: i64) -> Vec<i64> {
+        const A1D1: i64 = 88;
+        const S1S1: i64 = 89;
+        const A1A1: i64 = 90;
+        const A1S1: i64 = 91;
+        const A1M1: i64 = 92;
+        const A1E1: i64 = 93;
+        let mut ret = Vec::new();
+        for c in self.ents[e].table.clone() {
+            let up = self.cards[c].up();
+            let a = &self.cards[c];
+            if (up && a.u_type == t) || (!up && a.b_type == t) {
+                let u_value = if up { a.u_value } else { a.b_value };
+                let mut b_value = if up { a.b_value } else { a.u_value };
+                let b_type = if up { a.b_type } else { a.u_type };
+                for _ in 0..(u_value - b_value).max(0) {
+                    ret.push(A1A1);
+                }
+                if b_value > u_value {
+                    if b_type == SWD {
+                        for _ in 0..(b_value - u_value) {
+                            ret.push(S1S1);
+                        }
+                    }
+                    b_value = u_value;
+                }
+                for _ in 0..b_value.max(0) {
+                    match b_type {
+                        DEF => ret.push(A1D1),
+                        ARW => ret.push(A1A1),
+                        SWD => ret.push(A1S1),
+                        MOVE => ret.push(A1M1),
+                        SPC => ret.push(A1E1),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        ret.sort();
+        ret
+    }
+
+    /// `deal_arrow(n, pop)` of the fox zone.
+    fn fox_zone_deal_arrow(&mut self, s: usize, i: usize, n: i64, pop: bool) {
+        let owner = self.charas[s][i].owner;
+        for _ in 0..n {
+            let V::A(mut set) = self.cv(s, i, "fox_zone_arrow_set") else { unreachable!() };
+            let cid = if pop { set.pop() } else if set.is_empty() { None } else { Some(set.remove(0)) };
+            self.set_cv(s, i, "fox_zone_arrow_set", V::A(set));
+            let Some(cid) = cid else { panic!("undefined method `max_in_deck' for nil:NilClass") };
+            let d = Obj::EvDeck(owner as u8);
+            if self.replace_event_cards(d, cid.i(), 1, true) > 0 {
+                let cards = self.ev(d, "draw_cards_event", vec![V::I(1)]);
+                for c in cards.arr() {
+                    self.ev(Obj::Ent(owner as u8), "dealed_event", vec![c.clone()]);
+                }
+                self.ev(Obj::Ent(owner as u8), "special_event_card_dealed_event", vec![cards]);
+            }
+        }
+    }
+
+    /// `get_battle_table_range(entrant)`.
+    fn get_battle_table_range(&mut self, s: usize, i: usize, entrant: bool) -> Vec<i64> {
+        let owner = self.charas[s][i].owner;
+        let target = if entrant { owner } else { 1 - owner };
+        if self.ents[target].initiative {
+            let swd = self.get_battle_table_point(target, SWD);
+            let arw = self.get_battle_table_point(target, ARW);
+            if swd + arw > 0 {
+                if swd >= arw {
+                    vec![1]
+                } else {
+                    vec![2, 3]
+                }
+            } else {
+                vec![]
+            }
+        } else if self.get_battle_table_point(target, DEF) > 0 {
+            vec![1, 2, 3]
+        } else {
+            vec![]
+        }
+    }
+
+    /// `finish_kirigakure_effect`.
+    fn finish_kirigakure_effect(&mut self, s: usize, i: usize) {
+        let foe = 1 - self.charas[s][i].owner;
+        self.set_fe(s, i, FEAT_KIRIGAKURE, false);
+        self.off_feat_event(s, i, FEAT_KIRIGAKURE);
+        self.ev(Obj::Chara(s as u8, i as u8), "off_lost_in_the_fog_event", vec![V::B(true)]);
+        self.charas[s][i].hiding = false;
+        let fc = self.ents[foe].current_chara_card_no;
+        self.charas[foe][fc].check_feat_range_free = false;
+        self.ents[foe].bp_calc_range_free = false;
+    }
+
+    /// The body of `finish_phantomas_feat` after the feat is used; `false`
+    /// where the original returns early.
+    fn phantomas(&mut self, s: usize, i: usize) -> bool {
+        let owner = self.charas[s][i].owner;
+        let foe = 1 - owner;
+        let mut stealed = false;
+        if self.ents[foe].has_weapon_status() {
+            self.ents[owner].reset_current_weapon_bonus();
+            self.ents[owner].set_current_default_weapon_bonus();
+            let b = self.ents[foe].current_weapon_bonus8();
+            self.ents[owner].add_current_weapon_bonus(b);
+            self.ents[foe].reset_current_weapon_bonus();
+            self.ents[foe].reset_current_default_weapon_bonus();
+            stealed = true;
+        } else {
+            // ac = foe.cards.shuffle[0]
+            let mut aca = self.ents[foe].cards.clone();
+            self.rng.shuffle(&mut aca);
+            let Some(&ac) = aca.first() else { return false };
+            if self.chara_discard(s, i, foe, ac) == 0 {
+                return false;
+            }
+            const SWORD_AP: usize = 0;
+            const SWORD_DP: usize = 2;
+            const ARROW_AP: usize = 4;
+            const ARROW_DP: usize = 6;
+            // up_list, in insertion order.
+            let mut up: Vec<(usize, i64)> = Vec::new();
+            let mut put = |up: &mut Vec<(usize, i64)>, k: usize, v: i64| match up.iter_mut().find(|e| e.0 == k) {
+                Some(e) => e.1 = v,
+                None => up.push((k, v)),
+            };
+            let card = self.cards[ac].clone();
+            let mut face = |up: &mut Vec<(usize, i64)>, t: i64, v: i64| match t {
+                SWD => put(up, SWORD_AP, v),
+                ARW => put(up, ARROW_AP, v),
+                DEF => {
+                    put(up, SWORD_DP, v);
+                    put(up, ARROW_DP, v);
+                }
+                _ => {}
+            };
+            face(&mut up, card.u_type, card.u_value);
+            if card.u_type != card.b_type {
+                face(&mut up, card.b_type, card.b_value);
+            }
+            self.ents[owner].reset_current_weapon_bonus();
+            self.ents[owner].set_current_default_weapon_bonus();
+            for _ in 0..18 {
+                let mut bonus = [0i64; 8];
+                let under_nine: Vec<usize> =
+                    [SWORD_AP, ARROW_AP, SWORD_DP, ARROW_DP].into_iter().filter(|&k| self.cur_weapon_bonus_at(owner, k) < 9).collect();
+                let risable: Vec<usize> = up.iter().filter(|e| e.1 > 0 && under_nine.contains(&e.0)).map(|e| e.0).collect();
+                if risable.is_empty() {
+                    break;
+                }
+                let sel = risable[self.rand(risable.len() as i64) as usize];
+                for e in up.iter_mut() {
+                    let dp = sel == SWORD_DP || sel == ARROW_DP;
+                    if (dp && (e.0 == SWORD_DP || e.0 == ARROW_DP)) || (!dp && e.0 == sel) {
+                        e.1 -= 1;
+                    }
+                }
+                bonus[sel] += 1;
+                self.ents[owner].add_current_weapon_bonus(bonus);
+                stealed = true;
+            }
+        }
+        if !self.ents[owner].has_weapon() {
+            self.ents[owner].set_dummy_weapon();
+        }
+        self.ev(Obj::Ent(owner as u8), "update_weapon_event", vec![]);
+        self.ev(Obj::Ent(foe as u8), "update_weapon_event", vec![]);
+        if stealed {
+            self.ev(Obj::Ent(owner as u8), "duel_message_event", vec![V::I(DUEL_MSGDLG_WEAPON_STATUS_UP)]);
+            self.ents[owner].special_gem_bonus_multi = 3;
+        }
+        true
+    }
+
     pub(crate) fn feats_3(&mut self, s: usize, i: usize, f: &str, _args: &[V]) -> Option<V> {
         let owner = self.charas[s][i].owner;
         let foe = 1 - owner;
@@ -357,9 +623,31 @@ impl World {
                     self.set_fe(s, i, FEAT_SHAROW_SHOT_R, false);
                 }
             }
-            "use_burning_tail_feat" | "finish_burning_tail_feat" => {
+            "use_burning_tail_feat" => {
                 if fe(self, FEAT_BURNING_TAIL) {
-                    unimplemented!("burning tail");
+                    // owner.greater_check_of_type(ActionCard::SWD, 1)
+                    let mut value = 0;
+                    let mut ret = false;
+                    for c in self.ents[owner].table.clone() {
+                        let v = self.cards[c].battle_point(SWD);
+                        if v > 0 {
+                            value += v;
+                        }
+                        if value >= 1 {
+                            ret = true;
+                            break;
+                        }
+                    }
+                    self.set_cv(s, i, "burning_tail_mode_pow", V::B(ret));
+                }
+            }
+            "finish_burning_tail_feat" => {
+                if fe(self, FEAT_BURNING_TAIL) {
+                    self.use_feat_event(s, i, FEAT_BURNING_TAIL);
+                    if !self.ents[foe].table.is_empty() {
+                        self.burning_tail(s, i);
+                    }
+                    self.set_fe(s, i, FEAT_BURNING_TAIL, false);
                 }
             }
             "finish_quake_walk_feat" => {
@@ -925,9 +1213,26 @@ impl World {
                 }
                 self.point_check(owner, POINT_CHECK_MOVE, false);
             }
-            "use_fox_zone_feat" | "use_fox_zone_feat_attack_deal" | "use_fox_zone_feat_defense_deal" => {
+            "use_fox_zone_feat" => {
                 if fe(self, FEAT_FOX_ZONE) {
-                    unimplemented!("fox zone (convert_to_arrow)");
+                    let set = self.convert_to_arrow(owner, ARW);
+                    self.set_cv(s, i, "fox_zone_arrow_set_size", V::I(set.len() as i64));
+                    self.set_cv(s, i, "fox_zone_arrow_set", V::A(set.into_iter().map(V::I).collect()));
+                    self.use_feat_event(s, i, FEAT_FOX_ZONE);
+                    if self.ents[foe].tmp_power > 0 {
+                        self.ents[foe].tmp_power -= 1;
+                    }
+                }
+            }
+            "use_fox_zone_feat_attack_deal" | "use_fox_zone_feat_defense_deal" => {
+                let attack = f == "use_fox_zone_feat_attack_deal";
+                if fe(self, FEAT_FOX_ZONE) && (!attack || self.ents[owner].initiative) {
+                    let V::A(set) = self.cv(s, i, "fox_zone_arrow_set") else { panic!("undefined method `size' for nil:NilClass") };
+                    let size = self.cv(s, i, "fox_zone_arrow_set_size").as_i().unwrap_or(-1);
+                    let n = if set.len() as i64 == size { (size + 1) / 2 } else { set.len() as i64 };
+                    if n > 0 {
+                        self.fox_zone_deal_arrow(s, i, n, attack);
+                    }
                 }
             }
             "use_arrow_rain_feat" => {
@@ -1655,25 +1960,96 @@ impl World {
                     self.ents[owner].tmp_power += p;
                 }
             }
-            "check_kirigakure_feat_foe" | "use_kirigakure_feat_calc" | "use_kirigakure_feat" => {
+            "check_kirigakure_feat_foe" => {
                 if fe(self, FEAT_KIRIGAKURE) {
-                    unimplemented!("kirigakure");
+                    let phase = if self.ents[foe].initiative { PHASE_ATTACK } else { PHASE_DEFENSE };
+                    let fc = self.ents[foe].current_chara_card_no;
+                    if self.get_enable_feats(foe, fc, Some(phase), foe).is_empty() {
+                        let range = self.get_battle_table_range(s, i, false);
+                        let r = V::A(range.into_iter().map(V::I).collect());
+                        self.ev(Obj::Chara(foe as u8, fc as u8), "in_the_fog_event", vec![V::B(true), r]);
+                    }
                 }
             }
-            "use_kirigakure_feat_phase_init" | "use_kirigakure_feat_det_change" | "finish_kirigakure_feat_owner_damaged" | "finish_kirigakure_feat_do_damage" => {
+            "use_kirigakure_feat_calc" => {
                 if fe(self, FEAT_KIRIGAKURE) {
-                    unimplemented!("kirigakure");
+                    self.ents[owner].seconds = self.ents[owner].tmp_power > 0;
+                    // owner.get_type_point_cards_both_faces(ActionCard::MOVE)
+                    let mut p = 0;
+                    for &c in &self.ents[owner].cards {
+                        let card = &self.cards[c];
+                        if card.u_type == MOVE {
+                            p += card.u_value;
+                        } else if card.b_type == MOVE {
+                            p += card.b_value;
+                        }
+                    }
+                    if self.feat_pow(s, i, FEAT_KIRIGAKURE) == 2 {
+                        p += 1;
+                    }
+                    self.ents[owner].tmp_power = p;
+                }
+            }
+            "use_kirigakure_feat" => {
+                if fe(self, FEAT_KIRIGAKURE) {
+                    self.use_feat_event(s, i, FEAT_KIRIGAKURE);
+                    self.on_feat_event(s, i, FEAT_KIRIGAKURE);
+                    self.ents[owner].hiding_was_finished = false;
+                    if self.ents[owner].direction != DIRECTION_CHARA_CHANGE {
+                        self.set_cv(s, i, "kirigakure_cc_selected", V::B(false));
+                        self.ev(Obj::Ent(owner as u8), "set_field_status_event", vec![V::I(super::entrant::FIELD_FOG as i64), V::I(1), V::I(1)]);
+                    } else {
+                        self.set_cv(s, i, "kirigakure_cc_selected", V::B(true));
+                    }
+                }
+            }
+            "use_kirigakure_feat_det_change" => {
+                if fe(self, FEAT_KIRIGAKURE) {
+                    if self.cv(s, i, "kirigakure_cc_selected").truthy() {
+                        self.on_feat_event(s, i, FEAT_KIRIGAKURE);
+                        self.ev(Obj::Ent(owner as u8), "set_field_status_event", vec![V::I(super::entrant::FIELD_FOG as i64), V::I(1), V::I(1)]);
+                    }
+                    self.ev(Obj::Chara(s as u8, i as u8), "on_lost_in_the_fog_event", vec![V::B(true)]);
+                    self.charas[s][i].hiding = true;
+                    let fc = self.ents[foe].current_chara_card_no;
+                    self.charas[foe][fc].check_feat_range_free = true;
+                    self.ents[foe].bp_calc_range_free = true;
+                }
+            }
+            "use_kirigakure_feat_phase_init" => {
+                if fe(self, FEAT_KIRIGAKURE) && self.charas[s][i].hiding {
+                    let fc = self.ents[foe].current_chara_card_no;
+                    self.ev(Obj::Chara(foe as u8, fc as u8), "in_the_fog_event", vec![V::B(true), V::A(vec![])]);
+                    self.charas[foe][fc].check_feat_range_free = true;
+                    self.ents[foe].bp_calc_range_free = true;
+                }
+            }
+            "finish_kirigakure_feat_owner_damaged" => {
+                if fe(self, FEAT_KIRIGAKURE) && self.charas[s][i].hiding && self.ents[owner].determined_damage > 0 {
+                    self.finish_kirigakure_effect(s, i);
+                }
+            }
+            "finish_kirigakure_feat_do_damage" => {
+                if fe(self, FEAT_KIRIGAKURE)
+                    && self.charas[s][i].hiding
+                    && self.ents[owner].initiative
+                    && self.ents[foe].determined_damage > 0
+                {
+                    self.finish_kirigakure_effect(s, i);
                 }
             }
             "finish_kirigakure_feat_finish_turn" => {
-                if fe(self, FEAT_KIRIGAKURE) || self.cv(s, i, "hiding").truthy() {
-                    unimplemented!("kirigakure");
+                if fe(self, FEAT_KIRIGAKURE) || self.charas[s][i].hiding {
+                    self.finish_kirigakure_effect(s, i);
                 }
             }
             "use_kirigakure_feat_defense_done" => {
                 let fc = self.ents[foe].current_chara_card_no;
                 if self.charas[s][i].using && self.charas[foe][fc].check_feat_range_free {
-                    unimplemented!("kirigakure");
+                    self.charas[foe][fc].check_feat_range_free = false;
+                    self.ents[foe].bp_calc_range_free = false;
+                    let phase = if self.ents[owner].initiative { PHASE_DEFENSE } else { PHASE_ATTACK };
+                    self.recheck_battle_point(foe, phase);
                 }
             }
             "use_mikagami_feat" => {
@@ -2300,7 +2676,11 @@ impl World {
             }
             "finish_phantomas_feat" => {
                 if fe(self, FEAT_PHANTOMAS) {
-                    unimplemented!("phantomas (weapon bonus steal)");
+                    self.set_fe(s, i, FEAT_PHANTOMAS, false);
+                    self.use_feat_event(s, i, FEAT_PHANTOMAS);
+                    if !self.phantomas(s, i) {
+                        return Some(V::Nil);
+                    }
                 }
             }
             "finish_danger_drug_feat" => {
@@ -2526,13 +2906,41 @@ impl World {
                 }
             }
             "finish_skill_drain_feat_finish" => {
-                if fe(self, FEAT_SKILL_DRAIN) && self.cv(s, i, "skill_drain_target_chara_index").truthy() {
-                    unimplemented!("skill drain (override_my_feats)");
+                if let (true, V::I(t)) = (fe(self, FEAT_SKILL_DRAIN), self.cv(s, i, "skill_drain_target_chara_index")) {
+                    let t = t as usize;
+                    self.set_fe(s, i, FEAT_SKILL_DRAIN, false);
+                    if self.get_feat_ids(foe, t).is_empty() {
+                        return Some(V::Nil);
+                    }
+                    let oc = self.ents[owner].current_chara_card_no;
+                    if self.charas[foe][t].row.charactor_id == 64 {
+                        self.override_my_feats(owner, oc, 3, COFFIN_ATK, true);
+                    } else {
+                        match self.feat_pow(s, i, FEAT_SKILL_DRAIN) {
+                            4 => {
+                                self.override_my_feats(owner, oc, 3, 0, true);
+                                let target_index = self.rand(self.charas[foe][t].row.feats.len() as i64) as usize;
+                                self.override_my_feats(foe, t, target_index, COFFIN_BAD_STATUS, false);
+                            }
+                            5 => {
+                                let target_index = self.rand(self.charas[foe][t].row.feats.len() as i64) as usize;
+                                let fid = self.charas[foe][t].row.feats[target_index].1;
+                                self.override_my_feats(owner, oc, 3, fid, true);
+                                self.override_my_feats(foe, t, target_index, COFFIN_DAMAGE, false);
+                            }
+                            _ => {}
+                        }
+                    }
                 }
             }
             "finish_override_skill_state" => {
                 if self.charas[s][i].special_status[SPECIAL_STATE_OVERRIDE_SKILL][1] > 0 {
-                    unimplemented!("override skill state");
+                    if self.charas[s][i].status_update {
+                        self.charas[s][i].special_status[SPECIAL_STATE_OVERRIDE_SKILL][1] -= 1;
+                    }
+                    if self.charas[s][i].special_status[SPECIAL_STATE_OVERRIDE_SKILL][1] <= 0 {
+                        self.reset_override_feats(s, i);
+                    }
                 }
             }
             "use_coffin_feat" => {
@@ -2966,7 +3374,7 @@ impl World {
                 if fe(self, FEAT_METAL_SHIELD) && !self.ents[owner].initiative {
                     let awcs = match self.cv(s, i, "awcs") {
                         V::A(a) => a,
-                        _ => unimplemented!("metal shield needs the AWCS passive"),
+                        _ => panic!("undefined method `include?' for nil:NilClass"),
                     };
                     let p = if awcs.contains(&V::I(self.ents[owner].distance)) { self.feat_pow(s, i, FEAT_METAL_SHIELD) } else { 1 };
                     self.ents[owner].tmp_power += p;

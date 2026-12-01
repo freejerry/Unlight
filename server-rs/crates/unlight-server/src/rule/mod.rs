@@ -18,6 +18,7 @@ pub mod feats;
 pub mod feats1;
 pub mod feats2;
 pub mod feats3;
+pub mod override_feats;
 pub mod passives;
 pub mod reward;
 pub mod rng;

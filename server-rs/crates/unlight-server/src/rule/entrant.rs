@@ -189,6 +189,82 @@ impl Ent {
         )
     }
 
+    /// `has_weapon`.
+    pub fn has_weapon(&self) -> bool {
+        matches!(self.weapon_cards.get(self.current_chara_card_no), Some(Some(w)) if !w.is_empty())
+    }
+
+    /// `has_weapon_status`.
+    pub fn has_weapon_status(&self) -> bool {
+        self.has_weapon() && {
+            let Some(b) = self.wb.get(self.current_chara_card_no).copied().flatten() else {
+                panic!("undefined method `!=' on a weapon status that is nil")
+            };
+            b[0] != 0 || b[2] != 0 || b[4] != 0 || b[6] != 0
+        }
+    }
+
+    /// `set_dummy_weapon`.
+    pub fn set_dummy_weapon(&mut self) {
+        let cur = self.current_chara_card_no;
+        if !self.has_weapon() {
+            if self.weapon_cards.len() <= cur {
+                self.weapon_cards.resize(cur + 1, None);
+            }
+            self.weapon_cards[cur] = Some(vec![Weapon::default()]);
+        }
+    }
+
+    /// The eight values of `current_weapon_bonus[0]`.
+    pub fn current_weapon_bonus8(&self) -> [i64; 8] {
+        let cur = self.current_chara_card_no;
+        match self.weapon_cards.get(cur) {
+            Some(Some(_)) => self.wb.get(cur).copied().flatten().unwrap_or_else(|| panic!("weapon status is nil")),
+            _ => [0; 8],
+        }
+    }
+
+    /// `reset_current_weapon_bonus`.
+    pub fn reset_current_weapon_bonus(&mut self) {
+        let cur = self.current_chara_card_no;
+        if self.wb.len() <= cur {
+            self.wb.resize(cur + 1, None);
+        }
+        self.wb[cur] = Some([0; 8]);
+        if self.weapon_cards.len() <= cur {
+            self.weapon_cards.resize(cur + 1, None);
+        }
+        self.weapon_cards[cur] = None;
+    }
+
+    /// `reset_current_default_weapon_bonus`.
+    pub fn reset_current_default_weapon_bonus(&mut self) {
+        let cur = self.current_chara_card_no;
+        self.default_weapon_bonus[cur] = [0; 8];
+    }
+
+    /// `set_current_default_weapon_bonus`.
+    pub fn set_current_default_weapon_bonus(&mut self) {
+        let cur = self.current_chara_card_no;
+        self.wb[cur] = Some(self.default_weapon_bonus[cur]);
+    }
+
+    /// `add_current_weapon_bonus([b])`, each value kept within -9..9.
+    pub fn add_current_weapon_bonus(&mut self, b: [i64; 8]) {
+        let cur = self.current_chara_card_no;
+        let Some(w) = self.wb.get_mut(cur).and_then(|w| w.as_mut()) else { panic!("undefined method `+' for nil:NilClass") };
+        for k in 0..8 {
+            let pt = w[k] + b[k];
+            w[k] += if pt > 9 {
+                0
+            } else if pt < -9 {
+                -9 - w[k]
+            } else {
+                b[k]
+            };
+        }
+    }
+
     pub(crate) fn wbv(&self, k: usize) -> Option<i64> {
         self.wb.get(self.current_chara_card_no).copied().flatten().map(|w| w[k])
     }

@@ -323,6 +323,20 @@ impl World {
         self.hook_list(t, hooked, HookList::Before).retain(|e| *e != rm);
     }
 
+    /// The `delete_if` of `delete_feat_hook`: drop the hook entries of event
+    /// `name` that call its function on `obj`.
+    pub(crate) fn delete_func_hook(&mut self, obj: Obj, name: Name) {
+        let r = rule(name);
+        let Some((target, hooked, _)) = r.hook else { panic!("undefined method `+' for nil:NilClass") };
+        let t = self.dist_get(obj, target);
+        let f = Hook::Func(obj, r.func);
+        match r.kind {
+            Kind::Before => self.hook_list(t, hooked, HookList::Before).retain(|e| e.0 != f),
+            Kind::After => self.hook_list(t, hooked, HookList::After).retain(|e| e.0 != f),
+            _ => panic!("undefined method `{hooked}_proxy_hook_func'"),
+        }
+    }
+
     fn start_event_do(&mut self, obj: Obj, name: Name) {
         loop {
             let s = self.st(obj, name);

@@ -71,12 +71,11 @@ impl World {
     /// card whose caption carries the phase marker.
     pub(crate) fn get_feats_list_as_for(&self, target: usize, phase: &str) -> Vec<i64> {
         let key = format!("[{phase}:");
-        let c = self.cur_chara(target);
-        c.row
-            .feats
-            .iter()
-            .filter(|(_, id)| self.m.feat(*id).row.caption.contains(&key))
-            .map(|(_, id)| self.m.feat(*id).row.feat_no)
+        let tc = self.ents[target].current_chara_card_no;
+        self.get_feat_ids(target, tc)
+            .into_iter()
+            .filter(|id| self.m.feat(*id).row.caption.contains(&key))
+            .map(|id| self.m.feat(id).row.feat_no)
             .collect()
     }
 
@@ -180,6 +179,27 @@ impl World {
             }
         }
         ret
+    }
+
+    /// `check_feat_bg(feat_no)`: whether the feat could be used, without
+    /// the on/off events.
+    pub(crate) fn chara_check_feat_bg(&mut self, s: usize, i: usize, no: i64) {
+        let owner = self.charas[s][i].owner;
+        if self.charas[s][i].using {
+            let fid = self.feat_id(s, i, no).unwrap_or_else(|| panic!("feat {no} not on the card"));
+            if self.check_feat(fid, owner, false) && self.charas[s][i].status[STATE_SEAL][1] <= 0 && !self.skip_check_feat(s, i, no) {
+                if !self.fe(s, i, no) {
+                    self.set_fe(s, i, no, true);
+                }
+            } else {
+                self.ents[owner].reset_feat_on_cards(no);
+                if self.fe(s, i, no) {
+                    self.set_fe(s, i, no, false);
+                }
+            }
+        } else {
+            self.ents[owner].reset_feat_on_cards(no);
+        }
     }
 
     /// CharaCardEvent#check_feat.
@@ -298,6 +318,18 @@ impl World {
             "use_passive" | "change_chara_card" | "on_rage_against" => a(0),
             "on_passive" | "off_passive" => V::A(vec![a(0), a(1)]),
             "change_feat" => V::A(vec![a(0), a(1), a(2), a(3)]),
+            "on_lost_in_the_fog" | "off_lost_in_the_fog" => {
+                let owner = self.charas[s][i].owner;
+                let target = if a(0).truthy() { owner } else { 1 - owner };
+                let d = V::I(self.ents[owner].distance);
+                if f == "on_lost_in_the_fog" {
+                    self.ents[target].hiding_was_finished = false;
+                    V::A(vec![a(0), V::I(4), d])
+                } else {
+                    self.ents[target].hiding_was_finished = true;
+                    V::A(vec![a(0), d])
+                }
+            }
             "in_the_fog" => {
                 let range: Vec<i64> = a(1).arr().iter().map(|v| v.i()).collect();
                 if self.charas[s][i].target_range.as_ref() != Some(&range) {

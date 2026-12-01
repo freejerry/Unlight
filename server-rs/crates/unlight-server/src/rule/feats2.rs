@@ -33,7 +33,8 @@ impl World {
             let val = self.ents[target].field_status[k];
             if val[1] > 0 {
                 if k == FIELD_FOG {
-                    unimplemented!("off_field_effect: fog");
+                    self.ev(Obj::Chara(s as u8, i as u8), "off_lost_in_the_fog_event", vec![V::B(player)]);
+                    self.ev(Obj::Ent(target as u8), "set_field_status_event", vec![V::I(k as i64), V::I(val[0]), V::I(0)]);
                 } else if k == FIELD_AC_LOCK {
                     self.ev(Obj::Ent(owner as u8), "clear_card_locks_event", vec![]);
                     self.ev(Obj::Ent(1 - owner as u8), "clear_card_locks_event", vec![]);
@@ -859,8 +860,8 @@ impl World {
                 if fe(self, FEAT_ATOM_HEART) {
                     let foe_pow_before = self.ents[foe].tmp_power;
                     let owner_pow_before = self.ents[owner].tmp_power;
-                    // reset_override_feats: skill override is not ported yet.
                     let fc = self.ents[foe].current_chara_card_no;
+                    self.reset_override_feats(foe, fc);
                     for st in self.charas[foe][fc].special_status.iter_mut() {
                         st[1] = 0;
                     }
