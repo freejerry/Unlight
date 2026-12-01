@@ -1422,7 +1422,7 @@ function createHands(battle) {
   return { root, player, opponent, opponentTable, playerTable };
 }
 
-function renderChatDecoration(battle, chat) {
+function renderChatDecoration(battle, chat, { tabs = false } = {}) {
   if (!chat?.base) return;
   const decoration = layer(battle, 'quest-battle-chat-decoration', 16, 'quest-battle-chat-decoration');
   decoration.setAttribute('aria-hidden', 'true');
@@ -1436,15 +1436,66 @@ function renderChatDecoration(battle, chat) {
     log.style.opacity = opacity;
     decoration.append(log);
   }
-  for (const { text, x, y, width, height, color } of chat.labels) {
+  // ChatArea(true) in Game and Match shows ChatBase's tab_a/b/c buttons; Quest's ChatArea(false) hides them.
+  if (tabs) {
+    for (const [index, tab] of (chat.tabs ?? []).entries()) {
+      const image = sprite(decoration, tab.up);
+      if (!image) continue;
+      image.className = 'quest-battle-chat-tab';
+      image.dataset.tab = CHAT_TABS[index];
+      // SimpleButton states share one footprint; the view swaps the drawn state.
+      for (const state of ['up', 'over', 'down']) if (tab[state]?.file) image.dataset[state] = art + tab[state].file;
+    }
+  }
+  for (const [index, { text, x, y, width, height, color }] of chat.labels.entries()) {
     const label = document.createElement('span');
     label.className = 'quest-battle-chat-label';
+    label.dataset.tab = CHAT_TABS[index];
     label.textContent = text;
     label.style.color = color;
     place(label, x, y, width, height);
     decoration.append(label);
   }
   return decoration;
+}
+
+const CHAT_TABS = ['all', 'chat', 'game'];
+const CHAT_TAB_COLORS = { selected: '#ff3030', idle: '#000000' }; // SelectedChatTab / ChatTab
+
+// Tab clicks follow ChatBase: the chosen button hides, the others show, and ChatArea shows that log.
+function renderChatTabs(battle, chat, decoration, gameLog) {
+  if (!decoration || !chat?.tabs?.length) return null;
+  const root = layer(battle, 'quest-battle-chat-tabs', 18, 'quest-battle-chat-tabs');
+  const select = name => {
+    battle.dataset.chatTab = name;
+    for (const image of decoration.querySelectorAll('.quest-battle-chat-tab')) image.hidden = image.dataset.tab === name;
+    for (const label of decoration.querySelectorAll('.quest-battle-chat-label')) {
+      label.style.color = label.dataset.tab === name ? CHAT_TAB_COLORS.selected : CHAT_TAB_COLORS.idle;
+    }
+    gameLog?.show(name !== 'chat');
+  };
+  for (const [index, tab] of chat.tabs.entries()) {
+    const name = CHAT_TABS[index];
+    const [x, y, width, height] = tab.hit;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'quest-battle-chat-tab-button';
+    button.id = `quest-battle-chat-tab-${name}`;
+    button.setAttribute('aria-label', chat.labels[index]?.text ?? name);
+    place(button, x, y, width, height);
+    const state = value => {
+      const image = decoration.querySelector(`.quest-battle-chat-tab[data-tab="${name}"]`);
+      if (image?.dataset[value]) image.src = image.dataset[value];
+    };
+    button.addEventListener('pointerenter', () => state('over'));
+    button.addEventListener('pointerleave', () => state('up'));
+    button.addEventListener('pointerdown', () => state('down'));
+    button.addEventListener('pointerup', () => state('over'));
+    button.addEventListener('click', () => select(name));
+    root.append(button);
+  }
+  battle.dataset.chatTab = 'all';
+  return { root, select };
 }
 
 // ChatArea's Game/All TextArea (GameChatArea: white 10px, leading 2, textIndent 1) shows DuelMessage lines.
@@ -1457,6 +1508,9 @@ function renderGameLog(battle, chat) {
   place(root, area.x, area.y, area.width, area.height);
   let shown = 0;
   return {
+    root,
+    // The Chat tab shows ChatArea's separate chat TextArea, which no duel line reaches.
+    show(visible) { root.hidden = !visible; },
     update(messages) {
       if (!messages || messages.length === shown) return;
       // MessageLog keeps at most 999 lines; a shorter list means older lines were dropped.
@@ -2054,8 +2108,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   const skills = renderSkills(battle, hud.skills, definitions.get(player), definitions.get(encounter.opponentCardIds[0]),
     { signal, definitions });
   const skillPresentation = createSkillPresentation(skills);
-  const chat = renderChatDecoration(battle, hud.chat);
+  const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
   const gameLog = renderGameLog(battle, hud.chat);
+  const chatTabs = matchPlay ? renderChatTabs(battle, hud.chat, chat, gameLog) : null;
   const health = renderHealth(main, assets, encounter, definitions, signal);
   const opponentHealth = main.querySelector('#quest-battle-opponent-hp');
   const healthIndicators = [
@@ -2146,7 +2201,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const hands = createHands(battle);
   const covered = createCoveredOpponentCards(hands, signal);
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
-    bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
+    gameLog?.root, chatTabs?.root, bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
   const move = createQuestBattleMove({ battle, scene: matchPlay ?? scene, readBattle, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
     multi: encounter.duel.multi, signal, isCurrent, animate, wait,
     holdCardUse({ sequence, turn, exchangeKey }) {

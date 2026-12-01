@@ -188,7 +188,9 @@ QUEST_TURN_LIMIT = 18  # QuestController passes the original BATTLE_TIMEOUT_TURN
 
 
 def kind(tag):
-    return tag.tag.removeprefix(NS)
+    name = tag.tag.removeprefix(NS)
+    # Some Flex SDK builds of SwfxPrinter label DefineShape4 (tag 83) as DefineShape6.
+    return "DefineShape4" if name == "DefineShape6" else name
 
 
 def translation(matrix):
@@ -865,7 +867,8 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
     return pieces, shapes
 
 
-def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False):
+def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False,
+            chat_tabs=False):
     manifest_path = art / "sources.json"
     manifest = json.loads(manifest_path.read_text())
     if manifest["assetRevision"] != REVISION:
@@ -875,7 +878,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     castle_stages = {stage: previous_stages[stage] for stage in ("0", "10") if stage in previous_stages}
     castle_art = {name: layer for name, layer in manifest["layers"].items()
                   if castle_stages and name.startswith("quest-battle-stage00-")}
-    selective = move_faces or battle_stages or character_change or battle_bonus
+    selective = move_faces or battle_stages or character_change or battle_bonus or chat_tabs
     if not selective:
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
@@ -1155,6 +1158,17 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
                                                ("Game", 611, "#000000"))],
         }
 
+    def chat_tab_art():
+        # Game and Match construct ChatArea(true): ChatBase shows tab_a/b/c, and a click hides the chosen one.
+        source = movie("chat_base")
+        chat = source.instance("chat_base")
+        _, contents = next(timeline(source.symbol(chat)))
+        tabs = []
+        for name in ("tab_a", "tab_b", "tab_c"):
+            (part,) = (part for part in contents if part.get("name") == name)
+            tabs.append(battle_button(source, f"chat-{name.replace('_', '-')}", source.offset(part, chat)))
+        return tabs
+
     def skill_art():
         source = movie("skill_base")
         base = source.instance("base")
@@ -1305,6 +1319,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             hud["table"]["change"] = character_change_table()
         if battle_bonus:
             manifest["battle"]["hud"]["bonus"].update(duel_bonus_art())
+        if chat_tabs:
+            manifest["battle"]["hud"]["chat"]["tabs"] = chat_tab_art()
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
         return
 
@@ -1629,8 +1645,9 @@ if __name__ == "__main__":
                         help="refresh only this battle stage in an existing output (repeatable)")
     parser.add_argument("--character-change", action="store_true",
                         help="refresh only the source character change scene artwork")
+    parser.add_argument("--chat-tabs", action="store_true", help="refresh only the Game/Match chat tab buttons")
     parser.add_argument("--battle-bonus", action="store_true",
                         help="refresh only the duel bonus message artwork")
     args = parser.parse_args()
     extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
-            args.character_change, battle_bonus=args.battle_bonus)
+            args.character_change, battle_bonus=args.battle_bonus, chat_tabs=args.chat_tabs)

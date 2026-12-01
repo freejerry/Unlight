@@ -142,6 +142,14 @@ def play_plain_move(pages, out):
     pages["host"].wait_for_timeout(8000)
     for role, page in pages.items():
         page.screenshot(path=str(out / f"{role}-after-move.png"))
+    # ChatBase tabs: Chat hides the duel lines, Game and All show them again.
+    host = pages["host"]
+    battle = host.locator("#quest-map-battle")
+    for tab in ("chat", "game", "all"):
+        host.locator(f"#quest-battle-chat-tab-{tab}").click()
+        expect(battle).to_have_attribute("data-chat-tab", tab, timeout=TIMEOUT)
+        expect(host.locator("#quest-battle-game-log")).to_be_visible(visible=tab != "chat")
+        host.screenshot(path=str(out / f"host-chat-tab-{tab}.png"))
 
 
 def drop_all(page, limit=8):

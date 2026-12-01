@@ -14490,6 +14490,177 @@
       "width": 184,
       "height": 32,
       "sha256": "048a3142206dbfc1b4a9fdcaedcddfdee08d2b870a1b1614a2f7ea1a8d14b5eb"
+    },
+    "quest-battle-chat-tab-a-up.png": {
+      "source": "data/image/game/chat_base.swf",
+      "sourceSha256": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        4
+      ],
+      "bitmapIds": [
+        3
+      ],
+      "sourceInstance": "tab_a",
+      "sourceState": "up",
+      "x": 452.05,
+      "y": 560.0,
+      "width": 52,
+      "height": 23,
+      "sha256": "6e85a65ddd9081af0750ac003a06e01f70e85fe655e6ef144b3ed76bdcfdd615"
+    },
+    "quest-battle-chat-tab-a-over.png": {
+      "source": "data/image/game/chat_base.swf",
+      "sourceSha256": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        6
+      ],
+      "bitmapIds": [
+        5
+      ],
+      "sourceInstance": "tab_a",
+      "sourceState": "over",
+      "x": 452.05,
+      "y": 560.0,
+      "width": 52,
+      "height": 23,
+      "sha256": "a73cf16d42f97f12fe5eba88d16289a830869232d5c914615c5eca03dc2f588a"
+    },
+    "quest-battle-chat-tab-a-down.png": {
+      "source": "data/image/game/chat_base.swf",
+      "sourceSha256": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        8
+      ],
+      "bitmapIds": [
+        7
+      ],
+      "sourceInstance": "tab_a",
+      "sourceState": "down",
+      "x": 452.05,
+      "y": 560.0,
+      "width": 52,
+      "height": 23,
+      "sha256": "a73cf16d42f97f12fe5eba88d16289a830869232d5c914615c5eca03dc2f588a"
+    },
+    "quest-battle-chat-tab-b-up.png": {
+      "source": "data/image/game/chat_base.swf",
+      "sourceSha256": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        11
+      ],
+      "bitmapIds": [
+        10
+      ],
+      "sourceInstance": "tab_b",
+      "sourceState": "up",
+      "x": 452.05,
+      "y": 583.0,
+      "width": 52,
+      "height": 23,
+      "sha256": "b093af7f334cd93ae061e427f3550a67de396f31965184749a13fbf93275c823"
+    },
+    "quest-battle-chat-tab-b-over.png": {
+      "source": "data/image/game/chat_base.swf",
+      "sourceSha256": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        13
+      ],
+      "bitmapIds": [
+        12
+      ],
+      "sourceInstance": "tab_b",
+      "sourceState": "over",
+      "x": 452.05,
+      "y": 583.0,
+      "width": 52,
+      "height": 23,
+      "sha256": "d6201a4d0722aaea034f7082018a024f7a581b519fce7e3543bc378f565d501a"
+    },
+    "quest-battle-chat-tab-b-down.png": {
+      "source": "data/image/game/chat_base.swf",
+      "sourceSha256": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        15
+      ],
+      "bitmapIds": [
+        14
+      ],
+      "sourceInstance": "tab_b",
+      "sourceState": "down",
+      "x": 452.05,
+      "y": 583.0,
+      "width": 52,
+      "height": 23,
+      "sha256": "d6201a4d0722aaea034f7082018a024f7a581b519fce7e3543bc378f565d501a"
+    },
+    "quest-battle-chat-tab-c-up.png": {
+      "source": "data/image/game/chat_base.swf",
+      "sourceSha256": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        18
+      ],
+      "bitmapIds": [
+        17
+      ],
+      "sourceInstance": "tab_c",
+      "sourceState": "up",
+      "x": 452.05,
+      "y": 606.0,
+      "width": 52,
+      "height": 23,
+      "sha256": "6c3faaa784fe85d1a607f32e2a96f1485ae163da10b80974c9a31d088f340193"
+    },
+    "quest-battle-chat-tab-c-over.png": {
+      "source": "data/image/game/chat_base.swf",
+      "sourceSha256": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        20
+      ],
+      "bitmapIds": [
+        19
+      ],
+      "sourceInstance": "tab_c",
+      "sourceState": "over",
+      "x": 452.05,
+      "y": 606.0,
+      "width": 52,
+      "height": 23,
+      "sha256": "3c9063336bd0df1349a85f8470a3583f0fd8b255feec59923324bc1901426e60"
+    },
+    "quest-battle-chat-tab-c-down.png": {
+      "source": "data/image/game/chat_base.swf",
+      "sourceSha256": "44b00703d2ae7ffb6d9c10eb655d3dbf95070509cbb35e0509dfb3be25cb947b",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        22
+      ],
+      "bitmapIds": [
+        21
+      ],
+      "sourceInstance": "tab_c",
+      "sourceState": "down",
+      "x": 452.05,
+      "y": 606.0,
+      "width": 52,
+      "height": 23,
+      "sha256": "3c9063336bd0df1349a85f8470a3583f0fd8b255feec59923324bc1901426e60"
     }
   },
   "searchThumbnails": {
@@ -22238,6 +22409,95 @@
             "width": 60,
             "height": 20,
             "color": "#000000"
+          }
+        ],
+        "tabs": [
+          {
+            "up": {
+              "file": "quest-battle-chat-tab-a-up.png",
+              "x": 452.05,
+              "y": 560.0,
+              "width": 52,
+              "height": 23
+            },
+            "over": {
+              "file": "quest-battle-chat-tab-a-over.png",
+              "x": 452.05,
+              "y": 560.0,
+              "width": 52,
+              "height": 23
+            },
+            "down": {
+              "file": "quest-battle-chat-tab-a-down.png",
+              "x": 452.05,
+              "y": 560.0,
+              "width": 52,
+              "height": 23
+            },
+            "hit": [
+              452.05,
+              560.0,
+              52.0,
+              23.0
+            ]
+          },
+          {
+            "up": {
+              "file": "quest-battle-chat-tab-b-up.png",
+              "x": 452.05,
+              "y": 583.0,
+              "width": 52,
+              "height": 23
+            },
+            "over": {
+              "file": "quest-battle-chat-tab-b-over.png",
+              "x": 452.05,
+              "y": 583.0,
+              "width": 52,
+              "height": 23
+            },
+            "down": {
+              "file": "quest-battle-chat-tab-b-down.png",
+              "x": 452.05,
+              "y": 583.0,
+              "width": 52,
+              "height": 23
+            },
+            "hit": [
+              452.05,
+              583.0,
+              52.0,
+              23.0
+            ]
+          },
+          {
+            "up": {
+              "file": "quest-battle-chat-tab-c-up.png",
+              "x": 452.05,
+              "y": 606.0,
+              "width": 52,
+              "height": 23
+            },
+            "over": {
+              "file": "quest-battle-chat-tab-c-over.png",
+              "x": 452.05,
+              "y": 606.0,
+              "width": 52,
+              "height": 23
+            },
+            "down": {
+              "file": "quest-battle-chat-tab-c-down.png",
+              "x": 452.05,
+              "y": 606.0,
+              "width": 52,
+              "height": 23
+            },
+            "hit": [
+              452.05,
+              606.0,
+              52.0,
+              23.0
+            ]
           }
         ]
       },

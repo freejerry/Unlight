@@ -126,7 +126,9 @@
 
 新版補上 Flash `ChatArea` 的對戰記錄。Ruby 以 `sc_message_str_data`（Game `SC6`、Quest `SC36`）送出「編號:參數」，新版照 `DuelMessage.as` 的繁中表轉成文字，`sc_message`（`SC5`／`SC35`）則原樣顯示。開場在 `SC10` 之前送出的「開始遊戲與 對手」由開場觀察者先收下，接進戰鬥後的記錄。訊息走同一個 Game 觀察者，但不改變戰鬥狀態，也不會讓戰鬥轉為無法確認。文字依 `GameChatArea`：白色 10px、每行約 15.5px，畫在 (168,560) 285×68 的區域，保留最近 999 行並捲到最新一行。實跑：3vs3 開局後顯示「開始遊戲與 對手名」「開始Multi Duel」「相手 取得主動權」「現在的距離 2」，與 Flash 同局的行位一致（Ruffle 缺中文字形，只看得到英數部分）。 [新版訊息區](multiplayer-3v3/21-native-game-log.jpg) · [訊息表](../../../web-client/duel-message.js)
 
-尚待驗收：其餘角色技能的真人實跑、訊息出現時機與 Flash 動畫佇列的逐格對照、All／Chat／Game 分頁切換。另有繁中 Flash 雙端同局對照、和局後的領獎流程，以及 `SC62`、`SC63` 畫面表現與 Flash 的對照。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
+真人對戰另有 `ChatBase` 的三顆分頁按鈕（`tab_a/b/c`，由 `chat_base.swf` 抽出 up 狀態，`extract_quest_detail_art.py --chat-tabs`）。開場三顆都顯示，點選的那顆隱藏、標籤轉紅（`SelectedChatTab`），其餘標籤為黑。All 與 Game 顯示對戰記錄，Chat 是另一個聊天區，不含對戰記錄。任務用 `ChatArea(false)`，不顯示分頁按鈕。實跑在 3vs3 移動後依序點 Chat、Game、All 驗證。Flex 4 的 SwfxPrinter 把 `DefineShape4` 輸出成 `DefineShape6`，抽圖工具已視為同一種。 [Game 分頁](multiplayer-3v3/22-native-chat-tab-game.jpg)
+
+尚待驗收：其餘角色技能的真人實跑、訊息出現時機與 Flash 動畫佇列的逐格對照。另有繁中 Flash 雙端同局對照、和局後的領獎流程，以及 `SC62`、`SC63` 畫面表現與 Flash 的對照。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
 
 ## 目前整合版
 
