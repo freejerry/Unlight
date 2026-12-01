@@ -31,7 +31,65 @@ const DUEL_MSGDLG_ARROW_DEF_UP: i64 = 25;
 
 /// `Time.now.min`; UNLIGHT_NOW_MIN pins it (the Ruby side reads the clock).
 
+/// The card `transform_of_fire` brings in.
+pub const TRANSFORM_OF_FIRE_CARD_ID: i64 = 20011;
+
 impl World {
+    /// `transform_of_fire`: the current card becomes CharaCard 20011.
+    ///
+    /// Ruby puts a new CharaCard in the entrant's slot; the old card and its
+    /// CharaCardEvent (whose function is running) are never finalized, so
+    /// their hooks and listeners go on. The old card moves to
+    /// `charas[2 + owner]` at the same index and keeps all of that.
+    fn transform_of_fire(&mut self, s: usize, i: usize) {
+        let owner = self.charas[s][i].owner;
+        self.ev(Obj::Ent(owner as u8), "cured_event", vec![]);
+        self.ents[owner].chara_change_force = true;
+        let cur = self.ents[owner].current_chara_card_no;
+        self.ents[owner].chara_change_index = Some(cur as i64);
+        // owner.current_chara_card.remove_event
+        self.chara_remove_event(owner, cur);
+        // owner.change_current_chara_card(20011)
+        let Some(row) = self.m.transform_cards.get(&TRANSFORM_OF_FIRE_CARD_ID).cloned() else {
+            panic!("undefined method `hp' for nil:NilClass")
+        };
+        let hp = row.hp;
+        let new = super::chara::Chara { row, ..Default::default() };
+        let old = std::mem::replace(&mut self.charas[owner][cur], new);
+        let ghosts = &mut self.charas[2 + owner];
+        while ghosts.len() <= cur {
+            ghosts.push(Default::default());
+        }
+        ghosts[cur] = old;
+        let ghost = Obj::Chara((2 + owner) as u8, cur as u8);
+        self.rekey_obj(Obj::Chara(owner as u8, cur as u8), ghost);
+        self.ents[owner].hit_points[cur] = hp;
+        self.ents[owner].hit_points_max[cur] = hp;
+        // `self` is the old card's event object wherever it lives now.
+        let me = if (s, i) == (owner, cur) { ghost } else { Obj::Chara(s as u8, i as u8) };
+        self.ev(me, "change_chara_card_event", vec![V::I(TRANSFORM_OF_FIRE_CARD_ID)]);
+        // duel.init_chara_card(owner.current_chara_card, owner, foe, cur):
+        // `@cards2[0].finalize_event` then `@cards2[0] = card`. @cards2 is the
+        // second entrant's card array, so for its first card this finalizes
+        // the new card (which has no event yet) and stores it where it is.
+        // Any other owner or index would finalize the second entrant's first
+        // card and put the one new object in two slots, which the shipped
+        // data (the creator is the only card of CPU deck 10061) never does.
+        if owner != 1 || cur != 0 {
+            unimplemented!("transform_of_fire away from the second entrant's first card");
+        }
+        self.chara_init_card(owner, cur, owner);
+        self.chara_init_event(owner, cur);
+        let Obj::Chara(ms, mi) = me else { unreachable!() };
+        let pid = self.charas[ms as usize][mi as usize]
+            .passives
+            .iter()
+            .find(|p| p.0 == PASSIVE_CREATOR)
+            .map(|p| V::I(p.1))
+            .unwrap_or(V::Nil);
+        self.ev(me, "use_passive_event", vec![pid]);
+    }
+
     /// `Time.now.min` (the duel clock `now` is in microseconds).
     fn now_min(&self) -> i64 {
         (self.now.div_euclid(1_000_000) / 60).rem_euclid(60)
@@ -319,13 +377,13 @@ impl World {
                     }
                     self.set_pe(s, i, PASSIVE_CREATOR, true);
                     if self.duel.turn == 18 && self.cur_chara(owner).row.id != 20011 {
-                        unimplemented!("transform_of_fire");
+                        self.transform_of_fire(s, i);
                     }
                 }
             }
             "use_creator_passive" => {
                 if pe(self, PASSIVE_CREATOR) && hp(self, owner) <= 0 && self.cur_chara(owner).row.id != 20011 {
-                    unimplemented!("transform_of_fire");
+                    self.transform_of_fire(s, i);
                 }
             }
             "finish_creator_passive" => {

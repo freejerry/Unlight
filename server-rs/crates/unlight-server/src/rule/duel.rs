@@ -117,7 +117,8 @@ impl World {
             deck: Default::default(),
             edecks: Default::default(),
             cards: Vec::new(),
-            charas: [Vec::new(), Vec::new()],
+            charas: [Vec::new(), Vec::new(), Vec::new(), Vec::new()],
+            rekey_log: Vec::new(),
             ai: None,
             rewards: [None, None],
         };

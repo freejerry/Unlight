@@ -210,6 +210,9 @@ pub struct Master {
     pub reward_datas: HashMap<i64, reward::RewardRow>,
     /// chara_cards with id <= 1000, by id (`get_search_card_id`).
     pub cc_search: Vec<reward::CcSearch>,
+    /// The cards a duel can bring in by id (`CharaCard[20011]` of the
+    /// creator passive's transformation).
+    pub transform_cards: HashMap<i64, CcRow>,
 }
 
 impl Master {
@@ -265,7 +268,13 @@ pub struct World {
     pub deck: DeckSt,
     pub edecks: [DeckSt; 2],
     pub cards: Vec<Card>,
-    pub charas: [Vec<Chara>; 2],
+    /// The chara cards of each entrant, then (index `2 + entrant`) the
+    /// cards a transformation replaced: Ruby keeps the old CharaCardEvent
+    /// alive with its hooks and listeners, so it lives on here at the index
+    /// it had in the deck.
+    pub charas: [Vec<Chara>; 4],
+    /// The object renames of `rekey_obj`, for hook lists being walked.
+    pub rekey_log: Vec<(Obj, Obj)>,
     pub ai: Option<Ai>,
     pub rewards: [Option<reward::RewardSt>; 2],
 }

@@ -281,10 +281,23 @@ impl World {
     fn send_all_hook(&mut self, obj: Obj, name: Name, l: HookList) {
         let mut li = self.hook_list(obj, name, l).clone();
         let mut all_end = true;
+        let mut renamed = self.rekey_log.len();
         while all_end {
             let mut i = 0;
             while i < li.len() {
                 self.call_hook(li[i].0, vec![]);
+                // The copied Method objects stay bound to a replaced card's object.
+                if self.rekey_log.len() != renamed {
+                    for &(old, new) in &self.rekey_log[renamed..] {
+                        for e in li.iter_mut() {
+                            match &mut e.0 {
+                                Hook::Func(o, _) | Hook::Remove(o, _) if *o == old => *o = new,
+                                _ => {}
+                            }
+                        }
+                    }
+                    renamed = self.rekey_log.len();
+                }
                 let live = self.hook_list(obj, name, l).len();
                 if li.len() == live {
                     if i + 1 == li.len() {
@@ -321,6 +334,47 @@ impl World {
         let t = self.dist_get(obj, target);
         let rm = (Hook::Remove(obj, name), -1);
         self.hook_list(t, hooked, HookList::Before).retain(|e| *e != rm);
+    }
+
+    /// Moves everything the engine keeps for `old` (event states, its hooks
+    /// in other objects' lists, its listener methods, context frames) to
+    /// `new`: the Ruby object goes on living under another name while a new
+    /// object takes its place.
+    pub(crate) fn rekey_obj(&mut self, old: Obj, new: Obj) {
+        let keys: Vec<(Obj, Name)> = self.states.keys().filter(|k| k.0 == old).cloned().collect();
+        for k in keys {
+            let st = self.states.remove(&k).unwrap();
+            self.states.insert((new, k.1), st);
+        }
+        let hook = |h: &mut Hook| match h {
+            Hook::Func(o, _) | Hook::Remove(o, _) if *o == old => *o = new,
+            _ => {}
+        };
+        let listener = |l: &mut Listener| match l {
+            Listener::Method(o, _) if *o == old => *o = new,
+            _ => {}
+        };
+        for st in self.states.values_mut() {
+            st.before.iter_mut().for_each(|e| hook(&mut e.0));
+            st.after.iter_mut().for_each(|e| hook(&mut e.0));
+            if let Some(p) = st.proxy.as_mut() {
+                hook(p);
+            }
+            st.start_handlers.iter_mut().for_each(listener);
+            st.start_done.iter_mut().for_each(listener);
+            st.finish_handlers.iter_mut().for_each(listener);
+        }
+        for c in self.chains.iter_mut() {
+            for f in c.frames.iter_mut() {
+                if f.obj == old {
+                    f.obj = new;
+                }
+            }
+        }
+        if self.resumed.remove(&old) {
+            self.resumed.insert(new);
+        }
+        self.rekey_log.push((old, new));
     }
 
     /// The `delete_if` of `delete_feat_hook`: drop the hook entries of event

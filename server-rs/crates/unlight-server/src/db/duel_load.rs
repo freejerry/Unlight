@@ -125,6 +125,11 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     {
         m.cc_search.push(CcSearch { id, name: name.unwrap_or_default(), rarity: n(rarity), level: n(level), charactor_id: n(cid) });
     }
+    for id in [crate::rule::passives::TRANSFORM_OF_FIRE_CARD_ID] {
+        if let Some(row) = chara_card(pool, &m, id).await? {
+            m.transform_cards.insert(id, row);
+        }
+    }
     Ok(m)
 }
 
