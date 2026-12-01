@@ -806,10 +806,33 @@ impl QuestServer {
         duel_ctrl::debug_code(w, 0, code)?;
         self.pump(conn, ctx).await
     }
+
+    /// `logout` of this connection; `pushed`: the connection that pushed it
+    /// out already took it off the online list.
+    async fn leave(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, pushed: bool) {
+        if conn.session.player.is_some() {
+            // do_logout
+            conn.avatar = None;
+            conn.avatar_reward = false;
+            conn.reward_world = None;
+            let id = if pushed { None } else { conn.session.player.as_ref().map(|p| p.id) };
+            self.online.delete(ctx, id);
+            if conn.duel_on {
+                tracing::info!("<UID:{}>QuestServer: [Duel.destruct]", conn.session.uid);
+                Self::stop_duel(conn);
+                conn.world = None;
+                ctx.send(send::sc_error_no(ERROR_GAME_QUIT));
+            }
+            tracing::info!("<UID:{}>QuestServer: [LogOut] {}", conn.session.uid, ctx.ip);
+            conn.session.player = None;
+        }
+        ctx.close();
+    }
 }
 
 fn q_id(inv: &QuestInv) -> i64 {
     inv.quest_id.unwrap_or(0)
+
 }
 
 impl Service for QuestServer {
@@ -840,18 +863,20 @@ impl Service for QuestServer {
             }
             Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
                 LoginStep::Accepted { previous } => {
+                    let id = conn.session.player.as_ref().unwrap().id;
                     if let Some((_, is_self)) = previous {
-                        tracing::info!("<UID:{uid}>QuestServer: [login push out] pushed out");
+                        tracing::info!("<UID:{id}>QuestServer: [login push out] pushed out");
+                        // pushout: online_list[id].player.logout(true), then online_list[id].logout.
+                        conn.session.player.as_mut().unwrap().logout(&self.pool, true).await?;
                         if is_self {
-                            ctx.close();
-                            conn.session.player = None;
+                            self.logout(conn, ctx).await;
                             return Ok(());
                         }
-                        if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
+                        if let Some((_, tx)) = self.online.get(id) {
+                            self.online.delete_player(id);
                             let _ = tx.send(Control::PushOut);
                         }
                     }
-                    let id = conn.session.player.as_ref().unwrap().id;
                     self.online.regist(ctx, id);
                     ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
                     let r = self.do_login(conn, ctx).await;
@@ -972,10 +997,7 @@ impl Service for QuestServer {
 
     async fn control(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => {
-                ctx.close();
-                conn.session.player = None;
-            }
+            Control::PushOut => self.leave(conn, ctx, true).await,
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
             // The tick's sender is dropped (and the ticker goes on) when this returns.
             Control::DuelTick(_ack) => {
@@ -997,22 +1019,7 @@ impl Service for QuestServer {
     }
 
     async fn logout(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
-        if conn.session.player.is_some() {
-            // do_logout
-            conn.avatar = None;
-            conn.avatar_reward = false;
-            conn.reward_world = None;
-            self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
-            if conn.duel_on {
-                tracing::info!("<UID:{}>QuestServer: [Duel.destruct]", conn.session.uid);
-                Self::stop_duel(conn);
-                conn.world = None;
-                ctx.send(send::sc_error_no(ERROR_GAME_QUIT));
-            }
-            tracing::info!("<UID:{}>QuestServer: [LogOut] {}", conn.session.uid, ctx.ip);
-            conn.session.player = None;
-        }
-        ctx.close();
+        self.leave(conn, ctx, false).await;
     }
 
     async fn unbind(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
