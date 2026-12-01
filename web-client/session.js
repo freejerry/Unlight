@@ -22,7 +22,8 @@ import {
   RAID_PEERS, RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY, RAID_DATA_NOTICE_REPLY,
   RAID_DATA_NOTICE_REQUEST, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_DECK_INDEX_REQUEST, RAID_DATA_RANK_REPLY, RAID_DATA_BOSS_HP_REPLY,
   RAID_DATA_RANK_INFO_REQUEST, RAID_DATA_UPDATE_BOSS_HP_REQUEST, RAID_RANK_LIST_REQUEST, RAID_RANK_INFO_REQUEST, RAID_RANK_LIST_REPLY, RAID_RANK_REPLY,
-  RAID_DATA_BOSS_DAMAGE_REPLY, createProfoundRanking, readRaidBossDamage, readRaidRankingList, readRaidProfoundInventory, readRaidNotice, readRaidRank, readRaidBossHp, parseRaidTime,
+  RAID_DATA_BOSS_DAMAGE_REPLY, RAID_DATA_GIVE_UP_REQUEST, RAID_DATA_GET_PROFOUND_REQUEST, RAID_DATA_HASH_REQUEST,
+  RAID_DATA_HASH_REPLY, RAID_DATA_CHANGE_CONFIG_REQUEST, RAID_DATA_CHECK_REWARD_REQUEST, profoundResendChange, readRaidError, readRaidHash, createProfoundRanking, readRaidBossDamage, readRaidRankingList, readRaidProfoundInventory, readRaidNotice, readRaidRank, readRaidBossHp, parseRaidTime,
 } from './raid-data.js';
 import { formatDuelMessage, formatHitPointMessage } from './duel-message.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
@@ -6925,14 +6926,23 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const list = new Promise((resolve, reject) => { listed = { resolve, reject }; });
       dataPeer.socket.observe([RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY,
         RAID_DATA_NOTICE_REPLY, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_RANK_REPLY, RAID_DATA_BOSS_HP_REPLY,
-        RAID_DATA_BOSS_DAMAGE_REPLY], (reply) => {
+        RAID_DATA_BOSS_DAMAGE_REPLY, RAID_DATA_HASH_REPLY], (reply) => {
         try {
           if (reply.command === RAID_DATA_INVENTORY_REPLY) {
             const row = readRaidProfoundInventory(reply);
             // Profound keeps the damage it shows (viewDamage) apart from the damage of the last inventory row.
+            const change = profoundResendChange(entry.profounds.get(row.profoundId), row);
             entry.profounds.set(row.profoundId, Object.freeze({ ...row, viewDamage: row.damage,
               closeAtTime: parseRaidTime(row.closeAt), createdAtTime: parseRaidTime(row.createdAt) }));
-            if (entry.ready) publish({ kind: 'profound', profoundId: row.profoundId });
+            if (entry.ready) publish({ kind: 'profound', profoundId: row.profoundId, change });
+          } else if (reply.command === RAID_DATA_ERROR_REPLY) {
+            const code = readRaidError(reply);
+            if (entry.ready) publish({ kind: 'error', code });
+          } else if (reply.command === RAID_DATA_HASH_REPLY) {
+            const { profoundId, hash, copyType, defeatReward } = readRaidHash(reply);
+            const row = entry.profounds.get(profoundId);
+            if (row) entry.profounds.set(profoundId, Object.freeze({ ...row, copyType, defeatReward }));
+            if (entry.ready) publish({ kind: 'hash', profoundId, hash });
           } else if (reply.command === RAID_DATA_INVENTORY_FINISH_REPLY) {
             reply.done();
             listed.resolve();
@@ -6992,7 +7002,19 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           const row = entry.profounds.get(profoundId);
           if (row && live()) dataPeer.socket.send(RAID_DATA_UPDATE_BOSS_HP_REQUEST, [profoundId, row.damage]);
         },
-        subscribe(listener, { signal: scope } = {}) {
+        // RaidDataCtrl.giveUpProfound sends the inventory row of the Profound.
+        giveUp(profoundId) {
+          const row = entry.profounds.get(profoundId);
+          if (live()) dataPeer.socket.send(RAID_DATA_GIVE_UP_REQUEST, [row?.inventoryId ?? 0]);
+        },
+        requestNotice() { if (live()) dataPeer.socket.send(RAID_DATA_NOTICE_REQUEST, []); },
+        checkReward() { if (live()) dataPeer.socket.send(RAID_DATA_CHECK_REWARD_REQUEST, []); },
+        getProfound(hash) { if (live()) dataPeer.socket.send(RAID_DATA_GET_PROFOUND_REQUEST, [hash]); },
+        requestHash(profoundId) { if (live()) dataPeer.socket.send(RAID_DATA_HASH_REQUEST, [profoundId]); },
+        changeConfig(profoundId, copyType, defeatReward) {
+          if (live()) dataPeer.socket.send(RAID_DATA_CHANGE_CONFIG_REQUEST, [profoundId, copyType, signedByte(defeatReward ? 1 : 0)]);
+        },
+                subscribe(listener, { signal: scope } = {}) {
           if (scope?.aborted || typeof listener !== 'function') return () => {};
           const stop = () => { entry.listeners.delete(listener); };
           entry.listeners.add(listener);

@@ -42,9 +42,9 @@
 #lobby-raid .raid-chat-window { z-index: 0; translate: var(--raid-chat-x, -368px) 0; }
 #lobby-raid .raid-chat-mask { overflow: hidden; }
 #lobby-raid .raid-chat-blur { translate: calc(-1 * var(--raid-chat-x, -368px)) 0; }
-#lobby-raid .raid-count-art, #lobby-raid #lobby-raid-count, #lobby-raid #lobby-raid-code { z-index: 0; }
-#lobby-raid :is(#lobby-raid-chat-open, #lobby-raid-chat-close) { z-index: 0; }
+#lobby-raid .raid-count-art, #lobby-raid #lobby-raid-count { z-index: 0; }
 #lobby-raid .raid-map { z-index: 1; }
+#lobby-raid :is(#lobby-raid-code, #lobby-raid-chat-open, #lobby-raid-chat-close) { z-index: 1; }
 #lobby-raid .avatar-layer { z-index: 3; pointer-events: none; }
 #lobby-raid .avatar-portrait { left: 525px; }
 #lobby-raid .avatar-status { pointer-events: auto; }
@@ -251,3 +251,118 @@
   paint-order: stroke fill;
 }
 #lobby-raid .raid-info-my-point { font-size: 14px; line-height: 16px; text-align: center; -webkit-text-stroke-width: 2px; }
+
+/* RaidView._frontContainer: the Flex panels above the scene. The scene below is inert while one is open. */
+#lobby-raid .raid-front { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
+#lobby-raid .raid-front > section { position: absolute; pointer-events: auto; }
+#lobby-raid .raid-front > section[hidden] { display: none; }
+/* Panel in UL.css: panel_gene.png stretched over the whole 250 px wide plate. */
+#lobby-raid .raid-flex-panel {
+  top: 230px;
+  left: 255px;
+  width: 250px;
+  height: 150px;
+  background: url("/source-login/assets/panel_gene.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  color: #000;
+}
+#lobby-raid .raid-flex-panel > *, #lobby-raid .raid-copy-owner > *, #lobby-raid #lobby-raid-start-panel > * {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+}
+#lobby-raid .raid-panel-title { inset: 6px auto auto 10px; font: 12px/16px Verdana, 'Unlight Friend Ming', serif; }
+/* BuySendPanelLabel: white bold 12 px mincho, centred. */
+#lobby-raid .raid-panel-label {
+  padding: 2px;
+  color: #fff;
+  font: bold 12px/16px 'Unlight Friend Ming', serif;
+  text-align: center;
+  white-space: nowrap;
+}
+/* A plain TextField: device font, 12 px, wrapped in its box. */
+#lobby-raid .raid-panel-text {
+  padding: 2px;
+  overflow: hidden;
+  color: #fff;
+  font: 12px/14px 'Times New Roman', Times, serif;
+  overflow-wrap: anywhere;
+}
+#lobby-raid .raid-panel-dim { opacity: .5; }
+#lobby-raid .raid-flex-button {
+  height: 23px;
+  padding: 2px;
+  border: 1px solid;
+  border-color: #666 #555 #333;
+  border-radius: 3px;
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
+    linear-gradient(rgb(255 255 255 / 60%), rgb(204 204 204 / 40%));
+  color: #000;
+  font: bold 12px/1 Palatino, 'Unlight Friend Ming', Georgia, serif;
+  cursor: pointer;
+}
+#lobby-raid .raid-flex-button:hover {
+  border-color: #600 #500 #4c0000;
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%),
+    linear-gradient(rgb(255 255 255 / 75%), rgb(238 238 238 / 65%));
+  color: #fff;
+}
+#lobby-raid .raid-flex-button:active {
+  background: linear-gradient(rgb(255 255 255 / 60%), transparent 50%), linear-gradient(#e8d8d8, #c19999);
+  color: #600;
+}
+#lobby-raid .raid-flex-button:focus-visible { outline: 2px solid #600; outline-offset: 1px; }
+#lobby-raid #lobby-raid-code-input {
+  top: 60px;
+  left: 50px;
+  width: 160px;
+  height: 21px;
+  padding: 1px 2px;
+  border: 1px solid #b7babc;
+  border-radius: 0;
+  background: #fff;
+  color: #0b333c;
+  font: 12px/16px Verdana, var(--interface-font);
+  outline: none;
+}
+#lobby-raid :is(.match-create-picker, .match-create-options) { position: absolute; box-sizing: border-box; }
+#lobby-raid .match-create-picker {
+  border: 1px solid #656565;
+  border-bottom-color: #343434;
+  color: #27282b;
+  background: linear-gradient(#d8dade 2.5%, #b8bcc3 27.5%, #878d98 47.5%, #818893 52.5%, #666e7b 97.5%);
+  background-clip: padding-box;
+  cursor: pointer;
+}
+#lobby-raid .match-create-picker:active { background: linear-gradient(#ab8e94, #77767d); background-clip: padding-box; }
+#lobby-raid #lobby-raid-start-turn { padding: 0 20px 0 5px; font-size: 10px; line-height: 16px; }
+#lobby-raid #lobby-raid-start-turn::after { top: 6px; }
+#lobby-raid .raid-start-art { inset: 0; }
+#lobby-raid :is(#lobby-raid-start-ok, #lobby-raid-start-close) { padding: 0; border: 0; background: transparent; cursor: pointer; }
+/* GetSendPanelMapApLabel (bradley 20 px, centred) under a two-pixel glow: white, or black when the AP falls short. */
+#lobby-raid :is(#lobby-raid-start-ap, #lobby-raid-start-use-ap) {
+  padding-top: 2px;
+  color: #000;
+  font: 20px/24px "Bradley Gratis", Georgia, serif;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 0 2px #fff, 0 0 2px rgb(255 255 255 / 60%);
+}
+#lobby-raid #lobby-raid-start-use-ap[data-short='true'] { color: #f00; text-shadow: 0 0 2px #000, 0 0 2px rgb(0 0 0 / 60%); }
+/* RaidCodeCopyPanel: 250×150 for other avatars, 250×380 from y 190 for the finder (CONFIG::RAID_NEW_CONFIG_ON). */
+#lobby-raid #lobby-raid-copy-panel { top: 190px; }
+#lobby-raid #lobby-raid-copy-panel[data-owner='true'] { height: 380px; }
+#lobby-raid #lobby-raid-copy-panel[data-owner='false'] .raid-copy-owner { display: none; }
+#lobby-raid .raid-copy-owner { inset: 0; pointer-events: none; }
+#lobby-raid .raid-copy-owner > :is(button, div) { pointer-events: auto; }
+#lobby-raid #lobby-raid-copy-close {
+  top: 8px;
+  right: 8px;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(45deg, transparent 42%, #000 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, #000 42% 58%, transparent 58%);
+  cursor: pointer;
+}

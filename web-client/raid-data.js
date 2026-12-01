@@ -31,6 +31,7 @@ export const RAID_DATA_UPDATE_BOSS_HP_REQUEST = 12; // cs_update_boss_hp(prf_id,
 export const RAID_DATA_DECK_INDEX_REQUEST = 13;
 export const RAID_DATA_GET_PROFOUND_REQUEST = 14;
 export const RAID_DATA_HASH_REQUEST = 15;
+export const RAID_DATA_CHANGE_CONFIG_REQUEST = 16; // cs_change_profound_config(id, type, set_defeat_reward)
 
 const MAX_INT32 = 0x7fffffff;
 const TEXT_LIMIT = 4096;
@@ -81,6 +82,36 @@ export function readRaidError(reply) {
   const code = reply.int();
   reply.done();
   return code;
+}
+
+/** sc_get_profound_hash: the Raid code of one Profound with its copy permission and defeat-reward switch. */
+export function readRaidHash(reply) {
+  const profoundId = reply.int();
+  const hash = reply.string(TEXT_LIMIT, true);
+  const copyType = reply.int();
+  const defeatReward = flag(reply);
+  reply.done();
+  return Object.freeze({ profoundId, hash, copyType, defeatReward });
+}
+
+/**
+ * RaiddataServer.scResendProfoundInventory: what a resent row means against the row already held
+ * (Profound.getResendStatus, then ProfoundInventory.isGiveUp only when the state itself did not change).
+ */
+export function profoundResendChange(previous, row) {
+  if (!previous) return 'add';
+  const { state } = row;
+  if ((state === 3 && previous.state !== 3) || (state === 4 && previous.state !== 4)) return 'vanish';
+  if (state === 2 && previous.state !== 2) return 'finish';
+  if (state === 1 && previous.state === 0) return 'update';
+  const gaveUp = row.inventoryState === INVENTORY_GIVE_UP && ![3, INVENTORY_FAILED, INVENTORY_GIVE_UP].includes(previous.inventoryState);
+  return gaveUp ? 'vanish' : 'same';
+}
+
+/** RaidCodePanel.hash: a pasted link keeps the eleven characters after its last "pn". */
+export function raidCodeFromInput(text) {
+  if (text === '') return '';
+  return /^http/.test(text) ? text.split('pn').pop().slice(0, 11) : text;
 }
 
 /** sc_add_notice: Avatar#get_profound_notice text, parsed by the scene as LobbyNotice does. */

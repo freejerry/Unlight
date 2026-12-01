@@ -155,3 +155,46 @@ test('the detail panel reads its clock, ranking pages and damage rows as the Fla
     stateUpdate: true, repair: false });
   assert.equal(raid.readRaidBossDamage(row(1)).repair, true);
 });
+
+test('resent Profound rows, pasted codes and sc_send_profound_hash follow RaiddataServer and RaidCodePanel', async () => {
+  const raid = await import('../../web-client/raid-data.js');
+  const row = (state, inventoryState = 2) => ({ state, inventoryState });
+  // RaiddataServer.scResendProfoundInventory with Profound.getResendStatus.
+  assert.equal(raid.profoundResendChange(undefined, row(0)), 'add');
+  assert.equal(raid.profoundResendChange(row(0), row(3)), 'vanish');
+  assert.equal(raid.profoundResendChange(row(1), row(4)), 'vanish');
+  assert.equal(raid.profoundResendChange(row(1), row(2)), 'finish');
+  assert.equal(raid.profoundResendChange(row(0), row(1)), 'update');
+  assert.equal(raid.profoundResendChange(row(1), row(1)), 'same');
+  assert.equal(raid.profoundResendChange(row(2), row(2)), 'same');
+  // A give-up counts only while the Profound state stays as it was.
+  assert.equal(raid.profoundResendChange(row(1), row(1, 7)), 'vanish');
+  assert.equal(raid.profoundResendChange(row(1, 7), row(1, 7)), 'same');
+  assert.equal(raid.profoundResendChange(row(1, 5), row(1, 7)), 'same');
+  assert.equal(raid.profoundResendChange(row(1), row(2, 7)), 'finish');
+  // RaidCodePanel.hash.
+  assert.equal(raid.raidCodeFromInput(''), '');
+  assert.equal(raid.raidCodeFromInput('69eac654e24'), '69eac654e24');
+  assert.equal(raid.raidCodeFromInput('https://example.test/?pn69eac654e24&x=1'), '69eac654e24');
+  assert.equal(raid.raidCodeFromInput('http://pn.example.test/#pnabc'), 'abc');
+  // sc_send_profound_hash: prf_id, hash, copy_type and the defeat reward switch.
+  const packed = Buffer.concat([Buffer.from([0, raid.RAID_DATA_HASH_REPLY]), int(46), text('69eac654e24'), int(1), Buffer.from([1])]);
+  assert.deepEqual(raid.readRaidHash(readReply(packed)), { profoundId: 46, hash: '69eac654e24', copyType: 1, defeatReward: true });
+  assert.throws(() => raid.readRaidHash(readReply(Buffer.concat([packed.subarray(0, -1), Buffer.from([2])]))), /flag/);
+  assert.equal(raid.RAID_DATA_UPDATE_BOSS_HP_REQUEST, 12);
+  assert.equal(raid.RAID_DATA_CHANGE_CONFIG_REQUEST, 16);
+});
+
+test('the start panel art keeps raid_turn_ch geometry and StartBattlePanel boxes', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const index = JSON.parse(await readFile(new URL('../../source-login/raid-art/index.json', import.meta.url), 'utf8'));
+  assert.deepEqual([index.layers.startPanel.width, index.layers.startPanel.height], [352, 144]);
+  assert.deepEqual(index.startPanel.origin, [230, 250]);
+  assert.equal(index.startPanel.turns, 18);
+  assert.deepEqual(index.startPanel.turnBox, [45, 67, 40, 18]);
+  assert.equal(index.startPanel.dropdownRows, 5);
+  assert.deepEqual(index.buttons.startOk.hit, [96.05, 109, 159.95, 30]);
+  assert.deepEqual(index.buttons.startClose.hit, [328, 0, 24, 24]);
+  const strings = await import('../../source-login/error-strings.js');
+  assert.equal(Object.keys(strings.ERROR_STRINGS).length, 113);
+});

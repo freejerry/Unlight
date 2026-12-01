@@ -2,8 +2,9 @@
 """Open the new client's Raid scene for one seeded account and save its stage.
 
 The account is registered, seeded with `match-3v3-fixture.rb` and logged in through the title screen. The lobby's
-Raid entry is pressed, then each `--step` runs in order: `chat-open`, `chat-close`, `deck-next`, `deck-back`,
-`back`. Needs `run.py serve --raid` and a native gateway started with `--raid`.
+Raid entry is pressed, then each `--step` runs in order: the chat and deck buttons, `back`, `vortex` (the first
+vortex on the map) and the buttons of the code, give-up, start and copy panels, and `alert-ok` for a warning. `--code` is typed into the code panel
+before a `code-confirm` step. Needs `run.py serve --raid` and a native gateway started with `--raid`.
 """
 import argparse
 import os
@@ -16,7 +17,12 @@ from playwright.sync_api import expect, sync_playwright
 import capture_match_3v3 as cm
 
 STEPS = {"chat-open": "#lobby-raid-chat-open", "chat-close": "#lobby-raid-chat-close", "deck-next": "#lobby-raid-deck-next",
-         "deck-back": "#lobby-raid-deck-back", "back": "#lobby-raid-back"}
+         "deck-back": "#lobby-raid-deck-back", "back": "#lobby-raid-back", "code": "#lobby-raid-code",
+         "code-cancel": "#lobby-raid-code-cancel", "code-confirm": "#lobby-raid-code-confirm",
+         "vortex": ".raid-vortex-hit >> nth=0", "give": "#lobby-raid-give-up", "give-no": "#lobby-raid-give-up-no",
+         "give-yes": "#lobby-raid-give-up-yes", "start": "#lobby-raid-start", "start-turn": "#lobby-raid-start-turn",
+         "start-ok": "#lobby-raid-start-ok", "start-close": "#lobby-raid-start-close", "url": "#lobby-raid-url",
+         "copy-close": "#lobby-raid-copy-close", "alert-ok": "#login-alert button"}
 
 
 def grant_profounds(server, name, arguments):
@@ -37,6 +43,7 @@ def main():
     parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
     parser.add_argument("--hover-vortex", action="store_true", help="Hover the first vortex and save the mini info")
     parser.add_argument("--select-row", type=int, help="Click this list row (from 0) and save the stage")
+    parser.add_argument("--code", help="Text typed into the code panel before a code-confirm step")
     parser.add_argument("--step", action="append", default=[], choices=sorted(STEPS))
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
@@ -78,6 +85,8 @@ def main():
             shot += 1
             stage.screenshot(path=str(args.out / f"{shot:02d}-row-{args.select_row}.png"))
         for step in args.step:
+            if step == "code-confirm" and args.code:
+                page.locator("#lobby-raid-code-input").fill(args.code)
             page.locator(STEPS[step]).click()
             page.wait_for_timeout(1500)
             shot += 1

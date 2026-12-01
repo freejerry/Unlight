@@ -22,6 +22,7 @@ PINS = {
     'row': (f'{RAID}/raid_list.swf', '7818817fb98783b6d71e180ad2215950ea1dad7c7b475d72c8ef23fc693d8142'),
     'mini': (f'{RAID}/raid_info_mini.swf', 'bd475c2c1021f21449129e77dfa3a95196580803b920a991cf1c6b4878fc7b4a'),
     'info': (f'{RAID}/raid_info_ch.swf', '201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37'),
+    'turn': (f'{RAID}/raid_turn_ch.swf', 'c79bf573731f44b334eb85b7c96ff88fc368c025bd710ab1e334f349a4638d73'),
     'rankArrow': ('data/image/ranking/rankarrow.swf', '64150ff8de8684e9005b6c749b06e710a7dcd2ef2f27e7cf63a73bc4dc31ff51'),
     'vortexNormal': (f'{RAID}/vortex_normal.swf', '0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b'),
     'vortexAnother': (f'{RAID}/vortex_another.swf', '975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a'),
@@ -287,6 +288,15 @@ def extract(assets, output, swfdump):
     # ArrowImage.setDirection(1) stops rankarrow on frame 1 for every listed rank.
     rank_arrow = capture('rank-arrow.png', 'rankArrow', next(timeline(arrow.root))[1], sourceFrame=1)
 
+    turn = movies['turn']
+    _, placed = next(timeline(turn.root))
+    plates = [node for node in placed if 'name' not in node]
+    if [(int(node['depth']), turn.original_id(node)) for node in plates] != [(1, 2)]:
+        raise ValueError('Unexpected original Raid start panel plate')
+    layers['startPanel'] = capture('start-panel.png', 'turn', plates, sourceFrame=1)
+    for key, name, file in (('startOk', 'btn_ok', 'start-ok'), ('startClose', 'btn_close', 'start-close')):
+        buttons[key] = states(file, 'turn', turn.instance(name))
+
     provenance = [dict(source=path, sourceSha256=sha256((PROJECT / path).read_bytes()).hexdigest())
                   for path in (RAID_BG, RAID_DECK, RAID_LIST, RAID_POSITIONS, RAID_MINI, RAID_INFO, RAID_RANKING)]
     index = dict(assetRevision=REVISION, stage=[760, 680], layers=layers, buttons=buttons, chat=chat,
@@ -303,6 +313,9 @@ def extract(assets, output, swfdump):
                            hpGauge=[73, 59, 198, 3], timeGauge=[73, 80, 198, 3], alertScale=.25,
                            ranking=dict(rows=5, total=100, rank=[520, 5, 32, 20], arrow=[548, 8], name=[566, 8, 165, 20],
                                         rowHeight=16, arrowArt=rank_arrow, myRank=[325, 23, 60, 22], myPoint=[385, 25, 100, 22])),
+                 # StartBattlePanel: the plate at (230, 250), SelectTurnComboBox and the two AP labels.
+                 startPanel=dict(origin=[230, 250], turns=18, turnBox=[45, 67, 40, 18], dropdownRows=5, ap=[160, 64, 28, 50],
+                                 useAp=[170, 64, 200, 50]),
                  count=dict(label=[430, 485, 50, 40], fontSize=40, letterSpacing=2, glow=dict(color='#000000', blur=1.5, strength=16)),
                  deck=dict(origin=[125, 475], name=[65, 635], halfOrigin=[425, 545], halfName=[435, 635], halfScale=.5,
                            slideMs=200, ease='ease-out-sine', disabledMultiplier=.3),

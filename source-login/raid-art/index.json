@@ -67,6 +67,13 @@
       "y": 0.0,
       "width": 760,
       "height": 96
+    },
+    "startPanel": {
+      "file": "start-panel.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 352,
+      "height": 144
     }
   },
   "buttons": {
@@ -503,6 +510,64 @@
         "y": 72.0,
         "width": 16,
         "height": 16
+      }
+    },
+    "startOk": {
+      "hit": [
+        96.05,
+        109.0,
+        159.95,
+        30.0
+      ],
+      "up": {
+        "file": "start-ok-up.png",
+        "x": 96.0,
+        "y": 104.0,
+        "width": 160,
+        "height": 40
+      },
+      "over": {
+        "file": "start-ok-over.png",
+        "x": 96.0,
+        "y": 104.0,
+        "width": 160,
+        "height": 40
+      },
+      "down": {
+        "file": "start-ok-over.png",
+        "x": 96.0,
+        "y": 104.0,
+        "width": 160,
+        "height": 40
+      }
+    },
+    "startClose": {
+      "hit": [
+        328.0,
+        0.0,
+        24.0,
+        24.0
+      ],
+      "up": {
+        "file": "start-close-up.png",
+        "x": 328.0,
+        "y": 0.0,
+        "width": 24,
+        "height": 24
+      },
+      "over": {
+        "file": "start-close-over.png",
+        "x": 328.0,
+        "y": 0.0,
+        "width": 24,
+        "height": 24
+      },
+      "down": {
+        "file": "start-close-over.png",
+        "x": 328.0,
+        "y": 0.0,
+        "width": 24,
+        "height": 24
       }
     }
   },
@@ -1600,6 +1665,32 @@
         22
       ]
     }
+  },
+  "startPanel": {
+    "origin": [
+      230,
+      250
+    ],
+    "turns": 18,
+    "turnBox": [
+      45,
+      67,
+      40,
+      18
+    ],
+    "dropdownRows": 5,
+    "ap": [
+      160,
+      64,
+      28,
+      50
+    ],
+    "useAp": [
+      170,
+      64,
+      200,
+      50
+    ]
   },
   "count": {
     "label": [
@@ -3273,6 +3364,88 @@
         1
       ],
       "sourceFrame": 1
+    },
+    "start-panel.png": {
+      "source": "data/image/raid/raid_turn_ch.swf",
+      "sourceSha256": "c79bf573731f44b334eb85b7c96ff88fc368c025bd710ab1e334f349a4638d73",
+      "sha256": "5b5e12f27ec141fcd1b5285e170f8030464fc44b3e6eb623c3357d5a2c769e11",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "start-ok-up.png": {
+      "source": "data/image/raid/raid_turn_ch.swf",
+      "sourceSha256": "c79bf573731f44b334eb85b7c96ff88fc368c025bd710ab1e334f349a4638d73",
+      "sha256": "824ba582b09c7f9bb41ee7fc92761fef7b3109b59169b9fa59bc8bcdfd0b3a0c",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_ok",
+      "sourceButton": 8,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "start-ok-over.png": {
+      "source": "data/image/raid/raid_turn_ch.swf",
+      "sourceSha256": "c79bf573731f44b334eb85b7c96ff88fc368c025bd710ab1e334f349a4638d73",
+      "sha256": "f35704741daa3af2240222108e55bbe019abd924de8e8516d115f471aeab2b54",
+      "sourceShapes": [
+        6
+      ],
+      "sourceBitmaps": [
+        5
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_ok",
+      "sourceButton": 8,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "start-close-up.png": {
+      "source": "data/image/raid/raid_turn_ch.swf",
+      "sourceSha256": "c79bf573731f44b334eb85b7c96ff88fc368c025bd710ab1e334f349a4638d73",
+      "sha256": "8f0e0bfff94d19d9f0a97f5237224ae0a8219583afd97059e7e67ebc477c349d",
+      "sourceShapes": [
+        10
+      ],
+      "sourceBitmaps": [
+        9
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_close",
+      "sourceButton": 14,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "start-close-over.png": {
+      "source": "data/image/raid/raid_turn_ch.swf",
+      "sourceSha256": "c79bf573731f44b334eb85b7c96ff88fc368c025bd710ab1e334f349a4638d73",
+      "sha256": "39487ac9e011a09a775dce905ff87021f8491133e2626a8c6194a7dfd5994c2e",
+      "sourceShapes": [
+        12
+      ],
+      "sourceBitmaps": [
+        11
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_close",
+      "sourceButton": 14,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
     }
   }
 }

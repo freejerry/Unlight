@@ -1,9 +1,11 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { renderCharacterCard } from './character-card.js';
+import { ERROR_STRINGS } from './error-strings.js';
+import { mountFlexComboBox } from './flex-combo.js';
 import {
   battleProfoundCount, createVortexPositions, formatProfoundRest, formatRaidClock, PROFOUND_RANK_PAGE, PROFOUND_RANK_TOTAL, isProfoundFinished, isProfoundListed, isProfoundNearClosed,
-  isProfoundVanished, profoundBossHp, PROFOUND_SORT, sortProfounds,
+  isProfoundVanished, profoundBossHp, PROFOUND_SORT, raidCodeFromInput, sortProfounds,
 } from '/raid-data.js';
 
 const artwork = '/source-login/raid-art/';
@@ -94,7 +96,7 @@ async function paintDeckCards(deck, holder, session, signal) {
   }
 }
 
-export function mountRaid(host, { session, signal, onBack }) {
+export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWarning }) {
   const controller = new AbortController();
   const lifetime = AbortSignal.any([controller.signal, signal]);
   const document = host.ownerDocument;
@@ -169,8 +171,60 @@ export function mountRaid(host, { session, signal, onBack }) {
       <span class="raid-mini-hp"></span>
       <span class="raid-mini-gauge"></span>
     </div>
+    <div class="raid-front">
+      <section id="lobby-raid-code-panel" class="raid-flex-panel" role="dialog" aria-labelledby="lobby-raid-code-title" hidden>
+        <h2 id="lobby-raid-code-title" class="raid-panel-title">輸入</h2>
+        <p class="raid-panel-label" data-box="left:13px;top:40px;width:228px;height:50px">請輸入渦的代碼</p>
+        <input id="lobby-raid-code-input" type="text" maxlength="120" autocomplete="off" spellcheck="false" aria-label="渦的代碼">
+        <button id="lobby-raid-code-confirm" class="raid-flex-button" type="button" data-box="left:50px;top:100px;width:60px">輸入</button>
+        <button id="lobby-raid-code-cancel" class="raid-flex-button" type="button" data-box="left:120px;top:100px;width:80px">取消</button>
+      </section>
+      <section id="lobby-raid-give-up-panel" class="raid-flex-panel" role="alertdialog" aria-labelledby="lobby-raid-give-up-title" hidden>
+        <h2 id="lobby-raid-give-up-title" class="raid-panel-title">確認</h2>
+        <p class="raid-panel-label" data-box="left:13px;top:60px;width:228px;height:50px">確定要放棄這個渦嗎？</p>
+        <button id="lobby-raid-give-up-yes" class="raid-flex-button" type="button" lang="en" data-box="left:40px;top:100px;width:60px">Yes</button>
+        <button id="lobby-raid-give-up-no" class="raid-flex-button" type="button" lang="en" data-box="left:150px;top:100px;width:60px">No</button>
+      </section>
+      <section id="lobby-raid-help-panel" class="raid-flex-panel" role="alertdialog" aria-labelledby="lobby-raid-help-title" hidden>
+        <h2 id="lobby-raid-help-title" class="raid-panel-title">確認</h2>
+        <p class="raid-panel-text" data-box="left:13px;top:50px;width:228px;height:50px">要向上線中的其他玩家發出求救信號嗎?</p>
+        <button id="lobby-raid-help-yes" class="raid-flex-button" type="button" lang="en" data-box="left:40px;top:100px;width:60px">Yes</button>
+        <button id="lobby-raid-help-no" class="raid-flex-button" type="button" lang="en" data-box="left:150px;top:100px;width:60px">No</button>
+      </section>
+      <section id="lobby-raid-start-panel" role="dialog" aria-label="戰鬥開始" hidden>
+        <div class="raid-start-art" aria-hidden="true"></div>
+        <button id="lobby-raid-start-turn" class="match-create-picker" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-raid-start-turns"><span></span></button>
+        <div id="lobby-raid-start-turns" class="match-create-options" role="listbox" aria-label="參加戰鬥的回合數" hidden></div>
+        <p id="lobby-raid-start-ap" aria-label="每回合消耗的AP"></p>
+        <p id="lobby-raid-start-use-ap" aria-label="消耗的AP"></p>
+        <button id="lobby-raid-start-ok" type="button" aria-label="OK"></button>
+        <button id="lobby-raid-start-close" type="button" aria-label="關閉"></button>
+      </section>
+      <section id="lobby-raid-copy-panel" class="raid-flex-panel" role="dialog" aria-labelledby="lobby-raid-copy-title" data-owner="false" hidden>
+        <h2 id="lobby-raid-copy-title" class="raid-panel-title">RAID代碼</h2>
+        <button id="lobby-raid-copy-close" type="button" aria-label="關閉"></button>
+        <p class="raid-panel-text raid-panel-dim" data-box="left:13px;top:40px;width:228px;height:50px">讓大家知道這個RAID代碼，同心協力與渦的BOSS戰鬥吧！</p>
+        <p id="lobby-raid-copy-hash" class="raid-panel-text" data-box="left:13px;top:85px;width:228px;height:30px;text-align:center"></p>
+        <div class="raid-copy-owner">
+          <p class="raid-panel-text raid-panel-dim" data-box="left:13px;top:115px;width:228px;height:50px">傳送求救信號給可以參加的玩家</p>
+          <button id="lobby-raid-copy-help" class="raid-flex-button" type="button" data-box="left:95px;top:145px;width:60px">送出</button>
+          <p id="lobby-raid-copy-type-label" class="raid-panel-text raid-panel-dim" data-box="left:13px;top:175px;width:228px;height:30px;text-align:center">變更複製權限</p>
+          <button id="lobby-raid-copy-type" class="match-create-picker" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-raid-copy-types" data-box="left:55px;top:200px;width:140px;height:25px"><span></span></button>
+          <div id="lobby-raid-copy-types" class="match-create-options" role="listbox" aria-labelledby="lobby-raid-copy-type-label" hidden></div>
+          <p id="lobby-raid-copy-reward-label" class="raid-panel-text raid-panel-dim" data-box="left:13px;top:240px;width:228px;height:30px;text-align:center">變更擊破報酬的設定ON/OFF</p>
+          <button id="lobby-raid-copy-reward" class="match-create-picker" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-raid-copy-rewards" lang="en" data-box="left:55px;top:265px;width:140px;height:25px"><span></span></button>
+          <div id="lobby-raid-copy-rewards" class="match-create-options" role="listbox" aria-labelledby="lobby-raid-copy-reward-label" lang="en" hidden></div>
+          <button id="lobby-raid-copy-change" class="raid-flex-button" type="button" data-box="left:95px;top:320px;width:60px">變更</button>
+        </div>
+      </section>
+    </div>
     <p class="raid-status" role="status" hidden></p>`;
   host.append(view);
+  // The page's style policy drops style attributes in markup, so the Flex boxes are applied through CSSOM.
+  for (const boxed of view.querySelectorAll('[data-box]')) {
+    boxed.style.cssText = boxed.dataset.box;
+    delete boxed.dataset.box;
+  }
 
   const get = selector => view.querySelector(selector);
   const back = get('#lobby-raid-back');
@@ -193,7 +247,10 @@ export function mountRaid(host, { session, signal, onBack }) {
   let sortType = PROFOUND_SORT.id;
   let listPage = 0;
   let listed = [];
+  // RaidInfo._selectPrf, RaidPanelListScene._selectPrfId and the vortex whose button shows its selected frame.
   let selectedId = 0;
+  let listSelectedId = 0;
+  let imageSelectedId = 0;
   let hoveredId = 0;
   let clock;
   const catalog = new Map();
@@ -213,6 +270,21 @@ export function mountRaid(host, { session, signal, onBack }) {
   let rankPage = 0;
   let timeScale = 0;
   let timers = [];
+  const front = get('.raid-front');
+  const codeButton = get('#lobby-raid-code');
+  const codePanel = get('#lobby-raid-code-panel');
+  const codeInput = get('#lobby-raid-code-input');
+  const giveUpPanel = get('#lobby-raid-give-up-panel');
+  const helpPanel = get('#lobby-raid-help-panel');
+  const startPanel = get('#lobby-raid-start-panel');
+  const copyPanel = get('#lobby-raid-copy-panel');
+  const copyTypes = ['無限制', '只限發現者', '只限發現者與好友']; // SelectCopyTypeComboBox, Profound.PRF_CODE_COPY_TYPE_* 0-2
+  let modal = null;
+  let modalReturn = null;
+  let startProfoundId = 0;
+  let startTurn;
+  let copyType;
+  let copyReward;
 
   function setPhase(phase, message = '') {
     view.dataset.phase = phase;
@@ -220,6 +292,8 @@ export function mountRaid(host, { session, signal, onBack }) {
     status.hidden = !message;
     const ready = phase === 'ready';
     chatOpen.disabled = !ready;
+    codeButton.disabled = !ready;
+    if (!ready) closePanel();
     for (const [button] of deckArrows) button.setAttribute('aria-disabled', String(!ready || selectingDeck || !canSwitchDeck()));
   }
 
@@ -258,7 +332,7 @@ export function mountRaid(host, { session, signal, onBack }) {
     const { node, kind } = scene;
     const skinSet = art.vortices[kind];
     const finished = isProfoundFinished(profound);
-    const chosen = profound.profoundId === selectedId;
+    const chosen = profound.profoundId === imageSelectedId;
     scene.profound = profound;
     node.dataset.state = finished ? 'finished' : 'live';
     node.dataset.selected = String(chosen);
@@ -314,28 +388,40 @@ export function mountRaid(host, { session, signal, onBack }) {
     return scene;
   }
 
+  // ProfoundListContainer.setListProfoundScene: a vortex takes a cell of its map region; a new one fades in over 1 s.
+  function addVortex(profound, fresh = false) {
+    if (isProfoundVanished(profound)) return;
+    const scene = vortices.get(profound.profoundId) ?? createVortex(profound);
+    vortices.set(profound.profoundId, scene);
+    scene.mapId = vortexMap(profound);
+    const point = positions.place(profound.profoundId, scene.mapId, profound.positionIndex);
+    if (!point) return;
+    [scene.x, scene.y] = point;
+    scene.node.style.left = `${point[0]}px`;
+    scene.node.style.top = `${point[1]}px`;
+    paintVortex(scene, profound);
+    vortexLayer.append(scene.node);
+    if (fresh && !reducedMotion.matches) {
+      scene.node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000, easing: 'cubic-bezier(.39, .575, .565, 1)' });
+    }
+  }
+
+  // ProfoundListContainer.vanishProfound: the image is hidden and its cell freed.
+  function removeVortex(profoundId) {
+    const scene = vortices.get(profoundId);
+    if (!scene) return;
+    positions.release(profoundId, scene.mapId);
+    scene.node.remove();
+    vortices.delete(profoundId);
+  }
+
   // ProfoundListContainer.listInitialize: every cell is released, then each map region takes its vortices again.
   function layVortices() {
-    for (const scene of vortices.values()) {
-      positions.release(scene.profound.profoundId, scene.mapId);
-      scene.node.remove();
-    }
+    for (const profoundId of [...vortices.keys()]) removeVortex(profoundId);
     const rows = profounds();
     for (let mapId = 0; mapId < art.map.regions.length; mapId += 1) {
       // Profound.getProfoundForMapId compares the data's own map, so a random-map vortex waits for its add event.
-      for (const profound of rows.filter(row => row.data.questMapId === mapId)) {
-        if (isProfoundVanished(profound)) continue;
-        const scene = vortices.get(profound.profoundId) ?? createVortex(profound);
-        vortices.set(profound.profoundId, scene);
-        scene.mapId = vortexMap(profound);
-        const point = positions.place(profound.profoundId, scene.mapId, profound.positionIndex);
-        if (!point) continue;
-        [scene.x, scene.y] = point;
-        scene.node.style.left = `${point[0]}px`;
-        scene.node.style.top = `${point[1]}px`;
-        paintVortex(scene, profound);
-        vortexLayer.append(scene.node);
-      }
+      for (const profound of rows.filter(row => row.data.questMapId === mapId)) addVortex(profound);
     }
   }
 
@@ -394,19 +480,17 @@ export function mountRaid(host, { session, signal, onBack }) {
   }
 
   // RaidPanelListScene.pageUpdate: the selection is dropped, five listed vortices fill the rows and ask for their rank.
-  function paintList({ keepSelection = false } = {}) {
+  function paintList() {
     const sorted = sortProfounds(profounds(), sortType, session.initialData.avatar.id, Date.now());
     listed = sorted.filter(isProfoundListed).slice(listPage * listPageSize, (listPage + 1) * listPageSize);
-    if (!keepSelection || !sorted.some(({ profoundId }) => profoundId === selectedId)) {
-      if (selectedId) hideInfo();
-      selectedId = 0;
-      delete view.dataset.selected;
-    }
+    // RaidPanelListScene.pageUpdate starts with resetSelect.
+    listSelectedId = 0;
+    delete view.dataset.selected;
     for (const [index, row] of Array.from(list.children).entries()) {
       const profound = listed[index];
       row.hidden = !profound;
       row.dataset.profoundId = profound ? String(profound.profoundId) : '';
-      row.dataset.selected = String(Boolean(profound) && profound.profoundId === selectedId);
+      row.dataset.selected = 'false';
       if (!profound) continue;
       raid.requestRank(profound.inventoryId);
       row.querySelector('.raid-list-name').textContent = `Lv${profound.data.level} ${profound.data.name}`;
@@ -425,10 +509,20 @@ export function mountRaid(host, { session, signal, onBack }) {
   function select(profound) {
     if (view.dataset.phase !== 'ready') return;
     selectedId = profound.profoundId;
-    for (const row of list.children) row.dataset.selected = String(row.dataset.profoundId === String(selectedId));
+    imageSelectedId = selectedId;
+    selectListRow(selectedId);
     for (const scene of vortices.values()) paintVortex(scene, scene.profound);
-    view.dataset.selected = 'true';
     showInfo();
+  }
+
+  // RaidPanelListScene.setSelPrf: only a row on the shown page takes the selection.
+  function selectListRow(profoundId) {
+    for (const row of list.children) {
+      const chosen = !row.hidden && row.dataset.profoundId === String(profoundId);
+      row.dataset.selected = String(chosen);
+      if (chosen) listSelectedId = profoundId;
+    }
+    if (listSelectedId) view.dataset.selected = 'true';
   }
 
   const selected = () => (selectedId ? profounds().find(({ profoundId }) => profoundId === selectedId) : undefined);
@@ -527,12 +621,17 @@ export function mountRaid(host, { session, signal, onBack }) {
     get('.raid-info-time-gauge').style.scale = `${timeScale} 1`;
   }
 
+  // RaidInfo.buttonVisibleCheck: start, give up and code stay only while the selected vortex is not finished.
+  function paintInfoButtons() {
+    const profound = selected();
+    for (const button of infoButtons) button.hidden = !profound || isProfoundFinished(profound);
+  }
+
   // RaidInfo.setProfoundInfo.
   function showInfo() {
     const profound = selected();
     if (!profound) return;
-    const live = !isProfoundFinished(profound);
-    for (const button of infoButtons) button.hidden = !live;
+    paintInfoButtons();
     get('.raid-info-name').textContent = profound.data.name;
     get('.raid-info-boss').textContent = profound.data.bossName;
     get('.raid-info-caption').textContent = profound.data.caption;
@@ -563,14 +662,18 @@ export function mountRaid(host, { session, signal, onBack }) {
 
   // RaidView.unSelectProfoundHandler, bound to a click on the map.
   function unselect() {
-    if (!selectedId) return;
-    hideInfo();
-    selectedId = 0;
-    for (const row of list.children) row.dataset.selected = 'false';
+    if (selectedId) {
+      hideInfo();
+      selectedId = 0;
+      listSelectedId = 0;
+      for (const row of list.children) row.dataset.selected = 'false';
+      delete view.dataset.selected;
+      paintPageButtons();
+      paintCount();
+    }
+    // ProfoundListContainer.resetImageButton(): every vortex shows its button again.
+    imageSelectedId = 0;
     for (const scene of vortices.values()) paintVortex(scene, scene.profound);
-    paintPageButtons();
-    paintCount();
-    delete view.dataset.selected;
   }
 
   function buildList() {
@@ -600,7 +703,7 @@ export function mountRaid(host, { session, signal, onBack }) {
       // RaidPanelListScene: a row answers the pointer only while nothing is selected.
       listen(open, 'click', () => {
         const profound = listed[index];
-        if (profound && !selectedId) select(profound);
+        if (profound && !listSelectedId) select(profound);
       });
       list.append(row);
     }
@@ -622,17 +725,68 @@ export function mountRaid(host, { session, signal, onBack }) {
     paintList();
   }
 
-  async function refreshProfounds() {
+  async function readCatalog() {
     const missing = [...new Set(raid.readProfounds().map(({ dataId }) => dataId))].filter(id => !catalog.has(id));
     if (missing.length) {
       for (const data of await readProfoundDefinitions(missing, lifetime)) catalog.set(data.id, data);
     }
+  }
+
+  async function refreshProfounds() {
+    await readCatalog();
     if (lifetime.aborted || !raid) return;
     layVortices();
-    paintList({ keepSelection: true });
+    paintList();
     paintCount();
-    // RaidView.updateProfoundStateHandler shows the changed vortex's detail again.
-    if (selectedId && !info.hidden) showInfo();
+  }
+
+  // RaidView's handlers for the four ProfoundEvents RaiddataServer.scResendProfoundInventory raises.
+  async function changeProfound(profoundId, change) {
+    await readCatalog();
+    if (lifetime.aborted || !raid) return;
+    const profound = profounds().find(row => row.profoundId === profoundId);
+    if (!profound) return;
+    const scene = vortices.get(profoundId);
+    if (scene) scene.profound = profound;
+    if (change === 'add') {
+      imageSelectedId = 0;
+      for (const other of vortices.values()) paintVortex(other, other.profound);
+      addVortex(profound, true);
+      selectedId = profoundId;
+      showInfo();
+      paintList();
+      selectListRow(profoundId);
+      paintCount();
+    } else if (change === 'update') {
+      if (scene) paintVortex(scene, profound);
+      selectedId = profoundId;
+      showInfo();
+      paintCount();
+    } else if (change === 'finish') {
+      if (scene) paintVortex(scene, profound);
+      paintInfoButtons();
+      paintCount();
+    } else if (change === 'vanish') {
+      if (selectedId === profoundId) {
+        hideInfo();
+        selectedId = 0;
+      }
+      if (hoveredId === profoundId) hideMiniInfo();
+      if (modal === startPanel && startProfoundId === profoundId) closePanel();
+      removeVortex(profoundId);
+      paintList();
+      paintCount();
+      imageSelectedId = 0;
+      for (const other of vortices.values()) paintVortex(other, other.profound);
+      raid.requestNotice();
+      raid.checkReward();
+    } else {
+      // An unchanged state still replaces the row: Profound.addProfound resets the shown damage to the sent one.
+      if (scene) paintVortex(scene, profound);
+      paintTimes();
+      paintHp();
+      paintInfoHp();
+    }
   }
 
   // raid_base.swf plays "open" (frames 2-10) and "close" (11-20) at its own frame rate; RaidDeck tweens beside it.
@@ -665,6 +819,84 @@ export function mountRaid(host, { session, signal, onBack }) {
       }
     };
     step();
+  }
+
+  // RaidView.setMouseEnabled(false): the scene under an open panel takes no pointer or key.
+  function openPanel(panel, focus) {
+    if (modal || view.dataset.phase !== 'ready') return false;
+    modal = panel;
+    modalReturn = document.activeElement;
+    for (const child of view.children) if (child !== front && child !== status) child.inert = true;
+    panel.hidden = false;
+    (focus ?? panel.querySelector('button')).focus({ preventScroll: true });
+    return true;
+  }
+
+  function closePanel() {
+    if (!modal) return;
+    for (const picker of [startTurn, copyType, copyReward]) picker?.close();
+    modal.hidden = true;
+    modal = null;
+    for (const child of view.children) child.inert = false;
+    if (modalReturn?.isConnected && !modalReturn.hidden) modalReturn.focus({ preventScroll: true });
+    modalReturn = null;
+  }
+
+  // BaseCtrl.errorAlert: Const.ERROR_STR under the "警告" title.
+  function showError(code) {
+    const message = ERROR_STRINGS[code];
+    if (typeof message === 'string') void onWarning?.({ title: '警告', message, signal: lifetime });
+  }
+
+  // StartBattlePanel.setUseAp: the cost turns red when the avatar's AP cannot pay it.
+  function paintStartAp() {
+    const profound = selected();
+    if (!profound) return;
+    const useAp = (startTurn.value() + 1) * profound.data.level;
+    const label = get('#lobby-raid-start-use-ap');
+    get('#lobby-raid-start-ap').textContent = String(profound.data.level);
+    label.textContent = String(useAp);
+    label.dataset.short = String(!(session.initialData.avatar.energy >= useAp));
+    return useAp;
+  }
+
+  function buildPanels() {
+    const { layers, buttons, startPanel: spec } = art;
+    const [x, y] = spec.origin;
+    place(startPanel, [x, y, layers.startPanel.width, layers.startPanel.height]);
+    get('.raid-start-art').append(sprite(document, layers.startPanel));
+    skin(get('#lobby-raid-start-ok'), buttons.startOk);
+    skin(get('#lobby-raid-start-close'), buttons.startClose);
+    place(get('#lobby-raid-start-ap'), spec.ap);
+    place(get('#lobby-raid-start-use-ap'), spec.useAp);
+    const turnBox = get('#lobby-raid-start-turn');
+    const turnList = get('#lobby-raid-start-turns');
+    const [boxX, boxY, boxWidth, boxHeight] = spec.turnBox;
+    const rowHeight = 20;
+    place(turnBox, spec.turnBox);
+    place(turnList, [boxX, boxY + boxHeight, boxWidth, spec.dropdownRows * rowHeight]);
+    turnList.style.setProperty('--match-option-height', `${rowHeight}px`);
+    startTurn = mountFlexComboBox(turnBox, turnList, '參加戰鬥的回合數', Array.from({ length: spec.turns }, (_, index) => String(index + 1)),
+      () => { paintStartAp(); }, lifetime);
+    for (const [list, top, rows] of [[get('#lobby-raid-copy-types'), 225, copyTypes.length], [get('#lobby-raid-copy-rewards'), 290, 2]]) {
+      place(list, [55, top, 140, rows * rowHeight]);
+      list.style.setProperty('--match-option-height', `${rowHeight}px`);
+    }
+    copyType = mountFlexComboBox(get('#lobby-raid-copy-type'), get('#lobby-raid-copy-types'), '變更複製權限', copyTypes, null, lifetime);
+    copyReward = mountFlexComboBox(get('#lobby-raid-copy-reward'), get('#lobby-raid-copy-rewards'), '變更擊破報酬的設定ON/OFF', ['ON', 'OFF'], null, lifetime);
+  }
+
+  // RaidView.getHashHandler: the finder gets the long panel with the copy permission and the defeat-reward switch.
+  function showCopyPanel(hash) {
+    const profound = selected();
+    if (!profound) return;
+    const owner = profound.finderId === session.initialData.avatar.id;
+    if (!openPanel(copyPanel, get('#lobby-raid-copy-close'))) return;
+    copyPanel.dataset.owner = String(owner);
+    copyPanel.dataset.hash = hash;
+    get('#lobby-raid-copy-hash').textContent = hash;
+    copyType.show(Math.min(copyTypes.length - 1, Math.max(0, profound.copyType)));
+    copyReward.show(profound.defeatReward ? 0 : 1);
   }
 
   async function switchDeck(button, delta) {
@@ -732,6 +964,7 @@ export function mountRaid(host, { session, signal, onBack }) {
     positions = createVortexPositions(art.map);
     buildList();
     buildInfo();
+    buildPanels();
     showChatFrame(art.chat.close.at(-1));
     const avatar = mountAvatarLayer(get('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-raid' });
     paintDeck();
@@ -746,8 +979,10 @@ export function mountRaid(host, { session, signal, onBack }) {
     raid = opened;
     await refreshProfounds();
     if (lifetime.aborted) return;
-    raid.subscribe(({ kind, profoundId }) => {
-      if (kind === 'profound') void refreshProfounds().catch(() => {});
+    raid.subscribe(({ kind, profoundId, change, code, hash }) => {
+      if (kind === 'profound') void changeProfound(profoundId, change).catch(() => {});
+      else if (kind === 'error') showError(code);
+      else if (kind === 'hash') showCopyPanel(hash);
       else if (kind === 'rank') {
         paintTimes();
         // ProfoundRanking's update functions belong to the selected vortex only.
@@ -791,6 +1026,58 @@ export function mountRaid(host, { session, signal, onBack }) {
   listen(listNext, 'click', () => turnPage(1));
   listen(listBack, 'click', () => turnPage(-1));
   listen(mapWorld, 'click', unselect);
+  listen(codeButton, 'click', () => { openPanel(codePanel, codeInput); });
+  // RaidView.sendRaidCodeHandler: a non-empty code is asked for, then the panel closes either way.
+  listen(get('#lobby-raid-code-confirm'), 'click', () => {
+    const hash = raidCodeFromInput(codeInput.value);
+    if (hash !== '') raid?.getProfound(hash);
+    codeInput.value = '';
+    closePanel();
+  });
+  listen(get('#lobby-raid-code-cancel'), 'click', () => {
+    codeInput.value = '';
+    closePanel();
+  });
+  listen(get('#lobby-raid-give-up'), 'click', () => { if (selectedId) openPanel(giveUpPanel, get('#lobby-raid-give-up-no')); });
+  listen(get('#lobby-raid-give-up-yes'), 'click', () => {
+    if (selectedId) raid?.giveUp(selectedId);
+    closePanel();
+    imageSelectedId = 0;
+    for (const scene of vortices.values()) paintVortex(scene, scene.profound);
+  });
+  listen(get('#lobby-raid-give-up-no'), 'click', closePanel);
+  listen(get('#lobby-raid-start'), 'click', () => {
+    if (!selected() || !openPanel(startPanel, get('#lobby-raid-start-ok'))) return;
+    startProfoundId = selectedId;
+    startTurn.show(0);
+    paintStartAp();
+  });
+  listen(get('#lobby-raid-start-close'), 'click', closePanel);
+  // RaidView.startBtlPanelOkHandler: too little AP raises the alert; the panel closes either way.
+  listen(get('#lobby-raid-start-ok'), 'click', () => {
+    const useAp = paintStartAp();
+    const turns = startTurn.value() + 1;
+    closePanel();
+    if (selectedId && useAp !== undefined && session.initialData.avatar.energy >= useAp) raid?.startBossDuel?.(selectedId, turns, useAp);
+    else void onWarning?.({ title: '警告', message: 'AP不足', signal: lifetime });
+  });
+  listen(get('#lobby-raid-url'), 'click', () => { if (selectedId && !modal) raid?.requestHash(selectedId); });
+  listen(get('#lobby-raid-copy-close'), 'click', closePanel);
+  listen(get('#lobby-raid-copy-change'), 'click', () => {
+    if (selectedId) raid?.changeConfig(selectedId, copyType.value(), copyReward.value() === 0);
+    closePanel();
+  });
+  // RaidView.copyPanelHelpButtonHander: the copy panel gives way to RaidHelpSendPanel.
+  listen(get('#lobby-raid-copy-help'), 'click', () => {
+    const hash = copyPanel.dataset.hash;
+    closePanel();
+    if (openPanel(helpPanel, get('#lobby-raid-help-no'))) helpPanel.dataset.hash = hash;
+  });
+  listen(get('#lobby-raid-help-yes'), 'click', () => {
+    raid?.sendHelp?.(helpPanel.dataset.hash);
+    closePanel();
+  });
+  listen(get('#lobby-raid-help-no'), 'click', closePanel);
   // RaidInfo hands rankNextButtonHandler to btn_back and rankBackButtonHandler to btn_next.
   listen(rankBack, 'click', () => turnRankPage(-1));
   listen(rankNext, 'click', () => turnRankPage(1));
