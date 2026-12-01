@@ -36,6 +36,8 @@ def main():
     parser.add_argument("--say", action="append", default=[], help="Comment typed into the open chat area after the clicks")
     parser.add_argument("--after-say", action="append", default=[], help="Comment typed into the boss duel's chat input before the after frames")
     parser.add_argument("--after-say-wait", type=float, default=12, help="Seconds waited for the duel before --after-say")
+    parser.add_argument("--solved", type=int, default=0, help="This many granted vortices are already defeated by the account")
+    parser.add_argument("--notices", default="", help="TYPE:BODY|... notices written for the account, %%1 for the first granted vortex")
     parser.add_argument("--late-damage", help="NAME:DAMAGE,... hits by other avatars logged after the clicks (NAME 0 repairs)")
     parser.add_argument("--after-hover", help="X,Y stage position hovered after those frames, then saved")
     parser.add_argument("--click", action="append", default=[], help="X,Y stage clicks after the scene opens")
@@ -54,7 +56,7 @@ def main():
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
         if args.profounds:
-            print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage), flush=True)
+            print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage, args.solved, args.notices), flush=True)
         page.close()
         flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
         cf.at(flash, 632, 88)

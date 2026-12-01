@@ -438,6 +438,53 @@ def native_raid_profound_catalog():
 
 
 @lru_cache(maxsize=1)
+def native_raid_reward_names():
+    """The names ProfoundNoticePanel reads from CharaCard, WeaponCard, EventCard, AvatarItem and AvatarPart."""
+    def rows(file):
+        with (SERVER_CSV / "ja" / file).open(encoding="utf-8-sig", newline="") as source:
+            return list(DictReader(source))
+
+    def names(file):
+        return {int(row["id"]): row["name_tcn"] or row["name"] for row in rows(file)}
+
+    # A character or reborn character card (CC_KIND_CHARA 0, CC_KIND_REBORN_CHARA 8) carries "Lv" and its level.
+    cards = {int(row["id"]): (f'Lv{int(row["level"])}' if int(row["kind"]) in (0, 8) else "") + (row["name_tcn"] or row["name"])
+             for row in rows("CharaCards.csv")}
+    treasures = [{key: int(value) for key, value in row.items()} for row in rows("ProfoundTreasureDatas.csv")]
+    return {"cards": cards, "weapons": names("WeaponCards.csv"), "events": names("EventCards.csv"),
+            "items": names("AvatarItems.csv"), "parts": names("AvatarParts.csv"), "treasures": treasures}
+
+
+def native_raid_reward_name(kind, item_id, slot_type):
+    """TG_CHARA_CARD 1, TG_SLOT_CARD 2 (SCT_WEAPON 0, SCT_EQUIP 1, SCT_EVENT 2), TG_AVATAR_ITEM 3, TG_AVATAR_PART 4."""
+    names = native_raid_reward_names()
+    if kind == 1:
+        return names["cards"].get(item_id)
+    if kind == 2:
+        return {0: names["weapons"], 2: names["events"]}.get(slot_type, {}).get(item_id)
+    if kind == 3:
+        return names["items"].get(item_id)
+    if kind == 4:
+        return names["parts"].get(item_id)
+    return None
+
+
+def native_raid_treasure_bonus(level):
+    """ProfoundNoticePanel.getBonusItemNames over ProfoundTreasureData.getFoundBonus and getRankBonus of one level."""
+    def label(row):
+        if row["treasure_type"] == 5:
+            return f'{row["value"]}Gem'
+        name = native_raid_reward_name(row["treasure_type"], row["treasure_id"], row["slot_type"]) or ""
+        return f'{name}×{row["value"]}'
+
+    rows = [row for row in native_raid_reward_names()["treasures"] if row["level"] == level]
+    # PRF_TRS_TYPE_FOUND 2, PRF_TRS_TYPE_RANK 0; the client keeps the ConstData order.
+    return {"found": [label(row) for row in rows if row["prf_trs_type"] == 2],
+            "rank": [{"min": row["rank_min"], "max": row["rank_max"], "label": label(row)}
+                     for row in rows if row["prf_trs_type"] == 0]}
+
+
+@lru_cache(maxsize=1)
 def native_quest_feat_catalog():
     # Feat.as derives the type from the caption phase.
     phase_types = {"攻撃": "atk", "防御": "deff", "移動": "mov"}
@@ -1116,7 +1163,7 @@ def create_app(
                 "lobby-library-story.js", "lobby-library-story.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
                 "match.js", "match.css", "match-duel.js",
-                "raid.js", "raid.css", "raid-duel.js", "flex-combo.js", "error-strings.js",
+                "raid.js", "raid-notice.js", "raid.css", "raid-duel.js", "flex-combo.js", "error-strings.js",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
                 "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js",
@@ -1379,6 +1426,35 @@ def create_app(
             ids = dict.fromkeys(map(int, values))
             return web.json_response({"profounds": [raid_profounds[data_id] for data_id in ids if data_id in raid_profounds]})
 
+        async def raid_reward_catalog(request):
+            levels = request.query.getall("level", [])
+            items = request.query.getall("item", [])
+            if len(levels) > 1 or len(items) > MAX_QUEST_IDS or any(
+                not value.isascii() or not value.isdecimal() or len(value) > 10 for value in levels
+            ) or any(not re.fullmatch(r"[1-4]_\d{1,10}_[0-2]", value) for value in items):
+                raise web.HTTPBadRequest(text="Pass one treasure level and TYPE_ID_SLOTTYPE items.")
+            try:
+                names = {}
+                cards = {}
+                for value in dict.fromkeys(items):
+                    kind, item_id, slot_type = map(int, value.split("_"))
+                    name = native_raid_reward_name(kind, item_id, slot_type)
+                    if name is not None:
+                        names[value] = name
+                    # The faces of CharaCardClip, WeaponCardClip and EventCardClip, as the card renderers take them.
+                    if kind == 1 and item_id in character_hp and item_id in (deck_characters or {}):
+                        definition = deck_characters[item_id]
+                        cards[value] = {"id": item_id, "hp": character_hp[item_id],
+                                        **{field: definition[field] for field in ("name", "abName", "kind", "level", "slot", "ap", "dp")}}
+                    elif kind == 2 and slot_type in (0, 2):
+                        card = native_deck_slot_card_catalog(slot_type == 0).get(item_id)
+                        if card:
+                            cards[value] = {**card, "kind": slot_type}
+                bonus = native_raid_treasure_bonus(int(levels[0])) if levels else None
+            except OSError:
+                raise web.HTTPServiceUnavailable(text="Raid reward data is unavailable.") from None
+            return web.json_response({"names": names, "cards": cards, "bonus": bonus})
+
         async def action_card_catalog(request):
             values = request.query.getall("id", [])
             if not 1 <= len(values) <= MAX_ACTION_CARD_IDS or any(
@@ -1498,6 +1574,7 @@ def create_app(
         app.router.add_get("/api/assets", assets_info)
         app.router.add_get("/api/quest-catalog", quest_catalog)
         app.router.add_get("/api/raid-profound-catalog", raid_profound_catalog)
+        app.router.add_get("/api/raid-reward-catalog", raid_reward_catalog)
         app.router.add_get("/api/action-card-catalog", action_card_catalog)
         app.router.add_get("/api/quest-character-cards", quest_character_cards)
         app.router.add_get("/api/quest-feat-catalog", quest_feat_catalog)

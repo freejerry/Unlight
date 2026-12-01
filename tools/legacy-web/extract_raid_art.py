@@ -22,6 +22,7 @@ PINS = {
     'row': (f'{RAID}/raid_list.swf', '7818817fb98783b6d71e180ad2215950ea1dad7c7b475d72c8ef23fc693d8142'),
     'mini': (f'{RAID}/raid_info_mini.swf', 'bd475c2c1021f21449129e77dfa3a95196580803b920a991cf1c6b4878fc7b4a'),
     'info': (f'{RAID}/raid_info_ch.swf', '201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37'),
+    'win': (f'{RAID}/raid_win_ch.swf', 'a0ed21f3dc88d46194c3dbedfd0e6b23bce2852a2034caed48767cfb773a56bd'),
     'turn': (f'{RAID}/raid_turn_ch.swf', 'c79bf573731f44b334eb85b7c96ff88fc368c025bd710ab1e334f349a4638d73'),
     'rankArrow': ('data/image/ranking/rankarrow.swf', '64150ff8de8684e9005b6c749b06e710a7dcd2ef2f27e7cf63a73bc4dc31ff51'),
     'vortexNormal': (f'{RAID}/vortex_normal.swf', '0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b'),
@@ -56,6 +57,7 @@ RAID_POSITIONS = 'app/client/src/view/scene/raid/ProfoundPositionsManager.as'
 RAID_MINI = 'app/client/src/view/scene/raid/RaidMiniInfo.as'
 RAID_INFO = 'app/client/src/view/scene/raid/RaidInfo.as'
 RAID_RANKING = 'app/client/src/view/scene/raid/ProfoundRankingList.as'
+RAID_NOTICE = 'app/client/src/view/scene/raid/ProfoundNoticePanel.as'
 PROJECT = Path(__file__).resolve().parents[2]
 
 
@@ -297,8 +299,22 @@ def extract(assets, output, swfdump):
     for key, name, file in (('startOk', 'btn_ok', 'start-ok'), ('startClose', 'btn_close', 'start-close')):
         buttons[key] = states(file, 'turn', turn.instance(name))
 
+    # ProfoundInfoImage: frame 1 is the win message, 2 the rewards, 3 the result ranking; the three buttons stay.
+    win = movies['win']
+    win_frames = list(timeline(win.root))
+    if len(win_frames) != 3:
+        raise ValueError('Unexpected original Raid result timeline')
+    notice_frames = []
+    for number, (_, nodes) in enumerate(win_frames, 1):
+        plates = [node for node in nodes if node.get('name') not in ('btn_ok', 'btn_back', 'btn_next')]
+        notice_frames.append(capture(f'notice-{number}.png', 'win', plates, sourceFrame=number,
+                                     sourceDepths=[int(node['depth']) for node in plates]))
+    for key, name, file in (('noticeOk', 'btn_ok', 'notice-ok'), ('noticeBack', 'btn_back', 'notice-back'),
+                            ('noticeNext', 'btn_next', 'notice-next')):
+        buttons[key] = states(file, 'win', win.instance(name))
+
     provenance = [dict(source=path, sourceSha256=sha256((PROJECT / path).read_bytes()).hexdigest())
-                  for path in (RAID_BG, RAID_DECK, RAID_LIST, RAID_POSITIONS, RAID_MINI, RAID_INFO, RAID_RANKING)]
+                  for path in (RAID_BG, RAID_DECK, RAID_LIST, RAID_POSITIONS, RAID_MINI, RAID_INFO, RAID_RANKING, RAID_NOTICE)]
     index = dict(assetRevision=REVISION, stage=[760, 680], layers=layers, buttons=buttons, chat=chat,
                  map=dict(regions=regions, cellWidths=MAP_CELL_WIDTHS, cellHeights=MAP_CELL_HEIGHTS, vortexStep=[40, 30],
                           columns=5, cells=10, randomMapId=9999),
@@ -319,6 +335,8 @@ def extract(assets, output, swfdump):
                  count=dict(label=[430, 485, 50, 40], fontSize=40, letterSpacing=2, glow=dict(color='#000000', blur=1.5, strength=16)),
                  deck=dict(origin=[125, 475], name=[65, 635], halfOrigin=[425, 545], halfName=[435, 635], halfScale=.5,
                            slideMs=200, ease='ease-out-sine', disabledMultiplier=.3),
+                 # ProfoundNoticePanel: the raid_win plate at (100, 140), dropped from y -120 in 0.3 s.
+                 notice=dict(origin=[100, 140], startY=-120, frames=notice_frames),
                  sources=provenance, files=files)
     manifest = output / 'index.json'
     temporary = output / '.index.tmp'

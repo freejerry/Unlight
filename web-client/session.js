@@ -29,6 +29,7 @@ import {
   RAID_DUEL_START_REPLY, RAID_NOTICE_REPLY, RAID_BUFF_LIMIT_REPLY, RAID_SCORE_REPLY, RAID_RAGE_REPLY, RAID_FINISHED_DUEL_REPLY,
   RAID_BOSS_DUEL_START_REQUEST, raidReplyForGame, gameReplyForRaid, raidRequestForGame, readRaidSession, readRaidDuelStart,
   profoundResendChange, readRaidError, readRaidHash, createProfoundRanking, readRaidBossDamage, readRaidRankingList, readRaidProfoundInventory, readRaidNotice, readRaidRank, readRaidBossHp, parseRaidTime,
+  RAID_DATA_UPDATE_INVENTORY_REQUEST, RAID_DATA_CHECK_VANISH_REQUEST, RAID_RANK_RESULT_REQUEST, RAID_RANK_RESULT_REPLY, readRaidResultRanking,
 } from './raid-data.js';
 import { formatDuelMessage, formatHitPointMessage } from './duel-message.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
@@ -155,6 +156,7 @@ const LOBBY_MOVE_DECK_CARD_FINISH_REPLY = 67;
 const LOBBY_MOVE_DECK_SLOT_FINISH_REPLY = 68;
 const LOBBY_ACHIEVEMENT_CHECK = 35;
 const LOBBY_SELECTABLE_REWARD_REQUEST = 51;
+const LOBBY_PROFOUND_NOTICE_CLEAR = 52; // cs_profound_notice_clear(num)
 const LOBBY_PONG = 35;
 const LOBBY_REFRESH_AVATAR = 17;
 const LOBBY_USE_ITEM_REQUEST = 18;
@@ -6924,9 +6926,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         if (rank.profoundId !== 0) ranking(rank.profoundId).updateMyRank(rank.rank, rank.point);
         if (entry.ready) publish({ kind: 'rank', profoundId: rank.profoundId });
       };
-      rankPeer.socket.observe([RAID_RANK_LIST_REPLY, RAID_RANK_REPLY], (reply) => {
+      rankPeer.socket.observe([RAID_RANK_LIST_REPLY, RAID_RANK_REPLY, RAID_RANK_RESULT_REPLY], (reply) => {
         if (reply.command === RAID_RANK_REPLY) {
           try { readMine(reply); } catch { void closeRaid(entry, 'network'); }
+          return;
+        }
+        if (reply.command === RAID_RANK_RESULT_REPLY) {
+          readRaidResultRanking(reply, entry.controller.signal).then((text) => {
+            if (entry.ready) publish({ kind: 'result-ranking', text });
+          }, () => { void closeRaid(entry, 'network'); });
           return;
         }
         readRaidRankingList(reply, entry.controller.signal).then(({ profoundId, start, rows }) => {
@@ -7076,8 +7084,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           } else if (reply.command === RAID_DATA_INVENTORY_FINISH_REPLY) {
             reply.done();
             listed.resolve();
+            // RaiddataServer.scResendProfoundInventoryFinish: Profound.isLoaded.
+            if (entry.ready) publish({ kind: 'inventory-finish' });
           } else if (reply.command === RAID_DATA_NOTICE_REPLY) {
             entry.notices.push(readRaidNotice(reply));
+            if (entry.ready) publish({ kind: 'notice' });
           } else if (reply.command === RAID_DATA_RANK_REPLY) {
             readMine(reply);
           } else if (reply.command === RAID_DATA_BOSS_HP_REPLY) {
@@ -7109,12 +7120,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         socket.finishStartup();
       }
       entry.ready = true;
-      // RaidDataCtrl asks for the Profound notices as soon as it is connected.
-      dataPeer.socket.send(RAID_DATA_NOTICE_REQUEST, []);
       return Object.freeze({
         closed,
         readProfounds: () => Object.freeze([...entry.profounds.values()]),
-        readNotices: () => Object.freeze(entry.notices.slice()),
+        // RaidDataCtrl.addNotice reads each sc_add_notice body once.
+        takeNotices: () => entry.notices.splice(0),
         readRank: (profoundId) => entry.rankings.get(profoundId)?.peek(),
         // The detail panel reads pages and its own rank through this model; reading asks RaidRank as Flash does.
         ranking,
@@ -7155,6 +7165,21 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           return true;
         },
         requestNotice() { if (live()) dataPeer.socket.send(RAID_DATA_NOTICE_REQUEST, []); },
+        // ProfoundNotice.setNotice asks RaidRank for the final ranking of a ranking notice.
+        requestResultRanking(profoundId) { if (live()) rankPeer.socket.send(RAID_RANK_RESULT_REQUEST, [profoundId]); },
+        // RaidDataCtrl.updateProfoundInventory: the Profounds named by the notices, joined as Array.toString does.
+        updateInventory(profoundIds) { if (live()) dataPeer.socket.send(RAID_DATA_UPDATE_INVENTORY_REQUEST, [profoundIds.join(',')]); },
+        // RaidDataCtrl.checkVanishProfound sends the inventory row of the Profound.
+        checkVanish(profoundId) {
+          if (live()) dataPeer.socket.send(RAID_DATA_CHECK_VANISH_REQUEST, [entry.profounds.get(profoundId)?.inventoryId ?? 0]);
+        },
+        // ProfoundNoticePanel.checkInfo: LobbyCtrl.profoundNoticeClear drops the shown notices on the Lobby connection.
+        clearProfoundNotices(count) {
+          try {
+            auth.assertOpen();
+            if (lobby.verified) lobby.socket.send(LOBBY_PROFOUND_NOTICE_CLEAR, [count]);
+          } catch { /* The Lobby connection reports its own loss. */ }
+        },
         checkReward() { if (live()) dataPeer.socket.send(RAID_DATA_CHECK_REWARD_REQUEST, []); },
         getProfound(hash) { if (live()) dataPeer.socket.send(RAID_DATA_GET_PROFOUND_REQUEST, [hash]); },
         requestHash(profoundId) { if (live()) dataPeer.socket.send(RAID_DATA_HASH_REQUEST, [profoundId]); },

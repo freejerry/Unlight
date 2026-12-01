@@ -569,6 +569,93 @@
         "width": 24,
         "height": 24
       }
+    },
+    "noticeOk": {
+      "hit": [
+        208.05,
+        301.0,
+        159.95,
+        30.0
+      ],
+      "up": {
+        "file": "notice-ok-up.png",
+        "x": 208.0,
+        "y": 296.0,
+        "width": 160,
+        "height": 40
+      },
+      "over": {
+        "file": "notice-ok-over.png",
+        "x": 208.0,
+        "y": 296.0,
+        "width": 160,
+        "height": 40
+      },
+      "down": {
+        "file": "notice-ok-over.png",
+        "x": 208.0,
+        "y": 296.0,
+        "width": 160,
+        "height": 40
+      }
+    },
+    "noticeBack": {
+      "hit": [
+        29.0,
+        272.95,
+        22.0,
+        22.0
+      ],
+      "up": {
+        "file": "notice-back-up.png",
+        "x": 32.0,
+        "y": 275.95,
+        "width": 16,
+        "height": 16
+      },
+      "over": {
+        "file": "notice-back-up.png",
+        "x": 32.0,
+        "y": 275.95,
+        "width": 16,
+        "height": 16
+      },
+      "down": {
+        "file": "notice-back-up.png",
+        "x": 32.0,
+        "y": 275.95,
+        "width": 16,
+        "height": 16
+      }
+    },
+    "noticeNext": {
+      "hit": [
+        524.95,
+        272.95,
+        22.0,
+        22.0
+      ],
+      "up": {
+        "file": "notice-next-up.png",
+        "x": 527.95,
+        "y": 275.95,
+        "width": 16,
+        "height": 16
+      },
+      "over": {
+        "file": "notice-next-up.png",
+        "x": 527.95,
+        "y": 275.95,
+        "width": 16,
+        "height": 16
+      },
+      "down": {
+        "file": "notice-next-up.png",
+        "x": 527.95,
+        "y": 275.95,
+        "width": 16,
+        "height": 16
+      }
     }
   },
   "chat": {
@@ -1729,6 +1816,36 @@
     "ease": "ease-out-sine",
     "disabledMultiplier": 0.3
   },
+  "notice": {
+    "origin": [
+      100,
+      140
+    ],
+    "startY": -120,
+    "frames": [
+      {
+        "file": "notice-1.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 576,
+        "height": 336
+      },
+      {
+        "file": "notice-2.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 576,
+        "height": 336
+      },
+      {
+        "file": "notice-3.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 576,
+        "height": 336
+      }
+    ]
+  },
   "sources": [
     {
       "source": "app/client/src/view/image/raid/RaidBG.as",
@@ -1757,6 +1874,10 @@
     {
       "source": "app/client/src/view/scene/raid/ProfoundRankingList.as",
       "sourceSha256": "d7ce2f7829ca2bfea13419b1e4c9b00636f848f9af4c72fe7aeae57875412e26"
+    },
+    {
+      "source": "app/client/src/view/scene/raid/ProfoundNoticePanel.as",
+      "sourceSha256": "8a47a46fa7356e620ee2438b454c08acb625dfe0f1fcb46dc78657c974d46d95"
     }
   ],
   "files": {
@@ -3443,6 +3564,154 @@
       "sourceInstance": "btn_close",
       "sourceButton": 14,
       "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "notice-1.png": {
+      "source": "data/image/raid/raid_win_ch.swf",
+      "sourceSha256": "a0ed21f3dc88d46194c3dbedfd0e6b23bce2852a2034caed48767cfb773a56bd",
+      "sha256": "83870452f7fb483fafa8b8df2f61b9d5c3a85e4c9eb5d2f5723f2d960d2b581f",
+      "sourceShapes": [
+        2,
+        14,
+        16,
+        18,
+        21
+      ],
+      "sourceBitmaps": [
+        1,
+        13,
+        15,
+        17,
+        20
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        1,
+        8,
+        14
+      ]
+    },
+    "notice-2.png": {
+      "source": "data/image/raid/raid_win_ch.swf",
+      "sourceSha256": "a0ed21f3dc88d46194c3dbedfd0e6b23bce2852a2034caed48767cfb773a56bd",
+      "sha256": "3dcd57d945f4f5548293f965b01cd45b30bbdfbc04a1c330c2c516eb4fa7d710",
+      "sourceShapes": [
+        2,
+        24,
+        26,
+        28,
+        30,
+        31,
+        21
+      ],
+      "sourceBitmaps": [
+        1,
+        20,
+        23,
+        25,
+        27,
+        29
+      ],
+      "sourceFrame": 2,
+      "sourceDepths": [
+        1,
+        8,
+        14
+      ]
+    },
+    "notice-3.png": {
+      "source": "data/image/raid/raid_win_ch.swf",
+      "sourceSha256": "a0ed21f3dc88d46194c3dbedfd0e6b23bce2852a2034caed48767cfb773a56bd",
+      "sha256": "f6e7455d81b5e1845a04ca32cae9e54436176f2e04e0b955cc900954cacf13ed",
+      "sourceShapes": [
+        2,
+        33,
+        35,
+        37,
+        37
+      ],
+      "sourceBitmaps": [
+        1,
+        34,
+        36
+      ],
+      "sourceFrame": 3,
+      "sourceDepths": [
+        1,
+        8
+      ]
+    },
+    "notice-ok-up.png": {
+      "source": "data/image/raid/raid_win_ch.swf",
+      "sourceSha256": "a0ed21f3dc88d46194c3dbedfd0e6b23bce2852a2034caed48767cfb773a56bd",
+      "sha256": "d8ad8dc9c1230894329fb24269747b4b6a5ee0a2a997ea750455eeb85c2e553f",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_ok",
+      "sourceButton": 8,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "notice-ok-over.png": {
+      "source": "data/image/raid/raid_win_ch.swf",
+      "sourceSha256": "a0ed21f3dc88d46194c3dbedfd0e6b23bce2852a2034caed48767cfb773a56bd",
+      "sha256": "ab8de6cf1292858b8e027a7e529ac299b2fb3fc08abaf05d6fc0ab08b1a520dd",
+      "sourceShapes": [
+        6
+      ],
+      "sourceBitmaps": [
+        5
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_ok",
+      "sourceButton": 8,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "notice-back-up.png": {
+      "source": "data/image/raid/raid_win_ch.swf",
+      "sourceSha256": "a0ed21f3dc88d46194c3dbedfd0e6b23bce2852a2034caed48767cfb773a56bd",
+      "sha256": "06f94a415e89162e74f02fd78fc006d7380b408afc01cad8bbddde102ff54379",
+      "sourceShapes": [
+        10
+      ],
+      "sourceBitmaps": [
+        9
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_back",
+      "sourceButton": 12,
+      "sourceStates": [
+        "up",
+        "over",
+        "down"
+      ]
+    },
+    "notice-next-up.png": {
+      "source": "data/image/raid/raid_win_ch.swf",
+      "sourceSha256": "a0ed21f3dc88d46194c3dbedfd0e6b23bce2852a2034caed48767cfb773a56bd",
+      "sha256": "85fbb16e292e0899fe1f9a1e76e8f8e44f932658dbc3ae828d93ee67ec86f325",
+      "sourceShapes": [
+        10
+      ],
+      "sourceBitmaps": [
+        9
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_next",
+      "sourceButton": 12,
+      "sourceStates": [
+        "up",
         "over",
         "down"
       ]

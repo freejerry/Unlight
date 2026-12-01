@@ -359,6 +359,183 @@ export function createProfoundLogs({ onUpdate = () => {}, onComment = () => {} }
   });
 }
 
+// model.ProfoundNotice: the Profound notices of sc_add_notice, kept in Profound and type order.
+export const PROFOUND_NOTICE = Object.freeze({ get: 15, win: 16, reward: 17, ranking: 18, failed: 19 }); // LobbyNotice.TYPE_*
+const PROFOUND_NOTICE_TYPES = Object.values(PROFOUND_NOTICE);
+const int = text => { const value = Number.parseInt(text, 10); return Number.isNaN(value) ? 0 : value; };
+// AS3 String.replace with a string pattern changes the first match only.
+const unrenamed = text => String(text ?? '').replace('_rename', '');
+
+function rankRows(cells) {
+  return cells.map((cell) => {
+    const [rank, name, damage] = cell.split('&');
+    return Object.freeze({ rank: int(rank), name: unrenamed(name), damage: int(damage) });
+  });
+}
+
+/**
+ * ProfoundNotice sorts its Vector after every new notice and every getNotice, and its compare answers 0 for two
+ * notices of one Profound and type. Vector.sort is not stable, so the reward notices of a Profound come out in the
+ * order this sort leaves them: the quicksort of the Ruffle player the port is compared against (avm2 array.rs
+ * qsort: a middle pivot, the left index stops at a greater element and the right one at a lower one).
+ */
+function sortNotices(list, compare, start = 0, end = list.length) {
+  const length = end - start;
+  if (length < 2) return;
+  const swap = (left, right) => { [list[left], list[right]] = [list[right], list[left]]; };
+  if (length <= 3) {
+    if (compare(list[start], list[start + 1]) > 0) swap(start, start + 1);
+    if (length === 3 && compare(list[start + 1], list[start + 2]) > 0) {
+      swap(start + 1, start + 2);
+      if (compare(list[start], list[start + 1]) > 0) swap(start, start + 1);
+    }
+    return;
+  }
+  swap(start, start + Math.floor(length / 2));
+  const pivot = list[start];
+  let left = start;
+  let right = end;
+  for (;;) {
+    do { left += 1; } while (left < end && compare(list[left], pivot) <= 0);
+    do { right -= 1; } while (right > start && compare(list[right], pivot) >= 0);
+    if (right < left) break;
+    swap(left, right);
+  }
+  swap(start, right);
+  sortNotices(list, compare, start, right);
+  sortNotices(list, compare, left, end);
+}
+
+/**
+ * ProfoundNotice.setNotice over RaidDataCtrl.addNotice's split of the body. `add` returns the Profound of every
+ * command for cs_request_update_inventory (0 for a notice of another kind) and the Profounds whose result ranking
+ * the new notices ask for.
+ */
+export function createProfoundNotices() {
+  let list = [];
+  let nextId = 0;
+  let count = 0;
+  const has = (profoundId, type) => list.some(notice => notice.profoundId === profoundId && notice.type === type);
+  const order = (left, right) => left.profoundId - right.profoundId || left.type - right.type;
+  const push = (notice) => {
+    list.push({ id: nextId, ...notice });
+    nextId += 1;
+    sortNotices(list, order);
+  };
+  function set(type, text) {
+    count += 1;
+    const cells = text.split(',');
+    if (type === PROFOUND_NOTICE.get) {
+      const [id, finderName, name, bossName, bossHp] = cells;
+      push({ type, profoundId: int(id), finderName: unrenamed(finderName), name: name ?? '', bossName: bossName ?? '', bossHp: int(bossHp) });
+      return [int(id), null];
+    }
+    if (type === PROFOUND_NOTICE.win) {
+      const profoundId = int(cells[0]);
+      if (!has(profoundId, type)) {
+        const [name, bossName, finderName] = (cells[1] ?? '').split('_');
+        push({ type, profoundId, name: name ?? '', bossName: bossName ?? '', finderName: unrenamed(finderName) });
+      }
+      return [profoundId, null];
+    }
+    if (type === PROFOUND_NOTICE.reward) {
+      const profoundId = int(cells[0]);
+      if (!has(profoundId, type)) {
+        const rewards = cells[1] ?? '';
+        const [all, rank, defeat, found] = rewards.split('-');
+        // One notice for every reward, in found, participation, defeat and rank order.
+        for (const group of [found, all, defeat, rank]) {
+          for (const item of (group ?? '').split('+')) {
+            const [kind, itemId, number, slotType] = item.split('_').map(int);
+            if (kind !== 0) push({ type, profoundId, rewards, treasure: Object.freeze({ type: kind, id: itemId, num: number, slotType }) });
+          }
+        }
+      }
+      return [profoundId, null];
+    }
+    if (type === PROFOUND_NOTICE.ranking) {
+      const data = (cells.shift() ?? '').split('_');
+      const profoundId = int(data[0]);
+      if (has(profoundId, type)) return [profoundId, null];
+      const [rank, score] = (data[4] ?? '').split('-');
+      push({ type, profoundId, name: data[1] ?? '', bossName: data[2] ?? '', treasureLevel: int(data[3]), selfRank: int(rank),
+        selfDamage: int(score), ranking: Object.freeze(rankRows(cells)) });
+      return [profoundId, profoundId];
+    }
+    const [id, name, bossName] = cells;
+    push({ type, profoundId: int(id), name: name ?? '', bossName: bossName ?? '' });
+    return [int(id), null];
+  }
+  return Object.freeze({
+    add(body) {
+      const updateIds = [];
+      const rankingRequests = [];
+      for (const command of body.split('|')) {
+        if (command === '') continue;
+        const cut = command.indexOf(':');
+        const type = int(command.slice(0, cut));
+        let profoundId = 0;
+        if (PROFOUND_NOTICE_TYPES.includes(type)) {
+          const [id, ranking] = set(type, command.slice(cut + 1));
+          profoundId = id;
+          if (ranking !== null) rankingRequests.push(ranking);
+        }
+        updateIds.push(profoundId);
+      }
+      return { updateIds, rankingRequests };
+    },
+    /** ProfoundNotice.getNotice(delID)[0]. */
+    next(removeId = -1) {
+      list = list.filter(({ id }) => id !== removeId);
+      sortNotices(list, order);
+      return list[0] ?? null;
+    },
+    /** ProfoundNotice.getNoticeNum: the commands read since the last call, for cs_profound_notice_clear. */
+    takeCount() {
+      const taken = count;
+      count = 0;
+      return taken;
+    },
+    /** ProfoundNotice.setRankingList, from sc_profound_result_ranking "prf+type+self+rows". */
+    setRanking(text) {
+      const [id, type, self, rows] = text.split('+');
+      const notice = list.find(row => row.profoundId === int(id) && row.type === int(type));
+      if (!notice) return null;
+      const [rank, , damage] = (self ?? '').split('&');
+      Object.assign(notice, { selfRank: int(rank), selfDamage: int(damage), ranking: Object.freeze(rankRows((rows ?? '').split(','))) });
+      return notice;
+    },
+  });
+}
+
+/**
+ * ProfoundNoticePanel.getItemName: the reward's catalogue name, "NGem" for Gems, and "×N" after more than one.
+ */
+export function profoundRewardName({ type, id, num, slotType }, names) {
+  if (type === 5) return `${num}Gem`;
+  const name = names[`${type}_${id}_${type === 2 ? slotType : 0}`] ?? '';
+  return num > 1 ? `${name}×${num}` : name;
+}
+
+/** ProfoundNoticePanel.pageSet over ten rows a page: the page it settles on and which arrows show. */
+export function profoundNoticePage(page, length) {
+  if (length < 10) return { page: 0, back: false, next: false };
+  if (page <= 0) return { page: 0, back: false, next: true };
+  if (page < length / 10) return { page, back: true, next: true };
+  return { page: Math.round(length / 10), back: true, next: false };
+}
+
+export const RAID_RANK_RESULT_REQUEST = 6; // cs_get_profound_result_ranking(prf_id)
+export const RAID_RANK_RESULT_REPLY = 6; // sc_profound_result_ranking(result_ranking), zlib
+
+/** sc_profound_result_ranking: its body is deflated. */
+export async function readRaidResultRanking(reply, signal) {
+  const fields = readFields(await inflate(reply, RANK_LIST_LIMIT, signal));
+  const text = fields.string(RANK_LIST_LIMIT, true);
+  fields.done();
+  return text;
+}
+
 // RaidRankServer (raidrankcommand.rb): the detail panel's ranking goes through RaidRankCtrl.
 export const RAID_RANK_LIST_REQUEST = 4; // cs_request_ranking_list(inv_id, offset char, count char)
 export const RAID_RANK_INFO_REQUEST = 5; // cs_request_rank_info(inv_id)

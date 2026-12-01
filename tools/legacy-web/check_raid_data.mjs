@@ -331,3 +331,52 @@ test('Raid comments and vortex log lines follow RaidChatCtrl and ProfoundLogs', 
   assert.equal(logs.lines(raid.PROFOUND_LOG.profound).length, 999);
   assert.equal(logs.lines(raid.PROFOUND_LOG.profound)[0].text, '6');
 });
+
+test('Profound notices follow ProfoundNotice.setNotice and the notice panel rules', async () => {
+  const raid = await import('../../web-client/raid-data.js');
+  const { deflateSync } = await import('node:zlib');
+  const notices = raid.createProfoundNotices();
+  // Avatar#get_profound_notice: "type:body" commands joined by "|"; a command of another type still counts for the reload list.
+  const added = notices.add('18:9_渦_王_3_2-40,1&甲_rename&60,2&乙&40|17:9,3_1_1_0-3_2_2_0+5_0_30_0-0-1_5_1_0|16:9,渦_王_甲_rename|3:x|15:4,丙_rename,新渦,龍,500|');
+  assert.deepEqual(added, { updateIds: [9, 9, 9, 0, 4], rankingRequests: [9] });
+  // A second copy of a finished Profound's notices is dropped but counted.
+  assert.deepEqual(notices.add('16:9,渦_王_甲|19:2,舊渦,蛇'), { updateIds: [9, 2], rankingRequests: [] });
+  const shown = [];
+  for (let notice = notices.next(); notice; notice = notices.next(notice.id)) shown.push(notice);
+  assert.deepEqual(shown.map(({ profoundId, type }) => [profoundId, type]), [[2, 19], [4, 15], [9, 16], [9, 17], [9, 17], [9, 17], [9, 17], [9, 18]]);
+  assert.deepEqual(shown[1], { id: shown[1].id, type: 15, profoundId: 4, finderName: '丙', name: '新渦', bossName: '龍', bossHp: 500 });
+  assert.deepEqual([shown[2].name, shown[2].bossName, shown[2].finderName], ['渦', '王', '甲']);
+  // One reward notice a reward, made in found, participation, defeat and rank order; the unstable sort of the
+  // list decides the order they show in.
+  assert.deepEqual(shown.slice(3, 7).map(({ treasure }) => `${treasure.type}_${treasure.id}_${treasure.num}_${treasure.slotType}`).sort(),
+    ['1_5_1_0', '3_1_1_0', '3_2_2_0', '5_0_30_0']);
+  // The stock finish of one vortex: win, one participation, one defeat and one rank reward, then the ranking.
+  const stock = raid.createProfoundNotices();
+  stock.add('16:7,南瓜王_南瓜王_甲|17:7,3_9_1_0-3_2_1_0-3_4_1_0-|18:7_南瓜王_南瓜王_19_1-4006');
+  const order = [];
+  for (let notice = stock.next(); notice; notice = stock.next(notice.id)) order.push(notice.treasure?.id ?? notice.type);
+  assert.deepEqual(order, [16, 2, 4, 9, 18]);
+  const last = shown.at(-1);
+  assert.deepEqual([last.treasureLevel, last.selfRank, last.selfDamage], [3, 2, 40]);
+  assert.deepEqual(last.ranking, [{ rank: 1, name: '甲', damage: 60 }, { rank: 2, name: '乙', damage: 40 }]);
+  assert.equal(notices.takeCount(), 6);
+  assert.equal(notices.takeCount(), 0);
+
+  const again = raid.createProfoundNotices();
+  again.add('18:9_渦_王_3_0-0');
+  const packed = Buffer.concat([Buffer.from([0, raid.RAID_RANK_RESULT_REPLY]), deflateSync(text('9+18+1&我&70+1&我&70,2&乙&40'))]);
+  const updated = again.setRanking(await raid.readRaidResultRanking(readReply(packed)));
+  assert.deepEqual([updated.selfRank, updated.selfDamage, updated.ranking.length], [1, 70, 2]);
+  assert.equal(again.setRanking('8+18+1&我&70+1&我&70'), null);
+
+  const names = { '3_2_0': '古代妙藥', '2_7_0': '劍' };
+  assert.equal(raid.profoundRewardName({ type: 3, id: 2, num: 2, slotType: 0 }, names), '古代妙藥×2');
+  assert.equal(raid.profoundRewardName({ type: 2, id: 7, num: 1, slotType: 0 }, names), '劍');
+  assert.equal(raid.profoundRewardName({ type: 5, id: 0, num: 30, slotType: 0 }, names), '30Gem');
+  // pageSet: fewer than ten rows show no arrow; a list of ten still offers an empty second page.
+  assert.deepEqual(raid.profoundNoticePage(1, 9), { page: 0, back: false, next: false });
+  assert.deepEqual(raid.profoundNoticePage(0, 10), { page: 0, back: false, next: true });
+  assert.deepEqual(raid.profoundNoticePage(1, 10), { page: 1, back: true, next: false });
+  assert.deepEqual(raid.profoundNoticePage(1, 15), { page: 1, back: true, next: true });
+  assert.deepEqual(raid.profoundNoticePage(2, 15), { page: 2, back: true, next: false });
+});

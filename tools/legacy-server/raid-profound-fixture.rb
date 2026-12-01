@@ -8,6 +8,11 @@
 # RAID_DAMAGE_LOGS=CHARACTOR:DAMAGE,... logs earlier damage by those characters through ProfoundLog::set_damage, which
 # is what the Rage passive ranks.
 # RAID_OTHER_DAMAGE=NAME:DAMAGE,... logs damage by other avatars, which cs_update_boss_hp sends as damage rows.
+# RAID_SOLVED=N ends the first N rows as RaidController#duel_finish_handler does when the avatar's hit defeats the
+# boss (Profound#finish, ProfoundInventory#update_defeat, set_defeat_avatar_id, boss_battle_finish, set_losstime), so
+# the next cs_check_profound_reward gives the rewards and writes the result notices.
+# RAID_NOTICES=TYPE:BODY|TYPE:BODY writes those notices through Avatar#write_notice, with %1, %2 ... standing for the
+# granted Profound IDs, for the notices a capture cannot reach by play (found by a friend, failed, other rewards).
 $SERVER_NAME = 'source-raid-profound-fixture'
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
@@ -29,6 +34,7 @@ damage_logs = ENV.fetch('RAID_DAMAGE_LOGS', '').split(',').map { |log| log.split
 abort 'RAID_DAMAGE_LOGS takes CHARACTOR:DAMAGE' unless damage_logs.all? { |log| log.size == 2 }
 other_damage = ENV.fetch('RAID_OTHER_DAMAGE', '').split(',').map { |log| log.split(':') }
 abort 'RAID_OTHER_DAMAGE takes NAME:DAMAGE' unless other_damage.all? { |log| log.size == 2 }
+solved = Integer(ENV.fetch('RAID_SOLVED', '0'), 10)
 rows = []
 DB.transaction do
   count.times do |index|
@@ -50,8 +56,20 @@ DB.transaction do
     end
     inventory = avatar.get_profound(profound, true)
     abort "Original Profound grant failed: #{inventory.inspect}" unless inventory.instance_of?(ProfoundInventory)
+    if index < solved
+      profound.finish
+      inventory.update_defeat(30, 1)
+      profound.set_defeat_avatar_id(avatar.id)
+      inventory.boss_battle_finish
+      profound.set_losstime
+    end
     rows << { profound: profound.id, data: profound.data_id, hash: profound.profound_hash, map: profound.map_id,
-              pos: profound.pos_idx, inventory: inventory.id, state: inventory.state }
+              pos: profound.pos_idx, inventory: inventory.id, state: inventory.state, score: inventory.score }
   end
+end
+ENV.fetch('RAID_NOTICES', '').split('|').each do |notice|
+  type, body = notice.split(':', 2)
+  abort 'RAID_NOTICES takes TYPE:BODY' unless body
+  avatar.write_notice(Integer(type, 10), body.gsub(/%(\d+)/) { rows.fetch(Integer(Regexp.last_match(1), 10) - 1)[:profound].to_s })
 end
 puts({ avatar: avatar.id, profounds: rows }.inspect)

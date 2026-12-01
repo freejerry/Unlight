@@ -6,8 +6,9 @@ import { mountFlexComboBox } from './flex-combo.js';
 import {
   battleProfoundCount, createVortexPositions, formatProfoundRest, formatRaidClock, PROFOUND_RANK_PAGE, PROFOUND_RANK_TOTAL, isProfoundFinished, isProfoundListed, isProfoundNearClosed,
   isProfoundVanished, profoundBossHp, PROFOUND_SORT, raidCodeFromInput, sortProfounds, createProfoundLogs, formatProfoundMessage,
-  PROFOUND_LOG, RAID_COMMENT_MAX,
+  PROFOUND_LOG, RAID_COMMENT_MAX, createProfoundNotices,
 } from '/raid-data.js';
+import { mountRaidNotice } from './raid-notice.js';
 
 const artwork = '/source-login/raid-art/';
 // QuestDeck places the tray 100 px left of its clip origin and the three cards inside it.
@@ -307,6 +308,12 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   const copyTypes = ['無限制', '只限發現者', '只限發現者與好友']; // SelectCopyTypeComboBox, Profound.PRF_CODE_COPY_TYPE_* 0-2
   let modal = null;
   let modalReturn = null;
+  // RaidDataCtrl._updatePrfIdList, ProfoundNotice and RaidView._prfNoticeType (none, a shown notice, the reload after it).
+  const notices = createProfoundNotices();
+  let noticeIds = [];
+  let noticeType = 'none';
+  let noticePanel;
+  const closeWatch = new Map();
   let startProfoundId = 0;
   let startTurn;
   let copyType;
@@ -874,6 +881,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     layVortices();
     paintList();
     paintCount();
+    watchCloseTimes();
   }
 
   // RaidView's handlers for the four ProfoundEvents RaiddataServer.scResendProfoundInventory raises.
@@ -882,6 +890,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     if (lifetime.aborted || !raid) return;
     const profound = profounds().find(row => row.profoundId === profoundId);
     if (!profound) return;
+    watchCloseTimes();
     const scene = vortices.get(profoundId);
     if (scene) scene.profound = profound;
     if (change === 'add') {
@@ -968,7 +977,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     if (modal || view.dataset.phase !== 'ready') return false;
     modal = panel;
     modalReturn = document.activeElement;
-    for (const child of view.children) if (child !== front && child !== status) child.inert = true;
+    applyInert();
     panel.hidden = false;
     (focus ?? panel.querySelector('button')).focus({ preventScroll: true });
     return true;
@@ -979,14 +988,92 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     for (const picker of [startTurn, copyType, copyReward]) picker?.close();
     modal.hidden = true;
     modal = null;
-    for (const child of view.children) child.inert = false;
+    applyInert();
     if (modalReturn?.isConnected && !modalReturn.hidden) modalReturn.focus({ preventScroll: true });
     modalReturn = null;
   }
 
   function setDuelWait(waiting) {
     duelWait = waiting;
-    for (const child of view.children) if (child !== status) child.inert = waiting;
+    applyInert();
+  }
+
+  // The scene takes no pointer or key while it waits for a duel, under an open panel, and from a Profound notice
+  // until the vortices it named are read again (Unlight.INS.topContainer, then RaidView.setMouseEnabled).
+  function applyInert() {
+    const notice = noticePanel?.root;
+    for (const child of view.children) {
+      if (child === status) continue;
+      child.inert = duelWait || (child !== notice && (noticeType !== 'none' || (modal !== null && child !== front)));
+    }
+  }
+
+  // RaidDataCtrl.addNotice: every sc_add_notice body is read once, then RaidView.noticeUpdateHandler runs.
+  function readNotices() {
+    const bodies = raid?.takeNotices() ?? [];
+    for (const body of bodies) {
+      const { updateIds, rankingRequests } = notices.add(body);
+      noticeIds.push(...updateIds);
+      for (const profoundId of rankingRequests) raid.requestResultRanking(profoundId);
+    }
+    if (bodies.length > 0 && !duelWait) noticeUpdateCheck();
+  }
+
+  // RaidView.noticeUpdateCheck: ProfoundNoticePanel.checkInfo shows the first notice, again if it already shows.
+  function noticeUpdateCheck() {
+    const first = notices.next();
+    if (!first || !noticePanel || noticeType === 'reload') return;
+    noticeType = 'profound';
+    applyInert();
+    void noticePanel.show(first);
+  }
+
+  // ProfoundNoticePanel.pushNextHandler: the next notice, or the panel leaves, the Lobby clears what was read and
+  // RaidView.showPrfNoticeWait reads the named vortices again before the scene takes the mouse back.
+  function nextNotice(shown) {
+    const following = notices.next(shown.id);
+    if (following) {
+      void noticePanel.show(following);
+      return;
+    }
+    noticePanel.hide();
+    const count = notices.takeCount();
+    if (count > 0) raid?.clearProfoundNotices(count);
+    noticeType = 'reload';
+    applyInert();
+    raid?.updateInventory(noticeIds);
+    noticeIds = [];
+  }
+
+  // RaidView.retryGetProfoundDataWaiting, once sc_resend_profound_inventory_finish has come.
+  function finishNoticeReload() {
+    if (noticeType !== 'reload') return;
+    noticeType = 'none';
+    applyInert();
+    void refreshProfounds();
+    // A notice read while the vortices were asked for shows now.
+    noticeUpdateCheck();
+  }
+
+  // Profound.closeAtTime and updateCloseAtWaitThread: a new close time waits 4.5 s past it, then asks whether the
+  // vortex has gone.
+  function watchCloseTimes() {
+    for (const row of raid?.readProfounds() ?? []) {
+      const watch = closeWatch.get(row.profoundId) ?? { text: '', timer: undefined };
+      closeWatch.set(row.profoundId, watch);
+      if (row.closeAt === watch.text) continue;
+      watch.text = row.closeAt;
+      if (row.closeAt === '' || row.closeAtTime === null) continue;
+      window.clearTimeout(watch.timer);
+      const { profoundId, closeAtTime } = row;
+      const check = () => {
+        if (lifetime.aborted) return;
+        const rest = closeAtTime - Date.now();
+        if (rest > 0) watch.timer = window.setTimeout(check, Math.min(rest + 4500, 2 ** 31 - 1));
+        else raid?.checkVanish(profoundId);
+      };
+      check();
+    }
   }
 
   // RaidView.infoUpdate: the notices, the selected boss's HP and the ranking are read again.
@@ -997,6 +1084,8 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       paintRankPage();
       paintMyRank();
     }
+    // A notice that came during the duel shows as soon as the scene is back.
+    noticeUpdateCheck();
   }
 
   // RaidServer.scDetermineSession starts RaidCtrl.battle 1.1 s later; RaidView.loading then burns the scene away.
@@ -1195,7 +1284,8 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     raid = opened;
     await refreshProfounds();
     if (lifetime.aborted) return;
-    raid.subscribe(({ kind, profoundId, change, code, hash, duel, score, limit, characters, hit, update }) => {
+    noticePanel = mountRaidNotice(view, { art, session, signal: lifetime, onNext: nextNotice });
+    raid.subscribe(({ kind, profoundId, change, code, hash, duel, score, limit, characters, hit, update, text }) => {
       if (kind === 'duel-rage') for (const listener of rageListeners) listener(characters);
       else if (kind === 'duel-score') for (const listener of scoreListeners) listener(score);
       else if (kind === 'duel-buff-limit') for (const listener of limitListeners) listener(limit);
@@ -1213,6 +1303,12 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
         if (profoundId === selectedId) paintRankPage();
       } else if (kind === 'boss-damage') queueBossHit(hit);
       else if (kind === 'comments') logs.receive(update);
+      else if (kind === 'notice') readNotices();
+      else if (kind === 'inventory-finish') finishNoticeReload();
+      else if (kind === 'result-ranking') {
+        const notice = notices.setRanking(text);
+        if (notice) noticePanel.updateRanking(notice);
+      }
       else if (kind === 'boss-hp') {
         paintHp();
         paintInfoHp();
@@ -1224,20 +1320,38 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       window.setInterval(() => { if (selectedId) paintRankPage(); }, 180000),
       // RaidView._RANKING_CHECK_TIME: RaidInfo.updateRanking drops what was loaded and reads the page again.
       window.setInterval(() => {
-        if (!selectedId || !raid) return;
+        if (!selectedId || !raid || duelWait || noticeType !== 'none') return;
         raid.ranking(selectedId).resetRanking();
         paintRankPage();
       }, 60000),
       // RaidView._COMMENT_CHECK_TIME, and RaidChatCtrl's five-second timer for the stocked comments.
-      window.setInterval(() => { if (logs.selected !== 0) raid?.requestComment(logs.selected, logs.lastId()); }, 10000),
+      window.setInterval(() => {
+        if (noticeType === 'none' && logs.selected !== 0) raid?.requestComment(logs.selected, logs.lastId());
+      }, 10000),
       window.setInterval(() => logs.popStock(), 5000),
       // RaidView._BOSS_HP_CHECK_TIME.
-      window.setInterval(() => { if (selectedId) raid?.requestBossHp(selectedId); }, 30000),
+      window.setInterval(() => { if (selectedId && !duelWait) raid?.requestBossHp(selectedId); }, 30000),
+      // RaidView._NOTICE_CHECK_TIME.
+      window.setInterval(() => { if (!duelWait && noticeType === 'none') raid?.requestNotice(); }, 30000),
+      // RaidView._NEW_PRF_CHECK_TIME: new vortices are asked for with whatever the notices named since.
+      window.setInterval(() => {
+        if (duelWait || noticeType !== 'none') return;
+        raid?.updateInventory(noticeIds);
+        noticeIds = [];
+      }, 600000),
     ];
     setPhase('ready');
+    // RaidView.show2 and show3: the reward check, then the notice check; what came with the connection shows now.
+    raid.checkReward();
+    raid.requestNotice();
+    readNotices();
     void raid.closed.then(reason => {
       if (lifetime.aborted || reason === 'closed') return;
       raid = undefined;
+      // A lost connection ends the notice and the wait for the reload, so the way back stays open.
+      noticePanel?.hide();
+      noticeType = 'none';
+      applyInert();
       setPhase('error', '與襲擊伺服器的連線已中斷。');
     });
   }
@@ -1326,6 +1440,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     window.clearTimeout(chatTimer);
     window.clearInterval(clock);
     for (const timer of timers) window.clearInterval(timer);
+    for (const { timer } of closeWatch.values()) window.clearTimeout(timer);
     void raid?.leave().catch(() => {});
   }, { once: true });
 

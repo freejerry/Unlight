@@ -339,3 +339,6 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
   state.active = { key, handle };
   return handle;
 }
+
+// ProfoundNoticePanel builds the same GemCardClip for a Gem reward.
+export { loadArt as loadTreasureArt, prepareGemFace as renderGemCardFace };

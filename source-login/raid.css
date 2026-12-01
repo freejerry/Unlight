@@ -493,3 +493,87 @@
 @media (prefers-reduced-motion: reduce) {
   #lobby-raid :is(.raid-chat-box, #lobby-raid-chat-type, #lobby-raid-chat-types) { transition: none; }
 }
+
+/* ProfoundNoticePanel: above every scene layer, at (100, 140) for raid_win.swf and (0, 0) for the Lobby's panel. */
+#lobby-raid .raid-notice { position: absolute; top: 0; z-index: 30; width: 760px; height: 680px; pointer-events: none; }
+#lobby-raid .raid-notice[hidden], #lobby-raid .raid-notice [hidden] { display: none; }
+#lobby-raid .raid-notice-pane, #lobby-raid .raid-notice-card-stage { position: absolute; inset: 0; }
+#lobby-raid .raid-notice-pane > *, #lobby-raid .raid-notice-card, #lobby-raid .raid-notice-card > *,
+#lobby-raid .raid-notice-card-face > *, #lobby-raid .raid-notice .raid-art-button > img { position: absolute; margin: 0; }
+#lobby-raid .raid-notice img { max-width: none; user-select: none; }
+#lobby-raid .raid-notice .raid-art-button { pointer-events: auto; }
+/* RaidInfoLabel: white, left, one pixel between letters, in the device font. */
+#lobby-raid .raid-notice-label {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #fff;
+  font: 10px/12px Verdana, var(--interface-font);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+#lobby-raid .raid-notice-message { font-size: 13px; line-height: 18px; white-space: pre-wrap; }
+/* RankingLabelSet: plain white Labels, and the rank in RankingLabel under GlowFilter(white, 1.5, strength 16). */
+#lobby-raid .raid-notice-plain { padding-top: 3px; letter-spacing: 0; text-overflow: ellipsis; }
+#lobby-raid .raid-notice-damage { text-align: right; }
+#lobby-raid .raid-notice-rank {
+  padding-top: 1px;
+  overflow: visible;
+  color: #000;
+  font: 16px/16px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 0;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
+/* TreasureCardClip turns about its clip origin, 80 px from the card's left edge. */
+#lobby-raid .raid-notice-card { transform-origin: 80px 50%; }
+#lobby-raid .raid-notice-card-face { top: 0; left: 0; width: 168px; height: 240px; }
+/* ResultNameLabel and ResultTextLabel under GlowFilter(white, 2, strength 16). */
+#lobby-raid :is(.raid-notice-card-name, .raid-notice-card-caption) {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #000;
+  font: 12px/14px 'Unlight Lobby Item Mincho', 'Unlight Friend Ming', serif;
+  letter-spacing: 1px;
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
+#lobby-raid .raid-notice-card-name { white-space: nowrap; }
+#lobby-raid .raid-notice-card-caption { font-size: 9px; line-height: 11px; overflow-wrap: anywhere; }
+/* ResultCardNumLabel: "x" in 24 px Bradley and the count in 32 px mincho, under GlowFilter(black, 2, strength 16). */
+#lobby-raid .raid-notice-number {
+  box-sizing: border-box;
+  padding: 2px;
+  color: #fff;
+  font: 24px/36px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 1px;
+  text-align: right;
+  white-space: nowrap;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+#lobby-raid .raid-notice-number > span { font: 32px 'Unlight Friend Ming', serif; }
+/* LoginInfoTitle under GlowFilter(black, 2, strength 16) and LoginInfoLabel at 16 px. */
+#lobby-raid .raid-notice-lobby-title {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  padding-top: 1px;
+  color: #fff;
+  font: 16px/16px 'Unlight Friend Ming', serif;
+  word-spacing: 6px;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
+}
+#lobby-raid .raid-notice-lobby-message {
+  box-sizing: border-box;
+  padding: 2px;
+  overflow: hidden;
+  color: #000;
+  font: 16px/22px Verdana, var(--interface-font);
+  letter-spacing: 1px;
+  white-space: pre-wrap;
+}

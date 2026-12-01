@@ -3,7 +3,7 @@
 
 The account is registered, seeded with `match-3v3-fixture.rb` and logged in through the title screen. The lobby's
 Raid entry is pressed, then each `--step` runs in order: the chat and deck buttons, `back`, `vortex` (the first
-vortex on the map) and the buttons of the code, give-up, start and copy panels, and `alert-ok` for a warning. `--code` is typed into the code panel
+vortex on the map) and the buttons of the code, give-up, start, copy and notice panels, and `alert-ok` for a warning. `--code` is typed into the code panel
 before a `code-confirm` step. Needs `run.py serve --raid` and a native gateway started with `--raid`.
 """
 import argparse
@@ -22,15 +22,18 @@ STEPS = {"chat-open": "#lobby-raid-chat-open", "chat-close": "#lobby-raid-chat-c
          "vortex": ".raid-vortex-hit >> nth=0", "give": "#lobby-raid-give-up", "give-no": "#lobby-raid-give-up-no",
          "give-yes": "#lobby-raid-give-up-yes", "start": "#lobby-raid-start", "start-turn": "#lobby-raid-start-turn",
          "start-ok": "#lobby-raid-start-ok", "start-close": "#lobby-raid-start-close", "url": "#lobby-raid-url",
-         "copy-close": "#lobby-raid-copy-close", "alert-ok": "#login-alert button"}
+         "copy-close": "#lobby-raid-copy-close", "alert-ok": "#login-alert button",
+         "notice-ok": "#lobby-raid-notice-ok", "notice-lobby-ok": "#lobby-raid-notice-lobby-ok",
+         "notice-next": "#lobby-raid-notice-next", "notice-back": "#lobby-raid-notice-back"}
 
 
-def grant_profounds(server, name, arguments, boss_buffs="", damage_logs="", other_damage=""):
+def grant_profounds(server, name, arguments, boss_buffs="", damage_logs="", other_damage="", solved=0, notices=""):
     result = subprocess.run(
         ["ruby", str(cm.ROOT / "tools/legacy-server/raid-profound-fixture.rb"),
          str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, *arguments],
         cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC", "RAID_BOSS_BUFFS": boss_buffs,
-             "RAID_DAMAGE_LOGS": damage_logs, "RAID_OTHER_DAMAGE": other_damage},
+             "RAID_DAMAGE_LOGS": damage_logs, "RAID_OTHER_DAMAGE": other_damage, "RAID_SOLVED": str(solved),
+             "RAID_NOTICES": notices},
         check=True, timeout=60, capture_output=True, text=True)
     return result.stdout.strip().splitlines()[-1]
 
@@ -62,6 +65,8 @@ def main():
     parser.add_argument("--duel-interval", type=float, default=4, help="Seconds between the duel frames")
     parser.add_argument("--say", action="append", default=[], help="Comment typed into the open chat area after the steps")
     parser.add_argument("--duel-say", action="append", default=[], help="Comment typed into the boss duel's chat input before the duel frames")
+    parser.add_argument("--solved", type=int, default=0, help="This many granted vortices are already defeated by the account")
+    parser.add_argument("--notices", default="", help="TYPE:BODY|... notices written for the account, %%1 for the first granted vortex")
     parser.add_argument("--late-damage", help="NAME:DAMAGE,... hits by other avatars logged after the steps (NAME 0 repairs)")
     parser.add_argument("--late-shots", type=int, default=0, help="Stage frames saved after --late-damage")
     parser.add_argument("--late-interval", type=float, default=0.4, help="Seconds between those frames")
@@ -87,7 +92,7 @@ def main():
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
         if args.profounds:
-            print(grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage), flush=True)
+            print(grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage, args.solved, args.notices), flush=True)
         stage = cm.login(page, origin, name, password)
         expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
         cm.close_news(page)
