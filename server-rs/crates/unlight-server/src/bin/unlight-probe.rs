@@ -60,6 +60,9 @@ struct Args {
     /// Drop the Game connection when this turn starts (disconnect tests).
     #[arg(long)]
     game_quit_turn: Option<i64>,
+    /// Sent once when a reward game high/low is lost (e.g. `cs_avatar_use_item=5,0`).
+    #[arg(long)]
+    lose_send: Option<String>,
 }
 
 /// A fixed client policy: play every hand card in attack and defence, never move,
@@ -70,6 +73,7 @@ struct AutoPlay {
     dice: u32,
     wins: u32,
     dead: u32,
+    lose_send: Option<String>,
 }
 
 impl AutoPlay {
@@ -148,7 +152,7 @@ impl AutoPlay {
                     self.wins += 1;
                     if self.wins >= 2 { vec!["cs_result_cancel".into()] } else { vec!["cs_result_up".into()] }
                 } else {
-                    vec![]
+                    self.lose_send.take().into_iter().collect()
                 }
             }
             _ => vec![],
@@ -256,6 +260,7 @@ async fn game_conn(
     wait: u64,
     autoplay: bool,
     quit_turn: Option<i64>,
+    lose_send: Option<String>,
     mut rooms: tokio::sync::mpsc::UnboundedReceiver<String>,
 ) -> anyhow::Result<()> {
     use std::io::Write;
@@ -265,7 +270,7 @@ async fn game_conn(
     g.send(&(p.negotiation)(uid)).await?;
     g.crypt = Crypt::from_hex(&strong);
     let mut logged_in = false;
-    let mut auto = AutoPlay::default();
+    let mut auto = AutoPlay { lose_send: lose_send.clone(), ..Default::default() };
     let mut idle = Duration::ZERO;
     let step = Duration::from_millis(200);
     let mut last_ka = std::time::Instant::now();
@@ -385,7 +390,7 @@ async fn main() -> anyhow::Result<()> {
 
     let (room_tx, room_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     let game_task = args.game.clone().map(|addr| {
-        tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, args.game_quit_turn, room_rx))
+        tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, args.game_quit_turn, args.lose_send.clone(), room_rx))
     });
     let p = if args.matching { &MATCH } else if args.quest { &QUEST } else if args.lobby { &LOBBY } else { &DATA };
     let mut d = Client::connect(&args.data).await?;
@@ -393,7 +398,7 @@ async fn main() -> anyhow::Result<()> {
     d.crypt = Crypt::from_hex(&strong);
     let mut logged_in = false;
     let mut pending = args.send.iter().peekable();
-    let mut auto = AutoPlay::default();
+    let mut auto = AutoPlay { lose_send: if args.game.is_none() { args.lose_send.clone() } else { None }, ..Default::default() };
     let mut room = String::new();
     loop {
         let secs = if pending.peek().is_some() { args.pace.unwrap_or(args.wait) } else { args.wait };
