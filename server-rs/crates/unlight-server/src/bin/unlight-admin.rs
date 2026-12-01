@@ -33,6 +33,16 @@ enum Script {
     DeleteAllCpuData,
     /// `script/debug_item_ins.rb`: give an avatar a number of items.
     DebugItemIns,
+    /// `script/import_csv_data.rb [-n|-r]` (run from the server directory; behaves as the original does on SQLite).
+    ImportCsvData {
+        #[arg(allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// `script/backup_db.rb [-j] [-s]` (run from the server directory): master tables to `./data/backup`.
+    BackupDb {
+        #[arg(allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// `script/bp_ranking_reward.rb`: BP ranking rewards and the season resets.
     BpRankingReward,
     /// `script/event_ranking_reward.rb` (ends in the original's exceptions).
@@ -71,6 +81,8 @@ async fn main() -> anyhow::Result<()> {
         Script::CreateEventProfound => {}
         Script::DeleteAllCpuData => scripts::delete_all_cpu_data(&pool).await?,
         Script::DebugItemIns => scripts::debug_item_ins(&pool).await?,
+        Script::ImportCsvData { args } => scripts::import_csv_data(&pool, &args).await?,
+        Script::BackupDb { args } => scripts::backup_db(&pool, &args).await?,
         Script::BpRankingReward => scripts::bp_ranking_reward(&pool).await?,
         Script::EventRankingReward => scripts::event_ranking_reward()?,
         Script::RankingEventReward => scripts::ranking_event_reward(&pool).await?,

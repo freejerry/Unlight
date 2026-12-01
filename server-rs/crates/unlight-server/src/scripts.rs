@@ -493,3 +493,324 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// `String#singularize` of Sequel's inflector (the rules run last defined first).
+pub fn singularize(s: &str) -> String {
+    static RULES: std::sync::LazyLock<Vec<(regex::Regex, &'static str)>> = std::sync::LazyLock::new(|| {
+        [
+            ("(t)estes$", "${1}estis"),
+            ("(q)uizzes$", "${1}uiz"),
+            ("(m)oves$", "${1}ove"),
+            ("(s)exes$", "${1}ex"),
+            ("(c)hildren$", "${1}hild"),
+            ("(m)en$", "${1}an"),
+            ("(p)eople$", "${1}erson"),
+            ("matrices$", "matrix"),
+            ("(vert|ind)ices$", "${1}ex"),
+            ("(alias|(?:stat|octop|vir|b)us)es$", "${1}"),
+            ("shoes$", "shoe"),
+            ("oes$", "o"),
+            ("buses$", "bus"),
+            ("([m|l])ice$", "${1}ouse"),
+            ("(x|ch|ss|sh)es$", "${1}"),
+            ("(m)ovies$", "${1}ovie"),
+            ("([^aeiouy]|qu)ies$", "${1}y"),
+            ("([lr])ves$", "${1}f"),
+            ("([h|t]ive)s$", "${1}"),
+            ("([^f])ves$", "${1}fe"),
+            ("(analy|ba|cri|diagno|parenthe|progno|synop|the)ses$", "${1}sis"),
+            ("([ti])a$", "${1}um"),
+            ("s$", ""),
+        ]
+        .into_iter()
+        .map(|(r, t)| (regex::Regex::new(&format!("(?i){r}")).unwrap(), t))
+        .collect()
+    });
+    const UNCOUNTABLE: [&str; 9] = ["equipment", "information", "rice", "money", "species", "series", "fish", "sheep", "news"];
+    if UNCOUNTABLE.contains(&s.to_lowercase().as_str()) {
+        return s.to_string();
+    }
+    for (rule, to) in RULES.iter() {
+        if rule.is_match(s) {
+            return rule.replace_all(s, *to).into_owned();
+        }
+    }
+    s.to_string()
+}
+
+/// `Find.find(dir)`: the directory itself, then its entries depth first in name order.
+fn find(dir: &str, out: &mut Vec<(String, bool)>) -> anyhow::Result<()> {
+    let meta = std::fs::symlink_metadata(dir).map_err(|_| anyhow::anyhow!("No such file or directory - {dir} (Errno::ENOENT)"))?;
+    out.push((dir.to_string(), meta.is_dir()));
+    if meta.is_dir() {
+        let mut names: Vec<String> =
+            std::fs::read_dir(dir)?.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        for n in names {
+            find(&format!("{}/{n}", dir.trim_end_matches('/')), out)?;
+        }
+    }
+    Ok(())
+}
+
+/// `` `command` ``.
+fn backtick(cmd: &str) -> String {
+    std::process::Command::new("sh")
+        .arg("-c")
+        .arg(cmd)
+        .stderr(std::process::Stdio::inherit())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+/// The class name of a model file (`String#camelize` on its snake case name).
+fn class_name(model: &str) -> String {
+    model
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+        })
+        .collect()
+}
+
+async fn table_exists(conn: &mut sqlx::SqliteConnection, table: &str) -> bool {
+    sqlx::query(&format!("SELECT NULL AS 'nil' FROM `{table}` LIMIT 1")).fetch_optional(&mut *conn).await.is_ok()
+}
+
+/// `script/import_csv_data.rb [-n|-r]`, run from the server directory (it reads `./data/csv`
+/// and hands `./tmp.csv` to the `sqlite3` command for `./data/game_dev2.db`, as the original does).
+///
+/// With the SQLite store the original resets the first table it reaches, has the `sqlite3`
+/// command fill `import_temp` and stops at `suffix.blank?`, which no library it loads
+/// defines: the model's table stays empty and `import_temp` and `./tmp.csv` stay behind.
+pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()> {
+    if backtick("pwd").trim_end_matches('\n') == "/home/unlight/svn/trunk/app/server" {
+        println!("このスクリプトはここで使用してはいけません");
+        return Ok(());
+    }
+    let (mut numbering, mut restart) = (false, false);
+    let mut over_text = "（ドロップモード：すべて捨てて作り直します。時間がかかりますが正確です ）";
+    for a in argv {
+        match a.as_str() {
+            "-n" | "--numbering" => {
+                numbering = true;
+                over_text = "（ナンバリングモード：数値で指定されたファイルのみ更新します）";
+            }
+            "-r" | "--restart" => {
+                restart = true;
+                over_text = "（再開モード：数値で指定されたファイル以降を更新します）";
+            }
+            o if o.starts_with('-') => anyhow::bail!("invalid option: {o} (OptionParser::InvalidOption)"),
+            _ => {}
+        }
+    }
+    if numbering && restart {
+        println!("Option n, r は同時に指定出来ません。");
+        return Ok(());
+    }
+    println!("serverに存在するcsvdataでインポートしますか (sb){over_text}");
+    let arg = gets_chomp()?;
+    if arg != "sb" {
+        println!("error!無効な値です");
+        return Ok(());
+    }
+    println!("SandBox版CSVをDBに適用します OK? (y/n)");
+    if gets_chomp()? != "y" {
+        return Ok(());
+    }
+    let csv = regex::Regex::new(r"([^/]+)\.csv").unwrap();
+
+    // print_file_list
+    let mut file_list: Vec<String> = Vec::new();
+    let (mut import_list, mut restart_point) = (Vec::new(), 0);
+    if numbering || restart {
+        for dir in [format!("./data/csv/{arg}/"), "./data/csv/ja/".to_string()] {
+            let mut files = Vec::new();
+            find(&dir, &mut files)?;
+            for (file, _) in files {
+                if !file.ends_with(".csv") {
+                    continue;
+                }
+                let sig = singularize(&csv.captures(&file).unwrap()[1]);
+                if !file_list.contains(&sig) {
+                    file_list.push(sig);
+                    let cnt = file_list.len();
+                    if cnt % 2 == 0 {
+                        println!("{:2} {:<30}  {:2} {:<30}", cnt - 1, file_list[cnt - 2], cnt, file_list[cnt - 1]);
+                    }
+                }
+            }
+        }
+        let cnt = file_list.len() + 1;
+        if cnt % 2 == 0 {
+            println!("{:2} {:<30}", cnt - 1, file_list[cnt - 2]);
+        }
+        println!("番号を指定指定して下さい。{}", if numbering { "数値以外の文字で区切って複数入力可。" } else { "" });
+        let line = gets_chomp()?;
+        if numbering {
+            let mut parts: Vec<&str> = regex::Regex::new(r"[^\d]+").unwrap().split(&line).collect();
+            while parts.last() == Some(&"") {
+                parts.pop();
+            }
+            import_list = parts.into_iter().map(ruby_to_i).collect();
+        } else {
+            restart_point = ruby_to_i(&line);
+        }
+    }
+    let number = |m: &str| file_list.iter().position(|x| x == m).map(|i| i as i64 + 1);
+
+    let mut conn = pool.acquire().await?;
+    let mut m_set: Vec<String> = Vec::new();
+    for dir in [arg.as_str(), "ja"] {
+        let mut files = Vec::new();
+        find("./data/csv", &mut files)?;
+        for (f, is_dir) in files {
+            if is_dir || f.contains("svn") || !f.contains(&format!("/{dir}/")) {
+                continue;
+            }
+            let m = singularize(&csv.captures(&f).ok_or_else(|| anyhow::anyhow!("undefined method `[]' for nil:NilClass (NoMethodError)"))?[1]);
+            if m_set.contains(&m) {
+                continue;
+            }
+            m_set.push(m.clone());
+            if numbering && !number(&m).is_some_and(|n| import_list.contains(&n)) {
+                continue;
+            }
+            if restart {
+                match number(&m) {
+                    Some(n) if n < restart_point => continue,
+                    Some(_) => {}
+                    None => anyhow::bail!("undefined method `<' for nil:NilClass (NoMethodError)"),
+                }
+            }
+            println!("reset {m}");
+            let model = crate::db::MODEL_MIGRATIONS
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["loaded"] == true && !e["table"].is_null() && class_name(e["model"].as_str().unwrap()) == m)
+                .ok_or_else(|| anyhow::anyhow!("uninitialized constant Unlight::{m} (NameError)"))?;
+            sqlx::query(&format!("DROP TABLE IF EXISTS `{}`", model["table"].as_str().unwrap())).execute(&mut *conn).await?;
+            for sql in model["create"].as_array().unwrap() {
+                sqlx::query(sql.as_str().unwrap()).execute(&mut *conn).await?;
+            }
+            println!("create {m}");
+            backtick(&format!("cp {f} ./tmp.csv"));
+            backtick("nkf -wLu --overwrite ./tmp.csv");
+            let label: Vec<String> = backtick("sed -n \"1p\" ./tmp.csv")
+                .replace(['"', '\n', '\r'], "")
+                .split(',')
+                .map(str::to_string)
+                .collect();
+            backtick("sed -i -e \"1d\" ./tmp.csv");
+            if table_exists(&mut conn, "import_temp").await {
+                sqlx::query("DROP TABLE `import_temp`").execute(&mut *conn).await?;
+            }
+            let cols = label.iter().map(|c| format!("`{c}` String")).collect::<Vec<_>>().join(", ");
+            // Sequel does not know the `temporary:` option (its name is `temp:`): an ordinary table.
+            sqlx::query(&format!("CREATE TABLE `import_temp` ({cols})")).execute(&mut *conn).await?;
+            backtick("sqlite3 -separator , ./data/game_dev2.db \".import ./tmp.csv import_temp\" > /dev/null 2>&1");
+            // unless suffix.blank?
+            anyhow::bail!("undefined method `blank?' for \"\":String (NoMethodError)");
+        }
+    }
+    if table_exists(&mut conn, "import_temp").await {
+        sqlx::query("DROP TABLE `import_temp`").execute(&mut *conn).await?;
+    }
+    if std::path::Path::new("./tmp.csv").exists() {
+        backtick("rm -f ./tmp.csv");
+    }
+    Ok(())
+}
+
+/// `script/backup_db.rb [-j] [-s]`, run from the server directory: master tables to
+/// `./data/backup/<Model>_<yymmdd>.csv`.
+pub async fn backup_db(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()> {
+    const ENDS: [&str; 19] = [
+        "Achievement", "ActionCard", "AvatarItem", "AvatarPart", "Channel", "CharaCardStory", "CharaCard", "CharaRecord", "Charactor",
+        "Dialogue", "EquipCard", "EventCard", "Feat", "PassiveSkill", "QuestLand", "QuestMap", "Quest", "RealMoneyItem", "TreasureData",
+    ];
+    let mut orig = true;
+    for a in argv {
+        match a.as_str() {
+            "-j" | "--japanese" => {}
+            "-s" | "--sandbox" => {
+                orig = false;
+                println!("SBDBにした上書き.");
+            }
+            o if o.starts_with('-') => anyhow::bail!("invalid option: {o} (OptionParser::InvalidOption)"),
+            _ => {}
+        }
+    }
+    // system("rm ./data/backup/*.csv")
+    let _ = std::process::Command::new("sh").arg("-c").arg("rm ./data/backup/*.csv").status();
+    let mut models: Vec<&serde_json::Value> = crate::db::MODEL_MIGRATIONS.as_array().unwrap().iter().collect();
+    models.sort_by_key(|e| format!("{}.rb", e["model"].as_str().unwrap()));
+    let day = time::now().format("%y%m%d").to_string();
+    for e in models {
+        let m = class_name(e["model"].as_str().unwrap());
+        if !(ENDS.iter().any(|x| m.ends_with(x)) || m.contains("WeaponCard")) {
+            continue;
+        }
+        if !m.starts_with(|c: char| c.is_ascii_uppercase()) {
+            continue;
+        }
+        // require: a model `unlight.rb` does not load makes its table now.
+        let mut conn = pool.acquire().await?;
+        crate::db::ensure_model(&mut conn, e).await?;
+        println!("BackUp {m}");
+        if !orig {
+            anyhow::bail!("uninitialized constant BDB (NameError)");
+        }
+        let filename = format!("./data/backup/{m}_{day}.csv");
+        let oldname = format!("./data/backup/old/{m}_{day}");
+        let mut i = 0;
+        while std::path::Path::new(&filename).exists() {
+            let mut ofile = format!("{oldname}.csv");
+            while std::path::Path::new(&ofile).exists() {
+                ofile = format!("{oldname}_{i}.csv");
+                i += 1;
+            }
+            std::fs::rename(&filename, &ofile).map_err(|_| anyhow::anyhow!("No such file or directory @ rb_file_s_rename - ({filename}, {ofile}) (Errno::ENOENT)"))?;
+        }
+        // if Unlight::M.superclass == Sequel::Model (not so for `Sequel::Model(:table)` classes)
+        let Some(table) = e["table"].as_str().filter(|_| e["direct"] == true) else { continue };
+        println!("Create BackUpFile{filename}");
+        // csv_output
+        let cols: Vec<(String, String)> =
+            sqlx::query_as("SELECT name, type FROM pragma_table_info(?)").bind(table).fetch_all(&mut *conn).await?;
+        let cols: Vec<(String, String)> = cols.into_iter().filter(|(n, _)| !(n.ends_with("_en") || n.ends_with("_scn"))).collect();
+        let mut tsv = format!("{}\r\n", cols.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(","));
+        let select = cols.iter().map(|(n, _)| format!("CAST(`{n}` AS TEXT)")).collect::<Vec<_>>().join(", ");
+        use sqlx::Row;
+        for row in sqlx::query(&format!("SELECT {select} FROM `{table}`")).fetch_all(&mut *conn).await? {
+            for (i, (_, ty)) in cols.iter().enumerate() {
+                let v: Option<String> = row.try_get(i)?;
+                let ty = ty.to_lowercase();
+                let s = match v {
+                    None => String::new(),
+                    Some(v) if ty.contains("float") || ty.contains("double") || ty.contains("real") => {
+                        v.parse::<f64>().map(crate::db::live_avatar_money::ruby_float).unwrap_or(v)
+                    }
+                    Some(v) if ty == "datetime" || ty == "timestamp" => {
+                        time::parse(&v).map(|t| t.format("%Y-%m-%d %H:%M:%S UTC").to_string()).unwrap_or(v)
+                    }
+                    Some(v) if ty == "boolean" => match v.as_str() {
+                        "t" | "1" => "true".to_string(),
+                        "f" | "0" => "false".to_string(),
+                        _ => v,
+                    },
+                    Some(v) => v,
+                };
+                tsv.push('"');
+                tsv.push_str(&s);
+                tsv.push_str("\",");
+            }
+            tsv.push_str("\r\n");
+        }
+        std::fs::write(&filename, tsv).map_err(|_| anyhow::anyhow!("No such file or directory @ rb_sysopen - {filename} (Errno::ENOENT)"))?;
+    }
+    Ok(())
+}
