@@ -151,3 +151,22 @@ test('the Quest battle core replays the original 3vs3 voluntary and defeated cha
     }
   }
 });
+
+test('a movement feat that deals extra action cards lands in the hand and as an extra deal on both peers', async t => {
+  installCatalog(t);
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/match-3v3-feat-deal.json', import.meta.url), 'utf8'));
+  for (const role of ['host', 'guest']) {
+    const { roster, trace } = fixture[role];
+    const other = fixture[role === 'host' ? 'guest' : 'host'].roster;
+    const { duel, writes, receive } = gamePeer(t, { ...opening3v3, playerCardIds: roster, opponentCardIds: [other[0], 0, 0] });
+    assert.deepEqual(await replayGameTrace(duel, writes, receive, trace, role), []);
+    const { extraDeals, hand, result, feats } = duel.snapshot;
+    assert.ok(result, `${role} move result`);
+    // Both Bridgets used feat #736: three action cards for the user, a covered count for the other side.
+    const own = extraDeals.find(({ cards }) => cards.length === 3);
+    const foe = extraDeals.find(({ opponentDrawCount }) => opponentDrawCount === 3);
+    assert.ok(own && foe, `${role} extra deals`);
+    for (const { id } of own.cards) assert.ok(hand.some(card => card.id === id), `${role} dealt ${id}`);
+    assert.equal(feats.used.filter(({ featId }) => featId === 736).length, 2);
+  }
+});

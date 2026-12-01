@@ -3271,6 +3271,13 @@ async function renderBattleHud(battle, sourceAvatar, {
             if (!characterPresentation.settled) return;
           }
           if (source?.boundary === 'character-change') {
+            // A feat's self-damage can knock out an actor right after Move, before either exchange opens.
+            if (defeatedChange?.change.exchangeKey === source.key) {
+              if (['uncertain', 'closed'].includes(latest.phase)) { paint(latest.phase); return; }
+              if (!advanceDefeatedChange(source)) return;
+              startDraw(latest.turn);
+              return;
+            }
             status.value = '等待角色更換。';
             return;
           }

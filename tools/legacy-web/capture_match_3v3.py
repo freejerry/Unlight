@@ -197,7 +197,7 @@ def play_until_defeated_change(pages, out):
     return False
 
 
-def play_to_finish(pages, out, seconds=540):
+def play_to_finish(pages, out, seconds=540, aggressive=False):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
@@ -245,6 +245,12 @@ def play_to_finish(pages, out, seconds=540):
                 if forward.is_enabled():
                     forward.click()
                     page.wait_for_timeout(600)
+                if aggressive and battle.get_attribute("data-distance") != "1":
+                    # Spend a few cards on movement so swords reach; this also triggers movement feats.
+                    try:
+                        drop_all(page, limit=3)
+                    except Exception:
+                        pass
                 done.click()
                 continue
             fight = page.locator('button[data-combat-command="done"]')
@@ -318,6 +324,7 @@ def main():
     parser.add_argument("--wait", type=int, default=25, help="Seconds to record after the guest joins")
     parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish"), default="change")
     parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="Original room rule: 0 is 1vs1, 1 is 3vs3")
+    parser.add_argument("--aggressive", action="store_true", help="Also play movement cards to close in (finish scenario)")
     parser.add_argument("--stop", choices=("lobby", "opening"), default="opening")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -376,7 +383,7 @@ def main():
             elif args.scenario == "defeat":
                 play_until_defeated_change(pages, args.out)
             elif args.scenario == "finish":
-                actors["host"]["finished"] = play_to_finish(pages, args.out)
+                actors["host"]["finished"] = play_to_finish(pages, args.out, aggressive=args.aggressive)
             for _ in range(args.wait):
                 host.wait_for_timeout(1000)
             for role, page in pages.items():

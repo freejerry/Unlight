@@ -3436,6 +3436,30 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return true;
   }
 
+  // A feat such as Bridget's draws extra action cards outside the turn draw (Ruby special_dealed_event).
+  function receiveSpecialDeal(reply) {
+    const { player, cards, opponentDrawCount } = readQuestSpecialDealReply(reply, { includePlayer: true });
+    if (phase === 'encounter' || phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish) {
+      return false;
+    }
+    const opponentCountBefore = opponentHeldCount;
+    if (player) {
+      const held = new Set([...(hand ?? []), ...(moveTable ?? [])].map(card => card.id));
+      for (const { id } of cards) {
+        if (held.has(id)) throw new SessionError('protocol');
+        held.add(id);
+      }
+      hand.push(...cards);
+    } else if (opponentHeldCount !== null) opponentHeldCount += opponentDrawCount;
+    const combat = phase === 'moved' && exchange?.playerAttacks != null;
+    extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn,
+      exchangeKey: combat ? `${turn}:${exchange.index}` : null,
+      cards: freezeCards(cards), opponentDrawCount, opponentCountBefore, useSequence: null, usedCardId: null,
+    }));
+    if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();
+    return true;
+  }
+
   function prepareRotation(id, table, tableZone) {
     const inHand = hand.findIndex((card) => card.id === id);
     const onTable = table.findIndex((card) => card.id === id);
@@ -4608,6 +4632,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
               return;
             }
           }
+        } else if (onStateChange && reply.command === QUEST_SPECIAL_DEAL_REPLY && phase !== 'preparing') {
+          combatChanged = receiveSpecialDeal(reply);
+          return;
         } else affectsPlayer = readQuestHandEffectReply(reply);
         if (onStateChange && reply.command !== QUEST_CARD_ROTATE_REPLY && reply.command !== QUEST_EVENT_CARD_ROTATE_REPLY) {
           // These effects can change a hidden hand or table without a transfer notice.
