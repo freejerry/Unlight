@@ -4,8 +4,10 @@
 //! server encodes them with its own command table (`wire::encode_named`),
 //! because the command numbers differ between servers.
 //!
-//! Watch caching (`set_cache_act_command`) is only used by the Game server
-//! and is not ported yet.
+//! `set_cache_act_command(*args)` (Watch recording, only on a Game
+//! connection that holds `@watch_duel`) queues the marker [`MSG_WATCH`]
+//! with the calling handler's name and its args as JSON, in order with the
+//! commands; the Game server stores it in the connection's WatchDuel.
 
 use unlight_protocol::wire::Value;
 
@@ -46,6 +48,11 @@ pub const DUEL_NAME_FOE: &str = "相手";
 /// `reward_finish_handler` cleared `@reward`.
 pub const MSG_FINISH: &str = "@finish";
 pub const MSG_REWARD_DONE: &str = "@reward_done";
+/// `set_cache_act_command`: values are the handler name and the JSON args.
+pub const MSG_WATCH: &str = "@watch";
+
+/// `DUEL_NAME_WATCH` (locale_constants.rb_sb).
+pub const DUEL_NAME_WATCH: &str = "__NAME__さん";
 
 /// One queued server command.
 pub type Msg = (&'static str, Vec<Value>);
@@ -59,6 +66,8 @@ pub struct DuelCtrl {
     pub out: Vec<Msg>,
     /// `duel_finish_handler` was called (the connection reacts after the update).
     pub finished: bool,
+    /// The connection records for Watch (`@watch_duel` is set).
+    pub watch: bool,
 }
 
 /// The controllers of the connections on one duel, by side (`@no`), and the
@@ -171,6 +180,72 @@ impl DuelCtrl {
     }
 }
 
+// ---------------------------------------------------------------- watch
+
+type J = serde_json::Value;
+
+fn jb(v: bool) -> J {
+    J::Bool(v)
+}
+
+fn ji(v: i64) -> J {
+    J::from(v)
+}
+
+fn js(v: impl Into<String>) -> J {
+    J::String(v.into())
+}
+
+/// A Ruby value as cached for Watch.
+fn jv(w: &World, v: &V) -> J {
+    match v {
+        V::Nil => J::Null,
+        V::B(x) => jb(*x),
+        V::I(x) => ji(*x),
+        V::F(x) => J::from(*x),
+        V::S(x) => js(x.clone()),
+        V::A(a) => J::Array(a.iter().map(|x| jv(w, x)).collect()),
+        V::Card(c) => serde_json::json!({ "ActionCard": w.cards[*c].id }),
+        V::Obj(o) => js(format!("{o:?}")),
+    }
+}
+
+/// `!v` of a Ruby value.
+fn jnot(v: &V) -> J {
+    jb(!v.truthy())
+}
+
+/// `set_cache_act_command(*args)` from handler `func`.
+fn rec(w: &mut World, func: &'static str, args: Vec<J>) {
+    let c = ctrl(w);
+    if c.watch {
+        c.send(MSG_WATCH, vec![s(func), s(J::Array(args).to_string())]);
+    }
+}
+
+/// `DUEL_NAME_WATCH.gsub("__NAME__", duel.avatar_names[k])`.
+fn watch_name(w: &World, k: usize) -> J {
+    js(DUEL_NAME_WATCH.replace("__NAME__", &w.duel.avatar_names[k]))
+}
+
+/// `[f_on[0], f_on[1], foe_point_check]`.
+fn jpoint(p: &(String, i64), pc: i64) -> J {
+    J::Array(vec![js(p.0.clone()), ji(p.1), ji(pc)])
+}
+
+fn jvals(vals: &[Value]) -> J {
+    J::Array(
+        vals.iter()
+            .map(|v| match v {
+                Value::Boolean(b) => jb(*b),
+                Value::Int(x) => ji(*x as i64),
+                Value::Char(x) => ji(*x as i64),
+                Value::String(b) => js(String::from_utf8_lossy(b).into_owned()),
+            })
+            .collect(),
+    )
+}
+
 // ---------------------------------------------------------------- handlers
 
 /// Every listener of `set_duel_handler`, in registration order.
@@ -245,11 +320,12 @@ enum H {
     PlCardsMax,
     TrapAction(bool),
     TrapUpdate(bool),
-    FieldStatus,
+    FieldStatus(bool),
     PlDuelBonus,
-    SpecialMessage,
+    SpecialMessage(bool),
+    AttrRegist(bool),
     DuelMessage(bool),
-    SetTurn,
+    SetTurn(bool),
     PlCardLock,
     PlClearCardLocks,
     DeckInit,
@@ -372,12 +448,17 @@ const ALL: &[H] = &[
     H::TrapAction(false),
     H::TrapUpdate(true),
     H::TrapUpdate(false),
-    H::FieldStatus,
+    H::FieldStatus(true),
+    H::FieldStatus(false),
     H::PlDuelBonus,
-    H::SpecialMessage,
+    H::SpecialMessage(true),
+    H::SpecialMessage(false),
+    H::AttrRegist(true),
+    H::AttrRegist(false),
     H::DuelMessage(true),
     H::DuelMessage(false),
-    H::SetTurn,
+    H::SetTurn(true),
+    H::SetTurn(false),
     H::PlCardLock,
     H::PlClearCardLocks,
     H::DeckInit,
@@ -591,16 +672,12 @@ fn set_duel_listeners(w: &mut World, no: usize, rule: i64) {
     w.add_finish_listener(pe, "cards_max_update_event", l(H::PlCardsMax));
     pair(w, "trap_action_event", H::TrapAction);
     pair(w, "trap_update_event", H::TrapUpdate);
-    w.add_finish_listener(pe, "set_field_status_event", l(H::FieldStatus));
-    w.add_finish_listener(fe, "set_field_status_event", l(H::FieldStatus));
+    pair(w, "set_field_status_event", H::FieldStatus);
     w.add_finish_listener(pe, "duel_bonus_event", l(H::PlDuelBonus));
-    w.add_finish_listener(pe, "special_message_event", l(H::SpecialMessage));
-    w.add_finish_listener(fe, "special_message_event", l(H::SpecialMessage));
+    pair(w, "special_message_event", H::SpecialMessage);
     pair(w, "duel_message_event", H::DuelMessage);
-    w.add_finish_listener(pe, "attribute_regist_message_event", l(H::SpecialMessage));
-    w.add_finish_listener(fe, "attribute_regist_message_event", l(H::SpecialMessage));
-    w.add_finish_listener(pe, "set_turn_event", l(H::SetTurn));
-    w.add_finish_listener(fe, "set_turn_event", l(H::SetTurn));
+    pair(w, "attribute_regist_message_event", H::AttrRegist);
+    pair(w, "set_turn_event", H::SetTurn);
     w.add_finish_listener(pe, "card_lock_event", l(H::PlCardLock));
     w.add_finish_listener(pe, "clear_card_locks_event", l(H::PlClearCardLocks));
 
@@ -704,14 +781,17 @@ fn point_check(w: &mut World, e: usize) -> i64 {
     w.ents[e].tmp_power
 }
 
-fn point_updates(w: &mut World, no: usize, foe: usize) {
+/// Returns `[foe_point_update_arg, pl_point_update_arg]` for Watch.
+fn point_updates(w: &mut World, no: usize, foe: usize) -> [J; 2] {
     let f_on = on_cards(w, foe);
     let p_on = on_cards(w, no);
     let fpc = point_check(w, foe);
     let ppc = point_check(w, no);
+    let r = [jpoint(&f_on, fpc), jpoint(&p_on, ppc)];
     let c = ctrl(w);
     c.send("sc_entrant_point_update_event", vec![b(false), s(f_on.0), i(f_on.1), i(fpc)]);
     c.send("sc_entrant_point_update_event", vec![b(true), s(p_on.0), i(p_on.1), i(ppc)]);
+    r
 }
 
 /// The six table arguments of the drop-phase finish commands.
@@ -738,10 +818,16 @@ fn chara_change_finish(w: &mut World, dead: bool) {
     }
     let (fno, fid, fwb) = (cur_no(w, foe), cur_id(w, foe), wb_str(w, foe));
     let c = ctrl(w);
-    c.send("sc_entrant_chara_change_action", vec![b(false), i(fno), i(fid), s(fwb)]);
+    c.send("sc_entrant_chara_change_action", vec![b(false), i(fno), i(fid), s(fwb.clone())]);
     c.message(DUEL_MSGDLG_CHANGE_CHARA, &[]);
     c.send(if dead { "sc_duel_dead_chara_change_phase_finish" } else { "sc_duel_chara_change_phase_finish" }, vec![]);
-    let _ = no;
+    let pl_cc = J::Array(vec![ji(cur_no(w, no)), ji(cur_id(w, no)), js(wb_str(w, no))]);
+    let foe_cc = J::Array(vec![ji(fno), ji(fid), js(fwb)]);
+    if dead {
+        rec(w, "duel_dead_chara_change_phase_finish_handler", vec![pl_cc, foe_cc]);
+    } else {
+        rec(w, "duel_chara_change_phase_finish_handler", vec![jb(false), pl_cc, foe_cc]);
+    }
 }
 
 fn add_foe_chara_listeners(w: &mut World, foe: usize) {
@@ -788,6 +874,8 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             if w.duel.turn == 0 {
                 let m = if h == H::OneToOneStart { DUEL_MSGDLG_DUEL_START } else { DUEL_MSGDLG_M_DUEL_START };
                 ctrl(w).message(m, &[]);
+                let f = if h == H::OneToOneStart { "one_to_one_duel_start_handler" } else { "three_to_three_duel_start_handler" };
+                rec(w, f, vec![]);
             }
         }
         H::Finish => {
@@ -859,7 +947,11 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                 }
             }
         }
-        H::StartTurn => ctrl(w).send("sc_duel_start_turn_phase", vec![val(&ret)]),
+        H::StartTurn => {
+            ctrl(w).send("sc_duel_start_turn_phase", vec![val(&ret)]);
+            let a = jv(w, &ret);
+            rec(w, "duel_start_turn_phase_handler", vec![a]);
+        }
         H::Refill | H::RefillEvent => {
             if ret.truthy() {
                 let size = cards_of(at(&ret, foe)).len() as i64;
@@ -868,10 +960,19 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                 let d = array2int_dir(w, &pc);
                 let name = if h == H::Refill { "sc_duel_refill_phase" } else { "sc_duel_refill_event_phase" };
                 ctrl(w).send(name, vec![s(a), i(d), i(size)]);
+                let zeros = vec!["0"; pc.len()].join(",");
+                let f = if h == H::Refill { "duel_refill_card_phase_handler" } else { "duel_refill_event_card_phase_handler" };
+                rec(w, f, vec![js(zeros), ji(0), ji(size)]);
             }
         }
-        H::MoveStart => ctrl(w).send("sc_duel_move_card_drop_phase_start", vec![]),
-        H::MoveFinish => ctrl(w).send("sc_duel_move_card_drop_phase_finish", vec![]),
+        H::MoveStart => {
+            ctrl(w).send("sc_duel_move_card_drop_phase_start", vec![]);
+            rec(w, "duel_move_card_phase_start_handler", vec![]);
+        }
+        H::MoveFinish => {
+            ctrl(w).send("sc_duel_move_card_drop_phase_finish", vec![]);
+            rec(w, "duel_move_card_phase_finish_handler", vec![]);
+        }
         H::DetermineMove => {
             let first = w.duel.initi[0];
             let fe = w.first_entrant();
@@ -884,42 +985,55 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             args.push(val(at(&ret, no + 2)));
             args.push(val(at(&ret, foe + 2)));
             args.extend(t[4..].iter().cloned());
+            let move_args = jvals(&args);
             let c = ctrl(w);
             c.send("sc_duel_determine_move_phase", args);
             c.message(DUEL_MSGDLG_DISTANCE, &[dist.to_string()]);
+            let aud = J::Array(vec![ji(DUEL_MSGDLG_INITIATIVE), watch_name(w, first)]);
+            let dista = J::Array(vec![ji(DUEL_MSGDLG_DISTANCE), ji(w.ents[fe].distance)]);
+            rec(w, "duel_determine_move_phase_handler", vec![aud, move_args, dista]);
         }
         H::CharaChangeStart => {
             let (p, f) = (w.ents[no].change_done, w.ents[foe].change_done);
             ctrl(w).send("sc_duel_chara_change_phase_start", vec![b(p), b(f)]);
+            rec(w, "duel_chara_change_phase_start_handler", vec![jb(p), jb(f)]);
         }
         H::CharaChangeFinish => chara_change_finish(w, false),
         H::DeadCharaChangeStart => {
             let (p, f) = (w.ents[no].change_done, w.ents[foe].change_done);
             let pt = array2str(w, &w.ents[no].table.clone());
             let ft = array2str(w, &w.ents[foe].table.clone());
-            ctrl(w).send("sc_duel_dead_chara_change_phase_start", vec![b(p), b(f), s(pt), s(ft)]);
+            ctrl(w).send("sc_duel_dead_chara_change_phase_start", vec![b(p), b(f), s(pt.clone()), s(ft.clone())]);
+            rec(w, "duel_dead_chara_change_phase_start_handler", vec![jb(p), jb(f), js(pt), js(ft)]);
         }
         H::DeadCharaChangeFinish => chara_change_finish(w, true),
         H::AttackStart | H::DeffenceStart => {
-            point_updates(w, no, foe);
+            let [fp, pp] = point_updates(w, no, foe);
             let (initi, name) = if h == H::AttackStart {
                 (w.duel.initi[0] == no, "sc_duel_attack_card_drop_phase_start")
             } else {
                 (w.duel.initi[1] == no, "sc_duel_deffence_card_drop_phase_start")
             };
             ctrl(w).send(name, vec![b(initi)]);
+            let f = if h == H::AttackStart { "duel_attack_card_phase_start_handler" } else { "duel_deffence_card_phase_start_handler" };
+            rec(w, f, vec![fp, pp, jb(initi)]);
         }
         H::AttackFinish | H::DeffenceFinish => {
-            point_updates(w, no, foe);
+            let [fp, pp] = point_updates(w, no, foe);
             let t = tables(w, &ret, no, foe);
             let name = if h == H::AttackFinish { "sc_duel_attack_card_drop_phase_finish" } else { "sc_duel_deffence_card_drop_phase_finish" };
+            let tj = jvals(&t);
             ctrl(w).send(name, t);
+            let f = if h == H::AttackFinish { "duel_attack_card_phase_finish_handler" } else { "duel_deffence_card_phase_finish_handler" };
+            rec(w, f, vec![fp, pp, tj]);
         }
         H::BattlePoint => {
             let p = w.ents[w.duel.initi[0]].tmp_power;
             ctrl(w).message(DUEL_MSGDLG_BTL_POINT, &[p.to_string()]);
             let t = tables(w, &ret, no, foe);
+            let tj = jvals(&t);
             ctrl(w).send("sc_duel_determine_battle_point_phase", t);
+            rec(w, "duel_det_battle_point_phase_handler", vec![J::Array(vec![ji(DUEL_MSGDLG_BTL_POINT), ji(p)]), tj]);
         }
         H::BattleResult => {
             let initi = w.duel.initi[0] == no;
@@ -928,19 +1042,39 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             }
             let a = to_s(w, at(&ret, 0));
             let c_ = to_s(w, at(&ret, 1));
-            ctrl(w).send("sc_duel_battle_result_phase", vec![b(initi), s(a), s(c_)]);
+            ctrl(w).send("sc_duel_battle_result_phase", vec![b(initi), s(a.clone()), s(c_.clone())]);
+            let aud = if at(&ret, 0).arr().is_empty() {
+                J::Array(vec![ji(DUEL_MSGDLG_BTL_RESULT), watch_name(w, w.duel.initi[0])])
+            } else {
+                J::Null
+            };
+            rec(w, "duel_battle_result_phase_handler", vec![aud, J::Array(vec![jb(initi), js(a), js(c_)])]);
         }
         H::FinishTurn => {
             let d = w.ents[no].direction;
             ctrl(w).send("sc_entrant_set_direction_action", vec![b(true), i(d)]);
+            let r = jv(w, &ret);
+            rec(w, "duel_finish_turn_phase_handler", vec![ji(d), r]);
         }
-        H::PlSetDirection => ctrl(w).send("sc_entrant_set_direction_action", vec![b(true), val(&ret)]),
+        H::PlSetDirection => {
+            ctrl(w).send("sc_entrant_set_direction_action", vec![b(true), val(&ret)]);
+            let r = jv(w, &ret);
+            rec(w, "pl_entrant_set_direction_action_handler", vec![r]);
+        }
         H::PlMoveAdd | H::FoeMoveAdd | H::PlBattleAdd | H::FoeBattleAdd => {
             if ret.truthy() {
                 let pl = matches!(h, H::PlMoveAdd | H::PlBattleAdd);
                 let name = if matches!(h, H::PlMoveAdd | H::FoeMoveAdd) { "sc_entrant_move_card_add_action" } else { "sc_entrant_battle_card_add_action" };
                 let second = if pl { val(at(&ret, 1)) } else { i(0) };
                 ctrl(w).send(name, vec![b(pl), val(at(&ret, 0)), second]);
+                let f = match h {
+                    H::PlMoveAdd => "pl_entrant_move_card_add_action_handler",
+                    H::FoeMoveAdd => "foe_entrant_move_card_add_action_handler",
+                    H::PlBattleAdd => "pl_entrant_battle_card_add_action_handler",
+                    _ => "foe_entrant_battle_card_add_action_handler",
+                };
+                let r0 = jv(w, at(&ret, 0));
+                rec(w, f, vec![r0, ji(0)]);
             }
         }
         H::PlMoveRemove | H::FoeMoveRemove | H::PlBattleRemove | H::FoeBattleRemove => {
@@ -948,47 +1082,128 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             let name = if matches!(h, H::PlMoveRemove | H::FoeMoveRemove) { "sc_entrant_move_card_remove_action" } else { "sc_entrant_battle_card_remove_action" };
             let second = if pl { val(at(&ret, 1)) } else { i(0) };
             ctrl(w).send(name, vec![b(pl), val(at(&ret, 0)), second]);
+            let f = match h {
+                H::PlMoveRemove => "pl_entrant_move_card_remove_action_handler",
+                H::FoeMoveRemove => "foe_entrant_move_card_remove_action_handler",
+                H::PlBattleRemove => "pl_entrant_battle_card_remove_action_handler",
+                _ => "foe_entrant_battle_card_remove_action_handler",
+            };
+            let r0 = jv(w, at(&ret, 0));
+            rec(w, f, vec![r0, ji(0)]);
         }
         H::PlCharaChange => {
             let wb = to_s(w, at(&ret, 2));
-            ctrl(w).send("sc_entrant_chara_change_action", vec![b(true), val(at(&ret, 0)), val(at(&ret, 1)), s(wb)]);
+            ctrl(w).send("sc_entrant_chara_change_action", vec![b(true), val(at(&ret, 0)), val(at(&ret, 1)), s(wb.clone())]);
+            let (r0, r1) = (jv(w, at(&ret, 0)), jv(w, at(&ret, 1)));
+            rec(w, "pl_entrant_chara_change_action_handler", vec![r0, r1, js(wb)]);
         }
         H::FoeCharaChange => {}
-        H::FoeInitDone => ctrl(w).send("sc_entrant_init_done_action", vec![b(false)]),
-        H::PlInitDone => ctrl(w).send("sc_entrant_init_done_action", vec![b(true)]),
-        H::FoeAttackDone => ctrl(w).send("sc_entrant_attack_done_action", vec![b(false)]),
-        H::FoeDeffenceDone => ctrl(w).send("sc_entrant_deffence_done_action", vec![b(false)]),
-        H::PlAttackDone => ctrl(w).send("sc_entrant_attack_done_action", vec![b(true)]),
-        H::PlDeffenceDone => ctrl(w).send("sc_entrant_deffence_done_action", vec![b(true)]),
+        H::FoeInitDone | H::PlInitDone | H::FoeAttackDone | H::FoeDeffenceDone | H::PlAttackDone | H::PlDeffenceDone => {
+            let (name, pl, f) = match h {
+                H::FoeInitDone => ("sc_entrant_init_done_action", false, "foe_entrant_init_done_action_handler"),
+                H::PlInitDone => ("sc_entrant_init_done_action", true, "pl_entrant_init_done_action_handler"),
+                H::FoeAttackDone => ("sc_entrant_attack_done_action", false, "foe_entrant_attack_done_action_handler"),
+                H::FoeDeffenceDone => ("sc_entrant_deffence_done_action", false, "foe_entrant_deffence_done_action_handler"),
+                H::PlAttackDone => ("sc_entrant_attack_done_action", true, "pl_entrant_attack_done_action_handler"),
+                _ => ("sc_entrant_deffence_done_action", true, "pl_entrant_deffence_done_action_handler"),
+            };
+            ctrl(w).send(name, vec![b(pl)]);
+            rec(w, f, vec![]);
+        }
         H::FoeRotate | H::PlRotate | H::FoeEventRotate | H::PlEventRotate => {
             if ret.truthy() {
                 let pl = matches!(h, H::PlRotate | H::PlEventRotate);
                 let name = if matches!(h, H::FoeRotate | H::PlRotate) { "sc_entrant_card_rotate_action" } else { "sc_entrant_event_card_rotate_action" };
                 let third = if h == H::FoeRotate { i(0) } else { val(at(&ret, 2)) };
                 ctrl(w).send(name, vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1)), third, val(at(&ret, 3))]);
+                let f = match h {
+                    H::FoeRotate => "foe_entrant_card_rotate_action_handler",
+                    H::PlRotate => "pl_entrant_card_rotate_action_handler",
+                    H::FoeEventRotate => "foe_entrant_event_card_rotate_action_handler",
+                    _ => "pl_entrant_event_card_rotate_action_handler",
+                };
+                let r: Vec<J> = (0..4).map(|k| jv(w, at(&ret, k))).collect();
+                let third = if matches!(h, H::FoeRotate | H::PlRotate) { ji(0) } else { r[2].clone() };
+                rec(w, f, vec![r[0].clone(), r[1].clone(), third, r[3].clone()]);
             }
         }
-        H::PlMove => ctrl(w).send("sc_entrant_move_action", vec![val(&ret)]),
-        H::PlHideMove => ctrl(w).send("sc_entrant_hide_move_action", vec![val(&ret)]),
-        H::Damaged(pl) => ctrl(w).send("sc_entrant_damaged_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1))]),
-        H::Healed(pl) => ctrl(w).send("sc_entrant_healed_event", vec![b(pl), val(first(&ret))]),
-        H::PartyHealed(pl) => ctrl(w).send("sc_entrant_party_healed_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1))]),
-        H::Revive(pl) => ctrl(w).send("sc_entrant_revive_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1))]),
-        H::PlConstraint => ctrl(w).send("sc_entrant_constraint_event", vec![b(true), val(&ret)]),
-        H::HpChanged(pl) => ctrl(w).send("sc_entrant_hit_point_changed_event", vec![b(pl), val(first(&ret))]),
-        H::PartyDamaged(pl) => {
-            ctrl(w).send("sc_entrant_party_damaged_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2))])
+        H::PlMove => {
+            ctrl(w).send("sc_entrant_move_action", vec![val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = ("pl_entrant_move_action_handler", vec![jv(w, &ret)]);
+            rec(w, f, a);
         }
-        H::Cured(pl) => ctrl(w).send("sc_entrant_cured_event", vec![b(pl)]),
+        H::PlHideMove => {
+            ctrl(w).send("sc_entrant_hide_move_action", vec![val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = ("pl_entrant_hide_move_action_handler", vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
+        H::Damaged(pl) => {
+            ctrl(w).send("sc_entrant_damaged_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1))]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_damaged_event_handler" } else { "foeEntrant_damaged_event_handler" }, vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
+        H::Healed(pl) => {
+            ctrl(w).send("sc_entrant_healed_event", vec![b(pl), val(first(&ret))]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_healed_event_handler" } else { "foeEntrant_healed_event_handler" }, vec![jv(w, first(&ret))]);
+            rec(w, f, a);
+        }
+        H::PartyHealed(pl) => {
+            ctrl(w).send("sc_entrant_party_healed_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1))]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_party_healed_event_handler" } else { "foeEntrant_party_healed_event_handler" }, vec![jv(w, at(&ret, 0)), jv(w, at(&ret, 1))]);
+            rec(w, f, a);
+        }
+        H::Revive(pl) => {
+            ctrl(w).send("sc_entrant_revive_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1))]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_revive_event_handler" } else { "foeEntrant_revive_event_handler" }, vec![jv(w, at(&ret, 0)), jv(w, at(&ret, 1))]);
+            rec(w, f, a);
+        }
+        H::PlConstraint => {
+            ctrl(w).send("sc_entrant_constraint_event", vec![b(true), val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = ("plEntrant_constraint_event_handler", vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
+        H::HpChanged(pl) => {
+            ctrl(w).send("sc_entrant_hit_point_changed_event", vec![b(pl), val(first(&ret))]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_hit_point_changed_event_handler" } else { "foeEntrant_hit_point_changed_event_handler" }, vec![jv(w, first(&ret))]);
+            rec(w, f, a);
+        }
+        H::PartyDamaged(pl) => {
+            ctrl(w).send("sc_entrant_party_damaged_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2))]);
+            let a = (0..3).map(|k| jv(w, at(&ret, k))).collect();
+            rec(w, if pl { "plEntrant_party_damaged_event_handler" } else { "foeEntrant_party_damaged_event_handler" }, a);
+        }
+        H::Cured(pl) => {
+            ctrl(w).send("sc_entrant_cured_event", vec![b(pl)]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_cured_event_handler" } else { "foeEntrant_cured_event_handler" }, vec![]);
+            rec(w, f, a);
+        }
         H::Sealed(pl) => ctrl(w).send("sc_entrant_sealed_event", vec![b(pl)]),
-        H::UseActionCard(pl) => ctrl(w).send("sc_entrant_use_action_card_event", vec![b(pl), val(&ret)]),
-        H::Discard(pl) => ctrl(w).send("sc_entrant_discard_event", vec![b(pl), val(&ret)]),
-        H::DiscardTable(pl) => ctrl(w).send("sc_entrant_discard_table_event", vec![b(pl), val(&ret)]),
+        H::UseActionCard(pl) => {
+            ctrl(w).send("sc_entrant_use_action_card_event", vec![b(pl), val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_use_action_card_event_handler" } else { "foeEntrant_use_action_card_event_handler" }, vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
+        H::Discard(pl) => {
+            ctrl(w).send("sc_entrant_discard_event", vec![b(pl), val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_discard_event_handler" } else { "foeEntrant_discard_event_handler" }, vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
+        H::DiscardTable(pl) => {
+            ctrl(w).send("sc_entrant_discard_table_event", vec![b(pl), val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_discard_table_event_handler" } else { "foeEntrant_discard_table_event_handler" }, vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
         H::PlPointUpdate => {
             let p = on_cards(w, no);
-            ctrl(w).send("sc_entrant_point_update_event", vec![b(true), s(p.0), i(p.1), val(&ret)]);
+            ctrl(w).send("sc_entrant_point_update_event", vec![b(true), s(p.0.clone()), i(p.1), val(&ret)]);
+            let r = jv(w, &ret);
+            rec(w, "plEntrant_point_update_event_handler", vec![js(p.0), ji(p.1), r]);
         }
-        H::PointRewrite(pl) => ctrl(w).send("sc_entrant_point_rewrite_event", vec![b(pl), val(&ret)]),
+        H::PointRewrite(pl) => {
+            ctrl(w).send("sc_entrant_point_rewrite_event", vec![b(pl), val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_point_rewrite_event_handler" } else { "foeEntrant_point_rewrite_event_handler" }, vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
         H::SpecialDealed(pl) | H::GraveDealed(pl) | H::StealDealed(pl) | H::SpecialEventCardDealed(pl) => {
             let cs = cards_of(&ret);
             let size = cs.len() as i64;
@@ -1000,34 +1215,68 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             };
             let (a, d) = if show { (array2str(w, &cs), array2int_dir(w, &cs)) } else { (String::new(), 0) };
             let size = if matches!(h, H::SpecialEventCardDealed(true)) { 0 } else { size };
-            ctrl(w).send(name, vec![b(pl), s(a), i(d), i(size)]);
+            ctrl(w).send(name, vec![b(pl), s(a.clone()), i(d), i(size)]);
+            let f = match (h, pl) {
+                (H::SpecialDealed(_), true) => "plEntrant_special_dealed_event_handler",
+                (H::SpecialDealed(_), false) => "foeEntrant_special_dealed_event_handler",
+                (H::GraveDealed(_), true) => "plEntrant_grave_dealed_event_handler",
+                (H::GraveDealed(_), false) => "foeEntrant_grave_dealed_event_handler",
+                (H::StealDealed(_), true) => "plEntrant_steal_dealed_event_handler",
+                (H::StealDealed(_), false) => "foeEntrant_steal_dealed_event_handler",
+                (_, true) => "plEntrant_special_event_card_dealed_event_handler",
+                (_, false) => "foeEntrant_special_event_card_dealed_event_handler",
+            };
+            rec(w, f, vec![js(a), ji(d), ji(size)]);
         }
-        H::UpdateCardValue(pl) => ctrl(w).send(
-            "sc_entrant_update_card_value_event",
-            vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2)), val(at(&ret, 3))],
-        ),
+        H::UpdateCardValue(pl) => {
+            ctrl(w).send(
+                "sc_entrant_update_card_value_event",
+                vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2)), val(at(&ret, 3))],
+            );
+            let a = (0..4).map(|k| jv(w, at(&ret, k))).collect();
+            rec(w, if pl { "plEntrant_update_card_value_event_handler" } else { "foeEntrant_update_card_value_event_handler" }, a);
+        }
         H::DiceRoll(pl) => {
             let a = to_s(w, at(&ret, 0));
             let c_ = to_s(w, at(&ret, 1));
-            ctrl(w).send("sc_duel_battle_result_phase", vec![b(pl), s(a), s(c_)]);
+            ctrl(w).send("sc_duel_battle_result_phase", vec![b(pl), s(a.clone()), s(c_.clone())]);
+            rec(w, if pl { "plEntrant_dice_roll_event_handler" } else { "foeEntrant_dice_roll_event_handler" }, vec![js(a), js(c_)]);
         }
         H::PlUpdateWeapon => {
             let a = to_s(w, at(&ret, 0));
             let c_ = to_s(w, at(&ret, 1));
-            ctrl(w).send("sc_entrant_update_weapon_event", vec![b(true), s(a), s(c_)]);
+            ctrl(w).send("sc_entrant_update_weapon_event", vec![b(true), s(a.clone()), s(c_.clone())]);
+            rec(w, "plEntrant_update_weapon_event_handler", vec![js(a), js(c_)]);
         }
-        H::PlCardsMax => ctrl(w).send("sc_entrant_cards_max_update_event", vec![b(true), val(&ret)]),
-        H::PlDuelBonus => ctrl(w).send("sc_duel_bonus_event", vec![val(at(&ret, 0)), val(at(&ret, 1))]),
-        H::SpecialMessage => ctrl(w).send("sc_message", vec![val(&ret)]),
+        H::PlCardsMax => {
+            ctrl(w).send("sc_entrant_cards_max_update_event", vec![b(true), val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = ("plEntrant_cards_max_update_event_handler", vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
+        H::PlDuelBonus => {
+            ctrl(w).send("sc_duel_bonus_event", vec![val(at(&ret, 0)), val(at(&ret, 1))]);
+            let (f, a): (&'static str, Vec<J>) = ("plEntrant_duel_bonus_event_handler", vec![jv(w, at(&ret, 0)), jv(w, at(&ret, 1))]);
+            rec(w, f, a);
+        }
+        H::SpecialMessage(_) | H::AttrRegist(_) => {
+            ctrl(w).send("sc_message", vec![val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = (match h { H::SpecialMessage(true) => "plEntrant_special_message_event_handler", H::SpecialMessage(false) => "foeEntrant_special_message_event_handler", H::AttrRegist(true) => "plEntrant_attribute_regist_message_event_handler", _ => "foeEntrant_attribute_regist_message_event_handler" }, vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
         H::DuelMessage(pl) => {
             let id = at(&ret, 0).i();
             let name = msg_name(pl);
-            let args = match id {
-                DUEL_MSGDLG_WEAPON_STATUS_UP | DUEL_MSGDLG_SWORD_DEF_UP | DUEL_MSGDLG_ARROW_DEF_UP => vec![name],
-                DUEL_MSGDLG_AVOID_DAMAGE | DUEL_MSGDLG_CONSTRAINT => vec![to_s(w, at(&ret, 1)), name],
-                _ => vec![],
+            let (args, ja) = match id {
+                DUEL_MSGDLG_WEAPON_STATUS_UP | DUEL_MSGDLG_SWORD_DEF_UP | DUEL_MSGDLG_ARROW_DEF_UP => {
+                    (vec![name.clone()], vec![ji(id), js(name)])
+                }
+                DUEL_MSGDLG_AVOID_DAMAGE | DUEL_MSGDLG_CONSTRAINT => {
+                    (vec![to_s(w, at(&ret, 1)), name.clone()], vec![ji(id), jv(w, at(&ret, 1)), js(name)])
+                }
+                _ => (vec![], vec![ji(id)]),
             };
             ctrl(w).message(id, &args);
+            rec(w, if pl { "plEntrant_duel_message_event_handler" } else { "foeEntrant_duel_message_event_handler" }, ja);
         }
         H::TrapAction(pl) => {
             let k = at(&ret, 0).i();
@@ -1039,16 +1288,43 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             let c = ctrl(w);
             c.message(m, &[msg_name(pl)]);
             c.send("sc_entrant_trap_action_event", vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1))]);
+            let aud = J::Array(vec![ji(m), watch_name(w, side(pl))]);
+            let r = jv(w, &ret);
+            rec(w, if pl { "plEntrant_trap_action_event_handler" } else { "foeEntrant_trap_action_event_handler" }, vec![aud, r]);
         }
-        H::TrapUpdate(pl) => ctrl(w).send(
-            "sc_entrant_trap_update_event",
-            vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2)), val(at(&ret, 3))],
-        ),
-        H::FieldStatus => ctrl(w).send("sc_set_field_status_event", vec![val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2))]),
-        H::SetTurn => ctrl(w).send("sc_set_turn_event", vec![val(&ret)]),
-        H::PlCardLock => ctrl(w).send("sc_card_lock_event", vec![val(&ret)]),
-        H::PlClearCardLocks => ctrl(w).send("sc_clear_card_locks_event", vec![]),
-        H::DeckInit => ctrl(w).send("sc_deck_init_event", vec![val(&ret)]),
+        H::TrapUpdate(pl) => {
+            ctrl(w).send(
+                "sc_entrant_trap_update_event",
+                vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2)), val(at(&ret, 3))],
+            );
+            let r = jv(w, &ret);
+            rec(w, if pl { "plEntrant_trap_update_event_handler" } else { "foeEntrant_trap_update_event_handler" }, vec![r]);
+        }
+        H::FieldStatus(pl) => {
+            ctrl(w).send("sc_set_field_status_event", vec![val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2))]);
+            let r = jv(w, &ret);
+            rec(w, if pl { "plEntrant_set_field_status_event_handler" } else { "foeEntrant_set_field_status_event_handler" }, vec![r]);
+        }
+        H::SetTurn(pl) => {
+            ctrl(w).send("sc_set_turn_event", vec![val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "plEntrant_set_turn_event_handler" } else { "foeEntrant_set_turn_event_handler" }, vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
+        H::PlCardLock => {
+            ctrl(w).send("sc_card_lock_event", vec![val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = ("plEntrant_card_lock_event_handler", vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
+        H::PlClearCardLocks => {
+            ctrl(w).send("sc_clear_card_locks_event", vec![]);
+            let (f, a): (&'static str, Vec<J>) = ("plEntrant_clear_card_locks_event_handler", vec![]);
+            rec(w, f, a);
+        }
+        H::DeckInit => {
+            ctrl(w).send("sc_deck_init_event", vec![val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = ("deck_init_handler", vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
         H::Chance => {
             let Obj::Card(card) = src else { unreachable!() };
             let cs = cards_of(&ret);
@@ -1056,9 +1332,11 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             if w.cards[card as usize].owner == Some(no) {
                 let a = array2str(w, &cs);
                 let d = array2int_dir(w, &cs);
-                ctrl(w).send("sc_actioncard_chance_event", vec![b(true), s(a), i(d), i(size)]);
+                ctrl(w).send("sc_actioncard_chance_event", vec![b(true), s(a.clone()), i(d), i(size)]);
+                rec(w, "action_card_chance_event_handler", vec![jb(true), js(a), ji(d), ji(size)]);
             } else {
                 ctrl(w).send("sc_actioncard_chance_event", vec![b(false), s(""), i(0), i(size)]);
+                rec(w, "action_card_chance_event_handler", vec![jb(false), js(""), ji(0), ji(size)]);
             }
         }
         H::ChanceCreate => {
@@ -1078,10 +1356,16 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                 let st = to_s(w, at(&ret, 2));
                 ctrl(w).message(DUEL_MSGDLG_STATE, &[st, msg_name(mine)]);
             }
+            let mut a = vec![jfirst(w, &ret, pl)];
+            a.extend((1..5).map(|k| jv(w, at(&ret, k))));
+            let aud = J::Array(vec![ji(DUEL_MSGDLG_STATE), jv(w, at(&ret, 2)), watch_name(w, side(mine))]);
+            rec(w, if pl { "pl_entrant_buff_on_event_handler" } else { "foe_entrant_buff_on_event_handler" }, vec![J::Array(a), aud]);
         }
         H::BuffOff(pl) => {
             let mine = at(&ret, 0).truthy() == pl;
             ctrl(w).send("sc_buff_off_event", vec![b(mine), val(at(&ret, 1)), val(at(&ret, 2)), val(at(&ret, 3))]);
+            let a = rec_args(w, &ret, pl, 4);
+            rec(w, if pl { "pl_entrant_buff_off_event_handler" } else { "foe_entrant_buff_off_event_handler" }, a);
         }
         H::BuffUpdate(pl) => {
             let mine = at(&ret, 0).truthy() == pl;
@@ -1089,49 +1373,85 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                 "sc_buff_update_event",
                 vec![b(mine), val(at(&ret, 1)), val(at(&ret, 2)), val(at(&ret, 3)), val(at(&ret, 4))],
             );
+            let a = rec_args(w, &ret, pl, 5);
+            rec(w, if pl { "pl_entrant_buff_update_event_handler" } else { "foe_entrant_buff_update_event_handler" }, a);
         }
         H::CatState(pl) => {
             let mine = at(&ret, 0).truthy() == pl;
             ctrl(w).send("sc_cat_state_update_event", vec![b(mine), val(at(&ret, 1)), val(at(&ret, 2))]);
+            let a = rec_args(w, &ret, pl, 3);
+            rec(w, if pl { "pl_entrant_cat_state_update_event_handler" } else { "foe_entrant_cat_state_update_event_handler" }, a);
         }
         H::PlFeatOn => ctrl(w).send("sc_pl_feat_on_event", vec![val(&ret)]),
         H::PlFeatOff => ctrl(w).send("sc_pl_feat_off_event", vec![val(&ret)]),
         H::FoeFeatOn | H::FoeFeatOff => {}
-        H::ChangeFeat(pl) => ctrl(w).send(
-            "sc_entrant_change_feat_event",
-            vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2)), val(at(&ret, 3))],
-        ),
-        H::UseFeat(pl) => ctrl(w).send("sc_entrant_use_feat_event", vec![b(pl), val(&ret)]),
+        H::ChangeFeat(pl) => {
+            ctrl(w).send(
+                "sc_entrant_change_feat_event",
+                vec![b(pl), val(at(&ret, 0)), val(at(&ret, 1)), val(at(&ret, 2)), val(at(&ret, 3))],
+            );
+            let r = jv(w, &ret);
+            rec(w, if pl { "pl_entrant_change_feat_event_handler" } else { "foe_entrant_change_feat_event_handler" }, vec![r]);
+        }
+        H::UseFeat(pl) => {
+            ctrl(w).send("sc_entrant_use_feat_event", vec![b(pl), val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "pl_entrant_use_feat_event_handler" } else { "foe_entrant_use_feat_event_handler" }, vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
         H::UsePassive(pl) => {
             ctrl(w).send("sc_entrant_use_passive_event", vec![b(pl), val(&ret)]);
             if !pl && ret.as_i() == Some(PASSIVE_CREATOR) {
                 add_foe_chara_listeners(w, foe);
             }
+            let r = jv(w, &ret);
+            rec(w, if pl { "pl_entrant_use_passive_event_handler" } else { "foe_entrant_use_passive_event_handler" }, vec![r]);
         }
-        H::ChangeCharaCard(pl) => ctrl(w).send("sc_entrant_change_chara_card_event", vec![b(pl), val(&ret)]),
+        H::ChangeCharaCard(pl) => {
+            ctrl(w).send("sc_entrant_change_chara_card_event", vec![b(pl), val(&ret)]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "pl_entrant_change_chara_card_event_handler" } else { "foe_entrant_change_chara_card_event_handler" }, vec![jv(w, &ret)]);
+            rec(w, f, a);
+        }
         H::OnTransform(pl) => {
             let mine = at(&ret, 0).truthy() == pl;
             ctrl(w).send("sc_entrant_on_transform_event", vec![b(mine), val(at(&ret, 1))]);
+            let a = rec_args(w, &ret, pl, 2);
+            rec(w, if pl { "pl_entrant_on_transform_event_handler" } else { "foe_entrant_on_transform_event_handler" }, a);
         }
         H::OffTransform(pl) => {
             let mine = ret.truthy() == pl;
             ctrl(w).send("sc_entrant_off_transform_event", vec![b(mine)]);
+            let r = if pl { jv(w, &ret) } else { jnot(&ret) };
+            rec(w, if pl { "pl_entrant_off_transform_event_handler" } else { "foe_entrant_off_transform_event_handler" }, vec![r]);
         }
-        H::OnPassive(pl) => ctrl(w).send("sc_entrant_on_passive_event", vec![b(pl), val(at(&ret, 1))]),
-        H::OffPassive(pl) => ctrl(w).send("sc_entrant_off_passive_event", vec![b(pl), val(at(&ret, 1))]),
+        H::OnPassive(pl) => {
+            ctrl(w).send("sc_entrant_on_passive_event", vec![b(pl), val(at(&ret, 1))]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "pl_entrant_on_passive_event_handler" } else { "foe_entrant_on_passive_event_handler" }, vec![jb(pl), jv(w, at(&ret, 1))]);
+            rec(w, f, a);
+        }
+        H::OffPassive(pl) => {
+            ctrl(w).send("sc_entrant_off_passive_event", vec![b(pl), val(at(&ret, 1))]);
+            let (f, a): (&'static str, Vec<J>) = (if pl { "pl_entrant_off_passive_event_handler" } else { "foe_entrant_off_passive_event_handler" }, vec![jb(pl), jv(w, at(&ret, 1))]);
+            rec(w, f, a);
+        }
         H::OnFog(pl) => {
             let mine = at(&ret, 0).truthy() == pl;
             let third = if pl { val(at(&ret, 2)) } else { i(0) };
             ctrl(w).send("sc_entrant_on_lost_in_the_fog_event", vec![b(mine), val(at(&ret, 1)), third]);
+            let a = rec_args(w, &ret, pl, if pl { 3 } else { 2 });
+            rec(w, if pl { "pl_entrant_on_lost_in_the_fog_event_handler" } else { "foe_entrant_on_lost_in_the_fog_event_handler" }, a);
         }
         H::OffFog(pl) => {
             let mine = at(&ret, 0).truthy() == pl;
             ctrl(w).send("sc_entrant_off_lost_in_the_fog_event", vec![b(mine), val(at(&ret, 1))]);
+            let a = rec_args(w, &ret, pl, 2);
+            rec(w, if pl { "pl_entrant_off_lost_in_the_fog_event_handler" } else { "foe_entrant_off_lost_in_the_fog_event_handler" }, a);
         }
         H::InFog(pl) => {
             if !matches!(at(&ret, 1), V::Nil) {
                 let mine = at(&ret, 0).truthy() == pl;
                 ctrl(w).send("sc_entrant_in_the_fog_event", vec![b(mine), val(at(&ret, 1))]);
+                let a = rec_args(w, &ret, pl, 2);
+                rec(w, if pl { "pl_entrant_in_the_fog_event_handler" } else { "foe_entrant_in_the_fog_event_handler" }, a);
             }
         }
         H::UpdateFeatCondition(pl) => {
@@ -1140,13 +1460,33 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
                 "sc_entrant_update_feat_condition_event",
                 vec![b(mine), val(at(&ret, 1)), val(at(&ret, 2)), val(at(&ret, 3))],
             );
+            let a = rec_args(w, &ret, pl, 4);
+            rec(w, if pl { "pl_entrant_update_feat_condition_event_handler" } else { "foe_entrant_update_feat_condition_event_handler" }, a);
         }
         H::StuffedToys(pl) => {
             let mine = at(&ret, 0).truthy() == pl;
             ctrl(w).send("sc_entrant_stuffed_toys_set_event", vec![b(mine), val(at(&ret, 1))]);
+            let a = rec_args(w, &ret, pl, 2);
+            rec(w, if pl { "pl_entrant_stuffed_toys_set_event_handler" } else { "foe_entrant_stuffed_toys_set_event_handler" }, a);
         }
     }
     let _ = side;
+}
+
+/// `ret[0]` on the player side, `!ret[0]` on the foe side.
+fn jfirst(w: &World, ret: &V, pl: bool) -> J {
+    if pl {
+        jv(w, at(ret, 0))
+    } else {
+        jnot(at(ret, 0))
+    }
+}
+
+/// `(pl ? ret[0] : !ret[0]), ret[1], .. ret[n - 1]`.
+fn rec_args(w: &World, ret: &V, pl: bool, n: usize) -> Vec<J> {
+    let mut a = vec![jfirst(w, ret, pl)];
+    a.extend((1..n).map(|k| jv(w, at(ret, k))));
+    a
 }
 
 /// `ret.first`.

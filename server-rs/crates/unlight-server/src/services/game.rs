@@ -25,8 +25,8 @@
 //! - `cs_request_actioncard_info` / `ver_info` call `sc_actioncard_info`,
 //!   which the Game server does not define.
 //!
-//! Not ported yet: recording the duel commands for the Watch server
-//! (`set_cache_act_command`); the watch data, finish and abort commands are.
+//! Watch recording: handlers queue `MSG_WATCH` markers (see `duel_ctrl`),
+//! stored here in the connection's WatchDuel while it has one.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -48,7 +48,7 @@ use crate::db::live_avatar_items::WorldReward;
 use crate::db::match_log::{self, MatchLog};
 use crate::db::player::Player;
 use crate::db::watch_duel::WatchDuel;
-use crate::duel_ctrl::{self, MSG_FINISH, MSG_REWARD_DONE, RULE_1VS1, RULE_3VS3};
+use crate::duel_ctrl::{self, MSG_FINISH, MSG_REWARD_DONE, MSG_WATCH, RULE_1VS1, RULE_3VS3};
 use crate::net::{ConnCtx, Service};
 use crate::rule::duel::{AiType, DuelParams, BATTLE_TIMEOUT_TURN, RESULT_LOSE, RESULT_WIN};
 use crate::rule::{Master, Obj, RubyRandom, World, V};
@@ -416,6 +416,17 @@ impl GameServer {
                         MSG_REWARD_DONE => {
                             if let Some(side) = handlers[s].and_then(|c| st.sides.get_mut(&c)) {
                                 side.reward = None;
+                            }
+                        }
+                        // `set_cache_act_command` (only while `@watch_duel` is set).
+                        MSG_WATCH => {
+                            if let Some(watch) = handlers[s].and_then(|c| st.sides.get_mut(&c)).and_then(|s| s.watch.as_mut()) {
+                                let text = |v: &unlight_protocol::wire::Value| match v {
+                                    unlight_protocol::wire::Value::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                    _ => String::new(),
+                                };
+                                let args: serde_json::Value = serde_json::from_str(&text(&vals[1]))?;
+                                watch.set_cache_act_command(&self.pool, &text(&vals[0]), args).await?;
                             }
                         }
                         _ => match encode_named(SEND_TABLE, name, &vals) {
@@ -887,7 +898,14 @@ impl GameServer {
             let pl = st.sides[&me].player.as_ref().map_or(0, |p| p.id);
             let foe = st.sides.get(&opp).and_then(|s| s.player.as_ref()).map_or(0, |p| p.id);
             let w = WatchDuel::new_record(pool, uid, pl, foe).await?;
-            st.sides.get_mut(&me).unwrap().watch = Some(w);
+            let side = st.sides.get_mut(&me).unwrap();
+            side.watch = Some(w);
+            // This connection's handlers now record for Watch.
+            if let (Some(d), Some(no)) = (side.duel.and_then(|d| st.duels.get_mut(&d)), side.no) {
+                if let Some(c) = duel_ctrl::ctrl_at(&mut d.w, no) {
+                    c.watch = true;
+                }
+            }
         }
         // The decks used, in the log.
         let mut cards = Vec::new();
