@@ -45,6 +45,9 @@ pub const SPECIAL_STATE_OVERRIDE_SKILL: usize = 8;
 pub const SPECIAL_STATE_MAGNETIC_FIELD: usize = 9;
 pub const SPECIAL_STATE_CONST_COUNTER: usize = 10;
 pub const SPECIAL_STATE_STUFFED_TOYS: usize = 11;
+/// DUEL_MSGDLG_DOLL_ATK / DUEL_MSGDLG_DOLL_CRASH.
+const DUEL_MSGDLG_DOLL_ATK: i64 = 26;
+const DUEL_MSGDLG_DOLL_CRASH: i64 = 27;
 pub const SPECIAL_STATE_MONITORING: usize = 12;
 pub const SPECIAL_STATE_TIME_LAG_DROW: usize = 13;
 pub const SPECIAL_STATE_TIME_LAG_BUFF: usize = 14;
@@ -330,6 +333,7 @@ impl World {
                 V::A(vec![a(0), a(1), a(2), V::I(idx), turn])
             }
             "off_buff" => V::A(vec![a(0), a(1), a(2), a(3)]),
+            "stuffed_toys_set" => V::A(vec![a(0), a(1)]),
             "on_transform" => {
                 let t = if a(0).truthy() { owner } else { foe };
                 self.ents[t].is_transforming = true;
@@ -655,38 +659,82 @@ impl World {
                 V::Nil
             }
             "finish_magnetic_field_state" => {
-                if alive && current && sp(self, SPECIAL_STATE_MAGNETIC_FIELD) {
-                    unimplemented!("magnetic field state");
+                if alive && current && sp(self, SPECIAL_STATE_MAGNETIC_FIELD) && self.charas[s][i].status_update {
+                    self.charas[s][i].special_status[SPECIAL_STATE_MAGNETIC_FIELD][1] -= 1;
                 }
                 V::Nil
             }
             "check_stuffed_toys_state_damage" => {
                 if using && sp(self, SPECIAL_STATE_STUFFED_TOYS) && self.ents[owner].initiative && self.ents[owner].tmp_power > 0 {
-                    unimplemented!("stuffed toys state");
+                    self.ev(Obj::Ent(owner as u8), "duel_message_event", vec![V::I(DUEL_MSGDLG_DOLL_ATK)]);
+                    for _ in 0..self.charas[s][i].special_status[SPECIAL_STATE_STUFFED_TOYS][1] {
+                        let se = self.second_entrant();
+                        let d = self.attribute_damage(s, i, super::feats::ATTRIBUTE_CONSTANT, foe, 1);
+                        self.damaged_event(se, d);
+                    }
                 }
                 V::Nil
             }
             "finish_stuffed_toys_state_damage" => {
                 if using && !self.ents[owner].initiative && sp(self, SPECIAL_STATE_STUFFED_TOYS) && self.duel.tmp_damage > 0 {
-                    unimplemented!("stuffed toys state");
+                    self.ev(Obj::Ent(foe as u8), "duel_message_event", vec![V::I(DUEL_MSGDLG_DOLL_CRASH)]);
+                    self.charas[s][i].special_status[SPECIAL_STATE_STUFFED_TOYS][1] -= 1;
+                    let n = self.charas[s][i].special_status[SPECIAL_STATE_STUFFED_TOYS][1];
+                    self.ev(Obj::Chara(s as u8, i as u8), "stuffed_toys_set_event", vec![V::B(true), V::I(n)]);
                 }
                 V::Nil
             }
-            "use_monitoring_state_before_check" | "use_monitoring_state_after_check" | "finish_monitoring_state" => {
-                if alive && using && sp(self, SPECIAL_STATE_MONITORING) {
-                    unimplemented!("monitoring state");
+            "use_monitoring_state_before_check" => {
+                if using && sp(self, SPECIAL_STATE_MONITORING) {
+                    let h = self.ents[owner].hit_points[self.ents[owner].current_chara_card_no];
+                    self.set_cv(s, i, "monitoring_feat_before_hp", V::I(h));
+                }
+                V::Nil
+            }
+            "use_monitoring_state_after_check" => {
+                if using && sp(self, SPECIAL_STATE_MONITORING) {
+                    let h = self.ents[owner].hit_points[self.ents[owner].current_chara_card_no];
+                    let b = self.cv(s, i, "monitoring_feat_before_hp").i();
+                    if b < h {
+                        self.healed_event(foe, h - b);
+                    }
+                }
+                V::Nil
+            }
+            "finish_monitoring_state" => {
+                if using && sp(self, SPECIAL_STATE_MONITORING) {
+                    if self.charas[s][i].status_update {
+                        self.charas[s][i].special_status[SPECIAL_STATE_MONITORING][1] -= 1;
+                    }
+                    self.ents[owner].monitoring = false;
                 }
                 V::Nil
             }
             "finish_time_lag_draw_state" => {
-                if alive && sp(self, SPECIAL_STATE_TIME_LAG_DROW) {
-                    unimplemented!("time lag draw state");
+                if sp(self, SPECIAL_STATE_TIME_LAG_DROW) {
+                    if self.charas[s][i].status_update {
+                        self.charas[s][i].special_status[SPECIAL_STATE_TIME_LAG_DROW][1] -= 1;
+                    }
+                    if self.ents[owner].initiative {
+                        self.special_deal(owner, 4);
+                    }
                 }
                 V::Nil
             }
             "finish_time_lag_buff_state" => {
-                if alive && sp(self, SPECIAL_STATE_TIME_LAG_BUFF) {
-                    unimplemented!("time lag buff state");
+                if sp(self, SPECIAL_STATE_TIME_LAG_BUFF) {
+                    if self.charas[s][i].status_update {
+                        self.charas[s][i].special_status[SPECIAL_STATE_TIME_LAG_BUFF][1] -= 1;
+                    }
+                    if using {
+                        let p = self.charas[s][i].special_status[SPECIAL_STATE_TIME_LAG_BUFF][0];
+                        if self.set_state(s, i, STATE_ATK_UP, p, 1) {
+                            let v = self.charas[s][i].status[STATE_ATK_UP];
+                            let oc = self.ents[owner].current_chara_card_no;
+                            self.on_buff_event(s, i, true, oc, STATE_ATK_UP, v[0], v[1]);
+                        }
+                        self.buff_foe(s, i, STATE_DEF_DOWN, p, 1);
+                    }
                 }
                 V::Nil
             }
@@ -717,18 +765,14 @@ impl World {
                 V::Nil
             }
             "progress_trap" => {
-                if using && current && !self.ents[owner].trap.is_empty() {
-                    unimplemented!("traps");
+                if using && current {
+                    self.progress_trap(s, i);
                 }
                 V::Nil
             }
             "open_trap_check" => {
                 if using && current {
-                    if !self.ents[owner].trap.is_empty() {
-                        unimplemented!("traps");
-                    }
-                    // STABLE_TRAP_KINDS = [FEAT_BATAFLY_SLD]: no trap set.
-                    self.ents[owner].invincible = false;
+                    self.open_trap_check(s, i);
                 }
                 V::Nil
             }

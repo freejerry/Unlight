@@ -319,6 +319,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
                     dp: int(r, "dp"),
                     rarity: int(r, "rarity"),
                     kind: int(r, "kind"),
+                    deck_cost: int(r, "deck_cost"),
                     charactor_id: int(r, "charactor_id"),
                     feats: fi
                         .iter()

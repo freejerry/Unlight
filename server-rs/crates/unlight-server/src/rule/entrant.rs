@@ -1,6 +1,5 @@
 //! Entrant (rule/entrant.rb): one side of a duel.
 
-use std::collections::BTreeMap;
 
 use super::deck::{ARW, DEF, FCS, MOVE, SPC, SWD};
 use super::{Obj, World, V};
@@ -52,7 +51,8 @@ pub struct Ent {
     pub event_card_draw_num: i64,
     pub hit_points: Vec<i64>,
     pub hit_points_max: Vec<i64>,
-    pub trap: BTreeMap<String, Vec<i64>>,
+    /// `@trap`, in hash insertion order.
+    pub trap: Vec<(i64, super::traps::Trap)>,
     pub table_cards_lock: bool,
     /// sword_ap, sword_dice_bonus, sword_dp, sword_deffence_dice_bonus,
     /// arrow_ap, arrow_dice_bonus, arrow_dp, arrow_deffence_dice_bonus
@@ -184,7 +184,7 @@ impl Ent {
         )
     }
 
-    fn wbv(&self, k: usize) -> Option<i64> {
+    pub(crate) fn wbv(&self, k: usize) -> Option<i64> {
         self.wb.get(self.current_chara_card_no).copied().flatten().map(|w| w[k])
     }
 
@@ -336,7 +336,7 @@ impl World {
         self.table_battle_point(e, t)
     }
 
-    fn ignore_weapon_status(&self, e: usize) -> bool {
+    pub(crate) fn ignore_weapon_status(&self, e: usize) -> bool {
         self.ents[e].bp_calc_range_free || self.ents[1 - e].bp_calc_range_free
     }
 

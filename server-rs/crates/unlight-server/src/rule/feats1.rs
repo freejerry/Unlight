@@ -130,12 +130,6 @@ impl World {
         self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", args);
     }
 
-    /// `update_trap_all(target)`.
-    pub(crate) fn update_trap_all(&mut self, target: usize) {
-        if !self.ents[target].trap.is_empty() {
-            unimplemented!("traps");
-        }
-    }
 
     /// `on_transform_sequence(player, type)`.
     pub(crate) fn on_transform_sequence(&mut self, s: usize, i: usize, player: bool, ty: i64) {

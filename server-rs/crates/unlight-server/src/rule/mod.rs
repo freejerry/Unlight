@@ -17,7 +17,9 @@ pub mod feat_table;
 pub mod feats;
 pub mod feats1;
 pub mod feats2;
+pub mod feats3;
 pub mod rng;
+pub mod traps;
 pub mod trace;
 
 use std::any::Any;
@@ -158,6 +160,7 @@ pub struct CcRow {
     pub rarity: i64,
     /// CharaCard kind (CC_KIND_*).
     pub kind: i64,
+    pub deck_cost: i64,
     pub charactor_id: i64,
     /// feat_inventories: (feat_no, feat_id), in inventory order.
     pub feats: Vec<(i64, i64)>,

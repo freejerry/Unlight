@@ -297,6 +297,35 @@ impl World {
         }
     }
 
+    /// Deck#get_joker_card.
+    fn get_joker_card(&mut self) -> Option<usize> {
+        let num = *self.deck.joker_num.get_or_insert(0);
+        let j = self.m.ec(JOKER_EVENT_CARD).clone();
+        if num < j.max_in_deck {
+            let c = self.new_card(j.event_no + num, Obj::Deck);
+            self.deck.cards.push(c);
+            self.deck.joker_num = Some(num + 1);
+            Some(c)
+        } else {
+            let p = self.deck.used.iter().position(|&c| self.cards[c].joker())?;
+            Some(self.deck.used.remove(p))
+        }
+    }
+
+    /// ActionCard#rewrite_u_value / rewrite_b_value.
+    pub(crate) fn rewrite_value(&mut self, c: usize, up: bool, v: i64) {
+        let k = &mut self.cards[c];
+        if up {
+            k.u_value = v;
+        } else {
+            k.b_value = v;
+        }
+        k.rewritten = true;
+        if k.has_event {
+            self.update_card_value(c, false);
+        }
+    }
+
     /// `draw_cards_event`, returning the drawn cards.
     pub fn draw_cards(&mut self, d: Obj, n: i64) -> Vec<usize> {
         self.ev(d, "draw_cards_event", vec![V::I(n)]).cards()
@@ -336,7 +365,56 @@ impl World {
                 }
                 V::A(ret)
             }
+            "draw_low_cards" => {
+                let num = args[0].i();
+                let border = args.get(1).map(|v| v.i()).unwrap_or(0);
+                let mut ret = Vec::new();
+                while ret.len() as i64 != num {
+                    if self.deck.deck_cards.is_empty() && self.ev(d, "deck_init_event", vec![]) == V::I(0) {
+                        break;
+                    }
+                    let cards: Vec<usize> = self.deck.deck_cards.iter().map(|c| c.expect("nil in deck")).collect();
+                    let c = if border > 0 {
+                        let mut sh = cards;
+                        self.rng.shuffle(&mut sh);
+                        sh.into_iter().find(|&c| {
+                            let k = &self.cards[c];
+                            k.event_no == 0 && k.u_value <= border && k.b_value <= border
+                        })
+                    } else {
+                        // sort_by { [u_value, b_value] }.first (a stable sort)
+                        cards.into_iter().min_by_key(|&c| (self.cards[c].u_value, self.cards[c].b_value))
+                    };
+                    let Some(c) = c else { break };
+                    ret.push(V::Card(c));
+                    self.use_card(d, c);
+                }
+                V::A(ret)
+            }
             "create_chance_card" => args.into_iter().next().unwrap_or(V::Nil),
+            "append_joker_card" => {
+                let top = args.first().map(|v| v.truthy()).unwrap_or(false);
+                let mut jac = self.get_joker_card();
+                if jac.is_none() {
+                    if let Some(p) = self.deck.deck_cards.iter().position(|c| c.is_some_and(|c| self.cards[c].joker())) {
+                        jac = self.deck.deck_cards.remove(p);
+                    }
+                }
+                if top {
+                    self.deck.deck_cards.push(jac);
+                } else {
+                    let mut i = self.rand(6);
+                    let len = self.deck.deck_cards.len() as i64;
+                    if len < i {
+                        i = len - 1;
+                    }
+                    // insert(-1 - i, jac)
+                    let n = -1 - i;
+                    let pos = if n >= 0 { n } else { len + 1 + n };
+                    self.deck.deck_cards.insert(pos as usize, jac);
+                }
+                V::I(1)
+            }
             _ => panic!("Deck#{f} is not ported yet"),
         }
     }

@@ -14,10 +14,14 @@ pub const PHASE_DEFENSE: &str = "防御";
 pub const PHASE_MOVE: &str = "移動";
 
 const DUEL_BONUS_FEAT: i64 = 4;
-const GREGOR: i64 = 64;
+pub(crate) const GREGOR: i64 = 64;
 const COFFIN_ID: i64 = 1264;
 const GREGOR_FEAT_BEGIN: i64 = 1255;
 const GREGOR_FEAT_END: i64 = 1267;
+/// constants.rb DUEL_MSGDLG_AVOID_DAMAGE.
+pub const DUEL_MSGDLG_AVOID_DAMAGE: i64 = 21;
+/// TORTO_EVENT_CARDS.
+pub const TORTO_EVENT_CARDS: [i64; 5] = [100, 101, 102, 103, 104];
 
 impl World {
     /// `@feats_enable[no]` (nil is false).
@@ -96,7 +100,7 @@ impl World {
     }
 
     /// `owner.get_table_card_types`.
-    fn table_card_types(&mut self, e: usize) -> Vec<i64> {
+    pub(crate) fn table_card_types(&mut self, e: usize) -> Vec<i64> {
         let mut r = vec![];
         for c in self.ents[e].table.clone() {
             let card = &mut self.cards[c];
@@ -322,7 +326,7 @@ impl World {
 
     /// Feat functions ported by hand.
     fn feat_func_manual(&mut self, s: usize, i: usize, f: &str, args: &[V]) -> Option<V> {
-        self.feats_1(s, i, f, args).or_else(|| self.feats_2(s, i, f, args))
+        self.feats_1(s, i, f, args).or_else(|| self.feats_2(s, i, f, args)).or_else(|| self.feats_3(s, i, f, args)).or_else(|| self.traps_feat(s, i, f))
     }
 }
 
@@ -507,7 +511,20 @@ impl World {
         let tc = self.ents[target].current_chara_card_no;
         let sharpen = super::chara::SPECIAL_STATE_SHARPEN_EDGE;
         if self.charas[target][tc].special_status[sharpen][1] > 0 && d > 0 && attribute != ATTRIBUTE_DEATH && attribute != ATTRIBUTE_DIFF {
-            unimplemented!("sharpen edge");
+            let st = self.charas[target][tc].special_status[sharpen];
+            let r = self.rand(100) + 1;
+            if st[2] <= r {
+                let sp = &mut self.charas[target][tc].special_status[sharpen];
+                sp[0] = 1;
+                sp[1] = (st[1] - 1).min(9);
+            }
+            // Ruby checks the caller's own card here (@cc), not the target's.
+            if self.charas[s][i].special_status[sharpen][1] == 0 {
+                self.off_feat_event(target, tc, FEAT_SHARPEN_EDGE);
+                self.set_fe(target, tc, FEAT_SHARPEN_EDGE, false);
+            }
+            self.ev(Obj::Ent(target as u8), "duel_message_event", vec![V::I(DUEL_MSGDLG_AVOID_DAMAGE), V::I(d)]);
+            return 0;
         }
         let undead2 = |w: &World| w.cur_chara(target).status[super::chara::STATE_UNDEAD2][1] > 0;
         let hp = self.ents[target].current_hit_point();
@@ -532,7 +549,12 @@ impl World {
                     let dmg = if hp - d < 1 { hp - 1 } else { d };
                     dmg.max(0)
                 } else if self.ents[target].const_damage_guard {
-                    unimplemented!("volition deflect");
+                    // use_volition_deflect_feat_damage(d)
+                    if self.rand(100) < 33 {
+                        let r = self.attribute_damage(s, i, ATTRIBUTE_REFLECTION, owner, d);
+                        self.damaged_event(owner, r);
+                    }
+                    0
                 } else if self.charas[target][tc].special_status[sc][1] > 0 && self.charas[target][tc].special_status[sc][0] >= d {
                     let r = self.attribute_damage(s, i, ATTRIBUTE_REFLECTION, owner, d);
                     self.damaged_event(owner, r);

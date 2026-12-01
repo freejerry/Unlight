@@ -336,13 +336,14 @@ impl World {
                 }
                 let [a, b] = self.duel.initi;
                 self.duel.tmp_damage = d[a] - d[b];
-                self.duel.tmp_dice = V::A(ret.clone());
                 self.duel.tmp_dice_heads_atk = d[a];
                 self.duel.tmp_dice_heads_def = d[b];
                 if self.duel.roll_cancel {
                     ret[1] = V::A(vec![]);
                     self.duel.roll_cancel = false;
                 }
+                // @tmp_dice is the returned array itself
+                self.duel.tmp_dice = V::A(ret.clone());
                 V::A(ret)
             }
             "damage" => {
