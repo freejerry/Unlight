@@ -60,6 +60,13 @@
       "y": 0.0,
       "width": 128,
       "height": 48
+    },
+    "info": {
+      "file": "info.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 96
     }
   },
   "buttons": {
@@ -351,6 +358,151 @@
         "y": 100.0,
         "width": 48,
         "height": 20
+      }
+    },
+    "infoStart": {
+      "hit": [
+        8.0,
+        7.0,
+        43.95,
+        23.95
+      ],
+      "up": {
+        "file": "info-start-up.png",
+        "x": 8.0,
+        "y": 7.0,
+        "width": 44,
+        "height": 24
+      },
+      "over": {
+        "file": "info-start-over.png",
+        "x": 8.0,
+        "y": 7.0,
+        "width": 44,
+        "height": 24
+      },
+      "down": {
+        "file": "info-start-over.png",
+        "x": 8.0,
+        "y": 7.0,
+        "width": 44,
+        "height": 24
+      }
+    },
+    "infoGive": {
+      "hit": [
+        8.0,
+        36.0,
+        43.95,
+        23.95
+      ],
+      "up": {
+        "file": "info-give-up.png",
+        "x": 8.0,
+        "y": 36.0,
+        "width": 44,
+        "height": 24
+      },
+      "over": {
+        "file": "info-give-over.png",
+        "x": 8.0,
+        "y": 36.0,
+        "width": 44,
+        "height": 24
+      },
+      "down": {
+        "file": "info-give-over.png",
+        "x": 8.0,
+        "y": 36.0,
+        "width": 44,
+        "height": 24
+      }
+    },
+    "infoUrl": {
+      "hit": [
+        8.0,
+        65.0,
+        43.95,
+        23.95
+      ],
+      "up": {
+        "file": "info-url-up.png",
+        "x": 8.0,
+        "y": 65.0,
+        "width": 44,
+        "height": 24
+      },
+      "over": {
+        "file": "info-url-over.png",
+        "x": 8.0,
+        "y": 65.0,
+        "width": 44,
+        "height": 24
+      },
+      "down": {
+        "file": "info-url-over.png",
+        "x": 8.0,
+        "y": 65.0,
+        "width": 44,
+        "height": 24
+      }
+    },
+    "rankBack": {
+      "hit": [
+        735.0,
+        5.0,
+        22.0,
+        22.0
+      ],
+      "up": {
+        "file": "rank-back-up.png",
+        "x": 738.0,
+        "y": 8.0,
+        "width": 16,
+        "height": 16
+      },
+      "over": {
+        "file": "rank-back-up.png",
+        "x": 738.0,
+        "y": 8.0,
+        "width": 16,
+        "height": 16
+      },
+      "down": {
+        "file": "rank-back-up.png",
+        "x": 738.0,
+        "y": 8.0,
+        "width": 16,
+        "height": 16
+      }
+    },
+    "rankNext": {
+      "hit": [
+        735.0,
+        69.0,
+        22.0,
+        22.0
+      ],
+      "up": {
+        "file": "rank-next-up.png",
+        "x": 738.0,
+        "y": 72.0,
+        "width": 16,
+        "height": 16
+      },
+      "over": {
+        "file": "rank-next-up.png",
+        "x": 738.0,
+        "y": 72.0,
+        "width": 16,
+        "height": 16
+      },
+      "down": {
+        "file": "rank-next-up.png",
+        "x": 738.0,
+        "y": 72.0,
+        "width": 16,
+        "height": 16
       }
     }
   },
@@ -1263,6 +1415,192 @@
       53
     ]
   },
+  "info": {
+    "y": 32,
+    "timeLimit": {
+      "file": "info-timelimit.png",
+      "x": 72.0,
+      "y": 79.0,
+      "width": 200,
+      "height": 5
+    },
+    "blink": [
+      [
+        256,
+        0
+      ],
+      [
+        230,
+        26
+      ],
+      [
+        205,
+        51
+      ],
+      [
+        179,
+        77
+      ],
+      [
+        154,
+        102
+      ],
+      [
+        128,
+        128
+      ],
+      [
+        102,
+        153
+      ],
+      [
+        77,
+        178
+      ],
+      [
+        51,
+        204
+      ],
+      [
+        26,
+        229
+      ],
+      [
+        0,
+        255
+      ],
+      [
+        26,
+        229
+      ],
+      [
+        51,
+        204
+      ],
+      [
+        77,
+        178
+      ],
+      [
+        102,
+        153
+      ],
+      [
+        128,
+        128
+      ],
+      [
+        154,
+        102
+      ],
+      [
+        179,
+        77
+      ],
+      [
+        205,
+        51
+      ],
+      [
+        230,
+        26
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "frameRate": 24,
+    "name": [
+      70,
+      8,
+      210,
+      20
+    ],
+    "bossName": [
+      100,
+      25,
+      180,
+      20
+    ],
+    "bossHp": [
+      95,
+      43,
+      180,
+      20
+    ],
+    "closeAt": [
+      115,
+      63,
+      160,
+      20
+    ],
+    "caption": [
+      285,
+      43,
+      220,
+      50
+    ],
+    "items": [
+      338,
+      8,
+      165,
+      20
+    ],
+    "hpGauge": [
+      73,
+      59,
+      198,
+      3
+    ],
+    "timeGauge": [
+      73,
+      80,
+      198,
+      3
+    ],
+    "alertScale": 0.25,
+    "ranking": {
+      "rows": 5,
+      "total": 100,
+      "rank": [
+        520,
+        5,
+        32,
+        20
+      ],
+      "arrow": [
+        548,
+        8
+      ],
+      "name": [
+        566,
+        8,
+        165,
+        20
+      ],
+      "rowHeight": 16,
+      "arrowArt": {
+        "file": "rank-arrow.png",
+        "x": 0.0,
+        "y": 0.0,
+        "width": 16,
+        "height": 16
+      },
+      "myRank": [
+        325,
+        23,
+        60,
+        22
+      ],
+      "myPoint": [
+        385,
+        25,
+        100,
+        22
+      ]
+    }
+  },
   "count": {
     "label": [
       430,
@@ -1320,6 +1658,14 @@
     {
       "source": "app/client/src/view/scene/raid/RaidMiniInfo.as",
       "sourceSha256": "eda98dfa11bd16c769a13cc8f0340590f9e26847e918ad84c9a86dde28671576"
+    },
+    {
+      "source": "app/client/src/view/scene/raid/RaidInfo.as",
+      "sourceSha256": "9ae3cedad2bd7665a4d72b046271d3405e7b357fe1ed67dad21a46fe3c62ea45"
+    },
+    {
+      "source": "app/client/src/view/scene/raid/ProfoundRankingList.as",
+      "sourceSha256": "d7ce2f7829ca2bfea13419b1e4c9b00636f848f9af4c72fe7aeae57875412e26"
     }
   ],
   "files": {
@@ -2733,6 +3079,195 @@
       "sourceShapes": [
         2,
         8
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
+    },
+    "info.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "689e59d189e35f14e7cd8df7bd5cbe151c4d25a180dbf16be80e347accdc54ae",
+      "sourceShapes": [
+        1,
+        3,
+        6,
+        8
+      ],
+      "sourceBitmaps": [
+        2,
+        5,
+        7
+      ],
+      "sourceFrame": 1,
+      "sourceDepths": [
+        3,
+        4,
+        6,
+        7
+      ]
+    },
+    "info-timelimit.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "a41307c7cb361702ecfb4929e750af14d355d30431b92cb9ffa2971ad4bac0a3",
+      "sourceShapes": [
+        9
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 1,
+      "sourceInstance": "timelimit"
+    },
+    "info-start-up.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "cc19b9c34bb1753825a5d59c29cdc8b09f4b0516966e536c04b6b0647433f7b2",
+      "sourceShapes": [
+        28
+      ],
+      "sourceBitmaps": [
+        27
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_b_start",
+      "sourceButton": 31,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "info-start-over.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "1c28040319dbb48e5733429a1fd3c6585e04cc18bb8d02d7fa90e2307584709c",
+      "sourceShapes": [
+        30
+      ],
+      "sourceBitmaps": [
+        29
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_b_start",
+      "sourceButton": 31,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "info-give-up.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "3f4392f61cc3b88122f59463156ed3a2c06079373b1a1eca569a95caa8b24cd3",
+      "sourceShapes": [
+        18
+      ],
+      "sourceBitmaps": [
+        17
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_b_give",
+      "sourceButton": 21,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "info-give-over.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "8b2237ffd01cdea2d7089afefb635f1b4a83c5ddf3057c85699b67b99263ef12",
+      "sourceShapes": [
+        20
+      ],
+      "sourceBitmaps": [
+        19
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_b_give",
+      "sourceButton": 21,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "info-url-up.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "7a45fa66656ac3cab632e50e5faee23cbfda34cd4b8271e15b8d40b16fd24922",
+      "sourceShapes": [
+        13
+      ],
+      "sourceBitmaps": [
+        12
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_url",
+      "sourceButton": 16,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "info-url-over.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "5b27fc5c2f9beaca31c4879dab7121b08f1308bc9601e9320ce796629831859b",
+      "sourceShapes": [
+        15
+      ],
+      "sourceBitmaps": [
+        14
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_url",
+      "sourceButton": 16,
+      "sourceStates": [
+        "over",
+        "down"
+      ]
+    },
+    "rank-back-up.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "5d06ae5f9e65032aa7ab4a84359f8586f6eaba22bb90a892fe32fa73fc30c0f5",
+      "sourceShapes": [
+        33
+      ],
+      "sourceBitmaps": [
+        32
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_back",
+      "sourceButton": 35,
+      "sourceStates": [
+        "up",
+        "over",
+        "down"
+      ]
+    },
+    "rank-next-up.png": {
+      "source": "data/image/raid/raid_info_ch.swf",
+      "sourceSha256": "201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37",
+      "sha256": "30911e69a3489bb3533865cbf783a59bdc6f9638e6c139f0f4484605347eb94b",
+      "sourceShapes": [
+        33
+      ],
+      "sourceBitmaps": [
+        32
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "btn_next",
+      "sourceButton": 35,
+      "sourceStates": [
+        "up",
+        "over",
+        "down"
+      ]
+    },
+    "rank-arrow.png": {
+      "source": "data/image/ranking/rankarrow.swf",
+      "sourceSha256": "64150ff8de8684e9005b6c749b06e710a7dcd2ef2f27e7cf63a73bc4dc31ff51",
+      "sha256": "b49244af36809979fd7ba6738eb75992c6a23aad6747ae1b7093657a832c2512",
+      "sourceShapes": [
+        2
       ],
       "sourceBitmaps": [
         1

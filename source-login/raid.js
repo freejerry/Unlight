@@ -2,7 +2,7 @@ import { mountAvatarLayer } from './avatar-layer.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { renderCharacterCard } from './character-card.js';
 import {
-  battleProfoundCount, createVortexPositions, formatProfoundRest, isProfoundFinished, isProfoundListed, isProfoundNearClosed,
+  battleProfoundCount, createVortexPositions, formatProfoundRest, formatRaidClock, PROFOUND_RANK_PAGE, PROFOUND_RANK_TOTAL, isProfoundFinished, isProfoundListed, isProfoundNearClosed,
   isProfoundVanished, profoundBossHp, PROFOUND_SORT, sortProfounds,
 } from '/raid-data.js';
 
@@ -117,6 +117,26 @@ export function mountRaid(host, { session, signal, onBack }) {
       <button id="lobby-raid-list-back" type="button" aria-label="上一頁" hidden></button>
       <button id="lobby-raid-list-next" type="button" aria-label="下一頁" hidden></button>
     </section>
+    <section class="raid-info" aria-label="渦的詳情" hidden>
+      <div class="raid-info-art" aria-hidden="true"></div>
+      <div class="raid-info-limit" aria-hidden="true" hidden></div>
+      <button id="lobby-raid-start" type="button" aria-label="開始戰鬥" hidden></button>
+      <button id="lobby-raid-give-up" type="button" aria-label="放棄" hidden></button>
+      <button id="lobby-raid-url" type="button" aria-label="複製Raid代碼" hidden></button>
+      <button id="lobby-raid-rank-back" type="button" aria-label="排行上一頁" hidden></button>
+      <button id="lobby-raid-rank-next" type="button" aria-label="排行下一頁" hidden></button>
+      <p class="raid-info-label raid-info-name"></p>
+      <p class="raid-info-label raid-info-boss"></p>
+      <p class="raid-info-label raid-info-hp"></p>
+      <p class="raid-info-label raid-info-close"></p>
+      <span class="raid-info-gauge raid-info-hp-gauge"></span>
+      <span class="raid-info-gauge raid-info-time-gauge"></span>
+      <p class="raid-info-caption"></p>
+      <p class="raid-info-label raid-info-items"></p>
+      <ol class="raid-info-ranking" aria-label="排行"></ol>
+      <p class="raid-info-my-rank" aria-label="自己的名次"></p>
+      <p class="raid-info-my-point" aria-label="自己的積分"></p>
+    </section>
     <div class="raid-floor" aria-hidden="true"></div>
     <div class="raid-chat-window" aria-hidden="true">
       <div class="raid-chat-mask"><div class="raid-chat-blur"></div></div>
@@ -184,6 +204,15 @@ export function mountRaid(host, { session, signal, onBack }) {
   const miniInfo = get('.raid-mini-info');
   const listBack = get('#lobby-raid-list-back');
   const listNext = get('#lobby-raid-list-next');
+  const info = get('.raid-info');
+  const infoButtons = [get('#lobby-raid-start'), get('#lobby-raid-give-up'), get('#lobby-raid-url')];
+  const rankBack = get('#lobby-raid-rank-back');
+  const rankNext = get('#lobby-raid-rank-next');
+  const closeAtText = '剩餘[__CLOSE_TIME__]'; // RaidInfo._TRANS_AREA_CLOSE_AT
+  const rankPages = PROFOUND_RANK_TOTAL / PROFOUND_RANK_PAGE;
+  let rankPage = 0;
+  let timeScale = 0;
+  let timers = [];
 
   function setPhase(phase, message = '') {
     view.dataset.phase = phase;
@@ -369,6 +398,7 @@ export function mountRaid(host, { session, signal, onBack }) {
     const sorted = sortProfounds(profounds(), sortType, session.initialData.avatar.id, Date.now());
     listed = sorted.filter(isProfoundListed).slice(listPage * listPageSize, (listPage + 1) * listPageSize);
     if (!keepSelection || !sorted.some(({ profoundId }) => profoundId === selectedId)) {
+      if (selectedId) hideInfo();
       selectedId = 0;
       delete view.dataset.selected;
     }
@@ -398,11 +428,143 @@ export function mountRaid(host, { session, signal, onBack }) {
     for (const row of list.children) row.dataset.selected = String(row.dataset.profoundId === String(selectedId));
     for (const scene of vortices.values()) paintVortex(scene, scene.profound);
     view.dataset.selected = 'true';
+    showInfo();
+  }
+
+  const selected = () => (selectedId ? profounds().find(({ profoundId }) => profoundId === selectedId) : undefined);
+
+  function buildInfo() {
+    const { layers, buttons, info: spec } = art;
+    info.style.top = `${spec.y}px`;
+    get('.raid-info-art').append(sprite(document, layers.info));
+    const limit = get('.raid-info-limit');
+    place(limit, [spec.timeLimit.x, spec.timeLimit.y, spec.timeLimit.width, spec.timeLimit.height]);
+    limit.append(sprite(document, { ...spec.timeLimit, x: 0, y: 0 }), document.createElement('span'));
+    // "timelimit" multiplies its bar towards 0 while adding white, then ends on one black frame.
+    limit.lastChild.animate(spec.blink.map(([multiply, add]) => ({
+      backgroundColor: add ? '#fff' : '#000', opacity: String(1 - multiply / 256),
+    })), { duration: spec.blink.length * 1000 / spec.frameRate, iterations: Infinity, easing: `steps(${spec.blink.length}, jump-none)` });
+    for (const [selector, key] of Object.entries({
+      '#lobby-raid-start': 'infoStart', '#lobby-raid-give-up': 'infoGive', '#lobby-raid-url': 'infoUrl',
+      '#lobby-raid-rank-back': 'rankBack', '#lobby-raid-rank-next': 'rankNext',
+    })) skin(get(selector), buttons[key]);
+    for (const [name, key] of Object.entries({ name: 'name', boss: 'bossName', hp: 'bossHp', close: 'closeAt', items: 'items' })) {
+      place(get(`.raid-info-${name}`), spec[key]);
+    }
+    place(get('.raid-info-caption'), spec.caption);
+    place(get('.raid-info-hp-gauge'), spec.hpGauge);
+    place(get('.raid-info-time-gauge'), spec.timeGauge);
+    place(get('.raid-info-my-rank'), spec.ranking.myRank);
+    place(get('.raid-info-my-point'), spec.ranking.myPoint);
+    const { rows, rank, arrow, name, rowHeight, arrowArt } = spec.ranking;
+    for (let index = 0; index < rows; index += 1) {
+      const row = document.createElement('li');
+      const top = rowHeight * index;
+      const number = document.createElement('span');
+      number.className = 'raid-rank-number';
+      place(number, [rank[0], rank[1] + top, rank[2], rank[3]]);
+      const mark = sprite(document, { ...arrowArt, x: arrow[0] + arrowArt.x, y: arrow[1] + top + arrowArt.y });
+      mark.classList.add('raid-rank-arrow');
+      const label = document.createElement('span');
+      label.className = 'raid-info-label raid-rank-name';
+      place(label, [name[0], name[1] + top, name[2], name[3]]);
+      const point = document.createElement('span');
+      point.className = 'raid-info-label raid-rank-point';
+      place(point, [name[0], name[1] + top, name[2], name[3]]);
+      row.append(number, mark, label, point);
+      get('.raid-info-ranking').append(row);
+    }
+  }
+
+  // ProfoundRankingList.updateMyRank: "--" and nothing until the rank and the point are above zero.
+  function paintMyRank(clear = false) {
+    const ranking = !clear && selectedId ? raid?.ranking(selectedId) : undefined;
+    const rank = ranking?.myRank ?? 0;
+    const point = ranking?.myPoint ?? 0;
+    get('.raid-info-my-rank').textContent = rank > 0 ? String(rank) : '--';
+    get('.raid-info-my-point').textContent = point > 0 ? String(point) : '';
+  }
+
+  // RaidInfo.setRankPage with RaidInfoImage.setPage and ProfoundRankingList.pageChange.
+  function paintRankPage(clear = false) {
+    const pages = clear ? 1 : rankPages;
+    rankBack.hidden = pages === 1 || rankPage === 0;
+    rankNext.hidden = pages === 1 || (rankPage !== 0 && rankPage + 1 === pages);
+    if (!selectedId) return;
+    const ranking = clear ? undefined : raid?.ranking(selectedId);
+    const page = ranking?.getRanking(rankPage * PROFOUND_RANK_PAGE, PROFOUND_RANK_PAGE);
+    for (const [index, row] of Array.from(get('.raid-info-ranking').children).entries()) {
+      row.querySelector('.raid-rank-number').textContent = String((page ? rankPage * PROFOUND_RANK_PAGE : 0) + index + 1);
+      row.querySelector('.raid-rank-arrow').hidden = !page;
+      row.querySelector('.raid-rank-name').textContent = page ? page.names[index] : '------';
+      row.querySelector('.raid-rank-point').textContent = `[${page ? page.points[index] : 0}]`;
+    }
+    paintMyRank(clear);
+  }
+
+  function paintInfoHp() {
+    const profound = selected();
+    if (!profound) return;
+    const hp = bossHp(profound);
+    get('.raid-info-hp').textContent = `${hp.now}/${hp.max}`;
+    get('.raid-info-hp-gauge').style.scale = `${gaugeScale(hp)} 1`;
+  }
+
+  // RaidInfo.updateDuration: the rest time label and the blue time gauge, with the blink in its last quarter.
+  function paintInfoTime() {
+    const profound = selected();
+    if (!profound) return;
+    const now = Date.now();
+    const rest = profound.closeAtTime === null ? 0 : Math.max(0, profound.closeAtTime - now);
+    get('.raid-info-close').textContent = closeAtText.replace('__CLOSE_TIME__', formatRaidClock(rest));
+    const close = profound.closeAtTime ?? 0;
+    const max = Math.round(close - (profound.createdAtTime ?? 0));
+    // TimeLimitGauge.timeLimitAlert reads the scale before this tick's tween moves it.
+    get('.raid-info-limit').hidden = !(timeScale < art.info.alertScale && timeScale > 0);
+    if (profound.closeAtTime === null) return;
+    timeScale = Math.max(0, Math.round(close - now) / max);
+    if (!Number.isFinite(timeScale)) timeScale = 0;
+    get('.raid-info-time-gauge').style.scale = `${timeScale} 1`;
+  }
+
+  // RaidInfo.setProfoundInfo.
+  function showInfo() {
+    const profound = selected();
+    if (!profound) return;
+    const live = !isProfoundFinished(profound);
+    for (const button of infoButtons) button.hidden = !live;
+    get('.raid-info-name').textContent = profound.data.name;
+    get('.raid-info-boss').textContent = profound.data.bossName;
+    get('.raid-info-caption').textContent = profound.data.caption;
+    get('.raid-info-items').textContent = profound.data.allItems.map(({ label }) => label ?? '').join('、');
+    timeScale = 0;
+    get('.raid-info-time-gauge').style.scale = '0 1';
+    paintInfoHp();
+    paintInfoTime();
+    rankPage = 0;
+    paintRankPage();
+    info.hidden = false;
+  }
+
+  // RaidInfo.clearProfoundInfo.
+  function hideInfo() {
+    info.hidden = true;
+    for (const button of infoButtons) button.hidden = true;
+    get('.raid-info-limit').hidden = true;
+    rankPage = 0;
+    paintRankPage(true);
+  }
+
+  function turnRankPage(delta) {
+    if (!selectedId || view.dataset.phase !== 'ready') return;
+    rankPage = Math.min(rankPages - 1, Math.max(0, rankPage + delta));
+    paintRankPage();
   }
 
   // RaidView.unSelectProfoundHandler, bound to a click on the map.
   function unselect() {
     if (!selectedId) return;
+    hideInfo();
     selectedId = 0;
     for (const row of list.children) row.dataset.selected = 'false';
     for (const scene of vortices.values()) paintVortex(scene, scene.profound);
@@ -469,6 +631,8 @@ export function mountRaid(host, { session, signal, onBack }) {
     layVortices();
     paintList({ keepSelection: true });
     paintCount();
+    // RaidView.updateProfoundStateHandler shows the changed vortex's detail again.
+    if (selectedId && !info.hidden) showInfo();
   }
 
   // raid_base.swf plays "open" (frames 2-10) and "close" (11-20) at its own frame rate; RaidDeck tweens beside it.
@@ -567,6 +731,7 @@ export function mountRaid(host, { session, signal, onBack }) {
     place(miniInfo.querySelector('.raid-mini-gauge'), art.miniInfo.gauge);
     positions = createVortexPositions(art.map);
     buildList();
+    buildInfo();
     showChatFrame(art.chat.close.at(-1));
     const avatar = mountAvatarLayer(get('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-raid' });
     paintDeck();
@@ -581,12 +746,32 @@ export function mountRaid(host, { session, signal, onBack }) {
     raid = opened;
     await refreshProfounds();
     if (lifetime.aborted) return;
-    raid.subscribe(({ kind }) => {
+    raid.subscribe(({ kind, profoundId }) => {
       if (kind === 'profound') void refreshProfounds().catch(() => {});
-      else if (kind === 'rank') paintTimes();
-      else if (kind === 'boss-hp') paintHp();
+      else if (kind === 'rank') {
+        paintTimes();
+        // ProfoundRanking's update functions belong to the selected vortex only.
+        if (profoundId === selectedId) paintMyRank();
+      } else if (kind === 'ranking') {
+        if (profoundId === selectedId) paintRankPage();
+      } else if (kind === 'boss-hp') {
+        paintHp();
+        paintInfoHp();
+      }
     }, { signal: lifetime });
-    clock = window.setInterval(paintTimes, 1000);
+    clock = window.setInterval(() => { paintTimes(); paintInfoTime(); }, 1000);
+    timers = [
+      // RaidInfo._RANKING_UPDATE_TIME: the shown page and own rank are read again every three minutes.
+      window.setInterval(() => { if (selectedId) paintRankPage(); }, 180000),
+      // RaidView._RANKING_CHECK_TIME: RaidInfo.updateRanking drops what was loaded and reads the page again.
+      window.setInterval(() => {
+        if (!selectedId || !raid) return;
+        raid.ranking(selectedId).resetRanking();
+        paintRankPage();
+      }, 60000),
+      // RaidView._BOSS_HP_CHECK_TIME.
+      window.setInterval(() => { if (selectedId) raid?.requestBossHp(selectedId); }, 30000),
+    ];
     setPhase('ready');
     void raid.closed.then(reason => {
       if (lifetime.aborted || reason === 'closed') return;
@@ -606,11 +791,15 @@ export function mountRaid(host, { session, signal, onBack }) {
   listen(listNext, 'click', () => turnPage(1));
   listen(listBack, 'click', () => turnPage(-1));
   listen(mapWorld, 'click', unselect);
+  // RaidInfo hands rankNextButtonHandler to btn_back and rankBackButtonHandler to btn_next.
+  listen(rankBack, 'click', () => turnRankPage(-1));
+  listen(rankNext, 'click', () => turnRankPage(1));
   back.disabled = false;
 
   lifetime.addEventListener('abort', () => {
     window.clearTimeout(chatTimer);
     window.clearInterval(clock);
+    for (const timer of timers) window.clearInterval(timer);
     void raid?.leave().catch(() => {});
   }, { once: true });
 

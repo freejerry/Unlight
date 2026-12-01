@@ -391,6 +391,24 @@ def native_raid_profound_catalog():
     hp = native_quest_character_card_catalog()
     with (SERVER_CSV / "ja/CpuCardDatas.csv").open(encoding="utf-8-sig", newline="") as source:
         bosses = {int(row["id"]): row for row in DictReader(source)}
+    def names(file, label=lambda row: row["name_tcn"] or row["name"]):
+        with (SERVER_CSV / "ja" / file).open(encoding="utf-8-sig", newline="") as source:
+            return {int(row["id"]): label(row) for row in DictReader(source)}
+
+    cards = names("CharaCards.csv", lambda row: f'Lv{int(row["level"])}{row["name_tcn"] or row["name"]}')
+    items, parts = names("AvatarItems.csv"), names("AvatarParts.csv")
+
+    def item_label(kind, item_id, count):
+        # RaidInfo.setItems. A slot card stays blank there: its sctType is still a string when the switch compares it
+        # with the integer SCT_* constants, so no case matches.
+        if kind == 1:
+            return f"{cards.get(item_id, '')}×{count}"
+        if kind == 3:
+            return f"{items.get(item_id, '')}×{count}"
+        if kind == 4:
+            return f"{parts.get(item_id, '')}×{count}"
+        return f"{count}Gem" if kind == 5 else ""
+
     all_bonus = {}
     with (SERVER_CSV / "ja/ProfoundTreasureDatas.csv").open(encoding="utf-8-sig", newline="") as source:
         rows = [{key: int(value) for key, value in row.items()} for row in DictReader(source)]
@@ -399,6 +417,7 @@ def native_raid_profound_catalog():
         if row["prf_trs_type"] == 3:
             all_bonus.setdefault(row["level"], []).append({
                 "type": row["treasure_type"], "id": row["treasure_id"], "num": row["value"], "slotType": row["slot_type"],
+                "label": item_label(row["treasure_type"], row["treasure_id"], row["value"]),
             })
     catalog = {}
     with (SERVER_CSV / "ja/ProfoundDatas.csv").open(encoding="utf-8-sig", newline="") as source:

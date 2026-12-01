@@ -107,3 +107,51 @@ test('vortices take the cells ProfoundPositionsManager gives them', async () => 
     assert.equal(index.vortices[kind].rare.length, 10, kind);
   }
 });
+
+test('the detail panel reads its clock, ranking pages and damage rows as the Flash models do', async () => {
+  const raid = await import('../../web-client/raid-data.js');
+  const { deflateSync } = await import('node:zlib');
+  // TimeFormat.toString.
+  assert.equal(raid.formatRaidClock((11 * 3600 + 58 * 60 + 24) * 1000), '11:58:24');
+  assert.equal(raid.formatRaidClock((58 * 60 + 4) * 1000), '58:04');
+  assert.equal(raid.formatRaidClock(0), '00:00');
+  assert.equal(raid.formatRaidClock(((24 + 3) * 3600 + 5 * 60) * 1000), '1d03h05m');
+  // sc_update_ranking_list: deflated prf_id, start char and "name,arrow,point" triples.
+  const list = Buffer.concat([int(26), Buffer.from([5]), text('甲_rename,1,7500,乙,0,30')]);
+  const packed = Buffer.concat([Buffer.from([0, raid.RAID_RANK_LIST_REPLY]), deflateSync(list)]);
+  const page = await raid.readRaidRankingList(readReply(packed));
+  assert.deepEqual(page, { profoundId: 26, start: 5, rows: [['甲_rename', '1', '7500'], ['乙', '0', '30']] });
+  const asked = [];
+  let clock = 0;
+  const ranking = raid.createProfoundRanking({
+    requestList: (offset, count) => asked.push(['list', offset, count]), requestMine: () => asked.push(['mine']), now: () => clock,
+  });
+  assert.deepEqual(ranking.getRanking(5, 5).names, Array(5).fill('------'));
+  ranking.getRanking(5, 5);
+  assert.deepEqual(asked, [['list', 5, 5]]);
+  ranking.updateData(page.start, page.rows);
+  assert.deepEqual(ranking.getRanking(5, 5), { names: ['甲', '乙', '------', '------', '------'], arrows: [1, 0, 0, 0, 0],
+    points: [7500, 30, 0, 0, 0] });
+  // An empty list is one row with an empty name: rank 1 keeps its entry, the other four are cleared.
+  ranking.updateData(5, [['', undefined, undefined]]);
+  assert.deepEqual(ranking.getRanking(5, 5).names, ['甲', '------', '------', '------', '------']);
+  // The own rank is asked the first time it is read; a changed rank within the hundred reloads the pages.
+  assert.deepEqual(ranking.peek(), { rank: 0, point: 0 });
+  assert.equal(ranking.myRank, 0);
+  assert.equal(ranking.myRank, 0);
+  ranking.updateMyRank(1, 7500);
+  ranking.getRanking(5, 5);
+  assert.deepEqual(asked, [['list', 5, 5], ['mine'], ['list', 5, 5]]);
+  clock = 15 * 60 * 1000 + 1;
+  ranking.getRanking(5, 5);
+  assert.deepEqual(asked.slice(3), [['list', 5, 5], ['mine']]);
+  ranking.resetRanking();
+  assert.equal(ranking.myRank, 1);
+  assert.deepEqual(asked.at(-1), ['mine']);
+  // sc_send_boss_damage: message type 0 is damage, 1 a repair.
+  const row = type => readReply(Buffer.concat([Buffer.from([0, raid.RAID_DATA_BOSS_DAMAGE_REPLY]), int(26), int(120),
+    text(`26:${type}:甲,龍鯉,120`), int(1), Buffer.from([1])]));
+  assert.deepEqual(raid.readRaidBossDamage(row(0)), { profoundId: 26, damage: 120, text: '26:0:甲,龍鯉,120', state: 1,
+    stateUpdate: true, repair: false });
+  assert.equal(raid.readRaidBossDamage(row(1)).repair, true);
+});

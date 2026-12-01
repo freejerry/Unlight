@@ -1,5 +1,6 @@
 // Ruby RaidDataServer (raiddatacommand.rb), RaidChatServer and RaidRankServer command tables. RaidView keeps all
 // three open next to RaidServer (raidcommand.rb), whose duel commands follow the Quest and Game layout.
+import { readFields } from './wire.js';
 
 export const RAID_PEERS = [
   { service: 'raid', port: 12050, pong: 3 },
@@ -26,6 +27,7 @@ export const RAID_DATA_UPDATE_INVENTORY_REQUEST = 8;
 export const RAID_DATA_GIVE_UP_REQUEST = 9;
 export const RAID_DATA_CHECK_VANISH_REQUEST = 10;
 export const RAID_DATA_CHECK_REWARD_REQUEST = 11;
+export const RAID_DATA_UPDATE_BOSS_HP_REQUEST = 12; // cs_update_boss_hp(prf_id, now_dmg)
 export const RAID_DATA_DECK_INDEX_REQUEST = 13;
 export const RAID_DATA_GET_PROFOUND_REQUEST = 14;
 export const RAID_DATA_HASH_REQUEST = 15;
@@ -123,6 +125,21 @@ export function readRaidBossHp(reply) {
   return Object.freeze({ profoundId, damage });
 }
 
+/**
+ * sc_send_boss_damage: one damage or repair log row. str_data is "prf_id:msg_type:names,...,amount"; message type 0
+ * is damage and 1 a repair (ProfoundMessage.PRF_MSGDLG_*).
+ */
+export function readRaidBossDamage(reply) {
+  const profoundId = reply.int();
+  const damage = reply.int();
+  const text = reply.string(TEXT_LIMIT, true);
+  const state = reply.int();
+  const stateUpdate = flag(reply);
+  reply.done();
+  const type = Number.parseInt(text.split(':')[1], 10);
+  return Object.freeze({ profoundId, damage, text, state, stateUpdate, repair: type !== 0 });
+}
+
 /** Avatar#send_prf_info writes strftime("%a %b %d %H:%M:%S %Z %Y"); an empty string means no close time. */
 export function parseRaidTime(text) {
   const parts = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{2}) (\d{2}):(\d{2}):(\d{2}) (UTC|GMT|[+-]\d{4}) (\d{4})$/.exec(text ?? '');
@@ -150,6 +167,18 @@ export function formatProfoundRest(closeAt, now) {
   // The hour is not zero-padded: ("" + n).substr(-2, 2).
   return rest > 3600000 ? `${String(Math.trunc(rest / 3600000) % 24).slice(-2)}:${minutes}`
     : `${minutes}:${pad(Math.trunc(rest / 1000) % 60)}`;
+}
+
+/** TimeFormat.toString: [days] [hours] minutes seconds joined by ":", or "NdHHhMMm" from the second day on. */
+export function formatRaidClock(rest) {
+  const pad = value => `0${value}`.slice(-2);
+  const day = Math.trunc(rest / 86400000);
+  const parts = [];
+  if (rest > 86400000) parts.push(String(day));
+  if (rest > 3600000) parts.push(pad(Math.trunc(rest / 3600000) % 24));
+  parts.push(pad(Math.trunc(rest / 60000) % 60));
+  parts.push(pad(Math.trunc(rest / 1000) % 60));
+  return day > 0 ? `${parts[0]}d${parts[1]}h${parts[2]}m` : parts.join(':');
 }
 
 /** Boss HP as RaidList and RaidMiniInfo show it. */
@@ -200,4 +229,117 @@ export function createVortexPositions({ regions, cellWidths, cellHeights, vortex
       for (const [cell, holder] of used[mapId] ?? []) if (holder === profoundId) used[mapId].set(cell, 0);
     },
   };
+}
+
+// RaidRankServer (raidrankcommand.rb): the detail panel's ranking goes through RaidRankCtrl.
+export const RAID_RANK_LIST_REQUEST = 4; // cs_request_ranking_list(inv_id, offset char, count char)
+export const RAID_RANK_INFO_REQUEST = 5; // cs_request_rank_info(inv_id)
+export const RAID_RANK_LIST_REPLY = 4; // sc_update_ranking_list(prf_id, start char, rank_list), zlib
+export const RAID_RANK_REPLY = 5; // sc_update_rank(prf_id, rank, point)
+const RANK_LIST_LIMIT = 64 * 1024;
+export const PROFOUND_RANK_PAGE = 5;
+export const PROFOUND_RANK_TOTAL = 100;
+const RANK_REFRESH_MS = 15 * 60 * 1000; // ProfoundRanking.UPDATE_INTERVAL
+
+/** sc_update_ranking_list: its body is deflated; rank_list is "name,arrow,point" repeated. */
+export async function readRaidRankingList(reply, signal) {
+  const compressed = reply.takeRest(RANK_LIST_LIMIT);
+  const reader = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener('abort', cancel, { once: true });
+  const chunks = [];
+  let length = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > RANK_LIST_LIMIT) throw new Error('Raid ranking reply is too large.');
+      chunks.push(value);
+    }
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    cancel();
+    reader.releaseLock();
+  }
+  signal?.throwIfAborted();
+  const body = new Uint8Array(length);
+  chunks.reduce((offset, chunk) => { body.set(chunk, offset); return offset + chunk.length; }, 0);
+  const fields = readFields(body);
+  const profoundId = fields.int();
+  const start = fields.byte();
+  const cells = fields.string(RANK_LIST_LIMIT, true).split(',');
+  fields.done();
+  // Server.arraySeparateThree: an empty list still yields one row of an empty name.
+  const rows = [];
+  for (let index = 0; index < cells.length; index += 3) rows.push([cells[index], cells[index + 1], cells[index + 2]]);
+  return Object.freeze({ profoundId, start, rows });
+}
+
+/**
+ * model.ProfoundRanking for one Profound: a hundred ranks read five at a time, each page asked once and again after
+ * fifteen minutes, and the avatar's own rank asked the first time it is read.
+ */
+export function createProfoundRanking({ requestList, requestMine, now = () => Date.now() }) {
+  const names = Array(PROFOUND_RANK_TOTAL).fill('------');
+  const arrows = Array(PROFOUND_RANK_TOTAL).fill(0);
+  const points = Array(PROFOUND_RANK_TOTAL).fill(0);
+  let loaded = new Set();
+  let mineLoaded = false;
+  let lastUpdate = now();
+  let myRank = 0;
+  let myPoint = 0;
+  const toInt = value => { const parsed = Number.parseInt(value, 10); return Number.isNaN(parsed) ? 0 : parsed | 0; };
+  const model = {
+    updateData(start, rows) {
+      for (let index = 0; index < PROFOUND_RANK_PAGE; index += 1) {
+        if (start + index < 0 || start + index >= PROFOUND_RANK_TOTAL) continue;
+        if (rows.length > index) {
+          const [name, arrow, point] = rows[index];
+          if (name !== undefined && name !== null && name !== '') {
+            names[start + index] = name.replace('_rename', '');
+            arrows[start + index] = toInt(arrow);
+            points[start + index] = toInt(point);
+          }
+        } else {
+          names[start + index] = '------';
+          arrows[start + index] = 0;
+          points[start + index] = 0;
+        }
+      }
+    },
+    updateMyRank(rank, point) {
+      if (myRank !== rank && rank <= 100) loaded = new Set();
+      myRank = rank;
+      myPoint = point;
+    },
+    getRanking(offset, count) {
+      if (!loaded.has(offset)) {
+        requestList(offset, count);
+        loaded.add(offset);
+      } else if (now() - lastUpdate > RANK_REFRESH_MS) {
+        loaded = new Set([offset]);
+        lastUpdate = now();
+        requestList(offset, count);
+        if (model.myRank < 120) requestMine();
+      }
+      return { names: names.slice(offset, offset + count), arrows: arrows.slice(offset, offset + count),
+        points: points.slice(offset, offset + count) };
+    },
+    get myRank() {
+      if (!mineLoaded) {
+        mineLoaded = true;
+        requestMine();
+      }
+      return myRank;
+    },
+    get myPoint() { return myPoint; },
+    /** The stored rank and point, without the first-read request of the myRank getter. */
+    peek: () => ({ rank: myRank, point: myPoint }),
+    resetRanking() {
+      loaded = new Set();
+      mineLoaded = false;
+    },
+  };
+  return model;
 }

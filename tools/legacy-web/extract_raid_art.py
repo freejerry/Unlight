@@ -21,6 +21,8 @@ PINS = {
     'list': (f'{RAID}/raid_list_panel.swf', '148b6b798cccd4134dedba43e2c2fcdda26438245d3da802e3c321e5a822a6de'),
     'row': (f'{RAID}/raid_list.swf', '7818817fb98783b6d71e180ad2215950ea1dad7c7b475d72c8ef23fc693d8142'),
     'mini': (f'{RAID}/raid_info_mini.swf', 'bd475c2c1021f21449129e77dfa3a95196580803b920a991cf1c6b4878fc7b4a'),
+    'info': (f'{RAID}/raid_info_ch.swf', '201e9cd02275a3dd6894cfd7a669d8996abeeb424d13ea739caf96a4ab219a37'),
+    'rankArrow': ('data/image/ranking/rankarrow.swf', '64150ff8de8684e9005b6c749b06e710a7dcd2ef2f27e7cf63a73bc4dc31ff51'),
     'vortexNormal': (f'{RAID}/vortex_normal.swf', '0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b'),
     'vortexAnother': (f'{RAID}/vortex_another.swf', '975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a'),
     'vortexEvent': (f'{RAID}/vortex_event.swf', 'fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa'),
@@ -34,6 +36,10 @@ LIST_BUTTONS = {'listBack': 'btn_back', 'listNext': 'btn_next', 'sortTime': 'btn
                 'sortRare': 'btn_sort_rare'}
 LIST_STATE_NAMES = {'listBack': 'list-back', 'listNext': 'list-next', 'sortTime': 'sort-time', 'sortName': 'sort-name',
                     'sortRare': 'sort-rare'}
+INFO_BUTTONS = {'infoStart': 'btn_b_start', 'infoGive': 'btn_b_give', 'infoUrl': 'btn_url', 'rankBack': 'btn_back',
+                'rankNext': 'btn_next'}
+INFO_STATE_NAMES = {'infoStart': 'info-start', 'infoGive': 'info-give', 'infoUrl': 'info-url', 'rankBack': 'rank-back',
+                    'rankNext': 'rank-next'}
 BASE_BUTTONS = {'code': 'btn_code', 'deckBack': 'btn_deck_back', 'deckNext': 'btn_deck_next',
                 'chatOpen': 'btn_chat_open', 'chatClose': 'btn_chat_close'}
 STATE_NAMES = {'deckBack': 'deck-back', 'deckNext': 'deck-next', 'chatOpen': 'chat-open', 'chatClose': 'chat-close'}
@@ -47,6 +53,8 @@ RAID_DECK = 'app/client/src/view/scene/raid/RaidDeck.as'
 RAID_LIST = 'app/client/src/view/scene/raid/RaidList.as'
 RAID_POSITIONS = 'app/client/src/view/scene/raid/ProfoundPositionsManager.as'
 RAID_MINI = 'app/client/src/view/scene/raid/RaidMiniInfo.as'
+RAID_INFO = 'app/client/src/view/scene/raid/RaidInfo.as'
+RAID_RANKING = 'app/client/src/view/scene/raid/ProfoundRankingList.as'
 PROJECT = Path(__file__).resolve().parents[2]
 
 
@@ -252,8 +260,35 @@ def extract(assets, output, swfdump):
     # RaidMiniInfoImage hides its "monster" clip and never shows it again.
     layers['miniInfo'] = capture('mini-info.png', 'mini', plates, sourceFrame=1)
 
+    info = movies['info']
+    _, placed = next(timeline(info.root))
+    plates = [node for node in placed if 'name' not in node or node['name'] == 'rank']
+    if [(int(node['depth']), info.original_id(node)) for node in plates] != [(3, 1), (4, 4), (6, 6), (7, 8)]:
+        raise ValueError('Unexpected original Raid info plate')
+    layers['info'] = capture('info.png', 'info', plates, sourceFrame=1, sourceDepths=[3, 4, 6, 7])
+    # "timelimit" blinks its bar to white and back over 21 frames; RaidInfoImage shows it in the last quarter of the time.
+    limit = info.instance('timelimit')
+    blink = []
+    for _, nodes in timeline(info.symbol(limit)):
+        (bar,) = nodes
+        match = re.fullmatch(r'(\d+)r\+(\d+) (\d+)g\+(\d+) (\d+)b\+(\d+)', bar.get('cxform', '256r+0 256g+0 256b+0'))
+        if not match or len({match[1], match[3], match[5]}) != 1 or len({match[2], match[4], match[6]}) != 1:
+            raise ValueError('Unexpected original Raid time limit blink')
+        blink.append([int(match[1]), int(match[2])])
+    if len(blink) != 21 or blink[0] != [256, 0] or blink[10] != [0, 255] or blink[20] != [0, 0]:
+        raise ValueError('Unexpected original Raid time limit timeline')
+    time_limit = capture('info-timelimit.png', 'info', [limit | dict(spriteFrame=1)], sourceFrame=1, sourceInstance='timelimit')
+    for key, name in INFO_BUTTONS.items():
+        buttons[key] = states(INFO_STATE_NAMES[key], 'info', info.instance(name))
+    # btn_b_drop is never shown: RaidInfoImage only toggles start, give and url.
+    if info.instance('btn_next')['matrix'] != 's1.0,-1.0 t14760,1760':
+        raise ValueError('Unexpected original Raid rank page buttons')
+    arrow = movies['rankArrow']
+    # ArrowImage.setDirection(1) stops rankarrow on frame 1 for every listed rank.
+    rank_arrow = capture('rank-arrow.png', 'rankArrow', next(timeline(arrow.root))[1], sourceFrame=1)
+
     provenance = [dict(source=path, sourceSha256=sha256((PROJECT / path).read_bytes()).hexdigest())
-                  for path in (RAID_BG, RAID_DECK, RAID_LIST, RAID_POSITIONS, RAID_MINI)]
+                  for path in (RAID_BG, RAID_DECK, RAID_LIST, RAID_POSITIONS, RAID_MINI, RAID_INFO, RAID_RANKING)]
     index = dict(assetRevision=REVISION, stage=[760, 680], layers=layers, buttons=buttons, chat=chat,
                  map=dict(regions=regions, cellWidths=MAP_CELL_WIDTHS, cellHeights=MAP_CELL_HEIGHTS, vortexStep=[40, 30],
                           columns=5, cells=10, randomMapId=9999),
@@ -262,6 +297,12 @@ def extract(assets, output, swfdump):
                  list=dict(rows=5, rowY=40, rowHeight=16, labelHeight=20,
                            columns=dict(name=[23, 160], time=[196, 50], point=[261, 50], hp=[331, 130], rare=[479, 20],
                                         ap=[509, 20], finder=[549, 100]), hpYOffset=-2, gauge=[316, 53]),
+                 info=dict(y=32, timeLimit=time_limit, blink=blink, frameRate=int(float(info.root.get('framerate'))),
+                           name=[70, 8, 210, 20], bossName=[100, 25, 180, 20], bossHp=[95, 43, 180, 20],
+                           closeAt=[115, 63, 160, 20], caption=[285, 43, 220, 50], items=[338, 8, 165, 20],
+                           hpGauge=[73, 59, 198, 3], timeGauge=[73, 80, 198, 3], alertScale=.25,
+                           ranking=dict(rows=5, total=100, rank=[520, 5, 32, 20], arrow=[548, 8], name=[566, 8, 165, 20],
+                                        rowHeight=16, arrowArt=rank_arrow, myRank=[325, 23, 60, 22], myPoint=[385, 25, 100, 22])),
                  count=dict(label=[430, 485, 50, 40], fontSize=40, letterSpacing=2, glow=dict(color='#000000', blur=1.5, strength=16)),
                  deck=dict(origin=[125, 475], name=[65, 635], halfOrigin=[425, 545], halfName=[435, 635], halfScale=.5,
                            slideMs=200, ease='ease-out-sine', disabledMultiplier=.3),

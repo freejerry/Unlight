@@ -199,3 +199,55 @@
   #lobby-raid .raid-vortex-swirl > img { animation: none; }
   #lobby-raid .raid-vortex-swirl > img:first-child { visibility: inherit; }
 }
+
+/* RaidInfo: the detail panel lies over the list at y 32 and takes the pointer from it. */
+#lobby-raid .raid-info { position: absolute; left: 0; z-index: 6; width: 760px; height: 96px; margin: 0; pointer-events: auto; }
+#lobby-raid .raid-info[hidden] { display: none; }
+#lobby-raid .raid-info :is(p, ol, li) { margin: 0; list-style: none; }
+#lobby-raid .raid-info :is(ol, li) { padding: 0; }
+#lobby-raid .raid-info > :not(button), #lobby-raid .raid-info-ranking li > * { position: absolute; pointer-events: none; }
+#lobby-raid .raid-info-art, #lobby-raid .raid-info-ranking { inset: 0; }
+#lobby-raid .raid-info-limit > span { position: absolute; inset: 0; }
+#lobby-raid .raid-info-label {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #fff;
+  font: 10px/12px Verdana, var(--interface-font);
+  text-align: right;
+  white-space: nowrap;
+}
+#lobby-raid .raid-info-boss { font-weight: bold; }
+#lobby-raid :is(.raid-info-items, .raid-rank-name) { text-align: left; }
+#lobby-raid .raid-info-caption {
+  box-sizing: border-box;
+  padding: 2px;
+  overflow: hidden;
+  color: #fff;
+  font: 12px/14px 'Times New Roman', Times, serif;
+  overflow-wrap: anywhere;
+}
+#lobby-raid .raid-info-gauge { transform-origin: 0 0; }
+#lobby-raid .raid-info-hp-gauge { background: #0f0; }
+#lobby-raid .raid-info-time-gauge { background: #00f; scale: 0 1; transition: scale 100ms cubic-bezier(.39, .575, .565, 1); }
+/* RankingLabel (bradley 16 px, centred) under GlowFilter(white, 1.5, strength 16). */
+#lobby-raid .raid-rank-number {
+  box-sizing: border-box;
+  padding-top: 2px;
+  color: #000;
+  font: 16px/18px "Bradley Gratis", Georgia, serif;
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
+#lobby-raid :is(.raid-info-my-rank, .raid-info-my-point) {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #000;
+  font: 18px/20px Verdana, var(--interface-font);
+  white-space: nowrap;
+  -webkit-text-stroke: 2.4px #fff;
+  paint-order: stroke fill;
+}
+#lobby-raid .raid-info-my-point { font-size: 14px; line-height: 16px; text-align: center; -webkit-text-stroke-width: 2px; }
