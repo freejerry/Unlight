@@ -163,6 +163,14 @@ const LOBBY_LIBRARY_FAVORITE_REPLY = 63;
 const LOBBY_SELECTABLE_NOTICE_TYPE = 26;
 const LOBBY_NOTICE_MAX_BYTES = 1024 * 1024 - 6;
 const LOBBY_AP_ITEM_IDS = new Set([1, 2, 3]); // Original basis potions, effects 0–2.
+// Every ITEM_BASIS (kind 0) definition: ItemListPanel and WindowItemListPanel send these through Lobby CS18.
+const LOBBY_BASIS_ITEM_IDS = new Set([1, 2, 3, 25, 26, 27, 28, 29, 37, 38, 39, 40, 41, 42, 46, 50, 53, 54, 55, 56, 57,
+  85, 86, 87, 134, 135, 136, 137, 138, 139, 233, 261]);
+// AvatarItem#not_use: Ruby returns -1 without any reply, so only a later refresh can show the refusal.
+const LOBBY_REFUSED_ITEM_IDS = new Set([261]);
+const LOBBY_CREATE_DECK_REPLY = 7;
+const LOBBY_MAX_DECK_NAME_BYTES = 1024;
+const LOBBY_MAX_DECK_CARDS_BYTES = 64 * 1024;
 const LOBBY_NORMAL_SHOP = 0;
 const LOBBY_SHOP_PART = 1;
 const LOBBY_SHOP_EVENT_CARD = 2;
@@ -448,6 +456,7 @@ const messages = {
   'lobby-reward-uncertain': '尚未確認獎勵是否入庫，請重新登入查看。',
   'lobby-item-unavailable': '目前無法使用這個道具。',
   'lobby-item-full-ap': '行動力已滿。',
+  'lobby-item-refused': '這個道具無法使用。',
   'lobby-item-uncertain': '尚未確認道具是否已使用，請重新登入查看。',
   'lobby-shop-unavailable': '目前無法購買這項商品。',
   'lobby-shop-rejected': '遊戲服務未接受這次購買。',
@@ -964,6 +973,14 @@ function observeLobbyAvatar(reply, publish) {
             ? { kind: 'item', inventoryId, itemId: definitionId }
             : { kind: 'card', inventoryId, cardId: definitionId };
         }
+        break;
+      }
+      case LOBBY_CREATE_DECK_REPLY: {
+        // sc_create_deck_success: name, kind, level, exp, status, cost, max cost, "type,id,…" card set.
+        const name = reply.string(LOBBY_MAX_DECK_NAME_BYTES, true);
+        const [kind, level, exp, status, cost, maxCost] = Array.from({ length: 6 }, () => reply.int());
+        const cardSet = reply.string(LOBBY_MAX_DECK_CARDS_BYTES, true);
+        if (status >= 0 && cost >= 0) event = { kind: 'deck-created', name, deckKind: kind, level, exp, status, cost, maxCost, cardSet };
         break;
       }
       case LOBBY_ITEM_CONSUMED_REPLY: {
@@ -6434,6 +6451,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         publishAvatar();
       }
     } else if (event.kind === 'slot-card' && !rememberLobbySlotGrant(event)) return;
+    else if (event.kind === 'deck-created') {
+      // DeckEditor#createDeckSuccess appends the new deck. Deck books (#85–#87) always send an empty card set.
+      const decks = initialData.deckChoices;
+      if (!Array.isArray(decks) || event.cardSet) return;
+      const deck = { index: decks.length + 1, name: event.name, status: event.status, cards: Object.freeze([]), cost: event.cost };
+      initialData.deckChoices = Object.freeze([...decks, Object.freeze(deck)]);
+      publishAvatar();
+    }
     publishLobbyEvent(Object.freeze(event));
   }
 
@@ -6457,7 +6482,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   function canUseLobbyAvatarItem(inventoryId) {
     const item = avatarItems.get(inventoryId);
     return Boolean(initialData?.avatar && lobby.verified && avatarItemStatus === 'ready' && item?.state === 0
-      && LOBBY_AP_ITEM_IDS.has(item.itemId) && !uncertainLobbyItemUses.has(inventoryId));
+      && LOBBY_BASIS_ITEM_IDS.has(item.itemId) && !uncertainLobbyItemUses.has(inventoryId));
   }
 
   async function useLobbyAvatarItem(inventoryId, { signal } = {}) {
@@ -6481,13 +6506,17 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       socket.send(LOBBY_USE_ITEM_REQUEST, [inventoryId]);
       attempt.dispatched = true;
       const { energy, energyMax } = initialData.avatar;
-      if (Number.isSafeInteger(energyMax) && energyMax > 0 && energy === energyMax && sendLobbyRefresh()) {
+      if (LOBBY_AP_ITEM_IDS.has(attempt.item.itemId) && Number.isSafeInteger(energyMax) && energyMax > 0
+        && energy === energyMax && sendLobbyRefresh()) {
         // Ruby silently refuses a full-AP potion. The ordered post-use refresh must finish before accepting silence.
         attempt.apProbe = { energyMax, earlierRefreshes: ordinaryRefreshBacklog };
+      } else if (LOBBY_REFUSED_ITEM_IDS.has(attempt.item.itemId) && sendLobbyRefresh()) {
+        attempt.refusalProbe = { earlierRefreshes: ordinaryRefreshBacklog };
       }
       // Leave the authoritative receipt attached to the session after view cancellation.
       const item = await bounded(confirmation, requestSignal);
       if (item === null) throw new SessionError('lobby-item-full-ap');
+      if (item === false) throw new SessionError('lobby-item-refused');
       return Object.freeze({ inventoryId, itemId: item.itemId });
     };
     try {
@@ -6498,7 +6527,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       attempt.request = { channel: lobby, controller, task };
       return await task;
     } catch (error) {
-      if (!attempt.dispatched || error.kind === 'lobby-item-full-ap') throw error;
+      if (!attempt.dispatched || error.kind === 'lobby-item-full-ap' || error.kind === 'lobby-item-refused') throw error;
       if (initialData && !removedAvatarItems.has(inventoryId)) {
         uncertainLobbyItemUses.add(inventoryId);
         publishAvatarItems();
@@ -6966,6 +6995,13 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         itemUse.confirm(null);
       }
     }
+    const refusal = itemUse?.refusalProbe;
+    if (refusal?.earlierRefreshes > 0) {
+      refusal.earlierRefreshes -= 1;
+    } else if (refusal) {
+      itemUse.refusalProbe = undefined;
+      if (!request.expired && avatarItems.get(itemUse.item.inventoryId) === itemUse.item) itemUse.confirm(false);
+    }
     if (!request.expired && request.energyMax !== undefined && request.level !== undefined) {
       verifiedLobbyCap = { level: request.level, energyMax: request.energyMax };
     }
@@ -7000,7 +7036,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (event && !patch) recordLobbyEvent(event);
     recordLobbyRefresh(patch, command, marker);
     if (command === LOBBY_EXP_REPLY || command === LOBBY_MATCH_RESULT_REPLY) {
-      if (!matchEntry?.receivedDuelResult) return;
+      // The purification flames (#40, #41) reset the record through the same SC26 outside a match.
+      const itemReset = command === LOBBY_MATCH_RESULT_REPLY && lobbyItemUse?.dispatched;
+      if (!matchEntry?.receivedDuelResult && !itemReset) return;
     } else if (command === LOBBY_LEVEL_REPLY && matchEntry?.receivedDuelResult && marker > 0) {
       patch = { level: marker };
     }

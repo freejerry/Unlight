@@ -97,6 +97,12 @@
 - 兩版由大廳直達道具頁，確認取消後依序從 2→5→15→16 AP，再以兩種藥各嘗試一次。五筆使用的實體 ID 依序為 5、7、6、4、8，三筆消耗回覆及最終卡冊相同。新版重開保持原庫存，魔女秘藥的既有測例也重跑通過。 [截圖、封包與讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-ap-medicines/README.md)
 - 同款的實體選取依原版登入與整頁開啟時的兩次數字排序。確認消耗後只移除那一瓶，新增道具接在原列之後。其他面板初始化對選取順序的影響、確認窗字形及成功遮罩取樣仍待校正。 [原版登入排序](../../../app/client/src/model/Avatar.as#L269) · [原版開頁排序](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L119)
 
+### 整頁使用其他基本道具
+
+- Flash `ItemListPanel` 對所有「虛擬人物」分頁（`ITEM_BASIS`，種類 0）的道具都顯示「使用」，按 Yes 送 Lobby `CS18`。繁中資料共 32 種，除三種行動力藥水外，還有好友上限（餅乾、巧克力、日記本、糖果）、衣櫃、特製蘑菇萃取液、至寶的神藥、青／紅色淨化之炎、寶石袋、妖精方塊、牌組之書和週年紀念幣。新版原本只開放三種藥水，現改為比照原版開放全部 32 種。 [原版使用分流](../../../app/client/src/view/scene/item/ItemListPanel.as#L159) · [Ruby 道具效果表](../../../app/server/src/model/avatar_item.rb#L100)
+- 效果由 Ruby 各自推送：`SC18` 行動力上限、`SC19` 好友上限、`SC20` 衣裝容量、`SC17` 行動力（蘑菇可超過上限）、`SC25` Gem、`SC26` 戰績與 BP，牌組之書送 `SC7` 新增一個空牌組，最後 `SC28` 移除道具並顯示「使用了…」。新版補上 `SC7` 的解碼，在牌組清單尾端加入同名空牌組；淨化之炎的 `SC26` 在對戰外也套用。#261 對應 `not_use`，Ruby 不回任何封包，Flash 也沒有任何提示。新版以一次 Lobby 更新查詢確認道具仍在，之後恢復可用狀態，不顯示訊息。
+- 兩版用同一個 `main-item-basis` 測例各跑一次：從 4/5 AP、好友 10、容量 30、1,000 Gems、3 勝 2 敗 1 和、1600 BP、四個牌組開始，依序使用 10 種道具。每一步的存檔兩版完全相同，最後是 54/6 AP、好友 11、容量 35、1,504 Gems、戰績歸零、1500 BP、五個牌組，#261 仍未使用。畫面上蘑菇後的 `54/5`、#261 使用後保留選取、容量列 `6/35` 皆一致。 [Flash 與新版並排](lobby-basis-items/01-flash-vs-native-basis-items.jpg) · [每步存檔](lobby-basis-items/saves.json) · [驗收腳本](../../../tools/legacy-web/check_lobby_basis_items.py)
+
 ### 右側道具速查
 
 - 大廳、設定、商店及暗房的速查視窗停在固定舞台 `(498,107)`，尺寸 `208×360`。原版與新版實拍套用相同邊緣樣本量測。新版另驗證視窗置中、捲動、重新開啟和 1.25 倍像素比時仍對齊舞台。牌組編輯頁的原版 AvatarView 會隱藏右下三個入口。 [並排截圖與定位量測](/workspace/shared/unlight-web-port/flash-parity/lobby-item-quick-position/README.md)

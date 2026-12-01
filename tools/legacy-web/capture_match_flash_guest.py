@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Play one original Ruby 3vs3 Match between a native host and an original Flash guest.
+
+The native host (port 4390) attacks with every card, as in `capture_match_3v3.py --scenario finish --aggressive`.
+The guest runs the original Unlight.swf in Ruffle (Flash gateway, port 4391) and is left idle, so its own
+timers and the Ruby phase timeouts drive it. Its stage is captured whenever it changes, giving the original
+client's view of losing characters, the defeated change and the result for the same game.
+"""
+import argparse
+import hashlib
+import json
+import subprocess
+import time
+from pathlib import Path
+from secrets import token_hex
+
+from playwright.sync_api import expect, sync_playwright
+
+import capture_match_3v3 as cm
+import check_browser as cb
+
+STAGE_X, STAGE_Y = 60, 40  # Ruffle stage offset on the Flash gateway page at 900x760
+
+
+def flash_page(browser, origin):
+    context = browser.new_context(viewport={"width": 900, "height": 760}, service_workers="block")
+    page = context.new_page()
+    cb.route_original_debug_bridge(page, origin)
+    page.goto(origin + "/")
+    page.get_by_role("button", name="開始遊戲").click()
+    page.wait_for_timeout(25000)
+    modal = page.locator("ruffle-player #hardware-acceleration-modal:not(.hidden)")
+    if modal.is_visible():
+        modal.locator(".close-modal").click()
+    return page
+
+
+def at(page, x, y, wait=500):
+    page.mouse.click(STAGE_X + x, STAGE_Y + y)
+    page.wait_for_timeout(wait)
+
+
+def flash_login(page, name, password):
+    at(page, 632, 88)
+    page.keyboard.type(name, delay=60)
+    at(page, 632, 121)
+    page.keyboard.type(password, delay=60)
+    at(page, 614, 154, 35000)
+    at(page, 380, 540, 3000)   # news OK
+    at(page, 272, 250, 20000)  # DUEL
+    at(page, 95, 78, 15000)    # first channel
+
+
+class Recorder:
+    """Save the Flash stage whenever it changes, at most once per `every` seconds."""
+
+    def __init__(self, page, out, every=2.0):
+        self.page, self.out, self.every = page, out, every
+        self.last, self.digest, self.count, self.frames = 0.0, None, 0, []
+        self.touched = time.monotonic()
+
+    def __call__(self, force=False):
+        now = time.monotonic()
+        if now - self.touched > 60:
+            # GameServer#checkMouseOperation warns after 5 idle minutes and leaves the Duel after 8; only clicks count.
+            # Click the empty sky above the field, then the alert's OK in case the warning already opened.
+            self.touched = now
+            at(self.page, 380, 150, 200)
+            at(self.page, 390, 368, 200)
+        if not force and now - self.last < self.every:
+            return
+        self.last = now
+        data = self.page.locator("#stage").screenshot()
+        digest = hashlib.sha1(data).hexdigest()
+        if digest == self.digest:
+            return
+        self.digest = digest
+        self.count += 1
+        name = f"flash-{self.count:03d}.png"
+        (self.out / name).write_bytes(data)
+        self.frames.append({"file": name, "at": round(now, 1)})
+        print(round(now, 1), "flash frame", name, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=4390)
+    parser.add_argument("--flash-port", type=int, default=4391)
+    parser.add_argument("--server", type=Path, required=True, help="Isolated Ruby work dir containing app/server")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--host-roster", default="1,41,351")
+    parser.add_argument("--guest-roster", default="21,141,191")
+    parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
+    parser.add_argument("--seconds", type=int, default=900)
+    args = parser.parse_args()
+    origin = f"http://127.0.0.1:{args.port}"
+    flash_origin = f"http://127.0.0.1:{args.flash_port}"
+    server = (args.server / "app/server").resolve()
+    args.out.mkdir(parents=True, exist_ok=True)
+    actors = {}
+    for role, roster in (("host", args.host_roster), ("guest", args.guest_roster)):
+        actors[role] = {
+            "name": f"m3{role[0]}" + token_hex(4), "password": token_hex(8),
+            "avatar": ("對戰" if role == "host" else "挑戰") + token_hex(2).translate(cm.DIGITS),
+            "roster": [int(value) for value in roster.split(",")], "frames": [],
+        }
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=args.chromium,
+            args=["--autoplay-policy=no-user-gesture-required", "--use-gl=angle", "--use-angle=swiftshader"],
+            ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
+        context = browser.new_context(viewport={"width": 780, "height": 680})
+        host = context.new_page()
+        for role, actor in actors.items():
+            cm.register(host, origin, actor["name"], actor["password"])
+            try:
+                actor["seed"] = cm.seed(server, actor["name"], actor["avatar"], actor["roster"])
+            except subprocess.CalledProcessError as error:
+                raise SystemExit(f"Fixture failed: {(error.stderr or error.stdout or '').strip()[-400:]}")
+        cm.record_frames(host, actors["host"]["frames"])
+        cm.tap_wire(host, origin)
+        cm.login(host, origin, actors["host"]["name"], actors["host"]["password"])
+        cm.close_news(host)
+        cm.open_match({"host": host}, args.out)
+        host.locator("#lobby-match-create-room").click()
+        expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "create", timeout=cm.TIMEOUT)
+        host.locator("#lobby-match-room-rule").click()
+        host.locator("#lobby-match-room-rule-option-1").click()
+        host.locator("#lobby-match-create-submit").click()
+        expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "hosting", timeout=cm.TIMEOUT)
+
+        guest = flash_page(browser, flash_origin)
+        cm.record_frames(guest, actors["guest"]["frames"])
+        flash_login(guest, actors["guest"]["name"], actors["guest"]["password"])
+        record = Recorder(guest, args.out)
+        record(force=True)
+        at(guest, 185, 68, 1500)   # the host's room
+        at(guest, 440, 294, 1000)  # join
+        record(force=True)
+
+        actors["host"]["finished"] = cm.play_to_finish(
+            {"host": host}, args.out, seconds=args.seconds, aggressive=True, on_tick=record)
+        # Keep following the Flash guest through its own result and reward screens.
+        for _ in range(60):
+            guest.wait_for_timeout(1000)
+            record()
+        actors["host"]["wire"] = host.evaluate("globalThis.__wire ?? []")
+        actors["guest"]["flashFrames"] = record.frames
+        browser.close()
+    (args.out / "actors.json").write_text(json.dumps(actors, ensure_ascii=False, indent=1))
+    print(json.dumps({role: {k: v for k, v in actor.items() if k not in ("frames", "wire")}
+                      for role, actor in actors.items()}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

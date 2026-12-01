@@ -727,6 +727,10 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 對全新隔離帳號用 `lobby-halls-mutation-fixture.rb` 的 `main-item-ap-medicines` 參數。帳號從 2/16 AP 開始，持有兩瓶 #1、三瓶 #2、兩瓶 #3 與一張有效抽獎券。執行原有瀏覽器檢查器時用 `--lobby-main-item-ap-medicines`。先取消一次，再用一瓶 #1 和兩瓶 #2，依序核對 AP 5、15、16 以及暫緩的實體消耗回覆。滿 AP 時各再試一瓶，核對狀態仍可用、無成功訊息與返回大廳。 [隔離種子](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_lobby.py)
 
+### 重跑整頁使用其他基本道具
+
+`python3 -B tools/legacy-web/check_lobby_basis_items.py --server <Ruby 工作目錄> --out <輸出>` 會註冊新帳號，以 `lobby-halls-mutation-fixture.rb main-item-basis <角色名>` 發放 10 種基本道具並設定戰績，再從新版整頁道具逐一使用並比對 SQLite 存檔。加上 `--flash-port 4391` 改由 Ruffle 中的原版 Flash 以相同舞台座標操作，輸出同格式的存檔紀錄，兩份可直接比對。
+
 ### 重跑空地與固定 Gem 後續戰
 
 使用獨立的隔離測試角色，各以 Deck 1 持有卡 21、起始 AP 5/5，並完成教學狀態。經原版 `quest_map_clear(map - 1)` 設定可達區域，再由模型執行 `get_quest(map, 0)`。「山丘矮人」用 map 2、搜尋種子 22。「紫色泥沼澤2」用 map 4、搜尋種子 106。核對得到的任務分別為 4 和 32、AP 4/5，兩位角色保存初始傷勢 `[1,0,0]`。戰鬥使用原有 Ruby 時間及亂數。[原版搜尋](../../../app/server/src/model/avatar.rb#L2798)

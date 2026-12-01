@@ -205,7 +205,7 @@ def play_until_defeated_change(pages, out):
     return False
 
 
-def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False):
+def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
@@ -276,6 +276,8 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
                     shots.add((role, turn))
                     page.screenshot(path=str(out / f"{role}-turn{turn}-{combat_role}.png"))
                 fight.click()
+        if on_tick:
+            on_tick()
         if finished == len(pages):
             return claim_rewards(pages, out)
         pages["host"].wait_for_timeout(500)

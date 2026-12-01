@@ -419,7 +419,8 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed }
         else uncertainId = item.inventoryId;
       } catch (error) {
         if (error?.kind === 'lobby-item-uncertain') uncertainId = item.inventoryId;
-        fullAP = error?.kind === 'lobby-item-full-ap';
+        // Ruby answers a full-AP potion or an unusable item with silence, as Flash shows nothing.
+        fullAP = error?.kind === 'lobby-item-full-ap' || error?.kind === 'lobby-item-refused';
       } finally {
         using = false;
         if (!leaving && !lifetime.aborted) paintUseControls();
