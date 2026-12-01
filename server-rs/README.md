@@ -102,7 +102,7 @@ ruby server-rs/tools/dump_duel_constants.rb > server-rs/protocol/duel_constants.
 | Game | `gameserver.rb` + `game_controller.rb`、`duel_controller.rb` | 12004 | 27／105 | 待做，需要對戰引擎 |
 | Match、Chat、Watch | `matchserver.rb`、`chatserver.rb`、`watchserver.rb` | 12016、12010、12080 | 16／22、13／8、10／97 | 待做 |
 | Raid 系列 | `raid_*` 四個伺服器 | 依部署設定 | 64／142 | 待做 |
-| 對戰引擎 | `rule/`（含 `chara_card_event.rb` 約 2.6 萬行） | — | — | 事件框架、MultiDuel 各階段、Entrant、牌堆與事件牌堆、行動卡事件（機會、治療、詛咒等）、CPU AI（未開技能的等級）與角色卡狀態事件已移植；固定種子的 CPU 對局和原版逐事件一致（種子 1–20 全數比對）。待做：角色技能與被動（2,848 條事件定義與 `chara_card.rb` 的技能函式）、AI 技能判斷、武器、陷阱、報酬（Reward 高低遊戲） |
+| 對戰引擎 | `rule/`（含 `chara_card_event.rb` 約 2.6 萬行） | — | — | 事件框架、MultiDuel 各階段、Entrant、牌堆與事件牌堆、行動卡事件（機會、治療、詛咒等）、CPU AI（未開技能的等級）與角色卡狀態事件已移植；固定種子的 CPU 對局和原版逐事件一致（種子 1–120 全數比對）。待做：角色技能與被動（2,848 條事件定義與 `chara_card.rb` 的技能函式）、AI 技能判斷、武器、陷阱、報酬（Reward 高低遊戲） |
 
 順序依前端目前會用到的服務排列：先完成登入後立即需要的 Data、GlobalChat、Lobby，再做任務與對戰。
 

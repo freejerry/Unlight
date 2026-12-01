@@ -1,0 +1,514 @@
+//! The feat half of CharaCardEvent (model/chara_card.rb): check_feat and the
+//! generic feat events, plus the per-feat functions. Functions whose body is
+//! one of the common shapes come from `feat_table` (generated); the rest are
+//! ported by hand below.
+
+use super::chara::{SPECIAL_STATE_CAT, STATE_DOLL, STATE_SEAL};
+use super::deck::{ARW, DEF, SPC, SWD};
+use super::entrant::{POINT_CHECK_BATTLE, POINT_CHECK_MOVE};
+use super::feat_table::*;
+use super::{Obj, World, V};
+
+pub const PHASE_ATTACK: &str = "攻撃";
+pub const PHASE_DEFENSE: &str = "防御";
+pub const PHASE_MOVE: &str = "移動";
+
+const DUEL_BONUS_FEAT: i64 = 4;
+const GREGOR: i64 = 64;
+const COFFIN_ID: i64 = 1264;
+const GREGOR_FEAT_BEGIN: i64 = 1255;
+const GREGOR_FEAT_END: i64 = 1267;
+
+impl World {
+    /// `@feats_enable[no]` (nil is false).
+    pub(crate) fn fe(&self, s: usize, i: usize, no: i64) -> bool {
+        self.charas[s][i].feats_enable.iter().any(|f| f.0 == no && f.1)
+    }
+
+    /// `@feats_enable[no] = v`, keeping the hash's insertion order.
+    pub(crate) fn set_fe(&mut self, s: usize, i: usize, no: i64, v: bool) {
+        let fe = &mut self.charas[s][i].feats_enable;
+        match fe.iter_mut().find(|f| f.0 == no) {
+            Some(f) => f.1 = v,
+            None => fe.push((no, v)),
+        }
+    }
+
+    /// `@feats[no]`.
+    pub(crate) fn feat_id(&self, s: usize, i: usize, no: i64) -> Option<i64> {
+        self.charas[s][i].feats.iter().find(|f| f.0 == no).map(|f| f.1)
+    }
+
+    /// `Feat.pow(@feats[no])`.
+    pub(crate) fn feat_pow(&self, s: usize, i: usize, no: i64) -> i64 {
+        let id = self.feat_id(s, i, no).unwrap_or_else(|| panic!("feat {no} not on the card"));
+        self.m.feat(id).row.pow
+    }
+
+    fn chara_obj(s: usize, i: usize) -> Obj {
+        Obj::Chara(s as u8, i as u8)
+    }
+
+    /// `use_feat_event(@feats[no])`.
+    pub(crate) fn use_feat_event(&mut self, s: usize, i: usize, no: i64) {
+        let id = self.feat_id(s, i, no).map(V::I).unwrap_or(V::Nil);
+        self.ev(Self::chara_obj(s, i), "use_feat_event", vec![id]);
+    }
+
+    pub(crate) fn on_feat_event(&mut self, s: usize, i: usize, no: i64) {
+        self.ev(Self::chara_obj(s, i), "on_feat_event", vec![V::I(no)]);
+    }
+
+    pub(crate) fn off_feat_event(&mut self, s: usize, i: usize, no: i64) {
+        self.ev(Self::chara_obj(s, i), "off_feat_event", vec![V::I(no)]);
+    }
+
+    /// `get_feats_list_as_for(target, phase)`: feat_nos of the target's current
+    /// card whose caption carries the phase marker.
+    pub(crate) fn get_feats_list_as_for(&self, target: usize, phase: &str) -> Vec<i64> {
+        let key = format!("[{phase}:");
+        let c = self.cur_chara(target);
+        c.row
+            .feats
+            .iter()
+            .filter(|(_, id)| self.m.feat(*id).row.caption.contains(&key))
+            .map(|(_, id)| self.m.feat(*id).row.feat_no)
+            .collect()
+    }
+
+    /// `get_enable_feats(phase)` keys, in hash order.
+    pub(crate) fn get_enable_feats(&self, s: usize, i: usize, phase: Option<&str>, target: usize) -> Vec<i64> {
+        let list = phase.map(|p| self.get_feats_list_as_for(target, p));
+        self.charas[s][i]
+            .feats_enable
+            .iter()
+            .filter(|(k, v)| *v && list.as_ref().is_none_or(|l| l.contains(k)))
+            .map(|(k, _)| *k)
+            .collect()
+    }
+
+    fn move_feat_forbidden(&self, s: usize, i: usize, no: i64) -> bool {
+        let owner = self.charas[s][i].owner;
+        if self.cur_chara(owner).status[STATE_DOLL][1] > 0 {
+            return self.get_feats_list_as_for(owner, PHASE_MOVE).contains(&no);
+        }
+        false
+    }
+
+    /// `owner.get_table_card_types`.
+    fn table_card_types(&mut self, e: usize) -> Vec<i64> {
+        let mut r = vec![];
+        for c in self.ents[e].table.clone() {
+            let card = &mut self.cards[c];
+            let up = card.up();
+            let t = if up { card.u_type } else { card.b_type };
+            if !r.contains(&t) {
+                r.push(t);
+            }
+        }
+        r
+    }
+
+    /// `skip_check_feat`.
+    fn skip_check_feat(&mut self, s: usize, i: usize, no: i64) -> bool {
+        if self.move_feat_forbidden(s, i, no) {
+            return true;
+        }
+        let owner = self.charas[s][i].owner;
+        match no {
+            FEAT_CARAPACE_SPIN => !self.pe(s, i, PASSIVE_CARAPACE),
+            FEAT_ASIA => self.duel.turn % self.feat_pow(s, i, FEAT_ASIA) != 0,
+            FEAT_SMILE | FEAT_COLD_EYES => unimplemented!("Charactor attributes"),
+            FEAT_INVERT => self.cur_chara(owner).row.hp <= self.ents[owner].current_hit_point() * 2,
+            FEAT_ONE_ACT => {
+                let mut t = self.table_card_types(owner);
+                t.retain(|x| *x != DEF);
+                t.len() != 1
+            }
+            FEAT_FOX_ZONE | FEAT_BLUE_RUIN => !self.table_card_types(owner).contains(&ARW),
+            FEAT_SCRATCH_FIRE => !self.table_card_types(owner).contains(&SWD),
+            FEAT_KEEPER => !self.table_card_types(owner).contains(&SPC),
+            FEAT_THREE_CARD => {
+                for t in SWD..=SPC {
+                    if self.ent_type_point_table_count(owner, t, 1, true) > 2
+                        || self.ent_type_point_table_count(owner, t, 2, true) > 2
+                    {
+                        return false;
+                    }
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// `@passives_enable[no]`.
+    pub(crate) fn pe(&self, s: usize, i: usize, no: i64) -> bool {
+        self.charas[s][i].passives_enable.iter().any(|p| p.0 == no && p.1)
+    }
+
+    /// `Entrant#get_type_point_table_count(type, point, equal)`.
+    pub(crate) fn ent_type_point_table_count(&mut self, e: usize, t: i64, point: i64, equal: bool) -> i64 {
+        let mut ret = 0;
+        for c in self.ents[e].table.clone() {
+            let a = &mut self.cards[c];
+            let up = a.up();
+            let (ty, v) = if up { (a.u_type, a.u_value) } else { (a.b_type, a.b_value) };
+            let type_ok = t == 0 || ty == t;
+            let val_ok = if equal { v == point } else { v >= point };
+            if type_ok && val_ok {
+                ret += 1;
+            }
+        }
+        ret
+    }
+
+    /// CharaCardEvent#check_feat.
+    pub(crate) fn chara_check_feat(&mut self, s: usize, i: usize, no: i64) {
+        let owner = self.charas[s][i].owner;
+        if self.charas[s][i].using {
+            if self.skip_check_feat(s, i, no) {
+                self.off_feat_event(s, i, no);
+                self.set_fe(s, i, no, false);
+                return;
+            }
+            let fid = self.feat_id(s, i, no).unwrap_or_else(|| panic!("feat {no} not on the card"));
+            let range_free = self.charas[s][i].check_feat_range_free;
+            if self.check_feat(fid, owner, range_free)
+                && self.charas[s][i].status[STATE_SEAL][1] <= 0
+                && self.charas[s][i].special_status[SPECIAL_STATE_CAT][1] <= 0
+            {
+                if !self.fe(s, i, no) {
+                    self.set_fe(s, i, no, true);
+                    self.on_feat_event(s, i, no);
+                }
+            } else {
+                self.ents[owner].reset_feat_on_cards(no);
+                if self.fe(s, i, no) {
+                    self.set_fe(s, i, no, false);
+                    self.off_feat_event(s, i, no);
+                }
+            }
+        } else {
+            self.ents[owner].reset_feat_on_cards(no);
+        }
+        if self.charas[s][i].check_feat_range_free {
+            let phase = if self.ents[owner].initiative { PHASE_ATTACK } else { PHASE_DEFENSE };
+            let range = self.get_feats_range(s, i, true, phase);
+            if !range.is_empty() {
+                let r = V::A(range.into_iter().map(V::I).collect());
+                self.ev(Self::chara_obj(s, i), "in_the_fog_event", vec![V::B(true), r]);
+            }
+        }
+    }
+
+    /// `get_feats_range(entrant, phase)`.
+    fn get_feats_range(&self, s: usize, i: usize, entrant: bool, phase: &str) -> Vec<i64> {
+        let owner = self.charas[s][i].owner;
+        let target = if entrant { owner } else { 1 - owner };
+        let tc = self.ents[target].current_chara_card_no;
+        let mut range = vec![];
+        for key in self.get_enable_feats(target, tc, Some(phase), target) {
+            let fid = self.feat_id(s, i, key).expect("feat id");
+            range.extend(self.m.feat(fid).ai_dist.iter().copied());
+        }
+        let mut out: Vec<i64> = vec![];
+        for r in range {
+            if !out.contains(&r) {
+                out.push(r);
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// The generic feat events and the per-feat functions; `None` when `f`
+    /// is not a feat function.
+    pub(crate) fn feat_func(&mut self, s: usize, i: usize, f: &str, args: &[V]) -> Option<V> {
+        let owner = self.charas[s][i].owner;
+        let foe = 1 - owner;
+        let a = |k: usize| args.get(k).cloned().unwrap_or(V::Nil);
+        if let Some((shape, no)) = shape(f) {
+            match shape {
+                Shape::CheckBattle | Shape::CheckMove => {
+                    self.ents[owner].reset_feat_on_cards(no);
+                    self.chara_check_feat(s, i, no);
+                    let t = if shape == Shape::CheckBattle { POINT_CHECK_BATTLE } else { POINT_CHECK_MOVE };
+                    self.point_check(owner, t, false);
+                }
+                Shape::UsePow => {
+                    if self.fe(s, i, no) {
+                        self.ents[owner].tmp_power += self.feat_pow(s, i, no);
+                    }
+                }
+                Shape::Use => {
+                    if self.fe(s, i, no) {
+                        self.use_feat_event(s, i, no);
+                    }
+                }
+                Shape::OffUse | Shape::OffUseMove1 => {
+                    if self.fe(s, i, no) {
+                        self.set_fe(s, i, no, false);
+                        self.use_feat_event(s, i, no);
+                        if shape == Shape::OffUseMove1 {
+                            self.ev(Obj::Ent(owner as u8), "move_action", vec![V::I(1)]);
+                            self.ev(Obj::Ent(foe as u8), "move_action", vec![V::I(1)]);
+                        }
+                    }
+                }
+                Shape::UseOff => {
+                    if self.fe(s, i, no) {
+                        self.use_feat_event(s, i, no);
+                        self.set_fe(s, i, no, false);
+                    }
+                }
+                Shape::Off => {
+                    if self.fe(s, i, no) {
+                        self.set_fe(s, i, no, false);
+                    }
+                }
+                Shape::Nop => {}
+            }
+            return Some(V::Nil);
+        }
+        Some(match f {
+            "use_feat" => {
+                let id = a(0).i();
+                self.chara_use_feat(s, i, id)
+            }
+            "use_passive" | "change_chara_card" => a(0),
+            "on_passive" | "off_passive" => V::A(vec![a(0), a(1)]),
+            "change_feat" => V::A(vec![a(0), a(1), a(2), a(3)]),
+            "in_the_fog" => {
+                let range: Vec<i64> = a(1).arr().iter().map(|v| v.i()).collect();
+                if self.charas[s][i].target_range.as_ref() != Some(&range) {
+                    let joined = range.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",");
+                    self.charas[s][i].target_range = Some(range);
+                    V::A(vec![a(0), V::S(joined)])
+                } else {
+                    V::A(vec![a(0), V::Nil])
+                }
+            }
+            _ => return self.feat_func_manual(s, i, f, args),
+        })
+    }
+
+    /// `use_feat(id)`.
+    fn chara_use_feat(&mut self, s: usize, i: usize, id: i64) -> V {
+        let owner = self.charas[s][i].owner;
+        if !self.charas[s][i].used_feats.contains(&id) {
+            if self.charas[s][i].row.feats.iter().any(|f| f.1 == id) {
+                let n = self.charas[s][i].used_feats.len() as i64 + 1;
+                self.ev(Obj::Ent(owner as u8), "duel_bonus_event", vec![V::I(DUEL_BONUS_FEAT), V::I(n)]);
+            }
+            self.charas[s][i].used_feats.push(id);
+        }
+        if self.charas[s][i].row.charactor_id == GREGOR && !(GREGOR_FEAT_BEGIN..=GREGOR_FEAT_END).contains(&id) {
+            let no = self.m.feat(id).row.feat_no;
+            self.off_feat_event(s, i, no);
+            return self.chara_use_feat(s, i, COFFIN_ID);
+        }
+        V::I(id)
+    }
+
+    /// Feat functions ported by hand.
+    fn feat_func_manual(&mut self, s: usize, i: usize, f: &str, args: &[V]) -> Option<V> {
+        self.feats_1(s, i, f, args)
+    }
+}
+
+pub const ATTRIBUTE_DEATH: i64 = 1;
+pub const ATTRIBUTE_HALF: i64 = 2;
+pub const ATTRIBUTE_CONSTANT: i64 = 3;
+pub const ATTRIBUTE_DYING: i64 = 4;
+pub const ATTRIBUTE_ZAKURO: i64 = 5;
+pub const ATTRIBUTE_HP_EXCHANGE: i64 = 6;
+pub const ATTRIBUTE_DIFF: i64 = 7;
+pub const ATTRIBUTE_SELF_INJURY: i64 = 8;
+pub const ATTRIBUTE_REFLECTION: i64 = 9;
+pub const ATTRIBUTE_COUNTER: i64 = 10;
+pub const ATTRIBUTE_SPECIAL_COUNTER: i64 = 11;
+
+pub const TARGET_TYPE_SINGLE: i64 = 0;
+pub const TARGET_TYPE_RANDOM: i64 = 1;
+pub const TARGET_TYPE_ALL: i64 = 2;
+pub const TARGET_TYPE_HP_MIN: i64 = 3;
+
+impl World {
+    /// A CharaCardEvent instance variable (nil when unset).
+    pub(crate) fn cv(&self, s: usize, i: usize, k: &'static str) -> V {
+        self.charas[s][i].vars.get(k).cloned().unwrap_or(V::Nil)
+    }
+
+    pub(crate) fn set_cv(&mut self, s: usize, i: usize, k: &'static str, v: V) {
+        self.charas[s][i].vars.insert(k, v);
+    }
+
+    /// `set_state(@cc.status[id], power, turn)` on chara `idx` of entrant `e`.
+    pub(crate) fn set_state(&mut self, e: usize, idx: usize, id: usize, power: i64, turn: i64) -> bool {
+        let r = self.rand(100) + 1;
+        let st = &mut self.charas[e][idx].status[id];
+        if st[2] > r {
+            return false;
+        }
+        st[0] = power.min(9);
+        st[1] = turn.min(9);
+        true
+    }
+
+    /// `set_state(@cc.special_status[id], power, turn)`.
+    #[allow(dead_code)]
+    pub(crate) fn set_special_state(&mut self, e: usize, idx: usize, id: usize, power: i64, turn: i64) -> bool {
+        let r = self.rand(100) + 1;
+        let st = &mut self.charas[e][idx].special_status[id];
+        if st[2] > r {
+            return false;
+        }
+        st[0] = power.min(9);
+        st[1] = turn.min(9);
+        true
+    }
+
+    /// `on_buff_event(player, index, id, value, turn)` from chara (s, i).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn on_buff_event(&mut self, s: usize, i: usize, player: bool, index: usize, id: usize, value: i64, turn: i64) {
+        let args = vec![V::B(player), V::I(index as i64), V::I(id as i64), V::I(value), V::I(turn)];
+        self.ev(Obj::Chara(s as u8, i as u8), "on_buff_event", args);
+    }
+
+    /// Sets state `id` on the owner's current card and sends on_buff_event
+    /// (the common `set_state(@cc.status[X], pow, turn); on_buff_event(true, ...)`).
+    pub(crate) fn buff_self(&mut self, s: usize, i: usize, id: usize, power: i64, turn: i64) {
+        let owner = self.charas[s][i].owner;
+        self.set_state(s, i, id, power, turn);
+        let st = self.charas[s][i].status[id];
+        let idx = self.ents[owner].current_chara_card_no;
+        self.on_buff_event(s, i, true, idx, id, st[0], st[1]);
+    }
+
+    pub(crate) fn damaged_event(&mut self, e: usize, d: i64) {
+        self.ev(Obj::Ent(e as u8), "damaged_event", vec![V::I(d)]);
+    }
+
+    pub(crate) fn healed_event(&mut self, e: usize, d: i64) {
+        self.ev(Obj::Ent(e as u8), "healed_event", vec![V::I(d)]);
+    }
+
+    /// `instant_kill_guard?(target)`.
+    fn instant_kill_guard(&self, target: usize) -> bool {
+        let c = self.cur_chara(target);
+        if c.row.passives.iter().any(|p| [PASSIVE_INSTANT_KILL_GUARD, PASSIVE_LINKAGE, PASSIVE_CREATOR].contains(&p.0)) {
+            unimplemented!("instant kill guard passives");
+        }
+        false
+    }
+
+    /// CharaCardEvent#attribute_damage(attribute, target, d).
+    pub(crate) fn attribute_damage(&mut self, s: usize, i: usize, attribute: i64, target: usize, d: i64) -> i64 {
+        let owner = self.charas[s][i].owner;
+        let foe = 1 - owner;
+        let tc = self.ents[target].current_chara_card_no;
+        let sharpen = super::chara::SPECIAL_STATE_SHARPEN_EDGE;
+        if self.charas[target][tc].special_status[sharpen][1] > 0 && d > 0 && attribute != ATTRIBUTE_DEATH && attribute != ATTRIBUTE_DIFF {
+            unimplemented!("sharpen edge");
+        }
+        let undead2 = |w: &World| w.cur_chara(target).status[super::chara::STATE_UNDEAD2][1] > 0;
+        let hp = self.ents[target].current_hit_point();
+        let mut ret = match attribute {
+            ATTRIBUTE_DEATH => {
+                if self.instant_kill_guard(target) {
+                    unreachable!()
+                }
+                99
+            }
+            ATTRIBUTE_HALF => {
+                if self.instant_kill_guard(target) {
+                    unreachable!()
+                }
+                hp.div_euclid(2)
+            }
+            ATTRIBUTE_CONSTANT => {
+                let sc = super::chara::SPECIAL_STATE_CONST_COUNTER;
+                if self.ents[target].invincible {
+                    0
+                } else if self.ents[target].is_indomitable {
+                    let dmg = if hp - d < 1 { hp - 1 } else { d };
+                    dmg.max(0)
+                } else if self.ents[target].const_damage_guard {
+                    unimplemented!("volition deflect");
+                } else if self.charas[target][tc].special_status[sc][1] > 0 && self.charas[target][tc].special_status[sc][0] >= d {
+                    let r = self.attribute_damage(s, i, ATTRIBUTE_REFLECTION, owner, d);
+                    self.damaged_event(owner, r);
+                    0
+                } else if undead2(self) {
+                    0
+                } else {
+                    d
+                }
+            }
+            ATTRIBUTE_DYING => {
+                if self.instant_kill_guard(target) {
+                    unreachable!()
+                }
+                (hp - d).max(0)
+            }
+            ATTRIBUTE_ZAKURO => {
+                let g = self.instant_kill_guard(target);
+                if d == 99 {
+                    if g {
+                        d
+                    } else {
+                        d - hp
+                    }
+                } else {
+                    hp - d
+                }
+            }
+            ATTRIBUTE_HP_EXCHANGE => {
+                if self.instant_kill_guard(target) {
+                    unreachable!()
+                }
+                d
+            }
+            ATTRIBUTE_DIFF => {
+                let max = self.ents[target].current_hit_point_max();
+                let dmg = max - d;
+                if self.instant_kill_guard(target) {
+                    unreachable!()
+                } else if self.ents[target].is_indomitable {
+                    let dmg = if hp - dmg < 1 { hp - 1 } else { dmg };
+                    dmg.max(0)
+                } else {
+                    max - d
+                }
+            }
+            ATTRIBUTE_SELF_INJURY => {
+                if undead2(self) {
+                    0
+                } else {
+                    d
+                }
+            }
+            ATTRIBUTE_REFLECTION | ATTRIBUTE_COUNTER | ATTRIBUTE_SPECIAL_COUNTER => {
+                let mut dmg = if attribute != ATTRIBUTE_SPECIAL_COUNTER && undead2(self) { 0 } else { d };
+                if self.pe(target, tc, PASSIVE_SENKOU) {
+                    dmg *= 7;
+                }
+                if self.pe(target, tc, PASSIVE_CARAPACE) {
+                    dmg *= 5;
+                }
+                dmg
+            }
+            _ => 0,
+        };
+        ret += self.ents[owner].tmp_focus;
+        ret *= self.ents[target].magnification_hurt_const_damage;
+        if target == foe {
+            ret *= self.ents[owner].magnification_cause_const_damage;
+            if self.pe(s, i, PASSIVE_DAMAGE_MULTIPLIER) || self.pe(s, i, PASSIVE_CARAPACE_BREAKE) || self.pe(s, i, PASSIVE_ROCK_CRUSHER) {
+                unimplemented!("damage multiplier passives");
+            }
+        }
+        ret
+    }
+}

@@ -193,7 +193,14 @@ impl Ent {
         r
     }
 
-    fn feat_on_list_or(&mut self, feat_no: i64, bits: i64) {
+    pub fn feat_on_list_xor(&mut self, feat_no: i64, bits: i64) {
+        match self.feat_battle_table_on_list.iter_mut().find(|(k, _)| *k == feat_no) {
+            Some(e) => e.1 ^= bits,
+            None => self.feat_battle_table_on_list.push((feat_no, bits)),
+        }
+    }
+
+    pub fn feat_on_list_or(&mut self, feat_no: i64, bits: i64) {
         match self.feat_battle_table_on_list.iter_mut().find(|(k, _)| *k == feat_no) {
             Some(e) => e.1 |= bits,
             None => self.feat_battle_table_on_list.push((feat_no, bits)),

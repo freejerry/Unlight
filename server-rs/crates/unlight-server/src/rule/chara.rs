@@ -81,6 +81,13 @@ pub struct Chara {
     pub hiding: bool,
     pub check_feat_range_free: bool,
     pub alive: bool,
+    /// `@used_feats` keys.
+    pub used_feats: Vec<i64>,
+    /// `@target_range` (in_the_fog).
+    pub target_range: Option<Vec<i64>>,
+    /// Other CharaCardEvent instance variables the feat functions keep
+    /// (`@mirage_checked`, ...); missing means nil.
+    pub vars: std::collections::HashMap<&'static str, V>,
 }
 
 impl World {
@@ -97,7 +104,17 @@ impl World {
         c.index = i;
         c.alive = true;
         // CharaCardEvent.new
-        c.feats = c.row.feats.clone();
+        c.feats = Vec::new();
+        for &(no, id) in &c.row.feats {
+            if let Some(e) = c.feats.iter_mut().find(|f| f.0 == no) {
+                e.1 = id;
+            } else {
+                c.feats.push((no, id));
+            }
+        }
+        c.used_feats.clear();
+        c.target_range = None;
+        c.vars.clear();
         c.passives = Vec::new();
         for &(no, id) in &c.row.passives {
             if let Some(e) = c.passives.iter_mut().find(|p| p.0 == no) {
@@ -238,10 +255,17 @@ impl World {
 
     /// `regist_dice_attribute`.
     pub(crate) fn chara_regist_dice_attribute(&mut self, s: usize, i: usize) -> V {
-        if self.charas[s][i].feats_enable.iter().any(|f| f.1) {
-            unimplemented!("dice attributes of feats");
+        let owner = self.charas[s][i].owner;
+        let mut list: Vec<String> = vec![];
+        for key in self.get_enable_feats(s, i, None, owner) {
+            let fid = self.feat_id(s, i, key).expect("feat id");
+            for a in self.m.feat(fid).dice_attribute() {
+                if !list.contains(&a) {
+                    list.push(a);
+                }
+            }
         }
-        V::A(vec![])
+        V::A(list.into_iter().map(V::S).collect())
     }
 
     /// CharaCardEvent#discard(entrant, card).
@@ -306,6 +330,37 @@ impl World {
                 V::A(vec![a(0), a(1), a(2), V::I(idx), turn])
             }
             "off_buff" => V::A(vec![a(0), a(1), a(2), a(3)]),
+            "on_buff" => {
+                let (player, index, id, value, turn) = (a(0).truthy(), a(1).i() as usize, a(2).i() as usize, a(3).i(), a(4).i());
+                let target = if player { owner } else { foe };
+                // check_exclusive_state
+                let excl = match id {
+                    STATE_POISON => Some(STATE_POISON2),
+                    STATE_POISON2 => Some(STATE_POISON),
+                    _ => None,
+                };
+                if let Some(x) = excl {
+                    if self.charas[target][index].status[x][1] > 0 {
+                        self.charas[target][index].status[x][1] = 0;
+                        let v = self.charas[target][index].status[x][0];
+                        self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(player), V::I(index as i64), V::I(x as i64), V::I(v)]);
+                    }
+                }
+                // state_adjust
+                let mut turn2 = turn;
+                if self.pe(target, index, super::feat_table::PASSIVE_CURSE_SIGN) && turn > 0 {
+                    match id {
+                        STATE_STOP | STATE_STIGMATA | STATE_STATE_DOWN | STATE_STICK | STATE_CURSE | STATE_BLESS | STATE_TARGET => {}
+                        _ => {
+                            turn2 = (turn + 1).min(9);
+                            if turn2 > turn {
+                                self.charas[target][index].status[id][1] = turn2;
+                            }
+                        }
+                    }
+                }
+                V::A(vec![a(0), a(1), a(2), V::I(value), V::I(turn2)])
+            }
             "update_cat_state" => V::A(vec![a(0), a(1), a(2)]),
 
             // ------------------------------------------------ state hooks
@@ -660,7 +715,10 @@ impl World {
                 }
                 V::Nil
             }
-            _ => panic!("CharaCardEvent#{f} is not ported yet"),
+            _ => match self.feat_func(s, i, f, &args) {
+                Some(v) => v,
+                None => panic!("CharaCardEvent#{f} is not ported yet"),
+            },
         }
     }
 }

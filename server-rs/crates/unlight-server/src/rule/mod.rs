@@ -12,6 +12,10 @@ pub mod defs;
 pub mod duel;
 pub mod entrant;
 pub mod event;
+pub mod feat;
+pub mod feat_table;
+pub mod feats;
+pub mod feats1;
 pub mod rng;
 pub mod trace;
 
@@ -164,6 +168,11 @@ pub struct Master {
     /// Every event card; fillers in table order.
     pub event_cards: Vec<EcRow>,
     pub stage_deck: Vec<Vec<i64>>,
+    pub feats: HashMap<i64, feat::Feat>,
+    /// PassiveSkill id -> (passive_skill_no, pow).
+    pub passive_skills: HashMap<i64, (i64, i64)>,
+    /// Charactor id -> (parent_id, chara_attribute).
+    pub charactors: HashMap<i64, (i64, String)>,
 }
 
 impl Master {
@@ -173,6 +182,10 @@ impl Master {
 
     pub fn ec(&self, id: i64) -> &EcRow {
         self.event_cards.iter().find(|e| e.id == id).unwrap_or_else(|| panic!("EventCard {id} missing"))
+    }
+
+    pub fn feat(&self, id: i64) -> &feat::Feat {
+        self.feats.get(&id).unwrap_or_else(|| panic!("Feat {id} missing"))
     }
 
     /// `EventCard.filter(:filler => true).all` (+ EventCard[1] when none).
