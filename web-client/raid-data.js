@@ -97,3 +97,107 @@ export function battleProfoundCount(rows) {
   return rows.filter(({ state, inventoryState }) => state !== PROFOUND_FINISHED && !PROFOUND_VANISHED.includes(state)
     && inventoryState !== INVENTORY_GIVE_UP).length;
 }
+
+export const RAID_DATA_RANK_INFO_REQUEST = 6;
+
+export const PROFOUND_STATE = Object.freeze({ unknown: 0, battle: 1, finish: 2, vanish: 3, vanishDefeat: 4 });
+export const PROFOUND_SORT = Object.freeze({ id: 0, time: 1, rare: 2, finder: 3 });
+const INVENTORY_FAILED = 5;
+const NEAR_CLOSE_MS = 2 * 60 * 60 * 1000; // Profound.LIMIT_ALERT_TIME
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** sc_update_rank: the avatar's own rank and point for one Profound. */
+export function readRaidRank(reply) {
+  const profoundId = reply.int();
+  const rank = reply.int();
+  const point = reply.int();
+  reply.done();
+  return Object.freeze({ profoundId, rank, point });
+}
+
+/** sc_update_boss_hp: the damage a Profound's boss has taken so far. */
+export function readRaidBossHp(reply) {
+  const profoundId = reply.int();
+  const damage = reply.int();
+  reply.done();
+  return Object.freeze({ profoundId, damage });
+}
+
+/** Avatar#send_prf_info writes strftime("%a %b %d %H:%M:%S %Z %Y"); an empty string means no close time. */
+export function parseRaidTime(text) {
+  const parts = /^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{2}) (\d{2}):(\d{2}):(\d{2}) (UTC|GMT|[+-]\d{4}) (\d{4})$/.exec(text ?? '');
+  const month = parts ? MONTHS.indexOf(parts[1]) : -1;
+  if (month < 0) return null;
+  const zone = /^[+-]/.test(parts[6]) ? (parts[6][0] === '-' ? -1 : 1) * (Number(parts[6].slice(1, 3)) * 60 + Number(parts[6].slice(3))) : 0;
+  return Date.UTC(Number(parts[7]), month, Number(parts[2]), Number(parts[3]), Number(parts[4]), Number(parts[5])) - zone * 60000;
+}
+
+export const isProfoundVanished = ({ state }) => PROFOUND_VANISHED.includes(state);
+export const isProfoundFinished = ({ state }) => state === PROFOUND_FINISHED;
+/** ProfoundInventory.viewCheck: a failed or given-up vortex leaves the list. */
+export const isProfoundListed = ({ inventoryState }) => inventoryState !== INVENTORY_FAILED && inventoryState !== INVENTORY_GIVE_UP;
+
+/** Profound.isNearClosed: within two hours of closing, or with no close time at all. */
+export function isProfoundNearClosed(closeAt, now) {
+  return closeAt === null ? true : now > closeAt - NEAR_CLOSE_MS;
+}
+
+/** RaidPanelListScene.setCloseAtTime: hours:minutes above an hour, minutes:seconds below. */
+export function formatProfoundRest(closeAt, now) {
+  const rest = closeAt === null ? 0 : Math.max(0, closeAt - now);
+  const pad = value => `0${value}`.slice(-2);
+  const minutes = pad(Math.trunc(rest / 60000) % 60);
+  // The hour is not zero-padded: ("" + n).substr(-2, 2).
+  return rest > 3600000 ? `${String(Math.trunc(rest / 3600000) % 24).slice(-2)}:${minutes}`
+    : `${minutes}:${pad(Math.trunc(rest / 1000) % 60)}`;
+}
+
+/** Boss HP as RaidList and RaidMiniInfo show it. */
+export function profoundBossHp(maxHp, viewDamage) {
+  return { now: maxHp > 0 ? Math.max(0, maxHp - viewDamage) : 0, max: maxHp };
+}
+
+/** Profound.getSortList: vanished vortices drop out; each order breaks ties by id. */
+export function sortProfounds(rows, type, avatarId, now) {
+  const byId = (a, b) => a.profoundId - b.profoundId;
+  const live = rows.filter(row => !isProfoundVanished(row)).sort(byId);
+  const rest = ({ closeAtTime }) => (closeAtTime === null || closeAtTime === undefined ? 0 : closeAtTime - now);
+  if (type === PROFOUND_SORT.time) return live.sort((a, b) => rest(a) - rest(b) || byId(a, b));
+  if (type === PROFOUND_SORT.rare) return live.sort((a, b) => a.rarity - b.rarity || byId(a, b));
+  if (type === PROFOUND_SORT.finder) {
+    return [...live.filter(row => row.finderId === avatarId), ...live.filter(row => row.finderId !== avatarId)];
+  }
+  return live;
+}
+
+/**
+ * ProfoundPositionsManager: each map region offers ten cells, five to a row with odd columns half a cell lower.
+ * A taken cell passes the vortex to the next free one; (0, 0) means no place.
+ */
+export function createVortexPositions({ regions, cellWidths, cellHeights, vortexStep: [stepX, stepY], columns, cells }) {
+  const used = regions.map(() => new Map());
+  const origin = regions.map(({ x, y }, index) => [Math.trunc(x - cellWidths[index] / 2), Math.trunc(y - cellHeights[index] / 2)]);
+  return {
+    place(profoundId, mapId, index) {
+      if (!used[mapId]) return null;
+      let cell = index;
+      let free = false;
+      for (let tries = 0; tries < 30 && !free; tries += 1) {
+        if (used[mapId].get(cell) > 0) {
+          cell += 1;
+          if (cell >= cells) cell = 0;
+        } else free = true;
+      }
+      if (!free) return null;
+      const [left, top] = origin[mapId];
+      const column = cell % columns;
+      const point = cell > 0 ? [left + stepX * column, top + stepY * Math.floor(cell / columns) + stepY / 2 * (column % 2)] : [left, top];
+      if (point[0] === 0 && point[1] === 0) return null;
+      used[mapId].set(cell, profoundId);
+      return point;
+    },
+    release(profoundId, mapId) {
+      for (const [cell, holder] of used[mapId] ?? []) if (holder === profoundId) used[mapId].set(cell, 0);
+    },
+  };
+}

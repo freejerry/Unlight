@@ -4,6 +4,7 @@
 import argparse
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 
 from PIL import Image, ImageFilter
@@ -18,7 +19,17 @@ PINS = {
     'base': (f'{RAID}/raid_base_ch.swf', 'ec498a6ccec8e2c0f88a68b461601ddad03abc9e86d63da270ec9b8311756d48'),
     'map': (f'{RAID}/raid_map_ch.swf', '50f71f185217519bdfa2349b637a1d368f8de1a9d1dd64eccf8fb07705f2e47a'),
     'list': (f'{RAID}/raid_list_panel.swf', '148b6b798cccd4134dedba43e2c2fcdda26438245d3da802e3c321e5a822a6de'),
+    'row': (f'{RAID}/raid_list.swf', '7818817fb98783b6d71e180ad2215950ea1dad7c7b475d72c8ef23fc693d8142'),
+    'mini': (f'{RAID}/raid_info_mini.swf', 'bd475c2c1021f21449129e77dfa3a95196580803b920a991cf1c6b4878fc7b4a'),
+    'vortexNormal': (f'{RAID}/vortex_normal.swf', '0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b'),
+    'vortexAnother': (f'{RAID}/vortex_another.swf', '975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a'),
+    'vortexEvent': (f'{RAID}/vortex_event.swf', 'fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa'),
 }
+# ProfoundImage.PRF_IMG_TYPE_*: the finder's own vortex, another avatar's, an MMO event's.
+VORTEX_TYPES = ('normal', 'another', 'event')
+# ProfoundPositionsManager.MapPosObj: the cell block each map region offers its vortices.
+MAP_CELL_WIDTHS = (180, 80, 150, 130, 150, 130, 150, 100, 80, 80, 110, 100)
+MAP_CELL_HEIGHTS = (90, 30, 100, 50, 80, 50, 80, 80, 0, 0, 110, 100)
 LIST_BUTTONS = {'listBack': 'btn_back', 'listNext': 'btn_next', 'sortTime': 'btn_sort_time', 'sortName': 'btn_sort_name',
                 'sortRare': 'btn_sort_rare'}
 LIST_STATE_NAMES = {'listBack': 'list-back', 'listNext': 'list-next', 'sortTime': 'sort-time', 'sortName': 'sort-name',
@@ -34,6 +45,8 @@ CHAT_BLUR = 12
 RAID_BG = 'app/client/src/view/image/raid/RaidBG.as'
 RAID_DECK = 'app/client/src/view/scene/raid/RaidDeck.as'
 RAID_LIST = 'app/client/src/view/scene/raid/RaidList.as'
+RAID_POSITIONS = 'app/client/src/view/scene/raid/ProfoundPositionsManager.as'
+RAID_MINI = 'app/client/src/view/scene/raid/RaidMiniInfo.as'
 PROJECT = Path(__file__).resolve().parents[2]
 
 
@@ -164,10 +177,88 @@ def extract(assets, output, swfdump):
             or buttons['listNext']['hit'] != [657, 101, 22, 22] or buttons['listNext']['up']['y'] != 104):
         raise ValueError('Unexpected original Raid list page buttons')
 
+    def vortex(kind):
+        name = 'vortex' + kind.capitalize()
+        movie = movies[name]
+        frames = list(timeline(movie.root))
+        live, selected, finished, finished_selected = (nodes for _, nodes in frames)
+        button = next(node for node in live if node.get('name') == 'btn_vortex')
+        records = {state: button_records(movie, button, state) for state in ('up', 'over', 'down')}
+        if (len(frames) != 4 or movie.original_id(button) != 21 or records['up'] != records['over'] or records['up'] != records['down']
+                or [record['idref'] for record in records['up']] != ['3', '20'] or button_hit(movie, button) != [-33, -73, 65.95, 78.95]):
+            raise ValueError(f'Unexpected original Raid {kind} vortex button')
+        back, swirl = records['up']
+        cycle = list(timeline(movie.symbols['20']))
+        if len(cycle) != 16 or any(cycle[index][1] != cycle[index + 1][1] for index in range(0, 16, 2)):
+            raise ValueError(f'Unexpected original Raid {kind} vortex cycle')
+        result = dict(hit=button_hit(movie, button),
+                      back=capture(f'vortex-{kind}-back.png', name, [back], sourceFrame=1, sourceSprite=3),
+                      swirl=[capture(f'vortex-{kind}-swirl-{index + 1}.png', name, [swirl | dict(spriteFrame=2 * index + 1)],
+                                     sourceSprite=20, sourceFrame=2 * index + 1) for index in range(8)],
+                      swirlFrameMs=2000 / int(movie.root.get('framerate')))
+        # Frame 2 (the selected vortex) repaints the backdrop as a flat tint and shifts both layers by (-0.05, 1).
+        chosen, = (node for node in selected if 'name' not in node)
+        tinted, moved = (movie.offset(child, chosen) for child in next(timeline(movie.symbol(chosen)))[1])
+        tint = re.fullmatch(r'0r\+(\d+) 0g\+(\d+) 0b\+(\d+)', tinted.get('cxform', ''))
+        if not tint or tinted['idref'] != '3' or moved['idref'] != '20' or chosen['matrix'] != 't-1,20':
+            raise ValueError(f'Unexpected original Raid {kind} selected vortex')
+        result['selectedBack'] = capture(f'vortex-{kind}-back-selected.png', name,
+                                         [tinted | dict(cxform=tinted['cxform'] + ' 256a+0')], sourceFrame=2, sourceSprite=38,
+                                         sourceColorAdd=[int(value) for value in tint.groups()])
+        first = result['swirl'][0]
+        result['selectedSwirlOffset'] = [pixels(moved)[0] - pixels(swirl)[0], pixels(moved)[1] - pixels(swirl)[1]]
+        if first['x'] != pixels(swirl)[0]:
+            raise ValueError(f'Unexpected original Raid {kind} vortex swirl origin')
+        ended = next(node for node in finished if node.get('name') not in ('rare', 'timelimit'))
+        still, = (node for node in finished_selected if node.get('name') not in ('rare', 'timelimit'))
+        if (movie.original_id(ended) != 41 or movie.original_id(still) != 40
+                or [record['idref'] for record in button_records(movie, ended, 'up')] != ['40']):
+            raise ValueError(f'Unexpected original Raid {kind} finished vortex')
+        if not re.fullmatch(r'64r\+\d+ 64g\+\d+ 64b\+\d+', still.get('cxform', '')):
+            raise ValueError(f'Unexpected original Raid {kind} finished selected vortex')
+        result['finished'] = dict(hit=button_hit(movie, ended),
+                                  **capture(f'vortex-{kind}-finished.png', name, [ended], sourceFrame=3, sourceButton=41))
+        # Frame 4 keeps the finished mark under a quarter-strength tint of the same hue.
+        result['finishedSelected'] = capture(f'vortex-{kind}-finished-selected.png', name,
+                                             [still | dict(cxform=still['cxform'] + ' 256a+0')], sourceFrame=4, sourceShape=40,
+                                             sourceColorTransform=still['cxform'])
+        rare = movie.instance('rare')
+        if len(list(timeline(movie.symbol(rare)))) != 10:
+            raise ValueError(f'Unexpected original Raid {kind} rarity icon')
+        result['rare'] = [capture(f'vortex-{kind}-rare-{frame}.png', name, [rare | dict(spriteFrame=frame)],
+                                  sourceInstance='rare', sourceFrame=frame) for frame in range(1, 11)]
+        result['timeLimit'] = capture(f'vortex-{kind}-timelimit.png', name, [movie.instance('timelimit')],
+                                      sourceInstance='timelimit', sourceFrame=1)
+        return result
+
+    vortices = {kind: vortex(kind) for kind in VORTEX_TYPES}
+
+    row = movies['row']
+    _, placed = next(timeline(row.root))
+    select = row.instance('list_select')
+    state, = (node for node in placed if 'name' not in node)
+    labels = [label for label, _ in timeline(row.symbol(state))]
+    if [label for label, _ in timeline(row.symbol(select))] != ['dis', 'en'] or labels != ['new', 'act', 'present']:
+        raise ValueError('Unexpected original Raid list row')
+    # RaidListPanelImage stops the state clip on "act" and shows list_select "en" for a hovered or chosen row.
+    list_row = dict(state=capture('list-row.png', 'row', [state | dict(spriteFrame=2)], sourceFrame=2, sourceLabel='act'),
+                    select=capture('list-row-select.png', 'row', [select | dict(spriteFrame=2)], sourceFrame=2, sourceLabel='en'))
+
+    mini = movies['mini']
+    _, placed = next(timeline(mini.root))
+    plates = [node for node in placed if 'name' not in node]
+    if [mini.original_id(node) for node in plates] != [2, 8]:
+        raise ValueError('Unexpected original Raid mini info plate')
+    # RaidMiniInfoImage hides its "monster" clip and never shows it again.
+    layers['miniInfo'] = capture('mini-info.png', 'mini', plates, sourceFrame=1)
+
     provenance = [dict(source=path, sourceSha256=sha256((PROJECT / path).read_bytes()).hexdigest())
-                  for path in (RAID_BG, RAID_DECK, RAID_LIST)]
+                  for path in (RAID_BG, RAID_DECK, RAID_LIST, RAID_POSITIONS, RAID_MINI)]
     index = dict(assetRevision=REVISION, stage=[760, 680], layers=layers, buttons=buttons, chat=chat,
-                 map=dict(regions=regions),
+                 map=dict(regions=regions, cellWidths=MAP_CELL_WIDTHS, cellHeights=MAP_CELL_HEIGHTS, vortexStep=[40, 30],
+                          columns=5, cells=10, randomMapId=9999),
+                 vortices=vortices, listRow=list_row,
+                 miniInfo=dict(offset=[-60, 15], name=[5, 3, 140, 20], hp=[5, 21, 140, 20], gauge=[6, 39, 117, 3]),
                  list=dict(rows=5, rowY=40, rowHeight=16, labelHeight=20,
                            columns=dict(name=[23, 160], time=[196, 50], point=[261, 50], hp=[331, 130], rare=[479, 20],
                                         ap=[509, 20], finder=[549, 100]), hpYOffset=-2, gauge=[316, 53]),

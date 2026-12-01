@@ -20,7 +20,8 @@ import {
 } from './match-watch-data.js';
 import {
   RAID_PEERS, RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY, RAID_DATA_NOTICE_REPLY,
-  RAID_DATA_NOTICE_REQUEST, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_DECK_INDEX_REQUEST, readRaidProfoundInventory, readRaidNotice,
+  RAID_DATA_NOTICE_REQUEST, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_DECK_INDEX_REQUEST, RAID_DATA_RANK_REPLY, RAID_DATA_BOSS_HP_REPLY,
+  RAID_DATA_RANK_INFO_REQUEST, readRaidProfoundInventory, readRaidNotice, readRaidRank, readRaidBossHp, parseRaidTime,
 } from './raid-data.js';
 import { formatDuelMessage, formatHitPointMessage } from './duel-message.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
@@ -6867,7 +6868,13 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (raidEntry || matchEntry) throw new SessionError('busy');
     if (!initialData?.avatar) throw new SessionError('raid-unavailable');
     auth.assertOpen();
-    const entry = { controller: new AbortController(), peers: [], ready: false, profounds: new Map(), notices: [] };
+    const entry = { controller: new AbortController(), peers: [], ready: false, profounds: new Map(), notices: [],
+      ranks: new Map(), listeners: new Set() };
+    const publish = (change) => {
+      for (const listener of [...entry.listeners]) {
+        try { listener(change); } catch { /* A scene listener cannot break the Raid connection. */ }
+      }
+    };
     const closed = new Promise((resolve) => { entry.resolveClosed = resolve; });
     const cancel = () => { void closeRaid(entry, 'closed'); };
     raidEntry = entry;
@@ -6884,16 +6891,30 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       let listed;
       const list = new Promise((resolve, reject) => { listed = { resolve, reject }; });
       dataPeer.socket.observe([RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY,
-        RAID_DATA_NOTICE_REPLY, RAID_DATA_DECK_INDEX_REPLY], (reply) => {
+        RAID_DATA_NOTICE_REPLY, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_RANK_REPLY, RAID_DATA_BOSS_HP_REPLY], (reply) => {
         try {
           if (reply.command === RAID_DATA_INVENTORY_REPLY) {
             const row = readRaidProfoundInventory(reply);
-            entry.profounds.set(row.profoundId, row);
+            // Profound keeps the damage it shows (viewDamage) apart from the damage of the last inventory row.
+            entry.profounds.set(row.profoundId, Object.freeze({ ...row, viewDamage: row.damage,
+              closeAtTime: parseRaidTime(row.closeAt), createdAtTime: parseRaidTime(row.createdAt) }));
+            if (entry.ready) publish({ kind: 'profound', profoundId: row.profoundId });
           } else if (reply.command === RAID_DATA_INVENTORY_FINISH_REPLY) {
             reply.done();
             listed.resolve();
           } else if (reply.command === RAID_DATA_NOTICE_REPLY) {
             entry.notices.push(readRaidNotice(reply));
+          } else if (reply.command === RAID_DATA_RANK_REPLY) {
+            const rank = readRaidRank(reply);
+            entry.ranks.set(rank.profoundId, rank);
+            if (entry.ready) publish({ kind: 'rank', profoundId: rank.profoundId });
+          } else if (reply.command === RAID_DATA_BOSS_HP_REPLY) {
+            const { profoundId, damage } = readRaidBossHp(reply);
+            const row = entry.profounds.get(profoundId);
+            if (row) {
+              entry.profounds.set(profoundId, Object.freeze({ ...row, viewDamage: damage }));
+              if (entry.ready) publish({ kind: 'boss-hp', profoundId });
+            }
           } else if (reply.command === RAID_DATA_DECK_INDEX_REPLY) {
             const index = reply.int();
             reply.done();
@@ -6920,6 +6941,18 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         closed,
         readProfounds: () => Object.freeze([...entry.profounds.values()]),
         readNotices: () => Object.freeze(entry.notices.slice()),
+        readRank: (profoundId) => entry.ranks.get(profoundId),
+        // RaidDataCtrl.updateMyRank: cs_request_rank_info takes the inventory row, the reply names the Profound.
+        requestRank(inventoryId) {
+          if (raidEntry === entry && entry.ready && !entry.closing) dataPeer.socket.send(RAID_DATA_RANK_INFO_REQUEST, [inventoryId]);
+        },
+        subscribe(listener, { signal: scope } = {}) {
+          if (scope?.aborted || typeof listener !== 'function') return () => {};
+          const stop = () => { entry.listeners.delete(listener); };
+          entry.listeners.add(listener);
+          scope?.addEventListener('abort', stop, { once: true });
+          return stop;
+        },
         selectDeck: (delta, options) => selectRaidDeck(entry, dataPeer.socket, delta, options?.signal),
         leave: () => closeRaid(entry, 'closed'),
       });

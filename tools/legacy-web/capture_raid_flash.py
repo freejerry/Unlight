@@ -14,6 +14,7 @@ from playwright.sync_api import sync_playwright
 
 import capture_match_3v3 as cm
 import capture_match_flash_guest as cf
+import capture_raid
 
 
 def main():
@@ -23,6 +24,8 @@ def main():
     parser.add_argument("--server", type=Path, required=True, help="Isolated Ruby work dir containing app/server")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--roster", default="1")
+    parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
+    parser.add_argument("--hover", action="append", default=[], help="X,Y stage positions to hover after the scene opens")
     parser.add_argument("--frames", type=int, default=12)
     parser.add_argument("--click", action="append", default=[], help="X,Y stage clicks after the scene opens")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -39,6 +42,8 @@ def main():
         cm.register(page, f"http://127.0.0.1:{args.port}", name, password)
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
+        if args.profounds:
+            print(capture_raid.grant_profounds(server, name, args.profounds.split(",")), flush=True)
         page.close()
         flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
         cf.at(flash, 632, 88)
@@ -55,6 +60,12 @@ def main():
             flash.screenshot(path=str(args.out / f"raid-{shot:02d}.png"))
             print(round(time.monotonic(), 1), "frame", shot, flush=True)
             flash.wait_for_timeout(4000)
+        for hover in args.hover:
+            x, y = (int(value) for value in hover.split(","))
+            flash.mouse.move(cf.STAGE_X + x, cf.STAGE_Y + y)
+            flash.wait_for_timeout(1500)
+            shot += 1
+            flash.screenshot(path=str(args.out / f"raid-{shot:02d}-hover-{x}-{y}.png"))
         for click in args.click:
             x, y = (int(value) for value in click.split(","))
             cf.at(flash, x, y, 3000)

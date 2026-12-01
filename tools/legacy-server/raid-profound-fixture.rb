@@ -1,0 +1,41 @@
+# Give a seeded disposable avatar found Profounds (Raid vortices) through the original models.
+# Usage: ruby raid-profound-fixture.rb ISOLATED_SERVER_RB PLAYER_NAME QUEST_MAP_ID [COUNT] [DATA_ID] [MAP:POS,...]
+# Each Profound comes from Profound::get_new_profound_for_map, as the vortex-finding item makes it, and is taken with
+# Avatar#get_profound as its finder. With DATA_ID (0 keeps the drawn one) every row uses that ProfoundData and its
+# time limit instead. MAP:POS pins the drawn map region and cell of each row so two captures show the same layout.
+$SERVER_NAME = 'source-raid-profound-fixture'
+stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
+abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
+require ARGV.fetch(0)
+include Unlight
+
+account = Player.first(name: ARGV.fetch(1))
+avatar = account && account.avatars.first
+abort 'Use a seeded isolated player' unless avatar
+map_id = Integer(ARGV.fetch(2), 10)
+count = Integer(ARGV[3] || '1', 10)
+data_id = Integer(ARGV[4] || '0', 10)
+data = data_id.positive? ? ProfoundData[data_id] : nil
+abort 'Unknown ProfoundData' if data_id.positive? && !data
+places = (ARGV[5..] || []).join(',').split(',').map { |place| place.split(':').map { |value| Integer(value, 10) } }
+rows = []
+DB.transaction do
+  count.times do |index|
+    profound = Profound::get_new_profound_for_map(avatar.id, map_id, avatar.server_type, 0)
+    abort 'Original Profound creation failed' unless profound
+    if data
+      profound.data_id = data.id
+      profound.close_at = Time.now.utc + data.ttl.to_f * 60 * 60
+      profound.save_changes
+    end
+    if places[index]
+      profound.map_id, profound.pos_idx = places[index]
+      profound.save_changes
+    end
+    inventory = avatar.get_profound(profound, true)
+    abort "Original Profound grant failed: #{inventory.inspect}" unless inventory.instance_of?(ProfoundInventory)
+    rows << { profound: profound.id, data: profound.data_id, hash: profound.profound_hash, map: profound.map_id,
+              pos: profound.pos_idx, inventory: inventory.id, state: inventory.state }
+  end
+end
+puts({ avatar: avatar.id, profounds: rows }.inspect)

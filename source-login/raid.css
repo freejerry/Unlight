@@ -133,3 +133,69 @@
 @media (prefers-reduced-motion: reduce) {
   #lobby-raid .raid-deck-clip, #lobby-raid #lobby-raid-active-deck-name { transition: none; }
 }
+
+/* Vortices: ProfoundScene places a vortex movie at its cell; only the button's hit box takes the pointer. */
+#lobby-raid .raid-vortices { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+#lobby-raid .raid-vortex { position: absolute; width: 0; height: 0; outline: none; }
+#lobby-raid .raid-vortex > span { position: absolute; left: 0; top: 0; pointer-events: none; }
+#lobby-raid .raid-vortex-swirl { position: absolute; left: 0; top: 0; }
+#lobby-raid .raid-vortex > .raid-vortex-hit { cursor: pointer; pointer-events: auto; }
+#lobby-raid:not([data-phase='ready']) .raid-vortex-hit { cursor: default; }
+#lobby-raid .raid-vortex > :is(.raid-vortex-live, .raid-vortex-live-selected, .raid-vortex-finished, .raid-vortex-finished-selected) {
+  visibility: hidden;
+}
+#lobby-raid .raid-vortex[data-state='live'][data-selected='false'] > .raid-vortex-live,
+#lobby-raid .raid-vortex[data-state='live'][data-selected='true'] > .raid-vortex-live-selected,
+#lobby-raid .raid-vortex[data-state='finished'][data-selected='false'] > .raid-vortex-finished,
+#lobby-raid .raid-vortex[data-state='finished'][data-selected='true'] > .raid-vortex-finished-selected { visibility: inherit; }
+#lobby-raid .raid-vortex:focus-visible > .raid-vortex-hit { outline: 1px dotted #fff; }
+/* Sprite 20 holds each of its eight bitmaps for two frames at 24 FPS. */
+#lobby-raid .raid-vortex-swirl > img { visibility: hidden; animation: raid-vortex-swirl steps(1, end) infinite; }
+@keyframes raid-vortex-swirl {
+  0% { visibility: inherit; }
+  12.5%, 100% { visibility: hidden; }
+}
+
+/* RaidPanelListScene: Flex Labels in the default 10 px black text, right-aligned except the finder. */
+#lobby-raid #lobby-raid-list > li > * { position: absolute; }
+#lobby-raid .raid-list-select { visibility: hidden; }
+#lobby-raid #lobby-raid-list > li[data-selected='true'] > .raid-list-select,
+#lobby-raid:not([data-selected]) #lobby-raid-list > li:is(:hover, :focus-within) > .raid-list-select { visibility: visible; }
+#lobby-raid .raid-list-label {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #000;
+  font: 10px/12px Verdana, var(--interface-font);
+  text-align: right;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#lobby-raid .raid-list-finder { text-align: left; }
+#lobby-raid .raid-list-gauge, #lobby-raid .raid-mini-gauge { background: #f00; transform-origin: 0 0; pointer-events: none; }
+#lobby-raid .raid-list-open { padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
+#lobby-raid[data-selected] .raid-list-open { cursor: default; }
+#lobby-raid .raid-list-open:focus-visible { outline: 1px dotted #000; outline-offset: -1px; }
+#lobby-raid :is(#lobby-raid-sort-time, #lobby-raid-sort-name, #lobby-raid-sort-rare, #lobby-raid-list-back, #lobby-raid-list-next) {
+  pointer-events: auto;
+}
+#lobby-raid .raid-map { pointer-events: auto; }
+
+#lobby-raid .raid-mini-info { position: absolute; z-index: 18; width: 128px; height: 48px; pointer-events: none; }
+#lobby-raid .raid-mini-info > * { position: absolute; }
+#lobby-raid .raid-mini-art { inset: 0; }
+#lobby-raid :is(.raid-mini-name, .raid-mini-hp-label, .raid-mini-hp) {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #fff;
+  font: 10px/12px Verdana, var(--interface-font);
+  white-space: nowrap;
+}
+#lobby-raid .raid-mini-hp-label { color: #000; }
+#lobby-raid .raid-mini-hp { text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  #lobby-raid .raid-vortex-swirl > img { animation: none; }
+  #lobby-raid .raid-vortex-swirl > img:first-child { visibility: inherit; }
+}

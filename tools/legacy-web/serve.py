@@ -386,6 +386,38 @@ def native_quest_character_card_catalog():
         return {int(row["id"]): int(row["hp"]) for row in DictReader(source)}
 
 
+def native_raid_profound_catalog():
+    """ProfoundData#get_data_csv_str, the row create_const_data.rb bakes into the client's ConstData.PROFOUND_DATA."""
+    hp = native_quest_character_card_catalog()
+    with (SERVER_CSV / "ja/CpuCardDatas.csv").open(encoding="utf-8-sig", newline="") as source:
+        bosses = {int(row["id"]): row for row in DictReader(source)}
+    all_bonus = {}
+    with (SERVER_CSV / "ja/ProfoundTreasureDatas.csv").open(encoding="utf-8-sig", newline="") as source:
+        rows = [{key: int(value) for key, value in row.items()} for row in DictReader(source)]
+    # get_level_treasure_list orders by type and rank_min; PRF_TRS_TYPE_ALL (3) is the participation reward.
+    for row in sorted(rows, key=lambda row: (row["prf_trs_type"], row["rank_min"])):
+        if row["prf_trs_type"] == 3:
+            all_bonus.setdefault(row["level"], []).append({
+                "type": row["treasure_type"], "id": row["treasure_id"], "num": row["value"], "slotType": row["slot_type"],
+            })
+    catalog = {}
+    with (SERVER_CSV / "ja/ProfoundDatas.csv").open(encoding="utf-8-sig", newline="") as source:
+        for row in DictReader(source):
+            boss = bosses.get(int(row["core_monster_id"]))
+            cards = [int(card) for card in boss["chara_card_id"].split("+")] if boss else []
+            profound_id = int(row["id"])
+            catalog[profound_id] = {
+                "id": profound_id, "type": int(row["prf_type"]), "name": row["name_tcn"] or row["name"],
+                "rarity": int(row["rarity"]), "level": int(row["level"]), "questMapId": int(row["quest_map_id"]),
+                "stage": int(row["stage"]), "bossCardId": cards[0] if cards else 0,
+                "bossName": (boss["name_tcn"] or boss["name"]) if boss else "Boss",
+                "bossMaxHp": sum(hp.get(card, 0) for card in cards),
+                "caption": row["caption_tcn"] or row["caption"] or "",
+                "allItems": all_bonus.get(int(row["treasure_level"]), []), "memberLimit": int(row["member_limit"]),
+            }
+    return catalog
+
+
 @lru_cache(maxsize=1)
 def native_quest_feat_catalog():
     # Feat.as derives the type from the caption phase.
@@ -1314,6 +1346,20 @@ def create_app(
                 "map": area,
             })
 
+        raid_profounds = {}
+        with suppress(OSError):
+            raid_profounds = native_raid_profound_catalog()
+
+        async def raid_profound_catalog(request):
+            values = request.query.getall("id", [])
+            if not 1 <= len(values) <= MAX_QUEST_IDS or any(
+                not value.isascii() or not value.isdecimal() or len(value) > 10
+                or not 0 < int(value) <= 2**31 - 1 for value in values
+            ):
+                raise web.HTTPBadRequest(text="Pass positive Profound data IDs.")
+            ids = dict.fromkeys(map(int, values))
+            return web.json_response({"profounds": [raid_profounds[data_id] for data_id in ids if data_id in raid_profounds]})
+
         async def action_card_catalog(request):
             values = request.query.getall("id", [])
             if not 1 <= len(values) <= MAX_ACTION_CARD_IDS or any(
@@ -1432,6 +1478,7 @@ def create_app(
         app.router.add_get("/api/services", services)
         app.router.add_get("/api/assets", assets_info)
         app.router.add_get("/api/quest-catalog", quest_catalog)
+        app.router.add_get("/api/raid-profound-catalog", raid_profound_catalog)
         app.router.add_get("/api/action-card-catalog", action_card_catalog)
         app.router.add_get("/api/quest-character-cards", quest_character_cards)
         app.router.add_get("/api/quest-feat-catalog", quest_feat_catalog)

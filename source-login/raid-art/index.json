@@ -53,6 +53,13 @@
       "y": 32.0,
       "width": 760,
       "height": 96
+    },
+    "miniInfo": {
+      "file": "mini-info.png",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 128,
+      "height": 48
     }
   },
   "buttons": {
@@ -584,6 +591,635 @@
         "left": 244.5,
         "top": 367.5
       }
+    ],
+    "cellWidths": [
+      180,
+      80,
+      150,
+      130,
+      150,
+      130,
+      150,
+      100,
+      80,
+      80,
+      110,
+      100
+    ],
+    "cellHeights": [
+      90,
+      30,
+      100,
+      50,
+      80,
+      50,
+      80,
+      80,
+      0,
+      0,
+      110,
+      100
+    ],
+    "vortexStep": [
+      40,
+      30
+    ],
+    "columns": 5,
+    "cells": 10,
+    "randomMapId": 9999
+  },
+  "vortices": {
+    "normal": {
+      "hit": [
+        -33.0,
+        -73.0,
+        65.95,
+        78.95
+      ],
+      "back": {
+        "file": "vortex-normal-back.png",
+        "x": -33.0,
+        "y": -73.0,
+        "width": 66,
+        "height": 79
+      },
+      "swirl": [
+        {
+          "file": "vortex-normal-swirl-1.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-normal-swirl-2.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-normal-swirl-3.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-normal-swirl-4.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-normal-swirl-5.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-normal-swirl-6.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-normal-swirl-7.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-normal-swirl-8.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        }
+      ],
+      "swirlFrameMs": 83.33333333333333,
+      "selectedBack": {
+        "file": "vortex-normal-back-selected.png",
+        "x": -33.0,
+        "y": -73.0,
+        "width": 66,
+        "height": 79
+      },
+      "selectedSwirlOffset": [
+        -0.10000000000000142,
+        -0.04999999999999716
+      ],
+      "finished": {
+        "hit": [
+          -15.95,
+          -11.95,
+          31.95,
+          23.95
+        ],
+        "file": "vortex-normal-finished.png",
+        "x": -15.95,
+        "y": -11.95,
+        "width": 32,
+        "height": 24
+      },
+      "finishedSelected": {
+        "file": "vortex-normal-finished-selected.png",
+        "x": -15.95,
+        "y": -11.95,
+        "width": 32,
+        "height": 24
+      },
+      "rare": [
+        {
+          "file": "vortex-normal-rare-1.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-normal-rare-2.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-normal-rare-3.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-normal-rare-4.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-normal-rare-5.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-normal-rare-6.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-normal-rare-7.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-normal-rare-8.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-normal-rare-9.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-normal-rare-10.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        }
+      ],
+      "timeLimit": {
+        "file": "vortex-normal-timelimit.png",
+        "x": -24.0,
+        "y": -18.0,
+        "width": 22,
+        "height": 18
+      }
+    },
+    "another": {
+      "hit": [
+        -33.0,
+        -73.0,
+        65.95,
+        78.95
+      ],
+      "back": {
+        "file": "vortex-another-back.png",
+        "x": -33.0,
+        "y": -73.0,
+        "width": 66,
+        "height": 79
+      },
+      "swirl": [
+        {
+          "file": "vortex-another-swirl-1.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-another-swirl-2.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-another-swirl-3.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-another-swirl-4.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-another-swirl-5.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-another-swirl-6.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-another-swirl-7.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-another-swirl-8.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        }
+      ],
+      "swirlFrameMs": 83.33333333333333,
+      "selectedBack": {
+        "file": "vortex-another-back-selected.png",
+        "x": -33.0,
+        "y": -73.0,
+        "width": 66,
+        "height": 79
+      },
+      "selectedSwirlOffset": [
+        -0.10000000000000142,
+        -0.04999999999999716
+      ],
+      "finished": {
+        "hit": [
+          -15.95,
+          -11.95,
+          31.95,
+          23.95
+        ],
+        "file": "vortex-another-finished.png",
+        "x": -15.95,
+        "y": -11.95,
+        "width": 32,
+        "height": 24
+      },
+      "finishedSelected": {
+        "file": "vortex-another-finished-selected.png",
+        "x": -15.95,
+        "y": -11.95,
+        "width": 32,
+        "height": 24
+      },
+      "rare": [
+        {
+          "file": "vortex-another-rare-1.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-another-rare-2.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-another-rare-3.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-another-rare-4.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-another-rare-5.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-another-rare-6.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-another-rare-7.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-another-rare-8.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-another-rare-9.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-another-rare-10.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        }
+      ],
+      "timeLimit": {
+        "file": "vortex-another-timelimit.png",
+        "x": -24.0,
+        "y": -18.0,
+        "width": 22,
+        "height": 18
+      }
+    },
+    "event": {
+      "hit": [
+        -33.0,
+        -73.0,
+        65.95,
+        78.95
+      ],
+      "back": {
+        "file": "vortex-event-back.png",
+        "x": -33.0,
+        "y": -73.0,
+        "width": 66,
+        "height": 79
+      },
+      "swirl": [
+        {
+          "file": "vortex-event-swirl-1.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-event-swirl-2.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-event-swirl-3.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-event-swirl-4.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-event-swirl-5.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-event-swirl-6.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-event-swirl-7.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        },
+        {
+          "file": "vortex-event-swirl-8.png",
+          "x": -20.95,
+          "y": -47.95,
+          "width": 42,
+          "height": 32
+        }
+      ],
+      "swirlFrameMs": 83.33333333333333,
+      "selectedBack": {
+        "file": "vortex-event-back-selected.png",
+        "x": -33.0,
+        "y": -73.0,
+        "width": 66,
+        "height": 79
+      },
+      "selectedSwirlOffset": [
+        -0.10000000000000142,
+        -0.04999999999999716
+      ],
+      "finished": {
+        "hit": [
+          -15.95,
+          -11.95,
+          31.95,
+          23.95
+        ],
+        "file": "vortex-event-finished.png",
+        "x": -15.95,
+        "y": -11.95,
+        "width": 32,
+        "height": 24
+      },
+      "finishedSelected": {
+        "file": "vortex-event-finished-selected.png",
+        "x": -15.95,
+        "y": -11.95,
+        "width": 32,
+        "height": 24
+      },
+      "rare": [
+        {
+          "file": "vortex-event-rare-1.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-event-rare-2.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-event-rare-3.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-event-rare-4.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-event-rare-5.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-event-rare-6.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-event-rare-7.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-event-rare-8.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-event-rare-9.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        },
+        {
+          "file": "vortex-event-rare-10.png",
+          "x": 1.0,
+          "y": -18.0,
+          "width": 26,
+          "height": 18
+        }
+      ],
+      "timeLimit": {
+        "file": "vortex-event-timelimit.png",
+        "x": -24.0,
+        "y": -18.0,
+        "width": 22,
+        "height": 18
+      }
+    }
+  },
+  "listRow": {
+    "state": {
+      "file": "list-row.png",
+      "x": 13.05,
+      "y": 0.0,
+      "width": 539,
+      "height": 16
+    },
+    "select": {
+      "file": "list-row-select.png",
+      "x": 8.0,
+      "y": 0.0,
+      "width": 647,
+      "height": 16
+    }
+  },
+  "miniInfo": {
+    "offset": [
+      -60,
+      15
+    ],
+    "name": [
+      5,
+      3,
+      140,
+      20
+    ],
+    "hp": [
+      5,
+      21,
+      140,
+      20
+    ],
+    "gauge": [
+      6,
+      39,
+      117,
+      3
     ]
   },
   "list": {
@@ -676,6 +1312,14 @@
     {
       "source": "app/client/src/view/scene/raid/RaidList.as",
       "sourceSha256": "4456688c8e8c883e65b118e385d0a91e1b339d75a03eb64ab8e02c20102784b2"
+    },
+    {
+      "source": "app/client/src/view/scene/raid/ProfoundPositionsManager.as",
+      "sourceSha256": "901bdf251c212b93064ed39fcbdd00ea3438fe6b514f7335fcd9e257d02974eb"
+    },
+    {
+      "source": "app/client/src/view/scene/raid/RaidMiniInfo.as",
+      "sourceSha256": "eda98dfa11bd16c769a13cc8f0340590f9e26847e918ad84c9a86dde28671576"
     }
   ],
   "files": {
@@ -1110,6 +1754,990 @@
         "over",
         "down"
       ]
+    },
+    "vortex-normal-back.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "3de4c792eed8d4313c8e7e85257f512cc2114dac0f42963a18467ed41b662ec5",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceSprite": 3
+    },
+    "vortex-normal-swirl-1.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "90b62a1e0eb745bcacf158b745eaa0f20f98f26502d29e5f479a97f9ebf2cb96",
+      "sourceShapes": [
+        5
+      ],
+      "sourceBitmaps": [
+        4
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 1
+    },
+    "vortex-normal-swirl-2.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "540ab92090687bf9bb8235849e51420f06dc45766c8245cf7ad90a4b6e14e521",
+      "sourceShapes": [
+        7
+      ],
+      "sourceBitmaps": [
+        6
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 3
+    },
+    "vortex-normal-swirl-3.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "de0ad253b77db3319b195e40e8b35e51010d94a163090a0e5e8a7dc62a21ed03",
+      "sourceShapes": [
+        9
+      ],
+      "sourceBitmaps": [
+        8
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 5
+    },
+    "vortex-normal-swirl-4.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "1c6ba1dbcc977c8a1b5db07c01102a6c9e84caf9cd82f76073aacfa0af1857be",
+      "sourceShapes": [
+        11
+      ],
+      "sourceBitmaps": [
+        10
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 7
+    },
+    "vortex-normal-swirl-5.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "85680f323efb6ed92236de7fe942c1c08068363a45f73a2867de6336fd78b11b",
+      "sourceShapes": [
+        13
+      ],
+      "sourceBitmaps": [
+        12
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 9
+    },
+    "vortex-normal-swirl-6.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "9f8f67af03eb9a6b74d2162c383d95b3545c526ab76f1c1de2323045bb747d17",
+      "sourceShapes": [
+        15
+      ],
+      "sourceBitmaps": [
+        14
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 11
+    },
+    "vortex-normal-swirl-7.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "6dc786ec30bbc89c1410c411386e163be7c5851b38d9d1be92808e1a5045f9a9",
+      "sourceShapes": [
+        17
+      ],
+      "sourceBitmaps": [
+        16
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 13
+    },
+    "vortex-normal-swirl-8.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "1390344ed79a4b8b6401087bfdae22d6eb18a11dd41d94757950dfa6a0650c81",
+      "sourceShapes": [
+        19
+      ],
+      "sourceBitmaps": [
+        18
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 15
+    },
+    "vortex-normal-back-selected.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "f087b781c24e8f9bcfab667be0bf8439c816f4375a3be4691e99d101440c4d1b",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 2,
+      "sourceSprite": 38,
+      "sourceColorAdd": [
+        102,
+        0,
+        0
+      ]
+    },
+    "vortex-normal-finished.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "9ac8cd25e699c51ba3c5c2344b58cf4e902dcde47c65f2cd8ed4e011e0f019a4",
+      "sourceShapes": [
+        40
+      ],
+      "sourceBitmaps": [
+        39
+      ],
+      "sourceFrame": 3,
+      "sourceButton": 41
+    },
+    "vortex-normal-finished-selected.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "5dd741c6dff10348b12cb3e14335a64a7e7388a936d6a1e9bb1480a3906cb8a0",
+      "sourceShapes": [
+        40
+      ],
+      "sourceBitmaps": [
+        39
+      ],
+      "sourceFrame": 4,
+      "sourceShape": 40,
+      "sourceColorTransform": "64r+191 64g+0 64b+0"
+    },
+    "vortex-normal-rare-1.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "336e3d6b002e6e761f4a751f65e6aa706e1f689339d4b06f69f2a20346a8c002",
+      "sourceShapes": [
+        23,
+        24
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 1
+    },
+    "vortex-normal-rare-2.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "44eaec559f0fc1aa4924e037c6c1b021c298baadc1a0cb5c2841ef93d62f2d5e",
+      "sourceShapes": [
+        23,
+        25
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 2
+    },
+    "vortex-normal-rare-3.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "debec062c686a7f99ea5c61b49827140efce1165c040df866d9cb888b3470b07",
+      "sourceShapes": [
+        23,
+        26
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 3
+    },
+    "vortex-normal-rare-4.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "c581023db7660754fea270fc4f091992f72ecc71fb6eecefadafb65ac23a2c7b",
+      "sourceShapes": [
+        23,
+        27
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 4
+    },
+    "vortex-normal-rare-5.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "2aea6b892994aa2e9c14e83c50cded9387a0304f374e879b43edacd42e44857b",
+      "sourceShapes": [
+        23,
+        28
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 5
+    },
+    "vortex-normal-rare-6.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "f967a1418e39445a4f53bbf6124a74587c1babfec2206f7ab260c8a4f8049141",
+      "sourceShapes": [
+        23,
+        29
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 6
+    },
+    "vortex-normal-rare-7.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "0546fe0327bb015c0a8b5a4256c3a9515d930f970cc5ca065a8f635f7da7836b",
+      "sourceShapes": [
+        23,
+        30
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 7
+    },
+    "vortex-normal-rare-8.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "fb1b6b0fd18a823bf5fedf42ff36b9cd19f4e36ab33e2dc77f6375e0510c16b9",
+      "sourceShapes": [
+        23,
+        31
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 8
+    },
+    "vortex-normal-rare-9.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "86d8cbb9e77fb7a77df25d8eabfbf39b938aea32a00873b8a62cde37be1e33f8",
+      "sourceShapes": [
+        23,
+        32
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 9
+    },
+    "vortex-normal-rare-10.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "7a3cf265139f0bcc012ff2f39f52b86f30119bf14f014b1ddfd2190da006ee27",
+      "sourceShapes": [
+        23,
+        33
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 10
+    },
+    "vortex-normal-timelimit.png": {
+      "source": "data/image/raid/vortex_normal.swf",
+      "sourceSha256": "0a0ceb8c4c7b2eec723e70d4e873e216cf050d9cac65df20a27c2b486ee6fe7b",
+      "sha256": "dec17314fb67149edcb50cd0051d1bb719a2a98d9a9a20478133c642fa7eb801",
+      "sourceShapes": [
+        36
+      ],
+      "sourceBitmaps": [
+        35
+      ],
+      "sourceInstance": "timelimit",
+      "sourceFrame": 1
+    },
+    "vortex-another-back.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "3de4c792eed8d4313c8e7e85257f512cc2114dac0f42963a18467ed41b662ec5",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceSprite": 3
+    },
+    "vortex-another-swirl-1.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "c6c0107a1a52548f03a42b3b08150028dbe9b843cdc66d3a72059d7b2b49e95c",
+      "sourceShapes": [
+        5
+      ],
+      "sourceBitmaps": [
+        4
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 1
+    },
+    "vortex-another-swirl-2.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "569682541620323ecd15a4b7bc704196dea0927329ab60f70a1dcc2fd2aac88c",
+      "sourceShapes": [
+        7
+      ],
+      "sourceBitmaps": [
+        6
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 3
+    },
+    "vortex-another-swirl-3.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "188b9d92d9bd764a66cf6842a99eb2018dd0ef1eb9e7e02270c6e56d149ba13e",
+      "sourceShapes": [
+        9
+      ],
+      "sourceBitmaps": [
+        8
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 5
+    },
+    "vortex-another-swirl-4.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "52253754a6a0b4694c4414413016eae22dfa5f8be911cae9ebda9a70acca125b",
+      "sourceShapes": [
+        11
+      ],
+      "sourceBitmaps": [
+        10
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 7
+    },
+    "vortex-another-swirl-5.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "417e11307d7dfe462d17f0a0df602b915e6c0fa08fc9fef7e7a01b550a09a9d5",
+      "sourceShapes": [
+        13
+      ],
+      "sourceBitmaps": [
+        12
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 9
+    },
+    "vortex-another-swirl-6.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "63d65b343f42365acc60ec38ee6732f8f066dbeecb8deea7b0c730c6f40ff6c0",
+      "sourceShapes": [
+        15
+      ],
+      "sourceBitmaps": [
+        14
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 11
+    },
+    "vortex-another-swirl-7.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "ec0314f29b4f4244ee4edacdaf08b989968351a0462afe794edb9a67ed2fbd83",
+      "sourceShapes": [
+        17
+      ],
+      "sourceBitmaps": [
+        16
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 13
+    },
+    "vortex-another-swirl-8.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "6baafdb5ebfaa776b37221d20533f9dd437e3584573a7a752af82577c357afb0",
+      "sourceShapes": [
+        19
+      ],
+      "sourceBitmaps": [
+        18
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 15
+    },
+    "vortex-another-back-selected.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "4a3d8cf1af00407889554bdc0341fb50b24f2ac6c04b99f70c2dfcfdcbb50b76",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 2,
+      "sourceSprite": 38,
+      "sourceColorAdd": [
+        0,
+        51,
+        153
+      ]
+    },
+    "vortex-another-finished.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "9e173c10ad74250d89f29617ccda697b453fe765befa66dc3f822ed31e035d32",
+      "sourceShapes": [
+        40
+      ],
+      "sourceBitmaps": [
+        39
+      ],
+      "sourceFrame": 3,
+      "sourceButton": 41
+    },
+    "vortex-another-finished-selected.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "10aa0bd3f2f2662a9f59c3d33b042c46d7b3273acb84f4560d601f5811c5ddb0",
+      "sourceShapes": [
+        40
+      ],
+      "sourceBitmaps": [
+        39
+      ],
+      "sourceFrame": 4,
+      "sourceShape": 40,
+      "sourceColorTransform": "64r+0 64g+153 64b+191"
+    },
+    "vortex-another-rare-1.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "336e3d6b002e6e761f4a751f65e6aa706e1f689339d4b06f69f2a20346a8c002",
+      "sourceShapes": [
+        23,
+        24
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 1
+    },
+    "vortex-another-rare-2.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "44eaec559f0fc1aa4924e037c6c1b021c298baadc1a0cb5c2841ef93d62f2d5e",
+      "sourceShapes": [
+        23,
+        25
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 2
+    },
+    "vortex-another-rare-3.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "debec062c686a7f99ea5c61b49827140efce1165c040df866d9cb888b3470b07",
+      "sourceShapes": [
+        23,
+        26
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 3
+    },
+    "vortex-another-rare-4.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "c581023db7660754fea270fc4f091992f72ecc71fb6eecefadafb65ac23a2c7b",
+      "sourceShapes": [
+        23,
+        27
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 4
+    },
+    "vortex-another-rare-5.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "2aea6b892994aa2e9c14e83c50cded9387a0304f374e879b43edacd42e44857b",
+      "sourceShapes": [
+        23,
+        28
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 5
+    },
+    "vortex-another-rare-6.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "f967a1418e39445a4f53bbf6124a74587c1babfec2206f7ab260c8a4f8049141",
+      "sourceShapes": [
+        23,
+        29
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 6
+    },
+    "vortex-another-rare-7.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "0546fe0327bb015c0a8b5a4256c3a9515d930f970cc5ca065a8f635f7da7836b",
+      "sourceShapes": [
+        23,
+        30
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 7
+    },
+    "vortex-another-rare-8.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "fb1b6b0fd18a823bf5fedf42ff36b9cd19f4e36ab33e2dc77f6375e0510c16b9",
+      "sourceShapes": [
+        23,
+        31
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 8
+    },
+    "vortex-another-rare-9.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "86d8cbb9e77fb7a77df25d8eabfbf39b938aea32a00873b8a62cde37be1e33f8",
+      "sourceShapes": [
+        23,
+        32
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 9
+    },
+    "vortex-another-rare-10.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "7a3cf265139f0bcc012ff2f39f52b86f30119bf14f014b1ddfd2190da006ee27",
+      "sourceShapes": [
+        23,
+        33
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 10
+    },
+    "vortex-another-timelimit.png": {
+      "source": "data/image/raid/vortex_another.swf",
+      "sourceSha256": "975c8e31e0c766f44b1b71315de2f59b6ba729427b09d62bf6f4dec6d82e096a",
+      "sha256": "dec17314fb67149edcb50cd0051d1bb719a2a98d9a9a20478133c642fa7eb801",
+      "sourceShapes": [
+        36
+      ],
+      "sourceBitmaps": [
+        35
+      ],
+      "sourceInstance": "timelimit",
+      "sourceFrame": 1
+    },
+    "vortex-event-back.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "3de4c792eed8d4313c8e7e85257f512cc2114dac0f42963a18467ed41b662ec5",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceSprite": 3
+    },
+    "vortex-event-swirl-1.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "2d106b143eea337502c6d690a5cf7e92ece9adac4e3426ac4b79abb343dbdc0a",
+      "sourceShapes": [
+        5
+      ],
+      "sourceBitmaps": [
+        4
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 1
+    },
+    "vortex-event-swirl-2.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "7c561cc20fb961b1ed4254331211d33b4c5611319e2d7363bc6a544dd65ee0dc",
+      "sourceShapes": [
+        7
+      ],
+      "sourceBitmaps": [
+        6
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 3
+    },
+    "vortex-event-swirl-3.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "866b1cc6813495ac494eede8ade1e97ae6dfaa0a8f47194ac7442cd368a38cfc",
+      "sourceShapes": [
+        9
+      ],
+      "sourceBitmaps": [
+        8
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 5
+    },
+    "vortex-event-swirl-4.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "59c25df2a794c4c30acf3311cfe724a246a33ca071f8fe727c0b7a1707d5ed8d",
+      "sourceShapes": [
+        11
+      ],
+      "sourceBitmaps": [
+        10
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 7
+    },
+    "vortex-event-swirl-5.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "5a2e8ec6278264fc342a33111f0b95544f039859de17c08cb40644d01850dc76",
+      "sourceShapes": [
+        13
+      ],
+      "sourceBitmaps": [
+        12
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 9
+    },
+    "vortex-event-swirl-6.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "e518d7dea8fce41b115797450299cd8947b48522b87baf3ef1af7d03872a687d",
+      "sourceShapes": [
+        15
+      ],
+      "sourceBitmaps": [
+        14
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 11
+    },
+    "vortex-event-swirl-7.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "80c3c1c33687f109bbc8adbc00492a889e604093da9afff23cae7748b6203bf1",
+      "sourceShapes": [
+        17
+      ],
+      "sourceBitmaps": [
+        16
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 13
+    },
+    "vortex-event-swirl-8.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "779248962d08453cbc9d9c925bab6152d8576d91ec8c260d1cf5cfd837d017ad",
+      "sourceShapes": [
+        19
+      ],
+      "sourceBitmaps": [
+        18
+      ],
+      "sourceSprite": 20,
+      "sourceFrame": 15
+    },
+    "vortex-event-back-selected.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "7026cffe7887e0351a70d894ea33488d7fc13e31a56bfeb4ab65a849bf519695",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 2,
+      "sourceSprite": 38,
+      "sourceColorAdd": [
+        39,
+        74,
+        0
+      ]
+    },
+    "vortex-event-finished.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "33e832b93599e947bb74c4763fe0fd4f46a6eec0fd8cef170d265313ecc9b744",
+      "sourceShapes": [
+        40
+      ],
+      "sourceBitmaps": [
+        39
+      ],
+      "sourceFrame": 3,
+      "sourceButton": 41
+    },
+    "vortex-event-finished-selected.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "8d0e5d7db44b89f7c59062d2788e8e6b0f8740d2322da1023925f22c341d05ed",
+      "sourceShapes": [
+        40
+      ],
+      "sourceBitmaps": [
+        39
+      ],
+      "sourceFrame": 4,
+      "sourceShape": 40,
+      "sourceColorTransform": "64r+115 64g+191 64b+38"
+    },
+    "vortex-event-rare-1.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "336e3d6b002e6e761f4a751f65e6aa706e1f689339d4b06f69f2a20346a8c002",
+      "sourceShapes": [
+        23,
+        24
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 1
+    },
+    "vortex-event-rare-2.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "44eaec559f0fc1aa4924e037c6c1b021c298baadc1a0cb5c2841ef93d62f2d5e",
+      "sourceShapes": [
+        23,
+        25
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 2
+    },
+    "vortex-event-rare-3.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "debec062c686a7f99ea5c61b49827140efce1165c040df866d9cb888b3470b07",
+      "sourceShapes": [
+        23,
+        26
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 3
+    },
+    "vortex-event-rare-4.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "c581023db7660754fea270fc4f091992f72ecc71fb6eecefadafb65ac23a2c7b",
+      "sourceShapes": [
+        23,
+        27
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 4
+    },
+    "vortex-event-rare-5.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "2aea6b892994aa2e9c14e83c50cded9387a0304f374e879b43edacd42e44857b",
+      "sourceShapes": [
+        23,
+        28
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 5
+    },
+    "vortex-event-rare-6.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "f967a1418e39445a4f53bbf6124a74587c1babfec2206f7ab260c8a4f8049141",
+      "sourceShapes": [
+        23,
+        29
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 6
+    },
+    "vortex-event-rare-7.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "0546fe0327bb015c0a8b5a4256c3a9515d930f970cc5ca065a8f635f7da7836b",
+      "sourceShapes": [
+        23,
+        30
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 7
+    },
+    "vortex-event-rare-8.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "fb1b6b0fd18a823bf5fedf42ff36b9cd19f4e36ab33e2dc77f6375e0510c16b9",
+      "sourceShapes": [
+        23,
+        31
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 8
+    },
+    "vortex-event-rare-9.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "86d8cbb9e77fb7a77df25d8eabfbf39b938aea32a00873b8a62cde37be1e33f8",
+      "sourceShapes": [
+        23,
+        32
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 9
+    },
+    "vortex-event-rare-10.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "7a3cf265139f0bcc012ff2f39f52b86f30119bf14f014b1ddfd2190da006ee27",
+      "sourceShapes": [
+        23,
+        33
+      ],
+      "sourceBitmaps": [
+        22
+      ],
+      "sourceInstance": "rare",
+      "sourceFrame": 10
+    },
+    "vortex-event-timelimit.png": {
+      "source": "data/image/raid/vortex_event.swf",
+      "sourceSha256": "fee000faf323537a6080dda7ed91b59d7278853ecbc76f60f6c9b34861cd78aa",
+      "sha256": "dec17314fb67149edcb50cd0051d1bb719a2a98d9a9a20478133c642fa7eb801",
+      "sourceShapes": [
+        36
+      ],
+      "sourceBitmaps": [
+        35
+      ],
+      "sourceInstance": "timelimit",
+      "sourceFrame": 1
+    },
+    "list-row.png": {
+      "source": "data/image/raid/raid_list.swf",
+      "sourceSha256": "7818817fb98783b6d71e180ad2215950ea1dad7c7b475d72c8ef23fc693d8142",
+      "sha256": "400030b7051ee2ecb3ae3a32f9a1f24c81da0db8ac17c0ee0f5b8436164a8c7c",
+      "sourceShapes": [
+        4,
+        8
+      ],
+      "sourceBitmaps": [
+        3,
+        7
+      ],
+      "sourceFrame": 2,
+      "sourceLabel": "act"
+    },
+    "list-row-select.png": {
+      "source": "data/image/raid/raid_list.swf",
+      "sourceSha256": "7818817fb98783b6d71e180ad2215950ea1dad7c7b475d72c8ef23fc693d8142",
+      "sha256": "0fe85e896bfee9574160f036cd9d167a4bc255578c906acab44ee1eb5890d6c0",
+      "sourceShapes": [
+        1
+      ],
+      "sourceBitmaps": [],
+      "sourceFrame": 2,
+      "sourceLabel": "en"
+    },
+    "mini-info.png": {
+      "source": "data/image/raid/raid_info_mini.swf",
+      "sourceSha256": "bd475c2c1021f21449129e77dfa3a95196580803b920a991cf1c6b4878fc7b4a",
+      "sha256": "f151129687ee11beaf3e88a432f4601f7586c2bced71db9ecf7d8cc3816f6b79",
+      "sourceShapes": [
+        2,
+        8
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1
     }
   }
 }

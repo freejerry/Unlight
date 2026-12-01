@@ -56,3 +56,54 @@ test('the extracted Raid art matches its index and the raid_base chat timeline',
     assert.ok(index.buttons[key].up.file in index.files && index.buttons[key].over.file in index.files, key);
   }
 });
+
+test('the Raid list reads times, rest time, boss HP and sort orders as RaidList does', async () => {
+  const raid = await import('../../web-client/raid-data.js');
+  // Avatar#send_prf_info: strftime("%a %b %d %H:%M:%S %Z %Y").
+  assert.equal(raid.parseRaidTime('Wed Dec 02 01:52:42 UTC 2026'), Date.UTC(2026, 11, 2, 1, 52, 42));
+  assert.equal(raid.parseRaidTime('Wed Dec 02 10:52:42 +0900 2026'), Date.UTC(2026, 11, 2, 1, 52, 42));
+  assert.equal(raid.parseRaidTime(''), null);
+  const close = Date.UTC(2026, 11, 2, 12);
+  assert.equal(raid.formatProfoundRest(close, close - (11 * 3600 + 58 * 60 + 9) * 1000), '11:58');
+  assert.equal(raid.formatProfoundRest(close, close - (59 * 60 + 7) * 1000), '59:07');
+  assert.equal(raid.formatProfoundRest(close, close + 1), '00:00');
+  assert.equal(raid.isProfoundNearClosed(close, close - 2 * 3600 * 1000 + 1), true);
+  assert.equal(raid.isProfoundNearClosed(close, close - 2 * 3600 * 1000), false);
+  assert.deepEqual(raid.profoundBossHp(3000, 3200), { now: 0, max: 3000 });
+  assert.deepEqual(raid.profoundBossHp(0, 0), { now: 0, max: 0 });
+  const rows = [
+    { profoundId: 3, state: 1, rarity: 4, finderId: 9, closeAtTime: close + 30 },
+    { profoundId: 1, state: 1, rarity: 6, finderId: 7, closeAtTime: close + 10 },
+    { profoundId: 2, state: 3, rarity: 1, finderId: 7, closeAtTime: close },
+    { profoundId: 4, state: 2, rarity: 1, finderId: 7, closeAtTime: close + 20 },
+  ];
+  const order = type => raid.sortProfounds(rows, type, 7, close).map(({ profoundId }) => profoundId);
+  assert.deepEqual(order(raid.PROFOUND_SORT.id), [1, 3, 4]);
+  assert.deepEqual(order(raid.PROFOUND_SORT.time), [1, 4, 3]);
+  assert.deepEqual(order(raid.PROFOUND_SORT.rare), [4, 3, 1]);
+  assert.deepEqual(order(raid.PROFOUND_SORT.finder), [1, 4, 3]);
+  assert.deepEqual([0, 5, 7].map(inventoryState => raid.isProfoundListed({ inventoryState })), [true, false, false]);
+});
+
+test('vortices take the cells ProfoundPositionsManager gives them', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { createVortexPositions } = await import('../../web-client/raid-data.js');
+  const index = JSON.parse(await readFile(new URL('../../source-login/raid-art/index.json', import.meta.url), 'utf8'));
+  const positions = createVortexPositions(index.map);
+  const region = index.map.regions[1];
+  const left = Math.trunc(region.x - 80 / 2);
+  const top = Math.trunc(region.y - 30 / 2);
+  assert.deepEqual(positions.place(11, 1, 0), [left, top]);
+  // Cell 1 is an odd column: half a step lower. A taken cell passes the vortex on to the next one.
+  assert.deepEqual(positions.place(12, 1, 1), [left + 40, top + 15]);
+  assert.deepEqual(positions.place(13, 1, 1), [left + 80, top]);
+  assert.deepEqual(positions.place(14, 1, 9), [left + 160, top + 30]);
+  assert.deepEqual(positions.place(15, 1, 9), [left + 120, top + 15]);
+  positions.release(12, 1);
+  assert.deepEqual(positions.place(16, 1, 1), [left + 40, top + 15]);
+  assert.equal(positions.place(17, 99, 0), null);
+  for (const kind of ['normal', 'another', 'event']) {
+    assert.equal(index.vortices[kind].swirl.length, 8, kind);
+    assert.equal(index.vortices[kind].rare.length, 10, kind);
+  }
+});

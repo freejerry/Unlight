@@ -1,12 +1,18 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { renderCharacterCard } from './character-card.js';
-import { battleProfoundCount } from '/raid-data.js';
+import {
+  battleProfoundCount, createVortexPositions, formatProfoundRest, isProfoundFinished, isProfoundListed, isProfoundNearClosed,
+  isProfoundVanished, profoundBossHp, PROFOUND_SORT, sortProfounds,
+} from '/raid-data.js';
 
 const artwork = '/source-login/raid-art/';
 // QuestDeck places the tray 100 px left of its clip origin and the three cards inside it.
 const deckCase = { url: '/source-login/quest-art/quest-deck-case.png', x: -100, y: 0, width: 329, height: 156 };
 const deckCard = { x: -72, y: 20, stepX: 89, width: 84, height: 120 };
+const listPageSize = 5; // RaidList.LIST_MAX
+const eventProfoundType = 3; // ProfoundData.PRF_TYPE_MMO_EVENT
+const gaugeFloor = .005; // HPGauge._SCALE_MIM
 
 function place(node, [x, y, width, height]) {
   Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
@@ -35,6 +41,22 @@ function skin(button, descriptor) {
     const layer = descriptor[state];
     button.append(sprite(button.ownerDocument, { ...layer, x: layer.x - left, y: layer.y - top }, state));
   }
+}
+
+async function readProfoundDefinitions(ids, signal) {
+  const query = new URLSearchParams();
+  for (const id of ids) query.append('id', String(id));
+  const response = await fetch(`/api/raid-profound-catalog?${query}`, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+  });
+  if (!response.ok) throw new Error('Raid Profound catalog unavailable');
+  const { profounds } = await response.json();
+  return Array.isArray(profounds) ? profounds : [];
+}
+
+function gaugeScale({ now, max }) {
+  const scale = max > 0 ? now / max : 0;
+  return scale > 0 && scale <= gaugeFloor ? gaugeFloor : Math.max(0, scale);
 }
 
 async function readCardDefinitions(ids, signal) {
@@ -84,7 +106,8 @@ export function mountRaid(host, { session, signal, onBack }) {
   view.setAttribute('aria-labelledby', 'lobby-raid-title');
   view.innerHTML = `
     <h1 id="lobby-raid-title" class="sr-only" tabindex="-1">襲擊</h1>
-    <div class="raid-map" aria-hidden="true"></div>
+    <div class="raid-map"></div>
+    <div class="raid-vortices" role="group" aria-label="地圖上的渦"></div>
     <section class="raid-list" aria-label="持有的渦">
       <div class="raid-list-art" aria-hidden="true"></div>
       <ol id="lobby-raid-list"></ol>
@@ -119,6 +142,13 @@ export function mountRaid(host, { session, signal, onBack }) {
     <button id="lobby-raid-chat-close" type="button" aria-label="關閉聊天" hidden></button>
     <img class="raid-item-art" src="/source-login/lobby-art/hover/item-up.png" width="48" height="32" alt="">
     <button id="lobby-raid-back" type="button" aria-label="返回大廳" disabled></button>
+    <div class="raid-mini-info" aria-hidden="true" hidden>
+      <div class="raid-mini-art"></div>
+      <span class="raid-mini-name"></span>
+      <span class="raid-mini-hp-label">HP</span>
+      <span class="raid-mini-hp"></span>
+      <span class="raid-mini-gauge"></span>
+    </div>
     <p class="raid-status" role="status" hidden></p>`;
   host.append(view);
 
@@ -139,6 +169,21 @@ export function mountRaid(host, { session, signal, onBack }) {
   let selectingDeck = false;
   let chatTimer;
   let leaving = false;
+  let positions;
+  let sortType = PROFOUND_SORT.id;
+  let listPage = 0;
+  let listed = [];
+  let selectedId = 0;
+  let hoveredId = 0;
+  let clock;
+  const catalog = new Map();
+  const vortices = new Map();
+  const mapWorld = get('.raid-map');
+  const vortexLayer = get('.raid-vortices');
+  const list = get('#lobby-raid-list');
+  const miniInfo = get('.raid-mini-info');
+  const listBack = get('#lobby-raid-list-back');
+  const listNext = get('#lobby-raid-list-next');
 
   function setPhase(phase, message = '') {
     view.dataset.phase = phase;
@@ -166,6 +211,264 @@ export function mountRaid(host, { session, signal, onBack }) {
 
   function paintCount() {
     get('#lobby-raid-count').textContent = String(battleProfoundCount(raid?.readProfounds() ?? []));
+  }
+
+  // A Profound row joined with its ProfoundData; rows whose data the catalog lacks stay out of the scene.
+  function profounds() {
+    return (raid?.readProfounds() ?? []).flatMap(row => {
+      const data = catalog.get(row.dataId);
+      return data ? [{ ...row, data, rarity: data.rarity }] : [];
+    });
+  }
+
+  const vortexMap = profound => (profound.data.questMapId !== art.map.randomMapId ? profound.data.questMapId : profound.mapId);
+  const bossHp = profound => profoundBossHp(profound.data.bossMaxHp, profound.viewDamage);
+
+  // ProfoundBaseImage: root frames 1/2 are the live vortex and its selected form, 3/4 the finished ones.
+  function paintVortex(scene, profound) {
+    const { node, kind } = scene;
+    const skinSet = art.vortices[kind];
+    const finished = isProfoundFinished(profound);
+    const chosen = profound.profoundId === selectedId;
+    scene.profound = profound;
+    node.dataset.state = finished ? 'finished' : 'live';
+    node.dataset.selected = String(chosen);
+    place(node.querySelector('.raid-vortex-hit'), finished ? skinSet.finished.hit : skinSet.hit);
+    node.querySelector('.raid-vortex-rare').replaceChildren(sprite(document, skinSet.rare[Math.min(10, Math.max(1, profound.rarity)) - 1]));
+    node.querySelector('.raid-vortex-limit').hidden = !(scene.limitShown ||= isProfoundNearClosed(profound.closeAtTime, Date.now()));
+    node.setAttribute('aria-label', `Lv${profound.data.level} ${profound.data.name}`);
+  }
+
+  function createVortex(profound) {
+    const avatarId = session.initialData.avatar.id;
+    // ProfoundScene.initImage: an MMO event vortex, the finder's own, or another avatar's.
+    const kind = profound.data.type === eventProfoundType ? 'event' : profound.finderId === avatarId ? 'normal' : 'another';
+    const skinSet = art.vortices[kind];
+    const node = document.createElement('div');
+    node.className = 'raid-vortex';
+    node.dataset.kind = kind;
+    node.dataset.profoundId = String(profound.profoundId);
+    node.setAttribute('role', 'button');
+    node.tabIndex = 0;
+    const layer = (name, ...children) => {
+      const part = document.createElement('span');
+      part.className = name;
+      part.append(...children);
+      return part;
+    };
+    const swirl = frames => frames.map((frame, index) => {
+      const image = sprite(document, frame);
+      image.style.animationDuration = `${skinSet.swirlFrameMs * frames.length}ms`;
+      image.style.animationDelay = `${skinSet.swirlFrameMs * index}ms`;
+      return image;
+    });
+    const [shiftX, shiftY] = skinSet.selectedSwirlOffset;
+    const chosenSwirl = layer('raid-vortex-swirl', ...swirl(skinSet.swirl));
+    chosenSwirl.style.translate = `${shiftX}px ${shiftY}px`;
+    node.append(
+      layer('raid-vortex-live', sprite(document, skinSet.back), layer('raid-vortex-swirl', ...swirl(skinSet.swirl))),
+      layer('raid-vortex-live-selected', sprite(document, skinSet.selectedBack), chosenSwirl),
+      layer('raid-vortex-finished', sprite(document, skinSet.finished)),
+      layer('raid-vortex-finished-selected', sprite(document, skinSet.finishedSelected)),
+      layer('raid-vortex-rare'), layer('raid-vortex-limit', sprite(document, skinSet.timeLimit)), layer('raid-vortex-hit'));
+    const scene = { node, kind, profound, limitShown: false };
+    listen(node, 'click', event => { event.stopPropagation(); select(scene.profound); });
+    listen(node, 'keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      select(scene.profound);
+    });
+    listen(node, 'pointerenter', () => showMiniInfo(scene));
+    listen(node, 'pointerleave', hideMiniInfo);
+    listen(node, 'focus', () => showMiniInfo(scene));
+    listen(node, 'blur', hideMiniInfo);
+    return scene;
+  }
+
+  // ProfoundListContainer.listInitialize: every cell is released, then each map region takes its vortices again.
+  function layVortices() {
+    for (const scene of vortices.values()) {
+      positions.release(scene.profound.profoundId, scene.mapId);
+      scene.node.remove();
+    }
+    const rows = profounds();
+    for (let mapId = 0; mapId < art.map.regions.length; mapId += 1) {
+      // Profound.getProfoundForMapId compares the data's own map, so a random-map vortex waits for its add event.
+      for (const profound of rows.filter(row => row.data.questMapId === mapId)) {
+        if (isProfoundVanished(profound)) continue;
+        const scene = vortices.get(profound.profoundId) ?? createVortex(profound);
+        vortices.set(profound.profoundId, scene);
+        scene.mapId = vortexMap(profound);
+        const point = positions.place(profound.profoundId, scene.mapId, profound.positionIndex);
+        if (!point) continue;
+        [scene.x, scene.y] = point;
+        scene.node.style.left = `${point[0]}px`;
+        scene.node.style.top = `${point[1]}px`;
+        paintVortex(scene, profound);
+        vortexLayer.append(scene.node);
+      }
+    }
+  }
+
+  // RaidMiniInfo sits 60 px left of and 15 px below the vortex origin.
+  function showMiniInfo(scene) {
+    hoveredId = scene.profound.profoundId;
+    const [dx, dy] = art.miniInfo.offset;
+    miniInfo.style.left = `${scene.x + dx}px`;
+    miniInfo.style.top = `${scene.y + dy}px`;
+    paintMiniInfo();
+    miniInfo.hidden = false;
+  }
+
+  function paintMiniInfo() {
+    const profound = vortices.get(hoveredId)?.profound;
+    if (!profound) return;
+    const hp = bossHp(profound);
+    miniInfo.querySelector('.raid-mini-name').textContent = profound.data.bossName;
+    miniInfo.querySelector('.raid-mini-hp').textContent = `${hp.now}/${hp.max}`;
+    miniInfo.querySelector('.raid-mini-gauge').style.scale = `${gaugeScale(hp)} 1`;
+  }
+
+  function hideMiniInfo() {
+    hoveredId = 0;
+    miniInfo.hidden = true;
+  }
+
+  function paintTimes() {
+    const now = Date.now();
+    for (const [index, profound] of listed.entries()) {
+      const row = list.children[index];
+      row.querySelector('.raid-list-time').textContent = formatProfoundRest(profound.closeAtTime, now);
+      row.querySelector('.raid-list-point').textContent = String(raid?.readRank(profound.profoundId)?.point ?? 0);
+    }
+    for (const scene of vortices.values()) {
+      if (!scene.limitShown && isProfoundNearClosed(scene.profound.closeAtTime, now)) paintVortex(scene, scene.profound);
+    }
+  }
+
+  function paintHp() {
+    for (const [index, profound] of listed.entries()) {
+      const row = list.children[index];
+      const hp = bossHp(profound);
+      row.querySelector('.raid-list-hp').textContent = `${hp.now}/${hp.max}`;
+      row.querySelector('.raid-list-gauge').style.scale = `${gaugeScale(hp)} 1`;
+    }
+    paintMiniInfo();
+  }
+
+  // RaidList.setPageButton, with its original comparison kept: past the first page only "back" stays.
+  function paintPageButtons() {
+    const count = sortProfounds(profounds(), sortType, session.initialData.avatar.id, Date.now()).length;
+    const more = count > listPageSize;
+    listNext.hidden = !(more && (listPage <= 0 || count * listPageSize < (listPage + 1) * listPageSize));
+    listBack.hidden = !(more && listPage > 0);
+  }
+
+  // RaidPanelListScene.pageUpdate: the selection is dropped, five listed vortices fill the rows and ask for their rank.
+  function paintList({ keepSelection = false } = {}) {
+    const sorted = sortProfounds(profounds(), sortType, session.initialData.avatar.id, Date.now());
+    listed = sorted.filter(isProfoundListed).slice(listPage * listPageSize, (listPage + 1) * listPageSize);
+    if (!keepSelection || !sorted.some(({ profoundId }) => profoundId === selectedId)) {
+      selectedId = 0;
+      delete view.dataset.selected;
+    }
+    for (const [index, row] of Array.from(list.children).entries()) {
+      const profound = listed[index];
+      row.hidden = !profound;
+      row.dataset.profoundId = profound ? String(profound.profoundId) : '';
+      row.dataset.selected = String(Boolean(profound) && profound.profoundId === selectedId);
+      if (!profound) continue;
+      raid.requestRank(profound.inventoryId);
+      row.querySelector('.raid-list-name').textContent = `Lv${profound.data.level} ${profound.data.name}`;
+      row.querySelector('.raid-list-rare').textContent = String(profound.rarity);
+      row.querySelector('.raid-list-ap').textContent = String(profound.data.level);
+      row.querySelector('.raid-list-finder').textContent = profound.finderName.replace('_rename', '');
+      row.querySelector('.raid-list-open').setAttribute('aria-label', `Lv${profound.data.level} ${profound.data.name}`);
+    }
+    paintTimes();
+    paintHp();
+    paintPageButtons();
+    for (const scene of vortices.values()) paintVortex(scene, scene.profound);
+  }
+
+  // RaidView.selectProfoundHandler: the list row lights up and the chosen vortex shows its selected frame.
+  function select(profound) {
+    if (view.dataset.phase !== 'ready') return;
+    selectedId = profound.profoundId;
+    for (const row of list.children) row.dataset.selected = String(row.dataset.profoundId === String(selectedId));
+    for (const scene of vortices.values()) paintVortex(scene, scene.profound);
+    view.dataset.selected = 'true';
+  }
+
+  // RaidView.unSelectProfoundHandler, bound to a click on the map.
+  function unselect() {
+    if (!selectedId) return;
+    selectedId = 0;
+    for (const row of list.children) row.dataset.selected = 'false';
+    for (const scene of vortices.values()) paintVortex(scene, scene.profound);
+    paintPageButtons();
+    paintCount();
+    delete view.dataset.selected;
+  }
+
+  function buildList() {
+    const { rows, rowY, rowHeight, labelHeight, columns, hpYOffset, gauge: [gaugeX, gaugeY] } = art.list;
+    for (let index = 0; index < rows; index += 1) {
+      const top = rowY + rowHeight * index;
+      const row = document.createElement('li');
+      row.hidden = true;
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'raid-list-open';
+      place(open, [art.listRow.select.x, top, art.listRow.select.width, rowHeight]);
+      const state = sprite(document, { ...art.listRow.state, y: top });
+      const chosen = sprite(document, { ...art.listRow.select, y: top });
+      chosen.classList.add('raid-list-select');
+      const gauge = document.createElement('span');
+      gauge.className = 'raid-list-gauge';
+      place(gauge, [gaugeX, gaugeY + rowHeight * index, 144, 1]);
+      row.append(state, chosen, gauge);
+      for (const [name, [x, width]] of Object.entries(columns)) {
+        const label = document.createElement('span');
+        label.className = `raid-list-label raid-list-${name}`;
+        place(label, [x, top + (name === 'hp' ? hpYOffset : 0), width, labelHeight]);
+        row.append(label);
+      }
+      row.append(open);
+      // RaidPanelListScene: a row answers the pointer only while nothing is selected.
+      listen(open, 'click', () => {
+        const profound = listed[index];
+        if (profound && !selectedId) select(profound);
+      });
+      list.append(row);
+    }
+  }
+
+  function changeSort(type) {
+    if (view.dataset.phase !== 'ready') return;
+    sortType = sortType === type ? PROFOUND_SORT.id : type;
+    listPage = 0;
+    paintList();
+  }
+
+  function turnPage(delta) {
+    if (view.dataset.phase !== 'ready') return;
+    const last = Math.trunc(sortProfounds(profounds(), sortType, session.initialData.avatar.id, Date.now()).length / listPageSize);
+    listPage += delta;
+    if (listPage > last) listPage = 0;
+    if (listPage < 0) listPage = last;
+    paintList();
+  }
+
+  async function refreshProfounds() {
+    const missing = [...new Set(raid.readProfounds().map(({ dataId }) => dataId))].filter(id => !catalog.has(id));
+    if (missing.length) {
+      for (const data of await readProfoundDefinitions(missing, lifetime)) catalog.set(data.id, data);
+    }
+    if (lifetime.aborted || !raid) return;
+    layVortices();
+    paintList({ keepSelection: true });
+    paintCount();
   }
 
   // raid_base.swf plays "open" (frames 2-10) and "close" (11-20) at its own frame rate; RaidDeck tweens beside it.
@@ -257,6 +560,13 @@ export function mountRaid(host, { session, signal, onBack }) {
     view.style.setProperty('--raid-deck-name-half-x', `${art.deck.halfName[0]}px`);
     view.style.setProperty('--raid-deck-name-y', `${art.deck.name[1]}px`);
     view.style.setProperty('--raid-deck-slide', `${art.deck.slideMs}ms`);
+    get('.raid-mini-art').append(sprite(document, layers.miniInfo));
+    place(miniInfo.querySelector('.raid-mini-name'), art.miniInfo.name);
+    place(miniInfo.querySelector('.raid-mini-hp-label'), art.miniInfo.hp);
+    place(miniInfo.querySelector('.raid-mini-hp'), art.miniInfo.hp);
+    place(miniInfo.querySelector('.raid-mini-gauge'), art.miniInfo.gauge);
+    positions = createVortexPositions(art.map);
+    buildList();
     showChatFrame(art.chat.close.at(-1));
     const avatar = mountAvatarLayer(get('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-raid' });
     paintDeck();
@@ -269,7 +579,14 @@ export function mountRaid(host, { session, signal, onBack }) {
       return;
     }
     raid = opened;
-    paintCount();
+    await refreshProfounds();
+    if (lifetime.aborted) return;
+    raid.subscribe(({ kind }) => {
+      if (kind === 'profound') void refreshProfounds().catch(() => {});
+      else if (kind === 'rank') paintTimes();
+      else if (kind === 'boss-hp') paintHp();
+    }, { signal: lifetime });
+    clock = window.setInterval(paintTimes, 1000);
     setPhase('ready');
     void raid.closed.then(reason => {
       if (lifetime.aborted || reason === 'closed') return;
@@ -282,10 +599,18 @@ export function mountRaid(host, { session, signal, onBack }) {
   listen(chatOpen, 'click', () => { if (view.dataset.phase === 'ready' && view.dataset.chat === 'closed') playChat('open'); });
   listen(chatClose, 'click', () => { if (view.dataset.chat === 'open') playChat('close'); });
   for (const [button, delta] of deckArrows) listen(button, 'click', () => { void switchDeck(button, delta); });
+  listen(get('#lobby-raid-sort-time'), 'click', () => changeSort(PROFOUND_SORT.time));
+  listen(get('#lobby-raid-sort-name'), 'click', () => changeSort(PROFOUND_SORT.finder));
+  listen(get('#lobby-raid-sort-rare'), 'click', () => changeSort(PROFOUND_SORT.rare));
+  // RaidListImage wires the lower arrow (btn_next) to the next page and the upper one to the previous page.
+  listen(listNext, 'click', () => turnPage(1));
+  listen(listBack, 'click', () => turnPage(-1));
+  listen(mapWorld, 'click', unselect);
   back.disabled = false;
 
   lifetime.addEventListener('abort', () => {
     window.clearTimeout(chatTimer);
+    window.clearInterval(clock);
     void raid?.leave().catch(() => {});
   }, { once: true });
 

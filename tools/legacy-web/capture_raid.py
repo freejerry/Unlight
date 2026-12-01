@@ -6,6 +6,8 @@ Raid entry is pressed, then each `--step` runs in order: `chat-open`, `chat-clos
 `back`. Needs `run.py serve --raid` and a native gateway started with `--raid`.
 """
 import argparse
+import os
+import subprocess
 from pathlib import Path
 from secrets import token_hex
 
@@ -17,12 +19,24 @@ STEPS = {"chat-open": "#lobby-raid-chat-open", "chat-close": "#lobby-raid-chat-c
          "deck-back": "#lobby-raid-deck-back", "back": "#lobby-raid-back"}
 
 
+def grant_profounds(server, name, arguments):
+    result = subprocess.run(
+        ["ruby", str(cm.ROOT / "tools/legacy-server/raid-profound-fixture.rb"),
+         str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, *arguments],
+        cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC"},
+        check=True, timeout=60, capture_output=True, text=True)
+    return result.stdout.strip().splitlines()[-1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=4392)
     parser.add_argument("--server", type=Path, required=True, help="Isolated Ruby work dir containing app/server")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--roster", default="1")
+    parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
+    parser.add_argument("--hover-vortex", action="store_true", help="Hover the first vortex and save the mini info")
+    parser.add_argument("--select-row", type=int, help="Click this list row (from 0) and save the stage")
     parser.add_argument("--step", action="append", default=[], choices=sorted(STEPS))
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
@@ -38,6 +52,8 @@ def main():
         cm.register(page, origin, name, password)
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
+        if args.profounds:
+            print(grant_profounds(server, name, args.profounds.split(",")), flush=True)
         stage = cm.login(page, origin, name, password)
         expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
         cm.close_news(page)
@@ -49,6 +65,18 @@ def main():
         stage.screenshot(path=str(args.out / "01-raid-entry.png"))
         print("deck", page.locator("#lobby-raid-active-deck-name").inner_text(), "count", page.locator("#lobby-raid-count").inner_text(),
               flush=True)
+        if args.hover_vortex:
+            hit = page.locator(".raid-vortex-hit").first
+            hit.hover()
+            page.wait_for_timeout(600)
+            shot += 1
+            stage.screenshot(path=str(args.out / f"{shot:02d}-vortex-hover.png"))
+            page.mouse.move(700, 660)
+        if args.select_row is not None:
+            page.locator(".raid-list-open").nth(args.select_row).click()
+            page.wait_for_timeout(800)
+            shot += 1
+            stage.screenshot(path=str(args.out / f"{shot:02d}-row-{args.select_row}.png"))
         for step in args.step:
             page.locator(STEPS[step]).click()
             page.wait_for_timeout(1500)
