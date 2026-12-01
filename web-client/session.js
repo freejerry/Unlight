@@ -5244,7 +5244,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   const duelMessages = [];
   for (const { command, value } of gameDuel?.openingMessages ?? []) {
     const text = command === 5 ? value : formatDuelMessage(value);
-    if (text) duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text }));
+    // dialog: the line came through DuelMessage, the only lines a Raid duel's log shows.
+    if (text) duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text, dialog: command !== 5 }));
   }
   // HP.as listens to DamageEvent.DAMAGE, HEAL and CHANGE, which Entrant raises for its current character only.
   function recordHitPointMessage({ kind, player, index, value }) {
@@ -5266,7 +5267,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       text = reply.command === QUEST_MESSAGE_REPLY ? value : formatDuelMessage(value);
     } catch { return; }
     if (!text) return;
-    duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text }));
+    duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text, dialog: reply.command !== QUEST_MESSAGE_REPLY }));
     if (duelMessages.length > DUEL_MESSAGE_LINES) duelMessages.shift();
     publishBattlePhase(true);
   }

@@ -251,7 +251,11 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   const chatBoxes = [...view.querySelectorAll('.raid-chat-box')];
   const chatInputs = chatBoxes.map(box => box.querySelector('.raid-chat-input'));
   // RaidLogTextArea.update: each text area shows its log of the chosen vortex and scrolls to the newest line.
-  const logs = createProfoundLogs({ onUpdate: () => paintLogs() });
+  const commentListeners = new Set();
+  const logs = createProfoundLogs({
+    onUpdate: () => paintLogs(),
+    onComment(profoundId, text) { if (profoundId === logs.selected) for (const listener of commentListeners) listener(text); },
+  });
   const deckControls = get('.raid-deck-controls');
   const deckArrows = [[get('#lobby-raid-deck-back'), -1], [get('#lobby-raid-deck-next'), 1]];
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal: lifetime });
@@ -1012,6 +1016,17 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
           subscribeScore(listener, scope) {
             scoreListeners.add(listener);
             scope.addEventListener('abort', () => scoreListeners.delete(listener), { once: true });
+          },
+          // RaidDuelChatArea: the duel's Chat log is the selected vortex's comment log, and its input speaks there.
+          chat: {
+            lines: () => logs.lines(PROFOUND_LOG.chat).map(({ text }) => text),
+            subscribe(listener, scope) {
+              commentListeners.add(listener);
+              scope.addEventListener('abort', () => commentListeners.delete(listener), { once: true });
+            },
+            send(text) { if (logs.selected !== 0) raid?.setComment(logs.selected, text, logs.lastId()); },
+            // RaidDuelChatArea.prfId asks for the comments again as the duel opens.
+            enter() { raid?.requestComment(logs.selected, logs.lastId()); },
           },
           // sc_raid_rage_info comes with the first turn, before the HUD exists.
           subscribeRage(listener, scope) {

@@ -34,6 +34,8 @@ def main():
     parser.add_argument("--after-interval", type=float, default=4, help="Seconds between those frames")
     parser.add_argument("--click-wait", type=int, default=3000, help="Milliseconds waited after each click")
     parser.add_argument("--say", action="append", default=[], help="Comment typed into the open chat area after the clicks")
+    parser.add_argument("--after-say", action="append", default=[], help="Comment typed into the boss duel's chat input before the after frames")
+    parser.add_argument("--after-say-wait", type=float, default=12, help="Seconds waited for the duel before --after-say")
     parser.add_argument("--late-damage", help="NAME:DAMAGE,... hits by other avatars logged after the clicks (NAME 0 repairs)")
     parser.add_argument("--after-hover", help="X,Y stage position hovered after those frames, then saved")
     parser.add_argument("--click", action="append", default=[], help="X,Y stage clicks after the scene opens")
@@ -89,6 +91,12 @@ def main():
             flash.screenshot(path=str(args.out / f"say-{index:02d}.png"))
         if args.late_damage:
             print(capture_raid.late_damage(server, name, args.late_damage), flush=True)
+        for comment in args.after_say:
+            # RaidDuelChatArea's input: (169, 631) 258 x 20.
+            flash.wait_for_timeout(int(args.after_say_wait * 1000))
+            cf.at(flash, 290, 641, 500)
+            flash.keyboard.type(comment, delay=60)
+            flash.keyboard.press("Enter")
         for index in range(args.after_frames):
             flash.wait_for_timeout(int(args.after_interval * 1000))
             flash.screenshot(path=str(args.out / f"after-{index:03d}.png"))

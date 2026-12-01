@@ -61,6 +61,7 @@ def main():
     parser.add_argument("--duel-shots", type=int, default=0, help="After the steps, save this many stage frames")
     parser.add_argument("--duel-interval", type=float, default=4, help="Seconds between the duel frames")
     parser.add_argument("--say", action="append", default=[], help="Comment typed into the open chat area after the steps")
+    parser.add_argument("--duel-say", action="append", default=[], help="Comment typed into the boss duel's chat input before the duel frames")
     parser.add_argument("--late-damage", help="NAME:DAMAGE,... hits by other avatars logged after the steps (NAME 0 repairs)")
     parser.add_argument("--late-shots", type=int, default=0, help="Stage frames saved after --late-damage")
     parser.add_argument("--late-interval", type=float, default=0.4, help="Seconds between those frames")
@@ -139,6 +140,11 @@ def main():
                 if labels:
                     print("late", index, "labels", labels, "hp", page.locator(".raid-info-hp").inner_text(), flush=True)
             print("log", log.inner_text().splitlines(), "hp", page.locator(".raid-info-hp").inner_text(), flush=True)
+        for comment in args.duel_say:
+            box = page.locator("#quest-battle-chat-input")
+            box.wait_for(state="visible", timeout=cm.TIMEOUT)
+            box.fill(comment)
+            box.press("Enter")
         for index in range(args.duel_shots):
             page.wait_for_timeout(int(args.duel_interval * 1000))
             stage.screenshot(path=str(args.out / f"duel-{index:03d}.png"))

@@ -1823,8 +1823,7 @@ function renderChatTalk(battle, talk, signal) {
 }
 
 // Game ChatArea's ChatTextInput(MATCH_LOG): GameChatInput at (169,631) 258x20, 64 characters, sent on Enter.
-function renderDuelChatInput(battle, chat, gameLog, signal, onTalk) {
-  if (!chat || !gameLog) return null;
+function renderChatInput(battle, label, send) {
   const input = document.createElement('input');
   input.id = 'quest-battle-chat-input';
   input.className = 'quest-battle-chat-input';
@@ -1832,7 +1831,7 @@ function renderDuelChatInput(battle, chat, gameLog, signal, onTalk) {
   input.maxLength = 64;
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.setAttribute('aria-label', chat.audience ? '觀戰聊天' : '對戰聊天');
+  input.setAttribute('aria-label', label);
   place(input, 169, 631, 258, 20);
   input.style.zIndex = '19';
   battle.append(input);
@@ -1840,9 +1839,26 @@ function renderDuelChatInput(battle, chat, gameLog, signal, onTalk) {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
     if (input.value === '') return;
-    chat.send(input.value);
+    send(input.value);
     input.value = '';
   });
+  return input;
+}
+
+// RaidDuelChatArea: All starts as a copy of the vortex's comment log (ProfoundLogs.clearLogs), Chat is that log, and
+// the RaidCommentInput at the same place speaks to the vortex through RaidChat.
+function renderRaidChatInput(battle, chat, gameLog, signal) {
+  if (!chat || !gameLog) return null;
+  const input = renderChatInput(battle, '這是襲擊頻道', text => chat.send(text));
+  for (const text of chat.lines()) gameLog.appendChat(text);
+  chat.subscribe(text => gameLog.appendChat(text), signal);
+  chat.enter();
+  return input;
+}
+
+function renderDuelChatInput(battle, chat, gameLog, signal, onTalk) {
+  if (!chat || !gameLog) return null;
+  const input = renderChatInput(battle, chat.audience ? '觀戰聊天' : '對戰聊天', text => chat.send(text));
   chat.subscribe(message => {
     // ChatServer sends duel lines to MATCH_LOG and sc_send_message to ALL_LOG; ChatArea.init left every channel.
     // A spectator's Chat tab holds WATCH_LOG instead: audience lines, yellow as well, without ChatTalk.
@@ -2458,7 +2474,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   const gameLog = renderGameLog(battle, hud.chat);
   const chatTabs = matchPlay ? renderChatTabs(battle, hud.chat, chat, gameLog) : null;
   const chatTalk = matchPlay?.chat && !matchPlay.chat.audience ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
-  const chatInput = matchPlay?.chat ? renderDuelChatInput(battle, matchPlay.chat, gameLog, signal, chatTalk?.flash) : null;
+  const chatInput = raidBoss?.chat ? renderRaidChatInput(battle, raidBoss.chat, gameLog, signal)
+    : matchPlay?.chat ? renderDuelChatInput(battle, matchPlay.chat, gameLog, signal, chatTalk?.flash) : null;
   const health = renderHealth(main, assets, encounter, definitions, signal, side => gameLog?.releaseHitPoint(side));
   const opponentHealth = main.querySelector('#quest-battle-opponent-hp');
   const healthIndicators = [
@@ -4039,7 +4056,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next) return;
     latest = withGameHitPoints(next);
-    gameLog?.update(latest.messages);
+    // DuelMessage alone writes to ProfoundLogs: a Raid duel's log has no HP lines and no turn-end line.
+    gameLog?.update(raidBoss ? latest.messages?.filter(({ dialog }) => dialog) : latest.messages);
     phaseHp.sync(latest.hitPointEvents);
     afterPhaseHp(() => buffs.sync(latest.buffEvents));
     bonuses.sync(latest.bonusEvents);
