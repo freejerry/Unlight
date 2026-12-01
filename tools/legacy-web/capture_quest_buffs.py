@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Play one Quest battle of a native player against the original Ruby with a status-raising lead.
+
+A disposable account gets the given character as its Quest deck and one found Quest of the map from the original
+model. The native client starts that Quest, enters its first land and plays the battle as `capture_match_3v3.py
+--aggressive` does. Each time the shown status lists or the Bonus meter change, a frame is saved, so the Quest numbering
+of the status commands (Game + 30) and the Bonus notice are seen live.
+"""
+import argparse
+import os
+import subprocess
+import time
+from pathlib import Path
+from secrets import token_hex
+
+from playwright.sync_api import expect, sync_playwright
+
+import capture_match_3v3 as cm
+import capture_match_watch as cw
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=4392)
+    parser.add_argument("--server", type=Path, required=True, help="Isolated Ruby work dir containing app/server")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--roster", type=int, default=131, help="Lead character card, e.g. 131 for an ATK+ feat")
+    parser.add_argument("--map", type=int, default=1, help="Quest map whose first found Quest is played")
+    parser.add_argument("--attack-face", type=int, default=4,
+                        help="Turn one card to this type before each attack (4 move, 5 special) to meet a feat condition")
+    parser.add_argument("--hover-buffs", action="store_true", help="Rest the pointer on each shown status icon")
+    parser.add_argument("--seconds", type=int, default=600)
+    parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
+    args = parser.parse_args()
+    origin = f"http://127.0.0.1:{args.port}"
+    server = (args.server / "app/server").resolve()
+    args.out.mkdir(parents=True, exist_ok=True)
+    name, password = "qb" + token_hex(4), token_hex(8)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=args.chromium,
+            args=["--autoplay-policy=no-user-gesture-required", "--use-gl=angle", "--use-angle=swiftshader"],
+            ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
+        page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
+        cm.register(page, origin, name, password)
+        print(cm.seed(server, name, "任務" + token_hex(2).translate(cm.DIGITS), [args.roster]), flush=True)
+        grant = subprocess.run(
+            ["ruby", str(cm.ROOT / "tools/legacy-server/quest-grant-fixture.rb"),
+             str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, str(args.map)],
+            cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC"},
+            timeout=60, capture_output=True, text=True)
+        if grant.returncode:
+            raise SystemExit(f"Fixture failed: {(grant.stderr or grant.stdout).strip()[-400:]}")
+        print(grant.stdout.strip().splitlines()[-1], flush=True)
+        cm.tap_wire(page, origin)
+        cm.login(page, origin, name, password)
+        cm.close_news(page)
+        # A cleared earlier map grants achievements; their notices open one after another over the lobby.
+        quiet = time.monotonic()
+        while time.monotonic() - quiet < 3:
+            notice = page.locator('#lobby-achievement-notice[open][data-state="ready"] #lobby-achievement-notice-ok')
+            if notice.count() and notice.is_visible():
+                notice.click()
+                quiet = time.monotonic()
+            page.wait_for_timeout(250)
+        page.locator("#lobby-quest-load").click()
+        view = page.locator("#quest-map-view")
+        expect(view).to_have_attribute("data-state", "ready", timeout=cm.TIMEOUT)
+        page.locator("#quest-map-inventory > li[data-inventory-id] .quest-map-row-open").first.click()
+        detail = page.locator("#quest-map-detail")
+        expect(detail).to_have_attribute("data-quest-status", "1", timeout=cm.TIMEOUT)
+        detail.locator('[data-quest-command="start"]').click()
+        expect(detail).to_have_attribute("data-quest-status", "2", timeout=cm.TIMEOUT)
+        page.screenshot(path=str(args.out / "quest-started.png"))
+        # Walk the open lands in order until one of them holds an enemy.
+        battle, entered = page.locator("#quest-map-battle"), set()
+        for _ in range(8):
+            if battle.count() and battle.is_visible():
+                break
+            lands = detail.locator("button.quest-map-detail-land:not([disabled])")
+            slots = [lands.nth(index).get_attribute("data-slot") for index in range(lands.count())]
+            slot = next((slot for slot in slots if slot not in entered), None)
+            assert slot, f"No open land left after {sorted(entered)}"
+            entered.add(slot)
+            print(round(time.monotonic(), 1), "land", slot, flush=True)
+            detail.locator(f'button.quest-map-detail-land[data-slot="{slot}"]').click()
+            page.wait_for_timeout(5000)
+        expect(battle).to_be_visible(timeout=60000)
+        seen, shots = {}, [0]
+
+        def shoot():
+            state = cw.buff_state(page)
+            bonus = (cw.battle_state(page) or "").split(" ")[-1]
+            for kind, value in (("buffs", state), ("bonus", bonus)):
+                if value is None or value == seen.get(kind, {"buffs": "|", "bonus": ""}[kind]):
+                    continue
+                seen[kind] = value
+                shots[0] += 1
+                print(round(time.monotonic(), 1), kind, value, flush=True)
+                if not value.endswith("|hp"):
+                    page.wait_for_timeout(300)
+                page.screenshot(path=str(args.out / f"{kind}-{shots[0]:03d}.png"))
+                if kind == "buffs" and args.hover_buffs and value.strip("|") and not value.endswith("|hp"):
+                    cw.hover_buffs(page, args.out, f"{kind}-{shots[0]:03d}", "quest")
+
+        cm.play_to_finish({"host": page}, args.out, seconds=args.seconds, aggressive=True, on_tick=shoot,
+                          attack_face={"host": args.attack_face})
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(args.out / "quest-finished.png"))
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

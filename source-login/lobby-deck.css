@@ -329,11 +329,15 @@
   position: absolute;
   z-index: 12;
   width: max-content;
-  padding: 2px 8px 4px;
+  /* The face ToolTipBorder draws inside the Flex ToolTip: see .quest-battle-buff-tooltip. */
+  padding: 2px 5px 4px;
   border: 1px solid transparent;
+  border-radius: 2px;
   border-image: url('./lobby-deck-art/cost-help.png') 12 11 11 12 fill / 12px 11px 11px 12px;
+  background: rgb(0 0 0 / 95%);
+  box-shadow: 0 2px 2px rgb(0 0 0 / 40%);
   color: #fff;
-  font: 12px/15px 'Unlight Deck Help Ming', var(--interface-font, serif);
+  font: 12px/17px 'Unlight Deck Help Ming', var(--interface-font, serif);
   pointer-events: none;
 }
 #lobby-deck-slot-durability { top: 396px; }

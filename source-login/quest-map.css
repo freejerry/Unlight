@@ -869,17 +869,22 @@ button.quest-map-detail-land {
 }
 .quest-battle-card-buffs { position: absolute; width: 0; height: 0; }
 .quest-battle-character-inspect[data-face="back"] .quest-battle-card-buffs { display: none; }
-/* The Flex ToolTip of BaseScene#updateHelp, with the skin the Deck cost help already uses. */
+/* The Flex ToolTip of BaseScene#updateHelp. ToolTipBorder draws its face 3 px inside the left, right and bottom of the
+   ToolTip and 1 px inside its top: the #000 background at 95%, UL.css help.png stretched over it, and a shadow 2 px below.
+   The text field adds a 2 px gutter to the 4 px and 2 px paddings, and every line carries the 2 px Flex leading. */
 .quest-battle-buff-tooltip {
   position: absolute;
   z-index: 60;
   box-sizing: border-box;
   width: max-content;
-  max-width: 300px;
-  padding: 2px 8px 4px;
+  max-width: 294px;
+  padding: 2px 5px 4px;
   border: 1px solid transparent;
+  border-radius: 2px;
   border-image: url("./lobby-deck-art/cost-help.png") 12 11 11 12 fill / 12px 11px 11px 12px;
+  background: rgb(0 0 0 / 95%);
+  box-shadow: 0 2px 2px rgb(0 0 0 / 40%);
   color: #fff;
-  font: 12px/15px "Unlight Buff Help Ming", var(--interface-font, serif);
+  font: 12px/17px "Unlight Buff Help Ming", var(--interface-font, serif);
   pointer-events: none;
 }

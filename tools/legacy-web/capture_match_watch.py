@@ -33,6 +33,26 @@ def buff_state(page):
       return d ? `${d.playerBuffs ?? ''}|${d.opponentBuffs ?? ''}${d.phaseHp ? '|hp' : ''}` : null; }""")
 
 
+def hover_buffs(page, out, prefix, role):
+    """The Flex help of each shown icon: 0.5 s after the pointer rests on it, with its face at cursor + (14, 23)."""
+    icons = page.locator(".quest-battle-buff:visible")
+    stage = page.locator("#stage").bounding_box()
+    for index in range(min(icons.count(), 4)):
+        box = icons.nth(index).bounding_box()
+        if not box or box["width"] < 40:
+            continue
+        page.mouse.move(box["x"] + 22, box["y"] + 12)
+        page.wait_for_timeout(800)
+        tip = page.locator(".quest-battle-buff-tooltip:visible")
+        shown = tip.bounding_box() if tip.count() else None
+        print(round(time.monotonic(), 1), role, "help", index,
+              [round(box["x"] + 22 - stage["x"]), round(box["y"] + 12 - stage["y"])], tip.inner_text() if shown else None,
+              shown and [round(shown["x"] - stage["x"], 2), round(shown["y"] - stage["y"], 2), shown["width"], shown["height"]],
+              flush=True)
+        page.screenshot(path=str(out / f"{prefix}-help{index}.png"))
+    page.mouse.move(stage["x"] + 700, stage["y"] + 120)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=4392)
@@ -54,6 +74,8 @@ def main():
     parser.add_argument("--guest-move-face", type=int, default=0,
                         help="Guest drops one card of this type in each Move phase (5 special), for a movement feat")
     parser.add_argument("--stay", action="store_true", help="Nobody steps forward, so the distance stays at middle range")
+    parser.add_argument("--hover-buffs", action="store_true",
+                        help="Rest the pointer on each shown status icon after its frame and capture the help it opens")
     parser.add_argument("--idle", choices=("host", "guest"), default="",
                         help="Leave this player to the phase timeouts (about 60 s each), so a join lands in a drop phase")
     parser.add_argument("--hold", choices=("host", "guest"), default="",
@@ -141,6 +163,8 @@ def main():
                 if not state.endswith("|hp"):
                     page.wait_for_timeout(300)  # A damage number is caught as it lands; an icon after its tween.
                 page.screenshot(path=str(args.out / f"buff-{buff_shots[0]:03d}-{role}.png"))
+                if args.hover_buffs and state.strip("|") and not state.endswith("|hp"):
+                    hover_buffs(page, args.out, f"buff-{buff_shots[0]:03d}-{role}", role)
             if record:
                 record()
         if args.join_turn:

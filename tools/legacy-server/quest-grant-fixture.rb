@@ -1,0 +1,23 @@
+# Give a seeded disposable avatar one found Quest of a map through the original model, with no search timer.
+# Usage: ruby quest-grant-fixture.rb ISOLATED_SERVER_RB PLAYER_NAME QUEST_MAP_ID
+$SERVER_NAME = 'source-quest-grant-fixture'
+stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
+abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
+require ARGV.fetch(0)
+include Unlight
+
+account = Player.first(name: ARGV.fetch(1))
+avatar = account && account.avatars.first
+abort 'Use a seeded isolated player' unless avatar
+map_id = Integer(ARGV.fetch(2), 10)
+DB.transaction do
+  # A later map opens once the one before it is cleared.
+  if map_id > 1
+    avatar.quest_map_clear(map_id - 1)
+    avatar.save_changes
+  end
+  result = avatar.get_quest(map_id, 0)
+  abort "Original Quest grant failed: #{result}" unless result.zero?
+  row = AvatarQuestInventory.filter(avatar_id: avatar.id).order(:id).last
+  puts({ avatar: avatar.id, inventory: row.id, quest: row.quest_id, status: row.status, energy: avatar.refresh.energy }.inspect)
+end

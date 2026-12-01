@@ -757,6 +757,10 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 Flash 對照：`python3 -B tools/legacy-web/capture_match_flash_guest.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --rule 0 --host-roster 131 --guest-roster 42 --host-attack-face 4 --seconds 600`。原版訪客不操作，每個階段約等 60 秒，一回合約 4 分鐘。要對照我方圖示與說明提示時改用 `--host-roster 155 --guest-roster 434 --host-attack-face -5 --stay --flash-hover 332,326`：Flash 的滑鼠每 16 秒有 8 秒停在訪客第一個桌面圖示上，存下的畫格同時有帶提示與不帶提示的版本。素材重匯：`python3 -B tools/legacy-web/extract_quest_buff_art.py <素材根目錄> source-login/quest-buff-art --ffdec <ffdec.jar> --font <wt004.ttf>`。
 
+說明提示：觀戰腳本加 `--hover-buffs`，每次某一端的狀態清單變動並截圖後，滑鼠依序停在該端看得到的圖示（桌面與角色卡）上 0.8 秒，紀錄「help」一行（游標位置、提示文字、外框在舞台上的位置與大小）並另存 `buff-NNN-<角色>-help<序號>.png`。外框左上角應在游標 + (14, 23)，單行高 25 px。牌組 COST 提示的同一組數值由 `check_source_hall_mutations.py --case deck-monster-first`（種子 `equipped-character`）檢查。
+
+任務 PvE：`python3 -B tools/legacy-web/capture_quest_buffs.py --server <Ruby 工作目錄> --out <輸出> --roster 42 --attack-face 5 --map 4 --hover-buffs`。腳本註冊一個拋棄式帳號，用 `match-3v3-fixture.rb` 把指定角色放進牌組，再用 `quest-grant-fixture.rb` 經原版模型的 `quest_map_clear(map - 1)` 與 `get_quest(map, 0)` 取得一張已發現的任務；新版登入後關掉成就通知、開始任務、依序進入開放的地格直到遇敵，之後照對戰腳本的方式出牌。狀態清單或 Bonus 計數一有變動就輸出一行並截圖。`--roster 131 --attack-face 4 --map 1` 是弗雷特里西的 ATK+；蝙蝠只有 1 HP，要看倒數請用地圖 4。
+
 ### 重跑空地與固定 Gem 後續戰
 
 使用獨立的隔離測試角色，各以 Deck 1 持有卡 21、起始 AP 5/5，並完成教學狀態。經原版 `quest_map_clear(map - 1)` 設定可達區域，再由模型執行 `get_quest(map, 0)`。「山丘矮人」用 map 2、搜尋種子 22。「紫色泥沼澤2」用 map 4、搜尋種子 106。核對得到的任務分別為 4 和 32、AP 4/5，兩位角色保存初始傷勢 `[1,0,0]`。戰鬥使用原有 Ruby 時間及亂數。[原版搜尋](../../../app/server/src/model/avatar.rb#L2798)

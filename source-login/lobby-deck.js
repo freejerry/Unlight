@@ -400,15 +400,16 @@ export function mountLobbyDeck(host, {
     costTipShow = setTimeout(() => {
       if (slotDetails.hidden || !slotCost.textContent || !getPreferences().toolTip) return;
       const origin = view.getBoundingClientRect();
-      const x = costTipPointer.clientX - origin.left + 11;
-      const y = costTipPointer.clientY - origin.top + 22;
+      const x = costTipPointer.clientX - origin.left + 14;
+      const y = costTipPointer.clientY - origin.top + 23;
       costTooltip.hidden = false;
-      // Flex positions its help at cursor + (11, 22), clamped to the original stage.
+      // Flex moves its ToolTip to cursor + (11, 22) and keeps it on the stage; the face sits (3, 1) inside it and
+      // ends 3 px short of its right and bottom.
       const placeTip = () => {
         if (costTooltip.hidden) return;
         const { width, height } = costTooltip.getBoundingClientRect();
-        costTooltip.style.left = `${Math.min(x, origin.width - width)}px`;
-        costTooltip.style.top = `${Math.min(y, origin.height - height)}px`;
+        costTooltip.style.left = `${Math.min(x, origin.width - 3 - width)}px`;
+        costTooltip.style.top = `${Math.min(y, origin.height - 3 - height)}px`;
       };
       placeTip();
       void costHelpFont?.then(placeTip);

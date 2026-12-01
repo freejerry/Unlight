@@ -3167,10 +3167,11 @@ def check_deck_monster_first(page, stage, args, read):
         field.hover(position={"x": 118, "y": 8})
         expect(tip).to_be_visible(timeout=TIMEOUT)
         assert tip.inner_text() == "卡片的牌組需求值。\n影響牌組編輯。"
+        # The Flex ToolTip stops at the stage edge and its face 3 px inside it; the face starts at cursor + (14, 23).
         page.wait_for_function("""() => Math.abs(document.getElementById('lobby-deck-cost-tooltip').getBoundingClientRect().right
-          - document.getElementById('stage').getBoundingClientRect().right) < 1""", timeout=TIMEOUT)
+          - document.getElementById('stage').getBoundingClientRect().right + 3) < 1""", timeout=TIMEOUT)
         bounds = stage_box(stage, tip)
-        assert abs(bounds[0] + bounds[2] - 780) < 1 and bounds[1] == 408, bounds
+        assert abs(bounds[0] + bounds[2] - 777) < 1 and bounds[1] == 409 and bounds[3] == 42, bounds
         capture(stage, args.screens, f"native-deck-{category}-cost-tooltip.png", animations="allow")
         tooltip_bounds[category] = bounds
         page.mouse.move(10, 10)

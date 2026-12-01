@@ -166,21 +166,25 @@ export function createQuestBattleBuffs(battle, { layer, place, signal }) {
       clearTimeout(tipShow);
       tipShow = setTimeout(() => {
         if (signal.aborted || !icon.isConnected || !getPreferences().toolTip) return;
-        if (!tooltip) {
+        // The original stage is 20 px wider than the battle board, and a help near its right edge runs onto that strip.
+        const stage = battle.parentElement ?? battle;
+        if (tooltip?.parentElement !== stage) {
+          tooltip?.remove();
           tooltip = document.createElement('span');
           tooltip.className = 'quest-battle-buff-tooltip';
           tooltip.setAttribute('role', 'tooltip');
-          battle.append(tooltip);
+          stage.append(tooltip);
         }
         tooltip.textContent = caption;
         tooltip.hidden = false;
-        // Flex positions its help at cursor + (11, 22), clamped to the original stage.
-        const origin = battle.getBoundingClientRect();
-        const scale = origin.width / battle.offsetWidth || 1;
-        const x = (tipPointer.clientX - origin.left) / scale + 11;
-        const y = (tipPointer.clientY - origin.top) / scale + 22;
-        tooltip.style.left = `${Math.max(0, Math.min(x, battle.offsetWidth - tooltip.offsetWidth))}px`;
-        tooltip.style.top = `${Math.max(0, Math.min(y, battle.offsetHeight - tooltip.offsetHeight))}px`;
+        // Flex moves its ToolTip to cursor + (11, 22) and keeps it on the stage; the face sits (3, 1) inside it and
+        // ends 3 px short of its right and bottom.
+        const origin = stage.getBoundingClientRect();
+        const scale = origin.width / stage.offsetWidth || 1;
+        const x = (tipPointer.clientX - origin.left) / scale + 14;
+        const y = (tipPointer.clientY - origin.top) / scale + 23;
+        tooltip.style.left = `${Math.max(0, Math.min(x, stage.offsetWidth - 3 - tooltip.offsetWidth))}px`;
+        tooltip.style.top = `${Math.max(0, Math.min(y, stage.offsetHeight - 3 - tooltip.offsetHeight))}px`;
         clearTimeout(tipHide);
         tipHide = setTimeout(hideTip, 10000);
       }, 500);
@@ -297,7 +301,7 @@ export function createQuestBattleBuffs(battle, { layer, place, signal }) {
     for (const table of tables.values()) for (const [buff, entry] of table.nodes) paintIcon(entry.icon, buff);
     for (const views of cards.values()) for (const view of views) for (const [buff, icon] of view.nodes) paintIcon(icon, buff);
   });
-  signal.addEventListener('abort', hideTip, { once: true });
+  signal.addEventListener('abort', () => { hideTip(); tooltip?.remove(); }, { once: true });
 
   return {
     /** Take the core's status changes; each one is applied once the scene has presented its arrival point. */
