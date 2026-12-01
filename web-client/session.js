@@ -10,7 +10,6 @@ import {
   readMatchRoomFriends, readMatchRoomId, readMatchRoomsReply, readMatchRoomUpdate,
 } from './match-data.js';
 import { observeMatchDuelOpening } from './match-duel-data.js';
-import { observeMatchDuelPlay } from './match-duel-play.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
 import {
   AVATAR_COMMAND, LOBBY_AVATAR_COMMAND, REGISTRATION_COMMAND, VERSION_COMMAND, readDataProfile, readLobbyAvatar, readVersions,
@@ -351,6 +350,7 @@ const CHANNELS = [
 const TIMEOUT = 8000;
 const QUEST_MOVE_WAIT = 120_000; // Original Ruby INIT_WAIT_TIME.
 const QUEST_COMBAT_WAIT = 120_000; // Original Ruby BATTLE_WAIT_TIME.
+const GAME_DUEL_READY_WAIT = 60_000 + TIMEOUT;
 const QUEST_FEAT_HISTORY_LIMIT = 64;
 const QUEST_HAND_DISCARD_HISTORY_LIMIT = 64;
 const QUEST_COMBAT_COMMANDS = {
@@ -2929,7 +2929,8 @@ function observeQuestBattleReward(socket, { canPlay, knowsCard, applyClaim, publ
     invalidate() { if (phase !== 'claimed' && phase !== 'uncertain') fail(); } };
 }
 
-function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, encounter, run, applySettlement, onStateChange, continuation) {
+function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, encounter, run, applySettlement, onStateChange, continuation,
+  gameDuel) {
   const land = continuation && run.positions?.get(slot);
   const ownCardTreasure = land?.ownCardTreasure && { ...land.ownCardTreasure, value: continuation.ownCardLevel1Id };
   const characterTreasure = land?.fixedCharacterTreasure ?? ownCardTreasure;
@@ -3049,7 +3050,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const startingCards = [...roster.player.cards];
     const mapId = land?.mapId;
     // The original Quest controller adjusts CPU base HP only on Infinite Tower floors.
-    if (Number.isInteger(mapId) && mapId > 0 && mapId !== INFINITE_TOWER_QUEST_MAP) {
+    if (gameDuel || (Number.isInteger(mapId) && mapId > 0 && mapId !== INFINITE_TOWER_QUEST_MAP)) {
       startingCards.push(...roster.opponent.cards.filter(({ cardId }) => validQuestCardId(cardId)));
     }
     const ids = new Set(startingCards.map(({ cardId }) => cardId));
@@ -3928,6 +3929,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const { kind, playerDone, opponentDone, applied } = characterChange;
       if ((!playerDone && !applied.player) || (!opponentDone && !applied.opponent)) throw new SessionError('protocol');
       characterChange.closed = true;
+      // A Game foe's reserve stays masked as 0 until the closing phase discloses the seat it changed to.
+      if (gameDuel && applied.opponent && roster.opponent.cards[applied.opponent.index].cardId === 0) {
+        roster.opponent.cards[applied.opponent.index].cardId = applied.opponent.cardId;
+      }
       for (const [side, { index, power, maskOther }] of Object.entries(characterChange.weaponPowers ?? {})) {
         if (applied[side]?.index !== index) continue;
         if (maskOther) weaponPowers[side].fill(null);
@@ -4083,6 +4088,16 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (duelFinish && (hasNextLand() || fixedTreasure || bonusGameTreasure)) {
         const duplicate = readQuestDuelFinishReply(reply, { awards: true });
         if (Object.entries(duplicate).some(([field, value]) => outcomeDuel[field] !== value)) failQuestOutcome();
+      }
+      if (!duelFinish && gameDuel) {
+        outcomeDuel = Object.freeze(readQuestDuelFinishReply(reply, { awards: true }));
+        duelFinish = { result: outcomeDuel.result, bonus: outcomeDuel.bonus };
+        // Game rewards follow on the same peer under the Match reward observer, not a Quest settlement.
+        outcomeState = 'bonus-pending';
+        markDuelFinished();
+        unsubscribe();
+        try { gameDuel.onFinish?.(outcomeDuel); } catch { /* The verified finish remains on this peer. */ }
+        return;
       }
       if (!duelFinish) {
         if (onStateChange) {
@@ -4770,6 +4785,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         publishBattlePhase(choosingCharacter);
         // A commit waits for both entrants or the source phase timer.
         let timeout = TIMEOUT;
+        // A Game duel starts only once the other player is ready too.
+        if (kind === 'ready' && gameDuel) timeout = GAME_DUEL_READY_WAIT;
         if (kind === 'commit') timeout = remaining;
         if (choosingCharacter) timeout = remaining + 2 * TIMEOUT;
         if (kind === 'battle-commit') {
@@ -4874,7 +4891,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const choices = characterChoices();
       return Object.freeze({
         phase, turn, startDistance: startDistance ?? encounter.duel.distance, moveStartedAt,
-        encounterKey: `${inventoryId}:${slot}`,
+        encounterKey: gameDuel?.encounterKey ?? `${inventoryId}:${slot}`,
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,
         operation, moveSubmitted, publicMoveDistance, movePoints: phase === 'uncertain' ? null : movePoints,
         moveHeals: Object.freeze(moveHeals.slice()),
@@ -4971,6 +4988,117 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       await landFence;
     },
   };
+}
+
+// Ruby GameServer sends the Quest duel events at fixed offsets: gamecommand.rb and questcommand.rb list the same
+// entrant events with the same fields. Opening, reward, item and achievement commands stay with their own observers.
+const GAME_QUEST_REPLY_OFFSET = 30;
+const GAME_QUEST_REQUEST_OFFSET = 15;
+const GAME_CHANGE_CHARA_CARD_EVENT = 82; // Game sends a passive ID where Quest sends a CharaCard ID.
+
+function gameReplyForQuest(command) {
+  if (command === QUEST_ERROR_REPLY) return 4;
+  const game = command - GAME_QUEST_REPLY_OFFSET;
+  return (game === 5 || game === 6 || (game >= 11 && game <= 91)) && game !== GAME_CHANGE_CHARA_CARD_EVENT ? game : null;
+}
+
+function questReplyForGame(command) {
+  if (command === 4) return QUEST_ERROR_REPLY;
+  return gameReplyForQuest(command + GAME_QUEST_REPLY_OFFSET) === command ? command + GAME_QUEST_REPLY_OFFSET : null;
+}
+
+/** Run a verified Match Game duel on the Quest battle core through the original command offsets. */
+export function observeGameDuel(gameSocket, opening, { signal, onFinish } = {}) {
+  const socket = {
+    get closed() { return gameSocket.closed; },
+    assertOpen: () => gameSocket.assertOpen(),
+    observe(commands, receive) {
+      const game = [...new Set(commands.map(gameReplyForQuest).filter((command) => command !== null))];
+      return gameSocket.observe(game, (reply) => receive({ ...reply, command: questReplyForGame(reply.command) }));
+    },
+    send(command, fields) {
+      const game = command - GAME_QUEST_REQUEST_OFFSET;
+      if (game < 6 || game > 25) throw new SessionError('protocol');
+      gameSocket.send(game, fields);
+    },
+  };
+  const multi = opening.rule === 1;
+  const blank = opening.playerCardIds.map(() => 0);
+  const encounter = {
+    playerCardIds: opening.playerCardIds, opponentCardIds: opening.opponentCardIds,
+    playerDamage: blank, opponentDamage: opening.opponentCardIds.map(() => 0),
+    duel: { deckSize: opening.deckSize, playerEventDeckSize: opening.playerEventDeckSize,
+      opponentEventDeckSize: opening.opponentEventDeckSize, distance: opening.distance, multi },
+  };
+  const listeners = new Set();
+  let operation = null;
+  let battle = null;
+  const publish = () => {
+    if (!battle) return;
+    const value = battle.sceneSnapshot(operation);
+    for (const listener of [...listeners]) {
+      try { listener(value); } catch { /* View errors cannot change the packet state. */ }
+    }
+    return value;
+  };
+  battle = observeQuestBattle(socket, { inventoryId: 0, questId: 0, deckIndex: 0 }, opening.roomId, encounter,
+    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, encounterKey: opening.roomId });
+  const encounterKey = opening.roomId;
+  const stop = () => void battle.stop('closed');
+  signal?.addEventListener('abort', stop, { once: true });
+  void gameSocket.closed.then(() => battle.stop('network'));
+
+  async function run(kind, options = {}, scope, act) {
+    const { signal: actionSignal, encounterKey: key } = options;
+    if (actionSignal?.aborted) throw new SessionError('cancelled');
+    if (key !== undefined && key !== encounterKey) throw new SessionError('quest-battle-unavailable');
+    const current = battle.sceneSnapshot(operation);
+    if (scope !== undefined && scope !== (kind.startsWith('combat-') ? current.exchange?.key : current.ready?.turn)) {
+      throw new SessionError('quest-battle-unavailable');
+    }
+    if (operation) throw new SessionError('busy');
+    operation = kind;
+    publish();
+    try {
+      await act(actionSignal);
+    } catch (error) {
+      operation = null;
+      publish();
+      throw error;
+    }
+    operation = null;
+    return publish();
+  }
+
+  return Object.freeze({
+    encounterKey,
+    get snapshot() { return battle.sceneSnapshot(operation); },
+    subscribe(listener, { signal: viewSignal } = {}) {
+      if (viewSignal?.aborted || typeof listener !== 'function') return () => {};
+      listeners.add(listener);
+      const unsubscribe = () => listeners.delete(listener);
+      viewSignal?.addEventListener('abort', unsubscribe, { once: true });
+      try { listener(battle.sceneSnapshot(operation)); } catch { /* See publish. */ }
+      return unsubscribe;
+    },
+    ready: (options) => run('ready', options, undefined, (active) => battle.ready(active)),
+    chooseMove: (direction, options = {}) => run('direction', options, options.moveTurn,
+      (active) => battle.choose(direction, active)),
+    chooseCharacter: (index, options = {}) => run('character', options, undefined,
+      (active) => battle.chooseCharacter(index, active)),
+    addMoveCard: (id, options = {}) => run('add', options, options.moveTurn, (active) => battle.addCard(id, options.up, active)),
+    removeMoveCard: (id, options = {}) => run('remove', options, options.moveTurn, (active) => battle.removeCard(id, active)),
+    rotateMoveCard: (id, options = {}) => run('rotate', options, options.moveTurn, (active) => battle.rotateMoveCard(id, active)),
+    commitMove: (options = {}) => run('commit', options, options.moveTurn, (active) => battle.commit(active)),
+    addBattleCard: (id, options = {}) => run('combat-add', options, options.exchangeKey,
+      (active) => battle.addBattleCard(id, options.up, active)),
+    removeBattleCard: (id, options = {}) => run('combat-remove', options, options.exchangeKey,
+      (active) => battle.removeBattleCard(id, active)),
+    rotateBattleCard: (id, options = {}) => run('combat-rotate', options, options.exchangeKey,
+      (active) => battle.rotateBattleCard(id, active)),
+    commitBattle: (options = {}) => run('combat-commit', options, options.exchangeKey, (active) => battle.commitBattle(active)),
+    dispose: stop,
+  });
 }
 
 function activeSession(auth, channels, playerId, sessionKey, { questData, avatarItemInventory, avatarPartInventory, ...initialData },
@@ -5500,7 +5628,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const { level, exp } = initialData.avatar;
         const avatarBefore = Number.isInteger(level) && level > 0 && Number.isInteger(exp) && exp >= 0
           ? Object.freeze({ level, exp }) : null;
-        const play = opening.rule === 0 || opening.rule === 1 ? observeMatchDuelPlay(gameSocket, opening, {
+        const play = opening.rule === 0 || opening.rule === 1 ? observeGameDuel(gameSocket, opening, {
           signal, onFinish: (outcome) => finishMatchDuel(entry, round, outcome),
         }) : null;
         round.resolveGameOpening(Object.freeze({ ...duel, opening, play, avatarBefore,

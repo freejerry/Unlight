@@ -261,8 +261,35 @@ def play_to_finish(pages, out, seconds=540):
                     page.screenshot(path=str(out / f"{role}-turn{turn}-{combat_role}.png"))
                 fight.click()
         if finished == len(pages):
-            return True
+            return claim_rewards(pages, out)
         pages["host"].wait_for_timeout(500)
+    return False
+
+
+def claim_rewards(pages, out, seconds=90):
+    """Close each result, take the offered reward directly, and wait until both peers report the claim."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        settled = 0
+        for role, page in pages.items():
+            battle = page.locator("#quest-map-battle")
+            state = battle.get_attribute("data-outcome-state") if battle.count() else "left"
+            if state in ("settled", "left"):
+                settled += 1
+                continue
+            for selector in ("#quest-battle-result-ok", "#quest-battle-bonus-get", "#quest-battle-bonus-exit"):
+                button = page.locator(selector)
+                if button.count() and button.is_visible() and button.is_enabled():
+                    page.screenshot(path=str(out / f"{role}-{selector[1:]}.png"))
+                    button.click()
+                    print(round(time.monotonic(), 1), role, "clicked", selector, state, flush=True)
+                    page.wait_for_timeout(1500)
+                    break
+        if settled == len(pages):
+            for role, page in pages.items():
+                page.screenshot(path=str(out / f"{role}-claimed.png"))
+            return True
+        pages["host"].wait_for_timeout(700)
     return False
 
 

@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { observeGameDuel } from '../../web-client/session.js';
+import { encodeCommand, readReply } from '../../web-client/wire.js';
+
+import { opening, opening3v3, originalMove, originalCombat, originalTurnTwo, original3v3Change, original3v3Defeat }
+  from './fixtures/match-duel-traces.mjs';
+
+// Original master data base HP (chara_cards.hp) for the captured rosters.
+const hitPoints = new Map([[421, 3], [321, 5], [61, 6], [422, 4], [141, 6], [351, 6], [21, 7], [31, 7], [111, 7],
+  [401, 7], [451, 7], [1, 8], [3, 10], [41, 7], [423, 5]]);
+
+function installCatalog(t) {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const { pathname, searchParams } = new URL(url, 'http://catalog.invalid');
+    if (pathname !== '/api/quest-character-cards') return { ok: false, json: async () => ({}) };
+    const ids = searchParams.get('ids').split(',').map(Number);
+    return { ok: true, json: async () => ({ cards: ids.filter(id => hitPoints.has(id)).map(id => ({ id, hp: hitPoints.get(id) })) }) };
+  };
+  t.after(() => { globalThis.fetch = original; });
+}
+
+export function gamePeer(t, opening, { onFinish } = {}) {
+  const observers = new Set();
+  const writes = [];
+  const lifetime = new AbortController();
+  const socket = {
+    closed: new Promise(() => {}),
+    assertOpen() {},
+    observe(commands, receive) {
+      const observer = { commands, receive };
+      observers.add(observer);
+      return () => observers.delete(observer);
+    },
+    send(command, fields) {
+      writes.push(Buffer.from(encodeCommand(command, fields).slice(2, -1)).toString('hex'));
+    },
+  };
+  const duel = observeGameDuel(socket, opening, { onFinish, signal: lifetime.signal });
+  t.after(() => lifetime.abort());
+  return { duel, writes, receive(...bodies) {
+    for (const hex of bodies) {
+      const body = Buffer.from(hex, 'hex');
+      const command = body.readUInt16BE();
+      for (const observer of [...observers]) {
+        if (observers.has(observer) && observer.commands.includes(command)) observer.receive(readReply(body));
+      }
+    }
+  } };
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+/** Drive one Game peer through an original trace, issuing each recorded request through the public duel API. */
+export async function replayGameTrace(duel, writes, receive, trace, label) {
+  const scope = extra => ({ ...extra, exchangeKey: duel.snapshot.exchange?.key });
+  const moveScope = extra => ({ ...extra, moveTurn: duel.snapshot.ready?.turn });
+  const requests = {
+    7: () => duel.ready(),
+    8: body => duel.chooseMove(body.readInt8(2), moveScope()),
+    9: body => duel.addMoveCard(body.readInt32BE(2), moveScope({ up: body.readInt8(7) === 1 })),
+    10: body => duel.removeMoveCard(body.readInt32BE(2), moveScope()),
+    11: () => duel.commitMove(moveScope()),
+    13: body => duel.addBattleCard(body.readInt32BE(2), scope({ up: body.readInt8(7) === 1 })),
+    14: body => duel.removeBattleCard(body.readInt32BE(2), scope()),
+    15: body => duel.addBattleCard(body.readInt32BE(2), scope({ up: body.readInt8(7) === 1 })),
+    16: body => duel.removeBattleCard(body.readInt32BE(2), scope()),
+    17: body => (duel.snapshot.phase === 'moved' ? duel.rotateBattleCard(body.readInt32BE(2), scope())
+      : duel.rotateMoveCard(body.readInt32BE(2), moveScope())),
+    18: () => duel.commitBattle(scope()),
+    19: () => duel.commitBattle(scope()),
+    20: body => duel.chooseCharacter(body.readInt8(2)),
+  };
+  const rejected = [];
+  for (const line of trace) {
+    const [direction, hex] = line.split(' ');
+    const body = Buffer.from(hex, 'hex');
+    if (direction === 'CS') {
+      const action = requests[body.readUInt16BE()](body);
+      void action.catch(error => rejected.push(`${line}: ${error?.kind ?? error}`));
+      await settle();
+      assert.equal(writes.at(-1), hex, `${label} ${line}`);
+    } else {
+      receive(hex);
+      await settle();
+      const { phase, exchange } = duel.snapshot;
+      assert.notEqual(phase, 'uncertain', `${label} ${line}`);
+      assert.notEqual(exchange?.phase, 'uncertain', `${label} ${line}`);
+    }
+  }
+  await settle();
+  return rejected;
+}
+
+test('the Quest battle core replays an original 18-turn 3vs3 Game duel with a knockout and a draw on both peers', async t => {
+  installCatalog(t);
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/match-3v3-time-up.json', import.meta.url), 'utf8'));
+  for (const role of ['host', 'guest']) {
+    const { roster, trace } = fixture[role];
+    const other = fixture[role === 'host' ? 'guest' : 'host'].roster;
+    const finished = [];
+    const { duel, writes, receive } = gamePeer(t, { ...opening3v3, playerCardIds: roster, opponentCardIds: [other[0], 0, 0] },
+      { onFinish: value => finished.push(value) });
+    assert.deepEqual(await replayGameTrace(duel, writes, receive, trace, role), []);
+    const { turn, outcome, exchangeHistory, roster: parties } = duel.snapshot;
+    assert.equal(turn, 18);
+    assert.equal(finished.length, 1);
+    assert.equal(outcome.state, 'bonus-pending');
+    assert.equal(outcome.duel.result, fixture.hostResult);
+    assert.equal(exchangeHistory.at(-1).boundary, 'terminal');
+    const fallen = parties[role === 'guest' ? 'player' : 'opponent'];
+    assert.equal(fallen.activeIndex, 1);
+    assert.equal(fallen.cards[0].alive, false);
+  }
+});
+
+test('the Quest battle core replays the original 1vs1 Move, both exchanges and turn-two Forward on both peers', async t => {
+  installCatalog(t);
+  for (const [name, fixture] of Object.entries({ originalMove, originalCombat, originalTurnTwo })) {
+    for (const role of ['host', 'guest']) {
+      const { duel, writes, receive } = gamePeer(t, opening);
+      assert.deepEqual(await replayGameTrace(duel, writes, receive, fixture[role], `${name} ${role}`), []);
+      const { turn, result, direction, exchangeHistory } = duel.snapshot;
+      if (name === 'originalTurnTwo') {
+        // The capture ends once turn two's Forward is acknowledged, after both turn-one exchanges.
+        assert.deepEqual([turn, exchangeHistory.length, typeof direction], [2, 2, 'number'], `${name} ${role}`);
+      } else assert.ok(result, `${name} ${role} move result`);
+      if (name === 'originalCombat') assert.ok(exchangeHistory.length >= 1, `${name} ${role} exchanges`);
+    }
+  }
+});
+
+test('the Quest battle core replays the original 3vs3 voluntary and defeated changes with masked foe reserves', async t => {
+  installCatalog(t);
+  const cases = [
+    ['voluntary', original3v3Change, { host: [21, 1, 31], guest: [21, 3, 41] }, () => [21, 0, 0]],
+    ['defeated', original3v3Defeat, { host: [423, 1, 31], guest: [421, 3, 41] }, role => [role === 'host' ? 421 : 423, 0, 0]],
+  ];
+  for (const [kind, fixture, rosters, foe] of cases) {
+    for (const role of ['host', 'guest']) {
+      const { duel, writes, receive } = gamePeer(t, { ...opening3v3, playerCardIds: rosters[role], opponentCardIds: foe(role) });
+      assert.deepEqual(await replayGameTrace(duel, writes, receive, fixture[role], `${kind} ${role}`), []);
+      const { lastCharacterChange, roster } = duel.snapshot;
+      assert.equal(lastCharacterChange?.kind, kind === 'voluntary' ? 'movement' : 'defeated');
+      // The host changed to Evarist #1 in both captures; the guest sees that seat disclosed.
+      const changed = roster[role === 'host' ? 'player' : 'opponent'];
+      assert.equal(changed.activeIndex, 1);
+      assert.equal(changed.cards[1].cardId, 1);
+    }
+  }
+});

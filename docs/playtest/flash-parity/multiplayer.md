@@ -90,7 +90,7 @@
 
 新版在 3vs3 開放 Move 的「更換角色」方向。房主送 `CS8(3)`，Ruby 以 `SC30(3)` 確認，雙方完成移動後 `SC21` 先公開移動結果，再以 `SC19` 開啟換角。房主的 `SC19` 為 `(false,true)`，訪客為 `(true,false)`。新版只讓房主開啟原版換角面板，訪客顯示等待。房主選第二張卡送 `CS20(1)`，Ruby 立即回 `SC42(true,1,1)`，換角階段結束時再補送對手未變更的 `SC42(false,0,21)` 與 `SC20`。訪客只在換角階段收到 `SC42(false,1,1)`，`SC20` 之後才把對手第二欄從 0 改成艾伯李斯特 #1。兩端接著以 `SC24` 進入同一回合的攻防，換上的艾伯李斯特顯示 8/8，主戰技能列切成「精密射擊」。 [房主換角面板](multiplayer-3v3/03-host-change-chooser.jpg) · [訪客等待](multiplayer-3v3/04-guest-change-waiting.jpg) · [房主換角後](multiplayer-3v3/05-host-after-change.jpg) · [訪客看到的對手候補](multiplayer-3v3/06-guest-after-change.jpg)
 
-封包重播測例收錄兩端從 Ready 到攻擊開始的原版 Ruby 本文，逐一核對送出位元組、`SC20` 前不洩漏對手候補，以及換角後的出戰欄位。已知對手欄位遭改寫時會轉為無法確認。1vs1 重新實跑到第一組攻擊階段，畫面與既有流程一致。 [重播測例](../../../tools/legacy-web/check_match_duel_play.mjs) · [1vs1 回歸畫面](multiplayer-3v3/07-1v1-regression-guest.jpg)
+封包重播測例收錄兩端從 Ready 到攻擊開始的原版 Ruby 本文，逐一核對送出位元組、`SC20` 前不洩漏對手候補，以及換角後的出戰欄位。已知對手欄位遭改寫時會轉為無法確認。1vs1 重新實跑到第一組攻擊階段，畫面與既有流程一致。 [重播測例](../../../tools/legacy-web/check_game_duel.mjs) · [1vs1 回歸畫面](multiplayer-3v3/07-1v1-regression-guest.jpg)
 
 死亡換角用房主 `[423,1,31]`、訪客 `[421,3,41]` 實跑。雙方前進到近距離，訪客打出全部行動牌，第一組攻防對房主碧姬媞 #423 造成 5 點傷害。Ruby 不再進行第二組攻防，直接送 `SC27`，房主為 `(false,true)`、訪客為 `(true,false)`，附雙方攻防桌面卡。房主的倒下卡變暗，原版選角面板只開放兩名存活候補，送 `CS20(1)` 後收到 `SC42(true,1,1)`。換角結束時 Ruby 也會重送對手未變更的出戰角色 `SC42(false,0,421)`，新版把這種重送當成原角色保留，不視為換角。`SC28` 之後兩次 `SC70` 清除卡片鎖定、`SC30(2)` 重設方向，第二回合補牌。房主手牌上限因倒下多一張，抽到第二回合的 7 張。訪客看到對手第二欄由 0 變成艾伯李斯特，倒下的碧姬媞在候補欄顯示骷髏。 [房主死亡換角面板](multiplayer-3v3/08-host-defeated-chooser.jpg) · [訪客等待](multiplayer-3v3/09-guest-defeated-waiting.jpg) · [房主第二回合](multiplayer-3v3/10-host-after-defeated-change.jpg) · [訪客第二回合](multiplayer-3v3/11-guest-after-defeated-change.jpg)
 
@@ -102,7 +102,13 @@
 
 換上的角色若沒有戰鬥立繪，換角演出會停住，畫面只顯示「無法顯示已確認的出戰角色」。原先只擷取了約 30 名角色。現在依原版 `chara_cards.stand_image` 補齊 65 張玩家角色立繪，共 77 種。每種取最小的卡號當代表，原始 SWF 以 SHA-256 釘住，其他等級透過 `standImage` 共用。補齊後，同一組角色在第二回合死亡換角時正常換上立繪。
 
-尚待驗收：3vs3 全滅收場。實跑時讓角色先打出移動牌，會觸發原版移動階段技能 `SC80`，新版尚未支援艾伯李斯特精密射擊以外的技能，所以要先完成其他技能。另有繁中 Flash 雙端同局對照、裝備武器換角時的 `SC62` 武器更新、和局後的領獎流程，以及 `SC63` 手牌上限更新的顯示。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
+### 真人對戰改用任務戰鬥核心
+
+原版 `gamecommand.rb` 與 `questcommand.rb` 的戰鬥事件名稱、順序和欄位相同，只差固定編號：Game `SC5`–`SC97` 對應 Quest 加 30，Game `CS6`–`CS25` 對應 Quest 加 15。欄位不同的只有開場 `determine_session`，以及 `change_chara_card_event`（Game 傳被動技能 ID，Quest 傳角色卡 ID）。新版因此不再為真人對戰另寫一套縮小版狀態機，改由 `observeGameDuel` 把 Game 連線換成 Quest 編號，交給已有獨立驗收的任務戰鬥核心。技能、事件牌、被動、變身、武器、手牌效果等任務已處理的事件，對戰也照同一套規則處理。開場仍由 `match-duel-data.js` 驗證；決鬥結束後，核心停止接收，把同一連線交給 `match-duel-reward.js` 處理獎勵。開場後尚未揭露的對手候補欄位，會在換角結束時由 `SC20`／`SC28` 揭露。Game 的 Ready 要等對手也按下，等待上限改為 68 秒。
+
+舊的 `match-duel-play.js` 已移除。原有的原版封包改放在共用 fixture，重播測試改驅動新核心：1vs1 首回合移動、兩組攻防、次回合前進，3vs3 主動換角與死亡換角，以及 18 回合和局，兩端都逐一比對送出的位元組。新核心實跑：3vs3 `[421,321,61]` 對 `[422,141,351]` 打滿 18 回合，途中發生死亡換角；1vs1 古魯瓦爾多對艾伯李斯特，第 4 回合擊倒結算，另一局打滿 18 回合，兩端關閉結果後都直接領取 Gem／Exp。 [新核心 1vs1 領獎](multiplayer-3v3/16-guest-1v1-quest-core-claimed.jpg) · [重播測例](../../../tools/legacy-web/check_game_duel.mjs)
+
+尚待驗收：3vs3 全滅收場，以及其他角色技能在真人對戰的實跑證據。技能邏輯已由任務核心處理，但還需要用會觸發技能的角色實跑。另有繁中 Flash 雙端同局對照、裝備武器換角時的 `SC62` 武器更新、和局後的領獎流程，以及 `SC63` 手牌上限更新的顯示。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
 
 ## 目前整合版
 
@@ -110,7 +116,7 @@
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
-| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領獎、猜高成功、猜錯退出、四葉草重猜、白色石楠 1 不足與石楠 3 補正、升級及同頻道載入返場。3vs3 已實跑開場、對手候補遮蔽、首回合主動換角、死亡換角、18 回合連續對戰，以及第 18 回合依總 HP 判定的勝、敗與和局。其他技能及事件牌、戰鬥訊息、其他道具等級及失效道具提示、3vs3 全滅收場、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [猜錯與道具](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [3vs3 原版盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-3v3-roster-switch-source.md) |
+| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領獎、猜高成功、猜錯退出、四葉草重猜、白色石楠 1 不足與石楠 3 補正、升級及同頻道載入返場。3vs3 已實跑開場、對手候補遮蔽、首回合主動換角、死亡換角、18 回合連續對戰，以及第 18 回合依總 HP 判定的勝、敗與和局。真人對戰已改用任務戰鬥核心。其他技能及事件牌的真人實跑、戰鬥訊息、其他道具等級及失效道具提示、3vs3 全滅收場、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [猜錯與道具](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [3vs3 原版盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-3v3-roster-switch-source.md) |
 | AP／免費對戰次數 | 普通 1vs1 完賽後驗到兩端免費場次 3→2。敗方 AP 維持 5/5，勝方因升級取得 6/6，返場顯示與 Ruby 存檔一致。免費場次用完後的 AP 扣除待驗收。 [雙端實測](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
 

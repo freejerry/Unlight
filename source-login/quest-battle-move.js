@@ -331,7 +331,7 @@ export function createQuestBattleMove({
   }
 
   function errorMessage(error) {
-    if (['quest-battle-uncertain', 'match-duel-play-uncertain'].includes(error?.kind)) return combat ? '無法確認攻防操作。' : '無法確認移動操作。';
+    if (error?.kind === 'quest-battle-uncertain') return combat ? '無法確認攻防操作。' : '無法確認移動操作。';
     if (['quest-card-rejected', 'match-duel-card-rejected', 'match-duel-rotation-rejected'].includes(error?.kind)) return '伺服器未接受這張牌的操作。';
     if (['quest-direction-rejected', 'match-duel-direction-rejected'].includes(error?.kind)) return '伺服器未接受這個移動方向。';
     if (error?.kind === 'quest-character-unavailable') return '目前無法更換角色。';

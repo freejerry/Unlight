@@ -411,7 +411,7 @@ test('interrupting a dispatched create closes Match, and a later full room deliv
   assert.equal(receipt.room.id, ROOM_ID);
   assert.equal(receipt.role, 'host');
   assert.deepEqual(receipt.opening.playerCardIds, [1]);
-  assert.equal(receipt.play.snapshot.phase, 'opening');
+  assert.equal(receipt.play.snapshot.phase, 'encounter');
   assert.ok(peers.slice(4).every(peer => peer.readyState === 1));
   assert.deepEqual(peers[4].writes, [0, 1, 4, 7, 15, 15]);
   assert.deepEqual(peers[5].writes, [0, 1, 4]);
@@ -568,13 +568,13 @@ test('verified normal duel attaches play to the authenticated Game peer and wait
   game.receive(...gameOpeningReplies(21, 1));
   const { opening, play } = await entry.gameOpening;
   assert.equal(Object.isFrozen(play), true);
-  assert.equal(play.snapshot.phase, 'opening');
+  assert.equal(play.snapshot.phase, 'encounter');
   assert.deepEqual(opening.playerCardIds, [21]);
   assert.deepEqual(game.writes, [0, 1, 4]);
   const snapshots = [];
   play.subscribe(snapshot => snapshots.push(snapshot));
   const ready = play.ready({ encounterKey: ROOM_ID });
-  await assert.rejects(play.ready(), { kind: 'match-duel-play-unavailable' });
+  await assert.rejects(play.ready(), { kind: 'busy' });
   assert.deepEqual(game.writes, [0, 1, 4, 7]);
   game.receive(...ORIGINAL_FIRST_DRAW.map(hex => Buffer.from(hex, 'hex')));
   const first = await ready;
@@ -587,7 +587,7 @@ test('verified normal duel attaches play to the authenticated Game peer and wait
   await session.leaveMatchChannel();
   assert.equal(await entry.closed, 'closed');
   assert.equal(play.snapshot.phase, 'closed');
-  await assert.rejects(play.chooseMove(0), { kind: 'match-duel-play-unavailable' });
+  await assert.rejects(play.chooseMove(0), { kind: 'quest-battle-unavailable' });
   assert.deepEqual(game.writes, [0, 1, 4, 7]);
   assert.ok(peers.every(({ readyState }) => readyState === 3));
   assert.deepEqual(retained, []);
