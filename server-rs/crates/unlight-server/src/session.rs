@@ -85,6 +85,11 @@ impl<C> OnlineList<C> {
     }
 
     /// Senders registered in the current minute (`check_connection`).
+    /// Connections registered in one of `minutes` (`check_connection_sec`).
+    pub fn due_in_minutes(&self, minutes: &[u32]) -> Vec<mpsc::UnboundedSender<C>> {
+        self.check.lock().unwrap().values().filter(|(m, _)| minutes.contains(m)).map(|(_, tx)| tx.clone()).collect()
+    }
+
     pub fn due_this_minute(&self) -> Vec<mpsc::UnboundedSender<C>> {
         let minute = chrono::Utc::now().minute();
         self.check.lock().unwrap().values().filter(|(m, _)| *m == minute).map(|(_, tx)| tx.clone()).collect()

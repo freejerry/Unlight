@@ -9,6 +9,7 @@ use unlight_server::services::auth::AuthServer;
 use unlight_server::services::data::DataServer;
 use unlight_server::services::global_chat::GlobalChatServer;
 use unlight_server::services::lobby::LobbyServer;
+use unlight_server::services::matching::MatchServer;
 use unlight_server::services::quest::QuestServer;
 use unlight_server::session::ClientKeys;
 
@@ -18,6 +19,7 @@ enum ServiceKind {
     Data,
     GlobalChat,
     Lobby,
+    Match,
     Quest,
 }
 
@@ -102,6 +104,17 @@ async fn main() -> anyhow::Result<()> {
             tokio::select! {
                 r = serve(service, listener) => r?,
                 _ = tokio::signal::ctrl_c() => tracing::info!("QuestServer: [ShutDown!]"),
+            }
+        }
+        ServiceKind::Match => {
+            db::cache::ensure(&pool).await?;
+            let port = args.port.unwrap_or(ports::MATCH);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service = MatchServer::new(pool.clone(), ClientKeys::from_env(), port);
+            service.setup().await?;
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => tracing::info!("MatchServer: [ShutDown!]"),
             }
         }
         ServiceKind::GlobalChat => {

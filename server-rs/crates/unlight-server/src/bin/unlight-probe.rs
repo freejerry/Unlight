@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use unlight_protocol::wire::{CommandDef, Value};
-use unlight_protocol::{auth, data, lobby, quest, Crypt};
+use unlight_protocol::{auth, data, lobby, quest, r#match, Crypt};
 use unlight_server::client::Client;
 use unlight_srp::Srp;
 
@@ -29,6 +29,9 @@ struct Args {
     /// Seconds to keep reading Data replies.
     #[arg(long, default_value_t = 2)]
     wait: u64,
+    /// Seconds of silence before each `--send` (defaults to `--wait`).
+    #[arg(long)]
+    pace: Option<u64>,
     /// `command=v1,v2,...` sent after login, in order.
     #[arg(long)]
     send: Vec<String>,
@@ -38,6 +41,9 @@ struct Args {
     /// The `--data` address is a Quest server.
     #[arg(long)]
     quest: bool,
+    /// The `--data` address is a Match server; `{room}` in a `--send` is the last room id seen.
+    #[arg(long)]
+    matching: bool,
     /// Play Quest duels and the reward game automatically (fixed policy, for comparisons).
     #[arg(long)]
     autoplay: bool,
@@ -177,6 +183,19 @@ const QUEST: Proto = Proto {
     },
 };
 
+const MATCH: Proto = Proto {
+    receive: r#match::RECEIVE_TABLE,
+    send: r#match::SEND_TABLE,
+    negotiation: |uid| r#match::Request::Negotiation { uid }.encode(),
+    login: |ok, crypted_sign| r#match::Request::Login { ok, crypted_sign }.encode(),
+    decode: |cmd, body| {
+        Ok(match r#match::Response::decode(cmd, body)? {
+            r#match::Response::NegoCert { crypted_sign, ok } => Ok((crypted_sign, ok)),
+            r => Err(r.values()),
+        })
+    },
+};
+
 /// Encode a command from its name and comma-separated field values.
 fn encode_request(table: &[CommandDef], spec: &str) -> anyhow::Result<Vec<u8>> {
     use unlight_protocol::wire::{FieldType, Side, Writer};
@@ -236,19 +255,22 @@ async fn main() -> anyhow::Result<()> {
         anyhow::bail!("login failed: {}", f.cmd)
     };
 
-    let p = if args.quest { &QUEST } else if args.lobby { &LOBBY } else { &DATA };
+    let p = if args.matching { &MATCH } else if args.quest { &QUEST } else if args.lobby { &LOBBY } else { &DATA };
     let mut d = Client::connect(&args.data).await?;
     d.send(&(p.negotiation)(uid)).await?;
     d.crypt = Crypt::from_hex(&strong);
     let mut logged_in = false;
-    let mut pending = args.send.iter();
+    let mut pending = args.send.iter().peekable();
     let mut auto = AutoPlay::default();
+    let mut room = String::new();
     loop {
-        let Some(f) = d.recv(Duration::from_secs(args.wait)).await? else {
+        let secs = if pending.peek().is_some() { args.pace.unwrap_or(args.wait) } else { args.wait };
+        let Some(f) = d.recv(Duration::from_secs(secs)).await? else {
             match pending.next() {
                 Some(spec) => {
                     println!(">> {spec}");
-                    d.send(&encode_request(p.receive, spec)?).await?;
+                    let spec = spec.replace("{room}", &room);
+                    d.send(&encode_request(p.receive, &spec)?).await?;
                     continue;
                 }
                 None => break,
@@ -266,6 +288,14 @@ async fn main() -> anyhow::Result<()> {
         };
         let def = &p.send[f.cmd as usize];
         println!("{}", def.name);
+        if matches!(def.name, "sc_create_room_id" | "sc_matching_info_update" | "sc_match_join_ok" | "sc_quickmatch_join_ok") {
+            if let Some(Value::String(b)) = values.first() {
+                let s = String::from_utf8_lossy(b);
+                if let Some(id) = s.split(',').next().filter(|id| !id.is_empty()) {
+                    room = id.to_string();
+                }
+            }
+        }
         let replies = if args.autoplay { auto.react(def.name, &values) } else { Vec::new() };
         for (fd, v) in def.fields.iter().zip(values) {
             let s = match v {

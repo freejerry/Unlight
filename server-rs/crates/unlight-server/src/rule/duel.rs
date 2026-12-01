@@ -177,13 +177,29 @@ impl World {
                 w.create_ai(1, p.ai_rank);
                 w.ev(Obj::Ai, "one_to_one_ai", vec![]);
             }
-            AiType::DuelAi | AiType::ProfoundAi => unimplemented!("duel and profound AI"),
+            AiType::DuelAi => {
+                // The duel AI plays alpha; `result_exp * 1.0` makes it a Float (already f64 here).
+                w.create_ai(0, crate::rule::ai::CPU_AI_FEAT_ON);
+                w.ev(Obj::Ai, "one_to_one_ai", vec![]);
+            }
+            AiType::ProfoundAi => {
+                w.create_ai(1, crate::rule::ai::CPU_AI_FEAT_ON);
+                w.ev(Obj::Ai, "one_to_one_ai", vec![]);
+            }
             _ => {}
         }
         w.duel.bonus_level = p.bonus_level;
         w.duel.wild_items_id = p.wild_items_id;
         w.duel.wild_items = if p.wild_items_id != 0 { p.wild_items.clone() } else { None };
         w
+    }
+
+    /// MultiDuel#change_player_to_ai(index): the AI takes over the other side.
+    pub fn change_player_to_ai(&mut self, index: usize) {
+        let e = if index == 0 { 1 } else { 0 };
+        self.create_ai(e, crate::rule::ai::CPU_AI_FEAT_ON);
+        self.ev(Obj::Ai, "one_to_one_ai", vec![]);
+        self.duel.ai_type = Some(AiType::ProxyAi);
     }
 
     pub fn first_entrant(&self) -> usize {

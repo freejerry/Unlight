@@ -4,4 +4,5 @@ pub mod auth;
 pub mod data;
 pub mod global_chat;
 pub mod lobby;
+pub mod matching;
 pub mod quest;

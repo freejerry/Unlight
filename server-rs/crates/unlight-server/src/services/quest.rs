@@ -745,7 +745,7 @@ impl QuestServer {
         let uid = conn.session.uid;
         tracing::info!("<UID:{uid}>GameServer:[Cl] [cs_debug_code] {code}");
         let w = conn.world.as_deref_mut().filter(|_| conn.duel_on);
-        duel_ctrl::debug_code(w, code)?;
+        duel_ctrl::debug_code(w, 0, code)?;
         self.pump(conn, ctx).await
     }
 }

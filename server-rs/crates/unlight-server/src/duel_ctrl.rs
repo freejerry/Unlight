@@ -61,8 +61,28 @@ pub struct DuelCtrl {
     pub finished: bool,
 }
 
+/// The controllers of the connections on one duel, by side (`@no`), and the
+/// side whose listener is running.
+#[derive(Debug, Default)]
+pub struct Ctrls {
+    pub cur: usize,
+    pub c: [Option<DuelCtrl>; 2],
+}
+
+fn ctrls(w: &mut World) -> &mut Ctrls {
+    w.ctrl.as_mut().and_then(|d| d.downcast_mut::<Ctrls>()).expect("no DuelCtrl")
+}
+
+/// The controller of the side whose listener is running.
 pub fn ctrl(w: &mut World) -> &mut DuelCtrl {
-    w.ctrl.as_mut().and_then(|d| d.downcast_mut::<DuelCtrl>()).expect("no DuelCtrl")
+    let c = ctrls(w);
+    let cur = c.cur;
+    c.c[cur].as_mut().expect("no DuelCtrl")
+}
+
+/// The controller `set_duel_handler(no, ..)` installed for side `no`.
+pub fn ctrl_at(w: &mut World, no: usize) -> Option<&mut DuelCtrl> {
+    w.ctrl.as_mut().and_then(|d| d.downcast_mut::<Ctrls>()).and_then(|c| c.c[no].as_mut())
 }
 
 // ---------------------------------------------------------------- values
@@ -408,17 +428,18 @@ const ALL: &[H] = &[
     H::RewardFinish,
 ];
 
-fn l(h: H) -> Listener {
-    Listener::Ext(CTRL_BASE + ALL.iter().position(|x| *x == h).unwrap() as u32)
+fn lslot(slot: usize, h: H) -> Listener {
+    Listener::Ext(CTRL_BASE + (slot * ALL.len() + ALL.iter().position(|x| *x == h).unwrap()) as u32)
 }
 
 /// `cs_debug_code(code)` on the connection's duel (`None`: `@duel` is nil).
-pub fn debug_code(w: Option<&mut World>, code: i64) -> anyhow::Result<()> {
+pub fn debug_code(w: Option<&mut World>, slot: usize, code: i64) -> anyhow::Result<()> {
     let no_duel = || anyhow::anyhow!("undefined method `entrants' for nil:NilClass");
-    let (no, foe) = match w.as_ref().and_then(|w| w.ctrl.as_ref()).and_then(|c| c.downcast_ref::<DuelCtrl>()) {
-        Some(c) => (c.no, c.foe),
-        None => (0, 1),
-    };
+    let (no, foe) =
+        match w.as_ref().and_then(|w| w.ctrl.as_ref()).and_then(|c| c.downcast_ref::<Ctrls>()).and_then(|c| c.c[slot].as_ref()) {
+            Some(c) => (c.no, c.foe),
+            None => (0, 1),
+        };
     match code {
         0 => {
             if let Some(w) = w {
@@ -463,6 +484,7 @@ pub fn debug_code(w: Option<&mut World>, code: i64) -> anyhow::Result<()> {
 /// The reward game listeners of `duel_finish_handler` (Quest, Game) on
 /// side `s`'s Reward.
 pub fn set_reward_handler(w: &mut World, s: usize) {
+    let l = |h| lslot(s, h);
     let r = Obj::Reward(s as u8);
     w.add_finish_listener(r, "candidate_cards_list_phase", l(H::RewardCandidate));
     w.add_finish_listener(r, "bottom_dice_num_phase", l(H::RewardBottomDice));
@@ -471,15 +493,14 @@ pub fn set_reward_handler(w: &mut World, s: usize) {
     w.add_finish_listener(r, "reward_event", l(H::RewardFinish));
 }
 
-/// `set_duel_handler(no, rule)`: installs a fresh DuelCtrl in `w.ctrl`.
+/// `set_duel_handler(no, rule)`: installs a fresh DuelCtrl for side `no`.
 pub fn set_duel_handler(w: &mut World, no: usize, rule: i64) {
     w.ctrl_ext = Some(on_event);
-    w.ctrl = Some(Box::new(DuelCtrl::default()));
-    {
-        let c = ctrl(w);
-        c.no = no;
-        c.foe = if no == 1 { 0 } else { 1 };
+    if w.ctrl.as_ref().and_then(|c| c.downcast_ref::<Ctrls>()).is_none() {
+        w.ctrl = Some(Box::new(Ctrls::default()));
     }
+    ctrls(w).c[no] = Some(DuelCtrl { no, foe: if no == 1 { 0 } else { 1 }, ..Default::default() });
+    let l = |h| lslot(no, h);
     let foe = 1 - no;
     let d = Obj::Duel;
     let pe = Obj::Ent(no as u8);
@@ -582,7 +603,8 @@ pub fn set_duel_handler(w: &mut World, no: usize, rule: i64) {
     // `all_cards_add_event_listener(:add_finish_listener_chance_event)`: deck, then each event deck.
     for deck in [Obj::Deck, Obj::EvDeck(0), Obj::EvDeck(1)] {
         for c in deck_all_cards(w, deck) {
-            w.add_finish_listener(Obj::Card(c as u16), "chance_event", l(H::Chance));
+            let lh = lslot(ctrls(w).cur, H::Chance);
+            w.add_finish_listener(Obj::Card(c as u16), "chance_event", lh);
         }
         if deck != Obj::Deck {
             w.add_finish_listener(deck, "create_chance_card_event", l(H::ChanceCreate));
@@ -732,12 +754,20 @@ fn add_foe_chara_listeners(w: &mut World, foe: usize) {
         ("on_passive_event", H::OnPassive(false)),
         ("off_passive_event", H::OffPassive(false)),
     ] {
-        w.add_finish_listener(o, name, l(h));
+        let lh = lslot(ctrls(w).cur, h);
+        w.add_finish_listener(o, name, lh);
     }
 }
 
 fn on_event(w: &mut World, id: u32, src: Obj, ret: Option<&V>) {
-    let h = ALL[id as usize];
+    let h = ALL[id as usize % ALL.len()];
+    let slot = id as usize / ALL.len();
+    let prev = std::mem::replace(&mut ctrls(w).cur, slot);
+    on_side_event(w, h, src, ret);
+    ctrls(w).cur = prev;
+}
+
+fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
     let nil = V::Nil;
     let ret = ret.unwrap_or(&nil).clone();
     let (no, foe) = {
@@ -1026,7 +1056,8 @@ fn on_event(w: &mut World, id: u32, src: Obj, ret: Option<&V>) {
         }
         H::ChanceCreate => {
             let V::Card(c) = ret else { panic!("create_chance_card_event returned {ret:?}") };
-            w.add_finish_listener(Obj::Card(c as u16), "chance_event", l(H::Chance));
+            let lh = lslot(ctrls(w).cur, H::Chance);
+            w.add_finish_listener(Obj::Card(c as u16), "chance_event", lh);
         }
         H::BuffOn(pl) => {
             let mine = at(&ret, 0).truthy() == pl;

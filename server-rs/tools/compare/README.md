@@ -15,3 +15,17 @@ Paths point at the ephemeral locations used in a session; edit them before use.
 - `cpu_deck_compare.sh "<SQL>"`: runs `CharaCardDeck.initialize_CPU_deck` in-process
   (`cpu_deck_init.rb`, in a staged server copy) and the Rust Quest startup on the
   same mutated DB, then diffs the deck tables.
+
+## Match server
+
+`fresh-match.sh` starts the Ruby stack with `--match-channel` and registers a
+second playtest account (`player2`) before snapshotting the database to
+`/tmp/snapshot-m.db`. `mmatch.sh NAME "p1 sends" "p2 sends" [p2 delay]` then
+runs two `unlight-probe --matching` clients against Ruby (13016) and Rust
+(14016) on copies of that snapshot and diffs the packets (room ids and
+keep-alives are normalised) and the `match_logs` rows. `{room}` in a send is
+the last room id the client saw. `CH=n` uses channel `n+1` (port 13016+n),
+for extra channel rows inserted into both the live Ruby DB and the snapshot
+(a radder channel needs its own Ruby `matching.rb -p 13017`). Interleavings
+of the two clients are timing dependent; compare the logic, not the order of
+messages that race.

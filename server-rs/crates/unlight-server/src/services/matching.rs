@@ -1,0 +1,1651 @@
+//! Port of `matching.rb`, `protocol/matchserver.rb`,
+//! `controller/match_controller.rb`, `model/match.rb` and the room parts of
+//! `model/channel.rb` (`MatchServer`, the duel lobby of one channel).
+//!
+//! The original keeps the rooms, the quick-match waiting list and every
+//! connection's `@match` / `@opponent_player` in one EventMachine process
+//! and calls other connections' methods directly. Here they live in one
+//! `State` behind an async mutex, so each command, timer and logout runs to
+//! completion before the next one like the single Ruby thread; what it sends
+//! to other connections goes through their control channel.
+//!
+//! Quirks kept from the original:
+//! - `Match::room_from_player_id` asks `Channel.channel_list[ch]`, a different
+//!   Channel object than the server's own, whose room list is always empty,
+//!   so it never finds a room.
+//! - `OrderHash#reject!` forgets only one of the removed keys, so a removal of
+//!   two rooms at once leaves a key whose room is nil; listing or leaving
+//!   rooms then fails on it. Its key list is walked like a Ruby `Array#each`
+//!   that is modified while walking.
+//! - `add_quickmatch_list` always registers the 3 vs 3 rule.
+//! - The CPU room timers never create a room (`CPU_POP_TABLE` is all false and
+//!   `RADDER_CPU_POP_ENABLE` is false).
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{NaiveDateTime, Timelike};
+use rand::Rng;
+use serde_json::json;
+use sqlx::SqlitePool;
+use tokio::sync::mpsc;
+use unlight_protocol::r#match::{send, Request};
+use unlight_protocol::Inbound;
+
+use crate::db::achievement::{AchEvent, Achievements};
+use crate::db::cache;
+use crate::db::live_avatar::{ruby_index, LiveAvatar};
+use crate::db::match_log::MatchLog;
+use crate::net::{ConnCtx, Service};
+use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
+use crate::time;
+
+const ROLE_ADMIN: i64 = 1;
+const AI_PLAYER_ID: i64 = 1;
+const PLAYER_MATCH: i64 = 0;
+const ROOM_CAP: usize = 2;
+const RULE_3VS3: i64 = 1;
+const STAGE_GATE: i64 = 14;
+const DSS_OK: i64 = 0;
+const DSS_DOWN: i64 = 1;
+const CRULE_FREE: i64 = 0;
+const CRULE_HIGH: i64 = 2;
+const CRULE_RADDER: i64 = 4;
+const CRULE_COST_A: i64 = 5;
+const CRULE_COST_B: i64 = 6;
+const CRULE_EVENT: i64 = 10;
+const DUEL_AP: [i64; 2] = [2, 5];
+const FRIEND_DUEL_AP: [i64; 2] = [1, 3];
+const RADDER_DUEL_AP: [i64; 2] = [1, 1];
+const DUEL_CARDS_NUM: [i64; 2] = [1, 3];
+const DUEL_OPTION_FREE: i64 = 0;
+const DUEL_OPTION_FRIEND: i64 = 1;
+const ERROR_AP_LACK: u32 = 1;
+const ERROR_NO_CURRENT_DECK: u32 = 2;
+const ERROR_NO_RULE_MATCH: u32 = 3;
+const ERROR_DUEL_CREATE_ROOM: u32 = 25;
+const ERROR_DUEL_JOIN_ROOM: u32 = 26;
+const ERROR_DUEL_WRONG_ROOM: u32 = 50;
+const ERROR_DUEL_ALREADY_START: u32 = 51;
+const ERROR_DUEL_RADDER_ERROR: u32 = 53;
+const EVENT_DUEL_3VS3_ACHIEVEMENT_ID: i64 = 1183;
+const EVENT_DUEL_FRIEND_ACHIEVEMENT_ID: i64 = 264;
+/// `DUEL_PENALTY` (locale constants): abort.
+const DUEL_PENALTY_TYPE_AI: i64 = 0;
+const DUEL_PENALTY: i64 = 1;
+const DUEL_RADDER_LIST_CACHE_TIME: i64 = 60 * 60 * 8;
+const CPU_MATCHING_TYPE_COST: i64 = 1;
+const RADDER_DECK_COST_LIMEN: i64 = 5;
+const RADDER_BP_LIMEN: i64 = 300;
+const RADDER_WAITING_TIME: i64 = 3;
+const RADDER_MATCH_USER_MIN: i64 = 10;
+const GAME_CHECK_CONNECT_INTERVAL: u32 = 10;
+const GAME_CHECK_CONNECT_TIME_INTERVAL: u64 = 180;
+const EMPTY_INFO: &str = "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1";
+
+#[derive(Debug)]
+pub enum Control {
+    PushOut,
+    /// `check_connection_sec` reached this connection.
+    CheckSec,
+    /// A payload another connection or a timer sends to this client.
+    Send(Vec<u8>),
+}
+
+// ------------------------------------------------------------------ rooms
+
+#[derive(Debug, Clone)]
+struct AvatarSnap {
+    id: i64,
+    name: String,
+    level: i64,
+    point: i64,
+    win: i64,
+    lose: i64,
+    draw: i64,
+}
+
+/// A `Player[id]` held by a room, with its memoized `current_avatar`.
+#[derive(Debug, Clone)]
+struct PlayerRef {
+    id: i64,
+    avatar: Option<Option<AvatarSnap>>,
+}
+
+#[derive(Debug, Clone)]
+struct Room {
+    id: String,
+    name: String,
+    stage: i64,
+    rule: i64,
+    option: i64,
+    level: i64,
+    players: Vec<Option<PlayerRef>>,
+    cpu_card_data_id: i64,
+    dirty: bool,
+    info_str: String,
+    avatar_ids: Vec<i64>,
+}
+
+impl Room {
+    fn is_cpu(&self) -> bool {
+        self.cpu_card_data_id != 0
+    }
+
+    fn include_player(&self, pl_id: i64) -> anyhow::Result<bool> {
+        let mut ret = false;
+        for p in &self.players {
+            let Some(p) = p else { anyhow::bail!("undefined method `id' for nil:NilClass") };
+            if p.id == pl_id {
+                ret = true;
+            }
+        }
+        Ok(ret)
+    }
+
+    /// `delete_player`: true when the room is left empty.
+    fn delete_player(&mut self, player_id: i64) -> anyhow::Result<bool> {
+        let before = self.players.len();
+        let mut kept = Vec::new();
+        for p in self.players.drain(..) {
+            let Some(pr) = &p else { anyhow::bail!("undefined method `id' for nil:NilClass") };
+            if pr.id != player_id {
+                kept.push(p);
+            }
+        }
+        let removed = kept.len() != before;
+        self.players = kept;
+        let player_exist = if removed { false } else { self.players.iter().any(|p| p.is_some()) };
+        if !player_exist {
+            self.players.clear();
+        }
+        Ok(!player_exist)
+    }
+}
+
+/// `OrderHash`: newest key first; `reject!` forgets only the last matching key.
+#[derive(Debug, Default)]
+struct OrderHash {
+    keys: Vec<String>,
+    map: HashMap<String, Room>,
+}
+
+impl OrderHash {
+    fn insert(&mut self, k: String, v: Room) {
+        if !self.keys.contains(&k) {
+            self.keys.insert(0, k.clone());
+        }
+        self.map.insert(k, v);
+    }
+
+    fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    /// `reject! { room.player_array.size == 0 }`: the Hash when one was removed.
+    fn reject_empty(&mut self) -> bool {
+        let mut del: Option<String> = None;
+        for k in &self.keys {
+            if self.map.get(k).is_some_and(|r| r.players.is_empty()) {
+                del = Some(k.clone());
+            }
+        }
+        // `@keys.delete("")` when nothing matched removes nothing (no room id is empty).
+        if let Some(d) = del {
+            self.keys.retain(|k| *k != d);
+        }
+        let before = self.map.len();
+        self.map.retain(|_, r| !r.players.is_empty());
+        self.map.len() != before
+    }
+}
+
+#[derive(Debug, Clone)]
+struct ChannelRow {
+    id: i64,
+    rule: i64,
+    max: i64,
+    state: i64,
+    count: i64,
+    order: i64,
+    watch_mode: i64,
+    cpu_matching_type: i64,
+    cpu_matching_condition: String,
+    server_type: i64,
+}
+
+impl ChannelRow {
+    fn is_radder(&self) -> bool {
+        matches!(self.rule, CRULE_HIGH | CRULE_RADDER | CRULE_COST_A | CRULE_COST_B)
+    }
+
+    fn congestion_rate(&self) -> anyhow::Result<i64> {
+        anyhow::ensure!(self.max != 0, "divided by 0");
+        Ok(self.count.div_euclid(self.max) * 100)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Started {
+    No,
+    Yes,
+    With(i64),
+}
+
+#[derive(Debug, Clone)]
+struct Waiting {
+    bp: i64,
+    check_val: i64,
+    rule: i64,
+    started: Started,
+    waiting_time: i64,
+    time_limit: NaiveDateTime,
+}
+
+/// What other code sees of one logged-in connection (`@@online_list[pid]`).
+struct ConnShared {
+    conn_id: u64,
+    tx: mpsc::UnboundedSender<Control>,
+    uid: i64,
+    server_type: i64,
+    /// `@match` (its room id, or the room it held after the room went away).
+    match_room: Option<Room>,
+    /// `@opponent_player` (a player id).
+    opponent: Option<i64>,
+    match_log: Option<i64>,
+}
+
+#[derive(Default)]
+struct State {
+    /// `server_channel`: looked up (and booted) once.
+    channel: Option<ChannelRow>,
+    channel_looked_up: bool,
+    rooms: OrderHash,
+    player_list: Vec<i64>,
+    waiting: Vec<(i64, Waiting)>,
+    conns: HashMap<i64, ConnShared>,
+    /// `MatchController`'s module-level `@match` used by the CPU quick match.
+    cpu_match: Option<String>,
+}
+
+/// Payloads to deliver, by player id, after the state lock is released.
+#[derive(Default)]
+struct Out(Vec<(i64, Vec<u8>)>);
+
+impl Out {
+    fn to(&mut self, pid: i64, p: Vec<u8>) {
+        self.0.push((pid, p));
+    }
+}
+
+pub struct MatchServer {
+    pool: SqlitePool,
+    keys: ClientKeys,
+    port: u16,
+    online: OnlineList<Control>,
+    st: tokio::sync::Mutex<State>,
+}
+
+#[derive(Default)]
+pub struct MatchConn {
+    session: Session,
+    avatar: Option<LiveAvatar>,
+    last_connect: Option<std::time::Instant>,
+}
+
+async fn penalty(pool: &SqlitePool, uid: i64) -> anyhow::Result<bool> {
+    Ok(cache::get(pool, &format!("penalty_id:{uid}")).await?.is_some_and(|v| v != json!(false)))
+}
+
+/// `@player.current_avatar` (the first avatar).
+async fn current_avatar_id(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<i64>> {
+    Ok(sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?)
+}
+
+async fn avatar_snap(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<AvatarSnap>> {
+    let r: Option<(i64, Option<String>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT id, name, level, point, win, lose, draw FROM avatars WHERE id = ?")
+            .bind(aid)
+            .fetch_optional(pool)
+            .await?;
+    Ok(r.map(|(id, name, level, point, win, lose, draw)| AvatarSnap {
+        id,
+        name: name.unwrap_or_default(),
+        level: level.unwrap_or(0),
+        point: point.unwrap_or(0),
+        win: win.unwrap_or(0),
+        lose: lose.unwrap_or(0),
+        draw: draw.unwrap_or(0),
+    }))
+}
+
+/// `chara_card_decks[current_deck]` of a freshly read avatar.
+async fn duel_deck_id(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<i64>> {
+    let cd: Option<Option<i64>> = sqlx::query_scalar("SELECT current_deck FROM avatars WHERE id = ?").bind(aid).fetch_optional(pool).await?;
+    let cd = cd.flatten().unwrap_or(0);
+    let decks: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id").bind(aid).fetch_all(pool).await?;
+    Ok(ruby_index(decks.len(), cd).map(|i| decks[i]))
+}
+
+/// `deck.cards.size` (inventories whose CharaCard exists).
+async fn deck_cards_size(pool: &SqlitePool, deck: i64) -> anyhow::Result<i64> {
+    let rows: Vec<(Option<i64>, i64)> = sqlx::query_as(
+        "SELECT ci.position, (SELECT COUNT(*) FROM chara_cards c WHERE c.id = ci.chara_card_id) \
+         FROM card_inventories ci WHERE ci.chara_card_deck_id = ?",
+    )
+    .bind(deck)
+    .fetch_all(pool)
+    .await?;
+    if rows.len() > 1 && rows.iter().any(|r| r.0.is_none()) {
+        anyhow::bail!("undefined method `positon=' for CardInventory");
+    }
+    Ok(rows.iter().filter(|r| r.1 > 0).count() as i64)
+}
+
+/// `chara_card_decks[current_deck].card_inventories` chara card ids, as `current_cards_ids`.
+async fn current_cards_ids(pool: &SqlitePool, aid: i64) -> anyhow::Result<String> {
+    let mut ret: Vec<String> = vec!["-1".into(); 3];
+    if let Some(deck) = duel_deck_id(pool, aid).await? {
+        let ids: Vec<Option<i64>> = sqlx::query_scalar("SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id")
+            .bind(deck)
+            .fetch_all(pool)
+            .await?;
+        for (i, c) in ids.into_iter().enumerate() {
+            let v = c.map(|c| c.to_string()).unwrap_or_default();
+            if i < ret.len() {
+                ret[i] = v;
+            } else {
+                ret.push(v);
+            }
+        }
+    }
+    Ok(ret.join(","))
+}
+
+/// `CpuCardData#current_cards_ids`.
+async fn cpu_current_cards_ids(pool: &SqlitePool, id: i64) -> anyhow::Result<String> {
+    let cc: Option<Option<String>> =
+        sqlx::query_scalar("SELECT chara_card_id FROM cpu_card_datas WHERE id = ?").bind(id).fetch_optional(pool).await?;
+    let Some(cc) = cc else { anyhow::bail!("undefined method `current_cards_ids' for nil:NilClass") };
+    let cc = cc.unwrap_or_default();
+    let mut ret: Vec<String> = vec!["-1".into(); 3];
+    if !cc.is_empty() {
+        let mut ids: Vec<&str> = cc.split('+').collect();
+        while ids.last() == Some(&"") {
+            ids.pop();
+        }
+        for (i, s) in ids.iter().enumerate() {
+            let v = crate::db::achievement::ruby_to_i(s).to_string();
+            if i < ret.len() {
+                ret[i] = v;
+            } else {
+                ret.push(v);
+            }
+        }
+    }
+    Ok(ret.join(","))
+}
+
+/// `duel_check_energy(ap)`.
+async fn duel_check_energy(pool: &SqlitePool, aid: i64, ap: Option<i64>) -> anyhow::Result<bool> {
+    let Some(ap) = ap else { return Ok(false) };
+    let r: Option<(Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT free_duel_count, energy FROM avatars WHERE id = ?").bind(aid).fetch_optional(pool).await?;
+    let (free, energy) = r.unwrap_or((None, None));
+    Ok(free.unwrap_or(0) > 0 || energy.unwrap_or(0) >= ap)
+}
+
+fn ap_of(table: &[i64; 2], rule: i64) -> Option<i64> {
+    ruby_index(2, rule).map(|i| table[i])
+}
+
+async fn player_role_ip(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<(Option<i64>, Option<String>)>> {
+    Ok(sqlx::query_as("SELECT role, last_ip FROM players WHERE id = ?").bind(pid).fetch_optional(pool).await?)
+}
+
+async fn player_ref(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<PlayerRef>> {
+    Ok(player_role_ip(pool, pid).await?.map(|_| PlayerRef { id: pid, avatar: None }))
+}
+
+impl MatchServer {
+    pub fn new(pool: SqlitePool, keys: ClientKeys, port: u16) -> Arc<Self> {
+        Arc::new(Self { pool, keys, port, online: OnlineList::default(), st: tokio::sync::Mutex::new(State::default()) })
+    }
+
+    /// `MatchServer.setup` + the EventMachine timers of matching.rb.
+    pub async fn setup(self: &Arc<Self>) -> anyhow::Result<()> {
+        cache::ensure(&self.pool).await?;
+        {
+            let mut st = self.st.lock().await;
+            self.server_channel(&mut st).await?;
+            if st.channel.is_none() {
+                tracing::error!("MatchServer: not regist Channel!!");
+            }
+        }
+        let every = |secs: u64, f: fn(Arc<Self>) -> futures_box::BoxFuture| {
+            let me = Arc::downgrade(self);
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(Duration::from_secs(secs));
+                tick.tick().await;
+                loop {
+                    tick.tick().await;
+                    let Some(s) = me.upgrade() else { break };
+                    f(s).await;
+                }
+            });
+        };
+        every(60, |s| {
+            Box::pin(async move {
+                if let Err(e) = s.check_boot().await {
+                    tracing::error!("MatchServer [check_connection:] fatal error {e:#}");
+                }
+            })
+        });
+        every(60 / GAME_CHECK_CONNECT_INTERVAL as u64, |s| {
+            Box::pin(async move {
+                s.check_connection_sec();
+            })
+        });
+        every(5, |s| {
+            Box::pin(async move {
+                if let Err(e) = s.radder_match_update().await {
+                    tracing::error!("MatchServer [check_connection:] fatal error {e:#}");
+                }
+            })
+        });
+        Ok(())
+    }
+
+    /// `server_channel`: `Channel.filter(host: "0.0.0.0", port:)` booted on first use.
+    async fn server_channel(&self, st: &mut State) -> anyhow::Result<()> {
+        if st.channel.is_none() {
+            let r: Option<(i64,)> = sqlx::query_as("SELECT id FROM channels WHERE host = '0.0.0.0' AND port = ? ORDER BY id LIMIT 1")
+                .bind(self.port as i64)
+                .fetch_optional(&self.pool)
+                .await?;
+            if let Some((id,)) = r {
+                // boot: count = 0, state = DSS_OK.
+                let now = time::format(time::now());
+                sqlx::query("UPDATE channels SET count = 0, state = ?, updated_at = ? WHERE id = ? AND (count IS NOT 0 OR state IS NOT ?)")
+                    .bind(DSS_OK)
+                    .bind(&now)
+                    .bind(id)
+                    .bind(DSS_OK)
+                    .execute(&self.pool)
+                    .await?;
+                st.channel = self.load_channel(id).await?;
+            }
+            st.channel_looked_up = true;
+        }
+        Ok(())
+    }
+
+    async fn load_channel(&self, id: i64) -> anyhow::Result<Option<ChannelRow>> {
+        #[allow(clippy::type_complexity)]
+        let r: Option<(i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<String>, Option<i64>)> =
+            sqlx::query_as(
+                "SELECT id, rule, max, state, count, \"order\", watch_mode, cpu_matching_type, cpu_matching_condition, server_type \
+                 FROM channels WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(r.map(|(id, rule, max, state, count, order, watch_mode, cmt, cmc, st)| ChannelRow {
+            id,
+            rule: rule.unwrap_or(0),
+            max: max.unwrap_or(0),
+            state: state.unwrap_or(0),
+            count: count.unwrap_or(0),
+            order: order.unwrap_or(0),
+            watch_mode: watch_mode.unwrap_or(0),
+            cpu_matching_type: cmt.unwrap_or(0),
+            cpu_matching_condition: cmc.unwrap_or_default(),
+            server_type: st.unwrap_or(0),
+        }))
+    }
+
+    async fn save_channel(&self, id: i64, col: &str, v: i64) -> anyhow::Result<()> {
+        let now = time::format(time::now());
+        sqlx::query(&format!("UPDATE channels SET {col} = ?, updated_at = ? WHERE id = ? AND {col} IS NOT ?"))
+            .bind(v)
+            .bind(now)
+            .bind(id)
+            .bind(v)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// The 60 s timer: `check_boot` then `update_login_count`.
+    async fn check_boot(&self) -> anyhow::Result<()> {
+        let mut st = self.st.lock().await;
+        if let Some(ch) = st.channel.clone() {
+            let Some(ch) = self.load_channel(ch.id).await? else { anyhow::bail!("Record not found") };
+            st.channel = Some(ch.clone());
+            // before_channel
+            let cs: Vec<(i64,)> =
+                sqlx::query_as("SELECT id FROM channels WHERE rule = ? AND server_type = ? ORDER BY \"order\"")
+                    .bind(ch.rule)
+                    .bind(ch.server_type)
+                    .fetch_all(&self.pool)
+                    .await?;
+            let mut b = None;
+            for (i, (id,)) in cs.iter().enumerate() {
+                if *id == ch.id && i > 0 {
+                    b = Some(cs[i - 1].0);
+                }
+            }
+            if let Some(b) = b {
+                if ch.rule != 0 {
+                    let Some(b) = self.load_channel(b).await? else { anyhow::bail!("Record not found") };
+                    if ch.state == DSS_DOWN {
+                        if b.congestion_rate()? > 90 {
+                            // boot(false)
+                            self.save_channel(ch.id, "state", DSS_OK).await?;
+                        }
+                    } else if b.congestion_rate()? < 70 && ch.congestion_rate()? < RADDER_MATCH_USER_MIN {
+                        self.save_channel(ch.id, "state", DSS_DOWN).await?;
+                    }
+                    st.channel = self.load_channel(ch.id).await?;
+                }
+            }
+        }
+        // update_login_count: `@@server_channel.update_count`.
+        let n = st.player_list.len() as i64;
+        let Some(ch) = st.channel.as_mut() else { anyhow::bail!("undefined method `update_count' for nil:NilClass") };
+        ch.count = n;
+        let (id, c) = (ch.id, ch.count);
+        self.save_channel(id, "count", c).await?;
+        Ok(())
+    }
+
+    /// `check_connection_sec`: keep-alive to the connections registered in the
+    /// minutes of this second's slice.
+    fn check_connection_sec(&self) {
+        let t = time::now().second();
+        let split = 60 / GAME_CHECK_CONNECT_INTERVAL;
+        let lo = t / split * split;
+        let mins: Vec<u32> = (lo..lo + split).collect();
+        for tx in self.online.due_in_minutes(&mins) {
+            let _ = tx.send(Control::CheckSec);
+        }
+        tracing::info!("MatchServer: [Login Num] {}", self.online.len());
+    }
+
+    fn deliver(&self, st: &State, out: Out, me: Option<(i64, &mut ConnCtx<Control>)>) {
+        // EventMachine writes every `send_data` into the socket buffers in the
+        // order the handlers run. Payloads for registered connections go through
+        // their queues (the caller's too), so a reply never overtakes a message
+        // another connection's handler queued for it earlier.
+        let mut me = me;
+        for (pid, p) in out.0 {
+            if let Some(c) = st.conns.get(&pid) {
+                let _ = c.tx.send(Control::Send(p));
+            } else if let Some((_, ctx)) = me.as_mut().filter(|(id, _)| *id == pid) {
+                ctx.send(p);
+            }
+        }
+    }
+
+    /// `room_info_str` of a room (recomputed when dirty).
+    async fn room_info_str(&self, room: &mut Room) -> anyhow::Result<String> {
+        if room.dirty {
+            let mut ret: Vec<String> = vec![room.id.clone(), room.name.clone(), room.stage.to_string(), room.rule.to_string()];
+            room.avatar_ids.clear();
+            let full = room.players.len() == ROOM_CAP;
+            let n_players = room.players.len();
+            for i in 0..ROOM_CAP {
+                let mut av = None;
+                let mut pid = None;
+                if let Some(Some(p)) = room.players.get_mut(i) {
+                    pid = Some(p.id);
+                    if p.avatar.is_none() {
+                        let a = match current_avatar_id(&self.pool, p.id).await? {
+                            Some(a) => avatar_snap(&self.pool, a).await?,
+                            None => None,
+                        };
+                        p.avatar = Some(a);
+                    }
+                    av = p.avatar.clone().flatten();
+                }
+                match &av {
+                    Some(a) => {
+                        room.avatar_ids.push(a.id);
+                        ret.extend([
+                            a.id.to_string(),
+                            a.name.clone(),
+                            a.level.to_string(),
+                            a.point.to_string(),
+                            a.win.to_string(),
+                            a.lose.to_string(),
+                            a.draw.to_string(),
+                        ]);
+                    }
+                    None => {
+                        room.avatar_ids.push(-1);
+                        ret.extend(std::iter::repeat("-1".to_string()).take(7));
+                    }
+                }
+                if i < n_players && full && pid.is_some() {
+                    if pid == Some(AI_PLAYER_ID) {
+                        ret.push(cpu_current_cards_ids(&self.pool, room.cpu_card_data_id).await?);
+                    } else {
+                        let Some(a) = av else { anyhow::bail!("undefined method `current_cards_ids' for nil:NilClass") };
+                        // current_cards_ids refreshes the memoized avatar.
+                        let fresh = avatar_snap(&self.pool, a.id).await?;
+                        if let Some(Some(p)) = room.players.get_mut(i) {
+                            p.avatar = Some(fresh);
+                        }
+                        ret.push(current_cards_ids(&self.pool, a.id).await?);
+                    }
+                } else {
+                    ret.push("-1,-1,-1".into());
+                }
+            }
+            room.info_str = ret.join(",");
+            room.dirty = false;
+        }
+        Ok(room.info_str.clone())
+    }
+
+    /// `Match.create_room` (never finds an older room of the player).
+    #[allow(clippy::too_many_arguments)]
+    async fn create_room(
+        &self,
+        st: &mut State,
+        player_id: i64,
+        name: &str,
+        stage: i64,
+        rule: i64,
+        option: i64,
+        level: i64,
+        cpu_card_data_id: i64,
+    ) -> anyhow::Result<String> {
+        let seed = time::now().and_utc().timestamp() + rand::thread_rng().gen_range(0..1024);
+        let id = format!("{:x}", md5::compute(seed.to_string().as_bytes()))[..11].to_string();
+        let room = Room {
+            id: id.clone(),
+            name: name.to_string(),
+            stage,
+            rule,
+            option,
+            level,
+            players: vec![player_ref(&self.pool, player_id).await?],
+            cpu_card_data_id,
+            dirty: true,
+            info_str: String::new(),
+            avatar_ids: Vec::new(),
+        };
+        st.rooms.insert(id.clone(), room);
+        Ok(id)
+    }
+
+    /// `Match::room_join`: the room's player ids, or None.
+    async fn room_join(&self, st: &mut State, room_id: &str, player_id: i64) -> anyhow::Result<Option<Vec<i64>>> {
+        let pl = player_ref(&self.pool, player_id).await?;
+        let Some(room) = st.rooms.map.get_mut(room_id) else { return Ok(None) };
+        if room.players.len() < ROOM_CAP {
+            room.dirty = true;
+            room.players.push(pl);
+            let mut ret = Vec::new();
+            for p in &room.players {
+                let Some(p) = p else { anyhow::bail!("undefined method `id' for nil:NilClass") };
+                ret.push(p.id);
+            }
+            return Ok(Some(ret));
+        }
+        Ok(None)
+    }
+
+    /// `Match::exit_room`.
+    fn exit_room(st: &mut State, player_id: i64) -> anyhow::Result<bool> {
+        let mut ret = false;
+        let mut i = 0;
+        while i < st.rooms.keys.len() {
+            let k = st.rooms.keys[i].clone();
+            let Some(r) = st.rooms.map.get_mut(&k) else { anyhow::bail!("undefined method `delete_player' for nil:NilClass") };
+            if r.delete_player(player_id)? {
+                ret = st.rooms.reject_empty();
+            }
+            i += 1;
+        }
+        Ok(ret)
+    }
+
+    async fn broadcast_info(&self, st: &mut State, out: &mut Out, room_id: &str) -> anyhow::Result<String> {
+        let mut room = match st.rooms.map.get(room_id) {
+            Some(r) => r.clone(),
+            None => anyhow::bail!("undefined method `room_info_str' for nil:NilClass"),
+        };
+        let info = self.room_info_str(&mut room).await?;
+        st.rooms.map.insert(room_id.to_string(), room);
+        for p in st.player_list.clone() {
+            if st.conns.contains_key(&p) {
+                out.to(p, send::sc_matching_info_update(&info));
+            }
+        }
+        Ok(info)
+    }
+
+    /// `@match.room_info_str` for a connection's own `@match` (which may have left the room list).
+    async fn own_room_info(&self, st: &mut State, pid: i64) -> anyhow::Result<String> {
+        let Some(mut room) = st.conns.get(&pid).and_then(|c| c.match_room.clone()) else {
+            anyhow::bail!("undefined method `room_info_str' for nil:NilClass")
+        };
+        let live = st.rooms.map.get(&room.id).cloned();
+        if let Some(l) = live {
+            room = l;
+        }
+        let info = self.room_info_str(&mut room).await?;
+        if st.rooms.map.contains_key(&room.id) {
+            st.rooms.map.insert(room.id.clone(), room.clone());
+        }
+        if let Some(c) = st.conns.get_mut(&pid) {
+            c.match_room = Some(room);
+        }
+        Ok(info)
+    }
+
+    fn set_match(st: &mut State, pid: i64, room_id: Option<&str>) {
+        let room = room_id.and_then(|r| st.rooms.map.get(r).cloned());
+        if let Some(c) = st.conns.get_mut(&pid) {
+            c.match_room = room;
+        }
+    }
+
+    fn match_id(st: &State, pid: i64) -> Option<String> {
+        st.conns.get(&pid).and_then(|c| c.match_room.as_ref().map(|r| r.id.clone()))
+    }
+
+    /// `cs_room_exit` of connection `pid`.
+    fn room_exit<'a>(&'a self, st: &'a mut State, out: &'a mut Out, pid: i64) -> futures_box::BoxFutureR<'a> {
+        Box::pin(async move {
+            if st.conns.contains_key(&pid) && st.channel.is_some() && Self::exit_room(st, pid)? {
+                let Some(mid) = Self::match_id(st, pid) else { anyhow::bail!("undefined method `id' for nil:NilClass") };
+                MatchLog::delete_cache(&self.pool, &mid).await?;
+                for p in st.player_list.clone() {
+                    if st.conns.contains_key(&p) {
+                        out.to(p, send::sc_delete_room_id(&mid));
+                    }
+                }
+                out.to(pid, send::sc_room_exit_success());
+                let opp = st.conns.get(&pid).and_then(|c| c.opponent);
+                if let Some(o) = opp {
+                    if let Some(oc) = st.conns.get_mut(&o) {
+                        oc.opponent = None;
+                    }
+                    self.room_exit(st, out, o).await?;
+                    if let Some(c) = st.conns.get_mut(&pid) {
+                        c.opponent = None;
+                    }
+                }
+            }
+            if let Some(c) = st.conns.get_mut(&pid) {
+                c.match_room = None;
+                c.match_log = None;
+            }
+            Ok(())
+        })
+    }
+
+    fn channel(st: &State) -> anyhow::Result<ChannelRow> {
+        st.channel.clone().ok_or_else(|| anyhow::anyhow!("undefined method for nil:NilClass (server_channel)"))
+    }
+
+    async fn conn_avatar(&self, pid: i64) -> anyhow::Result<i64> {
+        current_avatar_id(&self.pool, pid).await?.ok_or_else(|| anyhow::anyhow!("undefined method for nil:NilClass (current_avatar)"))
+    }
+
+    /// The shared deck checks: Some(error) to send.
+    async fn deck_error(&self, aid: i64) -> anyhow::Result<Option<u32>> {
+        match duel_deck_id(&self.pool, aid).await? {
+            None => Ok(Some(ERROR_NO_CURRENT_DECK)),
+            Some(d) if deck_cards_size(&self.pool, d).await? < 1 => Ok(Some(ERROR_NO_CURRENT_DECK)),
+            _ => Ok(None),
+        }
+    }
+
+    async fn duel_cards_size(&self, aid: i64) -> anyhow::Result<i64> {
+        match duel_deck_id(&self.pool, aid).await? {
+            Some(d) => deck_cards_size(&self.pool, d).await,
+            None => anyhow::bail!("undefined method `cards' for nil:NilClass"),
+        }
+    }
+
+    async fn ach_check(&self, aid: i64, ids: Vec<i64>) -> anyhow::Result<()> {
+        let mut a = Achievements::new(&self.pool, aid).await?;
+        a.no_event = true;
+        a.achievement_check(Some(ids), None, 0, true, false).await?;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ commands
+
+    async fn cs_add_quickmatch_list(&self, st: &mut State, out: &mut Out, pid: i64, uid: i64, rule: i64) -> anyhow::Result<()> {
+        if penalty(&self.pool, uid).await? {
+            out.to(pid, send::sc_error_no(ERROR_DUEL_CREATE_ROOM));
+            return Ok(());
+        }
+        let aid = self.conn_avatar(pid).await?;
+        if let Some(e) = self.deck_error(aid).await? {
+            out.to(pid, send::sc_error_no(e));
+            return Ok(());
+        }
+        let need_ap = ap_of(&RADDER_DUEL_AP, rule);
+        if need_ap.is_none() {
+            out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
+            return Ok(());
+        }
+        if !duel_check_energy(&self.pool, aid, need_ap).await? {
+            out.to(pid, send::sc_error_no(ERROR_AP_LACK));
+            return Ok(());
+        }
+        let ch = Self::channel(st)?;
+        if !(self.duel_cards_size(aid).await? == DUEL_CARDS_NUM[RULE_3VS3 as usize] || !ch.is_radder()) {
+            out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
+            return Ok(());
+        }
+        // add_quickmatch_list (rule = RULE_3VS3)
+        if let Some(i) = st.waiting.iter().position(|(k, _)| *k == pid) {
+            tracing::info!("<UID:{uid}>MatchServer: [cs_add_quickmatch_list] already add list player:{pid}");
+            st.waiting.remove(i);
+            out.to(pid, send::sc_quickmatch_cancel());
+            return Ok(());
+        }
+        let deck = duel_deck_id(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `current_cost' for nil"))?;
+        let check_val = crate::db::avatar::deck_current_cost(&self.pool, aid, deck).await?;
+        let bp: Option<i64> = sqlx::query_scalar("SELECT point FROM avatars WHERE id = ?").bind(aid).fetch_one(&self.pool).await?;
+        let limit = rand::thread_rng().gen_range(60..=120);
+        st.waiting.push((
+            pid,
+            Waiting {
+                bp: bp.unwrap_or(0),
+                check_val,
+                rule: RULE_3VS3,
+                started: Started::No,
+                waiting_time: RADDER_WAITING_TIME,
+                time_limit: time::now() + chrono::Duration::seconds(limit),
+            },
+        ));
+        let _ = ERROR_DUEL_RADDER_ERROR;
+        out.to(pid, send::sc_quickmatch_regist_ok());
+        Ok(())
+    }
+
+    async fn cs_create_room(
+        &self,
+        st: &mut State,
+        out: &mut Out,
+        pid: i64,
+        uid: i64,
+        name: &str,
+        (stage, rule, option, level): (i64, i64, i64, i64),
+    ) -> anyhow::Result<()> {
+        let ch = Self::channel(st)?;
+        if ch.is_radder() {
+            return Ok(());
+        }
+        if penalty(&self.pool, uid).await? && DUEL_PENALTY == DUEL_PENALTY_TYPE_AI {
+            out.to(pid, send::sc_error_no(ERROR_DUEL_CREATE_ROOM));
+            return Ok(());
+        }
+        let aid = self.conn_avatar(pid).await?;
+        if let Some(e) = self.deck_error(aid).await? {
+            out.to(pid, send::sc_error_no(e));
+            return Ok(());
+        }
+        let need_ap = if option == DUEL_OPTION_FREE { ap_of(&DUEL_AP, rule) } else { ap_of(&FRIEND_DUEL_AP, rule) };
+        if need_ap.is_none() {
+            out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
+            return Ok(());
+        }
+        if !duel_check_energy(&self.pool, aid, need_ap).await? {
+            out.to(pid, send::sc_error_no(ERROR_AP_LACK));
+            return Ok(());
+        }
+        let cards_num = ruby_index(2, rule).map(|i| DUEL_CARDS_NUM[i]);
+        if Some(self.duel_cards_size(aid).await?) != cards_num {
+            out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
+            return Ok(());
+        }
+        if Self::match_id(st, pid).is_none() {
+            let id = self.create_room(st, pid, name, stage, rule, option, level, PLAYER_MATCH).await?;
+            Self::set_match(st, pid, Some(&id));
+            out.to(pid, send::sc_create_room_id(&id));
+            let info = self.broadcast_info(st, out, &id).await?;
+            Self::set_match(st, pid, Some(&id));
+            tracing::info!("<UID:{uid}>GameServer: [create_room] id:{info}");
+        }
+        Ok(())
+    }
+
+    /// `normal_join` / `cpu_join` / `cpu_quickmatch_join` share these checks; None when they pass.
+    async fn join_checks(&self, st: &mut State, out: &mut Out, pid: i64, need_ap: Option<i64>, rule: i64) -> anyhow::Result<bool> {
+        let aid = self.conn_avatar(pid).await?;
+        if let Some(e) = self.deck_error(aid).await? {
+            out.to(pid, send::sc_error_no(e));
+            Self::set_match(st, pid, None);
+            return Ok(false);
+        }
+        if !duel_check_energy(&self.pool, aid, need_ap).await? {
+            out.to(pid, send::sc_error_no(ERROR_AP_LACK));
+            Self::set_match(st, pid, None);
+            return Ok(false);
+        }
+        let cards_num = ruby_index(2, rule).map(|i| DUEL_CARDS_NUM[i]);
+        if Some(self.duel_cards_size(aid).await?) != cards_num {
+            out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
+            Self::set_match(st, pid, None);
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    async fn join_option(&self, st: &State, pid: i64) -> anyhow::Result<(i64, i64)> {
+        let room = st.conns.get(&pid).and_then(|c| c.match_room.clone()).ok_or_else(|| anyhow::anyhow!("no @match"))?;
+        let Some(Some(host)) = room.players.first() else { anyhow::bail!("undefined method `id' for nil:NilClass") };
+        let stp = st.conns.get(&pid).map(|c| c.server_type).unwrap_or(0);
+        let friend = crate::db::social::is_friend(&self.pool, pid, host.id, stp).await?;
+        Ok((if friend { DUEL_OPTION_FRIEND } else { DUEL_OPTION_FREE }, room.rule))
+    }
+
+    async fn create_match_log(&self, st: &mut State, pid: i64, get_bp: i64) -> anyhow::Result<()> {
+        let ch = Self::channel(st)?;
+        let room = st.conns.get(&pid).and_then(|c| c.match_room.clone()).ok_or_else(|| anyhow::anyhow!("no @match"))?;
+        let ml = MatchLog::create_room(
+            &self.pool,
+            ch.id,
+            &room.name,
+            room.stage,
+            &room.avatar_ids,
+            room.rule,
+            &room.id,
+            room.cpu_card_data_id,
+            ch.server_type,
+            ch.watch_mode,
+            get_bp,
+            ch.rule,
+        )
+        .await?;
+        if let Some(c) = st.conns.get_mut(&pid) {
+            c.match_log = Some(ml);
+        }
+        Ok(())
+    }
+
+    async fn normal_join(&self, st: &mut State, out: &mut Out, pid: i64, uid: i64, room_id: &str) -> anyhow::Result<()> {
+        if penalty(&self.pool, uid).await? {
+            out.to(pid, send::sc_error_no(ERROR_DUEL_JOIN_ROOM));
+            Self::set_match(st, pid, None);
+            return Ok(());
+        }
+        let aid = self.conn_avatar(pid).await?;
+        if let Some(e) = self.deck_error(aid).await? {
+            out.to(pid, send::sc_error_no(e));
+            Self::set_match(st, pid, None);
+            return Ok(());
+        }
+        let (option, rule) = self.join_option(st, pid).await?;
+        let need_ap = if option == DUEL_OPTION_FREE { ap_of(&DUEL_AP, rule) } else { ap_of(&FRIEND_DUEL_AP, rule) };
+        if !self.join_checks(st, out, pid, need_ap, rule).await? {
+            return Ok(());
+        }
+        let ok = self.room_join(st, room_id, pid).await?;
+        match ok {
+            Some(ok) => {
+                st.conns.get_mut(&pid).unwrap().opponent = ok.first().copied().filter(|o| st.conns.contains_key(o));
+                tracing::info!("<UID:{uid}>GameServer: [room_join] join ok. room_id:{room_id} player_id:{pid}");
+                Self::set_match(st, pid, Some(room_id));
+                self.broadcast_info(st, out, room_id).await?;
+                Self::set_match(st, pid, Some(room_id));
+                if ok.len() >= ROOM_CAP {
+                    let host = ok[0];
+                    if st.conns.contains_key(&host) {
+                        st.conns.get_mut(&pid).unwrap().opponent = Some(host);
+                        st.conns.get_mut(&host).unwrap().opponent = Some(pid);
+                        self.create_match_log(st, pid, 0).await?;
+                        let room = st.conns[&pid].match_room.clone().unwrap();
+                        out.to(host, send::sc_match_join_ok(&room.id));
+                        if room.rule == RULE_3VS3 {
+                            for a in room.avatar_ids.iter().take(2) {
+                                self.ach_check(*a, vec![EVENT_DUEL_3VS3_ACHIEVEMENT_ID]).await?;
+                            }
+                        }
+                        if option == DUEL_OPTION_FRIEND {
+                            for a in room.avatar_ids.iter().take(2) {
+                                self.ach_check(*a, vec![EVENT_DUEL_FRIEND_ACHIEVEMENT_ID + room.rule]).await?;
+                            }
+                        }
+                    } else {
+                        out.to(pid, send::sc_error_no(ERROR_DUEL_ALREADY_START));
+                        Self::set_match(st, pid, None);
+                    }
+                } else {
+                    out.to(pid, send::sc_error_no(ERROR_DUEL_ALREADY_START));
+                    Self::set_match(st, pid, None);
+                }
+            }
+            None => {
+                out.to(pid, send::sc_error_no(ERROR_DUEL_ALREADY_START));
+                Self::set_match(st, pid, None);
+            }
+        }
+        Ok(())
+    }
+
+    async fn cpu_join(&self, st: &mut State, out: &mut Out, pid: i64, uid: i64, room_id: &str) -> anyhow::Result<()> {
+        if penalty(&self.pool, uid).await? {
+            out.to(pid, send::sc_error_no(ERROR_DUEL_CREATE_ROOM));
+            return Ok(());
+        }
+        let aid = self.conn_avatar(pid).await?;
+        if let Some(e) = self.deck_error(aid).await? {
+            out.to(pid, send::sc_error_no(e));
+            Self::set_match(st, pid, None);
+            return Ok(());
+        }
+        let (option, rule) = self.join_option(st, pid).await?;
+        let need_ap = if option == DUEL_OPTION_FREE { ap_of(&DUEL_AP, rule) } else { ap_of(&FRIEND_DUEL_AP, rule) };
+        if !self.join_checks(st, out, pid, need_ap, rule).await? {
+            return Ok(());
+        }
+        if self.room_join(st, room_id, pid).await?.is_some() {
+            Self::set_match(st, pid, Some(room_id));
+            self.broadcast_info(st, out, room_id).await?;
+            Self::set_match(st, pid, Some(room_id));
+            self.create_match_log(st, pid, 0).await?;
+            out.to(pid, send::sc_match_join_ok(room_id));
+            tracing::info!("<UID:{uid}>GameServer: [room_join] join ok. room_id:{room_id} player_id:{pid}");
+        }
+        Ok(())
+    }
+
+    /// `cpu_quickmatch_join`: true on success.
+    async fn cpu_quickmatch_join(&self, st: &mut State, out: &mut Out, pid: i64, room_id: &str) -> anyhow::Result<bool> {
+        Self::set_match(st, pid, Some(room_id));
+        let uid = st.conns.get(&pid).map(|c| c.uid).unwrap_or(pid);
+        if penalty(&self.pool, uid).await? {
+            out.to(pid, send::sc_error_no(ERROR_DUEL_CREATE_ROOM));
+        }
+        let rule = st.conns[&pid].match_room.as_ref().map(|r| r.rule).ok_or_else(|| anyhow::anyhow!("no @match"))?;
+        if !self.join_checks(st, out, pid, ap_of(&RADDER_DUEL_AP, rule), rule).await? {
+            return Ok(false);
+        }
+        if self.room_join(st, room_id, pid).await?.is_some() {
+            Self::set_match(st, pid, Some(room_id));
+            self.broadcast_info(st, out, room_id).await?;
+            Self::set_match(st, pid, Some(room_id));
+            self.create_match_log(st, pid, 0).await?;
+            out.to(pid, send::sc_quickmatch_join_ok(room_id));
+            out.to(pid, send::sc_match_join_ok(room_id));
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// `create_quickmatch_room(rule)`: the room id.
+    async fn create_quickmatch_room(&self, st: &mut State, out: &mut Out, pid: i64, rule: i64) -> anyhow::Result<Option<String>> {
+        let ch = Self::channel(st)?;
+        if Self::match_id(st, pid).is_none() && ch.is_radder() {
+            let stage = rand::thread_rng().gen_range(0..STAGE_GATE);
+            let id = self.create_room(st, pid, "QuickMatch", stage, rule, 0, 0, PLAYER_MATCH).await?;
+            Self::set_match(st, pid, Some(&id));
+            out.to(pid, send::sc_create_room_id(&id));
+            self.own_room_info(st, pid).await?;
+            return Ok(Some(id));
+        }
+        Ok(None)
+    }
+
+    /// `join_quickmatch_room(room_id)`.
+    async fn join_quickmatch_room(&self, st: &mut State, out: &mut Out, pid: i64, room_id: &str) -> anyhow::Result<bool> {
+        Self::set_match(st, pid, Some(room_id));
+        if Self::match_id(st, pid).is_none() {
+            return Ok(false);
+        }
+        let mut ret = false;
+        match self.room_join(st, room_id, pid).await? {
+            Some(ok) => {
+                st.conns.get_mut(&pid).unwrap().opponent = ok.first().copied().filter(|o| st.conns.contains_key(o));
+                Self::set_match(st, pid, Some(room_id));
+                self.broadcast_info(st, out, room_id).await?;
+                Self::set_match(st, pid, Some(room_id));
+                if ok.len() == ROOM_CAP {
+                    let host = ok[0];
+                    if st.conns.contains_key(&host) {
+                        st.conns.get_mut(&pid).unwrap().opponent = Some(host);
+                        st.conns.get_mut(&host).unwrap().opponent = Some(pid);
+                        self.create_match_log(st, pid, 1).await?;
+                        out.to(pid, send::sc_quickmatch_join_ok(room_id));
+                        out.to(host, send::sc_match_join_ok(room_id));
+                        let room = st.conns[&pid].match_room.clone().unwrap();
+                        for a in room.avatar_ids.iter().take(2) {
+                            self.ach_check(*a, vec![EVENT_DUEL_3VS3_ACHIEVEMENT_ID]).await?;
+                        }
+                        ret = true;
+                    } else {
+                        out.to(pid, send::sc_error_no(ERROR_DUEL_ALREADY_START));
+                        Self::set_match(st, pid, None);
+                    }
+                } else {
+                    out.to(pid, send::sc_error_no(ERROR_DUEL_ALREADY_START));
+                    Self::set_match(st, pid, None);
+                }
+            }
+            None => {
+                out.to(pid, send::sc_error_no(ERROR_DUEL_ALREADY_START));
+                Self::set_match(st, pid, None);
+            }
+        }
+        Ok(ret)
+    }
+
+    // ------------------------------------------------------------ quick match
+
+    /// `radder_match_update` (every 5 s).
+    async fn radder_match_update(&self) -> anyhow::Result<()> {
+        let mut st = self.st.lock().await;
+        let mut out = Out::default();
+        let r = self.radder_match_update_in(&mut st, &mut out).await;
+        self.deliver(&st, out, None);
+        r
+    }
+
+    async fn radder_match_update_in(&self, st: &mut State, out: &mut Out) -> anyhow::Result<()> {
+        let ch = Self::channel(st)?;
+        if ch.cpu_matching_type == 0 {
+            if st.waiting.len() < 2 {
+                return Ok(());
+            }
+        } else if st.waiting.is_empty() {
+            return Ok(());
+        }
+        self.radder_matching_check(st, out).await?;
+        self.radder_matching_start(st, out).await
+    }
+
+    fn waiting_mut(st: &mut State, k: i64) -> Option<&mut Waiting> {
+        st.waiting.iter_mut().find(|(p, _)| *p == k).map(|(_, w)| w)
+    }
+
+    async fn radder_matching_check(&self, st: &mut State, out: &mut Out) -> anyhow::Result<()> {
+        let mut tmp: Vec<(i64, Waiting)> = st.waiting.clone();
+        tmp.sort_by(|a, b| if a.1.bp == b.1.bp { a.1.check_val.cmp(&b.1.check_val) } else { a.1.bp.cmp(&b.1.bp) });
+        let limen = RADDER_DECK_COST_LIMEN;
+        let ch = Self::channel(st)?;
+        for i in 0..tmp.len() {
+            let k = tmp[i].0;
+            let Some(w) = Self::waiting_mut(st, k) else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
+            w.waiting_time -= 1;
+            if !(w.started != Started::No || w.waiting_time > 0) {
+                for ii in 0..(tmp.len() - 1 - i) {
+                    let a = k;
+                    let b = tmp[ii + i + 1].0;
+                    let pa = player_role_ip(&self.pool, a).await?;
+                    let pb = player_role_ip(&self.pool, b).await?;
+                    let c1 = cache::get(&self.pool, &format!("quickmatch_pair:{a},{b}")).await?.is_some_and(|v| v != json!(false));
+                    let c2 = cache::get(&self.pool, &format!("quickmatch_pair:{b},{a}")).await?.is_some_and(|v| v != json!(false));
+                    let a_p = st.waiting.iter().find(|(p, _)| *p == a).map(|(_, w)| w.clone());
+                    let b_p = st.waiting.iter().find(|(p, _)| *p == b).map(|(_, w)| w.clone());
+                    let role = |p: &Option<(Option<i64>, Option<String>)>| -> anyhow::Result<Option<i64>> {
+                        match p {
+                            Some((r, _)) => Ok(*r),
+                            None => anyhow::bail!("undefined method `role' for nil:NilClass"),
+                        }
+                    };
+                    let cond = (a_p.is_some() && b_p.is_some() && !(c1 || c2)) || role(&pa)? == Some(ROLE_ADMIN) || role(&pb)? == Some(ROLE_ADMIN);
+                    if cond {
+                        let (Some(ap), Some(bp)) = (a_p, b_p) else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
+                        if (ap.bp - bp.bp).abs() <= RADDER_BP_LIMEN && (ap.check_val - bp.check_val).abs() <= limen {
+                            if ap.started == Started::No && bp.started == Started::No {
+                                Self::waiting_mut(st, a).unwrap().started = Started::With(b);
+                                Self::waiting_mut(st, b).unwrap().started = Started::With(a);
+                            }
+                            break;
+                        }
+                    }
+                }
+                if ch.is_radder() && ch.cpu_matching_type != 0 && tmp[i].1.time_limit < time::now() {
+                    if let Some(w) = Self::waiting_mut(st, k) {
+                        if w.started == Started::No {
+                            w.started = Started::With(AI_PLAYER_ID);
+                        }
+                    }
+                }
+            }
+        }
+        self.cpu_radder_matching_start(st, out).await
+    }
+
+    async fn radder_matching_start(&self, st: &mut State, out: &mut Out) -> anyhow::Result<()> {
+        let keys: Vec<i64> = st.waiting.iter().map(|(k, _)| *k).collect();
+        let mut del: Vec<i64> = Vec::new();
+        for k in keys {
+            // `tmp_list` shares the values with the list.
+            let Some(v) = st.waiting.iter().find(|(p, _)| *p == k).map(|(_, w)| w.clone()) else { continue };
+            let Started::With(other) = v.started else { continue };
+            let mut room_id = None;
+            let mut success = false;
+            if st.conns.contains_key(&k) {
+                room_id = self.create_quickmatch_room(st, out, k, v.rule).await?;
+            }
+            if st.conns.contains_key(&other) {
+                if let Some(r) = &room_id {
+                    success = self.join_quickmatch_room(st, out, other, r).await?;
+                }
+            }
+            del.push(other);
+            del.push(k);
+            if success {
+                cache::set(&self.pool, &format!("quickmatch_pair:{k},{other}"), &json!(true), DUEL_RADDER_LIST_CACHE_TIME).await?;
+            } else if room_id.is_some() && st.conns.contains_key(&k) {
+                self.room_exit(st, out, k).await?;
+            }
+            if let Some(w) = Self::waiting_mut(st, other) {
+                w.started = Started::Yes;
+            }
+            if let Some(w) = Self::waiting_mut(st, k) {
+                w.started = Started::Yes;
+            }
+        }
+        for d in del {
+            st.waiting.retain(|(p, _)| *p != d);
+        }
+        Ok(())
+    }
+
+    async fn cpu_radder_matching_start(&self, st: &mut State, out: &mut Out) -> anyhow::Result<()> {
+        let ch = Self::channel(st)?;
+        let keys: Vec<i64> = st.waiting.iter().map(|(k, _)| *k).collect();
+        let mut del = Vec::new();
+        for k in keys {
+            // `channel.cpu_matching_type? != 0 || rand(RADDER_CPU_CREATE_RAND) == 0` (rand(1) is always 0).
+            let Some(v) = st.waiting.iter().find(|(p, _)| *p == k).map(|(_, w)| w.clone()) else { continue };
+            let mut success = false;
+            if v.started == Started::With(AI_PLAYER_ID) {
+                let room = self.get_cpu_room(&ch, k).await?;
+                let (level, name, rule, cpu) = room;
+                let id = self.create_room(st, AI_PLAYER_ID, &format!("R{level} {name}"), 0, rule, 0, 0, cpu).await?;
+                st.cpu_match = Some(id.clone());
+                if st.conns.contains_key(&k) {
+                    success = self.cpu_quickmatch_join(st, out, k, &id).await?;
+                } else {
+                    anyhow::bail!("undefined method `cpu_quickmatch_join' for nil:NilClass");
+                }
+                let mut room = st.rooms.map.get(&id).cloned().ok_or_else(|| anyhow::anyhow!("no room"))?;
+                let info = self.room_info_str(&mut room).await?;
+                st.rooms.map.insert(id.clone(), room);
+                for p in st.player_list.clone() {
+                    if st.conns.contains_key(&p) {
+                        out.to(p, send::sc_matching_info_update(&info));
+                    }
+                }
+            }
+            if success {
+                if let Some(w) = Self::waiting_mut(st, k) {
+                    w.started = Started::Yes;
+                }
+                del.push(k);
+            } else if st.cpu_match.is_some() && v.started == Started::With(AI_PLAYER_ID) && st.conns.contains_key(&k) {
+                self.room_exit(st, out, k).await?;
+            }
+        }
+        for d in del {
+            st.waiting.retain(|(p, _)| *p != d);
+        }
+        Ok(())
+    }
+
+    /// `get_cpu_room(0, 99, Player[k])`: (level, name, rule, cpu_card_data_id).
+    async fn get_cpu_room(&self, ch: &ChannelRow, pid: i64) -> anyhow::Result<(i64, String, i64, i64)> {
+        type Row = (Option<i64>, Option<String>, Option<i64>, Option<i64>);
+        let pick = |r: Option<Row>| -> anyhow::Result<(i64, String, i64, i64)> {
+            let Some((level, name, rule, cpu)) = r else { anyhow::bail!("undefined method `level' for nil:NilClass") };
+            Ok((level.unwrap_or(0), name.unwrap_or_default(), rule.unwrap_or(0), cpu.unwrap_or(0)))
+        };
+        let by_id = |id: i64| {
+            sqlx::query_as::<_, Row>("SELECT level, name, rule, cpu_card_data_no FROM cpu_room_datas WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.pool)
+        };
+        if ch.cpu_matching_type == CPU_MATCHING_TYPE_COST {
+            let aid = self.conn_avatar(pid).await?;
+            let deck = duel_deck_id(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `current_cost' for nil"))?;
+            let cost = crate::db::avatar::deck_current_cost(&self.pool, aid, deck).await?;
+            let re = regex::Regex::new(r"([\d~]+):([\d+]+)").unwrap();
+            for s in ch.cpu_matching_condition.split(',') {
+                let Some(c) = re.captures(s) else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
+                let mut range = c[1].splitn(2, '~').map(crate::db::achievement::ruby_to_i);
+                let (lo, hi) = (range.next().unwrap_or(0), range.next().unwrap_or(0));
+                let ids: Vec<i64> = c[2].split('+').map(crate::db::achievement::ruby_to_i).collect();
+                let ok = if hi == 0 { lo < cost } else { lo <= cost && cost <= hi };
+                if ok {
+                    let pick_id = ids[rand::thread_rng().gen_range(0..ids.len())];
+                    return pick(by_id(pick_id).await?);
+                }
+            }
+            anyhow::bail!("undefined method `level' for Array");
+        }
+        let rs: Vec<Row> = sqlx::query_as("SELECT level, name, rule, cpu_card_data_no FROM cpu_room_datas WHERE level BETWEEN 1 AND 99")
+            .fetch_all(&self.pool)
+            .await?;
+        if !rs.is_empty() {
+            let r = rs[rand::thread_rng().gen_range(0..rs.len())].clone();
+            return pick(Some(r));
+        }
+        pick(by_id(1).await?)
+    }
+
+    // ------------------------------------------------------------ login
+
+    /// `do_login`.
+    async fn do_login(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
+        let Some(player) = conn.session.player.clone() else { return Ok(()) };
+        let mut st = self.st.lock().await;
+        let Some(ch) = st.channel.clone() else { anyhow::bail!("undefined method `rule' for nil:NilClass") };
+        st.conns.insert(
+            player.id,
+            ConnShared {
+                conn_id: ctx.id,
+                tx: ctx.control_sender(),
+                uid: conn.session.uid,
+                server_type: player.server_type.unwrap_or(0),
+                match_room: None,
+                opponent: None,
+                match_log: None,
+            },
+        );
+        if ch.rule == CRULE_EVENT && player.role != Some(ROLE_ADMIN) {
+            drop(st);
+            Box::pin(self.logout(conn, ctx)).await;
+            return Ok(());
+        }
+        if !st.player_list.contains(&player.id) {
+            st.player_list.push(player.id);
+        }
+        ctx.send(send::sc_channel_join_success(ch.id as u32));
+        st.waiting.retain(|(p, _)| *p != player.id);
+        drop(st);
+        if let Some(aid) = current_avatar_id(&self.pool, player.id).await? {
+            conn.avatar = LiveAvatar::load(&self.pool, aid).await?;
+        }
+        let _ = CRULE_FREE;
+        Ok(())
+    }
+
+    fn flush(ctx: &mut ConnCtx<Control>, av: &mut LiveAvatar) {
+        for ev in av.ach.events.drain(..) {
+            let u = |v: i64| v as u32;
+            ctx.send(match ev {
+                AchEvent::Clear([id, t, i, n, s]) => send::sc_achievement_clear(u(id), u(t), u(i), u(n), u(s)),
+                AchEvent::AddNew(id) => send::sc_add_new_achievement(u(id)),
+                AchEvent::Delete(id) => send::sc_delete_achievement(u(id)),
+                AchEvent::Update(l) => {
+                    let [a, b, c, d, e] = l.strings();
+                    send::sc_update_achievement_info(a, b, c, d, e)
+                }
+                _ => continue,
+            });
+        }
+    }
+
+    async fn command(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, req: Request) -> anyhow::Result<()> {
+        let Some(player) = conn.session.player.clone() else {
+            if let Request::CsRoomJoin { .. } = req {
+                ctx.send(send::sc_error_no(ERROR_DUEL_WRONG_ROOM));
+            }
+            return Ok(());
+        };
+        let pid = player.id;
+        let uid = conn.session.uid;
+        let mut st = self.st.lock().await;
+        let mut out = Out::default();
+        let r = async {
+            match req {
+                Request::CsRequestMatchListInfo => {
+                    if st.channel.is_some() {
+                        if st.rooms.len() > 0 {
+                            let mut infos = Vec::new();
+                            for k in st.rooms.keys.clone() {
+                                let Some(mut room) = st.rooms.map.get(&k).cloned() else {
+                                    anyhow::bail!("undefined method `room_info_str' for nil:NilClass")
+                                };
+                                infos.push(self.room_info_str(&mut room).await?);
+                                st.rooms.map.insert(k, room);
+                            }
+                            out.to(pid, send::sc_matching_info(infos.join(",")));
+                        } else {
+                            out.to(pid, send::sc_matching_info(EMPTY_INFO));
+                        }
+                    }
+                }
+                Request::CsAddQuickmatchList { rule } => self.cs_add_quickmatch_list(&mut st, &mut out, pid, uid, rule as i64).await?,
+                Request::CsQuickmatchCancel => {
+                    if let Some(i) = st.waiting.iter().position(|(k, w)| *k == pid && w.started == Started::No) {
+                        st.waiting.remove(i);
+                        out.to(pid, send::sc_quickmatch_cancel());
+                        tracing::info!("<UID:{uid}>MatchServer: [cs_quickmatch_cancel] player:{pid}");
+                    }
+                }
+                Request::CsCreateRoom { name, stage, rule, option, level } => {
+                    let name = String::from_utf8_lossy(&name).into_owned();
+                    self.cs_create_room(&mut st, &mut out, pid, uid, &name, (stage as i64, rule as i64, option as i64, level as i64))
+                        .await?
+                }
+                Request::CsRoomJoin { room_id } => {
+                    let room_id = String::from_utf8_lossy(&room_id).into_owned();
+                    Self::set_match(&mut st, pid, Some(&room_id));
+                    match st.rooms.map.get(&room_id).map(Room::is_cpu) {
+                        None => {
+                            out.to(pid, send::sc_error_no(ERROR_DUEL_WRONG_ROOM));
+                            Self::set_match(&mut st, pid, None);
+                        }
+                        Some(true) => self.cpu_join(&mut st, &mut out, pid, uid, &room_id).await?,
+                        Some(false) => self.normal_join(&mut st, &mut out, pid, uid, &room_id).await?,
+                    }
+                }
+                Request::CsRoomExit => self.room_exit(&mut st, &mut out, pid).await?,
+                Request::CsRoomDelete { room_id } => {
+                    let room_id = String::from_utf8_lossy(&room_id).into_owned();
+                    tracing::info!("<UID:{uid}>MatchServer: [cs_room_delete] id:{room_id}");
+                    if st.channel.is_some() && st.rooms.map.contains_key(&room_id) {
+                        if Self::match_id(&st, pid).as_deref() == Some(room_id.as_str()) {
+                            self.room_exit(&mut st, &mut out, pid).await?;
+                        }
+                        st.rooms.reject_empty();
+                    }
+                }
+                Request::CsMatchFinish => {
+                    let opp = st.conns.get(&pid).and_then(|c| c.opponent);
+                    if let Some(o) = opp {
+                        if let Some(oc) = st.conns.get_mut(&o) {
+                            oc.opponent = None;
+                        }
+                        self.room_exit(&mut st, &mut out, o).await?;
+                        st.conns.get_mut(&pid).unwrap().opponent = None;
+                    }
+                    self.room_exit(&mut st, &mut out, pid).await?;
+                }
+                Request::CsRoomFriendCheck { room_id, host_avatar_id, guest_pavatar_id } => {
+                    let stp = player.server_type.unwrap_or(0);
+                    let check = |aid: i32| {
+                        let pool = self.pool.clone();
+                        async move {
+                            if aid > 0 {
+                                let p: Option<Option<i64>> =
+                                    sqlx::query_scalar("SELECT player_id FROM avatars WHERE id = ?").bind(aid).fetch_optional(&pool).await?;
+                                let Some(p) = p else { anyhow::bail!("undefined method `player_id' for nil:NilClass") };
+                                Ok(crate::db::social::is_friend(&pool, pid, p.unwrap_or(0), stp).await?)
+                            } else {
+                                Ok(false)
+                            }
+                        }
+                    };
+                    let h = check(host_avatar_id as i32).await?;
+                    let g = check(guest_pavatar_id as i32).await?;
+                    out.to(pid, send::sc_room_friend_info(room_id, h, g));
+                }
+                Request::CsRequestMatchingInfo | Request::CsSelectGameSession { .. } => {
+                    anyhow::bail!("undefined method `{}'", req.name());
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+        .await;
+        self.deliver(&st, out, Some((pid, ctx)));
+        r
+    }
+}
+
+/// Small boxed-future aliases for the recursive and timer closures.
+mod futures_box {
+    use std::future::Future;
+    use std::pin::Pin;
+    pub type BoxFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
+    pub type BoxFutureR<'a> = Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send + 'a>>;
+}
+
+impl Service for MatchServer {
+    type Conn = MatchConn;
+    type Control = Control;
+
+    fn name(&self) -> &'static str {
+        "MatchServer"
+    }
+
+    fn command_count(&self) -> usize {
+        Request::COUNT
+    }
+
+    fn new_conn(&self) -> MatchConn {
+        MatchConn::default()
+    }
+
+    async fn handle(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
+        let uid = conn.session.uid;
+        let req = Request::decode(cmd.cmd, &cmd.body)?;
+        match req {
+            Request::Negotiation { uid } => {
+                if let Some(sign) = conn.session.negotiation(&self.pool, ctx, uid).await? {
+                    ctx.send(send::nego_cert(sign, "are you ok"));
+                }
+            }
+            Request::Login { crypted_sign, .. } => match conn.session.login(ctx, &self.online, &crypted_sign) {
+                LoginStep::Accepted { previous } => {
+                    if let Some((_, is_self)) = previous {
+                        tracing::info!("<UID:{uid}>MatchServer: [login push out] pushed out");
+                        if is_self {
+                            Box::pin(self.logout(conn, ctx)).await;
+                            return Ok(());
+                        }
+                        if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
+                            let _ = tx.send(Control::PushOut);
+                        }
+                    }
+                    let id = conn.session.player.as_ref().unwrap().id;
+                    self.online.regist(ctx, id);
+                    conn.last_connect = Some(std::time::Instant::now());
+                    ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
+                    self.do_login(conn, ctx).await?;
+                }
+                LoginStep::Rejected => {
+                    ctx.send(send::login_fail());
+                    ctx.close();
+                }
+                LoginStep::Ignored => {}
+            },
+            Request::Logout => self.logout(conn, ctx).await,
+            Request::CsKeepAlive => {
+                ctx.send(send::sc_keep_alive());
+                conn.last_connect = Some(std::time::Instant::now());
+                tracing::info!("<UID:{uid}> MatchServer : KeepAlive!");
+            }
+            Request::CsAchievementClearCheck => {
+                tracing::info!("<UID:{uid}>LobbyServer: [cs_achievement_clear_check]");
+                if let Some(av) = conn.avatar.as_mut() {
+                    let r = av.ach.achievement_check(None, None, 0, true, false).await;
+                    Self::flush(ctx, av);
+                    r?;
+                    let n = av.get_notice().await?;
+                    if !n.is_empty() {
+                        anyhow::bail!("undefined method `sc_add_notice'");
+                    }
+                }
+            }
+            other => self.command(conn, ctx, other).await?,
+        }
+        Ok(())
+    }
+
+    async fn control(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
+        match msg {
+            Control::PushOut => Box::pin(self.logout(conn, ctx)).await,
+            Control::Send(p) => ctx.send(p),
+            Control::CheckSec => {
+                ctx.send(send::sc_keep_alive());
+                let stale = conn
+                    .last_connect
+                    .is_none_or(|t| t.elapsed() > Duration::from_secs(GAME_CHECK_CONNECT_TIME_INTERVAL));
+                if stale {
+                    tracing::info!("<UID:{}>MatchServer: [unbind] last_connect", conn.session.uid);
+                    self.unbind(conn, ctx).await;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn logout(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>) {
+        if let Some(player) = conn.session.player.clone() {
+            self.online.delete(ctx, Some(player.id));
+            // do_logout
+            tracing::info!("<UID:{}>MatchServer: [Logout]", conn.session.uid);
+            let mut st = self.st.lock().await;
+            let mut out = Out::default();
+            let r: anyhow::Result<()> = async {
+                if st.conns.get(&player.id).is_some_and(|c| c.conn_id == ctx.id) {
+                    let opp = st.conns.get(&player.id).and_then(|c| c.opponent);
+                    if let Some(o) = opp {
+                        if let Some(oc) = st.conns.get_mut(&o) {
+                            oc.opponent = None;
+                        }
+                        self.room_exit(&mut st, &mut out, o).await?;
+                        st.conns.get_mut(&player.id).unwrap().opponent = None;
+                    }
+                    self.room_exit(&mut st, &mut out, player.id).await?;
+                }
+                if st.channel.is_some() {
+                    st.player_list.retain(|p| *p != player.id);
+                }
+                st.waiting.retain(|(p, _)| *p != player.id);
+                out.to(player.id, send::sc_channel_exit_success());
+                Ok(())
+            }
+            .await;
+            self.deliver(&st, out, Some((player.id, ctx)));
+            if st.conns.get(&player.id).is_some_and(|c| c.conn_id == ctx.id) {
+                st.conns.remove(&player.id);
+            }
+            drop(st);
+            if let Err(e) = r {
+                tracing::error!("MatchServer: [logout] {e:#}");
+            }
+            conn.avatar = None;
+            tracing::info!("<UID:{}>MatchServer: [LogOut] {}", player.id, ctx.ip);
+            conn.session.player = None;
+        }
+        ctx.close();
+    }
+
+    async fn unbind(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>) {
+        if conn.session.player.is_some() {
+            self.logout(conn, ctx).await;
+        } else {
+            self.online.delete(ctx, None);
+        }
+        tracing::info!("MatchServer: Connection unbind >> {}", ctx.ip);
+    }
+}
