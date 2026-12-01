@@ -47,3 +47,30 @@ against Match and Game (`unlight-probe --matching --game --autoplay`); the
 client that receives `sc_match_join_ok` sends `cs_match_start` with that room
 id. Game packets go to `<impl>-NAME-g1.txt` / `g2.txt`. A ladder CPU match
 starts 60 to 120 s after `cs_add_quickmatch_list=1`, so use `W1=150`.
+
+## Raid servers
+
+Add the four raid services to the copied `run.py` (`MATCH_SERVICES`:
+`("raid", "raid", 12050, 3, 3)`, `("raid-rank", "raid_rank", 12070, 3, 3)`,
+`("raid-chat", "raid_chat", 12090, 3, 3)`, `("raid-data", "raid_data", 12100, 3, 3)`);
+`patch_game.py` also gives `raid.rb` the single 100 ms clock.
+
+`raid/rcmp.sh NAME SEED "tag|proto|user|probe args" ...` restores the snapshot
+on both sides, starts the Rust services and runs each step against Ruby and
+Rust at the same time (`proto`: `lobby`, `data`, `raid`, `raid_data`,
+`raid_rank`, `raid_chat`; a tag ending in `&` keeps running next to the
+following steps). A `"x|sql|DELAY|statements"` step runs SQL on both databases
+after DELAY seconds, which is how another player's damage, a defeat by
+another player or the vortex closing is injected into a running boss duel
+(`raid/mid_duel_sql.sh`). It prints the packet diff per step and compares
+the vortex tables.
+
+Make the vortex once with the item (`insert into item_inventories` item 79,
+then `cs_avatar_use_item=1` on the Lobby) and snapshot the Ruby database
+(`SNAP=`): the item's random choices differ per run. Starter decks never hurt
+the boss, so the scripts raise the starter cards' `ap`/`dp` and lower the
+boss's `hp` through `QSQL`; `unlight-probe --attack-only` keeps the hand for
+the attack. `PROBE_STAMP=1` prints arrival times, to compare pacing.
+
+Two boss duels at once cannot be compared packet by packet: the original
+shares one `Kernel#rand` between every duel of the process.
