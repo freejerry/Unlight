@@ -293,3 +293,41 @@ test('the Rage Ranking pawns cover every QuestCharaImage source and the enraged 
     assert.equal(provenance[hate.file].colorTransform, '128r+128 128g+0 128b+0');
   }
 });
+
+test('Raid comments and vortex log lines follow RaidChatCtrl and ProfoundLogs', async () => {
+  const raid = await import('../../web-client/raid-data.js');
+  const { deflateSync } = await import('node:zlib');
+  // sc_update_comment: deflated prf_id, "name:comment" joined by commas, last_id.
+  const packed = Buffer.concat([Buffer.from([0, raid.RAID_CHAT_COMMENT_REPLY]),
+    deflateSync(Buffer.concat([int(7), text('甲:早安,乙_rename:hi'), int(42)]))]);
+  const reply = await raid.readRaidComments(readReply(packed));
+  assert.deepEqual(reply, { profoundId: 7, comments: ['甲:早安', '乙_rename:hi'], lastId: 42 });
+  assert.deepEqual(raid.formatProfoundMessage('7:0:Alice,南瓜王,120'), { profoundId: 7, line: 'Alice對南瓜王造成120傷害' });
+  assert.deepEqual(raid.formatProfoundMessage('7:1:南瓜王,30'), { profoundId: 7, line: '南瓜王回復30' });
+  assert.deepEqual(raid.formatProfoundMessage('7:2:x'), { profoundId: 7, line: null });
+  const updates = [];
+  const logs = raid.createProfoundLogs({ onUpdate: id => updates.push(id) });
+  assert.deepEqual(logs.lines(raid.PROFOUND_LOG.all), []);
+  assert.equal(logs.lastId(), 0);
+  logs.select(7);
+  logs.receive(reply);
+  logs.addLog(7, 'Alice對南瓜王造成120傷害');
+  logs.addLog(0, 'dropped');
+  assert.equal(logs.lastId(), 42);
+  assert.deepEqual(logs.lines(raid.PROFOUND_LOG.chat), [{ text: '甲:早安', comment: true }, { text: '乙:hi', comment: true }]);
+  assert.deepEqual(logs.lines(raid.PROFOUND_LOG.profound), [{ text: 'Alice對南瓜王造成120傷害', comment: false }]);
+  assert.equal(logs.lines(raid.PROFOUND_LOG.all).length, 3);
+  assert.deepEqual(updates, [7, 7, 7, 7]);
+  // More than five comments wait in a stock that keeps the last ten; the timer shows them.
+  const many = Array.from({ length: 12 }, (_, index) => `n:${index}`);
+  logs.receive({ profoundId: 7, comments: many, lastId: 60 });
+  assert.equal(logs.lines(raid.PROFOUND_LOG.chat).length, 2);
+  assert.equal(logs.lastId(7), 60);
+  logs.popStock();
+  assert.deepEqual(logs.lines(raid.PROFOUND_LOG.chat).slice(2).map(({ text }) => text), many.slice(2));
+  logs.select(8);
+  assert.deepEqual(logs.lines(raid.PROFOUND_LOG.all), []);
+  for (let index = 0; index < 1005; index += 1) logs.addLog(8, String(index));
+  assert.equal(logs.lines(raid.PROFOUND_LOG.profound).length, 999);
+  assert.equal(logs.lines(raid.PROFOUND_LOG.profound)[0].text, '6');
+});

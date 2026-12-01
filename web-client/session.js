@@ -22,6 +22,7 @@ import {
   RAID_PEERS, RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY, RAID_DATA_NOTICE_REPLY,
   RAID_DATA_NOTICE_REQUEST, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_DECK_INDEX_REQUEST, RAID_DATA_RANK_REPLY, RAID_DATA_BOSS_HP_REPLY,
   RAID_DATA_RANK_INFO_REQUEST, RAID_DATA_UPDATE_BOSS_HP_REQUEST, RAID_RANK_LIST_REQUEST, RAID_RANK_INFO_REQUEST, RAID_RANK_LIST_REPLY, RAID_RANK_REPLY,
+  RAID_CHAT_SET_COMMENT_REQUEST, RAID_CHAT_COMMENT_REQUEST, RAID_CHAT_COMMENT_REPLY, readRaidComments,
   RAID_DATA_BOSS_DAMAGE_REPLY, RAID_DATA_GIVE_UP_REQUEST, RAID_DATA_GET_PROFOUND_REQUEST, RAID_DATA_HASH_REQUEST,
   RAID_DATA_HASH_REPLY, RAID_DATA_CHANGE_CONFIG_REQUEST, RAID_DATA_CHECK_REWARD_REQUEST,
   RAID_ERROR_REPLY, RAID_INVENTORY_REPLY, RAID_INVENTORY_FINISH_REPLY, RAID_PROFOUND_MESSAGE_REPLY, RAID_SESSION_REPLY,
@@ -6933,6 +6934,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           publish({ kind: 'ranking', profoundId });
         }, () => { void closeRaid(entry, 'network'); });
       });
+      // sc_update_comment is inflated off the socket's turn, so the replies are chained to keep their order.
+      const chatPeer = entry.peers.find(({ service }) => service === 'chat');
+      let comments = Promise.resolve();
+      chatPeer.socket.observe([RAID_CHAT_COMMENT_REPLY], (reply) => {
+        const read = readRaidComments(reply, entry.controller.signal);
+        comments = comments.then(() => read).then((update) => {
+          if (entry.ready) publish({ kind: 'comments', update });
+        }, () => { void closeRaid(entry, 'network'); });
+      });
       let listed;
       const list = new Promise((resolve, reject) => { listed = { resolve, reject }; });
       const receiveInventory = (reply) => {
@@ -7075,14 +7085,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             // RaidDataCtrl.setUpdateBossHP keeps this as nowDamage; the shown HP follows the damage rows instead.
             if (row) entry.profounds.set(profoundId, Object.freeze({ ...row, damage }));
           } else if (reply.command === RAID_DATA_BOSS_DAMAGE_REPLY) {
+            // ProfoundDamageManager shows a row later, so the shown damage waits for showBossHit.
             const hit = readRaidBossDamage(reply);
-            const row = entry.profounds.get(hit.profoundId);
-            if (row) {
-              // ProfoundDamageThread: a damage row adds to the shown damage, a repair row takes it back.
-              const viewDamage = row.viewDamage + (hit.repair ? -hit.damage : hit.damage);
-              entry.profounds.set(hit.profoundId, Object.freeze({ ...row, viewDamage }));
-              if (entry.ready) publish({ kind: 'boss-hp', profoundId: hit.profoundId, hit });
-            }
+            if (entry.ready && entry.profounds.has(hit.profoundId)) publish({ kind: 'boss-damage', profoundId: hit.profoundId, hit });
           } else if (reply.command === RAID_DATA_DECK_INDEX_REPLY) {
             const index = reply.int();
             reply.done();
@@ -7121,6 +7126,20 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           const row = entry.profounds.get(profoundId);
           if (row && live()) dataPeer.socket.send(RAID_DATA_UPDATE_BOSS_HP_REQUEST, [profoundId, row.damage]);
         },
+        // ProfoundDamageThread, as a row starts: RaidDataCtrl.updateBossState moves an unknown vortex to battle, then
+        // a damage row adds to the shown damage and a repair row takes it back.
+        showBossHit(hit) {
+          const row = entry.profounds.get(hit.profoundId);
+          if (!row || !live()) return;
+          const update = hit.stateUpdate && profoundResendChange(row, { ...row, state: hit.state }) === 'update';
+          const viewDamage = row.viewDamage + (hit.repair ? -hit.damage : hit.damage);
+          entry.profounds.set(hit.profoundId, Object.freeze({ ...row, viewDamage, state: update ? hit.state : row.state }));
+          if (update) publish({ kind: 'profound', profoundId: hit.profoundId, change: 'update' });
+          publish({ kind: 'boss-hp', profoundId: hit.profoundId });
+        },
+        // RaidChatCtrl.setCommentHandler and requestComment.
+        setComment(profoundId, comment, lastId) { if (live()) chatPeer.socket.send(RAID_CHAT_SET_COMMENT_REQUEST, [profoundId, comment, lastId]); },
+        requestComment(profoundId, lastId) { if (live()) chatPeer.socket.send(RAID_CHAT_COMMENT_REQUEST, [profoundId, lastId]); },
         // RaidDataCtrl.giveUpProfound sends the inventory row of the Profound.
         giveUp(profoundId) {
           const row = entry.profounds.get(profoundId);

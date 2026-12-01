@@ -5,7 +5,8 @@ import { ERROR_STRINGS } from './error-strings.js';
 import { mountFlexComboBox } from './flex-combo.js';
 import {
   battleProfoundCount, createVortexPositions, formatProfoundRest, formatRaidClock, PROFOUND_RANK_PAGE, PROFOUND_RANK_TOTAL, isProfoundFinished, isProfoundListed, isProfoundNearClosed,
-  isProfoundVanished, profoundBossHp, PROFOUND_SORT, raidCodeFromInput, sortProfounds,
+  isProfoundVanished, profoundBossHp, PROFOUND_SORT, raidCodeFromInput, sortProfounds, createProfoundLogs, formatProfoundMessage,
+  PROFOUND_LOG, RAID_COMMENT_MAX,
 } from '/raid-data.js';
 
 const artwork = '/source-login/raid-art/';
@@ -15,6 +16,12 @@ const deckCard = { x: -72, y: 20, stepX: 89, width: 84, height: 120 };
 const listPageSize = 5; // RaidList.LIST_MAX
 const eventProfoundType = 3; // ProfoundData.PRF_TYPE_MMO_EVENT
 const gaugeFloor = .005; // HPGauge._SCALE_MIM
+const stageFrameMs = 1000 / 24;
+const easeOutSine = 'cubic-bezier(.39, .575, .565, 1)';
+const damageActiveMax = 10; // ProfoundDamageManager._ACT_MAX, and the ten label slots of a ProfoundScene
+const damageNextMs = 500; // ProfoundDamageManager._NEXT_RAG
+const damageShakeTicks = 15; // ProfoundDamageThread._COUNT_MAX
+const logTypes = [['All', PROFOUND_LOG.all], ['Chat', PROFOUND_LOG.chat], ['Log', PROFOUND_LOG.profound]]; // LogTypeComboBox
 
 function place(node, [x, y, width, height]) {
   Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
@@ -144,6 +151,14 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       <div class="raid-chat-mask"><div class="raid-chat-blur"></div></div>
       <div class="raid-chat-plate"></div>
     </div>
+    <section class="raid-chat-area" aria-label="渦戰鬥紀錄及聊天頻道履歷。" data-type="0" inert>
+      <button id="lobby-raid-chat-type" class="match-create-picker" type="button" role="combobox" aria-expanded="false" aria-controls="lobby-raid-chat-types"><span></span></button>
+      <div id="lobby-raid-chat-types" class="match-create-options" role="listbox" aria-label="紀錄種類" hidden></div>
+      ${logTypes.map(([name], index) => `<div class="raid-chat-box" data-type="${index}">
+        <div class="raid-chat-log" role="log" aria-label="${name}" tabindex="0"></div>
+        <input class="raid-chat-input" type="text" maxlength="${RAID_COMMENT_MAX}" autocomplete="off" aria-label="輸入留言" disabled>
+      </div>`).join('')}
+    </section>
     <div class="raid-count-art" aria-hidden="true"></div>
     <p id="lobby-raid-count" aria-label="戰鬥中的渦">0</p>
     <button id="lobby-raid-code" type="button" aria-label="輸入Raid代碼" disabled></button>
@@ -232,6 +247,11 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   const chatOpen = get('#lobby-raid-chat-open');
   const chatClose = get('#lobby-raid-chat-close');
   const chatWindow = get('.raid-chat-window');
+  const chatArea = get('.raid-chat-area');
+  const chatBoxes = [...view.querySelectorAll('.raid-chat-box')];
+  const chatInputs = chatBoxes.map(box => box.querySelector('.raid-chat-input'));
+  // RaidLogTextArea.update: each text area shows its log of the chosen vortex and scrolls to the newest line.
+  const logs = createProfoundLogs({ onUpdate: () => paintLogs() });
   const deckControls = get('.raid-deck-controls');
   const deckArrows = [[get('#lobby-raid-deck-back'), -1], [get('#lobby-raid-deck-next'), 1]];
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal: lifetime });
@@ -242,6 +262,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   let deckScope;
   let selectingDeck = false;
   let chatTimer;
+  let chatType;
   let leaving = false;
   let positions;
   let sortType = PROFOUND_SORT.id;
@@ -375,7 +396,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       layer('raid-vortex-finished', sprite(document, skinSet.finished)),
       layer('raid-vortex-finished-selected', sprite(document, skinSet.finishedSelected)),
       layer('raid-vortex-rare'), layer('raid-vortex-limit', sprite(document, skinSet.timeLimit)), layer('raid-vortex-hit'));
-    const scene = { node, kind, profound, limitShown: false };
+    const scene = { node, kind, profound, limitShown: false, hits: { queue: [], active: 0, nextAt: 0, timer: 0, labels: Array(damageActiveMax).fill(false) } };
     listen(node, 'click', event => { event.stopPropagation(); select(scene.profound); });
     listen(node, 'keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -412,6 +433,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     const scene = vortices.get(profoundId);
     if (!scene) return;
     positions.release(profoundId, scene.mapId);
+    scene.gone = true;
+    window.clearTimeout(scene.hits.timer);
+    for (const label of vortexLayer.querySelectorAll(`.raid-vortex-damage[data-profound-id="${profoundId}"]`)) label.remove();
     scene.node.remove();
     vortices.delete(profoundId);
   }
@@ -424,6 +448,111 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       // Profound.getProfoundForMapId compares the data's own map, so a random-map vortex waits for its add event.
       for (const profound of rows.filter(row => row.data.questMapId === mapId)) addVortex(profound);
     }
+  }
+
+  // ProfoundListContainer.damage: a row for a vortex without a scene is dropped, and its HP is never shown changed.
+  function queueBossHit(hit) {
+    const scene = vortices.get(hit.profoundId);
+    if (!scene) return;
+    scene.hits.queue.push(hit);
+    pumpBossHits(scene);
+  }
+
+  // ProfoundDamageManager: a row starts while fewer than ten are active and half a second after the last start.
+  function pumpBossHits(scene) {
+    const { hits } = scene;
+    window.clearTimeout(hits.timer);
+    if (scene.gone || lifetime.aborted || hits.queue.length === 0 || hits.active >= damageActiveMax) return;
+    const now = performance.now();
+    if (now < hits.nextAt) {
+      hits.timer = window.setTimeout(() => pumpBossHits(scene), hits.nextAt - now);
+      return;
+    }
+    hits.active += 1;
+    hits.nextAt = now + damageNextMs;
+    void playBossHit(scene, hits.queue.shift()).then(() => {
+      hits.active -= 1;
+      pumpBossHits(scene);
+    });
+    pumpBossHits(scene);
+  }
+
+  // ProfoundDamageThread: state, log line and shown HP change as the row starts; the number rises for 0.7 s and a
+  // damage row shakes the vortex image for fifteen frames.
+  async function playBossHit(scene, hit) {
+    const { hits, node } = scene;
+    raid?.showBossHit(hit);
+    const { profoundId, line } = formatProfoundMessage(hit.text);
+    if (line !== null) logs.addLog(profoundId, line);
+    const pause = ms => new Promise(resolve => { window.setTimeout(resolve, ms); });
+    const slot = hits.labels.indexOf(false);
+    let label;
+    if (slot >= 0) {
+      hits.labels[slot] = true;
+      label = document.createElement('span');
+      label.className = 'raid-vortex-damage';
+      label.dataset.profoundId = String(hit.profoundId);
+      label.setAttribute('aria-hidden', 'true');
+      label.textContent = String(hit.damage);
+      label.style.left = `${scene.x - (Math.floor(Math.random() * 10) + 1)}px`;
+      label.style.top = `${scene.y - 5}px`;
+      node.after(label);
+      // Flex Label.truncateToFit: while the text and its 5 px padding pass the 20 px box, a character goes and
+      // "..." follows what is left, down to one character.
+      let shown = label.textContent;
+      const tooWide = () => label.firstChild.getBoundingClientRect().width + 5 > 20;
+      const measure = document.createElement('span');
+      measure.textContent = shown;
+      label.replaceChildren(measure);
+      while (shown.length > 1 && tooWide()) {
+        shown = shown.slice(0, -1);
+        measure.textContent = `${shown}...`;
+      }
+      if (!reducedMotion.matches) {
+        label.animate([{ translate: '0 0' }, { translate: '0 -10px' }], { duration: 700, easing: easeOutSine, fill: 'forwards' });
+      }
+    }
+    const rise = pause(700).then(() => {
+      label?.remove();
+      if (slot >= 0) hits.labels[slot] = false;
+    });
+    if (!hit.repair && !reducedMotion.matches) {
+      for (let tick = 0; tick < damageShakeTicks && !scene.gone; tick += 1) {
+        const roll = (Math.floor(Math.random() * 3) + 1) * (Math.random() < .5 ? -1 : 1);
+        const pitch = (Math.floor(Math.random() * 3) + 1) * (Math.random() < .5 ? -1 : 1);
+        node.style.translate = tick % 2 === 0 ? `${roll}px ${pitch}px` : '';
+        await pause(stageFrameMs);
+      }
+      node.style.translate = '';
+    }
+    await rise;
+  }
+
+  function paintLogs() {
+    for (const [index, box] of chatBoxes.entries()) {
+      const area = box.querySelector('.raid-chat-log');
+      area.replaceChildren(...logs.lines(logTypes[index][1]).map(({ text, comment }) => {
+        const line = document.createElement('p');
+        line.textContent = text;
+        line.dataset.comment = String(comment);
+        return line;
+      }));
+      area.scrollTop = area.scrollHeight;
+    }
+  }
+
+  // ProfoundLogs.prfId with RaidChatArea.inputFlag: the logs follow the vortex and ask for its comments.
+  function showLogs(profoundId) {
+    logs.select(profoundId);
+    raid?.requestComment(profoundId, logs.lastId());
+    for (const input of chatInputs) input.disabled = profoundId === 0;
+  }
+
+  // RaidCommentInput.enterChannelHandler: Enter sends a filled line through ProfoundLogs.speakComment and clears it.
+  function speak(input) {
+    if (input.value === '') return;
+    if (logs.selected !== 0) raid?.setComment(logs.selected, input.value, logs.lastId());
+    input.value = '';
   }
 
   // RaidMiniInfo sits 60 px left of and 15 px below the vortex origin.
@@ -514,6 +643,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     selectListRow(selectedId);
     for (const scene of vortices.values()) paintVortex(scene, scene.profound);
     showInfo();
+    showLogs(selectedId);
   }
 
   // RaidPanelListScene.setSelPrf: only a row on the shown page takes the selection.
@@ -664,6 +794,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   // RaidView.unSelectProfoundHandler, bound to a click on the map.
   function unselect() {
     if (selectedId) {
+      showLogs(0);
       hideInfo();
       selectedId = 0;
       listSelectedId = 0;
@@ -758,6 +889,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       paintList();
       selectListRow(profoundId);
       paintCount();
+      showLogs(profoundId);
     } else if (change === 'update') {
       if (scene) paintVortex(scene, profound);
       selectedId = profoundId;
@@ -769,9 +901,11 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
       paintCount();
     } else if (change === 'vanish') {
       if (selectedId === profoundId) {
+        showLogs(0);
         hideInfo();
         selectedId = 0;
       }
+      for (const input of chatInputs) input.value = '';
       if (hoveredId === profoundId) hideMiniInfo();
       if (modal === startPanel && startProfoundId === profoundId) closePanel();
       removeVortex(profoundId);
@@ -805,6 +939,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     window.clearTimeout(chatTimer);
     view.dataset.chat = opening ? 'open' : 'closed';
     chatOpen.setAttribute('aria-expanded', String(opening));
+    // RaidChatArea.openWindow / closeWindow: the boxes and the type box slide between x -400 and their place.
+    chatArea.inert = !opening;
+    if (!opening) chatType?.close();
     if (reducedMotion.matches) {
       showChatFrame(frames.at(-1));
       (opening ? chatClose : chatOpen).focus({ preventScroll: true });
@@ -1043,7 +1180,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     raid = opened;
     await refreshProfounds();
     if (lifetime.aborted) return;
-    raid.subscribe(({ kind, profoundId, change, code, hash, duel, score, limit, characters }) => {
+    raid.subscribe(({ kind, profoundId, change, code, hash, duel, score, limit, characters, hit, update }) => {
       if (kind === 'duel-rage') for (const listener of rageListeners) listener(characters);
       else if (kind === 'duel-score') for (const listener of scoreListeners) listener(score);
       else if (kind === 'duel-buff-limit') for (const listener of limitListeners) listener(limit);
@@ -1059,7 +1196,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
         if (profoundId === selectedId) paintMyRank();
       } else if (kind === 'ranking') {
         if (profoundId === selectedId) paintRankPage();
-      } else if (kind === 'boss-hp') {
+      } else if (kind === 'boss-damage') queueBossHit(hit);
+      else if (kind === 'comments') logs.receive(update);
+      else if (kind === 'boss-hp') {
         paintHp();
         paintInfoHp();
       }
@@ -1074,6 +1213,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
         raid.ranking(selectedId).resetRanking();
         paintRankPage();
       }, 60000),
+      // RaidView._COMMENT_CHECK_TIME, and RaidChatCtrl's five-second timer for the stocked comments.
+      window.setInterval(() => { if (logs.selected !== 0) raid?.requestComment(logs.selected, logs.lastId()); }, 10000),
+      window.setInterval(() => logs.popStock(), 5000),
       // RaidView._BOSS_HP_CHECK_TIME.
       window.setInterval(() => { if (selectedId) raid?.requestBossHp(selectedId); }, 30000),
     ];
@@ -1088,6 +1230,16 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   listen(back, 'click', () => { void leave(); });
   listen(chatOpen, 'click', () => { if (view.dataset.phase === 'ready' && view.dataset.chat === 'closed') playChat('open'); });
   listen(chatClose, 'click', () => { if (view.dataset.chat === 'open') playChat('close'); });
+  for (const input of chatInputs) {
+    listen(input, 'keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      speak(input);
+    });
+  }
+  get('#lobby-raid-chat-types').style.setProperty('--match-option-height', '20px');
+  chatType = mountFlexComboBox(get('#lobby-raid-chat-type'), get('#lobby-raid-chat-types'), '紀錄種類', logTypes.map(([name]) => name),
+    (index) => { chatArea.dataset.type = String(index); paintLogs(); }, lifetime);
   for (const [button, delta] of deckArrows) listen(button, 'click', () => { void switchDeck(button, delta); });
   listen(get('#lobby-raid-sort-time'), 'click', () => changeSort(PROFOUND_SORT.time));
   listen(get('#lobby-raid-sort-name'), 'click', () => changeSort(PROFOUND_SORT.finder));

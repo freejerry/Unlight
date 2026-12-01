@@ -26,11 +26,15 @@ def main():
     parser.add_argument("--roster", default="1")
     parser.add_argument("--boss-buffs", default="", help="ID:VALUE:TURN,... statuses put on each granted boss")
     parser.add_argument("--damage-logs", default="", help="CHARACTOR:DAMAGE,... earlier damage logged on each granted vortex")
+    parser.add_argument("--other-damage", default="", help="NAME:DAMAGE,... damage logged by other avatars on each granted vortex")
     parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
     parser.add_argument("--hover", action="append", default=[], help="X,Y stage positions to hover after the scene opens")
     parser.add_argument("--frames", type=int, default=12)
     parser.add_argument("--after-frames", type=int, default=0, help="Frames saved after the clicks, for a boss duel")
     parser.add_argument("--after-interval", type=float, default=4, help="Seconds between those frames")
+    parser.add_argument("--click-wait", type=int, default=3000, help="Milliseconds waited after each click")
+    parser.add_argument("--say", action="append", default=[], help="Comment typed into the open chat area after the clicks")
+    parser.add_argument("--late-damage", help="NAME:DAMAGE,... hits by other avatars logged after the clicks (NAME 0 repairs)")
     parser.add_argument("--after-hover", help="X,Y stage position hovered after those frames, then saved")
     parser.add_argument("--click", action="append", default=[], help="X,Y stage clicks after the scene opens")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -48,7 +52,7 @@ def main():
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
         if args.profounds:
-            print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs), flush=True)
+            print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage), flush=True)
         page.close()
         flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
         cf.at(flash, 632, 88)
@@ -73,9 +77,18 @@ def main():
             flash.screenshot(path=str(args.out / f"raid-{shot:02d}-hover-{x}-{y}.png"))
         for click in args.click:
             x, y = (int(value) for value in click.split(","))
-            cf.at(flash, x, y, 3000)
+            cf.at(flash, x, y, args.click_wait)
             shot += 1
             flash.screenshot(path=str(args.out / f"raid-{shot:02d}-click-{x}-{y}.png"))
+        for index, comment in enumerate(args.say):
+            # RaidCommentInput of the shown Box: the last 22 px of the 363 x 158 area at (1, 498).
+            cf.at(flash, 150, 645, 500)
+            flash.keyboard.type(comment, delay=60)
+            flash.keyboard.press("Enter")
+            flash.wait_for_timeout(2500)
+            flash.screenshot(path=str(args.out / f"say-{index:02d}.png"))
+        if args.late_damage:
+            print(capture_raid.late_damage(server, name, args.late_damage), flush=True)
         for index in range(args.after_frames):
             flash.wait_for_timeout(int(args.after_interval * 1000))
             flash.screenshot(path=str(args.out / f"after-{index:03d}.png"))

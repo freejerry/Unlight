@@ -7,6 +7,7 @@
 # skill landing in an earlier duel leaves them (the limit is TURN minutes from now).
 # RAID_DAMAGE_LOGS=CHARACTOR:DAMAGE,... logs earlier damage by those characters through ProfoundLog::set_damage, which
 # is what the Rage passive ranks.
+# RAID_OTHER_DAMAGE=NAME:DAMAGE,... logs damage by other avatars, which cs_update_boss_hp sends as damage rows.
 $SERVER_NAME = 'source-raid-profound-fixture'
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
@@ -26,6 +27,8 @@ boss_buffs = ENV.fetch('RAID_BOSS_BUFFS', '').split(',').map { |buff| buff.split
 abort 'RAID_BOSS_BUFFS takes ID:VALUE:TURN' unless boss_buffs.all? { |buff| buff.size == 3 }
 damage_logs = ENV.fetch('RAID_DAMAGE_LOGS', '').split(',').map { |log| log.split(':').map { |value| Integer(value, 10) } }
 abort 'RAID_DAMAGE_LOGS takes CHARACTOR:DAMAGE' unless damage_logs.all? { |log| log.size == 2 }
+other_damage = ENV.fetch('RAID_OTHER_DAMAGE', '').split(',').map { |log| log.split(':') }
+abort 'RAID_OTHER_DAMAGE takes NAME:DAMAGE' unless other_damage.all? { |log| log.size == 2 }
 rows = []
 DB.transaction do
   count.times do |index|
@@ -42,6 +45,9 @@ DB.transaction do
     end
     boss_buffs.each { |id, value, turn| profound.set_boss_buff(id, value, turn) }
     damage_logs.each { |charactor, damage| ProfoundLog::set_damage(profound.id, avatar.id, avatar.name, 0, damage, '', charactor) }
+    other_damage.each_with_index do |(name, damage), other|
+      ProfoundLog::set_damage(profound.id, 900_000 + other, name, 0, Integer(damage, 10), profound.p_data.get_boss_name, 1)
+    end
     inventory = avatar.get_profound(profound, true)
     abort "Original Profound grant failed: #{inventory.inspect}" unless inventory.instance_of?(ProfoundInventory)
     rows << { profound: profound.id, data: profound.data_id, hash: profound.profound_hash, map: profound.map_id,

@@ -262,6 +262,101 @@ export function createVortexPositions({ regions, cellWidths, cellHeights, vortex
   };
 }
 
+// RaidChatServer (raidchatcommand.rb).
+export const RAID_CHAT_SET_COMMENT_REQUEST = 4; // cs_set_comment(prf_id, comment, last_id)
+export const RAID_CHAT_COMMENT_REQUEST = 5; // cs_request_comment(prf_id, last_id)
+export const RAID_CHAT_COMMENT_REPLY = 4; // sc_update_comment(prf_id, comment, last_id), zlib
+export const RAID_COMMENT_MAX = 64; // RaidCommentInput.MAX_CHARS
+const COMMENT_LIMIT = 64 * 1024;
+const LOG_LINE_MAX = 999; // ProfoundLog.LOG_LINE_MAX
+const COMMENT_NOWAIT = 5; // RaidChatCtrl._MSG_NONWAIT_POP_NUM
+const COMMENT_STOCK_MAX = 10; // RaidChatCtrl._MSG_PUSH_MAX_NUM
+const COMMENT_POP_MAX = 10; // RaidChatCtrl._MSG_POP_MAX_NUM
+export const PROFOUND_LOG = Object.freeze({ all: 0, chat: 1, profound: 2 }); // ProfoundLogs.ALL_LOG, CHAT_LOG, PRF_LOG
+
+/** sc_update_comment: its body is deflated; the comments are "name:comment" joined by commas. */
+export async function readRaidComments(reply, signal) {
+  const fields = readFields(await inflate(reply, COMMENT_LIMIT, signal));
+  const profoundId = fields.int();
+  const comments = fields.string(COMMENT_LIMIT, true).split(',');
+  const lastId = fields.int();
+  fields.done();
+  return Object.freeze({ profoundId, comments: Object.freeze(comments), lastId });
+}
+
+/**
+ * ProfoundMessage.setMessage for the zh-TW build: "prf_id:msg_type:names,...,amount" becomes one log line. Flash
+ * reads only the part between the second and third colon and gives no line for an unknown type.
+ */
+export function formatProfoundMessage(text) {
+  const parts = text.split(':');
+  const profoundId = Number.parseInt(parts.shift(), 10);
+  const type = Number.parseInt(parts.shift(), 10);
+  const data = parts.length > 0 ? parts[0].split(',') : [];
+  const fill = (line, pairs) => pairs.reduce((out, [key, value]) => out.replace(key, () => String(value)), line);
+  let line = null;
+  if (type === 0) line = fill('__A_NAME__對__B_NAME__造成__DMG__傷害', [['__A_NAME__', data[0]], ['__B_NAME__', data[1]], ['__DMG__', data[2]]]);
+  else if (type === 1) line = fill('__B_NAME__回復__POINT__', [['__B_NAME__', data[0]], ['__POINT__', data[1]]]);
+  return Object.freeze({ profoundId, line });
+}
+
+/**
+ * model.ProfoundLogs with RaidChatCtrl's comment stock: every vortex keeps an all, a chat and a vortex log of at
+ * most 999 lines. Five comments or fewer are shown at once; a longer reply waits in a stock of ten that the
+ * five-second timer empties. A line is { text, comment }; Flash colours comment lines yellow.
+ */
+export function createProfoundLogs({ onUpdate = () => {} } = {}) {
+  const logs = new Map();
+  const stock = [];
+  let selected = 0;
+  const entry = (profoundId) => {
+    if (!logs.has(profoundId)) logs.set(profoundId, { lines: [[], [], []], lastId: 0 });
+    return logs.get(profoundId);
+  };
+  const push = (profoundId, types, line) => {
+    const { lines } = entry(profoundId);
+    for (const type of types) {
+      lines[type].push(line);
+      if (lines[type].length > LOG_LINE_MAX) lines[type].shift();
+    }
+    onUpdate(profoundId);
+  };
+  // ProfoundLog.setMessage drops the first "_rename" of a line.
+  const clean = text => text.replace('_rename', '');
+  const addComment = (profoundId, text) => {
+    if (profoundId !== 0) push(profoundId, [PROFOUND_LOG.chat, PROFOUND_LOG.all], Object.freeze({ text: clean(text), comment: true }));
+  };
+  return Object.freeze({
+    get selected() { return selected; },
+    /** ProfoundLogs.prfId: the caller asks for the comments of the newly shown vortex. */
+    select(profoundId) {
+      selected = profoundId;
+      onUpdate(profoundId);
+    },
+    lastId: (profoundId = selected) => (profoundId === 0 ? 0 : entry(profoundId).lastId),
+    lines: type => (selected === 0 ? [] : entry(selected).lines[type]),
+    /** ProfoundLogs.setLogPrfId. */
+    addLog(profoundId, text) {
+      if (profoundId !== 0) push(profoundId, [PROFOUND_LOG.profound, PROFOUND_LOG.all], Object.freeze({ text: clean(text), comment: false }));
+    },
+    /** RaidChatCtrl.updateComment. */
+    receive({ profoundId, comments, lastId }) {
+      for (const comment of comments) {
+        if (comments.length <= COMMENT_NOWAIT) addComment(profoundId, comment);
+        else {
+          stock.push([profoundId, comment]);
+          if (stock.length > COMMENT_STOCK_MAX) stock.shift();
+        }
+        entry(profoundId).lastId = lastId;
+      }
+    },
+    /** RaidChatCtrl.setStockMsg, on its five-second timer. */
+    popStock() {
+      for (const [profoundId, comment] of stock.splice(0, COMMENT_POP_MAX)) addComment(profoundId, comment);
+    },
+  });
+}
+
 // RaidRankServer (raidrankcommand.rb): the detail panel's ranking goes through RaidRankCtrl.
 export const RAID_RANK_LIST_REQUEST = 4; // cs_request_ranking_list(inv_id, offset char, count char)
 export const RAID_RANK_INFO_REQUEST = 5; // cs_request_rank_info(inv_id)
@@ -272,9 +367,8 @@ export const PROFOUND_RANK_PAGE = 5;
 export const PROFOUND_RANK_TOTAL = 100;
 const RANK_REFRESH_MS = 15 * 60 * 1000; // ProfoundRanking.UPDATE_INTERVAL
 
-/** sc_update_ranking_list: its body is deflated; rank_list is "name,arrow,point" repeated. */
-export async function readRaidRankingList(reply, signal) {
-  const compressed = reply.takeRest(RANK_LIST_LIMIT);
+async function inflate(reply, limit, signal) {
+  const compressed = reply.takeRest(limit);
   const reader = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
   const cancel = () => { void reader.cancel().catch(() => {}); };
   signal?.addEventListener('abort', cancel, { once: true });
@@ -285,7 +379,7 @@ export async function readRaidRankingList(reply, signal) {
       const { value, done } = await reader.read();
       if (done) break;
       length += value.length;
-      if (length > RANK_LIST_LIMIT) throw new Error('Raid ranking reply is too large.');
+      if (length > limit) throw new Error('Raid reply is too large.');
       chunks.push(value);
     }
   } finally {
@@ -296,6 +390,12 @@ export async function readRaidRankingList(reply, signal) {
   signal?.throwIfAborted();
   const body = new Uint8Array(length);
   chunks.reduce((offset, chunk) => { body.set(chunk, offset); return offset + chunk.length; }, 0);
+  return body;
+}
+
+/** sc_update_ranking_list: its body is deflated; rank_list is "name,arrow,point" repeated. */
+export async function readRaidRankingList(reply, signal) {
+  const body = await inflate(reply, RANK_LIST_LIMIT, signal);
   const fields = readFields(body);
   const profoundId = fields.int();
   const start = fields.byte();

@@ -25,12 +25,22 @@ STEPS = {"chat-open": "#lobby-raid-chat-open", "chat-close": "#lobby-raid-chat-c
          "copy-close": "#lobby-raid-copy-close", "alert-ok": "#login-alert button"}
 
 
-def grant_profounds(server, name, arguments, boss_buffs="", damage_logs=""):
+def grant_profounds(server, name, arguments, boss_buffs="", damage_logs="", other_damage=""):
     result = subprocess.run(
         ["ruby", str(cm.ROOT / "tools/legacy-server/raid-profound-fixture.rb"),
          str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, *arguments],
         cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC", "RAID_BOSS_BUFFS": boss_buffs,
-             "RAID_DAMAGE_LOGS": damage_logs},
+             "RAID_DAMAGE_LOGS": damage_logs, "RAID_OTHER_DAMAGE": other_damage},
+        check=True, timeout=60, capture_output=True, text=True)
+    return result.stdout.strip().splitlines()[-1]
+
+
+def late_damage(server, name, hits):
+    """Other avatars hit every vortex of the logged-in account (raid-damage-fixture.rb)."""
+    result = subprocess.run(
+        ["ruby", str(cm.ROOT / "tools/legacy-server/raid-damage-fixture.rb"),
+         str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, hits],
+        cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC"},
         check=True, timeout=60, capture_output=True, text=True)
     return result.stdout.strip().splitlines()[-1]
 
@@ -44,11 +54,16 @@ def main():
     parser.add_argument("--profounds", help="MAP[,COUNT[,DATA_ID]] for raid-profound-fixture.rb before logging in")
     parser.add_argument("--boss-buffs", default="", help="ID:VALUE:TURN,... statuses put on each granted boss")
     parser.add_argument("--damage-logs", default="", help="CHARACTOR:DAMAGE,... earlier damage logged on each granted vortex")
+    parser.add_argument("--other-damage", default="", help="NAME:DAMAGE,... damage logged by other avatars on each granted vortex")
     parser.add_argument("--hover-vortex", action="store_true", help="Hover the first vortex and save the mini info")
     parser.add_argument("--select-row", type=int, help="Click this list row (from 0) and save the stage")
     parser.add_argument("--code", help="Text typed into the code panel before a code-confirm step")
     parser.add_argument("--duel-shots", type=int, default=0, help="After the steps, save this many stage frames")
     parser.add_argument("--duel-interval", type=float, default=4, help="Seconds between the duel frames")
+    parser.add_argument("--say", action="append", default=[], help="Comment typed into the open chat area after the steps")
+    parser.add_argument("--late-damage", help="NAME:DAMAGE,... hits by other avatars logged after the steps (NAME 0 repairs)")
+    parser.add_argument("--late-shots", type=int, default=0, help="Stage frames saved after --late-damage")
+    parser.add_argument("--late-interval", type=float, default=0.4, help="Seconds between those frames")
     parser.add_argument("--duel-hover", help="X,Y stage position hovered after the duel frames, then saved")
     parser.add_argument("--play", type=int, default=0,
                         help="After the steps, play the boss duel for up to this many seconds, close its result and wait for the Raid scene")
@@ -71,7 +86,7 @@ def main():
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
         if args.profounds:
-            print(grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs), flush=True)
+            print(grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage), flush=True)
         stage = cm.login(page, origin, name, password)
         expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
         cm.close_news(page)
@@ -107,6 +122,23 @@ def main():
             else:
                 print(step, "deck", page.locator("#lobby-raid-active-deck-name").inner_text(), "phase",
                       view.get_attribute("data-phase"), flush=True)
+        log = page.locator(".raid-chat-area .raid-chat-box >> nth=0").locator(".raid-chat-log")
+        for index, comment in enumerate(args.say):
+            box = page.locator(".raid-chat-box:visible .raid-chat-input")
+            box.fill(comment)
+            box.press("Enter")
+            page.wait_for_timeout(1500)
+            stage.screenshot(path=str(args.out / f"say-{index:02d}.png"))
+            print("say", repr(comment), "log", log.inner_text().splitlines(), flush=True)
+        if args.late_damage:
+            print(late_damage(server, name, args.late_damage), flush=True)
+            for index in range(args.late_shots):
+                page.wait_for_timeout(int(args.late_interval * 1000))
+                stage.screenshot(path=str(args.out / f"late-{index:03d}.png"))
+                labels = page.locator(".raid-vortex-damage").all_inner_texts()
+                if labels:
+                    print("late", index, "labels", labels, "hp", page.locator(".raid-info-hp").inner_text(), flush=True)
+            print("log", log.inner_text().splitlines(), "hp", page.locator(".raid-info-hp").inner_text(), flush=True)
         for index in range(args.duel_shots):
             page.wait_for_timeout(int(args.duel_interval * 1000))
             stage.screenshot(path=str(args.out / f"duel-{index:03d}.png"))
