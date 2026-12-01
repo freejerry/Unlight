@@ -352,11 +352,20 @@ function updateRaidHelp() {
   const route = lobbyRoute;
   // QuestView: a shown quest map switches the view off, and a quest started in this visit keeps it off.
   if (questRoute && postLogin.querySelector('[data-adventure-state]')) questRoute.helpStop = true;
-  raidHelp?.setUpdate(raidHelpScreens.has(stage.dataset.screen) && route?.helpUpdate !== false && !questRoute?.helpStop);
+  // DeckEditView's requirements and combine views, BuySendPanel and LotView's draw switch it off while they show;
+  // MatchView.setMouseEnabled does while it connects or shows the create and watch panels.
+  const busy = postLogin.querySelector(raidHelpBusy)
+    || (stage.dataset.screen === 'match' && !raidHelpMatchPhases.has(postLogin.querySelector('#lobby-match')?.dataset.phase));
+  raidHelp?.setUpdate(raidHelpScreens.has(stage.dataset.screen) && route?.helpUpdate !== false && !questRoute?.helpStop
+    && !busy);
 }
 
-new MutationObserver(updateRaidHelp)
-  .observe(postLogin, { subtree: true, attributes: true, attributeFilter: ['data-adventure-state'] });
+const raidHelpBusy = '[data-growth-open], [data-combine-open], [data-purchase-state="confirming"], '
+  + '[data-draw-state="awaiting-result"], [data-draw-state="revealing"]';
+const raidHelpMatchPhases = new Set(['channels', 'rooms', 'hosting', 'cancelling', 'joining', 'guest-wait', 'watching',
+  'watch-cancelling', 'error']);
+new MutationObserver(updateRaidHelp).observe(postLogin, { subtree: true, attributes: true, attributeFilter: [
+  'data-adventure-state', 'data-growth-open', 'data-combine-open', 'data-purchase-state', 'data-draw-state', 'data-phase'] });
 
 // GlobalChatCtrl.acceptHelp: RaidView asks for the vortex itself; every other view goes back to the Lobby, whose
 // checkRaid then enters the Raid view with the hash.
