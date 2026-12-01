@@ -113,6 +113,13 @@ export const QUEST_CHARA_TRANSFORM_REPLY = 112;
 const QUEST_PASSIVE_ON_REPLY = 115;
 const QUEST_PASSIVE_OFF_REPLY = 116;
 export const QUEST_PASSIVE_STATE_REPLIES = [QUEST_PASSIVE_ON_REPLY, QUEST_PASSIVE_OFF_REPLY];
+const QUEST_CURED_REPLY = 80;
+const QUEST_BUFF_ON_REPLY = 103;
+const QUEST_BUFF_OFF_REPLY = 104;
+const QUEST_BUFF_UPDATE_REPLY = 105;
+export const QUEST_BUFF_REPLIES = Object.freeze([
+  QUEST_CURED_REPLY, QUEST_BUFF_ON_REPLY, QUEST_BUFF_OFF_REPLY, QUEST_BUFF_UPDATE_REPLY,
+]);
 export const QUEST_REWARD_CANDIDATES_REPLY = 122;
 export const QUEST_REWARD_BASE_DICE_REPLY = 123;
 export const QUEST_REWARD_DECISION_REPLY = 124;
@@ -1129,6 +1136,38 @@ export function readQuestHitPointReply(reply) {
   const hp = reply.int();
   reply.done();
   return { player, hp };
+}
+
+/**
+ * sc_buff_on_event, sc_buff_off_event, sc_buff_update_event and sc_entrant_cured_event as one status change.
+ * `turns` is the new count for "on" and the signed step for "update"; "clear" names only the side.
+ */
+export function readQuestBuffReply(reply) {
+  const { command } = reply;
+  if (!QUEST_BUFF_REPLIES.includes(command)) throw new Error('Unexpected quest buff reply.');
+  const player = readDuelBoolean(reply);
+  if (command === QUEST_CURED_REPLY) {
+    reply.done();
+    return { op: 'clear', player };
+  }
+  let index;
+  let id;
+  let value;
+  let turns = 0;
+  if (command === QUEST_BUFF_UPDATE_REPLY) {
+    id = reply.int();
+    value = reply.int();
+    index = reply.int();
+    turns = reply.int();
+  } else {
+    index = reply.int();
+    id = reply.int();
+    value = reply.int();
+    if (command === QUEST_BUFF_ON_REPLY) turns = reply.int();
+  }
+  reply.done();
+  if (index < 0 || index >= ROSTER_SLOT_COUNT || id <= 0) throw new Error('Invalid quest buff.');
+  return { op: command === QUEST_BUFF_ON_REPLY ? 'on' : command === QUEST_BUFF_OFF_REPLY ? 'off' : 'update', player, index, id, value, turns };
 }
 
 export function readQuestRosterHpReply(reply) {

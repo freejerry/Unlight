@@ -205,7 +205,27 @@ def play_until_defeated_change(pages, out):
     return False
 
 
-def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None):
+def face_up(page, kind):
+    """Rotate one hand card, if needed, so an action card shows this type (1 sword, 2 gun, 3 defense, 4 move, 5 special)."""
+    target = page.evaluate("""async kind => {
+      const cards = [...document.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card[data-kind="action"]')];
+      if (!cards.length) return null;
+      const query = cards.map(card => `id=${card.dataset.cardId}`).join('&');
+      const catalog = new Map((await (await fetch(`/api/action-card-catalog?${query}`)).json()).cards.map(card => [card.id, card]));
+      const face = (card, up) => catalog.get(Number(card.dataset.cardId))?.[up ? 'upper' : 'lower']?.type;
+      if (cards.some(card => face(card, card.dataset.up === 'true') === kind)) return null;
+      return cards.find(card => face(card, card.dataset.up !== 'true') === kind)?.dataset.cardId ?? null;
+    }""", kind)
+    if target is None:
+        return
+    card = page.locator(f'#quest-battle-player-hand .quest-battle-hand-card[data-card-id="{target}"]')
+    before = card.get_attribute("data-up")
+    card.locator(".quest-battle-card-rotate").click(force=True)
+    page.wait_for_function("([id, up]) => document.querySelector(`#quest-battle-player-hand [data-card-id=\"${id}\"]`)?.dataset.up !== up",
+                           arg=[target, before], timeout=TIMEOUT)
+
+
+def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None, attack_face=None):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
@@ -269,6 +289,8 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
                 # A passive guest commits empty defenses so the host can wipe out its whole party.
                 if not (passive_guest and role == "guest" and combat_role == "defense"):
                     try:
+                        if combat_role == "attack" and attack_face and attack_face.get(role):
+                            face_up(page, attack_face[role])
                         drop_all(page)
                     except Exception as error:
                         print(round(time.monotonic(), 1), role, "drop failed", str(error).splitlines()[0][:160], flush=True)

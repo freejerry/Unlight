@@ -1062,6 +1062,7 @@ def create_app(
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
                 "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js",
+                "quest-battle-buff.js",
                 "quest-battle-weapon-modifiers.js",
                 "quest-dice-roll.js", "quest-hit-effect.js",
                 "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js",
@@ -1176,6 +1177,9 @@ def create_app(
             app.router.add_get("/source-login/battle-card-art/index.json", serve_file(battle_card_art / "index.json"))
             for artifact in sorted(battle_card_art.glob("*.png")):
                 app.router.add_get(f"/source-login/battle-card-art/{artifact.name}", serve_file(artifact))
+            for name in ("index.json", "buffs.png", "help-mincho.woff"):
+                filename = f"quest-buff-art/{name}"
+                app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
             quest_hit_art = SOURCE_LOGIN_ROOT / "quest-hit-art"
             app.router.add_get("/source-login/quest-hit-art/index.json", serve_file(quest_hit_art / "index.json"))
             for image in sorted(quest_hit_art.glob("*.png")):

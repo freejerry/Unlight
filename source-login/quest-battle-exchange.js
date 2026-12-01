@@ -39,6 +39,7 @@ export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
   playHit, playHeal, playBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
+  presentBuff,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -322,6 +323,8 @@ export function createQuestBattleExchange(battle, {
     if (!live() || interrupted) return;
     const { kind, player, value, nonHostile } = event;
     const side = player ? 'player' : 'opponent';
+    // A status change keeps its place in the source order of this exchange.
+    if (kind === 'buff') return presentBuff?.(event.buffSequence);
     if (kind === 'transform-cinematic') return playTransformCinematic(event);
     await transformedActor;
     if (!live() || interrupted) return;

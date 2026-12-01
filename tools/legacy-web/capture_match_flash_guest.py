@@ -92,6 +92,9 @@ def main():
     parser.add_argument("--guest-roster", default="21,141,191")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--seconds", type=int, default=900)
+    parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="0 for 1vs1 (one card per roster), 1 for 3vs3")
+    parser.add_argument("--host-attack-face", type=int, default=0,
+                        help="Host turns one card to this type before each attack (4 move, 5 special) to meet a feat condition")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
     flash_origin = f"http://127.0.0.1:{args.flash_port}"
@@ -125,7 +128,7 @@ def main():
         host.locator("#lobby-match-create-room").click()
         expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "create", timeout=cm.TIMEOUT)
         host.locator("#lobby-match-room-rule").click()
-        host.locator("#lobby-match-room-rule-option-1").click()
+        host.locator(f"#lobby-match-room-rule-option-{args.rule}").click()
         host.locator("#lobby-match-create-submit").click()
         expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "hosting", timeout=cm.TIMEOUT)
 
@@ -139,7 +142,8 @@ def main():
         record(force=True)
 
         actors["host"]["finished"] = cm.play_to_finish(
-            {"host": host}, args.out, seconds=args.seconds, aggressive=True, on_tick=record)
+            {"host": host}, args.out, seconds=args.seconds, aggressive=True, on_tick=record,
+            attack_face={"host": args.host_attack_face})
         # Keep following the Flash guest through its own result and reward screens.
         for _ in range(60):
             guest.wait_for_timeout(1000)

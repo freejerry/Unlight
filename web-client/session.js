@@ -41,7 +41,7 @@ import {
   QUEST_DAMAGE_REPLY, QUEST_HIT_POINT_REPLY, QUEST_DUEL_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_REPLY, QUEST_TURN_FINISH_REPLY,
   QUEST_CHARA_CHANGE_START_REPLY, QUEST_CHARA_CHANGE_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY,
   QUEST_CHARA_CHANGE_REQUEST, QUEST_CHARA_CHANGE_REPLY, QUEST_ROSTER_HP_REPLIES, QUEST_CHARA_REVIVE_REPLY,
-  QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY,
+  QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_BUFF_REPLIES,
   QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_DUEL_BONUS_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
   QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
   QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
@@ -64,7 +64,7 @@ import {
   readQuestHandEffectReply, readQuestFeatReply, readQuestPointRewriteReply,
   readQuestFeatConditionReply, readQuestFeatReplacementReply,
   readQuestCharaChangeReply, readQuestRosterHpReply, readQuestCharaTransformReply, readQuestPassiveStateReply,
-  readQuestWeaponUpdateReply,
+  readQuestWeaponUpdateReply, readQuestBuffReply,
   readQuestSettlementValueReply, readQuestCharacterAwardReply, readQuestRewardReply, readQuestItemReply,
   readAvatarPartGrantReply, readAvatarPartEquipReply, readAvatarPartVanishReply, readCombinedWeaponReply, flashNumericSort,
 } from './quest-data.js';
@@ -3021,6 +3021,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     opponent: questRoster(encounter.opponentCardIds, encounter.opponentDamage),
   };
   const passiveBadges = { player: [], opponent: [] };
+  // Status changes in arrival order. The scene replays them at the point its own presentation has reached.
+  let buffEvents = Object.freeze([]);
   const weaponBonuses = {
     player: roster.player.cards.map(() => null),
     opponent: roster.opponent.cards.map(() => null),
@@ -3911,6 +3913,35 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return true;
   }
 
+  // 0 draw, 1 move, 2 after the Move result, then 1 + 2n while exchange n presents and 2 + 2n after it.
+  function buffStage() {
+    if (phase === 'preparing') return 0;
+    if (['move', 'committing', 'settling'].includes(phase)) return 1;
+    if (!exchange) return phase === 'between-turns' || phase === 'terminal' ? 6 : 2;
+    if (['complete', 'terminal'].includes(exchange.phase)) return 2 + 2 * exchange.index;
+    return (exchange.playerAttacks === null ? 0 : 1) + 2 * exchange.index;
+  }
+
+  function recordBuff({ op, player, index, id = 0, value = 0, turns = 0 }, joining = false) {
+    if (buffEvents.length >= 2048) return; // Far beyond any duel; later icons are dropped, the duel itself goes on.
+    const side = player ? 'player' : 'opponent';
+    // Flash resolves a cure against the entrant's current character when the queued command runs.
+    const target = index ?? characterChange?.applied[side]?.index ?? roster[side].activeIndex;
+    const sequence = (buffEvents.at(-1)?.sequence ?? 0) + 1;
+    const stage = joining ? 0 : buffStage();
+    const combat = !joining && phase === 'moved' && stage % 2 === 1 && sceneCombat?.exchange === exchange
+      && sceneCombat.healthEvents.length < 192;
+    if (combat) {
+      // The exchange presents it between the damage, feats and dice of the same source order.
+      sceneCombat.healthEvents.push({ kind: 'buff', player, value: 0, buffSequence: sequence,
+        beforeReveal: !exchange.cards, presentationOrder: ++presentationOrder });
+    }
+    buffEvents = Object.freeze([...buffEvents, Object.freeze({
+      sequence, turn: joining ? 0 : turn ?? 0, stage, ...(combat ? { exchangeKey: `${exchange.turn}:${exchange.index}` } : {}),
+      op, side, index: target, id, value, turns,
+    })]);
+  }
+
   function receivePassiveBadge(reply) {
     const { player, passiveNo, enabled } = readQuestPassiveStateReply(reply);
     const side = player ? 'player' : 'opponent';
@@ -4361,8 +4392,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         finishWatch({ end: false, winnerName: '', roomOut: true, aborted: false });
         break;
       case WATCH_CHARA_BUFF_REPLY:
-        readWatchCharaBuff(reply); // Status effects have no presentation in this port yet; see flash-parity.md.
-        return;
+        // WatchServer#scSetCharaBuffEvent queues one buffCharaOnEvent for each restated status.
+        { const { player, buffs } = readWatchCharaBuff(reply);
+          for (const { id, value, turn: turns, index } of buffs) recordBuff({ op: 'on', player, index, id, value, turns }, true); }
+        break;
       case WATCH_RESET_DECK_REPLY:
         deckReset = Object.freeze({ count: readWatchDeckReset(reply), sequence: ++spectatorSequence });
         break;
@@ -4679,7 +4712,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       QUEST_POINT_UPDATE_REPLY, QUEST_POINT_REWRITE_REPLY, QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
       QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_DUEL_BONUS_REPLY,
       QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY, QUEST_MESSAGE_REPLY, QUEST_MESSAGE_STR_DATA_REPLY,
-      ...QUEST_FEAT_REPLIES] : []),
+      ...QUEST_FEAT_REPLIES, ...QUEST_BUFF_REPLIES] : []),
     ...(fixedTreasure || bonusGameTreasure ? [QUEST_TREASURE_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
   ];
@@ -4715,6 +4748,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     if (reply.command === QUEST_DUEL_BONUS_REPLY) {
       if (phase === 'settling') stageMoveFeatBonus(reply);
+      return;
+    }
+    if (QUEST_BUFF_REPLIES.includes(reply.command)) {
+      // Status icons are presentation data: an unreadable one cannot change the duel state.
+      try { recordBuff(readQuestBuffReply(reply)); } catch { return; }
+      publishBattlePhase(true);
       return;
     }
     if (receiveAudienceJoin(reply)) {
@@ -5266,6 +5305,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         ...(reward ? { reward: reward.snapshot() } : {}),
         roster: Object.freeze({ player: freezeSide(roster.player), opponent: freezeSide(roster.opponent) }),
         passiveBadges: freezePassiveBadges(),
+        buffEvents,
         weaponBonuses: Object.freeze({
           player: Object.freeze(weaponBonuses.player.slice()), opponent: Object.freeze(weaponBonuses.opponent.slice()),
         }),

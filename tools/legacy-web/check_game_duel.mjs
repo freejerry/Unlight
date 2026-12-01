@@ -10,12 +10,18 @@ import { opening, opening3v3, originalMove, originalCombat, originalTurnTwo, ori
 
 // Original master data base HP (chara_cards.hp) for the captured rosters.
 const hitPoints = new Map([[421, 3], [321, 5], [61, 6], [422, 4], [141, 6], [351, 6], [21, 7], [31, 7], [111, 7],
-  [401, 7], [451, 7], [1, 8], [3, 10], [41, 7], [423, 5]]);
+  [401, 7], [451, 7], [1, 8], [3, 10], [41, 7], [423, 5], [131, 7], [42, 8]]);
 
-function installCatalog(t) {
+/** `stockEvents`: event ActionCard IDs the action-card catalog reports as playable stock fillers. */
+function installCatalog(t, stockEvents = []) {
   const original = globalThis.fetch;
   globalThis.fetch = async url => {
     const { pathname, searchParams } = new URL(url, 'http://catalog.invalid');
+    if (pathname === '/api/action-card-catalog') {
+      const cards = searchParams.getAll('id').map(Number).filter(id => stockEvents.includes(id))
+        .map(id => ({ id, eventNo: 0, stockEventFiller: true }));
+      return { ok: true, json: async () => ({ cards }) };
+    }
     if (pathname !== '/api/quest-character-cards') return { ok: false, json: async () => ({}) };
     const ids = searchParams.get('ids').split(',').map(Number);
     return { ok: true, json: async () => ({ cards: ids.filter(id => hitPoints.has(id)).map(id => ({ id, hp: hitPoints.get(id) })) }) };
@@ -205,4 +211,22 @@ test('DuelMessage formatting follows the Traditional Chinese client table', () =
   assert.equal(formatDuelMessage('22:9,相手'), '相手目前為禁止 前進, 換角状態');
   assert.equal(formatDuelMessage('10:'), null);
   assert.equal(formatDuelMessage('28:'), null);
+});
+
+test('status changes of an original 1vs1 Game duel are staged by the turn and exchange they arrived in', async t => {
+  installCatalog(t, [61, 62, 63, 259, 457]);
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/match-buff-duel.json', import.meta.url), 'utf8'));
+  const { duel, writes, receive } = gamePeer(t, { ...opening, playerCardIds: fixture.host.roster, opponentCardIds: fixture.guest.roster });
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, fixture.host.trace, 'host'), []);
+  const { turn, buffEvents, exchangeHistory } = duel.snapshot;
+  assert.equal(turn, 5);
+  // Feat #228 after the host's turn-4 attack: SC73 before the dice of exchange 1, then the end-of-turn SC75 countdown
+  // (turn delta -1) before exchange 2 closes. Both ride their exchange's presentation queue.
+  assert.deepEqual(buffEvents, [
+    { sequence: 1, turn: 4, stage: 3, exchangeKey: '4:1', op: 'on', side: 'player', index: 0, id: 3, value: 2, turns: 3 },
+    { sequence: 2, turn: 4, stage: 5, exchangeKey: '4:2', op: 'update', side: 'player', index: 0, id: 3, value: 2, turns: -1 },
+  ]);
+  const queued = exchangeHistory.filter(({ turn }) => turn === 4)
+    .map(({ key, healthEvents }) => [key, healthEvents.filter(({ kind }) => kind === 'buff').map(event => event.buffSequence)]);
+  assert.deepEqual(queued, [['4:1', [1]], ['4:2', [2]]]);
 });

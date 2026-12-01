@@ -851,3 +851,33 @@ button.quest-map-detail-land {
 @media (forced-colors: active) {
   #quest-map-search-time { appearance: auto; }
 }
+
+/* BuffImage: one 44x24 atlas cell for the status clip and one for its turn counter. */
+@font-face {
+  font-family: "Unlight Buff Help Ming";
+  src: url("./quest-buff-art/help-mincho.woff") format("woff");
+  font-display: swap;
+}
+.quest-battle-buff { position: absolute; width: 44px; height: 24px; pointer-events: auto; }
+.quest-battle-buff > span {
+  position: absolute;
+  inset: 0;
+  background: var(--quest-buff-atlas) no-repeat;
+  pointer-events: none;
+}
+.quest-battle-card-buffs { position: absolute; width: 0; height: 0; }
+.quest-battle-character-inspect[data-face="back"] .quest-battle-card-buffs { display: none; }
+/* The Flex ToolTip of BaseScene#updateHelp, with the skin the Deck cost help already uses. */
+.quest-battle-buff-tooltip {
+  position: absolute;
+  z-index: 60;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 300px;
+  padding: 2px 8px 4px;
+  border: 1px solid transparent;
+  border-image: url("./lobby-deck-art/cost-help.png") 12 11 11 12 fill / 12px 11px 11px 12px;
+  color: #fff;
+  font: 12px/15px "Unlight Buff Help Ming", var(--interface-font, serif);
+  pointer-events: none;
+}

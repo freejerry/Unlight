@@ -4,6 +4,7 @@ import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js
 import { createQuestBattleExchange } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
 import { createQuestBattleReserve } from './quest-battle-reserve.js';
+import { createQuestBattleBuffs } from './quest-battle-buff.js';
 import { createQuestFeatPlayback } from './quest-battle-feat.js';
 import {
   animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, sweepQuestTableCards,
@@ -2419,6 +2420,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   status.tabIndex = -1;
   let latest;
   const inspections = { player: new Map(), opponent: new Map() };
+  const buffs = createQuestBattleBuffs(battle, { layer, place, signal });
   function inspectRosterCard(side, parent, definition, id, damage, cardSignal, index = 0, elementId) {
     const slots = inspections[side];
     let view = slots.get(index);
@@ -2426,10 +2428,12 @@ async function renderBattleHud(battle, sourceAvatar, {
       view = { cardId: id, face: 'front', featIndex: 0, passiveIndex: 0, skillTab: 'active' };
       slots.set(index, view);
     }
-    return inspectCharacter(parent, definition, id, damage, cardSignal, index, elementId, view, {
+    const inspected = inspectCharacter(parent, definition, id, damage, cardSignal, index, elementId, view, {
       recoverFront: side === 'opponent', readNextGrowth: side === 'player' ? readNextGrowth : undefined,
       readWeaponPower: () => latest?.weaponPowers?.[side]?.[index],
     });
+    buffs.attachCard(side, index, inspected.card, cardSignal ?? signal);
+    return inspected;
   }
   const reserveTabs = createQuestBattleReserve(battle, {
     artwork: hud.characterChange?.reserveTab, definitions, signal, readNextGrowth,
@@ -2686,6 +2690,7 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function displayActor(side, actor) {
     actors[side] = visibleRows[side] = actor;
+    buffs.setActors(actors);
     battle.dataset[`${side}ActiveCardId`] = String(actor.cardId);
     health.setActor(side, actor);
     if (side === 'opponent') {
@@ -2936,6 +2941,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     state.sweepState = 'settled';
     battle.dataset.characterChangePresentation = 'choosing';
     showTable('change');
+    void buffs.setShown(false);
     advance();
   }
 
@@ -3080,6 +3086,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       controls.hidden = true;
       showTable('blank');
       battle.dataset.moveResult = 'settled';
+      buffs.reach(visibleTurn, 2);
       advance();
     }
   }
@@ -3130,8 +3137,15 @@ async function renderBattleHud(battle, sourceAvatar, {
       let shownOpponent;
       combatView = active;
       const live = () => !signal.aborted && combatView === active && isCurrent();
+      buffs.reach(active.turn, 1 + 2 * active.index);
       active.view = createQuestBattleExchange(battle, {
-        signal, isCurrent, assets: hud.combat, status, hands, move, combatControls, showTable, showPhase, layer, sprite, place, animate, wait,
+        signal, isCurrent, assets: hud.combat, status, hands, move, combatControls, showPhase, layer, sprite, place, animate, wait,
+        // DuelTable brings the status tables on with each drop phase and off when the battle points are determined.
+        showTable(state) {
+          showTable(state);
+          void buffs.setShown(state !== 'blank');
+        },
+        presentBuff: buffs.present,
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands),
         startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
@@ -3144,6 +3158,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         onSettled() {
           if (combatView !== active) return;
           active.settled = true;
+          buffs.reach(active.turn, 2 + 2 * active.index);
           advance();
         },
         updateHp,
@@ -3252,7 +3267,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const pieces = [...battleChrome, hands.root];
     if (matchOpponentBar) pieces.push(matchOpponentBar);
     for (const node of pieces) node.inert = true;
-    await Promise.all([passiveBadges?.setShown(false),
+    await Promise.all([passiveBadges?.setShown(false), buffs.leave(),
       ...pieces.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 500, signal))]);
     if (signal.aborted || !isCurrent()) return;
     for (const node of pieces) node.hidden = true;
@@ -3278,6 +3293,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const pieces = [...battleChrome, hands.root];
     if (matchOpponentBar) pieces.push(matchOpponentBar);
     for (const node of pieces) node.inert = true;
+    void buffs.leave();
     await Promise.all([passiveBadges?.setShown(false),
       ...pieces.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 500 / 1.7, signal))]);
     if (signal.aborted || !isCurrent()) return;
@@ -3351,6 +3367,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     drawing = { turn: turnNumber, controller, signal: AbortSignal.any([signal, controller.signal]),
       nextStep: 0, pending: false, eventDrawn: false, badges: null, newOpponentCount: 0, metadata: new Map() };
     visibleTurn = turnNumber;
+    buffs.reach(turnNumber, 0);
     for (const [key, exchange] of observedExchanges) if (exchange.turn < turnNumber) observedExchanges.delete(key);
     for (const priorTurn of observedMoves.keys()) if (priorTurn < turnNumber) observedMoves.delete(priorTurn);
     for (const priorTurn of observedMoveDistances.keys()) if (priorTurn < turnNumber) observedMoveDistances.delete(priorTurn);
@@ -3415,6 +3432,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         return;
       }
       drawn = true;
+      buffs.reach(current.turn, 1);
       syncExtraDealInput();
       move.attach(current.metadata);
       battle.dataset.drawState = 'settled';
@@ -3434,6 +3452,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       deck.startDeal();
       showPhase('drw');
       showTable('drw_act');
+      void buffs.setShown(true);
       if (drawDone) drawDone.hidden = false;
       playQuestBattleEffect('phase', drawSignal);
     }
@@ -3636,6 +3655,12 @@ async function renderBattleHud(battle, sourceAvatar, {
       move.attach(new Map());
       move.beginDraw(latest.turn, held);
       covered.draw(latest.opponentHandCount, 0, false);
+      // The restated drop phase brings the status tables on; nothing in this turn is presented step by step.
+      if (battle.dataset.audienceHold !== 'true') {
+        battle.dataset.audienceHold = 'true';
+        void buffs.setShown(true);
+      }
+      buffs.reach(latest.turn ?? 0, 9);
       if (latest.deckReset && latest.deckReset.sequence !== shownDeckReset) {
         shownDeckReset = latest.deckReset.sequence;
         deck.reset(latest.deckReset.count);
@@ -3680,6 +3705,7 @@ async function renderBattleHud(battle, sourceAvatar, {
               if (battle.dataset.characterChangePresentation !== 'choosing') {
                 battle.dataset.characterChangePresentation = 'choosing';
                 showTable('change');
+                void buffs.setShown(false);
                 queueChangeCutInExit();
               }
               return;
@@ -3734,6 +3760,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (signal.aborted || !isCurrent() || !next) return;
     latest = withGameHitPoints(next);
     gameLog?.update(latest.messages);
+    buffs.sync(latest.buffEvents);
     syncDeckReset();
     syncRevealedOpponents(latest.roster?.opponent);
     connectMatchReward();

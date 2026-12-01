@@ -26,6 +26,11 @@ def battle_state(page):
       const d = b.dataset; return [d.turn, d.phase, d.exchangePhase, d.outcomeState, d.watchFinish].join(' '); }""")
 
 
+def buff_state(page):
+    return page.evaluate("""() => { const d = document.querySelector('#quest-map-battle')?.dataset;
+      return d ? `${d.playerBuffs ?? ''}|${d.opponentBuffs ?? ''}` : null; }""")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=4392)
@@ -36,6 +41,11 @@ def main():
     parser.add_argument("--join-phase", default="", help="With --join-turn: also wait for this host phase, e.g. moved")
     parser.add_argument("--seconds", type=int, default=900)
     parser.add_argument("--enable-watch", action="store_true")
+    parser.add_argument("--host-roster", default="", help="Character card IDs, e.g. 42 for a paralysis and poison feat")
+    parser.add_argument("--guest-roster", default="")
+    parser.add_argument("--passive-guest", action="store_true", help="Guest defends with no cards, so attack feats land")
+    parser.add_argument("--host-attack-face", type=int, default=0,
+                        help="Host turns one card to this type before each attack (4 move, 5 special) to meet a feat condition")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -46,6 +56,10 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     rosters = {"host": [1] if args.rule == 0 else [1, 41, 351], "guest": [21] if args.rule == 0 else [21, 141, 191],
                "watch": [31]}
+    for role in ("host", "guest"):
+        chosen = getattr(args, f"{role}_roster")
+        if chosen:
+            rosters[role] = [int(value) for value in chosen.split(",")]
     actors = {role: {"name": f"w{role[0]}" + token_hex(4), "password": token_hex(8),
                      "avatar": ("觀戰" if role == "watch" else "對戰") + token_hex(2).translate(cm.DIGITS),
                      "roster": roster} for role, roster in rosters.items()}
@@ -83,6 +97,19 @@ def main():
         players = {"host": host, "guest": guest}
         for page in players.values():
             expect(page.locator("#quest-map-battle")).to_be_visible(timeout=60000)
+        buff_seen, buff_shots = {}, [0]
+
+        def shoot_buffs():
+            # Status icons: one frame per actor each time its presented status list changes.
+            for role, page in pages.items():
+                state = buff_state(page)
+                if state is None or state == buff_seen.get(role, "|"):
+                    continue
+                buff_seen[role] = state
+                buff_shots[0] += 1
+                print(round(time.monotonic(), 1), role, "buffs", state, flush=True)
+                page.wait_for_timeout(300)
+                page.screenshot(path=str(args.out / f"buff-{buff_shots[0]:03d}-{role}.png"))
         if args.join_turn:
             deadline = time.monotonic() + args.seconds
             def waiting():
@@ -90,7 +117,8 @@ def main():
                 return int(turn or 0) < args.join_turn or (args.join_phase and phase != args.join_phase)
             while waiting():
                 assert time.monotonic() < deadline, "The live duel never reached the join point"
-                cm.play_to_finish(players, args.out, seconds=1 if args.join_phase else 3, aggressive=True)
+                cm.play_to_finish(players, args.out, seconds=1 if args.join_phase else 3, aggressive=True, passive_guest=args.passive_guest,
+                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face})
 
         # The spectator selects the full room: MatchView shows the watch button instead of join.
         watch_row = watcher.locator(f'[data-room-id="{room_id}"]')
@@ -117,7 +145,8 @@ def main():
         shots, last = 0, None
         deadline = time.monotonic() + args.seconds
         while time.monotonic() < deadline:
-            cm.play_to_finish(players, args.out, seconds=3, aggressive=True)
+            cm.play_to_finish(players, args.out, seconds=3, aggressive=True, passive_guest=args.passive_guest,
+                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face})
             state = battle_state(watcher)
             if state != last:
                 last = state
@@ -129,7 +158,9 @@ def main():
                 break
         watcher.screenshot(path=str(args.out / "99-watch-returned.png"))
         wire = watcher.evaluate("globalThis.__wire ?? []")
+        host_wire = host.evaluate("globalThis.__wire ?? []")
         browser.close()
+    (args.out / "host-wire.json").write_text(json.dumps(host_wire))
     peers = {entry["peer"] for entry in wire if entry["dir"] == "CS" and entry["data"].startswith("0004")
              and len(entry["data"]) == 4 + 4 + 22}
     trace = [f'{entry["dir"]} {entry["data"]}' for entry in wire if entry["peer"] in peers]

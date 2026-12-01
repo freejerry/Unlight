@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { observeWatchDuel } from '../../web-client/session.js';
 import { readReply } from '../../web-client/wire.js';
 import { readWatchSession, readWatchStart } from '../../web-client/match-watch-data.js';
@@ -220,4 +221,22 @@ test('a spectator reaches the turn-18 limit and ends on SC92 after the last exch
   assert.equal(final.exchange?.phase, 'complete');
   assert.deepEqual(final.outcome.duel, { end: true, winnerName: '對戰七六七零', roomOut: false, aborted: false });
   assert.equal(finishes.length, 1);
+});
+
+test('a spectator stages the host status changes of an original Watch trace like the host itself', async t => {
+  installCatalog(t);
+  const { host, watch } = JSON.parse(readFileSync(new URL('./fixtures/match-buff-duel.json', import.meta.url), 'utf8'));
+  hostNames.set(watch.trace, host.name);
+  const opening = watchOpening(watch.trace);
+  const { play, receive } = watchPeer(t, opening);
+  for (const line of watch.trace.slice(watch.trace.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '))) {
+    receive(line);
+    await settle();
+    assert.notEqual(play.snapshot.phase, 'uncertain', `uncertain after ${line}`);
+  }
+  // WatchServer SC73 and SC75 keep the Game numbers; the spectator sees the host as the player side.
+  assert.deepEqual(play.snapshot.buffEvents, [
+    { sequence: 1, turn: 4, stage: 3, exchangeKey: '4:1', op: 'on', side: 'player', index: 0, id: 3, value: 2, turns: 3 },
+    { sequence: 2, turn: 4, stage: 5, exchangeKey: '4:2', op: 'update', side: 'player', index: 0, id: 3, value: 2, turns: -1 },
+  ]);
 });
