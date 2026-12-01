@@ -326,7 +326,7 @@ impl World {
 
     /// Feat functions ported by hand.
     fn feat_func_manual(&mut self, s: usize, i: usize, f: &str, args: &[V]) -> Option<V> {
-        self.feats_1(s, i, f, args).or_else(|| self.feats_2(s, i, f, args)).or_else(|| self.feats_3(s, i, f, args)).or_else(|| self.traps_feat(s, i, f))
+        self.feats_1(s, i, f, args).or_else(|| self.feats_2(s, i, f, args)).or_else(|| self.feats_3(s, i, f, args)).or_else(|| self.traps_feat(s, i, f)).or_else(|| self.passives_fn(s, i, f))
     }
 }
 
@@ -496,12 +496,27 @@ impl World {
     }
 
     /// `instant_kill_guard?(target)`.
-    pub(crate) fn instant_kill_guard(&self, target: usize) -> bool {
-        let c = self.cur_chara(target);
-        if c.row.passives.iter().any(|p| [PASSIVE_INSTANT_KILL_GUARD, PASSIVE_LINKAGE, PASSIVE_CREATOR].contains(&p.0)) {
-            unimplemented!("instant kill guard passives");
+    pub(crate) fn instant_kill_guard(&mut self, target: usize) -> bool {
+        let tc = self.ents[target].current_chara_card_no;
+        let found = self.charas[target][tc].row.passives.iter().find(|p| [PASSIVE_INSTANT_KILL_GUARD, PASSIVE_LINKAGE, PASSIVE_CREATOR].contains(&p.0)).map(|p| p.0);
+        match found {
+            Some(no) => {
+                // set_instant_kill_base_damage(target, no)
+                self.ents[target].instant_kill_damage = self.passive_pow(target, tc, no);
+                true
+            }
+            None => false,
         }
-        false
+    }
+
+    /// `PassiveSkill.pow(@passives[no])`.
+    pub(crate) fn passive_pow(&self, s: usize, i: usize, no: i64) -> i64 {
+        let id = self.charas[s][i].passives.iter().find(|p| p.0 == no).map(|p| p.1).unwrap_or_else(|| panic!("passive {no} not on the card"));
+        self.m.passive_skills[&id].1
+    }
+
+    fn attribute_regist_message(&mut self, e: usize, key: &str) {
+        self.ev(Obj::Ent(e as u8), "attribute_regist_message_event", vec![V::S(key.into())]);
     }
 
     /// CharaCardEvent#attribute_damage(attribute, target, d).
@@ -531,15 +546,19 @@ impl World {
         let mut ret = match attribute {
             ATTRIBUTE_DEATH => {
                 if self.instant_kill_guard(target) {
-                    unreachable!()
+                    self.attribute_regist_message(owner, "ATTRIBUTE_REGIST_MESSAGE_DEATH");
+                    self.ents[target].instant_kill_damage
+                } else {
+                    99
                 }
-                99
             }
             ATTRIBUTE_HALF => {
                 if self.instant_kill_guard(target) {
-                    unreachable!()
+                    self.attribute_regist_message(owner, "ATTRIBUTE_REGIST_MESSAGE_HALF");
+                    self.ents[target].instant_kill_damage / 2
+                } else {
+                    hp.div_euclid(2)
                 }
-                hp.div_euclid(2)
             }
             ATTRIBUTE_CONSTANT => {
                 let sc = super::chara::SPECIAL_STATE_CONST_COUNTER;
@@ -567,9 +586,11 @@ impl World {
             }
             ATTRIBUTE_DYING => {
                 if self.instant_kill_guard(target) {
-                    unreachable!()
+                    self.attribute_regist_message(owner, "ATTRIBUTE_REGIST_MESSAGE_DYING");
+                    (self.ents[target].instant_kill_damage - d).max(0)
+                } else {
+                    (hp - d).max(0)
                 }
-                (hp - d).max(0)
             }
             ATTRIBUTE_ZAKURO => {
                 let g = self.instant_kill_guard(target);
@@ -579,21 +600,26 @@ impl World {
                     } else {
                         d - hp
                     }
+                } else if self.instant_kill_guard(target) {
+                    self.ents[target].instant_kill_damage * (8 - d)
                 } else {
                     hp - d
                 }
             }
             ATTRIBUTE_HP_EXCHANGE => {
                 if self.instant_kill_guard(target) {
-                    unreachable!()
+                    self.attribute_regist_message(owner, "ATTRIBUTE_REGIST_MESSAGE_EXCHANGE");
+                    self.ents[owner].current_hit_point_max() - self.ents[owner].current_hit_point()
+                } else {
+                    d
                 }
-                d
             }
             ATTRIBUTE_DIFF => {
                 let max = self.ents[target].current_hit_point_max();
                 let dmg = max - d;
                 if self.instant_kill_guard(target) {
-                    unreachable!()
+                    self.attribute_regist_message(owner, "ATTRIBUTE_REGIST_MESSAGE_DIFF");
+                    self.ents[target].instant_kill_damage - d
                 } else if self.ents[target].is_indomitable {
                     let dmg = if hp - dmg < 1 { hp - 1 } else { dmg };
                     dmg.max(0)
@@ -624,10 +650,26 @@ impl World {
         ret *= self.ents[target].magnification_hurt_const_damage;
         if target == foe {
             ret *= self.ents[owner].magnification_cause_const_damage;
-            if self.pe(s, i, PASSIVE_DAMAGE_MULTIPLIER) || self.pe(s, i, PASSIVE_CARAPACE_BREAKE) || self.pe(s, i, PASSIVE_ROCK_CRUSHER) {
-                unimplemented!("damage multiplier passives");
+            let tid = self.cur_chara(target).row.id;
+            if self.pe(s, i, PASSIVE_DAMAGE_MULTIPLIER) && self.target_charactor_id(s, i) == self.unlight_charactor_id(target) {
+                let p = self.passive_pow(s, i, PASSIVE_DAMAGE_MULTIPLIER);
+                ret = mul_pow_digit(ret, p % 10);
+            }
+            if super::passives::TURTLES_ID.contains(&tid) && self.pe(s, i, PASSIVE_CARAPACE_BREAKE) {
+                ret = mul_pow_digit(ret, self.passive_pow(s, i, PASSIVE_CARAPACE_BREAKE));
+            }
+            if super::passives::ROCK_SPIRITS_ID.contains(&tid) && self.pe(s, i, PASSIVE_ROCK_CRUSHER) {
+                ret = mul_pow_digit(ret, self.passive_pow(s, i, PASSIVE_ROCK_CRUSHER));
             }
         }
         ret
     }
+}
+
+/// `ret *= (n == 1 ? 1.5 : n)`: the 1.5 case makes the damage a Float in Ruby.
+fn mul_pow_digit(ret: i64, n: i64) -> i64 {
+    if n == 1 {
+        unimplemented!("x1.5 damage multiplier on attribute damage (Float in Ruby)");
+    }
+    ret * n
 }

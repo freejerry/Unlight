@@ -18,6 +18,7 @@ pub mod feats;
 pub mod feats1;
 pub mod feats2;
 pub mod feats3;
+pub mod passives;
 pub mod rng;
 pub mod traps;
 pub mod trace;
@@ -101,6 +102,14 @@ impl V {
             V::I(i) => *i,
             V::F(f) => *f as i64,
             v => panic!("not an integer: {v:?}"),
+        }
+    }
+
+    pub fn as_i(&self) -> Option<i64> {
+        match self {
+            V::I(i) => Some(*i),
+            V::F(f) => Some(*f as i64),
+            _ => None,
         }
     }
 
