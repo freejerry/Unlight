@@ -147,6 +147,25 @@ fn param1_value(s: &str) -> u64 {
     }
 }
 
+/// `CharaCardSlotInventory#combine_cost` from the raw columns: the base
+/// points decide it; the passive costs are added to a value that is thrown
+/// away, but reading a third passive slot is `send(nil)`.
+pub fn combine_cost_of(param1_str: Option<&str>, param3: Option<i64>) -> Result<i64, &'static str> {
+    let p1 = param1_value(param1_str.unwrap_or(""));
+    let total = [F::BaseSap, F::BaseSdp, F::BaseAap, F::BaseAdp].iter().map(|f| param64_to_point(p1, *f)).sum::<i64>();
+    let mut ret = 0;
+    for (i, c) in COMB_BASE_COST_RULE.iter().rev().enumerate() {
+        if total > *c {
+            ret = (COMB_BASE_COST_RULE.len() - i) as i64;
+            break;
+        }
+    }
+    if param32_to_point(n(param3), F::PsvNumMax) > 2 {
+        return Err("nil is not a symbol nor a string");
+    }
+    Ok(ret)
+}
+
 /// A weapon, equip or event card of a slot inventory (`card`).
 #[derive(Debug, Clone, Default)]
 pub struct SlotCard {

@@ -1385,6 +1385,24 @@ impl Achievements {
                 }
                 ret
             }
+            "get_rare_card_check" => {
+                // Rare cards (rarity 6 to 10, ids 1 to 1000) put in the binder or
+                // the next three decks since the record's event started
+                // (compared as text; no start: nothing matches).
+                let binder = self.binder_id().await?;
+                let start = self.def(ach_id).and_then(|a| a.event_start_at).as_deref().and_then(time::parse).map(time::format);
+                let c: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM card_inventories i JOIN chara_cards c ON c.id = i.chara_card_id \
+                     WHERE i.chara_card_deck_id >= ? AND i.chara_card_deck_id <= ? AND CAST(i.created_at AS varchar(255)) >= ? \
+                     AND c.rarity >= 6 AND c.rarity <= 10 AND c.id >= 1 AND c.id <= 1000",
+                )
+                .bind(binder)
+                .bind(binder + 3)
+                .bind(start)
+                .fetch_one(&self.pool)
+                .await?;
+                c >= vi(v)
+            }
             "get_card_level_check" => self.add_progress(inv, 1).await? >= vi(&v[3]),
             "week_duel_clear_check"
             | "get_weapon_check"
@@ -1576,6 +1594,87 @@ impl Achievements {
 
     // ---- rewards ----------------------------------------------------------
 
+    /// `get_own_vanguard_card_id`: the first chara of the duel deck (rental
+    /// cards skipped), 1 for another kind, else a random gem man.
+    async fn get_own_vanguard_card_id(&mut self) -> anyhow::Result<i64> {
+        const CC_KIND_CHARA: i64 = 0;
+        const CC_KIND_REBORN_CHARA: i64 = 8;
+        const CC_KIND_RENTAL: i64 = 12;
+        const CC_KIND_EPISODE: i64 = 13;
+        // duel_deck refreshes the avatar.
+        self.refresh();
+        let cur: Option<(Option<i64>,)> =
+            sqlx::query_as("SELECT current_deck FROM avatars WHERE id = ?").bind(self.avatar_id).fetch_optional(&self.pool).await?;
+        let cur = cur.and_then(|c| c.0).unwrap_or(0);
+        let decks: Vec<(i64,)> = sqlx::query_as("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+            .bind(self.avatar_id)
+            .fetch_all(&self.pool)
+            .await?;
+        let idx = if cur < 0 { cur + decks.len() as i64 } else { cur };
+        let Some(deck) = usize::try_from(idx).ok().and_then(|i| decks.get(i)) else {
+            anyhow::bail!("undefined method `cards' for nil:NilClass")
+        };
+        let cards: Vec<(i64, Option<i64>)> = sqlx::query_as(
+            "SELECT c.id, c.kind FROM card_inventories i JOIN chara_cards c ON c.id = i.chara_card_id \
+             WHERE i.chara_card_deck_id = ? ORDER BY i.position, i.id",
+        )
+        .bind(deck.0)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut van_id = 0;
+        for (id, kind) in cards {
+            match kind {
+                Some(CC_KIND_CHARA | CC_KIND_REBORN_CHARA | CC_KIND_EPISODE) => {
+                    van_id = id;
+                    break;
+                }
+                Some(CC_KIND_RENTAL) => continue,
+                _ => van_id = 1,
+            }
+        }
+        if van_id == 0 {
+            // get_gem_man_id
+            van_id = rand::Rng::gen_range(&mut rand::thread_rng(), 0..5) * 10 + 1;
+        }
+        Ok(van_id)
+    }
+
+    /// `get_own_card(lv, num)`: cards of the duel deck's first chara at level `lv`.
+    async fn get_own_card(&mut self, lv: i64, num: i64) -> anyhow::Result<()> {
+        const RENAME_CHARACTORS: [i64; 1] = [9];
+        let vid = self.get_own_vanguard_card_id().await?;
+        let van: Option<(Option<i64>, Option<i64>, Option<i64>, Option<String>)> =
+            sqlx::query_as("SELECT kind, charactor_id, base_charactor_id, name FROM chara_cards WHERE id = ?")
+                .bind(vid)
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some((kind, charactor_id, base_charactor_id, name)) = van else { return Ok(()) };
+        let cid = if kind == Some(0) { charactor_id } else { base_charactor_id };
+        let cname = if cid.is_some_and(|c| RENAME_CHARACTORS.contains(&c)) {
+            let c: Option<(Option<String>,)> =
+                sqlx::query_as("SELECT name FROM charactors WHERE id = ?").bind(cid).fetch_optional(&self.pool).await?;
+            c.ok_or_else(|| anyhow::anyhow!("undefined method `name' for nil:NilClass"))?.0
+        } else {
+            name
+        };
+        let own: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM chara_cards WHERE name IS ? AND level = ? AND rarity >= 1 AND rarity <= 5 AND charactor_id IS ? \
+             ORDER BY id LIMIT 1",
+        )
+        .bind(cname)
+        .bind(lv)
+        .bind(cid)
+        .fetch_optional(&self.pool)
+        .await?;
+        if let Some((own,)) = own {
+            for _ in 0..num {
+                self.get_chara_card(own).await?;
+                self.events.push(AchEvent::Quest(crate::db::live_avatar_quest::QuestEvent::Treasure(TG_OWN_CARD, TG_CHARA_CARD, own)));
+            }
+        }
+        Ok(())
+    }
+
     /// `get_treasures(genr, id, type, num, weapon_record_check)`.
     pub fn get_treasures(
         &mut self,
@@ -1614,9 +1713,8 @@ impl Achievements {
                     }
                 }
                 TG_GEM => self.set_gems(id).await?,
-                TG_OWN_CARD => {
-                    tracing::warn!("get_treasures: TG_OWN_CARD (get_own_card) not ported yet")
-                }
+                // `get_card_lv = id; get_own_card(get_card_lv, num)`
+                TG_OWN_CARD => self.get_own_card(id, num).await?,
                 _ => {}
             }
             Ok(ret)

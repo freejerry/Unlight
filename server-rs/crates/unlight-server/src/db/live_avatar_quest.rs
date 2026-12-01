@@ -1039,7 +1039,13 @@ impl LiveAvatar {
             }
             // TOTAL_EVENT_RANKING_TYPE_ACHIEVEMENT is false in the shipped locale.
             if ints(&C["EVENT_CHARA_VOTE_QUEST_IDS"]).contains(&qid) {
-                tracing::warn!("quest_all_clear: chara vote points (current_chara_cost) not ported yet");
+                // achievement_check(EVENT_CHARA_VOTE_RECORD_IDS, nil, chara_card_decks[deck_index].current_chara_cost)
+                let Some(di) = deck_index else { anyhow::bail!("no implicit conversion from nil to integer") };
+                let Some((deck_id, _)) = self.deck_at(di).await? else {
+                    anyhow::bail!("undefined method `current_chara_cost' for nil:NilClass")
+                };
+                let cost = crate::db::avatar::deck_current_chara_cost(&self.pool, self.id(), deck_id).await?;
+                self.ach.achievement_check(Some(ints(&C["EVENT_CHARA_VOTE_RECORD_IDS"])), None, cost, true, false).await?;
             }
         }
         self.sync().await

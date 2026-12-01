@@ -634,10 +634,13 @@ impl AvatarState {
         let id = s.card_id.unwrap_or(0);
         Ok(match s.kind.unwrap_or(-1) {
             SCT_WEAPON => {
-                if s.combined() {
-                    tracing::warn!("slot {}: combined weapon cost not ported yet, using card cost", s.id);
-                }
-                card_cost(pool, "weapon_cards", id).await?.unwrap_or(0)
+                let combine = if s.combined() {
+                    crate::db::combine::combine_cost_of(s.combine_param1_str.as_deref(), s.combine_param3)
+                        .map_err(|e| sqlx::Error::Protocol(e.into()))?
+                } else {
+                    0
+                };
+                combine + card_cost(pool, "weapon_cards", id).await?.unwrap_or(0)
             }
             SCT_EQUIP => card_cost(pool, "equip_cards", id).await?.unwrap_or(0),
             SCT_EVENT => card_cost(pool, "event_cards", id).await?.unwrap_or(0),
