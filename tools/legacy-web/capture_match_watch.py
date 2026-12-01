@@ -30,7 +30,7 @@ def battle_state(page):
 
 def buff_state(page):
     return page.evaluate("""() => { const d = document.querySelector('#quest-map-battle')?.dataset;
-      return d ? `${d.playerBuffs ?? ''}|${d.opponentBuffs ?? ''}` : null; }""")
+      return d ? `${d.playerBuffs ?? ''}|${d.opponentBuffs ?? ''}${d.phaseHp ? '|hp' : ''}` : null; }""")
 
 
 def main():
@@ -47,7 +47,13 @@ def main():
     parser.add_argument("--guest-roster", default="")
     parser.add_argument("--passive-guest", action="store_true", help="Guest defends with no cards, so attack feats land")
     parser.add_argument("--host-attack-face", type=int, default=0,
-                        help="Host turns one card to this type before each attack (4 move, 5 special) to meet a feat condition")
+                        help="Host turns one card to this type before each attack (4 move, 5 special) to meet a feat condition; "
+                             "negative saves every card with it and two gun cards, passes each attack until the hand "
+                             "holds two points of it and a weapon for the range, then attacks with the whole hand")
+    parser.add_argument("--meek-guest", action="store_true", help="Guest never drops a card, so the duel lasts")
+    parser.add_argument("--guest-move-face", type=int, default=0,
+                        help="Guest drops one card of this type in each Move phase (5 special), for a movement feat")
+    parser.add_argument("--stay", action="store_true", help="Nobody steps forward, so the distance stays at middle range")
     parser.add_argument("--idle", choices=("host", "guest"), default="",
                         help="Leave this player to the phase timeouts (about 60 s each), so a join lands in a drop phase")
     parser.add_argument("--hold", choices=("host", "guest"), default="",
@@ -121,6 +127,7 @@ def main():
         players.pop(args.idle, None)
         buff_seen, buff_shots = {}, [0]
         hold = {args.hold: None} if args.hold else None
+        meek = ("guest",) if args.meek_guest else ()
 
         def shoot_buffs():
             # Status icons: one frame per actor each time its presented status list changes.
@@ -131,7 +138,8 @@ def main():
                 buff_seen[role] = state
                 buff_shots[0] += 1
                 print(round(time.monotonic(), 1), role, "buffs", state, flush=True)
-                page.wait_for_timeout(300)
+                if not state.endswith("|hp"):
+                    page.wait_for_timeout(300)  # A damage number is caught as it lands; an icon after its tween.
                 page.screenshot(path=str(args.out / f"buff-{buff_shots[0]:03d}-{role}.png"))
             if record:
                 record()
@@ -147,7 +155,8 @@ def main():
             while waiting():
                 assert time.monotonic() < deadline, "The live duel never reached the join point"
                 cm.play_to_finish(players, args.out, seconds=1 if args.join_phase else 3, aggressive=True, passive_guest=args.passive_guest,
-                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face}, hold=hold)
+                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face}, hold=hold, meek=meek,
+                                  move_face={"guest": args.guest_move_face}, stay=args.stay)
 
         if flash:
             # MatchView: the full room's row, RoomJoinButton in its watch state, then WatchConfirmPanel's Yes.
@@ -182,7 +191,8 @@ def main():
         deadline = time.monotonic() + args.seconds
         while time.monotonic() < deadline:
             cm.play_to_finish(players, args.out, seconds=3, aggressive=True, passive_guest=args.passive_guest,
-                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face}, hold=hold)
+                                  on_tick=shoot_buffs, attack_face={"host": args.host_attack_face}, hold=hold, meek=meek,
+                                  move_face={"guest": args.guest_move_face}, stay=args.stay)
             state = battle_state(watcher)
             if state != last:
                 last = state

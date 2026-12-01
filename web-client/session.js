@@ -3024,6 +3024,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   // Status changes in arrival order. The scene replays them at the point its own presentation has reached.
   let buffEvents = Object.freeze([]);
   let bonusEvents = Object.freeze([]);
+  let hitPointEvents = Object.freeze([]);
   const weaponBonuses = {
     player: roster.player.cards.map(() => null),
     opponent: roster.opponent.cards.map(() => null),
@@ -3964,6 +3965,25 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     buffEvents = Object.freeze([...buffEvents, Object.freeze({
       sequence, turn: joining ? 0 : turn ?? 0, stage, ...(combat ? { exchangeKey: `${exchange.turn}:${exchange.index}` } : {}),
       op, side, index: target, id, value, turns,
+    })]);
+  }
+
+  /**
+   * Damage and healing of the current character outside an exchange, such as poison right before the Move result:
+   * HP.as and StandChara queue the gauge and the hit effect in the view sequence where the command arrived.
+   */
+  function recordHitPointEvent({ kind, player, index, value, nonHostile }) {
+    if (hitPointEvents.length >= 1024) return;
+    const side = player ? 'player' : 'opponent';
+    const position = roster[side];
+    // Entrant raises DAMAGE, HEAL and CHANGE for its current character only; an unindexed event that arrives while
+    // that character is being replaced has no certain target.
+    if (index !== null ? index !== position.activeIndex
+      : characterChange && !characterChange.applied[side] && !characterChange[player ? 'playerDone' : 'opponentDone']) return;
+    const target = index ?? characterChange?.applied[side]?.index ?? position.activeIndex;
+    hitPointEvents = Object.freeze([...hitPointEvents, Object.freeze({
+      sequence: (hitPointEvents.at(-1)?.sequence ?? 0) + 1, turn: turn ?? 0, stage: buffStage(),
+      side, index: target, kind, value, ...(kind === 'damage' ? { nonHostile } : {}), hp: position.cards[target]?.hp ?? null,
     })]);
   }
 
@@ -4981,19 +5001,27 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         observeRosterHp(hp, reply.command === QUEST_CHARA_REVIVE_REPLY);
         combatChanged = Boolean(onStateChange);
         const recovery = ownRecovery ? { recoveryCardId: recoveryDrop.id } : {};
-        if (onStateChange && healed && (phase === 'settling' || (ownRecovery && ['move', 'committing'].includes(phase)))) {
+        const moveHeal = onStateChange && healed && (phase === 'settling' || (ownRecovery && ['move', 'committing'].includes(phase)));
+        const inExchange = phase === 'moved' && exchange && exchange.playerAttacks !== null && exchange.phase !== 'complete';
+        if (moveHeal) {
           moveHeals.push(Object.freeze({ side: hp.player ? 'player' : 'opponent', amount: hp.value, ...recovery }));
+        } else if (!inExchange && reply.command !== QUEST_CHARA_REVIVE_REPLY
+            && (hp.kind === 'absolute' || hp.value > 0)) {
+          recordHitPointEvent(hp);
         }
-        if (phase === 'moved' && exchange && exchange.playerAttacks !== null && exchange.phase !== 'complete') {
+        if (inExchange) {
           const damage = reply.command === QUEST_DAMAGE_REPLY;
           const absolute = reply.command === QUEST_HIT_POINT_REPLY;
+          // Entrant.partyHeal and partyDamage raise the plain HEAL and DAMAGE events when they name the current character.
+          const current = hp.index !== null && reply.command !== QUEST_CHARA_REVIVE_REPLY && hp.value > 0
+            && hp.index === roster[hp.player ? 'player' : 'opponent'].activeIndex;
           if (damage && exchange.damage.length >= 64) throw new SessionError('protocol');
           let order;
-          if (sceneCombat?.exchange === exchange && (damage || absolute || healed)) {
+          if (sceneCombat?.exchange === exchange && (damage || absolute || healed || current)) {
             if (sceneCombat.healthEvents.length >= 192) throw new SessionError('protocol');
             order = ++presentationOrder;
             const { kind, player, value, nonHostile } = hp;
-            sceneCombat.healthEvents.push({ kind, player, value, ...(damage ? { nonHostile } : {}),
+            sceneCombat.healthEvents.push({ kind, player, value, ...(kind === 'damage' ? { nonHostile } : {}),
               ...recovery,
               beforeReveal: !exchange.cards, presentationOrder: order });
           }
@@ -5404,6 +5432,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         passiveBadges: freezePassiveBadges(),
         buffEvents,
         bonusEvents,
+        hitPointEvents,
         weaponBonuses: Object.freeze({
           player: Object.freeze(weaponBonuses.player.slice()), opponent: Object.freeze(weaponBonuses.opponent.slice()),
         }),

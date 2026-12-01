@@ -19,10 +19,11 @@ test('status replies read the original field order of on, off, update and cured'
     { op: 'on', player: true, index: 0, id: 3, value: 2, turns: 3 });
   assert.deepEqual(readQuestBuffReply(questReply('004b01000000030000000200000000ffffffff')),
     { op: 'update', player: true, index: 0, id: 3, value: 2, turns: -1 });
-  // Built from the gamecommand.rb definitions sc_buff_off_event(player, index, buff_id, value) and
-  // sc_entrant_cured_event(player); the captured duel never sent them.
+  // Built from the gamecommand.rb definition sc_buff_off_event(player, index, buff_id, value); no captured duel sent it.
   assert.deepEqual(readQuestBuffReply(questReply('004a00000000020000000100000005')),
     { op: 'off', player: false, index: 2, id: 1, value: 5, turns: 0 });
+  // sc_entrant_cured_event(player): SC50 for the guest's feat 646 (fixtures/match-poison-duel.json) and its mirror.
+  assert.deepEqual(readQuestBuffReply(questReply('003200')), { op: 'clear', player: false });
   assert.deepEqual(readQuestBuffReply(questReply('003201')), { op: 'clear', player: true });
   assert.throws(() => readQuestBuffReply(questReply('00490100000003000000030000000200000003')));
   assert.throws(() => readQuestBuffReply(questReply('00490100000000000000000000000200000003')));

@@ -10,7 +10,7 @@ import { opening, opening3v3, originalMove, originalCombat, originalTurnTwo, ori
 
 // Original master data base HP (chara_cards.hp) for the captured rosters.
 const hitPoints = new Map([[421, 3], [321, 5], [61, 6], [422, 4], [141, 6], [351, 6], [21, 7], [31, 7], [111, 7],
-  [401, 7], [451, 7], [1, 8], [3, 10], [41, 7], [423, 5], [131, 7], [42, 8]]);
+  [401, 7], [451, 7], [1, 8], [3, 10], [41, 7], [423, 5], [131, 7], [42, 8], [155, 13], [434, 15], [351, 6]]);
 
 /** `stockEvents`: event ActionCard IDs the action-card catalog reports as playable stock fillers. */
 function installCatalog(t, stockEvents = []) {
@@ -83,6 +83,7 @@ export async function replayGameTrace(duel, writes, receive, trace, label) {
   const rejected = [];
   for (const line of trace) {
     const [direction, hex] = line.split(' ');
+    if (line === 'CS 0003') continue; // The connection's keep-alive, which the duel does not send.
     const body = Buffer.from(hex, 'hex');
     if (direction === 'CS') {
       const action = requests[body.readUInt16BE()](body);
@@ -229,4 +230,53 @@ test('status changes of an original 1vs1 Game duel are staged by the turn and ex
   const queued = exchangeHistory.filter(({ turn }) => turn === 4)
     .map(({ key, healthEvents }) => [key, healthEvents.filter(({ kind }) => kind === 'buff').map(event => event.buffSequence)]);
   assert.deepEqual(queued, [['4:1', [1]], ['4:2', [2]]]);
+});
+
+test('poison of an original 1vs1 Game duel ticks before the Move result: damage first, then the countdown', async t => {
+  installCatalog(t, [61, 62, 259, 457, 458]);
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/match-poison-duel.json', import.meta.url), 'utf8'));
+  const { duel, writes, receive } = gamePeer(t, { ...opening, playerCardIds: fixture.host.roster, opponentCardIds: fixture.guest.roster });
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, fixture.host.trace, 'host'), []);
+  const { turn, buffEvents, hitPointEvents, roster } = duel.snapshot;
+  assert.equal(turn, 13);
+  // Feat #253 lands in turn 10: the random curse is poison for two turns, queued in that exchange.
+  // FinishPoisonStateEvent then runs after each determine_move_phase: SC43 (1, non-hostile) and SC75 (turn delta -1)
+  // both arrive after the Move phase closes and before the Move result, so neither belongs to an exchange.
+  assert.deepEqual(buffEvents, [
+    { sequence: 1, turn: 10, stage: 3, exchangeKey: '10:1', op: 'on', side: 'opponent', index: 0, id: 1, value: 1, turns: 2 },
+    { sequence: 2, turn: 11, stage: 1, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
+    { sequence: 3, turn: 12, stage: 1, op: 'update', side: 'opponent', index: 0, id: 1, value: 1, turns: -1 },
+  ]);
+  assert.deepEqual(hitPointEvents, [
+    { sequence: 1, turn: 11, stage: 1, side: 'opponent', index: 0, kind: 'damage', value: 1, nonHostile: true, hp: 12 },
+    { sequence: 2, turn: 12, stage: 1, side: 'opponent', index: 0, kind: 'damage', value: 1, nonHostile: true, hp: 11 },
+  ]);
+  assert.equal(roster.opponent.cards[0].hp, 11);
+  // The source order of each tick: damage, then the countdown, then the Move result.
+  const tick = fixture.host.trace.filter(line => /^SC (002b|004b|0012)/.test(line)).map(line => line.slice(3, 7));
+  assert.deepEqual(tick.slice(tick.indexOf('004b') - 1, tick.indexOf('004b') + 2), ['002b', '004b', '0012']);
+});
+
+test('a cure of an original 1vs1 Game duel rides the last exchange of its turn', async t => {
+  installCatalog(t, [259, 459]);
+  const { cure } = JSON.parse(readFileSync(new URL('./fixtures/match-poison-duel.json', import.meta.url), 'utf8'));
+  const { duel, writes, receive } = gamePeer(t, { ...opening, playerCardIds: cure.host.roster, opponentCardIds: cure.guest.roster });
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, cure.host.trace, 'host'), []);
+  const { turn, buffEvents, hitPointEvents, feats, exchangeHistory, roster } = duel.snapshot;
+  assert.equal(turn, 3);
+  // The host's feat 253 paralyses C.C. in turn 1; the status counts down in the turn-2 Move phase.
+  // finish_turn_antiseptic_feat then sends SC80 for feat 646, SC50 for the guest and SC48 healing its current
+  // character by 1, all before the turn closes: they ride the queue of exchange 2 in that order.
+  assert.deepEqual(buffEvents.map(({ turn, stage, exchangeKey, op, id }) => [turn, stage, exchangeKey, op, id]), [
+    [1, 3, '1:1', 'on', 2], [2, 1, undefined, 'update', 2], [2, 5, '2:2', 'clear', 0],
+  ]);
+  const last = exchangeHistory.find(({ key }) => key === '2:2').healthEvents;
+  const feat = feats.used.find(({ featId }) => featId === 646);
+  assert.equal(feat.exchangeKey, '2:2');
+  assert.deepEqual(last.slice(-2).map(({ kind, player, value, buffSequence }) => [kind, player, value, buffSequence]),
+    [['buff', false, 0, 3], ['heal', false, 1, undefined]]);
+  assert.ok(feat.presentationOrder < last.at(-2).presentationOrder);
+  // Entrant.partyHeal names the current character, so the heal is an ordinary HEAL event of the exchange.
+  assert.deepEqual(hitPointEvents, []);
+  assert.equal(roster.opponent.cards[0].hp, 5);
 });

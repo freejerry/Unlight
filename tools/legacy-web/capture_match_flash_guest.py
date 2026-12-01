@@ -54,8 +54,8 @@ def flash_login(page, name, password):
 class Recorder:
     """Save the Flash stage whenever it changes, at most once per `every` seconds."""
 
-    def __init__(self, page, out, every=2.0):
-        self.page, self.out, self.every = page, out, every
+    def __init__(self, page, out, every=2.0, hover=None):
+        self.page, self.out, self.every, self.hover = page, out, every, hover
         self.last, self.digest, self.count, self.frames = 0.0, None, 0, []
         self.touched = time.monotonic()
 
@@ -70,6 +70,12 @@ class Recorder:
         if not force and now - self.last < self.every:
             return
         self.last = now
+        if self.hover:
+            # Rest the pointer on a stage point, e.g. a status icon, for eight seconds out of sixteen, so the saved
+            # frames show it both with and without its tooltip.
+            x, y = self.hover if int(now / 8) % 2 else (700, 120)
+            self.page.mouse.move(STAGE_X + x, STAGE_Y + y)
+            self.page.wait_for_timeout(120)
         data = self.page.locator("#stage").screenshot()
         digest = hashlib.sha1(data).hexdigest()
         if digest == self.digest:
@@ -94,7 +100,10 @@ def main():
     parser.add_argument("--seconds", type=int, default=900)
     parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="0 for 1vs1 (one card per roster), 1 for 3vs3")
     parser.add_argument("--host-attack-face", type=int, default=0,
-                        help="Host turns one card to this type before each attack (4 move, 5 special) to meet a feat condition")
+                        help="As capture_match_watch.py: the type the host turns up before each attack; negative hoards it")
+    parser.add_argument("--stay", action="store_true", help="The host neither steps forward nor spends cards on movement")
+    parser.add_argument("--flash-hover", default="", help="Stage point X,Y the Flash pointer rests on, e.g. 332,326 for "
+                                                          "the guest's first status icon")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
     flash_origin = f"http://127.0.0.1:{args.flash_port}"
@@ -135,7 +144,7 @@ def main():
         guest = flash_page(browser, flash_origin)
         cm.record_frames(guest, actors["guest"]["frames"])
         flash_login(guest, actors["guest"]["name"], actors["guest"]["password"])
-        record = Recorder(guest, args.out)
+        record = Recorder(guest, args.out, hover=[int(value) for value in args.flash_hover.split(",")] if args.flash_hover else None)
         record(force=True)
         at(guest, 185, 68, 1500)   # the host's room
         at(guest, 440, 294, 1000)  # join
@@ -143,7 +152,7 @@ def main():
 
         actors["host"]["finished"] = cm.play_to_finish(
             {"host": host}, args.out, seconds=args.seconds, aggressive=True, on_tick=record,
-            attack_face={"host": args.host_attack_face})
+            attack_face={"host": args.host_attack_face}, stay=args.stay)
         # Keep following the Flash guest through its own result and reward screens.
         for _ in range(60):
             guest.wait_for_timeout(1000)

@@ -753,7 +753,9 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 實跑沿用觀戰腳本：`python3 -B tools/legacy-web/capture_match_watch.py --server <Ruby 工作目錄> --out <輸出> --host-roster 131 --guest-roster 42 --host-attack-face 4` 讓房主每次攻擊前把一張牌轉成移動面以發動「一閃」；`--host-roster 42 --guest-roster 1 --host-attack-face 5 --passive-guest` 讓利恩以特殊牌發動「劫影攻擊」，訪客不防禦以確保命中；加 `--join-turn 6` 讓觀眾在已有狀態時進場。三端的狀態清單一有變化，腳本就存 `buff-NNN-<角色>.png`，並把房主的原始封包存為 `host-wire.json`。只放怪物卡的牌組無法建房。
 
-Flash 對照：`python3 -B tools/legacy-web/capture_match_flash_guest.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --rule 0 --host-roster 131 --guest-roster 42 --host-attack-face 4 --seconds 600`。原版訪客不操作，每個階段約等 60 秒，一回合約 4 分鐘。素材重匯：`python3 -B tools/legacy-web/extract_quest_buff_art.py <素材根目錄> source-login/quest-buff-art --ffdec <ffdec.jar> --font <wt004.ttf>`。
+中毒、麻痺與封印：`--host-roster 155 --guest-roster 434 --host-attack-face -5 --passive-guest --meek-guest --stay`。負的 `--host-attack-face` 讓房主把帶該面的牌與兩張槍牌留在手上，手牌湊滿該面 2 點且有符合距離的武器牌時才翻面、全數出牌，其餘攻擊一律放棄；`--meek-guest` 讓訪客全程不出牌，`--stay` 讓雙方都不前進、房主也不在移動階段出牌，距離維持中距離。多妮妲的「殘虐傾向」三選一隨機，一場約發動兩次，沒抽到中毒就重跑。攻防以外的 HP 演出進行中時狀態列尾端多一個 `|hp`，腳本在那一刻不等待直接截圖，可以看到圖示尚未倒數。解除：把訪客換成 `--guest-roster 351 --guest-move-face 5`（拿掉 `--meek-guest`），C.C. 每個移動階段出一張特殊牌發動「滅菌空間」。對應的重播測例是 `fixtures/match-poison-duel.json`（房主 Game 連線與觀眾 Watch 連線到第 13 回合發牌，另有解除那一場到第 3 回合發牌），由 `check_game_duel.mjs` 與 `check_watch_duel.mjs` 讀取。
+
+Flash 對照：`python3 -B tools/legacy-web/capture_match_flash_guest.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --rule 0 --host-roster 131 --guest-roster 42 --host-attack-face 4 --seconds 600`。原版訪客不操作，每個階段約等 60 秒，一回合約 4 分鐘。要對照我方圖示與說明提示時改用 `--host-roster 155 --guest-roster 434 --host-attack-face -5 --stay --flash-hover 332,326`：Flash 的滑鼠每 16 秒有 8 秒停在訪客第一個桌面圖示上，存下的畫格同時有帶提示與不帶提示的版本。素材重匯：`python3 -B tools/legacy-web/extract_quest_buff_art.py <素材根目錄> source-login/quest-buff-art --ffdec <ffdec.jar> --font <wt004.ttf>`。
 
 ### 重跑空地與固定 Gem 後續戰
 

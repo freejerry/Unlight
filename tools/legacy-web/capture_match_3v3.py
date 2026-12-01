@@ -152,11 +152,12 @@ def play_plain_move(pages, out):
         host.screenshot(path=str(out / f"host-chat-tab-{tab}.png"))
 
 
-def drop_all(page, limit=8):
+def drop_all(page, limit=8, keep=()):
     battle = page.locator("#quest-map-battle")
     hand = battle.locator("#quest-battle-player-hand .quest-battle-hand-card")
     for _ in range(limit):
         cards = hand.evaluate_all("cards => cards.filter(c => ['action', 'event'].includes(c.dataset.kind)).map(c => c.dataset.cardId)")
+        cards = [card for card in cards if card not in keep]
         if not cards:
             return
         before = hand.count()
@@ -205,32 +206,59 @@ def play_until_defeated_change(pages, out):
     return False
 
 
-def face_up(page, kind):
-    """Rotate one hand card, if needed, so an action card shows this type (1 sword, 2 gun, 3 defense, 4 move, 5 special)."""
-    target = page.evaluate("""async kind => {
+def cards_with_face(page, kind):
+    """Hand cards that carry this type on either side."""
+    return page.evaluate("""async kind => {
       const cards = [...document.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card[data-kind="action"]')];
-      if (!cards.length) return null;
+      if (!cards.length) return [];
+      const query = cards.map(card => `id=${card.dataset.cardId}`).join('&');
+      const catalog = new Map((await (await fetch(`/api/action-card-catalog?${query}`)).json()).cards.map(card => [card.id, card]));
+      return cards.filter(card => ['upper', 'lower'].some(side => catalog.get(Number(card.dataset.cardId))?.[side]?.type === kind))
+        .map(card => card.dataset.cardId);
+    }""", kind)
+
+
+def face_up(page, kind, every=False):
+    """Rotate one hand card, if needed, so an action card shows this type (1 sword, 2 gun, 3 defense, 4 move, 5 special).
+
+    With `every`, each card that hides this type is turned, for feats that need several points of it.
+    """
+    targets = page.evaluate("""async ([kind, every]) => {
+      const cards = [...document.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card[data-kind="action"]')];
+      if (!cards.length) return [];
       const query = cards.map(card => `id=${card.dataset.cardId}`).join('&');
       const catalog = new Map((await (await fetch(`/api/action-card-catalog?${query}`)).json()).cards.map(card => [card.id, card]));
       const face = (card, up) => catalog.get(Number(card.dataset.cardId))?.[up ? 'upper' : 'lower']?.type;
-      if (cards.some(card => face(card, card.dataset.up === 'true') === kind)) return null;
-      return cards.find(card => face(card, card.dataset.up !== 'true') === kind)?.dataset.cardId ?? null;
-    }""", kind)
-    if target is None:
-        return
-    card = page.locator(f'#quest-battle-player-hand .quest-battle-hand-card[data-card-id="{target}"]')
-    before = card.get_attribute("data-up")
-    card.locator(".quest-battle-card-rotate").click(force=True)
-    page.wait_for_function("([id, up]) => document.querySelector(`#quest-battle-player-hand [data-card-id=\"${id}\"]`)?.dataset.up !== up",
-                           arg=[target, before], timeout=TIMEOUT)
+      const hidden = cards.filter(card => face(card, card.dataset.up === 'true') !== kind && face(card, card.dataset.up !== 'true') === kind);
+      if (every) return hidden.map(card => card.dataset.cardId);
+      if (cards.some(card => face(card, card.dataset.up === 'true') === kind)) return [];
+      return hidden.slice(0, 1).map(card => card.dataset.cardId);
+    }""", [kind, every])
+    for target in targets:
+        card = page.locator(f'#quest-battle-player-hand .quest-battle-hand-card[data-card-id="{target}"]')
+        before = card.get_attribute("data-up")
+        card.locator(".quest-battle-card-rotate").click(force=True)
+        page.wait_for_function("([id, up]) => document.querySelector(`#quest-battle-player-hand [data-card-id=\"${id}\"]`)?.dataset.up !== up",
+                               arg=[target, before], timeout=TIMEOUT)
+        page.wait_for_timeout(300)  # The hand ignores clicks for 150 ms after a rotation.
 
 
 def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None, attack_face=None,
-                   hold=None):
+                   hold=None, meek=(), move_face=None, stay=False):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
     last = {}
+
+    def saved(role, page):
+        # A negative attack face is hoarded: those cards stay in hand until an attack holds two points of it, with up
+        # to two gun cards so that attack has points at middle range.
+        face = (attack_face or {}).get(role) or 0
+        if face >= 0:
+            # A Move-drop face is saved for the Move phase.
+            return cards_with_face(page, move_face[role]) if move_face and move_face.get(role) else ()
+        hoard = cards_with_face(page, -face)
+        return hoard + [card for card in cards_with_face(page, 2) if card not in hoard][:2]
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         finished = 0
@@ -271,13 +299,22 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
             if done.count() and done.is_visible() and done.is_enabled() and handled.get((role, "move")) != turn:
                 handled[(role, "move")] = turn
                 forward = page.locator('[data-move-command="forward"]')
-                if forward.is_enabled():
+                if not stay and forward.is_enabled():
                     forward.click()
                     page.wait_for_timeout(600)
-                if aggressive and not (passive_guest and role == "guest") and battle.get_attribute("data-distance") != "1":
+                if move_face and move_face.get(role):
+                    # One card of this type in the Move drop, for a movement feat such as E1+.
+                    try:
+                        face_up(page, move_face[role])
+                        shown = page.evaluate("""kind => [...document.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card')]
+                          .filter(card => Number(card.dataset.faceType) !== kind).map(card => card.dataset.cardId)""", move_face[role])
+                        drop_all(page, limit=1, keep=shown)
+                    except Exception as error:
+                        print(round(time.monotonic(), 1), role, "move drop failed", str(error).splitlines()[0][:160], flush=True)
+                elif aggressive and not stay and not (passive_guest and role == "guest") and battle.get_attribute("data-distance") != "1":
                     # Spend a few cards on movement so swords reach; this also triggers movement feats.
                     try:
-                        drop_all(page, limit=3)
+                        drop_all(page, limit=3, keep=saved(role, page))
                     except Exception:
                         pass
                 done.click()
@@ -290,11 +327,22 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
                 if hold is not None and hold.get(role) == key:
                     continue
                 # A passive guest commits empty defenses so the host can wipe out its whole party.
-                if not (passive_guest and role == "guest" and combat_role == "defense"):
+                if role not in meek and not (passive_guest and role == "guest" and combat_role == "defense"):
                     try:
                         if combat_role == "attack" and attack_face and attack_face.get(role):
-                            face_up(page, attack_face[role])
-                        drop_all(page, limit=2 if hold is not None and role in hold else 8)
+                            face_up(page, abs(attack_face[role]), every=attack_face[role] < 0)
+                        hoard = saved(role, page)
+                        if combat_role == "attack" and (attack_face or {}).get(role, 0) < 0:
+                            # Attack with the whole hand once the hoard meets a two-point feat condition; pass until then.
+                            ready = page.evaluate("""kind => {
+                              const faces = [...document.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card')]
+                                .map(card => [Number(card.dataset.faceType), Number(card.dataset.faceValue)]);
+                              const armed = faces.some(([type]) => type === (document.querySelector('#quest-map-battle').dataset.distance === '1' ? 1 : 2));
+                              return armed && faces.filter(([type]) => type === kind).reduce((sum, [, value]) => sum + value, 0) >= 2;
+                            }""", -attack_face[role])
+                            hoard = () if ready else None
+                        if hoard is not None:
+                            drop_all(page, limit=2 if hold is not None and role in hold else 8, keep=hoard)
                     except Exception as error:
                         print(round(time.monotonic(), 1), role, "drop failed", str(error).splitlines()[0][:160], flush=True)
                 if (role, turn) not in shots:

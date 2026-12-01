@@ -37,6 +37,45 @@ function presentation(exchange, distance) {
   return null;
 }
 
+/** StandCharaImage.playHitEffect: the hit sound, the damage number with its label, and the stand's hit and blood effects. */
+export function createQuestDamageEffect(battle, root, { art, sprite, place, animate, wait, playHit }) {
+  let damageLabel;
+  void art.then(value => { damageLabel = value?.damage?.label; }, () => {});
+
+  async function damageCaption(hit, x, hitSignal) {
+    const number = append(root, 'span', undefined, 'quest-battle-damage-number');
+    const parts = [number];
+    try {
+      number.setAttribute('aria-hidden', 'true');
+      number.textContent = String(hit.damage);
+      place(number, x - 240, 139, 250, 120);
+      if (damageLabel) {
+        const marker = sprite(root, { ...damageLabel, x: x + 23, y: 216 }, BATTLE_CARD_ART);
+        if (marker) parts.push(marker);
+      }
+      await Promise.all(parts.map(node =>
+        animate(node, [{ opacity: 0, scale: 4 }, { opacity: 1, scale: 1 }], 250, hitSignal, 300)));
+      await wait(2200, hitSignal);
+      if (hitSignal.aborted) return;
+      await Promise.all(parts.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 220, hitSignal)));
+    } finally {
+      for (const part of parts) part.remove();
+    }
+  }
+
+  function showDamage(hit, distance, hitSignal) {
+    if (!hitSignal || hitSignal.aborted) return;
+    playQuestBattleEffect(distance === 1 ? 'slash' : 'bullet', hitSignal);
+    if (reduced()) return;
+    const x = (hit.player ? [288, 184, 80, 184] : [472, 576, 680, 576])[distance - 1];
+    if (Number.isFinite(x)) void damageCaption(hit, x, hitSignal).catch(() => {});
+    if (playHit) void Promise.resolve().then(() => !hitSignal.aborted
+      && playHit({ hit, distance, battle, signal: hitSignal })).catch(() => {});
+  }
+
+  return showDamage;
+}
+
 export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
@@ -46,8 +85,7 @@ export function createQuestBattleExchange(battle, {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
   const rollArt = loadDiceArt().catch(() => null);
-  let damageLabel;
-  void rollArt.then(art => { damageLabel = art?.damage?.label; });
+  const showDamage = createQuestDamageEffect(battle, root, { art: rollArt, sprite, place, animate, wait, playHit });
   let receipt;
   let shown;
   let stopTimer;
@@ -257,37 +295,6 @@ export function createQuestBattleExchange(battle, {
       signal.removeEventListener('abort', removeRoll);
       removeRoll();
     }
-  }
-
-  async function damageCaption(hit, x, hitSignal) {
-    const number = append(root, 'span', undefined, 'quest-battle-damage-number');
-    const parts = [number];
-    try {
-      number.setAttribute('aria-hidden', 'true');
-      number.textContent = String(hit.damage);
-      place(number, x - 240, 139, 250, 120);
-      if (damageLabel) {
-        const marker = sprite(root, { ...damageLabel, x: x + 23, y: 216 }, BATTLE_CARD_ART);
-        if (marker) parts.push(marker);
-      }
-      await Promise.all(parts.map(node =>
-        animate(node, [{ opacity: 0, scale: 4 }, { opacity: 1, scale: 1 }], 250, hitSignal, 300)));
-      await wait(2200, hitSignal);
-      if (hitSignal.aborted) return;
-      await Promise.all(parts.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 220, hitSignal)));
-    } finally {
-      for (const part of parts) part.remove();
-    }
-  }
-
-  function showDamage(hit, distance, hitSignal) {
-    if (!hitSignal || hitSignal.aborted) return;
-    playQuestBattleEffect(distance === 1 ? 'slash' : 'bullet', hitSignal);
-    if (reduced()) return;
-    const x = (hit.player ? [288, 184, 80, 184] : [472, 576, 680, 576])[distance - 1];
-    if (Number.isFinite(x)) void damageCaption(hit, x, hitSignal).catch(() => {});
-    if (playHit) void Promise.resolve().then(() => !hitSignal.aborted
-      && playHit({ hit, distance, battle, signal: hitSignal })).catch(() => {});
   }
 
   function addHealthReceipt(exchange, { kind, player, value, nonHostile }) {
@@ -545,6 +552,8 @@ export function createQuestBattleExchange(battle, {
     },
     pendingPresentation() { return presentationTail; },
     whenPresented,
+    /** The scene presented an HP change that arrived outside this exchange. */
+    setHp(side, value) { health[side] = value; },
     archive(turn, index) {
       visible = false;
       stopTimer?.();

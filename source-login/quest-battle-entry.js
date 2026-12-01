@@ -1,7 +1,7 @@
 import { playQuestBattleEffect } from './bgm.js';
 import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, renderActionCard } from './battle-card.js';
 import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
-import { createQuestBattleExchange } from './quest-battle-exchange.js';
+import { createQuestBattleExchange, createQuestDamageEffect } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
 import { createQuestBattleReserve } from './quest-battle-reserve.js';
 import { createQuestBattleBuffs, createStagedEvents } from './quest-battle-buff.js';
@@ -2437,8 +2437,47 @@ async function renderBattleHud(battle, sourceAvatar, {
   // Duel bonuses play one after another, each where the view sequence had reached when it arrived.
   let bonusTail = Promise.resolve();
   const bonuses = createStagedEvents(event => (bonusTail = bonusTail.then(() => playBonus?.(event))));
+  // HP changes outside an exchange (poison right before the Move result) play one after another, as HP.as queues
+  // them in the view sequence. Status changes and the next phase wait behind them.
+  let phaseHpTail = null;
+  let phaseHpResume = null;
+  let showPhaseDamage;
+  const shownHp = side => Number(healthIndicators.find(([name]) => name === side)?.[1]?.dataset.hp);
+  async function presentPhaseHp({ side, index, kind, value, nonHostile, hp }) {
+    if (signal.aborted || !isCurrent() || actors[side]?.index !== index) return;
+    const shown = shownHp(side);
+    if (!Number.isInteger(shown)) return;
+    const next = kind === 'absolute' ? value
+      : kind === 'heal' ? Math.max(shown, Number.isInteger(hp) ? hp : shown + value)
+        : Math.min(shown, Number.isInteger(hp) ? hp : Math.max(0, shown - value));
+    const effectSignal = kind === 'absolute' ? null : standEffectScopes.get(side);
+    if (kind === 'damage') {
+      showPhaseDamage ??= createQuestDamageEffect(battle, layer(battle, 'quest-battle-phase-damage', 26), {
+        art: battleExchangeArt(signal).catch(() => null), sprite, place, animate, wait, playHit: playQuestHitEffect,
+      });
+      showPhaseDamage({ player: side === 'player', damage: value, nonHostile }, Number(battle.dataset.distance), effectSignal);
+    } else if (kind === 'heal' && effectSignal) {
+      void playQuestHealEffect({ side, amount: value, battle, signal: effectSignal }).catch(() => false);
+    }
+    combatView?.view?.setHp(side, next);
+    await updateHp({ [side]: next });
+    if (kind === 'damage') await wait(1000, signal);
+  }
+  const phaseHp = createStagedEvents(event => {
+    if (!phaseHpTail && event.kind === 'absolute' && shownHp(event.side) === event.value) return;
+    const tail = (phaseHpTail ?? Promise.resolve()).then(() => presentPhaseHp(event)).catch(() => {}).then(() => {
+      if (phaseHpTail !== tail) return;
+      phaseHpTail = null;
+      delete battle.dataset.phaseHp;
+    });
+    phaseHpTail = tail;
+    battle.dataset.phaseHp = 'showing';
+  });
+  /** Runs now, or once the queued HP changes have played. */
+  const afterPhaseHp = task => { if (phaseHpTail) void phaseHpTail.then(task); else task(); };
   const reachStage = (turn, stage) => {
-    buffs.reach(turn, stage);
+    phaseHp.reach(turn, stage);
+    afterPhaseHp(() => buffs.reach(turn, stage));
     bonuses.reach(turn, stage);
   };
   function inspectRosterCard(side, parent, definition, id, damage, cardSignal, index = 0, elementId) {
@@ -3626,6 +3665,14 @@ async function renderBattleHud(battle, sourceAvatar, {
     setOpponentInspectionEnabled(battleInspectable && (!terminalTask || opponentInspectionEnabled));
     if (outcome) updateDuelOutcome(outcome);
     if (terminalTask) return;
+    if (phaseHpTail) {
+      // The view sequence holds the next phase until the queued damage has shown.
+      phaseHpResume ??= phaseHpTail.then(() => {
+        phaseHpResume = null;
+        advance();
+      });
+      return;
+    }
     // WatchServer#scWatchDuelRoomOut and an aborted replay clear the queued presentation (commandClear).
     if (audience && outcome?.duel && (outcome.duel.roomOut || outcome.duel.aborted)) {
       terminalTask = presentWatchFinish(outcome.duel);
@@ -3833,7 +3880,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (signal.aborted || !isCurrent() || !next) return;
     latest = withGameHitPoints(next);
     gameLog?.update(latest.messages);
-    buffs.sync(latest.buffEvents);
+    phaseHp.sync(latest.hitPointEvents);
+    afterPhaseHp(() => buffs.sync(latest.buffEvents));
     bonuses.sync(latest.bonusEvents);
     syncDeckReset();
     syncRevealedOpponents(latest.roster?.opponent);

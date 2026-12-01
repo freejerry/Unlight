@@ -312,3 +312,25 @@ test('a spectator joining a duel with a status in effect takes it from SC93 at o
     [{ sequence: 1, turn: 0, stage: 0, op: 'on', side: 'player', index: 0, id: 3, value: 2, turns: 2 }]);
   assert.deepEqual([play.snapshot.turn, play.snapshot.phase], [6, 'move']);
 });
+
+test('a spectator sees poison tick before the Move result, on the side the host sees it', async t => {
+  installCatalog(t);
+  const { host, watch } = JSON.parse(readFileSync(new URL('./fixtures/match-poison-duel.json', import.meta.url), 'utf8'));
+  hostNames.set(watch.trace, host.name);
+  const { play, receive } = watchPeer(t, watchOpening(watch.trace));
+  for (const line of watch.trace.slice(watch.trace.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '))) {
+    receive(line);
+    await settle();
+    assert.notEqual(play.snapshot.phase, 'uncertain', `uncertain after ${line}`);
+  }
+  // WatchServer numbers the damage one above Game's SC43 (002c) and keeps SC75. The test catalog has no card HP, so
+  // the events carry the damage alone and the scene subtracts it from the gauge it shows.
+  assert.deepEqual(play.snapshot.buffEvents.map(({ turn, stage, exchangeKey, op, side, turns }) => [turn, stage, exchangeKey, op, side, turns]), [
+    [10, 3, '10:1', 'on', 'opponent', 2], [11, 1, undefined, 'update', 'opponent', -1], [12, 1, undefined, 'update', 'opponent', -1],
+  ]);
+  assert.deepEqual(play.snapshot.hitPointEvents, [
+    { sequence: 1, turn: 11, stage: 1, side: 'opponent', index: 0, kind: 'damage', value: 1, nonHostile: true, hp: null },
+    { sequence: 2, turn: 12, stage: 1, side: 'opponent', index: 0, kind: 'damage', value: 1, nonHostile: true, hp: null },
+  ]);
+});
+
