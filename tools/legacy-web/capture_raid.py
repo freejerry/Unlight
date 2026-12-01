@@ -24,7 +24,8 @@ STEPS = {"chat-open": "#lobby-raid-chat-open", "chat-close": "#lobby-raid-chat-c
          "start-ok": "#lobby-raid-start-ok", "start-close": "#lobby-raid-start-close", "url": "#lobby-raid-url",
          "copy-close": "#lobby-raid-copy-close", "alert-ok": "#login-alert button",
          "notice-ok": "#lobby-raid-notice-ok", "notice-lobby-ok": "#lobby-raid-notice-lobby-ok",
-         "notice-next": "#lobby-raid-notice-next", "notice-back": "#lobby-raid-notice-back"}
+         "notice-next": "#lobby-raid-notice-next", "notice-back": "#lobby-raid-notice-back",
+         "item": "#lobby-raid-item-open", "item-close": "#lobby-item-close"}
 
 
 def grant_profounds(server, name, arguments, boss_buffs="", damage_logs="", other_damage="", solved=0, notices=""):

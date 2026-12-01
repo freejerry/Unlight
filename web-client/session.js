@@ -19,7 +19,7 @@ import {
   WATCH_INITIATIVE_DISTANCE_REPLY, readWatchCharaBuff, readWatchDeckReset, readWatchInitiative,
 } from './match-watch-data.js';
 import {
-  RAID_PEERS, RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY, RAID_DATA_NOTICE_REPLY,
+  RAID_PEERS, GLOBAL_CHAT_ADD_HELP_REQUEST, GLOBAL_CHAT_SEND_HELP_REPLY, readRaidHelp, RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY, RAID_DATA_NOTICE_REPLY,
   RAID_DATA_NOTICE_REQUEST, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_DECK_INDEX_REQUEST, RAID_DATA_RANK_REPLY, RAID_DATA_BOSS_HP_REPLY,
   RAID_DATA_RANK_INFO_REQUEST, RAID_DATA_UPDATE_BOSS_HP_REQUEST, RAID_RANK_LIST_REQUEST, RAID_RANK_INFO_REQUEST, RAID_RANK_LIST_REPLY, RAID_RANK_REPLY,
   RAID_CHAT_SET_COMMENT_REQUEST, RAID_CHAT_COMMENT_REQUEST, RAID_CHAT_COMMENT_REPLY, readRaidComments,
@@ -390,10 +390,11 @@ function questChanceLimit(id) {
   return 0;
 }
 
+const GLOBAL_CHAT_PORT = 12020;
 const CHANNELS = [
   { port: LOBBY_PORT, pong: LOBBY_PONG },
   { port: DATA_PORT, pong: 3 },
-  { port: 12020, pong: 3 },
+  { port: GLOBAL_CHAT_PORT, pong: 3 },
 ];
 const TIMEOUT = 8000;
 const QUEST_MOVE_WAIT = 120_000; // Original Ruby INIT_WAIT_TIME.
@@ -5764,6 +5765,16 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   attachLobbyAvatar, lobbyStartupComplete, startupLobbyEvents, achievementRecords) {
   const lobby = channels.find(({ port }) => port === LOBBY_PORT);
   const data = channels.find(({ port }) => port === DATA_PORT);
+  // GlobalchatServer.scSendHelp to GlobalChatCtrl.updateHelp: each call for help goes to RaidHelpView's listeners.
+  const globalChat = channels.find(({ port }) => port === GLOBAL_CHAT_PORT);
+  const raidHelpListeners = new Set();
+  globalChat?.socket.observe?.([GLOBAL_CHAT_SEND_HELP_REPLY], (reply) => {
+    let help;
+    try { help = readRaidHelp(reply); } catch { return; }
+    for (const listener of [...raidHelpListeners]) {
+      try { listener(help); } catch { /* A listener cannot interrupt the connection. */ }
+    }
+  });
   const registrationOptions = avatarRegistrationOptions(initialData.registration);
   let registrationState = registrationOptions ? 'available' : 'unavailable';
   let confirmedAvatar = null;
@@ -9742,6 +9753,22 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     get initialData() { return initialData; },
     readMatchChannels,
     enterRaid,
+    // GlobalChatCtrl.addHelpList: RaidHelpSendPanel sends the player ID as the key and the vortex's hash.
+    sendRaidHelp(hash) {
+      try {
+        auth.assertOpen();
+        if (!globalChat || typeof hash !== 'string' || !hash) return false;
+        globalChat.socket.send(GLOBAL_CHAT_ADD_HELP_REQUEST, [String(playerId), hash]);
+        return true;
+      } catch { return false; }
+    },
+    subscribeRaidHelp(listener, { signal } = {}) {
+      if (signal?.aborted || typeof listener !== 'function') return () => {};
+      const stop = () => { raidHelpListeners.delete(listener); };
+      raidHelpListeners.add(listener);
+      signal?.addEventListener('abort', stop, { once: true });
+      return stop;
+    },
     enterMatchChannel,
     leaveMatchChannel,
     createMatchRoom,

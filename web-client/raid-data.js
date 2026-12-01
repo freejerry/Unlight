@@ -525,6 +525,19 @@ export function profoundNoticePage(page, length) {
   return { page: Math.round(length / 10), back: true, next: false };
 }
 
+// GlobalChat (12020): RaidHelpSendPanel queues a call for help, the server sends one queued call every 10 s.
+export const GLOBAL_CHAT_ADD_HELP_REQUEST = 4; // cs_add_help_list(key, help)
+export const GLOBAL_CHAT_SEND_HELP_REPLY = 4; // sc_send_help(key, avatar_name, help)
+
+// GlobalchatServer.scSendHelp: the key is the sender's player ID; GlobalChatCtrl.acceptHelp drops "_rename".
+export function readRaidHelp(reply) {
+  const playerId = Number.parseInt(reply.string(TEXT_LIMIT, true), 10);
+  const name = reply.string(TEXT_LIMIT, true);
+  const hash = reply.string(TEXT_LIMIT, true);
+  reply.done();
+  return Object.freeze({ playerId: Number.isFinite(playerId) ? playerId : 0, name, hash });
+}
+
 export const RAID_RANK_RESULT_REQUEST = 6; // cs_get_profound_result_ranking(prf_id)
 export const RAID_RANK_RESULT_REPLY = 6; // sc_profound_result_ranking(result_ranking), zlib
 

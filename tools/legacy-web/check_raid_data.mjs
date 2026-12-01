@@ -380,3 +380,13 @@ test('Profound notices follow ProfoundNotice.setNotice and the notice panel rule
   assert.deepEqual(raid.profoundNoticePage(1, 15), { page: 1, back: true, next: true });
   assert.deepEqual(raid.profoundNoticePage(2, 15), { page: 2, back: true, next: false });
 });
+
+test('sc_send_help reads the key, the name and the hash of globalchatcommand.rb', async () => {
+  const raid = await import('../../web-client/raid-data.js');
+  const command = Buffer.alloc(2);
+  command.writeUInt16BE(raid.GLOBAL_CHAT_SEND_HELP_REPLY);
+  const help = raid.readRaidHelp(readReply(Buffer.concat([command, text('42'), text('求援者_rename'), text('e6ef8456860')])));
+  // GlobalchatServer.scSendHelp casts the key with int(); GlobalChatCtrl drops "_rename" later.
+  assert.deepEqual({ ...help }, { playerId: 42, name: '求援者_rename', hash: 'e6ef8456860' });
+  assert.equal(raid.GLOBAL_CHAT_ADD_HELP_REQUEST, 4);
+});

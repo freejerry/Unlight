@@ -51,6 +51,9 @@
 #lobby-raid .raid-deck { z-index: 4; }
 #lobby-raid .raid-list { z-index: 5; }
 #lobby-raid .raid-item-art { z-index: 17; top: 576px; left: 712px; pointer-events: none; }
+#lobby-raid .raid-item-over { display: none; }
+#lobby-raid:has(> .source-item-open:not(:disabled):is(:hover, :focus-visible)) .raid-item-over { display: block; }
+#lobby-raid > .source-item-open { z-index: 18; }
 #lobby-raid #lobby-raid-back { z-index: 18; }
 #lobby-raid .raid-status { z-index: 19; }
 
@@ -577,3 +580,13 @@
   letter-spacing: 1px;
   white-space: pre-wrap;
 }
+
+/* RaidHelpPanel: a 300 x 40 TextArea (style ApRemainArea) at x 200 of the stage, sliding down from y -100. */
+.raid-help-banner {
+  position: absolute; left: 200px; top: 0; z-index: 900; width: 300px; height: 40px; margin: 0; padding: 0;
+  box-sizing: border-box; border: 1px solid #b7babc; border-radius: 0; background: #000; color: #fff;
+  font: 10px/12px Palatino, 'Palatino Linotype', 'Book Antiqua', serif; letter-spacing: 1px; text-align: center;
+  cursor: default; translate: 0 -100px; appearance: none; display: block; overflow: hidden;
+}
+.raid-help-banner > span { position: absolute; left: 2px; right: 2px; top: 3px; white-space: nowrap; }
+.raid-help-banner[hidden], .raid-help-banner[data-update="false"] { display: none; }

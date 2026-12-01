@@ -12,6 +12,7 @@ import { prepareMatchOpening } from './match-duel.js';
 import { mountOnboarding } from './onboarding.js';
 import { mountOptions } from './options.js';
 import { mountRaid } from './raid.js';
+import { mountRaidHelp } from './raid-help.js';
 import { prepareRaidOpening } from './raid-duel.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
@@ -96,6 +97,8 @@ let optionExit;
 let itemRoute;
 let lobbyRoute;
 let questRoute;
+let raidHelp;
+let raidHelpHash = '';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const lobbyFadeMs = 800 / 1.7;
 const lobbyScenes = {
@@ -341,10 +344,42 @@ function changeSoundscape(soundscape) {
   stage.dispatchEvent(new Event('game-screen-change'));
 }
 
+// RaidHelpView.isUpdate as the views set it: on in the Lobby and the views opened from it, off in a duel.
+const raidHelpScreens = new Set(['lobby', 'options', 'main-item', 'quest-map', 'darkroom', 'deck', 'library', 'shop',
+  'match', 'raid', 'tutorial']);
+
+function updateRaidHelp() {
+  const route = lobbyRoute;
+  // QuestView: a shown quest map switches the view off, and a quest started in this visit keeps it off.
+  if (questRoute && postLogin.querySelector('[data-adventure-state]')) questRoute.helpStop = true;
+  raidHelp?.setUpdate(raidHelpScreens.has(stage.dataset.screen) && route?.helpUpdate !== false && !questRoute?.helpStop);
+}
+
+new MutationObserver(updateRaidHelp)
+  .observe(postLogin, { subtree: true, attributes: true, attributeFilter: ['data-adventure-state'] });
+
+// GlobalChatCtrl.acceptHelp: RaidView asks for the vortex itself; every other view goes back to the Lobby, whose
+// checkRaid then enters the Raid view with the hash.
+function acceptRaidHelp(session, { hash }) {
+  if (activeSession !== session) return;
+  const route = lobbyRoute;
+  if (route?.name === 'raid') {
+    if (!route.leaving) route.scene?.acceptHelp(hash);
+    return;
+  }
+  raidHelpHash = hash;
+  if (route) void route.back?.();
+  else if (itemRoute) void switchMainItem(session, false);
+  else if (questRoute) void leaveQuest(questRoute);
+  else if (stage.dataset.screen === 'options') void switchOptions(session, false);
+  else if (stage.dataset.screen === 'lobby') void openLobbyScene(session, 'raid');
+}
+
 function setScreen(screen, soundscape) {
   postLogin.hidden = screen === 'title';
   postLogin.dataset.screen = screen;
   stage.dataset.screen = screen;
+  updateRaidHelp();
   changeSoundscape(soundscape);
 }
 
@@ -364,6 +399,7 @@ function changeScreen(screen, soundscape = screen) {
 function returnToTitle(session, reason, focus = true) {
   if (activeSession !== session) return;
   activeSession = null;
+  raidHelpHash = '';
   itemRoute?.controller.abort();
   itemRoute?.animation?.cancel();
   itemRoute = undefined;
@@ -416,6 +452,8 @@ function showLobby(session, returnFocus) {
     onFriendConfirm: confirmLobbyFriend,
     onFriendError: showFriendWarning,
   });
+  // LobbyView.checkRaid: an accepted call for help sends the Lobby on to the Raid view.
+  if (raidHelpHash) void openLobbyScene(session, 'raid');
 }
 
 async function switchOptions(session, opening) {
@@ -527,9 +565,11 @@ async function openLobbyScene(session, name) {
   const lobby = postLogin.firstElementChild;
   if (!lobby || activeSession !== session || stage.dataset.screen !== 'lobby' || optionExit || itemRoute || lobbyRoute || questRoute) return;
   const config = lobbyScenes[name];
-  const route = { controller: new AbortController(), leaving: false };
+  const route = { controller: new AbortController(), leaving: false, name };
   const { signal } = route.controller;
   const returnFocus = `#lobby-${name}-open`;
+  const helpHash = name === 'raid' ? raidHelpHash : '';
+  raidHelpHash = '';
   lobbyRoute = route;
   lobby.inert = true;
   stage.dataset.lobbyTransition = 'out';
@@ -566,11 +606,16 @@ async function openLobbyScene(session, name) {
     restoreLobby();
   }
 
+  route.back = onBack;
   changeScreen(name, config.soundscape ?? 'lobby');
   stage.dataset.lobbyTransition = 'in';
   try {
     const scene = config.mount(postLogin, {
-      session, signal, onBack,
+      session, signal, onBack, helpHash,
+      onRaidHelpUpdate(flag) {
+        route.helpUpdate = flag;
+        if (lobbyRoute === route) updateRaidHelp();
+      },
       onStoryMusic(reading) {
         if (lobbyRoute === route && !route.leaving && !signal.aborted) changeSoundscape(reading ? 'story' : 'lobby');
       },
@@ -741,6 +786,7 @@ async function openLobbyScene(session, name) {
         showScopedAlert('lobby-darkroom-ticket-shortage', '警告', '抽獎卷不足', focus, signal, 'lobby-message');
       },
     });
+    route.scene = scene;
     cleanupScreen = scene.dispose;
     const view = postLogin.firstElementChild;
     view.inert = true;
@@ -978,6 +1024,10 @@ form.addEventListener('submit', async event => {
       throw new SessionError('protocol');
     }
     activeSession = session;
+    const helpScope = new AbortController();
+    raidHelp = mountRaidHelp(stage, { session, signal: helpScope.signal, onAccept: help => acceptRaidHelp(session, help) });
+    updateRaidHelp();
+    void session.closed.finally(() => helpScope.abort()).catch(() => {});
     void session.closed.then(reason => returnToTitle(session, reason), () => returnToTitle(session, 'network'));
     // Host#heartBeatHandler: every three minutes, an idle client past Main.DISCONNECT_TIME closes and reloads.
     const idleWatch = setInterval(() => {

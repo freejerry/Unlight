@@ -8,6 +8,8 @@ import {
   isProfoundVanished, profoundBossHp, PROFOUND_SORT, raidCodeFromInput, sortProfounds, createProfoundLogs, formatProfoundMessage,
   PROFOUND_LOG, RAID_COMMENT_MAX, createProfoundNotices,
 } from '/raid-data.js';
+import { playBackClick } from './bgm.js';
+import { mountLobbyItem } from './lobby-item.js';
 import { mountRaidNotice } from './raid-notice.js';
 
 const artwork = '/source-login/raid-art/';
@@ -104,7 +106,8 @@ async function paintDeckCards(deck, holder, session, signal) {
   }
 }
 
-export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWarning, onRaidDuel }) {
+export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWarning, onRaidDuel, helpHash = '',
+  onRaidHelpUpdate }) {
   const controller = new AbortController();
   const lifetime = AbortSignal.any([controller.signal, signal]);
   const document = host.ownerDocument;
@@ -179,6 +182,8 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     <button id="lobby-raid-chat-open" type="button" aria-label="開啟聊天" aria-expanded="false" disabled></button>
     <button id="lobby-raid-chat-close" type="button" aria-label="關閉聊天" hidden></button>
     <img class="raid-item-art" src="/source-login/lobby-art/hover/item-up.png" width="48" height="32" alt="">
+    <img class="raid-item-art raid-item-over" src="/source-login/lobby-art/hover/item-over.png" width="48" height="32" alt="">
+    <button id="lobby-raid-item-open" class="source-item-open" type="button" aria-label="道具" disabled></button>
     <button id="lobby-raid-back" type="button" aria-label="返回大廳" disabled></button>
     <div class="raid-mini-info" aria-hidden="true" hidden>
       <div class="raid-mini-art"></div>
@@ -893,7 +898,13 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     watchCloseTimes();
     const scene = vortices.get(profoundId);
     if (scene) scene.profound = profound;
-    if (change === 'add') {
+    if (change === 'add' && profound.hash === entryHash) {
+      entryHash = '';
+      addVortex(profound);
+      paintList();
+      paintCount();
+      showHashProfound(profound);
+    } else if (change === 'add') {
       imageSelectedId = 0;
       for (const other of vortices.values()) paintVortex(other, other.profound);
       addVortex(profound, true);
@@ -1000,12 +1011,43 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
 
   // The scene takes no pointer or key while it waits for a duel, under an open panel, and from a Profound notice
   // until the vortices it named are read again (Unlight.INS.topContainer, then RaidView.setMouseEnabled).
+  // RaidView.setMouseEnabled also switches RaidHelpView; loading a boss duel switches it off until the return.
+  let helpUpdate;
+  function paintHelpUpdate() {
+    const flag = !duelWait && noticeType === 'none' && modal === null;
+    if (flag === helpUpdate) return;
+    helpUpdate = flag;
+    onRaidHelpUpdate?.(flag);
+  }
+
+  // RaidView.helpAcceptHandler to checkHash and show3: the vortex is asked for by its hash, and one already held is
+  // selected at once.
+  function acceptHelp(hash, entering = false) {
+    if (!raid || typeof hash !== 'string' || hash === '') return;
+    raid.getProfound(hash);
+    const held = profounds().find(profound => profound.hash === hash);
+    if (held) showHashProfound(held);
+    // From the Lobby the vortex is already in the list RaidView loads, so show3 finds it there.
+    else if (entering) entryHash = hash;
+  }
+
+  // RaidView.show3: the detail panel, the logs and the selected image, without the list row.
+  let entryHash = '';
+  function showHashProfound(profound) {
+    selectedId = profound.profoundId;
+    imageSelectedId = selectedId;
+    for (const scene of vortices.values()) paintVortex(scene, scene.profound);
+    showInfo();
+    showLogs(selectedId);
+  }
+
   function applyInert() {
     const notice = noticePanel?.root;
     for (const child of view.children) {
       if (child === status) continue;
       child.inert = duelWait || (child !== notice && (noticeType !== 'none' || (modal !== null && child !== front)));
     }
+    paintHelpUpdate();
   }
 
   // RaidDataCtrl.addNotice: every sc_add_notice body is read once, then RaidView.noticeUpdateHandler runs.
@@ -1285,12 +1327,20 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     await refreshProfounds();
     if (lifetime.aborted) return;
     noticePanel = mountRaidNotice(view, { art, session, signal: lifetime, onNext: nextNotice });
+    // ItemListButton (quest/btn_item.swf) opens ItemListView; RaidView.setMouseEnabled switches the button too.
+    const itemTrigger = get('#lobby-raid-item-open');
+    mountLobbyItem(view, { session, signal: lifetime, trigger: itemTrigger,
+      canOpen: () => view.dataset.phase === 'ready' && modal === null && !duelWait && noticeType === 'none',
+      onRowClick: playBackClick, onUse: (row, options) => session.useLobbyAvatarItem(row.inventoryId, options) });
+    itemTrigger.disabled = false;
     raid.subscribe(({ kind, profoundId, change, code, hash, duel, score, limit, characters, hit, update, text }) => {
       if (kind === 'duel-rage') for (const listener of rageListeners) listener(characters);
       else if (kind === 'duel-score') for (const listener of scoreListeners) listener(score);
       else if (kind === 'duel-buff-limit') for (const listener of limitListeners) listener(limit);
       else if (kind === 'profound') void changeProfound(profoundId, change).catch(() => {});
       else if (kind === 'error') {
+        // RaiddataServer.scErrorNo drops the kept hash with the alert.
+        entryHash = '';
         showError(code);
         if (duel === true && duelWait) setDuelWait(false);
       } else if (kind === 'duel') void openDuel(duel);
@@ -1343,6 +1393,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     setPhase('ready');
     // RaidView.show2 and show3: the reward check, then the notice check; what came with the connection shows now.
     raid.checkReward();
+    // LobbyView.redirectRaid: the Lobby asks for the accepted vortex through the Data server (DataCtrl
+    // .getProfoundForHash) as it enters; here the same Avatar#get_profound_from_hash runs on RaidData.
+    if (helpHash) acceptHelp(helpHash, true);
     raid.requestNotice();
     readNotices();
     void raid.closed.then(reason => {
@@ -1427,7 +1480,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     if (openPanel(helpPanel, get('#lobby-raid-help-no'))) helpPanel.dataset.hash = hash;
   });
   listen(get('#lobby-raid-help-yes'), 'click', () => {
-    raid?.sendHelp?.(helpPanel.dataset.hash);
+    session.sendRaidHelp(helpPanel.dataset.hash);
     closePanel();
   });
   listen(get('#lobby-raid-help-no'), 'click', closePanel);
@@ -1448,6 +1501,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     ready: load().catch(() => {
       if (!lifetime.aborted) setPhase('error', '無法讀取襲擊畫面。');
     }),
+    acceptHelp,
     dispose() {
       controller.abort();
       view.remove();
