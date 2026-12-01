@@ -12,6 +12,9 @@ use unlight_server::services::global_chat::GlobalChatServer;
 use unlight_server::services::lobby::LobbyServer;
 use unlight_server::services::matching::MatchServer;
 use unlight_server::services::quest::QuestServer;
+use unlight_server::services::raid_chat::RaidChatServer;
+use unlight_server::services::raid_data::RaidDataServer;
+use unlight_server::services::raid_rank::RaidRankServer;
 use unlight_server::services::watch::WatchServer;
 use unlight_server::session::ClientKeys;
 
@@ -24,6 +27,9 @@ enum ServiceKind {
     Lobby,
     Match,
     Quest,
+    RaidChat,
+    RaidData,
+    RaidRank,
     Watch,
 }
 
@@ -62,6 +68,8 @@ async fn main() -> anyhow::Result<()> {
         db::create_schema(&db::connect(&args.db).await?).await?;
     }
     let pool = db::connect(&args.db).await?;
+    // The cache every model shares (memcached in the original).
+    db::cache::ensure(&pool).await?;
     match args.service {
         ServiceKind::Auth => {
             let port = args.port.unwrap_or(ports::AUTH);
@@ -143,6 +151,36 @@ async fn main() -> anyhow::Result<()> {
             tokio::select! {
                 r = serve(service, listener) => r?,
                 _ = tokio::signal::ctrl_c() => tracing::info!("GlobalChatServer: [ShutDown!]"),
+            }
+        }
+        ServiceKind::RaidRank => {
+            let port = args.port.unwrap_or(ports::RAID_RANK);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service = RaidRankServer::new(pool.clone(), ClientKeys::from_env());
+            service.spawn_timers();
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => tracing::info!("RaidRankServer: [ShutDown!]"),
+            }
+        }
+        ServiceKind::RaidChat => {
+            let port = args.port.unwrap_or(ports::RAID_CHAT);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service = RaidChatServer::new(pool.clone(), ClientKeys::from_env());
+            service.spawn_timers();
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => tracing::info!("RaidChatServer: [ShutDown!]"),
+            }
+        }
+        ServiceKind::RaidData => {
+            let port = args.port.unwrap_or(ports::RAID_DATA);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service = RaidDataServer::new(pool.clone(), ClientKeys::from_env());
+            service.spawn_timers();
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => tracing::info!("RaidDataServer: [ShutDown!]"),
             }
         }
         ServiceKind::Watch => {

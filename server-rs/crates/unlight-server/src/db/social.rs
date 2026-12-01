@@ -327,7 +327,7 @@ pub const ERROR_BLOCK_MAX: u32 = 66;
 const MAX_BLOCK_NUM: i64 = 10;
 
 /// `FriendLink::check_already_exist?`: the links a→b, or else b→a.
-async fn existing_links(pool: &SqlitePool, a: i64, b: i64, st: i64) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
+pub(crate) async fn existing_links(pool: &SqlitePool, a: i64, b: i64, st: i64) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
     let q = "SELECT id, friend_type FROM friend_links WHERE relating_player_id = ? AND related_player_id = ? AND server_type = ? ORDER BY id";
     let links: Vec<(i64, Option<i64>)> = sqlx::query_as(q).bind(a).bind(b).bind(st).fetch_all(pool).await?;
     if !links.is_empty() {

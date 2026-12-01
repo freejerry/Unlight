@@ -150,6 +150,8 @@ pub struct LiveAvatar {
     pub(crate) decks: Option<Vec<DeckRow>>,
     /// `avatar_notice` (`Some(None)`: loaded, no row).
     pub(crate) notice: Option<Option<(i64, String)>>,
+    /// `profound_inventories` (cached until `refresh`).
+    pub(crate) prf_invs: Option<Vec<crate::db::profound::ProfoundInventory>>,
     pub ach: Achievements,
     /// `@last_check_time` of the Clamps event.
     pub(crate) last_check_time: Option<chrono::NaiveDateTime>,
@@ -166,6 +168,7 @@ impl LiveAvatar {
             row,
             decks: None,
             notice: None,
+            prf_invs: None,
             ach,
             last_check_time: None,
             present_has_received: false,
@@ -187,6 +190,7 @@ impl LiveAvatar {
         }
         self.decks = None;
         self.notice = None;
+        self.prf_invs = None;
         self.ach.refresh();
         self.ach.refreshed = false;
         Ok(())

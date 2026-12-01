@@ -211,7 +211,7 @@ impl LobbyServer {
                 }
                 AchEvent::VanishPart(inv, alert) => send::sc_vanish_part(u(inv), alert),
                 // The Lobby registers no quest listeners.
-                AchEvent::Quest(_) => continue,
+                AchEvent::Quest(_) | AchEvent::ProfoundInfo(_) | AchEvent::ProfoundInventoryFinish => continue,
                 AchEvent::CombineWeaponData(d) => {
                     let c = |v: i64| v as i8;
                     send::sc_update_combine_weapon_data(

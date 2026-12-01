@@ -40,5 +40,9 @@ pub mod ports {
     pub const CHAT: u16 = 12010;
     pub const MATCH: u16 = 12016;
     pub const GLOBAL_CHAT: u16 = 12020;
+    pub const RAID: u16 = 12050;
+    pub const RAID_RANK: u16 = 12070;
     pub const WATCH: u16 = 12080;
+    pub const RAID_CHAT: u16 = 12090;
+    pub const RAID_DATA: u16 = 12100;
 }

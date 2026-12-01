@@ -401,6 +401,10 @@ pub enum AchEvent {
     CombineWeaponData(Box<crate::db::combine::CombineWeaponData>),
     /// Quest server events.
     Quest(crate::db::live_avatar_quest::QuestEvent),
+    /// `send_profound_info_event`.
+    ProfoundInfo(Box<crate::db::live_avatar_profound::PrfInfo>),
+    /// `resend_profound_inventory_finish_event`
+    ProfoundInventoryFinish,
     /// `sc_achievement_clear(achi_id, item_type, item_id, item_num, slot_type)`
     Clear([i64; 5]),
     /// `sc_add_new_achievement`

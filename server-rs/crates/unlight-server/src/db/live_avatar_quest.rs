@@ -358,7 +358,7 @@ async fn quest_map(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(Option<
 }
 
 /// `QuestMap::get_realty(time)`.
-fn get_realty(time: i64) -> i64 {
+pub(crate) fn get_realty(time: i64) -> i64 {
     let r = rand::thread_rng().gen_range(0..n(C["MAP_REALITY_NUM"].as_i64()));
     let mut ret = 1;
     let table = usize::try_from(time).ok().and_then(|t| C["MAP_REALITY"].get(t)).map(ints);
@@ -449,7 +449,7 @@ impl LiveAvatar {
     }
 
     /// `check_energy(ap)` (refreshes).
-    async fn check_energy(&mut self, ap: Option<i64>) -> anyhow::Result<bool> {
+    pub(crate) async fn check_energy(&mut self, ap: Option<i64>) -> anyhow::Result<bool> {
         let Some(ap) = ap else { return Ok(false) };
         self.refresh().await?;
         Ok(n(self.row.energy) >= ap)
@@ -595,7 +595,7 @@ impl LiveAvatar {
         Ok((0..len).contains(&i).then(|| (decks[i as usize].0, n(decks[i as usize].1))))
     }
 
-    async fn set_deck_status(&self, deck_id: i64, status: i64) -> anyhow::Result<()> {
+    pub(crate) async fn set_deck_status(&self, deck_id: i64, status: i64) -> anyhow::Result<()> {
         sqlx::query("UPDATE chara_card_decks SET status = ?, updated_at = ? WHERE id = ? AND status IS NOT ?")
             .bind(status)
             .bind(time::format(time::now()))
