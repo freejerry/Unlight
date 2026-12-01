@@ -2,7 +2,9 @@
 
 use super::deck::{ARW, DEF, MOVE, SWD};
 use super::entrant::{DIRECTION_BACKWARD, DIRECTION_FORWARD, DIRECTION_STAY};
+use super::chara::STATE_SEAL;
 use super::event::Listener;
+use super::feat::AiCardFn;
 use super::{Obj, World, V};
 
 pub const CPU_AI_OLD: i64 = 10;
@@ -48,10 +50,20 @@ pub struct Ai {
     pub hand_def_value: Hand,
     pub hand_useless_value: Vec<(usize, i64)>,
     pub chara_change_value: Vec<i64>,
-    /// `@chara_feat_value` (feat inventory -> AI check), unused without feats.
-    pub chara_feat_value: Vec<(i64, V)>,
+    /// `@chara_feat_value`: per feat inventory (in order), `false` (None) or
+    /// `[cards_left, used_cards, dists]`.
+    pub chara_feat_value: Vec<(usize, Option<FeatAi>)>,
     pub think_num: i64,
     pub alive: bool,
+}
+
+/// A successful `Feat::ai_card_check` (+ `ai_dist_check`).
+#[derive(Clone, Debug)]
+pub struct FeatAi {
+    pub feat_id: i64,
+    /// Hash ActionCard -> [up?, value].
+    pub del: Vec<(usize, (bool, i64))>,
+    pub dist: Option<Vec<i64>>,
 }
 
 fn b(v: i64) -> V {
@@ -233,11 +245,140 @@ impl World {
         ret
     }
 
-    fn feat_hand_set(&mut self) -> V {
-        if !self.ai().chara_feat_value.is_empty() {
-            unimplemented!("AI feat hands");
+    /// `feat_hand_set(type)`.
+    fn feat_hand_set(&mut self, phase: &str) -> V {
+        let e = self.ai_ent();
+        let dist = self.ents[e].distance;
+        for (_, v) in self.ai().chara_feat_value.clone() {
+            let Some(v) = v else { continue };
+            if !self.m.feat(v.feat_id).ai_phase.contains(&phase) {
+                continue;
+            }
+            // `v[2]` is `true` (no range) or a list.
+            match &v.dist {
+                Some(d) if d.is_empty() => panic!("true.include? (feat {} without range)", v.feat_id),
+                Some(d) if d.contains(&dist) => {}
+                _ => continue,
+            }
+            let h = self.ai().hand();
+            for (l, w) in v.del {
+                let old = hget(h, l).map(|x| x[0]).unwrap_or(0);
+                hset(h, l, [15 + old, w.0 as i64]);
+            }
         }
         V::Nil
+    }
+
+    /// `Feat::ai_card_check(owner, feat_id)`.
+    fn ai_card_check(&self, e: usize, feat_id: i64) -> Option<Vec<(usize, (bool, i64))>> {
+        let mut c: Vec<usize> = self.ents[e].cards.clone();
+        let mut ret: Vec<(usize, (bool, i64))> = vec![];
+        for &(f, a1, a2) in &self.m.feat(feat_id).ai_card {
+            let del = self.ai_card_fn(&mut c, f, a1, a2);
+            if del.is_empty() {
+                return None;
+            }
+            for (k, v) in del {
+                match ret.iter_mut().find(|x| x.0 == k) {
+                    Some(x) => x.1 = v,
+                    None => ret.push((k, v)),
+                }
+            }
+        }
+        Some(ret)
+    }
+
+    fn ai_card_fn(&self, cards: &mut Vec<usize>, f: AiCardFn, a1: i64, a2: i64) -> Vec<(usize, (bool, i64))> {
+        let exist = |c: usize, t: i64, val: Option<i64>| -> Option<(bool, i64)> {
+            let k = &self.cards[c];
+            let r = if k.u_type == t {
+                Some((true, k.u_value))
+            } else if k.b_type == t {
+                Some((false, k.b_value))
+            } else {
+                None
+            };
+            r.filter(|r| val.is_none_or(|v| r.1 == v))
+        };
+        let mut del: Vec<(usize, (bool, i64))> = vec![];
+        let commit = |cards: &mut Vec<usize>, del: &Vec<(usize, (bool, i64))>| cards.retain(|c| !del.iter().any(|d| d.0 == *c));
+        match f {
+            AiCardFn::Search => {
+                if let Some((c, r)) = cards.iter().find_map(|&c| exist(c, a1, Some(a2)).map(|r| (c, r))) {
+                    del.push((c, r));
+                }
+                commit(cards, &del);
+            }
+            AiCardFn::SearchWld => {
+                let found = cards.iter().find_map(|&c| {
+                    let k = &self.cards[c];
+                    if k.u_value == a1 {
+                        Some((c, (true, a1)))
+                    } else if k.b_value == a1 {
+                        Some((c, (false, a1)))
+                    } else {
+                        None
+                    }
+                });
+                if let Some(x) = found {
+                    del.push(x);
+                }
+                commit(cards, &del);
+            }
+            AiCardFn::Greater => {
+                let mut cv = 0;
+                for &c in cards.iter() {
+                    if let Some(r) = exist(c, a1, None) {
+                        del.push((c, r));
+                        cv += r.1;
+                    }
+                    if cv >= a2 {
+                        break;
+                    }
+                }
+                if cv >= a2 {
+                    commit(cards, &del);
+                } else {
+                    del.clear();
+                }
+            }
+            AiCardFn::Below => {
+                let mut cv = 0;
+                for &c in cards.iter() {
+                    if let Some(r) = exist(c, a1, None) {
+                        if cv + r.1 > a2 {
+                            break;
+                        }
+                        del.push((c, r));
+                        cv += r.1;
+                    }
+                }
+                if cv <= a2 {
+                    commit(cards, &del);
+                } else {
+                    del.clear();
+                }
+            }
+            // `greater_card_set(cards, "[SAD]".to_i, v)`: sign 0 returns no cards.
+            AiCardFn::GreaterSet => {}
+            AiCardFn::Wild => {
+                // `del[c] = c`: the value is the card itself (only its size matters here).
+                let mut cv = 0;
+                for &c in cards.iter() {
+                    del.push((c, (true, 0)));
+                    cv += 1;
+                    if cv >= a1 {
+                        break;
+                    }
+                }
+                if cv >= a1 {
+                    commit(cards, &del);
+                } else {
+                    del.clear();
+                }
+            }
+        }
+        del
     }
 
     pub(crate) fn ai_func(&mut self, f: &str, args: Vec<V>) -> V {
@@ -281,8 +422,17 @@ impl World {
                     useless.push((c, s - self.cards[c].get_value_max(None)));
                 }
                 self.ai().hand_useless_value = useless;
-                if !self.ai().chara_feat_value.is_empty() {
-                    unimplemented!("AI feat hands");
+                for (_, v) in self.ai().chara_feat_value.clone() {
+                    let Some(v) = v else { continue };
+                    for (l, _) in v.del {
+                        let a = self.ai();
+                        if hget(a.hand(), l).is_some() {
+                            match a.hand_useless_value.iter_mut().find(|x| x.0 == l) {
+                                Some(x) => x.1 = 0,
+                                None => a.hand_useless_value.push((l, 0)),
+                            }
+                        }
+                    }
                 }
                 V::Nil
             }
@@ -334,14 +484,57 @@ impl World {
                 self.ai().reset_hand();
                 V::Nil
             }
-            "move_feat_hand_set" | "attack_feat_hand_set" | "deffence_feat_hand_set" => self.feat_hand_set(),
+            "move_feat_hand_set" => self.feat_hand_set("move"),
+            "attack_feat_hand_set" => self.feat_hand_set("attack"),
+            "deffence_feat_hand_set" => self.feat_hand_set("deffence"),
             "decision_feat" => {
                 if self.ai().rank < CPU_AI_FEAT_ON {
                     let r = self.ai().rank;
                     self.ai().think_num = r;
                 }
-                if (0..=4).contains(&self.ai().think_num) {
-                    unimplemented!("AI feat decisions");
+                match self.ai().think_num {
+                    0 => {
+                        if self.cur_chara(e).status[STATE_SEAL][1] > 0 {
+                            let r = self.ai().rank;
+                            self.ai().think_num = r;
+                        } else {
+                            self.ai().think_num += 1;
+                        }
+                    }
+                    1 => {
+                        let fids: Vec<i64> = self.cur_chara(e).row.feats.iter().map(|f| f.1).collect();
+                        for (n, fid) in fids.into_iter().enumerate() {
+                            let r = self.ai_card_check(e, fid).map(|del| FeatAi { feat_id: fid, del, dist: None });
+                            let a = self.ai();
+                            match a.chara_feat_value.iter_mut().find(|x| x.0 == n) {
+                                Some(x) => x.1 = r,
+                                None => a.chara_feat_value.push((n, r)),
+                            }
+                        }
+                        self.ai().think_num += 1;
+                    }
+                    2 => {
+                        let n_feats = self.cur_chara(e).row.feats.len();
+                        for n in 0..n_feats {
+                            let fid = self.cur_chara(e).row.feats[n].1;
+                            let d = self.m.feat(fid).ai_dist.clone();
+                            if let Some(x) = self.ai().chara_feat_value.iter_mut().find(|x| x.0 == n) {
+                                if let Some(v) = &mut x.1 {
+                                    if v.dist.is_some() {
+                                        panic!("AI feat value pushed twice");
+                                    }
+                                    v.dist = Some(d);
+                                }
+                            }
+                        }
+                        self.ai().think_num += 1;
+                    }
+                    3 => self.ai().think_num += 1,
+                    4 => {
+                        let r = self.ai().rank;
+                        self.ai().think_num = r;
+                    }
+                    _ => {}
                 }
                 V::Nil
             }

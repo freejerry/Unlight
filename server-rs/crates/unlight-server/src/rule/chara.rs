@@ -126,8 +126,14 @@ impl World {
                 c.passives.push((no, id));
             }
         }
-        if self.ents[owner].weapon_passives.get(i).cloned().flatten().is_some_and(|wp| !wp.is_empty()) {
-            unimplemented!("weapon passives");
+        if let Some(wp) = self.ents[owner].weapon_passives.get(i).cloned().flatten() {
+            for pid in wp {
+                let pno = self.m.passive_skills[&pid].0;
+                let c = &mut self.charas[s][i];
+                if !c.passives.iter().any(|p| p.0 == pno) {
+                    c.passives.push((pno, pid));
+                }
+            }
         }
         let c = &mut self.charas[s][i];
         c.feats_enable.clear();
@@ -179,8 +185,19 @@ impl World {
                 registed += 1;
             }
         }
-        if self.charas[s][i].weapon_passive.is_some() {
-            unimplemented!("weapon passives");
+        if let Some(wp) = self.charas[s][i].weapon_passive.clone() {
+            for pid in wp {
+                if registed >= 4 {
+                    break;
+                }
+                let pno = self.m.passive_skills[&pid].0;
+                if DEFS.lists["CHARA_PASSIVE_SKILL_EVENT_NO"].get(pno as usize).is_some_and(|e| e.is_some()) {
+                    for g in list_events("CHARA_PASSIVE_SKILL_EVENT_NO", pno as usize) {
+                        self.ev(o, g, vec![]);
+                    }
+                    registed += 1;
+                }
+            }
         }
     }
 

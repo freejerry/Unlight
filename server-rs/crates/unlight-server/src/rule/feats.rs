@@ -122,7 +122,13 @@ impl World {
         match no {
             FEAT_CARAPACE_SPIN => !self.pe(s, i, PASSIVE_CARAPACE),
             FEAT_ASIA => self.duel.turn % self.feat_pow(s, i, FEAT_ASIA) != 0,
-            FEAT_SMILE | FEAT_COLD_EYES => unimplemented!("Charactor attributes"),
+            FEAT_SMILE | FEAT_COLD_EYES => {
+                // `Charactor.attribute(foe.current_chara_card.charactor_id).include?(...)`
+                let cid = self.cur_chara(1 - owner).row.charactor_id;
+                let attr = &self.m.charactors.get(&cid).unwrap_or_else(|| panic!("Charactor {cid}: nil.include?")).1;
+                let want = if no == FEAT_SMILE { "female" } else { "male" };
+                !attr.split(',').any(|a| a == want)
+            }
             FEAT_INVERT => self.cur_chara(owner).row.hp <= self.ents[owner].current_hit_point() * 2,
             FEAT_ONE_ACT => {
                 let mut t = self.table_card_types(owner);
