@@ -18,6 +18,10 @@ import {
   readWatchSession, readWatchStart, watchReplyForGame, WATCH_CHARA_BUFF_REPLY, WATCH_RESET_DECK_REPLY,
   WATCH_INITIATIVE_DISTANCE_REPLY, readWatchCharaBuff, readWatchDeckReset, readWatchInitiative,
 } from './match-watch-data.js';
+import {
+  RAID_PEERS, RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY, RAID_DATA_NOTICE_REPLY,
+  RAID_DATA_NOTICE_REQUEST, readRaidProfoundInventory, readRaidNotice,
+} from './raid-data.js';
 import { formatDuelMessage, formatHitPointMessage } from './duel-message.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
 import {
@@ -6845,6 +6849,93 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (matchEntry) await closeMatchChannel(matchEntry, 'closed', returnToSelector);
   }
 
+  // RaidView#run starts RaidCtrl, RaidChatCtrl, RaidDataCtrl and RaidRankCtrl and waits for all four to be authed.
+  // RaidDataServer#do_login then resends every held Profound and closes the list with its finish command.
+  let raidEntry;
+  function closeRaid(entry, reason) {
+    if (entry.closing) return entry.closing;
+    entry.controller.abort(new SessionError(reason === 'closed' ? 'cancelled' : 'network'));
+    entry.closing = Promise.allSettled(entry.peers.map(({ socket }) => socket.close())).then(() => {
+      if (raidEntry === entry) raidEntry = undefined;
+      entry.resolveClosed(reason);
+    });
+    return entry.closing;
+  }
+
+  async function enterRaid({ signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (raidEntry || matchEntry) throw new SessionError('busy');
+    if (!initialData?.avatar) throw new SessionError('raid-unavailable');
+    auth.assertOpen();
+    const entry = { controller: new AbortController(), peers: [], ready: false, profounds: new Map(), notices: [] };
+    const closed = new Promise((resolve) => { entry.resolveClosed = resolve; });
+    const cancel = () => { void closeRaid(entry, 'closed'); };
+    raidEntry = entry;
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      for (const definition of RAID_PEERS) {
+        const peer = { ...definition, verified: false };
+        peer.socket = new SessionSocket(peer.port, (error) => entry.controller.abort(error));
+        entry.peers.push(peer);
+        peer.socket.closed.then(() => { void closeRaid(entry, 'network'); });
+      }
+      const wait = entry.controller.signal;
+      const dataPeer = entry.peers.find(({ service }) => service === 'data');
+      let listed;
+      const list = new Promise((resolve, reject) => { listed = { resolve, reject }; });
+      dataPeer.socket.observe([RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY,
+        RAID_DATA_NOTICE_REPLY], (reply) => {
+        try {
+          if (reply.command === RAID_DATA_INVENTORY_REPLY) {
+            const row = readRaidProfoundInventory(reply);
+            entry.profounds.set(row.profoundId, row);
+          } else if (reply.command === RAID_DATA_INVENTORY_FINISH_REPLY) {
+            reply.done();
+            listed.resolve();
+          } else if (reply.command === RAID_DATA_NOTICE_REPLY) {
+            entry.notices.push(readRaidNotice(reply));
+          }
+        } catch {
+          listed.reject(new SessionError('protocol'));
+          void closeRaid(entry, 'network');
+        }
+      });
+      await Promise.all([
+        ...entry.peers.map((peer) => confirmChannel(peer, playerId, sessionKey, wait)),
+        bounded(list, wait),
+      ]);
+      wait.throwIfAborted();
+      for (const { socket } of entry.peers) {
+        socket.assertOpen();
+        socket.finishStartup();
+      }
+      entry.ready = true;
+      // RaidDataCtrl asks for the Profound notices as soon as it is connected.
+      dataPeer.socket.send(RAID_DATA_NOTICE_REQUEST, []);
+      return Object.freeze({
+        closed,
+        readProfounds: () => Object.freeze([...entry.profounds.values()]),
+        readNotices: () => Object.freeze(entry.notices.slice()),
+        leave: () => closeRaid(entry, 'closed'),
+      });
+    } catch (error) {
+      await closeRaid(entry, error?.kind === 'cancelled' ? 'closed' : 'network');
+      throw error instanceof SessionError ? error : new SessionError('network');
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
+  }
+
+  function maintainRaid() {
+    const entry = raidEntry;
+    if (!entry?.ready || entry.closing || entry.heartbeat) return;
+    entry.heartbeat = Promise.all(entry.peers.map(({ socket, pong }) => socket.ask(3, [], [pong], {
+      signal: entry.controller.signal, allowOther: true,
+    }))).then((replies) => {
+      for (const reply of replies) reply.done();
+    }).catch(() => closeRaid(entry, 'network')).finally(() => { entry.heartbeat = undefined; });
+  }
+
   function maintainMatchChannel() {
     const entry = matchEntry;
     if (!entry?.ready || entry.closing || entry.heartbeat || entry.roomRequest || entry.rewardFence) return;
@@ -9315,6 +9406,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     maintainQuestScene();
     maintainAdventure();
     maintainMatchChannel();
+    maintainRaid();
     try {
       const replies = await Promise.all([
         auth.ask(6, [], [7], { allowOther: true }),
@@ -9343,6 +9435,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     chatVerified: true,
     get initialData() { return initialData; },
     readMatchChannels,
+    enterRaid,
     enterMatchChannel,
     leaveMatchChannel,
     createMatchRoom,
