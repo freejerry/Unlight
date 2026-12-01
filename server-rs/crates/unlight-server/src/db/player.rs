@@ -95,6 +95,17 @@ impl Player {
         Ok(())
     }
 
+    /// `same_ip_check`: `penalty |= PN_SAME_IP` on this (possibly stale) object.
+    pub async fn same_ip_check(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+        const PN_SAME_IP: i64 = 256;
+        let p = self.penalty.unwrap_or(0) | PN_SAME_IP;
+        if self.penalty != Some(p) {
+            self.penalty = Some(p);
+            self.save_ints(pool, &[("penalty", Some(p))]).await?;
+        }
+        Ok(())
+    }
+
     /// `Player.regist`: returns the RG_NG bits (0 on success).
     pub async fn regist(
         pool: &SqlitePool,

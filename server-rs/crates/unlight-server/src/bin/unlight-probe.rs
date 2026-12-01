@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use unlight_protocol::wire::{CommandDef, Value};
-use unlight_protocol::{auth, data, lobby, quest, r#match, Crypt};
+use unlight_protocol::{auth, data, game, lobby, quest, r#match, Crypt};
 use unlight_server::client::Client;
 use unlight_srp::Srp;
 
@@ -47,6 +47,16 @@ struct Args {
     /// Play Quest duels and the reward game automatically (fixed policy, for comparisons).
     #[arg(long)]
     autoplay: bool,
+    /// With `--matching`: also log in to this Game server; the room id of
+    /// `sc_match_join_ok` is sent there as `cs_match_start`. Game replies go
+    /// to `--game-out` (autoplayed with `--autoplay`).
+    #[arg(long)]
+    game: Option<String>,
+    #[arg(long, default_value = "/dev/stdout")]
+    game_out: String,
+    /// Seconds of silence that end the Game connection.
+    #[arg(long, default_value_t = 20)]
+    game_wait: u64,
 }
 
 /// A fixed client policy: play every hand card in attack and defence, never move,
@@ -56,6 +66,7 @@ struct AutoPlay {
     hand: Vec<(i64, bool)>,
     dice: u32,
     wins: u32,
+    dead: u32,
 }
 
 impl AutoPlay {
@@ -113,8 +124,17 @@ impl AutoPlay {
                 self.hand.retain(|(id, _)| !used.contains(id));
                 vec![]
             }
-            "sc_duel_dead_chara_change_phase_start" | "sc_duel_chara_change_phase_start" => {
+            "sc_duel_chara_change_phase_start" => {
                 if b(0) { vec![] } else { vec!["cs_chara_change=0".into()] }
+            }
+            // The k-th dead chara is replaced by the next one in the deck.
+            "sc_duel_dead_chara_change_phase_start" => {
+                if b(0) {
+                    vec![]
+                } else {
+                    self.dead += 1;
+                    vec![format!("cs_chara_change={}", self.dead)]
+                }
             }
             "sc_bottom_dice_num" => {
                 self.dice += 1;
@@ -196,6 +216,103 @@ const MATCH: Proto = Proto {
     },
 };
 
+const GAME: Proto = Proto {
+    receive: game::RECEIVE_TABLE,
+    send: game::SEND_TABLE,
+    negotiation: |uid| game::Request::Negotiation { uid }.encode(),
+    login: |ok, crypted_sign| game::Request::Login { ok, crypted_sign }.encode(),
+    decode: |cmd, body| {
+        Ok(match game::Response::decode(cmd, body)? {
+            game::Response::NegoCert { crypted_sign, ok } => Ok((crypted_sign, ok)),
+            r => Err(r.values()),
+        })
+    },
+};
+
+fn fmt_values(def: &CommandDef, values: Vec<Value>) -> String {
+    let mut out = format!("{}\n", def.name);
+    for (fd, v) in def.fields.iter().zip(values) {
+        let s = match v {
+            Value::String(b) => show(&b),
+            Value::Int(i) => i.to_string(),
+            Value::Char(i) => i.to_string(),
+            Value::Boolean(b) => b.to_string(),
+        };
+        out.push_str(&format!("  {} = {}\n", fd.name, s));
+    }
+    out
+}
+
+/// The Game connection of `--game`: logs in, then sends `cs_match_start`
+/// for each room id it is given and plays.
+async fn game_conn(
+    addr: String,
+    uid: u32,
+    strong: String,
+    out: String,
+    wait: u64,
+    autoplay: bool,
+    mut rooms: tokio::sync::mpsc::UnboundedReceiver<String>,
+) -> anyhow::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(&out)?;
+    let p = &GAME;
+    let mut g = Client::connect(&addr).await?;
+    g.send(&(p.negotiation)(uid)).await?;
+    g.crypt = Crypt::from_hex(&strong);
+    let mut logged_in = false;
+    let mut auto = AutoPlay::default();
+    let mut idle = Duration::ZERO;
+    let step = Duration::from_millis(200);
+    let mut last_ka = std::time::Instant::now();
+    let mut started = false;
+    loop {
+        // A silent keep-alive, as the client sends, so the server keeps the session.
+        if logged_in && last_ka.elapsed() >= Duration::from_secs(30) {
+            g.send(&encode_request(p.receive, "cs_keep_alive")?).await?;
+            last_ka = std::time::Instant::now();
+        }
+        if let Ok(room) = rooms.try_recv() {
+            let spec = format!("cs_match_start={room}");
+            writeln!(f, ">> {spec}")?;
+            g.send(&encode_request(p.receive, &spec)?).await?;
+            idle = Duration::ZERO;
+            started = true;
+        }
+        let Some(fr) = g.recv(step).await? else {
+            // The idle limit counts only once a match was started here.
+            if started {
+                idle += step;
+            }
+            if idle >= Duration::from_secs(wait) {
+                break;
+            }
+            continue;
+        };
+        if p.send[fr.cmd as usize].name != "sc_keep_alive" {
+            idle = Duration::ZERO;
+        }
+        let values = match (p.decode)(fr.cmd, &fr.body)? {
+            Ok((crypted_sign, ok)) => {
+                if !logged_in {
+                    g.send(&(p.login)(ok, crypted_sign)).await?;
+                    logged_in = true;
+                }
+                continue;
+            }
+            Err(v) => v,
+        };
+        let def = &p.send[fr.cmd as usize];
+        let replies = if autoplay { auto.react(def.name, &values) } else { Vec::new() };
+        write!(f, "{}", fmt_values(def, values))?;
+        for spec in replies {
+            writeln!(f, ">> {spec}")?;
+            g.send(&encode_request(p.receive, &spec)?).await?;
+        }
+    }
+    Ok(())
+}
+
 /// Encode a command from its name and comma-separated field values.
 fn encode_request(table: &[CommandDef], spec: &str) -> anyhow::Result<Vec<u8>> {
     use unlight_protocol::wire::{FieldType, Side, Writer};
@@ -255,6 +372,10 @@ async fn main() -> anyhow::Result<()> {
         anyhow::bail!("login failed: {}", f.cmd)
     };
 
+    let (room_tx, room_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let game_task = args.game.clone().map(|addr| {
+        tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, room_rx))
+    });
     let p = if args.matching { &MATCH } else if args.quest { &QUEST } else if args.lobby { &LOBBY } else { &DATA };
     let mut d = Client::connect(&args.data).await?;
     d.send(&(p.negotiation)(uid)).await?;
@@ -295,8 +416,11 @@ async fn main() -> anyhow::Result<()> {
                     room = id.to_string();
                 }
             }
+            if def.name == "sc_match_join_ok" {
+                let _ = room_tx.send(room.clone());
+            }
         }
-        let replies = if args.autoplay { auto.react(def.name, &values) } else { Vec::new() };
+        let replies = if args.autoplay && args.game.is_none() { auto.react(def.name, &values) } else { Vec::new() };
         for (fd, v) in def.fields.iter().zip(values) {
             let s = match v {
                 Value::String(b) => show(&b),
@@ -310,6 +434,9 @@ async fn main() -> anyhow::Result<()> {
             println!(">> {spec}");
             d.send(&encode_request(p.receive, &spec)?).await?;
         }
+    }
+    if let Some(t) = game_task {
+        t.await??;
     }
     Ok(())
 }

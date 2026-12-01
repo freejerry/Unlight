@@ -28,6 +28,7 @@ pub struct ConnCtx<C> {
     pending: Vec<Vec<u8>>,
     control_tx: mpsc::UnboundedSender<C>,
     closing: bool,
+    keep_pending: bool,
 }
 
 impl<C> ConnCtx<C> {
@@ -57,9 +58,21 @@ impl<C> ConnCtx<C> {
 
     /// `close_connection`: EventMachine closes at once and discards what the
     /// current handler queued, so those frames never reach the client.
+    /// (Unless `deliver_on_close` was called first.)
     pub fn close(&mut self) {
         self.closing = true;
-        self.pending.clear();
+        if !self.keep_pending {
+            self.pending.clear();
+        }
+    }
+
+    /// The current handler runs from a timer, not from a read: EventMachine
+    /// writes what was sent before a `close_connection` in its next poll,
+    /// before it drops the socket. A close then keeps the queued frames, and
+    /// the control messages already queued for this connection are handled
+    /// before it closes.
+    pub fn deliver_on_close(&mut self) {
+        self.keep_pending = true;
     }
 
     pub fn is_closing(&self) -> bool {
@@ -145,6 +158,7 @@ async fn run_conn<S: Service>(service: Arc<S>, stream: TcpStream, addr: SocketAd
         pending: Vec::new(),
         control_tx,
         closing: false,
+        keep_pending: false,
     };
     let mut conn = service.new_conn();
     let mut decoder = ClientFrameDecoder::new();
@@ -181,7 +195,15 @@ async fn run_conn<S: Service>(service: Arc<S>, stream: TcpStream, addr: SocketAd
                 if let Err(e) = service.control(&mut conn, &mut ctx, msg).await {
                     tracing::error!("{}: [control] fatal error {e:#}", service.name());
                 }
+                if ctx.closing && ctx.keep_pending {
+                    while let Ok(msg) = control_rx.try_recv() {
+                        if let Err(e) = service.control(&mut conn, &mut ctx, msg).await {
+                            tracing::error!("{}: [control] fatal error {e:#}", service.name());
+                        }
+                    }
+                }
                 ctx.flush();
+                ctx.keep_pending = false;
             }
         }
     }

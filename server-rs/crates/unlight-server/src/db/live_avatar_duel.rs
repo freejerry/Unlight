@@ -138,6 +138,103 @@ impl LiveAvatar {
         Ok(())
     }
 
+    /// `set_result(result, win_bp, lose_bp, is_get_bp)` (MultiDuel#finish_game
+    /// of a duel between players).
+    pub async fn set_result(&mut self, result: i64, win_bp: i64, lose_bp: i64, is_get_bp: Option<i64>) -> anyhow::Result<()> {
+        let mut point_calc = 0;
+        if win_bp > 0 && lose_bp > 0 {
+            point_calc = 16 + ((lose_bp - win_bp) as f64 * 0.04) as i64;
+            if point_calc < 0 {
+                point_calc = 1;
+            }
+        }
+        self.refresh().await?;
+        let get = is_get_bp == Some(1);
+        let mut cols = Vec::new();
+        match result {
+            0 => {
+                self.row.win = Some(n(self.row.win) + 1);
+                cols.push(("win", Val::I(self.row.win)));
+                if get && point_calc != 0 {
+                    self.row.point = Some(n(self.row.point) + point_calc);
+                    cols.push(("point", Val::I(self.row.point)));
+                }
+            }
+            1 => {
+                self.row.lose = Some(n(self.row.lose) + 1);
+                cols.push(("lose", Val::I(self.row.lose)));
+                if get {
+                    let old = self.row.point;
+                    let mut p = n(self.row.point) - point_calc;
+                    if p < 0 {
+                        p = 0;
+                    }
+                    if Some(p) != old {
+                        self.row.point = Some(p);
+                        cols.push(("point", Val::I(self.row.point)));
+                    }
+                }
+            }
+            2 => {
+                self.row.draw = Some(n(self.row.draw) + 1);
+                cols.push(("draw", Val::I(self.row.draw)));
+            }
+            _ => {}
+        }
+        if !cols.is_empty() {
+            self.save(&cols).await?;
+        }
+        let name = self.row.name.clone().unwrap_or_default();
+        let st = n(self.row.server_type);
+        crate::db::live_avatar_items::update_total_duel_ranking(&self.pool, self.id(), &name, n(self.row.point), st).await?;
+        // EVENT_DUEL_01 = [[0,1,2],[1205]]
+        if [0, 1, 2].contains(&result) {
+            self.ach.achievement_check(Some(vec![1205]), None, 0, true, false).await?;
+        }
+        self.ach.achievement_check(Some(vec![356, 361]), None, 0, true, false).await?;
+        let r = &self.row;
+        let ev = AchEvent::Result([n(r.point), n(r.win), n(r.lose), n(r.draw)]);
+        self.push(ev);
+        Ok(())
+    }
+
+    /// `duel_energy_use(use_ap)`: a free duel when one is left, else AP.
+    /// True when a free duel was used.
+    pub async fn duel_energy_use(&mut self, use_ap: i64) -> anyhow::Result<bool> {
+        self.refresh().await?;
+        if n(self.row.free_duel_count) > 0 {
+            let f = n(self.row.free_duel_count) - 1;
+            self.row.free_duel_count = Some(f);
+            self.save(&[("free_duel_count", Val::I(Some(f)))]).await?;
+            self.use_free_duel_count_event(false).await?;
+            Ok(true)
+        } else {
+            self.energy_use(use_ap).await?;
+            Ok(false)
+        }
+    }
+
+    /// `set_special_result(result)` (`EVENT_CPU_DUEL_01`).
+    pub async fn set_special_result(&mut self, result: i64) -> anyhow::Result<()> {
+        if result == 0 {
+            self.ach.achievement_check(Some(vec![232, 233, 234]), None, 0, true, false).await?;
+        }
+        Ok(())
+    }
+
+    /// `week_record_clear_check(check_list)`.
+    pub async fn week_record_clear_check(&mut self, list: &[i64]) -> anyhow::Result<()> {
+        if !list.is_empty() {
+            self.ach.achievement_check(Some(list.to_vec()), None, 0, true, false).await?;
+            if self.is_daily_record_clear().await? {
+                // DAILY_ACHIEVEMENT_CLEAR_IDS
+                let daily = vec![925];
+                self.ach.achievement_check(Some(daily), None, 0, true, false).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// `failed_achievement(a_set)`.
     pub async fn failed_achievement(&mut self, set: &[i64]) -> anyhow::Result<()> {
         self.ach.failed_achievement(set).await

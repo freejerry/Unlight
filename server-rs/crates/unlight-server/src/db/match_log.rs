@@ -14,6 +14,33 @@ pub const MATCH_END: i64 = 2;
 pub const MATCH_ABORT: i64 = 3;
 pub const MATCH_ABORT_END: i64 = 4;
 pub const M_WARN_SAME_IP: i64 = 1;
+const DUEL_OPTION_FRIEND: i64 = 1;
+
+/// `Avatar[id]`: (id, player_id, point, server_type).
+async fn avatar_row(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(i64, Option<i64>, Option<i64>, Option<i64>)>> {
+    Ok(sqlx::query_as("SELECT id, player_id, point, server_type FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?)
+}
+
+async fn player_server_type(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<i64>> {
+    let r: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT server_type FROM players WHERE id = ?").bind(pid).fetch_optional(pool).await?;
+    Ok(r.map(|v| v.unwrap_or(0)))
+}
+
+/// `avatar.duel_deck.cards_id` (the current deck's card ids).
+async fn duel_deck_cards_id(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<Vec<i64>> {
+    let cur: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT current_deck FROM avatars WHERE id = ?").bind(avatar_id).fetch_optional(pool).await?;
+    let decks: Vec<i64> = sqlx::query_scalar("SELECT id FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
+        .bind(avatar_id)
+        .fetch_all(pool)
+        .await?;
+    let cur = cur.flatten().unwrap_or(0);
+    let Some(deck) = crate::db::live_avatar::ruby_index(decks.len(), cur).map(|i| decks[i]) else {
+        anyhow::bail!("undefined method `cards_id' for nil:NilClass")
+    };
+    crate::db::duel_load::deck_card_ids(pool, deck).await
+}
 
 fn key(uid: &str) -> String {
     format!("{uid}}}")
@@ -132,6 +159,89 @@ impl MatchLog {
         if self.warn != Some(w) {
             self.warn = Some(w);
             self.save(pool, &[("warn", Some(w.to_string()))]).await?;
+        }
+        Ok(())
+    }
+
+    /// `start_match()`: returns the `@before_bp_a` / `@before_bp_b` it keeps.
+    pub async fn start_match(&mut self, pool: &SqlitePool) -> anyhow::Result<(Option<i64>, Option<i64>)> {
+        let now = time::format(time::now());
+        let mut cols: Vec<(&str, Option<String>)> = vec![("start_at", Some(now))];
+        self.state = Some(MATCH_START);
+        cols.push(("state", Some(MATCH_START.to_string())));
+        let a_id = self.a_avatar_id.unwrap_or(0);
+        let b_id = self.b_avatar_id.unwrap_or(0);
+        let a = avatar_row(pool, a_id).await?;
+        let b = avatar_row(pool, b_id).await?;
+        let (Some(a), Some(b)) = (a, b) else { anyhow::bail!("undefined method `duel_deck' for nil:NilClass") };
+        for (side, av) in [("a", &a), ("b", &b)] {
+            let set = duel_deck_cards_id(pool, av.0).await?;
+            for (k, id) in set.iter().take(3).enumerate() {
+                cols.push((["a_chara_card_id_0", "a_chara_card_id_1", "a_chara_card_id_2", "b_chara_card_id_0", "b_chara_card_id_1", "b_chara_card_id_2"]
+                    [if side == "a" { k } else { 3 + k }], Some(id.to_string())));
+            }
+        }
+        let (a_pid, a_st) = (a.1.unwrap_or(0), a.3.unwrap_or(0));
+        let Some(a_pl_st) = player_server_type(pool, a_pid).await? else {
+            anyhow::bail!("undefined method `friend?' for nil:NilClass")
+        };
+        let _ = a_st;
+        if crate::db::social::is_friend(pool, a_pid, b.1.unwrap_or(0), a_pl_st).await? && self.match_option != Some(DUEL_OPTION_FRIEND) {
+            self.match_option = Some(DUEL_OPTION_FRIEND);
+            cols.push(("match_option", Some(DUEL_OPTION_FRIEND.to_string())));
+        }
+        self.save(pool, &cols).await?;
+        Ok((a.2, b.2))
+    }
+
+    /// `set_finish(result, turn, state)`; `before` is `[@before_bp_a, @before_bp_b]`
+    /// (`None` when this object never ran `start_match`).
+    pub async fn set_finish(
+        &mut self,
+        pool: &SqlitePool,
+        result: &[crate::rule::duel::DuelResult],
+        turn: i64,
+        state: i64,
+        before: Option<(Option<i64>, Option<i64>)>,
+    ) -> anyhow::Result<()> {
+        self.refresh(pool).await?;
+        let mut cols: Vec<(&str, Option<String>)> = Vec::new();
+        let join = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let res = |i: usize| result.get(i).ok_or_else(|| anyhow::anyhow!("undefined method `[]' for nil:NilClass"));
+        if self.state == Some(MATCH_START) {
+            let now = time::format(time::now());
+            cols.push(("finish_at", Some(now)));
+            cols.push(("a_remain_hp_set", Some(join(&res(0)?.remain_hp))));
+            cols.push(("b_remain_hp_set", Some(join(&res(1)?.remain_hp))));
+            cols.push(("turn_num", Some(turn.to_string())));
+            cols.push(("state", Some(state.to_string())));
+            self.state = Some(state);
+        }
+        if self.get_bp.is_some() {
+            let (ba, bb) = before.unwrap_or((None, None));
+            let point = |id: Option<i64>| async move { Ok::<_, anyhow::Error>(avatar_row(pool, id.unwrap_or(0)).await?.and_then(|r| r.2)) };
+            let (win, lose, bw, bl) = match res(0)?.result {
+                0 => (self.a_avatar_id, self.b_avatar_id, ba, bb),
+                1 => (self.b_avatar_id, self.a_avatar_id, bb, ba),
+                _ => (None, None, None, None),
+            };
+            if win.is_some() || lose.is_some() {
+                cols.push(("winner_avatar_id", win.map(|v| v.to_string())));
+                if let Some(b) = bw {
+                    if let Some(p) = point(win).await? {
+                        cols.push(("get_bp", Some((p - b).to_string())));
+                        self.get_bp = Some(p - b);
+                    }
+                }
+                if let Some(b) = bl {
+                    if let Some(p) = point(lose).await? {
+                        cols.push(("lose_bp", Some((p - b).to_string())));
+                    }
+                }
+            }
+        }
+        if !cols.is_empty() {
+            self.save(pool, &cols).await?;
         }
         Ok(())
     }

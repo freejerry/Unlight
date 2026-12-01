@@ -19,6 +19,7 @@ pub mod profound;
 pub mod regist;
 pub mod ranking;
 pub mod social;
+pub mod watch_duel;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::SqlitePool;

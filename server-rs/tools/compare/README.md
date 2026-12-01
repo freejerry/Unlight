@@ -29,3 +29,21 @@ for extra channel rows inserted into both the live Ruby DB and the snapshot
 (a radder channel needs its own Ruby `matching.rb -p 13017`). Interleavings
 of the two clients are timing dependent; compare the logic, not the order of
 messages that race.
+
+## Game server
+
+`patch_game.py <staged server>` gives the staged `game.rb` the same single
+100 ms clock as the Quest patch (and the `MultiDuel` seed). Hook it into the
+copied `run.py` next to the Quest patch. The copied `match-channel-fixture.rb`
+can take `UL_CH_RULE`, `UL_CH_CPU_TYPE`, `UL_CH_CPU_COND`, `UL_CH_PENALTY` and
+`UL_CH_WATCH` from the environment to make channel 1 a ladder channel whose
+quick match falls back to a CPU room, for example
+`UL_CH_RULE=4 UL_CH_CPU_TYPE=1 UL_CH_CPU_COND="0~0:1" fresh-match.sh`
+(CpuRoomData 1). The Game server reads the channel table at start, so the
+channel must exist before the stack starts.
+
+`gmatch.sh NAME SEED "p1 match sends" ["p2 match sends"]` runs both players
+against Match and Game (`unlight-probe --matching --game --autoplay`); the
+client that receives `sc_match_join_ok` sends `cs_match_start` with that room
+id. Game packets go to `<impl>-NAME-g1.txt` / `g2.txt`. A ladder CPU match
+starts 60 to 120 s after `cs_add_quickmatch_list=1`, so use `W1=150`.

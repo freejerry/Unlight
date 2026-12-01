@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod data;
+pub mod game;
 pub mod global_chat;
 pub mod lobby;
 pub mod matching;

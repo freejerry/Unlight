@@ -285,6 +285,15 @@ pub(crate) async fn deck_current_cost(pool: &SqlitePool, avatar_id: i64, deck_id
     }
 }
 
+/// `CharaCardDeck#current_chara_cost` of the avatar's deck `deck_id`.
+pub(crate) async fn deck_current_chara_cost(pool: &SqlitePool, avatar_id: i64, deck_id: i64) -> sqlx::Result<i64> {
+    let decks = load_decks(pool, avatar_id).await?;
+    match decks.iter().find(|d| d.deck.id == deck_id) {
+        Some(d) => AvatarState::deck_chara_cost(pool, d).await,
+        None => Ok(0),
+    }
+}
+
 impl AvatarState {
     pub async fn load(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<Option<Self>> {
         let Some(row) = sqlx::query_as::<_, AvatarRow>(&format!("SELECT {AVATAR_COLS} FROM avatars WHERE id = ?"))
@@ -615,18 +624,64 @@ impl AvatarState {
             }
         }
         for s in &d.slots {
-            let id = s.card_id.unwrap_or(0);
-            ret += match s.kind.unwrap_or(-1) {
-                SCT_WEAPON => {
-                    if s.combined() {
-                        tracing::warn!("slot {}: combined weapon cost not ported yet, using card cost", s.id);
-                    }
-                    card_cost(pool, "weapon_cards", id).await?.unwrap_or(0)
+            ret += Self::slot_cost(pool, s).await?;
+        }
+        Ok(ret)
+    }
+
+    /// `CharaCardSlotInventory#deck_cost`.
+    async fn slot_cost(pool: &SqlitePool, s: &SlotInv) -> sqlx::Result<i64> {
+        let id = s.card_id.unwrap_or(0);
+        Ok(match s.kind.unwrap_or(-1) {
+            SCT_WEAPON => {
+                if s.combined() {
+                    tracing::warn!("slot {}: combined weapon cost not ported yet, using card cost", s.id);
                 }
-                SCT_EQUIP => card_cost(pool, "equip_cards", id).await?.unwrap_or(0),
-                SCT_EVENT => card_cost(pool, "event_cards", id).await?.unwrap_or(0),
-                _ => 0,
-            };
+                card_cost(pool, "weapon_cards", id).await?.unwrap_or(0)
+            }
+            SCT_EQUIP => card_cost(pool, "equip_cards", id).await?.unwrap_or(0),
+            SCT_EVENT => card_cost(pool, "event_cards", id).await?.unwrap_or(0),
+            _ => 0,
+        })
+    }
+
+    /// `CharaCardDeck#current_chara_cost`: the cost of the character cards
+    /// (chara, reborn, episode) and of the slots at their positions.
+    async fn deck_chara_cost(pool: &SqlitePool, d: &DeckSet) -> sqlx::Result<i64> {
+        let mut ret = 0;
+        if d.cards.len() > CHARA_CARD_DECK_MAX {
+            return Ok(0);
+        }
+        let kind_ok = |k: Option<i64>| matches!(k, Some(CC_KIND_CHARA | CC_KIND_REBORN_CHARA | CC_KIND_EPISODE));
+        let mut idx: Vec<i64> = Vec::new();
+        if d.cards.len() == 1 {
+            if let Some(cc) = chara_card(pool, d.cards[0].chara_card_id.unwrap_or(0)).await? {
+                if kind_ok(cc.kind) {
+                    ret += cc.deck_cost.unwrap_or(0);
+                    idx.push(d.cards[0].position);
+                }
+            }
+        } else if d.cards.len() > 1 {
+            let mut costs = Vec::new();
+            for i in &d.cards {
+                if let Some(cc) = chara_card(pool, i.chara_card_id.unwrap_or(0)).await? {
+                    if kind_ok(cc.kind) {
+                        costs.push(cc.deck_cost.unwrap_or(0));
+                        idx.push(i.position);
+                    }
+                }
+            }
+            if let Some(&max) = costs.iter().max() {
+                for c in &costs {
+                    let rem = ((max - c) / DECK_COST_CORRECTION_CRITERIA).min(2);
+                    ret += c + rem * DECK_COST_CORRECTION_VALUE;
+                }
+            }
+        }
+        for s in &d.slots {
+            if s.deck_position.is_some_and(|p| idx.contains(&p)) {
+                ret += Self::slot_cost(pool, s).await?;
+            }
         }
         Ok(ret)
     }

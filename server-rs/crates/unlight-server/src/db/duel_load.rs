@@ -495,3 +495,52 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// `CpuCardData[id].treasure_items` (`None` without the CpuCardData):
+/// `MonsterTreasureInventory#get_treasure` of each inventory by step.
+pub async fn wild_items(pool: &SqlitePool, ccd_id: i64) -> anyhow::Result<Option<Vec<(i64, [i64; 3])>>> {
+    use crate::rule::reward::{EVENT_CARD, ITEM, RANDOM_CARD, WEAPON_CARD};
+    const TG_CHARA_CARD: i64 = 1;
+    const TG_SLOT_CARD: i64 = 2;
+    const TG_AVATAR_ITEM: i64 = 3;
+    let exists: Option<i64> = sqlx::query_scalar("SELECT id FROM cpu_card_datas WHERE id = ?").bind(ccd_id).fetch_optional(pool).await?;
+    if exists.is_none() {
+        return Ok(None);
+    }
+    let invs: Vec<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT treasure_data_id, num, step FROM monster_treasure_inventories WHERE cpu_card_data_id = ? ORDER BY step, id",
+    )
+    .bind(ccd_id)
+    .fetch_all(pool)
+    .await?;
+    let mut ret = Vec::new();
+    for (tid, num, step) in invs {
+        let t: Option<(Option<i64>, Option<i64>, Option<i64>)> =
+            sqlx::query_as("SELECT treasure_type, slot_type, value FROM treasure_datas WHERE id = ?")
+                .bind(tid)
+                .fetch_optional(pool)
+                .await?;
+        let mut item = (0, [0, 0, 0]);
+        if let Some((tt, slot, value)) = t {
+            let (step, value, num) = (step.unwrap_or(0), value.unwrap_or(0), num.unwrap_or(0));
+            match tt.unwrap_or(0) {
+                TG_CHARA_CARD => item = (step, [RANDOM_CARD, value, num]),
+                TG_SLOT_CARD => {
+                    // SLOTS2REWARD = [WEAPON_CARD, 0, EVENT_CARD]
+                    let k = match slot.unwrap_or(0) {
+                        0 => WEAPON_CARD,
+                        2 => EVENT_CARD,
+                        _ => 0,
+                    };
+                    if k != 0 {
+                        item = (step, [k, value, num]);
+                    }
+                }
+                TG_AVATAR_ITEM => item = (step, [ITEM, value, num]),
+                _ => {}
+            }
+        }
+        ret.push(item);
+    }
+    Ok(Some(ret))
+}

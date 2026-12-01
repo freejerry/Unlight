@@ -766,7 +766,8 @@ impl MatchServer {
                 let Some(mid) = Self::match_id(st, pid) else { anyhow::bail!("undefined method `id' for nil:NilClass") };
                 MatchLog::delete_cache(&self.pool, &mid).await?;
                 for p in st.player_list.clone() {
-                    if st.conns.contains_key(&p) {
+                    // `online_list[p]`: a player logging out has already left it.
+                    if st.conns.contains_key(&p) && self.online.get(p).is_some() {
                         out.to(p, send::sc_delete_room_id(&mid));
                     }
                 }
@@ -1585,6 +1586,8 @@ impl Service for MatchServer {
             Control::PushOut => Box::pin(self.logout(conn, ctx)).await,
             Control::Send(p) => ctx.send(p),
             Control::CheckSec => {
+                // From a timer: EventMachine still writes what was sent before the close.
+                ctx.deliver_on_close();
                 ctx.send(send::sc_keep_alive());
                 let stale = conn
                     .last_connect

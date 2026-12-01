@@ -500,6 +500,13 @@ pub fn set_duel_handler(w: &mut World, no: usize, rule: i64) {
         w.ctrl = Some(Box::new(Ctrls::default()));
     }
     ctrls(w).c[no] = Some(DuelCtrl { no, foe: if no == 1 { 0 } else { 1 }, ..Default::default() });
+    // The listeners added below for cards and charas belong to side `no`.
+    let prev = std::mem::replace(&mut ctrls(w).cur, no);
+    set_duel_listeners(w, no, rule);
+    ctrls(w).cur = prev;
+}
+
+fn set_duel_listeners(w: &mut World, no: usize, rule: i64) {
     let l = |h| lslot(no, h);
     let foe = 1 - no;
     let d = Obj::Duel;

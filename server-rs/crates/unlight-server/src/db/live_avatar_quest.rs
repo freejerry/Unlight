@@ -909,7 +909,7 @@ impl LiveAvatar {
     }
 
     /// `is_daily_record_clear`.
-    async fn is_daily_record_clear(&self) -> anyhow::Result<bool> {
+    pub(crate) async fn is_daily_record_clear(&self) -> anyhow::Result<bool> {
         let rows: Vec<(Option<i64>, Option<i64>)> =
             sqlx::query_as("SELECT achievement_id, state FROM achievement_inventories WHERE avatar_id = ?")
                 .bind(self.id())

@@ -346,9 +346,15 @@ impl LiveAvatar {
     }
 
     /// `use_item(inv_id)`: 0 on success, an error number, or -1.
-    /// Item effects that need the quest, reward or raid models are not ported
-    /// yet and return `Err` before anything changes.
+    /// Item effects that need the quest or raid models are not ported yet and
+    /// return `Err` before anything changes.
     pub async fn use_item(&mut self, inv_id: i64) -> anyhow::Result<i64> {
+        self.use_item_with(inv_id, None).await
+    }
+
+    /// `use_item(inv_id)` with `get_reward`, the Reward `set_reward` last gave
+    /// this avatar (the reward dice items act on it).
+    pub async fn use_item_with(&mut self, inv_id: i64, reward: Option<&mut (dyn RewardAccess + Send)>) -> anyhow::Result<i64> {
         self.refresh().await?;
         let r: Option<[Option<i64>; 4]> =
             sqlx::query_as::<_, (Option<i64>, Option<i64>, Option<i64>, Option<i64>)>(
@@ -390,7 +396,26 @@ impl LiveAvatar {
         self.inventory_use(inv_id).await?;
         let ret = match effect {
             None => None,
-            Some((name, arg)) => Some(self.item_effect(&name, arg.as_i64().unwrap_or(0)).await?),
+            Some((name, arg)) => Some(match name.as_str() {
+                // `@owner.get_reward && @owner.get_reward.lose`, then the event's result.
+                "reward_dice_reroll" | "reward_dice_amend" => match reward {
+                    Some(r) => {
+                        let ok = r.lose()
+                            && if name == "reward_dice_reroll" {
+                                r.event("reroll_event", None)
+                            } else {
+                                r.event("amend_event", Some(arg.as_i64().unwrap_or(0)))
+                            };
+                        if ok {
+                            0
+                        } else {
+                            -1
+                        }
+                    }
+                    None => -1,
+                },
+                _ => self.item_effect(&name, arg.as_i64().unwrap_or(0)).await?,
+            }),
         };
         if ret != Some(0) {
             sqlx::query("UPDATE item_inventories SET state = ?, updated_at = ? WHERE id = ?")
@@ -508,7 +533,7 @@ impl LiveAvatar {
                 0
             }
             "ticket_use" => 0,
-            // not_use, quest_max_up; reward_dice_* need the reward game, which the Lobby never has.
+            // not_use, quest_max_up (reward_dice_* are handled in use_item_with).
             _ => -1,
         })
     }
@@ -595,7 +620,7 @@ pub(crate) const RMI_TYPE_CHARA_CARD: i64 = 4;
 pub(crate) const RMI_TYPE_DECK: i64 = 5;
 
 /// `TotalDuelRanking::update_ranking(a_id, a_name, a_point, server_type)`.
-async fn update_total_duel_ranking(
+pub(crate) async fn update_total_duel_ranking(
     pool: &SqlitePool,
     a_id: i64,
     name: &str,
@@ -926,5 +951,27 @@ impl LiveAvatar {
             self.sync().await?;
         }
         Ok((ok, inv_id, lost))
+    }
+}
+
+/// The Reward an avatar holds (`Avatar#get_reward`), for the reward dice items.
+pub trait RewardAccess {
+    /// `get_reward.lose`.
+    fn lose(&mut self) -> bool;
+    /// `get_reward.<event>(args)`, truthy or not.
+    fn event(&mut self, name: &'static str, arg: Option<i64>) -> bool;
+}
+
+/// A Reward of a duel's World.
+pub struct WorldReward<'a>(pub &'a mut crate::rule::World, pub usize);
+
+impl RewardAccess for WorldReward<'_> {
+    fn lose(&mut self) -> bool {
+        self.0.rewards[self.1].as_ref().is_some_and(|r| r.lose)
+    }
+
+    fn event(&mut self, name: &'static str, arg: Option<i64>) -> bool {
+        let args = arg.map(|v| vec![crate::rule::V::I(v)]).unwrap_or_default();
+        self.0.ev(crate::rule::Obj::Reward(self.1 as u8), name, args).truthy()
     }
 }

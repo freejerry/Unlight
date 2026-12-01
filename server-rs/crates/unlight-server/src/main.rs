@@ -7,6 +7,7 @@ use unlight_server::db;
 use unlight_server::net::serve;
 use unlight_server::services::auth::AuthServer;
 use unlight_server::services::data::DataServer;
+use unlight_server::services::game::GameServer;
 use unlight_server::services::global_chat::GlobalChatServer;
 use unlight_server::services::lobby::LobbyServer;
 use unlight_server::services::matching::MatchServer;
@@ -17,6 +18,7 @@ use unlight_server::session::ClientKeys;
 enum ServiceKind {
     Auth,
     Data,
+    Game,
     GlobalChat,
     Lobby,
     Match,
@@ -104,6 +106,20 @@ async fn main() -> anyhow::Result<()> {
             tokio::select! {
                 r = serve(service, listener) => r?,
                 _ = tokio::signal::ctrl_c() => tracing::info!("QuestServer: [ShutDown!]"),
+            }
+        }
+        ServiceKind::Game => {
+            // GameServer.setup: CharaCardDeck::initialize_CPU_deck.
+            db::cache::ensure(&pool).await?;
+            db::duel_load::initialize_cpu_decks(&pool).await?;
+            let port = args.port.unwrap_or(ports::GAME);
+            let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
+            let service = GameServer::new(pool.clone(), ClientKeys::from_env()).await?;
+            service.spawn_timers();
+            tracing::info!("GameServer Start: ip[0.0.0.0] port[{port}]");
+            tokio::select! {
+                r = serve(service, listener) => r?,
+                _ = tokio::signal::ctrl_c() => tracing::info!("GameServer: [ShutDown!]"),
             }
         }
         ServiceKind::Match => {
