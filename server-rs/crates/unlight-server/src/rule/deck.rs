@@ -1,0 +1,435 @@
+//! Deck and EventDeck (rule/deck.rb, rule/event_deck.rb), ActionCard and
+//! ActionCardEvent (model/action_card.rb).
+
+use std::collections::HashMap;
+
+use super::defs::leak;
+use super::{Obj, World, V};
+
+pub const BLNK: i64 = 0;
+pub const SWD: i64 = 1;
+pub const ARW: i64 = 2;
+pub const DEF: i64 = 3;
+pub const MOVE: i64 = 4;
+pub const SPC: i64 = 5;
+pub const EVT: i64 = 6;
+pub const FCS: i64 = 7;
+
+pub const JOKER_EVENT_CARD: i64 = 105;
+pub const JOKER_EVENT_NO: i64 = 19;
+
+/// ACTION_EVENT_NO: the hook event each event_no registers and its power.
+pub fn action_event(event_no: i64) -> Option<(&'static str, i64)> {
+    Some(match event_no {
+        1..=5 => ("occur_chance_event", event_no),
+        6..=8 => ("occur_heal_event", event_no - 5),
+        9 => ("occur_cure_event", 0),
+        10 => ("occur_quick_event", 0),
+        11..=15 => ("occur_curse_event", event_no - 10),
+        16 => ("occur_chalice_event", 1),
+        17 => ("occur_poison_event", 1),
+        19 => ("occur_damage_event", 2),
+        _ => return None,
+    })
+}
+
+/// One ActionCard instance (a Sequel model object plus its ActionCardEvent).
+#[derive(Clone, Debug)]
+pub struct Card {
+    pub id: i64,
+    pub u_type: i64,
+    pub u_value: i64,
+    pub b_type: i64,
+    pub b_value: i64,
+    pub event_no: i64,
+    /// `@dir` (nil until first asked).
+    pub dir: Option<bool>,
+    /// The deck the card belongs to (Deck or EvDeck).
+    pub deck: Obj,
+    /// ActionCardEvent's `@owner` (the entrant it was dealt to).
+    pub owner: Option<usize>,
+    pub rewritten: bool,
+    pub has_event: bool,
+}
+
+impl Card {
+    /// `up?`.
+    pub fn up(&mut self) -> bool {
+        *self.dir.get_or_insert(true)
+    }
+
+    /// `up(a)`.
+    pub fn set_up(&mut self, a: Option<bool>) {
+        if let Some(a) = a {
+            self.dir = Some(a);
+        }
+    }
+
+    pub fn get_type_value(&self, t: i64, u: bool) -> i64 {
+        if u {
+            if self.u_type == t {
+                return self.u_value;
+            }
+        } else if self.b_type == t {
+            return self.b_value;
+        }
+        0
+    }
+
+    pub fn battle_point(&mut self, t: i64) -> i64 {
+        let u = self.up();
+        self.get_type_value(t, u)
+    }
+
+    pub fn move_point(&mut self) -> i64 {
+        self.battle_point(MOVE)
+    }
+
+    pub fn get_value_max(&self, t: Option<i64>) -> i64 {
+        match t {
+            Some(t) => {
+                let uv = if self.u_type == t { self.u_value } else { 0 };
+                let bv = if self.b_type == t { self.b_value } else { 0 };
+                uv.max(bv)
+            }
+            None => self.u_value.max(self.b_value),
+        }
+    }
+
+    pub fn get_types(&self) -> Vec<i64> {
+        let mut r = vec![self.u_type];
+        if r[0] != self.b_type {
+            r.push(self.b_type);
+        }
+        r
+    }
+
+    pub fn joker(&self) -> bool {
+        self.event_no == JOKER_EVENT_NO
+    }
+}
+
+/// Deck / EventDeck state.
+#[derive(Clone, Debug, Default)]
+pub struct DeckSt {
+    pub event: bool,
+    pub cards: Vec<usize>,
+    /// `@deck_cards` (EventDeck#freez_event_cards pushes nil).
+    pub deck_cards: Vec<Option<usize>>,
+    pub using: Vec<usize>,
+    pub used: Vec<usize>,
+    pub stage: usize,
+    pub joker_num: Option<i64>,
+    /// EventDeck: `@dir` (true for the first player's deck).
+    pub dir: bool,
+    /// EventDeck: `@c_num`.
+    pub c_num: HashMap<i64, i64>,
+    /// EventDeck: `@special_event_cards`.
+    pub special: Vec<(i64, usize)>,
+}
+
+impl World {
+    pub(crate) fn deck_ref(&self, d: Obj) -> &DeckSt {
+        match d {
+            Obj::Deck => &self.deck,
+            Obj::EvDeck(i) => &self.edecks[i as usize],
+            _ => panic!("not a deck: {d:?}"),
+        }
+    }
+
+    pub(crate) fn deck_mut(&mut self, d: Obj) -> &mut DeckSt {
+        match d {
+            Obj::Deck => &mut self.deck,
+            Obj::EvDeck(i) => &mut self.edecks[i as usize],
+            _ => panic!("not a deck: {d:?}"),
+        }
+    }
+
+    /// `ActionCard[id]` + `init_card` / `init_event_card`.
+    pub(crate) fn new_card(&mut self, id: i64, deck: Obj) -> usize {
+        let r = self.m.ac(id);
+        self.cards.push(Card {
+            id,
+            u_type: r.u_type,
+            u_value: r.u_value,
+            b_type: r.b_type,
+            b_value: r.b_value,
+            event_no: r.event_no,
+            dir: None,
+            deck,
+            owner: None,
+            rewritten: false,
+            has_event: true,
+        });
+        let c = self.cards.len() - 1;
+        let o = Obj::Card(c as u16);
+        self.init_events(o);
+        if let Some((ev, _)) = action_event(r.event_no) {
+            self.ev(o, leak(ev), vec![]);
+        }
+        c
+    }
+
+    /// Deck.new(context, stage).
+    pub(crate) fn create_deck(&mut self, stage: usize) {
+        self.deck = DeckSt { stage, ..Default::default() };
+        self.init_events(Obj::Deck);
+        let ids = self.m.stage_deck[stage].clone();
+        let mut cards = Vec::new();
+        for id in ids {
+            if self.m.action_cards.contains_key(&id) {
+                cards.push(self.new_card(id, Obj::Deck));
+            }
+        }
+        let mut dc = cards.clone();
+        self.rng.shuffle(&mut dc);
+        self.deck.cards = cards;
+        self.deck.deck_cards = dc.into_iter().map(Some).collect();
+    }
+
+    /// EventDeck.create_decks: event cards to action cards, then both decks.
+    pub(crate) fn create_event_decks(&mut self, cards1: Vec<i64>, cards2: Vec<i64>) {
+        let check_max = |m: &super::Master, cards: Vec<i64>| {
+            let mut num: HashMap<i64, i64> = HashMap::new();
+            cards
+                .into_iter()
+                .filter(|&c| {
+                    let e = m.ec(c);
+                    let n = num.entry(e.event_no).or_default();
+                    *n += 1;
+                    e.max_in_deck >= *n
+                })
+                .collect::<Vec<_>>()
+        };
+        let c1 = check_max(&self.m, cards1);
+        let c2 = check_max(&self.m, cards2);
+        let mut num: HashMap<i64, i64> = HashMap::new();
+        let mut to_ac = |m: &super::Master, cards: &[i64]| {
+            cards
+                .iter()
+                .map(|&c| {
+                    let e = m.ec(c).event_no;
+                    let n = num.entry(e).or_default();
+                    let id = e + *n;
+                    *n += 1;
+                    id
+                })
+                .collect::<Vec<_>>()
+        };
+        let a1 = to_ac(&self.m, &c1);
+        let a2 = to_ac(&self.m, &c2);
+        for (i, (acs, dir)) in [(a1, true), (a2, false)].into_iter().enumerate() {
+            let d = Obj::EvDeck(i as u8);
+            self.edecks[i] = DeckSt { event: true, dir, ..Default::default() };
+            self.init_events(d);
+            let cards: Vec<usize> = acs.into_iter().map(|id| self.new_card(id, d)).collect();
+            let mut dc = cards.clone();
+            self.rng.shuffle(&mut dc);
+            self.edecks[i].cards = cards;
+            self.edecks[i].deck_cards = dc.into_iter().map(Some).collect();
+        }
+    }
+
+    /// `use_card` (Deck: remove from the deck; EventDeck: already popped).
+    fn use_card(&mut self, d: Obj, c: usize) {
+        let dk = self.deck_mut(d);
+        if dk.event {
+            dk.using.push(c);
+        } else {
+            let before = dk.deck_cards.len();
+            dk.deck_cards.retain(|x| *x != Some(c));
+            if dk.deck_cards.len() != before {
+                dk.using.push(c);
+            }
+        }
+    }
+
+    /// `throw_card`.
+    pub(crate) fn throw_card(&mut self, c: usize) {
+        let d = self.cards[c].deck;
+        let dk = self.deck_mut(d);
+        if dk.event {
+            self.ev(Obj::Card(c as u16), "throwed_event", vec![]);
+        } else {
+            let before = dk.using.len();
+            dk.using.retain(|&x| x != c);
+            if dk.using.len() != before {
+                dk.used.push(c);
+                self.ev(Obj::Card(c as u16), "throwed_event", vec![]);
+            }
+        }
+    }
+
+    /// `draw_cards_event`, returning the drawn cards.
+    pub fn draw_cards(&mut self, d: Obj, n: i64) -> Vec<usize> {
+        self.ev(d, "draw_cards_event", vec![V::I(n)]).cards()
+    }
+
+    pub(crate) fn deck_func(&mut self, d: Obj, f: &str, args: Vec<V>) -> V {
+        let ev = self.deck_ref(d).event;
+        match f {
+            "deck_init" => {
+                if ev {
+                    return V::I(0);
+                }
+                let mut used = std::mem::take(&mut self.deck.used);
+                self.rng.shuffle(&mut used);
+                self.deck.deck_cards = used.into_iter().map(Some).collect();
+                V::I(self.deck.deck_cards.len() as i64)
+            }
+            "draw_cards" => {
+                let num = args[0].i();
+                let mut ret = Vec::new();
+                while ret.len() as i64 != num {
+                    if ev {
+                        if self.deck_ref(d).deck_cards.is_empty() {
+                            break;
+                        }
+                        let Some(c) = self.deck_mut(d).deck_cards.pop().unwrap() else { break };
+                        ret.push(V::Card(c));
+                        self.use_card(d, c);
+                    } else {
+                        if self.deck.deck_cards.is_empty() && self.ev(d, "deck_init_event", vec![]) == V::I(0) {
+                            break;
+                        }
+                        let c = self.deck.deck_cards.last().copied().flatten().expect("nil in deck");
+                        ret.push(V::Card(c));
+                        self.use_card(d, c);
+                    }
+                }
+                V::A(ret)
+            }
+            "create_chance_card" => args.into_iter().next().unwrap_or(V::Nil),
+            _ => panic!("Deck#{f} is not ported yet"),
+        }
+    }
+
+    // ------------------------------------------------------- ActionCardEvent
+
+    /// `refresh_values` (reload a rewritten card from the master data).
+    fn refresh_values(&mut self, c: usize) {
+        if self.cards[c].rewritten {
+            let r = self.m.ac(self.cards[c].id);
+            let k = &mut self.cards[c];
+            k.u_type = r.u_type;
+            k.u_value = r.u_value;
+            k.b_type = r.b_type;
+            k.b_value = r.b_value;
+            k.event_no = r.event_no;
+            k.rewritten = false;
+            if k.has_event {
+                self.update_card_value(c, true);
+            }
+        }
+    }
+
+    /// ActionCardEvent#update_card_value.
+    pub(crate) fn update_card_value(&mut self, c: usize, reset: bool) {
+        let o = self.cards[c].owner.expect("card without owner");
+        self.ev(Obj::Ent(o as u8), "update_card_value_event", vec![V::Card(c), V::B(reset)]);
+        self.ev(Obj::Ent(1 - o as u8), "update_card_value_event", vec![V::Card(c), V::B(reset)]);
+    }
+
+    pub(crate) fn card_func(&mut self, c: usize, f: &str, args: Vec<V>) -> V {
+        let o = Obj::Card(c as u16);
+        let pow = action_event(self.cards[c].event_no).map(|e| e.1).unwrap_or(0);
+        match f {
+            "dealed" => {
+                let V::Obj(Obj::Ent(e)) = args[0] else { panic!("dealed to {:?}", args[0]) };
+                self.cards[c].owner = Some(e as usize);
+                V::Obj(Obj::Ent(e))
+            }
+            "throwed" => {
+                self.refresh_values(c);
+                V::Nil
+            }
+            "droped" | "occur_defeat" | "idea" => V::Nil,
+            "occur_chance" => {
+                let p = pow;
+                self.ev(o, "chance_event", vec![V::I(p)])
+            }
+            "occur_heal" => {
+                let p = pow;
+                self.ev(o, "heal_event", vec![V::I(p)])
+            }
+            "occur_damage" => {
+                let p = pow;
+                self.ev(o, "damage_event", vec![V::I(p)])
+            }
+            "occur_cure" => self.ev(o, "cure_event", vec![]),
+            "occur_curse" => {
+                let p = pow;
+                self.ev(o, "curse_event", vec![V::I(p)])
+            }
+            "occur_chalice" => {
+                self.ev(o, "chalice_event", vec![]);
+                let p = pow;
+                self.ev(o, "chance_event", vec![V::I(p)])
+            }
+            "occur_poison" => {
+                self.ev(o, "poison_event", vec![]);
+                let p = pow;
+                self.ev(o, "curse_event", vec![V::I(p)])
+            }
+            "chance" => {
+                let owner = self.cards[c].owner.unwrap();
+                let drawn = self.draw_cards(Obj::Deck, args[0].i());
+                for &d in &drawn {
+                    self.ev(Obj::Ent(owner as u8), "dealed_event", vec![V::Card(d)]);
+                }
+                self.ev(Obj::Ent(owner as u8), "use_action_card_event", vec![V::Card(c)]);
+                V::A(drawn.into_iter().map(V::Card).collect())
+            }
+            "curse" => {
+                let owner = self.cards[c].owner.unwrap();
+                let foe = 1 - owner;
+                let mut aca = self.ents[foe].cards.clone();
+                self.rng.shuffle(&mut aca);
+                let v = args[0].i();
+                for a in 0..v as usize {
+                    if let Some(&k) = aca.get(a) {
+                        let cur = self.ents[foe].current_chara_card_no;
+                        self.chara_discard(foe, cur, foe, k);
+                    }
+                }
+                self.ev(Obj::Ent(owner as u8), "use_action_card_event", vec![V::Card(c)]);
+                V::I(v)
+            }
+            "heal" => {
+                let owner = self.cards[c].owner.unwrap();
+                let mut ret = V::Nil;
+                if self.ents[owner].current_hit_point() < self.ents[owner].current_hit_point_max() {
+                    ret = self.ev(Obj::Ent(owner as u8), "healed_event", vec![args[0].clone()]);
+                }
+                self.ev(Obj::Ent(owner as u8), "use_action_card_event", vec![V::Card(c)]);
+                ret
+            }
+            "damage" => {
+                let owner = self.cards[c].owner.unwrap();
+                let cid = self.cur_chara(owner).row.charactor_id;
+                if [71, 2171].contains(&cid) {
+                    V::I(0)
+                } else {
+                    let ret = self.ev(Obj::Ent(owner as u8), "damaged_event", vec![args[0].clone()]);
+                    self.ev(Obj::Ent(owner as u8), "use_action_card_event", vec![V::Card(c)]);
+                    ret
+                }
+            }
+            "cure" => {
+                let owner = self.cards[c].owner.unwrap();
+                let ret = self.ev(Obj::Ent(owner as u8), "cured_event", vec![]);
+                self.ev(Obj::Ent(owner as u8), "use_action_card_event", vec![V::Card(c)]);
+                ret
+            }
+            "chalice" => {
+                let owner = self.cards[c].owner.unwrap();
+                self.ev(Obj::Ent(owner as u8), "cured_event", vec![])
+            }
+            "poison" => {
+                let owner = self.cards[c].owner.unwrap();
+                self.ev(Obj::Ent(1 - owner as u8), "cured_event", vec![])
+            }
+            _ => panic!("ActionCardEvent#{f} is not ported yet"),
+        }
+    }
+}

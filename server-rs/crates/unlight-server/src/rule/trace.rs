@@ -1,0 +1,286 @@
+//! Characterization harness shared by the `duel-trace` tool and the tests:
+//! the Rust counterpart of tools/legacy-server/duel.rb (frontend branch).
+//! It replays a fixture quest duel against the CPU with a fixed seed and a
+//! simulated clock and records the same trace as the Ruby script.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+use super::ai::CPU_AI_OLD;
+use super::deck::{ARW, JOKER_EVENT_CARD, SWD};
+use super::duel::{AiType, DeckIn, DuelParams, BATTLE_TIMEOUT_TURN, RESULT_DRAW, RESULT_LOSE, RESULT_WIN, RULE_3VS3, SLOT_MAX_EVENT};
+use super::entrant::Weapon;
+use super::event::Listener;
+use super::{AcRow, CcRow, EcRow, Master, Obj, RubyRandom, World, V};
+
+fn parse_csv(text: &str) -> Vec<HashMap<String, String>> {
+    let text = text.trim_start_matches('\u{feff}');
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            if c == '"' {
+                if chars.peek() == Some(&'"') {
+                    field.push('"');
+                    chars.next();
+                } else {
+                    quoted = false;
+                }
+            } else {
+                field.push(c);
+            }
+        } else {
+            match c {
+                '"' => quoted = true,
+                ',' => row.push(std::mem::take(&mut field)),
+                '\r' => {}
+                '\n' => {
+                    row.push(std::mem::take(&mut field));
+                    rows.push(std::mem::take(&mut row));
+                }
+                _ => field.push(c),
+            }
+        }
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    let header = rows.remove(0);
+    rows.into_iter().map(|r| header.iter().cloned().zip(r).collect()).collect()
+}
+
+fn int(r: &HashMap<String, String>, k: &str) -> i64 {
+    r.get(k).and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+struct Trace {
+    events: Vec<Value>,
+    tick: i64,
+}
+
+const START_TURN: u32 = 1;
+const DRAW: u32 = 2;
+const DRAW_EVENT: u32 = 3;
+const MOVE_INPUT: u32 = 4;
+const MOVEMENT: u32 = 5;
+const ATTACK: u32 = 6;
+const DEFENCE: u32 = 7;
+const BATTLE_POINTS: u32 = 8;
+const DICE: u32 = 9;
+const DAMAGE: u32 = 10;
+const INITIATIVE: u32 = 11;
+const FINISH_TURN: u32 = 12;
+
+fn record(w: &mut World, phase: &str, payload: Value) {
+    let hp = json!([w.ents[0].total_hit_point(), w.ents[1].total_hit_point()]);
+    let turn = w.duel.turn;
+    let t = w.ext_data.as_mut().unwrap().downcast_mut::<Trace>().unwrap();
+    let mut e = json!({"tick": t.tick, "turn": turn, "phase": phase, "hp": hp});
+    if let Value::Object(p) = payload {
+        e.as_object_mut().unwrap().extend(p);
+    }
+    t.events.push(e);
+}
+
+fn ids(w: &World, v: &V) -> Value {
+    Value::Array(v.arr().iter().map(|h| Value::Array(h.cards().iter().map(|&c| json!(w.cards[c].id)).collect())).collect())
+}
+
+fn submit_hand(w: &mut World, role: &str, t: i64) -> Value {
+    let mut submitted = Vec::new();
+    for c in w.ents[0].cards.clone() {
+        let k = &w.cards[c];
+        let dir = if k.u_type == t {
+            true
+        } else if k.b_type == t {
+            false
+        } else {
+            continue;
+        };
+        if k.event_no != 0 {
+            continue;
+        }
+        let id = k.id;
+        let name: &'static str = if role == "attack" { "attack_card_add_action" } else { "deffence_card_add_action" };
+        w.ev(Obj::Ent(0), name, vec![V::A(vec![V::I(id)]), V::A(vec![V::B(dir)])]);
+        if w.ents[0].table.contains(&c) {
+            submitted.push(json!([id, dir]));
+        }
+    }
+    let done: &'static str = if role == "attack" { "attack_done_action" } else { "deffence_done_action" };
+    w.ev(Obj::Ent(0), done, vec![]);
+    Value::Array(submitted)
+}
+
+fn on_event(w: &mut World, id: u32, _src: Obj, ret: Option<&V>) {
+    match id {
+        START_TURN => record(w, "start_turn", json!({})),
+        DRAW => {
+            let cards = ids(w, ret.unwrap());
+            record(w, "draw", json!({ "cards": cards }));
+        }
+        DRAW_EVENT => {
+            let cards = ids(w, ret.unwrap());
+            record(w, "draw_event", json!({ "cards": cards }));
+        }
+        MOVE_INPUT => {
+            record(w, "move_input", json!({}));
+            w.ev(Obj::Ent(0), "init_done_action", vec![]);
+        }
+        MOVEMENT => {
+            let p = json!({"initiative": w.duel.initi, "distance": w.ents[0].distance});
+            record(w, "movement_resolved", p);
+        }
+        ATTACK => {
+            if w.first_entrant() == 0 {
+                let t = if w.ents[0].distance <= 1 { SWD } else { ARW };
+                let s = submit_hand(w, "attack", t);
+                record(w, "player_attack_input", json!({ "submitted": s }));
+            } else {
+                record(w, "cpu_attack_input", json!({}));
+            }
+        }
+        DEFENCE => {
+            if w.second_entrant() == 0 {
+                let s = submit_hand(w, "deffence", super::deck::DEF);
+                record(w, "player_defence_input", json!({ "submitted": s }));
+            } else {
+                record(w, "cpu_defence_input", json!({}));
+            }
+        }
+        BATTLE_POINTS => {
+            let tables = ids(w, ret.unwrap());
+            let p = json!({"points": w.duel.bp, "tables": tables});
+            record(w, "battle_points", p);
+        }
+        DICE => {
+            let dice: Vec<Vec<i64>> = ret.unwrap().arr().iter().map(|d| d.arr().iter().map(|x| x.i()).collect()).collect();
+            let p = json!({"dice": dice, "damage": w.duel.tmp_damage});
+            record(w, "dice", p);
+        }
+        DAMAGE => record(w, "damage_resolved", json!({})),
+        INITIATIVE => {
+            let p = json!({"initiative": w.duel.initi});
+            record(w, "initiative_changed", p);
+        }
+        FINISH_TURN => record(w, "finish_turn", json!({})),
+        _ => {}
+    }
+}
+
+fn now(tick: i64) -> i64 {
+    1_700_000_000_000_000 + tick * 100_000
+}
+
+/// Runs the fixture duel; returns `{seed, outcome, trace}` or an error when
+/// no result came within `max_ticks` (the Ruby script stops at 3000).
+pub fn run(root: &std::path::Path, seed: u64, max_ticks: i64) -> Result<Value, String> {
+    let consts: Value = serde_json::from_str(include_str!("../../../../protocol/duel_constants.json")).unwrap();
+    let stage_deck: Vec<Vec<i64>> = serde_json::from_value(consts["STAGE_DECK"].clone()).unwrap();
+
+    let read = |f: &str| parse_csv(&std::fs::read_to_string(root.join(f)).unwrap());
+    let event_rows: Vec<_> =
+        read("EventCards.csv").into_iter().filter(|r| r["filler"] == "1" || int(r, "id") == JOKER_EVENT_CARD).collect();
+    let mut action_ids = stage_deck[0].clone();
+    for r in &event_rows {
+        let copies = if int(r, "id") == JOKER_EVENT_CARD { int(r, "max_in_deck") } else { SLOT_MAX_EVENT as i64 * 2 };
+        let first = int(r, "event_no");
+        action_ids.extend(first..first + copies);
+    }
+    let mut m = Master { stage_deck, ..Default::default() };
+    for r in read("ActionCards.csv") {
+        let id = int(&r, "id");
+        if action_ids.contains(&id) {
+            m.action_cards.insert(
+                id,
+                AcRow {
+                    id,
+                    u_type: int(&r, "u_type"),
+                    u_value: int(&r, "u_value"),
+                    b_type: int(&r, "b_type"),
+                    b_value: int(&r, "b_value"),
+                    event_no: int(&r, "event_no"),
+                },
+            );
+        }
+    }
+    for r in &event_rows {
+        m.event_cards.push(EcRow {
+            id: int(r, "id"),
+            event_no: int(r, "event_no"),
+            max_in_deck: int(r, "max_in_deck"),
+            filler: r["filler"] == "1",
+        });
+    }
+    let cc = |id, name: &str, hp, ap, dp| CcRow { id, name: name.into(), level: 1, hp, ap, dp, ..Default::default() };
+    let deck = |c: CcRow| DeckIn { cards: vec![c], event_cards: vec![vec![]], weapon_cards: vec![Some(Vec::<Weapon>::new())] };
+    let p = DuelParams {
+        names: ["Fixture A".into(), "AI".into()],
+        decks: [deck(cc(1, "Fixture A", 12, 5, 3)), deck(cc(2, "Fixture B", 10, 4, 3))],
+        rule: RULE_3VS3,
+        is_get_bp: false,
+        ai: AiType::QuestAi,
+        stage: 0,
+        hp_sets: [[0; 3]; 2],
+        bonus_level: 0,
+        wild_items_id: 0,
+        timeout_turn: BATTLE_TIMEOUT_TURN,
+        ai_rank: CPU_AI_OLD,
+        ups: [0; 3],
+    };
+    let mut w = World::new_multi_duel(Arc::new(m), RubyRandom::new(seed), now(0), p);
+    w.ext = Some(on_event);
+    w.ext_data = Some(Box::new(Trace { events: Vec::new(), tick: 0 }));
+    let d = Obj::Duel;
+    w.add_finish_listener(d, "start_turn_phase", Listener::Ext(START_TURN));
+    w.add_finish_listener(d, "refill_card_phase", Listener::Ext(DRAW));
+    w.add_finish_listener(d, "refill_event_card_phase", Listener::Ext(DRAW_EVENT));
+    w.add_start_listener(d, "move_card_drop_phase", Listener::Ext(MOVE_INPUT));
+    w.add_finish_listener(d, "determine_move_phase", Listener::Ext(MOVEMENT));
+    w.add_start_listener(d, "attack_card_drop_phase", Listener::Ext(ATTACK));
+    w.add_start_listener(d, "deffence_card_drop_phase", Listener::Ext(DEFENCE));
+    w.add_finish_listener(d, "determine_battle_point_phase", Listener::Ext(BATTLE_POINTS));
+    w.add_finish_listener(d, "battle_result_phase", Listener::Ext(DICE));
+    w.add_finish_listener(d, "damage_phase", Listener::Ext(DAMAGE));
+    w.add_finish_listener(d, "change_initiative_phase", Listener::Ext(INITIATIVE));
+    w.add_finish_listener(d, "finish_turn_phase", Listener::Ext(FINISH_TURN));
+
+    w.ents[0].start_ok = true;
+    w.ev(d, "three_to_three_duel", vec![]);
+    for tick in 1..=max_ticks {
+        w.now = now(tick);
+        w.ext_data.as_mut().unwrap().downcast_mut::<Trace>().unwrap().tick = tick;
+        if tick % 3 == 0 {
+            w.duel_update();
+        }
+        if tick % 10 == 0 {
+            w.ai_update();
+        }
+        if !w.duel.result.is_empty() {
+            break;
+        }
+    }
+    if w.duel.result.is_empty() {
+        return Err(format!("No result after {max_ticks} ticks at turn {}", w.duel.turn));
+    }
+    let outcome: Vec<&str> = w
+        .duel
+        .result
+        .iter()
+        .map(|r| match r.result {
+            RESULT_WIN => "won",
+            RESULT_LOSE => "lost",
+            RESULT_DRAW => "draw",
+            _ => "?",
+        })
+        .collect();
+    let remain: Vec<Vec<i64>> = w.duel.result.iter().map(|r| r.remain_hp.clone()).collect();
+    record(&mut w, "finished", json!({"outcome": outcome, "remaining_hp": remain}));
+    let t = w.ext_data.take().unwrap().downcast::<Trace>().unwrap();
+    Ok(json!({"seed": seed, "outcome": outcome, "trace": t.events}))
+}

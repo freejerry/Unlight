@@ -1,0 +1,262 @@
+//! Port of app/server/src/rule/ (the duel engine), in progress.
+//!
+//! One [`World`] holds a whole MultiDuel: the duel, both entrants, the action
+//! card deck, both event decks, every action card, the chara cards and the
+//! CPU AI. Ruby objects become [`Obj`] handles, and the generated event
+//! methods run through [`World::ev`] (see `event.rs`).
+
+pub mod ai;
+pub mod chara;
+pub mod deck;
+pub mod defs;
+pub mod duel;
+pub mod entrant;
+pub mod event;
+pub mod rng;
+pub mod trace;
+
+use std::any::Any;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use defs::Name;
+use event::{Chain, EvState};
+
+pub use ai::Ai;
+pub use chara::Chara;
+pub use deck::{Card, DeckSt};
+pub use duel::DuelSt;
+pub use entrant::Ent;
+pub use rng::RubyRandom;
+
+/// A Ruby object taking part in the duel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Obj {
+    Duel,
+    Ent(u8),
+    Deck,
+    EvDeck(u8),
+    /// The ActionCardEvent of `World::cards[i]`.
+    Card(u16),
+    /// The CharaCardEvent of `World::charas[side][i]`.
+    Chara(u8, u8),
+    Ai,
+}
+
+impl Obj {
+    pub fn class_name(self) -> &'static str {
+        match self {
+            Obj::Duel => "Unlight::MultiDuel",
+            Obj::Ent(_) => "Unlight::Entrant",
+            Obj::Deck => "Unlight::Deck",
+            Obj::EvDeck(_) => "Unlight::EventDeck",
+            Obj::Card(_) => "Unlight::ActionCardEvent",
+            Obj::Chara(..) => "Unlight::CharaCardEvent",
+            Obj::Ai => "Unlight::AI",
+        }
+    }
+
+    pub fn class_key(self) -> &'static str {
+        &self.class_name()["Unlight::".len()..]
+    }
+
+    /// Index of the object's ContextValue: the AI keeps its own.
+    pub fn ctx_index(self, _w: &World) -> usize {
+        match self {
+            Obj::Ai => 1,
+            _ => 0,
+        }
+    }
+}
+
+/// A Ruby value passed to and returned from events.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum V {
+    #[default]
+    Nil,
+    B(bool),
+    I(i64),
+    F(f64),
+    S(String),
+    A(Vec<V>),
+    /// An ActionCard (index into `World::cards`).
+    Card(usize),
+    Obj(Obj),
+}
+
+impl V {
+    pub fn truthy(&self) -> bool {
+        !matches!(self, V::Nil | V::B(false))
+    }
+
+    pub fn i(&self) -> i64 {
+        match self {
+            V::I(i) => *i,
+            V::F(f) => *f as i64,
+            v => panic!("not an integer: {v:?}"),
+        }
+    }
+
+    pub fn arr(&self) -> &[V] {
+        match self {
+            V::A(a) => a,
+            v => panic!("not an array: {v:?}"),
+        }
+    }
+
+    pub fn cards(&self) -> Vec<usize> {
+        self.arr().iter().filter_map(|v| if let V::Card(c) = v { Some(*c) } else { None }).collect()
+    }
+}
+
+impl From<i64> for V {
+    fn from(i: i64) -> V {
+        V::I(i)
+    }
+}
+
+impl From<bool> for V {
+    fn from(b: bool) -> V {
+        V::B(b)
+    }
+}
+
+/// An ActionCard master row.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AcRow {
+    pub id: i64,
+    pub u_type: i64,
+    pub u_value: i64,
+    pub b_type: i64,
+    pub b_value: i64,
+    pub event_no: i64,
+}
+
+/// An EventCard master row.
+#[derive(Clone, Debug, Default)]
+pub struct EcRow {
+    pub id: i64,
+    pub event_no: i64,
+    pub max_in_deck: i64,
+    pub filler: bool,
+}
+
+/// A CharaCard master row with its feats and passives.
+#[derive(Clone, Debug, Default)]
+pub struct CcRow {
+    pub id: i64,
+    pub name: String,
+    pub level: i64,
+    pub hp: i64,
+    pub ap: i64,
+    pub dp: i64,
+    pub charactor_id: i64,
+    /// feat_inventories: (feat_no, feat_id), in inventory order.
+    pub feats: Vec<(i64, i64)>,
+    /// passive_skill_inventories: (passive_skill_no, passive_skill_id).
+    pub passives: Vec<(i64, i64)>,
+}
+
+/// Master data the engine reads (ActionCard, EventCard, STAGE_DECK).
+#[derive(Clone, Debug, Default)]
+pub struct Master {
+    pub action_cards: HashMap<i64, AcRow>,
+    /// Every event card; fillers in table order.
+    pub event_cards: Vec<EcRow>,
+    pub stage_deck: Vec<Vec<i64>>,
+}
+
+impl Master {
+    pub fn ac(&self, id: i64) -> AcRow {
+        *self.action_cards.get(&id).unwrap_or_else(|| panic!("ActionCard {id} missing"))
+    }
+
+    pub fn ec(&self, id: i64) -> &EcRow {
+        self.event_cards.iter().find(|e| e.id == id).unwrap_or_else(|| panic!("EventCard {id} missing"))
+    }
+
+    /// `EventCard.filter(:filler => true).all` (+ EventCard[1] when none).
+    pub fn fillers(&self) -> Vec<EcRow> {
+        let mut f: Vec<EcRow> = self.event_cards.iter().filter(|e| e.filler).cloned().collect();
+        if f.is_empty() {
+            f.push(self.ec(1).clone());
+        }
+        f
+    }
+}
+
+/// An outside listener: called with the listener number, the object whose
+/// event fired, and the event's return value for finish listeners.
+pub type ExtFn = fn(&mut World, u32, Obj, Option<&V>);
+
+pub struct World {
+    pub m: Arc<Master>,
+    pub rng: RubyRandom,
+    /// `Time.now` in microseconds.
+    pub now: i64,
+    pub(crate) chains: Vec<Chain>,
+    pub(crate) ctxs: [Vec<usize>; 2],
+    pub(crate) states: HashMap<(Obj, Name), EvState>,
+    pub(crate) resumed: HashSet<Obj>,
+    pub ext: Option<ExtFn>,
+    pub ext_data: Option<Box<dyn Any + Send>>,
+    pub duel: DuelSt,
+    pub ents: [Ent; 2],
+    pub deck: DeckSt,
+    pub edecks: [DeckSt; 2],
+    pub cards: Vec<Card>,
+    pub charas: [Vec<Chara>; 2],
+    pub ai: Option<Ai>,
+}
+
+impl World {
+    /// `dist_get`: resolves a receiver name ("self", "alpha", "owner", ...).
+    pub(crate) fn dist_get(&self, obj: Obj, d: &str) -> Obj {
+        if d == "self" {
+            return obj;
+        }
+        match (obj, d) {
+            (Obj::Duel, "alpha") => Obj::Ent(0),
+            (Obj::Duel, "beta") => Obj::Ent(1),
+            (Obj::Duel, "first_entrant") => Obj::Ent(self.duel.initi[0] as u8),
+            (Obj::Duel, "second_entrant") => Obj::Ent(self.duel.initi[1] as u8),
+            (Obj::Ai, "entrant") => Obj::Ent(self.ai.as_ref().unwrap().entrant as u8),
+            (Obj::Chara(s, i), "owner") => Obj::Ent(self.charas[s as usize][i as usize].owner as u8),
+            (Obj::Chara(s, i), "foe") => Obj::Ent(1 - self.charas[s as usize][i as usize].owner as u8),
+            (Obj::Chara(..), "duel") => Obj::Duel,
+            _ => panic!("dist_get {d} on {obj:?}"),
+        }
+    }
+
+    /// Guard and goal predicates (`receiver.send(:method)`).
+    pub(crate) fn pred(&mut self, obj: Obj, m: &str) -> bool {
+        match obj {
+            Obj::Duel => self.duel_pred(m),
+            Obj::Ent(e) => self.ent_pred(e as usize, m),
+            Obj::Deck | Obj::EvDeck(_) => match m {
+                "empty?" => self.deck_ref(obj).deck_cards.is_empty(),
+                _ => panic!("deck predicate {m}"),
+            },
+            Obj::Ai => self.ai_pred(m),
+            Obj::Chara(s, i) => self.chara_pred(s as usize, i as usize, m),
+            Obj::Card(_) => panic!("card predicate {m}"),
+        }
+    }
+
+    /// Calls an event function or hook body of `obj`.
+    pub(crate) fn call_func(&mut self, obj: Obj, f: &str, args: Vec<V>) -> V {
+        match obj {
+            Obj::Duel => self.duel_func(f, args),
+            Obj::Ent(e) => self.ent_func(e as usize, f, args),
+            Obj::Deck | Obj::EvDeck(_) => self.deck_func(obj, f, args),
+            Obj::Card(c) => self.card_func(c as usize, f, args),
+            Obj::Chara(s, i) => self.chara_func(s as usize, i as usize, f, args),
+            Obj::Ai => self.ai_func(f, args),
+        }
+    }
+
+    /// `rand(n)` (`n > 0`).
+    pub fn rand(&mut self, n: i64) -> i64 {
+        self.rng.below(n as u64) as i64
+    }
+}

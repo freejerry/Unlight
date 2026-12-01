@@ -55,6 +55,14 @@ cargo test
 - **Data**：`tests/data.rs` 用 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_DATA` 指向其他伺服器即可重跑同一組測試。
 - **Lobby**：`tests/lobby.rs` 設定 `UNLIGHT_TARGET_AUTH`、`UNLIGHT_TARGET_LOBBY`、`UNLIGHT_TARGET_DB` 後可對原版執行。`src/db/live_avatar.rs` 是整條連線共用的 `@avatar`，牌組、通知與成就清單的關聯快取一樣要等 `refresh` 才重新讀取。`unlight-probe --lobby`（`--quest`）改連 Lobby（Quest）；登入獎勵原版用 `Array#sample` 隨機抽，比對時以 `UNLIGHT_LOGIN_BONUS_INDEX` 讓 Rust 版取同一項。
 
+- **對戰引擎**：`src/rule/` 是 `rule/` 的移植。原版用 `regist_event` 以 `module_eval` 為每條 EventRule 產生方法；`tools/dump_duel_events.rb` 把 3,042 條規則（guard、goal、hook、act、duration）和各類別的註冊順序匯出到 `protocol/duel_events.json`，`rule/event.rs` 用同一套產生程式的邏輯執行，所以 context 鏈、act 計數、暫停與恢復（含 `@resumed` 造成的重入）、hook 清單的優先序與清單變動時重跑，都和原版一樣。`rule/rng.rs` 是 Ruby 2.7 的 MT19937（`rand(n)`、`rand`、`shuffle`、`sample`），單一字的種子走 `init_genrand`。`duel-trace` 對應 `tools/legacy-server/duel.rb`：同樣的測試角色、固定種子與模擬時鐘，輸出可直接交給 `compare_trace.py`：
+
+  ```bash
+  cargo run --bin duel-trace -- ../app/server/data/csv/ja 2026 > trace.txt
+  ```
+
+  `tests/duel_trace.rs` 用原版錄下的種子 2026、1（18 回合平手）、11、15 對局做回歸測試。
+
 - **混合堆疊**：用 Rust Auth 登入後，原版 Ruby Lobby 接受同一個工作階段金鑰並完成 `negotiation` 與 `login`。
 
   ```bash
@@ -78,6 +86,8 @@ cargo test
 ruby server-rs/tools/dump_protocol.rb > server-rs/protocol/commands.json
 ruby server-rs/tools/protocol_vectors.rb > server-rs/fixtures/protocol_vectors.json
 ruby server-rs/tools/srp_vectors.rb > server-rs/fixtures/srp_vectors.json
+ruby server-rs/tools/dump_duel_events.rb > server-rs/protocol/duel_events.json
+ruby server-rs/tools/dump_duel_constants.rb > server-rs/protocol/duel_constants.json
 ```
 
 ## 進度
@@ -92,7 +102,7 @@ ruby server-rs/tools/srp_vectors.rb > server-rs/fixtures/srp_vectors.json
 | Game | `gameserver.rb` + `game_controller.rb`、`duel_controller.rb` | 12004 | 27／105 | 待做，需要對戰引擎 |
 | Match、Chat、Watch | `matchserver.rb`、`chatserver.rb`、`watchserver.rb` | 12016、12010、12080 | 16／22、13／8、10／97 | 待做 |
 | Raid 系列 | `raid_*` 四個伺服器 | 依部署設定 | 64／142 | 待做 |
-| 對戰引擎 | `rule/`（含 `chara_card_event.rb` 約 2.6 萬行） | — | — | 待做，以 `tools/legacy-server/fixtures/trace-2026.json` 等固定種子對局比對 |
+| 對戰引擎 | `rule/`（含 `chara_card_event.rb` 約 2.6 萬行） | — | — | 事件框架、MultiDuel 各階段、Entrant、牌堆與事件牌堆、行動卡事件（機會、治療、詛咒等）、CPU AI（未開技能的等級）與角色卡狀態事件已移植；固定種子的 CPU 對局和原版逐事件一致（種子 1–20 全數比對）。待做：角色技能與被動（2,848 條事件定義與 `chara_card.rb` 的技能函式）、AI 技能判斷、武器、陷阱、報酬（Reward 高低遊戲） |
 
 順序依前端目前會用到的服務排列：先完成登入後立即需要的 Data、GlobalChat、Lobby，再做任務與對戰。
 

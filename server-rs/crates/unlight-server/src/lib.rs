@@ -8,6 +8,7 @@ pub mod client;
 pub mod constants;
 pub mod db;
 pub mod net;
+pub mod rule;
 pub mod services;
 pub mod session;
 pub mod time;
