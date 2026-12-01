@@ -11,6 +11,7 @@ import { mountMatch } from './match.js';
 import { prepareMatchOpening } from './match-duel.js';
 import { mountOnboarding } from './onboarding.js';
 import { mountOptions } from './options.js';
+import { mountRaid } from './raid.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
@@ -102,6 +103,8 @@ const lobbyScenes = {
   library: { mount: mountLobbyLibrary, enterMs: 0, leaveMs: lobbyFadeMs * 2, name: '圖書館' },
   shop: { mount: mountLobbyShop, enterMs: 200 / 1.7, leaveMs: lobbyFadeMs, name: '商店' },
   match: { mount: mountMatch, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '對戰', soundscape: 'match' },
+  // RaidView plays the Match BGM (RaidCtrl.playMatchBGM) and fades both containers out over 0.8 s / SPEED.
+  raid: { mount: mountRaid, enterMs: lobbyFadeMs, leaveMs: lobbyFadeMs, name: '襲擊', soundscape: 'match' },
   tutorial: { mount: mountLobbyTutorial, enterMs: 0, fadeOutMs: 1000 / 1.7, leaveMs: 1500 / 1.7,
     name: '遊戲教學', soundscape: 'tutorial' },
 };
@@ -405,6 +408,7 @@ function showLobby(session, returnFocus) {
     onLibrary: () => openLobbyScene(session, 'library'),
     onTutorial: () => openLobbyScene(session, 'tutorial'),
     onMatch: () => openLobbyScene(session, 'match'),
+    onRaid: () => openLobbyScene(session, 'raid'),
     onQuest: () => openQuest(session),
     onSelectableClaimed: confirmLobbyReward,
     onFriendSearchInvalid: showFriendSearchError,
@@ -530,7 +534,7 @@ async function openLobbyScene(session, name) {
   stage.dataset.lobbyTransition = 'out';
   if (name === 'tutorial') session.refreshLobbyAvatar();
   playLobbyClick();
-  if (name === 'deck' || name === 'match') session.refreshLobbyAvatar();
+  if (name === 'deck' || name === 'match' || name === 'raid') session.refreshLobbyAvatar();
   else if (name !== 'tutorial') session.checkLobbyItemEntry({ signal });
   // LobbyView stops the lobby audio before mounting a scene with its own BGM.
   if (config.soundscape) changeSoundscape('silent');
@@ -551,7 +555,7 @@ async function openLobbyScene(session, name) {
     route.leaving = true;
     view.inert = true;
     playBackClick();
-    if (name === 'match') changeSoundscape('silent');
+    if (name === 'match' || name === 'raid') changeSoundscape('silent');
     stage.dataset.lobbyTransition = 'out';
     const fadeOutMs = config.fadeOutMs ?? lobbyFadeMs;
     const frames = [{ opacity: 1 }, { opacity: 0, offset: fadeOutMs / config.leaveMs }];

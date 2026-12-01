@@ -87,3 +87,13 @@ export function readRaidNotice(reply) {
   reply.done();
   return body;
 }
+
+const PROFOUND_FINISHED = 2;
+const PROFOUND_VANISHED = [3, 4];
+const INVENTORY_GIVE_UP = 7;
+
+/** ProfoundInventory.battleProfoundCount: held vortices neither finished, vanished nor given up. */
+export function battleProfoundCount(rows) {
+  return rows.filter(({ state, inventoryState }) => state !== PROFOUND_FINISHED && !PROFOUND_VANISHED.includes(state)
+    && inventoryState !== INVENTORY_GIVE_UP).length;
+}

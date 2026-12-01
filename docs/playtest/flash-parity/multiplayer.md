@@ -187,7 +187,7 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 
 | 項目 | 整合版基準可證明的行為 |
 | --- | --- |
-| 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
+| 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 進入襲擊場景，目前完成入口畫面，見[新版襲擊實作](#新版襲擊實作)。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知、Game 開場，以及頻道與對戰聊天。快速比賽與切換牌組待接入。 |
 | 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領獎、猜高成功、猜錯退出、四葉草重猜、白色石楠 1 不足與石楠 3 補正、升級及同頻道載入返場。3vs3 已實跑開場、對手候補遮蔽、首回合主動換角、死亡換角、18 回合連續對戰，以及第 18 回合依總 HP 判定的勝、敗與和局。真人對戰已改用任務戰鬥核心。3vs3 全滅收場已實跑。其他技能的真人實跑、戰鬥訊息、其他道具等級及失效道具提示與襲擊仍待驗收。1vs1 旁觀已實跑，見[新版觀戰實作](#新版觀戰實作)。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [猜錯與道具](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [3vs3 原版盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-3v3-roster-switch-source.md) |
 | AP／免費對戰次數 | 普通 1vs1 完賽後驗到兩端免費場次 3→2。敗方 AP 維持 5/5，勝方因升級取得 6/6，返場顯示與 Ruby 存檔一致。免費場次用完後的 AP 扣除待驗收。 [雙端實測](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) |
@@ -289,6 +289,14 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 2. 原版 RaidView 從地圖載入共用打法的牌桌和角色，依原版 Profound 資料場地播戰鬥曲，以 Raid 專用回合、隊伍及 Boss HP、畫面更新和結算動畫收場。勝敗、時間耗盡或中途離線要回到對應的放回清單／重選／消息分支，由 Ruby 保存傷害、EXP、GEM、成就、討伐與排名。報酬的持有者、參與和貢獻門檻、討伐結果及領取一次性由 Ruby 判斷，刷新與重登應讀回已領狀態。 [RaidView 戰鬥](../../../app/client/src/view/RaidView.as#L1124) · [Raid Ruby 結算](../../../app/server/src/controller/raid_controller.rb#L542) · [Avatar 襲擊報酬](../../../app/server/src/model/avatar.rb#L2745) · [持有項目報酬條件](../../../app/server/src/model/profound_inventory.rb#L367)
 3. 基本資料和資料表有 Profound、ProfoundInventory、ProfoundLog、ProfoundData、ProfoundTreasureData，繁中資料可從同版 master CSV 載入。Ruby 的探知道具能按玩家地域、原版資料與持有上限產生襲擊。GlobalChat 另有自動活動建立排程，由 `PRF_AUTO_CREATE_EVENT_FLAG`、星期、活動擁有者和資料控制。sandbox 的 Ruby 常數預設關閉該排程，與 Flash 編譯包含 Raid 入口各自獨立。本次未跑道具、排程或公開活動。自動建立函式有兩次連續的同名呼叫，第一次未傳地域值，依現有簽名會讓後續值進到相鄰參數。開啟排程前需驗證實際生成數與參數。 [探知道具](../../../app/server/src/model/avatar_item.rb#L909) · [GlobalChat 排程](../../../app/server/src/global_chat.rb#L73) · [活動產生條件](../../../app/server/src/controller/global_chat_controller.rb#L210) · [sandbox 活動常數](../../../app/server/src/constants/locale_constants.rb_sb#L98) · [Profound 模型](../../../app/server/src/model/profound.rb) · [繁中襲擊資料](../../../app/server/data/csv/tcn/ProfoundDatas.csv) · [繁中報酬資料](../../../app/server/data/csv/tcn/ProfoundTreasureDatas.csv)
 
+### 新版襲擊實作
+
+- **服務。** `run.py serve --raid` 啟動 Raid、RaidRank、RaidChat、RaidData，兩個閘道加 `--raid` 轉送。`session.enterRaid()` 開四條連線並各自登入、維持 CS3／SC3，從 RaidData 讀 `sc_resend_profound_inventory` 到 `sc_resend_profound_inventory_finish`，連上後送 `cs_request_notice`。 [raid-data.js](../../../web-client/raid-data.js) · [RaidDataCtrl](../../../app/client/src/controller/RaidDataCtrl.as#L150)
+- **入口畫面。** 大廳「襲擊」經 `openLobbyScene` 進入 `#lobby-raid`，播放配對曲，0.8／SPEED 秒淡入淡出。圖層順序依 `RaidView.show2`：外框、世界地圖、角色、牌組、清單外框。外框的菱格地板、底列、`Profound /10` 計數板、「輸入Raid代碼」、牌組箭頭、Chat／Close 標籤，地圖與 12 個區域（`RaidMap.MAP_NAMES` 順序的註冊點與寬高），清單外框與三顆排序鍵、翻頁鍵，都由 `extract_raid_art.py` 從固定雜湊的繁中 SWF 匯出。計數取 `ProfoundInventory.battleProfoundCount` 的條件（未結束、未消失、未放棄），Bradley 40px 右對齊加黑色外光。 [RaidView.show2](../../../app/client/src/view/RaidView.as#L436) · [RaidBG](../../../app/client/src/view/image/raid/RaidBG.as#L56) · [raid.js](../../../source-login/raid.js) · [新版入口](raid/02-new-raid-entry.jpg) · [Flash 入口](raid/01-flash-raid-entry.jpg)
+- **牌組。** 沿用任務牌組匣與卡面（`RaidDeck extends QuestDeck`，原點 `(125,475)`、名稱 `(65,635)`）。箭頭經 RaidData 送 `cs_update_current_deck_index`，以伺服器回傳的 `sc_update_current_deck_index` 為準更新目前牌組；實跑由 Deck 1 切到 Deck 2。回覆遺失時關閉四條連線並顯示斷線。 [RaidDeck](../../../app/client/src/view/scene/raid/RaidDeck.as#L60) · [Ruby](../../../app/server/src/controller/raid_data_controller.rb#L88)
+- **聊天窗開合。** Chat 標籤播放 `raid_base` 的 `open`（第 2–10 格）與 `close`（第 11–20 格）時間軸，24 FPS：底板與遮罩由 x −368 滑到 0，遮罩下的地板套 `BlurFilter(12,12)`，第 7 格起牌組箭頭右移 376、Close 標籤移到 x 368。牌組同時以 0.2 秒移到 `(425,545)` 並縮為一半，名稱移到 x 435。兩版展開畫面並排見 [聊天窗](raid/03-chat-window-flash-new.jpg)。 [RaidView 聊天開合](../../../app/client/src/view/RaidView.as#L663)
+- **尚未移植。** 渦圖示與持有清單內容、詳情、代碼輸入與複製、放棄、開戰面板、首領對戰、聊天內容與頻道鍵（Flash 展開後左上的 `All`）、排行、獎勵、通知面板、道具鍵的功能，以及沒有 Profound 的帳號所需的測試資料。原版除錯版在地圖上另有 `RaidBOSS` 鍵，不屬於正式畫面。
+
 ## 版面、原素材和影音
 
 原版主容器 780×680，場景素材區 760×680。新版讀取原始元件時應記錄來源子圖層、註冊點、時間軸、內嵌或獨立語系變體及呼叫端座標。房間的欄位、按鈕圖層、滑鼠狀態和動態清單需從 AS 及原 SWF 對照。繁中素材一般是 `_ch` 檔，Embed 名稱則可能是去掉語系後的編譯目標。不能以單張扁平截圖驗收房間、聊天、旁觀或 Raid 狀態。
@@ -304,9 +312,9 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 
 ## 服務支援的缺口與未驗證項目
 
-- 開發 Ruby 啟動器的預設服務是 Auth、Lobby、Data、Game、Quest、GlobalChat。`--match-channel` 為隔離的新舊版驗收增加 Match、Chat、Watch。Raid、RaidData、RaidChat、RaidRank 還需各自接通驗證。 [Ruby 服務清單](../../../tools/legacy-server/run.py#L26) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
+- 開發 Ruby 啟動器的預設服務是 Auth、Lobby、Data、Game、Quest、GlobalChat。`--match-channel` 為隔離的新舊版驗收增加 Match、Chat、Watch。`--raid` 再增加 Raid、RaidData、RaidChat、RaidRank，四條連線的登入、心跳、持有清單與切換牌組已實跑，其餘命令待驗證。 [Ruby 服務清單](../../../tools/legacy-server/run.py#L26) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
 - 頻道的 Match、Game、Chat、Watch 主機與埠由 Ruby Channel 資料透過 Data 發送，MatchServer 用監聽位址比對已設的 Channel 資料。隔離頻道的 Watch 欄位及認證連線已實測。個別頻道旁觀模式與全域 Watch 模式仍需驗證呈現和實際觀戰。 [MatchServer](../../../app/server/src/protocol/matchserver.rb#L16) · [Channel schema 與清單](../../../app/server/src/model/channel.rb) · [Watch 常數](../../../app/server/src/constants/constants.rb#L93)
-- 原版 XML 明列 Raid、RaidData、RaidChat、RaidRank 端點，依序 `12050/12100/12090/12070`。這些埠目前不在 WebSocket 閘道的轉發清單。sandbox AS 有 `RAID_EVENT_ON` 及其他編譯旗標，實際內容受所選 build 及活動資料限制。 [XML](../../../app/client/public/config.xml.orig#L42) · [sandbox AS 設定](../../../app/client/src/Unlight-config_sandbox.xml#L118) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
+- 原版 XML 明列 Raid、RaidData、RaidChat、RaidRank 端點，依序 `12050/12100/12090/12070`。閘道加 `--raid` 後轉送這些埠。sandbox AS 有 `RAID_EVENT_ON` 及其他編譯旗標，實際內容受所選 build 及活動資料限制。 [XML](../../../app/client/public/config.xml.orig#L42) · [sandbox AS 設定](../../../app/client/src/Unlight-config_sandbox.xml#L118) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
 - 沒有已驗證的兩位真人同步配對、觀眾晚入、Raid 多帳號共享 Boss HP 或對應的原版擷取畫面。Raid 開場封包的回合值被直接傳進 MultiDuel，上述查驗路徑未見硬性回合白名單。既有任務戰鬥錄影、重放及 Rust 規則試驗不足以確認多人斷線、隱藏資訊、實際扣除或結算。未找到獨立玩家投降命令，需以原碼可證實的退出、對手離開與 AI 接續分支驗收。
 
 ## 可驗收的完成條件

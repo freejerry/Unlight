@@ -20,7 +20,7 @@ import {
 } from './match-watch-data.js';
 import {
   RAID_PEERS, RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY, RAID_DATA_NOTICE_REPLY,
-  RAID_DATA_NOTICE_REQUEST, readRaidProfoundInventory, readRaidNotice,
+  RAID_DATA_NOTICE_REQUEST, RAID_DATA_DECK_INDEX_REPLY, RAID_DATA_DECK_INDEX_REQUEST, readRaidProfoundInventory, readRaidNotice,
 } from './raid-data.js';
 import { formatDuelMessage, formatHitPointMessage } from './duel-message.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
@@ -6884,7 +6884,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       let listed;
       const list = new Promise((resolve, reject) => { listed = { resolve, reject }; });
       dataPeer.socket.observe([RAID_DATA_ERROR_REPLY, RAID_DATA_INVENTORY_REPLY, RAID_DATA_INVENTORY_FINISH_REPLY,
-        RAID_DATA_NOTICE_REPLY], (reply) => {
+        RAID_DATA_NOTICE_REPLY, RAID_DATA_DECK_INDEX_REPLY], (reply) => {
         try {
           if (reply.command === RAID_DATA_INVENTORY_REPLY) {
             const row = readRaidProfoundInventory(reply);
@@ -6894,6 +6894,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             listed.resolve();
           } else if (reply.command === RAID_DATA_NOTICE_REPLY) {
             entry.notices.push(readRaidNotice(reply));
+          } else if (reply.command === RAID_DATA_DECK_INDEX_REPLY) {
+            const index = reply.int();
+            reply.done();
+            entry.deckChange?.resolve(index);
           }
         } catch {
           listed.reject(new SessionError('protocol'));
@@ -6916,6 +6920,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         closed,
         readProfounds: () => Object.freeze([...entry.profounds.values()]),
         readNotices: () => Object.freeze(entry.notices.slice()),
+        selectDeck: (delta, options) => selectRaidDeck(entry, dataPeer.socket, delta, options?.signal),
         leave: () => closeRaid(entry, 'closed'),
       });
     } catch (error) {
@@ -6923,6 +6928,34 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       throw error instanceof SessionError ? error : new SessionError('network');
     } finally {
       signal?.removeEventListener('abort', cancel);
+    }
+  }
+
+  // RaiddataServer.setDeckEditorEvent: the Raid deck arrows write the current deck through RaidData, which echoes the index.
+  async function selectRaidDeck(entry, socket, delta, signal) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (raidEntry !== entry || !entry.ready || entry.closing) throw new SessionError('network');
+    if (entry.deckChange) throw new SessionError('busy');
+    const { deckChoices, selectedDeck } = initialData;
+    const current = deckChoices?.findIndex(({ index }) => index === selectedDeck?.index) ?? -1;
+    if ((delta !== -1 && delta !== 1) || current < 0) throw new SessionError('deck-select-unavailable');
+    const requested = deckChoices[(current + delta + deckChoices.length) % deckChoices.length].index;
+    const change = entry.deckChange = {};
+    const echoed = new Promise((resolve) => { change.resolve = resolve; });
+    try {
+      socket.send(RAID_DATA_DECK_INDEX_REQUEST, [requested]);
+      const index = await bounded(echoed, entry.controller.signal);
+      const deck = deckChoices.find((choice) => choice.index === index);
+      if (!deck) throw new SessionError('protocol');
+      initialData.selectedDeck = Object.freeze({ index, name: deck.name, cards: deck.cards });
+      publishAvatar();
+      return index;
+    } catch (error) {
+      // The write may have landed: the scene cannot keep showing a deck the server no longer uses.
+      await closeRaid(entry, 'network');
+      throw error instanceof SessionError ? error : new SessionError('network');
+    } finally {
+      entry.deckChange = undefined;
     }
   }
 

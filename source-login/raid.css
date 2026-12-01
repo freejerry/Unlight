@@ -1,0 +1,135 @@
+#lobby-raid {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  width: 780px;
+  height: 680px;
+  overflow: clip;
+  color: #fff;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
+}
+
+#lobby-raid :is(.raid-map, .raid-list, .raid-list-art, .raid-floor, .raid-chat-window, .raid-chat-plate, .raid-chat-blur,
+  .raid-count-art, .raid-deck, .raid-deck-clip, .raid-deck-case, .raid-deck-cards, .raid-deck-controls, .raid-deck-icon) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#lobby-raid :is(.raid-art, .raid-art-button, .raid-chat-mask, .raid-deck-cards canvas, #lobby-raid-list, #lobby-raid-count,
+  #lobby-raid-active-deck-name, #lobby-raid-back, .raid-item-art, .raid-status) { position: absolute; }
+
+#lobby-raid :is(.raid-art-button, #lobby-raid-back) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#lobby-raid :is(button:disabled, button[aria-disabled='true']) { cursor: default; }
+#lobby-raid .raid-art { pointer-events: none; }
+
+.raid-art-button > [data-button-state] { visibility: hidden; }
+.raid-art-button > [data-button-state='up'] { visibility: visible; }
+.raid-art-button:not(:disabled, [aria-disabled='true']):is(:hover, :focus-visible) > [data-button-state='up'],
+.raid-art-button:not(:disabled, [aria-disabled='true']):active > [data-button-state='over'] { visibility: hidden; }
+.raid-art-button:not(:disabled, [aria-disabled='true']):is(:hover, :focus-visible):not(:active) > [data-button-state='over'],
+.raid-art-button:not(:disabled, [aria-disabled='true']):active > [data-button-state='down'] { visibility: visible; }
+
+/* RaidView.show2 child order: bg 0, map 1, vortices 2, avatar 3, deck 4, list 5, info 6, chat 16, item 17, mini info 18. */
+#lobby-raid .raid-floor { z-index: 0; }
+#lobby-raid .raid-chat-window { z-index: 0; translate: var(--raid-chat-x, -368px) 0; }
+#lobby-raid .raid-chat-mask { overflow: hidden; }
+#lobby-raid .raid-chat-blur { translate: calc(-1 * var(--raid-chat-x, -368px)) 0; }
+#lobby-raid .raid-count-art, #lobby-raid #lobby-raid-count, #lobby-raid #lobby-raid-code { z-index: 0; }
+#lobby-raid :is(#lobby-raid-chat-open, #lobby-raid-chat-close) { z-index: 0; }
+#lobby-raid .raid-map { z-index: 1; }
+#lobby-raid .avatar-layer { z-index: 3; pointer-events: none; }
+#lobby-raid .avatar-portrait { left: 525px; }
+#lobby-raid .avatar-status { pointer-events: auto; }
+#lobby-raid .raid-deck { z-index: 4; }
+#lobby-raid .raid-list { z-index: 5; }
+#lobby-raid .raid-item-art { z-index: 17; top: 576px; left: 712px; pointer-events: none; }
+#lobby-raid #lobby-raid-back { z-index: 18; }
+#lobby-raid .raid-status { z-index: 19; }
+
+.raid-map::after {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 760px;
+  height: 32px;
+  background: url('./lobby-art/header.png') no-repeat;
+  content: '';
+}
+
+#lobby-raid #lobby-raid-list { inset: 0; margin: 0; padding: 0; list-style: none; }
+
+#lobby-raid #lobby-raid-count {
+  margin: 0;
+  overflow: hidden;
+  color: #fff;
+  font: 40px/40px 'Bradley Gratis', serif;
+  letter-spacing: 2px;
+  text-align: right;
+  white-space: nowrap;
+  /* GlowFilter(0x000000, 1, 1.5, 1.5, 16, 1): strength 16 saturates the blur into an outline. */
+  -webkit-text-stroke: 2px #000;
+  padding-top: 1px;
+  box-sizing: border-box;
+  paint-order: stroke fill;
+}
+
+#lobby-raid .raid-deck-clip {
+  transform-origin: 0 0;
+  translate: var(--raid-deck-x) var(--raid-deck-y);
+  transition: translate var(--raid-deck-slide) cubic-bezier(.39, .575, .565, 1),
+    scale var(--raid-deck-slide) cubic-bezier(.39, .575, .565, 1);
+}
+#lobby-raid[data-chat='open'] .raid-deck-clip { translate: var(--raid-deck-half-x) var(--raid-deck-half-y); scale: .5; }
+#lobby-raid .raid-deck-cards canvas { display: block; }
+
+#lobby-raid #lobby-raid-active-deck-name {
+  top: var(--raid-deck-name-y);
+  left: 0;
+  width: 160px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: 2px;
+  color: #f00;
+  /* CurrentQuestDeckNameLabel under GlowFilter(0xffffff, 1, 2, 2, 16, 1). */
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+  font-size: 10px;
+  line-height: 22px;
+  translate: var(--raid-deck-name-x) 0;
+  transition: translate var(--raid-deck-slide) cubic-bezier(.39, .575, .565, 1);
+}
+#lobby-raid[data-chat='open'] #lobby-raid-active-deck-name { translate: var(--raid-deck-name-half-x) 0; }
+
+#lobby-raid #lobby-raid-back {
+  left: 712px;
+  top: 0;
+  width: 48px;
+  height: 32px;
+  background: url('./option-art/back.png') no-repeat;
+}
+#lobby-raid #lobby-raid-back:not(:disabled):is(:hover, :focus-visible) { background-image: url('./option-art/back-over.png'); }
+
+#lobby-raid .raid-status {
+  left: 230px;
+  top: 300px;
+  width: 300px;
+  margin: 0;
+  padding: 8px;
+  color: #fff;
+  background: rgb(0 0 0 / 70%);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #lobby-raid .raid-deck-clip, #lobby-raid #lobby-raid-active-deck-name { transition: none; }
+}

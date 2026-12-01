@@ -201,7 +201,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' })
     throw new Error('A verified player and avatar are required.');
   }
   if (!['lobby', 'options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-darkroom',
-    'lobby-library', 'lobby-tutorial', 'lobby-match'].includes(idPrefix)) {
+    'lobby-library', 'lobby-tutorial', 'lobby-match', 'lobby-raid'].includes(idPrefix)) {
     throw new Error('Unknown avatar layer.');
   }
   if (signal.aborted) return Promise.resolve();

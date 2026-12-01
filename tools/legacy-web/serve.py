@@ -1065,6 +1065,7 @@ def create_app(
                 "lobby-library-story.js", "lobby-library-story.css",
                 "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
                 "match.js", "match.css", "match-duel.js",
+                "raid.js", "raid.css",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
                 "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js",
@@ -1141,7 +1142,7 @@ def create_app(
             for directory in (
                 "lobby-main-item-art", "item-inventory-art", "lobby-darkroom-art", "lobby-deck-art", "lobby-shop-art", "lobby-library-art",
                 "lobby-story-art", "lobby-deck-growth-art", "lobby-deck-combine-art", "lobby-deck-weapon-art", "onboarding-tutorial-art",
-                "lobby-tutorial-art", "match-art",
+                "lobby-tutorial-art", "match-art", "raid-art",
             ):
                 for artifact in sorted((SOURCE_LOGIN_ROOT / directory).glob("*")):
                     if (artifact.suffix in (".png", ".jpg", ".woff", ".json")
