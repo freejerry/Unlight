@@ -1181,6 +1181,30 @@
       "sha256": "35144255330e5f81d9445b831f4df7e0ee769191eaed509e6c7d53c5a594a430"
     }
   },
+  "watch": {
+    "winner": {
+      "file": "watch-winner.png",
+      "x": 0,
+      "y": 386,
+      "width": 760,
+      "height": 40
+    },
+    "stampOffsetY": -55,
+    "label": {
+      "x": 325,
+      "y": 389,
+      "width": 180,
+      "height": 50,
+      "fontSize": 20
+    },
+    "slide": {
+      "fromX": 1500,
+      "toX": -1500,
+      "durationMs": 200,
+      "easing": "sine-out"
+    },
+    "holdMs": 3000
+  },
   "provenance": {
     "win-01.png": {
       "source": "data/image/game/result/maincall.swf",
@@ -2897,6 +2921,15 @@
         1
       ],
       "bitmapIds": [],
+      "sourceFrame": 1
+    },
+    "watch-winner.png": {
+      "source": "data/image/game/result_watch.swf",
+      "sourceSha256": "b32292712b48295db78845a59b1ac02950984520a96de0fd71992685eefdafff",
+      "sha256": "3c0cfe10df747b530afb59bf98b167c4b9e83b5959ba8f79ba1428d379afc057",
+      "sourceBitmap": 1,
+      "sourceShape": 2,
+      "sourceSprite": 3,
       "sourceFrame": 1
     }
   },

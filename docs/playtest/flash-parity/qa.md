@@ -739,6 +739,12 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 `python3 -B tools/legacy-web/check_match_chat.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出>` 需以 `--match-channel` 啟動 Ruby 與閘道。腳本註冊兩個帳號進同一頻道，先互傳頻道訊息，再讓一方切到 Ch:B 確認兩邊收不到對方。接著開 1vs1，在對戰中互傳訊息，檢查黃字、分頁與對手說話圖示的透明度，最後印出 Chat 連線送出的 `CS6`、`CS7`、`CS9`、`CS10`。
 
+### 重跑觀戰
+
+`node --test tools/legacy-web/check_watch_duel.mjs` 以三份原版 WatchServer 封包重播觀戰核心：從頭觀看的 1vs1 整場到第 8 回合結算、第 3 回合中途加入的整場，以及打滿 18 回合後才收到 `SC92` 的整場。另驗房主手牌依位置出入桌面、`ERROR 4` 中止與 `SC96` 離房，以及攻防中加入時保留張數到下一移動階段。
+
+`python3 -B tools/legacy-web/capture_match_watch.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --enable-watch` 需以 `--match-channel` 啟動 Ruby 與閘道。`--enable-watch` 只改隔離資料庫的頻道 `watch_mode`。腳本讓兩個新版帳號開 1vs1 並全力出牌，第三個帳號選滿房、按觀戰並確認，每次畫面狀態改變就截圖，最後存下 Watch 連線的封包 `watch-trace.json`。加 `--join-turn 3` 改在第 3 回合才進場；`--rule 1` 改為 3vs3。新增素材後須重啟閘道，靜態路由在啟動時建立。
+
 ### 重跑空地與固定 Gem 後續戰
 
 使用獨立的隔離測試角色，各以 Deck 1 持有卡 21、起始 AP 5/5，並完成教學狀態。經原版 `quest_map_clear(map - 1)` 設定可達區域，再由模型執行 `get_quest(map, 0)`。「山丘矮人」用 map 2、搜尋種子 22。「紫色泥沼澤2」用 map 4、搜尋種子 106。核對得到的任務分別為 4 和 32、AP 4/5，兩位角色保存初始傷勢 `[1,0,0]`。戰鬥使用原有 Ruby 時間及亂數。[原版搜尋](../../../app/server/src/model/avatar.rb#L2798)

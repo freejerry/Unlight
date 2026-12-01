@@ -791,9 +791,10 @@ export function readAvatarPartVanishReply(reply) {
   return { inventoryId, alert };
 }
 
-function readDuelCardIds(reply) {
+// A Watch replay records the host's own draws and drops with masked zero IDs (watch_real_duel.rb).
+function readDuelCardIds(reply, masked = false) {
   const ids = integerList(reply.string(MAX_ID_LIST_BYTES, true));
-  if (ids.some((id) => id === 0 || id > MAX_INT32)) throw new Error('Invalid duel card ID.');
+  if (ids.some((id) => (id === 0 && !masked) || id > MAX_INT32)) throw new Error('Invalid duel card ID.');
   return ids;
 }
 
@@ -821,8 +822,8 @@ export function readQuestTurnReply(reply) {
   return turn;
 }
 
-function readRefillCards(reply) {
-  const ids = readDuelCardIds(reply);
+function readRefillCards(reply, masked = false) {
+  const ids = readDuelCardIds(reply, masked);
   const orientation = reply.uint();
   if (ids.length > REFILL_ORIENTATION_BITS
       || (ids.length < REFILL_ORIENTATION_BITS && (orientation >>> ids.length) !== 0)) {
@@ -831,11 +832,11 @@ function readRefillCards(reply) {
   return ids.map((id, index) => ({ id, up: ((orientation >>> index) & 1) === 1 }));
 }
 
-export function readQuestRefillReply(reply) {
+export function readQuestRefillReply(reply, { masked = false } = {}) {
   if (reply.command !== QUEST_ACTION_REFILL_REPLY && reply.command !== QUEST_EVENT_REFILL_REPLY) {
     throw new Error('Unexpected quest refill reply.');
   }
-  const cards = readRefillCards(reply);
+  const cards = readRefillCards(reply, masked);
   const opponentDrawCount = reply.byte();
   reply.done();
   if (opponentDrawCount < 0) throw new Error('Invalid quest refill reply.');
@@ -858,20 +859,20 @@ export function readQuestDeckInitReply(reply) {
   return count;
 }
 
-export function readQuestSpecialDealReply(reply, { includePlayer = false } = {}) {
+export function readQuestSpecialDealReply(reply, { includePlayer = false, masked = false } = {}) {
   if (reply.command !== QUEST_SPECIAL_DEAL_REPLY) throw new Error('Unexpected quest special deal reply.');
-  const deal = readQuestDeal(reply);
+  const deal = readQuestDeal(reply, masked);
   return includePlayer ? deal : { cards: deal.cards, opponentDrawCount: deal.opponentDrawCount };
 }
 
-export function readQuestChanceDealReply(reply) {
+export function readQuestChanceDealReply(reply, { masked = false } = {}) {
   if (reply.command !== QUEST_CHANCE_DEAL_REPLY) throw new Error('Unexpected quest chance deal reply.');
-  return readQuestDeal(reply);
+  return readQuestDeal(reply, masked);
 }
 
-function readQuestDeal(reply) {
+function readQuestDeal(reply, masked = false) {
   const player = readDuelBoolean(reply);
-  const cards = readRefillCards(reply);
+  const cards = readRefillCards(reply, masked);
   const count = reply.int();
   reply.done();
   if (count < 0 || count > REFILL_ORIENTATION_BITS || (player ? cards.length !== count : cards.length !== 0)) {
@@ -950,7 +951,7 @@ export function readQuestFeatConditionReply(reply) {
   return { ...slot, condition };
 }
 
-export function readQuestMoveCardReply(reply) {
+export function readQuestMoveCardReply(reply, { masked = false } = {}) {
   if (reply.command !== QUEST_MOVE_CARD_ADD_REPLY && reply.command !== QUEST_MOVE_CARD_REMOVE_REPLY) {
     throw new Error('Unexpected quest move card reply.');
   }
@@ -959,7 +960,7 @@ export function readQuestMoveCardReply(reply) {
   const id = reply.int();
   reply.done();
   // Opponent notices hide the card ID. A failed move uses index -1 and ID 0.
-  if (index < -1 || (player && index >= 0 ? id <= 0 : id !== 0)) {
+  if (index < -1 || (player && index >= 0 ? id < (masked ? 0 : 1) : id !== 0)) {
     throw new Error('Invalid quest move card reply.');
   }
   return { player, index, id };
@@ -1004,7 +1005,7 @@ export function readQuestDefencePhaseReply(reply) {
   return playerDefends;
 }
 
-export function readQuestBattleCardReply(reply) {
+export function readQuestBattleCardReply(reply, { masked = false } = {}) {
   if (reply.command !== QUEST_BATTLE_CARD_ADD_REPLY && reply.command !== QUEST_BATTLE_CARD_REMOVE_REPLY) {
     throw new Error('Unexpected quest battle card reply.');
   }
@@ -1013,7 +1014,7 @@ export function readQuestBattleCardReply(reply) {
   const id = reply.int();
   reply.done();
   // Battle actions use index 0 on success. Failed actions use -1 and opponent IDs stay hidden.
-  if ((index !== 0 && index !== -1) || (player && index === 0 ? id <= 0 : id !== 0)) {
+  if ((index !== 0 && index !== -1) || (player && index === 0 ? id < (masked ? 0 : 1) : id !== 0)) {
     throw new Error('Invalid quest battle card reply.');
   }
   return { player, index, id };

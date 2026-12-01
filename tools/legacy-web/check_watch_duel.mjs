@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { observeWatchDuel } from '../../web-client/session.js';
+import { readReply } from '../../web-client/wire.js';
+import { readWatchSession, readWatchStart } from '../../web-client/match-watch-data.js';
+
+import { watchFromStart, watchFromTurnThree, watchToTurnLimit } from './fixtures/match-watch-traces.mjs';
+
+const hitPoints = new Map([[1, 8], [21, 7], [31, 7], [41, 7], [141, 6], [191, 7], [351, 6]]);
+
+function installCatalog(t) {
+  const original = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const { pathname, searchParams } = new URL(url, 'http://catalog.invalid');
+    if (pathname !== '/api/quest-character-cards') return { ok: false, json: async () => ({}) };
+    const ids = searchParams.get('ids').split(',').map(Number);
+    return { ok: true, json: async () => ({ cards: ids.filter(id => hitPoints.has(id)).map(id => ({ id, hp: hitPoints.get(id) })) }) };
+  };
+  t.after(() => { globalThis.fetch = original; });
+}
+
+const frame = line => Buffer.from(line.split(' ')[1], 'hex');
+
+/** The opening watchMatchRoom resolves: SC8, the messages that follow it, then SC11. */
+function watchOpening(trace) {
+  let session;
+  const messages = [];
+  for (const line of trace) {
+    if (!line.startsWith('SC ')) continue;
+    const reply = readReply(frame(line));
+    if (reply.command === 8) session = readWatchSession(reply);
+    else if ((reply.command === 6 || reply.command === 7) && session) {
+      messages.push({ command: reply.command - 1, value: reply.string(64 * 1024, true) });
+    } else if (reply.command === 11) {
+      return { roomId: '690c755f9a9', role: 'audience', ...session, ...readWatchStart(reply, session.rule), messages };
+    }
+  }
+  throw new Error('No Watch opening');
+}
+
+function watchPeer(t, opening, options = {}) {
+  const observers = new Set();
+  const socket = {
+    closed: new Promise(() => {}),
+    assertOpen() {},
+    observe(commands, receive) {
+      const observer = { commands, receive };
+      observers.add(observer);
+      return () => observers.delete(observer);
+    },
+    send() { throw new Error('The spectator battle never sends.'); },
+  };
+  const lifetime = new AbortController();
+  t.after(() => lifetime.abort());
+  const play = observeWatchDuel(socket, opening, { signal: lifetime.signal, ...options });
+  return { play, receive(line) {
+    const body = frame(line);
+    const command = body.readUInt16BE();
+    for (const observer of [...observers]) {
+      if (observers.has(observer) && observer.commands.includes(command)) observer.receive(readReply(body));
+    }
+  } };
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('a spectator replays a whole original 1vs1 Watch trace without losing the duel state', async t => {
+  installCatalog(t);
+  const opening = watchOpening(watchFromStart);
+  assert.equal(opening.opponentName, '對戰零三一八');
+  assert.deepEqual([opening.playerCardIds, opening.opponentCardIds, opening.rule, opening.distance],
+    [[1], [21], 0, 2]);
+  const finishes = [];
+  const { play, receive } = watchPeer(t, opening, { onFinish: finish => finishes.push(finish) });
+  assert.equal(play.snapshot.phase, 'preparing');
+  assert.equal(play.snapshot.audience, true);
+  const replay = watchFromStart.slice(watchFromStart.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '));
+  const seen = [];
+  const hands = new Map();
+  let maxTurn = 0;
+  for (const line of replay) {
+    receive(line);
+    await settle();
+    const snapshot = play.snapshot;
+    assert.notEqual(snapshot.phase, 'uncertain', `uncertain after ${line}`);
+    assert.notEqual(snapshot.exchange?.phase, 'uncertain', `uncertain exchange after ${line}`);
+    const state = `${snapshot.turn} ${snapshot.phase} ${snapshot.exchange?.key ?? '-'} ${snapshot.exchange?.phase ?? '-'}`;
+    if (seen.at(-1) !== state) seen.push(state);
+    maxTurn = Math.max(maxTurn, snapshot.turn ?? 0);
+    if (snapshot.phase === 'move' && !hands.has(snapshot.turn)) {
+      hands.set(snapshot.turn, [snapshot.hand.length, snapshot.opponentHandCount]);
+    }
+  }
+  if (process.env.WATCH_DEBUG) console.log(seen.join("\n"));
+  const final = play.snapshot;
+  assert.equal(maxTurn, 8, seen.join('\n'));
+  // Turn 1 deals five actions and one event to each side; masked host cards still count.
+  assert.deepEqual(hands.get(1), [6, 6]);
+  // Masked host cards stay face down under distinct negative stand-ins.
+  assert.ok(final.hand.every(card => card.id < 0 && !card.playable), 'the host hand stays face down');
+  assert.equal(new Set(final.hand.map(card => card.id)).size, final.hand.length);
+  assert.equal(final.outcome.state, 'watch-finished');
+  assert.deepEqual(final.outcome.duel, { end: true, winnerName: '對戰七丁丙己', roomOut: false, aborted: false });
+  assert.equal(finishes.length, 1);
+  // Revealed tables carry real IDs: the first move result lays the host's 5, 11 and 10.
+  assert.ok(seen.some(state => state.startsWith('1 moved 1:1')), seen.join('\n'));
+});
+
+test('a spectator drops follow the host hand positions and return on removal', async t => {
+  installCatalog(t);
+  const opening = watchOpening(watchFromStart);
+  const { play, receive } = watchPeer(t, opening);
+  const replay = watchFromStart.slice(watchFromStart.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '));
+  const firstAdd = replay.findIndex(line => line.startsWith('SC 002001'));
+  for (const line of replay.slice(0, firstAdd)) receive(line);
+  await settle();
+  assert.equal(play.snapshot.phase, 'move');
+  assert.equal(play.snapshot.hand.length, 6);
+  receive('SC 0020010000000000');
+  assert.deepEqual([play.snapshot.hand.length, play.snapshot.moveTable.length], [5, 1]);
+  receive('SC 0021010000000000');
+  assert.deepEqual([play.snapshot.hand.length, play.snapshot.moveTable.length], [6, 0]);
+});
+
+test('WatchServer abort and room-out end the replay', async t => {
+  installCatalog(t);
+  const opening = watchOpening(watchFromStart);
+  const aborted = watchPeer(t, opening);
+  aborted.receive('SC 000400000007');
+  assert.deepEqual(aborted.play.snapshot.outcome.duel, { end: false, winnerName: '', roomOut: false, aborted: true });
+  const left = watchPeer(t, opening);
+  left.receive('SC 0060');
+  assert.deepEqual(left.play.snapshot.outcome.duel, { end: false, winnerName: '', roomOut: true, aborted: false });
+});
+
+test('a spectator joining in turn 3 deals the restated hands and follows the rest of the duel', async t => {
+  installCatalog(t);
+  const opening = watchOpening(watchFromTurnThree);
+  assert.equal(opening.distance, 1);
+  const { play, receive } = watchPeer(t, opening);
+  const replay = watchFromTurnThree.slice(watchFromTurnThree.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '));
+  const states = [];
+  let firstMove;
+  for (const line of replay) {
+    receive(line);
+    await settle();
+    const snapshot = play.snapshot;
+    assert.notEqual(snapshot.phase, 'uncertain', `uncertain after ${line}`);
+    assert.notEqual(snapshot.exchange?.phase, 'uncertain', `uncertain exchange after ${line}`);
+    const state = `${snapshot.turn} ${snapshot.phase} ${snapshot.exchange?.key ?? '-'}`;
+    if (states.at(-1) !== state) states.push(state);
+    if (snapshot.phase === 'move' && !firstMove) firstMove = snapshot;
+  }
+  // SC15 restated six masked actions and six foe cards; SC95 the distance; SC14 turn 3; SC17 its movement phase.
+  assert.equal(firstMove.turn, 3);
+  assert.equal(firstMove.startDistance, 1);
+  assert.deepEqual([firstMove.hand.length, firstMove.opponentHandCount, firstMove.deckReset.count], [6, 6, 27]);
+  assert.deepEqual(firstMove.draw.steps.map(step => [step.command, step.cards.length, step.opponentDrawCount]),
+    [[44, 6, 6], [45, 0, 0]]);
+  assert.equal(states[0], 'null preparing -');
+  assert.ok(states.includes('3 moved 3:1') && states.includes('4 move -'), states.join('\n'));
+  assert.equal(play.snapshot.outcome.state, 'watch-finished');
+});
+
+test('a spectator joining during combat keeps the counts until the next movement phase', async t => {
+  installCatalog(t);
+  const opening = watchOpening(watchFromTurnThree);
+  const { play, receive } = watchPeer(t, opening);
+  const ids = text => Buffer.from(text).toString('hex');
+  const refill = (command, text, foe) =>
+    `SC ${command}${text.length.toString(16).padStart(8, '0')}${ids(text)}00000000${foe.toString(16).padStart(2, '0')}`;
+  // make_init_commands for :duel_attack_card_phase_start: two host and one foe battle drops restated as (side, 0, 0).
+  for (const line of [refill('000f', '0,0,0,0,0,0', 6), 'SC 0024010000000000', 'SC 0024010000000000',
+    'SC 0024000000000000', 'SC 005e0000001b', 'SC 005f0000000002', 'SC 000e03', 'SC 001601']) receive(line);
+  await settle();
+  assert.deepEqual([play.snapshot.turn, play.snapshot.phase, play.snapshot.exchange], [3, 'preparing', null]);
+  // SC55 spends the tables; turn 4 then deals two actions and one event to each side.
+  for (const line of ['SC 001a000000000000000000000000000000000000', 'SC 001f0102', 'SC 000e04',
+    refill('000f', '0,0', 1), refill('0010', '0', 1), 'SC 0011']) receive(line);
+  await settle();
+  const snapshot = play.snapshot;
+  assert.deepEqual([snapshot.turn, snapshot.phase, snapshot.startDistance], [4, 'move', 2]);
+  assert.deepEqual([snapshot.hand.length, snapshot.hand.filter(card => card.event).length, snapshot.opponentHandCount],
+    [7, 1, 7]);
+  assert.deepEqual(snapshot.draw.steps.map(step => [step.cards.length, step.opponentDrawCount]), [[6, 7], [1, 0]]);
+});
+
+test('a spectator reaches the turn-18 limit and ends on SC92 after the last exchange closed', async t => {
+  installCatalog(t);
+  const opening = watchOpening(watchToTurnLimit);
+  const finishes = [];
+  const { play, receive } = watchPeer(t, opening, { onFinish: finish => finishes.push(finish) });
+  const replay = watchToTurnLimit.slice(watchToTurnLimit.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '));
+  let maxTurn = 0;
+  for (const line of replay) {
+    receive(line);
+    await settle();
+    assert.notEqual(play.snapshot.phase, 'uncertain', `uncertain after ${line}`);
+    maxTurn = Math.max(maxTurn, play.snapshot.turn ?? 0);
+  }
+  const final = play.snapshot;
+  assert.equal(maxTurn, 18);
+  // The renderer presents the result from this terminal phase even though the exchange already completed.
+  assert.equal(final.phase, 'terminal');
+  assert.equal(final.exchange?.phase, 'complete');
+  assert.deepEqual(final.outcome.duel, { end: true, winnerName: '對戰七六七零', roomOut: false, aborted: false });
+  assert.equal(finishes.length, 1);
+});

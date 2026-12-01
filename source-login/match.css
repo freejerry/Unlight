@@ -320,7 +320,8 @@
   inset: 0;
 }
 
-#lobby-match :is(#lobby-match-create-dialog, #lobby-match-host-wait) {
+/* WatchExitPanel (the spectator's 退出 button) repeats WatchConfirmPanel's geometry and skin over the duel. */
+:is(#lobby-match :is(#lobby-match-create-dialog, #lobby-match-host-wait, #lobby-match-watch-confirm), #quest-battle-watch-exit) {
   margin: 0;
   padding: 0;
   color: #fff;
@@ -328,7 +329,7 @@
 
 #lobby-match-host-wait:focus { outline: none; }
 
-#lobby-match :is(#lobby-match-create-title, #lobby-match-host-title) {
+#lobby-match :is(#lobby-match-create-title, #lobby-match-host-title, #lobby-match-watch-title), #quest-battle-watch-exit-title {
   color: #171719;
   font: 11px/15px 'Unlight Match Device', var(--interface-font);
 }
@@ -336,7 +337,8 @@
 #lobby-match-host-title { font-family: Georgia, 'Unlight Match Device', serif; }
 
 #lobby-match :is(.match-create-label, #lobby-match-room-name, .match-create-picker, .match-create-options,
-  #lobby-match-create-cost, .match-room-panel-button, #lobby-match-host-message) {
+  #lobby-match-create-cost, .match-room-panel-button, #lobby-match-host-message, #lobby-match-watch-message),
+#quest-battle-watch-exit :is(.match-room-panel-button, #quest-battle-watch-exit-message) {
   position: absolute;
   box-sizing: border-box;
 }
@@ -356,7 +358,7 @@
   outline: none;
 }
 
-#lobby-match :is(.match-room-panel-button, .match-create-picker) {
+#lobby-match :is(.match-room-panel-button, .match-create-picker), #quest-battle-watch-exit .match-room-panel-button {
   border: 1px solid #656565;
   border-bottom-color: #343434;
   color: #27282b;
@@ -365,18 +367,18 @@
   cursor: pointer;
 }
 
-#lobby-match .match-room-panel-button:not(:disabled):is(:hover, :focus-visible) {
+:is(#lobby-match, #quest-battle-watch-exit) .match-room-panel-button:not(:disabled):is(:hover, :focus-visible) {
   border-color: #9a656c;
   background: linear-gradient(#e2d6d9, #aba0a7 48%, #8c7279 52%, #846a71);
   background-clip: padding-box;
 }
 
-#lobby-match :is(.match-room-panel-button, .match-create-picker):active {
+#lobby-match :is(.match-room-panel-button, .match-create-picker):active, #quest-battle-watch-exit .match-room-panel-button:active {
   background: linear-gradient(#ab8e94, #77767d);
   background-clip: padding-box;
 }
 
-#lobby-match .match-room-panel-button {
+:is(#lobby-match, #quest-battle-watch-exit) .match-room-panel-button {
   padding: 0 2px;
   border-radius: 3px;
   font: 11px/17px 'Unlight Match Device', Georgia, serif;
@@ -446,6 +448,27 @@
   text-align: center;
   pointer-events: none;
 }
+
+/* WatchConfirmPanel's Label: BuySendPanelLabel, white bold 12 px mincho, centred. */
+:is(#lobby-match-watch-message, #quest-battle-watch-exit-message) {
+  margin: 0;
+  padding: 2px;
+  font: bold 12px/16px 'Unlight Match Mincho', var(--interface-font);
+  text-align: center;
+}
+
+:is(#lobby-match-watch-confirm, #quest-battle-watch-exit) .match-room-panel-button {
+  font-family: Palatino, 'Palatino Linotype', Georgia, serif;
+}
+
+#quest-battle-watch-exit { z-index: 60; }
+#quest-battle-watch-out { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
+#quest-battle-watch-out img { position: absolute; pointer-events: none; }
+#quest-battle-watch-out .quest-battle-art-over,
+#quest-battle-watch-out:is(:hover, :focus-visible) .quest-battle-art-up { visibility: hidden; }
+#quest-battle-watch-out:is(:hover, :focus-visible) .quest-battle-art-over { visibility: visible; }
+#quest-battle-watch-out:disabled { cursor: default; }
+#quest-battle-watch-owner { position: absolute; overflow: hidden; font: 11px/30px var(--interface-font); white-space: nowrap; }
 
 #lobby-match-host-message {
   margin: 0;

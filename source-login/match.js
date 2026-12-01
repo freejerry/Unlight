@@ -21,8 +21,9 @@ const roomRejections = {
   50: '無法進入此房間', 51: '無法進入此房間', 52: '一樣的IP在的對戰被禁止',
 };
 const guestPhases = ['joining', 'guest-wait'];
-const waitingPhases = ['hosting', 'cancelling', ...guestPhases];
-const roomPhases = ['rooms', 'create', 'creating', ...waitingPhases, 'handoff', 'returning'];
+const watchPhases = ['watching', 'watch-cancelling'];
+const waitingPhases = ['hosting', 'cancelling', ...guestPhases, ...watchPhases];
+const roomPhases = ['rooms', 'create', 'creating', 'watch-confirm', ...waitingPhases, 'handoff', 'returning'];
 
 function place(node, [x, y, width, height]) {
   Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
@@ -216,6 +217,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       <ul id="lobby-match-room-list" aria-labelledby="lobby-match-room-title"></ul>
       <div id="lobby-match-host-preview" aria-hidden="true" hidden></div>
       <button id="lobby-match-join-room" type="button" aria-label="加入對戰室" hidden></button>
+      <button id="lobby-match-watch-room" type="button" aria-label="進入觀戰模式" hidden></button>
       <span class="match-room-page" aria-hidden="true">1/1</span>
       <div class="match-room-actions">
         <button id="lobby-match-create-room" type="button" aria-label="創建對戰室" disabled hidden></button>
@@ -270,6 +272,12 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
         <p id="lobby-match-host-message" aria-hidden="true"></p>
         <button id="lobby-match-host-cancel" class="match-room-panel-button" type="button">Cancel</button>
       </section>
+      <section id="lobby-match-watch-confirm" class="stage-panel" role="alertdialog" aria-modal="true" aria-labelledby="lobby-match-watch-title" aria-describedby="lobby-match-watch-message" hidden>
+        <h2 id="lobby-match-watch-title" class="stage-panel-title"></h2>
+        <p id="lobby-match-watch-message"></p>
+        <button id="lobby-match-watch-yes" class="match-room-panel-button" type="button">Yes</button>
+        <button id="lobby-match-watch-no" class="match-room-panel-button" type="button">No</button>
+      </section>
     </div>`;
   host.append(view);
 
@@ -290,6 +298,10 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const create = get('#lobby-match-create-room');
   const quick = get('#lobby-match-quick');
   const join = get('#lobby-match-join-room');
+  const watchButton = get('#lobby-match-watch-room');
+  const watchConfirm = get('#lobby-match-watch-confirm');
+  const watchYes = get('#lobby-match-watch-yes');
+  const watchNo = get('#lobby-match-watch-no');
   const status = get('.match-status');
   const recordTrigger = get('.source-record-open');
   const friendTrigger = get('.source-friend-open');
@@ -303,6 +315,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const createCancel = get('#lobby-match-create-cancel');
   const hostWait = get('#lobby-match-host-wait');
   const hostCancel = get('#lobby-match-host-cancel');
+  const hostDescription = get('#lobby-match-host-description');
   const preview = get('#lobby-match-host-preview');
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal: lifetime });
   let attempt;
@@ -398,11 +411,13 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     roomOverlay.hidden = !roomLocked;
     createDialog.hidden = phase !== 'create';
     hostWait.hidden = !waitingPhases.includes(phase);
-    hostWait.dataset.role = guestPhases.includes(phase) ? 'guest' : 'host';
+    hostWait.dataset.role = guestPhases.includes(phase) ? 'guest' : watchPhases.includes(phase) ? 'audience' : 'host';
     hostCancel.hidden = guestPhases.includes(phase);
-    hostCancel.disabled = phase !== 'hosting';
+    hostCancel.disabled = phase !== 'hosting' && phase !== 'watching';
+    watchConfirm.hidden = phase !== 'watch-confirm';
     create.disabled = !roomArt?.create || phase !== 'rooms';
     join.hidden = phase !== 'rooms' || !canJoin(selectedRoom());
+    watchButton.hidden = phase !== 'rooms' || !canWatch(selectedRoom());
     if (hostWait.hidden && stopWaitingText) {
       stopWaitingText();
       stopWaitingText = undefined;
@@ -447,16 +462,27 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   function watchDuel(opened, connectionSignal, channelButton) {
     void opened.gameOpening?.then(opening => {
       if (!opening || receipt !== opened || connectionSignal.aborted || !onMatchDuel) return;
-      handedOff = true;
-      // MatchWaitingView removes the panel before MatchView fades the room into Game.
-      setPhase('handoff');
-      // Game ChatArea.init clears the Channel log; later Channel lines still land in it.
-      chatMessage.textContent = '';
-      chatChoice.close();
-      return onMatchDuel(opening, connectionSignal, async (showReturningMatch) => {
+      return handOff(opened, opening, connectionSignal, channelButton);
+    }).catch(() => {
+      if (receipt !== opened || connectionSignal.aborted) return;
+      handedOff = false;
+      void leave({ focus: channelButton, message: '無法開啟對戰。' });
+    });
+  }
+
+  function handOff(opened, opening, connectionSignal, channelButton, returnFromGame = () => session.returnFromMatchDuel,
+    { awaitDuel = true } = {}) {
+    if (!onMatchDuel) return Promise.resolve();
+    handedOff = true;
+    // MatchWaitingView removes the panel before MatchView fades the room into Game.
+    setPhase('handoff');
+    // Game ChatArea.init clears the Channel log; later Channel lines still land in it.
+    chatMessage.textContent = '';
+    chatChoice.close();
+    return Promise.resolve(onMatchDuel(opening, connectionSignal, async (showReturningMatch) => {
         let result;
         try {
-          result = await session.returnFromMatchDuel({
+          result = await returnFromGame()({
             signal: connectionSignal,
             async beforeRoomList() {
               // The selected Flash ChannelClip announces reconnect while MatchView opens.
@@ -485,10 +511,10 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
         void loadChatBlockNames(opened, connectionSignal);
         setPhase('rooms');
         updateRoomList(result.rooms);
-        watchDuel(opened, connectionSignal, channelButton);
+        // A spectator's own Game round is still the one MatchView was already waiting on.
+        if (awaitDuel) watchDuel(opened, connectionSignal, channelButton);
         return true;
-      });
-    }).catch(() => {
+      })).catch(() => {
       if (receipt !== opened || connectionSignal.aborted) return;
       handedOff = false;
       void leave({ focus: channelButton, message: '無法開啟對戰。' });
@@ -566,6 +592,11 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       && !rankedRules.has(receipt?.channel.rule));
   }
 
+  // MatchView#roomClickHandler: a full room offers the watch button when the channel's watch mode is on.
+  function canWatch(room) {
+    return Boolean(roomArt?.watch && room?.players[0] && room.players[1] && receipt?.channel.watchMode === 1);
+  }
+
   function roomSeatKey(room) {
     return room && JSON.stringify([room.id, room.rule, room.players]);
   }
@@ -576,7 +607,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     const current = selectedRoom();
     if (!current && selectedRoomId !== undefined && view.dataset.phase !== 'joining') {
       setRoomSelection(undefined);
-      if (view.dataset.phase === 'guest-wait') {
+      if (view.dataset.phase === 'guest-wait' || view.dataset.phase === 'watch-confirm') {
         setPhase('rooms');
         roomTitle.focus({ preventScroll: true });
       }
@@ -587,6 +618,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     }
     paintRooms(rows);
     join.hidden = view.dataset.phase !== 'rooms' || !canJoin(current);
+    watchButton.hidden = view.dataset.phase !== 'rooms' || !canWatch(current);
   }
 
   function setRoomSelection(room) {
@@ -595,6 +627,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     else delete view.dataset.selectedRoomId;
     paintRoomPreview(room);
     join.hidden = view.dataset.phase !== 'rooms' || !canJoin(room);
+    watchButton.hidden = view.dataset.phase !== 'rooms' || !canWatch(room);
   }
 
   function selectRoom(room) {
@@ -791,7 +824,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
 
   function startWaiting() {
     stopWaitingText?.();
-    const stopText = animateWaitingText(get('#lobby-match-host-message'), get('#lobby-match-host-description').textContent, roomArt.animation);
+    const stopText = animateWaitingText(get('#lobby-match-host-message'), hostDescription.textContent, roomArt.animation);
     // MatchWaitingView calls Unlight.dummyClick on every pass so a long wait never counts as idle time.
     noteOperation();
     const keepAwake = setInterval(noteOperation, 1000);
@@ -890,6 +923,52 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     updateRoomList(opened.readRooms?.() ?? [created]);
   }
 
+  // MatchView#pushRoomWatchButtonHandler disables the hall and shows WatchConfirmPanel for the selected room.
+  function showWatchConfirm() {
+    if (view.dataset.phase !== 'rooms' || drawerOpen() || warningOpen || !receipt || !canWatch(selectedRoom())) return;
+    setPhase('watch-confirm');
+    watchYes.focus({ preventScroll: true });
+  }
+
+  function closeWatchConfirm() {
+    if (view.dataset.phase !== 'watch-confirm') return;
+    setPhase('rooms');
+    (watchButton.hidden ? roomTitle : watchButton).focus({ preventScroll: true });
+  }
+
+  // MatchView#roomWatchStartHandler acts only while the room is still full; WatchWaitingView shows the waiting panel.
+  async function startWatch() {
+    const room = selectedRoom();
+    if (view.dataset.phase !== 'watch-confirm' || !receipt || !room?.players[1]) return;
+    const opened = receipt;
+    const connectionSignal = AbortSignal.any([attempt.signal, lifetime]);
+    hostDescription.textContent = roomArt.watchText;
+    setPhase('watching');
+    startWaiting();
+    hostCancel.focus({ preventScroll: true });
+    let watched;
+    try {
+      watched = await session.watchMatchRoom(room.id, { signal: connectionSignal });
+    } catch {
+      if (connectionSignal.aborted || opened !== receipt) return;
+      // WatchCtrl#watchCancelSuccess: the panel closes and MatchView enables the hall again.
+      hostDescription.textContent = roomArt.waitingText;
+      setPhase('rooms');
+      updateRoomList(opened.readRooms?.() ?? roomRows);
+      roomTitle.focus({ preventScroll: true });
+      return;
+    }
+    if (connectionSignal.aborted || opened !== receipt) return;
+    hostDescription.textContent = roomArt.waitingText;
+    void handOff(opened, watched, connectionSignal, selectedChannel(), () => session.returnFromMatchWatch, { awaitDuel: false });
+  }
+
+  function cancelWatch() {
+    if (view.dataset.phase !== 'watching' || !session.cancelMatchWatch?.()) return;
+    playBackClick();
+    setPhase('watch-cancelling');
+  }
+
   async function cancelHost() {
     if (view.dataset.phase !== 'hosting' || !receipt || !hosting || warningOpen) return;
     const opened = receipt;
@@ -912,7 +991,13 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   listen(join, 'click', () => { void joinRoom(); });
   listen(createDialog, 'submit', event => { void createRoom(event); });
   listen(createCancel, 'click', cancelDraft);
-  listen(hostCancel, 'click', () => { void cancelHost(); });
+  listen(hostCancel, 'click', () => {
+    if (view.dataset.phase === 'watching') cancelWatch();
+    else void cancelHost();
+  });
+  listen(watchButton, 'click', showWatchConfirm);
+  listen(watchYes, 'click', () => { void startWatch(); });
+  listen(watchNo, 'click', closeWatchConfirm);
   listen(nameInput, 'keydown', event => {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
@@ -931,11 +1016,24 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     place(hostWait, waiting.panel.box);
     place(hostCancel, waiting.cancel.box);
     place(get('#lobby-match-host-message'), waiting.textBox);
-    get('#lobby-match-host-description').textContent = waiting.text;
+    hostDescription.textContent = waiting.text;
     const canCreate = Boolean(art.roomCreate && session.createMatchRoom && session.cancelMatchRoom);
     const canGuestJoin = Boolean(art.buttons.roomJoin && session.joinMatchRoom);
-    roomArt = { row: art.roomRow, preview: art.roomPreview, animation: waiting.animation, create: canCreate, join: canGuestJoin };
+    const canWatchRoom = Boolean(art.buttons.roomWatch && art.watchConfirm && session.watchMatchRoom && session.returnFromMatchWatch);
+    roomArt = { row: art.roomRow, preview: art.roomPreview, animation: waiting.animation, create: canCreate, join: canGuestJoin,
+      watch: canWatchRoom, waitingText: waiting.text, watchText: art.watchConfirm?.waitingText };
     if (canGuestJoin) skin(join, art.buttons.roomJoin);
+    if (canWatchRoom) {
+      skin(watchButton, art.buttons.roomWatch);
+      const confirm = art.watchConfirm;
+      place(watchConfirm, confirm.panel.box);
+      get('#lobby-match-watch-title').textContent = confirm.title;
+      const message = get('#lobby-match-watch-message');
+      message.textContent = confirm.text;
+      place(message, confirm.textBox);
+      place(watchYes, confirm.buttons.yes.box);
+      place(watchNo, confirm.buttons.no.box);
+    }
     if (!canCreate) return;
     const config = art.roomCreate;
     place(createDialog, config.panel.box);

@@ -31,6 +31,7 @@ PINS = {
     "gemFrame": ("data/image/item_cardframe.swf", "ccc9f157c5cabcf205d290a96911436882ff9b2942bde277ea53dd21baf1383e"),
     "gemIcon": ("public/image/avatar_items/item_a_a001.swf", "5ddf65c7bcf5692af534021694e9019ed771735bbf9fb02159e46e6e4bc05d3e"),
     "levelUp": ("data/image/game/result/lvup_avatar.swf", "38bf03a787bc280add1f96b0e7be6621a9a6348eeca435f6dae60943d788c2f8"),
+    "watchResult": ("data/image/game/result_watch.swf", "b32292712b48295db78845a59b1ac02950984520a96de0fd71992685eefdafff"),
 }
 TREASURE_SOUND = ("public/sound/se/ulse23.mp3", "35144255330e5f81d9445b831f4df7e0ee769191eaed509e6c7d53c5a594a430")
 GEM_TITLE = "GET GEM!!"
@@ -255,6 +256,15 @@ def generate(args):
     quest_over = emit_bitmap("quest", 5, "quest-ok-over.png", (160, 40), 0, 0,
                              sourceButton=7, sourceStates=["over", "down", "hitTest"])
 
+    # WatchResultScene: the ResultImage stamp at (380, 195), and WatchResultPanel (result_watch.swf, its one bitmap
+    # placed at y=386) sliding from x=1500 to 0 in 0.2 s, holding 3 s, then on to -1500. The winner's name is a
+    # Label at (325, 389), 180x50, 20 px, centred, under a white GlowFilter.
+    watch = {"winner": emit_bitmap("watchResult", 1, "watch-winner.png", (760, 40), 0, 386,
+                                   sourceShape=2, sourceSprite=3, sourceFrame=1),
+             "stampOffsetY": 195 - RESULT_ORIGIN[1],
+             "label": {"x": 325, "y": 389, "width": 180, "height": 50, "fontSize": 20},
+             "slide": {"fromX": 1500, "toX": -1500, "durationMs": 200, "easing": "sine-out"}, "holdMs": 3000}
+
     quest = {}
     for name, bitmap_id, y, height, button_y, sprite_id in (("clear", 9, 184, 144, 288, 11),
                                                           ("failed", 1, 208, 104, 272, 8)):
@@ -299,7 +309,7 @@ def generate(args):
              "assetLicense": "CC-BY-ND-4.0", "renderer": "JPEXS FFDec 26.6.0", "rendererSha256": FFDEC_SHA256,
              "outcomes": outcomes, "rewards": {"plate": plate, "labels": reward_positions()},
              "ok": {"up": duel_up, "over": duel_over, "down": duel_over, "hit": [576, 600, 159.95, 31.95]},
-             "quest": quest, "levelUp": level_up, "treasure": treasure, "provenance": provenance}
+             "quest": quest, "levelUp": level_up, "treasure": treasure, "watch": watch, "provenance": provenance}
     (args.output / "index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
 
 

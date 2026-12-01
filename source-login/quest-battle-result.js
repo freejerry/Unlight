@@ -473,3 +473,47 @@ export function mountQuestDuelResult(battle, {
 
   return { ready: present(), setCanReturn, setLevelUp, setReward, dispose };
 }
+
+/**
+ * WatchResultScene#getShowResultThread: the spectator sees the ResultImage stamp at (380, 195) — win when SC92 names
+ * a winner, draw otherwise — with WatchResultPanel and the winner's name sliding in, a 3 s hold, then both leave.
+ * GameView#viewWatchResult skips the scene when the replay did not end normally.
+ */
+export async function playWatchResult(battle, { end, winnerName = '', signal }) {
+  if (!end || signal?.aborted) return;
+  const assets = await untilAbort(loadArt(), signal);
+  if (signal.aborted) return;
+  const watch = assets?.watch;
+  const result = winnerName !== '' ? 'win' : 'draw';
+  const name = winnerName.replace('_rename', '');
+  const overlay = nodeIn(battle, 'section', 'quest-battle-watch-result');
+  overlay.dataset.result = result;
+  overlay.setAttribute('role', 'status');
+  overlay.setAttribute('aria-label', result === 'win' ? `勝者 ${name}` : '平手');
+  Object.assign(overlay.style, { position: 'absolute', inset: '0', zIndex: '40', overflow: 'hidden', pointerEvents: 'none' });
+  const stamp = graphic(overlay, null, 'quest-battle-watch-result-call');
+  stamp.style.translate = `0 ${watch?.stampOffsetY ?? -55}px`;
+  const panel = nodeIn(overlay, 'div', 'quest-battle-watch-winner');
+  Object.assign(panel.style, { position: 'absolute', inset: '0', transform: `translateX(${watch?.slide.fromX ?? 1500}px)` });
+  const bar = graphic(panel, await untilAbort(decode(resultArt, watch?.winner), signal));
+  bar.classList.add('quest-battle-watch-winner-bar');
+  const label = nodeIn(panel, 'div', 'quest-battle-watch-winner-name');
+  label.textContent = name;
+  const box = watch?.label ?? { x: 325, y: 389, width: 180, height: 50, fontSize: 20 };
+  put(label, box);
+  Object.assign(label.style, { fontSize: `${box.fontSize}px`, textAlign: 'center', lineHeight: '26px',
+    color: '#0b333c', textShadow: '0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff' });
+  const slideMs = watch?.slide.durationMs ?? 200;
+  const shown = [playTrack(stamp, assets?.outcomes?.[result], 2000, signal)];
+  if (result === 'win') shown.push(slide(panel, 'X', watch?.slide.fromX ?? 1500, slideMs, signal));
+  await Promise.all(shown);
+  await wait(watch?.holdMs ?? 3000, signal);
+  if (signal.aborted) return;
+  const hidden = [fade(stamp, 1, 0, 200, signal)];
+  if (result === 'win') {
+    hidden.push(tween(panel, [{ transform: 'none' }, { transform: `translateX(${watch?.slide.toX ?? -1500}px)` }],
+      slideMs, signal));
+  }
+  await Promise.all(hidden);
+  label.textContent = '';
+}

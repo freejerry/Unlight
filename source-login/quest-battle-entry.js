@@ -8,7 +8,7 @@ import { createQuestFeatPlayback } from './quest-battle-feat.js';
 import {
   animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
-import { mountQuestDuelResult } from './quest-battle-result.js';
+import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
@@ -334,8 +334,20 @@ function mountDeckStock(battle, initialCount, signal) {
     await Promise.all([growth, sound]);
   }
 
+  /** DeckArea#resetDeck: WatchServer's SC94 restates the stock when a spectator joins mid-duel. */
+  function reset(size) {
+    if (!Number.isInteger(size) || size < 0 || signal.aborted) return;
+    cancelInitial?.();
+    cancelInitial = undefined;
+    count = size;
+    paint(0);
+    if (reduced()) paint(count);
+    else animateInitialDeckCount(count, paint, signal);
+    playQuestBattleEffect('deck-init-start', signal);
+  }
+
   return {
-    root, startDeal, rebuild,
+    root, startDeal, rebuild, reset,
     deal() { if (count > 0 && !signal.aborted) paint(--count); },
   };
 }
@@ -930,6 +942,8 @@ function renderHealth(layerNode, assets, encounter, definitions, signal) {
 }
 
 async function actionCards(ids, signal) {
+  // A spectator's masked host cards use negative stand-ins and have no catalog face.
+  ids = ids.filter(id => id > 0);
   if (!ids.length || signal.aborted) return new Map();
   const query = new URLSearchParams();
   for (const id of new Set(ids)) query.append('id', String(id));
@@ -959,9 +973,18 @@ function playerCard(parent, entry, index, count) {
   card.dataset.kind = entry.kind;
   const label = `${entry.kind === 'event' ? '事件牌' : '行動牌'} ${entry.id}，${entry.up ? '正向' : '反向'}`;
   card.setAttribute('aria-label', label);
-  const detail = document.createElement('span');
-  detail.textContent = `#${entry.id}`;
-  card.append(detail);
+  if (entry.id < 0) {
+    // AudienceHand deals the host's cards face down.
+    card.setAttribute('aria-label', entry.kind === 'event' ? '事件牌背面' : '行動牌背面');
+    card.dataset.masked = 'true';
+    const back = document.createElement('canvas');
+    void renderActionCard(back, null, { back: true });
+    card.append(back);
+  } else {
+    const detail = document.createElement('span');
+    detail.textContent = `#${entry.id}`;
+    card.append(detail);
+  }
   placeHandCard(card, questHandCardPosition(index, count));
   parent.append(card);
   return card;
@@ -1225,6 +1248,91 @@ function bringOnStands(nodes, signal, framesPerSecond) {
   }));
 }
 
+/**
+ * DuelAvatars in watch mode: AvatarBase shows the "watch" sign and the "watchout" button instead of the spectator's
+ * own avatar, with the host's name label. The button opens WatchExitPanel; Yes sends WatchCtrl.watchFinish.
+ */
+function renderWatchAvatar(battle, parent, art, { ownerName = '', leave }, signal) {
+  if (!art) return null;
+  sprite(parent, art.sign)?.classList.add('quest-battle-watch-sign');
+  const owner = art.ownerName;
+  const name = output(parent, 'quest-battle-watch-owner', '', owner.x, owner.y, owner.width, owner.height);
+  name.textContent = ownerName.replace('_rename', '');
+  name.style.color = owner.color;
+  name.style.textAlign = owner.align;
+  const [x, y, width, height] = art.roomOut.hit;
+  const out = document.createElement('button');
+  out.type = 'button';
+  out.id = 'quest-battle-watch-out';
+  out.setAttribute('aria-label', '退出觀戰');
+  place(out, x, y, width, height);
+  for (const state of ['up', 'over']) {
+    const image = sprite(out, { ...art.roomOut[state], x: art.roomOut[state].x - x, y: art.roomOut[state].y - y });
+    image?.classList.add(`quest-battle-art-${state}`);
+  }
+  parent.append(out);
+  const panel = document.createElement('section');
+  panel.id = 'quest-battle-watch-exit';
+  panel.className = 'stage-panel';
+  panel.setAttribute('role', 'alertdialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-labelledby', 'quest-battle-watch-exit-title');
+  panel.setAttribute('aria-describedby', 'quest-battle-watch-exit-message');
+  panel.hidden = true;
+  // WatchExitPanel: Panel (255, 230, 250x150), Label (13, 60, 228x50), Yes (40, 100) and No (150, 100), 60x23.
+  place(panel, 255, 230, 250, 150);
+  const title = document.createElement('h2');
+  title.id = 'quest-battle-watch-exit-title';
+  title.className = 'stage-panel-title';
+  title.textContent = '退出';
+  const message = document.createElement('p');
+  message.id = 'quest-battle-watch-exit-message';
+  message.textContent = '確定要退出嗎？';
+  place(message, 13, 60, 228, 50);
+  const buttons = [['yes', 'Yes', 40], ['no', 'No', 150]].map(([key, label, left]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = `quest-battle-watch-exit-${key}`;
+    button.className = 'match-room-panel-button';
+    button.textContent = label;
+    place(button, left, 100, 60, 23);
+    return button;
+  });
+  panel.append(title, message, ...buttons);
+  battle.append(panel);
+  let enabled = true;
+  // GameView#watchRoomOutBtnClickHandler turns the avatar base's mouse off until No restores it.
+  const close = () => {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    out.disabled = !enabled;
+    if (enabled) out.focus({ preventScroll: true });
+  };
+  out.addEventListener('click', () => {
+    if (!enabled) return;
+    out.disabled = true;
+    panel.hidden = false;
+    buttons[0].focus({ preventScroll: true });
+  }, { signal });
+  buttons[0].addEventListener('click', () => {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    enabled = false;
+    out.disabled = true;
+    leave?.();
+  }, { signal });
+  buttons[1].addEventListener('click', close, { signal });
+  panel.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); }, { signal });
+  return {
+    // GameView#viewWatchResult turns the avatar base's mouse off once the replay finishes.
+    disable() {
+      enabled = false;
+      out.disabled = true;
+      panel.hidden = true;
+    },
+  };
+}
+
 function cloneAvatar(parent, source, x, y) {
   if (!source || !['ready', 'partial'].includes(source.dataset.avatarState)) return null;
   const canvas = document.createElement('canvas');
@@ -1346,7 +1454,7 @@ function gaugeLine(parent, { x, y, width, height, direction }) {
   return line;
 }
 
-function startMoveTimer(parent, time, signal, onTimeout, combat = false) {
+function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen = false) {
   if (!time) return () => {};
   const base = sprite(parent, time.base);
   const meter = output(parent, combat ? 'quest-battle-combat-time' : 'quest-battle-move-time', 'sr-only', 0, 0);
@@ -1396,6 +1504,8 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false) {
       line.style.background = `color-mix(in srgb, ${colors[first]} ${100 - weight}%, ${colors[first + 1]})`;
     }
     if (signal.aborted) return;
+    // PhaseTimer#onTimerStart only resets the gauge for a spectator: no countdown and no timeout.
+    if (frozen) return;
     if (remaining > 0) frame = requestAnimationFrame(draw);
     else onTimeout?.();
   }
@@ -2030,32 +2140,36 @@ function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands) {
   return async () => { await Promise.all(poses.map(exit => exit())); cutIn.remove(); };
 }
 
-function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sides = 'both' } = {}) {
+function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sides = 'both', openPlayer = false } = {}) {
   const rows = [
     [hands.playerTable, result.playerCards, false, 380, 389, false],
     [hands.opponentTable, result.opponentCards, result.opponentLocked, 378, 127, true],
   ].filter(([, , , , , foe]) => sides === 'both' || sides === (foe ? 'opponent' : 'player'));
   const definitions = actionCards(rows.flatMap(([, cards, locked]) => locked ? [] : cards.map(card => card.id)), signal);
-  return Promise.all(rows.map(async ([parent, cards, locked, cx, cy, side]) => {
-    const backs = side ? Array.from(parent.children).filter(node => node.classList.contains('quest-battle-dealt-back')) : [];
+  // A spectator's AudienceHand opens its table with the same OpenTableCardsThread as FoeHand, before the foe's.
+  const reveal = async ([parent, cards, locked, cx, cy, foe]) => {
+    const side = foe || openPlayer;
+    const backs = foe ? Array.from(parent.children).filter(node => node.classList.contains('quest-battle-dealt-back'))
+      : side ? cards.map(() => { const back = document.createElement('canvas'); void renderActionCard(back, null, { back: true }); return back; })
+        : [];
     parent.replaceChildren();
     parent.dataset.count = String(cards.length);
-    parent.dataset.locked = String(side ? result.opponentLocked : result.playerLocked);
-    if (side) parent.setAttribute('aria-label', `對手${locked ? '封鎖' : '亮出'} ${cards.length} 張牌`);
+    parent.dataset.locked = String(foe ? result.opponentLocked : result.playerLocked);
+    if (foe) parent.setAttribute('aria-label', `對手${locked ? '封鎖' : '亮出'} ${cards.length} 張牌`);
     const nodes = cards.map(({ id, up }, index) => {
-      const card = document.createElement(side ? 'div' : 'li');
+      const card = document.createElement(foe ? 'div' : 'li');
       card.className = 'quest-battle-hand-card quest-battle-reveal-card';
       if (!locked) {
         card.dataset.cardId = String(id);
         card.dataset.up = String(up);
       }
       card.dataset.locked = String(locked);
-      const x = cx + (index - (cards.length - 1) / 2) * (side ? -60 : 60);
+      const x = cx + (index - (cards.length - 1) / 2) * (foe ? -60 : 60);
       place(card, x, cy);
       parent.append(card);
       const back = backs[index];
       if (back) {
-        const dx = Number.parseFloat(back.style.left) - x;
+        const dx = foe ? Number.parseFloat(back.style.left) - x : 0;
         back.classList.remove('quest-battle-dealt-back');
         back.removeAttribute('style');
         card.append(back);
@@ -2079,8 +2193,10 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sid
       if (side && painted && !locked) await animate(canvas, [{ scale: '.02 1' }, { scale: '1 1' }], duration, signal);
       else if (side && !reduced()) await wait(duration, signal);
     }
-    if (side && (nodes.length || holdEmptyOpponent) && !reduced()) await wait(300, signal);
-  }));
+    if (side && (nodes.length || (foe && holdEmptyOpponent)) && !reduced()) await wait(300, signal);
+  };
+  if (!openPlayer) return Promise.all(rows.map(reveal));
+  return rows.reduce((previous, row) => previous.then(() => signal.aborted ? undefined : reveal(row)), Promise.resolve());
 }
 
 function opponentRevealKey({ opponentLocked, opponentBackCount = 0, opponentCards }) {
@@ -2192,7 +2308,7 @@ function showMoveArrows(battle, assets, result, signal) {
 
 async function renderBattleHud(battle, sourceAvatar, {
   assets, encounter, scene, matchPlay, readMatchReward, readRewardLevel, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-  returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth, matchOpponentBar,
+  returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth, matchOpponentBar, watch,
 }) {
   const readBattle = () => matchPlay ? matchPlay.snapshot : scene?.snapshot.adventure?.battle;
   const { hud } = assets;
@@ -2212,7 +2328,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
   const avatar = layer(battle, 'quest-battle-avatar-layer', 11);
   if (hud.movePresentation?.avatarBase) sprite(avatar, { ...hud.movePresentation.avatarBase, depth: undefined });
-  const avatarClip = cloneAvatar(avatar, sourceAvatar, 590, 473);
+  const audience = matchPlay?.audience === true;
+  const avatarClip = audience ? null : cloneAvatar(avatar, sourceAvatar, 590, 473);
+  const watchAvatar = audience ? renderWatchAvatar(battle, avatar, hud.movePresentation?.watch, watch ?? {}, signal) : null;
   let battlefield = initialStage;
   const main = layer(battle, 'quest-battle-hud', 14, 'quest-battle-hud');
   const player = encounter.playerCardIds[0];
@@ -2236,8 +2354,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   const table = layer(main, 'quest-battle-table', 1);
   const controls = layer(main, 'quest-battle-move-controls', 2, 'quest-battle-move-controls');
   controls.hidden = true;
-  sprite(controls, hud.done?.plate);
-  const drawDone = matchPlay ? layer(main, 'quest-battle-draw-ok', 2, 'quest-battle-draw-ok') : null;
+  if (!audience) sprite(controls, hud.done?.plate);
+  // DropTable#initButton leaves the done button invisible for a spectator, the draw phase included.
+  const drawDone = matchPlay && !audience ? layer(main, 'quest-battle-draw-ok', 2, 'quest-battle-draw-ok') : null;
   if (drawDone) {
     drawDone.hidden = true;
     drawDone.setAttribute('aria-hidden', 'true');
@@ -2246,7 +2365,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
   const combatControls = layer(main, 'quest-battle-combat-controls', 2, 'quest-battle-combat-controls');
   combatControls.hidden = true;
-  sprite(combatControls, hud.done?.plate);
+  if (!audience) sprite(combatControls, hud.done?.plate);
   const turn = output(main, 'quest-battle-turn', 'sr-only', 0, 0);
   turn.setAttribute('aria-label', '回合');
   let bonusLayer;
@@ -2265,6 +2384,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
   }
   const deck = mountDeckStock(battle, encounter.duel.deckSize, signal);
+  let shownDeckReset;
   const roster = layer(battle, 'quest-battle-roster', 30);
   const status = output(main, 'quest-battle-status', 'sr-only', 178, 24);
   status.setAttribute('role', 'status');
@@ -2316,7 +2436,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const battleChrome = [standees, base, deck.root, skills?.strip, skills?.detailLayer, handPlate, avatar, main, chat,
     gameLog?.root, chatTabs?.root, chatTalk?.root, chatInput, bonusLayer, roster, reserveTabs?.root, opponentTab?.root].filter(Boolean);
   const move = createQuestBattleMove({ battle, scene: matchPlay ?? scene, readBattle, encounterKey: encounter.key, hud, hands, controls, combatControls, status,
-    multi: encounter.duel.multi, signal, isCurrent, animate, wait,
+    multi: encounter.duel.multi, signal, isCurrent, animate, wait, audience: matchPlay?.audience === true,
     holdCardUse({ sequence, turn, exchangeKey }) {
       return latest?.extraDeckRebuilds?.some(step => step.turn === turn && step.exchangeKey === exchangeKey
         && step.useSequence === sequence && step.sequence > extraDeckRebuildSequence);
@@ -2337,7 +2457,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       view.updateRoster(row);
       return view;
     },
-    animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true), status });
+    animate, startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience), status });
   void battleCardControls(signal, { bowMark: Boolean(matchPlay) }).then(move.installCardArt);
   const distance = encounter.duel.distance;
   battle.dataset.distance = String(distance);
@@ -2911,7 +3031,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     hands.opponentTable.hidden = false;
     // FoeHand's opening thread keeps its final pause even when no opponent cards were placed.
     await Promise.all([
-      revealMoveCards(hands, result, signal, { holdEmptyOpponent: true }),
+      revealMoveCards(hands, result, signal, { holdEmptyOpponent: true, openPlayer: audience }),
       featPlayback.play(latest.feats?.used, visibleTurn, null),
     ]);
     if (signal.aborted || !isCurrent()) return;
@@ -2984,7 +3104,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       active.view = createQuestBattleExchange(battle, {
         signal, isCurrent, assets: hud.combat, status, hands, move, combatControls, showTable, showPhase, layer, sprite, place, animate, wait,
         cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands),
-        startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true),
+        startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
         playBonus,
@@ -3020,7 +3140,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           const spent = new Set(reveal.playerCards.map(({ id }) => id));
           for (const card of Array.from(hands.player.children)) if (spent.has(Number(card.dataset.cardId))) card.remove();
           const sides = matchPlay && shownOpponent === opponentRevealKey(reveal) ? 'player' : 'both';
-          await revealMoveCards(hands, reveal, signal, { sides });
+          await revealMoveCards(hands, reveal, signal, { sides, openPlayer: audience });
         },
       });
       covered.draw(null, 0, false);
@@ -3082,7 +3202,36 @@ async function renderBattleHud(battle, sourceAvatar, {
     resultStatus.className = outcomeState === 'uncertain' ? 'quest-battle-status' : 'sr-only';
   }
 
+  // GameView#viewWatchResult then #watchFinishGame: the stamp and winner bar when the replay ended normally, then
+  // bringAllOff (the HUD fades out over 0.5 s) and the return to the Match room list.
+  async function presentWatchFinish({ end, winnerName, roomOut, aborted }) {
+    drawing?.controller.abort();
+    onBattleFinish?.();
+    void closeMoveCutIns();
+    renderedState = 'terminal';
+    battle.dataset.phase = 'terminal';
+    battle.dataset.watchFinish = roomOut ? 'room-out' : aborted ? 'aborted' : 'finished';
+    stopTimer?.();
+    combatControls.hidden = controls.hidden = true;
+    move.setCombatRole(undefined);
+    watchAvatar?.disable();
+    setOpponentInspectionEnabled(false);
+    if (!roomOut && !aborted) await playWatchResult(battle, { end, winnerName, signal });
+    if (signal.aborted || !isCurrent()) return;
+    standEffectScopes.clear();
+    const pieces = [...battleChrome, hands.root];
+    if (matchOpponentBar) pieces.push(matchOpponentBar);
+    for (const node of pieces) node.inert = true;
+    await Promise.all([passiveBadges?.setShown(false),
+      ...pieces.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 500, signal))]);
+    if (signal.aborted || !isCurrent()) return;
+    for (const node of pieces) node.hidden = true;
+    battle.dataset.watchFinish = 'returning';
+    returnToMap?.();
+  }
+
   async function presentDuelResult() {
+    if (audience) return presentWatchFinish(latest.outcome.duel);
     drawing?.controller.abort();
     onBattleFinish?.();
     void closeMoveCutIns();
@@ -3160,7 +3309,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     } else if (phase === 'move' && !stopTimer) {
       move.beginMove(visibleTurn);
       endCutIns = showMoveCutIns(battle, hud.movePresentation, actors, signal, undefined, stands);
-      stopTimer = startMoveTimer(main, hud.time, signal, move.onTimeout);
+      stopTimer = startMoveTimer(main, hud.time, signal, move.onTimeout, false, audience);
       playQuestBattleEffect('phase', signal);
     }
   }
@@ -3240,6 +3389,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       move.attach(current.metadata);
       battle.dataset.drawState = 'settled';
       updatePassivePresentation();
+      syncDeckReset();
       return;
     }
     current.pending = true;
@@ -3403,7 +3553,12 @@ async function renderBattleHud(battle, sourceAvatar, {
     setOpponentInspectionEnabled(battleInspectable && (!terminalTask || opponentInspectionEnabled));
     if (outcome) updateDuelOutcome(outcome);
     if (terminalTask) return;
-    if (!matchPlay && !combatView && latest.phase === 'terminal' && outcome?.duel) {
+    // WatchServer#scWatchDuelRoomOut and an aborted replay clear the queued presentation (commandClear).
+    if (audience && outcome?.duel && (outcome.duel.roomOut || outcome.duel.aborted)) {
+      terminalTask = presentWatchFinish(outcome.duel);
+      return;
+    }
+    if ((!matchPlay || audience) && !combatView && latest.phase === 'terminal' && outcome?.duel) {
       terminalTask = presentDuelResult();
       return;
     }
@@ -3414,7 +3569,8 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (!active.settled) return;
       if (active.transformUnavailable) return;
       skillPresentation.release(active.key);
-      if (source?.boundary === 'terminal' && outcome?.duel) {
+      // WatchServer's SC92 can follow an exchange that already closed toward the next turn (the turn-18 limit).
+      if ((source?.boundary === 'terminal' || (audience && latest.phase === 'terminal')) && outcome?.duel) {
         terminalTask = presentDuelResult();
         return;
       }
@@ -3512,10 +3668,18 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (Number.isFinite(latest.moveStartedAt)) battle.dataset.moveStartedAt = String(latest.moveStartedAt);
   }
 
+  // Flash deals the restated hand from SC15 before SC94 resets DeckArea, so the stock waits for the deal to settle.
+  function syncDeckReset() {
+    if (!latest?.deckReset || latest.deckReset.sequence === shownDeckReset || !drawn || drawing?.turn !== latest.turn) return;
+    shownDeckReset = latest.deckReset.sequence;
+    deck.reset(latest.deckReset.count);
+  }
+
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next) return;
     latest = withGameHitPoints(next);
     gameLog?.update(latest.messages);
+    syncDeckReset();
     syncRevealedOpponents(latest.roster?.opponent);
     connectMatchReward();
     if (matchPlay) {
@@ -3602,7 +3766,7 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
 
 export async function mountMatchBattleOpening(view, {
   assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
-  loadCards, onBattleFinish, onBattleSound, returnFromBattle,
+  loadCards, onBattleFinish, onBattleSound, returnFromBattle, watch,
 }) {
   const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
   if (signal.aborted) return;
@@ -3622,7 +3786,7 @@ export async function mountMatchBattleOpening(view, {
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted, matchPlay, readMatchReward, readRewardLevel,
     loadCards, onBattleFinish, onBattleSound, returnToMap: returnFromBattle,
-    initialStage, passiveArt, matchOpponentBar,
+    initialStage, passiveArt, matchOpponentBar, watch,
   });
 }
 

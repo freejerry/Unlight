@@ -12,9 +12,15 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
   const { room, role, opening, play, avatarBefore } = duel;
   const { stage, playerCardIds, opponentCardIds, deckSize, distance, multi, opponentName } = opening;
   const ids = [...new Set([...playerCardIds, ...opponentCardIds].filter(id => id > 0))];
-  const opponentAvatarId = room.players[role === 'host' ? 1 : 0].id;
+  const audience = role === 'audience';
+  // A spectator watches the host as its player A against the guest.
+  const opponentAvatarId = room.players[role === 'guest' ? 0 : 1].id;
   const opponentAvatar = document.createElement('canvas');
   const readSignal = AbortSignal.any([signal, AbortSignal.timeout(9000)]);
+  const renderParticipant = (canvas, avatarId) => session.readMatchRoomAvatar(avatarId, { signal: readSignal })
+    .then(profile => renderLobbyAvatar(canvas, profile.equippedPartIds, { signal: readSignal, fadeOnly: true }));
+  // Opening#initializeAvatarClip loads the host on the right and the guest on the left for a spectator.
+  const hostAvatar = audience ? document.createElement('canvas') : null;
   const experienceTable = avatarBefore && loadExperienceTable(signal);
   async function readRewardLevel({ totalExp }) {
     const table = await experienceTable;
@@ -35,8 +41,8 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
     readOpeningData('/source-login/quest-art/sources.json', readSignal),
     readOpeningData('/source-login/match-art/index.json', readSignal),
     loadCards(ids, { signal: readSignal }),
-    session.readMatchRoomAvatar(opponentAvatarId, { signal: readSignal }).then(profile =>
-      renderLobbyAvatar(opponentAvatar, profile.equippedPartIds, { signal: readSignal, fadeOnly: true })),
+    audience ? renderParticipant(opponentAvatar, opponentAvatarId).catch(() => {}) : renderParticipant(opponentAvatar, opponentAvatarId),
+    audience && renderParticipant(hostAvatar, room.players[0].id).catch(() => {}),
   ]);
   const layers = battle.stages[stage]?.layers;
   if (!layers?.length || !match.gameOpening?.down?.frames?.length || !await prepareQuestBattleStage(layers)) {
@@ -47,11 +53,15 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
   const assets = { ...battle, opening: { ...battle.opening, down: match.gameOpening.down } };
   const encounter = {
     key: room.id, stage, playerCardIds, opponentCardIds, opponentName,
-    playerDamage: playerCardIds.map(() => 0), opponentDamage: opponentCardIds.map(() => 0),
+    // WatchServer#do_determine_session restates the damage taken before a spectator joined.
+    playerDamage: opening.playerDamage ?? playerCardIds.map(() => 0),
+    opponentDamage: opening.opponentDamage ?? opponentCardIds.map(() => 0),
     duel: { deckSize, distance, multi },
   };
   return view => mountMatchBattleOpening(view, {
-    assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay: play,
+    assets, layers, encounter, definitions, signal, matchPlay: play,
+    sourceAvatar: audience ? opponentAvatar : sourceAvatar, opponentAvatar: audience ? hostAvatar : opponentAvatar,
+    watch: audience ? { ownerName: room.players[0].name, leave: () => duel.leave() } : undefined,
     loadCards, onBattleFinish, onBattleSound, returnFromBattle, readMatchReward: () => duel.reward, readRewardLevel,
   });
 }

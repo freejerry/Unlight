@@ -150,7 +150,7 @@
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知、Game 開場，以及頻道與對戰聊天。快速比賽與切換牌組待接入。 |
-| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領獎、猜高成功、猜錯退出、四葉草重猜、白色石楠 1 不足與石楠 3 補正、升級及同頻道載入返場。3vs3 已實跑開場、對手候補遮蔽、首回合主動換角、死亡換角、18 回合連續對戰，以及第 18 回合依總 HP 判定的勝、敗與和局。真人對戰已改用任務戰鬥核心。3vs3 全滅收場已實跑。其他技能的真人實跑、戰鬥訊息、其他道具等級及失效道具提示、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [猜錯與道具](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [3vs3 原版盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-3v3-roster-switch-source.md) |
+| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領獎、猜高成功、猜錯退出、四葉草重猜、白色石楠 1 不足與石楠 3 補正、升級及同頻道載入返場。3vs3 已實跑開場、對手候補遮蔽、首回合主動換角、死亡換角、18 回合連續對戰，以及第 18 回合依總 HP 判定的勝、敗與和局。真人對戰已改用任務戰鬥核心。3vs3 全滅收場已實跑。其他技能的真人實跑、戰鬥訊息、其他道具等級及失效道具提示與襲擊仍待驗收。1vs1 旁觀已實跑，見[新版觀戰實作](#新版觀戰實作)。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [猜錯與道具](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [3vs3 原版盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-3v3-roster-switch-source.md) |
 | AP／免費對戰次數 | 普通 1vs1 完賽後驗到兩端免費場次 3→2。敗方 AP 維持 5/5，勝方因升級取得 6/6，返場顯示與 Ruby 存檔一致。免費場次用完後的 AP 扣除待驗收。 [雙端實測](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
 
@@ -176,6 +176,29 @@
 ### 旁觀
 
 只有可旁觀頻道且房間符合條件時顯示旁觀。滿房列表會依 watch 狀態決定旁觀或拒絕。WatchWaitingView 先確認並連線，Watch Server 從 MatchLog 和暫存 WatchDuel 套用 1v1／3v3 開場，初始過場後再取進度與延遲事件。觀眾端要保留晚加入同步、對戰中止和賽果，禁用玩家的牌、猜牌和角色控制，沒有玩家 AP／獎勵。退出確認後送原版 `cs_watch_finish`，清理獨立的旁觀與聊天訂閱。要包含房間刪除、未開始、無權旁觀、空狀態和晚入場。 [WatchWaitingView](../../../app/client/src/view/WatchWaitingView.as#L104) · [WatchCtrl](../../../app/client/src/controller/WatchCtrl.as#L168) · [Watch Ruby 開場](../../../app/server/src/controller/watch_controller.rb#L23) · [進度／退出](../../../app/server/src/controller/watch_controller.rb#L185) · [旁觀事件](../../../app/server/src/controller/watch_controller.rb#L1295)
+
+#### 新版觀戰實作
+
+滿房的房間在可旁觀頻道顯示原版觀戰鈕，確認後連上 WatchServer。`SC8` 帶入對手、兩隊角色與傷勢，`SC11` 帶入牌庫數與距離，之後依原版每次 10 筆的速度重播房主一側的事件。WatchServer 的命令編號與 Game 錯開：`SC5` 是觀戰取消，`SC6–51` 對應 Game 減一，`SC52–91` 相同，另加 `SC92` 結束、`SC93` 狀態、`SC94` 牌庫數、`SC95` 距離、`SC96` 離房。傷害兩筆為 char 而非 int。 [觀戰命令讀取](../../../web-client/match-watch-data.js) · [Ruby 命令表](../../../app/server/src/protocol/command/watchcommand.rb)
+
+畫面依原版觀戰分支：
+
+- 房主手牌以 AudienceHand 的牌背發牌，桌面牌張依手牌位置出入。揭牌時我方桌面也像對手一樣翻開，先我方後對手。
+- 不能出牌，OK 鈕與底座全程隱藏，移動鈕維持原貌但不可按，計時條只重設不倒數，也不會逾時。
+- 左下角改為「觀戰中」標誌、房主名稱和「退出」鈕。退出開 WatchExitPanel，按 Yes 送 `cs_watch_finish`，按 No 恢復。
+- 左側為客人、右側為房主，與原版開場相同。
+- `SC92` 以勝者名稱播 WatchResultScene：有勝者蓋 Win 印章，否則 Draw，下方 `result_watch.swf` 的橫條滑入、停 3 秒再滑出，之後回到房間列表。`SC96` 與中止則不播結果直接返回。
+
+中途加入時，WatchServer 先重送狀態、一次遮蔽的補牌、桌面牌張、`SC94` 牌庫數、`SC95` 距離、目前回合與目前階段。新版吸收這些重送，等下一個移動階段把整手牌當作一次補牌發出，發牌結束後再把牌庫設為 `SC94` 的張數。
+
+實跑結果：新版三帳號在隔離 Ruby 上從頭觀看一場 1vs1，10 回合後顯示勝者並回到房間列表。另一場在第 3 回合才進場，牌庫由 48 重設為 27，之後跟到第 14 回合結束。第三場打滿 18 回合，`SC92` 在最後一組攻防已收尾後才到，此封包另收為重播測例。原版 Flash 觀戰在 Ruffle 中對照了牌背手牌、標誌、退出鈕、隱藏的 OK 鈕與移動鈕外觀。Ruffle 缺中文字形，房主名稱在 Flash 截圖中看不到。 [重播測例](../../../tools/legacy-web/check_watch_duel.mjs) · [實跑腳本](../../../tools/legacy-web/capture_match_watch.py) · [移動階段 Flash 與新版](multiplayer-watch/01-watch-move-flash-vs-native.jpg) · [中途加入](multiplayer-watch/02-watch-join-turn3.jpg) · [賽後返回房間列表](multiplayer-watch/03-watch-returned.jpg)
+
+尚未對齊：
+
+- 攻防階段中途進場時，畫面保留張數，到下一個移動階段才發出手牌，牌庫數在那次發牌後才重設，會少扣該回合新抽的張數。
+- `SC93` 的狀態效果已讀取但未顯示。
+- 觀眾專用聊天頻道與 HP 變化訊息（原版以玩家名稱顯示）未接入。新版一般對戰也還沒有這組 HP 訊息。
+- 3vs3 觀戰與換角重送僅經核心測例，未實跑。
 
 ## 襲擊 Raid／Profound
 

@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Spectate an original Ruby 1vs1 or 3vs3 Match from a third native client through WatchServer.
+
+Two native players duel with every card, as `capture_match_3v3.py --aggressive` does. A third native account
+enters the same channel, selects the full room, presses the original watch button and confirms. Its stage and the
+decoded Watch peer frames are saved, so the replay can be compared with the original client's spectator view and
+replayed offline. `--join-turn` waits for that turn of the live duel before the spectator confirms.
+The isolated channel must have watch_mode 1 (`--enable-watch` sets it in the isolated database only).
+"""
+import argparse
+import json
+import sqlite3
+import subprocess
+import time
+from pathlib import Path
+from secrets import token_hex
+
+from playwright.sync_api import expect, sync_playwright
+
+import capture_match_3v3 as cm
+
+
+def battle_state(page):
+    return page.evaluate("""() => { const b = document.querySelector('#quest-map-battle'); if (!b) return null;
+      const d = b.dataset; return [d.turn, d.phase, d.exchangePhase, d.outcomeState, d.watchFinish].join(' '); }""")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=4392)
+    parser.add_argument("--server", type=Path, required=True, help="Isolated Ruby work dir containing app/server")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--rule", type=int, choices=(0, 1), default=0, help="0 for 1vs1, 1 for 3vs3")
+    parser.add_argument("--join-turn", type=int, default=0)
+    parser.add_argument("--seconds", type=int, default=900)
+    parser.add_argument("--enable-watch", action="store_true")
+    parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
+    args = parser.parse_args()
+    origin = f"http://127.0.0.1:{args.port}"
+    server = (args.server / "app/server").resolve()
+    if args.enable_watch:
+        with sqlite3.connect(server / "data/game_dev2.db") as db:
+            db.execute("UPDATE channels SET watch_mode = 1 WHERE id = 1")
+    args.out.mkdir(parents=True, exist_ok=True)
+    rosters = {"host": [1] if args.rule == 0 else [1, 41, 351], "guest": [21] if args.rule == 0 else [21, 141, 191],
+               "watch": [31]}
+    actors = {role: {"name": f"w{role[0]}" + token_hex(4), "password": token_hex(8),
+                     "avatar": ("觀戰" if role == "watch" else "對戰") + token_hex(2).translate(cm.DIGITS),
+                     "roster": roster} for role, roster in rosters.items()}
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=args.chromium,
+            args=["--autoplay-policy=no-user-gesture-required", "--use-gl=angle", "--use-angle=swiftshader"],
+            ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
+        pages = {}
+        for role, actor in actors.items():
+            page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
+            pages[role] = page
+            cm.register(page, origin, actor["name"], actor["password"])
+            try:
+                cm.seed(server, actor["name"], actor["avatar"], actor["roster"])
+            except subprocess.CalledProcessError as error:
+                raise SystemExit(f"Fixture failed: {(error.stderr or error.stdout or '').strip()[-400:]}")
+            cm.tap_wire(page, origin)
+            cm.login(page, origin, actor["name"], actor["password"])
+        for page in pages.values():
+            cm.close_news(page)
+        cm.open_match(pages, args.out)
+        host, guest, watcher = pages["host"], pages["guest"], pages["watch"]
+        host.locator("#lobby-match-create-room").click()
+        expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "create", timeout=cm.TIMEOUT)
+        host.locator("#lobby-match-room-rule").click()
+        host.locator(f"#lobby-match-room-rule-option-{args.rule}").click()
+        host.locator("#lobby-match-create-submit").click()
+        expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "hosting", timeout=cm.TIMEOUT)
+        room_id = host.locator("#lobby-match").get_attribute("data-host-room-id")
+        row = guest.locator(f'[data-room-id="{room_id}"]')
+        expect(row).to_be_visible(timeout=cm.TIMEOUT)
+        row.click()
+        guest.locator("#lobby-match-join-room").click()
+        players = {"host": host, "guest": guest}
+        for page in players.values():
+            expect(page.locator("#quest-map-battle")).to_be_visible(timeout=60000)
+        if args.join_turn:
+            deadline = time.monotonic() + args.seconds
+            while int((battle_state(host) or "0").split(" ")[0] or 0) < args.join_turn:
+                assert time.monotonic() < deadline, "The live duel never reached the join turn"
+                cm.play_to_finish(players, args.out, seconds=3, aggressive=True)
+
+        # The spectator selects the full room: MatchView shows the watch button instead of join.
+        watch_row = watcher.locator(f'[data-room-id="{room_id}"]')
+        expect(watch_row).to_be_visible(timeout=cm.TIMEOUT)
+        watch_row.click()
+        expect(watcher.locator("#lobby-match-join-room")).to_be_hidden()
+        expect(watcher.locator("#lobby-match-watch-room")).to_be_visible()
+        watcher.screenshot(path=str(args.out / "01-watch-button.png"))
+        watcher.locator("#lobby-match-watch-room").click()
+        expect(watcher.locator("#lobby-match-watch-confirm")).to_be_visible()
+        watcher.screenshot(path=str(args.out / "02-watch-confirm.png"))
+        watcher.locator("#lobby-match-watch-yes").click()
+        expect(watcher.locator("#quest-map-battle")).to_be_visible(timeout=60000)
+        watcher.screenshot(path=str(args.out / "03-watch-opening.png"))
+
+        shots, last = 0, None
+        deadline = time.monotonic() + args.seconds
+        while time.monotonic() < deadline:
+            cm.play_to_finish(players, args.out, seconds=3, aggressive=True)
+            state = battle_state(watcher)
+            if state != last:
+                last = state
+                shots += 1
+                print(round(time.monotonic(), 1), "watch", state, flush=True)
+                watcher.screenshot(path=str(args.out / f"watch-{shots:03d}.png"))
+            if watcher.locator("#lobby-match").is_visible():
+                break
+        watcher.screenshot(path=str(args.out / "99-watch-returned.png"))
+        wire = watcher.evaluate("globalThis.__wire ?? []")
+        browser.close()
+    peers = {entry["peer"] for entry in wire if entry["dir"] == "CS" and entry["data"].startswith("0004")
+             and len(entry["data"]) == 4 + 4 + 22}
+    trace = [f'{entry["dir"]} {entry["data"]}' for entry in wire if entry["peer"] in peers]
+    (args.out / "watch-trace.json").write_text(json.dumps({"actors": actors, "room": room_id, "trace": trace},
+                                                          ensure_ascii=False, indent=1))
+    print(len(trace), "watch frames")
+
+
+if __name__ == "__main__":
+    main()

@@ -519,16 +519,45 @@
           "height": 2
         }
       ]
+    },
+    "roomWatch": {
+      "hit": [
+        388.05,
+        280.0,
+        127.95,
+        27.95
+      ],
+      "up": {
+        "file": "room-watch-up.png",
+        "x": 388.0,
+        "y": 280.05,
+        "width": 128,
+        "height": 28
+      },
+      "over": {
+        "file": "room-watch-over.png",
+        "x": 388.05,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      },
+      "down": {
+        "file": "room-watch-over.png",
+        "x": 388.05,
+        "y": 280.0,
+        "width": 128,
+        "height": 28
+      }
     }
   },
   "fonts": {
     "mincho": {
       "file": "match-mincho.woff",
-      "sha256": "04a473206395d6cdc75181c9e235b499e931393279f3bc6c21137a684e17eb42"
+      "sha256": "f93c91ffc64a155cb654d2c74e8320b5dce52881b501333a125f8f67d5a3416d"
     },
     "device": {
       "file": "match-device.woff",
-      "sha256": "5f5bb476ca99cb47d06d228ea538e2b8713429aba90d6c8a5fe48e275e2ef3ea"
+      "sha256": "9647cf7fcc5208be016d5fc0e603ac8680b989026400fb5bf7837766b62e8adb"
     },
     "bradley": {
       "url": "/source-login/fonts/bradley-gratis.ttf",
@@ -1481,11 +1510,11 @@
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
       "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
-      "sha256": "04a473206395d6cdc75181c9e235b499e931393279f3bc6c21137a684e17eb42",
+      "sha256": "f93c91ffc64a155cb654d2c74e8320b5dce52881b501333a125f8f67d5a3416d",
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 230,
+      "codepoints": 238,
       "missingGlyphs": "いきしせたでなにまめわんチネャルンー",
       "textSources": [
         {
@@ -1527,6 +1556,14 @@
         {
           "source": "app/client/data/css/UL.css.cn",
           "sourceSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d"
+        },
+        {
+          "source": "app/client/src/view/image/match/WatchConfirmPanel.as",
+          "sourceSha256": "175082836234f6b530d61015fcd5ee3a8b82ce35af985520dca87a454f1f8417"
+        },
+        {
+          "source": "app/client/src/view/WatchWaitingView.as",
+          "sourceSha256": "823b6e281c96b8cfd34904330034b00e01069d13f322ef37aeb29e5ffef81c77"
         }
       ]
     },
@@ -1536,11 +1573,11 @@
       "repository": "https://github.com/UnlightCloud/shell",
       "revision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
       "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
-      "sha256": "5f5bb476ca99cb47d06d228ea538e2b8713429aba90d6c8a5fe48e275e2ef3ea",
+      "sha256": "9647cf7fcc5208be016d5fc0e603ac8680b989026400fb5bf7837766b62e8adb",
       "license": "GPL-2.0-or-later",
       "licenseFile": "../card-art/FONT-LICENSE.txt",
       "locale": "zh-Hant",
-      "codepoints": 432,
+      "codepoints": 440,
       "missingGlyphs": "〄々〆〇〖〗〘〙〚〛〜〟〠〪〭〫〬〰〱〲〳〴〵〶〷〸〹〺〻〼〽〾〿぀ゔゕゖ゗゘゙゚゛゜ゝゞゟ゠ヷヸヹヺ・ーヽヾヿ",
       "textSources": [
         {
@@ -1582,6 +1619,14 @@
         {
           "source": "app/client/data/css/UL.css.cn",
           "sourceSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d"
+        },
+        {
+          "source": "app/client/src/view/image/match/WatchConfirmPanel.as",
+          "sourceSha256": "175082836234f6b530d61015fcd5ee3a8b82ce35af985520dca87a454f1f8417"
+        },
+        {
+          "source": "app/client/src/view/WatchWaitingView.as",
+          "sourceSha256": "823b6e281c96b8cfd34904330034b00e01069d13f322ef37aeb29e5ffef81c77"
         }
       ]
     },
@@ -1833,6 +1878,41 @@
         3,
         5,
         7
+      ]
+    },
+    "room-watch-up.png": {
+      "source": "data/image/match/watch_btl_ch.swf",
+      "sourceSha256": "9639d48f0b460c2b1230df044d3a2f914b2325634c081eea5ad05d0905fef420",
+      "sha256": "627e0bfdd33bae541ff4529bea7526a4f8ee3886940ff2d2e245cf0594f25391",
+      "sourceShapes": [
+        2
+      ],
+      "sourceBitmaps": [
+        1
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "roomout",
+      "sourceButton": 5,
+      "sourceStates": [
+        "up"
+      ]
+    },
+    "room-watch-over.png": {
+      "source": "data/image/match/watch_btl_ch.swf",
+      "sourceSha256": "9639d48f0b460c2b1230df044d3a2f914b2325634c081eea5ad05d0905fef420",
+      "sha256": "6f4cbb3b224c3a95c613c52dbba41b9c1a15a7d695dad7adf3a85d254ef87386",
+      "sourceShapes": [
+        4
+      ],
+      "sourceBitmaps": [
+        3
+      ],
+      "sourceFrame": 1,
+      "sourceInstance": "roomout",
+      "sourceButton": 5,
+      "sourceStates": [
+        "over",
+        "down"
       ]
     }
   },
@@ -2576,5 +2656,60 @@
       "width": 352,
       "height": 280
     }
+  },
+  "watchConfirm": {
+    "panel": {
+      "url": "/source-login/assets/panel_gene.png",
+      "source": "data/image/panel_gene.png",
+      "sha256": "81038be00fa27a1143ac651a789d0a665d51a7be326f322685c7f6cddb85ee3b",
+      "guides": {
+        "left": 42,
+        "right": 78,
+        "top": 60,
+        "bottom": 64
+      },
+      "styleSource": "app/client/data/css/UL.css.cn",
+      "styleSha256": "544d6eef0fbfa77b5faa5af0c08d77bded2811bef2b7947987822ddf744e1b3d",
+      "contentOffset": [
+        0,
+        0
+      ],
+      "box": [
+        255,
+        230,
+        250,
+        150
+      ]
+    },
+    "title": "觀戰",
+    "text": "要觀看對戰嗎？",
+    "textBox": [
+      13,
+      60,
+      228,
+      50
+    ],
+    "textStyle": "BuySendPanelLabel",
+    "buttons": {
+      "yes": {
+        "label": "Yes",
+        "box": [
+          40,
+          100,
+          60,
+          23
+        ]
+      },
+      "no": {
+        "label": "No",
+        "box": [
+          150,
+          100,
+          60,
+          23
+        ]
+      }
+    },
+    "waitingText": "進入觀戰模式"
   }
 }

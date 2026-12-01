@@ -11,6 +11,13 @@ import {
   readMatchRoomFriends, readMatchRoomId, readMatchRoomsReply, readMatchRoomUpdate,
 } from './match-data.js';
 import { observeMatchDuelOpening } from './match-duel-data.js';
+import {
+  WATCH_CANCEL_REPLY, WATCH_CANCEL_REQUEST, WATCH_COMMAND_GET_START_REQUEST, WATCH_DUEL_START_REPLY, WATCH_ERROR_REPLY,
+  WATCH_FINISH_EVENT_REPLY, WATCH_FINISH_REQUEST, WATCH_MESSAGE_REPLY, WATCH_MESSAGE_STR_DATA_REPLY, WATCH_ROOM_OUT_REPLY,
+  WATCH_SESSION_REPLY, WATCH_START_REQUEST, adaptWatchReply, gameReplyForWatch, isWatchCharaCardChange, readWatchFinish,
+  readWatchSession, readWatchStart, watchReplyForGame, WATCH_CHARA_BUFF_REPLY, WATCH_RESET_DECK_REPLY,
+  WATCH_INITIATIVE_DISTANCE_REPLY, readWatchCharaBuff, readWatchDeckReset, readWatchInitiative,
+} from './match-watch-data.js';
 import { formatDuelMessage } from './duel-message.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
 import {
@@ -2971,12 +2978,21 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   const fixedTreasure = characterTreasure ?? fixedBattleGemTreasure;
   const treasureMap = (fixedTreasure || bonusGameTreasure) && land.nextMask === 0
     ? expectedTreasureMapUpdate(land, continuation.mapBefore) : null;
+  // A Watch spectator reads the host's side as masked draws and drops and never sends a request.
+  const audience = gameDuel?.audience === true;
+  const masked = { masked: audience };
+  // Watch timers pace a replay that can lag the live duel, so a late event cannot void what the spectator sees.
+  const expire = () => { if (!audience) uncertain(); };
+  // Each masked host card gets its own negative stand-in so the views can track it; a reveal carries the real ID.
+  let maskedCardSequence = 0;
+  const unmask = (deal) => (audience ? { ...deal, cards: deal.cards.map((card) => (card.id === 0
+    ? { ...card, id: -(++maskedCardSequence) } : card)) } : deal);
   let treasureStage = 'progress';
   let treasureCard;
   let duelGemBalance = null;
   let treasureBalance;
   let treasure;
-  let phase = 'encounter';
+  let phase = audience ? 'preparing' : 'encounter';
   let turn = null;
   let startDistance = null;
   let direction = null;
@@ -3114,7 +3130,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   async function loadEventCards(refilled) {
-    const ids = new Set(refilled.map(({ id }) => id).filter((id) => !eventCards.has(id) && !loadingEventCards.has(id)));
+    const ids = new Set(refilled.map(({ id }) => id)
+      .filter((id) => id > 0 && !eventCards.has(id) && !loadingEventCards.has(id)));
     if (ids.size === 0) return;
     const signal = AbortSignal.any([catalogRequests.signal, AbortSignal.timeout(3500)]);
     const params = new URLSearchParams();
@@ -3171,7 +3188,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     switch (reply.command) {
       case QUEST_TURN_REPLY: {
         const next = readQuestTurnReply(reply);
-        if (next !== (ready?.turn ?? 0) + 1) throw new SessionError('protocol');
+        // A spectator can join at any turn; WatchRealDuel replays the current turn number first.
+        if (next !== (ready?.turn ?? 0) + 1 && !(audience && ready === null)) throw new SessionError('protocol');
         turn = next;
         readyParts.turn = next;
         if (onStateChange) {
@@ -3179,16 +3197,16 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             opponentCountBefore: next === 1 ? 0 : opponentHeldCount, steps: [] };
         }
         clearTimeout(settlementTimer);
-        settlementTimer = setTimeout(uncertain, TIMEOUT);
+        settlementTimer = setTimeout(expire, TIMEOUT);
         break;
       }
       case QUEST_ACTION_REFILL_REPLY:
-        readyParts.action = readQuestRefillReply(reply);
+        readyParts.action = unmask(readQuestRefillReply(reply, masked));
         if (draw) draw.passiveBaseline = freezePassiveBadges();
         recordDrawRefill(reply.command, readyParts.action);
         break;
       case QUEST_EVENT_REFILL_REPLY:
-        readyParts.event = readQuestRefillReply(reply);
+        readyParts.event = unmask(readQuestRefillReply(reply, masked));
         recordDrawRefill(reply.command, readyParts.event);
         break;
       case QUEST_MOVE_PHASE_START_REPLY:
@@ -3270,8 +3288,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function receiveMoveCard(reply) {
-    if (opponentMoveCount === null || (phase !== 'move' && phase !== 'committing')) return receiveCard(reply);
-    const update = readQuestMoveCardReply(reply);
+    if (!audience && (opponentMoveCount === null || (phase !== 'move' && phase !== 'committing'))) return receiveCard(reply);
+    const update = readQuestMoveCardReply(reply, masked);
+    if (audience && update.player) {
+      if (phase === 'move') receiveAudienceCard(reply.command === QUEST_MOVE_CARD_ADD_REPLY, update, moveTable);
+      return;
+    }
+    if (audience && (opponentMoveCount === null || phase !== 'move')) return;
     if (update.player) return receiveCard(reply, update);
     if (update.index < 0) return; // Original failed transfer sentinel.
     const adding = reply.command === QUEST_MOVE_CARD_ADD_REPLY;
@@ -3284,7 +3307,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function receiveBattleCard(reply) {
     if (sceneCombat?.exchange !== exchange) return receiveCard(reply);
-    const update = readQuestBattleCardReply(reply);
+    const update = readQuestBattleCardReply(reply, masked);
+    if (update.player && audience) {
+      if (['attack', 'defense'].includes(exchange.phase)) {
+        receiveAudienceCard(reply.command === QUEST_BATTLE_CARD_ADD_REPLY, update, exchange.battleTable);
+        publishBattlePhase(true);
+      }
+      return;
+    }
     if (update.player) return receiveCard(reply, update);
     const enemyDropping = exchange.playerAttacks === false && nextCombatReply === QUEST_ATTACK_PHASE_FINISH_REPLY
       || exchange.playerAttacks === true && nextCombatReply === QUEST_DEFENCE_PHASE_FINISH_REPLY;
@@ -3300,6 +3330,22 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       chancePlacement = { player: false, exchange, deckInits: [] };
     }
     publishBattlePhase(true);
+  }
+
+  // The host's own drops reach a spectator as hand positions only. Move drops carry the source hand index; battle
+  // drops always say 0 (Ruby ignores it), so a battle drop takes the first action back, as AudienceHand does.
+  function receiveAudienceCard(adding, { index, id }, table) {
+    if (index < 0) return;
+    const source = adding ? hand : table;
+    let at = index;
+    if (table !== moveTable && adding) {
+      at = source.findIndex((card) => !card.event);
+      if (at < 0) at = 0;
+    } else if (!adding && table !== moveTable) at = source.length - 1;
+    if (!source || at >= source.length || at < 0) throw new SessionError('protocol');
+    const [card] = source.splice(at, 1);
+    (adding ? table : hand).push(id > 0 ? { ...card, id } : card);
+    if (table === moveTable) publishBattlePhase(true);
   }
 
   function receiveCard(reply, decodedUpdate) {
@@ -3334,8 +3380,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function discardFromPlayerHand(id) {
-    const index = hand?.findIndex((card) => card.id === id) ?? -1;
-    if (index < 0 || hand.findLastIndex((card) => card.id === id) !== index) throw new SessionError('protocol');
+    let index = hand?.findIndex((card) => card.id === id) ?? -1;
+    if (audience && index < 0) index = hand?.findIndex((card) => card.id < 0) ?? -1;
+    if (index < 0 || (hand[index].id === id && hand.findLastIndex((card) => card.id === id) !== index)) {
+      throw new SessionError('protocol');
+    }
     // An unsettled request still uses its own earlier hand position.
     const action = !pending?.answered && (pending?.cardTransfer ?? pending?.rotation);
     if (action?.source === hand && index <= action.index) throw new SessionError('protocol');
@@ -3436,7 +3485,16 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function receiveChanceDeal(reply) {
     if (phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish) return false;
-    const { player, cards, opponentDrawCount } = readQuestChanceDealReply(reply);
+    const { player, cards, opponentDrawCount } = unmask(readQuestChanceDealReply(reply, masked));
+    if (audience && player) {
+      // A spectator never placed the host's Chance card; its draw is masked like any other.
+      hand?.push(...cards);
+      extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn, exchangeKey: null,
+        cards: freezeCards(cards), opponentDrawCount: 0, opponentCountBefore: opponentHeldCount, useSequence: null,
+        usedCardId: null }));
+      if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();
+      return true;
+    }
     const use = player ? currentPlayerChance() : opponentChance;
     if (player && !use?.receipt) throw new SessionError('protocol');
     if (!player && (!use || use.exchange !== exchange || use.scope.turn !== turn)) {
@@ -3470,7 +3528,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   // A feat such as Bridget's draws extra action cards outside the turn draw (Ruby special_dealed_event).
   function receiveSpecialDeal(reply) {
-    const { player, cards, opponentDrawCount } = readQuestSpecialDealReply(reply, { includePlayer: true });
+    const { player, cards, opponentDrawCount } = unmask(readQuestSpecialDealReply(reply, { includePlayer: true, ...masked }));
     if (phase === 'encounter' || phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish) {
       return false;
     }
@@ -3478,7 +3536,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (player) {
       const held = new Set([...(hand ?? []), ...(moveTable ?? [])].map(card => card.id));
       for (const { id } of cards) {
-        if (held.has(id)) throw new SessionError('protocol');
+        if (id > 0 && held.has(id)) throw new SessionError('protocol');
         held.add(id);
       }
       hand.push(...cards);
@@ -3516,7 +3574,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const face = reply.byte();
     reply.done();
     if ((player !== 0 && player !== 1) || zone < 0 || zone > 2 || index < 0
-        || (player ? id <= 0 : id !== 0) || (face !== 0 && face !== 1)) throw new SessionError('protocol');
+        || (player ? id < (audience ? 0 : 1) : id !== 0) || (face !== 0 && face !== 1)) throw new SessionError('protocol');
     const expected = pending?.rotation;
     if (!player || !expected || pending.answered || pending.turn !== turn
         || (pending.exchange && pending.exchange !== exchange) || zone !== expected.zone || index !== expected.index
@@ -3649,7 +3707,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     clearTimeout(settlementTimer);
     nextCombatReply = command;
     combatDeadline = performance.now() + timeout;
-    settlementTimer = setTimeout(uncertain, timeout);
+    settlementTimer = setTimeout(expire, timeout);
   }
 
   function finishCombat(stage, boundary = stage === 'terminal' ? 'terminal' : 'next-attack') {
@@ -4139,6 +4197,169 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     });
   }
 
+  // WatchServer's own events: SC92 ends the replay with the winner's name (WatchResultScene), SC96 answers the exit
+  // button, and SC93 to SC95 restate a duel already under way (WatchRealDuel#make_init_commands).
+  let deckReset = null;
+  let spectatorSequence = 0;
+  // WatchRealDuel#make_init_commands restates a duel already under way: the hands (one masked refill), table drops,
+  // deck, distance, the turn, then the current phase handler again. A spectator joining in the movement phase deals
+  // that hand as the turn's draw. In any other phase it keeps the counts and joins at the next movement phase.
+  let audienceJoin = null;
+  const AUDIENCE_JOIN_REPLIES = new Set([...QUEST_TURN_REPLIES, QUEST_DIRECTION_REPLY, QUEST_MOVE_CARD_ADD_REPLY,
+    QUEST_MOVE_CARD_REMOVE_REPLY, QUEST_MOVE_PHASE_FINISH_REPLY, QUEST_MOVE_RESULT_REPLY, QUEST_BATTLE_CARD_ADD_REPLY,
+    QUEST_BATTLE_CARD_REMOVE_REPLY, ...QUEST_COMBAT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_DECK_INIT_REPLY,
+    QUEST_MOVE_SUBMITTED_REPLY, QUEST_ATTACK_SUBMITTED_REPLY, QUEST_DEFENCE_SUBMITTED_REPLY, QUEST_POINT_UPDATE_REPLY,
+    QUEST_PUBLIC_MOVE_DISTANCE_REPLY, QUEST_CARD_ROTATE_REPLY]);
+
+  function receiveAudienceJoin(reply) {
+    if (!audience || !AUDIENCE_JOIN_REPLIES.has(reply.command)) return false;
+    if (!audienceJoin) {
+      // Only a replay of a recorded duel opens with the restated refill; a watch from the start opens with SC14.
+      if (ready !== null || turn !== null || reply.command !== QUEST_ACTION_REFILL_REPLY) return false;
+      audienceJoin = { state: 'collecting', turn: null, playerTable: [], opponentTable: 0 };
+    }
+    const join = audienceJoin;
+    const command = reply.command;
+    if (command === QUEST_ACTION_REFILL_REPLY || command === QUEST_EVENT_REFILL_REPLY) {
+      const refill = unmask(readQuestRefillReply(reply, masked));
+      // The restated phase handler repeats the refill that the opening refill already counted.
+      if (join.state === 'phase') {
+        join.state = 'waiting';
+        return true;
+      }
+      hand ??= [];
+      hand.push(...(command === QUEST_EVENT_REFILL_REPLY ? refill.cards.map((card) => ({ ...card, event: true }))
+        : refill.cards));
+      opponentHeldCount = (opponentHeldCount ?? 0) + refill.opponentDrawCount;
+      return true;
+    }
+    if (command === QUEST_TURN_REPLY) {
+      const next = readQuestTurnReply(reply);
+      if (join.state === 'collecting') join.state = 'phase';
+      else join.state = 'waiting';
+      join.turn = next;
+      turn = next;
+      return true;
+    }
+    if (command === QUEST_MOVE_PHASE_START_REPLY && join.turn !== null) {
+      startAudienceMove(reply);
+      return true;
+    }
+    if (join.state === 'phase') join.state = 'waiting';
+    if (command === QUEST_MOVE_CARD_ADD_REPLY || command === QUEST_MOVE_CARD_REMOVE_REPLY
+        || command === QUEST_BATTLE_CARD_ADD_REPLY || command === QUEST_BATTLE_CARD_REMOVE_REPLY) {
+      const moving = command === QUEST_MOVE_CARD_ADD_REPLY || command === QUEST_MOVE_CARD_REMOVE_REPLY;
+      const { player, index } = moving ? readQuestMoveCardReply(reply, masked) : readQuestBattleCardReply(reply, masked);
+      const adding = command === QUEST_MOVE_CARD_ADD_REPLY || command === QUEST_BATTLE_CARD_ADD_REPLY;
+      if (index < 0) return true;
+      if (player) {
+        hand ??= [];
+        if (adding && hand.length) join.playerTable.push(hand.shift());
+        else if (!adding && join.playerTable.length) hand.push(join.playerTable.pop());
+      } else {
+        join.opponentTable += adding ? 1 : -1;
+        if (opponentHeldCount !== null) opponentHeldCount += adding ? -1 : 1;
+      }
+      return true;
+    }
+    // The movement result and the battle point phase spend whatever lay on the table.
+    if (command === QUEST_MOVE_RESULT_REPLY || command === QUEST_BATTLE_CARDS_REPLY) {
+      join.playerTable.length = 0;
+      join.opponentTable = 0;
+      return true;
+    }
+    if (command === QUEST_CHARA_CHANGE_REPLY) {
+      const update = readQuestCharaChangeReply(reply, { includeWeaponBonus: Boolean(onStateChange) });
+      const side = update.player ? 'player' : 'opponent';
+      const selected = roster[side].cards[update.index];
+      if (!selected) throw new SessionError('protocol');
+      if (update.weaponBonus !== undefined) {
+        weaponBonuses[side][update.index] = update.weaponBonus;
+        receiveWeaponPower(side, update, update.weaponBonus);
+      }
+      if (selected.cardId !== update.cardId) {
+        selected.cardId = update.cardId;
+        selected.hp = null;
+        changedHp.add(selected);
+      }
+      roster[side].activeIndex = update.index;
+      bindPassiveActor(side, update.index, update.cardId);
+      publishBattlePhase(true);
+      return true;
+    }
+    return true;
+  }
+
+  // The spectator's first movement phase: the hand held so far arrives as this turn's draw, then the restated drops.
+  function startAudienceMove(reply) {
+    const join = audienceJoin;
+    audienceJoin = null;
+    const cards = hand ?? [];
+    const foe = opponentHeldCount ?? 0;
+    hand = [];
+    turn = join.turn;
+    ready = null;
+    readyParts = { turn: join.turn,
+      action: { cards: cards.filter((card) => !card.event).concat(join.playerTable.filter((card) => !card.event)),
+        opponentDrawCount: foe + join.opponentTable },
+      event: { cards: cards.filter((card) => card.event).concat(join.playerTable.filter((card) => card.event))
+        .map(({ id, up }) => ({ id, up })), opponentDrawCount: 0 } };
+    draw = { turn: join.turn, status: 'receiving', passiveBaseline: freezePassiveBadges(), opponentCountBefore: 0, steps: [] };
+    recordDrawRefill(QUEST_ACTION_REFILL_REPLY, readyParts.action);
+    recordDrawRefill(QUEST_EVENT_REFILL_REPLY, readyParts.event);
+    opponentHeldCount = 0;
+    phase = 'preparing';
+    readyStep = QUEST_TURN_REPLIES.indexOf(QUEST_MOVE_PHASE_START_REPLY);
+    receiveReady(reply);
+    // Restated drops (entrant_move_card_add_action_handler) stay on the table.
+    for (const card of join.playerTable) {
+      const at = hand.findIndex(({ id }) => id === card.id);
+      if (at >= 0) moveTable.push(...hand.splice(at, 1));
+    }
+    opponentMoveCount = join.opponentTable;
+    opponentHeldCount -= join.opponentTable;
+  }
+
+  function finishWatch(finish) {
+    if (outcomeState) return;
+    outcomeDuel = Object.freeze(finish);
+    duelFinish = { result: null, bonus: false };
+    outcomeState = 'watch-finished';
+    clearTimeout(settlementTimer);
+    // As markDuelFinished: a deciding exchange closes on a terminal boundary, otherwise the duel itself ends.
+    if (exchange && !['complete', 'terminal', 'uncertain', 'closed'].includes(exchange.phase)) {
+      exchange.duelFinish = duelFinish;
+      finishCombat('terminal');
+    } else phase = 'terminal';
+    unsubscribe();
+    try { gameDuel.onFinish?.(outcomeDuel); } catch { /* The spectator view still shows the finish. */ }
+  }
+
+  function receiveSpectator(reply) {
+    if (!audience || phase === 'closed') return;
+    switch (reply.command) {
+      case WATCH_FINISH_EVENT_REPLY:
+        finishWatch({ ...readWatchFinish(reply), roomOut: false, aborted: false });
+        break;
+      case WATCH_ROOM_OUT_REPLY:
+        reply.done();
+        finishWatch({ end: false, winnerName: '', roomOut: true, aborted: false });
+        break;
+      case WATCH_CHARA_BUFF_REPLY:
+        readWatchCharaBuff(reply); // Status effects have no presentation in this port yet; see flash-parity.md.
+        return;
+      case WATCH_RESET_DECK_REPLY:
+        deckReset = Object.freeze({ count: readWatchDeckReset(reply), sequence: ++spectatorSequence });
+        break;
+      case WATCH_INITIATIVE_DISTANCE_REPLY:
+        startDistance = readWatchInitiative(reply).distance;
+        break;
+      default:
+        return;
+    }
+    publishBattlePhase(true);
+  }
+
   function receiveSettlement(reply) {
     if (settlement || outcomeState === 'uncertain') return;
     if (reply.command === QUEST_DUEL_FINISH_REPLY) {
@@ -4449,6 +4670,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   ];
   function receiveReply(reply) {
     if (phase === 'closed') return;
+    if (audience && reply.command === QUEST_ERROR_REPLY) {
+      // WatchServer#duel_abort_finish sends ERROR_GAME_ABORT; WatchCtrl#errorAbortGame leaves the duel.
+      try { readQuestErrorReply(reply); } catch { /* Any error ends the replay. */ }
+      finishWatch({ end: false, winnerName: '', roomOut: false, aborted: true });
+      publishBattlePhase(true);
+      return;
+    }
     if (reply.command === QUEST_MESSAGE_REPLY || reply.command === QUEST_MESSAGE_STR_DATA_REPLY) {
       receiveDuelMessage(reply);
       return;
@@ -4472,6 +4700,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     if (reply.command === QUEST_DUEL_BONUS_REPLY) {
       if (phase === 'settling') stageMoveFeatBonus(reply);
+      return;
+    }
+    if (receiveAudienceJoin(reply)) {
+      publishBattlePhase(true);
       return;
     }
     const precedingMoveFeatBonus = moveDeckProof === 'bonus';
@@ -4583,7 +4815,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (reply.command === QUEST_SPECIAL_DEAL_REPLY && phase === 'preparing'
           && QUEST_TURN_REPLIES[readyStep] === QUEST_EVENT_REFILL_REPLY) {
         // Original additional action draws can follow SC44 before the event refill.
-        const extra = readQuestSpecialDealReply(reply, { includePlayer: Boolean(draw) });
+        const extra = unmask(readQuestSpecialDealReply(reply, { includePlayer: Boolean(draw), ...masked }));
         combatChanged = recordDrawRefill(reply.command, extra);
         readyParts.action.cards.push(...extra.cards);
         readyParts.action.opponentDrawCount += extra.opponentDrawCount;
@@ -4737,7 +4969,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             break;
           }
           phase = 'settling';
-          settlementTimer = setTimeout(uncertain, TIMEOUT);
+          settlementTimer = setTimeout(expire, TIMEOUT);
           if (pending?.kind === 'direction') pending.reject(new SessionError('quest-battle-unavailable'));
           break;
         case QUEST_MOVE_RESULT_REPLY:
@@ -4915,7 +5147,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const kind = event && eventCards.get(id);
       const recovery = kind === 'recovery';
       const chance = kind === 'chance';
-      const playable = !event || kind === 'stock' || (cards === hand && (recovery || (chance && canPlayChance())));
+      const playable = !audience && (!event || kind === 'stock' || (cards === hand && (recovery || (chance && canPlayChance()))));
       return Object.freeze({ id, up, event: event === true,
         playable,
         ...(recovery ? { recovery: true } : {}),
@@ -4968,6 +5200,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     get settlement() { return structuredClone(settlementSnapshot()); },
     get nextLands() { return nextLands(); },
     resume() { unsubscribe = socket.observe(replies, receiveReply); },
+    receiveSpectator,
     sceneSnapshot(operation) {
       const freezeRefill = ({ cards, opponentDrawCount }) => Object.freeze({ cards: freezeCards(cards), opponentDrawCount });
       const freezeSide = ({ activeIndex, cards }) => Object.freeze({ activeIndex,
@@ -4978,6 +5211,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const choices = characterChoices();
       return Object.freeze({
         phase, turn, startDistance: startDistance ?? encounter.duel.distance, moveStartedAt,
+        ...(audience ? { audience: true, deckReset } : {}),
         encounterKey: gameDuel?.encounterKey ?? `${inventoryId}:${slot}`,
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,
         operation, moveSubmitted, publicMoveDistance, movePoints: phase === 'uncertain' ? null : movePoints,
@@ -5201,6 +5435,84 @@ export function observeGameDuel(gameSocket, opening, { signal, onFinish, chat = 
     rotateBattleCard: (id, options = {}) => run('combat-rotate', options, options.exchangeKey,
       (active) => battle.rotateBattleCard(id, active)),
     commitBattle: (options = {}) => run('combat-commit', options, options.exchangeKey, (active) => battle.commitBattle(active)),
+    dispose: stop,
+  });
+}
+
+const WATCH_SPECTATOR_REPLIES = [WATCH_FINISH_EVENT_REPLY, 93, 94, 95, WATCH_ROOM_OUT_REPLY];
+
+/**
+ * Run a WatchServer replay on the Quest battle core in audience mode. The spectator only reads: WatchCtrl sends
+ * cs_watch_command_get_start once the duel opens and cs_watch_finish from the exit button.
+ */
+export function observeWatchDuel(watchSocket, opening, { signal, onFinish, onSpectator } = {}) {
+  const socket = {
+    get closed() { return watchSocket.closed; },
+    assertOpen: () => watchSocket.assertOpen(),
+    observe(commands, receive) {
+      const watch = new Set(WATCH_SPECTATOR_REPLIES);
+      for (const command of commands) {
+        if (command === QUEST_ERROR_REPLY) watch.add(WATCH_ERROR_REPLY);
+        else if (command === QUEST_CHARA_TRANSFORM_REPLY) watch.add(GAME_CHANGE_CHARA_CARD_EVENT);
+        else {
+          const game = command - GAME_QUEST_REPLY_OFFSET;
+          const mapped = game === 5 || game === 6 || (game >= 11 && game <= 91) ? watchReplyForGame(game) : null;
+          if (mapped !== null) watch.add(mapped);
+        }
+      }
+      return watchSocket.observe([...watch], (reply) => {
+        if (WATCH_SPECTATOR_REPLIES.includes(reply.command)) {
+          try { battle.receiveSpectator(reply); } catch { /* Spectator events carry no battle authority. */ }
+          try { onSpectator?.(reply); } catch { /* A view cannot affect the replay. */ }
+          return;
+        }
+        const command = reply.command === WATCH_ERROR_REPLY ? QUEST_ERROR_REPLY
+          : isWatchCharaCardChange(reply.command) ? QUEST_CHARA_TRANSFORM_REPLY
+            : gameReplyForWatch(reply.command) + GAME_QUEST_REPLY_OFFSET;
+        receive({ ...adaptWatchReply(reply), command });
+      });
+    },
+    send() { throw new SessionError('quest-battle-unavailable'); },
+  };
+  const multi = opening.rule === 1;
+  const encounter = {
+    playerCardIds: opening.playerCardIds, opponentCardIds: opening.opponentCardIds,
+    playerDamage: opening.playerDamage, opponentDamage: opening.opponentDamage,
+    duel: { deckSize: opening.deckSize, playerEventDeckSize: opening.playerEventDeckSize,
+      opponentEventDeckSize: opening.opponentEventDeckSize, distance: opening.distance, multi },
+  };
+  const listeners = new Set();
+  let battle = null;
+  const publish = () => {
+    if (!battle) return;
+    const value = battle.sceneSnapshot(null);
+    for (const listener of [...listeners]) {
+      try { listener(value); } catch { /* View errors cannot change the packet state. */ }
+    }
+    return value;
+  };
+  battle = observeQuestBattle(socket, { inventoryId: 0, questId: 0, deckIndex: 0 }, opening.roomId, encounter,
+    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, encounterKey: opening.roomId,
+      openingMessages: opening.messages ?? [], audience: true });
+  const stop = () => void battle.stop('closed');
+  signal?.addEventListener('abort', stop, { once: true });
+  void watchSocket.closed.then(() => battle.stop('network'));
+  return Object.freeze({
+    encounterKey: opening.roomId,
+    audience: true,
+    chat: null,
+    get snapshot() { return battle.sceneSnapshot(null); },
+    subscribe(listener, { signal: viewSignal } = {}) {
+      if (viewSignal?.aborted || typeof listener !== 'function') return () => {};
+      listeners.add(listener);
+      const unsubscribe = () => listeners.delete(listener);
+      viewSignal?.addEventListener('abort', unsubscribe, { once: true });
+      try { listener(battle.sceneSnapshot(null)); } catch { /* See publish. */ }
+      return unsubscribe;
+    },
+    subscribeOperationChecks: () => () => {},
+    // The spectator sends no cs_start_ok: the replay began streaming when the duel opened.
+    ready: async () => battle.sceneSnapshot(null),
     dispose: stop,
   });
 }
@@ -5826,6 +6138,26 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (!entry?.ready || entry.closing || !round.finishSent || round.reward?.snapshot.phase !== 'claimed') {
       throw new SessionError('match-duel-return-unavailable');
     }
+    return refreshMatchRoomsAfterGame(entry, { signal, beforeRoomList }, () => {
+      round.controller.abort(new SessionError('cancelled'));
+      entry.matchDuel = entry.hostedRoom = entry.hostStartRoomId = undefined;
+      entry.failedGameOpening = false;
+      entry.round = createMatchDuelRound(entry);
+      entry.gameObserver = observeMatchGame(entry, entry.gameSocket);
+    });
+  }
+
+  // GameView#returnGameLobby after a spectated replay: the same lobby refresh and a new MatchView room list.
+  async function returnFromMatchWatch({ signal, beforeRoomList } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    const entry = matchEntry;
+    if (!entry?.ready || entry.closing || !entry.watch?.play) throw new SessionError('match-duel-return-unavailable');
+    if (entry.roomRequest || profileRequest || questRequest || questReturn) throw new SessionError('busy');
+    finishMatchWatch();
+    return refreshMatchRoomsAfterGame(entry, { signal, beforeRoomList }, () => {});
+  }
+
+  async function refreshMatchRoomsAfterGame(entry, { signal, beforeRoomList }, reset) {
     if (entry.roomRequest || entry.rewardFence || profileRequest || questRequest || questReturn) throw new SessionError('busy');
     entry.roomRequest = true;
     const wait = entry.controller.signal;
@@ -5846,11 +6178,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       wait.throwIfAborted();
       const avatarId = initialData?.avatar?.id;
       if (rooms.some(({ players }) => players.some(player => player?.id === avatarId))) throw new SessionError('protocol');
-      round.controller.abort(new SessionError('cancelled'));
-      entry.matchDuel = entry.hostedRoom = entry.hostStartRoomId = undefined;
-      entry.failedGameOpening = false;
-      entry.round = createMatchDuelRound(entry);
-      entry.gameObserver = observeMatchGame(entry, entry.gameSocket);
+      reset();
       dispatched = false;
       if (signal?.aborted) throw new SessionError('cancelled');
       return Object.freeze({ channel: entry.channel, rooms });
@@ -5987,6 +6315,99 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     entry.gameObserver.cancel(room.id);
     entry.hostedRoom = undefined;
     return removed;
+  }
+
+  // MatchView#roomWatchStartHandler: WatchCtrl.watchStart sends the room id; WatchServer opens the replay with
+  // sc_determine_session and sc_three_to_three_duel_start, or stays silent when the room has no recorded duel.
+  async function watchMatchRoom(roomId, { signal } = {}) {
+    const entry = activeMatchRoomEntry(signal);
+    const room = entry.rooms.find(({ id }) => id === roomId);
+    if (!room?.players[0] || !room.players[1] || entry.hostedRoom || entry.watch || entry.channel.watchMode !== 1) {
+      throw new SessionError('match-room-unavailable');
+    }
+    const socket = entry.peers.find(({ service }) => service === 'watch')?.socket;
+    if (!socket) throw new SessionError('match-room-unavailable');
+    const wait = signal ? AbortSignal.any([entry.controller.signal, signal]) : entry.controller.signal;
+    const watch = { room, socket, cancelling: false };
+    entry.watch = watch;
+    let stop;
+    try {
+      const opening = await new Promise((resolve, reject) => {
+        let session;
+        const messages = [];
+        const abort = () => reject(new SessionError('cancelled'));
+        wait.addEventListener('abort', abort, { once: true });
+        stop = () => wait.removeEventListener('abort', abort);
+        socket.observe([WATCH_ERROR_REPLY, WATCH_CANCEL_REPLY, WATCH_MESSAGE_REPLY, WATCH_MESSAGE_STR_DATA_REPLY,
+          WATCH_SESSION_REPLY, WATCH_DUEL_START_REPLY], (reply) => {
+          try {
+            if (reply.command === WATCH_CANCEL_REPLY) {
+              reply.done();
+              reject(new SessionError('cancelled'));
+            } else if (reply.command === WATCH_ERROR_REPLY) {
+              const code = reply.int();
+              reply.done();
+              reject(new SessionError('match-room-rejected', code));
+            } else if (reply.command === WATCH_MESSAGE_REPLY || reply.command === WATCH_MESSAGE_STR_DATA_REPLY) {
+              const value = reply.string(DUEL_MESSAGE_LIMIT, true);
+              reply.done();
+              if (session) messages.push(Object.freeze({ command: reply.command - 1, value }));
+            } else if (reply.command === WATCH_SESSION_REPLY && !session) {
+              session = readWatchSession(reply);
+            } else if (reply.command === WATCH_DUEL_START_REPLY && session) {
+              const start = readWatchStart(reply, session.rule);
+              resolve(Object.freeze({ roomId, role: 'audience', ...session, ...start, messages: Object.freeze(messages) }));
+            } else {
+              reject(new SessionError('protocol'));
+            }
+          } catch {
+            reject(new SessionError('protocol'));
+          }
+        });
+        socket.send(WATCH_START_REQUEST, [roomId]);
+      });
+      if (entry.watch !== watch || entry.closing) throw new SessionError('cancelled');
+      // The replay keeps the Watch socket's one observer; Match rooms keep updating underneath.
+      const play = observeWatchDuel(socket, opening, { signal: entry.controller.signal,
+        onSpectator(reply) {
+          if (reply.command === WATCH_FINISH_EVENT_REPLY || reply.command === WATCH_ROOM_OUT_REPLY) watch.finished = true;
+        } });
+      watch.play = play;
+      // Duel.START follows createEntrant: WatchServer#duelStartHandler asks for the recorded commands.
+      socket.send(WATCH_COMMAND_GET_START_REQUEST, []);
+      return Object.freeze({ room, role: 'audience', opening, play, audience: true,
+        reward: null,
+        // AvatarBase#watchRoomOutBtn: WatchCtrl.watchFinish asks the server to end the replay.
+        leave() {
+          if (watch.finished) return;
+          try { socket.send(WATCH_FINISH_REQUEST, []); } catch { /* A closed socket already ended the replay. */ }
+        },
+      });
+    } catch (error) {
+      if (entry.watch === watch) entry.watch = undefined;
+      socket.observe([], () => {});
+      throw error;
+    } finally {
+      stop?.();
+    }
+  }
+
+  // WaitingPanel cancel: WatchCtrl.watchCancelOrder. The server answers only before it opened a replay.
+  function cancelMatchWatch() {
+    const watch = matchEntry?.watch;
+    if (!watch || watch.play || watch.cancelling) return false;
+    watch.cancelling = true;
+    watch.socket.send(WATCH_CANCEL_REQUEST, []);
+    return true;
+  }
+
+  // The spectator's replay ended: GameView returns to a new MatchView on the same channel connections.
+  function finishMatchWatch() {
+    const entry = matchEntry;
+    if (!entry?.watch) return;
+    entry.watch.play?.dispose();
+    entry.watch.socket.observe([], () => {});
+    entry.watch = undefined;
   }
 
   async function readMatchRoomAvatar(avatarId, { signal } = {}) {
@@ -8672,7 +9093,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     createMatchRoom,
     cancelMatchRoom,
     joinMatchRoom,
+    watchMatchRoom,
+    cancelMatchWatch,
+    finishMatchWatch,
     returnFromMatchDuel,
+    returnFromMatchWatch,
     readMatchRoomAvatar,
     readLibraryCatalog,
     readLibraryStory,

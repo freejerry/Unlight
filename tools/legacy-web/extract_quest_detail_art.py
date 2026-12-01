@@ -370,6 +370,10 @@ class Movie:
                 original = data[6:6 + jpeg_length]
             else:
                 original = data[2:]
+            if node.text is None and tag == 35:
+                # SwfxPrinter prints DefineBitsJPEG3 without its data; the binary tag stays authoritative.
+                self.bitmaps[xml_id] = (tag, data)
+                continue
             xml_bytes = b"".join(b64decode(line) for line in node.text.split())
             if name == "chat_base" and self.binary_ids[xml_id] in CHAT_DUPLICATE_BITMAPS:
                 xml_bytes = bytes([xml_bytes[0] ^ 1]) + xml_bytes[1:]
@@ -869,7 +873,7 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
 
 
 def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False,
-            chat_tabs=False):
+            chat_tabs=False, watch_avatar=False):
     manifest_path = art / "sources.json"
     manifest = json.loads(manifest_path.read_text())
     if manifest["assetRevision"] != REVISION:
@@ -879,7 +883,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     castle_stages = {stage: previous_stages[stage] for stage in ("0", "10") if stage in previous_stages}
     castle_art = {name: layer for name, layer in manifest["layers"].items()
                   if castle_stages and name.startswith("quest-battle-stage00-")}
-    selective = move_faces or battle_stages or character_change or battle_bonus or chat_tabs
+    selective = move_faces or battle_stages or character_change or battle_bonus or chat_tabs or watch_avatar
     if not selective:
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
@@ -1226,6 +1230,18 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         art["hit"] = [x0 / TWIPS, y0 / TWIPS, (x1 - x0) / TWIPS, (y1 - y0) / TWIPS]
         return art
 
+    def watch_avatar_art():
+        # AvatarBase#watchView: a Watch spectator sees the "watch" sign and the "watchout" room-out button in place
+        # of its own avatar, and DuelAvatars adds the host's name label (510, 660, 250x30, right aligned, white).
+        avatar = movie("avatar_ch")
+        sign = avatar.instance("watch")
+        out = avatar.instance("watchout")
+        return {
+            "sign": battle_art(avatar, "avatar-watch-sign", [sign], sourceInstance="watch"),
+            "roomOut": battle_button(avatar, "avatar-watch-out", out),
+            "ownerName": {"x": 510, "y": 660, "width": 250, "height": 30, "color": "#FFFFFF", "align": "right"},
+        }
+
     def character_change_reserve():
         source = movie("chara_status")
         _, parts = next(timeline(source.root))
@@ -1339,6 +1355,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             hud["table"]["change"] = character_change_table()
         if battle_bonus:
             manifest["battle"]["hud"]["bonus"].update(duel_bonus_art())
+        if watch_avatar:
+            manifest["battle"]["hud"]["movePresentation"]["watch"] = watch_avatar_art()
         if chat_tabs:
             manifest["battle"]["hud"]["chat"]["tabs"] = chat_tab_art()
             manifest["battle"]["hud"]["chat"]["talk"] = chat_talk_art()
@@ -1362,7 +1380,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         faces = move_face_art(MOVE_FACE_SOURCES)
         faces.update({alias: faces[original] for alias, original in STAND_ALIASES.items()})
         return {
-            "avatarBase": dict(avatar_base, depth=11), "avatarOrigin": [590, 473],
+            "avatarBase": dict(avatar_base, depth=11), "avatarOrigin": [590, 473], "watch": watch_avatar_art(),
             "cutIns": faces,
             "arrows": arrows,
             "arrowLayout": {"playerX": 162, "foeX": 598, "y": 260, "step": 20,
@@ -1667,8 +1685,11 @@ if __name__ == "__main__":
     parser.add_argument("--character-change", action="store_true",
                         help="refresh only the source character change scene artwork")
     parser.add_argument("--chat-tabs", action="store_true", help="refresh only the Game/Match chat tab buttons")
+    parser.add_argument("--watch-avatar", action="store_true",
+                        help="refresh only the Watch spectator sign and room-out button")
     parser.add_argument("--battle-bonus", action="store_true",
                         help="refresh only the duel bonus message artwork")
     args = parser.parse_args()
     extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
-            args.character_change, battle_bonus=args.battle_bonus, chat_tabs=args.chat_tabs)
+            args.character_change, battle_bonus=args.battle_bonus, chat_tabs=args.chat_tabs,
+            watch_avatar=args.watch_avatar)

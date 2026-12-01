@@ -14755,6 +14755,62 @@
       "width": 27,
       "height": 12,
       "sha256": "c50f7a7db7cc492b446746611bf8cd3c8df83612582ca9c15ebc8a2cf9ead6df"
+    },
+    "quest-battle-avatar-watch-sign.png": {
+      "source": "data/image/game/avatar_ch.swf",
+      "sourceSha256": "bd27e6476cd9ba96467a367880c8701db8743a29a6594d5e20d36157f2b69d58",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        12
+      ],
+      "bitmapIds": [
+        11
+      ],
+      "sourceInstance": "watch",
+      "x": 652.0,
+      "y": 568.0,
+      "width": 80,
+      "height": 80,
+      "sha256": "8e1a5e9758a114678b6d427a33ef3aedd22a2030abd2219334a953e1a2a1b989"
+    },
+    "quest-battle-avatar-watch-out-up.png": {
+      "source": "data/image/game/avatar_ch.swf",
+      "sourceSha256": "bd27e6476cd9ba96467a367880c8701db8743a29a6594d5e20d36157f2b69d58",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        7
+      ],
+      "bitmapIds": [
+        6
+      ],
+      "sourceInstance": "watchout",
+      "sourceState": "up",
+      "x": 512.0,
+      "y": 618.0,
+      "width": 128,
+      "height": 32,
+      "sha256": "3518a570398de5f0e098dfbbf8602d5710f6c465f9e6a951b96b3e512a7dee11"
+    },
+    "quest-battle-avatar-watch-out-over.png": {
+      "source": "data/image/game/avatar_ch.swf",
+      "sourceSha256": "bd27e6476cd9ba96467a367880c8701db8743a29a6594d5e20d36157f2b69d58",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        9
+      ],
+      "bitmapIds": [
+        8
+      ],
+      "sourceInstance": "watchout",
+      "sourceState": "over",
+      "x": 512.0,
+      "y": 618.0,
+      "width": 128,
+      "height": 32,
+      "sha256": "5195b1c91778f2fa49cc7bb555aa0a0b6b670079ca8eff7636968236bdd013f7"
     }
   },
   "searchThumbnails": {
@@ -22381,6 +22437,52 @@
           "y": 416,
           "durationMs": 300,
           "easing": "quadratic-in"
+        },
+        "watch": {
+          "sign": {
+            "file": "quest-battle-avatar-watch-sign.png",
+            "x": 652.0,
+            "y": 568.0,
+            "width": 80,
+            "height": 80
+          },
+          "roomOut": {
+            "up": {
+              "file": "quest-battle-avatar-watch-out-up.png",
+              "x": 512.0,
+              "y": 618.0,
+              "width": 128,
+              "height": 32
+            },
+            "over": {
+              "file": "quest-battle-avatar-watch-out-over.png",
+              "x": 512.0,
+              "y": 618.0,
+              "width": 128,
+              "height": 32
+            },
+            "down": {
+              "file": "quest-battle-avatar-watch-out-over.png",
+              "x": 512.0,
+              "y": 618.0,
+              "width": 128,
+              "height": 32
+            },
+            "hit": [
+              512.0,
+              618.0,
+              128.0,
+              32.0
+            ]
+          },
+          "ownerName": {
+            "x": 510,
+            "y": 660,
+            "width": 250,
+            "height": 30,
+            "color": "#FFFFFF",
+            "align": "right"
+          }
         }
       },
       "combat": {

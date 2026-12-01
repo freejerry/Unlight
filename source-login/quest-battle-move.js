@@ -283,7 +283,7 @@ export function createCoveredOpponentCards(hands, signal) {
 export function createQuestBattleMove({
   battle, scene, readBattle = () => scene?.snapshot?.adventure?.battle,
   encounterKey, hud, hands, controls, combatControls, status, multi, signal, isCurrent, animate, wait,
-  beforeCardUse, holdCardUse,
+  beforeCardUse, holdCardUse, audience = false,
 }) {
   const cards = new Map();
   const buttons = new Map();
@@ -314,6 +314,8 @@ export function createQuestBattleMove({
       (snapshot.exchange.key ?? `${snapshot.exchange.turn}:${snapshot.exchange.index}`) === exchangeKey;
   }
   function selectable() {
+    // A spectator only watches the host's drops (WatchView has no DuelCtrl input).
+    if (audience) return false;
     if (!combat) return moveEnabled && snapshot?.phase === 'move' && (snapshot.ready?.turn ?? turn) === turn && !snapshot.moveSubmitted;
     return combatTurn() && snapshot.exchange.inputAvailable !== false && !snapshot.exchange.submitted &&
       ['attack', 'defense'].includes(combatRole) && snapshot.exchange.phase === combatRole;
@@ -398,6 +400,12 @@ export function createQuestBattleMove({
     const button = document.createElement('button');
     button.type = 'button';
     button.disabled = key === 'change';
+    // DropTable in watch mode: the done button is never visible, and moveButtonsEnabled(false) only turns
+    // mouseChildren off, so the direction buttons keep their normal face without reacting.
+    if (audience) {
+      if (key === 'done') button.hidden = true;
+      button.inert = true;
+    }
     button.dataset[combatButton ? 'combatCommand' : 'moveCommand'] = key;
     button.setAttribute('aria-label', name);
     position(button, ox + x, oy + y, width, height);
@@ -514,14 +522,14 @@ export function createQuestBattleMove({
       const button = buttons.get(key);
       if (!button) continue;
       const selected = value !== null && value === direction;
-      button.hidden = selected || (key === 'done' && (moveSubmitted || ['settling', 'moved'].includes(phase)));
+      button.hidden = selected || (key === 'done' && (audience || moveSubmitted || ['settling', 'moved'].includes(phase)));
       if (value !== null) button.setAttribute('aria-pressed', String(value === direction));
       if (key === 'change') button.disabled = canRequestCharacterChange !== true;
-      button.setAttribute('aria-disabled', String(combat || !enabled || button.disabled));
+      button.setAttribute('aria-disabled', String(audience || combat || !enabled || button.disabled));
     }
     if (combatDone) {
       const ownDrop = combatTurn() && snapshot.exchange.inputAvailable !== false && ['attack', 'defense', 'committing'].includes(snapshot.exchange.phase);
-      combatDone.hidden = !ownDrop || snapshot.exchange.submitted === true;
+      combatDone.hidden = audience || !ownDrop || snapshot.exchange.submitted === true;
       combatDone.setAttribute('aria-disabled', String(!combat || !enabled));
     }
     const canRotate = typeof scene?.[combat ? 'rotateBattleCard' : 'rotateMoveCard'] === 'function';

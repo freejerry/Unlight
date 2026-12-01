@@ -27,6 +27,7 @@ PINS = {
     'heart': (f'{MATCH}/hart.swf', '97e9d2e9192fe5abeeb65d17d252bb49e302f22ec22c1bc406a34661dc7ef7e1'),
     'roomRow': (f'{MATCH}/lobby_list_base.swf', 'd86f1b02d0ad3fadf809c528f1334f6207295bdc6a39d724f34cb863e5658e4a'),
     'roomJoin': (f'{MATCH}/roomin_ch.swf', 'aa4cef8a9d298cb3cf4b9235f0e7bd6db7d9c602af8966ff749914acb6a455c6'),
+    'roomWatch': (f'{MATCH}/watch_btl_ch.swf', '9639d48f0b460c2b1230df044d3a2f914b2325634c081eea5ad05d0905fef420'),
     'roomFriend': ('data/image/friend/lobby_list_friend.swf', '74329f8ca07edead64bbcbdd3dfd0576d5a77eb63dfd615f69f7e1980149ba96'),
     'roomFrame': (f'{MATCH}/b_lobby_list_detail.swf', 'c7a55601349c2c3c2976fbe9537042209a34b49d6619e5ceca0daa8462262d29'),
     'roomStage': (f'{MATCH}/b_lobby_list_detail_stage00.swf', '4bda3fed27561421f67bafca2546486996c88d23589708071b55bdb8df7e0c2d'),
@@ -44,13 +45,15 @@ CHANNEL_TEXT = '測試自由頻道隔離頻道驗收對戰大廳伺服器房間�
 ROOM_CREATE = 'app/client/src/view/image/match/RoomCreatePanel.as'
 ROOM_WAIT = 'app/client/src/view/MatchWaitingView.as'
 ROOM_WAIT_PANEL = 'app/client/src/view/utils/WaitingPanel.as'
+WATCH_CONFIRM = 'app/client/src/view/image/match/WatchConfirmPanel.as'
+WATCH_WAIT = 'app/client/src/view/WatchWaitingView.as'
 ROOM_DETAIL = 'app/client/src/view/scene/match/DataArea.as'
 PANEL_STYLE = 'app/client/data/css/UL.css.cn'
 PANEL_SKIN = ('data/image/panel_gene.png', '81038be00fa27a1143ac651a789d0a665d51a7be326f322685c7f6cddb85ee3b')
 TEXT_SOURCES = ('app/client/src/view/MatchView.as', 'app/client/src/view/scene/match/ChannelClip.as',
                 'app/client/src/view/scene/match/RoomArea.as', 'app/client/src/view/scene/match/ChatArea.as',
                 'tools/legacy-server/match-channel-fixture.rb', ROOM_CREATE, ROOM_WAIT, ROOM_WAIT_PANEL,
-                ROOM_DETAIL, PANEL_STYLE)
+                ROOM_DETAIL, PANEL_STYLE, WATCH_CONFIRM, WATCH_WAIT)
 SHARED_DECK_CASE = ('/source-login/quest-art/quest-deck-case.png',
                     'a7131e7529496e2c92b6737bc78959afe5f6f512d9a7659b5ba8990af7aa1ac8')
 
@@ -133,7 +136,13 @@ def occupied_room_art(assets, movies, capture):
     preview = {key: capture(f'room-preview-{key}.png', movie, next(timeline(movies[movie].root))[1],
                             sourceFrame=1)
                for key, movie in (('stage', 'roomStage'), ('frame', 'roomFrame'))}
-    return dict(roomCreate=create, roomWaiting=waiting, roomRow=row, roomPreview=preview)
+    # WatchConfirmPanel keeps the authored Panel geometry; its Label uses BuySendPanelLabel.
+    confirm = localized_constants(WATCH_CONFIRM)
+    watch = dict(panel=panel | dict(box=[255, 230, 250, 150]), title=confirm['_TRANS_CONFIRM'], text=confirm['_TRANS_MSG'],
+                 textBox=[13, 60, 228, 50], textStyle='BuySendPanelLabel',
+                 buttons=dict(yes=dict(label='Yes', box=[40, 100, 60, 23]), no=dict(label='No', box=[150, 100, 60, 23])),
+                 waitingText=localized_constants(WATCH_WAIT)['_TRANS_MSG'])
+    return dict(roomCreate=create, roomWaiting=waiting, roomRow=row, roomPreview=preview, watchConfirm=watch)
 
 
 def game_opening_art(movie, capture):
@@ -226,6 +235,12 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
     if join_movie.original_id(join) != 6 or button_hit(join_movie, join) != [388, 280, 112, 28]:
         raise ValueError('Unexpected original Match Hall room join button')
     buttons['roomJoin'] = states('room-join', 'roomJoin', join)
+    # RoomJoinButton(WATCH) places the same 'roomout' button over the join button's position.
+    watch_movie = movies['roomWatch']
+    watch = watch_movie.instance('roomout')
+    if watch_movie.original_id(watch) != 5 or button_hit(watch_movie, watch) != [388.05, 280, 127.95, 27.95]:
+        raise ValueError('Unexpected original Match Hall room watch button')
+    buttons['roomWatch'] = states('room-watch', 'roomWatch', watch)
     voltage_plan = (('deckVolume', 'deck_vol', 55), ('deckPosition', 'deck_vol_posi', 58))
     for key, name, symbol in voltage_plan:
         node = lobby.instance(name)
@@ -265,6 +280,8 @@ def extract(assets, output, swfdump, ffdec, mincho, device, scratch):
     provenance = [dict(source=path, sourceSha256=sha256((PROJECT / path).read_bytes()).hexdigest())
                   for path in TEXT_SOURCES]
     room_labels = (''.join(localized_constants(ROOM_CREATE).values()) + occupied['roomWaiting']['text']
+                   + occupied['watchConfirm']['title'] + occupied['watchConfirm']['text']
+                   + occupied['watchConfirm']['waitingText']
                    + ''.join(localized_constants(ROOM_DETAIL).values())
                    + '房間驗收チャンネルルールに合わないため、作成できませんでした。情報這個牌組不存在不符合遊戲規則AP不足')
     common = set(map(ord, CHANNEL_TEXT + room_labels)) | set(range(32, 127))
