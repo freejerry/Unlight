@@ -148,7 +148,7 @@ def drop_all(page, limit=8):
     battle = page.locator("#quest-map-battle")
     hand = battle.locator("#quest-battle-player-hand .quest-battle-hand-card")
     for _ in range(limit):
-        cards = hand.evaluate_all("cards => cards.filter(c => c.dataset.kind === 'action').map(c => c.dataset.cardId)")
+        cards = hand.evaluate_all("cards => cards.filter(c => ['action', 'event'].includes(c.dataset.kind)).map(c => c.dataset.cardId)")
         if not cards:
             return
         before = hand.count()
@@ -197,7 +197,7 @@ def play_until_defeated_change(pages, out):
     return False
 
 
-def play_to_finish(pages, out, seconds=540, aggressive=False):
+def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
@@ -208,7 +208,7 @@ def play_to_finish(pages, out, seconds=540, aggressive=False):
         for role, page in pages.items():
             state = page.evaluate("""() => { const b = document.querySelector('#quest-map-battle'); if (!b) return null;
               const d = b.dataset; return [d.turn, d.phase, d.exchangePhase, d.exchangeIndex, d.combatRole, d.outcomeState,
-              d.characterChangeKind ?? '', d.characterChangePresentation ?? '', d.moveResult ?? '',
+              d.characterChangeKind ?? '', d.characterChangePresentation ?? '', d.characterChangeFailure ?? '', d.moveResult ?? '',
               b.querySelector('.quest-battle-status')?.value ?? ''].join(' '); }""")
             if state != last.get(role):
                 last[role] = state
@@ -245,7 +245,7 @@ def play_to_finish(pages, out, seconds=540, aggressive=False):
                 if forward.is_enabled():
                     forward.click()
                     page.wait_for_timeout(600)
-                if aggressive and battle.get_attribute("data-distance") != "1":
+                if aggressive and not (passive_guest and role == "guest") and battle.get_attribute("data-distance") != "1":
                     # Spend a few cards on movement so swords reach; this also triggers movement feats.
                     try:
                         drop_all(page, limit=3)
@@ -258,10 +258,12 @@ def play_to_finish(pages, out, seconds=540, aggressive=False):
             key = (turn, battle.get_attribute("data-exchange-index"), combat_role)
             if combat_role in ("attack", "defense") and fight.is_visible() and fight.is_enabled() and handled.get(role) != key:
                 handled[role] = key
-                try:
-                    drop_all(page)
-                except Exception:
-                    pass
+                # A passive guest commits empty defenses so the host can wipe out its whole party.
+                if not (passive_guest and role == "guest" and combat_role == "defense"):
+                    try:
+                        drop_all(page)
+                    except Exception as error:
+                        print(round(time.monotonic(), 1), role, "drop failed", str(error).splitlines()[0][:160], flush=True)
                 if (role, turn) not in shots:
                     shots.add((role, turn))
                     page.screenshot(path=str(out / f"{role}-turn{turn}-{combat_role}.png"))
@@ -325,6 +327,7 @@ def main():
     parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish"), default="change")
     parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="Original room rule: 0 is 1vs1, 1 is 3vs3")
     parser.add_argument("--aggressive", action="store_true", help="Also play movement cards to close in (finish scenario)")
+    parser.add_argument("--passive-guest", action="store_true", help="Guest keeps its cards so the host can wipe it out (finish scenario)")
     parser.add_argument("--stop", choices=("lobby", "opening"), default="opening")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -352,7 +355,7 @@ def main():
                 except subprocess.CalledProcessError as error:
                     # The original name check can refuse a random name; the account still has no avatar.
                     if attempt == 2 or "unused original avatar name" not in (error.stderr or ""):
-                        raise
+                        raise SystemExit(f"Fixture failed: {(error.stderr or error.stdout or '').strip()[-400:]}")
                     actor["avatar"] = actor["avatar"][:2] + token_hex(2).translate(DIGITS)
             record_frames(page, actor["frames"])
             tap_wire(page, origin)
@@ -383,7 +386,7 @@ def main():
             elif args.scenario == "defeat":
                 play_until_defeated_change(pages, args.out)
             elif args.scenario == "finish":
-                actors["host"]["finished"] = play_to_finish(pages, args.out, aggressive=args.aggressive)
+                actors["host"]["finished"] = play_to_finish(pages, args.out, aggressive=args.aggressive, passive_guest=args.passive_guest)
             for _ in range(args.wait):
                 host.wait_for_timeout(1000)
             for role, page in pages.items():

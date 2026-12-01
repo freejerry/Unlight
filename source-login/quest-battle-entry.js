@@ -2264,8 +2264,10 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (!definitions.has(row.cardId)) ids.push(row.cardId);
     });
     if (!ids.length || !loadCards) return;
-    const loading = loadCards([...new Set(ids)], { signal }).then(found => {
+    const loading = loadCards([...new Set(ids)], { signal }).then(async found => {
       for (const [id, card] of found ?? []) if (!definitions.has(id)) definitions.set(id, card);
+      // The opening resolved stands for the cards known then; a disclosed reserve maps to its shared stand now.
+      if (stands && found?.size) Object.assign(stands, await battleStands(signal, found) ?? {});
     }, () => {});
     revealedOpponents = Promise.all([revealedOpponents, loading]).then(() => {
       if (signal.aborted || !isCurrent()) return;
@@ -2488,17 +2490,21 @@ async function renderBattleHud(battle, sourceAvatar, {
   }
 
   async function presentChangedActors() {
+    const fail = reason => {
+      battle.dataset.characterChangeFailure = reason;
+      return false;
+    };
     // A Game foe's reserve stays masked until SC42 and SC20 disclose it. Load its card before presenting it.
     await revealedOpponents;
     if (signal.aborted || !isCurrent()) return false;
     const next = charactersBeforeMoveTransformation();
-    if (!next) return false;
+    if (!next) return fail('actors');
     const shifts = [];
     for (const side of ['player', 'opponent']) {
       const actor = next[side];
       if (actor.index === actors[side].index && actor.cardId === actors[side].cardId) continue;
       const shift = standShift(side, actor);
-      if (!shift) return false;
+      if (!shift) return fail(`stand:${side}:${actor.cardId}`);
       shifts.push(shift);
     }
     await Promise.all(shifts.flatMap(({ entering }) => entering.map(image => image.decode())));
@@ -2507,7 +2513,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       animate(image, [{ opacity: 1 }, { opacity: 0 }], 500, signal))));
     if (signal.aborted || !isCurrent()) return false;
     const now = charactersBeforeMoveTransformation();
-    if (!now || shifts.some(({ side, actor }) => now[side].index !== actor.index || now[side].cardId !== actor.cardId)) return false;
+    if (!now || shifts.some(({ side, actor }) => now[side].index !== actor.index || now[side].cardId !== actor.cardId)) return fail('moved');
     for (const shift of shifts) {
       displayActor(shift.side, now[shift.side]);
       replaceStand(shift);

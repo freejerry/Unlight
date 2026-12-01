@@ -110,7 +110,11 @@
 
 用碧姬媞實跑時發現，任務核心原本也不支援技能額外抽牌。碧姬媞移動階段的技能 #736（`SC80`）會讓使用者以 HP 換三張行動牌（`SC57` special_dealed，自傷為非敵對 `SC43`）。核心以前遇到發給自己的額外發牌，一律視為無法確認。現在會把牌加入手牌，記成額外發牌，沿用機會卡的發牌演出；對手那一端只增加覆蓋牌數。技能自傷也可能在移動結果後、攻防開始前直接擊倒角色，Ruby 隨即送 `SC27`。畫面原本只在攻防中處理死亡換角，停在「等待角色更換」。現在移動結果後也會掃牌、開啟換角面板，然後進入下一回合。實跑：雙方前進並打出移動牌，打滿 18 回合，其間兩端各觸發多次技能抽牌，也發生了死亡換角，最後兩端都完成領獎。重播測試另收錄雙方首回合同時使用 #736 的原始封包。
 
-尚待驗收：3vs3 全滅收場，以及其他角色技能的真人實跑。另有繁中 Flash 雙端同局對照、裝備武器換角時的 `SC62` 武器更新、和局後的領獎流程，以及 `SC63` 手牌上限更新的顯示。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
+### 3vs3 全滅收場
+
+實跑時發現，對手候補角色若不是該角色立繪的代表卡（例如艾妲 #196、史普拉多 #162），換角時另一端會停在「無法顯示已確認的出戰角色」。原因是開場只替當時已知的卡解析立繪，被遮蔽的候補要到 `SC42`／`SC20` 才揭露，揭露後只補載了卡片資料，沒補立繪。現在揭露後會同時把該卡對應到共用的立繪。戰鬥畫面另在 `data-character-change-failure` 記下換角演出失敗的原因，方便實跑排查。實跑腳本原本只打行動牌，手上的事件牌越積越多，傷害打不出來；現在事件牌也會打出，並新增 `--passive-guest` 讓訪客不防禦。實跑：`[164,196,422]` 對 `[421,162,31]`，第 3、5、11、13 回合共四次死亡換角，第 14 回合攻防中一方三名角色全滅，Ruby 立即結算，兩端分別顯示 win 與 lose，並都完成領獎。 [訪客勝利](multiplayer-3v3/17-guest-turn14-wipeout-win.jpg) · [房主落敗](multiplayer-3v3/18-host-turn14-wipeout-lose.jpg)
+
+尚待驗收：其他角色技能的真人實跑。另有繁中 Flash 雙端同局對照、裝備武器換角時的 `SC62` 武器更新、和局後的領獎流程，以及 `SC63` 手牌上限更新的顯示。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
 
 ## 目前整合版
 
@@ -118,7 +122,7 @@
 | --- | --- |
 | 大廳入口 | 對戰 `btn_f` 進入正式對戰場景。襲擊 `btn_k` 有原始素材和可讀名稱，路由待接入。任務另有入口。 |
 | 好友／頻道／房間 | 已接入 Data、Match、Game、Chat、Watch。實跑空房、單房主建房與取消、雙帳號選房與加入、房滿通知及 Game 開場。快速比賽、發送聊天與切換牌組待接入。 |
-| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領獎、猜高成功、猜錯退出、四葉草重猜、白色石楠 1 不足與石楠 3 補正、升級及同頻道載入返場。3vs3 已實跑開場、對手候補遮蔽、首回合主動換角、死亡換角、18 回合連續對戰，以及第 18 回合依總 HP 判定的勝、敗與和局。真人對戰已改用任務戰鬥核心。其他技能及事件牌的真人實跑、戰鬥訊息、其他道具等級及失效道具提示、3vs3 全滅收場、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [猜錯與道具](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [3vs3 原版盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-3v3-roster-switch-source.md) |
+| 戰鬥 | 任務戰鬥已有獨立驗收。普通 1vs1 兩版已實跑首回合移動、兩組普通攻防、分階段揭牌、正常骰值、扣血、初擊獎勵、次回合補牌和前進、艾伯李斯特 Lv1 的精密射擊，以及普通致死、賽果、直接領獎、猜高成功、猜錯退出、四葉草重猜、白色石楠 1 不足與石楠 3 補正、升級及同頻道載入返場。3vs3 已實跑開場、對手候補遮蔽、首回合主動換角、死亡換角、18 回合連續對戰，以及第 18 回合依總 HP 判定的勝、敗與和局。真人對戰已改用任務戰鬥核心。3vs3 全滅收場已實跑。其他技能的真人實跑、戰鬥訊息、其他道具等級及失效道具提示、旁觀與襲擊仍待驗收。 [次回合實拍與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-turn-two/README.md) · [精密射擊](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-precision-shot/README.md) · [猜錯與道具](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [3vs3 原版盤點](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-3v3-roster-switch-source.md) |
 | AP／免費對戰次數 | 普通 1vs1 完賽後驗到兩端免費場次 3→2。敗方 AP 維持 5/5，勝方因升級取得 6/6，返場顯示與 Ruby 存檔一致。免費場次用完後的 AP 扣除待驗收。 [雙端實測](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-terminal/README.md) |
 | 原碼和原素材 | Match、Watch、Chat、Raid 系列的 Flash 和 Ruby 原碼都在庫內。素材鏡像有繁中房間、頻道、觀戰、襲擊地圖和結果元件。 |
 
