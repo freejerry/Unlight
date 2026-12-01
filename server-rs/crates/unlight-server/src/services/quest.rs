@@ -170,6 +170,7 @@ impl QuestServer {
                     QuestEvent::EventFlagUpdate(t, f) => send::sc_event_quest_flag_update(u(t), u(f)),
                     QuestEvent::EventClearNumUpdate(t, n) => send::sc_event_quest_clear_num_update(u(t), u(n)),
                     QuestEvent::Treasure(t, s, v) => send::sc_get_quest_treasure(c(t), u(s), u(v)),
+                    QuestEvent::FindAtUpdate(inv, t) => send::sc_quest_find_at_update(u(inv), u(t)),
                 },
                 // Not registered by the Quest controller.
                 _ => continue,
@@ -709,7 +710,14 @@ impl QuestServer {
     }
 
     /// `cs_avatar_use_item(inv_id, quest_map_no)`.
-    async fn avatar_use_item(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, uid: i64, inv_id: i64) -> anyhow::Result<()> {
+    async fn avatar_use_item(
+        &self,
+        conn: &mut QuestConn,
+        ctx: &mut ConnCtx<Control>,
+        uid: i64,
+        inv_id: i64,
+        quest_map_no: i64,
+    ) -> anyhow::Result<()> {
         // `@avatar.get_reward`: the Reward of the current World, or of the
         // one a later duel replaced; its listeners still send here.
         let old = !conn.avatar_reward && conn.reward_world.is_some();
@@ -722,9 +730,9 @@ impl QuestServer {
             Some(w) => {
                 w.now = crate::time::now_micros();
                 let mut r = WorldReward(w, 0);
-                av.use_item_with(inv_id, Some(&mut r)).await
+                av.use_item_with(inv_id, quest_map_no, Some(&mut r)).await
             }
-            None => av.use_item(inv_id).await,
+            None => av.use_item_with(inv_id, quest_map_no, None).await,
         };
         let e = match e {
             Ok(e) => self.pump(conn, ctx).await.map(|_| e),
@@ -916,11 +924,11 @@ impl Service for QuestServer {
             | Request::CsAttackDone { .. }
             | Request::CsDeffenceDone { .. }
             | Request::CsCharaChange { .. } => self.duel_command(conn, ctx, &req).await?,
-            Request::CsAvatarUseItem { inv_id, .. } => {
+            Request::CsAvatarUseItem { inv_id, quest_map_no } => {
                 if conn.avatar.is_none() {
                     return Ok(());
                 }
-                let r = self.avatar_use_item(conn, ctx, uid, inv_id as i64).await;
+                let r = self.avatar_use_item(conn, ctx, uid, inv_id as i64, quest_map_no as i64).await;
                 if let Some(av) = conn.avatar.as_mut() {
                     Self::flush(ctx, av);
                 }

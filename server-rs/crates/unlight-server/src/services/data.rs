@@ -14,6 +14,8 @@ use unlight_protocol::Inbound;
 
 use crate::db::achievement::{self, AchEvent, Achievements, CardList};
 use crate::db::avatar::AvatarState;
+use crate::db::live_avatar::LiveAvatar;
+use crate::db::live_avatar_profound::GetProfound;
 use crate::db::social::{self, OtherAvatar, TtlCache};
 use crate::db::ranking;
 use crate::db::model;
@@ -135,6 +137,23 @@ impl DataServer {
                 _ => continue,
             });
         }
+    }
+
+    /// `cs_get_profound(hash)`.
+    async fn get_profound(av: &mut LiveAvatar, ctx: &mut ConnCtx<Control>, uid: i64, hash: &str) -> anyhow::Result<()> {
+        match av.get_profound_from_hash(hash).await? {
+            GetProfound::Inventory(mut inv) => {
+                tracing::info!("<UID:{uid}>DataServer: [cs_get_profound] success! inv_id:{}", inv.id);
+                // Nobody listens to the vortex info here.
+                av.send_prf_info(&mut inv, false).await?;
+            }
+            GetProfound::Error(e) => {
+                tracing::info!("<UID:{uid}>DataServer: [cs_get_profound] e:{e}");
+                Self::send_achievement_events(ctx, &mut av.ach);
+                ctx.send(send::sc_error_no(e as u32));
+            }
+        }
+        Ok(())
     }
 
     /// `do_logout`.
@@ -344,8 +363,16 @@ impl Service for DataServer {
                     ctx.send(send::sc_result_avatars_list(ret.join(",")));
                 }
             }
-            other => {
-                tracing::warn!("<UID:{uid}>DataServer: [{}] not ported yet", other.name());
+            Request::CsGetProfound { hash } => {
+                let hash = text(&hash);
+                tracing::info!("<UID:{uid}>DataServer: [cs_get_profound] hash:{hash}");
+                if let Some(a) = &conn.avatar {
+                    // `@avatar` with the four events this controller listens to.
+                    let Some(mut av) = LiveAvatar::load(&self.pool, a.id).await? else { return Ok(()) };
+                    let r = Self::get_profound(&mut av, ctx, uid, &hash).await;
+                    Self::send_achievement_events(ctx, &mut av.ach);
+                    r?;
+                }
             }
         }
         Ok(())

@@ -346,15 +346,18 @@ impl LiveAvatar {
     }
 
     /// `use_item(inv_id)`: 0 on success, an error number, or -1.
-    /// Item effects that need the quest or raid models are not ported yet and
-    /// return `Err` before anything changes.
     pub async fn use_item(&mut self, inv_id: i64) -> anyhow::Result<i64> {
-        self.use_item_with(inv_id, None).await
+        self.use_item_with(inv_id, 0, None).await
     }
 
-    /// `use_item(inv_id)` with `get_reward`, the Reward `set_reward` last gave
+    /// `use_item(inv_id, quest_map_no)` with `get_reward`, the Reward `set_reward` last gave
     /// this avatar (the reward dice items act on it).
-    pub async fn use_item_with(&mut self, inv_id: i64, reward: Option<&mut (dyn RewardAccess + Send)>) -> anyhow::Result<i64> {
+    pub async fn use_item_with(
+        &mut self,
+        inv_id: i64,
+        quest_map_no: i64,
+        reward: Option<&mut (dyn RewardAccess + Send)>,
+    ) -> anyhow::Result<i64> {
         self.refresh().await?;
         let r: Option<[Option<i64>; 4]> =
             sqlx::query_as::<_, (Option<i64>, Option<i64>, Option<i64>, Option<i64>)>(
@@ -372,27 +375,6 @@ impl LiveAvatar {
             return Ok(ERROR_ITEM_NOT_EXIST);
         }
         let effect = ITEM_EFFECTS.get(&n(item_no)).cloned();
-        if let Some((name, _)) = &effect {
-            if !matches!(
-                name.as_str(),
-                "heal_ap"
-                    | "heal_ap_force"
-                    | "ap_max_up"
-                    | "ticket_use"
-                    | "not_use"
-                    | "quest_max_up"
-                    | "friend_max_up"
-                    | "part_max_up"
-                    | "reset_result"
-                    | "reset_bp"
-                    | "get_gems"
-                    | "get_new_deck"
-                    | "reward_dice_reroll"
-                    | "reward_dice_amend"
-            ) {
-                anyhow::bail!("use_item: item effect {name} is not ported yet");
-            }
-        }
         self.inventory_use(inv_id).await?;
         let ret = match effect {
             None => None,
@@ -414,7 +396,14 @@ impl LiveAvatar {
                     }
                     None => -1,
                 },
-                _ => self.item_effect(&name, arg.as_i64().unwrap_or(0)).await?,
+                "find_map_profound" | "find_group_profound" => {
+                    let (key, pow) = (arg[0].as_i64().unwrap_or(0), arg[1].as_i64().unwrap_or(0));
+                    self.find_profound_item(name == "find_map_profound", key, pow).await?
+                }
+                _ => match self.quest_item_effect(&name, &arg, quest_map_no).await? {
+                    Some(r) => r,
+                    None => self.item_effect(&name, arg.as_i64().unwrap_or(0)).await?,
+                },
             }),
         };
         if ret != Some(0) {

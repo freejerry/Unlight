@@ -329,6 +329,21 @@ impl LiveAvatar {
         })
     }
 
+    /// `AvatarItem#find_map_profound` / `find_group_profound`.
+    pub(crate) async fn find_profound_item(&mut self, by_map: bool, key: i64, pow: i64) -> anyhow::Result<i64> {
+        if self.get_prf_inv_num().await? >= PROFOUND_MAX {
+            return Ok(ERROR_PRF_HAVE_MAX_OVER);
+        }
+        let pool = self.pool_c();
+        match Profound::get_new_profound(&pool, self.id(), by_map, key, self.row.server_type, pow).await? {
+            Some(mut pr) => Ok(match self.get_profound(&mut pr, true).await? {
+                GetProfound::Inventory(_) => 0,
+                GetProfound::Error(_) => -1,
+            }),
+            None => Ok(ERROR_PRF_DATA_NOT_EXIST),
+        }
+    }
+
     /// `send_profound_friends(profound)`.
     pub async fn send_profound_friends(&mut self, profound: &Profound) -> anyhow::Result<()> {
         let pool = self.pool_c();

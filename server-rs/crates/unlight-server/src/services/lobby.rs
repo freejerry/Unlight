@@ -1,9 +1,7 @@
 //! Port of `protocol/lobbyserver.rb` + `controller/lobby_controller.rb`
 //! (`LobbyServer`, port 12002).
 //!
-//! Every received command is ported. Not ported: item effects that need
-//! quests or profounds, the profound inventory notices of
-//! `cs_new_profound_inventory_check` (Raid data) and lobby chara scenarios
+//! Every received command is ported. Not ported: lobby chara scenarios
 //! (the shipped `scenarios` table is empty, so the original raises).
 
 use std::collections::HashMap;
@@ -903,10 +901,7 @@ impl LobbyServer {
                 av.get_notice_selectable_item(&args).await?;
             }
             Request::CsNewProfoundInventoryCheck => {
-                if av.profound_battle_count().await? > 0 {
-                    // new_profound_inventory_check needs the Raid data, not ported yet.
-                    tracing::warn!("<UID:{uid}>LobbyServer: [cs_new_profound_inventory_check] profound inventories not ported yet");
-                }
+                av.new_profound_inventory_check().await?;
                 let n = av.get_profound_notice().await?;
                 if !n.is_empty() {
                     Self::reply(ctx, av, send::sc_add_notice(n));

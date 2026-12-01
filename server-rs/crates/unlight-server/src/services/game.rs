@@ -1157,7 +1157,7 @@ impl GameServer {
                             Some((d, k)) => {
                                 d.w.now = time::now_micros();
                                 let mut r = WorldReward(&mut d.w, k);
-                                av.use_item_with(inv_id as i64, Some(&mut r)).await?
+                                av.use_item_with(inv_id as i64, 0, Some(&mut r)).await?
                             }
                             None => av.use_item(inv_id as i64).await?,
                         };

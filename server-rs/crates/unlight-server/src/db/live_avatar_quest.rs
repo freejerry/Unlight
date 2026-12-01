@@ -56,6 +56,21 @@ pub const ERROR_SEND_QUEST_SAME_IP: i64 = 83;
 pub const ERROR_SEND_QUEST_NOT_SENDER: i64 = 84;
 pub const ERROR_SEND_QUEST_EVENT_QUEST: i64 = 85;
 
+const ERROR_ITEM_NOT_BOSS_FLAG: i64 = 71;
+const ERROR_ITEM_UNABLE_MAP: i64 = 74;
+/// `QUEST_AREA_MAP_LIST`, by quest type: normal, tutorial, event, chara vote.
+const AREA_NORMAL: [&[i64]; 6] = [
+    &[0, 1, 2],
+    &[3, 4, 5, 6, 7, 8, 9, 10],
+    &[11, 12, 13, 14, 15, 16, 17, 18],
+    &[19, 20, 21, 22, 23, 24, 25, 26],
+    &[27, 28, 29, 30, 31, 32, 33, 34],
+    &[35],
+];
+const AREA_TUTORIAL: [&[i64]; 1] = [&[2009, 2010, 2011, 2012, 2013]];
+const AREA_EVENT: [&[i64]; 1] = [&[3026, 3027, 3028, 3029, 3030]];
+const AREA_CHARA_VOTE: [&[i64]; 1] = [&[5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008, 5009, 5010]];
+
 const QUEST_TUTORIAL_MAP_START: i64 = 2008;
 const QUEST_EVENT_MAP_START: i64 = 3026;
 const QUEST_CHARA_VOTE_MAP_START: i64 = 5000;
@@ -114,6 +129,8 @@ pub enum QuestEvent {
     EventClearNumUpdate(i64, i64),
     /// `get_quest_treasure_event(type, slot, value)`
     Treasure(i64, i64, i64),
+    /// `quest_find_at_update_event(inv, seconds left)`
+    FindAtUpdate(i64, i64),
 }
 
 /// An `avatar_quest_inventories` row.
@@ -1240,6 +1257,244 @@ impl LiveAvatar {
         self.save(&[("floor_count", Val::I(Some(f)))]).await?;
         self.qpush(QuestEvent::FloorCount(f));
         Ok(())
+    }
+
+    /// `avatar_quest_inventories`, read again (`use_item` refreshed the avatar).
+    async fn quest_invs(&self) -> anyhow::Result<Vec<QuestInv>> {
+        Ok(sqlx::query_as(&format!("SELECT {INV_COLS} FROM avatar_quest_inventories WHERE avatar_id = ? ORDER BY id"))
+            .bind(self.id())
+            .fetch_all(&self.pool)
+            .await?)
+    }
+
+    /// `quest_inventory_capacity?`.
+    async fn quest_inventory_capacity(&mut self) -> anyhow::Result<bool> {
+        self.refresh().await?;
+        Ok(n(self.row.quest_inventory_max) <= Self::quests_num(&self.pool, self.id()).await?)
+    }
+
+    /// `get_ex_quest(quest_map_id, timer)`.
+    async fn get_ex_quest(&mut self, map_id: i64, timer: i64) -> anyhow::Result<i64> {
+        let (_, clear_num) = self.quest_progress(map_id).await?;
+        let no_map = || anyhow::anyhow!("undefined method `get_quest_id' for nil:NilClass");
+        if timer == 0 {
+            quest_map(&self.pool, map_id).await?.ok_or_else(no_map)?;
+            let qid = get_quest_id(&self.pool, map_id, clear_num, 0, false).await?;
+            let inv = self.insert_quest_inv(qid, QS_NEW, None).await?;
+            self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+        } else {
+            self.refresh().await?;
+            let f_pow = n(self.row.quest_find_pow).max(1);
+            quest_map(&self.pool, map_id).await?.ok_or_else(no_map)?;
+            let qid = get_quest_id(&self.pool, map_id, clear_num, timer, false).await?;
+            // set_find_time(timer, f_pow)
+            let qft = ints(&C["QFT_SET"]);
+            let secs = qft.get(timer as usize).copied().unwrap_or(qft[10]);
+            let find_at = time::now() + chrono::Duration::seconds(secs * f_pow / 100);
+            let inv = self.insert_quest_inv(qid, QS_PENDING, Some(time::format(find_at))).await?;
+            self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+        }
+        Ok(0)
+    }
+
+    /// `get_boss_quest(quest_map_no)`.
+    async fn get_boss_quest(&mut self, map_no: i64) -> anyhow::Result<i64> {
+        let lists: &[&[i64]] = if map_no < QUEST_TUTORIAL_MAP_START {
+            &AREA_NORMAL
+        } else if map_no < QUEST_EVENT_MAP_START {
+            &AREA_TUTORIAL
+        } else if map_no < QUEST_CHARA_VOTE_MAP_START {
+            &AREA_EVENT
+        } else {
+            &AREA_CHARA_VOTE
+        };
+        let area = lists.iter().find(|l| l.contains(&map_no));
+        let (flag, _) = self.quest_progress(map_no).await?;
+        let mut ret = 0;
+        let mut get_boss_map = 0;
+        if flag > map_no {
+            // A random map of the current area.
+            let area = area.ok_or_else(|| anyhow::anyhow!("undefined method `sample' for nil:NilClass"))?;
+            get_boss_map = area[rand::thread_rng().gen_range(0..area.len())] + 1;
+        } else if self.quest_clear_capacity(map_no).await? {
+            get_boss_map = flag + 1;
+        } else {
+            ret = ERROR_ITEM_NOT_BOSS_FLAG;
+        }
+        if get_boss_map > 0 {
+            if quest_map(&self.pool, get_boss_map).await?.is_none() {
+                anyhow::bail!("undefined method `get_boss_quest_id' for nil:NilClass");
+            }
+            // QuestMap#get_boss_quest_id
+            let q: Vec<i64> = sqlx::query_scalar("SELECT id FROM quests WHERE quest_map_id = ? AND kind = ?")
+                .bind(get_boss_map)
+                .bind(QT_BOSS)
+                .fetch_all(&self.pool)
+                .await?;
+            let boss_quest_id = if q.is_empty() { 1 } else { q[rand::thread_rng().gen_range(0..q.len())] };
+            if boss_quest_id != 1 {
+                let inv = self.insert_quest_inv(boss_quest_id, QS_NEW, None).await?;
+                self.qpush(QuestEvent::Get(inv, boss_quest_id, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+            }
+        }
+        Ok(ret)
+    }
+
+    /// `AvatarItem#use` for the effects on quests (`None`: not one of them).
+    /// `quest_map_no` is what the Quest server's client sent (0 elsewhere).
+    pub(crate) async fn quest_item_effect(&mut self, name: &str, arg: &Value, quest_map_no: i64) -> anyhow::Result<Option<i64>> {
+        let v = arg.as_i64().unwrap_or(0);
+        let ex_map = match name {
+            "get_ex_shadow_land" => Some((101, v)),
+            "get_ex_moon_land" => Some((102, v)),
+            "get_ex_anemonea" => Some((103, v)),
+            "get_ev_xmas_land" => Some((201, v)),
+            "get_ev_valentine_land" => Some((202, v)),
+            "get_ev_white_land" => Some((203, v)),
+            "get_ev_codex_land" => Some((205, v)),
+            "get_ev_ark_land" => Some((206, v)),
+            "get_ev_acolyte_land" => Some((207, v)),
+            "get_ev_land" => Some((arg[0].as_i64().unwrap_or(0), arg[1].as_i64().unwrap_or(0))),
+            _ => None,
+        };
+        if let Some((map_id, timer)) = ex_map {
+            return Ok(Some(if !self.quest_inventory_capacity().await? { self.get_ex_quest(map_id, timer).await? } else { -1 }));
+        }
+        Ok(Some(match name {
+            "quest_time_go" => {
+                // quest_pending? refreshes the avatar.
+                self.refresh().await?;
+                let invs = self.quest_invs().await?;
+                let mut ret = -1;
+                for aqi in invs.iter().filter(|a| a.status == Some(QS_PENDING)) {
+                    // shorten_find_time(min)
+                    let find_at = aqi
+                        .find_at
+                        .as_deref()
+                        .and_then(time::parse)
+                        .ok_or_else(|| anyhow::anyhow!("undefined method `-' for nil:NilClass"))?;
+                    let find_at = find_at - chrono::Duration::seconds(v * 60);
+                    sqlx::query("UPDATE avatar_quest_inventories SET find_at = ?, updated_at = ? WHERE id = ?")
+                        .bind(time::format(find_at))
+                        .bind(time::format(time::now()))
+                        .bind(aqi.id)
+                        .execute(&self.pool)
+                        .await?;
+                    let t = (find_at - time::now()).num_microseconds().unwrap_or(0) / 1_000_000;
+                    self.qpush(QuestEvent::FindAtUpdate(aqi.id, t));
+                    ret = 0;
+                }
+                ret
+            }
+            "quest_chara_all_heal" | "quest_chara_heal" => {
+                let invs = self.quest_invs().await?;
+                // quest_inprogress? && quest_dameged? (of the first quest in progress)
+                let damaged = invs
+                    .iter()
+                    .find(|a| a.status == Some(QS_INPROGRESS))
+                    .is_some_and(|a| a.damage_set().iter().sum::<i64>() > 0);
+                let mut ret = -1;
+                if damaged {
+                    for mut aqi in invs.into_iter().filter(|a| a.status == Some(QS_INPROGRESS)) {
+                        if name == "quest_chara_all_heal" {
+                            self.set_damage_set_event(&mut aqi, &[0, 0, 0]).await?;
+                        } else {
+                            // damage_heal([v, v, v])
+                            let set = aqi.damage_set().map(|h| (h - v).max(0));
+                            aqi.set_damage_set(&self.pool, set).await?;
+                            let [a, b, c] = aqi.damage_set();
+                            self.qpush(QuestEvent::DeckStateUpdate(n(aqi.deck_index), n(aqi.status), a, b, c));
+                        }
+                        ret = 0;
+                    }
+                }
+                ret
+            }
+            "quest_restart" => {
+                let invs = self.quest_invs().await?;
+                // quest_progress_and_start?
+                let mut ret = -1;
+                if invs.iter().any(|a| a.status == Some(QS_INPROGRESS) && a.progress != Some(0)) {
+                    for mut aqi in invs.into_iter().filter(|a| a.status == Some(QS_INPROGRESS)) {
+                        ret = 0;
+                        // restart_quest
+                        if aqi.progress != Some(0) {
+                            aqi.progress = Some(0);
+                            aqi.save(&self.pool, &[("progress", Some(0))]).await?;
+                        }
+                        self.set_damage_set_event(&mut aqi, &[0, 0, 0]).await?;
+                        self.qpush(QuestEvent::ProgressUpdate(aqi.id, 0));
+                        self.qpush(QuestEvent::StateUpdate(aqi.id, n(aqi.status), n(aqi.quest_id)));
+                    }
+                }
+                ret
+            }
+            "quest_skip" => {
+                if !self.quest_clear_capacity(0).await? && self.quest_flag_capacity(0).await? {
+                    // inc_quest_clear_num(v)
+                    let c = n(self.row.quest_clear_num) + v;
+                    self.row.quest_clear_num = Some(c);
+                    self.qpush(QuestEvent::ClearNumUpdate(c));
+                    if v != 0 {
+                        self.save(&[("quest_clear_num", Val::I(Some(c)))]).await?;
+                    }
+                    0
+                } else {
+                    -1
+                }
+            }
+            "quest_map_skip" => {
+                if quest_map_no >= QUEST_TUTORIAL_MAP_START {
+                    ERROR_ITEM_UNABLE_MAP
+                } else if self.quest_flag_capacity(0).await? {
+                    // inc_quest_map_clear_num(1)
+                    let map_id = n(self.row.quest_flag) + 1;
+                    let mut cols = vec![("quest_flag", Val::I(Some(map_id)))];
+                    if self.row.quest_clear_num != Some(0) {
+                        cols.push(("quest_clear_num", Val::I(Some(0))));
+                    }
+                    self.row.quest_flag = Some(map_id);
+                    self.row.quest_clear_num = Some(0);
+                    self.qpush(QuestEvent::ClearNumUpdate(0));
+                    self.qpush(QuestEvent::FlagUpdate(map_id));
+                    self.save(&cols).await?;
+                    0
+                } else {
+                    -1
+                }
+            }
+            "event_quest_map_skip" => {
+                if !(QUEST_EVENT_MAP_START..QUEST_CHARA_VOTE_MAP_START).contains(&quest_map_no) {
+                    ERROR_ITEM_UNABLE_MAP
+                } else if self.quest_flag_capacity(QUEST_EVENT_MAP_START).await? {
+                    // inc_event_quest_map_clear_num(1)
+                    let (flag, _) = AvatarState::event_flag(&self.pool, self.id(), QUEST_EVENT_ID).await?;
+                    self.quest_map_clear(flag + 1).await?;
+                    0
+                } else {
+                    -1
+                }
+            }
+            "quest_get_boss" | "event_quest_get_boss" => {
+                let unable = if name == "quest_get_boss" {
+                    quest_map_no >= QUEST_TUTORIAL_MAP_START
+                } else {
+                    !(QUEST_EVENT_MAP_START..QUEST_CHARA_VOTE_MAP_START).contains(&quest_map_no)
+                };
+                if unable {
+                    ERROR_ITEM_UNABLE_MAP
+                } else if !self.quest_inventory_capacity().await? {
+                    self.get_boss_quest(quest_map_no).await?
+                } else if self.quest_inventory_capacity().await? {
+                    ERROR_MAX_QUEST
+                } else if self.quest_flag_capacity(0).await? {
+                    ERROR_ITEM_NOT_BOSS_FLAG
+                } else {
+                    -1
+                }
+            }
+            _ => return Ok(None),
+        }))
     }
 }
 
