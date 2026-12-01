@@ -93,3 +93,19 @@ export function formatDuelMessage(str) {
     default: return null;
   }
 }
+
+// HP.as (CONFIG::LOCALE_TCN): the client writes these lines itself when the active character's HP changes.
+// A spectator reads the player's name where a duelist reads 你 or 對手.
+const HIT_POINT_LINES = {
+  damage: ['你受到了__POINT__點傷害', '對手受到了__POINT__點傷害', '__NAME__受到__POINT__點傷害'],
+  heal: ['你的HP回復了__POINT__點', '對手的HP恢復了__POINT__點', '__NAME__HP __POINT__回復'],
+  absolute: ['你的HP變回到__POINT__了', '對手的HP變回到__POINT__了', '__NAME__的HP變回到__POINT__了'],
+};
+
+/** HP#playerHPDown and its five siblings: nothing is written unless the amount is positive. */
+export function formatHitPointMessage(kind, player, value, name) {
+  const lines = HIT_POINT_LINES[kind];
+  if (!lines || !Number.isInteger(value) || value <= 0) return null;
+  const line = name === undefined ? lines[player ? 0 : 1] : lines[2].replace('__NAME__', name);
+  return line.replace('__POINT__', String(value));
+}

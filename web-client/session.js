@@ -6,7 +6,7 @@ import {
 } from './friend-data.js';
 import { availableLibraryStory, loadLibraryCatalog, readLibraryStoryReply } from './library-data.js';
 import {
-  CHAT_BROADCAST_REPLY, CHAT_CHANNEL_REPLY, CHAT_DUEL_REPLY, MATCH_PEERS, localMatchChannels, readMatchChannelsReply,
+  CHAT_AUDIENCE_REPLY, CHAT_BROADCAST_REPLY, CHAT_CHANNEL_REPLY, CHAT_DUEL_REPLY, MATCH_PEERS, localMatchChannels, readMatchChannelsReply,
   readMatchChannelOffset, readMatchChatMessage, readMatchChatWelcome,
   readMatchRoomFriends, readMatchRoomId, readMatchRoomsReply, readMatchRoomUpdate,
 } from './match-data.js';
@@ -18,7 +18,7 @@ import {
   readWatchSession, readWatchStart, watchReplyForGame, WATCH_CHARA_BUFF_REPLY, WATCH_RESET_DECK_REPLY,
   WATCH_INITIATIVE_DISTANCE_REPLY, readWatchCharaBuff, readWatchDeckReset, readWatchInitiative,
 } from './match-watch-data.js';
-import { formatDuelMessage } from './duel-message.js';
+import { formatDuelMessage, formatHitPointMessage } from './duel-message.js';
 import { observeMatchDuelReward } from './match-duel-reward.js';
 import {
   AVATAR_COMMAND, LOBBY_AVATAR_COMMAND, REGISTRATION_COMMAND, VERSION_COMMAND, readDataProfile, readLobbyAvatar, readVersions,
@@ -111,6 +111,10 @@ const MATCH_CHAT_DUEL_REQUEST = 6;
 const MATCH_CHAT_CHANNEL_REQUEST = 7;
 const MATCH_CHAT_CHANNEL_IN_REQUEST = MATCH_CHAT_RESET_REQUEST;
 const MATCH_CHAT_CHANNEL_OUT_REQUEST = 10;
+// cs_message_audience (8), cs_audience_channel_in (11) and cs_audience_channel_out (12).
+const MATCH_CHAT_AUDIENCE_REQUEST = 8;
+const MATCH_CHAT_AUDIENCE_IN_REQUEST = 11;
+const MATCH_CHAT_AUDIENCE_OUT_REQUEST = 12;
 const MATCH_CHAT_CHANNELS = 4; // ChannelComboBox: Ch:A, Ch:B, Ch:C and Duel.
 const MATCH_CHAT_MAX_CHARS = 64; // ChatTextInput.MAX_CHARS
 const FRIEND_PAGE_CACHE_MS = 5 * 60 * 1000;
@@ -4234,9 +4238,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       return true;
     }
     if (command === QUEST_TURN_REPLY) {
+      // The turn after a combat-phase join: the held hand is the surviving hand of an ordinary next turn.
+      if (join.state === 'waiting') {
+        audienceJoin = null;
+        return false;
+      }
       const next = readQuestTurnReply(reply);
-      if (join.state === 'collecting') join.state = 'phase';
-      else join.state = 'waiting';
+      join.state = 'phase';
       join.turn = next;
       turn = next;
       return true;
@@ -4245,7 +4253,15 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       startAudienceMove(reply);
       return true;
     }
+    // Any other restated phase: Flash already holds the dealt hand, so the spectator sees it at once and the rest
+    // of this turn only moves cards out of it.
     if (join.state === 'phase') join.state = 'waiting';
+    if (join.state === 'waiting') join.held = true;
+    try { return holdAudienceJoin(join, reply); } finally { publishBattlePhase(true); }
+  }
+
+  function holdAudienceJoin(join, reply) {
+    const command = reply.command;
     if (command === QUEST_MOVE_CARD_ADD_REPLY || command === QUEST_MOVE_CARD_REMOVE_REPLY
         || command === QUEST_BATTLE_CARD_ADD_REPLY || command === QUEST_BATTLE_CARD_REMOVE_REPLY) {
       const moving = command === QUEST_MOVE_CARD_ADD_REPLY || command === QUEST_MOVE_CARD_REMOVE_REPLY;
@@ -4284,7 +4300,6 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       roster[side].activeIndex = update.index;
       bindPassiveActor(side, update.index, update.cardId);
-      publishBattlePhase(true);
       return true;
     }
     return true;
@@ -4827,6 +4842,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         const ownRecovery = healed && hp.player && hp.value === 1 && recoveryDrop !== undefined;
         if (ownRecovery && recoveryDrop.healed) return;
         if (ownRecovery) recoveryDrop.healed = true;
+        if (reply.command !== QUEST_CHARA_REVIVE_REPLY) recordHitPointMessage(hp);
         observeRosterHp(hp, reply.command === QUEST_CHARA_REVIVE_REPLY);
         combatChanged = Boolean(onStateChange);
         const recovery = ownRecovery ? { recoveryCardId: recoveryDrop.id } : {};
@@ -5027,6 +5043,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const text = command === 5 ? value : formatDuelMessage(value);
     if (text) duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text }));
   }
+  // HP.as listens to DamageEvent.DAMAGE, HEAL and CHANGE, which Entrant raises for its current character only.
+  function recordHitPointMessage({ kind, player, index, value }) {
+    if (!onStateChange) return;
+    if (index !== null && index !== roster[player ? 'player' : 'opponent'].activeIndex) return;
+    const name = audience ? (player ? gameDuel.playerName : gameDuel.opponentName) ?? '' : undefined;
+    const text = formatHitPointMessage(kind, player, value, name);
+    if (!text) return;
+    duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text,
+      hitPointSide: player ? 'player' : 'opponent' }));
+    if (duelMessages.length > DUEL_MESSAGE_LINES) duelMessages.shift();
+  }
   function receiveDuelMessage(reply) {
     if (phase === 'closed' || !onStateChange) return;
     let text = null;
@@ -5211,7 +5238,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const choices = characterChoices();
       return Object.freeze({
         phase, turn, startDistance: startDistance ?? encounter.duel.distance, moveStartedAt,
-        ...(audience ? { audience: true, deckReset } : {}),
+        ...(audience ? { audience: true, deckReset, audienceHold: audienceJoin?.held === true } : {}),
         encounterKey: gameDuel?.encounterKey ?? `${inventoryId}:${slot}`,
         moveDurationMs: QUEST_MOVE_WAIT, opponentHandCount: opponentHeldCount, opponentMoveCount, direction,
         operation, moveSubmitted, publicMoveDistance, movePoints: phase === 'uncertain' ? null : movePoints,
@@ -5445,7 +5472,7 @@ const WATCH_SPECTATOR_REPLIES = [WATCH_FINISH_EVENT_REPLY, 93, 94, 95, WATCH_ROO
  * Run a WatchServer replay on the Quest battle core in audience mode. The spectator only reads: WatchCtrl sends
  * cs_watch_command_get_start once the duel opens and cs_watch_finish from the exit button.
  */
-export function observeWatchDuel(watchSocket, opening, { signal, onFinish, onSpectator } = {}) {
+export function observeWatchDuel(watchSocket, opening, { signal, onFinish, onSpectator, chat = null } = {}) {
   const socket = {
     get closed() { return watchSocket.closed; },
     assertOpen: () => watchSocket.assertOpen(),
@@ -5493,14 +5520,15 @@ export function observeWatchDuel(watchSocket, opening, { signal, onFinish, onSpe
   };
   battle = observeQuestBattle(socket, { inventoryId: 0, questId: 0, deckIndex: 0 }, opening.roomId, encounter,
     { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, encounterKey: opening.roomId,
-      openingMessages: opening.messages ?? [], audience: true });
+      openingMessages: opening.messages ?? [], audience: true,
+      playerName: opening.playerName, opponentName: opening.opponentName });
   const stop = () => void battle.stop('closed');
   signal?.addEventListener('abort', stop, { once: true });
   void watchSocket.closed.then(() => battle.stop('network'));
   return Object.freeze({
     encounterKey: opening.roomId,
     audience: true,
-    chat: null,
+    chat,
     get snapshot() { return battle.sceneSnapshot(null); },
     subscribe(listener, { signal: viewSignal } = {}) {
       if (viewSignal?.aborted || typeof listener !== 'function') return () => {};
@@ -6356,7 +6384,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
               session = readWatchSession(reply);
             } else if (reply.command === WATCH_DUEL_START_REPLY && session) {
               const start = readWatchStart(reply, session.rule);
-              resolve(Object.freeze({ roomId, role: 'audience', ...session, ...start, messages: Object.freeze(messages) }));
+              resolve(Object.freeze({ roomId, role: 'audience', playerName: room.players[0].name, ...session, ...start,
+                messages: Object.freeze(messages) }));
             } else {
               reject(new SessionError('protocol'));
             }
@@ -6369,6 +6398,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (entry.watch !== watch || entry.closing) throw new SessionError('cancelled');
       // The replay keeps the Watch socket's one observer; Match rooms keep updating underneath.
       const play = observeWatchDuel(socket, opening, { signal: entry.controller.signal,
+        chat: matchWatchChat(entry, roomId),
         onSpectator(reply) {
           if (reply.command === WATCH_FINISH_EVENT_REPLY || reply.command === WATCH_ROOM_OUT_REPLY) watch.finished = true;
         } });
@@ -6492,6 +6522,38 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
+  function sendMatchChatAudience(entry, command, values) {
+    if (!entry.ready || entry.closing || matchEntry !== entry) return false;
+    try {
+      entry.chatSocket.send(command, values);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // A spectator's ChatArea also leaves every channel, then joins the room's audience channel; ChatTextInput and the
+  // Chat tab switch to WATCH_LOG, so lines go to the other spectators of this room only.
+  function matchWatchChat(entry, roomId) {
+    return Object.freeze({
+      audience: true,
+      enter() {
+        sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_OUT_REQUEST, 0);
+        return sendMatchChatAudience(entry, MATCH_CHAT_AUDIENCE_IN_REQUEST, [roomId]);
+      },
+      leave() {
+        sendMatchChatAudience(entry, MATCH_CHAT_AUDIENCE_OUT_REQUEST, []);
+        return selectMatchChatChannel(entry, 0);
+      },
+      send: (text) => typeof text === 'string' && text !== ''
+        && sendMatchChatAudience(entry, MATCH_CHAT_AUDIENCE_REQUEST, [text.slice(0, MATCH_CHAT_MAX_CHARS)]),
+      subscribe(listener, { signal } = {}) {
+        if (entry.closing || signal?.aborted || typeof listener !== 'function') return () => {};
+        return subscribeSessionValue(entry.chatSubscriptions, listener, signal);
+      },
+    });
+  }
+
   function closeMatchChannel(entry, reason, returnToSelector = false) {
     if (entry.closing) return entry.closing;
     if (returnToSelector && entry.ready) {
@@ -6554,7 +6616,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         socket.finishStartup();
       }
       entry.chatSocket = entry.peers.find(({ service }) => service === 'chat').socket;
-      entry.chatSocket.observe([CHAT_BROADCAST_REPLY, CHAT_DUEL_REPLY, CHAT_CHANNEL_REPLY],
+      entry.chatSocket.observe([CHAT_BROADCAST_REPLY, CHAT_DUEL_REPLY, CHAT_CHANNEL_REPLY, CHAT_AUDIENCE_REPLY],
         (reply) => observeMatchChat(entry, reply));
       entry.ready = true;
       const { match: rooms, chat } = Object.fromEntries(confirmations);

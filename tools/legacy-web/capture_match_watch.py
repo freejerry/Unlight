@@ -4,7 +4,8 @@
 Two native players duel with every card, as `capture_match_3v3.py --aggressive` does. A third native account
 enters the same channel, selects the full room, presses the original watch button and confirms. Its stage and the
 decoded Watch peer frames are saved, so the replay can be compared with the original client's spectator view and
-replayed offline. `--join-turn` waits for that turn of the live duel before the spectator confirms.
+replayed offline. `--join-turn` waits for that turn of the live duel before the spectator confirms, and
+`--join-phase moved` also waits for its combat.
 The isolated channel must have watch_mode 1 (`--enable-watch` sets it in the isolated database only).
 """
 import argparse
@@ -32,6 +33,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--rule", type=int, choices=(0, 1), default=0, help="0 for 1vs1, 1 for 3vs3")
     parser.add_argument("--join-turn", type=int, default=0)
+    parser.add_argument("--join-phase", default="", help="With --join-turn: also wait for this host phase, e.g. moved")
     parser.add_argument("--seconds", type=int, default=900)
     parser.add_argument("--enable-watch", action="store_true")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -83,9 +85,12 @@ def main():
             expect(page.locator("#quest-map-battle")).to_be_visible(timeout=60000)
         if args.join_turn:
             deadline = time.monotonic() + args.seconds
-            while int((battle_state(host) or "0").split(" ")[0] or 0) < args.join_turn:
-                assert time.monotonic() < deadline, "The live duel never reached the join turn"
-                cm.play_to_finish(players, args.out, seconds=3, aggressive=True)
+            def waiting():
+                turn, phase = ((battle_state(host) or "0 ").split(" ") + [""])[:2]
+                return int(turn or 0) < args.join_turn or (args.join_phase and phase != args.join_phase)
+            while waiting():
+                assert time.monotonic() < deadline, "The live duel never reached the join point"
+                cm.play_to_finish(players, args.out, seconds=1 if args.join_phase else 3, aggressive=True)
 
         # The spectator selects the full room: MatchView shows the watch button instead of join.
         watch_row = watcher.locator(f'[data-room-id="{room_id}"]')
@@ -100,6 +105,14 @@ def main():
         watcher.locator("#lobby-match-watch-yes").click()
         expect(watcher.locator("#quest-map-battle")).to_be_visible(timeout=60000)
         watcher.screenshot(path=str(args.out / "03-watch-opening.png"))
+        # ChatArea in watch mode: cs_audience_channel_in at init, then lines reach this room's spectators only.
+        line = f'{actors["watch"]["avatar"]}:觀戰聊天'
+        watcher.locator("#quest-battle-chat-input").fill("觀戰聊天")
+        watcher.locator("#quest-battle-chat-input").press("Enter")
+        expect(watcher.locator('.quest-battle-game-log-line[data-kind="chat"]')).to_have_text(line, timeout=cm.TIMEOUT)
+        watcher.screenshot(path=str(args.out / "04-watch-chat.png"))
+        for page in players.values():
+            assert page.locator('.quest-battle-game-log-line[data-kind="chat"]').count() == 0
 
         shots, last = 0, None
         deadline = time.monotonic() + args.seconds
@@ -110,6 +123,7 @@ def main():
                 last = state
                 shots += 1
                 print(round(time.monotonic(), 1), "watch", state, flush=True)
+                watcher.wait_for_timeout(500)  # Card backs paint shortly after the state attribute changes.
                 watcher.screenshot(path=str(args.out / f"watch-{shots:03d}.png"))
             if watcher.locator("#lobby-match").is_visible():
                 break

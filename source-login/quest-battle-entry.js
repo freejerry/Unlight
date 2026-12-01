@@ -849,7 +849,7 @@ function createStandEffectScopes(standees, signal, activeRoster) {
   };
 }
 
-function renderHealth(layerNode, assets, encounter, definitions, signal) {
+function renderHealth(layerNode, assets, encounter, definitions, signal, onChange) {
   const health = assets.hud.health;
   const indicators = new Map();
   sprite(layerNode, health?.base);
@@ -914,6 +914,8 @@ function renderHealth(layerNode, assets, encounter, definitions, signal) {
         record.hp = hp;
         continue;
       }
+      // HP.as queues its log line right before the gauge thread of the same change.
+      onChange?.(side);
       const previous = line?.style.transform;
       const next = maximum > 0 ? scale(hp, maximum) : 'scaleX(0)';
       if (line) {
@@ -1620,7 +1622,25 @@ function renderGameLog(battle, chat) {
   let shown = 0;
   let last = 0;
   let chatLines = 0;
+  // HP.as writes its damage and recovery lines from the view sequence, together with the gauge, while server
+  // lines are written on arrival. Held lines wait for their side's gauge and are never kept longer than this.
+  const held = [];
+  const HELD_LINE_LIMIT_MS = 20000;
   const lines = kind => root.querySelectorAll(`.quest-battle-game-log-line[data-kind="${kind}"]`);
+  const write = message => {
+    const line = document.createElement('p');
+    line.className = 'quest-battle-game-log-line';
+    line.dataset.kind = 'game';
+    line.dataset.sequence = String(message.sequence);
+    line.textContent = message.text;
+    root.append(line);
+    root.scrollTop = root.scrollHeight;
+  };
+  const release = index => {
+    const [entry] = held.splice(index, 1);
+    clearTimeout(entry.timer);
+    write(entry.message);
+  };
   const append = (kind, text) => {
     const line = document.createElement('p');
     line.className = 'quest-battle-game-log-line';
@@ -1643,13 +1663,12 @@ function renderGameLog(battle, chat) {
       // MessageLog keeps at most 999 lines; a shorter list means older lines were dropped.
       for (const message of messages) {
         if (message.sequence <= last) continue;
-        const line = document.createElement('p');
-        line.className = 'quest-battle-game-log-line';
-        line.dataset.kind = 'game';
-        line.dataset.sequence = String(message.sequence);
-        line.textContent = message.text;
-        root.append(line);
         last = message.sequence;
+        if (!message.hitPointSide) { write(message); continue; }
+        const entry = { message };
+        entry.timer = setTimeout(() => { const index = held.indexOf(entry); if (index >= 0) release(index); },
+          HELD_LINE_LIMIT_MS);
+        held.push(entry);
       }
       const game = lines('game');
       for (let index = 0; index < game.length - messages.length; index += 1) game[index].remove();
@@ -1658,6 +1677,13 @@ function renderGameLog(battle, chat) {
       // LogTextArea.update scrolls to the newest line.
       root.scrollTop = root.scrollHeight;
     },
+    /** The side's gauge starts to move: its oldest held HP line is written now. */
+    releaseHitPoint(side) {
+      const index = held.findIndex(({ message }) => message.hitPointSide === side);
+      if (index >= 0) release(index);
+    },
+    /** The battle view leaves: nothing stays held. */
+    flush() { while (held.length) release(0); },
     // MessageLog.setMessageNormal wraps MATCH_LOG lines in yellow for both the Chat and All logs.
     appendChat(text) {
       append('chat', text);
@@ -1729,7 +1755,7 @@ function renderDuelChatInput(battle, chat, gameLog, signal, onTalk) {
   input.maxLength = 64;
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.setAttribute('aria-label', '對戰聊天');
+  input.setAttribute('aria-label', chat.audience ? '觀戰聊天' : '對戰聊天');
   place(input, 169, 631, 258, 20);
   input.style.zIndex = '19';
   battle.append(input);
@@ -1742,8 +1768,10 @@ function renderDuelChatInput(battle, chat, gameLog, signal, onTalk) {
   });
   chat.subscribe(message => {
     // ChatServer sends duel lines to MATCH_LOG and sc_send_message to ALL_LOG; ChatArea.init left every channel.
-    if (message.kind === 'duel') {
+    // A spectator's Chat tab holds WATCH_LOG instead: audience lines, yellow as well, without ChatTalk.
+    if (message.kind === (chat.audience ? 'audience' : 'duel')) {
       gameLog.appendChat(message.text);
+      if (chat.audience) return;
       // ChatCtrl.setDuelChatMessage flashes ChatTalk when the line starts with the opponent's name.
       if (message.text.replace('_rename', '').startsWith(`${chat.opponentName}:`)) onTalk?.();
     } else gameLog.appendAll(message.text);
@@ -2340,9 +2368,9 @@ async function renderBattleHud(battle, sourceAvatar, {
   const chat = renderChatDecoration(battle, hud.chat, { tabs: Boolean(matchPlay) });
   const gameLog = renderGameLog(battle, hud.chat);
   const chatTabs = matchPlay ? renderChatTabs(battle, hud.chat, chat, gameLog) : null;
-  const chatTalk = matchPlay?.chat ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
+  const chatTalk = matchPlay?.chat && !matchPlay.chat.audience ? renderChatTalk(battle, hud.chat?.talk, signal) : null;
   const chatInput = matchPlay?.chat ? renderDuelChatInput(battle, matchPlay.chat, gameLog, signal, chatTalk?.flash) : null;
-  const health = renderHealth(main, assets, encounter, definitions, signal);
+  const health = renderHealth(main, assets, encounter, definitions, signal, side => gameLog?.releaseHitPoint(side));
   const opponentHealth = main.querySelector('#quest-battle-opponent-hp');
   const healthIndicators = [
     ['player', main.querySelector('#quest-battle-player-hp')],
@@ -2860,7 +2888,8 @@ async function renderBattleHud(battle, sourceAvatar, {
       presentation.settled = settled;
       battle.dataset.characterChangePresentation = settled ? 'settled' : 'unavailable';
       if (settled) advance();
-      else {
+      // A replay that ends on SC92 during a dead character change never names the next character.
+      else if (!(audience && latest.outcome?.duel)) {
         status.value = '無法顯示已確認的出戰角色。';
         status.className = 'quest-battle-status';
       }
@@ -3211,6 +3240,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     renderedState = 'terminal';
     battle.dataset.phase = 'terminal';
     battle.dataset.watchFinish = roomOut ? 'room-out' : aborted ? 'aborted' : 'finished';
+    status.value = '';
     stopTimer?.();
     combatControls.hidden = controls.hidden = true;
     move.setCombatRole(undefined);
@@ -3586,6 +3616,31 @@ async function renderBattleHud(battle, sourceAvatar, {
       } else if (source?.boundary !== 'next-turn' || latest.turn !== visibleTurn + 1) return;
       archiveCombat();
       startDraw(latest.turn);
+    }
+    // A spectator who joined during combat: the restated hand and counts show at once, as Flash deals them from
+    // SC15, and the rest of that turn is followed without its table.
+    if (latest.audienceHold && !visibleTurn) {
+      if (Number.isInteger(latest.turn) && battle.dataset.turn !== String(latest.turn)) {
+        battle.dataset.turn = String(latest.turn);
+        turn.value = String(latest.turn);
+        turnArt?.remove();
+        turnArt = sprite(main, hud.turn?.[latest.turn]);
+      }
+      const held = latest.hand ?? [];
+      const present = new Set(Array.from(hands.player.children, node => Number(node.dataset.cardId)));
+      held.forEach((card, index) => {
+        if (!present.has(card.id)) {
+          playerCard(hands.player, { id: card.id, up: card.up, kind: card.event ? 'event' : 'action' }, index, held.length);
+        }
+      });
+      move.attach(new Map());
+      move.beginDraw(latest.turn, held);
+      covered.draw(latest.opponentHandCount, 0, false);
+      if (latest.deckReset && latest.deckReset.sequence !== shownDeckReset) {
+        shownDeckReset = latest.deckReset.sequence;
+        deck.reset(latest.deckReset.count);
+      }
+      return;
     }
     if (!visibleTurn && Number.isInteger(latest.turn)) startDraw(latest.turn);
     if (['uncertain', 'closed'].includes(latest.phase)) {

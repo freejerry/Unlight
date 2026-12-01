@@ -189,16 +189,23 @@
 - 左側為客人、右側為房主，與原版開場相同。
 - `SC92` 以勝者名稱播 WatchResultScene：有勝者蓋 Win 印章，否則 Draw，下方 `result_watch.swf` 的橫條滑入、停 3 秒再滑出，之後回到房間列表。`SC96` 與中止則不播結果直接返回。
 
-中途加入時，WatchServer 先重送狀態、一次遮蔽的補牌、桌面牌張、`SC94` 牌庫數、`SC95` 距離、目前回合與目前階段。新版吸收這些重送，等下一個移動階段把整手牌當作一次補牌發出，發牌結束後再把牌庫設為 `SC94` 的張數。
+中途加入時，WatchServer 先重送狀態、一次遮蔽的補牌、桌面牌張、`SC94` 牌庫數、`SC95` 距離、目前回合與目前階段。在移動階段進場時，新版吸收這些重送，把整手牌當作該回合的一次補牌發出，發牌結束後再把牌庫設為 `SC94` 的張數。
 
 實跑結果：新版三帳號在隔離 Ruby 上從頭觀看一場 1vs1，10 回合後顯示勝者並回到房間列表。另一場在第 3 回合才進場，牌庫由 48 重設為 27，之後跟到第 14 回合結束。第三場打滿 18 回合，`SC92` 在最後一組攻防已收尾後才到，此封包另收為重播測例。原版 Flash 觀戰在 Ruffle 中對照了牌背手牌、標誌、退出鈕、隱藏的 OK 鈕與移動鈕外觀。Ruffle 缺中文字形，房主名稱在 Flash 截圖中看不到。 [重播測例](../../../tools/legacy-web/check_watch_duel.mjs) · [實跑腳本](../../../tools/legacy-web/capture_match_watch.py) · [移動階段 Flash 與新版](multiplayer-watch/01-watch-move-flash-vs-native.jpg) · [中途加入](multiplayer-watch/02-watch-join-turn3.jpg) · [賽後返回房間列表](multiplayer-watch/03-watch-returned.jpg)
 
 尚未對齊：
 
-- 攻防階段中途進場時，畫面保留張數，到下一個移動階段才發出手牌，牌庫數在那次發牌後才重設，會少扣該回合新抽的張數。
+- 攻防階段中途進場時，重送的手牌與對手張數立即顯示，牌庫同時設為 `SC94` 的張數，下一回合照一般回合補牌。進場當回合剩下的攻防只更新手牌張數，不顯示桌面牌張、骰子與階段列；原版會把重送的補牌做成發牌動畫，新版直接擺出。
 - `SC93` 的狀態效果已讀取但未顯示。
-- 觀眾專用聊天頻道與 HP 變化訊息（原版以玩家名稱顯示）未接入。新版一般對戰也還沒有這組 HP 訊息。
-- 3vs3 觀戰與換角重送僅經核心測例，未實跑。
+- 換角重送僅經核心測例，未實跑。
+
+#### HP 變化訊息與觀眾聊天
+
+原版 `HP.as` 在出戰角色的 HP 改變時自行寫入 Game 記錄，不經伺服器：受傷「你受到了 N 點傷害／對手受到了 N 點傷害」、回復「你的HP回復了 N 點／對手的HP恢復了 N 點」、`SC79` 直接設定「你的HP變回到 N 了／對手的HP變回到 N 了」，數值不大於 0 時不寫。觀戰改用玩家名稱：「名稱受到 N 點傷害」、「名稱HP N 回復」、「名稱的HP變回到 N 了」。候補角色的傷害與回復（`PARTY_DAMAGE`、`PARTY_HEAL`）和復活不寫。這些行排在畫面佇列裡，和血條同時出現，所以會晚於同時抵達的伺服器訊息。新版由戰鬥核心產生同樣的文字，記錄區把它留到該側血條開始變動時才寫入，最久保留 20 秒。任務、一般對戰與觀戰共用。 [原版 HP.as](../../../app/client/src/view/scene/game/HP.as#L644) · [文字表](../../../web-client/duel-message.js)
+
+觀戰時 ChatArea 改用 `WATCH_LOG`：進場送 `cs_channel_out(0)` 與 `cs_audience_channel_in(房號)`，輸入列送 `cs_message_audience`，伺服器以 `sc_send_audience_message` 只回給同一房間的觀眾，Chat 與 All 分頁以黃字顯示，不觸發對手說話圖示。離場送 `cs_audience_channel_out` 並回到 Ch:A。實跑腳本在進場後送一行，確認觀眾自己收到「名稱:內容」、兩位對戰者都收不到。 [Ruby 觀眾頻道](../../../app/server/src/controller/chat_controller.rb#L58)
+
+3vs3 觀戰已實跑：對手候補以問號遮蔽，觀眾跟完 18 回合，顯示勝者結果條並返回房間列表。攻防中進場也已實跑兩場，進場當下顯示 3 張牌背、對手 3 張與牌庫 27，下一回合照常補牌並跟到結束。 [3vs3 勝者結果](multiplayer-watch/04-watch-3v3-winner.jpg) · [觀眾聊天](multiplayer-watch/05-watch-audience-chat.jpg) · [攻防中進場](multiplayer-watch/06-watch-join-during-combat.jpg)
 
 ## 襲擊 Raid／Profound
 

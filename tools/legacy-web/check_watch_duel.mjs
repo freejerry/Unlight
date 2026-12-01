@@ -19,6 +19,9 @@ function installCatalog(t) {
   t.after(() => { globalThis.fetch = original; });
 }
 
+// MatchRoom.avatarName[0], which GameView hands to HP#setName for a spectator.
+const hostNames = new Map([[watchFromStart, '對戰七丁丙己'], [watchFromTurnThree, '對戰七己八七'], [watchToTurnLimit, '對戰七六七零']]);
+
 const frame = line => Buffer.from(line.split(' ')[1], 'hex');
 
 /** The opening watchMatchRoom resolves: SC8, the messages that follow it, then SC11. */
@@ -32,7 +35,7 @@ function watchOpening(trace) {
     else if ((reply.command === 6 || reply.command === 7) && session) {
       messages.push({ command: reply.command - 1, value: reply.string(64 * 1024, true) });
     } else if (reply.command === 11) {
-      return { roomId: '690c755f9a9', role: 'audience', ...session, ...readWatchStart(reply, session.rule), messages };
+      return { roomId: '690c755f9a9', role: 'audience', playerName: hostNames.get(trace), ...session, ...readWatchStart(reply, session.rule), messages };
     }
   }
   throw new Error('No Watch opening');
@@ -77,11 +80,13 @@ test('a spectator replays a whole original 1vs1 Watch trace without losing the d
   const replay = watchFromStart.slice(watchFromStart.indexOf('CS 0005') + 1).filter(line => line.startsWith('SC '));
   const seen = [];
   const hands = new Map();
+  const lines = new Map();
   let maxTurn = 0;
   for (const line of replay) {
     receive(line);
     await settle();
     const snapshot = play.snapshot;
+    for (const { sequence, text } of snapshot.messages) lines.set(sequence, text);
     assert.notEqual(snapshot.phase, 'uncertain', `uncertain after ${line}`);
     assert.notEqual(snapshot.exchange?.phase, 'uncertain', `uncertain exchange after ${line}`);
     const state = `${snapshot.turn} ${snapshot.phase} ${snapshot.exchange?.key ?? '-'} ${snapshot.exchange?.phase ?? '-'}`;
@@ -91,7 +96,11 @@ test('a spectator replays a whole original 1vs1 Watch trace without losing the d
       hands.set(snapshot.turn, [snapshot.hand.length, snapshot.opponentHandCount]);
     }
   }
-  if (process.env.WATCH_DEBUG) console.log(seen.join("\n"));
+  if (process.env.WATCH_DEBUG) console.log(seen.join("\n"), [...lines.values()].join("\n"));
+  // HP.as names the damaged player for a spectator (_TRANS_MSG_DMG5).
+  const damage = [...lines.values()].filter(text => /受到\d+點傷害$/.test(text));
+  assert.ok(damage.length > 0 && damage.every(text => /^對戰(七丁丙己|零三一八)受到[1-9]\d*點傷害$/.test(text)), damage.join('\n'));
+  assert.ok(damage.some(text => text.startsWith('對戰七丁丙己')) && damage.some(text => text.startsWith('對戰零三一八')));
   const final = play.snapshot;
   assert.equal(maxTurn, 8, seen.join('\n'));
   // Turn 1 deals five actions and one event to each side; masked host cards still count.
@@ -162,7 +171,7 @@ test('a spectator joining in turn 3 deals the restated hands and follows the res
   assert.equal(play.snapshot.outcome.state, 'watch-finished');
 });
 
-test('a spectator joining during combat keeps the counts until the next movement phase', async t => {
+test('a spectator joining during combat holds the restated hand and continues with an ordinary next turn', async t => {
   installCatalog(t);
   const opening = watchOpening(watchFromTurnThree);
   const { play, receive } = watchPeer(t, opening);
@@ -174,6 +183,9 @@ test('a spectator joining during combat keeps the counts until the next movement
     'SC 0024000000000000', 'SC 005e0000001b', 'SC 005f0000000002', 'SC 000e03', 'SC 001601']) receive(line);
   await settle();
   assert.deepEqual([play.snapshot.turn, play.snapshot.phase, play.snapshot.exchange], [3, 'preparing', null]);
+  // The restated hand shows at once: six host cards less two battle drops, six foe cards less one.
+  assert.deepEqual([play.snapshot.audienceHold, play.snapshot.hand.length, play.snapshot.opponentHandCount,
+    play.snapshot.deckReset.count], [true, 4, 5, 27]);
   // SC55 spends the tables; turn 4 then deals two actions and one event to each side.
   for (const line of ['SC 001a000000000000000000000000000000000000', 'SC 001f0102', 'SC 000e04',
     refill('000f', '0,0', 1), refill('0010', '0', 1), 'SC 0011']) receive(line);
@@ -182,7 +194,10 @@ test('a spectator joining during combat keeps the counts until the next movement
   assert.deepEqual([snapshot.turn, snapshot.phase, snapshot.startDistance], [4, 'move', 2]);
   assert.deepEqual([snapshot.hand.length, snapshot.hand.filter(card => card.event).length, snapshot.opponentHandCount],
     [7, 1, 7]);
-  assert.deepEqual(snapshot.draw.steps.map(step => [step.cards.length, step.opponentDrawCount]), [[6, 7], [1, 0]]);
+  // Turn 4 is an ordinary turn over the held hand: only its own refills are dealt.
+  assert.equal(snapshot.audienceHold, false);
+  assert.deepEqual([snapshot.draw.opponentCountBefore,
+    snapshot.draw.steps.map(step => [step.cards.length, step.opponentDrawCount])], [5, [[2, 1], [1, 1]]]);
 });
 
 test('a spectator reaches the turn-18 limit and ends on SC92 after the last exchange closed', async t => {

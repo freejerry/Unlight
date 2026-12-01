@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { observeGameDuel } from '../../web-client/session.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
-import { formatDuelMessage } from '../../web-client/duel-message.js';
+import { formatDuelMessage, formatHitPointMessage } from '../../web-client/duel-message.js';
 
 import { opening, opening3v3, originalMove, originalCombat, originalTurnTwo, original3v3Change, original3v3Defeat }
   from './fixtures/match-duel-traces.mjs';
@@ -175,16 +175,19 @@ test('a movement feat that deals extra action cards lands in the hand and as an 
 test('Game log lines from SC5/SC6 land in the battle snapshot as DuelMessage text without touching the duel', async t => {
   installCatalog(t);
   const trace = original3v3Defeat.host;
-  const lines = trace.filter(line => line.startsWith('SC 0006')).map(line => {
+  // Server lines (SC6) interleave with the line HP.as writes for the SC43 damage to the host's active character.
+  const lines = trace.filter(line => line.startsWith('SC 0006') || line.startsWith('SC 002b01')).map(line => {
     const body = Buffer.from(line.slice(3), 'hex');
-    return body.subarray(6, 6 + body.readUInt32BE(2)).toString('utf8');
+    if (body.readUInt16BE() === 43) return formatHitPointMessage('damage', true, body.readUInt32BE(3));
+    return formatDuelMessage(body.subarray(6, 6 + body.readUInt32BE(2)).toString('utf8'));
   });
-  assert.ok(lines.length >= 3, 'the capture carries original log lines');
+  assert.ok(lines.length >= 4, 'the capture carries original log lines');
   const { duel, writes, receive } = gamePeer(t, { ...opening3v3, playerCardIds: [423, 1, 31], opponentCardIds: [421, 0, 0] });
   assert.deepEqual(await replayGameTrace(duel, writes, receive, trace, 'defeated host'), []);
   const { messages } = duel.snapshot;
   assert.equal(Object.isFrozen(messages), true);
-  assert.deepEqual(messages.map(({ text }) => text), lines.map(formatDuelMessage).filter(Boolean));
+  assert.deepEqual(messages.map(({ text }) => text), lines.filter(Boolean));
+  assert.ok(messages.some(({ text }) => text === '你受到了5點傷害'));
   assert.deepEqual(messages.map(({ sequence }) => sequence), messages.map((_, index) => index + 1));
 });
 

@@ -153,6 +153,7 @@ export function readMatchChatWelcome(reply) {
 export const CHAT_BROADCAST_REPLY = 3;
 export const CHAT_DUEL_REPLY = 4;
 export const CHAT_CHANNEL_REPLY = 5;
+export const CHAT_AUDIENCE_REPLY = 6; // sc_send_audience_message: the spectators of one room.
 
 export function readMatchChatMessage(reply) {
   if (reply.command === CHAT_BROADCAST_REPLY) {
@@ -166,5 +167,6 @@ export function readMatchChatMessage(reply) {
   reply.done();
   if (reply.command === CHAT_DUEL_REPLY) return Object.freeze({ kind: 'duel', avatarId: id, text });
   if (reply.command === CHAT_CHANNEL_REPLY) return Object.freeze({ kind: 'channel', channelId: id, text });
+  if (reply.command === CHAT_AUDIENCE_REPLY) return Object.freeze({ kind: 'audience', channelId: id, text });
   throw new Error('Unexpected Match chat command.');
 }
