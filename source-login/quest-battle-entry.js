@@ -4210,7 +4210,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     // WatchServer#scWatchDuelRoomOut and an aborted replay clear the queued presentation (commandClear).
     // A player's own duel aborted by the server (ERROR_GAME_ABORT) leaves the same way, under the Flash alert.
     if (outcome?.duel && (audience ? outcome.duel.roomOut || outcome.duel.aborted : outcome.duel.aborted === true)) {
-      if (!audience) onAlert?.('match-duel-aborted', '遊戲中斷');
+      // Const.ERROR_STR[5] and [9].
+      if (!audience) onAlert?.('match-duel-aborted', outcome.duel.code === 9 ? '因為對手尚未準備完成，所以遊戲中止' : '遊戲中斷');
       terminalTask = presentWatchFinish(outcome.duel);
       return;
     }
@@ -4513,6 +4514,11 @@ async function renderBattleHud(battle, sourceAvatar, {
   const ready = matchPlay ? matchPlay.ready(options) : scene.readyBattle(options);
   void ready.then(() => receive(readBattle())).catch(() => {
     if (signal.aborted || !isCurrent()) return;
+    if (matchPlay && readBattle()?.outcome?.duel?.aborted) {
+      // The opponent left before both sides were ready: leave as for any aborted duel.
+      receive(readBattle());
+      return;
+    }
     drawing?.controller.abort();
     reserveTabs?.update(visualRoster()?.player, false, { enabled: false });
     setOpponentInspectionEnabled(false);

@@ -505,6 +505,8 @@ def main():
     parser.add_argument("--guest-weapons", default="")
     parser.add_argument("--host-events", default="", help="Event card IDs for the first character's slots, e.g. 38,40,61")
     parser.add_argument("--guest-events", default="")
+    parser.add_argument("--leave-early", type=int, default=0,
+                        help="leave scenario: the guest goes this many ms after joining instead of in the move phase")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--wait", type=int, default=25, help="Seconds to record after the guest joins")
     parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish", "idle", "background", "leave"), default="change")
@@ -602,30 +604,39 @@ def main():
             elif args.scenario == "leave":
                 # The guest's browser goes away in the first move phase; the host is followed to whatever the
                 # original server decides.
-                wait_move(host)
-                wait_move(guest)
+                if args.leave_early:
+                    # Before both sides are ready: GameServer answers ERROR_GAME_NOT_START.
+                    host.wait_for_timeout(args.leave_early)
+                else:
+                    wait_move(host)
+                    wait_move(guest)
                 host.screenshot(path=str(args.out / "host-before-leave.png"))
                 print(round(time.monotonic(), 1), "guest leaves; host phase",
-                      host.locator("#quest-map-battle").get_attribute("data-phase"), flush=True)
+                      host.locator("#quest-map-battle").get_attribute("data-phase")
+                      if host.locator("#quest-map-battle").count() else "no battle yet", flush=True)
                 guest.context.close()
                 del pages["guest"]
-                host.wait_for_timeout(2500)
-                host.screenshot(path=str(args.out / "host-leave-alert.png"))
-                alert = host.locator("#login-alert")
-                print(round(time.monotonic(), 1), "host alert",
-                      alert.inner_text().replace("\n", " / ") if alert.count() and alert.is_visible() else None,
-                      "phase", host.locator("#quest-map-battle").get_attribute("data-phase")
-                      if host.locator("#quest-map-battle").count() else "left", flush=True)
-                ok = host.locator("#login-alert-ok")
-                if ok.count() and ok.is_visible():
-                    ok.click()
-                host.wait_for_timeout(6000)
-                rooms = host.locator('#lobby-match[data-phase="rooms"]')
-                if rooms.count() and rooms.is_visible() and not host.locator("#quest-map-battle").count():
-                    # DUEL_PENALTY_TYPE_ABORT channel: ERROR_GAME_ABORT sends the host back to the room list.
-                    print(round(time.monotonic(), 1), "host back in the room list", flush=True)
-                    host.screenshot(path=str(args.out / "host-leave-rooms.png"))
-                else:
+                back = False
+                for _ in range(80):
+                    host.wait_for_timeout(500)
+                    alert = host.locator("#login-alert")
+                    if alert.count() and alert.is_visible():
+                        host.screenshot(path=str(args.out / "host-leave-alert.png"))
+                        print(round(time.monotonic(), 1), "host alert", alert.inner_text().replace("\n", " / "), flush=True)
+                        host.locator("#login-alert-ok").click()
+                        if not args.leave_early and host.locator("#quest-map-battle").count():
+                            host.wait_for_timeout(6000)
+                    rooms = host.locator('#lobby-match[data-phase="rooms"]')
+                    if rooms.count() and rooms.is_visible() and not host.locator("#quest-map-battle").count():
+                        # ERROR_GAME_ABORT or ERROR_GAME_NOT_START sends the host back to the room list.
+                        print(round(time.monotonic(), 1), "host back in the room list", flush=True)
+                        host.screenshot(path=str(args.out / "host-leave-rooms.png"))
+                        back = True
+                        break
+                    if not args.leave_early and host.locator("#quest-map-battle").count() \
+                            and not (alert.count() and alert.is_visible()) and _ > 16:
+                        break
+                if not back:
                     # The original AI now plays the guest's seat.
                     actors["host"]["finished"] = play_to_finish({"host": host}, args.out, seconds=420, aggressive=True)
                 host.screenshot(path=str(args.out / "host-leave-end.png"))

@@ -5181,10 +5181,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (gameDuel && !audience && code === GAME_QUIT_ERROR) {
       opponentQuit = Object.freeze({ code, sequence: ++spectatorSequence });
       onStateChange?.();
-    } else if (gameDuel?.abortable && !audience && code === GAME_ABORT_ERROR && !outcomeState && phase !== 'uncertain') {
+    } else if (gameDuel?.abortable && !audience && GAME_ABORT_ERRORS.includes(code) && !outcomeState && phase !== 'uncertain') {
       // GameServer#oppnent_event_destructor: the duel is gone on the server. Flash shows the alert, clears its
       // queued commands and leaves for the Match lobby without a result (DuelCtrl#errorAbortGame).
-      outcomeDuel = Object.freeze({ aborted: true, end: false, winnerName: '', roomOut: false });
+      outcomeDuel = Object.freeze({ aborted: true, code, end: false, winnerName: '', roomOut: false });
       duelFinish = { result: null, bonus: false };
       outcomeState = 'aborted';
       clearTimeout(settlementTimer);
@@ -5981,7 +5981,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 // entrant events with the same fields. Opening, reward, item and achievement commands stay with their own observers.
 const GAME_QUEST_REPLY_OFFSET = 30;
 const GAME_QUIT_ERROR = 4; // ERROR_GAME_QUIT
-const GAME_ABORT_ERROR = 5; // ERROR_GAME_ABORT
+const GAME_ABORT_ERRORS = Object.freeze([5, 9]); // ERROR_GAME_ABORT, ERROR_GAME_NOT_START (opponent left before the start)
 const GAME_QUEST_REQUEST_OFFSET = 15;
 const GAME_CHANGE_CHARA_CARD_EVENT = 82; // Game sends a passive ID where Quest sends a CharaCard ID.
 
