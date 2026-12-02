@@ -26,8 +26,9 @@
 | q973-transform | 0 | `FXB_CARDS=30,10,40 FXB_EXP=2000 FXB_BOSS=35,1,-1 FXB_QUEST=973 FXB_ENERGY=9`；`PSQL` 把 20253 放首格、`GWCSV=973:20253`、敵方起始傷勢 39,0,0；計畫檔的回覆要拿掉 SC80 | q973-transform.json |
 | q973-turn18-transform | 0 | 同上，另加 `GWHP=30:512`、`PSQL` 把 chara_cards 30 的 hp 設 512，不設敵方起始傷勢；打法 `--attack-pct 0 --stay-pct 30`（trial 種子 3），第 18 回合變身時我方 29 HP、敵方 40 | q973-turn18.json |
 | q20855-passive-rows | 2 | `FXB_CARDS=30 FXB_MAP=300 FXB_QUEST=20855 FXB_EX=123`（`FXB_EX` = `srand(n)` 後呼叫 `get_ex_quest`，-1 為搜尋）；第 1 回合防禦出 458、攻擊出 16 與 26，莉莉受 5 點傷害後被動 20 換成 21；`build_q20855.py` | q20855-passive.json |
+| q20018-foe-chance-reshuffle | 0 | `FXB_CARDS=30,10,40 FXB_MAP=201 FXB_QUEST=20018 FXB_EX=-1`（EX srand 8）；牌序 q20018-script.json（quest-sim 搜尋而得），`PX="--exit-turn 12" planrec.sh` 在原版 Ruby 重播後 `build_q20018.py 紀錄 q20018-sim.json 輸出`；前端須為 d312a2e 以後（移動階段奪牌 SC89、第 11 回合敵方攻擊牌依計畫判斷） | q20018-foe-chance.json |
 
-以上十六案在 Rust 後端全部通過（2026-12-02）。
+以上十七案在 Rust 後端全部通過（2026-12-02）。
 
 多戰路線：`unlight-probe --after-duel SPEC`（可重複）在每場對戰結束且連線安靜後送出下一格；腳本檔可以是陣列，每場對戰一份。Q817 四戰在 Ruby 與 Rust 的封包除了一個 keep-alive 外完全相同。
 
@@ -49,3 +50,9 @@
 - 資料庫：`PSQL="update quests set quest_land_id_0_1=地形 where id=任務"`（`planrec.sh`、`sop-battle.sh` 在帳號準備後執行）。
 - 前端閘道的任務目錄：`GWCSV=任務:地形`，`sop.sh` 改用 `serve-csv.py` 啟動閘道，它複製一份 CSV 改掉首格再交給前端的 `serve.py`，前端分支的檔案不動。
 - 敵方起始傷勢：Rust 用 `UNLIGHT_QUEST_FOE_DAMAGE=16,16,21`；原版 Ruby 的場景副本由 `ruby_stage_patch.py` 改成讀 `/tmp/claude-0/qd/foedmg`（`planrec.sh` 的 `FOEDMG`）。原版程式本身寫死 `[0,0,0]`。
+
+## 對戰模擬器 quest-sim（q20018）
+
+`quest-sim <db> <duel.json> <決鬥種子>` 在行程內重跑一場任務對戰（每秒數百場），每行標準輸入一個 JSON 工作（`script` 各回合的 raw／raw_attack／raw_defense、`policy` 隨機策略、`exit_turn`、`stop_turn`、`keep`）。duel.json 由 Rust 任務伺服器的 `UNLIGHT_DUMP_DUEL=檔案` 產生。`sim/` 內是搜尋腳本：`simlib.py`（呼叫與判讀）、`scr18/19/21/22.py`（篩開局）、`evo.py`（固定前幾回合、之後換隨機策略的演化式搜尋）。
+
+q20018 搜尋用到的原版規則：補牌時玩家先抽、敵方後抽；敵方 AI 只會打出使用機會牌之前就在手上的移動牌，出牌順序依 AI 舊的雜湊鍵（模擬器 `turns[t].mvk`）；往後退時弓／移動牌不出；攻擊時距離 1 只出劍面、距離 2 以上只出弓面。找到的牌序在原版 Ruby 重播，851 個回覆與模擬器逐一相同（`build_q20018.py` 會驗證）。
