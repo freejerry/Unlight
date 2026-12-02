@@ -540,7 +540,7 @@ async function switchMainItem(session, opening) {
       showScopedAlert('lobby-main-item-used', '訊息', `使用了${name}`, focus, signal);
     },
     onPartAlert(heading, message, focus) {
-      showScopedAlert('lobby-main-item-part-full', heading, message, focus, signal);
+      showScopedAlert('lobby-main-item-part-full', heading, message, focus, signal, 'lobby-message');
     },
     confirmPart: (heading, message, { focus, signal: viewSignal }) =>
       askConfirmPanel('main-item-part', heading, message, { focus, signal: AbortSignal.any([signal, viewSignal]) }),
