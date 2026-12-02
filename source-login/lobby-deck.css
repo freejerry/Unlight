@@ -181,13 +181,15 @@
   top: 423px;
   width: 96px;
   height: 18px;
-  padding: 1px 4px;
+  /* The closed Flex ComboBox as Flash draws it: no arrow, device text from the top left corner. */
+  appearance: none;
+  padding: 1px 0 3px 3px;
   border: 1px solid #696969;
-  border-radius: 2px;
-  background: linear-gradient(#ececec, #9b9b9b);
+  border-radius: 3px;
+  background: linear-gradient(#e6e6e6, #9a9a9a 55%, #747474);
   color: #161616;
   color-scheme: light;
-  font: 11px/15px 'Unlight Deck Ming', var(--interface-font, serif);
+  font: 10px/12px var(--interface-font, serif);
   pointer-events: auto;
 }
 #lobby-deck-sort { left: 24px; }
