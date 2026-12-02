@@ -64,6 +64,12 @@ struct Args {
     /// With `--quest --autoplay`: scripted duel plays, `{"<turn>": {"dir": n, "move": [[id, up], ..], "attack": [..], "defense": [..]}}`.
     #[arg(long)]
     duel_script: Option<String>,
+    /// With `--quest --autoplay`: card-aware policy; JSON `{"id": [u_type, u_value, b_type, b_value]}` of the action cards.
+    #[arg(long)]
+    smart: Option<String>,
+    /// Seed of the `--smart` policy's choices.
+    #[arg(long, default_value_t = 1)]
+    policy_seed: u64,
     /// Write the duel as JSON `{"commands": [{turn, opcode, fields}], "replies": [{opcode, fields}]}`.
     #[arg(long)]
     plan_out: Option<String>,
@@ -106,9 +112,56 @@ struct AutoPlay {
     /// `--duel-script`: `{"<turn>": {"dir": n, "move": [[id, up], ..], "attack": [..], "defense": [..]}}`.
     script: Option<serde_json::Value>,
     turn: i64,
+    /// `--smart`: action card faces `{"id": [u_type, u_value, b_type, b_value]}` (1 sword, 2 arrow, 3 defence).
+    cards: Option<serde_json::Value>,
+    rng: u64,
+    dist: i64,
 }
 
 impl AutoPlay {
+    fn roll(&mut self, n: u64) -> u64 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 7;
+        self.rng ^= self.rng << 17;
+        (self.rng >> 11) % n
+    }
+
+    /// (type, value) of a card face.
+    fn face(&self, id: i64, up: bool) -> (i64, i64) {
+        let c = self.cards.as_ref().and_then(|c| c.get(id.to_string()));
+        let at = |k: usize| c.and_then(|c| c.get(k)).and_then(|x| x.as_i64()).unwrap_or(0);
+        if up { (at(0), at(1)) } else { (at(2), at(3)) }
+    }
+
+    /// The card-aware policy: play the cards that have a face of the wanted type, turning them when needed.
+    fn smart_cards(&mut self, want: i64, add: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut left: Vec<(i64, bool)> = self.hand.clone();
+        let mut k = 0;
+        for (id, up) in self.hand.clone() {
+            let pos = left.iter().position(|(i, _)| *i == id).unwrap_or(0);
+            let (tu, _) = self.face(id, up);
+            let (td, _) = self.face(id, !up);
+            let skip = self.roll(100) < 12;
+            let extra = (tu == 5 || td == 5) && self.roll(100) < 30;
+            let play_up = if tu == want || (extra && tu == 5) { Some(up) } else if td == want || (extra && td == 5) { Some(!up) } else { None };
+            let Some(face) = play_up else { continue };
+            if skip {
+                continue;
+            }
+            if face != up {
+                out.push(format!("cs_card_rotate={id},0,{pos},{face}"));
+                if let Some(h) = self.hand.iter_mut().find(|(i, _)| *i == id) {
+                    h.1 = face;
+                }
+            }
+            out.push(format!("{add}={id},{k},{face}"));
+            left.remove(pos);
+            k += 1;
+        }
+        out
+    }
+
     /// The scripted cards of this turn's `phase` as `<cmd>=id,k,up` requests.
     fn scripted(&self, phase: &str, cmd: &str) -> Vec<String> {
         let cards = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get(phase)).and_then(|c| c.as_array());
@@ -166,6 +219,21 @@ impl AutoPlay {
                 }
                 vec![]
             }
+            "sc_duel_move_card_drop_phase_start" if self.cards.is_some() && !self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_some()) => {
+                let (mut sword, mut arrow) = (0, 0);
+                for (id, up) in self.hand.clone() {
+                    for f in [self.face(id, up), self.face(id, !up)] {
+                        match f.0 {
+                            1 => sword += f.1,
+                            2 => arrow += f.1,
+                            _ => {}
+                        }
+                    }
+                }
+                let r = self.roll(100);
+                let dir = if r < 20 { 0 } else if (sword >= arrow) == (r < 85) { -1 } else { 1 };
+                vec![format!("cs_set_direction={dir}"), "cs_init_done=;".into()]
+            }
             // A turn the script does not list is played by the fixed policy, after `cs_set_direction=0`.
             "sc_duel_move_card_drop_phase_start" if self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_none()) => {
                 let mut out = vec!["cs_set_direction=0".to_string()];
@@ -195,6 +263,7 @@ impl AutoPlay {
             }
             // The move cards leave the hand.
             "sc_duel_determine_move_phase" => {
+                self.dist = Self::int_at(v, 1);
                 let used = Self::ids(&Self::str_at(v, 2));
                 self.hand.retain(|(id, _)| !used.contains(id));
                 vec![]
@@ -210,6 +279,17 @@ impl AutoPlay {
                 }
                 if self.attack_only && !name.contains("attack") {
                     return vec![done.into()];
+                }
+                // `"raw_attack"` / `"raw_defense"`: the exact requests of that phase.
+                let key = if name.contains("attack") { "raw_attack" } else { "raw_defense" };
+                if let Some(raw) = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get(key)).and_then(|r| r.as_array()) {
+                    return raw.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+                }
+                if self.cards.is_some() && !self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_some()) {
+                    let want = if !name.contains("attack") { 3 } else if self.dist <= 1 { 1 } else { 2 };
+                    let mut out = self.smart_cards(want, add);
+                    out.push(done.into());
+                    return out;
                 }
                 if self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_some()) {
                     let mut out = self.scripted(if name.contains("attack") { "attack" } else { "defense" }, add);
@@ -658,6 +738,11 @@ async fn main() -> anyhow::Result<()> {
         lose_send: if args.game.is_none() { args.lose_send.clone() } else { None },
         attack_only: args.attack_only,
         move_cards: args.move_cards,
+        cards: match &args.smart {
+            Some(f) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?),
+            None => None,
+        },
+        rng: args.policy_seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
         script: match &args.duel_script {
             Some(f) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?),
             None => None,
