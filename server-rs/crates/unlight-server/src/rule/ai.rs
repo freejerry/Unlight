@@ -95,6 +95,11 @@ impl Ai {
 }
 
 impl World {
+    /// Card ids of the AI's move values in key order (debug tools only).
+    pub fn debug_ai_move_keys(&self) -> Vec<i64> {
+        self.ai.as_ref().map(|a| a.hand_move_value.iter().map(|x| self.cards[x.0].id).collect()).unwrap_or_default()
+    }
+
     fn ai(&mut self) -> &mut Ai {
         self.ai.as_mut().expect("no AI")
     }

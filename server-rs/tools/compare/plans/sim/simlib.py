@@ -4,7 +4,7 @@ SIM=['/home/user/Unlight/server-rs/target/release/quest-sim','/tmp/accept/plans/
 def _run(jobs):
     out=subprocess.run(SIM,input=''.join(json.dumps(j)+'\n' for j in jobs),capture_output=True,text=True)
     return [json.loads(l) for l in out.stdout.strip().split('\n') if l.startswith('{')]
-KEEP=['sc_duel_start_turn_phase','sc_deck_init_event','sc_entrant_chara_change_action','sc_duel_determine_move_phase','sc_one_to_one_duel_finish']
+KEEP=['sc_duel_start_turn_phase','sc_deck_init_event','sc_entrant_chara_change_action','sc_duel_determine_move_phase','sc_one_to_one_duel_finish','sc_entrant_use_feat_event','sc_duel_move_card_drop_phase_finish']
 def sims(jobs,procs=4,brief=True):
     if brief:
         for j in jobs: j.setdefault('keep',KEEP)
@@ -25,12 +25,14 @@ def script(rec,last):
         elif c['name']=='cs_deffence_done': e['raw_defense']=buf; buf=[]
     return out
 def facts(r):
-    d={'sh':[],'ko':[],'mv':{},'fin':None}; t=0
+    d={'sh':[],'ko':[],'mv':{},'fin':None,'mf':[]}; t=0; inm=False
     for q in r['replies']:
         n=q['name'];x=q['fields']
         if n=='sc_duel_start_turn_phase': t=x[0]
         elif n=='sc_deck_init_event': d['sh'].append((t,x[0]))
         elif n=='sc_entrant_chara_change_action' and x[0]: d['ko'].append((t,x[1],x[2]))
-        elif n=='sc_duel_determine_move_phase': d['mv'][t]=x
+        elif n=='sc_duel_move_card_drop_phase_finish': inm=True
+        elif n=='sc_entrant_use_feat_event' and inm and x[0]: d['mf'].append(t)
+        elif n=='sc_duel_determine_move_phase': d['mv'][t]=x; inm=False
         elif n=='sc_one_to_one_duel_finish': d['fin']=(t,x[0])
     return d

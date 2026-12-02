@@ -227,9 +227,11 @@ impl Sim {
                     "sc_duel_start_turn_phase" => self.turn = fields[0].as_i64().unwrap_or(0),
                     "sc_deck_init_event" => self.decks.push(self.deck_ids()),
                     "sc_duel_move_card_drop_phase_start" => {
+                        // Key order of the AI's move values (old entries stay, so it decides the play order).
+                        let mvk = self.w.debug_ai_move_keys();
                         let hp = |e: usize| self.w.ents[e].hit_points.iter().map(|h| format!("{h:?}")).collect::<Vec<_>>();
                         let snap = json!({"stock": self.w.deck.deck_cards.len(), "used": self.w.deck.used.len(), "me": self.hand(0), "foe": self.hand(1),
-                            "hp": hp(0), "foe_hp": hp(1), "cur": self.w.ents[0].current_chara_card_no, "dist": self.w.ents[0].distance});
+                            "hp": hp(0), "foe_hp": hp(1), "cur": self.w.ents[0].current_chara_card_no, "dist": self.w.ents[0].distance, "mvk": mvk});
                         self.turns.insert(self.turn.to_string(), snap);
                         let x = self.job["exit_turn"].as_i64().unwrap_or(0);
                         if x > 0 && self.turn >= x {
