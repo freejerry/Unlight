@@ -224,6 +224,7 @@ impl World {
         self.rng.shuffle(&mut dc);
         self.deck.cards = cards;
         self.deck.deck_cards = dc.into_iter().map(Some).collect();
+        self.debug_deck();
     }
 
     /// EventDeck.create_decks: event cards to action cards, then both decks.
@@ -328,6 +329,14 @@ impl World {
         }
     }
 
+    /// `UNLIGHT_DEBUG_DECK=1`: print the action deck in drawing order after every shuffle (a search aid, see tools/compare/plans).
+    fn debug_deck(&self) {
+        if std::env::var_os("UNLIGHT_DEBUG_DECK").is_some() {
+            let ids: Vec<i64> = self.deck.deck_cards.iter().rev().flatten().map(|c| self.cards[*c].id).collect();
+            eprintln!("DECK {ids:?}");
+        }
+    }
+
     /// `draw_cards_event`, returning the drawn cards.
     pub fn draw_cards(&mut self, d: Obj, n: i64) -> Vec<usize> {
         self.ev(d, "draw_cards_event", vec![V::I(n)]).cards()
@@ -343,6 +352,7 @@ impl World {
                 let mut used = std::mem::take(&mut self.deck.used);
                 self.rng.shuffle(&mut used);
                 self.deck.deck_cards = used.into_iter().map(Some).collect();
+                self.debug_deck();
                 V::I(self.deck.deck_cards.len() as i64)
             }
             "draw_cards" => {

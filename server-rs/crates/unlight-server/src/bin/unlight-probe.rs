@@ -85,6 +85,12 @@ struct Args {
     /// `--smart`: chance (percent) to hold back each card that fits the phase.
     #[arg(long, default_value_t = 12)]
     skip_pct: u64,
+    /// `--smart`: chance (percent) per event card (id above 60, not in `keep`) to be thrown in as a move card.
+    #[arg(long, default_value_t = 0)]
+    dump_event_pct: u64,
+    /// Quest autoplay: leave when the move phase of this turn starts (the record is still written); 0 = play on.
+    #[arg(long, default_value_t = 0)]
+    exit_turn: i64,
     /// Autoplay: answer no battle phase from this turn on (the move phase of the turn is still played); 0 = play on.
     #[arg(long, default_value_t = 0)]
     stop_turn: i64,
@@ -146,6 +152,7 @@ struct AutoPlay {
     defense_pct: u64,
     skip_pct: u64,
     stop_turn: i64,
+    dump_event_pct: u64,
     /// The hand right before the last own discard (recorded in `--plan-out`).
     hand_before: Vec<i64>,
 }
@@ -283,11 +290,11 @@ impl AutoPlay {
                 let r2 = self.roll(100);
                 let dir = if r < self.stay_pct { 0 } else if (sword >= arrow) == (r2 < 80) { -1 } else { 1 };
                 let mut out = vec![format!("cs_set_direction={dir}")];
-                if self.dump_pct > 0 {
+                if self.dump_pct > 0 || self.dump_event_pct > 0 {
                     let keep: Vec<i64> = self.script.as_ref().and_then(|s| s.get("keep")).and_then(|k| k.as_array()).map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default();
                     let mut k = 0;
                     for (id, up) in self.hand.clone() {
-                        if !keep.contains(&id) && self.roll(100) < self.dump_pct {
+                        if !keep.contains(&id) && self.roll(100) < if id > 60 && self.dump_event_pct > 0 { self.dump_event_pct } else { self.dump_pct } {
                             // Prefer the move face (type 4), turning the card when needed.
                             let face = if self.face(id, up).0 != 4 && self.face(id, !up).0 == 4 { !up } else { up };
                             if face != up {
@@ -320,6 +327,15 @@ impl AutoPlay {
                 let dir = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get("dir")).and_then(|d| d.as_i64()).unwrap_or(0);
                 let mut out = vec![format!("cs_set_direction={dir}")];
                 out.extend(self.scripted("move", "cs_move_card_add"));
+                // `"dump": [id, ..]`: these hand cards as move cards, as they lie.
+                let dump: Vec<i64> = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get("dump")).and_then(|k| k.as_array()).map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default();
+                let mut k = 0;
+                for (id, up) in self.hand.clone() {
+                    if dump.contains(&id) {
+                        out.push(format!("cs_move_card_add={id},{k},{up}"));
+                        k += 1;
+                    }
+                }
                 out.push("cs_init_done=;".into());
                 out
             }
@@ -816,6 +832,7 @@ async fn main() -> anyhow::Result<()> {
         defense_pct: args.defense_pct,
         skip_pct: args.skip_pct,
         stop_turn: args.stop_turn,
+        dump_event_pct: args.dump_event_pct,
         dump_pct: args.dump_pct,
         script: match &args.duel_script {
             Some(f) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?),
@@ -831,7 +848,11 @@ async fn main() -> anyhow::Result<()> {
     let mut after_duel = args.after_duel.iter().peekable();
     let mut duel_done = false;
     let (mut in_duel, mut plan_commands, mut plan_replies) = (false, Vec::<serde_json::Value>::new(), Vec::<serde_json::Value>::new());
+    let mut exit_now = false;
     loop {
+        if exit_now {
+            break;
+        }
         let secs = if pending.peek().is_some() || (duel_done && after_duel.peek().is_some()) { args.pace.unwrap_or(args.wait) } else { args.wait };
         let Some(f) = d.recv(Duration::from_secs(secs)).await? else {
             let next = match pending.next() {
@@ -895,6 +916,9 @@ async fn main() -> anyhow::Result<()> {
                     Value::Boolean(b) => serde_json::Value::from(*b),
                 })
                 .collect();
+            if args.exit_turn > 0 && def.name == "sc_duel_move_card_drop_phase_start" && auto.turn >= args.exit_turn {
+                exit_now = true;
+            }
             let mut raw = def.id.to_be_bytes().to_vec();
             raw.extend_from_slice(&f.body);
             let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();

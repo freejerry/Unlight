@@ -413,6 +413,12 @@ impl QuestServer {
             ups,
             wild_items: None,
         };
+        // UNLIGHT_DUMP_DUEL=<file>: the inputs of this duel, for `quest-sim` (tools/compare/plans).
+        if let Ok(f) = std::env::var("UNLIGHT_DUMP_DUEL") {
+            let j = serde_json::json!({"pl_deck": pl_deck, "cpu_deck": cpu_deck, "ai_rank": ai_rank, "stage": stage, "dmg": dmg, "foe_dmg": foe_dmg,
+                "bonus": bonus, "ups": ups, "name": p.names[0]});
+            let _ = std::fs::write(f, j.to_string());
+        }
         // Ruby's Kernel#rand is seeded at process start; UNLIGHT_DUEL_SEED pins it for comparisons.
         // A comma list gives one seed per quest duel in start order (the last one repeats).
         static SEEDED_DUELS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
