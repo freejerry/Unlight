@@ -1,5 +1,6 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
+import { attachFlexComponentToolTip } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 import { renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
@@ -1008,6 +1009,11 @@ function setupSearchPreview(view, thumbnails, signal, { scene, onAlert, definiti
   const result = setupDialog(obtained, view, [270, 280], signal, { onDismiss: playBackClick });
   const panel = setupDialog(dialog, view, [270, 280], signal, { onDismiss: playBackClick });
   const uncertainMessage = '無法確認搜尋結果。重新登入後請先查看任務清單。';
+  // QuestWorldMap gives the whole GetSendPanel this help text (toolTipOwnerArray), shown while Option help is on.
+  attachFlexComponentToolTip(dialog, {
+    stage: view, host: dialog, text: '搜索的設定。搜索時間越長越能找到稀有的任務。',
+    enabled: () => getPreferences().toolTip, signal,
+  });
   let selected;
   let submitting = false;
 
