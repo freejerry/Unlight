@@ -834,9 +834,12 @@ def close_lobby_news(page, stage, directory, *, restores_title=True):
     expect(news).to_have_attribute("data-state", "ready")
     expect(news).to_be_visible()
     expect(news_close).to_be_focused()
-    news_box = news.bounding_box()
-    assert tuple(news_box[key] for key in ("x", "y", "width", "height")) == (246, 158, 378, 342), news_box
-    expect(page.locator("#lobby-news-content li")).to_have_count(3)
+    # LoginInfoPanel: the dialog covers the stage and info_login sits at (116,144) in it.
+    stage_box, panel_box = news.bounding_box(), page.locator(".lobby-news-panel").bounding_box()
+    assert (panel_box["x"] - stage_box["x"], panel_box["y"] - stage_box["y"], panel_box["width"],
+            panel_box["height"]) == (116, 144, 528, 416), (stage_box, panel_box)
+    # The gateway serves the original news.xml.orig unless --news names another feed.
+    expect(page.locator("#lobby-news-content > div").first).to_be_visible()
     expect(page.locator("#quest-map-view")).to_be_hidden()
     capture(stage, directory, "11a-lobby-news.png")
     check_button_hover(page, news_close)

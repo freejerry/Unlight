@@ -86,7 +86,7 @@ function newsBlocks(news) {
     const walk = (parent, chain) => {
       for (const node of parent.childNodes) {
         if (node.nodeType === Node.ELEMENT_NODE) {
-          if (node.localName === 'br') bullet = null;
+          if (node.localName === 'br') bullet?.append(node.cloneNode(false));
           else walk(node, [...chain, node]);
           continue;
         }
