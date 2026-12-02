@@ -21,7 +21,7 @@ const questCueFiles = new Map([
   ["bonus-select", "ulse17.mp3"], ["bonus-success", "ulse18.mp3"], ["bonus-failure", "ulse19.mp3"],
   ["deck-set", "ulse20_a.mp3"], ["deck-card", "ulse21.mp3"], ["lobby-choice", "ulse22.mp3"], ["flip", "ulse23.mp3"],
   ["deck-growth", "ulse24.mp3"],
-  ["reveal-locked", "ulse28.mp3"], ["reveal", "ulse29.mp3"],
+  ["reveal-locked", "ulse28.mp3"], ["reveal", "ulse29.mp3"], ["trap", "ulse20.mp3"],
 ]);
 const questCueAudio = new Map();
 const playingQuestCues = new Map();

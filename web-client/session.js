@@ -54,7 +54,8 @@ import {
   QUEST_DAMAGE_REPLY, QUEST_HIT_POINT_REPLY, QUEST_DUEL_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_REPLY, QUEST_TURN_FINISH_REPLY,
   QUEST_CHARA_CHANGE_START_REPLY, QUEST_CHARA_CHANGE_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY,
   QUEST_CHARA_CHANGE_REQUEST, QUEST_CHARA_CHANGE_REPLY, QUEST_ROSTER_HP_REPLIES, QUEST_CHARA_REVIVE_REPLY,
-  QUEST_CONSTRAINT_REPLY, readQuestConstraintReply,
+  QUEST_CONSTRAINT_REPLY, readQuestConstraintReply, QUEST_CARD_STATE_REPLIES, readQuestCardStateReply,
+  QUEST_TRAP_REPLIES, readQuestTrapReply, QUEST_STAND_FORM_REPLIES, readQuestStandFormReply,
   QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_BUFF_REPLIES,
   QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_DUEL_BONUS_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
   QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
@@ -3028,6 +3029,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let startDistance = null;
   let direction = null;
   let constraint = 0;
+  // Duel._overrideActionCards, with the mark an ActionCardClip keeps after a reset until its card is wiped.
+  const cardValues = new Map();
+  // Entrant#card_lock: hand cards the server refuses to play or turn until sc_clear_card_locks_event.
+  const lockedCards = new Set();
+  let cardsMax = 5; // Entrant's default cards_max
+  // Duel.setTurn: a skill moved the server's turn count ahead. `turn` keeps counting the turns played, and the
+  // offset gives the number the server and the HUD show.
+  let turnOffset = 0;
   let ready = null;
   let result = null;
   let hand = null;
@@ -3052,6 +3061,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   // Status changes in arrival order. The scene replays them at the point its own presentation has reached.
   let buffEvents = Object.freeze([]);
   let bonusEvents = Object.freeze([]);
+  // Trap marks and triggers in arrival order; StandChara plays them without holding the view sequence.
+  let trapEvents = Object.freeze([]);
+  let standFormEvents = Object.freeze([]);
   let hitPointEvents = Object.freeze([]);
   const weaponBonuses = {
     player: roster.player.cards.map(() => null),
@@ -3248,9 +3260,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     switch (reply.command) {
       case QUEST_TURN_REPLY: {
-        const next = readQuestTurnReply(reply);
+        const next = readQuestTurnReply(reply) - turnOffset;
         // A spectator can join at any turn; WatchRealDuel replays the current turn number first.
         if (next !== (ready?.turn ?? 0) + 1 && !(audience && ready === null)) throw new SessionError('protocol');
+        for (const [id, values] of cardValues) if (values.reset) cardValues.delete(id);
         turn = next;
         readyParts.turn = next;
         if (onStateChange) {
@@ -4073,7 +4086,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   function awaitingCreatorAttack() {
     // The original passive checks for turn 18 after the regular movement change phase.
-    if (turn !== 18 || exchange?.index !== 1 || exchange.phase !== 'awaiting-attack'
+    if (turn + turnOffset !== 18 || exchange?.index !== 1 || exchange.phase !== 'awaiting-attack'
         || nextCombatReply !== QUEST_ATTACK_PHASE_START_REPLY) return false;
     if (phase === 'moved') return !characterChange;
     const stagedOpponent = characterChange?.applied.opponent;
@@ -4869,9 +4882,37 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
   }
 
+  function receiveCardState(update) {
+    switch (update.kind) {
+      case 'value':
+        // Both sides' rewrites land in one table keyed by the card; a reset restores the printed values.
+        cardValues.set(update.id, Object.freeze({ upper: update.upper, lower: update.lower, reset: update.reset }));
+        return true;
+      case 'max':
+        // GameServer.scEntrantCardsMaxUpdateEvent keeps only the player's own maximum.
+        if (!update.player || update.max === cardsMax) return false;
+        cardsMax = update.max;
+        return true;
+      case 'turn':
+        // MultiDuel#set_turn tells both entrants, so the same count arrives twice.
+        if (turn === null || update.turn - turn === turnOffset) return false;
+        turnOffset = update.turn - turn;
+        return true;
+      case 'lock':
+        if (lockedCards.has(update.id)) return false;
+        lockedCards.add(update.id);
+        return true;
+      default:
+        if (!lockedCards.size) return false;
+        lockedCards.clear();
+        return true;
+    }
+  }
+
   const replies = [
     ...QUEST_TURN_REPLIES, QUEST_DIRECTION_REPLY, QUEST_MOVE_CARD_ADD_REPLY, QUEST_MOVE_CARD_REMOVE_REPLY,
     QUEST_MOVE_PHASE_FINISH_REPLY, QUEST_MOVE_RESULT_REPLY, QUEST_ERROR_REPLY, QUEST_CONSTRAINT_REPLY,
+    ...QUEST_CARD_STATE_REPLIES, ...QUEST_TRAP_REPLIES, ...QUEST_STAND_FORM_REPLIES,
     QUEST_BATTLE_CARD_ADD_REPLY, QUEST_BATTLE_CARD_REMOVE_REPLY, ...QUEST_COMBAT_REPLIES, ...QUEST_SETTLEMENT_REPLIES,
     ...QUEST_HAND_EFFECT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_CHARA_TRANSFORM_REPLY, ...QUEST_ROSTER_HP_REPLIES,
     ...(onStateChange ? [QUEST_MOVE_SUBMITTED_REPLY, QUEST_ATTACK_SUBMITTED_REPLY, QUEST_DEFENCE_SUBMITTED_REPLY,
@@ -5045,6 +5086,28 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           constraint = update.flag;
           combatChanged = true;
         }
+        return;
+      }
+      if (QUEST_TRAP_REPLIES.includes(reply.command)) {
+        const { player, kind, ...trap } = readQuestTrapReply(reply);
+        // A distance outside 1 to 3 or an unknown feat has no place or clip on the field.
+        if (!kind || trap.distance < 1 || trap.distance > 3) return;
+        trapEvents = Object.freeze([...trapEvents.slice(-63), Object.freeze({
+          sequence: (trapEvents.at(-1)?.sequence ?? 0) + 1, side: player ? 'player' : 'opponent', kind, ...trap,
+        })]);
+        combatChanged = Boolean(onStateChange);
+        return;
+      }
+      if (QUEST_STAND_FORM_REPLIES.includes(reply.command)) {
+        const { player, ...form } = readQuestStandFormReply(reply);
+        standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
+          sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: player ? 'player' : 'opponent', ...form,
+        })]);
+        combatChanged = Boolean(onStateChange);
+        return;
+      }
+      if (QUEST_CARD_STATE_REPLIES.includes(reply.command)) {
+        combatChanged = receiveCardState(readQuestCardStateReply(reply));
         return;
       }
       if (reply.command === QUEST_SPECIAL_DEAL_REPLY && phase === 'preparing'
@@ -5325,6 +5388,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (kind === 'direction' && (constraint & DIRECTION_CONSTRAINTS.get(details.direction))) {
       throw new SessionError('quest-battle-unavailable');
     }
+    // Entrant#card_is_enabled?: the server drops a play or a turn of a locked card without an answer.
+    if ((transferring || rotating) && lockedCards.has(details.id) && hand?.some((card) => card.id === details.id)) {
+      throw new SessionError('quest-card-unavailable');
+    }
     const expectedPhase = choosingCharacter ? 'character-change' : kind === 'ready' ? 'encounter' : 'move';
     const allowed = !duelFinish && !questFinish && (combat ? phase === 'moved' && Boolean(combatCommands)
       : phase === expectedPhase);
@@ -5407,9 +5474,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const kind = event && eventCards.get(id);
       const recovery = kind === 'recovery';
       const chance = kind === 'chance';
-      const playable = !audience && (!event || kind === 'stock' || (cards === hand && (recovery || (chance && canPlayChance()))));
+      const locked = cards === hand && lockedCards.has(id);
+      const values = cardValues.get(id);
+      const playable = !audience && !locked
+        && (!event || kind === 'stock' || (cards === hand && (recovery || (chance && canPlayChance()))));
       return Object.freeze({ id, up, event: event === true,
         playable,
+        ...(locked ? { locked: true } : {}),
+        ...(values ? { values } : {}),
         ...(recovery ? { recovery: true } : {}),
         ...(chance ? { chance: true } : {}),
       });
@@ -5502,6 +5574,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         passiveBadges: freezePassiveBadges(),
         buffEvents,
         bonusEvents,
+        trapEvents,
+        standFormEvents,
         hitPointEvents,
         weaponBonuses: Object.freeze({
           player: Object.freeze(weaponBonuses.player.slice()), opponent: Object.freeze(weaponBonuses.opponent.slice()),
@@ -5511,6 +5585,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         }),
         canRequestCharacterChange: canRequestCharacterChange(),
         constraint,
+        cardsMax, turnOffset,
+        cardValues: Object.freeze([...cardValues].map(([id, values]) => Object.freeze({ id, ...values }))),
+        lockedCards: Object.freeze([...lockedCards]),
         characterChange: characterChange && Object.freeze({
           kind: characterChange.kind, turn: characterChange.turn,
           playerDone: characterChange.playerDone, opponentDone: characterChange.opponentDone, closed: characterChange.closed,
@@ -5532,6 +5609,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         phase, turn, startDistance, direction, ready, result, previousExchange, lastCharacterChange, moveTable, roster,
         canRequestCharacterChange: canRequestCharacterChange(),
         constraint,
+        cardsMax, turnOffset, lockedCards: [...lockedCards],
+        cardValues: [...cardValues].map(([id, values]) => ({ id, ...values })),
         characterChange: characterChange && {
           ...characterChange, choices, canSelect: characterChange.requestedIndex === null && choices.length > 0,
         },

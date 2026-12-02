@@ -739,6 +739,12 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 快速比賽需要排名頻道：Ruby 以 `run.py serve … --match-channel --match-channel-rule 4 --match-channel-cpu 2` 啟動（規則 4 為 `CRULE_RADDER`；`--match-channel-cpu` 不為 0 時，等滿 60 到 120 秒會改配 CPU 房）。`python3 -B tools/legacy-web/capture_match_quick.py --server <Ruby 工作目錄> --out <輸出> --scenario cancel|onecard|pvp|cpu` 在新版註冊帳號、進頻道後按快速比賽：`cancel` 按 Cancel 回到房間清單，`onecard` 用單張牌組確認被拒的提示，`pvp` 兩個帳號約 15 秒後配對進 3vs3，`cpu` 單一帳號等到 CPU 對戰。加 `--flash-port <Flash 閘道>` 改在 Flash 跑同一情境（`pvp` 除外），Flash 的快速鍵在 `(284,434)`、Cancel 在 `(390,359)`。同一對帳號 8 小時內不會再被配在一起，腳本每次都用新帳號。
 
+### 重跑技能事件
+
+卡值改寫、卡片鎖定、手牌上限與回合數改寫只有少數角色的技能會觸發。`run.py serve … --duel-events '2:max=6,value=6:9;3:lock=2,turn=2;6:unlock,max=4'` 會以 `-r tools/legacy-server/duel-event-probe.rb` 啟動各服務，在指定回合（Ruby 的回合數）的移動階段開始時，對兩位參戰者呼叫原版模型的 `cards_max=`、`rewrite_u_value`／`rewrite_b_value`（前兩張 1 到 60 號手牌）、`card_lock_event`（前 N 張手牌）、`clear_card_locks_event` 與 `set_turn`，不改 `app/server`。另有 `trap=技能/距離/回合/可見`（`trap_update_event`）與 `spring=技能/距離`（`trap_action_event`），例如 `2:trap=276/2/2/1;3:trap=276/2/1/1;4:spring=276/2,trap=276/2/0/1`。兩邊收到相同事件，所以用 `capture_match_flash_guest.py --port <新版閘道> --rule 0 --host-roster 1 --guest-roster 21 --stay --server <Ruby 工作目錄> --out <輸出>` 一次就能拿到新版房主與 Flash 客人的同場畫面。
+
+站立圖的事件也能重跑：`transform=0`（一般變身）或 `transform=1`（貓）、`restore`（解除）、`cat=位置/0或1`、`toys=數量`，各自呼叫目前角色的 `on_transform_event`、`off_transform_event`、`update_cat_state_event`、`stuffed_toys_set_event`。一般變身要用有 `ch` 站立圖的角色（例如卡片 191、261），否則 Flash 載不到圖。
+
 ### 重跑頻道與對戰聊天
 
 `python3 -B tools/legacy-web/check_match_chat.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出>` 需以 `--match-channel` 啟動 Ruby 與閘道。腳本註冊兩個帳號進同一頻道，先互傳頻道訊息，再讓一方切到 Ch:B 確認兩邊收不到對方。接著開 1vs1，在對戰中互傳訊息，檢查黃字、分頁與對手說話圖示的透明度，最後印出 Chat 連線送出的 `CS6`、`CS7`、`CS9`、`CS10`。

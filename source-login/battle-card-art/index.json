@@ -15349,6 +15349,30 @@
         "width": 89,
         "height": 186
       },
+      "dolls": [
+        null,
+        {
+          "file": "stand-721-doll-1.png",
+          "x": -83,
+          "y": -60,
+          "width": 45,
+          "height": 61
+        },
+        {
+          "file": "stand-721-doll-2.png",
+          "x": -83,
+          "y": -60,
+          "width": 85,
+          "height": 61
+        },
+        {
+          "file": "stand-721-doll-3.png",
+          "x": -83,
+          "y": -60,
+          "width": 125,
+          "height": 61
+        }
+      ],
       "opening": {
         "file": "stand-721-opening.png",
         "x": -156,
@@ -26162,6 +26186,181 @@
       "sourceInstance": "stand_hate",
       "sourceFrame": 1,
       "colorTransform": "128r+128 128g+0 128b+0"
+    },
+    "stand-standchara17nch-shadow.png": {
+      "source": "public/image/standchara/standchara17nch.swf",
+      "sourceSha256": "a564b20a87ba4f439e71d200aa187dbae9a0594eb07a1d8b1f96a27e3a612374",
+      "sha256": "6ccb5d0861cfc32dbcfde253a3b6d30e8cdb4f1656dc05c9f1388c4e0a0c09d3",
+      "sourceInstance": "shadow",
+      "sourceFrame": 1
+    },
+    "stand-standchara17nch-stand.png": {
+      "source": "public/image/standchara/standchara17nch.swf",
+      "sourceSha256": "a564b20a87ba4f439e71d200aa187dbae9a0594eb07a1d8b1f96a27e3a612374",
+      "sha256": "6ba038a5f1b22b3f40a10235d18178178271c8073b9ce1cab5697651fe0eb43f",
+      "sourceInstance": "stand",
+      "sourceFrame": 1
+    },
+    "stand-standchara17nch-opening.png": {
+      "source": "public/image/standchara/standchara17nch.swf",
+      "sourceSha256": "a564b20a87ba4f439e71d200aa187dbae9a0594eb07a1d8b1f96a27e3a612374",
+      "sha256": "16e38acee109d51e9a015d8c56e5adffb5790422b551a04e7a28436934c81cec",
+      "sourceInstance": "up",
+      "sourceShape": 2
+    },
+    "stand-standchara20ch-shadow.png": {
+      "source": "public/image/standchara/standchara20ch.swf",
+      "sourceSha256": "7df0d264a5e9d8c31fed52250149e9ee17f3783007e68eb4e40a565e0c8aef3a",
+      "sha256": "4fbe5be661a22770b1fd28a81fb625645d674dcacee6ef5cdb0d0721f7730474",
+      "sourceInstance": "shadow",
+      "sourceFrame": 1
+    },
+    "stand-standchara20ch-stand.png": {
+      "source": "public/image/standchara/standchara20ch.swf",
+      "sourceSha256": "7df0d264a5e9d8c31fed52250149e9ee17f3783007e68eb4e40a565e0c8aef3a",
+      "sha256": "219e8c08a210e0728e78b91b2ca9977db51a93db73ee398acdbcce08f06949f7",
+      "sourceInstance": "stand",
+      "sourceFrame": 1
+    },
+    "stand-standchara20ch-opening.png": {
+      "source": "public/image/standchara/standchara20ch.swf",
+      "sourceSha256": "7df0d264a5e9d8c31fed52250149e9ee17f3783007e68eb4e40a565e0c8aef3a",
+      "sha256": "c1c7d81449a4dcc958a5a4c50b3a0023106847e2bbb2530dd57a2f3cddcafbda",
+      "sourceInstance": "up",
+      "sourceShape": 2
+    },
+    "stand-standchara27ch-shadow.png": {
+      "source": "public/image/standchara/standchara27ch.swf",
+      "sourceSha256": "d69d3a3ae997b00da1456910fc32ce78bba4df967f4cd6d8b77cb658379f3002",
+      "sha256": "3b7181d6242f93a872c0f7b6129d85f4a732b0c20a762f0e28e5bb825bf0ff08",
+      "sourceInstance": "shadow",
+      "sourceFrame": 1
+    },
+    "stand-standchara27ch-stand.png": {
+      "source": "public/image/standchara/standchara27ch.swf",
+      "sourceSha256": "d69d3a3ae997b00da1456910fc32ce78bba4df967f4cd6d8b77cb658379f3002",
+      "sha256": "bf80f2a5faa7f80b0c5210552e4bb264d5d0e5466f6ab9a2650a735bd0bb1899",
+      "sourceInstance": "stand",
+      "sourceFrame": 1
+    },
+    "stand-standchara27ch-opening.png": {
+      "source": "public/image/standchara/standchara27ch.swf",
+      "sourceSha256": "d69d3a3ae997b00da1456910fc32ce78bba4df967f4cd6d8b77cb658379f3002",
+      "sha256": "98f000d7cde2b87f87e7a3a811ac1c1b1501a5d06498bc7afd10bbc19642ea62",
+      "sourceInstance": "up",
+      "sourceShape": 2
+    },
+    "stand-standchara34ch-shadow.png": {
+      "source": "public/image/standchara/standchara34ch.swf",
+      "sourceSha256": "7bd6431f311abcba21190c7b5a3ed6f7f9ffc325790f7a5e61876eff4a6a8314",
+      "sha256": "aa100010b3c18636939536f102aad30b180a12061346316f01ca9ff41a719c3c",
+      "sourceInstance": "shadow",
+      "sourceFrame": 1
+    },
+    "stand-standchara34ch-stand.png": {
+      "source": "public/image/standchara/standchara34ch.swf",
+      "sourceSha256": "7bd6431f311abcba21190c7b5a3ed6f7f9ffc325790f7a5e61876eff4a6a8314",
+      "sha256": "13ae2d7f20eb90b515597efc1a3bd707318394f5c35ebe30e726922afaf53346",
+      "sourceInstance": "stand",
+      "sourceFrame": 1
+    },
+    "stand-standchara34ch-opening.png": {
+      "source": "public/image/standchara/standchara34ch.swf",
+      "sourceSha256": "7bd6431f311abcba21190c7b5a3ed6f7f9ffc325790f7a5e61876eff4a6a8314",
+      "sha256": "a668ac406beca5d0594e90d34e22a7c0f18af905c1cb848ec48e2bec2a540c61",
+      "sourceInstance": "up",
+      "sourceShape": 2
+    },
+    "stand-standchara41ch-shadow.png": {
+      "source": "public/image/standchara/standchara41ch.swf",
+      "sourceSha256": "ded8abac6d03e3c27cb10a7a105c64cae8f1f597f06cec89e2bd1f0d121ab9f1",
+      "sha256": "6ab8186df8204839caebb6ff2bbcea3157ffd4abe4808a04da00909a75d3bd60",
+      "sourceInstance": "shadow",
+      "sourceFrame": 1
+    },
+    "stand-standchara41ch-stand.png": {
+      "source": "public/image/standchara/standchara41ch.swf",
+      "sourceSha256": "ded8abac6d03e3c27cb10a7a105c64cae8f1f597f06cec89e2bd1f0d121ab9f1",
+      "sha256": "f1bce73061013791ade337e5d94a7afd4b2b84c75f569a72d170e097b8edba50",
+      "sourceInstance": "stand",
+      "sourceFrame": 1
+    },
+    "stand-standchara41ch-opening.png": {
+      "source": "public/image/standchara/standchara41ch.swf",
+      "sourceSha256": "ded8abac6d03e3c27cb10a7a105c64cae8f1f597f06cec89e2bd1f0d121ab9f1",
+      "sha256": "f0faea5fa00afad6d82950a3451d3df849fb119a95ffe8977d98e5bfdbcda150",
+      "sourceInstance": "up",
+      "sourceShape": 2
+    },
+    "stand-standchara64ch-opening.png": {
+      "source": "public/image/standchara/standchara64ch.swf",
+      "sourceSha256": "cf4ea175371b245509fe54efddb81e868e4d2e8715012fa6518c1df248b5901b",
+      "sha256": "9c25436bf60604a4fbbd3a3d409abb43cf669593fa20cffb31cf0b7dcb698b9a",
+      "sourceInstance": "up",
+      "sourceShape": 2
+    },
+    "stand-standmon099_00ch-shadow.png": {
+      "source": "public/image/standchara/standmon099_00ch.swf",
+      "sourceSha256": "27a6e326731370aa19c4d1769b36db9633ccca57a6b53f5e13df6a741d01753f",
+      "sha256": "533527fa622e7473c8c6efba8e883837cbc7661310b425986c31b4edbee67f66",
+      "sourceInstance": "shadow",
+      "sourceFrame": 1
+    },
+    "stand-standmon099_00ch-stand.png": {
+      "source": "public/image/standchara/standmon099_00ch.swf",
+      "sourceSha256": "27a6e326731370aa19c4d1769b36db9633ccca57a6b53f5e13df6a741d01753f",
+      "sha256": "94bcd61c1ffad1b1e6ab6501d0dbaffdeaf905a94263b1cd4f0971d17b4dd1d9",
+      "sourceInstance": "stand",
+      "sourceFrame": 1
+    },
+    "stand-standmon099_00ch-opening.png": {
+      "source": "public/image/standchara/standmon099_00ch.swf",
+      "sourceSha256": "27a6e326731370aa19c4d1769b36db9633ccca57a6b53f5e13df6a741d01753f",
+      "sha256": "cb9155606049e3ae1ab9a289dab034a1aed16bc0358956da9281f7eb57664042",
+      "sourceInstance": "up",
+      "sourceShape": 2
+    },
+    "stand-standchara01cat-shadow.png": {
+      "source": "public/image/standchara/standchara01cat.swf",
+      "sourceSha256": "72257f383da96c7a3c6414a648f3ae1e5995d3a8aa984d2d60314f4de5d74db4",
+      "sha256": "07945a38f7d847eb02ca35329cd52d1ba6846e3bfc8d8b5139a6e8ba6db46d13",
+      "sourceInstance": "shadow",
+      "sourceFrame": 1
+    },
+    "stand-standchara01cat-stand.png": {
+      "source": "public/image/standchara/standchara01cat.swf",
+      "sourceSha256": "72257f383da96c7a3c6414a648f3ae1e5995d3a8aa984d2d60314f4de5d74db4",
+      "sha256": "02d0c04d49af860937c9e46b9a702227811dee5d41bdc748278f471a74c6015c",
+      "sourceInstance": "stand",
+      "sourceFrame": 1
+    },
+    "stand-standchara01cat-opening.png": {
+      "source": "public/image/standchara/standchara01cat.swf",
+      "sourceSha256": "72257f383da96c7a3c6414a648f3ae1e5995d3a8aa984d2d60314f4de5d74db4",
+      "sha256": "1ee80deb949731dd4033a5a35d42f5bdeea0a3ff8c2828b48bcd072262e4c551",
+      "sourceInstance": "up",
+      "sourceShape": 2
+    },
+    "stand-721-doll-1.png": {
+      "source": "public/image/standchara/standchara73.swf",
+      "sourceSha256": "d4bea7baa29256d465ab19e9531c3a35aaa3c16a745a1bb2fccbd1c5480da44c",
+      "sha256": "c059509396134a74f84ef90c0cd3cfb3b03fc1a1fec3398d9d95a77a27174e58",
+      "sourceInstance": "doll",
+      "sourceFrame": 2
+    },
+    "stand-721-doll-2.png": {
+      "source": "public/image/standchara/standchara73.swf",
+      "sourceSha256": "d4bea7baa29256d465ab19e9531c3a35aaa3c16a745a1bb2fccbd1c5480da44c",
+      "sha256": "bf125b0b79f828d6d055418cf16529e46f333ae8881e228c671331b91d4135b8",
+      "sourceInstance": "doll",
+      "sourceFrame": 3
+    },
+    "stand-721-doll-3.png": {
+      "source": "public/image/standchara/standchara73.swf",
+      "sourceSha256": "d4bea7baa29256d465ab19e9531c3a35aaa3c16a745a1bb2fccbd1c5480da44c",
+      "sha256": "1a2d3409b93113f16086d90c38b201ec493d3a4766b9a9db11fa479f362474c4",
+      "sourceInstance": "doll",
+      "sourceFrame": 4
     }
   },
   "characterReverse": {
@@ -27478,6 +27677,1344 @@
       },
       "source": "public/image/standchara/standchara48_res0.swf",
       "sourceSha256": "666c7efc360847e01e1ae3bdfb08ab93521e03cb418aad4de88e3af153a1e44c"
+    }
+  },
+  "transformStands": {
+    "standchara17nch": {
+      "shadow": {
+        "file": "stand-standchara17nch-shadow.png",
+        "x": -52,
+        "y": 1,
+        "width": 103,
+        "height": 36
+      },
+      "stand": {
+        "file": "stand-standchara17nch-stand.png",
+        "x": -52,
+        "y": -176,
+        "width": 104,
+        "height": 178
+      },
+      "opening": {
+        "file": "stand-standchara17nch-opening.png",
+        "x": -127,
+        "y": -423,
+        "width": 327,
+        "height": 423,
+        "origin": [
+          380.1,
+          0.0
+        ],
+        "frames": [
+          null,
+          null,
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -534.75,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -475.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -422.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -376.25,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -335.85,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -301.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -273.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -251.95,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -236.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -227.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -265.8,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -307.55,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -349.35,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -391.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -432.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -474.65,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -516.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -558.2,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          null
+        ],
+        "settledFrame": 14
+      },
+      "source": "public/image/standchara/standchara17nch.swf",
+      "sourceSha256": "a564b20a87ba4f439e71d200aa187dbae9a0594eb07a1d8b1f96a27e3a612374"
+    },
+    "standchara20ch": {
+      "shadow": {
+        "file": "stand-standchara20ch-shadow.png",
+        "x": -32,
+        "y": 0,
+        "width": 66,
+        "height": 43
+      },
+      "stand": {
+        "file": "stand-standchara20ch-stand.png",
+        "x": -31,
+        "y": -196,
+        "width": 66,
+        "height": 200
+      },
+      "opening": {
+        "file": "stand-standchara20ch-opening.png",
+        "x": -115,
+        "y": -490,
+        "width": 264,
+        "height": 490,
+        "origin": [
+          380.1,
+          0.0
+        ],
+        "frames": [
+          null,
+          null,
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -534.75,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -475.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -422.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -376.25,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -335.85,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -301.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -273.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -251.95,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -236.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -227.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -265.8,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -307.55,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -349.35,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -391.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -432.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -474.65,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -516.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -558.2,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          null
+        ],
+        "settledFrame": 14
+      },
+      "source": "public/image/standchara/standchara20ch.swf",
+      "sourceSha256": "7df0d264a5e9d8c31fed52250149e9ee17f3783007e68eb4e40a565e0c8aef3a"
+    },
+    "standchara27ch": {
+      "shadow": {
+        "file": "stand-standchara27ch-shadow.png",
+        "x": -31,
+        "y": -1,
+        "width": 67,
+        "height": 39
+      },
+      "stand": {
+        "file": "stand-standchara27ch-stand.png",
+        "x": -31,
+        "y": -192,
+        "width": 67,
+        "height": 193
+      },
+      "opening": {
+        "file": "stand-standchara27ch-opening.png",
+        "x": -55,
+        "y": -451,
+        "width": 184,
+        "height": 451,
+        "origin": [
+          380.1,
+          0.0
+        ],
+        "frames": [
+          null,
+          null,
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -534.75,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -475.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -422.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -376.25,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -335.85,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -301.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -273.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -251.95,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -236.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -227.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -265.8,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -307.55,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -349.35,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -391.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -432.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -474.65,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -516.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -558.2,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          null
+        ],
+        "settledFrame": 14
+      },
+      "source": "public/image/standchara/standchara27ch.swf",
+      "sourceSha256": "d69d3a3ae997b00da1456910fc32ce78bba4df967f4cd6d8b77cb658379f3002"
+    },
+    "standchara34ch": {
+      "shadow": {
+        "file": "stand-standchara34ch-shadow.png",
+        "x": -88,
+        "y": 0,
+        "width": 153,
+        "height": 49
+      },
+      "stand": {
+        "file": "stand-standchara34ch-stand.png",
+        "x": -88,
+        "y": -245,
+        "width": 159,
+        "height": 249
+      },
+      "opening": {
+        "file": "stand-standchara34ch-opening.png",
+        "x": -156,
+        "y": -584,
+        "width": 451,
+        "height": 585,
+        "origin": [
+          380.1,
+          0.0
+        ],
+        "frames": [
+          null,
+          null,
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -534.75,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -475.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -422.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -376.25,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -335.85,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -301.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -273.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -251.95,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -236.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -227.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -265.8,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -307.55,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -349.35,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -391.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -432.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -474.65,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -516.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -558.2,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          null
+        ],
+        "settledFrame": 14
+      },
+      "source": "public/image/standchara/standchara34ch.swf",
+      "sourceSha256": "7bd6431f311abcba21190c7b5a3ed6f7f9ffc325790f7a5e61876eff4a6a8314"
+    },
+    "standchara41ch": {
+      "shadow": {
+        "file": "stand-standchara41ch-shadow.png",
+        "x": -42,
+        "y": -1,
+        "width": 71,
+        "height": 40
+      },
+      "stand": {
+        "file": "stand-standchara41ch-stand.png",
+        "x": -41,
+        "y": -192,
+        "width": 71,
+        "height": 194
+      },
+      "opening": {
+        "file": "stand-standchara41ch-opening.png",
+        "x": -139,
+        "y": -456,
+        "width": 287,
+        "height": 456,
+        "origin": [
+          380.1,
+          0.0
+        ],
+        "frames": [
+          null,
+          null,
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -534.75,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -475.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -422.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -376.25,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -335.85,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -301.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -273.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -251.95,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -236.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -227.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -265.8,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -307.55,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -349.35,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -391.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -432.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -474.65,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -516.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -558.2,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          null
+        ],
+        "settledFrame": 14
+      },
+      "source": "public/image/standchara/standchara41ch.swf",
+      "sourceSha256": "ded8abac6d03e3c27cb10a7a105c64cae8f1f597f06cec89e2bd1f0d121ab9f1"
+    },
+    "standchara64ch": {
+      "shadow": {
+        "file": "stand-635-shadow.png",
+        "x": -18,
+        "y": -1,
+        "width": 41,
+        "height": 36
+      },
+      "stand": {
+        "file": "stand-635-stand.png",
+        "x": -19,
+        "y": -166,
+        "width": 41,
+        "height": 168
+      },
+      "opening": {
+        "file": "stand-standchara64ch-opening.png",
+        "x": -80,
+        "y": -421,
+        "width": 154,
+        "height": 421,
+        "origin": [
+          380.1,
+          0.0
+        ],
+        "frames": [
+          null,
+          null,
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          [
+            0.9997711,
+            1.0,
+            -534.75,
+            584.0
+          ],
+          [
+            0.9996948,
+            1.0,
+            -475.7,
+            584.0
+          ],
+          [
+            0.9996338,
+            1.0,
+            -422.85,
+            584.0
+          ],
+          [
+            0.99957275,
+            1.0,
+            -376.25,
+            584.0
+          ],
+          [
+            0.999527,
+            1.0,
+            -335.85,
+            584.0
+          ],
+          [
+            0.9994812,
+            1.0,
+            -301.65,
+            584.0
+          ],
+          [
+            0.9994354,
+            1.0,
+            -273.7,
+            584.0
+          ],
+          [
+            0.9994049,
+            1.0,
+            -251.95,
+            584.0
+          ],
+          [
+            0.99938965,
+            1.0,
+            -236.4,
+            584.0
+          ],
+          [
+            0.9993744,
+            1.0,
+            -227.1,
+            584.0
+          ],
+          [
+            0.9993744,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -265.8,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -307.55,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -349.35,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -391.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -432.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -474.65,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -516.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -558.2,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          null
+        ],
+        "settledFrame": 14
+      },
+      "source": "public/image/standchara/standchara64ch.swf",
+      "sourceSha256": "cf4ea175371b245509fe54efddb81e868e4d2e8715012fa6518c1df248b5901b"
+    },
+    "standmon099_00ch": {
+      "shadow": {
+        "file": "stand-standmon099_00ch-shadow.png",
+        "x": -41,
+        "y": -6,
+        "width": 91,
+        "height": 31
+      },
+      "stand": {
+        "file": "stand-standmon099_00ch-stand.png",
+        "x": -40,
+        "y": -135,
+        "width": 90,
+        "height": 133
+      },
+      "opening": {
+        "file": "stand-standmon099_00ch-opening.png",
+        "x": -135,
+        "y": -447,
+        "width": 246,
+        "height": 367,
+        "origin": [
+          380.0,
+          0.0
+        ],
+        "frames": [
+          null,
+          null,
+          [
+            0.99993896,
+            1.0000305,
+            -576.05,
+            584.0
+          ],
+          [
+            0.9999542,
+            1.0000305,
+            -510.1,
+            584.0
+          ],
+          [
+            0.9999542,
+            1.0000153,
+            -450.4,
+            584.0
+          ],
+          [
+            0.9999695,
+            1.0000153,
+            -396.95,
+            584.0
+          ],
+          [
+            0.9999695,
+            1.0000153,
+            -349.85,
+            584.0
+          ],
+          [
+            0.99998474,
+            1.0000153,
+            -309.05,
+            584.0
+          ],
+          [
+            0.99998474,
+            1.0,
+            -274.5,
+            584.0
+          ],
+          [
+            0.99998474,
+            1.0,
+            -246.25,
+            584.0
+          ],
+          [
+            1.0,
+            1.0,
+            -224.25,
+            584.0
+          ],
+          [
+            1.0,
+            1.0,
+            -208.55,
+            584.0
+          ],
+          [
+            1.0,
+            1.0,
+            -199.15,
+            584.0
+          ],
+          [
+            1.0,
+            1.0,
+            -196.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -196.0,
+            584.0
+          ],
+          [
+            0.9998779,
+            1.0,
+            -238.2,
+            584.0
+          ],
+          [
+            0.9998779,
+            1.0,
+            -280.4,
+            584.0
+          ],
+          [
+            0.9998932,
+            1.0000153,
+            -322.65,
+            584.0
+          ],
+          [
+            0.9998932,
+            1.0000153,
+            -364.85,
+            584.0
+          ],
+          [
+            0.99990845,
+            1.0000153,
+            -407.1,
+            584.0
+          ],
+          [
+            0.99990845,
+            1.0000153,
+            -449.3,
+            584.0
+          ],
+          [
+            0.9999237,
+            1.0000305,
+            -491.55,
+            584.0
+          ],
+          [
+            0.9999237,
+            1.0000305,
+            -533.75,
+            584.0
+          ],
+          [
+            0.99993896,
+            1.0000305,
+            -576.05,
+            584.0
+          ],
+          null
+        ],
+        "settledFrame": 14
+      },
+      "source": "public/image/standchara/standmon099_00ch.swf",
+      "sourceSha256": "27a6e326731370aa19c4d1769b36db9633ccca57a6b53f5e13df6a741d01753f"
+    },
+    "standchara01cat": {
+      "shadow": {
+        "file": "stand-standchara01cat-shadow.png",
+        "x": -18,
+        "y": -2,
+        "width": 40,
+        "height": 11
+      },
+      "stand": {
+        "file": "stand-standchara01cat-stand.png",
+        "x": -18,
+        "y": -57,
+        "width": 40,
+        "height": 57
+      },
+      "opening": {
+        "file": "stand-standchara01cat-opening.png",
+        "x": -74,
+        "y": -390,
+        "width": 165,
+        "height": 236,
+        "origin": [
+          380.1,
+          0.0
+        ],
+        "frames": [
+          null,
+          null,
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -534.75,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -475.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -422.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -376.25,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -335.85,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -301.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -273.7,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -251.95,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -236.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -227.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -224.0,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -265.8,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -307.55,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -349.35,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -391.1,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -432.9,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -474.65,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -516.45,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -558.2,
+            584.0
+          ],
+          [
+            0.9998627,
+            1.0,
+            -600.0,
+            584.0
+          ],
+          null
+        ],
+        "settledFrame": 14
+      },
+      "source": "public/image/standchara/standchara01cat.swf",
+      "sourceSha256": "72257f383da96c7a3c6414a648f3ae1e5995d3a8aa984d2d60314f4de5d74db4"
     }
   }
 }

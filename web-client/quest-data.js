@@ -109,6 +109,26 @@ export const QUEST_FEAT_REPLIES = [
 ];
 export const QUEST_CHARA_REVIVE_REPLY = 75;
 export const QUEST_CONSTRAINT_REPLY = 76;
+export const QUEST_CARD_VALUE_REPLY = 91;
+export const QUEST_CARDS_MAX_REPLY = 93;
+export const QUEST_SET_TURN_REPLY = 98;
+export const QUEST_CARD_LOCK_REPLY = 99;
+export const QUEST_CARD_UNLOCK_REPLY = 100;
+export const QUEST_CARD_STATE_REPLIES = Object.freeze([
+  QUEST_CARD_VALUE_REPLY, QUEST_CARDS_MAX_REPLY, QUEST_SET_TURN_REPLY, QUEST_CARD_LOCK_REPLY, QUEST_CARD_UNLOCK_REPLY,
+]);
+export const QUEST_TRAP_ACTION_REPLY = 94;
+export const QUEST_TRAP_UPDATE_REPLY = 95;
+export const QUEST_TRAP_REPLIES = Object.freeze([QUEST_TRAP_ACTION_REPLY, QUEST_TRAP_UPDATE_REPLY]);
+// TrapActionEvent: the feat that laid the trap picks its clip in effect_trap.swf and effect_trap_act.swf.
+export const QUEST_CAT_STATE_REPLY = 106;
+export const QUEST_TRANSFORM_ON_REPLY = 113;
+export const QUEST_TRANSFORM_OFF_REPLY = 114;
+export const QUEST_STUFFED_TOYS_REPLY = 121;
+export const QUEST_STAND_FORM_REPLIES = Object.freeze([
+  QUEST_CAT_STATE_REPLY, QUEST_TRANSFORM_ON_REPLY, QUEST_TRANSFORM_OFF_REPLY, QUEST_STUFFED_TOYS_REPLY,
+]);
+const TRAP_KINDS = new Map([[276, 'a'], [277, 'c'], [278, 'b'], [279, 'd'], [395, 'e']]);
 export const QUEST_HIT_POINT_REPLY = 79;
 export const QUEST_CHARA_TRANSFORM_REPLY = 112;
 const QUEST_PASSIVE_ON_REPLY = 115;
@@ -915,6 +935,80 @@ export function readQuestConstraintReply(reply) {
   reply.done();
   if (flag < 0 || flag > 15) throw new Error('Invalid quest constraint.');
   return { player, flag };
+}
+
+// Skill effects on the cards and the turn counter: sc_entrant_update_card_value_event, sc_entrant_cards_max_update_event,
+// sc_set_turn_event, sc_card_lock_event and sc_clear_card_locks_event.
+export function readQuestCardStateReply(reply) {
+  switch (reply.command) {
+    case QUEST_CARD_VALUE_REPLY: {
+      const player = readDuelBoolean(reply);
+      const id = reply.int();
+      const upper = reply.int();
+      const lower = reply.int();
+      const reset = readDuelBoolean(reply);
+      reply.done();
+      if (id < 1) throw new Error('Invalid quest card value.');
+      return { kind: 'value', player, id, upper, lower, reset };
+    }
+    case QUEST_CARDS_MAX_REPLY: {
+      const player = readDuelBoolean(reply);
+      const max = reply.byte();
+      reply.done();
+      if (max < 0) throw new Error('Invalid quest hand maximum.');
+      return { kind: 'max', player, max };
+    }
+    case QUEST_SET_TURN_REPLY: {
+      const turn = reply.int();
+      reply.done();
+      if (turn < 0) throw new Error('Invalid quest turn.');
+      return { kind: 'turn', turn };
+    }
+    case QUEST_CARD_LOCK_REPLY: {
+      const id = reply.int();
+      reply.done();
+      if (id < 1) throw new Error('Invalid quest card lock.');
+      return { kind: 'lock', id };
+    }
+    case QUEST_CARD_UNLOCK_REPLY:
+      reply.done();
+      return { kind: 'unlock' };
+    default:
+      throw new Error('Unexpected quest card state reply.');
+  }
+}
+
+// sc_entrant_trap_action_event(player, kind, distance) and sc_entrant_trap_update_event(player, kind, distance, turn,
+// visible). `kind` is null for a feat TrapActionEvent has no clip for.
+export function readQuestTrapReply(reply) {
+  if (!QUEST_TRAP_REPLIES.includes(reply.command)) throw new Error('Unexpected quest trap reply.');
+  const player = readDuelBoolean(reply);
+  const kind = TRAP_KINDS.get(reply.int()) ?? null;
+  const distance = reply.int();
+  if (reply.command === QUEST_TRAP_ACTION_REPLY) {
+    reply.done();
+    return { op: 'action', player, kind, distance };
+  }
+  const turn = reply.int();
+  const visible = readDuelBoolean(reply);
+  reply.done();
+  return { op: 'update', player, kind, distance, turn, visible };
+}
+
+// sc_cat_state_update_event(player, index, value), sc_entrant_on_transform_event(player, type),
+// sc_entrant_off_transform_event(player) and sc_entrant_stuffed_toys_set_event(player, num).
+export function readQuestStandFormReply(reply) {
+  if (!QUEST_STAND_FORM_REPLIES.includes(reply.command)) throw new Error('Unexpected quest stand form reply.');
+  const player = readDuelBoolean(reply);
+  let event;
+  if (reply.command === QUEST_CAT_STATE_REPLY) {
+    const index = reply.int();
+    event = { op: 'cat', player, index, value: readDuelBoolean(reply) };
+  } else if (reply.command === QUEST_TRANSFORM_ON_REPLY) event = { op: 'transform', player, type: reply.int() };
+  else if (reply.command === QUEST_TRANSFORM_OFF_REPLY) event = { op: 'restore', player };
+  else event = { op: 'toys', player, count: reply.int() };
+  reply.done();
+  return event;
 }
 
 export function readQuestFeatReply(reply) {

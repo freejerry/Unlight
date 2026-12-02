@@ -635,6 +635,838 @@
       "sourceFrame": 19,
       "sourceBitmap": 37,
       "sha256": "6d4bfb788c302d21c55c61e1311de90a8908c1c814f5ec0820fb7541e1a4d924"
+    },
+    "trap-mark-a-01.png": {
+      "source": "data/image/game/effect_trap.swf",
+      "sourceSha256": "96999258f0e025f8068fe617d432f79a058724e2276366fa8a1c3baaf41daed5",
+      "sourceInstance": "trap_a",
+      "sourceFrame": 1,
+      "sha256": "f0a007cb2c92b604ab349c613d132b972783a7fda846a7836fd595cb122529b7"
+    },
+    "trap-mark-a-02.png": {
+      "source": "data/image/game/effect_trap.swf",
+      "sourceSha256": "96999258f0e025f8068fe617d432f79a058724e2276366fa8a1c3baaf41daed5",
+      "sourceInstance": "trap_a",
+      "sourceFrame": 2,
+      "sha256": "01d379c0cf74af20cc115ba5393209c426a253fc791d13a2cdf38c3fa4255860"
+    },
+    "trap-mark-b-01.png": {
+      "source": "data/image/game/effect_trap.swf",
+      "sourceSha256": "96999258f0e025f8068fe617d432f79a058724e2276366fa8a1c3baaf41daed5",
+      "sourceInstance": "trap_b",
+      "sourceFrame": 1,
+      "sha256": "aa435b0347af7be0e2d4f4802d58206ce124649564274b9b9347ccd8447c9f0f"
+    },
+    "trap-mark-b-02.png": {
+      "source": "data/image/game/effect_trap.swf",
+      "sourceSha256": "96999258f0e025f8068fe617d432f79a058724e2276366fa8a1c3baaf41daed5",
+      "sourceInstance": "trap_b",
+      "sourceFrame": 2,
+      "sha256": "69dba16f3f094f3289636c70a8f6df84d3fcfa7c9d6dc95812acb42bfeea4bcb"
+    },
+    "trap-mark-c-01.png": {
+      "source": "data/image/game/effect_trap.swf",
+      "sourceSha256": "96999258f0e025f8068fe617d432f79a058724e2276366fa8a1c3baaf41daed5",
+      "sourceInstance": "trap_c",
+      "sourceFrame": 1,
+      "sha256": "f646bc076301ca3872d187a884f36edc30fd2303c1b26774838294594e3dadf6"
+    },
+    "trap-mark-c-02.png": {
+      "source": "data/image/game/effect_trap.swf",
+      "sourceSha256": "96999258f0e025f8068fe617d432f79a058724e2276366fa8a1c3baaf41daed5",
+      "sourceInstance": "trap_c",
+      "sourceFrame": 2,
+      "sha256": "7986b9032e815859c9a7fc048d9ea1a1739d1887ab2a8b9174e245e06514d028"
+    },
+    "trap-mark-d-01.png": {
+      "source": "data/image/game/effect_trap.swf",
+      "sourceSha256": "96999258f0e025f8068fe617d432f79a058724e2276366fa8a1c3baaf41daed5",
+      "sourceInstance": "trap_d",
+      "sourceFrame": 1,
+      "sha256": "b866e4e6826f602ff1aecf067239cb810b35f51f4ab9b3d7ddaada6f476c7e2e"
+    },
+    "trap-mark-d-02.png": {
+      "source": "data/image/game/effect_trap.swf",
+      "sourceSha256": "96999258f0e025f8068fe617d432f79a058724e2276366fa8a1c3baaf41daed5",
+      "sourceInstance": "trap_d",
+      "sourceFrame": 2,
+      "sha256": "e72685014fae7f3f6042b59a4adc5a7f011c16983bdb7238ecbeedc2b0ba78af"
+    },
+    "trap-mark-e-01.png": {
+      "source": "data/image/game/effect_trap.swf",
+      "sourceSha256": "96999258f0e025f8068fe617d432f79a058724e2276366fa8a1c3baaf41daed5",
+      "sourceInstance": "trap_e",
+      "sourceFrame": 1,
+      "sha256": "6ca7e0205904bad287b0d884bb43f20ef130fda7d5b29adbb0f2e60a8fd24a03"
+    },
+    "trap-action-a-01.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_a",
+      "sourceFrame": 1,
+      "sha256": "cd7a782cbfbbca2ccf994439df0e1307dd8d977bfff4fb94fbdaac54c8817662"
+    },
+    "trap-action-a-02.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_a",
+      "sourceFrame": 2,
+      "sha256": "f96c7be29ef386b2e8a69f9279b311732100a0ca1d45d165db11e9d0da2a0962"
+    },
+    "trap-action-a-03.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_a",
+      "sourceFrame": 3,
+      "sha256": "0d641b48d15922da403acabdcf96e7b8738890d34e49352c5262029ed17ffeb0"
+    },
+    "trap-action-a-04.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_a",
+      "sourceFrame": 4,
+      "sha256": "6609726f0558115a5bd86221d14f1383e2de86694ce8b6b0a18f1a31b662156a"
+    },
+    "trap-action-a-05.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_a",
+      "sourceFrame": 5,
+      "sha256": "62dd115a0fc9155cbbe498589d7d106fe682cd6ec33093695dc80f41e28b5436"
+    },
+    "trap-action-a-08.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_a",
+      "sourceFrame": 8,
+      "sha256": "597721430aa2059abfd183a5a993323b4043b178e08f20ebcb444280317d37cb"
+    },
+    "trap-action-a-09.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_a",
+      "sourceFrame": 9,
+      "sha256": "6c23b07e0530c378dc052920947c029a76c47d2bebfa816a2cffbbb2248da730"
+    },
+    "trap-action-a-10.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_a",
+      "sourceFrame": 10,
+      "sha256": "40f227f7ab59caec13da52e1378b07acdfed5a24cb1ce59feecf2ee625a241c1"
+    },
+    "trap-action-b-01.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_b",
+      "sourceFrame": 1,
+      "sha256": "915335b8679e465776dc73e5fe3f7d9f895dfe2a503b77835f4aea8fd4353ff9"
+    },
+    "trap-action-b-02.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_b",
+      "sourceFrame": 2,
+      "sha256": "1e0328991b72414649720492c5165d44b22b683572831c11f792cb59a72fc689"
+    },
+    "trap-action-b-03.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_b",
+      "sourceFrame": 3,
+      "sha256": "8ca0958708e04e3eba8f54282f37ad238b5cc858c0783bff71e35abfe475e335"
+    },
+    "trap-action-b-04.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_b",
+      "sourceFrame": 4,
+      "sha256": "85e92ec7b23913d10d0b4a7e3b22a35c52c8319b1312acb66c2755e5f0d03729"
+    },
+    "trap-action-b-05.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_b",
+      "sourceFrame": 5,
+      "sha256": "da9bfafa8af40ce3f7aaa975b6cf3b39629d7cd231235f1d06b630f62ea0ad24"
+    },
+    "trap-action-b-08.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_b",
+      "sourceFrame": 8,
+      "sha256": "86610528098bab3dde3f0efc0f51f5dd8be3b807b65d6bdf0986c158e4067f05"
+    },
+    "trap-action-b-09.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_b",
+      "sourceFrame": 9,
+      "sha256": "226095ce7cc400018f89010d23e469c2738e531b62f7fa169d1a78f17c0f24fd"
+    },
+    "trap-action-b-10.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_b",
+      "sourceFrame": 10,
+      "sha256": "b3340e076e8c1c11cceb5d9d994adf66920c494524f8fd8b5b0b99bcc18b7a51"
+    },
+    "trap-action-c-01.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_c",
+      "sourceFrame": 1,
+      "sha256": "e66a5beced1fd5039c2a87098db603444dce05f1baee49f0f66306b0c2243585"
+    },
+    "trap-action-c-02.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_c",
+      "sourceFrame": 2,
+      "sha256": "8c3390d6523d69d9c766cd39b2cc0bd526485a2fc6aa07f66c5e591567939f02"
+    },
+    "trap-action-c-03.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_c",
+      "sourceFrame": 3,
+      "sha256": "a1d58c42e2695cc427776863421b0e93b2cb09fad7aa0920bc46e3080905af58"
+    },
+    "trap-action-c-04.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_c",
+      "sourceFrame": 4,
+      "sha256": "089d4138e37c3f72b4c6747e4d5380fb30cab06353f6a610fbc111c7599c3292"
+    },
+    "trap-action-c-05.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_c",
+      "sourceFrame": 5,
+      "sha256": "d95b0838e720086befeb21da71b6f1d13d554623a1bcc022d668604af1b91dd3"
+    },
+    "trap-action-c-08.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_c",
+      "sourceFrame": 8,
+      "sha256": "12cdef0a1205b485c5d915b6723afc21df4751b30501ee354039b3acf2db215a"
+    },
+    "trap-action-c-09.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_c",
+      "sourceFrame": 9,
+      "sha256": "964675749a21359b5f66d68a5b22d2ca5f0fda495e7810ede27cd5392b43905f"
+    },
+    "trap-action-c-10.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_c",
+      "sourceFrame": 10,
+      "sha256": "c7332b1b52e9ba466ec07cd04f0f1509b4dc444a1af85600b4c0f6e1596c8f23"
+    },
+    "trap-action-d-01.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_d",
+      "sourceFrame": 1,
+      "sha256": "b7d0e966eaa531f242da1170124fc50f28ab2a43281cc7987268edf8e0497c95"
+    },
+    "trap-action-d-02.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_d",
+      "sourceFrame": 2,
+      "sha256": "1f5c050e6978b4001c9776b96c654ac32c9b0b9de3c86ca24d6f189ea0eb8c34"
+    },
+    "trap-action-d-03.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_d",
+      "sourceFrame": 3,
+      "sha256": "f3a9873da495f5c2175f24de4146a3e572d7f50e3a3c307756de0f805a687ece"
+    },
+    "trap-action-d-04.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_d",
+      "sourceFrame": 4,
+      "sha256": "c8e9d5ee0be3ab2ccd89226cccd5e33655222475cf996dfd025142fbb5d1e974"
+    },
+    "trap-action-d-05.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_d",
+      "sourceFrame": 5,
+      "sha256": "931dbc9ff6e813b1be8893c0d2f88d23709d869c8c4d76000be51ea4983daa29"
+    },
+    "trap-action-d-08.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_d",
+      "sourceFrame": 8,
+      "sha256": "2cb5065a7c3dd5a37796d86032599fa6454a521c1aef1cbf22504ef2789c4ed3"
+    },
+    "trap-action-d-09.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_d",
+      "sourceFrame": 9,
+      "sha256": "139602f4024a4f5e9181d7a20d1806c65ecbe7a97f85acd3919a93cafb46e00d"
+    },
+    "trap-action-d-10.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_d",
+      "sourceFrame": 10,
+      "sha256": "9199772bffec402df5af1a72a566e4e485ba0a062fdccb383a2c04caaacd86c6"
+    },
+    "trap-action-e-01.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_e",
+      "sourceFrame": 1,
+      "sha256": "58b9fb5301b0cdfd1a00f6d9c9c2d5a2c214dd7e659cf315ae04b5e4ba833c59"
+    },
+    "trap-action-e-02.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_e",
+      "sourceFrame": 2,
+      "sha256": "198caab7e8581639d6d86d5e41b7143fc788c79db596feb0056567732fc1295d"
+    },
+    "trap-action-e-03.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_e",
+      "sourceFrame": 3,
+      "sha256": "77297129c5e2209aa74908d0edc14c57a3ecb328decc1046ee1936a0a2e12e37"
+    },
+    "trap-action-e-04.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_e",
+      "sourceFrame": 4,
+      "sha256": "e3bc8a8d67866508b46038827dc2a5e7e99d788f506b5aea862ae7c199c8084a"
+    },
+    "trap-action-e-05.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_e",
+      "sourceFrame": 5,
+      "sha256": "9d4daa4ba73c086be2b0eea4cf8ca2660dd09e73f9deedc641147d5b4138a4e1"
+    },
+    "trap-action-e-08.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_e",
+      "sourceFrame": 8,
+      "sha256": "1f50b4dd8d85ac53ab415e18dc664d293d0891bc12a5d7c8c08294cc8859f586"
+    },
+    "trap-action-e-09.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_e",
+      "sourceFrame": 9,
+      "sha256": "9f3a30049bc3f003a5b0d51eb178af699a29d3fca63ec5136a567fbdd9f2f0ff"
+    },
+    "trap-action-e-10.png": {
+      "source": "data/image/game/effect_trap_act.swf",
+      "sourceSha256": "c6f646bcb6425d51452ddd8f2c44b6c947f38a0dccef981ebaba006121a7c75b",
+      "sourceInstance": "trap_act_e",
+      "sourceFrame": 10,
+      "sha256": "2397b24ecadfb0f5d20b1c407d94f9032ea01c3d773274515e8cdd43aafcc016"
+    }
+  },
+  "traps": {
+    "mark": {
+      "a": {
+        "x": 39.0,
+        "y": -183.8,
+        "frames": [
+          {
+            "file": "trap-mark-a-01.png",
+            "x": -12,
+            "y": -45,
+            "width": 47,
+            "height": 72
+          },
+          {
+            "file": "trap-mark-a-02.png",
+            "x": -12,
+            "y": -45,
+            "width": 42,
+            "height": 42
+          }
+        ]
+      },
+      "b": {
+        "x": 8.0,
+        "y": -223.95,
+        "frames": [
+          {
+            "file": "trap-mark-b-01.png",
+            "x": -6,
+            "y": -34,
+            "width": 37,
+            "height": 68
+          },
+          {
+            "file": "trap-mark-b-02.png",
+            "x": -6,
+            "y": -34,
+            "width": 36,
+            "height": 37
+          }
+        ]
+      },
+      "c": {
+        "x": -16.0,
+        "y": -199.95,
+        "frames": [
+          {
+            "file": "trap-mark-c-01.png",
+            "x": -25,
+            "y": -61,
+            "width": 43,
+            "height": 71
+          },
+          {
+            "file": "trap-mark-c-02.png",
+            "x": -25,
+            "y": -61,
+            "width": 42,
+            "height": 42
+          }
+        ]
+      },
+      "d": {
+        "x": -40.0,
+        "y": -191.95,
+        "frames": [
+          {
+            "file": "trap-mark-d-01.png",
+            "x": -30,
+            "y": -46,
+            "width": 43,
+            "height": 75
+          },
+          {
+            "file": "trap-mark-d-02.png",
+            "x": -25,
+            "y": -46,
+            "width": 36,
+            "height": 36
+          }
+        ]
+      },
+      "e": {
+        "x": 0.0,
+        "y": 0.0,
+        "frames": [
+          {
+            "file": "trap-mark-e-01.png",
+            "x": -20,
+            "y": -27,
+            "width": 40,
+            "height": 29
+          }
+        ]
+      }
+    },
+    "action": {
+      "a": {
+        "x": 4.0,
+        "y": 0.0,
+        "frames": [
+          {
+            "file": "trap-action-a-01.png",
+            "x": -44,
+            "y": -24,
+            "width": 88,
+            "height": 33
+          },
+          {
+            "file": "trap-action-a-02.png",
+            "x": -44,
+            "y": -112,
+            "width": 88,
+            "height": 121
+          },
+          {
+            "file": "trap-action-a-03.png",
+            "x": -44,
+            "y": -181,
+            "width": 88,
+            "height": 190
+          },
+          {
+            "file": "trap-action-a-04.png",
+            "x": -44,
+            "y": -229,
+            "width": 88,
+            "height": 238
+          },
+          {
+            "file": "trap-action-a-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-a-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-a-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-a-08.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-a-09.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          {
+            "file": "trap-action-a-10.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          null
+        ],
+        "framesPerSecond": 40.8
+      },
+      "b": {
+        "x": 4.0,
+        "y": 0.0,
+        "frames": [
+          {
+            "file": "trap-action-b-01.png",
+            "x": -44,
+            "y": -24,
+            "width": 88,
+            "height": 33
+          },
+          {
+            "file": "trap-action-b-02.png",
+            "x": -44,
+            "y": -112,
+            "width": 88,
+            "height": 121
+          },
+          {
+            "file": "trap-action-b-03.png",
+            "x": -44,
+            "y": -181,
+            "width": 88,
+            "height": 190
+          },
+          {
+            "file": "trap-action-b-04.png",
+            "x": -44,
+            "y": -229,
+            "width": 88,
+            "height": 238
+          },
+          {
+            "file": "trap-action-b-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-b-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-b-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-b-08.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-b-09.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          {
+            "file": "trap-action-b-10.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          null
+        ],
+        "framesPerSecond": 40.8
+      },
+      "c": {
+        "x": 4.0,
+        "y": 0.0,
+        "frames": [
+          {
+            "file": "trap-action-c-01.png",
+            "x": -44,
+            "y": -24,
+            "width": 88,
+            "height": 33
+          },
+          {
+            "file": "trap-action-c-02.png",
+            "x": -44,
+            "y": -112,
+            "width": 88,
+            "height": 121
+          },
+          {
+            "file": "trap-action-c-03.png",
+            "x": -44,
+            "y": -181,
+            "width": 88,
+            "height": 190
+          },
+          {
+            "file": "trap-action-c-04.png",
+            "x": -44,
+            "y": -229,
+            "width": 88,
+            "height": 238
+          },
+          {
+            "file": "trap-action-c-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-c-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-c-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-c-08.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-c-09.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          {
+            "file": "trap-action-c-10.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          null
+        ],
+        "framesPerSecond": 40.8
+      },
+      "d": {
+        "x": 4.0,
+        "y": 0.0,
+        "frames": [
+          {
+            "file": "trap-action-d-01.png",
+            "x": -44,
+            "y": -24,
+            "width": 88,
+            "height": 33
+          },
+          {
+            "file": "trap-action-d-02.png",
+            "x": -44,
+            "y": -112,
+            "width": 88,
+            "height": 121
+          },
+          {
+            "file": "trap-action-d-03.png",
+            "x": -44,
+            "y": -181,
+            "width": 88,
+            "height": 190
+          },
+          {
+            "file": "trap-action-d-04.png",
+            "x": -44,
+            "y": -229,
+            "width": 88,
+            "height": 238
+          },
+          {
+            "file": "trap-action-d-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-d-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-d-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-d-08.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-d-09.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          {
+            "file": "trap-action-d-10.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          null
+        ],
+        "framesPerSecond": 40.8
+      },
+      "e": {
+        "x": 4.0,
+        "y": 0.0,
+        "frames": [
+          {
+            "file": "trap-action-e-01.png",
+            "x": -44,
+            "y": -24,
+            "width": 88,
+            "height": 33
+          },
+          {
+            "file": "trap-action-e-02.png",
+            "x": -44,
+            "y": -112,
+            "width": 88,
+            "height": 121
+          },
+          {
+            "file": "trap-action-e-03.png",
+            "x": -44,
+            "y": -181,
+            "width": 88,
+            "height": 190
+          },
+          {
+            "file": "trap-action-e-04.png",
+            "x": -44,
+            "y": -229,
+            "width": 88,
+            "height": 238
+          },
+          {
+            "file": "trap-action-e-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-e-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-e-05.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-e-08.png",
+            "x": -44,
+            "y": -244,
+            "width": 88,
+            "height": 253
+          },
+          {
+            "file": "trap-action-e-09.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          {
+            "file": "trap-action-e-10.png",
+            "x": -44,
+            "y": -243,
+            "width": 88,
+            "height": 252
+          },
+          null
+        ],
+        "framesPerSecond": 40.8
+      }
     }
   }
 }

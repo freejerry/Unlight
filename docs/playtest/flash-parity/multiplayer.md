@@ -177,6 +177,21 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 
 行動限制（`sc_entrant_constraint_event`，Game `SC46`、Quest `SC76`、Raid `SC47`）：Ruby 在回合開始前（`start_turn_phase`）對處於限制狀態的角色送出旗標（1 前進、2 後退、4 原地、8 換角），移動階段結束後送 0 解除，只送給本人。`DropTable.plConstraintHandler` 把對應的 `MoveButton` 切到第 2 格（停用圖）並關閉點擊。新版核心記錄旗標，移動鍵與換角鍵顯示同一張停用圖、不可按，核心也拒絕送出被封的方向；任務、對戰、襲擊共用。這個事件只有依命令定義組成的測例，沒有實跑（需要 `FEAT_CONSTRAINT` 技能在對手防住攻擊時觸發）。 [Flash 按鍵](../../../app/client/src/view/scene/game/DropTable.as#L668) · [Ruby 狀態](../../../app/server/src/model/chara_card.rb#L3845)
 
+技能對手牌與回合數的事件（編號依序為 Game／Quest）：
+
+- 卡值改寫 `sc_entrant_update_card_value_event(player, id, u_value, b_value, reset)`（`SC61`／`SC91`）：Ruby 只改手牌中 1 到 60 號的行動卡（整法、如意、龍鯉的雷等）。Flash 的 `Duel._overrideActionCards` 兩方共用一張表，手牌立刻換數字，對手的牌在翻開時（`FoeHand.openCardsHandler`）、新發的牌在發牌前套用。牌被丟棄時 Ruby 送 `reset`，數字回到印刷值，但 `ActionCardClip` 的改寫記號留到收桌，所以這張牌收桌前多停 600 ms 加 300 ms（除以 `Unlight.SPEED` 1.7）。新版把改寫表放進對戰快照的 `cardValues`，手牌項目帶 `values`，收桌時對 `data-rewritten` 的牌多等同樣的時間；`reset` 的記號到下一回合開始才清掉。
+- 卡片鎖定 `sc_card_lock_event(id)`、解除 `sc_clear_card_locks_event`（Game `SC69`、`SC70`，Quest `SC99`、`SC100`）：只送給被鎖的一方。`BaseHand.cardLock` 以 `FlipCardsThread` 把手牌換成大張的鎖定牌背（`acframe` 的 `lLock`）並播開牌音效，解除時翻回並播放牌音效。Ruby 的 `Entrant#card_is_enabled?` 對鎖定牌的出牌與翻面不回應，所以新版不送這兩種請求，牌面也不顯示箭頭提示。
+- 手牌上限 `sc_entrant_cards_max_update_event(player, cards_max)`（`SC63`／`SC93`）：Flash 只記自己的上限，`EmptyCardBase` 在下一次補牌階段才調整空格數，多的格子逐一出現並各播一次 `cardempty.swf` 的 `add`（外框由白色在 14 格內褪回原色，底下的光暈留 10 格），之後每隔 500 ms 再播一次；少的格子直接移除。開場的 5 格也各播一次 `add`。光暈圖由 `extract_quest_detail_art.py --hand-slot` 匯出。
+- 回合數改寫 `sc_set_turn_event(turn)`（`SC68`／`SC98`）：`MultiDuel#set_turn` 對兩位參戰者各送一次，上限 18。Flash 的 `Duel.setTurn` 只更新 HUD 的回合數。新版的對戰核心仍以實際打過的回合計數，另記 `turnOffset`，HUD 顯示兩者之和，下一回合的 `SC13` 以改寫後的數字加一驗證。
+
+- 陷阱 `sc_entrant_trap_update_event(player, kind, distance, turn, visible)`、`sc_entrant_trap_action_event(player, kind, distance)`（Game `SC65`、`SC64`，Quest `SC95`、`SC94`）：`kind` 是設下陷阱的技能編號，`TrapActionEvent` 把 276、278、277、279、395 對到 `effect_trap.swf` 與 `effect_trap_act.swf` 的 a、b、c、d、e。標記掛在該方站立圖的 `DIS_X_SET[distance-1]`、`y=416`：剩 2 回合顯示第 1 格（兩隻蝶），剩 1 回合第 2 格，0 回合隱藏；設在自己身上的陷阱只有 `visible` 為真時才顯示。觸發時在同一位置以透明度 0.9 播 11 格光柱與 `ulse20`，1 秒後 0.5 秒淡出。兩者都走 `addNoWaitViewSequence`，新版在收到時直接播放。素材由 `extract_quest_hit_art.py --traps <ffdec.jar>` 匯出到 `quest-hit-art/index.json` 的 `traps`，畫面在 `source-login/quest-battle-trap.js`。
+
+- 變身與貓化 `sc_entrant_on_transform_event(player, type)`、`sc_entrant_off_transform_event(player)`、`sc_cat_state_update_event(player, index, value)`（Game `SC83`、`SC84`、`SC76`，Quest `SC113`、`SC114`、`SC106`）：`StandChara` 的變身處理把場上的站立圖在 0.5 秒內淡出，再讓新的站立圖在 0.5 秒內淡入，不佔用畫面佇列。`type` 0 換成 `<standImage>ch`，1 換成 `standchara01cat` 並把 `Duel` 依隊伍位置記的貓化狀態設為真；解除時換回原圖並清掉該位置的貓化。`sc_cat_state_update_event` 只在該位置尚未貓化且 `value` 為真時，把目前站著的角色變成貓。換人時新角色依序採用：該位置貓化則用貓、角色編號 20 或 27 且帶封印狀態（`BUFF_SEAL` 9）則用 `ch`、否則用原圖。`extract_battle_card_art.py --transform-stands` 匯出七張 `ch` 與貓的站立圖（`transformStands`）。尚未移植：`DropTable` 在一般變身時把臉部特寫換成 `<standImage>ch_f`。
+- 布偶 `sc_entrant_stuffed_toys_set_event(player, num)`（`SC91`／`SC121`）：`StandCharaImage.setStuffedToys` 讓站立圖裡的 `doll` 影格停在 `num + 1`（只有 `standchara73` 有，1 到 3 隻）。換人時只有角色編號 73 會把目前的數量帶到新的站立圖。
+
+驗證：`check_game_duel.mjs` 在原版 1vs1 封包中插入上述事件；實跑以 `run.py --duel-events` 讓原版 Ruby 在指定回合透過原本的模型方法發出事件（見 `qa.md`「重跑技能事件」）。
+
+
 尚未對齊：說明提示的文字字形、寬度與行高沒有可用的 Flash 畫面（見上）；`sc_buff_off_event` 在實跑中沒有出現，只有依命令定義組成的測例；封印狀態下第 20、27 號角色的專用立繪與臉圖尚未移植。
 
 ### 閒置警告與中斷

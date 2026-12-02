@@ -163,6 +163,17 @@ RESULT_STANDS = {
     "standchara46_res0": "274faca8ea7e0dd5833990641060e97cf9aa733a18a0a1e600db6f7f90bcc09c",
     "standchara48_res0": "666c7efc360847e01e1ae3bdfb08ab93521e03cb418aad4de88e3af153a1e44c",
 }
+# StandChara's transform handlers: "<standImage>ch" for a transformed character, CAT_STANDIMAGE for the cat state.
+TRANSFORM_STANDS = {
+    "standchara17nch": "a564b20a87ba4f439e71d200aa187dbae9a0594eb07a1d8b1f96a27e3a612374",
+    "standchara20ch": "7df0d264a5e9d8c31fed52250149e9ee17f3783007e68eb4e40a565e0c8aef3a",
+    "standchara27ch": "d69d3a3ae997b00da1456910fc32ce78bba4df967f4cd6d8b77cb658379f3002",
+    "standchara34ch": "7bd6431f311abcba21190c7b5a3ed6f7f9ffc325790f7a5e61876eff4a6a8314",
+    "standchara41ch": "ded8abac6d03e3c27cb10a7a105c64cae8f1f597f06cec89e2bd1f0d121ab9f1",
+    "standchara64ch": "cf4ea175371b245509fe54efddb81e868e4d2e8715012fa6518c1df248b5901b",
+    "standmon099_00ch": "27a6e326731370aa19c4d1769b36db9633ccca57a6b53f5e13df6a741d01753f",
+    "standchara01cat": "72257f383da96c7a3c6414a648f3ae1e5995d3a8aa984d2d60314f4de5d74db4",
+}
 FRAME = ("data/image/game/acframe.swf", "180d95f8ef1455a59c284dbe4a125ab4c1a2ad9e1eeb4e65e0a863d979663bd9")
 CONTROLS = ("data/image/cardaction.swf", "6a4fe69814a98332b45cb3860f288027483b269ca69922ab575022e311a4e220")
 DICE_MODEL = ("public/image/dice.dae", "c2d6b5e9544be41661d677fc189584d4f65aba1be1bf6618c49ed2d43fb71240")
@@ -633,7 +644,7 @@ def dice_hit(args, movie, sprite, normal, save):
 def generate(args):
     args.output.mkdir(parents=True, exist_ok=True)
     index_path = args.output / "index.json"
-    partial = (args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar
+    partial = (args.stand or args.result_stands or args.transform_stands or args.character_reverse or args.event or args.passive_bar
                or args.action_bow_mark or args.action_frames)
     if args.action_bow_mark or not partial:
         if sha256(args.ffdec.read_bytes()).hexdigest() != FFDEC_SHA256:
@@ -744,6 +755,12 @@ def generate(args):
             layer = movie.frame(movie.symbols[hate["idref"]], 1)
             layers["hate"] = save_actor(id, "hate", movie, pin, layer, tint=list(zip(tint[::2], tint[1::2])),
                                         sourceInstance="stand_hate", sourceFrame=1, colorTransform=hate["cxform"])
+        if "doll" in root:
+            # StandCharaImage.setStuffedToys: the doll clip stops at frame num + 1, beside the stand.
+            layers["dolls"] = [
+                save_actor(id, f"doll-{count}", movie, pin, placements, sourceInstance="doll", sourceFrame=count + 1)
+                if placements else None
+                for count, placements in enumerate(timeline(movie.symbols[root["doll"]["idref"]]))]
         symbol = root["up"]["idref"]
         sequence = list(timeline(movie.symbols[symbol]))
         drawable = next(frame[0]["idref"] for frame in sequence if frame)
@@ -769,6 +786,15 @@ def generate(args):
             variants[key].update(source=source, sourceSha256=digest)
         return variants
 
+    def transform_stands(originals):
+        by_image = {Path(provenance[pose["stand"]["file"]]["source"]).stem: pose for pose in originals.values()}
+        variants = {}
+        for key, digest in TRANSFORM_STANDS.items():
+            source = f"public/image/standchara/{key}.swf"
+            variants[key] = actor_layers(key, (source, digest), by_image.get(re.sub(r"(ch|cat)$", "", key)))
+            variants[key].update(source=source, sourceSha256=digest)
+        return variants
+
     def action_frame_art():
         frames = open_movie(FRAME)
         action_frames = {}
@@ -782,6 +808,11 @@ def generate(args):
 
     if args.action_frames:
         index["actionFrames"] = action_frame_art()
+        index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+        return
+
+    if args.transform_stands:
+        index["transformStands"] = transform_stands(index["stands"])
         index_path.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
         return
 
@@ -830,6 +861,7 @@ def generate(args):
                         "x": 0, "y": 0, "width": 48, "height": 26}}
     index = {"assetRevision": REVISION, "assetRepository": "https://github.com/ni-light/Unlight-Images",
              "assetLicense": "CC-BY-ND-4.0", "stands": stands, "resultStands": result_stands(stands),
+             "transformStands": transform_stands(stands),
              "actionFrames": action_frames,
              "actionValues": values, "eventValues": events, "actionControls": controls,
              "characterReverse": character_reverse(open_movie, save, args.assets),
@@ -850,6 +882,8 @@ if __name__ == "__main__":
                          help="refresh only this actor in an existing output (repeatable)")
     partial.add_argument("--result-stands", action="store_true",
                          help="refresh the six authored result-portrait variants in an existing output")
+    partial.add_argument("--transform-stands", action="store_true",
+                         help="refresh the transformed and cat stands in an existing output")
     partial.add_argument("--character-reverse", action="store_true",
                          help="refresh the authored character reverse art in an existing output")
     partial.add_argument("--passive-bar", action="store_true",
@@ -862,7 +896,7 @@ if __name__ == "__main__":
                          help="refresh only this event card face in an existing output (repeatable)")
     args = parser.parse_args()
     if args.ffdec is None and (args.action_bow_mark or not (
-            args.stand or args.result_stands or args.character_reverse or args.event or args.passive_bar
-            or args.action_frames)):
+            args.stand or args.result_stands or args.transform_stands or args.character_reverse or args.event
+            or args.passive_bar or args.action_frames)):
         parser.error("--ffdec is required for a full export or active gun mark")
     generate(args)

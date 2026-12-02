@@ -1,11 +1,12 @@
 import { playQuestBattleEffect } from './bgm.js';
-import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, renderActionCard } from './battle-card.js';
+import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, renderActionCard, withCardValues } from './battle-card.js';
 import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { createQuestBattleExchange, createQuestDamageEffect } from './quest-battle-exchange.js';
 import { createQuestBattleChange } from './quest-battle-change.js';
 import { createQuestBattleReserve } from './quest-battle-reserve.js';
 import { createQuestBattleBuffs, createStagedEvents } from './quest-battle-buff.js';
 import { createQuestFeatPlayback } from './quest-battle-feat.js';
+import { createQuestBattleTraps } from './quest-battle-trap.js';
 import {
   animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
@@ -1015,7 +1016,7 @@ function refanHand(cards, count, opponent, signal) {
   return motion.length ? Promise.all(motion) : wait(duration, signal);
 }
 
-async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentCount, newOpponentCount }) {
+async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentCount, newOpponentCount, cardValues = [] }) {
   const eventCards = isEventRefill(step.command);
   const extraDeal = step.command === 102;
   const entries = step.cards.map(card => ({ ...card, kind: eventCards ? 'event' : 'action' }));
@@ -1049,7 +1050,8 @@ async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentC
     if (signal.aborted) return;
     return Promise.all(players.map(async (node, index) => {
       const entry = entries[index];
-      const definition = cards.get(entry.id);
+      // BaseHand deals a rewritten card with the values Duel keeps for it.
+      const definition = withCardValues(cards.get(entry.id), cardValues.find(({ id }) => id === entry.id));
       if (!definition) return;
       const face = entry.up ? definition.upper : definition.lower;
       if (face) {
@@ -1142,8 +1144,7 @@ const standPosition = {
   opponent: [472, 576, 680, 576],
 };
 
-function drawStand(parent, stands, side, id, distance, opening, distanceArt) {
-  const pose = stands?.[id];
+function drawStand(parent, stands, side, id, distance, opening, distanceArt, { pose = stands?.[id], dolls = 0 } = {}) {
   const foe = side === 'opponent';
   // Opening.as strips the result suffix from the opponent, even though the live stand uses it.
   const part = opening ? (foe && pose?.resultKey ? pose.baseOpening : pose?.opening) : pose?.stand;
@@ -1165,6 +1166,8 @@ function drawStand(parent, stands, side, id, distance, opening, distanceArt) {
   image.dataset.standSourceCardId = String(pose.sourceCardId ?? id);
   if (pose.resultKey && !(opening && foe)) image.dataset.standSourceKey = pose.resultKey;
   image.classList.add('quest-battle-stand');
+  // StandCharaImage.setStuffedToys: the stand's doll clip stops at frame num + 1.
+  if (!opening && pose.dolls?.[dolls]) standNode(pose.dolls[dolls]).classList.add('quest-battle-stand-doll');
   return { image, part, foe };
 }
 
@@ -2261,7 +2264,9 @@ function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands) {
   return async () => { await Promise.all(poses.map(exit => exit())); cutIn.remove(); };
 }
 
-function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sides = 'both', openPlayer = false } = {}) {
+function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sides = 'both', openPlayer = false, cardValues = [] } = {}) {
+  // FoeHand.openCardsHandler: an opened card takes the values Duel keeps for a rewritten card.
+  const rewritten = new Map(cardValues.map(({ id, ...values }) => [id, values]));
   const rows = [
     [hands.playerTable, result.playerCards, false, 380, 389, false],
     [hands.opponentTable, result.opponentCards, result.opponentLocked, 378, 127, true],
@@ -2308,7 +2313,9 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sid
       if (signal.aborted) return;
       const { id, up } = cards[i];
       const canvas = document.createElement('canvas');
-      const painted = await renderActionCard(canvas, known.get(id), { signal, reversed: !up, back: locked, large: locked, locked });
+      if (!locked && rewritten.has(id)) card.dataset.rewritten = 'true';
+      const definition = locked ? known.get(id) : withCardValues(known.get(id), rewritten.get(id));
+      const painted = await renderActionCard(canvas, definition, { signal, reversed: !up, back: locked, large: locked, locked });
       if (signal.aborted) return;
       if (side) playQuestBattleEffect(locked ? 'reveal-locked' : 'reveal', signal);
       if (back && !locked) await animate(back, [{ scale: '1 1' }, { scale: '.02 1' }], 50, signal);
@@ -2449,16 +2456,52 @@ async function renderBattleHud(battle, sourceAvatar, {
   const distanceArt = hud.movePresentation?.distance;
   drawStands(standees, stands, encounter, false, distanceArt);
   void prepareQuestHealEffect();
+  // Trap marks and pillars are children of the StandCharaImages, over the stands and under the HUD base.
+  const traps = createQuestBattleTraps(layer(battle, 'quest-battle-traps', 3), signal);
   const base = layer(battle, 'quest-battle-base', 4);
   for (const common of assets.common) sprite(base, common);
   const handPlate = layer(battle, 'quest-battle-hand-plate', 7);
   sprite(handPlate, hud.hand?.base);
-  if (hud.hand?.slot) {
-    for (let index = 0; index < 5; index += 1) {
-      const slot = hud.hand.slot;
-      sprite(handPlate, { ...slot, x: slot.x + 202 + index * 60, y: slot.y + 512 });
-    }
+  // EmptyCardBase: one empty slot per card the hand may hold, at (202 + 60 i, 512).
+  const handSlots = [];
+  let handSlotRun = 0;
+  function playHandSlotAdd(index) {
+    const image = handSlots[index];
+    if (!image || reduced()) return;
+    const at = art => ({ ...art, x: art.x + 202 + index * 60, y: art.y + 512 });
+    const glow = sprite(handPlate, hud.hand.slotGlow && at(hud.hand.slotGlow));
+    if (glow) handPlate.insertBefore(glow, image);
+    const white = sprite(handPlate, at(hud.hand.slot));
+    white.style.filter = 'brightness(0) invert(1)';
+    const frame = 1000 / 24;
+    // cardempty.swf "add": the outline's color transform over frames 2 to 15; the glow leaves at frame 12.
+    const multipliers = [0, 9, 20, 32, 47, 63, 81, 100, 122, 145, 170, 197, 226, 256];
+    void wait(10 * frame, signal).then(() => glow?.remove());
+    void animate(white, multipliers.map(value => ({ opacity: 1 - value / 256 })), multipliers.length * frame, signal, 0, 'linear')
+      .then(() => white.remove());
   }
+  function addHandSlot() {
+    const slot = hud.hand.slot;
+    const index = handSlots.length;
+    handSlots.push(sprite(handPlate, { ...slot, x: slot.x + 202 + index * 60, y: slot.y + 512 }));
+    // EmptyCardBaseImage.init plays "add" as soon as the slot exists.
+    playHandSlotAdd(index);
+    return index;
+  }
+  // EmptyCardBase.refillPhaseHandler: the slots follow Entrant.cardsMax at the refill; each new one flashes again
+  // after 500 ms more, and the surplus ones are simply removed.
+  function syncHandSlots(max = 5) {
+    if (!hud.hand?.slot || !Number.isInteger(max)) return;
+    const run = ++handSlotRun;
+    while (handSlots.length > Math.max(max, 0)) handSlots.pop().remove();
+    const added = [];
+    while (handSlots.length < max) added.push(addHandSlot());
+    handPlate.dataset.slots = String(handSlots.length);
+    void added.reduce((previous, index) => previous.then(() => wait(500, signal)).then(() => {
+      if (!signal.aborted && run === handSlotRun) playHandSlotAdd(index);
+    }), Promise.resolve());
+  }
+  if (hud.hand?.slot) for (let index = 0; index < 5; index += 1) addHandSlot();
   const avatar = layer(battle, 'quest-battle-avatar-layer', 11);
   if (hud.movePresentation?.avatarBase) sprite(avatar, { ...hud.movePresentation.avatarBase, depth: undefined });
   const audience = matchPlay?.audience === true;
@@ -2650,6 +2693,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   battle.dataset.distance = String(distance);
   let visibleTurn = 0;
   let turnArt;
+  let shownTurn;
   let drawing;
   const observedExchanges = new Map();
   const observedMoves = new Map();
@@ -2859,10 +2903,38 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
   }
 
-  function standShift(side, actor) {
+  // StandChara: Duel keeps the cat state by roster place, and a transform swaps the stand for "<standImage>ch".
+  const catStates = { player: [false, false, false], opponent: [false, false, false] };
+  const stuffedToys = { player: 0, opponent: 0 };
+  const PILOTS = [20, 27]; // StandChara.HAS_PILOTS
+  const VERONICA = 73;
+  const BUFF_SEAL = 9;
+  let shownStandForms = 0;
+  let standFormTail = Promise.resolve();
+
+  function standFormPose(actor, form) {
+    const image = definitions.get(actor.cardId)?.standImage?.replace(/_res\d/, '');
+    return form === 'cat' ? stands?.standchara01cat : form === 'ch' ? stands?.[`${image}ch`] : stands?.[actor.cardId];
+  }
+
+  function standExtras(side, actor, form) {
+    const card = definitions.get(actor.cardId);
+    const pose = standFormPose(actor, form) ?? stands?.[actor.cardId];
+    // playerCharaCardChange gives only Veronica her dolls; the transform handlers start a stand without them.
+    return { pose, dolls: form === undefined && card?.characterId === VERONICA ? stuffedToys[side] : 0 };
+  }
+
+  // playerCharaCardChange: the cat first, then a sealed pilot character's "ch" stand, then the card's own.
+  function enteringForm(side, actor) {
+    if (catStates[side][actor.index]) return 'cat';
+    const card = definitions.get(actor.cardId);
+    return PILOTS.includes(card?.characterId) && buffs.has(side, actor.index, BUFF_SEAL) ? 'ch' : undefined;
+  }
+
+  function standShift(side, actor, form = enteringForm(side, actor)) {
     const holder = document.createDocumentFragment();
     const distance = Number(battle.dataset.distance);
-    if (!drawStand(holder, stands, side, actor.cardId, distance, false, distanceArt)) return null;
+    if (!drawStand(holder, stands, side, actor.cardId, distance, false, distanceArt, standExtras(side, actor, form))) return null;
     const outgoing = standees.querySelectorAll(`img[data-side="${side}"][data-stand-offset-x]`);
     return { side, actor, entering: Array.from(holder.children), outgoing };
   }
@@ -2872,6 +2944,56 @@ async function renderBattleHud(battle, sourceAvatar, {
     const before = side === 'player' ? standees.querySelector('img[data-side="opponent"]') : null;
     for (const image of entering) standees.insertBefore(image, before);
     standEffectScopes.sync();
+  }
+
+  // playerTransformHandler: the old stand fades for 0.5 s, then the new one fades in for 0.5 s, without holding the queue.
+  function applyStandForm(event) {
+    const { side, op } = event;
+    const actor = actors[side];
+    if (op === 'toys') {
+      stuffedToys[side] = event.count;
+      const stand = standees.querySelector(`.quest-battle-stand[data-side="${side}"]`);
+      const pose = stand && stands?.[actor.cardId];
+      if (!pose?.dolls || stand.dataset.standForm) return;
+      standees.querySelector(`.quest-battle-stand-doll[data-side="${side}"]`)?.remove();
+      const holder = document.createDocumentFragment();
+      drawStand(holder, stands, side, actor.cardId, Number(battle.dataset.distance), false, distanceArt, { dolls: event.count });
+      const doll = holder.querySelector('.quest-battle-stand-doll');
+      if (doll) stand.after(doll);
+      return;
+    }
+    let form;
+    if (op === 'cat') {
+      // Duel.catStateUpdateEvent: only a place that was not a cat yet turns the standing character into one.
+      if (catStates[side][event.index] || !event.value) return;
+      form = 'cat';
+    } else if (op === 'transform') {
+      if (event.type !== 0 && event.type !== 1) return;
+      form = event.type === 1 ? 'cat' : 'ch';
+    }
+    if (form !== 'ch') catStates[side][actor.index] = form === 'cat';
+    const shift = standShift(side, actor, form ?? null);
+    if (!shift) return;
+    for (const image of shift.entering) {
+      if (form) image.dataset.standForm = form;
+      image.style.opacity = '0';
+    }
+    standFormTail = standFormTail.then(async () => {
+      await Promise.all(Array.from(shift.outgoing, image => animate(image, [{ opacity: 1 }, { opacity: 0 }], 500, signal)));
+      if (signal.aborted || !isCurrent() || actors[side].index !== actor.index || actors[side].cardId !== actor.cardId) return;
+      // Stands a later change already brought on stay; only the ones this transform replaced leave.
+      replaceStand({ ...shift, outgoing: Array.from(shift.outgoing).filter(image => image.isConnected) });
+      await Promise.all(shift.entering.map(image => animate(image, [{ opacity: 0 }, { opacity: 1 }], 500, signal)));
+      for (const image of shift.entering) image.style.opacity = '';
+    });
+  }
+
+  function syncStandForms(events = []) {
+    for (const event of events) {
+      if (event.sequence <= shownStandForms) continue;
+      shownStandForms = event.sequence;
+      applyStandForm(event);
+    }
   }
 
   function displayActor(side, actor) {
@@ -3274,7 +3396,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     hands.opponentTable.hidden = false;
     // FoeHand's opening thread keeps its final pause even when no opponent cards were placed.
     await Promise.all([
-      revealMoveCards(hands, result, signal, { holdEmptyOpponent: true, openPlayer: audience }),
+      revealMoveCards(hands, result, signal, { holdEmptyOpponent: true, openPlayer: audience, cardValues: latest.cardValues }),
       featPlayback.play(latest.feats?.used, visibleTurn, null),
     ]);
     if (signal.aborted || !isCurrent()) return;
@@ -3384,7 +3506,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           await covered.settled();
           if (!live()) return;
           hands.opponentTable.hidden = false;
-          await revealMoveCards(hands, reveal, signal, { sides: 'opponent', holdEmptyOpponent: true });
+          await revealMoveCards(hands, reveal, signal, { sides: 'opponent', holdEmptyOpponent: true, cardValues: latest.cardValues });
           shownOpponent = opponentRevealKey(reveal);
         } : undefined,
         revealCards: async reveal => {
@@ -3395,7 +3517,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           const spent = new Set(reveal.playerCards.map(({ id }) => id));
           for (const card of Array.from(hands.player.children)) if (spent.has(Number(card.dataset.cardId))) card.remove();
           const sides = matchPlay && shownOpponent === opponentRevealKey(reveal) ? 'player' : 'both';
-          await revealMoveCards(hands, reveal, signal, { sides, openPlayer: audience });
+          await revealMoveCards(hands, reveal, signal, { sides, openPlayer: audience, cardValues: latest.cardValues });
         },
       });
       covered.draw(null, 0, false);
@@ -3612,9 +3734,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     delete battle.dataset.extraDealSequence;
     delete battle.dataset.extraDealExchangeKey;
     delete battle.dataset.extraDeckRebuildSequence;
-    turn.value = String(turnNumber);
-    turnArt?.remove();
-    turnArt = sprite(main, hud.turn?.[turnNumber]);
+    paintTurn(turnNumber);
     const gameDraw = matchPlay && latest.draw?.turn === turnNumber ? latest.draw : null;
     if (gameDraw?.handBefore) {
       // SC13's surviving hand stays authoritative even when SC14–SC16 arrive during the previous sweep.
@@ -3660,6 +3780,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     battle.dataset.drawCommand = String(step.command);
     battle.dataset.drawStepState = 'playing';
     if (isActionRefill(step.command)) {
+      syncHandSlots(latest.cardsMax);
       deck.startDeal();
       showPhase('drw');
       showTable('drw_act');
@@ -3678,6 +3799,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         current.newOpponentCount += step.opponentDrawCount;
         const metadata = await revealHandBatch(hands, step, drawSignal, {
           onDeal: deck.deal, covered, opponentCount: source.opponentCountBefore, newOpponentCount: current.newOpponentCount,
+          cardValues: latest.cardValues,
         });
         if (live()) for (const [id, definition] of metadata) current.metadata.set(id, definition);
       }
@@ -3775,6 +3897,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         markExtraDeal(exchangeKey, 'dealing');
         const metadata = await revealHandBatch(hands, step, drawSignal, {
           onDeal: deck.deal, covered, opponentCount: step.opponentCountBefore, newOpponentCount: step.opponentDrawCount,
+          cardValues: latest.cardValues,
         });
         if (live()) move.attach(metadata);
       } finally {
@@ -3865,9 +3988,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         drawing = undefined;
         visibleTurn = joined.turn;
         battle.dataset.turn = String(joined.turn);
-        turn.value = String(joined.turn);
-        turnArt?.remove();
-        turnArt = sprite(main, hud.turn?.[joined.turn]);
+        paintTurn(joined.turn);
         const state = joinDeal = { done: false };
         battle.dataset.audienceJoin = 'dealing';
         deck.startDeal();
@@ -3916,9 +4037,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (latest.audienceHold && !visibleTurn) {
       if (Number.isInteger(latest.turn) && battle.dataset.turn !== String(latest.turn)) {
         battle.dataset.turn = String(latest.turn);
-        turn.value = String(latest.turn);
-        turnArt?.remove();
-        turnArt = sprite(main, hud.turn?.[latest.turn]);
+        paintTurn(latest.turn);
       }
       const held = latest.hand ?? [];
       // Flash deals the restated refill from the stock under the draw band, as any refill, before the rest arrives.
@@ -4053,14 +4172,25 @@ async function renderBattleHud(battle, sourceAvatar, {
     deck.reset(latest.deckReset.count);
   }
 
+  // BaseCardFrameScene.setTurn: the HUD shows the server's count, which a skill can move ahead of the turns played.
+  function paintTurn(number) {
+    shownTurn = number + (latest?.turnOffset ?? 0);
+    turn.value = String(shownTurn);
+    turnArt?.remove();
+    turnArt = sprite(main, hud.turn?.[shownTurn]);
+  }
+
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next) return;
     latest = withGameHitPoints(next);
+    if (shownTurn !== undefined && visibleTurn && shownTurn !== visibleTurn + (latest.turnOffset ?? 0)) paintTurn(visibleTurn);
     // DuelMessage alone writes to ProfoundLogs: a Raid duel's log has no HP lines and no turn-end line.
     gameLog?.update(raidBoss ? latest.messages?.filter(({ dialog }) => dialog) : latest.messages);
     phaseHp.sync(latest.hitPointEvents);
     afterPhaseHp(() => buffs.sync(latest.buffEvents));
     bonuses.sync(latest.bonusEvents);
+    traps.sync(latest.trapEvents);
+    syncStandForms(latest.standFormEvents);
     syncDeckReset();
     syncRevealedOpponents(latest.roster?.opponent);
     syncRevealedPlayers(latest.roster?.player);

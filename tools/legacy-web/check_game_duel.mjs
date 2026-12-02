@@ -280,3 +280,80 @@ test('a cure of an original 1vs1 Game duel rides the last exchange of its turn',
   assert.deepEqual(hitPointEvents, []);
   assert.equal(roster.opponent.cards[0].hp, 5);
 });
+
+test('skill events on cards and the turn count: value rewrite, lock, hand maximum and set turn', async t => {
+  installCatalog(t);
+  const trace = originalTurnTwo.host;
+  const moveStart = trace.indexOf('SC 0010');
+  const { duel, writes, receive } = gamePeer(t, opening);
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, trace.slice(0, moveStart + 1), 'turn one'), []);
+  assert.deepEqual([duel.snapshot.cardsMax, duel.snapshot.turnOffset], [5, 0]);
+  assert.deepEqual([duel.snapshot.cardValues, duel.snapshot.lockedCards], [[], []]);
+
+  // sc_entrant_update_card_value_event (SC61) for a card of each side, sc_entrant_cards_max_update_event (SC63; only
+  // the player's own counts), sc_card_lock_event (SC69) and sc_set_turn_event (SC68, sent once per entrant).
+  receive('003d01000000120000000600000009' + '00', '003d00000000280000000200000001' + '00');
+  receive('003f0003', '003f0106', '004500000024', '004400000003', '004400000003');
+  await settle();
+  const { hand, cardsMax, turn, turnOffset, lockedCards, cardValues } = duel.snapshot;
+  assert.deepEqual([cardsMax, turn, turnOffset, lockedCards], [6, 1, 2, [36]]);
+  assert.deepEqual(cardValues, [{ id: 18, upper: 6, lower: 9, reset: false }, { id: 40, upper: 2, lower: 1, reset: false }]);
+  assert.deepEqual(hand.find(({ id }) => id === 18).values, { upper: 6, lower: 9, reset: false });
+  assert.deepEqual([hand.find(({ id }) => id === 36).locked, hand.find(({ id }) => id === 36).playable], [true, false]);
+  assert.equal(hand.find(({ id }) => id === 38).locked, undefined);
+  // Entrant#card_is_enabled? drops a play or a turn of a locked card, so neither is sent.
+  const sent = writes.length;
+  await assert.rejects(duel.addMoveCard(36, { moveTurn: 1, up: true }), { kind: 'quest-card-unavailable' });
+  await assert.rejects(duel.rotateMoveCard(36, { moveTurn: 1 }), { kind: 'quest-card-unavailable' });
+  assert.equal(writes.length, sent);
+
+  // sc_clear_card_locks_event (SC70), and the reset a thrown card sends: the mark stays until the next turn.
+  receive('0046', '003d01000000120000000100000003' + '01');
+  await settle();
+  assert.deepEqual(duel.snapshot.lockedCards, []);
+  assert.equal(duel.snapshot.hand.find(({ id }) => id === 36).playable, true);
+  assert.deepEqual(duel.snapshot.cardValues[0], { id: 18, upper: 1, lower: 3, reset: true });
+
+  // The server's next turn follows the rewritten count: 3 + 1.
+  const rest = trace.slice(moveStart + 1).map(line => (line === 'SC 000d02' ? 'SC 000d04' : line));
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, rest, 'after the rewrite'), []);
+  assert.deepEqual([duel.snapshot.turn, duel.snapshot.turnOffset], [2, 2]);
+  assert.deepEqual(duel.snapshot.cardValues, [{ id: 40, upper: 2, lower: 1, reset: false }]);
+});
+
+test('trap marks and triggers queue by arrival with the clip TrapActionEvent picks for the feat', async t => {
+  installCatalog(t);
+  const trace = originalTurnTwo.host;
+  const { duel, writes, receive } = gamePeer(t, opening);
+  await replayGameTrace(duel, writes, receive, trace.slice(0, trace.indexOf('SC 0010') + 1), 'turn one');
+  const int = value => value.toString(16).padStart(8, '0');
+  // sc_entrant_trap_update_event (SC65): feat 276 on the foe at distance 2 with two turns left; feat 395 on the player.
+  receive(`004100${int(276)}${int(2)}${int(2)}00`, `004101${int(395)}${int(2)}${int(1)}01`);
+  // sc_entrant_trap_action_event (SC64): feat 278 springs on the player at distance 1. Feat 280 has no clip.
+  receive(`004001${int(278)}${int(1)}`, `004000${int(280)}${int(1)}`, `004100${int(276)}${int(4)}${int(1)}00`);
+  await settle();
+  assert.deepEqual(duel.snapshot.trapEvents, [
+    { sequence: 1, side: 'opponent', kind: 'a', op: 'update', distance: 2, turn: 2, visible: false },
+    { sequence: 2, side: 'player', kind: 'e', op: 'update', distance: 2, turn: 1, visible: true },
+    { sequence: 3, side: 'player', kind: 'b', op: 'action', distance: 1 },
+  ]);
+  assert.equal(Object.isFrozen(duel.snapshot.trapEvents), true);
+});
+
+test('transform, cat state and stuffed toy events reach the scene in arrival order', async t => {
+  installCatalog(t);
+  const trace = originalTurnTwo.host;
+  const { duel, writes, receive } = gamePeer(t, opening);
+  await replayGameTrace(duel, writes, receive, trace.slice(0, trace.indexOf('SC 0010') + 1), 'turn one');
+  const int = value => value.toString(16).padStart(8, '0');
+  // sc_entrant_on_transform_event (SC83), sc_cat_state_update_event (SC76), sc_entrant_off_transform_event (SC84)
+  // and sc_entrant_stuffed_toys_set_event (SC91).
+  receive(`005301${int(0)}`, `004c00${int(2)}01`, '005400', `005b01${int(3)}`);
+  await settle();
+  assert.deepEqual(duel.snapshot.standFormEvents, [
+    { sequence: 1, side: 'player', op: 'transform', type: 0 },
+    { sequence: 2, side: 'opponent', op: 'cat', index: 2, value: true },
+    { sequence: 3, side: 'opponent', op: 'restore' },
+    { sequence: 4, side: 'player', op: 'toys', count: 3 },
+  ]);
+});

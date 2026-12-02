@@ -18508,6 +18508,23 @@
       "width": 24,
       "height": 40,
       "sha256": "219d76ece6c6681899707877216d676f35a1a784a6e8fc771fd73bdb823b29a9"
+    },
+    "quest-battle-hand-empty-slot-glow.png": {
+      "source": "data/image/game/cardempty.swf",
+      "sourceSha256": "943d74df0c7faf73380ede1e5df57aad429af53cc33b0ea9ce158878abba9607",
+      "sourceFrame": 2,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        3
+      ],
+      "bitmapIds": [],
+      "sourceLabel": "add",
+      "sourceDepth": 1,
+      "x": -28.5,
+      "y": -43.5,
+      "width": 57,
+      "height": 87,
+      "sha256": "3a82ca1a07d20d0aeac512c12e8d09e407c8f60fe9992ed2d8ea6f1d8c3d0fc6"
     }
   },
   "searchThumbnails": {
@@ -22777,6 +22794,13 @@
           "y": -42.0,
           "width": 54,
           "height": 84
+        },
+        "slotGlow": {
+          "file": "quest-battle-hand-empty-slot-glow.png",
+          "x": -28.5,
+          "y": -43.5,
+          "width": 57,
+          "height": 87
         }
       },
       "done": {

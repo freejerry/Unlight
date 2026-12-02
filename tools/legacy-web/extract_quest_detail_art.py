@@ -1039,7 +1039,7 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
 
 
 def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False, raid_hud=False, rage_pawns=False,
-            chat_tabs=False, watch_avatar=False):
+            chat_tabs=False, watch_avatar=False, hand_slot=False):
     manifest_path = art / "sources.json"
     manifest = json.loads(manifest_path.read_text())
     if manifest["assetRevision"] != REVISION:
@@ -1050,7 +1050,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     castle_art = {name: layer for name, layer in manifest["layers"].items()
                   if castle_stages and name.startswith("quest-battle-stage00-")}
     selective = (move_faces or battle_stages or character_change or battle_bonus or chat_tabs or watch_avatar
-                 or raid_hud or rage_pawns)
+                 or raid_hud or rage_pawns or hand_slot)
     if not selective:
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
@@ -1416,6 +1416,15 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             "ownerName": {"x": 510, "y": 660, "width": 250, "height": 30, "color": "#FFFFFF", "align": "right"},
         }
 
+    def hand_slot_glow():
+        # cardempty.swf "add" (frames 2 to 15): this glow lies under the outline for ten frames while the outline's
+        # color transform goes from white back to its own color.
+        empty = movie("cardempty")
+        _, contents = list(timeline(empty.root))[1]
+        (glow,) = [placement for placement in contents if int(placement["depth"]) == 1]
+        return battle_art(empty, "hand-empty-slot-glow", [{k: v for k, v in glow.items() if k != "cxform"}], 2,
+                          sourceLabel="add", sourceDepth=1)
+
     def raid_hud_art():
         # RaidView#battle: BaseCardFrame#setEndTurn stops the "turn_raid" child on the chosen turn count,
         # DuelAvatars#raidPointView shows AvatarBase's "raid_point" and RaidScoreNum / RaidDuelTime add their labels.
@@ -1580,6 +1589,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
                 key: value for key, value in manifest["battle"]["hud"].get("raid", {}).items() if key == "rage"}
         if rage_pawns:
             manifest["battle"]["hud"]["raid"]["rage"] = rage_ranking_art()
+        if hand_slot:
+            manifest["battle"]["hud"]["hand"]["slotGlow"] = hand_slot_glow()
         if chat_tabs:
             manifest["battle"]["hud"]["chat"]["tabs"] = chat_tab_art()
             manifest["battle"]["hud"]["chat"]["talk"] = chat_talk_art()
@@ -1759,7 +1770,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
                            "foe": {"x": 600, "y": 397, "width": 150, "height": 40, "align": "right"}},
                 "color": "#ff0000",
             },
-            "hand": {"base": hand_base, "slot": hand_slot},
+            "hand": {"base": hand_base, "slot": hand_slot, "slotGlow": hand_slot_glow()},
             "done": done,
             "moveButtons": buttons,
             "movePresentation": move_presentation(),
@@ -1915,9 +1926,11 @@ if __name__ == "__main__":
                         help="Only add the Rage Ranking pawns of every character to an existing manifest")
     parser.add_argument("--raid-hud", action="store_true",
                         help="Only add the Raid duel turn limit, POINTS plate and label boxes to an existing manifest")
+    parser.add_argument("--hand-slot", action="store_true",
+                        help="Only add the glow of a newly added empty hand slot to an existing manifest")
     parser.add_argument("--battle-bonus", action="store_true",
                         help="refresh only the duel bonus message artwork")
     args = parser.parse_args()
     extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
             args.character_change, battle_bonus=args.battle_bonus, raid_hud=args.raid_hud, rage_pawns=args.rage_pawns, chat_tabs=args.chat_tabs,
-            watch_avatar=args.watch_avatar)
+            watch_avatar=args.watch_avatar, hand_slot=args.hand_slot)

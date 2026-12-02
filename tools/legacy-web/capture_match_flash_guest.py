@@ -54,14 +54,14 @@ def flash_login(page, name, password):
 class Recorder:
     """Save the Flash stage whenever it changes, at most once per `every` seconds."""
 
-    def __init__(self, page, out, every=2.0, hover=None):
-        self.page, self.out, self.every, self.hover = page, out, every, hover
+    def __init__(self, page, out, every=2.0, hover=None, prefix="flash"):
+        self.page, self.out, self.every, self.hover, self.prefix = page, out, every, hover, prefix
         self.last, self.digest, self.count, self.frames = 0.0, None, 0, []
         self.touched = time.monotonic()
 
     def __call__(self, force=False):
         now = time.monotonic()
-        if now - self.touched > 60:
+        if self.prefix == "flash" and now - self.touched > 60:
             # GameServer#checkMouseOperation warns after 5 idle minutes and leaves the Duel after 8; only clicks count.
             # Click the empty sky above the field, then the alert's OK in case the warning already opened.
             self.touched = now
@@ -82,10 +82,10 @@ class Recorder:
             return
         self.digest = digest
         self.count += 1
-        name = f"flash-{self.count:03d}.png"
+        name = f"{self.prefix}-{self.count:03d}.png"
         (self.out / name).write_bytes(data)
         self.frames.append({"file": name, "at": round(now, 1)})
-        print(round(now, 1), "flash frame", name, flush=True)
+        print(round(now, 1), self.prefix, "frame", name, flush=True)
 
 
 def main():
@@ -104,6 +104,8 @@ def main():
     parser.add_argument("--stay", action="store_true", help="The host neither steps forward nor spends cards on movement")
     parser.add_argument("--flash-hover", default="", help="Stage point X,Y the Flash pointer rests on, e.g. 332,326 for "
                                                           "the guest's first status icon")
+    parser.add_argument("--host-shots", action="store_true",
+                        help="Also save the native host's stage whenever it changes (host-stage-NNN.png)")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
     flash_origin = f"http://127.0.0.1:{args.flash_port}"
@@ -146,6 +148,10 @@ def main():
         flash_login(guest, actors["guest"]["name"], actors["guest"]["password"])
         record = Recorder(guest, args.out, hover=[int(value) for value in args.flash_hover.split(",")] if args.flash_hover else None)
         record(force=True)
+        if args.host_shots:
+            flash_record, host_record = record, Recorder(host, args.out, prefix="host-stage")
+            record = lambda force=False: (flash_record(force), host_record(force))
+            record.frames = flash_record.frames
         at(guest, 185, 68, 1500)   # the host's room
         at(guest, 440, 294, 1000)  # join
         record(force=True)

@@ -19,9 +19,10 @@ function loadManifest() {
 export async function battleStands(signal, definitions, resultPortraits) {
   if (signal?.aborted) return null;
   try {
-    const { stands, resultStands, provenance } = await loadManifest();
+    const { stands, resultStands, transformStands, provenance } = await loadManifest();
     if (signal?.aborted) return null;
-    const resolved = { ...stands, ...resultStands };
+    // Transformed and cat stands are keyed by their image name ("standchara20ch", "standchara01cat").
+    const resolved = { ...stands, ...resultStands, ...transformStands };
     if (!definitions) return resolved;
     const bySource = new Map();
     for (const [id, pose] of Object.entries(stands)) {
@@ -196,6 +197,12 @@ function paintSide(context, side) {
   const { image, frame, columns } = side;
   const [w, h] = SMALL_CARD;
   context.drawImage(image, (frame - 1) % columns * w, Math.floor((frame - 1) / columns) * h, w, h, 0, 0, w, h);
+}
+
+/** ActionCardClip.updateCardValue: a skill's rewrite replaces both printed values of a card for as long as it lasts. */
+export function withCardValues(card, values) {
+  if (!card || !values) return card;
+  return { ...card, upper: { ...card.upper, value: values.upper }, lower: { ...card.lower, value: values.lower } };
 }
 
 /** Paint a verified action/event card or the real face-down art when the protocol hides it. */

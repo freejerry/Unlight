@@ -1,4 +1,4 @@
-import { BATTLE_CARD_ART, renderActionCard } from './battle-card.js';
+import { BATTLE_CARD_ART, renderActionCard, withCardValues } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
 
@@ -194,9 +194,14 @@ function throwQuestCard(card, index, { signal, live, animate, wait }) {
   }
   // BaseHand.getWipeACThread staggers the throw by the source slot before the deck-bound tween.
   const stagger = (index + 1) * 40;
-  void wait(stagger * .7, signal).then(() => { if (live()) playQuestBattleEffect('deal', signal); });
-  return animate(card, [{ translate: '0 0', scale: card.style.scale || '1' },
-    { translate: `${x}px ${y}px`, scale: '1' }], moveMs, signal, stagger / 1.7, sweepEase);
+  const fly = () => {
+    void wait(stagger * .7, signal).then(() => { if (live()) playQuestBattleEffect('deal', signal); });
+    return animate(card, [{ translate: '0 0', scale: card.style.scale || '1' },
+      { translate: `${x}px ${y}px`, scale: '1' }], moveMs, signal, stagger / 1.7, sweepEase);
+  };
+  // A rewritten clip first waits 600 ms, takes its printed values back and waits 300 ms more.
+  if (card.dataset.rewritten === 'true') return wait(900 / 1.7, signal).then(() => live() && fly());
+  return fly();
 }
 
 export function createCoveredOpponentCards(hands, signal) {
@@ -452,31 +457,43 @@ export function createQuestBattleMove({
     return record;
   }
 
-  function paintCard(record, entry) {
+  function paintCard(record, entry, turned = true) {
     const { node, primary } = record;
     node.dataset.up = String(entry.up);
     node.setAttribute('aria-label', `${entry.event ? '事件牌' : '行動牌'} ${entry.id}，${entry.up ? '正向' : '反向'}`);
-    const card = definitions.get(entry.id);
+    const card = withCardValues(definitions.get(entry.id), entry.values);
     const face = entry.up ? card?.upper : card?.lower;
     if (face) {
       node.dataset.faceType = String(face.type);
       node.dataset.faceValue = String(face.value);
     }
+    // An ActionCardClip stays marked as rewritten until it is wiped, also after the values were reset.
+    if (entry.values) node.dataset.rewritten = 'true';
+    const locked = entry.locked === true;
+    node.dataset.locked = String(locked);
     updateHint(node);
     if (!card) return;
     const canvas = document.createElement('canvas');
     const orientation = entry.up;
-    void renderActionCard(canvas, card, { signal, reversed: !orientation }).then(painted => {
-      if (!painted || !live() || record.entry.up !== orientation) return;
+    const state = cardState(entry);
+    // BaseHand.cardLock: FlipCardsThread shows the large locked back (acframe "lLock") over the hand card.
+    const options = locked ? { signal, back: true, large: true, locked: true } : { signal, reversed: !orientation };
+    if (locked) canvas.className = 'quest-battle-card-full-back';
+    void renderActionCard(canvas, card, options).then(painted => {
+      if (!painted || !live() || record.entry.up !== orientation || cardState(record.entry) !== state) return;
       primary.replaceChildren(canvas);
-      displaced(canvas, [{ transform: orientation ? 'rotate(180deg)' : 'rotate(-180deg)' }, { transform: 'none' }], signal);
+      if (turned) displaced(canvas, [{ transform: orientation ? 'rotate(180deg)' : 'rotate(-180deg)' }, { transform: 'none' }], signal);
     });
+  }
+
+  function cardState({ locked, values }) {
+    return `${locked === true ? 'L' : ''}${values ? `${values.upper}/${values.lower}` : ''}`;
   }
 
   function updateHint(node) {
     const type = Number(node.dataset.faceType);
     const expected = combat ? snapshot?.exchange?.playerAttacks ? (snapshot.result?.distance === 1 ? 1 : 2) : 3 : 4;
-    node.dataset.moveHint = String(type === expected && getPreferences().arrow);
+    node.dataset.moveHint = String(type === expected && node.dataset.locked !== 'true' && getPreferences().arrow);
   }
 
   function syncZone(parent, entries, zone) {
@@ -486,14 +503,18 @@ export function createQuestBattleMove({
       if (!record) return;
       const { node, primary } = record;
       const rotated = record.entry.up !== entry.up;
+      const restated = cardState(record.entry) !== cardState(entry);
+      const flipped = (record.entry.locked === true) !== (entry.locked === true);
       const eventDrop = zone === 'table' && record.zone === 'hand' && (entry.recovery || entry.chance);
       record.entry = entry;
       record.zone = zone;
       node.dataset.zone = combat && zone === 'table' ? 'combat' : zone;
       const action = zone === 'hand' ? '出牌' : '收回';
       primary.setAttribute('aria-label', `${action} ${entry.event ? '事件牌' : '行動牌'} ${entry.id}`);
-      if (rotated) paintCard(record, entry);
+      if (rotated || restated) paintCard(record, entry, rotated);
       else updateHint(node);
+      // FlipCardsThread: the card-open sound on a lock, the card-set sound when the lock is lifted.
+      if (flipped) playQuestBattleEffect(entry.locked ? 'reveal' : 'reveal-locked', signal);
 
       if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
       const target = zone === 'hand' ? questHandCardPosition(i, entries.length)
@@ -620,8 +641,8 @@ export function createQuestBattleMove({
     const currentMove = moveEnabled && (result.ready?.turn ?? turn) === turn && ['move', 'committing', 'settling'].includes(result.phase);
     if (drawn && dealState !== 'dealing' && Array.isArray(entries) && Array.isArray(table)
         && (combat ? combatTurn() && !result.exchange.cards : currentMove)) {
-      const signature = [combat ? result.exchange.phase : '', ...entries.map(({ id, up }) => `${id}:${up}`), '/',
-        ...table.map(({ id, up }) => `${id}:${up}`)].join(',');
+      const sign = (entry) => `${entry.id}:${entry.up}:${cardState(entry)}`;
+      const signature = [combat ? result.exchange.phase : '', ...entries.map(sign), '/', ...table.map(sign)].join(',');
       if (compactSignature !== signature) {
         compactSignature = signature;
         const visible = new Set([...entries, ...table].map(({ id }) => id));

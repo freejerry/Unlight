@@ -215,6 +215,7 @@ def start_services(stack, run_dir, server, env, offset, service_specs=SERVICES):
         port += offset
         command = [
             "ruby", "-r", "optparse", "-r", str(HERE / "loopback.rb"),
+            *(("-r", str(HERE / "duel-event-probe.rb")) if env.get("DUEL_EVENTS") else ()),
             f"src/{entrypoint}.rb", "-p", str(port),
         ]
         if label in {"game", "match", "watch"}:
@@ -301,6 +302,8 @@ def main(args):
             run_dir, args.checkout, args.revision, cache_port, args.master, args.mode == "serve"
         )
         env = service_environment(run_dir, server)
+        if args.duel_events:
+            env["DUEL_EVENTS"] = args.duel_events
         cache = start_cache(stack, run_dir, server, env, cache_port)
         prep_args = [args.playtest_user] if args.playtest_user else []
         if args.playtest_first_quest:
@@ -359,6 +362,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--match-channel-cpu", type=int, default=0,
         help="cpu_matching_type of the isolated channel: not 0 lets a quick match fall back to a CPU room.",
+    )
+    parser.add_argument(
+        "--duel-events",
+        help="Fire skill-only duel events at given turns (see duel-event-probe.rb), e.g. '2:max=6,lock=2;3:unlock'.",
     )
     parser.add_argument(
         "--playtest-first-quest", action="store_true",
