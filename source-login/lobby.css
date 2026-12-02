@@ -418,7 +418,6 @@
 
 /* playLobbyExit: the planes fade over the black container, as LobbyView's does on the Flash stage. */
 .source-lobby[data-leaving] { background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000; }
-.source-lobby .standing-character img { image-rendering: auto; } /* Flash smooths the scaled stand bitmap */
 
 /* RankingArea: the panel's children use Flash stage coordinates; the slot starts at (0, 445). */
 .source-lobby .ranking[data-live]::before { content: none; }
