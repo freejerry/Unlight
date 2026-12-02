@@ -24,6 +24,7 @@
 | q819-feat496 | 85 | `FXB_CARDS=30,10,40 FXB_EXP=2000 FXB_BOSS=29,55,3 FXB_QUEST=819 FXB_ENERGY=7` | q819-feat496.json |
 
 | q973-transform | 0 | `FXB_CARDS=30,10,40 FXB_EXP=2000 FXB_BOSS=35,1,-1 FXB_QUEST=973 FXB_ENERGY=9`；`PSQL` 把 20253 放首格、`GWCSV=973:20253`、敵方起始傷勢 39,0,0；計畫檔的回覆要拿掉 SC80 | q973-transform.json |
+| q973-turn18-transform | 0 | 同上，另加 `GWHP=30:512`、`PSQL` 把 chara_cards 30 的 hp 設 512，不設敵方起始傷勢；打法 `--attack-pct 0 --stay-pct 30`（trial 種子 3），第 18 回合變身時我方 29 HP、敵方 40 | q973-turn18.json |
 
 以上十四案在 Rust 後端全部通過（2026-12-02）。
 
