@@ -686,6 +686,10 @@ async function openLobbyScene(session, name) {
             if (cue === 'confirm') playBackClick();
             else playQuestBattleEffect(cue, openingSignal);
           },
+          onAlert(kind, message) {
+            // BaseCtrl#errorAlert: Const.ERROR_STR under the「警告」title.
+            if (!openingSignal.aborted && lobbyRoute === route && !loginAlert.open) openAlert(kind, '警告', message);
+          },
           returnFromBattle,
         });
         match.inert = true;

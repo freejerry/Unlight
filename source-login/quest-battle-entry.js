@@ -4445,9 +4445,14 @@ async function renderBattleHud(battle, sourceAvatar, {
     turnArt = sprite(main, hud.turn?.[shownTurn]);
   }
 
+  let shownOpponentQuit;
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next) return;
     latest = withGameHitPoints(next);
+    if (latest.opponentQuit && latest.opponentQuit.sequence !== shownOpponentQuit) {
+      shownOpponentQuit = latest.opponentQuit.sequence;
+      onAlert?.('match-opponent-quit', '對手已放棄遊戲。對手將由電腦取代');
+    }
     if (shownTurn !== undefined && visibleTurn && shownTurn !== visibleTurn + (latest.turnOffset ?? 0)) paintTurn(visibleTurn);
     // DuelMessage alone writes to ProfoundLogs: a Raid duel's log has no HP lines and no turn-end line.
     gameLog?.update(raidBoss ? latest.messages?.filter(({ dialog }) => dialog) : latest.messages);
@@ -4544,7 +4549,7 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
 
 export async function mountMatchBattleOpening(view, {
   assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
-  loadCards, onBattleFinish, onBattleSound, returnFromBattle, watch,
+  loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, watch,
 }) {
   const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
   if (signal.aborted) return;
@@ -4563,7 +4568,7 @@ export async function mountMatchBattleOpening(view, {
   if (signal.aborted) return;
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, definitions: cards, stands, signal, isCurrent: () => !signal.aborted, matchPlay, readMatchReward, readRewardLevel,
-    loadCards, onBattleFinish, onBattleSound, returnToMap: returnFromBattle,
+    loadCards, onBattleFinish, onBattleSound, onAlert, returnToMap: returnFromBattle,
     initialStage, passiveArt, matchOpponentBar, watch,
   });
 }

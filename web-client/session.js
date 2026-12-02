@@ -3167,6 +3167,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let ready = null;
   let result = null;
   let hand = null;
+  let opponentQuit;
   let moveTable = null;
   let exchange = null;
   let sceneCombat = null;
@@ -5173,6 +5174,16 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     ...(grantTreasure ? [QUEST_ITEM_GRANTED_REPLY, QUEST_SLOT_GRANTED_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
   ];
+  // GameServer sends ERROR_GAME_QUIT when the other player's connection ends: the original AI takes that seat and
+  // the duel goes on. Flash only shows the alert (GameServer#scErrorNo, BaseCtrl#errorAlert).
+  function receiveDuelError(reply) {
+    const code = readQuestErrorReply(reply);
+    if (gameDuel && !audience && code === GAME_QUIT_ERROR) {
+      opponentQuit = Object.freeze({ code, sequence: ++spectatorSequence });
+      onStateChange?.();
+    } else uncertain();
+  }
+
   function receiveReply(reply) {
     if (phase === 'closed') return;
     if (audience && reply.command === QUEST_ERROR_REPLY) {
@@ -5534,10 +5545,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           receiveCombat(reply);
         } else if (reply.command === QUEST_BATTLE_CARD_ADD_REPLY || reply.command === QUEST_BATTLE_CARD_REMOVE_REPLY) {
           receiveBattleCard(reply);
-        } else if (reply.command === QUEST_ERROR_REPLY) {
-          readQuestErrorReply(reply);
-          uncertain();
-        }
+        } else if (reply.command === QUEST_ERROR_REPLY) receiveDuelError(reply);
         return;
       }
       switch (reply.command) {
@@ -5602,8 +5610,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           uncertain();
           break;
         case QUEST_ERROR_REPLY:
-          readQuestErrorReply(reply);
-          uncertain();
+          receiveDuelError(reply);
           break;
       }
     } catch {
@@ -5843,6 +5850,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         operation, moveSubmitted, publicMoveDistance, movePoints: phase === 'uncertain' ? null : movePoints,
         moveHeals: Object.freeze(moveHeals.slice()),
         messages: Object.freeze(duelMessages.slice()),
+        ...(opponentQuit ? { opponentQuit } : {}),
         feats: Object.freeze({
           readyIds: Object.freeze(phase === 'uncertain' || exchange?.phase === 'uncertain' ? [] : [...readyFeats]),
           used: Object.freeze(usedFeats.slice()),
@@ -5956,6 +5964,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 // Ruby GameServer sends the Quest duel events at fixed offsets: gamecommand.rb and questcommand.rb list the same
 // entrant events with the same fields. Opening, reward, item and achievement commands stay with their own observers.
 const GAME_QUEST_REPLY_OFFSET = 30;
+const GAME_QUIT_ERROR = 4; // ERROR_GAME_QUIT
 const GAME_QUEST_REQUEST_OFFSET = 15;
 const GAME_CHANGE_CHARA_CARD_EVENT = 82; // Game sends a passive ID where Quest sends a CharaCard ID.
 

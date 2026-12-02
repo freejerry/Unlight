@@ -8,7 +8,7 @@ async function readOpeningData(path, signal) {
   return response.json();
 }
 
-export async function prepareMatchOpening(duel, { document, session, sourceAvatar, signal, onBattleFinish, onBattleSound, returnFromBattle }) {
+export async function prepareMatchOpening(duel, { document, session, sourceAvatar, signal, onBattleFinish, onBattleSound, onAlert, returnFromBattle }) {
   const { room, role, opening, play, avatarBefore } = duel;
   const { stage, playerCardIds, opponentCardIds, deckSize, distance, multi, opponentName } = opening;
   const ids = [...new Set([...playerCardIds, ...opponentCardIds].filter(id => id > 0))];
@@ -62,6 +62,6 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
     assets, layers, encounter, definitions, signal, matchPlay: play,
     sourceAvatar: audience ? opponentAvatar : sourceAvatar, opponentAvatar: audience ? hostAvatar : opponentAvatar,
     watch: audience ? { ownerName: room.players[0].name, leave: () => duel.leave() } : undefined,
-    loadCards, onBattleFinish, onBattleSound, returnFromBattle, readMatchReward: () => duel.reward, readRewardLevel,
+    loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, readMatchReward: () => duel.reward, readRewardLevel,
   });
 }

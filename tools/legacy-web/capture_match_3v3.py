@@ -507,7 +507,7 @@ def main():
     parser.add_argument("--guest-events", default="")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--wait", type=int, default=25, help="Seconds to record after the guest joins")
-    parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish", "idle", "background"), default="change")
+    parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish", "idle", "background", "leave"), default="change")
     parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="Original room rule: 0 is 1vs1, 1 is 3vs3")
     parser.add_argument("--aggressive", action="store_true", help="Also play movement cards to close in (finish scenario)")
     parser.add_argument("--passive-guest", action="store_true", help="Guest keeps its cards so the host can wipe it out (finish scenario)")
@@ -599,6 +599,28 @@ def main():
                 actors["host"]["idle"] = stay_idle(pages, args.out)
             elif args.scenario == "background":
                 actors["host"]["background"] = follow_in_background(pages)
+            elif args.scenario == "leave":
+                # The guest's browser goes away in the first move phase; the host is followed to whatever the
+                # original server decides.
+                wait_move(host)
+                wait_move(guest)
+                host.screenshot(path=str(args.out / "host-before-leave.png"))
+                print(round(time.monotonic(), 1), "guest leaves; host phase",
+                      host.locator("#quest-map-battle").get_attribute("data-phase"), flush=True)
+                guest.context.close()
+                del pages["guest"]
+                host.wait_for_timeout(2500)
+                host.screenshot(path=str(args.out / "host-leave-alert.png"))
+                alert = host.locator("#login-alert")
+                print(round(time.monotonic(), 1), "host alert",
+                      alert.inner_text().replace("\n", " / ") if alert.count() and alert.is_visible() else None,
+                      "phase", host.locator("#quest-map-battle").get_attribute("data-phase"), flush=True)
+                ok = host.locator("#login-alert-ok")
+                if ok.count() and ok.is_visible():
+                    ok.click()
+                # The original AI now plays the guest's seat.
+                actors["host"]["finished"] = play_to_finish({"host": host}, args.out, seconds=420, aggressive=True)
+                host.screenshot(path=str(args.out / "host-leave-end.png"))
             elif args.scenario == "finish":
                 actors["host"]["finished"] = play_to_finish(
                     pages, args.out, aggressive=args.aggressive, passive_guest=args.passive_guest,

@@ -400,3 +400,9 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 - 同一位玩家同時只能排一則，送出後約 20 秒內再按不會加入。
 - 發送者封鎖的玩家、`server_type` 不同的玩家不送；渦已結束或消失時不送。
 
+
+### 對手斷線由 AI 接手（2026-12-02）
+
+原版 GameServer 在對手連線結束時送 `sc_error_no(ERROR_GAME_QUIT = 4)`，之後由 AI 接手該席，對戰照常進行。Flash 的 `GameServer#scErrorNo` 只呼叫 `BaseCtrl#errorAlert`，以「警告」標題顯示 `Const.ERROR_STR[4]`「對手已放棄遊戲。對手將由電腦取代」。新版原本把對戰中的任何錯誤回覆都當成無法確認，對手一離線就卡住；現在這個代碼只開警告面板，對戰繼續。其他錯誤代碼仍照舊處理。
+
+實跑：`capture_match_3v3.py --port 4392 --scenario leave --rule 0 --host-roster 48 --guest-roster 30`，訪客在第 1 回合移動階段關閉瀏覽器。房主 2.5 秒內出現警告，按 OK 後與原版 AI 打到第 8 回合分出勝負並完成結算。警告面板沿用新版既有的 Alert 樣式，沒有和 Flash 的 `Alerter.showWithSize(…, 4)` 並排比對尺寸。`ERROR_GAME_ABORT`（5，Flash 會 `errorAbortGame` 離開對戰）尚未實測。
