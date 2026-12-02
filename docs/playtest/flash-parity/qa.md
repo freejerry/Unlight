@@ -749,7 +749,7 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 ### 重跑卡片與道具寶箱
 
-`capture_quest_buffs.py --server <work-dir> --out <dir> --map 4 --quest 15 --treasure` 打完任務 15 的首戰後確認戰果，保存活動卡寶箱（`quest-treasure.png`）與確認後的路線。`--map 4 --quest 12` 是途中的角色卡寶箱。`--walk` 用在整條路線沒有敵人的任務：`--map 5 --quest 65 --walk`（活動卡、角色卡、Gem、Gem）、`--map 10 --quest 214 --walk`（道具、角色卡、活動卡、道具）、`--map 4 --quest 36 --walk`（空地、空地、角色卡），每個寶箱存成 `walk-treasure-N.png`，通關存成 `walk-clear.png` 與 `walk-after-clear.png`。`quest-grant-fixture.rb` 會補足開始任務所需的 AP。
+`capture_quest_buffs.py --server <work-dir> --out <dir> --map 4 --quest 15 --treasure` 打完任務 15 的首戰後確認戰果，保存活動卡寶箱（`quest-treasure.png`）與確認後的路線。`--map 4 --quest 12` 是途中的角色卡寶箱。`--map 28 --quest 759 --roster 310,470,530` 是道具寶箱，敵人較強，要帶三張高等級卡。戰鬥的封包存成 `wire.json`。`--walk` 用在整條路線沒有敵人的任務：`--map 5 --quest 65 --walk`（活動卡、角色卡、Gem、Gem）、`--map 10 --quest 214 --walk`（道具、角色卡、活動卡、道具）、`--map 4 --quest 36 --walk`（空地、空地、角色卡），每個寶箱存成 `walk-treasure-N.png`，通關存成 `walk-clear.png` 與 `walk-after-clear.png`。`quest-grant-fixture.rb` 會補足開始任務所需的 AP。
 
 ### 重跑頻道與對戰聊天
 

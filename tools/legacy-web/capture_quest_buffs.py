@@ -7,6 +7,7 @@ model. The native client starts that Quest, enters its first land and plays the 
 of the status commands (Game + 30) and the Bonus notice are seen live.
 """
 import argparse
+import json
 import os
 import subprocess
 import time
@@ -24,7 +25,8 @@ def main():
     parser.add_argument("--port", type=int, default=4392)
     parser.add_argument("--server", type=Path, required=True, help="Isolated Ruby work dir containing app/server")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--roster", type=int, default=131, help="Lead character card, e.g. 131 for an ATK+ feat")
+    parser.add_argument("--roster", default="131",
+                        help="Deck cards, lead first, e.g. 131 for an ATK+ feat or 310,470,530 for a strong party")
     parser.add_argument("--map", type=int, default=1, help="Quest map whose first found Quest is played")
     parser.add_argument("--quest", type=int, default=0, help="Replace the found Quest by this Quest of the same map")
     parser.add_argument("--meek", action="store_true", help="Never drop a card, so the enemy's attack feats land")
@@ -49,7 +51,7 @@ def main():
             ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
         page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
         cm.register(page, origin, name, password)
-        print(cm.seed(server, name, "任務" + token_hex(2).translate(cm.DIGITS), [args.roster]), flush=True)
+        print(cm.seed(server, name, "任務" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]), flush=True)
         grant = subprocess.run(
             ["ruby", str(cm.ROOT / "tools/legacy-server/quest-grant-fixture.rb"),
              str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, str(args.map),
@@ -144,8 +146,12 @@ def main():
                 if kind == "buffs" and args.hover_buffs and value.strip("|") and not value.endswith("|hp"):
                     cw.hover_buffs(page, args.out, f"{kind}-{shots[0]:03d}", "quest")
 
-        cm.play_to_finish({"host": page}, args.out, seconds=args.seconds, aggressive=True, on_tick=shoot,
-                          attack_face={"host": args.attack_face}, meek=("host",) if args.meek else ())
+        try:
+            cm.play_to_finish({"host": page}, args.out, seconds=args.seconds, aggressive=True, on_tick=shoot,
+                              attack_face={"host": args.attack_face}, meek=("host",) if args.meek else ())
+        finally:
+            # The Quest wire, for a battle that stops on a reply the client cannot place.
+            (args.out / "wire.json").write_text(json.dumps(page.evaluate("globalThis.__wire ?? []")))
         page.wait_for_timeout(1500)
         page.screenshot(path=str(args.out / "quest-finished.png"))
         if args.treasure:

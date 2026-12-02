@@ -2575,7 +2575,7 @@ async function readQuestRoute(questId, signal) {
   if (!response.ok) return null;
   const { quests } = await response.json();
   if (signal.aborted || !Array.isArray(quests) || quests.length !== 1 || quests[0].id !== questId) return null;
-  const { positions, mapId, kind, mapClearTarget, storyNo } = quests[0];
+  const { positions, mapId, kind, mapClearTarget } = quests[0];
   const ordinaryMap = Number.isInteger(mapId) && mapId >= 1 && mapId <= MAX_QUEST_MAP_ID;
   if (!Array.isArray(positions) || positions.length > QUEST_LAND_SLOTS) return null;
   const nodes = new Map();
@@ -2597,18 +2597,18 @@ async function readQuestRoute(questId, signal) {
         ? verifiedFixedTreasure(fixedCharacterTreasure, QUEST_CHARACTER_TREASURE_TYPE) ?? (fixedGrantTreasure?.slotType <= 2
           ? verifiedFixedTreasure(fixedGrantTreasure, fixedGrantTreasure.type === QUEST_ITEM_TREASURE_TYPE
             ? QUEST_ITEM_TREASURE_TYPE : QUEST_SLOT_CARD_TREASURE_TYPE) : null) : null,
-      fixedBattleGemTreasure: ordinaryMap && storyNo === 0 && eventNo === 0 && validQuestCardId(enemyId)
+      fixedBattleGemTreasure: ordinaryMap && eventNo === 0 && validQuestCardId(enemyId)
         ? verifiedFixedTreasure(fixedBattleGemTreasure, QUEST_GEM_TREASURE_TYPE) : null,
-      fixedCharacterTreasure: ordinaryMap && storyNo === 0 && validQuestCardId(enemyId)
+      fixedCharacterTreasure: ordinaryMap && validQuestCardId(enemyId)
         ? verifiedFixedTreasure(fixedCharacterTreasure, QUEST_CHARACTER_TREASURE_TYPE) : null,
       // TG_SLOT_CARD and TG_AVATAR_ITEM: Avatar#get_slot_card sends SC12 and Avatar#get_item SC11 before the chest.
-      fixedGrantTreasure: ordinaryMap && storyNo === 0 && validQuestCardId(enemyId) && fixedGrantTreasure?.slotType <= 2
+      fixedGrantTreasure: ordinaryMap && validQuestCardId(enemyId) && fixedGrantTreasure?.slotType <= 2
         ? verifiedFixedTreasure(fixedGrantTreasure, fixedGrantTreasure.type === QUEST_ITEM_TREASURE_TYPE
           ? QUEST_ITEM_TREASURE_TYPE : QUEST_SLOT_CARD_TREASURE_TYPE) : null,
-      ownCardTreasure: ordinaryMap && storyNo === 0 && eventNo === 0 && nextMask > 0 && validQuestCardId(enemyId)
+      ownCardTreasure: ordinaryMap && eventNo === 0 && nextMask > 0 && validQuestCardId(enemyId)
         && ownCardTreasure?.slotType === 1 && ownCardTreasure.value === 1
         ? verifiedFixedTreasure(ownCardTreasure, QUEST_OWN_CARD_TREASURE_TYPE) : null,
-      bonusGameTreasure: ordinaryMap && storyNo === 0 && eventNo === 0 && validQuestCardId(enemyId)
+      bonusGameTreasure: ordinaryMap && eventNo === 0 && validQuestCardId(enemyId)
         && bonusGameTreasure?.slotType === 1 && bonusGameTreasure.value <= 8
         ? verifiedFixedTreasure(bonusGameTreasure, QUEST_BONUS_GAME_TREASURE_TYPE) : null,
       mapId, questKind: kind, mapClearTarget,
