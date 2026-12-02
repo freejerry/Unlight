@@ -377,3 +377,15 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 | 指定房間等待 | `MatchWaitingView` 開啟共用 `WaitingPanel` 與 `Waiting...` 標題，允許取消時以目前房間 ID 執行 `exitRoom`。對局開始、強制退出及非已認證狀態各自清理前景。 [等待與關閉](../../../app/client/src/view/MatchWaitingView.as#L98) | 核對面板文字、前景阻擋、兩人入房、取消後房間狀態及延遲開局事件。 |
 | 排名配對等待 | `RadderWaitingView` 沿用等待面板，取消改呼叫 `quickmatchCancelOrder`。結束通知清理排名等待狀態。 [等待與取消](../../../app/client/src/view/RadderWaitingView.as#L98) | 核對加入／取消隊列、重試、配對成功與離線，保留房間與隊列的不同操作。 |
 | 全域襲擊求援 | `MainView` 啟動 `RaidHelpView`，監聽求援事件並逐筆用 `RaidHelpPanel` 顯示。場景切換及禁止更新時依原版暫停。點擊分流至對應襲擊。 [全域入口](../../../app/client/src/view/MainView.as#L85) · [佇列及顯示](../../../app/client/src/view/RaidHelpView.as#L93) | 同時收到兩筆時驗證顯示順序與退場，在對局期間暫停，點擊後轉到指定襲擊。 |
+
+#### 求救訊號收不到的回報（2026-12-02）
+
+使用者回報「渦的求救訊號沒有被其他上線的玩家收到」。以兩個新版帳號在隔離原版 Ruby 上用 `capture_raid_help.py` 重跑，下列情況收信方都在送出後約 2 至 8 秒看到橫幅，GlobalChat 紀錄也顯示每次送給兩個連線：收信方停在大廳；先進出任務、商店、對戰再回大廳（`--tour quest,shop,duel`）；在大廳閒置 270 秒（`--idle 270`）；重新載入頁面再登入（`--relogin`）。Rust 的 `global_chat.rs` 逐段對照 `global_chat_controller.rb`，條件相同。
+
+原版設計本來就不會送達的情況（Flash 與新版相同）：
+
+- 求救只在下一個 10 秒整點送一次，對象是當下連著 GlobalChat 的玩家；之後才登入的人收不到。
+- 收信方的 `RaidHelpView.isUpdate` 關閉時直接丟棄、不排隊：任務地圖與任務戰鬥、對戰與襲擊戰鬥中、商店購買確認、牌組合成與成長面板、暗房抽卡演出、對戰建房與觀戰面板。
+- 同一位玩家同時只能排一則，送出後約 20 秒內再按不會加入。
+- 發送者封鎖的玩家、`server_type` 不同的玩家不送；渦已結束或消失時不送。
+

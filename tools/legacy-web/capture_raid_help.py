@@ -22,6 +22,7 @@ import capture_raid
 
 SCENES = {"raid": "#lobby-raid-open", "deck": "#lobby-deck-open", "shop": "#lobby-shop-open",
           "library": "#lobby-library-open", "item": "#lobby-main-item-open", "option": "#lobby-option-open"}
+TOUR = {"quest": (464, 240), "shop": (100, 90), "deck": (480, 90), "duel": (272, 240)}
 # Lobby buttons of the original stage.
 FLASH_SCENES = {"raid": (400, 395)}
 
@@ -34,6 +35,10 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--flash", action="store_true", help="The receiver uses the original SWF")
     parser.add_argument("--scene", choices=sorted(SCENES), help="View the receiver opens before the call is sent")
+    parser.add_argument("--tour", default="", help="Views the new-client receiver enters and leaves before the call: "
+                        "comma list of quest, shop, deck, duel")
+    parser.add_argument("--relogin", action="store_true", help="The new-client receiver reloads the page and logs in again")
+    parser.add_argument("--idle", type=int, default=0, help="Seconds the receiver waits in the Lobby before the call")
     parser.add_argument("--profounds", default="4,1,1,1:0", help="Vortex granted to the sender")
     parser.add_argument("--sender-name", help="Avatar name of the sender (Ruffle shows only ASCII in the banner)")
     parser.add_argument("--frames", type=int, default=60)
@@ -81,6 +86,21 @@ def main():
             stage = cm.login(receiver, origin, name, password)
             expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
             cm.close_news(receiver)
+            if args.relogin:
+                receiver.wait_for_timeout(3000)
+                stage = cm.login(receiver, origin, name, password)
+                expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
+                cm.close_news(receiver)
+            box = stage.bounding_box()
+            for view in filter(None, args.tour.split(",")):
+                # Entrance buttons and the Back button at their stage points.
+                receiver.mouse.click(box["x"] + TOUR[view][0], box["y"] + TOUR[view][1])
+                receiver.wait_for_timeout(7000)
+                for _ in range(2 if view == "duel" else 1):
+                    receiver.mouse.click(box["x"] + 736, box["y"] + 16)
+                    receiver.wait_for_timeout(4000)
+                print("tour", view, stage.get_attribute("data-screen"), flush=True)
+            receiver.wait_for_timeout(args.idle * 1000)
             if args.scene:
                 receiver.locator(SCENES[args.scene]).click()
                 receiver.wait_for_timeout(6000)
