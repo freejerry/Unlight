@@ -4212,7 +4212,9 @@ async function renderBattleHud(battle, sourceAvatar, {
       terminalTask = presentWatchFinish(outcome.duel);
       return;
     }
-    if ((!matchPlay || audience) && !combatView && latest.phase === 'terminal' && outcome?.duel) {
+    // A duel can also end outside an exchange (a status or skill damage at a phase start, the foe leaving): Flash
+    // shows the result at once, in a Match as well.
+    if (!combatView && latest.phase === 'terminal' && outcome?.duel) {
       terminalTask = presentDuelResult();
       return;
     }

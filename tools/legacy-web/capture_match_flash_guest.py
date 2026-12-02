@@ -260,8 +260,17 @@ def main():
         for second in range(120 if tour else 60):
             guest.wait_for_timeout(1000)
             record()
-            if tour and second >= 6 and second % 5 == 1:
-                index = (second - 6) // 5
+            if tour and second == 3:
+                # The result OK (656,616) opens the reward game, where the reward cards and their tips are.
+                top = host.evaluate("() => document.querySelector('#quest-map-battle')?.getBoundingClientRect().top ?? 0")
+                for page, dx, dy in ((guest, STAGE_X, STAGE_Y), (host, 0, top)):
+                    page.mouse.move(dx + 656, dy + 616)
+                    page.wait_for_timeout(400)
+                    page.mouse.down()
+                    page.wait_for_timeout(500)
+                    page.mouse.up()
+            if tour and second >= 11 and second % 5 == 1:
+                index = (second - 11) // 5
                 x, y = tour[index % len(tour)]
                 top = host.evaluate("() => document.querySelector('#quest-map-battle')?.getBoundingClientRect().top ?? 0")
                 for page, dx, dy in ((guest, STAGE_X, STAGE_Y), (host, 0, top)):
