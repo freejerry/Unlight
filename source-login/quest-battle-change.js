@@ -299,7 +299,7 @@ export function createQuestBattleChange(battle, {
       if (!live() || !artSet?.panel || !next) return;
       snapshot = next;
       const change = snapshot.characterChange;
-      if (!presentable || snapshot.phase !== 'character-change' ||
+      if (!presentable || (snapshot.phase !== 'character-change' && !snapshot.audienceHold) ||
           (change?.kind !== 'movement' && change?.kind !== 'defeated') || change.closed) {
         close();
       } else if (current) {

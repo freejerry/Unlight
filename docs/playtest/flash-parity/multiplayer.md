@@ -194,13 +194,13 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 驗證：`check_game_duel.mjs` 在原版 1vs1 封包中插入上述事件；實跑以 `run.py --duel-events` 讓原版 Ruby 在指定回合透過原本的模型方法發出事件（見 `qa.md`「重跑技能事件」）。
 
 
-尚未對齊：說明提示的文字字形、寬度與行高沒有可用的 Flash 畫面（見上）；`sc_buff_off_event` 在實跑中沒有出現，只有依命令定義組成的測例；封印狀態下第 20、27 號角色的專用立繪與臉圖尚未移植。
+尚未對齊：說明提示的文字字形、寬度與行高沒有可用的 Flash 畫面（見上）；`sc_buff_off_event` 在實跑中沒有出現，只有依命令定義組成的測例。
 
 ### 閒置警告與中斷
 
 原版 `Main.as` 把每一次點擊記為操作時間，等待配對時 `MatchWaitingView` 持續以 `dummyClick` 刷新。對戰中 `GameServer#checkMouseOperation` 在換角階段結束、對手攻擊開始（自己不攻擊）及自己不防禦的防禦開始時檢查：超過 5 分鐘無點擊顯示「警告／暫時無法確認您的操作。若持續這樣的狀態，對戰將會被中斷。」，超過 8 分鐘關閉 Game 與 Match 連線並顯示「因長時間無操作的關係與伺服器的連線中斷。」，按 OK 重新載入。大廳各連線的 `Host` 心跳每 3 分鐘檢查一次，繁中版閒置超過 3 小時同樣關閉並重新載入。新版用共用的操作時鐘重現這三條規則，等待房間時也持續刷新。雙方都不點擊的 3vs3 實跑：開局後約 6 分鐘第 2 回合的檢查點出現警告，約 8 分 20 秒出現中斷提示並離開對局。雲端 Flash 同樣在閒置 5 分鐘後跳出警告框（Ruffle 缺中文字形）。 [原版檢查點](../../../app/client/src/net/server/GameServer.as#L160) · [原版心跳](../../../app/client/src/net/Host.as#L301) · [Flash 與新版並排](multiplayer-3v3/23-idle-warning-flash-vs-native.jpg)
 
-尚待驗收：其餘角色技能的真人實跑、訊息出現時機與 Flash 動畫佇列的逐格對照。另有和局後的領獎流程，以及 `SC62`、`SC63` 畫面表現與 Flash 的對照。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
+尚待驗收：其餘角色技能的真人實跑、訊息出現時機與 Flash 動畫佇列的逐格對照。`SC62`、`SC63` 畫面表現與 Flash 的對照也還沒做。和局後的領獎已實跑（`capture_match_3v3.py --scenario finish --draw --return`，兩邊同為 #310、都不出戰鬥牌）：第 18 回合後兩端顯示 draw，`MultiDuel#get_reward_result` 把和局當作敗方獎勵，兩端都進領獎、直接領取後回到房間清單，免費場次 3→2、升級後 AP 6/6，與 Ruby 存檔一致。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
 
 ## 目前整合版
 
@@ -255,7 +255,6 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 
 - 攻防收桌的先後依原碼核對，沒有 Flash 逐格畫面：Ruffle 在三個新版頁面同時執行的負載下約 4 秒才取到一張，收桌全程不到半秒。`Duel.determineBattlePointPhase` 先送 `SWEEP_ALL_PLAYER` 再送 `SWEEP_ALL_FOE`，`DuelTable` 把兩段 `getWipeAllTableCardsThread` 依序排進 `GameCtrl.addViewSequence`，所以房主（觀眾畫面的玩家側）桌面牌全部離場後對手牌才開始；每張牌依桌位延遲 `位次×0.04` 秒、以 0.2 秒 `EASE_OUT_EXPO` 飛向牌庫。新版 `sweepQuestTableCards` 同樣先收玩家側、等它結束再收對手側，延遲與緩動取自同一組常數。 [Flash 收桌事件](../../../app/client/src/model/Duel.as#L438) · [Flash 飛牌](../../../app/client/src/view/scene/game/BaseHand.as#L549) · [新版收桌](../../../source-login/quest-battle-move.js#L153)
 - 3vs3 觀戰沒有可用的 Flash 對照畫面：Ruffle 裡的原版觀眾這次沒能進入 3vs3 房間，以下 3vs3 的行為依 Flash 與 Ruby 原碼實作。
-- 觀眾在房主本人選擇換角的當下才進場時，原版會依重送的 `SC28` 打開換角面板；新版在等待下一回合期間不開面板，只在 `SC42` 到達時換角。
 - 進場等待期間發的重述手牌只在空手時實跑過。
 
 #### 3vs3 觀戰的換角
@@ -267,7 +266,11 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 - 觀眾畫面在房主候補公開時載入該卡的資料與立繪，換角後的角色卡、血條、技能列才畫得出來；面板中尚未公開的候補照 `DuelCharaCards` 以未知卡顯示。
 - 在死亡換角階段進場時，`make_init_commands` 只重送補牌、牌庫、距離、回合與 `SC28`，之後對手的 `SC42` 在等待下一回合期間到達。原本這筆換角只改了核心資料，畫面仍是倒下的角色，下一回合因出戰角色對不上而停在移動結果。現在比照 Flash 在 `SC42` 當下淡出舊立繪、換上新角色與血條。
 
-實跑：觀眾在第 17 回合對手選擇換角時進場，對手換成瑪格莉特 6/6，第 18 回合照常補牌、移動、攻防到結算。另一場房主全程不出牌，第 12 回合艾伯李斯特倒下，觀眾畫面換成利恩 7/7，候補頁籤的艾伯李斯特變成陣亡底板。 [換角階段進場](multiplayer-watch/10-join-during-dead-change.jpg) · [觀眾看到的房主換角](multiplayer-watch/11-spectator-host-change.jpg) · [重播測例](../../../tools/legacy-web/check_watch_duel.mjs)
+- 等待下一回合期間收到 `SC28`（進場時重送的，或進場後才發生的死亡換角）時，照 `DuelCharaCards.changeStartHandler` 打開換角面板：房主還沒選就顯示面板與候補（被遮蔽的候補是未知卡），還沒選的一方顯示思考圖示；`SC29` 到達時收起。觀眾不能選角。
+
+實跑：觀眾在第 17 回合對手選擇換角時進場，對手換成瑪格莉特 6/6，第 18 回合照常補牌、移動、攻防到結算。另一場房主全程不出牌，第 12 回合艾伯李斯特倒下，觀眾畫面換成利恩 7/7，候補頁籤的艾伯李斯特變成陣亡底板。 [換角階段進場](multiplayer-watch/10-join-during-dead-change.jpg) · [觀眾看到的房主換角](multiplayer-watch/11-spectator-host-change.jpg) · [房主換角當下進場](multiplayer-watch/13-join-host-change-selector.jpg) · [重播測例](../../../tools/legacy-web/check_watch_duel.mjs)
+
+房主換角當下進場另以 `capture_match_watch.py --enable-watch --rule 1 --join-change --meek-host` 實跑：第 12 回合房主的艾伯李斯特倒下、面板還開著時觀眾進場，補完手牌後面板打開並顯示兩張未知候補，房主選定後換成利恩，觀眾跟到第 18 回合結算。
 
 #### 攻防出牌階段中途進場
 

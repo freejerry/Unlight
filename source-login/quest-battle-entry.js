@@ -4105,7 +4105,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   function advance() {
     if (!latest || signal.aborted || !isCurrent()) return;
     const change = latest.characterChange;
-    const presentable = change?.kind === 'defeated'
+    // A held spectator has no table to sweep: the selector opens once the restated hand is dealt.
+    const presentable = latest.audienceHold ? holdDeal?.done === true : change?.kind === 'defeated'
       ? defeatedChange?.change.exchangeKey === change.exchangeKey && defeatedChange?.sweepState === 'settled'
       : battle.dataset.moveResult === 'settled';
     if (presentable && change && !change.closed) passiveBadges?.setShown(false);

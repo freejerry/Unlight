@@ -271,7 +271,12 @@ test('a 3vs3 spectator joining during a dead character change takes the masked r
   // WatchServer sends CharaCardDeck#mask_cards_id for both decks, so a spectator knows no reserve of either side.
   // The foe's SC42 arrives while the join still holds for the next turn, and names its second character.
   assert.deepEqual(state(), [16, 'preparing', true, 0, '1,0,0', 1, '21,141,0']);
+  // DuelCharaCards opens on the restated SC28 as on a live one; here only the foe is still choosing.
+  const held = play.snapshot.characterChange;
+  assert.deepEqual([held.kind, held.turn, held.playerDone, held.opponentDone, held.closed, held.canSelect],
+    ['defeated', 16, true, false, false, false]);
   await rest();
+  assert.equal(play.snapshot.characterChange, null);
   // The host's own dead character change in turn 17 is followed as an ordinary one.
   assert.deepEqual(state(), [18, 'move', false, 1, '1,41,0', 1, '21,141,0']);
   // The known leads start from their own HP less the restated damage; a disclosed reserve takes its card's HP.

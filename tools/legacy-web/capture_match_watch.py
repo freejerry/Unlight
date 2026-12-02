@@ -211,14 +211,21 @@ def main():
         watcher.screenshot(path=str(args.out / "03-watch-opening.png"))
         if args.join_change or args.join_turn:
             # The restated hand is dealt before anything else of the joined turn shows.
-            for index in range(14):
-                print(round(time.monotonic(), 1), "watch join", watcher.evaluate("""() => { const b = document.querySelector('#quest-map-battle');
+            # With --join-change the players keep their selector open, so shots go on for a while after the deal.
+            after = 0
+            for index in range(40 if args.join_change else 14):
+                state = watcher.evaluate("""() => { const b = document.querySelector('#quest-map-battle');
                   return [b.dataset.audienceJoin, b.dataset.audienceHold, b.dataset.turn, b.dataset.phase,
                     document.querySelectorAll('#quest-battle-player-hand > *').length,
                     document.querySelector('#quest-battle-opponent-hand')?.dataset.count,
-                    document.querySelector('#quest-battle-opponent-table')?.dataset.count].join(' '); }"""), flush=True)
+                    document.querySelector('#quest-battle-opponent-table')?.dataset.count,
+                    document.querySelector('#quest-battle-character-change')?.dataset.state ?? 'no-selector'].join(' '); }""")
+                print(round(time.monotonic(), 1), "watch join", state, flush=True)
                 watcher.screenshot(path=str(args.out / f"03-watch-join-{index:02d}.png"))
                 watcher.wait_for_timeout(600)
+                after += state.startswith("held")
+                if args.join_change and after >= 6:
+                    break
         # ChatArea in watch mode: cs_audience_channel_in at init, then lines reach this room's spectators only.
         line = f'{actors["watch"]["avatar"]}:觀戰聊天'
         watcher.locator("#quest-battle-chat-input").fill("觀戰聊天")

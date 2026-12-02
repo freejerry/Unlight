@@ -4515,11 +4515,23 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       join.opponentTable = 0;
       return true;
     }
+    // DuelCharaCards.changeStartHandler opens the selector on the dead change phase start, restated or live, for a
+    // spectator too; charaChangeSuccess and the phase finish close it.
+    if (command === QUEST_DEAD_CHARA_CHANGE_REPLY) {
+      const { playerDone, opponentDone } = readQuestCombatBoundaryReply(reply, { includeOpponentCards: Boolean(onStateChange) });
+      join.change = { kind: 'defeated', turn, playerDone, opponentDone, closed: false, applied: { player: null, opponent: null } };
+      return true;
+    }
+    if (command === QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY) {
+      if (join.change) join.change.closed = true;
+      return true;
+    }
     if (command === QUEST_CHARA_CHANGE_REPLY) {
       const update = readQuestCharaChangeReply(reply, { includeWeaponBonus: Boolean(onStateChange) });
       const side = update.player ? 'player' : 'opponent';
       const selected = roster[side].cards[update.index];
       if (!selected) throw new SessionError('protocol');
+      if (join.change && !join.change.closed) join.change.applied[side] = { index: update.index, cardId: update.cardId };
       if (update.weaponBonus !== undefined) {
         weaponBonuses[side][update.index] = update.weaponBonus;
         receiveWeaponPower(side, update, update.weaponBonus);
@@ -5691,7 +5703,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         cardsMax, turnOffset,
         cardValues: Object.freeze([...cardValues].map(([id, values]) => Object.freeze({ id, ...values }))),
         lockedCards: Object.freeze([...lockedCards]),
-        characterChange: characterChange && Object.freeze({
+        characterChange: audienceJoin?.change ? Object.freeze({
+          ...audienceJoin.change, requestedIndex: null, canSelect: false, choices: Object.freeze([]),
+          applied: audienceJoin.change.closed ? Object.freeze(freezeChangedSides(audienceJoin.change.applied)) : null,
+        }) : characterChange && Object.freeze({
           kind: characterChange.kind, turn: characterChange.turn,
           playerDone: characterChange.playerDone, opponentDone: characterChange.opponentDone, closed: characterChange.closed,
           requestedIndex: characterChange.requestedIndex,

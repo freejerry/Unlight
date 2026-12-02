@@ -440,6 +440,7 @@ def main():
     parser.add_argument("--aggressive", action="store_true", help="Also play movement cards to close in (finish scenario)")
     parser.add_argument("--passive-guest", action="store_true", help="Guest keeps its cards so the host can wipe it out (finish scenario)")
     parser.add_argument("--stop", choices=("lobby", "opening"), default="opening")
+    parser.add_argument("--draw", action="store_true", help="Neither side plays combat cards, so 18 turns end level (finish scenario)")
     parser.add_argument("--free-duels", type=int, choices=range(4), help="Set both avatars' free duel count before login")
     parser.add_argument("--return", dest="back", action="store_true",
                         help="After the result (finish scenario), take the rewards and record the Match view both return to")
@@ -506,7 +507,9 @@ def main():
             elif args.scenario == "idle":
                 actors["host"]["idle"] = stay_idle(pages, args.out)
             elif args.scenario == "finish":
-                actors["host"]["finished"] = play_to_finish(pages, args.out, aggressive=args.aggressive, passive_guest=args.passive_guest)
+                actors["host"]["finished"] = play_to_finish(
+                    pages, args.out, aggressive=args.aggressive, passive_guest=args.passive_guest,
+                    **({"meek": ("host", "guest"), "seconds": 1500} if args.draw else {}))
             if args.back:
                 # Result OK, then the reward as offered, until MatchView is back with its room list.
                 deadline = time.monotonic() + 150
