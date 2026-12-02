@@ -67,12 +67,12 @@
 
 .options-check {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-height: 16px;
   color: #fff;
-  font: 12px/1.2 "Noto Serif TC", "Noto Serif CJK TC", var(--interface-font);
-  letter-spacing: 1px;
+  font: 12px/10px var(--interface-font);
+  letter-spacing: 2px;
   cursor: pointer;
 }
 
@@ -82,7 +82,7 @@
   appearance: none;
   width: 14px;
   height: 14px;
-  margin: 0;
+  margin: 1px 0 0;
   border: 1px solid #75808b;
   border-radius: 2px;
   background: linear-gradient(#f2f3f5, #a6afb9);
@@ -108,6 +108,8 @@
 .option-volume { position: relative; height: 70px; }
 .option-volume label {
   display: block;
+  position: relative;
+  top: -4px;
   color: #fff;
   font: 16px/1.3 "Bradley Gratis", Georgia, serif;
   letter-spacing: 1px;
@@ -116,11 +118,12 @@
 
 .option-scale {
   position: absolute;
-  top: 21px;
+  top: 18px;
   left: 6px;
   right: 6px;
-  color: #e5e9f0;
-  font: 11px/1.3 Verdana, Arial, sans-serif;
+  /* Slider labels keep the Flex default: black device text, hard to see on the navy panel in Flash as well. */
+  color: #000;
+  font: 12px/1.3 var(--interface-font);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }

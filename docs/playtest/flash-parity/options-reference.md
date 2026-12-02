@@ -41,3 +41,8 @@
 用隔離 Ruby、原版繁中客戶端及 Chromium 的固定舞台重跑。新版測例從註冊與登入開始，實際操作入口、滑桿及 Back，也核對偏好保存、角色資料與連線。[隔離環境與指令](qa.md#可重跑的隔離環境) · [正式測例](../../../tools/legacy-web/check_source_lobby.py)
 
 並排畫面分別取自兩個隔離環境的測試角色，髮型、AP 及裝備可能不同。各張新版 PNG 為 780×680 舞台擷取。[原版與新版並排](/workspace/shared/unlight-web-port/flash-parity/options-native/option-side-by-side.png) · [預設值](/workspace/shared/unlight-web-port/flash-parity/options-native/01-native-options-default-780.png) · [修改後](/workspace/shared/unlight-web-port/flash-parity/options-native/02-native-options-edited-780.png) · [返回大廳](/workspace/shared/unlight-web-port/flash-parity/options-native/03-native-lobby-returned-780.png) · [重新登入後](/workspace/shared/unlight-web-port/flash-parity/options-native/04-native-options-persisted-780.png)
+
+## 標籤位置與刻度文字（2026-12-02 重新量測）
+
+與 Flash 畫面逐像素比對後修正：`SE`／`VOICE` 等音量標題上移 4 px（字頂 y 332／401），兩個勾選項的文字上移 3 px、字距 2 px（字頂 y 146／166、寬 74／100）。滑桿的 0／50／100 刻度文字在 Flash 是 Flex 預設的黑色裝置字，畫在深藍面板上幾乎看不見（BGM 那一列只因原版面板整張拉伸、落在白色標題帶上才清楚）；新版原本用白色 Verdana，現依 Flash 改為黑色裝置字並上移 3 px（字頂 y 354）。面板九宮格是刻意不同於 Flash 的地方，所以新版三列刻度都落在深藍底上。
+
