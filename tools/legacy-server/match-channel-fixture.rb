@@ -9,6 +9,9 @@ abort 'The Match fixture requires an empty channel table.' unless Channel.count.
 # MATCH_CHANNEL_CPU its cpu_matching_type (not 0: a player left waiting 60 to 120 s meets a CPU room).
 rule = Integer(ENV.fetch('MATCH_CHANNEL_RULE', CRULE_FREE.to_s), 10)
 cpu_matching_type = Integer(ENV.fetch('MATCH_CHANNEL_CPU', '0'), 10)
+# MATCH_CHANNEL_PENALTY is penalty_type: 0 (DUEL_PENALTY_TYPE_AI) hands a lost player's seat to the AI, 1
+# (DUEL_PENALTY_TYPE_ABORT) ends the duel for both.
+penalty_type = Integer(ENV.fetch('MATCH_CHANNEL_PENALTY', '0'), 10)
 
 # MatchServer locates its channel by the advertised host and actual listening port.
 # The runner enforces a loopback bind separately via loopback.rb.
@@ -19,7 +22,7 @@ channel = Channel.new(
   duel_host: '127.0.0.1', duel_port: game_port,
   chat_host: '127.0.0.1', chat_port: chat_port,
   watch_host: '127.0.0.1', watch_port: watch_port,
-  state: DSS_DOWN
+  state: DSS_DOWN, penalty_type: penalty_type
 )
 channel.id = 1
 channel.save

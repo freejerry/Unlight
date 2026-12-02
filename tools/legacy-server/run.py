@@ -312,7 +312,8 @@ def main(args):
         run_ruby("prepare.rb", prep_args, server, env, run_dir / "prepare.log", stdin=password)
         if args.match_channel:
             ports = [str(service_ports[label]) for label in ("match", "game", "chat", "watch")]
-            fixture_env = dict(env, MATCH_CHANNEL_RULE=str(args.match_channel_rule), MATCH_CHANNEL_CPU=str(args.match_channel_cpu))
+            fixture_env = dict(env, MATCH_CHANNEL_RULE=str(args.match_channel_rule), MATCH_CHANNEL_CPU=str(args.match_channel_cpu),
+                               MATCH_CHANNEL_PENALTY=str(args.match_channel_penalty))
             run_ruby("match-channel-fixture.rb", ports, server, fixture_env, run_dir / "match-channel-fixture.log")
         if not service_specs:
             characterize(args, run_dir, server, env)
@@ -358,6 +359,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--match-channel-rule", type=int, default=0, choices=(0, 1, 2, 3, 4, 5, 6),
         help="Channel rule of the isolated channel: 0 free (default); 2, 4, 5 and 6 are quick match channels.",
+    )
+    parser.add_argument(
+        "--match-channel-penalty", type=int, default=0, choices=(0, 1),
+        help="penalty_type of the isolated channel: 0 the AI takes a lost player's seat, 1 the duel is aborted.",
     )
     parser.add_argument(
         "--match-channel-cpu", type=int, default=0,

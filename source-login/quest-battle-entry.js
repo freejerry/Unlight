@@ -4208,7 +4208,9 @@ async function renderBattleHud(battle, sourceAvatar, {
       return;
     }
     // WatchServer#scWatchDuelRoomOut and an aborted replay clear the queued presentation (commandClear).
-    if (audience && outcome?.duel && (outcome.duel.roomOut || outcome.duel.aborted)) {
+    // A player's own duel aborted by the server (ERROR_GAME_ABORT) leaves the same way, under the Flash alert.
+    if (outcome?.duel && (audience ? outcome.duel.roomOut || outcome.duel.aborted : outcome.duel.aborted === true)) {
+      if (!audience) onAlert?.('match-duel-aborted', '遊戲中斷');
       terminalTask = presentWatchFinish(outcome.duel);
       return;
     }

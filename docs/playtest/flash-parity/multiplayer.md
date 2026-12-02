@@ -405,4 +405,6 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 
 原版 GameServer 在對手連線結束時送 `sc_error_no(ERROR_GAME_QUIT = 4)`，之後由 AI 接手該席，對戰照常進行。Flash 的 `GameServer#scErrorNo` 只呼叫 `BaseCtrl#errorAlert`，以「警告」標題顯示 `Const.ERROR_STR[4]`「對手已放棄遊戲。對手將由電腦取代」。新版原本把對戰中的任何錯誤回覆都當成無法確認，對手一離線就卡住；現在這個代碼只開警告面板，對戰繼續。其他錯誤代碼仍照舊處理。
 
-實跑：`capture_match_3v3.py --port 4392 --scenario leave --rule 0 --host-roster 48 --guest-roster 30`，訪客在第 1 回合移動階段關閉瀏覽器。房主 2.5 秒內出現警告，按 OK 後與原版 AI 打到第 8 回合分出勝負並完成結算。警告面板沿用新版既有的 Alert 樣式，沒有和 Flash 的 `Alerter.showWithSize(…, 4)` 並排比對尺寸。`ERROR_GAME_ABORT`（5，Flash 會 `errorAbortGame` 離開對戰）尚未實測。
+實跑：`capture_match_3v3.py --port 4392 --scenario leave --rule 0 --host-roster 48 --guest-roster 30`，訪客在第 1 回合移動階段關閉瀏覽器。房主 2.5 秒內出現警告，按 OK 後與原版 AI 打到第 8 回合分出勝負並完成結算。警告面板沿用新版既有的 Alert 樣式，沒有和 Flash 的 `Alerter.showWithSize(…, 4)` 並排比對尺寸。
+
+`ERROR_GAME_ABORT`（5）：頻道的 `penalty_type` 為 1（`DUEL_PENALTY_TYPE_ABORT`）時，原版不交給 AI，而是結束雙方的對戰並對留下的一方送錯誤 5。Flash 顯示「遊戲中斷」，`DuelCtrl#errorAbortGame` 清掉排隊中的指令、收起 HUD 後直接回 Match 大廳，沒有結果畫面，也不送 `csMatchFinish`。新版照此處理：警告面板、HUD 淡出、重新整理房間清單。隔離服務加 `--match-channel-penalty 1` 後以同一個 `--scenario leave` 實跑，房主在 2.5 秒內看到「遊戲中斷」並回到房間清單。回到清單後再建房沒有另外實測，Flash 也沒有並排畫面。

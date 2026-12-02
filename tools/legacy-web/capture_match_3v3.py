@@ -614,12 +614,20 @@ def main():
                 alert = host.locator("#login-alert")
                 print(round(time.monotonic(), 1), "host alert",
                       alert.inner_text().replace("\n", " / ") if alert.count() and alert.is_visible() else None,
-                      "phase", host.locator("#quest-map-battle").get_attribute("data-phase"), flush=True)
+                      "phase", host.locator("#quest-map-battle").get_attribute("data-phase")
+                      if host.locator("#quest-map-battle").count() else "left", flush=True)
                 ok = host.locator("#login-alert-ok")
                 if ok.count() and ok.is_visible():
                     ok.click()
-                # The original AI now plays the guest's seat.
-                actors["host"]["finished"] = play_to_finish({"host": host}, args.out, seconds=420, aggressive=True)
+                host.wait_for_timeout(6000)
+                rooms = host.locator('#lobby-match[data-phase="rooms"]')
+                if rooms.count() and rooms.is_visible() and not host.locator("#quest-map-battle").count():
+                    # DUEL_PENALTY_TYPE_ABORT channel: ERROR_GAME_ABORT sends the host back to the room list.
+                    print(round(time.monotonic(), 1), "host back in the room list", flush=True)
+                    host.screenshot(path=str(args.out / "host-leave-rooms.png"))
+                else:
+                    # The original AI now plays the guest's seat.
+                    actors["host"]["finished"] = play_to_finish({"host": host}, args.out, seconds=420, aggressive=True)
                 host.screenshot(path=str(args.out / "host-leave-end.png"))
             elif args.scenario == "finish":
                 actors["host"]["finished"] = play_to_finish(

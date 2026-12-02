@@ -5181,6 +5181,22 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (gameDuel && !audience && code === GAME_QUIT_ERROR) {
       opponentQuit = Object.freeze({ code, sequence: ++spectatorSequence });
       onStateChange?.();
+    } else if (gameDuel?.abortable && !audience && code === GAME_ABORT_ERROR && !outcomeState && phase !== 'uncertain') {
+      // GameServer#oppnent_event_destructor: the duel is gone on the server. Flash shows the alert, clears its
+      // queued commands and leaves for the Match lobby without a result (DuelCtrl#errorAbortGame).
+      outcomeDuel = Object.freeze({ aborted: true, end: false, winnerName: '', roomOut: false });
+      duelFinish = { result: null, bonus: false };
+      outcomeState = 'aborted';
+      clearTimeout(settlementTimer);
+      playerChance = undefined;
+      pending?.reject(new SessionError('quest-battle-unavailable'));
+      if (exchange && !['complete', 'terminal', 'uncertain', 'closed'].includes(exchange.phase)) {
+        exchange.duelFinish = duelFinish;
+        finishCombat('terminal');
+      } else phase = 'terminal';
+      unsubscribe();
+      try { gameDuel.onFinish?.(outcomeDuel); } catch { /* The view still leaves the duel. */ }
+      onStateChange?.();
     } else uncertain();
   }
 
@@ -5965,6 +5981,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 // entrant events with the same fields. Opening, reward, item and achievement commands stay with their own observers.
 const GAME_QUEST_REPLY_OFFSET = 30;
 const GAME_QUIT_ERROR = 4; // ERROR_GAME_QUIT
+const GAME_ABORT_ERROR = 5; // ERROR_GAME_ABORT
 const GAME_QUEST_REQUEST_OFFSET = 15;
 const GAME_CHANGE_CHARA_CARD_EVENT = 82; // Game sends a passive ID where Quest sends a CharaCard ID.
 
@@ -6020,7 +6037,7 @@ export function observeGameDuel(gameSocket, opening, { signal, onFinish, chat = 
     return value;
   };
   battle = observeQuestBattle(socket, { inventoryId: 0, questId: 0, deckIndex: 0 }, opening.roomId, encounter,
-    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, encounterKey: opening.roomId, openingMessages: opening.messages ?? [],
+    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, abortable: true, encounterKey: opening.roomId, openingMessages: opening.messages ?? [],
       onOperationCheck: () => {
         for (const listener of [...operationChecks]) {
           try { listener(); } catch { /* View errors cannot change the packet state. */ }
@@ -6681,6 +6698,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   function finishMatchDuel(entry, round, outcome) {
     if (matchEntry !== entry || entry.round !== round || round.signal.aborted || round.outcome) return;
     round.outcome = outcome;
+    if (outcome.aborted) {
+      // No SC11 came: Flash sends no csMatchFinish (GameServer.as sends it from the duel finish handlers only).
+      round.aborted = true;
+      return;
+    }
     entry.receivedDuelResult = true;
     // SC92 can follow SC11 in this Game buffer. Install its observer in the same dispatch.
     try {
@@ -6875,7 +6897,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (signal?.aborted) throw new SessionError('cancelled');
     const entry = matchEntry;
     const round = entry?.round;
-    if (!entry?.ready || entry.closing || !round.finishSent || round.reward?.snapshot.phase !== 'claimed') {
+    if (!entry?.ready || entry.closing
+        || (!round.aborted && (!round.finishSent || round.reward?.snapshot.phase !== 'claimed'))) {
       throw new SessionError('match-duel-return-unavailable');
     }
     return refreshMatchRoomsAfterGame(entry, { signal, beforeRoomList }, () => {
