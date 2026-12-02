@@ -2809,7 +2809,8 @@ async function renderBattleHud(battle, sourceAvatar, {
       const card = index === active.index ? active : row;
       if (card?.index !== index || card.cardId !== opponentCardIds[index] || !knownOpponentCard(card.cardId)
         || (index === active.index && hp === undefined)) {
-        return { index, cardId: 0 };
+        // A Game foe's reserve stays card 0 until it enters; any other gap here is a card still loading.
+        return { index, cardId: 0, masked: card?.cardId === 0 && opponentCardIds[index] === 0 };
       }
       return index === active.index ? { ...card, hp, alive: hp === null ? null : hp > 0, faceDefeated } : card;
     });

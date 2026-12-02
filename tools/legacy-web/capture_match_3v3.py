@@ -539,6 +539,7 @@ def main():
             for _ in range(args.wait):
                 host.wait_for_timeout(1000)
             for role, page in pages.items():
+                page.evaluate("scrollTo(0, 0)")  # Focusing the chat input can scroll the stage's top row away.
                 page.screenshot(path=str(args.out / f"{role}-after-join.png"))
                 actors[role]["matchPhase"] = page.locator("#lobby-match").get_attribute("data-phase") \
                     if page.locator("#lobby-match").count() else None

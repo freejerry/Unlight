@@ -226,7 +226,7 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
     }
     // CharaCardSelectTabImage: Const.DUEL_CC_VIEW_HP_MAX (100) and above read OVER_HP_STR ("@", the font's ∞) and "∞".
     const overHp = value => Number.isInteger(value) && value >= 100;
-    const values = { name: definition?.name ?? '', hp: dead ? '' : overHp(hp) ? '@' : hp ?? '?', level: definition?.level ?? '?',
+    const values = { name: definition?.name ?? '', hp: dead || !definition ? '' : overHp(hp) ? '@' : hp ?? '?', level: definition?.level ?? '?',
       attack: definition?.ap ?? '?', defense: definition?.dp ?? '?', maxHp: overHp(definition?.hp) ? '∞' : definition?.hp ?? '?' };
     for (const [field, label] of labels) {
       const text = String(values[field]);
@@ -267,7 +267,9 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
         const position = row => row.index === party.activeIndex ? -1 : row.index;
         rows = party.cards.toSorted((a, b) => position(a) - position(b))
           .map((row, column) => ({ row, column }))
-          .filter(({ row }) => Number.isSafeInteger(row.cardId) && row.cardId > 0 && definitions.has(row.cardId));
+          // A masked reserve (card 0) still gets its DuelCharaCardClip: the bare tab with "?" for every value.
+          .filter(({ row }) => row.cardId === 0 ? row.masked === true && row.index !== party.activeIndex
+            : Number.isSafeInteger(row.cardId) && row.cardId > 0 && definitions.has(row.cardId));
       } else {
         rows = party.cards.filter(({ index }) => index !== party.activeIndex).map((row, order) => ({ row, column: order + 1 }));
       }
