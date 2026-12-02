@@ -163,7 +163,8 @@
   pointer-events: auto;
 }
 .quest-battle-chat-label, .quest-battle-skill-name { position: absolute; text-align: center; }
-.quest-battle-chat-label { font: 14px/24px "Bradley Gratis", Georgia, serif; }
+/* ChatTab and SelectedChatTab: bradley 14 with letterSpacing 2. */
+.quest-battle-chat-label { font: 14px/24px "Bradley Gratis", Georgia, serif; letter-spacing: 2px; }
 .quest-battle-skill-name {
   overflow: hidden;
   color: #c0c0c0;
