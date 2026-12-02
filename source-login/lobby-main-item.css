@@ -109,7 +109,8 @@
 .lobby-main-item-button[aria-pressed="true"] > [data-skin="selected"] { visibility: visible; }
 
 .lobby-main-item-inner-label {
-  padding: 2px;
+  /* Flash draws these two pixels above the usual TextField gutter position (glyph top at y 66). */
+  padding: 0 2px;
   font: 10px/14px 'Unlight Main Item Labels', var(--interface-font, serif);
   letter-spacing: 1px;
   text-align: left;
