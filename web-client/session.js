@@ -2523,6 +2523,8 @@ function questRun() {
 }
 
 async function readQuestRoute(questId, signal) {
+  // A Match or Raid duel carries quest 0: there is no route to read.
+  if (!(questId > 0)) return null;
   const params = new URLSearchParams({ id: String(questId) });
   const response = await fetch(`/api/quest-catalog?${params}`, { signal });
   if (!response.ok) return null;

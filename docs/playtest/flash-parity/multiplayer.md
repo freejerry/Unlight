@@ -234,7 +234,7 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 
 尚未對齊：
 
-- 攻防收桌時房主桌面牌與對手牌離場的先後還沒逐格比對：Ruffle 在三個新版頁面同時執行的負載下約 4 秒才取到一張畫面。
+- 攻防收桌的先後依原碼核對，沒有 Flash 逐格畫面：Ruffle 在三個新版頁面同時執行的負載下約 4 秒才取到一張，收桌全程不到半秒。`Duel.determineBattlePointPhase` 先送 `SWEEP_ALL_PLAYER` 再送 `SWEEP_ALL_FOE`，`DuelTable` 把兩段 `getWipeAllTableCardsThread` 依序排進 `GameCtrl.addViewSequence`，所以房主（觀眾畫面的玩家側）桌面牌全部離場後對手牌才開始；每張牌依桌位延遲 `位次×0.04` 秒、以 0.2 秒 `EASE_OUT_EXPO` 飛向牌庫。新版 `sweepQuestTableCards` 同樣先收玩家側、等它結束再收對手側，延遲與緩動取自同一組常數。 [Flash 收桌事件](../../../app/client/src/model/Duel.as#L438) · [Flash 飛牌](../../../app/client/src/view/scene/game/BaseHand.as#L549) · [新版收桌](../../../source-login/quest-battle-move.js#L153)
 - 3vs3 觀戰沒有可用的 Flash 對照畫面：Ruffle 裡的原版觀眾這次沒能進入 3vs3 房間，以下 3vs3 的行為依 Flash 與 Ruby 原碼實作。
 - 觀眾在房主本人選擇換角的當下才進場時，原版會依重送的 `SC28` 打開換角面板；新版在等待下一回合期間不開面板，只在 `SC42` 到達時換角。
 - 進場等待期間發的重述手牌只在空手時實跑過。
@@ -261,7 +261,7 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 - 觀眾看到的房主牌背原本用了對手手牌的小牌背（約 46×64），Flash 的 `AudienceHand` 用的是 `ActionCardClip` 自己的原尺寸牌背（56×86），手牌與桌面都已改正，移動階段觀戰也一併修正。
 - Bonus 計數與提示（INITIAL DAMAGE、技能、一擊擊倒）在對戰改用任務戰鬥核心後就沒有再顯示。現在核心記錄每筆 `sc_duel_bonus_event`，攻防中抵達的排進該組攻防的演出佇列（技能獎勵在擲骰前、初擊獎勵在傷害後），其餘在畫面演到同一階段時播放。任務、對戰與觀戰共用；觀眾只會收到房主的獎勵。
 - 獎勵提示的圖原本只有初擊、技能 ×1 與一擊擊倒。`DuelBonusMessImage` 四種類型都把 `num_w` 停在獎勵數值那一格，所以補匯出技能 ×2 到 ×10 與生還獎勵（`bonus_sur`）×1 到 ×10；沒有圖的數值仍會累加計數。
-- 行動牌正面與原尺寸牌背最外圈的白線，在 `acframe.swf` 裡是 30% 透明（`#FFFFFF4D`）的細線，匯出工具把描邊的透明度丟掉，畫成了不透明白框。`DisplayList` 現在保留描邊透明度，三張牌框已重匯，其餘像素不變。其他用同一個渲染器匯出的卡框（大廳牌組、商店、暗房等）是否也有半透明描邊尚未逐一清查。
+- 行動牌正面與原尺寸牌背最外圈的白線，在 `acframe.swf` 裡是 30% 透明（`#FFFFFF4D`）的細線，匯出工具把描邊的透明度丟掉，畫成了不透明白框。`DisplayList` 現在保留描邊透明度，三張牌框已重匯，其餘像素不變。其他卡框已清查：以 `swfdump` 掃過 `data/image` 全部與 `public/image/card_event` 共 728 個 SWF，帶非不透明描邊的只有 7 個（`acframe`、`effect_hit_slash`、`life_recover`、`chat_base`、`result/lvup_avatar`、`result/itemrank`、`compo/compo_lvup`）。`acframe` 已重匯；打擊、回復與升級特效由 FFDec 或整段影片匯出，透明度原樣保留；`itemrank` 與 `compo_lvup` 的匯出本來就帶 `preserve_stroke_alpha`；`chat_base` 那條描邊完全透明（`#732A7E00`），匯出的底板逐像素檢查沒有這條線。大廳牌組、商店、暗房的卡框沒有半透明描邊。
 
 實跑：房主以「精密射擊」攻擊不防禦的對手時，觀眾畫面先滑入 FEAT 提示、計數由 0 變 1，另一場對戰者自己的畫面在初擊後顯示 Bonus 1。提示的播放時機已照 `BonusMessScene` 排在技能切入之前；這張截圖是調整前的，提示和切入重疊。
 
