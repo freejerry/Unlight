@@ -200,7 +200,7 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 
 原版 `Main.as` 把每一次點擊記為操作時間，等待配對時 `MatchWaitingView` 持續以 `dummyClick` 刷新。對戰中 `GameServer#checkMouseOperation` 在換角階段結束、對手攻擊開始（自己不攻擊）及自己不防禦的防禦開始時檢查：超過 5 分鐘無點擊顯示「警告／暫時無法確認您的操作。若持續這樣的狀態，對戰將會被中斷。」，超過 8 分鐘關閉 Game 與 Match 連線並顯示「因長時間無操作的關係與伺服器的連線中斷。」，按 OK 重新載入。大廳各連線的 `Host` 心跳每 3 分鐘檢查一次，繁中版閒置超過 3 小時同樣關閉並重新載入。新版用共用的操作時鐘重現這三條規則，等待房間時也持續刷新。雙方都不點擊的 3vs3 實跑：開局後約 6 分鐘第 2 回合的檢查點出現警告，約 8 分 20 秒出現中斷提示並離開對局。雲端 Flash 同樣在閒置 5 分鐘後跳出警告框（Ruffle 缺中文字形）。 [原版檢查點](../../../app/client/src/net/server/GameServer.as#L160) · [原版心跳](../../../app/client/src/net/Host.as#L301) · [Flash 與新版並排](multiplayer-3v3/23-idle-warning-flash-vs-native.jpg)
 
-尚待驗收：其餘角色技能的真人實跑、訊息出現時機與 Flash 動畫佇列的逐格對照。`SC62`、`SC63` 畫面表現與 Flash 的對照也還沒做。和局後的領獎已實跑（`capture_match_3v3.py --scenario finish --draw --return`，兩邊同為 #310、都不出戰鬥牌）：第 18 回合後兩端顯示 draw，`MultiDuel#get_reward_result` 把和局當作敗方獎勵，兩端都進領獎、直接領取後回到房間清單，免費場次 3→2、升級後 AP 6/6，與 Ruby 存檔一致。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
+尚待驗收：其餘角色技能的真人實跑、訊息出現時機與 Flash 動畫佇列的逐格對照。`SC63` 的畫面已在上面的技能事件比對過。`SC62`（`MultiDuel#start_turn` 在第一回合前對兩方各送一次武器加成）另以 Flash 訪客 #131 配勇者長劍、新版房主 #310 配妖魔長劍實跑（`capture_match_flash_guest.py --host-weapons 4 --guest-weapons 9`，`match-3v3-fixture.rb` 的第五個參數依站位裝上武器）：兩版角色卡的 ATK 旁都是紅字 +4／+2、DEF 旁白字 −2／−1，位置與字形一致。 [武器加成對照](multiplayer-buffs/10-weapon-bonus-flash-vs-native.jpg)和局後的領獎已實跑（`capture_match_3v3.py --scenario finish --draw --return`，兩邊同為 #310、都不出戰鬥牌）：第 18 回合後兩端顯示 draw，`MultiDuel#get_reward_result` 把和局當作敗方獎勵，兩端都進領獎、直接領取後回到房間清單，免費場次 3→2、升級後 AP 6/6，與 Ruby 存檔一致。對手候補欄的顯示順序、等待中的思考圖示與原版是否一致，仍待 Flash 對照。怪物立繪目前仍只有任務用到的那幾種。
 
 ## 目前整合版
 

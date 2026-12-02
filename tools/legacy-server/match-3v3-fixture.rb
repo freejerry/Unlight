@@ -1,5 +1,6 @@
 # Seed a disposable avatar whose current deck holds one or three original characters for Match checks.
-# Usage: ruby match-3v3-fixture.rb ISOLATED_SERVER_RB PLAYER_NAME AVATAR_NAME CARD_ID[,CARD_ID,CARD_ID]
+# Usage: ruby match-3v3-fixture.rb ISOLATED_SERVER_RB PLAYER_NAME AVATAR_NAME CARD_ID[,CARD_ID,CARD_ID] [WEAPON_ID[,WEAPON_ID,WEAPON_ID]]
+# A weapon ID of 0 leaves that party position unarmed.
 $SERVER_NAME = 'source-match-3v3-fixture'
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
@@ -32,6 +33,13 @@ DB.transaction do
     abort 'Original Binder grant failed' unless card_id == starter || avatar.get_chara_card(card_id)
     row = avatar.refresh.chara_card_decks.flat_map(&:card_inventories).find { |candidate| candidate.chara_card_id == card_id }
     abort 'Original party setup failed' unless row && avatar.update_chara_card_deck(row.id, 1, index).zero?
+  end
+  (ARGV[4] || '').split(',').map { |id| Integer(id, 10) }.each_with_index do |weapon_id, index|
+    next if weapon_id.zero?
+    row = avatar.get_slot_card(SCT_WEAPON, weapon_id, false)
+    abort 'Original weapon grant failed' unless row && index < roster.size
+    error, placed = avatar.update_slot_card_deck(row.id, 1, SCT_WEAPON, index, 0)
+    abort 'Original weapon placement failed' unless error.zero? && placed.id == row.id
   end
   deck = avatar.refresh.chara_card_decks.fetch(1)
   abort "Unexpected original Match deck #{deck.cards_id.inspect}" unless deck.cards_id == roster && avatar.current_deck == 1

@@ -37,10 +37,11 @@ def register(page, origin, name, password):
     page.goto("about:blank")
 
 
-def seed(server, name, avatar_name, roster):
+def seed(server, name, avatar_name, roster, weapons=""):
     result = subprocess.run(
         ["ruby", str(ROOT / "tools/legacy-server/match-3v3-fixture.rb"),
-         str(ROOT / "tools/legacy-server/isolated_server.rb"), name, avatar_name, ",".join(map(str, roster))],
+         str(ROOT / "tools/legacy-server/isolated_server.rb"), name, avatar_name, ",".join(map(str, roster)),
+         *([weapons] if weapons else [])],
         cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC"},
         check=True, timeout=60, capture_output=True, text=True)
     return result.stdout.strip()
@@ -433,6 +434,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--host-roster", default="21,1,31")
     parser.add_argument("--guest-roster", default="21,3,41")
+    parser.add_argument("--host-weapons", default="", help="Weapon card IDs by party position, 0 for none, e.g. 4,0,0")
+    parser.add_argument("--guest-weapons", default="")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--wait", type=int, default=25, help="Seconds to record after the guest joins")
     parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish", "idle"), default="change")
@@ -454,6 +457,7 @@ def main():
             "name": f"m3{role[0]}" + token_hex(4), "password": token_hex(8),
             "avatar": ("對戰" if role == "host" else "挑戰") + token_hex(2).translate(DIGITS),
             "roster": [int(value) for value in roster.split(",")], "frames": [],
+            "weapons": getattr(args, f"{role}_weapons"),
         }
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium, args=["--autoplay-policy=no-user-gesture-required"])
@@ -465,7 +469,7 @@ def main():
             register(page, origin, actor["name"], actor["password"])
             for attempt in range(3):
                 try:
-                    actor["seed"] = seed(server, actor["name"], actor["avatar"], actor["roster"])
+                    actor["seed"] = seed(server, actor["name"], actor["avatar"], actor["roster"], actor["weapons"])
                     break
                 except subprocess.CalledProcessError as error:
                     # The original name check can refuse a random name; the account still has no avatar.
