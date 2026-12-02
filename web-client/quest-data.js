@@ -37,6 +37,7 @@ export const QUEST_EXP_REPLY = 7;
 export const QUEST_LEVEL_REPLY = 8;
 export const QUEST_GEMS_REPLY = 10;
 export const QUEST_ITEM_GRANTED_REPLY = 11;
+export const QUEST_SLOT_GRANTED_REPLY = 12; // sc_get_slot_card (inventory, kind, card)
 export const QUEST_PART_GRANTED_REPLY = 133;
 export const QUEST_CHARACTER_AWARD_REPLY = 13;
 export const QUEST_MAP_FLAG_REPLY = 26;
@@ -795,6 +796,16 @@ export function readQuestItemReply(reply) {
   reply.done();
   if (inventoryId < 1 || (granted && itemId < 1)) throw new Error('Invalid quest item reply.');
   return { inventoryId, itemId };
+}
+
+export function readQuestSlotGrantReply(reply) {
+  if (reply.command !== QUEST_SLOT_GRANTED_REPLY) throw new Error('Unexpected quest slot card reply.');
+  const inventoryId = reply.int();
+  const kind = reply.int();
+  const cardId = reply.int();
+  reply.done();
+  if (inventoryId < 1 || cardId < 1 || kind < 0 || kind > 2) throw new Error('Invalid quest slot card reply.');
+  return { inventoryId, kind, cardId };
 }
 
 export function readAvatarPartGrantReply(reply) {

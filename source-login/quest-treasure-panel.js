@@ -1,4 +1,5 @@
 import { renderCharacterCard } from './character-card.js';
+import { readTreasureCatalog, treasureCardFace } from './treasure-card-face.js';
 
 const art = new URL('./quest-result-art/', import.meta.url);
 const width = 780;
@@ -150,6 +151,25 @@ async function prepareGemFace(face, gem, amount) {
   return true;
 }
 
+function granted(treasure) {
+  return [2, 3].includes(treasure?.type) && !treasure.card && Number.isSafeInteger(treasure.value) && treasure.value > 0
+    && Number.isSafeInteger(treasure.grant?.inventoryId) && treasure.grant.inventoryId > 0;
+}
+
+/** WeaponCardClip, EventCardClip or ItemCardClip inside the panel's card. */
+async function prepareGrantedFace(face, { type, slotType, value }, signal) {
+  const reward = { type, id: value, slotType };
+  const catalog = await readTreasureCatalog([reward], null, signal);
+  const built = catalog && await treasureCardFace(face.ownerDocument, reward, catalog, signal).catch(() => null);
+  if (!built || signal.aborted) return false;
+  Object.assign(built.style, { position: 'absolute', left: '0', top: '0' });
+  face.append(built);
+  face.setAttribute('role', 'img');
+  const name = catalog.names?.[`${type}_${value}_${type === 2 ? slotType : 0}`];
+  if (typeof name === 'string') face.setAttribute('aria-label', name);
+  return true;
+}
+
 function rewardKey(treasure, card, land) {
   const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
   if (!positiveInteger(treasure?.treasureId)) return null;
@@ -157,6 +177,8 @@ function rewardKey(treasure, card, land) {
       && treasure.card?.cardId === card.id && [card.id, treasure.card.inventoryId].every(positiveInteger)) {
     return `card:${treasure.card.inventoryId}`;
   }
+  // TG_SLOT_CARD and TG_AVATAR_ITEM: the inventory row the server created for this chest.
+  if (granted(treasure)) return `grant:${treasure.type}:${treasure.grant.inventoryId}`;
   // A fixed Gem award belongs to the matched quest inventory and land and grants no physical card.
   if (treasure.card || card || !positiveInteger(treasure.amount) || !Number.isSafeInteger(treasure.balance)
       || treasure.balance < treasure.amount || (treasure.type !== undefined && treasure.type !== 5)
@@ -170,7 +192,8 @@ function rewardKey(treasure, card, land) {
 export function mountQuestTreasurePanel(view, { treasure, card, land, assets, signal, onConfirm, onSound }) {
   const key = rewardKey(treasure, card, land);
   if (!view || signal?.aborted || !key || typeof onConfirm !== 'function') return unavailable;
-  const isGem = !card;
+  const physical = !card && granted(treasure);
+  const isGem = !card && !physical;
   const state = presentations.get(view) ?? { active: null, acknowledged: new Set() };
   if (state.acknowledged.has(key)) return alreadyShown;
   if (state.active) return state.active.key === key ? state.active.handle : unavailable;
@@ -187,6 +210,7 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
   if (treasure.slotType !== undefined) dialog.dataset.slotType = String(treasure.slotType);
   if (land) Object.assign(dialog.dataset, { questInventoryId: String(land.inventoryId), landSlot: String(land.slot) });
   if (isGem) dialog.dataset.gemBalance = String(treasure.balance);
+  else if (physical) dialog.dataset.grantInventoryId = String(treasure.grant.inventoryId);
   else Object.assign(dialog.dataset, { cardId: String(card.id), cardInventoryId: String(treasure.card.inventoryId) });
   const title = add(dialog, 'h2', 'quest-map-treasure-title');
   title.className = 'sr-only';
@@ -195,9 +219,9 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
   const content = add(dialog, 'div');
   Object.assign(content.style, { position: 'absolute', inset: '0', pointerEvents: 'none',
     perspective: `${focalLength}px`, perspectiveOrigin: `${width / 2}px ${height / 2}px` });
-  const face = view.ownerDocument.createElement(isGem ? 'div' : 'canvas');
+  const face = view.ownerDocument.createElement(card ? 'canvas' : 'div');
   face.id = isGem ? 'quest-map-treasure-gem' : 'quest-map-treasure-card';
-  if (!isGem) face.dataset.cardId = String(card.id);
+  if (card) face.dataset.cardId = String(card.id);
 
   function dispose() {
     if (visual.aborted) return;
@@ -228,7 +252,8 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
 
     const loaded = await liveResult(Promise.all([
       prepareLayer(panel), prepareLayer(layers.back), prepareLayer(ok.up), prepareLayer(ok.over), prepareLayer(ok.down),
-      isGem ? prepareGemFace(face, source.gem, treasure.amount) : renderCharacterCard(face, card, { signal: visual }),
+      isGem ? prepareGemFace(face, source.gem, treasure.amount)
+        : physical ? prepareGrantedFace(face, treasure, visual) : renderCharacterCard(face, card, { signal: visual }),
     ]), visual);
     if (!loaded || visual.aborted || !loaded[0] || !loaded[1] || !loaded[2] || !loaded[5]) return false;
     const [plate, backArt, up, over, down] = loaded;
@@ -268,7 +293,8 @@ export function mountQuestTreasurePanel(view, { treasure, card, land, assets, si
     button.addEventListener('click', () => {
       if (button.disabled || dialog.dataset.state !== 'ready' || visual.aborted) return;
       button.disabled = true;
-      if (isGem || treasure.type === 6) {
+      // A chest met on the way waits for the session before the route opens again.
+      if (treasure.type !== 1 || land) {
         void confirmReward();
         return;
       }

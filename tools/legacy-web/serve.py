@@ -236,6 +236,7 @@ def native_quest_catalog():
     treasure_types = {}
     fixed_gem_treasures = {}
     fixed_character_treasures = {}
+    fixed_grant_treasures = {}
     own_card_treasures = {}
     bonus_game_treasures = {}
     character_cards = {}
@@ -258,6 +259,9 @@ def native_quest_catalog():
                     # Source TREASURE_ALLOC_TYPE_NONE, TG_CHARA_CARD and TG_GEM.
                     if treasure_type == 1 and value in character_cards:
                         fixed_character_treasures[treasure_id] = fixed
+                    elif treasure_type in (2, 3) and slot_type <= 2:
+                        # TG_SLOT_CARD and TG_AVATAR_ITEM create one inventory row of the stored card or item.
+                        fixed_grant_treasures[treasure_id] = fixed
                     elif treasure_type == 5:
                         fixed_gem_treasures[treasure_id] = fixed
                     elif treasure_type == 6 and slot_type == 1 and value == 1:
@@ -300,6 +304,8 @@ def native_quest_catalog():
                             contents["fixedBattleGemTreasure"] = gem_treasure
                     if treasure_id in fixed_character_treasures:
                         contents["fixedCharacterTreasure"] = fixed_character_treasures[treasure_id]
+                    if treasure_id in fixed_grant_treasures:
+                        contents["fixedGrantTreasure"] = fixed_grant_treasures[treasure_id]
                     if enemy_id > 0 and event_id == 0:
                         if treasure_id in own_card_treasures:
                             contents["ownCardTreasure"] = own_card_treasures[treasure_id]
@@ -1171,7 +1177,7 @@ def create_app(
                 "quest-battle-buff.js",
                 "quest-battle-weapon-modifiers.js",
                 "quest-dice-roll.js", "quest-hit-effect.js", "quest-battle-trap.js",
-                "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js",
+                "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js", "treasure-card-face.js",
                 "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
             ):

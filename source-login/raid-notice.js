@@ -1,11 +1,9 @@
 import { playQuestBattleEffect } from './bgm.js';
-import { renderCharacterCard } from './character-card.js';
-import { renderDeckSlotCard } from './lobby-deck-slot-card.js';
 import { loadTreasureArt, renderGemCardFace } from './quest-treasure-panel.js';
+import { box, picture, readTreasureCatalog, treasureCardFace } from './treasure-card-face.js';
 import { PROFOUND_NOTICE, profoundNoticePage, profoundRewardName } from '/raid-data.js';
 
 const raidArt = '/source-login/raid-art/';
-const itemFrame = '/source-login/lobby-shop-art/card-frame-0.png'; // CardFrame.FRAME_GREEN
 const stage = { width: 780, height: 680 };
 const focalLength = stage.width / (2 * Math.tan(15 * Math.PI / 360));
 const rankingRows = 10; // ProfoundNoticePanel._SHOW_RANKING_NUM
@@ -17,21 +15,6 @@ const messages = {
   [PROFOUND_NOTICE.win]: '成功擊破渦「__PRF__」了！\n恭喜！',
   [PROFOUND_NOTICE.failed]: '渦「__PRF__」的「__B_NAME__」擊破失敗。',
 };
-const rewardKey = ({ type, id, slotType }) => `${type}_${id}_${type === 2 ? slotType : 0}`;
-
-function box(node, x, y, width, height) {
-  Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
-  return node;
-}
-
-function picture(document, url, x, y, width, height) {
-  const image = document.createElement('img');
-  image.alt = '';
-  image.draggable = false;
-  image.src = url;
-  return box(image, x, y, width, height);
-}
-
 function raidPicture(document, { file, x, y, width, height }) {
   if (!/^[a-z\d][a-z\d._-]*\.png$/i.test(file)) throw new Error('Invalid Raid artwork');
   return picture(document, raidArt + file, x, y, width, height);
@@ -49,75 +32,11 @@ function skinned(button, descriptor, source) {
   }
 }
 
-let itemIndex;
-function readItems(signal) {
-  itemIndex ??= fetch('/source-login/item-inventory-art/index.json', { redirect: 'error' })
-    .then(response => (response.ok ? response.json() : null)).catch(() => null);
-  return Promise.race([itemIndex, new Promise(resolve => { signal.addEventListener('abort', () => resolve(null), { once: true }); })]);
-}
-
-const catalogs = new Map();
-/** The names, card faces and rank rewards ProfoundNoticePanel reads from the client's master data. */
-async function readRewardCatalog(treasures, level, signal) {
-  const query = new URLSearchParams();
-  for (const treasure of treasures) if (treasure.type >= 1 && treasure.type <= 4) query.append('item', rewardKey(treasure));
-  if (level !== null) query.append('level', String(level));
-  const key = query.toString();
-  if (!catalogs.has(key)) {
-    catalogs.set(key, fetch(`/api/raid-reward-catalog?${key}`, { signal: AbortSignal.timeout(5000) })
-      .then(response => (response.ok ? response.json() : null)).catch(() => null));
-  }
-  const catalog = await catalogs.get(key);
-  if (!catalog) catalogs.delete(key);
-  return signal.aborted ? null : catalog ?? { names: {}, cards: {}, bonus: null };
-}
-
-/** ItemCardClip and PartCardClip: the green frame, the picture, the name and the caption. */
-async function itemFace(document, entry, [imageX, imageY]) {
-  const { icon, name, caption } = entry ?? {};
-  if (!icon || typeof icon.url !== 'string' || !icon.url.startsWith('/source-login/')) return null;
-  const face = document.createElement('div');
-  const frame = picture(document, itemFrame, 0, 0, 168, 240);
-  let image;
-  let loaded;
-  if (icon.atlas) {
-    // An avatar part's icon is one cell of a sheet.
-    const { x, y, sheetWidth, sheetHeight } = icon.atlas;
-    image = box(document.createElement('div'), imageX + icon.x, imageY + icon.y, icon.width, icon.height);
-    Object.assign(image.style, { backgroundImage: `url("${icon.url}")`, backgroundPosition: `${-x}px ${-y}px`,
-      backgroundSize: `${sheetWidth}px ${sheetHeight}px` });
-    const sheet = document.createElement('img');
-    sheet.src = icon.url;
-    loaded = sheet.decode();
-  } else {
-    image = picture(document, icon.url, imageX + icon.x, imageY + icon.y, icon.width, icon.height);
-    loaded = image.decode();
-  }
-  const title = box(document.createElement('span'), 0, 5, 164, 100);
-  title.className = 'raid-notice-card-name';
-  title.textContent = name ?? '';
-  const text = box(document.createElement('span'), 15, 180, 144, 90);
-  text.className = 'raid-notice-card-caption';
-  text.textContent = caption ?? '';
-  face.append(frame, image, title, text);
-  await Promise.all([frame.decode(), loaded]);
-  return face;
-}
-
 /** TreasureCardClip.createNoticeTreasure: the card of one reward, or null when its face cannot be built. */
 async function rewardFace(document, treasure, catalog, signal) {
   try {
-    const { type, id, num } = treasure;
-    if (type === 1 || type === 2) {
-      const card = catalog.cards?.[rewardKey(treasure)];
-      const canvas = document.createElement('canvas');
-      const drawn = card && await (type === 1 ? renderCharacterCard(canvas, card, { signal }) : renderDeckSlotCard(canvas, card, { signal }));
-      return drawn ? canvas : null;
-    }
-    if (type === 3 || type === 4) {
-      const items = await readItems(signal);
-      return items ? await itemFace(document, (type === 3 ? items.items : items.parts)?.[id], type === 3 ? [83, 100] : [20, 35]) : null;
-    }
+    const { type, num } = treasure;
+    if (type >= 1 && type <= 4) return await treasureCardFace(document, treasure, catalog, signal);
     if (type === 5) {
       const art = await loadTreasureArt(null, signal);
       const face = document.createElement('div');
@@ -342,7 +261,7 @@ export function mountRaidNotice(view, { art, session, signal, onNext }) {
         return { type: kind, id, num, slotType };
       }).filter(item => item.type !== 0));
       const [all = [], rank = [], defeat = [], found = []] = groups;
-      const catalog = readRewardCatalog([...all, ...rank, ...defeat, ...found], null, scope);
+      const catalog = readTreasureCatalog([...all, ...rank, ...defeat, ...found], null, scope);
       for (const node of [...foundRewards, joinReward, ...defeatRewards, ...rankRewards]) node.hidden = true;
       void catalog.then((loaded) => {
         if (!loaded || current !== notice) return;
@@ -367,7 +286,7 @@ export function mountRaidNotice(view, { art, session, signal, onNext }) {
       page = 0;
       bonus = null;
       setRanking(notice, true);
-      void readRewardCatalog([], notice.treasureLevel, scope).then((loaded) => {
+      void readTreasureCatalog([], notice.treasureLevel, scope).then((loaded) => {
         if (!loaded || current !== notice) return;
         bonus = loaded.bonus;
         paintRanking(false);

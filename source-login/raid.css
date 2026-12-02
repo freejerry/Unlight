@@ -548,7 +548,7 @@
 #lobby-raid .raid-notice-card { transform-origin: 80px 50%; }
 #lobby-raid .raid-notice-card-face { top: 0; left: 0; width: 168px; height: 240px; }
 /* ResultNameLabel and ResultTextLabel under GlowFilter(white, 2, strength 16). */
-#lobby-raid :is(.raid-notice-card-name, .raid-notice-card-caption) {
+:is(.treasure-card-name, .treasure-card-caption) {
   box-sizing: border-box;
   padding: 2px 2px 0;
   overflow: hidden;
@@ -559,8 +559,10 @@
   -webkit-text-stroke: 2px #fff;
   paint-order: stroke fill;
 }
-#lobby-raid .raid-notice-card-name { white-space: nowrap; }
-#lobby-raid .raid-notice-card-caption { font-size: 9px; line-height: 11px; overflow-wrap: anywhere; }
+.treasure-card-name { white-space: nowrap; }
+/* The quest treasure panel shows the same faces. */
+.treasure-card-face > * { position: absolute; margin: 0; max-width: none; }
+.treasure-card-caption { font-size: 9px; line-height: 11px; overflow-wrap: anywhere; }
 /* ResultCardNumLabel: "x" in 24 px Bradley and the count in 32 px mincho, under GlowFilter(black, 2, strength 16). */
 #lobby-raid .raid-notice-number {
   box-sizing: border-box;

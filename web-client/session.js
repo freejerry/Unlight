@@ -65,7 +65,7 @@ import {
   QUEST_REWARD_HIGH_REQUEST, QUEST_REWARD_LOW_REQUEST, QUEST_REWARD_NEXT_REQUEST, QUEST_REWARD_TAKE_REQUEST,
   QUEST_REWARD_AWARD_REPLY, QUEST_REWARD_CANDIDATES_REPLY, QUEST_REWARD_BASE_DICE_REPLY,
   QUEST_REWARD_DECISION_REPLY, QUEST_REWARD_ROLLED_DICE_REPLY, QUEST_REWARD_FINAL_REPLY,
-  QUEST_ITEM_USE_REQUEST, QUEST_ITEM_GRANTED_REPLY, QUEST_ITEM_CONSUMED_REPLY, QUEST_PART_GRANTED_REPLY,
+  QUEST_ITEM_USE_REQUEST, QUEST_ITEM_GRANTED_REPLY, QUEST_SLOT_GRANTED_REPLY, readQuestSlotGrantReply, QUEST_ITEM_CONSUMED_REPLY, QUEST_PART_GRANTED_REPLY,
   readQuestDeletedReply, readQuestDiscoveryReply, readQuestInventoryReply, readQuestMapReply,
   readQuestSearchReply, readQuestEnergyReply, readQuestErrorReply,
   readQuestNextLandReply, readQuestEncounterReply, readQuestDuelStartReply,
@@ -346,6 +346,8 @@ const QUEST_LAND_SLOTS = 15;
 const QUEST_GEM_TREASURE_TYPE = 5; // Original TG_GEM.
 const QUEST_CHARACTER_TREASURE_TYPE = 1; // Original TG_CHARA_CARD.
 const QUEST_OWN_CARD_TREASURE_TYPE = 6; // Original TG_OWN_CARD.
+const QUEST_SLOT_CARD_TREASURE_TYPE = 2; // Original TG_SLOT_CARD.
+const QUEST_ITEM_TREASURE_TYPE = 3; // Original TG_AVATAR_ITEM.
 const QUEST_BONUS_GAME_TREASURE_TYPE = 7; // Original TG_BONUS_GAME.
 const QUEST_VANGUARD_KINDS = new Set([0, 8, 13]); // Original ordinary, reborn, and episode characters.
 const QUEST_BOSS_KIND = 2; // Original QT_BOSS.
@@ -2353,9 +2355,14 @@ async function sendQuestStart(socket, signal, selected, deckIndex, markDispatche
 }
 
 async function submitQuestLand(socket, signal, { inventoryId, deckIndex }, slot, markDispatched, markEncounter,
-  { emptyTerrain = false, fixedGemTreasure = null, firstLand, expectBattle = false, strictTerrain = false,
-    previousProgress = 0, onArrival } = {}) {
-  const peaceful = emptyTerrain || fixedGemTreasure !== null;
+  { emptyTerrain = false, fixedGemTreasure = null, fixedTerrainGrant = null, firstLand, expectBattle = false,
+    strictTerrain = false, previousProgress = 0, knowsCard, onArrival } = {}) {
+  const peaceful = emptyTerrain || fixedGemTreasure !== null || fixedTerrainGrant !== null;
+  const fixedTerrainTreasure = fixedGemTreasure ?? fixedTerrainGrant;
+  // The rows Avatar#get_chara_card, #get_slot_card and #get_item create for this land.
+  const cards = [];
+  const grants = [];
+  let terrainGrant = null;
   const terminal = firstLand?.nextMask === 0;
   let arrived = false;
   let encounter = null;
@@ -2375,7 +2382,8 @@ async function submitQuestLand(socket, signal, { inventoryId, deckIndex }, slot,
       QUEST_PROGRESS_REPLY, QUEST_FINISH_REPLY, QUEST_DELETED_REPLY, QUEST_ERROR_REPLY,
       ...(peaceful || firstLand ? [QUEST_DECK_STATE_REPLY, QUEST_DUEL_FINISH_REPLY] : []),
       ...(fixedGemTreasure || firstLand ? [QUEST_GEMS_REPLY] : []),
-      ...(fixedGemTreasure || strictTerrain ? [QUEST_TREASURE_REPLY] : []),
+      ...(fixedTerrainTreasure || strictTerrain ? [QUEST_TREASURE_REPLY] : []),
+      ...(fixedTerrainGrant ? [QUEST_CHARACTER_AWARD_REPLY, QUEST_ITEM_GRANTED_REPLY, QUEST_SLOT_GRANTED_REPLY] : []),
       ...(firstLand ? [QUEST_MAP_FLAG_REPLY, QUEST_MAP_CLEAR_COUNT_REPLY] : []),
     ], (reply) => {
       if (invalid) return;
@@ -2416,12 +2424,40 @@ async function submitQuestLand(socket, signal, { inventoryId, deckIndex }, slot,
             }
             progress = update.progress;
             if (strictTerrain) terrainReceivedAt = performance.now();
-            if (!fixedGemTreasure) resolve(null); // The original callback may still settle this quest.
+            if (!fixedTerrainTreasure) resolve(null); // The original callback may still settle this quest.
+            break;
+          }
+          case QUEST_CHARACTER_AWARD_REPLY:
+          case QUEST_ITEM_GRANTED_REPLY:
+          case QUEST_SLOT_GRANTED_REPLY: {
+            if (progress === null) throw new SessionError('protocol');
+            const { type, slotType, value } = fixedTerrainGrant;
+            let own;
+            if (reply.command === QUEST_CHARACTER_AWARD_REPLY) {
+              const card = readQuestCharacterAwardReply(reply);
+              if (knowsCard?.(card.inventoryId) || cards.some(({ inventoryId }) => inventoryId === card.inventoryId)
+                  || cards.length >= MAX_QUEST_ROWS) throw new SessionError('protocol');
+              cards.push(card);
+              own = type === QUEST_CHARACTER_TREASURE_TYPE && card.cardId === value && { card };
+            } else {
+              const item = reply.command === QUEST_ITEM_GRANTED_REPLY;
+              const row = item ? readQuestItemReply(reply) : readQuestSlotGrantReply(reply);
+              if (grants.length >= MAX_QUEST_ROWS || grants.some((grant) => grant.item === item && grant.inventoryId === row.inventoryId)) {
+                throw new SessionError('protocol');
+              }
+              const grant = Object.freeze({ item, ...row });
+              grants.push(grant);
+              own = (item ? type === QUEST_ITEM_TREASURE_TYPE && row.itemId === value
+                : type === QUEST_SLOT_CARD_TREASURE_TYPE && row.kind === slotType && row.cardId === value) && { grant };
+            }
+            // The chest's own row comes first; an achievement it completes may add others.
+            if (own && !terrainGrant && !treasure) terrainGrant = own;
             break;
           }
           case QUEST_GEMS_REPLY: {
             const { value } = readQuestSettlementValueReply(reply);
-            if (progress === null || (strictTerrain && (!fixedGemTreasure || gemBalance !== null))
+            // quest_all_clear on the last land can complete an achievement that pays Gems.
+            if (progress === null || (strictTerrain && !fixedTerrainGrant && !terminal && (!fixedGemTreasure || gemBalance !== null))
                 || (fixedGemTreasure && !treasure
                 && (gemBalance !== null || value < fixedGemTreasure.value))) throw new SessionError('protocol');
             gemBalance = value;
@@ -2436,9 +2472,12 @@ async function submitQuestLand(socket, signal, { inventoryId, deckIndex }, slot,
           }
           case QUEST_TREASURE_REPLY: {
             // SC25 has no inventory ID and belongs to this one outstanding, matched land entry.
-            if (!fixedGemTreasure || gemBalance === null || treasure) throw new SessionError('protocol');
-            readMatchingQuestTreasure(reply, fixedGemTreasure);
-            treasure = strictTerrain ? fixedGemReceipt(fixedGemTreasure, gemBalance)
+            if (!fixedTerrainTreasure || treasure || (fixedGemTreasure ? gemBalance === null : !terrainGrant)) {
+              throw new SessionError('protocol');
+            }
+            readMatchingQuestTreasure(reply, fixedTerrainTreasure);
+            treasure = fixedTerrainGrant ? { ...fixedTerrainGrant, ...terrainGrant, receivedAt: performance.now() }
+              : strictTerrain ? fixedGemReceipt(fixedGemTreasure, gemBalance)
               : { treasureId: fixedGemTreasure.treasureId, amount: fixedGemTreasure.value, balance: gemBalance };
             resolve(null);
             break;
@@ -2500,7 +2539,9 @@ async function submitQuestLand(socket, signal, { inventoryId, deckIndex }, slot,
     if (invalid || (deleted && !finish) || (firstLand && Boolean(finish) !== terminal)) throw new SessionError('protocol');
     return {
       slot, encounter: null, progress, finish,
-      ...(emptyTerrain ? { emptyTerrain: true } : {}), ...(treasure ? { fixedGemTreasure: treasure } : {}),
+      ...(emptyTerrain ? { emptyTerrain: true } : {}),
+      ...(treasure ? { [fixedTerrainGrant ? 'cardTreasure' : 'fixedGemTreasure']: treasure } : {}),
+      cards, grants,
       ...(firstLand ? { gemBalance, map } : {}),
       ...(strictTerrain ? { terrainReceivedAt } : {}),
     };
@@ -2539,7 +2580,7 @@ async function readQuestRoute(questId, signal) {
   if (!Array.isArray(positions) || positions.length > QUEST_LAND_SLOTS) return null;
   const nodes = new Map();
   for (const { slot, id, name, caption, stage, nextMask, enemyId, eventNo, emptyTerrain, fixedGemTreasure,
-    fixedBattleGemTreasure, fixedCharacterTreasure, ownCardTreasure, bonusGameTreasure, nextSlots } of positions) {
+    fixedBattleGemTreasure, fixedCharacterTreasure, fixedGrantTreasure, ownCardTreasure, bonusGameTreasure, nextSlots } of positions) {
     if (!validQuestSlot(slot) || nodes.has(slot) || !validQuestCardId(id) || typeof name !== 'string'
         || typeof caption !== 'string' || !Array.isArray(nextSlots) || nextSlots.length > 3
         || new Set(nextSlots).size !== nextSlots.length || nextSlots.some((next) => !validQuestSlot(next)
@@ -2551,10 +2592,19 @@ async function readQuestRoute(questId, signal) {
       emptyTerrain: ordinaryMap && emptyTerrain === true && enemyId === 0,
       fixedGemTreasure: ordinaryMap && emptyTerrain === false && enemyId === 0
         ? verifiedFixedTreasure(fixedGemTreasure, QUEST_GEM_TREASURE_TYPE) : null,
+      // A land without an enemy hands its chest over on arrival: SC13, SC12 or SC11, then SC25.
+      fixedTerrainGrant: ordinaryMap && emptyTerrain === false && enemyId === 0 && eventNo === 0
+        ? verifiedFixedTreasure(fixedCharacterTreasure, QUEST_CHARACTER_TREASURE_TYPE) ?? (fixedGrantTreasure?.slotType <= 2
+          ? verifiedFixedTreasure(fixedGrantTreasure, fixedGrantTreasure.type === QUEST_ITEM_TREASURE_TYPE
+            ? QUEST_ITEM_TREASURE_TYPE : QUEST_SLOT_CARD_TREASURE_TYPE) : null) : null,
       fixedBattleGemTreasure: ordinaryMap && storyNo === 0 && eventNo === 0 && validQuestCardId(enemyId)
         ? verifiedFixedTreasure(fixedBattleGemTreasure, QUEST_GEM_TREASURE_TYPE) : null,
-      fixedCharacterTreasure: ordinaryMap && storyNo === 0 && nextMask === 0 && validQuestCardId(enemyId)
+      fixedCharacterTreasure: ordinaryMap && storyNo === 0 && validQuestCardId(enemyId)
         ? verifiedFixedTreasure(fixedCharacterTreasure, QUEST_CHARACTER_TREASURE_TYPE) : null,
+      // TG_SLOT_CARD and TG_AVATAR_ITEM: Avatar#get_slot_card sends SC12 and Avatar#get_item SC11 before the chest.
+      fixedGrantTreasure: ordinaryMap && storyNo === 0 && validQuestCardId(enemyId) && fixedGrantTreasure?.slotType <= 2
+        ? verifiedFixedTreasure(fixedGrantTreasure, fixedGrantTreasure.type === QUEST_ITEM_TREASURE_TYPE
+          ? QUEST_ITEM_TREASURE_TYPE : QUEST_SLOT_CARD_TREASURE_TYPE) : null,
       ownCardTreasure: ordinaryMap && storyNo === 0 && eventNo === 0 && nextMask > 0 && validQuestCardId(enemyId)
         && ownCardTreasure?.slotType === 1 && ownCardTreasure.value === 1
         ? verifiedFixedTreasure(ownCardTreasure, QUEST_OWN_CARD_TREASURE_TYPE) : null,
@@ -2650,16 +2700,20 @@ function nextBattleLands(positions, slot, progress) {
     .map(({ slot, id, name, caption, enemyId }) => ({ slot, id, name, caption, enemyId }));
 }
 
-function nextSceneLands(positions, slot, progress, includeGemTerrain = false) {
+function nextSceneLands(positions, slot, progress) {
   const current = positions?.get(slot);
   return Object.freeze((current?.nextSlots ?? []).flatMap((next) => {
-    const { id, name, caption, stage, nextMask, enemyId, fixedGemTreasure } = positions.get(next);
+    const { id, name, caption, stage, nextMask, enemyId, emptyTerrain, fixedGemTreasure, fixedTerrainGrant } = positions.get(next);
     const allowed = current.nextMask & (1 << (2 - next % 3)); // Original column mask is top 4, middle 2, bottom 1.
     if (!allowed || (progress & (1 << next)) !== 0 || stage === null || nextMask === null) return [];
     const land = { slot: next, id, name, caption, enemyId, stage };
     if (enemyId !== null) return [Object.freeze(land)];
-    if (!includeGemTerrain || !fixedGemTreasure || !nextSceneLands(positions, next, progress).length) return [];
-    return [Object.freeze({ ...land, enemyId: 0, fixedGemTreasure: Object.freeze({ ...fixedGemTreasure }) })];
+    // A land without an enemy clears on arrival: it ends the Quest there or opens the lands behind it.
+    if (nextMask > 0 && !nextSceneLands(positions, next, progress | (1 << next)).length) return [];
+    if (emptyTerrain) return [Object.freeze({ ...land, enemyId: 0, emptyTerrain: true })];
+    if (fixedGemTreasure) return [Object.freeze({ ...land, enemyId: 0, fixedGemTreasure: Object.freeze({ ...fixedGemTreasure }) })];
+    if (fixedTerrainGrant) return [Object.freeze({ ...land, enemyId: 0, fixedTerrainGrant: Object.freeze({ ...fixedTerrainGrant }) })];
+    return [];
   }));
 }
 
@@ -3007,7 +3061,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   const characterTreasure = land?.fixedCharacterTreasure ?? ownCardTreasure;
   const fixedBattleGemTreasure = land?.fixedBattleGemTreasure;
   const bonusGameTreasure = land?.bonusGameTreasure;
-  const fixedTreasure = characterTreasure ?? fixedBattleGemTreasure;
+  const grantTreasure = characterTreasure ? null : land?.fixedGrantTreasure;
+  const fixedTreasure = characterTreasure ?? grantTreasure ?? fixedBattleGemTreasure;
   const treasureMap = (fixedTreasure || bonusGameTreasure) && land.nextMask === 0
     ? expectedTreasureMapUpdate(land, continuation.mapBefore) : null;
   // A Watch spectator reads the host's side as masked draws and drops and never sends a request.
@@ -3021,6 +3076,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     ? { ...card, id: -(++maskedCardSequence) } : card)) } : deal);
   let treasureStage = 'progress';
   let treasureCard;
+  let treasureGrant;
+  // Items and slot cards this settlement created, the chest's own and any an achievement added.
+  const grants = [];
   let duelGemBalance = null;
   let treasureBalance;
   let treasure;
@@ -4327,13 +4385,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const receipt = continuation.reconcile({
         kind: 'land-progress', inventoryId, questId, deckIndex, damage,
         avatar: { ...settlementAvatar }, map: { ...settlementMap, progress }, cards: [...awards.values()],
-        ...(treasure ? { treasure } : {}),
+        grants: grants.slice(), ...(treasure ? { treasure } : {}),
       });
       run.progress = progress;
       run.damage = damage;
       clearTimeout(outcomeDeadline);
       outcomeReceipt = freezeQuestReceipt(receipt);
-      outcomeNextLands = nextSceneLands(run.positions, slot, progress, Boolean(fixedBattleGemTreasure || bonusGameTreasure));
+      outcomeNextLands = nextSceneLands(run.positions, slot, progress);
       outcomeState = 'land-cleared';
       publishBattlePhase(true);
     }).catch(() => { if (!signal.aborted) failQuestOutcome(); });
@@ -4726,6 +4784,25 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         if (awards.size < MAX_QUEST_ROWS && !awards.has(card.inventoryId)) awards.set(card.inventoryId, card);
         break;
       }
+      case QUEST_ITEM_GRANTED_REPLY:
+      case QUEST_SLOT_GRANTED_REPLY: {
+        const item = reply.command === QUEST_ITEM_GRANTED_REPLY;
+        const row = item ? readQuestItemReply(reply) : readQuestSlotGrantReply(reply);
+        if (grants.length >= MAX_QUEST_ROWS || grants.some((grant) => grant.item === item && grant.inventoryId === row.inventoryId)) {
+          return failQuestOutcome();
+        }
+        const grant = Object.freeze({ item, ...row });
+        grants.push(grant);
+        const chest = item ? grantTreasure.type === QUEST_ITEM_TREASURE_TYPE && row.itemId === grantTreasure.value
+          : grantTreasure.type === QUEST_SLOT_CARD_TREASURE_TYPE && row.kind === grantTreasure.slotType
+            && row.cardId === grantTreasure.value;
+        // The chest's own grant follows SC19; an achievement it completes may add others before SC25.
+        if (chest && expectsFixedTreasure() && treasureStage === 'award') {
+          treasureGrant = grant;
+          treasureStage = 'treasure';
+        }
+        break;
+      }
       case QUEST_TREASURE_REPLY: {
         if (expectsBonusTreasure()) {
           if (treasureStage !== 'treasure') return failQuestOutcome();
@@ -4736,7 +4813,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         if (!expectsFixedTreasure() || treasureStage !== 'treasure') return failQuestOutcome();
         readMatchingQuestTreasure(reply, fixedTreasure);
         treasure = fixedBattleGemTreasure ? fixedGemReceipt(fixedBattleGemTreasure, treasureBalance)
-          : { ...characterTreasure, card: treasureCard, ...(ownCardTreasure ? { receivedAt: performance.now() } : {}) };
+          : grantTreasure ? { ...grantTreasure, grant: treasureGrant, receivedAt: performance.now() }
+          : { ...characterTreasure, card: treasureCard, ...(ownCardTreasure || hasNextLand() ? { receivedAt: performance.now() } : {}) };
         treasureStage = 'damage';
         break;
       }
@@ -4781,7 +4859,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (fixedBattleGemTreasure && progress !== null) run.progress = progress;
       settlement = applySettlement({
         ...questFinish, questId, avatar: { ...settlementAvatar }, map: { ...settlementMap, progress },
-        cards: [...awards.values()], ...(treasure ? { treasure } : {}),
+        cards: [...awards.values()], grants: grants.slice(), ...(treasure ? { treasure } : {}),
       });
       if (onStateChange) {
         clearTimeout(outcomeDeadline);
@@ -4923,6 +5001,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY, QUEST_MESSAGE_REPLY, QUEST_MESSAGE_STR_DATA_REPLY,
       ...QUEST_FEAT_REPLIES, ...QUEST_BUFF_REPLIES] : []),
     ...(fixedTreasure || bonusGameTreasure ? [QUEST_TREASURE_REPLY] : []),
+    ...(grantTreasure ? [QUEST_ITEM_GRANTED_REPLY, QUEST_SLOT_GRANTED_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
   ];
   function receiveReply(reply) {
@@ -5039,7 +5118,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (QUEST_REWARD_REPLIES.includes(reply.command)) return failQuestOutcome();
       if (sceneCombat?.nextAttackPoints && reply.command !== QUEST_POINT_UPDATE_REPLY
           && reply.command !== QUEST_ATTACK_PHASE_START_REPLY) sceneCombat.nextAttackPoints = null;
-      if (QUEST_SETTLEMENT_REPLIES.includes(reply.command) || reply.command === QUEST_TREASURE_REPLY) {
+      if (QUEST_SETTLEMENT_REPLIES.includes(reply.command) || reply.command === QUEST_TREASURE_REPLY
+          || reply.command === QUEST_ITEM_GRANTED_REPLY || reply.command === QUEST_SLOT_GRANTED_REPLY) {
         const beforeOutcome = outcomeState;
         const beforeReceipt = outcomeReceipt;
         receiveSettlement(reply);
@@ -9616,7 +9696,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         if (!ownCardLevel1Id) throw new SessionError('quest-reward-unavailable');
       }
       const previousProgress = run.progress ?? 0;
-      const opensPassage = firstLand.nextMask > 0 && Boolean(firstLand.fixedGemTreasure || (!continuing && firstLand.emptyTerrain));
+      const peaceful = Boolean(firstLand.emptyTerrain || firstLand.fixedGemTreasure || firstLand.fixedTerrainGrant);
+      const opensPassage = firstLand.nextMask > 0 && peaceful;
       const passageNext = opensPassage ? nextSceneLands(run.positions, slot, previousProgress | (1 << slot)) : null;
       if (opensPassage && !passageNext.length) {
         throw new SessionError('quest-land-unavailable');
@@ -9662,9 +9743,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           void previousObserver?.stop('closed');
           current.nonCombatObserver = null;
         }, {
-          firstLand, previousProgress, expectBattle: continuing && !opensPassage,
+          firstLand, previousProgress, expectBattle: continuing && !peaceful,
           emptyTerrain: firstLand.emptyTerrain, fixedGemTreasure: firstLand.fixedGemTreasure,
-          strictTerrain: Boolean(opensPassage || current.nonCombatObserver || current.fixedGemTreasure || current.cardTreasure),
+          fixedTerrainGrant: firstLand.fixedTerrainGrant, knowsCard: hasCharacterInventory,
+          strictTerrain: Boolean(peaceful || current.nonCombatObserver || current.fixedGemTreasure || current.cardTreasure),
           onArrival() {
             current.slot = slot;
             publishQuestScene(scene);
@@ -9683,14 +9765,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         if (result.progress !== null) run.progress = result.progress;
         current.emptyTerrain = result.emptyTerrain;
         current.fixedGemTreasure = result.fixedGemTreasure ? Object.freeze(result.fixedGemTreasure) : null;
-        current.cardTreasure = null;
+        current.cardTreasure = result.cardTreasure ? Object.freeze(result.cardTreasure) : null;
+        const { cards, grants } = result;
         current.terrainReceivedAt = result.terrainReceivedAt;
         current.nextLands = null;
         if (result.finish) {
           current.finish = Object.freeze(result.finish);
           current.state = 'finished';
           reconcileQuestSettlement(selected, {
-            inventoryId: selected.inventoryId, map: result.map,
+            inventoryId: selected.inventoryId, map: result.map, cards, grants,
             avatar: { exp: null, level: null, energy: null, gems: result.gemBalance },
           });
           publishAvatar();
@@ -9700,8 +9783,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           void previousObserver?.stop('closed');
           if (opensPassage) {
             current.nextLands = passageNext;
-            current.state = current.fixedGemTreasure ? 'terrain-reward' : 'between-lands';
+            current.state = current.fixedGemTreasure || current.cardTreasure ? 'terrain-reward' : 'between-lands';
           } else current.state = 'progress';
+          if (cards?.length || grants?.length) reconcileQuestRewards({ cards, grants });
           current.nonCombatObserver = observeNonCombatTerrain(socket, selected, result, () => {
             current.state = 'uncertain';
             publishQuestScene(scene);
@@ -9711,9 +9795,17 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             publishAvatar();
           }
         }
-        return { slot, encounter: current.encounter, progress: run.progress, finish: current.finish ?? null,
+        const entered = { slot, encounter: current.encounter, progress: run.progress, finish: current.finish ?? null,
           ...(current.emptyTerrain ? { emptyTerrain: true } : {}),
-          ...(current.fixedGemTreasure ? { fixedGemTreasure: current.fixedGemTreasure } : {}) };
+          ...(current.fixedGemTreasure ? { fixedGemTreasure: current.fixedGemTreasure } : {}),
+          ...(current.cardTreasure ? { cardTreasure: current.cardTreasure } : {}) };
+        if (current.state === 'finished') {
+          // The Quest ended on a land without an enemy: the scene is free for the next one, as after a last battle.
+          void previousObserver?.stop('closed');
+          scene.adventure = null;
+          scheduleQuestDiscovery(scene);
+        }
+        return entered;
       } catch (error) {
         if (continuing && current.battle === previousBattle && current.state !== 'finished') previousObserver.resume();
         if (dispatched && error.kind !== 'quest-land-rejected') {
@@ -9791,7 +9883,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (outcome.state === 'land-cleared') {
       const treasure = outcome.receipt?.treasure;
       current.fixedGemTreasure = treasure?.type === QUEST_GEM_TREASURE_TYPE ? treasure : null;
-      current.cardTreasure = treasure?.type === QUEST_OWN_CARD_TREASURE_TYPE ? treasure : null;
+      current.cardTreasure = treasure && treasure.type !== QUEST_GEM_TREASURE_TYPE ? treasure : null;
       current.nextLands = outcome.nextLands;
       current.state = current.fixedGemTreasure || current.cardTreasure ? 'terrain-reward' : 'between-lands';
       current.encounter = null;
@@ -9923,6 +10015,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     if (grants.length) {
       initialData.deckCollection = Object.freeze({ ...deckCollection, binder: Object.freeze([...deckCollection.binder, ...grants]) });
+    }
+    // Avatar#get_item and Avatar#get_slot_card: the rows the Lobby lists on the next visit.
+    for (const { item, inventoryId, itemId, kind, cardId } of receipt.grants ?? []) {
+      if (item) rememberItemGrant({ inventoryId, itemId });
+      else rememberLobbySlotGrant({ inventoryId, cardId, slotKind: kind });
     }
     if (!receipt.avatar) return deltas;
     const nextLevel = receipt.avatar.level;

@@ -236,21 +236,25 @@ function setupDialog(dialog, view, origin, signal, { slide = false, dismissOnEsc
   };
 }
 
+// QuestCtrl's nextLand without an enemy: the land clears on arrival, with or without a chest.
+const peacefulLand = land => land?.enemyId === 0 && Boolean(land.emptyTerrain || land.fixedGemTreasure
+  || (land.eventNo === 0 && (land.fixedCharacterTreasure || land.fixedGrantTreasure)));
+
 function showTerrainReceipt(view, treasure, card, inventoryId, slot, signal, confirmDismiss, onDismiss) {
   const dialog = document.createElement('dialog');
   dialog.id = 'quest-map-treasure';
   dialog.className = 'quest-map-dialog stage-panel';
-  const isCard = !!treasure.card;
+  const isCard = !!treasure.card || !!treasure.grant;
   Object.assign(dialog.dataset, { art: 'unavailable', state: 'ready', treasureId: String(treasure.treasureId),
     type: String(treasure.type), slotType: String(treasure.slotType), value: String(treasure.value),
     questInventoryId: String(inventoryId), landSlot: String(slot) });
-  if (isCard) Object.assign(dialog.dataset, { cardId: String(treasure.card.cardId), cardInventoryId: String(treasure.card.inventoryId) });
-  else dialog.dataset.gemBalance = String(treasure.balance);
+  if (treasure.card) Object.assign(dialog.dataset, { cardId: String(treasure.card.cardId), cardInventoryId: String(treasure.card.inventoryId) });
+  else if (!isCard) dialog.dataset.gemBalance = String(treasure.balance);
   dialog.setAttribute('aria-labelledby', 'quest-map-treasure-title');
   dialog.innerHTML = `<h2 id="quest-map-treasure-title" class="stage-panel-title">寶箱</h2>
     <p id="quest-map-treasure-${isCard ? 'card' : 'gem'}"></p>${isCard ? '' : '<p id="quest-map-treasure-balance"></p>'}
     <button id="quest-map-treasure-ok" type="button" lang="en">OK</button>`;
-  if (isCard) dialog.querySelector('#quest-map-treasure-card').textContent = card?.name || `角色卡 ${treasure.card.cardId}`;
+  if (isCard) dialog.querySelector('#quest-map-treasure-card').textContent = card?.name || (treasure.card ? `角色卡 ${treasure.card.cardId}` : '獲得寶物');
   else {
     dialog.querySelector('#quest-map-treasure-gem').textContent = `${treasure.amount} Gem`;
     dialog.querySelector('#quest-map-treasure-balance').textContent = `Gem 餘額 ${treasure.balance}`;
@@ -506,6 +510,7 @@ function setupQuestDetails(view, {
   let entering = false;
   let terrainInputTimer;
   let terrainReward;
+  let terrainFinish = false;
   let focusNextLand = false;
   let activeBattle;
   let pawnCard;
@@ -595,15 +600,21 @@ function setupQuestDetails(view, {
     return preparedStages.get(land.stage).ready;
   }
 
-  function canEnterFirstLand({ firstLand: land, positions, mapId } = {}) {
-    if (!land) return false;
-    if (!land.emptyTerrain && !land.fixedGemTreasure) return readyBattleStage(land);
-    if (!Number.isInteger(mapId) || ordinaryQuestProgressMap(mapId - 1) !== mapId || land.enemyId !== 0 ||
-        !assets?.terrain?.[land.stage]?.hit) return false;
+  // A land can be entered when its battle stage is loaded, or when it has no enemy and ends the Quest or leads on.
+  function landPassable(positions, land) {
+    if (!peacefulLand(land)) return readyBattleStage(land);
+    if (!assets?.terrain?.[land.stage]?.hit) return false;
     const authored = positions?.find(({ slot, id }) => slot === land.slot && id === land.id);
     if (!Array.isArray(authored?.nextSlots)) return false;
-    const stages = authored.nextSlots.map(slot => readyBattleStage(positions.find(position => position.slot === slot)));
-    return stages.includes(true);
+    if (authored.nextMask === 0) return true;
+    const onward = authored.nextSlots.map(slot => landPassable(positions, positions.find(position => position.slot === slot)));
+    return onward.includes(true);
+  }
+
+  function canEnterFirstLand({ firstLand: land, positions, mapId } = {}) {
+    if (!land) return false;
+    if (!peacefulLand(land)) return readyBattleStage(land);
+    return Number.isInteger(mapId) && ordinaryQuestProgressMap(mapId - 1) === mapId && landPassable(positions, land);
   }
 
   function terrainEventTimeLeft(adventure) {
@@ -685,7 +696,7 @@ function setupQuestDetails(view, {
     if (!selectedId) return;
     const row = rows.find(item => item.inventoryId === selectedId);
     if (!row || !detailStatuses.has(row.status)) {
-      if (!activeBattle) close();
+      if (!activeBattle && !terrainFinish) close();
       return;
     }
     const definition = definitions.get(row.questId);
@@ -726,10 +737,8 @@ function setupQuestDetails(view, {
     if (!route.inert && ownAdventure?.state === 'between-lands') {
       for (const next of ownAdventure.nextLands ?? []) {
         const land = positions?.find(({ slot, id, stage }) => slot === next.slot && id === next.id && stage === next.stage);
-        const gem = land?.fixedGemTreasure;
-        const quietGem = land?.enemyId === 0 && gem && next.fixedGemTreasure?.treasureId === gem.treasureId &&
-          next.fixedGemTreasure.value === gem.value && !!assets?.terrain?.[land.stage]?.hit;
-        if (quietGem || readyBattleStage(land)) reachableSlots.add(land.slot);
+        const quiet = next.enemyId === 0 && peacefulLand(land) && !!assets?.terrain?.[land.stage]?.hit;
+        if (quiet || readyBattleStage(land)) reachableSlots.add(land.slot);
       }
     }
     const reachableKey = [...reachableSlots].join(',');
@@ -772,11 +781,12 @@ function setupQuestDetails(view, {
             if (!continuing && !settlement.quest) return false;
             const award = settlement.quest?.result === 0 ? settlement.receipt?.treasure : null;
             const gem = award?.type === 5 && Number.isInteger(award.amount) && award.value === award.amount ? award : null;
-            const cardTreasure = award?.card?.cardId === award?.value &&
-              Number.isInteger(award?.value) ? award : null;
+            // A character card arrives with its inventory row, a slot card or an item with its grant.
+            const cardTreasure = Number.isInteger(award?.value) && (award.card ? award.card.cardId === award.value
+              : Boolean(award.grant)) ? award : null;
             const [assets, treasureCards] = await Promise.all([
               continuing ? null : settlementArt,
-              cardTreasure ? loadCards([cardTreasure.value]) : null,
+              cardTreasure?.card ? loadCards([cardTreasure.value]) : null,
             ]);
             if (battleSignal.aborted || activeBattle !== lifetime) return false;
             lifetime.abort();
@@ -809,7 +819,7 @@ function setupQuestDetails(view, {
               presentTerrainTreasure({ treasure: gem, inventoryId: settlement.inventoryId, slot: ownAdventure.slot,
                 visual: signal, onDismiss: showClear });
             } else if (cardTreasure) {
-              const panel = mountQuestTreasurePanel(view, { treasure: cardTreasure, card: treasureCards.get(cardTreasure.value), assets, signal,
+              const panel = mountQuestTreasurePanel(view, { treasure: cardTreasure, card: treasureCards?.get(cardTreasure.value), assets, signal,
                 onConfirm: showClear, onSound: onBattleSound });
               void panel.ready.catch(() => false).then(ready => {
                 if (ready) return;
@@ -853,11 +863,36 @@ function setupQuestDetails(view, {
     }
   }
 
+  // The last land had no enemy: its chest, if any, then the Clear panel, as after a last battle.
+  function showTerrainFinish({ finish, fixedGemTreasure, cardTreasure }, inventoryId, slot) {
+    const artwork = loadResultAssets();
+    board.inert = true;
+    const showClear = async () => {
+      const assets = await artwork;
+      if (signal.aborted) return;
+      pawn.hidden = true;
+      pawn.replaceChildren();
+      pawnCard = pawnOrigin = undefined;
+      terrainFinish = false;
+      close(false);
+      showQuestSettlement(view, { inventoryId, quest: finish }, assets, signal, () => {
+        board.inert = false;
+        get('#quest-map-back').focus({ preventScroll: true });
+      });
+    };
+    const treasure = fixedGemTreasure ?? cardTreasure;
+    if (treasure) presentTerrainTreasure({ treasure, inventoryId, slot, visual: signal, onDismiss: showClear });
+    else {
+      const timer = setTimeout(showClear, terrainTreasureDelay);
+      signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+    }
+  }
+
   async function enterLand(slot, target) {
     if (!scene?.enterLand || entering || activeBattle || !rendered?.reachableSlots.has(slot) || signal.aborted || view.inert) return;
     entering = true;
     const selectedLand = rendered.definition.positions?.find(land => land.slot === slot);
-    if (selectedLand?.emptyTerrain || selectedLand?.fixedGemTreasure) {
+    if (peacefulLand(selectedLand)) {
       focusNextLand = !!selectedLand.emptyTerrain && target === document.activeElement && target.matches(':focus-visible');
       terrainInputTimer = setTimeout(() => {
         terrainInputTimer = undefined;
@@ -865,9 +900,15 @@ function setupQuestDetails(view, {
       }, terrainInputDelay);
       refresh();
     }
+    // The Quest's row leaves the list as soon as its last land clears; the detail stays up for the chest.
+    terrainFinish = peacefulLand(selectedLand) && selectedLand.nextMask === 0;
+    const inventoryId = selectedId;
     try {
-      await scene.enterLand(slot);
+      const result = await scene.enterLand(slot);
+      if (result?.finish && !signal.aborted) showTerrainFinish(result, inventoryId, slot);
+      else terrainFinish = false;
     } catch (error) {
+      terrainFinish = false;
       clearTimeout(terrainInputTimer);
       terrainInputTimer = undefined;
       focusNextLand = false;

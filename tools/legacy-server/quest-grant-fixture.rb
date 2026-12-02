@@ -26,5 +26,11 @@ DB.transaction do
     row.quest_id = quest.id
     row.save_changes
   end
+  # Finding the Quest spent AP: leave enough to start it.
+  need = Quest[row.quest_id].ap
+  if avatar.refresh.energy < need
+    avatar.energy = need
+    avatar.save_changes
+  end
   puts({ avatar: avatar.id, inventory: row.id, quest: row.quest_id, status: row.status, energy: avatar.refresh.energy }.inspect)
 end

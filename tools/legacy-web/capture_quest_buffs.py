@@ -31,6 +31,10 @@ def main():
     parser.add_argument("--attack-face", type=int, default=4,
                         help="Turn one card to this type before each attack (4 move, 5 special) to meet a feat condition")
     parser.add_argument("--hover-buffs", action="store_true", help="Rest the pointer on each shown status icon")
+    parser.add_argument("--walk", action="store_true",
+                        help="Walk a Quest whose lands hold no enemy: save each chest and the Clear panel")
+    parser.add_argument("--treasure", action="store_true",
+                        help="After the battle, confirm the result and save the land's treasure panel")
     parser.add_argument("--seconds", type=int, default=600)
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
@@ -75,6 +79,40 @@ def main():
         detail.locator('[data-quest-command="start"]').click()
         expect(detail).to_have_attribute("data-quest-status", "2", timeout=cm.TIMEOUT)
         page.screenshot(path=str(args.out / "quest-started.png"))
+        if args.walk:
+            # QuestCtrl clears a land without an enemy on arrival: a chest may follow, and the last land ends the Quest.
+            chest, clear, shots = page.locator("#quest-map-treasure"), page.locator("#quest-map-settlement"), 0
+            deadline = time.monotonic() + args.seconds
+            while time.monotonic() < deadline:
+                if clear.count() and clear.is_visible():
+                    page.wait_for_timeout(600)
+                    page.screenshot(path=str(args.out / "walk-clear.png"))
+                    print("clear", clear.get_attribute("data-result"), flush=True)
+                    page.locator("#quest-map-settlement-ok").click()
+                    page.wait_for_timeout(1200)
+                    page.screenshot(path=str(args.out / "walk-after-clear.png"))
+                    break
+                if chest.count() and chest.get_attribute("data-state") == "ready":
+                    shots += 1
+                    print("treasure", chest.evaluate("node => JSON.stringify(node.dataset)"), flush=True)
+                    page.screenshot(path=str(args.out / f"walk-treasure-{shots}.png"))
+                    page.locator("#quest-map-treasure-ok").click()
+                    page.wait_for_timeout(800)
+                    continue
+                lands = detail.locator("button.quest-map-detail-land:not([disabled])")
+                if not (chest.count() and chest.is_visible()) and detail.is_visible() and lands.count():
+                    slot = lands.first.get_attribute("data-slot")
+                    print(round(time.monotonic(), 1), "land", slot, view.get_attribute("data-adventure-state"), flush=True)
+                    try:
+                        lands.first.click(timeout=2000)
+                    except Exception as error:  # The board turns inert while the land resolves.
+                        print("click skipped", str(error).splitlines()[0][:80], flush=True)
+                page.wait_for_timeout(700)
+            else:
+                page.screenshot(path=str(args.out / "walk-timeout.png"))
+                raise SystemExit(f"Walk did not reach the Clear panel: {view.get_attribute('data-adventure-state')}")
+            browser.close()
+            return
         # Walk the open lands in order until one of them holds an enemy.
         battle, entered = page.locator("#quest-map-battle"), set()
         for _ in range(8):
@@ -110,6 +148,20 @@ def main():
                           attack_face={"host": args.attack_face}, meek=("host",) if args.meek else ())
         page.wait_for_timeout(1500)
         page.screenshot(path=str(args.out / "quest-finished.png"))
+        if args.treasure:
+            # QuestTreasurePanel follows the result scene: confirm each result page, then save the turned card.
+            panel, deadline = page.locator("#quest-map-treasure"), time.monotonic() + 90
+            while time.monotonic() < deadline and panel.get_attribute("data-state") != "ready":
+                confirm = page.locator("#quest-battle-result-ok:not([disabled])")
+                if confirm.count() and confirm.is_visible():
+                    confirm.click()
+                page.wait_for_timeout(500)
+            expect(panel).to_have_attribute("data-state", "ready", timeout=cm.TIMEOUT)
+            print("treasure", panel.evaluate("node => JSON.stringify(node.dataset)"), flush=True)
+            page.screenshot(path=str(args.out / "quest-treasure.png"))
+            page.locator("#quest-map-treasure-ok").click()
+            page.wait_for_timeout(1500)
+            page.screenshot(path=str(args.out / "quest-treasure-confirmed.png"))
         browser.close()
 
 

@@ -747,6 +747,10 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 霧的事件要指定對象（0 或 1 是其中一位參戰者，2 是兩位）：`fog=對象`、`unfog=對象`、`light=對象/1+2`（射程，可留空）、`hide=對象/距離`。兩個用戶端要比同一個視角時用 2。每回合的計畫只執行一次。
 
+### 重跑卡片與道具寶箱
+
+`capture_quest_buffs.py --server <work-dir> --out <dir> --map 4 --quest 15 --treasure` 打完任務 15 的首戰後確認戰果，保存活動卡寶箱（`quest-treasure.png`）與確認後的路線。`--map 4 --quest 12` 是途中的角色卡寶箱。`--walk` 用在整條路線沒有敵人的任務：`--map 5 --quest 65 --walk`（活動卡、角色卡、Gem、Gem）、`--map 10 --quest 214 --walk`（道具、角色卡、活動卡、道具）、`--map 4 --quest 36 --walk`（空地、空地、角色卡），每個寶箱存成 `walk-treasure-N.png`，通關存成 `walk-clear.png` 與 `walk-after-clear.png`。`quest-grant-fixture.rb` 會補足開始任務所需的 AP。
+
 ### 重跑頻道與對戰聊天
 
 `python3 -B tools/legacy-web/check_match_chat.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出>` 需以 `--match-channel` 啟動 Ruby 與閘道。腳本註冊兩個帳號進同一頻道，先互傳頻道訊息，再讓一方切到 Ch:B 確認兩邊收不到對方。接著開 1vs1，在對戰中互傳訊息，檢查黃字、分頁與對手說話圖示的透明度，最後印出 Chat 連線送出的 `CS6`、`CS7`、`CS9`、`CS10`。
