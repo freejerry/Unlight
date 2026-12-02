@@ -72,7 +72,7 @@ const defaultFavorite = {
 // </li>, so the original news, which leaves body text outside its paragraphs, runs each body on from the heading
 // before it and puts the next heading on the body's last line, and condenseWhite folds a multi-line <li> into one
 // item. Here every paragraph is its own block with its own alignment, loose text is a left-aligned block of its
-// own, and each source line of an <li> is one item.
+// own, and each source line of an <li> is one item. Source line ends inside a block are kept as line ends.
 function newsBlocks(news) {
   const blocks = document.createDocumentFragment();
   let loose = null;
@@ -116,6 +116,22 @@ function newsBlocks(news) {
     }
   };
   walk(news);
+  // The author's line ends are line ends (CSS pre-line), as in the two-line welcome heading; indentation, blank
+  // lines and the line ends around a block's tags are not.
+  for (const target of blocks.children) {
+    const texts = [];
+    const iterator = document.createNodeIterator(target, NodeFilter.SHOW_TEXT);
+    for (let node = iterator.nextNode(); node; node = iterator.nextNode()) {
+      node.data = node.data.replace(/\s*\n\s*/g, '\n');
+      texts.push(node);
+    }
+    while (texts.length && !texts[0].data.trim()) texts.shift().data = '';
+    while (texts.length && !texts.at(-1).data.trim()) texts.pop().data = '';
+    if (texts.length) {
+      texts[0].data = texts[0].data.trimStart();
+      texts.at(-1).data = texts.at(-1).data.trimEnd();
+    }
+  }
   return blocks;
 }
 

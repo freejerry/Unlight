@@ -380,6 +380,7 @@
   src: url("./lobby-art/news-device.woff") format("woff");
   font-display: block;
 }
+#lobby-news-content > div { white-space: pre-line; }
 #lobby-news-content { height: 288px; overflow: hidden scroll; scrollbar-width: none; }
 #lobby-news-content::-webkit-scrollbar { display: none; }
 #lobby-news-content[data-scrollable="true"] { padding-right: 12px; }

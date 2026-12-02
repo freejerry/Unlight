@@ -467,7 +467,7 @@
 
 ### 2026-12-02 明細面板文字與更新情報排版
 
-- **更新情報改為正常排版（刻意不同於 Flash，使用者 2026-12-02 於決策卡選擇「修成正常排版」）。** Flash 的 `TextField.htmlText` 只在 `</p>`、`</li>` 結束一行，`<p>` 不另起一行；預設公告 `news.xml.orig` 又把內文寫在段落外，於是內文接在前一個標題後面、下一個標題接在內文最後一行並沿用靠左對齊，`condenseWhite` 再把多行的 `<li>` 併成一項。新版 `newsBlocks`（`source-login/lobby.js`）改為：每個 `<p>` 自成一個區塊並套用自己的對齊，段落外的文字另起一個靠左區塊，`<li>` 內每一個來源行是一個項目，空段落不佔行。字型、字級、行距、內文區位置與捲軸不變；公告字型在 cwming 子集之後退回完整的 `fonts/device.woff`。
+- **更新情報改為正常排版（刻意不同於 Flash，使用者 2026-12-02 於決策卡選擇「修成正常排版」）。** Flash 的 `TextField.htmlText` 只在 `</p>`、`</li>` 結束一行，`<p>` 不另起一行；預設公告 `news.xml.orig` 又把內文寫在段落外，於是內文接在前一個標題後面、下一個標題接在內文最後一行並沿用靠左對齊，`condenseWhite` 再把多行的 `<li>` 併成一項。新版 `newsBlocks`（`source-login/lobby.js`）改為：每個 `<p>` 自成一個區塊並套用自己的對齊，段落外的文字另起一個靠左區塊，`<li>` 內每一個來源行是一個項目，空段落不佔行。區塊內的來源換行也當作換行（`white-space: pre-line`，縮排、空行與標籤前後的換行不算），所以第一段的紅字「--Oβテスト実施中--」獨立一行。字型、字級、行距、內文區位置與捲軸不變；公告字型在 cwming 子集之後退回完整的 `fonts/device.woff`。
 - **牌組卡片明細。** `BinderArea` 對 0 張可用的卡片只移除拖曳監聽並淡化到 0.3，`CharaCardClip` 自己的點擊仍會讓 `DataArea` 顯示明細；新版原本把這種卡片設為 disabled、透明度 0.45，現在可以點選（不播拖曳音效、不能拖曳），透明度 0.3。明細各欄依 `UL.css` 的 `EditCharaCardParam` 改為裝置字 10 px、置中、字距 1（前四列超過 15 字時 9 px），原本是 12 px 靠左；英文名與異名依 `CharaCard.updateParam` 由 `ab_name`（`-異名- 英文名`）拆出，原本異名欄顯示整串。 [BinderArea.as](../../../app/client/src/view/scene/edit/BinderArea.as#L371) · [DataArea.as](../../../app/client/src/view/scene/edit/DataArea.as#L918) · [CharaCard.as](../../../app/client/src/model/CharaCard.as#L167)
 - **商店商品明細。** `ShopItemListPanel.textLabelInit` 的名稱欄對所有分類都是 `ItemListNumericRight2`（靠右），效果時間與使用場所在道具、部件、卡片分類一律寫「-」，明細內沒有價格文字；新版原本道具名稱靠左、兩列空白、左下多一行「500 Gems」，已依原始碼修正，說明欄寬改為 165。 [ShopItemListPanel.as](../../../app/client/src/view/scene/shop/ShopItemListPanel.as#L178)
 
