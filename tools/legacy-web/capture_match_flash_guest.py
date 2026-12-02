@@ -110,6 +110,7 @@ def main():
                         help="Also save the native host's stage whenever it changes (host-stage-NNN.png)")
     parser.add_argument("--hover-tour", default="", help="Stage points X,Y;X,Y;... both pointers rest on in turn, "
                         "saving tip-NN-flash.png and tip-NN-host.png")
+    parser.add_argument("--hover-loop", action="store_true", help="Repeat the hover tour until the capture ends")
     parser.add_argument("--chat-tabs", action="store_true",
                         help="Both clients click the Chat, Game and All log tabs in turn; saves tab-<name>-<client>.png")
     args = parser.parse_args()
@@ -181,13 +182,16 @@ def main():
             # the guest joins; the pointer comes in from the side so each point is a fresh roll over.
             tour = [tuple(int(value) for value in point.split(",")) for point in args.hover_tour.split(";")]
             before, joined, clip = record, time.monotonic(), {"x": STAGE_X, "y": STAGE_Y, "width": 780, "height": 680}
-            total = len(tour)
+            total, points, done = len(tour), list(tour), [0]
 
             def record(force=False):
                 before(force)
-                if tour and time.monotonic() - joined > 45 + 7 * (total - len(tour)):
+                if not tour and args.hover_loop:
+                    tour.extend(points)
+                if tour and time.monotonic() - joined > 45 + 7 * done[0]:
                     x, y = tour.pop(0)
-                    index = total - len(tour)
+                    done[0] += 1
+                    index = done[0]
                     # The new client's page can be scrolled: measure where its stage is.
                     top = host.evaluate("() => document.querySelector('#quest-map-battle')?.getBoundingClientRect().top ?? 0")
                     for page, dx, dy in ((guest, STAGE_X, STAGE_Y), (host, 0, top)):

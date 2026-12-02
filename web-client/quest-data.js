@@ -168,7 +168,8 @@ export const QUEST_SPECIAL_DEAL_REPLY = 87;
 export const QUEST_DUEL_BONUS_REPLY = 97;
 export const QUEST_DECK_INIT_REPLY = 101;
 export const QUEST_CHANCE_DEAL_REPLY = 102;
-const CARD_STEAL_REPLY = 89;
+export const QUEST_CARD_STEAL_REPLY = 89;
+const CARD_STEAL_REPLY = QUEST_CARD_STEAL_REPLY;
 const CARD_DEAL_REPLIES = [QUEST_SPECIAL_DEAL_REPLY, 88, CARD_STEAL_REPLY, 90];
 export const QUEST_HAND_EFFECT_REPLIES = Object.freeze([...CARD_ROTATE_REPLIES, ...CARD_REMOVE_REPLIES, ...CARD_DEAL_REPLIES]);
 
@@ -909,6 +910,18 @@ export function readQuestSpecialDealReply(reply, { includePlayer = false, masked
   if (reply.command !== QUEST_SPECIAL_DEAL_REPLY) throw new Error('Unexpected quest special deal reply.');
   const deal = readQuestDeal(reply, masked);
   return includePlayer ? deal : { cards: deal.cards, opponentDrawCount: deal.opponentDrawCount };
+}
+
+// sc_entrant_steal_dealed_event(player, list, dir, size): `player` names the side that receives the cards.
+// QuestServer.scEntrantStealDealedEvent takes them from the other hand one by one.
+export function readQuestStealReply(reply, { masked = false } = {}) {
+  if (reply.command !== QUEST_CARD_STEAL_REPLY) throw new Error('Unexpected quest steal reply.');
+  const player = readDuelBoolean(reply);
+  const cards = readRefillCards(reply, masked);
+  const count = reply.int();
+  reply.done();
+  if (count !== cards.length) throw new Error('Invalid quest steal reply.');
+  return { player, cards, count };
 }
 
 export function readQuestChanceDealReply(reply, { masked = false } = {}) {

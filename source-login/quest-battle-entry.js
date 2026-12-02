@@ -1021,7 +1021,9 @@ function refanHand(cards, count, opponent, signal) {
 
 async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentCount, newOpponentCount, cardValues = [] }) {
   const eventCards = isEventRefill(step.command);
-  const extraDeal = step.command === 102;
+  // DuelTable.stealDealHandler: a stolen card flies from the other hand, not from the deck.
+  const steal = step.command === 89;
+  const extraDeal = step.command === 102 || steal;
   const entries = step.cards.map(card => ({ ...card, kind: eventCards ? 'event' : 'action' }));
   const metadata = actionCards(entries.map(card => card.id), signal);
   const survivors = Array.from(hands.player.children);
@@ -1081,20 +1083,24 @@ async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentC
   if (reduced()) {
     if (players.length) refanHand(ownHand, total, false, signal);
     if (opponents.length) refanHand(foeHand, count, true, signal);
-    if (!eventCards) for (const _ of incoming) onDeal();
+    if (!eventCards && !steal) for (const _ of incoming) onDeal();
     await faceRendering;
     return metadata;
   }
   const stock = [];
   const deal = ({ node, count: prefix, hand }, i) => {
-    const delay = 20 + i * 300;
+    // BaseHand.getAddACFromStealThread: wait i * 0.01 + 0.01, DealThread(moveTime 0.1, movedDelay 0.01).
+    const delay = steal ? 20 + i * 10 : 20 + i * 300;
     const { x, y, scale } = handCardPose(node);
-    stock.push(wait(10 + i * 330, signal).then(() => { if (!signal.aborted) onDeal(); }));
+    // The player's card starts at FoeHand.endX/endY; FoeHand's own call passes the stage origin.
+    const from = !steal ? { x: 40, y: 105 } : hand.opponent ? { x: 0, y: 0 }
+      : { x: 730 - 20 * Math.max(0, (opponentCount ?? 0) - players.length), y: -6 };
+    if (!steal) stock.push(wait(10 + i * 330, signal).then(() => { if (!signal.aborted) onDeal(); }));
     const flight = Promise.all([
       wait(Math.floor(delay * .9), signal).then(() => playQuestBattleEffect('deal', signal)),
-      animate(node, [{ opacity: 0 }, { opacity: 1 }], 100 / 1.7, signal, delay),
-      animate(node, [{ translate: `${40 - x}px ${105 - y}px`, scale: 1 }, { translate: '0 0', scale }],
-        300 / 1.7, signal, delay),
+      animate(node, [{ opacity: 0 }, { opacity: 1 }], (steal ? 10 : 100) / 1.7, signal, delay),
+      animate(node, [{ translate: `${from.x - x}px ${from.y - y}px`, scale: 1 }, { translate: '0 0', scale }],
+        (steal ? 100 : 300) / 1.7, signal, delay),
     ]);
     // Each side refans only the cards received by the time this clip was appended.
     hand.refan = hand.refan.then(() => flight).then(() => refanHand(hand.cards, prefix, hand.opponent, signal));
@@ -2605,6 +2611,18 @@ async function renderBattleHud(battle, sourceAvatar, {
     stage: () => battle.parentElement ?? battle,
     regions: true,
     rules: [
+      // ResultScene: the reward cards sit in _cardsContainer (「可以獲得的卡片。」); a character card shown with
+      // CharaCardClip.getRewardShowThread owns its own tips (_REWARD_HELP). Not compared on a running Flash yet.
+      ['.quest-battle-bonus-card', (node, x, y) => {
+        if (!['3', '4', '5'].includes(node.dataset.genre)) return '可以獲得的卡片。';
+        return y >= 8 && y < 28 && x >= 40 ? '角色名稱。'
+          : y < 218 ? '可以獲得的卡片'
+            : x < 56 ? '人物的最大生命值'
+              : x < 112 ? '角色的攻擊力。\n影響攻擊骰子的數量。' : '角色的防禦力。\n影響防禦骰子的數量。';
+      }],
+      ['.quest-battle-bonus-quantity', node => (node.textContent ? '可以獲得的卡片。' : undefined)],
+      // The result scene covers the duel stage.
+      ['#quest-battle-result', null],
       ['.quest-battle-hand-card', node => (node.dataset.eventHelp === undefined ? actionHelp : `－－事件卡－－\n${node.dataset.eventHelp}`)],
       ['.quest-battle-dealt-back', actionHelp],
       ['button[data-move-command], button[data-combat-command]',

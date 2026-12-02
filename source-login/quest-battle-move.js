@@ -660,7 +660,8 @@ export function createQuestBattleMove({
         if (!live()) return;
         playQuestBattleEffect('event-card', signal);
         return throwQuestCard(node, index, options);
-      }) : throwQuestCard(node, index, options);
+      // BaseHand.getVanishACThread: a stolen card disappears where it lies after 0.1 s.
+      }) : receipt.steal ? wait(100 / 1.7, signal) : throwQuestCard(node, index, options);
       const removal = Promise.resolve(throwCard).finally(() => {
         node.remove();
         discardAnimations.delete(removal);

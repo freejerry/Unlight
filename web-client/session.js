@@ -59,7 +59,7 @@ import {
   QUEST_CONSTRAINT_REPLY, readQuestConstraintReply, QUEST_CARD_STATE_REPLIES, readQuestCardStateReply,
   QUEST_TRAP_REPLIES, readQuestTrapReply, QUEST_STAND_FORM_REPLIES, readQuestStandFormReply,
   QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_BUFF_REPLIES,
-  QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_DUEL_BONUS_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
+  QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_CARD_STEAL_REPLY, QUEST_DUEL_BONUS_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
   QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
   QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
   QUEST_EXP_REPLY, QUEST_LEVEL_REPLY, QUEST_GEMS_REPLY, QUEST_MAP_FLAG_REPLY, QUEST_MAP_CLEAR_COUNT_REPLY,
@@ -78,7 +78,7 @@ import {
   readQuestPublicMoveDistanceReply,
   readQuestDefencePhaseReply, readQuestBattleCardReply, readQuestBattleCardsReply, readQuestBattleDiceReply,
   readQuestDuelFinishReply, readQuestCombatBoundaryReply,
-  readQuestHandEffectReply, readQuestFeatReply, readQuestPointRewriteReply,
+  readQuestHandEffectReply, readQuestStealReply, readQuestFeatReply, readQuestPointRewriteReply,
   readQuestFeatConditionReply, readQuestFeatReplacementReply,
   readQuestCharaChangeReply, readQuestRosterHpReply, readQuestCharaTransformReply, readQuestPassiveStateReply,
   readQuestWeaponUpdateReply, readQuestBuffReply,
@@ -3575,7 +3575,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
   }
 
-  function discardFromPlayerHand(id) {
+  function discardFromPlayerHand(id, { steal = false } = {}) {
     let index = hand?.findIndex((card) => card.id === id) ?? -1;
     if (audience && index < 0) index = hand?.findIndex((card) => card.id < 0) ?? -1;
     if (index < 0 || (hand[index].id === id && hand.findLastIndex((card) => card.id === id) !== index)) {
@@ -3586,7 +3586,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (action?.source === hand && index <= action.index) throw new SessionError('protocol');
     hand.splice(index, 1);
     const exchangeKey = phase === 'moved' && exchange?.playerAttacks != null ? `${turn}:${exchange.index}` : null;
-    handDiscards.push(Object.freeze({ sequence: ++handDiscardSequence, id, turn, exchangeKey }));
+    handDiscards.push(Object.freeze({ sequence: ++handDiscardSequence, id, turn, exchangeKey, ...(steal ? { steal } : {}) }));
     if (handDiscards.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) handDiscards.shift();
   }
 
@@ -3741,6 +3741,37 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn,
       exchangeKey: combat ? `${turn}:${exchange.index}` : null,
       cards: freezeCards(cards), opponentDrawCount, opponentCountBefore, useSequence: null, usedCardId: null,
+    }));
+    if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();
+    return true;
+  }
+
+  // A feat such as 精神力吸收 moves action cards from one hand to the other (Ruby steal_deal, Flash Duel.stealDiscard
+  // followed by Duel.stealDealEvent).
+  function receiveSteal(reply) {
+    const { player, cards, count } = unmask(readQuestStealReply(reply, masked));
+    if (phase === 'encounter' || phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish
+        || !hand) {
+      return false;
+    }
+    const opponentCountBefore = opponentHeldCount;
+    const combat = phase === 'moved' && exchange?.playerAttacks != null;
+    const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
+    if (player) {
+      const held = new Set([...hand, ...(moveTable ?? [])].map(card => card.id));
+      for (const { id } of cards) {
+        if (id > 0 && held.has(id)) throw new SessionError('protocol');
+        held.add(id);
+      }
+      hand.push(...cards);
+      if (opponentHeldCount !== null) opponentHeldCount = Math.max(0, opponentHeldCount - count);
+    } else {
+      for (const { id } of cards) discardFromPlayerHand(id, { steal: true });
+      if (opponentHeldCount !== null) opponentHeldCount += count;
+    }
+    extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn, exchangeKey,
+      cards: freezeCards(player ? cards : []), opponentDrawCount: player ? 0 : count, opponentCountBefore,
+      useSequence: null, usedCardId: null,
     }));
     if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();
     return true;
@@ -5391,6 +5422,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           }
         } else if (onStateChange && reply.command === QUEST_SPECIAL_DEAL_REPLY && phase !== 'preparing') {
           combatChanged = receiveSpecialDeal(reply);
+          return;
+        } else if (onStateChange && reply.command === QUEST_CARD_STEAL_REPLY && phase !== 'preparing') {
+          combatChanged = receiveSteal(reply);
           return;
         } else affectsPlayer = readQuestHandEffectReply(reply);
         if (onStateChange && reply.command !== QUEST_CARD_ROTATE_REPLY && reply.command !== QUEST_EVENT_CARD_ROTATE_REPLY) {

@@ -179,6 +179,38 @@ test('a movement feat that deals extra action cards lands in the hand and as an 
   }
 });
 
+test('a steal (SC89) moves action cards between the hands without leaving the duel uncertain', async t => {
+  installCatalog(t);
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/match-3v3-feat-deal.json', import.meta.url), 'utf8'));
+  const { roster, trace } = fixture.host;
+  // sc_entrant_steal_dealed_event(player, list, dir, size) as the original sends it for one card (chara_card.rb steal_deal).
+  const steal = (player, id, dir) => {
+    const list = Buffer.from(String(id));
+    const body = Buffer.alloc(2 + 1 + 4 + list.length + 8);
+    body.writeUInt16BE(59); // Game numbering; Quest sends the same body as SC89.
+    body.writeUInt8(player ? 1 : 0, 2);
+    body.writeUInt32BE(list.length, 3);
+    list.copy(body, 7);
+    body.writeUInt32BE(dir, 7 + list.length);
+    body.writeUInt32BE(1, 11 + list.length);
+    return `SC ${body.toString('hex')}`;
+  };
+  // Placed before the move result, where 精神力吸收 resolves in the original.
+  const lines = [...trace.slice(0, -1), steal(true, 29, 1), steal(true, 20, 0), steal(false, 3, 1), trace.at(-1)];
+  const { duel, writes, receive } = gamePeer(t, { ...opening3v3, playerCardIds: roster, opponentCardIds: [fixture.guest.roster[0], 0, 0] });
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, lines, 'steal'), []);
+  const { extraDeals, hand, handDiscards, result } = duel.snapshot;
+  assert.ok(result, 'move result');
+  const steals = extraDeals.filter(({ command }) => command === 89);
+  assert.deepEqual(steals.map(({ cards, opponentDrawCount }) => [cards.map(({ id, up }) => [id, up]), opponentDrawCount]),
+    [[[[29, true]], 0], [[[20, false]], 0], [[], 1]]);
+  assert.deepEqual([29, 20, 3].map(id => hand.some(card => card.id === id)), [true, true, false]);
+  assert.equal(handDiscards.at(-1).id, 3);
+  assert.equal(handDiscards.at(-1).steal, true);
+  // Two cards had left the foe's hand when it took one back.
+  assert.equal(steals[2].opponentCountBefore, steals[0].opponentCountBefore - 2);
+});
+
 test('Game log lines from SC5/SC6 land in the battle snapshot as DuelMessage text without touching the duel', async t => {
   installCatalog(t);
   const trace = original3v3Defeat.host;

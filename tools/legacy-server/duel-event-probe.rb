@@ -23,6 +23,7 @@
 #   fog=WHO          Entrant#set_field_status_event(FOG, 1, 1) and CharaCardEvent#on_lost_in_the_fog_event
 #                    (sc_set_field_status_event, sc_entrant_on_lost_in_the_fog_event)
 #   unfog=WHO        CharaCardEvent#off_lost_in_the_fog_event and Entrant#set_field_status_event(FOG, 1, 0)
+#   steal=WHO/COUNT  Entrant#steal_dealed_event, one card at a time (sc_entrant_steal_dealed_event); WHO is 0 or 1
 #   light=WHO/RANGE  CharaCardEvent#in_the_fog_event for that entrant; RANGE is distances joined by "+", or empty
 #                    (sc_entrant_in_the_fog_event)
 #   hide=WHO/DIST    Entrant#hide_move_action (sc_entrant_hide_move_action)
@@ -100,6 +101,11 @@ module DuelEventProbe
       when 'hide'
         who, distance = value.split('/', 2)
         probe_entrants(who).each { |entrant| entrant.hide_move_action(Integer(distance)) }
+      when 'steal'
+        # CharaCardEvent#steal_deal without its lock check: WHO takes COUNT cards from the end of the other hand.
+        who, count = value.split('/').map { |number| Integer(number) }
+        taker, loser = @entrants[who], @entrants[1 - who]
+        count.times { taker.steal_dealed_event([loser.cards.delete(loser.cards.last)]) unless loser.cards.empty? }
       else raise ArgumentError, "Unknown duel event #{name}"
       end
     end
