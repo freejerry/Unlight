@@ -468,13 +468,15 @@ impl QuestServer {
         // MultiDuel.update (0.3 s) and AI.update (1 s) timers, on one 0.1 s
         // clock so that a tick running both updates the duel first.
         let tx = ctx.control_sender();
+        // UNLIGHT_QUEST_TICK_MS shortens the 0.1 s clock for play searches (tools/compare/plans); unset = original pace.
+        let tick_ms: u64 = std::env::var("UNLIGHT_QUEST_TICK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(100);
         conn.ticker = Some(tokio::spawn(async move {
             let mut tick: u64 = 0;
             loop {
                 // An EventMachine periodic timer: the next tick is scheduled
                 // once this one's work is done, so two AI updates are always
                 // more than a second apart (the AI's one second waits count on it).
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                tokio::time::sleep(Duration::from_millis(tick_ms)).await;
                 tick += 1;
                 if tick % 3 == 0 {
                     let (ack, done) = tokio::sync::oneshot::channel();

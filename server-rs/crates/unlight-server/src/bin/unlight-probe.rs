@@ -70,6 +70,12 @@ struct Args {
     /// Seed of the `--smart` policy's choices.
     #[arg(long, default_value_t = 1)]
     policy_seed: u64,
+    /// `--smart`: chance (percent) to play attack cards in an attack phase.
+    #[arg(long, default_value_t = 100)]
+    attack_pct: u64,
+    /// `--smart`: chance (percent) to stay in the move phase.
+    #[arg(long, default_value_t = 20)]
+    stay_pct: u64,
     /// Write the duel as JSON `{"commands": [{turn, opcode, fields}], "replies": [{opcode, fields}]}`.
     #[arg(long)]
     plan_out: Option<String>,
@@ -122,6 +128,10 @@ struct AutoPlay {
     cards: Option<serde_json::Value>,
     rng: u64,
     dist: i64,
+    attack_pct: u64,
+    stay_pct: u64,
+    /// The hand right before the last own discard (recorded in `--plan-out`).
+    hand_before: Vec<i64>,
 }
 
 impl AutoPlay {
@@ -144,7 +154,11 @@ impl AutoPlay {
         let mut out = Vec::new();
         let mut left: Vec<(i64, bool)> = self.hand.clone();
         let mut k = 0;
+        let keep: Vec<i64> = self.script.as_ref().and_then(|s| s.get("keep")).and_then(|k| k.as_array()).map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default();
         for (id, up) in self.hand.clone() {
+            if keep.contains(&id) {
+                continue;
+            }
             let pos = left.iter().position(|(i, _)| *i == id).unwrap_or(0);
             let (tu, _) = self.face(id, up);
             let (td, _) = self.face(id, !up);
@@ -218,6 +232,14 @@ impl AutoPlay {
                 }
                 vec![]
             }
+            "sc_entrant_discard_event" if b(0) => {
+                self.hand_before = self.hand.iter().map(|(id, _)| *id).collect();
+                let id = Self::int_at(v, 1);
+                if let Some(k) = self.hand.iter().position(|(i, _)| *i == id) {
+                    self.hand.remove(k);
+                }
+                vec![]
+            }
             "sc_duel_start_turn_phase" => {
                 self.turn = Self::int_at(v, 0);
                 vec![]
@@ -242,7 +264,8 @@ impl AutoPlay {
                     }
                 }
                 let r = self.roll(100);
-                let dir = if r < 20 { 0 } else if (sword >= arrow) == (r < 85) { -1 } else { 1 };
+                let r2 = self.roll(100);
+                let dir = if r < self.stay_pct { 0 } else if (sword >= arrow) == (r2 < 80) { -1 } else { 1 };
                 vec![format!("cs_set_direction={dir}"), "cs_init_done=;".into()]
             }
             // A turn the script does not list is played by the fixed policy, after `cs_set_direction=0`.
@@ -298,7 +321,7 @@ impl AutoPlay {
                 }
                 if self.cards.is_some() && !self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_some()) {
                     let want = if !name.contains("attack") { 3 } else if self.dist <= 1 { 1 } else { 2 };
-                    let mut out = self.smart_cards(want, add);
+                    let mut out = if want != 3 && self.roll(100) >= self.attack_pct { Vec::new() } else { self.smart_cards(want, add) };
                     out.push(done.into());
                     return out;
                 }
@@ -754,6 +777,8 @@ async fn main() -> anyhow::Result<()> {
             None => None,
         },
         rng: args.policy_seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
+        attack_pct: args.attack_pct,
+        stay_pct: args.stay_pct,
         script: match &args.duel_script {
             Some(f) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?),
             None => None,
@@ -835,7 +860,11 @@ async fn main() -> anyhow::Result<()> {
             let mut raw = def.id.to_be_bytes().to_vec();
             raw.extend_from_slice(&f.body);
             let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-            plan_replies.push(serde_json::json!({"opcode": def.id, "name": def.name, "fields": fields, "bodyHex": hex}));
+            if def.name == "sc_entrant_discard_event" {
+                plan_replies.push(serde_json::json!({"opcode": def.id, "name": def.name, "fields": fields, "bodyHex": hex, "hand": auto.hand_before}));
+            } else {
+                plan_replies.push(serde_json::json!({"opcode": def.id, "name": def.name, "fields": fields, "bodyHex": hex}));
+            }
         }
         for (fd, v) in def.fields.iter().zip(values) {
             let s = match v {

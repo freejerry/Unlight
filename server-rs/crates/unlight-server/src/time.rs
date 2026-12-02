@@ -8,13 +8,20 @@ pub const FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
 /// with the Ruby servers, whose `Time.now` the harness pins the same way.
 static TEST_CLOCK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(i64::MIN);
 
+/// UNLIGHT_TIME_SCALE=N lets the clock run N times faster from process start (play searches with
+/// UNLIGHT_QUEST_TICK_MS, see tools/compare/plans); unset = the real clock.
+static TIME_SCALE: std::sync::OnceLock<(i64, i64)> = std::sync::OnceLock::new();
+
 pub fn set_test_clock(us: Option<i64>) {
     TEST_CLOCK.store(us.unwrap_or(i64::MIN), std::sync::atomic::Ordering::SeqCst);
 }
 
 pub fn now() -> NaiveDateTime {
     match TEST_CLOCK.load(std::sync::atomic::Ordering::SeqCst) {
-        i64::MIN => Utc::now().naive_utc(),
+        i64::MIN => match *TIME_SCALE.get_or_init(|| (std::env::var("UNLIGHT_TIME_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1), Utc::now().timestamp_micros())) {
+            (1, _) => Utc::now().naive_utc(),
+            (n, start) => chrono::DateTime::from_timestamp_micros(start + (Utc::now().timestamp_micros() - start) * n).unwrap().naive_utc(),
+        },
         us => chrono::DateTime::from_timestamp_micros(us).unwrap().naive_utc(),
     }
 }
