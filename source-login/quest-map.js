@@ -178,9 +178,12 @@ function setupDialog(dialog, view, origin, signal, { slide = false, dismissOnEsc
 
   function animate(from, to) {
     animation?.cancel();
-    animation = dialog.animate([{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }], {
-      duration: 300, easing: sineOut, fill: 'both',
+    // A modal dialog sits in the top layer, outside the stage's clip. Cut off whatever is above the stage's top edge,
+    // as the Flash stage does to QuestSelectMapWindow while it travels from y -500.
+    const frame = offset => ({
+      transform: `translateY(${offset}px)`, clipPath: `inset(${-(origin[1] + offset)}px -100px -100px -100px)`,
     });
+    animation = dialog.animate([frame(from), frame(to)], { duration: 300, easing: sineOut, fill: 'both' });
     return animation;
   }
 

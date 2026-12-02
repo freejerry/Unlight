@@ -8,10 +8,22 @@
   margin: 0;
   padding: 0;
   border: 0;
-  background: url("./assets/panel_gene.png") 0 0 / 100% 100% no-repeat;
-  image-rendering: pixelated;
+  background: transparent;
   color: #fff;
   isolation: isolate;
+}
+
+/* panel_gene.png with its scale-9 grid (42, 78, 60, 64). Flash stretches the whole bitmap over this panel; the user
+   asked for the proper nine-slice instead. */
+#lobby-friend-invite-dialog::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  border: solid transparent;
+  border-width: 60px 42px 32px;
+  border-image: url("./assets/panel_gene.png") 60 42 32 42 fill stretch;
+  image-rendering: pixelated;
 }
 
 #lobby-friend-invite-dialog::backdrop { background: transparent; }

@@ -138,7 +138,9 @@
 }
 .quest-battle-opening-name small { color: #d0c0b0; font: inherit; }
 .quest-battle-chat-log { position: absolute; }
-.quest-battle-game-log { overflow: hidden; padding: 1px 2px 0; box-sizing: border-box; color: #fff; font: 10px/15.5px Verdana, var(--interface-font), sans-serif; pointer-events: none; }
+.quest-battle-game-log { overflow: hidden scroll; scrollbar-width: none; padding: 1px 2px 0; box-sizing: border-box; color: #fff; font: 10px/15.5px Verdana, var(--interface-font), sans-serif; pointer-events: auto; }
+.quest-battle-game-log::-webkit-scrollbar { display: none; }
+.quest-battle-game-log[data-scrollable='true'] { padding-right: 12px; }
 .quest-battle-chat-tab-button { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 .quest-battle-chat-tab[hidden], .quest-battle-game-log[hidden] { display: none; }
 .quest-battle-game-log-line { margin: 0; text-indent: 1px; white-space: pre-wrap; overflow-wrap: anywhere; }

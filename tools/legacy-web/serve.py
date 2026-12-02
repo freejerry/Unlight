@@ -1160,7 +1160,7 @@ def create_app(
                 "style.css", "login.js", "stage.js", "panel-skin.js", "swf-vector.js", "title-motion.js", "news.js", "bgm.js",
                 "onboarding.js", "onboarding.css", "onboarding-tutorial.js", "lobby.js", "lobby.css", "lobby-achievement.js", "lobby-achievement.css",
                 "lobby-tutorial.js", "lobby-tutorial.css",
-                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css",
+                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js",
                 "lobby-record.js", "lobby-record.css",
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
@@ -1184,6 +1184,8 @@ def create_app(
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))
             app.router.add_get("/source-login/lobby-ap-tooltip.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-ap-tooltip.woff", {"Content-Type": "font/woff"}))
+            app.router.add_get("/source-login/lobby-art/hint.woff",
+                               serve_file(SOURCE_LOGIN_ROOT / "lobby-art/hint.woff", {"Content-Type": "font/woff"}))
             app.router.add_get("/source-login/lobby-art/status-digits.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-art/status-digits.woff", {"Content-Type": "font/woff"}))
             for name in (

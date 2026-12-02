@@ -121,7 +121,9 @@ function showAvatarArrival(canvas, request, signal, fadeOnly) {
   void animation.finished.then(cleanup, cleanup);
 }
 
-export async function renderLobbyAvatar(canvas, equippedPartIds, { signal, fadeOnly = false } = {}) {
+// `arrival`: "slide" is AvatarClip's Lobby show thread, "fade" its show thread elsewhere, "none" draws without one
+// (an AvatarClip that already exists is not shown again when a view returns).
+export async function renderLobbyAvatar(canvas, equippedPartIds, { signal, fadeOnly = false, arrival = fadeOnly ? 'fade' : 'slide' } = {}) {
   if (signal?.aborted) return null;
   const partIds = Array.isArray(equippedPartIds) && equippedPartIds.every(id => Number.isSafeInteger(id) && id > 0)
     ? equippedPartIds.slice() : [];
@@ -167,7 +169,7 @@ export async function renderLobbyAvatar(canvas, equippedPartIds, { signal, fadeO
     if (missingPartIds.length) canvas.dataset.avatarMissingParts = missingPartIds.join(",");
     canvas.dataset.avatarLayers = String(layerCount);
     canvas.dataset.avatarState = !layerCount ? "unavailable" : missingPartIds.length ? "partial" : "ready";
-    if (layerCount) showAvatarArrival(canvas, request, signal, fadeOnly);
+    if (layerCount && arrival !== 'none') showAvatarArrival(canvas, request, signal, arrival === 'fade');
     return { partIds, missingPartIds, layerCount };
   } catch (error) {
     if (!current()) return null;

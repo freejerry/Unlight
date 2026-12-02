@@ -259,15 +259,25 @@
 #lobby-raid .raid-front { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
 #lobby-raid .raid-front > section { position: absolute; pointer-events: auto; }
 #lobby-raid .raid-front > section[hidden] { display: none; }
-/* Panel in UL.css: panel_gene.png stretched over the whole 250 px wide plate. */
+/* Panel in UL.css: panel_gene.png with its scale-9 grid (42, 78, 60, 64). Flash stretches the whole bitmap over these
+   panels, which enlarges the title bar and the corner ornaments; the user asked for the proper nine-slice instead. */
 #lobby-raid .raid-flex-panel {
   top: 230px;
   left: 255px;
   width: 250px;
   height: 150px;
-  background: url("/source-login/assets/panel_gene.png") 0 0 / 100% 100% no-repeat;
-  image-rendering: pixelated;
+  isolation: isolate;
   color: #000;
+}
+#lobby-raid .raid-flex-panel::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  border: solid transparent;
+  border-width: 60px 42px 32px;
+  border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
+  image-rendering: pixelated;
 }
 #lobby-raid .raid-flex-panel > *, #lobby-raid .raid-copy-owner > *, #lobby-raid #lobby-raid-start-panel > * {
   position: absolute;

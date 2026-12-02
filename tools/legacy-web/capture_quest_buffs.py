@@ -38,6 +38,8 @@ def main():
     parser.add_argument("--treasure", action="store_true",
                         help="After the battle, confirm the result and save the land's treasure panel")
     parser.add_argument("--seconds", type=int, default=600)
+    parser.add_argument("--probe", type=Path,
+                        help="Script injected before the page loads; its console lines that start with PROBE are printed")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -50,8 +52,19 @@ def main():
             args=["--autoplay-policy=no-user-gesture-required", "--use-gl=angle", "--use-angle=swiftshader"],
             ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
         page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
+        if args.probe:
+            page.add_init_script(path=str(args.probe))
+            page.on("console", lambda message: message.text.startswith("PROBE") and print(message.text, flush=True))
         cm.register(page, origin, name, password)
-        print(cm.seed(server, name, "任務" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]), flush=True)
+        for attempt in range(3):
+            try:
+                print(cm.seed(server, name, "任務" + token_hex(2).translate(cm.DIGITS),
+                              [int(card) for card in args.roster.split(",")]), flush=True)
+                break
+            except subprocess.CalledProcessError as error:
+                # The original name check can refuse a random name; the account still has no avatar.
+                if attempt == 2:
+                    raise SystemExit(f"Fixture failed: {(error.stderr or error.stdout or '').strip()[-400:]}")
         grant = subprocess.run(
             ["ruby", str(cm.ROOT / "tools/legacy-server/quest-grant-fixture.rb"),
              str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, str(args.map),

@@ -3,6 +3,8 @@ import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playLobbyClick, playQuestBattleEffect } from './bgm.js';
 import { mountLobbyAchievementNotices } from './lobby-achievement.js';
 import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
+import { attachFlexToolTip } from './flex-tooltip.js';
+import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyFriend } from './lobby-friend.js';
@@ -45,16 +47,18 @@ const layout = `
     <button id="lobby-record-open" class="source-record-open" type="button" aria-label="紀錄" aria-haspopup="dialog" disabled></button>
     <button id="lobby-friend-open" class="source-friend-open" type="button" aria-label="好友" aria-haspopup="dialog" disabled></button>
     <button id="lobby-item-open" class="source-item-open" type="button" aria-label="道具" aria-haspopup="dialog" disabled></button>
-    <dialog id="lobby-news" class="stage-panel source-lobby-dialog" aria-labelledby="lobby-news-title" data-state="loading">
-      <header class="source-lobby-dialog-heading">
-        <h2 id="lobby-news-title" class="stage-panel-title">最新消息</h2>
-        <form method="dialog">
-          <button id="lobby-news-close" class="source-lobby-button" type="submit" autofocus>關閉</button>
-        </form>
-      </header>
-      <div class="source-lobby-body source-lobby-news-body">
+    <!-- LoginInfoPanel in its update-information mode: info_login.swf, the title, the Flex TextArea and btn_ok. -->
+    <dialog id="lobby-news" aria-labelledby="lobby-news-title" data-state="loading">
+      <div class="lobby-news-stage">
+        <img class="lobby-news-panel" src="/source-login/lobby-achievement-art/information-panel.png" width="528" height="416" alt="" />
+        <img class="lobby-news-portrait" src="/source-login/lobby-achievement-art/braw.png" width="99" height="248" alt="" />
+        <h2 id="lobby-news-title">更新情報</h2>
         <p id="lobby-news-status" role="status" aria-atomic="true">正在讀取最新消息…</p>
-        <div id="lobby-news-content" class="source-lobby-scroll source-lobby-news-content" role="region" aria-labelledby="lobby-news-title" tabindex="0" hidden></div>
+        <div id="lobby-news-content" role="region" aria-labelledby="lobby-news-title" tabindex="0" hidden></div>
+        <div id="lobby-news-scroll" class="flex-scrollbar"></div>
+        <form method="dialog">
+          <button id="lobby-news-close" type="submit" aria-label="OK" autofocus></button>
+        </form>
       </div>
     </dialog>
   </section>`;
@@ -176,6 +180,43 @@ function mountLobbyFavorite(view, session, signal) {
   session.subscribeAvatarItems?.(paint, { signal });
 }
 
+const SPEED = 1.7;
+const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
+const lobbyPlanes = view => view.querySelectorAll(':scope > :is(.lobby-backdrop, .entrance-layer, .lower-slot)');
+const lobbyAvatarParts = view => view.querySelectorAll(
+  ':scope > :is(.avatar-layer, #lobby-ap-gauge, #lobby-record-open, #lobby-friend-open, #lobby-item-open)');
+
+function together(animations) {
+  return {
+    finished: Promise.allSettled(animations.map(animation => animation.finished)),
+    cancel() { for (const animation of animations) animation.cancel(); },
+  };
+}
+
+/** LobbyView's show threads on a return: BG and Entrance fade in over 0.8 / SPEED. The stand and the AvatarView bring
+ *  themselves on (mountLobbyFavorite, mountAvatarLayer). */
+function playLobbyArrival(view) {
+  const fade = { duration: 800 / SPEED, easing: sineOut, fill: 'backwards' };
+  return together([...lobbyPlanes(view)].map(node => node.animate([{ opacity: 0 }, { opacity: 1 }], fade)));
+}
+
+/** LobbyView.hideThread: BG and Entrance fade out over 0.8 / SPEED, the stand slides back to x -580 in the same time
+ *  without fading, and the AvatarView fades out over 0.5 / SPEED. Nothing else moves. */
+export function playLobbyExit(view) {
+  const fade = { duration: 800 / SPEED, easing: sineOut, fill: 'both' };
+  view.dataset.leaving = 'true';
+  const stand = view.querySelector('.standing-character');
+  for (const animation of stand.getAnimations()) animation.finish();
+  return together([
+    ...[...lobbyPlanes(view)].map(node => node.animate([{ opacity: 1 }, { opacity: 0 }], fade)),
+    stand.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-500px)' }], fade),
+    ...[...lobbyAvatarParts(view)].map(node => {
+      for (const running of node.getAnimations()) running.finish();
+      return node.animate([{ opacity: 1 }, { opacity: 0 }], { ...fade, duration: 500 / SPEED });
+    }),
+  ]);
+}
+
 export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onLibrary, onTutorial, onMatch, onRaid, onQuest, onSelectableClaimed,
   onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
   const template = document.createElement('template');
@@ -186,10 +227,28 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const title = view.querySelector('#lobby-title');
   const focus = (returnFocus && view.querySelector(returnFocus)) || title;
   const news = view.querySelector('#lobby-news');
-  const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal });
+  mountFlexScrollBar(news.querySelector('#lobby-news-scroll'), news.querySelector('#lobby-news-content'), { line: 17 });
+  const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, firstShow: !returnFocus });
   host.append(view);
   mountLobbyFavorite(view, session, signal);
   mountLobbyApTooltip(view, { session, signal });
+  // Entrance.as: each tip is created at the roll-over point, shifted left by the button's own offset and 8 px down.
+  for (const [id, text, offsetX] of [
+    ['lobby-deck-open', '牌組編輯。可以瀏覽和編輯卡組。', 85],
+    ['lobby-option-open', '選項。可以調整音量之類的設定。', 150],
+    ['lobby-tutorial-open', '遊戲教學。可以看到詳細的遊戲說明。', 280],
+    ['lobby-match-open', '決鬥。可以跟其它玩家進行對戰。', 0],
+    ['lobby-quest-load', '任務。可以在各個區域進行任務。', 0],
+    ['lobby-main-item-open', '道具。可以確認和使用道具。', 140],
+    ['lobby-shop-open', '商店。可以購買卡片和道具。', 0],
+    ['lobby-darkroom-open', '暗房。卡片以及道具已經可以經由抽獎取得物品。', 40],
+    ['lobby-library-open', '圖書館。可以觀看擁有的卡片名單以及故事劇情。', 280],
+    ['lobby-raid-open', 'Raid。可以多人一起挑戰強大的BOSS。', 0],
+  ]) {
+    attachFlexToolTip(view.querySelector(`#${id}`).parentElement, {
+      stage: view, text, place: (x, y) => [x - offsetX, y + 8], signal,
+    });
+  }
   const waitingNotices = [];
   let ready = false;
   let checkingAchievements = false;
@@ -284,7 +343,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
 
   void prepareLobbyArt(view, signal);
   title.focus({ preventScroll: true });
-  const entrance = fadeIn?.(view) ?? host.getAnimations().find(animation => animation.animationName === 'login-destination-in');
+  const entrance = (fadeIn && playLobbyArrival(view)) ?? host.getAnimations().find(animation => animation.animationName === 'login-destination-in');
   if (!newsSeen.has(session.playerId)) {
     void loadNews(view, signal).then(available => {
       newsAvailable = available;

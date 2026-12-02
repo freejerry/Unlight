@@ -1,5 +1,6 @@
 import { renderLobbyAvatar } from './lobby-avatar.js';
 import { getPreferences, subscribePreferences } from './preferences.js';
+import { attachFlexToolTip } from './flex-tooltip.js';
 
 const sideEntries = `
   <ul class="side-entries" aria-label="角色入口">
@@ -195,7 +196,12 @@ export async function loadExperienceTable(signal) {
   }
 }
 
-export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' }) {
+const SPEED = 1.7;
+const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
+
+// `firstShow` is the Lobby right after login, where the new AvatarClip slides in. Every later view only gets
+// AvatarView#getShowThread: the whole view fades in over 1.5 / SPEED after 0.2 / SPEED.
+export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', firstShow = false }) {
   const avatar = session.initialData?.avatar;
   if (!avatar || !Number.isSafeInteger(session.playerId) || session.playerId < 1) {
     throw new Error('A verified player and avatar are required.');
@@ -216,23 +222,46 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' })
   let drawnParts;
   let experienceTable;
   let displayedExperienceLevel;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // A view built in a template is not in the page yet, and an animation started there never runs: hold the layer clear
+  // until it is attached.
+  const viewFade = reducedMotion || typeof layer.animate !== 'function' ? null : new Promise(resolve => {
+    layer.style.opacity = '0';
+    const start = () => {
+      if (signal.aborted) { resolve(); return; }
+      if (!layer.isConnected) { requestAnimationFrame(start); return; }
+      layer.style.opacity = '';
+      const fade = layer.animate([{ opacity: 0 }, { opacity: 1 }],
+        { duration: 1500 / SPEED, delay: 200 / SPEED, easing: sineOut, fill: 'backwards' });
+      signal.addEventListener('abort', () => fade.cancel(), { once: true });
+      fade.finished.then(resolve, resolve);
+    };
+    start();
+  });
+  let drawn = false;
   const drawPortrait = equippedParts => {
     drawnParts = equippedParts;
-    return renderLobbyAvatar(portrait, equippedParts, { signal, fadeOnly: idPrefix !== 'lobby' })
-      .then(() => Promise.allSettled(portrait.getAnimations().map(animation => animation.finished)))
+    // The first draw of a view shows the existing clip; a later draw is a parts change, which fades the new clip in.
+    const arrival = drawn ? 'fade' : firstShow ? 'slide' : 'none';
+    drawn = true;
+    return renderLobbyAvatar(portrait, equippedParts, { signal, arrival })
+      // Views that wait for the portrait keep the pace of the fade they used to wait for.
+      .then(() => (arrival === 'none' && !reducedMotion
+        ? new Promise(resolve => { setTimeout(resolve, 500 / SPEED); })
+        : Promise.allSettled(portrait.getAnimations().map(animation => animation.finished))))
       .catch(() => {
         // The renderer marks an unavailable portrait without blocking this view.
       });
   };
   const applyHints = ({ toolTip }) => {
-    if (toolTip) {
-      avatarName.title = avatarName.textContent;
-      freeDuel.title = '不消耗AP可進行的對戰次數';
-    } else {
-      avatarName.removeAttribute('title');
-      freeDuel.removeAttribute('title');
-    }
+    if (toolTip) avatarName.title = avatarName.textContent;
+    else avatarName.removeAttribute('title');
   };
+  // FreeDuelCountScene: created at stage x 541, 32 px above the roll-over point, only while Option help is on.
+  attachFlexToolTip(freeDuel, {
+    stage: layer, text: '不消耗AP可進行的對戰次數', place: (x, y) => [541, y - 32],
+    enabled: () => getPreferences().toolTip, signal,
+  });
   const paint = snapshot => {
     if (signal.aborted || snapshot?.id !== avatar.id) return;
     displayProfile(layer, idPrefix, session.playerId, snapshot);
@@ -257,5 +286,7 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby' })
   const unsubscribe = subscribePreferences(applyHints);
   signal.addEventListener('abort', unsubscribe, { once: true });
 
-  return arrival;
+  // LobbyView joins the AvatarView show thread before it lets the entrances work.
+  return idPrefix === 'lobby' && viewFade
+    ? Promise.allSettled([arrival, viewFade]).then(() => {}) : arrival;
 }

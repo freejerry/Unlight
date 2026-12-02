@@ -181,18 +181,22 @@
   font-variant-numeric: tabular-nums;
 }
 .avatar-layer .avatar-status dd { margin: 0; }
-.avatar-layer .avatar-status .name { left: 0; width: 185px; font-size: 11.5px; }
+/* Flash sets the name at 10 px and Gem and Exp at 12 px, all top-aligned. The three fields here share one size and sit
+   on the field's vertical centre, as the user asked on 2026-12-02. */
+.avatar-layer .avatar-status .name { left: 0; width: 185px; }
+.avatar-layer .avatar-status :is(.name, .gem, .exp) dd {
+  color: #fff;
+  font: 12px/20px 'Unlight Status Digits', 'Noto Serif TC', 'Noto Serif CJK TC', 'Songti TC', PMingLiU, Palatino, serif;
+  translate: 0 -1px;
+}
 .avatar-layer .avatar-status .name dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar-layer .avatar-status :is(.gem, .exp) {
   width: 170px;
   padding-inline: 2px;
-  align-items: flex-start;
 }
 .avatar-layer .avatar-status .gem { left: 189px; }
 .avatar-layer .avatar-status .exp { left: 419px; }
 .avatar-layer .avatar-status :is(.gem, .exp) dd {
-  color: #fff;
-  font: 12px/12px 'Unlight Status Digits', Palatino, serif;
   text-align: right;
   white-space: nowrap;
 }
@@ -321,88 +325,96 @@
   outline-offset: 2px;
 }
 
-.source-lobby-dialog {
+/* LoginInfoPanel: Fade(0.1, 0.5) over the 760 px scene, info_login.swf at its authored place, the LoginInfoTitle label
+   at (310, 166) and the LoginMessageArea TextArea at (260, 200), 350 by 288. */
+#lobby-news {
+  position: fixed;
   inset: auto;
-  inset-block-start: calc(var(--stage-top) + 340px);
-  inset-inline-start: max(390px, 50%);
-  inline-size: 452px;
-  block-size: 340px;
+  inset-block-start: var(--stage-top);
+  inset-inline-start: max(0px, calc(50% - 390px));
+  inline-size: 780px;
+  block-size: 680px;
   max-inline-size: none;
   max-block-size: none;
   margin: 0;
   padding: 0;
-  transform: translate(-50%, -50%);
   border: 0;
+  overflow: clip;
   background: transparent;
-  color: inherit;
+  color: #000;
 }
-
-.source-lobby-dialog[open] {
-  display: grid;
-  grid-template-rows: 38px minmax(0, 1fr);
+#lobby-news::backdrop { background: transparent; }
+.lobby-news-stage { position: absolute; inset: 0 20px 0 0; background: rgb(0 0 0 / 50%); }
+.lobby-news-stage > :is(img, h2, p, div), #lobby-news-close { position: absolute; margin: 0; }
+.lobby-news-stage > img { max-width: none; pointer-events: none; }
+.lobby-news-panel { left: 116px; top: 144px; }
+.lobby-news-portrait { left: 147px; top: 264px; }
+#lobby-news-title {
+  left: 310px;
+  top: 166px;
+  width: 145px;
+  height: 30px;
+  padding: 2px;
+  box-sizing: border-box;
+  color: #fff;
+  font: 16px/20px "Unlight Lobby Hint Ming", serif;
+  text-align: center;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
 }
-
-.source-lobby-dialog::backdrop { background: transparent; }
-
-#lobby-news {
-  inset-block-start: calc(var(--stage-top) + 329px);
-  inset-inline-start: calc(max(390px, 50%) + 45px);
-  inline-size: 378px;
-  block-size: 342px;
-}
-
-.source-lobby:has(.source-lobby-dialog[open])::after {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  content: "";
-  background: rgb(7 12 20 / 64%);
-}
-
-.source-lobby-dialog-heading { position: relative; }
-
-.source-lobby-dialog-heading .stage-panel-title {
-  padding-block-start: 6px;
-  font: 650 14px/1.35 var(--interface-font);
-}
-
-.source-lobby-dialog-heading form {
-  position: absolute;
-  inset: 2px 8px auto auto;
-}
-
-.source-lobby-dialog-heading .source-lobby-button {
-  border-color: #69778a;
-  background: #f6f8fa;
-}
-
-.source-lobby-dialog-heading .source-lobby-button:hover { background: #fff; }
-
-.source-lobby-body {
-  min-block-size: 0;
-  padding: 4px 14px 12px;
-  color: #f5f6fa;
-  font-size: 13px;
-  line-height: 1.5;
+#lobby-news-status, #lobby-news-content {
+  left: 260px;
+  top: 200px;
+  width: 350px;
+  box-sizing: border-box;
+  padding: 2px 2px 2px 3px;
+  font: 12px/17px Verdana, var(--interface-font);
+  letter-spacing: 1px;
   overflow-wrap: anywhere;
 }
+#lobby-news-content { height: 288px; overflow: hidden scroll; scrollbar-width: none; }
+#lobby-news-content::-webkit-scrollbar { display: none; }
+#lobby-news-content[data-scrollable="true"] { padding-right: 12px; }
+#lobby-news-content:focus-visible { outline: none; }
+#lobby-news[data-state="error"] #lobby-news-status { color: #a00000; }
+#lobby-news-content :is(p, ol, ul) { margin-block: 0; }
+#lobby-news-content :is(ol, ul) { padding-inline-start: 1.6em; }
+#lobby-news-scroll { position: absolute; left: 600px; top: 200px; width: 10px; height: 288px; }
+#lobby-news-close {
+  left: 308px;
+  top: 529px;
+  width: 144px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: url("./lobby-achievement-art/ok-up.png") 0 0 / 144px 24px no-repeat;
+  cursor: pointer;
+}
+#lobby-news-close:is(:hover, :active) { background-image: url("./lobby-achievement-art/ok-over.png"); }
+#lobby-news-close:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -2px; }
 
-.source-lobby-news-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* The Flex ToolTip that Entrance and FreeDuelCountScene create on ROLL_OVER: see .quest-battle-buff-tooltip.
+   hint.woff is minchoB (wt004.ttf) cut to these strings by tools/legacy-web/extract_lobby_hint_font.py. */
+@font-face {
+  font-family: "Unlight Lobby Hint Ming";
+  src: url("./lobby-art/hint.woff") format("woff");
+  font-display: block;
+}
+.flex-tooltip {
+  position: absolute;
+  z-index: 70;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 294px;
+  padding: 2px 5px 4px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  border-image: url("./lobby-deck-art/cost-help.png") 12 11 11 12 fill / 12px 11px 11px 12px;
+  background: rgb(0 0 0 / 95%);
+  box-shadow: 0 2px 2px rgb(0 0 0 / 40%);
+  color: #fff;
+  font: 12px/17px "Unlight Lobby Hint Ming", var(--interface-font, serif);
+  pointer-events: none;
 }
 
-.source-lobby-news-body p { margin: 0; }
-#lobby-news[data-state="error"] #lobby-news-status { color: #ffd1ca; }
-
-.source-lobby-scroll {
-  flex: 1 1 0;
-  min-block-size: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
-}
-
-.source-lobby-news-content :is(p, ol, ul) { margin-block: 0 .5rem; }
-.source-lobby-news-content :is(ol, ul) { padding-inline-start: 1.2em; }
-.source-lobby-news-content li + li { margin-block-start: .55rem; }
+/* playLobbyExit: the planes fade over the black container, as LobbyView's does on the Flash stage. */
+.source-lobby[data-leaving] { background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000; }

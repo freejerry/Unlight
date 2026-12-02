@@ -620,3 +620,23 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* flex-scrollbar.js: the Flex VScrollBar skinned by UL.css GameChatScrollBar. */
+.flex-scrollbar { background: #000; pointer-events: auto; }
+.flex-scrollbar > span { position: absolute; left: 0; width: 10px; height: 10px; }
+.flex-scrollbar-up { top: 0; background: url("./quest-art/chat-scroll-up3.png"); }
+.flex-scrollbar-up:hover { background-image: url("./quest-art/chat-scroll-up2.png"); }
+.flex-scrollbar-up:active { background-image: url("./quest-art/chat-scroll-up1.png"); }
+.flex-scrollbar-down { bottom: 0; background: url("./quest-art/chat-scroll-down3.png"); }
+.flex-scrollbar-down:hover { background-image: url("./quest-art/chat-scroll-down2.png"); }
+.flex-scrollbar-down:active { background-image: url("./quest-art/chat-scroll-down1.png"); }
+.flex-scrollbar > .flex-scrollbar-thumb {
+  left: 1px;
+  width: 8px;
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 3px 3px 3px 2px;
+  border-image: url("./quest-art/chat-scroll-cursor3.png") 3 3 3 2 fill;
+}
+.flex-scrollbar > .flex-scrollbar-thumb:hover { border-image-source: url("./quest-art/chat-scroll-cursor2.png"); }
+.flex-scrollbar > .flex-scrollbar-thumb:active { border-image-source: url("./quest-art/chat-scroll-cursor1.png"); }

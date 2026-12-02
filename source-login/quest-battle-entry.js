@@ -1,4 +1,5 @@
 import { playQuestBattleEffect } from './bgm.js';
+import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, renderActionCard, withCardValues } from './battle-card.js';
 import { renderCharacterCard, UNKNOWN_CHARACTER_CARD } from './character-card.js';
 import { createQuestBattleExchange, createQuestDamageEffect } from './quest-battle-exchange.js';
@@ -1453,7 +1454,8 @@ async function runFrames(parent, timeline, signal) {
   return frame;
 }
 
-async function runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, match }) {
+async function runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, match,
+  opponentName = match?.opponentName }) {
   const { opening } = assets;
   const scene = layer(battle, 'quest-battle-opening', 20, 'quest-battle-intro');
   const interval = ms => reduced() ? Promise.resolve() : wait(match ? ms / 1.7 : ms, signal);
@@ -1463,9 +1465,9 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
   if (signal.aborted) return;
 
   battle.dataset.intro = 'banner';
-  const showOpponentName = match && animate(match.opponentName,
+  const showOpponentName = opponentName && animate(opponentName,
     [{ transform: 'translateY(-66px)' }, { transform: 'none' }], 500, signal).then(() => {
-    if (!signal.aborted) match.opponentName.style.transform = 'none';
+    if (!signal.aborted) opponentName.style.transform = 'none';
   });
   await Promise.all([runFrames(scene, opening.up, signal), runFrames(scene, opening.down, signal),
     showOpponentName,
@@ -1700,6 +1702,9 @@ function renderGameLog(battle, chat) {
   root.setAttribute('aria-label', '對戰記錄');
   place(root, area.x, area.y, area.width, area.height);
   root.dataset.tab = 'all';
+  const bar = layer(battle, 'quest-battle-game-log-bar', 17, 'flex-scrollbar');
+  place(bar, area.x + area.width - 10, area.y, 10, area.height);
+  mountFlexScrollBar(bar, root, { line: 15.5 });
   let shown = 0;
   let last = 0;
   let chatLines = 0;
@@ -4590,7 +4595,11 @@ export async function mountQuestBattleEntry(view, board, {
     assets, loadCards(cards, { retryMissing: true, signal }), signal, resultPortraits);
   if (signal.aborted || view.inert || !isCurrent()) return;
   const sourceAvatar = board.querySelector('#quest-map-avatar');
-  await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth });
+  // QuestServer#scThreeToThreeDuelStart names the foe "Quest"; BaseCardFrameScene slides that label in with the opening.
+  const opponentName = output(layer(battle, 'match-battle-opponent', 22), 'quest-battle-opponent-name', '', 600, 36, 168, 20);
+  opponentName.textContent = 'Quest';
+  opponentName.style.transform = 'translateY(-66px)';
+  await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, opponentName });
   if (signal.aborted || view.inert || !isCurrent()) return;
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,

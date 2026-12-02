@@ -1,0 +1,73 @@
+// The Flex VScrollBar with UL.css GameChatScrollBar: 10 px arrows, an 8 px scale-9 thumb and a black track. A Flex
+// TextArea shows it once the text is taller than the area, and the text then wraps 10 px narrower. `root` scrolls
+// natively (wheel included) with its own scrollbar hidden; `bar` is a positioned element as tall as the area.
+export function mountFlexScrollBar(bar, root, { line = 16 } = {}) {
+  bar.hidden = true;
+  const part = name => {
+    const node = document.createElement('span');
+    node.className = `flex-scrollbar-${name}`;
+    bar.append(node);
+    return node;
+  };
+  const up = part('up');
+  const thumb = part('thumb');
+  const down = part('down');
+  const sync = () => {
+    const range = root.scrollHeight - root.clientHeight;
+    const needed = range > 1;
+    if (bar.hidden === needed) {
+      bar.hidden = !needed;
+      root.dataset.scrollable = String(needed);
+    }
+    if (!needed) return;
+    const track = bar.offsetHeight - 20;
+    const size = Math.max(12, Math.round(root.clientHeight / root.scrollHeight * track));
+    thumb.style.height = `${size}px`;
+    thumb.style.top = `${10 + Math.round(root.scrollTop / range * (track - size))}px`;
+  };
+  let repeat;
+  const hold = (node, step) => {
+    node.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      root.scrollTop += step;
+      clearInterval(repeat);
+      repeat = setInterval(() => { root.scrollTop += step; }, 80);
+    });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) node.addEventListener(type, () => clearInterval(repeat));
+  };
+  hold(up, -line);
+  hold(down, line);
+  thumb.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    thumb.setPointerCapture(event.pointerId);
+    const scale = bar.getBoundingClientRect().height / bar.offsetHeight || 1;
+    const startY = event.clientY;
+    const startTop = root.scrollTop;
+    const move = moved => {
+      const travel = bar.offsetHeight - 20 - thumb.offsetHeight;
+      if (travel > 0) root.scrollTop = startTop + (moved.clientY - startY) / scale / travel * (root.scrollHeight - root.clientHeight);
+    };
+    const end = () => {
+      thumb.removeEventListener('pointermove', move);
+      thumb.removeEventListener('pointerup', end);
+      thumb.removeEventListener('pointercancel', end);
+    };
+    thumb.addEventListener('pointermove', move);
+    thumb.addEventListener('pointerup', end);
+    thumb.addEventListener('pointercancel', end);
+  });
+  bar.addEventListener('pointerdown', event => {
+    if (event.target !== bar) return;
+    const page = root.clientHeight - line;
+    root.scrollTop += event.offsetY < thumb.offsetTop ? -page : page;
+  });
+  root.addEventListener('scroll', sync, { passive: true });
+  new MutationObserver(() => {
+    // The narrower wrap can add lines; keep the newest line in view, as LogTextArea.update does.
+    const before = bar.hidden;
+    sync();
+    if (before !== bar.hidden) { root.scrollTop = root.scrollHeight; sync(); }
+  }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-tab', 'hidden'] });
+  sync();
+  return sync;
+}

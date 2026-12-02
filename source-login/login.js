@@ -1,6 +1,6 @@
 import { registerAccount, SessionError, startSession } from '/session.js';
 import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, playTitleAlert, selectQuestDuelMusic } from './bgm.js';
-import { mountLobby } from './lobby.js';
+import { mountLobby, playLobbyExit } from './lobby.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
 import { mountLobbyDeck } from './lobby-deck.js';
 import { mountLobbyLibrary } from './lobby-library.js';
@@ -439,9 +439,7 @@ function showLobby(session, returnFocus) {
   if (activeSession !== session || !session.initialData?.avatar) return;
   initializeMainItemOrder(session);
   changeScreen('lobby');
-  const fadeIn = returnFocus && !reducedMotion.matches
-    ? view => view.animate([{ opacity: 0 }, { opacity: 1 }], { duration: lobbyFadeMs, easing: sineOut })
-    : undefined;
+  const fadeIn = Boolean(returnFocus) && !reducedMotion.matches;
   cleanupScreen = mountLobby(postLogin, {
     session,
     fadeIn,
@@ -479,7 +477,7 @@ async function switchOptions(session, opening) {
     const total = duration + (opening ? 0 : 500 / 1.7);
     const frames = [{ opacity: 1, easing: sineOut }, { opacity: 0, offset: duration / total }];
     if (!opening) frames.push({ opacity: 0 });
-    const animation = view.animate(frames, { duration: total, fill: 'forwards' });
+    const animation = opening ? playLobbyExit(view) : view.animate(frames, { duration: total, fill: 'forwards' });
     optionExit = animation;
     await animation.finished.catch(() => {});
     if (optionExit !== animation || activeSession !== session) return;
@@ -521,7 +519,7 @@ async function switchMainItem(session, opening) {
     const frames = [{ opacity: 1, easing: sineOut }, { opacity: 0, offset: lobbyFadeMs / duration }];
     // The ItemView exits through the AvatarView hide thread while the container is already black.
     if (!opening) frames.push({ opacity: 0 });
-    route.animation = view.animate(frames, { duration, fill: 'forwards' });
+    route.animation = opening ? playLobbyExit(view) : view.animate(frames, { duration, fill: 'forwards' });
     await route.animation.finished.catch(() => {});
     if (itemRoute !== route || signal.aborted) return;
   }
@@ -588,7 +586,10 @@ async function openLobbyScene(session, name) {
   else if (name !== 'tutorial') session.checkLobbyItemEntry({ signal });
   // LobbyView stops the lobby audio before mounting a scene with its own BGM.
   if (config.soundscape) changeSoundscape('silent');
-  await animateLobbyScene(route, lobby, [{ opacity: 1 }, { opacity: 0 }], lobbyFadeMs);
+  if (!reducedMotion.matches) {
+    route.animation = playLobbyExit(lobby);
+    await route.animation.finished;
+  }
   if (signal.aborted) return;
 
   function restoreLobby() {
@@ -820,7 +821,7 @@ async function fadeQuestRoute(route, transition) {
   view.inert = true;
   stage.dataset.questTransition = transition;
   if (reducedMotion.matches) return;
-  route.animation = view.animate([{ opacity: 1 }, { opacity: 0 }], {
+  route.animation = transition === 'to-quest' ? playLobbyExit(view) : view.animate([{ opacity: 1 }, { opacity: 0 }], {
     duration: lobbyFadeMs, easing: sineOut, fill: 'forwards',
   });
   await route.animation.finished.catch(() => {});

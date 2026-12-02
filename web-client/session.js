@@ -144,6 +144,11 @@ const DATA_ACHIEVEMENT_BASELINE_REPLY = 7;
 const DATA_ACHIEVEMENT_REPLIES = { clear: 22, add: 23, fail: 24, updates: 25 };
 const LOBBY_ACHIEVEMENT_REPLIES = { clear: 51, add: 52, fail: 53, updates: 56, drop: 61 };
 const QUEST_ACHIEVEMENT_REPLIES = { clear: 129, add: 130, fail: 131, updates: 132 };
+// gamecommand.rb, matchcommand.rb, raidcommand.rb and raiddatacommand.rb carry the same notices under their own numbers.
+const GAME_ACHIEVEMENT_REPLIES = { clear: 100, add: 101, fail: 102, updates: 103, drop: 104 };
+const MATCH_ACHIEVEMENT_REPLIES = { clear: 17, add: 18, fail: 19, updates: 20 };
+const RAID_ACHIEVEMENT_REPLY_SET = { clear: 100, add: 101, fail: 102, updates: 103 };
+const RAID_DATA_ACHIEVEMENT_REPLY_SET = { clear: 14, add: 15, fail: 16, updates: 17 };
 const QUEST_PORT = 12005;
 const LOBBY_CREATE_AVATAR_REQUEST = 10;
 const LOBBY_CHECK_NAME_REQUEST = 11;
@@ -7160,7 +7165,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     try {
       for (const definition of MATCH_PEERS) {
         const peer = { ...definition, verified: false };
-        peer.socket = new SessionSocket(peer.port, (error) => entry.controller.abort(error));
+        const notices = { match: MATCH_ACHIEVEMENT_REPLIES, game: GAME_ACHIEVEMENT_REPLIES }[peer.service];
+        peer.socket = new SessionSocket(peer.port, (error) => entry.controller.abort(error),
+          notices && ((reply) => observeSceneAchievement(reply, notices)));
         entry.peers.push(peer);
         peer.socket.closed.then(() => { void closeMatchChannel(entry, 'network'); });
       }
@@ -7287,7 +7294,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     try {
       for (const definition of RAID_PEERS) {
         const peer = { ...definition, verified: false };
-        peer.socket = new SessionSocket(peer.port, (error) => entry.controller.abort(error));
+        peer.socket = new SessionSocket(peer.port, (error) => entry.controller.abort(error),
+          peer.service === 'data' ? (reply) => observeSceneAchievement(reply, RAID_DATA_ACHIEVEMENT_REPLY_SET) : undefined);
         entry.peers.push(peer);
         peer.socket.closed.then(() => { void closeRaid(entry, 'network'); });
       }
@@ -7409,6 +7417,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           const { command } = reply;
           if (entry.duelRoute?.commands.has(command)) {
             entry.duelRoute.receive(reply);
+          } else if (observeSceneAchievement(reply, RAID_ACHIEVEMENT_REPLY_SET)) {
+            // Queued for the Lobby.
           } else if (command === RAID_INVENTORY_REPLY) {
             receiveInventory(reply);
           } else if (command === RAID_INVENTORY_FINISH_REPLY) {
@@ -8468,6 +8478,18 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
+  // Every Flash server class hands sc_achievement_clear and sc_add_new_achievement to LobbyNotice, whose queue the
+  // Lobby shows on return. The records follow as well.
+  function receiveSceneAchievement(event) {
+    achievementRecords.apply(event);
+    if (event.kind === 'achievement' || event.kind === 'new-achievement') publishLobbyEvent(Object.freeze(event));
+  }
+  function observeSceneAchievement(reply, commands) {
+    if (!Object.values(commands).includes(reply.command)) return false;
+    try { observeAchievementReply(reply, commands, receiveSceneAchievement); } catch { /* A bad notice is dropped. */ }
+    return true;
+  }
+
   function publishLobbyEvent(receipt) {
     if (['achievement', 'new-achievement', 'selectable-achievement'].includes(receipt.kind)) {
       pendingLobbyAchievements.add(receipt);
@@ -9384,7 +9406,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             recordAvatarPartEvent({ kind: 'part-grant', ...readAvatarPartGrantReply(reply), receivedAt: performance.now() });
             return true;
           }
-          if (observeAchievementReply(reply, QUEST_ACHIEVEMENT_REPLIES, achievementRecords.apply)) return true;
+          if (observeAchievementReply(reply, QUEST_ACHIEVEMENT_REPLIES, receiveSceneAchievement)) return true;
         } catch {
           return true;
         }
@@ -11150,7 +11172,11 @@ export async function startSession(username, password, { signal, onAuthenticated
               achievementRecords.receiveBaseline(reply);
               return true;
             }
-            return observeAchievementReply(reply, DATA_ACHIEVEMENT_REPLIES, achievementRecords.apply);
+            return observeAchievementReply(reply, DATA_ACHIEVEMENT_REPLIES, (event) => {
+              achievementRecords.apply(event);
+              // DataServer reports them as well; before the session opens they wait with the other startup events.
+              if (event.kind === 'achievement' || event.kind === 'new-achievement') publishLobbyAvatar(undefined, undefined, undefined, event);
+            });
           } catch {
             return true;
           }
