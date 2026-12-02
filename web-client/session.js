@@ -54,6 +54,7 @@ import {
   QUEST_DAMAGE_REPLY, QUEST_HIT_POINT_REPLY, QUEST_DUEL_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_REPLY, QUEST_TURN_FINISH_REPLY,
   QUEST_CHARA_CHANGE_START_REPLY, QUEST_CHARA_CHANGE_FINISH_REPLY, QUEST_DEAD_CHARA_CHANGE_FINISH_REPLY,
   QUEST_CHARA_CHANGE_REQUEST, QUEST_CHARA_CHANGE_REPLY, QUEST_ROSTER_HP_REPLIES, QUEST_CHARA_REVIVE_REPLY,
+  QUEST_CONSTRAINT_REPLY, readQuestConstraintReply,
   QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_BUFF_REPLIES,
   QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_DUEL_BONUS_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
   QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
@@ -362,6 +363,8 @@ const QUEST_LAND_REJECTIONS = new Set([16, 41, 42, 43]); // Before the original 
 const QUEST_MISSING_ERROR = 40;
 const DIRECTION_PENDING = 2;
 const DIRECTION_CHARA_CHANGE = 3;
+// ConstraintEvent flags by Move direction: forward, stay, backward and character change.
+const DIRECTION_CONSTRAINTS = new Map([[-1, 1], [0, 4], [1, 2], [DIRECTION_CHARA_CHANGE, 8]]);
 const QUEST_CARD_ROTATE_REQUEST = 32;
 const QUEST_CARD_ROTATE_REPLY = 63;
 const QUEST_EVENT_CARD_ROTATE_REPLY = 64;
@@ -3024,6 +3027,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let turn = null;
   let startDistance = null;
   let direction = null;
+  let constraint = 0;
   let ready = null;
   let result = null;
   let hand = null;
@@ -3908,7 +3912,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   // DropTable keeps the change button live in every 3vs3 duel; only a constraint event turns it off. With one
   // character left, Entrant#move opens no change phase and the direction just skips the heal of staying.
   function canRequestCharacterChange() {
-    return phase === 'move' && encounter.duel.multi;
+    return phase === 'move' && encounter.duel.multi && !(constraint & DIRECTION_CONSTRAINTS.get(DIRECTION_CHARA_CHANGE));
   }
 
   function characterChoices() {
@@ -4867,7 +4871,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
   const replies = [
     ...QUEST_TURN_REPLIES, QUEST_DIRECTION_REPLY, QUEST_MOVE_CARD_ADD_REPLY, QUEST_MOVE_CARD_REMOVE_REPLY,
-    QUEST_MOVE_PHASE_FINISH_REPLY, QUEST_MOVE_RESULT_REPLY, QUEST_ERROR_REPLY,
+    QUEST_MOVE_PHASE_FINISH_REPLY, QUEST_MOVE_RESULT_REPLY, QUEST_ERROR_REPLY, QUEST_CONSTRAINT_REPLY,
     QUEST_BATTLE_CARD_ADD_REPLY, QUEST_BATTLE_CARD_REMOVE_REPLY, ...QUEST_COMBAT_REPLIES, ...QUEST_SETTLEMENT_REPLIES,
     ...QUEST_HAND_EFFECT_REPLIES, QUEST_CHARA_CHANGE_REPLY, QUEST_CHARA_TRANSFORM_REPLY, ...QUEST_ROSTER_HP_REPLIES,
     ...(onStateChange ? [QUEST_MOVE_SUBMITTED_REPLY, QUEST_ATTACK_SUBMITTED_REPLY, QUEST_DEFENCE_SUBMITTED_REPLY,
@@ -5032,6 +5036,15 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (reply.command === QUEST_CHARA_TRANSFORM_REPLY) {
         combatChanged = receiveTransformedCharacter(reply);
+        return;
+      }
+      if (reply.command === QUEST_CONSTRAINT_REPLY) {
+        // Entrant.constraint: GameServer passes on only the player's own flags; 0 lifts them when the turn ends.
+        const update = readQuestConstraintReply(reply);
+        if (update.player && update.flag !== constraint) {
+          constraint = update.flag;
+          combatChanged = true;
+        }
         return;
       }
       if (reply.command === QUEST_SPECIAL_DEAL_REPLY && phase === 'preparing'
@@ -5308,6 +5321,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if ((choosingCharacter && !character) || (directionChange && !canRequestCharacterChange())) {
       throw new SessionError('quest-character-unavailable');
     }
+    // DropTable.plConstraintHandler: MoveButton.setFrame(2) leaves a shut action without a click.
+    if (kind === 'direction' && (constraint & DIRECTION_CONSTRAINTS.get(details.direction))) {
+      throw new SessionError('quest-battle-unavailable');
+    }
     const expectedPhase = choosingCharacter ? 'character-change' : kind === 'ready' ? 'encounter' : 'move';
     const allowed = !duelFinish && !questFinish && (combat ? phase === 'moved' && Boolean(combatCommands)
       : phase === expectedPhase);
@@ -5493,6 +5510,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           player: Object.freeze(weaponPowers.player.slice()), opponent: Object.freeze(weaponPowers.opponent.slice()),
         }),
         canRequestCharacterChange: canRequestCharacterChange(),
+        constraint,
         characterChange: characterChange && Object.freeze({
           kind: characterChange.kind, turn: characterChange.turn,
           playerDone: characterChange.playerDone, opponentDone: characterChange.opponentDone, closed: characterChange.closed,
@@ -5513,6 +5531,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       return structuredClone({
         phase, turn, startDistance, direction, ready, result, previousExchange, lastCharacterChange, moveTable, roster,
         canRequestCharacterChange: canRequestCharacterChange(),
+        constraint,
         characterChange: characterChange && {
           ...characterChange, choices, canSelect: characterChange.requestedIndex === null && choices.length > 0,
         },

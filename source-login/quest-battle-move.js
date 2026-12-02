@@ -7,6 +7,7 @@ const directions = [
   ['back', '後退一格', 1], ['stay', '原地待機', 0],
   ['change', '更換角色', 3], ['forward', '前進一格', -1], ['done', '完成', null],
 ];
+const constraintBits = { forward: 1, back: 2, stay: 4 };
 const moveMs = 200 / 1.7;
 const handMinScale = .68;
 const sweepEase = 'linear(0, 0.35158, 0.57955, 0.72737, 0.82322, 0.88537, 0.92567, 0.95181, 0.96875, 0.97974, 0.98686, 0.99148, 0.99448, 0.99642, 0.99768, 0.99849, 1)';
@@ -524,7 +525,9 @@ export function createQuestBattleMove({
       const selected = value !== null && value === direction;
       button.hidden = selected || (key === 'done' && (audience || moveSubmitted || ['settling', 'moved'].includes(phase)));
       if (value !== null) button.setAttribute('aria-pressed', String(value === direction));
+      // DropTable.plConstraintHandler: a shut action shows the button's disabled frame until the flags clear.
       if (key === 'change') button.disabled = canRequestCharacterChange !== true;
+      else if (value !== null) button.disabled = Boolean((snapshot.constraint ?? 0) & constraintBits[key]);
       button.setAttribute('aria-disabled', String(audience || combat || !enabled || button.disabled));
     }
     if (combatDone) {

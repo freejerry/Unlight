@@ -108,6 +108,7 @@ export const QUEST_FEAT_REPLIES = [
   QUEST_FEAT_SEALED_REPLY, QUEST_FEAT_ON_REPLY, QUEST_FEAT_OFF_REPLY, QUEST_FEAT_USED_REPLY,
 ];
 export const QUEST_CHARA_REVIVE_REPLY = 75;
+export const QUEST_CONSTRAINT_REPLY = 76;
 export const QUEST_HIT_POINT_REPLY = 79;
 export const QUEST_CHARA_TRANSFORM_REPLY = 112;
 const QUEST_PASSIVE_ON_REPLY = 115;
@@ -904,6 +905,16 @@ export function readQuestDirectionReply(reply) {
   reply.done();
   if (direction < -1 || direction > 3) throw new Error('Invalid quest direction.');
   return { player, direction };
+}
+
+// sc_entrant_constraint_event: the Move actions shut for this turn (1 forward, 2 backward, 4 stay, 8 character change).
+export function readQuestConstraintReply(reply) {
+  if (reply.command !== QUEST_CONSTRAINT_REPLY) throw new Error('Unexpected quest constraint reply.');
+  const player = readDuelBoolean(reply);
+  const flag = reply.int();
+  reply.done();
+  if (flag < 0 || flag > 15) throw new Error('Invalid quest constraint.');
+  return { player, flag };
 }
 
 export function readQuestFeatReply(reply) {

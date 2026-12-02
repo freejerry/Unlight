@@ -624,6 +624,19 @@ test('three-card Game opening keeps the original masked rivals in its 3vs3 play 
   assert.equal(canRequestCharacterChange, false);
   assert.equal(characterChange, null);
   assert.deepEqual(game.writes, [0, 1, 4]);
+
+  // sc_entrant_constraint_event (Game SC46): only the player's own flags count, and 0 lifts them.
+  assert.equal(play.snapshot.constraint, 0);
+  game.receive(reply(46, Buffer.from([0]), uint(3)));
+  await tick();
+  assert.equal(play.snapshot.constraint, 0);
+  game.receive(reply(46, Buffer.from([1]), uint(9)));
+  await tick();
+  assert.equal(play.snapshot.constraint, 9);
+  await assert.rejects(play.chooseMove(-1), { kind: 'quest-battle-unavailable' });
+  game.receive(reply(46, Buffer.from([1]), uint(0)));
+  await tick();
+  assert.equal(play.snapshot.constraint, 0);
 });
 
 // The same channel list with rule 4 (CRULE_RADDER): MatchView shows the quick match button there.
