@@ -12,6 +12,8 @@ import {
   animateInitialDeckCount, createCoveredOpponentCards, createQuestBattleMove, questHandCardPosition, sweepQuestTableCards,
 } from './quest-battle-move.js';
 import { mountQuestDuelResult, playWatchResult } from './quest-battle-result.js';
+import { attachFlexComponentToolTips } from './flex-tooltip.js';
+import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
@@ -1059,6 +1061,8 @@ async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentC
         node.dataset.faceType = String(face.type);
         node.dataset.faceValue = String(face.value);
       }
+      // ActionCardClip's help names an event card when the card has a caption or an event face.
+      if (definition.caption || definition.upper?.type === 6) node.dataset.eventHelp = definition.caption ?? '';
       const canvas = document.createElement('canvas');
       if (await renderActionCard(canvas, definition, { signal, reversed: !entry.up }).catch(() => false) && !signal.aborted) {
         node.replaceChildren(canvas);
@@ -2547,6 +2551,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   ];
   const rangeNames = ['short', 'middle', 'long', 'hiding'];
   let range = sprite(main, hud.range?.[rangeNames[encounter.duel.distance - 1]]);
+  range?.classList.add('quest-battle-range');
   const phaseSprites = layer(main, 'quest-battle-phase', 0);
   const table = layer(main, 'quest-battle-table', 1);
   const controls = layer(main, 'quest-battle-move-controls', 2, 'quest-battle-move-controls');
@@ -2588,6 +2593,41 @@ async function renderBattleHud(battle, sourceAvatar, {
   let latest;
   const inspections = { player: new Map(), opponent: new Map() };
   const buffs = createQuestBattleBuffs(battle, { layer, place, signal, raidBoss: Boolean(raidBoss), formatRest: raidBoss?.formatRest });
+  // The Flex help tips of the game scenes (BaseScene.updateHelp), found by the owners' boxes because most of the
+  // battle's pieces take no pointer events. Topmost owner first.
+  const actionHelp = '－－行動卡－－\n人物的行動力。影響到攻擊力跟必殺技。';
+  const commandHelp = { done: '決定卡片。', stay: '原地待機。', forward: '前進一格', back: '後退一格', change: '更換角色。' };
+  const phaseHelp = key => (key?.startsWith('drw') ? '現在是抽牌階段。\n可將手牌抽滿5張。'
+    : key?.startsWith('mov') ? '現在是移動階段態。\n可以使用移動卡。'
+      : key?.startsWith('atk') ? '現在攻擊階段。\n可以使用攻擊卡。'
+        : key?.startsWith('def') ? '現在是防禦階段。\n可以使用防禦卡。' : '');
+  attachFlexComponentToolTips(battle, {
+    stage: () => battle.parentElement ?? battle,
+    regions: true,
+    rules: [
+      ['.quest-battle-hand-card', node => (node.dataset.eventHelp === undefined ? actionHelp : `－－事件卡－－\n${node.dataset.eventHelp}`)],
+      ['.quest-battle-dealt-back', actionHelp],
+      ['button[data-move-command], button[data-combat-command]',
+        node => commandHelp[node.dataset.moveCommand ?? node.dataset.combatCommand]],
+      ['.quest-battle-draw-ok img', commandHelp.done],
+      // CharaCardClip in a game: its name and the three values own a tip, the card itself none.
+      ['.quest-battle-character-inspect', (node, x, y) => (
+        y >= 8 && y < 28 && x >= 40 ? '角色名稱。'
+          : y < 218 ? ''
+            : x < 56 ? '角色的最大生命值'
+              : x < 112 ? '角色的攻擊力。\n影響攻擊骰子的數量。' : '角色的防禦力。\n影響防禦骰子的數量。')],
+      ['.quest-battle-skill-name', '角色所擁有的必殺技'],
+      ['.quest-battle-hp', '角色的生命值。\n變成0時就會死亡。'],
+      // The strips span the stage; only their digits are drawn.
+      ['#quest-battle-player-points > img', '自己在戰鬥時使用的骰子的合計值。'],
+      ['#quest-battle-opponent-points > img', '對手在戰鬥時使用的骰子的合計值。'],
+      ['.quest-battle-phase > img', () => phaseHelp(phaseSprites.dataset.phaseKey)],
+      ['.quest-battle-range', '玩家之間的距離。\n影響各種行動。'],
+      ['.quest-battle-chat-log', matchPlay?.chat?.audience ? '觀戰聊天室' : '對戰記錄。'],
+      ['.quest-battle-table > img', '出行動卡的地方。\n依照卡片的組合來行動。'],
+    ],
+    enabled: () => getPreferences().toolTip, signal,
+  });
   raidBoss?.subscribeBuffLimit(buffs.bossLimit, signal);
   const raidRage = raidBoss && hud.raid?.rage ? createRaidRage(standees, stands, hud.raid.rage, signal) : null;
   let ragePassive = false;
@@ -3543,6 +3583,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (Number(battle.dataset.distance) === distance) return;
     range?.remove();
     range = sprite(main, hud.range?.[rangeNames[distance - 1]]);
+    range?.classList.add('quest-battle-range');
     battle.dataset.distance = String(distance);
     return moveStands(standees, distance, signal, distanceArt);
   }
@@ -3646,6 +3687,7 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function showPhase(key) {
     phaseSprites.replaceChildren();
+    phaseSprites.dataset.phaseKey = key;
     sprite(phaseSprites, hud.phase?.[key]);
     if (hud.phaseAnimation?.[key]) void runFrames(phaseSprites, hud.phaseAnimation[key], signal).then(frame => frame?.remove());
   }
@@ -3871,6 +3913,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (drawDone && phase !== 'draw') drawDone.hidden = true;
     phaseSprites.replaceChildren();
     const phaseArt = { move: 'mov', committing: 'mov', settling: 'mov', moved: 'mov' }[phase];
+    phaseSprites.dataset.phaseKey = phaseArt ?? 'blk';
     sprite(phaseSprites, hud.phase?.[phaseArt ?? 'blk']);
     if (phase === 'move' && !stopTimer && hud.phaseAnimation?.[phaseArt]) {
       void runFrames(phaseSprites, hud.phaseAnimation[phaseArt], signal).then(frame => frame?.remove());

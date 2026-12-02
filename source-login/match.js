@@ -9,6 +9,8 @@ import { mountLobbyFriend } from './lobby-friend.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountLobbyRecord } from './lobby-record.js';
 import { mountFlexComboBox as mountRoomPicker } from './flex-combo.js';
+import { attachFlexComponentToolTips } from './flex-tooltip.js';
+import { getPreferences } from './preferences.js';
 
 const artwork = '/source-login/match-art/';
 const channelLimit = 14;
@@ -275,6 +277,20 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const hostCancel = get('#lobby-match-host-cancel');
   const hostDescription = get('#lobby-match-host-description');
   const preview = get('#lobby-match-host-preview');
+  // The Flex help tips of ChannelArea, RoomClip, DataArea and AvatarArea (BaseScene.updateHelp).
+  attachFlexComponentToolTips(view, {
+    stage: view,
+    regions: true,
+    rules: [
+      ['#lobby-match-host-preview span[data-help]', node => node.dataset.help],
+      ['#lobby-match-host-preview > *', '選擇中對戰房的資訊。'],
+      ['.match-room-row-player', '在對戰房裡的虛擬人物名稱。'],
+      ['.match-room-row-hit', '對戰房間'],
+      ['#lobby-match-channel-list > *', '目前頻道的列表'],
+      ['#lobby-match-battle-point, #lobby-match-battle-record', '你的虛擬人物資訊'],
+    ],
+    enabled: () => getPreferences().toolTip && roomOverlay.hidden, signal: lifetime,
+  });
   const listen = (node, event, handler) => node.addEventListener(event, handler, { signal: lifetime });
   let attempt;
   let receipt;
@@ -650,7 +666,6 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
         hit.className = 'match-room-row-hit';
         hit.setAttribute('aria-label', room.name);
         hit.setAttribute('aria-pressed', String(selected));
-        hit.title = '對戰房間';
         place(hit, [0, 0, base.width, base.height]);
         row.append(hit);
         if (row.dataset.roomId === focusedId) nextFocus = hit;
@@ -690,14 +705,16 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   function paintSeatLabels(seat, index) {
     const total = seat.wins + seat.losses + seat.draws;
     const lines = [
-      [`Level.${seat.level}`, 474, 53, false], [seat.name, 468, 65, true],
-      ['BattlePoint', 474, 77, false], [seat.point, 468, 89, true],
-      ['勝負', 474, 101, false], [`${seat.wins}勝${seat.losses}負`, 468, 113, true],
-      ['勝率', 474, 125, false], [`${total ? Math.trunc(seat.wins * 100 / total) : 0}％`, 468, 137, true],
+      [`Level.${seat.level}`, 474, 53, false], [seat.name, 468, 65, true, '在對戰間裏的虛擬人物的名稱。'],
+      ['BattlePoint', 474, 77, false], [seat.point, 468, 89, true, '虛擬人物的評分。'],
+      ['勝負', 474, 101, false], [`${seat.wins}勝${seat.losses}負`, 468, 113, true, '虛擬人物的排名。'],
+      ['勝率', 474, 125, false], [`${total ? Math.trunc(seat.wins * 100 / total) : 0}％`, 468, 137, true, '虛擬人物的勝率。'],
     ];
-    for (const [content, x, y, value] of lines) {
+    for (const [content, x, y, value, help] of lines) {
       const label = document.createElement('span');
       label.dataset.value = String(value);
+      // DataArea's help for _avatarName, _avatarPoint, _avatarResult and _avatarPercent, as the source pairs them.
+      if (help) label.dataset.help = help;
       label.textContent = content;
       place(label, [x + 97 * index, y + 122 * index, 80, 20]);
       preview.append(label);

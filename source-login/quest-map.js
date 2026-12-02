@@ -1,6 +1,6 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
-import { attachFlexComponentToolTip } from './flex-tooltip.js';
+import { attachFlexComponentToolTip, attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 import { renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
@@ -1414,6 +1414,23 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const capacity = get('#quest-map-capacity');
   const searchStatus = get('#quest-map-search-status');
   const deckControls = [[get('#quest-map-deck-previous'), -1], [get('#quest-map-deck-next'), 1]];
+  // QuestList, QuestDeck (with its CharaCardClips in _EDIT_HELP) and QuestClearGauge each own a Flex help tip.
+  attachFlexComponentToolTips(view, {
+    stage: view,
+    regions: true,
+    rules: [
+      ['#quest-map-deck-cards > li', '所擁有的角色卡。'],
+      // In a Quest: QuestLandClip (a land that can be entered), QuestCharaClip, QuestDataClip and QuestMapClip.
+      ['button.quest-map-detail-land', '現在可以開始的任務。'],
+      ['#quest-map-detail-pawn', '角色的當前位置。'],
+      ['#quest-map-detail-land-data > *', '地形的詳細資訊。'],
+      ['.quest-map-detail-route > *', '任務地圖。移動到選擇的地方，並進行戰鬥。'],
+      ['#quest-map-deck .quest-map-deck-case', '在任務中使用的牌組。'],
+      ['.quest-map-list', node => (node.querySelector('#quest-map-inventory > li:hover') ? '' : '現在可以開始的任務一覽。')],
+      ['#quest-map-progress, #quest-map-progress > *', '當前攻略地區的任務完成度。'],
+    ],
+    enabled: () => getPreferences().toolTip && !view.querySelector('dialog[open]'), signal,
+  });
   const definitions = new Map();
   const definitionRequests = new Map();
   const cards = new Map();

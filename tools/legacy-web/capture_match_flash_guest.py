@@ -188,13 +188,26 @@ def main():
                 if tour and time.monotonic() - joined > 45 + 7 * (total - len(tour)):
                     x, y = tour.pop(0)
                     index = total - len(tour)
-                    for page, dx, dy in ((guest, STAGE_X, STAGE_Y), (host, 0, 0)):
+                    # The new client's page can be scrolled: measure where its stage is.
+                    top = host.evaluate("() => document.querySelector('#quest-map-battle')?.getBoundingClientRect().top ?? 0")
+                    for page, dx, dy in ((guest, STAGE_X, STAGE_Y), (host, 0, top)):
                         page.mouse.move(dx + x - 8, dy + y - 8)
                         page.mouse.move(dx + x, dy + y, steps=4)
                     guest.wait_for_timeout(2500)
                     guest.screenshot(path=str(args.out / f"tip-{index:02d}-flash.png"), clip=clip)
                     host.screenshot(path=str(args.out / f"tip-{index:02d}-host.png"))
-                    print("tip", index, x, y, flush=True)
+                    # Every battle element drawn under the point, innermost last; most of them take no pointer events.
+                    under = host.evaluate(
+                        "([x, y]) => { const stage = document.querySelector('#quest-map-battle').getBoundingClientRect();"
+                        " const px = stage.left + x, py = stage.top + y;"
+                        " return [Math.round(stage.top), ...Array.from(document.querySelectorAll('#quest-map-battle *'))"
+                        ".filter(node => { const r = node.getBoundingClientRect(); return r.width > 0 && r.height > 0"
+                        " && r.width < 700 && px >= r.left && px < r.right && py >= r.top && py < r.bottom; })"
+                        ".map(node => { const r = node.getBoundingClientRect(); return node.tagName.toLowerCase()"
+                        " + (node.id ? '#' + node.id : '') + (typeof node.className === 'string' && node.className"
+                        " ? '.' + node.className.trim().split(' ').join('.') : '') + ' ' + Math.round(r.width) + 'x'"
+                        " + Math.round(r.height); }).slice(-9)]; }", [x, y])
+                    print("tip", index, x, y, under, flush=True)
             record.frames = before.frames
         at(guest, 185, 68, 1500)   # the host's room
         at(guest, 440, 294, 1000)  # join

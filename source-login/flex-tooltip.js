@@ -27,7 +27,9 @@ export function attachFlexToolTip(owner, { stage, text, place, enabled = () => t
 // cursor + (11, 22) kept on the stage, and takes it away after 10 s or on roll out. `host` is where the
 // tip is drawn when the owner sits in the top layer (a modal dialog); it is measured against `stage` either way.
 // `rules` lists [selector, text] for owners inside `root`, innermost owner first as Flex walks up from the target.
-export function attachFlexComponentToolTips(root, { stage, host = stage, rules, enabled = () => true, signal }) {
+// With `regions`, owners are found by their boxes under the pointer, topmost rule first: for a stage whose pieces
+// take no pointer events of their own. `stage` and `host` may be functions, for a stage that is mounted later.
+export function attachFlexComponentToolTips(root, { stage, host = stage, rules, regions = false, enabled = () => true, signal }) {
   let tip;
   let owner;
   let caption;
@@ -45,20 +47,22 @@ export function attachFlexComponentToolTips(root, { stage, host = stage, rules, 
     pointer = event;
     showTimer = setTimeout(() => {
       if (!caption || !owner?.isConnected || !enabled()) return;
-      const bounds = stage.getBoundingClientRect();
-      const origin = host.getBoundingClientRect();
-      const scale = bounds.width / stage.offsetWidth || 1;
-      tip = host.ownerDocument.createElement('span');
+      const stageNode = typeof stage === 'function' ? stage() : stage;
+      const hostNode = (typeof host === 'function' ? host() : host) ?? stageNode;
+      const bounds = stageNode.getBoundingClientRect();
+      const origin = hostNode.getBoundingClientRect();
+      const scale = bounds.width / stageNode.offsetWidth || 1;
+      tip = hostNode.ownerDocument.createElement('span');
       tip.className = 'flex-tooltip';
       tip.setAttribute('role', 'tooltip');
       tip.textContent = caption;
-      host.append(tip);
+      hostNode.append(tip);
       // The face sits (3, 1) inside the ToolTip and ends 3 px short of its right and bottom.
       const x = (pointer.clientX - bounds.left) / scale + 14;
       const y = (pointer.clientY - bounds.top) / scale + 23;
       const shift = [(origin.left - bounds.left) / scale, (origin.top - bounds.top) / scale];
-      tip.style.left = `${Math.round(Math.min(x, stage.offsetWidth - 3 - tip.offsetWidth) - shift[0])}px`;
-      tip.style.top = `${Math.round(Math.min(y, stage.offsetHeight - 3 - tip.offsetHeight) - shift[1])}px`;
+      tip.style.left = `${Math.round(Math.min(x, stageNode.offsetWidth - 3 - tip.offsetWidth) - shift[0])}px`;
+      tip.style.top = `${Math.round(Math.min(y, stageNode.offsetHeight - 3 - tip.offsetHeight) - shift[1])}px`;
       hideTimer = setTimeout(hide, 10000);
     }, 500);
   };
@@ -72,14 +76,29 @@ export function attachFlexComponentToolTips(root, { stage, host = stage, rules, 
     }
     return [];
   };
-  root.addEventListener('pointerover', event => {
+  const findAt = ({ clientX, clientY }) => {
+    for (const [selector, text] of rules) {
+      for (const node of root.querySelectorAll(selector)) {
+        const box = node.getBoundingClientRect();
+        if (clientX < box.left || clientX >= box.right || clientY < box.top || clientY >= box.bottom) continue;
+        if (node.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) continue;
+        // A text function also gets the point inside the owner, in the owner's own pixels.
+        const scale = box.width / node.offsetWidth || 1;
+        const value = typeof text === 'function' ? text(node, (clientX - box.left) / scale, (clientY - box.top) / scale) : text;
+        if (value) return [node, value];
+      }
+    }
+    return [];
+  };
+  const roll = event => {
     if (event.pointerType === 'touch' || !enabled()) return;
-    const [next, text] = find(event.target);
+    const [next, text] = regions ? findAt(event) : find(event.target);
     if (next === owner && text === caption) return;
     [owner, caption] = [next, text];
     if (owner) arm(event);
     else hide();
-  }, { signal });
+  };
+  root.addEventListener(regions ? 'pointermove' : 'pointerover', roll, { signal });
   root.addEventListener('pointermove', event => { pointer = event; }, { signal });
   root.addEventListener('pointerleave', () => { owner = caption = undefined; hide(); }, { signal });
   // A press takes the tip away; the clip that then changes under the cursor (a slider thumb) rolls over again.
