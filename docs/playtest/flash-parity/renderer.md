@@ -51,3 +51,10 @@
 1. 固定程式來源 `015d92e4493f81a8e7975f60f7473e156322187b`、素材 `0ec2d2ffb0e294e46cd0edfb84c9778e3dd4ed0e`、補丁配方 `0ac93015da404cda8202c0daaab3d0a39bd25fe4`、歷史字型 `4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc`。使用 Adobe Flex 3.6.0 build16995、已驗證的 PlayerGlobal 10 與字型。記下輸出 SWF 真實 SHA，保持未修改原始與相容修補的檔案身分可查。 [建置腳本與校驗值](../../../tools/legacy-build/build.sh#L12)
 2. 測試原版使用 Ruffle 0.8 的 `wgpu-webgl`、受控 Chromium/DPR/視窗和同一份繁中公告。使用這一次的隔離 Ruby/SQLite 測試帳號，釘住資料結果、畫面與 Asset HTTP 收件。用 `check_boot.py --expected-swf` 核對服務端實際回傳的完整播放器檔，避免對齊到回傳舊檔的本機入口。 [舊版啟動及檢查](../../../tools/legacy-web/README.md#L43)
 3. 報告保留原始影片宣告與當前幀編號、單步前後 RGBA、DPR 與 CSS 邏輯尺寸、同背板標準畫面、聲音路由和時間點。比對純畫布、已合成畫面和實際操作各提交一份證據。離線導出有圖層暫存時，保留來源和產物之間的明確對照。用 `check_source_login.py`、`check_source_lobby.py` 和 `check_native_browser.py` 的現有入口鎖定各自的測試範圍。 [固定舞台啟動指令](../../../source-login/README.md#L9) · [原版舞台收件範例](/workspace/shared/unlight-web-port/fixed-stage-audit/01-original-swf-title-provenance.json)
+
+## 裝置文字字型（2026-12-02）
+
+- Flex 元件的樣式若沒有 `fontFamily`，Flash 以裝置文字繪製；繁中版在 Ruffle 以 `--tcn-device-font` 指定的 cwTeX 明體（`cwming.ttf`）顯示，中英文與數字都是這套字。先前 Ruffle 沒有帶這個選項，中文全是空白，所以新版在沒有專用子集的地方一直用系統黑體（`--interface-font`）。
+- 現在 `--interface-font` 以 `source-login/fonts/device.woff` 為首選：`tools/legacy-web/extract_device_font.py <cwming.ttf> <game_dev2.db> <輸出>` 把 cwming 切到 ActionScript 的 `CONFIG::LOCALE_TCN` 字串、主檔文字欄位與新版模組用到的 3731 個字，缺字才退回系統字型。
+- 以帶字型的 Ruffle 重拍大廳、商店、牌組、道具、圖書館、對戰大廳並排比對：商店價格與分頁、排行榜、圖書館名單、牌組欄位等文字的字形與位置與 Flash 一致。牌組的排序與抽出下拉選單仍是瀏覽器原生外觀，待改成 Flex ComboBox 的樣子。
+

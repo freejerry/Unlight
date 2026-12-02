@@ -1373,6 +1373,9 @@ def create_app(
             for sheet in sorted((SOURCE_LOGIN_ROOT / "avatar-wardrobe").glob("sheet-*.png")):
                 app.router.add_get(f"/source-login/avatar-wardrobe/{sheet.name}", serve_file(sheet))
             app.router.add_get("/source-login/assets/panel_gene.png", serve_file(panel))
+            app.router.add_get("/source-login/fonts/device.woff", serve_file(
+                SOURCE_LOGIN_ROOT / "fonts/device.woff", {"Content-Type": "font/woff"},
+            ))
             app.router.add_get("/source-login/fonts/bradley-gratis.ttf", serve_file(
                 SOURCE_LOGIN_ROOT / "fonts/bradley-gratis.ttf", {"Content-Type": "font/ttf"},
             ))

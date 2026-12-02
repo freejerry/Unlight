@@ -1,4 +1,10 @@
 @font-face {
+  font-family: "Unlight Device";
+  src: url("/source-login/fonts/device.woff") format("woff");
+  font-display: swap;
+}
+
+@font-face {
   font-family: "Bradley Gratis";
   src: url("/source-login/fonts/bradley-gratis.ttf") format("truetype");
   font-display: swap;
@@ -10,7 +16,9 @@
   background: #080808;
   --viewport-height: 100vh;
   --stage-top: max(0px, calc((var(--viewport-height) - 680px) / 2));
-  --interface-font: "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  /* Flex text without a fontFamily is device text, cwTeX Ming in the Traditional Chinese build: device.woff is
+     cwming.ttf cut to the client's and the master data's characters (tools/legacy-web/extract_device_font.py). */
+  --interface-font: "Unlight Device", "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   font-family: var(--interface-font);
 }
 
