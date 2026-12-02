@@ -169,7 +169,9 @@ impl AutoPlay {
             // A turn the script does not list is played by the fixed policy, after `cs_set_direction=0`.
             "sc_duel_move_card_drop_phase_start" if self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_none()) => {
                 let mut out = vec!["cs_set_direction=0".to_string()];
-                out.extend(self.hand.iter().take(self.move_cards).enumerate().map(|(k, (id, up))| format!("cs_move_card_add={id},{k},{up}")));
+                // `"keep": [id, ..]` holds cards back from the policy.
+                let keep: Vec<i64> = self.script.as_ref().and_then(|s| s.get("keep")).and_then(|k| k.as_array()).map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default();
+                out.extend(self.hand.iter().filter(|(id, _)| !keep.contains(id)).take(self.move_cards).enumerate().map(|(k, (id, up))| format!("cs_move_card_add={id},{k},{up}")));
                 out.push("cs_init_done=;".into());
                 out
             }
@@ -214,8 +216,9 @@ impl AutoPlay {
                     out.push(done.into());
                     return out;
                 }
+                let keep: Vec<i64> = self.script.as_ref().and_then(|s| s.get("keep")).and_then(|k| k.as_array()).map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default();
                 let mut out: Vec<String> =
-                    self.hand.iter().enumerate().map(|(k, (id, up))| format!("{add}={id},{k},{up}")).collect();
+                    self.hand.iter().filter(|(id, _)| !keep.contains(id)).enumerate().map(|(k, (id, up))| format!("{add}={id},{k},{up}")).collect();
                 out.push(done.into());
                 out
             }
