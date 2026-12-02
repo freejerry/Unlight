@@ -555,14 +555,17 @@
 #quest-map-deck { inset: 0; z-index: 5; pointer-events: none; }
 .quest-map-deck-case { top: 475px; left: 25px; }
 #quest-map-active-deck-name {
-  top: 635px;
+  top: 636px; /* the label's y 635 plus the TextField gutter the device font leaves above the glyphs */
   left: 65px;
   width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #ff3636;
-  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+  padding-left: 2px;
+  color: #f00;
+  /* CurrentQuestDeckNameLabel under GlowFilter(0xffffff, 1, 2, 2, 16, 1): strength 16 turns the blur into an outline. */
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
   font-size: 10px;
 }
 
