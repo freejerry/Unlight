@@ -3024,15 +3024,45 @@ async function renderBattleHud(battle, sourceAvatar, {
     + 'values=".8 0 0 0 0  0 .1 0 0 0  0 0 .1 0 0  0 0 0 1 0"/></filter></svg>');
   let fogBackground;
 
+  // StandChara keeps one _animeThread: each fog handler interrupts the tweens of the one before, where they stand.
+  let fogTweens = [];
+  function interruptFog() {
+    for (const { image, animation, timer, settle } of fogTweens) {
+      if (animation) {
+        const { opacity, filter } = getComputedStyle(image);
+        image.style.opacity = opacity;
+        image.style.filter = filter;
+        animation.cancel();
+      }
+      clearTimeout(timer);
+      settle(false);
+    }
+    fogTweens = [];
+  }
+  signal.addEventListener('abort', interruptFog, { once: true });
+
+  /** Resolves true when every image reached the tone, false when a later handler interrupted the tween. */
   function fogTone(images, tone, duration) {
-    return Promise.all(images.map(async image => {
+    return Promise.all(images.map(image => new Promise(settle => {
       const from = { opacity: getComputedStyle(image).opacity, filter: image.style.filter || 'none' };
-      image.style.opacity = String(tone.opacity);
-      image.style.filter = tone.filter;
-      // A colour matrix has no in-between with a brightness, so the red light switches on at once.
-      if (tone.filter.startsWith('url(') || from.filter.startsWith('url(')) return;
-      await animate(image, [from, { opacity: tone.opacity, filter: tone.filter }], duration, signal);
-    }));
+      const tween = { image, settle };
+      const finish = () => {
+        image.style.opacity = String(tone.opacity);
+        image.style.filter = tone.filter;
+        fogTweens = fogTweens.filter(running => running !== tween);
+        settle(true);
+      };
+      if (reduced() || signal.aborted) return finish();
+      fogTweens.push(tween);
+      // A colour matrix has no in-between with a brightness: the red light switches when its tween would end.
+      if (tone.filter.startsWith('url(') || from.filter.startsWith('url(')) {
+        tween.timer = setTimeout(finish, duration);
+        return;
+      }
+      tween.animation = image.animate([from, { opacity: tone.opacity, filter: tone.filter }],
+        { duration, easing: sineOut, fill: 'forwards' });
+      tween.animation.finished.then(() => { finish(); tween.animation.cancel(); }, () => {});
+    }))).then(done => done.every(Boolean));
   }
 
   function applyFog(event) {
@@ -3053,6 +3083,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         place(fogBackground, x, y, width, height);
         fogBackground.style.overflow = 'hidden';
         const strip = document.createElement('div');
+        strip.style.position = 'absolute';
         place(strip, -shift, 0, width + shift * 2, height);
         strip.style.background = `url("${new URL(tile.file, art)}") 0 0 / ${tile.width}px ${tile.height}px repeat-x`;
         fogBackground.append(strip);
@@ -3068,15 +3099,24 @@ async function renderBattleHud(battle, sourceAvatar, {
       // Duel.setHideDistance: the player's own silhouette at the true distance stays lighter than the others.
       truthDistance = event.distance;
       battle.dataset.truthDistance = String(truthDistance);
+      if (!fogStands.player) return;
+      interruptFog();
       fogStands.player?.forEach((images, index) => void fogTone(images, index + 1 === event.distance ? FOG_TRUE : FOG_DARK, 500));
       return;
     }
     if (op === 'fog-light') {
       // Only InTheFogEvent.PLAYER has a listener: it lights the foe's silhouettes inside the player's range.
       if (side !== 'player') return;
+      interruptFog();
       fogStands.opponent?.forEach((images, index) => void fogTone(images, event.range.includes(index + 1) ? FOG_LIT : FOG_DARK, 100));
       return;
     }
+    if (op === 'distance') {
+      // scEntrantMoveAction outside the move result (the fog running out, for one): Duel.setDistance.
+      moveDistanceAnimation = applyMoveDistance(event.distance) ?? moveDistanceAnimation;
+      return;
+    }
+    interruptFog();
     const actor = actors[side];
     const original = () => Array.from(standees.querySelectorAll(`img[data-side="${side}"][data-stand-offset-x]:not([data-fog-copy])`));
     if (op === 'fog-on') {
@@ -3102,7 +3142,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       moveDistanceAnimation = applyMoveDistance(4) ?? moveDistanceAnimation;
       const toned = Promise.all(fogStands[side].map(images => fogTone(images, FOG_DARK, 500)));
       const truth = side === 'player' && event.truthDistance;
-      if (truth) void toned.then(() => fogStands.player === null ? null : fogTone(fogStands.player[truth - 1] ?? [], FOG_TRUE, 500));
+      if (truth) void toned.then(done => done.every(Boolean) && fogStands.player ? fogTone(fogStands.player[truth - 1] ?? [], FOG_TRUE, 500) : null);
       return;
     }
     // off: the silhouettes fade away, the original shows again and the distance plate returns.
@@ -3112,11 +3152,11 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (stood) {
       stood.forEach((images, index) => {
         if (index === 1) {
-          void fogTone(images, { opacity: 1, filter: 'none' }, 500).then(() => {
-            for (const image of images) image.style.opacity = image.style.filter = '';
+          void fogTone(images, { opacity: 1, filter: 'none' }, 500).then(done => {
+            if (done) for (const image of images) image.style.opacity = image.style.filter = '';
           });
         } else {
-          void fogTone(images, { opacity: 0, filter: 'none' }, 500).then(() => { for (const image of images) image.remove(); });
+          void fogTone(images, { opacity: 0, filter: 'none' }, 500).then(done => { if (done) for (const image of images) image.remove(); });
         }
       });
     }
@@ -3127,7 +3167,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     for (const event of events) {
       if (event.sequence <= shownStandForms) continue;
       shownStandForms = event.sequence;
-      if (['field', 'hide-move', 'fog-light', 'fog-on', 'fog-off'].includes(event.op)) applyFog(event);
+      if (['field', 'hide-move', 'fog-light', 'fog-on', 'fog-off', 'distance'].includes(event.op)) applyFog(event);
       else applyStandForm(event);
     }
   }

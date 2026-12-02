@@ -3064,6 +3064,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   // Trap marks and triggers in arrival order; StandChara plays them without holding the view sequence.
   let trapEvents = Object.freeze([]);
   let standFormEvents = Object.freeze([]);
+  let fogShown = false;
   let hitPointEvents = Object.freeze([]);
   const weaponBonuses = {
     player: roster.player.cards.map(() => null),
@@ -4938,7 +4939,20 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       return;
     }
     if (reply.command === QUEST_PUBLIC_MOVE_DISTANCE_REPLY) {
-      if (phase !== 'settling') return;
+      if (phase !== 'settling') {
+        // Flash takes every distance (Duel.setDistance). Outside the move result only the fog sends one here:
+        // check_field_status_finish_turn restates the true distance as the fog runs out.
+        try {
+          const distance = readQuestPublicMoveDistanceReply(reply);
+          if (distance && fogShown) {
+            standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
+              sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: 'player', op: 'distance', distance,
+            })]);
+            publishBattlePhase(true);
+          }
+        } catch { /* An invalid distance changes nothing. */ }
+        return;
+      }
       try {
         const distance = readQuestPublicMoveDistanceReply(reply);
         if (distance && distance !== publicMoveDistance) {
@@ -5100,6 +5114,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (QUEST_STAND_FORM_REPLIES.includes(reply.command)) {
         const { player, ...form } = readQuestStandFormReply(reply);
+        if (form.op === 'fog-on' || (form.op === 'field' && form.kind === 1 && form.turn > 0)) fogShown = true;
+        else if (form.op === 'field' && form.kind === 1) fogShown = false;
         standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
           sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: player ? 'player' : 'opponent', ...form,
         })]);
