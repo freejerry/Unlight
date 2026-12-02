@@ -790,15 +790,13 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
       name.textContent = selected.name;
       const caption = add(details, 'p', 'lobby-shop-product-caption');
       caption.textContent = selected.caption;
-      if (!isPremium && (selected.kind === 0 || selected.kind === 2)) {
-        const costs = add(details, 'p', 'lobby-shop-product-price');
-        costs.textContent = price(selected, catalog.coinNames);
-      }
       ownedCount = add(details, 'p', 'lobby-shop-product-owned');
       ownedCount.setAttribute('aria-label', '所持數量');
       projectedCount = add(details, 'p', 'lobby-shop-product-projected-count');
       projectedCount.setAttribute('aria-label', '購買一件後的數量');
-      if (isPremium ? selected.kind < 2 : selected.kind > 0) {
+      // ShopItemListPanel and its Body and SlotCard subclasses always write "-" to both rows; only
+      // the card branch of ShopPremiumListPanel leaves them empty.
+      if (!isPremium || selected.kind < 2) {
         add(details, 'p', 'lobby-shop-product-time').textContent = '-';
         add(details, 'p', 'lobby-shop-product-timing').textContent = '-';
       }

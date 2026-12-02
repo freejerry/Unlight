@@ -1,6 +1,6 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
-import { renderCharacterCard } from './character-card.js';
+import { lobbyCardAbNames, renderCharacterCard } from './character-card.js';
 import { mountLobbyLibraryStory } from './lobby-library-story.js';
 
 const artRoot = new URL('./lobby-library-art/', import.meta.url);
@@ -249,8 +249,9 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
         detailsCache.set(card.id, definition);
       }
       if (request.aborted) return;
+      const abNames = lobbyCardAbNames(definition.abName ?? '');
       const values = {
-        name: definition.name, 'name-en': definition.nameEn, alias: definition.abName,
+        name: definition.name, 'name-en': abNames[0], alias: abNames[1],
         voice: (definition.kind === 0 && definition.rarity > 5) || definition.kind === 13 ? definition.voiceActor : '',
         level: definition.level, hp: definition.hp, atk: definition.ap, def: definition.dp,
         rarity: definition.rarity, cost: definition.deckCost, id: definition.id, caption: definition.caption,

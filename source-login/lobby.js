@@ -68,33 +68,55 @@ const newsSeen = new Set();
 const defaultFavorite = {
   file: 'favorite.png', source: 'standchara01.swf', name: '艾伯李斯特', x: 0, y: 206, width: 295, height: 458,
 };
-// A Flash TextField ends a line at </p> and </li> but does not start one at <p>: text left outside a paragraph runs on
-// into the next paragraph's first line, and that line keeps the alignment of whatever opened it (LoginInfoPanel sets
-// News.newsText as htmlText). Rebuild the parsed news as such lines.
-function flashTextLines(news) {
-  const lines = document.createDocumentFragment();
-  let line = null;
-  const open = () => (line ??= lines.appendChild(document.createElement('div')));
+// Deliberately not the Flash layout (user decision, 2026-12-02). A Flash TextField only ends a line at </p> and
+// </li>, so the original news, which leaves body text outside its paragraphs, runs each body on from the heading
+// before it and puts the next heading on the body's last line, and condenseWhite folds a multi-line <li> into one
+// item. Here every paragraph is its own block with its own alignment, loose text is a left-aligned block of its
+// own, and each source line of an <li> is one item.
+function newsBlocks(news) {
+  const blocks = document.createDocumentFragment();
+  let loose = null;
+  const block = (className) => {
+    const target = blocks.appendChild(document.createElement('div'));
+    if (className) target.className = className;
+    return target;
+  };
+  const items = (item) => {
+    let bullet = null;
+    const walk = (parent, chain) => {
+      for (const node of parent.childNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (node.localName === 'br') bullet = null;
+          else walk(node, [...chain, node]);
+          continue;
+        }
+        for (const [index, text] of node.data.split('\n').entries()) {
+          if (index) bullet = null;
+          if (!text.trim() && !bullet) continue;
+          bullet ??= block('lobby-news-bullet');
+          // Formatting that spans several source lines is repeated on each item.
+          chain.reduce((target, wrapper) => target.appendChild(wrapper.cloneNode(false)), bullet).append(text);
+        }
+      }
+    };
+    walk(item, []);
+  };
   const walk = (parent) => {
     for (const node of [...parent.childNodes]) {
       const tag = node.nodeType === Node.ELEMENT_NODE ? node.localName : null;
-      if (tag === 'ul' || tag === 'ol') walk(node);
-      else if (tag === 'p' || tag === 'li') {
-        if (tag === 'li') line = null;
-        const started = !line;
-        const target = open();
-        if (started && tag === 'li') target.className = 'lobby-news-bullet';
-        if (started && node.style.textAlign) target.style.textAlign = node.style.textAlign;
+      if (tag === 'ul' || tag === 'ol') { loose = null; walk(node); }
+      else if (tag === 'li') { loose = null; items(node); }
+      else if (tag === 'p') {
+        loose = null;
+        if (!node.textContent.trim()) continue;
+        const target = block();
+        if (node.style.textAlign) target.style.textAlign = node.style.textAlign;
         target.append(...node.childNodes);
-        line = null;
-      } else if (tag === 'br') {
-        open();
-        line = null;
-      } else if (tag || node.data.trim() || line) open().append(node);
+      } else if (tag || loose || node.data.trim()) (loose ??= block()).append(node);
     }
   };
   walk(news);
-  return lines;
+  return blocks;
 }
 
 async function loadNews(view, signal) {
@@ -113,7 +135,7 @@ async function loadNews(view, signal) {
     const news = response.ok ? readNews(await response.text()) : null;
     if (signal.aborted) return false;
     if (news?.textContent.trim()) {
-      content.replaceChildren(flashTextLines(news));
+      content.replaceChildren(newsBlocks(news));
       content.hidden = false;
       panel.dataset.state = 'ready';
       status.textContent = '最新消息已載入。';

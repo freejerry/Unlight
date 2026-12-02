@@ -371,7 +371,7 @@
   padding: 2px 2px 2px 3px;
   /* LoginMessageArea has no fontFamily: device text, 12 px on a 14 px pitch. news-device.woff is cwming.ttf cut to
      the default news.xml (extract_lobby_hint_font.py --device --news); other text falls back to a system Ming. */
-  font: 12px/14px "Unlight Lobby News Device", PMingLiU, "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", serif;
+  font: 12px/14px "Unlight Lobby News Device", "Unlight Device", PMingLiU, "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", serif;
   letter-spacing: 1px;
   overflow-wrap: anywhere;
 }
@@ -388,7 +388,6 @@
 #lobby-news-content :is(p, ol, ul) { margin-block: 0; }
 #lobby-news-content :is(ol, ul) { padding-inline-start: 1.6em; }
 #lobby-news-content .lobby-news-bullet { display: list-item; margin-inline-start: 1.6em; }
-#lobby-news-content > div:empty::before { content: '\200b'; }
 #lobby-news-scroll { position: absolute; left: 600px; top: 200px; width: 10px; height: 288px; }
 #lobby-news-close {
   left: 308px;

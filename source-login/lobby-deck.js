@@ -6,7 +6,7 @@ import {
 } from '/session.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountAvatarLayer } from './avatar-layer.js';
-import { renderCharacterCard } from './character-card.js';
+import { lobbyCardAbNames, renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { getPreferences } from './preferences.js';
 import { mountDeckCharacterInspection } from './quest-battle-entry.js';
@@ -594,20 +594,33 @@ export function mountLobbyDeck(host, {
         level: row ? (knownCombined ? '-' : row.combinedData?.level ?? '-') : '',
         timing: row ? '-' : '', caption: showMasterEffect ? card?.caption : '',
       };
-      for (const [key, value] of Object.entries(values)) find(`slot-${key}`).textContent = String(value ?? '');
+      for (const [key, value] of Object.entries(values)) {
+        const text = find(`slot-${key}`);
+        text.textContent = String(value ?? '');
+        // The weapon rows are name, colour, cost and timing: the first four of DataArea._textSet.
+        text.classList.toggle('lobby-deck-small-field', ['name', 'color', 'cost', 'timing'].includes(key)
+          && text.textContent.length > 15);
+      }
       for (const button of view.querySelectorAll('button[data-slot-key]')) {
         button.setAttribute('aria-pressed', String(Boolean(row?.slotKey === button.dataset.slotKey)));
       }
       return;
     }
     characterSelection = row;
+    const [nameEn, alias] = lobbyCardAbNames(card?.abName ?? '');
     const info = {
-      name: row ? cardLabel(row) : '', 'name-en': card?.nameEn ?? '', alias: card?.abName ?? '',
+      name: row ? cardLabel(row) : '', 'name-en': nameEn, alias,
       voice: card && ((card.kind === 0 && card.rarity > 5) || card.kind === 13) ? card.voiceActor : '',
       level: card?.level ?? '', hp: card?.hp ?? '', atk: card?.ap ?? '', def: card?.dp ?? '',
       rarity: card?.rarity ?? '', cost: card?.deckCost ?? '', id: row?.cardId ?? '', caption: card?.caption ?? '',
     };
-    for (const [field, value] of Object.entries(info)) find(`card-${field}`).textContent = String(value ?? '');
+    for (const [field, value] of Object.entries(info)) {
+      const text = find(`card-${field}`);
+      text.textContent = String(value ?? '');
+      // DataArea.initState: only the first four rows switch to EditCharaCardParamSmall.
+      text.classList.toggle('lobby-deck-small-field', ['name', 'name-en', 'alias', 'voice'].includes(field)
+        && text.textContent.length > 15);
+    }
     for (const button of view.querySelectorAll('button[data-inventory-id]')) {
       button.setAttribute('aria-pressed', String(Boolean(row?.inventoryId && row.inventoryId === Number(button.dataset.inventoryId))));
     }
@@ -700,8 +713,11 @@ export function mountLobbyDeck(host, {
     button.type = 'button';
     button.dataset.cardId = String(row.cardId);
     if (row.inventoryId) button.dataset.inventoryId = String(row.inventoryId);
-    button.disabled = !row.inventoryId;
-    button.setAttribute('aria-pressed', String(Boolean(selection && selection.inventoryId === row.inventoryId)));
+    // BinderArea only removes the drag listeners of a card without a free copy and fades it to
+    // 0.3; CharaCardClip keeps its own click, so DataArea still shows the card.
+    if (copies) button.dataset.freeCopies = String(row.binder);
+    button.setAttribute('aria-pressed', String(Boolean(selection && (row.inventoryId
+      ? selection.inventoryId === row.inventoryId : !selection.inventoryId && selection.cardId === row.cardId))));
     button.setAttribute('aria-label', copies ? `${cardLabel(row)} ${copies}` : cardLabel(row));
     place(button, x, y, 84, 120);
     cardFace(button, row);
@@ -710,7 +726,10 @@ export function mountLobbyDeck(host, {
     // Card buttons are replaced during paging; detached buttons need no lifetime registration.
     button.addEventListener('click', event => {
       if (suppressedClick === button) return;
-      if (!signal.aborted && !busy()) selectCard(row, button.dataset.draggableCard !== 'true' || event.detail === 0);
+      // playDeckCardClick belongs to the drag listener a card without a free copy does not have.
+      if (!signal.aborted && !busy()) {
+        selectCard(row, Boolean(row.inventoryId) && (button.dataset.draggableCard !== 'true' || event.detail === 0));
+      }
     });
     return button;
   }

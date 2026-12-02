@@ -108,8 +108,7 @@
 .lobby-deck-art-button:not(:disabled):is(:hover, :focus-visible, :active) > [data-skin="over"] { visibility: visible; }
 .lobby-deck-art-button:not(:disabled):is(:hover, :focus-visible, :active) > [data-skin="up"] { visibility: hidden; }
 
-.lobby-deck-card:disabled { opacity: .45; }
-.lobby-deck-slot-card[data-free-copies="0"] { opacity: .3; }
+.lobby-deck-card[data-free-copies="0"] { opacity: .3; }
 .lobby-deck-tab[aria-pressed="true"] { pointer-events: none; }
 #lobby-deck-view .lobby-deck-tab[aria-pressed="true"] > img { visibility: hidden; }
 .lobby-deck-slot-parent, .lobby-deck-event-slot { position: absolute; pointer-events: none; }
@@ -291,8 +290,16 @@
   left: 622px;
   padding: 1px 2px;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
+/* UL.css EditCharaCardParam: device text, fontSize 10, centred, letterSpacing 1 (Small: 9). */
+:is(#lobby-deck-card-fields, #lobby-deck-slot-details) > * {
+  font: 10px/12px var(--interface-font, serif);
+  letter-spacing: 1px;
+  text-align: center;
+}
+/* A TextField does not count the last letter's spacing against the line width. */
+:is(#lobby-deck-card-fields, #lobby-deck-slot-details) > p { padding-right: 1px; }
+:is(#lobby-deck-card-fields, #lobby-deck-slot-details) > .lobby-deck-small-field { font-size: 9px; }
 #lobby-deck-card-name { top: 342px; }
 #lobby-deck-card-name-en { top: 360px; }
 #lobby-deck-card-alias { top: 378px; }
@@ -312,20 +319,11 @@
   margin: 0;
   padding: 1px 2px;
   overflow: hidden;
-  text-align: center;
   white-space: nowrap;
-  text-overflow: ellipsis;
-}
-#lobby-deck-slot-details[data-dedicated-weapon] {
-  font-family: 'Unlight Synthesis Ming', 'Unlight Deck Ming', var(--interface-font, serif);
-  font-size: 10px;
-  letter-spacing: 1px;
 }
 #lobby-deck-slot-name { top: 342px; }
 #lobby-deck-slot-color { top: 360px; }
 #lobby-deck-slot-cost { top: 378px; }
-:is(#lobby-deck-card-cost, #lobby-deck-slot-cost) { font-size: 10px; letter-spacing: 1px; }
-#lobby-deck-card-cost { text-align: center; }
 #lobby-deck-slot-cost { pointer-events: auto; }
 #lobby-deck-cost-tooltip {
   position: absolute;

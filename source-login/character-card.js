@@ -267,3 +267,10 @@ export async function renderCharacterCard(canvas, card, { signal, damage = 0, ne
     return false;
   }
 }
+
+// CharaCard.updateParam splits ab_name ("-Title- English") into englishName and titleName.
+export function lobbyCardAbNames(abName) {
+  if (!abName.includes('-')) return [abName, ''];
+  const pattern = /-(.*)- (.*)/g;
+  return [abName.replace(pattern, '$2'), abName.replace(pattern, '$1')];
+}

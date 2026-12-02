@@ -93,11 +93,9 @@
 #lobby-shop-after-gems[data-balance='insufficient'] { color: #f00; }
 #lobby-shop-after-gems[data-balance='reduced'] { color: #ff0; }
 #lobby-shop-details > p { position: absolute; margin: 0; padding: 2px; }
-#lobby-shop-product-name { left: 106px; top: 424px; width: 200px; }
-#lobby-shop-details[data-product^='1-'] > #lobby-shop-product-name,
-#lobby-shop[data-category='premium'] #lobby-shop-product-name { text-align: right; }
-#lobby-shop-product-caption { left: 145px; top: 463px; width: 172px; white-space: pre-wrap; }
-#lobby-shop-product-price { left: 144px; top: 526px; width: 197px; }
+/* ShopItemListPanel.textLabelInit: every panel shares ItemListNumericRight2 for the name. */
+#lobby-shop-product-name { left: 106px; top: 424px; width: 200px; text-align: right; }
+#lobby-shop-product-caption { left: 145px; top: 463px; width: 165px; white-space: pre-wrap; }
 .lobby-shop-canvas, .lobby-shop-card, .lobby-shop-card-name, .lobby-shop-card-caption {
   position: absolute;
   pointer-events: none;
