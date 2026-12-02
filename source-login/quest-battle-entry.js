@@ -1150,7 +1150,8 @@ function drawStand(parent, stands, side, id, distance, opening, distanceArt, { p
   const part = opening ? (foe && pose?.resultKey ? pose.baseOpening : pose?.opening) : pose?.stand;
   if (!part) return;
   const xs = (foe ? distanceArt?.foeX : distanceArt?.playerX) ?? standPosition[side];
-  const [x, y] = opening ? part.origin : [xs[distance - 1], distanceArt?.y ?? 416];
+  // StandCharaImage.updateDistance: the hidden distance (4) stands at the middle one.
+  const [x, y] = opening ? part.origin : [xs[(distance === 4 ? 2 : distance) - 1], distanceArt?.y ?? 416];
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
   const standNode = artwork => {
     const originX = foe ? x - artwork.width - artwork.x * 2 : x;
@@ -1256,8 +1257,8 @@ function drawStands(parent, stands, encounter, opening = false, distanceArt, ope
 function moveStands(parent, distance, signal, distanceArt) {
   const anchors = { player: distanceArt?.playerX ?? standPosition.player, opponent: distanceArt?.foeX ?? standPosition.opponent };
   const shifts = [];
-  for (const actor of parent.querySelectorAll('[data-stand-offset-x]')) {
-    const x = anchors[actor.dataset.side]?.[distance - 1] + Number(actor.dataset.standOffsetX);
+  for (const actor of parent.querySelectorAll('[data-stand-offset-x]:not([data-fog-copy])')) {
+    const x = anchors[actor.dataset.side]?.[(distance === 4 ? 2 : distance) - 1] + Number(actor.dataset.standOffsetX);
     if (!Number.isFinite(x)) continue;
     const nextLeft = `${x}px`;
     const oldLeft = actor.style.left;
@@ -2261,9 +2262,15 @@ function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands, tran
       }
     }
     const entered = play(source.enter);
-    poses.push(async () => { await entered; await play(source.exit); });
+    poses.push({ side: actor.dataset.side, exit: async () => { await entered; await play(source.exit); actor.remove(); } });
   }
-  return async () => { await Promise.all(poses.map(exit => exit())); cutIn.remove(); };
+  // With a side, only that face leaves (DropTable's transform handlers call outFace on the one that changes).
+  return async (side) => {
+    const leaving = poses.filter(pose => !side || pose.side === side);
+    for (const pose of leaving) poses.splice(poses.indexOf(pose), 1);
+    await Promise.all(leaving.map(({ exit }) => exit()));
+    if (!side) cutIn.remove();
+  };
 }
 
 function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sides = 'both', openPlayer = false, cardValues = [] } = {}) {
@@ -2916,7 +2923,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const transformedFaces = () => Object.fromEntries(['player', 'opponent'].filter(side => faceForms[side]).map(side =>
     [side, `${definitions.get(actors[side].cardId)?.standImage?.replace(/_res\d/, '')}ch`]));
   let shownStandForms = 0;
-  let standFormTail = Promise.resolve();
+  const standFormTurns = { player: 0, opponent: 0 };
 
   function standFormPose(actor, form) {
     const image = definitions.get(actor.cardId)?.standImage?.replace(/_res\d/, '');
@@ -2942,7 +2949,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const holder = document.createDocumentFragment();
     const distance = Number(battle.dataset.distance);
     if (!drawStand(holder, stands, side, actor.cardId, distance, false, distanceArt, standExtras(side, actor, form))) return null;
-    const outgoing = standees.querySelectorAll(`img[data-side="${side}"][data-stand-offset-x]`);
+    const outgoing = standees.querySelectorAll(`img[data-side="${side}"][data-stand-offset-x]:not([data-fog-copy])`);
     return { side, actor, entering: Array.from(holder.children), outgoing };
   }
 
@@ -2979,28 +2986,149 @@ async function renderBattleHud(battle, sourceAvatar, {
       form = event.type === 1 ? 'cat' : 'ch';
     }
     if (form !== 'ch') catStates[side][actor.index] = form === 'cat';
-    if (op !== 'cat' && event.type !== 1) faceForms[side] = form === 'ch';
+    if (op !== 'cat' && event.type !== 1) {
+      // plCharaTransformHandler: the shown face leaves, and the changed one waits for the next phase to come in.
+      faceForms[side] = form === 'ch';
+      void endCutIns?.(side);
+    }
     const shift = standShift(side, actor, form ?? null);
     if (!shift) return;
     for (const image of shift.entering) {
       if (form) image.dataset.standForm = form;
       image.style.opacity = '0';
     }
-    standFormTail = standFormTail.then(async () => {
-      await Promise.all(Array.from(shift.outgoing, image => animate(image, [{ opacity: 1 }, { opacity: 0 }], 500, signal)));
-      if (signal.aborted || !isCurrent() || actors[side].index !== actor.index || actors[side].cardId !== actor.cardId) return;
-      // Stands a later change already brought on stay; only the ones this transform replaced leave.
-      replaceStand({ ...shift, outgoing: Array.from(shift.outgoing).filter(image => image.isConnected) });
+    // The handlers do not wait for each other: of several transforms that overlap, the last one's stand comes on.
+    const turn = standFormTurns[side] += 1;
+    const outgoing = Array.from(shift.outgoing);
+    void (async () => {
+      await Promise.all(outgoing.map(image =>
+        animate(image, [{ opacity: getComputedStyle(image).opacity }, { opacity: 0 }], 500, signal)));
+      if (signal.aborted || !isCurrent() || turn !== standFormTurns[side]) return;
+      if (actors[side].index !== actor.index || actors[side].cardId !== actor.cardId) return;
+      for (const image of outgoing) image.style.opacity = '0';
+      // Stands a character change brought on meanwhile stay; only the ones this transform faded leave.
+      replaceStand({ ...shift, outgoing: outgoing.filter(image => image.isConnected) });
       await Promise.all(shift.entering.map(image => animate(image, [{ opacity: 0 }, { opacity: 1 }], 500, signal)));
-      for (const image of shift.entering) image.style.opacity = '';
-    });
+      if (turn === standFormTurns[side]) for (const image of shift.entering) image.style.opacity = '';
+    })();
+  }
+
+  // StandChara's fog. A hidden character stands as three silhouettes, one per distance; the original is the middle one.
+  const fogStands = { player: null, opponent: null };
+  const FOG_DARK = { opacity: 0.3, filter: 'brightness(0)' };     // alphaMultiplier 0.3, colours 0
+  const FOG_TRUE = { opacity: 0.7, filter: 'brightness(0.8)' };   // alphaMultiplier 0.7, colours 0.8
+  const FOG_LIT = { opacity: 0.5, filter: 'url(#quest-battle-fog-lit)' }; // alpha 0.5, red 0.8, green and blue 0.1
+  let truthDistance = 0; // Duel._truth_distance
+  battle.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute" aria-hidden="true">'
+    + '<filter id="quest-battle-fog-lit" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" '
+    + 'values=".8 0 0 0 0  0 .1 0 0 0  0 0 .1 0 0  0 0 0 1 0"/></filter></svg>');
+  let fogBackground;
+
+  function fogTone(images, tone, duration) {
+    return Promise.all(images.map(async image => {
+      const from = { opacity: getComputedStyle(image).opacity, filter: image.style.filter || 'none' };
+      image.style.opacity = String(tone.opacity);
+      image.style.filter = tone.filter;
+      // A colour matrix has no in-between with a brightness, so the red light switches on at once.
+      if (tone.filter.startsWith('url(') || from.filter.startsWith('url(')) return;
+      await animate(image, [from, { opacity: tone.opacity, filter: tone.filter }], duration, signal);
+    }));
+  }
+
+  function applyFog(event) {
+    const { side, op } = event;
+    if (op === 'field') {
+      // GameView.fieldStatusUpdateHandler: the mist (NearBG UBOS) comes with the fog and leaves when its turns run out.
+      if (event.kind !== 1) return;
+      if (fogBackground) {
+        if (event.turn === 0) {
+          fogBackground.remove();
+          fogBackground = undefined;
+        }
+      } else if (event.turn > 0 && hud.fog?.mist) {
+        // bg_btl03b_mist.swf: the tile drifts right by its own width over the timeline, under the stage mask.
+        const { tile, x, y, width, height, shift, frameCount, framesPerSecond } = hud.fog.mist;
+        // GameView shows it at child index 4: over the stands and the near background, under the frame.
+        fogBackground = layer(battle, 'quest-battle-fog', 3);
+        place(fogBackground, x, y, width, height);
+        fogBackground.style.overflow = 'hidden';
+        const strip = document.createElement('div');
+        place(strip, -shift, 0, width + shift * 2, height);
+        strip.style.background = `url("${new URL(tile.file, art)}") 0 0 / ${tile.width}px ${tile.height}px repeat-x`;
+        fogBackground.append(strip);
+        if (!reduced()) {
+          const drift = strip.animate([{ translate: '0 0' }, { translate: `${shift}px 0` }],
+            { duration: frameCount * 1000 / framesPerSecond, iterations: Infinity });
+          signal.addEventListener('abort', () => drift.cancel(), { once: true });
+        }
+      }
+      return;
+    }
+    if (op === 'hide-move') {
+      // Duel.setHideDistance: the player's own silhouette at the true distance stays lighter than the others.
+      truthDistance = event.distance;
+      battle.dataset.truthDistance = String(truthDistance);
+      fogStands.player?.forEach((images, index) => void fogTone(images, index + 1 === event.distance ? FOG_TRUE : FOG_DARK, 500));
+      return;
+    }
+    if (op === 'fog-light') {
+      // Only InTheFogEvent.PLAYER has a listener: it lights the foe's silhouettes inside the player's range.
+      if (side !== 'player') return;
+      fogStands.opponent?.forEach((images, index) => void fogTone(images, event.range.includes(index + 1) ? FOG_LIT : FOG_DARK, 100));
+      return;
+    }
+    const actor = actors[side];
+    const original = () => Array.from(standees.querySelectorAll(`img[data-side="${side}"][data-stand-offset-x]:not([data-fog-copy])`));
+    if (op === 'fog-on') {
+      battle.dataset[`${side}InFog`] = 'true';
+      if (side === 'player' && event.truthDistance > 0) truthDistance = event.truthDistance;
+      battle.dataset.truthDistance = String(truthDistance);
+      for (const images of fogStands[side] ?? []) for (const image of images) if (image.dataset.fogCopy) image.remove();
+      const copy = distance => {
+        const holder = document.createDocumentFragment();
+        // The silhouettes load the card's own stand, whatever form the original shows.
+        if (!drawStand(holder, stands, side, actor.cardId, distance, false, distanceArt)) return [];
+        const images = Array.from(holder.children);
+        for (const image of images) {
+          image.dataset.fogCopy = String(distance);
+          image.classList.remove('quest-battle-stand');
+          image.style.opacity = '0';
+        }
+        standees.append(...images);
+        return images;
+      };
+      fogStands[side] = [copy(1), original(), copy(3)];
+      // Duel.setDistance(4): the range plate shows "hiding" and both originals take the middle distance.
+      moveDistanceAnimation = applyMoveDistance(4) ?? moveDistanceAnimation;
+      const toned = Promise.all(fogStands[side].map(images => fogTone(images, FOG_DARK, 500)));
+      const truth = side === 'player' && event.truthDistance;
+      if (truth) void toned.then(() => fogStands.player === null ? null : fogTone(fogStands.player[truth - 1] ?? [], FOG_TRUE, 500));
+      return;
+    }
+    // off: the silhouettes fade away, the original shows again and the distance plate returns.
+    delete battle.dataset[`${side}InFog`];
+    const stood = fogStands[side];
+    fogStands[side] = null;
+    if (stood) {
+      stood.forEach((images, index) => {
+        if (index === 1) {
+          void fogTone(images, { opacity: 1, filter: 'none' }, 500).then(() => {
+            for (const image of images) image.style.opacity = image.style.filter = '';
+          });
+        } else {
+          void fogTone(images, { opacity: 0, filter: 'none' }, 500).then(() => { for (const image of images) image.remove(); });
+        }
+      });
+    }
+    if (event.distance >= 1 && event.distance <= 3) moveDistanceAnimation = applyMoveDistance(event.distance) ?? moveDistanceAnimation;
   }
 
   function syncStandForms(events = []) {
     for (const event of events) {
       if (event.sequence <= shownStandForms) continue;
       shownStandForms = event.sequence;
-      applyStandForm(event);
+      if (['field', 'hide-move', 'fog-light', 'fog-on', 'fog-off'].includes(event.op)) applyFog(event);
+      else applyStandForm(event);
     }
   }
 

@@ -745,6 +745,8 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 站立圖的事件也能重跑：`transform=0`（一般變身）或 `transform=1`（貓）、`restore`（解除）、`cat=位置/0或1`、`toys=數量`，各自呼叫目前角色的 `on_transform_event`、`off_transform_event`、`update_cat_state_event`、`stuffed_toys_set_event`。一般變身要用有 `ch` 站立圖的角色（例如卡片 191、261），否則 Flash 載不到圖。
 
+霧的事件要指定對象（0 或 1 是其中一位參戰者，2 是兩位）：`fog=對象`、`unfog=對象`、`light=對象/1+2`（射程，可留空）、`hide=對象/距離`。兩個用戶端要比同一個視角時用 2。每回合的計畫只執行一次。
+
 ### 重跑頻道與對戰聊天
 
 `python3 -B tools/legacy-web/check_match_chat.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出>` 需以 `--match-channel` 啟動 Ruby 與閘道。腳本註冊兩個帳號進同一頻道，先互傳頻道訊息，再讓一方切到 Ch:B 確認兩邊收不到對方。接著開 1vs1，在對戰中互傳訊息，檢查黃字、分頁與對手說話圖示的透明度，最後印出 Chat 連線送出的 `CS6`、`CS7`、`CS9`、`CS10`。

@@ -20045,6 +20045,24 @@
       "width": 248,
       "height": 80,
       "sha256": "e9a03e74ef543bc68feaa6d422704d2cef9721eef2dfd6ed7028fe3a638898af"
+    },
+    "quest-battle-fog-mist.png": {
+      "source": "data/image/bg/bg_btl03b_mist.swf",
+      "sourceSha256": "eb3e98e9e454333897c05dc5ed7f76c6ffcb7bdc38969b6b414f83d123915562",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        3
+      ],
+      "bitmapIds": [
+        2
+      ],
+      "sourceDepth": 2,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 380,
+      "height": 386,
+      "sha256": "64158ef0a7e82864f0eb43ad48615d5b2285da332d1b4bd19832f3b601f8db54"
     }
   },
   "searchThumbnails": {
@@ -41620,6 +41638,25 @@
           "standFadeMs": 300,
           "help": "Rage Ranking",
           "source": "app/client/src/view/scene/raid/RageRankingEffect.as"
+        }
+      },
+      "fog": {
+        "mist": {
+          "tile": {
+            "file": "quest-battle-fog-mist.png",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 380,
+            "height": 386
+          },
+          "x": 0.0,
+          "y": 56.0,
+          "width": 760.0,
+          "height": 386.0,
+          "tileY": 56.0,
+          "shift": 380,
+          "frameCount": 239,
+          "framesPerSecond": 40.8
         }
       }
     },

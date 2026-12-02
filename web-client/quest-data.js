@@ -125,8 +125,14 @@ export const QUEST_CAT_STATE_REPLY = 106;
 export const QUEST_TRANSFORM_ON_REPLY = 113;
 export const QUEST_TRANSFORM_OFF_REPLY = 114;
 export const QUEST_STUFFED_TOYS_REPLY = 121;
+export const QUEST_HIDE_MOVE_REPLY = 71;
+export const QUEST_FIELD_STATUS_REPLY = 96;
+export const QUEST_FOG_ON_REPLY = 117;
+export const QUEST_FOG_OFF_REPLY = 118;
+export const QUEST_FOG_LIGHT_REPLY = 119;
 export const QUEST_STAND_FORM_REPLIES = Object.freeze([
   QUEST_CAT_STATE_REPLY, QUEST_TRANSFORM_ON_REPLY, QUEST_TRANSFORM_OFF_REPLY, QUEST_STUFFED_TOYS_REPLY,
+  QUEST_HIDE_MOVE_REPLY, QUEST_FIELD_STATUS_REPLY, QUEST_FOG_ON_REPLY, QUEST_FOG_OFF_REPLY, QUEST_FOG_LIGHT_REPLY,
 ]);
 const TRAP_KINDS = new Map([[276, 'a'], [277, 'c'], [278, 'b'], [279, 'd'], [395, 'e']]);
 export const QUEST_HIT_POINT_REPLY = 79;
@@ -996,9 +1002,22 @@ export function readQuestTrapReply(reply) {
 }
 
 // sc_cat_state_update_event(player, index, value), sc_entrant_on_transform_event(player, type),
-// sc_entrant_off_transform_event(player) and sc_entrant_stuffed_toys_set_event(player, num).
+// sc_entrant_off_transform_event(player) and sc_entrant_stuffed_toys_set_event(player, num); the fog's
+// sc_entrant_hide_move_action(dist), sc_set_field_status_event(kind, pow, turn),
+// sc_entrant_on_lost_in_the_fog_event(player, distance, truth_distance),
+// sc_entrant_off_lost_in_the_fog_event(player, distance) and sc_entrant_in_the_fog_event(player, range).
 export function readQuestStandFormReply(reply) {
   if (!QUEST_STAND_FORM_REPLIES.includes(reply.command)) throw new Error('Unexpected quest stand form reply.');
+  if (reply.command === QUEST_HIDE_MOVE_REPLY) {
+    const distance = reply.byte();
+    reply.done();
+    return { op: 'hide-move', player: true, distance };
+  }
+  if (reply.command === QUEST_FIELD_STATUS_REPLY) {
+    const field = { op: 'field', player: true, kind: reply.int(), power: reply.int(), turn: reply.int() };
+    reply.done();
+    return field;
+  }
   const player = readDuelBoolean(reply);
   let event;
   if (reply.command === QUEST_CAT_STATE_REPLY) {
@@ -1006,6 +1025,9 @@ export function readQuestStandFormReply(reply) {
     event = { op: 'cat', player, index, value: readDuelBoolean(reply) };
   } else if (reply.command === QUEST_TRANSFORM_ON_REPLY) event = { op: 'transform', player, type: reply.int() };
   else if (reply.command === QUEST_TRANSFORM_OFF_REPLY) event = { op: 'restore', player };
+  else if (reply.command === QUEST_FOG_ON_REPLY) event = { op: 'fog-on', player, distance: reply.int(), truthDistance: reply.int() };
+  else if (reply.command === QUEST_FOG_OFF_REPLY) event = { op: 'fog-off', player, distance: reply.int() };
+  else if (reply.command === QUEST_FOG_LIGHT_REPLY) event = { op: 'fog-light', player, range: integerList(reply.string(16, true)) };
   else event = { op: 'toys', player, count: reply.int() };
   reply.done();
   return event;

@@ -173,6 +173,7 @@ SOURCE_DIGESTS = {
     "bg_btl00a_book": "34615ce7fe027f31b3ff7f858bcb677d457cc698a47fdf857c48dcc2728187ba",
     "bg_btl02a": "6efa988629c9288fecac1b529d6dba7c58c98a5062e9000bf0e9c6c9597fc927",
     "bg_btl03a": "2a46c9649848ac593073f801fd90bb5a8e3414b77c4e88bd38b90feb8fe25f12",
+    "bg_btl03b_mist": "eb3e98e9e454333897c05dc5ed7f76c6ffcb7bdc38969b6b414f83d123915562",
     "bg_btl04a": "4a67eda6066500ec2fd413af4330f74dc82dc18218409d17dbc2866c36127e7c",
     "bg_btl05a": "e9f589d461c03b1ea553e6b528886bc3898f82f3a54ab644a34e7229c9bb7d03",
     "bg_btl06a": "b6f5ca99c18a8adfc0102df24329b966b5a5d926fd17bd77e253de8169af11b2",
@@ -353,6 +354,7 @@ SOURCE_DIGESTS = {
 }
 BATTLE_SOURCE_DIRS = {
     **dict.fromkeys(("bg_btl00a", "bg_btl00a_far", "bg_btl00a_book", "bg_btl01a", "bg_btl01a_book", "bg_btl02a", "bg_btl03a",
+                     "bg_btl03b_mist",
                      "bg_btl04a", "bg_btl05a", "bg_btl06a", "bg_btl07a", "bg_btl08a", "bg_btl09a_far",
                      "bg_btl09a_cloud", "bg_btl09a", "bg_btl09a_book", "bg_btl11a", "bg_btl11a_book", "bg_btl12a",
                      "bg_btl99a", "bg_btl99b"), "bg"),
@@ -1192,7 +1194,7 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
 
 
 def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False, raid_hud=False, rage_pawns=False,
-            chat_tabs=False, watch_avatar=False, hand_slot=False):
+            chat_tabs=False, watch_avatar=False, hand_slot=False, fog=False):
     manifest_path = art / "sources.json"
     manifest = json.loads(manifest_path.read_text())
     if manifest["assetRevision"] != REVISION:
@@ -1203,7 +1205,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     castle_art = {name: layer for name, layer in manifest["layers"].items()
                   if castle_stages and name.startswith("quest-battle-stage00-")}
     selective = (move_faces or battle_stages or character_change or battle_bonus or chat_tabs or watch_avatar
-                 or raid_hud or rage_pawns or hand_slot)
+                 or raid_hud or rage_pawns or hand_slot or fog)
     if not selective:
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
@@ -1578,6 +1580,24 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         return battle_art(empty, "hand-empty-slot-glow", [{k: v for k, v in glow.items() if k != "cxform"}], 2,
                           sourceLabel="add", sourceDepth=1)
 
+    def fog_mist():
+        # GameView.fieldStatusUpdateHandler shows NearBG(BG.UBOS), bg_btl03b_mist.swf: one tile placed three times
+        # under a mask, drifting right by its own width over the 239 frames of the root timeline.
+        source = movie("bg_btl03b_mist")
+        frames = [contents for _, contents in timeline(source.root)]
+        mask, *tiles = frames[0]
+        if len(frames) != 239 or "clipDepth" not in mask or len({tile["idref"] for tile in tiles}) != 1:
+            raise ValueError("Unexpected mist timeline")
+        (left, top), (last, _) = (translation(frame[1]["matrix"]) for frame in (frames[0], frames[-1]))
+        tile = battle_art(source, "fog-mist", [tiles[0] | {"matrix": "t0,0"}], sourceDepth=int(tiles[0]["depth"]))
+        x0, y0, x1, y1 = (int(value) for value in re.findall(r"-?\d+", mask_bounds(source, mask)))
+        return {"tile": tile, "x": x0 / TWIPS, "y": y0 / TWIPS, "width": (x1 - x0) / TWIPS, "height": (y1 - y0) / TWIPS,
+                "tileY": top / TWIPS, "shift": round((last - left) * 239 / 238 / TWIPS), "frameCount": 239,
+                "framesPerSecond": QUEST_STAGE_FRAME_RATE}
+
+    def mask_bounds(source, mask):
+        return source.symbol(mask).attrib["bounds"]
+
     def raid_hud_art():
         # RaidView#battle: BaseCardFrame#setEndTurn stops the "turn_raid" child on the chosen turn count,
         # DuelAvatars#raidPointView shows AvatarBase's "raid_point" and RaidScoreNum / RaidDuelTime add their labels.
@@ -1744,6 +1764,8 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             manifest["battle"]["hud"]["raid"]["rage"] = rage_ranking_art()
         if hand_slot:
             manifest["battle"]["hud"]["hand"]["slotGlow"] = hand_slot_glow()
+        if fog:
+            manifest["battle"]["hud"]["fog"] = {"mist": fog_mist()}
         if chat_tabs:
             manifest["battle"]["hud"]["chat"]["tabs"] = chat_tab_art()
             manifest["battle"]["hud"]["chat"]["talk"] = chat_talk_art()
@@ -1924,6 +1946,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
                 "color": "#ff0000",
             },
             "hand": {"base": hand_base, "slot": hand_slot, "slotGlow": hand_slot_glow()},
+            "fog": {"mist": fog_mist()},
             "done": done,
             "moveButtons": buttons,
             "movePresentation": move_presentation(),
@@ -2081,9 +2104,11 @@ if __name__ == "__main__":
                         help="Only add the Raid duel turn limit, POINTS plate and label boxes to an existing manifest")
     parser.add_argument("--hand-slot", action="store_true",
                         help="Only add the glow of a newly added empty hand slot to an existing manifest")
+    parser.add_argument("--fog", action="store_true",
+                        help="Only add the mist of a fog field status to an existing manifest")
     parser.add_argument("--battle-bonus", action="store_true",
                         help="refresh only the duel bonus message artwork")
     args = parser.parse_args()
     extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
             args.character_change, battle_bonus=args.battle_bonus, raid_hud=args.raid_hud, rage_pawns=args.rage_pawns, chat_tabs=args.chat_tabs,
-            watch_avatar=args.watch_avatar, hand_slot=args.hand_slot)
+            watch_avatar=args.watch_avatar, hand_slot=args.hand_slot, fog=args.fog)

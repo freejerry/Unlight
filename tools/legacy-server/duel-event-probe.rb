@@ -16,14 +16,29 @@
 #   restore          CharaCardEvent#off_transform_event  (sc_entrant_off_transform_event)
 #   cat=INDEX/VALUE  CharaCardEvent#update_cat_state_event (sc_cat_state_update_event); VALUE is 0 or 1
 #   toys=N           CharaCardEvent#stuffed_toys_set_event (sc_entrant_stuffed_toys_set_event)
+# The fog takes WHO: 0 or 1 for one entrant, 2 for both.
+#   fog=WHO          Entrant#set_field_status_event(FOG, 1, 1) and CharaCardEvent#on_lost_in_the_fog_event
+#                    (sc_set_field_status_event, sc_entrant_on_lost_in_the_fog_event)
+#   unfog=WHO        CharaCardEvent#off_lost_in_the_fog_event and Entrant#set_field_status_event(FOG, 1, 0)
+#   light=WHO/RANGE  CharaCardEvent#in_the_fog_event for that entrant; RANGE is distances joined by "+", or empty
+#                    (sc_entrant_in_the_fog_event)
+#   hide=WHO/DIST    Entrant#hide_move_action (sc_entrant_hide_move_action)
 module DuelEventProbe
   PLAN = ENV.fetch('DUEL_EVENTS', '').split(';').to_h do |part|
     turn, actions = part.split(':', 2)
     [Integer(turn), actions.split(',').map { |action| action.split('=', 2) }]
   end
 
+  def probe_entrants(who)
+    Integer(who) == 2 ? @entrants : [@entrants[Integer(who)]]
+  end
+
   def move_card_drop
-    (PLAN[@turn] || []).each do |name, value|
+    # The duel enters this method again while it waits for both players, so each turn's plan runs once.
+    @duel_event_probe_turns ||= {}
+    plan = @duel_event_probe_turns[@turn] ? [] : PLAN[@turn] || []
+    @duel_event_probe_turns[@turn] = true
+    plan.each do |name, value|
       case name
       when 'turn' then set_turn(@turn + Integer(value))
       when 'max' then @entrants.each { |entrant| entrant.cards_max = Integer(value) }
@@ -50,6 +65,24 @@ module DuelEventProbe
       when 'cat'
         index, state = value.split('/').map { |number| Integer(number) }
         @entrants.each { |entrant| entrant.current_chara_card.update_cat_state_event(true, index, state == 1) }
+      when 'fog'
+        probe_entrants(value).each do |entrant|
+          entrant.set_field_status_event(Unlight::Entrant::FIELD_STATUS['FOG'], 1, 1)
+          entrant.current_chara_card.on_lost_in_the_fog_event(true)
+        end
+      when 'unfog'
+        probe_entrants(value).each do |entrant|
+          entrant.current_chara_card.off_lost_in_the_fog_event(true)
+          entrant.set_field_status_event(Unlight::Entrant::FIELD_STATUS['FOG'], 1, 0)
+        end
+      when 'light'
+        who, range = value.split('/', 2)
+        probe_entrants(who).each do |entrant|
+          entrant.current_chara_card.in_the_fog_event(true, range.to_s.split('+').map { |number| Integer(number) })
+        end
+      when 'hide'
+        who, distance = value.split('/', 2)
+        probe_entrants(who).each { |entrant| entrant.hide_move_action(Integer(distance)) }
       else raise ArgumentError, "Unknown duel event #{name}"
       end
     end

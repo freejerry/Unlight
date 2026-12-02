@@ -48,7 +48,7 @@ function createBattle(t) {
 test('the retained Quest observer receives public distance before the genuine Move result', async t => {
   const { battle, commands, feed, published, sent, snapshot } = createBattle(t);
   assert(commands.has(70));
-  assert(!commands.has(71));
+  assert(commands.has(71)); // sc_entrant_hide_move_action: the fog's true distance, apart from the public one.
   const ready = battle.ready();
   feed(...readyFrames, '004603');
   await ready;

@@ -356,4 +356,20 @@ test('transform, cat state and stuffed toy events reach the scene in arrival ord
     { sequence: 3, side: 'opponent', op: 'restore' },
     { sequence: 4, side: 'player', op: 'toys', count: 3 },
   ]);
+
+  // The fog: sc_set_field_status_event (SC66), sc_entrant_on_lost_in_the_fog_event (SC87) with the true distance
+  // for the hidden player only, sc_entrant_in_the_fog_event (SC89) with a range list, sc_entrant_hide_move_action
+  // (SC41) and sc_entrant_off_lost_in_the_fog_event (SC88).
+  const text = value => int(value.length) + Buffer.from(value).toString('hex');
+  receive(`0042${int(1)}${int(1)}${int(1)}`, `005701${int(4)}${int(2)}`, `005700${int(4)}${int(0)}`);
+  receive(`005901${text('1,2')}`, '002903', `005801${int(3)}`);
+  await settle();
+  assert.deepEqual(duel.snapshot.standFormEvents.slice(4), [
+    { sequence: 5, side: 'player', op: 'field', kind: 1, power: 1, turn: 1 },
+    { sequence: 6, side: 'player', op: 'fog-on', distance: 4, truthDistance: 2 },
+    { sequence: 7, side: 'opponent', op: 'fog-on', distance: 4, truthDistance: 0 },
+    { sequence: 8, side: 'player', op: 'fog-light', range: [1, 2] },
+    { sequence: 9, side: 'player', op: 'hide-move', distance: 3 },
+    { sequence: 10, side: 'player', op: 'fog-off', distance: 3 },
+  ]);
 });

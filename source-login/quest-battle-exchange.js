@@ -13,7 +13,14 @@ function append(parent, tag, id, className) {
   return node;
 }
 
-function presentation(exchange, distance) {
+// DropTable.setAttackPhase: every range lights against a hidden foe, or while hidden with no true distance known;
+// otherwise Duel.attakType reads the true distance of a hidden player, else the shown one.
+function attackTable({ playerInFog, opponentInFog, truthDistance }, distance) {
+  if (opponentInFog || (playerInFog && !Number(truthDistance))) return 'atk_all';
+  return (playerInFog ? Number(truthDistance) : distance) === 1 ? 'atk' : 'atk_l';
+}
+
+function presentation(exchange, distance, fog = {}) {
   const { phase, playerAttacks, attackCards, defenceCards, cards, defenceStartedAt, attackStartedAt, phaseBanner } = exchange;
   const second = exchange.index === 2;
   // In the turn a spectator joined, the core states the PhaseArea bar itself (it follows the restated initiative).
@@ -22,7 +29,7 @@ function presentation(exchange, distance) {
   if (cards || exchange.dice || exchange.duelFinish || ['complete', 'terminal', 'uncertain'].includes(phase)) return { role: 'result' };
   if (defenceCards) return null;
   if (phase === 'attack' || (phase === 'committing' && playerAttacks)) {
-    return { role: 'attack', banner: banner(second ? 'def_b' : 'atk_a'), table: distance === 1 ? 'atk' : distance === 4 ? 'atk_all' : 'atk_l',
+    return { role: 'attack', banner: banner(second ? 'def_b' : 'atk_a'), table: attackTable(fog, distance),
       timer: !attackCards, side: 'player' };
   }
   if (phase === 'defense' || (phase === 'committing' && !playerAttacks)) {
@@ -149,7 +156,7 @@ export function createQuestBattleExchange(battle, {
   }
 
   function paintRole(exchange, distance) {
-    const next = presentation(exchange, distance);
+    const next = presentation(exchange, distance, battle.dataset);
     if (!next) {
       if (shown && (exchange.attackCards || exchange.defenceCards)) {
         stopTimer?.freeze?.();
