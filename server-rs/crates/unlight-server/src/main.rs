@@ -59,6 +59,9 @@ struct Args {
     /// Auth: maximum online players (`SERVER_USER_LIMIT`), 0 for no limit.
     #[arg(long, default_value_t = unlight_server::constants::SERVER_USER_LIMIT)]
     user_limit: usize,
+    /// Game, Match, Watch: the original `-i` server id. Ruby passes it to `setup` and never reads it.
+    #[arg(short = 'i')]
+    server_id: Option<String>,
 }
 
 #[tokio::main]
