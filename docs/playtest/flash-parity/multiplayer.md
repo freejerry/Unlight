@@ -230,6 +230,7 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 3. 賽果只從伺服器結算。Game 有 EXP、GEM、牌組經驗、免費次數或耗 AP、階梯 BP、成就及高低猜牌候選等分支。猜高／低、取消及重擲的命令需跟回合與伺服器候選對照。結算動畫結束後停戰鬥曲、收 HUD／兩隊角色／牌桌，約 1.5 秒收場延遲後更新角色並回到配對畫面。從配對畫面返回普通大廳會清理 Match、Game、Chat、Watch 連線。 [Ruby Game 結算](../../../app/server/src/controller/game_controller.rb#L148) · [猜牌運算](../../../app/server/src/controller/duel_controller.rb#L1599) · [GameView 結算與返場](../../../app/client/src/view/GameView.as#L538)
 4. 正常 Duel 原碼未找到獨立的玩家「投降」按鈕或封包。可核對的是未開場、離線與中途退出。原版 Game 的 `do_logout` 依頻道政策選立即中止、短期限制入房。或在已開場、非 AI 且達回合門檻時由 AI 接續並按來源扣斷線者 AP。有可能在 AI 政策下因回合不足直接中止，階梯另記零回合斷線。觀眾退出及襲擊放棄個人持有項目是其他流程。 [Game 斷線政策](../../../app/server/src/controller/game_controller.rb#L320) · [Flash 戰鬥中止](../../../app/client/src/controller/DuelCtrl.as#L249) · [原版 GameView 觀眾退出](../../../app/client/src/view/GameView.as#L464)
 5. 對手武器被動以雙方實際牌組驗收。原版 Game 取用兩個角色的 `duel_deck`，裝備投影遮蔽對手候補欄位，換入該欄位時才接收新資料。待實跑兩位真人換角、戰場標籤與候補資料遮蔽。 [原版真人牌組](../../../app/server/src/controller/game_controller.rb#L48) · [候補裝備遮蔽](../../../app/server/src/rule/entrant.rb#L334) · [Quest 已驗的武器標籤](quest-pve.md#武器來源的戰場標籤)
+   - 測試限制：`match-3v3-fixture.rb` 直接配未合成的武器 #10000 時，原版 GameServer 在 `cs_match_start` 於 `entrant.rb:91` 以 nil 武器加成拋出例外，房間不會開戰，新前端因此停在房間列表。這是測試資料的限制，不是前端問題；實跑改用 1 至 60 號武器或合成武器。
 6. 3vs3 技能實跑兩場（#53、#73、#93 對 #113、#143、#173；#203、#233、#263 對 #283、#303、#333）：兩場都打滿 18 回合，到賽果與領獎為止沒有出現無法確認的狀態。
 
 ### 旁觀

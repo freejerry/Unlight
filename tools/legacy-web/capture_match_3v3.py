@@ -445,8 +445,11 @@ def main():
     parser.add_argument("--stop", choices=("lobby", "opening"), default="opening")
     parser.add_argument("--draw", action="store_true", help="Neither side plays combat cards, so 18 turns end level (finish scenario)")
     parser.add_argument("--free-duels", type=int, choices=range(4), help="Set both avatars' free duel count before login")
+    parser.add_argument("--avatar-exp", type=int, help="Set both avatars' experience before login")
     parser.add_argument("--return", dest="back", action="store_true",
                         help="After the result (finish scenario), take the rewards and record the Match view both return to")
+    parser.add_argument("--lobby-notices", action="store_true",
+                        help="With --return: leave Match for the lobby and save each achievement notice that opens there")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
     server = (args.server / "app/server").resolve()
@@ -483,6 +486,10 @@ def main():
                 # Avatar#duel_energy_use spends AP once the free duels are gone.
                 subprocess.run(["sqlite3", str(server / "data/game_dev2.db"),
                                 f"update avatars set free_duel_count={args.free_duels} where name='{actor['avatar']}'"], check=True)
+            if args.avatar_exp is not None:
+                # Avatar#check_level_up runs on the next gain, so a win can cross a level achievement.
+                subprocess.run(["sqlite3", str(server / "data/game_dev2.db"),
+                                f"update avatars set exp={args.avatar_exp} where name='{actor['avatar']}'"], check=True)
             record_frames(page, actor["frames"])
             tap_wire(page, origin)
             login(page, origin, actor["name"], actor["password"])
@@ -539,6 +546,30 @@ def main():
                     actors[role]["avatarLayer"] = page.evaluate(
                         "() => [...document.querySelectorAll('[id$=free-duel-count], .ap')].map(n => n.id + ':' + n.textContent + ':' + n.getAttribute('style'))")
                     page.screenshot(path=str(args.out / f"{role}-returned.png"))
+            if args.back and args.lobby_notices:
+                # LobbyNotice opens the achievements cleared by the duel once the lobby is back.
+                for role, page in pages.items():
+                    page.locator("#lobby-match-channel-back:not([disabled])").click()
+                    page.wait_for_timeout(2500)
+                    page.locator("#lobby-match-back:not([disabled])").click()
+                    shown, quiet = [], time.monotonic()
+                    while time.monotonic() - quiet < 8 and len(shown) < 12:
+                        notice = page.locator('#lobby-achievement-notice[open][data-state="ready"]')
+                        if notice.count() and notice.is_visible():
+                            shown.append(notice.inner_text().strip().splitlines()[:3])
+                            page.screenshot(path=str(args.out / f"{role}-lobby-notice-{len(shown):02d}.png"))
+                            combo = notice.locator('[role="combobox"]')
+                            if combo.count() and combo.is_visible():
+                                # A selectable reward keeps OK disabled until one entry is chosen.
+                                combo.click()
+                                notice.locator('[role="option"]').first.click()
+                                page.wait_for_timeout(300)
+                                page.screenshot(path=str(args.out / f"{role}-lobby-notice-{len(shown):02d}-chosen.png"))
+                            notice.locator("#lobby-achievement-notice-ok:not([disabled])").click()
+                            quiet = time.monotonic()
+                        page.wait_for_timeout(400)
+                    actors[role]["lobbyNotices"] = shown
+                    print(role, "lobby notices", shown, flush=True)
             for _ in range(args.wait):
                 host.wait_for_timeout(1000)
             for role, page in pages.items():

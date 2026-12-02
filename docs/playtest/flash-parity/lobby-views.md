@@ -434,6 +434,10 @@
 - 第 8 點：任務戰鬥右上角顯示「Quest」。
 - 第 9 點：見 quest-pve.md「敵方出牌的節奏與移動階段的 AI 出牌時機」。
 - 第 10 點：任務打贏後回大廳，成就完成通知與新成就通知各跳出一次。
+  - 指令層：原版有七個伺服器會送 `sc_achievement_clear`、`sc_add_new_achievement`（Lobby、Data、Quest、Game、Match、Raid、RaidData）。逐一以各 `*command.rb` 的 `SEND_COMMANDS` 順序核對 `session.js` 的編號表（Data 22/23、Lobby 51/52、Quest 129/130、Game 100/101、Match 17/18、Raid 100/101、RaidData 14/15），全部相符，七條連線都接到同一個大廳通知佇列。
+  - Match 實跑（`capture_match_3v3.py --rule 0 --scenario finish --return --lobby-notices`）：勝方回大廳後依序跳出「對戰勝利場數到達1」的完成通知與「對戰勝利場數到達10」的新成就通知；敗方沒有通知，資料庫也確認敗方沒有新完成的成就。
+  - 升級類實跑（同一工具加 `--avatar-exp 28`，一場對戰後雙方升到 Lv3）：敗方依序跳出「虛擬人物Lv到達3」的兩則獎勵通知（抽獎券、記憶的碎片 ×7）、「虛擬人物Lv到達5」的新成就通知與一則自選獎勵通知；勝方另外多出「對戰勝利場數到達1」的完成通知與「對戰勝利場數到達10」的新成就通知。自選獎勵要先在下拉選單選一項，OK 才可按。
+- 第 5 點補充：在新前端執行期記錄每一個 Web Animation 的對象、秒數與延遲，背景與入口淡入淡出 471 ms、立繪滑動 500 px 用 471 ms、虛擬人物延遲 118 ms 後淡入 882 ms、隱藏 294 ms、首次登入的 AvatarClip 滑動 200 px 用 1235 ms，與原始碼換算值一致。首次登入時新版是整個大廳容器一起淡入，Flash 只有背景與入口淡入，其餘相同。
 - 第 11 點：戰鬥紀錄超出區域後，以實際滾輪由 57 捲到 23（`capture_quest_buffs.py --log-wheel`）。
 
 ## 大廳排行榜
