@@ -2324,7 +2324,11 @@ function revealMoveCards(hands, result, signal, { holdEmptyOpponent = false, sid
       const canvas = document.createElement('canvas');
       if (!locked && rewritten.has(id)) card.dataset.rewritten = 'true';
       const definition = locked ? known.get(id) : withCardValues(known.get(id), rewritten.get(id));
-      const painted = await renderActionCard(canvas, definition, { signal, reversed: !up, back: locked, large: locked, locked });
+      // ActionCardClip.flip: a locked card shows the large lock only after setLarge, which the player's own hand and a
+      // spectator's AudienceHand call; FoeHand.openCardsHandler leaves the opponent's at the small one.
+      const large = locked && (!foe || openPlayer);
+      if (large) canvas.className = 'quest-battle-card-full-back';
+      const painted = await renderActionCard(canvas, definition, { signal, reversed: !up, back: locked, large, locked });
       if (signal.aborted) return;
       if (side) playQuestBattleEffect(locked ? 'reveal-locked' : 'reveal', signal);
       if (back && !locked) await animate(back, [{ scale: '1 1' }, { scale: '.02 1' }], 50, signal);
@@ -3683,7 +3687,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           await covered.settled();
           if (!live()) return;
           hands.opponentTable.hidden = false;
-          await revealMoveCards(hands, reveal, signal, { sides: 'opponent', holdEmptyOpponent: true, cardValues: latest.cardValues });
+          await revealMoveCards(hands, reveal, signal, { sides: 'opponent', holdEmptyOpponent: true, openPlayer: audience, cardValues: latest.cardValues });
           shownOpponent = opponentRevealKey(reveal);
         } : undefined,
         revealCards: async reveal => {
