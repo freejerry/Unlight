@@ -47,6 +47,11 @@ map = (ENV['FXB_MAP'] || '1').to_i; want = (ENV['FXB_QUEST'] || '1').to_i
 if ENV['FXB_BOSS']
   f, n, sd = ENV['FXB_BOSS'].split(',').map(&:to_i)
   a = Avatar[id]; a.quest_flag = f; a.quest_clear_num = n; a.save_changes
+  if sd < 0
+    sd = (0..500).find { |x| ok = false; DB.transaction(rollback: :always) { srand(x); Avatar[id].get_boss_quest(f); ok = AvatarQuestInventory.first(avatar_id: id)&.quest_id == want }; ok }
+    abort 'no srand gives the boss quest' unless sd
+    puts "boss srand #{sd}"
+  end
   srand(sd); r = Avatar[id].get_boss_quest(f)
   inv = AvatarQuestInventory.first(avatar_id: id)
   abort "boss quest #{r} #{inv&.quest_id}" unless inv&.quest_id == want
@@ -68,6 +73,7 @@ srand(found)
 abort 'quest failed' unless Avatar[id].get_quest(map, 0) == 0
 inv = AvatarQuestInventory.first(avatar_id: id)
 inv.set_damage_set(ENV['FXB_DMG'].split(',').map(&:to_i)) if ENV['FXB_DMG']
+if ENV['FXB_ENERGY'] then a = Avatar[id]; a.energy = ENV['FXB_ENERGY'].to_i; a.save_changes end
 a = Avatar[id]; a.achievement_check
 n = a.get_notice.split('|'); a.clear_notice(n.length, '') unless n.empty?
 a = Avatar[id]

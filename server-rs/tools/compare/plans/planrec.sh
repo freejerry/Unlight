@@ -8,7 +8,7 @@ else
 export BUNDLE_GEMFILE=/tmp/legacy-gems/Gemfile
 echo $SEED > /tmp/claude-0/qd/seed
 MODE=ruby RUNPY=/tmp/claude-0/qd/ls/tools/legacy-server/run.py /tmp/accept/sop.sh $N $OFF $GW "--playtest-user btl" "" > /tmp/accept/planrec-stage.log 2>&1
-(cd /tmp/accept/$N/app/server && env $ENVS UNLIGHT_LEGACY_STAGE="$PWD" bundle exec ruby /tmp/accept/fx-battle.rb /tmp/fe-latest/tools/legacy-server/isolated_server btl) 2>&1 | tail -2
+(cd /tmp/accept/$N/app/server && env $ENVS UNLIGHT_LEGACY_STAGE="$PWD" bundle exec ruby /tmp/accept/fx-battle.rb /tmp/fe-latest/tools/legacy-server/isolated_server btl) 2>&1 | tail -6
 [ -n "$PSQL" ] && sqlite3 -cmd ".timeout 10000" $DB "$PSQL"
 sqlite3 $DB ".backup /tmp/accept/plans/$N-snap.db"
 fi
