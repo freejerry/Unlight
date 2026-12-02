@@ -440,6 +440,9 @@ def main():
     parser.add_argument("--aggressive", action="store_true", help="Also play movement cards to close in (finish scenario)")
     parser.add_argument("--passive-guest", action="store_true", help="Guest keeps its cards so the host can wipe it out (finish scenario)")
     parser.add_argument("--stop", choices=("lobby", "opening"), default="opening")
+    parser.add_argument("--free-duels", type=int, choices=range(4), help="Set both avatars' free duel count before login")
+    parser.add_argument("--return", dest="back", action="store_true",
+                        help="After the result (finish scenario), take the rewards and record the Match view both return to")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
     server = (args.server / "app/server").resolve()
@@ -468,6 +471,10 @@ def main():
                     if attempt == 2 or "unused original avatar name" not in (error.stderr or ""):
                         raise SystemExit(f"Fixture failed: {(error.stderr or error.stdout or '').strip()[-400:]}")
                     actor["avatar"] = actor["avatar"][:2] + token_hex(2).translate(DIGITS)
+            if args.free_duels is not None:
+                # Avatar#duel_energy_use spends AP once the free duels are gone.
+                subprocess.run(["sqlite3", str(server / "data/game_dev2.db"),
+                                f"update avatars set free_duel_count={args.free_duels} where name='{actor['avatar']}'"], check=True)
             record_frames(page, actor["frames"])
             tap_wire(page, origin)
             login(page, origin, actor["name"], actor["password"])
@@ -500,6 +507,28 @@ def main():
                 actors["host"]["idle"] = stay_idle(pages, args.out)
             elif args.scenario == "finish":
                 actors["host"]["finished"] = play_to_finish(pages, args.out, aggressive=args.aggressive, passive_guest=args.passive_guest)
+            if args.back:
+                # Result OK, then the reward as offered, until MatchView is back with its room list.
+                deadline = time.monotonic() + 150
+                pending = dict(pages)
+                while pending and time.monotonic() < deadline:
+                    for role, page in list(pending.items()):
+                        if page.locator('#lobby-match[data-phase="rooms"]').count() and not page.locator("#quest-battle").count():
+                            del pending[role]
+                            continue
+                        for control in ("#quest-battle-result-ok", "#quest-battle-bonus-get", "#quest-battle-bonus-claim"):
+                            button = page.locator(f"button{control}:not([disabled])")
+                            if button.count() and button.is_visible():
+                                button.click()
+                                break
+                    host.wait_for_timeout(700)
+                host.wait_for_timeout(4000)
+                for role, page in pages.items():
+                    actors[role]["returned"] = role not in pending
+                    actors[role]["chatLog"] = page.locator("#lobby-match-chat-message").text_content()
+                    actors[role]["avatarLayer"] = page.evaluate(
+                        "() => [...document.querySelectorAll('[id$=free-duel-count], .ap')].map(n => n.id + ':' + n.textContent + ':' + n.getAttribute('style'))")
+                    page.screenshot(path=str(args.out / f"{role}-returned.png"))
             for _ in range(args.wait):
                 host.wait_for_timeout(1000)
             for role, page in pages.items():

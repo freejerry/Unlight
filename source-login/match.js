@@ -505,7 +505,10 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       resetChatChoice();
       setChatEnabled(true);
       opened.subscribeChat?.(message => {
-        if (receipt === opened && message.kind === 'channel') appendChat(message.text);
+        if (receipt !== opened) return;
+        // The Channel log is emptied when a Duel ends; the two joins on the way back each bring a greeting.
+        if (message.kind === 'clear') chatMessage.textContent = '';
+        else if (message.kind === 'channel') appendChat(message.text);
       }, { signal: connectionSignal });
       void loadChatBlockNames(opened, connectionSignal);
       updateRoomList(opened.readRooms?.() ?? opened.rooms);

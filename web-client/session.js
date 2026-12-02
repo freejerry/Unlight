@@ -7043,13 +7043,24 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_IN_REQUEST, id);
   }
 
+  // ChatArea.final joins channel 0 and then clears every log, so only the lines answering that join remain.
+  function clearMatchChatLogs(entry) {
+    for (const { listener } of [...entry.chatSubscriptions]) {
+      try { listener(Object.freeze({ kind: 'clear' })); } catch { /* A view error cannot change the chat socket. */ }
+    }
+  }
+
   // Game ChatArea.init leaves every chat channel and its final returns to channel A (ChatCtrl.currentChannel stays).
   function matchDuelChat(entry, opening) {
     const { opponentPlayerId, opponentName } = opening;
     return Object.freeze({
       opponentName: opponentName.replace('_rename', ''),
       enter: () => sendMatchChatChannel(entry, MATCH_CHAT_CHANNEL_OUT_REQUEST, 0),
-      leave: () => selectMatchChatChannel(entry, 0),
+      leave() {
+        const joined = selectMatchChatChannel(entry, 0);
+        clearMatchChatLogs(entry);
+        return joined;
+      },
       send: (text) => sendMatchChat(entry, MATCH_CHAT_DUEL_REQUEST, text, opponentPlayerId),
       subscribe(listener, { signal } = {}) {
         if (entry.closing || signal?.aborted || typeof listener !== 'function') return () => {};
@@ -7079,7 +7090,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       },
       leave() {
         sendMatchChatAudience(entry, MATCH_CHAT_AUDIENCE_OUT_REQUEST, []);
-        return selectMatchChatChannel(entry, 0);
+        const joined = selectMatchChatChannel(entry, 0);
+        clearMatchChatLogs(entry);
+        return joined;
       },
       send: (text) => typeof text === 'string' && text !== ''
         && sendMatchChatAudience(entry, MATCH_CHAT_AUDIENCE_REQUEST, [text.slice(0, MATCH_CHAT_MAX_CHARS)]),
