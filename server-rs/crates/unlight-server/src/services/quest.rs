@@ -589,6 +589,8 @@ impl QuestServer {
                 conn.reset_current_param();
             } else if error_no == 1 {
                 tracing::warn!("<UID:{uid}>QuestServer: [win next ok] {error_no}");
+                // Ruby sends the land clear and damage events as they happen; nothing else follows here to carry them.
+                Self::flush(ctx, av);
             } else {
                 if error_no == q::ERROR_QUEST_INV_IS_NONE {
                     Self::reply(ctx, av, send::sc_quest_deleted(conn.current_inv_id as u32));
