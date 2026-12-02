@@ -2232,12 +2232,14 @@ function createSkillPresentation(skills) {
   };
 }
 
-function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands) {
+function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands, transformed = {}) {
   const cutIn = layer(battle, 'quest-battle-cut-ins', 17, onlySide ? undefined : 'quest-battle-cut-ins');
   const poses = [];
   for (const [id, foe] of [[actors.player.cardId, false], [actors.opponent.cardId, true]]) {
     if (onlySide && onlySide !== (foe ? 'opponent' : 'player')) continue;
-    const source = manifest?.cutIns?.[id] ?? manifest?.cutIns?.[stands?.[id]?.sourceCardId];
+    // DropTable.currentFace: a transformed character's face is "<standImage>ch_f".
+    const source = manifest?.cutIns?.[transformed[foe ? 'opponent' : 'player']]
+      ?? manifest?.cutIns?.[id] ?? manifest?.cutIns?.[stands?.[id]?.sourceCardId];
     if (!source?.image) continue;
     const actor = sprite(cutIn, source.image);
     actor.dataset.side = foe ? 'opponent' : 'player';
@@ -2909,6 +2911,10 @@ async function renderBattleHud(battle, sourceAvatar, {
   const PILOTS = [20, 27]; // StandChara.HAS_PILOTS
   const VERONICA = 73;
   const BUFF_SEAL = 9;
+  // DropTable keeps the transformed face apart from the stand: the cat leaves the face as it is.
+  const faceForms = { player: false, opponent: false };
+  const transformedFaces = () => Object.fromEntries(['player', 'opponent'].filter(side => faceForms[side]).map(side =>
+    [side, `${definitions.get(actors[side].cardId)?.standImage?.replace(/_res\d/, '')}ch`]));
   let shownStandForms = 0;
   let standFormTail = Promise.resolve();
 
@@ -2924,11 +2930,12 @@ async function renderBattleHud(battle, sourceAvatar, {
     return { pose, dolls: form === undefined && card?.characterId === VERONICA ? stuffedToys[side] : 0 };
   }
 
+  const sealedPilot = (side, actor) => PILOTS.includes(definitions.get(actor.cardId)?.characterId)
+    && buffs.has(side, actor.index, BUFF_SEAL);
+
   // playerCharaCardChange: the cat first, then a sealed pilot character's "ch" stand, then the card's own.
   function enteringForm(side, actor) {
-    if (catStates[side][actor.index]) return 'cat';
-    const card = definitions.get(actor.cardId);
-    return PILOTS.includes(card?.characterId) && buffs.has(side, actor.index, BUFF_SEAL) ? 'ch' : undefined;
+    return catStates[side][actor.index] ? 'cat' : sealedPilot(side, actor) ? 'ch' : undefined;
   }
 
   function standShift(side, actor, form = enteringForm(side, actor)) {
@@ -2972,6 +2979,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       form = event.type === 1 ? 'cat' : 'ch';
     }
     if (form !== 'ch') catStates[side][actor.index] = form === 'cat';
+    if (op !== 'cat' && event.type !== 1) faceForms[side] = form === 'ch';
     const shift = standShift(side, actor, form ?? null);
     if (!shift) return;
     for (const image of shift.entering) {
@@ -2998,6 +3006,7 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function displayActor(side, actor) {
     actors[side] = visibleRows[side] = actor;
+    faceForms[side] = sealedPilot(side, actor);
     buffs.setActors(actors);
     battle.dataset[`${side}ActiveCardId`] = String(actor.cardId);
     health.setActor(side, actor);
@@ -3480,7 +3489,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           bonuses.present(sequence);
           return bonusTail;
         },
-        cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands),
+        cutIn: side => showMoveCutIns(battle, hud.movePresentation, actors, signal, side, stands, transformedFaces()),
         startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
@@ -3687,7 +3696,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       stopTimer = undefined;
     } else if (phase === 'move' && !stopTimer) {
       move.beginMove(visibleTurn);
-      endCutIns = showMoveCutIns(battle, hud.movePresentation, actors, signal, undefined, stands);
+      endCutIns = showMoveCutIns(battle, hud.movePresentation, actors, signal, undefined, stands, transformedFaces());
       stopTimer = startMoveTimer(main, hud.time, signal, move.onTimeout, false, audience);
       playQuestBattleEffect('phase', signal);
     }
