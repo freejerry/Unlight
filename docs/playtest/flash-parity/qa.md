@@ -735,6 +735,10 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 `python3 -B tools/legacy-web/check_lobby_parts.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出>` 以 `main-item-parts` 測例跑五個步驟並存下舞台座標 `stage-points.json`。再加 `--flash-port 4391 --points <該檔>` 由 Ruffle 中的原版 Flash 照同樣座標操作，兩份 `parts.json` 應完全相同。
 
+### 重跑快速比賽
+
+快速比賽需要排名頻道：Ruby 以 `run.py serve … --match-channel --match-channel-rule 4 --match-channel-cpu 2` 啟動（規則 4 為 `CRULE_RADDER`；`--match-channel-cpu` 不為 0 時，等滿 60 到 120 秒會改配 CPU 房）。`python3 -B tools/legacy-web/capture_match_quick.py --server <Ruby 工作目錄> --out <輸出> --scenario cancel|onecard|pvp|cpu` 在新版註冊帳號、進頻道後按快速比賽：`cancel` 按 Cancel 回到房間清單，`onecard` 用單張牌組確認被拒的提示，`pvp` 兩個帳號約 15 秒後配對進 3vs3，`cpu` 單一帳號等到 CPU 對戰。加 `--flash-port <Flash 閘道>` 改在 Flash 跑同一情境（`pvp` 除外），Flash 的快速鍵在 `(284,434)`、Cancel 在 `(390,359)`。同一對帳號 8 小時內不會再被配在一起，腳本每次都用新帳號。
+
 ### 重跑頻道與對戰聊天
 
 `python3 -B tools/legacy-web/check_match_chat.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出>` 需以 `--match-channel` 啟動 Ruby 與閘道。腳本註冊兩個帳號進同一頻道，先互傳頻道訊息，再讓一方切到 Ch:B 確認兩邊收不到對方。接著開 1vs1，在對戰中互傳訊息，檢查黃字、分頁與對手說話圖示的透明度，最後印出 Chat 連線送出的 `CS6`、`CS7`、`CS9`、`CS10`。

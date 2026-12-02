@@ -23,7 +23,7 @@ const roomRejections = {
 };
 const guestPhases = ['joining', 'guest-wait'];
 const watchPhases = ['watching', 'watch-cancelling'];
-const waitingPhases = ['hosting', 'cancelling', ...guestPhases, ...watchPhases];
+const waitingPhases = ['hosting', 'cancelling', 'quick-wait', ...guestPhases, ...watchPhases];
 const deckPhases = ['channels', 'rooms'];
 const roomPhases = ['rooms', 'create', 'creating', 'watch-confirm', ...waitingPhases, 'handoff', 'returning'];
 
@@ -156,7 +156,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       <span class="match-room-page" aria-hidden="true">1/1</span>
       <div class="match-room-actions">
         <button id="lobby-match-create-room" type="button" aria-label="創建對戰室" disabled hidden></button>
-        <button id="lobby-match-quick" type="button" aria-label="快速比賽" aria-disabled="true" tabindex="-1" hidden></button>
+        <button id="lobby-match-quick" type="button" aria-label="快速比賽" hidden></button>
       </div>
     </div>
     <section class="match-chat" aria-label="頻道聊天" data-connected="false">
@@ -293,6 +293,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   let handedOff = false;
   let stopWaitingText;
   let warningOpen;
+  let quickPressedAt = -Infinity;
 
   const canOpenDrawer = () => ['channels', 'rooms', 'error'].includes(view.dataset.phase);
   const record = mountLobbyRecord(view, { session, signal: lifetime, trigger: recordTrigger,
@@ -371,9 +372,10 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     hostWait.hidden = !waitingPhases.includes(phase);
     hostWait.dataset.role = guestPhases.includes(phase) ? 'guest' : watchPhases.includes(phase) ? 'audience' : 'host';
     hostCancel.hidden = guestPhases.includes(phase);
-    hostCancel.disabled = phase !== 'hosting' && phase !== 'watching';
+    hostCancel.disabled = !['hosting', 'watching', 'quick-wait'].includes(phase);
     watchConfirm.hidden = phase !== 'watch-confirm';
     create.disabled = !roomArt?.create || phase !== 'rooms';
+    quick.disabled = !session.startQuickMatch || phase !== 'rooms';
     // MatchView.deckSelectButtonChangeEnabled: the deck arrows stop while the create panel or a wait is up.
     deckBack.disabled = deckNext.disabled = selectingDeck || !session.selectMatchDeck
       || (session.initialData.deckChoices?.length ?? 0) < 2 || !deckPhases.includes(phase);
@@ -930,6 +932,46 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     setPhase('watch-cancelling');
   }
 
+  // MatchView.pushQuickStartButtonHandler: the deck arrows stop, the channel's cost limit is checked, the deck size picks
+  // the rule and RadderWaitingView shows the shared WaitingPanel. The click listener comes back 3 s after a press.
+  async function startQuick() {
+    if (view.dataset.phase !== 'rooms' || quick.hidden || drawerOpen() || warningOpen || !receipt || !session.startQuickMatch
+        || performance.now() - quickPressedAt < 3000) return;
+    if (!allowsDeckCost()) {
+      warn('警告', '牌組COST與此區規定不合，所以無法入場。', quick);
+      return;
+    }
+    const opened = receipt;
+    const scope = AbortSignal.any([attempt.signal, lifetime]);
+    let wait;
+    try {
+      wait = session.startQuickMatch(session.initialData.selectedDeck?.cards.length === 3 ? 1 : 0, { signal: scope });
+    } catch {
+      return;
+    }
+    quickPressedAt = performance.now();
+    hostDescription.textContent = roomArt.waitingText;
+    setPhase('quick-wait');
+    startWaiting();
+    hostCancel.focus({ preventScroll: true });
+    const result = await wait.ended;
+    if (scope.aborted || opened !== receipt || handedOff) return;
+    // MatchView.connection: the wait ended without a duel, so the hall takes clicks again with no join or watch button.
+    setPhase('rooms');
+    updateRoomList(opened.readRooms?.() ?? roomRows);
+    join.hidden = watchButton.hidden = true;
+    quick.focus({ preventScroll: true });
+    // MatchServer.scErrorNo: the panel goes and BaseCtrl.errorAlert names the error.
+    if (result.kind === 'rejected') warn('警告', roomRejections[result.code] ?? '無法進入此房間', quick);
+  }
+
+  // WaitingPanel.cancelHandler plays the click on every press; only the first one reaches cs_quickmatch_cancel.
+  function cancelQuick() {
+    if (view.dataset.phase !== 'quick-wait') return;
+    playBackClick();
+    session.cancelQuickMatch?.();
+  }
+
   async function cancelHost() {
     if (view.dataset.phase !== 'hosting' || !receipt || !hosting || warningOpen) return;
     const opened = receipt;
@@ -949,6 +991,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   }
 
   listen(create, 'click', showCreate);
+  listen(quick, 'click', () => { void startQuick(); });
   listen(deckBack, 'click', () => { void changeDeck(-1); });
   listen(deckNext, 'click', () => { void changeDeck(1); });
   listen(join, 'click', () => { void joinRoom(); });
@@ -956,6 +999,7 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   listen(createCancel, 'click', cancelDraft);
   listen(hostCancel, 'click', () => {
     if (view.dataset.phase === 'watching') cancelWatch();
+    else if (view.dataset.phase === 'quick-wait') cancelQuick();
     else void cancelHost();
   });
   listen(watchButton, 'click', showWatchConfirm);

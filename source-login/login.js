@@ -362,7 +362,7 @@ function updateRaidHelp() {
 
 const raidHelpBusy = '[data-growth-open], [data-combine-open], [data-purchase-state="confirming"], '
   + '[data-draw-state="awaiting-result"], [data-draw-state="revealing"]';
-const raidHelpMatchPhases = new Set(['channels', 'rooms', 'hosting', 'cancelling', 'joining', 'guest-wait', 'watching',
+const raidHelpMatchPhases = new Set(['channels', 'rooms', 'hosting', 'cancelling', 'quick-wait', 'joining', 'guest-wait', 'watching',
   'watch-cancelling', 'error']);
 new MutationObserver(updateRaidHelp).observe(postLogin, { subtree: true, attributes: true, attributeFilter: [
   'data-adventure-state', 'data-growth-open', 'data-combine-open', 'data-purchase-state', 'data-draw-state', 'data-phase'] });

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { deflateSync } from 'node:zlib';
+import { deflateSync, inflateSync } from 'node:zlib';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
 import { applySessionKey, encodeCommand, readReply } from '../../web-client/wire.js';
 
@@ -151,6 +151,15 @@ function authenticatedMatch(t, { channels = CHANNEL_PACKET, offset = 8920 } = {}
           this.room = FULL_ROOM;
           if (!options.dropJoinUpdate) this.receive(reply(6, string(FULL_ROOM)));
         }
+      } else if (command === 5 && this.port === 12016) {
+        this.quickBody = body.toString('hex');
+        this.receive(options.quickError ? reply(10, uint(options.quickError)) : reply(13));
+      } else if (command === 6 && this.port === 12016) {
+        assert.equal(body.toString('hex'), '0006');
+        this.receive(reply(14));
+      } else if (command === 9 && this.port === 12016 && this.quickBody) {
+        // Match.exit_room finds no room for a player who only waited, so Ruby stays silent.
+        assert.equal(body.toString('hex'), '0009');
       } else if (command === 9 && this.port === 12016) {
         assert.equal(body.toString('hex'), '0009');
         assert.ok(this.room);
@@ -615,4 +624,96 @@ test('three-card Game opening keeps the original masked rivals in its 3vs3 play 
   assert.equal(canRequestCharacterChange, false);
   assert.equal(characterChange, null);
   assert.deepEqual(game.writes, [0, 1, 4]);
+});
+
+// The same channel list with rule 4 (CRULE_RADDER): MatchView shows the quick match button there.
+const RANKED_CHANNEL_PACKET = (() => {
+  const list = inflateSync(Buffer.from(CHANNEL_PACKET, 'hex').subarray(2));
+  const rule = list.indexOf(Buffer.concat([string('0'), string('2000')]));
+  list[rule + 4] = '4'.charCodeAt();
+  return Buffer.concat([uint(14, 2), deflateSync(list)]).toString('hex');
+})();
+const QUICK_OWNED_ROOM = [ROOM_ID, 'QuickMatch', 3, 1, ...CURRENT_PLAYER, ...OTHER_HOST].join(',');
+const QUICK_CPU_ROOM = [ROOM_ID, 'R1 CPU', 0, 1, 1, 'CPU', 1, 1500, 0, 0, 0, 1001, -1, -1, ...CURRENT_PLAYER].join(',');
+
+async function enterRankedChannel(t, options = {}) {
+  const match = authenticatedMatch(t, { channels: RANKED_CHANNEL_PACKET });
+  Object.assign(match.options, options);
+  await match.session.readMatchChannels();
+  const entry = await match.session.enterMatchChannel(1);
+  assert.equal(entry.channel.rule, 4);
+  return { ...match, entry };
+}
+
+test('quick match registers with CS5, cancels once with CS6 and leaves its room when the wait ends', async (t) => {
+  const { session, peers } = await enterRankedChannel(t);
+  const match = peers[0];
+  await assert.rejects(session.createMatchRoom({ name: 'Room', stage: 0, rule: 1 }), { kind: 'match-room-unavailable' });
+  assert.throws(() => session.startQuickMatch(2), { kind: 'match-room-unavailable' });
+  const { ended } = session.startQuickMatch(1);
+  assert.equal(match.quickBody, '000501');
+  assert.throws(() => session.startQuickMatch(1), { kind: 'match-room-unavailable' });
+  await tick();
+  assert.equal(session.cancelQuickMatch(), true);
+  assert.equal(session.cancelQuickMatch(), false);
+  assert.deepEqual(await ended, { kind: 'cancelled' });
+  assert.deepEqual(match.writes.filter(command => [5, 6, 9].includes(command)), [5, 6, 9]);
+  assert.equal(session.cancelQuickMatch(), false);
+
+  // A refusal (sc_error_no) ends the wait the same way and carries the error code for the alert.
+  const refused = await enterRankedChannel(t, { quickError: 3 });
+  assert.deepEqual(await refused.session.startQuickMatch(0).ended, { kind: 'rejected', code: 3 });
+  assert.equal(refused.peers[0].quickBody, '000500');
+  assert.deepEqual(refused.peers[0].writes.filter(command => [5, 6, 9].includes(command)), [5, 9]);
+});
+
+test('quick match owner starts Game after sc_create_room_id, the joined row and sc_match_join_ok', async (t) => {
+  const { session, peers, entry } = await enterRankedChannel(t);
+  const [match, game] = peers;
+  const { ended } = session.startQuickMatch(1);
+  let finished = false;
+  void ended.then(() => { finished = true; });
+  match.receive(reply(13), reply(7, string(ROOM_ID)));
+  await tick();
+  assert.deepEqual(game.writes, [0, 1]);
+  match.receive(reply(6, string(QUICK_OWNED_ROOM)), reply(11, string(ROOM_ID)));
+  const duel = await entry.duel;
+  assert.equal(duel.role, 'host');
+  assert.equal(duel.room.name, 'QuickMatch');
+  assert.deepEqual(game.writes, [0, 1, 4]);
+  game.receive(...gameOpeningReplies('1,11,21', '21,0,0', true));
+  assert.equal((await entry.gameOpening).opening.rule, 1);
+  assert.equal(session.cancelQuickMatch(), false);
+  assert.equal(finished, false);
+  assert.deepEqual(match.writes.filter(command => [5, 6, 9].includes(command)), [5]);
+});
+
+test('quick match joiner takes the guest seat on sc_quickmatch_join_ok without a Game start write', async (t) => {
+  const { session, peers, entry } = await enterRankedChannel(t);
+  const [match, game] = peers;
+  session.startQuickMatch(1);
+  match.receive(reply(6, string(FULL_ROOM.replace(',1,0,', ',1,1,'))), reply(12, string(OTHER_ROOM_ID)));
+  const duel = await entry.duel;
+  assert.deepEqual([duel.role, duel.starts, duel.room.id], ['guest', undefined, OTHER_ROOM_ID]);
+  game.receive(...gameOpeningReplies('1,11,21', '21,0,0', true));
+  assert.equal((await entry.gameOpening).role, 'guest');
+  assert.deepEqual(game.writes, [0, 1]);
+});
+
+test('quick match against a CPU room keeps the guest seat and sends the Game start on sc_match_join_ok', async (t) => {
+  const { session, peers, entry } = await enterRankedChannel(t);
+  const [match, game] = peers;
+  session.startQuickMatch(1);
+  match.receive(reply(6, string(QUICK_CPU_ROOM)), reply(12, string(ROOM_ID)));
+  await tick();
+  assert.deepEqual(game.writes, [0, 1]);
+  match.receive(reply(11, string(ROOM_ID)), reply(6, string(QUICK_CPU_ROOM)));
+  const duel = await entry.duel;
+  assert.deepEqual([duel.role, duel.starts, duel.room.players[0].id], ['guest', true, 1]);
+  assert.deepEqual(game.writes, [0, 1, 4]);
+  game.receive(reply(7, uint(1), string('CPU'), string('1,11,21'), string('1001,0,0'), string(''), uint(0)),
+    reply(10, Buffer.from([50, 5, 5, 2, 1])));
+  const receipt = await entry.gameOpening;
+  assert.equal(receipt.role, 'guest');
+  assert.equal(receipt.opening.opponentName, 'CPU');
 });

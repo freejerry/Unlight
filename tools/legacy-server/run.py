@@ -309,7 +309,8 @@ def main(args):
         run_ruby("prepare.rb", prep_args, server, env, run_dir / "prepare.log", stdin=password)
         if args.match_channel:
             ports = [str(service_ports[label]) for label in ("match", "game", "chat", "watch")]
-            run_ruby("match-channel-fixture.rb", ports, server, env, run_dir / "match-channel-fixture.log")
+            fixture_env = dict(env, MATCH_CHANNEL_RULE=str(args.match_channel_rule), MATCH_CHANNEL_CPU=str(args.match_channel_cpu))
+            run_ruby("match-channel-fixture.rb", ports, server, fixture_env, run_dir / "match-channel-fixture.log")
         if not service_specs:
             characterize(args, run_dir, server, env)
             return
@@ -350,6 +351,14 @@ if __name__ == "__main__":
     parser.add_argument(
         "--match-channel", action="store_true",
         help="Seed one isolated free channel and run Match, Chat and Watch with the standard services.",
+    )
+    parser.add_argument(
+        "--match-channel-rule", type=int, default=0, choices=(0, 1, 2, 3, 4, 5, 6),
+        help="Channel rule of the isolated channel: 0 free (default); 2, 4, 5 and 6 are quick match channels.",
+    )
+    parser.add_argument(
+        "--match-channel-cpu", type=int, default=0,
+        help="cpu_matching_type of the isolated channel: not 0 lets a quick match fall back to a CPU room.",
     )
     parser.add_argument(
         "--playtest-first-quest", action="store_true",

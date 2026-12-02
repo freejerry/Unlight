@@ -113,6 +113,13 @@ const MATCH_ROOM_DELETED_REPLY = 9;
 const MATCH_DELETE_ROOM_REQUEST = 10;
 const MATCH_ROOM_ERROR_REPLY = 10;
 const MATCH_DUEL_STARTED_REPLY = 11;
+const MATCH_QUICK_ADD_REQUEST = 5;
+const MATCH_QUICK_CANCEL_REQUEST = 6;
+const MATCH_QUICK_JOINED_REPLY = 12;
+const MATCH_QUICK_REGISTERED_REPLY = 13;
+const MATCH_QUICK_CANCELLED_REPLY = 14;
+const MATCH_QUICK_REPLIES = [MATCH_ROOM_CREATED_REPLY, MATCH_ROOM_EXITED_REPLY, MATCH_ROOM_ERROR_REPLY,
+  MATCH_QUICK_JOINED_REPLY, MATCH_QUICK_REGISTERED_REPLY, MATCH_QUICK_CANCELLED_REPLY];
 const MATCH_DUEL_FINISHED_REQUEST = 13;
 const MATCH_ROOM_FRIENDS_REQUEST = 15;
 const MATCH_ROOM_FRIENDS_REPLY = 21;
@@ -6297,7 +6304,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const observer = observeMatchDuelOpening(gameSocket, { signal });
     observer.subscribe(opening => {
       const duel = entry.matchDuel;
-      if (duel?.room.id !== opening.roomId || duel.role !== opening.role
+      if (duel?.room.id !== opening.roomId || matchStartRole(duel) !== opening.role
           || duel.room.stage !== opening.stage || duel.room.rule !== opening.rule) {
         rejectMatchGameOpening(entry);
         return;
@@ -6319,11 +6326,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return observer;
   }
 
-  function settleMatchDuel(entry, room, role) {
+  // The player who receives sc_match_join_ok sends Game cs_match_start: a room's host, or the guest of a CPU room.
+  const matchStartRole = ({ role, starts }) => starts ? 'host' : role;
+
+  function settleMatchDuel(entry, room, role, starts = false) {
     if (entry.matchDuel || entry.closing) return;
-    entry.matchDuel = Object.freeze({ room, role });
+    entry.matchDuel = Object.freeze(starts ? { room, role, starts } : { room, role });
+    entry.quick = undefined;
     entry.round.resolveDuel(entry.matchDuel);
-    if (!entry.gameObserver.confirm(matchGameBoundary(room, role))) {
+    if (!entry.gameObserver.confirm(matchGameBoundary(room, matchStartRole(entry.matchDuel)))) {
       rejectMatchGameOpening(entry, entry.gameObserver.readFailure());
     }
   }
@@ -6340,12 +6351,78 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return rooms.map((room) => room.id === update.id ? update : room);
   }
 
+  // MatchView.connection: when the wait ends without a duel the view leaves its room and takes clicks again.
+  function endQuickMatch(entry, result) {
+    const quick = entry.quick;
+    if (!quick) return;
+    entry.quick = undefined;
+    if (quick.roomId) {
+      entry.gameObserver.cancel(quick.roomId);
+      if (entry.hostedRoom?.id === quick.roomId) entry.hostedRoom = undefined;
+      if (entry.hostStartRoomId === quick.roomId) entry.hostStartRoomId = undefined;
+    }
+    try {
+      entry.matchSocket.send(MATCH_EXIT_ROOM_REQUEST, []);
+    } catch {
+      // A closed Match peer has already left its room.
+    }
+    quick.resolve(Object.freeze(result));
+  }
+
+  // MatchController.radder_matching_start: one waiting player owns the "QuickMatch" room (sc_create_room_id, then
+  // sc_match_join_ok) and the other is put into it (sc_quickmatch_join_ok). cpu_quickmatch_join seats the player in a
+  // CPU room and sends both.
+  function adoptQuickRoom(entry) {
+    const quick = entry.quick;
+    const avatarId = initialData?.avatar?.id;
+    const room = quick?.roomId && entry.rooms.find(({ id }) => id === quick.roomId);
+    if (!room || !avatarId || entry.matchDuel) return;
+    if (!quick.joined) {
+      if (room.players[0]?.id !== avatarId) return;
+      if (!entry.hostedRoom) {
+        entry.hostedRoom = room;
+        entry.gameObserver.expect(matchGameBoundary(room, 'host'));
+      }
+      resolveMatchHostDuel(entry);
+      return;
+    }
+    if (!room.players[0] || room.players[1]?.id !== avatarId) return;
+    const starts = room.players[0].id === 1;
+    if (starts && entry.hostStartRoomId !== room.id) return;
+    if (entry.gameObserver.expect(matchGameBoundary(room, starts ? 'host' : 'guest'))) settleMatchDuel(entry, room, 'guest', starts);
+  }
+
+  function observeQuickMatch(entry, reply) {
+    const quick = entry.quick;
+    if (!quick) return;
+    if (reply.command === MATCH_ROOM_CREATED_REPLY || reply.command === MATCH_QUICK_JOINED_REPLY) {
+      quick.roomId = readMatchRoomId(reply);
+      quick.joined = reply.command === MATCH_QUICK_JOINED_REPLY;
+      adoptQuickRoom(entry);
+    } else if (reply.command === MATCH_ROOM_ERROR_REPLY) {
+      const code = reply.int();
+      reply.done();
+      endQuickMatch(entry, { kind: 'rejected', code });
+    } else {
+      reply.done();
+      // MatchServer.scQuickmatchRegistOk only writes a log line.
+      if (reply.command !== MATCH_QUICK_REGISTERED_REPLY) {
+        endQuickMatch(entry, { kind: reply.command === MATCH_QUICK_CANCELLED_REPLY ? 'cancelled' : 'exited' });
+      }
+    }
+  }
+
   function observeMatchRooms(entry, reply) {
+    if (MATCH_QUICK_REPLIES.includes(reply.command)) {
+      observeQuickMatch(entry, reply);
+      return;
+    }
     if (reply.command === MATCH_DUEL_STARTED_REPLY) {
       const id = readMatchRoomId(reply);
-      if (entry.hostedRoom?.id === id || entry.roomRequest) {
+      if (entry.hostedRoom?.id === id || entry.roomRequest || entry.quick?.roomId === id) {
         entry.hostStartRoomId = id;
         resolveMatchHostDuel(entry);
+        adoptQuickRoom(entry);
       }
       return;
     }
@@ -6368,7 +6445,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     if (update === entry.hostStartRoomId) entry.hostStartRoomId = undefined;
     if (entry.roomListUpdates) entry.roomListUpdates.push(update);
-    else publishMatchRooms(entry, applyMatchRoomUpdate(entry.rooms, update));
+    else {
+      publishMatchRooms(entry, applyMatchRoomUpdate(entry.rooms, update));
+      adoptQuickRoom(entry);
+    }
   }
 
   async function readMatchRoomList(entry, signal) {
@@ -6379,6 +6459,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const rooms = await readMatchRoomsReply(response, signal);
       // Room pushes received while inflating SC5 are newer than its snapshot.
       publishMatchRooms(entry, entry.roomListUpdates.reduce(applyMatchRoomUpdate, rooms));
+      adoptQuickRoom(entry);
       return entry.rooms;
     } finally {
       entry.roomListUpdates = undefined;
@@ -6394,7 +6475,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     return refreshMatchRoomsAfterGame(entry, { signal, beforeRoomList }, () => {
       round.controller.abort(new SessionError('cancelled'));
-      entry.matchDuel = entry.hostedRoom = entry.hostStartRoomId = undefined;
+      entry.matchDuel = entry.hostedRoom = entry.hostStartRoomId = entry.quick = undefined;
       entry.failedGameOpening = false;
       entry.round = createMatchDuelRound(entry);
       entry.gameObserver = observeMatchGame(entry, entry.gameSocket);
@@ -6555,6 +6636,32 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       entry.gameObserver.cancel(roomId);
       throw error;
     }
+  }
+
+  // MatchView.pushQuickStartButtonHandler: cs_add_quickmatch_list goes out and RadderWaitingView waits for a duel,
+  // an error, a cancel or a room exit. `ended` settles only when the wait ends without a duel.
+  function startQuickMatch(rule, { signal } = {}) {
+    const entry = activeMatchRoomEntry(signal);
+    const avatarId = initialData?.avatar?.id;
+    if (!avatarId || entry.quick || entry.hostedRoom || ![2, 4, 5, 6].includes(entry.channel.rule) || (rule !== 0 && rule !== 1)
+        || entry.rooms.some(({ players }) => players.some(player => player?.id === avatarId))) {
+      throw new SessionError('match-room-unavailable');
+    }
+    const quick = { rule };
+    const ended = new Promise((resolve) => { quick.resolve = resolve; });
+    entry.matchSocket.send(MATCH_QUICK_ADD_REQUEST, [signedByte(rule)]);
+    entry.quick = quick;
+    return Object.freeze({ ended });
+  }
+
+  // RadderWaitingView.cancelHandler: WaitingPanel drops its callback after one press, and the Ruby side answers
+  // sc_quickmatch_cancel only while the player still waits unpaired.
+  function cancelQuickMatch() {
+    const quick = matchEntry?.quick;
+    if (!quick || quick.cancelSent || matchEntry.closing) return false;
+    quick.cancelSent = true;
+    matchEntry.matchSocket.send(MATCH_QUICK_CANCEL_REQUEST, []);
+    return true;
   }
 
   async function cancelMatchRoom({ signal } = {}) {
@@ -6832,7 +6939,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         }
         if (peer.service !== 'match') return [peer.service, receipt];
         entry.matchSocket = peer.socket;
-        peer.socket.observe([MATCH_ROOM_UPDATE_REPLY, MATCH_ROOM_DELETED_REPLY, MATCH_DUEL_STARTED_REPLY, MATCH_ROOM_FRIENDS_REPLY],
+        peer.socket.observe([MATCH_ROOM_UPDATE_REPLY, MATCH_ROOM_DELETED_REPLY, MATCH_DUEL_STARTED_REPLY, MATCH_ROOM_FRIENDS_REPLY,
+          ...MATCH_QUICK_REPLIES],
           (reply) => observeMatchRooms(entry, reply));
         return [peer.service, await readMatchRoomList(entry, wait)];
       }));
@@ -9807,6 +9915,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     enterMatchChannel,
     leaveMatchChannel,
     createMatchRoom,
+    startQuickMatch,
+    cancelQuickMatch,
     selectMatchDeck,
     cancelMatchRoom,
     joinMatchRoom,
