@@ -85,6 +85,7 @@ test('a spectator replays a whole original 1vs1 Watch trace without losing the d
   const hands = new Map();
   const lines = new Map();
   let maxTurn = 0;
+  let opened = 0;
   for (const line of replay) {
     receive(line);
     await settle();
@@ -95,6 +96,11 @@ test('a spectator replays a whole original 1vs1 Watch trace without losing the d
     const state = `${snapshot.turn} ${snapshot.phase} ${snapshot.exchange?.key ?? '-'} ${snapshot.exchange?.phase ?? '-'}`;
     if (seen.at(-1) !== state) seen.push(state);
     maxTurn = Math.max(maxTurn, snapshot.turn ?? 0);
+    // WatchServer's drop-finish commands open the foe's cards (FoeEntrant.openBattleCards) before the shared reveal.
+    const dropped = snapshot.exchange;
+    if (dropped && !dropped.cards) {
+      opened = Math.max(opened, dropped.attackCards?.opponentCards.length ?? 0, dropped.defenceCards?.opponentCards.length ?? 0);
+    }
     if (snapshot.phase === 'move' && !hands.has(snapshot.turn)) {
       hands.set(snapshot.turn, [snapshot.hand.length, snapshot.opponentHandCount]);
     }
@@ -116,6 +122,7 @@ test('a spectator replays a whole original 1vs1 Watch trace without losing the d
   assert.equal(finishes.length, 1);
   // Revealed tables carry real IDs: the first move result lays the host's 5, 11 and 10.
   assert.ok(seen.some(state => state.startsWith('1 moved 1:1')), seen.join('\n'));
+  assert.ok(opened > 0, 'the foe cards open at a drop finish');
 });
 
 test('a spectator drops follow the host hand positions and return on removal', async t => {

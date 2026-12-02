@@ -2646,7 +2646,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     return inspected;
   }
   const reserveTabs = createQuestBattleReserve(battle, {
-    artwork: hud.characterChange?.reserveTab, definitions, signal, readNextGrowth,
+    artwork: hud.characterChange?.reserveTab, definitions, signal, readNextGrowth, unknownHp: audience ? '0' : '',
     inspect: (parent, definition, row, damage, cardSignal) => inspectRosterCard(
       'player', parent, definition, row.cardId, damage, cardSignal, row.index, `quest-battle-reserve-character-${row.index}`,
     ),
@@ -2657,7 +2657,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   const knownOpponentCard = id => confirmedCardId(id) && definitions.has(id);
   // Flash installs rollover for each known foe card, including slot 0 in a normal Game duel.
   const opponentTab = opponentCardIds.some(confirmedCardId) ? createQuestBattleReserve(battle, {
-      artwork: hud.characterChange?.reserveTab, definitions, signal, side: 'opponent',
+      artwork: hud.characterChange?.reserveTab, definitions, signal, side: 'opponent', unknownHp: audience ? '0' : '',
       inspect: (parent, definition, row, damage, cardSignal, elementId) => inspectRosterCard(
         'opponent', parent, definition, row.cardId, damage, cardSignal, row.index, elementId,
       ),

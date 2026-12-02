@@ -60,6 +60,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--rule", type=int, choices=(0, 1), default=0, help="0 for 1vs1, 1 for 3vs3")
     parser.add_argument("--join-turn", type=int, default=0)
+    parser.add_argument("--join-shots", type=int, default=14, help="Stage shots 0.6 s apart right after a mid-duel join")
     parser.add_argument("--join-phase", default="", help="With --join-turn: also wait for this host phase, e.g. moved")
     parser.add_argument("--join-change", action="store_true",
                         help="3vs3: join while a player's character change chooser is open, a phase with no table to restate")
@@ -213,7 +214,7 @@ def main():
             # The restated hand is dealt before anything else of the joined turn shows.
             # With --join-change the players keep their selector open, so shots go on for a while after the deal.
             after = 0
-            for index in range(40 if args.join_change else 14):
+            for index in range(40 if args.join_change else args.join_shots):
                 state = watcher.evaluate("""() => { const b = document.querySelector('#quest-map-battle');
                   return [b.dataset.audienceJoin, b.dataset.audienceHold, b.dataset.turn, b.dataset.phase,
                     document.querySelectorAll('#quest-battle-player-hand > *').length,

@@ -35,7 +35,10 @@ function reserveLabel(tab, field, bounds) {
 }
 
 /** The original offstage status tab and card motion from DuelCharaCards. */
-export function createQuestBattleReserve(battle, { artwork, definitions, signal, inspect, restoreFocus, side = 'player', readNextGrowth }) {
+// unknownHp: a masked card's HP figure. A Game peer never sets it (blank); WatchServer states 0 for a spectator.
+export function createQuestBattleReserve(battle, {
+  artwork, definitions, signal, inspect, restoreFocus, side = 'player', readNextGrowth, unknownHp = '',
+}) {
   const foe = side === 'opponent';
   const tabOffset = artwork?.offsets?.[foe ? 'foe' : 'player'];
   if (!artwork?.base || !tabOffset) return;
@@ -226,7 +229,7 @@ export function createQuestBattleReserve(battle, { artwork, definitions, signal,
     }
     // CharaCardSelectTabImage: Const.DUEL_CC_VIEW_HP_MAX (100) and above read OVER_HP_STR ("@", the font's ∞) and "∞".
     const overHp = value => Number.isInteger(value) && value >= 100;
-    const values = { name: definition?.name ?? '', hp: dead || !definition ? '' : overHp(hp) ? '@' : hp ?? '?', level: definition?.level ?? '?',
+    const values = { name: definition?.name ?? '', hp: dead ? '' : !definition ? unknownHp : overHp(hp) ? '@' : hp ?? '?', level: definition?.level ?? '?',
       attack: definition?.ap ?? '?', defense: definition?.dp ?? '?', maxHp: overHp(definition?.hp) ? '∞' : definition?.hp ?? '?' };
     for (const [field, label] of labels) {
       const text = String(values[field]);
