@@ -24,6 +24,7 @@ const roomRejections = {
 const guestPhases = ['joining', 'guest-wait'];
 const watchPhases = ['watching', 'watch-cancelling'];
 const waitingPhases = ['hosting', 'cancelling', ...guestPhases, ...watchPhases];
+const deckPhases = ['channels', 'rooms'];
 const roomPhases = ['rooms', 'create', 'creating', 'watch-confirm', ...waitingPhases, 'handoff', 'returning'];
 
 function place(node, [x, y, width, height]) {
@@ -172,6 +173,8 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
       <p id="lobby-match-deck-label"></p>
       <p id="lobby-match-deck-cost"></p>
       <div class="match-deck-index" aria-hidden="true"></div>
+      <button id="lobby-match-deck-back" type="button" aria-label="上一個牌組" disabled></button>
+      <button id="lobby-match-deck-next" type="button" aria-label="下一個牌組" disabled></button>
     </div>
     <p id="lobby-match-battle-point"></p>
     <p id="lobby-match-battle-record"></p>
@@ -231,6 +234,27 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   const chatChannel = get('#lobby-match-chat-channel');
   const create = get('#lobby-match-create-room');
   const quick = get('#lobby-match-quick');
+  const deckBack = get('#lobby-match-deck-back');
+  const deckNext = get('#lobby-match-deck-next');
+  let selectingDeck = false;
+  // MatchView.leftDeckClickHandler and rightDeckClickHandler: SE.playClick, then the next deck becomes the current one.
+  async function changeDeck(delta) {
+    const phase = view.dataset.phase;
+    if (selectingDeck || !session.selectMatchDeck || !deckPhases.includes(phase)) return;
+    selectingDeck = true;
+    playBackClick();
+    deckBack.disabled = deckNext.disabled = true;
+    try {
+      await session.selectMatchDeck(delta, { signal: lifetime });
+    } catch {
+      // The avatar keeps the deck the server last confirmed.
+    } finally {
+      selectingDeck = false;
+      if (!lifetime.aborted && deckPhases.includes(view.dataset.phase)) {
+        deckBack.disabled = deckNext.disabled = (session.initialData.deckChoices?.length ?? 0) < 2;
+      }
+    }
+  }
   const join = get('#lobby-match-join-room');
   const watchButton = get('#lobby-match-watch-room');
   const watchConfirm = get('#lobby-match-watch-confirm');
@@ -350,6 +374,9 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     hostCancel.disabled = phase !== 'hosting' && phase !== 'watching';
     watchConfirm.hidden = phase !== 'watch-confirm';
     create.disabled = !roomArt?.create || phase !== 'rooms';
+    // MatchView.deckSelectButtonChangeEnabled: the deck arrows stop while the create panel or a wait is up.
+    deckBack.disabled = deckNext.disabled = selectingDeck || !session.selectMatchDeck
+      || (session.initialData.deckChoices?.length ?? 0) < 2 || !deckPhases.includes(phase);
     join.hidden = phase !== 'rooms' || !canJoin(selectedRoom());
     watchButton.hidden = phase !== 'rooms' || !canWatch(selectedRoom());
     if (hostWait.hidden && stopWaitingText) {
@@ -922,6 +949,8 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
   }
 
   listen(create, 'click', showCreate);
+  listen(deckBack, 'click', () => { void changeDeck(-1); });
+  listen(deckNext, 'click', () => { void changeDeck(1); });
   listen(join, 'click', () => { void joinRoom(); });
   listen(createDialog, 'submit', event => { void createRoom(event); });
   listen(createCancel, 'click', cancelDraft);
@@ -1074,10 +1103,11 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     skin(create, art.buttons.create);
     skin(quick, art.buttons.quick);
     skin(chatSend, art.buttons.chatSend);
-    for (const [key, parent] of Object.entries({ pageBack: '.match-room-art', pageNext: '.match-room-art',
-      deckBack: '.match-deck', deckNext: '.match-deck' })) {
+    for (const [key, parent] of Object.entries({ pageBack: '.match-room-art', pageNext: '.match-room-art' })) {
       if (art.buttons[key]) get(parent).append(sprite(document, art.buttons[key].up));
     }
+    skin(deckBack, art.buttons.deckBack);
+    skin(deckNext, art.buttons.deckNext);
     const avatar = mountAvatarLayer(get('.avatar-layer'), { session, signal: lifetime, idPrefix: 'lobby-match' });
     void prepareLobbyArt(view, lifetime);
     paintAvatar(session.initialData.avatar);

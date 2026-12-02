@@ -6874,6 +6874,41 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
+  // DeckEditor.selectIndex wraps between the first and the last deck.
+  // AvatarArea.changeClick: DeckEditor.changeCurrentDeck sends cs_update_current_deck_index on the Lobby connection.
+  let matchDeckChange = false;
+  async function selectMatchDeck(delta, { signal } = {}) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (!initialData || questScene || raidEntry || matchEntry?.closing) throw new SessionError('network');
+    if (matchDeckChange || profileRequest || matchEntry?.roomRequest) throw new SessionError('busy');
+    if (deckSelectionUncertain) throw new SessionError('deck-select-uncertain');
+    const { deckChoices, selectedDeck } = initialData;
+    const current = deckChoices?.findIndex(({ index }) => index === selectedDeck?.index) ?? -1;
+    if ((delta !== -1 && delta !== 1) || current < 0) throw new SessionError('deck-select-unavailable');
+    const requested = deckChoices[(current + delta + deckChoices.length) % deckChoices.length].index;
+    matchDeckChange = true;
+    try {
+      return await withRegistrationChannel(lobby, signal, async (socket, lobbySignal) => {
+        const reply = await socket.ask(LOBBY_SELECT_DECK_REQUEST, [requested], [LOBBY_SELECT_DECK_REPLY], {
+          signal: lobbySignal, allowOther: true, onSend() { deckSelectionUncertain = true; },
+        });
+        const index = reply.int();
+        reply.done();
+        const deck = deckChoices.find((choice) => choice.index === index);
+        if (!deck) throw new SessionError('protocol');
+        initialData.selectedDeck = Object.freeze({ index, name: deck.name, cards: deck.cards });
+        deckSelectionUncertain = false;
+        publishAvatar();
+        return index;
+      });
+    } catch (error) {
+      if (deckSelectionUncertain) throw new SessionError('deck-select-uncertain');
+      throw error;
+    } finally {
+      matchDeckChange = false;
+    }
+  }
+
   async function leaveMatchChannel({ returnToSelector = false } = {}) {
     if (matchEntry) await closeMatchChannel(matchEntry, 'closed', returnToSelector);
   }
@@ -9772,6 +9807,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     enterMatchChannel,
     leaveMatchChannel,
     createMatchRoom,
+    selectMatchDeck,
     cancelMatchRoom,
     joinMatchRoom,
     watchMatchRoom,
