@@ -510,7 +510,6 @@ function setupQuestDetails(view, {
   let entering = false;
   let terrainInputTimer;
   let terrainReward;
-  let terrainFinish = false;
   let focusNextLand = false;
   let activeBattle;
   let pawnCard;
@@ -696,7 +695,7 @@ function setupQuestDetails(view, {
     if (!selectedId) return;
     const row = rows.find(item => item.inventoryId === selectedId);
     if (!row || !detailStatuses.has(row.status)) {
-      if (!activeBattle && !terrainFinish) close();
+      if (!activeBattle) close();
       return;
     }
     const definition = definitions.get(row.questId);
@@ -863,18 +862,18 @@ function setupQuestDetails(view, {
     }
   }
 
-  // The last land had no enemy: its chest, if any, then the Clear panel, as after a last battle.
+  // The last land had no enemy: the Quest leaves the list at once, so its chest, if any, and the Clear panel
+  // open over the world map.
   function showTerrainFinish({ finish, fixedGemTreasure, cardTreasure }, inventoryId, slot) {
     const artwork = loadResultAssets();
     board.inert = true;
+    pawn.hidden = true;
+    pawn.replaceChildren();
+    pawnCard = pawnOrigin = undefined;
+    close(false);
     const showClear = async () => {
       const assets = await artwork;
       if (signal.aborted) return;
-      pawn.hidden = true;
-      pawn.replaceChildren();
-      pawnCard = pawnOrigin = undefined;
-      terrainFinish = false;
-      close(false);
       showQuestSettlement(view, { inventoryId, quest: finish }, assets, signal, () => {
         board.inert = false;
         get('#quest-map-back').focus({ preventScroll: true });
@@ -900,15 +899,11 @@ function setupQuestDetails(view, {
       }, terrainInputDelay);
       refresh();
     }
-    // The Quest's row leaves the list as soon as its last land clears; the detail stays up for the chest.
-    terrainFinish = peacefulLand(selectedLand) && selectedLand.nextMask === 0;
     const inventoryId = selectedId;
     try {
       const result = await scene.enterLand(slot);
       if (result?.finish && !signal.aborted) showTerrainFinish(result, inventoryId, slot);
-      else terrainFinish = false;
     } catch (error) {
-      terrainFinish = false;
       clearTimeout(terrainInputTimer);
       terrainInputTimer = undefined;
       focusNextLand = false;

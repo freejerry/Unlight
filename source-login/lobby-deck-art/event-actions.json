@@ -8,7 +8,7 @@
   },
   "atlas": {
     "file": "event-actions.png",
-    "sha256": "dc9df2b2c2df79ac017578af7a09bb369590ec59fe58119faced038e85a76575",
+    "sha256": "b6e5f93ea0195e10614655f8d2b9869dc23579024b416a6cc3ccb9981003e67e",
     "width": 56,
     "height": 86,
     "columns": 10,
@@ -18,7 +18,7 @@
   "frontFrame": {
     "source": "data/image/game/acframe.swf",
     "sourceSha256": "180d95f8ef1455a59c284dbe4a125ab4c1a2ad9e1eeb4e65e0a863d979663bd9",
-    "sha256": "c2412cf73252cd1da6dd2435dec218cda352040ff78f6bf6e0e7596764fd5c4b",
+    "sha256": "c6d044e2bbedd9049ad3ee538d98a7f1778e2208ef47fd5fd49f4db3348a974b",
     "sourceFrame": 1
   },
   "actionValues": {
