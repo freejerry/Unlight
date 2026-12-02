@@ -1,0 +1,98 @@
+# name service args: generated from app/server/bin/* (Daemons.run of src/<service>.rb with these ARGV)
+authserver auth 
+chatserver chat -p 12012
+chatserver_01 chat -p 12010
+chatserver_02 chat -p 12011
+chatserver_03 chat -p 12012
+chatserver_04 chat -p 12013
+chatserver_05 chat -p 12014
+chatserver_06 chat -p 12016
+dataserver data -p 12032
+dataserver_01 data -p 12032
+dataserver_02 data -p 12033
+dataserver_03 data -p 12034
+dataserver_04 data -p 12035
+dataserver_05 data -p 12036
+dataserver_06 data -p 12037
+dataserver_07 data -p 12038
+dataserver_08 data -p 12039
+dataserver_09 data -p 12040
+dataserver_10 data -p 12041
+dataserver_11 data -p 12042
+dataserver_12 data -p 12043
+gameserver game -p 12008 -i 3
+gameserver_01 game -p 12006
+gameserver_02 game -p 12007
+gameserver_03 game -p 12008
+gameserver_04 game -p 12009
+gameserver_05 game -p 12010
+gameserver_06 game -p 12012
+globalchatserver global-chat -p 12020
+globalchatserver_01 global-chat -p 12020
+globalchatserver_02 global-chat -p 12021
+globalchatserver_03 global-chat -p 12022
+globalchatserver_04 global-chat -p 12023
+lobbyserver lobby -p 12002
+lobbyserver_01 lobby -p 12002
+lobbyserver_02 lobby -p 12003
+lobbyserver_03 lobby -p 12004
+lobbyserver_04 lobby -p 12012
+lobbyserver_05 lobby -p 12013
+lobbyserver_06 lobby -p 12014
+lobbyserver_07 lobby -p 12015
+lobbyserver_08 lobby -p 12016
+matchserver match -p 12018 -i 3
+matchserver_01 match -p 12016 -i 1
+matchserver_02 match -p 12017 -i 2
+matchserver_03 match -p 12018 -i 3
+matchserver_04 match -p 12019 -i 4
+matchserver_05 match -p 12016 -i 5
+matchserver_06 match -p 12017 -i 6
+matchserver_07 match -p 12018 -i 7
+matchserver_08 match -p 12019 -i 8
+matchserver_09 match -p 12016 -i 9
+matchserver_10 match -p 12017 -i 10
+matchserver_11 match -p 12017 -i 11
+matchserver_12 match -p 12019 -i 12
+matchserver_13 match -p 12016 -i 13
+matchserver_14 match -p 12017 -i 14
+matchserver_15 match -p 12018 -i 15
+matchserver_16 match -p 12019 -i 16
+questserver quest -p 12005
+questserver_01 quest -p 12005
+questserver_02 quest -p 12006
+questserver_03 quest -p 12007
+questserver_04 quest -p 12008
+questserver_05 quest -p 12009
+questserver_06 quest -p 12010
+raidchatserver raid-chat -p 12090
+raiddataserver raid-data -p 12100
+raiddataserver_01 raid-data -p 12060
+raiddataserver_02 raid-data -p 12061
+raiddataserver_03 raid-data -p 12062
+raiddataserver_04 raid-data -p 12063
+raiddataserver_05 raid-data -p 12064
+raiddataserver_06 raid-data -p 12065
+raiddataserver_07 raid-data -p 12066
+raiddataserver_08 raid-data -p 12067
+raidrankserver raid-rank -p 12070
+raidrankserver_01 raid-rank -p 12070
+raidrankserver_02 raid-rank -p 12071
+raidrankserver_03 raid-rank -p 12072
+raidrankserver_04 raid-rank -p 12073
+raidserver raid -p 12050
+raidserver_01 raid -p 12050
+raidserver_02 raid -p 12051
+raidserver_03 raid -p 12052
+raidserver_04 raid -p 12053
+raidserver_05 raid -p 12054
+raidserver_06 raid -p 12055
+raidserver_07 raid -p 12056
+raidserver_08 raid -p 12057
+watchserver watch -p 12080 -i 1
+watchserver_01 watch -p 12080 -i 1
+watchserver_02 watch -p 12081 -i 2
+watchserver_03 watch -p 12082 -i 3
+watchserver_04 watch -p 12083 -i 4
+watchserver_05 watch -p 12084 -i 4
+watchserver_06 watch -p 12085 -i 4

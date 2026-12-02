@@ -33,6 +33,8 @@ cargo run --release -- --service global-chat --db /path/to/game_dev2.db       # 
 
 `RUST_LOG=debug` 可看到每個命令。Game、Match、Watch 接受原版啟動腳本的 `-i`（原版把它傳進 `setup` 後沒有使用，這裡同樣忽略）。
 
+`bin/ulserver NAME start|stop|restart|status` 對應原版 `app/server/bin` 的啟動腳本（名稱、埠號與 `-i` 取自 `bin/instances.txt`），`bin/ulserver all restart` 等同 `restart_all.sh`。
+
 原版 Flash Player 連線前會向 11999 埠要 socket policy（原版以 xinetd 執行 `script/Perl_xinetd/in.flashpolicyd.pl`）。對應的獨立程式：
 
 ```bash

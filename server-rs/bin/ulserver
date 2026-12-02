@@ -1,0 +1,41 @@
+#!/bin/sh
+# The original app/server/bin launchers for the Rust servers.
+#   ulserver NAME start|stop|restart|status     NAME as in app/server/bin (authserver, gameserver_02, ...)
+#   ulserver all start|stop|restart              the thirteen servers of restart_all.sh, in its order
+# Like the Daemons scripts it keeps pids/ul_NAME.pid (and the output in pids/ul_NAME.output).
+# UNLIGHT_DB: the database (default ../app/server/data/game_dev2.db); UNLIGHT_SERVER: the binary.
+here=$(cd "$(dirname "$0")" && pwd)
+bin=${UNLIGHT_SERVER:-$here/../target/release/unlight-server}
+db=${UNLIGHT_DB:-$here/../../app/server/data/game_dev2.db}
+pids=${UNLIGHT_PIDS:-$here/pids}
+all="authserver lobbyserver dataserver questserver matchserver chatserver gameserver watchserver raidserver raidchatserver raiddataserver raidrankserver globalchatserver"
+
+one() {
+  name=$1; cmd=$2
+  line=$(grep "^$name " "$here/instances.txt") || { echo "unknown server $name" >&2; return 1; }
+  set -- $line; shift; service=$1; shift
+  pidfile=$pids/ul_$name.pid
+  case $cmd in
+    start)
+      if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then echo "ul_$name: already running"; return 0; fi
+      mkdir -p "$pids"
+      nohup "$bin" --service "$service" --db "$db" "$@" >> "$pids/ul_$name.output" 2>&1 &
+      echo $! > "$pidfile"; echo "ul_$name: started ($!)" ;;
+    stop)
+      if [ -f "$pidfile" ]; then kill "$(cat "$pidfile")" 2>/dev/null; rm -f "$pidfile"; echo "ul_$name: stopped"; else echo "ul_$name: no instances running"; fi ;;
+    restart) one "$name" stop; one "$name" start ;;
+    status)
+      if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then echo "ul_$name: running [pid $(cat "$pidfile")]"; else echo "ul_$name: no instances running"; fi ;;
+    *) echo "usage: ulserver NAME|all start|stop|restart|status" >&2; return 1 ;;
+  esac
+}
+
+[ $# -eq 2 ] || { echo "usage: ulserver NAME|all start|stop|restart|status" >&2; exit 1; }
+if [ "$1" = all ]; then
+  case $2 in
+    restart) for n in $all; do one $n stop; done; for n in $all; do one $n start; done ;;
+    *) for n in $all; do one $n "$2"; done ;;
+  esac
+else
+  one "$1" "$2"
+fi
