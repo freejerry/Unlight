@@ -116,7 +116,7 @@ impl AutoPlay {
             .into_iter()
             .flatten()
             .enumerate()
-            .map(|(k, c)| format!("{cmd}={},{k},{}", c[0].as_i64().unwrap_or(0), c[1].as_bool().unwrap_or(false)))
+            .map(|(k, c)| format!("{cmd}={},{},{}", c[0].as_i64().unwrap_or(0), c.get(2).and_then(|i| i.as_i64()).unwrap_or(k as i64), c[1].as_bool().unwrap_or(false)))
             .collect()
     }
 
@@ -696,7 +696,10 @@ async fn main() -> anyhow::Result<()> {
                     Value::Boolean(b) => serde_json::Value::from(*b),
                 })
                 .collect();
-            plan_replies.push(serde_json::json!({"opcode": def.id, "name": def.name, "fields": fields}));
+            let mut raw = def.id.to_be_bytes().to_vec();
+            raw.extend_from_slice(&f.body);
+            let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+            plan_replies.push(serde_json::json!({"opcode": def.id, "name": def.name, "fields": fields, "bodyHex": hex}));
         }
         for (fd, v) in def.fields.iter().zip(values) {
             let s = match v {
