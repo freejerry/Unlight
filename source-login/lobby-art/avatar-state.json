@@ -1,0 +1,86 @@
+{
+  "icons": [
+    {
+      "file": "avatar-state-0.png",
+      "name": "up_exp",
+      "x": -54,
+      "y": 0,
+      "width": 54,
+      "height": 33
+    },
+    {
+      "file": "avatar-state-1.png",
+      "name": "up_gem",
+      "x": -54,
+      "y": 0,
+      "width": 54,
+      "height": 33
+    },
+    {
+      "file": "avatar-state-2.png",
+      "name": "short_recov_time",
+      "x": -54,
+      "y": 0,
+      "width": 54,
+      "height": 33
+    },
+    {
+      "file": "avatar-state-3.png",
+      "name": "inc_quest_inv",
+      "x": -54,
+      "y": 0,
+      "width": 54,
+      "height": 33
+    },
+    {
+      "file": "avatar-state-4.png",
+      "name": "short_quest_find",
+      "x": -54,
+      "y": 0,
+      "width": 54,
+      "height": 33
+    }
+  ],
+  "provenance": {
+    "avatar-state-0.png": {
+      "source": "data/image/avatar/avatar_state.swf",
+      "sourceSha256": "2de4b7f1922d28f2b30348718c8d8ccb7c0acfda1e4dfe906d3c58a0cf4367fc",
+      "sha256": "d82eebd8065776e83432927b166718c370a1da9fc5e04618f04d38efdda2d16d",
+      "shapeIds": [
+        2
+      ]
+    },
+    "avatar-state-1.png": {
+      "source": "data/image/avatar/avatar_state.swf",
+      "sourceSha256": "2de4b7f1922d28f2b30348718c8d8ccb7c0acfda1e4dfe906d3c58a0cf4367fc",
+      "sha256": "41b6914ee77c9d08fa0f7704ade92669549f1a05167c728fb494d543b5cb002b",
+      "shapeIds": [
+        7
+      ]
+    },
+    "avatar-state-2.png": {
+      "source": "data/image/avatar/avatar_state.swf",
+      "sourceSha256": "2de4b7f1922d28f2b30348718c8d8ccb7c0acfda1e4dfe906d3c58a0cf4367fc",
+      "sha256": "c0242fb8d2a96c71879f5c2f453af978dbb72905876ab059f3abe81d939e1a99",
+      "shapeIds": [
+        10
+      ]
+    },
+    "avatar-state-3.png": {
+      "source": "data/image/avatar/avatar_state.swf",
+      "sourceSha256": "2de4b7f1922d28f2b30348718c8d8ccb7c0acfda1e4dfe906d3c58a0cf4367fc",
+      "sha256": "42e3095c5b75a98205eb50d46d56e60673dc5b8be4822fe9761883c920ae6a17",
+      "shapeIds": [
+        13
+      ]
+    },
+    "avatar-state-4.png": {
+      "source": "data/image/avatar/avatar_state.swf",
+      "sourceSha256": "2de4b7f1922d28f2b30348718c8d8ccb7c0acfda1e4dfe906d3c58a0cf4367fc",
+      "sha256": "ce5642109f1397eb64d78cd4aac9a2318b8dc8ce6537aabc887103ea4ef4d370",
+      "shapeIds": [
+        16
+      ]
+    }
+  }
+}

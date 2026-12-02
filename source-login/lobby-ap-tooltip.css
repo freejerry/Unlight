@@ -43,3 +43,25 @@
 @media (prefers-reduced-motion: reduce) {
   :is(#lobby-ap-tooltip, #lobby-darkroom-ap-tooltip) { transition: none; }
 }
+
+/* AvatarStateScene: bonus icons beside the avatar. The authored stage is 760 px wide, so an icon waiting at x 815 is clipped. */
+.avatar-state { position: absolute; left: 0; top: 0; width: 760px; height: 680px; overflow: hidden; pointer-events: none; }
+.avatar-state-icon { position: absolute; width: 0; height: 0; pointer-events: none; outline: none; }
+.avatar-state-icon > img { position: absolute; left: -54px; top: 0; width: 54px; height: 33px; pointer-events: auto; }
+.avatar-state-label {
+  position: absolute;
+  right: 0;
+  top: 10px;
+  box-sizing: border-box;
+  height: 20px;
+  border: 1px solid #b7babc;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font: 10px/14px "Unlight AP Mincho", serif;
+  letter-spacing: 1px;
+  text-align: center;
+  /* A Flex TextArea wraps: a caption wider than its authored width keeps only its first line in the 20 px box. */
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

@@ -214,7 +214,7 @@ const questFields = [
 const fields = [
   ...questFields,
   { key: 'friendMax', width: 4 }, { key: 'partMax', width: 4 }, { key: 'freeDuelCount', width: 1 },
-  3 * 4, { key: 'currentDeck', width: 1 }, // Original exp, gem and Quest find power, then current_deck.
+  { key: 'expPow', width: 4 }, { key: 'gemsPow', width: 4 }, { key: 'questFindPow', width: 4 }, { key: 'currentDeck', width: 1 },
   1 + 4, { key: 'favoriteCharaId', width: 4 }, // Sale type and remaining time precede the favorite.
   3 * 4, // Tower floor and event flag/count.
   { key: 'tutorialQuestFlag', width: 4 },
@@ -1467,6 +1467,12 @@ export function createQuestDataReader() {
     partMax() {
       const total = values.partMax;
       return total >= 0 ? total : null;
+    },
+    // Avatar's exp, gem and Quest find power (100 is no bonus) and the Quest inventory size.
+    bonuses() {
+      const { expPow, gemsPow, questFindPow, capacity } = values;
+      const known = value => (Number.isSafeInteger(value) && value >= 0 ? value : null);
+      return { expPow: known(expPow), gemsPow: known(gemsPow), questFindPow: known(questFindPow), questMax: known(capacity) };
     },
     favoriteCharaId() {
       const id = values.favoriteCharaId;

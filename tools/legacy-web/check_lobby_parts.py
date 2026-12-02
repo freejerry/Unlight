@@ -87,6 +87,16 @@ def native(page, args, name, password, database, log, points):
             page.wait_for_timeout(1200)
             page.screenshot(path=str(args.out / f"{index:02}-{step}.png"))
         log.append({"step": step, **saved(database, name)})
+    # AvatarStateScene: the earring's shorter AP recovery shows its icon beside the avatar, with a caption on roll-over.
+    icon = stage.locator('.avatar-state-icon[data-type="2"] > img')
+    expect(icon).to_be_visible(timeout=cm.TIMEOUT)
+    box = icon.bounding_box()
+    assert [round(box["x"] - frame["x"]), round(box["y"] - frame["y"])] == [706, 330], box
+    icon.hover()
+    label = stage.locator('.avatar-state-icon[data-type="2"] .avatar-state-label')
+    expect(label).to_have_text("縮短AP回復時間10分鐘")
+    page.wait_for_timeout(400)
+    page.screenshot(path=str(args.out / "06-state-caption.png"))
 
 
 def flash(browser, args, name, password, database, log, points):

@@ -1160,7 +1160,7 @@ def create_app(
                 "style.css", "login.js", "stage.js", "panel-skin.js", "swf-vector.js", "title-motion.js", "news.js", "bgm.js",
                 "onboarding.js", "onboarding.css", "onboarding-tutorial.js", "lobby.js", "lobby.css", "lobby-achievement.js", "lobby-achievement.css",
                 "lobby-tutorial.js", "lobby-tutorial.css",
-                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js", "lobby-ranking.js", "lobby-art/ranking.json",
+                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js", "lobby-ranking.js", "lobby-art/ranking.json", "avatar-state.js",
                 "lobby-record.js", "lobby-record.css",
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
@@ -1191,7 +1191,7 @@ def create_app(
             for name in (
                 "ap", "ap-fill", "ap-frame", "ap-mask", "background", "entrances", "favorite", "friend", "header",
                 "item", "ranking", "record", "status", *(f"duel-stars-{count}" for count in range(4)),
-                "ranking-frame", "ranking-top", *(f"ranking-arrow-{frame}" for frame in (1, 3, 4, 5)),
+                "ranking-frame", "ranking-top", *(f"avatar-state-{kind}" for kind in range(5)), *(f"ranking-arrow-{frame}" for frame in (1, 3, 4, 5)),
                 *(f"ranking-{name}-{state}" for name in ("bp-week", "bp-all", "qp-all", "qp-week", "event", "back", "next")
                   for state in ("up", "over", "down")),
             ):

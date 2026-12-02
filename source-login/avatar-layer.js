@@ -1,3 +1,4 @@
+import { mountAvatarState } from './avatar-state.js';
 import { renderLobbyAvatar } from './lobby-avatar.js';
 import { getPreferences, subscribePreferences } from './preferences.js';
 import { attachFlexToolTip } from './flex-tooltip.js';
@@ -283,6 +284,8 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
   const arrival = portrait.hidden ? Promise.resolve() : drawPortrait(avatar.equippedPartIds);
   paint(avatar);
   session.subscribeAvatar?.(paint, { signal });
+  // AvatarView._AVATAR_STATE_VISIBLE_SET: the EDIT type (deck and library) hides the bonus icons.
+  if (idPrefix !== 'lobby-deck' && idPrefix !== 'lobby-library') mountAvatarState(layer, { session, signal });
   const unsubscribe = subscribePreferences(applyHints);
   signal.addEventListener('abort', unsubscribe, { once: true });
 

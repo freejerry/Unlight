@@ -106,7 +106,7 @@
 ### 整頁配件的裝備、卸下與丟棄
 
 - Flash `BodyListPanel` 的「使用」和「卸下」都送 Lobby `cs_set_avatar_part`（`CS32`），「拋掉」先開 `ConfirmPanel`「確認／真的要刪除這個道具嗎？」，按 YES 才送 `cs_part_drop`（`CS34`）。配件數超過上限時「使用」只跳出「警告：配件已滿／虛擬人物配件超過最大持有數量。請捨棄任一配件。」。有時效且未啟用的配件會先問「時效道具的確認」。Ruby 以 `SC43` 回報裝上與被換下的實體，丟棄送 `SC50`。新版原本只顯示按鈕，現已接上這三個動作，成功後依原版清除選取並重畫人物。 [原版按鈕處理](../../../app/client/src/view/scene/item/BodyListPanel.as#L477) · [Ruby 裝備規則](../../../app/server/src/model/avatar.rb#L822)
-- 兩版用 `main-item-parts` 測例各跑一次：黑色襯衫 #69、黑眼罩 #83、30 天的魔女耳環 #63，配件 9/8 超過上限。依序：超量時使用（只警告）、丟棄 #83、裝上 #69（換下 #42）、卸下 #69、啟用 #63（`used=3`、寫入到期時間）。每步的配件存檔兩版完全相同。差異：Flash 的 `Alerter` 固定尺寸，長訊息不會把框撐高，新版會；Flash 啟用耳環後人物旁另有效果小圖示。 [Flash 與新版並排](lobby-parts/01-flash-vs-native-parts.jpg) · [每步存檔](lobby-parts/saves.json) · [驗收腳本](../../../tools/legacy-web/check_lobby_parts.py)
+- 兩版用 `main-item-parts` 測例各跑一次：黑色襯衫 #69、黑眼罩 #83、30 天的魔女耳環 #63，配件 9/8 超過上限。依序：超量時使用（只警告）、丟棄 #83、裝上 #69（換下 #42）、卸下 #69、啟用 #63（`used=3`、寫入到期時間）。每步的配件存檔兩版完全相同。差異：Flash 的 `Alerter` 固定尺寸，長訊息不會把框撐高，新版會；Flash 啟用耳環後人物旁另有效果小圖示（已於「虛擬人物的加成圖示」補上）。 [Flash 與新版並排](lobby-parts/01-flash-vs-native-parts.jpg) · [每步存檔](lobby-parts/saves.json) · [驗收腳本](../../../tools/legacy-web/check_lobby_parts.py)
 
 ### 右側道具速查
 
@@ -429,3 +429,9 @@
 - 方法：同一帳號在 2x 裝置像素比下擷取 Flash（Ruffle）與新前端的大廳、商店、牌組、道具、圖書館、暗房、對戰大廳與任務地圖，把 1560×1360 的畫面切成 6×5 區，逐區比較相鄰像素的平均亮度差（新前端／Flash，1.00 表示一樣銳利）。
 - 結果：八個場景整體平均差距在 1.6 至 5.6 個色階內，絕大多數區塊為 0.98 至 1.15。低於 0.9 的區塊逐一檢視後有兩類：左上角是 Flash 除錯版疊加的伺服器位址文字與 Ruffle 缺字的方塊，不是銳利度差異；大廳左側的角色立繪確實比 Flash 模糊（0.86 至 0.91）。
 - 修正：240 個 `standchara` SWF 的立繪全部用不平滑的位圖填色（fill type 0x43），Flash 放大時保持像素銳利；新前端原本對大廳立繪另設 `image-rendering: auto`，已移除，改與其他素材一樣用 `pixelated`。修正後該區為 0.99 至 1.00，放大比對與 Flash 一致。
+
+## 虛擬人物的加成圖示
+
+- 原版 `AvatarStateScene` 在虛擬人物右側顯示五種加成圖示：EXP UP、GEM UP、AP CHG UP（AP 回復時間縮短）、QUEST UP（探索數增加）、SEARCH UP（探索時間縮短）。新前端已移植：圖示由 `avatar_state.swf` 重匯出，數值來自 Data 伺服器的角色資料（exp、gem、探索時間倍率與探索數上限）以及 Lobby 的即時更新（回復間隔 45、探索數 46、exp 47、gem 48、探索時間 49）。 [Flash 來源](../../../app/client/src/view/scene/common/AvatarStateScene.as) · [新前端](../../../source-login/avatar-state.js)
+- 位置與動態照原版：場景原點在舞台 (785,330)，圖示從右側畫面外滑入到 x−25（0.15 秒），失效的圖示滑出（0.2 秒），其餘依序以 32 px 間距排列（0.1 秒）。滑鼠移上圖示時，說明從右向左滑出（寬度 80 或 110 px）。牌組與圖書館（原版 EDIT 類型）不顯示。
+- 實跑（隔離原版 Ruby，`check_lobby_parts.py`）：啟用 30 天的魔女耳環後，AP CHG UP 圖示出現在舞台 (706,330)，與 Flash 畫面的位置一致，說明為「縮短AP回復時間10分鐘」。原版 110 px 寬的說明框放不下這一行，最後一個字換行後被 20 px 的高度裁掉，新前端照同樣的寬高處理。Ruffle 缺中文字形，說明文字的逐像素外觀沒有 Flash 畫面可對照。

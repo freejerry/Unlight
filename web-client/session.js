@@ -206,6 +206,10 @@ const LOBBY_FREE_DUEL_COUNT_REPLY = 42;
 const LOBBY_PART_EQUIP_REPLY = 43;
 const LOBBY_PART_GRANTED_REPLY = 44;
 const LOBBY_RECOVERY_INTERVAL_REPLY = 45;
+const LOBBY_QUEST_MAX_REPLY = 46; // sc_update_quest_inv_max
+const LOBBY_EXP_POW_REPLY = 47;
+const LOBBY_GEM_POW_REPLY = 48;
+const LOBBY_QUEST_FIND_POW_REPLY = 49;
 const LOBBY_PART_VANISH_REPLY = 50;
 const LOBBY_NOTICE_REPLY = 54;
 const LOBBY_LIBRARY_FAVORITE_REPLY = 63;
@@ -997,6 +1001,27 @@ function observeLobbyAvatar(reply, publish) {
       case LOBBY_RECOVERY_INTERVAL_REPLY: {
         const energyRecoveryInterval = reply.int();
         if (energyRecoveryInterval > 0) patch = { energyRecoveryInterval };
+        break;
+      }
+      // The bonuses AvatarStateScene shows beside the avatar.
+      case LOBBY_QUEST_MAX_REPLY: {
+        const questMax = reply.int();
+        if (questMax >= 0) patch = { questMax };
+        break;
+      }
+      case LOBBY_EXP_POW_REPLY: {
+        const expPow = reply.int();
+        if (expPow >= 0) patch = { expPow };
+        break;
+      }
+      case LOBBY_GEM_POW_REPLY: {
+        const gemsPow = reply.int();
+        if (gemsPow >= 0) patch = { gemsPow };
+        break;
+      }
+      case LOBBY_QUEST_FIND_POW_REPLY: {
+        const questFindPow = reply.int();
+        if (questFindPow >= 0) patch = { questFindPow };
         break;
       }
       case LOBBY_EXP_REPLY: {
