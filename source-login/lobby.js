@@ -68,6 +68,35 @@ const newsSeen = new Set();
 const defaultFavorite = {
   file: 'favorite.png', source: 'standchara01.swf', name: '艾伯李斯特', x: 0, y: 206, width: 295, height: 458,
 };
+// A Flash TextField ends a line at </p> and </li> but does not start one at <p>: text left outside a paragraph runs on
+// into the next paragraph's first line, and that line keeps the alignment of whatever opened it (LoginInfoPanel sets
+// News.newsText as htmlText). Rebuild the parsed news as such lines.
+function flashTextLines(news) {
+  const lines = document.createDocumentFragment();
+  let line = null;
+  const open = () => (line ??= lines.appendChild(document.createElement('div')));
+  const walk = (parent) => {
+    for (const node of [...parent.childNodes]) {
+      const tag = node.nodeType === Node.ELEMENT_NODE ? node.localName : null;
+      if (tag === 'ul' || tag === 'ol') walk(node);
+      else if (tag === 'p' || tag === 'li') {
+        if (tag === 'li') line = null;
+        const started = !line;
+        const target = open();
+        if (started && tag === 'li') target.className = 'lobby-news-bullet';
+        if (started && node.style.textAlign) target.style.textAlign = node.style.textAlign;
+        target.append(...node.childNodes);
+        line = null;
+      } else if (tag === 'br') {
+        open();
+        line = null;
+      } else if (tag || node.data.trim() || line) open().append(node);
+    }
+  };
+  walk(news);
+  return lines;
+}
+
 async function loadNews(view, signal) {
   const panel = view.querySelector('#lobby-news');
   const status = panel.querySelector('#lobby-news-status');
@@ -84,7 +113,7 @@ async function loadNews(view, signal) {
     const news = response.ok ? readNews(await response.text()) : null;
     if (signal.aborted) return false;
     if (news?.textContent.trim()) {
-      content.replaceChildren(news);
+      content.replaceChildren(flashTextLines(news));
       content.hidden = false;
       panel.dataset.state = 'ready';
       status.textContent = '最新消息已載入。';
@@ -228,7 +257,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const title = view.querySelector('#lobby-title');
   const focus = (returnFocus && view.querySelector(returnFocus)) || title;
   const news = view.querySelector('#lobby-news');
-  mountFlexScrollBar(news.querySelector('#lobby-news-scroll'), news.querySelector('#lobby-news-content'), { line: 17 });
+  const syncNewsScroll = mountFlexScrollBar(news.querySelector('#lobby-news-scroll'), news.querySelector('#lobby-news-content'), { line: 17 });
   const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, firstShow: !returnFocus });
   host.append(view);
   mountLobbyFavorite(view, session, signal);
@@ -301,6 +330,10 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     } else if (newsAvailable && !newsSeen.has(session.playerId) && !achievements.hasPending() &&
         document.activeElement === title) {
       news.showModal();
+      // The text has no height until the panel opens: measure it now and start at the first line, as the TextArea does.
+      syncNewsScroll();
+      news.querySelector('#lobby-news-content').scrollTop = 0;
+      syncNewsScroll();
       newsSeen.add(session.playerId);
     }
   }

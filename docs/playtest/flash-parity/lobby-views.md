@@ -417,6 +417,25 @@
 - 可選獎勵的成就共 120 個（113 個選部件、2 個選裝備卡、其餘選角色卡），選項取自主檔的 S 群組，卡面與名稱由 `TreasureCardClip` 的目錄提供。隔離原服以通知 26 實跑成就 895（部件）與 984（裝備卡）：選第二項、翻面、領取後顯示「獲得了…」（`capture_lobby_selectable.py`）。已持有的部件伺服器不回覆，領取仍視為完成。
 - 畫面銳利度：原版 SWF 內的圖是 1x 位圖，Flash 放大時不做平滑，高 DPI 螢幕上每個原始像素保持銳利；瀏覽器預設的雙線性放大讓新前端顯得模糊。`body` 改為 `image-rendering: pixelated`，大廳 2x 截圖與 Flash 逐區比對一致。左側立繪在 Flash 是平滑縮放，維持 `auto`。其餘場景內被縮放且在原版有平滑的圖尚未逐一核對。
 
+### 12 點回報的逐項複查（2026-12-02）
+
+使用者認為 12 點沒有全部修好，於是以隔離原版 Ruby 重新拍攝新版與 Flash（Ruffle，2x）逐項核對。複查找出三項仍有問題並修正：
+
+- **右下三顆星的說明（第 1 點）。** `FreeDuelCountScene` 在 `AvatarView` 內的深度是 100，高於 AP 圖示的 99；新版的 AP 按鈕感應區卻蓋在星星上，滑到星星只會出現 AP 的說明。現在 AP 按鈕以 `clip-path` 讓出星星的範圍（大廳與暗房相同），滑入星星時在 X 541、游標 Y 減 32 顯示「不消耗AP可進行的對戰次數」，位置與 Flash 的提示框一致。十個主功能按鈕的說明重拍無誤。
+- **更新情報（第 4 點）。** 外框、標題、內文區與 OK 鈕位置原本就與 Flash 相同，但新版閘道預設讀 `source-login/news.example.xml` 的測試公告，Flash 讀的是 `app/client/public/news.xml.orig`，兩邊內容與排版自然不同。新版閘道的預設改為同一個原始檔（仍可用 `--news` 指定）。`readNews` 補上 `TextField.htmlText` 的 `<font color>`、`<p align>`、`<i>`、`<u>`；大廳面板另依 Flash 的換行規則重排：`</p>` 與 `</li>` 才結束一行，`<p>` 不另起一行，所以段落外的文字會接到下一個標題同一行，該行沿用起頭者的對齊。捲軸原本要捲動一次才出現，現在面板開啟時就量測並停在第一行。
+- **地圖選單畫到畫布外（第 12 點）。** `QuestSelectMapWindow` 的滑入滑出以 `transform` 搭配 `clip-path` 動畫裁掉舞台上緣以外的部分，但 `transform` 在合成執行緒、`clip-path` 在主執行緒，主執行緒忙的時候（選完地圖正在換資料）兩者會錯開一格，視窗標題就露在舞台上方約 21 像素。位移改用 `margin-top`，兩者同在主執行緒。以 1100×900 視窗錄下開啟、選圖、收起的每一格（約 100 格），舞台外不再有任何像素變化。
+
+其餘各點重拍或量測後維持原結論：
+
+- 第 2 點：2x 截圖量到 Name、Gem、Exp 三欄的字級相同，墨跡的垂直中心都落在欄位中線（1337 對 1336.5）。
+- 第 3 點：大廳 2x 截圖分 30 區與 Flash 比較邊緣銳利度，各區比值 0.96 至 1.18（左上兩區是 Flash 的除錯文字）。
+- 第 5 點：逐段對照 `LobbyView`、`LobbyStandChara`、`AvatarView`、`AvatarClip`、`BG`、`Entrance` 的秒數，新版數值一致（背景與入口淡入淡出 0.8/SPEED；立繪 500 像素滑動 0.8/SPEED；虛擬人物層延遲 0.2/SPEED 後淡入 1.5/SPEED、離開時淡出 0.5/SPEED；登入後第一次另有 2.1/SPEED 的右移 200 像素滑入）。這個環境的 Ruffle 每秒只有 2 至 3 格，無法用 Flash 影格驗證速度，這一點只有程式碼層級的證據。
+- 第 6、7 點：好友邀請碼、Raid 輸入代碼與分享面板重拍，四角與邊框沒有被拉伸。
+- 第 8 點：任務戰鬥右上角顯示「Quest」。
+- 第 9 點：見 quest-pve.md「敵方出牌的節奏與移動階段的 AI 出牌時機」。
+- 第 10 點：任務打贏後回大廳，成就完成通知與新成就通知各跳出一次。
+- 第 11 點：戰鬥紀錄超出區域後，以實際滾輪由 57 捲到 23（`capture_quest_buffs.py --log-wheel`）。
+
 ## 大廳排行榜
 
 - 大廳左下的排行榜由 `RankingArea`、`RankingList` 與 `RankingData` 移植：五個分頁（Battle.P total、Battle.P weekly、Quest.P total、Quest.P weekly、EVENT）、每頁十名、上一頁與下一頁（共十頁）、前三名的皇冠、名次升降箭頭、自己的名次與分數。素材由 `extract_lobby_ranking_art.py` 從 `entrance_rank.swf` 與 `rank_arrow.swf` 重匯出。 [Flash 排行榜](../../../app/client/src/view/scene/ranking/RankingArea.as) · [新前端](../../../source-login/lobby-ranking.js) · [資料模型](../../../web-client/lobby-ranking.js)

@@ -40,6 +40,8 @@ def main():
     parser.add_argument("--lobby-notices", action="store_true",
                         help="After the battle, confirm every panel, return to the lobby and save each achievement notice")
     parser.add_argument("--seconds", type=int, default=600)
+    parser.add_argument("--log-wheel", action="store_true",
+                        help="Once the Game log overflows, turn the wheel over it and print the scroll position before and after")
     parser.add_argument("--probe", type=Path,
                         help="Script injected before the page loads; its console lines that start with PROBE are printed")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -146,7 +148,25 @@ def main():
         expect(battle).to_be_visible(timeout=60000)
         seen, shots = {}, [0]
 
+        wheeled = [not args.log_wheel]
+
+        def wheel_log():
+            log = page.locator(".quest-battle-game-log")
+            if wheeled[0] or not log.count() or not log.is_visible():
+                return
+            before, room = log.evaluate("node => [node.scrollTop, node.scrollHeight - node.clientHeight]")
+            if room < 34:
+                return
+            wheeled[0] = True
+            box = log.bounding_box()
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.mouse.wheel(0, -34)
+            page.wait_for_timeout(300)
+            print(round(time.monotonic(), 1), "log wheel", before, "->", log.evaluate("node => node.scrollTop"), "of", room, flush=True)
+            page.screenshot(path=str(args.out / "log-wheel.png"))
+
         def shoot():
+            wheel_log()
             state = cw.buff_state(page)
             bonus = (cw.battle_state(page) or "").split(" ")[-1]
             for kind, value in (("buffs", state), ("bonus", bonus)):

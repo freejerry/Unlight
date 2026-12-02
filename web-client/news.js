@@ -1,5 +1,8 @@
 const htmlNamespace = 'http://www.w3.org/1999/xhtml';
-const newsTags = new Set(['p', 'b', 'strong', 'br', 'ol', 'ul', 'li']);
+const newsTags = new Set(['p', 'b', 'strong', 'i', 'u', 'br', 'ol', 'ul', 'li', 'font']);
+// TextField.htmlText formatting the original news uses: <font color="#RRGGBB"> and <p align="...">.
+const fontColor = /^#[0-9a-f]{6}$/i;
+const paragraphAlign = new Set(['left', 'center', 'right', 'justify']);
 const hiddenTags = new Set([
   'script', 'style', 'template', 'title', 'noscript', 'iframe', 'noembed', 'noframes', 'object',
   'form', 'button', 'select', 'textarea',
@@ -12,7 +15,11 @@ function copyNewsContent(source, destination) {
     } else if (node.nodeType === Node.ELEMENT_NODE && node.namespaceURI === htmlNamespace
       && !hiddenTags.has(node.localName)) {
       if (newsTags.has(node.localName)) {
-        const element = document.createElement(node.localName);
+        const element = document.createElement(node.localName === 'font' ? 'span' : node.localName);
+        const color = node.localName === 'font' ? node.getAttribute('color') : null;
+        if (color && fontColor.test(color)) element.style.color = color;
+        const align = node.localName === 'p' ? node.getAttribute('align')?.toLowerCase() : null;
+        if (paragraphAlign.has(align)) element.style.textAlign = align;
         copyNewsContent(node, element);
         destination.append(element);
       } else {

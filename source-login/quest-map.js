@@ -180,8 +180,10 @@ function setupDialog(dialog, view, origin, signal, { slide = false, dismissOnEsc
     animation?.cancel();
     // A modal dialog sits in the top layer, outside the stage's clip. Cut off whatever is above the stage's top edge,
     // as the Flash stage does to QuestSelectMapWindow while it travels from y -500.
+    // The offset is a margin, not a transform: a transform runs on the compositor and can get ahead of the clip while the
+    // main thread is busy, which showed the window above the stage for a frame.
     const frame = offset => ({
-      transform: `translateY(${offset}px)`, clipPath: `inset(${-(origin[1] + offset)}px -100px -100px -100px)`,
+      marginTop: `${offset}px`, clipPath: `inset(${-(origin[1] + offset)}px -100px -100px -100px)`,
     });
     animation = dialog.animate([frame(from), frame(to)], { duration: 300, easing: sineOut, fill: 'both' });
     return animation;

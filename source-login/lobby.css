@@ -260,6 +260,8 @@
   border: 0;
   background: transparent;
   cursor: default;
+  /* AvatarView shows FreeDuelCountScene at depth 100, above the AP gauge at 99: the stars keep their own roll-over. */
+  clip-path: polygon(0 0, 100% 0, 100% 49px, 58px 49px, 58px 62px, 100% 62px, 100% 100%, 0 100%);
 }
 
 #lobby-ap-gauge:focus-visible { outline: 1px solid #e9dbc0; outline-offset: -1px; }
@@ -378,6 +380,8 @@
 #lobby-news[data-state="error"] #lobby-news-status { color: #a00000; }
 #lobby-news-content :is(p, ol, ul) { margin-block: 0; }
 #lobby-news-content :is(ol, ul) { padding-inline-start: 1.6em; }
+#lobby-news-content .lobby-news-bullet { display: list-item; margin-inline-start: 1.6em; }
+#lobby-news-content > div:empty::before { content: '\200b'; }
 #lobby-news-scroll { position: absolute; left: 600px; top: 200px; width: 10px; height: 288px; }
 #lobby-news-close {
   left: 308px;

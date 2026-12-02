@@ -465,6 +465,9 @@ def main():
         for role, actor in actors.items():
             context = browser.new_context(viewport={"width": 780, "height": 680})
             page = context.new_page()
+            page.on("pageerror", lambda error, role=role: print(f"{role} pageerror: {error}", flush=True))
+            page.on("console", lambda message, role=role: message.type == "error" and print(f"{role} console: {message.text}", flush=True))
+            page.on("response", lambda response, role=role: response.status == 404 and print(f"{role} 404: {response.url}", flush=True))
             pages[role] = page
             register(page, origin, actor["name"], actor["password"])
             for attempt in range(3):

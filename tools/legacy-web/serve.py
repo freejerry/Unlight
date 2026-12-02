@@ -977,7 +977,8 @@ def create_app(
             raise ValueError("--source-login-wasm requires --native")
         source_login_wasm = validate_source_login_wasm(source_login_wasm)
         if news is None:
-            news = SOURCE_LOGIN_ROOT / "news.example.xml"
+            # The same file the Flash client reads, so both lobbies open on the same update information.
+            news = PUBLIC_CONFIG / "news.xml.orig"
     if news is not None:
         news = validate_news(news)
     origins = {f"http://{HOST}:{listen_port}"}
