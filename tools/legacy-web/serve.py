@@ -1176,7 +1176,7 @@ def create_app(
                 "style.css", "login.js", "stage.js", "panel-skin.js", "swf-vector.js", "title-motion.js", "news.js", "bgm.js",
                 "onboarding.js", "onboarding.css", "onboarding-tutorial.js", "lobby.js", "lobby.css", "lobby-achievement.js", "lobby-achievement.css",
                 "lobby-tutorial.js", "lobby-tutorial.css",
-                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js", "flex-select-list.js", "lobby-ranking.js", "lobby-art/ranking.json", "avatar-state.js",
+                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js", "flex-select-list.js", "background-clock.js", "lobby-ranking.js", "lobby-art/ranking.json", "avatar-state.js",
                 "lobby-record.js", "lobby-record.css",
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",

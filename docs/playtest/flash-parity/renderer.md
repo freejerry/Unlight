@@ -58,3 +58,15 @@
 - 現在 `--interface-font` 以 `source-login/fonts/device.woff` 為首選：`tools/legacy-web/extract_device_font.py <cwming.ttf> <game_dev2.db> <輸出>` 把 cwming 切到 ActionScript 的 `CONFIG::LOCALE_TCN` 字串、主檔文字欄位與新版模組用到的 3731 個字，缺字才退回系統字型。
 - 以帶字型的 Ruffle 重拍大廳、商店、牌組、道具、圖書館、對戰大廳並排比對：商店價格與分頁、排行榜、圖書館名單、牌組欄位等文字的字形與位置與 Flash 一致。牌組的排序與抽出下拉選單收合時改成 Flash 的樣子（沒有箭頭、10 px 裝置字貼左上、較深的漸層）；展開的清單仍是瀏覽器原生選單。
 - 任務地圖與任務戰鬥也並排比對：任務地圖下方的牌組名稱改為紅字白描邊（`GlowFilter(0xffffff, 1, 2, 2, 16, 1)`），戰鬥紀錄的 All／Chat／Game 分頁補上 `ChatTab` 的字距 2；角色名、技能名、Quest 標籤、紀錄內文與 Flash 一致。
+
+## 視窗在背景時持續運作
+
+Flash 在視窗被切走或遮住時照常執行。瀏覽器對隱藏的分頁不再送出畫面更新（`requestAnimationFrame`），計時器也會被放慢，新版的戰鬥演出與之後才送出的指令因此停在原地，還會讓對手等到伺服器的階段逾時。`source-login/background-clock.js` 在所有模組之前載入，讓三種時鐘在背景繼續走：
+
+- 畫面更新：所有 `requestAnimationFrame` 回呼排進同一佇列，平時由瀏覽器的畫面更新執行；超過 200 ms 沒有畫面更新或頁面隱藏時，改由 Worker 每 50 ms 的節拍執行。
+- 計時器：頁面隱藏時建立的 `setTimeout`／`setInterval` 交給 Worker 計時（Worker 的計時器不受背景節流）。
+- Web Animations：沒有畫面更新時依實際經過時間推進進行中的有限動畫，到終點即 `finish()`，等待 `finished` 的流程得以繼續。
+
+回到前景後一切交還瀏覽器。封包處理本來就不依賴畫面更新。
+
+驗收（隔離原版 Ruby，1vs1，兩端都不操作，由伺服器的階段計時推進）：`capture_match_3v3.py --scenario background` 把房主頁面設為隱藏（不給任何畫面更新、`document.hidden` 為真、視窗最小化）。有背景時鐘時房主與對手同時進入各階段，308 秒同步到第 2 回合，沒有任何取樣落後。加上 `--no-background-clock` 重跑，房主晚 4 秒才進入移動階段，對手在 64 秒送出後要等到 121 秒伺服器逾時才進到下一階段。`check_background_clock.py` 另外檢查最小化視窗下每秒約 20 次畫面回呼、400 ms 動畫完成，以及隱藏時計時器的建立與清除。

@@ -390,6 +390,69 @@ def stay_idle(pages, out, seconds=600):
     return seen
 
 
+HOLD_FRAMES = """(() => {
+  // A hidden tab gets no animation frames at all. Callbacks are kept until the page is shown again.
+  const native = window.requestAnimationFrame.bind(window);
+  let held = [];
+  window.__holdFrames = false;
+  window.requestAnimationFrame = callback => native(time => {
+    if (window.__holdFrames) held.push(callback);
+    else callback(time);
+  });
+  window.__showPage = () => {
+    window.__holdFrames = false;
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    const batch = held;
+    held = [];
+    for (const callback of batch) callback(performance.now());
+  };
+  window.__hidePage = () => {
+    window.__holdFrames = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+})()"""
+
+
+def follow_in_background(pages, seconds=480, turns=1):
+    """Hide the host like a background tab (no animation frames, document.hidden) and let both sides idle.
+
+    The server moves the duel on by its phase timers; the host has to follow it without frames. Only evaluate() is
+    used on the host, because screenshots and actionability checks wait for a frame.
+    """
+    state = """() => { const battle = document.querySelector('#quest-map-battle');
+      return battle ? [battle.dataset.turn ?? null, battle.dataset.phase ?? null] : null; }"""
+    host, guest = pages["host"], pages["guest"]
+    for page in (guest, host):
+        expect(page.locator("#quest-map-battle[data-turn]")).to_have_count(1, timeout=120000)
+    host.evaluate("() => window.__hidePage()")
+    cdp = host.context.new_cdp_session(host)
+    window = cdp.send("Browser.getWindowForTarget")["windowId"]
+    cdp.send("Browser.setWindowBounds", {"windowId": window, "bounds": {"windowState": "minimized"}})
+    started = time.monotonic()
+    seen = {}
+    behind = 0
+    while time.monotonic() - started < seconds:
+        now = {"host": host.evaluate(state), "guest": guest.evaluate(state)}
+        for role, value in now.items():
+            if seen.get(role) != value:
+                seen[role] = value
+                print(round(time.monotonic() - started), role, value, flush=True)
+        behind = behind + 1 if now["host"] != now["guest"] else 0
+        if now["host"] == now["guest"] and int(now["guest"][0] or 0) > turns:
+            break
+        guest.wait_for_timeout(2000)
+    result = {"host": seen.get("host"), "guest": seen.get("guest"), "seconds": round(time.monotonic() - started),
+              "behind_seconds": behind * 2}
+    print("background", result, flush=True)
+    cdp.send("Browser.setWindowBounds", {"windowId": window, "bounds": {"windowState": "normal"}})
+    host.evaluate("() => window.__showPage()")
+    if seen.get("host") != seen.get("guest") or int(seen["guest"][0] or 0) <= turns:
+        raise SystemExit(f"The hidden host did not follow the duel: {result}")
+    return result
+
+
 def claim_rewards(pages, out, seconds=90):
     """Close each result, take the offered reward directly, and wait until both peers report the claim."""
     deadline = time.monotonic() + seconds
@@ -442,11 +505,13 @@ def main():
     parser.add_argument("--guest-weapons", default="")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--wait", type=int, default=25, help="Seconds to record after the guest joins")
-    parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish", "idle"), default="change")
+    parser.add_argument("--scenario", choices=("open", "change", "move", "defeat", "finish", "idle", "background"), default="change")
     parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="Original room rule: 0 is 1vs1, 1 is 3vs3")
     parser.add_argument("--aggressive", action="store_true", help="Also play movement cards to close in (finish scenario)")
     parser.add_argument("--passive-guest", action="store_true", help="Guest keeps its cards so the host can wipe it out (finish scenario)")
     parser.add_argument("--stop", choices=("lobby", "opening"), default="opening")
+    parser.add_argument("--no-background-clock", action="store_true",
+                        help="Serve an empty background-clock.js to show the stall it prevents (background scenario)")
     parser.add_argument("--draw", action="store_true", help="Neither side plays combat cards, so 18 turns end level (finish scenario)")
     parser.add_argument("--free-duels", type=int, choices=range(4), help="Set both avatars' free duel count before login")
     parser.add_argument("--avatar-exp", type=int, help="Set both avatars' experience before login")
@@ -494,6 +559,11 @@ def main():
                 # Avatar#check_level_up runs on the next gain, so a win can cross a level achievement.
                 subprocess.run(["sqlite3", str(server / "data/game_dev2.db"),
                                 f"update avatars set exp={args.avatar_exp} where name='{actor['avatar']}'"], check=True)
+            if args.scenario == "background" and role == "host":
+                context.add_init_script(HOLD_FRAMES)
+            if args.no_background_clock:
+                page.route(origin + "/source-login/background-clock.js",
+                           lambda route: route.fulfill(content_type="text/javascript", body=""))
             record_frames(page, actor["frames"])
             tap_wire(page, origin)
             login(page, origin, actor["name"], actor["password"])
@@ -524,6 +594,8 @@ def main():
                 play_until_defeated_change(pages, args.out)
             elif args.scenario == "idle":
                 actors["host"]["idle"] = stay_idle(pages, args.out)
+            elif args.scenario == "background":
+                actors["host"]["background"] = follow_in_background(pages)
             elif args.scenario == "finish":
                 actors["host"]["finished"] = play_to_finish(
                     pages, args.out, aggressive=args.aggressive, passive_guest=args.passive_guest,
