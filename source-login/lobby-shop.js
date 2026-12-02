@@ -3,6 +3,7 @@ import { playBackClick } from './bgm.js';
 import { renderActionCard } from './battle-card.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadCharacterNextGrowthCatalog, readCharacterNextGrowth } from './character-card-next.js';
+import { mountFlexComboBox } from './flex-combobox.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { bindLobbyFriendIndicator } from './lobby.js';
@@ -389,76 +390,9 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const unit = field('span', 'quantity-unit', '個', 345, 50, 20, 20);
     const quantity = field('select', 'quantity', '', 305, 50, 35, 18);
     quantity.setAttribute('aria-label', '購買數量');
-    // AmountSelectComboBox: the Flex dropdown opens under the field, 50 px wide (dropdownWidth), five 22 px rows and a
-    // Halo scroll bar that moves by whole rows. The select stays the value holder and keyboard control.
-    const amountList = add(confirm, 'div', 'lobby-shop-buy-quantity-list');
-    amountList.hidden = true;
-    amountList.setAttribute('aria-hidden', 'true');
-    let amountTop = 0;
-    const closeAmountList = () => { amountList.hidden = true; };
-    const paintAmountList = () => {
-      const options = [...quantity.children];
-      const shown = Math.min(5, options.length);
-      const scrolls = options.length > shown;
-      amountTop = Math.max(0, Math.min(options.length - shown, amountTop));
-      place(amountList, 305, 68, 50, shown * 22 + 2);
-      const rows = options.slice(amountTop, amountTop + shown).map(option => {
-        const row = document.createElement('span');
-        row.className = 'lobby-shop-buy-quantity-row';
-        row.textContent = option.value;
-        row.dataset.value = option.value;
-        if (option.value === quantity.value) row.dataset.selected = 'true';
-        return row;
-      });
-      amountList.replaceChildren(...rows);
-      if (!scrolls) return;
-      const bar = add(amountList, 'span', null, 'lobby-shop-buy-quantity-bar');
-      const track = shown * 22 - 32;
-      const size = Math.round(track * shown / options.length);
-      const thumb = add(bar, 'span', null, 'lobby-shop-buy-quantity-thumb');
-      thumb.style.height = `${size}px`;
-      thumb.style.top = `${16 + Math.round((track - size) * amountTop / (options.length - shown))}px`;
-      add(bar, 'span', null, 'lobby-shop-buy-quantity-up').dataset.step = '-1';
-      add(bar, 'span', null, 'lobby-shop-buy-quantity-down').dataset.step = '1';
-    };
-    const openAmountList = () => {
-      const index = [...quantity.children].findIndex(option => option.value === quantity.value);
-      amountTop = Math.max(0, index);
-      amountList.hidden = false;
-      paintAmountList();
-    };
-    quantity.addEventListener('mousedown', event => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      quantity.focus();
-      if (amountList.hidden) openAmountList();
-      else closeAmountList();
-    }, { signal: lifetime });
-    quantity.addEventListener('blur', closeAmountList, { signal: lifetime });
-    quantity.addEventListener('keydown', closeAmountList, { signal: lifetime });
-    amountList.addEventListener('mousedown', event => {
-      event.preventDefault();
-      const { value, step } = event.target.dataset ?? {};
-      if (step) {
-        amountTop += Number(step);
-        paintAmountList();
-      } else if (event.target.className === 'lobby-shop-buy-quantity-bar') {
-        const thumb = amountList.querySelector('.lobby-shop-buy-quantity-thumb').getBoundingClientRect();
-        amountTop += event.clientY < thumb.top ? -4 : 4;
-        paintAmountList();
-      } else if (value) {
-        closeAmountList();
-        if (quantity.value !== value) {
-          quantity.value = value;
-          quantity.dispatchEvent(new Event('change'));
-        }
-      }
-    }, { signal: lifetime });
-    amountList.addEventListener('wheel', event => {
-      event.preventDefault();
-      amountTop += Math.sign(event.deltaY) * 3;
-      paintAmountList();
-    }, { signal: lifetime, passive: false });
+    // AmountSelectComboBox: dropdownWidth 50, five rows of 22 px under the 35 x 18 field.
+    const { close: closeAmountList } = mountFlexComboBox(quantity, add(confirm, 'div', 'lobby-shop-buy-quantity-list'),
+      { x: 305, y: 68, width: 50, rowHeight: 22, signal: lifetime });
     const quoteBar = paint(confirm, art.purchaseBalance, 55, 90);
     const current = field('output', 'gems-before', '', 155, 89, 100, 20);
     const remaining = field('output', 'gems-after', '', 270, 89, 100, 20);

@@ -191,6 +191,8 @@
   font: 10px/12px var(--interface-font, serif);
   pointer-events: auto;
 }
+.lobby-deck-select:is(:hover, :focus-visible) { border-color: #650000 #5a0000 #4c0000; outline: none; }
+.lobby-deck-select-list { z-index: 30; color: #161616; font: 10px/12px var(--interface-font, serif); }
 #lobby-deck-sort { left: 24px; }
 #lobby-deck-filter { left: 452px; }
 

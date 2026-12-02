@@ -5,6 +5,7 @@ import {
   planDeckRemovalEquipment, planDeckRosterRemoval, planDeckSlotEdit, planDeckSlotSwap, readDeckEventColors, removedDeckSlotCost,
 } from '/session.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
+import { mountFlexComboBox } from './flex-combobox.js';
 import { mountAvatarLayer } from './avatar-layer.js';
 import { lobbyCardAbNames, renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
@@ -848,7 +849,7 @@ export function mountLobbyDeck(host, {
     finishDrag(null, false);
   });
 
-  function renderScene(manifest, catalog, characterCatalog, eventColors, slotResources) {
+  function renderScene(manifest, catalog, characterCatalog, eventColors, slotResources, filterNames) {
     draw(chrome, manifest.background);
     draw(chrome, manifest.arrowsDivider);
     const characterParameters = draw(chrome, manifest.details);
@@ -870,6 +871,9 @@ export function mountLobbyDeck(host, {
     sort.setAttribute('aria-label', '卡冊排序');
     const filter = element(controls, 'select', 'lobby-deck-select', 'filter');
     filter.setAttribute('aria-label', '搜尋角色');
+    // SortArea and SelectArea ComboBoxes: dropdownWidth 95 under the 96 x 18 fields at y 423, five and ten rows.
+    mountFlexComboBox(sort, element(controls, 'div', 'lobby-deck-select-list'), { x: 24, y: 441, width: 95, signal });
+    mountFlexComboBox(filter, element(controls, 'div', 'lobby-deck-select-list'), { x: 452, y: 441, width: 95, rowCount: 10, signal });
     function paintSortOptions() {
       const slotBrowse = slotKinds.has(category);
       sort.replaceChildren();
@@ -898,7 +902,9 @@ export function mountLobbyDeck(host, {
 
     function paintCharacterFilter() {
       const identities = new Map([[0, '- ALL -']]);
-      for (const { card } of groups) {
+      // CharaSelectComboBox lists every released character, owned or not; its index is the character ID.
+      for (const [index, name] of (filterNames ?? []).entries()) identities.set(index + 1, name);
+      for (const { card } of filterNames ? [] : groups) {
         if (!card || bookCategory(card) !== 'character') continue;
         const base = deckCharacterIdentity(card);
         if (Number.isSafeInteger(base)) identities.set(base, card.name);
@@ -914,7 +920,9 @@ export function mountLobbyDeck(host, {
 
     function binderRows() {
       const rows = groups.filter(({ card }) => card && bookCategory(card) === category && (!character || category !== 'character'
-        || [card?.parentId, card?.characterId, card?.unlightCharacterId].includes(character)));
+        // CharaCardInventory.getTypeItems: the brown Oran (55) does not list the black and white one (56).
+        || ([card?.parentId, card?.characterId, card?.unlightCharacterId].includes(character)
+          && !(character === 55 && card?.characterId === 56))));
       if (order === 'name') rows.sort((a, b) => {
         const left = cardLabel(a), right = cardLabel(b);
         return Number(left > right) - Number(left < right);
@@ -1689,10 +1697,13 @@ export function mountLobbyDeck(host, {
         catalogState = 'unavailable';
         return catalogState;
       });
-      const manifest = await readJSON(new URL('index.json', art), signal);
+      const [manifest, filterNames] = await Promise.all([
+        readJSON(new URL('index.json', art), signal),
+        readJSON('/api/deck-character-names', signal).then(reply => (Array.isArray(reply?.names) ? reply.names : null), () => null),
+      ]);
       if (signal.aborted) return;
       view.dataset.characterCatalog = catalogState;
-      renderScene(manifest, catalog, characterCatalog, eventColors, slotResources);
+      renderScene(manifest, catalog, characterCatalog, eventColors, slotResources, filterNames);
       if (session?.initialData?.avatar) {
         void mountAvatarLayer(find('avatar-layer'), { session, signal, idPrefix: 'lobby-deck' }).catch(() => {});
       }

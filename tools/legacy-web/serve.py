@@ -829,6 +829,19 @@ def deck_slot_restriction_names():
     return labels
 
 
+@lru_cache(maxsize=1)
+def native_deck_character_filter_names():
+    """SelectArea's CharaSelectComboBox lists Const.CHARACTOR_NAME[1..CARD_LENGTH] whatever the avatar owns."""
+    source = FLASH_CONSTANTS.read_text(encoding="utf-8-sig")
+    definitions = dict(re.findall(
+        r'CONFIG::LOCALE_TCN\s+private static const (_TRANS_NAME_\w+)\s*:\s*String\s*=\s*"([^"\r\n]*)"', source,
+    ))
+    names = source.partition("public static const CHARACTOR_NAME:Array = [")[2].partition("];")[0]
+    symbols = re.findall(r"^\s*(_TRANS_NAME_\w+)\s*,\s*$", names, re.MULTILINE)
+    length = int(re.search(r"CONFIG::LOCALE_TCN\s+public static const CARD_LENGTH:int = (\d+);", source)[1])
+    return [definitions[symbol] for symbol in symbols[:length]]
+
+
 @lru_cache(maxsize=2)
 def native_deck_slot_card_catalog(weapon):
     filename = "WeaponCards.csv" if weapon else "EventCards.csv"
@@ -1163,7 +1176,7 @@ def create_app(
                 "style.css", "login.js", "stage.js", "panel-skin.js", "swf-vector.js", "title-motion.js", "news.js", "bgm.js",
                 "onboarding.js", "onboarding.css", "onboarding-tutorial.js", "lobby.js", "lobby.css", "lobby-achievement.js", "lobby-achievement.css",
                 "lobby-tutorial.js", "lobby-tutorial.css",
-                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js", "lobby-ranking.js", "lobby-art/ranking.json", "avatar-state.js",
+                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js", "flex-combobox.js", "lobby-ranking.js", "lobby-art/ranking.json", "avatar-state.js",
                 "lobby-record.js", "lobby-record.css",
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
@@ -1603,6 +1616,15 @@ def create_app(
         app.router.add_get("/api/quest-passive-catalog", quest_passive_catalog)
         app.router.add_get("/api/avatar-starter-catalog", avatar_starter_catalog)
         app.router.add_get("/api/deck-character-catalog", deck_character_catalog)
+        async def deck_character_names(_request):
+            headers = {"Cache-Control": "no-store"}
+            try:
+                names = native_deck_character_filter_names()
+            except (OSError, KeyError, TypeError):
+                raise web.HTTPServiceUnavailable(text="Character names are unavailable.", headers=headers) from None
+            return web.json_response({"names": names}, headers=headers)
+
+        app.router.add_get("/api/deck-character-names", deck_character_names)
         app.router.add_get("/api/library-catalog", library_catalog)
         return app
 

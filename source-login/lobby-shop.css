@@ -175,65 +175,7 @@
 
 #lobby-shop-buy-quantity > option { font-weight: 400; }
 
-/* Flex ComboBox dropdown with the Halo scroll bar, sampled from the Flash frame (themeColor #ff0000). */
-#lobby-shop-buy-quantity-list {
-  position: absolute;
-  z-index: 2;
-  box-sizing: border-box;
-  border: 1px solid #b7babc;
-  background: #fff;
-  color: #3d3d3d;
-  cursor: default;
-  user-select: none;
-  font: 700 10px/16px 'Unlight Main Item Detail', serif;
-}
-.lobby-shop-buy-quantity-row { display: block; width: 32px; height: 22px; box-sizing: border-box; padding: 3px 0 0 4px; }
-#lobby-shop-buy-quantity-list:not(:has(.lobby-shop-buy-quantity-bar)) > .lobby-shop-buy-quantity-row { width: 48px; }
-.lobby-shop-buy-quantity-row:hover { background: #ffb5b5; }
-.lobby-shop-buy-quantity-row[data-selected] { background: #ff7f7f; }
-.lobby-shop-buy-quantity-bar {
-  position: absolute;
-  right: 0;
-  top: 0;
-  width: 16px;
-  height: 100%;
-  box-sizing: border-box;
-  border: solid transparent;
-  border-width: 0 1px;
-  background: linear-gradient(90deg, #979c9e, #e7e7e7 85%) padding-box, linear-gradient(#b5b8ba, #5c5e5f) border-box;
-}
-.lobby-shop-buy-quantity-bar > span { position: absolute; left: 0; width: 14px; box-sizing: border-box; }
-.lobby-shop-buy-quantity-up,
-.lobby-shop-buy-quantity-down {
-  --arrow: linear-gradient(#111, #111);
-  height: 16px;
-  border: solid transparent;
-  border-width: 1px 0;
-}
-.lobby-shop-buy-quantity-up {
-  top: 0;
-  background:
-    var(--arrow) 6px 6px / 2px 1px no-repeat border-box, var(--arrow) 5px 7px / 4px 2px no-repeat border-box,
-    var(--arrow) 4px 9px / 6px 1px no-repeat border-box,
-    linear-gradient(#fefefe, #ebebeb) padding-box, linear-gradient(#b5b8ba, #8a8c8e) border-box;
-}
-.lobby-shop-buy-quantity-down {
-  bottom: 0;
-  background:
-    var(--arrow) 4px 6px / 6px 1px no-repeat border-box, var(--arrow) 5px 7px / 4px 2px no-repeat border-box,
-    var(--arrow) 6px 9px / 2px 1px no-repeat border-box,
-    linear-gradient(#fefefe, #ebebeb) padding-box, linear-gradient(#87898b, #5c5e5f) border-box;
-}
-.lobby-shop-buy-quantity-bar > .lobby-shop-buy-quantity-thumb {
-  width: 12px;
-  border: solid;
-  border-width: 1px 1px 1px 0;
-  border-color: #b5b8ba #8b8d8f #5c5e5f;
-  background:
-    repeating-linear-gradient(#939393 0 1px, transparent 1px 2px) 3px 50% / 5px 9px no-repeat,
-    linear-gradient(#fff, #ebebeb);
-  box-shadow: 0 2px 3px rgb(0 0 0 / 25%);
-}
+#lobby-shop-buy-quantity-list { z-index: 2; color: #3d3d3d; font: 700 10px/16px 'Unlight Main Item Detail', serif; }
 
 #lobby-shop-buy-confirm > output {
   text-align: center;

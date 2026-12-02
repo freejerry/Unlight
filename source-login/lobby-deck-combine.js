@@ -1,4 +1,5 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
+import { mountFlexComboBox } from './flex-combobox.js';
 import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { flashNumericSort } from '/quest-data.js';
 import {
@@ -398,6 +399,7 @@ export function mountLobbyDeckCombine(view, {
       option.textContent = title;
     }
     sort.value = order;
+    mountFlexComboBox(sort, node(binder, 'div', null, 'lobby-deck-select-list'), { x: 24, y: 441, width: 95, signal });
     listen(sort, 'change', () => {
       order = sort.value;
       page = 0;

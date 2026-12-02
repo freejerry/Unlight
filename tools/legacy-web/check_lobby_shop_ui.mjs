@@ -242,6 +242,7 @@ const mountDrawer = (_view, { trigger, canOpen, canMutate, signal, listenTrigger
   if (listenTrigger) trigger.addEventListener('click', () => { void open(); }, { signal });
   return { open, isOpen: () => loading || openDrawerModal === trigger };
 };
+const amountLists = [];
 const stubs = {
   './avatar-layer.js': { mountAvatarLayer: avatar => {
     for (const symbol of ['record', 'friend', 'item']) {
@@ -256,6 +257,10 @@ const stubs = {
   './character-card.js': { renderCharacterCard: async (canvas, card, options) => {
     if (card.id === 11 || card.id === 301) nextPaints.set(canvas, options);
     return true;
+  } },
+  './flex-combobox.js': { mountFlexComboBox: (select, list, options) => {
+    amountLists.push([select.id, list.id, options.x, options.y, options.width, options.rowHeight]);
+    return { close: () => {} };
   } },
   './item-inventory-data.js': { loadItemInventoryData: () => heldItemInventory },
   './lobby-deck-slot-card.js': { loadDeckWeaponIcon: async () => null },
@@ -356,6 +361,8 @@ assert.deepEqual(openedDrawers.slice(3), ['lobby-shop-record-open', 'lobby-shop-
 assert.equal(find('buy-gems-before').textContent, '1000');
 assert.equal(find('buy-coins-before-0').textContent, '1');
 const quantityControl = find('buy-quantity');
+// AmountSelectComboBox: the list opens under the 35 x 18 field at (305,50), dropdownWidth 50.
+assert.deepEqual(amountLists.at(-1), ['lobby-shop-buy-quantity', 'lobby-shop-buy-quantity-list', 305, 68, 50, 22]);
 assert.equal(quantityControl.tagName, 'SELECT');
 assert.equal(quantityControl.getAttribute('aria-label'), '購買數量');
 assert.deepEqual(quantityControl.children.map(node => node.value), ['1', '2']);
