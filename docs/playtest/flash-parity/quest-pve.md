@@ -343,6 +343,14 @@ Q1 以古魯瓦爾多 Lv3 #23、起始傷勢 2、對局種子 4 測試「血之�
 
 新版以相同牌組、種子和實際 Ruby 回覆跑過防禦、移動及滿血三個情況。防禦的置牌及移動的 `SC61` 均先呈現牌片入桌，接著才依 `SC77` 更新至 8/9 HP。`SC84` 播放一次 `ulse11`，牌片離桌後 OK 仍可按。滿血版本本次只有 `SC65 → SC84`，畫面維持 9/9，沒有回血粒子。三場均確認後續擲骰及 2 點傷害，防禦和移動場降至 6/9，滿血場降至 7/9。Flash 在確認防禦前會展示已鎖定的敵方攻擊牌，新版依雙方確認規則保持牌背。 [防禦確認前兩版](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/defense-heal-before-ok-original-and-native.png) · [移動階段回血](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-move/07-event-heal-before-original-sc84-and-sc55.png) · [滿血消耗封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-heal/native-full/battle-numbered-wire.json)
 
+### 敵方出牌的節奏與移動階段的 AI 出牌時機
+
+使用者回報：原版移動階段在動畫結束、可以操作時，AI 基本上已經出牌，新版要再等一段時間；新版敵方的牌是一次全出，原版是快速逐張出。
+
+- **逐張上桌。** `QuestServer` 的處理函式只把指令 `commandPush` 進佇列，`QuestView.eventWait`（`GameView` 相同）每一輪只 `commandShift` 一個指令，再等該輪排入的畫面序列跑完。AI 同一毫秒送出的多個 `SC61`／`SC65` 因此一輪一張，每張由 `FoeHand.addHandler` 把手牌第一張換到桌面，各自啟動 `0.2 / Unlight.SPEED` 秒的補間。一輪至少兩格（舞台 24 格 × `SPEED` 1.7），約 49 毫秒。新版原本每個封包立刻重畫，三張牌在同一格出現；現在 `createCoveredOpponentCards` 讓相鄰兩次手牌與桌面之間的移動至少相隔一輪，實跑量到三張牌相隔 50 與 63 毫秒。
+- **音效。** `FoeHand.addHandler`／`removeHandler` 裡的 `SE.getThrowCardSEThread(0)` 全部被註解掉，原始碼中敵方把牌放上桌沒有聲音；玩家自己放牌（`PlayerHand`）才有 `ThrowCardSE`，移動揭牌（`openMoveCards`）逐張有翻牌音。新版照原始碼，敵方放牌不加聲音。
+- **AI 出牌時機。** Ruby 的 AI 由 `EM::PeriodicTimer.new(1) { AI.update }` 驅動，每秒一步，移動階段的 `ChoiceMoveCardAction` 約 9 步，所以敵方移動牌在伺服器送出回合封包後約 7 秒才送達；攻擊與防禦約 3 秒。伺服器不等客戶端動畫。新版實測回合封包後 3.2 至 3.5 秒可操作，敵方的牌 7.0 至 7.5 秒送達。Flash 這一段的名目秒數（發牌每張 300 毫秒、事件牌約 0.41 秒、`OnDrawPhaseThread` 與 `OnMoveCardDropPhaseThread` 各 0.3 秒）與新版相近，差別在 Flash 的執行緒每一步至少佔一格：雲端 Ruffle 每秒只有 2 至 3 格，同一段量到約 7.1 秒才可操作，正好與 AI 的 7 秒重疊。也就是原版「可以操作時 AI 已出牌」來自播放器跑得慢，不是封包處理較快。是否要讓新版刻意等到 AI 出牌才開放移動階段，由使用者決定。
+
 ### 機會卡與移動階段追加抽牌
 
 原版「機會卡」以 `SC61` 確認放置，以 `SC84` 確認消耗，再用 `SC102` 回覆實際抽到的牌及方向。敵方的 `SC102` 只有張數。Flash 先以 `ulse11` 播放事件牌使用音，再清掉該張牌。接著沿用一般行動牌的牌庫飛行、逐張扣牌及 `ulse06`。追加牌沿用目前回合和手牌排列。 [Ruby 抽牌與消耗](../../../app/server/src/model/action_card.rb#L514) · [Ruby 兩側回覆](../../../app/server/src/controller/duel_controller.rb#L1281) · [Flash 追加牌](../../../app/client/src/model/Duel.as#L499) · [Flash 發牌動畫](../../../app/client/src/view/scene/game/DuelTable.as#L288)

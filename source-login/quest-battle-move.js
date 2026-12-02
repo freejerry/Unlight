@@ -240,8 +240,31 @@ export function createCoveredOpponentCards(hands, signal) {
     parent.setAttribute('aria-label', label(count));
   }
 
-  return {
+  // FoeHand.addHandler runs once per deferred command and the duel loop (QuestView/GameView eventWait) evaluates one command
+  // every two frames at 24 × Unlight.SPEED, so cards the server reports together still leave the hand one after another.
+  const COMMAND_LOOP_MS = 2 * 1000 / (24 * 1.7);
+  let stagger = null;
+  let lastTransfer = -Infinity;
+  function cancelStagger() {
+    if (!stagger) return;
+    clearTimeout(stagger.timer);
+    stagger.resolve();
+    stagger = null;
+  }
+  function drawLater(handCount, tableCount, delay) {
+    let resolve;
+    const done = new Promise((settle) => { resolve = settle; });
+    stagger = { done, resolve, hand: handCount, table: tableCount, timer: setTimeout(() => {
+      stagger = null;
+      resolve();
+      cards.draw(handCount, tableCount);
+    }, delay) };
+  }
+
+  const cards = {
     draw(handCount, tableCount, transfer = true) {
+      if (stagger && transfer && stagger.hand === handCount && stagger.table === tableCount) return Array.from(hand.children);
+      cancelStagger();
       const handCards = Array.from(hand.children);
       const sameHand = !Number.isSafeInteger(handCount) || hand.dataset.count === String(handCount);
       const sameTable = !Number.isSafeInteger(tableCount) ||
@@ -253,6 +276,21 @@ export function createCoveredOpponentCards(hands, signal) {
       const balanced = transfer && Number.isSafeInteger(handCount) && Number.isSafeInteger(tableCount) &&
         hand.dataset.count === String(handCards.length) && table.dataset.count === String(tableCards.length) &&
         handCards.length - handCount === toTable && toTable !== 0;
+      if (balanced && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const now = performance.now();
+        const wait = lastTransfer + COMMAND_LOOP_MS - now;
+        if (wait > 0) {
+          drawLater(handCount, tableCount, wait);
+          return handCards;
+        }
+        if (Math.abs(toTable) > 1) {
+          const step = Math.sign(toTable);
+          cards.draw(handCards.length - step, tableCards.length + step);
+          drawLater(handCount, tableCount, COMMAND_LOOP_MS);
+          return handCards;
+        }
+        lastTransfer = now;
+      }
       const moves = new Set();
       if (balanced) {
         // FoeHand moves the first anonymous back on either transfer, regardless of the wire index.
@@ -267,7 +305,8 @@ export function createCoveredOpponentCards(hands, signal) {
       if (Number.isSafeInteger(tableCount)) delete table.dataset.locked;
       return handCards;
     },
-    settled() {
+    async settled() {
+      while (stagger) await stagger.done;
       return Promise.allSettled([...active.values()].map(animation => animation.finished));
     },
     async sweepLast(tableCount, { signal, live, animate, wait }) {
@@ -284,6 +323,7 @@ export function createCoveredOpponentCards(hands, signal) {
       table.setAttribute('aria-label', `對手已放置 ${table.children.length} 張牌`);
     },
   };
+  return cards;
 }
 
 export function createQuestBattleMove({
