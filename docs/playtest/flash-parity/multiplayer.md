@@ -135,6 +135,8 @@
 - **捲軸。** 新版的捲軸節點少了 `flex-scrollbar` class，箭頭與滑塊都沒有定位。Flash 的 Flex `VScrollBar` 寬 16px、在文字區內側（x 437–452），外框 1px 灰、軌道 `#1a1a1a`，`GameChatScrollBar` 的 10px 箭頭與 8px 滑塊置中。新版照此繪製，出現捲軸時文字右側留 18px。
 - 尚未對齊：Ruffle 以 cwming 顯示時紀錄行距約 12px，新版沿用先前量到的 15.5px（當時 Ruffle 沒有中文字形）。真正的 Flash Player 用哪個裝置字型無法在此確認，先不動。
 
+- **落敗的 LOSE。** 同日另跑兩場 1vs1（Flash 訪客落敗、新版訪客落敗）。`maincall.swf` 的 `lose` 影片本來就有血跡：血跡圖在遮罩下，第 18 到 25 格由上往下揭開，字母在遮罩之上。兩版停格時血跡的外接框相同（面板內 x 280–497、y 116–303），新版沒有需要修改的地方。 [落敗對照](/mnt/project-files/duel-chat-ui/lose-flash-vs-new.png)
+
 [分頁與捲軸對照](/mnt/project-files/duel-chat-ui/tabs-scrollbar.png) · [ChatArea.as](../../../app/client/src/view/scene/game/ChatArea.as#L251) · [ChatBase.as](../../../app/client/src/view/image/game/ChatBase.as#L99)
 
 真人對戰另有 `ChatBase` 的三顆分頁按鈕（`tab_a/b/c`，由 `chat_base.swf` 抽出 up 狀態，`extract_quest_detail_art.py --chat-tabs`）。開場三顆都顯示，點選的那顆隱藏、標籤轉紅（`SelectedChatTab`），其餘標籤為黑。All 與 Game 顯示對戰記錄，Chat 是另一個聊天區，不含對戰記錄。任務用 `ChatArea(false)`，不顯示分頁按鈕。實跑在 3vs3 移動後依序點 Chat、Game、All 驗證。Flex 4 的 SwfxPrinter 把 `DefineShape4` 輸出成 `DefineShape6`，抽圖工具已視為同一種。 [Game 分頁](multiplayer-3v3/22-native-chat-tab-game.jpg)

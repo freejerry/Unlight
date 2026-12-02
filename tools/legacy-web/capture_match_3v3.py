@@ -281,7 +281,11 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
                 finished += 1
                 if (role, "result") not in shots:
                     shots.add((role, "result"))
-                    page.wait_for_timeout(2500)
+                    # The outcome clip (win/lose call) plays for about 0.6 s after a 0.5 s shade.
+                    for frame in range(16):
+                        page.screenshot(path=str(out / f"{role}-finish-call-{frame:02d}.png"))
+                        page.wait_for_timeout(60)
+                    page.wait_for_timeout(1200)
                     page.screenshot(path=str(out / f"{role}-finish-result.png"))
                 continue
             if not battle.count():
