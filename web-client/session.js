@@ -5632,10 +5632,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       battleTable: freezeHand(current.battleTable), opponentTableCount: current.phase === 'uncertain' ? null : opponentTableCount,
       attackStartedAt, defenceStartedAt, durationMs: QUEST_COMBAT_WAIT, boundary, submitted,
       points: Object.freeze({ ...points }), activePlayerCardIds,
-      // Flash opens the foe's cards in each drop-finish command (FoeEntrant.openBattleCards). The Quest view
-      // here still keeps them covered until the shared reveal; that is a known gap.
-      attackCards: freezeReveal(current.attackCards, Boolean(gameDuel)),
-      defenceCards: freezeReveal(current.defenceCards, Boolean(gameDuel)), cards: freezeReveal(current.cards, true),
+      // Game, Quest and Raid all open the foe's cards in each drop-finish command (FoeEntrant.openBattleCards).
+      attackCards: freezeReveal(current.attackCards, true),
+      defenceCards: freezeReveal(current.defenceCards, true), cards: freezeReveal(current.cards, true),
       dice: current.dice && Object.freeze({
         ...current.dice, attackDice: Object.freeze(current.dice.attackDice.slice()), defenceDice: Object.freeze(current.dice.defenceDice.slice()),
       }),

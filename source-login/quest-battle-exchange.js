@@ -87,7 +87,7 @@ export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
   playHit, playHeal, presentBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
-  presentBuff,
+  presentBuff, matchPlay = false,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -388,7 +388,7 @@ export function createQuestBattleExchange(battle, {
       return;
     }
     const steps = [];
-    if (exchange.cards && playFeats && !revealOpponentCards) {
+    if (exchange.cards && playFeats && !matchPlay) {
       for (const feat of takeFeats(exchange, feats)) {
         steps.push({ order: feat.presentationOrder, play: () => playFeats(feat) });
       }
@@ -489,7 +489,7 @@ export function createQuestBattleExchange(battle, {
     if (exchange.playerAttacks !== null) battle.dataset.playerAttacks = String(exchange.playerAttacks);
     const distance = state.result?.distance ?? Number(battle.dataset.distance);
     const finalReveal = exchange.cards && !seenReveal;
-    const gameFeats = finalReveal && revealOpponentCards && playFeats ? takeFeats(exchange, state.feats?.used) : [];
+    const gameFeats = finalReveal && matchPlay && playFeats ? takeFeats(exchange, state.feats?.used) : [];
     if (gameFeats.length) holdingFeatResult = true;
     const interruptedFeat = interrupted && holdingFeatResult;
     if (interruptedFeat) holdingFeatResult = false;
@@ -515,7 +515,7 @@ export function createQuestBattleExchange(battle, {
       seenReveal = true;
       if (!revealOpponentCards) root.dataset.revealStage = 'final';
       revealTask = revealTask.then(async () => {
-        if (!live() || (revealOpponentCards && interrupted)) return;
+        if (!live() || (matchPlay && interrupted)) return;
         // SC80 precedes SC25. FeatScene joins the insertion, then the clip continues over the table sweep.
         // A bonus that arrived before the reveal (the feat bonus precedes SC80) finishes its notice first.
         const early = gameFeats.length ? exchange.healthEvents.filter(event => event.kind === 'bonus' && event.beforeReveal).at(-1) : null;
@@ -524,7 +524,7 @@ export function createQuestBattleExchange(battle, {
           if (!live() || interrupted) return;
           await playFeats(feat);
         }
-        if (!live() || (revealOpponentCards && interrupted)) return;
+        if (!live() || (matchPlay && interrupted)) return;
         root.dataset.revealStage = 'final';
         return revealCards(exchange.cards);
       });

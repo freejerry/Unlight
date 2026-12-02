@@ -255,7 +255,7 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 
 - 攻防收桌的先後依原碼核對，沒有 Flash 逐格畫面：Ruffle 在三個新版頁面同時執行的負載下約 4 秒才取到一張，收桌全程不到半秒。`Duel.determineBattlePointPhase` 先送 `SWEEP_ALL_PLAYER` 再送 `SWEEP_ALL_FOE`，`DuelTable` 把兩段 `getWipeAllTableCardsThread` 依序排進 `GameCtrl.addViewSequence`，所以房主（觀眾畫面的玩家側）桌面牌全部離場後對手牌才開始；每張牌依桌位延遲 `位次×0.04` 秒、以 0.2 秒 `EASE_OUT_EXPO` 飛向牌庫。新版 `sweepQuestTableCards` 同樣先收玩家側、等它結束再收對手側，延遲與緩動取自同一組常數。 [Flash 收桌事件](../../../app/client/src/model/Duel.as#L438) · [Flash 飛牌](../../../app/client/src/view/scene/game/BaseHand.as#L549) · [新版收桌](../../../source-login/quest-battle-move.js#L153)
 - 3vs3 觀戰已取得 Flash 對照：重啟乾淨的 Ruby 後，Ruffle 裡的原版觀眾進入 3vs3 房間並跟到第 15 回合。對照後修正三處：對手未公開的候補只留問號分頁（無名稱；對戰者看到的 HP 空白，觀眾看到「0」）；對手的攻擊牌與防禦牌在各自的出牌結束命令就翻開（`scDuelAttackCardDropPhaseFinish`、`scDuelDeffenceCardDropPhaseFinish` 內的 `foeEntrant.openBattleCards`），不等到共同翻牌。
-- 任務戰鬥的 `QuestServer` 同樣在出牌結束時翻開 CPU 的牌，新版任務畫面目前仍等到 `SC55` 才翻，尚未對齊。
+- 任務戰鬥的 `QuestServer` 同樣在出牌結束時翻開 CPU 的牌（`scDuelAttackCardDropPhaseFinish`、`scDuelDeffenceCardDropPhaseFinish` 內的 `foeEntrant.openBattleCards`）。新版任務畫面已對齊：敵方攻擊時，牌在攻擊出牌結束就翻開，玩家選防禦牌時看得到；敵方防禦時，牌在防禦出牌結束翻開。隔離原版 Ruby 實跑一場任務，第一回合敵方三張牌在共同翻牌前 2.7 秒翻開，之後打到結算。技能演出的先後維持任務原有的順序。
 - 進場等待期間發的重述手牌只在空手時實跑過。
 
 #### 3vs3 觀戰的換角

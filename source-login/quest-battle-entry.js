@@ -3695,13 +3695,15 @@ async function renderBattleHud(battle, sourceAvatar, {
           const currentKey = current?.key ?? `${current?.turn}:${current?.index}`;
           covered.draw(currentKey === key ? latest.opponentHandCount : null, count);
         },
-        revealOpponentCards: matchPlay ? async reveal => {
+        matchPlay,
+        // QuestServer opens the foe's cards in each drop-finish command, as GameServer does.
+        revealOpponentCards: async reveal => {
           await covered.settled();
           if (!live()) return;
           hands.opponentTable.hidden = false;
           await revealMoveCards(hands, reveal, signal, { sides: 'opponent', holdEmptyOpponent: true, openPlayer: audience, cardValues: latest.cardValues });
           shownOpponent = opponentRevealKey(reveal);
-        } : undefined,
+        },
         revealCards: async reveal => {
           const placements = matchPlay ? move.placementsSettled() : undefined;
           await Promise.all([covered.settled(), move.discardsSettled(), placements]);
@@ -3709,7 +3711,7 @@ async function renderBattleHud(battle, sourceAvatar, {
           hands.opponentTable.hidden = false;
           const spent = new Set(reveal.playerCards.map(({ id }) => id));
           for (const card of Array.from(hands.player.children)) if (spent.has(Number(card.dataset.cardId))) card.remove();
-          const sides = matchPlay && shownOpponent === opponentRevealKey(reveal) ? 'player' : 'both';
+          const sides = shownOpponent === opponentRevealKey(reveal) ? 'player' : 'both';
           await revealMoveCards(hands, reveal, signal, { sides, openPlayer: audience, cardValues: latest.cardValues });
         },
       });
