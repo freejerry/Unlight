@@ -169,8 +169,10 @@ export const QUEST_DUEL_BONUS_REPLY = 97;
 export const QUEST_DECK_INIT_REPLY = 101;
 export const QUEST_CHANCE_DEAL_REPLY = 102;
 export const QUEST_CARD_STEAL_REPLY = 89;
+export const QUEST_GRAVE_DEAL_REPLY = 88;
+export const QUEST_SPECIAL_EVENT_DEAL_REPLY = 90;
 const CARD_STEAL_REPLY = QUEST_CARD_STEAL_REPLY;
-const CARD_DEAL_REPLIES = [QUEST_SPECIAL_DEAL_REPLY, 88, CARD_STEAL_REPLY, 90];
+const CARD_DEAL_REPLIES = [QUEST_SPECIAL_DEAL_REPLY, QUEST_GRAVE_DEAL_REPLY, CARD_STEAL_REPLY, QUEST_SPECIAL_EVENT_DEAL_REPLY];
 export const QUEST_HAND_EFFECT_REPLIES = Object.freeze([...CARD_ROTATE_REPLIES, ...CARD_REMOVE_REPLIES, ...CARD_DEAL_REPLIES]);
 
 const skipString = {};
@@ -922,6 +924,24 @@ export function readQuestStealReply(reply, { masked = false } = {}) {
   reply.done();
   if (count !== cards.length) throw new Error('Invalid quest steal reply.');
   return { player, cards, count };
+}
+
+// sc_entrant_grave_dealed_event and sc_entrant_special_event_card_dealed_event(player, list, dir, size).
+// The grave deal names its cards to both sides with their count; the event deal sends the receiver its cards with
+// size 0 and the other side only the count (DuelController's handlers).
+export function readQuestSkillDealReply(reply, { masked = false } = {}) {
+  if (reply.command !== QUEST_GRAVE_DEAL_REPLY && reply.command !== QUEST_SPECIAL_EVENT_DEAL_REPLY) {
+    throw new Error('Unexpected quest skill deal reply.');
+  }
+  const player = readDuelBoolean(reply);
+  const cards = readRefillCards(reply, masked);
+  const size = reply.int();
+  reply.done();
+  const event = reply.command === QUEST_SPECIAL_EVENT_DEAL_REPLY;
+  if (size < 0 || size > REFILL_ORIENTATION_BITS || (event ? (player ? size !== 0 : cards.length !== 0) : size !== cards.length)) {
+    throw new Error('Invalid quest skill deal reply.');
+  }
+  return { player, cards: player ? cards : [], opponentDrawCount: player ? 0 : size };
 }
 
 export function readQuestChanceDealReply(reply, { masked = false } = {}) {

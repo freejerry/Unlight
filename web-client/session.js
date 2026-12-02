@@ -59,7 +59,8 @@ import {
   QUEST_CONSTRAINT_REPLY, readQuestConstraintReply, QUEST_CARD_STATE_REPLIES, readQuestCardStateReply,
   QUEST_TRAP_REPLIES, readQuestTrapReply, QUEST_STAND_FORM_REPLIES, readQuestStandFormReply,
   QUEST_CHARA_TRANSFORM_REPLY, QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_BUFF_REPLIES,
-  QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_CARD_STEAL_REPLY, QUEST_DUEL_BONUS_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
+  QUEST_HAND_EFFECT_REPLIES, QUEST_SPECIAL_DEAL_REPLY, QUEST_CARD_STEAL_REPLY, QUEST_GRAVE_DEAL_REPLY,
+  QUEST_SPECIAL_EVENT_DEAL_REPLY, QUEST_DUEL_BONUS_REPLY, QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY,
   QUEST_FEAT_REPLIES, QUEST_POINT_REWRITE_REPLY,
   QUEST_FEAT_CONDITION_REPLY, QUEST_FEAT_REPLACEMENT_REPLY,
   QUEST_EXP_REPLY, QUEST_LEVEL_REPLY, QUEST_GEMS_REPLY, QUEST_MAP_FLAG_REPLY, QUEST_MAP_CLEAR_COUNT_REPLY,
@@ -78,7 +79,7 @@ import {
   readQuestPublicMoveDistanceReply,
   readQuestDefencePhaseReply, readQuestBattleCardReply, readQuestBattleCardsReply, readQuestBattleDiceReply,
   readQuestDuelFinishReply, readQuestCombatBoundaryReply,
-  readQuestHandEffectReply, readQuestStealReply, readQuestFeatReply, readQuestPointRewriteReply,
+  readQuestHandEffectReply, readQuestStealReply, readQuestSkillDealReply, readQuestFeatReply, readQuestPointRewriteReply,
   readQuestFeatConditionReply, readQuestFeatReplacementReply,
   readQuestCharaChangeReply, readQuestRosterHpReply, readQuestCharaTransformReply, readQuestPassiveStateReply,
   readQuestWeaponUpdateReply, readQuestBuffReply,
@@ -403,8 +404,10 @@ const QUEST_JAIME_CARD = 701;
 const QUEST_SPREAD_OF_TROY_FEAT = 1410;
 const QUEST_FEAT_BONUS_TYPE = 4;
 const QUEST_PASSIVE_BADGE_LIMIT = 4; // Original CharaCard#init_event passive registration limit.
-const FIRST_RECOVERY_EVENT_CARD = 943;
-const LAST_RECOVERY_EVENT_CARD = 960;
+// Heal 1 to 3, cure, curse 1 to 5, poison cup and virus. 10 (速攻) names a Ruby event that does not exist.
+const INSTANT_EVENT_NUMBERS = new Set([6, 7, 8, 9, 11, 12, 13, 14, 15, 17, 19]);
+const EVENT_HEAL_AMOUNTS = { 6: 1, 7: 2, 8: 3 };
+const CHALICE_EVENT_NUMBER = 16;
 const QUEST_HAND_ZONE = 0;
 const QUEST_MOVE_ZONE = 1;
 const QUEST_BATTLE_ZONE = 2;
@@ -415,6 +418,8 @@ const QUEST_TURN_REPLIES = [
 // Original EventCards 32–36 and the separate fixed Chance 5 record (physical ActionCard ranges).
 function questChanceLimit(id) {
   if (id >= 835 && id <= 870) return 1;
+  // EventCard #61 聖杯卡: occur_chalice cures its owner, then draws one card as a Chance card does.
+  if (id >= 1465 && id <= 1482) return 1;
   if (id >= 871 && id <= 942) return 2 + Math.floor((id - 871) / 18);
   if (id >= 2112 && id <= 2129) return 5;
   return 0;
@@ -3207,6 +3212,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let presentationOrder = 0;
   const catalogRequests = new AbortController();
   const eventCards = new Map();
+  const eventHeals = new Map();
   let recoveryDrop;
   let playerChance;
   let opponentChance;
@@ -3337,17 +3343,21 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       const { cards } = await response.json();
       if (signal.aborted || !Array.isArray(cards) || cards.length > ids.size) return;
       const verified = new Map();
-      for (const { id, eventNo, stockEventFiller, image } of cards) {
+      for (const { id, eventNo, image } of cards) {
         if (!ids.has(id) || verified.has(id)) return;
         // EventCard #37 uses this single recovery effect and face across its physical ActionCard IDs.
-        const recovery = onStateChange && id >= FIRST_RECOVERY_EVENT_CARD && id <= LAST_RECOVERY_EVENT_CARD
-          && eventNo === 6 && image === 'card_ev_500.swf';
-        const chance = onStateChange && image === 'card_ev_000.swf' && eventNo > 0 && eventNo === questChanceLimit(id);
+        // ACTION_EVENT_NO (action_card_event.rb): every listed effect fires as the card is dropped and
+        // Entrant#use_action_card then discards it. 'recovery' stands for all of them except the draws; the name is
+        // the first one ported (EventCard #37). A number without an entry (0, 18) is an ordinary card.
+        const instant = onStateChange && INSTANT_EVENT_NUMBERS.has(eventNo);
+        const chance = onStateChange && questChanceLimit(id) > 0
+          && ((image === 'card_ev_000.swf' && eventNo === questChanceLimit(id)) || eventNo === CHALICE_EVENT_NUMBER);
         let kind = null;
-        if (recovery) kind = 'recovery';
+        if (instant) kind = 'recovery';
         else if (chance) kind = 'chance';
-        else if (eventNo === 0 && stockEventFiller === true) kind = 'stock';
+        else if (eventNo === 0 || eventNo === 18) kind = 'stock';
         verified.set(id, kind);
+        eventHeals.set(id, EVENT_HEAL_AMOUNTS[eventNo] ?? 0);
       }
       for (const id of ids) eventCards.set(id, verified.get(id) ?? null);
       onStateChange?.();
@@ -3569,7 +3579,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     pending.resolve(expected.card);
     if (expected.source === hand && expected.card.event && eventCards.get(update.id) === 'recovery') {
-      recoveryDrop = { id: update.id, healed: false };
+      recoveryDrop = { id: update.id, healed: false, amount: eventHeals.get(update.id) ?? 0 };
       // Expose the verified table transfer before the following SC77 and SC84, including a full-HP use.
       publishBattlePhase(true);
     }
@@ -3736,6 +3746,34 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         held.add(id);
       }
       hand.push(...cards);
+    } else if (opponentHeldCount !== null) opponentHeldCount += opponentDrawCount;
+    const combat = phase === 'moved' && exchange?.playerAttacks != null;
+    extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn,
+      exchangeKey: combat ? `${turn}:${exchange.index}` : null,
+      cards: freezeCards(cards), opponentDrawCount, opponentCountBefore, useSequence: null, usedCardId: null,
+    }));
+    if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();
+    return true;
+  }
+
+  // Feats also hand out cards from the discard pile (Ruby grave_dealed_event, Flash Duel.graveDealEvent) and event
+  // cards made on the spot (special_event_card_dealed_event, Duel.specialEventCardDealEvent).
+  function receiveSkillDeal(reply) {
+    const { player, cards, opponentDrawCount } = unmask(readQuestSkillDealReply(reply, masked));
+    if (phase === 'encounter' || phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish
+        || !hand) {
+      return false;
+    }
+    const opponentCountBefore = opponentHeldCount;
+    const event = reply.command === QUEST_SPECIAL_EVENT_DEAL_REPLY;
+    if (player) {
+      const held = new Set([...hand, ...(moveTable ?? [])].map(card => card.id));
+      for (const { id } of cards) {
+        if (id > 0 && held.has(id)) throw new SessionError('protocol');
+        held.add(id);
+      }
+      hand.push(...(event ? cards.map(card => ({ ...card, event: true })) : cards));
+      if (event) void loadEventCards(cards).catch(() => {});
     } else if (opponentHeldCount !== null) opponentHeldCount += opponentDrawCount;
     const combat = phase === 'moved' && exchange?.playerAttacks != null;
     extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn,
@@ -5331,7 +5369,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (QUEST_ROSTER_HP_REPLIES.includes(reply.command)) {
         const hp = readQuestRosterHpReply(reply);
         const healed = hp.kind === 'heal' && hp.index === null && hp.value > 0;
-        const ownRecovery = healed && hp.player && hp.value === 1 && recoveryDrop !== undefined;
+        const ownRecovery = healed && hp.player && recoveryDrop !== undefined && hp.value <= recoveryDrop.amount;
         if (ownRecovery && recoveryDrop.healed) return;
         if (ownRecovery) recoveryDrop.healed = true;
         if (reply.command !== QUEST_CHARA_REVIVE_REPLY) recordHitPointMessage(hp);
@@ -5403,11 +5441,17 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             }
             return;
           }
+          if (reply.command === QUEST_HAND_DISCARD_REPLY && id > 0 && opponentHeldCount > 0) {
+            // Entrant#discard takes the card from the foe's hand (Duel.discard, FoeHand loses one back).
+            opponentHeldCount -= 1;
+            combatChanged = true;
+            return;
+          }
           if (reply.command === QUEST_ACTION_CARD_USED_REPLY && consumeOpponentChance(id, precedingChancePlacement)) {
             combatChanged = true;
             return;
           }
-          if (reply.command === QUEST_ACTION_CARD_USED_REPLY && id >= FIRST_RECOVERY_EVENT_CARD && id <= LAST_RECOVERY_EVENT_CARD) {
+          if (reply.command === QUEST_ACTION_CARD_USED_REPLY && id > 0) {
             // Consume the provisional back without exposing a physical ID or adding a card back to the foe hand.
             if (['move', 'committing', 'settling'].includes(phase) && opponentMoveCount > 0) {
               opponentMoveCount -= 1;
@@ -5422,6 +5466,10 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           }
         } else if (onStateChange && reply.command === QUEST_SPECIAL_DEAL_REPLY && phase !== 'preparing') {
           combatChanged = receiveSpecialDeal(reply);
+          return;
+        } else if (onStateChange && phase !== 'preparing'
+            && (reply.command === QUEST_GRAVE_DEAL_REPLY || reply.command === QUEST_SPECIAL_EVENT_DEAL_REPLY)) {
+          combatChanged = receiveSkillDeal(reply);
           return;
         } else if (onStateChange && reply.command === QUEST_CARD_STEAL_REPLY && phase !== 'preparing') {
           combatChanged = receiveSteal(reply);

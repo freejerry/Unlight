@@ -5408,8 +5408,24 @@ def check_foe_chance_reshuffle(page, stage, battle, directory, source, plan):
     (move,) = [row for row in qa.read_movement_trace(page)['replies'][reply_start:] if row[0] == 48]
     assert move[2:] == [0, 3, [], [[24, False], [52, False]], 0, 2, 0, 0], move
     stock_count(dealt)
+    # The foe attacks first. Its attack finish (SC52) opens the cards it dropped, as QuestServer does; the recorded
+    # play decides whether there are any.
+    attack = next(row for row in stock[cut:] if row['opcode'] == 52)
+    foe_attack = [[int(card), face == 'true'] for card, face in zip(
+        *(value.split(',') if value else [] for value in attack['fields'][2:4]))]
+
+    def expect_foe_table():
+        if not foe_attack:
+            expect_covered(table)
+            return
+        opened = table.locator('.quest-battle-reveal-card')
+        expect(opened).to_have_count(len(foe_attack), timeout=qa.TIMEOUT)
+        shown = opened.evaluate_all("nodes => nodes.map(node => [Number(node.dataset.cardId), node.dataset.up === 'true'])")
+        assert shown == foe_attack, shown
+        expect(table.locator('canvas.quest-battle-dealt-back')).to_have_count(0)
+
     expect_covered(hand)
-    expect_covered(table)
+    expect_foe_table()
     sent = qa.read_movement_trace(page)
     assert place_gregor_cards(page, battle, [(460, True)], attack=False) == [[30, 460, 0, 1]]
     continued = qa.read_movement_trace(page)
@@ -5417,7 +5433,7 @@ def check_foe_chance_reshuffle(page, stage, battle, directory, source, plan):
     assert [row for row in continued['replies'][len(sent['replies']):] if row[:3] == [65, 8, 1]] == [[65, 8, 1, 0, 460]]
     expect(reveal).to_have_count(0)
     expect_covered(hand)
-    expect_covered(table)
+    expect_foe_table()
     proof['followingDefense'] = snapshot(page, stage, directory, '08-q20018-actual-defense-after-opponent-chance')
     return proof
 

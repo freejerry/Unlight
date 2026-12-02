@@ -114,8 +114,9 @@ def main():
                         "saving tip-NN-flash.png and tip-NN-host.png")
     parser.add_argument("--hover-loop", action="store_true", help="Repeat the hover tour until the capture ends")
     parser.add_argument("--flash-plays", action="store_true",
-                        help="The Flash guest drops its whole hand in each attack or defense phase and presses OK "
-                        "(it reads the phase bar's colour), so a strong guest roster can win")
+                        help="The Flash guest presses OK in every phase (it reads the phase bar's colour), so an idle "
+                        "guest does not wait out each timer. Its presses on hand cards did not drop them under Ruffle; "
+                        "to let it win use the stack's --duel-events damage=0/99")
     parser.add_argument("--result-tour", default="", help="Stage points X,Y;X,Y;... both pointers rest on, in a loop, "
                         "once the duel has finished (result-NN-flash.png / result-NN-host.png)")
     parser.add_argument("--chat-tabs", action="store_true",
@@ -235,10 +236,15 @@ def main():
                 if not lit or time.monotonic() - acted[0] < 6:
                     return
                 acted[0] = time.monotonic()
-                if lit[0][0] != 290:
-                    for index in range(5, -1, -1):
-                        at(guest, 202 + 60 * index, 512, 250)
-                at(guest, 566, 600, 300)
+                # At Ruffle's two or three frames a second a press and release in one instant is lost: hold each press.
+                def press(x, y):
+                    guest.mouse.move(STAGE_X + x, STAGE_Y + y, steps=2)
+                    guest.wait_for_timeout(400)
+                    guest.mouse.down()
+                    guest.wait_for_timeout(500)
+                    guest.mouse.up()
+                    guest.wait_for_timeout(700)
+                press(566, 600)
                 guest.mouse.move(STAGE_X + 620, STAGE_Y + 300)
             record.frames = watched.frames
         at(guest, 185, 68, 1500)   # the host's room

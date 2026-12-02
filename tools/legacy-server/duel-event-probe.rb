@@ -24,6 +24,10 @@
 #                    (sc_set_field_status_event, sc_entrant_on_lost_in_the_fog_event)
 #   unfog=WHO        CharaCardEvent#off_lost_in_the_fog_event and Entrant#set_field_status_event(FOG, 1, 0)
 #   steal=WHO/COUNT  Entrant#steal_dealed_event, one card at a time (sc_entrant_steal_dealed_event); WHO is 0 or 1
+#   grave=WHO/COUNT  Entrant#grave_dealed_event (sc_entrant_grave_dealed_event)
+#   eventcard=WHO/ID Entrant#special_event_card_dealed_event with EventCard ID, e.g. 95
+#                    (sc_entrant_special_event_card_dealed_event)
+#   damage=WHO/POINTS  Entrant#damaged_event (sc_entrant_damaged_event); 0 is the room host
 #   light=WHO/RANGE  CharaCardEvent#in_the_fog_event for that entrant; RANGE is distances joined by "+", or empty
 #                    (sc_entrant_in_the_fog_event)
 #   hide=WHO/DIST    Entrant#hide_move_action (sc_entrant_hide_move_action)
@@ -106,6 +110,23 @@ module DuelEventProbe
         who, count = value.split('/').map { |number| Integer(number) }
         taker, loser = @entrants[who], @entrants[1 - who]
         count.times { taker.steal_dealed_event([loser.cards.delete(loser.cards.last)]) unless loser.cards.empty? }
+      when 'grave'
+        # Entrant#grave_dealed_event with standard cards that lie in neither the deck nor a hand (use from turn 2 on).
+        who, count = value.split('/').map { |number| Integer(number) }
+        pool = (1..60).map { |id| Unlight::ActionCard[id] }
+                      .reject { |card| @deck.exist?(card) || @entrants.any? { |entrant| entrant.cards.include?(card) } }
+        @entrants[who].grave_dealed_event(pool.first(count)) unless pool.empty?
+      when 'eventcard'
+        # As the feats do: make EventCard ID in WHO's event deck, draw it and announce it.
+        who, id = value.split('/').map { |number| Integer(number) }
+        taker, deck = @entrants[who], get_event_deck(@entrants[who])
+        if deck.replace_event_cards(id, 1, true) > 0
+          taker.special_event_card_dealed_event(deck.draw_cards_event(1).each { |card| taker.dealed_event(card) })
+        end
+      when 'damage'
+        # Entrant#damaged_event on WHO's standing character; 99 ends a 1vs1 duel for the other side.
+        who, points = value.split('/').map { |number| Integer(number) }
+        @entrants[who].damaged_event(points)
       else raise ArgumentError, "Unknown duel event #{name}"
       end
     end

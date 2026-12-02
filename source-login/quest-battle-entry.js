@@ -1020,10 +1020,13 @@ function refanHand(cards, count, opponent, signal) {
 }
 
 async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentCount, newOpponentCount, cardValues = [] }) {
-  const eventCards = isEventRefill(step.command);
+  // Duel.specialEventCardDealEvent raises the same event deal as the turn's event refill.
+  const eventCards = isEventRefill(step.command) || step.command === 90;
   // DuelTable.stealDealHandler: a stolen card flies from the other hand, not from the deck.
   const steal = step.command === 89;
-  const extraDeal = step.command === 102 || steal;
+  // DuelTable.graveDealHandler: BaseHand.getAddACFromGraveThread starts 100 px below the deck.
+  const grave = step.command === 88;
+  const extraDeal = step.command === 102 || steal || grave || step.command === 90;
   const entries = step.cards.map(card => ({ ...card, kind: eventCards ? 'event' : 'action' }));
   const metadata = actionCards(entries.map(card => card.id), signal);
   const survivors = Array.from(hands.player.children);
@@ -1083,19 +1086,19 @@ async function revealHandBatch(hands, step, signal, { onDeal, covered, opponentC
   if (reduced()) {
     if (players.length) refanHand(ownHand, total, false, signal);
     if (opponents.length) refanHand(foeHand, count, true, signal);
-    if (!eventCards && !steal) for (const _ of incoming) onDeal();
+    if (!eventCards && !steal && !grave) for (const _ of incoming) onDeal();
     await faceRendering;
     return metadata;
   }
   const stock = [];
   const deal = ({ node, count: prefix, hand }, i) => {
     // BaseHand.getAddACFromStealThread: wait i * 0.01 + 0.01, DealThread(moveTime 0.1, movedDelay 0.01).
-    const delay = steal ? 20 + i * 10 : 20 + i * 300;
+    const delay = steal ? 20 + i * 10 : grave ? 110 + i * 300 : 20 + i * 300;
     const { x, y, scale } = handCardPose(node);
     // The player's card starts at FoeHand.endX/endY; FoeHand's own call passes the stage origin.
-    const from = !steal ? { x: 40, y: 105 } : hand.opponent ? { x: 0, y: 0 }
+    const from = grave ? { x: 40, y: 205 } : !steal ? { x: 40, y: 105 } : hand.opponent ? { x: 0, y: 0 }
       : { x: 730 - 20 * Math.max(0, (opponentCount ?? 0) - players.length), y: -6 };
-    if (!steal) stock.push(wait(10 + i * 330, signal).then(() => { if (!signal.aborted) onDeal(); }));
+    if (!steal && !grave) stock.push(wait(10 + i * 330, signal).then(() => { if (!signal.aborted) onDeal(); }));
     const flight = Promise.all([
       wait(Math.floor(delay * .9), signal).then(() => playQuestBattleEffect('deal', signal)),
       animate(node, [{ opacity: 0 }, { opacity: 1 }], (steal ? 10 : 100) / 1.7, signal, delay),
