@@ -26,8 +26,11 @@ export function attachFlexToolTip(owner, { stage, text, place, enabled = () => t
 // A UIComponent's own `toolTip` (BaseScene.updateHelp): ToolTipManager shows it 500 ms after the pointer enters, at
 // cursor + (11, 22) kept on the stage, and takes it away after 10 s or on roll out. `host` is where the
 // tip is drawn when the owner sits in the top layer (a modal dialog); it is measured against `stage` either way.
-export function attachFlexComponentToolTip(owner, { stage, host = stage, text, enabled = () => true, signal }) {
+// `rules` lists [selector, text] for owners inside `root`, innermost owner first as Flex walks up from the target.
+export function attachFlexComponentToolTips(root, { stage, host = stage, rules, enabled = () => true, signal }) {
   let tip;
+  let owner;
+  let caption;
   let pointer;
   let showTimer;
   let hideTimer;
@@ -38,12 +41,10 @@ export function attachFlexComponentToolTip(owner, { stage, host = stage, text, e
     tip = undefined;
   };
   const arm = event => {
-    if (event.pointerType === 'touch' || !enabled()) return;
     hide();
     pointer = event;
     showTimer = setTimeout(() => {
-      const caption = typeof text === 'function' ? text() : text;
-      if (!caption || !owner.isConnected || !enabled()) return;
+      if (!caption || !owner?.isConnected || !enabled()) return;
       const bounds = stage.getBoundingClientRect();
       const origin = host.getBoundingClientRect();
       const scale = bounds.width / stage.offsetWidth || 1;
@@ -61,11 +62,32 @@ export function attachFlexComponentToolTip(owner, { stage, host = stage, text, e
       hideTimer = setTimeout(hide, 10000);
     }, 500);
   };
-  owner.addEventListener('pointerenter', arm, { signal });
-  owner.addEventListener('pointermove', event => { pointer = event; }, { signal });
-  owner.addEventListener('pointerleave', hide, { signal });
+  const find = target => {
+    for (let node = target; node instanceof Element && root.contains(node); node = node.parentElement) {
+      for (const [selector, text] of rules) {
+        if (!(typeof selector === 'function' ? selector(node) : node.matches(selector))) continue;
+        const value = typeof text === 'function' ? text(node) : text;
+        if (value) return [node, value];
+      }
+    }
+    return [];
+  };
+  root.addEventListener('pointerover', event => {
+    if (event.pointerType === 'touch' || !enabled()) return;
+    const [next, text] = find(event.target);
+    if (next === owner && text === caption) return;
+    [owner, caption] = [next, text];
+    if (owner) arm(event);
+    else hide();
+  }, { signal });
+  root.addEventListener('pointermove', event => { pointer = event; }, { signal });
+  root.addEventListener('pointerleave', () => { owner = caption = undefined; hide(); }, { signal });
   // A press takes the tip away; the clip that then changes under the cursor (a slider thumb) rolls over again.
-  owner.addEventListener('pointerdown', arm, { signal });
+  root.addEventListener('pointerdown', event => { if (owner && event.pointerType !== 'touch' && enabled()) arm(event); }, { signal });
   signal?.addEventListener('abort', hide, { once: true });
   return hide;
+}
+
+export function attachFlexComponentToolTip(owner, { text, ...options }) {
+  return attachFlexComponentToolTips(owner, { ...options, rules: [[node => node === owner, () => (typeof text === 'function' ? text() : text)]] });
 }

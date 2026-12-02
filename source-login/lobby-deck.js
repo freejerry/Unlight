@@ -6,6 +6,7 @@ import {
 } from '/session.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountFlexSelectList } from './flex-select-list.js';
+import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { mountAvatarLayer } from './avatar-layer.js';
 import { lobbyCardAbNames, renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
@@ -420,6 +421,16 @@ export function mountLobbyDeck(host, {
   slotCost.addEventListener('pointermove', event => { costTipPointer = event; }, { signal });
   slotCost.addEventListener('pointerleave', hideCostTip, { signal });
   signal.addEventListener('abort', hideCostTip, { once: true });
+  // CharaCardClip in a binder or deck (_EDIT_HELP) and DeckArea's name and number labels.
+  attachFlexComponentToolTips(view, {
+    stage: view,
+    rules: [
+      ['.lobby-deck-card:not(.lobby-deck-slot-card)', '所擁有的角色卡。'],
+      ['#lobby-deck-name > :first-child', '牌組的編號。'],
+      ['#lobby-deck-name > :last-child', '牌組的名稱。'],
+    ],
+    enabled: () => getPreferences().toolTip, signal,
+  });
   let projection = projectLobbyDeckInventory(session?.initialData);
   let deckIndex = Math.max(0, projection?.selected ?? 0);
   let category = 'character';
