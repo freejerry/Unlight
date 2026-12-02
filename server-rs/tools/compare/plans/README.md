@@ -19,10 +19,20 @@
 | q1-own-chance-reshuffle | 0 | `FXB_CARDS=2001 FXB_GEAR=208 FXB_EVENT=36:1` | own-chance.json |
 | multi-opponent-knockout | 6 | `FXB_CARDS=30 FXB_EXP=2000 FXB_CLEAR=35 FXB_MAP=36 FXB_QUEST=970 FXB_SEED=1` | q970-knockout.json |
 | q817-opening-hover、q817-opponents | 6 | `FXB_CARDS=30,10,40 FXB_EXP=2000 FXB_BOSS=29,55,0 FXB_QUEST=817 FXB_ENERGY=7`，`PX="--after-duel cs_quest_next_land=1;1;5 --after-duel …;6 --after-duel …;10"` 連走四戰，`build_q817.py` 切成四段 | q817.json |
+| q817-terminal | 6 | 同上；牌序 q817-terminal-script.json（四戰都不留傷勢，末戰 18 回合） | q817-terminal.json |
 | q819-feat496 | 85 | `FXB_CARDS=30,10,40 FXB_EXP=2000 FXB_BOSS=29,55,3 FXB_QUEST=819 FXB_ENERGY=7` | q819-feat496.json |
 
-以上十一案在 Rust 後端全部通過（2026-12-02）。
+以上十二案在 Rust 後端全部通過（2026-12-02）。
 
 多戰路線：`unlight-probe --after-duel SPEC`（可重複）在每場對戰結束且連線安靜後送出下一格；腳本檔可以是陣列，每場對戰一份。Q817 四戰在 Ruby 與 Rust 的封包除了一個 keep-alive 外完全相同。
 
 `UNLIGHT_QUEST_FOE_DAMAGE=16,16,21`（Rust）對應前端隔離測例替原版 Ruby 設定的敵方起始傷勢；原版寫死 `[0,0,0]`，沒設這個變數時行為不變。
+
+## 找出符合檢查腳本寫死條件的牌局（q817-terminal）
+
+檢查腳本寫死了原錄檔的事實：第 2 回合骰點 `4,5,0,3,5,3,5,2,4,3` 加技能 491、第 10 回合棄 #62（手牌第 6 張）、第 15 回合玩家攻擊擊倒第一個箱子、第 16、17 回合棄 #30、#61、第 18 回合滿血獲勝且最後一手是防禦。做法：
+
+- 末戰單獨跑：`TSQL="update quests set quest_land_id_0_1=20133 where id=817"` 把末格地形放到首格（封包與正式路線的末戰相同）。
+- `TICK=2`：`UNLIGHT_QUEST_TICK_MS=2` 加 `UNLIGHT_TIME_SCALE=50`，Rust 對戰快 50 倍，封包與正常速度逐一相同，一局約 17 秒。
+- `auto.py 起點紀錄 K`：固定前 K 回合，後面用 `--smart` 策略（`--attack-pct`、`--stay-pct`、`--dump-pct`、腳本 `keep`）換種子重跑，條件成立就把固定範圍往後推（`eval3.py` 判讀）。
+- 找到後 `toscript.py` 轉成腳本，四戰合成陣列交給 `planrec.sh` 在原版 Ruby 重播；Ruby 的末戰封包與 Rust 搜尋到的相同。

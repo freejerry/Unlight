@@ -76,6 +76,9 @@ struct Args {
     /// `--smart`: chance (percent) to stay in the move phase.
     #[arg(long, default_value_t = 20)]
     stay_pct: u64,
+    /// `--smart`: chance (percent) per hand card (not in `keep`) to be thrown in as a move card.
+    #[arg(long, default_value_t = 0)]
+    dump_pct: u64,
     /// Write the duel as JSON `{"commands": [{turn, opcode, fields}], "replies": [{opcode, fields}]}`.
     #[arg(long)]
     plan_out: Option<String>,
@@ -130,6 +133,7 @@ struct AutoPlay {
     dist: i64,
     attack_pct: u64,
     stay_pct: u64,
+    dump_pct: u64,
     /// The hand right before the last own discard (recorded in `--plan-out`).
     hand_before: Vec<i64>,
 }
@@ -266,7 +270,25 @@ impl AutoPlay {
                 let r = self.roll(100);
                 let r2 = self.roll(100);
                 let dir = if r < self.stay_pct { 0 } else if (sword >= arrow) == (r2 < 80) { -1 } else { 1 };
-                vec![format!("cs_set_direction={dir}"), "cs_init_done=;".into()]
+                let mut out = vec![format!("cs_set_direction={dir}")];
+                if self.dump_pct > 0 {
+                    let keep: Vec<i64> = self.script.as_ref().and_then(|s| s.get("keep")).and_then(|k| k.as_array()).map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default();
+                    let mut k = 0;
+                    for (id, up) in self.hand.clone() {
+                        if !keep.contains(&id) && self.roll(100) < self.dump_pct {
+                            // Prefer the move face (type 4), turning the card when needed.
+                            let face = if self.face(id, up).0 != 4 && self.face(id, !up).0 == 4 { !up } else { up };
+                            if face != up {
+                                let pos = self.hand.iter().position(|(i, _)| *i == id).unwrap_or(0);
+                                out.push(format!("cs_card_rotate={id},0,{pos},{face}"));
+                            }
+                            out.push(format!("cs_move_card_add={id},{k},{face}"));
+                            k += 1;
+                        }
+                    }
+                }
+                out.push("cs_init_done=;".into());
+                out
             }
             // A turn the script does not list is played by the fixed policy, after `cs_set_direction=0`.
             "sc_duel_move_card_drop_phase_start" if self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_none()) => {
@@ -779,6 +801,7 @@ async fn main() -> anyhow::Result<()> {
         rng: args.policy_seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
         attack_pct: args.attack_pct,
         stay_pct: args.stay_pct,
+        dump_pct: args.dump_pct,
         script: match &args.duel_script {
             Some(f) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?),
             None => None,

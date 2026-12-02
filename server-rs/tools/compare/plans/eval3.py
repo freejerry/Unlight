@@ -1,6 +1,6 @@
 import json,glob,sys
 def ev(f):
-    p=json.load(open(f)); t=0; d={'t2':False,'disc':[],'ko':[],'fin':None,'own':[], 'feat2':False}
+    p=json.load(open(f)); t=0; d={'foelate':0,'t2':False,'disc':[],'ko':[],'fin':None,'own':[], 'feat2':False}
     last=None
     cmds=p['commands']; d['last']=(cmds[-1]['turn'],cmds[-1]['opcode']) if cmds else None
     seq=[]  # merge order approximations not available; use replies only
@@ -15,6 +15,7 @@ def ev(f):
         if o==85 and f_[0]: h=r.get('hand',[]); d['disc'].append((t,f_[1],h.index(f_[1]) if f_[1] in h else -1,len(h)))
         if o==72: d['ko'].append((t,ex,lastd[2],f_[0],f_[1],f_[2]))
         if o==73 and f_[0]: d['own'].append((t,f_[1:]))
+        if o==73 and not f_[0] and t>15: d['foelate']+=1
         if o==41: d['fin']=(t,f_[0])
     return d
 if __name__=='__main__':
