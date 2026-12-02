@@ -44,6 +44,20 @@ end
 a = Avatar[id]
 if ENV['FXB_CLEAR'] then a.quest_map_clear(ENV['FXB_CLEAR'].to_i); a.save_changes end
 map = (ENV['FXB_MAP'] || '1').to_i; want = (ENV['FXB_QUEST'] || '1').to_i
+if ENV['FXB_BOSS']
+  f, n, sd = ENV['FXB_BOSS'].split(',').map(&:to_i)
+  a = Avatar[id]; a.quest_flag = f; a.quest_clear_num = n; a.save_changes
+  srand(sd); r = Avatar[id].get_boss_quest(f)
+  inv = AvatarQuestInventory.first(avatar_id: id)
+  abort "boss quest #{r} #{inv&.quest_id}" unless inv&.quest_id == want
+  if ENV['FXB_ENERGY'] then a = Avatar[id]; a.energy = ENV['FXB_ENERGY'].to_i; a.save_changes end
+  a = Avatar[id]; a.achievement_check
+  nn = a.get_notice.split('|'); a.clear_notice(nn.length, '') unless nn.empty?
+  a = Avatar[id]
+  deck = CardInventory.filter(chara_card_deck_id: a.duel_deck.id).order(:position).map { |i| [i.chara_card_id, i.position] }
+  puts "battle fixture boss quest #{inv.quest_id} deck #{deck.inspect} lv #{a.level} energy #{a.energy}/#{a.energy_max} flag #{a.quest_flag} notice #{a.get_notice.inspect}"
+  exit
+end
 found = nil
 ([ENV['FXB_SEED']].compact.map(&:to_i) + (0..3000).to_a).each do |s|
   DB.transaction(rollback: :always) { srand(s); Avatar[id].get_quest(map, 0); found = s if AvatarQuestInventory.first(avatar_id: id)&.quest_id == want }
