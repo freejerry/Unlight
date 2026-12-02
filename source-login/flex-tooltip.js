@@ -85,6 +85,8 @@ export function attachFlexComponentToolTips(root, { stage, host = stage, rules, 
         // A text function also gets the point inside the owner, in the owner's own pixels.
         const scale = box.width / node.offsetWidth || 1;
         const value = typeof text === 'function' ? text(node, (clientX - box.left) / scale, (clientY - box.top) / scale) : text;
+        // null: this piece covers the owners below it and has no tip of its own.
+        if (value === null) return [];
         if (value) return [node, value];
       }
     }

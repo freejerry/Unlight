@@ -2619,7 +2619,8 @@ async function renderBattleHud(battle, sourceAvatar, {
       ['.quest-battle-skill-name', '角色所擁有的必殺技'],
       ['.quest-battle-hp', '角色的生命值。\n變成0時就會死亡。'],
       // The strips span the stage; only their digits are drawn.
-      ['#quest-battle-player-points > img', '自己在戰鬥時使用的骰子的合計值。'],
+      // DropTable gives the player's own total a tip too, but on the Flash stage nothing shows over it.
+      ['#quest-battle-player-points > img', null],
       ['#quest-battle-opponent-points > img', '對手在戰鬥時使用的骰子的合計值。'],
       ['.quest-battle-phase > img', () => phaseHelp(phaseSprites.dataset.phaseKey)],
       ['.quest-battle-range', '玩家之間的距離。\n影響各種行動。'],

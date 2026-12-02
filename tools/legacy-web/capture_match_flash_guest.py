@@ -198,7 +198,8 @@ def main():
                     host.screenshot(path=str(args.out / f"tip-{index:02d}-host.png"))
                     # Every battle element drawn under the point, innermost last; most of them take no pointer events.
                     under = host.evaluate(
-                        "([x, y]) => { const stage = document.querySelector('#quest-map-battle').getBoundingClientRect();"
+                        "([x, y]) => { const stage = document.querySelector('#quest-map-battle')?.getBoundingClientRect();"
+                        " if (!stage) return [];"
                         " const px = stage.left + x, py = stage.top + y;"
                         " return [Math.round(stage.top), ...Array.from(document.querySelectorAll('#quest-map-battle *'))"
                         ".filter(node => { const r = node.getBoundingClientRect(); return r.width > 0 && r.height > 0"
