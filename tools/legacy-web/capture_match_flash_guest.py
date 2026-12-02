@@ -8,12 +8,14 @@ client's view of losing characters, the defeated change and the result for the s
 """
 import argparse
 import hashlib
+import io
 import json
 import subprocess
 import time
 from pathlib import Path
 from secrets import token_hex
 
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 import capture_match_3v3 as cm
@@ -111,6 +113,11 @@ def main():
     parser.add_argument("--hover-tour", default="", help="Stage points X,Y;X,Y;... both pointers rest on in turn, "
                         "saving tip-NN-flash.png and tip-NN-host.png")
     parser.add_argument("--hover-loop", action="store_true", help="Repeat the hover tour until the capture ends")
+    parser.add_argument("--flash-plays", action="store_true",
+                        help="The Flash guest drops its whole hand in each attack or defense phase and presses OK "
+                        "(it reads the phase bar's colour), so a strong guest roster can win")
+    parser.add_argument("--result-tour", default="", help="Stage points X,Y;X,Y;... both pointers rest on, in a loop, "
+                        "once the duel has finished (result-NN-flash.png / result-NN-host.png)")
     parser.add_argument("--chat-tabs", action="store_true",
                         help="Both clients click the Chat, Game and All log tabs in turn; saves tab-<name>-<client>.png")
     args = parser.parse_args()
@@ -214,6 +221,26 @@ def main():
                         " + Math.round(r.height); }).slice(-9)]; }", [x, y])
                     print("tip", index, x, y, under, flush=True)
             record.frames = before.frames
+        if args.flash_plays:
+            # PhaseArea: the lit pill is purple (Move, x 290), red (attack) or blue (defense) at x 410 or 560, y 66.
+            watched, acted = record, [0.0]
+
+            def record(force=False):
+                watched(force)
+                image = Image.open(io.BytesIO(guest.screenshot(
+                    clip={"x": STAGE_X, "y": STAGE_Y + 60, "width": 780, "height": 12}))).convert("RGB")
+                lit = [(x, image.getpixel((x, 6))) for x in (290, 410, 560)]
+                lit = [(x, colour) for x, colour in lit if max(colour) - min(colour) > 80]
+                # Under Ruffle the hand opens seconds after the pill lights, so repeat until the phase ends.
+                if not lit or time.monotonic() - acted[0] < 6:
+                    return
+                acted[0] = time.monotonic()
+                if lit[0][0] != 290:
+                    for index in range(5, -1, -1):
+                        at(guest, 202 + 60 * index, 512, 250)
+                at(guest, 566, 600, 300)
+                guest.mouse.move(STAGE_X + 620, STAGE_Y + 300)
+            record.frames = watched.frames
         at(guest, 185, 68, 1500)   # the host's room
         at(guest, 440, 294, 1000)  # join
         record(force=True)
@@ -222,6 +249,21 @@ def main():
             {"host": host}, args.out, seconds=args.seconds, aggressive=True, on_tick=record,
             attack_face={"host": args.host_attack_face}, stay=args.stay)
         # Keep following the Flash guest through its own result and reward screens.
+        tour = [tuple(int(value) for value in point.split(",")) for point in args.result_tour.split(";") if point]
+        clip = {"x": STAGE_X, "y": STAGE_Y, "width": 780, "height": 680}
+        for second in range(120 if tour else 60):
+            guest.wait_for_timeout(1000)
+            record()
+            if tour and second >= 6 and second % 5 == 1:
+                index = (second - 6) // 5
+                x, y = tour[index % len(tour)]
+                top = host.evaluate("() => document.querySelector('#quest-map-battle')?.getBoundingClientRect().top ?? 0")
+                for page, dx, dy in ((guest, STAGE_X, STAGE_Y), (host, 0, top)):
+                    page.mouse.move(dx + x - 8, dy + y - 8)
+                    page.mouse.move(dx + x, dy + y, steps=4)
+                guest.wait_for_timeout(1500)
+                guest.screenshot(path=str(args.out / f"result-{index:02d}-flash.png"), clip=clip)
+                host.screenshot(path=str(args.out / f"result-{index:02d}-host.png"))
         for _ in range(60):
             guest.wait_for_timeout(1000)
             record()

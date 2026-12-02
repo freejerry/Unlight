@@ -1,5 +1,7 @@
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
 import { mountFlexSelectList } from './flex-select-list.js';
+import { attachFlexComponentToolTips } from './flex-tooltip.js';
+import { getPreferences } from './preferences.js';
 import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { flashNumericSort } from '/quest-data.js';
 import {
@@ -250,6 +252,18 @@ export function mountLobbyDeckCombine(view, {
   const submit = control(actions, 'submit', '合成', manifest.buttons.combine);
   const reset = control(actions, 'reset', '重置', manifest.buttons.reset);
   const amount = label(actions, 1, 568, 560, 100, 100, 'lobby-deck-combine-quantity');
+  // CombineSetClip's help (BaseDeckClip owner): the five slots and the Reset button, as on the Flash stage.
+  const setHelp = '合成卡片用的清單。';
+  // The slot frames take no pointer events, so the moves are heard on the view below them.
+  attachFlexComponentToolTips(view, {
+    stage: view, regions: true,
+    rules: [
+      ['#lobby-deck-combine-overlay > *', null],
+      ['#lobby-deck-combine-reset', setHelp],
+      ['#lobby-deck-combine-tray', (_, x, y) => (x >= 16 && x < 512 && y >= 468 && y < 656 ? setHelp : undefined)],
+    ],
+    enabled: () => getPreferences().toolTip, signal,
+  });
   let base = source;
   let selected;
   let restoreInventoryId = source.inventoryId;

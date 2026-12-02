@@ -702,3 +702,14 @@ q568 的第 5 格也可在真正戰鬥敗北後進入獎勵骰。隔離角色使
 
 
 同一面板的提示文字：`QuestWorldMap` 把「搜索的設定。搜索時間越長越能找到稀有的任務。」設為整個 `GetSendPanel` 的 Flex `toolTip`（`toolTipOwnerArray`），選項的提示開啟時，游標停在面板上 0.5 秒後出現在游標右下 (11, 22)，10 秒後或移出時消失。新版以 `flex-tooltip.js` 的 `attachFlexComponentToolTip` 重現，位置與 Flash 畫面相同。
+
+### 奪牌（`sc_entrant_steal_dealed_event`，2026-12-02）
+
+角色 30 的移動技能（精神力吸收 36 等，Ruby `steal_deal`）會把對手手牌移到自己手上，伺服器每張牌送一次 SC89 `[player, list, dir, size]`，`player` 是得到牌的一方。新版原本沒有這個指令的模型，收到後戰鬥進入「無法確認」（Q20018 第 1 回合即發生）。
+
+現在的處理依 `QuestServer.scEntrantStealDealedEvent`、`Duel.stealDiscard` 與 `Duel.stealDealEvent`：
+
+- `player = true`：牌依 `dir` 的正反加入自己手牌，對手手牌張數減少；畫面依 `DuelTable.stealDealHandler`／`BaseHand.getAddACFromStealThread`，牌從對手手牌末端飛入（移動 0.1 秒、淡入 0.01 秒，皆除以 1.7），牌堆張數不變。
+- `player = false`：列出的牌離開自己手牌，依 `BaseHand.getVanishACThread` 在原地 0.1 秒後消失（不是丟棄的拋出動畫），對手手牌加一張牌背，由舞台原點飛入。
+
+驗證：`check_game_duel.mjs` 的奪牌案例（兩個方向）；原版 Ruby 以 `run.py serve … --duel-events '1:steal=0/2;2:steal=1/2'`（`duel-event-probe.rb` 新增 `steal=WHO/COUNT`）與 Flash 訪客同場比對，兩回合後雙方手牌張數與對手牌背張數在兩版一致，戰鬥持續進行；後端討論串以 Q20018（地圖 201、牌組 30,10,40）在 Rust 後端通過第 1 至 10 回合。奪牌動畫只有 0.1 秒，截圖間隔取不到中間格，飛行路徑依原始碼。
