@@ -385,6 +385,13 @@ impl QuestServer {
         };
         let stage = quest.position_stage(pool, next).await?;
         let dmg = inv.damage_set();
+        // The original passes [0,0,0]; UNLIGHT_QUEST_FOE_DAMAGE ("16,16,21") is the twin of the QA fixtures that patch it.
+        let mut foe_dmg = [0i64; 3];
+        if let Ok(s) = std::env::var("UNLIGHT_QUEST_FOE_DAMAGE") {
+            for (k, v) in s.split(',').take(3).enumerate() {
+                foe_dmg[k] = v.trim().parse().unwrap_or(0);
+            }
+        }
         let bonus = quest.position_bonus_level(pool, next).await?;
         let pl = duel_load::load_deck(pool, &m, pl_deck, AiType::QuestAi).await?;
         let cpu = duel_load::load_deck(pool, &m, cpu_deck, AiType::QuestAi).await?;
@@ -398,7 +405,7 @@ impl QuestServer {
             is_get_bp: true,
             ai: AiType::QuestAi,
             stage: stage as usize,
-            hp_sets: [dmg, [0; 3]],
+            hp_sets: [dmg, foe_dmg],
             bonus_level: bonus,
             wild_items_id: 0,
             timeout_turn: BATTLE_TIMEOUT_TURN,
@@ -438,9 +445,9 @@ impl QuestServer {
             c(dmg[0]),
             c(dmg[1]),
             c(dmg[2]),
-            0,
-            0,
-            0,
+            c(foe_dmg[0]),
+            c(foe_dmg[1]),
+            c(foe_dmg[2]),
         ));
         duel_ctrl::set_duel_handler(&mut w, 0, RULE_3VS3);
         let multi = !(pl_one && cpu_ids.is_empty());

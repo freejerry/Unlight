@@ -73,6 +73,9 @@ struct Args {
     /// Write the duel as JSON `{"commands": [{turn, opcode, fields}], "replies": [{opcode, fields}]}`.
     #[arg(long)]
     plan_out: Option<String>,
+    /// Sent one at a time, each after a duel finished and the line went quiet (quest routes).
+    #[arg(long)]
+    after_duel: Vec<String>,
     #[arg(long, default_value = "/dev/stdout")]
     game_out: String,
     /// Seconds of silence that end the Game connection.
@@ -111,6 +114,9 @@ struct AutoPlay {
     move_cards: usize,
     /// `--duel-script`: `{"<turn>": {"dir": n, "move": [[id, up], ..], "attack": [..], "defense": [..]}}`.
     script: Option<serde_json::Value>,
+    /// A script file holding an array: one script per duel, in start order.
+    scripts: Vec<serde_json::Value>,
+    duel_no: usize,
     turn: i64,
     /// `--smart`: action card faces `{"id": [u_type, u_value, b_type, b_value]}` (1 sword, 2 arrow, 3 defence).
     cards: Option<serde_json::Value>,
@@ -198,6 +204,11 @@ impl AutoPlay {
         match name {
             "sc_three_to_three_duel_start" | "sc_one_to_one_duel_start" => {
                 self.hand.clear();
+                self.turn = 0;
+                if !self.scripts.is_empty() {
+                    self.script = self.scripts.get(self.duel_no).cloned();
+                }
+                self.duel_no += 1;
                 vec!["cs_start_ok".into()]
             }
             "sc_duel_refill_phase" | "sc_duel_refill_event_phase" => {
@@ -749,12 +760,26 @@ async fn main() -> anyhow::Result<()> {
         },
         ..Default::default()
     };
+    if let Some(serde_json::Value::Array(a)) = auto.script.clone() {
+        auto.scripts = a;
+        auto.script = None;
+    }
     let mut room = String::new();
+    let mut after_duel = args.after_duel.iter().peekable();
+    let mut duel_done = false;
     let (mut in_duel, mut plan_commands, mut plan_replies) = (false, Vec::<serde_json::Value>::new(), Vec::<serde_json::Value>::new());
     loop {
-        let secs = if pending.peek().is_some() { args.pace.unwrap_or(args.wait) } else { args.wait };
+        let secs = if pending.peek().is_some() || (duel_done && after_duel.peek().is_some()) { args.pace.unwrap_or(args.wait) } else { args.wait };
         let Some(f) = d.recv(Duration::from_secs(secs)).await? else {
-            match pending.next() {
+            let next = match pending.next() {
+                Some(spec) => Some(spec),
+                None if duel_done => {
+                    duel_done = false;
+                    after_duel.next()
+                }
+                None => None,
+            };
+            match next {
                 Some(spec) => {
                     println!(">> {spec}");
                     let spec = spec.replace("{room}", &room);
@@ -793,6 +818,9 @@ async fn main() -> anyhow::Result<()> {
         let replies = if args.autoplay && args.game.is_none() { auto.react(def.name, &values) } else { Vec::new() };
         if def.name == "sc_three_to_three_duel_start" || def.name == "sc_one_to_one_duel_start" {
             in_duel = true;
+        }
+        if def.name == "sc_one_to_one_duel_finish" || def.name == "sc_three_to_three_duel_finish" {
+            duel_done = true;
         }
         if in_duel {
             let fields: Vec<serde_json::Value> = values
