@@ -458,6 +458,9 @@ function showLobby(session, returnFocus) {
     onFriendSearchInvalid: showFriendSearchError,
     onFriendConfirm: confirmLobbyFriend,
     onFriendError: showFriendWarning,
+    onSerialResult(heading, message, { focus, signal }) {
+      showScopedAlert('lobby-serial-result', heading, message, focus, signal, 'lobby-message');
+    },
   });
   // LobbyView.checkRaid: an accepted call for help sends the Lobby on to the Raid view.
   if (raidHelpHash) void openLobbyScene(session, 'raid');

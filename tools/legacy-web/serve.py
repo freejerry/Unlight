@@ -1169,7 +1169,7 @@ def create_app(
                 "lobby-deck-growth.js", "lobby-deck-growth.css", "lobby-deck-combine.js", "lobby-deck-combine.css",
                 "lobby-shop.js", "lobby-shop.css", "lobby-library.js", "lobby-library.css",
                 "lobby-library-story.js", "lobby-library-story.css",
-                "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js",
+                "lobby-friend-invite.js", "lobby-friend-invite.css", "friend-invite-code.js", "lobby-serial.js", "lobby-serial.css",
                 "match.js", "match.css", "match-duel.js",
                 "raid.js", "raid-notice.js", "raid-help.js", "raid.css", "raid-duel.js", "flex-combo.js", "error-strings.js",
                 "options.js", "options.css",

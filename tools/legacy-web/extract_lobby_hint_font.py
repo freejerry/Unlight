@@ -10,7 +10,9 @@ FONT_SHA = "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e"
 DEVICE_FONT_SHA = "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e"
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ("app/client/src/view/scene/lobby/Entrance.as", "app/client/src/view/scene/common/FreeDuelCountScene.as",
-           "app/client/src/view/scene/common/LoginInfoPanel.as")
+           "app/client/src/view/scene/common/LoginInfoPanel.as", "app/client/src/view/scene/lobby/SerialInputPanel.as")
+# SerialInputPanel's tab labels (ItemListPanelTabLabel is minchoB too).
+TAB_LABELS = "Serial&PassInfection"
 
 
 def tcn_strings():
@@ -34,7 +36,7 @@ def main():
     args = parser.parse_args()
     if sha256(args.font.read_bytes()).hexdigest() != (DEVICE_FONT_SHA if args.device else FONT_SHA):
         raise ValueError("Expected the historical cwming.ttf" if args.device else "Expected the historical wt004.ttf")
-    text = "".join(sorted(set("".join(tcn_strings()) + "0123456789:[]")))
+    text = "".join(sorted(set("".join(tcn_strings()) + "0123456789:[]" + ("" if args.device else TAB_LABELS))))
     if args.news:
         if not args.device:
             raise ValueError("--news needs --device")

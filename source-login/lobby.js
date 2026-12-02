@@ -1,5 +1,7 @@
 import { mountLobbyRanking } from './lobby-ranking.js';
 import { readNews } from '/news.js';
+import { mountLobbySerial } from './lobby-serial.js';
+import { ERROR_STRINGS } from './error-strings.js';
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playLobbyClick, playQuestBattleEffect } from './bgm.js';
 import { mountLobbyAchievementNotices } from './lobby-achievement.js';
@@ -39,7 +41,7 @@ const layout = `
           <button id="lobby-option-open" class="source-lobby-option-entry" type="button" aria-label="設定"></button>
         </li>
         <li class="tutorial" data-symbol="btn_d"><button id="lobby-tutorial-open" class="source-lobby-hall-entry" type="button" aria-label="遊戲教學"></button></li>
-        <li class="serial" data-symbol="btn_serial"><span class="sr-only">序號</span></li>
+        <li class="serial" data-symbol="btn_serial"><button id="lobby-serial-open" class="source-lobby-hall-entry" type="button" aria-label="虛擬寶物序號輸入"></button></li>
       </ul>
       <div class="lower-slot ranking" role="img" aria-label="排行榜外框" data-source="entrance_rank.swf"></div>
     </div>
@@ -286,7 +288,7 @@ export function playLobbyExit(view) {
 }
 
 export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMainItem, onShop, onDarkroom, onDeck, onLibrary, onTutorial, onMatch, onRaid, onQuest, onSelectableClaimed,
-  onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
+  onFriendSearchInvalid, onFriendConfirm, onFriendError, onSerialResult }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
   const view = template.content.firstElementChild;
@@ -385,6 +387,18 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     if (!session.checkLobbyAchievements({ signal: scope, onBatchReady: finishCheck })) finishCheck();
   }
 
+  const serialOpen = view.querySelector('#lobby-serial-open');
+  const serial = mountLobbySerial(view, {
+    session, trigger: serialOpen, signal,
+    canOpen: () => canOpenSidePanel() && !record.isOpen() && !item.isOpen() && !friend.isOpen(),
+  });
+  // LobbyCtrl.serialCodeSuccess / infectionCollaboSerialSuccess and BaseCtrl.errorAlert(90).
+  session.subscribeLobbyAchievementEvents(event => {
+    if (event.kind === 'serial-success') onSerialResult?.('Info', `虛擬寶物序號輸入成功。您獲得${event.items}`, { focus: serialOpen, signal });
+    else if (event.kind === 'infection-serial-success') {
+      onSerialResult?.('Info', `與Infection合作的序號輸入成功！得到${event.items}了！`, { focus: serialOpen, signal });
+    } else if (event.kind === 'serial-error') onSerialResult?.('警告', ERROR_STRINGS[event.code], { focus: serialOpen, signal });
+  }, { signal });
   const options = view.querySelector('#lobby-option-open');
   const canOpenOptions = typeof onOptions === 'function';
   options.disabled = true;

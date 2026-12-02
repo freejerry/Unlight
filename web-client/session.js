@@ -168,6 +168,12 @@ const LOBBY_WEAPON_SYNTHESIS_REQUEST = 16;
 const LOBBY_WEAPON_SYNTHESIS_REPLY = 15;
 const LOBBY_COMBINED_WEAPON_REPLY = 66;
 const LOBBY_ERROR_REPLY = 34;
+const LOBBY_EVENT_SERIAL_REQUEST = 40; // cs_event_serial_code(serial, pass)
+const LOBBY_INFECTION_SERIAL_REQUEST = 48; // cs_infection_collabo_serial_code(serial)
+const LOBBY_SERIAL_SUCCESS_REPLY = 57; // sc_serial_code_success(item names)
+const LOBBY_INFECTION_SERIAL_SUCCESS_REPLY = 58;
+const LOBBY_SERIAL_ERROR = 90; // ERROR_EVENT_SERIAL_CODE
+const LOBBY_SERIAL_NAMES_MAX_BYTES = 4096;
 const LOBBY_MOVE_DECK_CARD_FINISH_REPLY = 67;
 const LOBBY_MOVE_DECK_SLOT_FINISH_REPLY = 68;
 const LOBBY_ACHIEVEMENT_CHECK = 35;
@@ -969,12 +975,28 @@ function observeLobbyAvatar(reply, publish) {
   try {
     if (observeAchievementReply(reply, LOBBY_ACHIEVEMENT_REPLIES,
       (update) => publish(undefined, reply.command, undefined, update))) return true;
+    if (reply.command === LOBBY_ERROR_REPLY) {
+      // sc_error_no: the friend warnings and the refused serial are the codes with no waiting request of their own.
+      const code = reply.int();
+      const friend = code >= 60 && code <= 66; // readFriendWriteReply's range
+      if (!friend && code !== LOBBY_SERIAL_ERROR) return false;
+      reply.done();
+      publish(undefined, reply.command, undefined, friend ? { kind: 'friend-write', friendCode: code } : { kind: 'serial-error', code });
+      return true;
+    }
     const friendWrite = readFriendWriteReply(reply, LOBBY_ERROR_REPLY);
     if (friendWrite) {
       publish(undefined, reply.command, undefined, friendWrite);
       return true;
     }
     switch (reply.command) {
+      case LOBBY_SERIAL_SUCCESS_REPLY:
+      case LOBBY_INFECTION_SERIAL_SUCCESS_REPLY:
+        event = {
+          kind: reply.command === LOBBY_SERIAL_SUCCESS_REPLY ? 'serial-success' : 'infection-serial-success',
+          items: reply.string(LOBBY_SERIAL_NAMES_MAX_BYTES, true),
+        };
+        break;
       case LOBBY_ENERGY_REPLY: {
         const energy = reply.int();
         const energyRemainingSeconds = reply.int();
@@ -10298,6 +10320,28 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       signal?.addEventListener('abort', subscription.unsubscribe, { once: true });
       notifyLobbyListener(listener, avatarItemSnapshot);
       return subscription.unsubscribe;
+    },
+    // LobbyCtrl.serialCodeSend and infectionCollaboSerialSend only need the connection: the panel closes at once and
+    // the answer (SC57, SC58 or error 90) arrives as a Lobby event.
+    sendLobbySerialCode(serial, pass = '') {
+      if (typeof serial !== 'string' || typeof pass !== 'string' || !serial || !initialData?.avatar || !lobby.verified) return false;
+      try {
+        auth.assertOpen();
+        lobby.socket.send(LOBBY_EVENT_SERIAL_REQUEST, [serial, pass]);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    sendLobbyInfectionSerial(serial) {
+      if (typeof serial !== 'string' || !serial || !initialData?.avatar || !lobby.verified) return false;
+      try {
+        auth.assertOpen();
+        lobby.socket.send(LOBBY_INFECTION_SERIAL_REQUEST, [serial]);
+        return true;
+      } catch {
+        return false;
+      }
     },
     canUseLobbyAvatarItem,
     useLobbyAvatarItem,
