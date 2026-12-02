@@ -61,6 +61,12 @@ struct Args {
     /// to `--game-out` (autoplayed with `--autoplay`).
     #[arg(long)]
     game: Option<String>,
+    /// With `--quest --autoplay`: scripted duel plays, `{"<turn>": {"dir": n, "move": [[id, up], ..], "attack": [..], "defense": [..]}}`.
+    #[arg(long)]
+    duel_script: Option<String>,
+    /// Write the duel as JSON `{"commands": [{turn, opcode, fields}], "replies": [{opcode, fields}]}`.
+    #[arg(long)]
+    plan_out: Option<String>,
     #[arg(long, default_value = "/dev/stdout")]
     game_out: String,
     /// Seconds of silence that end the Game connection.
@@ -97,9 +103,23 @@ struct AutoPlay {
     lose_send: Option<String>,
     attack_only: bool,
     move_cards: usize,
+    /// `--duel-script`: `{"<turn>": {"dir": n, "move": [[id, up], ..], "attack": [..], "defense": [..]}}`.
+    script: Option<serde_json::Value>,
+    turn: i64,
 }
 
 impl AutoPlay {
+    /// The scripted cards of this turn's `phase` as `<cmd>=id,k,up` requests.
+    fn scripted(&self, phase: &str, cmd: &str) -> Vec<String> {
+        let cards = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get(phase)).and_then(|c| c.as_array());
+        cards
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .map(|(k, c)| format!("{cmd}={},{k},{}", c[0].as_i64().unwrap_or(0), c[1].as_bool().unwrap_or(false)))
+            .collect()
+    }
+
     fn str_at(v: &[Value], k: usize) -> String {
         match v.get(k) {
             Some(Value::String(b)) => String::from_utf8_lossy(b).into_owned(),
@@ -134,6 +154,17 @@ impl AutoPlay {
                 }
                 vec![]
             }
+            "sc_duel_start_turn_phase" => {
+                self.turn = Self::int_at(v, 0);
+                vec![]
+            }
+            "sc_duel_move_card_drop_phase_start" if self.script.is_some() => {
+                let dir = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get("dir")).and_then(|d| d.as_i64()).unwrap_or(0);
+                let mut out = vec![format!("cs_set_direction={dir}")];
+                out.extend(self.scripted("move", "cs_move_card_add"));
+                out.push("cs_init_done=;".into());
+                out
+            }
             "sc_duel_move_card_drop_phase_start" => {
                 let mut out: Vec<String> =
                     self.hand.iter().take(self.move_cards).enumerate().map(|(k, (id, up))| format!("cs_move_card_add={id},{k},{up}")).collect();
@@ -157,6 +188,11 @@ impl AutoPlay {
                 }
                 if self.attack_only && !name.contains("attack") {
                     return vec![done.into()];
+                }
+                if self.script.is_some() {
+                    let mut out = self.scripted(if name.contains("attack") { "attack" } else { "defense" }, add);
+                    out.push(done.into());
+                    return out;
                 }
                 let mut out: Vec<String> =
                     self.hand.iter().enumerate().map(|(k, (id, up))| format!("{add}={id},{k},{up}")).collect();
@@ -599,9 +635,14 @@ async fn main() -> anyhow::Result<()> {
         lose_send: if args.game.is_none() { args.lose_send.clone() } else { None },
         attack_only: args.attack_only,
         move_cards: args.move_cards,
+        script: match &args.duel_script {
+            Some(f) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?),
+            None => None,
+        },
         ..Default::default()
     };
     let mut room = String::new();
+    let (mut in_duel, mut plan_commands, mut plan_replies) = (false, Vec::<serde_json::Value>::new(), Vec::<serde_json::Value>::new());
     loop {
         let secs = if pending.peek().is_some() { args.pace.unwrap_or(args.wait) } else { args.wait };
         let Some(f) = d.recv(Duration::from_secs(secs)).await? else {
@@ -642,6 +683,21 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         let replies = if args.autoplay && args.game.is_none() { auto.react(def.name, &values) } else { Vec::new() };
+        if def.name == "sc_three_to_three_duel_start" || def.name == "sc_one_to_one_duel_start" {
+            in_duel = true;
+        }
+        if in_duel {
+            let fields: Vec<serde_json::Value> = values
+                .iter()
+                .map(|v| match v {
+                    Value::String(b) => serde_json::Value::from(String::from_utf8_lossy(b).into_owned()),
+                    Value::Int(i) => serde_json::Value::from(*i as i64),
+                    Value::Char(i) => serde_json::Value::from(*i as i64),
+                    Value::Boolean(b) => serde_json::Value::from(*b),
+                })
+                .collect();
+            plan_replies.push(serde_json::json!({"opcode": def.id, "name": def.name, "fields": fields}));
+        }
         for (fd, v) in def.fields.iter().zip(values) {
             let s = match v {
                 Value::String(b) => show(&b),
@@ -654,7 +710,27 @@ async fn main() -> anyhow::Result<()> {
         for spec in replies {
             println!(">> {spec}");
             d.send(&encode_request(p.receive, &spec)?).await?;
+            if in_duel {
+                let (name, vals) = spec.split_once('=').unwrap_or((&spec, ""));
+                if let Some(cd) = p.receive.iter().find(|c| c.name == name) {
+                    let fields: Vec<serde_json::Value> = if cd.fields.is_empty() {
+                        Vec::new()
+                    } else {
+                        vals.split(',')
+                            .map(|x| match x {
+                                "true" => serde_json::Value::from(true),
+                                "false" => serde_json::Value::from(false),
+                                _ => x.parse::<i64>().map(serde_json::Value::from).unwrap_or_else(|_| serde_json::Value::from(x)),
+                            })
+                            .collect()
+                    };
+                    plan_commands.push(serde_json::json!({"turn": auto.turn, "opcode": cd.id, "name": name, "fields": fields}));
+                }
+            }
         }
+    }
+    if let Some(f) = &args.plan_out {
+        std::fs::write(f, serde_json::to_string(&serde_json::json!({"commands": plan_commands, "replies": plan_replies}))?)?;
     }
     if let Some(t) = game_task {
         t.await??;
