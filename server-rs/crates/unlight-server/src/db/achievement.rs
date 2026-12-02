@@ -1674,13 +1674,19 @@ impl Achievements {
     async fn get_own_card(&mut self, lv: i64, num: i64) -> anyhow::Result<()> {
         const RENAME_CHARACTORS: [i64; 1] = [9];
         let vid = self.get_own_vanguard_card_id().await?;
-        let van: Option<(Option<i64>, Option<i64>, Option<i64>, Option<String>)> =
-            sqlx::query_as("SELECT kind, charactor_id, base_charactor_id, name FROM chara_cards WHERE id = ?")
-                .bind(vid)
-                .fetch_optional(&self.pool)
-                .await?;
-        let Some((kind, charactor_id, base_charactor_id, name)) = van else { return Ok(()) };
-        let cid = if kind == Some(0) { charactor_id } else { base_charactor_id };
+        let van: Option<(Option<i64>, Option<i64>, Option<String>)> =
+            sqlx::query_as("SELECT kind, charactor_id, name FROM chara_cards WHERE id = ?").bind(vid).fetch_optional(&self.pool).await?;
+        let Some((kind, charactor_id, name)) = van else { return Ok(()) };
+        // `kind == CC_KIND_CHARA ? charactor_id : base_charactor_id`; `base_charactor_id` is a method, not a column.
+        let cid = match kind {
+            Some(0) => charactor_id,
+            Some(crate::db::avatar::CC_KIND_REBORN_CHARA) => {
+                let c = charactor_id.unwrap_or(0);
+                let off = crate::db::avatar::CHARACTOR_ID_OFFSET_REBORN;
+                Some(if c > off { c - off } else { c })
+            }
+            _ => Some(crate::db::dialogue::chara_card_parent_id(&self.pool, vid).await?),
+        };
         let cname = if cid.is_some_and(|c| RENAME_CHARACTORS.contains(&c)) {
             let c: Option<(Option<String>,)> =
                 sqlx::query_as("SELECT name FROM charactors WHERE id = ?").bind(cid).fetch_optional(&self.pool).await?;
