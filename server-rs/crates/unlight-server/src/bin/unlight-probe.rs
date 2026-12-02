@@ -173,6 +173,11 @@ impl AutoPlay {
                 out.push("cs_init_done=;".into());
                 out
             }
+            // `"raw": ["cs_...=..", ..]` replaces the whole move phase of a turn.
+            "sc_duel_move_card_drop_phase_start" if self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_some_and(|t| t.get("raw").is_some())) => {
+                let raw = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get("raw")).and_then(|r| r.as_array()).cloned().unwrap_or_default();
+                raw.iter().filter_map(|x| x.as_str().map(String::from)).collect()
+            }
             "sc_duel_move_card_drop_phase_start" if self.script.is_some() => {
                 let dir = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get("dir")).and_then(|d| d.as_i64()).unwrap_or(0);
                 let mut out = vec![format!("cs_set_direction={dir}")];
