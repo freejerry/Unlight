@@ -216,12 +216,19 @@ async function makePresentation(doc, source, receipt, signal) {
   if (!caption) return null;
   if (isSelectableAchievement(receipt)) {
     const selectable = source.selectable;
-    const authored = selectable?.choices?.[receipt.achievementId];
+    const authored = selectable?.choices?.[receipt.achievementId] ?? selectable?.choiceSets?.[receipt.achievementId];
     if (!Array.isArray(authored) || !authored.length || authored.length > 255 || typeof selectable.messageTemplate !== 'string') return null;
-    const choices = authored.map((itemId, index) => {
-      const definition = source.card.characters?.[itemId];
-      if (!Number.isSafeInteger(itemId) || itemId <= 0 || !definition) return null;
-      return { itemId, index, type: 1, amount: 1, slotType: 0, name: `${definition.name} Lv.${definition.level}` };
+    // Each choice is [type, id, amount, slot type] of the master's S group, or a pinned character card ID.
+    const rows = authored.map(row => (Array.isArray(row) ? row : [1, row, 1, 0]));
+    const others = rows.filter(([type, id]) => type !== 1 || !source.card.characters?.[id])
+      .map(([type, id, , slotType]) => ({ type, id, slotType }));
+    const catalog = others.length ? await readTreasureCatalog(others, null, signal) : null;
+    const choices = rows.map(([type, itemId, amount, slotType], index) => {
+      if (![type, itemId, amount, slotType].every(Number.isSafeInteger) || itemId <= 0 || amount <= 0) return null;
+      const definition = type === 1 ? source.card.characters?.[itemId] : null;
+      const name = definition ? `${definition.name} Lv.${definition.level}`
+        : catalog?.names?.[treasureKey({ type, id: itemId, slotType })];
+      return name ? { itemId, index, type, amount, slotType, name } : null;
     });
     if (choices.some(choice => !choice)) return null;
     return { caption, choices };
@@ -535,7 +542,7 @@ export function mountLobbyAchievementNotices(view, {
     drawCardBack(source, source.selectable);
     try { void Promise.resolve(onChoice?.(entry.receipt, choice)).catch(() => {}); } catch { /* A muted choice still stays selected. */ }
     if (!entry.faces.has(choice.index)) {
-      const proof = { ...entry.receipt, treasureType: choice.type, itemId: choice.itemId, amount: choice.amount };
+      const proof = { ...entry.receipt, treasureType: choice.type, itemId: choice.itemId, amount: choice.amount, slotType: choice.slotType };
       entry.faces.set(choice.index, makeFace(doc, source, proof, signal).catch(() => null));
     }
     const card = await entry.faces.get(choice.index);
@@ -596,7 +603,7 @@ export function mountLobbyAchievementNotices(view, {
     }
     if (alive.aborted) return;
     if (result?.achievementId !== receipt.achievementId || result.selectionIndex !== selection.index ||
-        !Array.isArray(result.grants) || result.grants.length !== selection.amount ||
+        !Array.isArray(result.grants) || (selection.type === 1 && result.grants.length !== selection.amount) ||
         !result.grants.every(grant => grant.cardId === selection.itemId && Number.isSafeInteger(grant.inventoryId) && grant.inventoryId > 0) ||
         new Set(result.grants.map(({ inventoryId }) => inventoryId)).size !== result.grants.length) {
       showClaimFailure(entry, 'uncertain');

@@ -8022,7 +8022,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       const { inventoryId, cardId } = event;
       const { deckCollection } = initialData;
       if (hasCharacterInventory(inventoryId)) return;
-      if (selectableLobbyClaim?.dispatched && selectableLobbyClaim.grants && selectableLobbyClaim.cardId === cardId) {
+      if (selectableLobbyClaim?.dispatched && selectableLobbyClaim.grants && selectableLobbyClaim.treasureType === 1
+          && selectableLobbyClaim.cardId === cardId) {
         selectableLobbyClaim.grants.set(inventoryId, Object.freeze({ inventoryId, cardId }));
         return;
       }
@@ -8033,8 +8034,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         initialData.deckCollection = Object.freeze({ ...deckCollection, binder });
         publishAvatar();
       }
-    } else if (event.kind === 'slot-card' && !rememberLobbySlotGrant(event)) return;
-    else if (event.kind === 'deck-created') {
+    } else if (event.kind === 'slot-card') {
+      if (!rememberLobbySlotGrant(event)) return;
+      const claim = selectableLobbyClaim;
+      if (claim?.dispatched && claim.grants && claim.treasureType === 2 && claim.cardId === event.cardId) {
+        claim.grants.set(event.inventoryId, Object.freeze({ inventoryId: event.inventoryId, cardId: event.cardId }));
+      }
+    }
+    if (event.kind === 'deck-created') {
       // DeckEditor#createDeckSuccess appends the new deck. Deck books (#85–#87) always send an empty card set.
       const decks = initialData.deckChoices;
       if (!Array.isArray(decks) || event.cardSet) return;
@@ -8412,7 +8419,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
-  async function claimLobbyReward(receipt, { index: selectionIndex, itemId: cardId } = {}, signal) {
+  // get_notice_selectable_item hands the choice to get_treasures: a character card (SC31), a slot card or a part.
+  async function claimLobbyReward(receipt, { index: selectionIndex, itemId: cardId, type: treasureType = 1 } = {}, signal) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (!initialData?.avatar || !initialData.deckCollection || !lobby.verified) throw new SessionError('lobby-reward-unavailable');
     if (selectableLobbyClaim || profileRequest || questRequest || questReturn || questScene || adventure) throw new SessionError('busy');
@@ -8420,12 +8428,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     const entry = lobbyRewardEntry(receipt);
     if (entry?.state !== 'available' || !isSolePendingLobbyReward(receipt.achievementId)
         || !Number.isInteger(selectionIndex) || selectionIndex < 0 || selectionIndex >= 255
-        || !Number.isInteger(cardId) || cardId <= 0 || cardId > 0x7fffffff) {
+        || !Number.isInteger(cardId) || cardId <= 0 || cardId > 0x7fffffff || ![1, 2, 4].includes(treasureType)) {
       throw new SessionError('lobby-reward-unavailable');
     }
     auth.assertOpen();
     const { achievementId } = receipt;
-    const claim = { cardId, grants: new Map(), dispatched: false };
+    const claim = { cardId, treasureType, grants: new Map(), dispatched: false };
     selectableLobbyClaim = claim;
     entry.state = 'claiming';
     try {
@@ -8454,18 +8462,19 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           claim.grants = null;
         });
         requestSignal.throwIfAborted();
-        if (grants.length !== 1 || !initialData) throw new SessionError('protocol');
+        // A part the avatar already owns, or a full slot binder, is refused by the server without a reply.
+        if ((treasureType === 1 && grants.length !== 1) || !initialData) throw new SessionError('protocol');
         claim.dispatched = false;
         entry.state = 'claimed';
         pendingLobbyAchievements.delete(receipt);
         selectableLobbyNoticeIds = selectableLobbyNoticeIds.filter(id => id !== achievementId);
-        recordLobbyEvent({ kind: 'card', ...grants[0] });
+        if (treasureType === 1) recordLobbyEvent({ kind: 'card', ...grants[0] });
         return Object.freeze({ achievementId, selectionIndex, grants: Object.freeze(grants) });
       });
     } catch (error) {
       if (claim.dispatched) {
         entry.state = 'uncertain';
-        uncertainSelectableCardId = cardId;
+        if (treasureType === 1) uncertainSelectableCardId = cardId;
         throw new SessionError('lobby-reward-uncertain');
       }
       if (entry.state === 'claiming') {

@@ -140,6 +140,18 @@ def selectable_card_ids(achievement):
     return ids
 
 
+def selectable_sets():
+    """Every other achievement's S group as [type, id, amount, slot type] rows, in the server's order."""
+    sets = {}
+    with (MASTER / ACHIEVEMENT_MASTER[0]).open(encoding="utf-8-sig", newline="") as source:
+        for row in DictReader(source):
+            groups = [items[1:] for items in row["items"].split("+") if items.startswith("S")]
+            if groups and row["id"] != "2":
+                # Achievement#get_selectable_array appends every S group to one list.
+                sets[row["id"]] = [[int(value) for value in entry.split("/")] for group in groups for entry in group.split("|")]
+    return sets
+
+
 def character_faces(assets, ids):
     cards = master_rows("ja/CharaCards.csv", {str(id) for id in ids})
     known = json.loads((REPO / "source-login/card-art/illustration-sources.json").read_text())["files"]
@@ -244,6 +256,7 @@ def extract(args):
             "dropdown": {"x": 300, "y": 493, "width": 160, "height": 18,
                          "dropdownWidth": 125, "rowCount": 7, "prompt": SELECTION_PROMPT},
             "choices": {"2": choice_ids},
+            "choiceSets": selectable_sets(),
             "confirmation": {"delayMs": 399, "height": 100, "title": CONFIRMATION_TITLE,
                              "messageTemplate": CONFIRMATION_MESSAGE},
         },
