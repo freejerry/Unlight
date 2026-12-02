@@ -416,3 +416,10 @@
 - 任務戰鬥第一回合發牌到移動階段：以 50 ms 間隔的畫面串流（CDP screencast）重錄兩版。這個環境的 Ruffle 只有每秒 2 至 3 格，Flash 的執行緒每一步至少佔一格，所以 Flash 端量到的秒數（每張牌 0.48 秒對新前端 0.32 秒、發完牌到移動階段 2.3 秒對 0.4 秒）被低格率放大，不能當作原版的節奏。依原始碼計算：事件牌補牌 `getAddEventACThread` 為 0.1/SPEED 延遲加 0.4/SPEED 補間，接 `updateHandMove` 0.2/SPEED，合計約 0.41 秒後 `PhaseArea.toMoveHandler` 亮起 Move，新前端量到 0.455 秒，兩者相符。敵方的牌由伺服器 AI 定時送出，新前端收到後 15 ms 內顯示。結論是沒有找到新前端較慢的地方。其他場景（商店、牌組、圖書館、暗房、任務地圖）以 2x 截圖檢查，未見縮放造成的破圖，尚未與 Flash 逐區比對。
 - 可選獎勵的成就共 120 個（113 個選部件、2 個選裝備卡、其餘選角色卡），選項取自主檔的 S 群組，卡面與名稱由 `TreasureCardClip` 的目錄提供。隔離原服以通知 26 實跑成就 895（部件）與 984（裝備卡）：選第二項、翻面、領取後顯示「獲得了…」（`capture_lobby_selectable.py`）。已持有的部件伺服器不回覆，領取仍視為完成。
 - 畫面銳利度：原版 SWF 內的圖是 1x 位圖，Flash 放大時不做平滑，高 DPI 螢幕上每個原始像素保持銳利；瀏覽器預設的雙線性放大讓新前端顯得模糊。`body` 改為 `image-rendering: pixelated`，大廳 2x 截圖與 Flash 逐區比對一致。左側立繪在 Flash 是平滑縮放，維持 `auto`。其餘場景內被縮放且在原版有平滑的圖尚未逐一核對。
+
+## 大廳排行榜
+
+- 大廳左下的排行榜由 `RankingArea`、`RankingList` 與 `RankingData` 移植：五個分頁（Battle.P total、Battle.P weekly、Quest.P total、Quest.P weekly、EVENT）、每頁十名、上一頁與下一頁（共十頁）、前三名的皇冠、名次升降箭頭、自己的名次與分數。素材由 `extract_lobby_ranking_art.py` 從 `entrance_rank.swf` 與 `rank_arrow.swf` 重匯出。 [Flash 排行榜](../../../app/client/src/view/scene/ranking/RankingArea.as) · [新前端](../../../source-login/lobby-ranking.js) · [資料模型](../../../web-client/lobby-ranking.js)
+- 資料來自原版 Data 伺服器：`cs_request_rank_info`（13）、`cs_request_ranking_list`（14），回覆 `sc_update_rank`（15）與六種 zlib 名單（16 至 21）。每頁只請求一次，十五分鐘後重新請求；封鎖名單內的名字顯示為 `******`。
+- 這個建置是 `RANK_EVENT_OFF`：預設選中 Battle.P total，EVENT 分頁不可點。原版分頁順序與 `RankingData.getList()` 的順序在兩個 Quest 分頁上是交叉的（標示 Quest.P total 的分頁讀的是週榜資料，反之亦然），新前端照原版保留。
+- 實跑（隔離原版 Ruby）：五個分頁、換頁與自己的分數（1500）都與 Flash 畫面一致，任務榜顯示實際帳號名單。單元測試 `check_lobby_ranking.mjs` 涵蓋請求時機、封鎖名單、名次更新與封包解碼。

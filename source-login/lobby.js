@@ -1,3 +1,4 @@
+import { mountLobbyRanking } from './lobby-ranking.js';
 import { readNews } from '/news.js';
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
 import { playBackClick, playLobbyClick, playQuestBattleEffect } from './bgm.js';
@@ -231,6 +232,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, firstShow: !returnFocus });
   host.append(view);
   mountLobbyFavorite(view, session, signal);
+  void mountLobbyRanking(view.querySelector('.lower-slot.ranking'), session, signal);
   mountLobbyApTooltip(view, { session, signal });
   // Entrance.as: each tip is created at the roll-over point, shifted left by the button's own offset and 8 px down.
   for (const [id, text, offsetX] of [

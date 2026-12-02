@@ -1105,7 +1105,7 @@ def create_app(
         for filename in (
             "client.js", "style.css", "transport.js", "session.js",
             "wire.js", "srp.js", "login.js", "panel.js", "panel-webgl.js", "data-bootstrap.js", "quest-data.js", "achievement-data.js",
-            "friend-data.js", "library-data.js", "match-data.js", "match-duel-data.js", "match-watch-data.js", "raid-data.js", "duel-message.js", "operation-clock.js", "match-duel-reward.js",
+            "friend-data.js", "lobby-ranking.js", "library-data.js", "match-data.js", "match-duel-data.js", "match-watch-data.js", "raid-data.js", "duel-message.js", "operation-clock.js", "match-duel-reward.js",
             "replay.js", "replay-model.js", "replay.css", "news.js",
         ):
             app.router.add_get(f"/{filename}", serve_file(NATIVE_ROOT / filename))
@@ -1160,7 +1160,7 @@ def create_app(
                 "style.css", "login.js", "stage.js", "panel-skin.js", "swf-vector.js", "title-motion.js", "news.js", "bgm.js",
                 "onboarding.js", "onboarding.css", "onboarding-tutorial.js", "lobby.js", "lobby.css", "lobby-achievement.js", "lobby-achievement.css",
                 "lobby-tutorial.js", "lobby-tutorial.css",
-                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js",
+                "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js", "lobby-ranking.js", "lobby-art/ranking.json",
                 "lobby-record.js", "lobby-record.css",
                 "lobby-item.js", "lobby-item.css", "lobby-friend.js", "lobby-friend.css",
                 "lobby-main-item.js", "lobby-main-item.css", "item-inventory-data.js",
@@ -1191,6 +1191,9 @@ def create_app(
             for name in (
                 "ap", "ap-fill", "ap-frame", "ap-mask", "background", "entrances", "favorite", "friend", "header",
                 "item", "ranking", "record", "status", *(f"duel-stars-{count}" for count in range(4)),
+                "ranking-frame", "ranking-top", *(f"ranking-arrow-{frame}" for frame in (1, 3, 4, 5)),
+                *(f"ranking-{name}-{state}" for name in ("bp-week", "bp-all", "qp-all", "qp-week", "event", "back", "next")
+                  for state in ("up", "over", "down")),
             ):
                 filename = f"lobby-art/{name}.png"
                 app.router.add_get(f"/source-login/{filename}", serve_file(SOURCE_LOGIN_ROOT / filename))

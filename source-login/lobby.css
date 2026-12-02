@@ -419,3 +419,50 @@
 /* playLobbyExit: the planes fade over the black container, as LobbyView's does on the Flash stage. */
 .source-lobby[data-leaving] { background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000; }
 .source-lobby .standing-character img { image-rendering: auto; } /* Flash smooths the scaled stand bitmap */
+
+/* RankingArea: the panel's children use Flash stage coordinates; the slot starts at (0, 445). */
+.source-lobby .ranking[data-live]::before { content: none; }
+.lobby-ranking { position: absolute; left: 0; top: -445px; width: 0; height: 0; }
+.lobby-ranking > *, .lobby-ranking-button > img { position: absolute; margin: 0; max-width: none; }
+.lobby-ranking-art { pointer-events: none; user-select: none; }
+.lobby-ranking-button { padding: 0; border: 0; background: none; cursor: pointer; }
+.lobby-ranking-button:disabled { cursor: default; pointer-events: none; }
+.lobby-ranking-button > img:not([data-state="up"]), .lobby-ranking-button:hover > img[data-state="up"],
+.lobby-ranking-button:active > img[data-state="over"] { visibility: hidden; }
+.lobby-ranking-button:hover > img[data-state="over"], .lobby-ranking-button:active > img[data-state="down"] { visibility: visible; }
+.lobby-ranking-button:active > img[data-state="over"] { visibility: hidden; }
+/* RankingLabel (bradley 16 px, centred) under GlowFilter(white, 1.5, strength 16). */
+.lobby-ranking-rank {
+  box-sizing: border-box;
+  padding-top: 2px;
+  color: #000;
+  font: 16px/18px "Bradley Gratis", Georgia, serif;
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+/* Plain Flex Labels in #CCCCCC; the point shares the name's box, right-aligned. */
+.lobby-ranking-name, .lobby-ranking-point, .lobby-ranking-my-point {
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+  overflow: hidden;
+  color: #ccc;
+  font: 10px/12px Verdana, var(--interface-font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lobby-ranking-point { text-align: right; }
+.lobby-ranking-my-point { font-size: 12px; line-height: 14px; text-align: center; }
+/* MyRankLabel (bradley 18 px, centred, letter spacing 1) under GlowFilter(white, 1.8, strength 16). */
+.lobby-ranking-my-rank {
+  box-sizing: border-box;
+  padding-top: 2px;
+  color: #000;
+  font: 18px/20px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 1px;
+  text-align: center;
+  -webkit-text-stroke: 2.4px #fff;
+  paint-order: stroke fill;
+  pointer-events: none;
+}

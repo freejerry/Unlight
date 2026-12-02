@@ -1,5 +1,7 @@
 import { createAuthExchange, createRegistrationVerifier } from './srp.js';
 import { applySessionKey, createFrameParser, encodeCommand, readReply, signedByte } from './wire.js';
+import { DATA_RANK_INFO_REQUEST, DATA_RANK_LIST_REQUEST, DATA_RANK_REPLY, DATA_RANK_LIST_REPLIES, RANKING_LIST, RANK_TYPE_TV,
+  createRankingData, readRank, readRankingList } from './lobby-ranking.js';
 import { createAchievementRecords, readAchievementRows, readAchievementVectorFields } from './achievement-data.js';
 import {
   FRIEND_PAGE_SIZE, FRIEND_WRITES, readFriendAvatarReply, readFriendPageReply, readFriendSearchReply, readFriendWriteReply,
@@ -5995,7 +5997,7 @@ export function observeWatchDuel(watchSocket, opening, { signal, onFinish, onSpe
 }
 
 function activeSession(auth, channels, playerId, sessionKey, { questData, avatarItemInventory, avatarPartInventory, ...initialData },
-  attachLobbyAvatar, lobbyStartupComplete, startupLobbyEvents, achievementRecords) {
+  attachLobbyAvatar, lobbyStartupComplete, startupLobbyEvents, achievementRecords, rankingSink = {}) {
   const lobby = channels.find(({ port }) => port === LOBBY_PORT);
   const data = channels.find(({ port }) => port === DATA_PORT);
   // GlobalchatServer.scSendHelp to GlobalChatCtrl.updateHelp: each call for help goes to RaidHelpView's listeners.
@@ -8487,6 +8489,37 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
   }
 
+  // RankingData: DataCtrl sends both requests with Const.SERVER_SB whenever the Data server is connected.
+  const lobbyRankingSubscriptions = new Set();
+  let lobbyRankingBlockNames = new Set();
+  const sendRanking = (command, fields) => {
+    if (!data?.verified || !initialData?.avatar || profileRequest?.channel === data) return false;
+    try { data.socket.send(command, fields); } catch { return false; }
+    return true;
+  };
+  const lobbyRankingByKind = new Map(RANKING_LIST.map(kind => [kind, createRankingData({
+    kind, half: kind === RANK_TYPE_TV, blockedNames: () => lobbyRankingBlockNames,
+    requestList: (offset, count) => sendRanking(DATA_RANK_LIST_REQUEST, [signedByte(kind), signedByte(offset), signedByte(count), 0]),
+    requestMine: () => sendRanking(DATA_RANK_INFO_REQUEST, [signedByte(kind), 0]),
+  })]));
+  const lobbyRankings = RANKING_LIST.map(kind => lobbyRankingByKind.get(kind));
+  const publishLobbyRanking = (event) => {
+    for (const subscription of [...lobbyRankingSubscriptions]) notifyLobbyListener(subscription.listener, event);
+  };
+  rankingSink.receive = (reply) => {
+    if (reply.command === DATA_RANK_REPLY) {
+      const { kind, rank, point } = readRank(reply);
+      lobbyRankingByKind.get(kind)?.updateMyRank(rank, point);
+      publishLobbyRanking({ kind: 'my-rank', rankType: kind });
+      return;
+    }
+    const kind = DATA_RANK_LIST_REPLIES[reply.command];
+    void readRankingList(reply).then(({ start, rows }) => {
+      lobbyRankingByKind.get(kind)?.updateData(start, rows);
+      publishLobbyRanking({ kind: 'list', rankType: kind });
+    }).catch(() => { /* A bad ranking list changes nothing. */ });
+  };
+
   // Every Flash server class hands sc_achievement_clear and sc_add_new_achievement to LobbyNotice, whose queue the
   // Lobby shows on return. The records follow as well.
   function receiveSceneAchievement(event) {
@@ -10218,6 +10251,13 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     readAchievementRecords() {
       return achievementRecords.read();
     },
+    /** RankingData.getList()[tab]: the ranking model a RankingArea tab reads. */
+    readLobbyRanking: tab => lobbyRankings[tab] ?? null,
+    subscribeLobbyRanking(listener, { signal } = {}) {
+      if (signal?.aborted || typeof listener !== 'function') return () => {};
+      return subscribeSessionValue(lobbyRankingSubscriptions, listener, signal);
+    },
+    setLobbyRankingBlockNames(names) { lobbyRankingBlockNames = new Set(names); },
     subscribeAchievementRecords(listener, options) {
       return achievementRecords.subscribe(listener, options);
     },
@@ -11100,6 +11140,7 @@ export async function startSession(username, password, { signal, onAuthenticated
   const startupAvatarPatch = {};
   const startupLobbyEvents = [];
   const achievementRecords = createAchievementRecords();
+  const rankingSink = { receive: null };
   let lobbyStartupComplete = false;
   let publishLobbyAvatar = (patch, command, marker, event) => {
     Object.assign(startupAvatarPatch, patch);
@@ -11176,6 +11217,11 @@ export async function startSession(username, password, { signal, onAuthenticated
         onPushedReply = (reply) => {
           if (channel.waitingForProfile) throw new SessionError('protocol');
           if (!channel.verified) return false;
+          if (reply.command === DATA_RANK_REPLY || reply.command in DATA_RANK_LIST_REPLIES) {
+            // RankingData: the Lobby ranking panel's replies; before the session opens nothing asked for them.
+            try { rankingSink.receive?.(reply); } catch { /* A bad ranking reply changes nothing. */ }
+            return true;
+          }
           try {
             if (reply.command === DATA_ACHIEVEMENT_BASELINE_REPLY && channel.recordBaselineAllowed) {
               achievementRecords.receiveBaseline(reply);
@@ -11204,7 +11250,7 @@ export async function startSession(username, password, { signal, onAuthenticated
     else achievementRecords.reset();
     return activeSession(auth, channels, playerId, sessionKeyBytes, initialData, (receiver) => {
       publishLobbyAvatar = receiver;
-    }, lobbyStartupComplete, startupLobbyEvents, achievementRecords);
+    }, lobbyStartupComplete, startupLobbyEvents, achievementRecords, rankingSink);
   } catch (error) {
     finishStartup();
     achievementRecords.close();
