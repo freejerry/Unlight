@@ -283,11 +283,13 @@ export function mountMatch(host, { session, signal, onBack, onFriendSearchInvali
     regions: true,
     rules: [
       ['#lobby-match-host-preview span[data-help]', node => node.dataset.help],
+      // The seats' CharaCardClips keep their binder help.
+      ['#lobby-match-host-preview [data-seat-card-id]', '所擁有的角色卡。'],
       ['#lobby-match-host-preview > *', '選擇中對戰房的資訊。'],
       ['.match-room-row-player', '在對戰房裡的虛擬人物名稱。'],
       ['.match-room-row-hit', '對戰房間'],
       ['#lobby-match-channel-list > *', '目前頻道的列表'],
-      ['#lobby-match-battle-point, #lobby-match-battle-record', '你的虛擬人物資訊'],
+      ['#lobby-match-battle-point, #lobby-match-battle-record, .avatar-portrait', '你的虛擬人物資訊'],
     ],
     enabled: () => getPreferences().toolTip && roomOverlay.hidden, signal: lifetime,
   });
