@@ -427,6 +427,8 @@
 
 其餘各點重拍或量測後維持原結論：
 
+- 第 1 點補充（以可顯示繁中的 Ruffle 重拍）：Flash 閘道加上 `--tcn-device-font <cwming.ttf>` 後，Ruffle 會畫出繁中裝置文字，提示可以直接對照。`UL.css` 的 `ToolTip` 沒有指定 `fontFamily`，Flash 用裝置字（cwTeX 明體、一般字重、句號靠左下）；新版原本用內嵌的 minchoB 粗明體，句號置中、字較粗。現改用 cwming 的子集 `lobby-art/hint-device.woff`（`extract_lobby_hint_font.py --device`），十二個提示的字形、起點與 Flash 一致，寬度差在 1.5 px 內。
+- 第 4 點補充：同一方式對照更新公告，段落接續、置中標題與紅字位置一致。Flash 的內文是裝置明體、行距約 13.5 px，新版是黑體、行距 17 px，同一頁能看到的行數較少；公告內文是任意文字，無法用子集字型涵蓋，這項差異保留。
 - 第 2 點：2x 截圖量到 Name、Gem、Exp 三欄的字級相同，墨跡的垂直中心都落在欄位中線（1337 對 1336.5）。
 - 第 3 點：大廳 2x 截圖分 30 區與 Flash 比較邊緣銳利度，各區比值 0.96 至 1.18（左上兩區是 Flash 的除錯文字）。
 - 第 5 點：逐段對照 `LobbyView`、`LobbyStandChara`、`AvatarView`、`AvatarClip`、`BG`、`Entrance` 的秒數，新版數值一致（背景與入口淡入淡出 0.8/SPEED；立繪 500 像素滑動 0.8/SPEED；虛擬人物層延遲 0.2/SPEED 後淡入 1.5/SPEED、離開時淡出 0.5/SPEED；登入後第一次另有 2.1/SPEED 的右移 200 像素滑入）。這個環境的 Ruffle 每秒只有 2 至 3 格，無法用 Flash 影格驗證速度，這一點只有程式碼層級的證據。

@@ -1187,6 +1187,8 @@ def create_app(
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-ap-tooltip.woff", {"Content-Type": "font/woff"}))
             app.router.add_get("/source-login/lobby-art/hint.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-art/hint.woff", {"Content-Type": "font/woff"}))
+            app.router.add_get("/source-login/lobby-art/hint-device.woff",
+                               serve_file(SOURCE_LOGIN_ROOT / "lobby-art/hint-device.woff", {"Content-Type": "font/woff"}))
             app.router.add_get("/source-login/lobby-art/status-digits.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-art/status-digits.woff", {"Content-Type": "font/woff"}))
             for name in (

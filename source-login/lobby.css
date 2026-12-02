@@ -397,10 +397,16 @@
 #lobby-news-close:focus-visible { outline: 2px solid #ffdf9c; outline-offset: -2px; }
 
 /* The Flex ToolTip that Entrance and FreeDuelCountScene create on ROLL_OVER: see .quest-battle-buff-tooltip.
-   hint.woff is minchoB (wt004.ttf) cut to these strings by tools/legacy-web/extract_lobby_hint_font.py. */
+   hint.woff is minchoB (wt004.ttf), the LoginInfoTitle font. UL.css gives ToolTip no fontFamily, so Flash draws it
+   as device text: hint-device.woff is cwming.ttf cut to the tip strings (extract_lobby_hint_font.py --device). */
 @font-face {
   font-family: "Unlight Lobby Hint Ming";
   src: url("./lobby-art/hint.woff") format("woff");
+  font-display: block;
+}
+@font-face {
+  font-family: "Unlight Lobby Hint Device";
+  src: url("./lobby-art/hint-device.woff") format("woff");
   font-display: block;
 }
 .flex-tooltip {
@@ -416,7 +422,7 @@
   background: rgb(0 0 0 / 95%);
   box-shadow: 0 2px 2px rgb(0 0 0 / 40%);
   color: #fff;
-  font: 12px/17px "Unlight Lobby Hint Ming", var(--interface-font, serif);
+  font: 12px/17px "Unlight Lobby Hint Device", var(--interface-font, serif);
   pointer-events: none;
 }
 

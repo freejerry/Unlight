@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Subset the historical minchoB (wt004.ttf) for the lobby's Flex ToolTip strings and the LoginInfoPanel title."""
+"""Subset the historical minchoB (wt004.ttf) for the LoginInfoPanel title, or with --device the historical
+cwming.ttf for the lobby's Flex ToolTip strings (ToolTip has no fontFamily in UL.css, so Flash draws device text)."""
 import argparse
 import re
 from hashlib import sha256
 from pathlib import Path
 
 FONT_SHA = "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e"
+DEVICE_FONT_SHA = "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e"
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ("app/client/src/view/scene/lobby/Entrance.as", "app/client/src/view/scene/common/FreeDuelCountScene.as",
            "app/client/src/view/scene/common/LoginInfoPanel.as")
@@ -25,11 +27,12 @@ def main():
     from fontTools import subset
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("font", type=Path, help="wt004.ttf")
-    parser.add_argument("output", type=Path, help="hint.woff")
+    parser.add_argument("font", type=Path, help="wt004.ttf, or cwming.ttf with --device")
+    parser.add_argument("output", type=Path, help="hint.woff, or hint-device.woff with --device")
+    parser.add_argument("--device", action="store_true", help="Subset the device font for the ToolTip strings")
     args = parser.parse_args()
-    if sha256(args.font.read_bytes()).hexdigest() != FONT_SHA:
-        raise ValueError("Expected the historical wt004.ttf")
+    if sha256(args.font.read_bytes()).hexdigest() != (DEVICE_FONT_SHA if args.device else FONT_SHA):
+        raise ValueError("Expected the historical cwming.ttf" if args.device else "Expected the historical wt004.ttf")
     text = "".join(sorted(set("".join(tcn_strings()) + "0123456789:[]")))
     options = subset.Options()
     options.name_IDs += [0, 13, 14]
