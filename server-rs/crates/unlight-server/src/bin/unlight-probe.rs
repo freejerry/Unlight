@@ -79,6 +79,15 @@ struct Args {
     /// `--smart`: chance (percent) per hand card (not in `keep`) to be thrown in as a move card.
     #[arg(long, default_value_t = 0)]
     dump_pct: u64,
+    /// `--smart`: chance (percent) to play defence cards in a defence phase.
+    #[arg(long, default_value_t = 100)]
+    defense_pct: u64,
+    /// `--smart`: chance (percent) to hold back each card that fits the phase.
+    #[arg(long, default_value_t = 12)]
+    skip_pct: u64,
+    /// Autoplay: answer no battle phase from this turn on (the move phase of the turn is still played); 0 = play on.
+    #[arg(long, default_value_t = 0)]
+    stop_turn: i64,
     /// Write the duel as JSON `{"commands": [{turn, opcode, fields}], "replies": [{opcode, fields}]}`.
     #[arg(long)]
     plan_out: Option<String>,
@@ -134,6 +143,9 @@ struct AutoPlay {
     attack_pct: u64,
     stay_pct: u64,
     dump_pct: u64,
+    defense_pct: u64,
+    skip_pct: u64,
+    stop_turn: i64,
     /// The hand right before the last own discard (recorded in `--plan-out`).
     hand_before: Vec<i64>,
 }
@@ -166,7 +178,7 @@ impl AutoPlay {
             let pos = left.iter().position(|(i, _)| *i == id).unwrap_or(0);
             let (tu, _) = self.face(id, up);
             let (td, _) = self.face(id, !up);
-            let skip = self.roll(100) < 12;
+            let skip = self.roll(100) < self.skip_pct;
             let extra = (tu == 5 || td == 5) && self.roll(100) < 30;
             let play_up = if tu == want || (extra && tu == 5) { Some(up) } else if td == want || (extra && td == 5) { Some(!up) } else { None };
             let Some(face) = play_up else { continue };
@@ -330,7 +342,7 @@ impl AutoPlay {
                 } else {
                     ("cs_deffence_card_add", "cs_deffence_done=;")
                 };
-                if !b(0) {
+                if !b(0) || (self.stop_turn > 0 && self.turn >= self.stop_turn) {
                     return vec![];
                 }
                 if self.attack_only && !name.contains("attack") {
@@ -343,7 +355,7 @@ impl AutoPlay {
                 }
                 if self.cards.is_some() && !self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_some()) {
                     let want = if !name.contains("attack") { 3 } else if self.dist <= 1 { 1 } else { 2 };
-                    let mut out = if want != 3 && self.roll(100) >= self.attack_pct { Vec::new() } else { self.smart_cards(want, add) };
+                    let mut out = if (want != 3 && self.roll(100) >= self.attack_pct) || (want == 3 && self.defense_pct < 100 && self.roll(100) >= self.defense_pct) { Vec::new() } else { self.smart_cards(want, add) };
                     out.push(done.into());
                     return out;
                 }
@@ -801,6 +813,9 @@ async fn main() -> anyhow::Result<()> {
         rng: args.policy_seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
         attack_pct: args.attack_pct,
         stay_pct: args.stay_pct,
+        defense_pct: args.defense_pct,
+        skip_pct: args.skip_pct,
+        stop_turn: args.stop_turn,
         dump_pct: args.dump_pct,
         script: match &args.duel_script {
             Some(f) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?),

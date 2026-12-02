@@ -197,6 +197,18 @@ impl Service for AuthServer {
         "AuthServer"
     }
 
+    /// `AuthServer.exit_server`: `Player.auth_off_all`, `Player.logout_all`, no `super`.
+    async fn exit_server(&self) -> anyhow::Result<()> {
+        crate::db::player::Player::auth_off_all(&self.pool).await?;
+        crate::db::player::Player::logout_all(&self.pool).await?;
+        tracing::info!("AuthServer: ShutDown!");
+        Ok(())
+    }
+
+    fn exit_logs_out(&self) -> bool {
+        false
+    }
+
     fn command_count(&self) -> usize {
         Request::COUNT
     }

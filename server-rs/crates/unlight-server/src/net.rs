@@ -12,12 +12,52 @@ use std::sync::Arc;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use unlight_protocol::{encode_server_frame, ClientFrameDecoder, Crypt, Inbound};
 
 use crate::constants::COMMAND_ERROR_MAX;
 
 static NEXT_CONN_ID: AtomicU64 = AtomicU64::new(1);
+
+/// How the process was told to stop: `Signal.trap(:TERM){exit_server}` of
+/// `ULServer.setup`, or an `Interrupt` that ends `EM.run`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stop {
+    Running,
+    /// SIGTERM: `exit_server`, then the reactor unbinds every connection.
+    Term,
+    /// SIGINT: the reactor unbinds every connection.
+    Interrupt,
+}
+
+fn stop_channel() -> &'static watch::Sender<Stop> {
+    static STOP: std::sync::OnceLock<watch::Sender<Stop>> = std::sync::OnceLock::new();
+    STOP.get_or_init(|| watch::channel(Stop::Running).0)
+}
+
+/// Tell every `serve` loop of the process to stop.
+pub fn request_stop(how: Stop) {
+    let _ = stop_channel().send(how);
+}
+
+/// Wait for SIGTERM or SIGINT and stop the servers the way the original does.
+pub fn spawn_signal_watch() {
+    tokio::spawn(async {
+        #[cfg(unix)]
+        {
+            let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) else { return };
+            tokio::select! {
+                _ = term.recv() => request_stop(Stop::Term),
+                _ = tokio::signal::ctrl_c() => request_stop(Stop::Interrupt),
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+            request_stop(Stop::Interrupt);
+        }
+    });
+}
 
 /// Ruby's `rescue => e` around a command or a timer: a panic (an exception
 /// the duel engine raised) becomes the error the caller logs, and the
@@ -135,22 +175,60 @@ pub trait Service: Send + Sync + 'static {
 
     /// `unbind`: the socket closed.
     fn unbind(&self, conn: &mut Self::Conn, ctx: &mut ConnCtx<Self::Control>) -> impl Future<Output = ()> + Send;
+
+    /// What an override of `exit_server` does before `super` (MatchServer) or instead of it (AuthServer).
+    /// An error is the exception that leaves the trap before the online players are logged out.
+    fn exit_server(&self) -> impl Future<Output = anyhow::Result<()>> + Send {
+        async { Ok(()) }
+    }
+
+    /// `ULServer.exit_server`: `@@online_list.clone.each_value{|o| o.logout if o}` (AuthServer does not call it).
+    fn exit_logs_out(&self) -> bool {
+        true
+    }
 }
 
 pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow::Result<()> {
     tracing::info!("{}: Start. {}", service.name(), listener.local_addr()?);
+    let mut stop = stop_channel().subscribe();
+    // What the connections are told: (stop, whether `exit_server` logs them out first).
+    let (conn_stop, _) = watch::channel((Stop::Running, false));
+    let mut conns = tokio::task::JoinSet::new();
     loop {
-        let (stream, addr) = listener.accept().await?;
-        let service = service.clone();
-        tokio::spawn(async move {
-            if let Err(e) = run_conn(service.clone(), stream, addr).await {
-                tracing::warn!("{}: connection error {e}", service.name());
+        tokio::select! {
+            accepted = listener.accept() => {
+                let (stream, addr) = accepted?;
+                let service = service.clone();
+                let stop = conn_stop.subscribe();
+                conns.spawn(async move {
+                    if let Err(e) = run_conn(service.clone(), stream, addr, stop).await {
+                        tracing::warn!("{}: connection error {e}", service.name());
+                    }
+                });
             }
-        });
+            Some(_) = conns.join_next(), if !conns.is_empty() => {}
+            _ = stop.changed() => break,
+        }
     }
+    let how = *stop.borrow();
+    let mut logout = false;
+    if how == Stop::Term {
+        match service.exit_server().await {
+            Ok(()) => logout = service.exit_logs_out(),
+            Err(e) => tracing::error!("{}: [exit_server] {e:#}", service.name()),
+        }
+    }
+    let _ = conn_stop.send((how, logout));
+    while conns.join_next().await.is_some() {}
+    Ok(())
 }
 
-async fn run_conn<S: Service>(service: Arc<S>, stream: TcpStream, addr: SocketAddr) -> anyhow::Result<()> {
+async fn run_conn<S: Service>(
+    service: Arc<S>,
+    stream: TcpStream,
+    addr: SocketAddr,
+    mut stop: watch::Receiver<(Stop, bool)>,
+) -> anyhow::Result<()> {
     let _ = stream.set_nodelay(true);
     let ip = addr.ip().to_string();
     tracing::info!("{}: [Connected IP:] {ip}", service.name());
@@ -220,6 +298,14 @@ async fn run_conn<S: Service>(service: Arc<S>, stream: TcpStream, addr: SocketAd
                 }
                 ctx.flush();
                 ctx.keep_pending = false;
+            }
+            _ = stop.changed() => {
+                // `exit_server` logs the online players out; the dying reactor then unbinds below.
+                if stop.borrow().1 {
+                    service.logout(&mut conn, &mut ctx).await;
+                    ctx.flush();
+                }
+                break;
             }
         }
     }

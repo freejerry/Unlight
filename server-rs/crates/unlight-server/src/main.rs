@@ -70,6 +70,7 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
     let args = Args::parse();
+    unlight_server::net::spawn_signal_watch();
     if args.init_schema && !std::path::Path::new(&args.db).exists() {
         std::fs::File::create(&args.db)?;
         db::create_schema(&db::connect(&args.db).await?).await?;
@@ -88,15 +89,7 @@ async fn main() -> anyhow::Result<()> {
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service: Arc<AuthServer> = AuthServer::with_user_limit(pool.clone(), args.user_limit).await?;
             service.spawn_timers();
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => {
-                    // AuthServer.exit_server
-                    unlight_server::db::player::Player::auth_off_all(&pool).await?;
-                    unlight_server::db::player::Player::logout_all(&pool).await?;
-                    tracing::info!("AuthServer: ShutDown!");
-                }
-            }
+            serve(service, listener).await?;
         }
         ServiceKind::Data => {
             // login_cert keys come from UNLIGHT_CONSTDATA_ENCRYPTKEY / UNLIGHT_IMAGEFILE_HASHKEY.
@@ -104,20 +97,16 @@ async fn main() -> anyhow::Result<()> {
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = DataServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("DataServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("DataServer: [ShutDown!]");
         }
         ServiceKind::Lobby => {
             let port = args.port.unwrap_or(ports::LOBBY);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = LobbyServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("LobbyServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("LobbyServer: [ShutDown!]");
         }
         ServiceKind::Quest => {
             db::duel_load::initialize_cpu_decks(&pool).await?;
@@ -125,10 +114,8 @@ async fn main() -> anyhow::Result<()> {
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = QuestServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("QuestServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("QuestServer: [ShutDown!]");
         }
         ServiceKind::Game => {
             // GameServer.setup: CharaCardDeck::initialize_CPU_deck.
@@ -139,10 +126,8 @@ async fn main() -> anyhow::Result<()> {
             let service = GameServer::new(pool.clone(), ClientKeys::from_env()).await?;
             service.spawn_timers();
             tracing::info!("GameServer Start: ip[0.0.0.0] port[{port}]");
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("GameServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("GameServer: [ShutDown!]");
         }
         ServiceKind::Match => {
             db::cache::ensure(&pool).await?;
@@ -150,20 +135,16 @@ async fn main() -> anyhow::Result<()> {
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = MatchServer::new(pool.clone(), ClientKeys::from_env(), port);
             service.setup().await?;
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("MatchServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("MatchServer: [ShutDown!]");
         }
         ServiceKind::GlobalChat => {
             let port = args.port.unwrap_or(ports::GLOBAL_CHAT);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = GlobalChatServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("GlobalChatServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("GlobalChatServer: [ShutDown!]");
         }
         ServiceKind::Raid => {
             // RaidServer.setup: CharaCardDeck::initialize_CPU_deck.
@@ -173,50 +154,40 @@ async fn main() -> anyhow::Result<()> {
             let service = RaidServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
             tracing::info!("RaidServer Start: port[{port}]");
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("RaidServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("RaidServer: [ShutDown!]");
         }
         ServiceKind::RaidRank => {
             let port = args.port.unwrap_or(ports::RAID_RANK);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = RaidRankServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("RaidRankServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("RaidRankServer: [ShutDown!]");
         }
         ServiceKind::Chat => {
             let port = args.port.unwrap_or(ports::CHAT);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = ChatServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("ChatServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("ChatServer: [ShutDown!]");
         }
         ServiceKind::RaidChat => {
             let port = args.port.unwrap_or(ports::RAID_CHAT);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = RaidChatServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("RaidChatServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("RaidChatServer: [ShutDown!]");
         }
         ServiceKind::RaidData => {
             let port = args.port.unwrap_or(ports::RAID_DATA);
             let listener = TcpListener::bind((args.bind.as_str(), port)).await?;
             let service = RaidDataServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("RaidDataServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("RaidDataServer: [ShutDown!]");
         }
         ServiceKind::Watch => {
             // WatchServer.setup: CharaCardDeck::initialize_CPU_deck.
@@ -227,10 +198,8 @@ async fn main() -> anyhow::Result<()> {
             let service = WatchServer::new(pool.clone(), ClientKeys::from_env());
             service.spawn_timers();
             tracing::info!("WatchServer Start: ip[0.0.0.0] port[{port}]");
-            tokio::select! {
-                r = serve(service, listener) => r?,
-                _ = tokio::signal::ctrl_c() => tracing::info!("WatchServer: [ShutDown!]"),
-            }
+            serve(service, listener).await?;
+            tracing::info!("WatchServer: [ShutDown!]");
         }
     }
     Ok(())

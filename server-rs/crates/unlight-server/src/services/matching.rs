@@ -1518,6 +1518,15 @@ impl Service for MatchServer {
         "MatchServer"
     }
 
+    /// `MatchServer.exit_server`: `self::server_channel.shut_down`, then `super`.
+    async fn exit_server(&self) -> anyhow::Result<()> {
+        let mut st = self.st.lock().await;
+        let Some(ch) = st.channel.as_mut() else { anyhow::bail!("undefined method `shut_down' for nil:NilClass") };
+        ch.state = DSS_DOWN;
+        let id = ch.id;
+        self.save_channel(id, "state", DSS_DOWN).await
+    }
+
     fn command_count(&self) -> usize {
         Request::COUNT
     }
