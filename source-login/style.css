@@ -20,7 +20,9 @@
 
 *, *::before { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top); }
+/* Flash draws the SWF's 1x bitmaps without smoothing, so on a HiDPI screen each source pixel stays a sharp block.
+   The browser's default bilinear upscale made the same art look soft next to the original. */
+body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top); image-rendering: pixelated; }
 
 #stage {
   --source-stage-gutter: linear-gradient(
@@ -327,12 +329,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   color: #000;
 }
 
-/* Compact ConfirmPanel scales the bitmap as a single plate. */
-#lobby-friend-confirm::before {
-  content: "";
-  border: 0;
-  background: url("/source-login/assets/panel_gene.png") 0 0 / 100% 100% no-repeat;
-}
+/* Flash scales the bitmap as a single plate here; the user asked for the proper nine-slice (2026-12-02). */
 
 #lobby-friend-confirm > .stage-panel-skin { display: none; }
 
@@ -434,13 +431,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #login-alert:is([data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) { min-block-size: 110px; }
 #login-alert[data-kind="no-operation-warning"] #login-alert-message { white-space: pre-line; }
 
-/* Compact Flex alerts share a stretched skin and focused OK frame. */
-#login-alert:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"], [data-kind="lobby-selectable-reward"],
-    [data-kind="lobby-main-item-used"], :is([data-kind^="lobby-friend-"], [data-layout="lobby-message"]))::before {
-  content: "";
-  border: 0;
-  background: url("/source-login/assets/panel_gene.png") 0 0 / 100% 100% no-repeat;
-}
+/* Compact Flex alerts: Flash stretches one plate; the user asked for the proper nine-slice (2026-12-02). */
 
 #login-alert:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"], [data-kind="lobby-selectable-reward"],
     [data-kind="lobby-main-item-used"], :is([data-kind^="lobby-friend-"], [data-layout="lobby-message"])) > .stage-panel-skin { display: none; }

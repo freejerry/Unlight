@@ -409,8 +409,8 @@
 - 入口提示：十個主功能按鈕在滑入時以原版 `ToolTipManager.createToolTip` 的位置（游標 X 減各按鈕偏移、Y 加 8）顯示說明，右下三顆星在 Option 的提示開啟時顯示於 X 541、游標 Y 減 32。 [原版入口](../../../app/client/src/view/scene/lobby/Entrance.as)
 - 更新情報改為原版 `LoginInfoPanel` 版面：`info_login` 底圖、標題 (310,166)、內文區 (260,200) 350×288 與原版捲軸、OK 鈕。 [原版](../../../app/client/src/view/scene/lobby/LoginInfoPanel.as)
 - 進退場依原始碼（`Unlight.SPEED` 1.7）：進場時背景與入口淡入 0.8/SPEED、左側立繪由 −580 滑到 −80、虛擬人物層延遲 0.2/SPEED 後以 1.5/SPEED 淡入。離開時立繪滑出、虛擬人物層以 0.5/SPEED 淡出。虛擬人物自身的滑入只在首次登入或更換部件時播放，返回大廳時原地淡入。
-- 刻意不同於原版的兩處（使用者 2026-12-02 要求）：底部 Name／Gem／Exp 三欄改為同一字級並垂直置中；好友邀請代碼視窗與 Raid 的代碼、分享等 `raid-flex-panel` 視窗改用 `panel_gene.png` 的九宮格（左 42、右 78、上 60、下 64）繪製，原版是整張拉伸。其餘仍整張拉伸的視窗：`#lobby-friend-confirm`、精簡版 `#login-alert`、`#quest-map-search-result`、主物品確認視窗與 `panel-skin.js`。
+- 刻意不同於原版的兩處（使用者 2026-12-02 要求）：底部 Name／Gem／Exp 三欄改為同一字級並垂直置中；好友邀請代碼視窗與 Raid 的代碼、分享等 `raid-flex-panel` 視窗改用 `panel_gene.png` 的九宮格（左 42、右 78、上 60、下 64）繪製，原版是整張拉伸。好友確認、精簡版提示、任務搜尋結果與主物品使用確認等小視窗也一併改為九宮格。
 - 成就通知：Quest、Game、Match、Raid、RaidData 與啟動後 Data 連線送來的成就完成與新成就，現在都進入大廳通知佇列，與原版 `LobbyNotice` 相同。尚未以實際達成成就的帳號實跑。
 - 任務：戰鬥右上對手欄顯示「Quest」；戰鬥紀錄可用原版捲軸捲動；地圖選單滑入時在舞台上緣裁切，不在畫布外顯示。
 - 任務戰鬥敵方出牌：量測結果是新前端在收到伺服器封包後 15 ms 內顯示敵方的牌，敵方出牌時間由 Ruby AI 決定（移動階段開始後約 8 秒）。尚未與 Flash 同場逐格對照。
-- 未解：畫面銳利度。Flash 以裝置解析度繪製向量與高解析位圖，新前端使用 1x 匯出圖，高 DPI 螢幕較模糊，需要分場景重新匯出 2x 圖。
+- 畫面銳利度：原版 SWF 內的圖是 1x 位圖，Flash 放大時不做平滑，高 DPI 螢幕上每個原始像素保持銳利；瀏覽器預設的雙線性放大讓新前端顯得模糊。`body` 改為 `image-rendering: pixelated`，大廳 2x 截圖與 Flash 逐區比對一致。左側立繪在 Flash 是平滑縮放，維持 `auto`。其餘場景內被縮放且在原版有平滑的圖尚未逐一核對。

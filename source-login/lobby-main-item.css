@@ -203,3 +203,16 @@
 }
 
 #lobby-main-item-use-confirm > button:focus-visible { outline: 2px solid #600; outline-offset: 1px; }
+
+/* panel_gene.png nine-slice (42, 78, 60, 64). Flash stretches the whole bitmap; the user asked for the proper grid. */
+#lobby-main-item-use-confirm { isolation: isolate; }
+#lobby-main-item-use-confirm::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  border: solid transparent;
+  border-width: 60px 42px 32px;
+  border-image: url("/source-login/assets/panel_gene.png") 60 42 32 42 fill stretch;
+  image-rendering: pixelated;
+}

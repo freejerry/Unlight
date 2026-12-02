@@ -336,7 +336,7 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
     confirm.setAttribute('aria-describedby', 'lobby-main-item-use-message');
     const [confirmX, confirmY, width, height] = useConfirm.panel;
     place(confirm, ...useConfirm.panel);
-    sprite(confirm, { url: '/source-login/assets/panel_gene.png', x: 0, y: 0, width, height });
+    // The plate is the nine-slice in lobby-main-item.css; Flash stretches panel_gene.png whole.
     add(confirm, 'h2', 'use-title').textContent = useConfirm.title;
     function confirmField(tag, id, source) {
       const node = add(confirm, tag, `use-${id}`);

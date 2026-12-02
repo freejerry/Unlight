@@ -738,14 +738,7 @@ button.quest-map-detail-land {
 
 #quest-map-search-result { width: 250px; height: 130px; }
 
-/* The original browser result stretches the full panel bitmap at this size. */
-#quest-map-search-result::before {
-  border: 0;
-  background: url("/source-login/assets/panel_gene.png") 0 0 / 100% 100% no-repeat;
-  content: "";
-}
-
-#quest-map-search-result > .stage-panel-skin { display: none; }
+/* Flash stretches the full panel bitmap at this size; the user asked for the proper nine-slice (2026-12-02). */
 
 #quest-map-search-result :is(p, button) { position: absolute; margin: 0; }
 
