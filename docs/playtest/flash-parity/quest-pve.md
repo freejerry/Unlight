@@ -695,3 +695,8 @@ q568 的第 5 格也可在真正戰鬥敗北後進入獎勵骰。隔離角色使
 第一張地圖已在 Chromium 以實際 Quest 認證、Back 及隔離 Ruby 連線驗證。中繼另驗 Chromium 端與伺服器端各 25 次正常關閉，均為 `1000` 且 `wasClean=true`。三次測試 TCP 重設得到 `1011`，畫面在收不到確認時會保留重登入提示。[地圖與兩筆庫存並排](/workspace/shared/unlight-web-port/flash-parity/quest-map/quest-map-inventory-comparison.png) · [重跑方法](qa.md#重跑任務地圖的庫存及返回)
 
 [原版 Ruffle 首場 PvE 與持久化](../README.md#L21) · [原版倒數](../README.md#L77) · [共用 AP／開始](../README.md#L179) · [第一回合手牌等早期原生測例](../README.md#L239) · [換角及雙戰鬥](../README.md#L313) · [同次登入結算](../README.md#L337) · [新建單卡，真 180 秒](../README.md#L349) · [雙卡續遊](../README.md#L357) · [固定舞台地圖驗收](../../../tools/legacy-web/check_source_lobby.py#L321)
+
+### 開始搜索面板的滑桿與區域名稱（2026-12-02 比對）
+
+與繁中 Flash 逐像素比對後修正：滑桿軌道是 3 px 高的 Halo 軌道（`#4b4b4b`、`#444444`、`#979797`），x 300 至 486；已選時間的紅色部分佔下方兩列（`#dd0d0d`、`#ff0000`），從 x 299 畫到滑塊中心。滑塊中心行程為 x 299 至 487，原本偏右 5 px。十一個刻度是 2 px 寬、5 px 高的半透明黑色，位於 y 349 至 353。區域名稱改為 13 px 並上移 1 px。
+

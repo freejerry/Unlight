@@ -789,7 +789,7 @@ button.quest-map-detail-land {
   text-shadow: 0 0 2px #000, 0 0 2px #000;
 }
 
-#quest-map-search-name { top: 30px; left: 230px; width: 135px; }
+#quest-map-search-name { top: 29px; left: 230px; width: 135px; font-size: 13px; }
 #quest-map-search-time-value { top: 43px; left: 25px; width: 200px; }
 #quest-map-search-thumbnail { position: absolute; top: 58px; left: 252px; }
 
@@ -818,20 +818,20 @@ button.quest-map-detail-land {
 
 .quest-map-search-ticks {
   position: absolute;
-  top: 73px;
-  left: 29px;
-  width: 188px;
-  height: 3px;
-  border-right: 1px solid #000;
-  background: repeating-linear-gradient(to right, #000 0 1px, transparent 1px 10%);
+  /* Flex Slider ticks as Flash draws them: eleven soft 2 px marks centred on the thumb's stops. */
+  top: 69px;
+  left: 28px;
+  width: 190px;
+  height: 5px;
+  background: repeating-linear-gradient(to right, rgb(0 0 0 / 55%) 0 2px, transparent 2px 18.8px);
   pointer-events: none;
 }
 
 #quest-map-search-time::-webkit-slider-runnable-track {
-  height: 2px;
-  margin-inline: 5px;
-  background: linear-gradient(#e00, #b30000) left top / var(--quest-time-complete, 0%) 100% no-repeat,
-    linear-gradient(#8c9393, #d7d8d8);
+  /* The thumb's centre travels x 299 to 487; the Halo track is drawn one pixel inside both ends. */
+  height: 3px;
+  background: linear-gradient(#dd0d0d 0 1px, #f00 1px 2px) 6px 1px / calc(var(--quest-time-complete, 0%) * .94) 2px no-repeat,
+    linear-gradient(#4b4b4b 0 1px, #444 1px 2px, #979797 2px 3px) 7px 0 / 187px 100% no-repeat;
 }
 
 #quest-map-search-time::-webkit-slider-thumb {
