@@ -21,7 +21,7 @@
 | 右側 `btn_achi` 紀錄 | `AchievementListView` | 收合回同一大廳 | 延續 |
 | 右側 `btn_f_list` 好友 | `FriendListView` | 停更新 timer，收合 | 延續 |
 | 右側 `btn_map_item` 道具 | `ItemListView` | 速查面板橫向滑出 | 延續 |
-| `btn_info` | `EventInfoPanel` | 事件資訊面板收合 | 延續 |
+| `btn_info` | `EventInfoPanel` | 事件資訊面板收合。繁中 `entrance_ch.swf` 把按鈕放在舞台外，玩家點不到 | 延續 |
 
 [全場景入口與返回](../../../app/client/src/view/LobbyView.as#L484) · [設定與牌組](../../../app/client/src/view/LobbyView.as#L784) · [道具與商店](../../../app/client/src/view/LobbyView.as#L915) · [暗房與圖書館](../../../app/client/src/view/LobbyView.as#L1060) · [序號與事件資訊入口](../../../app/client/src/view/scene/lobby/Entrance.as#L763)
 
@@ -269,7 +269,7 @@
 ## 公告、事件資訊與聊天
 
 - `/public/news.xml` 含一般更新與定時公告。真實 `LobbyNotice/NoticePanel` 在進場後逐項檢查，其餘服務通知又包含好友、獎品及可選獎品。面板上層 `y−120→0`、0.3s Quad.easeOut，關閉 0.15s sine-out，更新文欄 `(260,200) 350×288`。原版清除、獎品選擇及成就更新各有服務協議。原生安全 XML 公告可控制顯示及本頁已讀，但不能替使用者發原服務 clear 或領獎。 [News.as](../../../app/client/lib/News.as#L23) · [LobbyView.as](../../../app/client/src/view/LobbyView.as#L319) · [NoticePanel.as](../../../app/client/src/view/scene/lobby/NoticePanel.as#L893) · [NoticePanel.as](../../../app/client/src/view/scene/lobby/NoticePanel.as#L1407)
-- `Announce` 是頂部 760×50 的非互動文字卷軸，依 10 分鐘檢查及公告時間窗。`btn_info` 是事件資訊面板，從 `(380,340)`、scale0 於 0.15s Quad.easeOut 放大到 `(0,0)`。`_talkButton.getShowThread` 在原版 LobbyView 註解。GlobalChat 建線服務多人求助更新／接受和路由，未證明大廳有一般聊天 UI。原生目前保留已驗證 GlobalChat 及 XML 公告，聊天區是透明位置。 [Announce.as](../../../app/client/src/view/utils/Announce.as#L35) · [EventInfoPanel.as](../../../app/client/src/view/scene/lobby/EventInfoPanel.as#L35) · [LobbyView.as](../../../app/client/src/view/LobbyView.as#L315) · [GlobalChatCtrl.as](../../../app/client/src/controller/GlobalChatCtrl.as#L148)
+- `Announce` 是頂部 760×50 的非互動文字卷軸，依 10 分鐘檢查及公告時間窗。`btn_info` 是事件資訊面板，從 `(380,340)`、scale0 於 0.15s Quad.easeOut 放大到 `(0,0)`。繁中素材 `entrance_ch.swf` 把 96×24 的 `btn_info` 放在 x −172 至 −76、y 548 至 572，整顆在 760×680 舞台左側之外，原始碼沒有任何地方移動它，所以繁中 Flash 開不出這個面板（2026-12-02 在 Ruffle 點擊大廳四處也沒有面板）。新版因此不提供入口，`entrance_info_ch.swf` 也不匯出。`_talkButton.getShowThread` 在原版 LobbyView 註解。GlobalChat 建線服務多人求助更新／接受和路由，未證明大廳有一般聊天 UI。原生目前保留已驗證 GlobalChat 及 XML 公告，聊天區是透明位置。 [Announce.as](../../../app/client/src/view/utils/Announce.as#L35) · [EventInfoPanel.as](../../../app/client/src/view/scene/lobby/EventInfoPanel.as#L35) · [LobbyView.as](../../../app/client/src/view/LobbyView.as#L315) · [GlobalChatCtrl.as](../../../app/client/src/controller/GlobalChatCtrl.as#L148)
 
 ## 原生現況與首個安全交付
 
