@@ -1,7 +1,8 @@
 // The Flex ComboBox dropdown in the Halo skin, as the original draws it: it opens under the field, shows at most
 // `rowCount` rows, marks the selected row with the theme colour and scrolls by whole rows with a 16 px scroll bar.
 // The <select> stays the value holder and keyboard control; `list` is an empty positioned sibling.
-export function mountFlexComboBox(select, list, { x, y, width, rowHeight = 20, rowCount = 5, signal } = {}) {
+// flex-combo.js is the button based ComboBox of the Match and Raid panels.
+export function mountFlexSelectList(select, list, { x, y, width, rowHeight = 20, rowCount = 5, signal } = {}) {
   let top = 0;
   list.hidden = true;
   list.classList?.add('flex-combobox-list');

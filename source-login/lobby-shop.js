@@ -3,7 +3,7 @@ import { playBackClick } from './bgm.js';
 import { renderActionCard } from './battle-card.js';
 import { renderCharacterCard } from './character-card.js';
 import { loadCharacterNextGrowthCatalog, readCharacterNextGrowth } from './character-card-next.js';
-import { mountFlexComboBox } from './flex-combobox.js';
+import { mountFlexSelectList } from './flex-select-list.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { bindLobbyFriendIndicator } from './lobby.js';
@@ -391,7 +391,7 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const quantity = field('select', 'quantity', '', 305, 50, 35, 18);
     quantity.setAttribute('aria-label', '購買數量');
     // AmountSelectComboBox: dropdownWidth 50, five rows of 22 px under the 35 x 18 field.
-    const { close: closeAmountList } = mountFlexComboBox(quantity, add(confirm, 'div', 'lobby-shop-buy-quantity-list'),
+    const { close: closeAmountList } = mountFlexSelectList(quantity, add(confirm, 'div', 'lobby-shop-buy-quantity-list'),
       { x: 305, y: 68, width: 50, rowHeight: 22, signal: lifetime });
     const quoteBar = paint(confirm, art.purchaseBalance, 55, 90);
     const current = field('output', 'gems-before', '', 155, 89, 100, 20);

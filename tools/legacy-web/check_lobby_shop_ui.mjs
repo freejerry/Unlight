@@ -258,7 +258,7 @@ const stubs = {
     if (card.id === 11 || card.id === 301) nextPaints.set(canvas, options);
     return true;
   } },
-  './flex-combobox.js': { mountFlexComboBox: (select, list, options) => {
+  './flex-select-list.js': { mountFlexSelectList: (select, list, options) => {
     amountLists.push([select.id, list.id, options.x, options.y, options.width, options.rowHeight]);
     return { close: () => {} };
   } },

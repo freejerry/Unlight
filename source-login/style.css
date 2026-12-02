@@ -651,7 +651,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 .flex-scrollbar-halo > .flex-scrollbar-thumb { left: 4px; }
 .flex-scrollbar > .flex-scrollbar-thumb:active { border-image-source: url("./quest-art/chat-scroll-cursor1.png"); }
 
-/* flex-combobox.js: the Flex ComboBox dropdown and its Halo scroll bar, sampled from the Flash frame
+/* flex-select-list.js: the Flex ComboBox dropdown and its Halo scroll bar, sampled from the Flash frame
    (themeColor #ff0000 gives the #ff7f7f selection). */
 .flex-combobox-list {
   position: absolute;
@@ -671,7 +671,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   white-space: nowrap;
 }
 .flex-combobox-list[data-scrollable='true'] > .flex-combobox-row { margin-right: 16px; }
-.flex-combobox-row:hover { background: #ffb5b5; }
+.flex-combobox-row:hover { background: #ffcccc; }
 .flex-combobox-row[data-selected] { background: #ff7f7f; }
 .flex-combobox-bar {
   position: absolute;

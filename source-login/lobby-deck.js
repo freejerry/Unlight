@@ -5,7 +5,7 @@ import {
   planDeckRemovalEquipment, planDeckRosterRemoval, planDeckSlotEdit, planDeckSlotSwap, readDeckEventColors, removedDeckSlotCost,
 } from '/session.js';
 import { playBackClick, playQuestBattleEffect } from './bgm.js';
-import { mountFlexComboBox } from './flex-combobox.js';
+import { mountFlexSelectList } from './flex-select-list.js';
 import { mountAvatarLayer } from './avatar-layer.js';
 import { lobbyCardAbNames, renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
@@ -872,8 +872,8 @@ export function mountLobbyDeck(host, {
     const filter = element(controls, 'select', 'lobby-deck-select', 'filter');
     filter.setAttribute('aria-label', '搜尋角色');
     // SortArea and SelectArea ComboBoxes: dropdownWidth 95 under the 96 x 18 fields at y 423, five and ten rows.
-    mountFlexComboBox(sort, element(controls, 'div', 'lobby-deck-select-list'), { x: 24, y: 441, width: 95, signal });
-    mountFlexComboBox(filter, element(controls, 'div', 'lobby-deck-select-list'), { x: 452, y: 441, width: 95, rowCount: 10, signal });
+    mountFlexSelectList(sort, element(controls, 'div', 'lobby-deck-select-list'), { x: 24, y: 441, width: 95, signal });
+    mountFlexSelectList(filter, element(controls, 'div', 'lobby-deck-select-list'), { x: 452, y: 441, width: 95, rowCount: 10, signal });
     function paintSortOptions() {
       const slotBrowse = slotKinds.has(category);
       sort.replaceChildren();

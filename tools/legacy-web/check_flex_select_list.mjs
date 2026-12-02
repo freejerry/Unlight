@@ -24,7 +24,7 @@ class Node {
 }
 
 globalThis.document = { createElement: tag => new Node(tag) };
-const { mountFlexComboBox } = await import('../../source-login/flex-combobox.js');
+const { mountFlexSelectList } = await import('../../source-login/flex-select-list.js');
 
 function mount(count, value, options = {}) {
   const select = new Node('select');
@@ -36,7 +36,7 @@ function mount(count, value, options = {}) {
   }
   select.value = String(value);
   const list = new Node('div');
-  mountFlexComboBox(select, list, { x: 24, y: 441, width: 95, ...options });
+  mountFlexSelectList(select, list, { x: 24, y: 441, width: 95, ...options });
   return { select, list };
 }
 
