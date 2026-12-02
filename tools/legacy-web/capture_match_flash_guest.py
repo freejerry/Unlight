@@ -108,6 +108,8 @@ def main():
                                                           "the guest's first status icon")
     parser.add_argument("--host-shots", action="store_true",
                         help="Also save the native host's stage whenever it changes (host-stage-NNN.png)")
+    parser.add_argument("--hover-tour", default="", help="Stage points X,Y;X,Y;... both pointers rest on in turn, "
+                        "saving tip-NN-flash.png and tip-NN-host.png")
     parser.add_argument("--chat-tabs", action="store_true",
                         help="Both clients click the Chat, Game and All log tabs in turn; saves tab-<name>-<client>.png")
     args = parser.parse_args()
@@ -174,6 +176,26 @@ def main():
                     guest.screenshot(path=str(args.out / f"tab-{name}-flash.png"), clip=clip)
                     host.screenshot(path=str(args.out / f"tab-{name}-host.png"))
             record.frames = plain.frames
+        if args.hover_tour:
+            # Rest both pointers on each stage point for the Flex help tip (0.5 s), one point every 7 s from 45 s after
+            # the guest joins; the pointer comes in from the side so each point is a fresh roll over.
+            tour = [tuple(int(value) for value in point.split(",")) for point in args.hover_tour.split(";")]
+            before, joined, clip = record, time.monotonic(), {"x": STAGE_X, "y": STAGE_Y, "width": 780, "height": 680}
+            total = len(tour)
+
+            def record(force=False):
+                before(force)
+                if tour and time.monotonic() - joined > 45 + 7 * (total - len(tour)):
+                    x, y = tour.pop(0)
+                    index = total - len(tour)
+                    for page, dx, dy in ((guest, STAGE_X, STAGE_Y), (host, 0, 0)):
+                        page.mouse.move(dx + x - 8, dy + y - 8)
+                        page.mouse.move(dx + x, dy + y, steps=4)
+                    guest.wait_for_timeout(2500)
+                    guest.screenshot(path=str(args.out / f"tip-{index:02d}-flash.png"), clip=clip)
+                    host.screenshot(path=str(args.out / f"tip-{index:02d}-host.png"))
+                    print("tip", index, x, y, flush=True)
+            record.frames = before.frames
         at(guest, 185, 68, 1500)   # the host's room
         at(guest, 440, 294, 1000)  # join
         record(force=True)
