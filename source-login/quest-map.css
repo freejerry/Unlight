@@ -140,7 +140,7 @@
 .quest-battle-chat-log { position: absolute; }
 .quest-battle-game-log { overflow: hidden scroll; scrollbar-width: none; padding: 1px 2px 0; box-sizing: border-box; color: #fff; font: 10px/15.5px Verdana, var(--interface-font), sans-serif; pointer-events: auto; }
 .quest-battle-game-log::-webkit-scrollbar { display: none; }
-.quest-battle-game-log[data-scrollable='true'] { padding-right: 12px; }
+.quest-battle-game-log[data-scrollable='true'] { padding-right: 18px; }
 .quest-battle-chat-tab-button { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto; }
 .quest-battle-chat-tab[hidden], .quest-battle-game-log[hidden] { display: none; }
 .quest-battle-game-log-line { margin: 0; text-indent: 1px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -164,7 +164,12 @@
 }
 .quest-battle-chat-label, .quest-battle-skill-name { position: absolute; text-align: center; }
 /* ChatTab and SelectedChatTab: bradley 14 with letterSpacing 2. */
-.quest-battle-chat-label { font: 14px/24px "Bradley Gratis", Georgia, serif; letter-spacing: 2px; }
+/* ChatArea tab labels: ChatTab (bradley 14, letterSpacing 2) under GlowFilter(0xffffff, 1, 2, 2, 16). */
+.quest-battle-chat-label {
+  font: 14px/18px "Bradley Gratis", Georgia, serif;
+  letter-spacing: 2px;
+  text-shadow: 1px 0 #fff, -1px 0 #fff, 0 1px #fff, 0 -1px #fff, 1px 1px #fff, -1px 1px #fff, 1px -1px #fff, -1px -1px #fff;
+}
 .quest-battle-skill-name {
   overflow: hidden;
   color: #c0c0c0;

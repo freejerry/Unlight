@@ -108,6 +108,8 @@ def main():
                                                           "the guest's first status icon")
     parser.add_argument("--host-shots", action="store_true",
                         help="Also save the native host's stage whenever it changes (host-stage-NNN.png)")
+    parser.add_argument("--chat-tabs", action="store_true",
+                        help="Both clients click the Chat, Game and All log tabs in turn; saves tab-<name>-<client>.png")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
     flash_origin = f"http://127.0.0.1:{args.flash_port}"
@@ -155,6 +157,23 @@ def main():
             flash_record, host_record = record, Recorder(host, args.out, prefix="host-stage")
             record = lambda force=False: (flash_record(force), host_record(force))
             record.frames = flash_record.frames
+        if args.chat_tabs:
+            # ChatBase tab_a/b/c on the stage; one step every 12 s from 60 s after the guest joins.
+            steps = [("chat", (478, 596)), ("game", (478, 619)), ("all", (478, 573))]
+            plain, joined, clip = record, time.monotonic(), {"x": STAGE_X, "y": STAGE_Y, "width": 780, "height": 680}
+
+            def record(force=False):
+                plain(force)
+                if steps and time.monotonic() - joined > 60 + 12 * (3 - len(steps)):
+                    name, (x, y) = steps.pop(0)
+                    at(guest, x, y, 0)
+                    host.mouse.click(x, y)
+                    guest.mouse.move(STAGE_X + 620, STAGE_Y + 300)
+                    host.mouse.move(620, 300)
+                    guest.wait_for_timeout(1500)
+                    guest.screenshot(path=str(args.out / f"tab-{name}-flash.png"), clip=clip)
+                    host.screenshot(path=str(args.out / f"tab-{name}-host.png"))
+            record.frames = plain.frames
         at(guest, 185, 68, 1500)   # the host's room
         at(guest, 440, 294, 1000)  # join
         record(force=True)

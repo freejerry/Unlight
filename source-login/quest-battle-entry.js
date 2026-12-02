@@ -1622,15 +1622,6 @@ function renderChatDecoration(battle, chat, { tabs = false } = {}) {
   const decoration = layer(battle, 'quest-battle-chat-decoration', 16, 'quest-battle-chat-decoration');
   decoration.setAttribute('aria-hidden', 'true');
   sprite(decoration, chat.base);
-  if (chat.log) {
-    const { x, y, width, height, color, opacity } = chat.log;
-    const log = document.createElement('div');
-    log.className = 'quest-battle-chat-log';
-    place(log, x, y, width, height);
-    log.style.background = color;
-    log.style.opacity = opacity;
-    decoration.append(log);
-  }
   // ChatArea(true) in Game and Match shows ChatBase's tab_a/b/c buttons; Quest's ChatArea(false) hides them.
   if (tabs) {
     for (const [index, tab] of (chat.tabs ?? []).entries()) {
@@ -1641,6 +1632,16 @@ function renderChatDecoration(battle, chat, { tabs = false } = {}) {
       // SimpleButton states share one footprint; the view swaps the drawn state.
       for (const state of ['up', 'over', 'down']) if (tab[state]?.file) image.dataset[state] = art + tab[state].file;
     }
+  }
+  // ChatArea adds its TextAreas above ChatBase, so the log's background covers the first column of the tabs.
+  if (chat.log) {
+    const { x, y, width, height, color, opacity } = chat.log;
+    const log = document.createElement('div');
+    log.className = 'quest-battle-chat-log';
+    place(log, x, y, width, height);
+    log.style.background = color;
+    log.style.opacity = opacity;
+    decoration.append(log);
   }
   for (const [index, { text, x, y, width, height, color }] of chat.labels.entries()) {
     const label = document.createElement('span');
@@ -1702,8 +1703,9 @@ function renderGameLog(battle, chat) {
   root.setAttribute('aria-label', '對戰記錄');
   place(root, area.x, area.y, area.width, area.height);
   root.dataset.tab = 'all';
-  const bar = layer(battle, 'quest-battle-game-log-bar', 17, 'flex-scrollbar');
-  place(bar, area.x + area.width - 10, area.y, 10, area.height);
+  // The Flex VScrollBar is 16 px wide inside the TextArea; GameChatScrollBar only skins its arrows and thumb.
+  const bar = layer(battle, 'quest-battle-game-log-bar flex-scrollbar flex-scrollbar-halo', 17);
+  place(bar, area.x + area.width - 16, area.y, 16, area.height);
   mountFlexScrollBar(bar, root, { line: 15.5 });
   let shown = 0;
   let last = 0;

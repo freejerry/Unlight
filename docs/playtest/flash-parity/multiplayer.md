@@ -128,6 +128,15 @@
 
 新版補上 Flash `ChatArea` 的對戰記錄。Ruby 以 `sc_message_str_data`（Game `SC6`、Quest `SC36`）送出「編號:參數」，新版照 `DuelMessage.as` 的繁中表轉成文字，`sc_message`（`SC5`／`SC35`）則原樣顯示。開場在 `SC10` 之前送出的「開始遊戲與 對手」由開場觀察者先收下，接進戰鬥後的記錄。訊息走同一個 Game 觀察者，但不改變戰鬥狀態，也不會讓戰鬥轉為無法確認。文字依 `GameChatArea`：白色 10px、每行約 15.5px，畫在 (168,560) 285×68 的區域，保留最近 999 行並捲到最新一行。實跑：3vs3 開局後顯示「開始遊戲與 對手名」「開始Multi Duel」「相手 取得主動權」「現在的距離 2」，與 Flash 同局的行位一致（Ruffle 缺中文字形，只看得到英數部分）。 [新版訊息區](multiplayer-3v3/21-native-game-log.jpg) · [訊息表](../../../web-client/duel-message.js)
 
+2026-12-02 使用者回報後，以同一場 1vs1（新版房主、Flash 訪客）逐像素對照 `ChatArea` 的分頁與捲軸並修正：
+
+- **分頁按鈕左緣。** `tab_a/b/c` 的圖從 x 452 起，前兩欄是白色。Flash 的 `TextArea`（168,560 285×68）加在 `ChatBase` 之上，底色蓋住第一欄，所以只看得到 x 453 的一欄白邊。新版原本把紀錄底色放在分頁圖下方，露出兩欄白邊；現在底色排在分頁圖之後。三個分頁各自選取時，x 449–456 的像素與 Flash 相同。
+- **分頁文字。** `ChatArea.initializeTab` 給 Label 加 `GlowFilter(0xffffff,1,2,2,16)`；新版補上 1px 白色描邊，行高由 24px 改為 18px（原本文字低 3px）。
+- **捲軸。** 新版的捲軸節點少了 `flex-scrollbar` class，箭頭與滑塊都沒有定位。Flash 的 Flex `VScrollBar` 寬 16px、在文字區內側（x 437–452），外框 1px 灰、軌道 `#1a1a1a`，`GameChatScrollBar` 的 10px 箭頭與 8px 滑塊置中。新版照此繪製，出現捲軸時文字右側留 18px。
+- 尚未對齊：Ruffle 以 cwming 顯示時紀錄行距約 12px，新版沿用先前量到的 15.5px（當時 Ruffle 沒有中文字形）。真正的 Flash Player 用哪個裝置字型無法在此確認，先不動。
+
+[分頁與捲軸對照](/mnt/project-files/duel-chat-ui/tabs-scrollbar.png) · [ChatArea.as](../../../app/client/src/view/scene/game/ChatArea.as#L251) · [ChatBase.as](../../../app/client/src/view/image/game/ChatBase.as#L99)
+
 真人對戰另有 `ChatBase` 的三顆分頁按鈕（`tab_a/b/c`，由 `chat_base.swf` 抽出 up 狀態，`extract_quest_detail_art.py --chat-tabs`）。開場三顆都顯示，點選的那顆隱藏、標籤轉紅（`SelectedChatTab`），其餘標籤為黑。All 與 Game 顯示對戰記錄，Chat 是另一個聊天區，不含對戰記錄。任務用 `ChatArea(false)`，不顯示分頁按鈕。實跑在 3vs3 移動後依序點 Chat、Game、All 驗證。Flex 4 的 SwfxPrinter 把 `DefineShape4` 輸出成 `DefineShape6`，抽圖工具已視為同一種。 [Game 分頁](multiplayer-3v3/22-native-chat-tab-game.jpg)
 
 ### 聊天

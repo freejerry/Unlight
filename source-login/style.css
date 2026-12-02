@@ -638,4 +638,15 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   border-image: url("./quest-art/chat-scroll-cursor3.png") 3 3 3 2 fill;
 }
 .flex-scrollbar > .flex-scrollbar-thumb:hover { border-image-source: url("./quest-art/chat-scroll-cursor2.png"); }
+/* The default Halo track as the duel log shows it: 16 px, a 1 px grey frame around a #1a1a1a track, skins centred. */
+.flex-scrollbar-halo {
+  background:
+    linear-gradient(#7f7f7f, #7f7f7f) top / 100% 1px no-repeat,
+    linear-gradient(#616161, #616161) bottom / 100% 1px no-repeat,
+    linear-gradient(#7f7f7f, #616161) left / 1px 100% no-repeat,
+    linear-gradient(#7f7f7f, #616161) right / 1px 100% no-repeat,
+    #1a1a1a;
+}
+.flex-scrollbar-halo > span { left: 3px; }
+.flex-scrollbar-halo > .flex-scrollbar-thumb { left: 4px; }
 .flex-scrollbar > .flex-scrollbar-thumb:active { border-image-source: url("./quest-art/chat-scroll-cursor1.png"); }

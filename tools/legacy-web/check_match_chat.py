@@ -134,6 +134,19 @@ def main():
         wait_opacity(talk, "0", 3)
         talk_samples = host.evaluate("globalThis.__talk")
         assert max(talk_samples) == 1 and talk_samples[0] == 0 and talk_samples[-1] == 0, talk_samples
+        # ChatArea: the TextArea background covers the tabs' first column, the labels carry a white glow, and
+        # the Flex scroll bar is the 16 px Halo track inside the area.
+        layout = host.evaluate("""() => {
+          const tab = document.querySelector('.quest-battle-chat-tab'), log = document.querySelector('.quest-battle-chat-log');
+          const bar = document.querySelector('.quest-battle-game-log-bar');
+          return { log: [log.style.left, log.style.top, log.style.width, log.style.height],
+            logAboveTab: Boolean(tab.compareDocumentPosition(log) & Node.DOCUMENT_POSITION_FOLLOWING),
+            glow: getComputedStyle(document.querySelector('.quest-battle-chat-label')).textShadow.split('rgb').length - 1,
+            bar: [bar.className.includes('flex-scrollbar-halo'), bar.style.left, bar.style.width,
+              getComputedStyle(bar.querySelector('.flex-scrollbar-up')).left] };
+        }""")
+        assert layout == {"log": ["168px", "560px", "285px", "68px"], "logAboveTab": True, "glow": 8,
+                          "bar": [True, "437px", "16px", "3px"]}, layout
         host.locator("#quest-battle-chat-tab-chat").click()
         expect(host.locator('.quest-battle-game-log-line[data-kind="game"]').first).to_be_hidden()
         expect(host.locator('.quest-battle-game-log-line[data-kind="chat"]')).to_be_visible()
