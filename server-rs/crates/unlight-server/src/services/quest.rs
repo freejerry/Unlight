@@ -407,7 +407,16 @@ impl QuestServer {
             wild_items: None,
         };
         // Ruby's Kernel#rand is seeded at process start; UNLIGHT_DUEL_SEED pins it for comparisons.
-        let seed = std::env::var("UNLIGHT_DUEL_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or_else(rand::random);
+        // A comma list gives one seed per quest duel in start order (the last one repeats).
+        static SEEDED_DUELS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let seed = std::env::var("UNLIGHT_DUEL_SEED")
+            .ok()
+            .and_then(|s| {
+                let list: Vec<&str> = s.split(',').collect();
+                let n = SEEDED_DUELS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                list.get(n).or(list.last()).and_then(|v| v.trim().parse().ok())
+            })
+            .unwrap_or_else(rand::random);
         let mut w = Box::new(World::new_multi_duel(m, RubyRandom::new(seed), crate::time::now_micros(), p));
         // do_determine_session
         let join = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
