@@ -4945,6 +4945,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         try {
           const distance = readQuestPublicMoveDistanceReply(reply);
           if (distance && fogShown) {
+            // With both sides in the fog the last field status comes before the distance: take one more after it.
+            if (fogShown === 'ending') fogShown = false;
+            startDistance = distance;
             standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
               sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: 'player', op: 'distance', distance,
             })]);
@@ -5115,7 +5118,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (QUEST_STAND_FORM_REPLIES.includes(reply.command)) {
         const { player, ...form } = readQuestStandFormReply(reply);
         if (form.op === 'fog-on' || (form.op === 'field' && form.kind === 1 && form.turn > 0)) fogShown = true;
-        else if (form.op === 'field' && form.kind === 1) fogShown = false;
+        else if (form.op === 'field' && form.kind === 1 && fogShown) fogShown = 'ending';
+        else if (form.op === 'fog-off') fogShown = false;
+        // Duel.setDistance: the hidden distance (4) while a character is lost in the fog, the stated one after.
+        if (form.op === 'fog-on') startDistance = 4;
+        else if (form.op === 'fog-off' && form.distance >= 1 && form.distance <= 3) startDistance = form.distance;
         standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
           sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: player ? 'player' : 'opponent', ...form,
         })]);

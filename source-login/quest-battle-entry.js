@@ -2977,7 +2977,13 @@ async function renderBattleHud(battle, sourceAvatar, {
       const holder = document.createDocumentFragment();
       drawStand(holder, stands, side, actor.cardId, Number(battle.dataset.distance), false, distanceArt, { dolls: event.count });
       const doll = holder.querySelector('.quest-battle-stand-doll');
-      if (doll) stand.after(doll);
+      if (!doll) return;
+      // The doll is a child of the stand's clip, so it carries the tone the fog gave the stand.
+      doll.style.opacity = stand.style.opacity;
+      doll.style.filter = stand.style.filter;
+      stand.after(doll);
+      const hidden = fogStands[side]?.[1];
+      if (hidden) fogStands[side][1] = [...hidden.filter(image => image.isConnected), doll];
       return;
     }
     let form;

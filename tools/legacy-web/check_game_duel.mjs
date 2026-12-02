@@ -373,10 +373,12 @@ test('transform, cat state and stuffed toy events reach the scene in arrival ord
     { sequence: 10, side: 'player', op: 'fog-off', distance: 3 },
   ]);
   // check_field_status_finish_turn: the true distance (SC40) comes before the fog's last field status.
-  receive('002802', `0042${int(1)}${int(1)}${int(0)}`, '002803');
+  // With both sides hidden the first card's field status comes before the distance, which is still taken once.
+  receive(`0042${int(1)}${int(1)}${int(1)}`, '002800', `0042${int(1)}${int(1)}${int(0)}`, '002802', '002803');
   await settle();
   assert.deepEqual(duel.snapshot.standFormEvents.slice(10), [
-    { sequence: 11, side: 'player', op: 'distance', distance: 2 },
+    { sequence: 11, side: 'player', op: 'field', kind: 1, power: 1, turn: 1 },
     { sequence: 12, side: 'player', op: 'field', kind: 1, power: 1, turn: 0 },
+    { sequence: 13, side: 'player', op: 'distance', distance: 2 },
   ]);
 });
