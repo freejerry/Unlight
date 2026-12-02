@@ -369,9 +369,16 @@
   width: 350px;
   box-sizing: border-box;
   padding: 2px 2px 2px 3px;
-  font: 12px/17px Verdana, var(--interface-font);
+  /* LoginMessageArea has no fontFamily: device text, 12 px on a 14 px pitch. news-device.woff is cwming.ttf cut to
+     the default news.xml (extract_lobby_hint_font.py --device --news); other text falls back to a system Ming. */
+  font: 12px/14px "Unlight Lobby News Device", PMingLiU, "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", serif;
   letter-spacing: 1px;
   overflow-wrap: anywhere;
+}
+@font-face {
+  font-family: "Unlight Lobby News Device";
+  src: url("./lobby-art/news-device.woff") format("woff");
+  font-display: block;
 }
 #lobby-news-content { height: 288px; overflow: hidden scroll; scrollbar-width: none; }
 #lobby-news-content::-webkit-scrollbar { display: none; }

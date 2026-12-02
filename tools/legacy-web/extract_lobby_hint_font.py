@@ -30,15 +30,23 @@ def main():
     parser.add_argument("font", type=Path, help="wt004.ttf, or cwming.ttf with --device")
     parser.add_argument("output", type=Path, help="hint.woff, or hint-device.woff with --device")
     parser.add_argument("--device", action="store_true", help="Subset the device font for the ToolTip strings")
+    parser.add_argument("--news", type=Path, help="With --device: cut to the glyphs of this news.xml instead (news-device.woff)")
     args = parser.parse_args()
     if sha256(args.font.read_bytes()).hexdigest() != (DEVICE_FONT_SHA if args.device else FONT_SHA):
         raise ValueError("Expected the historical cwming.ttf" if args.device else "Expected the historical wt004.ttf")
     text = "".join(sorted(set("".join(tcn_strings()) + "0123456789:[]")))
+    if args.news:
+        if not args.device:
+            raise ValueError("--news needs --device")
+        text = "".join(sorted(set(args.news.read_text(encoding="utf-8")) - set("\r\n\t")))
     options = subset.Options()
     options.name_IDs += [0, 13, 14]
     font = subset.load_font(args.font, options)
     missing = set(map(ord, text)) - font.getBestCmap().keys()
-    if missing:
+    if missing and args.news:
+        # Flash leaves what the device font lacks to the system; the page falls back the same way.
+        text = "".join(char for char in text if ord(char) not in missing)
+    elif missing:
         raise ValueError(f"Missing glyphs {missing}")
     subsetter = subset.Subsetter(options=options)
     subsetter.populate(text=text)
