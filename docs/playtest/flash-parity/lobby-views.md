@@ -115,6 +115,8 @@
 - 讀取已登入角色的 Data `SC6` 實體道具清單。新角色快照來自 Lobby `SC4`，後續依 `SC27` 及 `SC28` 按實體 ID 更新。速查只列這個場景的虛擬人物類道具，已收錄 32 筆繁中定義。開關、選取和翻頁沿用現有連線與資料，瀏覽不發送寫入。[原始使用路由](../../../app/client/src/view/scene/item/WindowItemListPanel.as#L193) · [庫存解碼](../../../web-client/data-bootstrap.js)
 - 行動力道具 #1、#2、#3 送 Lobby `CS18`。原版用同一組道具的第一筆實體庫存，收到對應 `SC28` 才扣除，AP 由 `SC17` 獨立更新。大廳把 Lobby 提示關閉，魔女秘藥在原版實跑中維持速查窗與選取，數量由 2 降至 1，無彈窗或使用音效。整頁道具介面的確認窗有自己的入口。藥水 #3 已用原版與新版的隔離角色實跑，#1、#2 與其餘道具效果待各自驗收。[大廳提示開關](../../../app/client/src/view/LobbyView.as#L123) · [繁中使用回覆](../../../app/client/src/net/server/LobbyServer.as#L1218) · [整頁確認](../../../app/client/src/view/scene/item/ItemListPanel.as#L147) · [並排截圖及封包](/workspace/shared/unlight-web-port/flash-parity/lobby-item-quick-live/README.md)
 
+- **圖書館明細文字（2026-12-02 比對）。** `LibraryDataArea` 繼承牌組的 `DataArea`，欄位是 `EditCharaCardParam` 的 10 px 裝置字。新版原本以 Arial 顯示英數並用 14 px 行高，說明每行比 Flash 少一個字；現改用與牌組相同的裝置字、12 px 行高，並比照 TextField 不把行尾字距算進行寬。名字、英文名稱、數值與說明三行的換行位置和 Flash 一致。角色名稱列上移 1 px。怪物卡分頁的未取得列（`----------`）與 Flash 相同。
+
 ## 商店與暗房
 
 - `ShopView(0)` 等 `Shop.ID(type)` 商品表，掛 `shop_ch.swf`、`PL_AVATAR_MATCH` 和初始分類。道具／卡／身體／衣服／飾品／Premium，原版 Premium 在持有卡 10011 時才顯示。Gem `(96,574)`、幣 `(89,602)`、入場 tween 約 117.6ms。購買需確認價格及數量，各類走原 Lobby 命令，以庫存／扣款真回覆才顯示成交。付費 `RealMoneyShopView` 是獨立流程。 [ShopView.as](../../../app/client/src/view/ShopView.as#L171) · [ShopView.as](../../../app/client/src/view/ShopView.as#L301) · [ShopItemListPanel.as](../../../app/client/src/view/scene/shop/ShopItemListPanel.as#L426) · [Lobby Ruby controller](../../../app/server/src/controller/lobby_controller.rb#L183)

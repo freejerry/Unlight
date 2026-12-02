@@ -125,17 +125,19 @@
 .lobby-library-card-face { display: block; width: 168px; height: 240px; }
 
 .lobby-library-card-field {
+  /* LibraryDataArea extends the deck's DataArea: UL.css EditCharaCardParam, device text of size 10. */
   padding: 1px 2px;
   overflow: hidden;
   color: #fff;
-  font: 10px/14px Arial, 'Unlight Library Ming', 'Unlight Record Ming', serif;
+  font: 10px/12px var(--interface-font, serif);
   letter-spacing: 1px;
   text-align: center;
   white-space: nowrap;
 }
 
 .lobby-library-small-field { font-size: 9px; }
-#lobby-library-card-caption { white-space: pre-wrap; }
+/* A TextField does not count the last letter's spacing against the line width. */
+#lobby-library-card-caption { white-space: pre-wrap; padding-right: 1px; }
 
 @keyframes lobby-library-enter { from { opacity: 0; } }
 
