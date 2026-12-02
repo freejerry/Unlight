@@ -158,6 +158,21 @@ impl AutoPlay {
                 self.turn = Self::int_at(v, 0);
                 vec![]
             }
+            // Cards dealt outside the refill (weapon passives, chance cards).
+            "sc_entrant_special_dealed_event" | "sc_actioncard_chance_event" if b(0) => {
+                let dir = Self::int_at(v, 2);
+                for (k, id) in Self::ids(&Self::str_at(v, 1)).into_iter().enumerate() {
+                    self.hand.push((id, dir & (1 << k) != 0));
+                }
+                vec![]
+            }
+            // A turn the script does not list is played by the fixed policy, after `cs_set_direction=0`.
+            "sc_duel_move_card_drop_phase_start" if self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_none()) => {
+                let mut out = vec!["cs_set_direction=0".to_string()];
+                out.extend(self.hand.iter().take(self.move_cards).enumerate().map(|(k, (id, up))| format!("cs_move_card_add={id},{k},{up}")));
+                out.push("cs_init_done=;".into());
+                out
+            }
             "sc_duel_move_card_drop_phase_start" if self.script.is_some() => {
                 let dir = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get("dir")).and_then(|d| d.as_i64()).unwrap_or(0);
                 let mut out = vec![format!("cs_set_direction={dir}")];
@@ -189,7 +204,7 @@ impl AutoPlay {
                 if self.attack_only && !name.contains("attack") {
                     return vec![done.into()];
                 }
-                if self.script.is_some() {
+                if self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_some()) {
                     let mut out = self.scripted(if name.contains("attack") { "attack" } else { "defense" }, add);
                     out.push(done.into());
                     return out;
