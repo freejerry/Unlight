@@ -310,8 +310,10 @@
   color: #fff;
 }
 
-#lobby-match-cancel-entry .stage-panel-title { position: absolute; left: 0; top: 0; }
-#lobby-match-cancel-entry span:last-child { position: absolute; left: 20px; top: 50px; font: bold 14px 'Bradley Gratis', serif; }
+/* GameLobbyLoadingLabel asks for a bold bradley face the SWF does not embed, so Flash draws the label, like the Panel
+   title, as device text. */
+#lobby-match-cancel-entry .stage-panel-title { position: absolute; left: 0; top: 0; padding: 6px 12px; font: 700 12px/16px var(--interface-font); }
+#lobby-match-cancel-entry span:last-child { position: absolute; left: 23px; top: 50px; font: 700 14px/18px var(--interface-font); }
 .match-status { left: 16px; top: 32px; z-index: 3; margin: 0; font-size: 11px; background: #282828; }
 
 .match-room-overlay {

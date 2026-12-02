@@ -82,7 +82,7 @@
 
 新版同局重跑驗證四葉草的實體扣除與基準切換，暫緩真 `SC93` 時維持操作鎖定。再次猜錯可退出，並收到空獎品與原本的基礎 Gem 和 EXP。白色石楠 1 送出原始使用命令，再以同一條 Game 連線的有序 Pong 確認原服已處理。原窗、選取與未使用的實體庫存均保留。白色石楠 3 暫緩 `SC94` 時仍不能領取，放行後才顯示成功並開放領獎。音效順序與本局判定一致，補正沒有再擲骰。Game 使用成功沿用原版的無提示窗行為。 [新版實跑與封包](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/README.md) · [重猜對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-reward-item-comparisons/02-clover-rearmed.jpg) · [補正對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-reward-item-comparisons/04-heather-success.jpg)
 
-返場時先恢復 Match 畫面與 BGM。暫緩真 `SC5` 時，驗到 `(85,170)` 的 200×100 載入窗及建房鎖定。放行後載入窗消失，原 Match 連線可再建房。載入文字字體與部分候選獎品卡面仍有差異。 [載入窗對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-reward-item-comparisons/06-return-loading.jpg) · [完整雙端驗收記錄](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/proof.json)
+返場時先恢復 Match 畫面與 BGM。暫緩真 `SC5` 時，驗到 `(85,170)` 的 200×100 載入窗及建房鎖定。放行後載入窗消失，原 Match 連線可再建房。載入窗的標題與「Now Loading」已對齊原版：樣式 `GameLobbyLoadingLabel` 要求粗體 bradley，但 SWF 沒有內嵌該粗體字面，原版以裝置字繪出，新版改用同一裝置字，標題基線 y 187、文字基線 y 232 與原版一致（Ruffle 無法合成裝置字粗體，原版畫面筆畫較細）。部分候選獎品卡面仍有差異。 [載入窗文字對照](/mnt/project-files/match-loading/flash-vs-new.png) [載入窗對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-reward-item-comparisons/06-return-loading.jpg) · [完整雙端驗收記錄](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/proof.json)
 
 ### 真人 3vs3 開場、對手候補遮蔽與主動換角
 
