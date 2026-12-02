@@ -422,14 +422,16 @@
   box-sizing: border-box;
   width: max-content;
   max-width: 294px;
-  padding: 2px 5px 4px;
+  white-space: pre-line;
+  /* The device font's lines are 14 px apart; the padding keeps a one-line tip 25 px high. */
+  padding: 3.5px 5px 5.5px;
   border: 1px solid transparent;
   border-radius: 2px;
   border-image: url("./lobby-deck-art/cost-help.png") 12 11 11 12 fill / 12px 11px 11px 12px;
   background: rgb(0 0 0 / 95%);
   box-shadow: 0 2px 2px rgb(0 0 0 / 40%);
   color: #fff;
-  font: 12px/17px "Unlight Lobby Hint Device", var(--interface-font, serif);
+  font: 12px/14px "Unlight Lobby Hint Device", var(--interface-font, serif);
   pointer-events: none;
 }
 

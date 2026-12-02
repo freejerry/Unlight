@@ -477,3 +477,13 @@
 - **好友邀請代碼視窗改為 260×180（刻意不同於 Flash，使用者 2026-12-02 要求找出正確尺寸）。** `NewInvitePanel` 的 260×250 之中，下方 `_hBox`（高度比例 100／210）只用來放 Twitter 分享圖示 `./public/twitter_alt.png`，這個建置沒有該圖檔，所以原版下半是空的。原始碼自己的無圖示版面（`LOCALE_SCN` 分支：`_hBox` 0%、面板高 180）才是不含分享列的設計尺寸，新版改用它：位置仍在 `(260,220)`，文字位置不變，「複製連結」依 90：20 的高度比例由 y 109 移到 137。 [NewInvitePanel.as](../../../app/client/src/view/scene/common/NewInvitePanel.as#L206)
 - **「虛擬寶物序號輸入」視窗已移植。** 大廳的 `btn_serial` 原本只有圖，沒有動作；現在開啟 `SerialInputPanel`：`(280,235) 245×245`，繁中三個分頁 Serial（20 字英數與連字號）、Serial&Pass（序號與密碼各 12 位數字）、Infection（15 字）。位置依繁中 Flash 實拍量測（分頁列 y 34、內容區 232×154 `#212E44`、輸入框 136×22、OK 80×22），底圖沿用其他 Panel 視窗的九宮格。欄位空白時 OK 不動作；有值時送 `CS40(serial, pass)` 或 `CS48(serial)`、清空並關閉，回覆以大廳事件呈現：`SC57`／`SC58` 顯示「Info」訊息，錯誤 90 顯示「警告：無效虛擬寶物序號或您已兌換完畢。」。新版對原版 Ruby 實跑：無效序號得到錯誤 90；在隔離資料庫加入一筆 `event_serials` 後輸入有效序號，得到「虛擬寶物序號輸入成功。您獲得魔女秘藥」且該筆狀態改為已兌換。Infection 分頁只驗了畫面與送出，未以有效序號實跑。 [SerialInputPanel.as](../../../app/client/src/view/scene/lobby/SerialInputPanel.as#L183) · [新版模組](../../../source-login/lobby-serial.js) · [Ruby](../../../app/server/src/controller/lobby_controller.rb#L389)
 
+
+### Flex 提示文字（2026-12-02 盤點）
+
+原版各場景以 `BaseScene.updateHelp` 把說明設成元件的 Flex `toolTip`（約 50 個類別的 `toolTipOwnerArray`）。選項的提示開啟時，游標停在元件上 0.5 秒後出現在游標右下 (11, 22)，10 秒後或移出時消失。新版由 `flex-tooltip.js` 的 `attachFlexComponentToolTips`（以選擇器對應元件）重現。
+
+牌組頁已與繁中 Flash 逐點比對：卡冊與牌組內的角色卡「所擁有的角色卡。」、牌組編號與名稱、卡片資料欄前八格（名稱、英文名稱、稱號、聲優、等級、HP、ATK、DEF；RARITY、COST、ID 與說明沒有提示）、牌組盒「所擁有的牌組。顯示牌組中的卡片。」、Cost 數字「顯示所擁有的牌組。」。裝備與事件卡資料欄依 `_WEAPON_HELP` 補上，未在 Flash 實測（測試帳號沒有這類卡）。卡冊底板的提示在原始碼裡是日文字串，繁中 Flash 沒有顯示，新版不加。排序鈕的提示在原始碼中已註解掉。
+
+Ruffle 把相鄰牌組盒畫成平面，所以在 Flash 截圖中 RARITY 一列會出現牌組盒的提示；新版的相鄰牌組盒有 3D 傾斜，不蓋到該列。
+
+尚未移植：對戰畫面（出牌區、HP、階段、距離、必殺技、行動卡）、Match 大廳（頻道、房間、玩家資料）、任務頁（任務清單、地圖、牌組）的提示。

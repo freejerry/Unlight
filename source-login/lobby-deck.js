@@ -428,6 +428,19 @@ export function mountLobbyDeck(host, {
       ['.lobby-deck-card:not(.lobby-deck-slot-card)', '所擁有的角色卡。'],
       ['#lobby-deck-name > :first-child', '牌組的編號。'],
       ['#lobby-deck-name > :last-child', '牌組的名稱。'],
+      // DataArea: the first eight status Text fields own a tip while a card is shown, an empty CV field included.
+      ...[
+        ['card-name', '卡片的名稱'], ['card-name-en', '卡片的英文名稱'], ['card-alias', '卡片的稱號'],
+        ['card-voice', '擔任角色配音的聲優名。'], ['card-level', '卡片的等級。\n卡片的成長度'],
+        ['card-hp', '卡片的生命值。\n影響卡片的耐久力。'], ['card-atk', '卡片的攻擊力。\n影響攻擊骰的數量。'],
+        ['card-def', '卡片的防禦力。\n影響防禦骰的數量。'],
+        ['slot-name', '卡片的名稱'], ['slot-color', '卡片屬性。\n影響牌組編輯'],
+        ['slot-durability', '卡片的耐久力。\n變成0的時消滅。'], ['slot-restriction', '卡片的角色限制。\n影響牌組編輯'],
+        ['slot-level', '卡片的等級限制。\n滿足條件的角色卡才能裝備。'], ['slot-caption', '卡片的說明。'],
+      ].map(([id, text]) => [`#lobby-deck-${id}`, node => (node.parentElement.firstElementChild.textContent ? text : '')]),
+      // BaseDeckClip (each deck case) and DeckArea itself (its cost labels).
+      ['.lobby-deck-main-case, .lobby-deck-side-case', '所擁有的牌組。\n顯示牌組中的卡片。'],
+      ['#lobby-deck-total, .lobby-deck-member-cost', '顯示所擁有的牌組。'],
     ],
     enabled: () => getPreferences().toolTip, signal,
   });

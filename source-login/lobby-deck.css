@@ -357,3 +357,8 @@
   white-space: normal;
 }
 #lobby-deck-view[data-category="event"] #lobby-deck-slot-caption { top: 498px; }
+
+/* Owners of a Flex help tip (lobby-deck.js). */
+#lobby-deck-card-fields > span:not(#lobby-deck-card-rarity, #lobby-deck-card-cost, #lobby-deck-card-id),
+#lobby-deck-slot-details > :not(#lobby-deck-slot-timing),
+#lobby-deck-total, .lobby-deck-member-cost { pointer-events: auto; }
