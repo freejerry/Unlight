@@ -1081,6 +1081,7 @@ impl MatchServer {
             self.create_match_log(st, pid, 0).await?;
             out.to(pid, send::sc_quickmatch_join_ok(room_id));
             out.to(pid, send::sc_match_join_ok(room_id));
+            tracing::info!("<UID:{uid}>GameServer: [room_join] join ok. room_id:{room_id} player_id:{pid}");
             return Ok(true);
         }
         Ok(false)
