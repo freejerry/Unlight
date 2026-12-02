@@ -722,7 +722,13 @@ q568 的第 5 格也可在真正戰鬥敗北後進入獎勵骰。隔離角色使
 
 實跑：`capture_match_3v3.py --scenario finish --aggressive --rule 0 --host-roster 48 --host-events 38,40,61,59,62 --guest-roster 30 --guest-events 46,37,39,105,38,59`（`match-3v3-fixture.rb` 的第 6 個參數把事件卡裝進第一名角色的槽）。原版 Ruby 對戰 10 回合完賽，兩端共收到 11 次 Game `SC54`（#943、#961、#962、#979、#997、#1123、#1429、#1430、#1465、#1483、#3564）與 2 次 `SC55`，全程沒有進入無法確認，兩端都完成結算。`SC88`／`SC90` 只有單元測試（`check_game_duel.mjs` 注入 Game 58／59／60），尚未遇到會發出它們的實戰技能。
 
-尚未處理：己方的 `SC86`（discard_table）與 `SC64`（事件卡旋轉）仍會進入無法確認，只見於鏡花水月＋霧隠等少數技能；卡片目錄尚未載入就被使用的事件卡亦同。
+尚未處理：卡片目錄尚未載入就被使用的事件卡仍會進入無法確認。
+
+### 桌面牌被棄與技能翻牌（`SC86`、`SC64`，2026-12-02）
+
+`Entrant#discard_table`（鏡花水月＋霧隠、惑わしの一幕）與 `Entrant#event_card_rotate_action`（因果の輪等）都在 `determine_battle_point_phase` 之前對已放上戰鬥桌面的牌動作。Flash 的 `Duel.discardTable` 與使用事件卡相同，掃走該張牌（`SWEEP_PLAYER`／`SWEEP_FOE`）；`ActionCard#eventRotate` 只在朝向不同時翻面。新版己方的 `SC86` 從桌面移除該牌並沿用使用事件卡的掃牌，對方的 `SC86` 少一張桌面牌背；己方的 `SC64` 更新該牌朝向，對方的牌在亮牌前保持覆蓋，亮牌封包帶最終朝向。
+
+探針新增 `tabledrop=WHO/COUNT` 與 `tableflip=WHO/COUNT`，掛在該回合第一組攻防的 `determine_battle_point`。兩個新版用戶端對原版 Ruby 實跑：`1:tabledrop=0/1;2:tabledrop=1/1;3:tabledrop=0/2;4:tabledrop=1/2` 收到 6 次 Game `SC56`，`1:tableflip=0/3;2:tableflip=1/3;3:tableflip=0/3,tabledrop=1/1;4:tableflip=1/3` 收到 11 次 Game `SC34` 與 1 次 `SC56`，兩場都沒有進入無法確認並完成結算。這兩項沒有 Flash 並排畫面，也沒有單元測試。
 
 ### 交戰以外時點的終局（2026-12-02）
 

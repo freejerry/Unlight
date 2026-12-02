@@ -28,6 +28,10 @@
 #   eventcard=WHO/ID Entrant#special_event_card_dealed_event with EventCard ID, e.g. 95
 #                    (sc_entrant_special_event_card_dealed_event)
 #   damage=WHO/POINTS  Entrant#damaged_event (sc_entrant_damaged_event); 0 is the room host
+#   tabledrop=WHO/COUNT  Entrant#discard_table_event on COUNT random cards of WHO's battle table, before the
+#                    first exchange result of that turn (sc_entrant_discard_table_event)
+#   tableflip=WHO/COUNT  Entrant#event_card_rotate_action turning the first COUNT cards of WHO's battle table over,
+#                    at the same moment (sc_entrant_event_card_rotate_action)
 #   light=WHO/RANGE  CharaCardEvent#in_the_fog_event for that entrant; RANGE is distances joined by "+", or empty
 #                    (sc_entrant_in_the_fog_event)
 #   hide=WHO/DIST    Entrant#hide_move_action (sc_entrant_hide_move_action)
@@ -127,7 +131,30 @@ module DuelEventProbe
         # Entrant#damaged_event on WHO's standing character; 99 ends a 1vs1 duel for the other side.
         who, points = value.split('/').map { |number| Integer(number) }
         @entrants[who].damaged_event(points)
+      when 'tabledrop', 'tableflip' then nil # Run in determine_battle_point below.
       else raise ArgumentError, "Unknown duel event #{name}"
+      end
+    end
+    super
+  end
+
+  # The table feats (FinishMereShadowFeatEvent, FinishOneActFeatEvent) run before this phase's first exchange result.
+  def determine_battle_point
+    @duel_event_probe_tables ||= {}
+    plan = @duel_event_probe_tables[@turn] ? [] : PLAN[@turn] || []
+    @duel_event_probe_tables[@turn] = true
+    plan.each do |name, value|
+      next unless %w[tabledrop tableflip].include?(name)
+
+      who, count = value.split('/').map { |number| Integer(number) }
+      loser = @entrants[who]
+      if name == 'tabledrop'
+        loser.battle_table.shuffle.first(count).each { |card| loser.discard_table_event(card) }
+      else
+        # As FEAT_KARMIC_RING does: turn each card of WHO's battle table over.
+        loser.battle_table.first(count).each do |card|
+          loser.event_card_rotate_action(card.id, Unlight::Entrant::TABLE_BATTLE, 0, !card.up?)
+        end
       end
     end
     super

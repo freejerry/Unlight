@@ -396,6 +396,7 @@ const QUEST_ACTIVE_HEAL_REPLY = 77;
 const QUEST_POINT_UPDATE_REPLY = 82;
 const QUEST_ACTION_CARD_USED_REPLY = 84;
 const QUEST_HAND_DISCARD_REPLY = 85;
+const QUEST_TABLE_DISCARD_REPLY = 86;
 const QUEST_PASSIVE_USED_REPLY = 111;
 const QUEST_CREATOR_PASSIVE = 7;
 const QUEST_CREATOR_CARD = 20020;
@@ -3600,12 +3601,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (handDiscards.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) handDiscards.shift();
   }
 
-  function consumeEventCard(id, kind) {
+  function consumeEventCard(id, kind, anyCard = false) {
     const combat = phase === 'moved' && exchange?.playerAttacks != null && exchange.phase !== 'complete';
     const movement = ['move', 'committing', 'settling'].includes(phase);
     const table = combat ? exchange.battleTable : movement ? moveTable : null;
     const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
-    const index = table?.findIndex(card => card.id === id && card.event) ?? -1;
+    const index = table?.findIndex(card => card.id === id && (anyCard || card.event)) ?? -1;
     if (index < 0) {
       if (usedCards.some(card => card.id === id && card.turn === turn && card.exchangeKey === exchangeKey)) return false;
       throw new SessionError('protocol');
@@ -3848,6 +3849,30 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     expected.source[index] = card;
     pending.answered = true;
     pending.resolve(card);
+  }
+
+  // Entrant#event_card_rotate_action: a feat turns a card already on a table (ActionCard#eventRotate in Flash).
+  // The foe's table cards stay covered until the reveal, which carries their final faces.
+  function receiveEventRotation(reply) {
+    const player = reply.byte();
+    const zone = reply.byte();
+    reply.byte(); // Always 0 from the feats.
+    const id = reply.int();
+    const face = reply.byte();
+    reply.done();
+    if ((player !== 0 && player !== 1) || zone < 0 || zone > 2 || id < 0 || (face !== 0 && face !== 1)) {
+      throw new SessionError('protocol');
+    }
+    if (!player || id === 0) return false;
+    const tables = [hand, moveTable, exchange?.battleTable].filter(Array.isArray);
+    for (const table of tables) {
+      const index = table.findIndex(card => card.id === id);
+      if (index < 0) continue;
+      if (table[index].up === Boolean(face)) return false;
+      table[index] = { ...table[index], up: Boolean(face) };
+      return true;
+    }
+    return false;
   }
 
   function receiveMovePoints(reply) {
@@ -5412,7 +5437,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (QUEST_HAND_EFFECT_REPLIES.includes(reply.command)) {
         let affectsPlayer = false;
-        if (onStateChange && [QUEST_HAND_DISCARD_REPLY, QUEST_ACTION_CARD_USED_REPLY].includes(reply.command)) {
+        if (onStateChange && [QUEST_HAND_DISCARD_REPLY, QUEST_ACTION_CARD_USED_REPLY, QUEST_TABLE_DISCARD_REPLY].includes(reply.command)) {
           const player = reply.byte();
           const id = reply.int();
           reply.done();
@@ -5426,6 +5451,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
               if (reply.command === QUEST_HAND_DISCARD_REPLY) {
                 discardFromPlayerHand(id);
                 combatChanged = true;
+              } else if (reply.command === QUEST_TABLE_DISCARD_REPLY) {
+                // Entrant#discard_table: Duel.discardTable sweeps that one card off the player's table (SWEEP_PLAYER).
+                try { combatChanged = Boolean(consumeEventCard(id, 'table-discard', true)); } catch { uncertain(); }
               } else if (eventCards.get(id) === 'recovery') {
                 combatChanged = Boolean(consumeEventCard(id));
               } else if (eventCards.get(id) === 'chance') {
@@ -5451,7 +5479,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             combatChanged = true;
             return;
           }
-          if (reply.command === QUEST_ACTION_CARD_USED_REPLY && id > 0) {
+          if ([QUEST_ACTION_CARD_USED_REPLY, QUEST_TABLE_DISCARD_REPLY].includes(reply.command) && id > 0) {
             // Consume the provisional back without exposing a physical ID or adding a card back to the foe hand.
             if (['move', 'committing', 'settling'].includes(phase) && opponentMoveCount > 0) {
               opponentMoveCount -= 1;
@@ -5464,6 +5492,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
               return;
             }
           }
+        } else if (onStateChange && reply.command === QUEST_EVENT_CARD_ROTATE_REPLY && phase !== 'preparing') {
+          combatChanged = receiveEventRotation(reply);
+          return;
         } else if (onStateChange && reply.command === QUEST_SPECIAL_DEAL_REPLY && phase !== 'preparing') {
           combatChanged = receiveSpecialDeal(reply);
           return;
