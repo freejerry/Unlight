@@ -167,7 +167,7 @@
 
 - **牌組分頁。** 武器和事件卡各自顯示實際登入庫存、分類與排序、卡冊可用數／總數、已附掛的實體位置和卡片詳情。固定帳號中武器 #2 顯示 2/2，事件卡 #9 顯示 2/3；可用數為零的組比照原版淡出。武器使用原版牌面位置，事件卡使用每角色三欄兩列的卡槽和原版色標。切到空白第二副時保留卡冊，返回首副恢復原裝備列。 [原版武器配置](../../../app/client/src/view/scene/edit/WeaponCardDeckClip.as#L117) · [原版事件卡配置](../../../app/client/src/view/scene/edit/EventCardDeckClip.as#L143) · [兩版畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md)
 - **資料來源。** App 從 Data `SC6` 或 Lobby `SC4` 使用附掛位置、實體 ID 和可用的合成旗標。武器與事件卡分頁的名稱、說明、顏色、條件和卡面名來自原版目錄。合成武器依實體 ID 獨立顯示，已接通的卡面以原服提供的等級、經驗值及攻防數值繪製。這批瀏覽未送出裝卸或選定牌組的寫入。 [原版庫存與新目錄](../../../tools/legacy-web/serve.py) · [固定帳號](qa.md#驗證購買銅抽與牌組儲存)
-- **商店數量欄。** 人物卡確認窗的收合數量欄仍為舞台 `(415,280)`、35×18，套用明朝字形、灰底和原版暗紅焦點外框。鍵盤選到 2 會更新預計餘額，按 No 收回確認窗並將焦點交回購買鍵。展開選單及確認窗字重仍有差異。 [原版與新版焦點](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md)
+- **商店數量欄。** 人物卡確認窗的收合數量欄仍為舞台 `(415,280)`、35×18，套用明朝字形、灰底和原版暗紅焦點外框。鍵盤選到 2 會更新預計餘額，按 No 收回確認窗並將焦點交回購買鍵。展開選單改為原版 `AmountSelectComboBox` 的樣式：在欄位下方展開、寬 50（`dropdownWidth`）、每列 22 px 最多五列，選取列為 `#ff7f7f`，右側是 16 px 的 Halo 捲軸，以整列為單位捲動，重新展開時從選取值開始。與 Flash 畫面逐像素對照，外框、列高、捲軸按鈕與滑塊位置一致。數字與確認窗文字的字重仍有差異（Ruffle 不畫裝置字粗體）。 [展開選單對照](/mnt/project-files/shop-quantity/flash-vs-new.png) [原版與新版焦點](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-browse/README.md)
 
 ### 武器與事件卡裝卸
 
