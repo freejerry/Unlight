@@ -879,11 +879,20 @@ async function readDeckGrowthRequirements(sourceCardId, targetCardId, signal) {
       const cost = target.id === normalCoin ? 1 : 3;
       return material.cardId === source.id && material.count === cost && others.length === 0 ? rows : null;
     }
-    if (!normalCoin || target.id !== DECK_MONSTER_PLATINUM_COIN || rows.length !== 3) return null;
+    if (target.id !== DECK_MONSTER_PLATINUM_COIN || rows.length !== 3) return null;
     const firstLevelId = source.id - source.level + 1;
     if (!validQuestCardId(firstLevelId) || rows.some((row, index) => row?.cardId !== firstLevelId + index || row.count !== 1)) {
       return null;
     }
+    // RequirementsView gates on its arithmetic trio; Ruby consumes the first three cards of the character.
+    const consumes = recipe.consumes;
+    if (consumes !== undefined) {
+      const valid = Array.isArray(consumes) && consumes.length >= 1 && consumes.length <= 3
+        && consumes.every(row => validQuestCardId(row?.cardId) && row.count === 1)
+        && new Set(consumes.map(row => row.cardId)).size === consumes.length;
+      return valid ? Object.assign(rows.slice(), { consumes }) : null;
+    }
+    if (!normalCoin) return null;
     const otherIds = new Set(rows.map(row => row.cardId).filter(cardId => cardId !== source.id));
     const definitions = await readDeckCharacterCatalog(otherIds, signal);
     return rows.every(({ cardId }, index) => {
@@ -8918,18 +8927,19 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         requestSignal.throwIfAborted();
         const binder = initialData?.deckCollection?.binder;
         if (!requirements || initialData?.avatar !== avatar || !binder) throw new SessionError('deck-growth-unavailable');
+        const consumes = requirements.consumes ?? requirements;
         const stocked = new Map(requirements.map(row => [row.cardId, 0]));
+        const consumable = new Set(consumes.map(row => row.cardId));
         const materials = new Map();
         for (const row of binder) {
-          if (!stocked.has(row.cardId)) continue;
-          materials.set(row.inventoryId, row);
-          stocked.set(row.cardId, stocked.get(row.cardId) + 1);
+          if (consumable.has(row.cardId)) materials.set(row.inventoryId, row);
+          if (stocked.has(row.cardId)) stocked.set(row.cardId, stocked.get(row.cardId) + 1);
         }
         if (requirements.some(row => stocked.get(row.cardId) < row.count * quantity)) {
           throw new SessionError('deck-growth-unavailable');
         }
-        const count = requirements.reduce((sum, row) => sum + row.count, 0);
-        const exchange = { avatar, sourceCardId, targetCardId, requirements, materials };
+        const count = consumes.reduce((sum, row) => sum + row.count, 0);
+        const exchange = { avatar, sourceCardId, targetCardId, requirements: consumes, materials };
 
         let unsubscribe;
         let invalid = false;

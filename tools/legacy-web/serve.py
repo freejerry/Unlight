@@ -657,10 +657,10 @@ def native_monster_coin_growth(cards, master_cards):
         normal_coin = MONSTER_NORMAL_COIN_IDS[level - 1] if level <= len(MONSTER_NORMAL_COIN_IDS) else 0
         # RequirementsView shows these by arithmetic even for repeat monster families.
         trio = list(range(card_id - level + 1, card_id - level + 4))
-        platinum_matches = trio == families[card["characterId"]][:3] and all(
-            cards.get(material, {}).get("kind") == ORDINARY_MONSTER_CARD_KIND and cards[material]["level"] == index
-            for index, material in enumerate(trio, 1)
-        )
+        # CharaCardRequirement.exchange takes the first three cards of the character instead. Flash still offers
+        # the exchange whenever the Binder holds its own trio, and Ruby decides what is consumed.
+        consumed = families[card["characterId"]][:3]
+        platinum_matches = all(material in cards for material in trio)
         recipes = (
             (normal_coin, ((card_id, 1),) if normal_coin else (), bool(normal_coin)),
             (MONSTER_GOLD_COIN_ID, ((card_id, 3),), True),
@@ -672,6 +672,8 @@ def native_monster_coin_growth(cards, master_cards):
                        "standardLevelUp": False, "chainCount": 0}
             if executable:
                 upgrade["monsterConversion"] = True
+            if target == MONSTER_PLATINUM_COIN_ID and consumed != trio:
+                upgrade["consumes"] = [{"cardId": material, "count": 1} for material in consumed]
             upgrades.append(upgrade)
         card["growth"] = {"upgrades": upgrades}
 

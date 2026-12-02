@@ -944,6 +944,34 @@ test('wrong monster tier, category, ordered recipe or conflicting flags do not s
   assert.deepEqual(writes, []);
 });
 
+test('a repeat monster family gates on the Flash trio and loses the cards Ruby names', async t => {
+  // #1137-1139: RequirementsView previews id - level + 1 onward, CharaCardRequirement.exchange takes #1091-1093.
+  const trio = [1101, 1102, 1103].map(cardId => ({ cardId, count: 1 }));
+  const consumes = [1001, 1002, 1003].map(cardId => ({ cardId, count: 1 }));
+  const platinum = { cardId: 10005, requirements: trio, consumes, standardLevelUp: false, monsterConversion: true, chainCount: 0 };
+  const catalog = [...monsterCoinCatalog(),
+    ...trio.map(({ cardId }, index) => ({ id: cardId, kind: 1, level: index + 1, characterId: 101, growth: { upgrades: [platinum] } }))];
+  const repeats = [[1970, 1101], [1971, 1102], [1972, 1103]].map(([inventoryId, cardId]) => Object.freeze({ inventoryId, cardId }));
+  const exchange = { sourceCardId: 1103, targetCardId: 10005 };
+  const idle = authenticatedDeck(t, { binder: [...monsterBinder, ...repeats.slice(0, 2)], catalog, decks: monsterDecks });
+  await assert.rejects(idle.session.levelUpLobbyDeckCard(exchange), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(idle.writes, []);
+
+  const { session, feed, writes } = authenticatedDeck(t, { binder: [...monsterBinder, ...repeats], catalog, decks: monsterDecks });
+  const pending = session.levelUpLobbyDeckCard(exchange);
+  await tick();
+  assert.deepEqual(writes, ['000f000027150000044f']);
+  const consumedInventoryIds = [1954, 1958, 1959];
+  feed(growthPacket(10005, 1980, consumedInventoryIds));
+  assert.deepEqual(await pending, { ...exchange, inventoryId: 1980, consumedInventoryIds });
+  assert.deepEqual(session.initialData.deckCollection.binder,
+    [...monsterBinder.filter(row => !consumedInventoryIds.includes(row.inventoryId)), ...repeats, { inventoryId: 1980, cardId: 10005 }]);
+
+  platinum.consumes = [{ cardId: 1001, count: 1 }, { cardId: 1001, count: 1 }];
+  await assert.rejects(session.levelUpLobbyDeckCard(exchange), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(writes, ['000f000027150000044f']);
+});
+
 for (const [label, consumed] of [['reordered', [1955, 1953, 1959]], ['equipped', [1953, 1952, 1959]]]) {
   test(`a Platinum receipt with ${label} physical materials leaves the pending exchange uncertain`, async t => {
     const { session, feed, writes } = authenticatedDeck(t, { binder: monsterBinder, catalog: monsterCoinCatalog(), decks: monsterDecks });
