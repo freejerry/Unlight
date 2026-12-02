@@ -16,6 +16,9 @@
 #   restore          CharaCardEvent#off_transform_event  (sc_entrant_off_transform_event)
 #   cat=INDEX/VALUE  CharaCardEvent#update_cat_state_event (sc_cat_state_update_event); VALUE is 0 or 1
 #   toys=N           CharaCardEvent#stuffed_toys_set_event (sc_entrant_stuffed_toys_set_event)
+#   buff=ID/VALUE/TURN   sets that status on each standing character, then CharaCardEvent#on_buff_event
+#                        (sc_buff_on_event)
+#   unbuff=ID            ends that status, then CharaCardEvent#off_buff_event (sc_buff_off_event)
 # The fog takes WHO: 0 or 1 for one entrant, 2 for both.
 #   fog=WHO          Entrant#set_field_status_event(FOG, 1, 1) and CharaCardEvent#on_lost_in_the_fog_event
 #                    (sc_set_field_status_event, sc_entrant_on_lost_in_the_fog_event)
@@ -62,6 +65,20 @@ module DuelEventProbe
       when 'transform' then @entrants.each { |entrant| entrant.current_chara_card.on_transform_event(true, Integer(value)) }
       when 'restore' then @entrants.each { |entrant| entrant.current_chara_card.off_transform_event(true) }
       when 'toys' then @entrants.each { |entrant| entrant.current_chara_card.stuffed_toys_set_event(true, Integer(value)) }
+      when 'buff'
+        id, power, turns = value.split('/').map { |number| Integer(number) }
+        @entrants.each do |entrant|
+          card = entrant.current_chara_card
+          card.status[id][0] = power
+          card.status[id][1] = turns
+          card.on_buff_event(true, entrant.current_chara_card_no, id, power, turns)
+        end
+      when 'unbuff'
+        @entrants.each do |entrant|
+          card = entrant.current_chara_card
+          card.status[Integer(value)][1] = 0
+          card.off_buff_event(true, entrant.current_chara_card_no, Integer(value), card.status[Integer(value)][0])
+        end
       when 'cat'
         index, state = value.split('/').map { |number| Integer(number) }
         @entrants.each { |entrant| entrant.current_chara_card.update_cat_state_event(true, index, state == 1) }

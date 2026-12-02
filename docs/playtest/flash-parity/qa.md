@@ -745,6 +745,8 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 站立圖的事件也能重跑：`transform=0`（一般變身）或 `transform=1`（貓）、`restore`（解除）、`cat=位置/0或1`、`toys=數量`，各自呼叫目前角色的 `on_transform_event`、`off_transform_event`、`update_cat_state_event`、`stuffed_toys_set_event`。一般變身要用有 `ch` 站立圖的角色（例如卡片 191、261），否則 Flash 載不到圖。
 
+狀態的附加與解除：`buff=狀態/數值/回合數`（1 中毒、2 麻痺、9 封印）直接設定目前角色的狀態並呼叫 `on_buff_event`，`unbuff=狀態` 把回合數歸零並呼叫 `off_buff_event`，這是目前唯一能讓 Ruby 送出 `sc_buff_off_event` 的重跑方式。對戰擷取工具另有 `--host-weapons`、`--guest-weapons`，依站位裝上武器卡（0 表示不裝）。
+
 霧的事件要指定對象（0 或 1 是其中一位參戰者，2 是兩位）：`fog=對象`、`unfog=對象`、`light=對象/1+2`（射程，可留空）、`hide=對象/距離`。兩個用戶端要比同一個視角時用 2。每回合的計畫只執行一次。
 
 ### 重跑卡片與道具寶箱

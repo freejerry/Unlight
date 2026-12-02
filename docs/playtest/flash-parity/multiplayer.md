@@ -194,7 +194,7 @@ Ruffle 的裝置字型沒有中文字形，麻痺說明「麻痺狀態。移動�
 驗證：`check_game_duel.mjs` 在原版 1vs1 封包中插入上述事件；實跑以 `run.py --duel-events` 讓原版 Ruby 在指定回合透過原本的模型方法發出事件（見 `qa.md`「重跑技能事件」）。
 
 
-尚未對齊：說明提示的文字字形、寬度與行高沒有可用的 Flash 畫面（見上）；`sc_buff_off_event` 在實跑中沒有出現，只有依命令定義組成的測例。
+尚未對齊：說明提示的文字字形、寬度與行高沒有可用的 Flash 畫面（見上）。`sc_buff_off_event` 以技能事件探針實跑（`--duel-events '1:buff=1/1/3,buff=2/1/3;2:unbuff=1'`）：第 1 回合兩方都帶中毒與麻痺，第 2 回合解除中毒後，Flash 與新版的桌面與角色卡都只剩麻痺並補到第一格。 [解除狀態對照](multiplayer-buffs/11-buff-off-flash-vs-native.jpg)
 
 ### 閒置警告與中斷
 
