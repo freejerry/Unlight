@@ -31,7 +31,13 @@ UNLIGHT_CONSTDATA_ENCRYPTKEY=... UNLIGHT_IMAGEFILE_HASHKEY=... \
 cargo run --release -- --service global-chat --db /path/to/game_dev2.db       # 預設埠 12020
 ```
 
-`RUST_LOG=debug` 可看到每個命令。
+`RUST_LOG=debug` 可看到每個命令。Game、Match、Watch 接受原版啟動腳本的 `-i`（原版把它傳進 `setup` 後沒有使用，這裡同樣忽略）。
+
+原版 Flash Player 連線前會向 11999 埠要 socket policy（原版以 xinetd 執行 `script/Perl_xinetd/in.flashpolicyd.pl`）。對應的獨立程式：
+
+```bash
+cargo run --release --bin unlight-flashpolicy -- --file ../app/server/script/flashpolicy.xml   # 預設埠 11999
+```
 
 ## 驗證
 
