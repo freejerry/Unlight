@@ -63,6 +63,24 @@ if ENV['FXB_BOSS']
   puts "battle fixture boss quest #{inv.quest_id} deck #{deck.inspect} lv #{a.level} energy #{a.energy}/#{a.energy_max} flag #{a.quest_flag} notice #{a.get_notice.inspect}"
   exit
 end
+if ENV['FXB_EX']
+  sd = ENV['FXB_EX'].to_i
+  if sd < 0
+    sd = (0..3000).find { |x| ok = false; DB.transaction(rollback: :always) { srand(x); Avatar[id].get_ex_quest(map, 0); ok = AvatarQuestInventory.first(avatar_id: id)&.quest_id == want }; ok }
+    abort 'no srand gives the ex quest' unless sd
+    puts "ex srand #{sd}"
+  end
+  srand(sd); Avatar[id].get_ex_quest(map, 0)
+  inv = AvatarQuestInventory.first(avatar_id: id)
+  abort "ex quest #{inv&.quest_id}" unless inv&.quest_id == want
+  if ENV['FXB_ENERGY'] then a = Avatar[id]; a.energy = ENV['FXB_ENERGY'].to_i; a.save_changes end
+  a = Avatar[id]; a.achievement_check
+  nn = a.get_notice.split('|'); a.clear_notice(nn.length, '') unless nn.empty?
+  a = Avatar[id]
+  deck = CardInventory.filter(chara_card_deck_id: a.duel_deck.id).order(:position).map { |i| [i.chara_card_id, i.position] }
+  puts "battle fixture ex quest #{inv.quest_id} deck #{deck.inspect} lv #{a.level} energy #{a.energy}/#{a.energy_max} notice #{a.get_notice.inspect}"
+  exit
+end
 found = nil
 ([ENV['FXB_SEED']].compact.map(&:to_i) + (0..3000).to_a).each do |s|
   DB.transaction(rollback: :always) { srand(s); Avatar[id].get_quest(map, 0); found = s if AvatarQuestInventory.first(avatar_id: id)&.quest_id == want }

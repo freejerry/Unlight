@@ -25,8 +25,9 @@
 
 | q973-transform | 0 | `FXB_CARDS=30,10,40 FXB_EXP=2000 FXB_BOSS=35,1,-1 FXB_QUEST=973 FXB_ENERGY=9`；`PSQL` 把 20253 放首格、`GWCSV=973:20253`、敵方起始傷勢 39,0,0；計畫檔的回覆要拿掉 SC80 | q973-transform.json |
 | q973-turn18-transform | 0 | 同上，另加 `GWHP=30:512`、`PSQL` 把 chara_cards 30 的 hp 設 512，不設敵方起始傷勢；打法 `--attack-pct 0 --stay-pct 30`（trial 種子 3），第 18 回合變身時我方 29 HP、敵方 40 | q973-turn18.json |
+| q20855-passive-rows | 2 | `FXB_CARDS=30 FXB_MAP=300 FXB_QUEST=20855 FXB_EX=123`（`FXB_EX` = `srand(n)` 後呼叫 `get_ex_quest`，-1 為搜尋）；第 1 回合防禦出 458、攻擊出 16 與 26，莉莉受 5 點傷害後被動 20 換成 21；`build_q20855.py` | q20855-passive.json |
 
-以上十五案在 Rust 後端全部通過（2026-12-02）。
+以上十六案在 Rust 後端全部通過（2026-12-02）。
 
 多戰路線：`unlight-probe --after-duel SPEC`（可重複）在每場對戰結束且連線安靜後送出下一格；腳本檔可以是陣列，每場對戰一份。Q817 四戰在 Ruby 與 Rust 的封包除了一個 keep-alive 外完全相同。
 
