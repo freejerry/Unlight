@@ -221,3 +221,4 @@
   font: 13px/1.3 var(--interface-font), sans-serif;
   text-align: center;
 }
+.lobby-achievement-card-face > .treasure-card-face { position: absolute; inset: 0; }

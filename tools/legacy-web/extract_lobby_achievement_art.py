@@ -57,6 +57,9 @@ def achievement_font(mincho_font, destination, items, characters, achievements):
     glyphs = TITLE + "0123456789x Lv." + "".join(row["name"] for row in characters.values()) + "".join(
         row["name_tcn"] + row["caption_tcn"] for row in items.values()
     ) + "".join(row["caption"] for row in achievements.values()) + SELECTION_PROMPT + CONFIRMATION_TITLE
+    # Every achievement can reach the notice from a Quest, duel or Raid; lobby-record-art holds their captions.
+    with (MASTER / ACHIEVEMENT_MASTER[0]).open(encoding="utf-8-sig", newline="") as source:
+        glyphs += "".join(sorted(set("".join(row["caption"] for row in DictReader(source))) - set(glyphs)))
     glyphs += CHALLENGE_MESSAGE + SELECTABLE_MESSAGE + CONFIRMATION_MESSAGE
     write_font(mincho_font, destination, [{"name_tcn": glyphs}])
     return {

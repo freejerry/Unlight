@@ -37,6 +37,8 @@ def main():
                         help="Walk a Quest whose lands hold no enemy: save each chest and the Clear panel")
     parser.add_argument("--treasure", action="store_true",
                         help="After the battle, confirm the result and save the land's treasure panel")
+    parser.add_argument("--lobby-notices", action="store_true",
+                        help="After the battle, confirm every panel, return to the lobby and save each achievement notice")
     parser.add_argument("--seconds", type=int, default=600)
     parser.add_argument("--probe", type=Path,
                         help="Script injected before the page loads; its console lines that start with PROBE are printed")
@@ -181,6 +183,28 @@ def main():
             page.locator("#quest-map-treasure-ok").click()
             page.wait_for_timeout(1500)
             page.screenshot(path=str(args.out / "quest-treasure-confirmed.png"))
+        if args.lobby_notices:
+            # LobbyNotice queues the achievements cleared during the Quest; they open one by one in the lobby.
+            quiet = time.monotonic()
+            while time.monotonic() - quiet < 6:
+                for selector in ("#quest-battle-result-ok:not([disabled])", "#quest-map-treasure-ok", "#quest-map-settlement-ok"):
+                    button = page.locator(selector)
+                    if button.count() and button.is_visible():
+                        button.click()
+                        quiet = time.monotonic()
+                page.wait_for_timeout(500)
+            page.locator("#quest-map-back").click()
+            quiet, shown = time.monotonic(), 0
+            while time.monotonic() - quiet < 8:
+                notice = page.locator('#lobby-achievement-notice[open][data-state="ready"]')
+                if notice.count() and notice.is_visible():
+                    shown += 1
+                    page.wait_for_timeout(400)
+                    page.screenshot(path=str(args.out / f"lobby-notice-{shown:02d}.png"))
+                    notice.locator("#lobby-achievement-notice-ok").click()
+                    quiet = time.monotonic()
+                page.wait_for_timeout(250)
+            print("lobby notices", shown, flush=True)
         browser.close()
 
 

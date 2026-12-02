@@ -1,4 +1,5 @@
 import { renderCharacterCard } from './character-card.js';
+import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
 
 const art = new URL('./lobby-achievement-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
@@ -145,15 +146,42 @@ function sortNoticeList(list, start = 0, end = list.length) {
 }
 
 // Direct receipt fields contain the master IDs. The authored manifest supplies names and card faces.
+let recordCaptions;
+// The notice art pins a few achievements; the Record catalogue holds every caption of the master.
+async function achievementCaption(artSource, achievementId) {
+  const pinned = artSource.achievements?.[achievementId];
+  if (pinned) return pinned;
+  recordCaptions ??= fetch(new URL('./lobby-record-art/catalogue.json', import.meta.url), { redirect: 'error' })
+    .then(response => (response.ok ? response.json() : null)).catch(() => null);
+  const caption = (await recordCaptions)?.entries?.[achievementId]?.caption;
+  if (!caption) recordCaptions = undefined;
+  return typeof caption === 'string' ? caption.replace(/<[^>]*>|\\n/g, '') : null;
+}
+
+// TreasureCardClip draws any other character card, slot card, item or avatar part of the master.
+async function masterFace(doc, receipt, caption, signal) {
+  const treasure = { type: receipt.treasureType, id: receipt.itemId, slotType: receipt.slotType };
+  if (treasure.type < 1 || treasure.type > 4) return null;
+  const catalog = await readTreasureCatalog([treasure], null, signal);
+  if (!catalog || signal.aborted) return null;
+  const card = await treasureCardFace(doc, treasure, catalog, signal).catch(() => null);
+  if (!card) return null;
+  const face = doc.createElement('div');
+  face.className = 'lobby-achievement-card-face';
+  face.append(card);
+  return { caption, face, name: catalog.names?.[treasureKey(treasure)] ?? '' };
+}
+
 async function makeFace(doc, artSource, receipt, signal) {
   const { achievementId, treasureType, itemId, amount } = receipt;
-  const caption = artSource.achievements?.[achievementId];
+  const caption = await achievementCaption(artSource, achievementId);
   const gem = treasureType === 5 && itemId === 0;
   const character = treasureType === 1;
   const card = gem ? artSource.card.gem
     : treasureType === 3 ? artSource.card.items?.[itemId]
     : character ? artSource.card.characters?.[itemId] : null;
-  if (!caption || !card) return null;
+  if (!caption) return null;
+  if (!card) return masterFace(doc, receipt, caption, signal);
   const face = doc.createElement('div');
   face.className = 'lobby-achievement-card-face';
   if (character) {
@@ -184,7 +212,7 @@ async function makeFace(doc, artSource, receipt, signal) {
 
 async function makePresentation(doc, source, receipt, signal) {
   if (receipt.kind === 'achievement') return makeFace(doc, source, receipt, signal);
-  const caption = source.achievements?.[receipt.achievementId];
+  const caption = await achievementCaption(source, receipt.achievementId);
   if (!caption) return null;
   if (isSelectableAchievement(receipt)) {
     const selectable = source.selectable;
