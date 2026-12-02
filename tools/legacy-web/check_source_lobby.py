@@ -842,7 +842,8 @@ def close_lobby_news(page, stage, directory, *, restores_title=True):
     expect(page.locator("#lobby-news-content > div").first).to_be_visible()
     expect(page.locator("#quest-map-view")).to_be_hidden()
     capture(stage, directory, "11a-lobby-news.png")
-    check_button_hover(page, news_close)
+    # The LoginInfoPanel OK button swaps its original up and over bitmaps.
+    check_button_hover(page, news_close, "background-image")
     news_close.press("Escape")
     expect(news).to_be_hidden()
     if restores_title:
@@ -7025,14 +7026,15 @@ def check_peaceful_quest(page, origin, database, name, password, directory, kind
         (directory / "10-peaceful-terrain-wire.json").write_text(json.dumps(trace, indent=2) + "\n")
 
 
-def check_button_hover(page, button):
+def check_button_hover(page, button, css="background-color"):
     # The dedicated game fixture is centered in its matching 780×680 viewport.
     page.mouse.move(770, 340)
-    resting = button.evaluate("element => getComputedStyle(element).backgroundColor")
+    read = f"element => getComputedStyle(element).getPropertyValue('{css}')"
+    resting = button.evaluate(read)
     button.hover()
-    assert button.evaluate("element => getComputedStyle(element).backgroundColor") != resting
+    assert button.evaluate(read) != resting
     page.mouse.move(770, 340)
-    expect(button).to_have_css("background-color", resting)
+    expect(button).to_have_css(css, resting)
 
 
 def check_hover_timing(motion, symbol):
