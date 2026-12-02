@@ -20,9 +20,10 @@
 | multi-opponent-knockout | 6 | `FXB_CARDS=30 FXB_EXP=2000 FXB_CLEAR=35 FXB_MAP=36 FXB_QUEST=970 FXB_SEED=1` | q970-knockout.json |
 | q817-opening-hover、q817-opponents | 6 | `FXB_CARDS=30,10,40 FXB_EXP=2000 FXB_BOSS=29,55,0 FXB_QUEST=817 FXB_ENERGY=7`，`PX="--after-duel cs_quest_next_land=1;1;5 --after-duel …;6 --after-duel …;10"` 連走四戰，`build_q817.py` 切成四段 | q817.json |
 | q817-terminal | 6 | 同上；牌序 q817-terminal-script.json（四戰都不留傷勢，末戰 18 回合） | q817-terminal.json |
+| q817-post-dice | 13 | 同 Q817；`PSQL="update quests set quest_land_id_0_1=20133 where id=817"`、`GWCSV=817:20133`、敵方起始傷勢 16,16,21；牌序照 qa.md | q817-post-dice.json |
 | q819-feat496 | 85 | `FXB_CARDS=30,10,40 FXB_EXP=2000 FXB_BOSS=29,55,3 FXB_QUEST=819 FXB_ENERGY=7` | q819-feat496.json |
 
-以上十二案在 Rust 後端全部通過（2026-12-02）。
+以上十三案在 Rust 後端全部通過（2026-12-02）。
 
 多戰路線：`unlight-probe --after-duel SPEC`（可重複）在每場對戰結束且連線安靜後送出下一格；腳本檔可以是陣列，每場對戰一份。Q817 四戰在 Ruby 與 Rust 的封包除了一個 keep-alive 外完全相同。
 
@@ -36,3 +37,11 @@
 - `TICK=2`：`UNLIGHT_QUEST_TICK_MS=2` 加 `UNLIGHT_TIME_SCALE=50`，Rust 對戰快 50 倍，封包與正常速度逐一相同，一局約 17 秒。
 - `auto.py 起點紀錄 K`：固定前 K 回合，後面用 `--smart` 策略（`--attack-pct`、`--stay-pct`、`--dump-pct`、腳本 `keep`）換種子重跑，條件成立就把固定範圍往後推（`eval3.py` 判讀）。
 - 找到後 `toscript.py` 轉成腳本，四戰合成陣列交給 `planrec.sh` 在原版 Ruby 重播；Ruby 的末戰封包與 Rust 搜尋到的相同。
+
+## 隔離首格測例（q817-post-dice、Q973）
+
+前端的隔離測例把末格地形移到首格並給敵方起始傷勢，三處要一致：
+
+- 資料庫：`PSQL="update quests set quest_land_id_0_1=地形 where id=任務"`（`planrec.sh`、`sop-battle.sh` 在帳號準備後執行）。
+- 前端閘道的任務目錄：`GWCSV=任務:地形`，`sop.sh` 改用 `serve-csv.py` 啟動閘道，它複製一份 CSV 改掉首格再交給前端的 `serve.py`，前端分支的檔案不動。
+- 敵方起始傷勢：Rust 用 `UNLIGHT_QUEST_FOE_DAMAGE=16,16,21`；原版 Ruby 的場景副本由 `ruby_stage_patch.py` 改成讀 `/tmp/claude-0/qd/foedmg`（`planrec.sh` 的 `FOEDMG`）。原版程式本身寫死 `[0,0,0]`。
