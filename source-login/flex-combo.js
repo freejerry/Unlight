@@ -15,8 +15,73 @@ export function mountFlexComboBox(trigger, options, label, values, onChange, sig
       options.scrollTop = Math.min(offsetTop, Math.max(options.scrollTop, bottom));
     }
   };
+  // Lists taller than their box get the Halo scroll bar (style.css .flex-combobox-bar) and scroll by whole rows.
+  let bar;
+  const rowHeight = () => choices[0].offsetHeight || 1;
+  const scrollRows = rows => {
+    const range = options.scrollHeight - options.clientHeight;
+    options.scrollTop = Math.max(0, Math.min(range, (Math.round(options.scrollTop / rowHeight()) + rows) * rowHeight()));
+  };
+  const syncBar = () => {
+    const range = options.scrollHeight - options.clientHeight;
+    options.dataset.scrollable = String(range > 0);
+    if (range < 1) return;
+    if (!bar) {
+      const part = name => {
+        const node = document.createElement('span');
+        node.className = `flex-combobox-${name}`;
+        return node;
+      };
+      bar = part('bar');
+      const thumb = part('thumb');
+      bar.append(thumb, part('up'), part('down'));
+      options.after(bar);
+      bar.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        const name = event.target.className;
+        if (name === 'flex-combobox-up') return scrollRows(-1);
+        if (name === 'flex-combobox-down') return scrollRows(1);
+        const page = Math.max(1, Math.round(options.clientHeight / rowHeight()) - 1);
+        if (event.target === bar) return scrollRows(event.clientY < thumb.getBoundingClientRect().top ? -page : page);
+        thumb.setPointerCapture(event.pointerId);
+        const startY = event.clientY;
+        const startTop = options.scrollTop;
+        const scale = bar.getBoundingClientRect().height / bar.offsetHeight || 1;
+        const move = moved => {
+          const travel = bar.offsetHeight - 32 - thumb.offsetHeight;
+          if (travel < 1) return;
+          const wanted = startTop + (moved.clientY - startY) / scale / travel * (options.scrollHeight - options.clientHeight);
+          options.scrollTop = Math.round(wanted / rowHeight()) * rowHeight();
+        };
+        const end = () => {
+          thumb.removeEventListener('pointermove', move);
+          thumb.removeEventListener('pointerup', end);
+          thumb.removeEventListener('pointercancel', end);
+        };
+        thumb.addEventListener('pointermove', move);
+        thumb.addEventListener('pointerup', end);
+        thumb.addEventListener('pointercancel', end);
+      }, { signal });
+    }
+    bar.hidden = false;
+    Object.assign(bar.style, {
+      left: `${options.offsetLeft + options.offsetWidth - 16}px`, top: `${options.offsetTop}px`, right: 'auto',
+      height: `${options.offsetHeight}px`, zIndex: getComputedStyle(options).zIndex,
+    });
+    const track = options.offsetHeight - 32;
+    const size = Math.max(12, Math.round(track * options.clientHeight / options.scrollHeight));
+    const thumb = bar.firstChild;
+    thumb.style.height = `${size}px`;
+    thumb.style.top = `${16 + Math.round((track - size) * options.scrollTop / range)}px`;
+  };
+  options.addEventListener('scroll', () => { if (!options.hidden) syncBar(); }, { signal });
+  options.addEventListener('wheel', event => {
+    event.preventDefault();
+    scrollRows(Math.sign(event.deltaY) * 3);
+  }, { signal, passive: false });
   const close = () => {
     options.hidden = true;
+    if (bar) bar.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     trigger.removeAttribute('aria-activedescendant');
   };
@@ -25,6 +90,7 @@ export function mountFlexComboBox(trigger, options, label, values, onChange, sig
     trigger.setAttribute('aria-expanded', 'true');
     setActive(selected);
     options.scrollTop = Math.max(0, selected - 1) * choices[0].offsetHeight;
+    syncBar();
   };
   const show = index => {
     selected = index;

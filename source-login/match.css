@@ -399,6 +399,10 @@
   outline: none;
 }
 
+/* The open or focused Flex ComboBox takes the theme colour border. */
+:is(#lobby-match, #lobby-raid) .match-create-picker:is(:focus-visible, [aria-expanded='true']) { border-color: #650000 #5a0000 #4c0000; }
+.match-create-picker:is(:focus-visible, [aria-expanded='true'])::before { background: #5a0000; }
+
 .match-create-picker::before {
   position: absolute;
   inset: 2px 19px 2px auto;
@@ -424,7 +428,7 @@
   border: 0;
   color: #111;
   background: #fff;
-  scrollbar-color: #a5a7ad #dedfe3;
+  scrollbar-width: none;
   font: 12px/var(--match-option-height) 'Unlight Match Device', var(--interface-font);
   animation: match-picker-open 250ms ease-out;
 }
@@ -437,7 +441,7 @@
   cursor: pointer;
 }
 
-#lobby-match-stage-options { scrollbar-gutter: stable; }
+.match-create-options[data-scrollable='true'] { padding-right: 16px; box-sizing: border-box; }
 
 .match-create-options [aria-selected='true'] { background: #ff7f7f; }
 .match-create-options [data-active='true']:not([aria-selected='true']) { background: #ffcccc; }

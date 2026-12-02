@@ -14,7 +14,7 @@
 
 ### 自由頻道建房、等待與取消
 
-固定繁中 Flash 的建房窗位於 `(230,200)`，320×225。原版地點選單有十項，展開顯示五列。規則 1vs1／3vs3 顯示紅心與 x2／x5。房名欄按 Enter 移到下一個控制項。取消表單沒有送出建房命令，重開仍顯示相同草稿。候房窗位於 `(270,280)`，250×105，保留背景、選中的房列、固定 Stage00 預覽及循環逐字訊息。 [原版操作與截圖](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-room-create/README.md) · [原版視覺與音效來源](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-create-ui-source.md)
+固定繁中 Flash 的建房窗位於 `(230,200)`，320×225。原版地點選單有十項，展開顯示五列。規則 1vs1／3vs3 顯示紅心與 x2／x5。房名欄按 Enter 移到下一個控制項。取消表單沒有送出建房命令，重開仍顯示相同草稿。候房窗位於 `(270,280)`，250×105，保留背景、選中的房列、固定 Stage00 預覽及循環逐字訊息。 [原版操作與截圖](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-room-create/README.md) · [原版視覺與音效來源](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-create-ui-source.md) 地點選單超過五列時，右側是 Flex 預設的 16 px Halo 捲軸並以整列捲動；展開或取得焦點的選單欄位外框與分隔線為暗紅主題色。新版原本交給瀏覽器捲軸且沒有焦點框，現以 `flex-combo.js` 補上同一捲軸（Raid 的選單共用），與 Flash 逐像素對照一致。 [地點選單對照](/mnt/project-files/shop-quantity/match-stage-flash-vs-new.png)
 
 原版用場地索引 1、2 各建一間 1vs1 房。Match `CS7` 依序收到帶房號的 `SC7` 與同房號的 `SC6`，並以 `CS15` 查房主與訪客的好友狀態。每次 Cancel 只送一次 `CS9`，收到同房號的刪除 `SC9` 和空內容 `SC8`。同一組四條頻道連線支援再次建房，返回大廳才關閉。原版 Ruby 的 AP 5/5、Gems 100、免費對戰 3 次、牌組與戰績前後相同，全程沒有新增 MatchLog。 [原版封包與存檔](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/original-room-create/proof.json) · [封包來源](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/room-create-source.md)
 
