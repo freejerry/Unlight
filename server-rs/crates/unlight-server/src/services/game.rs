@@ -290,6 +290,8 @@ impl GameServer {
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(60 / GAME_CHECK_CONNECT_INTERVAL as u64));
+            // EM::PeriodicTimer reschedules after each run and never bursts.
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             tick.tick().await;
             loop {
                 tick.tick().await;
@@ -1208,6 +1210,10 @@ impl GameServer {
                         tracing::info!("<UID:{}>GameServer:[Cl] [cs_debug_code] {code}", s.uid);
                         let slot = s.no.unwrap_or(0);
                         let d = s.duel;
+                        // `@duel.entrants[@foe]` / `[@no]` with no side yet (the CPU match's initiator).
+                        if d.is_some() && s.no.is_none() && matches!(code, 0 | 1 | 3 | 4) {
+                            anyhow::bail!("no implicit conversion from nil to integer");
+                        }
                         let w = d.and_then(|d| st.duels.get_mut(&d)).map(|d| {
                             d.w.now = time::now_micros();
                             &mut *d.w
@@ -1309,6 +1315,10 @@ impl GameServer {
             }
         }
         self.pump(st, id).await?;
+        // The trailing `@reward.update` after reward_finish_handler set `@reward = nil`.
+        if st.sides.get(&me).is_none_or(|s| s.reward.is_none()) {
+            anyhow::bail!("undefined method `update' for nil:NilClass");
+        }
         if let Some(d) = st.duels.get_mut(&id) {
             d.w.reward_update(k);
         }

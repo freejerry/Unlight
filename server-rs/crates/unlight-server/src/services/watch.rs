@@ -1407,6 +1407,8 @@ impl WatchServer {
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(1));
+            // EM::PeriodicTimer reschedules after each run and never bursts.
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             tick.tick().await;
             loop {
                 tick.tick().await;
@@ -1419,6 +1421,8 @@ impl WatchServer {
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(60));
+            // EM::PeriodicTimer reschedules after each run and never bursts.
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             tick.tick().await;
             loop {
                 tick.tick().await;
@@ -1504,11 +1508,8 @@ impl WatchServer {
         let (b_pid, b_name, b_av, b_cur, b_deck, b_in) = if cpu == PLAYER_MATCH {
             (player_b, b_name, b_av, b_cur, b_deck, b_in)
         } else {
-            let cpu_pid: Option<i64> = sqlx::query_scalar("SELECT id FROM players WHERE role = ? ORDER BY id LIMIT 1")
-                .bind(ROLE_CPU)
-                .fetch_optional(pool)
-                .await?;
-            let Some(cpu_pid) = cpu_pid else { bail!("no CPU player") };
+            // `AI.player`: the CPU player cached in `cpu_player`.
+            let cpu_pid = duel_load::cpu_player_id(pool).await?;
             let Some((c_av, c_name, c_cur)) = current_avatar(pool, cpu_pid).await? else {
                 bail!("undefined method `current_avatar' for nil:NilClass")
             };

@@ -275,6 +275,13 @@ fn split_passive(s: &str) -> Vec<i64> {
 /// the shared cache `cpu_player`. Without any CPU player Ruby creates one and
 /// then raises in `Avatar.regist("CPU", id, [], [])`.
 pub async fn cpu_avatar_id(pool: &SqlitePool) -> anyhow::Result<Option<i64>> {
+    let pid = cpu_player_id(pool).await?;
+    // current_avatar: avatars[0], or an unsaved Avatar.new (id nil).
+    Ok(sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?)
+}
+
+/// `Player.get_cpu_player` (`AI.player`): the cached random CPU player's id.
+pub async fn cpu_player_id(pool: &SqlitePool) -> anyhow::Result<i64> {
     let pid = match crate::db::cache::get(pool, "cpu_player").await?.and_then(|v| v.as_i64()) {
         Some(p) => p,
         None => {
@@ -298,8 +305,7 @@ pub async fn cpu_avatar_id(pool: &SqlitePool) -> anyhow::Result<Option<i64>> {
             p
         }
     };
-    // current_avatar: avatars[0], or an unsaved Avatar.new (id nil).
-    Ok(sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?)
+    Ok(pid)
 }
 
 /// `CharaCardDeck.get_cpu_deck(no, player)`: the deck id of `Monster: <id>`.

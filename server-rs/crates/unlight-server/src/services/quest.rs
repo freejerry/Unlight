@@ -91,6 +91,8 @@ impl QuestServer {
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(60));
+            // EM::PeriodicTimer reschedules after each run and never bursts.
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             tick.tick().await;
             loop {
                 tick.tick().await;
@@ -832,6 +834,10 @@ impl QuestServer {
             }
         }
         self.pump(conn, ctx).await?;
+        // The trailing `@reward.update` after reward_finish_handler set `@reward = nil`.
+        if !conn.reward_on {
+            anyhow::bail!("undefined method `update' for nil:NilClass");
+        }
         conn.world.as_mut().unwrap().reward_update(0);
         self.pump(conn, ctx).await
     }

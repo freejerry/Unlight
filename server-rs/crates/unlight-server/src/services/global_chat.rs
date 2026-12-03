@@ -115,6 +115,8 @@ impl GlobalChatServer {
             let me = Arc::downgrade(self);
             tokio::spawn(async move {
                 let mut tick = tokio::time::interval(PRF_AUTO_CREATE_INTERVAL);
+                // EM::PeriodicTimer reschedules after each run and never bursts.
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 tick.tick().await;
                 loop {
                     tick.tick().await;
@@ -127,6 +129,8 @@ impl GlobalChatServer {
             let me = Arc::downgrade(self);
             tokio::spawn(async move {
                 let mut tick = tokio::time::interval(PRF_AUTO_HELP_INTERVAL);
+                // EM::PeriodicTimer reschedules after each run and never bursts.
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 tick.tick().await;
                 loop {
                     tick.tick().await;
@@ -140,6 +144,8 @@ impl GlobalChatServer {
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(RAID_HELP_SEND_TIME);
+            // EM::PeriodicTimer reschedules after each run and never bursts.
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             tick.tick().await;
             loop {
                 tick.tick().await;
@@ -152,6 +158,8 @@ impl GlobalChatServer {
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(60));
+            // EM::PeriodicTimer reschedules after each run and never bursts.
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             tick.tick().await;
             loop {
                 tick.tick().await;
