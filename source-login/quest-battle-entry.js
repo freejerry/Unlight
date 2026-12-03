@@ -3100,9 +3100,11 @@ async function renderBattleHud(battle, sourceAvatar, {
   const FOG_TRUE = { opacity: 0.7, filter: 'brightness(0.8)' };   // alphaMultiplier 0.7, colours 0.8
   const FOG_LIT = { opacity: 0.5, filter: 'url(#quest-battle-fog-lit)' }; // alpha 0.5, red 0.8, green and blue 0.1
   let truthDistance = 0; // Duel._truth_distance
-  battle.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute" aria-hidden="true">'
+  battle.insertAdjacentHTML('beforeend', '<svg width="0" height="0" aria-hidden="true">'
     + '<filter id="quest-battle-fog-lit" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" '
     + 'values=".8 0 0 0 0  0 .1 0 0 0  0 0 .1 0 0  0 0 0 1 0"/></filter></svg>');
+  // The page's style-src blocks a style attribute in markup; the object model is allowed.
+  battle.lastElementChild.style.position = 'absolute';
   let fogBackground;
 
   // StandChara keeps one _animeThread: each fog handler interrupts the tweens of the one before, where they stand.
