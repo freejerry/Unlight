@@ -34,7 +34,7 @@ import {
   RAID_DATA_UPDATE_INVENTORY_REQUEST, RAID_DATA_CHECK_VANISH_REQUEST, RAID_RANK_RESULT_REQUEST, RAID_RANK_RESULT_REPLY, readRaidResultRanking,
 } from './raid-data.js';
 import { formatDuelMessage, formatHitPointMessage } from './duel-message.js';
-import { observeMatchDuelReward } from './match-duel-reward.js';
+import { BONUS_ITEM_EFFECTS, observeMatchDuelReward } from './match-duel-reward.js';
 import {
   AVATAR_COMMAND, LOBBY_AVATAR_COMMAND, REGISTRATION_COMMAND, VERSION_COMMAND, readDataProfile, readLobbyAvatar, readVersions,
 } from './data-bootstrap.js';
@@ -371,7 +371,6 @@ const QUEST_VANGUARD_KINDS = new Set([0, 8, 13]); // Original ordinary, reborn, 
 const QUEST_BOSS_KIND = 2; // Original QT_BOSS.
 const MAX_QUEST_MAP_ID = 35; // Ordinary Traditional Chinese quest maps.
 const ORDINARY_QUEST_PAGE_LAST_INDEX = [2, 10, 18, 26, 34, 35]; // Flash Const.QUEST_MAP_NUM cumulative totals minus one.
-const QUEST_REWARD_ITEMS = new Map([[4, null], [5, 1], [6, 3], [7, 5], [8, 12]]); // AvatarItems master definitions and ITEM_EFFECTS.
 const QUEST_ITEM_MISSING = 72;
 const INFINITE_TOWER_QUEST_MAP = 991; // Ruby QM_EV_INFINITE_TOWER.
 const LAST_ORDINARY_SEARCH_MAP = 36;
@@ -3025,7 +3024,7 @@ function observeQuestBattleReward(socket, { canPlay, knowsCard, applyClaim, publ
     const allowed = !pending && canPlay();
     const failed = phase === 'offer' && decision?.won === false;
     const items = Object.freeze(itemInventory.available().map(({ inventoryId, itemId, blocked }) => {
-      const maximumDifference = QUEST_REWARD_ITEMS.get(itemId);
+      const maximumDifference = BONUS_ITEM_EFFECTS.get(itemId);
       return Object.freeze({ inventoryId, itemId, kind: maximumDifference === null ? 'reroll' : 'amend', maximumDifference,
         usable: !blocked && allowed && failed });
     }));
@@ -6490,7 +6489,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const rewardItemInventory = {
     available() {
       if (avatarItemStatus !== 'ready') return [];
-      return [...avatarItems.values()].filter(({ itemId, state }) => state === 0 && QUEST_REWARD_ITEMS.has(itemId))
+      return [...avatarItems.values()].filter(({ itemId, state }) => state === 0 && BONUS_ITEM_EFFECTS.has(itemId))
         .map((item) => ({ ...item, blocked: blockedQuestItems.has(item.inventoryId) }));
     },
     block(id) { blockedQuestItems.add(id); },

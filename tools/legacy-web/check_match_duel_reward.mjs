@@ -304,13 +304,15 @@ async function loseGuess(p, rolled = '2,5') {
 }
 
 test('same Game peer consumes the exact Clover and Heather, then applies their distinct reply sequences', async t => {
-  const stock = rewardItems([[10, 4], [11, 5], [12, 6], [13, 7], [14, 8], [15, 3]]);
+  // #140 (a cookie) and #606 (the green marble) amend by 3 in AvatarItem#use; #300 lies between two vote ticket ranges
+  // and is no item, #478 is an event item of another kind and #3 is not a bonus-game item.
+  const stock = rewardItems([[10, 4], [11, 5], [12, 6], [13, 7], [14, 8], [15, 3], [16, 140], [17, 606], [18, 478], [19, 300]]);
   const p = peer(t, { itemInventory: stock });
   assert.equal(p.reward.snapshot.canUseItem, false);
   await assert.rejects(p.reward.useItem(10, { rewardRound: 0 }), { kind: 'match-duel-reward-item-unavailable' });
   await loseGuess(p);
   assert.deepEqual(p.reward.snapshot.items.map(({ itemId, maximumDifference }) => [itemId, maximumDifference]),
-    [[4, null], [5, 1], [6, 3], [7, 5], [8, 12]]);
+    [[4, null], [5, 1], [6, 3], [7, 5], [8, 12], [140, 3], [606, 3]]);
   assert.ok(p.reward.snapshot.items.every(row => row.usable && Object.isFrozen(row)));
   assert.equal(p.reward.snapshot.canUseItem, true);
   await assert.rejects(p.reward.useItem(15, { rewardRound: 1 }), { kind: 'match-duel-reward-item-unavailable' });
@@ -363,7 +365,7 @@ test('same Game peer consumes the exact Clover and Heather, then applies their d
   p.award('', event);
   p.finish(event);
   assert.equal((await action).phase, 'claimed');
-  assert.deepEqual([...stock.owned.keys()], [12, 13, 14, 15]);
+  assert.deepEqual([...stock.owned.keys()], [12, 13, 14, 15, 16, 17, 18, 19]);
   assert.deepEqual(p.writes, ['0018', '0016', '00190000000a', '0015', '00190000000b', '0017']);
 });
 

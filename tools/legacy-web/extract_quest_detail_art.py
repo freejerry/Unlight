@@ -1066,6 +1066,8 @@ class Movie:
         raw_tags = list(tags(source))
         layout = (chat_dump(source, raw_tags, swfdump) if name == "chat_base"
                   else subprocess.check_output([swfdump, *dump_options, source]))
+        # Flex prints a focal radial fill as type='19'type='focal' (likewise 18/radial); keep the numeric type.
+        layout = re.sub(rb"type='(1[89])'type='[a-z]+'", rb"type='\1'", layout)
         self.root = ElementTree.fromstring(layout)
         self.symbols = {tag.get("id"): tag for tag in self.root if "id" in tag.attrib}
         self.classes = {

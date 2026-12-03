@@ -1,5 +1,6 @@
 import { renderCharacterCard } from './character-card.js';
 import { playQuestBonusDiceRoll } from './quest-dice-roll.js';
+import { loadItemInventoryData } from './item-inventory-data.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
 
 const art = new URL('./quest-result-art/', import.meta.url);
@@ -38,6 +39,20 @@ function image(node, layer, dx = 0, dy = 0) {
     place(node, layer.x + dx, layer.y + dy, layer.width, layer.height);
   }
   return valid;
+}
+
+// The item catalogue packs its icons into sheets; show one cell at the requested box.
+function atlasImage(node, icon, x, y, scale) {
+  const { atlas } = icon;
+  node.hidden = false;
+  node.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  place(node, x + icon.x * scale, y + icon.y * scale, icon.width * scale, icon.height * scale);
+  const sx = icon.width * scale / atlas.width;
+  const sy = icon.height * scale / atlas.height;
+  Object.assign(node.style, { backgroundImage: `url("${new URL(icon.url, location.href).href}")`,
+    backgroundPosition: `${-atlas.x * sx}px ${-atlas.y * sy}px`,
+    backgroundSize: `${atlas.sheetWidth * sx}px ${atlas.sheetHeight * sy}px`, backgroundRepeat: 'no-repeat' });
+  return true;
 }
 
 function draw(parent, layer, id) {
@@ -269,17 +284,35 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
   let groups = new Map();
   let currentRows = new Map();
   let itemSignature;
+  let lastUpdate;
+  // WindowItemListPanel lists every owned bonus-game item (AvatarItem.ITEM_DUEL). The panel art carries the
+  // High/Low dice items; the other kind-2 items (cookies, vote tickets) take their icon and text from the catalogue.
+  const definitions = { ...source.items };
+  loadItemInventoryData(signal).then(catalogue => {
+    let added = false;
+    for (const [id, item] of Object.entries(catalogue?.items ?? {})) {
+      if (item.kind !== 2 || Object.hasOwn(definitions, id) || !item.icon?.atlas) continue;
+      definitions[id] = { name: item.name, caption: item.caption, icon: item.icon };
+      added = true;
+    }
+    if (added && lastUpdate && !signal.aborted) {
+      itemSignature = undefined;
+      update(...lastUpdate);
+    }
+  }, () => {});
 
   function drawIcon(node, id, anchor) {
-    const art = source.items[id]?.icon;
-    if (!art) return image(node, null);
+    const art = definitions[id]?.icon;
     const { x, y, scale } = anchor;
+    node.style.backgroundImage = '';
+    if (art?.atlas && /^\/source-login\/item-inventory-art\/[\w-]+\.png$/.test(art.url ?? '')) return atlasImage(node, art, x, y, scale);
+    if (!art) return image(node, null);
     return image(node, { ...art, x: x + art.x * scale, y: y + art.y * scale, width: art.width * scale, height: art.height * scale });
   }
 
   function refreshSelection() {
     const group = groups.get(selected);
-    const definition = source.items[selected];
+    const definition = definitions[selected];
     for (const [id, tile] of currentRows) {
       tile.disabled = locked;
       tile.setAttribute('aria-pressed', String(id === selected));
@@ -312,7 +345,7 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
         onSound?.('confirm');
         selected = id;
         refreshSelection();
-      }, signal, `${source.items[id].name} x${group.count}`);
+      }, signal, `${definitions[id].name} x${group.count}`);
       const [hitX, hitY, width, height] = row.hit;
       place(tile, listX + hitX, rowOffset + hitY, width, height);
       tile.className = 'quest-battle-bonus-item-row';
@@ -342,6 +375,7 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
   }
 
   function update(items, canUseItem, busy) {
+    lastUpdate = [items, canUseItem, busy];
     canUse = canUseItem;
     locked = busy;
     const signature = Array.from(items ?? [], item => `${item.itemId}:${item.inventoryId}:${item.usable}`).join();
@@ -353,7 +387,7 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
     groups = new Map();
     // Flash sorts by the master ID then selects the first physical entry in its linked inventory.
     for (const item of [...(items ?? [])].sort((first, next) => first.itemId - next.itemId)) {
-      if (!source.items[item.itemId]) continue;
+      if (!definitions[item.itemId]) continue;
       const group = groups.get(item.itemId);
       if (group) group.count += 1;
       else groups.set(item.itemId, { count: 1, first: item });
@@ -389,7 +423,8 @@ function mountRewardItems(board, source, { launcher, onUse, onSound, signal }) {
       void setOpen(false);
     }
   }, { signal });
-  return { update, close: options => setOpen(false, options), toggle: () => setOpen(!open), get open() { return open; } };
+  return { update, close: options => setOpen(false, options), toggle: () => setOpen(!open), get open() { return open; },
+    name: id => definitions[id]?.name };
 }
 
 export function mountQuestBattleBonus(parent, {
@@ -693,7 +728,7 @@ export function mountQuestBattleBonus(parent, {
       reportedItem = itemUse.inventoryId;
       board.dataset.itemInventoryId = String(reportedItem);
       board.dataset.itemId = String(itemUse.itemId);
-      const name = frame.itemPanel?.items[itemUse.itemId]?.name;
+      const name = itemPanel?.name(itemUse.itemId);
       if (name) onAlert?.('quest-reward-item-used', `使用${name}`, board);
     }
     if (phase === 'uncertain') {

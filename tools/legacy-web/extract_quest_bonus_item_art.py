@@ -53,9 +53,14 @@ def hit_rect(movie, node, records):
     return [value / TWIPS for value in (left, top, right - left, bottom - top)]
 
 
-def item_master_rows():
+def bonus_item_rows():
+    """Every High/Low item: WindowItemListPanel lists all owned AvatarItem.ITEM_DUEL (kind 2) entries."""
     with ITEM_CSV.open(newline="", encoding="utf-8-sig") as source:
-        rows = {row["id"]: row for row in csv.DictReader(source) if row["id"] in ICONS}
+        return {row["id"]: row for row in csv.DictReader(source) if row["kind"] == "2"}
+
+
+def item_master_rows():
+    rows = {id: row for id, row in bonus_item_rows().items() if id in ICONS}
     if rows.keys() != ICONS.keys():
         raise ValueError("Missing original High/Low item metadata")
     for id, (pin, frame) in ICONS.items():
@@ -125,7 +130,9 @@ def append_item_panel(assets, output, swfdump, mincho_font, index, result):
         raise ValueError("Unexpected original Item entry button hit")
 
     font = "bonus-item-panel-mincho.woff"
-    glyphs = "0123456789/-x" + "".join(row["name_tcn"] + row["caption_tcn"] for row in source_rows.values())
+    # Item names and captions are drawn with the panel font; the other kind-2 icons come from the item catalogue.
+    glyphs = "0123456789/-x" + "".join(dict.fromkeys(
+        "".join(row["name_tcn"] + row["caption_tcn"] for row in bonus_item_rows().values())))
     write_font(mincho_font, output / font, [{"name_tcn": glyphs}])
     index["provenance"][font] = {
         "source": "res/data/wt004.ttf", "sourceRevision": FONT_REVISION, "sourceSha256": FONT_SHA,

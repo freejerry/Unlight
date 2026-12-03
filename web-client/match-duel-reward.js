@@ -27,7 +27,13 @@ const RESPONSE_FIELDS = {
 const REPLIES = [...Object.keys(RESPONSE_FIELDS).map(Number), GAME_ERROR, GAME_ITEM_USED, GAME_ITEM_GRANT, GAME_SLOT_GRANT];
 const REPLY_TIMEOUT_MS = 8_000;
 const SLOT_KIND = { 6: 2, 7: 0 }; // Reward event/weapon genres and the original Binder slot kinds.
-const ITEM_EFFECTS = new Map([[4, null], [5, 1], [6, 3], [7, 5], [8, 12]]); // AvatarItems master IDs and authored limits.
+// AvatarItem#use's effect table for the bonus-game items (kind 2), keyed by AvatarItems master ID: null rerolls
+// (reward_dice_reroll), a number is the largest dice difference reward_dice_amend lets the game go on with.
+// Besides the clover, white heathers and skip star, the cookies, vote tickets, chocolates, macarons and the
+// green marble all amend by 3.
+const AMEND_THREE = [[140, 147], [171, 212], [301, 351], [402, 477], [484, 489], [492, 497], [606, 606]];
+export const BONUS_ITEM_EFFECTS = new Map([[4, null], [5, 1], [6, 3], [7, 5], [8, 12],
+  ...AMEND_THREE.flatMap(([first, last]) => Array.from({ length: last - first + 1 }, (_, index) => [first + index, 3]))]);
 const EMPTY = Object.freeze([]);
 
 function rewardError(kind, code) {
@@ -86,10 +92,10 @@ export function observeMatchDuelReward(socket, duel, { signal, onAward, itemInve
   function readItems(usable) {
     if (!itemInventory) return EMPTY;
     const rows = itemInventory.available();
-    return Object.freeze(rows.filter(({ inventoryId, itemId, state }) => ITEM_EFFECTS.has(itemId)
+    return Object.freeze(rows.filter(({ inventoryId, itemId, state }) => BONUS_ITEM_EFFECTS.has(itemId)
       && Number.isInteger(inventoryId) && inventoryId > 0 && inventoryId <= 0x7fffffff
       && (state === undefined || state === 0)).map(({ inventoryId, itemId, blocked }) => {
-      const maximumDifference = ITEM_EFFECTS.get(itemId);
+      const maximumDifference = BONUS_ITEM_EFFECTS.get(itemId);
       return Object.freeze({ inventoryId, itemId, maximumDifference, kind: maximumDifference === null ? 'reroll' : 'amend',
         usable: usable && !blocked });
     }));
