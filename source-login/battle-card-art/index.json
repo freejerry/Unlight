@@ -55394,22 +55394,156 @@
   "eventValues": {
     "card_ev_100.swf": {
       "file": "card_ev_100.png",
-      "frame": 1
+      "columns": 4,
+      "frameCount": 10
     },
     "card_ev_110.swf": {
       "file": "card_ev_110.png",
-      "frame": 1
+      "columns": 4,
+      "frameCount": 10
     },
     "card_ev_130.swf": {
       "file": "card_ev_130.png",
-      "frame": 1
+      "columns": 4,
+      "frameCount": 10
     },
     "card_ev_500.swf": {
       "file": "card_ev_500.png",
-      "frame": 1
+      "columns": 4,
+      "frameCount": 1
     },
     "card_ev_000.swf": {
       "file": "card_ev_000.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_050.swf": {
+      "file": "card_ev_050.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_120.swf": {
+      "file": "card_ev_120.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_140.swf": {
+      "file": "card_ev_140.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_150.swf": {
+      "file": "card_ev_150.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_151.swf": {
+      "file": "card_ev_151.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_152.swf": {
+      "file": "card_ev_152.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_153.swf": {
+      "file": "card_ev_153.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_155.swf": {
+      "file": "card_ev_155.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_156.swf": {
+      "file": "card_ev_156.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_157.swf": {
+      "file": "card_ev_157.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_158.swf": {
+      "file": "card_ev_158.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_160.swf": {
+      "file": "card_ev_160.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_165.swf": {
+      "file": "card_ev_165.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_170.swf": {
+      "file": "card_ev_170.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_300.swf": {
+      "file": "card_ev_300.png",
+      "columns": 4,
+      "frameCount": 1
+    },
+    "card_ev_304.swf": {
+      "file": "card_ev_304.png",
+      "columns": 4,
+      "frameCount": 1
+    },
+    "card_ev_400.swf": {
+      "file": "card_ev_400.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_501.swf": {
+      "file": "card_ev_501.png",
+      "columns": 4,
+      "frameCount": 1
+    },
+    "card_ev_502.swf": {
+      "file": "card_ev_502.png",
+      "columns": 4,
+      "frameCount": 1
+    },
+    "card_ev_505.swf": {
+      "file": "card_ev_505.png",
+      "columns": 4,
+      "frameCount": 1
+    },
+    "card_ev_506.swf": {
+      "file": "card_ev_506.png",
+      "columns": 4,
+      "frameCount": 1
+    },
+    "card_ev_520.swf": {
+      "file": "card_ev_520.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_521.swf": {
+      "file": "card_ev_521.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_522.swf": {
+      "file": "card_ev_522.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_700.swf": {
+      "file": "card_ev_700.png",
+      "columns": 4,
+      "frameCount": 10
+    },
+    "card_ev_950.swf": {
+      "file": "card_ev_950.png",
       "columns": 4,
       "frameCount": 10
     }
@@ -56393,20 +56527,20 @@
     "card_ev_100.png": {
       "source": "public/image/card_event/card_ev_100.swf",
       "sourceSha256": "bdf74d43abfbba00b4d1484a97591c5eac862dbe86bbbc369f97e645bec6e095",
-      "sha256": "05fe9548c722662fb51068d46e5066fbc96894cba44e6f5774d7640f7219d35d",
-      "sourceFrame": 1
+      "sha256": "1a4ab8d8b376994d91d3ea85cfe74f5727bb54e9b2bb248d94c82bbae2560478",
+      "sourceFrames": 10
     },
     "card_ev_110.png": {
       "source": "public/image/card_event/card_ev_110.swf",
       "sourceSha256": "e2ad6f0981fcb4eb782432777e4cfe357a2c87aba03e32c74110b650e3d9a66a",
-      "sha256": "4edae1b6212126fd13a7d2bb8e9b4a764364d81428d812cd1ee022ea416baee4",
-      "sourceFrame": 1
+      "sha256": "f0f330522c2fb450881cce838b88a099d681786638f001408d3f6893cb36d7b8",
+      "sourceFrames": 10
     },
     "card_ev_130.png": {
       "source": "public/image/card_event/card_ev_130.swf",
       "sourceSha256": "45d1d30b19d0748256efd6c5599d51e8affb2f4d45a6fd20eef575c1af8d872b",
-      "sha256": "f31ad56721642697e3e6a1e0388532f78243f94bc1d7278013f08ec198d895cb",
-      "sourceFrame": 1
+      "sha256": "35647db19e7ab8c1beaa1952e802769c6c435de6874b35eecb9a7d1f8e7a30de",
+      "sourceFrames": 10
     },
     "control-rotate-up.png": {
       "source": "data/image/cardaction.swf",
@@ -57087,8 +57221,8 @@
     "card_ev_500.png": {
       "source": "public/image/card_event/card_ev_500.swf",
       "sourceSha256": "f513fe9d419bd1c73ed1cf13cba7ef3dbdb6dcff6072e27e2514fde225b39a65",
-      "sha256": "015e33a5fb3b23743a0ffa91dccfeba4a7f7889d24a65a02384330225294f4ba",
-      "sourceFrame": 1
+      "sha256": "9131d1052a1d3f1d2f044e6f5bbacafdfd19f808d80a15992d43ddc7c096ac47",
+      "sourceFrames": 1
     },
     "stand-20011-stand.png": {
       "source": "public/image/standchara/standmon100_00.swf",
@@ -64035,6 +64169,162 @@
       "sha256": "28b06be9705d5ea2674c69ca4f269ea2b893da4a38ac4755951e93d3c2dba4d1",
       "sourceInstance": "up",
       "sourceShape": 2
+    },
+    "card_ev_050.png": {
+      "source": "public/image/card_event/card_ev_050.swf",
+      "sourceSha256": "1d9dc72961acb4f0706ace69ea14a5517e9756382a262cde5344867e924853fd",
+      "sha256": "86f6d2d8977033d649f7e5377e10432263774160fff854a47ff7cfa34c43ebcd",
+      "sourceFrames": 10
+    },
+    "card_ev_120.png": {
+      "source": "public/image/card_event/card_ev_120.swf",
+      "sourceSha256": "8034e21c9b302cb0d3bd2d030a897198147409b49d30afe7ddd6b2b50f6e3710",
+      "sha256": "a73e964affeb20c87db821410866ec7a545f710e0efd5c673f4c9e68afba882a",
+      "sourceFrames": 10
+    },
+    "card_ev_140.png": {
+      "source": "public/image/card_event/card_ev_140.swf",
+      "sourceSha256": "3262dedf9d7eb12997c491b7548aea4101c1b6e365af3a5518e4fab71eb8cf07",
+      "sha256": "a5f454146644cc5e4c3c4ea73ebbe216d7a58f839e596b52fc76f134193fe2ec",
+      "sourceFrames": 10
+    },
+    "card_ev_150.png": {
+      "source": "public/image/card_event/card_ev_150.swf",
+      "sourceSha256": "d71a6f0d513b26fb43af605abe8cbc6f0444a7de5654652db2e21ce876b132ff",
+      "sha256": "b8c0d6ac11011397ff0982332658c6107449bf39aa4cdab84041e93f10fd64be",
+      "sourceFrames": 10
+    },
+    "card_ev_151.png": {
+      "source": "public/image/card_event/card_ev_151.swf",
+      "sourceSha256": "b2dd37e81db079327227ad908897fb964bcb51c5c182b726e2a19821611cd270",
+      "sha256": "e6dbca5590d293dc5c9060a3de6af2824404449e9f9e5c108e35db81cc7fa079",
+      "sourceFrames": 10
+    },
+    "card_ev_152.png": {
+      "source": "public/image/card_event/card_ev_152.swf",
+      "sourceSha256": "8e06db7661abdfb6316bbc524614b6705e6797a829542103efdf6e4366e3f030",
+      "sha256": "71e60912f80eb29e0480f0a20eca4bbcd8b937fbe3685a7221150545aab6f77c",
+      "sourceFrames": 10
+    },
+    "card_ev_153.png": {
+      "source": "public/image/card_event/card_ev_153.swf",
+      "sourceSha256": "0b3d60eada637493ca2830d2aa56d1b1729e2c1e4f694527ed134b011ca5a57a",
+      "sha256": "cca41d2311883092b80061723ce908a99247f5bc45ab04c8721e75158887c47a",
+      "sourceFrames": 10
+    },
+    "card_ev_155.png": {
+      "source": "public/image/card_event/card_ev_155.swf",
+      "sourceSha256": "93d90edec4c7527a81f384df49fe1f81861c0609b29f768cbf5f160e2d215835",
+      "sha256": "4f4759980969ca9c60bce2e3866ec9e646b9a1a317881c13327726d5e11cb3e5",
+      "sourceFrames": 10
+    },
+    "card_ev_156.png": {
+      "source": "public/image/card_event/card_ev_156.swf",
+      "sourceSha256": "127d52d856b93686ea82e22090c09207ee49dc78262f947bf791f96b7af5e373",
+      "sha256": "efa92f19f2f55b0d33cd9cc8bfd5a7bbe1dbbe6f1c9c0dc4850ad221b1db6aad",
+      "sourceFrames": 10
+    },
+    "card_ev_157.png": {
+      "source": "public/image/card_event/card_ev_157.swf",
+      "sourceSha256": "d4d42ce75d330080579d4ec2c483d492b2b06e99f43719741a2605d4ec516ff0",
+      "sha256": "711e40fba11075905db7598f375427a2cd734e9ececa967d99c0221d86bf38c0",
+      "sourceFrames": 10
+    },
+    "card_ev_158.png": {
+      "source": "public/image/card_event/card_ev_158.swf",
+      "sourceSha256": "8406c832a60251f32094d7200a668fddc8ac0100b428d1477c8810d929136b8b",
+      "sha256": "21b21e64feba0fdf70d0d1838f483fe0c459c86cda1d0a2fe7d5e381777704b4",
+      "sourceFrames": 10
+    },
+    "card_ev_160.png": {
+      "source": "public/image/card_event/card_ev_160.swf",
+      "sourceSha256": "02d4e1e96cf9690aa7df8463ff01b823058e2632071ff74366c549404d158668",
+      "sha256": "be033a72ad8b0999dfe1e68ca970d116bf617fc2ec98ec9f97e789644983cbc1",
+      "sourceFrames": 10
+    },
+    "card_ev_165.png": {
+      "source": "public/image/card_event/card_ev_165.swf",
+      "sourceSha256": "5424dd292ed2e8ef3f4d1bf952d8a6c9a40fb6a6d7e426ca18733cd646ed0874",
+      "sha256": "671b29c3b536416cdbd73398261085ed1377e293a64151b1ca89c700996c949f",
+      "sourceFrames": 10
+    },
+    "card_ev_170.png": {
+      "source": "public/image/card_event/card_ev_170.swf",
+      "sourceSha256": "e237d923a32540f25c607138706cd4b4d332e93b3545439d71ea954aa96c39c1",
+      "sha256": "4e1af5eccfa4ed31acf815ab38576f9e339036a94b7d7d13c99ba50b32665b60",
+      "sourceFrames": 10
+    },
+    "card_ev_300.png": {
+      "source": "public/image/card_event/card_ev_300.swf",
+      "sourceSha256": "63958f6178c1d36ff712c29d3029011b73520946b782013f48b61ba4043394ce",
+      "sha256": "46dee5f0860809d84f6d1cd2dcf12640864a0c0f4025de4e5cd64320dfd61f0f",
+      "sourceFrames": 1
+    },
+    "card_ev_304.png": {
+      "source": "public/image/card_event/card_ev_304.swf",
+      "sourceSha256": "a3d06b427ae89e6d39cb7c080e9800b65864c4093e09f69dcbf6c378d078a331",
+      "sha256": "a79a3cf84d979df30a3247d1e3ae541977ba056579a77d56fd92ca60a541b2f5",
+      "sourceFrames": 1
+    },
+    "card_ev_400.png": {
+      "source": "public/image/card_event/card_ev_400.swf",
+      "sourceSha256": "0371a17c095658fc3f65b15085dcca4a2a4a5a08e4e5d3e206796441f7398d5c",
+      "sha256": "3b49f4db11254ceb7adc3b561fe2f08c1c59a0397a5f1bc1f20e2410c90de625",
+      "sourceFrames": 10
+    },
+    "card_ev_501.png": {
+      "source": "public/image/card_event/card_ev_501.swf",
+      "sourceSha256": "19bac364cbf881da4533f02d207bbaece7e9249f58f543dbf02edd8abee7c57e",
+      "sha256": "26f9b086d072cf3985723cf469b2133a19331e1c5871683a7b2a51c3264bf1e7",
+      "sourceFrames": 1
+    },
+    "card_ev_502.png": {
+      "source": "public/image/card_event/card_ev_502.swf",
+      "sourceSha256": "b97f1ff400274ac778c51cc4388da7fe55ef39c7a45dfa61b6df17f64bf4eaf5",
+      "sha256": "ae71a8c1db7b0a2c7321997ca6ce0edf3c44fb054b7f9d02105e5e2fdd646c3d",
+      "sourceFrames": 1
+    },
+    "card_ev_505.png": {
+      "source": "public/image/card_event/card_ev_505.swf",
+      "sourceSha256": "aa4a4626f21b5630866afed2b948ce51a6a166a890657f58f8912121aa0824bc",
+      "sha256": "f5431c00faff7e6f70439b33152bab095202ee6fb22303afc7b75ed8a70a66df",
+      "sourceFrames": 1
+    },
+    "card_ev_506.png": {
+      "source": "public/image/card_event/card_ev_506.swf",
+      "sourceSha256": "7fd2d4435a7a1680d0585febd571a5f40dc06fbcff5235fb35debc94689434e7",
+      "sha256": "3ba9c28f26e3481e37e27e65b975fb3c736d3dd5a91131ceb17c04c7c6152e4a",
+      "sourceFrames": 1
+    },
+    "card_ev_520.png": {
+      "source": "public/image/card_event/card_ev_520.swf",
+      "sourceSha256": "bd44ec3bce66e81394290d12f5460b287a188818ad24065b9e676158450305c2",
+      "sha256": "0a61e4357ca957a2df1434604d9312444d9e73718b1cb0616786bda99b61183d",
+      "sourceFrames": 10
+    },
+    "card_ev_521.png": {
+      "source": "public/image/card_event/card_ev_521.swf",
+      "sourceSha256": "aa1545e9c2f880e091807261953e4986cffbf5193b1c7e34a910429684afd9bd",
+      "sha256": "7d6e0c23b6efa38b736d65f00e459e797cff73f7685df85365bc0d9c07bc433e",
+      "sourceFrames": 10
+    },
+    "card_ev_522.png": {
+      "source": "public/image/card_event/card_ev_522.swf",
+      "sourceSha256": "9ffdfcc89410b7c44e573c00a5879e7392182b8a7073d329e428f74078ca9ade",
+      "sha256": "1f5b61e12f1db5fccf06b69ba40cafac1afa95bdd36f1f84b9e67b1a1c8d04db",
+      "sourceFrames": 10
+    },
+    "card_ev_700.png": {
+      "source": "public/image/card_event/card_ev_700.swf",
+      "sourceSha256": "e905a74431ea609bbfa83fd9cfea74db6d62277ceeb084dc04cb2d19ef9b2738",
+      "sha256": "a6bb45115311e95af6b2c234caaa309fbd9a4bec8c9a2ee779efa4926dbb60e5",
+      "sourceFrames": 10
+    },
+    "card_ev_950.png": {
+      "source": "public/image/card_event/card_ev_950.swf",
+      "sourceSha256": "97c8326da69f04bb4a168b5b78b5552c71c138c9ed1601532b60f3d573b5dfec",
+      "sha256": "0a589a8be0220b353a6151d5780c91f6eeb17d0aad33865fa1f843b53b6becca",
+      "sourceFrames": 10
     }
   },
   "characterReverse": {

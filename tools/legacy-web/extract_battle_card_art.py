@@ -404,16 +404,39 @@ VALUES = {
     "6": ("data/image/game/acchance.swf", "c89edb994cac01fe12748e607cf8d220506fdded5ace01ab3e89183eb3a904d7"),
 }
 EVENTS = {
-    # The same Chance movie serves the stock upper values 1–5.
+    # Every EventCardValue movie an ActionCards.csv row names. ActionCardClip asks it for the upper value's frame.
     "card_ev_000.swf": ("public/image/card_event/card_ev_000.swf", "349927f4d53b095081adb2f96f5175d224e9c2081262bd47daeacfaea08053a4"),
-    # Stock event fillers for the original fresh role: sword 1, gun 1 and defense 1.
+    "card_ev_050.swf": ("public/image/card_event/card_ev_050.swf", "1d9dc72961acb4f0706ace69ea14a5517e9756382a262cde5344867e924853fd"),
     "card_ev_100.swf": ("public/image/card_event/card_ev_100.swf", "bdf74d43abfbba00b4d1484a97591c5eac862dbe86bbbc369f97e645bec6e095"),
     "card_ev_110.swf": ("public/image/card_event/card_ev_110.swf", "e2ad6f0981fcb4eb782432777e4cfe357a2c87aba03e32c74110b650e3d9a66a"),
+    "card_ev_120.swf": ("public/image/card_event/card_ev_120.swf", "8034e21c9b302cb0d3bd2d030a897198147409b49d30afe7ddd6b2b50f6e3710"),
     "card_ev_130.swf": ("public/image/card_event/card_ev_130.swf", "45d1d30b19d0748256efd6c5599d51e8affb2f4d45a6fd20eef575c1af8d872b"),
-    # Physical action card IDs 943–960 use this original Recover HP 1 face.
+    "card_ev_140.swf": ("public/image/card_event/card_ev_140.swf", "3262dedf9d7eb12997c491b7548aea4101c1b6e365af3a5518e4fab71eb8cf07"),
+    "card_ev_150.swf": ("public/image/card_event/card_ev_150.swf", "d71a6f0d513b26fb43af605abe8cbc6f0444a7de5654652db2e21ce876b132ff"),
+    "card_ev_151.swf": ("public/image/card_event/card_ev_151.swf", "b2dd37e81db079327227ad908897fb964bcb51c5c182b726e2a19821611cd270"),
+    "card_ev_152.swf": ("public/image/card_event/card_ev_152.swf", "8e06db7661abdfb6316bbc524614b6705e6797a829542103efdf6e4366e3f030"),
+    "card_ev_153.swf": ("public/image/card_event/card_ev_153.swf", "0b3d60eada637493ca2830d2aa56d1b1729e2c1e4f694527ed134b011ca5a57a"),
+    "card_ev_155.swf": ("public/image/card_event/card_ev_155.swf", "93d90edec4c7527a81f384df49fe1f81861c0609b29f768cbf5f160e2d215835"),
+    "card_ev_156.swf": ("public/image/card_event/card_ev_156.swf", "127d52d856b93686ea82e22090c09207ee49dc78262f947bf791f96b7af5e373"),
+    "card_ev_157.swf": ("public/image/card_event/card_ev_157.swf", "d4d42ce75d330080579d4ec2c483d492b2b06e99f43719741a2605d4ec516ff0"),
+    "card_ev_158.swf": ("public/image/card_event/card_ev_158.swf", "8406c832a60251f32094d7200a668fddc8ac0100b428d1477c8810d929136b8b"),
+    "card_ev_160.swf": ("public/image/card_event/card_ev_160.swf", "02d4e1e96cf9690aa7df8463ff01b823058e2632071ff74366c549404d158668"),
+    "card_ev_165.swf": ("public/image/card_event/card_ev_165.swf", "5424dd292ed2e8ef3f4d1bf952d8a6c9a40fb6a6d7e426ca18733cd646ed0874"),
+    "card_ev_170.swf": ("public/image/card_event/card_ev_170.swf", "e237d923a32540f25c607138706cd4b4d332e93b3545439d71ea954aa96c39c1"),
+    "card_ev_300.swf": ("public/image/card_event/card_ev_300.swf", "63958f6178c1d36ff712c29d3029011b73520946b782013f48b61ba4043394ce"),
+    "card_ev_304.swf": ("public/image/card_event/card_ev_304.swf", "a3d06b427ae89e6d39cb7c080e9800b65864c4093e09f69dcbf6c378d078a331"),
+    "card_ev_400.swf": ("public/image/card_event/card_ev_400.swf", "0371a17c095658fc3f65b15085dcca4a2a4a5a08e4e5d3e206796441f7398d5c"),
     "card_ev_500.swf": ("public/image/card_event/card_ev_500.swf", "f513fe9d419bd1c73ed1cf13cba7ef3dbdb6dcff6072e27e2514fde225b39a65"),
+    "card_ev_501.swf": ("public/image/card_event/card_ev_501.swf", "19bac364cbf881da4533f02d207bbaece7e9249f58f543dbf02edd8abee7c57e"),
+    "card_ev_502.swf": ("public/image/card_event/card_ev_502.swf", "b97f1ff400274ac778c51cc4388da7fe55ef39c7a45dfa61b6df17f64bf4eaf5"),
+    "card_ev_505.swf": ("public/image/card_event/card_ev_505.swf", "aa4a4626f21b5630866afed2b948ce51a6a166a890657f58f8912121aa0824bc"),
+    "card_ev_506.swf": ("public/image/card_event/card_ev_506.swf", "7fd2d4435a7a1680d0585febd571a5f40dc06fbcff5235fb35debc94689434e7"),
+    "card_ev_520.swf": ("public/image/card_event/card_ev_520.swf", "bd44ec3bce66e81394290d12f5460b287a188818ad24065b9e676158450305c2"),
+    "card_ev_521.swf": ("public/image/card_event/card_ev_521.swf", "aa1545e9c2f880e091807261953e4986cffbf5193b1c7e34a910429684afd9bd"),
+    "card_ev_522.swf": ("public/image/card_event/card_ev_522.swf", "9ffdfcc89410b7c44e573c00a5879e7392182b8a7073d329e428f74078ca9ade"),
+    "card_ev_700.swf": ("public/image/card_event/card_ev_700.swf", "e905a74431ea609bbfa83fd9cfea74db6d62277ceeb084dc04cb2d19ef9b2738"),
+    "card_ev_950.swf": ("public/image/card_event/card_ev_950.swf", "97c8326da69f04bb4a168b5b78b5552c71c138c9ed1601532b60f3d573b5dfec"),
 }
-EVENT_ATLAS_FRAMES = {"card_ev_000.swf": 10}
 CARD_VIEW = (-28, -43, 56, 86)
 LARGE_CARD_VIEW = (-86, -121, 172, 242)
 MARKS = ("on_atk", "on_bow", "on_def", "on_mov", "on_str", "on_mov_u")
@@ -880,16 +903,10 @@ def generate(args):
             movie = open_movie(pin)
             filename = f"{Path(name).stem}.png"
             # ActionCardClip selects the upper value. EventCardValue initially hides its marks.
-            if frame_count := EVENT_ATLAS_FRAMES.get(name):
-                layers = list(timeline(movie.movie))
-                if len(layers) != frame_count:
-                    raise ValueError(f"Unexpected authored event timeline: {name}")
-                picture, columns = atlas([render(movie, frame, CARD_VIEW, skip=MARKS) for frame in layers], CARD_VIEW)
-                values[name] = {"file": save(filename, picture, pin, sourceFrames=frame_count),
-                                "columns": columns, "frameCount": frame_count}
-            else:
-                first_frame = render(movie, movie.frame(movie.movie, 1), CARD_VIEW, skip=MARKS)
-                values[name] = {"file": save(filename, first_frame, pin, sourceFrame=1), "frame": 1}
+            layers = list(timeline(movie.movie))
+            picture, columns = atlas([render(movie, frame, CARD_VIEW, skip=MARKS) for frame in layers], CARD_VIEW)
+            values[name] = {"file": save(filename, picture, pin, sourceFrames=len(layers)),
+                            "columns": columns, "frameCount": len(layers)}
         return values
 
     if args.character_reverse:

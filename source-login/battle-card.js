@@ -199,9 +199,51 @@ function paintSide(context, side) {
   context.drawImage(image, (frame - 1) % columns * w, Math.floor((frame - 1) / columns) * h, w, h, 0, 0, w, h);
 }
 
+// ActionCardClip.__colorSet[0]: a card with a caption (every event card) wears
+// GlowFilter(0xFFFFFF, 0.5, 3, 3, 2, 2, inner). Flash blurs with a box filter once per quality pass and treats the
+// area outside the object as transparent, so the glow is the blurred outside, strengthened and kept on the card.
+function innerGlow(context, width, height, { size = 3, passes = 2, strength = 2, alpha = 0.5 } = {}) {
+  const pixels = context.getImageData(0, 0, width, height);
+  const { data } = pixels;
+  const pad = size * passes;
+  const w = width + 2 * pad;
+  const h = height + 2 * pad;
+  let from = new Float32Array(w * h).fill(1);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) from[(y + pad) * w + x + pad] = 1 - data[(y * width + x) * 4 + 3] / 255;
+  }
+  let to = new Float32Array(w * h);
+  const before = Math.floor((size - 1) / 2);
+  const run = (count, lines, step, lineStep) => {
+    for (let line = 0; line < lines; line += 1) {
+      const base = line * lineStep;
+      for (let index = 0; index < count; index += 1) {
+        let sum = 0;
+        for (let k = index - before; k < index - before + size; k += 1) sum += k < 0 || k >= count ? 1 : from[base + k * step];
+        to[base + index * step] = sum / size;
+      }
+    }
+    [from, to] = [to, from];
+  };
+  for (let pass = 0; pass < passes; pass += 1) {
+    run(w, h, 1, w);
+    run(h, w, w, 1);
+  }
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const offset = (y * width + x) * 4;
+      if (!data[offset + 3]) continue;
+      const glow = Math.min(1, from[(y + pad) * w + x + pad] * strength) * alpha;
+      for (let channel = 0; channel < 3; channel += 1) data[offset + channel] += (255 - data[offset + channel]) * glow;
+    }
+  }
+  context.putImageData(pixels, 0, 0);
+}
+
 /** ActionCardClip.updateCardValue: a skill's rewrite replaces both printed values of a card for as long as it lasts. */
 export function withCardValues(card, values) {
-  if (!card || !values) return card;
+  // An event face has no ActionCardValue to rewrite: Flash's updateCardValue stops on the missing _uValue.
+  if (!card || !values || card.image) return card;
   return { ...card, upper: { ...card.upper, value: values.upper }, lower: { ...card.lower, value: values.lower } };
 }
 
@@ -226,11 +268,10 @@ export async function renderActionCard(canvas, card, {
     if (!back) {
       if (card.image) {
         const metadata = index.eventValues?.[card.image];
-        const frame = valueFrame(card.upper.value);
-        if (!metadata || (metadata.columns ? frame > metadata.frameCount : metadata.frame !== frame)) return false;
-        event = loadImage(metadata.file).then(image => ({
-          image, frame: metadata.columns ? frame : 1, columns: metadata.columns ?? 1,
-        }));
+        if (!metadata?.frameCount) return false;
+        // EventCardValue.atValue: gotoAndStop past the last frame stays on the last, so a one-frame movie shows any value.
+        const frame = Math.min(valueFrame(card.upper.value), metadata.frameCount);
+        event = loadImage(metadata.file).then(image => ({ image, frame, columns: metadata.columns }));
       } else {
         upper = loadSide(card.upper, index.actionValues);
         lower = loadSide(card.lower, index.actionValues);
@@ -254,6 +295,10 @@ export async function renderActionCard(canvas, card, {
       context.translate(canvas.width, canvas.height);
       context.rotate(Math.PI);
       paintSide(context, bottom);
+    }
+    if (!back && card.caption) {
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      innerGlow(context, canvas.width, canvas.height);
     }
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', back ? '背面卡片' : (card.caption || `行動卡 ${card.id}`));

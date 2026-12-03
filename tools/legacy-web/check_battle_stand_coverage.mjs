@@ -35,3 +35,11 @@ test('every stand image a master character card names has its stand and move cut
   }
   assert.deepEqual(lacking, []);
 });
+
+test('every event face an ActionCards.csv row names is in the battle card art', async () => {
+  const actions = await readFile(new URL('app/server/data/csv/ja/ActionCards.csv', root), 'utf8');
+  const images = new Set(actions.match(/card_ev_[0-9]+\.swf/g));
+  assert.ok(images.size >= 31);
+  const lacking = [...images].filter(image => !stands.eventValues[image]?.frameCount);
+  assert.deepEqual(lacking, []);
+});
