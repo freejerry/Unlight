@@ -325,6 +325,7 @@ impl Profound {
 
     /// `Profound::get_profound_for_hash(hash)`.
     pub async fn find_by_hash(pool: &SqlitePool, hash: &str) -> sqlx::Result<Option<Self>> {
+        crate::db::sql_literal_check(hash)?;
         sqlx::query_as(&format!("SELECT {COLS} FROM profounds WHERE profound_hash = ? LIMIT 1"))
             .bind(hash)
             .fetch_optional(pool)

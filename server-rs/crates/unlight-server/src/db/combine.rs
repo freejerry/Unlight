@@ -1181,6 +1181,9 @@ impl LiveAvatar {
             }
         }
         // CharaCardSlotInventory[base_id]: the id as SQLite reads a string.
+        if let Some(b) = base_id {
+            crate::db::sql_literal_check(b)?;
+        }
         let base = match base_id.and_then(|s| s.trim().parse::<i64>().ok()) {
             Some(id) => Slot::load(&pool, id).await?,
             None => None,

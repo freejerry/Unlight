@@ -165,6 +165,7 @@ pub async fn regist(
     };
     let Some((fav,)) = fav else { anyhow::bail!("undefined method `charactor_id' for nil:NilClass") };
     // validates uniqueness_of :name
+    crate::db::sql_literal_check(name)?;
     let (taken,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = ?").bind(name).fetch_one(pool).await?;
     if taken > 0 {
         return Ok(None);

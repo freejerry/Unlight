@@ -360,6 +360,7 @@ impl LobbyServer {
         if name.split('\n').any(|l| l.ends_with("_rename")) {
             return Ok(NAME_CANT_USE);
         }
+        crate::db::sql_literal_check(name)?;
         let (n,): (i64,) =
             sqlx::query_as("SELECT COUNT(*) FROM avatars WHERE name = ?").bind(name).fetch_one(&self.pool).await?;
         Ok(if n == 0 { NAME_INPUT_SUCCESS } else { NAME_ALREADY_USED })

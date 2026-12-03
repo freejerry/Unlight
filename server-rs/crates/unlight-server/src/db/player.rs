@@ -86,6 +86,7 @@ impl Player {
 
     /// `Player[:name => name]`.
     pub async fn find_by_name(pool: &SqlitePool, name: &str) -> sqlx::Result<Option<Player>> {
+        crate::db::sql_literal_check(name)?;
         sqlx::query_as(&format!("SELECT {COLUMNS} FROM players WHERE name = ? LIMIT 1"))
             .bind(name)
             .fetch_optional(pool)
@@ -130,6 +131,7 @@ impl Player {
         name: &str,
         email: &str,
         salt: &str,
+        salt_len: usize,
         verifier: &str,
         server_type: i64,
     ) -> sqlx::Result<u32> {
@@ -138,12 +140,16 @@ impl Player {
         if Self::find_by_name(pool, name).await?.is_some() {
             ret |= RG_NG_NAME;
         }
-        if salt.chars().count() < 8 {
+        // The socket string is ASCII-8BIT, so `salt.length` counts bytes.
+        if salt_len < 8 {
             ret |= RG_NG_SALT;
         }
         if ret != RG_NG_NONE {
             tracing::warn!("Player: can't regist.: {name} ({ret:#06b})");
             return Ok(ret);
+        }
+        for v in [email, salt, verifier] {
+            crate::db::sql_literal_check(v)?;
         }
         let now = time::format(time::now());
         sqlx::query(
@@ -193,8 +199,23 @@ impl Player {
 
     /// `Player.reregist`. As in Ruby, `server_type` is assigned after the
     /// save and therefore never stored.
-    pub async fn reregist(pool: &SqlitePool, name: &str, email: &str, salt: &str, verifier: &str) -> sqlx::Result<()> {
+    /// `save_changes` validates first: a salt under 8 bytes raises
+    /// Sequel::ValidationFailed and nothing is written.
+    pub async fn reregist(
+        pool: &SqlitePool,
+        name: &str,
+        email: &str,
+        salt: &str,
+        salt_len: usize,
+        verifier: &str,
+    ) -> anyhow::Result<()> {
         if let Some(pl) = Self::find_by_name(pool, name).await? {
+            if salt_len < 8 {
+                anyhow::bail!("salt is too short");
+            }
+            for v in [email, salt, verifier] {
+                crate::db::sql_literal_check(v)?;
+            }
             let now = time::format(time::now());
             sqlx::query("UPDATE players SET email = ?, salt = ?, verifier = ?, updated_at = ? WHERE id = ?")
                 .bind(email)

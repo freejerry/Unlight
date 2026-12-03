@@ -234,9 +234,10 @@ impl Service for AuthServer {
         let req = Request::decode(cmd.cmd, &cmd.body)?;
         match req {
             Request::Register { name, email, salt, verifire, server_type } => {
+                let salt_len = salt.len();
                 let (name, email, salt, verifier) = (text(&name), text(&email), text(&salt), text(&verifire));
                 tracing::info!("AuthServer: [register] {name} ,{salt}, {verifier}, {server_type}");
-                let r = Player::regist(&self.pool, &name, &email, &salt, &verifier, server_type as i64).await?;
+                let r = Player::regist(&self.pool, &name, &email, &salt, salt_len, &verifier, server_type as i64).await?;
                 ctx.send(send::regist_result(r));
             }
             Request::AuthStart { name, client_pub_key } => {
@@ -298,9 +299,10 @@ impl Service for AuthServer {
                 }
             }
             Request::CsOpenSocialRegister { use_id, salt, verifire, server_type } => {
+                let salt_len = salt.len();
                 let (name, salt, verifier) = (text(&use_id), text(&salt), text(&verifire));
                 tracing::info!("AuthServer: [cs_os_register] {name} ,{salt}, {verifier}, {server_type}");
-                let r = Player::regist(&self.pool, &name, "openplatform@dena.jp", &salt, &verifier, server_type as i64)
+                let r = Player::regist(&self.pool, &name, "openplatform@dena.jp", &salt, salt_len, &verifier, server_type as i64)
                     .await?;
                 ctx.send(send::regist_result(r));
             }
@@ -309,9 +311,10 @@ impl Service for AuthServer {
                 tracing::info!("AuthServer : KeepAlive!");
             }
             Request::CsReregister { use_id, salt, verifire, server_type } => {
+                let salt_len = salt.len();
                 let (name, salt, verifier) = (text(&use_id), text(&salt), text(&verifire));
                 tracing::info!("AuthServer: [cs_os_reregister] {name} ,{salt}, {verifier} ({server_type})");
-                Player::reregist(&self.pool, &name, "openplatform@dena.jp", &salt, &verifier).await?;
+                Player::reregist(&self.pool, &name, "openplatform@dena.jp", &salt, salt_len, &verifier).await?;
             }
             Request::CsUpdateInvitedUser { users } => {
                 // InviteLog.invite checks Player[:name => self.name] first, which

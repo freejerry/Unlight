@@ -49,6 +49,7 @@ impl Avatar {
     /// query the same way (the name index when the pattern starts with a fixed
     /// prefix, which also gives the order) and stops reading the SQL at a NUL.
     pub async fn search_by_name_prefix(pool: &SqlitePool, prefix: &str, server_type: i64) -> sqlx::Result<Vec<(i64, i64)>> {
+        crate::db::sql_literal_check(prefix)?;
         let sql = format!(
             "SELECT player_id, id FROM avatars WHERE ((name LIKE {} ESCAPE '\\') AND (player_id > 0) AND (server_type = ?))",
             sql_literal(&format!("{prefix}%"))

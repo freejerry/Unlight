@@ -87,3 +87,13 @@ pub async fn ensure_model(conn: &mut sqlx::SqliteConnection, m: &serde_json::Val
     }
     Ok(())
 }
+
+/// Sequel writes strings into the SQL as literals; SQLite stops reading the
+/// statement at a NUL byte and raises `unrecognized token: "'"`. Call this
+/// where the original's first query carrying `s` runs.
+pub fn sql_literal_check(s: &str) -> sqlx::Result<()> {
+    if s.contains('\0') {
+        return Err(sqlx::Error::Protocol("unrecognized token: \"'\"".into()));
+    }
+    Ok(())
+}
