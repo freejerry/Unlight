@@ -46,11 +46,10 @@ macro_rules! check_service {
             assert_eq!(normalize(r.values()), expect(&s["args"]), "{} send {} {}", $name, id, r.name());
             let ours = r.encode();
             if s["compressed"].as_bool().unwrap() {
-                assert_eq!(ours[..2], payload[..2]);
                 assert_eq!(inflate(&ours[2..]).unwrap(), inflate(&payload[2..]).unwrap(), "{} send {id}", $name);
-            } else {
-                assert_eq!(ours, payload, "{} send {id} {}", $name, r.name());
             }
+            // Compressed commands too: the deflate stream is zlib's own, as from Ruby.
+            assert_eq!(ours, payload, "{} send {id} {}", $name, r.name());
         }
         // Client -> server: Ruby decoded these bodies to `args`.
         let recvs = svc["receive"].as_array().unwrap();
