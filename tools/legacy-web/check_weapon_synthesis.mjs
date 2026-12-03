@@ -336,7 +336,7 @@ test('original occupied-slot SC11 is definitive for a combined weapon after the 
   assert.equal(session.initialData.deckChoices[0].cost, 8);
 });
 
-test('Binder position saves preserve dirty order and encode unchanged and signed-boundary ranks', async t => {
+test('Binder position saves preserve dirty order and encode unchanged ranks and wrap ranks past 127 like Flash writeByte', async t => {
   const returned = { ...packedCombined, deckPosition: 2 };
   const ordinary = weapon(15308, 1);
   const wrongKind = { ...weapon(15309, 1), kind: 2 };
@@ -345,13 +345,13 @@ test('Binder position saves preserve dirty order and encode unchanged and signed
   const place = (inventoryId, cardPosition = 0) => ({ inventoryId, cardPosition });
   assert.deepEqual(await session.saveLobbyWeaponBinderPositions([]), { slotRows: [], verified: true });
   for (const invalid of [
-    [place(15307, -1)], [place(15307, 128)], [place(15307, 1.5)], [place(15307), place(15307, 1)],
+    [place(15307, -1)], [place(15307, 1.5)], [place(15307), place(15307, 1)],
     [place(15306)], [place(15309)], [place(15310)], [place(15307), undefined],
   ]) await assert.rejects(session.saveLobbyWeaponBinderPositions(invalid), { kind: 'deck-slot-unavailable' });
   assert.deepEqual(writes, []);
   assert.equal(session.initialData.slotInventory, rows);
 
-  const pending = session.saveLobbyWeaponBinderPositions([place(15308), place(15307, 127)]);
+  const pending = session.saveLobbyWeaponBinderPositions([place(15308), place(15307, 200)]);
   await tick();
   assert.deepEqual(writes, ['00060000003bcc000000']);
   await assert.rejects(session.saveLobbyWeaponBinderPositions([place(15307)]), { kind: 'busy' });
@@ -360,13 +360,13 @@ test('Binder position saves preserve dirty order and encode unchanged and signed
   assert.deepEqual(writes, ['00060000003bcc000000', '0003']);
   feed('0023');
   await tick();
-  assert.deepEqual(writes, ['00060000003bcc000000', '0003', '00060000003bcb00007f']);
+  assert.deepEqual(writes, ['00060000003bcc000000', '0003', '00060000003bcb0000c8']);
   assert.equal(session.initialData.slotInventory, rows);
   feed('0044');
   await tick();
   assert.equal(writes.at(-1), '0003');
   feed('0023');
-  const updated = { ...returned, deckPosition: 0, cardPosition: 127 };
+  const updated = { ...returned, deckPosition: 0, cardPosition: 200 };
   assert.deepEqual(await pending, { slotRows: [ordinary, updated], verified: true });
   assert.deepEqual(session.initialData.slotInventory, [updated, ordinary, equipped, wrongKind]);
   assert.equal(session.initialData.slotInventory[0].combinedData, returned.combinedData);

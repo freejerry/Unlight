@@ -41,6 +41,12 @@ test('matches the original numeric sort for duplicate Binder weapons', () => {
   assert.deepEqual(weapons.map(row => row.inventoryId), [15311, 15313, 15306, 15309]);
 });
 
+test('keeps a Binder weapon rank past 127 like Flash, which wraps it only on the wire', () => {
+  const binder = Array.from({ length: 200 }, (_, index) => slot(20000 + index, 0, 2, 0));
+  const unequip = plan([...binder, slot(15306, 0, 208, 1)], 15306, 0, 0, 'unequip');
+  assert.deepEqual(unequip.map(({ after }) => position(after)), [[15306, 0, 0, 200]]);
+});
+
 test('rejects an occupied weapon slot and an event with no matching color', () => {
   assert.equal(plan(slots, 15313, 0, 0, 'equip'), null);
   assert.equal(plan(slots, 15315, 2, 0, 'equip'), null);

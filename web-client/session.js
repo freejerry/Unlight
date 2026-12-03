@@ -1540,7 +1540,6 @@ export function planDeckSlotSwap(deck, position, targetPosition, slots, catalog,
     }
   }
   const moves = [...dirty.values()];
-  if (moves.some(({ after }) => after.cardPosition > 127)) return null;
   return moves;
 }
 
@@ -1606,7 +1605,7 @@ function planDeckSlotRemoval(deck, position, slots, catalog, eventColors, binder
       move(row, { deckPosition: source - 1 });
     }
   }
-  return changes.some(({ after }) => after.cardPosition > 127) ? null : changes;
+  return changes;
 }
 
 export function planDeckRemovalEquipment(deck, cards, slots, catalog, eventColors, binderCardId) {
@@ -1876,8 +1875,8 @@ export function planDeckSlotEdit(deck, slots, { inventoryId, kind, deckPosition,
   if (kind === LOBBY_WEAPON_SLOT) {
     const eligible = card.combined === false ? definition.weaponType === 0 : deckSlotCardCost(card, definition) !== null;
     if (!eligible || (equip && (attached.length || !weaponFitsCharacter(definition, actor)))) return null;
+    // WeaponCardDeck.addWeaponCardInventory counts every Binder weapon; the wire keeps only its low byte.
     const cardPosition = equip ? 0 : group(0, 0).length;
-    if (cardPosition > 127) return null;
     return [{ before: card, after: { ...card, deckIndex: equip ? deck.index : 0,
       deckPosition: equip ? deckPosition : 0, cardPosition } }];
   }
@@ -1921,8 +1920,7 @@ export function planDeckSlotEdit(deck, slots, { inventoryId, kind, deckPosition,
     stage(card, { deckIndex: 0, deckPosition: 0, eventOrder });
     if (!reallocate([...binder, card], binderCells, true)) return null;
   }
-  const moves = [...dirty.values()];
-  return moves.some(({ after }) => after.cardPosition > 127) ? null : moves;
+  return [...dirty.values()];
 }
 
 export function applyDeckSlotMoves(slots, moves) {
@@ -2069,10 +2067,16 @@ function submitDeckCardMove(socket, inventoryId, destination, position, signal, 
   });
 }
 
+// LobbyCommand writes card_position with ByteArray.writeByte, so a Binder rank past 127 wraps negative.
+// Ruby stores the wrapped value; like Flash, the local row keeps the unwrapped rank until the next login.
+function flashByte(value) {
+  return ((value + 128) & 255) - 128;
+}
+
 function submitDeckSlotMove(socket, { before, after }, signal, markSent) {
   return submitDeckInventoryMove(socket, signal, markSent, {
     command: LOBBY_MOVE_DECK_SLOT_REQUEST,
-    fields: [signedByte(after.kind), after.inventoryId, signedByte(after.deckIndex), signedByte(after.deckPosition), signedByte(after.cardPosition)],
+    fields: [signedByte(after.kind), after.inventoryId, signedByte(after.deckIndex), signedByte(after.deckPosition), signedByte(flashByte(after.cardPosition))],
     finish: LOBBY_MOVE_DECK_SLOT_FINISH_REPLY, failed: LOBBY_MOVE_DECK_SLOT_FAILED_REPLY,
     readRejection(reply) {
       if (reply.command !== LOBBY_MOVE_DECK_SLOT_FAILED_REPLY) throw new SessionError('protocol');
@@ -2081,7 +2085,7 @@ function submitDeckSlotMove(socket, { before, after }, signal, markSent) {
       reply.done();
       // Ruby sends the returned Binder location with the untouched old seat and within-card position.
       if (![11, 12, 14, 15].includes(code) || inventoryId !== before.inventoryId || kind !== before.kind || deckIndex !== 0
-          || deckPosition !== before.deckPosition || cardPosition !== before.cardPosition) throw new SessionError('protocol');
+          || deckPosition !== before.deckPosition || cardPosition !== flashByte(before.cardPosition)) throw new SessionError('protocol');
       return code;
     },
   });
@@ -9473,7 +9477,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (!validQuestCardId(inventoryId) || ids.has(inventoryId) || consumedLobbyWeaponMaterials.has(inventoryId)
           || before?.kind !== LOBBY_WEAPON_SLOT || before.deckIndex !== 0
           || !Number.isInteger(before.deckPosition) || before.deckPosition < 0 || before.deckPosition > 127
-          || !Number.isInteger(cardPosition) || cardPosition < 0 || cardPosition > 127) {
+          || !Number.isSafeInteger(cardPosition) || cardPosition < 0) {
         throw new SessionError('deck-slot-unavailable');
       }
       ids.add(inventoryId);

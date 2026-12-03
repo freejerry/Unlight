@@ -467,8 +467,9 @@ function readOwnedSlots(values) {
       || kinds.some(kind => kind > 2)
       || deckIndices.some(index => !Number.isInteger(deckCount) || index >= deckCount)
       || deckPositions.some((position, i) => position > (deckIndices[i] === 0 ? MAX_INT32 : ROSTER_SLOT_COUNT - 1))
-      || cardPositions.some((position, i) => position > MAX_INT32
-        || position < (kinds[i] === 2 && deckIndices[i] === 0 ? -1 : 0))) return null;
+      // An event without a free Binder cell is -1; a Binder weapon past rank 127 was saved wrapped to a signed byte.
+      || cardPositions.some((position, i) => position > MAX_INT32 || position < (deckIndices[i] !== 0 ? 0
+        : kinds[i] === 2 ? -1 : kinds[i] === 0 ? -128 : 0))) return null;
   const combined = values.slotCombined?.split(',');
   const hasCombined = combined?.length === slotCount && combined.every(flag => flag === 'true' || flag === 'false');
   const packed = values.slotCombineData?.split(',');

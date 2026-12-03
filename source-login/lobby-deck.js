@@ -594,7 +594,7 @@ export function mountLobbyDeck(host, {
         continue;
       }
       const cardPosition = returnedWeaponRanks.get(inventoryId);
-      if (!moved.has(inventoryId) && cardPosition <= 127) placements.push({ inventoryId, cardPosition });
+      if (!moved.has(inventoryId) && cardPosition !== undefined) placements.push({ inventoryId, cardPosition });
     }
     return placements;
   }

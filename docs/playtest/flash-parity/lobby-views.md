@@ -360,7 +360,7 @@
 
 - 原版還卡時先放回材料，再放回基底。每張的順位取當下卡冊中同座位的實體武器數量，同款素材逐張計入。暫時改變順位也會留下異動標記。外層牌組 Back 或再開合成／成長前才儲存，每次按原本的異動順序寫回仍存在的實體。已消耗的素材從清單移除。純瀏覽退出無寫入。 [原版還卡](../../../app/client/src/model/CombineEditDeck.as#L334) · [原版追加順位](../../../app/client/src/model/WeaponCardDeck.as#L104) · [保存入口](../../../app/client/src/view/scene/edit/DataArea.as#L646) · [重跑步驟](qa.md#重跑合成還卡與卡冊順位)
 - 兩版先退出空合成，再開合成時保存匕首 `15306` 為順位 2。拖入甲羅後取消，整個牌組 Back 保存甲羅 `15309` 為順位 1，另一張甲羅 `15310` 保持 0。合成盤 Back 與純瀏覽 Back 的寫入為零。兩版取消途中並無合成請求，重新登入後仍持有兩張甲羅與 Lv5／105 EXP 匕首。新版在回覆 `SC68` 和同 Lobby 的 Pong 前保留儲存鎖。 [兩版重開和返回證據](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-combine-binder-rank/README.md>)
-- 直接退出已放入一張甲羅的合成盤，兩版都在離開牌組時依序保存甲羅 `15309` 順位 1 和匕首 `15306` 順位 2。成功追加「霸王閃擊 +」後，兩版只保存匕首 `15306` 順位 1，重新登入保留 120 EXP、5／5 次與另一張甲羅。三組順位請求、確認回覆和最終讀回值均核對。Flash 會連送同批兩筆順位，新版沿用逐筆確認。順位 0 至 127 已支援，卡冊多到使原版欄位發生有號換算的情境仍待移植。 [獨立原服與封包比對](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-combine-binder-rank/comparison.json>)
+- 直接退出已放入一張甲羅的合成盤，兩版都在離開牌組時依序保存甲羅 `15309` 順位 1 和匕首 `15306` 順位 2。成功追加「霸王閃擊 +」後，兩版只保存匕首 `15306` 順位 1，重新登入保留 120 EXP、5／5 次與另一張甲羅。三組順位請求、確認回覆和最終讀回值均核對。Flash 會連送同批兩筆順位，新版沿用逐筆確認。順位超過 127 時照原版變號：Flash 以 [`WeaponCardDeck.addWeaponCardInventory`](../../../app/client/src/model/WeaponCardDeck.as#L108) 把順位設為卡冊武器張數，[`LobbyCommand`](../../../app/client/src/net/command/LobbyCommand.as#L146) 用 `writeByte` 只送低 8 位元，Ruby 照收存檔。2026-12-03 以 `SEED_BINDER_WEAPONS=130:2` 讓卡冊有 130 把武器，再把牌組上的武器拖回卡冊：Flash 與新版都送出 -126，原版 SQLite 都存成 -126；新版本地仍記 130（同 Flash），重新登入時接受負值順位並正常開啟牌組。 [獨立原服與封包比對](</workspace/shared/unlight-web-port/flash-parity/lobby-deck-combine-binder-rank/comparison.json>)
 
 ### 普通角色卡升級
 
