@@ -278,15 +278,22 @@ def main():
                         break
                 page.wait_for_timeout(3000)
                 page.screenshot(path=str(args.out / f"after-result-{index:02d}.png"))
+                print("after-result", index, page.evaluate("""() => {
+                  const view = document.querySelector('#quest-map-view');
+                  return view && [view.dataset.adventureState, document.querySelector('#quest-map-battle')?.dataset.outcomeState];
+                }"""), flush=True)
         if args.treasure:
             # QuestTreasurePanel follows the result scene: confirm each result page, then save the turned card.
             panel, deadline = page.locator("#quest-map-treasure"), time.monotonic() + 90
-            while time.monotonic() < deadline and panel.get_attribute("data-state") != "ready":
-                confirm = page.locator("#quest-battle-result-ok:not([disabled])")
-                if confirm.count() and confirm.is_visible():
-                    confirm.click()
-                page.wait_for_timeout(500)
-            expect(panel).to_have_attribute("data-state", "ready", timeout=cm.TIMEOUT)
+            try:
+                while time.monotonic() < deadline and (not panel.count() or panel.get_attribute("data-state") != "ready"):
+                    confirm = page.locator("#quest-battle-result-ok:not([disabled])")
+                    if confirm.count() and confirm.is_visible():
+                        confirm.click()
+                    page.wait_for_timeout(500)
+                expect(panel).to_have_attribute("data-state", "ready", timeout=cm.TIMEOUT)
+            finally:
+                (args.out / "wire-after.json").write_text(json.dumps(page.evaluate("globalThis.__wire ?? []")))
             print("treasure", panel.evaluate("node => JSON.stringify(node.dataset)"), flush=True)
             page.screenshot(path=str(args.out / "quest-treasure.png"))
             page.locator("#quest-map-treasure-ok").click()
