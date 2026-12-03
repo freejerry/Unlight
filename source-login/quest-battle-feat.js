@@ -1,4 +1,7 @@
+import { createSwfClipInstance, loadSwfClip } from './swf-clip-player.js';
+
 const art = new URL('./quest-feat-art/', import.meta.url);
+const STAGE = { width: 760, height: 680 };
 let catalog;
 const loaded = new Map();
 const decodedFrames = new Map();
@@ -17,10 +20,29 @@ function loadCatalog() {
   return catalog;
 }
 
+// FeatImage loads feats.effect_image as a movie and plays it from its first frame. A feat with no baked frames
+// plays that movie itself; a feat with no image, or whose image the asset tree lacks, shows nothing.
+async function loadOriginal(id) {
+  const response = await fetch(`/api/quest-feat-catalog?ids=${id}`, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw new Error('Feat catalogue unavailable.');
+  const { feats } = await response.json();
+  const name = feats?.find(item => item.id === id)?.effectImage;
+  if (!/^cutin[0-9a-z_]+\.swf$/.test(name ?? '')) return null;
+  let movie;
+  try {
+    movie = await loadSwfClip(new URL(`./feat-clip/${name}`, import.meta.url), { signal: AbortSignal.timeout(15000) });
+  } catch (error) {
+    if (error?.status === 404) return null;
+    throw error;
+  }
+  return { movie, source: name, frameCount: movie.movie.frames.length, framesPerSecond: movie.movie.frameRate };
+}
+
 function loadClip(id, kind) {
   const key = `${kind}:${id}`;
   if (!loaded.has(key)) loaded.set(key, loadCatalog().then(async source => {
     const clip = source[kind]?.[id];
+    if (kind === 'feats' && !clip?.frames?.some(Boolean)) return loadOriginal(id);
     if (!clip?.frames?.some(Boolean) || !(clip.framesPerSecond > 0)) return null;
     const files = [...new Set(clip.frames.filter(Boolean).map(frame => frame.file))];
     const drawings = await Promise.all(files.map(async file => {
@@ -81,12 +103,46 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
     node.dataset.featSequence = String(event.sequence);
     node.dataset.side = event.player ? 'player' : 'opponent';
     node.setAttribute('aria-hidden', 'true');
-    const picture = new Image();
-    picture.alt = '';
+    if (clip.movie) node.dataset.featSource = clip.source;
+    const picture = clip.movie ? document.createElement('canvas') : new Image();
+    if (!clip.movie) picture.alt = '';
     node.append(picture);
     active.get(key)?.remove();
     active.set(key, node);
     battle.append(node);
+    const playMovie = async () => {
+      // The opponent's movie is FeatImage at x = 760 with scaleX = -1; anything past the stage edge is cut off.
+      const scale = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
+      picture.width = Math.round(STAGE.width * scale);
+      picture.height = Math.round(STAGE.height * scale);
+      Object.assign(picture.style, {
+        left: '0', top: '0', width: `${STAGE.width}px`, height: `${STAGE.height}px`, transform: event.player ? '' : 'scaleX(-1)',
+      });
+      const context = picture.getContext('2d');
+      const instance = createSwfClipInstance(clip.movie);
+      const frameMs = 1000 / clip.framesPerSecond;
+      const show = () => {
+        node.dataset.frame = String(instance.frame);
+        instance.draw(context, picture.width / STAGE.width);
+      };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        for (let frame = 1; frame < Math.ceil(clip.frameCount / 2); frame += 1) instance.step();
+        show();
+        await wait(frameMs * clip.frameCount, signal);
+        return;
+      }
+      const startedAt = performance.now();
+      show();
+      for (let shown = 1; shown < clip.frameCount;) {
+        await wait(frameMs * shown - (performance.now() - startedAt), signal);
+        if (!live() || active.get(key) !== node) return;
+        // A slow frame is caught up by stepping the timelines without painting the frames in between.
+        const due = Math.min(clip.frameCount, Math.max(shown + 1, Math.floor((performance.now() - startedAt) / frameMs) + 1));
+        for (; shown < due; shown += 1) instance.step();
+        show();
+      }
+      await wait(frameMs * clip.frameCount - (performance.now() - startedAt), signal);
+    };
     const setFrame = (frame, index) => {
       node.dataset.frame = String(index + 1);
       picture.hidden = !frame;
@@ -101,6 +157,7 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
       });
     };
     const play = async () => {
+      if (clip.movie) return playMovie();
       const { frames, framesPerSecond } = clip;
       const frameMs = 1000 / framesPerSecond;
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) {

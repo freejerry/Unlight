@@ -775,6 +775,10 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 中毒、麻痺與封印：`--host-roster 155 --guest-roster 434 --host-attack-face -5 --passive-guest --meek-guest --stay`。負的 `--host-attack-face` 讓房主把帶該面的牌與兩張槍牌留在手上，手牌湊滿該面 2 點且有符合距離的武器牌時才翻面、全數出牌，其餘攻擊一律放棄；`--meek-guest` 讓訪客全程不出牌，`--stay` 讓雙方都不前進、房主也不在移動階段出牌，距離維持中距離。多妮妲的「殘虐傾向」三選一隨機，一場約發動兩次，沒抽到中毒就重跑。攻防以外的 HP 演出進行中時狀態列尾端多一個 `|hp`，腳本在那一刻不等待直接截圖，可以看到圖示尚未倒數。解除：把訪客換成 `--guest-roster 351 --guest-move-face 5`（拿掉 `--meek-guest`），C.C. 每個移動階段出一張特殊牌發動「滅菌空間」。對應的重播測例是 `fixtures/match-poison-duel.json`（房主 Game 連線與觀眾 Watch 連線到第 13 回合發牌，另有解除那一場到第 3 回合發牌），由 `check_game_duel.mjs` 與 `check_watch_duel.mjs` 讀取。
 
+技能特寫與立繪涵蓋：`python3 -B tools/legacy-web/check_feat_clips.py --assets /tmp/unlight-legacy-build/assets/public` 逐格比對瀏覽器播放器與烘焙圖，加 `--all` 把 1238 支 `cutin*.swf` 全部播完（約 10 分鐘）。`node --test tools/legacy-web/check_swf_clip.mjs tools/legacy-web/check_battle_stand_coverage.mjs` 驗 SWF 解析與「每張角色卡的立繪、開場圖與移動特寫都存在」。新增美術、字型或腳本檔後要重啟閘道，路由在啟動時登記。
+
+全角色掃場：`capture_match_3v3.py --rule 1 --scenario finish --aggressive --wait 5 --host-roster A,B,C --guest-roster D,E,F`，一場約 9 分鐘。`--wait` 是對戰結束後的停留秒數，不是逾時。看記錄裡有沒有 `uncertain`、頁面錯誤，以及回合是否停在同一階段超過一分鐘。移動階段倒下的重現：Ruby 加 `--duel-events '1:buff=1/1/9'`，對戰用 `--host-roster 421,1,41 --guest-roster 1,41,351 --scenario finish --draw`。
+
 Flash 對照：`python3 -B tools/legacy-web/capture_match_flash_guest.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --rule 0 --host-roster 131 --guest-roster 42 --host-attack-face 4 --seconds 600`。原版訪客不操作，每個階段約等 60 秒，一回合約 4 分鐘。要對照我方圖示與說明提示時改用 `--host-roster 155 --guest-roster 434 --host-attack-face -5 --stay --flash-hover 332,326`：Flash 的滑鼠每 16 秒有 8 秒停在訪客第一個桌面圖示上，存下的畫格同時有帶提示與不帶提示的版本。素材重匯：`python3 -B tools/legacy-web/extract_quest_buff_art.py <素材根目錄> source-login/quest-buff-art --ffdec <ffdec.jar> --font <wt004.ttf>`。
 
 說明提示：觀戰腳本加 `--hover-buffs`，每次某一端的狀態清單變動並截圖後，滑鼠依序停在該端看得到的圖示（桌面與角色卡）上 0.8 秒，紀錄「help」一行（游標位置、提示文字、外框在舞台上的位置與大小）並另存 `buff-NNN-<角色>-help<序號>.png`。外框左上角應在游標 + (14, 23)，單行高 25 px。牌組 COST 提示的同一組數值由 `check_source_hall_mutations.py --case deck-monster-first`（種子 `equipped-character`）檢查。

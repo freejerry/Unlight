@@ -1189,7 +1189,7 @@ def create_app(
                 "raid.js", "raid-notice.js", "raid-help.js", "raid.css", "raid-duel.js", "flex-combo.js", "error-strings.js",
                 "options.js", "options.css",
                 "quest-map.js", "quest-map.css", "quest-preview-data.js", "quest-battle-entry.js",
-                "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js",
+                "quest-battle-move.js", "quest-battle-change.js", "quest-battle-reserve.js", "quest-battle-exchange.js", "quest-battle-feat.js", "swf-clip.js", "swf-clip-player.js",
                 "quest-battle-buff.js",
                 "quest-battle-weapon-modifiers.js",
                 "quest-dice-roll.js", "quest-hit-effect.js", "quest-battle-trap.js",
@@ -1305,6 +1305,23 @@ def create_app(
             for artifact in sorted(quest_feat_art.glob("*")):
                 if artifact.suffix == ".png" or artifact.name == "index.json":
                     app.router.add_get(f"/source-login/quest-feat-art/{artifact.name}", serve_file(artifact))
+            if assets is not None:
+                feat_clip_name = re.compile(r"cutin[0-9a-z_]+\.swf")
+
+                # FeatImage loads feats.effect_image from the image folder; the browser plays the same movie.
+                async def source_feat_clip(request):
+                    name = request.match_info["filename"]
+                    if not feat_clip_name.fullmatch(name):
+                        raise web.HTTPNotFound()
+                    clip = assets / "image" / name
+                    chinese = clip.with_stem(f"{clip.stem}_ch")
+                    if not clip.stem.endswith("_ch") and chinese.is_file():
+                        clip = chinese
+                    if not clip.is_file():
+                        raise web.HTTPNotFound()
+                    return web.FileResponse(clip, headers={"Content-Type": "application/x-shockwave-flash"})
+
+                app.router.add_get("/source-login/feat-clip/{filename}", source_feat_clip)
             card_art = SOURCE_LOGIN_ROOT / "card-art"
             app.router.add_get("/source-login/card-art/index.json", serve_file(card_art / "index.json"))
             for artifact in sorted(card_art.glob("*")):

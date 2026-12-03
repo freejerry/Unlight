@@ -123,6 +123,16 @@
 - 移動階段結束時的狀態傷害（中毒等）打倒角色、死亡換角結束後，若下一回合的補牌封包已先到，沒有任何事件重新啟動抽牌演出，雙端停在抽牌階段，直到 Ruby 的移動計時 120 秒逾時。以 `--duel-events '1:buff=1/1/9'`（開場上毒）搭配 `--host-roster 421,1,41 --guest-roster 1,41,351 --scenario finish --draw` 重現；修正後第 4 回合從抽牌到移動只隔 0.8 秒。
 - 技能的追加擲骰。`Entrant.dice_roll_event` 讓技能在一般擲骰結果之後（或之前）再送一筆 `SC26`，第一欄是技能持有者那一側。共有 11 個技能用到（因果之幻、二連擊、十三之眼、Ex大聖堂「擲 2 次骰子並選擇較好的結果」等）。Flash 的 `DuelTable.battlePlayerResultHandler`／`battleFoeResultHandler` 對每一筆都完整擲一次骰，並播該側立繪的攻擊動作。新版核心原本把結果之後的第二筆 `SC26` 視為異常，雙端顯示「無法確認攻防操作」而中斷；現在每一筆追加擲骰都記在該組攻防的 `extraDice`，依封包順序排進演出佇列各擲一次。 [原版追加擲骰](../../../app/server/src/controller/duel_controller.rb#L1090) · [Flash 擲骰演出](../../../app/client/src/view/scene/game/DuelTable.as#L723) · [重播測例](../../../tools/legacy-web/check_game_duel.mjs)
 
+### 全部技能的特寫動畫
+
+Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`）載入一支影片、從第 1 格播放，對手那一側放在 x=760 並左右翻轉。主檔 1728 個技能中有 1244 個填了影片名，資產裡有 1238 支 `cutin*.swf`（其中 1059 個檔名對得上，其餘 185 個檔名在資產裡不存在，Flash 載入失敗就不播）。新版原本只烘焙了 14 個技能（12 支影片）的逐格圖，其餘技能發動時沒有特寫。
+
+現在沒有烘焙圖的技能改由瀏覽器直接播放原版影片：`swf-clip.js` 解析 SWF（形狀、形狀漸變、JPEG／無損點陣圖、巢狀影片片段、濾鏡、混合模式、遮罩與影格腳本的 `stop()`），`swf-clip-player.js` 以 Canvas 2D 逐格繪製。閘道在 `/source-login/feat-clip/<檔名>` 提供影片（沿用 Flash 路徑的 `_ch` 替換規則），技能對應的檔名來自既有的 `/api/quest-feat-catalog`。影片以原始尺寸畫在 760×680 的戰鬥層，超出舞台的部分裁掉；播放以時間對齊 24 fps，慢的影格會跳過中間格但不拖長總長度。已烘焙的 14 個技能維持原樣。
+
+驗證：`check_feat_clips.py --assets <資產>/public` 把 11 支有烘焙圖的影片逐格與烘焙圖比對（格數、格率一致，單格差異像素最多 1.13%，來自邊緣取樣）；加 `--all` 會把 1238 支全部播到最後一格，沒有解析錯誤或解不出的點陣圖。濾鏡依 Flash 的做法先把物件畫在自己的圖層再套色彩轉換；橫向與縱向強度不同的模糊（動態模糊）以方框濾波處理。 [解析器](../../../source-login/swf-clip.js) · [播放器](../../../source-login/swf-clip-player.js) · [逐格比對](../../../tools/legacy-web/check_feat_clips.py) · [解析測例](../../../tools/legacy-web/check_swf_clip.mjs) · [Flash 載入方式](../../../app/client/src/view/image/game/FeatImage.as)
+
+尚未對照：被動技能只有 #7 有影片（已烘焙）；特寫的音效沿用既有的 `ulse13`。
+
 ### 繁中 Flash 雙端 3vs3 對照
 
 雲端容器內就能跑原版：`/opt/unlight/ruffle-web` 配 `/tmp/unlight-legacy-build/dist/Unlight.swf`，用 `serve.py --match-channel --port 4391 --server-offset 7900 --client … --ruffle /opt/unlight/ruffle-web` 接上同一組 Ruby，Chromium 需加 `--use-gl=angle --use-angle=swiftshader`，頁面要套 `check_browser.route_original_debug_bridge`。帳號先由新版註冊，再用 `match-3v3-fixture.rb` 配好三張角色卡，之後在 Ruffle 舞台上以座標點擊：登入框 (632,88)／(632,121)／(614,154)，公告 OK (380,540)，DUEL (272,250)，頻道 (95,78)，建房 (83,434)，規則下拉 (384,341) 選 3vs3 (370,391)，房名 (424,259)，確定 (330,391)；訪客點房間 (185,68) 再按進入 (440,294)。
