@@ -10,7 +10,7 @@ new = ('        expect(revealed.locator("canvas")).to_have_count(len(known))\n'
        '        expect(revealed.locator("canvas.quest-battle-card-full-back")).to_have_count(0)\n'
        '        page.wait_for_timeout(400)\n'
        '        geometry = revealed.evaluate_all(')
-assert src.count(old) >= 1, src.count(old)
+# newer checkers wait for the flip themselves: run them unchanged
 print("patched sites:", src.count(old), flush=True)
 src = src.replace(old, new)
 sys.argv[0] = P
