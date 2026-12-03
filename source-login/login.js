@@ -317,6 +317,7 @@ function clearPasswords() {
   confirmation.value = '';
 }
 
+// LoginPanel.stateChange only swaps which rows are on the panel: the four inputs keep their text.
 function setMode(mode) {
   const registering = mode === 'register';
   form.dataset.mode = mode;
@@ -329,8 +330,6 @@ function setMode(mode) {
     field.disabled = !registering;
     field.required = registering;
   }
-  clearPasswords();
-  if (!registering) email.value = '';
 }
 
 function closeSession(attempt) {
@@ -1000,7 +999,6 @@ form.addEventListener('submit', async event => {
   let target = password;
   let failure;
   let focusAfterDismissal = false;
-  clearPasswords();
   fields.disabled = true;
   accountMode.disabled = true;
   showStatus('working', registering ? '正在建立帳號…' : '');
@@ -1009,11 +1007,21 @@ form.addEventListener('submit', async event => {
   try {
     const options = { signal: attempt.controller.signal };
     if (registering) {
-      await registerAccount(accountName, secret, options);
-      if (currentAttempt !== attempt) return;
-      const confirmed = await confirmRegistration(options.signal);
+      // TitleCtrl.getServerConnectedHandler: once the Auth server is connected the panel goes back to
+      // Config.serverState, the Login form, whatever the registration answers.
+      try {
+        await registerAccount(accountName, secret, options);
+      } catch (error) {
+        if (currentAttempt === attempt && error instanceof SessionError
+            && ['account-name-taken', 'account-register-rejected', 'account-register-uncertain'].includes(error.kind)) {
+          setMode('login');
+        }
+        throw error;
+      }
       if (currentAttempt !== attempt) return;
       setMode('login');
+      const confirmed = await confirmRegistration(options.signal);
+      if (currentAttempt !== attempt) return;
       if (!confirmed) {
         forgetSecret();
         showStatus('idle');
@@ -1071,6 +1079,8 @@ form.addEventListener('submit', async event => {
     }
     attempt.session = null;
     username.value = '';
+    clearPasswords();
+    email.value = '';
     showStatus('idle');
   } catch (error) {
     if (currentAttempt !== attempt) return;

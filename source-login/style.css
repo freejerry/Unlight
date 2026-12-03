@@ -263,7 +263,7 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login-submit:hover:not(:disabled), #login-alert-ok:hover { background: #fff; }
 #account-mode:hover:not(:disabled) { background: #314561; }
-#login-fields:disabled { opacity: .66; }
+/* LoginPanel.panelEditable(false) only stops typing: the panel looks the same while a request is out. */
 #login-fields:disabled button { cursor: default; }
 
 #login-status, #login noscript p {
@@ -433,6 +433,35 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 #login-alert-message { margin: 0; overflow-wrap: anywhere; }
+/* Title alerts against the Flash dialogs (UL.css Alert: color #999999, font-size 11; Button themeColor #660000 for
+   the focus rectangle). Measured on「登錄完畢」, the login「Error」and the 150px registration「Error」: the message block
+   is centred between y 38 and the button, its lines left-aligned, and the 64×22 button ends 10px above the foot. */
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) #login-alert-title { padding-block-start: 3px; }
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) .login-alert-body {
+  position: absolute;
+  inset: 38px 0 10px;
+  grid-template-rows: 1fr 22px;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  color: #999;
+  font-size: 11px;
+  line-height: 13.33px;
+}
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) #login-alert-message {
+  inline-size: max-content;
+  max-inline-size: 150px;
+  text-align: left;
+}
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) #login-alert-ok {
+  inline-size: 64px;
+  padding: 1px 5px;
+  border-width: 2px;
+}
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) #login-alert-ok:focus {
+  border-color: #650000 #640000 #4d0000;
+  outline: none;
+}
 #login-alert[data-kind="registration-error"] { min-block-size: 150px; }
 #login-alert[data-kind="registration-error"] #login-alert-message { white-space: pre-line; }
 /* Alerter.showWithSize(…, 110) for the idle warnings; the warning keeps its line break. */
@@ -477,7 +506,8 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 #stage:has(#login-alert[open]:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"],
-    [data-kind="lobby-selectable-reward"], [data-kind="lobby-main-item-used"]))::after {
+    [data-kind="lobby-selectable-reward"], [data-kind="lobby-main-item-used"], [data-kind="error"],
+    [data-kind="registration-success"], [data-kind="registration-error"]))::after {
   backdrop-filter: blur(1px);
 }
 

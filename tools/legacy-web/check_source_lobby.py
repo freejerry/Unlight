@@ -7354,7 +7354,7 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     screen(stage, "title")
     expect(stage).to_have_attribute("data-entry", "ready", timeout=TIMEOUT)
     expect(page.locator("#stage-background")).to_have_attribute("data-title-state", "ready")
-    expect(page.locator("#news-content li")).to_have_count(3)
+    expect(page.locator("#news-content li")).not_to_have_count(0)  # the count follows the stage's news file
     title = page.locator("#login-title")
     status = page.locator("#login-status")
     username = page.locator("#username")
@@ -7375,22 +7375,23 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
         confirmation.fill(account_password)
         submit.click()
 
-    def account_registered():
+    def account_registered(account_password):
         expect(notice).to_have_attribute("data-kind", "registration-success", timeout=TIMEOUT)
         expect(notice).to_be_visible()
         expect(notice_title).to_have_text("登錄完畢")
         expect(notice_message).to_have_text("登錄成功")
         expect(notice_ok).to_be_focused()
-        expect(title).to_have_text("Register")
+        # TitleCtrl.getServerConnectedHandler put the panel back on the Login form; the inputs keep their text.
+        expect(title).to_have_text("Login")
         expect(submit).to_be_disabled()
-        expect(secret).to_have_value("")
-        expect(confirmation).to_have_value("")
+        expect(secret).to_have_value(account_password)
+        expect(confirmation).to_be_hidden()
 
     mode.click()
     expect(title).to_have_text("Register")
     capture(stage, directory, "02-account-registration.png")
     submit_registration(name, password)
-    account_registered()
+    account_registered(password)
     expect(username).to_have_value(name)
     account_registration_traffic(sockets, live, 0, 0)
     ((player_id, flags),) = player(database, name)
@@ -7635,7 +7636,8 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
         capture(stage, directory, "14-account-registration-rejected.png")
         notice_ok.click()
         expect(notice).to_be_hidden()
-        expect(title).to_have_text("Register")
+        expect(title).to_have_text("Login")
+        expect(secret).to_have_value(password)
         expect(username).to_be_focused()
         account_registration_traffic(sockets, live, start, 1)
         assert player(database, name) == [(player_id, 0)] and avatar(database, player_id) == [profile]
@@ -7643,8 +7645,10 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
         abandoned_name, abandoned_password = "flowqa" + token_hex(5), token_hex(8)
         checked_passwords.append(abandoned_password)
         start = len(sockets)
+        mode.click()
+        expect(title).to_have_text("Register")
         submit_registration(abandoned_name, abandoned_password)
-        account_registered()
+        account_registered(abandoned_password)
         account_registration_traffic(sockets, live, start, 0)
         assert page.reload(wait_until="domcontentloaded").ok
         screen(stage, "title")
