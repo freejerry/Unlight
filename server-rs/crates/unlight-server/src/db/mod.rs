@@ -31,7 +31,9 @@ use std::str::FromStr;
 pub async fn connect(path: &str) -> anyhow::Result<SqlitePool> {
     let opts = SqliteConnectOptions::from_str(&format!("sqlite://{path}"))?
         .create_if_missing(false)
-        .busy_timeout(std::time::Duration::from_secs(10));
+        .busy_timeout(std::time::Duration::from_secs(10))
+        // Sequel's SQLite adapter turns this on for every connection: LIKE is case sensitive.
+        .pragma("case_sensitive_like", "1");
     Ok(SqlitePoolOptions::new().max_connections(4).connect_with(opts).await?)
 }
 

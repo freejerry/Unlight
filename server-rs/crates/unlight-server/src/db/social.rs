@@ -61,8 +61,7 @@ async fn count(pool: &SqlitePool, sql: &str, binds: &[i64]) -> sqlx::Result<i64>
     Ok(q.fetch_one(pool).await?.0)
 }
 
-/// Arguments of `sc_friend_list`, or `None` where the Ruby code raises
-/// (a listed player without any avatar).
+/// Arguments of `sc_friend_list`.
 pub struct FriendList {
     pub ids: String,
     pub avatar_ids: String,
@@ -101,6 +100,10 @@ pub async fn friend_list(
     )
     .await?;
     let links: Vec<FriendLink> = if matches!(kind, TYPE_FRIEND | TYPE_CONFIRM | TYPE_BLOCK) {
+        if count_ < 1 {
+            // Sequel's `limit(0, offset)` raises.
+            return Err(sqlx::Error::Protocol("Limits must be greater than or equal to 1".into()));
+        }
         sqlx::query_as(&format!(
             "SELECT {LINK_COLS} FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type = ? \
              ORDER BY id LIMIT ? OFFSET ?"
@@ -128,10 +131,8 @@ pub async fn friend_list(
                 .bind(other)
                 .fetch_optional(pool)
                 .await?;
-        let Some((av_id,)) = av else {
-            tracing::error!("friend_list: player {other} has no avatar (NoMethodError in the original)");
-            return Ok(None);
-        };
+        // Without an avatar, `pl.current_avatar` is an unsaved Avatar.new whose id is nil: 0 is sent.
+        let av_id = av.map_or(0, |(a,)| a);
         ids.push(other.to_string());
         let mut st = f.status(me);
         if st == Some(FR_ST_FRIEND) && state.unwrap_or(0) & ST_LOGIN != 0 {

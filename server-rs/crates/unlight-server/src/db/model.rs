@@ -44,14 +44,16 @@ impl Avatar {
 
     /// `Avatar.filter{ [Sequel.like(:name, "#{name}%"), player_id > 0, server_type => st] }`
     /// as `(player_id, avatar_id)` pairs.
+    ///
+    /// Sequel writes the pattern into the SQL as a literal, so SQLite plans the
+    /// query the same way (the name index when the pattern starts with a fixed
+    /// prefix, which also gives the order) and stops reading the SQL at a NUL.
     pub async fn search_by_name_prefix(pool: &SqlitePool, prefix: &str, server_type: i64) -> sqlx::Result<Vec<(i64, i64)>> {
-        sqlx::query_as(
-            "SELECT player_id, id FROM avatars WHERE name LIKE ? ESCAPE '\\' AND player_id > 0 AND server_type = ?",
-        )
-        .bind(format!("{prefix}%"))
-        .bind(server_type)
-        .fetch_all(pool)
-        .await
+        let sql = format!(
+            "SELECT player_id, id FROM avatars WHERE ((name LIKE {} ESCAPE '\\') AND (player_id > 0) AND (server_type = ?))",
+            sql_literal(&format!("{prefix}%"))
+        );
+        sqlx::query_as(&sql).bind(server_type).fetch_all(pool).await
     }
 }
 
@@ -77,4 +79,9 @@ impl CharaCardStory {
     pub fn version(&self) -> u32 {
         version_of(self.updated_at.as_deref())
     }
+}
+
+/// A string as Sequel literalizes it into SQL (`'` doubled).
+pub fn sql_literal(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
 }

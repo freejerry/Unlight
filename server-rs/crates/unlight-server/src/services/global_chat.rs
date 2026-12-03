@@ -323,17 +323,21 @@ impl GlobalChatServer {
             return Ok(());
         }
         let owner_id = ruby_to_i(&key);
-        let owner: Option<(Option<i64>,)> =
-            sqlx::query_as("SELECT server_type FROM players WHERE id = ?").bind(owner_id).fetch_optional(&self.pool).await?;
-        let Some((owner_st,)) = owner else { return Ok(()) };
+        let owner: Option<(Option<i64>, Option<String>)> =
+            sqlx::query_as("SELECT server_type, name FROM players WHERE id = ?").bind(owner_id).fetch_optional(&self.pool).await?;
+        let Some((owner_st, player_name)) = owner else { return Ok(()) };
         let owner_st = owner_st.unwrap_or(0);
         let name: Option<(Option<String>,)> =
             sqlx::query_as("SELECT name FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
                 .bind(owner_id)
                 .fetch_optional(&self.pool)
                 .await?;
-        let Some((name,)) = name else { anyhow::bail!("owner {owner_id} has no avatar") };
-        let name = name.unwrap_or_default();
+        // `current_avatar` of a player without avatars is Avatar.new(:name => player.name).
+        let name = match name {
+            Some((n,)) => n,
+            None => player_name,
+        };
+        let Some(name) = name else { anyhow::bail!("undefined method `force_encoding' for nil:NilClass") };
         // FriendLink::is_blocked(owner, recipient): the owner's block links.
         let blocked: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
             "SELECT relating_player_id, related_player_id FROM friend_links \

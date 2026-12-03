@@ -293,7 +293,7 @@ impl LiveAvatar {
                     Some(f) => f.get_friend_avatar_ids(&pool).await?,
                     None => Vec::new(),
                 };
-                is_friend = friends.contains(&self.id());
+                is_friend = friends.contains(&Some(self.id()));
             }
             if !owner && !is_friend {
                 let num = ProfoundInventory::get_profound_avatar_num(&pool, profound.id).await?;

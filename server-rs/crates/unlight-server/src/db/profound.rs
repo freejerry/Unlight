@@ -709,17 +709,20 @@ impl AvatarBrief {
     }
 
     /// `get_friend_avatar_ids`.
-    pub async fn get_friend_avatar_ids(&self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+    /// A friend player without avatars gives `Avatar.new(...).id`, nil (None);
+    /// a missing friend player raises on `nil.id`.
+    pub async fn get_friend_avatar_ids(&self, pool: &SqlitePool) -> anyhow::Result<Vec<Option<i64>>> {
         let pid = n(self.player_id);
         let mut ids = Vec::new();
         for (a, b, t) in friend_links(pool, pid, self.server_type).await? {
             if t == Some(crate::db::social::TYPE_FRIEND) {
                 let other = if Some(pid) == a { b } else { a };
-                let av = match other {
-                    Some(o) => Self::current_of(pool, o).await?,
+                let player: Option<(i64,)> = match other {
+                    Some(o) => sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(o).fetch_optional(pool).await?,
                     None => None,
                 };
-                ids.push(av.ok_or_else(|| nil("id"))?.id);
+                let Some((o,)) = player else { return Err(nil("id")) };
+                ids.push(Self::current_of(pool, o).await?.map(|av| av.id));
             }
         }
         Ok(ids)
@@ -989,10 +992,14 @@ impl ProfoundInventory {
             Some(f) => f.get_friend_avatar_ids(pool).await?,
             None => Vec::new(),
         };
+        // Sequel literalizes a nil entry as NULL, so `NOT (avatar_id IN (.., NULL))` keeps no row.
         let not_friends = if friends.is_empty() {
             "(1 = 1)".to_string()
         } else {
-            format!("(avatar_id NOT IN ({}))", friends.iter().map(i64::to_string).collect::<Vec<_>>().join(", "))
+            format!(
+                "(avatar_id NOT IN ({}))",
+                friends.iter().map(|f| f.map_or("NULL".to_string(), |i| i.to_string())).collect::<Vec<_>>().join(", ")
+            )
         };
         let (c,): (i64,) = sqlx::query_as(&format!(
             "SELECT COUNT(*) FROM profound_inventories WHERE profound_id = ? AND state NOT IN (?, ?) AND {not_friends}"

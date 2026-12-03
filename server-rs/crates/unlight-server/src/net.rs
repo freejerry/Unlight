@@ -223,7 +223,15 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
     loop {
         tokio::select! {
             accepted = listener.accept() => {
-                let (stream, addr) = accepted?;
+                // EventMachine handles a failed accept itself and keeps serving.
+                let (stream, addr) = match accepted {
+                    Ok(a) => a,
+                    Err(e) => {
+                        tracing::warn!("{}: accept failed {e}", service.name());
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                        continue;
+                    }
+                };
                 let service = service.clone();
                 let stop = conn_stop.subscribe();
                 conns.spawn(async move {
