@@ -14,6 +14,8 @@ if [ "$MODE" = rust ]; then
   pkill -9 -f "run.py serve.*--work-dir /tmp/accept/$N "; sleep 1
   for p in $PORTS; do pkill -f "loopback.rb .* -p $((p+OFF))( |$)"; done; sleep 2
   cp -f /home/user/Unlight/server-rs/target/release/unlight-server /tmp/accept/unlight-accept 2>/dev/null
+  # CACHE: a memcached of this stage's own, as the Ruby services have.
+  RUST_MC_PORT=$((11211 + OFF)); . /home/user/Unlight/server-rs/tools/compare/rust-memcache.sh
   eval $(sed -n 's/^\(CONSTDATA_ENCRYPTKEY\|IMAGEFILE_HASHKEY\) = "\(.*\)"/export UNLIGHT_\1=\2/p' $S/script/constdata_keys.rb)
   for sp in auth:12001 lobby:12002 data:12003 game:12004 quest:12005 global-chat:12020 match:12016 chat:12010 watch:12080 raid:12050 raid-rank:12070 raid-chat:12090 raid-data:12100; do
     s=${sp%%:*}; p=$(( ${sp##*:} + OFF ))
