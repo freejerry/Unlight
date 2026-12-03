@@ -88,6 +88,9 @@ pub struct DeckRow {
     /// `card_inventories` of this deck object (cached).
     #[sqlx(skip)]
     pub cards: Option<Vec<CardRow>>,
+    /// `chara_card_slot_inventories` of this deck object (cached).
+    #[sqlx(skip)]
+    pub(crate) slots: Option<Vec<crate::db::combine::SlotRow>>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -297,7 +300,9 @@ impl LiveAvatar {
         let decks = self.decks().await?.clone();
         let ret = if index > 0 && (index as usize) < decks.len() && decks.len() > 2 {
             let id = decks[index as usize].id;
-            destroy_deck(&self.pool, id, decks[0].id).await?;
+            // before_destroy moves the deck object's cached card_inventories.
+            let cards: Vec<i64> = self.deck_cards(index as usize).await?.iter().map(|c| c.id).collect();
+            destroy_deck(&self.pool, id, decks[0].id, &cards).await?;
             true
         } else {
             false
@@ -650,14 +655,16 @@ impl LiveAvatar {
 
 /// `CharaCardDeck#destroy`: `before_destroy` moves the deck's chara cards to
 /// the binder; its slot cards keep pointing at the deleted deck, as in the original.
-async fn destroy_deck(pool: &SqlitePool, deck_id: i64, binder_id: i64) -> anyhow::Result<()> {
+async fn destroy_deck(pool: &SqlitePool, deck_id: i64, binder_id: i64, cards: &[i64]) -> anyhow::Result<()> {
     let now = time::format(time::now());
-    sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE chara_card_deck_id = ?")
-        .bind(binder_id)
-        .bind(&now)
-        .bind(deck_id)
-        .execute(pool)
-        .await?;
+    for c in cards {
+        sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
+            .bind(binder_id)
+            .bind(&now)
+            .bind(c)
+            .execute(pool)
+            .await?;
+    }
     sqlx::query("DELETE FROM chara_card_decks WHERE id = ?").bind(deck_id).execute(pool).await?;
     Ok(())
 }
@@ -769,6 +776,13 @@ impl LiveAvatar {
                     .execute(&self.pool)
                     .await?;
             }
+            // `a.chara_card_deck = deck`: Sequel adds `a` to the deck object's
+            // loaded card_inventories (the reciprocal of the many_to_one).
+            if old_deck != Some(target) {
+                if let Some(cards) = self.decks.as_mut().and_then(|d| d.get_mut(di)).and_then(|d| d.cards.as_mut()) {
+                    cards.push(CardRow { chara_card_deck_id: Some(target), position, ..a.clone() });
+                }
+            }
             if old_deck != Some(target) && old_deck != Some(binder) {
                 // removed_deck_remain_card_update(old_deck)
                 let Some(old) = old_deck else { anyhow::bail!("card without a deck") };
@@ -815,10 +829,18 @@ impl LiveAvatar {
         for d in &decks {
             mine.extend(deck_slot_rows(&self.pool, *d).await?.into_iter().map(|r| r.0));
         }
+        // The deck objects now hold these slot inventories until a refresh.
+        for (i, d) in decks.iter().enumerate() {
+            let rows = crate::db::combine::deck_slot_full_rows(&self.pool, *d).await?;
+            if let Some(dr) = self.decks.as_mut().and_then(|v| v.get_mut(i)) {
+                dr.slots = Some(rows);
+            }
+        }
         let Some(a) = a.filter(|a| mine.contains(&a.0)) else { anyhow::bail!("wrong card inventory id") };
         let di = ruby_index(decks.len(), index).unwrap();
         let ret = if index != 0 { self.slot_check(di, kind, n(a.5), deck_position, a.0).await? } else { 0 };
         let now = time::format(time::now());
+        let target = if ret == 0 { di } else { 0 };
         if ret == 0 {
             sqlx::query(
                 "UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, deck_position = ?, card_position = ?, updated_at = ? WHERE id = ?",
@@ -830,16 +852,27 @@ impl LiveAvatar {
             .bind(a.0)
             .execute(&self.pool)
             .await?;
+        } else if a.1 != Some(decks[0]) {
+            sqlx::query("UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
+                .bind(decks[0])
+                .bind(&now)
+                .bind(a.0)
+                .execute(&self.pool)
+                .await?;
+        }
+        // `a.chara_card_deck = deck` adds `a` to that deck object's loaded
+        // chara_card_slot_inventories unless an equal object is there.
+        if a.1 != Some(decks[target]) {
+            let row: Option<crate::db::combine::SlotRow> = crate::db::combine::slot_full_row(&self.pool, a.0).await?;
+            if let (Some(slots), Some(row)) =
+                (self.decks.as_mut().and_then(|d| d.get_mut(target)).and_then(|d| d.slots.as_mut()), row)
+            {
+                slots.push(row);
+            }
+        }
+        if ret == 0 {
             Ok(None)
         } else {
-            if a.1 != Some(decks[0]) {
-                sqlx::query("UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
-                    .bind(decks[0])
-                    .bind(&now)
-                    .bind(a.0)
-                    .execute(&self.pool)
-                    .await?;
-            }
             Ok(Some((ret, SlotFail { inv_id: a.0, deck_index: 0, deck_position: n(a.2), card_position: n(a.3) })))
         }
     }

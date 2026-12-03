@@ -289,6 +289,11 @@ impl GlobalChatServer {
                         candidates[from..(from + cnt).min(candidates.len())].to_vec()
                     }
                 };
+                // Array#slice(start, len) is nil past the end: `nil.size` raises.
+                if st.sending_idx > candidates.len() {
+                    st.sending_keys = Vec::new();
+                    anyhow::bail!("undefined method `size' for nil:NilClass");
+                }
                 st.sending_keys = slice(st.sending_idx);
                 if st.sending_keys.len() < cnt {
                     st.sending_idx = 0;

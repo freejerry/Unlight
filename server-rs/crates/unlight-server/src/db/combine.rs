@@ -209,7 +209,7 @@ async fn slot_card(pool: &SqlitePool, kind: i64, id: i64) -> anyhow::Result<Opti
     })
 }
 
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone, PartialEq, FromRow)]
 pub struct SlotRow {
     pub id: i64,
     pub chara_card_deck_id: Option<i64>,
@@ -223,6 +223,25 @@ pub struct SlotRow {
     pub before_deck_id: Option<i64>,
 }
 
+/// A column value for a partial update.
+enum Val {
+    I(Option<i64>),
+    S(Option<String>),
+}
+
+/// `chara_card_slot_inventories` of a deck, as the association loads them.
+pub(crate) async fn deck_slot_full_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<SlotRow>> {
+    sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY id"))
+        .bind(deck_id)
+        .fetch_all(pool)
+        .await
+}
+
+/// One slot inventory row, as an object loads it.
+pub(crate) async fn slot_full_row(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<SlotRow>> {
+    sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?")).bind(id).fetch_optional(pool).await
+}
+
 const SLOT_COLS: &str = "id, chara_card_deck_id, kind, card_id, combine_param1_str, combine_param2, combine_param3, \
      level, exp, before_deck_id";
 
@@ -230,6 +249,10 @@ const SLOT_COLS: &str = "id, chara_card_deck_id, kind, card_id, combine_param1_s
 #[derive(Debug, Clone)]
 pub struct Slot {
     pub row: SlotRow,
+    /// The values as last read or saved (Sequel's change tracking).
+    orig: SlotRow,
+    /// `modified!` from a memoised field setter.
+    modified: bool,
     memo: [Option<i64>; 17],
     pub card: Option<SlotCard>,
 }
@@ -248,7 +271,7 @@ impl Slot {
 
     pub async fn from_row(pool: &SqlitePool, row: SlotRow) -> anyhow::Result<Self> {
         let card = slot_card(pool, n(row.kind), n(row.card_id)).await?;
-        Ok(Self { row, memo: [None; 17], card })
+        Ok(Self { orig: row.clone(), row, modified: false, memo: [None; 17], card })
     }
 
     /// Re-read `card` after `card_id` changed.
@@ -281,7 +304,11 @@ impl Slot {
     }
 
     pub fn set(&mut self, f: F, v: i64) {
-        self.memo[Self::idx(f)] = Some(v);
+        let i = Self::idx(f);
+        if self.memo[i] != Some(v) {
+            self.modified = true;
+        }
+        self.memo[i] = Some(v);
     }
 
     fn cnt_field(idx: usize) -> anyhow::Result<(F, F, F)> {
@@ -415,7 +442,13 @@ impl Slot {
     }
 
     /// `before_save` + `save_changes`: pack the memoised fields back.
+    /// `save_changes`: nothing unless a column or memoised field changed;
+    /// then `before_save` folds the memos in and only the changed columns
+    /// (plus `updated_at`) are written.
     pub async fn save(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+        if !self.modified && self.row == self.orig {
+            return Ok(());
+        }
         for (i, f) in FIELDS.iter().enumerate() {
             let Some(mut v) = self.memo[i] else { continue };
             if v < 0 {
@@ -440,23 +473,38 @@ impl Slot {
                 }
             }
         }
-        let r = &self.row;
-        sqlx::query(
-            "UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, card_id = ?, combine_param1_str = ?, \
-             combine_param2 = ?, combine_param3 = ?, level = ?, exp = ?, before_deck_id = ?, updated_at = ? WHERE id = ?",
-        )
-        .bind(r.chara_card_deck_id)
-        .bind(r.card_id)
-        .bind(&r.combine_param1_str)
-        .bind(r.combine_param2)
-        .bind(r.combine_param3)
-        .bind(r.level)
-        .bind(r.exp)
-        .bind(r.before_deck_id)
-        .bind(time::format(time::now()))
-        .bind(r.id)
-        .execute(pool)
-        .await?;
+        let (r, o) = (&self.row, &self.orig);
+        let mut sets: Vec<&str> = Vec::new();
+        let mut vals: Vec<Val> = Vec::new();
+        macro_rules! col {
+            ($c:ident, $v:expr) => {
+                if r.$c != o.$c {
+                    sets.push(concat!(stringify!($c), " = ?"));
+                    vals.push($v);
+                }
+            };
+        }
+        col!(chara_card_deck_id, Val::I(r.chara_card_deck_id));
+        col!(card_id, Val::I(r.card_id));
+        col!(combine_param1_str, Val::S(r.combine_param1_str.clone()));
+        col!(combine_param2, Val::I(r.combine_param2));
+        col!(combine_param3, Val::I(r.combine_param3));
+        col!(level, Val::I(r.level));
+        col!(exp, Val::I(r.exp));
+        col!(before_deck_id, Val::I(r.before_deck_id));
+        sets.push("updated_at = ?");
+        vals.push(Val::S(Some(time::format(time::now()))));
+        let sql = format!("UPDATE chara_card_slot_inventories SET {} WHERE id = ?", sets.join(", "));
+        let mut q = sqlx::query(&sql);
+        for v in vals {
+            q = match v {
+                Val::I(i) => q.bind(i),
+                Val::S(s) => q.bind(s),
+            };
+        }
+        q.bind(r.id).execute(pool).await?;
+        self.orig = self.row.clone();
+        self.modified = false;
         Ok(())
     }
 
@@ -1160,14 +1208,17 @@ impl LiveAvatar {
         let request: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
         let base_id = if ids.is_empty() { None } else { Some(ids.remove(0)) };
         let mut set_ids: Vec<i64> = ids.iter().map(|s| ruby_to_i(s)).collect();
-        // binder.get_slot_card_inventory(set_id_list)
-        let binder = self.decks().await?.first().map(|d| d.id).unwrap_or(0);
-        let rows: Vec<SlotRow> = sqlx::query_as(&format!(
-            "SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? ORDER BY id"
-        ))
-        .bind(binder)
-        .fetch_all(&pool)
-        .await?;
+        // binder.get_slot_card_inventory(set_id_list): the binder object's
+        // cached `chara_card_slot_inventories` (stale until a refresh).
+        if self.decks().await?.is_empty() {
+            anyhow::bail!("undefined method `get_slot_card_inventory' for nil:NilClass");
+        }
+        let binder = self.decks().await?[0].id;
+        if self.decks.as_ref().unwrap()[0].slots.is_none() {
+            let rows = deck_slot_full_rows(&pool, binder).await?;
+            self.decks.as_mut().unwrap()[0].slots = Some(rows);
+        }
+        let rows: Vec<SlotRow> = self.decks.as_ref().unwrap()[0].slots.clone().unwrap();
         let mut sci_set: Vec<Slot> = Vec::new();
         if !set_ids.is_empty() {
             for r in rows {
@@ -1230,11 +1281,33 @@ impl LiveAvatar {
             base.combine_update(&pool, &result).await?;
             base.update_exp(&sci_set)?;
             base.save(&pool).await?;
+            // binder.refresh_inventory(base_sci.id)
+            let fresh: Option<SlotRow> =
+                sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?"))
+                    .bind(base.row.id)
+                    .fetch_optional(&pool)
+                    .await?;
+            if let Some(cache) = self.decks.as_mut().and_then(|d| d.first_mut()).and_then(|d| d.slots.as_mut()) {
+                if let (Some(e), Some(f)) = (cache.iter_mut().find(|r| r.id == base.row.id), fresh) {
+                    *e = f.clone();
+                    // A material that is the base is that same cached object.
+                    for c in sci_set.iter_mut().filter(|c| c.row.id == f.id) {
+                        c.row = f.clone();
+                        c.orig = f.clone();
+                    }
+                }
+            }
             if pre_restriction.is_empty() && !base.card()?.restriction.is_empty() {
                 base.change_restriction_act(&pool).await?;
             }
             for c in sci_set.iter_mut() {
                 c.delete_from_deck(&pool).await?;
+                // The cached object itself was changed.
+                if let Some(cache) = self.decks.as_mut().and_then(|d| d.first_mut()).and_then(|d| d.slots.as_mut()) {
+                    if let Some(e) = cache.iter_mut().find(|r| r.id == c.row.id) {
+                        *e = c.row.clone();
+                    }
+                }
             }
             let ev = base.weapon_data("")?;
             self.push(ev);
