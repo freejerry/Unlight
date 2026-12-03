@@ -321,8 +321,22 @@ def sent_quest_actions(page):
 
 
 def expect_covered(opponent):
-    assert opponent.locator('[data-card-id], .quest-battle-reveal-card').count() == 0
+    # QuestServer opens the foe's dropped cards in each drop-finish command (SC52, SC54), so the foe's table is
+    # either all backs or, once that command has shown, all opened cards. The foe's hand never opens.
+    opened = opponent.locator('.quest-battle-reveal-card')
+    if opened.count():
+        assert opponent.get_attribute('id') == TABLE.lstrip('#'), opponent.get_attribute('id')
+        expect(opponent.locator('canvas.quest-battle-dealt-back')).to_have_count(0)
+        assert opponent.locator('[data-card-id]').count() == opened.count()
+        return
+    assert opponent.locator('[data-card-id]').count() == 0
     expect(opponent.locator('canvas:not([aria-hidden="true"])')).to_have_count(0)
+
+
+def expect_foe_dropped(table):
+    """The foe has cards on its table: backs before its drop-finish command shows, opened cards after."""
+    expect(table.locator('.quest-battle-dealt-back, .quest-battle-reveal-card')).not_to_have_count(0)
+    expect_covered(table)
 
 
 def snapshot(page, stage, directory, name):
@@ -2172,8 +2186,7 @@ def check_foe_portrait_recovery(page, stage, battle, directory, state):
 
     def check_private_cards():
         opponent_table = battle.locator(TABLE)
-        expect(opponent_table.locator('.quest-battle-dealt-back')).not_to_have_count(0)
-        expect_covered(opponent_table)
+        expect_foe_dropped(opponent_table)
         expect_covered(battle.locator('#quest-battle-opponent-hand'))
         assert not any(packet[0] == 55 for packet in qa.read_movement_trace(page)['replies'])
         assert sent_quest_actions(page) == sent
@@ -2653,8 +2666,7 @@ def play_counter_guard(page, stage, battle, directory):
     def read_board(replies):
         points = [next(packet for packet in reversed(replies) if packet[0] == 82 and packet[2] == side) for side in (1, 0)]
         assert points[0][3:5] == [[2, 32], 3], points
-        expect(opponent_table.locator('.quest-battle-dealt-back')).not_to_have_count(0)
-        expect_covered(opponent_table)
+        expect_foe_dropped(opponent_table)
         expect(final).to_have_count(0)
         assert player_table.locator('[data-card-id]').evaluate_all("""rows =>
           rows.map(({dataset}) => [+dataset.cardId, dataset.up === 'true'])""") == cards
@@ -3593,7 +3605,9 @@ def check_forced_change(page, stage, battle, directory, opening_hand):
     expect(battle.locator('.quest-battle-skill-name[data-side="player"][data-roster-index="1"][data-skill-id="100"]')).to_be_visible()
     expect(move_done).to_be_visible()
     expect(move_done).to_be_enabled()
-    expect(battle.locator('button[data-move-command="change"]')).to_be_disabled()
+    # DropTable keeps the change button live in every multi-card duel, also with one character left: Entrant#move
+    # then opens no change phase. Only a constraint event shuts it.
+    expect(battle.locator('button[data-move-command="change"]')).to_be_enabled()
     qa.check_dealt_cards(battle.locator(f'{HAND} .quest-battle-hand-card'), [*opening_hand, [61, True, 'event']])
     defeated_tab = battle.locator('#quest-battle-reserve-tabs [data-roster-index="0"][data-card-id="21"]')
     expect(defeated_tab.locator('[data-reserve-field="hp"]')).to_have_text('')

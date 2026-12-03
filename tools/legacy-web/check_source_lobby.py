@@ -1474,9 +1474,11 @@ def check_quest_opening(page, stage, directory, *, drop_reply, starting_hp=7):
     page.wait_for_function("""initial => +document.getElementById('quest-battle-move-time').value < initial""",
                            arg=start, timeout=TIMEOUT)
     buttons = page.locator("#quest-battle-move-controls button[data-move-command]")
+    # The change button is shut only in a one-card duel: DropTable keeps it live whenever the deck has reserves.
+    single = page.locator("#quest-battle-reserve-tabs [data-roster-index]").count() == 0
     assert buttons.evaluate_all("""buttons => buttons.map(button =>
       [button.dataset.moveCommand, button.getAttribute('aria-disabled')])""") == [
-        [command, str(command == "change").lower()] for command in ("back", "stay", "change", "forward", "done")
+        [command, str(command == "change" and single).lower()] for command in ("back", "stay", "change", "forward", "done")
     ]
     expect(page.locator("#quest-battle-move-controls button[data-move-command]:visible")).to_have_count(5)
     page.wait_for_function("""expected => {
