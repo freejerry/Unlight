@@ -895,6 +895,11 @@ impl Achievements {
                     (r.ach_id(), r.state)
                 };
                 let Some(ach) = self.def(ach_id) else {
+                    // `ai.achievement` is nil: `.id` raises in the exclusion check, and
+                    // `.cond_check` raises for a started record when every id is checked.
+                    if !now_exclusion.is_empty() || (state == ACHIEVEMENT_STATE_START && no.is_none()) {
+                        anyhow::bail!("undefined method `id' for nil:NilClass");
+                    }
                     continue;
                 };
                 if !now_exclusion.is_empty() && now_exclusion.contains(&ach.id.to_string()) {
@@ -935,8 +940,9 @@ impl Achievements {
             let g = |n: usize| i.get(n).copied();
             let r = self.get_treasures(g(0).unwrap_or(0), g(1).unwrap_or(0), g(3), g(2).unwrap_or(0), false).await?;
             if r != ERROR_PARTS_DUPE && self.no_event {
-                let s3 = g(3).map(|v| v.to_string()).unwrap_or_default();
-                notice_items.push(format!("{}_{}_{}_{s3}", g(0).unwrap_or(0), g(1).unwrap_or(0), g(2).unwrap_or(0)));
+                // `"#{i[0]}_#{i[1]}_#{i[2]}_#{i[3]}"`: a missing entry interpolates as "".
+                let s = |k: usize| g(k).map(|v| v.to_string()).unwrap_or_default();
+                notice_items.push(format!("{}_{}_{}_{}", s(0), s(1), s(2), s(3)));
             } else if r != ERROR_PARTS_DUPE {
                 self.events.push(AchEvent::Clear([
                     ach.id,

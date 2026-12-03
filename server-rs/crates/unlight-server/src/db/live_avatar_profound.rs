@@ -150,6 +150,10 @@ impl LiveAvatar {
             Some(f) => (f.id, f.name()?.to_string()),
             None => (0, String::new()),
         };
+        if deck_status == i64::MIN {
+            // A NULL deck status reaches the packet writer as nil.
+            anyhow::bail!("no implicit conversion of nil into Integer");
+        }
         self.push(AchEvent::ProfoundInfo(Box::new(PrfInfo {
             data_id: n(prf.data_id),
             hash: prf.profound_hash.clone().unwrap_or_default(),

@@ -487,7 +487,7 @@ impl AvatarState {
     }
 
     /// `quest_all_out`.
-    pub async fn quest_all_out(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    pub async fn quest_all_out(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
         // Ruby deletes from the array it is iterating with `each`, so the
         // entry right after a deleted one is skipped.
         let mut i = 0;
@@ -518,16 +518,18 @@ impl AvatarState {
     }
 
     /// `QuestClearLog.create_log(id, inv, nil, RESULT_PO_DELETE, server_type, floor_count)`.
-    async fn quest_clear_log(&self, pool: &SqlitePool, q: &QuestInv) -> sqlx::Result<()> {
+    async fn quest_clear_log(&self, pool: &SqlitePool, q: &QuestInv) -> anyhow::Result<()> {
         let decks = load_decks(pool, self.id()).await?;
-        let d_i = q.deck_index.unwrap_or(1).max(0) as usize;
-        // `c_n = cards_id[n] if deck`: NULL past the end of an existing deck, the initial 0 without one.
-        let ids: Vec<Option<i64>> = match decks.get(d_i) {
+        // `chara_card_decks[d_i]`: a nil index raises, a negative one counts from the end.
+        let Some(d_i) = q.deck_index else { anyhow::bail!("no implicit conversion from nil to integer") };
+        // `c_n = cards_id[n] if deck`: NULL past the end of an existing deck.
+        let ids: Vec<Option<i64>> = match crate::db::live_avatar::ruby_index(decks.len(), d_i).and_then(|i| decks.get(i)) {
             Some(d) => {
                 let c: Vec<i64> = Self::deck_cards(pool, d).await?.into_iter().map(|c| c.id).collect();
                 (0..3).map(|k| c.get(k).copied()).collect()
             }
-            None => vec![Some(0); 3],
+            // `num = chara_card_decks[d_i].cards.size` raises without a deck.
+            None => anyhow::bail!("undefined method `cards' for nil:NilClass"),
         };
         let map: Option<(Option<i64>,)> = sqlx::query_as("SELECT quest_map_id FROM quests WHERE id = ?")
             .bind(q.quest_id.unwrap_or(0))

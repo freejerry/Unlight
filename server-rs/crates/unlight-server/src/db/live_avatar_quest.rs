@@ -625,7 +625,8 @@ impl LiveAvatar {
                 .await?;
         let len = decks.len() as i64;
         let i = if index < 0 { index + len } else { index };
-        Ok((0..len).contains(&i).then(|| (decks[i as usize].0, n(decks[i as usize].1))))
+        // A NULL status equals none of the CDS_* constants (`nil == CDS_NONE` is false).
+        Ok((0..len).contains(&i).then(|| (decks[i as usize].0, decks[i as usize].1.unwrap_or(i64::MIN))))
     }
 
     pub(crate) async fn set_deck_status(&self, deck_id: i64, status: i64) -> anyhow::Result<()> {
@@ -906,17 +907,22 @@ impl LiveAvatar {
             Some((id, _)) => crate::db::avatar::deck_current_cost(&self.pool, self.id(), id).await?,
             None => anyhow::bail!("undefined method `current_cost' for nil:NilClass"),
         };
-        for cond in alloc_id.split(',') {
-            // scan(/([\d~]+):(\d+)/)[0]
-            let Some((range, id)) = cond.split_once(':') else { continue };
-            let range: String = range.chars().rev().take_while(|c| c.is_ascii_digit() || *c == '~').collect();
-            let range: String = range.chars().rev().collect();
-            let id: String = id.chars().take_while(char::is_ascii_digit).collect();
-            let mut r = range.splitn(2, '~').map(crate::db::achievement::ruby_to_i);
-            let (lo, hi) = (r.next().unwrap_or(0), r.next().unwrap_or(0));
-            let hit = if hi == 0 { lo < cost } else { lo <= cost && cost <= hi };
+        static COND: std::sync::LazyLock<regex::Regex> =
+            std::sync::LazyLock::new(|| regex::Regex::new(r"([\d~]+):(\d+)").unwrap());
+        for cond in crate::db::achievement::ruby_split(alloc_id, ",") {
+            // s.scan(/([\d~]+):(\d+)/)[0]: nil when nothing matches, and `nil[0]` raises.
+            let Some(m) = COND.captures(cond) else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
+            let mut r = m[1].splitn(2, '~').map(crate::db::achievement::ruby_to_i);
+            let (lo, hi) = (r.next().unwrap_or(0), r.next());
+            // check_condition: `range[1] == 0`, else `range[0] <= value && value <= range[1]`.
+            let hit = match hi {
+                Some(0) => lo < cost,
+                Some(hi) => lo <= cost && cost <= hi,
+                None if lo <= cost => anyhow::bail!("comparison of Integer with nil failed"),
+                None => false,
+            };
             if hit {
-                let Some(td) = treasure(&self.pool, crate::db::achievement::ruby_to_i(&id)).await? else {
+                let Some(td) = treasure(&self.pool, crate::db::achievement::ruby_to_i(&m[2])).await? else {
                     anyhow::bail!("undefined method `treasure_type' for nil:NilClass")
                 };
                 return Ok(Some((td.treasure_type, td.slot_type, td.value)));
@@ -1075,15 +1081,22 @@ impl LiveAvatar {
     /// `QuestClearLog::create_log(a_id, q_iv, f_p, r, server_type, floor_count)`.
     async fn create_clear_log(&mut self, inv_id: i64, no: Option<i64>, r: i64) -> anyhow::Result<i64> {
         let Some(aqi) = QuestInv::load(&self.pool, inv_id).await? else { return Ok(0) };
-        let di = n(aqi.deck_index);
+        // `chara_card_decks[d_i]`: a nil index raises.
+        let Some(di) = aqi.deck_index else { anyhow::bail!("no implicit conversion from nil to integer") };
         let deck = self.deck_at(di).await?;
         let ids = match deck {
             Some((id, _)) => self.deck_card_ids(id).await?,
             None => Vec::new(),
         };
-        let Some(num) = deck.map(|_| ids.len()) else {
-            anyhow::bail!("undefined method `cards' for nil:NilClass")
-        };
+        let Some((deck_id, _)) = deck else { anyhow::bail!("undefined method `cards' for nil:NilClass") };
+        // `cards.size`: the many_to_many leaves out inventories whose chara card is gone.
+        let (num,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM card_inventories ci JOIN chara_cards c ON c.id = ci.chara_card_id WHERE ci.chara_card_deck_id = ?",
+        )
+        .bind(deck_id)
+        .fetch_one(&self.pool)
+        .await?;
+        let num = num as usize;
         let Some(quest) = Quest::load(&self.pool, n(aqi.quest_id)).await? else {
             anyhow::bail!("undefined method `difficulty' for nil:NilClass")
         };
