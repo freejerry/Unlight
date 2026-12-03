@@ -5356,8 +5356,13 @@ def check_q3_lobby_achievement(page, stage, directory, database, player_id, live
         expect(notice.and_(page.locator(f'[data-state="ready"][data-achievement-id="{receipt[0]}"][data-item-id="{receipt[2]}"]'))).to_have_count(0)
     confirm_new_lobby_challenge(page, stage, directory, 3, "42-record-new-challenge.png")
     confirm_new_lobby_challenge(page, stage, directory, 32, "42-record-hexrealm-challenge.png")
-    expect(notice).to_have_count(0)
-    expect(page.locator("#lobby-quest-load")).to_be_focused()
+    # NoticePanel goes on to the selectable reward of achievement 2 (notice 26) and holds the lobby until one is taken.
+    choice = page.locator('#lobby-achievement-notice[open][data-kind="selectable-achievement"][data-achievement-id="2"]')
+    expect(choice).to_have_attribute("data-state", "ready", timeout=TIMEOUT)
+    combo = choice.get_by_role("combobox", name="選擇獎勵")
+    choice_ok = choice.locator("#lobby-achievement-notice-ok")
+    expect(combo).to_be_focused()
+    expect(choice_ok).to_be_disabled()
     settled = read_lobby_achievement_trace(page)
     assert settled["sent"] == trace["sent"], settled["sent"]
     assert pending_selectable_record(database, avatar_id)
@@ -5377,6 +5382,27 @@ def check_q3_lobby_achievement(page, stage, directory, database, player_id, live
     ], settled["noticeAudio"]
     assert bonus_profile(database, player_id) == rewarded
     capture(stage, directory, "43-lobby-after-records.png")
+    combo.press("ArrowDown")
+    combo.press("Enter")
+    expect(choice).to_have_attribute("data-selection-index", "0")
+    expect(choice).to_have_attribute("data-state", "ready", timeout=TIMEOUT)
+    selected_name = combo.inner_text()
+    choice_ok.click()
+    alert = page.locator('#login-alert[open][data-kind="lobby-selectable-reward"]')
+    expect(alert).to_be_visible(timeout=TIMEOUT)
+    expect(alert.locator("#login-alert-message")).to_have_text(f"獲得了{selected_name}。")
+    capture(stage, directory, "43-selectable-reward-taken.png", animations="allow")
+    alert.locator("#login-alert-ok").press("Enter")
+    expect(notice).to_have_count(0)
+    expect(alert).to_have_count(0)
+    claimed = read_lobby_achievement_trace(page)
+    assert claimed["claims"] == [[51, 10, "2,0"]], claimed["claims"]
+    assert not pending_selectable_record(database, avatar_id)
+    taken = bonus_profile(database, player_id)
+    ((_, chosen_card),) = taken["cards"] - rewarded["cards"]
+    assert chosen_card == 51 and rewarded["cards"] <= taken["cards"]
+    assert {key: value for key, value in taken.items() if key != "cards"} == {
+        key: value for key, value in rewarded.items() if key != "cards"}
 
     page.locator("#lobby-quest-load").click()
     screen(stage, "quest-map")
@@ -5384,16 +5410,16 @@ def check_q3_lobby_achievement(page, stage, directory, database, player_id, live
     page.locator("#quest-map-back").click()
     screen(stage, "lobby")
     final = wait_lobby_achievement_check(page, 3)
-    duplicate = final["replies"][len(settled["replies"]):]
+    duplicate = final["replies"][len(claimed["replies"]):]
     assert not any(p[0] in (27, 31, 51) for p in duplicate), duplicate
     assert not any(p[0] in (37, 52) for p in final["sent"]), final["sent"]
-    assert final["notices"] == settled["notices"]
+    assert final["notices"] == claimed["notices"] and final["claims"] == claimed["claims"]
     expect(notice).to_have_count(0)
     expect(page.locator("#lobby-quest-load")).to_be_focused()
     expect(page.locator("#lobby-gems")).to_have_text(str(total_gems))
-    assert bonus_profile(database, player_id) == rewarded
+    assert bonus_profile(database, player_id) == taken
     assert lobby_achievement_states(database, avatar_id) == {2: 1, 31: 1}
-    assert pending_selectable_record(database, avatar_id)
+    assert not pending_selectable_record(database, avatar_id)
     assert len(live) == 6 and all(not peer.is_closed() for peer in live[:4]) and all(peer.is_closed() for peer in live[4:])
     reopened_quest = read_movement_trace(page)
     assert [p[0] for p in reopened_quest["sent"] if p[0] != 3] == [0, 1, 2]
@@ -5405,6 +5431,7 @@ def check_q3_lobby_achievement(page, stage, directory, database, player_id, live
             "cardAwards": counted_cards, "gemsBefore": before["profile"][3], "gemsAfter": total_gems,
             "beforeBackProfile": {"mapFlag": 1, "mapClears": 0, "gems": before["profile"][3]},
             "pendingSelectableBefore": before["pendingSelectable"], "pendingSelectableAfter": True,
+            "selectableClaim": claimed["claims"],
             "pendingSelectableRecheck": pending_selectable_record(database, avatar_id),
             "questReentry": reopened_quest}
 
