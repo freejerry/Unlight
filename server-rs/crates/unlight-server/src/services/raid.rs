@@ -1028,6 +1028,7 @@ impl RaidServer {
         match req {
             Request::CsAvatarUseItem { inv_id } => {
                 let e = av.use_item(inv_id as i64).await?;
+                crate::db::live_avatar_items::check_use_item_false(e)?;
                 if e > 0 {
                     Self::reply(ctx, av, send::sc_error_no(e as u32));
                 } else {

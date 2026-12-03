@@ -775,6 +775,7 @@ impl QuestServer {
         }
         self.pump(conn, ctx).await?;
         let av = conn.avatar.as_mut().unwrap();
+        crate::db::live_avatar_items::check_use_item_false(e)?;
         if e > 0 {
             Self::reply(ctx, av, send::sc_error_no(e as u32));
         } else {

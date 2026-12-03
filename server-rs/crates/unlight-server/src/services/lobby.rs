@@ -876,6 +876,7 @@ impl LobbyServer {
             }
             Request::CsAvatarUseItem { inv_id } => {
                 let e = av.use_item(inv_id as i64).await?;
+                crate::db::live_avatar_items::check_use_item_false(e)?;
                 if e <= 0 {
                     tracing::info!("<UID:{uid}>LobbyServer: [avatar_use_item] inv_id:{inv_id}");
                 }

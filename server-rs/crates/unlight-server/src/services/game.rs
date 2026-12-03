@@ -1174,6 +1174,7 @@ impl GameServer {
                                 }
                             }
                         }
+                        crate::db::live_avatar_items::check_use_item_false(e)?;
                         if e > 0 {
                             send_to(st, me, send::sc_error_no(e as u32));
                         } else {

@@ -112,6 +112,17 @@ fn buy_article(
     ret
 }
 
+/// What `use_item` returns for Ruby's `false`.
+pub const USE_ITEM_FALSE: i64 = i64::MIN;
+
+/// The controller's `if e > 0` on `false`.
+pub fn check_use_item_false(e: i64) -> anyhow::Result<()> {
+    if e == USE_ITEM_FALSE {
+        anyhow::bail!("undefined method `>' for false:FalseClass");
+    }
+    Ok(())
+}
+
 impl LiveAvatar {
     async fn binder_cards(&mut self) -> anyhow::Result<Vec<(i64, i64)>> {
         let binder = self
@@ -421,9 +432,9 @@ impl LiveAvatar {
                 .execute(&self.pool)
                 .await?;
         }
-        let Some(ret) = ret else {
-            anyhow::bail!("use_item: item_no {item_no:?} has no effect")
-        };
+        // An item_no without an entry in ITEM_EFFECTS: AvatarItem#use returns
+        // false and the controller's `e > 0` raises after its reward update.
+        let Some(ret) = ret else { return Ok(USE_ITEM_FALSE) };
         if ret == 0 {
             self.push(AchEvent::ItemUse(inv_id));
             if EVENT_USE_ITEM_RECORD_ID.0.contains(&n(item_id)) {
