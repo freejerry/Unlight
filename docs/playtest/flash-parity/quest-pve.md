@@ -124,7 +124,7 @@
 
 贈送 `(16,152)` 開啟好友名單的贈送模式（`FriendListView.showSendQuest`）：只能用好友分頁，其他分頁停用，好友卡的按鈕改為「選擇」且沒有刪除鈕，底部「邀請Code」上疊「請選擇你要贈送任務禮物的朋友」。按「選擇」問「將任務「任務名」送給好友名嗎？（消耗AP任務AP點）」，YES 送 `CS18(好友角色ID, 持有ID)`，名單收起並立即回到世界地圖，不等伺服器。Ruby 成功時扣 AP（`SC4`）並回 `SC22`，失敗只回 `sc_error_no`，新版以原版錯誤字串跳「警告」。兩版實跑（2026-12-03）後 SQLite 的持有列都轉到好友角色、狀態 6、`before_avatar_id` 為送出者。好友由 `quest-grant-fixture.rb` 加 `QUEST_GRANT_FRIEND=1` 建立，Flash 依序點 `(38,168)`、好友卡「選擇」`(203,352)` 與 YES `(345,391)`。名單提示與確認訊息的字形已加入 `friend-mincho.woff` 子集（`extract_lobby_friend_art.py` 的 `QUEST_WORDING_SOURCES`）。 [贈送並排](images/quest-present-flash-vs-new.jpg) · [贈送模式](../../../app/client/src/view/FriendListView.as#L277) · [選擇與確認](../../../app/client/src/view/scene/common/FriendListContainer.as#L1392) · [Ruby send_quest](../../../app/server/src/model/avatar.rb#L4758)
 
-其餘 Quest 命令已逐一查過原版呼叫端（2026-12-03）：任務紀錄頁 `CS9`–`CS11` 的 `SocialLog` 在 `QuestView` 建立後從未加入畫面；`CS8 csAvatarBuyItem` 只在 `QuestCtrl.buyItem`，但商店面板的 `ctrl` 固定回傳 `LobbyCtrl`；任務清單的付費商店鈕被 `shopButtonVisible(false)` 隱藏。三者在原版都無法觸發，不移植。 [SocialLog 建立處](../../../app/client/src/view/QuestView.as#L68) · [商店面板的 ctrl](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L211)
+其餘 Quest 命令已逐一查過原版呼叫端（2026-12-03）：任務紀錄頁 `CS9`–`CS11` 的 `SocialLog` 在 `QuestView` 建立後從未加入畫面；`CS8 csAvatarBuyItem` 只在 `QuestCtrl.buyItem`，但商店面板的 `ctrl` 固定回傳 `LobbyCtrl`；任務清單的付費商店鈕被 `shopButtonVisible(false)` 隱藏。三者在原版都無法觸發，不移植。其他服務同樣沒有呼叫端的有 Data 的 `csFriendInvite`、`csSendComebackFriend`、`csCheckExistPlayer`，Auth 的 `csReregister`、`csUpdateInvitedUser`，Chat 的 `csMessage`，以及 RaidChat 的 `csUpdateBossHP`（RaidView 只呼叫 RaidData 版本，新版已送）。 [SocialLog 建立處](../../../app/client/src/view/QuestView.as#L68) · [商店面板的 ctrl](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L211)
 
 ### 後續驗收
 
