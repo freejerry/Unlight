@@ -242,6 +242,8 @@ pub struct AvatarState {
     pub row: AvatarRow,
     pub decks: Vec<DeckSet>,
     parts: Option<Vec<PartInv>>,
+    /// A detach refreshed the avatar during the current `work_end?` pass.
+    parts_refreshed: bool,
     quests: Vec<QuestInv>,
 }
 
@@ -310,7 +312,7 @@ impl AvatarState {
         .bind(avatar_id)
         .fetch_all(pool)
         .await?;
-        Ok(Some(Self { row, decks, parts: None, quests }))
+        Ok(Some(Self { row, decks, parts: None, parts_refreshed: false, quests }))
     }
 
     fn id(&self) -> i64 {
@@ -564,40 +566,125 @@ impl AvatarState {
         Ok(self.parts.as_mut().unwrap())
     }
 
-    /// `PartInventory#work_end?` on every loaded part: expired parts are
-    /// unequipped and detached from the avatar but stay in the cached list.
-    async fn expire_parts(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        let now = time::now();
-        let player = self.row.player_id.unwrap_or(0);
-        let parts = self.parts(pool).await?;
-        for p in parts.iter_mut() {
-            let Some(end) = p.end_at.as_deref().and_then(time::parse) else { continue };
-            if now > end {
-                if p.equiped() {
-                    p.used = Some(p.used.unwrap_or(0) ^ APS_USED);
-                }
-                let before = p.avatar_id;
-                p.avatar_id = Some(0);
-                sqlx::query("UPDATE part_inventories SET used = ?, before_avatar_id = ?, avatar_id = 0, updated_at = ? WHERE id = ?")
-                    .bind(p.used)
-                    .bind(before)
-                    .bind(time::format(time::now()))
-                    .bind(p.id)
-                    .execute(pool)
-                    .await?;
-                tracing::info!("<UID:{player}>Avatart:[chck_time_over] {}", p.id);
+    /// `PartInventory#work_end?`: `unequip(false)` (with `AvatarPart#detach`)
+    /// then `vanish_part`. Returns whether the part expired.
+    async fn part_work_end(&mut self, pool: &SqlitePool, p: &mut PartInv) -> anyhow::Result<bool> {
+        let Some(end) = p.end_at.as_deref().and_then(time::parse) else { return Ok(false) };
+        if time::now() <= end {
+            return Ok(false);
+        }
+        if p.equiped() {
+            p.used = Some(p.used.unwrap_or(0) ^ APS_USED);
+            let r: Option<(Option<i64>, Option<i64>)> = match p.avatar_part_id {
+                Some(id) => sqlx::query_as("SELECT power_type, power FROM avatar_parts WHERE id = ?")
+                    .bind(id)
+                    .fetch_optional(pool)
+                    .await?,
+                None => None,
+            };
+            let Some((pt, pw)) = r else { anyhow::bail!("undefined method `detach' for nil:NilClass") };
+            self.detach_effect(pool, pt.unwrap_or(0), pw.unwrap_or(0)).await?;
+        }
+        let before = p.avatar_id;
+        p.avatar_id = Some(0);
+        sqlx::query("UPDATE part_inventories SET used = ?, before_avatar_id = ?, avatar_id = 0, updated_at = ? WHERE id = ?")
+            .bind(p.used)
+            .bind(before)
+            .bind(time::format(time::now()))
+            .bind(p.id)
+            .execute(pool)
+            .await?;
+        Ok(true)
+    }
+
+    /// `AvatarPart#detach(avatar)`: the `PART_EFFECTS` method with `attached = false`.
+    async fn detach_effect(&mut self, pool: &SqlitePool, power_type: i64, v: i64) -> anyhow::Result<()> {
+        let id = self.id();
+        let (col, val) = match power_type {
+            PE_SHORTEN_RECOVERY_TIME => {
+                let x = (self.row.recovery_interval.unwrap_or(0) + v * 60).min(AVATAR_RECOVERY_SEC).max(60);
+                ("recovery_interval", x)
             }
+            PE_INCREASE_QUEST_INVENTORY_MAX => ("quest_inventory_max", self.row.quest_inventory_max.unwrap_or(0) - v),
+            PE_MULTIPLY_EXP_POW => ("exp_pow", self.row.exp_pow.unwrap_or(0) - v),
+            PE_MULTIPLY_GEM_POW => ("gem_pow", self.row.gem_pow.unwrap_or(0) - v),
+            PE_SHORTEN_QUEST_FIND_TIME => ("quest_find_pow", (self.row.quest_find_pow.unwrap_or(0) + v).min(100)),
+            _ => return Ok(()),
+        };
+        let slot = match col {
+            "recovery_interval" => &mut self.row.recovery_interval,
+            "quest_inventory_max" => &mut self.row.quest_inventory_max,
+            "exp_pow" => &mut self.row.exp_pow,
+            "gem_pow" => &mut self.row.gem_pow,
+            _ => &mut self.row.quest_find_pow,
+        };
+        if *slot != Some(val) {
+            *slot = Some(val);
+            sqlx::query(&format!("UPDATE avatars SET {col} = ?, updated_at = ? WHERE id = ?"))
+                .bind(val)
+                .bind(time::format(time::now()))
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
+        if power_type == PE_SHORTEN_RECOVERY_TIME {
+            // energy_recovery_check(true): refresh, recover, save. The refresh drops
+            // the cached part_inventories, so the next pass reads them again.
+            if let Some(mut av) = crate::db::live_avatar::LiveAvatar::load(pool, id).await? {
+                av.energy_recovery_check(true).await?;
+            }
+            if let Some(row) = sqlx::query_as::<_, AvatarRow>(&format!("SELECT {AVATAR_COLS} FROM avatars WHERE id = ?"))
+                .bind(id)
+                .fetch_optional(pool)
+                .await?
+            {
+                self.row = row;
+            }
+            self.parts = None;
+            self.parts_refreshed = true;
         }
         Ok(())
     }
 
+    /// Runs `work_end?` over `part_inventories`. Ruby iterates the array it
+    /// loaded; when a detach refreshes the avatar the cache is dropped and read
+    /// again next time, while the loop goes on with the old objects.
+    async fn parts_work_end(&mut self, pool: &SqlitePool, log: bool) -> anyhow::Result<Vec<PartInv>> {
+        let player = self.row.player_id.unwrap_or(0);
+        self.parts(pool).await?;
+        let mut list = self.parts.take().unwrap_or_default();
+        self.parts_refreshed = false;
+        for p in list.iter_mut() {
+            if self.part_work_end(pool, p).await? && log {
+                tracing::info!("<UID:{player}>Avatart:[chck_time_over] {}", p.id);
+            }
+        }
+        if !self.parts_refreshed {
+            self.parts = Some(list.clone());
+        }
+        self.parts_refreshed = false;
+        Ok(list)
+    }
+
+    /// `check_time_over_part(false)`.
+    async fn expire_parts(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+        self.parts_work_end(pool, true).await?;
+        Ok(())
+    }
+
     /// `all_equiped_parts_check` followed by `save_changes`.
-    async fn all_equiped_parts_check(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
+    async fn all_equiped_parts_check(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
         let mut recovery = AVATAR_RECOVERY_SEC;
         let mut quest_max = QUEST_MAX;
         let (mut exp_pow, mut gem_pow, mut find_pow) = (100, 100, 100);
-        let equipped: Vec<i64> =
-            self.parts(pool).await?.iter().filter(|p| p.equiped()).filter_map(|p| p.avatar_part_id).collect();
+        // get_equiped_parts_list: work_end? on each cached part first.
+        let equipped: Vec<i64> = self
+            .parts_work_end(pool, false)
+            .await?
+            .iter()
+            .filter(|p| p.equiped())
+            .filter_map(|p| p.avatar_part_id)
+            .collect();
         for part_id in equipped {
             let r: Option<(Option<i64>, Option<i64>)> = sqlx::query_as("SELECT power_type, power FROM avatar_parts WHERE id = ?")
                 .bind(part_id)
@@ -792,7 +879,7 @@ impl AvatarState {
     }
 
     /// Arguments of `sc_avatar_info`, in order (`get_avatar_info_set`).
-    pub async fn info_set(&mut self, pool: &SqlitePool) -> sqlx::Result<AvatarInfo> {
+    pub async fn info_set(&mut self, pool: &SqlitePool) -> anyhow::Result<AvatarInfo> {
         self.expire_parts(pool).await?;
         self.all_equiped_parts_check(pool).await?;
         let remain = self.next_recovery_time(pool).await?;
