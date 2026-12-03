@@ -83,6 +83,33 @@ pub fn spawn_signal_watch() {
 
 /// An exception outside every `rescue` in a reactor callback: it leaves
 /// `EM.run`, and the uncaught exception ends the server process.
+/// Set while a handler runs a long synchronous loop: EventMachine's single
+/// reactor thread then serves no other connection of the process.
+static STALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static UNSTALLED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Runs `f` on this thread while every other connection of the process
+/// waits before its next command, as the blocked reactor makes them wait.
+pub fn reactor_stall<T>(f: impl FnOnce() -> T) -> T {
+    STALLED.store(true, Ordering::SeqCst);
+    let multi = tokio::runtime::Handle::try_current()
+        .is_ok_and(|h| h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
+    let r = if multi { tokio::task::block_in_place(f) } else { f() };
+    STALLED.store(false, Ordering::SeqCst);
+    UNSTALLED.notify_waiters();
+    r
+}
+
+async fn wait_reactor() {
+    loop {
+        let n = UNSTALLED.notified();
+        if !STALLED.load(Ordering::SeqCst) {
+            return;
+        }
+        n.await;
+    }
+}
+
 pub fn reactor_crash(service: &str, msg: &str) -> ! {
     tracing::error!("{service}: uncaught exception, server process ends: {msg}");
     std::process::exit(1)
@@ -322,6 +349,7 @@ async fn run_conn<S: Service>(
         tokio::select! {
             n = rd.read(&mut buf) => {
                 let n = match n { Ok(0) | Err(_) => break, Ok(n) => n };
+                wait_reactor().await;
                 // `receive_data`: the chunk is parsed (and decrypted) as a whole,
                 // then `do_command` runs every command, also after a handler
                 // closed the connection.
@@ -359,6 +387,7 @@ async fn run_conn<S: Service>(
                 }
             }
             Some(msg) = control_rx.recv() => {
+                wait_reactor().await;
                 if let Err(e) = rescued(service.control(&mut conn, &mut ctx, msg)).await {
                     tracing::error!("{}: [control] fatal error {e:#}", service.name());
                 }

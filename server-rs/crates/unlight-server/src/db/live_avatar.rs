@@ -614,10 +614,29 @@ impl LiveAvatar {
         let body = self.notice_reload(id).await?;
         let mut s: Vec<String> = ruby_split(&body, "|").into_iter().map(String::from).collect();
         // `n.times { ret << s.pop }`: only the first `s.len()` pops give an
-        // entry and every caller skips the nils, so they are not stored (an
-        // unsigned n near 2**32 would otherwise ask for ~100 GB at once).
-        let take = (count.max(0) as usize).min(s.len());
+        // entry and every caller skips the nils.
+        let count = count.max(0) as u64;
+        let take = (count as usize).min(s.len());
         let ret: Vec<Option<String>> = (0..take).map(|_| s.pop()).collect();
+        let extra = count - take as u64;
+        if extra > 0 {
+            // The nils are still pushed one by one: an unsigned n near 2**32
+            // holds the reactor for billions of iterations while the array
+            // grows by one 8-byte slot each, until memory runs out and the
+            // process ends (NoMemoryError leaves EM.run) or the loop finishes.
+            let run = move || {
+                let mut nils: Vec<u64> = Vec::new();
+                for _ in 0..extra {
+                    nils.push(0);
+                }
+                std::hint::black_box(&nils);
+            };
+            if extra > 1_000_000 {
+                crate::net::reactor_stall(run);
+            } else {
+                run();
+            }
+        }
         self.notice_save(id, &body, s.join("|")).await?;
         Ok(ret)
     }
