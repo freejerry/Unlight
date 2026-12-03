@@ -355,6 +355,7 @@ impl AvatarState {
             return Ok(());
         }
         let binder_id = self.decks[0].deck.id;
+        let mut reset = Vec::new();
         for idx in 1..self.decks.len() {
             let d = &self.decks[idx];
             let cs = Self::deck_cards(pool, d).await?;
@@ -397,8 +398,21 @@ impl AvatarState {
                     Self::touch(pool, "card_inventories", c.id, "chara_card_deck_id = ?, position = ?", vec![Some(binder_id), Some(0)]).await?;
                 }
                 tracing::info!("Avatar: [deck_reset] ID: {}", d.deck.id);
-                // Sequel keeps the deck's cached inventories; the binder's
-                // cache was already loaded, so neither list changes in memory.
+                reset.push(idx);
+            }
+        }
+        // `ci.chara_card_deck = binder` takes each moved inventory out of the
+        // deck's cached array (Sequel's reciprocal), and the binder's arrays,
+        // not loaded yet in `do_login`, later load from the database.
+        if !reset.is_empty() {
+            for &idx in &reset {
+                self.decks[idx].cards.clear();
+                self.decks[idx].slots.clear();
+            }
+            let binder = load_decks(pool, self.row.id).await?.into_iter().find(|d| d.deck.id == binder_id);
+            if let Some(b) = binder {
+                self.decks[0].cards = b.cards;
+                self.decks[0].slots = b.slots;
             }
         }
         Ok(())
