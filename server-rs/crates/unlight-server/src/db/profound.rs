@@ -175,6 +175,36 @@ pub struct TreasureList {
     pub found: Vec<Treasure>,
 }
 
+impl Treasure {
+    fn to_json(self) -> Value {
+        json!([self.kind, self.id, self.num, self.sct_type])
+    }
+
+    fn from_json(v: &Value) -> Option<Self> {
+        let a = v.as_array()?;
+        let f = |i: usize| a.get(i).and_then(Value::as_i64);
+        Some(Treasure { kind: f(0), id: f(1), num: f(2), sct_type: f(3) })
+    }
+}
+
+impl TreasureList {
+    fn to_json(&self) -> Value {
+        let list = |v: &[Treasure]| Value::Array(v.iter().map(|t| t.to_json()).collect());
+        let rank: serde_json::Map<String, Value> = self.rank.iter().map(|(k, v)| (k.to_string(), list(v))).collect();
+        json!([rank, list(&self.all), list(&self.defeat), list(&self.found)])
+    }
+
+    fn from_json(v: &Value) -> Option<Self> {
+        let a = v.as_array()?;
+        let list = |v: &Value| -> Option<Vec<Treasure>> { v.as_array()?.iter().map(Treasure::from_json).collect() };
+        let mut rank = HashMap::new();
+        for (k, v) in a.first()?.as_object()? {
+            rank.insert(k.parse().ok()?, list(v)?);
+        }
+        Some(TreasureList { rank, all: list(a.get(1)?)?, defeat: list(a.get(2)?)?, found: list(a.get(3)?)? })
+    }
+}
+
 impl ProfoundData {
     pub async fn get(pool: &SqlitePool, id: Option<i64>) -> sqlx::Result<Option<Self>> {
         let Some(id) = id else { return Ok(None) };
@@ -231,8 +261,21 @@ impl ProfoundData {
         Ok(max_hp)
     }
 
-    /// `ProfoundTreasureData::get_level_treasure_list(lv)`.
-    pub async fn get_level_treasure_list(pool: &SqlitePool, lv: Option<i64>) -> sqlx::Result<TreasureList> {
+    /// `ProfoundTreasureData::get_level_treasure_list(lv)`, kept 24 h in the
+    /// cache under `prf_level_#{lv}_treasure_list`.
+    pub async fn get_level_treasure_list(pool: &SqlitePool, lv: Option<i64>) -> anyhow::Result<TreasureList> {
+        let key = format!("prf_level_{}_treasure_list", lv.map_or(String::new(), |v| v.to_string()));
+        if let Some(v) = cache::get(pool, &key).await? {
+            if let Some(l) = TreasureList::from_json(&v) {
+                return Ok(l);
+            }
+        }
+        let ret = Self::level_treasure_list_db(pool, lv).await?;
+        cache::set(pool, &key, &ret.to_json(), 60 * 60 * 24).await?;
+        Ok(ret)
+    }
+
+    async fn level_treasure_list_db(pool: &SqlitePool, lv: Option<i64>) -> anyhow::Result<TreasureList> {
         type R = (Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
         let rows: Vec<R> = sqlx::query_as(
             "SELECT prf_trs_type, rank_min, rank_max, treasure_type, treasure_id, value, slot_type \
@@ -246,7 +289,8 @@ impl ProfoundData {
             let set = Treasure { kind: t, id, num: value, sct_type: slot };
             match kind {
                 Some(PRF_TRS_TYPE_RANK) => {
-                    for rank in n(min)..=n(max) {
+                    let (Some(min), Some(max)) = (min, max) else { anyhow::bail!("bad value for range") };
+                    for rank in min..=max {
                         ret.rank.entry(rank).or_default().push(set);
                     }
                 }
@@ -347,9 +391,9 @@ impl Profound {
 
     /// `refresh` (the `p_data` association is read again).
     pub async fn refresh(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        if let Some(p) = Self::get(pool, self.id).await? {
-            *self = p;
-        }
+        // Sequel's refresh raises NoExistingObject when the row is gone.
+        let Some(p) = Self::get(pool, self.id).await? else { return Err(sqlx::Error::RowNotFound) };
+        *self = p;
         Ok(())
     }
 
@@ -907,10 +951,10 @@ impl ProfoundInventory {
 
     /// `refresh`: the row again; the `profound` association is dropped.
     pub async fn refresh(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        if let Some(mut r) = Self::get(pool, self.id).await? {
-            r.keys = self.keys;
-            *self = r;
-        }
+        // Sequel's refresh raises NoExistingObject when the row is gone.
+        let Some(mut r) = Self::get(pool, self.id).await? else { return Err(sqlx::Error::RowNotFound) };
+        r.keys = self.keys;
+        *self = r;
         Ok(())
     }
 
@@ -1282,12 +1326,12 @@ impl ProfoundInventory {
                     let prf_inv = Self::get_avatar_profound_for_id(pool, ava.id, prf_id).await?;
                     let mut prf_inv = prf_inv.ok_or_else(|| nil("[]"))?;
                     let r_data = prf_inv.get_profound_rank(pool).await?;
-                    let s = format!("{rank}&{}&{}", ava.name()?, r_data.score);
+                    // The string is built only where it is used.
                     if count < FIN_VIEW_RANKING_NUM {
-                        list_out.push(s.clone());
+                        list_out.push(format!("{rank}&{}&{}", ava.name()?, r_data.score));
                     }
                     if Some(a_id) == self.avatar_id {
-                        self_rank = s;
+                        self_rank = format!("{rank}&{}&{}", ava.name()?, r_data.score);
                     }
                     count += 1;
                 }

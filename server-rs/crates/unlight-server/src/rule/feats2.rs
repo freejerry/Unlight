@@ -1703,18 +1703,28 @@ impl World {
                     let table = self.ents[owner].table.clone();
                     let n = table.iter().filter(|&&c| self.cards[c].battle_point(SWD) != 0).count() as i64;
                     self.ents[owner].tmp_power += n * self.feat_pow(s, i, FEAT_SWORD_DANCE);
-                    // get_card_points_set: ret[bp - 1] = true (0 points sets ret[-1])
-                    let mut set = [false; 9];
+                    // get_card_points_set: `ret = Array.new(9, false); ret[bp - 1] = true`.
+                    // An index past the end grows the array with nils; a negative one counts from the end.
+                    let mut set: Vec<Option<bool>> = vec![Some(false); 9];
                     for &c in &table {
-                        let bp = self.cards[c].battle_point(SWD);
-                        set[(bp - 1).rem_euclid(9) as usize] = true;
+                        let idx = self.cards[c].battle_point(SWD) - 1;
+                        let j = if idx >= 0 { idx } else { set.len() as i64 + idx };
+                        if j < 0 {
+                            panic!("index {idx} too small for array; minimum: -{}", set.len());
+                        }
+                        let j = j as usize;
+                        if j >= set.len() {
+                            set.resize(j + 1, None);
+                        }
+                        set[j] = Some(true);
                     }
-                    if set[0] && set[2] && set[4] && set[6] {
+                    let t = |k: usize| set[k] == Some(true);
+                    if t(0) && t(2) && t(4) && t(6) {
                         self.ents[owner].tmp_power *= 3;
-                    } else if set[0] && set[2] && set[4] {
+                    } else if t(0) && t(2) && t(4) {
                         self.ents[owner].tmp_power *= 2;
                     }
-                    self.set_cv(s, i, "sword_dance_card_set", V::A(set.iter().map(|&b| V::B(b)).collect()));
+                    self.set_cv(s, i, "sword_dance_card_set", V::A(set.iter().map(|b| b.map_or(V::Nil, V::B)).collect()));
                 }
             }
             "use_sword_dance_feat_damage" => {

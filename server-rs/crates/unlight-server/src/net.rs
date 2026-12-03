@@ -219,6 +219,13 @@ pub trait Service: Send + Sync + 'static {
     fn exit_logs_out(&self) -> bool {
         true
     }
+
+    /// After `unbind`: true while something the connection object owns keeps
+    /// running in the original without the socket (a raid duel whose logout
+    /// raised stays in `MultiDuel.update`). Its control messages go on.
+    fn lingers(&self, _conn: &Self::Conn) -> bool {
+        false
+    }
 }
 
 pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow::Result<()> {
@@ -362,6 +369,18 @@ async fn run_conn<S: Service>(
 
     service.unbind(&mut conn, &mut ctx).await;
     ctx.flush();
+    while service.lingers(&conn) {
+        tokio::select! {
+            msg = control_rx.recv() => {
+                let Some(msg) = msg else { break };
+                if let Err(e) = rescued(service.control(&mut conn, &mut ctx, msg)).await {
+                    tracing::error!("{}: [control] fatal error {e:#}", service.name());
+                }
+                ctx.flush();
+            }
+            _ = stop.changed() => break,
+        }
+    }
     drop(ctx);
     let _ = writer.await;
     Ok(())

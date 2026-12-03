@@ -1157,6 +1157,12 @@ impl Service for RaidServer {
     type Conn = RaidConn;
     type Control = Control;
 
+    /// An unbind whose do_logout raised leaves the duel (and `@avatar`,
+    /// `@prf_inv`) in `MultiDuel.update`: it plays on and its finish handler runs.
+    fn lingers(&self, conn: &RaidConn) -> bool {
+        conn.session.player.is_some() && conn.world.is_some() && conn.ticker.as_ref().is_some_and(|t| !t.is_finished())
+    }
+
     fn name(&self) -> &'static str {
         "RaidServer"
     }
