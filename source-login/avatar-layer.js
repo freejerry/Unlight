@@ -2,6 +2,7 @@ import { mountAvatarState } from './avatar-state.js';
 import { renderLobbyAvatar } from './lobby-avatar.js';
 import { getPreferences, subscribePreferences } from './preferences.js';
 import { attachFlexToolTip } from './flex-tooltip.js';
+import { mountLobbyApTooltip } from './lobby-ap-tooltip.js';
 
 const sideEntries = `
   <ul class="side-entries" aria-label="角色入口">
@@ -9,6 +10,11 @@ const sideEntries = `
     <li data-symbol="friend"><span class="sr-only">好友</span><img class="friend-art" src="/source-login/lobby-art/friend.png" width="48" height="37" alt="" /></li>
     <li data-symbol="item"><span class="sr-only">道具</span><img class="item-art" src="/source-login/lobby-art/item.png" width="48" height="32" alt="" /></li>
   </ul>`;
+
+// AvatarView carries ActionPointGauge into every scene that shows the player's status. The lobby and the darkroom
+// place their own gauge; Raid has no AvatarView.
+const apTooltipScenes = new Set(['options', 'quest-map', 'lobby-main-item', 'lobby-shop', 'lobby-deck', 'lobby-library',
+  'lobby-tutorial', 'lobby-match']);
 
 function avatarMarkup(idPrefix) {
   return `
@@ -33,6 +39,9 @@ function avatarMarkup(idPrefix) {
     <div id="${idPrefix}-deck-row" hidden><dt>牌組</dt><dd id="${idPrefix}-deck-name"></dd></div>
   </dl>
   ${idPrefix === 'lobby' ? '<span id="lobby-ap-tooltip" role="tooltip" data-visible="false"></span>' : ''}
+  ${apTooltipScenes.has(idPrefix) ? `<button id="${idPrefix}-ap-gauge" class="avatar-ap-gauge" type="button" aria-label="AP"
+    aria-describedby="${idPrefix}-ap-tooltip"></button>
+  <span id="${idPrefix}-ap-tooltip" class="avatar-ap-tooltip" role="tooltip" data-visible="false"></span>` : ''}
   <span id="${idPrefix}-player-id" hidden></span>
   <span id="${idPrefix}-avatar-id" hidden></span>`;
 }
@@ -215,6 +224,10 @@ export function mountAvatarLayer(layer, { session, signal, idPrefix = 'lobby', f
 
   layer.dataset.avatarMode = idPrefix;
   layer.innerHTML = avatarMarkup(idPrefix);
+  if (apTooltipScenes.has(idPrefix)) {
+    mountLobbyApTooltip(layer, { session, signal, gauge: layer.querySelector(`#${idPrefix}-ap-gauge`),
+      tooltip: layer.querySelector(`#${idPrefix}-ap-tooltip`) });
+  }
   const avatarName = layer.querySelector(`#${idPrefix}-avatar-name`);
   const freeDuel = layer.querySelector('.free-duel');
   const expNext = layer.querySelector(`#${idPrefix}-exp-next`);

@@ -60,7 +60,7 @@
 
 - 原版與新版都在開啟設定時用已登入的 Lobby 執行 Ruby 恢復檢查，從 `4/5` 回復至 `5/5`。新版暫緩真 `SC17` 時可進入設定且保持 `4/5`，放行後同時更新數字和心形。驗收保留原四條連線、BGM 播放和原裝備。約 328 ms 返回大廳未再送請求，約 2115 ms 返回時只再送一次無參數 `CS17`。[階段畫面](/workspace/shared/unlight-web-port/flash-parity/lobby-refresh/ap-refresh-comparison.png) · [封包與時序](/workspace/shared/unlight-web-port/flash-parity/lobby-refresh/qa-native-refresh-evidence.json)
 - 原版有一次設定進出時心形滿值但數字暫留 `4/5`，回大廳後為 `5/5`。新版取同一次已確認更新繪製數字和心形。[原版重跑及差異](flash-parity/options-reference.md#原版-ap-回復的顯示差異)
-- 兩版實跑大廳右下心形的分鐘及秒數提示、移開後收合及自然回復。滿值提示的外框、黑底與文字外接框在 780×680 正式舞台取樣一致。新版另從鍵盤進入提示，倒數到期送一筆 `CS17`，在真 `SC17` 暫緩期間保持 `4/5`，放行後顯示 `5/5`。原版共用 AP 提示在設定與任務畫面的移植仍待驗收。[秒數並排](/workspace/shared/unlight-web-port/flash-parity/lobby-ap-tooltip-live/countdown-seconds-comparison.png) · [滿值並排](/workspace/shared/unlight-web-port/flash-parity/lobby-ap-tooltip-live/full-ap-comparison.png) · [重跑大廳 AP](flash-parity/qa.md#重跑大廳-ap-懸停與到期)
+- 兩版實跑大廳右下心形的分鐘及秒數提示、移開後收合及自然回復。滿值提示的外框、黑底與文字外接框在 780×680 正式舞台取樣一致。新版另從鍵盤進入提示，倒數到期送一筆 `CS17`，在真 `SC17` 暫緩期間保持 `4/5`，放行後顯示 `5/5`。原版 `AvatarView` 把同一個 `ActionPointGauge` 帶進任務、設定、商店、牌組、道具、圖書館、教學與對戰大廳，這些畫面已共用大廳的提示（2026-12-03）。任務地圖的 4/5 倒數與繁中 Flash 並排一致，其他畫面以新版實跑確認提示出現在同一位置。Raid 沒有 `AvatarView`，不顯示。[任務地圖並排](flash-parity/images/quest-ap-tooltip-flash-vs-new.jpg) · [原版共用元件](../../app/client/src/view/scene/common/AvatarView.as#L77)[秒數並排](/workspace/shared/unlight-web-port/flash-parity/lobby-ap-tooltip-live/countdown-seconds-comparison.png) · [滿值並排](/workspace/shared/unlight-web-port/flash-parity/lobby-ap-tooltip-live/full-ap-comparison.png) · [重跑大廳 AP](flash-parity/qa.md#重跑大廳-ap-懸停與到期)
 
 ### 第一張普通任務地圖
 
