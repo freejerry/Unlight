@@ -5178,7 +5178,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   // the duel goes on. Flash only shows the alert (GameServer#scErrorNo, BaseCtrl#errorAlert).
   function receiveDuelError(reply) {
     const code = readQuestErrorReply(reply);
-    if (gameDuel && !audience && code === GAME_QUIT_ERROR) {
+    if (gameDuel?.abortable && !audience && code === GAME_QUIT_ERROR) {
       opponentQuit = Object.freeze({ code, sequence: ++spectatorSequence });
       onStateChange?.();
     } else if (gameDuel?.abortable && !audience && GAME_ABORT_ERRORS.includes(code) && !outcomeState && phase !== 'uncertain') {
@@ -5997,7 +5997,7 @@ function questReplyForGame(command) {
 }
 
 /** Run a verified Match Game duel on the Quest battle core through the original command offsets. */
-export function observeGameDuel(gameSocket, opening, { signal, onFinish, chat = null, wire = null } = {}) {
+export function observeGameDuel(gameSocket, opening, { signal, onFinish, chat = null, wire = null, abortable = true } = {}) {
   const operationChecks = new Set();
   // RaidServer carries the same duel commands under its own numbers (raidcommand.rb).
   const replyFor = wire?.replyForGame ?? ((game) => game);
@@ -6037,7 +6037,7 @@ export function observeGameDuel(gameSocket, opening, { signal, onFinish, chat = 
     return value;
   };
   battle = observeQuestBattle(socket, { inventoryId: 0, questId: 0, deckIndex: 0 }, opening.roomId, encounter,
-    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, abortable: true, encounterKey: opening.roomId, openingMessages: opening.messages ?? [],
+    { avatar: {}, map: {}, awards: new Map() }, () => {}, publish, undefined, { onFinish, abortable, encounterKey: opening.roomId, openingMessages: opening.messages ?? [],
       onOperationCheck: () => {
         for (const listener of [...operationChecks]) {
           try { listener(); } catch { /* View errors cannot change the packet state. */ }
@@ -7593,7 +7593,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           deckSize: start.deckSize, playerEventDeckSize: start.playerEventDeckSize,
           opponentEventDeckSize: start.opponentEventDeckSize, distance: start.distance, messages: Object.freeze([]) });
         entry.duel = duel;
-        duel.play = observeGameDuel(duelSocket, opening, { signal: entry.controller.signal, wire: raidWire,
+        // RaidServer#scErrorNo only alerts: a Raid duel is not left on ERROR_GAME_ABORT as a Match duel is.
+        duel.play = observeGameDuel(duelSocket, opening, { signal: entry.controller.signal, wire: raidWire, abortable: false,
           onFinish: (outcome) => finishBossDuel(duel, outcome) });
         duel.receipt = Object.freeze({ profoundId: duel.profoundId, turns: duel.turns, opening, play: duel.play,
           avatarBefore: Number.isInteger(level) && level > 0 && Number.isInteger(exp) && exp >= 0 ? Object.freeze({ level, exp }) : null,
