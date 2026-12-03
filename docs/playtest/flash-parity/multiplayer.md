@@ -414,3 +414,5 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 中止後回到房間清單的房主可在原連線立即再建房（`--scenario leave --leave-early 1500` 最後一步，實跑通過）。
 
 Flash 對照（2026-12-03）：`capture_match_flash_guest.py --host-leaves 20` 讓新版房主在移動階段離線，Flash 訪客顯示同一句「對手已放棄遊戲。對手將由電腦取代」，面板約 198×96、文字單行、置中於舞台，背後的對戰由 AI 繼續。新版原本用登入頁的窄面板（文字折成兩行），已改用大廳的 Flex Alert 版型，寬度、單行文字與位置和 Flash 截圖一致。
+
+結果畫面時離線：`--duel-events '1:damage=1/99'` 加 `--scenario leave --leave-at-result`，訪客在房主的勝利結果出現後關閉瀏覽器。原版不再送錯誤，房主照常按 OK、領取獎勵並結算（實跑通過）。

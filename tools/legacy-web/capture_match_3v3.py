@@ -505,6 +505,8 @@ def main():
     parser.add_argument("--guest-weapons", default="")
     parser.add_argument("--host-events", default="", help="Event card IDs for the first character's slots, e.g. 38,40,61")
     parser.add_argument("--guest-events", default="")
+    parser.add_argument("--leave-at-result", action="store_true",
+                        help="leave scenario: the guest goes once the host's result is up (use a turn-1 damage probe)")
     parser.add_argument("--leave-early", type=int, default=0,
                         help="leave scenario: the guest goes this many ms after joining instead of in the move phase")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
@@ -601,6 +603,26 @@ def main():
                 actors["host"]["idle"] = stay_idle(pages, args.out)
             elif args.scenario == "background":
                 actors["host"]["background"] = follow_in_background(pages)
+            elif args.scenario == "leave" and args.leave_at_result:
+                # With --duel-events '1:damage=1/99' the host wins in turn 1; the guest goes at the result.
+                expect(host.locator("#quest-map-battle[data-outcome-state]")).to_have_count(1, timeout=120000)
+                host.wait_for_timeout(2500)
+                host.screenshot(path=str(args.out / "host-before-leave.png"))
+                guest.context.close()
+                del pages["guest"]
+                print(round(time.monotonic(), 1), "guest leaves at the result", flush=True)
+                host.wait_for_timeout(2500)
+                alert = host.locator("#login-alert")
+                if alert.count() and alert.is_visible():
+                    print(round(time.monotonic(), 1), "host alert", alert.inner_text().replace("\n", " / "), flush=True)
+                    host.screenshot(path=str(args.out / "host-leave-alert.png"))
+                    host.locator("#login-alert-ok").click()
+                print(round(time.monotonic(), 1), "claimed", claim_rewards(pages, args.out), flush=True)
+                host.wait_for_timeout(3000)
+                host.screenshot(path=str(args.out / "host-leave-end.png"))
+                print(round(time.monotonic(), 1), "host state",
+                      host.locator("#quest-map-battle").get_attribute("data-outcome-state")
+                      if host.locator("#quest-map-battle").count() else "left", flush=True)
             elif args.scenario == "leave":
                 # The guest's browser goes away in the first move phase; the host is followed to whatever the
                 # original server decides.
