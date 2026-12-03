@@ -452,6 +452,17 @@ impl Service for LobbyServer {
             return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
         }
         let pool = &self.pool;
+        // Entry logs written before the `if @avatar` checks.
+        match &req {
+            Request::CsProfoundNoticeClear { num } => {
+                tracing::info!("<UID:{uid}>RaidDataServer: [cs_profound_notice_clear] n:{num}")
+            }
+            Request::CsDeckMaxCheck => tracing::info!("*** deck max check"),
+            Request::CsUpdateSlotCardInventoryInfo { kind, inv_id, index, deck_position, card_position } => tracing::info!(
+                "<UID:{uid}>LobbyServer: [cs_update_slot_cardinventory_info] kind:{kind} id:{inv_id} index:{index} position:{deck_position}, cardPsition:{card_position} "
+            ),
+            _ => {}
+        }
         match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {

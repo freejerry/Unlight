@@ -321,6 +321,11 @@ async fn run_conn<S: Service>(
                         } else {
                             errors += 1;
                         }
+                    } else if cmd.cmd == 0 && cmd.body.len() < 4 && service.name() != "AuthServer" {
+                        // `negotiation(nil)`: the truncated id reads as nil, `Player[nil]`
+                        // finds nobody and the connection is closed.
+                        tracing::error!("<UID:>{}: [negotiatin fail] :0", service.name());
+                        ctx.close();
                     } else if let Err(e) = rescued(service.handle(&mut conn, &mut ctx, cmd)).await {
                         tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
                     }
