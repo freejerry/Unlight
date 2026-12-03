@@ -17,3 +17,11 @@ original Ruby (feat-replacement, forced-change-before-dice, quest-next-turn, ref
 library story, q3 with achievements, peaceful quest with a gem, hall slot-edit, shop-deck-controls,
 deck-side-card-drag, deck-selector-character-pending, clothes-purchase-full-ap,
 shop-drawers-darkroom-ap, shop-premium-types).
+
+## Original Flash client on Rust
+
+`flash/run.sh` stages a first-quest user on Rust, serves the original `Unlight.swf` through Ruffle
+and replays a recorded click script (`replay.py`, coordinates of the 760x680 stage):
+`cmd-quest-tour.txt` logs in, opens the quest map and plays the first duel; `cmd-hall-tour.txt` logs
+in and visits deck, shop, item, library and darkroom. The duel dice are random, so the quest tour is
+judged from its screenshots turn by turn. 2026-12-03: both tours work on Rust.

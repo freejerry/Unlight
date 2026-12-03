@@ -1,0 +1,88 @@
+shot 00-title
+click 632 88
+type parityqa
+click 632 121
+type playpass1
+shot 01-fields
+click 614 154 35000
+shot 02-after-login
+click 380 540 3000
+shot 03-lobby
+click 380 540 3000
+click 380 540 3000
+click 380 540 3000
+click 380 540 3000
+shot 04-lobby
+click 380 540 2500
+click 380 540 2500
+click 380 540 2500
+click 380 540 2500
+click 380 540 2500
+click 380 540 2500
+click 380 540 2500
+click 380 540 2500
+shot 05-lobby
+click 465 250 15000
+shot 06-quest
+click 600 52 4000
+shot 07-quest-sel
+click 38 85 5000
+shot 08-start
+click 222 125 20000
+shot 09-battle
+click 565 600 12000
+shot 10-after-move
+click 565 600 15000
+shot 11-attack-phase
+click 202 510 1200
+click 262 510 1200
+click 442 510 1200
+click 502 510 1200
+shot 12-cards
+click 565 600 20000
+shot 13-result
+click 565 600 12000
+shot 14-t2-def
+click 565 600 15000
+shot 15-t2-atk
+click 442 482 1500
+click 562 482 1500
+shot 16-def-cards
+click 565 600 15000
+shot 17-t3
+click 202 520 1500
+click 565 600 12000
+shot 18-t3-phase
+click 202 482 1500
+click 262 482 1500
+shot 19-atk-cards
+click 565 600 25000
+shot 20-after-atk
+click 655 615 10000
+shot 21-after-win
+click 232 308 5000
+click 735 12 12000
+shot 22-lobby-back
+click 490 100 15000
+shot 23-deck
+click 380 540 2500
+click 380 540 2500
+click 380 540 2500
+click 380 540 2500
+click 380 540 2500
+shot 24-lobby
+click 490 100 15000
+shot 25-deck
+click 735 12 10000
+click 25 100 15000
+shot 26-shop
+click 735 12 10000
+click 620 100 15000
+shot 27-item
+click 735 12 10000
+click 715 100 15000
+shot 28-library
+click 735 12 10000
+click 365 100 15000
+shot 29-darkroom
+quit
