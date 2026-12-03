@@ -828,6 +828,26 @@ def check_lobby(page, player_id, profile):
     ), stars_box
 
 
+def close_lobby_startup(page, stage):
+    """Confirm whatever the lobby opens on arrival: the news and any Record or challenge notice around it."""
+    waiting = """() => document.querySelector('#lobby-news[open][data-state="ready"], #lobby-achievement-notice[open][data-state="ready"]')"""
+    news_seen = False
+    for _ in range(8):
+        try:
+            page.wait_for_function(waiting, timeout=3000 if news_seen else TIMEOUT)
+        except PlaywrightTimeoutError:
+            assert news_seen
+            return
+        if page.locator("#lobby-news[open]").count():
+            assert not news_seen
+            close_lobby_news(page, stage, None, restores_title=False)
+            news_seen = True
+        else:
+            page.locator("#lobby-achievement-notice-ok").click()
+            expect(page.locator('#lobby-achievement-notice[open][data-state="ready"]')).to_have_count(0, timeout=TIMEOUT)
+    raise AssertionError("The lobby kept opening notices")
+
+
 def close_lobby_news(page, stage, directory, *, restores_title=True):
     news = page.locator("#lobby-news")
     news_close = page.locator("#lobby-news-close")
@@ -1114,7 +1134,7 @@ def check_owned_quest_inventory(page, origin, database, name, password, director
     page.locator("#password").fill(password)
     page.locator("#login-submit").click()
     screen(stage, "lobby")
-    close_lobby_news(page, stage, None)
+    close_lobby_startup(page, stage)
     active_session_traffic(sockets, live, 0, player_id)
     (profile,) = avatar(database, player_id)
     check_quest_scene(page, stage, None, database, player_id, profile, sockets, live, cancel=True)
@@ -1666,6 +1686,9 @@ def check_quest_movement(page, stage, directory, initial_hand, *, drop_reply):
             assert revealed.evaluate_all("""cards => cards.map(({dataset}) =>
                  [Number(dataset.cardId), dataset.up === 'true'])""") == known
         expect(revealed.locator("canvas")).to_have_count(len(known))
+        # A dealt back is still on its way over while the card flips; measure once the faces replaced them.
+        expect(revealed.locator("canvas.quest-battle-card-full-back")).to_have_count(0)
+        page.wait_for_timeout(400)
         geometry = revealed.evaluate_all("""async cards => {
           await Promise.allSettled(cards.flatMap(card =>
             card.querySelector('canvas').getAnimations().map(animation => animation.finished)));
@@ -2063,7 +2086,8 @@ def check_quest_next_turn(page, stage, directory, initial_hand):
             expect(battle).to_have_attribute("data-turn", "2", timeout=TIMEOUT)
             expect(battle).to_have_attribute("data-phase", "draw")
             expect(battle).to_have_attribute("data-draw-state", "awaiting-move", timeout=TIMEOUT)
-            expect(battle).to_have_attribute("data-ready-turn", "1")
+            # The new turn clears the mark; it returns with this turn's number once SC46 arrives.
+            expect(battle).not_to_have_attribute("data-ready-turn", "2")
             expect(battle.locator("#quest-battle-turn")).to_have_text("2")
             expect(hand.locator('.quest-battle-card-primary[aria-disabled="true"]')).to_have_count(len(survivors))
             expect(battle.locator("#quest-battle-exchange-history-1-1")).to_have_count(1)
