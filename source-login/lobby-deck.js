@@ -31,6 +31,7 @@ const categories = {
 const slotKinds = new Map([['weapon', 0], ['event', 2]]);
 const COPY_CARD_TICKET = 10; // Const.COPY_CARD_TICKET
 const CC_KIND_RENTAL = 12;
+const CDS_RAID = 3; // CharaCardDeck status while the deck fights a Raid
 const slotColorNames = ['NONE', 'WHITE', 'BLACK', 'RED', 'GREEN', 'BLUE', 'YELLOW', 'PURPLE'];
 const combinedWeaponStartId = 50000; // Const.COMBINE_WEAPON_START_ID.
 const synthesisMaterialMasters = new Set([5000, 5025, 6001, 6003]);
@@ -945,8 +946,16 @@ export function mountLobbyDeck(host, {
     const search = draw(chrome, manifest.search);
     const previous = control(controls, 'previous', '上一個牌組', manifest.buttons.previous);
     const next = control(controls, 'next', '下一個牌組', manifest.buttons.next);
-    const remove = control(controls, 'delete', '刪除牌組', manifest.buttons.delete);
-    remove.disabled = true;
+    // BG.deckdelete (the 「reset」 plate): DeckEditView.pushDeleteButtonHandler plays SE.playClick and runs
+    // DeckEditor.deleteDeck, which refuses a deck in a Raid with CharaCardDeck.checkUseRaidDuel's alert and otherwise
+    // sends every character back to the Binder from the last position to the first, keeping the deck itself.
+    const remove = control(controls, 'delete', '清空牌組', manifest.buttons.delete);
+    remove.disabled = !session?.removeDeckCard;
+    listen(remove, 'click', () => {
+      if (busy() || signal.aborted) return;
+      playBackClick();
+      clearDeck();
+    });
     const backPage = control(controls, 'binder-previous', '卡冊上一頁', manifest.buttons['binder-prev']);
     const nextPage = control(controls, 'binder-next', '卡冊下一頁', manifest.buttons['binder-next']);
     // DeckEditView hands BG.dupe (depth 43, under BG.story at 45) to the character DataArea, which the monster and
@@ -1369,6 +1378,37 @@ export function mountLobbyDeck(host, {
         return false;
       }
       return stageCardMove(row, deck, { kind: 'remove', returnedInventoryIds: cards.map(card => card.inventoryId) });
+    }
+
+    function clearDeck() {
+      const deck = decks[deckIndex];
+      if (!deck) return;
+      if (deck.status === CDS_RAID) {
+        onDeckMessage?.('lobby-deck-raid-locked', '警告', '由於正在參與渦的戰鬥所以無法變更', remove);
+        return;
+      }
+      if (editBlocked() || !deck.cards.length) return;
+      const drafts = [...projection.drafts];
+      let update = projection;
+      let current = deck;
+      while (current?.cards.length) {
+        const last = current.cards.reduce((a, b) => (b.position > a.position ? b : a));
+        const { cards, blocked } = planDeckRosterRemoval(current, last.inventoryId, update.slots, catalog);
+        if (blocked) break;
+        const draft = { inventoryId: last.inventoryId, cardId: last.cardId, deckIndex: deck.index, kind: 'remove',
+          returnedInventoryIds: cards.map(card => card.inventoryId) };
+        const next = projectLobbyDeckInventory(session.initialData, [...drafts, draft], catalog, eventColors, slotCatalog);
+        if (!next?.drafts.includes(draft)) break;
+        drafts.push(draft);
+        update = next;
+        current = next.decks.find(row => row.index === deck.index);
+      }
+      if (update === projection) {
+        editNotice('rejected', deckMoveRejectedMessage('remove'));
+        return;
+      }
+      editNotice('draft');
+      renderProjection(update, deck.cards);
     }
 
     function draftPartySwap(row, deck, position, released) {
