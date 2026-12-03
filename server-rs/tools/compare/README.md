@@ -84,5 +84,9 @@ values are equal but whose bytes are not. 2026-12-03, none found: mmatch/gmatch 
 duel (seed 11, 2428 Game replies, 2393 identical; the rest are keys, room ids and racing messages of the two
 players), wmatch quick CPU match with a watcher (Game 483 of 484, Watch 336 of 337; the other is
 `login_cert`), raid m1 (Raid, RaidData, RaidRank, RaidChat: 397 of 407, the rest `login_cert`).
-Auth replies carry random SRP values and Chat/GlobalChat have no probe protocol; their encoding is covered
-by the command fixture test only. See also `regression/raw-cmp.sh`.
+`chatcmp.sh` (probe `--proto chat` / `global_chat`): a listener and a speaker on Chat (channel, audience and
+plain messages) and a vortex help broadcast on GlobalChat (raid snapshot), all byte-identical.
+`authcmp.sh`: Auth with the same secrets on both sides. Start the Ruby stack with `UL_SRP_RAND=<40 hex>`
+(`patch_game.py` makes the staged `srp.rb` return it from `rand_hex`), Rust reads `UNLIGHT_SRP_RAND`
+(comparison runs only) and the probe `PROBE_SRP_A`. Login of two players, wrong password, unknown user and
+a second login gave the same bytes. See also `regression/raw-cmp.sh`.

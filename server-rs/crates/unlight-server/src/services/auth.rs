@@ -136,7 +136,9 @@ impl AuthServer {
         } else {
             player.auth_on(&self.pool).await?;
             let salt = player.salt.clone().unwrap_or_default();
-            let rnd = self.srp.rand_hex();
+            // UNLIGHT_SRP_RAND (comparison runs only): the server secret, in place of `rand_hex`,
+            // so the replies can be compared with a Ruby server given the same value.
+            let rnd = std::env::var("UNLIGHT_SRP_RAND").unwrap_or_else(|_| self.srp.rand_hex());
             let s_pub = self.srp.server_public_key(&rnd, player.verifier.as_deref().unwrap_or(""));
             tracing::info!("AuthServer: [auth_return] {salt},{s_pub}");
             ctx.send(send::auth_return(&salt, &s_pub));

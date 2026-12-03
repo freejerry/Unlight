@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use unlight_protocol::wire::{CommandDef, Value};
-use unlight_protocol::{auth, data, game, lobby, quest, r#match, raid, raid_chat, raid_data, raid_rank, watch, Crypt};
+use unlight_protocol::{auth, chat, data, game, global_chat, lobby, quest, r#match, raid, raid_chat, raid_data, raid_rank, watch, Crypt};
 use unlight_server::client::Client;
 use unlight_srp::Srp;
 
@@ -516,6 +516,8 @@ proto!(RAID, raid);
 proto!(RAID_DATA, raid_data);
 proto!(RAID_RANK, raid_rank);
 proto!(RAID_CHAT, raid_chat);
+proto!(CHAT, chat);
+proto!(GLOBAL_CHAT, global_chat);
 
 /// The Watch connection of `--watch`: once the Game side paused, watch its
 /// match; `resume` tells the Game side to go on.
@@ -782,11 +784,15 @@ async fn main() -> anyhow::Result<()> {
     let t = Duration::from_secs(5);
     let srp = Srp::new();
     let mut c = Client::connect(&args.auth).await?;
-    let a = srp.rand_hex();
+    // PROBE_SRP_A fixes the client secret, so that two logins can be compared byte for byte.
+    let a = std::env::var("PROBE_SRP_A").unwrap_or_else(|_| srp.rand_hex());
     let a_pub = srp.client_public_key(&a);
     c.send(&auth::Request::AuthStart { name: args.user.clone().into_bytes(), client_pub_key: a_pub.clone().into_bytes() }.encode())
         .await?;
     let f = c.recv(t).await?.ok_or_else(|| anyhow::anyhow!("no auth reply"))?;
+    if let Some(r) = raw_line(&f.body) {
+        println!("auth_reply_{}\n{r}", f.cmd);
+    }
     let auth::Response::AuthReturn { salt, server_pub_key } = auth::Response::decode(f.cmd, &f.body)? else {
         anyhow::bail!("auth_start refused: {}", f.cmd)
     };
@@ -796,6 +802,9 @@ async fn main() -> anyhow::Result<()> {
     let m = srp.matcher(&a_pub, &b_pub, args.user.as_bytes(), &salt, &strong);
     c.send(&auth::Request::AuthGetMatcher { matcher: m.into_bytes() }.encode()).await?;
     let f = c.recv(t).await?.ok_or_else(|| anyhow::anyhow!("no cert"))?;
+    if let Some(r) = raw_line(&f.body) {
+        println!("auth_reply_{}\n{r}", f.cmd);
+    }
     let auth::Response::AuthCert { uid, .. } = auth::Response::decode(f.cmd, &f.body)? else {
         anyhow::bail!("login failed: {}", f.cmd)
     };
@@ -817,6 +826,8 @@ async fn main() -> anyhow::Result<()> {
         Some("raid_data") => &RAID_DATA,
         Some("raid_rank") => &RAID_RANK,
         Some("raid_chat") => &RAID_CHAT,
+        Some("chat") => &CHAT,
+        Some("global_chat") => &GLOBAL_CHAT,
         Some(other) => anyhow::bail!("unknown --proto {other}"),
         None if args.matching => &MATCH,
         None if args.quest => &QUEST,

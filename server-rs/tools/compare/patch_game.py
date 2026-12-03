@@ -46,3 +46,10 @@ if '$QT' not in r:
     })
 """+r[b:]
     open(root+'raid.rb','w').write(r)
+
+# SRP: UL_SRP_RAND in the environment replaces the server secret of rand_hex (comparison runs only).
+p=root+'net/srp.rb'
+q=open(p).read()
+if 'UL_SRP_RAND' not in q:
+    q=q.replace("  def rand_hex\n","  def rand_hex\n    return ENV['UL_SRP_RAND'] if ENV['UL_SRP_RAND']\n",1)
+    open(p,'w').write(q)
