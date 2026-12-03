@@ -7,7 +7,8 @@ sys.path.insert(0, '/tmp/fz/work')
 from fuzzlib import auth_login, service_login, decode_reply
 from difffuzz import par
 user = sys.argv[1]; prf = int(sys.argv[2]) if len(sys.argv) > 2 else 777
-bases = [13000, 14000]
+import os
+bases = [int(x) for x in os.environ.get("FZ_BASES", "13000,14000").split(",")[:2]]
 conns = []
 for b in bases:
     uid, key, ac, _ = auth_login('127.0.0.1', b, user, 'pw' + user)

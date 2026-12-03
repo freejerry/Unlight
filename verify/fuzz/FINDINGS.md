@@ -1,7 +1,7 @@
 # 差分模糊測試結果
 
 對象：`rust-backend` 分支 `c2403c8`；原版基準 `master` `015d92e`。
-範圍：第一輪（D1–D13）Auth、Lobby、Data、Quest（不含對戰內容）、GlobalChat；第二輪（D14–D19）加上 Chat、Match、Game、Watch、Raid、RaidChat、RaidData、RaidRank 與對戰（Quest 對 CPU、雙人 PvP、觀戰、Raid 首領戰）。
+範圍：第一輪（D1–D13）Auth、Lobby、Data、Quest（不含對戰內容）、GlobalChat；第二輪（D14–D19）與第三輪（D20）加上 Chat、Match、Game、Watch、Raid、RaidChat、RaidData、RaidRank 與對戰（Quest 對 CPU、雙人 PvP、觀戰、Raid 首領戰）。
 
 規則：原版的 bug 也要保留，所以每一項只寫「原版怎麼做、Rust 怎麼做」，不判斷哪邊比較好。每一項都在「兩套原版結果一致、Rust 不同」的條件下確認過，並在新快照上重現（第一輪用 `repro.py`，對戰用 `replay_duel.py` 或固定種子的 `pvpfuzz.py`）。
 
@@ -30,6 +30,7 @@
 | D17 | 字串編碼 | Chat `cs_message_audience` | 觀戰房間名稱與訊息都含非 ASCII 時，記錄 log 的字串串接丟 `incompatible character encodings`，不送訊息 | 正常送出 |
 | D18 | 對戰例外 | Game／Raid 的 `cs_move_card_add`、`cs_attack_card_add`、`cs_deffence_card_add`，卡片 id 不存在（0、-1） | `ActionCard[id]` 是 `nil`，在事件包裝內丟 `NoMethodError`，事件 context 沒有收尾；同一名玩家下一次同類命令（即使是合法卡）被吞掉，沒有任何訊息 | 無效 id 忽略，下一次合法的出牌照常成功（多一則 `sc_entrant_move_card_add_action`，移動結果的 `list` 也不同） |
 | D19 | 對戰例外 | Game／Raid `cs_set_direction` 送 -1、0、1、2、3 以外的值（例如 5） | `@direction` 照存；移動決定時 `get_direction` 回 `nil`，`determine_move` 丟 `undefined method '*' for nil`，整場對戰停住，兩邊都不再收到訊息 | 當成 0，照常進入移動決定與戰鬥 |
+| D20 | 程序崩潰 | Data：`cs_create_avatar_success` 之後送 `logout` 命令 | `do_logout` 對 `nil` 丟例外，在 `docommand` 裡被攔下，只寫 FATAL log，Data 照常服務 | 整個 Data 程序結束（所有玩家斷線）。D8 修正後兩條路徑都結束程序，原版只有在斷線（unbind）時才結束 |
 
 ## 每一項的細節與重現
 
@@ -267,6 +268,28 @@ python3 pvpfuzz.py --pairs 108-108 --steps 200 --seed 1 --watch   # 指令序列
 ```
 
 第 192 步 B 送 `cs_set_direction [5]`。原版 `set_direction` 只檢查 `forbidden_direction?`，5 照存；回合的移動決定 `MultiDuel#determine_move` 算 `@alpha.get_direction*@alpha.move_point.abs`，`get_direction` 的 `case` 沒有對應值回 `nil`，丟 `undefined method '*' for nil`（log：`GameServer: [DUEL:] fatal error ... multi_duel.rb:382`）。之後這場對戰不再前進，兩名玩家與觀眾都停在 `sc_duel_move_card_drop_phase_finish`／`sc_entrant_move_action`。Rust 的 `get_direction` 對其他值回 0，繼續送出 `sc_duel_determine_move_phase`、攻擊階段開始等 7 則訊息（觀眾也一樣）。兩份原版一致。
+
+### D20 明確送 logout 時的 Data 例外
+
+```
+python3 repro.py fz0142 data "cs_create_avatar_success" "logout" "cs_keep_alive"
+```
+
+和 D8 同一個例外（`Avatar#method_missing` → `remove_all_event_listener` for nil），差在觸發點：D8 是錯誤次數到上限斷線，`unbind` 呼叫 `do_logout`，例外沒人接，原版整個程序結束；這裡是 `logout` 命令經過 `ULServer#do_command`，例外被它的 `rescue` 接住，原版繼續服務，之後的 `cs_keep_alive` 也有回覆。1abd065 的 Rust 兩種都結束程序。745d88b 起已一致。
+
+## 以最新 rust-backend 重驗（第三輪）
+
+`regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
+
+| 版本 | 一致 | 仍不同 |
+| --- | --- | --- |
+| 1abd065 | D1–D6、D8–D11、D13、D18、D19 | D7、D12、D14–D17、D20（新） |
+| 745d88b | 再加 D14、D15、D16、D17、D20 | D7、D12 |
+| dbd2b57 | 再加 D12（快取改用 memcached） | D7 |
+
+- D7：原版 Lobby 仍然卡在 42 億次迴圈；Rust 不再崩潰，但照常回覆（`cs_keep_alive` 有回）。
+- D16 在 dbd2b57 的探測仍看到差別，但這是測試環境：兩邊各接一台 memcached，兩台的秒鐘相位不同；Rust 送給 memcached 的 TTL 與原版同為 10 秒，正式環境共用同一台時沒有差別，不列為差異。
+- D8：兩邊 Data 都結束程序（原版在連線關閉後才結束，緊接著檢查會誤以為還活著，要等幾秒再看）。
 
 ## 覆蓋範圍
 

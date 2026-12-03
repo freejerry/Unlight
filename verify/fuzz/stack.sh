@@ -6,16 +6,16 @@
 set -u
 act=$1; side=$2; snap=${3:-}
 RSTAGE=/tmp/fz/ruby/server
-RSBIN=/tmp/fz/rs/server-rs/target/release/unlight-server
+RSBIN=${FZ_RSBIN:-/tmp/fz/rs/server-rs/target/release/unlight-server}
 SVCS="auth:1:authentication.rb lobby:2:lobby.rb data:3:data_lobby.rb quest:5:quest.rb chat:6:chat.rb match:7:matching.rb game:8:game.rb watch:9:watch.rb raid:10:raid.rb raid-chat:11:raid_chat.rb raid-data:12:raid_data.rb raid-rank:13:raid_rank.rb global-chat:20:global_chat.rb"
 # per-stack channel row so Match finds its server_channel (host 0.0.0.0, port = match port)
 chan() { sqlite3 "$1" "delete from channels; insert into channels(id,name,\"order\",rule,max,host_name,host,port,chat_host,chat_port,duel_host,duel_port,watch_host,watch_port,state,caption,count,penalty_type,watch_mode,cost_limit_min,cost_limit_max,cpu_matching_type,cpu_matching_condition,server_type) values(1,'fz',0,${FZ_CH_RULE:-0},2000,'localhost','$3',$(($2+7)),'localhost',$(($2+6)),'localhost',$(($2+8)),'localhost',$(($2+9)),1,'',0,0,${FZ_CH_WATCH:-1},0,0,0,'',0)"; }
 export BUNDLE_GEMFILE=/tmp/fz/gems/Gemfile
-if [ "$side" = ruby2 ]; then RSTAGE=/tmp/fz/ruby2/server; RBASE=15000; elif [ "$side" = ruby3 ]; then RSTAGE=/tmp/fz/ruby3/server; RBASE=16000; else RBASE=13000; fi
+if [ "$side" = ruby2 ]; then RSTAGE=/tmp/fz/ruby2/server; RBASE=15000; elif [ "$side" = ruby3 ]; then RSTAGE=/tmp/fz/ruby3/server; RBASE=16000; elif [ "$side" = ruby4 ]; then RSTAGE=/tmp/fz/ruby4/server; RBASE=18000; else RBASE=13000; fi
 # rust2: a second Rust stack on 17001.. with /tmp/fz/rustdb2 (for replays while a run uses the main stacks)
-RSDIR=/tmp/fz/rustdb; RSBASE=14000; if [ "$side" = rust2 ]; then RSDIR=/tmp/fz/rustdb2; RSBASE=17000; fi
+RSDIR=/tmp/fz/rustdb; RSBASE=14000; RSMC=11215; if [ "$side" = rust2 ]; then RSDIR=/tmp/fz/rustdb2; RSBASE=17000; RSMC=11216; fi
 if [ "$act" = down ]; then
-  if [ "${side#rust}" = "$side" ]; then pkill -f "ruby .*$RSTAGE/src" ; else pkill -f "$RSBIN.*$RSDIR/"; fi
+  if [ "${side#rust}" = "$side" ]; then pkill -f "ruby .*$RSTAGE/src" ; else pkill -f "unlight-server.*$RSDIR/"; fi
   sleep 0.5; exit 0
 fi
 if [ "${side#rust}" = "$side" ]; then
@@ -27,9 +27,10 @@ if [ "${side#rust}" = "$side" ]; then
   done
   base=$RBASE
 else
+  pgrep -f "memcached .*-p $RSMC " >/dev/null || memcached -u root -p $RSMC -d; printf "flush_all\r\nquit\r\n" | nc -q1 127.0.0.1 $RSMC >/dev/null
   mkdir -p $RSDIR; cp "$snap" $RSDIR/game.db; chan $RSDIR/game.db $RSBASE 0.0.0.0
   for s in $SVCS; do IFS=: read n o f <<<"$s"
-    env ${FZ_DUEL_SEED:+UNLIGHT_DUEL_SEED=$FZ_DUEL_SEED UNLIGHT_WATCH_SEED=$FZ_DUEL_SEED} UNLIGHT_CONSTDATA_ENCRYPTKEY=fuzzconstkey0123 UNLIGHT_IMAGEFILE_HASHKEY=fuzzimagehash456 \
+    env ${FZ_DUEL_SEED:+UNLIGHT_DUEL_SEED=$FZ_DUEL_SEED UNLIGHT_WATCH_SEED=$FZ_DUEL_SEED} UNLIGHT_MEMCACHE=localhost:$RSMC UNLIGHT_CONSTDATA_ENCRYPTKEY=fuzzconstkey0123 UNLIGHT_IMAGEFILE_HASHKEY=fuzzimagehash456 \
       nohup $RSBIN --service $n --db $RSDIR/game.db -p $((RSBASE+o)) > /tmp/fz/logs/$side-$n.out 2>&1 &
   done
   base=$RSBASE

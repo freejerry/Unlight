@@ -1,3 +1,4 @@
+import os
 """Differential fuzzer: drives the original Ruby stack and the Rust stack in lockstep with
 the same random command sequences and compares every reply.
 
@@ -7,7 +8,7 @@ import argparse, os, json, random, re, sqlite3, struct, sys, threading, time
 from fuzzlib import *
 
 H = '127.0.0.1'
-RUBY, RUST, RUBY2 = 13000, 14000, 15000
+RUBY, RUST, RUBY2 = (int(x) for x in os.environ.get('FZ_BASES', '13000,14000,15000').split(','))
 MASTER_DB = '/tmp/fz/master_pools.db'
 
 # ------------------------------------------------------------------ value pools
@@ -153,7 +154,7 @@ class Gen:
 # ------------------------------------------------------------------ normalisation
 TIME_FIELDS = re.compile(r'(remain_time|rest_time|_at$|time$|end_at|find_time|crypted_sign|server_pub_key|limit_rest)')
 RID = re.compile(r'\b(?=[0-9a-f]*[a-f])[0-9a-f]{10,11}\b')
-PORTS = re.compile(r'\b(13|14|15)0(\d\d)\b')
+PORTS = re.compile(r'\b(13|14|15|16|17|18)0(\d\d)\b')
 DT = re.compile(r'\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(\.\d+)?( ?(UTC|\+0000|Z))?')
 
 
@@ -164,8 +165,10 @@ def norm_fields(name, fields):
             v = '<T>'
         elif isinstance(v, str):
             v = RID.sub('<RID>', PORTS.sub(lambda m: 'P' + m.group(2), DT.sub('<DT>', v)))
-        elif isinstance(v, int) and 13000 <= v < 16000 and v % 1000 < 100 and 'port' in k:
+        elif isinstance(v, int) and 13000 <= v < 19000 and v % 1000 < 100 and 'port' in k:
             v = 'P%02d' % (v % 1000)
+        if name == 'sc_channel_list_info' and k == 'host':
+            v = ','.join('<HOST>' if h in ('0.0.0.0', 'localhost') else h for h in v.split(','))  # D14: per-stack channel row
         out.append((k, v))
     return [name, out]
 

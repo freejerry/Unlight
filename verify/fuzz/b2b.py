@@ -2,7 +2,8 @@ import sys,time
 sys.path.insert(0,'/tmp/fz/work')
 from fuzzlib import *
 user=sys.argv[1]
-for base in (13000,14000):
+import os
+for base in [int(x) for x in os.environ.get("FZ_BASES", "13000,14000").split(",")[:2]]:
     uid,key,ac,_=auth_login('127.0.0.1',base,user,'pw'+user)
     c,slog,ok=service_login('127.0.0.1',base,'match',uid,key)
     t0=time.time()
