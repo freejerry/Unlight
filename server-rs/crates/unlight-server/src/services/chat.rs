@@ -353,6 +353,12 @@ impl Service for ChatServer {
             Request::CsMessageAudience { msg } => {
                 let room_id = self.lists.lock().unwrap().watch_room.get(&ctx.id).cloned();
                 if let (Some(name), Some(room_id)) = (&conn.avatar_name, room_id) {
+                    // The log line appends the room id (ASCII-8BIT from the packet) to a
+                    // UTF-8 string: Ruby raises when both sides hold non-ASCII bytes.
+                    let high = |b: &[u8]| b.iter().any(|c| *c >= 0x80);
+                    if (high(name) || high(&msg)) && high(&room_id) {
+                        anyhow::bail!("incompatible character encodings: UTF-8 and ASCII-8BIT");
+                    }
                     tracing::info!(
                         "<UID:{uid}>ChatServer: [audience message get] {} {} : {}",
                         String::from_utf8_lossy(name),

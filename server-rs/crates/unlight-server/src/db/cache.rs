@@ -34,7 +34,9 @@ pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> 
     let row: Option<(Option<String>, Option<f64>)> =
         sqlx::query_as("SELECT value, expires_at FROM rs_cache WHERE key = ?").bind(key).fetch_optional(pool).await?;
     let Some((v, exp)) = row else { return Ok(None) };
-    if exp.is_some_and(|e| e <= now()) {
+    // memcached's clock counts whole seconds: an entry is gone once
+    // `exptime <= current_time`.
+    if exp.is_some_and(|e| e <= now().floor()) {
         return Ok(None);
     }
     Ok(v.and_then(|s| serde_json::from_str(&s).ok()).filter(|v: &Value| !v.is_null()))
@@ -42,7 +44,9 @@ pub async fn get(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<Value>> 
 
 /// `CACHE.set(key, value, ttl)`; a `ttl` of 0 never expires.
 pub async fn set(pool: &SqlitePool, key: &str, value: &Value, ttl: i64) -> anyhow::Result<()> {
-    let exp = if ttl > 0 { Some(now() + ttl as f64) } else { None };
+    // memcached stores `current_time + ttl` in whole seconds, so an entry set
+    // at r.f seconds expires at r + ttl.
+    let exp = if ttl > 0 { Some(now().floor() + ttl as f64) } else { None };
     sqlx::query("INSERT OR REPLACE INTO rs_cache (key, value, expires_at) VALUES (?, ?, ?)")
         .bind(key)
         .bind(value.to_string())

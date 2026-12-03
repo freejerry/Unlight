@@ -458,10 +458,14 @@ impl MatchServer {
         Ok(())
     }
 
-    /// `server_channel`: `Channel.filter(host: "0.0.0.0", port:)` booted on first use.
+    /// `server_channel`: `Channel.filter(host: SV_IP, port:)` booted on first use.
+    /// `SV_IP` is "0.0.0.0" unless a deployment's optional `server_ip.rb`
+    /// redefines it; `UNLIGHT_SV_IP` stands in for that file.
     async fn server_channel(&self, st: &mut State) -> anyhow::Result<()> {
         if st.channel.is_none() {
-            let r: Option<(i64,)> = sqlx::query_as("SELECT id FROM channels WHERE host = '0.0.0.0' AND port = ? ORDER BY id LIMIT 1")
+            let host = std::env::var("UNLIGHT_SV_IP").unwrap_or_else(|_| "0.0.0.0".into());
+            let r: Option<(i64,)> = sqlx::query_as("SELECT id FROM channels WHERE host = ? AND port = ? ORDER BY id LIMIT 1")
+                .bind(host)
                 .bind(self.port as i64)
                 .fetch_optional(&self.pool)
                 .await?;
@@ -1572,7 +1576,14 @@ impl Service for MatchServer {
             },
             Request::Logout => self.logout(conn, ctx).await,
             Request::CsKeepAlive => {
-                ctx.send(send::sc_keep_alive());
+                // Behind the replies already queued for this connection, as EventMachine writes in order.
+                match conn.session.player.as_ref().map(|p| p.id) {
+                    Some(pid) => {
+                        let st = self.st.lock().await;
+                        self.deliver(&st, Out(vec![(pid, send::sc_keep_alive())]), Some((pid, ctx)));
+                    }
+                    None => ctx.send(send::sc_keep_alive()),
+                }
                 conn.last_connect = Some(std::time::Instant::now());
                 tracing::info!("<UID:{uid}> MatchServer : KeepAlive!");
             }
