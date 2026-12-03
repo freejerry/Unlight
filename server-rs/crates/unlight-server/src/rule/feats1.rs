@@ -1645,7 +1645,7 @@ impl World {
                     }
                     let ref_val = if p > 2 { 55 } else { 50 };
                     let r = self.rand(100);
-                    if r < ref_val && self.charas[s][i].row.feats.iter().any(|f| f.0 == FEAT_DARK_HOLE) {
+                    if r < ref_val && self.get_feat_nos(s, i).contains(&FEAT_DARK_HOLE) {
                         self.set_fe(s, i, FEAT_DARK_HOLE, true);
                     }
                 }
@@ -1696,7 +1696,7 @@ impl World {
             "use_dissection_feat_damage" => {
                 if fe(self, FEAT_DISSECTION) {
                     if self.duel.tmp_damage >= self.ents[owner].current_hit_point() {
-                        self.ents[owner].cards_max += 1;
+                        { let v = self.ents[owner].cards_max + 1; self.set_cards_max(owner, v); }
                     }
                     self.set_fe(s, i, FEAT_DISSECTION, false);
                 }

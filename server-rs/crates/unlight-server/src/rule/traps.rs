@@ -179,7 +179,7 @@ impl World {
     fn raul_chain(&mut self, s: usize, i: usize, chase: bool) {
         let owner = self.charas[s][i].owner;
         let foe = 1 - owner;
-        let has_chase = self.charas[s][i].row.feats.iter().any(|(_, id)| self.m.feat(*id).row.feat_no == FEAT_TRAP_CHASE);
+        let has_chase = self.get_feat_nos(s, i).contains(&FEAT_TRAP_CHASE);
         if self.charas[s][i].row.charactor_id != CHARACTOR_ID_RAUL || !has_chase || self.ents[owner].cards.is_empty() {
             return;
         }

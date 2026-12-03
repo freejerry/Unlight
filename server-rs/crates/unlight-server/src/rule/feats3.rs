@@ -114,10 +114,6 @@ impl World {
     }
 
     /// `get_feat_nos` (no override feats).
-    fn chara_feat_nos(&self, s: usize, i: usize) -> Vec<i64> {
-        self.charas[s][i].row.feats.iter().map(|(_, id)| self.m.feat(*id).row.feat_no).collect()
-    }
-
     /// `duel.deck.get_grave_card_count(num)`.
     fn grave_card_count(&self, num: i64) -> i64 {
         self.deck.used.iter().filter(|&&c| self.cards[c].get_value_max(None) >= num).count() as i64
@@ -1845,7 +1841,7 @@ impl World {
                 if fe(self, FEAT_GOES_TO_DARK) && !self.get_hps(owner, false).is_empty() {
                     self.set_cv(s, i, "goes_to_dark_used", V::B(true));
                     self.use_feat_event(s, i, FEAT_GOES_TO_DARK);
-                    self.ents[owner].cards_max -= 1;
+                    { let v = self.ents[owner].cards_max - 1; self.set_cards_max(owner, v); }
                     let cur = self.ents[owner].current_chara_card_no;
                     let dead: Vec<usize> = (0..self.ents[owner].hit_points.len()).filter(|&k| k != cur && self.ents[owner].hit_points[k] < 1).collect();
                     for k in dead {
@@ -3027,7 +3023,7 @@ impl World {
             }
             "finish_crows_claw_feat" => {
                 if fe(self, FEAT_CROWS_CLAW) {
-                    let nos = self.chara_feat_nos(s, i);
+                    let nos = self.get_feat_nos(s, i);
                     let lvl = self.cv(s, i, "feat_crows_clow_level").i();
                     if nos.contains(&FEAT_DARK_EYES) && lvl > 1 {
                         self.set_fe(s, i, FEAT_DARK_EYES, true);

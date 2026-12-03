@@ -259,7 +259,7 @@ impl World {
             "use_night_ghost_feat_damage" => {
                 if fe(self, FEAT_NIGHT_GHOST) {
                     if self.duel.tmp_damage > 0 {
-                        self.ents[owner].cards_max += 1;
+                        { let v = self.ents[owner].cards_max + 1; self.set_cards_max(owner, v); }
                     }
                     self.set_fe(s, i, FEAT_NIGHT_GHOST, false);
                 }
@@ -1279,7 +1279,7 @@ impl World {
                         self.ev(Obj::Ent(se as u8), "party_healed_event", vec![V::I(k as i64), V::I(p)]);
                     }
                     if fe(self, FEAT_DELICIOUS_MILK) {
-                        self.ents[owner].cards_max += 1;
+                        { let v = self.ents[owner].cards_max + 1; self.set_cards_max(owner, v); }
                     }
                     self.damaged_event_nh(owner, 99);
                     if self.ents[owner].current_hit_point() <= 0 {
@@ -1437,7 +1437,7 @@ impl World {
             "use_idle_fate_feat_damage" => {
                 if fe(self, FEAT_IDLE_FATE) {
                     if self.duel.tmp_damage >= self.ents[foe].current_hit_point() {
-                        self.ents[foe].cards_max -= 1;
+                        { let v = self.ents[foe].cards_max - 1; self.set_cards_max(foe, v); }
                     }
                     self.set_fe(s, i, FEAT_IDLE_FATE, false);
                 }
@@ -1547,7 +1547,7 @@ impl World {
                     let n = self.feat_pow(s, i, FEAT_FORTUNATE_REASON);
                     self.replace_event_cards(Obj::EvDeck(owner as u8), CHANCE5_EVENT_CARD_ID, n, false);
                     if self.ents[owner].cards_max > 1 {
-                        self.ents[owner].cards_max -= 1;
+                        { let v = self.ents[owner].cards_max - 1; self.set_cards_max(owner, v); }
                     }
                 }
             }

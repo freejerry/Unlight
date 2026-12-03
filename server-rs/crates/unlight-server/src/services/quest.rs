@@ -6,9 +6,8 @@
 //! with a monster starts (the `rule/` engine with `duel_ctrl`) and their
 //! Reward high-low games. Not ported yet: quest item effects.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use sqlx::SqlitePool;
 use unlight_protocol::quest::{send, Request};
@@ -28,8 +27,6 @@ use crate::db::live_avatar_quest::{self as q, QuestEvent, QuestInv};
 use crate::net::{ConnCtx, Service};
 use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
 
-/// `QUEST_SEND_SAME_IP_LIMIT` (seconds).
-const QUEST_SEND_SAME_IP_LIMIT: u64 = 60 * 60 * 24;
 const ROLE_ADMIN: i64 = 1;
 
 #[derive(Debug)]
@@ -48,7 +45,6 @@ pub struct QuestServer {
     keys: ClientKeys,
     online: OnlineList<Control>,
     /// `CACHE "quest_sent_ip_check:#{a_id}"`.
-    ip_sent: Mutex<HashMap<i64, Instant>>,
     /// The duel engine's master data, read on the first duel.
     master: tokio::sync::OnceCell<Arc<Master>>,
 }
@@ -87,7 +83,6 @@ impl QuestServer {
             pool,
             keys,
             online: OnlineList::default(),
-            ip_sent: Mutex::new(HashMap::new()),
             master: tokio::sync::OnceCell::new(),
         })
     }
@@ -198,16 +193,6 @@ impl QuestServer {
         ctx.send(send::sc_actioncard_length(count as u32));
         av.resend_quest_inventory().await?;
         Ok(())
-    }
-
-    fn ip_sent(&self, a_id: i64, set: bool) -> bool {
-        let mut m = self.ip_sent.lock().unwrap();
-        if set {
-            m.insert(a_id, Instant::now() + Duration::from_secs(QUEST_SEND_SAME_IP_LIMIT));
-            true
-        } else {
-            m.get(&a_id).is_some_and(|t| Instant::now() < *t)
-        }
     }
 
     async fn avatar_command(
@@ -332,7 +317,7 @@ impl QuestServer {
                 }
             }
             Request::CsSendQuest { avt_id, inv_id } => {
-                let e = av.send_quest(avt_id as i64, inv_id as i64, &mut |a, set| self.ip_sent(a, set)).await?;
+                let e = av.send_quest(avt_id as i64, inv_id as i64).await?;
                 if e > 0 {
                     Self::reply(ctx, av, send::sc_error_no(e as u32));
                 }

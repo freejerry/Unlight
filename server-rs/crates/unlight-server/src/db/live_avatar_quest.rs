@@ -387,6 +387,9 @@ async fn quest_map(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(Option<
     Ok(r.map(|(a, d)| (a, n(d))))
 }
 
+/// `QUEST_SEND_SAME_IP_LIMIT` (seconds).
+const QUEST_SEND_SAME_IP_LIMIT: i64 = 60 * 60 * 8;
+
 /// `QuestMap::get_realty(time)`.
 pub(crate) fn get_realty(time: i64) -> i64 {
     let r = rand::thread_rng().gen_range(0..n(C["MAP_REALITY_NUM"].as_i64()));
@@ -1157,14 +1160,10 @@ impl LiveAvatar {
         .last_insert_rowid())
     }
 
-    /// `send_quest(a_id, qi_id)`: 0 or an error number. `ip_sent` is the
-    /// `quest_sent_ip_check:#{a_id}` cache: checked, then set.
-    pub async fn send_quest(
-        &mut self,
-        a_id: i64,
-        qi_id: i64,
-        ip_sent: &mut (dyn FnMut(i64, bool) -> bool + Send),
-    ) -> anyhow::Result<i64> {
+    /// `send_quest(a_id, qi_id)`: 0 or an error number. The same-IP check
+    /// uses the shared cache entry `quest_sent_ip_check:#{a_id}`
+    /// (`QUEST_SEND_SAME_IP_LIMIT`, 8 hours).
+    pub async fn send_quest(&mut self, a_id: i64, qi_id: i64) -> anyhow::Result<i64> {
         let ai = QuestInv::load(&self.pool, qi_id).await?;
         let Some(mut ai) = ai.filter(|ai| ai.avatar_id == Some(self.id()) && ai.unsolved()) else {
             return Ok(ERROR_SEND_QUEST_WRONG_QUEST);
@@ -1199,10 +1198,11 @@ impl LiveAvatar {
         let ip = |id: i64| ips.iter().find(|p| p.0 == id).map(|p| p.1.clone());
         if ip(n(a_pid)) == ip(me) {
             let admin = ips.iter().find(|p| p.0 == me).is_some_and(|p| p.2 == Some(1));
-            if ip_sent(a_id, false) && !admin {
+            let key = format!("quest_sent_ip_check:{a_id}");
+            if crate::db::cache::get(&self.pool, &key).await?.is_some() && !admin {
                 return Ok(ERROR_SEND_QUEST_SAME_IP);
             }
-            ip_sent(a_id, true);
+            crate::db::cache::set(&self.pool, &key, &serde_json::Value::Bool(true), QUEST_SEND_SAME_IP_LIMIT).await?;
         }
         if (QE_CHRISTMAS2014_START_ID..=QE_CHRISTMAS2014_END_ID).contains(&qid) && ai.before_avatar_id != Some(a_id) {
             return Ok(ERROR_SEND_QUEST_NOT_SENDER);
