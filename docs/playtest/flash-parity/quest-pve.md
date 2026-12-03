@@ -359,7 +359,7 @@ Q1 以艾伯李斯特 Lv3 #3 和 Deck 1 的白色槽裝備事件卡 #36「機會
 
 固定繁中 Flash 實跑同一場 Q1，用同一張牌抽到五張，牌庫顯示 37。按移動 OK 後接到原服 `SC48`，確認近距離及蝙蝠先攻。新版另驗在原服 `SC84` 到達後等候 `SC102` 時，牌庫維持 42，牌片消耗一次。放行後每張牌都從牌庫飛出，逐張扣到 37。新抽的 #25 可翻轉、放上桌、收回和還原方向。 [原版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/original/05-original-chance-five-new-cards.png) · [新版抽牌後](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/native/09-chance-five-cards-after-deck-flights.png) · [兩版實跑封包與重跑方式](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/README.md)
 
-Q20018 以原版 Ruby 模型實跑敵方羊角獸的機會卡。敵方 `SC61(false,0,0)` 確認匿名放置，`SC84(false,930)` 確認消耗，`SC102(false,"",0,5)` 追加五張匿名牌背。新版離線驗證追加時保留其他桌牌。技能在移動或攻防間追加的 `SC87`，以及敵方 35 張換列仍待實戰驗證。 [原版 Q20018 封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/source/q20018-foe-chance.json)
+Q20018 以原版 Ruby 模型實跑敵方羊角獸的機會卡。敵方 `SC61(false,0,0)` 確認匿名放置，`SC84(false,930)` 確認消耗，`SC102(false,"",0,5)` 追加五張匿名牌背。新版離線驗證追加時保留其他桌牌。技能在移動或攻防間追加的 `SC87`，以及敵方 35 張換列仍待實戰驗證。原版 Ruby 加 `--duel-events '1:max=35'` 後兩版第 2 回合都補到三十多張：己方手牌換成三列，敵方牌背在頂端維持一列向左重疊（2026-12-03，[Flash 與新版](images/hand-35-flash-vs-new.jpg)）。兩邊當場的張數不同，尚未逐像素比對換列位置。 [原版 Q20018 封包](/workspace/shared/unlight-web-port/flash-parity/quest-event-chance/source/q20018-foe-chance.json)
 
 #### 機會卡觸發的牌庫重洗
 

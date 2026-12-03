@@ -204,6 +204,9 @@ def main():
             if args.frames_turn and (cw.battle_state(page) or "").split(" ")[0] == str(args.frames_turn):
                 seen["frames"] = seen.get("frames", 0) + 1
                 if seen["frames"] <= 80:
+                    # The page footer scrolls the 780x680 viewport about 34 px; show the stage from its top edge.
+                    page.locator("#quest-map-battle").evaluate(
+                        "node => node.scrollIntoView({block: 'start', inline: 'start', behavior: 'instant'})")
                     page.screenshot(path=str(args.out / f"frame-{seen['frames']:03d}.png"))
             inspect_opponent()
             wheel_log()
