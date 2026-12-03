@@ -14,9 +14,10 @@ use unlight_protocol::Inbound;
 
 use crate::db::achievement::{self, AchEvent, Achievements, CardList};
 use crate::db::avatar::AvatarState;
-use crate::db::live_avatar::LiveAvatar;
+use crate::db::live_avatar::{pk, pk_str, LiveAvatar};
 use crate::db::live_avatar_profound::GetProfound;
-use crate::db::social::{self, OtherAvatar, TtlCache};
+use crate::db::social::{self, OtherAvatar};
+use crate::db::cache;
 use crate::db::ranking;
 use crate::db::model;
 use crate::db::player::{text, Player};
@@ -38,10 +39,6 @@ pub struct DataServer {
     pool: SqlitePool,
     keys: ClientKeys,
     online: OnlineList<Control>,
-    /// `CACHE "oa#{id}"` (300 s).
-    other_avatars: TtlCache<i64, OtherAvatar>,
-    /// `CACHE "channel_list_info_#{server_type}"` (120 s).
-    channel_lists: TtlCache<i64, [String; 19]>,
 }
 
 #[derive(Default)]
@@ -53,13 +50,13 @@ pub struct DataConn {
     avatar_without_events: bool,
     /// `@avatar.point` and `quest_point` as loaded with `@avatar`; the Data
     /// server never refreshes it, so `get_rank` keeps these values.
-    rank_points: (i64, i64),
+    rank_points: (Option<i64>, Option<i64>),
 }
 
-async fn rank_points(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<(i64, i64)> {
+async fn rank_points(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<(Option<i64>, Option<i64>)> {
     let row: Option<(Option<i64>, Option<i64>)> =
         sqlx::query_as("SELECT point, quest_point FROM avatars WHERE id = ?").bind(avatar_id).fetch_optional(pool).await?;
-    Ok(row.map_or((0, 0), |r| (r.0.unwrap_or(0), r.1.unwrap_or(0))))
+    Ok(row.unwrap_or((Some(0), Some(0))))
 }
 
 fn join(v: &[u32]) -> String {
@@ -72,8 +69,6 @@ impl DataServer {
             pool,
             keys,
             online: OnlineList::default(),
-            other_avatars: TtlCache::new(300),
-            channel_lists: TtlCache::new(120),
         })
     }
 
@@ -271,26 +266,29 @@ impl Service for DataServer {
             Request::CsRequestFriendsInfo => {}
             Request::CsRequestOtherAvatarInfo { id } => {
                 let id = id as i64;
-                let a = match self.other_avatars.get(&id) {
+                let key = format!("oa{id}");
+                let a = match cache::get(&self.pool, &key).await?.as_ref().and_then(OtherAvatar::from_json) {
                     Some(a) => Some(a),
                     None => {
                         let a = social::other_avatar_info(&self.pool, id).await?;
                         if let Some(a) = &a {
-                            self.other_avatars.set(id, a.clone());
+                            cache::set(&self.pool, &key, &a.to_json(), 300).await?;
                         }
                         a
                     }
                 };
                 // Avatar[id] being nil raises in the original: nothing is sent.
                 if let Some(a) = a {
-                    ctx.send(send::sc_other_avatar_info(a.id as u32, &a.name, a.level as u32, &a.parts, a.point as u32));
+                    let name = pk_str(a.name.as_deref())?;
+                    let msg = send::sc_other_avatar_info(a.id as u32, name, pk(a.level)? as u32, &a.parts, pk(a.point)? as u32);
+                    ctx.send(msg);
                     tracing::info!("<UID:{uid}>DataServer: [sc_other_avatar_info] {}", a.id);
                 }
             }
             Request::CsRequestFriendList { r#type, offset, count } => {
                 tracing::info!("<UID:{uid}>DataServer: [cs_request_friend_list] type:{type} offset:{offset} count:{count}");
                 if let Some(p) = &conn.session.player {
-                    let st = p.server_type.unwrap_or(0);
+                    let st = p.server_type;
                     let kind = r#type as i64;
                     if let Some(l) =
                         social::friend_list(&self.pool, p.id, st, kind, offset as i64, (!last_nil).then_some(count as i64)).await?
@@ -325,12 +323,14 @@ impl Service for DataServer {
             }
             Request::CsRequestChannelListInfo => {
                 if let Some(a) = &conn.avatar {
-                    let st = a.server_type.unwrap_or(0);
-                    let l = match self.channel_lists.get(&st) {
+                    let st = a.server_type;
+                    let key = format!("channel_list_info_{}", st.map_or(String::new(), |s| s.to_string()));
+                    let cached: Option<[String; 19]> = cache::get(&self.pool, &key).await?.and_then(|v| serde_json::from_value(v).ok());
+                    let l = match cached {
                         Some(l) => l,
                         None => {
                             let l = social::channel_list_info(&self.pool, st).await?;
-                            self.channel_lists.set(st, l.clone());
+                            cache::set(&self.pool, &key, &serde_json::json!(l), 120).await?;
                             l
                         }
                     };
@@ -341,7 +341,7 @@ impl Service for DataServer {
             Request::CsRequestRankInfo { kind, server_type } => {
                 if let Some(a) = &conn.avatar {
                     let (point, qp) = conn.rank_points;
-                    // A nil server_type filters `server_type IS NULL`: no ranking row has one.
+                    // A nil server_type filters `server_type IS NULL`.
                     let st = if last_nil { ranking::NIL_SERVER_TYPE } else { server_type as i64 };
                     let d = ranking::rank_of(&self.pool, kind as i64, st, a.id, point, qp).await?;
                     if let Some(d) = d {
@@ -379,7 +379,7 @@ impl Service for DataServer {
                 let name = text(&avatar_name);
                 tracing::info!("<UID:{uid}>DataServer: [cs_find_avatar] {name}");
                 if let Some(p) = &conn.session.player {
-                    let found = model::Avatar::search_by_name_prefix(&self.pool, &name, p.server_type.unwrap_or(0)).await?;
+                    let found = model::Avatar::search_by_name_prefix(&self.pool, &name, p.server_type).await?;
                     let ret: Vec<String> = found
                         .into_iter()
                         .filter(|(player_id, _)| *player_id != p.id)

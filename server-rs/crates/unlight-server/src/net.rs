@@ -223,8 +223,14 @@ pub trait Service: Send + Sync + 'static {
     /// After `unbind`: true while something the connection object owns keeps
     /// running in the original without the socket (a raid duel whose logout
     /// raised stays in `MultiDuel.update`). Its control messages go on.
-    fn lingers(&self, _conn: &Self::Conn) -> bool {
+    fn lingers(&self, _conn: &Self::Conn, _ctx: &ConnCtx<Self::Control>) -> bool {
         false
+    }
+
+    /// After each command, control message, logout or unbind: the server's
+    /// `MultiDuel.update` / `AI.update` lists take on what it created or ended.
+    fn after(&self, _conn: &mut Self::Conn, _ctx: &mut ConnCtx<Self::Control>) -> impl Future<Output = ()> + Send {
+        async {}
     }
 }
 
@@ -336,6 +342,7 @@ async fn run_conn<S: Service>(
                     } else if let Err(e) = rescued(service.handle(&mut conn, &mut ctx, cmd)).await {
                         tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
                     }
+                    service.after(&mut conn, &mut ctx).await;
                     ctx.flush();
                 }
                 if ctx.closing {
@@ -353,6 +360,7 @@ async fn run_conn<S: Service>(
                         }
                     }
                 }
+                service.after(&mut conn, &mut ctx).await;
                 ctx.flush();
                 ctx.keep_pending = false;
             }
@@ -360,6 +368,7 @@ async fn run_conn<S: Service>(
                 // `exit_server` logs the online players out; the dying reactor then unbinds below.
                 if stop.borrow().1 {
                     service.logout(&mut conn, &mut ctx).await;
+                    service.after(&mut conn, &mut ctx).await;
                     ctx.flush();
                 }
                 break;
@@ -368,14 +377,16 @@ async fn run_conn<S: Service>(
     }
 
     service.unbind(&mut conn, &mut ctx).await;
+    service.after(&mut conn, &mut ctx).await;
     ctx.flush();
-    while service.lingers(&conn) {
+    while service.lingers(&conn, &ctx) {
         tokio::select! {
             msg = control_rx.recv() => {
                 let Some(msg) = msg else { break };
                 if let Err(e) = rescued(service.control(&mut conn, &mut ctx, msg)).await {
                     tracing::error!("{}: [control] fatal error {e:#}", service.name());
                 }
+                service.after(&mut conn, &mut ctx).await;
                 ctx.flush();
             }
             _ = stop.changed() => break,

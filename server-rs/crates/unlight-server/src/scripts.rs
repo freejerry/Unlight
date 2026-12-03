@@ -128,7 +128,7 @@ pub async fn delete_all_cpu_data(pool: &SqlitePool) -> anyhow::Result<()> {
             .await?
             .last_insert_rowid();
             let st: Option<i64> = sqlx::query_scalar("SELECT server_type FROM players WHERE id = ?").bind(id).fetch_one(pool).await?;
-            crate::db::regist::regist(pool, "CPU", id, "CPU", &[], &[], st.unwrap_or(0)).await?;
+            crate::db::regist::regist(pool, "CPU", id, "CPU", &[], &[], st).await?;
             sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?;
             sqlx::query_scalar("SELECT id FROM avatars WHERE (player_id = ?) LIMIT 1").bind(id).fetch_optional(pool).await?
         } else if cpus.len() == 1 {

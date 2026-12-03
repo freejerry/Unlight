@@ -1499,13 +1499,14 @@ impl WatchServer {
         let (Some(a_deck), Some(b_deck)) = (a_deck, b_deck) else { bail!("undefined method `cards' for nil:NilClass") };
         let a_in = duel_load::load_deck(pool, &m, a_deck, AiType::None).await?;
         let b_in = duel_load::load_deck(pool, &m, b_deck, AiType::None).await?;
-        let rule = ml.match_rule.unwrap_or(0);
-        let stage = ml.match_stage.unwrap_or(0);
+        // A nil rule equals neither RULE_1VS1 nor RULE_3VS3; a nil stage fails at `STAGE_DECK[@stage]`.
+        let rule = ml.match_rule.unwrap_or(i64::MIN);
         let commands = get_cache_act_command(pool, match_uid).await?;
+        let Some(stage) = ml.match_stage else { bail!("no implicit conversion from nil to integer") };
         let real = RealDuel::new(commands.as_ref(), rule, stage, &m.stage_deck, &a_in, &b_in)?;
-        let cpu = ml.cpu_card_data_id.unwrap_or(0);
+        let cpu = ml.cpu_card_data_id;
         // The CPU match: the AI's player and deck (the rebuilt duel keeps player a's deck as the foe's).
-        let (b_pid, b_name, b_av, b_cur, b_deck, b_in) = if cpu == PLAYER_MATCH {
+        let (b_pid, b_name, b_av, b_cur, b_deck, b_in) = if cpu == Some(PLAYER_MATCH) {
             (player_b, b_name, b_av, b_cur, b_deck, b_in)
         } else {
             // `AI.player`: the CPU player cached in `cpu_player`.
@@ -1513,6 +1514,8 @@ impl WatchServer {
             let Some((c_av, c_name, c_cur)) = current_avatar(pool, cpu_pid).await? else {
                 bail!("undefined method `current_avatar' for nil:NilClass")
             };
+            // AI.chara_card_deck(nil): `@@CPU_DECK[nil]`
+            let Some(cpu) = cpu else { bail!("no implicit conversion from nil to integer") };
             let Some(d) = duel_load::cpu_deck_id(pool, cpu, None).await? else { bail!("undefined method `cards' for nil:NilClass") };
             let din = duel_load::load_deck(pool, &m, d, AiType::None).await?;
             (cpu_pid, c_name, c_av, c_cur, d, din)

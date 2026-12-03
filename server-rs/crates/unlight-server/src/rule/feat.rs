@@ -16,9 +16,10 @@ use super::World;
 pub struct FeatRow {
     pub id: i64,
     pub feat_no: i64,
-    pub pow: i64,
-    pub dice_attribute: String,
-    pub caption: String,
+    /// NULL columns stay nil until they are used.
+    pub pow: Option<i64>,
+    pub dice_attribute: Option<String>,
+    pub caption: Option<String>,
     pub condition: String,
 }
 
@@ -53,16 +54,28 @@ impl Feat {
                 (f, a, b)
             })
             .collect();
-        let ai_phase = PHASES.iter().filter(|(re, _)| re.is_match(&row.caption)).map(|(_, p)| *p).collect();
+        let ai_phase =
+            PHASES.iter().filter(|(re, _)| re.is_match(row.caption.as_deref().unwrap_or(""))).map(|(_, p)| *p).collect();
         Feat { row, cond, ai_dist, ai_card, ai_phase }
     }
 
-    /// `Feat.dice_attribute(id)` (`"".split(",")` is `[]`).
+    /// `Feat.pow(id)`: a nil pow fails in the arithmetic that uses it.
+    pub fn pow(&self) -> i64 {
+        self.row.pow.unwrap_or_else(|| panic!("nil can't be coerced into Integer (Feat {} pow)", self.row.id))
+    }
+
+    /// `caption`: `include?` on a nil caption raises.
+    pub fn caption(&self) -> &str {
+        self.row.caption.as_deref().unwrap_or_else(|| panic!("undefined method `include?' for nil:NilClass (Feat {})", self.row.id))
+    }
+
+    /// `Feat.dice_attribute(id)` (`"".split(",")` is `[]`, `nil.split` raises).
     pub fn dice_attribute(&self) -> Vec<String> {
-        if self.row.dice_attribute.is_empty() {
+        let da = self.row.dice_attribute.as_deref().unwrap_or_else(|| panic!("undefined method `split' for nil:NilClass (Feat {})", self.row.id));
+        if da.is_empty() {
             return vec![];
         }
-        let mut v: Vec<String> = self.row.dice_attribute.split(',').map(str::to_string).collect();
+        let mut v: Vec<String> = da.split(',').map(str::to_string).collect();
         while v.last().is_some_and(|s| s.is_empty()) {
             v.pop();
         }

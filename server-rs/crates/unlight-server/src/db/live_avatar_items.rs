@@ -343,7 +343,13 @@ impl LiveAvatar {
                 .bind(id)
                 .fetch_optional(&self.pool)
                 .await?;
-        if owned.is_some() && rarity.is_some_and(|r| n(r.0) < 6) && self.use_copy_tickets().await? {
+        let low = match rarity {
+            Some((Some(r),)) => r < 6,
+            // `c.rarity < 6` on a nil rarity
+            Some((None,)) if owned.is_some() => anyhow::bail!("undefined method `<' for nil:NilClass"),
+            _ => false,
+        };
+        if owned.is_some() && low && self.use_copy_tickets().await? {
             self.ach.get_chara_card(id).await?;
             self.sync().await?;
             return Ok(true);
@@ -540,7 +546,7 @@ impl LiveAvatar {
             "reset_bp" => {
                 let changed = self.row.point != Some(DEFAULT_RATING_POINT);
                 self.row.point = Some(DEFAULT_RATING_POINT);
-                let st = n(self.row.server_type);
+                let st = crate::db::ranking::st_of(self.row.server_type);
                 let name = self.row.name.clone().unwrap_or_default();
                 update_total_duel_ranking(&self.pool, self.id(), &name, DEFAULT_RATING_POINT, st)
                     .await?;
@@ -682,7 +688,7 @@ pub(crate) async fn update_total_ranking(
         total.all_cache_delete(pool, st).await?;
     }
     // ranking_data.get_ranking(a_id, server_type, a_point): refills the id list and the arrows.
-    total.get_ranking(pool, kind, a_id, st, point).await?;
+    total.get_ranking(pool, kind, a_id, st, Some(point)).await?;
     Ok(())
 }
 
@@ -696,23 +702,23 @@ async fn update_total_ranking_rows(
     st: i64,
 ) -> anyhow::Result<bool> {
     let (count,): (i64,) =
-        sqlx::query_as(&format!("SELECT COUNT(*) FROM {table} WHERE server_type = ?"))
-            .bind(st)
+        sqlx::query_as(&format!("SELECT COUNT(*) FROM {table} WHERE server_type IS ?"))
+            .bind(crate::db::ranking::st_sql(st))
             .fetch_one(pool)
             .await?;
     let lr = if count < RANKING_COUNT_NUM {
         0
     } else {
         let (m,): (Option<i64>,) =
-            sqlx::query_as(&format!("SELECT MIN(point) FROM {table} WHERE server_type = ?"))
-                .bind(st)
+            sqlx::query_as(&format!("SELECT MIN(point) FROM {table} WHERE server_type IS ?"))
+                .bind(crate::db::ranking::st_sql(st))
                 .fetch_one(pool)
                 .await?;
         m.unwrap_or(0)
     };
     let r: Option<(i64,)> =
-        sqlx::query_as(&format!("SELECT id FROM {table} WHERE server_type = ? AND avatar_id = ? ORDER BY id LIMIT 1"))
-            .bind(st)
+        sqlx::query_as(&format!("SELECT id FROM {table} WHERE server_type IS ? AND avatar_id = ? ORDER BY id LIMIT 1"))
+            .bind(crate::db::ranking::st_sql(st))
             .bind(a_id)
             .fetch_optional(pool)
             .await?;
@@ -723,10 +729,10 @@ async fn update_total_ranking_rows(
             None if lr == 0 => None,
             None => {
                 let last: Option<(i64,)> = sqlx::query_as(&format!(
-                    "SELECT id FROM (SELECT id, point FROM {table} WHERE server_type = ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}) \
+                    "SELECT id FROM (SELECT id, point FROM {table} WHERE server_type IS ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}) \
                      ORDER BY point ASC LIMIT 1"
                 ))
-                .bind(st)
+                .bind(crate::db::ranking::st_sql(st))
                 .fetch_optional(pool)
                 .await?;
                 last.map(|l| l.0)
@@ -735,7 +741,7 @@ async fn update_total_ranking_rows(
     } else if let Some((id,)) = r {
         sqlx::query(&format!("UPDATE {table} SET point = ?, server_type = ?, updated_at = ? WHERE id = ?"))
             .bind(point)
-            .bind(st)
+            .bind(crate::db::ranking::st_sql(st))
             .bind(&now)
             .bind(id)
             .execute(pool)
@@ -752,7 +758,7 @@ async fn update_total_ranking_rows(
             .bind(a_id)
             .bind(name)
             .bind(point)
-            .bind(st)
+            .bind(crate::db::ranking::st_sql(st))
             .bind(&now)
             .bind(id)
             .execute(pool)
@@ -765,7 +771,7 @@ async fn update_total_ranking_rows(
             .bind(a_id)
             .bind(name)
             .bind(point)
-            .bind(st)
+            .bind(crate::db::ranking::st_sql(st))
             .bind(&now)
             .bind(&now)
             .execute(pool)

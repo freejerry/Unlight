@@ -173,7 +173,7 @@ pub async fn duel_start_dialogue(
     chara_id_str: &str,
     other_id_str: &str,
 ) -> anyhow::Result<(i64, String)> {
-    async fn card(pool: &SqlitePool, s: &str) -> anyhow::Result<(i64, i64, i64, Option<i64>)> {
+    async fn card(pool: &SqlitePool, s: &str) -> anyhow::Result<(i64, i64, Option<i64>, Option<i64>)> {
         let Some(first) = s.split(',').find(|_| true).filter(|_| !s.is_empty()) else {
             anyhow::bail!("undefined method `rarity' for nil:NilClass")
         };
@@ -181,22 +181,25 @@ pub async fn duel_start_dialogue(
         let r: Option<(i64, Option<i64>, Option<i64>, Option<i64>)> =
             sqlx::query_as("SELECT id, rarity, level, charactor_id FROM chara_cards WHERE id = ?").bind(id).fetch_optional(pool).await?;
         let Some((id, rarity, level, cid)) = r else { anyhow::bail!("undefined method `rarity' for nil:NilClass") };
-        let (Some(rarity), Some(level)) = (rarity, level) else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+        let Some(rarity) = rarity else { anyhow::bail!("undefined method `>' for nil:NilClass") };
         Ok((id, rarity, level, cid))
     }
     let a = card(pool, chara_id_str).await?;
     let b = card(pool, other_id_str).await?;
     let level = if a.1 > 5 && b.1 > 5 {
-        5
+        Some(5)
     } else if a.1 > 5 {
         b.2
     } else if b.1 > 5 {
         a.2
-    } else if a.2 > b.2 {
-        b.2
     } else {
-        a.2
+        // `a.level > b.level ? b.level : a.level`
+        let Some(al) = a.2 else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+        let Some(bl) = b.2 else { anyhow::bail!("comparison of Integer with nil failed") };
+        Some(if al > bl { bl } else { al })
     };
+    // A nil level matches no row (`level <= NULL`), and `Array.new(nil, 0)` in default_dialogue raises.
+    let Some(level) = level else { anyhow::bail!("no implicit conversion from nil to integer") };
     let (ap, bp) = (chara_card_parent_id(pool, a.0).await?, chara_card_parent_id(pool, b.0).await?);
     let rows: Vec<(i64, Option<i64>)> = sqlx::query_as(
         "SELECT id, weight FROM dialogue_weights WHERE dialogue_type = ? AND chara_id IN (?, ?) AND other_chara_id IN (?, ?) \

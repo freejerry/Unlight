@@ -175,30 +175,36 @@ pub struct CharaCardRow {
     pub deck_cost: Option<i64>,
     pub charactor_id: Option<i64>,
     pub parent_id: Option<i64>,
+    /// The `charactors` row's id: None when `self.charactor` is nil.
+    pub charactor_row: Option<i64>,
 }
 
 impl CharaCardRow {
-    fn charactor_id(&self) -> i64 {
-        self.charactor_id.unwrap_or(0)
-    }
-    fn unlight_charactor_id(&self) -> i64 {
-        if self.kind == Some(CC_KIND_REBORN_CHARA) && self.charactor_id() > CHARACTOR_ID_OFFSET_REBORN {
-            self.charactor_id() - CHARACTOR_ID_OFFSET_REBORN
-        } else {
-            self.charactor_id()
+    /// `unlight_charactor_id` (`nil > offset` raises for a reborn card).
+    fn unlight_charactor_id(&self) -> anyhow::Result<Option<i64>> {
+        if self.kind == Some(CC_KIND_REBORN_CHARA) {
+            let Some(c) = self.charactor_id else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+            if c > CHARACTOR_ID_OFFSET_REBORN {
+                return Ok(Some(c - CHARACTOR_ID_OFFSET_REBORN));
+            }
         }
+        Ok(self.charactor_id)
     }
-    pub(crate) fn parent(&self) -> i64 {
-        match self.parent_id {
-            None | Some(0) => self.charactor_id(),
-            Some(p) => p,
+    /// `parent_id`: `self.charactor.parent_id` raises without the charactor.
+    pub(crate) fn parent(&self) -> anyhow::Result<Option<i64>> {
+        if self.charactor_row.is_none() {
+            anyhow::bail!("undefined method `parent_id' for nil:NilClass");
         }
+        Ok(match self.parent_id {
+            None | Some(0) => self.charactor_id,
+            Some(p) => Some(p),
+        })
     }
-    /// `same_person?`.
-    pub fn same_person(&self, o: &CharaCardRow) -> bool {
-        o.charactor_id() == self.charactor_id()
-            || o.unlight_charactor_id() == self.unlight_charactor_id()
-            || o.parent() == self.parent()
+    /// `same_person?` (`nil == nil` holds).
+    pub fn same_person(&self, o: &CharaCardRow) -> anyhow::Result<bool> {
+        Ok(o.charactor_id == self.charactor_id
+            || o.unlight_charactor_id()? == self.unlight_charactor_id()?
+            || o.parent()? == self.parent()?)
     }
 }
 
@@ -214,7 +220,7 @@ fn join<T: ToString>(v: impl IntoIterator<Item = T>) -> String {
 
 pub(crate) async fn chara_card(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<CharaCardRow>> {
     sqlx::query_as(
-        "SELECT c.id, c.kind, c.deck_cost, c.charactor_id, NULLIF(ch.parent_id, '') AS parent_id FROM chara_cards c \
+        "SELECT c.id, c.kind, c.deck_cost, c.charactor_id, NULLIF(ch.parent_id, '') AS parent_id, ch.id AS charactor_row FROM chara_cards c \
          LEFT JOIN charactors ch ON ch.id = c.charactor_id WHERE c.id = ?",
     )
     .bind(id)
@@ -364,7 +370,7 @@ impl AvatarState {
                             continue;
                         }
                         if let Some(cic) = chara_card(pool, ci.chara_card_id.unwrap_or(0)).await? {
-                            if cic.same_person(&c) {
+                            if cic.same_person(&c)? {
                                 ok = false;
                             }
                         }
@@ -449,7 +455,7 @@ impl AvatarState {
                         Some((_, m)) => m.to_vec(),
                         None => crate::db::achievement::ruby_split(&r, "|").into_iter().map(crate::db::achievement::ruby_to_i).collect(),
                     };
-                    if !charas.is_empty() && !charas.contains(&cc.parent()) {
+                    if !charas.is_empty() && !charas.contains(&cc.parent()?.unwrap_or(0)) {
                         ret = ERROR_RESTRICT_CHARA;
                     }
                     let len = at(per_position(SCT_WEAPON, "weapon_cards").await?)?;
@@ -548,7 +554,7 @@ impl AvatarState {
         .bind(ids[2])
         .bind(RESULT_PO_DELETE)
         .bind(qp)
-        .bind(self.row.server_type.unwrap_or(0))
+        .bind(self.row.server_type)
         .bind(&now)
         .bind(&now)
         .execute(pool)
@@ -1021,8 +1027,9 @@ impl AvatarState {
             quest_status: join(self.quests.iter().map(|q| q.status.map_or(String::new(), |v| v.to_string()))),
             quest_find_time: join(find_times),
             quest_ba_name: ba_names.join(","),
-            quest_flag: r.quest_flag.unwrap_or(0),
-            quest_clear_num: r.quest_clear_num.unwrap_or(0),
+            // No `|| 0` here in the original: a nil fails in `pack`.
+            quest_flag: crate::db::live_avatar::pk(r.quest_flag)?,
+            quest_clear_num: crate::db::live_avatar::pk(r.quest_clear_num)?,
             friend_max: r.friend_max.unwrap_or(10),
             part_max: r.part_inventory_max.unwrap_or(30),
             free_duel_count: r.free_duel_count.unwrap_or(0),

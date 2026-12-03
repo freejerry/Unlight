@@ -620,8 +620,7 @@ impl World {
             }
             "finish_control_state" => {
                 let cid = self.charas[s][i].row.charactor_id;
-                let revisers = self.m.charactors.get(&cid).is_some_and(|c| c.1.split(',').any(|a| a == "revisers"));
-                if alive && st(self, STATE_CONTROL) && !revisers {
+                if alive && st(self, STATE_CONTROL) && !self.m.chara_attribute_includes(cid, "revisers") {
                     if self.charas[s][i].status_update {
                         self.charas[s][i].status[STATE_CONTROL][1] -= 1;
                     }

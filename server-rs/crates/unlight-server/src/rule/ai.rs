@@ -37,6 +37,8 @@ pub enum HandRef {
 
 #[derive(Clone, Debug)]
 pub struct Ai {
+    /// Which AI this is in the server's update list (`crate::ticks`).
+    pub serial: u64,
     pub entrant: usize,
     pub rank: i64,
     pub move_p: i64,
@@ -108,6 +110,7 @@ impl World {
     pub(crate) fn create_ai(&mut self, entrant: usize, rank: i64) {
         self.init_events(Obj::Ai);
         self.ai = Some(Ai {
+            serial: super::next_serial(),
             entrant,
             rank,
             move_p: 0,

@@ -26,6 +26,7 @@ use crate::db::live_avatar_profound::{StartSetUp, ERROR_PRF_NOT_FINISHED, EVENT_
 use crate::db::profound::{Profound, ProfoundInventory, ProfoundLog, NOTICE_TYPE_FIN_PRF_FAILED, PRF_ST_UNKNOWN};
 use crate::duel_ctrl::{self, MSG_FINISH, RULE_3VS3};
 use crate::net::{ConnCtx, Service};
+use crate::ticks;
 use crate::rule::duel::{AiType, DuelParams, RESULT_LOSE, RESULT_WIN};
 use crate::rule::event::Listener;
 use crate::rule::{Master, Obj, RubyRandom, World, V};
@@ -69,10 +70,11 @@ pub enum Control {
     /// `pushout`: the player logged in again on another connection.
     PushOut(crate::net::Ack),
     KeepAlive,
-    /// `MultiDuel.update` (every 0.3 s).
-    DuelTick(tokio::sync::oneshot::Sender<()>),
-    /// `AI.update` (every second).
-    AiTick(tokio::sync::oneshot::Sender<()>),
+    /// `MultiDuel.update` (every 0.3 s) reaching this connection's duel
+    /// (by serial); the ack says whether it raised.
+    DuelTick(u64, tokio::sync::oneshot::Sender<bool>),
+    /// `AI.update` (every second) reaching this connection's AI.
+    AiTick(u64, tokio::sync::oneshot::Sender<bool>),
 }
 
 pub struct RaidServer {
@@ -81,6 +83,9 @@ pub struct RaidServer {
     online: OnlineList<Control>,
     /// The duel engine's master data, read on the first duel.
     master: tokio::sync::OnceCell<Arc<Master>>,
+    /// `MultiDuel`'s and `AI`'s `@@current_list`.
+    ticks: ticks::Shared<ticks::ConnKey<Control>>,
+    ticker: std::sync::Once,
 }
 
 /// The controller's instance variables the raid listeners use. It moves
@@ -108,7 +113,6 @@ pub struct RaidConn {
     avatar: Option<LiveAvatar>,
     /// `@duel`
     world: Option<Box<World>>,
-    ticker: Option<tokio::task::JoinHandle<()>>,
     st: Option<Box<RaidSt>>,
 }
 
@@ -227,9 +231,10 @@ fn step(w: &mut World, f: impl FnOnce(&mut World, &mut RaidSt) -> anyhow::Result
 }
 
 /// `send_score`.
-fn send_score(w: &mut World, inv: &ProfoundInventory) {
-    tracing::info!("RaidServer:send_score {}", n(inv.score));
-    raw(w, send::sc_raid_score_update(n(inv.score) as u32));
+fn send_score(w: &mut World, inv: &ProfoundInventory) -> anyhow::Result<()> {
+    tracing::info!("RaidServer:send_score {}", inv.score.map_or(String::new(), |s| s.to_string()));
+    raw(w, send::sc_raid_score_update(crate::db::live_avatar::pk(inv.score)? as u32));
+    Ok(())
 }
 
 /// `send_boss_buff_handler` (`initial`) and the buff half of
@@ -303,14 +308,14 @@ fn set_damage_log(w: &mut World, ret: Num) {
                 inv.need_profound(pool, "finish").await?.finish(pool).await?;
                 inv.update_defeat(pool, ret, turn, &mut |k| w.rand(k)).await?;
                 inv.need_profound(pool, "set_defeat_avatar_id").await?.set_defeat_avatar_id(pool, av.id()).await?;
-                send_score(w, inv);
+                send_score(w, inv)?;
                 let data_id = inv.need_data(pool, "id").await?.id;
-                if EVENT_PRF_SET_01.0.contains(&data_id) && n(inv.score) > 0 {
+                if EVENT_PRF_SET_01.0.contains(&data_id) && crate::db::profound::nil_num(inv.score, ">")? > 0 {
                     av.check(&EVENT_PRF_SET_01.1).await?;
                 }
             } else {
                 inv.update_damage_count(pool, ret, turn, true, &mut |k| w.rand(k)).await?;
-                send_score(w, inv);
+                send_score(w, inv)?;
             }
             let boss = boss_name.as_ref().ok_or_else(|| nil("[]"))?.get(chara_no.idx()).cloned().flatten();
             ProfoundLog::set_damage(
@@ -554,7 +559,7 @@ fn raid_event(w: &mut World, id: u32, _src: Obj, ret: Option<&V>) {
                 let (Some(_), Some(inv)) = (av.as_ref(), prf_inv.as_mut()) else { return Ok(()) };
                 let s = last(&ret).i() * RAID_BONUS_SCORE_RATIO;
                 block(inv.update_score(pool, s, true, &mut |k| w.rand(k)))?;
-                send_score(w, inv);
+                send_score(w, inv)?;
                 Ok(())
             });
         }
@@ -618,7 +623,7 @@ fn run(conn: &mut RaidConn, f: impl FnOnce(&mut World)) -> anyhow::Result<()> {
 
 impl RaidServer {
     pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
-        Arc::new(Self { pool, keys, online: OnlineList::default(), master: tokio::sync::OnceCell::new() })
+        Arc::new(Self { pool, keys, online: OnlineList::default(), master: tokio::sync::OnceCell::new(), ticks: ticks::shared(), ticker: std::sync::Once::new() })
     }
 
     pub fn spawn_timers(self: &Arc<Self>) {
@@ -692,12 +697,6 @@ impl RaidServer {
                 }
                 Self::send_msg(ctx, name, vals);
             }
-        }
-    }
-
-    fn stop_ticker(conn: &mut RaidConn) {
-        if let Some(t) = conn.ticker.take() {
-            t.abort();
         }
     }
 
@@ -794,33 +793,13 @@ impl RaidServer {
             multi,
         ));
         conn.world = Some(w);
-        // MultiDuel.update (0.3 s) and AI.update (1 s) timers, on one 0.1 s
-        // clock so that a tick running both updates the duel first.
-        let tx = ctx.control_sender();
-        conn.ticker = Some(tokio::spawn(async move {
-            let mut tick: u64 = 0;
-            loop {
-                // An EventMachine periodic timer: the next tick is scheduled
-                // once this one's work is done, so two AI updates are always
-                // more than a second apart (the AI's one second waits count on it).
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                tick += 1;
-                if tick % 3 == 0 {
-                    let (ack, done) = tokio::sync::oneshot::channel();
-                    if tx.send(Control::DuelTick(ack)).is_err() {
-                        break;
-                    }
-                    let _ = done.await;
-                }
-                if tick % 10 == 0 {
-                    let (ack, done) = tokio::sync::oneshot::channel();
-                    if tx.send(Control::AiTick(ack)).is_err() {
-                        break;
-                    }
-                    let _ = done.await;
-                }
-            }
-        }));
+        // The MultiDuel.update (0.3 s) and AI.update (1 s) timers.
+        self.ticker.call_once(|| {
+            ticks::spawn_conn(self.ticks.clone(), Duration::from_millis(300), Duration::from_secs(1), |kind, serial, ack| match kind {
+                ticks::Kind::Duel => Control::DuelTick(serial, ack),
+                ticks::Kind::Ai => Control::AiTick(serial, ack),
+            });
+        });
         let r = run(conn, |w| {
             w.ev(Obj::Duel, "three_to_three_duel", vec![]);
         });
@@ -841,15 +820,14 @@ impl RaidServer {
         r?;
         tracing::info!("<UID:{uid}>RaidServer: [cs_boss_duel_start] inv_id:{inv_id} turn:{turn} use_ap:{use_ap}");
         // send_score
-        tracing::info!("<UID:{uid}>RaidServer:send_score {}", n(inv.score));
-        ctx.send(send::sc_raid_score_update(n(inv.score) as u32));
+        tracing::info!("<UID:{uid}>RaidServer:send_score {}", inv.score.map_or(String::new(), |s| s.to_string()));
+        ctx.send(send::sc_raid_score_update(crate::db::live_avatar::pk(inv.score)? as u32));
         Ok(())
     }
 
     /// `duel_finish_handler(duel, ret)` (`@no` is 0).
     async fn duel_finish_handler(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         let uid = conn.session.uid;
-        Self::stop_ticker(conn);
         // `@duel = nil`
         let Some(mut w) = conn.world.take() else { return Ok(()) };
         // The boss's states go back to running by the turn.
@@ -954,7 +932,7 @@ impl RaidServer {
         av.check_profound_reward(inv, true).await?;
         av.send_prf_info(inv, true).await?;
         av.check(&PRF_ALL_DMG_CHECK_IDS).await?;
-        if finder_id != Some(av.id()) && n(inv.score) > 0 {
+        if finder_id != Some(av.id()) && crate::db::profound::nil_num(inv.score, ">")? > 0 {
             av.check(&PRF_OTHER_RAID_BTL_CHECK_ID).await?;
         }
         tracing::info!("<UID:{uid}>RaidServer: [duel_finish_handler] boss duel finish. inv:{}", inv.id);
@@ -1134,8 +1112,7 @@ impl RaidServer {
             // The avatar's listeners are removed first: nothing is sent.
             self.do_logout(conn).await?;
             let p = conn.session.player.take().unwrap();
-            Self::stop_ticker(conn);
-            if conn.world.take().is_some() {
+                if conn.world.take().is_some() {
                 tracing::info!("<UID:{uid}>RaidServer: [Duel.destruct]");
                 ctx.send(send::sc_error_no(ERROR_GAME_QUIT));
             }
@@ -1159,8 +1136,18 @@ impl Service for RaidServer {
 
     /// An unbind whose do_logout raised leaves the duel (and `@avatar`,
     /// `@prf_inv`) in `MultiDuel.update`: it plays on and its finish handler runs.
-    fn lingers(&self, conn: &RaidConn) -> bool {
-        conn.session.player.is_some() && conn.world.is_some() && conn.ticker.as_ref().is_some_and(|t| !t.is_finished())
+    fn lingers(&self, conn: &RaidConn, ctx: &ConnCtx<Control>) -> bool {
+        conn.session.player.is_some() && conn.world.is_some() && self.ticks.lock().unwrap().holds(ctx.id)
+    }
+
+    async fn after(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>) {
+        let w = conn.world.as_deref();
+        let duel = w.filter(|w| !w.duel.finished).map(|w| w.serial);
+        let ai = w.and_then(|w| w.ai.as_ref()).filter(|a| a.alive).map(|a| a.serial);
+        let tx = ctx.control_sender();
+        let mut l = self.ticks.lock().unwrap();
+        l.sync(ticks::Kind::Duel, ctx.id, duel, |serial| ticks::ConnKey { conn: ctx.id, serial, tx: tx.clone() });
+        l.sync(ticks::Kind::Ai, ctx.id, ai, |serial| ticks::ConnKey { conn: ctx.id, serial, tx });
     }
 
     fn name(&self) -> &'static str {
@@ -1176,7 +1163,6 @@ impl Service for RaidServer {
             session: Session::default(),
             avatar: None,
             world: None,
-            ticker: None,
             st: Some(Box::new(RaidSt {
                 pool: self.pool.clone(),
                 av: None,
@@ -1302,28 +1288,47 @@ impl Service for RaidServer {
                 }
             }
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
-            // The tick's sender is dropped (and the ticker goes on) when this returns.
-            Control::DuelTick(_ack) => {
-                if conn.world.is_some() {
+            Control::DuelTick(serial, ack) => {
+                let mut raised = false;
+                if conn.world.as_ref().is_some_and(|w| w.serial == serial) {
+                    let mut e1 = None;
                     let r = run(conn, |w| {
                         if let Err(e) = w.duel_update_rescued() {
-                            tracing::error!("RaidServer: [RAID:] fatal error {e}");
+                            e1 = Some(e);
                         }
                     });
-                    self.pump(conn, ctx).await?;
-                    r?;
+                    if let Some(e) = e1 {
+                        tracing::error!("RaidServer: [RAID:] fatal error {e}");
+                        raised = true;
+                    }
+                    if let Err(e) = self.pump(conn, ctx).await.and(r) {
+                        tracing::error!("RaidServer: [RAID:] fatal error {e:#}");
+                        raised = true;
+                    }
                 }
+                self.after(conn, ctx).await;
+                let _ = ack.send(raised);
             }
-            Control::AiTick(_ack) => {
-                if conn.world.is_some() {
+            Control::AiTick(serial, ack) => {
+                let mut raised = false;
+                if conn.world.as_ref().is_some_and(|w| w.ai.as_ref().is_some_and(|a| a.serial == serial)) {
+                    let mut e1 = None;
                     let r = run(conn, |w| {
                         if let Err(e) = w.ai_update_rescued() {
-                            tracing::error!("RaidServer: [AI:] fatal error {e}");
+                            e1 = Some(e);
                         }
                     });
-                    self.pump(conn, ctx).await?;
-                    r?;
+                    if let Some(e) = e1 {
+                        tracing::error!("RaidServer: [AI:] fatal error {e}");
+                        raised = true;
+                    }
+                    if let Err(e) = self.pump(conn, ctx).await.and(r) {
+                        tracing::error!("RaidServer: [AI:] fatal error {e:#}");
+                        raised = true;
+                    }
                 }
+                self.after(conn, ctx).await;
+                let _ = ack.send(raised);
             }
         }
         Ok(())

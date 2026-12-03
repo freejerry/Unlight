@@ -254,7 +254,8 @@ impl ProfoundData {
                     .fetch_optional(pool)
                     .await?;
                 if let Some((hp,)) = hp {
-                    max_hp += n(hp);
+                    // `max_hp += cc.hp`
+                    max_hp += hp.ok_or_else(|| anyhow::anyhow!("nil can't be coerced into Integer"))?;
                 }
             }
         }
@@ -865,7 +866,12 @@ static RANKING_STR_SET: Mutex<Vec<String>> = Mutex::new(Vec::new());
 #[derive(Debug, Clone, Copy)]
 pub struct SelfRank {
     pub rank: i64,
-    pub score: i64,
+    pub score: Option<i64>,
+}
+
+/// An integer column used in arithmetic or a comparison: nil raises NoMethodError.
+pub(crate) fn nil_num(v: Option<i64>, op: &str) -> sqlx::Result<i64> {
+    v.ok_or_else(|| sqlx::Error::Protocol(format!("undefined method `{op}' for nil:NilClass")))
 }
 
 /// `{:a_id, :score}` lists by rank, in rank order.
@@ -1220,7 +1226,7 @@ impl ProfoundInventory {
     /// `update_battle_count(c, r)`.
     pub async fn update_battle_count(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
         self.refresh(pool).await?;
-        self.btl_count = Some(n(self.btl_count) + 1);
+        self.btl_count = Some(nil_num(self.btl_count, "+")? + 1);
         if self.state == Some(PRF_INV_ST_NEW) {
             self.state = Some(PRF_INV_ST_INPROGRESS);
         }
@@ -1246,7 +1252,7 @@ impl ProfoundInventory {
         }
         tracing::info!("<AID:{}>RaidServer: [update_score] add score:{add_score}", n(self.avatar_id));
         // The setter typecasts to the integer column (`Integer(5.5)` is 5).
-        self.score = Some((Num::I(n(self.score)) + add_score).to_i());
+        self.score = Some((Num::I(nil_num(self.score, "+")?) + add_score).to_i());
         self.save_changes(pool).await
     }
 
@@ -1263,7 +1269,7 @@ impl ProfoundInventory {
         if r {
             self.refresh(pool).await?;
         }
-        self.damage_count = Some((Num::I(n(self.damage_count)) + d).to_i());
+        self.damage_count = Some((Num::I(nil_num(self.damage_count, "+")?) + d).to_i());
         self.save_changes(pool).await?;
         let score = if d > RAID_MAX_DAMAGE_SCORE { Num::I(RAID_MAX_DAMAGE_SCORE) } else { d };
         tracing::info!("<AID:{}>RaidServer: [update_damage_count] score:{score} turn:{turn}", n(self.avatar_id));
@@ -1328,10 +1334,10 @@ impl ProfoundInventory {
                     let r_data = prf_inv.get_profound_rank(pool).await?;
                     // The string is built only where it is used.
                     if count < FIN_VIEW_RANKING_NUM {
-                        list_out.push(format!("{rank}&{}&{}", ava.name()?, r_data.score));
+                        list_out.push(format!("{rank}&{}&{}", ava.name()?, r_data.score.map_or(String::new(), |v| v.to_string())));
                     }
                     if Some(a_id) == self.avatar_id {
-                        self_rank = format!("{rank}&{}&{}", ava.name()?, r_data.score);
+                        self_rank = format!("{rank}&{}&{}", ava.name()?, r_data.score.map_or(String::new(), |v| v.to_string()));
                     }
                     count += 1;
                 }
@@ -1383,7 +1389,7 @@ impl ProfoundInventory {
         if !ret
             && self.reward_state == Some(PRF_INV_REWARD_ST_STILL)
             && self.state == Some(PRF_INV_ST_SOLVED)
-            && n(self.score) > 0
+            && nil_num(self.score, ">")? > 0
         {
             self.reward_ready(pool).await?;
             ret = true;
@@ -1405,7 +1411,7 @@ impl ProfoundInventory {
             None => self.boss_battle_finish(pool).await?,
         };
         let my = self.get_self_rank(pool).await?;
-        let my_rank_str = format!("_{}-{}", my.rank, my.score);
+        let my_rank_str = format!("_{}-{}", my.rank, my.score.map_or(String::new(), |v| v.to_string()));
         for (_, param) in params.iter_mut() {
             match param.first_mut() {
                 Some(p) => p.push_str(&my_rank_str),
@@ -1638,9 +1644,9 @@ impl ProfoundInventory {
         match index {
             Some(i) if i < RANKING_COUNT_NUM => {
                 self.get_arrow_set(pool).await?.ok_or_else(|| nil("[]"))?;
-                Ok(SelfRank { rank: i as i64 + 1, score: n(self.score) })
+                Ok(SelfRank { rank: i as i64 + 1, score: self.score })
             }
-            _ => Ok(SelfRank { rank: 0, score: n(self.score) }),
+            _ => Ok(SelfRank { rank: 0, score: self.score }),
         }
     }
 
@@ -1751,6 +1757,11 @@ pub struct ProfoundLog {
 
 const LOG_COLS: &str = "id, profound_id, avatar_id, avatar_name, chara_no, boss_name, damage, atk_charactor";
 
+/// `x += nil`
+fn nil_coerced() -> anyhow::Error {
+    anyhow::anyhow!("nil can't be coerced into Integer")
+}
+
 impl ProfoundLog {
     /// `ProfoundLog::set_damage(prf_id, a_id, a_name, c_no, dmg, b_name, atk_chara)`: the new log's id.
     #[allow(clippy::too_many_arguments)]
@@ -1804,11 +1815,14 @@ impl ProfoundLog {
                 .fetch_all(pool)
                 .await?;
         for log in list {
-            let no = crate::db::live_avatar::ruby_index(3, n(log.chara_no)).ok_or_else(|| nil("+"))?;
+            // `dmg[log.chara_no] += log.damage`
+            let Some(chara_no) = log.chara_no else { anyhow::bail!("no implicit conversion from nil to integer") };
+            let no = crate::db::live_avatar::ruby_index(3, chara_no).ok_or_else(|| nil("+"))?;
+            let d = log.damage.ok_or_else(nil_coerced)?;
             if log.avatar_id != Some(0) {
-                dmg[no] += n(log.damage);
+                dmg[no] += d;
             } else {
-                dmg[no] -= n(log.damage);
+                dmg[no] -= d;
             }
             id = log.id;
         }
@@ -1845,10 +1859,11 @@ impl ProfoundLog {
             if damage == now_dmg {
                 log_set = true;
             }
+            let d = log.damage.ok_or_else(nil_coerced)?;
             if log.avatar_id != Some(0) {
-                damage += n(log.damage);
+                damage += d;
             } else {
-                damage -= n(log.damage);
+                damage -= d;
             }
             if log.id > last_id && log_set && log.avatar_id != Some(a_id) {
                 last_id = log.id;

@@ -97,13 +97,14 @@ pub enum Control {
 
 #[derive(Debug, Clone)]
 struct AvatarSnap {
-    id: i64,
-    name: String,
-    level: i64,
-    point: i64,
-    win: i64,
-    lose: i64,
-    draw: i64,
+    /// nil for the `Avatar.new(:name => player.name)` of a player without avatars.
+    id: Option<i64>,
+    name: Option<String>,
+    level: Option<i64>,
+    point: Option<i64>,
+    win: Option<i64>,
+    lose: Option<i64>,
+    draw: Option<i64>,
 }
 
 /// A `Player[id]` held by a room, with its memoized `current_avatar`.
@@ -126,7 +127,7 @@ struct Room {
     cpu_card_data_id: i64,
     dirty: bool,
     info_str: Vec<u8>,
-    avatar_ids: Vec<i64>,
+    avatar_ids: Vec<Option<i64>>,
 }
 
 impl Room {
@@ -213,7 +214,7 @@ struct ChannelRow {
     watch_mode: i64,
     cpu_matching_type: i64,
     cpu_matching_condition: String,
-    server_type: i64,
+    server_type: Option<i64>,
 }
 
 impl ChannelRow {
@@ -249,7 +250,7 @@ struct ConnShared {
     conn_id: u64,
     tx: mpsc::UnboundedSender<Control>,
     uid: i64,
-    server_type: i64,
+    server_type: Option<i64>,
     /// `@match` (its room id, or the room it held after the room went away).
     match_room: Option<Room>,
     /// `@opponent_player` (a player id).
@@ -310,15 +311,7 @@ async fn avatar_snap(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<Avata
             .bind(aid)
             .fetch_optional(pool)
             .await?;
-    Ok(r.map(|(id, name, level, point, win, lose, draw)| AvatarSnap {
-        id,
-        name: name.unwrap_or_default(),
-        level: level.unwrap_or(0),
-        point: point.unwrap_or(0),
-        win: win.unwrap_or(0),
-        lose: lose.unwrap_or(0),
-        draw: draw.unwrap_or(0),
-    }))
+    Ok(r.map(|(id, name, level, point, win, lose, draw)| AvatarSnap { id: Some(id), name, level, point, win, lose, draw }))
 }
 
 /// `chara_card_decks[current_deck]` of a freshly read avatar.
@@ -507,7 +500,7 @@ impl MatchServer {
             watch_mode: watch_mode.unwrap_or(0),
             cpu_matching_type: cmt.unwrap_or(0),
             cpu_matching_condition: cmc.unwrap_or_default(),
-            server_type: st.unwrap_or(0),
+            server_type: st,
         }))
     }
 
@@ -533,7 +526,7 @@ impl MatchServer {
             st.channel = Some(ch.clone());
             // before_channel
             let cs: Vec<(i64,)> =
-                sqlx::query_as("SELECT id FROM channels WHERE rule = ? AND server_type = ? ORDER BY \"order\"")
+                sqlx::query_as("SELECT id FROM channels WHERE rule = ? AND server_type IS ? ORDER BY \"order\"")
                     .bind(ch.rule)
                     .bind(ch.server_type)
                     .fetch_all(&self.pool)
@@ -612,7 +605,23 @@ impl MatchServer {
                     if p.avatar.is_none() {
                         let a = match current_avatar_id(&self.pool, p.id).await? {
                             Some(a) => avatar_snap(&self.pool, a).await?,
-                            None => None,
+                            // `current_avatar` of a player without avatars: an unsaved
+                            // Avatar.new with the player's name and the column defaults.
+                            None => {
+                                let name: Option<Option<String>> = sqlx::query_scalar("SELECT name FROM players WHERE id = ?")
+                                    .bind(p.id)
+                                    .fetch_optional(&self.pool)
+                                    .await?;
+                                name.map(|name| AvatarSnap {
+                                    id: None,
+                                    name,
+                                    level: Some(1),
+                                    point: Some(1500),
+                                    win: Some(0),
+                                    lose: Some(0),
+                                    draw: Some(0),
+                                })
+                            }
                         };
                         p.avatar = Some(a);
                     }
@@ -621,21 +630,14 @@ impl MatchServer {
                 match &av {
                     Some(a) => {
                         room.avatar_ids.push(a.id);
+                        let s = |v: Option<i64>| v.map_or(String::new(), |v| v.to_string());
+                        let Some(name) = a.name.clone() else { anyhow::bail!("undefined method `force_encoding' for nil:NilClass") };
                         ret.extend(
-                            [
-                                a.id.to_string(),
-                                a.name.clone(),
-                                a.level.to_string(),
-                                a.point.to_string(),
-                                a.win.to_string(),
-                                a.lose.to_string(),
-                                a.draw.to_string(),
-                            ]
-                            .map(String::into_bytes),
+                            [s(a.id), name, s(a.level), s(a.point), s(a.win), s(a.lose), s(a.draw)].map(String::into_bytes),
                         );
                     }
                     None => {
-                        room.avatar_ids.push(-1);
+                        room.avatar_ids.push(Some(-1));
                         ret.extend(std::iter::repeat(b"-1".to_vec()).take(7));
                     }
                 }
@@ -644,12 +646,16 @@ impl MatchServer {
                         ret.push(cpu_current_cards_ids(&self.pool, room.cpu_card_data_id).await?.into_bytes());
                     } else {
                         let Some(a) = av else { anyhow::bail!("undefined method `current_cards_ids' for nil:NilClass") };
+                        let Some(aid) = a.id else {
+                            // An unsaved avatar has no decks: `chara_card_decks[current_deck]` is nil.
+                            anyhow::bail!("undefined method `cards_id' for nil:NilClass")
+                        };
                         // current_cards_ids refreshes the memoized avatar.
-                        let fresh = avatar_snap(&self.pool, a.id).await?;
+                        let fresh = avatar_snap(&self.pool, aid).await?;
                         if let Some(Some(p)) = room.players.get_mut(i) {
                             p.avatar = Some(fresh);
                         }
-                        ret.push(current_cards_ids(&self.pool, a.id).await?.into_bytes());
+                        ret.push(current_cards_ids(&self.pool, aid).await?.into_bytes());
                     }
                 } else {
                     ret.push(b"-1,-1,-1".to_vec());
@@ -958,7 +964,7 @@ impl MatchServer {
     async fn join_option(&self, st: &State, pid: i64) -> anyhow::Result<(i64, i64)> {
         let room = st.conns.get(&pid).and_then(|c| c.match_room.clone()).ok_or_else(|| anyhow::anyhow!("no @match"))?;
         let Some(Some(host)) = room.players.first() else { anyhow::bail!("undefined method `id' for nil:NilClass") };
-        let stp = st.conns.get(&pid).map(|c| c.server_type).unwrap_or(0);
+        let stp = st.conns.get(&pid).and_then(|c| c.server_type);
         let friend = crate::db::social::is_friend(&self.pool, pid, host.id, stp).await?;
         Ok((if friend { DUEL_OPTION_FRIEND } else { DUEL_OPTION_FREE }, room.rule))
     }
@@ -1022,12 +1028,12 @@ impl MatchServer {
                         out.to(host, send::sc_match_join_ok(&room.id));
                         if room.rule == RULE_3VS3 {
                             for a in room.avatar_ids.iter().take(2) {
-                                self.ach_check(*a, vec![EVENT_DUEL_3VS3_ACHIEVEMENT_ID]).await?;
+                                self.ach_check(a.unwrap_or(-1), vec![EVENT_DUEL_3VS3_ACHIEVEMENT_ID]).await?;
                             }
                         }
                         if option == DUEL_OPTION_FRIEND {
                             for a in room.avatar_ids.iter().take(2) {
-                                self.ach_check(*a, vec![EVENT_DUEL_FRIEND_ACHIEVEMENT_ID + room.rule]).await?;
+                                self.ach_check(a.unwrap_or(-1), vec![EVENT_DUEL_FRIEND_ACHIEVEMENT_ID + room.rule]).await?;
                             }
                         }
                     } else {
@@ -1135,7 +1141,7 @@ impl MatchServer {
                         out.to(host, send::sc_match_join_ok(room_id));
                         let room = st.conns[&pid].match_room.clone().unwrap();
                         for a in room.avatar_ids.iter().take(2) {
-                            self.ach_check(*a, vec![EVENT_DUEL_3VS3_ACHIEVEMENT_ID]).await?;
+                            self.ach_check(a.unwrap_or(-1), vec![EVENT_DUEL_3VS3_ACHIEVEMENT_ID]).await?;
                         }
                         ret = true;
                     } else {
@@ -1374,7 +1380,7 @@ impl MatchServer {
                 conn_id: ctx.id,
                 tx: ctx.control_sender(),
                 uid: conn.session.uid,
-                server_type: player.server_type.unwrap_or(0),
+                server_type: player.server_type,
                 match_room: None,
                 opponent: None,
                 match_log: None,
@@ -1513,7 +1519,7 @@ impl MatchServer {
                     self.room_exit(&mut st, &mut out, pid).await?;
                 }
                 Request::CsRoomFriendCheck { room_id, host_avatar_id, guest_pavatar_id } => {
-                    let stp = player.server_type.unwrap_or(0);
+                    let stp = player.server_type;
                     let check = |aid: i64| {
                         let pool = self.pool.clone();
                         async move {

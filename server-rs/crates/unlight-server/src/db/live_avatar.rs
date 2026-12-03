@@ -125,6 +125,16 @@ pub(crate) fn n(v: Option<i64>) -> i64 {
     v.unwrap_or(0)
 }
 
+/// A nil column reaching `pack('N')` in a send method raises.
+pub(crate) fn pk(v: Option<i64>) -> anyhow::Result<i64> {
+    v.ok_or_else(|| anyhow::anyhow!("no implicit conversion of nil into Integer"))
+}
+
+/// A nil column sent as a string raises.
+pub(crate) fn pk_str(v: Option<&str>) -> anyhow::Result<&str> {
+    v.ok_or_else(|| anyhow::anyhow!("undefined method `bytesize' for nil:NilClass"))
+}
+
 /// Seconds between two times, as Ruby's `Time - Time` (a Float).
 pub(crate) fn secs(d: chrono::Duration) -> f64 {
     d.num_microseconds().unwrap_or(0) as f64 / 1e6
@@ -731,7 +741,7 @@ impl LiveAvatar {
             let Some(cic) = crate::db::avatar::chara_card(&self.pool, n(ci.chara_card_id)).await? else {
                 anyhow::bail!("chara_card_check: no chara card {:?}", ci.chara_card_id);
             };
-            if ci.id != cci.id && cic.same_person(&c) {
+            if ci.id != cci.id && cic.same_person(&c)? {
                 ret = ERROR_DECK_DUBBLE_CHARA;
             }
         }
@@ -920,7 +930,7 @@ impl LiveAvatar {
                         Some((_, m)) => m.to_vec(),
                         None => crate::db::achievement::ruby_split(&r, "|").into_iter().map(crate::db::achievement::ruby_to_i).collect(),
                     };
-                    if !charas.is_empty() && !charas.contains(&cc.parent()) {
+                    if !charas.is_empty() && !charas.contains(&cc.parent()?.unwrap_or(0)) {
                         ret = ERROR_RESTRICT_CHARA;
                     }
                     let mut weapon_ids = Vec::new();

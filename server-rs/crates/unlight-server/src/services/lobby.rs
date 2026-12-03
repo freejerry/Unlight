@@ -519,7 +519,7 @@ impl Service for LobbyServer {
                 let mut ret = social::ERROR_FRIEND_APPLY;
                 let o_id = (!last_nil).then_some(id as i64);
                 if let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) {
-                    ret = social::create_friend_link(pool, p.id, o_id, p.server_type.unwrap_or(0)).await?;
+                    ret = social::create_friend_link(pool, p.id, o_id, p.server_type).await?;
                 }
                 if ret == 0 && last_nil {
                     anyhow::bail!("no implicit conversion from nil to integer");
@@ -531,14 +531,14 @@ impl Service for LobbyServer {
                 let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) else {
                     anyhow::bail!("undefined method `[]' for false");
                 };
-                let ret = social::create_block_link(pool, p.id, id as i64, p.server_type.unwrap_or(0)).await?;
+                let ret = social::create_block_link(pool, p.id, id as i64, p.server_type).await?;
                 ctx.send(if ret == 0 { send::sc_friend_block_success(id) } else { send::sc_error_no(ret) });
             }
             Request::CsFriendConfirm { id } => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_confirm] {id}");
                 let mut ok = false;
                 if let Some(p) = &conn.session.player {
-                    ok = social::confirm_friend_link(pool, p.id, id as i64, p.server_type.unwrap_or(0)).await?;
+                    ok = social::confirm_friend_link(pool, p.id, id as i64, p.server_type).await?;
                 }
                 ctx.send(if ok { send::sc_friend_confirm_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_CONFIRM) });
             }
@@ -546,7 +546,7 @@ impl Service for LobbyServer {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_delete] {id}");
                 let mut ok = false;
                 if let Some(p) = &conn.session.player {
-                    ok = social::delete_friend_link(pool, p.id, (!last_nil).then_some(id as i64), p.server_type.unwrap_or(0)).await?;
+                    ok = social::delete_friend_link(pool, p.id, (!last_nil).then_some(id as i64), p.server_type).await?;
                 }
                 if ok && last_nil {
                     anyhow::bail!("no implicit conversion from nil to integer");
@@ -711,7 +711,7 @@ impl LobbyServer {
         let created = match &player {
             Some(p) => {
                 let pname = p.name.clone().unwrap_or_default();
-                let st = p.server_type.unwrap_or(0);
+                let st = p.server_type;
                 regist::regist(pool, name, p.id, &pname, &regist::split_ints(parts), &cards, st).await?.is_some()
             }
             None => false,
@@ -974,7 +974,7 @@ impl LobbyServer {
                     tracing::info!("<UID:{uid}>LobbyServer:collabo serial error_count [{c}]");
                     return Ok(());
                 }
-                let (pid, st) = (av.row.player_id.unwrap_or(0), av.row.server_type.unwrap_or(0));
+                let (pid, st) = (av.row.player_id.unwrap_or(0), av.row.server_type);
                 if money::infection_serial_check(&self.pool, &serial, pid, st).await? {
                     av.infection_collabo_presents().await?;
                     let names = money::infection_present_names(&self.pool).await?;

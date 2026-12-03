@@ -422,7 +422,7 @@ impl World {
                 if fe(self, FEAT_COUNTER_GUARD) || fe(self, FEAT_EX_COUNTER_GUARD) {
                     if !self.cv(s, i, "lock").truthy() {
                         let fid = self.feat_id(s, i, FEAT_COUNTER_GUARD).or(self.feat_id(s, i, FEAT_EX_COUNTER_GUARD)).unwrap();
-                        let p = self.ents[foe].tmp_power + (2 - self.ents[owner].distance) * self.m.feat(fid).row.pow;
+                        let p = self.ents[foe].tmp_power + (2 - self.ents[owner].distance) * self.m.feat(fid).pow();
                         self.ents[owner].tmp_power = p.max(0);
                         self.set_cv(s, i, "lock", V::B(true));
                         self.set_cv(s, i, "locked_value", (self.ents[owner].tmp_power).v());
@@ -434,7 +434,7 @@ impl World {
             "use_counter_guard_feat_dice_attr" => {
                 if fe(self, FEAT_COUNTER_GUARD) || fe(self, FEAT_EX_COUNTER_GUARD) {
                     let fid = self.feat_id(s, i, FEAT_COUNTER_GUARD).or(self.feat_id(s, i, FEAT_EX_COUNTER_GUARD)).unwrap();
-                    let p = self.ents[foe].tmp_power + (2 - self.ents[owner].distance) * self.m.feat(fid).row.pow;
+                    let p = self.ents[foe].tmp_power + (2 - self.ents[owner].distance) * self.m.feat(fid).pow();
                     self.ents[owner].tmp_power = p.max(0);
                     self.ev(Obj::Ent(owner as u8), "point_rewrite_event", vec![]);
                 }

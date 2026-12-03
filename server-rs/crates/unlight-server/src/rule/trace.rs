@@ -294,9 +294,9 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
                 let row = FeatRow {
                     id: int(&r, "id"),
                     feat_no: int(&r, "feat_no"),
-                    pow: int(&r, "pow"),
-                    dice_attribute: r["dice_attribute"].clone(),
-                    caption: r["caption"].clone(),
+                    pow: Some(int(&r, "pow")),
+                    dice_attribute: Some(r["dice_attribute"].clone()),
+                    caption: Some(r["caption"].clone()),
                     condition: r["condition"].clone(),
                 };
                 m.feats.insert(row.id, Feat::new(row));
@@ -305,7 +305,7 @@ pub fn run_with(root: &std::path::Path, seed: u64, max_ticks: i64, feat: Option<
                 m.passive_skills.insert(int(&r, "id"), (int(&r, "passive_skill_no"), int(&r, "pow")));
             }
             for r in read("Charactors.csv") {
-                m.charactors.insert(int(&r, "id"), (int(&r, "parent_id"), r["chara_attribute"].clone()));
+                m.charactors.insert(int(&r, "id"), (int(&r, "parent_id"), Some(r["chara_attribute"].clone())));
             }
             let fi = read("FeatInventories.csv");
             let pi = read("PassiveSkillInventories.csv");

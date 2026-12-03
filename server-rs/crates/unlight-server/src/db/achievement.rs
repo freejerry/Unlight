@@ -313,27 +313,28 @@ impl Achievement {
 
     /// `get_progress`: only card and item-set records report a value other
     /// than the stored progress.
-    fn get_progress(&self, progress: i64, has_inv: bool) -> Option<String> {
-        let c = condition(self.id)?;
-        let bits = |n: usize, shift: i64, mask: i64| {
-            (0..n)
-                .map(|i| {
-                    if has_inv {
-                        ((progress & (mask << (shift * i as i64))) >> (shift * i as i64)).to_string()
-                    } else {
-                        "0".to_string()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(",")
+    /// `inv.progress & ...` raises on a nil progress (when there is at least one condition).
+    fn get_progress(&self, progress: Option<i64>, has_inv: bool) -> anyhow::Result<Option<String>> {
+        let Some(c) = condition(self.id) else { return Ok(None) };
+        let bits = |n: usize, shift: i64, mask: i64| -> anyhow::Result<String> {
+            let mut out = Vec::new();
+            for i in 0..n {
+                if has_inv {
+                    let Some(progress) = progress else { anyhow::bail!("undefined method `&' for nil:NilClass") };
+                    out.push(((progress & (mask << (shift * i as i64))) >> (shift * i as i64)).to_string());
+                } else {
+                    out.push("0".to_string());
+                }
+            }
+            Ok(out.join(","))
         };
-        match c.check.as_str() {
-            "chara_card_check" => Some(bits(arr(&c.args).len(), CHARA_CARD_CHECK_SHIFT_BIT, CHARA_CARD_CHECK_COMP_NUM)),
+        Ok(match c.check.as_str() {
+            "chara_card_check" => Some(bits(arr(&c.args).len(), CHARA_CARD_CHECK_SHIFT_BIT, CHARA_CARD_CHECK_COMP_NUM)?),
             "item_set_calc_check" => {
-                Some(bits(arr(&c.args[0]).len(), ITEM_SET_CALC_CHECK_SHIFT_BIT, ITEM_SET_CALC_CHECK_COMP_NUM))
+                Some(bits(arr(&c.args[0]).len(), ITEM_SET_CALC_CHECK_SHIFT_BIT, ITEM_SET_CALC_CHECK_COMP_NUM)?)
             }
             _ => None,
-        }
+        })
     }
 }
 
@@ -355,8 +356,9 @@ impl InvRow {
     fn ach_id(&self) -> i64 {
         self.achievement_id.unwrap_or(0)
     }
-    fn progress(&self) -> i64 {
-        self.progress.unwrap_or(0)
+    /// `inv.progress` used with `op`: nil raises NoMethodError.
+    fn progress(&self, op: &str) -> anyhow::Result<i64> {
+        self.progress.ok_or_else(|| anyhow::anyhow!("undefined method `{op}' for nil:NilClass"))
     }
 }
 
@@ -446,13 +448,20 @@ pub struct InfoLists {
 }
 
 impl InfoLists {
-    fn push(&mut self, ach: Option<&Achievement>, inv: &InvRow) {
+    /// `inv.achievement.get_progress(avatar, inv) || inv.progress`; `join`
+    /// prints nil as "".
+    fn push(&mut self, ach: Option<&Achievement>, inv: &InvRow) -> anyhow::Result<()> {
+        let Some(ach) = ach else { anyhow::bail!("undefined method `get_progress' for nil:NilClass") };
         self.ids.push(inv.ach_id().to_string());
         self.states.push(inv.state.to_string());
-        let p = ach.and_then(|a| a.get_progress(inv.progress(), true)).unwrap_or_else(|| inv.progress().to_string());
+        let p = match ach.get_progress(inv.progress, true)? {
+            Some(p) => p,
+            None => inv.progress.map_or(String::new(), |v| v.to_string()),
+        };
         self.progress.push(p);
         self.end_at.push(end_at_str(inv.end_at.as_deref()));
         self.codes.push(inv.code.clone().unwrap_or_default());
+        Ok(())
     }
 
     /// Lists already joined (`get_achievement_info_set`).
@@ -668,14 +677,14 @@ impl Achievements {
     async fn cache_check_inv(&self, inv: &Inv) -> anyhow::Result<()> {
         let (ach, progress) = {
             let r = inv.lock().unwrap();
-            (r.ach_id(), r.progress())
+            (r.ach_id(), r.progress)
         };
         let key = format!("achi_check_inv:{}_{ach}", self.avatar_id);
         crate::db::cache::set(&self.pool, &key, &serde_json::json!(progress), 0).await
     }
 
     async fn add_progress(&self, inv: &Inv, n: i64) -> anyhow::Result<i64> {
-        let v = inv.lock().unwrap().progress() + n;
+        let v = inv.lock().unwrap().progress("+")? + n;
         self.set_progress(inv, v).await?;
         Ok(v)
     }
@@ -725,10 +734,10 @@ impl Achievements {
         }
         let ach_id = inv.lock().unwrap().ach_id();
         if let Some(a) = self.def(ach_id) {
-            let code = self.clear_code(a.clear_code_type.unwrap_or(0), a.clear_code_max.unwrap_or(0)).await?;
+            let code = self.clear_code(a.clear_code_type, a.clear_code_max).await?;
             let mut r = inv.lock().unwrap();
-            if r.code.as_deref() != Some(code.as_str()) {
-                r.code = Some(code);
+            if r.code != code {
+                r.code = code;
                 cols.push("code");
             }
         }
@@ -843,23 +852,26 @@ impl Achievements {
     }
 
     /// `ClearCode::get_code(kind, max)`.
-    async fn clear_code(&self, kind: i64, max: i64) -> anyhow::Result<String> {
-        let (used,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM clear_codes WHERE kind = ? AND state = ?")
+    /// `filter(:kind => nil)` is `kind IS NULL`; `count > nil` raises; the code
+    /// itself may be nil.
+    async fn clear_code(&self, kind: Option<i64>, max: Option<i64>) -> anyhow::Result<Option<String>> {
+        let (used,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM clear_codes WHERE kind IS ? AND state = ?")
             .bind(kind)
             .bind(CLEAR_CODE_STATE_USED)
             .fetch_one(&self.pool)
             .await?;
+        let Some(max) = max else { anyhow::bail!("comparison of Integer with nil failed") };
         if used > max {
-            return Ok(String::new());
+            return Ok(Some(String::new()));
         }
         let first: Option<(i64, Option<String>)> =
-            sqlx::query_as("SELECT id, code FROM clear_codes WHERE kind = ? AND state = ? ORDER BY id LIMIT 1")
+            sqlx::query_as("SELECT id, code FROM clear_codes WHERE kind IS ? AND state = ? ORDER BY id LIMIT 1")
                 .bind(kind)
                 .bind(CLEAR_CODE_STATE_UNUSE)
                 .fetch_optional(&self.pool)
                 .await?;
         let Some((id, code)) = first else {
-            return Ok(String::new());
+            return Ok(Some(String::new()));
         };
         sqlx::query("UPDATE clear_codes SET state = ?, updated_at = ? WHERE id = ?")
             .bind(CLEAR_CODE_STATE_USED)
@@ -867,7 +879,7 @@ impl Achievements {
             .bind(id)
             .execute(&self.pool)
             .await?;
-        Ok(code.unwrap_or_default())
+        Ok(code)
     }
 
     // ---- Avatar#achievement_check and friends -----------------------------
@@ -918,7 +930,7 @@ impl Achievements {
                     }
                 }
                 let r = ai.lock().unwrap().clone();
-                lists.push(Some(&ach), &r);
+                lists.push(Some(&ach), &r)?;
             }
             self.events.push(AchEvent::Update(lists));
             Ok(())
@@ -1051,7 +1063,7 @@ impl Achievements {
                     }
                 }
                 let r = new_ai.lock().unwrap().clone();
-                lists.push(Some(&a), &r);
+                lists.push(Some(&a), &r)?;
             }
             self.events.push(AchEvent::Update(lists));
             Ok(())
@@ -1210,7 +1222,7 @@ impl Achievements {
         let mut lists = InfoLists::default();
         for r in &records {
             let r = r.lock().unwrap().clone();
-            lists.push(self.def(r.ach_id()).as_ref(), &r);
+            lists.push(self.def(r.ach_id()).as_ref(), &r)?;
         }
         self.events.push(AchEvent::Update(lists));
         Ok(())
@@ -1223,7 +1235,7 @@ impl Achievements {
         for p in self.inventories().await? {
             let r = p.lock().unwrap().clone();
             let a = self.def(r.ach_id());
-            lists.push(a.as_ref(), &r);
+            lists.push(a.as_ref(), &r)?;
         }
         Ok(lists.strings())
     }
@@ -1488,8 +1500,16 @@ impl Achievements {
                 let Some(p) = crate::db::cache::get(&self.pool, &key).await? else {
                     anyhow::bail!("undefined method `get_achievement'");
                 };
-                self.set_progress(inv, p.as_i64().unwrap_or(0)).await?;
-                inv.lock().unwrap().progress() >= s_cond.unwrap_or(vi(&v[1]))
+                // `inv.progress = check_inv.progress` may set nil, and `nil >= n` raises.
+                if p.is_null() {
+                    let changed = inv.lock().unwrap().progress.take().is_some();
+                    if changed {
+                        self.save_inv(inv, &["progress"]).await?;
+                    }
+                } else {
+                    self.set_progress(inv, p.as_i64().unwrap_or(0)).await?;
+                }
+                inv.lock().unwrap().progress(">=")? >= s_cond.unwrap_or(vi(&v[1]))
             }
             "item_full_num_check" => {
                 let n = self.full_item_count(vi(&v[0])).await?;
@@ -1585,7 +1605,7 @@ impl Achievements {
         for c in &card_list.list {
             *r_list.entry(*c).or_insert(0) += 1;
         }
-        let progress = inv.lock().unwrap().progress();
+        let progress = inv.lock().unwrap().progress;
         let conds = arr(v);
         let mut ret = 0;
         let mut cnt = 0;
@@ -1593,6 +1613,7 @@ impl Achievements {
             let (card, need) = (vi(&i[0]), vi(&i[1]));
             let shift = CHARA_CARD_CHECK_SHIFT_BIT * c as i64;
             if card_list.is_update {
+                let Some(progress) = progress else { anyhow::bail!("undefined method `&' for nil:NilClass") };
                 let num = (progress & (CHARA_CARD_CHECK_COMP_NUM << shift)) >> shift;
                 *r_list.entry(card).or_insert(0) += num;
             }
@@ -1946,7 +1967,7 @@ impl Achievements {
     /// `get_item(item_id)`.
     pub async fn get_item(&mut self, item_id: i64) -> anyhow::Result<()> {
         if self.exists("avatar_items", item_id).await? {
-            let st = self.avatar().await?.server_type.unwrap_or(0);
+            let st = self.avatar().await?.server_type;
             let now = time::format(time::now());
             let inv = sqlx::query(
                 "INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) \
@@ -2044,6 +2065,11 @@ impl Achievements {
 
     /// `CardInventory.new { chara_card_deck_id = binder.id; chara_card_id = id }`.
     pub async fn insert_card_inventory(&mut self, card_id: i64) -> anyhow::Result<i64> {
+        self.insert_card_inventory_opt(Some(card_id)).await
+    }
+
+    /// `CardInventory.new { c.chara_card_id = id; c.save }`; id may be nil.
+    pub async fn insert_card_inventory_opt(&mut self, card_id: Option<i64>) -> anyhow::Result<i64> {
         let binder = self.binder_id().await?;
         let now = time::format(time::now());
         Ok(sqlx::query(
@@ -2076,22 +2102,23 @@ impl Achievements {
         let ids = card_check_achievement_ids(Some(&[card_id]));
         self.achievement_check(Some(ids), Some(CardList { is_update: true, list: vec![card_id] }), 0, true, false)
             .await?;
-        self.get_card_level_record_check(&[card_id]).await?;
+        self.get_card_level_record_check(&[Some(card_id)]).await?;
         Ok(inv)
     }
 
     /// `get_card_level_record_check(card_ids)`.
-    pub(crate) async fn get_card_level_record_check(&mut self, card_ids: &[i64]) -> anyhow::Result<()> {
+    pub(crate) async fn get_card_level_record_check(&mut self, card_ids: &[Option<i64>]) -> anyhow::Result<()> {
+        // `new_cards.push(CharaCard[c_id])`: a missing card is nil.
         let mut cards = Vec::new();
         for id in card_ids {
-            let r: Option<(Option<i64>, Option<i64>, Option<i64>)> =
-                sqlx::query_as("SELECT kind, rarity, level FROM chara_cards WHERE id = ?")
+            let r: Option<(Option<i64>, Option<i64>, Option<i64>)> = match id {
+                Some(id) => sqlx::query_as("SELECT kind, rarity, level FROM chara_cards WHERE id = ?")
                     .bind(id)
                     .fetch_optional(&self.pool)
-                    .await?;
-            if let Some((k, r, l)) = r {
-                cards.push((k.unwrap_or(0), r.unwrap_or(0), l.unwrap_or(0)));
-            }
+                    .await?,
+                None => None,
+            };
+            cards.push(r);
         }
         let mut ids = Vec::new();
         for id in &CONDITIONS.order {
@@ -2100,16 +2127,24 @@ impl Achievements {
                 continue;
             }
             let v = &c.args;
-            for (kind, rarity, level) in &cards {
-                if CC_KINDS_FOR_LEVEL_RECORD.contains(kind) {
+            for card in &cards {
+                let Some((kind, rarity, level)) = card else { anyhow::bail!("undefined method `kind' for nil:NilClass") };
+                // `cc.rarity >= n` raises on nil; `nil == n` is false; a nil kind matches no `when`.
+                let rarity_ge = |n: i64| -> anyhow::Result<bool> {
+                    match rarity {
+                        Some(r) => Ok(*r >= n),
+                        None => anyhow::bail!("undefined method `>=' for nil:NilClass"),
+                    }
+                };
+                if kind.is_some_and(|k| CC_KINDS_FOR_LEVEL_RECORD.contains(&k)) {
                     let hit = if truthy(&v[2]) {
                         if vi(&v[0]) == 0 {
-                            *rarity >= vi(&v[1])
+                            rarity_ge(vi(&v[1]))?
                         } else {
-                            *rarity >= vi(&v[1]) && *level == vi(&v[0])
+                            rarity_ge(vi(&v[1]))? && *level == Some(vi(&v[0]))
                         }
                     } else {
-                        *level == vi(&v[0])
+                        *level == Some(vi(&v[0]))
                     };
                     if hit {
                         ids.push(*id);

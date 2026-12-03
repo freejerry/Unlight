@@ -25,6 +25,7 @@ use crate::db::live_avatar::{n, ruby_index, LiveAvatar};
 use crate::db::live_avatar_items::{WorldReward, SHOP_ITEM};
 use crate::db::live_avatar_quest::{self as q, QuestEvent, QuestInv};
 use crate::net::{ConnCtx, Service};
+use crate::ticks;
 use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
 
 const ROLE_ADMIN: i64 = 1;
@@ -34,10 +35,11 @@ pub enum Control {
     /// `pushout`: close the older connection of the same player.
     PushOut(crate::net::Ack),
     KeepAlive,
-    /// `MultiDuel.update` (every 0.3 s).
-    DuelTick(tokio::sync::oneshot::Sender<()>),
-    /// `AI.update` (every second).
-    AiTick(tokio::sync::oneshot::Sender<()>),
+    /// `MultiDuel.update` (every 0.3 s) reaching this connection's duel
+    /// (by serial); the ack says whether it raised.
+    DuelTick(u64, tokio::sync::oneshot::Sender<bool>),
+    /// `AI.update` (every second) reaching this connection's AI.
+    AiTick(u64, tokio::sync::oneshot::Sender<bool>),
 }
 
 pub struct QuestServer {
@@ -47,6 +49,9 @@ pub struct QuestServer {
     /// `CACHE "quest_sent_ip_check:#{a_id}"`.
     /// The duel engine's master data, read on the first duel.
     master: tokio::sync::OnceCell<Arc<Master>>,
+    /// `MultiDuel`'s and `AI`'s `@@current_list`.
+    ticks: ticks::Shared<ticks::ConnKey<Control>>,
+    ticker: std::sync::Once,
 }
 
 #[derive(Default)]
@@ -65,7 +70,6 @@ pub struct QuestConn {
     avatar_reward: bool,
     /// The World holding `@avatar.get_reward` once a later duel replaced it.
     reward_world: Option<Box<World>>,
-    ticker: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl QuestConn {
@@ -84,6 +88,8 @@ impl QuestServer {
             keys,
             online: OnlineList::default(),
             master: tokio::sync::OnceCell::new(),
+            ticks: ticks::shared(),
+            ticker: std::sync::Once::new(),
         })
     }
 
@@ -273,6 +279,8 @@ impl QuestServer {
                 *current_no = Some(next);
                 *current_inv_id = id;
                 *current_deck_index = Some(di);
+                // AI.chara_card_deck(nil): `@@CPU_DECK[nil]`
+                let Some(enemy) = enemy else { anyhow::bail!("no implicit conversion from nil to integer") };
                 if enemy != 0 {
                     let cost = match av.deck_at(n(av.row.current_deck)).await? {
                         Some((d, _)) => Some(crate::db::avatar::deck_current_cost(pool, av.id(), d).await?),
@@ -460,35 +468,20 @@ impl QuestServer {
             conn.reward_world = old;
         }
         conn.duel_on = true;
-        // MultiDuel.update (0.3 s) and AI.update (1 s) timers, on one 0.1 s
-        // clock so that a tick running both updates the duel first.
-        let tx = ctx.control_sender();
-        // UNLIGHT_QUEST_TICK_MS shortens the 0.1 s clock for play searches (tools/compare/plans); unset = original pace.
-        let tick_ms: u64 = std::env::var("UNLIGHT_QUEST_TICK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(100);
-        conn.ticker = Some(tokio::spawn(async move {
-            let mut tick: u64 = 0;
-            loop {
-                // An EventMachine periodic timer: the next tick is scheduled
-                // once this one's work is done, so two AI updates are always
-                // more than a second apart (the AI's one second waits count on it).
-                tokio::time::sleep(Duration::from_millis(tick_ms)).await;
-                tick += 1;
-                if tick % 3 == 0 {
-                    let (ack, done) = tokio::sync::oneshot::channel();
-                    if tx.send(Control::DuelTick(ack)).is_err() {
-                        break;
-                    }
-                    let _ = done.await;
-                }
-                if tick % 10 == 0 {
-                    let (ack, done) = tokio::sync::oneshot::channel();
-                    if tx.send(Control::AiTick(ack)).is_err() {
-                        break;
-                    }
-                    let _ = done.await;
-                }
-            }
-        }));
+        // The MultiDuel.update (0.3 s) and AI.update (1 s) timers.
+        self.ticker.call_once(|| {
+            // UNLIGHT_QUEST_TICK_MS (a tenth of a second by default) shortens them for play searches (tools/compare/plans).
+            let tick_ms: u64 = std::env::var("UNLIGHT_QUEST_TICK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(100);
+            ticks::spawn_conn(
+                self.ticks.clone(),
+                Duration::from_millis(tick_ms * 3),
+                Duration::from_millis(tick_ms * 10),
+                |kind, serial, ack| match kind {
+                    ticks::Kind::Duel => Control::DuelTick(serial, ack),
+                    ticks::Kind::Ai => Control::AiTick(serial, ack),
+                },
+            );
+        });
         self.pump(conn, ctx).await
     }
 
@@ -537,9 +530,6 @@ impl QuestServer {
 
     fn stop_duel(conn: &mut QuestConn) {
         conn.duel_on = false;
-        if let Some(t) = conn.ticker.take() {
-            t.abort();
-        }
     }
 
     /// `duel_finish_handler(duel, ret)` (`@no` is 0).
@@ -1074,24 +1064,38 @@ impl Service for QuestServer {
         match msg {
             Control::PushOut(_ack) => self.leave(conn, ctx, true).await,
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
-            // The tick's sender is dropped (and the ticker goes on) when this returns.
-            Control::DuelTick(_ack) => {
-                if let Some(w) = conn.world.as_mut().filter(|_| conn.duel_on) {
+            Control::DuelTick(serial, ack) => {
+                let mut raised = false;
+                if let Some(w) = conn.world.as_mut().filter(|w| conn.duel_on && w.serial == serial) {
                     w.now = crate::time::now_micros();
                     if let Err(e) = w.duel_update_rescued() {
                         tracing::error!("QuestServer: [QUEST:] fatal error {e}");
+                        raised = true;
                     }
-                    self.pump(conn, ctx).await?;
+                    if let Err(e) = self.pump(conn, ctx).await {
+                        tracing::error!("QuestServer: [QUEST:] fatal error {e:#}");
+                        raised = true;
+                    }
                 }
+                self.after(conn, ctx).await;
+                let _ = ack.send(raised);
             }
-            Control::AiTick(_ack) => {
-                if let Some(w) = conn.world.as_mut().filter(|_| conn.duel_on) {
+            Control::AiTick(serial, ack) => {
+                let mut raised = false;
+                let mine = |w: &World| w.ai.as_ref().is_some_and(|a| a.serial == serial);
+                if let Some(w) = conn.world.as_mut().filter(|w| conn.duel_on && mine(w)) {
                     w.now = crate::time::now_micros();
                     if let Err(e) = w.ai_update_rescued() {
                         tracing::error!("QuestServer: [AI:] fatal error {e}");
+                        raised = true;
                     }
-                    self.pump(conn, ctx).await?;
+                    if let Err(e) = self.pump(conn, ctx).await {
+                        tracing::error!("QuestServer: [AI:] fatal error {e:#}");
+                        raised = true;
+                    }
                 }
+                self.after(conn, ctx).await;
+                let _ = ack.send(raised);
             }
         }
         Ok(())
@@ -1099,6 +1103,16 @@ impl Service for QuestServer {
 
     async fn logout(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
         self.leave(conn, ctx, false).await;
+    }
+
+    async fn after(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
+        let w = conn.world.as_deref().filter(|_| conn.duel_on);
+        let duel = w.filter(|w| !w.duel.finished).map(|w| w.serial);
+        let ai = w.and_then(|w| w.ai.as_ref()).filter(|a| a.alive).map(|a| a.serial);
+        let tx = ctx.control_sender();
+        let mut l = self.ticks.lock().unwrap();
+        l.sync(ticks::Kind::Duel, ctx.id, duel, |serial| ticks::ConnKey { conn: ctx.id, serial, tx: tx.clone() });
+        l.sync(ticks::Kind::Ai, ctx.id, ai, |serial| ticks::ConnKey { conn: ctx.id, serial, tx });
     }
 
     async fn unbind(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {

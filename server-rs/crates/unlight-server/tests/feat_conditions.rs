@@ -25,6 +25,6 @@ fn feat_conditions_match_ruby() {
         // every generated check parses
         let c = Cond::parse(r[2].as_str().unwrap());
         assert_eq!(c.terms.is_empty(), r[2].as_str().unwrap().is_empty());
-        Feat::new(FeatRow { condition: cond.into(), caption: head.into(), ..Default::default() });
+        Feat::new(FeatRow { condition: cond.into(), caption: Some(head.into()), ..Default::default() });
     }
 }

@@ -92,7 +92,10 @@ pub async fn request_ranking_list(
     inv.init_ranking(pool, false).await?;
     let ret = inv.get_ranking_str(pool, offset, offset + count - 1).await?;
     // `ret.size > 1` counts characters.
-    Ok((ret.chars().count() > 1).then(|| (inv.profound_id.unwrap_or(0), ret)))
+    if ret.chars().count() > 1 {
+        return Ok(Some((crate::db::live_avatar::pk(inv.profound_id)?, ret)));
+    }
+    Ok(None)
 }
 
 impl Service for RaidRankServer {
@@ -170,9 +173,10 @@ impl Service for RaidRankServer {
                 }
                 if let Some(inv) = av.prf_invs.as_mut().unwrap().iter_mut().find(|i| i.id == inv_id as i64) {
                     let rank = inv.get_profound_rank(pool).await?;
-                    let prf_id = inv.profound_id.unwrap_or(0);
-                    if prf_id != 0 {
-                        ctx.send(send::sc_update_rank(prf_id as u32, rank.rank as u32, rank.score as u32));
+                    if inv.profound_id != Some(0) {
+                        let prf_id = crate::db::live_avatar::pk(inv.profound_id)?;
+                        let score = crate::db::live_avatar::pk(rank.score)?;
+                        ctx.send(send::sc_update_rank(prf_id as u32, rank.rank as u32, score as u32));
                     }
                 }
             }

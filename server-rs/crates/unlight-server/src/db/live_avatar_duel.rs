@@ -185,7 +185,7 @@ impl LiveAvatar {
             self.save(&cols).await?;
         }
         let name = self.row.name.clone().unwrap_or_default();
-        let st = n(self.row.server_type);
+        let st = crate::db::ranking::st_of(self.row.server_type);
         crate::db::live_avatar_items::update_total_duel_ranking(&self.pool, self.id(), &name, n(self.row.point), st).await?;
         // EVENT_DUEL_01 = [[0,1,2],[1205]]
         if [0, 1, 2].contains(&result) {
@@ -249,20 +249,27 @@ impl LiveAvatar {
                 RewardEffect::Exp(i) => self.set_exp(i as f64).await?,
                 RewardEffect::DeckExp(i) => self.set_duel_deck_exp(i as f64, 0).await?,
                 RewardEffect::Gems(i) => self.set_gems_f(i as f64).await?,
+                // `AvatarItem[nil]` / `EventCard[nil]` are nil: nothing is added.
                 RewardEffect::Item(id) => {
-                    self.ach.get_item(id).await?;
+                    if let Some(id) = id {
+                        self.ach.get_item(id).await?;
+                    }
                 }
                 RewardEffect::SlotCard(kind, id) => {
-                    self.ach.get_slot_card(Some(kind), id, true).await?;
+                    if let Some(id) = id {
+                        self.ach.get_slot_card(Some(kind), id, true).await?;
+                    }
                 }
                 RewardEffect::CharaCards(cards) => {
                     for &c in &cards {
-                        inv_ids.push(self.ach.insert_card_inventory(c).await?);
+                        inv_ids.push(self.ach.insert_card_inventory_opt(c).await?);
                     }
                     if !cards.is_empty() {
-                        let ids = card_check_achievement_ids(Some(&cards));
+                        // A nil id matches no card condition.
+                        let known: Vec<i64> = cards.iter().flatten().copied().collect();
+                        let ids = card_check_achievement_ids(Some(&known));
                         self.ach
-                            .achievement_check(Some(ids), Some(CardList { is_update: true, list: cards.clone() }), 0, true, false)
+                            .achievement_check(Some(ids), Some(CardList { is_update: true, list: known }), 0, true, false)
                             .await?;
                         self.ach.get_card_level_record_check(&cards).await?;
                     }

@@ -213,7 +213,7 @@ pub struct Master {
     /// PassiveSkill id -> (passive_skill_no, pow).
     pub passive_skills: HashMap<i64, (i64, i64)>,
     /// Charactor id -> (parent_id, chara_attribute).
-    pub charactors: HashMap<i64, (i64, String)>,
+    pub charactors: HashMap<i64, (i64, Option<String>)>,
     /// Charactor id -> name.
     pub charactor_names: HashMap<i64, String>,
     /// RewardData by id (step).
@@ -287,6 +287,25 @@ pub struct World {
     pub rekey_log: Vec<(Obj, Obj)>,
     pub ai: Option<Ai>,
     pub rewards: [Option<reward::RewardSt>; 2],
+    /// Which MultiDuel this is in the server's update list (`crate::ticks`).
+    pub serial: u64,
+}
+
+/// Distinct ids for MultiDuel and AI objects, for the server update lists.
+pub fn next_serial() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+impl Master {
+    /// `Charactor.attribute(id)`: nil for a missing charactor or a NULL
+    /// `chara_attribute`, and `.include?` on it raises.
+    pub fn chara_attribute_includes(&self, cid: i64, want: &str) -> bool {
+        match self.charactors.get(&cid).and_then(|c| c.1.as_deref()) {
+            Some(a) => a.split(',').any(|x| x == want),
+            None => panic!("undefined method `include?' for nil:NilClass (Charactor {cid})"),
+        }
+    }
 }
 
 impl World {

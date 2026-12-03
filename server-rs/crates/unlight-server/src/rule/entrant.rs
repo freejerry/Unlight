@@ -1064,7 +1064,10 @@ impl World {
             "dealed" => {
                 if let V::Card(c) = args[0] {
                     self.ents[e].cards.push(c);
-                    self.ev(Obj::Card(c as u16), "dealed_event", vec![V::Obj(me)]);
+                    // `card.dealed_event(self) if card`
+                    if c != super::deck::NIL_CARD {
+                        self.ev(Obj::Card(c as u16), "dealed_event", vec![V::Obj(me)]);
+                    }
                 }
                 args[0].clone()
             }

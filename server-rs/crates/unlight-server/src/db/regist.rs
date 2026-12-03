@@ -156,7 +156,7 @@ pub async fn regist(
     player_name: &str,
     parts: &[i64],
     cards: &[i64],
-    server_type: i64,
+    server_type: Option<i64>,
 ) -> anyhow::Result<Option<i64>> {
     if !subset_unique(parts, &ints("REGIST_PARTS")) || !subset_unique(cards, &ints("REGIST_CARDS")) {
         return Ok(None);

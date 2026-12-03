@@ -101,6 +101,7 @@ impl World {
     /// MultiDuel.new.
     pub fn new_multi_duel(m: Arc<Master>, rng: RubyRandom, now: i64, p: DuelParams) -> World {
         let mut w = World {
+            serial: super::next_serial(),
             m,
             rng,
             now,

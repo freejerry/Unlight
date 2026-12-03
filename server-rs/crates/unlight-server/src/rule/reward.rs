@@ -53,29 +53,29 @@ const HIGH_LOW_RARE_ITEMS: [i64; 6] = [10006, 10007, 10008, 10009, 10010, 10017]
 /// event_card_id, event_card_num, weapon_card_id, weapon_card_num.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RewardRow {
-    pub exps: i64,
-    pub gems: i64,
-    pub item_id: i64,
-    pub item_num: i64,
-    pub own_card_lv: i64,
-    pub own_card_num: i64,
-    pub random_card_rarity: i64,
-    pub random_card_num: i64,
-    pub rare_card_lv: i64,
-    pub event_card_id: i64,
-    pub event_card_num: i64,
-    pub weapon_card_id: i64,
-    pub weapon_card_num: i64,
+    pub exps: Option<i64>,
+    pub gems: Option<i64>,
+    pub item_id: Option<i64>,
+    pub item_num: Option<i64>,
+    pub own_card_lv: Option<i64>,
+    pub own_card_num: Option<i64>,
+    pub random_card_rarity: Option<i64>,
+    pub random_card_num: Option<i64>,
+    pub rare_card_lv: Option<i64>,
+    pub event_card_id: Option<i64>,
+    pub event_card_num: Option<i64>,
+    pub weapon_card_id: Option<i64>,
+    pub weapon_card_num: Option<i64>,
 }
 
 /// A chara_cards row as `get_search_card_id` filters it.
 #[derive(Clone, Debug, Default)]
 pub struct CcSearch {
     pub id: i64,
-    pub name: String,
-    pub rarity: i64,
-    pub level: i64,
-    pub charactor_id: i64,
+    pub name: Option<String>,
+    pub rarity: Option<i64>,
+    pub level: Option<i64>,
+    pub charactor_id: Option<i64>,
 }
 
 /// What a reward does to its avatar (`@avatar.*`), in call order.
@@ -88,19 +88,19 @@ pub enum RewardEffect {
     /// `set_gems(i)`.
     Gems(i64),
     /// `get_item(id)`.
-    Item(i64),
+    Item(Option<i64>),
     /// `get_slot_card(kind, id)`.
-    SlotCard(i64, i64),
+    SlotCard(i64, Option<i64>),
     /// `CardInventory.new` for each card in the binder, then the card
     /// achievement and level record checks; the new inventory ids go to
     /// `final_result.inv_ids`.
-    CharaCards(Vec<i64>),
+    CharaCards(Vec<Option<i64>>),
 }
 
 /// `@final_result`: `[nil, card, nil, step_num, inv_id]`.
 #[derive(Clone, Debug, Default)]
 pub struct FinalResult {
-    pub card: Option<Vec<i64>>,
+    pub card: Option<Vec<Option<i64>>>,
     pub step_num: i64,
     pub inv_ids: Vec<i64>,
 }
@@ -119,7 +119,7 @@ pub struct RewardSt {
     pl_cc: usize,
     pub selected: Option<Selected>,
     pub finished: bool,
-    pub candidate_list: Vec<[i64; 3]>,
+    pub candidate_list: Vec<Cand>,
     pub win_num: i64,
     pub duel_result: i64,
     win_skip: bool,
@@ -133,7 +133,7 @@ pub struct RewardSt {
     before_genre: Vec<String>,
     wild_items: Vec<(i64, [i64; 3])>,
     /// `[true]`, or `[won, got, next, bonus]`.
-    high_low_result: (bool, Option<[i64; 3]>, Option<[i64; 3]>, Option<i64>),
+    high_low_result: (bool, Option<Cand>, Option<Cand>, Option<i64>),
     pub exp: f64,
     pub gems: f64,
     pub add_point: i64,
@@ -150,8 +150,15 @@ pub struct RewardSt {
     pub effects: Vec<RewardEffect>,
 }
 
-fn card_v(c: &[i64; 3]) -> V {
-    V::A(c.iter().map(|&x| V::I(x)).collect())
+/// A candidate `[genre, id, num]`; a NULL reward_datas column leaves nil in it.
+pub type Cand = [Option<i64>; 3];
+
+fn opt_v(x: Option<i64>) -> V {
+    x.map_or(V::Nil, V::I)
+}
+
+fn card_v(c: &Cand) -> V {
+    V::A(c.iter().map(|&x| opt_v(x)).collect())
 }
 
 fn dice_v(d: [i64; 2]) -> V {
@@ -352,7 +359,7 @@ impl World {
             None => V::Nil,
             Some(f) => V::A(vec![
                 V::Nil,
-                f.card.as_ref().map_or(V::Nil, |c| V::A(c.iter().map(|&x| V::I(x)).collect())),
+                f.card.as_ref().map_or(V::Nil, |c| V::A(c.iter().map(|&x| opt_v(x)).collect())),
                 V::Nil,
                 V::I(f.step_num),
                 V::A(f.inv_ids.iter().map(|&x| V::I(x)).collect()),
@@ -403,37 +410,39 @@ impl World {
                     None => *r.candidate_list.last().expect("undefined method `[]' for nil:NilClass"),
                 };
                 r.add_point = 0;
+                // `cc[2] - 100` and `cc[2].times` raise on nil.
+                let num = |op: &str| cc[2].unwrap_or_else(|| panic!("undefined method `{op}' for nil:NilClass"));
                 match cc[0] {
-                    EXP => {
-                        let add = (r.exp * ((cc[2] - 100) as f64 * 0.01)).trunc() as i64;
+                    Some(EXP) => {
+                        let add = (r.exp * ((num("-") - 100) as f64 * 0.01)).trunc() as i64;
                         r.add_point = add;
                         r.effects.push(RewardEffect::Exp(add));
                         r.effects.push(RewardEffect::DeckExp(add * r.deck_exp_pow));
                         r.total_exp = r.exp + add as f64;
                     }
-                    GEM => {
-                        let add = (r.gems * ((cc[2] - 100) as f64 * 0.01)).trunc() as i64;
+                    Some(GEM) => {
+                        let add = (r.gems * ((num("-") - 100) as f64 * 0.01)).trunc() as i64;
                         r.add_point = add;
                         r.effects.push(RewardEffect::Gems(add));
                         r.total_gems = r.gems + add as f64;
                     }
-                    ITEM => {
-                        for _ in 0..cc[2] {
+                    Some(ITEM) => {
+                        for _ in 0..num("times") {
                             r.effects.push(RewardEffect::Item(cc[1]));
                         }
                     }
-                    EVENT_CARD => {
-                        for _ in 0..cc[2] {
+                    Some(EVENT_CARD) => {
+                        for _ in 0..num("times") {
                             r.effects.push(RewardEffect::SlotCard(int("SCT_EVENT"), cc[1]));
                         }
                     }
-                    WEAPON_CARD => {
-                        for _ in 0..cc[2] {
+                    Some(WEAPON_CARD) => {
+                        for _ in 0..num("times") {
                             r.effects.push(RewardEffect::SlotCard(int("SCT_WEAPON"), cc[1]));
                         }
                     }
                     _ => {
-                        let n = cc[2].max(0) as usize;
+                        let n = num("times").max(0) as usize;
                         r.effects.push(RewardEffect::CharaCards(vec![cc[1]; n]));
                     }
                 }
@@ -448,7 +457,7 @@ impl World {
     }
 
     /// `candidate_cards`.
-    fn candidate_cards(&mut self, s: usize) -> Vec<[i64; 3]> {
+    fn candidate_cards(&mut self, s: usize) -> Vec<Cand> {
         let mut ret = vec![];
         if !self.reward(s).initialized {
             // CHARA_VOTE_EVENT is false in the shipped locale.
@@ -496,38 +505,40 @@ impl World {
     }
 
     /// `get_candidate`.
-    fn get_candidate(&mut self, s: usize) -> [i64; 3] {
+    fn get_candidate(&mut self, s: usize) -> Cand {
         let mut g = self.select_genre(s);
         let ret = loop {
             let step = self.reward(s).step_num;
             let ret = match g.as_str() {
-                "exp" => [EXP, 0, self.reward_data(step).exps],
-                "gem" => [GEM, 0, self.reward_data(step).gems],
+                "exp" => [Some(EXP), Some(0), self.reward_data(step).exps],
+                "gem" => [Some(GEM), Some(0), self.reward_data(step).gems],
                 "item" => {
                     let d = self.reward_data(step);
-                    [ITEM, d.item_id, d.item_num]
+                    [Some(ITEM), d.item_id, d.item_num]
                 }
                 "own_card" => {
                     let lv = self.reward_data(step).own_card_lv;
                     let id = self.get_own_card_id(s, lv);
-                    [OWN_CARD, id, self.reward_data(step).own_card_num * self.reward(s).card_bonus_pow]
+                    // `own_card_num * @card_bonus_pow`
+                    let num = self.reward_data(step).own_card_num.unwrap_or_else(|| panic!("undefined method `*' for nil:NilClass"));
+                    [Some(OWN_CARD), Some(id), Some(num * self.reward(s).card_bonus_pow)]
                 }
                 "random_card" => {
                     let rare = self.reward_data(step).random_card_rarity;
                     let id = self.get_random_card_id(s, rare);
-                    [RANDOM_CARD, id, self.reward_data(step).random_card_num]
+                    [Some(RANDOM_CARD), Some(id), self.reward_data(step).random_card_num]
                 }
                 "rare_card" => {
                     let id = self.get_own_rare_card_id(s);
-                    [RARE_CARD, id, self.reward_data(step).rare_card_lv]
+                    [Some(RARE_CARD), Some(id), self.reward_data(step).rare_card_lv]
                 }
                 "event_card" => {
                     let d = self.reward_data(step);
-                    [EVENT_CARD, d.event_card_id, d.event_card_num]
+                    [Some(EVENT_CARD), d.event_card_id, d.event_card_num]
                 }
                 "weapon_card" => {
                     let d = self.reward_data(step);
-                    [WEAPON_CARD, d.weapon_card_id, d.weapon_card_num]
+                    [Some(WEAPON_CARD), d.weapon_card_id, d.weapon_card_num]
                 }
                 "wild_item" => {
                     let r = self.reward(s);
@@ -537,11 +548,12 @@ impl World {
                             ret = *item;
                         }
                     }
-                    ret
+                    ret.map(Some)
                 }
                 _ => unreachable!(),
             };
-            if ret[2] == 0 {
+            // `ret[2] == 0`: nil is not 0, so a nil count is taken.
+            if ret[2] == Some(0) {
                 // reselect_genre
                 self.reward(s).before_genre.pop();
                 g = self.select_genre(s);
@@ -587,15 +599,17 @@ impl World {
     }
 
     /// `get_own_card_id(dec)`.
-    fn get_own_card_id(&mut self, s: usize, dec: i64) -> i64 {
+    fn get_own_card_id(&mut self, s: usize, dec: Option<i64>) -> i64 {
         self.update_chara_card(s);
         let c = self.pl_cc(s);
+        // `@pl_cc.level + dec`
+        let dec = dec.unwrap_or_else(|| panic!("nil can't be coerced into Integer"));
         let level = (c.level + dec).max(1);
         let cid = self.search_cid(&c);
         if c.kind == int("CC_KIND_RENTAL") {
             self.rand(5) * 10 + 1
         } else if c.rarity <= 5 || dec != 0 {
-            self.get_search_card_id(Some(&c.name), level, (1, 5), cid)
+            self.get_search_card_id(Some(&c.name), level, Some((1, 5)), cid)
         } else {
             HIGH_LOW_RARE_ITEMS[self.rand(HIGH_LOW_RARE_ITEMS.len() as i64) as usize]
         }
@@ -609,18 +623,19 @@ impl World {
             self.rand(5) * 10 + 1
         } else {
             let cid = self.search_cid(&c);
-            self.get_search_card_id(Some(&c.name), 1, (6, 8), cid)
+            self.get_search_card_id(Some(&c.name), 1, Some((6, 8)), cid)
         }
     }
 
     /// `get_random_card_id(rare)`.
-    fn get_random_card_id(&mut self, s: usize, rare: i64) -> i64 {
+    fn get_random_card_id(&mut self, s: usize, rare: Option<i64>) -> i64 {
         self.update_chara_card(s);
-        self.get_search_card_id(None, 1, (rare, rare), 0)
+        // `filter(:rarity => nil)` is `rarity IS NULL`.
+        self.get_search_card_id(None, 1, rare.map(|r| (r, r)), 0)
     }
 
     /// `get_search_card_id(n, level, rare, charactor_id)`.
-    fn get_search_card_id(&mut self, n: Option<&str>, level: i64, rare: (i64, i64), charactor_id: i64) -> i64 {
+    fn get_search_card_id(&mut self, n: Option<&str>, level: i64, rare: Option<(i64, i64)>, charactor_id: i64) -> i64 {
         let off = int("CHARACTOR_ID_OFFSET_REBORN");
         let cid = if charactor_id > off { charactor_id - off } else { charactor_id };
         let name: Option<String> = match n {
@@ -634,9 +649,13 @@ impl World {
             .m
             .cc_search
             .iter()
-            .filter(|c| (rare.0..=rare.1).contains(&c.rarity) && c.level == level)
+            // SQL: a NULL column matches no `=` or range, only `IS NULL`.
+            .filter(|c| match rare {
+                Some((lo, hi)) => c.rarity.is_some_and(|r| (lo..=hi).contains(&r)),
+                None => c.rarity.is_none(),
+            } && c.level == Some(level))
             .filter(|c| match &name {
-                Some(nm) => (1..=1000).contains(&c.id) && &c.name == nm && c.charactor_id == cid,
+                Some(nm) => (1..=1000).contains(&c.id) && c.name.as_deref() == Some(nm.as_str()) && c.charactor_id == Some(cid),
                 None => (1..=200).contains(&c.id),
             })
             .map(|c| c.id)

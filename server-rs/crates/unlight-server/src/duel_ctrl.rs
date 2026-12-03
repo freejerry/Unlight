@@ -954,7 +954,7 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
             let c = ctrl(w);
             let get = match &f.card {
                 Some(card) => {
-                    let get = card.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+                    let get = card.iter().map(|x| x.map_or(String::new(), |v| v.to_string())).collect::<Vec<_>>().join(",");
                     let inv = f.inv_ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
                     c.send("sc_chara_card_inventory_info", vec![s(inv), s(get.clone())]);
                     get

@@ -47,7 +47,7 @@ impl World {
     /// `Feat.pow(@feats[no])`.
     pub(crate) fn feat_pow(&self, s: usize, i: usize, no: i64) -> i64 {
         let id = self.feat_id(s, i, no).unwrap_or_else(|| panic!("feat {no} not on the card"));
-        self.m.feat(id).row.pow
+        self.m.feat(id).pow()
     }
 
     fn chara_obj(s: usize, i: usize) -> Obj {
@@ -75,7 +75,7 @@ impl World {
         let tc = self.ents[target].current_chara_card_no;
         self.get_feat_ids(target, tc.idx())
             .into_iter()
-            .filter(|id| self.m.feat(*id).row.caption.contains(&key))
+            .filter(|id| self.m.feat(*id).caption().contains(&key))
             .map(|id| self.m.feat(id).row.feat_no)
             .collect()
     }
@@ -125,9 +125,8 @@ impl World {
             FEAT_SMILE | FEAT_COLD_EYES => {
                 // `Charactor.attribute(foe.current_chara_card.charactor_id).include?(...)`
                 let cid = self.cur_chara(1 - owner).row.charactor_id;
-                let attr = &self.m.charactors.get(&cid).unwrap_or_else(|| panic!("Charactor {cid}: nil.include?")).1;
                 let want = if no == FEAT_SMILE { "female" } else { "male" };
-                !attr.split(',').any(|a| a == want)
+                !self.m.chara_attribute_includes(cid, want)
             }
             FEAT_INVERT => self.cur_chara(owner).row.hp <= self.ents[owner].current_hit_point() * 2,
             FEAT_ONE_ACT => {

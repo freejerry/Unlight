@@ -13,7 +13,7 @@ export UNLIGHT_CONSTDATA_ENCRYPTKEY=56a97f3d930548ec8e65729c91804076a97aad84dcc4
 SNAP=${SNAP:-/tmp/snapshot-m.db}
 sqlite3 -cmd ".timeout 10000" $R ".restore $SNAP"; sqlite3 -cmd ".timeout 10000" $R "update players set state=0; $QSQL"
 cp $SNAP /tmp/rust.db; sqlite3 /tmp/rust.db "update players set state=0; $QSQL"
-MP=$(pgrep -af "memcached .*-l 127.0.0.1" | grep -o -- "-p [0-9]*" | head -1 | cut -c4-); python3 -c "import socket;s=socket.create_connection(('127.0.0.1',$MP));s.send(b'flush_all\r\n');s.recv(10)"
+for MP in $(pgrep -af "memcached .*-l 127.0.0.1" | grep -v -- "-p ${RUST_MC_PORT:-11411}" | grep -o -- "-p [0-9]*" | cut -c4-); do python3 -c "import socket;s=socket.create_connection(('127.0.0.1',$MP));s.send(b'flush_all\r\n');s.recv(10)"; done
 pkill -f "unlight-server --service"; sleep 0.3
 . /home/user/Unlight/server-rs/tools/compare/rust-memcache.sh
 for sp in auth:14001 lobby:14002 data:14003 raid:14050 raid-rank:14070 raid-chat:14090 raid-data:14100; do

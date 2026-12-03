@@ -293,8 +293,12 @@ impl Quest {
     }
 
     /// `get_position_enemy(pos)`.
-    pub async fn position_enemy(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<i64> {
-        Ok(self.land(pool, pos).await?.map_or(0, |l| l.0))
+    /// `None`: the land's `monstar_no` is nil.
+    pub async fn position_enemy(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<Option<i64>> {
+        let Some(id) = Self::at(&self.lands, pos) else { return Ok(Some(0)) };
+        let r: Option<(Option<i64>,)> =
+            sqlx::query_as("SELECT monstar_no FROM quest_lands WHERE id = ?").bind(id).fetch_optional(pool).await?;
+        Ok(r.map_or(Some(0), |r| r.0))
     }
 
     /// `get_land_id(pos)` (`land_set[pos]`).
@@ -729,7 +733,8 @@ impl LiveAvatar {
             self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
         } else {
             self.refresh().await?;
-            let f_pow = n(self.row.quest_find_pow).max(1);
+            // get_quest_find_pow: `nil < 1` raises.
+            let f_pow = self.row.quest_find_pow.ok_or_else(|| anyhow::anyhow!("undefined method `<' for nil:NilClass"))?.max(1);
             let Some(timer) = timer else { anyhow::bail!("no implicit conversion from nil to integer") };
             let qid = get_quest_id(&self.pool, map_id, clear_num, timer, cleared).await?;
             // set_find_time(timer, f_pow)
@@ -768,7 +773,7 @@ impl LiveAvatar {
         if inv.avatar_id != Some(self.id()) {
             return Ok(());
         }
-        let status = n(inv.status);
+        let Some(status) = inv.status else { anyhow::bail!("undefined method `<' for nil:NilClass") };
         if status < state || status == QS_PRESENTED {
             let mut cols = Vec::new();
             if inv.status != Some(state) {
@@ -1165,7 +1170,7 @@ impl LiveAvatar {
             self.id(),
             &name,
             n(self.row.quest_point),
-            n(self.row.server_type),
+            crate::db::ranking::st_of(self.row.server_type),
         )
         .await
     }
@@ -1215,7 +1220,15 @@ impl LiveAvatar {
             .await?;
         let me = n(self.row.player_id);
         let friend = match a {
-            Some((_, pid, _)) => crate::db::social::is_friend(&self.pool, me, n(pid), n(self.row.server_type)).await?,
+            Some((_, pid, _)) => {
+                // `self.player.friend?`: the player's own server type.
+                let st: Option<Option<i64>> = sqlx::query_scalar("SELECT server_type FROM players WHERE id = ?")
+                    .bind(self.row.player_id)
+                    .fetch_optional(&self.pool)
+                    .await?;
+                let Some(st) = st else { anyhow::bail!("undefined method `friend?' for nil:NilClass") };
+                crate::db::social::is_friend(&self.pool, me, n(pid), st).await?
+            }
             None => false,
         };
         let Some((_, a_pid, a_max)) = a.filter(|_| friend) else { return Ok(ERROR_SEND_QUEST) };
@@ -1346,7 +1359,8 @@ impl LiveAvatar {
             self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
         } else {
             self.refresh().await?;
-            let f_pow = n(self.row.quest_find_pow).max(1);
+            // get_quest_find_pow: `nil < 1` raises.
+            let f_pow = self.row.quest_find_pow.ok_or_else(|| anyhow::anyhow!("undefined method `<' for nil:NilClass"))?.max(1);
             quest_map(&self.pool, map_id).await?.ok_or_else(no_map)?;
             let qid = get_quest_id(&self.pool, map_id, clear_num, timer, false).await?;
             // set_find_time(timer, f_pow)

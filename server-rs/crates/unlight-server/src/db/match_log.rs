@@ -21,10 +21,10 @@ async fn avatar_row(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(i64, O
     Ok(sqlx::query_as("SELECT id, player_id, point, server_type FROM avatars WHERE id = ?").bind(id).fetch_optional(pool).await?)
 }
 
-async fn player_server_type(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<i64>> {
+async fn player_server_type(pool: &SqlitePool, pid: i64) -> anyhow::Result<Option<Option<i64>>> {
     let r: Option<Option<i64>> =
         sqlx::query_scalar("SELECT server_type FROM players WHERE id = ?").bind(pid).fetch_optional(pool).await?;
-    Ok(r.map(|v| v.unwrap_or(0)))
+    Ok(r)
 }
 
 /// `avatar.duel_deck.cards_id` (the current deck's card ids).
@@ -87,11 +87,11 @@ impl MatchLog {
         channel_id: i64,
         match_name: &[u8],
         match_stage: i64,
-        avatar_ids: &[i64],
+        avatar_ids: &[Option<i64>],
         rule: i64,
         uid: &str,
         cpu_card_data_id: i64,
-        server_type: i64,
+        server_type: Option<i64>,
         watch_mode: i64,
         get_bp: i64,
         channel_rule: i64,
@@ -106,8 +106,8 @@ impl MatchLog {
         .bind(match_name)
         .bind(match_stage)
         .bind(rule)
-        .bind(avatar_ids.first().copied())
-        .bind(avatar_ids.get(1).copied())
+        .bind(avatar_ids.first().copied().flatten())
+        .bind(avatar_ids.get(1).copied().flatten())
         .bind(MATCH_OK)
         .bind(cpu_card_data_id)
         .bind(watch_mode)
@@ -198,7 +198,12 @@ impl MatchLog {
             }
         }
         let (a_pid, a_st) = (a.1.unwrap_or(0), a.3.unwrap_or(0));
-        let Some(a_pl_st) = player_server_type(pool, a_pid).await? else {
+        // `a_avatar.player.friend?(b_avatar.player.id)`: the argument is read before the call.
+        let a_pl = player_server_type(pool, a_pid).await?;
+        if player_server_type(pool, b.1.unwrap_or(0)).await?.is_none() {
+            anyhow::bail!("undefined method `id' for nil:NilClass")
+        }
+        let Some(a_pl_st) = a_pl else {
             anyhow::bail!("undefined method `friend?' for nil:NilClass")
         };
         let _ = a_st;

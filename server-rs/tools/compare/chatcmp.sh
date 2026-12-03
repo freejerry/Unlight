@@ -28,7 +28,7 @@ sqlite3 -cmd ".timeout 10000" $R ".restore $GS"; sqlite3 $R "update players set 
 pkill -f "unlight-server --service"; cp $GS /tmp/rust.db; sqlite3 /tmp/rust.db "update players set state=0"
 for sp in auth:14001 global-chat:14020; do ($B --service ${sp%%:*} --db /tmp/rust.db -p ${sp##*:} > /tmp/rust-${sp%%:*}.log 2>&1 &); done
 until (exec 3<>/dev/tcp/127.0.0.1/14020) 2>/dev/null && (exec 3<>/dev/tcp/127.0.0.1/14001) 2>/dev/null; do sleep 0.3; done
-MP=$(pgrep -af "memcached .*-l 127.0.0.1" | grep -o -- "-p [0-9]*" | head -1 | cut -c4-); python3 -c "import socket;s=socket.create_connection(('127.0.0.1',$MP));s.send(b'flush_all\r\n');s.recv(10)"
+for MP in $(pgrep -af "memcached .*-l 127.0.0.1" | grep -v -- "-p ${RUST_MC_PORT:-11411}" | grep -o -- "-p [0-9]*" | cut -c4-); do python3 -c "import socket;s=socket.create_connection(('127.0.0.1',$MP));s.send(b'flush_all\r\n');s.recv(10)"; done
 for side in "ruby 13" "rust 14"; do set -- $side
   $P --auth 127.0.0.1:${2}001 --data 127.0.0.1:${2}020 --proto global_chat --pace 1 --wait ${GWAIT:-45} --user player2 --pass playpass2 > $O/$1-$N-g2.txt 2>&1 &
   (sleep 4; exec $P --auth 127.0.0.1:${2}001 --data 127.0.0.1:${2}020 --proto global_chat --pace 2 --wait 5 --user player1 --pass playpass1 $G1 > $O/$1-$N-g1.txt 2>&1) &

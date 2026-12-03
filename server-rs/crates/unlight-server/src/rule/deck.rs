@@ -109,6 +109,11 @@ impl Card {
     }
 }
 
+/// A nil drawn from the Deck (`append_joker_card` puts one there when no
+/// joker is left). It goes into the hand like the original's nil, and any
+/// use of it as a card fails, as a method call on nil raises.
+pub const NIL_CARD: usize = usize::MAX;
+
 /// Deck / EventDeck state.
 #[derive(Clone, Debug, Default)]
 pub struct DeckSt {
@@ -275,6 +280,9 @@ impl World {
         let dk = self.deck_mut(d);
         if dk.event {
             dk.using.push(c);
+        } else if c == NIL_CARD {
+            // `@deck_cards.delete(nil)` drops every nil and keeps nothing.
+            dk.deck_cards.retain(|x| x.is_some());
         } else {
             let before = dk.deck_cards.len();
             dk.deck_cards.retain(|x| *x != Some(c));
@@ -371,7 +379,8 @@ impl World {
                         if self.deck.deck_cards.is_empty() && self.ev(d, "deck_init_event", vec![]) == V::I(0) {
                             break;
                         }
-                        let c = self.deck.deck_cards.last().copied().flatten().expect("nil in deck");
+                        // The nil `append_joker_card` leaves when no joker is left is drawn too.
+                        let c = self.deck.deck_cards.last().copied().flatten().unwrap_or(NIL_CARD);
                         ret.push(V::Card(c));
                         self.use_card(d, c);
                     }

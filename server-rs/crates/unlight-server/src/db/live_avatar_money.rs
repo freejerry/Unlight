@@ -314,12 +314,12 @@ pub async fn infection_serial_check(
     pool: &SqlitePool,
     serial: &str,
     player_id: i64,
-    server_type: i64,
+    server_type: Option<i64>,
 ) -> anyhow::Result<bool> {
     let set_serial = serial.replace('-', "");
     crate::db::sql_literal_check(&set_serial)?;
     let (used,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM infection_collabo_serials WHERE (serial = ? OR player_id = ?) AND server_type = ?",
+        "SELECT COUNT(*) FROM infection_collabo_serials WHERE (serial = ? OR player_id = ?) AND server_type IS ?",
     )
     .bind(&set_serial)
     .bind(player_id)

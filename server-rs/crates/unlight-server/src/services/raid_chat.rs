@@ -64,10 +64,14 @@ pub async fn update_boss_hp(
             msg_data.push(log.boss_name.clone().ok_or_else(|| nil("force_encoding"))?);
         }
         msg_data.push(log.damage.map_or(String::new(), |d| d.to_string()));
-        let state = prf.as_ref().ok_or_else(|| nil("state"))?.state.unwrap_or(0);
+        let state = prf.as_ref().ok_or_else(|| nil("state"))?.state;
+        // `[nil].pack('N')` in the send method.
+        let packed = |v: Option<i64>| v.ok_or_else(|| anyhow::anyhow!("no implicit conversion of nil into Integer"));
+        let damage = packed(log.damage)?;
+        let state = packed(state)?;
         emit(BossHpMsg::Damage(
             prf_id,
-            log.damage.unwrap_or(0) as u32,
+            damage as u32,
             format!("{prf_id}:{msg_type}:{}", msg_data.join(",")),
             state as u32,
             false,

@@ -8,7 +8,7 @@ export UNLIGHT_CONSTDATA_ENCRYPTKEY=56a97f3d930548ec8e65729c91804076a97aad84dcc4
 echo $SEED > /tmp/claude-0/qd/seed
 sqlite3 $R ".restore /tmp/snapshot.db"; sqlite3 $R "update players set state=0; $QSQL"
 cp /tmp/snapshot.db /tmp/rust.db; sqlite3 /tmp/rust.db "update players set state=0; $QSQL"
-MP=$(pgrep -af "memcached .*-l 127.0.0.1" | grep -o -- "-p [0-9]*" | head -1 | cut -c4-); python3 -c "import socket;s=socket.create_connection(('127.0.0.1',$MP));s.send(b'flush_all\r\n');s.recv(10)"
+for MP in $(pgrep -af "memcached .*-l 127.0.0.1" | grep -v -- "-p ${RUST_MC_PORT:-11411}" | grep -o -- "-p [0-9]*" | cut -c4-); do python3 -c "import socket;s=socket.create_connection(('127.0.0.1',$MP));s.send(b'flush_all\r\n');s.recv(10)"; done
 pkill -f "unlight-server --service"; sleep 0.3
 . /home/user/Unlight/server-rs/tools/compare/rust-memcache.sh
 ($B --service auth --db /tmp/rust.db -p 14001 > /tmp/rust-auth.log 2>&1 &)

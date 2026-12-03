@@ -53,7 +53,7 @@ impl FriendLink {
 const LINK_COLS: &str = "relating_player_id, related_player_id, friend_type";
 const EITHER_SIDE: &str = "(relating_player_id = ? OR related_player_id = ?)";
 
-async fn count(pool: &SqlitePool, sql: &str, binds: &[i64]) -> sqlx::Result<i64> {
+async fn count(pool: &SqlitePool, sql: &str, binds: &[Option<i64>]) -> sqlx::Result<i64> {
     let mut q = sqlx::query_as::<_, (i64,)>(sql);
     for b in binds {
         q = q.bind(b);
@@ -76,27 +76,27 @@ pub struct FriendList {
 pub async fn friend_list(
     pool: &SqlitePool,
     me: i64,
-    server_type: i64,
+    server_type: Option<i64>,
     kind: i64,
     offset: i64,
     count_: Option<i64>,
 ) -> sqlx::Result<Option<FriendList>> {
     let fl_num = count(
         pool,
-        &format!("SELECT COUNT(*) FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type = ?"),
-        &[me, me, TYPE_FRIEND, server_type],
+        &format!("SELECT COUNT(*) FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type IS ?"),
+        &[Some(me), Some(me), Some(TYPE_FRIEND), server_type],
     )
     .await?;
     let bl_num = count(
         pool,
-        "SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ? AND friend_type = ? AND server_type = ?",
-        &[me, TYPE_BLOCK, server_type],
+        "SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ? AND friend_type = ? AND server_type IS ?",
+        &[Some(me), Some(TYPE_BLOCK), server_type],
     )
     .await?;
     let rq_num = count(
         pool,
-        &format!("SELECT COUNT(*) FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type = ?"),
-        &[me, me, TYPE_CONFIRM, server_type],
+        &format!("SELECT COUNT(*) FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type IS ?"),
+        &[Some(me), Some(me), Some(TYPE_CONFIRM), server_type],
     )
     .await?;
     let links: Vec<FriendLink> = if matches!(kind, TYPE_FRIEND | TYPE_CONFIRM | TYPE_BLOCK) {
@@ -106,7 +106,7 @@ pub async fn friend_list(
         }
         let count_ = count_.unwrap_or(-1);
         sqlx::query_as(&format!(
-            "SELECT {LINK_COLS} FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type = ? \
+            "SELECT {LINK_COLS} FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type IS ? \
              ORDER BY id LIMIT ? OFFSET ?"
         ))
         .bind(me)
@@ -208,10 +208,28 @@ pub async fn comeback(pool: &SqlitePool, pid: i64, uid: &str) -> sqlx::Result<bo
 #[derive(Debug, Clone)]
 pub struct OtherAvatar {
     pub id: i64,
-    pub name: String,
-    pub level: i64,
+    pub name: Option<String>,
+    pub level: Option<i64>,
     pub parts: String,
-    pub point: i64,
+    pub point: Option<i64>,
+}
+
+impl OtherAvatar {
+    /// The cached array `[id, name, level, parts, point]`.
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!([self.id, self.name, self.level, self.parts, self.point])
+    }
+
+    pub fn from_json(v: &serde_json::Value) -> Option<OtherAvatar> {
+        let a = v.as_array()?;
+        Some(OtherAvatar {
+            id: a.first()?.as_i64()?,
+            name: a.get(1)?.as_str().map(str::to_string),
+            level: a.get(2)?.as_i64(),
+            parts: a.get(3)?.as_str()?.to_string(),
+            point: a.get(4)?.as_i64(),
+        })
+    }
 }
 
 pub async fn other_avatar_info(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<OtherAvatar>> {
@@ -231,16 +249,16 @@ pub async fn other_avatar_info(pool: &SqlitePool, id: i64) -> sqlx::Result<Optio
         .collect();
     Ok(Some(OtherAvatar {
         id,
-        name: name.unwrap_or_default(),
-        level: level.unwrap_or(0),
+        name,
+        level,
         parts: parts.join(","),
-        point: point.unwrap_or(0),
+        point,
     }))
 }
 
 /// `Channel::get_channel_list_info(server_type)`: the 19 comma lists of
 /// `sc_channel_list_info`, in the command's field order.
-pub async fn channel_list_info(pool: &SqlitePool, server_type: i64) -> sqlx::Result<[String; 19]> {
+pub async fn channel_list_info(pool: &SqlitePool, server_type: Option<i64>) -> sqlx::Result<[String; 19]> {
     #[derive(FromRow)]
     struct Ch {
         id: i64,
@@ -266,7 +284,7 @@ pub async fn channel_list_info(pool: &SqlitePool, server_type: i64) -> sqlx::Res
     let rows: Vec<Ch> = sqlx::query_as(
         "SELECT id, name, rule, max, host, port, chat_host, chat_port, duel_host, duel_port, watch_host, watch_port, \
          state, caption, count, penalty_type, cost_limit_min, cost_limit_max, watch_mode FROM channels \
-         WHERE server_type = ? ORDER BY `order`, id",
+         WHERE server_type IS ? ORDER BY `order`, id",
     )
     .bind(server_type)
     .fetch_all(pool)
@@ -332,8 +350,8 @@ const MAX_BLOCK_NUM: i64 = 10;
 
 /// `FriendLink::check_already_exist?`: the links a→b, or else b→a.
 /// `b` nil (a nil field) filters `IS NULL` like Sequel.
-pub(crate) async fn existing_links(pool: &SqlitePool, a: i64, b: Option<i64>, st: i64) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
-    let q = "SELECT id, friend_type FROM friend_links WHERE relating_player_id IS ? AND related_player_id IS ? AND server_type = ? ORDER BY id";
+pub(crate) async fn existing_links(pool: &SqlitePool, a: i64, b: Option<i64>, st: Option<i64>) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
+    let q = "SELECT id, friend_type FROM friend_links WHERE relating_player_id IS ? AND related_player_id IS ? AND server_type IS ? ORDER BY id";
     let links: Vec<(i64, Option<i64>)> = sqlx::query_as(q).bind(a).bind(b).bind(st).fetch_all(pool).await?;
     if !links.is_empty() {
         return Ok(links);
@@ -342,10 +360,10 @@ pub(crate) async fn existing_links(pool: &SqlitePool, a: i64, b: Option<i64>, st
 }
 
 /// `FriendLink::get_link` (its memcached lookup never takes effect).
-async fn link_num(pool: &SqlitePool, p: Option<i64>, st: i64) -> sqlx::Result<i64> {
+async fn link_num(pool: &SqlitePool, p: Option<i64>, st: Option<i64>) -> sqlx::Result<i64> {
     let (c,): (i64,) = sqlx::query_as(&format!(
         "SELECT COUNT(*) FROM friend_links WHERE (relating_player_id IS ? OR related_player_id IS ?) \
-         AND friend_type != {TYPE_BLOCK} AND server_type = ?"
+         AND friend_type != {TYPE_BLOCK} AND server_type IS ?"
     ))
     .bind(p)
     .bind(p)
@@ -364,7 +382,7 @@ async fn friend_max_of(pool: &SqlitePool, player_id: i64) -> sqlx::Result<Option
     Ok(r.map(|r| r.0))
 }
 
-async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64>, st: i64) -> sqlx::Result<()> {
+async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64>, st: Option<i64>) -> sqlx::Result<()> {
     let now = time::format(time::now());
     sqlx::query(
         "INSERT INTO friend_links (relating_player_id, related_player_id, friend_type, server_type, created_at, updated_at) \
@@ -383,7 +401,7 @@ async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64
 
 /// `Player#create_friend_link(o_id)`: 0 or an error number.
 /// `other` is None for a nil id: `Player[nil]` is nil and the links filter `IS NULL`.
-pub async fn create_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: i64) -> sqlx::Result<u32> {
+pub async fn create_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> sqlx::Result<u32> {
     let f_num = friend_max_of(pool, me).await?.flatten().unwrap_or(10);
     let other_exists: Option<(i64,)> = match other {
         Some(o) => sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(o).fetch_optional(pool).await?,
@@ -407,7 +425,7 @@ pub async fn create_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, 
 }
 
 /// `Player#confirm_friend_link(o_id)`.
-pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: i64) -> sqlx::Result<bool> {
+pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> sqlx::Result<bool> {
     if me == other {
         return Ok(false);
     }
@@ -426,7 +444,7 @@ pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: i64
 }
 
 /// `FriendLink::delete_link`.
-pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: i64) -> sqlx::Result<bool> {
+pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> sqlx::Result<bool> {
     if Some(me) == other {
         return Ok(false);
     }
@@ -438,11 +456,11 @@ pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, 
 }
 
 /// `FriendLink::create_block_link`: `Ok(0)` or an error number.
-pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: i64) -> sqlx::Result<u32> {
+pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> sqlx::Result<u32> {
     let blocked = count(
         pool,
-        &format!("SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ? AND related_player_id = ? AND friend_type = {TYPE_BLOCK} AND server_type = ?"),
-        &[other, me, st],
+        &format!("SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ? AND related_player_id = ? AND friend_type = {TYPE_BLOCK} AND server_type IS ?"),
+        &[Some(other), Some(me), st],
     )
     .await?;
     if blocked != 0 {
@@ -450,8 +468,8 @@ pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: i64) 
     }
     let mine = count(
         pool,
-        &format!("SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ? AND friend_type = {TYPE_BLOCK} AND server_type = ?"),
-        &[me, st],
+        &format!("SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ? AND friend_type = {TYPE_BLOCK} AND server_type IS ?"),
+        &[Some(me), st],
     )
     .await?;
     if mine >= MAX_BLOCK_NUM {
@@ -463,10 +481,10 @@ pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: i64) 
 }
 
 /// `Player#friend?(f_id)`: a friend link (not a block) between the players.
-pub async fn is_friend(pool: &SqlitePool, me: i64, other: i64, st: i64) -> sqlx::Result<bool> {
+pub async fn is_friend(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> sqlx::Result<bool> {
     let links: Vec<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
         "SELECT relating_player_id, related_player_id, friend_type FROM friend_links \
-         WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type IS NOT ? AND server_type = ?",
+         WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type IS NOT ? AND server_type IS ?",
     )
     .bind(me)
     .bind(me)

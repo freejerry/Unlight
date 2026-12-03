@@ -263,9 +263,9 @@ impl World {
         let fc = self.ents[foe].current_chara_card_no;
         let mut attack_phase_feats: Vec<i64> = Vec::new();
         for fid in self.get_feat_ids(foe, fc.idx()) {
-            let f = &self.m.feat(fid).row;
-            if f.caption.contains("[攻撃:") {
-                attack_phase_feats.push(f.feat_no);
+            let f = self.m.feat(fid);
+            if f.caption().contains("[攻撃:") {
+                attack_phase_feats.push(f.row.feat_no);
             }
         }
         let (mut ids, mut feats_nums, mut feats_index_sums, mut powers) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -1340,7 +1340,7 @@ impl World {
                 if fe(self, FEAT_SCHNEEPART) {
                     if self.duel.tmp_damage > 1 && fe(self, FEAT_LICHTZWANG) && self.ents[owner].current_hit_point() > 0 {
                         // Feat.pow(FEAT_SCHNEEPART): the feat number used as a feat id
-                        let d = (self.duel.tmp_damage / self.m.feat(FEAT_SCHNEEPART).row.pow).to_i();
+                        let d = (self.duel.tmp_damage / self.m.feat(FEAT_SCHNEEPART).pow()).to_i();
                         self.healed_event(owner, d);
                     }
                     self.set_fe(s, i, FEAT_SCHNEEPART, false);
@@ -1850,7 +1850,7 @@ impl World {
                         let v = self.charas[owner][k].status[STATE_CONTROL];
                         self.on_buff_event(s, i, true, k as i64, STATE_CONTROL, v[0], v[1]);
                         let cid = self.charas[owner][k].row.charactor_id;
-                        let revisers = self.m.charactors.get(&cid).is_some_and(|c| c.1.split(',').any(|a| a == "revisers"));
+                        let revisers = self.m.chara_attribute_includes(cid, "revisers");
                         if !revisers && self.set_state(owner, k, STATE_SEAL, 1, 3) {
                             let v = self.charas[owner][k].status[STATE_SEAL];
                             self.on_buff_event(s, i, true, k as i64, STATE_SEAL, v[0], v[1]);

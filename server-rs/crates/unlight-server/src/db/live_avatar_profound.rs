@@ -462,7 +462,8 @@ impl LiveAvatar {
         rand: &mut (dyn FnMut(i64) -> i64 + Send),
     ) -> anyhow::Result<()> {
         let pool = self.pool_c();
-        if n(inv.btl_count) <= 0 {
+        let Some(btl_count) = inv.btl_count else { anyhow::bail!("undefined method `<=' for nil:NilClass") };
+        if btl_count <= 0 {
             let data_id = inv.need_data(&pool, "id").await?.id;
             self.check_raid_btl_cnt_record(data_id).await?;
         }
@@ -655,14 +656,14 @@ impl LiveAvatar {
 
     /// `get_profound_rank(inv_id)`: `[prf_id, rank]`; `None` when the avatar's
     /// cached `profound_inventories` has no such inventory.
-    pub async fn get_profound_rank(&mut self, inv_id: i64) -> anyhow::Result<Option<(i64, SelfRank)>> {
+    pub async fn get_profound_rank(&mut self, inv_id: i64) -> anyhow::Result<Option<(Option<i64>, SelfRank)>> {
         let pool = self.pool_c();
         if self.prf_invs.is_none() {
             self.prf_invs = Some(ProfoundInventory::of_avatar(&pool, self.id()).await?);
         }
         let Some(inv) = self.prf_invs.as_mut().unwrap().iter_mut().find(|i| i.id == inv_id) else { return Ok(None) };
         let rank = inv.get_profound_rank(&pool).await?;
-        Ok(Some((n(inv.profound_id), rank)))
+        Ok(Some((inv.profound_id, rank)))
     }
 }
 

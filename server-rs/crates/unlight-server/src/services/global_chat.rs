@@ -54,7 +54,8 @@ pub enum Control {
 
 struct Recipient {
     player_id: i64,
-    server_type: i64,
+    /// A nil server type compares equal to a nil one only.
+    server_type: Option<i64>,
     tx: mpsc::UnboundedSender<Control>,
 }
 
@@ -344,7 +345,6 @@ impl GlobalChatServer {
         let owner: Option<(Option<i64>, Option<String>)> =
             sqlx::query_as("SELECT server_type, name FROM players WHERE id = ?").bind(owner_id).fetch_optional(&self.pool).await?;
         let Some((owner_st, player_name)) = owner else { return Ok(()) };
-        let owner_st = owner_st.unwrap_or(0);
         let name: Option<(Option<String>,)> =
             sqlx::query_as("SELECT name FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1")
                 .bind(owner_id)
@@ -359,7 +359,7 @@ impl GlobalChatServer {
         // FriendLink::is_blocked(owner, recipient): the owner's block links.
         let blocked: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
             "SELECT relating_player_id, related_player_id FROM friend_links \
-             WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type = ? AND server_type = ?",
+             WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type = ? AND server_type IS ?",
         )
         .bind(owner_id)
         .bind(owner_id)
@@ -400,7 +400,7 @@ impl GlobalChatServer {
         if let Some(p) = &conn.session.player {
             self.state.lock().unwrap().set_recipient(Recipient {
                 player_id: p.id,
-                server_type: p.server_type.unwrap_or(0),
+                server_type: p.server_type,
                 tx: ctx.control_sender(),
             });
         }

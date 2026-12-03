@@ -55,14 +55,9 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     .fetch_all(pool)
     .await?
     {
-        let row = FeatRow {
-            id,
-            feat_no: n(no),
-            pow: n(pow),
-            dice_attribute: da.unwrap_or_default(),
-            caption: cap.unwrap_or_default(),
-            condition: cond.unwrap_or_default(),
-        };
+        // A nil feat_no breaks the generated FeatChecker source the original evaluates when it loads.
+        let Some(no) = no else { anyhow::bail!("syntax error in the generated feat checker (Feat {id} has no feat_no)") };
+        let row = FeatRow { id, feat_no: no, pow, dice_attribute: da, caption: cap, condition: cond.unwrap_or_default() };
         m.feats.insert(id, Feat::new(row));
     }
     for (id, no, pow) in sqlx::query_as::<_, (i64, Option<i64>, Option<i64>)>(
@@ -79,7 +74,7 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     .fetch_all(pool)
     .await?
     {
-        m.charactors.insert(id, (n(parent), attr.unwrap_or_default()));
+        m.charactors.insert(id, (n(parent), attr));
         m.charactor_names.insert(id, name.unwrap_or_default());
     }
     type Rd = (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
@@ -101,19 +96,19 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
         m.reward_datas.insert(
             a.0,
             RewardRow {
-                exps: n(a.1),
-                gems: n(a.2),
-                item_id: n(a.3),
-                item_num: n(a.4),
-                own_card_lv: n(a.5),
-                own_card_num: n(a.6),
-                random_card_rarity: n(a.7),
-                random_card_num: n(b.0),
-                rare_card_lv: n(b.1),
-                event_card_id: n(b.2),
-                event_card_num: n(b.3),
-                weapon_card_id: n(b.4),
-                weapon_card_num: n(b.5),
+                exps: a.1,
+                gems: a.2,
+                item_id: a.3,
+                item_num: a.4,
+                own_card_lv: a.5,
+                own_card_num: a.6,
+                random_card_rarity: a.7,
+                random_card_num: b.0,
+                rare_card_lv: b.1,
+                event_card_id: b.2,
+                event_card_num: b.3,
+                weapon_card_id: b.4,
+                weapon_card_num: b.5,
             },
         );
     }
@@ -123,7 +118,7 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     .fetch_all(pool)
     .await?
     {
-        m.cc_search.push(CcSearch { id, name: name.unwrap_or_default(), rarity: n(rarity), level: n(level), charactor_id: n(cid) });
+        m.cc_search.push(CcSearch { id, name, rarity, level, charactor_id: cid });
     }
     for id in [crate::rule::passives::TRANSFORM_OF_FIRE_CARD_ID] {
         if let Some(row) = chara_card(pool, &m, id).await? {
@@ -165,11 +160,21 @@ pub async fn chara_card(pool: &SqlitePool, m: &Master, id: i64) -> anyhow::Resul
         kind: n(r.7),
         deck_cost: n(r.8),
         charactor_id: n(r.9),
-        feats: feats.into_iter().filter(|f| m.feats.contains_key(&f.0)).map(|f| (m.feat(f.0).row.feat_no, f.0)).collect(),
+        // `init_card`: `f.feat.feat_no` / `s.passive_skill.passive_skill_no` raise for a missing row.
+        feats: feats
+            .into_iter()
+            .map(|f| match m.feats.get(&f.0) {
+                Some(x) => Ok((x.row.feat_no, f.0)),
+                None => Err(anyhow::anyhow!("undefined method `feat_no' for nil:NilClass")),
+            })
+            .collect::<anyhow::Result<_>>()?,
         passives: passives
             .into_iter()
-            .filter_map(|p| m.passive_skills.get(&p.0).map(|x| (x.0, p.0)))
-            .collect(),
+            .map(|p| match m.passive_skills.get(&p.0) {
+                Some(x) => Ok((x.0, p.0)),
+                None => Err(anyhow::anyhow!("undefined method `passive_skill_no' for nil:NilClass")),
+            })
+            .collect::<anyhow::Result<_>>()?,
     }))
 }
 
@@ -458,12 +463,15 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
             .bind(&name)
             .fetch_all(pool)
             .await?;
-        let cc = s(&cc)?;
-        // `chara_cards_id` is the Integer 1001 for an empty field, never equal to a deck's list.
-        let cards: Option<Vec<i64>> =
-            if cc.is_empty() { None } else { Some(ruby_split(&cc, '+').into_iter().map(crate::db::achievement::ruby_to_i).collect()) };
+        // `chara_cards_id` is the Integer 1001 for an empty field, never equal to a deck's list;
+        // a nil field raises where it is first read (the check of an existing deck, or create_cpu_card).
+        let chara_cards_id = || -> anyhow::Result<Option<Vec<i64>>> {
+            let cc = s(&cc)?;
+            Ok(if cc.is_empty() { None } else { Some(ruby_split(&cc, '+').into_iter().map(crate::db::achievement::ruby_to_i).collect()) })
+        };
         let mut keep = None;
         if let Some(&first) = decks.first() {
+            let cards = chara_cards_id()?;
             let same = match &cards {
                 Some(c) => {
                     deck_cards_id(pool, first).await? == *c
@@ -494,7 +502,7 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
                 .execute(pool)
                 .await?
                 .last_insert_rowid();
-            let Some(cards) = cards else { anyhow::bail!("undefined method `each_index' for 1001:Integer") };
+            let Some(cards) = chara_cards_id()? else { anyhow::bail!("undefined method `each_index' for 1001:Integer") };
             for (i, c) in cards.iter().enumerate() {
                 sqlx::query("INSERT INTO card_inventories (chara_card_deck_id, chara_card_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
                     .bind(deck)

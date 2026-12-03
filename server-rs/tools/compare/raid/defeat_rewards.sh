@@ -1,5 +1,5 @@
 # Two players, one after the other; the second defeats the boss; rewards and result ranking.
-Q="update chara_cards set ap=60, dp=60 where id in (1,21,31); update chara_cards set hp=${BHP:-70} where id=30025;"
+Q="update players set login_at=strftime('%Y-%m-%d %H:%M:%f','now') where login_at is not null; update chara_cards set ap=60, dp=60 where id in (1,21,31); update chara_cards set hp=${BHP:-70} where id=30025;"
 SNAP=/tmp/snapshot-raid.db DL=40 QSQL="$Q" ./rcmp.sh m4 ${SEED:-7} \
  "d2|data|player2|--send cs_get_profound=96ebc8e8813 --send cs_get_profound=96ebc8e8813" \
  "lobby2|lobby|player2|--send cs_new_profound_inventory_check --send cs_new_profound_inventory_check" \

@@ -49,6 +49,7 @@ use crate::db::match_log::{self, MatchLog};
 use crate::db::player::Player;
 use crate::db::watch_duel::WatchDuel;
 use crate::duel_ctrl::{self, MSG_FINISH, MSG_REWARD_DONE, MSG_WATCH, RULE_1VS1, RULE_3VS3};
+use crate::ticks;
 use crate::net::{ConnCtx, Service};
 use crate::rule::duel::{AiType, DuelParams, BATTLE_TIMEOUT_TURN, RESULT_LOSE, RESULT_WIN};
 use crate::rule::{Master, Obj, RubyRandom, World, V};
@@ -175,7 +176,25 @@ pub struct GameServer {
     /// `Channel.channel_list`: channel id → `penalty_type`, read at start.
     channels: HashMap<i64, Option<i64>>,
     master: tokio::sync::OnceCell<Arc<Master>>,
-    me: std::sync::Weak<GameServer>,
+    /// `MultiDuel`'s and `AI`'s `@@current_list`.
+    ticks: ticks::Shared<TickKey>,
+}
+
+/// An entry of the update lists: the duel, and the object (the duel's
+/// serial, or its AI's).
+#[derive(Clone)]
+struct TickKey {
+    duel: u64,
+    serial: u64,
+}
+
+impl ticks::Key for TickKey {
+    fn owner(&self) -> u64 {
+        self.duel
+    }
+    fn serial(&self) -> u64 {
+        self.serial
+    }
 }
 
 #[derive(Default)]
@@ -274,19 +293,30 @@ async fn side_card_ids(pool: &SqlitePool, st: &mut State, c: u64, multi: bool) -
 impl GameServer {
     pub async fn new(pool: SqlitePool, keys: ClientKeys) -> anyhow::Result<Arc<Self>> {
         let rows: Vec<(i64, Option<i64>)> = sqlx::query_as("SELECT id, penalty_type FROM channels").fetch_all(&pool).await?;
-        Ok(Arc::new_cyclic(|me| Self {
+        Ok(Arc::new(Self {
             pool,
             keys,
             online: OnlineList::default(),
             st: tokio::sync::Mutex::new(State::default()),
             channels: rows.into_iter().collect(),
             master: tokio::sync::OnceCell::new(),
-            me: me.clone(),
+            ticks: ticks::shared(),
         }))
     }
 
     /// `GameServer.setup` timers (`CharaCardDeck::initialize_CPU_deck` runs in main).
     pub fn spawn_timers(self: &Arc<Self>) {
+        // MultiDuel.update (0.3 s) and AI.update (1 s).
+        let me = Arc::downgrade(self);
+        ticks::spawn(self.ticks.clone(), Duration::from_millis(300), Duration::from_secs(1), move |kind, k| {
+            let me = me.clone();
+            async move {
+                match me.upgrade() {
+                    Some(s) => s.tick(kind, k).await,
+                    None => ticks::Ran::Raised,
+                }
+            }
+        });
         let me = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(60 / GAME_CHECK_CONNECT_INTERVAL as u64));
@@ -340,53 +370,49 @@ impl GameServer {
 
     // ------------------------------------------------------------ duels
 
-    /// Starts the duel's `MultiDuel.update` (0.3 s) and `AI.update` (1 s)
-    /// timers on one 0.1 s clock, so a tick running both updates the duel first.
-    fn spawn_ticker(&self, id: u64) {
-        let me = self.me.clone();
-        tokio::spawn(async move {
-            let mut tick: u64 = 0;
-            loop {
-                // An EventMachine periodic timer: the next tick is scheduled
-                // once this one's work is done, so two AI updates are always
-                // more than a second apart (the AI's one second waits count on it).
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                tick += 1;
-                let Some(s) = me.upgrade() else { break };
-                if tick % 3 == 0 && !s.tick(id, false).await {
-                    break;
-                }
-                if tick % 10 == 0 && !s.tick(id, true).await {
-                    break;
-                }
-            }
-        });
-    }
-
-    /// One update of duel `id`; false once it left the update lists.
-    async fn tick(&self, id: u64, ai: bool) -> bool {
+    /// One duel's `update` (or its AI's) in `MultiDuel.update` / `AI.update`.
+    async fn tick(&self, kind: ticks::Kind, k: TickKey) -> ticks::Ran {
         let mut st = self.st.lock().await;
-        let Some(d) = st.duels.get_mut(&id) else { return false };
-        let ai_alive = d.w.ai.as_ref().is_some_and(|a| a.alive);
-        if !d.alive || (d.w.duel.finished && !ai_alive) {
-            return false;
-        }
-        d.w.now = time::now_micros();
-        if ai {
-            if let Err(e) = d.w.ai_update_rescued() {
-                tracing::error!("GameServer: [AI:] fatal error {e}");
+        let mut raised = false;
+        let id = k.duel;
+        if let Some(d) = st.duels.get_mut(&id) {
+            d.w.now = time::now_micros();
+            let which = match kind {
+                ticks::Kind::Ai => "AI",
+                ticks::Kind::Duel => "DUEL",
+            };
+            let r = match kind {
+                ticks::Kind::Ai if d.w.ai.as_ref().is_some_and(|a| a.serial == k.serial) => d.w.ai_update_rescued(),
+                ticks::Kind::Duel if !d.w.duel.finished => d.w.duel_update_rescued(),
+                _ => Ok(()),
+            };
+            if let Err(e) = r {
+                tracing::error!("GameServer: [{which}:] fatal error {e}");
+                raised = true;
             }
-        } else if !d.w.duel.finished {
-            if let Err(e) = d.w.duel_update_rescued() {
-                tracing::error!("GameServer: [DUEL:] fatal error {e}");
+            if let Err(e) = self.pump(&mut st, id).await {
+                tracing::error!("GameServer: [{which}:] fatal error {e:#}");
+                raised = true;
             }
-        }
-        if let Err(e) = self.pump(&mut st, id).await {
-            let which = if ai { "AI" } else { "DUEL" };
-            tracing::error!("GameServer: [{which}:] fatal error {e:#}");
         }
         Self::gc(&mut st);
-        true
+        self.sync_ticks(&st);
+        if raised { ticks::Ran::Raised } else { ticks::Ran::Ok }
+    }
+
+    /// The update lists take on the duels and AIs created or ended since.
+    fn sync_ticks(&self, st: &State) {
+        let mut ids: Vec<u64> = st.duels.keys().copied().collect();
+        ids.sort_unstable();
+        let mut l = self.ticks.lock().unwrap();
+        l.retain_owners(|o| st.duels.contains_key(&o));
+        for id in ids {
+            let d = &st.duels[&id];
+            let duel = (d.alive && !d.w.duel.finished).then_some(d.w.serial);
+            l.sync(ticks::Kind::Duel, id, duel, |serial| TickKey { duel: id, serial });
+            let ai = d.w.ai.as_ref().filter(|a| a.alive).map(|a| a.serial);
+            l.sync(ticks::Kind::Ai, id, ai, |serial| TickKey { duel: id, serial });
+        }
     }
 
     /// Sends what the duel's controllers queued; at the finish marker applies
@@ -897,7 +923,6 @@ impl GameServer {
             let d = st.duels.get_mut(&id).unwrap();
             d.w.now = time::now_micros();
             d.w.ev(Obj::Duel, "three_to_three_duel", vec![]);
-            self.spawn_ticker(id);
             self.pump(st, id).await?;
         }
         // The watch data.
@@ -1468,6 +1493,11 @@ impl Service for GameServer {
         if let Err(e) = self.leave(conn, ctx).await {
             crate::net::reactor_crash("GameServer", &format!("{e:#}"));
         }
+    }
+
+    async fn after(&self, _conn: &mut GameConn, _ctx: &mut ConnCtx<Control>) {
+        let st = self.st.lock().await;
+        self.sync_ticks(&st);
     }
 
     async fn unbind(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>) {

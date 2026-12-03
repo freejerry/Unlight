@@ -130,6 +130,8 @@ fn names(rs: &[lobby::Response]) -> Vec<&'static str> {
 #[tokio::test]
 async fn daily_login_bonus_and_update_check() {
     let s = start().await;
+    // The weekly records' master rows: `inv.achievement.get_progress` raises without them.
+    sqlx::query("INSERT OR IGNORE INTO achievements (id) VALUES (288), (429)").execute(&s.pool).await.unwrap();
     let user = uniq("lobby");
     let (_a, uid, strong) = login(&s.auth, &user).await;
     make_avatar(&s.pool, uid, &format!("L{uid}")).await;
