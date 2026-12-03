@@ -286,9 +286,12 @@ python3 repro.py fz0142 data "cs_create_avatar_success" "logout" "cs_keep_alive"
 | 1abd065 | D1–D6、D8–D11、D13、D18、D19 | D7、D12、D14–D17、D20（新） |
 | 745d88b | 再加 D14、D15、D16、D17、D20 | D7、D12 |
 | dbd2b57 | 再加 D12（快取改用 memcached） | D7 |
+| 0059eca | 再加 D7（見下） | 無 |
 
 - D7：原版 Lobby 仍然卡在 42 億次迴圈；Rust 不再崩潰，但照常回覆（`cs_keep_alive` 有回）。
 - D16 在 dbd2b57 的探測仍看到差別，但這是測試環境：兩邊各接一台 memcached，兩台的秒鐘相位不同；Rust 送給 memcached 的 TTL 與原版同為 10 秒，正式環境共用同一台時沒有差別，不列為差異。
+- D16 共用同一台 memcached 重跑（`d16shared.sh`：原版改用 namespace `unlightr` 避免鍵相撞，Rust 接同一台）：三次都在 9.85 秒時兩邊同時失效，已一致。
+- D7（0059eca，`d7.sh`，每個伺服器程序 `ulimit -v 8000000`）：送出後兩邊 Lobby 都不再回應其他玩家的登入，之後程序結束。原版約 5～30 秒內結束（stderr 沒有訊息），Rust 不到 5 秒就以 `memory allocation of 8589934592 bytes failed` 結束；兩者都是記憶體耗盡，快慢取決於配置方式與主機記憶體，不列為差異。
 - D8：兩邊 Data 都結束程序（原版在連線關閉後才結束，緊接著檢查會誤以為還活著，要等幾秒再看）。
 
 ## 覆蓋範圍
@@ -313,7 +316,13 @@ python3 repro.py fz0142 data "cs_create_avatar_success" "logout" "cs_keep_alive"
 - 技能：462 張有 4 個以上技能的角色卡（`mk_skills_db.py` 分三批，每名玩家 3 張）各打一場 160 步的 PvP，共 95 組。94 組三方一致，1 組只差在全數字的房間號碼（比對工具的正規化漏掉，不是差異），1 組帳號沒有角色而跳過。實際發動 56 種不同的技能、28 種事件訊息；隨機出牌只打到一部分技能。
   - 不能同時跑多組：原版所有對戰共用程序內同一個 Kernel 亂數，`seedduel.rb` 每開一場就 `srand`，並行的對戰會互相重設亂數；Rust 每場對戰各有一個亂數產生器。正式環境沒有固定種子，這不算差異。
 - 商店、道具、合成、交換、成就：`mk_rich_db.py`（每個角色 1000 萬寶石、等級 50、各 80 個道具、20 個配件、20 張角色卡與 20 張裝備卡），Lobby 與 Data 共 100 條、每條 60 步、集中打 20 個相關命令。回覆與資料庫全部一致；過程中實際新增約 900 個道具、1,700 張卡、84 個配件、438 筆成就。第一次跑時找到 D20。
-- Raid 各階段：`mk_raid_low.py` 讓首領只剩 3 HP 或 1 HP（各 17 場首領戰，32 場一致、2 場兩份原版本身不同），以及首領已被擊破（Raid、RaidData、RaidRank、RaidChat、Lobby 共 17 條序列，回覆與資料庫一致）。隨機出牌沒有在首領戰中親手擊破首領，所以「擊破那一刻」的訊息沒有比對到。
+- Raid 各階段：`mk_raid_low.py` 讓首領只剩 3 HP 或 1 HP（各 17 場首領戰，32 場一致、2 場兩份原版本身不同），以及首領已被擊破（Raid、RaidData、RaidRank、RaidChat、Lobby 共 17 條序列，回覆與資料庫一致）。隨機出牌沒有在首領戰中親手擊破首領，這一項在第四輪補上。
+
+第四輪（rust-backend dbd2b57／0059eca）：
+
+- 首領戰中擊倒 Raid 首領：`mk_raid_low.py OUT 1`（首領只剩 1 HP），快照裡把劍與槍面數值都改成 9（三套伺服器用同一份，兩邊一樣），`raidkill.sh` 用 `FZ_GREEDY=1` 出牌（攻擊時只出符合距離的攻擊面、防禦時出防禦面）。17 場首領戰擊倒 3 隻首領：擊倒那一擊的 `sc_entrant_damaged_event`、`sc_raid_score_update`、勝利結算、擊破成就與報酬訊息三方逐訊息一致，資料庫（`profounds.state=2`、`defeat_avatar_id`）也一致（時間欄位除外）。
+- Quest 對 CPU，多技能角色卡牌組（`skills1.db`，CPU 也發動技能）：29 場，23 場一致，5 場兩份原版本身不同，1 場帳號沒有角色而跳過。
+- 0059eca 重跑 D1–D20 全部案例（`regress_alt.sh`、Raid 重播、PvP 第 108 組）：全部一致。PvP 第 108 組在 dbd2b57 與 0059eca 各有一次 Match 串流多一則 `sc_keep_alive`（位置在開房回覆之前，兩次分別出現在 A、B 兩邊）；單獨登入 Match 探測（`ka_probe.py`）三次都沒有，判斷是三套同時開房時的時序，未列為差異。
 
 ## 沒有涵蓋
 

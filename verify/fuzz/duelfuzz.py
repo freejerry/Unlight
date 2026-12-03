@@ -11,7 +11,7 @@ boundary, so per-step slices are only used to locate the first difference).
 
 usage: duelfuzz.py --players 0-20 --steps 120 --seed 1 --out DIR/duel.jsonl
 """
-import argparse, json, random, sqlite3, sys, time
+import argparse, json, os, random, sqlite3, sys, time
 sys.path.insert(0, '/tmp/fz/work')
 from fuzzlib import auth_login, service_login, decode_reply, encode_args, CMDS, SERVICE_TABLE, recv_index
 from difffuzz import par, norm_fields, H, RUBY, RUST, RUBY2
@@ -76,10 +76,16 @@ class View:
         self.attack = None
         self.finished = False
         self.reward = False
+        self.dist = 2
+        self.tried = set()
 
     def feed(self, msgs):
         for name, f in msgs:
             d = dict(f)
+            if name in ('sc_entrant_move_action', 'sc_duel_determine_move_phase') and isinstance(d.get('dist'), int):
+                self.dist = d['dist']
+            elif name == 'sc_three_to_three_duel_start' and isinstance(d.get('distance'), int):
+                self.dist = d['distance']
             if name in ('sc_duel_refill_phase', 'sc_duel_refill_event_phase', 'sc_entrant_special_event_card_dealed_event', 'sc_actioncard_chance_event'):
                 if name.startswith('sc_entrant') or name.startswith('sc_actioncard'):
                     if not d.get('player'):
@@ -98,10 +104,13 @@ class View:
                     self.hand.remove(cid)
             elif name == 'sc_duel_move_card_drop_phase_start':
                 self.phase = 'move'
+                self.tried = set()
             elif name == 'sc_duel_attack_card_drop_phase_start':
                 self.phase, self.attack = 'battle', bool(d.get('attack'))
+                self.tried = set()
             elif name == 'sc_duel_deffence_card_drop_phase_start':
                 self.phase, self.attack = 'battle', not bool(d.get('deffence'))
+                self.tried = set()
             elif name in ('sc_duel_chara_change_phase_start', 'sc_duel_dead_chara_change_phase_start'):
                 self.phase = 'change'
             elif name in ('sc_three_to_three_duel_finish', 'sc_one_to_one_duel_finish'):
@@ -112,8 +121,41 @@ class View:
                 self.finished = True
 
 
+CARD_TYPES = {}
+
+
+def card_types(cid):
+    """(u_type, b_type) of an action card: 1 sword, 2 arrow, 3 defence, 4 move, 5 special."""
+    if not CARD_TYPES:
+        db = sqlite3.connect('/tmp/fz/master.db')
+        CARD_TYPES.update({r[0]: (r[1], r[2]) for r in db.execute('select id, u_type, b_type from action_cards')})
+    return CARD_TYPES.get(cid, (0, 0))
+
+
+def greedy(v):
+    """FZ_GREEDY: play to hit (raid boss kill). Attack with every card whose face fits the distance,
+    defend with every defence face, never move."""
+    if v.phase == 'battle':
+        want = (1 if v.dist == 1 else 2) if v.attack else 3
+        for c in v.hand:
+            u, b = card_types(c)
+            if want in (u, b) and c not in v.tried:
+                v.tried.add(c)
+                return ('cs_attack_card_add' if v.attack else 'cs_deffence_card_add'), [c, 0, u == want]
+        return ('cs_attack_done' if v.attack else 'cs_deffence_done'), ['', '']
+    if v.phase == 'move':
+        return ('cs_init_done', ['', '']) if not v.tried else ('cs_move_done', [0, '', ''])
+    return None
+
+
 def pick(rng, v, noise):
     """Next command (name, args) from the client's view."""
+    if os.environ.get('FZ_GREEDY') and rng.random() > noise:
+        g = greedy(v)
+        if g:
+            if g[0] in ('cs_init_done',):
+                v.tried.add('init')
+            return g
     hand = v.hand or list(v.seen) or [1]
     card = lambda: rng.choice(hand) if rng.random() > 0.08 else rng.choice([0, -1, 999999, rng.choice(list(v.seen) or [1])])
     idx = lambda: rng.choice([0, 0, 1, 2, 3, 5]) if rng.random() > 0.05 else rng.choice([-1, 127, 255])

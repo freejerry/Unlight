@@ -13,9 +13,9 @@ chan() { sqlite3 "$1" "delete from channels; insert into channels(id,name,\"orde
 export BUNDLE_GEMFILE=/tmp/fz/gems/Gemfile
 if [ "$side" = ruby2 ]; then RSTAGE=/tmp/fz/ruby2/server; RBASE=15000; elif [ "$side" = ruby3 ]; then RSTAGE=/tmp/fz/ruby3/server; RBASE=16000; elif [ "$side" = ruby4 ]; then RSTAGE=/tmp/fz/ruby4/server; RBASE=18000; else RBASE=13000; fi
 # rust2: a second Rust stack on 17001.. with /tmp/fz/rustdb2 (for replays while a run uses the main stacks)
-RSDIR=/tmp/fz/rustdb; RSBASE=14000; RSMC=11215; if [ "$side" = rust2 ]; then RSDIR=/tmp/fz/rustdb2; RSBASE=17000; RSMC=11216; fi
+RSDIR=/tmp/fz/rustdb; RSBASE=14000; RSMC=${FZ_RSMC:-11215}; if [ "$side" = rust2 ]; then RSDIR=/tmp/fz/rustdb2; RSBASE=17000; RSMC=${FZ_RSMC:-11216}; fi
 if [ "$act" = down ]; then
-  if [ "${side#rust}" = "$side" ]; then pkill -f "ruby .*$RSTAGE/src" ; else pkill -f "unlight-server.*$RSDIR/"; fi
+  if [ "${side#rust}" = "$side" ]; then pkill -f "ruby .*$RSTAGE/src" ; else pkill -f "^[^ ]*unlight-server --service [a-z-]* --db $RSDIR/"; fi
   sleep 0.5; exit 0
 fi
 if [ "${side#rust}" = "$side" ]; then
