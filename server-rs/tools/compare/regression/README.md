@@ -25,3 +25,13 @@ and replays a recorded click script (`replay.py`, coordinates of the 760x680 sta
 `cmd-quest-tour.txt` logs in, opens the quest map and plays the first duel; `cmd-hall-tour.txt` logs
 in and visits deck, shop, item, library and darkroom. The duel dice are random, so the quest tour is
 judged from its screenshots turn by turn. 2026-12-03: both tours work on Rust.
+
+## Fixtures
+
+`fixtures/` holds what the runners read from `/tmp/accept`: the prose fixtures of qa.md as Ruby
+snippets (`fx-*.rb`, `mkuser*.rb`, `mkfix.rb`, `mkpeace.rb`, `questqa.rb`, run in the staged server
+directory after `sop.sh`), `lobby_wait.py` (the check_source_lobby wrapper of `sop-lobby.sh`),
+`rust-up*.sh` (start the Rust services on a stage), `serve-csv.py` (gateway with a patched quest
+catalogue). The password file `/tmp/accept/pw-file` is the playtest password of the frontend tools.
+Seeded Ruby (`RUNPY=`): a copy of the frontend's `tools/legacy-server` whose `run.py` carries
+`seeded-run.py.diff` and calls `patch_ruby.py`, so the staged Quest server takes `srand` from a seed file.

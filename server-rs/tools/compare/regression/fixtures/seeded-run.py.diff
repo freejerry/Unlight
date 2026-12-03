@@ -1,0 +1,98 @@
+--- /tmp/fe-latest/tools/legacy-server/run.py	2026-12-03 00:50:36.315328002 +0000
++++ /tmp/claude-0/qd/ls/tools/legacy-server/run.py	2026-12-01 07:58:05.227178334 +0000
+@@ -35,9 +35,6 @@
+     ("match", "matching", 12016, 3, 16),
+     ("chat", "chat", 12010, 3, 7),
+     ("watch", "watch", 12080, 3, 3),
+-)
+-
+-RAID_SERVICES = (
+     ("raid", "raid", 12050, 3, 3),
+     ("raid-rank", "raid_rank", 12070, 3, 3),
+     ("raid-chat", "raid_chat", 12090, 3, 3),
+@@ -90,6 +87,8 @@
+             check=True,
+         )
+ 
++    subprocess.run(["python3", "/tmp/claude-0/qd/patch_ruby.py", str(server)], check=True)
++    subprocess.run(["python3", "/tmp/claude-0/qd/patch_game.py", str(server)], check=True)
+     (server / "src/db_config.rb").write_text(
+         "module Unlight\n"
+         "  STORE_TYPE = :sqlite3\n"
+@@ -215,7 +214,6 @@
+         port += offset
+         command = [
+             "ruby", "-r", "optparse", "-r", str(HERE / "loopback.rb"),
+-            *(("-r", str(HERE / "duel-event-probe.rb")) if env.get("DUEL_EVENTS") else ()),
+             f"src/{entrypoint}.rb", "-p", str(port),
+         ]
+         if label in {"game", "match", "watch"}:
+@@ -280,8 +278,6 @@
+     service_specs = SERVICES if args.mode in {"serve", "smoke"} else ()
+     if args.match_channel:
+         service_specs += MATCH_SERVICES
+-    if args.raid:
+-        service_specs += RAID_SERVICES
+     service_ports = {label: port + port_offset for label, _, port, _, _ in service_specs}
+     for port in service_ports.values():
+         if not 1 <= port <= 65535:
+@@ -302,8 +298,6 @@
+             run_dir, args.checkout, args.revision, cache_port, args.master, args.mode == "serve"
+         )
+         env = service_environment(run_dir, server)
+-        if args.duel_events:
+-            env["DUEL_EVENTS"] = args.duel_events
+         cache = start_cache(stack, run_dir, server, env, cache_port)
+         prep_args = [args.playtest_user] if args.playtest_user else []
+         if args.playtest_first_quest:
+@@ -312,9 +306,7 @@
+         run_ruby("prepare.rb", prep_args, server, env, run_dir / "prepare.log", stdin=password)
+         if args.match_channel:
+             ports = [str(service_ports[label]) for label in ("match", "game", "chat", "watch")]
+-            fixture_env = dict(env, MATCH_CHANNEL_RULE=str(args.match_channel_rule), MATCH_CHANNEL_CPU=str(args.match_channel_cpu),
+-                               MATCH_CHANNEL_PENALTY=str(args.match_channel_penalty))
+-            run_ruby("match-channel-fixture.rb", ports, server, fixture_env, run_dir / "match-channel-fixture.log")
++            run_ruby("match-channel-fixture.rb", ports, server, env, run_dir / "match-channel-fixture.log")
+         if not service_specs:
+             characterize(args, run_dir, server, env)
+             return
+@@ -349,30 +341,10 @@
+     )
+     parser.add_argument("--playtest-user", help="Prompt for a local playtest account password.")
+     parser.add_argument(
+-        "--raid", action="store_true",
+-        help="Also start the Raid, RaidRank, RaidChat and RaidData services",
+-    )
+-    parser.add_argument(
+         "--match-channel", action="store_true",
+         help="Seed one isolated free channel and run Match, Chat and Watch with the standard services.",
+     )
+     parser.add_argument(
+-        "--match-channel-rule", type=int, default=0, choices=(0, 1, 2, 3, 4, 5, 6),
+-        help="Channel rule of the isolated channel: 0 free (default); 2, 4, 5 and 6 are quick match channels.",
+-    )
+-    parser.add_argument(
+-        "--match-channel-penalty", type=int, default=0, choices=(0, 1),
+-        help="penalty_type of the isolated channel: 0 the AI takes a lost player's seat, 1 the duel is aborted.",
+-    )
+-    parser.add_argument(
+-        "--match-channel-cpu", type=int, default=0,
+-        help="cpu_matching_type of the isolated channel: not 0 lets a quick match fall back to a CPU room.",
+-    )
+-    parser.add_argument(
+-        "--duel-events",
+-        help="Fire skill-only duel events at given turns (see duel-event-probe.rb), e.g. '2:max=6,lock=2;3:unlock'.",
+-    )
+-    parser.add_argument(
+         "--playtest-first-quest", action="store_true",
+         help="Prepare the original first quest for a disposable playtest account.",
+     )
+@@ -382,8 +354,6 @@
+     args = parser.parse_args()
+     if args.playtest_first_quest and (args.mode != "serve" or not args.playtest_user or not args.master):
+         parser.error("--playtest-first-quest requires serve, --playtest-user and --master")
+-    if args.mode == "characterize" and args.raid:
+-        parser.error("--raid requires serve or smoke")
+     if args.mode == "characterize" and args.match_channel:
+         parser.error("--match-channel requires serve or smoke")
+     if args.mode == "characterize" and (args.master or args.playtest_user):
