@@ -42,5 +42,8 @@ Seeded Ruby (`RUNPY=`): a copy of the frontend's `tools/legacy-server` whose `ru
 `raw-cmp.sh` then sends the same Data, Lobby and Quest command sequences to both and compares every reply
 as raw bytes (`PROBE_RAW=1 unlight-probe` prints the length and a hash of the decrypted wire body, still
 deflated). 2026-12-03: 86 replies, 84 byte-identical, 2 differ only in `remainTime` (a clock value).
+`SEED=n raw-cmp.sh stage` then `WAIT=25 raw-cmp.sh duel` plays the first quest duel on both with the same
+seed (Ruby needs the seeded run.py of fixtures/seeded-run.py.diff): seeds 7, 11 and 23 gave 226, 517 and 284
+replies, all byte-identical.
 The command fixture test (`every_command_matches_ruby`) compares every command's Ruby-encoded bytes,
 compressed ones included.

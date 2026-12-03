@@ -4,11 +4,12 @@
 # Stage first: MODE=ruby ./sop.sh rw 7000 4441 "--playtest-user rawqa --playtest-first-quest"
 cd /tmp/accept; P=/home/user/Unlight/server-rs/target/release/unlight-probe; U=${U:-rawqa}
 if [ "$1" = stage ]; then
-  MODE=ruby ./sop.sh rw 7000 4441 "--playtest-user $U --playtest-first-quest" > raw/stage.log 2>&1
+  echo ${SEED:-7} > /tmp/claude-0/qd/seed  # the seeded run.py (fixtures/seeded-run.py.diff) makes Ruby's duels use it
+  MODE=ruby RUNPY=${RUNPY:-/tmp/claude-0/qd/ls/tools/legacy-server/run.py} ./sop.sh rw 7000 4441 "--playtest-user $U --playtest-first-quest" > raw/stage.log 2>&1
   pkill -f "unlight-accept --service .* --db /tmp/accept/rwx/"; rm -rf /tmp/accept/rwx; mkdir -p rwx/app/server/data rwx/app/server/script
   cp rw/app/server/script/constdata_keys.rb rwx/app/server/script/
   sqlite3 rw/app/server/data/game_dev2.db ".backup /tmp/accept/rwx/app/server/data/game_dev2.db"
-  ./rust-up.sh rwx 7300; exit
+  UNLIGHT_DUEL_SEED=${SEED:-7} ./rust-up.sh rwx 7300; for p in 19301 19302 19303 19305; do until (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null; do sleep 0.5; done; done; exit
 fi
 D=""; for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 30 50 80; do D="$D --send cs_request_story_info=0;$n;0"; done
 for k in 0 1 2 3 4 5 6 7; do D="$D --send cs_request_rank_info=$k;0 --send cs_request_ranking_list=$k;0;10;0"; done
@@ -21,14 +22,18 @@ for s in 1 2 3 4 5 20 60 100; do Q="$Q --send cs_request_actioncard_info=$s --se
 run() { # tag port flags sends
   local tag=$1 port=$2 fl=$3; shift 3
   for side in "ruby 19001 $((19000+port))" "rust 19301 $((19300+port))"; do set -- $side "$@"; local sd=$1 a=$2 d=$3; shift 3
-    PROBE_RAW=1 timeout 400 $P --auth 127.0.0.1:$a --data 127.0.0.1:$d $fl --user $U --pass playpass1 --wait 4 --pace 1 "$@" > raw/$tag-$sd.txt 2>&1 &
+    PROBE_RAW=1 timeout 400 $P --auth 127.0.0.1:$a --data 127.0.0.1:$d $fl --user $U --pass playpass1 --wait ${WAIT:-4} --pace 1 "$@" > raw/$tag-$sd.txt 2>&1 &
   done; wait
 }
-run data 3 "" $D; run lobby 2 "--lobby" $L; run quest 5 "--quest" $Q
+if [ "$1" = duel ]; then
+  run duel 5 "--quest --autoplay" --send "cs_quest_confirm=1;1" --send "cs_quest_start=1;1" --send "cs_quest_next_land=1;1;1"; TAGS=duel
+else run data 3 "" $D; run lobby 2 "--lobby" $L; run quest 5 "--quest" $Q; TAGS="data lobby quest"; fi
+export TAGS
 python3 - <<'PY'
 import re
 tot=same=valdiff=rawonly=0
-for tag in ("data","lobby","quest"):
+import os
+for tag in os.environ["TAGS"].split():
     recs={}
     for sd in ("ruby","rust"):
         out=[];cur=None
