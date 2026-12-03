@@ -15,6 +15,8 @@ const FEAT_SLOT_COUNT = 4;
 const MAX_FEAT_EFFECT_NUMBER = 447; // Original CharaCardEvent effect numbers.
 const MAX_FEAT_CONDITION_BYTES = 256;
 const REFILL_ORIENTATION_BITS = 32;
+// A sanity bound on one deal. Flash sets none; a hand index above 127 is refused elsewhere.
+const MAX_DEAL_COUNT = 128;
 const NEW_STATUS = 0;
 const PENDING_STATUS = 4;
 const SEARCH_BASE_SECONDS = [0, 180, 600, 1800, 3600, 7200, 14400, 28800, 57600, 86400, 259200]; // Ruby QFT_SET.
@@ -886,10 +888,11 @@ export function readQuestTurnReply(reply) {
 function readRefillCards(reply, masked = false) {
   const ids = readDuelCardIds(reply, masked);
   const orientation = reply.uint();
-  if (ids.length > REFILL_ORIENTATION_BITS
-      || (ids.length < REFILL_ORIENTATION_BITS && (orientation >>> ids.length) !== 0)) {
+  if (ids.length < REFILL_ORIENTATION_BITS && (orientation >>> ids.length) !== 0) {
     throw new Error('Invalid quest refill reply.');
   }
+  // ActionCard.array2int_dir packs one bit a card into pack('N'), which keeps the low 32 bits, and Flash's
+  // int2BooleanArray reads `v >> i`, whose shift count wraps at 32: card 33 reads card 1's bit again. `>>>` wraps alike.
   return ids.map((id, index) => ({ id, up: ((orientation >>> index) & 1) === 1 }));
 }
 
@@ -950,7 +953,7 @@ export function readQuestSkillDealReply(reply, { masked = false } = {}) {
   const size = reply.int();
   reply.done();
   const event = reply.command === QUEST_SPECIAL_EVENT_DEAL_REPLY;
-  if (size < 0 || size > REFILL_ORIENTATION_BITS || (event ? (player ? size !== 0 : cards.length !== 0) : size !== cards.length)) {
+  if (size < 0 || size > MAX_DEAL_COUNT || (event ? (player ? size !== 0 : cards.length !== 0) : size !== cards.length)) {
     throw new Error('Invalid quest skill deal reply.');
   }
   return { player, cards: player ? cards : [], opponentDrawCount: player ? 0 : size };
@@ -966,7 +969,7 @@ function readQuestDeal(reply, masked = false) {
   const cards = readRefillCards(reply, masked);
   const count = reply.int();
   reply.done();
-  if (count < 0 || count > REFILL_ORIENTATION_BITS || (player ? cards.length !== count : cards.length !== 0)) {
+  if (count < 0 || count > MAX_DEAL_COUNT || (player ? cards.length !== count : cards.length !== 0)) {
     throw new Error('Invalid quest deal reply.');
   }
   return { player, cards, opponentDrawCount: player ? 0 : count };
