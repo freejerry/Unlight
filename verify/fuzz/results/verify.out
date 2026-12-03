@@ -1,0 +1,110 @@
+
+######## D3 truncated int (Lobby cs_achievement_special_clear_check, 0 of 4 bytes)
+>> raw cmd 36 
+   ruby [[["sc_update_achievement_info", [["achievements", ""], ["achievements_state", ""], ["achievements_progress", ""], ["achievements_end_at", "<T>"], ["achievements_code", ""]]], ["sc_update_achievement_info", [["achievements", ""], ["achievements_state", ""], ["achievements_progress", ""], ["achievements_end_at", "<T>"], ["achievements_code", ""]]]], true, false]
+   rust [[], true, false]
+   DIFFERENT
+
+######## D3 truncated int (Lobby cs_create_avatar without invite_code)
+>> raw cmd 10 00026e6e000531352c3130000131
+   ruby [[["sc_create_avatar_success", [["success", 1]]], ["sc_update_achievement_info", [["achievements", ""], ["achievements_state", ""], ["achievements_progress", ""], ["achievements_end_at", "<T>"], ["achievements_code", ""]]], ["sc_update_achievement_info", [["achievements", ""], ["achievements_state", ""], ["achievements_progress", ""], ["achievements_end_at", "<T>"], ["achievements_code", "
+   rust [[], true, false]
+   DIFFERENT
+
+######## D3 truncated int (Quest cs_get_quest without find_time)
+>> raw cmd 5 00000001
+   ruby [[["sc_get_quest", [["inv_id", 1], ["quest_id", 1039], ["find_at", "<T>"], ["pow", 100], ["state", 2], ["ba_name", "n"]]], ["sc_get_quest", [["inv_id", 2], ["quest_id", 326], ["find_at", "<T>"], ["pow", 100], ["state", 1], ["ba_name", "n"]]], ["sc_get_quest", [["inv_id", 3], ["quest_id", 940], ["find_at", "<T>"], ["pow", 100], ["state", 6], ["ba_name", "n"]]], ["sc_get_quest", [["inv_id", 
+   rust [[], true, false]
+   DIFFERENT
+
+######## D3 truncated int (Auth register without server_type)
+>> raw cmd 0 000474727531000161000831323334353637380001ab
+   ruby [[["regist_result", [["result", 0]]]], true, false]
+   rust [[], true, false]
+   DIFFERENT
+
+######## D4 NUL in string (Data cs_find_avatar, Lobby cs_check_avatar_name, Auth register)
+>> cs_find_avatar x:610062
+   ruby [[], true, false]
+   rust [[["sc_result_avatars_list", [["avatars", ""]]]], true, false]
+   DIFFERENT
+
+######## D4
+>> cs_check_avatar_name x:610062
+   ruby [[], true, false]
+   rust [[["sc_check_avatar_name", [["code", 0]]]], true, false]
+   DIFFERENT
+>> cs_create_avatar x:610062 s:1,5,10 s:1 0
+   ruby [[], true, false]
+   rust [[["sc_create_avatar_success", [["success", 1]]], ["sc_update_achievement_info", [["achievements", ""], ["achievements_state", ""], ["achievements_progress", ""], ["achievements_end_at", "<T>"], ["achievements_code", ""]]], ["sc_update_achievement_info", [["achievements", ""], ["achievements_state", ""], ["achievements_progress", ""], ["achievements_end_at", "<T>"], ["achievements_code", "
+   DIFFERENT
+
+######## D4
+>> register x:6e00 s:a s:12345678 s:ab 0
+   ruby [[], true, false]
+   rust [[["regist_result", [["result", 0]]]], true, false]
+   DIFFERENT
+
+######## D5 LIKE case and order (Data cs_find_avatar)
+>> cs_find_avatar s:A
+   ruby [[["sc_result_avatars_list", [["avatars", ""]]]], true, false]
+   rust [[["sc_result_avatars_list", [["avatars", "2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15,16,16,17,17,18,18,19,19,20,20,21,21,22,22,23,23,24,24,25,25,26,26,27,27,28,28,29,29,30,30,31,31,32,32,33,33,34,34,35,35,36,36,37,37,38,38,39,39,40,40,41,41,42,42,43,43,44,44,45,45,46,46,47,47,48,48,49,49,50,50,51,51,52,52,53,53,54,54,55,55,56,56,57,57,58,58,59,59,60,60,61,61,62,62
+   DIFFERENT
+>> cs_find_avatar s:av
+   ruby [[["sc_result_avatars_list", [["avatars", "2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15,16,16,17,17,18,18,19,19,20,20,21,21,22,22,23,23,24,24,25,25,26,26,27,27,28,28,29,29,30,30,31,31,32,32,33,33,34,34,35,35,36,36,37,37,38,38,39,39,40,40,41,41,42,42,43,43,44,44,45,45,46,46,47,47,48,48,49,49,50,50,51,51,52,52,53,53,54,54,55,55,56,56,57,57,58,58,59,59,60,60,61,61,62,62
+   rust [[["sc_result_avatars_list", [["avatars", "2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15,16,16,17,17,18,18,19,19,20,20,21,21,22,22,23,23,24,24,25,25,26,26,27,27,28,28,29,29,30,30,31,31,32,32,33,33,34,34,35,35,36,36,37,37,38,38,39,39,40,40,41,41,42,42,43,43,44,44,45,45,46,46,47,47,48,48,49,49,50,50,51,51,52,52,53,53,54,54,55,55,56,56,57,57,58,58,59,59,60,60,61,61,62,62
+   SAME
+
+######## D6 friend list count 0 (Data)
+>> cs_request_friend_list 1 0 0
+   ruby [[], true, false]
+   rust [[["sc_friend_list", [["id", ""], ["avatar_ids", ""], ["status", ""], ["sns_ids", ""], ["type", 1], ["offset", 0], ["fl_num", 3], ["bl_num", 0], ["rq_num", 2]]]], true, false]
+   DIFFERENT
+>> cs_request_friend_list 1 0 1
+   ruby [[["sc_friend_list", [["id", "108"], ["avatar_ids", "108"], ["status", "2"], ["sns_ids", "fz0106"], ["type", 1], ["offset", 0], ["fl_num", 3], ["bl_num", 0], ["rq_num", 2]]]], true, false]
+   rust [[["sc_friend_list", [["id", "108"], ["avatar_ids", "108"], ["status", "2"], ["sns_ids", "fz0106"], ["type", 1], ["offset", 0], ["fl_num", 3], ["bl_num", 0], ["rq_num", 2]]]], true, false]
+   SAME
+
+######## D9 player without avatar (Quest cs_get_quest bad map)
+>> cs_get_quest 2147483647 0
+   ruby [[["sc_error_no", [["error_type", 31]]]], true, false]
+   rust [[], true, false]
+   DIFFERENT
+
+######## D10 multibyte salt (Auth register)
+>> register s:mb1 s:a s:日本語テスト s:ab 0
+   ruby [[["regist_result", [["result", 0]]]], true, false]
+   rust [[["regist_result", [["result", 4]]]], true, false]
+   DIFFERENT
+>> register s:mb2 s:a s:éééé s:ab 0
+   ruby [[["regist_result", [["result", 0]]]], true, false]
+   rust [[["regist_result", [["result", 4]]]], true, false]
+   DIFFERENT
+
+######## D11 reregister short salt (Auth)
+>> register s:rr1 s:a s:12345678 s:ab 0
+   ruby [[["regist_result", [["result", 0]]]], true, false]
+   rust [[["regist_result", [["result", 0]]]], true, false]
+   SAME
+>> cs_reregister s:rr1 s:bc s:00 0
+   ruby [[], true, false]
+   rust [[], true, false]
+   SAME
+>> auth_start s:rr1 s:ab
+   ruby [[["auth_return", [["salt", "12345678"], ["server_pub_key", "<T>"]]]], true, false]
+   rust [[["auth_return", [["salt", "bc"], ["server_pub_key", "<T>"]]]], true, false]
+   DIFFERENT
+
+######## D2 framing
+short_len_by_1               ruby=(0, [], True, False) rust=(0, [], False, False)   <-- DIFFERENT
+long_len_by_1                ruby=(0, [], True, False) rust=(0, [], False, False)   <-- DIFFERENT
+half_frame                   ruby=(0, [], True, False) rust=(0, [], False, False)   <-- DIFFERENT
+frame_then_garbage           ruby=(1, ['sc_keep_alive'], True, False) rust=(1, ['sc_keep_alive'], False, False)   <-- DIFFERENT
+garbage_then_frame           ruby=(0, [], True, False) rust=(0, [], True, False)
+
+######## D8 Data process crash
+   ruby [[], false, true]
+   rust [[], false, true]
+   SAME
+port 13003 DEAD
+port 14003 alive

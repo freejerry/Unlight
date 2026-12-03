@@ -1,0 +1,3 @@
+#!/bin/sh
+# minimal stand-in: nkf -wLu --overwrite FILE  (inputs are already UTF-8; normalise CRLF to LF)
+f="$3"; sed -i 's/\r$//' "$f"
