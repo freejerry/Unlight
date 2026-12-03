@@ -433,40 +433,48 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 }
 
 #login-alert-message { margin: 0; overflow-wrap: anywhere; }
-/* Title alerts against the Flash dialogs (UL.css Alert: color #999999, font-size 11; Button themeColor #660000 for
-   the focus rectangle). Measured on「登錄完畢」, the login「Error」and the 150px registration「Error」: the message block
-   is centred between y 38 and the button, its lines left-aligned, and the 64×22 button ends 10px above the foot. */
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) #login-alert-title { padding-block-start: 3px; }
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) .login-alert-body {
-  position: absolute;
-  inset: 38px 0 10px;
+/* Flex Alerts against the Flash dialogs (UL.css Alert: color #999999, font-size 11; Button themeColor #660000 for the
+   focus rectangle). Measured on「登錄完畢」, the login「Error」, the 150px registration「Error」and the 198px wide
+   opponent-quit alert: the panel is as wide as the message plus 11px a side (174px at least), the message block is
+   centred between y 38 and the button with its lines left-aligned, and the 64×22 button ends 10px above the foot. */
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) {
+  --alert-height: 100px;
+  inline-size: max-content;
+  min-inline-size: 174px;
+  max-inline-size: 376px;
+  min-block-size: var(--alert-height);
+}
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) #login-alert-title { padding-block-start: 3px; }
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) .login-alert-body {
+  box-sizing: border-box;
+  min-block-size: calc(var(--alert-height) - 48px);
   grid-template-rows: 1fr 22px;
   align-items: center;
   gap: 0;
-  padding: 0;
+  margin-block-end: 10px;
+  padding: 0 11px;
   color: #999;
   font-size: 11px;
   line-height: 13.33px;
 }
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) #login-alert-message {
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) #login-alert-message {
   inline-size: max-content;
-  max-inline-size: 150px;
+  max-inline-size: 354px;
   text-align: left;
+  white-space: pre-line;
 }
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) #login-alert-ok {
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) #login-alert-ok {
   inline-size: 64px;
   padding: 1px 5px;
   border-width: 2px;
 }
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"]) #login-alert-ok:focus {
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) #login-alert-ok:focus {
   border-color: #650000 #640000 #4d0000;
   outline: none;
 }
-#login-alert[data-kind="registration-error"] { min-block-size: 150px; }
-#login-alert[data-kind="registration-error"] #login-alert-message { white-space: pre-line; }
-/* Alerter.showWithSize(…, 110) for the idle warnings; the warning keeps its line break. */
-#login-alert:is([data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) { min-block-size: 110px; }
-#login-alert[data-kind="no-operation-warning"] #login-alert-message { white-space: pre-line; }
+/* Alerter.showWithSize(…, 150) for a rejected registration and (…, 110) for the idle warnings. */
+#login-alert[data-kind="registration-error"] { --alert-height: 150px; }
+#login-alert:is([data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) { --alert-height: 110px; }
 
 /* Compact Flex alerts: Flash stretches one plate; the user asked for the proper nine-slice (2026-12-02). */
 
@@ -507,7 +515,8 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #stage:has(#login-alert[open]:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"],
     [data-kind="lobby-selectable-reward"], [data-kind="lobby-main-item-used"], [data-kind="error"],
-    [data-kind="registration-success"], [data-kind="registration-error"]))::after {
+    [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"],
+    [data-kind="no-operation-closed"]))::after {
   backdrop-filter: blur(1px);
 }
 
