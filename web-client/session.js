@@ -174,6 +174,9 @@ const LOBBY_INFECTION_SERIAL_REQUEST = 48; // cs_infection_collabo_serial_code(s
 const LOBBY_SERIAL_SUCCESS_REPLY = 57; // sc_serial_code_success(item names)
 const LOBBY_INFECTION_SERIAL_SUCCESS_REPLY = 58;
 const LOBBY_SERIAL_ERROR = 90; // ERROR_EVENT_SERIAL_CODE
+const LOBBY_COPY_CARD_REQUEST = 31; // cs_copy_card(id)
+const LOBBY_COPY_CARD_SUCCESS_REPLY = 40; // sc_copy_card_success(id)
+const LOBBY_COPY_CARD_ERROR = 73; // ERROR_COPY_CARD
 const LOBBY_SERIAL_NAMES_MAX_BYTES = 4096;
 const LOBBY_MOVE_DECK_CARD_FINISH_REPLY = 67;
 const LOBBY_MOVE_DECK_SLOT_FINISH_REPLY = 68;
@@ -998,9 +1001,12 @@ function observeLobbyAvatar(reply, publish) {
       // sc_error_no: the friend warnings and the refused serial are the codes with no waiting request of their own.
       const code = reply.int();
       const friend = code >= 60 && code <= 66; // readFriendWriteReply's range
-      if (!friend && code !== LOBBY_SERIAL_ERROR) return false;
+      if (!friend && code !== LOBBY_SERIAL_ERROR && code !== LOBBY_COPY_CARD_ERROR) return false;
       reply.done();
-      publish(undefined, reply.command, undefined, friend ? { kind: 'friend-write', friendCode: code } : { kind: 'serial-error', code });
+      let event = { kind: 'serial-error', code };
+      if (friend) event = { kind: 'friend-write', friendCode: code };
+      else if (code === LOBBY_COPY_CARD_ERROR) event = { kind: 'copy-card-error', code };
+      publish(undefined, reply.command, undefined, event);
       return true;
     }
     const friendWrite = readFriendWriteReply(reply, LOBBY_ERROR_REPLY);
@@ -1131,6 +1137,12 @@ function observeLobbyAvatar(reply, publish) {
       case LOBBY_NOTICE_REPLY:
         event = { kind: 'selectable-notices', achievementIds: readSelectableLobbyNotices(reply) };
         break;
+      // LobbyServer.scCopyCardSuccess. Its SC28 (the spent ticket) and SC31 (the new copy) arrive first.
+      case LOBBY_COPY_CARD_SUCCESS_REPLY: {
+        const cardId = reply.int();
+        if (cardId > 0) event = { kind: 'copy-card-success', cardId };
+        break;
+      }
       case LOBBY_FREE_DUEL_COUNT_REPLY: {
         const freeDuelCount = reply.byte();
         if (freeDuelCount >= 0 && freeDuelCount <= 3) patch = { freeDuelCount };
@@ -10576,6 +10588,17 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       try {
         auth.assertOpen();
         lobby.socket.send(LOBBY_EVENT_SERIAL_REQUEST, [serial, pass]);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    // LobbyCtrl.copyCard only sends CS31; the answer (SC40 or error 73) arrives as a Lobby event.
+    sendLobbyCopyCard(cardId) {
+      if (!Number.isSafeInteger(cardId) || cardId <= 0 || !initialData?.avatar || !lobby.verified) return false;
+      try {
+        auth.assertOpen();
+        lobby.socket.send(LOBBY_COPY_CARD_REQUEST, [cardId]);
         return true;
       } catch {
         return false;

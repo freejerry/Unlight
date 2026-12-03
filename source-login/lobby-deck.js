@@ -15,6 +15,7 @@ import { mountDeckCharacterInspection } from './quest-battle-entry.js';
 import { loadDeckSlotArt, renderDeckSlotCard, styleDeckEventSlot } from './lobby-deck-slot-card.js';
 import { createDeckGrowthButton, loadDeckGrowthArt, mountLobbyDeckGrowth } from './lobby-deck-growth.js';
 import { mountLobbyLibraryStory } from './lobby-library-story.js';
+import { ERROR_STRINGS } from './error-strings.js';
 import {
   loadDeckCombineArt, mountLobbyDeckCombine, paintCombinedDeckWeapon, paintSynthesisMaterialWeapon,
 } from './lobby-deck-combine.js';
@@ -28,6 +29,8 @@ const categories = {
   character: '角色卡', monster: '怪物卡', weapon: '武器卡', event: '事件卡', other: '其他卡',
 };
 const slotKinds = new Map([['weapon', 0], ['event', 2]]);
+const COPY_CARD_TICKET = 10; // Const.COPY_CARD_TICKET
+const CC_KIND_RENTAL = 12;
 const slotColorNames = ['NONE', 'WHITE', 'BLACK', 'RED', 'GREEN', 'BLUE', 'YELLOW', 'PURPLE'];
 const combinedWeaponStartId = 50000; // Const.COMBINE_WEAPON_START_ID.
 const synthesisMaterialMasters = new Set([5000, 5025, 6001, 6003]);
@@ -341,6 +344,56 @@ function draw(parent, layer, left = 0, top = 0) {
   return node;
 }
 
+/**
+ * DupeSendPanel: a 250×150 Flex Panel at (255,230) titled 「確認」. DeckEditView only disables its container while it
+ * shows, so nothing dims, and neither of its Yes/No handlers plays a sound.
+ */
+function mountDupeSendPanel(view, signal) {
+  const dialog = element(view, 'dialog', null, 'dupe-confirm');
+  dialog.setAttribute('role', 'alertdialog');
+  dialog.setAttribute('aria-labelledby', 'lobby-deck-dupe-confirm-title');
+  dialog.setAttribute('aria-describedby', 'lobby-deck-dupe-confirm-message');
+  const panel = element(dialog, 'div', 'stage-panel', 'dupe-confirm-panel');
+  element(panel, 'h2', null, 'dupe-confirm-title').textContent = '確認';
+  element(panel, 'p', null, 'dupe-confirm-message').textContent = '是否複製這張卡片嗎？';
+  const form = element(panel, 'form');
+  form.method = 'dialog';
+  form.lang = 'en';
+  const yes = element(form, 'button', null, 'dupe-confirm-yes');
+  yes.type = 'submit';
+  yes.textContent = 'Yes';
+  const no = element(form, 'button', null, 'dupe-confirm-no');
+  no.type = 'submit';
+  no.textContent = 'No';
+  let answer = null;
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    answer?.(event.submitter === yes);
+  }, { signal });
+  dialog.addEventListener('cancel', event => event.preventDefault(), { signal });
+  signal.addEventListener('abort', () => answer?.(false), { once: true });
+  return focus => new Promise(resolve => {
+    const win = view.ownerDocument.defaultView;
+    function position() {
+      const stage = view.getBoundingClientRect();
+      place(dialog, stage.left, stage.top, 760, 680);
+    }
+    const listeners = new AbortController();
+    win.addEventListener('resize', position, { signal: listeners.signal });
+    win.addEventListener('scroll', position, { capture: true, signal: listeners.signal });
+    answer = confirmed => {
+      answer = null;
+      listeners.abort();
+      if (dialog.open) dialog.close();
+      if (!signal.aborted && focus?.isConnected) focus.focus({ preventScroll: true });
+      resolve(confirmed && !signal.aborted);
+    };
+    position();
+    dialog.showModal();
+    no.focus({ preventScroll: true });
+  });
+}
+
 function control(parent, name, label, { up, over }) {
   const button = element(parent, 'button', 'lobby-deck-art-button', name);
   button.type = 'button';
@@ -365,7 +418,7 @@ const slotSortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']]
 
 export function mountLobbyDeck(host, {
   session, signal: route, onBack, onMonsterFirst, onDeckDuplicateCharacter,
-  onDeckSlotRejected, onDeckGrowthRejected, onDeckCombineRejected, onStoryMusic, onRaidHelpUpdate,
+  onDeckSlotRejected, onDeckGrowthRejected, onDeckCombineRejected, onStoryMusic, onRaidHelpUpdate, onDeckMessage,
 } = {}) {
   const scope = new AbortController();
   const { signal } = scope;
@@ -471,6 +524,7 @@ export function mountLobbyDeck(host, {
   let syncGrowthEntry = () => {};
   let syncCombineEntry = () => {};
   let syncStoryEntry = () => {};
+  let syncDupeEntry = () => {};
   let drag;
   let suppressedClick;
   let partyAnimation;
@@ -607,6 +661,7 @@ export function mountLobbyDeck(host, {
     syncGrowthEntry();
     syncCombineEntry();
     syncStoryEntry();
+    syncDupeEntry();
     if (row && play) playQuestBattleEffect('deck-card', signal);
     showPreview(row);
     const card = row?.card;
@@ -894,6 +949,57 @@ export function mountLobbyDeck(host, {
     remove.disabled = true;
     const backPage = control(controls, 'binder-previous', '卡冊上一頁', manifest.buttons['binder-prev']);
     const nextPage = control(controls, 'binder-next', '卡冊下一頁', manifest.buttons['binder-next']);
+    // DeckEditView hands BG.dupe (depth 43, under BG.story at 45) to the character DataArea, which the monster and
+    // other tabs share. DataArea.dupeVisibleUpdate shows it with the 「持有數N」 count for a card of rarity under 6
+    // that is not a rental while the avatar holds a copy ticket (item 10); a rental card leaves both as they were.
+    if (manifest.buttons.dupe && session?.sendLobbyCopyCard) {
+      const dupeEntry = control(controls, 'dupe', '複製卡片', manifest.buttons.dupe);
+      const dupeCount = element(controls, 'p', null, 'dupe-count');
+      dupeEntry.hidden = dupeCount.hidden = true;
+      const tickets = () => (session.readAvatarItems?.()?.rows ?? []).filter(row => row.itemId === COPY_CARD_TICKET).length;
+      // Returning to a character tab shows the DataArea's card again, which shows the button and count anew.
+      syncDupeEntry = () => {
+        const card = selection?.card;
+        if (slotKinds.has(category)) {
+          dupeEntry.hidden = dupeCount.hidden = true;
+          return;
+        }
+        if (!card) return;
+        if (card.rarity > 5) {
+          dupeEntry.hidden = dupeCount.hidden = true;
+          return;
+        }
+        if (card.kind === CC_KIND_RENTAL) return;
+        const count = tickets();
+        dupeCount.textContent = `持有數${count}`;
+        dupeEntry.hidden = dupeCount.hidden = count === 0;
+      };
+      const confirm = mountDupeSendPanel(view, signal);
+      let copying = false;
+      listen(dupeEntry, 'click', async () => {
+        const cardId = selection?.cardId;
+        if (copying || !cardId || busy() || signal.aborted) return;
+        playBackClick();
+        copying = true;
+        try {
+          // DeckEditView.pushYesDupeButtonHandler copies the card DataArea shows when YES is pressed.
+          if (await confirm(dupeEntry) && selection?.cardId) session.sendLobbyCopyCard(selection.cardId);
+        } finally {
+          copying = false;
+        }
+      });
+      session.subscribeLobbyAchievementEvents?.(event => {
+        if (signal.aborted) return;
+        if (event.kind === 'copy-card-success') {
+          // LobbyServer.scCopyCardSuccess: Alerter, then BinderArea and CombineListArea reload and
+          // DeckEditView.copyDoneHandler refreshes the ticket count.
+          onDeckMessage?.('lobby-deck-copy-card', '訊息', '已成功複製卡片。', dupeEntry);
+          const update = projectLobbyDeckInventory(session.initialData, projection?.drafts ?? [], catalog, eventColors, slotCatalog);
+          if (update) renderProjection(update);
+          if (!slotKinds.has(category)) syncDupeEntry();
+        } else if (event.kind === 'copy-card-error') onDeckMessage?.('lobby-deck-copy-card-error', '警告', ERROR_STRINGS[event.code], dupeEntry);
+      }, { signal });
+    }
     // DeckEditView hands BG.story to the character DataArea only: DataArea.showCard shows it while the selected
     // card's bookExist holds and opens CharaCardClip.pushStoryHandler's StoryClip over the view.
     if (manifest.buttons.story && session?.readLibraryCatalog) {

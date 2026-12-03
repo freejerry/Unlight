@@ -634,6 +634,10 @@ async function openLobbyScene(session, name) {
       onFriendSearchInvalid: showFriendSearchError,
       onFriendConfirm: confirmLobbyFriend,
       onFriendError: showFriendWarning,
+      // Alerter.showWithSize and BaseCtrl.errorAlert over DeckEditView.
+      onDeckMessage(kind, heading, message, focus) {
+        if (lobbyRoute === route && !route.leaving) void showScopedAlert(kind, heading, message, focus, signal, 'lobby-message');
+      },
       onMatchWarning({ title, message, focus, signal: warningScope = signal }) {
         return showScopedAlert('lobby-match-room-warning', title, message, focus, warningScope, 'lobby-message');
       },

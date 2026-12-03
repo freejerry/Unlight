@@ -33,6 +33,8 @@ BUTTONS = {
     'event': 'btn_bookevent', 'other': 'btn_bookother',
     # DataArea shows it for a character card whose story exists (DeckEditView sets it on the character area).
     'story': 'story',
+    # Shown with the copy ticket count for a character under rarity 6 while the avatar holds a copy ticket.
+    'dupe': 'btn_dupe',
 }
 
 
