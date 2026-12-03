@@ -139,7 +139,16 @@ impl AuthServer {
             // UNLIGHT_SRP_RAND (comparison runs only): the server secret, in place of `rand_hex`,
             // so the replies can be compared with a Ruby server given the same value.
             let rnd = std::env::var("UNLIGHT_SRP_RAND").unwrap_or_else(|_| self.srp.rand_hex());
-            let s_pub = self.srp.server_public_key(&rnd, player.verifier.as_deref().unwrap_or(""));
+            let Some(verifier) = player.verifier.clone() else {
+                // `get_server_public_key(@rnd, nil)`: nil.hex raises after @salt, @rnd and
+                // @c_pub were set; @pub keeps its value and nothing is sent.
+                conn.salt = Some(salt);
+                conn.rnd = Some(rnd);
+                conn.c_pub = Some(client_pub_key);
+                conn.player = Some(player);
+                anyhow::bail!("undefined method `hex' for nil:NilClass");
+            };
+            let s_pub = self.srp.server_public_key(&rnd, &verifier);
             tracing::info!("AuthServer: [auth_return] {salt},{s_pub}");
             ctx.send(send::auth_return(&salt, &s_pub));
             conn.salt = Some(salt);
@@ -254,7 +263,7 @@ impl Service for AuthServer {
                 else {
                     anyhow::bail!("auth_get_matcher before auth_start");
                 };
-                let verifier = player.verifier.clone().unwrap_or_default();
+                let Some(verifier) = player.verifier.clone() else { anyhow::bail!("undefined method `hex' for nil:NilClass") };
                 let name = player.name.clone().unwrap_or_default();
                 let sess = self.srp.session_key(&c_pub, &s_pub, &verifier, &rnd);
                 let strong = self.srp.strong_key(&sess);
