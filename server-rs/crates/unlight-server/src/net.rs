@@ -13,7 +13,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
-use unlight_protocol::{encode_server_frame, ClientFrameDecoder, Crypt, Inbound};
+use unlight_protocol::{data2command, encode_server_frame, Crypt, Inbound};
 
 use crate::constants::COMMAND_ERROR_MAX;
 
@@ -74,6 +74,13 @@ pub fn spawn_signal_watch() {
     });
 }
 
+/// An exception outside every `rescue` in a reactor callback: it leaves
+/// `EM.run`, and the uncaught exception ends the server process.
+pub fn reactor_crash(service: &str, msg: &str) -> ! {
+    tracing::error!("{service}: uncaught exception, server process ends: {msg}");
+    std::process::exit(1)
+}
+
 /// Ruby's `rescue => e` around a command or a timer: a panic (an exception
 /// the duel engine raised) becomes the error the caller logs, and the
 /// connection goes on.
@@ -109,6 +116,10 @@ impl<C> ConnCtx<C> {
     /// returns, so database changes made by the handler are visible before
     /// the client sees the reply.
     pub fn send(&mut self, payload: Vec<u8>) {
+        // After `close_connection` EventMachine drops what is sent.
+        if self.closing && !self.keep_pending {
+            return;
+        }
         self.pending.push(encode_server_frame(&payload, &self.crypt));
     }
 
@@ -270,7 +281,6 @@ async fn run_conn<S: Service>(
         keep_pending: false,
     };
     let mut conn = service.new_conn();
-    let mut decoder = ClientFrameDecoder::new();
     let mut buf = vec![0u8; 16 * 1024];
     let mut errors = 0u32;
 
@@ -278,10 +288,15 @@ async fn run_conn<S: Service>(
         tokio::select! {
             n = rd.read(&mut buf) => {
                 let n = match n { Ok(0) | Err(_) => break, Ok(n) => n };
-                decoder.push(&buf[..n]);
-                // Commands are decrypted one by one so a session key set by a
-                // handler applies to the next command in the same chunk.
-                while let Some(cmd) = decoder.next(&ctx.crypt) {
+                // `receive_data`: the chunk is parsed (and decrypted) as a whole,
+                // then `do_command` runs every command, also after a handler
+                // closed the connection.
+                for cmd in data2command(&buf[..n], &ctx.crypt) {
+                    let Some(cmd) = cmd else {
+                        // `cmd[0] > @func_list.size` on a nil command number raises
+                        // outside do_command's rescue: the exception leaves EM.run.
+                        reactor_crash(service.name(), "undefined method `>' for nil:NilClass");
+                    };
                     let count = service.command_count();
                     if cmd.cmd as usize > count {
                         tracing::error!("{}: [invalid comanndNo.] >> {}", service.name(), cmd.cmd);
@@ -295,9 +310,9 @@ async fn run_conn<S: Service>(
                         tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
                     }
                     ctx.flush();
-                    if ctx.closing {
-                        break 'conn;
-                    }
+                }
+                if ctx.closing {
+                    break 'conn;
                 }
             }
             Some(msg) = control_rx.recv() => {

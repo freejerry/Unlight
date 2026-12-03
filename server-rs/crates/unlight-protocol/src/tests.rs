@@ -134,3 +134,21 @@ fn pack_hex_matches_ruby() {
     assert_eq!(frame::pack_hex(b"zz"), vec![0x33]);
     assert_eq!(frame::pack_hex(b"G1"), vec![0x01]);
 }
+
+#[test]
+fn data2command_parses_each_chunk_like_ruby() {
+    use crate::frame::data2command;
+    let c = Crypt::none();
+    // Two commands in one chunk.
+    let got = data2command(b"\x00\x02\x00\x05\n\x00\x03\x00\x06x\n", &c);
+    assert_eq!(got, vec![Some(Inbound { cmd: 5, body: vec![] }), Some(Inbound { cmd: 6, body: b"x".to_vec() })]);
+    // A length one short: the newline check fails and the rest of the chunk is misread, nothing is kept.
+    assert_eq!(data2command(b"\x00\x01\x00\x05\n", &c), vec![]);
+    // A split command is lost: the first half has no newline, the second half is read as a new frame.
+    assert_eq!(data2command(b"\x00\x02\x00", &c), vec![]);
+    assert_eq!(data2command(b"\x05\n", &c), vec![]);
+    // A one-byte payload gives a nil command number.
+    assert_eq!(data2command(b"\x00\x01\x07\n", &c), vec![None]);
+    // A zero length skips the rest of the chunk.
+    assert_eq!(data2command(b"\x00\x00\x00\x02\x00\x05\n", &c), vec![]);
+}

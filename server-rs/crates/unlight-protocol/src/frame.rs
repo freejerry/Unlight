@@ -60,6 +60,39 @@ pub struct Inbound {
     pub body: Vec<u8>,
 }
 
+/// `ULServer#data2command`: the commands of one `receive_data` chunk.
+///
+/// Every read is parsed on its own (a command split across reads is lost,
+/// as in Ruby), and each command is decrypted with the key in force when
+/// the chunk arrived, before any of them runs. A length of 0, or a single
+/// byte left where a length should be, takes the rest of the chunk. `None`
+/// is a command whose payload is one byte long: Ruby gets a nil command
+/// number from it.
+pub fn data2command(data: &[u8], crypt: &Crypt) -> Vec<Option<Inbound>> {
+    let mut out = Vec::new();
+    let d_size = data.len();
+    let mut i = 0;
+    while i < d_size {
+        let mut len = if i + 2 <= d_size { u16::from_be_bytes([data[i], data[i + 1]]) as usize } else { 0 };
+        if len == 0 {
+            len = d_size;
+        }
+        if data.get(i + len + 2) == Some(&b'\n') {
+            let mut d = data[i + 2..i + 2 + len].to_vec();
+            crypt.apply(&mut d);
+            if d.len() < 2 {
+                out.push(None);
+            } else {
+                let cmd = u16::from_be_bytes([d[0], d[1]]);
+                d.drain(..2);
+                out.push(Some(Inbound { cmd, body: d }));
+            }
+        }
+        i += len + 3;
+    }
+    out
+}
+
 /// Server-side parser for the client stream.
 ///
 /// Ruby parsed each `receive_data` chunk on its own and dropped commands split

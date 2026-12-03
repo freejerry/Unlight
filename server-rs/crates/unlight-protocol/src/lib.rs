@@ -9,7 +9,7 @@ pub mod wire;
 
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 
-pub use frame::{encode_client_frame, encode_server_frame, ClientFrameDecoder, Crypt, Inbound, ServerFrameDecoder};
+pub use frame::{data2command, encode_client_frame, encode_server_frame, ClientFrameDecoder, Crypt, Inbound, ServerFrameDecoder};
 pub use wire::DecodeError;
 
 #[cfg(test)]
