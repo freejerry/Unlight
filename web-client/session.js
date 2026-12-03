@@ -3400,6 +3400,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         for (const [id, values] of cardValues) if (values.reset) cardValues.delete(id);
         turn = next;
         readyParts.turn = next;
+        // GameServer, QuestServer and RaidServer.scDuelStartTurnPhase write Const.SV_MESS_TURN_END themselves; a
+        // spectator gets DUEL_MSGDLG_TURN_END from WatchRealDuel instead.
+        if (!audience && next + turnOffset > 1 && onStateChange) {
+          duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text: `${next + turnOffset - 1}回合結束。`,
+            startTurn: next }));
+          if (duelMessages.length > DUEL_MESSAGE_LINES) duelMessages.shift();
+        }
         if (onStateChange) {
           draw = { turn: next, status: 'receiving', passiveBaseline: null,
             opponentCountBefore: next === 1 ? 0 : opponentHeldCount, steps: [] };
@@ -5663,10 +5670,13 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   function receiveDuelMessage(reply) {
     if (phase === 'closed' || !onStateChange) return;
     let text = null;
+    let changed = false;
     try {
       const value = reply.string(DUEL_MESSAGE_LIMIT, true);
       reply.done();
       text = reply.command === QUEST_MESSAGE_REPLY ? value : formatDuelMessage(value);
+      // DUEL_MSGDLG_CHANGE_CHARA follows the foe's change action, whose stand swap plays first.
+      changed = reply.command !== QUEST_MESSAGE_REPLY && Number.parseInt(value, 10) === 6;
     } catch { return; }
     if (!text) return;
     // Server.commandPush: a log line is one more queued command, written once the commands before it have played.
@@ -5678,7 +5688,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       && exchange.phase === 'awaiting-attack';
     duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text, dialog: reply.command !== QUEST_MESSAGE_REPLY,
       ...(resolving ? { exchangeKey: `${exchange.turn}:${exchange.index}`, presentationOrder: presentationOrder + 0.5 } : {}),
-      ...(moved ? { moveTurn: turn } : {}) }));
+      ...(moved ? { moveTurn: turn } : {}), ...(changed ? { changeTurn: turn } : {}) }));
     if (duelMessages.length > DUEL_MESSAGE_LINES) duelMessages.shift();
     publishBattlePhase(true);
   }

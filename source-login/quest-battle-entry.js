@@ -3503,6 +3503,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     battle.dataset.characterChangeKind = kind;
     battle.dataset.characterChangePresentation = 'changing';
     void Promise.all([presentChangedActors(), closeMoveCutIns()]).then(([settled]) => settled, () => false).then(settled => {
+      for (const write of changeLines.splice(0)) write();
       if (signal.aborted || !isCurrent() || characterPresentation !== presentation) return;
       presentation.settled = settled;
       battle.dataset.characterChangePresentation = settled ? 'settled' : 'unavailable';
@@ -3990,6 +3991,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     drawing = { turn: turnNumber, controller, signal: AbortSignal.any([signal, controller.signal]),
       nextStep: 0, pending: false, eventDrawn: false, badges: null, newOpponentCount: 0, metadata: new Map() };
     visibleTurn = turnNumber;
+    for (const write of turnLines.splice(0)) write();
     reachStage(turnNumber, 0);
     for (const [key, exchange] of observedExchanges) if (exchange.turn < turnNumber) observedExchanges.delete(key);
     for (const priorTurn of observedMoves.keys()) if (priorTurn < turnNumber) observedMoves.delete(priorTurn);
@@ -4479,11 +4481,28 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   // A server line waits for the presentation of the commands that preceded it.
   const moveLines = [];
+  const changeLines = [];
+  const turnLines = [];
   function releaseMoveLines() { for (const write of moveLines.splice(0)) write(); }
   function holdLogLine(message, write) {
     if (message.moveTurn !== undefined) {
       if (battle.dataset.moveResult === 'settled' && visibleTurn === message.moveTurn) return false;
       moveLines.push(write);
+      return true;
+    }
+    if (message.startTurn !== undefined) {
+      // scDuelStartTurnPhase queues setTurn, then this line: both wait for the last exchange to finish playing.
+      if (visibleTurn >= message.startTurn) return false;
+      turnLines.push(write);
+      return true;
+    }
+    if (message.changeTurn !== undefined) {
+      // The swap this line follows starts later in the same update.
+      void Promise.resolve().then(() => {
+        if (characterPresentation?.turn === message.changeTurn && !characterPresentation.settled
+            && battle.dataset.characterChangePresentation === 'changing') changeLines.push(write);
+        else write();
+      });
       return true;
     }
     if (message.exchangeKey) {

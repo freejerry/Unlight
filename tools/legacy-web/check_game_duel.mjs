@@ -222,8 +222,10 @@ test('Game log lines from SC5/SC6 land in the battle snapshot as DuelMessage tex
   installCatalog(t);
   const trace = original3v3Defeat.host;
   // Server lines (SC6) interleave with the line HP.as writes for the SC43 damage to the host's active character.
-  const lines = trace.filter(line => line.startsWith('SC 0006') || line.startsWith('SC 002b01')).map(line => {
+  // GameServer.scDuelStartTurnPhase (SC13) writes the turn-end line itself from the second turn on.
+  const lines = trace.filter(line => /^SC (0006|002b01|000d)/.test(line)).map(line => {
     const body = Buffer.from(line.slice(3), 'hex');
+    if (body.readUInt16BE() === 13) return body[2] > 1 ? `${body[2] - 1}回合結束。` : null;
     if (body.readUInt16BE() === 43) return formatHitPointMessage('damage', true, body.readUInt32BE(3));
     return formatDuelMessage(body.subarray(6, 6 + body.readUInt32BE(2)).toString('utf8'));
   });
