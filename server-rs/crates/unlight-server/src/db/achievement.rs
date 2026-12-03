@@ -160,19 +160,39 @@ fn truthy(v: &Value) -> bool {
 
 /// Ruby `String#to_i`.
 pub fn ruby_to_i(s: &str) -> i64 {
-    let s = s.trim_start();
-    let (neg, rest) = match s.as_bytes().first() {
-        Some(b'-') => (true, &s[1..]),
-        Some(b'+') => (false, &s[1..]),
-        _ => (false, s),
-    };
-    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '_').filter(|c| *c != '_').collect();
-    let n: i64 = digits.parse().unwrap_or(0);
-    if neg {
-        -n
-    } else {
-        n
+    // rb_cstr_to_inum: ASCII whitespace, a sign, then digits where a single
+    // `_` may sit between two digits. A Bignum saturates here.
+    let b = s.as_bytes();
+    let mut k = 0;
+    while k < b.len() && matches!(b[k], b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r') {
+        k += 1;
     }
+    let neg = match b.get(k) {
+        Some(b'-') => {
+            k += 1;
+            true
+        }
+        Some(b'+') => {
+            k += 1;
+            false
+        }
+        _ => false,
+    };
+    let mut n: i128 = 0;
+    let mut seen = false;
+    while k < b.len() {
+        match b[k] {
+            c @ b'0'..=b'9' => {
+                n = (n * 10 + (c - b'0') as i128).min(i64::MAX as i128 + 1);
+                seen = true;
+                k += 1;
+            }
+            b'_' if seen && b.get(k + 1).is_some_and(|c| c.is_ascii_digit()) => k += 1,
+            _ => break,
+        }
+    }
+    let n = if neg { -n } else { n };
+    n.clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }
 
 /// Ruby `String#split(sep)` for a non-empty separator (trailing empties dropped).

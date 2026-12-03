@@ -669,8 +669,9 @@ impl Profound {
     }
 
     /// `p_data.member_limit`, `None` without profound data.
-    pub async fn member_limit(&self, pool: &SqlitePool) -> sqlx::Result<Option<i64>> {
-        Ok(ProfoundData::get(pool, self.data_id).await?.map(|d| n(d.member_limit)))
+    /// `p_data.member_limit`: outer None without p_data, inner None for NULL.
+    pub async fn member_limit(&self, pool: &SqlitePool) -> sqlx::Result<Option<Option<i64>>> {
+        Ok(ProfoundData::get(pool, self.data_id).await?.map(|d| d.member_limit))
     }
 }
 

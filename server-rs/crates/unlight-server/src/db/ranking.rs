@@ -225,7 +225,10 @@ impl Total {
             }
             for (i, row) in set.iter().enumerate() {
                 out.push(row[1].as_str().unwrap_or("").to_string());
-                out.push(arrow_set.get(i + st.max(0) as usize).and_then(|a| a.as_i64()).map_or(String::new(), |a| a.to_string()));
+                // arrow_set[i + st_i]: a negative index counts from the end.
+                let len = arrow_set.as_array().map_or(0, |a| a.len());
+                let at = crate::db::live_avatar::ruby_index(len, i as i64 + st);
+                out.push(at.and_then(|k| arrow_set.get(k)).and_then(|a| a.as_i64()).map_or(String::new(), |a| a.to_string()));
                 out.push(row[2].as_i64().map_or(String::new(), |p| p.to_string()));
             }
         }

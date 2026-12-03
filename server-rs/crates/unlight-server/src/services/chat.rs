@@ -258,8 +258,11 @@ impl Service for ChatServer {
                     ctx.send(send::login_cert(&self.keys.constdata_encryptkey, &self.keys.imagefile_hashkey));
                     // do_login
                     let avatar = AvatarBrief::current_of(pool, id).await?.ok_or_else(|| no_method("name", "nil:NilClass"))?;
-                    let name = avatar.name.ok_or_else(|| no_method("force_encoding", "nil:NilClass"))?;
-                    conn.avatar_name = Some(name.into_bytes());
+                    // `@avatar_name = name` happens before `force_encoding` raises on nil.
+                    conn.avatar_name = avatar.name.map(|n| n.into_bytes());
+                    if conn.avatar_name.is_none() {
+                        return Err(no_method("force_encoding", "nil:NilClass"));
+                    }
                     self.channel_in(conn, ctx, 0);
                 }
                 LoginStep::Rejected => {

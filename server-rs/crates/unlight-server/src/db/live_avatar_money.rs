@@ -392,19 +392,32 @@ impl LiveAvatar {
                 .fetch_all(&self.pool)
                 .await?;
         let mut ret = Vec::new();
-        for (id, rmi_id, num) in logs {
+        for (id, _, _) in logs {
+            // p_log.lock!; p_log.refresh; `return if result == STATE_END`
+            // (the method then returns nil and the caller's `each` raises).
+            let row: Option<(Option<i64>, Option<i64>, Option<i64>)> =
+                sqlx::query_as("SELECT real_money_item_id, num, result FROM payment_logs WHERE id = ?")
+                    .bind(id)
+                    .fetch_optional(&self.pool)
+                    .await?;
+            let Some((rmi_id, num, result)) = row else { anyhow::bail!("Record not found") };
+            if result == Some(PAYMENT_STATE_END) {
+                self.sync().await?;
+                anyhow::bail!("undefined method `each' for nil:NilClass");
+            }
+            let Some(num) = num else { anyhow::bail!("undefined method `times' for nil:NilClass") };
             sqlx::query("UPDATE payment_logs SET result = ?, updated_at = ? WHERE id = ?")
                 .bind(PAYMENT_STATE_END)
                 .bind(time::format(time::now()))
                 .bind(id)
                 .execute(&self.pool)
                 .await?;
-            for _ in 0..n(num) {
+            for _ in 0..num {
                 if let Some(r) = real_money_item(&self.pool, n(rmi_id)).await? {
                     self.real_money_item_to_item(r).await?;
                 }
             }
-            ret.push((id, n(rmi_id), n(num)));
+            ret.push((id, n(rmi_id), num));
         }
         self.sync().await?;
         Ok(ret)

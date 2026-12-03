@@ -1215,10 +1215,13 @@ impl LiveAvatar {
         .fetch_optional(&self.pool)
         .await?;
         let mut qid = qid;
+        let mut rarity = Some(quest.rarity);
         if xmas.is_some() && quest.rarity >= QEV_RARITY {
             qid = get_quest_id(&self.pool, QM_EV_XMAS2014_LAND, 0, 0, false).await?;
             ai.quest_id = Some(qid);
             ai.save(&self.pool, &[("quest_id", ai.quest_id)]).await?;
+            // Changing quest_id drops the cached `ai.quest`: later reads see the new quest.
+            rarity = Quest::load(&self.pool, qid).await?.map(|q| q.rarity);
         }
         if ints(&C["QUEST_EVENT_QUEST_LIST"]).contains(&qid) {
             return Ok(ERROR_SEND_QUEST_EVENT_QUEST);
@@ -1229,7 +1232,8 @@ impl LiveAvatar {
             self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
         }
         for key in ["EVENT_201412_RECORD_IDS", "EVENT_201701_RECORD_IDS"] {
-            let ids = ints(&C[key][quest.rarity.to_string().as_str()]);
+            let Some(rarity) = rarity else { anyhow::bail!("undefined method `rarity' for nil:NilClass") };
+            let ids = ints(&C[key][rarity.to_string().as_str()]);
             if !ids.is_empty() && first_send {
                 self.ach.achievement_check(Some(ids), None, 0, true, false).await?;
             }

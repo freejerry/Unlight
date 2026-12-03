@@ -272,7 +272,12 @@ impl GlobalChatServer {
         };
         if let (Some(_), Some(h)) = (&key, &help) {
             let limit = match Profound::find_by_hash(&self.pool, h).await? {
-                Some(p) => p.member_limit(&self.pool).await?.unwrap_or(HELP_SEND_SET_CNT_MIN),
+                Some(p) => match p.member_limit(&self.pool).await? {
+                    Some(Some(l)) => l,
+                    // member_limit / HELP_SEND_SET_FRACTION_POW on nil.
+                    Some(None) => anyhow::bail!("undefined method `/' for nil:NilClass"),
+                    None => HELP_SEND_SET_CNT_MIN,
+                },
                 None => HELP_SEND_SET_CNT_MIN,
             };
             let mut st = self.state.lock().unwrap();
