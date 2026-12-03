@@ -1115,18 +1115,22 @@ impl RaidServer {
 
     /// `logout` of this connection; `pushed`: the connection that pushed it
     /// out already took it off the lists.
-    async fn leave(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>, pushed: bool) {
-        if let Some(p) = conn.session.player.take() {
+    /// An error is an exception of do_logout (such as the NameError of
+    /// `profound_duel_finish` for a boss someone else defeated): the rest of
+    /// do_logout and of `logout` is skipped, the player stays set and the
+    /// connection is not closed.
+    async fn leave(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>, pushed: bool) -> anyhow::Result<()> {
+        if let Some(pid) = conn.session.player.as_ref().map(|p| p.id) {
             let uid = conn.session.uid;
-            // The avatar's listeners are removed first: nothing is sent.
-            if let Err(e) = self.do_logout(conn).await {
-                tracing::error!("<UID:{uid}>RaidServer: [do_logout] {e}");
-            }
+            // delete_connection runs before do_logout.
             if pushed {
                 self.online.delete(ctx, None);
             } else {
-                self.online.delete(ctx, Some(p.id));
+                self.online.delete(ctx, Some(pid));
             }
+            // The avatar's listeners are removed first: nothing is sent.
+            self.do_logout(conn).await?;
+            let p = conn.session.player.take().unwrap();
             Self::stop_ticker(conn);
             if conn.world.take().is_some() {
                 tracing::info!("<UID:{uid}>RaidServer: [Duel.destruct]");
@@ -1142,6 +1146,7 @@ impl RaidServer {
             tracing::info!("<UID:{}>RaidServer: [LogOut] {}", p.id, ctx.ip);
         }
         ctx.close();
+        Ok(())
     }
 }
 
@@ -1194,14 +1199,15 @@ impl Service for RaidServer {
                         // pushout: online_list[id].player.logout(true), then online_list[id].logout.
                         conn.session.player.as_mut().unwrap().logout(pool, true).await?;
                         if is_self {
-                            self.logout(conn, ctx).await;
-                            return Ok(());
+                            return self.leave(conn, ctx, false).await;
                         }
                         if let Some((_, tx)) = self.online.get(id) {
                             self.online.delete_player(id);
                             let (ack, done) = crate::net::ack_pair();
                             let _ = tx.send(Control::PushOut(ack));
-                            done.await;
+                            if let Some(e) = done.await {
+                                anyhow::bail!("{e}");
+                            }
                         }
                     }
                     self.online.regist(ctx, id);
@@ -1222,7 +1228,7 @@ impl Service for RaidServer {
                 }
                 LoginStep::Ignored => {}
             },
-            Request::Logout => self.logout(conn, ctx).await,
+            Request::Logout => self.leave(conn, ctx, false).await?,
             Request::CsKeepAlive => {
                 ctx.send(send::sc_keep_alive());
                 tracing::info!("<UID:{uid}> RaidServer : KeepAlive!");
@@ -1281,7 +1287,11 @@ impl Service for RaidServer {
 
     async fn control(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut(_ack) => self.leave(conn, ctx, true).await,
+            Control::PushOut(ack) => {
+                if let Err(e) = self.leave(conn, ctx, true).await {
+                    ack.raise(format!("{e:#}"));
+                }
+            }
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
             // The tick's sender is dropped (and the ticker goes on) when this returns.
             Control::DuelTick(_ack) => {
@@ -1311,12 +1321,18 @@ impl Service for RaidServer {
     }
 
     async fn logout(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>) {
-        self.leave(conn, ctx, false).await;
+        // From do_command's ErrorMAX branch an exception in do_logout leaves EM.run.
+        if let Err(e) = self.leave(conn, ctx, false).await {
+            crate::net::reactor_crash("RaidServer", &format!("{e:#}"));
+        }
     }
 
     async fn unbind(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
-            self.logout(conn, ctx).await;
+            // RaidServer#unbind rescues an exception of do_logout (`puts e.message`).
+            if let Err(e) = self.leave(conn, ctx, false).await {
+                tracing::error!("{e:#}");
+            }
         } else {
             self.online.delete(ctx, None);
         }
