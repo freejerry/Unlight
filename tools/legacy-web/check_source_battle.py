@@ -163,10 +163,22 @@ def defer_battle_frames(page, stop_before, *, skip=0):
     }""", {'stopBefore': stop_before, 'skip': skip}) > 0
 
 
+def extend_reply_deadline(page):
+    # A checker hold that outlasts the client's 8 s reply deadline would void the exchange it is inspecting.
+    page.evaluate("""() => {
+      const wire = window.qaQuestWire;
+      if (wire.restoreDeadline) return;
+      const original = window.setTimeout;
+      window.setTimeout = (handler, delay, ...rest) => original(handler, delay === 8000 ? 60000 : delay, ...rest);
+      wire.restoreDeadline = () => { window.setTimeout = original; wire.restoreDeadline = null; };
+    }""")
+
+
 def release_battle_frames(page, *, next_gate=None):
     page.evaluate("""stopBefore => {
       const wire = window.qaQuestWire;
       const {peer, key, frames} = wire.battleFrameHold;
+      wire.restoreDeadline?.();
       wire.battleFrameHold = stopBefore === null ? null : {peer, key, stopBefore, frames: []};
       wire.receiving = peer;
       try { for (const {deliver} of frames) deliver(); } finally { wire.receiving = null; }
@@ -3035,6 +3047,9 @@ def check_gregor_feat_pair(page, stage, battle, directory, turn, expected, prior
     start = gregor_feat_receipts(page)
     exchange_key = f'{turn}:2'
     exchange = battle.locator(f'#quest-battle-exchange[data-exchange-key="{exchange_key}"]')
+    if activated:
+        # Two feat notices, the cut-ins and the roll take longer than the reply deadline while the second SC109 is held.
+        extend_reply_deadline(page)
     qa.hold_movement_reply(page, commit, done.click, before=[109])
     try:
         assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 109
