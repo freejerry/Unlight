@@ -492,7 +492,7 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
 
 function setupQuestDetails(view, {
   scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, subscribeNextGrowth,
-  onAlert, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName,
+  onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName,
 }) {
   const get = selector => view.querySelector(selector);
   const detail = get('#quest-map-detail');
@@ -515,6 +515,7 @@ function setupQuestDetails(view, {
   let acknowledging;
   let starting = false;
   let entering = false;
+  let removing = false;
   let terrainInputTimer;
   let terrainReward;
   let focusNextLand = false;
@@ -727,6 +728,11 @@ function setupQuestDetails(view, {
       const command = button.dataset.questCommand;
       button.hidden = row.status === 2 ? command !== 'quit' : command === 'quit' ||
         (command === 'present' && Number.isInteger(energy) && definition?.ap > energy);
+      if (command === 'drop') button.disabled = !scene?.drop || !!adventure || starting || removing || row.status === 2;
+      if (command === 'quit') {
+        button.disabled = !scene?.abort || removing || entering || route.inert || ownAdventure?.inventoryId !== row.inventoryId
+          || !['started', 'between-lands'].includes(ownAdventure.state);
+      }
       if (command === 'start') {
         const emptyDeck = selectedDeck && !selectedDeck.cards.some(card => card.position === 0);
         button.disabled = !scene?.start || !firstReady || ![0, 1, 6].includes(row.status) || !!adventure || starting ||
@@ -888,6 +894,79 @@ function setupQuestDetails(view, {
     }
   }
 
+  // QuestCtrl#deleteQuest: cs_quest_delete, and the panel returns to the world map once SC22 removes the row.
+  async function removeQuest(inventoryId, message, focus) {
+    if (removing || !scene?.drop || signal.aborted || view.inert) return false;
+    removing = true;
+    refresh();
+    try {
+      if (!await onConfirm?.('quest-drop', message, focus)) return false;
+      await scene.drop(inventoryId);
+      return true;
+    } catch (error) {
+      if (!signal.aborted && !view.inert && error.kind === 'quest-drop-uncertain') {
+        onAlert?.(error.kind, '無法確認任務是否已刪除。', focus);
+      }
+      return false;
+    } finally {
+      removing = false;
+      if (!signal.aborted) refresh();
+    }
+  }
+
+  async function dropQuest(button) {
+    if (button.disabled || !selectedId) return;
+    playBackClick();
+    if (await removeQuest(selectedId, '確定要刪除這個任務?', button) && !signal.aborted) close();
+  }
+
+  // QuestItem#clickHandler: the confirm quotes the search time left when the row was pressed.
+  function dropPending(inventoryId, expiry, button) {
+    if (current().adventure) return;
+    playBackClick();
+    const left = Number.isFinite(expiry) ? formatTimer(Math.max(0, expiry - performance.now())) : '';
+    void removeQuest(inventoryId, `確定要刪除這個任務?${left}`, button);
+  }
+
+  // QuestCommandImage#quitClickHandler, then QuestServer#scQuestFinish waits 1.5 s before QuestCtrl#exitQuest shows
+  // the failed panel over the world map.
+  async function quitQuest(button) {
+    if (button.disabled || removing || !selectedId || signal.aborted || view.inert) return;
+    playBackClick();
+    const inventoryId = selectedId;
+    removing = true;
+    refresh();
+    let result;
+    try {
+      if (!await onConfirm?.('quest-abort', '確定要放棄這個任務？', button)) return;
+      result = await scene.abort(inventoryId);
+    } catch (error) {
+      if (!signal.aborted && !view.inert && error.kind === 'quest-abort-uncertain') {
+        onAlert?.(error.kind, '無法確認任務是否已放棄。', button);
+      }
+      return;
+    } finally {
+      removing = false;
+      if (!signal.aborted) refresh();
+    }
+    if (signal.aborted) return;
+    const artwork = loadResultAssets();
+    board.inert = true;
+    pawn.hidden = true;
+    pawn.replaceChildren();
+    pawnCard = pawnOrigin = undefined;
+    close(false);
+    const timer = setTimeout(async () => {
+      const assets = await artwork;
+      if (signal.aborted) return;
+      showQuestSettlement(view, { inventoryId, quest: { result: result.result, inventoryId } }, assets, signal, () => {
+        board.inert = false;
+        get('#quest-map-back').focus({ preventScroll: true });
+      });
+    }, 1500);
+    signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  }
+
   // The last land had no enemy: the Quest leaves the list at once, so its chest, if any, and the Clear panel
   // open over the world map.
   function showTerrainFinish({ finish, fixedGemTreasure, cardTreasure }, inventoryId, slot) {
@@ -975,6 +1054,8 @@ function setupQuestDetails(view, {
       command.setAttribute('aria-label', label);
       applyButtonArt(command, assets.commands[key]);
       if (key === 'start') command.addEventListener('click', () => startQuest(command), { signal });
+      if (key === 'drop') command.addEventListener('click', () => dropQuest(command), { signal });
+      if (key === 'quit') command.addEventListener('click', () => quitQuest(command), { signal });
       commands.append(command);
     }
     for (const layer of assets.data ?? []) appendDetailArt(get('.quest-map-detail-data-art'), layer);
@@ -986,6 +1067,7 @@ function setupQuestDetails(view, {
   return {
     get inventoryId() { return selectedId; },
     refresh,
+    dropPending,
     async open(id) {
       const { rows, adventure } = current();
       const row = rows.find(item => item.inventoryId === id);
@@ -1360,12 +1442,22 @@ function createQuestRow(item, definitions, receiptTime, timers, showHelp, select
     button.setAttribute('aria-describedby', helpId ? `${statusLabel.id} ${helpId}` : statusLabel.id);
     if (item.inventoryId === selectedId) button.setAttribute('aria-current', 'true');
     row.append(button);
+  } else if (item.status === 4) {
+    // QuestItem#clickHandler: a Quest still being searched for asks to be deleted.
+    const button = document.createElement('button');
+    button.className = 'quest-map-row-open';
+    button.type = 'button';
+    button.dataset.questAction = 'drop';
+    button.setAttribute('aria-label', `刪除 ${name}`);
+    button.setAttribute('aria-describedby', helpId ? `${statusLabel.id} ${helpId}` : statusLabel.id);
+    row.append(button);
   } else if (helpId) {
     row.setAttribute('aria-describedby', helpId);
     row.tabIndex = 0;
   }
   const expiry = (item.receivedAt ?? receiptTime) + Math.max(0, item.findSeconds) * 1000;
   if (item.status === 4 && Number.isFinite(expiry)) {
+    row.dataset.expiry = String(expiry);
     const remaining = rowText(row, 'quest-map-row-timer', '');
     remaining.setAttribute('role', 'timer');
     remaining.setAttribute('aria-live', 'off');
@@ -1419,7 +1511,7 @@ async function paintDeck(view, selected, signal, loadCards, readNextGrowth) {
   }
 }
 
-export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert, onEncounter, onBattleFinish, onBattleReturn, onBattleSound }) {
+export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound }) {
   const template = document.createElement('template');
   template.innerHTML = layout;
   const view = template.content.firstElementChild;
@@ -1463,7 +1555,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   let deckPreview;
   const readNextGrowth = card => readCharacterNextGrowth(session.initialData, card);
   const details = setupQuestDetails(view, {
-    scene, signal, definitions, loadDefinitions, loadCards, current: () => latest,
+    scene, signal, definitions, loadDefinitions, loadCards, current: () => latest, onConfirm,
     readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, subscribeNextGrowth, onAlert, onEncounter,
     onBattleFinish, onBattleReturn, onBattleSound, readAvatarName: () => session.initialData?.avatar?.name ?? '',
   });
@@ -1615,7 +1707,10 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   nextPage.addEventListener('click', () => changePage(1), { signal });
   inventory.addEventListener('click', event => {
     const button = event.target.closest('.quest-map-row-open');
-    if (button) void details.open(Number(button.closest('li').dataset.inventoryId));
+    if (!button) return;
+    const row = button.closest('li');
+    if (button.dataset.questAction === 'drop') void details.dropPending(Number(row.dataset.inventoryId), Number(row.dataset.expiry), button);
+    else void details.open(Number(row.dataset.inventoryId));
   }, { signal });
   for (const [button, delta] of deckControls) {
     button.addEventListener('click', async () => {

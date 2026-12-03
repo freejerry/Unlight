@@ -41,7 +41,7 @@ import {
 import {
   QUEST_DISCOVERY_REQUEST, QUEST_DISCOVERY_REPLY, QUEST_INVENTORY_REPLY, QUEST_MAP_REQUEST, QUEST_MAP_REPLY,
   QUEST_SEARCH_REQUEST, QUEST_SEARCH_REPLY, QUEST_SEARCH_TIMER, MAX_QUEST_SEARCH_TIMER, QUEST_ENERGY_REPLY, QUEST_ERROR_REPLY,
-  QUEST_CONFIRM_REQUEST, QUEST_START_REQUEST, QUEST_DELETED_REPLY,
+  QUEST_CONFIRM_REQUEST, QUEST_START_REQUEST, QUEST_DELETED_REPLY, QUEST_ABORT_REQUEST, QUEST_DELETE_REQUEST, QUEST_SEND_REQUEST,
   QUEST_NEXT_LAND_REQUEST, QUEST_NEXT_LAND_REPLY, QUEST_ENCOUNTER_REPLY, QUEST_DUEL_START_REPLY,
   QUEST_PROGRESS_REPLY, QUEST_DECK_STATE_REPLY, QUEST_FINISH_REPLY, QUEST_TREASURE_REPLY, QUEST_DIALOGUE_REPLY, readQuestDialogueReply,
   QUEST_READY_REQUEST, QUEST_DIRECTION_REQUEST, QUEST_MOVE_COMMIT_REQUEST, QUEST_TURN_REPLY,
@@ -10091,6 +10091,108 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
+  // Sends a Quest command whose original reply is SC22 for the row, then SC24 when `finished` is asked for.
+  async function sendQuestRemoval(socket, signal, command, fields, inventoryId, finished) {
+    let deleted = false;
+    let finish = null;
+    let settle;
+    let fail;
+    const receipt = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
+    const unsubscribe = socket.observe([QUEST_DELETED_REPLY, QUEST_FINISH_REPLY], (reply) => {
+      try {
+        if (reply.command === QUEST_DELETED_REPLY) {
+          if (readQuestDeletedReply(reply) !== inventoryId) return;
+          if (deleted) throw new SessionError('protocol');
+          deleted = true;
+          if (!finished) settle();
+        } else {
+          const update = readQuestFinishReply(reply);
+          if (update.inventoryId !== inventoryId) return;
+          if (!finished || !deleted || finish) throw new SessionError('protocol');
+          finish = update;
+          settle();
+        }
+      } catch {
+        fail(new SessionError('protocol'));
+      }
+    });
+    try {
+      signal.throwIfAborted();
+      socket.send(command, fields);
+      await bounded(receipt, signal);
+      return finish;
+    } finally {
+      unsubscribe();
+    }
+  }
+
+  // QuestCommandImage#dropClickHandler (a listed Quest) and QuestItem#clickHandler (a Quest still being searched
+  // for) both confirm, then QuestCtrl#deleteQuest sends cs_quest_delete.
+  async function dropQuestScene(scene, inventoryId, signal) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (questScene !== scene || scene.state !== 'open' || !questData) throw new SessionError('network');
+    const row = questData.rows.find((entry) => entry.inventoryId === inventoryId);
+    if (![QUEST_NEW, QUEST_UNSOLVED, QUEST_PENDING, QUEST_PRESENTED].includes(row?.status)) {
+      throw new SessionError('quest-drop-unavailable');
+    }
+    if (activeSceneAdventure(scene)) throw new SessionError('quest-adventure-active');
+    if (scene.operation) throw new SessionError('busy');
+    return runQuestSceneOperation(scene, 'drop', signal, async (socket, questSignal) => {
+      try {
+        await sendQuestRemoval(socket, questSignal, QUEST_DELETE_REQUEST, [inventoryId], inventoryId, false);
+      } catch (error) {
+        if (error.kind === 'cancelled') throw error;
+        throw new SessionError('quest-drop-uncertain');
+      }
+      const index = questData.rows.findIndex((entry) => entry.inventoryId === inventoryId);
+      if (index >= 0) questData.rows.splice(index, 1);
+      questConfirmations.delete(inventoryId);
+      return inventoryId;
+    });
+  }
+
+  // QuestCommandImage#quitClickHandler confirms, then QuestCtrl#quitQuest sends cs_quest_abort with the deck the
+  // Quest panel shows. Ruby quest_all_clear releases that deck only while it is CDS_QUEST, deletes the row (SC22) and
+  // answers sc_quest_finish(RESULT_LOSE).
+  async function abortQuestScene(scene, inventoryId, signal) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (questScene !== scene || scene.state !== 'open' || !initialData || !questData) throw new SessionError('network');
+    if (scene.operation) throw new SessionError('busy');
+    const current = scene.adventure;
+    const deckIndex = scene.snapshot.selectedDeck?.index;
+    if (current?.selected.inventoryId !== inventoryId || !['started', 'between-lands'].includes(current.state)
+        || current.battle?.busy || !Number.isInteger(deckIndex)) throw new SessionError('quest-abort-unavailable');
+    return runQuestSceneOperation(scene, 'abort', signal, async (socket, questSignal) => {
+      current.nonCombatObserver?.stop();
+      await current.battle?.stop('closed');
+      let finish;
+      try {
+        finish = await sendQuestRemoval(socket, questSignal, QUEST_ABORT_REQUEST, [inventoryId, signedByte(deckIndex)],
+          inventoryId, true);
+      } catch {
+        current.state = 'uncertain';
+        throw new SessionError('quest-abort-uncertain');
+      }
+      const index = questData.rows.findIndex((entry) => entry.inventoryId === inventoryId);
+      if (index >= 0) questData.rows.splice(index, 1);
+      const bound = boundQuestDecks.get(inventoryId);
+      boundQuestDecks.delete(inventoryId);
+      const deck = initialData.deckChoices?.find(({ index: choice }) => choice === deckIndex);
+      const { avatar } = initialData;
+      if (deck?.status === 1) {
+        if (!avatar.questDecks.some(({ index: ready }) => ready === deckIndex)) {
+          const entry = bound?.index === deckIndex ? bound : { index: deckIndex, name: deck.name };
+          avatar.questDecks = [...avatar.questDecks, entry].sort((first, second) => first.index - second.index);
+        }
+        updateQuestDeckStatus(deckIndex, 0); // Original CDS_NONE from clear_quest_deck.
+      }
+      scene.adventure = null;
+      scene.lastOutcome = null;
+      publishAvatar();
+      return { inventoryId, result: finish.result };
+    });
+  }
+
   async function enterQuestSceneLand(scene, slot, signal) {
     if (signal?.aborted) throw new SessionError('cancelled');
     if (questScene !== scene || scene.state !== 'open' || !initialData) throw new SessionError('network');
@@ -11072,6 +11174,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             acknowledge: (inventoryId, { signal } = {}) => acknowledgeQuestScene(scene, inventoryId, signal),
             selectDeck: (delta, { signal } = {}) => selectQuestSceneDeck(scene, delta, signal),
             start: (inventoryId, { signal } = {}) => startQuestScene(scene, inventoryId, signal),
+            drop: (inventoryId, { signal } = {}) => dropQuestScene(scene, inventoryId, signal),
+            abort: (inventoryId, { signal } = {}) => abortQuestScene(scene, inventoryId, signal),
             enterLand: (slot, { signal } = {}) => enterQuestSceneLand(scene, slot, signal),
             confirmTerrainReward: ({ signal } = {}) => confirmQuestSceneTerrainReward(scene, signal),
             readyBattle: ({ signal, encounterKey } = {}) => runQuestSceneBattle(scene, 'ready', signal,

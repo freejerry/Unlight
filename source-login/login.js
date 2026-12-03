@@ -910,6 +910,9 @@ async function openQuest(session) {
       snapshot: route.scene.snapshot,
       scene: route.scene,
       onBack: () => leaveQuest(route),
+      // QuestCommandImage and QuestItem ask through the shared ConfirmPanel.
+      onConfirm: (kind, message, focus) => (questRoute !== route || route.leaving ? Promise.resolve(false)
+        : askConfirmPanel(kind, '確認', message, { focus, signal })),
       onEncounter({ stage: duelStage, isBoss = false }) {
         if (questRoute !== route || route.leaving || stage.dataset.soundscape === 'quest-duel') return;
         selectQuestDuelMusic(duelStage, isBoss);
