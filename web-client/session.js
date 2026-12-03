@@ -5673,12 +5673,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (phase === 'closed' || !onStateChange) return;
     let text = null;
     let changed = false;
+    let state = false;
     try {
       const value = reply.string(DUEL_MESSAGE_LIMIT, true);
       reply.done();
       text = reply.command === QUEST_MESSAGE_REPLY ? value : formatDuelMessage(value);
       // DUEL_MSGDLG_CHANGE_CHARA follows the foe's change action, whose stand swap plays first.
       changed = reply.command !== QUEST_MESSAGE_REPLY && Number.parseInt(value, 10) === 6;
+      state = reply.command !== QUEST_MESSAGE_REPLY && Number.parseInt(value, 10) === 11;
     } catch { return; }
     if (!text) return;
     // Server.commandPush: a log line is one more queued command, written once the commands before it have played.
@@ -5690,7 +5692,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       && exchange.phase === 'awaiting-attack';
     duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text, dialog: reply.command !== QUEST_MESSAGE_REPLY,
       ...(resolving ? { exchangeKey: `${exchange.turn}:${exchange.index}`, presentationOrder: presentationOrder + 0.5 } : {}),
-      ...(moved ? { moveTurn: turn } : {}), ...(changed ? { changeTurn: turn } : {}) }));
+      ...(moved ? { moveTurn: turn } : {}), ...(changed ? { changeTurn: turn } : {}),
+      // DUEL_MSGDLG_STATE follows the sc_buff_on_event that set the status: the icon appears first.
+      ...(state && !resolving && buffEvents.length ? { buffSequence: buffEvents.at(-1).sequence } : {}) }));
     if (duelMessages.length > DUEL_MESSAGE_LINES) duelMessages.shift();
     publishBattlePhase(true);
   }

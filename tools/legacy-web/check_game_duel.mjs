@@ -442,3 +442,23 @@ test('a feat\'s extra roll after the ordinary result is kept as a roll of its ow
     [first.dice.playerAttacks, [4, 1, 3], [5, 0]]);
   assert.ok(first.extraDice[0].presentationOrder > first.dice.presentationOrder);
 });
+
+test('a status line outside an exchange names the status change it follows', async t => {
+  installCatalog(t);
+  // pl_entrant_buff_on_event_handler sends sc_buff_on_event (SC73), then DUEL_MSGDLG_STATE (SC6 "11:id,name").
+  // In the Move phase no exchange holds them: the line keeps the sequence of its status so the scene writes it
+  // once the icon is on, as Server.commandPush plays one command after the other.
+  const trace = originalTurnTwo.host;
+  const moveStart = trace.indexOf('SC 0010');
+  const { duel, writes, receive } = gamePeer(t, opening);
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, trace.slice(0, moveStart + 1), 'move phase'), []);
+  const int = value => (value >>> 0).toString(16).padStart(8, '0');
+  const text = value => int(Buffer.byteLength(value)) + Buffer.from(value).toString('hex');
+  receive(`004900${int(0)}${int(1)}${int(1)}${int(2)}`, `0006${text('11:1,相手')}`);
+  await new Promise(resolve => setImmediate(resolve));
+  const { buffEvents, messages } = duel.snapshot;
+  const status = buffEvents.at(-1);
+  assert.deepEqual([status.op, status.side, status.id, status.stage, status.exchangeKey], ['on', 'opponent', 1, 1, undefined]);
+  assert.equal(messages.at(-1).text, '相手 得到「毒」狀態');
+  assert.equal(messages.at(-1).buffSequence, status.sequence);
+});

@@ -122,7 +122,7 @@ export function applyBossBuffLimit(list, { buffId, value, turn, limitTime }, now
   return list;
 }
 
-export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss = false, formatRest = String }) {
+export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss = false, formatRest = String, onApply }) {
   const root = layer(battle, 'quest-battle-buffs', 26, 'quest-battle-buffs');
   const lists = new Map();
   const tables = new Map();
@@ -347,6 +347,7 @@ export function createQuestBattleBuffs(battle, { layer, place, signal, raidBoss 
     }
     if (applyBuffEvent(listFor(event.side, event.index), event) || (raidBoss && event.op === 'clear')) refresh(event.side, event.index);
     battle.dataset.buffSequence = String(event.sequence);
+    onApply?.(event.sequence);
   }
 
   function flush() {

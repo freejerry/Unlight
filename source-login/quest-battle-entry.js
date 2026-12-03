@@ -2625,7 +2625,13 @@ async function renderBattleHud(battle, sourceAvatar, {
   status.tabIndex = -1;
   let latest;
   const inspections = { player: new Map(), opponent: new Map() };
-  const buffs = createQuestBattleBuffs(battle, { layer, place, signal, raidBoss: Boolean(raidBoss), formatRest: raidBoss?.formatRest });
+  // A status line outside an exchange waits for the icon of the status it names (Server.commandPush order).
+  const stateLines = [];
+  const releaseStateLines = sequence => {
+    while (stateLines.length && stateLines[0].sequence <= sequence) stateLines.shift().write();
+  };
+  const buffs = createQuestBattleBuffs(battle, { layer, place, signal, raidBoss: Boolean(raidBoss), formatRest: raidBoss?.formatRest,
+    onApply: releaseStateLines });
   // The Flex help tips of the game scenes (BaseScene.updateHelp), found by the owners' boxes because most of the
   // battle's pieces take no pointer events. Topmost owner first.
   const actionHelp = '－－行動卡－－\n人物的行動力。影響到攻擊力跟必殺技。';
@@ -4505,6 +4511,11 @@ async function renderBattleHud(battle, sourceAvatar, {
             && battle.dataset.characterChangePresentation === 'changing') changeLines.push(write);
         else write();
       });
+      return true;
+    }
+    if (message.buffSequence !== undefined) {
+      if (Number(battle.dataset.buffSequence ?? 0) >= message.buffSequence) return false;
+      stateLines.push({ sequence: message.buffSequence, write });
       return true;
     }
     if (message.exchangeKey) {

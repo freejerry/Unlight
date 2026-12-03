@@ -158,6 +158,8 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 真人對戰另有 `ChatBase` 的三顆分頁按鈕（`tab_a/b/c`，由 `chat_base.swf` 抽出 up 狀態，`extract_quest_detail_art.py --chat-tabs`）。開場三顆都顯示，點選的那顆隱藏、標籤轉紅（`SelectedChatTab`），其餘標籤為黑。All 與 Game 顯示對戰記錄，Chat 是另一個聊天區，不含對戰記錄。任務用 `ChatArea(false)`，不顯示分頁按鈕。實跑在 3vs3 移動後依序點 Chat、Game、All 驗證。Flex 4 的 SwfxPrinter 把 `DefineShape4` 輸出成 `DefineShape6`，抽圖工具已視為同一種。 [Game 分頁](multiplayer-3v3/22-native-chat-tab-game.jpg)
 
+狀態訊息的時機：Ruby 的 `pl_entrant_buff_on_event_handler` 先送狀態圖示（Game `SC73`），緊接著送「__NAME__ 得到「X」狀態」（`SC6` 的 `11:編號,名字`）。Flash 的 `Server.commandPush` 讓每個指令等前一個指令的畫面播完，所以訊息一定在圖示出現之後。攻防中的狀態本來就依攻防佇列排序；攻防以外（例如移動階段開始時的狀態）新版原本收到就寫入，比發牌動畫與圖示都早。現在這類訊息記下它所跟隨的狀態事件序號，等圖示真正出現才寫入，後面的訊息依序排在它後面。以 `--duel-events '2:buff=1/1/9'` 實跑：第 2 回合發牌動畫結束、兩側毒圖示出現後，雙端才依序寫出兩行「得到「毒」狀態」，接著進入移動階段。 [重播測例](../../../tools/legacy-web/check_game_duel.mjs) · [原版送出順序](../../../app/server/src/controller/duel_controller.rb#L1308)
+
 ### 聊天
 
 對戰室聊天依 Flash `view/scene/match/ChatArea.as`：頻道選單 `ChannelComboBox` 在 (8,455) 48×14，清單寬 95px，有 Ch:A、Ch:B、Ch:C、Duel 四項，選了就送 Chat `CS9`（`cs_channel_in`）。輸入框為 `ChatTextInput(CHANNEL_LOG)`，最多 64 字，按 Enter 或 `MatchBG` 的送出鈕送 `CS7`（`cs_message_channel`，訊息與目前頻道）。Ruby 回 `SC5` 給同頻道所有人，記錄區照 `GameLobbyChatArea` 用白色 Arial 12px、行距 2。切頻道後兩個頻道互不相通，頻道歡迎詞也照 Ruby 原文顯示。對戰結束返場時，Flash 對戰內的 `ChatArea.final` 先送 `channelIn(0)` 再清空全部記錄，`MatchView` 的聊天區又送一次，所以返場後記錄區只剩兩行頻道歡迎詞；新版照做並已實跑。未連線時輸入、送出與選單都停用，蓋上原本的 0.7 黑罩。`MatchView` 每次開啟會向 Data 要前 10 筆封鎖名單，新版同樣讀取，`MessageLog` 會略過被封鎖者在頻道和對戰中的發言。
