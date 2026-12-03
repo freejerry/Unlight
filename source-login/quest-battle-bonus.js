@@ -1,5 +1,6 @@
 import { renderCharacterCard } from './character-card.js';
 import { playQuestBonusDiceRoll } from './quest-dice-roll.js';
+import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
 
 const art = new URL('./quest-result-art/', import.meta.url);
 const resultSpeed = 5; // ResultScene.as truncates Unlight.SPEED + 4 to an int.
@@ -147,6 +148,27 @@ function createCard(parent, source, assets, { loadCards, readNextGrowth, signal 
       place(caption, skin.caption.x, skin.caption.y, skin.caption.width, skin.caption.height);
     }
     setName(skin.title.text);
+  }
+  // ResultScene.addCard: ItemCardClip, EventCardClip and WeaponCardClip, the faces the treasure panels already draw.
+  const treasure = source.genre === 2 ? { type: 3, id: source.id, slotType: 0 } :
+    source.genre === 6 ? { type: 2, id: source.id, slotType: 2 } :
+    source.genre === 7 ? { type: 2, id: source.id, slotType: 0 } : null;
+  if (treasure && !skin && source.id > 0) {
+    void (async () => {
+      const catalog = await readTreasureCatalog([treasure], null, signal);
+      if (!catalog || signal.aborted) return;
+      const known = catalog.names?.[treasureKey(treasure)];
+      if (typeof known === 'string' && known) {
+        setName(known);
+        caption.textContent = known;
+      }
+      const built = await treasureCardFace(node.ownerDocument, treasure, catalog, signal).catch(() => null);
+      if (!built || signal.aborted) return;
+      Object.assign(built.style, { position: 'absolute', left: '0', top: '0' });
+      face.append(built);
+      caption.hidden = true;
+      node.dataset.face = 'ready';
+    })();
   }
   let paintFace;
   if (character.has(source.genre) && source.id > 0) {

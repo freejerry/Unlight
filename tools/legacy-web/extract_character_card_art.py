@@ -178,6 +178,10 @@ class DisplayList:
         self.source = source
         self.movie = ElementTree.fromstring(check_output([swfdump, source]))
         self.symbols = {node.attrib["id"]: node for node in self.movie if "id" in node.attrib}
+        # swfdump names a placement of a class-linked symbol by its class, not its ID.
+        for link in self.movie.iter():
+            if link.tag.endswith("Symbol") and link.get("idref") in self.symbols and link.get("className"):
+                self.symbols.setdefault(link.get("className"), self.symbols[link.get("idref")])
         self.bitmaps = {str(unpack_from("<H", data)[0]): (code, data)
                         for code, data in tags(source) if code in BITMAP_TAGS}
         self.images = {}
