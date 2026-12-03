@@ -66,7 +66,19 @@ struct SaleRow {
 
 /// `RealMoneyItem.get_sale_list`: the item count and the flattened columns
 /// joined with commas.
+/// Kept in the shared cache `real_mone_item_sale_list:` with no expiry.
 pub async fn real_money_sale_list(pool: &SqlitePool) -> anyhow::Result<(usize, String)> {
+    let key = "real_mone_item_sale_list:";
+    if let Some(v) = crate::db::cache::get(pool, key).await? {
+        let (n, s): (usize, String) = serde_json::from_value(v)?;
+        return Ok((n, s));
+    }
+    let ret = real_money_sale_list_db(pool).await?;
+    crate::db::cache::set(pool, key, &serde_json::json!([ret.0, ret.1]), 0).await?;
+    Ok(ret)
+}
+
+async fn real_money_sale_list_db(pool: &SqlitePool) -> anyhow::Result<(usize, String)> {
     let rows: Vec<SaleRow> = sqlx::query_as(
         "SELECT id, name, price, rm_item_type, item_id, num, `order`, state, image_url, tab, description, view_frame, \
          extra_id, sale_type, deck_image_url FROM real_money_items",
@@ -106,7 +118,21 @@ pub struct Rmi {
 }
 
 /// `RealMoneyItem[id]`.
+/// `plugin :caching`: a found row stays cached for 3600 s.
 async fn real_money_item(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Rmi>> {
+    let key = format!("Unlight::RealMoneyItem:{id}");
+    if let Some(v) = crate::db::cache::get(pool, &key).await? {
+        let a: [i64; 4] = serde_json::from_value(v)?;
+        return Ok(Some(Rmi { kind: a[0], item_id: a[1], num: a[2], extra_id: a[3] }));
+    }
+    let r = real_money_item_db(pool, id).await?;
+    if let Some(r) = r {
+        crate::db::cache::set(pool, &key, &serde_json::json!([r.kind, r.item_id, r.num, r.extra_id]), 3600).await?;
+    }
+    Ok(r)
+}
+
+async fn real_money_item_db(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Rmi>> {
     type R = (Option<i64>, Option<i64>, Option<i64>, Option<i64>);
     let r: Option<R> =
         sqlx::query_as("SELECT rm_item_type, item_id, num, extra_id FROM real_money_items WHERE id = ?")

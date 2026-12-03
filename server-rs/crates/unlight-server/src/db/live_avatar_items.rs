@@ -55,7 +55,19 @@ static ITEM_EFFECTS: LazyLock<HashMap<i64, (String, Value)>> = LazyLock::new(|| 
 type SaleRow = [Option<i64>; 9];
 
 /// `Shop::get_sale_list(shop)`.
-pub async fn sale_list(pool: &SqlitePool, shop: i64) -> sqlx::Result<Vec<SaleRow>> {
+/// Kept in the shared cache `shop_type:#{shop}` with no expiry (it only
+/// goes at a process start's flush).
+pub async fn sale_list(pool: &SqlitePool, shop: i64) -> anyhow::Result<Vec<SaleRow>> {
+    let key = format!("shop_type:{shop}");
+    if let Some(v) = crate::db::cache::get(pool, &key).await? {
+        return Ok(serde_json::from_value(v)?);
+    }
+    let rows = sale_list_db(pool, shop).await?;
+    crate::db::cache::set(pool, &key, &serde_json::to_value(&rows)?, 0).await?;
+    Ok(rows)
+}
+
+async fn sale_list_db(pool: &SqlitePool, shop: i64) -> sqlx::Result<Vec<SaleRow>> {
     type R = (
         Option<i64>,
         Option<i64>,
