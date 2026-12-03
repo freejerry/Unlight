@@ -31,6 +31,7 @@
 | D18 | 對戰例外 | Game／Raid 的 `cs_move_card_add`、`cs_attack_card_add`、`cs_deffence_card_add`，卡片 id 不存在（0、-1） | `ActionCard[id]` 是 `nil`，在事件包裝內丟 `NoMethodError`，事件 context 沒有收尾；同一名玩家下一次同類命令（即使是合法卡）被吞掉，沒有任何訊息 | 無效 id 忽略，下一次合法的出牌照常成功（多一則 `sc_entrant_move_card_add_action`，移動結果的 `list` 也不同） |
 | D19 | 對戰例外 | Game／Raid `cs_set_direction` 送 -1、0、1、2、3 以外的值（例如 5） | `@direction` 照存；移動決定時 `get_direction` 回 `nil`，`determine_move` 丟 `undefined method '*' for nil`，整場對戰停住，兩邊都不再收到訊息 | 當成 0，照常進入移動決定與戰鬥 |
 | D20 | 程序崩潰 | Data：`cs_create_avatar_success` 之後送 `logout` 命令 | `do_logout` 對 `nil` 丟例外，在 `docommand` 裡被攔下，只寫 FATAL log，Data 照常服務 | 整個 Data 程序結束（所有玩家斷線）。D8 修正後兩條路徑都結束程序，原版只有在斷線（unbind）時才結束 |
+| D21 | 欄位不足 | Raid／Game／RaidData `cs_avatar_use_item`、RaidData `cs_request_profound_hash`（空內容或 int 少一位元組），RaidData／RaidChat `cs_update_boss_hp`、Match `cs_create_room`（最後一個欄位少一位元組） | 缺的欄位變成 `nil` 照樣執行，回 `sc_error_no`（72、109、3）或 `sc_update_boss_hp(prf_id, 0)` | 整個命令忽略，不回覆（同 D3，這幾個命令在 0059eca 還沒照做） |
 
 ## 每一項的細節與重現
 
@@ -277,6 +278,24 @@ python3 repro.py fz0142 data "cs_create_avatar_success" "logout" "cs_keep_alive"
 
 和 D8 同一個例外（`Avatar#method_missing` → `remove_all_event_listener` for nil），差在觸發點：D8 是錯誤次數到上限斷線，`unbind` 呼叫 `do_logout`，例外沒人接，原版整個程序結束；這裡是 `logout` 命令經過 `ULServer#do_command`，例外被它的 `rescue` 接住，原版繼續服務，之後的 `cs_keep_alive` 也有回覆。1abd065 的 Rust 兩種都結束程序。745d88b 起已一致。
 
+### D21 Raid、Game、RaidData、RaidChat、Match 的欄位不足
+
+```
+./trunc_probe.sh                      # 新快照 raid.db，重現 Raid 與 RaidData 的兩個命令
+python3 trunc_sweep.py fz0031 raid-data   # 每個命令送空內容與少一位元組，列出不同的
+```
+
+`trunc_sweep.py` 對 12 個服務的每個命令各送「空內容」與「完整內容少最後一個位元組」，兩份原版一致而 Rust 不同的只有這幾個（0059eca）：
+
+| 服務 | 命令 | 送法 | 原版 | Rust |
+| --- | --- | --- | --- | --- |
+| Raid、Game、RaidData | `cs_avatar_use_item(inv_id)` | 空、少一位元組 | `sc_error_no(72)` | 不回 |
+| RaidData | `cs_request_profound_hash(id)` | 空、少一位元組 | `sc_error_no(109)` | 不回 |
+| RaidData、RaidChat | `cs_update_boss_hp(prf_id, now_dmg)` | 少一位元組 | `sc_update_boss_hp(prf_id=1, damage=0)` | 不回 |
+| Match | `cs_create_room(name, stage, rule, option, level)` | 少一位元組（沒有 level） | `sc_error_no(3)` | 不回 |
+
+Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 已修好的部分維持一致）。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -323,6 +342,13 @@ python3 repro.py fz0142 data "cs_create_avatar_success" "logout" "cs_keep_alive"
 - 首領戰中擊倒 Raid 首領：`mk_raid_low.py OUT 1`（首領只剩 1 HP），快照裡把劍與槍面數值都改成 9（三套伺服器用同一份，兩邊一樣），`raidkill.sh` 用 `FZ_GREEDY=1` 出牌（攻擊時只出符合距離的攻擊面、防禦時出防禦面）。17 場首領戰擊倒 3 隻首領：擊倒那一擊的 `sc_entrant_damaged_event`、`sc_raid_score_update`、勝利結算、擊破成就與報酬訊息三方逐訊息一致，資料庫（`profounds.state=2`、`defeat_avatar_id`）也一致（時間欄位除外）。
 - Quest 對 CPU，多技能角色卡牌組（`skills1.db`，CPU 也發動技能）：29 場，23 場一致，5 場兩份原版本身不同，1 場帳號沒有角色而跳過。
 - 0059eca 重跑 D1–D20 全部案例（`regress_alt.sh`、Raid 重播、PvP 第 108 組）：全部一致。PvP 第 108 組在 dbd2b57 與 0059eca 各有一次 Match 串流多一則 `sc_keep_alive`（位置在開房回覆之前，兩次分別出現在 A、B 兩邊）；單獨登入 Match 探測（`ka_probe.py`）三次都沒有，判斷是三套同時開房時的時序，未列為差異。
+
+第五輪（rust-backend 0059eca）：
+
+- 非法封包、斷線重連、中途重新登入（`difffuzz.py --chaos --framing --truncate --malformed 0.2`）：Chat、Match、Game、Watch、Raid、RaidData、RaidRank、RaidChat、GlobalChat 共 60 條、每條 60 步。兩步不同，都是 D21；資料庫一致。
+- 每個命令的欄位不足掃描（`trunc_sweep.py`，12 個服務）：只有 D21 列出的命令。
+- 重複登入推出（`pushout.py`：同一帳號在第二條連線登入，同一個或新的 Auth 工作階段，之後兩條連線都送 keep-alive）：12 個服務 24 種情況，Match 用同一個 Auth 工作階段時第二條連線收到 1 或 2 則 `sc_keep_alive`，兩份原版之間也不同（時序），其餘一致。
+- Match 開房時多出的 `sc_keep_alive`：43 組 PvP 開房跑兩次（`kaburst.sh`），三套伺服器都會出現（原版 6 次、Rust 7 次、第二份原版 6 次），位置隨機。確定是時序，不是 Rust 的差異。
 
 ## 沒有涵蓋
 
