@@ -28,9 +28,9 @@ fn gets_chomp() -> anyhow::Result<String> {
     Ok(s)
 }
 
-/// `Time.utc(yday.year, yday.month, yday.day)` of `Date.today - 1`, as Sequel writes it in a filter.
+/// `Time.utc(yday.year, yday.month, yday.day)` of `Date.today - 1` (the local date), as Sequel writes it in a filter.
 fn yesterday() -> String {
-    time::format((time::now().date() - Duration::days(1)).and_hms_opt(0, 0, 0).unwrap())
+    time::format((time::local_today() - Duration::days(1)).and_hms_opt(0, 0, 0).unwrap())
 }
 
 /// `row.<col> = row.<col> + 60*60*num; row.save_changes` for every row with `<col> > st`.
@@ -288,11 +288,14 @@ pub async fn ranking_event_reward(pool: &SqlitePool) -> anyhow::Result<()> {
     ];
     println!("ミニレイドイベント報酬配付(y/n)");
     if gets_chomp()? == "y" {
+        // `Time.new(2016,9,14,17).utc` / `Time.new(2016,9,28,13).utc`: local wall-clock times.
         let total_damage: Option<i64> = sqlx::query_scalar(
             "SELECT sum(damage_count) FROM profound_inventories WHERE ((profound_id IN \
-             (SELECT id FROM profounds WHERE ((state IN (2, 3)) AND (created_at > '2016-09-14 17:00:00.000000') AND (created_at < '2016-09-28 13:00:00.000000')))) \
+             (SELECT id FROM profounds WHERE ((state IN (2, 3)) AND (created_at > ?) AND (created_at < ?)))) \
              AND (state = 3) AND (score > 0))",
         )
+        .bind(time::format(time::local_to_utc(2016, 9, 14, 17, 0)))
+        .bind(time::format(time::local_to_utc(2016, 9, 28, 13, 0)))
         .fetch_one(pool)
         .await?;
         println!("total_damage:{}", total_damage.map_or(String::new(), |d| d.to_string()));
@@ -367,6 +370,9 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
     }
     // `Avatar.filter(:server_type=>THIS_SERVER).order(Sequel.desc(:point)).limit(n).all.last.point`
     async fn border(pool: &SqlitePool, n: i64) -> anyhow::Result<Option<i64>> {
+        if n < 1 {
+            anyhow::bail!("Limits must be greater than or equal to 1 (Sequel::Error)");
+        }
         let rows: Vec<(Option<i64>,)> =
             sqlx::query_as("SELECT point FROM avatars WHERE (server_type = 0) ORDER BY point DESC LIMIT ?").bind(n).fetch_all(pool).await?;
         match rows.last() {
@@ -393,7 +399,10 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
         let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM avatars WHERE ((point >= ?) AND (server_type = 0))").bind(b).fetch_all(pool).await?;
         for (id,) in &ret {
             println!("id:{id}");
-            avatar(pool, *id).await?.get_slot_card(Some(SCT_WEAPON), ruby_to_i(&val), true).await?;
+            // `WeaponCard[val]` with the raw String: SQLite matches the id only when the text is a number.
+            if let Ok(wid) = val.trim().parse::<i64>() {
+                avatar(pool, *id).await?.get_slot_card(Some(SCT_WEAPON), wid, true).await?;
+            }
         }
         println!("{}", ret.len());
     }
@@ -429,9 +438,10 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
                     .collect()
             })
             .collect();
-        let mut upper: i64 = 10000000000;
+        // `upper = b` takes a nil border too; the next tier's `point < NULL` matches nothing.
+        let mut upper: Option<i64> = Some(10000000000);
         for rank in ranks {
-            println!("上限 {upper}");
+            println!("上限 {}", show(upper));
             let b = border(pool, rank).await?;
             println!("{rank}位のBP {}", show(b));
             let ret: Vec<(i64, Option<i64>)> = sqlx::query_as(
@@ -458,7 +468,6 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
                 }
             }
             println!("{}", ret.len());
-            let Some(b) = b else { anyhow::bail!("comparison of Integer with nil failed (ArgumentError)") };
             upper = b;
         }
     }
@@ -748,7 +757,7 @@ pub async fn backup_db(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()>
     let _ = std::process::Command::new("sh").arg("-c").arg("rm ./data/backup/*.csv").status();
     let mut models: Vec<&serde_json::Value> = crate::db::MODEL_MIGRATIONS.as_array().unwrap().iter().collect();
     models.sort_by_key(|e| format!("{}.rb", e["model"].as_str().unwrap()));
-    let day = time::now().format("%y%m%d").to_string();
+    let day = time::local_now().format("%y%m%d").to_string();
     for e in models {
         let m = class_name(e["model"].as_str().unwrap());
         if !(ENDS.iter().any(|x| m.ends_with(x)) || m.contains("WeaponCard")) {

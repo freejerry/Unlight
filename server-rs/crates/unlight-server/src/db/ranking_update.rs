@@ -29,12 +29,14 @@ const PRF_ST_VANISH: i64 = 3;
 const PRF_INV_ST_SOLVED: i64 = 3;
 /// `PRF_DMG_EVENT_RANKING_NAME`.
 const PRF_DMG_EVENT_RANKING_NAME: &str = "All Damage";
-/// `TOTAL_EVENT_RANKING_CHECK_PRF_TIME` (`Time.new(2116,9,14,17,0).utc`, with the server clock in UTC).
-const TOTAL_EVENT_RANKING_CHECK_PRF_TIME: &str = "2116-09-14 17:00:00.000000";
+/// `TOTAL_EVENT_RANKING_CHECK_PRF_TIME` (`Time.new(2116,9,14,17,0).utc`: local wall-clock time).
+fn total_event_ranking_check_prf_time() -> String {
+    time::format(time::local_to_utc(2116, 9, 14, 17, 0))
+}
 
 /// `Time.utc(d.year, d.month, d.day)` of `Date.today - days`.
 fn midnight_days_ago(days: i64) -> NaiveDateTime {
-    (time::now().date() - Duration::days(days)).and_hms_opt(0, 0, 0).unwrap()
+    (time::local_today() - Duration::days(days)).and_hms_opt(0, 0, 0).unwrap()
 }
 
 /// `WeeklyDuelRanking::create_arrow(old_id_set, id, i)`.
@@ -79,7 +81,7 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
     };
     let before = before.as_array().cloned().unwrap_or_default();
 
-    let today = time::now().date();
+    let today = time::local_today();
     let sunday = today - Duration::days(today.weekday().num_days_from_sunday() as i64);
     let st = time::format(sunday.and_hms_opt(0, 0, 0).unwrap());
     let logs: Vec<(Option<i64>, Option<i64>)> =
@@ -347,7 +349,7 @@ pub async fn start_up_total_event(pool: &SqlitePool, server_type: i64) -> anyhow
         "SELECT id FROM profounds WHERE state IN ({PRF_ST_FINISH}, {PRF_ST_VANISH}, 4) AND server_type = ? AND created_at > ?"
     ))
     .bind(server_type)
-    .bind(TOTAL_EVENT_RANKING_CHECK_PRF_TIME)
+    .bind(total_event_ranking_check_prf_time())
     .fetch_all(pool)
     .await?;
     if !ids.is_empty() {

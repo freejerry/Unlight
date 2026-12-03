@@ -31,6 +31,26 @@ pub fn now_micros() -> i64 {
     now().and_utc().timestamp_micros()
 }
 
+/// `Time.now` in the process's local time zone (what `Date.today` and
+/// `Time.now.strftime` read).
+pub fn local_now() -> NaiveDateTime {
+    chrono::DateTime::<Utc>::from_naive_utc_and_offset(now(), Utc).with_timezone(&chrono::Local).naive_local()
+}
+
+/// `Date.today`.
+pub fn local_today() -> chrono::NaiveDate {
+    local_now().date()
+}
+
+/// `Time.new(y, m, d, h, min).utc`: a local wall-clock time as UTC.
+pub fn local_to_utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {
+    use chrono::TimeZone;
+    match chrono::Local.with_ymd_and_hms(y, m, d, h, min, 0).earliest() {
+        Some(t) => t.naive_utc(),
+        None => chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap().and_hms_opt(h, min, 0).unwrap(),
+    }
+}
+
 pub fn format(t: NaiveDateTime) -> String {
     t.format(FORMAT).to_string()
 }

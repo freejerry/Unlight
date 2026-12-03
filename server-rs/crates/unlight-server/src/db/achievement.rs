@@ -794,7 +794,7 @@ impl Achievements {
             (r.avatar_id, r.ach_id())
         };
         let Some(a) = self.def(ach_id) else {
-            return Ok(());
+            anyhow::bail!("undefined method `get_inheriting_progress' for nil:NilClass");
         };
         let prev_id = a.get_inheriting_progress();
         if prev_id != 0 {
@@ -805,9 +805,8 @@ impl Achievements {
             .bind(prev_id)
             .fetch_optional(&self.pool)
             .await?;
-            if let Some((p,)) = prev {
-                self.set_progress(inv, p.unwrap_or(0)).await?;
-            }
+            let Some((p,)) = prev else { anyhow::bail!("undefined method `progress' for nil:NilClass") };
+            self.set_progress(inv, p.unwrap_or(0)).await?;
         }
         Ok(())
     }
@@ -1425,6 +1424,11 @@ impl Achievements {
             }
             "weapon_multi_num_check" => {
                 let list = ints(&v[0]);
+                // get_some_weapon_list: `refresh if r`, then nil for an empty list (`nil.each` raises).
+                self.refresh();
+                if list.is_empty() {
+                    anyhow::bail!("undefined method `each' for nil:NilClass");
+                }
                 let mut kinds: Vec<i64> = Vec::new();
                 if !list.is_empty() {
                     let rows: Vec<(Option<i64>,)> = sqlx::query_as(&format!(
@@ -1607,7 +1611,9 @@ impl Achievements {
 
     // ---- avatar helpers used by the checks --------------------------------
 
-    async fn item_count(&self, item_id: i64) -> anyhow::Result<i64> {
+    /// `item_count(item_id)`: `refresh if r` first.
+    async fn item_count(&mut self, item_id: i64) -> anyhow::Result<i64> {
+        self.refresh();
         let (n,): (i64,) = sqlx::query_as(
             "SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND state = ? AND avatar_item_id = ?",
         )
@@ -1619,7 +1625,9 @@ impl Achievements {
         Ok(n)
     }
 
-    async fn full_item_count(&self, item_id: i64) -> anyhow::Result<i64> {
+    /// `full_item_count(item_id)`: `refresh if r` first.
+    async fn full_item_count(&mut self, item_id: i64) -> anyhow::Result<i64> {
+        self.refresh();
         let (n,): (i64,) =
             sqlx::query_as("SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND avatar_item_id = ?")
                 .bind(self.avatar_id)
@@ -1629,7 +1637,9 @@ impl Achievements {
         Ok(n)
     }
 
-    async fn item_count_later(&self, ids: &[i64], since: Option<&str>) -> anyhow::Result<i64> {
+    /// `(set_)item_count_later`: `refresh if r` first.
+    async fn item_count_later(&mut self, ids: &[i64], since: Option<&str>) -> anyhow::Result<i64> {
+        self.refresh();
         let Some(since) = since.and_then(time::parse) else {
             return Ok(0);
         };
