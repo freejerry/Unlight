@@ -434,18 +434,27 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 
 #login-alert-message { margin: 0; overflow-wrap: anywhere; }
 /* Flex Alerts against the Flash dialogs (UL.css Alert: color #999999, font-size 11; Button themeColor #660000 for the
-   focus rectangle). Measured on「登錄完畢」, the login「Error」, the 150px registration「Error」and the 198px wide
-   opponent-quit alert: the panel is as wide as the message plus 11px a side (174px at least), the message block is
+   focus rectangle). Measured on「登錄完畢」, the login「Error」, the 150px registration「Error」, the quest「AP不足」warning
+   and the 198px wide opponent-quit alert: the panel is as wide as the message plus 11px a side (174px at least), the message block is
    centred between y 38 and the button with its lines left-aligned, and the 64×22 button ends 10px above the foot. */
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) {
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) {
   --alert-height: 100px;
   inline-size: max-content;
   min-inline-size: 174px;
   max-inline-size: 376px;
   min-block-size: var(--alert-height);
 }
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) #login-alert-title { padding-block-start: 3px; }
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) .login-alert-body {
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) #login-alert-title { padding-block-start: 3px; }
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) .login-alert-body {
   box-sizing: border-box;
   min-block-size: calc(var(--alert-height) - 48px);
   grid-template-rows: 1fr 22px;
@@ -457,18 +466,27 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
   font-size: 11px;
   line-height: 13.33px;
 }
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) #login-alert-message {
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) #login-alert-message {
   inline-size: max-content;
   max-inline-size: 354px;
   text-align: left;
   white-space: pre-line;
 }
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) #login-alert-ok {
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) #login-alert-ok {
   inline-size: 64px;
   padding: 1px 5px;
   border-width: 2px;
 }
-#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"], [data-kind="no-operation-closed"]) #login-alert-ok:focus {
+#login-alert:is([data-kind="error"], [data-kind="registration-success"], [data-kind="registration-error"],
+    [data-kind="no-operation-warning"], [data-kind="no-operation-closed"], [data-kind^="quest-search-"],
+    [data-kind="quest-error"], [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"],
+    [data-kind="quest-land-rejected"], [data-kind="match-duel-aborted"]) #login-alert-ok:focus {
   border-color: #650000 #640000 #4d0000;
   outline: none;
 }
@@ -516,7 +534,9 @@ body { min-inline-size: 780px; margin: 0; padding-block-start: var(--stage-top);
 #stage:has(#login-alert[open]:is([data-kind="quest-empty-deck"], [data-kind="quest-reward-item-used"],
     [data-kind="lobby-selectable-reward"], [data-kind="lobby-main-item-used"], [data-kind="error"],
     [data-kind="registration-success"], [data-kind="registration-error"], [data-kind="no-operation-warning"],
-    [data-kind="no-operation-closed"]))::after {
+    [data-kind="no-operation-closed"], [data-kind^="quest-search-"], [data-kind="quest-error"],
+    [data-kind="quest-deck-uncertain"], [data-kind="quest-start-rejected"], [data-kind="quest-land-rejected"],
+    [data-kind="match-duel-aborted"]))::after {
   backdrop-filter: blur(1px);
 }
 
