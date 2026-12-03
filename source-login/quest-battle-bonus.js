@@ -1,5 +1,6 @@
 import { renderCharacterCard } from './character-card.js';
 import { playQuestBonusDiceRoll } from './quest-dice-roll.js';
+import { ERROR_STRINGS } from './error-strings.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-card-face.js';
 
@@ -572,6 +573,9 @@ export function mountQuestBattleBonus(parent, {
     try { await runAction(key, latest.round, inventoryId); }
     catch (error) {
       const insufficient = error?.kind === 'quest-reward-item-insufficient' || error?.kind === 'match-duel-reward-item-insufficient';
+      // The server's ERROR_ITEM_NOT_EXIST (the entry was spent elsewhere) reaches BaseCtrl#errorAlert in both clients.
+      if (!signal.aborted && (error?.kind === 'quest-reward-item-rejected' || error?.kind === 'match-duel-reward-item-rejected')
+        && ERROR_STRINGS[error.code]) onAlert?.('quest-reward-item-rejected', ERROR_STRINGS[error.code], board);
       if (!signal.aborted && latest?.phase !== 'uncertain' && !insufficient) {
         display.value = '無法確認獎勵操作。';
       }

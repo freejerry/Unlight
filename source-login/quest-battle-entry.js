@@ -3931,7 +3931,9 @@ async function renderBattleHud(battle, sourceAvatar, {
     connectMatchReward();
     duelResult = mountQuestDuelResult(battle, {
       outcome: duel, receipt, playerCardId: actors.player.cardId, signal, canReturn: canLeaveResult(),
-      onSound: onBattleSound, reward: currentReward(), loadCards, onAlert: matchPlay ? undefined : onAlert, readRewardLevel,
+      onSound: onBattleSound, reward: currentReward(), loadCards,
+      // GameServer has no item-used notice; its errors still go through BaseCtrl#errorAlert.
+      onAlert: matchPlay ? (kind, ...rest) => kind !== 'quest-reward-item-used' && onAlert?.(kind, ...rest) : onAlert, readRewardLevel,
       openingPortrait: stands?.[actors.player.cardId]?.opening, readNextGrowth, subscribeNextGrowth,
       onReturn: () => !signal.aborted && isCurrent() && canLeaveResult() && returnToMap?.(),
       runRewardAction(action, rewardRound, inventoryId) {
