@@ -913,10 +913,10 @@ async function openQuest(session) {
       onBattleFinish() {
         if (questRoute === route && !route.leaving) changeSoundscape('silent');
       },
-      onBattleReturn() {
+      onBattleReturn(kind) {
         if (questRoute !== route || route.leaving) return;
-        session.refreshLobbyAvatar?.();
-        changeSoundscape('quest');
+        if (kind !== 'story-end') session.refreshLobbyAvatar?.();
+        changeSoundscape(kind === 'story' ? 'quest-story' : 'quest');
       },
       onBattleSound(cue) {
         if (questRoute !== route || route.leaving) return;

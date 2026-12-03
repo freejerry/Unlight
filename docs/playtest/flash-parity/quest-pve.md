@@ -487,6 +487,22 @@ Q20855「汙染街道」的首格「不幸的少女」是地形 20285、場地 1
 
 新版從第 1 回合實際玩到第 18 回合。停留回復玩家 1 HP，炎之聖女在移動清桌後於左上同欄從 #20020 的 40/40 換為 #20011 的 70/70。切換王座 16 後才開放 Defense，左上新卡可滑入、翻面及收合。送出防禦 OK 後，30 顆攻骰和 9 顆防骰逐顆符合相同種子的原版資料。此測例使用原版末格配置和隔離玩家血量 512。 [變身前](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/06-q973-turn18-living-creator-before-move.png) · [特寫](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/07-q973-turn18-creator-before-combat.png) · [王座 16 與第二形態](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/08-q973-turn18-same-slot-new-vesta-raised-front.png) · [新版封包及畫面順序](/workspace/shared/unlight-web-port/flash-parity/quest-q973-transformation/turn-18/native/battle-numbered-wire.json) · [重跑步驟](qa.md#重跑聖女玉座第-18-回合存活變身)
 
+### 聖女玉座正式三格與頭目劇情
+
+正式地圖 36 的 Q973 由兩版從大廳點進，沿原版路線 `1→4→7` 走完三格（2026-12-03）。原版 Ruby 以 `run.py serve --duel-events '1:damage=1/99;2:damage=1/99;3:damage=1/99'` 在每戰第 1 回合擊倒敵方，以縮短 Ruffle 的戰鬥時間。第一格的 150 Gem 寶箱兩版都顯示「獲得寶箱」面板。新版原先把一般地圖上限設為 35，所以第 36 張圖沒有寶箱，已修正。 [寶箱並排](images/q973-chest-flash-vs-new.jpg)
+
+打倒末格頭目後，原版 Ruby 在 `SC24` 之後依 `DialogueWeight.quest_clear_dialogue` 送出三筆 `SC134` 劇情台詞，類型為 2 或 3。原版 QuestView 收到勝利且 `storyNo` 不為 0 時，以 QuestStoryScene 取代通關面板。新版照原始碼移植這段流程：
+
+- 隱藏世界地圖與任務列表，改放標題曲 ulbgm01。
+- 背景動畫 `quest_story_g` 以 1 秒淡入，三頁字幕停在 `btn_next`，可按鈕或點全畫面翻頁。
+- 出戰首張角色的開場立繪從 x−500 滑入，費時 1 秒。
+- 對話氣泡依類型使用 `hukidasi_ava`／`hukidasi_chara`。台詞用內嵌的 minchoB 18 px 逐字燒入。
+- 最後一句過後淡出，接回任務曲、寶箱與 QUEST CLEAR 面板。
+
+兩版的三句台詞、氣泡、立繪位置與通關面板一致。Ruffle 的燒入濾鏡會漏掉首字，也會留下模糊字。原始碼的燒入最後每個字都清晰，所以這是 Ruffle 的問題。 [劇情並排](images/q973-story-flash-vs-new.jpg) · [原版流程](../../../app/client/src/view/QuestView.as#L599) · [劇情場景](../../../app/client/src/view/scene/quest/QuestStoryScene.as) · [新版實作](../../../source-login/quest-story.js)
+
+新版重跑：`capture_quest_buffs.py --port 4392 --server <work-dir> --roster 10,20,30 --map 36 --quest 973 --meek --battles 3 --story`。Flash 重跑用 `capture_quest_flash.py --after watch,SECONDS` 連拍。字型子集由 `tools/legacy-web/extract_dialogue_font.py` 從原版 wt004.ttf 與全部台詞產生。
+
 ### 首回合第一組攻防
 
 | 階段 | 原版規格 |

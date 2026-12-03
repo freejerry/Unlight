@@ -905,3 +905,44 @@ button.quest-map-detail-land {
   font: 12px/17px "Unlight Buff Help Ming", var(--interface-font, serif);
   pointer-events: none;
 }
+
+/* QuestStoryScene: a black 1024×476 ground, QuestStoryBGImage's movie, the first character's opening stand and
+   QuestStoryDialogueImage's balloons, under the Quest frame, the MAP button and the avatar. */
+@font-face {
+  font-family: "Unlight Dialogue Mincho";
+  src: url("./fonts/dialogue-mincho.woff") format("woff");
+  font-display: swap;
+}
+
+#quest-story { position: absolute; inset: 0 auto auto 0; z-index: 1; width: 760px; height: 680px; overflow: clip; }
+#quest-story > * { position: absolute; }
+.quest-story-black { inset: 0 auto auto 0; width: 760px; height: 476px; background: #000; }
+.quest-story-background, .quest-story-talk { inset: 0 auto auto 0; width: 760px; height: 680px; pointer-events: none; }
+.quest-story-stand { pointer-events: none; }
+/* DialogueTextField: minchoB 18 px, black, 2 px letter spacing, 5 px leading, 420 × 180 at (89, 377). */
+.quest-story-dialogue {
+  margin: 0;
+  left: 89px;
+  top: 377px;
+  width: 420px;
+  height: 180px;
+  padding: 2px;
+  box-sizing: border-box;
+  font: 18px/23px "Unlight Dialogue Mincho", var(--interface-font);
+  letter-spacing: 2px;
+  color: #000;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+.quest-story-glyph { filter: blur(1.5px); }
+.quest-story-unread { visibility: hidden; }
+.quest-story-caption-next, .quest-story-dialogue-next {
+  width: 64px;
+  height: 63px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.quest-story-caption-next { left: 656px; top: 104px; }
+.quest-story-dialogue-next { left: 504px; top: 400px; }

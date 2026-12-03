@@ -4770,8 +4770,10 @@ export async function mountQuestBattleEntry(view, board, {
   opponentName.style.transform = 'translateY(-66px)';
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, opponentName });
   if (signal.aborted || view.inert || !isCurrent()) return;
+  // QuestView#battleStartHandler keeps the starting character's stand for a boss story after the win.
+  const storyStand = stands?.[encounter.playerCardIds[0]];
   await renderBattleHud(battle, sourceAvatar, {
     assets, encounter, scene, definitions, stands, signal, isCurrent, loadCards, onBattleFinish, onBattleSound, onAlert, mapIndex,
-    returnToMap, initialStage, passiveArt, readNextGrowth, subscribeNextGrowth,
+    returnToMap: () => returnToMap?.({ stand: storyStand }), initialStage, passiveArt, readNextGrowth, subscribeNextGrowth,
   });
 }

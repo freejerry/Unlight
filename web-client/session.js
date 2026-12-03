@@ -43,7 +43,7 @@ import {
   QUEST_SEARCH_REQUEST, QUEST_SEARCH_REPLY, QUEST_SEARCH_TIMER, MAX_QUEST_SEARCH_TIMER, QUEST_ENERGY_REPLY, QUEST_ERROR_REPLY,
   QUEST_CONFIRM_REQUEST, QUEST_START_REQUEST, QUEST_DELETED_REPLY,
   QUEST_NEXT_LAND_REQUEST, QUEST_NEXT_LAND_REPLY, QUEST_ENCOUNTER_REPLY, QUEST_DUEL_START_REPLY,
-  QUEST_PROGRESS_REPLY, QUEST_DECK_STATE_REPLY, QUEST_FINISH_REPLY, QUEST_TREASURE_REPLY,
+  QUEST_PROGRESS_REPLY, QUEST_DECK_STATE_REPLY, QUEST_FINISH_REPLY, QUEST_TREASURE_REPLY, QUEST_DIALOGUE_REPLY, readQuestDialogueReply,
   QUEST_READY_REQUEST, QUEST_DIRECTION_REQUEST, QUEST_MOVE_COMMIT_REQUEST, QUEST_TURN_REPLY,
   QUEST_MOVE_CARD_ADD_REQUEST, QUEST_MOVE_CARD_REMOVE_REQUEST, QUEST_MOVE_CARD_ADD_REPLY, QUEST_MOVE_CARD_REMOVE_REPLY,
   QUEST_ACTION_REFILL_REPLY, QUEST_EVENT_REFILL_REPLY, QUEST_MOVE_PHASE_START_REPLY,
@@ -3238,6 +3238,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   let outcomeNextLands = Object.freeze([]);
   let questFinish = null;
   let questDeleted = false;
+  // QuestController#sc_dialogue_info_update rows after a story Quest's win: QuestStoryScene reads them in order.
+  const storyDialogues = [];
   let settlement = null;
   const { avatar: settlementAvatar, map: settlementMap, awards } = run;
   const previousProgress = run.progress ?? 0;
@@ -4524,6 +4526,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     return Object.freeze({
       inventoryId, questId, state: outcomeState, duel: outcomeDuel,
       quest: questFinish && Object.freeze({ ...questFinish }), receipt: outcomeReceipt,
+      dialogues: Object.freeze(storyDialogues.slice()),
       canReturn: Boolean(canReturn && (outcomeState === 'settled' || (outcomeState === 'land-cleared' && outcomeNextLands.length > 0))),
       nextLands: outcomeNextLands,
     });
@@ -5210,6 +5213,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       QUEST_PASSIVE_USED_REPLY, ...QUEST_PASSIVE_STATE_REPLIES, QUEST_WEAPON_UPDATE_REPLY, QUEST_DUEL_BONUS_REPLY,
       QUEST_DECK_INIT_REPLY, QUEST_CHANCE_DEAL_REPLY, QUEST_MESSAGE_REPLY, QUEST_MESSAGE_STR_DATA_REPLY,
       ...QUEST_FEAT_REPLIES, ...QUEST_BUFF_REPLIES] : []),
+    ...(onStateChange && !gameDuel ? [QUEST_DIALOGUE_REPLY] : []),
     ...(fixedTreasure || bonusGameTreasure ? [QUEST_TREASURE_REPLY] : []),
     ...(grantTreasure ? [QUEST_ITEM_GRANTED_REPLY, QUEST_SLOT_GRANTED_REPLY] : []),
     ...(bonusGameTreasure ? QUEST_REWARD_REPLIES : []),
@@ -5347,6 +5351,15 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       if (QUEST_FEAT_REPLIES.includes(reply.command)) {
         if (turn !== null && phase !== 'uncertain' && exchange?.phase !== 'uncertain' && !duelFinish && !questFinish) {
           combatChanged = receiveFeat(reply, precedingMoveFeatBonus);
+        }
+        return;
+      }
+      if (reply.command === QUEST_DIALOGUE_REPLY) {
+        // Only a won story Quest sends these, right after its SC24.
+        const dialogue = readQuestDialogueReply(reply);
+        if (questFinish?.result === 0) {
+          storyDialogues.push(dialogue);
+          combatChanged = true;
         }
         return;
       }

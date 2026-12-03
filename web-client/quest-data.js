@@ -52,6 +52,7 @@ export const QUEST_PROGRESS_REPLY = 19;
 export const QUEST_DECK_STATE_REPLY = 20;
 export const QUEST_FINISH_REPLY = 24;
 export const QUEST_TREASURE_REPLY = 25;
+export const QUEST_DIALOGUE_REPLY = 134; // sc_dialogue_info_update (dialogue, id, type)
 export const QUEST_ENCOUNTER_REPLY = 37;
 export const QUEST_DUEL_START_REPLY = 40;
 export const QUEST_DUEL_FINISH_REPLY = 41;
@@ -685,6 +686,16 @@ export function readQuestFinishReply(reply) {
   reply.done();
   if (inventoryId <= 0 || result < 0 || result > 6) throw new Error('Invalid quest finish reply.');
   return { inventoryId, result };
+}
+
+/** QuestController sends one per DialogueWeight row of a story Quest's clear, after SC24. */
+export function readQuestDialogueReply(reply) {
+  if (reply.command !== QUEST_DIALOGUE_REPLY) throw new Error('Unexpected quest dialogue reply.');
+  const content = reply.string(64 * 1024, true);
+  const id = reply.int();
+  const type = reply.byte();
+  reply.done();
+  return Object.freeze({ content, id, type });
 }
 
 export function readQuestTreasureReply(reply) {

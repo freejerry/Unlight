@@ -32,7 +32,7 @@ def main():
     parser.add_argument("--quest", type=int, default=0)
     parser.add_argument("--enemy", type=int, default=0, help="CpuCardData ID standing on the battle land")
     parser.add_argument("--click", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the lobby opens")
-    parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop, or play,SECONDS for another battle loop")
+    parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop, or play,SECONDS for another battle loop, or watch,SECONDS[,GAP_MS] to save frames without clicking")
     parser.add_argument("--seconds", type=int, default=600, help="How long the battle loop runs")
     parser.add_argument("--interval", type=float, default=4, help="Seconds between saved frames")
     parser.add_argument("--inspect", type=int, default=0,
@@ -119,6 +119,14 @@ def main():
             if click.startswith("play,"):
                 # Another battle on the same Quest: keep pressing OK in each lit phase.
                 play(int(click.split(",")[1]))
+                continue
+            if click.startswith("watch,"):
+                # Save frames without clicking, e.g. through a story scene.
+                _, seconds, *gap = click.split(",")
+                for frame in range(1, int(float(seconds) * 1000 / int(gap[0] if gap else 1000)) + 1):
+                    flash.wait_for_timeout(int(gap[0] if gap else 1000))
+                    flash.screenshot(path=str(args.out / f"after-{index:02d}-{frame:03d}.png"))
+                print(round(time.monotonic(), 1), "watched", index, flush=True)
                 continue
             x, y, *wait = (int(value) for value in click.split(","))
             press(x, y)

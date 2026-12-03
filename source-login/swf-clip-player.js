@@ -339,6 +339,14 @@ class Timeline {
     if (command.colorTransform) child.tint = command.colorTransform;
     const definition = this.movie.dictionary.get(child.id);
     if (definition?.type === 'sprite' && !child.clip) child.clip = new Timeline(this.movie, definition);
+    if (definition?.type === 'button' && !child.records) {
+      // A button starts in its up state; each sprite record keeps its own timeline.
+      child.buttonState = 1;
+      child.records = definition.records.map(record => {
+        const nested = this.movie.dictionary.get(record.id);
+        return { ...record, clip: nested?.type === 'sprite' ? new Timeline(this.movie, nested) : null };
+      });
+    }
     this.children.set(command.depth, child);
   }
 
@@ -372,12 +380,13 @@ class Timeline {
   }
 
   advance() {
-    const present = [...this.children.values()].filter(child => child.clip).map(child => child.clip);
+    const present = [...this.children.values()].flatMap(child => [child.clip, ...(child.records ?? []).map(record => record.clip)])
+      .filter(Boolean);
     if (this.playing && this.frames.length > 1) {
       if (this.frame < this.frames.length) this.enter(this.frame + 1);
       else this.seek(1);
     }
-    const current = new Set([...this.children.values()].map(child => child.clip));
+    const current = new Set([...this.children.values()].flatMap(child => [child.clip, ...(child.records ?? []).map(record => record.clip)]));
     for (const clip of present) if (current.has(clip)) clip.advance();
   }
 }
@@ -425,6 +434,11 @@ function extend(box, matrix, [left, top, right, bottom]) {
 }
 
 /** Grows `box` to the device-pixel bounds of everything `child` can paint under `matrix`. */
+/** The records a button shows in one state (1 up, 2 over, 4 down, 8 hit), lowest depth first. */
+function buttonRecords(child, buttonState) {
+  return (child.records ?? []).filter(record => record.states & buttonState).sort((left, right) => left.depth - right.depth);
+}
+
 function contentBox(state, child, matrix, box) {
   const definition = state.loaded.movie.dictionary.get(child.id);
   if (!definition) return;
@@ -439,6 +453,8 @@ function contentBox(state, child, matrix, box) {
       const reach = filterReach(nested.filters) * state.pixel;
       extend(box, IDENTITY, [inner[0] - reach, inner[1] - reach, inner[2] + reach, inner[3] + reach]);
     }
+  } else if (definition.type === 'button') {
+    for (const record of buttonRecords(child, child.buttonState ?? 1)) contentBox(state, record, concat(matrix, record.matrix), box);
   } else if (definition.type === 'shape') extend(box, matrix, definition.bounds);
   else if (definition.type === 'morph') { extend(box, matrix, definition.bounds); extend(box, matrix, definition.endBounds); }
   else if (definition.type === 'bitmap') {
@@ -584,7 +600,11 @@ function drawContent(state, target, child, matrix, tint) {
   const definition = loaded.movie.dictionary.get(child.id);
   if (!definition) return;
   if (definition.type === 'sprite') drawTimeline(state, target, child.clip, matrix, tint);
-  else if (definition.type === 'shape' || definition.type === 'morph') {
+  else if (definition.type === 'button') {
+    for (const record of buttonRecords(child, child.buttonState ?? 1)) {
+      drawChild(state, target, record, concat(matrix, record.matrix), tinted(tint, record.tint));
+    }
+  } else if (definition.type === 'shape' || definition.type === 'morph') {
     drawShape(context, loaded, definition, definition.type === 'morph' ? child.ratio ?? 0 : null, matrix, tint, state.pixel);
   } else if (definition.type === 'bitmap') {
     const image = tintedImage(loaded, child.id, tint);
@@ -676,7 +696,29 @@ export function createSwfClipInstance(loaded) {
     width: movie.width,
     height: movie.height,
     get frame() { return root.frame; },
+    get playing() { return root.playing; },
     step() { root.advance(); },
+    /** MovieClip#nextFrame on the root: enters the next frame (running its script) and stops there unless it plays. */
+    nextFrame() {
+      if (root.frame >= root.frames.length) return;
+      root.playing = false;
+      root.enter(root.frame + 1);
+    },
+    /** The root child placed under this instance name, or undefined. */
+    child(name) { return [...root.children.values()].find(child => child.name === name); },
+    /** Whether the stage point lies in the hit area of the named root button. */
+    hits(name, x, y) {
+      const box = this.hitBox(name);
+      return Boolean(box) && x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3];
+    },
+    /** [left, top, right, bottom] of the named root button's hit area on the stage, or null. */
+    hitBox(name) {
+      const button = this.child(name);
+      if (!button?.records) return null;
+      const box = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const record of buttonRecords(button, 8)) contentBox({ loaded, pixel: 1 }, record, concat(button.matrix, record.matrix), box);
+      return box[0] <= box[2] ? box : null;
+    },
     draw(context, scale = 1) {
       const { canvas } = context;
       const state = {

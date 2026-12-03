@@ -52,6 +52,8 @@ def main():
                         help="Save the stage on every tick of this battle turn (frame-NNN.png, at most 80)")
     parser.add_argument("--after-result", action="store_true",
                         help="Press the result OK and save what follows (after-result-NN.png), pressing any settlement OK")
+    parser.add_argument("--story", action="store_true",
+                        help="After the result OK, save the boss story every 0.5 s and press each next button")
     parser.add_argument("--battles", type=int, default=1,
                         help="Play this many battles of the Quest in a row (later ones save under battleN/)")
     parser.add_argument("--route", default="", help="Land slots to enter in this order, e.g. 1,5,6,10")
@@ -268,6 +270,22 @@ def main():
             page.screenshot(path=str(args.out / "quest-result-ready.png"))
         except PlaywrightTimeout:
             print("result OK never shown", flush=True)
+        if args.story:
+            # QuestStoryScene: captions stop on btn_next, then the dialogues; the clear panel follows the story.
+            page.locator("#quest-battle-result-ok:not([disabled])").click(timeout=cm.TIMEOUT)
+            shot, pressed, deadline = 0, 0.0, time.monotonic() + 180
+            while time.monotonic() < deadline and not page.locator("#quest-map-settlement-ok").count():
+                shot += 1
+                page.screenshot(path=str(args.out / f"story-{shot:03d}.png"))
+                state = page.evaluate("JSON.stringify(document.querySelector('#quest-story')?.dataset ?? null)")
+                for selector in (".quest-story-caption-next:not([hidden])", ".quest-story-dialogue-next:not([hidden])"):
+                    button = page.locator(selector)
+                    if button.count() and time.monotonic() - pressed > 2.5:
+                        button.click()
+                        pressed = time.monotonic()
+                        print(round(time.monotonic(), 1), "story", shot, state, selector, flush=True)
+                page.wait_for_timeout(500)
+            page.screenshot(path=str(args.out / "story-clear.png"))
         if args.after_result:
             for index in range(1, 7):
                 for selector in ("#quest-battle-result-ok:not([disabled])", "#quest-map-treasure-ok", "#quest-map-settlement-ok"):

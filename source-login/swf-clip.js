@@ -360,6 +360,21 @@ function define(code, reader, start, stop, bytes, movie) {
     const id = reader.u16();
     const frameCount = reader.u16();
     dictionary.set(id, { type: 'sprite', frameCount, frames: timeline(bytes, reader.position, stop, null), scripts: new Map() });
+  } else if (code === 34) {
+    // DefineButton2: each record shows a character in some of the up, over, down and hit states.
+    const id = reader.u16();
+    reader.u8();
+    reader.u16();
+    const records = [];
+    for (let flags = reader.u8(); flags; flags = reader.u8()) {
+      const record = { states: flags & 15, id: reader.u16(), depth: reader.u16(), matrix: reader.matrix() };
+      reader.align();
+      record.tint = reader.colorTransform();
+      if (flags & 16) record.filters = filters(reader);
+      if (flags & 32) record.blend = reader.u8();
+      records.push(record);
+    }
+    dictionary.set(id, { type: 'button', records });
   } else if (code === 8) {
     movie.jpegTables = bytes.subarray(start, stop);
   } else if (code === 6 || code === 21) {

@@ -1193,7 +1193,7 @@ def create_app(
                 "quest-battle-buff.js",
                 "quest-battle-weapon-modifiers.js",
                 "quest-dice-roll.js", "quest-hit-effect.js", "quest-battle-trap.js",
-                "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js", "treasure-card-face.js",
+                "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js", "quest-story.js", "treasure-card-face.js",
                 "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
             ):
@@ -1322,6 +1322,22 @@ def create_app(
                     return web.FileResponse(clip, headers={"Content-Type": "application/x-shockwave-flash"})
 
                 app.router.add_get("/source-login/feat-clip/{filename}", source_feat_clip)
+                story_clip_name = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])\.swf|quest_story_talk\.swf")
+
+                # QuestStoryBGImage loads quest_story/<name>_ch.swf; QuestStoryDialogueImage embeds the talk balloons.
+                async def source_story_clip(request):
+                    name = request.match_info["filename"]
+                    if not story_clip_name.fullmatch(name):
+                        raise web.HTTPNotFound()
+                    if name == "quest_story_talk.swf":
+                        clip = assets.parent / "data" / "image" / "quest_story" / name
+                    else:
+                        clip = assets / "image" / "quest_story" / f"{name[:-4]}_ch.swf"
+                    if not clip.is_file():
+                        raise web.HTTPNotFound()
+                    return web.FileResponse(clip, headers={"Content-Type": "application/x-shockwave-flash"})
+
+                app.router.add_get("/source-login/story-clip/{filename}", source_story_clip)
             card_art = SOURCE_LOGIN_ROOT / "card-art"
             app.router.add_get("/source-login/card-art/index.json", serve_file(card_art / "index.json"))
             for artifact in sorted(card_art.glob("*")):
@@ -1410,6 +1426,9 @@ def create_app(
             ))
             app.router.add_get("/source-login/fonts/quest-caption-mincho.woff", serve_file(
                 SOURCE_LOGIN_ROOT / "fonts/quest-caption-mincho.woff", {"Content-Type": "font/woff"},
+            ))
+            app.router.add_get("/source-login/fonts/dialogue-mincho.woff", serve_file(
+                SOURCE_LOGIN_ROOT / "fonts/dialogue-mincho.woff", {"Content-Type": "font/woff"},
             ))
             app.router.add_get("/source-login/fonts/bradley-gratis.ttf", serve_file(
                 SOURCE_LOGIN_ROOT / "fonts/bradley-gratis.ttf", {"Content-Type": "font/ttf"},

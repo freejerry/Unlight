@@ -6,6 +6,7 @@ import { renderCharacterCard } from './character-card.js';
 import { readCharacterNextGrowth } from './character-card-next.js';
 import { mountQuestBattleEntry, prepareQuestBattleStage } from './quest-battle-entry.js';
 import { mountQuestTreasurePanel } from './quest-treasure-panel.js';
+import { playQuestStory } from './quest-story.js';
 import {
   DEFAULT_QUEST_SEARCH_TIME, QUEST_SEARCH_TIMES, ordinaryQuestProgressMap, ordinaryQuestRegions,
   tutorialQuestProgressMap, tutorialQuestRegion,
@@ -491,7 +492,7 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
 
 function setupQuestDetails(view, {
   scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, subscribeNextGrowth,
-  onAlert, onEncounter, onBattleFinish, onBattleReturn, onBattleSound,
+  onAlert, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName,
 }) {
   const get = selector => view.querySelector(selector);
   const detail = get('#quest-map-detail');
@@ -775,7 +776,7 @@ function setupQuestDetails(view, {
             stage, isBoss: land.eventNo === bossLandEvent,
           }),
           onBattleFinish, onBattleSound, onAlert,
-          async returnToMap() {
+          async returnToMap({ stand } = {}) {
             if (battleSignal.aborted || activeBattle !== lifetime || view.inert) return false;
             const restoreFocus = document.activeElement?.matches(':focus-visible');
             const settlement = await scene.returnFromBattle({ signal: battleSignal, encounterKey: encounter.key });
@@ -799,7 +800,9 @@ function setupQuestDetails(view, {
             get('#quest-map-battle')?.remove();
             board.style.maskImage = '';
             board.hidden = false;
-            onBattleReturn?.();
+            // QuestView#questFinishHandler: a won Quest with a story number tells the story before the clear panel.
+            const storyNo = settlement.quest?.result === 0 && !continuing ? definitions.get(settlement.questId)?.storyNo : 0;
+            onBattleReturn?.(storyNo ? 'story' : undefined);
             if (continuing) {
               setHover(null);
               board.inert = returned.state === 'terrain-reward';
@@ -820,18 +823,34 @@ function setupQuestDetails(view, {
                 get('#quest-map-back').focus({ preventScroll: true });
               });
             };
-            if (gem) {
-              presentTerrainTreasure({ treasure: gem, inventoryId: settlement.inventoryId, slot: ownAdventure.slot,
-                visual: signal, onDismiss: showClear });
-            } else if (cardTreasure) {
-              const panel = mountQuestTreasurePanel(view, { treasure: cardTreasure, card: treasureCards?.get(cardTreasure.value), assets, signal,
-                onConfirm: showClear, onSound: onBattleSound });
-              void panel.ready.catch(() => false).then(ready => {
-                if (ready) return;
-                panel.dispose();
-                showClear();
-              });
-            } else showClear();
+            const slot = ownAdventure.slot;
+            const settle = () => {
+              if (gem) {
+                presentTerrainTreasure({ treasure: gem, inventoryId: settlement.inventoryId, slot, visual: signal, onDismiss: showClear });
+              } else if (cardTreasure) {
+                const panel = mountQuestTreasurePanel(view, { treasure: cardTreasure, card: treasureCards?.get(cardTreasure.value), assets, signal,
+                  onConfirm: showClear, onSound: onBattleSound });
+                void panel.ready.catch(() => false).then(ready => {
+                  if (ready) return;
+                  panel.dispose();
+                  showClear();
+                });
+              } else showClear();
+            };
+            if (!storyNo) {
+              settle();
+              return true;
+            }
+            board.inert = false;
+            void playQuestStory(board, {
+              storyNo, dialogues: settlement.dialogues ?? [], stand, avatarName: readAvatarName?.() ?? '', signal,
+            }).then(() => {
+              if (signal.aborted) return;
+              // storyEnd: the quest track returns, then the chest (if any) and the clear panel.
+              onBattleReturn?.('story-end');
+              board.inert = true;
+              settle();
+            });
             return true;
           },
         });
@@ -1445,7 +1464,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   const details = setupQuestDetails(view, {
     scene, signal, definitions, loadDefinitions, loadCards, current: () => latest,
     readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, subscribeNextGrowth, onAlert, onEncounter,
-    onBattleFinish, onBattleReturn, onBattleSound,
+    onBattleFinish, onBattleReturn, onBattleSound, readAvatarName: () => session.initialData?.avatar?.name ?? '',
   });
 
   function subscribeNextGrowth(listener, options) {

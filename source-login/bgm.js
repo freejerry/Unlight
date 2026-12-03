@@ -9,6 +9,8 @@ const sceneTracks = {
   story: "/public/sound/bgm/bgm013.mp3",
   match: "/public/sound/bgm/ulbgm03.mp3",
   quest: "/public/sound/bgm/ulbgm03.mp3",
+  // QuestView#questFinishHandler: TitleCtrl.playBGM loops the title track through the boss story.
+  "quest-story": theme,
 };
 // DuelBGM.as uses the same castle track for stage IDs 0, 10, and 11.
 const duelTracks = ["000", "001", "002", "003", "004", "005", "006", "007", "008", "009", "000", "000", "010"];
@@ -265,7 +267,7 @@ function playSceneMusic() {
   warmingMusic = false;
   const departingScene = music?.dataset.bgmScene;
   if (scene === "silent") {
-    if (["lobby", "match", "quest", "quest-duel", "match-duel"].includes(departingScene)) fadeSceneMusic();
+    if (["lobby", "match", "quest", "quest-duel", "match-duel", "quest-story"].includes(departingScene)) fadeSceneMusic();
     else {
       musicRequest += 1;
       music?.pause();
@@ -278,6 +280,8 @@ function playSceneMusic() {
   } else if ((scene === "quest" && (departingScene === "lobby" || departingScene === "quest-duel"))
       || (departingScene === "quest" && (scene === "lobby" || scene === "quest-duel"))
       || (scene === "lobby" && (departingScene === "quest-duel" || departingScene === "darkroom"))
+      // QuestView#storyTelling: TitleCtrl.stopBGM fades the title track over two seconds while the quest track starts.
+      || (scene === "quest" && departingScene === "quest-story")
       // RegistView.exit: LobbyCtrl.stopRegistBGM is BaseSound.fade(0, 2) while the tutorial track starts.
       || (scene === "tutorial" && departingScene === "onboarding")) {
     fadeSceneMusic();
