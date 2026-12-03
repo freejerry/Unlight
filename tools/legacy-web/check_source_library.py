@@ -386,12 +386,14 @@ def check_story(page, stage, library, wire, show, version):
     close(r2_heading, "story")
     show("story-12-cached-return")
     assert wire["sent"] == [[6, "000600000000000c0000"], [6, "00060000000000010000"]], wire["sent"]
-    assert wire["replies"] == [
+    assert [reply[:-1] for reply in wire["replies"]] == [
         [12, 1, r2, 7512, "ed40f53135a1f57aca609686efafe6e3fbcc96ae7aa01d90892ab61111deb417",
-         "ch01_b.swf", "3397_011", version, 3756],
+         "ch01_b.swf", "3397_011", version],
         [1, 1, r1, 11841, "9869f63fd72bdace897989e4473a7dd3b33b983cb5d656ef697736007cbb4a56",
-         "ch01_a.swf", "3395_010", version, 5892],
+         "ch01_a.swf", "3395_010", version],
     ], wire["replies"]
+    # The deflated packet holds this stage's version bytes, so its length moves by a byte between imports.
+    assert all(abs(reply[-1] - size) <= 2 for reply, size in zip(wire["replies"], (3756, 5892), strict=True)), wire["replies"]
     library.locator("#lobby-library-tab-character").click()
     return {"sent": wire["sent"], "replies": wire["replies"], "locked": [4, 14], "scroll": scroll,
             "firstScrolledSentence": completed, "comparedScrolledSentence": 24,

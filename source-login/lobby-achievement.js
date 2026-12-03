@@ -721,8 +721,11 @@ export function mountLobbyAchievementNotices(view, {
         if (!isNotice(receipt) || received.has(receipt)) continue;
         received.add(receipt);
         const prior = queue.findIndex(row => row.achievementId === receipt.achievementId);
-        if (isNewAchievement(queue[prior])) queue[prior] = receipt;
-        else queue.push(receipt);
+        if (isNewAchievement(queue[prior])) {
+          // The superseded offer is never shown; leaving it pending would replay it on the next lobby entry.
+          onAcknowledge?.(queue[prior]);
+          queue[prior] = receipt;
+        } else queue.push(receipt);
         sortNoticeList(queue);
         inserted = true;
       }
