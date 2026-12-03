@@ -277,7 +277,9 @@ function playSceneMusic() {
     fadeSceneMusic(1000);
   } else if ((scene === "quest" && (departingScene === "lobby" || departingScene === "quest-duel"))
       || (departingScene === "quest" && (scene === "lobby" || scene === "quest-duel"))
-      || (scene === "lobby" && (departingScene === "quest-duel" || departingScene === "darkroom"))) {
+      || (scene === "lobby" && (departingScene === "quest-duel" || departingScene === "darkroom"))
+      // RegistView.exit: LobbyCtrl.stopRegistBGM is BaseSound.fade(0, 2) while the tutorial track starts.
+      || (scene === "tutorial" && departingScene === "onboarding")) {
     fadeSceneMusic();
   }
   // LobbyCtrl.playBGM removes the outgoing lobby channel before playing the tutorial track.

@@ -7496,6 +7496,7 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     capture(stage, directory, "06-character-starter.png")
     assert not avatar(database, player_id), "Previewing starter choices created the avatar"
     auth_frames = len(sockets[first][1])
+    observe_scene_music_fade(page, "onboarding", departure="tutorial")
     page.locator("#onboarding-create").click()
     expect(onboarding).to_have_attribute("data-step", "tutorial", timeout=TIMEOUT)
     expect(onboarding).to_have_attribute("data-chapter", "0")
@@ -7504,6 +7505,8 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     verify_starter(database, profile[0], selected_parts)
     assert len(sockets) == first + 4 and all(not socket.is_closed() for socket in live[first:])
     music(page, "tutorial", "bgm011.mp3")
+    # RegistView.exit fades the creation track over two seconds under the tutorial track.
+    check_scene_music_fade(page, "onboarding")
     tutorial = page.locator("#onboarding-tutorial")
     continue_dialogue = page.locator("#onboarding-tutorial-continue")
     expect(tutorial).to_have_attribute("data-frame", "29", timeout=TIMEOUT)
