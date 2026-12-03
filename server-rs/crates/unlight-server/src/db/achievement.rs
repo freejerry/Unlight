@@ -595,6 +595,17 @@ impl Achievements {
         Ok(())
     }
 
+    /// `CACHE.set("achi_check_inv:#{avatar.id}_#{inv.achievement_id}", inv)`,
+    /// kept as the progress `event_point_cnt_check` reads from it.
+    async fn cache_check_inv(&self, inv: &Inv) -> anyhow::Result<()> {
+        let (ach, progress) = {
+            let r = inv.lock().unwrap();
+            (r.ach_id(), r.progress())
+        };
+        let key = format!("achi_check_inv:{}_{ach}", self.avatar_id);
+        crate::db::cache::set(&self.pool, &key, &serde_json::json!(progress), 0).await
+    }
+
     async fn add_progress(&self, inv: &Inv, n: i64) -> anyhow::Result<i64> {
         let v = inv.lock().unwrap().progress() + n;
         self.set_progress(inv, v).await?;
@@ -920,16 +931,29 @@ impl Achievements {
     pub fn check_new_achievement(&mut self, a_id: i64, card_list: Option<CardList>) -> BoxFut<'_, ()> {
         Box::pin(async move {
             let mut lists = InfoLists::default();
-            let now = time::now();
-            let new_list: Vec<i64> = self
-                .def_order
-                .iter()
-                .filter(|id| {
-                    let a = &self.defs[id];
-                    a.check_expiration(now) && (a.prerequisite.unwrap_or(0) == 0 || a.prerequisite == Some(a_id))
-                })
-                .copied()
-                .collect();
+            // Achievement::get_new_list keeps the list in the cache with no
+            // expiry (until a server start flushes it), so an event that starts
+            // or ends later does not change it.
+            let key = format!("achi_new_list{a_id}");
+            let cached: Option<Vec<i64>> =
+                crate::db::cache::get(&self.pool, &key).await?.and_then(|v| serde_json::from_value(v).ok());
+            let new_list: Vec<i64> = match cached {
+                Some(l) => l,
+                None => {
+                    let now = time::now();
+                    let l: Vec<i64> = self
+                        .def_order
+                        .iter()
+                        .filter(|id| {
+                            let a = &self.defs[id];
+                            a.check_expiration(now) && (a.prerequisite.unwrap_or(0) == 0 || a.prerequisite == Some(a_id))
+                        })
+                        .copied()
+                        .collect();
+                    crate::db::cache::set(&self.pool, &key, &serde_json::json!(l), 0).await?;
+                    l
+                }
+            };
             for id in new_list {
                 let a = self.def(id).unwrap();
                 if self.inventories().await?.iter().any(|ai| ai.lock().unwrap().ach_id() == a.id) {
@@ -1151,8 +1175,8 @@ impl Achievements {
             match c.check.as_str() {
                 // card_list is nil here.
                 "chara_card_check" => anyhow::bail!("undefined method `[]' for nil:NilClass"),
-                // inv.progress += 0
-                "event_point_check" => {}
+                // inv.progress += 0, then the inventory goes into the cache.
+                "event_point_check" => self.cache_check_inv(&inv).await?,
                 // The raw success_cond, zero included.
                 _ => {
                     self.run_check(&c.check, &c.args, &inv, ach.success_cond).await?;
@@ -1192,6 +1216,7 @@ impl Achievements {
             "event_point_check" => {
                 if add_point > 0 {
                     self.add_progress(inv, add_point).await?;
+                    self.cache_check_inv(inv).await?;
                 }
                 Ok(false)
             }
@@ -1379,16 +1404,13 @@ impl Achievements {
                 days >= s_cond.unwrap_or(vi(v))
             }
             "event_point_cnt_check" => {
-                let src: Option<(Option<i64>,)> = sqlx::query_as(
-                    "SELECT progress FROM achievement_inventories WHERE avatar_id = ? AND achievement_id = ? ORDER BY id LIMIT 1",
-                )
-                .bind(self.avatar_id)
-                .bind(vi(&v[0]))
-                .fetch_optional(&self.pool)
-                .await?;
-                if let Some((p,)) = src {
-                    self.set_progress(inv, p.unwrap_or(0)).await?;
-                }
+                // The inventory event_point_check cached (its progress then); on a
+                // miss `avatar.get_achievement` goes to method_missing and raises.
+                let key = format!("achi_check_inv:{}_{}", self.avatar_id, vi(&v[0]));
+                let Some(p) = crate::db::cache::get(&self.pool, &key).await? else {
+                    anyhow::bail!("undefined method `get_achievement'");
+                };
+                self.set_progress(inv, p.as_i64().unwrap_or(0)).await?;
                 inv.lock().unwrap().progress() >= s_cond.unwrap_or(vi(&v[1]))
             }
             "item_full_num_check" => {
@@ -1448,6 +1470,30 @@ impl Achievements {
             | "other_raid_btl_cnt"
             | "use_item_check"
             | "self_raid_claer_check" => self.add_progress(inv, 1).await? >= s_cond.unwrap_or(vi(v)),
+            "other_duel_cnt_check" => {
+                // duel_foe_avatar_get_cache: the distinct opponents in MatchLog since
+                // RECORD_OTHER_AVATAR_DUEL_CHECK_START (Time.new(2115,9,16,13,0).utc).
+                let start = chrono::NaiveDate::from_ymd_opt(2115, 9, 16).and_then(|d| d.and_hms_opt(13, 0, 0)).unwrap();
+                let id = Some(self.avatar_id);
+                let logs: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
+                    "SELECT a_avatar_id, b_avatar_id FROM match_logs WHERE (a_avatar_id IS ? OR b_avatar_id IS ?) AND start_at > ?",
+                )
+                .bind(id)
+                .bind(id)
+                .bind(crate::time::format(start))
+                .fetch_all(&self.pool)
+                .await?;
+                let mut others: Vec<Option<i64>> = Vec::new();
+                for (a, b) in logs {
+                    let o = if id == a { b } else { a };
+                    if !others.contains(&o) {
+                        others.push(o);
+                    }
+                }
+                let progress = others.len() as i64;
+                self.set_progress(inv, progress).await?;
+                progress >= s_cond.unwrap_or(vi(v))
+            }
             other => {
                 tracing::warn!("achievement {ach_id}: condition {other} not ported yet");
                 false
