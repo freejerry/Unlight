@@ -1,5 +1,7 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
+import { ERROR_STRINGS } from './error-strings.js';
+import { mountLobbyFriend } from './lobby-friend.js';
 import { attachFlexComponentToolTip, attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 import { renderCharacterCard } from './character-card.js';
@@ -492,7 +494,7 @@ function paintDetailRoute(route, positions, assets, setHover, reachableSlots, pr
 
 function setupQuestDetails(view, {
   scene, signal, definitions, loadDefinitions, loadCards, current, readResultPortraits, readNextGrowth, subscribeNextGrowth,
-  onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName,
+  session, onAlert, onConfirm, onEncounter, onBattleFinish, onBattleReturn, onBattleSound, readAvatarName,
 }) {
   const get = selector => view.querySelector(selector);
   const detail = get('#quest-map-detail');
@@ -728,7 +730,9 @@ function setupQuestDetails(view, {
       const command = button.dataset.questCommand;
       button.hidden = row.status === 2 ? command !== 'quit' : command === 'quit' ||
         (command === 'present' && Number.isInteger(energy) && definition?.ap > energy);
-      if (command === 'drop') button.disabled = !scene?.drop || !!adventure || starting || removing || row.status === 2;
+      if (command === 'drop' || command === 'present') {
+        button.disabled = !scene?.[command === 'drop' ? 'drop' : 'present'] || !!adventure || starting || removing || row.status === 2;
+      }
       if (command === 'quit') {
         button.disabled = !scene?.abort || removing || entering || route.inert || ownAdventure?.inventoryId !== row.inventoryId
           || !['started', 'between-lands'].includes(ownAdventure.state);
@@ -928,6 +932,41 @@ function setupQuestDetails(view, {
     void removeQuest(inventoryId, `確定要刪除這個任務?${left}`, button);
   }
 
+  // QuestCommandImage#presentClickHandler opens FriendListView#showSendQuest. FriendListContainer#clickSend confirms,
+  // then QuestCtrl#sendQuest sends cs_send_quest, hides the list and returns to the world map without waiting.
+  let presentFriends;
+  function presentQuest(button) {
+    if (button.disabled || removing || !selectedId || signal.aborted || view.inert) return;
+    playBackClick();
+    const inventoryId = selectedId;
+    presentFriends?.dispose();
+    presentFriends = mountLobbyFriend(view, {
+      session, trigger: button, signal, listenTrigger: false,
+      present: {
+        async onSelect(row, name, { focus, signal: writeSignal, close: closeFriends }) {
+          const definition = definitions.get(current().rows.find(item => item.inventoryId === inventoryId)?.questId);
+          const message = `將任務「${definition?.name ?? ''}」送給${name}嗎？（消耗AP${definition?.ap ?? 0}點）`;
+          if (!await onConfirm?.('quest-present', message, focus) || writeSignal.aborted || signal.aborted) return;
+          const sending = scene.present(inventoryId, row.avatarId);
+          void closeFriends();
+          if (selectedId === inventoryId) close(false);
+          try {
+            await sending;
+          } catch (error) {
+            if (signal.aborted || view.inert) return;
+            const back = get('#quest-map-back');
+            if (error.kind === 'quest-present-rejected') {
+              onAlert?.(error.kind, ERROR_STRINGS[error.code] ?? '贈送任務失敗。', back);
+            } else if (error.kind === 'quest-present-uncertain') {
+              onAlert?.(error.kind, '無法確認任務是否已贈送。', back);
+            }
+          }
+        },
+      },
+    });
+    void presentFriends.open();
+  }
+
   // QuestCommandImage#quitClickHandler, then QuestServer#scQuestFinish waits 1.5 s before QuestCtrl#exitQuest shows
   // the failed panel over the world map.
   async function quitQuest(button) {
@@ -1056,6 +1095,7 @@ function setupQuestDetails(view, {
       if (key === 'start') command.addEventListener('click', () => startQuest(command), { signal });
       if (key === 'drop') command.addEventListener('click', () => dropQuest(command), { signal });
       if (key === 'quit') command.addEventListener('click', () => quitQuest(command), { signal });
+      if (key === 'present') command.addEventListener('click', () => presentQuest(command), { signal });
       commands.append(command);
     }
     for (const layer of assets.data ?? []) appendDetailArt(get('.quest-map-detail-data-art'), layer);
@@ -1555,7 +1595,7 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
   let deckPreview;
   const readNextGrowth = card => readCharacterNextGrowth(session.initialData, card);
   const details = setupQuestDetails(view, {
-    scene, signal, definitions, loadDefinitions, loadCards, current: () => latest, onConfirm,
+    scene, signal, definitions, loadDefinitions, loadCards, current: () => latest, onConfirm, session,
     readResultPortraits: () => session.readLibraryResultPortraits?.(), readNextGrowth, subscribeNextGrowth, onAlert, onEncounter,
     onBattleFinish, onBattleReturn, onBattleSound, readAvatarName: () => session.initialData?.avatar?.name ?? '',
   });

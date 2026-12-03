@@ -513,6 +513,13 @@ const messages = {
   'quest-start-unavailable': '此任務目前無法開始。',
   'quest-start-rejected': '遊戲服務未接受開始任務。',
   'quest-start-uncertain': '開始任務的結果未確認，可先查看任務服務的即時庫存。',
+  'quest-drop-unavailable': '目前無法刪除這個任務。',
+  'quest-drop-uncertain': '無法確認任務是否已刪除。',
+  'quest-abort-unavailable': '目前無法放棄這個任務。',
+  'quest-abort-uncertain': '無法確認任務是否已放棄。',
+  'quest-present-unavailable': '目前無法贈送這個任務。',
+  'quest-present-rejected': '遊戲服務未接受贈送任務。',
+  'quest-present-uncertain': '無法確認任務是否已贈送。',
   'quest-land-unavailable': '此任務目前無法進入第一個地形。',
   'quest-land-rejected': '遊戲服務未接受進入地形。',
   'quest-land-uncertain': '地形進入結果未確認，本次登入暫停再次派出。',
@@ -10151,6 +10158,62 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     });
   }
 
+  // FriendListContainer#clickSend confirms, then QuestCtrl#sendQuest sends cs_send_quest(friend avatar, row) and
+  // closes the panel at once. Ruby answers SC4 for the AP spent and SC22 for the row, or only sc_error_no.
+  async function presentQuestScene(scene, inventoryId, avatarId, signal) {
+    if (signal?.aborted) throw new SessionError('cancelled');
+    if (questScene !== scene || scene.state !== 'open' || !initialData || !questData) throw new SessionError('network');
+    const row = questData.rows.find((entry) => entry.inventoryId === inventoryId);
+    if (![QUEST_NEW, QUEST_UNSOLVED, QUEST_PRESENTED].includes(row?.status) || !Number.isInteger(avatarId) || avatarId < 1
+        || avatarId > 0x7fffffff) throw new SessionError('quest-present-unavailable');
+    if (activeSceneAdventure(scene)) throw new SessionError('quest-adventure-active');
+    if (scene.operation) throw new SessionError('busy');
+    return runQuestSceneOperation(scene, 'present', signal, async (socket, questSignal) => {
+      let energy = null;
+      let settle;
+      let fail;
+      const receipt = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
+      const unsubscribe = socket.observe([QUEST_ENERGY_REPLY, QUEST_DELETED_REPLY, QUEST_ERROR_REPLY], (reply) => {
+        try {
+          if (reply.command === QUEST_ENERGY_REPLY) {
+            if (energy) throw new SessionError('protocol');
+            energy = { ...readQuestEnergyReply(reply), energyReceivedAt: performance.now() };
+          } else if (reply.command === QUEST_DELETED_REPLY) {
+            if (readQuestDeletedReply(reply) === inventoryId) settle({ sent: true });
+          } else {
+            const code = readQuestErrorReply(reply);
+            if (energy) throw new SessionError('protocol');
+            settle({ rejection: code });
+          }
+        } catch {
+          fail(new SessionError('protocol'));
+        }
+      });
+      let result;
+      try {
+        questSignal.throwIfAborted();
+        socket.send(QUEST_SEND_REQUEST, [avatarId, inventoryId]);
+        result = await bounded(receipt, questSignal);
+      } catch (error) {
+        if (error.kind === 'cancelled') throw error;
+        throw new SessionError('quest-present-uncertain');
+      } finally {
+        unsubscribe();
+      }
+      if (result.rejection !== undefined) throw new SessionError('quest-present-rejected', result.rejection);
+      const index = questData.rows.findIndex((entry) => entry.inventoryId === inventoryId);
+      if (index >= 0) questData.rows.splice(index, 1);
+      questConfirmations.delete(inventoryId);
+      if (energy) {
+        ownQuestEnergy(scene);
+        Object.assign(initialData.avatar, { energy: energy.energy, energyRemainingSeconds: energy.remainingSeconds,
+          energyReceivedAt: energy.energyReceivedAt });
+        publishAvatar();
+      }
+      return { inventoryId, avatarId };
+    });
+  }
+
   // QuestCommandImage#quitClickHandler confirms, then QuestCtrl#quitQuest sends cs_quest_abort with the deck the
   // Quest panel shows. Ruby quest_all_clear releases that deck only while it is CDS_QUEST, deletes the row (SC22) and
   // answers sc_quest_finish(RESULT_LOSE).
@@ -11176,6 +11239,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             start: (inventoryId, { signal } = {}) => startQuestScene(scene, inventoryId, signal),
             drop: (inventoryId, { signal } = {}) => dropQuestScene(scene, inventoryId, signal),
             abort: (inventoryId, { signal } = {}) => abortQuestScene(scene, inventoryId, signal),
+            present: (inventoryId, avatarId, { signal } = {}) => presentQuestScene(scene, inventoryId, avatarId, signal),
             enterLand: (slot, { signal } = {}) => enterQuestSceneLand(scene, slot, signal),
             confirmTerrainReward: ({ signal } = {}) => confirmQuestSceneTerrainReward(scene, signal),
             readyBattle: ({ signal, encounterKey } = {}) => runQuestSceneBattle(scene, 'ready', signal,

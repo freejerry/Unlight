@@ -100,7 +100,7 @@ function placeCard(card, index, grid) {
     grid.stepX, grid.stepY);
 }
 
-function addCard(parent, row, index, grid, source, wording) {
+function addCard(parent, row, index, grid, source, wording, present) {
   const card = add(parent, 'div', null, 'lobby-friend-card');
   card.setAttribute('role', 'listitem');
   Object.assign(card.dataset, {
@@ -126,18 +126,23 @@ function addCard(parent, row, index, grid, source, wording) {
     waiting.textContent = wording.waiting;
   }
   if (row.status === 6) sprite(card, source.online);
-  const label = wording[actionLabels[row.status]];
+  // FriendListContainer.presentMode turns a friend's button into 選擇 and drops the remove control.
+  const presenting = present && (row.status === 2 || row.status === 6);
+  const label = presenting ? wording.selection : wording[actionLabels[row.status]];
   if (label && source.action) {
     const action = artButton(card, null, label, source.action);
     action.classList.add('lobby-friend-card-action');
     action.disabled = true;
     buttonText(action, label, source.actionText, source.action.hit);
-    if (row.status === 1 || row.status === 7) {
+    if (presenting) {
+      action.dataset.friendAction = 'present';
+      actions.push(action);
+    } else if (row.status === 1 || row.status === 7) {
       action.dataset.friendAction = row.status === 1 ? 'accept' : 'apply';
       actions.push(action);
     }
   }
-  if (source.remove) {
+  if (source.remove && !present) {
     const label = row.status === 7 ? wording.block ?? '封鎖' : row.status === 3 ? wording.unblock : wording.delete;
     const remove = artButton(card, null, label, source.remove);
     remove.classList.add('lobby-friend-card-remove');
@@ -149,7 +154,7 @@ function addCard(parent, row, index, grid, source, wording) {
 }
 
 export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClosing, onClose,
-  onSearchInvalid, onConfirm, onError, listenTrigger = true } = {}) {
+  onSearchInvalid, onConfirm, onError, listenTrigger = true, present = null } = {}) {
   const lifetime = new AbortController();
   const saved = viewsBySession.get(session) ?? {
     pages: [0, 0, 0, 0], retainedHover: new Set(), totals: null, uncertainSearch: false,
@@ -250,6 +255,13 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
       invites.push(button);
       if (id === 'invite-code') inviteCodeTrigger = button;
     }
+    if (present && manifest.present) {
+      // FriendListView#showSendQuest: only the friend tab answers, and _presentLabel asks for a recipient.
+      for (const button of tabButtons.slice(1)) button.disabled = true;
+      const label = add(panel, 'span', 'present', 'lobby-friend-label');
+      label.textContent = manifest.present.label;
+      place(label, ...manifest.present.box);
+    }
     const rows = add(panel, 'div', 'rows');
     rows.setAttribute('role', 'list');
     rows.setAttribute('aria-label', '好友名單');
@@ -318,6 +330,11 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
         && onConfirm && session?.changeLobbyFriend;
       for (const button of rows.querySelectorAll('button')) {
         if (!button.dataset.friendAction) continue;
+        if (button.dataset.friendAction === 'present') {
+          button.disabled = panel.dataset.state !== 'open' || panel.dataset.status !== 'ready'
+            || button.dataset.friendReady !== 'true' || state !== 'idle' || presenting;
+          continue;
+        }
         const confirmingButton = state === 'confirming' && saved.write?.focus === button;
         button.disabled = !available || button.dataset.friendReady !== 'true' || (state !== 'idle' && !confirmingButton);
       }
@@ -371,6 +388,20 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
         if (!confirmed && !writeSignal.aborted && rows.contains(focus)) focus.focus({ preventScroll: true });
       }
     }
+    let presenting = false;
+    async function choose(row, name, focus) {
+      if (presenting || focus.disabled || writeSignal.aborted) return;
+      presenting = true;
+      cancelRefresh();
+      updateWriteControls();
+      try {
+        await present.onSelect(row, name, { focus, signal: writeSignal, close });
+      } finally {
+        presenting = false;
+        if (!writeSignal.aborted) updateWriteControls();
+      }
+    }
+
     function pageCount() {
       const sourceCount = selectedTab === 3 ? searchData?.count : saved.totals?.[tabs[selectedTab].count];
       // The authored count includes a final empty page at exact multiples of ten.
@@ -420,7 +451,8 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
           for (const button of actions) {
             button.dataset.friendReady = 'true';
             button.addEventListener('click', () => {
-              void writeFriend(button.dataset.friendAction, row, profile.name, button);
+              if (button.dataset.friendAction === 'present') void choose(row, profile.name, button);
+              else void writeFriend(button.dataset.friendAction, row, profile.name, button);
             });
           }
           updateWriteControls();
@@ -454,7 +486,7 @@ export function mountLobbyFriend(view, { session, trigger, signal, canOpen, canM
           ordered.push(existingCard);
           return;
         }
-        const elements = addCard(rows, row, index, manifest.grid, manifest.card, manifest.wording);
+        const elements = addCard(rows, row, index, manifest.grid, manifest.card, manifest.wording, !!present);
         elements.card.dataset.avatarState = 'loading';
         ordered.push(elements.card);
         void paintProfile(row, elements, rowSignal);

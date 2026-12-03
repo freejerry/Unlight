@@ -525,6 +525,15 @@
       ]
     }
   },
+  "present": {
+    "label": "請選擇你要贈送任務禮物的朋友",
+    "box": [
+      190,
+      376,
+      170,
+      20
+    ]
+  },
   "page": [
     253,
     360,
@@ -1035,8 +1044,8 @@
       "source": "res/data/cwming.ttf",
       "sourceSha256": "094a5c7340f181059baf2c574da05f558a3dfe6b12d6323349354c64c0ecbb5e",
       "sourceRevision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
-      "sha256": "1cce0bbedc6ed20fce67260ce85174a438aa0397898c877551dd46ab3bf1e52e",
-      "glyphs": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~中了享人代你使來信個值入再分刪到加動包卡友同名向吧含告單嗎增大好字定家封對少已待從您意成技把拒搜擇放數方是最有朋樣檢此法為無片牌玩用申的相確碼等索組結絕能色被裡製複要角解認請證警追送連達選邀還鎖除需？",
+      "sha256": "321ab7a8d55499e3cf59bec54a362aa08920d69825b4e348e7d2d73d80d07cd8",
+      "glyphs": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~「」中了享人代任你使來信個值入再分刪到加動務包卡友同名向吧含告單嗎增大好字定家封將對少已待從您意成技把拒搜擇放數方是最有朋棄樣檢此法消為無片牌物玩用申的相確碼禮等索組結絕給耗能色被裡製複要角解認請證警贈追送這連達選邀還鎖除需點（）？",
       "confirmationWording": [
         {
           "source": "app/client/src/view/scene/common/FriendListContainer.as",
@@ -1110,6 +1119,30 @@
           "sourceSha256": "5a435fb317e87df50bbdab59ffcd84c43415450f88ed7522c57bba176805330e",
           "constants": [
             "_TRANS_ERR_MSG17"
+          ]
+        }
+      ],
+      "questWording": [
+        {
+          "source": "app/client/src/view/FriendListView.as",
+          "sourceSha256": "b0d2474667515f91f451ce90e007c6e6f2198061609c9f2e5c83d1fd16a83bef",
+          "constants": [
+            "_TRANS_PRESENT"
+          ]
+        },
+        {
+          "source": "app/client/src/view/scene/common/FriendListContainer.as",
+          "sourceSha256": "52f1233804757ce1e8764ec30d156fb08511077d21e9d995e32fd4b2847081fd",
+          "constants": [
+            "_TRANS_DIA_MSG4"
+          ]
+        },
+        {
+          "source": "app/client/src/view/image/quest/QuestCommandImage.as",
+          "sourceSha256": "d3e2aa18d4a2b126123d942fe269ae7c2111be6711bf767745d7aa6ac4bcd822",
+          "constants": [
+            "_TRANS_CONFIRM_STOPMSG",
+            "_TRANS_CONFIRM_DELMSG"
           ]
         }
       ]

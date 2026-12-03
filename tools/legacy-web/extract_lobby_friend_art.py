@@ -59,6 +59,12 @@ COMBINE_WARNING_SOURCES = {
         "_TRANS_ALERT_TITLE", "_TRANS_SET_ERR_USE_YET", "_TRANS_SET_ERR_CANT_MORE_PSV", "_TRANS_SET_ERR_CANT_MORE",
     ),
 }
+# QuestCommandImage and QuestItem share the same ConfirmPanel; the Quest present mode adds its label and prompt.
+QUEST_WORDING_SOURCES = {
+    "app/client/src/view/FriendListView.as": ("_TRANS_PRESENT",),
+    "app/client/src/view/scene/common/FriendListContainer.as": ("_TRANS_DIA_MSG4",),
+    "app/client/src/view/image/quest/QuestCommandImage.as": ("_TRANS_CONFIRM_STOPMSG", "_TRANS_CONFIRM_DELMSG"),
+}
 DECK_WARNING_SOURCES = {
     "app/client/src/model/CharaCardDeck.as": ("_TRANS_ALERT", "_TRANS_ALERT_MSG1"),
     "app/client/lib/Const.as": ("_TRANS_ERR_MSG17",),
@@ -78,6 +84,15 @@ def fixed_wording_glyphs(wording_sources):
             glyphs.update(letter for letter in label if letter.isprintable())
         provenance.append({"source": path, "sourceSha256": sha256(source).hexdigest(), "constants": list(names)})
     return "".join(sorted(glyphs)), provenance
+
+
+def fixed_wording(wording_sources, path, name):
+    source = (REPO / path).read_text(encoding="utf8")
+    match = re.search(
+        rf'CONFIG::LOCALE_TCN\s+private static const\s+{name}\s*:\s*String\s*=\s*("(?:\\.|[^"\\])*");', source)
+    if path not in wording_sources or name not in wording_sources[path] or not match:
+        raise ValueError(f"Expected the TCN {name} in {path}")
+    return json.loads(match.group(1))
 
 
 def extract(assets, output, swfdump, device_font, mincho_font):
@@ -199,6 +214,9 @@ def extract(assets, output, swfdump, device_font, mincho_font):
             "sns": {"button": shifted(action, -8, -122), "label": INVITE_LABELS["sns"], "buttonText": [0, 3, 78, 20]},
             "code": {"button": search, "label": INVITE_LABELS["code"], "buttonText": [280, 384, 78, 20]},
         },
+        # FriendListView#showSendQuest: _presentLabel (FriendButton style) over the bottom bar.
+        "present": {"label": fixed_wording(QUEST_WORDING_SOURCES, "app/client/src/view/FriendListView.as", "_TRANS_PRESENT"),
+                    "box": [190, 376, 170, 20]},
         "page": [253, 360, 50, 20],
         "count": [432, 50, 90, 32],
         "wording": WORDING,
@@ -214,9 +232,10 @@ def extract(assets, output, swfdump, device_font, mincho_font):
     invitation, invitation_sources = fixed_wording_glyphs(INVITE_WORDING_SOURCES)
     combine_warning, combine_warning_sources = fixed_wording_glyphs(COMBINE_WARNING_SOURCES)
     deck_warning, deck_warning_sources = fixed_wording_glyphs(DECK_WARNING_SOURCES)
+    quest_wording, quest_wording_sources = fixed_wording_glyphs(QUEST_WORDING_SOURCES)
     glyphs = "".join(map(chr, range(32, 127))) + "".join(
         (*WORDING.values(), *SEARCH_WORDING.values(), *INVITE_LABELS.values(), confirmation, invitation,
-         combine_warning, deck_warning)
+         combine_warning, deck_warning, quest_wording)
     )
     index["fonts"] = {
         "mincho": font_subset(device_font, output, "friend-mincho.woff", DEVICE_FONT, glyphs, provenance),
@@ -229,6 +248,7 @@ def extract(assets, output, swfdump, device_font, mincho_font):
     word_evidence["invitationWording"] = invitation_sources
     word_evidence["combineWarningWording"] = combine_warning_sources
     word_evidence["deckWarningWording"] = deck_warning_sources
+    word_evidence["questWording"] = quest_wording_sources
     bradley_path = SOURCE_LOGIN / "fonts/bradley-gratis.ttf"
     if sha256(bradley_path.read_bytes()).hexdigest() != BRADLEY[1]:
         raise ValueError("Expected the exact historical nbr.ttf for Friend List levels")

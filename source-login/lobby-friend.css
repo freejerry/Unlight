@@ -159,6 +159,14 @@
   pointer-events: none;
 }
 
+/* FriendListView _presentLabel: FriendButton text with GlowFilter(0x000000, 1, 2, 2, 16). */
+#lobby-friend-present {
+  color: #fff;
+  font: 12px/20px 'Unlight Friend Ming', var(--interface-font, serif);
+  text-align: center;
+  text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 1px #000, 0 0 1px #000;
+}
+
 .lobby-friend-card-remove { opacity: 0; pointer-events: none; }
 .lobby-friend-card:hover .lobby-friend-card-remove,
 .lobby-friend-card-remove:focus-visible { opacity: 1; pointer-events: auto; }
