@@ -988,6 +988,8 @@ impl LiveAvatar {
                     anyhow::bail!("undefined method `quest_map_id' for nil:NilClass")
                 };
                 let map = quest.quest_map_id;
+                // Pick up an earlier refresh first, so the sync below sees only those of this path.
+                self.sync().await?;
                 // save_changes below writes only the columns this path changed.
                 let orig = (self.row.quest_flag, self.row.quest_clear_num);
                 let mut record_check = false;
@@ -1013,6 +1015,10 @@ impl LiveAvatar {
                         }
                     }
                 }
+                // A record cleared above may have refreshed the avatar (`get_item` and the like:
+                // `refresh if r`), which drops the quest_clear_num / quest_flag set above before
+                // the save_changes below.
+                self.sync().await?;
                 if inv.presented() {
                     self.present_bonus(inv, quest.rarity).await?;
                 }

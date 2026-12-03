@@ -332,7 +332,8 @@ impl AutoPlay {
                 let raw = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get("raw")).and_then(|r| r.as_array()).cloned().unwrap_or_default();
                 // `{hand0}`: the id of the first hand card.
                 let h0 = self.hand.first().map(|(id, _)| id.to_string()).unwrap_or_default();
-                raw.iter().filter_map(|x| x.as_str().map(|s| s.replace("{hand0}", &h0))).collect()
+                let h1 = self.hand.get(1).map(|(id, _)| id.to_string()).unwrap_or_default();
+                raw.iter().filter_map(|x| x.as_str().map(|s| s.replace("{hand0}", &h0).replace("{hand1}", &h1))).collect()
             }
             "sc_duel_move_card_drop_phase_start" if self.script.is_some() => {
                 let dir = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get("dir")).and_then(|d| d.as_i64()).unwrap_or(0);
@@ -378,7 +379,10 @@ impl AutoPlay {
                 // `"raw_attack"` / `"raw_defense"`: the exact requests of that phase.
                 let key = if name.contains("attack") { "raw_attack" } else { "raw_defense" };
                 if let Some(raw) = self.script.as_ref().and_then(|s| s.get(self.turn.to_string())).and_then(|t| t.get(key)).and_then(|r| r.as_array()) {
-                    return raw.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+                    // `{hand0}` / `{hand1}`: the ids of the first hand cards.
+                    let h = |i: usize| self.hand.get(i).map(|(id, _)| id.to_string()).unwrap_or_default();
+                    let (h0, h1) = (h(0), h(1));
+                    return raw.iter().filter_map(|x| x.as_str().map(|s| s.replace("{hand0}", &h0).replace("{hand1}", &h1))).collect();
                 }
                 if self.cards.is_some() && !self.script.as_ref().is_some_and(|s| s.get(self.turn.to_string()).is_some()) {
                     let want = if !name.contains("attack") { 3 } else if self.dist <= 1 { 1 } else { 2 };
@@ -416,12 +420,12 @@ impl AutoPlay {
             }
             "sc_bottom_dice_num" => {
                 self.dice += 1;
-                if self.dice == 1 { vec!["cs_retry_reward".into()] } else { vec!["cs_result_up".into()] }
+                if self.dice == 1 { vec!["cs_retry_reward".into()] } else { vec![reward_choice("cs_result_up")] }
             }
             "sc_high_low_result" => {
                 if b(0) {
                     self.wins += 1;
-                    if self.wins >= 2 { vec!["cs_result_cancel".into()] } else { vec!["cs_result_up".into()] }
+                    if self.wins >= 2 { vec![reward_choice("cs_result_cancel")] } else { vec![reward_choice("cs_result_up")] }
                 } else {
                     self.lose_send.take().into_iter().collect()
                 }
@@ -793,6 +797,16 @@ fn encode_request(table: &[CommandDef], spec: &str) -> anyhow::Result<Vec<u8>> {
     Ok(w.finish())
 }
 
+/// `PROBE_REWARD=down,up,cancel`: the reward game's next bets in order (`cs_result_<choice>`), then the default policy.
+fn reward_choice(default: &str) -> String {
+    static PLAN: std::sync::Mutex<Option<std::collections::VecDeque<String>>> = std::sync::Mutex::new(None);
+    let mut plan = PLAN.lock().unwrap();
+    let plan = plan.get_or_insert_with(|| {
+        std::env::var("PROBE_REWARD").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(|s| format!("cs_result_{s}")).collect()
+    });
+    plan.pop_front().unwrap_or_else(|| default.to_string())
+}
+
 /// Sends each Auth command and prints the replies that come within `wait` seconds.
 async fn auth_exchange(c: &mut Client, specs: &[String], wait: u64) -> anyhow::Result<()> {
     for spec in specs {
@@ -963,7 +977,7 @@ async fn main() -> anyhow::Result<()> {
         if let Some(r) = raw_line(&f.body) {
             println!("{r}");
         }
-        if matches!(def.name, "sc_create_room_id" | "sc_matching_info_update" | "sc_match_join_ok" | "sc_quickmatch_join_ok") {
+        if matches!(def.name, "sc_create_room_id" | "sc_matching_info" | "sc_matching_info_update" | "sc_match_join_ok" | "sc_quickmatch_join_ok") {
             if let Some(Value::String(b)) = values.first() {
                 let s = String::from_utf8_lossy(b);
                 if let Some(id) = s.split(',').next().filter(|id| !id.is_empty()) {
