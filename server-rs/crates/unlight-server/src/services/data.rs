@@ -48,6 +48,9 @@ pub struct DataServer {
 pub struct DataConn {
     session: Session,
     avatar: Option<model::Avatar>,
+    /// `@avatar` came from `cs_create_avatar_success` (`@player.avatars[0]`
+    /// after a refresh), an object whose events were never initialised.
+    avatar_without_events: bool,
 }
 
 fn join(v: &[u32]) -> String {
@@ -112,6 +115,7 @@ impl DataServer {
                     ctx.send(send::sc_achievement_info(a, b, c, d, e));
                 }
                 conn.avatar = Some(avatar);
+                conn.avatar_without_events = false;
             }
             None => {
                 tracing::info!("<UID:{player_id}>DataServer: [regist start]");
@@ -224,6 +228,7 @@ impl Service for DataServer {
                     p.refresh(&self.pool).await?;
                     if let Some(a) = model::Avatar::first_of_player(&self.pool, p.id).await? {
                         conn.avatar = Some(a);
+                        conn.avatar_without_events = true;
                     }
                 }
             }
@@ -392,6 +397,13 @@ impl Service for DataServer {
     }
 
     async fn logout(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>) {
+        if conn.session.player.is_some() && conn.avatar_without_events {
+            // delete_connection, then do_logout's `@avatar.remove_all_event_listener`
+            // calls `clear` on handler lists that were never set. From
+            // do_command's ErrorMAX branch this leaves EM.run.
+            self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
+            crate::net::reactor_crash("DataServer", "undefined method `clear' for nil:NilClass");
+        }
         if conn.session.player.is_some() {
             self.do_logout(conn, ctx);
             tracing::info!("<UID:{}>DataServer: [LogOut] {}", conn.session.uid, ctx.ip);
@@ -401,7 +413,11 @@ impl Service for DataServer {
     }
 
     async fn unbind(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>) {
-        if conn.session.player.is_some() {
+        if conn.session.player.is_some() && conn.avatar_without_events {
+            // DataServer#unbind rescues the same exception after delete_connection.
+            self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
+            tracing::info!("undefined method `clear' for nil:NilClass");
+        } else if conn.session.player.is_some() {
             self.logout(conn, ctx).await;
         } else {
             self.online.delete(ctx, None);

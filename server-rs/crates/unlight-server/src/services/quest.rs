@@ -944,7 +944,11 @@ impl Service for QuestServer {
                 tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest] {quest_map_id} time:{find_time}");
                 if conn.session.player.is_some() {
                     let Some(av) = conn.avatar.as_mut() else {
-                        anyhow::bail!("undefined method `get_quest' for nil:NilClass")
+                        let ret = q::get_quest_without_avatar(pool, quest_map_id as i64).await?;
+                        if ret > 0 {
+                            ctx.send(send::sc_error_no(ret as u32));
+                        }
+                        return Ok(());
                     };
                     let r = av.get_quest(quest_map_id as i64, find_time as i64).await;
                     Self::flush(ctx, av);

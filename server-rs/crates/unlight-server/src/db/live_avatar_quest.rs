@@ -368,6 +368,17 @@ async fn full_treasure(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(Tre
 }
 
 /// `QuestMap[id]`: `(ap, difficulty)`.
+/// `@player.current_avatar.get_quest` for a player without avatars: the
+/// unsaved `Avatar.new` answers the map checks, then `check_energy`'s
+/// `refresh` of a row that was never saved raises.
+pub async fn get_quest_without_avatar(pool: &SqlitePool, map_id: i64) -> anyhow::Result<i64> {
+    match quest_map(pool, map_id).await? {
+        None => Ok(ERROR_WRONG_QUEST_MAP_NO),
+        Some((None, _)) => Ok(ERROR_AP_LACK),
+        Some(_) => anyhow::bail!("Record not found"),
+    }
+}
+
 async fn quest_map(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(Option<i64>, i64)>> {
     let r: Option<(Option<i64>, Option<i64>)> =
         sqlx::query_as("SELECT ap, difficulty FROM quest_maps WHERE id = ?").bind(id).fetch_optional(pool).await?;

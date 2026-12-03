@@ -597,7 +597,11 @@ impl LiveAvatar {
     pub(crate) async fn clear_body(&mut self, id: i64, count: i64) -> anyhow::Result<Vec<Option<String>>> {
         let body = self.notice_reload(id).await?;
         let mut s: Vec<String> = ruby_split(&body, "|").into_iter().map(String::from).collect();
-        let ret: Vec<Option<String>> = (0..count.max(0)).map(|_| s.pop()).collect();
+        // `n.times { ret << s.pop }`: only the first `s.len()` pops give an
+        // entry and every caller skips the nils, so they are not stored (an
+        // unsigned n near 2**32 would otherwise ask for ~100 GB at once).
+        let take = (count.max(0) as usize).min(s.len());
+        let ret: Vec<Option<String>> = (0..take).map(|_| s.pop()).collect();
         self.notice_save(id, &body, s.join("|")).await?;
         Ok(ret)
     }
