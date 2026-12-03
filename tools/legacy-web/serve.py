@@ -1391,6 +1391,9 @@ def create_app(
             app.router.add_get("/source-login/fonts/device.woff", serve_file(
                 SOURCE_LOGIN_ROOT / "fonts/device.woff", {"Content-Type": "font/woff"},
             ))
+            app.router.add_get("/source-login/fonts/quest-caption-mincho.woff", serve_file(
+                SOURCE_LOGIN_ROOT / "fonts/quest-caption-mincho.woff", {"Content-Type": "font/woff"},
+            ))
             app.router.add_get("/source-login/fonts/bradley-gratis.ttf", serve_file(
                 SOURCE_LOGIN_ROOT / "fonts/bradley-gratis.ttf", {"Content-Type": "font/ttf"},
             ))

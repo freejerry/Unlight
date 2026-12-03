@@ -665,34 +665,42 @@ button.quest-map-detail-land {
   #quest-map-detail-pawn { transition: none; }
 }
 
+/* QuestCaptionTitleLabel and QuestCaptionLabel: embedded minchoB (wt004.ttf) at its own weight; the subset is
+   quest-caption-mincho.woff (extract_quest_caption_font.py), and other glyphs fall to the device font. */
+@font-face {
+  font-family: "Unlight Quest Caption Mincho";
+  src: url("./fonts/quest-caption-mincho.woff") format("woff");
+  font-display: swap;
+}
+
 .quest-map-detail-heading {
   top: 33px;
-  left: 200px;
+  left: 201px;
   width: 250px;
   padding-inline: 3px;
-  font: 700 10px/1.35 "Noto Serif TC", "Noto Serif CJK TC", var(--interface-font);
+  font: 10px/1.35 "Unlight Quest Caption Mincho", var(--interface-font);
   text-align: right;
   letter-spacing: 2px;
   /* GlowFilter(0x000000, 1, 4, 4, 3): a 4px box blur at three times the strength. */
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
 }
 
-.quest-map-detail-heading > *, :is(#quest-map-detail-caption, #quest-map-detail-sender) { margin: 0; }
+.quest-map-detail-heading > *, :is(#quest-map-detail-caption, #quest-map-detail-sender) { margin: 0; font-weight: normal; }
 #quest-map-detail-title { font-size: 16px; }
 /* The 10px lines keep the 16px line's leading in Flash (the line break sits outside the FONT tag): measured 20px and 18px. */
 #quest-map-detail-region { margin-block-start: 2px; }
-#quest-map-detail-points { margin-block-start: 4px; }
+#quest-map-detail-points { margin-block-start: 6px; }
 
 #quest-map-detail-caption, #quest-map-detail-sender {
-  left: 11px;
+  left: 12px;
   width: 400px;
-  font: 700 13px/1.3 "Noto Serif TC", "Noto Serif CJK TC", var(--interface-font);
+  font: 13px/1.3 "Unlight Quest Caption Mincho", var(--interface-font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-#quest-map-detail-caption { top: 446px; }
-#quest-map-detail-sender { top: 420px; }
+#quest-map-detail-caption { top: 447px; }
+#quest-map-detail-sender { top: 421px; }
 
 #quest-map-detail-land-name, #quest-map-detail-land-caption {
   margin: 0;
@@ -760,7 +768,7 @@ button.quest-map-detail-land {
   width: 200px;
   color: #fff;
   text-align: center;
-  font: 12px/16px "Noto Serif TC", "Noto Serif CJK TC", var(--interface-font);
+  font: 12px/16px "Unlight Quest Caption Mincho", var(--interface-font);
 }
 
 #quest-map-search-result-name { top: 45px; left: 24px; }
@@ -790,7 +798,7 @@ button.quest-map-detail-land {
   margin: 0;
   color: #fff;
   text-align: center;
-  font: 12px/16px "Noto Serif TC", "Noto Serif CJK TC", var(--interface-font);
+  font: 12px/16px "Unlight Quest Caption Mincho", var(--interface-font);
   text-shadow: 0 0 2px #000, 0 0 2px #000;
 }
 
