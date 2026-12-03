@@ -1687,7 +1687,8 @@ impl World {
                             self.damaged_event(foe, dmg);
                         }
                     }
-                    if self.ents[foe].direction == 0 {
+                    // `get_direction == 0` holds for PEND, STAY and CHARA_CHANGE.
+                    if self.ents[foe].get_direction() == 0 {
                         self.ent_func(foe, "set_direction", vec![V::I(DIRECTION_PEND)]);
                     }
                 }

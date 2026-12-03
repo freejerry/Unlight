@@ -1416,7 +1416,8 @@ impl World {
                 }
             }
             "finish_infallible_deed_feat" => {
-                if fe(self, FEAT_INFALLIBLE_DEED) && self.ents[owner].move_point > self.ents[foe].move_point {
+                // `Entrant#move_point` is `tmp_power` (the @move_point ivar is the distance change).
+                if fe(self, FEAT_INFALLIBLE_DEED) && self.ents[owner].tmp_power > self.ents[foe].tmp_power {
                     self.ent_func(foe, "set_direction", vec![V::I(DIRECTION_CHARA_CHANGE)]);
                 }
             }
@@ -1425,7 +1426,7 @@ impl World {
                 self.ents[foe].chara_change_force = false;
             }
             "finish_change_infallible_deed_feat" => {
-                if fe(self, FEAT_INFALLIBLE_DEED) && self.ents[owner].move_point > self.ents[foe].move_point {
+                if fe(self, FEAT_INFALLIBLE_DEED) && self.ents[owner].tmp_power > self.ents[foe].tmp_power {
                     let mut hps: Vec<(usize, Num)> = self.get_hps(foe, false).into_iter().map(|k| (k, self.ents[foe].hit_points[k])).collect();
                     hps.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
                     self.ents[foe].chara_change_index = Some(hps.first().expect("infallible deed hps").0 as i64);
