@@ -120,7 +120,7 @@
 
 ### 後續驗收
 
-1. 落日大蝙蝠的勝利與敗北已實跑繁中 Flash 及新版的兩次 OK 和返回。新版也已跑完 18 回合和局。接續繁中 Flash 和局，核對 Draw、音效、報酬、兩次確認及任務歸檔。地圖結算使用任務失敗圖。[原版回合順序](../../../app/server/src/rule/event/multi_duel_event.rb#L45) · [原版任務結算](../../../app/server/src/controller/quest_controller.rb#L608)
+1. 落日大蝙蝠的勝利與敗北已實跑繁中 Flash 及新版的兩次 OK 和返回。新版也已跑完 18 回合和局。繁中 Flash 和局已對照（2026-12-03）：原版 Ruby 加 `--duel-events '1:turn=18,steal=0/99,damage=0/14'`，Deck `[10]` 在最後一回合以 1 HP 對蝙蝠 1 HP，雙方都沒有攻擊。兩版都顯示 draw、Gem／Exp 結算、QUEST FAILED「任務失敗了・・・！」面板，回地圖後都是 AP 4/5。Gem 底數 5 與 6 的差別來自原版骰值。地圖結算使用任務失敗圖。Flash 的點擊參數和山丘矮人一樣，只是格位改為 `--click 224,126,10000`。 [並排](images/sunset-bat-draw-flash-vs-new.jpg)[原版回合順序](../../../app/server/src/rule/event/multi_duel_event.rb#L45) · [原版任務結算](../../../app/server/src/controller/quest_controller.rb#L608)
 2. 接續換角與其他戰鬥分支。單卡、多卡與必要換角各有案例。逐項補戰鬥日誌、有效牌標記、事件牌效果、其餘卡面來源與疊層、任務中放棄及其他地形入場。[原版卡面圖層](../../../app/client/src/view/scene/common/CharaCardClip.as)
 3. 依原版入口驗收獎勵骰。先取 q568 第 5 格的 Next、High／Low、Get／Exit 和獎勵交接，再擴及終格勝利、重試及原版額外選項。其餘搜尋索引、區域與特殊分支按各自的可達狀態驗收。[高低獎勵骰](#高低獎勵骰)
 4. q3 大蝙蝠之群已完成首區頭目固定蝙蝠卡寶箱、通關與區域切換。q4 山丘矮人勝利、q32 紫色泥沼澤2兩線終局及左線先鋒卡均有原版與新版操作紀錄。Q82 已驗收雙卡主動換角，Q1 已驗收死亡後換角。先鋒卡的全租借牌組條件另待覆蓋。 [道路終局與泥潭後續格](#道路終局與泥潭後續格) · [泥潭左線與先鋒卡](#泥潭左線與先鋒卡) · [雙卡主動換角](#雙卡主動換角)
