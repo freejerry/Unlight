@@ -1691,14 +1691,23 @@ def check_quest_movement(page, stage, directory, initial_hand, *, drop_reply):
         page.wait_for_timeout(400)
         geometry = revealed.evaluate_all("""async cards => {
           await Promise.allSettled(cards.flatMap(card =>
-            card.querySelector('canvas').getAnimations().map(animation => animation.finished)));
-          return cards.map(card => {
+            card.getAnimations({subtree: true}).map(animation => animation.finished)));
+          const read = () => cards.map(card => {
             const stage = card.closest('#quest-map-battle').getBoundingClientRect();
             return [card, card.querySelector('canvas')].map(node => {
               const box = node.getBoundingClientRect();
               return [box.width, box.height, box.top - stage.top];
             });
           });
+          // A slow machine can still be moving the card here; read it once two frames agree.
+          let last = read();
+          for (let frame = 0; frame < 120; frame += 1) {
+            await new Promise(requestAnimationFrame);
+            const next = read();
+            if (JSON.stringify(next) === JSON.stringify(last)) break;
+            last = next;
+          }
+          return last;
         }""")
         assert geometry == [[[56, 86, top], [56, 86, top]]] * len(known), geometry
     expect(battle.locator("#quest-battle-move-time")).to_have_count(0)
