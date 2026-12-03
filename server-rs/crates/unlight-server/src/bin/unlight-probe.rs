@@ -579,7 +579,7 @@ async fn watch_conn(
             continue;
         }
         idle = Duration::ZERO;
-        write!(f, "{}", fmt_values(def, values))?;
+        write!(f, "{}", fmt_values(def, values, &fr.body))?;
         if def.name == "login_cert" && stage == 1 {
             let spec = format!("cs_watch_start={room}");
             writeln!(f, ">> {spec}")?;
@@ -603,8 +603,19 @@ const GAME: Proto = Proto {
     },
 };
 
-fn fmt_values(def: &CommandDef, values: Vec<Value>) -> String {
+/// With `PROBE_RAW`: the body as it came off the wire (decrypted, still deflated), as length and FNV-1a hash.
+fn raw_line(body: &[u8]) -> Option<String> {
+    std::env::var_os("PROBE_RAW")?;
+    let h = body.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3));
+    Some(format!("  # raw {} {h:016x}", body.len()))
+}
+
+fn fmt_values(def: &CommandDef, values: Vec<Value>, body: &[u8]) -> String {
     let mut out = format!("{}\n", def.name);
+    if let Some(r) = raw_line(body) {
+        out.push_str(&r);
+        out.push('\n');
+    }
     for (fd, v) in def.fields.iter().zip(values) {
         let s = match v {
             Value::String(b) => show(&b),
@@ -712,12 +723,12 @@ async fn game_conn(
         }
         if let Some(h) = held.as_mut() {
             h.push((def.name, values.clone()));
-            write!(f, "{}", fmt_values(def, values))?;
+            write!(f, "{}", fmt_values(def, values, &fr.body))?;
             idle = Duration::ZERO;
             continue;
         }
         let replies = if autoplay && !quit { auto.react(def.name, &values) } else { Vec::new() };
-        write!(f, "{}", fmt_values(def, values))?;
+        write!(f, "{}", fmt_values(def, values, &fr.body))?;
         if quit {
             writeln!(f, ">> (disconnect)")?;
             return Ok(());
@@ -888,10 +899,8 @@ async fn main() -> anyhow::Result<()> {
             println!("# {} ms", t0.elapsed().as_millis());
         }
         println!("{}", def.name);
-        if std::env::var_os("PROBE_RAW").is_some() {
-            // The body as it came off the wire (decrypted, still deflated): length and FNV-1a hash.
-            let h = f.body.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3));
-            println!("  # raw {} {h:016x}", f.body.len());
+        if let Some(r) = raw_line(&f.body) {
+            println!("{r}");
         }
         if matches!(def.name, "sc_create_room_id" | "sc_matching_info_update" | "sc_match_join_ok" | "sc_quickmatch_join_ok") {
             if let Some(Value::String(b)) = values.first() {

@@ -74,3 +74,15 @@ the attack. `PROBE_STAMP=1` prints arrival times, to compare pacing.
 
 Two boss duels at once cannot be compared packet by packet: the original
 shares one `Kernel#rand` between every duel of the process.
+
+## Raw bytes
+
+With `PROBE_RAW=1` every reply `unlight-probe` prints (Data, Lobby, Quest, Match, Game, Watch and the raid
+protocols) is followed by `# raw <length> <hash>` of its wire body (decrypted, still deflated).
+`raw-diff.py RUBY.txt RUST.txt ...` pairs the replies of two outputs and reports any reply whose decoded
+values are equal but whose bytes are not. 2026-12-03, none found: mmatch/gmatch room and player-vs-player
+duel (seed 11, 2428 Game replies, 2393 identical; the rest are keys, room ids and racing messages of the two
+players), wmatch quick CPU match with a watcher (Game 483 of 484, Watch 336 of 337; the other is
+`login_cert`), raid m1 (Raid, RaidData, RaidRank, RaidChat: 397 of 407, the rest `login_cert`).
+Auth replies carry random SRP values and Chat/GlobalChat have no probe protocol; their encoding is covered
+by the command fixture test only. See also `regression/raw-cmp.sh`.
