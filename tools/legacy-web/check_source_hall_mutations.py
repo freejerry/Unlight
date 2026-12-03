@@ -2337,7 +2337,12 @@ def check_shop_deck_controls(page, stage, args, read):
         canvas = quote.locator(":scope > .stage-panel-skin")
         expect(canvas).to_be_visible(timeout=TIMEOUT)
         assert stage_box(stage, quote) == rectangle
-        pixels = integer_origin_pixels
+        # The skin covers whole device pixels, so its size follows where the centred stage falls in this viewport.
+        pixels = quote.evaluate("""panel => {
+          const {left, top, right, bottom} = panel.getBoundingClientRect(), ratio = devicePixelRatio;
+          return [Math.round(right * ratio) - Math.round(left * ratio), Math.round(bottom * ratio) - Math.round(top * ratio)];
+        }""")
+        assert all(0 <= expected - actual <= 1 for expected, actual in zip(integer_origin_pixels, pixels)), pixels
         if with_scroll:
             left, top, right, bottom = half_origin_edges
             pixels = [right - left, bottom - top]
@@ -2744,8 +2749,18 @@ def check_deck_side_card_drag(page, stage, args, read):
         finally:
             page.mouse.up()
 
-    assert not member.evaluate("(card, [x,y]) => card.contains(document.elementFromPoint(x, y))", point(*covered))
-    return_card_from(covered, dragging=False)
+    # With DeckArea's rotationY projected, the left case ends near x 87 (check_source_halls.py measures it) and
+    # leaves the first seat free; the unrotated case this step once assumed reached x 202.
+    left_paper = deck.locator(".lobby-deck-side-left .lobby-deck-case-paper").bounding_box()
+    assert left_paper and left_paper["x"] + left_paper["width"] - bounds["x"] < 143, left_paper
+    assert member.evaluate("(card, [x,y]) => card.contains(document.elementFromPoint(x, y))", point(*covered))
+    page.mouse.move(*point(60, 520))
+    page.mouse.down()
+    try:
+        page.mouse.move(*point(*binder_drop), steps=8)
+        expect(deck.locator(".lobby-deck-drag-ghost")).to_have_count(0)
+    finally:
+        page.mouse.up()
     expect(deck).to_have_attribute("data-edit-state", "idle")
     assert wire_since(page, before_return) == {"sent": [], "replies": []} and read() == saved
     assert member.evaluate("(card, [x,y]) => card.contains(document.elementFromPoint(x, y))", point(*exposed))
