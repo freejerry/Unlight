@@ -2558,7 +2558,10 @@ def check_deck_selector_character_pending(page, stage, args, read):
 
     click(48, 644)
     settle(2)
+    # DeckCase wires its three tabs whatever the deck holds, so the empty deck's own weapon tab answers too.
     click(432, 522)
+    expect(deck).to_have_attribute("data-category", "weapon")
+    click(432, 474)
     expect(deck).to_have_attribute("data-category", "character")
     deck.locator('.lobby-deck-side-right [data-case-category="weapon"]').click()
     expect(deck).to_have_attribute("data-category", "weapon")
@@ -3431,7 +3434,8 @@ def check_deck_slot_edit(page, stage, args, read):
 
     expect(member_cost).to_be_visible()
     weapon_tab.click()
-    expect(member_cost).not_to_be_visible()
+    # DeckArea.loadDeckData revealed the occupied rows on the character tab; a tab change alone keeps them.
+    expect(member_cost).to_be_visible()
     incoming_weapon = binder.locator('[data-slot-kind="0"][data-card-id="2"]')
     expect(incoming_weapon).to_have_attribute("data-slot-inventory-id", str(weapon[1]))
     expect(incoming_weapon).to_have_attribute("data-draggable-card", "true")
@@ -3456,7 +3460,7 @@ def check_deck_slot_edit(page, stage, args, read):
     capture(stage, args.screens, "41-native-deck-weapon-edit-draft.png", animations="allow")
 
     event_tab.click()
-    expect(member_cost).not_to_be_visible()
+    expect(member_cost).to_be_visible()
     incoming_white = card(binder, white_event)
     expect(incoming_white).to_have_attribute("data-draggable-card", "true")
     drag(page, stage, incoming_white, 180, 540)

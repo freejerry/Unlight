@@ -175,7 +175,7 @@
 ### 武器與事件卡裝卸
 
 - 卡冊與牌組沿用原版拖放區域。拖曳卡片保持原尺寸、抓取偏移和 50% 透明度，超出有效區域以 200 ms 正弦緩出回位。正式大廳固定測例先試武器拖入已佔用格，以及白卡拖入無白槽角色。兩次都回位，按 Back 前存檔無變動。 [卡冊拖放](../../../app/client/src/view/scene/edit/BinderArea.as) · [牌組拖放](../../../app/client/src/view/scene/edit/BaseDeckClip.as) · [固定帳號](qa.md#驗證購買銅抽與牌組儲存)
-- 武器與事件卡分頁只顯示牌組總成本。角色、怪物和其他角色卡分頁才顯示單張角色成本與修正。 [原版分頁切換](../../../app/client/src/view/scene/edit/DeckArea.as#L810)
+- 單張角色成本與修正由 `DeckArea.loadDeckData` 在角色或怪物分頁載入牌組時顯示；之後只切換到武器或事件卡分頁，已顯示的列會保留，在武器或事件卡分頁換牌組才清掉。 [原版分頁切換](../../../app/client/src/view/scene/edit/DeckArea.as#L810)
 - 固定測例的 Flash 裝卸在 Back 依序送出兩筆武器與四筆事件卡 `CS6`。同編號武器依原版數字排序選到第二張實體卡。卸下事件 #17 時，卡冊原有事件 #9 依角色槽位重排，先寫回 #9，再寫入 #17。新版逐筆確認同一條 Lobby 連線的 `SC68` 和 Pong 才返回，重開核對實體及欄位。 [牌組寫入順序](../../../app/client/src/model/DeckEditor.as#L232) · [事件槽位](../../../app/client/src/model/EventCardDeck.as) · [原版數字排序](https://github.com/ruffle-rs/ruffle/blob/v0.8.0/core/src/avm2/globals/array.rs#L788) · [兩版原服畫面及封包](/workspace/shared/unlight-web-port/flash-parity/lobby-hall-slot-edit/README.md)
 - 明確 `SC11` 以繁中原文、原警告框和音效顯示。新版依回覆更新該張實體卡，並在部分拒絕時保留牌組畫面供玩家檢查。警告窗已做回覆重播驗收。 [原版警告入口](../../../app/client/src/controller/LobbyCtrl.as) · [新版警告](../../../source-login/login.js)
 
