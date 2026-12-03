@@ -418,3 +418,5 @@ Flash 對照（2026-12-03）：`capture_match_flash_guest.py --host-leaves 20` �
 結果畫面時離線：`--duel-events '1:damage=1/99'` 加 `--scenario leave --leave-at-result`，訪客在房主的勝利結果出現後關閉瀏覽器。原版不再送錯誤，房主照常按 OK、領取獎勵並結算（實跑通過）。
 
 3vs3：`--scenario leave --rule 1` 在一般隔離服務實跑，訪客離線後房主看到警告，與接手的 AI 打到第 8 回合（含換角）沒有進入無法確認。探針 `damage=WHO/99` 不適用於 3vs3：它在 `move_card_drop` 內擊倒角色，原版因此不送 `SC47` 就送移動結果，這個順序在實際對戰不會出現。
+
+Raid：首領對戰與 Match 共用對戰畫面，所以「攻防以外時點的終局」修正同樣生效。Flash 的 `RaidServer#scErrorNo` 只顯示警告、不離開對戰，因此 Match 的中斷與 AI 接手處理不套用在 Raid（`observeGameDuel` 的 `abortable: false`）。2026-12-03 以 `capture_raid.py --profounds 1,1 --step vortex --step start --step start-ok --play 150` 重跑一場首領對戰，回合數到期的終局、結果與返回襲擊畫面照常；探針的 `damage` 對首領沒有造成移動階段終局，這個時點在 Raid 沒有實測。
