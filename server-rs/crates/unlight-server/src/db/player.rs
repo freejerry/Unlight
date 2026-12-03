@@ -488,10 +488,16 @@ impl Player {
             self.login_at = self.created_at.clone();
         }
         let login_at = self.login_at.as_deref().and_then(time::parse);
-        if let Some(login_at) = login_at {
-            let secs = (now - login_at).num_microseconds().unwrap_or(0) as f64 / 1e6;
-            self.total_time = Some((self.total_time.unwrap_or(0) as f64 + secs) as i64);
-        }
+        let Some(login_at) = login_at else {
+            // `Time - nil` raises TypeError; nothing is saved.
+            return Err(sqlx::Error::Protocol("nil can't be coerced into Time".into()));
+        };
+        let secs = (now - login_at).num_microseconds().unwrap_or(0) as f64 / 1e6;
+        // `nil + x` raises for a NULL total_time.
+        let Some(total) = self.total_time else {
+            return Err(sqlx::Error::Protocol("undefined method `+' for nil:NilClass".into()));
+        };
+        self.total_time = Some((total as f64 + secs) as i64);
         if pushout {
             tracing::info!("Player: Logout(pushout) id:{}", self.id);
         } else {

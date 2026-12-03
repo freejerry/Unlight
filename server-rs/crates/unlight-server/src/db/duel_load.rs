@@ -269,14 +269,35 @@ fn split_passive(s: &str) -> Vec<i64> {
     crate::db::achievement::ruby_split(s, "|").into_iter().map(crate::db::achievement::ruby_to_i).collect()
 }
 
-/// `Player.get_cpu_player.current_avatar.id` (the first CPU player).
+/// `Player.get_cpu_player.current_avatar.id`: a random CPU player, kept in
+/// the shared cache `cpu_player`. Without any CPU player Ruby creates one and
+/// then raises in `Avatar.regist("CPU", id, [], [])`.
 pub async fn cpu_avatar_id(pool: &SqlitePool) -> anyhow::Result<Option<i64>> {
-    Ok(sqlx::query_scalar(
-        "SELECT a.id FROM avatars a JOIN players p ON a.player_id = p.id WHERE p.role = ? ORDER BY p.id, a.id LIMIT 1",
-    )
-    .bind(ROLE_CPU)
-    .fetch_optional(pool)
-    .await?)
+    let pid = match crate::db::cache::get(pool, "cpu_player").await?.and_then(|v| v.as_i64()) {
+        Some(p) => p,
+        None => {
+            let ai: Vec<i64> =
+                sqlx::query_scalar("SELECT id FROM players WHERE role = ? ORDER BY id").bind(ROLE_CPU).fetch_all(pool).await?;
+            if ai.is_empty() {
+                let now = crate::time::format(crate::time::now());
+                sqlx::query(
+                    "INSERT INTO players (name, role, email, salt, created_at, updated_at) VALUES ('CPU', ?, 'auto_create_mska@be.to', '6600342d86408afb5b82', ?, ?)",
+                )
+                .bind(ROLE_CPU)
+                .bind(&now)
+                .bind(&now)
+                .execute(pool)
+                .await?;
+                anyhow::bail!("undefined method `charactor_id' for nil:NilClass");
+            }
+            use rand::Rng;
+            let p = ai[rand::thread_rng().gen_range(0..ai.len())];
+            crate::db::cache::set(pool, "cpu_player", &serde_json::json!(p), 0).await?;
+            p
+        }
+    };
+    // current_avatar: avatars[0], or an unsaved Avatar.new (id nil).
+    Ok(sqlx::query_scalar("SELECT id FROM avatars WHERE player_id = ? ORDER BY id LIMIT 1").bind(pid).fetch_optional(pool).await?)
 }
 
 /// `CharaCardDeck.get_cpu_deck(no, player)`: the deck id of `Monster: <id>`.

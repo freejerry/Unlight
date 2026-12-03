@@ -59,8 +59,10 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
         sqlx::query_as("SELECT duration FROM avatar_parts WHERE id = ?").bind(part_id).fetch_optional(pool).await?;
     let mut used = 1;
     let mut end_at = None;
-    if let Some((Some(d),)) = duration {
-        if d != 0 {
+    if let Some((d,)) = duration {
+        if d != Some(0) {
+            // `nil != 0` holds, then `nil * 60` raises.
+            let Some(d) = d else { anyhow::bail!("undefined method `*' for nil:NilClass") };
             end_at = Some(time::format(time::now() + chrono::Duration::seconds(d * 60)));
             used |= 2;
         }

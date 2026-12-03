@@ -199,11 +199,13 @@ async fn slot_card(pool: &SqlitePool, kind: i64, id: i64) -> anyhow::Result<Opti
         }
         SCT_EQUIP | SCT_EVENT => {
             let table = if kind == SCT_EQUIP { "equip_cards" } else { "event_cards" };
-            let r: Option<(Option<i64>,)> = sqlx::query_as(&format!("SELECT card_cost FROM {table} WHERE id = ?"))
-                .bind(id)
-                .fetch_optional(pool)
-                .await?;
-            r.map(|(c,)| SlotCard { card_cost: n(c), ..Default::default() })
+            // EventCard#restriction / EquipCard#restriction are real columns.
+            let r: Option<(Option<i64>, Option<String>)> =
+                sqlx::query_as(&format!("SELECT card_cost, restriction FROM {table} WHERE id = ?"))
+                    .bind(id)
+                    .fetch_optional(pool)
+                    .await?;
+            r.map(|(c, rs)| SlotCard { card_cost: n(c), restriction: rs.unwrap_or_default(), ..Default::default() })
         }
         _ => None,
     })

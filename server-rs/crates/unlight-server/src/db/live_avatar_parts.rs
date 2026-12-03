@@ -79,9 +79,10 @@ impl Inv {
 
     /// Part position names of the image (`e[e.rindex("_p")+2..-1]`).
     fn positions(&self) -> anyhow::Result<Vec<String>> {
-        let img = self.cur.image.clone().unwrap_or_default();
-        img.split('+')
-            .filter(|e| !e.is_empty())
+        let Some(img) = self.cur.image.clone() else { anyhow::bail!("undefined method `split' for nil:NilClass") };
+        // split(/\+/) keeps leading and middle empty segments, which then raise.
+        crate::db::achievement::ruby_split(&img, "+")
+            .into_iter()
             .map(|e| match e.rfind("_p") {
                 Some(i) => Ok(e[i + 2..].to_string()),
                 None => anyhow::bail!("undefined method `+' for nil:NilClass"),
@@ -140,8 +141,10 @@ impl Inv {
     async fn equip(&mut self, av: &mut LiveAvatar) -> anyhow::Result<()> {
         if !self.equiped() {
             self.cur.used = Some(self.used() | APS_USED);
-            if !self.activated() && self.cur.part_exists.is_some() && n(self.cur.duration) != 0 {
-                let end = time::now() + chrono::Duration::seconds(n(self.cur.duration) * 60);
+            if !self.activated() && self.cur.part_exists.is_some() && self.cur.duration != Some(0) {
+                // `nil != 0` holds, then `nil * 60` raises.
+                let Some(d) = self.cur.duration else { anyhow::bail!("undefined method `*' for nil:NilClass") };
+                let end = time::now() + chrono::Duration::seconds(d * 60);
                 self.cur.end_at = Some(time::format(end));
                 self.cur.used = Some(self.used() | APS_ACTIVATED);
             }
