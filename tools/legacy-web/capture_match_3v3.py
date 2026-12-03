@@ -632,6 +632,13 @@ def main():
                         print(round(time.monotonic(), 1), "host back in the room list", flush=True)
                         host.screenshot(path=str(args.out / "host-leave-rooms.png"))
                         back = True
+                        # The returned MatchView must be able to host again on the same connections.
+                        host.locator("#lobby-match-create-room").click()
+                        expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "create", timeout=TIMEOUT)
+                        host.locator("#lobby-match-create-submit").click()
+                        expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "hosting", timeout=TIMEOUT)
+                        print(round(time.monotonic(), 1), "host hosts a new room",
+                              host.locator("#lobby-match").get_attribute("data-host-room-id"), flush=True)
                         break
                     if not args.leave_early and host.locator("#quest-map-battle").count() \
                             and not (alert.count() and alert.is_visible()) and _ > 16:
