@@ -2935,11 +2935,21 @@ def confirm_new_lobby_challenge(page, stage, directory, achievement_id, filename
     expect(notice).to_have_count(0)
 
 
+def captioned_achievements(page, assets):
+    """The achievements a notice can caption: the pinned ones and every entry of the Record catalogue."""
+    address = urlsplit(page.url)
+    response = page.request.get(f"{address.scheme}://{address.netloc}/source-login/lobby-record-art/catalogue.json")
+    entries = response.json().get("entries", {}) if response.ok else {}
+    plain = lambda text: re.sub(r"<[^>]*>|\\n", "", text) if isinstance(text, str) else ""
+    return set(assets["achievements"]) | {key for key, entry in entries.items() if plain(entry.get("caption"))}
+
+
 def startup_challenges(page, trace, assets):
     data = page.evaluate("window.qaQuestWire.startupData")
     ids = {p[2] for p in data if p[:2] == [23, 6]} | {p[2] for p in trace["replies"] if p[:2] == [52, 6]}
     completed = {p[2] for p in data if p[:2] == [22, 22]} | {p[2] for p in trace["replies"] if p[:2] == [51, 22]}
-    return sorted(achievement_id for achievement_id in ids - completed if str(achievement_id) in assets["achievements"])
+    captioned = captioned_achievements(page, assets)
+    return sorted(achievement_id for achievement_id in ids - completed if str(achievement_id) in captioned)
 
 
 def close_q3_startup_record(page, stage, origin, directory):
@@ -2995,11 +3005,12 @@ def close_lobby_startup_records(page, stage, origin):
     pending_challenges = startup_challenges(page, trace, assets)
     cards = assets["card"]
     pending = []
+    captioned = captioned_achievements(page, assets)
     for reward in rewards:
         achievement_id, kind, item_id, _, _ = reward
         art = {1: cards.get("characters", {}), 3: cards.get("items", {}), 5: {"0": cards.get("gem")}}.get(kind, {})
         # A reward without bundled art still shows: the notice draws its card from the master (types 1 to 4).
-        if str(achievement_id) in assets["achievements"] and (art.get(str(item_id)) or 1 <= kind <= 4):
+        if str(achievement_id) in captioned and (art.get(str(item_id)) or 1 <= kind <= 4):
             pending.append(reward)
     news_seen = False
     notice = page.locator("#lobby-achievement-notice[open]")

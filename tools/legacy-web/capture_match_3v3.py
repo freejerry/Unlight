@@ -453,6 +453,22 @@ def follow_in_background(pages, seconds=480, turns=1):
     return result
 
 
+def hover_after_claim(page, role, out, points):
+    """Record the Flex help tip at stage points once the reward was taken (ResultScene keeps _cardsContainer)."""
+    box = page.locator("#stage").bounding_box()
+    for x, y in points:
+        page.mouse.move(box["x"] + x - 30, box["y"] + y - 30)
+        page.mouse.move(box["x"] + x, box["y"] + y, steps=4)
+        page.wait_for_timeout(1300)
+        tip = page.locator(".flex-tooltip")
+        text = tip.first.text_content() if tip.count() else None
+        print(round(time.monotonic(), 1), role, "claim hover", (x, y), repr(text), flush=True)
+        page.screenshot(path=str(out / f"{role}-claim-hover-{x}-{y}.png"))
+
+
+CLAIM_HOVER = []
+
+
 def claim_rewards(pages, out, seconds=90):
     """Close each result, take the offered reward directly, and wait until both peers report the claim."""
     deadline = time.monotonic() + seconds
@@ -471,6 +487,8 @@ def claim_rewards(pages, out, seconds=90):
                     button.click()
                     print(round(time.monotonic(), 1), role, "clicked", selector, state, flush=True)
                     page.wait_for_timeout(1500)
+                    if CLAIM_HOVER and selector == "#quest-battle-bonus-get":
+                        hover_after_claim(page, role, out, CLAIM_HOVER)
                     break
         if settled == len(pages):
             for role, page in pages.items():
@@ -523,9 +541,12 @@ def main():
     parser.add_argument("--avatar-exp", type=int, help="Set both avatars' experience before login")
     parser.add_argument("--return", dest="back", action="store_true",
                         help="After the result (finish scenario), take the rewards and record the Match view both return to")
+    parser.add_argument("--claim-hover", default="",
+                        help="Stage points to hover right after Get, e.g. 237,440;237,515")
     parser.add_argument("--lobby-notices", action="store_true",
                         help="With --return: leave Match for the lobby and save each achievement notice that opens there")
     args = parser.parse_args()
+    CLAIM_HOVER.extend(tuple(int(n) for n in point.split(",")) for point in args.claim_hover.split(";") if point)
     origin = f"http://127.0.0.1:{args.port}"
     server = (args.server / "app/server").resolve()
     args.out.mkdir(parents=True, exist_ok=True)

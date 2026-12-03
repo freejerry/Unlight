@@ -50,7 +50,18 @@ export function mountLobbyApTooltip(view, {
     else timer = setTimeout(tick, second - elapsed % second);
   }
 
-  gauge.addEventListener('pointerenter', () => { hovering = true; updateVisibility(); }, { signal });
+  // Flash rolls over only when the mouse itself moves. A browser also reports an enter when the gauge comes back
+  // under a resting pointer (a drawer closing over it), at the position it already knew.
+  let rest;
+  const enter = event => {
+    const moved = !rest || rest.x !== event.clientX || rest.y !== event.clientY;
+    if (event.type === 'pointermove') rest = { x: event.clientX, y: event.clientY };
+    if (hovering || !moved || !gauge.contains(event.target)) return;
+    hovering = true;
+    updateVisibility();
+  };
+  gauge.addEventListener('pointerenter', enter, { signal });
+  view.ownerDocument.addEventListener('pointermove', enter, { signal, capture: true });
   gauge.addEventListener('pointerleave', () => { hovering = false; updateVisibility(); }, { signal });
   gauge.addEventListener('focus', updateVisibility, { signal });
   gauge.addEventListener('blur', updateVisibility, { signal });

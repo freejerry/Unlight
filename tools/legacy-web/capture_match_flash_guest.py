@@ -122,6 +122,9 @@ def main():
                              "Flash guest's stage as left-NN-flash.png")
     parser.add_argument("--result-tour", default="", help="Stage points X,Y;X,Y;... both pointers rest on, in a loop, "
                         "once the duel has finished (result-NN-flash.png / result-NN-host.png)")
+    parser.add_argument("--result-get", action="store_true",
+                        help="With --result-tour: both press 得到卡片 (448,155) before the tour, so it covers the "
+                             "screen after the reward was taken")
     parser.add_argument("--chat-tabs", action="store_true",
                         help="Both clients click the Chat, Game and All log tabs in turn; saves tab-<name>-<client>.png")
     args = parser.parse_args()
@@ -281,6 +284,14 @@ def main():
                 top = host.evaluate("() => document.querySelector('#quest-map-battle')?.getBoundingClientRect().top ?? 0")
                 for page, dx, dy in ((guest, STAGE_X, STAGE_Y), (host, 0, top)):
                     page.mouse.move(dx + 656, dy + 616)
+                    page.wait_for_timeout(400)
+                    page.mouse.down()
+                    page.wait_for_timeout(500)
+                    page.mouse.up()
+            if tour and args.result_get and second == 8:
+                top = host.evaluate("() => document.querySelector('#quest-map-battle')?.getBoundingClientRect().top ?? 0")
+                for page, dx, dy in ((guest, STAGE_X, STAGE_Y), (host, 0, top)):
+                    page.mouse.move(dx + 448, dy + 155)
                     page.wait_for_timeout(400)
                     page.mouse.down()
                     page.wait_for_timeout(500)

@@ -251,7 +251,8 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     function releaseCooldown() {
       clearTimeout(cooldown);
       const remaining = 2000 - (performance.now() - saved.lastUseAt);
-      if (remaining > 0) cooldown = setTimeout(refreshSelection, remaining);
+      // A timer can fire a fraction of a millisecond early, which would leave the button disabled for good.
+      if (remaining > 0) cooldown = setTimeout(() => { refreshSelection(); releaseCooldown(); }, Math.ceil(remaining));
     }
 
     async function useItem(event) {
