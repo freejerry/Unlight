@@ -20,6 +20,8 @@ import check_source_lobby as qa
 STAGE = '#quest-map-battle'
 HAND = '#quest-battle-player-hand'
 TABLE = '#quest-battle-opponent-table'
+# A card the foe dropped: a back, or the opened card once its drop-finish command has shown.
+FOE_DROPPED = '.quest-battle-dealt-back, .quest-battle-reveal-card'
 
 
 def defer_foe_catalog_recovery(page, origin, foe_id):
@@ -335,7 +337,7 @@ def expect_covered(opponent):
 
 def expect_foe_dropped(table):
     """The foe has cards on its table: backs before its drop-finish command shows, opened cards after."""
-    expect(table.locator('.quest-battle-dealt-back, .quest-battle-reveal-card')).not_to_have_count(0)
+    expect(table.locator(FOE_DROPPED)).not_to_have_count(0)
     expect_covered(table)
 
 
@@ -1725,7 +1727,7 @@ def check_event_heal(page, stage, battle, directory, source):
         assert [row[0] for row in movement['sent'][move_sent_at:] if row[0] >= 22] == expected_moves
         expect(health).to_have_text(f'{hp}/{maximum}')
         expect_covered(opponent)
-        expect(opponent.locator('.quest-battle-dealt-back')).to_have_count(len(authored_attack.split(',')))
+        expect(opponent.locator(FOE_DROPPED)).to_have_count(len(authored_attack.split(',')))
 
     if not in_move:
         finish_move(old_hp)
@@ -1933,7 +1935,7 @@ def check_event_chance(page, stage, battle, directory, source, chance, opening):
             qa.check_opponent_backs(page, initial_foe, since=ready_at)
         else:
             expect(foe_hand.locator('canvas[aria-hidden="true"]')).to_have_count(initial_foe)
-            expect(foe_table.locator('.quest-battle-dealt-back')).to_have_count(initial_foe_table)
+            expect(foe_table.locator(FOE_DROPPED)).to_have_count(initial_foe_table)
             expect(reveal).to_have_count(0)
         expect_covered(foe_hand)
         expect_covered(foe_table)
@@ -1961,7 +1963,7 @@ def check_event_chance(page, stage, battle, directory, source, chance, opening):
     initial_foe_table = foe_table.locator('.quest-battle-dealt-back').count()
     if not in_move:
         original_foe_table = chance['role']['duelSnapshot'][1]['battleTable']
-        expect(foe_table.locator('.quest-battle-dealt-back')).to_have_count(len(original_foe_table))
+        expect(foe_table.locator(FOE_DROPPED)).to_have_count(len(original_foe_table))
         initial_foe_table = len(original_foe_table)
     before = qa.read_movement_trace(page)
     ready_at = max(index for index, row in enumerate(before['replies']) if row[0] == 46) + 1
@@ -2130,7 +2132,7 @@ def check_chance_combat(page, stage, battle, directory, source, chance, draws, b
         held = qa.read_movement_trace(page)
         assert page.evaluate('window.qaQuestWire.actionHold.blocked') == 55
         assert [row[0] for row in held['replies'][len(placed['replies']):] if row[0] in (54, 55, 56)] == [54]
-        expect(foe_table.locator('.quest-battle-dealt-back')).to_have_count(len(foe_faces))
+        expect(foe_table.locator(FOE_DROPPED)).to_have_count(len(foe_faces))
         expect_covered(foe_table)
         expect(revealed).to_have_count(0)
         expect(battle.locator('#quest-battle-dice-roll')).to_have_count(0)

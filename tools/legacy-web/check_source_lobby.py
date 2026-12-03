@@ -1475,11 +1475,12 @@ def check_quest_opening(page, stage, directory, *, drop_reply, starting_hp=7):
                            arg=start, timeout=TIMEOUT)
     buttons = page.locator("#quest-battle-move-controls button[data-move-command]")
     # The change button is shut only in a one-card duel: DropTable keeps it live whenever the deck has reserves.
-    single = page.locator("#quest-battle-reserve-tabs [data-roster-index]").count() == 0
-    assert buttons.evaluate_all("""buttons => buttons.map(button =>
-      [button.dataset.moveCommand, button.getAttribute('aria-disabled')])""") == [
+    single = page.locator("#quest-map-battle").get_attribute("data-multi") != "true"
+    states = buttons.evaluate_all("""buttons => buttons.map(button =>
+      [button.dataset.moveCommand, button.getAttribute('aria-disabled')])""")
+    assert states == [
         [command, str(command == "change" and single).lower()] for command in ("back", "stay", "change", "forward", "done")
-    ]
+    ], (states, single)
     expect(page.locator("#quest-battle-move-controls button[data-move-command]:visible")).to_have_count(5)
     page.wait_for_function("""expected => {
       const effects = window.qaQuestWire.sockets.at(-1).openingEffects;
@@ -2997,7 +2998,8 @@ def close_lobby_startup_records(page, stage, origin):
     for reward in rewards:
         achievement_id, kind, item_id, _, _ = reward
         art = {1: cards.get("characters", {}), 3: cards.get("items", {}), 5: {"0": cards.get("gem")}}.get(kind, {})
-        if str(achievement_id) in assets["achievements"] and art.get(str(item_id)):
+        # A reward without bundled art still shows: the notice draws its card from the master (types 1 to 4).
+        if str(achievement_id) in assets["achievements"] and (art.get(str(item_id)) or 1 <= kind <= 4):
             pending.append(reward)
     news_seen = False
     notice = page.locator("#lobby-achievement-notice[open]")

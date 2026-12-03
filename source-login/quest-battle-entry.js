@@ -2714,6 +2714,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     buffs.attachCard(side, index, inspected.card, cardSignal ?? signal);
     return inspected;
   }
+  battle.dataset.multi = String(encounter.duel.multi === true);
   const reserveTabs = createQuestBattleReserve(battle, {
     artwork: hud.characterChange?.reserveTab, definitions, signal, readNextGrowth, unknownHp: audience ? '0' : '',
     inspect: (parent, definition, row, damage, cardSignal) => inspectRosterCard(
