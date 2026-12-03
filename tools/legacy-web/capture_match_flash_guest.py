@@ -117,6 +117,9 @@ def main():
                         help="The Flash guest presses OK in every phase (it reads the phase bar's colour), so an idle "
                         "guest does not wait out each timer. Its presses on hand cards did not drop them under Ruffle; "
                         "to let it win use the stack's --duel-events damage=0/99")
+    parser.add_argument("--host-leaves", type=int, default=0,
+                        help="Close the new-client host this many seconds into the first move phase and save the "
+                             "Flash guest's stage as left-NN-flash.png")
     parser.add_argument("--result-tour", default="", help="Stage points X,Y;X,Y;... both pointers rest on, in a loop, "
                         "once the duel has finished (result-NN-flash.png / result-NN-host.png)")
     parser.add_argument("--chat-tabs", action="store_true",
@@ -251,6 +254,19 @@ def main():
         at(guest, 440, 294, 1000)  # join
         record(force=True)
 
+        if args.host_leaves:
+            # The new client goes away in the first move phase; Flash shows what the original server tells it.
+            cm.wait_move(host)
+            for _ in range(args.host_leaves):
+                guest.wait_for_timeout(1000)
+                record()
+            host.context.close()
+            clip = {"x": STAGE_X, "y": STAGE_Y, "width": 780, "height": 680}
+            for index in range(12):
+                guest.wait_for_timeout(2500)
+                guest.screenshot(path=str(args.out / f"left-{index:02d}-flash.png"), clip=clip)
+            browser.close()
+            return
         actors["host"]["finished"] = cm.play_to_finish(
             {"host": host}, args.out, seconds=args.seconds, aggressive=True, on_tick=record,
             attack_face={"host": args.host_attack_face}, stay=args.stay)

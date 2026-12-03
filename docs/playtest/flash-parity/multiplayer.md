@@ -412,3 +412,5 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 開場動畫中離線：`--scenario leave --leave-early 1500` 讓訪客在加入後 1.5 秒離開。中斷型頻道同樣送錯誤 5；新版原本停在「無法確認就緒結果。」，現在開場結束後顯示「遊戲中斷」並回到房間清單（實跑約 9 秒）。AI 型頻道在雙方就緒前離線時原版送 `ERROR_GAME_NOT_START`（9，「因為對手尚未準備完成，所以遊戲中止」），Flash 的 `notStartErrorAbort` 同樣離開對戰；新版走同一條路徑並換用這句文字；AI 型頻道以同一指令實跑，房主看到這句警告後回到房間清單。
 
 中止後回到房間清單的房主可在原連線立即再建房（`--scenario leave --leave-early 1500` 最後一步，實跑通過）。
+
+Flash 對照（2026-12-03）：`capture_match_flash_guest.py --host-leaves 20` 讓新版房主在移動階段離線，Flash 訪客顯示同一句「對手已放棄遊戲。對手將由電腦取代」，面板約 198×96、文字單行、置中於舞台，背後的對戰由 AI 繼續。新版原本用登入頁的窄面板（文字折成兩行），已改用大廳的 Flex Alert 版型，寬度、單行文字與位置和 Flash 截圖一致。

@@ -688,7 +688,8 @@ async function openLobbyScene(session, name) {
           },
           onAlert(kind, message) {
             // BaseCtrl#errorAlert: Const.ERROR_STR under the「警告」title.
-            if (!openingSignal.aborted && lobbyRoute === route && !loginAlert.open) openAlert(kind, '警告', message);
+            // Flex Alert as elsewhere in the lobby: one line of text sets the width. It outlives the duel view.
+            if (lobbyRoute === route) void showScopedAlert(kind, '警告', message, null, signal, 'lobby-message');
           },
           returnFromBattle,
         });
