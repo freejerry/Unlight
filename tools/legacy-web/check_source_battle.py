@@ -3737,7 +3737,7 @@ def check_forced_change_before_dice(page, stage, battle, directory, opening_hand
     expect(battle).to_have_attribute('data-phase', 'move', timeout=qa.TIMEOUT)
     expect(move_done).to_be_enabled()
     expect(move_done).to_be_visible()
-    expect(battle.locator('button[data-move-command="change"]')).to_be_disabled()
+    expect(battle.locator('button[data-move-command="change"]')).to_be_enabled()  # DropTable shuts it only on a constraint event
     expect(battle.locator('.quest-battle-stand[data-side="player"]')).to_have_attribute('data-card-id', '21')
     expect(battle.locator('#quest-battle-opponent-hp')).to_have_text('5/5')
     expect(battle.locator('#quest-battle-reserve-tabs [data-roster-index="0"][data-card-id="635"] [data-reserve-field="hp"]')).to_have_text('')

@@ -296,7 +296,7 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 與 Ruffle 中的原版 Flash 觀眾同場同時進場對照（房主攻擊階段與房主防禦階段各一場）：階段列、ATTACK／DEFENSE PHASE 橫條與兩側點數、桌面兩張牌背與手牌一張的位置、之後的揭牌、對手的牌、擲骰與下一組攻防都一致。對照時另外修正四處：
 
 - 觀眾看到的房主牌背原本用了對手手牌的小牌背（約 46×64），Flash 的 `AudienceHand` 用的是 `ActionCardClip` 自己的原尺寸牌背（56×86），手牌與桌面都已改正，移動階段觀戰也一併修正。
-- Bonus 計數與提示（INITIAL DAMAGE、技能、一擊擊倒）在對戰改用任務戰鬥核心後就沒有再顯示。現在核心記錄每筆 `sc_duel_bonus_event`，攻防中抵達的排進該組攻防的演出佇列（技能獎勵在擲骰前、初擊獎勵在傷害後），其餘在畫面演到同一階段時播放。任務、對戰與觀戰共用；觀眾只會收到房主的獎勵。
+- Bonus 計數與提示（INITIAL DAMAGE、技能、一擊擊倒）在對戰改用任務戰鬥核心後就沒有再顯示。現在核心記錄每筆 `sc_duel_bonus_event`，攻防中抵達的排進該組攻防的演出佇列（技能獎勵在擲骰前、初擊獎勵在傷害後）。Ruby 的 `use_feat` 先送技能獎勵再送該技能的 `SC110`，任務戰鬥把翻牌前收到的獎勵與待播技能一起留到 `SC55`，再依收件順序播放（獎勵 1、技能 1、獎勵 2、技能 2、傷害），其餘在畫面演到同一階段時播放。任務、對戰與觀戰共用；觀眾只會收到房主的獎勵。
 - 獎勵提示的圖原本只有初擊、技能 ×1 與一擊擊倒。`DuelBonusMessImage` 四種類型都把 `num_w` 停在獎勵數值那一格，所以補匯出技能 ×2 到 ×10 與生還獎勵（`bonus_sur`）×1 到 ×10；沒有圖的數值仍會累加計數。
 - 行動牌正面與原尺寸牌背最外圈的白線，在 `acframe.swf` 裡是 30% 透明（`#FFFFFF4D`）的細線，匯出工具把描邊的透明度丟掉，畫成了不透明白框。`DisplayList` 現在保留描邊透明度，三張牌框已重匯，其餘像素不變。其他卡框已清查：以 `swfdump` 掃過 `data/image` 全部與 `public/image/card_event` 共 728 個 SWF，帶非不透明描邊的只有 7 個（`acframe`、`effect_hit_slash`、`life_recover`、`chat_base`、`result/lvup_avatar`、`result/itemrank`、`compo/compo_lvup`）。`acframe` 已重匯；打擊、回復與升級特效由 FFDec 或整段影片匯出，透明度原樣保留；`itemrank` 與 `compo_lvup` 的匯出本來就帶 `preserve_stroke_alpha`；`chat_base` 那條描邊完全透明（`#732A7E00`），匯出的底板逐像素檢查沒有這條線。大廳牌組、商店、暗房的卡框沒有半透明描邊。
 

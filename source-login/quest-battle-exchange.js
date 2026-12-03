@@ -399,8 +399,9 @@ export function createQuestBattleExchange(battle, {
       steps.push({ order: exchange.dice.presentationOrder, play: () => showDice(exchange.dice) });
     }
     // Direct damage can follow a feat whose receipt is still held until the final card reveal.
-    const beforeReveal = hpUpdates.some(({ event }) => event.kind === 'damage' && event.value > 0
-      && (event.nonHostile || exchange.defenceCards));
+    // sc_duel_bonus_event precedes the SC110 of the feat that earned it, and that feat waits for the reveal here.
+    const beforeReveal = hpUpdates.some(({ event }) => (event.kind === 'damage' && event.value > 0
+      && (event.nonHostile || exchange.defenceCards)) || (event.kind === 'bonus' && playFeats && !matchPlay));
     if (!exchange.cards && !exchange.boundary && (earlyHp.length || beforeReveal)) earlyHp.push(...hpUpdates);
     else {
       for (const [index, hp] of [...earlyHp, ...hpUpdates].entries()) {
