@@ -1158,7 +1158,7 @@ impl GameServer {
 
     // ------------------------------------------------------------ commands
 
-    async fn command(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>, req: Request) -> anyhow::Result<()> {
+    async fn command(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>, req: Request, nils: u32) -> anyhow::Result<()> {
         let me = ctx.id;
         let pool = &self.pool;
         let mut st = self.st.lock().await;
@@ -1232,7 +1232,8 @@ impl GameServer {
                 Request::CsDebugCode { code } => {
                     let s = &st.sides[&me];
                     if s.player.as_ref().is_some_and(|p| p.role == Some(ROLE_ADMIN)) {
-                        tracing::info!("<UID:{}>GameServer:[Cl] [cs_debug_code] {code}", s.uid);
+                        let code = duel_ctrl::debug_code_arg(code as i64, nils & 1 != 0);
+                        tracing::info!("<UID:{}>GameServer:[Cl] [cs_debug_code] {}", s.uid, duel_ctrl::debug_code_shown(code));
                         let slot = s.no.unwrap_or(0);
                         let d = s.duel;
                         // `@duel.entrants[@foe]` / `[@no]` with no side yet (the CPU match's initiator).
@@ -1243,13 +1244,13 @@ impl GameServer {
                             d.w.now = time::now_micros();
                             &mut *d.w
                         });
-                        duel_ctrl::debug_code(w, slot, code as i64)?;
+                        duel_ctrl::debug_code(w, slot, code)?;
                         if let Some(d) = d {
                             self.pump(st, d).await?;
                         }
                     }
                 }
-                other => self.duel_command(st, me, &other).await?,
+                other => self.duel_command(st, me, &other, nils).await?,
             }
             anyhow::Ok(())
         }
@@ -1260,7 +1261,7 @@ impl GameServer {
     }
 
     /// A duel command (`cs_start_ok` ... `cs_chara_change`): `if @duel`.
-    async fn duel_command(&self, st: &mut State, me: u64, req: &Request) -> anyhow::Result<()> {
+    async fn duel_command(&self, st: &mut State, me: u64, req: &Request, nils: u32) -> anyhow::Result<()> {
         let s = &st.sides[&me];
         let Some(id) = s.duel else { return Ok(()) };
         let no = s.no.unwrap_or(0);
@@ -1270,22 +1271,25 @@ impl GameServer {
         let e = Obj::Ent(no as u8);
         let ids = |c: u32| V::A(vec![V::I(c as i64)]);
         let dirs = |d: bool| V::A(vec![V::B(d)]);
+        // A missing int/char field is nil (`unpack` past the end); a nil card id
+        // finds no card, as 0 does.
+        let n = |k: u32, v: i64| if nils & (1 << k) != 0 { V::Nil } else { V::I(v) };
         match req {
             Request::CsStartOk => w.ents[no].start_ok = true,
             Request::CsSetDirection { dir } => {
-                w.ev(e, "set_direction_action", vec![V::I(*dir as i64)]);
+                w.ev(e, "set_direction_action", vec![n(0, *dir as i64)]);
             }
             Request::CsMoveCardAdd { card, index, dir } => {
-                w.ev(e, "move_card_add_action", vec![ids(*card), dirs(*dir), V::I(*index as i64)]);
+                w.ev(e, "move_card_add_action", vec![ids(*card), dirs(*dir), n(1, *index as i64)]);
             }
             Request::CsMoveCardRemove { card, index } => {
-                w.ev(e, "move_card_remove_action", vec![ids(*card), V::I(*index as i64)]);
+                w.ev(e, "move_card_remove_action", vec![ids(*card), n(1, *index as i64)]);
             }
             Request::CsInitDone { .. } => {
                 w.ev(e, "init_done_action", vec![]);
             }
             Request::CsMoveDone { r#move, .. } => {
-                w.ev(e, "move_action", vec![V::I(*r#move as i64)]);
+                w.ev(e, "move_action", vec![n(0, *r#move as i64)]);
             }
             Request::CsAttackCardAdd { card, dir, .. } => {
                 w.ev(e, "attack_card_add_action", vec![ids(*card), dirs(*dir)]);
@@ -1306,10 +1310,10 @@ impl GameServer {
                 w.ev(e, "deffence_done_action", vec![]);
             }
             Request::CsCardRotate { card, table, index, up } => {
-                w.ev(e, "card_rotate_action", vec![V::I(*card as i64), V::I(*table as i64), V::I(*index as i64), V::B(*up)]);
+                w.ev(e, "card_rotate_action", vec![n(0, *card as i64), n(1, *table as i64), n(2, *index as i64), V::B(*up)]);
             }
             Request::CsCharaChange { index } => {
-                w.ev(e, "chara_change_action", vec![V::I(*index as i64)]);
+                w.ev(e, "chara_change_action", vec![n(0, *index as i64)]);
             }
             _ => return Ok(()),
         }
@@ -1377,7 +1381,9 @@ impl Service for GameServer {
 
     async fn handle(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
-        let req = Request::decode(cmd.cmd, &cmd.body)?;
+        // Missing int/char fields are nil (`unpack` past the end); a nil id finds
+        // nothing, as id 0 does.
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
         match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(&self.pool, ctx, uid).await? {
@@ -1455,7 +1461,7 @@ impl Service for GameServer {
             }
             other => {
                 let name = other.name();
-                if let Err(e) = self.command(conn, ctx, other).await {
+                if let Err(e) = self.command(conn, ctx, other, nils).await {
                     anyhow::bail!("{name}: {e:#}");
                 }
             }

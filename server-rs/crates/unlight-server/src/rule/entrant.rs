@@ -18,6 +18,9 @@ pub const DIRECTION_FORWARD: i64 = -1;
 pub const DIRECTION_STAY: i64 = 0;
 pub const DIRECTION_BACKWARD: i64 = 1;
 pub const DIRECTION_CHARA_CHANGE: i64 = 3;
+/// `@direction = nil` (a `cs_set_direction` without its dir): equal to no
+/// direction constant, and raises where it is packed.
+pub const DIRECTION_NIL: i64 = i64::MIN;
 
 pub const FIELD_FOG: usize = 1;
 pub const FIELD_AC_LOCK: usize = 2;
@@ -718,15 +721,22 @@ impl World {
         let me = Self::eo(e);
         match f {
             "set_direction" => {
-                let dir = args[0].i();
+                let dir = match &args[0] {
+                    V::Nil => DIRECTION_NIL,
+                    v => v.i(),
+                };
                 let forbidden = self.chara_forbidden_direction(e, dir);
                 self.ents[e].direction = if forbidden { DIRECTION_PEND } else { dir };
-                V::I(self.ents[e].direction)
+                match self.ents[e].direction {
+                    DIRECTION_NIL => V::Nil,
+                    d => V::I(d),
+                }
             }
             "move_card_add" => {
                 let cards = ids(&args[0]);
                 let dir = dirs(&args[1]);
-                let index = args.get(2).map(|v| v.i()).unwrap_or(0);
+                // A nil index (from `cs_move_card_add`) is passed on as it is.
+                let index = args.get(2).cloned().unwrap_or(V::I(0));
                 if !self.card_is_enabled(e, cards[0]) {
                     return V::B(false);
                 }
@@ -737,20 +747,20 @@ impl World {
                     for (i, &c) in cards.iter().enumerate() {
                         self.rotate_on_table(e, c, dir.get(i).copied().flatten(), Some(POINT_CHECK_MOVE));
                     }
-                    self.ev(me, "move_card_add_succes_event", vec![V::I(index), V::I(cards[0])]);
+                    self.ev(me, "move_card_add_succes_event", vec![index.clone(), V::I(cards[0])]);
                     self.drop_table_cards(e, &cards);
                     self.point_check(e, POINT_CHECK_MOVE, false);
                 } else {
                     self.ev(me, "move_card_add_succes_event", vec![V::I(-1), V::I(0)]);
                 }
-                V::I(index)
+                index
             }
             "move_card_remove" => {
                 let cards = ids(&args[0]);
-                let index = args.get(1).map(|v| v.i()).unwrap_or(0);
+                let index = args.get(1).cloned().unwrap_or(V::I(0));
                 if self.card_replace(e, &cards, false) {
                     self.point_check(e, POINT_CHECK_MOVE, false);
-                    V::A(vec![V::I(index), V::I(cards[0])])
+                    V::A(vec![index, V::I(cards[0])])
                 } else {
                     V::A(vec![V::I(-1), V::I(0)])
                 }
@@ -800,13 +810,19 @@ impl World {
                 V::Nil
             }
             "card_rotate" => {
-                let id = args[0].i();
-                let table = args[1].i();
+                // A nil id or table (from `cs_card_rotate`) matches no card and no `when`.
+                let opt = |v: V| match v {
+                    V::Nil => None,
+                    v => Some(v.i()),
+                };
+                let (id_v, table_v) = (arg(&args, 0), arg(&args, 1));
+                let (id, table) = (opt(id_v.clone()), opt(table_v.clone()));
                 let d = dirs(&V::A(vec![arg(&args, 3)]))[0];
-                if !self.card_is_enabled(e, id) {
+                if id.is_some_and(|id| !self.card_is_enabled(e, id)) {
                     return V::B(false);
                 }
-                match table {
+                let id = id.unwrap_or(0);
+                match table.unwrap_or(i64::MIN) {
                     TABLE_HAND => {
                         for c in self.ents[e].cards.clone() {
                             if self.cards[c].id == id {
@@ -823,7 +839,7 @@ impl World {
                     }
                     _ => {}
                 }
-                V::A(vec![V::I(table), arg(&args, 2), V::I(id), arg(&args, 3)])
+                V::A(vec![table_v, arg(&args, 2), id_v, arg(&args, 3)])
             }
             "card_lock" => {
                 let id = args[0].i();
@@ -838,10 +854,13 @@ impl World {
                 V::B(ret)
             }
             "move" => {
-                let mut i = args[0].i();
+                let mut i = match &args[0] {
+                    V::Nil => None,
+                    v => Some(v.i()),
+                };
                 let (fs, fi) = (1 - e, self.ents[1 - e].current_chara_card_no);
                 if self.chara_is_magnetic(e, self.ents[e].current_chara_card_no.idx()) || self.chara_is_magnetic(fs, fi.idx()) {
-                    i = 0;
+                    i = Some(0);
                 }
                 if self.ents[e].direction == DIRECTION_CHARA_CHANGE
                     && self.ents[e].hit_points.iter().filter(|&&v| v > 0).count() > 1
@@ -851,6 +870,8 @@ impl World {
                 } else if self.ents[e].direction == DIRECTION_STAY {
                     self.ev(me, "healed_event", vec![V::I(1)]);
                 }
+                // A nil move point raises at `i.abs`, after the direction effects.
+                let Some(i) = i else { panic!("undefined method `abs' for nil:NilClass") };
                 let mp = i.abs().min(DISTANCE_MAX) * i.signum();
                 let old = self.ents[e].distance;
                 let en = &mut self.ents[e];

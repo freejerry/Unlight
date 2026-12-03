@@ -86,7 +86,7 @@ impl MatchLog {
         pool: &SqlitePool,
         channel_id: i64,
         match_name: &[u8],
-        match_stage: i64,
+        match_stage: Option<i64>,
         avatar_ids: &[Option<i64>],
         rule: i64,
         uid: &str,

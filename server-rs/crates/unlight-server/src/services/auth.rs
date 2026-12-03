@@ -252,7 +252,7 @@ impl Service for AuthServer {
         // Only these handlers run with a nil field (the server_type) like the
         // original; for the rest a nil field raises before anything happens.
         let st_nil = nils != 0;
-        if st_nil && !matches!(req, Request::Register { .. } | Request::CsOpenSocialRegister { .. } | Request::CsReregister { .. }) {
+        if st_nil && !matches!(req, Request::Register { .. } | Request::CsOpenSocialRegister { .. } | Request::CsReregister { .. } | Request::CsUpdateTutoPlay { .. }) {
             return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
         }
         match req {
@@ -352,8 +352,9 @@ impl Service for AuthServer {
             }
             Request::CsUpdateTutoPlay { r#type } => {
                 if let Some(p) = conn.player.as_mut() {
-                    tracing::info!("<UID:{}>AUTHServer: [cs_update_tute_play] {}", p.id, r#type);
-                    p.update_played_tutorial(&self.pool, r#type as i64).await?;
+                    let t = (!st_nil).then_some(r#type as i64);
+                    tracing::info!("<UID:{}>AUTHServer: [cs_update_tute_play] {}", p.id, t.map_or(String::new(), |v| v.to_string()));
+                    p.update_played_tutorial(&self.pool, t).await?;
                 }
             }
         }

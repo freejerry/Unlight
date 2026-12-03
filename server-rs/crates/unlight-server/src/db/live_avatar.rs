@@ -675,10 +675,18 @@ impl LiveAvatar {
     }
 
     /// `profound_notice_clear(n)`.
-    pub async fn profound_notice_clear(&mut self, count: i64) -> anyhow::Result<()> {
+    pub async fn profound_notice_clear(&mut self, count: Option<i64>) -> anyhow::Result<()> {
         let Some((id, _)) = self.notice_row().await? else { return Ok(()) };
         self.type_message(id, &PRF_NOTICE_TYPES, false).await?;
-        self.clear_body(id, count).await?;
+        match count {
+            Some(count) => {
+                self.clear_body(id, count).await?;
+            }
+            // `clear_body(nil)` refreshes and splits the body, then skips `if n`.
+            None => {
+                self.notice_reload(id).await?;
+            }
+        }
         Ok(())
     }
 }

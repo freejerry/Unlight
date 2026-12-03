@@ -82,14 +82,18 @@ pub async fn request_ranking_list(
     pool: &SqlitePool,
     rank_prf_inv: &mut Option<ProfoundInventory>,
     inv_id: i64,
-    offset: i64,
-    count: i64,
+    offset: Option<i64>,
+    count: Option<i64>,
 ) -> anyhow::Result<Option<(i64, String)>> {
+    // A nil inv_id never equals the cached id, and `ProfoundInventory[nil]` is nil.
     if rank_prf_inv.as_ref().is_none_or(|i| i.id != inv_id) {
         *rank_prf_inv = ProfoundInventory::get(pool, inv_id).await?;
     }
     let Some(inv) = rank_prf_inv.as_mut() else { return Ok(None) };
     inv.init_ranking(pool, false).await?;
+    // `offset+count-1` raises for a nil offset or count.
+    let Some(offset) = offset else { anyhow::bail!("undefined method `+' for nil:NilClass") };
+    let Some(count) = count else { anyhow::bail!("nil can't be coerced into Integer") };
     let ret = inv.get_ranking_str(pool, offset, offset + count - 1).await?;
     // `ret.size > 1` counts characters.
     if ret.chars().count() > 1 {
@@ -121,7 +125,12 @@ impl Service for RaidRankServer {
     async fn handle(&self, conn: &mut RaidRankConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
         let pool = &self.pool;
-        match Request::decode(cmd.cmd, &cmd.body)? {
+        // Missing int/char fields are nil (`unpack` past the end); a nil id finds
+        // nothing, as id 0 does, and logs as "".
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        let opt = |k: u32, v: i64| (nils & (1 << k) == 0).then_some(v);
+        let show = |v: Option<i64>| v.map_or(String::new(), |v| v.to_string());
+        match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
                     ctx.send(send::nego_cert(sign, "are you ok"));
@@ -166,16 +175,20 @@ impl Service for RaidRankServer {
                 tracing::info!("<UID:{uid}> RaidRankServer : KeepAlive!");
             }
             Request::CsRequestRankingList { inv_id, offset, count } => {
+                let (o, c) = (opt(1, offset as i64), opt(2, count as i64));
                 tracing::info!(
-                    "<UID:{uid}>RaidRankServer: [cs_request_ranking_list] inv_id:{inv_id} offset:{offset} count:{count}"
+                    "<UID:{uid}>RaidRankServer: [cs_request_ranking_list] inv_id:{} offset:{} count:{}",
+                    show(opt(0, inv_id as i64)),
+                    show(o),
+                    show(c)
                 );
-                let r = request_ranking_list(pool, &mut conn.rank_prf_inv, inv_id as i64, offset as i64, count as i64).await?;
+                let r = request_ranking_list(pool, &mut conn.rank_prf_inv, inv_id as i64, o, c).await?;
                 if let Some((prf_id, ret)) = r {
                     ctx.send(send::sc_update_ranking_list(prf_id as u32, offset, ret));
                 }
             }
             Request::CsRequestRankInfo { inv_id } => {
-                tracing::info!("<UID:{uid}>RaidRankServer: [cs_request_rank_info] inv_id:{inv_id}");
+                tracing::info!("<UID:{uid}>RaidRankServer: [cs_request_rank_info] inv_id:{}", show(opt(0, inv_id as i64)));
                 let Some(av) = conn.avatar.as_mut() else { return Ok(()) };
                 if av.prf_invs.is_none() {
                     av.prf_invs = Some(ProfoundInventory::of_avatar(pool, av.id).await?);
@@ -190,7 +203,7 @@ impl Service for RaidRankServer {
                 }
             }
             Request::CsGetProfoundResultRanking { prf_id } => {
-                tracing::info!("<UID:{uid}>RaidRankServer: [cs_get_profound_result_ranking] prf_id:{prf_id}");
+                tracing::info!("<UID:{uid}>RaidRankServer: [cs_get_profound_result_ranking] prf_id:{}", show(opt(0, prf_id as i64)));
                 let Some(av) = conn.avatar.as_ref() else { return Ok(()) };
                 let self_inv = ProfoundInventory::get_avatar_profound_for_id(pool, av.id, prf_id as i64).await?;
                 let prf = Profound::get(pool, prf_id as i64).await?;

@@ -2813,20 +2813,17 @@ impl World {
             "use_balance_ball_feat" => {
                 if fe(self, FEAT_BALANCE_BALL) {
                     self.use_feat_event(s, i, FEAT_BALANCE_BALL);
-                    let gd = |d: i64| match d {
-                        DIRECTION_FORWARD => -1,
-                        DIRECTION_BACKWARD => 1,
-                        _ => 0,
-                    };
-                    let od = gd(self.ents[owner].direction);
-                    let fd = gd(self.ents[foe].direction);
+                    // `get_direction` is nil for a nil @direction, which no `when` matches.
+                    let od = self.ents[owner].get_direction();
+                    let fd = self.ents[foe].get_direction();
                     let keep = match od {
-                        DIRECTION_FORWARD => {
+                        Some(DIRECTION_FORWARD) => {
                             self.use_feat_event(s, i, FEAT_BALANCE_BALL);
-                            fd == DIRECTION_BACKWARD
+                            fd == Some(DIRECTION_BACKWARD)
                         }
-                        DIRECTION_BACKWARD => fd == DIRECTION_FORWARD,
-                        _ => fd != DIRECTION_FORWARD && fd != DIRECTION_BACKWARD,
+                        Some(DIRECTION_BACKWARD) => fd == Some(DIRECTION_FORWARD),
+                        Some(_) => fd != Some(DIRECTION_FORWARD) && fd != Some(DIRECTION_BACKWARD),
+                        None => false,
                     };
                     if !keep {
                         self.set_fe(s, i, FEAT_BALANCE_BALL, false);

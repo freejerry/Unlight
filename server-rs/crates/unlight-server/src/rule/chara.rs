@@ -3,7 +3,7 @@
 
 use super::num::Num;
 use super::defs::{list_events, DEFS};
-use super::entrant::{DIRECTION_BACKWARD, DIRECTION_FORWARD, DIRECTION_PEND, DIRECTION_STAY, FIELD_AC_LOCK, FIELD_FOG};
+use super::entrant::{DIRECTION_BACKWARD, DIRECTION_CHARA_CHANGE, DIRECTION_FORWARD, DIRECTION_PEND, DIRECTION_STAY, FIELD_AC_LOCK, FIELD_FOG};
 use super::{CcRow, Obj, World, V};
 
 pub const STATE_POISON: usize = 1;
@@ -230,9 +230,11 @@ impl World {
             DIRECTION_FORWARD => CONSTRAINT_FORWARD,
             DIRECTION_BACKWARD => CONSTRAINT_BACKWARD,
             DIRECTION_STAY => CONSTRAINT_STAY,
-            _ => CONSTRAINT_CHARA_CHANGE,
+            DIRECTION_CHARA_CHANGE => CONSTRAINT_CHARA_CHANGE,
+            // Any other dir (nil too) keeps `const_bit = 0`, which every flag holds.
+            _ => 0,
         };
-        st[0] & bit != 0
+        st[0] & bit == bit
     }
 
     pub(crate) fn chara_is_magnetic(&self, s: usize, i: usize) -> bool {

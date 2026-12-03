@@ -696,9 +696,9 @@ impl Profound {
     }
 
     /// `change_copy_type(t)`.
-    pub async fn change_copy_type(&mut self, pool: &SqlitePool, t: i64) -> sqlx::Result<()> {
-        if self.copy_type != Some(t) {
-            self.copy_type = Some(t);
+    pub async fn change_copy_type(&mut self, pool: &SqlitePool, t: Option<i64>) -> sqlx::Result<()> {
+        if self.copy_type != t {
+            self.copy_type = t;
             self.set(pool, "copy_type = ?", &[json!(t)]).await?;
         }
         Ok(())
@@ -1847,24 +1847,40 @@ impl ProfoundLog {
     /// `ProfoundLog::get_now_damage(a_id, prf_id, view_start_dmg, now_dmg)`:
     /// `[damage, log_data]` (every entry's `:name_view` is true).
     pub async fn get_now_damage(pool: &SqlitePool, a_id: i64, prf_id: i64, now_dmg: i64) -> anyhow::Result<(i64, Vec<Self>)> {
-        let key = format!("prf_log_nowdmg_{a_id}_{prf_id}");
+        let (d, logs) = Self::get_now_damage_nil(pool, a_id, Some(prf_id), Some(now_dmg)).await?;
+        Ok((d.unwrap_or(0), logs))
+    }
+
+    /// `get_now_damage` with the nil arguments a short command leaves: a nil
+    /// `prf_id` filters `profound_id IS NULL`, a nil `now_dmg` keeps the cached
+    /// last id and makes the damage nil (`nil + x` raises at the first log).
+    pub async fn get_now_damage_nil(
+        pool: &SqlitePool,
+        a_id: i64,
+        prf_id: Option<i64>,
+        now_dmg: Option<i64>,
+    ) -> anyhow::Result<(Option<i64>, Vec<Self>)> {
+        let key = format!("prf_log_nowdmg_{a_id}_{}", prf_id.map_or(String::new(), |p| p.to_string()));
         let mut last_id = cache::get(pool, &key).await?.and_then(|v| v.as_i64()).unwrap_or(0);
-        if now_dmg == 0 {
+        if now_dmg == Some(0) {
             last_id = 0;
         }
-        let mut damage = if last_id == 0 { 0 } else { now_dmg };
+        let mut damage = if last_id == 0 { Some(0) } else { now_dmg };
         let mut log_set = damage == now_dmg;
         let mut log_data = Vec::new();
-        for log in Self::after(pool, prf_id, last_id).await? {
+        let list: Vec<Self> =
+            sqlx::query_as(&format!("SELECT {LOG_COLS} FROM profound_logs WHERE profound_id IS ? AND id > ? ORDER BY id"))
+                .bind(prf_id)
+                .bind(last_id)
+                .fetch_all(pool)
+                .await?;
+        for log in list {
             if damage == now_dmg {
                 log_set = true;
             }
+            let Some(cur) = damage else { anyhow::bail!("undefined method `+' for nil:NilClass") };
             let d = log.damage.ok_or_else(nil_coerced)?;
-            if log.avatar_id != Some(0) {
-                damage += d;
-            } else {
-                damage -= d;
-            }
+            damage = Some(if log.avatar_id != Some(0) { cur + d } else { cur - d });
             if log.id > last_id && log_set && log.avatar_id != Some(a_id) {
                 last_id = log.id;
                 log_data.push(log);
@@ -1939,7 +1955,7 @@ fn comments_from(v: &Value) -> Vec<Comment> {
 }
 
 /// `ProfoundComment::set_comment(prf_id, a_id, a_name, comment)`.
-pub async fn set_comment(pool: &SqlitePool, prf_id: i64, a_id: i64, a_name: Option<&str>, comment: &str) -> anyhow::Result<()> {
+pub async fn set_comment(pool: &SqlitePool, prf_id: Option<i64>, a_id: i64, a_name: Option<&str>, comment: &str) -> anyhow::Result<()> {
     let now = time::format(time::now());
     let id = sqlx::query(
         "INSERT INTO profound_comments (profound_id, avatar_id, name, comment, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -1953,7 +1969,7 @@ pub async fn set_comment(pool: &SqlitePool, prf_id: i64, a_id: i64, a_name: Opti
     .execute(pool)
     .await?
     .last_insert_rowid();
-    let key = format!("prf_comment_{prf_id}");
+    let key = format!("prf_comment_{}", prf_id.map_or(String::new(), |p| p.to_string()));
     if let Some(v) = cache::get(pool, &key).await? {
         let mut list = comments_from(&v);
         list.push(Comment { id, a_id: Some(a_id), comment: Some(comment.to_string()), a_name: a_name.map(String::from) });
@@ -1963,14 +1979,17 @@ pub async fn set_comment(pool: &SqlitePool, prf_id: i64, a_id: i64, a_name: Opti
 }
 
 /// `ProfoundComment::get_comment(prf_id, last_id)`: `[ret, last_id]`.
-pub async fn get_comment(pool: &SqlitePool, prf_id: i64, mut last_id: i64) -> anyhow::Result<(Vec<Comment>, i64)> {
-    let key = format!("prf_comment_{prf_id}");
+/// A nil `prf_id` reads `profound_id IS NULL`; a nil `last_id` raises at the
+/// first comparison (`Integer > nil`).
+pub async fn get_comment(pool: &SqlitePool, prf_id: Option<i64>, last_id: Option<i64>) -> anyhow::Result<(Vec<Comment>, Option<i64>)> {
+    let mut last_id = last_id;
+    let key = format!("prf_comment_{}", prf_id.map_or(String::new(), |p| p.to_string()));
     let list = match cache::get(pool, &key).await? {
         Some(v) => comments_from(&v),
         None => {
             let st = time::format(time::now() - chrono::Duration::seconds(60 * 5));
             let rows: Vec<(i64, Option<i64>, Option<String>, Option<String>)> = sqlx::query_as(
-                "SELECT id, avatar_id, comment, name FROM profound_comments WHERE profound_id = ? AND created_at > ? \
+                "SELECT id, avatar_id, comment, name FROM profound_comments WHERE profound_id IS ? AND created_at > ? \
                  ORDER BY id LIMIT 100",
             )
             .bind(prf_id)
@@ -1982,8 +2001,9 @@ pub async fn get_comment(pool: &SqlitePool, prf_id: i64, mut last_id: i64) -> an
     };
     let mut ret = Vec::new();
     for pc in &list {
-        if pc.id > last_id {
-            last_id = pc.id;
+        let Some(l) = last_id else { anyhow::bail!("comparison of Integer with nil failed") };
+        if pc.id > l {
+            last_id = Some(pc.id);
             ret.push(pc.clone());
         }
     }

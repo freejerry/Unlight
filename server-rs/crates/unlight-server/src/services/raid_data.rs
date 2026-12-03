@@ -137,8 +137,11 @@ impl RaidDataServer {
         ctx: &mut ConnCtx<Control>,
         uid: i64,
         req: Request,
+        nils: u32,
     ) -> anyhow::Result<()> {
         let pool = &self.pool;
+        let nil0 = nils & 1 != 0;
+        let show = |v: u32| if nil0 { String::new() } else { v.to_string() };
         match req {
             Request::CsAvatarUseItem { inv_id } => {
                 tracing::info!("<UID:{uid}>RaidServer: [cs_avatar_use_item]");
@@ -172,7 +175,7 @@ impl RaidDataServer {
                 av.resend_profound_inventory(Some(&id_list), true).await?;
             }
             Request::CsGiveUpProfound { inv_id } => {
-                tracing::info!("<UID:{uid}>RaidServer: [cs_give_up_profound] inv_id:{inv_id}");
+                tracing::info!("<UID:{uid}>RaidServer: [cs_give_up_profound] inv_id:{}", show(inv_id));
                 if let Some(mut inv) = ProfoundInventory::get(pool, inv_id as i64).await? {
                     let err = av.profound_duel_finish(&mut inv, true).await?;
                     if err == 0 {
@@ -197,6 +200,10 @@ impl RaidDataServer {
                 }
             }
             Request::CsUpdateCurrentDeckIndex { index } => {
+                if nil0 {
+                    // `0 < nil` raises.
+                    anyhow::bail!("comparison of Integer with nil failed");
+                }
                 av.update_current_deck_index(index as i64).await?;
                 Self::reply(ctx, av, send::sc_update_current_deck_index(index));
             }
@@ -215,7 +222,7 @@ impl RaidDataServer {
                 }
             }
             Request::CsRequestProfoundHash { id } => {
-                tracing::info!("<UID:{uid}>RaidDataServer: [cs_request_profound_hash] prf_id:{id}");
+                tracing::info!("<UID:{uid}>RaidDataServer: [cs_request_profound_hash] prf_id:{}", show(id));
                 let mut permission = false;
                 let prf = Profound::get(pool, id as i64).await?;
                 if let Some(prf) = &prf {
@@ -247,7 +254,7 @@ impl RaidDataServer {
                     av.send_profound_friends(&prf).await?;
                 }
             }
-            Request::CsProfoundNoticeClear { num } => av.profound_notice_clear(num as i64).await?,
+            Request::CsProfoundNoticeClear { num } => av.profound_notice_clear((!nil0).then_some(num as i64)).await?,
             Request::CsRequestRankInfo { inv_id } => {
                 if let Some((prf_id, rank)) = av.get_profound_rank(inv_id as i64).await? {
                     if prf_id != Some(0) {
@@ -285,7 +292,11 @@ impl Service for RaidDataServer {
     async fn handle(&self, conn: &mut RaidDataConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
         let pool = &self.pool;
-        match Request::decode(cmd.cmd, &cmd.body)? {
+        // Missing int/char fields are nil (`unpack` past the end); a nil id finds
+        // nothing, as id 0 does.
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        let opt = |k: u32, v: i64| (nils & (1 << k) == 0).then_some(v);
+        match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
                     ctx.send(send::nego_cert(sign, "are you ok"));
@@ -330,7 +341,8 @@ impl Service for RaidDataServer {
                 tracing::info!("<UID:{uid}> RaidDataServer : KeepAlive!");
             }
             Request::CsRequestRankingList { inv_id, offset, count } => {
-                let r = request_ranking_list(pool, &mut conn.rank_prf_inv, inv_id as i64, offset as i64, count as i64).await?;
+                let r = request_ranking_list(pool, &mut conn.rank_prf_inv, inv_id as i64, opt(1, offset as i64), opt(2, count as i64))
+                    .await?;
                 if let Some((prf_id, ret)) = r {
                     ctx.send(send::sc_update_ranking_list(prf_id as u32, offset, ret));
                 }
@@ -341,22 +353,26 @@ impl Service for RaidDataServer {
                         BossHpMsg::Damage(p, d, s, st, u) => ctx.send(send::sc_send_boss_damage(p, d, s, st, u)),
                         BossHpMsg::Hp(p, d) => ctx.send(send::sc_update_boss_hp(p, d)),
                     };
-                    update_boss_hp(pool, av.id(), prf_id, now_dmg, &mut emit).await?;
+                    update_boss_hp(pool, av.id(), opt(0, prf_id as i64).map(|_| prf_id), opt(1, now_dmg as i64).map(|_| now_dmg), &mut emit)
+                        .await?;
                 }
             }
             Request::CsChangeProfoundConfig { id, r#type, set_defeat_reward } => {
+                let show = |v: Option<i64>| v.map_or(String::new(), |v| v.to_string());
+                let t = opt(1, r#type as i64);
                 tracing::info!(
-                    "<UID:{uid}>RaidDataServer: [cs_change_profound_config] prf_id:{id} type:{type} set_defeat_reward:{set_defeat_reward}",
-                    type = r#type
+                    "<UID:{uid}>RaidDataServer: [cs_change_profound_config] prf_id:{} type:{} set_defeat_reward:{set_defeat_reward}",
+                    show(opt(0, id as i64)),
+                    show(t)
                 );
                 if let Some(mut prf) = Profound::get(pool, id as i64).await? {
-                    prf.change_copy_type(pool, r#type as i64).await?;
+                    prf.change_copy_type(pool, t).await?;
                     prf.change_set_defeat_reward(pool, set_defeat_reward).await?;
                 }
             }
             other => {
                 let Some(av) = conn.avatar.as_mut() else { return Ok(()) };
-                let r = self.avatar_command(av, ctx, uid, other).await;
+                let r = self.avatar_command(av, ctx, uid, other, nils).await;
                 Self::flush(ctx, av);
                 r?;
             }

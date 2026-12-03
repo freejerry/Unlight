@@ -1671,7 +1671,8 @@ impl Service for WatchServer {
     async fn handle(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
         Self::viewer(&mut *self.st.lock().await, ctx, conn);
-        match Request::decode(cmd.cmd, &cmd.body)? {
+        // A nil uid (`unpack` past the end) finds no player, as 0 does.
+        match Request::decode_nils(cmd.cmd, &cmd.body)?.0 {
             Request::Negotiation { uid } => {
                 let r = conn.session.negotiation(&self.pool, ctx, uid).await?;
                 {

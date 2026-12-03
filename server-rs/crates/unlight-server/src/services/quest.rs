@@ -673,7 +673,7 @@ impl QuestServer {
     }
 
     /// A duel command (`cs_start_ok` ... `cs_chara_change`): `if @duel`.
-    async fn duel_command(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, req: &Request) -> anyhow::Result<()> {
+    async fn duel_command(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, req: &Request, nils: u32) -> anyhow::Result<()> {
         if !conn.duel_on {
             return Ok(());
         }
@@ -682,22 +682,25 @@ impl QuestServer {
         let e = Obj::Ent(0);
         let ids = |c: u32| V::A(vec![V::I(c as i64)]);
         let dirs = |d: bool| V::A(vec![V::B(d)]);
+        // A missing int/char field is nil (`unpack` past the end); a nil card id
+        // finds no card, as 0 does.
+        let n = |k: u32, v: i64| if nils & (1 << k) != 0 { V::Nil } else { V::I(v) };
         match req {
             Request::CsStartOk => w.ents[0].start_ok = true,
             Request::CsSetDirection { dir } => {
-                w.ev(e, "set_direction_action", vec![V::I(*dir as i64)]);
+                w.ev(e, "set_direction_action", vec![n(0, *dir as i64)]);
             }
             Request::CsMoveCardAdd { card, index, dir } => {
-                w.ev(e, "move_card_add_action", vec![ids(*card), dirs(*dir), V::I(*index as i64)]);
+                w.ev(e, "move_card_add_action", vec![ids(*card), dirs(*dir), n(1, *index as i64)]);
             }
             Request::CsMoveCardRemove { card, index } => {
-                w.ev(e, "move_card_remove_action", vec![ids(*card), V::I(*index as i64)]);
+                w.ev(e, "move_card_remove_action", vec![ids(*card), n(1, *index as i64)]);
             }
             Request::CsInitDone { .. } => {
                 w.ev(e, "init_done_action", vec![]);
             }
             Request::CsMoveDone { r#move, .. } => {
-                w.ev(e, "move_action", vec![V::I(*r#move as i64)]);
+                w.ev(e, "move_action", vec![n(0, *r#move as i64)]);
             }
             Request::CsAttackCardAdd { card, dir, .. } => {
                 w.ev(e, "attack_card_add_action", vec![ids(*card), dirs(*dir)]);
@@ -718,10 +721,10 @@ impl QuestServer {
                 w.ev(e, "deffence_done_action", vec![]);
             }
             Request::CsCardRotate { card, table, index, up } => {
-                w.ev(e, "card_rotate_action", vec![V::I(*card as i64), V::I(*table as i64), V::I(*index as i64), V::B(*up)]);
+                w.ev(e, "card_rotate_action", vec![n(0, *card as i64), n(1, *table as i64), n(2, *index as i64), V::B(*up)]);
             }
             Request::CsCharaChange { index } => {
-                w.ev(e, "chara_change_action", vec![V::I(*index as i64)]);
+                w.ev(e, "chara_change_action", vec![n(0, *index as i64)]);
             }
             _ => unreachable!(),
         }
@@ -835,7 +838,7 @@ impl QuestServer {
     /// `cs_debug_code(code)` (admins only).
     async fn debug_code(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, code: i64) -> anyhow::Result<()> {
         let uid = conn.session.uid;
-        tracing::info!("<UID:{uid}>GameServer:[Cl] [cs_debug_code] {code}");
+        tracing::info!("<UID:{uid}>GameServer:[Cl] [cs_debug_code] {}", duel_ctrl::debug_code_shown(code));
         let w = conn.world.as_deref_mut().filter(|_| conn.duel_on);
         duel_ctrl::debug_code(w, 0, code)?;
         self.pump(conn, ctx).await
@@ -898,12 +901,27 @@ impl Service for QuestServer {
         if last_nil
             && !matches!(
                 req,
-                Request::CsGetQuest { .. }
+                Request::Negotiation { .. }
+                    | Request::CsGetQuest { .. }
                     | Request::CsAvatarUseItem { .. }
                     | Request::CsSendQuest { .. }
                     | Request::CsQuestStart { .. }
                     | Request::CsQuestAbort { .. }
                     | Request::CsQuestNextLand { .. }
+                    | Request::CsSetDirection { .. }
+                    | Request::CsMoveCardAdd { .. }
+                    | Request::CsMoveCardRemove { .. }
+                    | Request::CsMoveDone { .. }
+                    | Request::CsAttackCardAdd { .. }
+                    | Request::CsAttackCardRemove { .. }
+                    | Request::CsDeffenceCardAdd { .. }
+                    | Request::CsDeffenceCardRemove { .. }
+                    | Request::CsCardRotate { .. }
+                    | Request::CsCharaChange { .. }
+                    | Request::CsDebugCode { .. }
+                    | Request::CsSelectGameSession { .. }
+                    | Request::CsRequestActioncardInfo { .. }
+                    | Request::CsRequestActioncardVerInfo { .. }
             )
         {
             return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
@@ -1006,7 +1024,7 @@ impl Service for QuestServer {
                     None => None,
                 };
                 if admin == Some(Some(ROLE_ADMIN)) {
-                    self.debug_code(conn, ctx, code as i64).await?;
+                    self.debug_code(conn, ctx, duel_ctrl::debug_code_arg(code as i64, nils & 1 != 0)).await?;
                 }
             }
             Request::CsResultUp => self.reward_command(conn, ctx, "up_event").await?,
@@ -1026,7 +1044,7 @@ impl Service for QuestServer {
             | Request::CsCardRotate { .. }
             | Request::CsAttackDone { .. }
             | Request::CsDeffenceDone { .. }
-            | Request::CsCharaChange { .. } => self.duel_command(conn, ctx, &req).await?,
+            | Request::CsCharaChange { .. } => self.duel_command(conn, ctx, &req, nils).await?,
             Request::CsAvatarUseItem { inv_id, quest_map_no } => {
                 if conn.avatar.is_none() {
                     return Ok(());

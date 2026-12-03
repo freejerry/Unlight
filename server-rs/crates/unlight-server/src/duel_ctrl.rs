@@ -531,6 +531,26 @@ fn lslot(slot: usize, h: H) -> Listener {
 }
 
 /// `cs_debug_code(code)` on the connection's duel (`None`: `@duel` is nil).
+/// `cs_debug_code`'s code as `debug_code` takes it: a nil code matches no `when`.
+pub fn debug_code_arg(code: i64, nil: bool) -> i64 {
+    if nil {
+        DEBUG_CODE_NIL
+    } else {
+        code
+    }
+}
+
+/// The code as the `cs_debug_code` log line writes it ("" for nil).
+pub fn debug_code_shown(code: i64) -> String {
+    if code == DEBUG_CODE_NIL {
+        String::new()
+    } else {
+        code.to_string()
+    }
+}
+
+const DEBUG_CODE_NIL: i64 = i64::MIN;
+
 pub fn debug_code(w: Option<&mut World>, slot: usize, code: i64) -> anyhow::Result<()> {
     let no_duel = || anyhow::anyhow!("undefined method `entrants' for nil:NilClass");
     let (no, foe) =
@@ -1086,6 +1106,10 @@ fn on_side_event(w: &mut World, h: H, src: Obj, ret: Option<&V>) {
         }
         H::FinishTurn => {
             let d = w.ents[no].direction;
+            // A nil @direction cannot be packed.
+            if d == crate::rule::entrant::DIRECTION_NIL {
+                panic!("cannot send Nil");
+            }
             ctrl(w).send("sc_entrant_set_direction_action", vec![b(true), i(d)]);
             let r = jv(w, &ret);
             rec(w, "duel_finish_turn_phase_handler", vec![ji(d), r]);

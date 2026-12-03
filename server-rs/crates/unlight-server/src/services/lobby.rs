@@ -441,7 +441,8 @@ impl Service for LobbyServer {
         if last_nil
             && !matches!(
                 req,
-                Request::CsUpdateCardInventoryInfo { .. }
+                Request::Negotiation { .. }
+                    | Request::CsUpdateCardInventoryInfo { .. }
                     | Request::CsCreateAvatar { .. }
                     | Request::CsRequestExchange { .. }
                     | Request::CsAvatarBuyItem { .. }
@@ -453,6 +454,7 @@ impl Service for LobbyServer {
                     | Request::CsCopyCard { .. }
                     | Request::CsSetAvatarPart { .. }
                     | Request::CsAchievementSpecialClearCheck { .. }
+                    | Request::CsProfoundNoticeClear { .. }
             )
         {
             return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
@@ -461,7 +463,8 @@ impl Service for LobbyServer {
         // Entry logs written before the `if @avatar` checks.
         match &req {
             Request::CsProfoundNoticeClear { num } => {
-                tracing::info!("<UID:{uid}>RaidDataServer: [cs_profound_notice_clear] n:{num}")
+                let n = if last_nil { String::new() } else { num.to_string() };
+                tracing::info!("<UID:{uid}>RaidDataServer: [cs_profound_notice_clear] n:{n}")
             }
             Request::CsDeckMaxCheck => tracing::info!("*** deck max check"),
             Request::CsUpdateSlotCardInventoryInfo { kind, inv_id, index, deck_position, card_position } => tracing::info!(
@@ -833,7 +836,9 @@ impl LobbyServer {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_change_result_image] set id:{id}, image_no{image_no}");
                 self.set_result_image(av, id, image_no).await?;
             }
-            Request::CsProfoundNoticeClear { num } => av.profound_notice_clear(num as i64).await?,
+            Request::CsProfoundNoticeClear { num } => {
+                av.profound_notice_clear((!last_nil).then_some(num as i64)).await?
+            }
             Request::CsAvatarBuyItem {
                 shop_id,
                 inv_id,

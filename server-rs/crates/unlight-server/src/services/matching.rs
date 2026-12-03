@@ -119,7 +119,8 @@ struct Room {
     id: String,
     /// The client's bytes as given (`force_encoding("UTF-8")` keeps invalid sequences).
     name: Vec<u8>,
-    stage: i64,
+    /// nil when `cs_create_room` came without it.
+    stage: Option<i64>,
     rule: i64,
     option: i64,
     level: i64,
@@ -593,7 +594,7 @@ impl MatchServer {
     async fn room_info_str(&self, room: &mut Room) -> anyhow::Result<Vec<u8>> {
         if room.dirty {
             let mut ret: Vec<Vec<u8>> =
-                vec![room.id.clone().into_bytes(), room.name.clone(), room.stage.to_string().into_bytes(), room.rule.to_string().into_bytes()];
+                vec![room.id.clone().into_bytes(), room.name.clone(), room.stage.map_or(Vec::new(), |v| v.to_string().into_bytes()), room.rule.to_string().into_bytes()];
             room.avatar_ids.clear();
             let full = room.players.len() == ROOM_CAP;
             let n_players = room.players.len();
@@ -674,7 +675,7 @@ impl MatchServer {
         st: &mut State,
         player_id: i64,
         name: &[u8],
-        stage: i64,
+        stage: Option<i64>,
         rule: i64,
         option: i64,
         level: i64,
@@ -841,7 +842,7 @@ impl MatchServer {
 
     // ------------------------------------------------------------ commands
 
-    async fn cs_add_quickmatch_list(&self, st: &mut State, out: &mut Out, pid: i64, uid: i64, rule: i64) -> anyhow::Result<()> {
+    async fn cs_add_quickmatch_list(&self, st: &mut State, out: &mut Out, pid: i64, uid: i64, rule: Option<i64>) -> anyhow::Result<()> {
         if penalty(&self.pool, uid).await? {
             out.to(pid, send::sc_error_no(ERROR_DUEL_CREATE_ROOM));
             return Ok(());
@@ -851,6 +852,8 @@ impl MatchServer {
             out.to(pid, send::sc_error_no(e));
             return Ok(());
         }
+        // `RADDER_DUEL_AP[nil]` raises.
+        let Some(rule) = rule else { anyhow::bail!("no implicit conversion from nil to integer") };
         let need_ap = ap_of(&RADDER_DUEL_AP, rule);
         if need_ap.is_none() {
             out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
@@ -899,7 +902,7 @@ impl MatchServer {
         pid: i64,
         uid: i64,
         name: &[u8],
-        (stage, rule, option, level): (i64, i64, i64, i64),
+        (stage, rule, option, level): (Option<i64>, Option<i64>, Option<i64>, i64),
     ) -> anyhow::Result<()> {
         let ch = Self::channel(st)?;
         if ch.is_radder() {
@@ -914,7 +917,9 @@ impl MatchServer {
             out.to(pid, send::sc_error_no(e));
             return Ok(());
         }
-        let need_ap = if option == DUEL_OPTION_FREE { ap_of(&DUEL_AP, rule) } else { ap_of(&FRIEND_DUEL_AP, rule) };
+        // `DUEL_AP[nil]` raises; a nil option is not DUEL_OPTION_FREE.
+        let Some(rule) = rule else { anyhow::bail!("no implicit conversion from nil to integer") };
+        let need_ap = if option == Some(DUEL_OPTION_FREE) { ap_of(&DUEL_AP, rule) } else { ap_of(&FRIEND_DUEL_AP, rule) };
         if need_ap.is_none() {
             out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
             return Ok(());
@@ -929,7 +934,8 @@ impl MatchServer {
             return Ok(());
         }
         if Self::match_id(st, pid).is_none() {
-            let id = self.create_room(st, pid, name, stage, rule, option, level, PLAYER_MATCH).await?;
+            // Match#option is never read.
+            let id = self.create_room(st, pid, name, stage, rule, option.unwrap_or(0), level, PLAYER_MATCH).await?;
             Self::set_match(st, pid, Some(&id));
             out.to(pid, send::sc_create_room_id(&id));
             let info = self.broadcast_info(st, out, &id).await?;
@@ -1109,7 +1115,7 @@ impl MatchServer {
         let ch = Self::channel(st)?;
         if Self::match_id(st, pid).is_none() && ch.is_radder() {
             let stage = rand::thread_rng().gen_range(0..STAGE_GATE);
-            let id = self.create_room(st, pid, b"QuickMatch", stage, rule, 0, 0, PLAYER_MATCH).await?;
+            let id = self.create_room(st, pid, b"QuickMatch", Some(stage), rule, 0, 0, PLAYER_MATCH).await?;
             Self::set_match(st, pid, Some(&id));
             out.to(pid, send::sc_create_room_id(&id));
             self.own_room_info(st, pid).await?;
@@ -1287,7 +1293,7 @@ impl MatchServer {
             if v.started == Started::With(AI_PLAYER_ID) {
                 let room = self.get_cpu_room(&ch, k).await?;
                 let (level, name, rule, cpu) = room;
-                let id = self.create_room(st, AI_PLAYER_ID, format!("R{level} {name}").as_bytes(), 0, rule, 0, 0, cpu).await?;
+                let id = self.create_room(st, AI_PLAYER_ID, format!("R{level} {name}").as_bytes(), Some(0), rule, 0, 0, cpu).await?;
                 st.cpu_match = Some(id.clone());
                 if st.conns.contains_key(&k) {
                     success = self.cpu_quickmatch_join(st, out, k, &id).await?;
@@ -1440,7 +1446,7 @@ impl MatchServer {
         Ok(Some(infos.join(&b","[..])))
     }
 
-    async fn command(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, req: Request) -> anyhow::Result<()> {
+    async fn command(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, req: Request, nils: u32) -> anyhow::Result<()> {
         let Some(player) = conn.session.player.clone() else {
             // Ruby dispatches every command without a login check: the ones
             // that never touch `@player` still answer.
@@ -1452,6 +1458,8 @@ impl MatchServer {
                         ctx.send(send::sc_matching_info(info));
                     }
                 }
+                // `nil > 0` raises (or `friend?` on the nil @player first).
+                Request::CsRoomFriendCheck { .. } if nils & 0b110 != 0 => anyhow::bail!("undefined method `>' for nil:NilClass"),
                 Request::CsRoomFriendCheck { room_id, host_avatar_id: 0, guest_pavatar_id: 0 } => {
                     ctx.send(send::sc_room_friend_info(room_id, false, false));
                 }
@@ -1472,7 +1480,9 @@ impl MatchServer {
                         out.to(pid, send::sc_matching_info(info));
                     }
                 }
-                Request::CsAddQuickmatchList { rule } => self.cs_add_quickmatch_list(&mut st, &mut out, pid, uid, rule as i64).await?,
+                Request::CsAddQuickmatchList { rule } => {
+                    self.cs_add_quickmatch_list(&mut st, &mut out, pid, uid, (nils & 1 == 0).then_some(rule as i64)).await?
+                }
                 Request::CsQuickmatchCancel => {
                     if let Some(i) = st.waiting.iter().position(|(k, w)| *k == pid && w.started == Started::No) {
                         st.waiting.remove(i);
@@ -1481,7 +1491,9 @@ impl MatchServer {
                     }
                 }
                 Request::CsCreateRoom { name, stage, rule, option, level } => {
-                    self.cs_create_room(&mut st, &mut out, pid, uid, &name, (stage as i64, rule as i64, option as i64, level as i64))
+                    // Missing fields are nil; Match#level is never read.
+                    let o = |k: u32, v: i8| (nils & (1 << k) == 0).then_some(v as i64);
+                    self.cs_create_room(&mut st, &mut out, pid, uid, &name, (o(1, stage), o(2, rule), o(3, option), level as i64))
                         .await?
                 }
                 Request::CsRoomJoin { room_id } => {
@@ -1534,7 +1546,14 @@ impl MatchServer {
                         }
                     };
                     // `:int` decodes unsigned, so an id of 2^31 or more stays positive.
+                    // `nil > 0` raises.
+                    if nils & 0b010 != 0 {
+                        anyhow::bail!("undefined method `>' for nil:NilClass");
+                    }
                     let h = check(host_avatar_id as i64).await?;
+                    if nils & 0b100 != 0 {
+                        anyhow::bail!("undefined method `>' for nil:NilClass");
+                    }
                     let g = check(guest_pavatar_id as i64).await?;
                     out.to(pid, send::sc_room_friend_info(room_id, h, g));
                 }
@@ -1591,7 +1610,9 @@ impl Service for MatchServer {
 
     async fn handle(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
-        let req = Request::decode(cmd.cmd, &cmd.body)?;
+        // Missing int/char fields are nil (`unpack` past the end); a nil uid
+        // finds no player, as 0 does.
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
         match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(&self.pool, ctx, uid).await? {
@@ -1651,7 +1672,7 @@ impl Service for MatchServer {
                     }
                 }
             }
-            other => self.command(conn, ctx, other).await?,
+            other => self.command(conn, ctx, other, nils).await?,
         }
         Ok(())
     }

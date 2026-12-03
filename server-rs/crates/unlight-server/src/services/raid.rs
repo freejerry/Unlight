@@ -707,7 +707,7 @@ impl RaidServer {
         ctx: &mut ConnCtx<Control>,
         inv_id: i64,
         turn: i64,
-        use_ap: i64,
+        use_ap: Option<i64>,
     ) -> anyhow::Result<()> {
         let uid = conn.session.uid;
         let pool = &self.pool;
@@ -815,10 +815,11 @@ impl RaidServer {
             Some(w) => w.rand(k),
             None => rand::Rng::gen_range(&mut rand::thread_rng(), 0..k.max(1)),
         };
-        let r = av.profound_duel_start(inv, use_ap, &mut rand).await;
+        // A nil use_ap failed `check_energy` in the set-up.
+        let r = av.profound_duel_start(inv, use_ap.unwrap_or(0), &mut rand).await;
         Self::flush(ctx, av);
         r?;
-        tracing::info!("<UID:{uid}>RaidServer: [cs_boss_duel_start] inv_id:{inv_id} turn:{turn} use_ap:{use_ap}");
+        tracing::info!("<UID:{uid}>RaidServer: [cs_boss_duel_start] inv_id:{inv_id} turn:{turn} use_ap:{}", use_ap.unwrap_or(0));
         // send_score
         tracing::info!("<UID:{uid}>RaidServer:send_score {}", inv.score.map_or(String::new(), |s| s.to_string()));
         ctx.send(send::sc_raid_score_update(crate::db::live_avatar::pk(inv.score)? as u32));
@@ -942,29 +943,32 @@ impl RaidServer {
     }
 
     /// A duel command (`cs_start_ok` ... `cs_chara_change`): `if @duel`.
-    async fn duel_command(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>, req: &Request) -> anyhow::Result<()> {
+    async fn duel_command(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>, req: &Request, nils: u32) -> anyhow::Result<()> {
         if conn.world.is_none() {
             return Ok(());
         }
         let e = Obj::Ent(0);
         let ids = |c: u32| V::A(vec![V::I(c as i64)]);
         let dirs = |d: bool| V::A(vec![V::B(d)]);
+        // A missing int/char field is nil (`unpack` past the end); a nil card id
+        // finds no card, as 0 does.
+        let n = |k: u32, v: i64| if nils & (1 << k) != 0 { V::Nil } else { V::I(v) };
         let r = run(conn, |w| match req {
             Request::CsStartOk => w.ents[0].start_ok = true,
             Request::CsSetDirection { dir } => {
-                w.ev(e, "set_direction_action", vec![V::I(*dir as i64)]);
+                w.ev(e, "set_direction_action", vec![n(0, *dir as i64)]);
             }
             Request::CsMoveCardAdd { card, index, dir } => {
-                w.ev(e, "move_card_add_action", vec![ids(*card), dirs(*dir), V::I(*index as i64)]);
+                w.ev(e, "move_card_add_action", vec![ids(*card), dirs(*dir), n(1, *index as i64)]);
             }
             Request::CsMoveCardRemove { card, index } => {
-                w.ev(e, "move_card_remove_action", vec![ids(*card), V::I(*index as i64)]);
+                w.ev(e, "move_card_remove_action", vec![ids(*card), n(1, *index as i64)]);
             }
             Request::CsInitDone { .. } => {
                 w.ev(e, "init_done_action", vec![]);
             }
             Request::CsMoveDone { r#move, .. } => {
-                w.ev(e, "move_action", vec![V::I(*r#move as i64)]);
+                w.ev(e, "move_action", vec![n(0, *r#move as i64)]);
             }
             Request::CsAttackCardAdd { card, dir, .. } => {
                 w.ev(e, "attack_card_add_action", vec![ids(*card), dirs(*dir)]);
@@ -985,10 +989,10 @@ impl RaidServer {
                 w.ev(e, "deffence_done_action", vec![]);
             }
             Request::CsCardRotate { card, table, index, up } => {
-                w.ev(e, "card_rotate_action", vec![V::I(*card as i64), V::I(*table as i64), V::I(*index as i64), V::B(*up)]);
+                w.ev(e, "card_rotate_action", vec![n(0, *card as i64), n(1, *table as i64), n(2, *index as i64), V::B(*up)]);
             }
             Request::CsCharaChange { index } => {
-                w.ev(e, "chara_change_action", vec![V::I(*index as i64)]);
+                w.ev(e, "chara_change_action", vec![n(0, *index as i64)]);
             }
             _ => unreachable!(),
         });
@@ -1003,9 +1007,11 @@ impl RaidServer {
         ctx: &mut ConnCtx<Control>,
         uid: i64,
         req: Request,
+        nils: u32,
     ) -> anyhow::Result<()> {
         let pool = &self.pool;
         match req {
+            // A nil inv_id finds no item, as 0 does.
             Request::CsAvatarUseItem { inv_id } => {
                 let e = av.use_item(inv_id as i64).await?;
                 crate::db::live_avatar_items::check_use_item_false(e)?;
@@ -1058,6 +1064,10 @@ impl RaidServer {
                 }
             }
             Request::CsUpdateCurrentDeckIndex { index } => {
+                if nils & 1 != 0 {
+                    // `0 < nil` raises.
+                    anyhow::bail!("comparison of Integer with nil failed");
+                }
                 av.update_current_deck_index(index as i64).await?;
                 Self::reply(ctx, av, send::sc_update_current_deck_index(index));
             }
@@ -1183,7 +1193,9 @@ impl Service for RaidServer {
     async fn handle(&self, conn: &mut RaidConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
         let pool = &self.pool;
-        let req = Request::decode(cmd.cmd, &cmd.body)?;
+        // Missing int/char fields are nil (`unpack` past the end); a nil id finds
+        // nothing, as id 0 does.
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
         match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
@@ -1233,7 +1245,10 @@ impl Service for RaidServer {
                 tracing::info!("<UID:{uid}> RaidServer : KeepAlive!");
             }
             Request::CsBossDuelStart { inv_id, turn, use_ap } => {
-                let r = self.boss_duel_start(conn, ctx, inv_id as i64, turn as i64, use_ap as i64).await;
+                // A nil inv_id finds no inventory, as 0 does; a nil turn comes
+                // with a nil use_ap, which `check_energy` refuses.
+                let use_ap = (nils & 0b100 == 0).then_some(use_ap as i64);
+                let r = self.boss_duel_start(conn, ctx, inv_id as i64, turn as i64, use_ap).await;
                 if let Some(av) = conn.avatar.as_mut() {
                     Self::flush(ctx, av);
                 }
@@ -1253,7 +1268,7 @@ impl Service for RaidServer {
             | Request::CsCardRotate { .. }
             | Request::CsAttackDone { .. }
             | Request::CsDeffenceDone { .. }
-            | Request::CsCharaChange { .. } => self.duel_command(conn, ctx, &req).await?,
+            | Request::CsCharaChange { .. } => self.duel_command(conn, ctx, &req, nils).await?,
             // `@reward` is never set on this server.
             Request::CsResultUp | Request::CsResultDown | Request::CsResultCancel | Request::CsRetryReward => {}
             Request::CsDebugCode { code } => {
@@ -1262,21 +1277,22 @@ impl Service for RaidServer {
                     None => None,
                 };
                 if admin == Some(Some(ROLE_ADMIN)) {
-                    tracing::info!("<UID:{uid}>GameServer:[Cl] [cs_debug_code] {code}");
+                    let code = duel_ctrl::debug_code_arg(code as i64, nils & 1 != 0);
+                    tracing::info!("<UID:{uid}>GameServer:[Cl] [cs_debug_code] {}", duel_ctrl::debug_code_shown(code));
                     if conn.world.is_some() {
                         let mut res = Ok(());
-                        let r = run(conn, |w| res = duel_ctrl::debug_code(Some(w), 0, code as i64));
+                        let r = run(conn, |w| res = duel_ctrl::debug_code(Some(w), 0, code));
                         self.pump(conn, ctx).await?;
                         r?;
                         res?;
                     } else {
-                        duel_ctrl::debug_code(None, 0, code as i64)?;
+                        duel_ctrl::debug_code(None, 0, code)?;
                     }
                 }
             }
             other => {
                 let Some(av) = conn.avatar.as_mut() else { return Ok(()) };
-                let r = self.avatar_command(av, ctx, uid, other).await;
+                let r = self.avatar_command(av, ctx, uid, other, nils).await;
                 Self::flush(ctx, av);
                 r?;
             }

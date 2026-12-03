@@ -309,8 +309,13 @@ impl Player {
         self.set_and_save(pool, "penalty", self.penalty() | PN_PASS_FAIL).await
     }
 
-    pub async fn update_played_tutorial(&mut self, pool: &SqlitePool, t: i64) -> sqlx::Result<()> {
-        self.set_and_save(pool, "tutorial", t).await
+    /// `t` is nil when the field was missing from the packet.
+    pub async fn update_played_tutorial(&mut self, pool: &SqlitePool, t: Option<i64>) -> sqlx::Result<()> {
+        if self.tutorial == t {
+            return Ok(());
+        }
+        self.tutorial = t;
+        self.save_ints(pool, &[("tutorial", t)]).await
     }
 
     /// `current_avatar` when it has an id: the player's first avatar, as a

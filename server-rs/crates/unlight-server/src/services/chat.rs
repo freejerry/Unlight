@@ -236,7 +236,10 @@ impl Service for ChatServer {
     async fn handle(&self, conn: &mut ChatConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
         let pool = &self.pool;
-        match Request::decode(cmd.cmd, &cmd.body)? {
+        // Missing int fields are nil (`unpack` past the end); a nil id finds
+        // nothing, as id 0 does.
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
                     ctx.send(send::nego_cert(sign, "are you ok"));
@@ -302,11 +305,16 @@ impl Service for ChatServer {
             }
             Request::CsMessageChannel { msg, channel } => {
                 if let Some(name) = &conn.avatar_name {
+                    let shown = if nils & 2 != 0 { String::new() } else { channel.to_string() };
                     tracing::info!(
-                        "<UID:{uid}>ChatServer: [channel message get] {} {} : {channel}",
+                        "<UID:{uid}>ChatServer: [channel message get] {} {} : {shown}",
                         String::from_utf8_lossy(name),
                         String::from_utf8_lossy(&msg)
                     );
+                    // `channel_id < channel_list.size` with a nil channel.
+                    if nils & 2 != 0 {
+                        return Err(no_method("<", "nil:NilClass"));
+                    }
                     // The room hashes of the audience channel are no connections.
                     let members: Vec<Option<Option<Peer>>> = {
                         let l = self.lists.lock().unwrap();
@@ -389,7 +397,13 @@ impl Service for ChatServer {
                     }
                 }
             }
-            Request::CsChannelIn { channel } => self.channel_in(conn, ctx, channel),
+            Request::CsChannelIn { channel } => {
+                // `id < channel_list.size` with a nil id.
+                if nils & 1 != 0 {
+                    return Err(no_method("<", "nil:NilClass"));
+                }
+                self.channel_in(conn, ctx, channel)
+            }
             Request::CsChannelOut { .. } => {
                 // Leaves every channel.
                 let player = conn.session.player.as_ref().map(|p| p.id);

@@ -45,16 +45,23 @@ pub enum BossHpMsg {
 pub async fn update_boss_hp(
     pool: &SqlitePool,
     avatar_id: i64,
-    prf_id: u32,
-    now_dmg: u32,
+    prf_id: Option<u32>,
+    now_dmg: Option<u32>,
     emit: &mut (dyn FnMut(BossHpMsg) + Send),
 ) -> anyhow::Result<()> {
-    let mut prf = Profound::get(pool, prf_id as i64).await?;
+    // A short command leaves `prf_id` / `now_dmg` nil; `Profound[nil]` is nil.
+    let mut prf = match prf_id {
+        Some(id) => Profound::get(pool, id as i64).await?,
+        None => None,
+    };
     if let Some(p) = prf.as_mut() {
         // view_start_dmg: only the name-view flags used it, and those are always true.
         p.param_view_start_damage(pool).await?;
     }
-    let (boss_damage, logs) = ProfoundLog::get_now_damage(pool, avatar_id, prf_id as i64, now_dmg as i64).await?;
+    let (boss_damage, logs) =
+        ProfoundLog::get_now_damage_nil(pool, avatar_id, prf_id.map(i64::from), now_dmg.map(i64::from)).await?;
+    let nil_int = || anyhow::anyhow!("no implicit conversion of nil into Integer");
+    let prf_str = prf_id.map_or(String::new(), |p| p.to_string());
     let nil = |m: &str| anyhow::anyhow!("undefined method `{m}' for nil:NilClass");
     for log in logs {
         let msg_type = if log.avatar_id != Some(0) { PRF_MSGDLG_DAMAGE } else { PRF_MSGDLG_REPAIR };
@@ -67,17 +74,20 @@ pub async fn update_boss_hp(
         let state = prf.as_ref().ok_or_else(|| nil("state"))?.state;
         // `[nil].pack('N')` in the send method.
         let packed = |v: Option<i64>| v.ok_or_else(|| anyhow::anyhow!("no implicit conversion of nil into Integer"));
+        let pid = prf_id.ok_or_else(nil_int)?;
         let damage = packed(log.damage)?;
         let state = packed(state)?;
         emit(BossHpMsg::Damage(
-            prf_id,
+            pid,
             damage as u32,
-            format!("{prf_id}:{msg_type}:{}", msg_data.join(",")),
+            format!("{prf_str}:{msg_type}:{}", msg_data.join(",")),
             state as u32,
             false,
         ));
     }
-    emit(BossHpMsg::Hp(prf_id, boss_damage as u32));
+    let pid = prf_id.ok_or_else(nil_int)?;
+    let boss_damage = boss_damage.ok_or_else(nil_int)?;
+    emit(BossHpMsg::Hp(pid, boss_damage as u32));
     Ok(())
 }
 
@@ -105,13 +115,16 @@ impl RaidChatServer {
     }
 
     /// The comments newer than `last_id`, as `sc_update_comment` sends them.
-    async fn send_comments(&self, ctx: &mut ConnCtx<Control>, prf_id: u32, last_id: u32) -> anyhow::Result<()> {
-        let (ret, new_last_id) = profound::get_comment(&self.pool, prf_id as i64, last_id as i64).await?;
+    async fn send_comments(&self, ctx: &mut ConnCtx<Control>, prf_id: Option<u32>, last_id: Option<u32>) -> anyhow::Result<()> {
+        let (ret, new_last_id) = profound::get_comment(&self.pool, prf_id.map(i64::from), last_id.map(i64::from)).await?;
         let set: Vec<String> = ret
             .iter()
             .map(|pc| format!("{}:{}", pc.a_name.as_deref().unwrap_or(""), pc.comment.as_deref().unwrap_or("")))
             .collect();
         if !set.is_empty() {
+            // `[nil].pack('N')` raises for a nil profound id.
+            let Some(prf_id) = prf_id else { anyhow::bail!("no implicit conversion of nil into Integer") };
+            let Some(new_last_id) = new_last_id else { anyhow::bail!("no implicit conversion of nil into Integer") };
             ctx.send(send::sc_update_comment(prf_id, set.join(","), new_last_id as u32));
         }
         Ok(())
@@ -141,7 +154,11 @@ impl Service for RaidChatServer {
     async fn handle(&self, conn: &mut RaidChatConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
         let pool = &self.pool;
-        match Request::decode(cmd.cmd, &cmd.body)? {
+        // A short command leaves its missing int fields nil (`unpack` past the end).
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        let opt = |k: u32, v: u32| (nils & (1 << k) == 0).then_some(v);
+        let show = |v: Option<u32>| v.map_or(String::new(), |v| v.to_string());
+        match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(pool, ctx, uid).await? {
                     ctx.send(send::nego_cert(sign, "are you ok"));
@@ -189,15 +206,17 @@ impl Service for RaidChatServer {
                 tracing::info!("<UID:{uid}> RaidChatServer : KeepAlive!");
             }
             Request::CsSetComment { prf_id, comment, last_id } => {
-                tracing::info!("<UID:{uid}>RaidChatServer: [cs_set_comment] prf_id:{prf_id}");
+                let (prf_id, last_id) = (opt(0, prf_id), opt(2, last_id));
+                tracing::info!("<UID:{uid}>RaidChatServer: [cs_set_comment] prf_id:{}", show(prf_id));
                 if let Some(av) = &conn.avatar {
                     let comment = String::from_utf8_lossy(&comment);
-                    profound::set_comment(pool, prf_id as i64, av.id, av.name.as_deref(), &comment).await?;
+                    profound::set_comment(pool, prf_id.map(i64::from), av.id, av.name.as_deref(), &comment).await?;
                     self.send_comments(ctx, prf_id, last_id).await?;
                 }
             }
             Request::CsRequestComment { prf_id, last_id } => {
-                tracing::info!("<UID:{uid}>RaidChatServer: [cs_request_comment] prf_id:{prf_id} last_id:{last_id}");
+                let (prf_id, last_id) = (opt(0, prf_id), opt(1, last_id));
+                tracing::info!("<UID:{uid}>RaidChatServer: [cs_request_comment] prf_id:{} last_id:{}", show(prf_id), show(last_id));
                 self.send_comments(ctx, prf_id, last_id).await?;
             }
             Request::CsUpdateBossHp { prf_id, now_dmg } => {
@@ -206,7 +225,7 @@ impl Service for RaidChatServer {
                         BossHpMsg::Damage(p, d, s, st, u) => ctx.send(send::sc_send_boss_damage(p, d, s, st, u)),
                         BossHpMsg::Hp(p, d) => ctx.send(send::sc_update_boss_hp(p, d)),
                     };
-                    update_boss_hp(pool, av.id, prf_id, now_dmg, &mut emit).await?;
+                    update_boss_hp(pool, av.id, opt(0, prf_id), opt(1, now_dmg), &mut emit).await?;
                 }
             }
         }

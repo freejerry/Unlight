@@ -392,7 +392,7 @@ impl LiveAvatar {
     }
 
     /// `profound_start_set_up(inv_id, use_ap)`: the set-up data or an error number.
-    pub async fn profound_start_set_up(&mut self, inv_id: i64, use_ap: i64) -> anyhow::Result<Result<StartSetUp, i64>> {
+    pub async fn profound_start_set_up(&mut self, inv_id: i64, use_ap: Option<i64>) -> anyhow::Result<Result<StartSetUp, i64>> {
         let pool = self.pool_c();
         let inv = ProfoundInventory::get(&pool, inv_id).await?;
         let Some(mut inv) = inv.filter(|i| i.avatar_id == Some(self.id())) else {
@@ -435,7 +435,7 @@ impl LiveAvatar {
         let Some(boss_deck) = boss_deck.filter(|_| !boss_name.is_empty()) else {
             return Ok(Err(ERROR_PRF_BOSS_NOT_EXIST));
         };
-        if !self.check_energy(Some(use_ap)).await? {
+        if !self.check_energy(use_ap).await? {
             return Ok(Err(ERROR_AP_LACK));
         }
         let avatar_deck = self.duel_deck().await?.id;

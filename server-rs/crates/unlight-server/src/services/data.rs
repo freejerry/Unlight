@@ -200,7 +200,7 @@ impl Service for DataServer {
         // handlers the way the original does; elsewhere it raises first.
         let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
         let last_nil = nils != 0;
-        if last_nil && !matches!(req, Request::CsRequestFriendList { .. } | Request::CsRequestRankInfo { .. }) {
+        if last_nil && !matches!(req, Request::Negotiation { .. } | Request::CsRequestFriendList { .. } | Request::CsRequestRankInfo { .. }) {
             return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
         }
         match req {
