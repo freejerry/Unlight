@@ -19,6 +19,21 @@ use crate::constants::COMMAND_ERROR_MAX;
 
 static NEXT_CONN_ID: AtomicU64 = AtomicU64::new(1);
 
+/// Sent with a push-out to the connection being pushed out. Ruby's `login`
+/// runs the old connection's `pushout` (its logout) before `regist_connection`
+/// of the new one; the new connection waits until the old one has handled the
+/// push-out and dropped this (also when the old connection is already gone).
+#[derive(Debug)]
+pub struct Ack(#[allow(dead_code)] tokio::sync::oneshot::Sender<()>);
+
+/// An `Ack` and the future that resolves once it was dropped.
+pub fn ack_pair() -> (Ack, impl Future<Output = ()>) {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    (Ack(tx), async move {
+        let _ = rx.await;
+    })
+}
+
 /// How the process was told to stop: `Signal.trap(:TERM){exit_server}` of
 /// `ULServer.setup`, or an `Interrupt` that ends `EM.run`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

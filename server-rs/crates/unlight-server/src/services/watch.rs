@@ -943,7 +943,7 @@ impl Reader {
 #[derive(Debug)]
 pub enum Control {
     /// The player logged in again elsewhere: drop this connection.
-    PushOut,
+    PushOut(crate::net::Ack),
     KeepAlive,
     /// Frames sent by the update timer.
     Send(Vec<Vec<u8>>),
@@ -1694,7 +1694,9 @@ impl Service for WatchServer {
                                 v.player_id = None;
                             }
                             tracing::info!("<UID:{id}>WatchServer: [LogOut] ");
-                            let _ = tx.send(Control::PushOut);
+                            let (ack, done) = crate::net::ack_pair();
+                            let _ = tx.send(Control::PushOut(ack));
+                            done.await;
                         }
                     }
                     self.online.regist(ctx, id);
@@ -1747,7 +1749,7 @@ impl Service for WatchServer {
 
     async fn control(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => {
+            Control::PushOut(_ack) => {
                 // The new connection already logged this one out.
                 self.online.delete(ctx, None);
                 conn.session.player = None;

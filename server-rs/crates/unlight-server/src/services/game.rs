@@ -98,7 +98,7 @@ fn duel_rule_achievements(rule: Option<i64>) -> Option<Vec<i64>> {
 
 #[derive(Debug)]
 pub enum Control {
-    PushOut,
+    PushOut(crate::net::Ack),
     /// `check_connection_sec` reached this connection.
     CheckSec,
     /// A payload another connection, a duel or a timer sends to this client.
@@ -1347,7 +1347,9 @@ impl Service for GameServer {
                             return Ok(());
                         }
                         if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
-                            let _ = tx.send(Control::PushOut);
+                            let (ack, done) = crate::net::ack_pair();
+                            let _ = tx.send(Control::PushOut(ack));
+                            done.await;
                         }
                     }
                     let player = conn.session.player.clone().unwrap();
@@ -1415,7 +1417,7 @@ impl Service for GameServer {
 
     async fn control(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => Box::pin(self.logout(conn, ctx)).await,
+            Control::PushOut(_ack) => Box::pin(self.logout(conn, ctx)).await,
             Control::Send(p) => ctx.send(p),
             Control::CheckSec => {
                 // From a timer: EventMachine still writes what was sent before the close.

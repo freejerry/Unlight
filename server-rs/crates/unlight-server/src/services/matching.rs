@@ -86,7 +86,7 @@ const EMPTY_INFO: &str = "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
 
 #[derive(Debug)]
 pub enum Control {
-    PushOut,
+    PushOut(crate::net::Ack),
     /// `check_connection_sec` reached this connection.
     CheckSec,
     /// A payload another connection or a timer sends to this client.
@@ -1553,7 +1553,9 @@ impl Service for MatchServer {
                             return Ok(());
                         }
                         if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
-                            let _ = tx.send(Control::PushOut);
+                            let (ack, done) = crate::net::ack_pair();
+                            let _ = tx.send(Control::PushOut(ack));
+                            done.await;
                         }
                     }
                     let id = conn.session.player.as_ref().unwrap().id;
@@ -1593,7 +1595,7 @@ impl Service for MatchServer {
 
     async fn control(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => Box::pin(self.logout(conn, ctx)).await,
+            Control::PushOut(_ack) => Box::pin(self.logout(conn, ctx)).await,
             Control::Send(p) => ctx.send(p),
             Control::CheckSec => {
                 // From a timer: EventMachine still writes what was sent before the close.

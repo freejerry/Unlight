@@ -15,7 +15,7 @@ use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
 #[derive(Debug)]
 pub enum Control {
     /// `pushout`: the player logged in again on another connection.
-    PushOut,
+    PushOut(crate::net::Ack),
     KeepAlive,
 }
 
@@ -131,7 +131,9 @@ impl Service for RaidRankServer {
                         }
                         if let Some((_, tx)) = self.online.get(id) {
                             self.online.delete_player(id);
-                            let _ = tx.send(Control::PushOut);
+                            let (ack, done) = crate::net::ack_pair();
+                            let _ = tx.send(Control::PushOut(ack));
+                            done.await;
                         }
                     }
                     self.online.regist(ctx, id);
@@ -193,7 +195,7 @@ impl Service for RaidRankServer {
 
     async fn control(&self, conn: &mut RaidRankConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => {
+            Control::PushOut(_ack) => {
                 // The new connection already took this one off the lists.
                 self.online.delete(ctx, None);
                 if let Some(p) = conn.session.player.take() {

@@ -30,7 +30,7 @@ pub const REGIST_CARDS: &[u32] = &[1, 21, 31, 101, 111];
 #[derive(Debug)]
 pub enum Control {
     /// `DataController#pushout`: close the older connection of the same player.
-    PushOut,
+    PushOut(crate::net::Ack),
     KeepAlive,
 }
 
@@ -197,7 +197,9 @@ impl Service for DataServer {
                             return Ok(());
                         }
                         if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
-                            let _ = tx.send(Control::PushOut);
+                            let (ack, done) = crate::net::ack_pair();
+                            let _ = tx.send(Control::PushOut(ack));
+                            done.await;
                         }
                     }
                     let id = conn.session.player.as_ref().unwrap().id;
@@ -380,7 +382,7 @@ impl Service for DataServer {
 
     async fn control(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => {
+            Control::PushOut(_ack) => {
                 ctx.close();
                 conn.session.player = None;
             }

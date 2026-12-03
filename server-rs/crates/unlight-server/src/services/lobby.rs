@@ -49,7 +49,7 @@ const CLEARED_ACHIEVEMENT_RECHECK_BEFORE: &str = "2012-12-20 15:00:00";
 #[derive(Debug)]
 pub enum Control {
     /// `pushout`: close the older connection of the same player.
-    PushOut,
+    PushOut(crate::net::Ack),
     KeepAlive,
 }
 
@@ -445,7 +445,9 @@ impl Service for LobbyServer {
                             return Ok(());
                         }
                         if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
-                            let _ = tx.send(Control::PushOut);
+                            let (ack, done) = crate::net::ack_pair();
+                            let _ = tx.send(Control::PushOut(ack));
+                            done.await;
                         }
                     }
                     let id = conn.session.player.as_ref().unwrap().id;
@@ -611,7 +613,7 @@ impl Service for LobbyServer {
 
     async fn control(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => {
+            Control::PushOut(_ack) => {
                 ctx.close();
                 conn.session.player = None;
             }

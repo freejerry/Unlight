@@ -46,7 +46,7 @@ const RAID_EVENT_AUTO_CREATE_GROUP_ID: i64 = 9999;
 #[derive(Debug)]
 pub enum Control {
     /// The player logged in again elsewhere: drop this connection.
-    PushOut,
+    PushOut(crate::net::Ack),
     KeepAlive,
     /// `sending_help(key, name, help)`.
     SendHelp { key: String, name: String, help: String },
@@ -433,7 +433,9 @@ impl Service for GlobalChatServer {
                         if let Some((_, tx)) = self.online.get(id) {
                             self.online.delete_player(id);
                             self.state.lock().unwrap().delete_recipient(id);
-                            let _ = tx.send(Control::PushOut);
+                            let (ack, done) = crate::net::ack_pair();
+                            let _ = tx.send(Control::PushOut(ack));
+                            done.await;
                         }
                     }
                     self.online.regist(ctx, id);
@@ -465,7 +467,7 @@ impl Service for GlobalChatServer {
 
     async fn control(&self, conn: &mut GlobalChatConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => {
+            Control::PushOut(_ack) => {
                 // The new connection already removed this one from the lists.
                 self.online.delete(ctx, None);
                 conn.session.player = None;

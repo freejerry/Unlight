@@ -18,7 +18,7 @@ use crate::net::{ConnCtx, Service};
 #[derive(Debug)]
 pub enum Control {
     /// `AuthServer#pushout` run against the older connection of the same player.
-    PushOut,
+    PushOut(crate::net::Ack),
     /// Periodic `sc_keep_alive` (`ULServer.check_connection`).
     KeepAlive,
 }
@@ -170,7 +170,9 @@ impl AuthServer {
             if conn_id == ctx.id {
                 self.push_out(conn, ctx).await?;
             } else {
-                let _ = tx.send(Control::PushOut);
+                let (ack, done) = crate::net::ack_pair();
+                let _ = tx.send(Control::PushOut(ack));
+                done.await;
             }
         }
         if conn.player.is_some() {
@@ -321,7 +323,7 @@ impl Service for AuthServer {
 
     async fn control(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => self.push_out(conn, ctx).await,
+            Control::PushOut(_ack) => self.push_out(conn, ctx).await,
             Control::KeepAlive => {
                 ctx.send(send::sc_keep_alive());
                 if let Some(p) = &conn.player {

@@ -35,7 +35,7 @@ const ROLE_ADMIN: i64 = 1;
 #[derive(Debug)]
 pub enum Control {
     /// `pushout`: close the older connection of the same player.
-    PushOut,
+    PushOut(crate::net::Ack),
     KeepAlive,
     /// `MultiDuel.update` (every 0.3 s).
     DuelTick(tokio::sync::oneshot::Sender<()>),
@@ -902,7 +902,9 @@ impl Service for QuestServer {
                         }
                         if let Some((_, tx)) = self.online.get(id) {
                             self.online.delete_player(id);
-                            let _ = tx.send(Control::PushOut);
+                            let (ack, done) = crate::net::ack_pair();
+                            let _ = tx.send(Control::PushOut(ack));
+                            done.await;
                         }
                     }
                     self.online.regist(ctx, id);
@@ -1025,7 +1027,7 @@ impl Service for QuestServer {
 
     async fn control(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => self.leave(conn, ctx, true).await,
+            Control::PushOut(_ack) => self.leave(conn, ctx, true).await,
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
             // The tick's sender is dropped (and the ticker goes on) when this returns.
             Control::DuelTick(_ack) => {

@@ -32,7 +32,7 @@ const CHAT_START_DLG_4: &str = "] *****";
 pub enum Control {
     /// `pushout`: the player logged in again on another connection, which
     /// already ran this connection's `logout`.
-    PushOut,
+    PushOut(crate::net::Ack),
     KeepAlive,
     /// A message another connection sends through this one.
     Send(Vec<u8>),
@@ -248,7 +248,9 @@ impl Service for ChatServer {
                         if let Some((_, tx)) = self.online.get(id) {
                             self.online.delete_player(id);
                             self.drop_player(old_conn, id);
-                            let _ = tx.send(Control::PushOut);
+                            let (ack, done) = crate::net::ack_pair();
+                            let _ = tx.send(Control::PushOut(ack));
+                            done.await;
                         }
                     }
                     self.online.regist(ctx, id);
@@ -405,7 +407,7 @@ impl Service for ChatServer {
 
     async fn control(&self, conn: &mut ChatConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut => {
+            Control::PushOut(_ack) => {
                 // The new connection already took this one off the lists.
                 self.online.delete(ctx, None);
                 if let Some(p) = conn.session.player.take() {
