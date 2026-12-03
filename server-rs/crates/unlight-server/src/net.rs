@@ -110,6 +110,23 @@ async fn wait_reactor() {
     }
 }
 
+/// Test aid, no effect on the wire: with `UL_CMD_TRACE=<file>` every received
+/// command is appended there as `service command body_len`, to see which
+/// commands a client flow sent.
+fn trace_command(service: &str, cmd: u16, len: usize) {
+    use std::io::Write;
+    static TRACE: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> = std::sync::OnceLock::new();
+    let t = TRACE.get_or_init(|| {
+        let path = std::env::var_os("UL_CMD_TRACE")?;
+        std::fs::OpenOptions::new().create(true).append(true).open(path).ok().map(std::sync::Mutex::new)
+    });
+    if let Some(f) = t {
+        if let Ok(mut f) = f.lock() {
+            let _ = writeln!(f, "{service} {cmd} {len}");
+        }
+    }
+}
+
 pub fn reactor_crash(service: &str, msg: &str) -> ! {
     tracing::error!("{service}: uncaught exception, server process ends: {msg}");
     std::process::exit(1)
@@ -360,6 +377,7 @@ async fn run_conn<S: Service>(
                         reactor_crash(service.name(), "undefined method `>' for nil:NilClass");
                     };
                     let count = service.command_count();
+                    trace_command(service.name(), cmd.cmd, cmd.body.len());
                     if cmd.cmd as usize > count {
                         tracing::error!("{}: [invalid comanndNo.] >> {}", service.name(), cmd.cmd);
                         if errors > COMMAND_ERROR_MAX {

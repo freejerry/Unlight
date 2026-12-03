@@ -35,6 +35,15 @@ struct Args {
     /// `command=v1,v2,...` sent after login, in order.
     #[arg(long)]
     send: Vec<String>,
+    /// Auth commands sent on the Auth connection before `auth_start` (replies printed as `auth_reply_<n>`).
+    #[arg(long)]
+    auth_pre: Vec<String>,
+    /// With `--auth-pre`: stop after those commands (no login).
+    #[arg(long)]
+    auth_only: bool,
+    /// Auth commands sent on the Auth connection after the cert, before the `--data` login.
+    #[arg(long)]
+    auth_send: Vec<String>,
     /// The `--data` address is a Lobby server.
     #[arg(long)]
     lobby: bool,
@@ -784,6 +793,27 @@ fn encode_request(table: &[CommandDef], spec: &str) -> anyhow::Result<Vec<u8>> {
     Ok(w.finish())
 }
 
+/// Sends each Auth command and prints the replies that come within `wait` seconds.
+async fn auth_exchange(c: &mut Client, specs: &[String], wait: u64) -> anyhow::Result<()> {
+    for spec in specs {
+        println!(">> {spec}");
+        c.send(&encode_request(auth::RECEIVE_TABLE, spec)?).await?;
+        while let Some(f) = c.recv(Duration::from_secs(wait.max(1))).await? {
+            let name = auth::SEND_TABLE.iter().find(|d| d.id == f.cmd).map(|d| d.name).unwrap_or("?");
+            println!("auth_{name}");
+            if let Some(r) = raw_line(&f.body) {
+                println!("{r}");
+            }
+            if let Ok(r) = auth::Response::decode(f.cmd, &f.body) {
+                for v in r.values() {
+                    println!("  {v:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn show(v: &[u8]) -> String {
     match std::str::from_utf8(v) {
         Ok(s) => format!("{s:?}"),
@@ -797,6 +827,10 @@ async fn main() -> anyhow::Result<()> {
     let t = Duration::from_secs(5);
     let srp = Srp::new();
     let mut c = Client::connect(&args.auth).await?;
+    auth_exchange(&mut c, &args.auth_pre, args.pace.unwrap_or(args.wait)).await?;
+    if args.auth_only {
+        return Ok(());
+    }
     // PROBE_SRP_A fixes the client secret, so that two logins can be compared byte for byte.
     let a = std::env::var("PROBE_SRP_A").unwrap_or_else(|_| srp.rand_hex());
     let a_pub = srp.client_public_key(&a);
@@ -821,6 +855,7 @@ async fn main() -> anyhow::Result<()> {
     let auth::Response::AuthCert { uid, .. } = auth::Response::decode(f.cmd, &f.body)? else {
         anyhow::bail!("login failed: {}", f.cmd)
     };
+    auth_exchange(&mut c, &args.auth_send, args.pace.unwrap_or(args.wait)).await?;
 
     let (room_tx, room_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     let mut pause = None;
@@ -841,6 +876,8 @@ async fn main() -> anyhow::Result<()> {
         Some("raid_chat") => &RAID_CHAT,
         Some("chat") => &CHAT,
         Some("global_chat") => &GLOBAL_CHAT,
+        Some("watch") => &WATCH,
+        Some("game") => &GAME,
         Some(other) => anyhow::bail!("unknown --proto {other}"),
         None if args.matching => &MATCH,
         None if args.quest => &QUEST,
