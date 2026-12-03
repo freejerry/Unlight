@@ -48,6 +48,8 @@ def main():
                         help="Script injected before the page loads; its console lines that start with PROBE are printed")
     parser.add_argument("--inspect-turn", type=int, default=0,
                         help="From this battle turn (1 = first), once per turn in combat, raise the foe's card at (110,17) and turn it at (110,170)")
+    parser.add_argument("--frames-turn", type=int, default=0,
+                        help="Save the stage on every tick of this battle turn (frame-NNN.png, at most 80)")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -197,6 +199,10 @@ def main():
             print(round(time.monotonic(), 1), "inspected", turn, flush=True)
 
         def shoot():
+            if args.frames_turn and (cw.battle_state(page) or "").split(" ")[0] == str(args.frames_turn):
+                seen["frames"] = seen.get("frames", 0) + 1
+                if seen["frames"] <= 80:
+                    page.screenshot(path=str(args.out / f"frame-{seen['frames']:03d}.png"))
             inspect_opponent()
             wheel_log()
             state = cw.buff_state(page)

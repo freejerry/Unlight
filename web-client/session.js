@@ -3211,6 +3211,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
   const changedHp = new Set();
   let transformBaseHp = null;
+  // SC112/SC111 that a knockout inside the move phase (poison) raises before SC48; they open the first exchange.
+  let settlingTransforms = [];
   const readyFeats = new Set();
   const usedFeats = [];
   const unrevealedFeats = [];
@@ -4325,11 +4327,33 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       && stagedOpponent.cardId === QUEST_CREATOR_CARD;
   }
 
+  function applyTransform(card, side, index, cardId, player) {
+    card.cardId = cardId;
+    bindPassiveActor(side, index, cardId);
+    card.seedDamage = 0;
+    card.hp = transformBaseHp;
+    card.alive = true;
+    changedHp.delete(card); // The original replacement starts at its own base HP.
+    delete card.featConditions;
+    delete card.featReplacements;
+    if (player) readyFeats.clear();
+  }
+
   function receiveTransformedCharacter(reply) {
     const { player, cardId } = readQuestCharaTransformReply(reply);
     const side = player ? 'player' : 'opponent';
     const { activeIndex: index, cards } = roster[side];
     const card = cards[index];
+    if (phase === 'settling' && !player && onStateChange) {
+      // CharaCard PASSIVE_CREATOR also runs on an HP 0 inside the move phase (a poison tick): Ruby sends SC112 and
+      // SC111 before the move result, and Flash plays them in that order.
+      if (cardId !== QUEST_FIRE_GODDESS_CARD || card?.cardId !== QUEST_CREATOR_CARD || settlingTransforms.length >= 4
+          || !transformBaseHp) throw new SessionError('protocol');
+      const previousCardId = card.cardId;
+      applyTransform(card, side, index, cardId, player);
+      settlingTransforms.push({ kind: 'transform', player, index, previousCardId, cardId, value: card.hp });
+      return true;
+    }
     const beforeCombat = !player && awaitingCreatorAttack();
     const afterDice = phase === 'moved' && !characterChange && exchange?.phase === 'resolving' && exchange.dice;
     if (sceneCombat?.exchange !== exchange || (!beforeCombat && !afterDice) || cardId !== QUEST_FIRE_GODDESS_CARD) {
@@ -4344,15 +4368,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       throw new SessionError('protocol');
     }
     const previousCardId = card.cardId;
-    card.cardId = cardId;
-    bindPassiveActor(side, index, cardId);
-    card.seedDamage = 0;
-    card.hp = transformBaseHp;
-    card.alive = true;
-    changedHp.delete(card); // The original replacement starts at its own base HP.
-    delete card.featConditions;
-    delete card.featReplacements;
-    if (player) readyFeats.clear();
+    applyTransform(card, side, index, cardId, player);
     exchange.hitPoints[side] = null;
     health.push({
       kind: 'transform', player, index, previousCardId, cardId, value: card.hp,
@@ -4362,6 +4378,15 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function receiveTransformCinematic(reply) {
+    if (phase === 'settling') {
+      const sideFlag = reply.byte();
+      const passiveId = reply.int();
+      reply.done();
+      const transform = settlingTransforms.at(-1);
+      if (sideFlag !== 0 || passiveId !== QUEST_CREATOR_PASSIVE || transform?.kind !== 'transform') return false;
+      settlingTransforms.push({ ...transform, kind: 'transform-cinematic', passiveId });
+      return true;
+    }
     const beforeCombat = awaitingCreatorAttack();
     if (sceneCombat?.exchange !== exchange || (!beforeCombat && (phase !== 'moved' || exchange?.phase !== 'resolving'))) return false;
     const sideFlag = reply.byte();
@@ -5637,6 +5662,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           clearTimeout(settlementTimer);
           phase = 'moved';
           openExchange(1);
+          if (settlingTransforms.length && sceneCombat?.exchange === exchange) {
+            // The view plays these before the move result, as Flash does with SC112 ahead of SC48.
+            for (const event of settlingTransforms) {
+              sceneCombat.healthEvents.push({ ...event, beforeReveal: true, beforeCombat: true, beforeMove: true,
+                presentationOrder: ++presentationOrder });
+            }
+          }
+          settlingTransforms = [];
           waitForCombat(QUEST_ATTACK_PHASE_START_REPLY, QUEST_COMBAT_WAIT + TIMEOUT);
           if (pending?.kind === 'commit') pending.resolve(result);
           break;

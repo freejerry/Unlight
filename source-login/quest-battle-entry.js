@@ -4415,6 +4415,9 @@ async function renderBattleHud(battle, sourceAvatar, {
     const result = observedMoves.get(visibleTurn);
     if (result) {
       if (!presentedMove) {
+        const source = observedExchanges.get(`${visibleTurn}:1`);
+        // A knockout inside Ruby's move phase (a poison tick) transforms before SC48: Flash plays it before the result.
+        if (source?.healthEvents.some(event => event.beforeMove) && !presentMoveTransformation(source)) return;
         paint('moved');
         void presentMove(result);
       } else if (battle.dataset.moveResult === 'settled') {
