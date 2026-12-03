@@ -30,7 +30,7 @@ use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
 use crate::time;
 
 /// `LOGIN_BONUS_ITEM` (locale_constants.rb): `[type, slot, id, num]`.
-pub const LOGIN_BONUS_ITEM: [[i64; 4]; 149] = include!("lobby_login_bonus.in");
+pub const LOGIN_BONUS_ITEM: [[i64; 4]; 148] = include!("lobby_login_bonus.in");
 
 const QUEST_TUTORIAL_ID: i64 = 2;
 const QUEST_EVENT_ID: i64 = 9;
