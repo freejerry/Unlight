@@ -17,6 +17,13 @@ DB.transaction do
     avatar.quest_map_clear(map_id - 1)
     avatar.save_changes
   end
+  # Searching a map costs its AP (ERROR_AP_LACK otherwise): later maps cost more than a new avatar holds.
+  map_ap = QuestMap[map_id].ap
+  if avatar.energy < map_ap
+    avatar.energy_max = map_ap if avatar.energy_max < map_ap
+    avatar.energy = map_ap
+    avatar.save_changes
+  end
   result = avatar.get_quest(map_id, 0)
   abort "Original Quest grant failed: #{result}" unless result.zero?
   row = AvatarQuestInventory.filter(avatar_id: avatar.id).order(:id).last
