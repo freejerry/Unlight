@@ -79,7 +79,7 @@ const layout = `
       <p id="lobby-deck-slot-caption"></p>
     </div>
   </section>
-  <p id="lobby-deck-name" aria-live="polite"><span></span><span></span></p>
+  <p id="lobby-deck-name"><span></span><input aria-label="牌組的名稱" maxlength="23" spellcheck="false" autocomplete="off"></p>
   <p id="lobby-deck-total" aria-label="牌組總成本"></p>
   <p id="lobby-deck-page" aria-label="卡冊頁碼"></p>
   <p id="lobby-deck-status" role="status" hidden></p>
@@ -946,6 +946,38 @@ export function mountLobbyDeck(host, {
     const search = draw(chrome, manifest.search);
     const previous = control(controls, 'previous', '上一個牌組', manifest.buttons.previous);
     const next = control(controls, 'next', '下一個牌組', manifest.buttons.next);
+    // DeckArea._name: a ValidTextInput (maxChars 23, restrict "^\",") whose Enter runs DeckEditor.renameDeck on the
+    // shown deck, refused in a Raid like reset. LobbyServer then sends CS7 and DeckArea reloads.
+    const nameField = deckName.lastElementChild;
+    if (session?.renameLobbyDeck) {
+      // The Flash field selects its whole text when a click focuses it, so typing replaces the name.
+      let selectOnFocus = false;
+      listen(nameField, 'pointerdown', () => { selectOnFocus = view.ownerDocument.activeElement !== nameField; });
+      listen(nameField, 'pointerup', event => {
+        if (!selectOnFocus) return;
+        selectOnFocus = false;
+        event.preventDefault();
+        nameField.select();
+      });
+      listen(nameField, 'focus', () => nameField.select());
+      listen(nameField, 'input', () => {
+        const value = nameField.value.replace(/[",]/g, '');
+        if (value !== nameField.value) nameField.value = value;
+      });
+      listen(nameField, 'keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing || busy() || signal.aborted) return;
+        event.preventDefault();
+        const deck = decks[deckIndex];
+        if (!deck) return;
+        if (deck.status === CDS_RAID) {
+          onDeckMessage?.('lobby-deck-raid-locked', '警告', '由於正在參與渦的戰鬥所以無法變更', nameField);
+          return;
+        }
+        if (!session.renameLobbyDeck(deck.index, nameField.value)) return;
+        const update = projectLobbyDeckInventory(session.initialData, projection.drafts, catalog, eventColors, slotCatalog);
+        if (update) renderProjection(update);
+      });
+    } else nameField.readOnly = true;
     // BG.deckdelete (the 「reset」 plate): DeckEditView.pushDeleteButtonHandler plays SE.playClick and runs
     // DeckEditor.deleteDeck, which refuses a deck in a Raid with CharaCardDeck.checkUseRaidDuel's alert and otherwise
     // sends every character back to the Binder from the last position to the first, keeping the deck itself.
@@ -1284,7 +1316,8 @@ export function mountLobbyDeck(host, {
       paintCaseTabs(main, true);
       if (focusedTab) party.querySelector(`[data-case-category="${focusedTab}"][tabindex="0"]`)?.focus({ preventScroll: true });
       deckName.firstElementChild.textContent = `${deck.index}. `;
-      deckName.lastElementChild.textContent = deck.name;
+      // DeckArea.loadDeckName rewrites the field on every reload, dropping an unsent edit.
+      deckName.lastElementChild.value = deck.name;
       deckName.dataset.current = String(deckIndex === projection.selected);
       total.textContent = lobbyDeckDisplayedCost(deck, projection.slots, slotCatalog.get(0)) ?? '';
       for (const { position, base, correction } of deckCharacterCosts(deck.cards, catalog)) {

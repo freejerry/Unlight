@@ -174,6 +174,7 @@ const LOBBY_INFECTION_SERIAL_REQUEST = 48; // cs_infection_collabo_serial_code(s
 const LOBBY_SERIAL_SUCCESS_REPLY = 57; // sc_serial_code_success(item names)
 const LOBBY_INFECTION_SERIAL_SUCCESS_REPLY = 58;
 const LOBBY_SERIAL_ERROR = 90; // ERROR_EVENT_SERIAL_CODE
+const LOBBY_DECK_NAME_REQUEST = 7; // cs_update_deck_name(index, name)
 const LOBBY_COPY_CARD_REQUEST = 31; // cs_copy_card(id)
 const LOBBY_COPY_CARD_SUCCESS_REPLY = 40; // sc_copy_card_success(id)
 const LOBBY_COPY_CARD_ERROR = 73; // ERROR_COPY_CARD
@@ -10592,6 +10593,22 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       } catch {
         return false;
       }
+    },
+    // DeckArea's name field: DeckEditor.renameDeck renames the local deck and LobbyServer sends CS7 without a reply.
+    renameLobbyDeck(index, name) {
+      const decks = initialData?.deckChoices;
+      const deck = Array.isArray(decks) ? decks.find(choice => choice.index === index) : null;
+      if (!deck || typeof name !== 'string' || /[",]/.test(name) || new TextEncoder().encode(name).length > LOBBY_MAX_DECK_NAME_BYTES
+          || !initialData?.avatar || !lobby.verified) return false;
+      try {
+        auth.assertOpen();
+        lobby.socket.send(LOBBY_DECK_NAME_REQUEST, [index, name]);
+      } catch {
+        return false;
+      }
+      initialData.deckChoices = Object.freeze(decks.map(choice => (choice === deck ? Object.freeze({ ...choice, name }) : choice)));
+      publishAvatar();
+      return true;
     },
     // LobbyCtrl.copyCard only sends CS31; the answer (SC40 or error 73) arrives as a Lobby event.
     sendLobbyCopyCard(cardId) {

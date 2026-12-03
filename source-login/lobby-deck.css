@@ -225,6 +225,23 @@
 #lobby-deck-name > span { pointer-events: auto; }
 /* The device font's space is about 3 px in Flash. */
 #lobby-deck-name > :last-child { word-spacing: -4px; }
+/* DeckNameLabelForDeckArea on a TextInput: no border or background, 110×17 at (80,636). */
+#lobby-deck-name > input {
+  position: absolute;
+  top: 0;
+  left: 20px;
+  width: 110px;
+  height: 17px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0 0 2px; /* TextInput draws its text 2 px in. */
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  pointer-events: auto;
+}
 #lobby-deck-name[data-current="true"] { color: #eeeeff; }
 #lobby-deck-status { top: 90px; left: 24px; color: #fff; }
 
