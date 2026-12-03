@@ -52,6 +52,9 @@ def main():
                         help="Save the stage on every tick of this battle turn (frame-NNN.png, at most 80)")
     parser.add_argument("--after-result", action="store_true",
                         help="Press the result OK and save what follows (after-result-NN.png), pressing any settlement OK")
+    parser.add_argument("--battles", type=int, default=1,
+                        help="Play this many battles of the Quest in a row (later ones save under battleN/)")
+    parser.add_argument("--route", default="", help="Land slots to enter in this order, e.g. 1,5,6,10")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -146,18 +149,35 @@ def main():
             return
         # Walk the open lands in order until one of them holds an enemy.
         battle, entered = page.locator("#quest-map-battle"), set()
-        for _ in range(8):
-            if battle.count() and battle.is_visible():
-                break
-            lands = detail.locator("button.quest-map-detail-land:not([disabled])")
-            slots = [lands.nth(index).get_attribute("data-slot") for index in range(lands.count())]
-            slot = next((slot for slot in slots if slot not in entered), None)
-            assert slot, f"No open land left after {sorted(entered)}"
-            entered.add(slot)
-            print(round(time.monotonic(), 1), "land", slot, flush=True)
-            detail.locator(f'button.quest-map-detail-land[data-slot="{slot}"]').click()
-            page.wait_for_timeout(5000)
-        expect(battle).to_be_visible(timeout=60000)
+        route = [slot for slot in args.route.split(",") if slot]
+
+        def enter_battle():
+            for _ in range(8):
+                if battle.count() and battle.is_visible():
+                    break
+                chest_ok = page.locator("#quest-map-treasure-ok")
+                if chest_ok.count() and chest_ok.is_visible():
+                    page.screenshot(path=str(args.out / f"chest-{len(entered):02d}.png"))
+                    chest_ok.click()
+                    page.wait_for_timeout(1500)
+                    continue
+                lands = detail.locator("button.quest-map-detail-land:not([disabled])")
+                slots = [lands.nth(index).get_attribute("data-slot") for index in range(lands.count())]
+                wanted = [slot for slot in route if slot not in entered] if route else []
+                slot = wanted[0] if wanted and wanted[0] in slots else next(
+                    (slot for slot in slots if slot not in entered and not wanted), None)
+                assert slot, f"No open land left after {sorted(entered)} (open {slots})"
+                entered.add(slot)
+                button = detail.locator(f'button.quest-map-detail-land[data-slot="{slot}"]')
+                box, origin = button.bounding_box(), page.locator("#stage").bounding_box()
+                # The same stage point opens this land in the original client (capture_quest_flash.py --click).
+                print(round(time.monotonic(), 1), "land", slot, "stage", round(box["x"] + box["width"] / 2 - origin["x"]),
+                      round(box["y"] + box["height"] / 2 - origin["y"]), flush=True)
+                button.click()
+                page.wait_for_timeout(5000)
+            expect(battle).to_be_visible(timeout=60000)
+
+        enter_battle()
         seen, shots = {}, [0]
 
         wheeled = [not args.log_wheel]
@@ -230,6 +250,14 @@ def main():
         finally:
             # The Quest wire, for a battle that stops on a reply the client cannot place.
             (args.out / "wire.json").write_text(json.dumps(page.evaluate("globalThis.__wire ?? []")))
+        for number in range(2, args.battles + 1):
+            page.wait_for_timeout(3000)
+            enter_battle()
+            out = args.out / f"battle{number}"
+            out.mkdir(exist_ok=True)
+            print(round(time.monotonic(), 1), "battle", number, flush=True)
+            cm.play_to_finish({"host": page}, out, seconds=args.seconds, aggressive=True, on_tick=shoot,
+                              attack_face={"host": args.attack_face}, meek=("host",) if args.meek else ())
         page.wait_for_timeout(1500)
         page.screenshot(path=str(args.out / "quest-finished.png"))
         confirm = page.locator("#quest-battle-result-ok:not([disabled])")
@@ -242,7 +270,7 @@ def main():
             print("result OK never shown", flush=True)
         if args.after_result:
             for index in range(1, 7):
-                for selector in ("#quest-battle-result-ok:not([disabled])", "#quest-map-settlement-ok"):
+                for selector in ("#quest-battle-result-ok:not([disabled])", "#quest-map-treasure-ok", "#quest-map-settlement-ok"):
                     button = page.locator(selector)
                     if button.count() and button.is_visible():
                         button.click()

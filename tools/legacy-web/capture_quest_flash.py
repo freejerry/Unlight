@@ -32,7 +32,7 @@ def main():
     parser.add_argument("--quest", type=int, default=0)
     parser.add_argument("--enemy", type=int, default=0, help="CpuCardData ID standing on the battle land")
     parser.add_argument("--click", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the lobby opens")
-    parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop")
+    parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop, or play,SECONDS for another battle loop")
     parser.add_argument("--seconds", type=int, default=600, help="How long the battle loop runs")
     parser.add_argument("--interval", type=float, default=4, help="Seconds between saved frames")
     parser.add_argument("--inspect", type=int, default=0,
@@ -86,30 +86,40 @@ def main():
             flash.mouse.up()
             flash.wait_for_timeout(700)
 
-        end, shot, acted = time.monotonic() + args.seconds, 0, 0.0
-        while time.monotonic() < end:
-            shot += 1
-            flash.screenshot(path=str(args.out / f"battle-{shot:03d}.png"))
-            # PhaseArea: the lit pill is purple (Move, x 290), red (attack) or blue (defense) at x 410 or 560, y 66.
-            strip = Image.open(io.BytesIO(flash.screenshot(
-                clip={"x": cf.STAGE_X, "y": cf.STAGE_Y + 60, "width": 780, "height": 12}))).convert("RGB")
-            lit = [x for x in (290, 410, 560) if max(strip.getpixel((x, 6))) - min(strip.getpixel((x, 6))) > 80]
-            if lit and time.monotonic() - acted > 6:
-                acted = time.monotonic()
-                press(566, 600)
-                flash.mouse.move(cf.STAGE_X + 620, cf.STAGE_Y + 300)
-            if args.inspect and shot >= args.inspect:
-                flash.mouse.move(cf.STAGE_X + 110, cf.STAGE_Y + 17, steps=2)
-                flash.wait_for_timeout(1500)
-                flash.screenshot(path=str(args.out / f"inspect-{shot:03d}-front.png"))
-                press(110, 170)
-                flash.wait_for_timeout(800)
-                flash.screenshot(path=str(args.out / f"inspect-{shot:03d}-back.png"))
-                press(110, 170)
-                flash.mouse.move(cf.STAGE_X + 620, cf.STAGE_Y + 300, steps=2)
-            print(round(time.monotonic(), 1), "frame", shot, lit, flush=True)
-            flash.wait_for_timeout(int(args.interval * 1000))
+        state = {"shot": 0, "acted": 0.0}
+
+        def play(seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                state["shot"] += 1
+                shot = state["shot"]
+                flash.screenshot(path=str(args.out / f"battle-{shot:03d}.png"))
+                # PhaseArea: the lit pill is purple (Move, x 290), red (attack) or blue (defense) at x 410 or 560, y 66.
+                strip = Image.open(io.BytesIO(flash.screenshot(
+                    clip={"x": cf.STAGE_X, "y": cf.STAGE_Y + 60, "width": 780, "height": 12}))).convert("RGB")
+                lit = [x for x in (290, 410, 560) if max(strip.getpixel((x, 6))) - min(strip.getpixel((x, 6))) > 80]
+                if lit and time.monotonic() - state["acted"] > 6:
+                    state["acted"] = time.monotonic()
+                    press(566, 600)
+                    flash.mouse.move(cf.STAGE_X + 620, cf.STAGE_Y + 300)
+                if args.inspect and shot >= args.inspect:
+                    flash.mouse.move(cf.STAGE_X + 110, cf.STAGE_Y + 17, steps=2)
+                    flash.wait_for_timeout(1500)
+                    flash.screenshot(path=str(args.out / f"inspect-{shot:03d}-front.png"))
+                    press(110, 170)
+                    flash.wait_for_timeout(800)
+                    flash.screenshot(path=str(args.out / f"inspect-{shot:03d}-back.png"))
+                    press(110, 170)
+                    flash.mouse.move(cf.STAGE_X + 620, cf.STAGE_Y + 300, steps=2)
+                print(round(time.monotonic(), 1), "frame", shot, lit, flush=True)
+                flash.wait_for_timeout(int(args.interval * 1000))
+
+        play(args.seconds)
         for index, click in enumerate(args.after, 1):
+            if click.startswith("play,"):
+                # Another battle on the same Quest: keep pressing OK in each lit phase.
+                play(int(click.split(",")[1]))
+                continue
             x, y, *wait = (int(value) for value in click.split(","))
             press(x, y)
             flash.wait_for_timeout(wait[0] if wait else 4000)

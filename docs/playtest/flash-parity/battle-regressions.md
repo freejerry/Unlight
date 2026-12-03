@@ -119,6 +119,7 @@
 
 ## 待覆蓋的分支
 
+- Q817 正式四戰的滿血擊倒與結算已在兩版實跑（2026-12-03）：原版 Ruby 加 `--duel-events '1:damage=1/99;2:damage=1/99;3:damage=1/99'`，每戰第 1 回合移動開始就擊倒滿血敵人。Flash 依 `1→5→6→10` 點 `(222,120)`、`(318,200)`、`(126,280)`、`(222,360)`（`capture_quest_flash.py --after … --after play,300`），新版用 `capture_quest_buffs.py --battles 4 --route 1,5,6,10`。四戰皆勝，末戰結算後兩版都跳出「獲得寶箱」律法之箱 #1109（HP 17／ATK 6／DEF 6），版面一致；Gem 與 Bonus EXP 依各自當場的 Ruby 結果。 [Flash 與新版](images/q817-four-battles-chest-flash-vs-new.jpg)
 - 第 18 回合和局已與原版 Flash 對照（2026-12-03）：原版 Ruby 加 `--quest-enemy --duel-events '1:turn=18,steal=0/99,damage=0/4'`，第 1 回合直接到 18 turn，玩家拿走敵方全部手牌，艾伯李斯特（`--roster 10`）扣到與小丑同為 11 HP；兩邊都打不出傷害，回合結束時 `total_hit_point` 相等，Ruby 判 RESULT_DRAW。兩版顯示 draw、報酬、地圖上的任務失敗面板與關閉後的地圖一致。 [Flash 與新版](images/quest-draw-flash-vs-new.jpg)
 - 任務落敗後的流程已與原版 Flash 對照（2026-12-03）：地圖 108 任務 10432 第一格換成 10061，兩版都不出牌落敗。lose、AVATAR LEVELUP 與報酬後按 OK，回到世界地圖並在同一位置跳出「QUEST FAILED!／任務失敗了…」面板，OK 在 `(230,290)`。Flash 由 `capture_quest_flash.py --after` 依序按下，新版用 `capture_quest_buffs.py --after-result`。 [Flash 與新版](images/quest-defeat-flow-flash-vs-new.jpg)
 - 移動階段中毒致死的變身已與原版 Flash 對照（2026-12-03）：原版 Ruby 加 `--quest-enemy --duel-events '2:damage=1/39,buff=1/1/9'`，第 2 回合移動結束時中毒把 #20020 扣到 0，Ruby 在 `SC48` 之前就送 `SC112`、`SC111`。新版原本卡在「無法確認移動操作」，現在先記下變身，在移動結果之前播放特寫、換景與 70 HP，與 Flash 順序相同。 [Flash 與新版](images/saint-poison-transform-flash-vs-new.jpg)
