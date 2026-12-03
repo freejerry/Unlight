@@ -5669,7 +5669,16 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       text = reply.command === QUEST_MESSAGE_REPLY ? value : formatDuelMessage(value);
     } catch { return; }
     if (!text) return;
-    duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text, dialog: reply.command !== QUEST_MESSAGE_REPLY }));
+    // Server.commandPush: a log line is one more queued command, written once the commands before it have played.
+    // Inside a resolving exchange it takes its place after the events already received.
+    const resolving = exchange && sceneCombat?.exchange === exchange
+      && ['resolving', 'complete', 'terminal'].includes(exchange.phase);
+    // The distance line follows the determine-move command, whose reveal and tween play first.
+    const moved = !resolving && phase === 'moved' && exchange?.turn === turn && exchange.index === 1
+      && exchange.phase === 'awaiting-attack';
+    duelMessages.push(Object.freeze({ sequence: ++duelMessageSequence, turn, text, dialog: reply.command !== QUEST_MESSAGE_REPLY,
+      ...(resolving ? { exchangeKey: `${exchange.turn}:${exchange.index}`, presentationOrder: presentationOrder + 0.5 } : {}),
+      ...(moved ? { moveTurn: turn } : {}) }));
     if (duelMessages.length > DUEL_MESSAGE_LINES) duelMessages.shift();
     publishBattlePhase(true);
   }

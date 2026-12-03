@@ -832,7 +832,8 @@ def close_lobby_startup(page, stage):
     """Confirm whatever the lobby opens on arrival: the news and any Record or challenge notice around it."""
     waiting = """() => document.querySelector('#lobby-news[open][data-state="ready"], #lobby-achievement-notice[open][data-state="ready"]')"""
     news_seen = False
-    for _ in range(8):
+    # A new account is offered every opening challenge the catalogue captions, one notice each.
+    for _ in range(48):
         try:
             page.wait_for_function(waiting, timeout=3000 if news_seen else TIMEOUT)
         except PlaywrightTimeoutError:
@@ -843,8 +844,14 @@ def close_lobby_startup(page, stage):
             close_lobby_news(page, stage, None, restores_title=False)
             news_seen = True
         else:
+            # The next notice can be ready before a poll sees the dialog closed: wait for this one to go.
+            notice = page.locator("#lobby-achievement-notice")
+            shown = notice.evaluate("node => JSON.stringify({...node.dataset})")
             page.locator("#lobby-achievement-notice-ok").click()
-            expect(page.locator('#lobby-achievement-notice[open][data-state="ready"]')).to_have_count(0, timeout=TIMEOUT)
+            page.wait_for_function("""shown => {
+              const node = document.querySelector('#lobby-achievement-notice[open][data-state="ready"]');
+              return !node || JSON.stringify({...node.dataset}) !== shown;
+            }""", arg=shown, timeout=TIMEOUT)
     raise AssertionError("The lobby kept opening notices")
 
 
@@ -1689,26 +1696,24 @@ def check_quest_movement(page, stage, directory, initial_hand, *, drop_reply):
         # A dealt back is still on its way over while the card flips; measure once the faces replaced them.
         expect(revealed.locator("canvas.quest-battle-card-full-back")).to_have_count(0)
         page.wait_for_timeout(400)
-        geometry = revealed.evaluate_all("""async cards => {
-          await Promise.allSettled(cards.flatMap(card =>
-            card.getAnimations({subtree: true}).map(animation => animation.finished)));
-          const read = () => cards.map(card => {
-            const stage = card.closest('#quest-map-battle').getBoundingClientRect();
-            return [card, card.querySelector('canvas')].map(node => {
-              const box = node.getBoundingClientRect();
-              return [box.width, box.height, box.top - stage.top];
-            });
-          });
-          // A slow machine can still be moving the card here; read it once two frames agree.
-          let last = read();
-          for (let frame = 0; frame < 120; frame += 1) {
-            await new Promise(requestAnimationFrame);
-            const next = read();
-            if (JSON.stringify(next) === JSON.stringify(last)) break;
-            last = next;
-          }
-          return last;
-        }""")
+        # A slow machine can still be moving or replacing the cards here; read them once two reads agree.
+        geometry = None
+        for _ in range(60):
+            reading = revealed.evaluate_all("""async cards => {
+              await Promise.allSettled(cards.flatMap(card =>
+                card.getAnimations({subtree: true}).map(animation => animation.finished)));
+              return cards.map(card => {
+                const stage = card.closest('#quest-map-battle')?.getBoundingClientRect();
+                return [card, card.querySelector('canvas')].map(node => {
+                  const box = stage && node?.getBoundingClientRect();
+                  return box ? [box.width, box.height, box.top - stage.top] : null;
+                });
+              });
+            }""")
+            if reading == geometry:
+                break
+            geometry = reading
+            page.wait_for_timeout(50)
         assert geometry == [[[56, 86, top], [56, 86, top]]] * len(known), geometry
     expect(battle.locator("#quest-battle-move-time")).to_have_count(0)
     assert all(not node.is_enabled() for node in battle.locator("button[data-move-command]").all())

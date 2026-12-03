@@ -109,6 +109,7 @@ export function createQuestBattleExchange(battle, {
   let lastFeatSequence = 0;
   let healthEventCount = 0;
   let earlyHp = [];
+  let earlyLines = [];
   let interrupted = false;
   let holdingFeatResult = false;
   let presentationTail = Promise.resolve();
@@ -385,9 +386,11 @@ export function createQuestBattleExchange(battle, {
     const hpUpdates = recordHealthEvents(exchange);
     if (interrupted) {
       earlyHp = [];
+      for (const line of earlyLines.splice(0)) line.play();
       return;
     }
     const steps = [];
+    if (exchange.cards || exchange.boundary) steps.push(...earlyLines.splice(0));
     if (exchange.cards && playFeats && !matchPlay) {
       for (const feat of takeFeats(exchange, feats)) {
         steps.push({ order: feat.presentationOrder, play: () => playFeats(feat) });
@@ -425,7 +428,7 @@ export function createQuestBattleExchange(battle, {
     for (const step of steps.sort((left, right) => order(left) - order(right))) {
       presentationTail = presentationTail.then(async () => {
         await reveal;
-        if (live() && !interrupted) await step.play();
+        if (step.always || (live() && !interrupted)) await step.play();
       });
     }
   }
@@ -559,6 +562,18 @@ export function createQuestBattleExchange(battle, {
       }
     },
     pendingPresentation() { return presentationTail; },
+    /**
+     * A server log line that arrived inside this exchange: the command queue writes it after the events received
+     * before it. Returns false when nothing here will play it.
+     */
+    queueLine(order, write) {
+      if (!live() || interrupted || !latestState?.exchange) return false;
+      const play = () => { try { write(); } catch { /* The log left with the battle. */ } };
+      const { cards, boundary } = latestState.exchange;
+      if (!cards && !boundary) earlyLines.push({ order, play, always: true });
+      else presentationTail = presentationTail.then(play);
+      return true;
+    },
     whenPresented,
     /** The scene presented an HP change that arrived outside this exchange. */
     setHp(side, value) { health[side] = value; },

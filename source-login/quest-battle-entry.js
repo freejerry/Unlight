@@ -1723,9 +1723,11 @@ function renderGameLog(battle, chat) {
   let shown = 0;
   let last = 0;
   let chatLines = 0;
-  // HP.as writes its damage and recovery lines from the view sequence, together with the gauge, while server
-  // lines are written on arrival. Held lines wait for their side's gauge and are never kept longer than this.
+  // HP.as writes its damage and recovery lines from the view sequence, together with the gauge. Server lines are
+  // queued commands (Server.commandPush): one that arrives inside an exchange waits for the events before it, and
+  // later lines keep their order behind it. No line is kept longer than this.
   const held = [];
+  const dialogQueue = [];
   const HELD_LINE_LIMIT_MS = 20000;
   const lines = kind => root.querySelectorAll(`.quest-battle-game-log-line[data-kind="${kind}"]`);
   const write = message => {
@@ -1741,6 +1743,13 @@ function renderGameLog(battle, chat) {
     const [entry] = held.splice(index, 1);
     clearTimeout(entry.timer);
     write(entry.message);
+  };
+  const drainDialog = () => {
+    while (dialogQueue[0]?.ready) {
+      const entry = dialogQueue.shift();
+      clearTimeout(entry.timer);
+      write(entry.message);
+    }
   };
   const append = (kind, text) => {
     const line = document.createElement('p');
@@ -1759,13 +1768,24 @@ function renderGameLog(battle, chat) {
       root.dataset.tab = name;
       root.scrollTop = root.scrollHeight;
     },
-    update(messages) {
+    update(messages, holdLine) {
       if (!messages || messages.length === shown) return;
       // MessageLog keeps at most 999 lines; a shorter list means older lines were dropped.
       for (const message of messages) {
         if (message.sequence <= last) continue;
         last = message.sequence;
-        if (!message.hitPointSide) { write(message); continue; }
+        if (!message.hitPointSide) {
+          const line = { message, ready: true };
+          if ((message.exchangeKey || message.moveTurn !== undefined) && holdLine) {
+            const free = () => { line.ready = true; drainDialog(); };
+            line.ready = false;
+            if (holdLine(message, free)) line.timer = setTimeout(free, HELD_LINE_LIMIT_MS);
+            else line.ready = true;
+          }
+          dialogQueue.push(line);
+          drainDialog();
+          continue;
+        }
         const entry = { message };
         entry.timer = setTimeout(() => { const index = held.indexOf(entry); if (index >= 0) release(index); },
           HELD_LINE_LIMIT_MS);
@@ -1784,7 +1804,11 @@ function renderGameLog(battle, chat) {
       if (index >= 0) release(index);
     },
     /** The battle view leaves: nothing stays held. */
-    flush() { while (held.length) release(0); },
+    flush() {
+      while (held.length) release(0);
+      for (const line of dialogQueue) line.ready = true;
+      drainDialog();
+    },
     // MessageLog.setMessageNormal wraps MATCH_LOG lines in yellow for both the Chat and All logs.
     appendChat(text) {
       append('chat', text);
@@ -3677,6 +3701,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       controls.hidden = true;
       showTable('blank');
       battle.dataset.moveResult = 'settled';
+      releaseMoveLines();
       reachStage(visibleTurn, 2);
       advance();
     }
@@ -4293,6 +4318,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       controls.hidden = true;
       showTable('blank');
       battle.dataset.moveResult = 'settled';
+      releaseMoveLines();
       battle.dataset.audienceJoin = 'combat';
       if (Number.isSafeInteger(joined.opponentTableCount) && joined.opponentTableCount > 0) {
         hands.opponentTable.hidden = false;
@@ -4451,6 +4477,19 @@ async function renderBattleHud(battle, sourceAvatar, {
     turnArt = sprite(main, hud.turn?.[shownTurn]);
   }
 
+  // A server line waits for the presentation of the commands that preceded it.
+  const moveLines = [];
+  function releaseMoveLines() { for (const write of moveLines.splice(0)) write(); }
+  function holdLogLine(message, write) {
+    if (message.moveTurn !== undefined) {
+      if (battle.dataset.moveResult === 'settled' && visibleTurn === message.moveTurn) return false;
+      moveLines.push(write);
+      return true;
+    }
+    return combatView?.key === message.exchangeKey
+      && combatView.view.queueLine?.(message.presentationOrder, write) === true;
+  }
+
   let shownOpponentQuit;
   function receive(next) {
     if (signal.aborted || !isCurrent() || !next) return;
@@ -4461,7 +4500,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
     if (shownTurn !== undefined && visibleTurn && shownTurn !== visibleTurn + (latest.turnOffset ?? 0)) paintTurn(visibleTurn);
     // DuelMessage alone writes to ProfoundLogs: a Raid duel's log has no HP lines and no turn-end line.
-    gameLog?.update(raidBoss ? latest.messages?.filter(({ dialog }) => dialog) : latest.messages);
+    gameLog?.update(raidBoss ? latest.messages?.filter(({ dialog }) => dialog) : latest.messages, holdLogLine);
     phaseHp.sync(latest.hitPointEvents);
     afterPhaseHp(() => buffs.sync(latest.buffEvents));
     bonuses.sync(latest.bonusEvents);

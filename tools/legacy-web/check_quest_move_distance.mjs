@@ -106,7 +106,8 @@ const build = Function(`{ battle, events, startShift, placement, signal }`, `
     moveStands = (_standees, distance) => startShift(distance),
     revealMoveCards = () => events.push('reveal'), showMoveArrows = () => events.push('arrows'),
     sweepQuestTableCards = () => events.push('sweep'), animate = () => {}, wait = () => {},
-    closeMoveCutIns = () => {}, showTable = () => {}, advance = () => {}, audience = false, reachStage = () => {};
+    closeMoveCutIns = () => {}, showTable = () => {}, advance = () => {}, audience = false, reachStage = () => {},
+    releaseMoveLines = () => events.push('lines');
   let presentedMove = false, range, queuedMoveDistance, moveDistanceStart = Promise.resolve(), moveDistanceAnimation;
   ${presentation}
   return {queueMoveDistance, presentMove};`);
@@ -152,7 +153,8 @@ test('unchanged early distance is silent and an SC48-only result keeps the fallb
   await tick();
   assert.deepEqual(view.events, []);
   await view.presentMove(view.result);
-  assert.deepEqual(view.events, ['reveal', 'arrows', 'sweep', 'slide:3']);
+  // The held distance line is written once the result has settled.
+  assert.deepEqual(view.events, ['reveal', 'arrows', 'sweep', 'slide:3', 'lines']);
 });
 
 test('coalesced result frames still start the public slide before showing the cards', async () => {
@@ -162,5 +164,5 @@ test('coalesced result frames still start the public slide before showing the ca
   view.placement.resolve();
   view.shift.resolve();
   await result;
-  assert.deepEqual(view.events, ['slide:3', 'reveal', 'arrows', 'sweep']);
+  assert.deepEqual(view.events, ['slide:3', 'reveal', 'arrows', 'sweep', 'lines']);
 });

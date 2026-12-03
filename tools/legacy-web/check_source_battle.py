@@ -3105,6 +3105,25 @@ def play_feat_replacement(page, stage, battle, directory):
     skill = battle.locator('.quest-battle-skill-name[data-side="player"][data-skill-id="1262"]')
     check_gregor_feat_slots(page, battle, original)
     observe_feat_sound(page, associate_skill=True)
+    # Server.commandPush: a log line is written when the commands received before it have played.
+    page.evaluate('''() => {
+      const order = window.qaLogOrder = [];
+      const battle = document.querySelector('#quest-map-battle');
+      const log = battle.querySelector('#quest-battle-game-log');
+      // One observer, so its records keep the order of the changes.
+      const observer = new MutationObserver(records => {
+        for (const {target, addedNodes} of records) {
+          if (target === log) for (const node of addedNodes) order.push(['line', node.textContent.trim()]);
+          else if (target === battle) order.push(['move', battle.dataset.moveResult ?? null]);
+          else order.push(['hp', target.id.split('-')[2], Number(target.dataset.hp)]);
+        }
+      });
+      observer.observe(log, {childList: true});
+      observer.observe(battle, {attributes: true, attributeFilter: ['data-move-result']});
+      for (const side of ['player', 'opponent']) {
+        observer.observe(battle.querySelector('#quest-battle-' + side + '-hp'), {attributes: true, attributeFilter: ['data-hp']});
+      }
+    }''')
     evidence = {'initial': snapshot(page, stage, directory, '01-q82-original-skill-slots')}
     commands = []
     for turn, defense, attack in (
@@ -3171,6 +3190,16 @@ def play_feat_replacement(page, stage, battle, directory):
         109, 109, 60, 60, 109, 109, 60,
     ]
     assert [packet[2] for packet in trace['replies'] if packet[0] == 43] == [1, 2, 3, 4]
+    order = page.evaluate('window.qaLogOrder')
+    first = order.index(['line', '決定攻擊力 13 點'])
+    assert order.index(['hp', 'player', 10]) < first < order.index(['hp', 'opponent', 4]), order
+    distances = [index for index, event in enumerate(order) if event[0] == 'line' and event[1].startswith('現在的距離')]
+    assert len(distances) >= 2, order
+    for index in distances:
+        earlier = order[:index]
+        turn_start = max(i for i, event in enumerate(earlier) if event[0] == 'line' and event[1].endswith('取得主動權'))
+        assert ['move', 'settled'] in earlier[turn_start:], order
+    evidence['logOrder'] = order
     evidence['complete'] = snapshot(page, stage, directory, '01-q82-restored-through-real-fourth-draw')
     return evidence
 
