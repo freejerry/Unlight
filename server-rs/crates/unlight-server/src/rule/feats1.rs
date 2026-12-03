@@ -1688,7 +1688,7 @@ impl World {
                         }
                     }
                     // `get_direction == 0` holds for PEND, STAY and CHARA_CHANGE.
-                    if self.ents[foe].get_direction() == 0 {
+                    if self.ents[foe].get_direction() == Some(0) {
                         self.ent_func(foe, "set_direction", vec![V::I(DIRECTION_PEND)]);
                     }
                 }

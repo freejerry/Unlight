@@ -1159,7 +1159,7 @@ impl World {
             }
             "finish_desperate_sonata_feat" => {
                 if fe(self, FEAT_DESPERATE_SONATA) {
-                    if self.ents[foe].get_direction() == DIRECTION_STAY {
+                    if self.ents[foe].get_direction() == Some(DIRECTION_STAY) {
                         let t = if self.feat_pow(s, i, FEAT_DESPERATE_SONATA) == 2 { 5 } else { 3 };
                         self.buff_foe(s, i, STATE_SEAL, 1, t);
                     }

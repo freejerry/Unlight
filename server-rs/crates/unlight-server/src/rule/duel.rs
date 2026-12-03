@@ -338,8 +338,10 @@ impl World {
                     let r = self.rand(2) == 1;
                     self.set_initiative(r);
                 }
-                let ap = self.ents[0].get_direction() * self.ents[0].tmp_power.abs();
-                let bp = self.ents[1].get_direction() * self.ents[1].tmp_power.abs();
+                // nil * move_point raises: the chain stays active and the duel stops.
+                let dir = |w: &World, e: usize| w.ents[e].get_direction().unwrap_or_else(|| panic!("undefined method `*' for nil:NilClass"));
+                let ap = dir(self, 0) * self.ents[0].tmp_power.abs();
+                let bp = dir(self, 1) * self.ents[1].tmp_power.abs();
                 let det = ap + bp;
                 let appear = |w: &World, e: usize, mp: Num| if w.ents[e].field_status[FIELD_FOG][1] > 0 { Num::I(0) } else { mp };
                 ret.push(appear(self, 0, ap).v());

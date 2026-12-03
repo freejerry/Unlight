@@ -652,7 +652,7 @@ impl World {
                     self.use_feat_event(s, i, FEAT_QUAKE_WALK);
                     self.set_fe(s, i, FEAT_QUAKE_WALK, false);
                     let d = self.ents[foe].get_direction();
-                    if d == DIRECTION_FORWARD || d == DIRECTION_BACKWARD {
+                    if d == Some(DIRECTION_FORWARD) || d == Some(DIRECTION_BACKWARD) {
                         self.ent_func(foe, "set_direction", vec![V::I(DIRECTION_PEND)]);
                     }
                 }

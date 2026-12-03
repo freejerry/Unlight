@@ -142,11 +142,13 @@ impl Ent {
         (self.cards_max - self.cards.len() as i64).max(0)
     }
 
-    pub fn get_direction(&self) -> i64 {
+    /// `get_direction`: nil for a direction outside the five known ones.
+    pub fn get_direction(&self) -> Option<i64> {
         match self.direction {
-            DIRECTION_FORWARD => -1,
-            DIRECTION_BACKWARD => 1,
-            _ => 0,
+            DIRECTION_FORWARD => Some(-1),
+            DIRECTION_BACKWARD => Some(1),
+            DIRECTION_PEND | DIRECTION_STAY | DIRECTION_CHARA_CHANGE => Some(0),
+            _ => None,
         }
     }
 
