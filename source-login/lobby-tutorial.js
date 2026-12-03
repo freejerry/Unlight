@@ -35,7 +35,9 @@ function image(layer) {
   return art;
 }
 
-export function mountLobbyTutorial(host, { session, signal, onBack, onFriendSearchInvalid, onFriendConfirm, onFriendError }) {
+export function mountLobbyTutorial(host, {
+  session, signal, onBack, onFriendSearchInvalid, onFriendConfirm, onFriendError, onRaidHelpUpdate,
+}) {
   const controller = new AbortController();
   const lifetime = AbortSignal.any([signal, controller.signal]);
   const view = document.createElement('section');
@@ -94,6 +96,8 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onFriendSear
   }, { signal: lifetime });
 
   function returnMenu(button, message = '') {
+    // TutorialView.exitMovieHandler turns RaidHelpView back on when a movie leaves for the topic list.
+    onRaidHelpUpdate?.(true);
     movieController?.abort();
     movieController = undefined;
     view.dataset.topic = 'menu';
@@ -109,6 +113,8 @@ export function mountLobbyTutorial(host, { session, signal, onBack, onFriendSear
     movieController = new AbortController();
     const scope = AbortSignal.any([lifetime, movieController.signal]);
     const { progress, ...film } = films[index];
+    // gotoRegistQuest, gotoRegistBattle and gotoRegistEnd turn RaidHelpView off for the outline's last three chapters.
+    if (topic === 1 && index > 0) onRaidHelpUpdate?.(false);
     view.dataset.topic = String(topic);
     menu.inert = true;
     status.hidden = true;

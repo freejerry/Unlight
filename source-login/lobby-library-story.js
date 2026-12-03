@@ -211,7 +211,7 @@ function moveFocus(target) {
   target?.focus({ preventScroll: true });
 }
 
-export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic }) {
+export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, onRaidHelpUpdate }) {
   let current;
 
   function close(restore = true) {
@@ -222,6 +222,8 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic }) 
     panel.remove();
     for (const [layer, inert] of layers) layer.inert = inert;
     if (music) onStoryMusic?.(false);
+    // StoryClip's hide thread turns RaidHelpView back on.
+    onRaidHelpUpdate?.(true);
     if (restore && !signal.aborted && !host.inert) {
       const target = focus?.isConnected ? focus : host.ownerDocument.getElementById(focus?.id);
       moveFocus(target?.isConnected ? target : host.querySelector('h1'));
@@ -232,6 +234,8 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic }) 
 
   function open(storyId, focus) {
     if (current || signal.aborted || host.inert || !Number.isSafeInteger(storyId) || storyId < 1) return;
+    // StoryClip.getShowThread turns RaidHelpView off while a story is open.
+    onRaidHelpUpdate?.(false);
     const layers = [...host.children].map(layer => [layer, layer.inert]);
     for (const [layer] of layers) layer.inert = true;
     const panel = add(host, 'section', 'reader');

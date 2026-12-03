@@ -156,7 +156,7 @@ function markX(tab, index) {
   return 214 + 16 * index + group;
 }
 
-export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic } = {}) {
+export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic, onRaidHelpUpdate } = {}) {
   const scope = new AbortController();
   const lifetime = scope.signal;
   const view = add(host, 'section', 'view');
@@ -190,7 +190,7 @@ export function mountLobbyLibrary(host, { session, signal, onBack, onStoryMusic 
   let selectionScope;
   let selectedPortrait;
   const detailsCache = new Map();
-  const storyView = mountLobbyLibraryStory(view, { session, signal: lifetime, onStoryMusic });
+  const storyView = mountLobbyLibraryStory(view, { session, signal: lifetime, onStoryMusic, onRaidHelpUpdate });
   function dispose() {
     scope.abort();
     view.remove();

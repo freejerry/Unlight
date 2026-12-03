@@ -21,7 +21,10 @@ import capture_match_flash_guest as cf
 import capture_raid
 
 SCENES = {"raid": "#lobby-raid-open", "deck": "#lobby-deck-open", "shop": "#lobby-shop-open",
-          "library": "#lobby-library-open", "item": "#lobby-main-item-open", "option": "#lobby-option-open"}
+          "library": "#lobby-library-open", "item": "#lobby-main-item-open", "option": "#lobby-option-open",
+          # The Library with the first unlocked story open (the receiver holds Eberist R1, card 6): StoryClip switches
+          # RaidHelpView off while it shows.
+          "story": "#lobby-library-open"}
 TOUR = {"quest": (464, 240), "shop": (100, 90), "deck": (480, 90), "duel": (272, 240)}
 # Lobby buttons of the original stage.
 FLASH_SCENES = {"raid": (400, 395)}
@@ -64,7 +67,7 @@ def main():
             avatar = ("求援" if index == 0 else "收信") + token_hex(2).translate(cm.DIGITS)
             if index == 0 and args.sender_name:
                 avatar = args.sender_name
-            print(cm.seed(server, name, avatar, [1]), flush=True)
+            print(cm.seed(server, name, avatar, [6] if index and args.scene == "story" else [1]), flush=True)
             pages.append(page)
         print(capture_raid.grant_profounds(server, accounts[0][0], args.profounds.split(",")), flush=True)
 
@@ -104,6 +107,14 @@ def main():
             if args.scene:
                 receiver.locator(SCENES[args.scene]).click()
                 receiver.wait_for_timeout(6000)
+                if args.scene == "story":
+                    receiver.locator("#lobby-library-tab-story").click()
+                    receiver.wait_for_timeout(1500)
+                    story = receiver.locator('[data-story-id][data-unlocked="true"]').first
+                    story.click()
+                    receiver.wait_for_timeout(3000)
+                    print("story", story.get_attribute("data-story-id"),
+                          receiver.locator("[data-story-state]").count(), flush=True)
             shoot = lambda path: stage.screenshot(path=str(path))
         shoot(args.out / "00-before.png")
 
