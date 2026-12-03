@@ -691,9 +691,16 @@ def main():
                     actors["host"]["finished"] = play_to_finish({"host": host}, args.out, seconds=420, aggressive=True)
                 host.screenshot(path=str(args.out / "host-leave-end.png"))
             elif args.scenario == "finish":
-                actors["host"]["finished"] = play_to_finish(
-                    pages, args.out, aggressive=args.aggressive, passive_guest=args.passive_guest,
-                    **({"meek": ("host", "guest"), "seconds": 1500} if args.draw else {}))
+                try:
+                    actors["host"]["finished"] = play_to_finish(
+                        pages, args.out, aggressive=args.aggressive, passive_guest=args.passive_guest,
+                        **({"meek": ("host", "guest"), "seconds": 1500} if args.draw else {}))
+                except Exception:
+                    # Keep both stages and Game wires of a match that stops, for replay.mjs.
+                    for role, page in pages.items():
+                        page.screenshot(path=str(args.out / f"{role}-stopped.png"))
+                        (args.out / f"{role}-wire.json").write_text(json.dumps(page.evaluate("globalThis.__wire ?? []")))
+                    raise
             if args.back:
                 # Result OK, then the reward as offered, until MatchView is back with its room list.
                 deadline = time.monotonic() + 150
