@@ -3270,10 +3270,12 @@ impl World {
             }
             "use_rampage_feat_damage" => {
                 if fe(self, FEAT_RAMPAGE) {
+                    // `*_DAMAGE_SET[pow]`: a negative pow counts from the end, any other raises on nil.
                     let set: Vec<i64> = match self.feat_pow(s, i, FEAT_RAMPAGE) {
-                        0 => (-2..=5).collect(),
-                        1 => (-1..=5).collect(),
-                        _ => (1..=8).collect(),
+                        0 | -3 => (-2..=5).collect(),
+                        1 | -2 => (-1..=5).collect(),
+                        2 | -1 => (1..=8).collect(),
+                        _ => panic!("undefined method `sample' for nil:NilClass"),
                     };
                     let mut add = *self.rng.sample(&set).unwrap();
                     let mut msg = add.to_string();
@@ -3305,10 +3307,12 @@ impl World {
             }
             "use_scratch_fire_feat_damage" => {
                 if fe(self, FEAT_SCRATCH_FIRE) {
+                    // `*_DAMAGE_SET[pow]`: a negative pow counts from the end, any other raises on nil.
                     let set: Vec<i64> = match self.feat_pow(s, i, FEAT_SCRATCH_FIRE) {
-                        0 => (0..=2).collect(),
-                        1 => (0..=3).collect(),
-                        _ => (1..=4).collect(),
+                        0 | -3 => (0..=2).collect(),
+                        1 | -2 => (0..=3).collect(),
+                        2 | -1 => (1..=4).collect(),
+                        _ => panic!("undefined method `sample' for nil:NilClass"),
                     };
                     let add = *self.rng.sample(&set).unwrap();
                     self.duel.tmp_damage += add;
@@ -3360,7 +3364,16 @@ impl World {
                     let lo = self.feat_pow(s, i, FEAT_THIRD_STEP);
                     let hi = self.table_point_check(owner, DEF);
                     let l: Vec<i64> = (lo..=hi).collect();
-                    let mut red = *self.rng.sample(&l).expect("third_step: empty range (Ruby raises on nil)");
+                    let Some(&red0) = self.rng.sample(&l) else {
+                        // `[].sample` is nil: `nil + 3` raises under CONTROL; otherwise the
+                        // message goes out with "" and `tmp_damage -= nil` raises.
+                        if self.charas[s][i].status[STATE_CONTROL][1] > 0 {
+                            panic!("undefined method `+' for nil:NilClass");
+                        }
+                        self.ev(Obj::Ent(owner as u8), "special_message_event", vec![V::S("THIRD_STEP".into()), V::S(String::new())]);
+                        panic!("nil can't be coerced into Integer");
+                    };
+                    let mut red = red0;
                     let mut msg = red.to_string();
                     if self.charas[s][i].status[STATE_CONTROL][1] > 0 {
                         red += 3;

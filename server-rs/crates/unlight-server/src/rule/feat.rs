@@ -448,6 +448,10 @@ impl World {
 
     /// A generated condition evaluated for `feat_no`.
     pub fn check_cond(&mut self, cond: &Cond, feat_no: i64, e: usize, range_free: bool) -> bool {
+        // An empty generated `condisin_fN` returns nil: the feat never fires.
+        if cond.terms.is_empty() {
+            return false;
+        }
         for t in &cond.terms {
             let ok = match *t {
                 Term::Dist { eq, n } => range_free || ((self.ents[e].distance == n) == eq),

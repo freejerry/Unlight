@@ -30,8 +30,6 @@ const DUEL_MSGDLG_CRIMSON_WITCH: i64 = 20;
 const DUEL_MSGDLG_SWORD_DEF_UP: i64 = 24;
 const DUEL_MSGDLG_ARROW_DEF_UP: i64 = 25;
 
-/// `Time.now.min`; UNLIGHT_NOW_MIN pins it (the Ruby side reads the clock).
-
 /// The card `transform_of_fire` brings in.
 pub const TRANSFORM_OF_FIRE_CARD_ID: i64 = 20011;
 
@@ -91,9 +89,14 @@ impl World {
         self.ev(me, "use_passive_event", vec![pid]);
     }
 
-    /// `Time.now.min` (the duel clock `now` is in microseconds).
+    /// `Time.now.min`: the minute in the process's local time zone (the duel
+    /// clock `now` is UTC microseconds).
     fn now_min(&self) -> i64 {
-        (self.now.div_euclid(1_000_000) / 60).rem_euclid(60)
+        use chrono::Timelike;
+        match chrono::DateTime::from_timestamp(self.now.div_euclid(1_000_000), 0) {
+            Some(t) => t.with_timezone(&chrono::Local).minute() as i64,
+            None => (self.now.div_euclid(1_000_000) / 60).rem_euclid(60),
+        }
     }
 
     /// `unlight_charactor_id` of the target's current card.
@@ -1292,7 +1295,8 @@ impl World {
             }
             "use_ogre_arm_passive" => {
                 if pe(self, PASSIVE_OGRE_ARM) && self.ents[owner].initiative && self.duel.tmp_damage > 0 {
-                    self.duel.tmp_damage *= pow(self, PASSIVE_OGRE_ARM);
+                    // `(duel.tmp_damage * pow).to_i`
+                    self.duel.tmp_damage = Num::I((self.duel.tmp_damage * pow(self, PASSIVE_OGRE_ARM)).to_i());
                 }
             }
             "finish_ogre_arm_passive" => self.finish_passive(s, i, PASSIVE_OGRE_ARM),

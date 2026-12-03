@@ -1612,8 +1612,9 @@ impl World {
             "use_precision_fire_feat_damage" => {
                 if fe(self, FEAT_PRECISION_FIRE) {
                     self.set_fe(s, i, FEAT_PRECISION_FIRE, false);
-                    let c = self.cv(s, i, "precision_fire_arrow_const").i();
-                    if self.ents[foe].distance == 3 && c > 2 {
+                    // `foe.distance == 3 && @precision_fire_arrow_const > 2` reads the constant only at distance 3.
+                    if self.ents[foe].distance == 3 && self.cv(s, i, "precision_fire_arrow_const").i() > 2 {
+                        let c = self.cv(s, i, "precision_fire_arrow_const").i();
                         let se = self.second_entrant();
                         let d = self.attribute_damage(s, i, ATTRIBUTE_CONSTANT, foe, c - 2);
                         self.damaged_event(se, d);
