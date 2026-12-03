@@ -779,6 +779,8 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 全角色掃場：`capture_match_3v3.py --rule 1 --scenario finish --aggressive --wait 5 --host-roster A,B,C --guest-roster D,E,F`，一場約 9 分鐘。`--wait` 是對戰結束後的停留秒數，不是逾時。看記錄裡有沒有 `uncertain`、頁面錯誤，以及回合是否停在同一階段超過一分鐘。移動階段倒下的重現：Ruby 加 `--duel-events '1:buff=1/1/9'`，對戰用 `--host-roster 421,1,41 --guest-roster 1,41,351 --scenario finish --draw`。
 
+獎勵骰固定候選：`run.py serve … --reward-plan 'event_card@11,weapon_card@58,own_card@12,random_card@16'`（`reward-probe.rb` 包住 `Reward#select_genre`，不改 `app/server`），加 `--duel-events '1:damage=1/99'`，再以 `--map 22 --quest 579` 打第一格的獎勵骰地形。每筆是「genre@RewardData 列」，依候選順序取用。
+
 怪物技能掃場：只站在後段地格或襲擊裡的 CPU 牌組，用 `run.py serve … --quest-enemy` 啟動原版 Ruby（以 `-r tools/legacy-server/quest-enemy-probe.rb` 包住 `Avatar#get_land_enemy`，不改 `app/server`），再以 `capture_quest_buffs.py --map 108 --quest 10432 --roster 5,15,25 --enemy <cpu_card_datas.id>` 打第一格。腳本在發任務後把「頭像 ID 與 CPU 牌組 ID」寫進 `<Ruby 工作目錄>/quest-enemy.txt`，Ruby 每次進格都重讀這個檔，只替換原本就有敵人的格子。復活角色（`chara_cards.kind` 8，ID 2001 起）是玩家卡，直接放進 3vs3 掃場。
 
 原版 Flash 任務戰鬥：`capture_quest_flash.py --server <Ruby 工作目錄> --out <輸出> --map 108 --quest 10432 [--enemy 10061] --click 462,240,8000 --click 590,51,6000 --click 37,88,8000 --click 222,120,10000 --seconds 900`。四個點依序是大廳 QUEST、任務清單第一列、START、第一格；之後每 4 秒存一張舞台，任一階段燈亮就按 OK（不出牌）。Flash 的 SWF 只連 port offset 7900 的那組 Ruby。加 `--inspect N` 時從第 N 張起每張都滑入並翻看敵方卡（存 `inspect-NNN-front/back.png`）；新版對應 `capture_quest_buffs.py --inspect-turn N`，從第 N 回合起每回合攻防時翻看一次，並另存結算畫面穩定後的 `quest-result-ready.png`。Flash 加 `--after X,Y[,WAIT]` 在對戰迴圈後依序按下（結算 OK 約 `(656,616)`，要等結算動畫約 25 秒），新版加 `--after-result` 自動按結算與任務結束面板的 OK。

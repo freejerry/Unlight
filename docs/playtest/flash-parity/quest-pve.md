@@ -666,7 +666,7 @@ AP 更新時點（原始碼比對）：Ruby 的 `check_level_up` 只送 `SC leve
 | 固定舞台與輸入區 | 780 × 680 舞台。Next、Get／Exit、High、Low 的 80 × 80 有效區中心分別為 `(312,189)`、`(448,189)`、`(380,120)`、`(380,258)`。進入猜骰後收起 Next／Get，收到一輪結果後才開放領取或離開。骰子相機的原始縮放視窗為 780 × 680，原點距舞台 `(60,35)`。 |
 | 圖層與停幀 | 卡框、說明、圖示、標題依原版順序合成。Premium Rank 空星白線透明度為 `64/255`，金星遮罩跟隨 Ruby 的排名值。比較數字使用原版 2–12 畫格。擲骰、成功／失敗及 Get 的圖層與畫格列在素材清單。 |
 
-候選框、按鈕、數字與骰子沿用原版素材。倍率、加成和結算數字在領取前留白，收到 `SC126` 後才由左至右淡入。勝負、盤面更新與可領取狀態跟隨原 Quest 回覆。下方另列原版的道具窗、重擲與補正。終局獎勵及活動專用道具仍待實跑。[共用戰果場景](../../../app/client/src/view/scene/game/ResultScene.as#L478) · [原版控制與有效區](../../../app/client/src/view/image/game/ResultFrame.as#L506) · [原版獎勵骰相機](../../../app/client/src/view/scene/game/ResultDiceManager.as#L38) · [原版獎勵回覆](../../../app/server/src/controller/duel_controller.rb#L1587) · [素材座標與來源](../../../source-login/quest-result-art/index.json)
+候選框、按鈕、數字與骰子沿用原版素材。倍率、加成和結算數字在領取前留白，收到 `SC126` 後才由左至右淡入。勝負、盤面更新與可領取狀態跟隨原 Quest 回覆。下方另列原版的道具窗、重擲與補正。活動專用道具由 `CHARA_VOTE_EVENT` 與 `HIGH_LOW_EVENT_REWARD_ENABLE` 控制，原版 `locale_constants.rb_sb` 兩者皆為 false，不會出現。怪物的 wild item 由 `MonsterTreasureInventory#get_treasure` 轉成角色卡、事件／裝備卡或道具候選，沿用同一組卡面。[共用戰果場景](../../../app/client/src/view/scene/game/ResultScene.as#L478) · [原版控制與有效區](../../../app/client/src/view/image/game/ResultFrame.as#L506) · [原版獎勵骰相機](../../../app/client/src/view/scene/game/ResultDiceManager.as#L38) · [原版獎勵回覆](../../../app/server/src/controller/duel_controller.rb#L1587) · [素材座標與來源](../../../source-login/quest-result-art/index.json)
 
 - 隔離 Ruby 用原版搜尋種子 190 取得 q568。兩戰使用對局種子 1。Lv5 古魯瓦爾多的兩場各一回合，第 5 格底骰 `1,6`，選 High 擲出 `6,1`，同點由 Ruby 判成功。真正 `SC11` 寫入「時間沙漏」，`SC38` 回覆的角色卡持有欄為空。R5 的兩場各兩回合，高低骰同為同點成功，SQLite 則在 Binder 找到 `SC38` 指定的新古魯瓦爾多 Lv3。[原版五個獎勵場次](/workspace/shared/unlight-web-port/flash-parity/quest-reward-dice-source/README.md)
 - 新版以同一 Lv5 牌組和種子跑完整條 `1→5`，骰面、候選與原版模型吻合。確定時間沙漏入庫後，第一次 OK 淡出獎勵卡並顯示原始升級提示，第二次 OK 返回原 Quest。SQLite 為 151 Gem／290 EXP、Lv7、AP 8/8，保留進度 34、傷勢 4 及 Deck 1，原路線開放格 7。兩版的同條件候選擷取仍可看見 Flash 相容版左上角的偵錯文字。[同條件候選並排](/workspace/shared/unlight-web-port/flash-parity/quest-high-low-live/lv5-offer-comparison.png) · [新版升級提示](/workspace/shared/unlight-web-port/flash-parity/quest-high-low-live/qa-item/11a-authoritative-bonus-level-up.png) · [新版返回與存檔](/workspace/shared/unlight-web-port/flash-parity/quest-high-low-live/qa-item/quest-high-low-wire.json)
@@ -719,6 +719,16 @@ q568 的第 5 格也可在真正戰鬥敗北後進入獎勵骰。隔離角色使
 兩版直接 Get 都只送一次 `CS38`，SQLite 和客戶端均由 142 增至 145 Gem，EXP 維持 226，實體庫存不變。新版額外暫緩 `SC38`，確認 `SC10` 與 `SC126` 先到時，仍須等齊真正領取回覆才顯示總計及開放 OK。兩次本機 OK 後可按 Back 正常關閉 Quest。[直接 Get 並排](/workspace/shared/unlight-web-port/flash-parity/quest-highlow-terminal-live/direct-terminal-settlement-comparison.png) · [重跑測例](qa.md#重跑高低獎勵骰)
 
 原版混音已在兩次試跑分別辨識猜錯的 `ulse19`、敗北的 `ulse15`、Get 的 `ulse17`，以及返回地圖和大廳的原曲。新版瀏覽器驗證獎勵骰音效的觸發順序及成功播放。返回地圖的容量 `0/4` 已改用原版 12 px 明朝體，沿用原舞台定位，以 CSS 黑色光暈對應 Flash 濾鏡。滿額顏色採來源的純紅，這次實跑驗到未滿的白字。[原版 Exit 混音](/workspace/shared/unlight-web-port/flash-parity/quest-highlow-terminal-exit-original/high/audio-summary.json) · [原版 Get 混音](/workspace/shared/unlight-web-port/flash-parity/quest-highlow-terminal-direct-original/take/audio-summary.json) · [容量修正並排](/workspace/shared/unlight-web-port/flash-parity/quest-highlow-terminal-live/quest-list-capacity-comparison.png) · [原版容量標籤](../../../app/client/src/view/scene/quest/QuestList.as#L100)
+
+#### 事件卡、裝備卡與角色卡獎品（2026-12-03）
+
+原版獎勵機率很少出現事件卡與裝備卡，改用 `run.py --reward-plan` 固定候選（[獎勵探針](../../../tools/legacy-server/reward-probe.rb)）。Q579 第一格是獎勵骰地形，`--duel-events '1:damage=1/99'` 讓敵方第 1 回合倒下。兩版都由 `--map 22 --quest 579` 進場，看到同一組四張候選，再直接 Get。
+
+- `event_card@11,weapon_card@58,own_card@12,random_card@16`：候選為事件卡「劍1卡」、裝備卡 5000、艾伯李斯特 Lv2 與隨機角色卡。兩版卡面、數量和 GET CHANCE 框一致。Get 後 `SC12` 發事件卡 1，SQLite 的 `chara_card_slot_inventories` 新增 kind 2、卡 1。 [Flash 與新版](images/reward-slot-cards-flash-vs-new.jpg)
+- `own_card@12,...`：Get 艾伯李斯特 Lv2，領取後卡面停在上方，HP 9／ATK 5／DEF 5 兩版逐字相同。Binder 新增角色卡 2。 [Flash 與新版](images/reward-character-card-flash-vs-new.jpg)
+- 這次對照找到新版的問題：Get 之後的名冊更新會把已隨 HUD 淡出的敵方名牌與候補分頁重新顯示在結果畫面左上角。Flash 結果畫面沒有這些分頁。改為 HUD 離場後兩個分頁保持隱藏。
+
+Flash 用 `capture_quest_flash.py --after 657,616 --after 448,189` 依序按戰果 OK 與 Get。新版 `capture_quest_buffs.py` 的自動領取會在每次按下後 3 秒存 `host-after-*.png`。
 
 第一張地圖已在 Chromium 以實際 Quest 認證、Back 及隔離 Ruby 連線驗證。中繼另驗 Chromium 端與伺服器端各 25 次正常關閉，均為 `1000` 且 `wasClean=true`。三次測試 TCP 重設得到 `1011`，畫面在收不到確認時會保留重登入提示。[地圖與兩筆庫存並排](/workspace/shared/unlight-web-port/flash-parity/quest-map/quest-map-inventory-comparison.png) · [重跑方法](qa.md#重跑任務地圖的庫存及返回)
 

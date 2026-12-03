@@ -2761,6 +2761,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     return inspected;
   }
   battle.dataset.multi = String(encounter.duel.multi === true);
+  // Set once the result scene has taken the HUD away: a later roster update must not bring a tab back.
+  let chromeLeft = false;
   const reserveTabs = createQuestBattleReserve(battle, {
     artwork: hud.characterChange?.reserveTab, definitions, signal, readNextGrowth, unknownHp: audience ? '0' : '',
     inspect: (parent, definition, row, damage, cardSignal) => inspectRosterCard(
@@ -2930,7 +2932,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       }
       return index === active.index ? { ...card, hp, alive: hp === null ? null : hp > 0, faceDefeated } : card;
     });
-    opponentTab.update({ ...party, cards }, false, { enabled: opponentInspectionEnabled });
+    opponentTab.update({ ...party, cards }, chromeLeft, { enabled: opponentInspectionEnabled });
   }
 
   function setOpponentInspectionEnabled(enabled) {
@@ -3916,6 +3918,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       ...pieces.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 500, signal))]);
     if (signal.aborted || !isCurrent()) return;
     for (const node of pieces) node.hidden = true;
+    chromeLeft = true;
     battle.dataset.watchFinish = 'returning';
     returnToMap?.();
   }
@@ -3943,6 +3946,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       ...pieces.map(node => animate(node, [{ opacity: 1 }, { opacity: 0 }], 500 / 1.7, signal))]);
     if (signal.aborted || !isCurrent()) return;
     for (const node of pieces) node.hidden = true;
+    chromeLeft = true;
     showTable('blank');
     connectMatchReward();
     duelResult = mountQuestDuelResult(battle, {
@@ -4246,7 +4250,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     const outcome = latest.outcome;
     const battleInspectable = !['uncertain', 'closed'].includes(latest.phase)
       && latest.exchange?.phase !== 'uncertain';
-    reserveTabs?.update(visualRoster()?.player, pickingPlayer || changingPlayer, {
+    reserveTabs?.update(visualRoster()?.player, pickingPlayer || changingPlayer || chromeLeft, {
       enabled: battleInspectable && !outcome?.duel && latest.phase !== 'terminal',
     });
     // SC41 can arrive during the final exchange. Flash keeps the foe card interactive until the HUD leaves.
