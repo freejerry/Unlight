@@ -1,0 +1,36 @@
+#!/bin/bash
+# full regression stream B on Rust with the latest frontend
+cd /tmp/accept
+./sop-lobby.sh 'refresh|apqa|--refresh-user USER --refresh-password-file PW|' >> /tmp/accept/reg-B.out 2>&1; echo "## 1/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'questmap|questqa|--quest-user USER --quest-password-file PW|/tmp/accept/questqa.rb' >> /tmp/accept/reg-B.out 2>&1; echo "## 2/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'qstart|qsa|--quest-start-user USERq --quest-start-password-file PW|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 3/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'fault-start|qfa|--quest-start-user USERq --quest-start-password-file PW --quest-start-fault start|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 4/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'fault-land|qfb|--quest-start-user USERq --quest-start-password-file PW --quest-start-fault land|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 5/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'fault-ready|qfc|--quest-start-user USERq --quest-start-password-file PW --quest-start-fault ready|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 6/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'fault-move|qfd|--quest-start-user USERq --quest-start-password-file PW --quest-start-fault move|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 7/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'fault-combat|qfe|--quest-start-user USERq --quest-start-password-file PW --quest-start-fault combat|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 8/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'next-turn|qnt|--quest-start-user USERq --quest-start-password-file PW --quest-next-turn|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 9/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'terminal-return|qtr|--quest-start-user USERq --quest-start-password-file PW --quest-terminal return|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 10/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'terminal-late|qtl|--quest-start-user USERq --quest-start-password-file PW --quest-terminal late|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 11/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'terminal-defeat|qtd|--quest-start-user USERq --quest-start-password-file PW --quest-terminal defeat|/tmp/accept/fx-defeat.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 12/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'record|qrec|--quest-start-user USERq --quest-start-password-file PW --lobby-record|/tmp/accept/mkuser2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 13/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'item-populated|ita|--quest-start-user USERq --quest-start-password-file PW --lobby-item populated|/tmp/accept/fx-item-populated.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 14/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'item-empty|itb|--quest-start-user USERq --quest-start-password-file PW --lobby-item empty|/tmp/accept/fx-item-empty.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 15/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'item-potion|itc|--quest-start-user USERq --quest-start-password-file PW --lobby-item potion|/tmp/accept/fx-item-potion.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 16/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'selectable|sela|--quest-start-user USERq --quest-start-password-file PW --lobby-selectable claim|/tmp/accept/fx-selectable.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 17/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'main-use|itemdrawpot|--quest-start-user USERq --quest-start-password-file PW --lobby-main-item-use|/tmp/accept/fx-main-use.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 18/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'next-land|qnl|--quest-start-user USERq --quest-start-password-file PW --quest-next-land|/tmp/accept/fx-nextland.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 19/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'next-land2|qnl|--quest-start-user USERq --quest-start-password-file PW --quest-next-land|/tmp/accept/fx-nextland.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 20/32 done" >> /tmp/accept/reg-B.out
+UNLIGHT_DUEL_SEED=0 ./sop-lobby.sh 'q3|qq3|--quest-start-user USERq --quest-start-password-file PW --quest-complete-q3|/tmp/accept/fx-nextland.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 21/32 done" >> /tmp/accept/reg-B.out
+UNLIGHT_DUEL_SEED=0 ./sop-lobby.sh 'q3ach|qqa|--quest-start-user USERq --quest-start-password-file PW --quest-complete-q3 --lobby-achievements|/tmp/accept/fx-q3ach.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 22/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'peace-empty|pea|--quest-start-user USERq --quest-start-password-file PW --quest-peaceful empty|/tmp/accept/fx-peace-empty.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 23/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'peace-gem|peb|--quest-start-user USERq --quest-start-password-file PW --quest-peaceful gem|/tmp/accept/fx-peace-gem.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 24/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'peace-gem3|pec|--quest-start-user USERq --quest-start-password-file PW --quest-peaceful gem --quest-peaceful-gem-slot 3|/tmp/accept/fx-peace-gem.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 25/32 done" >> /tmp/accept/reg-B.out
+UNLIGHT_DUEL_SEED=0 ./sop-lobby.sh 'peace-win|pwa|--quest-start-user USERq --quest-start-password-file PW --quest-peaceful empty --quest-peaceful-complete win|/tmp/accept/fx-peace-empty.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 26/32 done" >> /tmp/accept/reg-B.out
+UNLIGHT_DUEL_SEED=0 ./sop-lobby.sh 'peace-defeat|pwb|--quest-start-user USERq --quest-start-password-file PW --quest-peaceful empty --quest-peaceful-complete defeat|/tmp/accept/fx-peace-empty-def.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 27/32 done" >> /tmp/accept/reg-B.out
+UNLIGHT_DUEL_SEED=0 ./sop-lobby.sh 'peace-gem-win|pwc|--quest-start-user USERq --quest-start-password-file PW --quest-peaceful gem --quest-peaceful-complete win|/tmp/accept/fx-peace-gem.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 28/32 done" >> /tmp/accept/reg-B.out
+UNLIGHT_DUEL_SEED=1 ./sop-lobby.sh 'peace-gem3-win|pwd|--quest-start-user USERq --quest-start-password-file PW --quest-peaceful gem --quest-peaceful-gem-slot 3 --quest-peaceful-complete win|/tmp/accept/fx-peace-gem.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 29/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'friend-pop|fpane|--quest-start-user USER --quest-start-password-file PW --lobby-friend populated|/tmp/accept/fx-friend.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 30/32 done" >> /tmp/accept/reg-B.out
+./sop-lobby.sh 'selectable-multi|pwd|--quest-start-user USERq --quest-start-password-file PW --lobby-selectable multiple|/tmp/accept/fx-selectable2.rb|' >> /tmp/accept/reg-B.out 2>&1; echo "## 31/32 done" >> /tmp/accept/reg-B.out
+UNLIGHT_HALLS_MUTATION_PLAYER=hallfixtureqa ./sop-lobby2.sh "ap-med|hallfixtureqa|lobby-halls-mutation-fixture.rb main-item-ap-medicines|--quest-start-user USER --quest-start-password-file PW --lobby-main-item-ap-medicines" >> /tmp/accept/reg-B.out 2>&1; echo "## 32/32 done" >> /tmp/accept/reg-B.out
+echo REGDONE >> /tmp/accept/reg-B.out
