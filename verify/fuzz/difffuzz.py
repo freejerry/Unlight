@@ -3,7 +3,7 @@ the same random command sequences and compares every reply.
 
 usage: difffuzz.py --seed S --players 2-300 --steps 40 --services lobby,data,quest,global-chat --out run.jsonl
 Both stacks must have been started from the same snapshot (stack.sh)."""
-import argparse, json, random, re, sqlite3, struct, sys, threading, time
+import argparse, os, json, random, re, sqlite3, struct, sys, threading, time
 from fuzzlib import *
 
 H = '127.0.0.1'
@@ -152,6 +152,8 @@ class Gen:
 
 # ------------------------------------------------------------------ normalisation
 TIME_FIELDS = re.compile(r'(remain_time|rest_time|_at$|time$|end_at|find_time|crypted_sign|server_pub_key|limit_rest)')
+RID = re.compile(r'\b(?=[0-9a-f]*[a-f])[0-9a-f]{10,11}\b')
+PORTS = re.compile(r'\b(13|14|15)0(\d\d)\b')
 DT = re.compile(r'\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(\.\d+)?( ?(UTC|\+0000|Z))?')
 
 
@@ -161,7 +163,9 @@ def norm_fields(name, fields):
         if TIME_FIELDS.search(k):
             v = '<T>'
         elif isinstance(v, str):
-            v = DT.sub('<DT>', v)
+            v = RID.sub('<RID>', PORTS.sub(lambda m: 'P' + m.group(2), DT.sub('<DT>', v)))
+        elif isinstance(v, int) and 13000 <= v < 16000 and v % 1000 < 100 and 'port' in k:
+            v = 'P%02d' % (v % 1000)
         out.append((k, v))
     return [name, out]
 
@@ -331,6 +335,8 @@ def run_sequence(seq_seed, user, pw, service, steps, master, out, opts):
         nd_here = ka != kc
         nd_seen = nd_seen or nd_here
         same = ka == kb or (nd_here and kb == kc)
+        if os.environ.get('FZ_ALLSTEPS'):
+            print('   step %d %s %s %s same=%s' % (step, cmd['name'], args, desc, same), flush=True)
         if not same:
             ndiff += 0 if nd_here else 1
             out.write(json.dumps(dict(kind='step', seed=seq_seed, user=user, service=service, step=step, cmd=cmd['name'],

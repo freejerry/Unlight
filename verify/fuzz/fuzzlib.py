@@ -13,7 +13,7 @@ SERVICE_TABLE = {
     'raid': 'raidcommand', 'raid-chat': 'raidchatcommand', 'raid-data': 'raiddatacommand',
     'raid-rank': 'raidrankcommand',
 }
-PORT_OFFSET = {'auth': 1, 'lobby': 2, 'data': 3, 'quest': 5, 'global-chat': 20}
+PORT_OFFSET = {'auth': 1, 'lobby': 2, 'data': 3, 'quest': 5, 'chat': 6, 'match': 7, 'game': 8, 'watch': 9, 'raid': 10, 'raid-chat': 11, 'raid-data': 12, 'raid-rank': 13, 'global-chat': 20}
 
 
 def recv_index(service, name):
@@ -251,7 +251,13 @@ class Conn:
                 break
             for m in fr:
                 if m[0] == self.ka_reply:
-                    return msgs, True
+                    # Rust can write the keep-alive reply ahead of the previous command's own
+                    # reply (D15); pick up what follows within a short window.
+                    rest = [x for x in fr[fr.index(m) + 1:] if x[0] != self.ka_reply]
+                    if BARRIER_DRAIN:
+                        rest += [x for x in self.collect(quiet=BARRIER_DRAIN, maxwait=1.0) if x[0] != self.ka_reply]
+                    self.after_ka = rest
+                    return msgs + rest, True
                 msgs.append(m)
             if self.closed and not self.buf:
                 break
@@ -266,6 +272,7 @@ class Conn:
 
 
 AUTH_QUIET = 0.4
+BARRIER_DRAIN = 0.25
 
 
 def auth_login(host, base, user, pw, srp_rand=None):

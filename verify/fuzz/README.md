@@ -38,4 +38,13 @@ cd verify/fuzz && BUNDLE_GEMFILE=$PWD/Gemfile bundle install
 | `framing_probe.py` | 封包框架邊界案例 |
 | `sweep_trunc.py` | 每個命令逐位元組截短（`trunc`）或在每個字串欄位放 NUL（`nul`） |
 
+| `seedduel.rb` | 原版的預先載入檔：`FZ_DUEL_SEED` 設定時，在每個 `MultiDuel` 建立前 `srand`（Rust 用 `UNLIGHT_DUEL_SEED`）；並讓 `Module#name` 回傳可修改的字串（見下） |
+| `mk_duel_db.py`、`seed_raid.rb` | 對戰用快照：每個角色一個可開打的任務、fz0100 起 3 張卡的牌組、fz0023 起各一個渦 |
+| `duelfuzz.py` | 任務對戰（`--mode raid` 為渦戰）：依當下階段與手牌選命令，三套伺服器同送，最後比對整段訊息與每回合的訊息集合 |
+| `pvpfuzz.py` | 雙人對戰：Match 建房、加入、Game 開打，兩邊輪流出命令；`--watch` 加一名觀眾從 Watch 觀戰 |
+| `replay_duel.py` | 在另兩套伺服器（`stack.sh up ruby3|rust2`）重播一場記錄下來的對戰，逐步印出回覆 |
+| `b2b.py`、`ttl_probe.py`、`late.py` | D15（回覆順序）、D16（快取到期）的重現與遲到回覆檢查 |
+
+第二輪環境：`stack.sh` 啟動全部 13 個服務，並在每套伺服器的資料庫各放一列頻道（D14）。Ruby 2.7 的 `Module#name` 回傳凍結字串，原版（為 Ruby 1.9 寫）在渦戰、任務戰的結果階段對 AI 名稱 `force_encoding` 會丟例外、整場對戰停住；`seedduel.rb` 讓它回傳複本，等同舊版 Ruby 的行為。
+
 結果與可重現案例見 `FINDINGS.md`。

@@ -1,9 +1,9 @@
 # 差分模糊測試結果
 
 對象：`rust-backend` 分支 `c2403c8`；原版基準 `master` `015d92e`。
-範圍：Auth、Lobby、Data、Quest（不含對戰內容）、GlobalChat。Game、Match、Watch、Raid、Chat 與對戰引擎不在這一輪（見最後「沒有涵蓋」）。
+範圍：第一輪（D1–D13）Auth、Lobby、Data、Quest（不含對戰內容）、GlobalChat；第二輪（D14–D19）加上 Chat、Match、Game、Watch、Raid、RaidChat、RaidData、RaidRank 與對戰（Quest 對 CPU、雙人 PvP、觀戰、Raid 首領戰）。
 
-規則：原版的 bug 也要保留，所以每一項只寫「原版怎麼做、Rust 怎麼做」，不判斷哪邊比較好。每一項都在「兩套原版結果一致、Rust 不同」的條件下確認過，並用 `repro.py` 在新快照上重現。
+規則：原版的 bug 也要保留，所以每一項只寫「原版怎麼做、Rust 怎麼做」，不判斷哪邊比較好。每一項都在「兩套原版結果一致、Rust 不同」的條件下確認過，並在新快照上重現（第一輪用 `repro.py`，對戰用 `replay_duel.py` 或固定種子的 `pvpfuzz.py`）。
 
 重現前提：三套伺服器用同一份快照啟動（`stack.sh up ruby|rust|ruby2 seed4.db`），帳號 `fzNNNN` 的密碼是 `pwfzNNNN`。`repro.py 帳號 服務 '命令 參數…'`，`s:` 表示字串、`x:` 表示十六進位位元組、`raw:十六進位 命令編號` 送原始內容。
 
@@ -22,8 +22,14 @@
 | D9 | 沒有角色的帳號 | Quest `cs_get_quest` | 用臨時的空角色執行，地圖錯誤時回 `sc_error_no(31)` | 不回覆 |
 | D10 | 字串長度 | Auth `register`、`cs_open_social_register` 的 salt | 以位元組計算（8 位元組以上合格） | 以字元計算，多位元組 salt 被拒（結果 4），帳號沒有建立 |
 | D11 | 驗證 | Auth `cs_reregister` | salt 少於 8 位元組時驗證失敗，不更新 | 直接寫入，之後登入用的是新 salt |
-| D12 | 快取 | 所有用 memcached 的地方 | 每個服務啟動時 `CACHE.flush_all` | 快取放在同一個 SQLite 的 `rs_cache` 表（多出一張表），重啟後仍保留 |
+| D12 | 快取 | 所有用 memcached 的地方 | 快取在 memcached | 快取放在同一個 SQLite 的 `rs_cache` 表，資料庫多一張原版沒有的表（啟動時一樣清空） |
 | D13 | 迭代中刪除 | Data 登入時的 `quest_all_out`（avatar_quest_inventories） | 邊走訪邊從陣列刪除，緊接在被清掉那筆後面的一筆會被跳過，留在清單裡 | 每一筆都檢查，該清的全部清掉 |
+| D14 | 設定 | Match 找自己的頻道 | `matching.rb` 設 `SV_IP="0.0.0.0"`，但接著載入的 `server_ip.rb`（原始碼附的 `_orig` 是 `"localhost"`）把它蓋掉，實際用 `channels.host = 'localhost'` 找 | 固定用 `'0.0.0.0'` 找，不看 `server_ip.rb` |
+| D15 | 回覆順序 | Match（送給已登錄連線的回覆都經過佇列） | 依命令順序回覆 | 命令後緊接 `cs_keep_alive` 時，`sc_keep_alive` 先送出，前一個命令的回覆排在後面 |
+| D16 | 快取到期 | 所有有 TTL 的快取（例：RaidChat 留言清單 10 秒） | memcached 以整秒時鐘計算，項目在設定後 9～10 秒間失效 | 精確到微秒，滿 10 秒才失效；邊界上 Rust 仍回舊清單 |
+| D17 | 字串編碼 | Chat `cs_message_audience` | 觀戰房間名稱與訊息都含非 ASCII 時，記錄 log 的字串串接丟 `incompatible character encodings`，不送訊息 | 正常送出 |
+| D18 | 對戰例外 | Game／Raid 的 `cs_move_card_add`、`cs_attack_card_add`、`cs_deffence_card_add`，卡片 id 不存在（0、-1） | `ActionCard[id]` 是 `nil`，在事件包裝內丟 `NoMethodError`，事件 context 沒有收尾；同一名玩家下一次同類命令（即使是合法卡）被吞掉，沒有任何訊息 | 無效 id 忽略，下一次合法的出牌照常成功（多一則 `sc_entrant_move_card_add_action`，移動結果的 `list` 也不同） |
+| D19 | 對戰例外 | Game／Raid `cs_set_direction` 送 -1、0、1、2、3 以外的值（例如 5） | `@direction` 照存；移動決定時 `get_direction` 回 `nil`，`determine_move` 丟 `undefined method '*' for nil`，整場對戰停住，兩邊都不再收到訊息 | 當成 0，照常進入移動決定與戰鬥 |
 
 ## 每一項的細節與重現
 
@@ -180,7 +186,7 @@ python3 repro.py fz0138 auth "register s:rr1 s:a s:12345678 s:ab 0" "cs_reregist
 
 ### D12 快取
 
-原版用 memcached，每個服務啟動時 `CACHE.flush_all`。Rust 把同樣的鍵放在同一個 SQLite 的 `rs_cache(key, value, expires_at)` 表，所以資料庫多一張原版沒有的表，排行榜等快取在重啟後仍留著，到期才失效。序號輸入錯誤鎖定（`serial_error:uid`）在 Rust 是記憶體內，測過「錯 22 次、重啟、再試」兩邊一樣（都已解鎖）。目前沒有觀察到因此造成回覆不同，列出來是因為資料庫內容不同。
+原版用 memcached。Rust 把同樣的鍵放在同一個 SQLite 的 `rs_cache(key, value, expires_at)` 表，所以資料庫多一張原版沒有的表。Rust 每個服務啟動時也會清空這張表（對應原版 `CACHE.flush_all`），第一輪報告寫「重啟後仍保留」是錯的，已更正。序號輸入錯誤鎖定（`serial_error:uid`）在 Rust 是記憶體內，測過「錯 22 次、重啟、再試」兩邊一樣。到期時間的精度另見 D16。
 
 ### D13 Data 登入清理任務時跳過一筆
 
@@ -203,6 +209,65 @@ sqlite3 <各自的資料庫> "select id,avatar_id,before_avatar_id,status from a
 
 fz0002（角色 4）的任務依序是 5（狀態 6）、6（進行中）、7（失敗）、8（未發現）。原版清掉 6，跳過 7，7 留在 `sc_avatar_info` 的任務清單裡，資料庫 `avatar_id=4`。Rust 把 6、7 都清掉（7 變成 `avatar_id=0, before_avatar_id=4`），清單裡沒有 7，也多寫一筆 `quest_clear_logs`。fz0034 的 71/72 同樣。
 
+### D14 Match 用哪個 host 找頻道
+
+`matching.rb` 先設 `SV_IP = "0.0.0.0"`，接著 `require 'unlight'` 載入 `server_ip.rb`，再設一次 `SV_IP`（Ruby 只警告 `already initialized constant`，值被換掉）。原始碼附的 `server_ip.rb_orig` 是 `"localhost"`，所以原版用 `Channel.filter(host: "localhost", port: 埠)` 找頻道。Rust 的 `services/matching.rs` 固定查 `host = '0.0.0.0'`。
+
+在同一份 `channels` 資料下兩邊只有一邊找得到頻道：只有 `host='0.0.0.0'` 時，原版 log 是 `MatchServer: not regist Channel!!`，之後每個命令都丟 `undefined method ... for nil`；只有 `host='localhost'` 時換 Rust 找不到。測試環境因此在每套伺服器的資料庫各放一列自己的頻道（`stack.sh` 的 `chan`）。`server_ip.rb` 是部署時的設定檔，實際影響取決於部署時填的值。
+
+### D15 Match 的回覆順序
+
+Rust 的 Match 把要送給已登錄連線的封包放進該連線的佇列，`cs_keep_alive` 的回覆則直接寫出。命令與 `cs_keep_alive` 連著送時，順序會反過來：
+
+```
+python3 b2b.py fz0009
+13000 [('sc_error_no', 3.01), ('sc_keep_alive', 3.01)]
+14000 [('sc_keep_alive', 3.01), ('sc_error_no', 3.01)]
+```
+
+（`cs_create_room` 帶規則 -1 之後立刻送 `cs_keep_alive`。）原版依命令順序回覆。模糊測試工具的「keep-alive 當分界」因此在讀到 `sc_keep_alive` 後再多等 0.25 秒收齊；沒有這樣做時，Match 的每個回覆在比對上都會錯開一格。
+
+### D16 快取到期的精度
+
+memcached 的時鐘以秒為單位：在第 r 秒（小數部分 f）設定、TTL 10 的項目，在 r + (10 - f) 秒失效，也就是設定後 9～10 秒之間。Rust 的 `rs_cache` 用微秒時間，剛好 10 秒才失效。在邊界上，原版已重新查資料庫，Rust 仍回快取。
+
+可觀察的例子是 RaidChat 留言清單（`prf_comment_#{id}`，TTL 10 秒；快取不存在時查最近 5 分鐘的留言）：
+
+```
+python3 ttl_probe.py fz0163 779
+set A            兩邊都回 A-old
+t+298.1 request 1  兩邊都回 A-old（清單被快取）
+t+307.9 request 2  原版：不回覆（快取已失效，重新查詢時 A-old 已超過 5 分鐘）
+                   Rust：回 A-old（快取還在）
+```
+
+隨機序列裡也遇到一次（raid-chat，原版的清單少了 5 分鐘前的三則留言）。
+
+### D17 觀戰聊天室的編碼例外
+
+```
+python3 repro.py fz0161 chat "cs_audience_channel_in s:日本" "cs_message_audience s:abc" "cs_message_audience s:漢"
+```
+
+原版 `cs_message_audience` 第一行寫 log：`"... #{msg.force_encoding("UTF-8")} : #{@watch_room_id}"`。房間名稱是從封包讀的 ASCII-8BIT 字串，訊息被轉成 UTF-8；兩者都含非 ASCII 時串接丟 `incompatible character encodings: UTF-8 and ASCII-8BIT`，訊息沒有送出。房間名稱或訊息其中一個是純 ASCII 就正常。Rust 兩種情況都送出。原版其他地方也有把封包字串和 UTF-8 字串串接的 log，這一輪只在這個命令觀察到。
+
+### D18 出牌命令帶不存在的卡片 id
+
+```
+# 兩套重播用伺服器（stack.sh up ruby3|rust2 /tmp/fz/raid.db，FZ_DUEL_SEED=12345）都剛啟動時：
+python3 replay_duel.py cases/raid_fz0038.jsonl fz0038 16000 17000 --mode=raid
+```
+
+第 27 步 `cs_move_card_add [-1, 0, True]`：原版 `Entrant#move_card_add` 第二行 `ActionCard[cards[0]].event_no` 對 `nil` 丟例外（log：`RaidServer: [docommand:] fatal error undefined method 'event_no' for nil`），例外發生在 `regist_event` 產生的 `move_card_add_action` 裡、`event_finish` 之前，`@move_card_add_action_context` 留著沒有清。第 28 步合法的 `cs_move_card_add [16, 0, False]`（16 在手牌裡）原版沒有任何訊息，Rust 回 `sc_entrant_move_card_add_action(player 1, index 0, id 16)`，之後回合結束的 `sc_duel_determine_move_phase` 原版 `list=""`、Rust `list="16"`，整場訊息數 131 對 132。兩份原版一致。`battle_card_add`（攻擊、防禦出牌）是同樣的寫法，id 0 時原版 log 也有相同例外。
+
+### D19 移動方向超出範圍
+
+```
+python3 pvpfuzz.py --pairs 108-108 --steps 200 --seed 1 --watch   # 指令序列存在 cases/pvp_fz0108_dir5.json
+```
+
+第 192 步 B 送 `cs_set_direction [5]`。原版 `set_direction` 只檢查 `forbidden_direction?`，5 照存；回合的移動決定 `MultiDuel#determine_move` 算 `@alpha.get_direction*@alpha.move_point.abs`，`get_direction` 的 `case` 沒有對應值回 `nil`，丟 `undefined method '*' for nil`（log：`GameServer: [DUEL:] fatal error ... multi_duel.rb:382`）。之後這場對戰不再前進，兩名玩家與觀眾都停在 `sc_duel_move_card_drop_phase_finish`／`sc_entrant_move_action`。Rust 的 `get_direction` 對其他值回 0，繼續送出 `sc_duel_determine_move_phase`、攻擊階段開始等 7 則訊息（觀眾也一樣）。兩份原版一致。
+
 ## 覆蓋範圍
 
 - 隨機三方序列六輪，加上欄位截斷掃描、NUL 掃描、框架探測，共 52,676 步。
@@ -210,10 +275,20 @@ fz0002（角色 4）的任務依序是 5（狀態 6）、6（進行中）、7（
 - 參數：合法值（從回覆和資料庫取得的 id、商店商品、任務 id），邊界值（0、-1、2^31-1、空字串、超長字串），錯誤狀態（未登入、沒有角色、重複、順序顛倒），格式錯誤（多餘位元組、截斷、未知命令編號、重送、NUL）。
 - 每一步比較回覆封包；每輪結束比較三份資料庫（忽略 `*_at` 欄位與兩套原版本身不一致的列）。
 
+第二輪（D14 以後）：
+
+- 單連線隨機序列：Chat、Match、Game、Watch、Raid、RaidChat、RaidData、RaidRank 共 140 條序列（r7 80 條、r8 60 條），每個服務的命令表全部打過。
+- 對戰（以 `seedduel.rb` 與 `UNLIGHT_DUEL_SEED` 固定每場對戰的亂數，兩份原版逐訊息一致）：
+  - Quest 對 CPU 20 場（每場 200 步）：17 場一致，1 場兩份原版本身不同，2 場有差但用 `replay_duel.py` 重放後一致（時序）。
+  - 雙人 PvP（Match 開房、加入、Game 開打）11 組：8 組一致，2 組為時序或原版本身不同，1 組因帳號沒有角色而跳過。
+  - 雙人 PvP 加觀戰者 7 組（含第 108 組重跑）：4 組三方逐訊息一致（含 263–303 則觀戰訊息），1 組是中斷測試造成的懲罰差，重跑的第 108 組找到 D19。第一次跑第 108 組時觀戰訊息有一則先後不同（多重集相同、兩名玩家的訊息一致），重跑時指令序列不同沒有重現，視為時序，未列為差異。
+  - Raid 首領戰 16 場（每場 150 步）：13 場一致，2 場兩份原版本身不同，1 場（fz0038）重放可重現，即 D18。
+- 對戰中的差異比較以「每回合訊息多重集」為準（兩名玩家或 AI 的訊息先後是時序）。
+
 ## 沒有涵蓋
 
-- Game、Match、Watch、Raid、RaidChat、RaidData、RaidRank、Chat 服務。
-- 對戰引擎（Quest 對戰與 Duel 內的回合處理）：結果依賴亂數，三方比較無法區分。
+- 對戰引擎只走過隨機步驟能到的路徑：沒有逐一觸發每張卡、每個技能與事件。
+- 多人同時連線的廣播（Chat 頻道、Raid 通知）只在重放環境逐條驗證，沒有大量並發。
 - 依賴亂數或時間的路徑：`cs_draw_lot`、登入獎勵、任務抽選的內容（只比較是否有回覆與格式）。
 - 原版的 MySQL 設定：兩邊都用 SQLite。
 
@@ -223,4 +298,6 @@ fz0002（角色 4）的任務依序是 5（狀態 6）、6（進行中）、7（
 - 缺 `script/constdata_keys.rb`（自己寫一份測試用金鑰）；`locale_constants.rb` 用 `_sb`；啟動加 `-roptparse`。
 - 伺服器程式呼叫 `.blank?` 但沒有載入：啟動時預先載入 `Sequel.extension :blank`，否則 CPU 任務對戰開始時會丟例外。
 - `import_csv_data.rb` 需要 nkf（用只去掉 CR 的替身）且讀 `sb/schizo_Card.csv` 會失敗（刪除該檔）。
+- Ruby 2.7 會凍結 `Module#name`，而 1.9 時代的程式對 AI 名稱呼叫 `force_encoding`，對戰會卡住：預先載入覆寫 `Module#name` 回傳複本（`seedduel.rb`）。
+- `server_ip.rb` 會蓋掉 `matching.rb` 的 `SV_IP`，所以原版查的是 host 為 `localhost` 的頻道（見 D14）。
 - 空資料庫沒有 CPU 玩家，Quest 會在 `Avatar.regist` 崩潰：先放一個 role 4 的玩家與角色（`seed_cpu.rb`）。
