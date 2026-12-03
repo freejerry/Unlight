@@ -272,8 +272,8 @@ def check_dedicated_slot(browser, args):
         return data
 
     def check_details(deck):
-        expect(deck.locator("#lobby-deck-slot-details")).to_have_css("font-size", "10px")
-        expect(deck.locator("#lobby-deck-slot-details")).to_have_css("letter-spacing", "1px")
+        expect(deck.locator("#lobby-deck-slot-caption")).to_have_css("font-size", "10px")
+        expect(deck.locator("#lobby-deck-slot-caption")).to_have_css("letter-spacing", "1px")
         for field, text in {
             "name": "凱旋之棘", "restriction": "艾伯李斯特", "level": "-", "cost": "1",
             "caption": "展現出征服者威嚴的儀式用長劍",

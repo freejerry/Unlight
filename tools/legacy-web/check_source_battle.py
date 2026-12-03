@@ -2295,11 +2295,12 @@ def check_enemy_first(page, stage, battle, directory, defense, *, foe_portrait=N
     assert len(reveal[3]) == 2 and not reveal[5], reveal
     expect(revealed).to_have_count(1, timeout=qa.TIMEOUT)
     expect(opponent.locator('[data-card-id]').first).to_be_visible(timeout=qa.TIMEOUT)
-    after = snapshot(page, stage, directory, '08-enemy-faces-after-authoritative-both-ok')
+    # The faces stay only until the sweep, so read them before the slower stage captures.
     faces = opponent.locator('[data-card-id]:visible')
     expect(faces).to_have_count(len(reveal[3]))
     expect(faces.locator('canvas:visible')).to_have_count(len(reveal[3]))
     assert faces.evaluate_all("""rows => rows.map(({dataset}) => [+dataset.cardId, dataset.up === 'true'])""") == reveal[3]
+    after = snapshot(page, stage, directory, '08-enemy-faces-after-authoritative-both-ok')
     both_faces = snapshot(page, stage, directory, '08-enemy-both-faces-after-authoritative-reveal')
     roll = battle.locator('#quest-battle-dice-roll')
     expect(roll).to_be_visible(timeout=qa.TIMEOUT)

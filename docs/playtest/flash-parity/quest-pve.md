@@ -716,7 +716,7 @@ q568 的第 5 格也可在真正戰鬥敗北後進入獎勵骰。隔離角色使
 
 ### 事件卡全種類、墓地發牌與事件發牌（2026-12-02）
 
-原版 `ACTION_EVENT_NO` 的每一種事件卡效果都在放下時立即發動，接著由 `use_action_card_event`（Quest `SC84`，Game `SC54`）把牌丟棄。新版依事件編號分三類處理：庫存類（0、18）、立即類（6–9、11–15、17、19，其中 6／7／8 回復 1／2／3 HP）與機會卡類（1–5 與聖杯 16，#1465–1482 每回合限 1 張）。對方的 `SC84` 不論牌 ID 都消去一張暫定牌背。速攻（事件 10）在原版 Ruby 沒有處理函式，新版不另作效果。
+原版 `ACTION_EVENT_NO` 的每一種事件卡效果都在放下時立即發動，接著由 `use_action_card_event`（Quest `SC84`，Game `SC54`）把牌丟棄。新版依事件編號分三類處理：庫存類（0、18）、立即類（6–9、11–15、17、19，其中 6／7／8 回復 1／2／3 HP）與機會卡類（1–5 與聖杯 16，#1465–1482 每回合限 1 張）。對方的 `SC84` 不論牌 ID 都消去一張暫定牌背。速攻（事件 10，事件卡 #41，實體 #1033–1050）在原版 Ruby 沒有 `occur_quick_event`：牌組帶這張卡時，`cs_match_start` 在 `ActionCard#regist_action_card_event` 拋出 `undefined method` 而中斷，對戰不會開始（2026-12-03 以 `--host-events 41,41,41 --guest-events 41,41` 實跑，Game 記錄留下 FATAL，兩端停在房間）。因此這張牌不會出現在實際對局，新版不另作效果。
 
 `sc_entrant_grave_dealed_event`（Quest `SC88`，Game `SC58`）由墓地 (40,205) 發牌，每張間隔 300 ms，兩方的張數都等於牌列長度。`sc_entrant_event_card_dealed_event`（Quest `SC90`，Game `SC60`）比照事件卡補牌。兩者都不扣牌庫數。
 
