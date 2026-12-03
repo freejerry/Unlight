@@ -4434,6 +4434,8 @@ async function renderBattleHud(battle, sourceAvatar, {
               if (['uncertain', 'closed'].includes(latest.phase)) { paint(latest.phase); return; }
               if (!advanceDefeatedChange(source)) return;
               startDraw(latest.turn);
+              // The next turn's deal can already be complete; no later packet would start it.
+              advance();
               return;
             }
             status.value = '等待角色更換。';
