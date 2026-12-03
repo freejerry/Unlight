@@ -116,7 +116,8 @@ struct PlayerRef {
 #[derive(Debug, Clone)]
 struct Room {
     id: String,
-    name: String,
+    /// The client's bytes as given (`force_encoding("UTF-8")` keeps invalid sequences).
+    name: Vec<u8>,
     stage: i64,
     rule: i64,
     option: i64,
@@ -124,7 +125,7 @@ struct Room {
     players: Vec<Option<PlayerRef>>,
     cpu_card_data_id: i64,
     dirty: bool,
-    info_str: String,
+    info_str: Vec<u8>,
     avatar_ids: Vec<i64>,
 }
 
@@ -369,15 +370,13 @@ async fn cpu_current_cards_ids(pool: &SqlitePool, id: i64) -> anyhow::Result<Str
     let cc: Option<Option<String>> =
         sqlx::query_scalar("SELECT chara_card_id FROM cpu_card_datas WHERE id = ?").bind(id).fetch_optional(pool).await?;
     let Some(cc) = cc else { anyhow::bail!("undefined method `current_cards_ids' for nil:NilClass") };
-    let cc = cc.unwrap_or_default();
+    let Some(cc) = cc else { anyhow::bail!("undefined method `split' for nil:NilClass") };
     let mut ret: Vec<String> = vec!["-1".into(); 3];
     if !cc.is_empty() {
-        let mut ids: Vec<&str> = cc.split('+').collect();
-        while ids.last() == Some(&"") {
-            ids.pop();
-        }
+        // The raw split strings, not integers.
+        let ids = crate::db::live_avatar::ruby_split(&cc, "+");
         for (i, s) in ids.iter().enumerate() {
-            let v = crate::db::achievement::ruby_to_i(s).to_string();
+            let v = s.to_string();
             if i < ret.len() {
                 ret[i] = v;
             } else {
@@ -525,6 +524,8 @@ impl MatchServer {
     /// The 60 s timer: `check_boot` then `update_login_count`.
     async fn check_boot(&self) -> anyhow::Result<()> {
         let mut st = self.st.lock().await;
+        // `server_channel` retries the lookup (and boot) while it is nil.
+        self.server_channel(&mut st).await?;
         if let Some(ch) = st.channel.clone() {
             let Some(ch) = self.load_channel(ch.id).await? else { anyhow::bail!("Record not found") };
             st.channel = Some(ch.clone());
@@ -594,9 +595,10 @@ impl MatchServer {
     }
 
     /// `room_info_str` of a room (recomputed when dirty).
-    async fn room_info_str(&self, room: &mut Room) -> anyhow::Result<String> {
+    async fn room_info_str(&self, room: &mut Room) -> anyhow::Result<Vec<u8>> {
         if room.dirty {
-            let mut ret: Vec<String> = vec![room.id.clone(), room.name.clone(), room.stage.to_string(), room.rule.to_string()];
+            let mut ret: Vec<Vec<u8>> =
+                vec![room.id.clone().into_bytes(), room.name.clone(), room.stage.to_string().into_bytes(), room.rule.to_string().into_bytes()];
             room.avatar_ids.clear();
             let full = room.players.len() == ROOM_CAP;
             let n_players = room.players.len();
@@ -617,24 +619,27 @@ impl MatchServer {
                 match &av {
                     Some(a) => {
                         room.avatar_ids.push(a.id);
-                        ret.extend([
-                            a.id.to_string(),
-                            a.name.clone(),
-                            a.level.to_string(),
-                            a.point.to_string(),
-                            a.win.to_string(),
-                            a.lose.to_string(),
-                            a.draw.to_string(),
-                        ]);
+                        ret.extend(
+                            [
+                                a.id.to_string(),
+                                a.name.clone(),
+                                a.level.to_string(),
+                                a.point.to_string(),
+                                a.win.to_string(),
+                                a.lose.to_string(),
+                                a.draw.to_string(),
+                            ]
+                            .map(String::into_bytes),
+                        );
                     }
                     None => {
                         room.avatar_ids.push(-1);
-                        ret.extend(std::iter::repeat("-1".to_string()).take(7));
+                        ret.extend(std::iter::repeat(b"-1".to_vec()).take(7));
                     }
                 }
                 if i < n_players && full && pid.is_some() {
                     if pid == Some(AI_PLAYER_ID) {
-                        ret.push(cpu_current_cards_ids(&self.pool, room.cpu_card_data_id).await?);
+                        ret.push(cpu_current_cards_ids(&self.pool, room.cpu_card_data_id).await?.into_bytes());
                     } else {
                         let Some(a) = av else { anyhow::bail!("undefined method `current_cards_ids' for nil:NilClass") };
                         // current_cards_ids refreshes the memoized avatar.
@@ -642,13 +647,13 @@ impl MatchServer {
                         if let Some(Some(p)) = room.players.get_mut(i) {
                             p.avatar = Some(fresh);
                         }
-                        ret.push(current_cards_ids(&self.pool, a.id).await?);
+                        ret.push(current_cards_ids(&self.pool, a.id).await?.into_bytes());
                     }
                 } else {
-                    ret.push("-1,-1,-1".into());
+                    ret.push(b"-1,-1,-1".to_vec());
                 }
             }
-            room.info_str = ret.join(",");
+            room.info_str = ret.join(&b","[..]);
             room.dirty = false;
         }
         Ok(room.info_str.clone())
@@ -660,7 +665,7 @@ impl MatchServer {
         &self,
         st: &mut State,
         player_id: i64,
-        name: &str,
+        name: &[u8],
         stage: i64,
         rule: i64,
         option: i64,
@@ -671,7 +676,7 @@ impl MatchServer {
         let id = format!("{:x}", md5::compute(seed.to_string().as_bytes()))[..11].to_string();
         let room = Room {
             id: id.clone(),
-            name: name.to_string(),
+            name: name.to_vec(),
             stage,
             rule,
             option,
@@ -679,7 +684,7 @@ impl MatchServer {
             players: vec![player_ref(&self.pool, player_id).await?],
             cpu_card_data_id,
             dirty: true,
-            info_str: String::new(),
+            info_str: Vec::new(),
             avatar_ids: Vec::new(),
         };
         st.rooms.insert(id.clone(), room);
@@ -718,7 +723,7 @@ impl MatchServer {
         Ok(ret)
     }
 
-    async fn broadcast_info(&self, st: &mut State, out: &mut Out, room_id: &str) -> anyhow::Result<String> {
+    async fn broadcast_info(&self, st: &mut State, out: &mut Out, room_id: &str) -> anyhow::Result<Vec<u8>> {
         let mut room = match st.rooms.map.get(room_id) {
             Some(r) => r.clone(),
             None => anyhow::bail!("undefined method `room_info_str' for nil:NilClass"),
@@ -734,7 +739,7 @@ impl MatchServer {
     }
 
     /// `@match.room_info_str` for a connection's own `@match` (which may have left the room list).
-    async fn own_room_info(&self, st: &mut State, pid: i64) -> anyhow::Result<String> {
+    async fn own_room_info(&self, st: &mut State, pid: i64) -> anyhow::Result<Vec<u8>> {
         let Some(mut room) = st.conns.get(&pid).and_then(|c| c.match_room.clone()) else {
             anyhow::bail!("undefined method `room_info_str' for nil:NilClass")
         };
@@ -885,7 +890,7 @@ impl MatchServer {
         out: &mut Out,
         pid: i64,
         uid: i64,
-        name: &str,
+        name: &[u8],
         (stage, rule, option, level): (i64, i64, i64, i64),
     ) -> anyhow::Result<()> {
         let ch = Self::channel(st)?;
@@ -921,7 +926,7 @@ impl MatchServer {
             out.to(pid, send::sc_create_room_id(&id));
             let info = self.broadcast_info(st, out, &id).await?;
             Self::set_match(st, pid, Some(&id));
-            tracing::info!("<UID:{uid}>GameServer: [create_room] id:{info}");
+            tracing::info!("<UID:{uid}>GameServer: [create_room] id:{}", String::from_utf8_lossy(&info));
         }
         Ok(())
     }
@@ -1096,7 +1101,7 @@ impl MatchServer {
         let ch = Self::channel(st)?;
         if Self::match_id(st, pid).is_none() && ch.is_radder() {
             let stage = rand::thread_rng().gen_range(0..STAGE_GATE);
-            let id = self.create_room(st, pid, "QuickMatch", stage, rule, 0, 0, PLAYER_MATCH).await?;
+            let id = self.create_room(st, pid, b"QuickMatch", stage, rule, 0, 0, PLAYER_MATCH).await?;
             Self::set_match(st, pid, Some(&id));
             out.to(pid, send::sc_create_room_id(&id));
             self.own_room_info(st, pid).await?;
@@ -1153,6 +1158,7 @@ impl MatchServer {
     /// `radder_match_update` (every 5 s).
     async fn radder_match_update(&self) -> anyhow::Result<()> {
         let mut st = self.st.lock().await;
+        self.server_channel(&mut st).await?;
         let mut out = Out::default();
         let r = self.radder_match_update_in(&mut st, &mut out).await;
         self.deliver(&st, out, None);
@@ -1273,7 +1279,7 @@ impl MatchServer {
             if v.started == Started::With(AI_PLAYER_ID) {
                 let room = self.get_cpu_room(&ch, k).await?;
                 let (level, name, rule, cpu) = room;
-                let id = self.create_room(st, AI_PLAYER_ID, &format!("R{level} {name}"), 0, rule, 0, 0, cpu).await?;
+                let id = self.create_room(st, AI_PLAYER_ID, format!("R{level} {name}").as_bytes(), 0, rule, 0, 0, cpu).await?;
                 st.cpu_match = Some(id.clone());
                 if st.conns.contains_key(&k) {
                     success = self.cpu_quickmatch_join(st, out, k, &id).await?;
@@ -1321,12 +1327,20 @@ impl MatchServer {
             let deck = duel_deck_id(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `current_cost' for nil"))?;
             let cost = crate::db::avatar::deck_current_cost(&self.pool, aid, deck).await?;
             let re = regex::Regex::new(r"([\d~]+):([\d+]+)").unwrap();
-            for s in ch.cpu_matching_condition.split(',') {
+            for s in crate::db::live_avatar::ruby_split(&ch.cpu_matching_condition, ",") {
                 let Some(c) = re.captures(s) else { anyhow::bail!("undefined method `[]' for nil:NilClass") };
+                // split("~", 2) keeps a trailing empty field; a range without "~" has no upper bound (nil).
                 let mut range = c[1].splitn(2, '~').map(crate::db::achievement::ruby_to_i);
-                let (lo, hi) = (range.next().unwrap_or(0), range.next().unwrap_or(0));
-                let ids: Vec<i64> = c[2].split('+').map(crate::db::achievement::ruby_to_i).collect();
-                let ok = if hi == 0 { lo < cost } else { lo <= cost && cost <= hi };
+                let (lo, hi) = (range.next().unwrap_or(0), range.next());
+                // String#split drops trailing empty fields.
+                let ids: Vec<i64> =
+                    crate::db::live_avatar::ruby_split(&c[2], "+").into_iter().map(crate::db::achievement::ruby_to_i).collect();
+                let ok = match hi {
+                    Some(0) => lo < cost,
+                    Some(h) => lo <= cost && cost <= h,
+                    None if lo <= cost => anyhow::bail!("comparison of Integer with nil failed"),
+                    None => false,
+                };
                 if ok {
                     let pick_id = ids[rand::thread_rng().gen_range(0..ids.len())];
                     return pick(by_id(pick_id).await?);
@@ -1350,6 +1364,7 @@ impl MatchServer {
     async fn do_login(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         let Some(player) = conn.session.player.clone() else { return Ok(()) };
         let mut st = self.st.lock().await;
+        self.server_channel(&mut st).await?;
         let Some(ch) = st.channel.clone() else { anyhow::bail!("undefined method `rule' for nil:NilClass") };
         st.conns.insert(
             player.id,
@@ -1365,7 +1380,7 @@ impl MatchServer {
         );
         if ch.rule == CRULE_EVENT && player.role != Some(ROLE_ADMIN) {
             drop(st);
-            Box::pin(self.logout(conn, ctx)).await;
+            Box::pin(self.leave(conn, ctx)).await?;
             return Ok(());
         }
         if !st.player_list.contains(&player.id) {
@@ -1397,34 +1412,56 @@ impl MatchServer {
         }
     }
 
+    /// `cs_request_match_list_info`'s reply (None when there is no channel).
+    async fn match_list_info(&self, st: &mut State) -> anyhow::Result<Option<Vec<u8>>> {
+        self.server_channel(st).await?;
+        if st.channel.is_none() {
+            return Ok(None);
+        }
+        if st.rooms.len() == 0 {
+            return Ok(Some(EMPTY_INFO.as_bytes().to_vec()));
+        }
+        let mut infos = Vec::new();
+        for k in st.rooms.keys.clone() {
+            let Some(mut room) = st.rooms.map.get(&k).cloned() else {
+                anyhow::bail!("undefined method `room_info_str' for nil:NilClass")
+            };
+            infos.push(self.room_info_str(&mut room).await?);
+            st.rooms.map.insert(k, room);
+        }
+        Ok(Some(infos.join(&b","[..])))
+    }
+
     async fn command(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, req: Request) -> anyhow::Result<()> {
         let Some(player) = conn.session.player.clone() else {
-            if let Request::CsRoomJoin { .. } = req {
-                ctx.send(send::sc_error_no(ERROR_DUEL_WRONG_ROOM));
+            // Ruby dispatches every command without a login check: the ones
+            // that never touch `@player` still answer.
+            match req {
+                Request::CsRoomJoin { .. } => ctx.send(send::sc_error_no(ERROR_DUEL_WRONG_ROOM)),
+                Request::CsRequestMatchListInfo => {
+                    let mut st = self.st.lock().await;
+                    if let Some(info) = self.match_list_info(&mut st).await? {
+                        ctx.send(send::sc_matching_info(info));
+                    }
+                }
+                Request::CsRoomFriendCheck { room_id, host_avatar_id: 0, guest_pavatar_id: 0 } => {
+                    ctx.send(send::sc_room_friend_info(room_id, false, false));
+                }
+                Request::CsRoomFriendCheck { .. } => anyhow::bail!("undefined method `friend?' for nil:NilClass"),
+                _ => {}
             }
             return Ok(());
         };
         let pid = player.id;
         let uid = conn.session.uid;
         let mut st = self.st.lock().await;
+        self.server_channel(&mut st).await?;
         let mut out = Out::default();
         let r = async {
             match req {
                 Request::CsRequestMatchListInfo => {
-                    if st.channel.is_some() {
-                        if st.rooms.len() > 0 {
-                            let mut infos = Vec::new();
-                            for k in st.rooms.keys.clone() {
-                                let Some(mut room) = st.rooms.map.get(&k).cloned() else {
-                                    anyhow::bail!("undefined method `room_info_str' for nil:NilClass")
-                                };
-                                infos.push(self.room_info_str(&mut room).await?);
-                                st.rooms.map.insert(k, room);
-                            }
-                            out.to(pid, send::sc_matching_info(infos.join(",")));
-                        } else {
-                            out.to(pid, send::sc_matching_info(EMPTY_INFO));
-                        }
+                    if let Some(info) = self.match_list_info(&mut st).await? {
+                        out.to(pid, send::sc_matching_info(info));
                     }
                 }
                 Request::CsAddQuickmatchList { rule } => self.cs_add_quickmatch_list(&mut st, &mut out, pid, uid, rule as i64).await?,
@@ -1436,7 +1473,6 @@ impl MatchServer {
                     }
                 }
                 Request::CsCreateRoom { name, stage, rule, option, level } => {
-                    let name = String::from_utf8_lossy(&name).into_owned();
                     self.cs_create_room(&mut st, &mut out, pid, uid, &name, (stage as i64, rule as i64, option as i64, level as i64))
                         .await?
                 }
@@ -1476,7 +1512,7 @@ impl MatchServer {
                 }
                 Request::CsRoomFriendCheck { room_id, host_avatar_id, guest_pavatar_id } => {
                     let stp = player.server_type.unwrap_or(0);
-                    let check = |aid: i32| {
+                    let check = |aid: i64| {
                         let pool = self.pool.clone();
                         async move {
                             if aid > 0 {
@@ -1489,8 +1525,9 @@ impl MatchServer {
                             }
                         }
                     };
-                    let h = check(host_avatar_id as i32).await?;
-                    let g = check(guest_pavatar_id as i32).await?;
+                    // `:int` decodes unsigned, so an id of 2^31 or more stays positive.
+                    let h = check(host_avatar_id as i64).await?;
+                    let g = check(guest_pavatar_id as i64).await?;
                     out.to(pid, send::sc_room_friend_info(room_id, h, g));
                 }
                 Request::CsRequestMatchingInfo | Request::CsSelectGameSession { .. } => {
@@ -1525,6 +1562,7 @@ impl Service for MatchServer {
     /// `MatchServer.exit_server`: `self::server_channel.shut_down`, then `super`.
     async fn exit_server(&self) -> anyhow::Result<()> {
         let mut st = self.st.lock().await;
+        self.server_channel(&mut st).await?;
         let Some(ch) = st.channel.as_mut() else { anyhow::bail!("undefined method `shut_down' for nil:NilClass") };
         ch.state = DSS_DOWN;
         let id = ch.id;
@@ -1553,13 +1591,15 @@ impl Service for MatchServer {
                     if let Some((_, is_self)) = previous {
                         tracing::info!("<UID:{uid}>MatchServer: [login push out] pushed out");
                         if is_self {
-                            Box::pin(self.logout(conn, ctx)).await;
+                            Box::pin(self.leave(conn, ctx)).await?;
                             return Ok(());
                         }
                         if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
                             let (ack, done) = crate::net::ack_pair();
                             let _ = tx.send(Control::PushOut(ack));
-                            done.await;
+                            if let Some(e) = done.await {
+                                anyhow::bail!("{e}");
+                            }
                         }
                     }
                     let id = conn.session.player.as_ref().unwrap().id;
@@ -1574,7 +1614,7 @@ impl Service for MatchServer {
                 }
                 LoginStep::Ignored => {}
             },
-            Request::Logout => self.logout(conn, ctx).await,
+            Request::Logout => self.leave(conn, ctx).await?,
             Request::CsKeepAlive => {
                 // Behind the replies already queued for this connection, as EventMachine writes in order.
                 match conn.session.player.as_ref().map(|p| p.id) {
@@ -1606,7 +1646,11 @@ impl Service for MatchServer {
 
     async fn control(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut(_ack) => Box::pin(self.logout(conn, ctx)).await,
+            Control::PushOut(ack) => {
+                if let Err(e) = Box::pin(self.leave(conn, ctx)).await {
+                    ack.raise(format!("{e:#}"));
+                }
+            }
             Control::Send(p) => ctx.send(p),
             Control::CheckSec => {
                 // From a timer: EventMachine still writes what was sent before the close.
@@ -1625,6 +1669,29 @@ impl Service for MatchServer {
     }
 
     async fn logout(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>) {
+        // From do_command's ErrorMAX branch an exception in do_logout leaves EM.run.
+        if let Err(e) = self.leave(conn, ctx).await {
+            crate::net::reactor_crash("MatchServer", &format!("{e:#}"));
+        }
+    }
+
+    async fn unbind(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>) {
+        if conn.session.player.is_some() {
+            // MatchServer#unbind rescues an exception of do_logout (`puts e.message`).
+            if let Err(e) = self.leave(conn, ctx).await {
+                tracing::error!("{e:#}");
+            }
+        } else {
+            self.online.delete(ctx, None);
+        }
+        tracing::info!("MatchServer: Connection unbind >> {}", ctx.ip);
+    }
+}
+
+impl MatchServer {
+    /// `ULServer#logout`: an exception in do_logout skips `@player = nil`
+    /// and `close_connection`.
+    async fn leave(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         if let Some(player) = conn.session.player.clone() {
             self.online.delete(ctx, Some(player.id));
             // do_logout
@@ -1632,6 +1699,7 @@ impl Service for MatchServer {
             let mut st = self.st.lock().await;
             let mut out = Out::default();
             let r: anyhow::Result<()> = async {
+                self.server_channel(&mut st).await?;
                 if st.conns.get(&player.id).is_some_and(|c| c.conn_id == ctx.id) {
                     let opp = st.conns.get(&player.id).and_then(|c| c.opponent);
                     if let Some(o) = opp {
@@ -1656,22 +1724,12 @@ impl Service for MatchServer {
                 st.conns.remove(&player.id);
             }
             drop(st);
-            if let Err(e) = r {
-                tracing::error!("MatchServer: [logout] {e:#}");
-            }
+            r?;
             conn.avatar = None;
             tracing::info!("<UID:{}>MatchServer: [LogOut] {}", player.id, ctx.ip);
             conn.session.player = None;
         }
         ctx.close();
-    }
-
-    async fn unbind(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>) {
-        if conn.session.player.is_some() {
-            self.logout(conn, ctx).await;
-        } else {
-            self.online.delete(ctx, None);
-        }
-        tracing::info!("MatchServer: Connection unbind >> {}", ctx.ip);
+        Ok(())
     }
 }

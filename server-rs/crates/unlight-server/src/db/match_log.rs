@@ -85,7 +85,7 @@ impl MatchLog {
     pub async fn create_room(
         pool: &SqlitePool,
         channel_id: i64,
-        match_name: &str,
+        match_name: &[u8],
         match_stage: i64,
         avatar_ids: &[i64],
         rule: i64,
@@ -100,7 +100,7 @@ impl MatchLog {
         let id = sqlx::query(
             "INSERT INTO match_logs (channel_id, match_name, match_stage, match_rule, a_avatar_id, b_avatar_id, state, \
              cpu_card_data_id, watch_mode, get_bp, channel_set_rule, server_type, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, CAST(? AS TEXT), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(channel_id)
         .bind(match_name)
@@ -139,7 +139,23 @@ impl MatchLog {
         Ok(())
     }
 
+    /// `save_changes`: only the columns whose value differs from the row; no UPDATE when none do.
     async fn save(&self, pool: &SqlitePool, cols: &[(&str, Option<String>)]) -> anyhow::Result<()> {
+        let mut changed: Vec<(&str, Option<String>)> = Vec::new();
+        for (c, v) in cols {
+            let cur: Option<Option<String>> = sqlx::query_scalar(&format!("SELECT CAST({c} AS TEXT) FROM match_logs WHERE id = ?"))
+                .bind(self.id)
+                .fetch_optional(pool)
+                .await?;
+            if cur.flatten() != *v {
+                changed.retain(|(k, _)| k != c);
+                changed.push((c, v.clone()));
+            }
+        }
+        if changed.is_empty() {
+            return Ok(());
+        }
+        let cols = &changed[..];
         let mut sql = String::from("UPDATE match_logs SET ");
         for (c, _) in cols {
             sql.push_str(&format!("{c} = ?, "));

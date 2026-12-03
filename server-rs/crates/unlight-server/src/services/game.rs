@@ -998,12 +998,13 @@ impl GameServer {
         let Some(s) = st.sides.get(&me) else { return Ok(()) };
         tracing::info!("<UID:{}>GameServer: [Logout]", s.uid);
         let r = self.logout_duel(st, me).await;
-        // remove_avatar_event
         flush(st, me);
+        // remove_avatar_event, skipped when the duel part raised.
+        r?;
         if let Some(s) = st.sides.get_mut(&me) {
             s.listening = false;
         }
-        r
+        Ok(())
     }
 
     /// The `if @duel` part of `do_logout`: the disconnection penalty.
@@ -1042,6 +1043,11 @@ impl GameServer {
                 Self::entrant_exit_game(&mut st.duels.get_mut(&id).unwrap().w, no);
                 if let Some(o) = opponent {
                     self.oppnent_event_destructor(st, o, ERROR_GAME_ABORT).await?;
+                }
+                // `@duel.exit_game`: in a CPU match `@opponent_player` is self,
+                // whose destructor has just set `@duel = nil`.
+                if st.sides.get(&me).is_none_or(|s| s.duel.is_none()) {
+                    anyhow::bail!("undefined method `exit_game' for nil:NilClass");
                 }
                 if let Some(d) = st.duels.get_mut(&id) {
                     Self::duel_exit_game(d);
@@ -1344,13 +1350,15 @@ impl Service for GameServer {
                     if let Some((_, is_self)) = previous {
                         tracing::info!("<UID:{uid}>GameServer: [login push out] pushed out");
                         if is_self {
-                            Box::pin(self.logout(conn, ctx)).await;
+                            Box::pin(self.leave(conn, ctx)).await?;
                             return Ok(());
                         }
                         if let Some((_, tx)) = self.online.get(conn.session.player.as_ref().unwrap().id) {
                             let (ack, done) = crate::net::ack_pair();
                             let _ = tx.send(Control::PushOut(ack));
-                            done.await;
+                            if let Some(e) = done.await {
+                                anyhow::bail!("{e}");
+                            }
                         }
                     }
                     let player = conn.session.player.clone().unwrap();
@@ -1394,7 +1402,7 @@ impl Service for GameServer {
                 }
                 LoginStep::Ignored => {}
             },
-            Request::Logout => self.logout(conn, ctx).await,
+            Request::Logout => self.leave(conn, ctx).await?,
             Request::CsKeepAlive => {
                 let mut st = self.st.lock().await;
                 match st.sides.get_mut(&ctx.id) {
@@ -1418,7 +1426,11 @@ impl Service for GameServer {
 
     async fn control(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut(_ack) => Box::pin(self.logout(conn, ctx)).await,
+            Control::PushOut(ack) => {
+                if let Err(e) = Box::pin(self.leave(conn, ctx)).await {
+                    ack.raise(format!("{e:#}"));
+                }
+            }
             Control::Send(p) => ctx.send(p),
             Control::CheckSec => {
                 // From a timer: EventMachine still writes what was sent before the close.
@@ -1442,12 +1454,38 @@ impl Service for GameServer {
     }
 
     async fn logout(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>) {
+        // From do_command's ErrorMAX branch an exception in do_logout leaves EM.run.
+        if let Err(e) = self.leave(conn, ctx).await {
+            crate::net::reactor_crash("GameServer", &format!("{e:#}"));
+        }
+    }
+
+    async fn unbind(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>) {
+        if conn.session.player.is_some() {
+            // GameServer#unbind rescues an exception of do_logout (`puts e.message`).
+            if let Err(e) = self.leave(conn, ctx).await {
+                tracing::error!("{e:#}");
+            }
+        } else {
+            self.online.delete(ctx, None);
+            let mut st = self.st.lock().await;
+            if let Some(s) = st.sides.get_mut(&ctx.id) {
+                s.closed = true;
+            }
+            GameServer::gc(&mut st);
+        }
+        tracing::info!("GameServer: Connection unbind >> {}", ctx.ip);
+    }
+}
+
+impl GameServer {
+    /// `ULServer#logout`: an exception in do_logout skips `@player = nil`
+    /// and `close_connection`.
+    async fn leave(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         if let Some(player) = conn.session.player.clone() {
             self.online.delete(ctx, Some(player.id));
             let mut st = self.st.lock().await;
-            if let Err(e) = self.do_logout(&mut st, ctx.id).await {
-                tracing::error!("GameServer: [logout] {e:#}");
-            }
+            self.do_logout(&mut st, ctx.id).await?;
             if let Some(s) = st.sides.get_mut(&ctx.id) {
                 s.player = None;
                 s.closed = true;
@@ -1458,19 +1496,6 @@ impl Service for GameServer {
             conn.session.player = None;
         }
         ctx.close();
-    }
-
-    async fn unbind(&self, conn: &mut GameConn, ctx: &mut ConnCtx<Control>) {
-        if conn.session.player.is_some() {
-            self.logout(conn, ctx).await;
-        } else {
-            self.online.delete(ctx, None);
-            let mut st = self.st.lock().await;
-            if let Some(s) = st.sides.get_mut(&ctx.id) {
-                s.closed = true;
-            }
-            GameServer::gc(&mut st);
-        }
-        tracing::info!("GameServer: Connection unbind >> {}", ctx.ip);
+        Ok(())
     }
 }

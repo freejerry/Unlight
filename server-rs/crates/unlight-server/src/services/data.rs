@@ -234,7 +234,8 @@ impl Service for DataServer {
                 }
                 LoginStep::Ignored => {}
             },
-            Request::Logout => self.logout(conn, ctx).await,
+            // In a command, do_command rescues the exception and the connection stays.
+            Request::Logout => self.leave(conn, ctx).await?,
             Request::CsKeepAlive => {
                 ctx.send(send::sc_keep_alive());
                 tracing::info!("<UID:{uid}> DataServer : KeepAlive!");
@@ -412,19 +413,10 @@ impl Service for DataServer {
     }
 
     async fn logout(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>) {
-        if conn.session.player.is_some() && conn.avatar_without_events {
-            // delete_connection, then do_logout's `@avatar.remove_all_event_listener`
-            // calls `clear` on handler lists that were never set. From
-            // do_command's ErrorMAX branch this leaves EM.run.
-            self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
-            crate::net::reactor_crash("DataServer", "undefined method `clear' for nil:NilClass");
+        // From do_command's ErrorMAX branch an exception in do_logout leaves EM.run.
+        if let Err(e) = self.leave(conn, ctx).await {
+            crate::net::reactor_crash("DataServer", &format!("{e:#}"));
         }
-        if conn.session.player.is_some() {
-            self.do_logout(conn, ctx);
-            tracing::info!("<UID:{}>DataServer: [LogOut] {}", conn.session.uid, ctx.ip);
-            conn.session.player = None;
-        }
-        ctx.close();
     }
 
     async fn unbind(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>) {
@@ -438,5 +430,25 @@ impl Service for DataServer {
             self.online.delete(ctx, None);
         }
         tracing::info!("DataServer: Connection unbind >> {}", ctx.ip);
+    }
+}
+
+impl DataServer {
+    /// `ULServer#logout`: an exception in do_logout skips `@player = nil`
+    /// and `close_connection`.
+    async fn leave(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
+        if conn.session.player.is_some() && conn.avatar_without_events {
+            // delete_connection, then do_logout's `@avatar.remove_all_event_listener`
+            // calls `clear` on handler lists that were never set.
+            self.online.delete(ctx, conn.session.player.as_ref().map(|p| p.id));
+            anyhow::bail!("undefined method `clear' for nil:NilClass");
+        }
+        if conn.session.player.is_some() {
+            self.do_logout(conn, ctx);
+            tracing::info!("<UID:{}>DataServer: [LogOut] {}", conn.session.uid, ctx.ip);
+            conn.session.player = None;
+        }
+        ctx.close();
+        Ok(())
     }
 }
