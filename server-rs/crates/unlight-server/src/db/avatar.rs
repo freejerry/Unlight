@@ -486,8 +486,12 @@ impl AvatarState {
 
     /// `quest_all_out`.
     pub async fn quest_all_out(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        let mut keep = Vec::new();
-        for q in std::mem::take(&mut self.quests) {
+        // Ruby deletes from the array it is iterating with `each`, so the
+        // entry right after a deleted one is skipped.
+        let mut i = 0;
+        while i < self.quests.len() {
+            let q = self.quests[i].clone();
+            i += 1;
             let st = q.status.unwrap_or(-1);
             if st == QS_INPROGRESS || st == QS_SOLVED || st == QS_FAILED {
                 // clear_all(false)
@@ -498,12 +502,10 @@ impl AvatarState {
                     .execute(pool)
                     .await?;
                 tracing::info!("QUEST_INV: [clear_all]inv_id:{},succ false", q.id);
+                self.quests.remove(i - 1);
                 self.quest_clear_log(pool, &q).await?;
-            } else {
-                keep.push(q);
             }
         }
-        self.quests = keep;
         for d in &mut self.decks {
             if d.deck.status == Some(CDS_QUEST) {
                 d.deck.status = Some(CDS_NONE);
