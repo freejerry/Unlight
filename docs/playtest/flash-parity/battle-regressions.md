@@ -119,7 +119,7 @@
 
 ## 待覆蓋的分支
 
-- 其餘可能在擲骰前造成致死的變身時點、同側固有與武器標籤混合顯示、Q973 正式三格完整流程、Flash 變身後翻看第二形態和第 18 回合主動換角的瀏覽器操作仍待覆蓋。變身後的戰鬥畫面已與原版 Flash 對照（2026-12-03）：原版 Ruby 加 `--quest-enemy --duel-events '2:turn=15'`，地圖 108 任務 10432 的第一格換成 10061，`capture_quest_flash.py` 在 Ruffle 裡從大廳點進任務並在每個階段按 OK，`capture_quest_buffs.py` 跑新版；兩邊第 18 回合都換成 70 HP 的炎之聖女，火焰背景、立繪、四個技能名與「創造主」標籤一致。 [並排](images/saint-transform-flash-vs-new.jpg)對手武器被動見真人對戰。 [創造主的觸發條件](../../../app/server/src/model/chara_card.rb#L1060) · [真人對戰](multiplayer.md#開場戰鬥結算返場)
+- 其餘可能在擲骰前造成致死的變身時點、同側固有與武器標籤混合顯示、Q973 正式三格完整流程和第 18 回合主動換角的瀏覽器操作仍待覆蓋。變身後的戰鬥畫面已與原版 Flash 對照（2026-12-03）：原版 Ruby 加 `--quest-enemy --duel-events '2:turn=15'`，地圖 108 任務 10432 的第一格換成 10061，`capture_quest_flash.py` 在 Ruffle 裡從大廳點進任務並在每個階段按 OK，`capture_quest_buffs.py` 跑新版；兩邊第 18 回合都換成 70 HP 的炎之聖女，火焰背景、立繪、四個技能名與「創造主」標籤一致。 [並排](images/saint-transform-flash-vs-new.jpg) 變身後兩版都從 `(110,17)` 滑入敵方卡、在 `(110,170)` 翻面（`capture_quest_flash.py --inspect`、`capture_quest_buffs.py --inspect-turn`），正面為 M10 炎之聖女 HP 70／ATK 16／DEF 14，背面為人偶的軍勢、混沌之渦、日珥紅炎、燒盡一切之焰與相同說明。 [翻看第二形態](images/saint-transform-inspect-flash-vs-new.jpg)對手武器被動見真人對戰。 [創造主的觸發條件](../../../app/server/src/model/chara_card.rb#L1060) · [真人對戰](multiplayer.md#開場戰鬥結算返場)
 
 - `SC109` 已覆蓋 Q82 的雙卡主動換角及回場後保留借技。仍待借技期間死亡換角、真人兩方換角、實際使用借來的技能及原版 Flash 的第三回合還原畫面。 [原版技能替換](../../../app/client/src/model/Duel.as#L675) · [格雷高爾規則](../../../app/server/src/model/chara_card.rb#L21773)
 - `SC120` 已接進玩家先鋒卡背。敵方卡背與多人換角後的完整呈現、以及「茨林」對有攻擊力的敵人反傷仍待實戰覆蓋。 [原版反傷規則](../../../app/server/src/model/chara_card.rb#L4536) · [原版卡背更新](../../../app/client/src/view/scene/game/DuelCharaCards.as#L382)

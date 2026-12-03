@@ -46,6 +46,8 @@ def main():
                         help="Once the Game log overflows, turn the wheel over it and print the scroll position before and after")
     parser.add_argument("--probe", type=Path,
                         help="Script injected before the page loads; its console lines that start with PROBE are printed")
+    parser.add_argument("--inspect-turn", type=int, default=0,
+                        help="From this battle turn (1 = first), once per turn in combat, raise the foe's card at (110,17) and turn it at (110,170)")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -171,7 +173,31 @@ def main():
             print(round(time.monotonic(), 1), "log wheel", before, "->", log.evaluate("node => node.scrollTop"), "of", room, flush=True)
             page.screenshot(path=str(args.out / "log-wheel.png"))
 
+        def inspect_opponent():
+            # The foe's tab as in QuestScene: rest on the status bar to raise the card, click the card to turn it.
+            state = (cw.battle_state(page) or "").split(" ")
+            if not args.inspect_turn or len(state) < 2 or not state[0].isdigit() or state[1] != "moved" or state[2] not in ("attack", "defense"):
+                return
+            turn = int(state[0])
+            if turn < args.inspect_turn or turn in seen.setdefault("inspected", set()):
+                return
+            seen["inspected"].add(turn)
+            battle = page.locator("#quest-map-battle")
+            battle.evaluate("node => node.scrollIntoView({block: 'start', inline: 'start', behavior: 'instant'})")
+            box = battle.bounding_box()
+            page.mouse.move(box["x"] + 110, box["y"] + 17)
+            page.wait_for_timeout(800)
+            page.screenshot(path=str(args.out / f"inspect-{turn:02d}-front.png"))
+            page.mouse.click(box["x"] + 110, box["y"] + 170)
+            page.wait_for_timeout(800)
+            page.screenshot(path=str(args.out / f"inspect-{turn:02d}-back.png"))
+            page.mouse.click(box["x"] + 110, box["y"] + 170)
+            page.mouse.move(box["x"] + 620, box["y"] + 300)
+            page.wait_for_timeout(400)
+            print(round(time.monotonic(), 1), "inspected", turn, flush=True)
+
         def shoot():
+            inspect_opponent()
             wheel_log()
             state = cw.buff_state(page)
             bonus = (cw.battle_state(page) or "").split(" ")[-1]
