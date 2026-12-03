@@ -287,7 +287,7 @@ def check_result_portrait(page, stage, library, args, read, before, wire, origin
         }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def check_story(page, stage, library, wire, show):
+def check_story(page, stage, library, wire, show, version):
     reader = library.locator("#lobby-library-story-reader")
     advance = reader.locator("#lobby-library-story-text")
     viewport = reader.locator("#lobby-library-story-text-viewport")
@@ -388,9 +388,9 @@ def check_story(page, stage, library, wire, show):
     assert wire["sent"] == [[6, "000600000000000c0000"], [6, "00060000000000010000"]], wire["sent"]
     assert wire["replies"] == [
         [12, 1, r2, 7512, "ed40f53135a1f57aca609686efafe6e3fbcc96ae7aa01d90892ab61111deb417",
-         "ch01_b.swf", "3397_011", 5707669, 3756],
+         "ch01_b.swf", "3397_011", version, 3756],
         [1, 1, r1, 11841, "9869f63fd72bdace897989e4473a7dd3b33b983cb5d656ef697736007cbb4a56",
-         "ch01_a.swf", "3395_010", 5707669, 5892],
+         "ch01_a.swf", "3395_010", version, 5892],
     ], wire["replies"]
     library.locator("#lobby-library-tab-character").click()
     return {"sent": wire["sent"], "replies": wire["replies"], "locked": [4, 14], "scroll": scroll,
@@ -491,7 +491,10 @@ def check_library(page, args):
     expect(library.locator("#lobby-library-read-story img")).to_have_attribute("src", re.compile("/readStory-over\\.png$"))
     story_proof = None
     if args.case == "story":
-        story_proof = check_story(page, stage, library, library_wire, show)
+        # CharaCardStory#version: the row's update time modulo MODEL_CACHE_INT, so it follows this stage's import.
+        ((story_version,),) = query(args.database, """SELECT CAST(strftime('%s', updated_at) AS INTEGER) % 10000000
+            FROM chara_card_stories ORDER BY updated_at DESC LIMIT 1""")
+        story_proof = check_story(page, stage, library, library_wire, show, story_version)
         library_wire["key"] = None
         assert read() == before
 

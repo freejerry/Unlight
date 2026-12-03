@@ -7684,9 +7684,15 @@ def check_ap_recovery(page, origin, database, name, password, directory):
     page.mouse.move(640, 645)
     expect(tooltip).to_have_attribute("data-visible", "false")
     page.locator("#lobby-title").focus()
-    for selector in ("#lobby-main-item-open", "#lobby-quest-load", "#lobby-option-open", "#lobby-ap-gauge"):
+    # Every ported entrance now takes focus on the way; the order of these four is what matters.
+    visited = []
+    while len(visited) < 24 and (not visited or visited[-1] != "lobby-ap-gauge"):
         page.keyboard.press("Tab")
-        expect(page.locator(selector)).to_be_focused()
+        visited.append(page.evaluate("document.activeElement.id"))
+    landmarks = [name for name in visited
+                 if name in ("lobby-main-item-open", "lobby-quest-load", "lobby-option-open", "lobby-ap-gauge")]
+    assert landmarks == ["lobby-main-item-open", "lobby-quest-load", "lobby-option-open", "lobby-ap-gauge"], visited
+    expect(gauge).to_be_focused()
     check_ap_tooltip(stage, tooltip, "minutes")
     capture(stage, directory, "ap-recovery-keyboard.png", animations="allow")
     gauge.press("Tab")
