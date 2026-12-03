@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from secrets import token_hex
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 ENTRY = "/source-login/"
@@ -156,16 +156,24 @@ def play_plain_move(pages, out):
 def drop_all(page, limit=8, keep=()):
     battle = page.locator("#quest-map-battle")
     hand = battle.locator("#quest-battle-player-hand .quest-battle-hand-card")
+    ignored = set()
     for _ in range(limit):
         cards = hand.evaluate_all("cards => cards.filter(c => ['action', 'event'].includes(c.dataset.kind)).map(c => c.dataset.cardId)")
-        cards = [card for card in cards if card not in keep]
+        cards = [card for card in cards if card not in keep and card not in ignored]
         if not cards:
             return
         before = hand.count()
         hand.and_(battle.locator(f'[data-card-id="{cards[0]}"]')).locator(".quest-battle-card-primary").click(
             position={"x": 27, "y": 18})
-        page.wait_for_function("([n]) => document.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card').length < n",
-                               arg=[before], timeout=TIMEOUT)
+        try:
+            page.wait_for_function("([n]) => document.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card').length < n",
+                                   arg=[before], timeout=5000)
+        except PlaywrightTimeout:
+            # Ruby answers nothing for an event card that this phase ignores (BATTLE_RULE_EVENT_CARD_NO, e.g. focus).
+            if page.locator("#quest-map-battle").evaluate("battle => battle.querySelector('.quest-battle-status')?.value") == "無法確認攻防操作。":
+                raise
+            print("ignored card", cards[0], flush=True)
+            ignored.add(cards[0])
 
 
 def play_until_defeated_change(pages, out):

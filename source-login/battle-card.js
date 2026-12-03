@@ -176,8 +176,10 @@ function loadImage(file) {
   return images.get(file);
 }
 
-function validateSide(side) {
-  return side && Number.isInteger(side.type) && 0 <= side.type && side.type <= 6 && Number.isInteger(side.value);
+// ActionCardValue draws types 1-6 (0 is blank). An event face replaces both values, so its sides may carry other
+// types too, such as the focus card's FCS (7).
+function validateSide(side, eventFace = false) {
+  return side && Number.isInteger(side.type) && 0 <= side.type && (eventFace || side.type <= 6) && Number.isInteger(side.value);
 }
 
 function valueFrame(value) {
@@ -255,7 +257,7 @@ export async function renderActionCard(canvas, card, {
   pending.set(canvas, request);
   if (signal?.aborted) return false;
   if (!back && (!Number.isSafeInteger(card?.id) || card.id < 1 || typeof card.image !== 'string'
-      || !validateSide(card.upper) || !validateSide(card.lower))) return false;
+      || !validateSide(card.upper, !!card.image) || !validateSide(card.lower, !!card.image))) return false;
   try {
     const index = await loadManifest();
     if (signal?.aborted || pending.get(canvas) !== request) return false;

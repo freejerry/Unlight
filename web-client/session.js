@@ -408,6 +408,10 @@ const QUEST_PASSIVE_BADGE_LIMIT = 4; // Original CharaCard#init_event passive re
 const INSTANT_EVENT_NUMBERS = new Set([6, 7, 8, 9, 11, 12, 13, 14, 15, 17, 19]);
 const EVENT_HEAL_AMOUNTS = { 6: 1, 7: 2, 8: 3 };
 const CHALICE_EVENT_NUMBER = 16;
+// constants.rb MOVE_RULE_EVENT_CARD_NO and BATTLE_RULE_EVENT_CARD_NO: Entrant#move_card_add and #battle_card_add return
+// before any answer for these event numbers, so the drop does nothing in that phase.
+const MOVE_RULE_EVENT_NUMBERS = new Set([11, 12, 13, 14, 15, 17]);
+const BATTLE_RULE_EVENT_NUMBERS = new Set([18]);
 const QUEST_HAND_ZONE = 0;
 const QUEST_MOVE_ZONE = 1;
 const QUEST_BATTLE_ZONE = 2;
@@ -512,6 +516,7 @@ const messages = {
   'quest-battle-uncertain': '對局操作結果未確認，本次對局暫停操作。',
   'quest-direction-rejected': '遊戲服務未接受這個移動方向。',
   'quest-card-unavailable': '目前無法移動這張卡。',
+  'quest-card-ignored': '這張牌在此階段沒有作用。',
   'quest-card-rejected': '遊戲服務未接受移動這張卡。',
   'quest-character-unavailable': '目前無法選擇這張角色卡。',
   'quest-character-overridden': '原版伺服器選擇了其他角色。',
@@ -3214,6 +3219,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   const catalogRequests = new AbortController();
   const eventCards = new Map();
   const eventHeals = new Map();
+  const eventNumbers = new Map();
   let recoveryDrop;
   let playerChance;
   let opponentChance;
@@ -3359,6 +3365,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         else if (eventNo === 0 || eventNo === 18) kind = 'stock';
         verified.set(id, kind);
         eventHeals.set(id, EVENT_HEAL_AMOUNTS[eventNo] ?? 0);
+        eventNumbers.set(id, eventNo);
       }
       for (const id of ids) eventCards.set(id, verified.get(id) ?? null);
       onStateChange?.();
@@ -5744,6 +5751,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
 
     if (combat && !rotating) command = combatCommands[command];
     const cardTransfer = transferring ? prepareCard(command, details, combat) : null;
+    // PlayerHand.clickCard still sends the drop, and with no CardSuccessEvent the card stays in the hand.
+    if (cardTransfer?.source === hand && cardTransfer.card.event
+        && (combat ? BATTLE_RULE_EVENT_NUMBERS : MOVE_RULE_EVENT_NUMBERS).has(eventNumbers.get(details.id))) {
+      socket.send(command, cardTransfer.fields);
+      throw new SessionError('quest-card-ignored');
+    }
     const rotation = rotating ? prepareRotation(details.id, combat ? exchange.battleTable : moveTable,
       combat ? QUEST_BATTLE_ZONE : QUEST_MOVE_ZONE) : null;
     const controller = new AbortController();

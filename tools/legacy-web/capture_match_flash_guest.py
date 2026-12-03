@@ -100,6 +100,8 @@ def main():
     parser.add_argument("--guest-roster", default="21,141,191")
     parser.add_argument("--host-weapons", default="", help="Weapon card IDs by party position, 0 for none, e.g. 4,0,0")
     parser.add_argument("--guest-weapons", default="")
+    parser.add_argument("--host-events", default="", help="Event card IDs for the first character's slots, e.g. 3,1000")
+    parser.add_argument("--guest-events", default="")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--seconds", type=int, default=900)
     parser.add_argument("--rule", type=int, choices=(0, 1), default=1, help="0 for 1vs1 (one card per roster), 1 for 3vs3")
@@ -138,7 +140,7 @@ def main():
             "name": f"m3{role[0]}" + token_hex(4), "password": token_hex(8),
             "avatar": ("對戰" if role == "host" else "挑戰") + token_hex(2).translate(cm.DIGITS),
             "roster": [int(value) for value in roster.split(",")], "frames": [],
-            "weapons": getattr(args, f"{role}_weapons"),
+            "weapons": getattr(args, f"{role}_weapons"), "events": getattr(args, f"{role}_events"),
         }
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -150,7 +152,8 @@ def main():
         for role, actor in actors.items():
             cm.register(host, origin, actor["name"], actor["password"])
             try:
-                actor["seed"] = cm.seed(server, actor["name"], actor["avatar"], actor["roster"], actor["weapons"])
+                actor["seed"] = cm.seed(server, actor["name"], actor["avatar"], actor["roster"], actor["weapons"],
+                                        actor["events"])
             except subprocess.CalledProcessError as error:
                 raise SystemExit(f"Fixture failed: {(error.stderr or error.stdout or '').strip()[-400:]}")
         cm.record_frames(host, actors["host"]["frames"])
