@@ -496,12 +496,20 @@ Q20855「汙染街道」的首格「不幸的少女」是地形 20285、場地 1
 - 隱藏世界地圖與任務列表，改放標題曲 ulbgm01。
 - 背景動畫 `quest_story_g` 以 1 秒淡入，三頁字幕停在 `btn_next`，可按鈕或點全畫面翻頁。
 - 出戰首張角色的開場立繪從 x−500 滑入，費時 1 秒。
-- 對話氣泡依類型使用 `hukidasi_ava`／`hukidasi_chara`。台詞用內嵌的 minchoB 18 px 逐字燒入。
+- 對話氣泡依類型使用 `hukidasi_ava`／`hukidasi_chara`。台詞用內嵌的 minchoB 18 px 逐字燒入。QuestView 把舞台設為 24 × `Unlight.SPEED`（40.8）格，動畫與燒入都用這個格率，`SleepThread` 的等待也除以 1.7。
 - 最後一句過後淡出，接回任務曲、寶箱與 QUEST CLEAR 面板。
 
 兩版的三句台詞、氣泡、立繪位置與通關面板一致。Ruffle 的燒入濾鏡會漏掉首字，也會留下模糊字。原始碼的燒入最後每個字都清晰，所以這是 Ruffle 的問題。 [劇情並排](images/q973-story-flash-vs-new.jpg) · [原版流程](../../../app/client/src/view/QuestView.as#L599) · [劇情場景](../../../app/client/src/view/scene/quest/QuestStoryScene.as) · [新版實作](../../../source-login/quest-story.js)
 
 新版重跑：`capture_quest_buffs.py --port 4392 --server <work-dir> --roster 10,20,30 --map 36 --quest 973 --meek --battles 3 --story`。Flash 重跑用 `capture_quest_flash.py --after watch,SECONDS` 連拍。字型子集由 `tools/legacy-web/extract_dialogue_font.py` 從原版 wt004.ttf 與全部台詞產生。
+
+### 開場對話氣泡
+
+OpeningPop 在開場立繪滑入後顯示 `op_hukidashi.swf` 的兩個氣泡，接著等 2 秒，退場時以 0.5 秒上移 150 px 並淡出（2026-12-03）。Dialogue 是佇列：Quest 的 `SC37` 依序放入我方與敵方的 `DialogueWeight.quest_start_dialogue`。Game、觀戰與 Raid 只放一句，所以只亮我方氣泡。Raid 伺服器送的是空字串，所以不顯示。空的一句不亮對應氣泡，兩句都空就整個不顯示。台詞與通關劇情用同一套 minchoB 燒入，`${avatar_name}` 換成玩家名。原版的台詞語音只對 `RELEASING_DIALOGUE_VOICE` 名單播放，而繁中素材沒有語音檔，所以不移植。
+
+軛之城 Q20978「殘虐的魔女」只有一格，格內有雙方專用台詞。Deck `[30]` 古魯瓦爾多對魔女Sue，兩版都顯示「既然說我們是災害，那就讓我們像災害般戰鬥吧。」與「你們的存在本身，對我們來說就是災害！」，換行和氣泡位置一致。Ruffle 的燒入同樣會留下模糊字。Match 兩個新版玩家各自只亮我方氣泡，內容是 `SC7` 的開場台詞。 [並排](images/opening-pop-flash-vs-new.jpg) · [原版氣泡](../../../app/client/src/view/image/game/OpeningPop.as) · [開場流程](../../../app/client/src/view/scene/game/Opening.as#L521) · [新版實作](../../../source-login/opening-pop.js)
+
+重跑：新版 `capture_quest_buffs.py --roster 30 --map 2008 --quest 20978 --opening-frames 150`；Flash `capture_quest_flash.py --roster 30 --map 2008 --quest 20978 --click 462,240,8000 --click 590,51,6000 --click 37,88,8000 --click 222,120,10000 --interval 1`；Match `capture_match_3v3.py --opening-frames 200`。
 
 ### 首回合第一組攻防
 

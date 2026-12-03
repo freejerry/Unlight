@@ -770,6 +770,7 @@ function setupQuestDetails(view, {
         const settlementArt = loadResultAssets();
         void mountQuestBattleEntry(view, board, {
           encounter, landSlot: ownAdventure.slot, layers, assets: battleAssets, signal: battleSignal, scene, loadCards,
+          avatarName: readAvatarName?.() ?? '',
           resultPortraits: readResultPortraits(), readNextGrowth, subscribeNextGrowth,
           isCurrent: () => current().adventure?.encounter === encounter && current().adventure.state === 'encounter',
           onEncounter: stage => onEncounter?.({

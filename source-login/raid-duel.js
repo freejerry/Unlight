@@ -50,6 +50,8 @@ export async function prepareRaidOpening(duel, {
     key: opening.roomId, stage, playerCardIds, opponentCardIds, opponentName,
     playerDamage: opening.playerDamage, opponentDamage: opening.opponentDamage,
     duel: { deckSize, distance, multi: opening.rule === 1 },
+    // RaidServer queues the one start dialogue, which RaidController sends empty.
+    openingDialogues: { player: opening.startDialogue ?? '', foe: '' },
   };
   return view => mountRaidBattleEntry(view, raidView, {
     assets: battle, layers, encounter, definitions, signal, matchPlay: play, sourceAvatar,

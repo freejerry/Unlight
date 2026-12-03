@@ -1,4 +1,5 @@
 import { BATTLE_CARD_ART } from './battle-card.js';
+import { burnDialogue, createDialogueText, DIALOGUE_FRAME_MS, replaceAvatarName, SPEED } from './dialogue-text.js';
 import { createSwfClipInstance, loadSwfClip } from './swf-clip-player.js';
 
 // QuestStoryBGImage.BG_URL_SET, indexed by Quest#storyNo. The gaps (5, 8) name movies the client never had.
@@ -10,10 +11,11 @@ const STORY_MOVIES = [
   'eventstory_05_a', 'eventstory_05_b', 'eventstory_06_a', 'eventstory_06_b', 'eventstory_06_c',
 ];
 const clips = new URL('./story-clip/', import.meta.url);
-const frameMs = 1000 / 24;
+// QuestView#show sets the stage to 24 × SPEED frames a second, and the story movie plays at that rate.
+const frameMs = DIALOGUE_FRAME_MS;
 // Dialogue.QUEST_END_CHARA. QuestStoryDialogueImage swaps its two clip names, so this type lights hukidasi_ava.
 const QUEST_END_CHARA = 3;
-const DIALOGUE_WAIT = 300; // QuestStoryDialogueImage._DIALOGUE_WAIT
+const DIALOGUE_WAIT = 300 / SPEED; // QuestStoryDialogueImage._DIALOGUE_WAIT through SleepThread
 const easeOutSine = 'cubic-bezier(.39, .575, .565, 1)';
 
 export function questStoryMovie(storyNo) {
@@ -41,7 +43,7 @@ function add(parent, type, className) {
   return node;
 }
 
-/** One SWF drawn on a stage-sized canvas, stepped at the movie's 24 fps while `running` says so. */
+/** One SWF drawn on a stage-sized canvas, stepped at the stage's frame rate. */
 function clipLayer(parent, loaded, className) {
   const canvas = add(parent, 'canvas', className);
   const scale = Math.min(2, Math.max(1, parent.ownerDocument.defaultView.devicePixelRatio || 1));
@@ -61,8 +63,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   const movie = questStoryMovie(storyNo);
   if (!movie || signal.aborted) return;
   const lines = dialogues.map(({ content, type }) => ({
-    // Dialogue#keywordReplace puts the avatar's name in for ${avatar_name}.
-    text: content.replace(/\$\{avatar_name\}/gi, avatarName), type,
+    text: replaceAvatarName(content, avatarName), type,
   }));
   const scene = board.ownerDocument.createElement('section');
   scene.id = 'quest-story';
@@ -112,8 +113,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   const nextButton = balloons.clip.child('btn_next');
   const alpha = (child, value) => { if (child) child.tint = [1, 1, 1, value, 0, 0, 0, 0]; };
   for (const child of [avatarBalloon, charaBalloon, nextButton]) alpha(child, 0);
-  const text = add(scene, 'p', 'quest-story-dialogue');
-  text.setAttribute('aria-live', 'polite');
+  const text = createDialogueText(scene, 'quest-story-dialogue');
   const captionNext = add(scene, 'button', 'quest-story-caption-next');
   captionNext.type = 'button';
   captionNext.setAttribute('aria-label', 'next');
@@ -204,12 +204,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
   const ended = new Promise(resolve => { resolveEnd = resolve; });
   async function show(line, first) {
     const [on, off] = line.type === QUEST_END_CHARA ? [avatarBalloon, charaBalloon] : [charaBalloon, avatarBalloon];
-    const glyphs = Array.from(line.text);
     text.replaceChildren();
-    const shown = add(text, 'span');
-    const glowing = add(text, 'span', 'quest-story-glyph');
-    const rest = add(text, 'span', 'quest-story-unread');
-    rest.textContent = line.text;
     if (first) {
       await tween(0, 1, 1000, 100, value => alpha(on, value));
       await wait(DIALOGUE_WAIT, signal);
@@ -217,15 +212,7 @@ export async function playQuestStory(board, { storyNo, dialogues, stand, avatarN
       await tween(on?.tint?.[3] ?? 0, 1, 300, 10, value => alpha(on, value));
       void tween(off?.tint?.[3] ?? 0, 0, 300, 10, value => alpha(off, value));
     }
-    // DialogueTextField's TransitionThread: one character a frame, the newest blurred until the next arrives.
-    for (let count = 0; count < glyphs.length && !signal.aborted; count += 1) {
-      shown.textContent = glyphs.slice(0, count).join('');
-      glowing.textContent = glyphs[count];
-      rest.textContent = glyphs.slice(count + 1).join('');
-      await wait(frameMs, signal);
-    }
-    shown.textContent = line.text;
-    glowing.textContent = rest.textContent = '';
+    await burnDialogue(text, line.text, signal);
     await tween(0, 1, first ? 1000 : 300, first ? 100 : 10, value => alpha(nextButton, value));
     if (signal.aborted) return;
     dialogueNext.hidden = false;

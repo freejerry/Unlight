@@ -714,8 +714,9 @@ export function readQuestEncounterReply(reply) {
   if (reply.int() !== -1 || reply.string(3) !== 'CPU') throw new Error('Invalid quest opponent.');
   const playerCardIds = integerList(reply.string(MAX_ID_LIST_BYTES));
   const opponentCardIds = integerList(reply.string(MAX_ID_LIST_BYTES));
-  reply.discardString(MAX_DIALOGUE_BYTES, true);
-  reply.discardString(MAX_DIALOGUE_BYTES, true);
+  // QuestController#do_determine_session: DialogueWeight.quest_start_dialogue for each side, often empty.
+  const player = reply.string(MAX_DIALOGUE_BYTES, true);
+  const foe = reply.string(MAX_DIALOGUE_BYTES, true);
   const stage = reply.byte();
   const playerDamage = [reply.byte(), reply.byte(), reply.byte()];
   const opponentDamage = [reply.byte(), reply.byte(), reply.byte()];
@@ -723,7 +724,7 @@ export function readQuestEncounterReply(reply) {
   if (stage < 0 || [...playerCardIds, ...opponentCardIds].some((id) => id === 0 || id > MAX_INT32)) {
     throw new Error('Invalid quest encounter reply.');
   }
-  return { playerCardIds, opponentCardIds, stage, playerDamage, opponentDamage };
+  return { playerCardIds, opponentCardIds, stage, playerDamage, opponentDamage, openingDialogues: { player, foe } };
 }
 
 export function readQuestDuelStartReply(reply) {

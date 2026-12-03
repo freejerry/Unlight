@@ -919,12 +919,12 @@ button.quest-map-detail-land {
 .quest-story-black { inset: 0 auto auto 0; width: 760px; height: 476px; background: #000; }
 .quest-story-background, .quest-story-talk { inset: 0 auto auto 0; width: 760px; height: 680px; pointer-events: none; }
 .quest-story-stand { pointer-events: none; }
-/* DialogueTextField: minchoB 18 px, black, 2 px letter spacing, 5 px leading, 420 × 180 at (89, 377). */
-.quest-story-dialogue {
+/* DialogueTextField: minchoB 18 px, black, 2 px letter spacing, 5 px leading; OpeningPop sizes it 290 × 180,
+   QuestStoryDialogueImage 420 × 180 at (89, 377). */
+.dialogue-text {
+  position: absolute;
   margin: 0;
-  left: 89px;
-  top: 377px;
-  width: 420px;
+  width: 290px;
   height: 180px;
   padding: 2px;
   box-sizing: border-box;
@@ -934,8 +934,9 @@ button.quest-map-detail-land {
   white-space: pre-wrap;
   pointer-events: none;
 }
-.quest-story-glyph { filter: blur(1.5px); }
-.quest-story-unread { visibility: hidden; }
+.dialogue-glyph { filter: blur(1.5px); }
+.dialogue-unread { visibility: hidden; }
+.quest-story-dialogue { left: 89px; top: 377px; width: 420px; }
 .quest-story-caption-next, .quest-story-dialogue-next {
   width: 64px;
   height: 63px;
@@ -946,3 +947,9 @@ button.quest-map-detail-land {
 }
 .quest-story-caption-next { left: 656px; top: 104px; }
 .quest-story-dialogue-next { left: 504px; top: 400px; }
+
+/* OpeningPop: op_hukidashi's two balloons over the opening stands, each with a DialogueTextField. */
+#quest-battle-intro .opening-pop { position: absolute; inset: 0 auto auto 0; z-index: 10; width: 760px; height: 680px; pointer-events: none; }
+#quest-battle-intro .opening-pop > canvas { position: absolute; inset: 0 auto auto 0; width: 760px; height: 680px; }
+.opening-pop-player { left: 50px; top: 30px; }
+.opening-pop-foe { left: 435px; top: 30px; }

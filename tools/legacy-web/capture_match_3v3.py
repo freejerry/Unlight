@@ -542,6 +542,8 @@ def main():
     parser.add_argument("--aggressive", action="store_true", help="Also play movement cards to close in (finish scenario)")
     parser.add_argument("--passive-guest", action="store_true", help="Guest keeps its cards so the host can wipe it out (finish scenario)")
     parser.add_argument("--stop", choices=("lobby", "opening"), default="opening")
+    parser.add_argument("--opening-frames", type=int, metavar="MS",
+                        help="Save both openings every MS milliseconds (ROLE-opening-NNN.png) until they leave")
     parser.add_argument("--no-background-clock", action="store_true",
                         help="Serve an empty background-clock.js to show the stall it prevents (background scenario)")
     parser.add_argument("--draw", action="store_true", help="Neither side plays combat cards, so 18 turns end level (finish scenario)")
@@ -622,6 +624,18 @@ def main():
             row.click()
             guest.screenshot(path=str(args.out / "guest-room-selected.png"))
             guest.locator("#lobby-match-join-room").click()
+            if args.opening_frames:
+                # Both openings, frame by frame until their scenes leave: OpeningPop shows each side's own line.
+                expect(host.locator("#quest-battle-intro")).to_have_count(1, timeout=TIMEOUT)
+                for shot in range(1, 121):
+                    present = 0
+                    for role, page in pages.items():
+                        if page.locator("#quest-battle-intro").count():
+                            present += 1
+                            page.screenshot(path=str(args.out / f"{role}-opening-{shot:03d}.png"))
+                    if not present:
+                        break
+                    host.wait_for_timeout(args.opening_frames)
             if args.scenario == "change":
                 play_voluntary_change(pages, args.out)
             elif args.scenario == "move":

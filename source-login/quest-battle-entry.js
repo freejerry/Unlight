@@ -1,3 +1,5 @@
+import { createOpeningPop } from './opening-pop.js';
+import { replaceAvatarName } from './dialogue-text.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { mountFlexScrollBar } from './flex-scrollbar.js';
 import { BATTLE_CARD_ART, battleCardControls, battleCharacterReverse, battleExchangeArt, battlePassiveBar, battleStands, formatBattleSkill, renderActionCard, withCardValues } from './battle-card.js';
@@ -1468,9 +1470,14 @@ async function runFrames(parent, timeline, signal) {
 }
 
 async function runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, match,
-  opponentName = match?.opponentName }) {
+  opponentName = match?.opponentName, avatarName = '' }) {
   const { opening } = assets;
   const scene = layer(battle, 'quest-battle-opening', 20, 'quest-battle-intro');
+  // Dialogue's queue: the Quest sends the player's and the foe's line; the other servers send one, the player's.
+  const pop = createOpeningPop(scene, {
+    player: replaceAvatarName(encounter.openingDialogues?.player, avatarName),
+    foe: replaceAvatarName(encounter.openingDialogues?.foe, avatarName), signal,
+  });
   const interval = ms => reduced() ? Promise.resolve() : wait(match ? ms / 1.7 : ms, signal);
   const slideTime = match ? 900 : 900 / 1.7;
   battle.dataset.intro = 'place';
@@ -1532,10 +1539,14 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
   battle.dataset.intro = 'characters';
   const openingStands = drawStands(scene, stands, encounter, true, undefined, match ? 0 : -1);
   await Promise.all([bringOnStands(openingStands, signal, assets.transition.framesPerSecond), interval(1000 / 1.7)]);
+  if (signal.aborted) return;
+  battle.dataset.intro = 'dialogue';
+  await pop.play();
   await interval(2000);
   if (signal.aborted) return;
   battle.dataset.intro = 'exit';
   await Promise.all([
+    pop.bringOff(),
     animate(scene, [{ opacity: 1 }, { opacity: 0 }], slideTime, signal),
     animate(avatar, [{ transform: 'scaleX(-1)' }, { transform: 'translateX(-380px) scaleX(-1)' }], slideTime, signal),
     animate(opponentAvatar, [{ transform: 'none' }, { transform: 'translateX(220px)' }], slideTime, signal),
@@ -4642,7 +4653,7 @@ async function prepareOpeningArtwork(assets, definitionsTask, signal, resultPort
 
 export async function mountMatchBattleOpening(view, {
   assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
-  loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, watch,
+  loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, watch, avatarName,
 }) {
   const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
   if (signal.aborted) return;
@@ -4656,7 +4667,7 @@ export async function mountMatchBattleOpening(view, {
   view.append(battle);
   title.focus({ preventScroll: true });
   await runOpening(battle, sourceAvatar, { assets, encounter, definitions: cards, stands, signal,
-    match: { avatar: opponentAvatar, opponentName },
+    match: { avatar: opponentAvatar, opponentName }, avatarName,
   });
   if (signal.aborted) return;
   await renderBattleHud(battle, sourceAvatar, {
@@ -4737,7 +4748,7 @@ export async function mountRaidBattleEntry(view, board, {
 
 export async function mountQuestBattleEntry(view, board, {
   encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, subscribeNextGrowth,
-  isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap,
+  isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap, avatarName,
 }) {
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
   const { transition: timing } = assets;
@@ -4768,7 +4779,8 @@ export async function mountQuestBattleEntry(view, board, {
   const opponentName = output(layer(battle, 'match-battle-opponent', 22), 'quest-battle-opponent-name', '', 600, 36, 168, 20);
   opponentName.textContent = 'Quest';
   opponentName.style.transform = 'translateY(-66px)';
-  await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, opponentName });
+  await runOpening(battle, sourceAvatar, { assets, encounter, definitions, stands, signal, readNextGrowth, opponentName,
+    avatarName });
   if (signal.aborted || view.inert || !isCurrent()) return;
   // QuestView#battleStartHandler keeps the starting character's stand for a boss story after the win.
   const storyStand = stands?.[encounter.playerCardIds[0]];

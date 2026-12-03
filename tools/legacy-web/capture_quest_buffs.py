@@ -52,6 +52,8 @@ def main():
                         help="Save the stage on every tick of this battle turn (frame-NNN.png, at most 80)")
     parser.add_argument("--after-result", action="store_true",
                         help="Press the result OK and save what follows (after-result-NN.png), pressing any settlement OK")
+    parser.add_argument("--opening-frames", type=int, metavar="MS",
+                        help="Save the battle opening every MS milliseconds (opening-NNN.png) until it leaves")
     parser.add_argument("--story", action="store_true",
                         help="After the result OK, save the boss story every 0.5 s and press each next button")
     parser.add_argument("--battles", type=int, default=1,
@@ -151,6 +153,7 @@ def main():
             return
         # Walk the open lands in order until one of them holds an enemy.
         battle, entered = page.locator("#quest-map-battle"), set()
+        seen_intro = [None]
         route = [slot for slot in args.route.split(",") if slot]
 
         def enter_battle():
@@ -180,6 +183,17 @@ def main():
             expect(battle).to_be_visible(timeout=60000)
 
         enter_battle()
+        if args.opening_frames:
+            # The opening, frame by frame until its scene leaves: the stands, OpeningPop's balloons and the exit.
+            for shot in range(1, 161):
+                intro = battle.get_attribute("data-intro")
+                page.screenshot(path=str(args.out / f"opening-{shot:03d}.png"))
+                if shot == 1 or intro != seen_intro[0]:
+                    print(round(time.monotonic(), 1), "opening", shot, intro, flush=True)
+                    seen_intro[0] = intro
+                if not page.locator("#quest-battle-intro").count():
+                    break
+                page.wait_for_timeout(args.opening_frames)
         seen, shots = {}, [0]
 
         wheeled = [not args.log_wheel]

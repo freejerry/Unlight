@@ -1193,7 +1193,7 @@ def create_app(
                 "quest-battle-buff.js",
                 "quest-battle-weapon-modifiers.js",
                 "quest-dice-roll.js", "quest-hit-effect.js", "quest-battle-trap.js",
-                "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js", "quest-story.js", "treasure-card-face.js",
+                "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js", "quest-story.js", "opening-pop.js", "dialogue-text.js", "treasure-card-face.js",
                 "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
             ):
@@ -1322,14 +1322,17 @@ def create_app(
                     return web.FileResponse(clip, headers={"Content-Type": "application/x-shockwave-flash"})
 
                 app.router.add_get("/source-login/feat-clip/{filename}", source_feat_clip)
-                story_clip_name = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])\.swf|quest_story_talk\.swf")
+                story_clip_name = re.compile(r"(quest_story_[a-g]|eventstory_0[0-6]_[a-d])\.swf|quest_story_talk\.swf|op_hukidashi\.swf")
 
-                # QuestStoryBGImage loads quest_story/<name>_ch.swf; QuestStoryDialogueImage embeds the talk balloons.
+                # QuestStoryBGImage loads quest_story/<name>_ch.swf; QuestStoryDialogueImage embeds the talk balloons
+                # and OpeningPop the duel opening's.
                 async def source_story_clip(request):
                     name = request.match_info["filename"]
                     if not story_clip_name.fullmatch(name):
                         raise web.HTTPNotFound()
-                    if name == "quest_story_talk.swf":
+                    if name == "op_hukidashi.swf":
+                        clip = assets.parent / "data" / "image" / "game" / "opening" / name
+                    elif name == "quest_story_talk.swf":
                         clip = assets.parent / "data" / "image" / "quest_story" / name
                     else:
                         clip = assets / "image" / "quest_story" / f"{name[:-4]}_ch.swf"

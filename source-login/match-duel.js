@@ -57,11 +57,14 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
     playerDamage: opening.playerDamage ?? playerCardIds.map(() => 0),
     opponentDamage: opening.opponentDamage ?? opponentCardIds.map(() => 0),
     duel: { deckSize, distance, multi },
+    // GameServer and WatchServer queue one Dialogue, which OpeningPop shows in the player's balloon.
+    openingDialogues: { player: opening.startDialogue ?? '', foe: '' },
   };
   return view => mountMatchBattleOpening(view, {
     assets, layers, encounter, definitions, signal, matchPlay: play,
     sourceAvatar: audience ? opponentAvatar : sourceAvatar, opponentAvatar: audience ? hostAvatar : opponentAvatar,
     watch: audience ? { ownerName: room.players[0].name, leave: () => duel.leave() } : undefined,
     loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, readMatchReward: () => duel.reward, readRewardLevel,
+    avatarName: session.initialData?.avatar?.name ?? '',
   });
 }

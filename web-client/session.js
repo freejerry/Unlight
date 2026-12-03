@@ -2761,6 +2761,7 @@ function freezeQuestEncounter(encounter) {
     ...encounter, playerCardIds: Object.freeze(playerCardIds.slice()), opponentCardIds: Object.freeze(opponentCardIds.slice()),
     playerDamage: Object.freeze(playerDamage.slice()), opponentDamage: Object.freeze(opponentDamage.slice()),
     duel: Object.freeze({ ...duel }),
+    ...(encounter.openingDialogues ? { openingDialogues: Object.freeze({ ...encounter.openingDialogues }) } : {}),
   });
 }
 
@@ -7681,7 +7682,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         const opening = Object.freeze({ roomId: `raid-${request.inventoryId}-${++entry.duelCount}`, rule: start.multi ? 1 : 0,
           stage: session.stage, playerCardIds: session.playerCardIds, opponentCardIds: session.opponentCardIds,
           playerDamage: session.playerDamage, opponentDamage: session.opponentDamage, opponentName: session.opponentName,
-          deckSize: start.deckSize, playerEventDeckSize: start.playerEventDeckSize,
+          startDialogue: session.startDialogue, deckSize: start.deckSize, playerEventDeckSize: start.playerEventDeckSize,
           opponentEventDeckSize: start.opponentEventDeckSize, distance: start.distance, messages: Object.freeze([]) });
         entry.duel = duel;
         // RaidServer#scErrorNo only alerts: a Raid duel is not left on ERROR_GAME_ABORT as a Match duel is.
