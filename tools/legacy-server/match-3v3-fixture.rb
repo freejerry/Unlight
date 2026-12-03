@@ -3,6 +3,8 @@
 # A weapon ID of 0 leaves that party position unarmed.
 # An optional sixth argument lists event card IDs for the first character's slots in order (0 leaves a slot empty).
 # SEED_ITEMS, when set, lists AvatarItem IDs granted through Avatar#get_item, e.g. 10,10 for two copy tickets.
+# SEED_PARTS lists PART_ID[:SECONDS] parts granted through Avatar#get_part and worn with Avatar#equip_part; SECONDS
+# moves a timed part's end_at that far from now, e.g. 57:60 for a hair crown that runs out in a minute.
 $SERVER_NAME = 'source-match-3v3-fixture'
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
@@ -52,6 +54,17 @@ DB.transaction do
   end
   ENV.fetch('SEED_ITEMS', '').split(',').map { |id| Integer(id, 10) }.each do |item_id|
     abort "Original item grant failed for ##{item_id}" unless avatar.get_item(item_id)
+  end
+  ENV.fetch('SEED_PARTS', '').split(',').each do |entry|
+    part_id, seconds = entry.split(':').map { |value| Integer(value, 10) }
+    abort "Original part grant failed for ##{part_id}" unless avatar.get_part(part_id)
+    inventory = avatar.refresh.part_inventories.select { |row| row.avatar_part_id == part_id }.max_by(&:id)
+    avatar.equip_part(inventory.id)
+    inventory.refresh
+    if seconds
+      inventory.end_at = Time.now.utc + seconds
+      inventory.save_changes
+    end
   end
   deck = avatar.refresh.chara_card_decks.fetch(1)
   abort "Unexpected original Match deck #{deck.cards_id.inspect}" unless deck.cards_id == roster && avatar.current_deck == 1

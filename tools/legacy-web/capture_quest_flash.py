@@ -31,7 +31,7 @@ def main():
     parser.add_argument("--map", type=int, required=True)
     parser.add_argument("--quest", type=int, default=0)
     parser.add_argument("--enemy", type=int, default=0, help="CpuCardData ID standing on the battle land")
-    parser.add_argument("--click", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the lobby opens, or type:TEXT / key:NAME")
+    parser.add_argument("--click", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the lobby opens, or type:TEXT / key:NAME / wait:MS")
     parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop, or play,SECONDS for another battle loop, or watch,SECONDS[,GAP_MS] to save frames without clicking")
     parser.add_argument("--seconds", type=int, default=600, help="How long the battle loop runs")
     parser.add_argument("--interval", type=float, default=4, help="Seconds between saved frames")
@@ -72,10 +72,13 @@ def main():
         cf.at(flash, 380, 540, 3000)  # news OK
         flash.screenshot(path=str(args.out / "00-lobby.png"))
         for index, click in enumerate(args.click, 1):
-            if click.startswith(("type:", "key:")):
-                # type:TEXT inserts text into the focused Flash field; key:NAME presses one key (e.g. key:Enter).
+            if click.startswith(("type:", "key:", "wait:")):
+                # type:TEXT inserts text into the focused Flash field; key:NAME presses one key (e.g. key:Enter);
+                # wait:MS only waits before the shot.
                 kind, value = click.split(":", 1)
-                if kind == "type":
+                if kind == "wait":
+                    flash.wait_for_timeout(int(value) - 3000)
+                elif kind == "type":
                     flash.keyboard.insert_text(value)
                 else:
                     flash.keyboard.down(value)

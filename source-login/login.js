@@ -3,6 +3,7 @@ import { fadeTitleMusic, playBackClick, playLobbyClick, playQuestBattleEffect, p
 import { mountLobby, playLobbyExit } from './lobby.js';
 import { mountLobbyDarkroom } from './lobby-darkroom.js';
 import { mountLobbyDeck } from './lobby-deck.js';
+import { loadItemInventoryData } from './item-inventory-data.js';
 import { mountLobbyLibrary } from './lobby-library.js';
 import { initializeMainItemOrder, mountLobbyMainItem } from './lobby-main-item.js';
 import { mountLobbyShop } from './lobby-shop.js';
@@ -1059,6 +1060,16 @@ form.addEventListener('submit', async event => {
     raidHelp = mountRaidHelp(stage, { session, signal: helpScope.signal, onAccept: help => acceptRaidHelp(session, help) });
     updateRaidHelp();
     void session.closed.finally(() => helpScope.abort()).catch(() => {});
+    // LobbyServer.scVanishPart: Alerter.showWithSize(「效果時間結束，」 + part name + 「的效果消失了」) with no title,
+    // skipped while another Alerter is up, over whichever view is showing.
+    session.subscribeLobbyAchievementEvents?.(event => {
+      if (event.kind !== 'part-expired' || activeSession !== session) return;
+      void loadItemInventoryData(helpScope.signal).then(data => {
+        if (activeSession !== session || loginAlert.open || friendConfirm.open) return;
+        openAlert('lobby-part-expired', '', `效果時間結束，${data?.parts?.[event.partId]?.name ?? ''}的效果消失了`, null, 'lobby-message');
+        loginAlertOK.focus({ preventScroll: true });
+      }, () => {});
+    }, { signal: helpScope.signal });
     void session.closed.then(reason => returnToTitle(session, reason), () => returnToTitle(session, 'network'));
     // Host#heartBeatHandler: every three minutes, an idle client past Main.DISCONNECT_TIME closes and reloads.
     const idleWatch = setInterval(() => {

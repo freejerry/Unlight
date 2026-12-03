@@ -235,6 +235,7 @@ const LOBBY_REFUSED_ITEM_IDS = new Set([261]);
 const LOBBY_CREATE_DECK_REPLY = 7;
 const LOBBY_SET_PART_REQUEST = 32; // cs_set_avatar_part toggles one part on or off.
 const LOBBY_DROP_PART_REQUEST = 34; // cs_part_drop removes it, unequipping it first.
+const LOBBY_PART_VANISH_CHECK = 33; // cs_parts_vanish_check: Avatar#check_time_over_part answers with SC50
 const LOBBY_MAX_DECK_NAME_BYTES = 1024;
 const LOBBY_MAX_DECK_CARDS_BYTES = 64 * 1024;
 const LOBBY_NORMAL_SHOP = 0;
@@ -6502,6 +6503,35 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     return true;
   }
 
+  // AvatarPartInventory.setEndAt, timerCheck and vanishCheck: every distinct end time (10 s apart) is stacked, one
+  // wait runs for the earliest, and its CS33 goes 1.5 s after that time. vanishCheck drops the time it served without
+  // starting the next wait, which only a later setEndAt (a login row or an SC43 with time left) arms again.
+  const partEndTimes = [];
+  let partVanishTimerAt = null;
+  let partVanishTimer;
+  function setAvatarPartEndAt(remainingSeconds, receivedAt) {
+    if (!(remainingSeconds > 0)) return;
+    const endAt = (Number.isFinite(receivedAt) ? receivedAt : performance.now()) + remainingSeconds * 1000;
+    if (partEndTimes.some(time => Math.trunc(Math.abs(time - endAt) / 10000) === 0)) return;
+    partEndTimes.push(endAt);
+    partEndTimes.sort((a, b) => a - b);
+    if (partVanishTimerAt !== null && partVanishTimerAt <= partEndTimes[0]) return;
+    partVanishTimerAt = partEndTimes[0];
+    clearTimeout(partVanishTimer);
+    partVanishTimer = setTimeout(() => {
+      partVanishTimer = undefined;
+      try {
+        if (lobby.verified) lobby.socket.send(LOBBY_PART_VANISH_CHECK, []);
+      } catch {
+        // A closed Lobby connection has no part left to check.
+      }
+      partEndTimes.shift();
+      partVanishTimerAt = null;
+    }, Math.max(0, partVanishTimerAt - performance.now()) + 1500);
+  }
+  closed.then(() => clearTimeout(partVanishTimer));
+  for (const part of avatarParts.values()) setAvatarPartEndAt(part.remainingSeconds, part.receivedAt);
+
   function applyAvatarPartEquipment({ inventoryId, unequipped, remainingSeconds, used, receivedAt }) {
     const part = avatarParts.get(inventoryId);
     if ((inventoryId && !part) || unequipped.some(id => !avatarParts.has(id))) return false;
@@ -6547,8 +6577,13 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (avatarPartStatus === 'unknown') avatarPartStatus = 'partial';
     } else if (kind === 'part-vanish') {
       removedAvatarParts.add(inventoryId);
+      const vanished = avatarParts.get(inventoryId);
       if (!avatarParts.delete(inventoryId)) return;
+      // LobbyServer.scVanishPart: an expired part (alert set) opens the 「效果時間結束」 Alerter.
+      if (event.alert) publishLobbyEvent(Object.freeze({ kind: 'part-expired', inventoryId, partId: vanished.partId }));
     } else if (kind === 'part-equip') {
+      // AvatarPartInventory.equipPartsSucc sets the end time of the named part on every SC43.
+      if (event.inventoryId && avatarParts.has(event.inventoryId)) setAvatarPartEndAt(event.remainingSeconds, receivedAt);
       if (receivedAt < avatarPartBaselineAt || !applyAvatarPartEquipment(event)) return;
     }
     const equipmentChanged = updateEquippedParts();
