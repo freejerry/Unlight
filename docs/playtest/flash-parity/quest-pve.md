@@ -509,6 +509,8 @@ OpeningPop 在開場立繪滑入後顯示 `op_hukidashi.swf` 的兩個氣泡，�
 
 軛之城 Q20978「殘虐的魔女」只有一格，格內有雙方專用台詞。Deck `[30]` 古魯瓦爾多對魔女Sue，兩版都顯示「既然說我們是災害，那就讓我們像災害般戰鬥吧。」與「你們的存在本身，對我們來說就是災害！」，換行和氣泡位置一致。Ruffle 的燒入同樣會留下模糊字。Match 兩個新版玩家各自只亮我方氣泡，內容是 `SC7` 的開場台詞。 [並排](images/opening-pop-flash-vs-new.jpg) · [原版氣泡](../../../app/client/src/view/image/game/OpeningPop.as) · [開場流程](../../../app/client/src/view/scene/game/Opening.as#L521) · [新版實作](../../../source-login/opening-pop.js)
 
+QuestView、GameView 與 RaidView 都用同一個 Opening。它的 `SleepThread` 等待要除以 `Unlight.SPEED` 1.7，BeTweenAS3 補間則照實際秒數跑（虛擬人物滑入 0.9 秒、名牌 0.5 秒後淡入 1 秒、立繪 1 秒）。新版的任務與 Raid 開場原本把這兩種時間弄反，比照 Match 修正後，三種開場的時間相同。 [Opening 時序](../../../app/client/src/view/scene/game/Opening.as#L521) · [SleepThread](../../../app/client/src/view/SleepThread.as)
+
 重跑：新版 `capture_quest_buffs.py --roster 30 --map 2008 --quest 20978 --opening-frames 150`；Flash `capture_quest_flash.py --roster 30 --map 2008 --quest 20978 --click 462,240,8000 --click 590,51,6000 --click 37,88,8000 --click 222,120,10000 --interval 1`；Match `capture_match_3v3.py --opening-frames 200`。
 
 ### 首回合第一組攻防

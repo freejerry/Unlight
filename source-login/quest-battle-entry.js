@@ -1323,7 +1323,8 @@ function openingNames(parent, encounter, definitions, signal, match) {
       names.append(name);
     });
   }
-  return animate(names, [{ opacity: 0 }, { opacity: 1 }], match ? 1000 : 1000 / 1.7, signal, match ? 500 : 500 / 1.7);
+  // Opening#getBringOnThread: BeTweenAS3 runs on the clock, 1 s after a 0.5 s delay, whatever the stage rate.
+  return animate(names, [{ opacity: 0 }, { opacity: 1 }], 1000, signal, 500);
 }
 
 function bringOnStands(nodes, signal, framesPerSecond) {
@@ -1478,8 +1479,11 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
     player: replaceAvatarName(encounter.openingDialogues?.player, avatarName),
     foe: replaceAvatarName(encounter.openingDialogues?.foe, avatarName), signal,
   });
-  const interval = ms => reduced() ? Promise.resolve() : wait(match ? ms / 1.7 : ms, signal);
-  const slideTime = match ? 900 : 900 / 1.7;
+  // Opening is shared by QuestView, GameView and RaidView: its SleepThreads wait ms / Unlight.SPEED, and its
+  // BeTweenAS3 slides (0.9 s for the avatars) run on the clock.
+  const interval = ms => reduced() ? Promise.resolve() : wait(ms / 1.7, signal);
+  const clock = ms => reduced() ? Promise.resolve() : wait(ms, signal);
+  const slideTime = 900;
   battle.dataset.intro = 'place';
   await interval(1000);
   if (signal.aborted) return;
@@ -1538,7 +1542,8 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
 
   battle.dataset.intro = 'characters';
   const openingStands = drawStands(scene, stands, encounter, true, undefined, match ? 0 : -1);
-  await Promise.all([bringOnStands(openingStands, signal, assets.transition.framesPerSecond), interval(1000 / 1.7)]);
+  // pExec7: both stands slide in over a second.
+  await Promise.all([bringOnStands(openingStands, signal, assets.transition.framesPerSecond), clock(1000)]);
   if (signal.aborted) return;
   battle.dataset.intro = 'dialogue';
   await pop.play();
