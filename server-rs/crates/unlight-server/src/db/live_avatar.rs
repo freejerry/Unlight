@@ -881,7 +881,7 @@ impl LiveAvatar {
                     let r = restriction.unwrap_or_default();
                     let charas: Vec<i64> = match CHARA_GROUP_MEMBERS.iter().find(|(k, _)| *k == r) {
                         Some((_, m)) => m.to_vec(),
-                        None => r.split('|').filter(|s| !s.is_empty()).map(crate::db::achievement::ruby_to_i).collect(),
+                        None => crate::db::achievement::ruby_split(&r, "|").into_iter().map(crate::db::achievement::ruby_to_i).collect(),
                     };
                     if !charas.is_empty() && !charas.contains(&cc.parent()) {
                         ret = ERROR_RESTRICT_CHARA;

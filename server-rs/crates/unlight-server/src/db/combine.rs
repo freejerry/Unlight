@@ -363,7 +363,7 @@ impl Slot {
     /// `get_all_passive_id`.
     pub fn all_passive_id(&mut self) -> anyhow::Result<Vec<i64>> {
         let mut ret: Vec<i64> =
-            self.card()?.passive_id.split('|').filter(|s| !s.is_empty()).map(ruby_to_i).collect();
+            crate::db::achievement::ruby_split(&self.card()?.passive_id, "|").into_iter().map(ruby_to_i).collect();
         for i in 0..self.get(F::PsvNumMax).max(0) as usize {
             if self.cnt(i)? > 0 {
                 ret.push(self.passive_id(i)?);
@@ -865,11 +865,9 @@ impl Case {
 
     /// `get_mod_args`.
     fn mod_args(&self) -> Vec<Arg> {
-        self.mod_args
-            .clone()
-            .unwrap_or_default()
-            .split('|')
-            .filter(|c| !c.is_empty())
+        let m = self.mod_args.clone().unwrap_or_default();
+        crate::db::achievement::ruby_split(&m, "|")
+            .into_iter()
             .map(|c| match c.strip_prefix(':') {
                 Some(s) => Arg::Sym(s.to_string()),
                 None => Arg::Int(ruby_to_i(c)),

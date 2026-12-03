@@ -176,7 +176,7 @@ pub fn ruby_to_i(s: &str) -> i64 {
 }
 
 /// Ruby `String#split(sep)` for a non-empty separator (trailing empties dropped).
-fn ruby_split<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
+pub(crate) fn ruby_split<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
     let mut v: Vec<&str> = s.split(sep).collect();
     while v.last() == Some(&"") {
         v.pop();

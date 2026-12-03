@@ -268,7 +268,7 @@ pub async fn load_deck(pool: &SqlitePool, m: &Master, deck_id: i64, ai: AiType) 
 
 /// `WeaponCard#get_passive_id`: `passive_id.split("|").map(&:to_i)`.
 fn split_passive(s: &str) -> Vec<i64> {
-    s.split('|').filter(|x| !x.is_empty()).map(crate::db::achievement::ruby_to_i).collect()
+    crate::db::achievement::ruby_split(s, "|").into_iter().map(crate::db::achievement::ruby_to_i).collect()
 }
 
 /// `Player.get_cpu_player.current_avatar.id` (the first CPU player).
