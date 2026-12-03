@@ -43,6 +43,38 @@ pub struct Weapon {
     pub passive: Option<Vec<i64>>,
 }
 
+/// `@current_chara_card_no`. `chara_change` keeps a negative index as it
+/// is: arrays read it from the end, while comparisons with a card's index
+/// fail and packets carry the negative number.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CurNo {
+    idx: usize,
+    raw: i64,
+}
+
+impl CurNo {
+    /// `raw` must be a valid Ruby index into `len` cards.
+    pub fn new(raw: i64, len: usize) -> Self {
+        let idx = crate::db::live_avatar::ruby_index(len, raw).expect("chara index out of range");
+        Self { idx, raw }
+    }
+
+    /// The card the Ruby value points at.
+    pub fn idx(self) -> usize {
+        self.idx
+    }
+
+    /// The Ruby value.
+    pub fn raw(self) -> i64 {
+        self.raw
+    }
+
+    /// `index == @current_chara_card_no`.
+    pub fn is(self, i: usize) -> bool {
+        self.raw == i as i64
+    }
+}
+
 /// Entrant state.
 #[derive(Clone, Debug, Default)]
 pub struct Ent {
@@ -69,7 +101,7 @@ pub struct Ent {
     pub special_gem_bonus_multi: i64,
     pub default_weapon_bonus: Vec<[i64; 8]>,
     pub field_status: Vec<[i64; 2]>,
-    pub current_chara_card_no: usize,
+    pub current_chara_card_no: CurNo,
     pub direction: i64,
     pub move_point: i64,
     pub start_ok: bool,
@@ -119,11 +151,11 @@ pub struct Ent {
 
 impl Ent {
     pub fn current_hit_point(&self) -> Num {
-        self.hit_points[self.current_chara_card_no]
+        self.hit_points[self.current_chara_card_no.idx()]
     }
 
     pub fn current_hit_point_max(&self) -> i64 {
-        self.hit_points_max[self.current_chara_card_no]
+        self.hit_points_max[self.current_chara_card_no.idx()]
     }
 
     pub fn total_hit_point(&self) -> Num {
@@ -188,20 +220,20 @@ impl Ent {
     pub fn unknown_weapon_bonuses(&self) -> V {
         V::A(
             (0..self.weapon_cards.len())
-                .map(|i| if i == self.current_chara_card_no { self.weapon_bonus(i) } else { V::A(vec![V::I(0); 9]) })
+                .map(|i| if self.current_chara_card_no.is(i) { self.weapon_bonus(i) } else { V::A(vec![V::I(0); 9]) })
                 .collect(),
         )
     }
 
     /// `has_weapon`.
     pub fn has_weapon(&self) -> bool {
-        matches!(self.weapon_cards.get(self.current_chara_card_no), Some(Some(w)) if !w.is_empty())
+        matches!(self.weapon_cards.get(self.current_chara_card_no.idx()), Some(Some(w)) if !w.is_empty())
     }
 
     /// `has_weapon_status`.
     pub fn has_weapon_status(&self) -> bool {
         self.has_weapon() && {
-            let Some(b) = self.wb.get(self.current_chara_card_no).copied().flatten() else {
+            let Some(b) = self.wb.get(self.current_chara_card_no.idx()).copied().flatten() else {
                 panic!("undefined method `!=' on a weapon status that is nil")
             };
             b[0] != 0 || b[2] != 0 || b[4] != 0 || b[6] != 0
@@ -212,18 +244,18 @@ impl Ent {
     pub fn set_dummy_weapon(&mut self) {
         let cur = self.current_chara_card_no;
         if !self.has_weapon() {
-            if self.weapon_cards.len() <= cur {
-                self.weapon_cards.resize(cur + 1, None);
+            if self.weapon_cards.len() <= cur.idx() {
+                self.weapon_cards.resize(cur.idx() + 1, None);
             }
-            self.weapon_cards[cur] = Some(vec![Weapon::default()]);
+            self.weapon_cards[cur.idx()] = Some(vec![Weapon::default()]);
         }
     }
 
     /// The eight values of `current_weapon_bonus[0]`.
     pub fn current_weapon_bonus8(&self) -> [i64; 8] {
         let cur = self.current_chara_card_no;
-        match self.weapon_cards.get(cur) {
-            Some(Some(_)) => self.wb.get(cur).copied().flatten().unwrap_or_else(|| panic!("weapon status is nil")),
+        match self.weapon_cards.get(cur.idx()) {
+            Some(Some(_)) => self.wb.get(cur.idx()).copied().flatten().unwrap_or_else(|| panic!("weapon status is nil")),
             _ => [0; 8],
         }
     }
@@ -231,32 +263,32 @@ impl Ent {
     /// `reset_current_weapon_bonus`.
     pub fn reset_current_weapon_bonus(&mut self) {
         let cur = self.current_chara_card_no;
-        if self.wb.len() <= cur {
-            self.wb.resize(cur + 1, None);
+        if self.wb.len() <= cur.idx() {
+            self.wb.resize(cur.idx() + 1, None);
         }
-        self.wb[cur] = Some([0; 8]);
-        if self.weapon_cards.len() <= cur {
-            self.weapon_cards.resize(cur + 1, None);
+        self.wb[cur.idx()] = Some([0; 8]);
+        if self.weapon_cards.len() <= cur.idx() {
+            self.weapon_cards.resize(cur.idx() + 1, None);
         }
-        self.weapon_cards[cur] = None;
+        self.weapon_cards[cur.idx()] = None;
     }
 
     /// `reset_current_default_weapon_bonus`.
     pub fn reset_current_default_weapon_bonus(&mut self) {
         let cur = self.current_chara_card_no;
-        self.default_weapon_bonus[cur] = [0; 8];
+        self.default_weapon_bonus[cur.idx()] = [0; 8];
     }
 
     /// `set_current_default_weapon_bonus`.
     pub fn set_current_default_weapon_bonus(&mut self) {
         let cur = self.current_chara_card_no;
-        self.wb[cur] = Some(self.default_weapon_bonus[cur]);
+        self.wb[cur.idx()] = Some(self.default_weapon_bonus[cur.idx()]);
     }
 
     /// `add_current_weapon_bonus([b])`, each value kept within -9..9.
     pub fn add_current_weapon_bonus(&mut self, b: [i64; 8]) {
         let cur = self.current_chara_card_no;
-        let Some(w) = self.wb.get_mut(cur).and_then(|w| w.as_mut()) else { panic!("undefined method `+' for nil:NilClass") };
+        let Some(w) = self.wb.get_mut(cur.idx()).and_then(|w| w.as_mut()) else { panic!("undefined method `+' for nil:NilClass") };
         for k in 0..8 {
             let pt = w[k] + b[k];
             w[k] += if pt > 9 {
@@ -270,7 +302,7 @@ impl Ent {
     }
 
     pub(crate) fn wbv(&self, k: usize) -> Option<i64> {
-        self.wb.get(self.current_chara_card_no).copied().flatten().map(|w| w[k])
+        self.wb.get(self.current_chara_card_no.idx()).copied().flatten().map(|w| w[k])
     }
 
     pub fn current_on_card_value(&self) -> i64 {
@@ -621,14 +653,14 @@ impl World {
     fn damaged(&mut self, e: usize, d: Num, not_hostile: bool, set_log: V) -> V {
         let mut val = d;
         let cur = self.ents[e].current_chara_card_no;
-        if self.ents[e].hit_points[cur] > 0 {
+        if self.ents[e].hit_points[cur.idx()] > 0 {
             if self.ents[e].monitoring && not_hostile {
                 self.ev(Self::eo(1 - e), "damaged_event", vec![d.v()]);
             }
-            if self.ents[e].hit_points[cur] - val < 1 {
-                val = self.ents[e].hit_points[cur];
+            if self.ents[e].hit_points[cur.idx()] - val < 1 {
+                val = self.ents[e].hit_points[cur.idx()];
                 self.ev(Self::eo(e), "init_done_action", vec![]);
-                self.ents[e].hit_points[cur] = Num::I(0);
+                self.ents[e].hit_points[cur.idx()] = Num::I(0);
                 if self.ents[e].hit_points.iter().any(|&v| v > 0) {
                     self.ents[e].change_done = false;
                     self.ents[e].change_need = true;
@@ -638,7 +670,7 @@ impl World {
                     self.ents[e].dead = true;
                 }
             } else {
-                self.ents[e].hit_points[cur] -= val;
+                self.ents[e].hit_points[cur.idx()] -= val;
             }
         } else {
             val = Num::I(0);
@@ -803,7 +835,7 @@ impl World {
             "move" => {
                 let mut i = args[0].i();
                 let (fs, fi) = (1 - e, self.ents[1 - e].current_chara_card_no);
-                if self.chara_is_magnetic(e, self.ents[e].current_chara_card_no) || self.chara_is_magnetic(fs, fi) {
+                if self.chara_is_magnetic(e, self.ents[e].current_chara_card_no.idx()) || self.chara_is_magnetic(fs, fi.idx()) {
                     i = 0;
                 }
                 if self.ents[e].direction == DIRECTION_CHARA_CHANGE
@@ -832,7 +864,7 @@ impl World {
                     V::I(en.distance)
                 } else {
                     let d = en.distance;
-                    if self.chara_hiding(e, en.current_chara_card_no) {
+                    if self.chara_hiding(e, en.current_chara_card_no.idx()) {
                         self.ev(me, "hide_move_action", vec![V::I(d)]);
                     }
                     V::I(0)
@@ -847,7 +879,7 @@ impl World {
                 if self.ents[e].transformable {
                     self.ents[e].chara_change_force = true;
                 }
-                let cur = self.ents[e].current_chara_card_no as i64;
+                let cur = self.ents[e].current_chara_card_no.raw();
                 if self.ents[e].chara_change_index.is_some() && i == Some(cur) {
                     i = self.ents[e].chara_change_index;
                 }
@@ -857,17 +889,21 @@ impl World {
                 if i.is_none() {
                     i = self.ents[e].hit_points.iter().position(|&v| v > 0).map(|p| p as i64);
                 }
-                if let Some(i) = i {
-                    let i = i as usize;
-                    if !self.ents[e].change_done && i < self.charas[e].len() && self.ents[e].hit_points[i] > 0 {
-                        if i != self.ents[e].current_chara_card_no || self.ents[e].transformable {
-                            let cur = self.ents[e].current_chara_card_no;
-                            self.chara_remove_event(e, cur);
-                            self.ents[e].current_chara_card_no = i;
-                            self.chara_init_event(e, i);
+                if !self.ents[e].change_done {
+                    // @chara_cards[nil] raises; a negative index counts from the end.
+                    let Some(i) = i else { panic!("no implicit conversion from nil to integer") };
+                    let len = self.charas[e].len();
+                    if let Some(ix) = crate::db::live_avatar::ruby_index(len, i) {
+                        if self.ents[e].hit_points[ix] > 0 {
+                            if i != self.ents[e].current_chara_card_no.raw() || self.ents[e].transformable {
+                                let cur = self.ents[e].current_chara_card_no;
+                                self.chara_remove_event(e, cur.idx());
+                                self.ents[e].current_chara_card_no = CurNo::new(i, len);
+                                self.chara_init_event(e, ix);
+                            }
+                            self.ents[e].change_done = true;
+                            self.ents[e].feat_battle_table_on_list.clear();
                         }
-                        self.ents[e].change_done = true;
-                        self.ents[e].feat_battle_table_on_list.clear();
                     }
                 }
                 let en = &mut self.ents[e];
@@ -877,7 +913,7 @@ impl World {
                 en.table_cards_lock = false;
                 en.monitoring = false;
                 let cur = en.current_chara_card_no;
-                V::A(vec![V::I(cur as i64), V::I(self.charas[e][cur].row.id), self.ents[e].weapon_bonus(cur)])
+                V::A(vec![V::I(cur.raw()), V::I(self.charas[e][cur.idx()].row.id), self.ents[e].weapon_bonus(cur.idx())])
             }
             "init_done" => {
                 self.ents[e].init_done = true;
@@ -935,7 +971,7 @@ impl World {
                         val = self.ents[e].hit_points[idx];
                         self.ents[e].hit_points[idx] = Num::I(0);
                         let any = self.ents[e].hit_points.iter().any(|&v| v > 0);
-                        if idx == self.ents[e].current_chara_card_no && any {
+                        if self.ents[e].current_chara_card_no.is(idx) && any {
                             self.ents[e].change_done = false;
                             self.ents[e].change_need = true;
                             let m = self.ents[e].cards_max + 1;
@@ -964,17 +1000,17 @@ impl World {
                 let d = Num::of(&args[0]);
                 let sl = if args.len() > 1 { args[1].clone() } else { V::B(true) };
                 let cur = self.ents[e].current_chara_card_no;
-                if self.chara_is_dark(e, cur) {
+                if self.chara_is_dark(e, cur.idx()) {
                     return V::A(vec![V::I(0), sl]);
                 }
                 let en = &mut self.ents[e];
                 let mut ret = d;
-                if en.hit_points[cur] > 0 || en.transformable {
-                    if en.hit_points[cur] + d > en.hit_points_max[cur] {
-                        ret = en.hit_points_max[cur] - en.hit_points[cur];
-                        en.hit_points[cur] = Num::I(en.hit_points_max[cur]);
+                if en.hit_points[cur.idx()] > 0 || en.transformable {
+                    if en.hit_points[cur.idx()] + d > en.hit_points_max[cur.idx()] {
+                        ret = en.hit_points_max[cur.idx()] - en.hit_points[cur.idx()];
+                        en.hit_points[cur.idx()] = Num::I(en.hit_points_max[cur.idx()]);
                     } else {
-                        en.hit_points[cur] += d;
+                        en.hit_points[cur.idx()] += d;
                     }
                 } else {
                     ret = Num::I(0);
@@ -988,7 +1024,7 @@ impl World {
                 let max = en.current_hit_point_max();
                 let set = if pt > max { Num::I(max) } else { pt };
                 let cur = en.current_chara_card_no;
-                en.hit_points[cur] = set;
+                en.hit_points[cur.idx()] = set;
                 V::A(vec![set.v(), sl])
             }
             "party_healed" => {
@@ -1013,12 +1049,12 @@ impl World {
             }
             "cured" => {
                 let cur = self.ents[e].current_chara_card_no;
-                self.chara_cure_status(e, cur)
+                self.chara_cure_status(e, cur.idx())
             }
             "sealed" => {
                 let cur = self.ents[e].current_chara_card_no;
-                self.chara_reset_feats(e, cur);
-                self.chara_off_feat_all(e, cur)
+                self.chara_reset_feats(e, cur.idx());
+                self.chara_off_feat_all(e, cur.idx())
             }
             "dealed" => {
                 if let V::Card(c) = args[0] {
@@ -1154,7 +1190,7 @@ impl World {
             "trap_update" => V::A(vec![arg(&args, 0), arg(&args, 1), arg(&args, 2), arg(&args, 3)]),
             "dice_attribute_regist" => {
                 let cur = self.ents[e].current_chara_card_no;
-                self.chara_regist_dice_attribute(e, cur)
+                self.chara_regist_dice_attribute(e, cur.idx())
             }
             "set_field_status" => {
                 let k = args[0].i() as usize;

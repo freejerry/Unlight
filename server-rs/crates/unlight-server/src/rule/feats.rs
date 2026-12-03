@@ -73,7 +73,7 @@ impl World {
     pub(crate) fn get_feats_list_as_for(&self, target: usize, phase: &str) -> Vec<i64> {
         let key = format!("[{phase}:");
         let tc = self.ents[target].current_chara_card_no;
-        self.get_feat_ids(target, tc)
+        self.get_feat_ids(target, tc.idx())
             .into_iter()
             .filter(|id| self.m.feat(*id).row.caption.contains(&key))
             .map(|id| self.m.feat(id).row.feat_no)
@@ -228,7 +228,7 @@ impl World {
             let code = super::feat::gen_check(&eased);
             let cond = super::feat::Cond::parse(&code);
             let owner = self.charas[s][i].owner;
-            let no = self.ents[owner].current_chara_card_no as i64;
+            let no = self.ents[owner].current_chara_card_no.raw();
             let feats = &self.charas[s][i].feats;
             let idx = feats.iter().position(|f| f.1 == f_id).unwrap_or(feats.len()) as i64;
             self.ev(
@@ -284,7 +284,7 @@ impl World {
         let target = if entrant { owner } else { 1 - owner };
         let tc = self.ents[target].current_chara_card_no;
         let mut range = vec![];
-        for key in self.get_enable_feats(target, tc, Some(phase), target) {
+        for key in self.get_enable_feats(target, tc.idx(), Some(phase), target) {
             let fid = self.feat_id(s, i, key).expect("feat id");
             range.extend(self.m.feat(fid).ai_dist.iter().copied());
         }
@@ -466,8 +466,8 @@ impl World {
 
     /// `on_buff_event(player, index, id, value, turn)` from chara (s, i).
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn on_buff_event(&mut self, s: usize, i: usize, player: bool, index: usize, id: usize, value: i64, turn: i64) {
-        let args = vec![V::B(player), V::I(index as i64), V::I(id as i64), V::I(value), V::I(turn)];
+    pub(crate) fn on_buff_event(&mut self, s: usize, i: usize, player: bool, index: i64, id: usize, value: i64, turn: i64) {
+        let args = vec![V::B(player), V::I(index), V::I(id as i64), V::I(value), V::I(turn)];
         self.ev(Obj::Chara(s as u8, i as u8), "on_buff_event", args);
     }
 
@@ -478,7 +478,7 @@ impl World {
         self.set_state(s, i, id, power, turn);
         let st = self.charas[s][i].status[id];
         let idx = self.ents[owner].current_chara_card_no;
-        self.on_buff_event(s, i, true, idx, id, st[0], st[1]);
+        self.on_buff_event(s, i, true, idx.raw(), id, st[0], st[1]);
     }
 
     pub(crate) fn damaged_event(&mut self, e: usize, d: impl Into<Num>) {
@@ -555,22 +555,22 @@ impl World {
     /// `damage_to_index`.
     #[allow(clippy::too_many_arguments)]
     fn damage_to_index(&mut self, s: usize, i: usize, target: usize, index: usize, damage: Num, attribute: i64, ty: i64, not_hostile: bool) {
-        let mut index = index;
+        let mut index = index as i64;
         let foe = 1 - self.charas[s][i].owner;
         let tc = self.ents[target].current_chara_card_no;
         if ty != TARGET_TYPE_ALL
             && self.ents[target].current_hit_point() > 0
-            && self.pe(target, tc, PASSIVE_LOYALTY)
-            && index == self.ents[target].hit_points.len() - 1
+            && self.pe(target, tc.idx(), PASSIVE_LOYALTY)
+            && index == self.ents[target].hit_points.len() as i64 - 1
             && !not_hostile
         {
-            index = tc;
+            index = tc.raw();
         }
-        if index == tc {
+        if index == tc.raw() {
             let d = self.attribute_damage(s, i, attribute, foe, damage);
             self.ev(Obj::Ent(target as u8), "damaged_event", vec![d.v(), V::B(not_hostile)]);
-        } else if self.charas[target][index].status[super::chara::STATE_UNDEAD2][1] <= 0 {
-            self.ev(Obj::Ent(target as u8), "party_damaged_event", vec![V::I(index as i64), damage.v(), V::B(not_hostile)]);
+        } else if self.charas[target][index as usize].status[super::chara::STATE_UNDEAD2][1] <= 0 {
+            self.ev(Obj::Ent(target as u8), "party_damaged_event", vec![V::I(index), damage.v(), V::B(not_hostile)]);
         }
     }
 
@@ -581,11 +581,11 @@ impl World {
     /// `instant_kill_guard?(target)`.
     pub(crate) fn instant_kill_guard(&mut self, target: usize) -> bool {
         let tc = self.ents[target].current_chara_card_no;
-        let found = self.charas[target][tc].row.passives.iter().find(|p| [PASSIVE_INSTANT_KILL_GUARD, PASSIVE_LINKAGE, PASSIVE_CREATOR].contains(&p.0)).map(|p| p.0);
+        let found = self.charas[target][tc.idx()].row.passives.iter().find(|p| [PASSIVE_INSTANT_KILL_GUARD, PASSIVE_LINKAGE, PASSIVE_CREATOR].contains(&p.0)).map(|p| p.0);
         match found {
             Some(no) => {
                 // set_instant_kill_base_damage(target, no)
-                self.ents[target].instant_kill_damage = self.passive_pow(target, tc, no);
+                self.ents[target].instant_kill_damage = self.passive_pow(target, tc.idx(), no);
                 true
             }
             None => false,
@@ -612,18 +612,18 @@ impl World {
         let foe = 1 - owner;
         let tc = self.ents[target].current_chara_card_no;
         let sharpen = super::chara::SPECIAL_STATE_SHARPEN_EDGE;
-        if self.charas[target][tc].special_status[sharpen][1] > 0 && d > 0 && attribute != ATTRIBUTE_DEATH && attribute != ATTRIBUTE_DIFF {
-            let st = self.charas[target][tc].special_status[sharpen];
+        if self.charas[target][tc.idx()].special_status[sharpen][1] > 0 && d > 0 && attribute != ATTRIBUTE_DEATH && attribute != ATTRIBUTE_DIFF {
+            let st = self.charas[target][tc.idx()].special_status[sharpen];
             let r = self.rand(100) + 1;
             if st[2] <= r {
-                let sp = &mut self.charas[target][tc].special_status[sharpen];
+                let sp = &mut self.charas[target][tc.idx()].special_status[sharpen];
                 sp[0] = 1;
                 sp[1] = (st[1] - 1).min(9);
             }
             // Ruby checks the caller's own card here (@cc), not the target's.
             if self.charas[s][i].special_status[sharpen][1] == 0 {
-                self.off_feat_event(target, tc, FEAT_SHARPEN_EDGE);
-                self.set_fe(target, tc, FEAT_SHARPEN_EDGE, false);
+                self.off_feat_event(target, tc.idx(), FEAT_SHARPEN_EDGE);
+                self.set_fe(target, tc.idx(), FEAT_SHARPEN_EDGE, false);
             }
             self.ev(Obj::Ent(target as u8), "duel_message_event", vec![V::I(DUEL_MSGDLG_AVOID_DAMAGE), d.v()]);
             return Num::I(0);
@@ -668,7 +668,7 @@ impl World {
                         self.damaged_event(owner, r);
                     }
                     zero
-                } else if self.charas[target][tc].special_status[sc][1] > 0 && d <= self.charas[target][tc].special_status[sc][0] {
+                } else if self.charas[target][tc.idx()].special_status[sc][1] > 0 && d <= self.charas[target][tc.idx()].special_status[sc][0] {
                     let r = self.attribute_damage_num(s, i, ATTRIBUTE_REFLECTION, owner, d);
                     self.damaged_event(owner, r);
                     zero
@@ -739,10 +739,10 @@ impl World {
             }
             ATTRIBUTE_REFLECTION | ATTRIBUTE_COUNTER | ATTRIBUTE_SPECIAL_COUNTER => {
                 let mut dmg = if attribute != ATTRIBUTE_SPECIAL_COUNTER && undead2(self) { zero } else { d };
-                if self.pe(target, tc, PASSIVE_SENKOU) {
+                if self.pe(target, tc.idx(), PASSIVE_SENKOU) {
                     dmg *= 7;
                 }
-                if self.pe(target, tc, PASSIVE_CARAPACE) {
+                if self.pe(target, tc.idx(), PASSIVE_CARAPACE) {
                     dmg *= 5;
                 }
                 dmg

@@ -100,7 +100,7 @@ impl World {
         let foe = 1 - owner;
         self.charas[s][i].override_feats.get_or_insert_with(Vec::new);
         let mut f_no_src = 0;
-        let actor_index = actor.then(|| self.ents[owner].current_chara_card_no);
+        let actor_index = actor.then(|| self.ents[owner].current_chara_card_no.idx());
         let foe_index = match self.cv(s, i, "skill_drain_target_chara_index") {
             V::I(t) if self.charas[foe][t as usize].row.charactor_id != GREGOR => Some(t as usize),
             _ => None,

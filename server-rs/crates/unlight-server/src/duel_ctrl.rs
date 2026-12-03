@@ -774,7 +774,7 @@ fn deck_all_cards(w: &World, deck: Obj) -> Vec<usize> {
 }
 
 fn cur_no(w: &World, e: usize) -> i64 {
-    w.ents[e].current_chara_card_no as i64
+    w.ents[e].current_chara_card_no.raw()
 }
 
 fn cur_id(w: &World, e: usize) -> i64 {
@@ -783,7 +783,7 @@ fn cur_id(w: &World, e: usize) -> i64 {
 }
 
 fn wb_str(w: &World, e: usize) -> String {
-    let v = w.ents[e].weapon_bonus(w.ents[e].current_chara_card_no);
+    let v = w.ents[e].weapon_bonus(w.ents[e].current_chara_card_no.idx());
     to_s(w, &v)
 }
 
@@ -848,7 +848,7 @@ fn chara_change_finish(w: &mut World, dead: bool) {
 }
 
 fn add_foe_chara_listeners(w: &mut World, foe: usize) {
-    let o = Obj::Chara(foe as u8, w.ents[foe].current_chara_card_no as u8);
+    let o = Obj::Chara(foe as u8, w.ents[foe].current_chara_card_no.idx() as u8);
     for (name, h) in [
         ("on_buff_event", H::BuffOn(false)),
         ("off_buff_event", H::BuffOff(false)),

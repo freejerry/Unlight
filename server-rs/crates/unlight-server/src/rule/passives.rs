@@ -47,27 +47,27 @@ impl World {
         self.ev(Obj::Ent(owner as u8), "cured_event", vec![]);
         self.ents[owner].chara_change_force = true;
         let cur = self.ents[owner].current_chara_card_no;
-        self.ents[owner].chara_change_index = Some(cur as i64);
+        self.ents[owner].chara_change_index = Some(cur.raw());
         // owner.current_chara_card.remove_event
-        self.chara_remove_event(owner, cur);
+        self.chara_remove_event(owner, cur.idx());
         // owner.change_current_chara_card(20011)
         let Some(row) = self.m.transform_cards.get(&TRANSFORM_OF_FIRE_CARD_ID).cloned() else {
             panic!("undefined method `hp' for nil:NilClass")
         };
         let hp = row.hp;
         let new = super::chara::Chara { row, ..Default::default() };
-        let old = std::mem::replace(&mut self.charas[owner][cur], new);
+        let old = std::mem::replace(&mut self.charas[owner][cur.idx()], new);
         let ghosts = &mut self.charas[2 + owner];
-        while ghosts.len() <= cur {
+        while ghosts.len() <= cur.idx() {
             ghosts.push(Default::default());
         }
-        ghosts[cur] = old;
-        let ghost = Obj::Chara((2 + owner) as u8, cur as u8);
-        self.rekey_obj(Obj::Chara(owner as u8, cur as u8), ghost);
-        self.ents[owner].hit_points[cur] = Num::I(hp);
-        self.ents[owner].hit_points_max[cur] = hp;
+        ghosts[cur.idx()] = old;
+        let ghost = Obj::Chara((2 + owner) as u8, cur.idx() as u8);
+        self.rekey_obj(Obj::Chara(owner as u8, cur.idx() as u8), ghost);
+        self.ents[owner].hit_points[cur.idx()] = Num::I(hp);
+        self.ents[owner].hit_points_max[cur.idx()] = hp;
         // `self` is the old card's event object wherever it lives now.
-        let me = if (s, i) == (owner, cur) { ghost } else { Obj::Chara(s as u8, i as u8) };
+        let me = if (s, i) == (owner, cur.idx()) { ghost } else { Obj::Chara(s as u8, i as u8) };
         self.ev(me, "change_chara_card_event", vec![V::I(TRANSFORM_OF_FIRE_CARD_ID)]);
         // duel.init_chara_card(owner.current_chara_card, owner, foe, cur):
         // `@cards2[0].finalize_event` then `@cards2[0] = card`. @cards2 is the
@@ -76,11 +76,11 @@ impl World {
         // Any other owner or index would finalize the second entrant's first
         // card and put the one new object in two slots, which the shipped
         // data (the creator is the only card of CPU deck 10061) never does.
-        if owner != 1 || cur != 0 {
+        if owner != 1 || cur.raw() != 0 {
             unimplemented!("transform_of_fire away from the second entrant's first card");
         }
-        self.chara_init_card(owner, cur, owner);
-        self.chara_init_event(owner, cur);
+        self.chara_init_card(owner, cur.idx(), owner);
+        self.chara_init_event(owner, cur.idx());
         let Obj::Chara(ms, mi) = me else { unreachable!() };
         let pid = self.charas[ms as usize][mi as usize]
             .passives
@@ -177,7 +177,7 @@ impl World {
             let st = &mut self.charas[s][i].status[STATE_STIGMATA];
             st[1] = (st[1] + p).min(9);
             let v = *st;
-            self.on_buff_event(s, i, true, cur, STATE_STIGMATA, v[0], v[1]);
+            self.on_buff_event(s, i, true, cur.raw(), STATE_STIGMATA, v[0], v[1]);
         } else {
             self.buff_self(s, i, STATE_STIGMATA, 1, p);
         }
@@ -311,8 +311,8 @@ impl World {
                         self.off_transform_sequence(s, i, false);
                     }
                     let fc = self.ents[foe].current_chara_card_no;
-                    self.reset_override_feats(foe, fc);
-                    for st in self.charas[foe][fc].special_status.iter_mut() {
+                    self.reset_override_feats(foe, fc.idx());
+                    for st in self.charas[foe][fc.idx()].special_status.iter_mut() {
                         st[1] = 0;
                     }
                     self.ents[foe].rakshasa = false;
@@ -506,7 +506,7 @@ impl World {
                     self.set_pe(s, i, PASSIVE_JUMP, true);
                     self.set_cv(s, i, "jump_passive_pre_hp", (hp(self, owner)).v());
                     let cur = self.ents[owner].current_chara_card_no;
-                    let st = V::A(self.charas[owner][cur].status.iter().map(|x| V::A(x.iter().map(|&v| V::I(v)).collect())).collect());
+                    let st = V::A(self.charas[owner][cur.idx()].status.iter().map(|x| V::A(x.iter().map(|&v| V::I(v)).collect())).collect());
                     self.set_cv(s, i, "jump_passive_pre_status", st);
                     self.set_cv(s, i, "jump_passive_pre_cards_max", V::I(self.ents[owner].cards_max));
                 }
@@ -524,13 +524,13 @@ impl World {
                         let st = self.charas[s][i].status[k];
                         if st[0] != p[0] || st[1] != p[1] {
                             if p[1] == 0 {
-                                self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(true), V::I(cur as i64), V::I(k as i64), V::I(st[0])]);
+                                self.ev(Obj::Chara(s as u8, i as u8), "off_buff_event", vec![V::B(true), V::I(cur.raw()), V::I(k as i64), V::I(st[0])]);
                                 self.charas[s][i].status[k][0] = p[0];
                                 self.charas[s][i].status[k][1] = p[1];
                             } else {
                                 self.charas[s][i].status[k][0] = p[0];
                                 self.charas[s][i].status[k][1] = p[1];
-                                self.on_buff_event(s, i, true, cur, k, p[0], p[1]);
+                                self.on_buff_event(s, i, true, cur.raw(), k, p[0], p[1]);
                             }
                         }
                     }
@@ -669,7 +669,7 @@ impl World {
                 }
             }
             "use_hate_passive_damage" => {
-                if pe(self, PASSIVE_HATE) && i == self.ents[owner].current_chara_card_no && !self.ents[owner].initiative {
+                if pe(self, PASSIVE_HATE) && self.ents[owner].current_chara_card_no.is(i) && !self.ents[owner].initiative {
                     self.duel.tmp_damage *= 2;
                 }
             }
@@ -746,7 +746,7 @@ impl World {
                 }
             }
             "use_night_fog_passive_damage" => {
-                if pe(self, PASSIVE_NIGHT_FOG) && i == self.ents[owner].current_chara_card_no && !self.ents[owner].initiative {
+                if pe(self, PASSIVE_NIGHT_FOG) && self.ents[owner].current_chara_card_no.is(i) && !self.ents[owner].initiative {
                     let p = pow(self, PASSIVE_NIGHT_FOG);
                     if self.duel.tmp_damage > p {
                         self.duel.tmp_damage = Num::I(p);
@@ -977,7 +977,7 @@ impl World {
                     let fc = self.ents[foe].current_chara_card_no;
                     for c in dealt {
                         if self.cards[c].u_type != ARW && self.cards[c].b_type != ARW {
-                            self.steal_deal(foe, fc, c);
+                            self.steal_deal(foe, fc.idx(), c);
                         }
                     }
                 }
@@ -1076,7 +1076,7 @@ impl World {
                 }
             }
             "use_awcs_passive_damage" => {
-                if pe(self, PASSIVE_AWCS) && i == self.ents[owner].current_chara_card_no && !self.ents[owner].initiative {
+                if pe(self, PASSIVE_AWCS) && self.ents[owner].current_chara_card_no.is(i) && !self.ents[owner].initiative {
                     let d = V::I(self.ents[owner].distance);
                     if !self.cv(s, i, "awcs").arr().contains(&d) {
                         self.duel.tmp_damage *= 2;
@@ -1094,7 +1094,7 @@ impl World {
                 }
             }
             "use_lonsbrough_event_passive_damage" => {
-                if pe(self, PASSIVE_LONSBROUGH_EVENT) && i == self.ents[owner].current_chara_card_no && !self.ents[owner].initiative {
+                if pe(self, PASSIVE_LONSBROUGH_EVENT) && self.ents[owner].current_chara_card_no.is(i) && !self.ents[owner].initiative {
                     // (d * 1.5).ceil
                     let d = self.duel.tmp_damage;
                     self.duel.tmp_damage = Num::I((d.f() * 1.5).ceil() as i64);
@@ -1194,7 +1194,7 @@ impl World {
                 }
             }
             "use_brambles_card_passive" => {
-                if i == self.ents[owner].current_chara_card_no && pe(self, PASSIVE_BRAMBLES_CARD) {
+                if self.ents[owner].current_chara_card_no.is(i) && pe(self, PASSIVE_BRAMBLES_CARD) {
                     let dmg = self.ents[owner].move_point.abs().min(2);
                     let d = self.attribute_damage(s, i, ATTRIBUTE_CONSTANT, owner, dmg);
                     self.damaged_event_nh(owner, d);

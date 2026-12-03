@@ -517,7 +517,7 @@ impl World {
                 for a in 0..v as usize {
                     if let Some(&k) = aca.get(a) {
                         let cur = self.ents[foe].current_chara_card_no;
-                        self.chara_discard(foe, cur, foe, k);
+                        self.chara_discard(foe, cur.idx(), foe, k);
                     }
                 }
                 self.ev(Obj::Ent(owner as u8), "use_action_card_event", vec![V::Card(c)]);

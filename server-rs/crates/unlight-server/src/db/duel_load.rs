@@ -209,10 +209,8 @@ pub async fn load_deck(pool: &SqlitePool, m: &Master, deck_id: i64, ai: AiType) 
     let quest_like = matches!(ai, AiType::QuestAi | AiType::ProfoundAi);
     for (id, kind, card_id, dpos) in slots {
         let (Some(dp), Some(cid)) = (dpos, card_id) else { continue };
-        if !(0..3).contains(&dp) {
-            continue;
-        }
-        let dp = dp as usize;
+        // ret[a.deck_position] of [[],[],[]]: -1..-3 count from the end.
+        let Some(dp) = crate::db::live_avatar::ruby_index(3, dp) else { continue };
         match n(kind) {
             SCT_EVENT => {
                 if m.event_cards.iter().any(|e| e.id == cid) {

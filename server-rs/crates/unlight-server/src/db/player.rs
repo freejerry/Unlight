@@ -101,6 +101,22 @@ impl Player {
         Ok(())
     }
 
+    /// `self.<col> = v; save_changes` for one integer column: nothing is
+    /// written when the value is the one already held.
+    async fn set_and_save(&mut self, pool: &SqlitePool, col: &'static str, v: i64) -> sqlx::Result<()> {
+        let field = match col {
+            "state" => &mut self.state,
+            "penalty" => &mut self.penalty,
+            "tutorial" => &mut self.tutorial,
+            _ => unreachable!("set_and_save {col}"),
+        };
+        if *field == Some(v) {
+            return Ok(());
+        }
+        *field = Some(v);
+        self.save_ints(pool, &[(col, Some(v))]).await
+    }
+
     async fn save_ints(&mut self, pool: &SqlitePool, cols: &[(&str, Option<i64>)]) -> sqlx::Result<()> {
         let now = time::format(time::now());
         let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
@@ -210,34 +226,45 @@ impl Player {
         verifier: &str,
     ) -> anyhow::Result<()> {
         if let Some(pl) = Self::find_by_name(pool, name).await? {
-            if salt_len < 8 {
-                anyhow::bail!("salt is too short");
+            // save_changes writes only the columns whose value changed, and
+            // does nothing (not even validate) when none did.
+            let mut cols: Vec<(&str, &str)> = Vec::new();
+            if pl.salt.as_deref() != Some(salt) {
+                cols.push(("salt", salt));
             }
-            for v in [email, salt, verifier] {
-                crate::db::sql_literal_check(v)?;
+            if pl.verifier.as_deref() != Some(verifier) {
+                cols.push(("verifier", verifier));
             }
-            let now = time::format(time::now());
-            sqlx::query("UPDATE players SET email = ?, salt = ?, verifier = ?, updated_at = ? WHERE id = ?")
-                .bind(email)
-                .bind(salt)
-                .bind(verifier)
-                .bind(&now)
-                .bind(pl.id)
-                .execute(pool)
-                .await?;
+            if pl.email.as_deref() != Some(email) {
+                cols.push(("email", email));
+            }
+            if !cols.is_empty() {
+                if salt_len < 8 {
+                    anyhow::bail!("salt is too short");
+                }
+                for (_, v) in &cols {
+                    crate::db::sql_literal_check(v)?;
+                }
+                let now = time::format(time::now());
+                let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
+                let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
+                let mut q = sqlx::query(&sql);
+                for (_, v) in &cols {
+                    q = q.bind(*v);
+                }
+                q.bind(&now).bind(pl.id).execute(pool).await?;
+            }
             tracing::info!("Player: reregisted.:{name}");
         }
         Ok(())
     }
 
     pub async fn auth_on(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        self.state = Some(self.state() | ST_AUTH);
-        self.save_ints(pool, &[("state", self.state)]).await
+        self.set_and_save(pool, "state", self.state() | ST_AUTH).await
     }
 
     pub async fn auth_off(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        self.state = Some(self.state() & !ST_AUTH);
-        self.save_ints(pool, &[("state", self.state)]).await
+        self.set_and_save(pool, "state", self.state() & !ST_AUTH).await
     }
 
     /// `Player.auth_off_all` (server start).
@@ -269,13 +296,11 @@ impl Player {
     }
 
     pub async fn pass_failed(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        self.penalty = Some(self.penalty() | PN_PASS_FAIL);
-        self.save_ints(pool, &[("penalty", self.penalty)]).await
+        self.set_and_save(pool, "penalty", self.penalty() | PN_PASS_FAIL).await
     }
 
     pub async fn update_played_tutorial(&mut self, pool: &SqlitePool, t: i64) -> sqlx::Result<()> {
-        self.tutorial = Some(t);
-        self.save_ints(pool, &[("tutorial", self.tutorial)]).await
+        self.set_and_save(pool, "tutorial", t).await
     }
 
     /// `current_avatar` when it has an id: the player's first avatar, as a

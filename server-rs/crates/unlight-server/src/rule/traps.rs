@@ -133,7 +133,7 @@ impl World {
                 let (st, turn) = if kind == FEAT_BATAFLY_MOV { (STATE_SEAL, t.pow) } else { (STATE_STONE, 2) };
                 if self.set_state(s, i, st, 1, turn) {
                     let v = self.charas[s][i].status[st];
-                    self.on_buff_event(foe, fc, false, oc, st, v[0], v[1]);
+                    self.on_buff_event(foe, fc.idx(), false, oc.raw(), st, v[0], v[1]);
                 }
                 if kind == FEAT_BATAFLY_DEF {
                     let mut aca = self.ents[owner].cards.clone();
@@ -165,7 +165,7 @@ impl World {
                 self.ev(Obj::Ent(owner as u8), "move_action", vec![V::I(d)]);
                 self.ev(Obj::Ent(foe as u8), "move_action", vec![V::I(d)]);
                 let fc = self.ents[foe].current_chara_card_no;
-                self.raul_chain(foe, fc, d == -1);
+                self.raul_chain(foe, fc.idx(), d == -1);
             }
             _ => {}
         }

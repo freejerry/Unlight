@@ -245,13 +245,13 @@ fn boss_buffs(w: &mut World, initial: bool) {
         for b in buffs {
             let limit = b.limit.ok_or_else(|| anyhow::anyhow!("comparison of Time with nil failed"))?;
             if Profound::check_non_limit_buff(b.id) || now <= limit {
-                w.chara_set_state_raid(1, cur, b.id as usize, b.value, b.turn);
+                w.chara_set_state_raid(1, cur.idx(), b.id as usize, b.value, b.turn);
                 raw(w, send::sc_buff_on_event(false, 0, b.id as u32, b.value as u32, b.turn as u32));
                 let limit_time = (limit - now) / 1_000_000;
                 raw(w, send::sc_add_buff_limit(b.id as u32, b.value as u32, b.turn as u32, limit_time as u32));
             } else {
                 // A raid buff does not run out by itself.
-                w.chara_set_state_raid(1, cur, b.id as usize, b.value, 0);
+                w.chara_set_state_raid(1, cur.idx(), b.id as usize, b.value, 0);
                 // `reset_buff_data_handler` passes `v[0]` (nil), which removes nothing.
                 let value = initial.then_some(b.value);
                 block(async {
@@ -274,7 +274,7 @@ fn reset_buff_data_handler(w: &mut World) {
         return;
     }
     let cur = w.ents[1].current_chara_card_no;
-    w.chara_cure_status(1, cur);
+    w.chara_cure_status(1, cur.idx());
     raw(w, send::sc_entrant_cured_event(false));
     boss_buffs(w, false);
 }
@@ -290,7 +290,7 @@ fn set_damage_log(w: &mut World, ret: Num) {
         let prf_id = n(inv.profound_id);
         tracing::info!("RaidServer: [set_damage_log] prf_id:{prf_id}");
         let chara_no = w.ents[1].current_chara_card_no;
-        let boss_hp = w.charas[1][chara_no].row.hp;
+        let boss_hp = w.charas[1][chara_no.idx()].row.hp;
         let atk_chara = w.cur_chara(0).row.charactor_id;
         let turn = w.duel.turn;
         let total_hp = w.ents[1].total_hit_point();
@@ -312,13 +312,13 @@ fn set_damage_log(w: &mut World, ret: Num) {
                 inv.update_damage_count(pool, ret, turn, true, &mut |k| w.rand(k)).await?;
                 send_score(w, inv);
             }
-            let boss = boss_name.as_ref().ok_or_else(|| nil("[]"))?.get(chara_no).cloned().flatten();
+            let boss = boss_name.as_ref().ok_or_else(|| nil("[]"))?.get(chara_no.idx()).cloned().flatten();
             ProfoundLog::set_damage(
                 pool,
                 prf_id,
                 av.id(),
                 av.row.name.as_deref(),
-                chara_no as i64,
+                chara_no.raw(),
                 // `pl.damage = dmg` typecasts to the integer column.
                 ret.to_i(),
                 boss.as_deref(),
@@ -344,13 +344,13 @@ fn set_heal_log(w: &mut World, ret: Num) {
             return Ok(());
         }
         let no = w.ents[1].current_chara_card_no;
-        let boss = boss_name.as_ref().ok_or_else(|| nil("[]"))?.get(no).cloned().flatten();
+        let boss = boss_name.as_ref().ok_or_else(|| nil("[]"))?.get(no.idx()).cloned().flatten();
         let id = block(ProfoundLog::set_damage(
             pool,
             n(inv.profound_id),
             0,
             boss.as_deref(),
-            no as i64,
+            no.raw(),
             ret.to_i(),
             Some(""),
             Some(0),
@@ -375,7 +375,7 @@ fn send_damage_handler(w: &mut World) {
         let b_name = boss_name
             .as_ref()
             .ok_or_else(|| nil("[]"))?
-            .get(no)
+            .get(no.idx())
             .cloned()
             .flatten()
             .ok_or_else(|| nil("force_encoding"))?;
@@ -433,7 +433,7 @@ fn boss_duel_finish_check(w: &mut World) {
         if *finished_duel_type != Some(PRF_FINISHED_NONE) {
             w.set_over_turn();
             let cur = w.ents[1].current_chara_card_no;
-            w.ents[1].hit_points[cur] = Num::I(0);
+            w.ents[1].hit_points[cur.idx()] = Num::I(0);
             if *finished_duel_type == Some(PRF_FINISHED_TIME_UP) {
                 if let Some(inv) = prf_inv.as_mut() {
                     block(async {
