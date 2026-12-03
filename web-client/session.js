@@ -5610,6 +5610,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           if (pending?.kind === 'direction') pending.reject(new SessionError('quest-battle-unavailable'));
           break;
         case QUEST_MOVE_RESULT_REPLY:
+          if (phase === 'committing' && pending?.kind === 'commit' && !playerChance) {
+            // A knockout as Move starts (a damage event) aborts Ruby's move_card_drop_phase before its finish hook, so
+            // SC47 never comes; Flash runs the SC48 it gets. The commit was already acknowledged by SC67.
+            phase = 'settling';
+          }
           if (phase !== 'settling') throw new SessionError('protocol');
           result = readQuestMoveResultReply(reply);
           if (moveDeckProof === 'confirmed') {

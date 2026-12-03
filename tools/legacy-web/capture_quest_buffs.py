@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from secrets import token_hex
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 
 import capture_match_3v3 as cm
 import capture_match_watch as cw
@@ -195,6 +195,14 @@ def main():
             (args.out / "wire.json").write_text(json.dumps(page.evaluate("globalThis.__wire ?? []")))
         page.wait_for_timeout(1500)
         page.screenshot(path=str(args.out / "quest-finished.png"))
+        confirm = page.locator("#quest-battle-result-ok:not([disabled])")
+        try:
+            # The result scene settles once OK fades in and the portrait has slid in (QuestResultScene).
+            confirm.wait_for(state="visible", timeout=30000)
+            page.wait_for_timeout(1500)
+            page.screenshot(path=str(args.out / "quest-result-ready.png"))
+        except PlaywrightTimeout:
+            print("result OK never shown", flush=True)
         if args.treasure:
             # QuestTreasurePanel follows the result scene: confirm each result page, then save the turned card.
             panel, deadline = page.locator("#quest-map-treasure"), time.monotonic() + 90
