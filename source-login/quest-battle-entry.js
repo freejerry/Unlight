@@ -1776,7 +1776,7 @@ function renderGameLog(battle, chat) {
         last = message.sequence;
         if (!message.hitPointSide) {
           const line = { message, ready: true };
-          if ((message.exchangeKey || message.moveTurn !== undefined) && holdLine) {
+          if (holdLine) {
             const free = () => { line.ready = true; drainDialog(); };
             line.ready = false;
             if (holdLine(message, free)) line.timer = setTimeout(free, HELD_LINE_LIMIT_MS);
@@ -4486,8 +4486,14 @@ async function renderBattleHud(battle, sourceAvatar, {
       moveLines.push(write);
       return true;
     }
-    return combatView?.key === message.exchangeKey
-      && combatView.view.queueLine?.(message.presentationOrder, write) === true;
+    if (message.exchangeKey) {
+      return combatView?.key === message.exchangeKey
+        && combatView.view.queueLine?.(message.presentationOrder, write) === true;
+    }
+    // An HP change outside an exchange (poison at the end of Move) is still playing: the line follows it.
+    if (!phaseHpTail) return false;
+    void phaseHpTail.then(write);
+    return true;
   }
 
   let shownOpponentQuit;
