@@ -40,12 +40,29 @@ struct Registered<C> {
 /// `@@online_list` and `@@check_list` of one service.
 pub struct OnlineList<C> {
     online: Mutex<HashMap<i64, Registered<C>>>,
-    check: Mutex<HashMap<u64, (u32, mpsc::UnboundedSender<C>)>>,
+    check: Mutex<Check<C>>,
+}
+
+/// `@@check_list` (60 minute lists, `<<` appends, so a connection registered
+/// twice is listed twice) and each connection's `@check_min`.
+struct Check<C> {
+    entries: Vec<(u32, u64, mpsc::UnboundedSender<C>)>,
+    min: HashMap<u64, u32>,
+}
+
+impl<C> Check<C> {
+    /// `@@check_list[@check_min].delete(self) if @check_min`: every copy in its
+    /// current minute; copies left in an earlier minute stay.
+    fn delete(&mut self, conn_id: u64) {
+        if let Some(&m) = self.min.get(&conn_id) {
+            self.entries.retain(|(em, id, _)| !(*em == m && *id == conn_id));
+        }
+    }
 }
 
 impl<C> Default for OnlineList<C> {
     fn default() -> Self {
-        Self { online: Mutex::new(HashMap::new()), check: Mutex::new(HashMap::new()) }
+        Self { online: Mutex::new(HashMap::new()), check: Mutex::new(Check { entries: Vec::new(), min: HashMap::new() }) }
     }
 }
 
@@ -58,6 +75,11 @@ impl<C> OnlineList<C> {
         self.len() == 0
     }
 
+    /// How many `@@online_list` values are the connection `conn_id`.
+    pub fn entries_of(&self, conn_id: u64) -> usize {
+        self.online.lock().unwrap().values().filter(|r| r.conn_id == conn_id).count()
+    }
+
     /// Connection currently registered for `player_id`.
     pub fn get(&self, player_id: i64) -> Option<(u64, mpsc::UnboundedSender<C>)> {
         self.online.lock().unwrap().get(&player_id).map(|r| (r.conn_id, r.tx.clone()))
@@ -65,7 +87,11 @@ impl<C> OnlineList<C> {
 
     pub fn regist(&self, ctx: &ConnCtx<C>, player_id: i64) {
         let minute = chrono::Utc::now().minute();
-        self.check.lock().unwrap().insert(ctx.id, (minute, ctx.control_sender()));
+        {
+            let mut c = self.check.lock().unwrap();
+            c.min.insert(ctx.id, minute);
+            c.entries.push((minute, ctx.id, ctx.control_sender()));
+        }
         self.online.lock().unwrap().insert(player_id, Registered { conn_id: ctx.id, tx: ctx.control_sender() });
     }
 
@@ -73,26 +99,32 @@ impl<C> OnlineList<C> {
         if let Some(id) = player_id {
             self.online.lock().unwrap().remove(&id);
         }
-        self.check.lock().unwrap().remove(&ctx.id);
+        self.check.lock().unwrap().delete(ctx.id);
     }
 
     /// Forget the connection registered for `player_id` (another connection's
     /// `delete_connection` called from a pushout).
     pub fn delete_player(&self, player_id: i64) {
         if let Some(r) = self.online.lock().unwrap().remove(&player_id) {
-            self.check.lock().unwrap().remove(&r.conn_id);
+            self.check.lock().unwrap().delete(r.conn_id);
         }
     }
 
-    /// Senders registered in the current minute (`check_connection`).
-    /// Connections registered in one of `minutes` (`check_connection_sec`).
+    /// Connections registered in one of `minutes` (`check_connection_sec`),
+    /// one sender per list entry.
     pub fn due_in_minutes(&self, minutes: &[u32]) -> Vec<mpsc::UnboundedSender<C>> {
-        self.check.lock().unwrap().values().filter(|(m, _)| minutes.contains(m)).map(|(_, tx)| tx.clone()).collect()
+        let c = self.check.lock().unwrap();
+        let mut out = Vec::new();
+        for m in minutes {
+            out.extend(c.entries.iter().filter(|(em, _, _)| em == m).map(|(_, _, tx)| tx.clone()));
+        }
+        out
     }
 
+    /// Senders registered in the current minute (`check_connection`).
     pub fn due_this_minute(&self) -> Vec<mpsc::UnboundedSender<C>> {
         let minute = chrono::Utc::now().minute();
-        self.check.lock().unwrap().values().filter(|(m, _)| *m == minute).map(|(_, tx)| tx.clone()).collect()
+        self.due_in_minutes(&[minute])
     }
 }
 
@@ -125,8 +157,15 @@ impl Session {
             Some(p) if p.is_login() => {
                 self.uid = id;
                 let sign = rand::thread_rng().gen_range(0..10000).to_string();
-                ctx.set_session_key(p.session_key.as_deref().unwrap_or(""));
                 self.nego_crypt = Some(sign.clone());
+                // `Crypt::XOR.new(nil)`: `[nil].pack('H*')` raises TypeError, which
+                // the rescue logs; the crypt stays and no nego_cert is sent.
+                let Some(key) = p.session_key.clone() else {
+                    self.player = Some(p);
+                    tracing::error!("[negotiatin fatal error] no implicit conversion of nil into String");
+                    return Ok(None);
+                };
+                ctx.set_session_key(&key);
                 self.player = Some(p);
                 Ok(Some(sign))
             }

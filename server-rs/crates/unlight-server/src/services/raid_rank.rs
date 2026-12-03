@@ -102,6 +102,10 @@ impl Service for RaidRankServer {
     type Conn = RaidRankConn;
     type Control = Control;
 
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
+
     fn name(&self) -> &'static str {
         "RaidRankServer"
     }
@@ -129,16 +133,21 @@ impl Service for RaidRankServer {
                     if let Some((_, is_self)) = previous {
                         tracing::info!("<UID:{id}>RaidRankServer: [login push out] pushed out");
                         // pushout: online_list[id].player.logout(true), then online_list[id].logout.
-                        conn.session.player.as_mut().unwrap().logout(pool, true).await?;
                         if is_self {
+                            conn.session.player.as_mut().unwrap().logout(pool, true).await?;
                             self.logout(conn, ctx).await;
                             return Ok(());
                         }
+                        // Both calls act on the old connection's player; an
+                        // exception there goes on in this login.
                         if let Some((_, tx)) = self.online.get(id) {
-                            self.online.delete_player(id);
                             let (ack, done) = crate::net::ack_pair();
-                            let _ = tx.send(Control::PushOut(ack));
-                            done.await;
+                            if tx.send(Control::PushOut(ack)).is_err() {
+                                anyhow::bail!("undefined method `logout' for nil:NilClass");
+                            }
+                            if let Some(e) = done.await {
+                                anyhow::bail!(e);
+                            }
                         }
                     }
                     self.online.regist(ctx, id);
@@ -201,13 +210,15 @@ impl Service for RaidRankServer {
 
     async fn control(&self, conn: &mut RaidRankConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut(_ack) => {
-                // The new connection already took this one off the lists.
-                self.online.delete(ctx, None);
-                if let Some(p) = conn.session.player.take() {
-                    tracing::info!("<UID:{}>RaidRankServer: [LogOut] {}", p.id, ctx.ip);
+            Control::PushOut(ack) => {
+                // pushout: online_list[id].player.logout(true), then online_list[id].logout.
+                match conn.session.player.as_mut() {
+                    None => ack.raise("undefined method `logout' for nil:NilClass".into()),
+                    Some(p) => match p.logout(&self.pool, true).await {
+                        Err(e) => ack.raise(e.to_string()),
+                        Ok(_) => self.logout(conn, ctx).await,
+                    },
                 }
-                ctx.close();
             }
             Control::KeepAlive => ctx.send(send::sc_keep_alive()),
         }
@@ -225,8 +236,6 @@ impl Service for RaidRankServer {
     async fn unbind(&self, conn: &mut RaidRankConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
             self.logout(conn, ctx).await;
-        } else {
-            self.online.delete(ctx, None);
         }
         tracing::info!("RaidRankServer: Connection unbind >> {}", ctx.ip);
     }

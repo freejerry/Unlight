@@ -25,6 +25,20 @@ pub async fn data_version(pool: &SqlitePool, table: &str) -> sqlx::Result<u32> {
     Ok(row.map_or(0, |(u,)| version_of(u.as_deref())))
 }
 
+/// `Dialogue::data_version` / `CharaCardStory::data_version`: the version kept
+/// in CACHE under `key` (no expiry; the models' `after_save` refreshes it),
+/// computed and stored on a miss.
+pub async fn cached_data_version(pool: &SqlitePool, table: &str, key: &str) -> anyhow::Result<u32> {
+    if let Some(v) = crate::db::cache::get(pool, key).await?.and_then(|v| v.as_u64()) {
+        return Ok(v as u32);
+    }
+    // refresh_data_version stores the version only when the table has a row;
+    // data_version then stores what it returned (0 for an empty table).
+    let v = data_version(pool, table).await?;
+    crate::db::cache::set(pool, key, &serde_json::json!(v), 0).await?;
+    Ok(v)
+}
+
 #[derive(Debug, Clone, FromRow)]
 pub struct Avatar {
     pub id: i64,

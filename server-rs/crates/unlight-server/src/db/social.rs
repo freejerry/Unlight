@@ -104,6 +104,9 @@ pub async fn friend_list(
         if count_.is_some_and(|c| c < 1) {
             return Err(sqlx::Error::Protocol("Limits must be greater than or equal to 1".into()));
         }
+        if offset < 0 {
+            return Err(sqlx::Error::Protocol("Offsets must be greater than or equal to 0".into()));
+        }
         let count_ = count_.unwrap_or(-1);
         sqlx::query_as(&format!(
             "SELECT {LINK_COLS} FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type IS ? \

@@ -333,3 +333,23 @@ impl LiveAvatar {
         Ok(())
     }
 }
+
+/// `i.equip` of a new `PartInventory` in `Avatar.regist`: `avatar_part.attach`
+/// on the inventory's own (freshly loaded) avatar, before the row is saved.
+pub async fn attach_registered_part(pool: &sqlx::SqlitePool, avatar_id: i64, part_id: i64) -> anyhow::Result<()> {
+    let p: Option<PartInv> = sqlx::query_as(
+        "SELECT 0 AS id, NULL AS avatar_id, p.id AS avatar_part_id, NULL AS used, NULL AS end_at, NULL AS before_avatar_id, \
+         p.id AS part_exists, p.parts_type, p.power_type, p.power, p.duration, p.image FROM avatar_parts p WHERE p.id = ?",
+    )
+    .bind(part_id)
+    .fetch_optional(pool)
+    .await?;
+    // `if self.avatar && self.avatar_part`
+    let Some(p) = p else { return Ok(()) };
+    // PART_EFFECTS[power_type] is nil: nothing to apply.
+    if p.power_type.is_some_and(|pt| crate::db::live_avatar::ruby_index(6, pt).unwrap_or(0) == 0) {
+        return Ok(());
+    }
+    let Some(mut av) = LiveAvatar::load(pool, avatar_id).await? else { return Ok(()) };
+    av.part_effect(&p, true).await
+}

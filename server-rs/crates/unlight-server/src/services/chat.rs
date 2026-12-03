@@ -54,10 +54,12 @@ enum Key {
 }
 
 /// A value of one `@@channel_list` hash.
+/// `online_list[@player.id]` is stored even when it is nil (`None`); every
+/// send loop skips nil values (`if v`), but they count as members.
 enum Member {
-    Conn(Peer),
+    Conn(Option<Peer>),
     /// `{ player_id => connection }` of one watched room.
-    Room(Vec<(i64, Peer)>),
+    Room(Vec<(i64, Option<Peer>)>),
 }
 
 #[derive(Default)]
@@ -183,9 +185,8 @@ impl ChatServer {
             l.channel_all_out(ctx.id, player);
             if let Some(pid) = player {
                 // online_list[@player.id]
-                if let Some(peer) = l.online.iter().find(|(p, _)| *p == pid).map(|(_, v)| v.clone()) {
-                    hash_set(&mut l.channels[id], Key::Player(pid), Member::Conn(peer));
-                }
+                let peer = l.online.iter().find(|(p, _)| *p == pid).map(|(_, v)| v.clone());
+                hash_set(&mut l.channels[id], Key::Player(pid), Member::Conn(peer));
             }
             if let Some(name) = &conn.avatar_name {
                 if id < CHAT_CHANNEL_DUEL {
@@ -215,6 +216,10 @@ impl ChatServer {
 impl Service for ChatServer {
     type Conn = ChatConn;
     type Control = Control;
+
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
 
     fn name(&self) -> &'static str {
         "ChatServer"
@@ -303,7 +308,7 @@ impl Service for ChatServer {
                         String::from_utf8_lossy(&msg)
                     );
                     // The room hashes of the audience channel are no connections.
-                    let members: Vec<Option<Peer>> = {
+                    let members: Vec<Option<Option<Peer>>> = {
                         let l = self.lists.lock().unwrap();
                         match l.channels.get(channel as usize) {
                             Some(ch) => ch
@@ -318,7 +323,9 @@ impl Service for ChatServer {
                     };
                     for v in members {
                         let v = v.ok_or_else(|| no_method("sc_send_channel_message", "{}:Hash"))?;
-                        Self::deliver(ctx, &v, send::sc_send_channel_message(0, Self::line(name, &msg)));
+                        if let Some(v) = v {
+                            Self::deliver(ctx, &v, send::sc_send_channel_message(0, Self::line(name, &msg)));
+                        }
                     }
                 }
             }
@@ -336,7 +343,7 @@ impl Service for ChatServer {
                             l.channels[CHAT_CHANNEL_DUEL]
                                 .iter()
                                 .filter_map(|(_, v)| match v {
-                                    Member::Conn(p) => Some(p.clone()),
+                                    Member::Conn(p) => p.clone(),
                                     Member::Room(_) => None,
                                 })
                                 .collect(),
@@ -371,7 +378,7 @@ impl Service for ChatServer {
                         let l = self.lists.lock().unwrap();
                         l.channels[CHAT_CHANNEL_WATCH].iter().find(|(k, _)| *k == Key::Room(room_id.clone())).and_then(
                             |(_, v)| match v {
-                                Member::Room(r) => Some(r.iter().map(|(_, p)| p.clone()).collect()),
+                                Member::Room(r) => Some(r.iter().filter_map(|(_, p)| p.clone()).collect()),
                                 Member::Conn(_) => None,
                             },
                         )
@@ -400,7 +407,7 @@ impl Service for ChatServer {
                         if !ch.iter().any(|(k, _)| *k == key) {
                             ch.push((key.clone(), Member::Room(Vec::new())));
                         }
-                        if let (Some((_, Member::Room(room))), Some(peer)) = (ch.iter_mut().find(|(k, _)| *k == key), peer) {
+                        if let Some((_, Member::Room(room))) = ch.iter_mut().find(|(k, _)| *k == key) {
                             hash_set(room, pid, peer);
                         }
                     }
@@ -445,8 +452,6 @@ impl Service for ChatServer {
         if conn.session.player.is_some() {
             // The unbind log line reads @player after logout cleared it, so it never prints.
             self.logout(conn, ctx).await;
-        } else {
-            self.online.delete(ctx, None);
         }
         self.lists.lock().unwrap().watch_room.remove(&ctx.id);
     }

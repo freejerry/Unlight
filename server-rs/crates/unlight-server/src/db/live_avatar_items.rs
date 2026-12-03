@@ -583,12 +583,14 @@ impl LiveAvatar {
         let num = self.decks_num().await?;
         let name = format!("Deck {num}");
         let (mut level, mut max_cost) = (1, 45);
-        while exp
-            >= DECK_LEVEL_EXP_TABLE
-                .get(level as usize)
-                .copied()
-                .unwrap_or(i64::MAX)
-        {
+        // `while d.check_deck_level_up(false)`: `exp >= nil` raises past the table.
+        loop {
+            let Some(&need) = DECK_LEVEL_EXP_TABLE.get(level as usize) else {
+                anyhow::bail!("comparison of Integer with nil failed");
+            };
+            if exp < need {
+                break;
+            }
             max_cost += 1;
             level += 1;
         }

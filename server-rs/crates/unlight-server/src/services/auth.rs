@@ -26,6 +26,9 @@ pub enum Control {
 struct Registered {
     conn_id: u64,
     tx: mpsc::UnboundedSender<Control>,
+    /// The player a closed connection still held: its unbind raised before
+    /// `delete_connection`, so the entry stays with its player.
+    orphan: Option<Player>,
 }
 
 #[derive(Default)]
@@ -104,7 +107,7 @@ impl AuthServer {
         let mut shared = self.shared.lock().unwrap();
         let minute = chrono::Utc::now().minute();
         shared.check.insert(ctx.id, (minute, ctx.control_sender()));
-        shared.online.insert(player_id, Registered { conn_id: ctx.id, tx: ctx.control_sender() });
+        shared.online.insert(player_id, Registered { conn_id: ctx.id, tx: ctx.control_sender(), orphan: None });
     }
 
     /// `ULServer#delete_connection`.
@@ -180,10 +183,21 @@ impl AuthServer {
             tracing::info!("<UID:{id}>AuthServer: [login push out] pushed out");
             if conn_id == ctx.id {
                 self.push_out(conn, ctx).await?;
+            } else if tx.is_closed() {
+                // The entry is a closed connection (Ruby keeps the object): what
+                // is sent to it goes nowhere, and its player, if it still has one,
+                // is logged out and dropped.
+                let orphan = self.shared.lock().unwrap().online.get_mut(&id).and_then(|r| r.orphan.take());
+                let Some(mut p) = orphan else { anyhow::bail!("undefined method `logout' for nil:NilClass") };
+                p.logout(&self.pool, true).await?;
             } else {
                 let (ack, done) = crate::net::ack_pair();
                 let _ = tx.send(Control::PushOut(ack));
-                done.await;
+                // An exception in the old connection's part goes on here and
+                // skips `regist_connection`.
+                if let Some(e) = done.await {
+                    anyhow::bail!(e);
+                }
             }
         }
         if conn.player.is_some() {
@@ -195,9 +209,10 @@ impl AuthServer {
     /// Body of `pushout` as it runs on the pushed-out connection.
     async fn push_out(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
         ctx.send(send::sc_error_no(ERROR_DOUBLE_LOGIN));
-        if let Some(p) = conn.player.as_mut() {
-            p.logout(&self.pool, true).await?;
-        }
+        // `@@online_list[id].player.logout(true)`: a connection already pushed
+        // out has no player, and the call raises.
+        let Some(p) = conn.player.as_mut() else { anyhow::bail!("undefined method `logout' for nil:NilClass") };
+        p.logout(&self.pool, true).await?;
         ctx.send(send::sc_keep_alive());
         conn.player = None;
         Ok(())
@@ -347,7 +362,12 @@ impl Service for AuthServer {
 
     async fn control(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
         match msg {
-            Control::PushOut(_ack) => self.push_out(conn, ctx).await,
+            Control::PushOut(ack) => {
+                if let Err(e) = self.push_out(conn, ctx).await {
+                    ack.raise(format!("{e:#}"));
+                }
+                Ok(())
+            }
             Control::KeepAlive => {
                 ctx.send(send::sc_keep_alive());
                 if let Some(p) = &conn.player {
@@ -376,15 +396,23 @@ impl Service for AuthServer {
                 Ok(())
             }
             .await;
-            if let Err(e) = r {
-                tracing::error!("AuthServer: unbind {e:#}");
+            match r {
+                // `rescue => e; puts e.message`: delete_connection is skipped and
+                // the connection stays registered with its player.
+                Err(e) => {
+                    tracing::error!("AuthServer: unbind {e:#}");
+                    let mut shared = self.shared.lock().unwrap();
+                    if let Some(reg) = shared.online.get_mut(&p.id).filter(|r| r.conn_id == ctx.id) {
+                        reg.orphan = Some(p);
+                    }
+                }
+                Ok(()) => {
+                    // delete_connection removes whoever is registered under this id,
+                    // as in Ruby.
+                    self.delete_connection(ctx, Some(p.id));
+                    tracing::info!("AuthServer: [online num] {}", self.online_count());
+                }
             }
-            // delete_connection removes whoever is registered under this id,
-            // as in Ruby.
-            self.delete_connection(ctx, Some(p.id));
-            tracing::info!("AuthServer: [online num] {}", self.online_count());
-        } else {
-            self.delete_connection(ctx, None);
         }
         tracing::info!("AuthServer: Connection unbind >> {}", ctx.ip);
     }

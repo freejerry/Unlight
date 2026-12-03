@@ -416,6 +416,10 @@ impl Service for LobbyServer {
     type Conn = LobbyConn;
     type Control = Control;
 
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
+
     fn name(&self) -> &'static str {
         "LobbyServer"
     }
@@ -677,8 +681,6 @@ impl Service for LobbyServer {
     async fn unbind(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
             self.logout(conn, ctx).await;
-        } else {
-            self.online.delete(ctx, None);
         }
         tracing::info!("LobbyServer: Connection unbind >> {}", ctx.ip);
     }

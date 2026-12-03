@@ -151,11 +151,19 @@ async fn name_of(pool: &SqlitePool, table: &str, id: i64) -> anyhow::Result<Stri
     }
 }
 
-async fn chara_card(pool: &SqlitePool, id: i64) -> anyhow::Result<(String, i64, i64)> {
+async fn chara_card(pool: &SqlitePool, id: i64) -> anyhow::Result<(Option<String>, Option<i64>, Option<i64>)> {
     let r: Option<(Option<String>, Option<i64>, Option<i64>)> =
         sqlx::query_as("SELECT name, level, rarity FROM chara_cards WHERE id = ?").bind(id).fetch_optional(pool).await?;
-    let Some((name, level, rarity)) = r else { anyhow::bail!("undefined method `name' for nil:NilClass") };
-    Ok((name.unwrap_or_default(), n(level), n(rarity)))
+    let Some(r) = r else { anyhow::bail!("undefined method `name' for nil:NilClass") };
+    Ok(r)
+}
+
+/// `nil > 5` raises.
+fn gt(v: Option<i64>, x: i64) -> anyhow::Result<bool> {
+    match v {
+        Some(v) => Ok(v > x),
+        None => anyhow::bail!("undefined method `>' for nil:NilClass"),
+    }
 }
 
 /// The name of one present of `INFECTION_COLLABO_PRESENTS` /
@@ -165,14 +173,22 @@ async fn present_name(pool: &SqlitePool, item: &[i64; 4]) -> anyhow::Result<Opti
     let times = if num > 1 { format!("×{num}") } else { String::new() };
     Ok(match t {
         TG_CHARA_CARD => {
-            let (mut name, level, rarity) = chara_card(pool, id).await?;
-            if level > 0 {
-                name += &format!(":LV{level}");
-                if rarity > 5 {
-                    name.push('R');
+            let (name, level, rarity) = chara_card(pool, id).await?;
+            let mut name = name;
+            if gt(level, 0)? {
+                // `nil += ...` raises.
+                let Some(nm) = name.as_mut() else { anyhow::bail!("undefined method `+' for nil:NilClass") };
+                nm.push_str(&format!(":LV{}", level.unwrap()));
+                if gt(rarity, 5)? {
+                    nm.push('R');
                 }
             }
-            Some(name + &times)
+            // A nil name joins as "".
+            match name {
+                Some(nm) => Some(nm + &times),
+                None if num > 1 => anyhow::bail!("undefined method `+' for nil:NilClass"),
+                None => Some(String::new()),
+            }
         }
         TG_AVATAR_ITEM => Some(name_of(pool, "avatar_items", id).await? + &times),
         TG_AVATAR_PART => Some(name_of(pool, "avatar_parts", id).await?),
@@ -228,7 +244,9 @@ impl EventSerial {
             RMI_TYPE_WEAPON_CARD => name_of(pool, "weapon_cards", id).await?,
             RMI_TYPE_CHARA_CARD => {
                 let (name, level, rarity) = chara_card(pool, id).await?;
-                format!("{name}:LV{level}{}", if rarity > 5 { "R" } else { "" })
+                // `"#{cc.name}:LV#{cc.level}#{"R" if cc.rarity>5}"`: nil interpolates as "".
+                let s = |v: Option<i64>| v.map_or(String::new(), |v| v.to_string());
+                format!("{}:LV{}{}", name.unwrap_or_default(), s(level), if gt(rarity, 5)? { "R" } else { "" })
             }
             _ => String::new(),
         };

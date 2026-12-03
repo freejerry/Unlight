@@ -190,8 +190,16 @@ impl Player {
     /// memcached (`prf_owner`).
     pub async fn get_prf_owner_player(pool: &SqlitePool) -> anyhow::Result<Player> {
         const ROLE_ADMIN: i64 = 1;
+        // `CACHE.get("prf_owner")` (kept without expiry): the cached player is used
+        // as is, without looking the name up again.
+        if let Some(id) = crate::db::cache::get(pool, "prf_owner").await?.and_then(|v| v.as_i64()) {
+            if let Some(p) = Self::find(pool, id).await? {
+                return Ok(p);
+            }
+        }
         let sql = format!("SELECT {COLUMNS} FROM players WHERE name = 'prf_owner' LIMIT 1");
         if let Some(p) = sqlx::query_as::<_, Player>(&sql).fetch_optional(pool).await? {
+            crate::db::cache::set(pool, "prf_owner", &serde_json::json!(p.id), 0).await?;
             return Ok(p);
         }
         let now = time::format(time::now());
@@ -210,7 +218,9 @@ impl Player {
         crate::db::regist::regist(pool, "prf_owner", ret.id, "prf_owner", &[1], &[1], ret.server_type).await?;
         // ret.save
         sqlx::query("UPDATE players SET updated_at = ? WHERE id = ?").bind(time::format(time::now())).bind(id).execute(pool).await?;
-        Ok(Self::find(pool, id).await?.unwrap_or(ret))
+        let ret = Self::find(pool, id).await?.unwrap_or(ret);
+        crate::db::cache::set(pool, "prf_owner", &serde_json::json!(ret.id), 0).await?;
+        Ok(ret)
     }
 
     /// `Player.reregist`. As in Ruby, `server_type` is assigned after the

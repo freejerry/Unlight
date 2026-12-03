@@ -566,7 +566,8 @@ impl LiveAvatar {
     async fn notice_reload(&mut self, id: i64) -> anyhow::Result<String> {
         let r: Option<(Option<String>,)> =
             sqlx::query_as("SELECT body FROM avatar_notices WHERE id = ?").bind(id).fetch_optional(&self.pool).await?;
-        let body = r.and_then(|r| r.0).unwrap_or_default();
+        // Every caller splits the body: a NULL body raises there.
+        let Some(body) = r.and_then(|r| r.0) else { anyhow::bail!("undefined method `split' for nil:NilClass") };
         self.notice = Some(Some((id, body.clone())));
         Ok(body)
     }
@@ -733,15 +734,17 @@ impl LiveAvatar {
 
     /// `CharaCardDeck#chara_card_check(cci)`: another card of the same person in the deck.
     async fn chara_card_check(&mut self, deck: usize, cci: &CardRow) -> anyhow::Result<u32> {
-        let Some(c) = crate::db::avatar::chara_card(&self.pool, n(cci.chara_card_id)).await? else {
-            anyhow::bail!("chara_card_check: no chara card {:?}", cci.chara_card_id);
-        };
+        // `CharaCard[...]` may be nil; it is only used past `ci.id != cci.id`.
+        let c = crate::db::avatar::chara_card(&self.pool, n(cci.chara_card_id)).await?;
         let mut ret = 0;
         for ci in self.deck_cards(deck).await? {
-            let Some(cic) = crate::db::avatar::chara_card(&self.pool, n(ci.chara_card_id)).await? else {
-                anyhow::bail!("chara_card_check: no chara card {:?}", ci.chara_card_id);
-            };
-            if ci.id != cci.id && cic.same_person(&c)? {
+            let cic = crate::db::avatar::chara_card(&self.pool, n(ci.chara_card_id)).await?;
+            if ci.id == cci.id {
+                continue;
+            }
+            let Some(cic) = cic else { anyhow::bail!("undefined method `same_person?' for nil:NilClass") };
+            let Some(c) = &c else { anyhow::bail!("undefined method `charactor_id' for nil:NilClass") };
+            if cic.same_person(c)? {
                 ret = ERROR_DECK_DUBBLE_CHARA;
             }
         }
@@ -852,16 +855,26 @@ impl LiveAvatar {
         let now = time::format(time::now());
         let target = if ret == 0 { di } else { 0 };
         if ret == 0 {
-            sqlx::query(
-                "UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, deck_position = ?, card_position = ?, updated_at = ? WHERE id = ?",
-            )
-            .bind(decks[di])
-            .bind(deck_position)
-            .bind(card_position)
-            .bind(&now)
-            .bind(a.0)
-            .execute(&self.pool)
-            .await?;
+            // save_changes writes only the changed columns, and nothing when none changed.
+            let mut cols: Vec<(&str, i64)> = Vec::new();
+            if a.1 != Some(decks[di]) {
+                cols.push(("chara_card_deck_id", decks[di]));
+            }
+            if a.2 != Some(deck_position) {
+                cols.push(("deck_position", deck_position));
+            }
+            if a.3 != Some(card_position) {
+                cols.push(("card_position", card_position));
+            }
+            if !cols.is_empty() {
+                let set: Vec<String> = cols.iter().map(|(c, _)| format!("{c} = ?")).collect();
+                let sql = format!("UPDATE chara_card_slot_inventories SET {}, updated_at = ? WHERE id = ?", set.join(", "));
+                let mut q = sqlx::query(&sql);
+                for (_, v) in &cols {
+                    q = q.bind(*v);
+                }
+                q.bind(&now).bind(a.0).execute(&self.pool).await?;
+            }
         } else if a.1 != Some(decks[0]) {
             sqlx::query("UPDATE chara_card_slot_inventories SET chara_card_deck_id = ?, updated_at = ? WHERE id = ?")
                 .bind(decks[0])

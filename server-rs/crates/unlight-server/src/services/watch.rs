@@ -1652,6 +1652,10 @@ impl Service for WatchServer {
     type Conn = WatchConn;
     type Control = Control;
 
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
+
     fn name(&self) -> &'static str {
         "WatchServer"
     }
@@ -1776,8 +1780,6 @@ impl Service for WatchServer {
     async fn unbind(&self, conn: &mut WatchConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
             self.do_logout(conn, ctx).await;
-        } else {
-            self.online.delete(ctx, None);
         }
         self.st.lock().await.viewers.remove(&ctx.id);
         tracing::info!("WatchServer: Connection unbind >> {}", ctx.ip);

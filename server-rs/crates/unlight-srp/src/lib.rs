@@ -153,11 +153,12 @@ impl Srp {
         }
     }
 
-    /// `rand_hex`: a fresh 160-bit secret as 40 hex characters.
+    /// `rand_hex`: `SHA1(Time.now.to_s + rand(1000).to_s + "takuramakuran")`
+    /// as 40 hex characters (`Time#to_s` is local time, `%Y-%m-%d %H:%M:%S %z`).
     pub fn rand_hex(&self) -> String {
-        let mut b = [0u8; 20];
-        rand::Rng::fill(&mut rand::thread_rng(), &mut b);
-        hex::encode(b)
+        let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S %z");
+        let r: u32 = rand::Rng::gen_range(&mut rand::thread_rng(), 0..1000);
+        sha1_hex(format!("{now}{r}takuramakuran").as_bytes())
     }
 
     /// `get_private_key` (client side, used by tests and tools).

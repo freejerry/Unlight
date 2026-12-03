@@ -1734,7 +1734,8 @@ impl Achievements {
                 .await?;
         match an {
             Some((id, old)) => {
-                let old = old.unwrap_or_default();
+                // `an.body == ""` is false for nil, then `nil += ...` raises.
+                let Some(old) = old else { anyhow::bail!("undefined method `+' for nil:NilClass") };
                 let new = if old.is_empty() { b } else { format!("{old}|{b}") };
                 self.notice_seen = Some(Some((id, new.clone())));
                 sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")

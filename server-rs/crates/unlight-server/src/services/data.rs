@@ -92,8 +92,8 @@ impl DataServer {
 
     /// `do_login`.
     async fn do_login(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>) -> anyhow::Result<()> {
-        let dialogue = model::data_version(&self.pool, "dialogues").await?;
-        let story = model::data_version(&self.pool, "chara_card_stories").await?;
+        let dialogue = model::cached_data_version(&self.pool, "dialogues", "DialogueVersion").await?;
+        let story = model::cached_data_version(&self.pool, "chara_card_stories", "CharaCardStoryVersion").await?;
         ctx.send(send::sc_data_version_info(0, 0, 0, dialogue, story, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
         let player_id = conn.session.player.as_ref().map(|p| p.id).unwrap_or_default();
         match model::Avatar::first_of_player(&self.pool, player_id).await? {
@@ -177,6 +177,10 @@ impl DataServer {
 impl Service for DataServer {
     type Conn = DataConn;
     type Control = Control;
+
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
 
     fn name(&self) -> &'static str {
         "DataServer"
@@ -428,8 +432,6 @@ impl Service for DataServer {
             tracing::info!("undefined method `clear' for nil:NilClass");
         } else if conn.session.player.is_some() {
             self.logout(conn, ctx).await;
-        } else {
-            self.online.delete(ctx, None);
         }
         tracing::info!("DataServer: Connection unbind >> {}", ctx.ip);
     }

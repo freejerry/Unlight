@@ -1150,6 +1150,10 @@ impl Service for RaidServer {
         l.sync(ticks::Kind::Ai, ctx.id, ai, |serial| ticks::ConnKey { conn: ctx.id, serial, tx });
     }
 
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
+
     fn name(&self) -> &'static str {
         "RaidServer"
     }
@@ -1347,8 +1351,6 @@ impl Service for RaidServer {
             if let Err(e) = self.leave(conn, ctx, false).await {
                 tracing::error!("{e:#}");
             }
-        } else {
-            self.online.delete(ctx, None);
         }
         tracing::info!("RaidServer: Connection unbind >> {}", ctx.ip);
     }

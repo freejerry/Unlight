@@ -873,6 +873,10 @@ impl Service for QuestServer {
     type Conn = QuestConn;
     type Control = Control;
 
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
+
     fn name(&self) -> &'static str {
         "QuestServer"
     }
@@ -1118,8 +1122,6 @@ impl Service for QuestServer {
     async fn unbind(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
             self.logout(conn, ctx).await;
-        } else {
-            self.online.delete(ctx, None);
         }
         tracing::info!("QuestServer: Connection unbind >> {}", ctx.ip);
     }

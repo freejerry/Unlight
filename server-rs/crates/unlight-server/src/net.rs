@@ -220,6 +220,12 @@ pub trait Service: Send + Sync + 'static {
         true
     }
 
+    /// How often `exit_server`'s `@@online_list.clone.each_value{|o| o.logout}`
+    /// reaches this connection: once per player id it is registered under.
+    fn exit_logouts(&self, _conn_id: u64) -> usize {
+        1
+    }
+
     /// After `unbind`: true while something the connection object owns keeps
     /// running in the original without the socket (a raid duel whose logout
     /// raised stays in `MultiDuel.update`). Its control messages go on.
@@ -343,8 +349,11 @@ async fn run_conn<S: Service>(
                         tracing::error!("{}: [docommand:] fatal error {e:#}", service.name());
                     }
                     service.after(&mut conn, &mut ctx).await;
-                    ctx.flush();
                 }
+                // EventMachine writes what the chunk's commands sent once
+                // `receive_data` returns; a `close_connection` during the chunk
+                // discarded all of it (`close` cleared the queue).
+                ctx.flush();
                 if ctx.closing {
                     break 'conn;
                 }
@@ -367,8 +376,10 @@ async fn run_conn<S: Service>(
             _ = stop.changed() => {
                 // `exit_server` logs the online players out; the dying reactor then unbinds below.
                 if stop.borrow().1 {
-                    service.logout(&mut conn, &mut ctx).await;
-                    service.after(&mut conn, &mut ctx).await;
+                    for _ in 0..service.exit_logouts(ctx.id) {
+                        service.logout(&mut conn, &mut ctx).await;
+                        service.after(&mut conn, &mut ctx).await;
+                    }
                     ctx.flush();
                 }
                 break;

@@ -67,6 +67,7 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
             used |= 2;
         }
     }
+    crate::db::live_avatar_parts::attach_registered_part(pool, avatar_id, part_id).await?;
     let now = time::format(time::now());
     sqlx::query(
         "INSERT INTO part_inventories (avatar_id, avatar_part_id, used, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -119,7 +120,36 @@ async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name: &str) -> 
     let presents = ints("INVITE_PRESENTS");
     let mut counter = 0;
     for (log_id, inviter) in invited(pool, player_name).await? {
-        let Some(avatar_id) = first_avatar(pool, inviter).await? else { continue };
+        // `Player[id]`: a missing inviter is skipped.
+        let exists: Option<(i64,)> = sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(inviter).fetch_optional(pool).await?;
+        if exists.is_none() {
+            continue;
+        }
+        let Some(avatar_id) = first_avatar(pool, inviter).await? else {
+            // `current_avatar` is an unsaved `Avatar.new`: `get_item` saves
+            // inventories without an owner, then `write_notice` refreshes the
+            // unsaved avatar and raises, which ends `Avatar.regist` here.
+            if counter < int("INVITE_MAX") {
+                for pre in &presents {
+                    let item: Option<(i64,)> =
+                        sqlx::query_as("SELECT id FROM avatar_items WHERE id = ?").bind(pre).fetch_optional(pool).await?;
+                    if item.is_some() {
+                        let now = time::format(time::now());
+                        sqlx::query(
+                            "INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) \
+                             VALUES (NULL, ?, 0, NULL, ?, ?)",
+                        )
+                        .bind(pre)
+                        .bind(&now)
+                        .bind(&now)
+                        .execute(pool)
+                        .await?;
+                    }
+                }
+                anyhow::bail!("Record not found");
+            }
+            continue;
+        };
         let mut ach = Achievements::new(pool, avatar_id).await?;
         ach.no_event = true;
         if counter < int("INVITE_MAX") {

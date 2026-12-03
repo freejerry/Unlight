@@ -1359,6 +1359,10 @@ impl Service for GameServer {
     type Conn = GameConn;
     type Control = Control;
 
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
+
     fn name(&self) -> &'static str {
         "GameServer"
     }
@@ -1507,7 +1511,6 @@ impl Service for GameServer {
                 tracing::error!("{e:#}");
             }
         } else {
-            self.online.delete(ctx, None);
             let mut st = self.st.lock().await;
             if let Some(s) = st.sides.get_mut(&ctx.id) {
                 s.closed = true;

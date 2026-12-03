@@ -52,10 +52,15 @@ pub enum Control {
     SendHelp { key: String, name: String, help: String },
 }
 
+/// The connection's `@player` (id, server_type), as read live from
+/// `@@recipient_list` entries at send time.
+type LivePlayer = Arc<Mutex<Option<(i64, Option<i64>)>>>;
+
 struct Recipient {
+    /// The `@@recipient_list` key.
     player_id: i64,
-    /// A nil server type compares equal to a nil one only.
-    server_type: Option<i64>,
+    /// `recipient.player`; a nil server type compares equal to a nil one only.
+    player: LivePlayer,
     tx: mpsc::UnboundedSender<Control>,
 }
 
@@ -103,6 +108,7 @@ pub struct GlobalChatServer {
 #[derive(Default)]
 pub struct GlobalChatConn {
     session: Session,
+    player: LivePlayer,
 }
 
 impl GlobalChatServer {
@@ -372,11 +378,15 @@ impl GlobalChatServer {
         tracing::info!("GlobalChatController: [sending_help_list] help sending!! key:{key} help:{help}");
         for k in st.sending_keys.clone() {
             let Some(r) = st.recipients.iter().find(|r| r.player_id == k) else { continue };
-            if r.server_type != owner_st {
+            // A connection that re-negotiated to a missing uid has a nil @player.
+            let Some((pid, server_type)) = *r.player.lock().unwrap() else {
+                anyhow::bail!("undefined method `server_type' for nil:NilClass");
+            };
+            if server_type != owner_st {
                 continue;
             }
-            let is_blocked = blocked.iter().any(|(a, b)| *a == Some(k) || *b == Some(k));
-            if !is_blocked && r.player_id != owner_id {
+            let is_blocked = blocked.iter().any(|(a, b)| *a == Some(pid) || *b == Some(pid));
+            if !is_blocked && pid != owner_id {
                 let _ = r.tx.send(Control::SendHelp { key: key.clone(), name: name.clone(), help: help.clone() });
             }
             cnt += 1;
@@ -400,7 +410,7 @@ impl GlobalChatServer {
         if let Some(p) = &conn.session.player {
             self.state.lock().unwrap().set_recipient(Recipient {
                 player_id: p.id,
-                server_type: p.server_type,
+                player: conn.player.clone(),
                 tx: ctx.control_sender(),
             });
         }
@@ -422,6 +432,10 @@ impl Service for GlobalChatServer {
     type Conn = GlobalChatConn;
     type Control = Control;
 
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
+
     fn name(&self) -> &'static str {
         "GlobalChatServer"
     }
@@ -438,7 +452,9 @@ impl Service for GlobalChatServer {
         let uid = conn.session.uid;
         match Request::decode(cmd.cmd, &cmd.body)? {
             Request::Negotiation { uid } => {
-                if let Some(sign) = conn.session.negotiation(&self.pool, ctx, uid).await? {
+                let r = conn.session.negotiation(&self.pool, ctx, uid).await;
+                *conn.player.lock().unwrap() = conn.session.player.as_ref().map(|p| (p.id, p.server_type));
+                if let Some(sign) = r? {
                     ctx.send(send::nego_cert(sign, "are you ok"));
                 }
             }
@@ -515,8 +531,6 @@ impl Service for GlobalChatServer {
     async fn unbind(&self, conn: &mut GlobalChatConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
             self.logout(conn, ctx).await;
-        } else {
-            self.online.delete(ctx, None);
         }
         tracing::info!("GlobalChatServer: Connection unbind >> {}", ctx.ip);
     }

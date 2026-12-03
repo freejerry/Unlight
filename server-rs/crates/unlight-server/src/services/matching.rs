@@ -1563,6 +1563,10 @@ impl Service for MatchServer {
     type Conn = MatchConn;
     type Control = Control;
 
+    fn exit_logouts(&self, conn_id: u64) -> usize {
+        self.online.entries_of(conn_id)
+    }
+
     fn name(&self) -> &'static str {
         "MatchServer"
     }
@@ -1689,8 +1693,6 @@ impl Service for MatchServer {
             if let Err(e) = self.leave(conn, ctx).await {
                 tracing::error!("{e:#}");
             }
-        } else {
-            self.online.delete(ctx, None);
         }
         tracing::info!("MatchServer: Connection unbind >> {}", ctx.ip);
     }
