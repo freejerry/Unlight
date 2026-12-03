@@ -556,7 +556,10 @@ impl QuestServer {
         let av = conn.avatar.as_mut().unwrap();
         let bonus_on = av.land_bonus_on(&inv, no_).await?;
         let r = Self::duel_result_to_avatar(ctx, av, &mut w, &inv, &res, base_exp, exp_bonus, bonus_on, pool).await;
-        conn.reward_on = bonus_on;
+        // `@reward = duel.result[@no][:reward]` only on the bonus path.
+        if bonus_on {
+            conn.reward_on = true;
+        }
         if bonus_on {
             // `@avatar.set_reward(@reward)`.
             conn.avatar_reward = true;
@@ -762,18 +765,24 @@ impl QuestServer {
             Ok(e) => self.pump(conn, ctx).await.map(|_| e),
             Err(e) => Err(e),
         };
+        // `@reward.update if @reward && !@reward.finished`: `@reward` is the
+        // same Reward as `@avatar.get_reward`, also after a later duel.
+        let r = match e {
+            Ok(e) => {
+                if let Some(w) = conn.world.as_mut().filter(|_| conn.reward_on && held) {
+                    if !w.reward(0).finished {
+                        w.now = crate::time::now_micros();
+                        w.reward_update(0);
+                    }
+                }
+                self.pump(conn, ctx).await.map(|_| e)
+            }
+            Err(e) => Err(e),
+        };
         if old {
             std::mem::swap(&mut conn.world, &mut conn.reward_world);
         }
-        let e = e?;
-        // `@reward.update if @reward && !@reward.finished`.
-        if let Some(w) = conn.world.as_mut().filter(|_| conn.reward_on) {
-            if !w.reward(0).finished {
-                w.now = crate::time::now_micros();
-                w.reward_update(0);
-            }
-        }
-        self.pump(conn, ctx).await?;
+        let e = r?;
         let av = conn.avatar.as_mut().unwrap();
         crate::db::live_avatar_items::check_use_item_false(e)?;
         if e > 0 {
@@ -791,6 +800,19 @@ impl QuestServer {
 
     /// `cs_result_up` / `down` / `cancel` / `cs_retry_reward`.
     async fn reward_command(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, ev: &'static str) -> anyhow::Result<()> {
+        // `@reward` stays the bonus land's Reward while later duels run.
+        let old = !conn.avatar_reward && conn.reward_world.is_some();
+        if old {
+            std::mem::swap(&mut conn.world, &mut conn.reward_world);
+        }
+        let r = self.reward_command_in(conn, ctx, ev).await;
+        if old {
+            std::mem::swap(&mut conn.world, &mut conn.reward_world);
+        }
+        r
+    }
+
+    async fn reward_command_in(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, ev: &'static str) -> anyhow::Result<()> {
         if !conn.reward_on || conn.world.as_mut().is_none_or(|w| w.reward(0).finished) {
             return Ok(());
         }
@@ -931,8 +953,17 @@ impl Service for QuestServer {
                 tracing::info!("<UID:{uid}> QuestServer : KeepAlive!");
             }
             Request::CsRequestQuestMapInfo { region } => {
-                let list: Vec<i64> =
-                    sqlx::query_scalar("SELECT id FROM quest_maps WHERE region = ?").bind(region).fetch_all(pool).await?;
+                // QuestMap::get_quest_map_list: cached under "region:#{reg}" with no expiry.
+                let key = format!("region:{region}");
+                let list: Vec<i64> = match crate::db::cache::get(pool, &key).await? {
+                    Some(v) => v.as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default(),
+                    None => {
+                        let l: Vec<i64> =
+                            sqlx::query_scalar("SELECT id FROM quest_maps WHERE region = ?").bind(region).fetch_all(pool).await?;
+                        crate::db::cache::set(pool, &key, &serde_json::json!(l), 0).await?;
+                        l
+                    }
+                };
                 if !list.is_empty() {
                     let s = list.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
                     ctx.send(send::sc_quest_map_info(region, &s));

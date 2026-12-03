@@ -192,11 +192,12 @@ impl World {
             let (win, lose) = (pairs("LEVEL_CAP_WIN"), pairs("LEVEL_CAP_LOSE"));
             let mut op = lose[1];
             if duel_result == RESULT_CPU_WIN {
-                if let Some(x) = win.get(reward_level as usize) {
-                    op = *x;
+                // LEVEL_CAP_WIN[reward_level]: a negative level counts from the end.
+                if let Some(x) = crate::db::live_avatar::ruby_index(win.len(), reward_level).map(|i| win[i]) {
+                    op = x;
                 }
-            } else if let Some(x) = lose.get(reward_level as usize) {
-                op = *x;
+            } else if let Some(x) = crate::db::live_avatar::ruby_index(lose.len(), reward_level).map(|i| lose[i]) {
+                op = x;
             }
             r.step_num = start + op[0];
             r.step_min = r.step_num;

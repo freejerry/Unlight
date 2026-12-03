@@ -175,8 +175,10 @@ pub async fn chara_card(pool: &SqlitePool, m: &Master, id: i64) -> anyhow::Resul
 
 /// `CharaCardDeck#cards`: chara card ids by inventory position.
 pub async fn deck_card_ids(pool: &SqlitePool, deck_id: i64) -> anyhow::Result<Vec<i64>> {
+    // `cards`: `ret << c if c`, so inventories whose chara card is missing are left out.
     let rows: Vec<(i64,)> = sqlx::query_as(
-        "SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY COALESCE(position, 2), id",
+        "SELECT ci.chara_card_id FROM card_inventories ci JOIN chara_cards c ON c.id = ci.chara_card_id \
+         WHERE ci.chara_card_deck_id = ? ORDER BY COALESCE(ci.position, 2), ci.id",
     )
     .bind(deck_id)
     .fetch_all(pool)

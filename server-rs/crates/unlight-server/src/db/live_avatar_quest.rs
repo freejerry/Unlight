@@ -467,13 +467,15 @@ pub async fn quest_log_text(pool: &SqlitePool, id: i64) -> anyhow::Result<Option
             .await?;
     let Some((a, t, ti, name, body, created)) = r else { return Ok(None) };
     let s = |v: Option<i64>| v.map(|v| v.to_string()).unwrap_or_default();
-    let Some(created) = created.as_deref().and_then(time::parse) else {
-        anyhow::bail!("undefined method `to_i' for nil:NilClass")
+    // `created_at.to_i.to_s`: nil.to_i is 0.
+    let created = match created.as_deref() {
+        None => 0,
+        Some(c) => match time::parse(c) {
+            Some(t) => t.and_utc().timestamp(),
+            None => anyhow::bail!("invalid created_at {c:?}"),
+        },
     };
-    Ok(Some(
-        [s(a), s(t), s(ti), name.unwrap_or_default(), body.unwrap_or_default(), created.and_utc().timestamp().to_string()]
-            .join(","),
-    ))
+    Ok(Some([s(a), s(t), s(ti), name.unwrap_or_default(), body.unwrap_or_default(), created.to_string()].join(",")))
 }
 
 impl LiveAvatar {
@@ -576,10 +578,15 @@ impl LiveAvatar {
             }
             Some((ev, ty)) => {
                 let Some(id) = self.event_flag_row(ev).await? else { return Ok(()) };
-                sqlx::query("UPDATE event_quest_flag_inventories SET quest_flag = ?, quest_clear_num = 0, updated_at = ? WHERE id = ?")
+                // save_changes: nothing is written when both values are already set.
+                sqlx::query(
+                    "UPDATE event_quest_flag_inventories SET quest_flag = ?, quest_clear_num = 0, updated_at = ? \
+                     WHERE id = ? AND (quest_flag IS NOT ? OR quest_clear_num IS NOT 0)",
+                )
                     .bind(map_id)
                     .bind(time::format(time::now()))
                     .bind(id)
+                    .bind(map_id)
                     .execute(&self.pool)
                     .await?;
                 self.qpush(QuestEvent::EventClearNumUpdate(ty, 0));
@@ -669,7 +676,9 @@ impl LiveAvatar {
                         sqlx::query_scalar("SELECT name FROM avatars WHERE id = ?").bind(b).fetch_optional(&self.pool).await?;
                     match name {
                         Some(Some(name)) => name,
-                        _ => QUEST_PRESENT_AVATAR_NAME_NIL.to_string(),
+                        // `defined?(Avatar[id].name)` holds, then `nil.force_encoding` raises.
+                        Some(None) => anyhow::bail!("undefined method `force_encoding' for nil:NilClass"),
+                        None => QUEST_PRESENT_AVATAR_NAME_NIL.to_string(),
                     }
                 }
             };
@@ -744,8 +753,11 @@ impl LiveAvatar {
             anyhow::bail!("comparison of Time with nil failed")
         };
         if time::now() > find_at {
-            inv.status = Some(QS_NEW);
-            inv.save(&self.pool, &[("status", inv.status)]).await?;
+            // quest_find?: save_changes writes nothing when the status already is QS_NEW.
+            if inv.status != Some(QS_NEW) {
+                inv.status = Some(QS_NEW);
+                inv.save(&self.pool, &[("status", inv.status)]).await?;
+            }
             self.qpush(QuestEvent::StateUpdate(inv_id, QS_NEW, n(inv.quest_id)));
         }
         Ok(())
@@ -971,6 +983,8 @@ impl LiveAvatar {
                     anyhow::bail!("undefined method `quest_map_id' for nil:NilClass")
                 };
                 let map = quest.quest_map_id;
+                // save_changes below writes only the columns this path changed.
+                let orig = (self.row.quest_flag, self.row.quest_clear_num);
                 let mut record_check = false;
                 if map == self.quest_progress(map).await?.0 + 1 {
                     if self.quest_clear_capacity(map).await? && quest.kind == QT_BOSS {
@@ -997,8 +1011,14 @@ impl LiveAvatar {
                 if inv.presented() {
                     self.present_bonus(inv, quest.rarity).await?;
                 }
-                self.save(&[("quest_flag", Val::I(self.row.quest_flag)), ("quest_clear_num", Val::I(self.row.quest_clear_num))])
-                    .await?;
+                let mut cols = Vec::new();
+                if self.row.quest_flag != orig.0 {
+                    cols.push(("quest_flag", Val::I(self.row.quest_flag)));
+                }
+                if self.row.quest_clear_num != orig.1 {
+                    cols.push(("quest_clear_num", Val::I(self.row.quest_clear_num)));
+                }
+                self.save(&cols).await?;
             }
             inv.clear_all(&self.pool, win).await?;
             self.qpush(QuestEvent::Deleted(inv.id));
