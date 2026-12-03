@@ -748,6 +748,12 @@ async fn game_conn(
 /// Encode a command from its name and comma-separated field values.
 fn encode_request(table: &[CommandDef], spec: &str) -> anyhow::Result<Vec<u8>> {
     use unlight_protocol::wire::{FieldType, Side, Writer};
+    // `~name=v1,..`: a short body holding only the values given (the rest of
+    // the fields missing, as a truncated packet).
+    let (short, spec) = match spec.strip_prefix('~') {
+        Some(s) => (true, s),
+        None => (false, spec),
+    };
     let (name, vals) = spec.split_once('=').unwrap_or((spec, ""));
     let def = table
         .iter()
@@ -756,11 +762,16 @@ fn encode_request(table: &[CommandDef], spec: &str) -> anyhow::Result<Vec<u8>> {
     // Values are split on `;` when there is one (for strings holding commas), else on `,`.
     let sep = if vals.contains(';') { ';' } else { ',' };
     let vals: Vec<&str> = match def.fields.len() {
+        _ if short && vals.is_empty() => Vec::new(),
         0 => Vec::new(),
         1 => vec![vals],
         _ => vals.split(sep).collect(),
     };
-    anyhow::ensure!(vals.len() == def.fields.len(), "{name} takes {} values", def.fields.len());
+    anyhow::ensure!(
+        vals.len() == def.fields.len() || (short && vals.len() < def.fields.len()),
+        "{name} takes {} values",
+        def.fields.len()
+    );
     let mut w = Writer::new(def.id, Side::Receive, false);
     for (f, v) in def.fields.iter().zip(vals) {
         match f.ty {

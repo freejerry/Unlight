@@ -1,0 +1,5 @@
+{"1": {"raw": ["~cs_set_direction=", "~cs_move_card_add={hand0}", "~cs_card_rotate={hand0}", "~cs_card_rotate=", "~cs_move_card_remove={hand0}", "~cs_move_done=", "~cs_chara_change=", "~cs_debug_code=", "cs_init_done=;"],
+       "raw_attack": ["~cs_attack_card_add=", "~cs_attack_card_remove=", "cs_attack_done=;"],
+       "raw_defense": ["~cs_deffence_card_add=", "~cs_deffence_card_remove=", "cs_deffence_done=;"]},
+ "2": {"raw": ["cs_set_direction=1", "~cs_move_card_add={hand0}", "~cs_move_card_remove={hand0}", "~cs_card_rotate={hand0},0", "~cs_card_rotate={hand0},0,0", "~cs_move_done=", "cs_init_done=;"]},
+ "3": {"raw": ["cs_set_direction=-1", "~cs_set_direction=", "cs_init_done=;"]}}
