@@ -214,7 +214,7 @@ fn join<T: ToString>(v: impl IntoIterator<Item = T>) -> String {
 
 pub(crate) async fn chara_card(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<CharaCardRow>> {
     sqlx::query_as(
-        "SELECT c.id, c.kind, c.deck_cost, c.charactor_id, ch.parent_id FROM chara_cards c \
+        "SELECT c.id, c.kind, c.deck_cost, c.charactor_id, NULLIF(ch.parent_id, '') AS parent_id FROM chara_cards c \
          LEFT JOIN charactors ch ON ch.id = c.charactor_id WHERE c.id = ?",
     )
     .bind(id)

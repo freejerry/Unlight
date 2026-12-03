@@ -15,7 +15,7 @@ pub async fn chara_card_parent_id(pool: &SqlitePool, id: i64) -> anyhow::Result<
         sqlx::query_scalar("SELECT charactor_id FROM chara_cards WHERE id = ?").bind(id).fetch_optional(pool).await?;
     let Some(cid) = cid else { anyhow::bail!("undefined method `parent_id' for nil:NilClass (CharaCard {id})") };
     let parent: Option<Option<i64>> =
-        sqlx::query_scalar("SELECT parent_id FROM charactors WHERE id = ?").bind(cid).fetch_optional(pool).await?;
+        sqlx::query_scalar("SELECT NULLIF(parent_id, '') FROM charactors WHERE id = ?").bind(cid).fetch_optional(pool).await?;
     let Some(parent) = parent else { anyhow::bail!("undefined method `parent_id' for nil:NilClass (Charactor)") };
     Ok(match parent {
         None | Some(0) => n(cid),

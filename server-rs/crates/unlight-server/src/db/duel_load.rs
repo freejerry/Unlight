@@ -74,7 +74,7 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
         m.passive_skills.insert(id, (n(no), n(pow)));
     }
     for (id, parent, attr, name) in sqlx::query_as::<_, (i64, Option<i64>, Option<String>, Option<String>)>(
-        "SELECT id, parent_id, chara_attribute, name FROM charactors",
+        "SELECT id, NULLIF(parent_id, ''), chara_attribute, name FROM charactors",
     )
     .fetch_all(pool)
     .await?
