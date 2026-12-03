@@ -72,6 +72,7 @@ impl World {
     fn duel_set_turn(&mut self, v: i64) {
         self.duel.turn = v.min(super::duel::BATTLE_TIMEOUT_TURN);
         let t = self.duel.turn;
+        self.st(Obj::Duel, "three_to_three_duel").counter = t;
         for e in 0..2u8 {
             self.ev(Obj::Ent(e), "set_turn_event", vec![V::I(t)]);
         }

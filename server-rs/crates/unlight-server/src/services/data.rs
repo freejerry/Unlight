@@ -51,6 +51,15 @@ pub struct DataConn {
     /// `@avatar` came from `cs_create_avatar_success` (`@player.avatars[0]`
     /// after a refresh), an object whose events were never initialised.
     avatar_without_events: bool,
+    /// `@avatar.point` and `quest_point` as loaded with `@avatar`; the Data
+    /// server never refreshes it, so `get_rank` keeps these values.
+    rank_points: (i64, i64),
+}
+
+async fn rank_points(pool: &SqlitePool, avatar_id: i64) -> sqlx::Result<(i64, i64)> {
+    let row: Option<(Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT point, quest_point FROM avatars WHERE id = ?").bind(avatar_id).fetch_optional(pool).await?;
+    Ok(row.map_or((0, 0), |r| (r.0.unwrap_or(0), r.1.unwrap_or(0))))
 }
 
 fn join(v: &[u32]) -> String {
@@ -114,6 +123,7 @@ impl DataServer {
                     let [a, b, c, d, e] = ach.info_set().await?;
                     ctx.send(send::sc_achievement_info(a, b, c, d, e));
                 }
+                conn.rank_points = rank_points(&self.pool, avatar.id).await?;
                 conn.avatar = Some(avatar);
                 conn.avatar_without_events = false;
             }
@@ -234,6 +244,7 @@ impl Service for DataServer {
                 if let Some(p) = conn.session.player.as_mut() {
                     p.refresh(&self.pool).await?;
                     if let Some(a) = model::Avatar::first_of_player(&self.pool, p.id).await? {
+                        conn.rank_points = rank_points(&self.pool, a.id).await?;
                         conn.avatar = Some(a);
                         conn.avatar_without_events = true;
                     }
@@ -326,12 +337,7 @@ impl Service for DataServer {
             }
             Request::CsRequestRankInfo { kind, server_type } => {
                 if let Some(a) = &conn.avatar {
-                    let row: Option<(Option<i64>, Option<i64>)> =
-                        sqlx::query_as("SELECT point, quest_point FROM avatars WHERE id = ?")
-                            .bind(a.id)
-                            .fetch_optional(&self.pool)
-                            .await?;
-                    let (point, qp) = row.map_or((0, 0), |r| (r.0.unwrap_or(0), r.1.unwrap_or(0)));
+                    let (point, qp) = conn.rank_points;
                     // A nil server_type filters `server_type IS NULL`: no ranking row has one.
                     let st = if last_nil { ranking::NIL_SERVER_TYPE } else { server_type as i64 };
                     let d = ranking::rank_of(&self.pool, kind as i64, st, a.id, point, qp).await?;
