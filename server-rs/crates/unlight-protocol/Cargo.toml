@@ -6,7 +6,7 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-flate2 = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
 
 [build-dependencies]
 serde = { version = "1", features = ["derive"] }
