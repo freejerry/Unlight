@@ -35,3 +35,12 @@ directory after `sop.sh`), `lobby_wait.py` (the check_source_lobby wrapper of `s
 catalogue). The password file `/tmp/accept/pw-file` is the playtest password of the frontend tools.
 Seeded Ruby (`RUNPY=`): a copy of the frontend's `tools/legacy-server` whose `run.py` carries
 `seeded-run.py.diff` and calls `patch_ruby.py`, so the staged Quest server takes `srand` from a seed file.
+
+## Raw bytes of live replies
+
+`raw-cmp.sh stage` stages the original Ruby services and starts Rust on a backup of the same database;
+`raw-cmp.sh` then sends the same Data, Lobby and Quest command sequences to both and compares every reply
+as raw bytes (`PROBE_RAW=1 unlight-probe` prints the length and a hash of the decrypted wire body, still
+deflated). 2026-12-03: 86 replies, 84 byte-identical, 2 differ only in `remainTime` (a clock value).
+The command fixture test (`every_command_matches_ruby`) compares every command's Ruby-encoded bytes,
+compressed ones included.

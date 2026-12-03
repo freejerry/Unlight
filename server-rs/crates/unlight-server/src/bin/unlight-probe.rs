@@ -888,6 +888,11 @@ async fn main() -> anyhow::Result<()> {
             println!("# {} ms", t0.elapsed().as_millis());
         }
         println!("{}", def.name);
+        if std::env::var_os("PROBE_RAW").is_some() {
+            // The body as it came off the wire (decrypted, still deflated): length and FNV-1a hash.
+            let h = f.body.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3));
+            println!("  # raw {} {h:016x}", f.body.len());
+        }
         if matches!(def.name, "sc_create_room_id" | "sc_matching_info_update" | "sc_match_join_ok" | "sc_quickmatch_join_ok") {
             if let Some(Value::String(b)) = values.first() {
                 let s = String::from_utf8_lossy(b);
