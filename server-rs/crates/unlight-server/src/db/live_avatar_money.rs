@@ -249,7 +249,8 @@ impl EventSerial {
 /// Ruby `String#hex`.
 fn ruby_hex(s: &[char]) -> i128 {
     let mut i = 0;
-    while i < s.len() && s[i].is_whitespace() {
+    // ISSPACE: ASCII whitespace only.
+    while i < s.len() && matches!(s[i], ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r') {
         i += 1;
     }
     let neg = match s.get(i) {

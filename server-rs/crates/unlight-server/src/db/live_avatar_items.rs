@@ -101,6 +101,7 @@ pub fn sale_list_str(list: &[SaleRow]) -> String {
 }
 
 /// `Shop::buy_article`: the gems left and the coins to spend, or `None`.
+/// A NULL price or coin count raises (`nil * amount`) once the check reaches it.
 fn buy_article(
     list: &[SaleRow],
     kind: i64,
@@ -108,20 +109,27 @@ fn buy_article(
     gems: i64,
     coins: &[Vec<i64>; 6],
     amount: i64,
-) -> Option<(i64, [i64; 6])> {
+) -> anyhow::Result<Option<(i64, [i64; 6])>> {
     let mut ret = None;
     for a in list {
-        let a: Vec<i64> = a.iter().map(|v| v.unwrap_or(0)).collect();
-        let ok =
-            a[2] * amount <= gems && (0..6).all(|i| a[3 + i] * amount <= coins[i].len() as i64);
-        if a[0] == kind && a[1] == id && ok {
-            ret = Some((
-                gems - a[2] * amount,
-                std::array::from_fn(|i| a[3 + i] * amount),
-            ));
+        if a[0] != Some(kind) || a[1] != Some(id) {
+            continue;
+        }
+        // Shop::check_gems_coins_num, left to right with `&&`.
+        let mul = |i: usize| a[i].map(|v| v * amount).ok_or_else(|| anyhow::anyhow!("undefined method `*' for nil:NilClass"));
+        let mut ok = mul(2)? <= gems;
+        for i in 0..6 {
+            if !ok {
+                break;
+            }
+            ok = mul(3 + i)? <= coins[i].len() as i64;
+        }
+        if ok {
+            let c: [i64; 6] = std::array::from_fn(|i| a[3 + i].unwrap_or(0) * amount);
+            ret = Some((gems - a[2].unwrap_or(0) * amount, c));
         }
     }
-    ret
+    Ok(ret)
 }
 
 /// What `use_item` returns for Ruby's `false`.
@@ -239,7 +247,7 @@ impl LiveAvatar {
             }
             return Ok(false);
         };
-        let Some((left, uses)) = buy_article(&list, kind, id, gems, &coins, amount) else {
+        let Some((left, uses)) = buy_article(&list, kind, id, gems, &coins, amount)? else {
             return Ok(false);
         };
         if what != SHOP_ITEM {
@@ -271,7 +279,7 @@ impl LiveAvatar {
         let gems = n(self.row.gems);
         let coins = self.coins().await?;
         let list = sale_list(&self.pool, shop).await?;
-        let Some((left, uses)) = buy_article(&list, SHOP_PART, part_id, gems, &coins, 1) else {
+        let Some((left, uses)) = buy_article(&list, SHOP_PART, part_id, gems, &coins, 1)? else {
             return Ok(ERROR_GEM_DEFICIT);
         };
         self.refresh().await?;
@@ -346,19 +354,24 @@ impl LiveAvatar {
     /// `ItemInventory#use` without the effect: mark the inventory used.
     /// Returns the previous `(state, use_at)` and the item's `item_no`.
     async fn inventory_use(&mut self, inv_id: i64) -> anyhow::Result<Option<i64>> {
-        let r: Option<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
-            "SELECT i.state, a.duration, a.item_no FROM item_inventories i LEFT JOIN avatar_items a ON a.id = i.avatar_item_id WHERE i.id = ?",
+        let r: Option<(Option<i64>, Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT i.state, a.id, a.duration, a.item_no FROM item_inventories i LEFT JOIN avatar_items a ON a.id = i.avatar_item_id WHERE i.id = ?",
         )
         .bind(inv_id)
         .fetch_optional(&self.pool)
         .await?;
-        let Some((state, duration, item_no)) = r else {
+        let Some((state, item_row, duration, item_no)) = r else {
             return Ok(None);
         };
         if n(state) != ITEM_STATE_NOT_USE {
             return Ok(None);
         }
-        let st = if n(duration) > 0 {
+        // `self.avatar_item.duration > 0` raises before the state changes.
+        if item_row.is_none() {
+            anyhow::bail!("undefined method `duration' for nil:NilClass");
+        }
+        let Some(duration) = duration else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+        let st = if duration > 0 {
             ITEM_STATE_USING
         } else {
             ITEM_STATE_USED
@@ -404,7 +417,8 @@ impl LiveAvatar {
         if n(state) != ITEM_STATE_NOT_USE || avatar_id != Some(self.id()) {
             return Ok(ERROR_ITEM_NOT_EXIST);
         }
-        let effect = ITEM_EFFECTS.get(&n(item_no)).cloned();
+        // ITEM_EFFECTS[nil] is nil: no effect, the use is reverted.
+        let effect = item_no.and_then(|x| ITEM_EFFECTS.get(&x)).cloned();
         self.inventory_use(inv_id).await?;
         let ret = match effect {
             None => None,
@@ -801,7 +815,7 @@ fn lot_realty(fixed: &mut Option<RubyRandom>) -> i64 {
 
 /// `RareCardLot::draw_lot(kind)`: a random lot of the drawn rarity, falling
 /// back to more common ones, and to `RareCardLot[1]` when none is left.
-pub async fn draw_one_lot(pool: &SqlitePool, kind: i64, fixed: &mut Option<RubyRandom>) -> anyhow::Result<Lot> {
+pub async fn draw_one_lot(pool: &SqlitePool, kind: i64, fixed: &mut Option<RubyRandom>) -> anyhow::Result<Option<Lot>> {
     use rand::Rng;
     let mut r = lot_realty(fixed);
     let mut q: Vec<Lot>;
@@ -821,17 +835,18 @@ pub async fn draw_one_lot(pool: &SqlitePool, kind: i64, fixed: &mut Option<RubyR
             Some(f) => f.below(q.len() as u64) as usize,
             None => rand::thread_rng().gen_range(0..q.len()),
         };
-        return Ok(q.swap_remove(i));
+        return Ok(Some(q.swap_remove(i)));
     }
-    sqlx::query_as(&format!("{LOT_SELECT} WHERE id = 1"))
-        .fetch_optional(pool)
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("undefined method `article_kind' for nil:NilClass"))
+    // RareCardLot[1], which may be nil.
+    Ok(sqlx::query_as(&format!("{LOT_SELECT} WHERE id = 1")).fetch_optional(pool).await?)
 }
 
 /// `LotLog::create_log(player_id, kind, lot_no)`.
 pub async fn create_lot_log(pool: &SqlitePool, player_id: i64, kind: i64, lot: &Lot) -> anyhow::Result<()> {
-    let d = format!("[{}:{}]{}", n(lot.article_kind), n(lot.article_id), lot.description.clone().unwrap_or_default());
+    // `"[#{kind}:#{id}]" + description`: nil interpolates as "", a nil description raises.
+    let s = |v: Option<i64>| v.map_or(String::new(), |v| v.to_string());
+    let Some(desc) = lot.description.as_deref() else { anyhow::bail!("no implicit conversion of nil into String") };
+    let d = format!("[{}:{}]{desc}", s(lot.article_kind), s(lot.article_id));
     let t = time::format(time::now());
     sqlx::query(
         "INSERT INTO lot_logs (player_id, lot_type, geted_lot_no, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -865,19 +880,24 @@ impl LiveAvatar {
     }
 
     /// `draw_lot(kind)`: `None` when the kind is unknown or tickets run short.
-    pub async fn draw_lot(&mut self, kind: i64) -> anyhow::Result<Option<[Lot; 3]>> {
+    /// `b` and `c` are nil when even `RareCardLot[1]` is missing.
+    pub async fn draw_lot(&mut self, kind: i64) -> anyhow::Result<Option<(Lot, Option<Lot>, Option<Lot>)>> {
         let Some(i) = crate::db::live_avatar::ruby_index(LOT_TICKET_NUM.len(), kind) else { return Ok(None) };
         let mut fixed = self.halls_fixture_random(kind).await?;
         let pinned = fixed.is_some();
         if !self.use_ticket(LOT_TICKET_NUM[i]).await? {
             return Ok(None);
         }
+        let nil = || anyhow::anyhow!("undefined method `article_kind' for nil:NilClass");
         let mut a = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         let b = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         let c = draw_one_lot(&self.pool, kind, &mut fixed).await?;
-        while n(a.article_kind) == SHOP_PART && self.ach.parts_dupe_check(n(a.article_id)).await? {
+        while n(a.as_ref().ok_or_else(nil)?.article_kind) == SHOP_PART
+            && self.ach.parts_dupe_check(n(a.as_ref().ok_or_else(nil)?.article_id)).await?
+        {
             a = draw_one_lot(&self.pool, kind, &mut fixed).await?;
         }
+        let a = a.ok_or_else(nil)?;
         if pinned {
             HALLS_FIRST_DRAW_SEEDS.lock().unwrap()[kind as usize] = None;
         }
@@ -910,7 +930,7 @@ impl LiveAvatar {
             _ => {}
         }
         self.sync().await?;
-        Ok(Some([a, b, c]))
+        Ok(Some((a, b, c)))
     }
 }
 

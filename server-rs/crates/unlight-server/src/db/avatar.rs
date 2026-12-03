@@ -583,7 +583,10 @@ impl AvatarState {
                 None => None,
             };
             let Some((pt, pw)) = r else { anyhow::bail!("undefined method `detach' for nil:NilClass") };
-            self.detach_effect(pool, pt.unwrap_or(0), pw.unwrap_or(0)).await?;
+            // PART_EFFECTS[power_type]: a negative type counts from the end, nil raises.
+            let Some(pt) = pt else { anyhow::bail!("no implicit conversion from nil to integer") };
+            let pt = crate::db::live_avatar::ruby_index(6, pt).unwrap_or(0) as i64;
+            self.detach_effect(pool, pt, pw.unwrap_or(0)).await?;
         }
         let before = p.avatar_id;
         p.avatar_id = Some(0);

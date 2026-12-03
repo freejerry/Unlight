@@ -878,7 +878,13 @@ impl LobbyServer {
                 let e = av.use_item(inv_id as i64).await?;
                 crate::db::live_avatar_items::check_use_item_false(e)?;
                 if e <= 0 {
-                    tracing::info!("<UID:{uid}>LobbyServer: [avatar_use_item] inv_id:{inv_id}");
+                    let it: Option<(Option<i64>,)> = sqlx::query_as("SELECT avatar_item_id FROM item_inventories WHERE id = ?")
+                        .bind(inv_id as i64)
+                        .fetch_optional(&self.pool)
+                        .await?;
+                    let Some((item_id,)) = it else { anyhow::bail!("undefined method `avatar_item_id' for nil:NilClass") };
+                    let item_id = item_id.map_or(String::new(), |v| v.to_string());
+                    tracing::info!("<UID:{uid}>LobbyServer: [avatar_use_item] use_item_id:{item_id}");
                 }
             }
             Request::CsCopyCard { id } => {
@@ -891,7 +897,9 @@ impl LobbyServer {
             }
             Request::CsDrawLot { kind } => match av.draw_lot(kind as i64).await? {
                 None => Self::reply(ctx, av, send::sc_error_no(ERROR_DRAW_LOT)),
-                Some([a, b, c]) => {
+                Some((a, b, c)) => {
+                    // The log line reads `ret[1].id` and `ret[2].id`.
+                    let (Some(b), Some(c)) = (b, c) else { anyhow::bail!("undefined method `id' for nil:NilClass") };
                     tracing::info!(
                         "<UID:{uid}>LobbyServer: [draw_lot_result] lot_kind:{kind} got_item_kind:{:?} got_item_id:{:?} ,blank:RCL_ID:{},RCL_ID:{}",
                         a.article_kind, a.article_id, b.id, c.id

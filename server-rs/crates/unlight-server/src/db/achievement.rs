@@ -483,6 +483,54 @@ pub struct CardList {
 /// Date label and rewards of one apology entry.
 type Apology = (String, Vec<Vec<i64>>);
 
+/// `Time.new(y, m, d)` with the strings of an apology date: the normalised
+/// date, or the error Ruby raises.
+fn apology_time(y: Option<&str>, m: Option<&str>, d: Option<&str>) -> anyhow::Result<(i64, i64, i64)> {
+    let Some(y) = y else { anyhow::bail!("no implicit conversion of nil into Integer") };
+    let y = ruby_to_i(y);
+    const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    let mon = match m {
+        None => 1,
+        Some(s) if !s.is_empty() => {
+            let name = (s.len() == 3).then(|| MONTHS.iter().position(|n| n.eq_ignore_ascii_case(s))).flatten();
+            match name {
+                Some(i) => i as i64 + 1,
+                None if s.as_bytes()[0].is_ascii_digit() => {
+                    let v = ruby_to_i(s);
+                    if !(0..16).contains(&v) {
+                        anyhow::bail!("argument out of range");
+                    }
+                    v
+                }
+                None => 0,
+            }
+        }
+        Some(_) => 0,
+    };
+    let mday = match d {
+        None => 1,
+        Some(s) => {
+            let v = ruby_to_i(s);
+            if !(0..32).contains(&v) {
+                anyhow::bail!("argument out of range");
+            }
+            v
+        }
+    };
+    if !(1..=12).contains(&mon) {
+        anyhow::bail!("mon out of range");
+    }
+    if mday < 1 {
+        anyhow::bail!("mday out of range");
+    }
+    // A day past the end of the month rolls over into the next one.
+    let first = chrono::NaiveDate::from_ymd_opt(y as i32, mon as u32, 1)
+        .ok_or_else(|| anyhow::anyhow!("argument out of range"))?;
+    let date = first + chrono::Duration::days(mday - 1);
+    use chrono::Datelike;
+    Ok((date.year() as i64, date.month() as i64, date.day() as i64))
+}
+
 type BoxFut<'a, T> = Pin<Box<dyn Future<Output = anyhow::Result<T>> + Send + 'a>>;
 
 /// The achievement side of one avatar, with Sequel's association cache.
@@ -2071,21 +2119,24 @@ impl Achievements {
         let Some((apology_id, body)) = row else {
             return Ok(false);
         };
-        // Keyed by date like the Ruby hash, then sorted.
+        // AvatarApology#get_body: keyed by date like the Ruby hash, then sorted.
+        // Any raise leaves the body for the next login.
+        let Some(body) = body else { anyhow::bail!("undefined method `split' for nil:NilClass") };
         let mut apologies: BTreeMap<(i64, i64, i64), Apology> = BTreeMap::new();
-        for s in ruby_split(body.as_deref().unwrap_or(""), "|") {
+        for s in ruby_split(&body, "|") {
             if s.is_empty() {
                 continue;
             }
-            let mut parts = s.split('_');
-            let date_str = parts.next().unwrap_or("");
-            let item_str = parts.next().unwrap_or("");
-            let ymd: Vec<i64> = date_str.split('-').map(ruby_to_i).chain(std::iter::repeat(1)).take(3).collect();
+            let f = ruby_split(s, "_");
+            let Some(date_str) = f.first().copied() else { anyhow::bail!("undefined method `split' for nil:NilClass") };
+            let ymd = ruby_split(date_str, "-");
+            let key = apology_time(ymd.first().copied(), ymd.get(1).copied(), ymd.get(2).copied())?;
+            let Some(item_str) = f.get(1).copied() else { anyhow::bail!("undefined method `split' for nil:NilClass") };
             let items = ruby_split(item_str, "+")
                 .into_iter()
                 .map(|i| ruby_split(i, "/").into_iter().map(ruby_to_i).collect())
                 .collect();
-            apologies.insert((ymd[0], ymd[1], ymd[2]), (date_str.replace('-', "/"), items));
+            apologies.insert(key, (date_str.replace('-', "/"), items));
         }
         let mut added = false;
         for (_, (date, items)) in apologies {
@@ -2114,6 +2165,33 @@ impl Achievements {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apology_time_matches_ruby_time_new() {
+        // Expected values from Ruby 2.7 `Time.new(*strings)`.
+        let ok = |y, m, d| apology_time(y, m, d).map_err(|e| e.to_string());
+        assert_eq!(ok(Some("2015"), Some("2"), Some("30")), Ok((2015, 3, 2)));
+        assert_eq!(ok(Some("2015"), Some("4"), Some("31")), Ok((2015, 5, 1)));
+        assert_eq!(ok(Some("2016"), Some("2"), Some("31")), Ok((2016, 3, 2)));
+        assert_eq!(ok(Some("2015"), None, None), Ok((2015, 1, 1)));
+        assert_eq!(ok(Some(""), Some("1"), Some("1")), Ok((0, 1, 1)));
+        assert_eq!(ok(Some("2015"), Some("jan"), Some("3")), Ok((2015, 1, 3)));
+        assert_eq!(ok(Some("2015"), Some("1x"), Some("3")), Ok((2015, 1, 3)));
+        assert_eq!(ok(Some("2015"), Some("1_0"), Some("1_0")), Ok((2015, 10, 10)));
+        assert_eq!(ok(Some("2015"), Some("1"), Some(" 1")), Ok((2015, 1, 1)));
+        assert_eq!(ok(Some("-5"), Some("1"), Some("1")), Ok((-5, 1, 1)));
+        assert_eq!(ok(Some("2015"), Some("13"), Some("1")).unwrap_err(), "mon out of range");
+        assert_eq!(ok(Some("2015"), Some("16"), Some("1")).unwrap_err(), "argument out of range");
+        assert_eq!(ok(Some("2015"), Some("+1"), Some("1")).unwrap_err(), "mon out of range");
+        assert_eq!(ok(Some("2015"), Some(" 1"), Some("1")).unwrap_err(), "mon out of range");
+        assert_eq!(ok(Some("2015"), Some(""), None).unwrap_err(), "mon out of range");
+        assert_eq!(ok(Some("2015"), Some("janu"), Some("1")).unwrap_err(), "mon out of range");
+        assert_eq!(ok(Some("2015"), Some("1"), Some("0")).unwrap_err(), "mday out of range");
+        assert_eq!(ok(Some("2015"), Some("1"), Some("")).unwrap_err(), "mday out of range");
+        assert_eq!(ok(Some("2015"), Some("1"), Some("32")).unwrap_err(), "argument out of range");
+        assert_eq!(ok(Some("2015"), Some("1"), Some("-1")).unwrap_err(), "argument out of range");
+        assert_eq!(ok(None, None, None).unwrap_err(), "no implicit conversion of nil into Integer");
+    }
 
     #[test]
     fn condition_table_matches_ruby() {

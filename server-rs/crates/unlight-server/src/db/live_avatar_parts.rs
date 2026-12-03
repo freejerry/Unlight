@@ -213,7 +213,9 @@ impl LiveAvatar {
     async fn part_effect(&mut self, p: &PartInv, attached: bool) -> anyhow::Result<()> {
         let v = n(p.power);
         let up = if attached { v } else { -v };
-        match n(p.power_type) {
+        // PART_EFFECTS[power_type]: a negative type counts from the end, nil raises.
+        let Some(pt) = p.power_type else { anyhow::bail!("no implicit conversion from nil to integer") };
+        match crate::db::live_avatar::ruby_index(6, pt).unwrap_or(0) {
             1 => {
                 let x = (n(self.row.recovery_interval) - up * 60).clamp(60, AVATAR_RECOVERY_SEC);
                 self.set_stat("recovery_interval", x).await?;
