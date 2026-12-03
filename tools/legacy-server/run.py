@@ -216,6 +216,7 @@ def start_services(stack, run_dir, server, env, offset, service_specs=SERVICES):
         command = [
             "ruby", "-r", "optparse", "-r", str(HERE / "loopback.rb"),
             *(("-r", str(HERE / "duel-event-probe.rb")) if env.get("DUEL_EVENTS") else ()),
+            *(("-r", str(HERE / "quest-enemy-probe.rb")) if env.get("QUEST_ENEMY_FILE") else ()),
             f"src/{entrypoint}.rb", "-p", str(port),
         ]
         if label in {"game", "match", "watch"}:
@@ -304,6 +305,9 @@ def main(args):
         env = service_environment(run_dir, server)
         if args.duel_events:
             env["DUEL_EVENTS"] = args.duel_events
+        if args.quest_enemy:
+            # Tests write "AVATAR_ID CPU_CARD_DATA_ID" lines here (see quest-enemy-probe.rb).
+            env["QUEST_ENEMY_FILE"] = str(Path(run_dir) / "quest-enemy.txt")
         cache = start_cache(stack, run_dir, server, env, cache_port)
         prep_args = [args.playtest_user] if args.playtest_user else []
         if args.playtest_first_quest:
@@ -371,6 +375,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--duel-events",
         help="Fire skill-only duel events at given turns (see duel-event-probe.rb), e.g. '2:max=6,lock=2;3:unlock'.",
+    )
+    parser.add_argument(
+        "--quest-enemy", action="store_true",
+        help="Let tests replace a Quest land's enemy per avatar through <work-dir>/quest-enemy.txt (quest-enemy-probe.rb).",
     )
     parser.add_argument(
         "--playtest-first-quest", action="store_true",

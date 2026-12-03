@@ -779,6 +779,8 @@ python3 -Bu tools/legacy-web/check_source_lobby.py --port 4396 \
 
 全角色掃場：`capture_match_3v3.py --rule 1 --scenario finish --aggressive --wait 5 --host-roster A,B,C --guest-roster D,E,F`，一場約 9 分鐘。`--wait` 是對戰結束後的停留秒數，不是逾時。看記錄裡有沒有 `uncertain`、頁面錯誤，以及回合是否停在同一階段超過一分鐘。移動階段倒下的重現：Ruby 加 `--duel-events '1:buff=1/1/9'`，對戰用 `--host-roster 421,1,41 --guest-roster 1,41,351 --scenario finish --draw`。
 
+怪物技能掃場：只站在後段地格或襲擊裡的 CPU 牌組，用 `run.py serve … --quest-enemy` 啟動原版 Ruby（以 `-r tools/legacy-server/quest-enemy-probe.rb` 包住 `Avatar#get_land_enemy`，不改 `app/server`），再以 `capture_quest_buffs.py --map 108 --quest 10432 --roster 5,15,25 --enemy <cpu_card_datas.id>` 打第一格。腳本在發任務後把「頭像 ID 與 CPU 牌組 ID」寫進 `<Ruby 工作目錄>/quest-enemy.txt`，Ruby 每次進格都重讀這個檔，只替換原本就有敵人的格子。復活角色（`chara_cards.kind` 8，ID 2001 起）是玩家卡，直接放進 3vs3 掃場。
+
 Flash 對照：`python3 -B tools/legacy-web/capture_match_flash_guest.py --port <新版閘道> --server <Ruby 工作目錄> --out <輸出> --rule 0 --host-roster 131 --guest-roster 42 --host-attack-face 4 --seconds 600`。原版訪客不操作，每個階段約等 60 秒，一回合約 4 分鐘。要對照我方圖示與說明提示時改用 `--host-roster 155 --guest-roster 434 --host-attack-face -5 --stay --flash-hover 332,326`：Flash 的滑鼠每 16 秒有 8 秒停在訪客第一個桌面圖示上，存下的畫格同時有帶提示與不帶提示的版本。素材重匯：`python3 -B tools/legacy-web/extract_quest_buff_art.py <素材根目錄> source-login/quest-buff-art --ffdec <ffdec.jar> --font <wt004.ttf>`。
 
 說明提示：觀戰腳本加 `--hover-buffs`，每次某一端的狀態清單變動並截圖後，滑鼠依序停在該端看得到的圖示（桌面與角色卡）上 0.8 秒，紀錄「help」一行（游標位置、提示文字、外框在舞台上的位置與大小）並另存 `buff-NNN-<角色>-help<序號>.png`。外框左上角應在游標 + (14, 23)，單行高 25 px。牌組 COST 提示的同一組數值由 `check_source_hall_mutations.py --case deck-monster-first`（種子 `equipped-character`）檢查。

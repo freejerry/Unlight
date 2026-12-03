@@ -29,6 +29,8 @@ def main():
                         help="Deck cards, lead first, e.g. 131 for an ATK+ feat or 310,470,530 for a strong party")
     parser.add_argument("--map", type=int, default=1, help="Quest map whose first found Quest is played")
     parser.add_argument("--quest", type=int, default=0, help="Replace the found Quest by this Quest of the same map")
+    parser.add_argument("--enemy", type=int, default=0,
+                        help="CpuCardData ID to stand on the battle land instead (Ruby stack started with run.py --quest-enemy)")
     parser.add_argument("--meek", action="store_true", help="Never drop a card, so the enemy's attack feats land")
     parser.add_argument("--attack-face", type=int, default=4,
                         help="Turn one card to this type before each attack (4 move, 5 special) to meet a feat condition")
@@ -78,6 +80,10 @@ def main():
         if grant.returncode:
             raise SystemExit(f"Fixture failed: {(grant.stderr or grant.stdout).strip()[-400:]}")
         print(grant.stdout.strip().splitlines()[-1], flush=True)
+        if args.enemy:
+            avatar_id = int(grant.stdout.strip().splitlines()[-1].split(":avatar=>")[1].split(",")[0])
+            with (args.server / "quest-enemy.txt").open("a") as enemies:
+                enemies.write(f"{avatar_id} {args.enemy}\n")
         cm.tap_wire(page, origin)
         cm.login(page, origin, name, password)
         cm.close_news(page)
