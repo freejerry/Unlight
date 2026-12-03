@@ -612,12 +612,17 @@ impl World {
             });
             ret = from.len() != before;
         }
-        let mut seen = Vec::new();
-        dst.retain(|c| {
-            if seen.contains(c) {
+        // `dst.uniq!`: Sequel models are `eql?` when they hold the same values, so
+        // a second ActionCard instance with the same id and values (an event card
+        // `replace_event_cards` made again) collapses into the first one.
+        let key = |k: &super::deck::Card| (k.id, k.u_type, k.u_value, k.b_type, k.b_value, k.event_no);
+        let mut seen: Vec<usize> = Vec::new();
+        let cards = &self.cards;
+        dst.retain(|&c| {
+            if seen.iter().any(|&k| k == c || key(&cards[k]) == key(&cards[c])) {
                 false
             } else {
-                seen.push(*c);
+                seen.push(c);
                 true
             }
         });
