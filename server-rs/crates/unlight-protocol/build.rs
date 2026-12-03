@@ -185,7 +185,7 @@ fn gen_enum(out: &mut String, name: &str, cmds: &[Cmd], side: &str) {
     // decode
     writeln!(
         out,
-        "        /// Decode `body` (the payload after the 2-byte command id).\n        pub fn decode(cmd: u16, body: &[u8]) -> Result<Self, DecodeError> {{"
+        "        /// Decode `body` (the payload after the 2-byte command id). A field\n        /// that Ruby's unpack leaves nil is an error here; see `decode_nils`.\n        pub fn decode(cmd: u16, body: &[u8]) -> Result<Self, DecodeError> {{\n            match Self::decode_nils(cmd, body)? {{\n                (v, 0) => Ok(v),\n                _ => Err(DecodeError::Truncated(\"nil field\")),\n            }}\n        }}\n\n        /// Decode like the generated Ruby `*_r` method: also the bit mask of\n        /// int/char fields that were nil (they read as 0).\n        pub fn decode_nils(cmd: u16, body: &[u8]) -> Result<(Self, u32), DecodeError> {{"
     )
     .unwrap();
     writeln!(out, "            #[allow(unused_mut, unused_variables)]").unwrap();
@@ -194,7 +194,7 @@ fn gen_enum(out: &mut String, name: &str, cmds: &[Cmd], side: &str) {
         writeln!(out, "            let body = if command_compressed(cmd) {{ inflated = inflate(body)?; &inflated[..] }} else {{ body }};").unwrap();
     }
     writeln!(out, "            let mut r = Reader::new(body, Side::{});", if side == "send" { "Send" } else { "Receive" }).unwrap();
-    writeln!(out, "            match cmd {{").unwrap();
+    writeln!(out, "            let v: Result<Self, DecodeError> = match cmd {{").unwrap();
     for (c, (v, _)) in cmds.iter().zip(&names) {
         if c.fields.is_empty() {
             writeln!(out, "                {} => Ok(Self::{v}),", c.id).unwrap();
@@ -219,7 +219,7 @@ fn gen_enum(out: &mut String, name: &str, cmds: &[Cmd], side: &str) {
         }
     }
     writeln!(out, "                _ => Err(DecodeError::UnknownCommand(cmd)),").unwrap();
-    writeln!(out, "            }}\n        }}").unwrap();
+    writeln!(out, "            }};\n            Ok((v?, r.nils))\n        }}").unwrap();
 
     // encode
     writeln!(

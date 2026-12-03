@@ -152,3 +152,21 @@ fn data2command_parses_each_chunk_like_ruby() {
     // A zero length skips the rest of the chunk.
     assert_eq!(data2command(b"\x00\x00\x00\x02\x00\x05\n", &c), vec![]);
 }
+
+#[test]
+fn short_last_field_is_nil_like_ruby_unpack() {
+    // data.friend_list(type, offset, count): only the last field can be nil, an
+    // earlier short field leaves the next offset past the end (nil.unpack raises).
+    let id = data::Request::CsRequestFriendList { r#type: 0, offset: 0, count: 0 }.id();
+    let body = [0, 0, 0, 1, 0, 0, 0, 2];
+    let (r, nils) = data::Request::decode_nils(id, &body).unwrap();
+    assert_eq!(r, data::Request::CsRequestFriendList { r#type: 1, offset: 2, count: 0 });
+    assert_eq!(nils, 1 << 2);
+    assert_eq!(data::Request::decode_nils(id, &[0, 0, 0, 1, 0, 0, 0, 2, 9]).unwrap().1, 1 << 2);
+    assert!(data::Request::decode_nils(id, &body[..7]).is_err());
+    assert!(data::Request::decode_nils(id, &body[..4]).is_err());
+    assert!(data::Request::decode_nils(id, &body[..3]).is_err());
+    assert!(data::Request::decode(id, &body).is_err());
+    let full = [0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3];
+    assert_eq!(data::Request::decode_nils(id, &full).unwrap().1, 0);
+}

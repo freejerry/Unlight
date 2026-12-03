@@ -231,13 +231,21 @@ impl Service for AuthServer {
     }
 
     async fn handle(&self, conn: &mut AuthConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
-        let req = Request::decode(cmd.cmd, &cmd.body)?;
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        // Only these handlers run with a nil field (the server_type) like the
+        // original; for the rest a nil field raises before anything happens.
+        let st_nil = nils != 0;
+        if st_nil && !matches!(req, Request::Register { .. } | Request::CsOpenSocialRegister { .. } | Request::CsReregister { .. }) {
+            return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
+        }
         match req {
             Request::Register { name, email, salt, verifire, server_type } => {
                 let salt_len = salt.len();
                 let (name, email, salt, verifier) = (text(&name), text(&email), text(&salt), text(&verifire));
-                tracing::info!("AuthServer: [register] {name} ,{salt}, {verifier}, {server_type}");
-                let r = Player::regist(&self.pool, &name, &email, &salt, salt_len, &verifier, server_type as i64).await?;
+                let server_type = (!st_nil).then_some(server_type as i64);
+                let st_s = server_type.map_or(String::new(), |v| v.to_string());
+                tracing::info!("AuthServer: [register] {name} ,{salt}, {verifier}, {st_s}");
+                let r = Player::regist(&self.pool, &name, &email, &salt, salt_len, &verifier, server_type).await?;
                 ctx.send(send::regist_result(r));
             }
             Request::AuthStart { name, client_pub_key } => {
@@ -301,8 +309,10 @@ impl Service for AuthServer {
             Request::CsOpenSocialRegister { use_id, salt, verifire, server_type } => {
                 let salt_len = salt.len();
                 let (name, salt, verifier) = (text(&use_id), text(&salt), text(&verifire));
-                tracing::info!("AuthServer: [cs_os_register] {name} ,{salt}, {verifier}, {server_type}");
-                let r = Player::regist(&self.pool, &name, "openplatform@dena.jp", &salt, salt_len, &verifier, server_type as i64)
+                let server_type = (!st_nil).then_some(server_type as i64);
+                let st_s = server_type.map_or(String::new(), |v| v.to_string());
+                tracing::info!("AuthServer: [cs_os_register] {name} ,{salt}, {verifier}, {st_s}");
+                let r = Player::regist(&self.pool, &name, "openplatform@dena.jp", &salt, salt_len, &verifier, server_type)
                     .await?;
                 ctx.send(send::regist_result(r));
             }

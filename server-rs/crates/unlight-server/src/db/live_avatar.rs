@@ -732,7 +732,7 @@ impl LiveAvatar {
     }
 
     /// `update_chara_card_deck(inv_id, index, position)`: 0 or an error number.
-    pub fn update_chara_card_deck(&mut self, inv_id: i64, index: i64, position: i64) -> BoxFut<'_, u32> {
+    pub fn update_chara_card_deck(&mut self, inv_id: i64, index: i64, position: Option<i64>) -> BoxFut<'_, u32> {
         Box::pin(async move {
             let len = self.decks().await?.len();
             let Some(di) = ruby_index(len, index) else { return Ok(ERROR_NOT_EXIST_DECK) };
@@ -760,7 +760,7 @@ impl LiveAvatar {
             let target = self.decks().await?[di].id;
             let binder = self.decks().await?[0].id;
             let old_deck = a.chara_card_deck_id;
-            if old_deck != Some(target) || a.position != Some(position) {
+            if old_deck != Some(target) || a.position != position {
                 sqlx::query("UPDATE card_inventories SET chara_card_deck_id = ?, position = ?, updated_at = ? WHERE id = ?")
                     .bind(target)
                     .bind(position)
@@ -779,7 +779,7 @@ impl LiveAvatar {
                     let Some(oi) = decks.iter().position(|d| d.id == old) else {
                         anyhow::bail!("removed_deck_remain_card_update: deck {old} is not the avatar's");
                     };
-                    self.update_chara_card_deck(c.id, oi as i64, i as i64).await?;
+                    self.update_chara_card_deck(c.id, oi as i64, Some(i as i64)).await?;
                 }
             }
             Ok(0)

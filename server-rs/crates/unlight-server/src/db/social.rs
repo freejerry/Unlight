@@ -79,7 +79,7 @@ pub async fn friend_list(
     server_type: i64,
     kind: i64,
     offset: i64,
-    count_: i64,
+    count_: Option<i64>,
 ) -> sqlx::Result<Option<FriendList>> {
     let fl_num = count(
         pool,
@@ -100,10 +100,11 @@ pub async fn friend_list(
     )
     .await?;
     let links: Vec<FriendLink> = if matches!(kind, TYPE_FRIEND | TYPE_CONFIRM | TYPE_BLOCK) {
-        if count_ < 1 {
-            // Sequel's `limit(0, offset)` raises.
+        // Sequel's `limit(0, offset)` raises; `limit(nil, offset)` has no limit.
+        if count_.is_some_and(|c| c < 1) {
             return Err(sqlx::Error::Protocol("Limits must be greater than or equal to 1".into()));
         }
+        let count_ = count_.unwrap_or(-1);
         sqlx::query_as(&format!(
             "SELECT {LINK_COLS} FROM friend_links WHERE {EITHER_SIDE} AND friend_type = ? AND server_type = ? \
              ORDER BY id LIMIT ? OFFSET ?"
@@ -330,8 +331,9 @@ pub const ERROR_BLOCK_MAX: u32 = 66;
 const MAX_BLOCK_NUM: i64 = 10;
 
 /// `FriendLink::check_already_exist?`: the links a→b, or else b→a.
-pub(crate) async fn existing_links(pool: &SqlitePool, a: i64, b: i64, st: i64) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
-    let q = "SELECT id, friend_type FROM friend_links WHERE relating_player_id = ? AND related_player_id = ? AND server_type = ? ORDER BY id";
+/// `b` nil (a nil field) filters `IS NULL` like Sequel.
+pub(crate) async fn existing_links(pool: &SqlitePool, a: i64, b: Option<i64>, st: i64) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
+    let q = "SELECT id, friend_type FROM friend_links WHERE relating_player_id IS ? AND related_player_id IS ? AND server_type = ? ORDER BY id";
     let links: Vec<(i64, Option<i64>)> = sqlx::query_as(q).bind(a).bind(b).bind(st).fetch_all(pool).await?;
     if !links.is_empty() {
         return Ok(links);
@@ -340,13 +342,17 @@ pub(crate) async fn existing_links(pool: &SqlitePool, a: i64, b: i64, st: i64) -
 }
 
 /// `FriendLink::get_link` (its memcached lookup never takes effect).
-async fn link_num(pool: &SqlitePool, p: i64, st: i64) -> sqlx::Result<i64> {
-    count(
-        pool,
-        &format!("SELECT COUNT(*) FROM friend_links WHERE {EITHER_SIDE} AND friend_type != {TYPE_BLOCK} AND server_type = ?"),
-        &[p, p, st],
-    )
-    .await
+async fn link_num(pool: &SqlitePool, p: Option<i64>, st: i64) -> sqlx::Result<i64> {
+    let (c,): (i64,) = sqlx::query_as(&format!(
+        "SELECT COUNT(*) FROM friend_links WHERE (relating_player_id IS ? OR related_player_id IS ?) \
+         AND friend_type != {TYPE_BLOCK} AND server_type = ?"
+    ))
+    .bind(p)
+    .bind(p)
+    .bind(st)
+    .fetch_one(pool)
+    .await?;
+    Ok(c)
 }
 
 async fn friend_max_of(pool: &SqlitePool, player_id: i64) -> sqlx::Result<Option<Option<i64>>> {
@@ -358,7 +364,7 @@ async fn friend_max_of(pool: &SqlitePool, player_id: i64) -> sqlx::Result<Option
     Ok(r.map(|r| r.0))
 }
 
-async fn insert_link(pool: &SqlitePool, a: i64, b: i64, kind: Option<i64>, st: i64) -> sqlx::Result<()> {
+async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64>, st: i64) -> sqlx::Result<()> {
     let now = time::format(time::now());
     sqlx::query(
         "INSERT INTO friend_links (relating_player_id, related_player_id, friend_type, server_type, created_at, updated_at) \
@@ -376,18 +382,24 @@ async fn insert_link(pool: &SqlitePool, a: i64, b: i64, kind: Option<i64>, st: i
 }
 
 /// `Player#create_friend_link(o_id)`: 0 or an error number.
-pub async fn create_friend_link(pool: &SqlitePool, me: i64, other: i64, st: i64) -> sqlx::Result<u32> {
+/// `other` is None for a nil id: `Player[nil]` is nil and the links filter `IS NULL`.
+pub async fn create_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: i64) -> sqlx::Result<u32> {
     let f_num = friend_max_of(pool, me).await?.flatten().unwrap_or(10);
-    let other_exists: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(other).fetch_optional(pool).await?;
-    let o_num = if other_exists.is_some() { friend_max_of(pool, other).await?.flatten().unwrap_or(10) } else { 10 };
-    if f_num <= link_num(pool, me, st).await? {
+    let other_exists: Option<(i64,)> = match other {
+        Some(o) => sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(o).fetch_optional(pool).await?,
+        None => None,
+    };
+    let o_num = match other_exists {
+        Some((o,)) => friend_max_of(pool, o).await?.flatten().unwrap_or(10),
+        None => 10,
+    };
+    if f_num <= link_num(pool, Some(me), st).await? {
         return Ok(ERROR_FRIEND_OWN_MAX);
     }
     if o_num <= link_num(pool, other, st).await? {
         return Ok(ERROR_FRIEND_OTHER_MAX);
     }
-    if me == other || !existing_links(pool, me, other, st).await?.is_empty() {
+    if Some(me) == other || !existing_links(pool, me, other, st).await?.is_empty() {
         return Ok(ERROR_FRIEND_APPLY);
     }
     insert_link(pool, me, other, None, st).await?;
@@ -399,7 +411,7 @@ pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: i64
     if me == other {
         return Ok(false);
     }
-    let links = existing_links(pool, me, other, st).await?;
+    let links = existing_links(pool, me, Some(other), st).await?;
     for (id, kind) in &links {
         if *kind != Some(TYPE_FRIEND) {
             sqlx::query("UPDATE friend_links SET friend_type = ?, updated_at = ? WHERE id = ?")
@@ -414,8 +426,8 @@ pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: i64
 }
 
 /// `FriendLink::delete_link`.
-pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: i64, st: i64) -> sqlx::Result<bool> {
-    if me == other {
+pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: i64) -> sqlx::Result<bool> {
+    if Some(me) == other {
         return Ok(false);
     }
     let links = existing_links(pool, me, other, st).await?;
@@ -445,8 +457,8 @@ pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: i64) 
     if mine >= MAX_BLOCK_NUM {
         return Ok(ERROR_BLOCK_MAX);
     }
-    delete_friend_link(pool, me, other, st).await?;
-    insert_link(pool, me, other, Some(TYPE_BLOCK), st).await?;
+    delete_friend_link(pool, me, Some(other), st).await?;
+    insert_link(pool, me, Some(other), Some(TYPE_BLOCK), st).await?;
     Ok(0)
 }
 

@@ -216,6 +216,7 @@ impl QuestServer {
         ctx: &mut ConnCtx<Control>,
         uid: i64,
         req: Request,
+        last_nil: bool,
     ) -> anyhow::Result<Option<DuelStart>> {
         let pool = &self.pool;
         let QuestConn { avatar, current_inv_id, current_no, current_deck_index, duel_on, .. } = conn;
@@ -224,7 +225,7 @@ impl QuestServer {
             Request::CsAvatarUpdateCheck => av.update_check(true).await?,
             Request::CsGetQuest { .. } => unreachable!(),
             Request::CsAvatarBuyItem { shop_id, inv_id } => {
-                av.buy(shop_id as i64, SHOP_ITEM, 0, inv_id as i64, 1).await?;
+                av.buy(shop_id as i64, SHOP_ITEM, 0, inv_id as i64, Some(1)).await?;
             }
             Request::CsGetQuestLogPageInfo { page } => {
                 tracing::info!("<UID:{uid}>QuestServer: [cs_get_quest_log_page_info] {page}");
@@ -238,7 +239,7 @@ impl QuestServer {
             }
             Request::CsQuestCheckFind { inv_id } => av.check_find_quest(inv_id as i64).await?,
             Request::CsQuestStart { inv_id, deck_index } => {
-                let ret = av.quest_start(inv_id as i64, deck_index as i64).await?;
+                let ret = av.quest_start(inv_id as i64, (!last_nil).then_some(deck_index as i64)).await?;
                 if ret > 0 {
                     if ret == q::ERROR_QUEST_INV_IS_NONE {
                         Self::reply(ctx, av, send::sc_quest_deleted(inv_id));
@@ -260,7 +261,7 @@ impl QuestServer {
                     tracing::warn!("<UID:{uid}>QuestServer: [quest_next_land] FAIL!! @avatar is null!! , {next_no}");
                     return Ok(None);
                 };
-                let mut ret = av.next_land(&mut inv, di, *current_no, next).await?;
+                let mut ret = av.next_land(&mut inv, di, *current_no, (!last_nil).then_some(next)).await?;
                 // The original then checks the deck's cards, raising without the deck.
                 match av.deck_has_chara(di).await? {
                     None => anyhow::bail!("undefined method `cards' for nil:NilClass"),
@@ -318,7 +319,8 @@ impl QuestServer {
             }
             Request::CsQuestAbort { inv_id, deck_index } => {
                 if let Some(mut inv) = QuestInv::load(pool, inv_id as i64).await? {
-                    av.quest_all_clear(&mut inv, Some(deck_index as i64), *current_no, false, q::RESULT_DELETE).await?;
+                    // A nil deck_index skips clear_quest_deck's checks, as 0 fails them.
+                    av.quest_all_clear(&mut inv, (!last_nil).then_some(deck_index as i64), *current_no, false, q::RESULT_DELETE).await?;
                     tracing::info!("<UID:{uid}>QuestServer: [quest abort] {current_no:?}, {inv_id}");
                     Self::reply(ctx, av, send::sc_quest_finish(q::RESULT_LOSE as i8, inv_id));
                 }
@@ -753,7 +755,7 @@ impl QuestServer {
         ctx: &mut ConnCtx<Control>,
         uid: i64,
         inv_id: i64,
-        quest_map_no: i64,
+        quest_map_no: Option<i64>,
     ) -> anyhow::Result<()> {
         // `@avatar.get_reward`: the Reward of the current World, or of the
         // one a later duel replaced; its listeners still send here.
@@ -881,7 +883,23 @@ impl Service for QuestServer {
 
     async fn handle(&self, conn: &mut QuestConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
-        let req = Request::decode(cmd.cmd, &cmd.body)?;
+        // A nil last field (Ruby unpack of a short slice) runs only these
+        // handlers the way the original does; elsewhere it raises first.
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        let last_nil = nils != 0;
+        if last_nil
+            && !matches!(
+                req,
+                Request::CsGetQuest { .. }
+                    | Request::CsAvatarUseItem { .. }
+                    | Request::CsSendQuest { .. }
+                    | Request::CsQuestStart { .. }
+                    | Request::CsQuestAbort { .. }
+                    | Request::CsQuestNextLand { .. }
+            )
+        {
+            return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
+        }
         let pool = &self.pool;
         match req {
             Request::Negotiation { uid } => {
@@ -950,7 +968,7 @@ impl Service for QuestServer {
                         }
                         return Ok(());
                     };
-                    let r = av.get_quest(quest_map_id as i64, find_time as i64).await;
+                    let r = av.get_quest(quest_map_id as i64, (!last_nil).then_some(find_time as i64)).await;
                     Self::flush(ctx, av);
                     let ret = r?;
                     if ret > 0 {
@@ -996,7 +1014,7 @@ impl Service for QuestServer {
                 if conn.avatar.is_none() {
                     return Ok(());
                 }
-                let r = self.avatar_use_item(conn, ctx, uid, inv_id as i64, quest_map_no as i64).await;
+                let r = self.avatar_use_item(conn, ctx, uid, inv_id as i64, (!last_nil).then_some(quest_map_no as i64)).await;
                 if let Some(av) = conn.avatar.as_mut() {
                     Self::flush(ctx, av);
                 }
@@ -1009,7 +1027,7 @@ impl Service for QuestServer {
                     return Ok(());
                 }
                 let name = other.name();
-                let r = self.avatar_command(conn, ctx, uid, other).await;
+                let r = self.avatar_command(conn, ctx, uid, other, last_nil).await;
                 if let Some(av) = conn.avatar.as_mut() {
                     Self::flush(ctx, av);
                 }

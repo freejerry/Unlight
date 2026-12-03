@@ -336,6 +336,10 @@ fn weekly_prefix(kind: i64) -> &'static str {
 
 /// `Avatar#get_rank(kind, server_type)` for an avatar with the given duel
 /// point and quest point. `None` for an unknown kind.
+/// Stands for a nil server_type: it matches no row and keys its own cache
+/// entries, as `filter(:server_type => nil)` and `"..._#{nil}"` do.
+pub const NIL_SERVER_TYPE: i64 = i64::MIN;
+
 pub async fn rank_of(
     pool: &SqlitePool,
     kind: i64,

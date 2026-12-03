@@ -428,7 +428,29 @@ impl Service for LobbyServer {
 
     async fn handle(&self, conn: &mut LobbyConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
-        let req = Request::decode(cmd.cmd, &cmd.body)?;
+        // A nil last field (Ruby unpack of a short slice) runs only these
+        // handlers the way the original does; elsewhere it raises first.
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        let last_nil = nils != 0;
+        if last_nil
+            && !matches!(
+                req,
+                Request::CsUpdateCardInventoryInfo { .. }
+                    | Request::CsCreateAvatar { .. }
+                    | Request::CsRequestExchange { .. }
+                    | Request::CsAvatarBuyItem { .. }
+                    | Request::CsAvatarBuySlotCard { .. }
+                    | Request::CsAvatarBuyCharaCard { .. }
+                    | Request::CsAvatarBuyPart { .. }
+                    | Request::CsFriendApply { .. }
+                    | Request::CsFriendDelete { .. }
+                    | Request::CsCopyCard { .. }
+                    | Request::CsSetAvatarPart { .. }
+                    | Request::CsAchievementSpecialClearCheck { .. }
+            )
+        {
+            return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
+        }
         let pool = &self.pool;
         match req {
             Request::Negotiation { uid } => {
@@ -482,8 +504,12 @@ impl Service for LobbyServer {
             Request::CsFriendApply { id } => {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_apply] {id}");
                 let mut ret = social::ERROR_FRIEND_APPLY;
+                let o_id = (!last_nil).then_some(id as i64);
                 if let (Some(p), Some(_)) = (&conn.session.player, &conn.avatar) {
-                    ret = social::create_friend_link(pool, p.id, id as i64, p.server_type.unwrap_or(0)).await?;
+                    ret = social::create_friend_link(pool, p.id, o_id, p.server_type.unwrap_or(0)).await?;
+                }
+                if ret == 0 && last_nil {
+                    anyhow::bail!("no implicit conversion from nil to integer");
                 }
                 ctx.send(if ret == 0 { send::sc_friend_apply_success(id) } else { send::sc_error_no(ret) });
             }
@@ -507,7 +533,10 @@ impl Service for LobbyServer {
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_friend_delete] {id}");
                 let mut ok = false;
                 if let Some(p) = &conn.session.player {
-                    ok = social::delete_friend_link(pool, p.id, id as i64, p.server_type.unwrap_or(0)).await?;
+                    ok = social::delete_friend_link(pool, p.id, (!last_nil).then_some(id as i64), p.server_type.unwrap_or(0)).await?;
+                }
+                if ok && last_nil {
+                    anyhow::bail!("no implicit conversion from nil to integer");
                 }
                 ctx.send(if ok { send::sc_friend_delete_success(id) } else { send::sc_error_no(social::ERROR_FRIEND_DELETE) });
             }
@@ -518,7 +547,7 @@ impl Service for LobbyServer {
                 let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
                 let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
                 self.set_updating(pid, false, true);
-                let e = av.update_chara_card_deck(inv_id as i64, index as i64, position as i64).await;
+                let e = av.update_chara_card_deck(inv_id as i64, index as i64, (!last_nil).then_some(position as i64)).await;
                 Self::flush(ctx, av);
                 let e = e?;
                 if e != 0 {
@@ -604,7 +633,7 @@ impl Service for LobbyServer {
                     }
                     return Ok(());
                 };
-                let r = self.avatar_command(av, ctx, uid, other).await;
+                let r = self.avatar_command(av, ctx, uid, other, last_nil).await;
                 Self::flush(ctx, av);
                 r?;
             }
@@ -727,7 +756,10 @@ impl LobbyServer {
         ctx: &mut ConnCtx<Control>,
         uid: i64,
         req: Request,
+        last_nil: bool,
     ) -> anyhow::Result<()> {
+        // `amount` nil: Shop.buy_article raises on `price * nil` at a matching article.
+        let amount = |a: u32| (!last_nil).then_some(a as i64);
         match req {
             Request::CsAvatarUpdateCheck => av.update_check(true).await?,
             Request::CsUpdateDeckName { index, name } => av.update_deck_name(index as i64, &text(&name)).await?,
@@ -753,7 +785,13 @@ impl LobbyServer {
                 }
             }
             Request::CsAchievementSpecialClearCheck { .. } => {
-                let r = av.ach.achievement_check_integer().await;
+                // `achievement_check(nil)`: `no == false` fails and `no && ..` is nil,
+                // so no record is checked; the zero check and the info updates still run.
+                let r = if last_nil {
+                    av.ach.achievement_check(Some(Vec::new()), None, 0, true, false).await
+                } else {
+                    av.ach.achievement_check_integer().await
+                };
                 av.sync().await?;
                 r?;
             }
@@ -784,10 +822,10 @@ impl LobbyServer {
             Request::CsAvatarBuyItem {
                 shop_id,
                 inv_id,
-                amount,
+                amount: amount_,
             } => {
                 if !av
-                    .buy(shop_id as i64, SHOP_ITEM, 0, inv_id as i64, amount as i64)
+                    .buy(shop_id as i64, SHOP_ITEM, 0, inv_id as i64, amount(amount_))
                     .await?
                 {
                     Self::reply(ctx, av, send::sc_error_no(ERROR_GEM_DEFICIT));
@@ -797,7 +835,7 @@ impl LobbyServer {
                 shop_id,
                 kind,
                 inv_id,
-                amount,
+                amount: amount_,
             } => {
                 if !av
                     .buy(
@@ -805,7 +843,7 @@ impl LobbyServer {
                         SHOP_WEAPON_CARD,
                         kind as i64,
                         inv_id as i64,
-                        amount as i64,
+                        amount(amount_),
                     )
                     .await?
                 {
@@ -815,7 +853,7 @@ impl LobbyServer {
             Request::CsAvatarBuyCharaCard {
                 shop_id,
                 inv_id,
-                amount,
+                amount: amount_,
             } => {
                 if !av
                     .buy(
@@ -823,7 +861,7 @@ impl LobbyServer {
                         SHOP_CHARA_CARD,
                         0,
                         inv_id as i64,
-                        amount as i64,
+                        amount(amount_),
                     )
                     .await?
                 {

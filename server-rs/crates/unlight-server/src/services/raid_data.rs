@@ -221,7 +221,7 @@ impl RaidDataServer {
                     } else if prf.copy_type == Some(PRF_COPY_TYPE_FRIENDS) {
                         if let Some(owner) = AvatarBrief::get(pool, prf.found_avatar_id).await? {
                             let fl =
-                                existing_links(pool, n(owner.player_id), n(av.row.player_id), n(av.row.server_type)).await?;
+                                existing_links(pool, n(owner.player_id), Some(n(av.row.player_id)), n(av.row.server_type)).await?;
                             permission = fl.first().is_some_and(|l| l.1 == Some(TYPE_FRIEND));
                         }
                     }

@@ -71,11 +71,15 @@ pub struct Reader<'a> {
     data: &'a [u8],
     pos: usize,
     side: Side,
+    idx: u32,
+    /// Bit `i` set: received field `i` was Ruby nil (an int or char whose
+    /// slice was short); its value reads as 0.
+    pub nils: u32,
 }
 
 impl<'a> Reader<'a> {
     pub fn new(data: &'a [u8], side: Side) -> Self {
-        Self { data, pos: 0, side }
+        Self { data, pos: 0, side, idx: 0, nils: 0 }
     }
 
     /// Ruby `data[pos, len]`: nil past the end, otherwise possibly shorter.
@@ -114,27 +118,48 @@ impl<'a> Reader<'a> {
         }
     }
 
+    fn next_idx(&mut self) -> u32 {
+        self.idx += 1;
+        self.idx - 1
+    }
+
     pub fn string(&mut self, size: u32, name: &'static str) -> Result<Vec<u8>, DecodeError> {
+        self.next_idx();
         Ok(self.field(size, FieldType::String, name)?.to_vec())
     }
 
     pub fn int(&mut self, size: u32, name: &'static str) -> Result<u32, DecodeError> {
         // Server side always packs 4 bytes even when the table says 1.
+        let i = self.next_idx();
         let size = if self.side == Side::Send { 4 } else { size };
         let b = self.field(size, FieldType::Int, name)?;
         if b.len() < 4 {
             // Ruby: `unpack('N')[0]` is nil.
+            if self.side == Side::Receive {
+                self.nils |= 1 << i;
+                return Ok(0);
+            }
             return Err(DecodeError::Truncated(name));
         }
         Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
     }
 
     pub fn char(&mut self, size: u32, name: &'static str) -> Result<i8, DecodeError> {
+        let i = self.next_idx();
         let b = self.field(size, FieldType::Char, name)?;
-        b.first().map(|&v| v as i8).ok_or(DecodeError::Truncated(name))
+        match b.first() {
+            Some(&v) => Ok(v as i8),
+            // Ruby: `unpack('c')[0]` is nil.
+            None if self.side == Side::Receive => {
+                self.nils |= 1 << i;
+                Ok(0)
+            }
+            None => Err(DecodeError::Truncated(name)),
+        }
     }
 
     pub fn boolean(&mut self, size: u32, name: &'static str) -> Result<bool, DecodeError> {
+        self.next_idx();
         let b = self.field(size, FieldType::Boolean, name)?;
         // Ruby: `unpack('C')[0]==0 ? false : true` (nil counts as true).
         Ok(b.first().is_none_or(|&v| v != 0))

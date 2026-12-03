@@ -133,7 +133,7 @@ impl Player {
         salt: &str,
         salt_len: usize,
         verifier: &str,
-        server_type: i64,
+        server_type: Option<i64>,
     ) -> sqlx::Result<u32> {
         // validates: uniqueness_of :name, length_of :salt, :minimum => 8
         let mut ret = RG_NG_NONE;

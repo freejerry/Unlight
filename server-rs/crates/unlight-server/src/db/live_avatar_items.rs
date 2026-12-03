@@ -192,7 +192,7 @@ impl LiveAvatar {
         what: i64,
         sct_type: i64,
         id: i64,
-        amount: i64,
+        amount: Option<i64>,
     ) -> anyhow::Result<bool> {
         if what == SHOP_ITEM {
             self.refresh().await?;
@@ -209,6 +209,13 @@ impl LiveAvatar {
         let gems = n(self.row.gems);
         let coins = self.coins().await?;
         let list = sale_list(&self.pool, shop).await?;
+        let Some(amount) = amount else {
+            // A nil amount: `a[2]*amount` raises at the first article of this kind and id.
+            if list.iter().any(|a| a[0] == Some(kind) && a[1] == Some(id)) {
+                anyhow::bail!("nil can't be coerced into Integer");
+            }
+            return Ok(false);
+        };
         let Some((left, uses)) = buy_article(&list, kind, id, gems, &coins, amount) else {
             return Ok(false);
         };
@@ -347,7 +354,7 @@ impl LiveAvatar {
 
     /// `use_item(inv_id)`: 0 on success, an error number, or -1.
     pub async fn use_item(&mut self, inv_id: i64) -> anyhow::Result<i64> {
-        self.use_item_with(inv_id, 0, None).await
+        self.use_item_with(inv_id, Some(0), None).await
     }
 
     /// `use_item(inv_id, quest_map_no)` with `get_reward`, the Reward `set_reward` last gave
@@ -355,7 +362,7 @@ impl LiveAvatar {
     pub async fn use_item_with(
         &mut self,
         inv_id: i64,
-        quest_map_no: i64,
+        quest_map_no: Option<i64>,
         reward: Option<&mut (dyn RewardAccess + Send)>,
     ) -> anyhow::Result<i64> {
         self.refresh().await?;

@@ -330,7 +330,9 @@ impl Quest {
     }
 
     /// `check_road_exist?(dept, dest)`.
-    fn check_road_exist(&self, dept: Option<i64>, dest: i64) -> anyhow::Result<bool> {
+    fn check_road_exist(&self, dept: Option<i64>, dest: Option<i64>) -> anyhow::Result<bool> {
+        // `dest_raw` stays nil for a nil dest, and `dept && dest` fails.
+        let Some(dest) = dest else { return Ok(false) };
         if dest.div_euclid(3) == 0 {
             return Ok(true);
         }
@@ -689,7 +691,9 @@ impl LiveAvatar {
     }
 
     /// `get_quest(quest_map_id, timer)`: 0 or an error number.
-    pub async fn get_quest(&mut self, map_id: i64, timer: i64) -> anyhow::Result<i64> {
+    /// `timer` None (a nil field): not 0, so the pending branch runs, and
+    /// `get_realty(nil)` raises on `MAP_REALITY[nil]` before anything is saved.
+    pub async fn get_quest(&mut self, map_id: i64, timer: Option<i64>) -> anyhow::Result<i64> {
         let Some((ap, _)) = quest_map(&self.pool, map_id).await? else { return Ok(ERROR_WRONG_QUEST_MAP_NO) };
         if !self.check_energy(ap).await? {
             return Ok(ERROR_AP_LACK);
@@ -705,7 +709,7 @@ impl LiveAvatar {
         }
         let cleared = flag >= map_id;
         let ap = n(ap);
-        if timer == 0 {
+        if timer == Some(0) {
             let qid = get_quest_id(&self.pool, map_id, clear_num, 0, cleared).await?;
             let inv = self.insert_quest_inv(qid, QS_NEW, None).await?;
             self.energy_use(ap).await?;
@@ -713,6 +717,7 @@ impl LiveAvatar {
         } else {
             self.refresh().await?;
             let f_pow = n(self.row.quest_find_pow).max(1);
+            let Some(timer) = timer else { anyhow::bail!("no implicit conversion from nil to integer") };
             let qid = get_quest_id(&self.pool, map_id, clear_num, timer, cleared).await?;
             // set_find_time(timer, f_pow)
             let qft = ints(&C["QFT_SET"]);
@@ -765,7 +770,8 @@ impl LiveAvatar {
     }
 
     /// `quest_start(id, deck_index)`: 0 or an error number.
-    pub async fn quest_start(&mut self, id: i64, deck_index: i64) -> anyhow::Result<i64> {
+    /// `deck_index` None (a nil field): `chara_card_decks[nil]` raises at the deck check.
+    pub async fn quest_start(&mut self, id: i64, deck_index: Option<i64>) -> anyhow::Result<i64> {
         let inv = QuestInv::load(&self.pool, id).await?;
         let Some(mut inv) = inv.filter(|i| i.avatar_id == Some(self.id())) else { return Ok(ERROR_QUEST_INV_IS_NONE) };
         let Some(quest) = Quest::load(&self.pool, n(inv.quest_id)).await? else {
@@ -777,6 +783,7 @@ impl LiveAvatar {
         if !inv.unsolved() {
             return Ok(ERROR_QUEST_STATUS_WRONG);
         }
+        let Some(deck_index) = deck_index else { anyhow::bail!("no implicit conversion from nil to integer") };
         let deck = if deck_index != 0 { self.deck_at(deck_index).await? } else { None };
         let Some((deck_id, status)) = deck else { return Ok(ERROR_NOT_EXIST_DECK) };
         if status != CDS_NONE {
@@ -804,7 +811,7 @@ impl LiveAvatar {
         inv: &mut QuestInv,
         deck_index: i64,
         current_no: Option<i64>,
-        next_no: i64,
+        next_no: Option<i64>,
     ) -> anyhow::Result<i64> {
         if inv.avatar_id != Some(self.id()) {
             return Ok(ERROR_QUEST_INV_IS_NONE);
@@ -1360,7 +1367,15 @@ impl LiveAvatar {
 
     /// `AvatarItem#use` for the effects on quests (`None`: not one of them).
     /// `quest_map_no` is what the Quest server's client sent (0 elsewhere).
-    pub(crate) async fn quest_item_effect(&mut self, name: &str, arg: &Value, quest_map_no: i64) -> anyhow::Result<Option<i64>> {
+    /// `quest_map_no` is None when the client's field was nil: the four map
+    /// effects compare it (`nil >= ..`) and raise after the item was marked used.
+    pub(crate) async fn quest_item_effect(&mut self, name: &str, arg: &Value, quest_map_no: Option<i64>) -> anyhow::Result<Option<i64>> {
+        let quest_map_no = match quest_map_no {
+            Some(v) => v,
+            None if matches!(name, "quest_map_skip" | "quest_get_boss") => anyhow::bail!("undefined method `>=' for nil:NilClass"),
+            None if matches!(name, "event_quest_map_skip" | "event_quest_get_boss") => anyhow::bail!("undefined method `<' for nil:NilClass"),
+            None => 0,
+        };
         let v = arg.as_i64().unwrap_or(0);
         let ex_map = match name {
             "get_ex_shadow_land" => Some((101, v)),

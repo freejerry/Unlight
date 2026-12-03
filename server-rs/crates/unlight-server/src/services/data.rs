@@ -185,7 +185,14 @@ impl Service for DataServer {
 
     async fn handle(&self, conn: &mut DataConn, ctx: &mut ConnCtx<Control>, cmd: Inbound) -> anyhow::Result<()> {
         let uid = conn.session.uid;
-        match Request::decode(cmd.cmd, &cmd.body)? {
+        // A nil last field (Ruby unpack of a short slice) runs only these
+        // handlers the way the original does; elsewhere it raises first.
+        let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        let last_nil = nils != 0;
+        if last_nil && !matches!(req, Request::CsRequestFriendList { .. } | Request::CsRequestRankInfo { .. }) {
+            return Err(unlight_protocol::DecodeError::Truncated("nil field").into());
+        }
+        match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(&self.pool, ctx, uid).await? {
                     ctx.send(send::nego_cert(sign, "are you ok"));
@@ -272,7 +279,7 @@ impl Service for DataServer {
                     let st = p.server_type.unwrap_or(0);
                     let kind = r#type as i64;
                     if let Some(l) =
-                        social::friend_list(&self.pool, p.id, st, kind, offset as i64, count as i64).await?
+                        social::friend_list(&self.pool, p.id, st, kind, offset as i64, (!last_nil).then_some(count as i64)).await?
                     {
                         ctx.send(send::sc_friend_list(
                             l.ids,
@@ -325,7 +332,9 @@ impl Service for DataServer {
                             .fetch_optional(&self.pool)
                             .await?;
                     let (point, qp) = row.map_or((0, 0), |r| (r.0.unwrap_or(0), r.1.unwrap_or(0)));
-                    let d = ranking::rank_of(&self.pool, kind as i64, server_type as i64, a.id, point, qp).await?;
+                    // A nil server_type filters `server_type IS NULL`: no ranking row has one.
+                    let st = if last_nil { ranking::NIL_SERVER_TYPE } else { server_type as i64 };
+                    let d = ranking::rank_of(&self.pool, kind as i64, st, a.id, point, qp).await?;
                     if let Some(d) = d {
                         ctx.send(send::sc_update_rank(kind, d.rank as u32, d.point as u32));
                     }
