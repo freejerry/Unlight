@@ -461,7 +461,33 @@ def check_shop_premium_types(page, stage, args, read):
 
     page.evaluate(f"{TRACE}.partGrant = false")
     expect(premium).to_be_visible()
-    close_hall(stage, "shop", shop)
+    earned = any(len(entry["purchase"]["replies"]) > 4 for entry in result.values())
+    if earned:
+        shop.locator("#lobby-shop-back").click()
+        screen(stage, "lobby")
+    else:
+        close_hall(stage, "shop", shop)
+    notices = []
+    if earned:
+        # The weapon purchase completed achievement #376; its event card #33 is drawn from the master once the
+        # lobby is back. The notices cover the hall buttons until each is confirmed.
+        notice = stage.locator("#lobby-achievement-notice[open]")
+        while True:
+            expect(notice).to_have_attribute("data-state", "ready", timeout=TIMEOUT)
+            notices.append(notice.evaluate("""({dataset: data}) => [data.kind,
+              ...['achievementId', 'treasureType', 'itemId', 'amount', 'slotType'].map(field => +data[field] || 0)]"""))
+            capture(stage, args.screens, f"native-premium-weapon-achievement-{len(notices)}.png", animations="allow")
+            notice.locator("#lobby-achievement-notice-ok").click()
+            try:
+                expect(notice.and_(stage.locator('[data-state="ready"]'))).to_have_count(0, timeout=TIMEOUT)
+                page.wait_for_timeout(1500)
+                expect(notice).to_have_count(0, timeout=3000)
+                break
+            except AssertionError:
+                assert len(notices) < 6, notices
+        # The reward of #376, then the challenge that follows it.
+        assert notices == [["achievement", 376, 2, 33, 1, 2], ["new-achievement", 377, 0, 0, 0, 0]], notices
+        expect(stage.locator("#lobby-shop-open")).to_be_focused(timeout=TIMEOUT)
     shop = open_hall(stage, "shop", "#lobby-shop")
     expect(shop.locator("#lobby-shop-tab-premium")).to_have_count(0)
     close_hall(stage, "shop", shop)
