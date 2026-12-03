@@ -32,6 +32,7 @@ def main():
     parser.add_argument("--quest", type=int, default=0)
     parser.add_argument("--enemy", type=int, default=0, help="CpuCardData ID standing on the battle land")
     parser.add_argument("--click", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the lobby opens")
+    parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop")
     parser.add_argument("--seconds", type=int, default=600, help="How long the battle loop runs")
     parser.add_argument("--interval", type=float, default=4, help="Seconds between saved frames")
     parser.add_argument("--inspect", type=int, default=0,
@@ -108,6 +109,12 @@ def main():
                 flash.mouse.move(cf.STAGE_X + 620, cf.STAGE_Y + 300, steps=2)
             print(round(time.monotonic(), 1), "frame", shot, lit, flush=True)
             flash.wait_for_timeout(int(args.interval * 1000))
+        for index, click in enumerate(args.after, 1):
+            x, y, *wait = (int(value) for value in click.split(","))
+            press(x, y)
+            flash.wait_for_timeout(wait[0] if wait else 4000)
+            flash.screenshot(path=str(args.out / f"after-{index:02d}.png"))
+            print(round(time.monotonic(), 1), "after", index, x, y, flush=True)
         browser.close()
 
 

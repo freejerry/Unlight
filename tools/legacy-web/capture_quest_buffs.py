@@ -50,6 +50,8 @@ def main():
                         help="From this battle turn (1 = first), once per turn in combat, raise the foe's card at (110,17) and turn it at (110,170)")
     parser.add_argument("--frames-turn", type=int, default=0,
                         help="Save the stage on every tick of this battle turn (frame-NNN.png, at most 80)")
+    parser.add_argument("--after-result", action="store_true",
+                        help="Press the result OK and save what follows (after-result-NN.png), pressing any settlement OK")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -235,6 +237,16 @@ def main():
             page.screenshot(path=str(args.out / "quest-result-ready.png"))
         except PlaywrightTimeout:
             print("result OK never shown", flush=True)
+        if args.after_result:
+            for index in range(1, 7):
+                for selector in ("#quest-battle-result-ok:not([disabled])", "#quest-map-settlement-ok"):
+                    button = page.locator(selector)
+                    if button.count() and button.is_visible():
+                        button.click()
+                        print(round(time.monotonic(), 1), "after-result click", selector, flush=True)
+                        break
+                page.wait_for_timeout(3000)
+                page.screenshot(path=str(args.out / f"after-result-{index:02d}.png"))
         if args.treasure:
             # QuestTreasurePanel follows the result scene: confirm each result page, then save the turned card.
             panel, deadline = page.locator("#quest-map-treasure"), time.monotonic() + 90
