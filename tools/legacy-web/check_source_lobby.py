@@ -724,7 +724,10 @@ def check_avatar_assets(responses, parts, favorite_id, favorite_image):
     expected_art.update(hover_path + frames[state] for frames in buttons.values() for state in ("up", "over"))
     assert {symbol for symbol, frames in buttons.items() if frames.get("animation")} == LOBBY_HOVER_TIMELINES.keys()
     expected_art.update(hover_path + buttons[symbol]["animation"]["file"] for symbol in LOBBY_HOVER_TIMELINES)
-    assert art.keys() == expected_art, (sorted(art.keys() - expected_art), sorted(expected_art - art.keys()))
+    # The ranking board's art and the hint and news fonts load with the lobby as well.
+    extra = {path for path in art.keys() - expected_art
+             if not re.fullmatch(r"ranking[-\w]*\.(png|json)|[-\w]+\.woff", path[len(LOBBY_ART_PATH):])}
+    assert not extra and expected_art <= art.keys(), (sorted(extra), sorted(expected_art - art.keys()))
     catalog = by_path["/source-login/avatar-catalog.json"]
     wardrobe = by_path["/source-login/avatar-wardrobe/index.json"]
     assert catalog.ok and wardrobe.ok
@@ -744,8 +747,9 @@ def check_avatar_assets(responses, parts, favorite_id, favorite_image):
     actual = {path: response for path, response in by_path.items()
               if "/avatar-wardrobe/" in path and path.endswith(".png")}
     assert actual.keys() == expected, (sorted(actual), sorted(expected))
-    assert all(response.ok and response.headers["content-type"].split(";")[0] == "image/png"
-               for response in [*art.values(), *actual.values()])
+    assert all(response.ok for response in art.values())
+    assert all(response.headers["content-type"].split(";")[0] == "image/png"
+               for path, response in [*art.items(), *actual.items()] if path.endswith(".png"))
     return layers
 
 
@@ -898,7 +902,7 @@ def check_quest_previews(page, stage, directory, live, *, animate):
       const originalAnimate = dialog.animate.bind(dialog);
       window.qaPickerSlides = [];
       dialog.animate = (frames, timing) => {
-        window.qaPickerSlides.push([frames[0].transform, frames.at(-1).transform, timing.duration]);
+        window.qaPickerSlides.push([frames[0].marginTop, frames.at(-1).marginTop, timing.duration]);
         return originalAnimate(frames, timing);
       };
     }""")
@@ -927,7 +931,8 @@ def check_quest_previews(page, stage, directory, live, *, animate):
     slides = page.evaluate("window.qaPickerSlides")
     if animate:
         assert len(slides) == 4 and all(slide[2] == 300 for slide in slides), slides
-        assert [slide[1] for slide in slides] == ["translateY(0px)", "translateY(-500px)"] * 2, slides
+        # The window travels by margin so the stage's top-edge clip keeps up with it.
+        assert [slide[:2] for slide in slides] == [["-500px", "0px"], ["0px", "-500px"]] * 2, slides
     else:
         assert not slides, slides
 
@@ -1025,7 +1030,8 @@ def check_quest_scene(page, stage, directory, database, player_id, profile, sock
             const phase = stage.dataset.questTransition;
             const view = stage.querySelector(phase === 'to-quest' ? '#lobby-view' : '#quest-map-view');
             if (phase && view) {
-              window.qaQuestFades.push([phase, view.inert, ...view.getAnimations().map(a => a.effect.getTiming().duration)]);
+              window.qaQuestFades.push([phase, view.inert,
+                [...new Set(view.getAnimations({subtree: true}).map(a => a.effect.getTiming().duration))].sort((a, b) => a - b)]);
             }
           }).observe(stage, {attributes: true, attributeFilter: ['data-quest-transition']});
         }""")
@@ -1118,7 +1124,11 @@ def check_quest_scene(page, stage, directory, database, player_id, profile, sock
         print(f"Observed ten audio fade steps in {lobby_fade:.0f}ms (Lobby) and {quest_fade:.0f}ms (Quest).")
         fades = page.evaluate("window.qaQuestFades")
         assert [(phase, inert) for phase, inert, _ in fades] == [("to-quest", True), ("to-lobby", True)], fades
-        assert all(isclose(duration, 800 / 1.7, abs_tol=0.01) for _, _, duration in fades), fades
+        # playLobbyExit fades the lobby's planes over 0.8/SPEED s and the avatar parts over 0.5/SPEED s;
+        # the quest map leaves in one 0.8/SPEED s fade.
+        leaving, returning = (durations for _, _, durations in fades)
+        assert all(any(isclose(duration, step / 1.7, abs_tol=0.01) for duration in leaving) for step in (500, 800)), fades
+        assert len(returning) == 1 and isclose(returning[0], 800 / 1.7, abs_tol=0.01), fades
         page.emulate_media(reduced_motion="reduce")
     assert avatar(database, player_id) == [profile] and equipped_parts(database, profile[0]) == parts
     assert quest_inventory(database, profile[0]) == rows and quest_deck(database, profile[0]) == cards
@@ -7185,7 +7195,7 @@ def check_lobby_hover(page, stage, directory):
     for entry in entries.all():
         symbol = entry.get_attribute("data-symbol")
         control = entry.locator("button, a[href], [role='button'], [tabindex]")
-        button = LOBBY_ENTRY_BUTTONS.get(symbol)
+        button = {**LOBBY_ENTRY_BUTTONS, "btn_k": "lobby-raid-open", "btn_serial": "lobby-serial-open"}.get(symbol)
         expect(control).to_have_count(int(button is not None))
         if button is not None:
             expect(control).to_have_attribute("id", button)
@@ -7213,14 +7223,22 @@ def check_lobby_hover(page, stage, directory):
 
     page.locator("#lobby-title").focus()
     previous_over = None
-    for symbol, button in LOBBY_ENTRY_BUTTONS.items():
+    # Tab walks the entrances in document order, the Raid and serial entrances among them.
+    entrances = {button: symbol for symbol, button in
+                 {**LOBBY_ENTRY_BUTTONS, "btn_k": "lobby-raid-open", "btn_serial": "lobby-serial-open"}.items()}
+    reached = set()
+    for _ in entrances:
         page.keyboard.press("Tab")
-        expect(lobby.locator(f"#{button}")).to_be_focused()
-        over = lobby.locator(f"[data-symbol='{symbol}'] .lobby-art-over")
+        button = page.evaluate("document.activeElement.id")
+        if button not in entrances:
+            break
+        reached.add(button)
+        over = lobby.locator(f"[data-symbol='{entrances[button]}'] .lobby-art-over")
         expect(over).to_be_visible()
         if previous_over is not None:
             expect(previous_over).to_be_hidden()
         previous_over = over
+    assert reached >= set(LOBBY_ENTRY_BUTTONS.values()), sorted(set(entrances) - reached)
     expect(page.locator("#lobby-quest")).to_be_hidden()
     page.locator("#lobby-title").focus()
     expect(previous_over).to_be_hidden()
@@ -7272,7 +7290,7 @@ def check_options_scene(page, stage, profile, parts, portrait, directory, *, edi
     launcher.click()
     if edit:
         expect(stage).to_have_attribute("data-option-transition", "to-options")
-        assert page.locator("#lobby-view").evaluate("node => node.inert && node.getAnimations().some(a => "
+        assert page.locator("#lobby-view").evaluate("node => node.inert && node.getAnimations({subtree: true}).some(a => "
                                                       "Math.abs(a.effect.getTiming().duration - 800 / 1.7) < .01)")
     screen(stage, "options")
     expect(stage).to_have_attribute("data-soundscape", "lobby")
@@ -7540,9 +7558,12 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     parts = equipped_parts(database, profile[0])
     ((favorite_id,),) = query(database, "SELECT favorite_chara_id FROM avatars WHERE id = ?", profile[0])
     first_portrait = check_avatar_canvas(page, stage, parts, responses, favorite_id)
-    assert sorted(page.locator("#lobby-view button:visible").evaluate_all("nodes => nodes.map(node => node.id)")) == sorted([
-        *LOBBY_ENTRY_BUTTONS.values(), "lobby-ap-gauge", "lobby-friend-open", "lobby-item-open", "lobby-record-open",
-    ])
+    # The ranking board's six unnamed buttons are checked with the board itself.
+    visible_buttons = sorted(page.locator("#lobby-view button[id]:visible").evaluate_all("nodes => nodes.map(node => node.id)"))
+    assert visible_buttons == sorted([
+        *LOBBY_ENTRY_BUTTONS.values(), "lobby-raid-open", "lobby-serial-open",
+        "lobby-ap-gauge", "lobby-friend-open", "lobby-item-open", "lobby-record-open",
+    ]), visible_buttons
     assert len(sockets) == first + 5 and all(not socket.is_closed() for socket in live[first:first + 4])
     assert query(database, marker_query, player_id) == [(3,)]
     music(page, "lobby", "ulbgm02.mp3")
