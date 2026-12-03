@@ -116,6 +116,13 @@
 
 另跑一局 `[1,41,351]` 對 `[21,141,191]`，雙方都積極出牌：兩端各收到四次 `SC80` 技能使用（#49 劫影攻擊、#240 月光），也收到 `SC62` 武器更新和 `SC63` 手牌上限更新，核心都沒有轉為無法確認。期間發生三次死亡換角，最後一次的換角與第 18 回合的結算同時抵達，兩端都先完成換角演出，再進入結果並領獎。
 
+### 全角色 3vs3 掃場找到的兩個中斷
+
+以 R5 卡每 10 張取一張、三張一隊互打（`capture_match_3v3.py --rule 1 --scenario finish --aggressive`），找到兩個會讓對戰停住的問題，均已修正。
+
+- 移動階段結束時的狀態傷害（中毒等）打倒角色、死亡換角結束後，若下一回合的補牌封包已先到，沒有任何事件重新啟動抽牌演出，雙端停在抽牌階段，直到 Ruby 的移動計時 120 秒逾時。以 `--duel-events '1:buff=1/1/9'`（開場上毒）搭配 `--host-roster 421,1,41 --guest-roster 1,41,351 --scenario finish --draw` 重現；修正後第 4 回合從抽牌到移動只隔 0.8 秒。
+- 技能的追加擲骰。`Entrant.dice_roll_event` 讓技能在一般擲骰結果之後（或之前）再送一筆 `SC26`，第一欄是技能持有者那一側。共有 11 個技能用到（因果之幻、二連擊、十三之眼、Ex大聖堂「擲 2 次骰子並選擇較好的結果」等）。Flash 的 `DuelTable.battlePlayerResultHandler`／`battleFoeResultHandler` 對每一筆都完整擲一次骰，並播該側立繪的攻擊動作。新版核心原本把結果之後的第二筆 `SC26` 視為異常，雙端顯示「無法確認攻防操作」而中斷；現在每一筆追加擲骰都記在該組攻防的 `extraDice`，依封包順序排進演出佇列各擲一次。 [原版追加擲骰](../../../app/server/src/controller/duel_controller.rb#L1090) · [Flash 擲骰演出](../../../app/client/src/view/scene/game/DuelTable.as#L723) · [重播測例](../../../tools/legacy-web/check_game_duel.mjs)
+
 ### 繁中 Flash 雙端 3vs3 對照
 
 雲端容器內就能跑原版：`/opt/unlight/ruffle-web` 配 `/tmp/unlight-legacy-build/dist/Unlight.swf`，用 `serve.py --match-channel --port 4391 --server-offset 7900 --client … --ruffle /opt/unlight/ruffle-web` 接上同一組 Ruby，Chromium 需加 `--use-gl=angle --use-angle=swiftshader`，頁面要套 `check_browser.route_original_debug_bridge`。帳號先由新版註冊，再用 `match-3v3-fixture.rb` 配好三張角色卡，之後在 Ruffle 舞台上以座標點擊：登入框 (632,88)／(632,121)／(614,154)，公告 OK (380,540)，DUEL (272,250)，頻道 (95,78)，建房 (83,434)，規則下拉 (384,341) 選 3vs3 (370,391)，房名 (424,259)，確定 (330,391)；訪客點房間 (185,68) 再按進入 (440,294)。

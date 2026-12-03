@@ -423,3 +423,22 @@ test('transform, cat state and stuffed toy events reach the scene in arrival ord
     { sequence: 13, side: 'player', op: 'distance', distance: 2 },
   ]);
 });
+
+test('a feat\'s extra roll after the ordinary result is kept as a roll of its own', async t => {
+  installCatalog(t);
+  // Entrant.dice_roll_event (FinishDoubleAttackFeatEvent, the Ex cathedral's second roll and nine more) sends a
+  // second SC26 for the same exchange once the result is out. An original 3vs3 duel sent these two in a row:
+  //   SC 001a 00 "1,1,3,0,5,1,2,…"  then  SC 001a 00 "4,1,3,5,0,0,…".
+  const trace = originalTurnTwo.host.slice();
+  const result = trace.findIndex(line => line.startsWith('SC 001a'));
+  const text = value => value.length.toString(16).padStart(8, '0') + Buffer.from(value).toString('hex');
+  trace.splice(result + 1, 0, `SC 001a${trace[result].slice(7, 9)}${text('4,1,3')}${text('5,0')}`);
+  const { duel, writes, receive } = gamePeer(t, opening);
+  assert.deepEqual(await replayGameTrace(duel, writes, receive, trace, 'extra roll'), []);
+  const first = duel.snapshot.exchangeHistory.find(({ key }) => key === '1:1');
+  assert.notEqual(duel.snapshot.phase, 'uncertain');
+  assert.equal(first.extraDice.length, 1);
+  assert.deepEqual([first.extraDice[0].playerAttacks, first.extraDice[0].attackDice, first.extraDice[0].defenceDice],
+    [first.dice.playerAttacks, [4, 1, 3], [5, 0]]);
+  assert.ok(first.extraDice[0].presentationOrder > first.dice.presentationOrder);
+});

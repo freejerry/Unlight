@@ -4043,7 +4043,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   function openExchange(index, openingPoints) {
     exchange = {
       turn, index, phase: 'awaiting-attack', playerAttacks: null, battleTable: [], attackCards: null, defenceCards: null,
-      cards: null, dice: null, damage: [], hitPoints: { player: null, opponent: null }, duelFinish, questFinish,
+      cards: null, dice: null, extraDice: [], damage: [], hitPoints: { player: null, opponent: null }, duelFinish, questFinish,
     };
     if (onStateChange) {
       sceneCombat = {
@@ -5073,9 +5073,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       return;
     }
 
-    // Abilities can publish cosmetic dice before the ordinary result stage.
+    // Entrant.dice_roll_event sends a feat's extra roll through the result command, before or after the ordinary
+    // result, with the feat owner's side in the first field. Flash plays each one as a roll of its own.
     if (reply.command === QUEST_BATTLE_DICE_REPLY && nextCombatReply !== QUEST_BATTLE_DICE_REPLY) {
-      if (exchange.dice) uncertain();
+      const dice = readQuestBattleDiceReply(reply);
+      exchange.extraDice.push(onStateChange ? { ...dice, presentationOrder: ++presentationOrder } : dice);
       return;
     }
     if (reply.command !== nextCombatReply) throw new SessionError('protocol');
@@ -5849,6 +5851,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       dice: current.dice && Object.freeze({
         ...current.dice, attackDice: Object.freeze(current.dice.attackDice.slice()), defenceDice: Object.freeze(current.dice.defenceDice.slice()),
       }),
+      extraDice: Object.freeze(current.extraDice.map(dice => Object.freeze({
+        ...dice, attackDice: Object.freeze(dice.attackDice.slice()), defenceDice: Object.freeze(dice.defenceDice.slice()),
+      }))),
       // The ordinal can disclose how many feats were buffered. Publish it with the final reveal.
       damage: Object.freeze(current.damage.map(({ presentationOrder, ...hit }) => Object.freeze({
         ...hit, ...(current.cards ? { presentationOrder } : {}),

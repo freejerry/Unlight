@@ -106,6 +106,7 @@ export function createQuestBattleExchange(battle, {
   const phaseCloses = new Set();
   let tableCloseTask;
   let rolled = false;
+  let extraRolls = 0;
   let lastFeatSequence = 0;
   let healthEventCount = 0;
   let earlyHp = [];
@@ -400,6 +401,11 @@ export function createQuestBattleExchange(battle, {
       rolled = true;
       showDiceReceipt(exchange);
       steps.push({ order: exchange.dice.presentationOrder, play: () => showDice(exchange.dice) });
+    }
+    // A feat's extra roll (Entrant.dice_roll_event) is a whole roll of its own, on the feat owner's side.
+    for (const dice of (exchange.extraDice ?? []).slice(extraRolls)) {
+      extraRolls += 1;
+      steps.push({ order: dice.presentationOrder, play: () => showDice(dice) });
     }
     // Direct damage can follow a feat whose receipt is still held until the final card reveal.
     // sc_duel_bonus_event precedes the SC110 of the feat that earned it, and that feat waits for the reveal here.
