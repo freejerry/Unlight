@@ -9,6 +9,7 @@ export PROBE_RAW=1 UNLIGHT_CONSTDATA_ENCRYPTKEY=56a97f3d930548ec8e65729c91804076
 sqlite3 -cmd ".timeout 10000" $R ".restore /tmp/snapshot-m.db"; sqlite3 $R "update players set state=0"
 cp /tmp/snapshot-m.db /tmp/rust.db; sqlite3 /tmp/rust.db "update players set state=0; update channels set port=port+1000, duel_port=14004, chat_port=14010, watch_port=14080"
 pkill -f "unlight-server --service"; sleep 0.3
+. /home/user/Unlight/server-rs/tools/compare/rust-memcache.sh
 for sp in auth:14001 chat:14010 global-chat:14020; do ($B --service ${sp%%:*} --db /tmp/rust.db -p ${sp##*:} > /tmp/rust-${sp%%:*}.log 2>&1 &); done
 until (exec 3<>/dev/tcp/127.0.0.1/14020) 2>/dev/null && (exec 3<>/dev/tcp/127.0.0.1/14010) 2>/dev/null; do sleep 0.3; done
 C1="--send cs_channel_in=1 --send cs_message_channel=hello;1 --send cs_message=plain --send cs_message_room=room;5 --send cs_message_duel=duel;5 --send cs_audience_channel_in=abc --send cs_message_audience=aud --send cs_audience_channel_out --send cs_channel_out=1 --send cs_message_channel=gone;1"

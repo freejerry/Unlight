@@ -31,6 +31,8 @@ async fn start() -> Stack {
     }
     let path = dir.path().join("game.db");
     std::fs::File::create(&path).unwrap();
+    // Each test has its own database: keep the cache in it, not in a shared memcached.
+    unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
     let pool = db::connect(path.to_str().unwrap()).await.unwrap();
     db::create_schema(&pool).await.unwrap();
     db::cache::ensure(&pool).await.unwrap();

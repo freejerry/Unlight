@@ -7,6 +7,7 @@ R=/tmp/legacy-serve/app/server/data/game_dev2.db; O=/tmp/claude-0/qd/a; mkdir -p
 sqlite3 -cmd ".timeout 10000" $R ".restore /tmp/snapshot-m.db"; sqlite3 $R "update players set state=0"
 cp /tmp/snapshot-m.db /tmp/rust.db; sqlite3 /tmp/rust.db "update players set state=0"
 pkill -f "unlight-server --service"; sleep 0.3
+. /home/user/Unlight/server-rs/tools/compare/rust-memcache.sh
 (UNLIGHT_SRP_RAND=$RND $B --service auth --db /tmp/rust.db -p 14001 > /tmp/rust-auth.log 2>&1 &)
 ($B --service data --db /tmp/rust.db -p 14003 > /tmp/rust-data.log 2>&1 &)
 until (exec 3<>/dev/tcp/127.0.0.1/14001) 2>/dev/null && (exec 3<>/dev/tcp/127.0.0.1/14003) 2>/dev/null; do sleep 0.3; done

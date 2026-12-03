@@ -34,11 +34,15 @@ async fn start() -> Stack {
         std::env::var("UNLIGHT_TARGET_CHAT"),
         std::env::var("UNLIGHT_TARGET_DB"),
     ) {
+        // Each test has its own database: keep the cache in it, not in a shared memcached.
+        unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
         let pool = db::connect(&path).await.unwrap();
         return Stack { auth, chat, pool, _dir: dir };
     }
     let path = dir.path().join("game.db");
     std::fs::File::create(&path).unwrap();
+    // Each test has its own database: keep the cache in it, not in a shared memcached.
+    unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
     let pool = db::connect(path.to_str().unwrap()).await.unwrap();
     db::create_schema(&pool).await.unwrap();
     let la = TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -11,6 +11,7 @@ sqlite3 -cmd ".timeout 10000" $R ".restore /tmp/snapshot-m.db"; sqlite3 $R "upda
 cp /tmp/snapshot-m.db /tmp/rust.db; sqlite3 /tmp/rust.db "update players set state=0; update channels set port=port+1000, duel_port=14004, chat_port=14010, watch_port=14080; $QSQL"
 MP=$(pgrep -af "memcached .*-l 127.0.0.1" | grep -o -- "-p [0-9]*" | head -1 | cut -c4-); python3 -c "import socket;s=socket.create_connection(('127.0.0.1',$MP));s.send(b'flush_all\r\n');s.recv(10)"
 pkill -f "unlight-server --service"; sleep 0.3
+. /home/user/Unlight/server-rs/tools/compare/rust-memcache.sh
 ($B --service auth --db /tmp/rust.db -p 14001 > /tmp/rust-auth.log 2>&1 &)
 ($B --service match --db /tmp/rust.db -p $((14016+${CH:-0})) > /tmp/rust-match.log 2>&1 &)
 for i in $(seq 1 50); do grep -q 'Start' /tmp/rust-match.log 2>/dev/null && break; sleep 0.2; done

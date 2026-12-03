@@ -10,6 +10,7 @@ sqlite3 $R ".restore /tmp/snapshot.db"; sqlite3 $R "update players set state=0; 
 cp /tmp/snapshot.db /tmp/rust.db; sqlite3 /tmp/rust.db "update players set state=0; $QSQL"
 MP=$(pgrep -af "memcached .*-l 127.0.0.1" | grep -o -- "-p [0-9]*" | head -1 | cut -c4-); python3 -c "import socket;s=socket.create_connection(('127.0.0.1',$MP));s.send(b'flush_all\r\n');s.recv(10)"
 pkill -f "unlight-server --service"; sleep 0.3
+. /home/user/Unlight/server-rs/tools/compare/rust-memcache.sh
 ($B --service auth --db /tmp/rust.db -p 14001 > /tmp/rust-auth.log 2>&1 &)
 (UNLIGHT_DUEL_SEED=$SEED $B --service quest --db /tmp/rust.db -p 14005 > /tmp/rust-quest.log 2>&1 &)
 for i in $(seq 1 100); do grep -q 'QuestServer: Start' /tmp/rust-quest.log 2>/dev/null && break; sleep 0.2; done

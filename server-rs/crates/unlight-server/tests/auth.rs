@@ -33,11 +33,15 @@ fn uniq(base: &str) -> String {
 async fn start() -> Harness {
     let dir = tempfile::tempdir().unwrap();
     if let (Ok(addr), Ok(db_path)) = (std::env::var("UNLIGHT_TARGET_ADDR"), std::env::var("UNLIGHT_TARGET_DB")) {
+        // Each test has its own database: keep the cache in it, not in a shared memcached.
+        unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
         let pool = db::connect(&db_path).await.unwrap();
         return Harness { addr, pool, _dir: dir };
     }
     let path = dir.path().join("game.db");
     std::fs::File::create(&path).unwrap();
+    // Each test has its own database: keep the cache in it, not in a shared memcached.
+    unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
     let pool = db::connect(path.to_str().unwrap()).await.unwrap();
     db::create_schema(&pool).await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -215,6 +219,8 @@ async fn rust_auth_session_is_accepted_by_ruby_lobby() {
         return;
     };
     use unlight_protocol::lobby;
+    // Each test has its own database: keep the cache in it, not in a shared memcached.
+    unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
     let pool = db::connect(&db_path).await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();

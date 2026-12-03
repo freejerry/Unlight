@@ -1,6 +1,6 @@
 //! Port of the recording half of `model/watch_duel.rb` (`WatchDuel`): the
 //! Game server stores a watched duel's players and the commands its
-//! controller sends in the cache (`rs_cache`, memcached in the original),
+//! controller sends in the cache (memcached, as in the original; see db::cache),
 //! where the Watch server reads them.
 //!
 //! The original caches Ruby objects; here they are JSON:

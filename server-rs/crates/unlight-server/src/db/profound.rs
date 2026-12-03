@@ -2,7 +2,7 @@
 //! `profound_inventory.rb`, `profound_log.rb`, `profound_comment.rb` and
 //! `profound_treasure_data.rb`.
 //!
-//! The memcached entries of the original (`CACHE`) live in `rs_cache`, so the
+//! The memcached entries of the original (`CACHE`) live in memcached (see db::cache), so the
 //! Raid, RaidData, RaidRank and RaidChat processes share them as the Ruby
 //! servers did. Marshalled Ruby objects become JSON:
 //!
