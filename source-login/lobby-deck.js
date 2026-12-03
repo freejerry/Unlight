@@ -14,6 +14,7 @@ import { getPreferences } from './preferences.js';
 import { mountDeckCharacterInspection } from './quest-battle-entry.js';
 import { loadDeckSlotArt, renderDeckSlotCard, styleDeckEventSlot } from './lobby-deck-slot-card.js';
 import { createDeckGrowthButton, loadDeckGrowthArt, mountLobbyDeckGrowth } from './lobby-deck-growth.js';
+import { mountLobbyLibraryStory } from './lobby-library-story.js';
 import {
   loadDeckCombineArt, mountLobbyDeckCombine, paintCombinedDeckWeapon, paintSynthesisMaterialWeapon,
 } from './lobby-deck-combine.js';
@@ -364,7 +365,7 @@ const slotSortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']]
 
 export function mountLobbyDeck(host, {
   session, signal: route, onBack, onMonsterFirst, onDeckDuplicateCharacter,
-  onDeckSlotRejected, onDeckGrowthRejected, onDeckCombineRejected,
+  onDeckSlotRejected, onDeckGrowthRejected, onDeckCombineRejected, onStoryMusic, onRaidHelpUpdate,
 } = {}) {
   const scope = new AbortController();
   const { signal } = scope;
@@ -469,6 +470,7 @@ export function mountLobbyDeck(host, {
   const dirtyWeaponRanks = new Set();
   let syncGrowthEntry = () => {};
   let syncCombineEntry = () => {};
+  let syncStoryEntry = () => {};
   let drag;
   let suppressedClick;
   let partyAnimation;
@@ -604,6 +606,7 @@ export function mountLobbyDeck(host, {
     selection = row;
     syncGrowthEntry();
     syncCombineEntry();
+    syncStoryEntry();
     if (row && play) playQuestBattleEffect('deck-card', signal);
     showPreview(row);
     const card = row?.card;
@@ -891,6 +894,25 @@ export function mountLobbyDeck(host, {
     remove.disabled = true;
     const backPage = control(controls, 'binder-previous', '卡冊上一頁', manifest.buttons['binder-prev']);
     const nextPage = control(controls, 'binder-next', '卡冊下一頁', manifest.buttons['binder-next']);
+    // DeckEditView hands BG.story to the character DataArea only: DataArea.showCard shows it while the selected
+    // card's bookExist holds and opens CharaCardClip.pushStoryHandler's StoryClip over the view.
+    if (manifest.buttons.story && session?.readLibraryCatalog) {
+      const storyEntry = control(controls, 'story', '閱讀故事', manifest.buttons.story);
+      storyEntry.hidden = true;
+      const storyView = mountLobbyLibraryStory(view, { session, signal, onStoryMusic, onRaidHelpUpdate });
+      let storyIds = new Map();
+      const storyOf = () => (category === 'character' ? storyIds.get(selection?.cardId) ?? 0 : 0);
+      syncStoryEntry = () => { storyEntry.hidden = !(storyOf() > 0); };
+      void session.readLibraryCatalog({ signal }).then(catalog => {
+        if (signal.aborted) return;
+        storyIds = new Map(catalog.cards.filter(card => card.storyId > 0).map(card => [card.id, card.storyId]));
+        syncStoryEntry();
+      }, () => {});
+      listen(storyEntry, 'click', () => {
+        const storyId = storyOf();
+        if (storyId > 0 && !busy() && !signal.aborted) storyView.open(storyId, storyEntry);
+      });
+    }
     const sort = element(controls, 'select', 'lobby-deck-select', 'sort');
     sort.setAttribute('aria-label', '卡冊排序');
     const filter = element(controls, 'select', 'lobby-deck-select', 'filter');

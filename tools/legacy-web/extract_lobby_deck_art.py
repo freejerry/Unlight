@@ -31,6 +31,8 @@ BUTTONS = {
     'binder-prev': 'binder_prev', 'binder-next': 'binder_next',
     'character': 'btn_bookchara', 'monster': 'btn_bookmon', 'weapon': 'btn_bookequip',
     'event': 'btn_bookevent', 'other': 'btn_bookother',
+    # DataArea shows it for a character card whose story exists (DeckEditView sets it on the character area).
+    'story': 'story',
 }
 
 

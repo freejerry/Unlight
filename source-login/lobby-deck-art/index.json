@@ -272,6 +272,22 @@
         "width": 96,
         "height": 22
       }
+    },
+    "story": {
+      "up": {
+        "file": "story-up.png",
+        "x": 584.0,
+        "y": 584.0,
+        "width": 65,
+        "height": 57
+      },
+      "over": {
+        "file": "story-over.png",
+        "x": 584.0,
+        "y": 584.0,
+        "width": 65,
+        "height": 57
+      }
     }
   },
   "caseTabs": {
@@ -489,6 +505,22 @@
         67
       ],
       "sha256": "875fdc4c45349fa238a2d379ce45f40f9cea861f54e87246480a28e522b28ec6"
+    },
+    "story-up.png": {
+      "instance": "story",
+      "state": "up",
+      "shapes": [
+        75
+      ],
+      "sha256": "f275a4eac8c2d578b0d60af5386da8ecf1b593b9d6e28b8b871ec0359a3e6f6d"
+    },
+    "story-over.png": {
+      "instance": "story",
+      "state": "over",
+      "shapes": [
+        77
+      ],
+      "sha256": "285d6c1236c4c10a9112c3ed24b7e1b83e8dbbd95aa86b6c970371ef7a0a9430"
     },
     "case-character-over.png": {
       "source": "data/image/edit/deckcase.swf",
