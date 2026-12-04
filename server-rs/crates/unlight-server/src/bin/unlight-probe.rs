@@ -658,6 +658,8 @@ async fn game_conn(
     lose_send: Option<String>,
     mut rooms: tokio::sync::mpsc::UnboundedReceiver<String>,
     mut pause: Option<(i64, tokio::sync::mpsc::UnboundedSender<String>, tokio::sync::mpsc::UnboundedReceiver<()>)>,
+    move_cards: usize,
+    script: Option<serde_json::Value>,
 ) -> anyhow::Result<()> {
     use std::io::Write;
     let mut f = std::fs::File::create(&out)?;
@@ -669,7 +671,7 @@ async fn game_conn(
     g.send(&(p.negotiation)(uid)).await?;
     g.crypt = Crypt::from_hex(&strong);
     let mut logged_in = false;
-    let mut auto = AutoPlay { lose_send: lose_send.clone(), ..Default::default() };
+    let mut auto = AutoPlay { lose_send: lose_send.clone(), move_cards, script, ..Default::default() };
     let mut idle = Duration::ZERO;
     let step = Duration::from_millis(200);
     let mut last_ka = std::time::Instant::now();
@@ -880,8 +882,13 @@ async fn main() -> anyhow::Result<()> {
         pause = Some((args.watch_turn, wr_tx, res_rx));
         watch_task = Some(tokio::spawn(watch_conn(addr, uid, strong.clone(), args.watch_out.clone(), args.game_wait, args.watch_delay, wr_rx, res_tx)));
     }
+    // `--duel-script` and `--move-cards` also drive the Game duel of `--game`.
+    let game_script: Option<serde_json::Value> = match (&args.game, &args.duel_script) {
+        (Some(_), Some(f)) => Some(serde_json::from_str(&std::fs::read_to_string(f)?)?),
+        _ => None,
+    };
     let game_task = args.game.clone().map(|addr| {
-        tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, args.game_quit_turn, args.lose_send.clone(), room_rx, pause))
+        tokio::spawn(game_conn(addr, uid, strong.clone(), args.game_out.clone(), args.game_wait, args.autoplay, args.game_quit_turn, args.lose_send.clone(), room_rx, pause, args.move_cards, game_script.clone()))
     });
     let p = match args.proto.as_deref() {
         Some("raid") => &RAID,

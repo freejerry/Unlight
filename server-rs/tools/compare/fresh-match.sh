@@ -1,6 +1,6 @@
 #!/bin/bash
 # Ruby stack with the Match channel and a second playtest avatar; snapshot before any Data login.
-pkill -f "/tmp/claude-0/qd/ls/tools/legacy-server/run.py serve"; sleep 1; pkill -f loopback.rb; sleep 1
+pkill -f "/tmp/claude-0/qd/ls/tools/legacy-server/run.py serve"; sleep 1; pkill -f "loopback.rb src/.* -p 1[3]0"; sleep 1
 rm -rf /tmp/legacy-serve
 cd /tmp/src-login && export BUNDLE_GEMFILE=/tmp/legacy-gems/Gemfile
 (echo "playpass1" | setsid nohup bundle exec python3 /tmp/claude-0/qd/ls/tools/legacy-server/run.py serve --checkout /home/user/Unlight --revision origin/master --work-dir /tmp/legacy-serve --port-offset 1000 --master /tmp/master-build/runtime-probe/data/game_dev2.db --playtest-user player1 --playtest-first-quest --match-channel > /tmp/legacy-serve.log 2>&1 &)
