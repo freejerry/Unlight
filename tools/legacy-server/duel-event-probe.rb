@@ -35,6 +35,10 @@
 #   light=WHO/RANGE  CharaCardEvent#in_the_fog_event for that entrant; RANGE is distances joined by "+", or empty
 #                    (sc_entrant_in_the_fog_event)
 #   hide=WHO/DIST    Entrant#hide_move_action (sc_entrant_hide_move_action)
+#   drain=WHO/SLOT   FinishSkillDrainFeatFinishEvent with feat power 5: WHO's standing character takes the foe's
+#                    feat in SLOT into its own slot 3 and leaves COFFIN_DAMAGE in its place, through
+#                    CharaCard#override_my_feats (sc_entrant_change_feat_event); the original restores both
+#                    three turns later. SLOT replaces the original's random pick.
 module DuelEventProbe
   PLAN = ENV.fetch('DUEL_EVENTS', '').split(';').to_h do |part|
     turn, actions = part.split(':', 2)
@@ -131,6 +135,15 @@ module DuelEventProbe
         # Entrant#damaged_event on WHO's standing character; 99 ends a 1vs1 duel for the other side.
         who, points = value.split('/').map { |number| Integer(number) }
         @entrants[who].damaged_event(points)
+      when 'drain'
+        who, slot = value.split('/').map { |number| Integer(number) }
+        target_entrant = @entrants[1 - who]
+        target = target_entrant.current_chara_card
+        # The feat state lives in each card's CharaCardEvent.
+        drainer = @entrants[who].current_chara_card.instance_variable_get(:@event)
+        drainer.instance_variable_set(:@skill_drain_target_chara_index, target_entrant.current_chara_card_no)
+        drainer.override_my_feats(3, target.feat_inventories[slot].feat_id, true)
+        target.instance_variable_get(:@event).override_my_feats(slot, Unlight::CharaCardEvent::COFFIN_DAMAGE)
       when 'tabledrop', 'tableflip' then nil # Run in determine_battle_point below.
       else raise ArgumentError, "Unknown duel event #{name}"
       end
