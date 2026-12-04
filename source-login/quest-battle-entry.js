@@ -3669,8 +3669,18 @@ async function renderBattleHud(battle, sourceAvatar, {
     // Original SC70 starts its public distance tween before SC48 opens the table.
     moveDistanceStart = moveDistanceStart.then(async () => {
       if (!await settleMoveTable() || visibleTurn !== turn || ['uncertain', 'closed'].includes(latest.phase)) return;
+      await moveSettlementLead();
+      if (signal.aborted || !isCurrent() || visibleTurn !== turn) return;
       moveDistanceAnimation = applyMoveDistance(distance) ?? moveDistanceAnimation;
     });
+  }
+
+  // QuestView/GameView queue the Move settlement's bonus notice (BonusMessScene's show and vanish tweens) and the start
+  // of the feat clip (FeatClip's ShowThread) ahead of the feat's extra draw, the SC70 distance tween and the SC48 reveal.
+  async function moveSettlementLead() {
+    await bonusTail.catch(() => {});
+    if (signal.aborted || !isCurrent()) return;
+    await featPlayback.play(latest.feats?.used, visibleTurn, null);
   }
 
   async function presentMove(result) {
@@ -3696,6 +3706,8 @@ async function renderBattleHud(battle, sourceAvatar, {
       }
     }
     if (!await settleMoveTable()) return;
+    await moveSettlementLead();
+    if (signal.aborted || !isCurrent()) return;
     await moveDistanceStart;
     if (signal.aborted || !isCurrent()) return;
     // The original queues DeckArea.initDeck before the feat and Move result from the same settlement.
@@ -4214,6 +4226,10 @@ async function renderBattleHud(battle, sourceAvatar, {
         }
         await move.cardUseSettled(step.useSequence);
         if (!live()) return;
+        if (exchangeKey === null) {
+          await moveSettlementLead();
+          if (!live()) return;
+        }
         markExtraDeal(exchangeKey, 'dealing');
         const metadata = await revealHandBatch(hands, step, drawSignal, {
           onDeal: deck.deal, covered, opponentCount: step.opponentCountBefore, newOpponentCount: step.opponentDrawCount,

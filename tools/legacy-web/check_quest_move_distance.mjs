@@ -97,12 +97,12 @@ test('SC70 alone cannot settle movement or extend the existing timeout', async t
 
 const entry = await readFile(new URL('../../source-login/quest-battle-entry.js', import.meta.url), 'utf8');
 const presentation = entry.slice(entry.indexOf('  async function settleMoveTable() {'), entry.indexOf('\n  function showTable(state)'));
-const build = Function(`{ battle, events, startShift, placement, signal }`, `
+const build = Function(`{ battle, events, startShift, placement, signal, bonusTail = Promise.resolve(), logFeat = false }`, `
   const visibleTurn = 1, main = {querySelector() {}}, status = {}, standees = {}, controls = {},
     latest = {phase: 'settling'}, hud = {}, distanceArt = {}, rangeNames = [], isCurrent = () => true,
     covered = {settled() {}}, move = {placementsSettled: () => placement, discardsSettled() {}},
     hands = {playerTable: {}, opponentTable: {}}, sprite = () => undefined, output = () => ({dataset: {}}),
-    presentMoveHeals = () => Promise.resolve(), featPlayback = {play() {}},
+    presentMoveHeals = () => Promise.resolve(), featPlayback = {play() { if (logFeat && !events.includes('feat')) events.push('feat'); }},
     moveStands = (_standees, distance) => startShift(distance),
     revealMoveCards = () => events.push('reveal'), showMoveArrows = () => events.push('arrows'),
     sweepQuestTableCards = () => events.push('sweep'), animate = () => {}, wait = () => {},
@@ -112,13 +112,13 @@ const build = Function(`{ battle, events, startShift, placement, signal }`, `
   ${presentation}
   return {queueMoveDistance, presentMove};`);
 
-function visualMove() {
+function visualMove(bonusTail, logFeat) {
   const events = [];
   const battle = { dataset: { distance: '2' } };
   const placement = Promise.withResolvers();
   const shift = Promise.withResolvers();
   const { signal } = new AbortController();
-  const view = build({ battle, events, signal, placement: placement.promise, startShift(distance) {
+  const view = build({ battle, events, signal, bonusTail, logFeat, placement: placement.promise, startShift(distance) {
     events.push(`slide:${distance}`);
     return shift.promise;
   } });
@@ -165,4 +165,18 @@ test('coalesced result frames still start the public slide before showing the ca
   view.shift.resolve();
   await result;
   assert.deepEqual(view.events, ['slide:3', 'reveal', 'arrows', 'sweep', 'lines']);
+});
+
+test('the Move settlement bonus notice finishes before the feat clip, the SC70 slide and the SC48 reveal', async () => {
+  const bonus = Promise.withResolvers();
+  const view = visualMove(bonus.promise, true);
+  view.queueMoveDistance(3);
+  const result = view.presentMove(view.result);
+  view.placement.resolve();
+  view.shift.resolve();
+  await tick();
+  assert.deepEqual(view.events, []);
+  bonus.resolve();
+  await result;
+  assert.deepEqual(view.events, ['feat', 'slide:3', 'reveal', 'arrows', 'sweep', 'lines']);
 });

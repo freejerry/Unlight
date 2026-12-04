@@ -48,3 +48,57 @@
             sExec.start();
             sExec.join();
  
+--- src/view/QuestView.as	2019-08-11 15:29:58.000000000 +0000
++++ src/view/QuestView.as	2026-12-04 00:21:42.759723641 +0000
+@@ -5,6 +5,7 @@
+     import flash.events.MouseEvent;
+     import flash.events.Event;
+     import flash.utils.Timer;
++    import flash.utils.getQualifiedClassName;
+     import flash.events.TimerEvent;
+ 
+     import mx.core.UIComponent;
+@@ -909,11 +910,15 @@
+ //            log.writeLog(log.LV_INFO, this, "aaa");
+            _ctrl.commandUpdate();
+            var sExec:SerialExecutor = new SerialExecutor();
++           var __n:int = _sequence.length;
+ 
+            while (_sequence.length > 0)
+            {
+-               sExec.addThread(_sequence.shift());
++               var __t:Thread = _sequence.shift();
++               log.writeLog(log.LV_FATAL, "QUEUE", "seq", getQualifiedClassName(__t));
++               sExec.addThread(__t);
+            }
++           if (__n > 0) sExec.addThread(new ClousureThread(function():void { log.writeLog(log.LV_FATAL, "QUEUE", "joined", __n); }));
+            sExec.start();
+            sExec.join();
+ 
+--- src/view/RaidView.as	2019-08-11 15:29:58.000000000 +0000
++++ src/view/RaidView.as	2026-12-04 00:21:42.761233796 +0000
+@@ -6,6 +6,7 @@
+     // import flash.events.MouseEvent;
+     // import flash.events.Event;
+     import flash.utils.Timer;
++    import flash.utils.getQualifiedClassName;
+     import flash.events.TimerEvent;
+     import flash.system.System;
+ 
+@@ -1302,11 +1303,15 @@
+         {
+             _ctrl.commandUpdate();
+             var sExec:SerialExecutor = new SerialExecutor();
++            var __n:int = _sequence.length;
+ 
+             while (_sequence.length > 0)
+             {
+-                sExec.addThread(_sequence.shift());
++                var __t:Thread = _sequence.shift();
++                log.writeLog(log.LV_FATAL, "QUEUE", "seq", getQualifiedClassName(__t));
++                sExec.addThread(__t);
+             }
++            if (__n > 0) sExec.addThread(new ClousureThread(function():void { log.writeLog(log.LV_FATAL, "QUEUE", "joined", __n); }));
+             sExec.start();
+             sExec.join();
+ 

@@ -37,6 +37,8 @@ def main():
     parser.add_argument("--interval", type=float, default=4, help="Seconds between saved frames")
     parser.add_argument("--inspect", type=int, default=0,
                         help="From this saved frame on, raise the foe's card at (110,17) and turn it at (110,170) each frame")
+    parser.add_argument("--flash-console", action="store_true",
+                        help="Save the DEBUG build's log.writeLog lines with timestamps to flash-console.txt")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     server = (args.server / "app/server").resolve()
@@ -63,7 +65,11 @@ def main():
             with (args.server / "quest-enemy.txt").open("a") as enemies:
                 enemies.write(f"{avatar_id} {args.enemy}\n")
         page.close()
-        flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
+        sink = None
+        if args.flash_console:
+            console_file = (args.out / "flash-console.txt").open("w", buffering=1)
+            sink = lambda ms, level, text: console_file.write(f"{ms / 1000:10.3f} {level} {text}\n")
+        flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}", sink)
         cf.at(flash, 632, 88)
         flash.keyboard.type(name, delay=60)
         cf.at(flash, 632, 121)

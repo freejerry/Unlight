@@ -17,6 +17,7 @@ from secrets import token_hex
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 
 import capture_match_3v3 as cm
+import capture_match_flash_guest as cf
 import capture_match_watch as cw
 
 
@@ -59,6 +60,8 @@ def main():
     parser.add_argument("--battles", type=int, default=1,
                         help="Play this many battles of the Quest in a row (later ones save under battleN/)")
     parser.add_argument("--route", default="", help="Land slots to enter in this order, e.g. 1,5,6,10")
+    parser.add_argument("--host-trace", action="store_true",
+                        help="Save the client's battle DOM changes with performance.now() to trace.json beside wire.json")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -71,6 +74,8 @@ def main():
             args=["--autoplay-policy=no-user-gesture-required", "--use-gl=angle", "--use-angle=swiftshader"],
             ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
         page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
+        if args.host_trace:
+            page.add_init_script(cf.HOST_TRACE)
         if args.probe:
             page.add_init_script(path=str(args.probe))
             page.on("console", lambda message: message.text.startswith("PROBE") and print(message.text, flush=True))
@@ -266,6 +271,8 @@ def main():
         finally:
             # The Quest wire, for a battle that stops on a reply the client cannot place.
             (args.out / "wire.json").write_text(json.dumps(page.evaluate("globalThis.__wire ?? []")))
+            if args.host_trace:
+                (args.out / "trace.json").write_text(json.dumps(page.evaluate("globalThis.__trace ?? []")))
         for number in range(2, args.battles + 1):
             page.wait_for_timeout(3000)
             enter_battle()
