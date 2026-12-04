@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use super::defs::leak;
-use super::{Obj, World, V};
+use super::{AcRow, EcRow, Obj, World, V};
 
 pub const BLNK: i64 = 0;
 pub const SWD: i64 = 1;
@@ -153,7 +153,8 @@ impl World {
     /// EventDeck#replace_event_cards(id, n, insert): returns the count.
     pub(crate) fn replace_event_cards(&mut self, d: Obj, id: i64, n: impl Into<super::num::Num>, insert: bool) -> i64 {
         let n: super::num::Num = n.into();
-        let ec = self.m.ec(id).clone();
+        // `ec = EventCard[id]`; `ec.max_in_deck` raises for nil.
+        let ec = super::live::ec(&self.m, id).unwrap_or_else(|| panic!("undefined method `max_in_deck' for nil:NilClass"));
         let c_max = ec.max_in_deck - self.deck_ref(d).c_num.get(&ec.event_no).copied().unwrap_or(0);
         // c_size = c_max < n ? c_max : n; c_size.times
         let c_size = if n > c_max { c_max } else { n.times() };
@@ -164,7 +165,10 @@ impl World {
             if !self.deck_ref(d).dir {
                 ac_id += ec.max_in_deck;
             }
-            let c = self.new_card(ac_id, d);
+            // `ac = ActionCard[ac_id]`: a nil one is left out of
+            // `event_deck_with_context`, then `ac.event_no` raises.
+            let r = super::live::ac(&self.m, ac_id).unwrap_or_else(|| panic!("undefined method `event_no' for nil:NilClass"));
+            let c = self.new_card_row(r, d);
             if (1..=5).contains(&self.cards[c].event_no) {
                 self.ev(d, "create_chance_card_event", vec![V::Card(c)]);
             }
@@ -189,9 +193,9 @@ impl World {
         c_size.max(0)
     }
 
-    /// `ActionCard[id]` + `init_card` / `init_event_card`.
-    pub(crate) fn new_card(&mut self, id: i64, deck: Obj) -> usize {
-        let r = self.m.ac(id);
+    /// `init_card` / `init_event_card` of a read ActionCard.
+    pub(crate) fn new_card_row(&mut self, r: AcRow, deck: Obj) -> usize {
+        let id = r.id;
         self.cards.push(Card {
             id,
             u_type: r.u_type,
@@ -221,8 +225,9 @@ impl World {
         let ids = self.m.stage_deck[stage].clone();
         let mut cards = Vec::new();
         for id in ids {
-            if self.m.action_cards.contains_key(&id) {
-                cards.push(self.new_card(id, Obj::Deck));
+            // `ac = ActionCard[c]` in a `rescue`, then `if ac`.
+            if let Some(r) = super::live::ac_rescued(&self.m, id) {
+                cards.push(self.new_card_row(r, Obj::Deck));
             }
         }
         let mut dc = cards.clone();
@@ -232,42 +237,43 @@ impl World {
         self.debug_deck();
     }
 
-    /// EventDeck.create_decks: event cards to action cards, then both decks.
-    pub(crate) fn create_event_decks(&mut self, cards1: Vec<i64>, cards2: Vec<i64>) {
-        let check_max = |m: &super::Master, cards: Vec<i64>| {
+    /// EventDeck.create_decks: event cards to action cards
+    /// (`check_event_card_max`, then `ActionCard[event_no + n]` for both
+    /// sides), then both decks (`event_deck_with_context` leaves out nil).
+    pub(crate) fn create_event_decks(&mut self, cards1: Vec<EcRow>, cards2: Vec<EcRow>) {
+        let check_max = |cards: Vec<EcRow>| {
             let mut num: HashMap<i64, i64> = HashMap::new();
             cards
                 .into_iter()
-                .filter(|&c| {
-                    let e = m.ec(c);
+                .filter(|e| {
                     let n = num.entry(e.event_no).or_default();
                     *n += 1;
                     e.max_in_deck >= *n
                 })
                 .collect::<Vec<_>>()
         };
-        let c1 = check_max(&self.m, cards1);
-        let c2 = check_max(&self.m, cards2);
+        let c1 = check_max(cards1);
+        let c2 = check_max(cards2);
         let mut num: HashMap<i64, i64> = HashMap::new();
-        let mut to_ac = |m: &super::Master, cards: &[i64]| {
+        let mut to_ac = |m: &super::Master, cards: &[EcRow]| {
             cards
                 .iter()
-                .map(|&c| {
-                    let e = m.ec(c).event_no;
-                    let n = num.entry(e).or_default();
-                    let id = e + *n;
+                .map(|c| {
+                    let n = num.entry(c.event_no).or_default();
+                    let id = c.event_no + *n;
                     *n += 1;
-                    id
+                    super::live::ac(m, id)
                 })
                 .collect::<Vec<_>>()
         };
-        let a1 = to_ac(&self.m, &c1);
-        let a2 = to_ac(&self.m, &c2);
+        let m = self.m.clone();
+        let a1 = to_ac(&m, &c1);
+        let a2 = to_ac(&m, &c2);
         for (i, (acs, dir)) in [(a1, true), (a2, false)].into_iter().enumerate() {
             let d = Obj::EvDeck(i as u8);
             self.edecks[i] = DeckSt { event: true, dir, ..Default::default() };
             self.init_events(d);
-            let cards: Vec<usize> = acs.into_iter().map(|id| self.new_card(id, d)).collect();
+            let cards: Vec<usize> = acs.into_iter().flatten().map(|r| self.new_card_row(r, d)).collect();
             let mut dc = cards.clone();
             self.rng.shuffle(&mut dc);
             self.edecks[i].cards = cards;
@@ -311,9 +317,11 @@ impl World {
     /// Deck#get_joker_card.
     fn get_joker_card(&mut self) -> Option<usize> {
         let num = *self.deck.joker_num.get_or_insert(0);
-        let j = self.m.ec(JOKER_EVENT_CARD).clone();
+        // `j = EventCard[JOKER_EVENT_CARD]`, `ActionCard[j.event_no+num]`.
+        let j = super::live::ec(&self.m, JOKER_EVENT_CARD).unwrap_or_else(|| panic!("undefined method `max_in_deck' for nil:NilClass"));
         if num < j.max_in_deck {
-            let c = self.new_card(j.event_no + num, Obj::Deck);
+            let r = super::live::ac(&self.m, j.event_no + num).unwrap_or_else(|| panic!("undefined method `init_card' for nil:NilClass"));
+            let c = self.new_card_row(r, Obj::Deck);
             self.deck.cards.push(c);
             self.deck.joker_num = Some(num + 1);
             Some(c)
@@ -446,7 +454,8 @@ impl World {
     /// `refresh_values` (reload a rewritten card from the master data).
     fn refresh_values(&mut self, c: usize) {
         if self.cards[c].rewritten {
-            let r = self.m.ac(self.cards[c].id);
+            // `self.refresh`: the row again from the database.
+            let r = super::live::ac_refresh(&self.m, self.cards[c].id);
             let k = &mut self.cards[c];
             k.u_type = r.u_type;
             k.u_value = r.u_value;

@@ -49,7 +49,11 @@ impl World {
         // owner.current_chara_card.remove_event
         self.chara_remove_event(owner, cur.idx());
         // owner.change_current_chara_card(20011)
-        let Some(row) = self.m.transform_cards.get(&TRANSFORM_OF_FIRE_CARD_ID).cloned() else {
+        let row = match super::live::chara_card(TRANSFORM_OF_FIRE_CARD_ID) {
+            Some(r) => r,
+            None => self.m.transform_cards.get(&TRANSFORM_OF_FIRE_CARD_ID).cloned(),
+        };
+        let Some(row) = row else {
             panic!("undefined method `hp' for nil:NilClass")
         };
         let hp = row.hp;

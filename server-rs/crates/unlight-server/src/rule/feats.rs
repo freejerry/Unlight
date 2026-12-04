@@ -75,8 +75,10 @@ impl World {
         let tc = self.ents[target].current_chara_card_no;
         self.get_feat_ids(target, tc.idx())
             .into_iter()
-            .filter(|id| self.m.feat(*id).caption().contains(&key))
-            .map(|id| self.m.feat(id).row.feat_no)
+            .filter_map(|id| {
+                let f = super::live::feat(&self.m, id, "caption");
+                f.caption().contains(&key).then_some(f.row.feat_no)
+            })
             .collect()
     }
 
@@ -223,7 +225,7 @@ impl World {
         }
         let f_id = self.feat_id(s, i, f_no).unwrap();
         if !self.charas[s][i].easing_feat_list.iter().any(|e| e.0 == f_id) {
-            let eased = super::feat::easing_condition_all_type(&self.m.feat(f_id).row.condition, pow);
+            let eased = super::feat::easing_condition_all_type(&super::live::feat(&self.m, f_id, "condition").row.condition, pow);
             let code = super::feat::gen_check(&eased);
             let cond = super::feat::Cond::parse(&code);
             let owner = self.charas[s][i].owner;
@@ -398,7 +400,7 @@ impl World {
             self.charas[s][i].used_feats.push(id);
         }
         if self.charas[s][i].row.charactor_id == GREGOR && !(GREGOR_FEAT_BEGIN..=GREGOR_FEAT_END).contains(&id) {
-            let no = self.m.feat(id).row.feat_no;
+            let no = super::live::feat(&self.m, id, "feat_no").row.feat_no;
             self.off_feat_event(s, i, no);
             return self.chara_use_feat(s, i, COFFIN_ID);
         }

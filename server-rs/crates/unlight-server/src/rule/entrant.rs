@@ -740,7 +740,9 @@ impl World {
                 if !self.card_is_enabled(e, cards[0]) {
                     return V::B(false);
                 }
-                if MOVE_RULE_EVENT_CARD_NO.contains(&self.m.ac(cards[0]).event_no) {
+                // `ActionCard[cards[0]].event_no`
+                let ev = super::live::ac(&self.m, cards[0]).unwrap_or_else(|| panic!("undefined method `event_no' for nil:NilClass")).event_no;
+                if MOVE_RULE_EVENT_CARD_NO.contains(&ev) {
                     return V::I(0);
                 }
                 if self.card_replace(e, &cards, true) {
@@ -772,7 +774,9 @@ impl World {
                 if !self.card_is_enabled(e, cards[0]) {
                     return V::B(false);
                 }
-                if BATTLE_RULE_EVENT_CARD_NO.contains(&self.m.ac(cards[0]).event_no) {
+                // `ActionCard[cards[0]].event_no`
+                let ev = super::live::ac(&self.m, cards[0]).unwrap_or_else(|| panic!("undefined method `event_no' for nil:NilClass")).event_no;
+                if BATTLE_RULE_EVENT_CARD_NO.contains(&ev) {
                     return V::I(0);
                 }
                 if self.card_replace(e, &cards, true) {

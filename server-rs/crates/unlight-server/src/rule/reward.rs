@@ -117,6 +117,8 @@ pub enum Selected {
 pub struct RewardSt {
     pl_deck: Vec<CcRow>,
     pl_cc: usize,
+    /// Each deck card's `charactor` association once it has been read.
+    pl_charactor_parent: std::collections::HashMap<usize, i64>,
     pub selected: Option<Selected>,
     pub finished: bool,
     pub candidate_list: Vec<Cand>,
@@ -176,6 +178,7 @@ impl World {
         let mut r = RewardSt {
             pl_deck,
             pl_cc,
+            pl_charactor_parent: Default::default(),
             selected: Some(Selected::Cancel),
             duel_result,
             deck_exp_pow: 1,
@@ -185,7 +188,12 @@ impl World {
             ..Default::default()
         };
         let wild_get = C["WILD_ITEM_GET"][duel_result as usize].as_bool().unwrap_or(false);
-        if wild && wild_get && self.duel.wild_items.is_some() {
+        let live = if wild && self.duel.wild_items_id != 0 { super::live::wild_items(self.duel.wild_items_id, wild_get) } else { None };
+        if let Some(w) = live {
+            if let Some(w) = w {
+                r.wild_items = w;
+            }
+        } else if wild && wild_get && self.duel.wild_items.is_some() {
             r.wild_items = self.duel.wild_items.clone().unwrap();
         }
         let se = pairs("START_END_TABLE");
@@ -501,7 +509,7 @@ impl World {
     }
 
     fn reward_data(&self, step: i64) -> RewardRow {
-        *self.m.reward_datas.get(&step).unwrap_or_else(|| panic!("RewardData[{step}] is nil"))
+        super::live::reward(&self.m, step)
     }
 
     /// `get_candidate`.
@@ -513,8 +521,7 @@ impl World {
                 "exp" => [Some(EXP), Some(0), self.reward_data(step).exps],
                 "gem" => [Some(GEM), Some(0), self.reward_data(step).gems],
                 "item" => {
-                    let d = self.reward_data(step);
-                    [Some(ITEM), d.item_id, d.item_num]
+                    [Some(ITEM), self.reward_data(step).item_id, self.reward_data(step).item_num]
                 }
                 "own_card" => {
                     let lv = self.reward_data(step).own_card_lv;
@@ -533,12 +540,10 @@ impl World {
                     [Some(RARE_CARD), Some(id), self.reward_data(step).rare_card_lv]
                 }
                 "event_card" => {
-                    let d = self.reward_data(step);
-                    [Some(EVENT_CARD), d.event_card_id, d.event_card_num]
+                    [Some(EVENT_CARD), self.reward_data(step).event_card_id, self.reward_data(step).event_card_num]
                 }
                 "weapon_card" => {
-                    let d = self.reward_data(step);
-                    [Some(WEAPON_CARD), d.weapon_card_id, d.weapon_card_num]
+                    [Some(WEAPON_CARD), self.reward_data(step).weapon_card_id, self.reward_data(step).weapon_card_num]
                 }
                 "wild_item" => {
                     let r = self.reward(s);
@@ -581,20 +586,29 @@ impl World {
     }
 
     /// `CharaCard#parent_id`.
-    fn cc_parent_id(&self, c: &CcRow) -> i64 {
-        let p = self.m.charactors.get(&c.charactor_id).unwrap_or_else(|| panic!("Charactor {} is nil", c.charactor_id)).0;
+    fn cc_parent_id(&mut self, s: usize, c: &CcRow) -> i64 {
+        // `self.charactor` loads the association once per card object.
+        let k = self.reward(s).pl_cc;
+        let p = match self.reward(s).pl_charactor_parent.get(&k) {
+            Some(p) => *p,
+            None => {
+                let p = super::live::charactor_parent(&self.m, c.charactor_id);
+                self.reward(s).pl_charactor_parent.insert(k, p);
+                p
+            }
+        };
         if p == 0 { c.charactor_id } else { p }
     }
 
     /// `kind == CC_KIND_CHARA ? charactor_id : base_charactor_id`.
-    fn search_cid(&self, c: &CcRow) -> i64 {
+    fn search_cid(&mut self, s: usize, c: &CcRow) -> i64 {
         if c.kind == int("CC_KIND_CHARA") {
             c.charactor_id
         } else if c.kind == int("CC_KIND_REBORN_CHARA") {
             let off = int("CHARACTOR_ID_OFFSET_REBORN");
             if c.charactor_id > off { c.charactor_id - off } else { c.charactor_id }
         } else {
-            self.cc_parent_id(c)
+            self.cc_parent_id(s, c)
         }
     }
 
@@ -605,7 +619,7 @@ impl World {
         // `@pl_cc.level + dec`
         let dec = dec.unwrap_or_else(|| panic!("nil can't be coerced into Integer"));
         let level = (c.level + dec).max(1);
-        let cid = self.search_cid(&c);
+        let cid = self.search_cid(s, &c);
         if c.kind == int("CC_KIND_RENTAL") {
             self.rand(5) * 10 + 1
         } else if c.rarity <= 5 || dec != 0 {
@@ -622,7 +636,7 @@ impl World {
         if c.kind == int("CC_KIND_RENTAL") {
             self.rand(5) * 10 + 1
         } else {
-            let cid = self.search_cid(&c);
+            let cid = self.search_cid(s, &c);
             self.get_search_card_id(Some(&c.name), 1, Some((6, 8)), cid)
         }
     }
@@ -639,12 +653,14 @@ impl World {
         let off = int("CHARACTOR_ID_OFFSET_REBORN");
         let cid = if charactor_id > off { charactor_id - off } else { charactor_id };
         let name: Option<String> = match n {
-            Some(_) if RENAME_CHARACTORS.contains(&cid) => Some(
-                self.m.charactor_names.get(&cid).cloned().unwrap_or_else(|| panic!("Charactor[{cid}] is nil")),
-            ),
+            Some(_) if RENAME_CHARACTORS.contains(&cid) => super::live::charactor_name(&self.m, cid),
             Some(n) => Some(n.to_string()),
             None => None,
         };
+        if let Some((all, count)) = super::live::cc_search(name.as_deref(), level, rare, cid) {
+            let i = self.rand(count) as usize;
+            return all.get(i).copied().unwrap_or(1);
+        }
         let cards: Vec<i64> = self
             .m
             .cc_search

@@ -245,7 +245,15 @@ impl Total {
 /// original server process runs while it loads its models.
 pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
     cache::ensure(pool).await?;
-    // Load order of unlight.rb.
+    // Load order of unlight.rb. event_card.rb: `initialize_event_card` reads
+    // `EventCard[1]` when no card is a filler.
+    let (fillers,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM event_cards WHERE filler = 1").fetch_one(pool).await?;
+    if fillers == 0 {
+        crate::db::model_cache::lookup(pool, &crate::db::model_cache::EVENT_CARD, 1).await?;
+    }
+    // rare_card_lot.rb: `initialize_percent` stores the lot percentages
+    // (`PERCENT_CASH`, read by nothing the servers run).
+    cache::set(pool, "percent_cash_src_model", &serde_json::json!([]), 0).await?;
     for t in [TOTAL_DUEL, TOTAL_QUEST, TOTAL_CHARA_VOTE, TOTAL_EVENT] {
         t.all_cache_delete(pool, SERVER_SB).await?;
         t.order_ranking(pool, SERVER_SB).await?;

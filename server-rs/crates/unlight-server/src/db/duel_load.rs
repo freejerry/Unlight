@@ -18,6 +18,7 @@ use crate::rule::{AcRow, CcRow, EcRow, Master};
 
 const SCT_WEAPON: i64 = 0;
 const SCT_EVENT: i64 = 2;
+const SCT_EQUIP: i64 = 1;
 const ROLE_CPU: i64 = 4;
 const QUEST_ALLOC_TYPE_COST: i64 = 1;
 
@@ -128,7 +129,8 @@ pub async fn load_master(pool: &SqlitePool) -> anyhow::Result<Master> {
     Ok(m)
 }
 
-/// A CharaCard with its feat and passive inventories.
+/// A CharaCard with its feat and passive inventories, read from the
+/// database for the master data (offline tools).
 pub async fn chara_card(pool: &SqlitePool, m: &Master, id: i64) -> anyhow::Result<Option<CcRow>> {
     type C = (i64, Option<String>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
     let Some(r) = sqlx::query_as::<_, C>(
@@ -178,6 +180,52 @@ pub async fn chara_card(pool: &SqlitePool, m: &Master, id: i64) -> anyhow::Resul
     }))
 }
 
+/// A deck's chara card as `init_card` reads it: the cached row, then
+/// `feat_inventories` (`f.feat.feat_no`) and `passive_skill_inventories`
+/// (`s.passive_skill.passive_skill_no`), each `many_to_one` read through
+/// the model cache.
+pub async fn cc_row(pool: &SqlitePool, c: &crate::db::avatar::CharaCardRow) -> anyhow::Result<CcRow> {
+    use crate::db::model_cache as mc;
+    let r = &c.row;
+    let feats: Vec<(Option<i64>,)> = sqlx::query_as("SELECT feat_id FROM feat_inventories WHERE chara_card_id = ? ORDER BY id")
+        .bind(c.id)
+        .fetch_all(pool)
+        .await?;
+    let mut fs = Vec::new();
+    for (f,) in feats {
+        let Some(row) = mc::lookup_opt(pool, &mc::FEAT, f).await? else {
+            anyhow::bail!("undefined method `feat_no' for nil:NilClass")
+        };
+        fs.push((n(row.opt_i64("feat_no")?), row.i64("id")?));
+    }
+    let passives: Vec<(Option<i64>,)> =
+        sqlx::query_as("SELECT passive_skill_id FROM passive_skill_inventories WHERE chara_card_id = ? ORDER BY id")
+            .bind(c.id)
+            .fetch_all(pool)
+            .await?;
+    let mut ps = Vec::new();
+    for (p,) in passives {
+        let Some(row) = mc::lookup_opt(pool, &mc::PASSIVE_SKILL, p).await? else {
+            anyhow::bail!("undefined method `passive_skill_no' for nil:NilClass")
+        };
+        ps.push((n(row.opt_i64("passive_skill_no")?), row.i64("id")?));
+    }
+    Ok(CcRow {
+        id: c.id,
+        name: r.opt_str("name")?.unwrap_or_default(),
+        level: n(r.opt_i64("level")?),
+        hp: n(r.opt_i64("hp")?),
+        ap: n(r.opt_i64("ap")?),
+        dp: n(r.opt_i64("dp")?),
+        rarity: n(r.opt_i64("rarity")?),
+        kind: n(c.kind),
+        deck_cost: n(c.deck_cost),
+        charactor_id: n(c.charactor_id),
+        feats: fs,
+        passives: ps,
+    })
+}
+
 /// `CharaCardDeck#cards`: chara card ids by inventory position.
 pub async fn deck_card_ids(pool: &SqlitePool, deck_id: i64) -> anyhow::Result<Vec<i64>> {
     Ok(deck_cards(pool, deck_id).await?.into_iter().map(|c| c.id).collect())
@@ -201,52 +249,86 @@ fn weapon_effect(no: i64, k: &str) -> i64 {
     WEAPON_EFFECTS.get(&no).map(|e| e.get(k).copied().unwrap_or(0)).unwrap_or_else(|| panic!("WEAPON_EFFECTS[{no}] is nil"))
 }
 
-/// The deck `MultiDuel.new` gets (`cards`, `event_cards`, `weapon_cards`).
-pub async fn load_deck(pool: &SqlitePool, m: &Master, deck_id: i64, ai: AiType) -> anyhow::Result<DeckIn> {
+/// The deck `MultiDuel.new` gets: `deck.cards`, `deck.event_cards`,
+/// `deck.weapon_cards`, `deck.equip_cards` (each reading its cards through
+/// the model cache), then the Entrant's `w.get_passive_id(ai)` of each weapon.
+pub async fn load_deck(pool: &SqlitePool, _m: &Master, deck_id: i64, ai: AiType) -> anyhow::Result<DeckIn> {
+    use crate::db::model_cache as mc;
     let mut cards = vec![];
-    for id in deck_card_ids(pool, deck_id).await? {
-        if let Some(c) = chara_card(pool, m, id).await? {
-            cards.push(c);
-        }
+    for c in deck_cards(pool, deck_id).await? {
+        cards.push(cc_row(pool, &c).await?);
     }
-    let mut event_cards = vec![vec![]; 3];
-    let mut weapon_cards: Vec<Option<Vec<Weapon>>> = vec![Some(vec![]), Some(vec![]), Some(vec![])];
-    type S = (i64, Option<i64>, Option<i64>, Option<i64>);
-    let slots: Vec<S> = sqlx::query_as(
-        "SELECT id, kind, card_id, deck_position FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? \
-         ORDER BY card_position, id",
+    type S = (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
+    let mut slots: Vec<S> = sqlx::query_as(
+        "SELECT id, kind, card_id, deck_position, card_position, exp FROM chara_card_slot_inventories WHERE chara_card_deck_id = ? \
+         ORDER BY id",
     )
     .bind(deck_id)
     .fetch_all(pool)
     .await?;
-    let quest_like = matches!(ai, AiType::QuestAi | AiType::ProfoundAi);
-    for (id, kind, card_id, dpos) in slots {
-        let (Some(dp), Some(cid)) = (dpos, card_id) else { continue };
-        // ret[a.deck_position] of [[],[],[]]: -1..-3 count from the end.
-        let Some(dp) = crate::db::live_avatar::ruby_index(3, dp) else { continue };
-        match n(kind) {
-            SCT_EVENT => {
-                if m.event_cards.iter().any(|e| e.id == cid) {
-                    event_cards[dp].push(cid);
-                }
+    // `chara_card_slot_inventories.sort{ |a,b| a.card_position <=> b.card_position}`
+    let some = slots.iter().filter(|s| s.4.is_some()).count();
+    if some != 0 && some != slots.len() {
+        anyhow::bail!("comparison of Unlight::CharaCardSlotInventory with Unlight::CharaCardSlotInventory failed");
+    }
+    slots.sort_by_key(|s| s.4);
+    let pos = |dpos: Option<i64>| dpos.and_then(|dp| crate::db::live_avatar::ruby_index(3, dp));
+    // event_cards
+    let mut event_cards: Vec<Vec<EcRow>> = vec![vec![]; 3];
+    for &(_, kind, cid, dpos, _, _) in &slots {
+        if kind != Some(SCT_EVENT) {
+            continue;
+        }
+        let Some(dp) = pos(dpos) else { continue };
+        if mc::lookup_opt(pool, &mc::EVENT_CARD, cid).await?.is_some() {
+            if let Some(r) = mc::lookup_opt(pool, &mc::EVENT_CARD, cid).await? {
+                event_cards[dp].push(crate::rule::live::ec_of(&r));
             }
-            SCT_WEAPON => {
-                let wc: Option<(Option<i64>, Option<String>)> =
-                    sqlx::query_as("SELECT weapon_no, passive_id FROM weapon_cards WHERE id = ?")
-                        .bind(cid)
-                        .fetch_optional(pool)
-                        .await?;
-                let Some((wno, passive)) = wc else { continue };
-                let Some(mut slot) = Slot::load(pool, id).await? else { continue };
-                let w = if slot.combined() {
+        }
+    }
+    // weapon_cards: a combined slot is pushed itself, a plain one as its WeaponCard.
+    enum W {
+        Slot(i64),
+        Card(mc::Row),
+    }
+    let mut weapons: Vec<Vec<W>> = vec![vec![], vec![], vec![]];
+    for &(id, kind, cid, dpos, _, exp) in &slots {
+        if kind != Some(SCT_WEAPON) {
+            continue;
+        }
+        let Some(dp) = pos(dpos) else { continue };
+        let Some(exp) = exp else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+        if exp > 0 {
+            if mc::lookup_opt(pool, &mc::WEAPON_CARD, cid).await?.is_some() {
+                weapons[dp].push(W::Slot(id));
+            }
+        } else if mc::lookup_opt(pool, &mc::WEAPON_CARD, cid).await?.is_some() {
+            if let Some(r) = mc::lookup_opt(pool, &mc::WEAPON_CARD, cid).await? {
+                weapons[dp].push(W::Card(r));
+            }
+        }
+    }
+    // equip_cards
+    for &(_, kind, cid, dpos, _, _) in &slots {
+        if kind != Some(SCT_EQUIP) || pos(dpos).is_none() {
+            continue;
+        }
+        if mc::lookup_opt(pool, &mc::EQUIP_CARD, cid).await?.is_some() {
+            mc::lookup_opt(pool, &mc::EQUIP_CARD, cid).await?;
+        }
+    }
+    let quest_like = matches!(ai, AiType::QuestAi | AiType::ProfoundAi);
+    let mut weapon_cards: Vec<Option<Vec<Weapon>>> = vec![Some(vec![]), Some(vec![]), Some(vec![])];
+    for (dp, ws) in weapons.into_iter().enumerate() {
+        for w in ws {
+            let w = match w {
+                W::Slot(id) => {
+                    let Some(mut slot) = Slot::load(pool, id).await? else { continue };
                     let add = |b: i64, a: i64| if quest_like { b + a } else { b };
                     let (sap, sdp, aap, adp) = (slot.get(F::BaseSap), slot.get(F::BaseSdp), slot.get(F::BaseAap), slot.get(F::BaseAdp));
                     let (xs, xd, xa, xad) = (slot.get(F::AddSap), slot.get(F::AddSdp), slot.get(F::AddAap), slot.get(F::AddAdp));
-                    let passive = if quest_like {
-                        slot.all_passive_id(pool).await?
-                    } else {
-                        split_passive(passive.as_deref().unwrap_or(""))
-                    };
+                    // `get_passive_id(ai)`: the card's passives, plus the combine ones for a quest or raid.
+                    let passive = if quest_like { slot.all_passive_id(pool).await? } else { slot.card_passive_ids(pool).await? };
                     Weapon {
                         sword_ap: add(sap, xs),
                         sword_dp: add(sdp, xd),
@@ -255,8 +337,9 @@ pub async fn load_deck(pool: &SqlitePool, m: &Master, deck_id: i64, ai: AiType) 
                         passive: Some(passive),
                         ..Default::default()
                     }
-                } else {
-                    let no = n(wno);
+                }
+                W::Card(r) => {
+                    let no = n(r.opt_i64("weapon_no")?);
                     Weapon {
                         sword_ap: weapon_effect(no, "sword_ap"),
                         sword_dice_bonus: weapon_effect(no, "sword_dice_bonus"),
@@ -266,20 +349,14 @@ pub async fn load_deck(pool: &SqlitePool, m: &Master, deck_id: i64, ai: AiType) 
                         arrow_dice_bonus: weapon_effect(no, "arrow_dice_bonus"),
                         arrow_dp: weapon_effect(no, "arrow_dp"),
                         arrow_deffence_dice_bonus: weapon_effect(no, "arrow_deffence_dice_bonus"),
-                        passive: Some(split_passive(passive.as_deref().unwrap_or(""))),
+                        passive: Some(crate::db::card_cache::weapon_passive_id(pool, &r).await?),
                     }
-                };
-                weapon_cards[dp].as_mut().unwrap().push(w);
-            }
-            _ => {}
+                }
+            };
+            weapon_cards[dp].as_mut().unwrap().push(w);
         }
     }
     Ok(DeckIn { cards, event_cards, weapon_cards })
-}
-
-/// `WeaponCard#get_passive_id`: `passive_id.split("|").map(&:to_i)`.
-fn split_passive(s: &str) -> Vec<i64> {
-    crate::db::achievement::ruby_split(s, "|").into_iter().map(crate::db::achievement::ruby_to_i).collect()
 }
 
 /// `Player.get_cpu_player.current_avatar.id`: a random CPU player, kept in
@@ -322,11 +399,12 @@ pub async fn cpu_player_id(pool: &SqlitePool) -> anyhow::Result<i64> {
 /// `CharaCardDeck.get_cpu_deck(no, player)`: the deck id of `Monster: <id>`.
 /// `deck_cost` is the player's current deck cost (for cost allocation).
 pub async fn cpu_deck_id(pool: &SqlitePool, no: i64, deck_cost: Option<i64>) -> anyhow::Result<Option<i64>> {
+    // `CpuCardData[no]`
     let ccd: Option<(Option<i64>, Option<String>)> =
-        sqlx::query_as("SELECT allocation_type, chara_card_id FROM cpu_card_datas WHERE id = ?")
-            .bind(no)
-            .fetch_optional(pool)
-            .await?;
+        match crate::db::model_cache::lookup(pool, &crate::db::model_cache::CPU_CARD_DATA, no).await? {
+            Some(r) => Some((r.opt_i64("allocation_type")?, r.opt_str("chara_card_id")?)),
+            None => None,
+        };
     let mut alloc = no;
     if let (Some((Some(QUEST_ALLOC_TYPE_COST), ids)), Some(cost)) = (&ccd, deck_cost) {
         let mut found = 0;

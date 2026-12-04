@@ -1747,6 +1747,7 @@ impl Achievements {
         let server_type: Option<(Option<i64>,)> =
             sqlx::query_as("SELECT server_type FROM players WHERE id = ?").bind(pid).fetch_optional(&self.pool).await?;
         let st = server_type.and_then(|s| s.0).unwrap_or(0);
+        crate::db::social::get_link_cache(&self.pool, Some(pid)).await?;
         let (n,): (i64,) = sqlx::query_as(
             "SELECT COUNT(*) FROM friend_links WHERE (relating_player_id = ? OR related_player_id = ?) \
              AND friend_type = 1 AND server_type = ?",

@@ -6,15 +6,14 @@
 //! first request is sent to a slice of the online players
 //! (`sending_help_list`); the next tick drops it and moves on to the next one.
 //!
-//! The help payloads live in memcached in the original
-//! (`global_chat_help_list:#{key}`, ten days); here they are kept in memory.
+//! The help payloads live in the cache as in the original
+//! (`global_chat_help_list:#{key}`, ten days).
 //! `PRF_AUTO_CREATE_EVENT_FLAG` is false in the shipped locale, so the
 //! automatic vortex timers (`auto_create_prf`, `auto_prf_send_help`) never
 //! start; they are ported behind the same constant.
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use sqlx::SqlitePool;
 use tokio::sync::mpsc;
@@ -28,7 +27,7 @@ use crate::db::social::TYPE_BLOCK;
 use crate::net::{ConnCtx, Service};
 use crate::session::{ClientKeys, LoginStep, OnlineList, Session};
 
-const HELP_CACHE_TTL: Duration = Duration::from_secs(60 * 60 * 24 * 10);
+const HELP_CACHE_TTL: i64 = 60 * 60 * 24 * 10;
 const HELP_SEND_SET_CNT_MAX: i64 = 1000;
 const HELP_SEND_SET_CNT_MIN: i64 = 100;
 const HELP_SEND_SET_FRACTION_POW: i64 = 10;
@@ -77,14 +76,23 @@ struct HelpState {
     sending_idx: usize,
     /// `@@sending_set_cnt`
     sending_set_cnt: i64,
-    /// The memcached entries `global_chat_help_list:#{key}`.
-    cache: HashMap<String, (Instant, String)>,
+}
+
+fn help_key(key: &str) -> String {
+    format!("global_chat_help_list:{key}")
+}
+
+/// `get_help_cache(key)`.
+async fn get_help(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<String>> {
+    Ok(crate::db::cache::get(pool, &help_key(key)).await?.and_then(|v| v.as_str().map(String::from)))
+}
+
+/// `set_help_cache(key, data)`.
+async fn set_help(pool: &SqlitePool, key: &str, data: &str) -> anyhow::Result<()> {
+    crate::db::cache::set(pool, &help_key(key), &serde_json::Value::String(data.to_string()), HELP_CACHE_TTL).await
 }
 
 impl HelpState {
-    fn get_help(&self, key: &str) -> Option<String> {
-        self.cache.get(key).filter(|(t, _)| t.elapsed() < HELP_CACHE_TTL).map(|(_, v)| v.clone())
-    }
 
     fn set_recipient(&mut self, r: Recipient) {
         match self.recipients.iter_mut().find(|x| x.player_id == r.player_id) {
@@ -103,6 +111,8 @@ pub struct GlobalChatServer {
     keys: ClientKeys,
     online: OnlineList<Control>,
     state: Mutex<HelpState>,
+    /// The original runs these steps one at a time on its event loop.
+    gate: tokio::sync::Mutex<()>,
 }
 
 #[derive(Default)]
@@ -113,7 +123,7 @@ pub struct GlobalChatConn {
 
 impl GlobalChatServer {
     pub fn new(pool: SqlitePool, keys: ClientKeys) -> Arc<Self> {
-        Arc::new(Self { pool, keys, online: OnlineList::default(), state: Mutex::default() })
+        Arc::new(Self { pool, keys, online: OnlineList::default(), state: Mutex::default(), gate: tokio::sync::Mutex::new(()) })
     }
 
     pub fn spawn_timers(self: &Arc<Self>) {
@@ -234,18 +244,16 @@ impl GlobalChatServer {
             if p.state != Some(PRF_ST_FINISH) && p.state != Some(PRF_ST_VANISH) && !is_vanish {
                 let key = owner.id.to_string();
                 let hash = p.profound_hash.clone();
-                let added = {
-                    let mut st = self.state.lock().unwrap();
-                    if st.help_keys.contains(&key) {
-                        false
-                    } else {
-                        // set_help_cache(key, data) if key&&data
-                        if let Some(h) = hash {
-                            st.cache.insert(key.clone(), (Instant::now(), h));
-                        }
-                        st.help_keys.push(key);
-                        true
+                let _g = self.gate.lock().await;
+                let added = if self.state.lock().unwrap().help_keys.contains(&key) {
+                    false
+                } else {
+                    // set_help_cache(key, data) if key&&data
+                    if let Some(h) = hash {
+                        set_help(pool, &key, &h).await?;
                     }
+                    self.state.lock().unwrap().help_keys.push(key);
+                    true
                 };
                 if added {
                     // The log line reads a local that does not exist there.
@@ -257,32 +265,43 @@ impl GlobalChatServer {
     }
 
     /// `add_help_list(key, help)`.
-    pub fn add_help_list(&self, key: &str, help: &str) -> bool {
-        let mut st = self.state.lock().unwrap();
-        if st.help_keys.iter().any(|k| k == key) {
-            return false;
+    pub async fn add_help_list(&self, key: &str, help: &str) -> anyhow::Result<bool> {
+        let _g = self.gate.lock().await;
+        if self.state.lock().unwrap().help_keys.iter().any(|k| k == key) {
+            return Ok(false);
         }
-        st.cache.insert(key.to_string(), (Instant::now(), help.to_string()));
-        st.help_keys.push(key.to_string());
-        true
+        set_help(&self.pool, key, help).await?;
+        self.state.lock().unwrap().help_keys.push(key.to_string());
+        Ok(true)
     }
 
     /// `GlobalChatController.sending_init`: drop the request sent last time
     /// and choose who receives the next one.
     async fn sending_init(&self) -> anyhow::Result<(Option<String>, Option<String>)> {
         let (key, help) = {
-            let mut st = self.state.lock().unwrap();
-            if !st.sending_keys.is_empty() {
-                if !st.help_keys.is_empty() {
-                    let pop = st.help_keys.remove(0);
-                    let del = st.get_help(&pop);
-                    st.cache.remove(&pop);
+            let _g = self.gate.lock().await;
+            let pop = {
+                let mut st = self.state.lock().unwrap();
+                if st.sending_keys.is_empty() {
+                    None
+                } else {
+                    // `@@help_key_list.shift` (nil when empty: the cache calls are skipped).
+                    Some((!st.help_keys.is_empty()).then(|| st.help_keys.remove(0)))
+                }
+            };
+            if let Some(pop) = pop {
+                if let Some(pop) = pop {
+                    let del = get_help(&self.pool, &pop).await?;
+                    crate::db::cache::delete(&self.pool, &help_key(&pop)).await?;
                     tracing::info!("GlobalChatController: [sending_init] help cache delete!! key:{pop} help:{del:?}");
                 }
-                st.sending_keys.clear();
+                self.state.lock().unwrap().sending_keys.clear();
             }
-            let key = st.help_keys.first().cloned();
-            let help = key.as_deref().and_then(|k| st.get_help(k));
+            let key = self.state.lock().unwrap().help_keys.first().cloned();
+            let help = match &key {
+                Some(k) => get_help(&self.pool, k).await?,
+                None => None,
+            };
             (key, help)
         };
         if let (Some(_), Some(h)) = (&key, &help) {
@@ -494,7 +513,7 @@ impl Service for GlobalChatServer {
             }
             Request::CsAddHelpList { key, help } => {
                 let (key, help) = (String::from_utf8_lossy(&key).into_owned(), String::from_utf8_lossy(&help).into_owned());
-                if self.add_help_list(&key, &help) {
+                if self.add_help_list(&key, &help).await? {
                     tracing::info!("GlobalChatController: [cs_add_help_list] add help success! key:{key} help:{help}");
                 } else {
                     tracing::info!("GlobalChatController:: [cs_add_help_list] add help failed... key:{key} help:{help}");

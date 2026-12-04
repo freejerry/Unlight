@@ -287,7 +287,12 @@ fn run(m: &Arc<Master>, p: &DuelParams, seed: u64, job: J) -> J {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
+    // Decks load through the model cache: an offline run keeps it in the database.
+    if std::env::var_os("UNLIGHT_MEMCACHE").is_none() {
+        unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
+    }
     let pool = db::connect(&args[1]).await?;
+    db::cache::ensure(&pool).await?;
     let d: J = serde_json::from_str(&std::fs::read_to_string(&args[2])?)?;
     let seed: u64 = args[3].parse()?;
     let m = Arc::new(duel_load::load_master(&pool).await?);

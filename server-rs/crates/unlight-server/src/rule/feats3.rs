@@ -263,7 +263,7 @@ impl World {
         let fc = self.ents[foe].current_chara_card_no;
         let mut attack_phase_feats: Vec<i64> = Vec::new();
         for fid in self.get_feat_ids(foe, fc.idx()) {
-            let f = self.m.feat(fid);
+            let f = super::live::feat(&self.m, fid, "caption");
             if f.caption().contains("[攻撃:") {
                 attack_phase_feats.push(f.row.feat_no);
             }

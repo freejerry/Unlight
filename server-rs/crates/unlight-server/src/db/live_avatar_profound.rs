@@ -326,6 +326,7 @@ impl LiveAvatar {
                 }
                 // `@@playing_prf_hash = CACHE.get("playing_prf_hash")`: nothing
                 // ever writes that entry before reading it, so this is nil.
+                crate::db::cache::get(&pool, "playing_prf_hash").await?;
                 *PLAYING_PRF_HASH.lock().unwrap() = None;
             }
             Ok(GetProfound::Inventory(Box::new(inv)))
@@ -551,6 +552,7 @@ impl LiveAvatar {
             }
         }
         // `@@playing_prf_hash = CACHE.get("playing_prf_hash")`: always nil (see `get_profound`).
+        crate::db::cache::get(&pool, "playing_prf_hash").await?;
         *PLAYING_PRF_HASH.lock().unwrap() = None;
         for mut prf in add_prf_list {
             self.get_profound(&mut prf, false).await?;

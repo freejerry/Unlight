@@ -129,8 +129,7 @@ impl World {
         }
         if index < self.charas[s][i].row.feats.len() {
             let f_no_dist = self.get_feat_nos(s, i)[index];
-            let Some(src) = self.m.feats.get(&f_id_src) else { panic!("undefined method `feat_no' for nil:NilClass") };
-            f_no_src = src.row.feat_no;
+            f_no_src = super::live::feat(&self.m, f_id_src, "feat_no").row.feat_no;
             if let Some(fx) = foe_index {
                 other_feats = self.get_other_feats(s, i, fx, f_id_src);
             }

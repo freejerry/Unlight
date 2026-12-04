@@ -799,12 +799,16 @@ impl AvatarBrief {
 }
 
 /// `FriendLink::get_link(p_id, server_type)`: `(relating, related, friend_type)`.
+/// The original reads `friend_link_get:#{p_id}`, then its `unless` takes the
+/// query's (always truthy) result as its condition: the query always runs and
+/// the entry is never set.
 pub async fn friend_links(
     pool: &SqlitePool,
     pid: i64,
     server_type: Option<i64>,
-) -> sqlx::Result<Vec<(Option<i64>, Option<i64>, Option<i64>)>> {
-    sqlx::query_as(
+) -> anyhow::Result<Vec<(Option<i64>, Option<i64>, Option<i64>)>> {
+    cache::get(pool, &format!("friend_link_get:{pid}")).await?;
+    Ok(sqlx::query_as(
         "SELECT relating_player_id, related_player_id, friend_type FROM friend_links \
          WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type != ? AND server_type IS ?",
     )
@@ -813,7 +817,7 @@ pub async fn friend_links(
     .bind(crate::db::social::TYPE_BLOCK)
     .bind(server_type)
     .fetch_all(pool)
-    .await
+    .await?)
 }
 
 // ---------------------------------------------------------------------------

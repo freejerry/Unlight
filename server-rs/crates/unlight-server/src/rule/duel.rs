@@ -36,8 +36,8 @@ pub enum AiType {
 #[derive(Clone, Debug, Default)]
 pub struct DeckIn {
     pub cards: Vec<CcRow>,
-    /// Event card ids per slot.
-    pub event_cards: Vec<Vec<i64>>,
+    /// Event cards per slot (the rows `EventCard[id]` read when the deck loaded).
+    pub event_cards: Vec<Vec<super::EcRow>>,
     pub weapon_cards: Vec<Option<Vec<Weapon>>>,
 }
 
@@ -129,7 +129,7 @@ impl World {
         w.duel.is_get_bp = p.is_get_bp;
         w.duel.ai_type = Some(p.ai);
         let fillers = w.m.fillers();
-        let mut evs: [Vec<i64>; 2] = [Vec::new(), Vec::new()];
+        let mut evs: [Vec<super::EcRow>; 2] = [Vec::new(), Vec::new()];
         let mut weapons: [Vec<Option<Vec<Weapon>>>; 2] = [Vec::new(), Vec::new()];
         for s in 0..2 {
             let d = &p.decks[s];
@@ -140,16 +140,16 @@ impl World {
                 evs[s] = d.event_cards.first().cloned().unwrap_or_default();
                 while slots < SLOT_MAX_EVENT {
                     let i = w.rand(fillers.len() as i64) as usize;
-                    evs[s].push(fillers[i].id);
+                    evs[s].push(fillers[i].clone());
                     slots += 1;
                 }
                 weapons[s] = vec![d.weapon_cards.first().cloned().flatten()];
             } else {
                 w.charas[s] = d.cards.iter().map(|r| Chara { row: r.clone(), ..Default::default() }).collect();
-                evs[s] = d.event_cards.iter().flatten().copied().collect();
+                evs[s] = d.event_cards.iter().flatten().cloned().collect();
                 while evs[s].len() < SLOT_MAX_EVENT * d.cards.len() {
                     let i = w.rand(fillers.len() as i64) as usize;
-                    evs[s].push(fillers[i].id);
+                    evs[s].push(fillers[i].clone());
                 }
                 weapons[s] = d.weapon_cards.clone();
             }

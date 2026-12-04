@@ -354,16 +354,46 @@ const MAX_BLOCK_NUM: i64 = 10;
 /// `FriendLink::check_already_exist?`: the links a→b, or else b→a.
 /// `b` nil (a nil field) filters `IS NULL` like Sequel.
 pub(crate) async fn existing_links(pool: &SqlitePool, a: i64, b: Option<i64>, st: Option<i64>) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
+    Ok(existing_links_dir(pool, a, b, st).await?.0)
+}
+
+/// `existing_links` and whether they were found the other way round
+/// (relating `b`, related `a`).
+async fn existing_links_dir(pool: &SqlitePool, a: i64, b: Option<i64>, st: Option<i64>) -> sqlx::Result<(Vec<(i64, Option<i64>)>, bool)> {
     let q = "SELECT id, friend_type FROM friend_links WHERE relating_player_id IS ? AND related_player_id IS ? AND server_type IS ? ORDER BY id";
     let links: Vec<(i64, Option<i64>)> = sqlx::query_as(q).bind(a).bind(b).bind(st).fetch_all(pool).await?;
     if !links.is_empty() {
-        return Ok(links);
+        return Ok((links, false));
     }
-    sqlx::query_as(q).bind(b).bind(a).bind(st).fetch_all(pool).await
+    Ok((sqlx::query_as(q).bind(b).bind(a).bind(st).fetch_all(pool).await?, true))
 }
 
-/// `FriendLink::get_link` (its memcached lookup never takes effect).
-async fn link_num(pool: &SqlitePool, p: Option<i64>, st: Option<i64>) -> sqlx::Result<i64> {
+/// `CACHE.delete("friend_link_get:#{a}")` then `(...#{b})`.
+async fn delete_link_cache(pool: &SqlitePool, a: Option<i64>, b: Option<i64>) -> anyhow::Result<()> {
+    for p in [a, b] {
+        let key = match p {
+            Some(p) => format!("friend_link_get:{p}"),
+            None => "friend_link_get:".to_string(),
+        };
+        crate::db::cache::delete(pool, &key).await?;
+    }
+    Ok(())
+}
+
+/// The read of `friend_link_get:#{p_id}` in `FriendLink::get_link`, whose
+/// value is never used (the query always runs, the entry is never set).
+pub async fn get_link_cache(pool: &SqlitePool, p: Option<i64>) -> anyhow::Result<()> {
+    let key = match p {
+        Some(p) => format!("friend_link_get:{p}"),
+        None => "friend_link_get:".to_string(),
+    };
+    crate::db::cache::get(pool, &key).await?;
+    Ok(())
+}
+
+/// `FriendLink::get_link(p).size`.
+async fn link_num(pool: &SqlitePool, p: Option<i64>, st: Option<i64>) -> anyhow::Result<i64> {
+    get_link_cache(pool, p).await?;
     let (c,): (i64,) = sqlx::query_as(&format!(
         "SELECT COUNT(*) FROM friend_links WHERE (relating_player_id IS ? OR related_player_id IS ?) \
          AND friend_type != {TYPE_BLOCK} AND server_type IS ?"
@@ -404,7 +434,7 @@ async fn insert_link(pool: &SqlitePool, a: i64, b: Option<i64>, kind: Option<i64
 
 /// `Player#create_friend_link(o_id)`: 0 or an error number.
 /// `other` is None for a nil id: `Player[nil]` is nil and the links filter `IS NULL`.
-pub async fn create_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> sqlx::Result<u32> {
+pub async fn create_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<u32> {
     let f_num = friend_max_of(pool, me).await?.flatten().unwrap_or(10);
     let other_exists: Option<(i64,)> = match other {
         Some(o) => sqlx::query_as("SELECT id FROM players WHERE id = ?").bind(o).fetch_optional(pool).await?,
@@ -424,15 +454,16 @@ pub async fn create_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, 
         return Ok(ERROR_FRIEND_APPLY);
     }
     insert_link(pool, me, other, None, st).await?;
+    delete_link_cache(pool, Some(me), other).await?;
     Ok(0)
 }
 
 /// `Player#confirm_friend_link(o_id)`.
-pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> sqlx::Result<bool> {
+pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> anyhow::Result<bool> {
     if me == other {
         return Ok(false);
     }
-    let links = existing_links(pool, me, Some(other), st).await?;
+    let (links, reversed) = existing_links_dir(pool, me, Some(other), st).await?;
     for (id, kind) in &links {
         if *kind != Some(TYPE_FRIEND) {
             sqlx::query("UPDATE friend_links SET friend_type = ?, updated_at = ? WHERE id = ?")
@@ -442,12 +473,15 @@ pub async fn confirm_friend_link(pool: &SqlitePool, me: i64, other: i64, st: Opt
                 .execute(pool)
                 .await?;
         }
+        // `change_type`: the link's own relating / related ids.
+        let (a, b) = if reversed { (other, me) } else { (me, other) };
+        delete_link_cache(pool, Some(a), Some(b)).await?;
     }
     Ok(!links.is_empty())
 }
 
 /// `FriendLink::delete_link`.
-pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> sqlx::Result<bool> {
+pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, st: Option<i64>) -> anyhow::Result<bool> {
     if Some(me) == other {
         return Ok(false);
     }
@@ -455,11 +489,14 @@ pub async fn delete_friend_link(pool: &SqlitePool, me: i64, other: Option<i64>, 
     for (id, _) in &links {
         sqlx::query("DELETE FROM friend_links WHERE id = ?").bind(id).execute(pool).await?;
     }
+    if !links.is_empty() {
+        delete_link_cache(pool, Some(me), other).await?;
+    }
     Ok(!links.is_empty())
 }
 
 /// `FriendLink::create_block_link`: `Ok(0)` or an error number.
-pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> sqlx::Result<u32> {
+pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> anyhow::Result<u32> {
     let blocked = count(
         pool,
         &format!("SELECT COUNT(*) FROM friend_links WHERE relating_player_id = ? AND related_player_id = ? AND friend_type = {TYPE_BLOCK} AND server_type IS ?"),
@@ -480,11 +517,13 @@ pub async fn create_block_link(pool: &SqlitePool, me: i64, other: i64, st: Optio
     }
     delete_friend_link(pool, me, Some(other), st).await?;
     insert_link(pool, me, Some(other), Some(TYPE_BLOCK), st).await?;
+    delete_link_cache(pool, Some(me), Some(other)).await?;
     Ok(0)
 }
 
 /// `Player#friend?(f_id)`: a friend link (not a block) between the players.
-pub async fn is_friend(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> sqlx::Result<bool> {
+pub async fn is_friend(pool: &SqlitePool, me: i64, other: i64, st: Option<i64>) -> anyhow::Result<bool> {
+    get_link_cache(pool, Some(me)).await?;
     let links: Vec<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
         "SELECT relating_player_id, related_player_id, friend_type FROM friend_links \
          WHERE (relating_player_id = ? OR related_player_id = ?) AND friend_type IS NOT ? AND server_type IS ?",

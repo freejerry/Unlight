@@ -1166,7 +1166,9 @@ impl GameServer {
         if !st.sides.contains_key(&me) {
             // Not logged in: no @player, @duel, @reward or @avatar.
             return match req {
-                Request::CsRequestActioncardInfo { .. } | Request::CsRequestActioncardVerInfo { .. } => {
+                Request::CsRequestActioncardInfo { id } | Request::CsRequestActioncardVerInfo { id } => {
+                    // `a = ActionCard[id]||ActionCard[1]`, then the call raises.
+                    actioncard_lookup(pool, id as i64).await?;
                     anyhow::bail!("undefined method `sc_actioncard_info'")
                 }
                 _ => Ok(()),
@@ -1178,7 +1180,9 @@ impl GameServer {
                     let uid = crate::db::player::text(&u_id);
                     self.match_start(st, me, &uid).await?;
                 }
-                Request::CsRequestActioncardInfo { .. } | Request::CsRequestActioncardVerInfo { .. } => {
+                Request::CsRequestActioncardInfo { id } | Request::CsRequestActioncardVerInfo { id } => {
+                    // `a = ActionCard[id]||ActionCard[1]`, then the call raises.
+                    actioncard_lookup(pool, id as i64).await?;
                     anyhow::bail!("undefined method `sc_actioncard_info'")
                 }
                 Request::CsResultUp => self.reward_command(st, me, "up_event").await?,
@@ -1547,4 +1551,13 @@ impl GameServer {
         ctx.close();
         Ok(())
     }
+}
+
+/// `ActionCard[id]||ActionCard[1]` and the `a.id` the call's arguments read.
+async fn actioncard_lookup(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
+    use crate::db::model_cache as mc;
+    if mc::lookup(pool, &mc::ACTION_CARD, id).await?.is_none() && mc::lookup(pool, &mc::ACTION_CARD, 1).await?.is_none() {
+        anyhow::bail!("undefined method `id' for nil:NilClass");
+    }
+    Ok(())
 }

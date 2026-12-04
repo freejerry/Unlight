@@ -83,6 +83,8 @@ async fn main() -> anyhow::Result<()> {
     db::ensure_models(&pool).await?;
     // Every original server runs `initialize_ranking` while it loads its models.
     db::ranking::initialize(&pool).await?;
+    // The duel engine reads cached models while it runs.
+    unlight_server::rule::live::set_pool(pool.clone());
     match args.service {
         ServiceKind::Auth => {
             let port = args.port.unwrap_or(ports::AUTH);

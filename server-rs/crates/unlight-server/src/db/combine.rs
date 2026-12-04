@@ -260,6 +260,11 @@ impl Slot {
         crate::db::card_cache::weapon_passive_id(pool, &c).await
     }
 
+    /// `get_passive_id(ai)` outside a quest or raid: `card.get_passive_id`.
+    pub async fn card_passive_ids(&self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+        self.card_passive_id(pool).await
+    }
+
     /// `write_log(pl_id, after)`: only its reads (the card, the memoised
     /// getters) remain.
     async fn write_log(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
@@ -755,7 +760,7 @@ pub struct CombineWeaponData {
 }
 
 /// A parsed Ruby literal of `CombineCase#requirement`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 enum Lit {
     Int(i64),
     Range(i64, i64, bool),
@@ -864,36 +869,92 @@ pub struct Case {
 }
 
 impl Case {
-    /// `condition`: `{:base=>[], :add=>[[]]}` merged with the requirement.
-    fn condition(&self) -> anyhow::Result<(Vec<Lit>, Vec<Vec<Lit>>)> {
-        let mut base = Vec::new();
-        let mut add = vec![Vec::new()];
-        let req = self.requirement.clone().unwrap_or_default();
+    /// `condition`: `{:base=>[], :add=>[[]]}` merged with the requirement,
+    /// kept in `combine_case:cond:#{id}` (no expiry). A miss resets this
+    /// case's memoised procs, as the original's does.
+    async fn condition(&self, pool: &SqlitePool) -> anyhow::Result<(Lit, Lit)> {
+        let key = format!("combine_case:cond:{}", self.id);
+        if let Some(v) = crate::db::cache::get(pool, &key).await? {
+            if !v.is_null() && v != serde_json::Value::Bool(false) {
+                return Ok(serde_json::from_value(v)?);
+            }
+        }
+        let mut base = Lit::Arr(Vec::new());
+        let mut add = Lit::Arr(vec![Lit::Arr(Vec::new())]);
+        // `self.requirement.length > 0`
+        let Some(req) = self.requirement.clone() else { anyhow::bail!("undefined method `length' for nil:NilClass") };
         if !req.is_empty() {
             let r = req.replace('|', ",");
             let Some(Lit::Hash(h)) = (Parser { s: r.as_bytes(), i: 0 }).value() else {
                 anyhow::bail!("combine case {}: cannot read requirement {req:?}", self.id);
             };
             for (k, v) in h {
-                match (k.as_str(), v) {
-                    ("base", Lit::Arr(a)) => base = a,
-                    ("add", Lit::Arr(a)) => {
-                        add = a.into_iter().map(|x| if let Lit::Arr(y) = x { y } else { vec![x] }).collect();
-                    }
+                match k.as_str() {
+                    "base" => base = v,
+                    "add" => add = v,
                     _ => {}
                 }
             }
         }
+        crate::db::cache::set(pool, &key, &serde_json::to_value((&base, &add))?, 0).await?;
+        let mut m = COND_PROCS.lock().unwrap();
+        if let Some(e) = m.get_mut(&self.id) {
+            e.0 = None;
+            e.1 = None;
+        }
         Ok((base, add))
     }
 
-    /// `check?(base_id, add_id_list)`.
-    fn check(&self, base_id: i64, adds: &[i64]) -> anyhow::Result<bool> {
-        let (base, add) = self.condition()?;
+    /// `get_condition_base_proc` / `get_condition_add_proc`: the process
+    /// memoises both per case id; only a missing one reads `condition`.
+    async fn procs(&self, pool: &SqlitePool) -> anyhow::Result<(Vec<Lit>, Vec<Vec<Lit>>)> {
+        let memo = COND_PROCS.lock().unwrap().get(&self.id).cloned().unwrap_or((None, None));
+        // `c.each`: an Array or a Range iterates (a Range as one judge), anything else raises.
+        let each = |l: Lit| -> anyhow::Result<Vec<Lit>> {
+            match l {
+                Lit::Arr(a) => Ok(a),
+                r @ Lit::Range(..) => Ok(vec![r]),
+                Lit::Hash(h) => Ok(h.into_iter().map(|(_, v)| v).collect()),
+                Lit::Int(_) => anyhow::bail!("undefined method `each' for Integer"),
+            }
+        };
+        let base = match memo.0 {
+            Some(b) => b,
+            None => {
+                let (b, _) = self.condition(pool).await?;
+                let b = each(b)?;
+                COND_PROCS.lock().unwrap().entry(self.id).or_insert((None, None)).0 = Some(b.clone());
+                b
+            }
+        };
+        let add = match memo.1 {
+            Some(a) if COND_PROCS.lock().unwrap().get(&self.id).is_some_and(|e| e.1.is_some()) => a,
+            _ => {
+                // `@@condition_add_proc[id] = []`, then `condition` (a miss sets it to nil).
+                COND_PROCS.lock().unwrap().entry(self.id).or_insert((None, None)).1 = Some(Vec::new());
+                let (_, a) = self.condition(pool).await?;
+                let cleared = COND_PROCS.lock().unwrap().get(&self.id).is_some_and(|e| e.1.is_none());
+                let mut out = Vec::new();
+                for c in each(a)? {
+                    if cleared {
+                        anyhow::bail!("undefined method `<<' for nil:NilClass");
+                    }
+                    out.push(each(c)?);
+                }
+                COND_PROCS.lock().unwrap().entry(self.id).or_insert((None, None)).1 = Some(out.clone());
+                out
+            }
+        };
+        Ok((base, add))
+    }
+
+    /// `check?(base_id, add_id_list)` with the case's procs.
+    fn check(&self, conds: &(Vec<Lit>, Vec<Vec<Lit>>), base_id: i64, adds: &[i64]) -> anyhow::Result<bool> {
+        let (base, add) = conds;
         let mut ret = base.is_empty() || base.iter().any(|c| judge(c, base_id));
         if ret {
             let mut used = vec![false; adds.len()];
-            for ac in &add {
+            for ac in add {
                 for (i, a) in adds.iter().enumerate() {
                     ret = false;
                     // An empty condition list accepts any material.
@@ -1050,10 +1111,23 @@ fn choose_one(set: &[Case], random: &mut CombineRandom) -> anyhow::Result<Option
 }
 
 /// `CombineCase::combine(base_id, add_id_list, case_list)`.
-fn combine_cases(base_id: i64, adds: &[i64], cases: &[Case], random: &mut CombineRandom) -> anyhow::Result<Vec<(String, i64)>> {
+/// `@@condition_base_proc` / `@@condition_add_proc` of each combine case.
+#[allow(clippy::type_complexity)]
+static COND_PROCS: std::sync::Mutex<std::collections::BTreeMap<i64, (Option<Vec<Lit>>, Option<Vec<Vec<Lit>>>)>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// `CombineCase.combine(base_id, adds, cases)`; `conds` are the cases' procs,
+/// read in order before (`check?` touches nothing else).
+fn combine_cases(
+    base_id: i64,
+    adds: &[i64],
+    cases: &[Case],
+    conds: &[(Vec<Lit>, Vec<Vec<Lit>>)],
+    random: &mut CombineRandom,
+) -> anyhow::Result<Vec<(String, i64)>> {
     let mut ok: Vec<(i64, Vec<Case>)> = Vec::new();
-    for c in cases {
-        if c.check(base_id, adds)? {
+    for (c, cond) in cases.iter().zip(conds) {
+        if c.check(cond, base_id, adds)? {
             let l = n(c.limited);
             match ok.iter_mut().find(|(k, _)| *k == l) {
                 Some(e) => e.1.push(c.clone()),
@@ -1279,7 +1353,11 @@ impl LiveAvatar {
         }
         base.write_log(&pool).await?;
         let mut random = self.combine_fixture_random(binder, &request, &base).await?;
-        let result = combine_cases(n(base.row.card_id), &use_ids, &cases, &mut random)?;
+        let mut conds = Vec::new();
+        for c in &cases {
+            conds.push(c.procs(&pool).await?);
+        }
+        let result = combine_cases(n(base.row.card_id), &use_ids, &cases, &conds, &mut random)?;
         self.combine_fixture_done(&random)?;
         tracing::info!(
             "<UID:{}>Avatar: [combine_result] base_inv:{} base_card_id:{:?} use_card_ids:{use_ids:?} result:{result:?}",

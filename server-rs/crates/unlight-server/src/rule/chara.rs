@@ -136,7 +136,7 @@ impl World {
         }
         if let Some(wp) = self.ents[owner].weapon_passives.get(i).cloned().flatten() {
             for pid in wp {
-                let pno = self.m.passive_skills[&pid].0;
+                let pno = super::live::passive_no(&self.m, pid);
                 let c = &mut self.charas[s][i];
                 if !c.passives.iter().any(|p| p.0 == pno) {
                     c.passives.push((pno, pid));
@@ -198,7 +198,7 @@ impl World {
                 if registed >= 4 {
                     break;
                 }
-                let pno = self.m.passive_skills[&pid].0;
+                let pno = super::live::passive_no(&self.m, pid);
                 if DEFS.lists["CHARA_PASSIVE_SKILL_EVENT_NO"].get(pno as usize).is_some_and(|e| e.is_some()) {
                     for g in list_events("CHARA_PASSIVE_SKILL_EVENT_NO", pno as usize) {
                         self.ev(o, g, vec![]);
