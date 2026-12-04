@@ -425,7 +425,7 @@ WatchServer 對 3vs3 的兩副牌組都送 `CharaCardDeck#mask_cards_id`（第�
 ## 服務支援的缺口與未驗證項目
 
 - 開發 Ruby 啟動器的預設服務是 Auth、Lobby、Data、Game、Quest、GlobalChat。`--match-channel` 為隔離的新舊版驗收增加 Match、Chat、Watch。`--raid` 再增加 Raid、RaidData、RaidChat、RaidRank，四條連線的登入、心跳、持有清單與切換牌組已實跑；代碼加入、放棄、開戰、留言、通知、排名、求援與共享 HP 也都已實跑（見新版襲擊實作）。 [Ruby 服務清單](../../../tools/legacy-server/run.py#L26) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
-- 頻道的 Match、Game、Chat、Watch 主機與埠由 Ruby Channel 資料透過 Data 發送，MatchServer 用監聽位址比對已設的 Channel 資料。隔離頻道的 Watch 欄位及認證連線已實測。個別頻道旁觀模式與全域 Watch 模式仍需驗證呈現和實際觀戰。 [MatchServer](../../../app/server/src/protocol/matchserver.rb#L16) · [Channel schema 與清單](../../../app/server/src/model/channel.rb) · [Watch 常數](../../../app/server/src/constants/constants.rb#L93)
+- 頻道的 Match、Game、Chat、Watch 主機與埠由 Ruby Channel 資料透過 Data 發送，MatchServer 用監聽位址比對已設的 Channel 資料。隔離頻道的 Watch 欄位及認證連線已實測。個別頻道的旁觀開關兩種都已實跑（開啟：觀戰鍵、晚入同步與觀眾聊天；關閉：兩版都不顯示觀戰鍵，見「旁觀」）。全域 `WATCH_MODE_ON` 在原版 Ruby 固定為 true，`game_controller.rb` 只在它為真且頻道開啟時建立 `WatchDuel`；改成 false 需要動伺服器常數，原版沒有這個狀態，不列入驗收。 [MatchServer](../../../app/server/src/protocol/matchserver.rb#L16) · [Channel schema 與清單](../../../app/server/src/model/channel.rb) · [Watch 常數](../../../app/server/src/constants/constants.rb#L93)
 - 原版 XML 明列 Raid、RaidData、RaidChat、RaidRank 端點，依序 `12050/12100/12090/12070`。閘道加 `--raid` 後轉送這些埠。sandbox AS 有 `RAID_EVENT_ON` 及其他編譯旗標，實際內容受所選 build 及活動資料限制。 [XML](../../../app/client/public/config.xml.orig#L42) · [sandbox AS 設定](../../../app/client/src/Unlight-config_sandbox.xml#L118) · [WebSocket 服務清單](../../../tools/legacy-web/serve.py#L18)
 - Raid 兩帳號共享首領 HP 已用新版雙帳號實跑（見新版襲擊實作）。Raid 開場封包的回合值被直接傳進 MultiDuel，上述查驗路徑未見硬性回合白名單。既有任務戰鬥錄影、重放及 Rust 規則試驗不足以確認多人斷線、隱藏資訊、實際扣除或結算。未找到獨立玩家投降命令，需以原碼可證實的退出、對手離開與 AI 接續分支驗收。
 
