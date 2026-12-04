@@ -450,6 +450,46 @@ export function createQuestBattleExchange(battle, {
     }
   }
 
+  // A pre-dice Creator change (SC112/SC111 between SC54 and SC55): QuestView runs the damage, the feats and the change
+  // from their own commands, and Determine Battle Point's reveal and sweep only afterwards.
+  function flushPreReveal(exchange, feats, distance) {
+    if (!exchange.preRevealTransform || seenReveal || matchPlay || interrupted) return;
+    const steps = [];
+    if (playFeats) {
+      for (const feat of takeFeats(exchange, feats)) {
+        if (feat.presentationOrder !== undefined) steps.push({ order: feat.presentationOrder, play: () => playFeats(feat) });
+      }
+    }
+    const events = exchange.healthEvents;
+    const pending = earlyHp.splice(0);
+    for (; healthEventCount < events.length && events[healthEventCount].beforeReveal; healthEventCount += 1) {
+      const event = events[healthEventCount];
+      if (event.beforeCombat) continue;
+      if (event.kind === 'damage' || event.kind === 'heal') addHealthReceipt(exchange, event);
+      const placement = event.recoveryCardId && cardPlacement(event.recoveryCardId);
+      pending.push({ event, placement, index: healthEventCount });
+    }
+    for (const hp of pending) {
+      steps.push({
+        order: events[hp.index]?.presentationOrder,
+        async play() { if (live() && !interrupted) await showHp(hp, distance); },
+      });
+    }
+    if (!steps.length) return;
+    if (root.dataset.presentation === 'settled') root.dataset.presentation = 'settling';
+    const reveal = revealTask;
+    const order = step => step.order ?? Number.MAX_SAFE_INTEGER;
+    for (const step of steps.sort((left, right) => order(left) - order(right))) {
+      presentationTail = presentationTail.then(async () => {
+        await reveal;
+        if (live() && !interrupted) await step.play();
+      });
+    }
+    // The final reveal (SC55) queues behind these.
+    const tail = presentationTail;
+    revealTask = revealTask.then(() => tail);
+  }
+
   async function whenPresented() {
     if (root.dataset.presentation !== 'settled') root.dataset.presentation = 'settling';
     let queued, table, reveal, exit;
@@ -532,6 +572,7 @@ export function createQuestBattleExchange(battle, {
     if (!revealOpponentCards && Number.isSafeInteger(exchange.opponentTableCount) && !seenReveal && !exchange.cards) {
       drawOpponent(exchange.opponentTableCount);
     }
+    flushPreReveal(exchange, state.feats?.used, distance);
     if (finalReveal) {
       seenReveal = true;
       if (!revealOpponentCards) root.dataset.revealStage = 'final';

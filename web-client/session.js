@@ -4538,6 +4538,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const previousCardId = card.cardId;
     applyTransform(card, side, index, cardId, player);
     exchange.hitPoints[side] = null;
+    if (beforeDice && !exchange.cards) {
+      // Both drops are closed (SC54): QuestView plays the damage, the feats and this change from their own commands,
+      // before Determine Battle Point (SC55) sweeps the table.
+      exchange.preRevealTransform = true;
+      revealUsedFeats();
+    }
     health.push({
       kind: 'transform', player, index, previousCardId, cardId, value: card.hp,
       beforeReveal: beforeCombat || (beforeDice && !exchange.cards), ...(beforeCombat ? { beforeCombat: true } : {}),
@@ -6093,11 +6099,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }))),
       // The ordinal can disclose how many feats were buffered. Publish it with the final reveal.
       damage: Object.freeze(current.damage.map(({ presentationOrder, ...hit }) => Object.freeze({
-        ...hit, ...(current.cards ? { presentationOrder } : {}),
+        ...hit, ...(current.cards || current.preRevealTransform ? { presentationOrder } : {}),
       }))),
       hitPoints: Object.freeze({ ...current.hitPoints }),
+      ...(current.preRevealTransform ? { preRevealTransform: true } : {}),
       healthEvents: Object.freeze(visibleHealth.map(({ presentationOrder, ...event }) => Object.freeze({
-        ...event, ...(current.cards ? { presentationOrder } : {}),
+        ...event, ...(current.cards || current.preRevealTransform ? { presentationOrder } : {}),
       }))),
       duelFinish: current.duelFinish && Object.freeze({ ...current.duelFinish }),
       questFinish: current.questFinish && Object.freeze({ ...current.questFinish }),
