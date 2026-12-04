@@ -1994,15 +1994,21 @@ impl Achievements {
     /// `set_gems` (refreshes first).
     pub(crate) async fn set_gems(&mut self, n: i64) -> anyhow::Result<()> {
         self.refresh().await?;
-        sqlx::query("UPDATE avatars SET gems = gems + ?, updated_at = ? WHERE id = ?")
-            .bind(n)
-            .bind(time::format(time::now()))
-            .bind(self.avatar_id)
-            .execute(&self.pool)
-            .await?;
-        let (gems,): (Option<i64>,) =
-            sqlx::query_as("SELECT gems FROM avatars WHERE id = ?").bind(self.avatar_id).fetch_one(&self.pool).await?;
-        self.events.push(AchEvent::Gems(gems.unwrap_or(0)));
+        // `self.gems += i; save_changes`: the refreshed value plus i, written
+        // only when it changed.
+        let row = self.pending_row.as_mut().expect("refresh read the row");
+        let Some(was) = row.gems else { anyhow::bail!("undefined method `+' for nil:NilClass") };
+        let gems = was + n;
+        if gems != was {
+            sqlx::query("UPDATE avatars SET gems = ?, updated_at = ? WHERE id = ?")
+                .bind(gems)
+                .bind(time::format(time::now()))
+                .bind(self.avatar_id)
+                .execute(&self.pool)
+                .await?;
+            row.gems = Some(gems);
+        }
+        self.events.push(AchEvent::Gems(gems));
         Ok(())
     }
 

@@ -688,6 +688,40 @@ pub(crate) async fn update_total_ranking(
     Ok(())
 }
 
+const TOTAL_COLS: &str = "id, avatar_id, name, point, server_type, created_at";
+
+/// A total ranking row as `update_ranking` loads it.
+#[derive(sqlx::FromRow)]
+struct TotalRow {
+    id: i64,
+    avatar_id: Option<i64>,
+    name: Option<String>,
+    point: Option<i64>,
+    server_type: Option<i64>,
+    created_at: Option<String>,
+}
+
+impl TotalRow {
+    /// `r.save` of a loaded row: every column of it is written, and
+    /// `before_update` deletes the cached row first.
+    async fn save(&self, pool: &SqlitePool, table: &str, now: &str) -> anyhow::Result<()> {
+        crate::db::model_cache::delete_table(pool, table, self.id).await?;
+        sqlx::query(&format!(
+            "UPDATE {table} SET avatar_id = ?, name = ?, point = ?, server_type = ?, created_at = ?, updated_at = ? WHERE id = ?"
+        ))
+        .bind(self.avatar_id)
+        .bind(&self.name)
+        .bind(self.point)
+        .bind(self.server_type)
+        .bind(&self.created_at)
+        .bind(now)
+        .bind(self.id)
+        .execute(pool)
+        .await?;
+        Ok(())
+    }
+}
+
 /// The row changes of `TotalRanking#update_ranking`; whether a row was saved.
 async fn update_total_ranking_rows(
     pool: &SqlitePool,
@@ -712,8 +746,8 @@ async fn update_total_ranking_rows(
                 .await?;
         m.unwrap_or(0)
     };
-    let r: Option<(i64,)> =
-        sqlx::query_as(&format!("SELECT id FROM {table} WHERE server_type IS ? AND avatar_id = ? ORDER BY id LIMIT 1"))
+    let r: Option<TotalRow> =
+        sqlx::query_as(&format!("SELECT {TOTAL_COLS} FROM {table} WHERE server_type IS ? AND avatar_id = ? ORDER BY id LIMIT 1"))
             .bind(crate::db::ranking::st_sql(st))
             .bind(a_id)
             .fetch_optional(pool)
@@ -721,47 +755,34 @@ async fn update_total_ranking_rows(
     let now = time::format(time::now());
     let target = if lr < point {
         match r {
-            Some((id,)) => Some(id),
+            Some(r) => Some(r),
             None if lr == 0 => None,
             None => {
-                let last: Option<(i64,)> = sqlx::query_as(&format!(
-                    "SELECT id FROM (SELECT id, point FROM {table} WHERE server_type IS ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}) \
-                     ORDER BY point ASC LIMIT 1"
+                // `.order(Sequel.desc(:point)).limit(RANKING_COUNT_NUM).all.last`
+                let rows: Vec<TotalRow> = sqlx::query_as(&format!(
+                    "SELECT {TOTAL_COLS} FROM {table} WHERE server_type IS ? ORDER BY point DESC LIMIT {RANKING_COUNT_NUM}"
                 ))
                 .bind(crate::db::ranking::st_sql(st))
-                .fetch_optional(pool)
+                .fetch_all(pool)
                 .await?;
-                last.map(|l| l.0)
+                rows.into_iter().last()
             }
         }
-    } else if let Some((id,)) = r {
-        // `r.save` of a loaded row: `before_update` deletes the cached row.
-        crate::db::model_cache::delete_table(pool, table, id).await?;
-        sqlx::query(&format!("UPDATE {table} SET point = ?, server_type = ?, updated_at = ? WHERE id = ?"))
-            .bind(point)
-            .bind(crate::db::ranking::st_sql(st))
-            .bind(&now)
-            .bind(id)
-            .execute(pool)
-            .await?;
+    } else if let Some(mut r) = r {
+        r.point = Some(point);
+        r.server_type = crate::db::ranking::st_sql(st);
+        r.save(pool, table, &now).await?;
         return Ok(true);
     } else {
         return Ok(false);
     };
     match target {
-        Some(id) => {
-            crate::db::model_cache::delete_table(pool, table, id).await?;
-            sqlx::query(&format!(
-                "UPDATE {table} SET avatar_id = ?, name = ?, point = ?, server_type = ?, updated_at = ? WHERE id = ?"
-            ))
-            .bind(a_id)
-            .bind(name)
-            .bind(point)
-            .bind(crate::db::ranking::st_sql(st))
-            .bind(&now)
-            .bind(id)
-            .execute(pool)
-            .await?;
+        Some(mut r) => {
+            r.avatar_id = Some(a_id);
+            r.name = Some(name.to_string());
+            r.point = Some(point);
+            r.server_type = crate::db::ranking::st_sql(st);
+            r.save(pool, table, &now).await?;
         }
         None => {
             sqlx::query(&format!(
