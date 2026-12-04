@@ -14,3 +14,5 @@
 找到並修正（登入日期放到 2006、2012 年後）：原版登入時若 login_at 早於 `EVENT_START_ITEM_SEND_CHECK_AT`（2006-09-14 13:15 本地時間）會送道具 356，Rust 原本省略；角色人氣排名在 2014-04-28 前會回傳，Rust 原本一律不送；2012、2115 年的判斷時刻改用本地時間（原版 Time.local / Time.new）。修正後 clockfz 種子 3（40 案，含舊登入日）、apfz 種子 2（80 案，只差真實時鐘秒數）、tvrank 4 個時刻全部一致。
 
 `itemsweep.py [FROM] [TO]`：全部 456 種道具，每次登入十種，大廳 `cs_avatar_use_item` 與任務 `cs_avatar_use_item=inv;1` 各用一份（固定時鐘、kernel-srand），比對回覆與全部資料表。找到並修正：任務伺服器的 `update_energy_max_event_handler` 送 `ret[0]`，而事件回傳的是整數 energy_max，Ruby `Integer#[0]` 是最低位元，所以原版送 0 或 1；Rust 原本送整個 energy_max。修正後全部一致。
+
+`latenotice.sh`（`TAG`、`BODY`、`LATE`）：cq 登入大廳時沒有 avatar_notices 列，4 秒後才由「別的伺服器」寫入（襲擊、一般通知），接著照客戶端順序讀取與清除通知。原版因為登入時快取了「沒有通知列」，清除不生效、通知一直留著；Rust 一致（回覆與資料表相同，兩種內容）。
