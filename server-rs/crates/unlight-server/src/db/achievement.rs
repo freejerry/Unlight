@@ -1835,7 +1835,11 @@ impl Achievements {
                 .bind(self.avatar_id)
                 .fetch_optional(&self.pool)
                 .await?;
-        Ok(r.map_or(0, |r| r.0))
+        // `chara_card_decks[0]` is nil for an avatar without decks: `nil.id` raises.
+        match r {
+            Some(r) => Ok(r.0),
+            None => anyhow::bail!("undefined method `id' for nil:NilClass"),
+        }
     }
 
     // ---- rewards ----------------------------------------------------------

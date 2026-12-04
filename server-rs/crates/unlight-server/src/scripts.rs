@@ -564,15 +564,34 @@ fn find(dir: &str, out: &mut Vec<(String, bool)>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `` `command` ``.
-fn backtick(cmd: &str) -> String {
-    std::process::Command::new("sh")
-        .arg("-c")
-        .arg(cmd)
-        .stderr(std::process::Stdio::inherit())
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default()
+/// `` `command` ``. Like Ruby's `rb_exec_fillarg`, a command without shell
+/// meta characters (and not starting with a reserved word, a special
+/// builtin or an assignment) is run directly, so a missing program raises
+/// `Errno::ENOENT`; any other command goes through `/bin/sh`.
+fn backtick(cmd: &str) -> anyhow::Result<String> {
+    const META: &[char] = &['*', '?', '{', '}', '[', ']', '<', '>', '(', ')', '~', '&', '|', '\\', '$', ';', '\'', '`', '"', '\n', '#'];
+    const SH_WORDS: &[&str] = &[
+        "case", "do", "done", "elif", "else", "esac", "fi", "for", "if", "in", "then", "until", "while", "!", ".", ":", "break",
+        "continue", "eval", "exec", "exit", "export", "readonly", "return", "set", "shift", "times", "trap", "unset",
+    ];
+    let words: Vec<&str> = cmd.split_ascii_whitespace().collect();
+    let first = words.first().copied().unwrap_or("");
+    let direct = !cmd.contains(META) && !SH_WORDS.contains(&first) && !first.contains('=');
+    let mut c = if direct {
+        let mut c = std::process::Command::new(first);
+        c.args(&words[1..]);
+        c
+    } else {
+        let mut c = std::process::Command::new("/bin/sh");
+        c.arg("-c").arg(cmd);
+        c
+    };
+    match c.stderr(std::process::Stdio::inherit()).output() {
+        Ok(o) => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => anyhow::bail!("No such file or directory - {first} (Errno::ENOENT)"),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => anyhow::bail!("Permission denied - {first} (Errno::EACCES)"),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// The class name of a model file (`String#camelize` on its snake case name).
@@ -597,7 +616,7 @@ async fn table_exists(conn: &mut sqlx::SqliteConnection, table: &str) -> bool {
 /// command fill `import_temp` and stops at `suffix.blank?`, which no library it loads
 /// defines: the model's table stays empty and `import_temp` and `./tmp.csv` stay behind.
 pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Result<()> {
-    if backtick("pwd").trim_end_matches('\n') == "/home/unlight/svn/trunk/app/server" {
+    if backtick("pwd")?.trim_end_matches('\n') == "/home/unlight/svn/trunk/app/server" {
         println!("このスクリプトはここで使用してはいけません");
         return Ok(());
     }
@@ -708,21 +727,21 @@ pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Resu
                 sqlx::query(sql.as_str().unwrap()).execute(&mut *conn).await?;
             }
             println!("create {m}");
-            backtick(&format!("cp {f} ./tmp.csv"));
-            backtick("nkf -wLu --overwrite ./tmp.csv");
-            let label: Vec<String> = backtick("sed -n \"1p\" ./tmp.csv")
+            backtick(&format!("cp {f} ./tmp.csv"))?;
+            backtick("nkf -wLu --overwrite ./tmp.csv")?;
+            let label: Vec<String> = backtick("sed -n \"1p\" ./tmp.csv")?
                 .replace(['"', '\n', '\r'], "")
                 .split(',')
                 .map(str::to_string)
                 .collect();
-            backtick("sed -i -e \"1d\" ./tmp.csv");
+            backtick("sed -i -e \"1d\" ./tmp.csv")?;
             if table_exists(&mut conn, "import_temp").await {
                 sqlx::query("DROP TABLE `import_temp`").execute(&mut *conn).await?;
             }
             let cols = label.iter().map(|c| format!("`{c}` String")).collect::<Vec<_>>().join(", ");
             // Sequel does not know the `temporary:` option (its name is `temp:`): an ordinary table.
             sqlx::query(&format!("CREATE TABLE `import_temp` ({cols})")).execute(&mut *conn).await?;
-            backtick("sqlite3 -separator , ./data/game_dev2.db \".import ./tmp.csv import_temp\" > /dev/null 2>&1");
+            backtick("sqlite3 -separator , ./data/game_dev2.db \".import ./tmp.csv import_temp\" > /dev/null 2>&1")?;
             // unless suffix.blank?
             anyhow::bail!("undefined method `blank?' for \"\":String (NoMethodError)");
         }
@@ -731,7 +750,7 @@ pub async fn import_csv_data(pool: &SqlitePool, argv: &[String]) -> anyhow::Resu
         sqlx::query("DROP TABLE `import_temp`").execute(&mut *conn).await?;
     }
     if std::path::Path::new("./tmp.csv").exists() {
-        backtick("rm -f ./tmp.csv");
+        backtick("rm -f ./tmp.csv")?;
     }
     Ok(())
 }
