@@ -575,6 +575,8 @@ pub struct Achievements {
     /// Set whenever the avatar was refreshed, so a caller holding its own
     /// copy of the avatar row knows to reload it.
     pub refreshed: bool,
+    /// The avatar row the last `refresh` read.
+    pub pending_row: Option<Box<crate::db::live_avatar::Row>>,
     /// `avatar_notice` as `write_notice` left it cached on the avatar: the
     /// row it found after its refresh, with the body it wrote (`None` inside:
     /// there was no row yet, and the avatar keeps seeing none until its next
@@ -605,6 +607,7 @@ impl Achievements {
             get_weapon_record_check: false,
             events: Vec::new(),
             refreshed: false,
+            pending_row: None,
             notice_seen: None,
             no_event: false,
         })
@@ -648,9 +651,19 @@ impl Achievements {
     }
 
     /// `Avatar#refresh`: drops the cached associations.
-    pub fn refresh(&mut self) {
-        self.invs = None;
+    /// The row is read again right here, as Sequel does (it raises when the
+    /// row is gone); the holder of the avatar applies it on its next `sync`.
+    pub async fn refresh(&mut self) -> anyhow::Result<()> {
+        let r = crate::db::live_avatar::LiveAvatar::refreshed_row(&self.pool, self.avatar_id).await?;
+        self.pending_row = Some(Box::new(r));
+        self.reset();
         self.refreshed = true;
+        Ok(())
+    }
+
+    /// The cached associations a refresh drops.
+    pub fn reset(&mut self) {
+        self.invs = None;
         self.notice_seen = None;
     }
 
@@ -1091,7 +1104,7 @@ impl Achievements {
                 if state == ACHIEVEMENT_STATE_START {
                     self.events.push(AchEvent::AddNew(a.id));
                 }
-                self.refresh();
+                self.refresh().await?;
                 if is_any_time_check(a.id) {
                     if is_chara_card_check(a.id) {
                         self.achievement_check(Some(vec![a.id]), card_list.clone(), 0, true, false).await?;
@@ -1120,7 +1133,7 @@ impl Achievements {
                 }
                 self.inv_failed(&a).await?;
                 self.events.push(AchEvent::Delete(id));
-                self.refresh();
+                self.refresh().await?;
                 if is_chara_card_check(id) {
                     self.achievement_check(Some(vec![id]), card_list.clone(), 0, true, false).await?;
                 } else {
@@ -1148,7 +1161,7 @@ impl Achievements {
             let new_ai = self.create_inv(new_id, None, None).await?;
             self.progress_inheriting(&new_ai).await?;
             self.events.push(AchEvent::AddNew(new_id));
-            self.refresh();
+            self.refresh().await?;
             if is_chara_card_check(new_id) {
                 self.achievement_check(Some(vec![new_id]), card_list, 0, true, false).await?;
             } else {
@@ -1268,7 +1281,7 @@ impl Achievements {
 
     /// `get_achievement_info_set` (refreshes first).
     pub async fn info_set(&mut self) -> anyhow::Result<[String; 5]> {
-        self.refresh();
+        self.refresh().await?;
         let mut lists = InfoLists::default();
         for p in self.inventories().await? {
             let a = self.ach(&p).await?;
@@ -1484,7 +1497,7 @@ impl Achievements {
             "weapon_multi_num_check" => {
                 let list = ints(&v[0]);
                 // get_some_weapon_list: `refresh if r`, then nil for an empty list (`nil.each` raises).
-                self.refresh();
+                self.refresh().await?;
                 if list.is_empty() {
                     anyhow::bail!("undefined method `each' for nil:NilClass");
                 }
@@ -1681,7 +1694,7 @@ impl Achievements {
 
     /// `item_count(item_id)`: `refresh if r` first.
     async fn item_count(&mut self, item_id: i64) -> anyhow::Result<i64> {
-        self.refresh();
+        self.refresh().await?;
         let (n,): (i64,) = sqlx::query_as(
             "SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND state = ? AND avatar_item_id = ?",
         )
@@ -1695,7 +1708,7 @@ impl Achievements {
 
     /// `full_item_count(item_id)`: `refresh if r` first.
     async fn full_item_count(&mut self, item_id: i64) -> anyhow::Result<i64> {
-        self.refresh();
+        self.refresh().await?;
         let (n,): (i64,) =
             sqlx::query_as("SELECT COUNT(*) FROM item_inventories WHERE avatar_id = ? AND avatar_item_id = ?")
                 .bind(self.avatar_id)
@@ -1707,7 +1720,7 @@ impl Achievements {
 
     /// `(set_)item_count_later`: `refresh if r` first.
     async fn item_count_later(&mut self, ids: &[i64], since: Option<&str>) -> anyhow::Result<i64> {
-        self.refresh();
+        self.refresh().await?;
         let Some(since) = since.and_then(time::parse) else {
             return Ok(0);
         };
@@ -1772,7 +1785,7 @@ impl Achievements {
 
     /// `write_notice(type, body)` (refreshes first).
     pub(crate) async fn write_notice(&mut self, kind: i64, body: &str) -> anyhow::Result<()> {
-        self.refresh();
+        self.refresh().await?;
         let b = format!("{kind}:{body}");
         let now = time::format(time::now());
         let an: Option<(i64, Option<String>)> =
@@ -1835,7 +1848,7 @@ impl Achievements {
         const CC_KIND_RENTAL: i64 = 12;
         const CC_KIND_EPISODE: i64 = 13;
         // duel_deck refreshes the avatar.
-        self.refresh();
+        self.refresh().await?;
         let cur: Option<(Option<i64>,)> =
             sqlx::query_as("SELECT current_deck FROM avatars WHERE id = ?").bind(self.avatar_id).fetch_optional(&self.pool).await?;
         let cur = cur.and_then(|c| c.0).unwrap_or(0);
@@ -1968,7 +1981,7 @@ impl Achievements {
 
     /// `parts_dupe_check` (refreshes first).
     pub async fn parts_dupe_check(&mut self, part_id: i64) -> anyhow::Result<bool> {
-        self.refresh();
+        self.refresh().await?;
         let r: Option<(i64,)> =
             sqlx::query_as("SELECT id FROM part_inventories WHERE avatar_id = ? AND avatar_part_id = ? LIMIT 1")
                 .bind(self.avatar_id)
@@ -1980,7 +1993,7 @@ impl Achievements {
 
     /// `set_gems` (refreshes first).
     pub(crate) async fn set_gems(&mut self, n: i64) -> anyhow::Result<()> {
-        self.refresh();
+        self.refresh().await?;
         sqlx::query("UPDATE avatars SET gems = gems + ?, updated_at = ? WHERE id = ?")
             .bind(n)
             .bind(time::format(time::now()))

@@ -219,16 +219,21 @@ impl LiveAvatar {
         self.decks = None;
         self.notice = None;
         self.prf_invs = None;
-        self.ach.refresh();
+        self.ach.reset();
         self.ach.refreshed = false;
+        self.ach.pending_row = None;
     }
 
     /// Pick up a refresh the achievement engine did on the shared avatar.
     pub async fn sync(&mut self) -> anyhow::Result<()> {
         if self.ach.refreshed {
             // `write_notice` read `avatar_notice` after its refresh.
+            // The row was read when the engine refreshed, as in the original.
             let seen = self.ach.notice_seen.take();
-            self.refresh().await?;
+            match self.ach.pending_row.take() {
+                Some(r) => self.apply_refresh(*r),
+                None => self.refresh().await?,
+            }
             self.ach.notice_seen = seen;
         }
         Ok(())
