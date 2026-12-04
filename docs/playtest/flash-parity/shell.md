@@ -45,7 +45,9 @@
 
 戰鬥章的 67 個動態停格以原版深度和週期分層呈現，實跑在第 239 幀確認 36 與 85 幀的圖層同時播放，進下一段後移除。原版根時間軸停住時子影片仍在播放，玩家停留多久，下一段開始時子影片就前進多少格。2026-12-04 起，`extract_onboarding_tutorial_battle_carries.py` 找出 15 條位置不變、橫跨兩個以上停點的循環圖層（角色待機、卡片翻轉等），從預錄片段中隱藏並改由播放器持續計時，換段時接續停留期間的相位。21 段重新渲染的片段把循環格畫回後與原版逐格比對，每格超過 3 階差異的像素最多 49 個；有 3 處原版根時間軸在其上方作畫，該軌道在那一格之前結束。 [逐段比對紀錄](shell/chapter-3-carry-verification.json)
 
-攻防狀態列（第 46 層，25 格循環）壓在疊加模式圖層底下，所以停格時是和背景一起裁成的平面循環，每個停點都從頭播。2026-12-04 起，`extract_onboarding_tutorial_battle_status_carry.py` 確認同一段的每個停點都是同一組 25 格依經過格數輪轉，列出 7 條持續計時的狀態列軌道（920–925、944–973、987–1052、1073–1135、1620–1623、1646–1665、1682–1704）。播放器在軌道期間從預錄畫面挖掉狀態列那一格方框，改畫持續計時的循環。比對時方框內除了狀態列沒有別的東西（未接續的相位逐格放回去，每格超過 3 階差異最多 18 個像素）；有別的圖畫進方框的那一格（926、974、1053、1624、1705）以及 1759 停點，軌道就在那之前結束。瀏覽器實跑在 944 停留 0、0.3、0.5、0.8 秒後播到 967：方框每格都和循環的某一格完全相同，967 停點的相位隨停留時間前進。 [逐段比對紀錄](shell/chapter-3-status-carry-verification.json) · [瀏覽器檢查](../../../tools/legacy-web/check_onboarding_status_carry.py) [戰鬥章素材清單](../../../source-login/onboarding-tutorial-art/chapter-3.json) · [結尾素材清單](../../../source-login/onboarding-tutorial-art/chapter-4.json) · [新版時間軸驗收](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapter34-native/README.md)
+攻防狀態列（第 46 層，25 格循環）壓在疊加模式圖層底下，所以停格時是和背景一起裁成的平面循環，每個停點都從頭播。2026-12-04 起，`extract_onboarding_tutorial_battle_status_carry.py` 確認同一段的每個停點都是同一組 25 格依經過格數輪轉，列出 7 條持續計時的狀態列軌道（920–925、944–973、987–1052、1073–1135、1620–1623、1646–1665、1682–1704）。播放器在軌道期間從預錄畫面挖掉狀態列那一格方框，改畫持續計時的循環。比對時方框內除了狀態列沒有別的東西（未接續的相位逐格放回去，每格超過 3 階差異最多 18 個像素）；有別的圖畫進方框的那一格（926、974、1053、1624、1705）以及 1759 停點，軌道就在那之前結束。瀏覽器實跑在 944 停留 0、0.3、0.5、0.8 秒後播到 967：方框每格都和循環的某一格完全相同，967 停點的相位隨停留時間前進。 [逐段比對紀錄](shell/chapter-3-status-carry-verification.json) · [瀏覽器檢查](../../../tools/legacy-web/check_onboarding_status_carry.py)
+
+第 1304 停點的三張卡片循環（第 108、112、116 層，24 格）剛放上時會在一到三格內縮到原尺寸，停在原地直到 1328。位置有變，所以上一輪沒有接續。`extract_onboarding_tutorial_battle_settle_carry.py` 把它們也從 1305–1328 的重繪動畫中藏起，每張卡列一條軌道：1304 停格原圖、每個落地尺寸各自渲染的一份循環（原版矩陣，不用縮放近似），以及 1328 停格原圖，全部用 1304 開始的同一個時鐘。畫回後和原動畫逐格比對，超過 3 階差異最多 3 個像素。瀏覽器實跑在 1304 停留 0、0.5、1 秒後播到 1328：三張卡片都和循環的格子完全相同，並且落在同一個時鐘的相鄰三格，時鐘分別在第 7、19、7 格（停留 0.5 秒多 12 格，1 秒剛好一圈）。 [比對紀錄](shell/chapter-3-settle-carry-verification.json) · [瀏覽器檢查](../../../tools/legacy-web/check_onboarding_landing_carry.py) [戰鬥章素材清單](../../../source-login/onboarding-tutorial-art/chapter-3.json) · [結尾素材清單](../../../source-login/onboarding-tutorial-art/chapter-4.json) · [新版時間軸驗收](/workspace/shared/unlight-web-port/flash-parity/onboarding-tutorial/chapter34-native/README.md)
 
 ## 大廳遊戲教學
 
@@ -91,7 +93,7 @@
 
 - 原版視覺基準 `docs/playtest/desktop/01-title.jpg` 至 `07-quest-map.jpg`。逐場景 780 × 680 的 Ruffle 基準 `docs/playtest/browser/02-browser-lobby.png`、`03-browser-quest.png`、`12-browser-latest-news.png`、`29-browser-panel-current.png`。原版與相容補丁差異用同份素材與已核對 SWF 來源分開呈現。歷史發布繁中公告缺來源，實測用已標記的繁中 XML。
 - 固定舞台 `check_source_login.py` 和 `check_source_lobby.py` 涵蓋嚴格自動播放、真實拒絕和 Auth 玫瑰、建立角色、同登入資料切換、真裝備及兩種外觀、原版入口懸停、公告與重新登入。任務測例走實際地圖入口與 Back，並核對 Quest 和四條原登入連線。[可重跑環境](qa.md)
-- 接續「戰鬥流程」教學會移動或被根軸遮住的子圖層（攻防狀態列已在停格間持續計時）。先依根軸的前後遮擋裁切，分別驗證原版在兩個停格間等待不同時間後的合成畫面。多人頻道可用獨立服務驗收。 [戰鬥流程來源](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/battle-source-followup.md) · [多人頻道驗收準備](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/channel-entry.md)
+- 接續「戰鬥流程」教學被根軸遮住而提早結束的子圖層（攻防狀態列與落地卡片已在停格間持續計時）。先依根軸的前後遮擋裁切，分別驗證原版在兩個停格間等待不同時間後的合成畫面。多人頻道可用獨立服務驗收。 [戰鬥流程來源](/workspace/shared/unlight-web-port/flash-parity/lobby-tutorial-source/films/battle-source-followup.md) · [多人頻道驗收準備](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/channel-entry.md)
 
 ### 共用與開發類別
 

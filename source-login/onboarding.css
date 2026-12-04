@@ -180,6 +180,7 @@
 
 .onboarding-tutorial-cue { position: absolute; overflow: hidden; transform-origin: top left; }
 :is(.onboarding-tutorial-hold-tile, .onboarding-tutorial-pulse-tile) { position: absolute; overflow: hidden; }
+.onboarding-tutorial-hold-parts { position: absolute; inset: 0; pointer-events: none; }
 
 .onboarding-tutorial-cue img {
   animation: onboarding-cue-intro 166.6667ms steps(4, end),

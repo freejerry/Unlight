@@ -1,0 +1,156 @@
+{
+  "tracks": [
+    {
+      "fromFrame": 1304,
+      "throughFrame": 1328,
+      "depth": 108,
+      "holdFiles": [
+        "chapter-3-layer-337-53bed0c9dd.webp",
+        "chapter-3-layer-337-ba4c2f2451.webp"
+      ],
+      "transparent": true,
+      "entries": [
+        {
+          "file": "chapter-3-layer-337-53bed0c9dd.webp",
+          "x": 661,
+          "y": 267,
+          "width": 68,
+          "height": 92,
+          "columns": 24,
+          "throughFrame": 1304
+        },
+        {
+          "file": "chapter-3-layer-337-ef24ea7ae8.webp",
+          "x": 662,
+          "y": 268,
+          "width": 66,
+          "height": 90,
+          "columns": 24,
+          "throughFrame": 1305
+        },
+        {
+          "file": "chapter-3-layer-337-97a67c69bb.webp",
+          "x": 663,
+          "y": 270,
+          "width": 64,
+          "height": 86,
+          "columns": 24,
+          "throughFrame": 1306
+        },
+        {
+          "file": "chapter-3-layer-337-ba4c2f2451.webp",
+          "x": 664,
+          "y": 271,
+          "width": 62,
+          "height": 84,
+          "columns": 24,
+          "throughFrame": 1328
+        }
+      ],
+      "frames": 24,
+      "phase": 0
+    },
+    {
+      "fromFrame": 1304,
+      "throughFrame": 1328,
+      "depth": 112,
+      "holdFiles": [
+        "chapter-3-layer-337-d60d3cb439.webp",
+        "chapter-3-layer-337-bcf0d1c976.webp"
+      ],
+      "transparent": true,
+      "entries": [
+        {
+          "file": "chapter-3-layer-337-d60d3cb439.webp",
+          "x": 142,
+          "y": 361,
+          "width": 66,
+          "height": 90,
+          "columns": 24,
+          "throughFrame": 1304
+        },
+        {
+          "file": "chapter-3-layer-337-34d0acc321.webp",
+          "x": 143,
+          "y": 363,
+          "width": 64,
+          "height": 86,
+          "columns": 24,
+          "throughFrame": 1305
+        },
+        {
+          "file": "chapter-3-layer-337-bcf0d1c976.webp",
+          "x": 144,
+          "y": 364,
+          "width": 62,
+          "height": 84,
+          "columns": 24,
+          "throughFrame": 1328
+        }
+      ],
+      "frames": 24,
+      "phase": 1
+    },
+    {
+      "fromFrame": 1304,
+      "throughFrame": 1328,
+      "depth": 116,
+      "holdFiles": [
+        "chapter-3-layer-337-a5caad6ebe.webp",
+        "chapter-3-layer-337-3c6cb968a5.webp"
+      ],
+      "transparent": true,
+      "entries": [
+        {
+          "file": "chapter-3-layer-337-a5caad6ebe.webp",
+          "x": 195,
+          "y": 314,
+          "width": 64,
+          "height": 86,
+          "columns": 24,
+          "throughFrame": 1304
+        },
+        {
+          "file": "chapter-3-layer-337-3c6cb968a5.webp",
+          "x": 196,
+          "y": 315,
+          "width": 62,
+          "height": 84,
+          "columns": 24,
+          "throughFrame": 1328
+        }
+      ],
+      "frames": 24,
+      "phase": 2
+    }
+  ],
+  "start": 1305,
+  "stop": 1328,
+  "maxPixelsAbove3": 3,
+  "pixelsAbove3": [
+    3,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ]
+}

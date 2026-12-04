@@ -117,6 +117,18 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   async function preparePersistentHolds(tracks = []) {
     if (reducedMotion.matches) return [];
     const decoded = await Promise.all(tracks.map(async track => {
+      if (track.entries) {
+        // A landing actor changes size before it settles: one rendering per size, all on the clock started at
+        // fromFrame. Battle motion omits it, so every rendering is required.
+        const parts = track.entries.map(({ throughFrame, columns, ...layer }) => ({
+          throughFrame,
+          layer: { ...layer, depth: track.depth, sheet: { columns, frames: track.frames, phase: track.phase } },
+        }));
+        const images = await Promise.all(parts.map(part => read(part.layer).catch(() => null)));
+        if (images.some(image => !image)) throw new Error('Tutorial artwork unavailable');
+        parts.forEach((part, at) => { part.image = images[at]; });
+        return { ...track, layer: parts[0].layer, parts };
+      }
       // A track names its own atlas when the stop it starts from has no layered hold.
       const layer = track.layer ?? segments.find(segment => segment.stopFrame === track.fromFrame)?.holdLayers
         ?.find(layer => layer.sheet && layer.file === track.holdFiles?.[0]
@@ -135,11 +147,27 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const withinTrack = !reducedMotion.matches && track.fromFrame <= frame && frame <= track.throughFrame;
       if (!withinTrack) {
         if (active) {
-          active.animation.cancel();
+          (active.animations ?? [active.animation]).forEach(animation => animation.cancel());
           active.node.remove();
           activePersistentHolds.delete(track);
         }
         continue;
+      }
+      if (!active && track.parts) {
+        const node = document.createElement('span');
+        node.className = 'onboarding-tutorial-hold-parts';
+        const parts = track.parts.map(part => holdLayer(part.image, part.layer));
+        node.append(...parts.map(part => part.node));
+        active = { node, parts, animations: parts.map(part => part.animation) };
+        node.dataset.persistentHold = String(track.fromFrame);
+        node.dataset.persistentDepth = String(track.depth);
+        node.setAttribute('aria-hidden', 'true');
+        view.append(node);
+        activePersistentHolds.set(track, active);
+      }
+      if (track.parts) {
+        const current = track.parts.findIndex(part => frame <= part.throughFrame);
+        active.parts.forEach((part, at) => { part.node.hidden = at !== current; });
       }
       if (!active) {
         active = holdLayer(track.image, track.layer);
@@ -175,7 +203,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
 
   function timePersistentHolds(start, stop) {
     showPersistentHolds(start);
-    const removals = new Set([...activePersistentHolds.keys()].map(track => track.throughFrame + 1));
+    const removals = new Set([...activePersistentHolds.keys()].flatMap(track => [track.throughFrame + 1,
+      ...(track.parts ?? []).map(part => part.throughFrame + 1)]));
     for (const frame of removals) {
       if (frame < stop) atFrame(start, frame, () => showPersistentHolds(frame));
     }

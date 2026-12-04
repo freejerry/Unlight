@@ -7080,12 +7080,15 @@
     "chapter-3-carry-845-861.webp": "06093bab1da817f00175e23ad03cba07a21e79bf51a2e306a5e8971ae3a13f49",
     "chapter-3-carry-862-879.webp": "82dc47f129cbba462466ff5a09189c973884fb529f17d0f9f31c5f933514de60",
     "chapter-3-carry-880-898.webp": "ce92cb13a048b460e1e1a8022f10738a24ab9c6046cbbde9672c85ae21998ce7",
-    "chapter-3-carry-1305-1328.webp": "6e3d072f159abed5461f6f985f1f8ad2d7c0512e8bbf2340921224f7334e7c98",
     "chapter-3-carry-1329-1392.webp": "23f8ffc1d26a9d51126840f9f26a2f7f43f688825740961c65cc61ab86a594f2",
     "chapter-3-carry-1459-1482.webp": "d1e7351a7eee48cfd59a66789b3ab1c96aac303bf2216ee8188547a28e95d5e8",
     "chapter-3-carry-1683-1702.webp": "b2f0fbd38cc4f647f4fb337c69646254550554be55f6a662dc9ef26558fcd76b",
     "chapter-3-carry-1866-1889.webp": "d1c5e1789dd577040623c3b289d6a399977710debf26f4e3e2edf191a3b1b918",
-    "chapter-3-carry-1890-1903.webp": "7385d96d78780367caa037df20f23481beb6b439b2aa981f689ab359aaec6c8b"
+    "chapter-3-carry-1890-1903.webp": "7385d96d78780367caa037df20f23481beb6b439b2aa981f689ab359aaec6c8b",
+    "chapter-3-layer-337-ef24ea7ae8.webp": "45b8ad9fd1765e614a23b436dd4b958cb933cf9c17474464b16cfe7974d97233",
+    "chapter-3-layer-337-97a67c69bb.webp": "7985e23cb41b4ce9c9e3797a23180b97bd60908919fcc6bb45979a64de088858",
+    "chapter-3-layer-337-34d0acc321.webp": "ef80cfa61cdd5e4b1c960f59614e5010e4abfd1925b23e321883f7d0991ca1e3",
+    "chapter-3-carry-1305-1328.webp": "3c1ba7e257ffaf9c4890fb6b9eeacc5eceb469adcf27569ef52e52f028cfff7f"
   },
   "persistentHolds": [
     {
@@ -7424,6 +7427,129 @@
         "depth": 113
       },
       "throughFrame": 1704
+    },
+    {
+      "fromFrame": 1304,
+      "throughFrame": 1328,
+      "depth": 108,
+      "holdFiles": [
+        "chapter-3-layer-337-53bed0c9dd.webp",
+        "chapter-3-layer-337-ba4c2f2451.webp"
+      ],
+      "transparent": true,
+      "entries": [
+        {
+          "file": "chapter-3-layer-337-53bed0c9dd.webp",
+          "x": 661,
+          "y": 267,
+          "width": 68,
+          "height": 92,
+          "columns": 24,
+          "throughFrame": 1304
+        },
+        {
+          "file": "chapter-3-layer-337-ef24ea7ae8.webp",
+          "x": 662,
+          "y": 268,
+          "width": 66,
+          "height": 90,
+          "columns": 24,
+          "throughFrame": 1305
+        },
+        {
+          "file": "chapter-3-layer-337-97a67c69bb.webp",
+          "x": 663,
+          "y": 270,
+          "width": 64,
+          "height": 86,
+          "columns": 24,
+          "throughFrame": 1306
+        },
+        {
+          "file": "chapter-3-layer-337-ba4c2f2451.webp",
+          "x": 664,
+          "y": 271,
+          "width": 62,
+          "height": 84,
+          "columns": 24,
+          "throughFrame": 1328
+        }
+      ],
+      "frames": 24,
+      "phase": 0
+    },
+    {
+      "fromFrame": 1304,
+      "throughFrame": 1328,
+      "depth": 112,
+      "holdFiles": [
+        "chapter-3-layer-337-d60d3cb439.webp",
+        "chapter-3-layer-337-bcf0d1c976.webp"
+      ],
+      "transparent": true,
+      "entries": [
+        {
+          "file": "chapter-3-layer-337-d60d3cb439.webp",
+          "x": 142,
+          "y": 361,
+          "width": 66,
+          "height": 90,
+          "columns": 24,
+          "throughFrame": 1304
+        },
+        {
+          "file": "chapter-3-layer-337-34d0acc321.webp",
+          "x": 143,
+          "y": 363,
+          "width": 64,
+          "height": 86,
+          "columns": 24,
+          "throughFrame": 1305
+        },
+        {
+          "file": "chapter-3-layer-337-bcf0d1c976.webp",
+          "x": 144,
+          "y": 364,
+          "width": 62,
+          "height": 84,
+          "columns": 24,
+          "throughFrame": 1328
+        }
+      ],
+      "frames": 24,
+      "phase": 1
+    },
+    {
+      "fromFrame": 1304,
+      "throughFrame": 1328,
+      "depth": 116,
+      "holdFiles": [
+        "chapter-3-layer-337-a5caad6ebe.webp",
+        "chapter-3-layer-337-3c6cb968a5.webp"
+      ],
+      "transparent": true,
+      "entries": [
+        {
+          "file": "chapter-3-layer-337-a5caad6ebe.webp",
+          "x": 195,
+          "y": 314,
+          "width": 64,
+          "height": 86,
+          "columns": 24,
+          "throughFrame": 1304
+        },
+        {
+          "file": "chapter-3-layer-337-3c6cb968a5.webp",
+          "x": 196,
+          "y": 315,
+          "width": 62,
+          "height": 84,
+          "columns": 24,
+          "throughFrame": 1328
+        }
+      ],
+      "frames": 24,
+      "phase": 2
     }
   ]
 }
