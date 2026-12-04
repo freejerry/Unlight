@@ -391,9 +391,27 @@ function paintProgress(progress, clearNum, map, position) {
 
 function appendDetailArt(parent, layer, x = 0, y = 0) {
   if (!layer) return;
+  const { loop } = layer;
+  if (loop && !matchMedia('(prefers-reduced-motion: reduce)').matches) return appendLoopArt(parent, loop, x, y);
   const node = image(layer.file, 'quest-map-detail-sprite');
   place(node, [x + layer.x, y + layer.y, layer.width, layer.height]);
   parent.append(node);
+  return node;
+}
+
+// A nested MovieClip in the event frame (the gold chest sparkle) keeps playing its own timeline at the stage rate
+// after the parent stops on its label, starting from its first frame when the land is drawn.
+function appendLoopArt(parent, loop, x, y) {
+  const node = document.createElement('div');
+  node.className = 'quest-map-detail-sprite quest-map-detail-loop';
+  place(node, [x + loop.x, y + loop.y, loop.width, loop.height]);
+  node.style.backgroundImage = `url("${art}${loop.file}")`;
+  node.style.backgroundSize = `${loop.width * loop.frames}px ${loop.height}px`;
+  node.dataset.frames = String(loop.frames);
+  parent.append(node);
+  node.animate([{ backgroundPositionX: '0px' }, { backgroundPositionX: `${-loop.width * loop.frames}px` }], {
+    duration: loop.frames * 1000 / loop.framesPerSecond, iterations: Infinity, easing: `steps(${loop.frames}, end)`,
+  });
   return node;
 }
 

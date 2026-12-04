@@ -24123,6 +24123,48 @@
       "width": 248,
       "height": 80,
       "sha256": "c38523089c16874edf2cb42a8cb0579a199b678ad2f955ead4e476d581771d1d"
+    },
+    "quest-detail-event-tbox_red_g-loop.png": {
+      "source": "data/image/quest/land_event.swf",
+      "sourceSha256": "a027f4784a036a7de5fd649fd489edb2113838e675fe29ff5924ac7e293044e9",
+      "sourceFrame": 8,
+      "coordinateSpace": "terrain",
+      "shapeIds": [
+        14,
+        15,
+        16,
+        17
+      ],
+      "nestedFrames": 13,
+      "sourceInstance": "event",
+      "spriteId": 25,
+      "sourceLabel": "tbox_red_g",
+      "x": -10.95,
+      "y": -49.9,
+      "width": 29,
+      "height": 32,
+      "sha256": "945b2ac8757ffe5a474adc1a4aa673edb423caa2cd19ea5bfafdb2e6e3c9a87d"
+    },
+    "quest-detail-sub-event-tbox_red_g-loop.png": {
+      "source": "data/image/quest/land_subevent.swf",
+      "sourceSha256": "25153e5cf9ee0b0babec7437384d4efde122702a9857a7032fe941dc9285a2d9",
+      "sourceFrame": 7,
+      "coordinateSpace": "terrain",
+      "shapeIds": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "nestedFrames": 13,
+      "sourceInstance": "subevent",
+      "spriteId": 25,
+      "sourceLabel": "tbox_red_g",
+      "x": 27.0,
+      "y": -55.9,
+      "width": 29,
+      "height": 29,
+      "sha256": "f1f16fd2740572759fc168daf27641ba605ce8103b2ca79df698c155d2d9fde3"
     }
   },
   "searchThumbnails": {
@@ -25812,7 +25854,16 @@
         "x": -10.95,
         "y": -46.1,
         "width": 26,
-        "height": 29
+        "height": 29,
+        "loop": {
+          "file": "quest-detail-event-tbox_red_g-loop.png",
+          "x": -10.95,
+          "y": -49.9,
+          "width": 29,
+          "height": 32,
+          "frames": 13,
+          "framesPerSecond": 40.8
+        }
       },
       "tbox_green_s": {
         "file": "quest-detail-event-tbox_green_s.png",
@@ -25863,7 +25914,16 @@
         "x": 27.0,
         "y": -52.1,
         "width": 26,
-        "height": 26
+        "height": 26,
+        "loop": {
+          "file": "quest-detail-sub-event-tbox_red_g-loop.png",
+          "x": 27.0,
+          "y": -55.9,
+          "width": 29,
+          "height": 29,
+          "frames": 13,
+          "framesPerSecond": 40.8
+        }
       },
       "tbox_green_s": {
         "file": "quest-detail-sub-event-tbox_green_s.png",

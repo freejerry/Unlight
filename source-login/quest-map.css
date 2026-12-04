@@ -638,6 +638,7 @@
 .quest-map-detail-land, #quest-map-detail-back { pointer-events: auto; }
 .quest-map-detail-commands > :enabled { pointer-events: auto; }
 .quest-map-detail-sprite { pointer-events: none; }
+.quest-map-detail-loop { background-repeat: no-repeat; }
 #quest-map-detail-back { left: 8px; top: 40px; width: 88px; height: 24px; color: #fff; }
 
 button.quest-map-detail-land {

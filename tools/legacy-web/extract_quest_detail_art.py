@@ -1175,19 +1175,31 @@ class Movie:
             if kind(record) == "buttonRecord" and state in record.attrib["states"].split(",")
         ]
 
-    def primitives(self, placements):
+    def primitives(self, placements, nested_frame=None):
+        """Draw placements with nested sprites on frame 1, or on `nested_frame` (looping) with morph ratios."""
         pieces, shapes = [], []
         for placement in placements:
             shape = self.symbol(placement)
             if kind(shape) == "DefineSprite":
-                _, first_frame = self.frame(placement, 1)
-                layers, nested_shapes = self.primitives(first_frame)
+                count = sum(1 for _ in timeline(shape))
+                selector = 1 if nested_frame is None else (nested_frame - 1) % count + 1
+                _, first_frame = self.frame(placement, selector)
+                layers, nested_shapes = self.primitives(first_frame, nested_frame)
                 pieces.extend(layers)
                 shapes.extend(nested_shapes)
+            elif nested_frame is not None and kind(shape) == "DefineMorphShape":
+                shapes.append(self.original_id(placement))
+                pieces.append(morph_frame(shape, translation(placement["matrix"]), int(placement.get("ratio", 0))))
             else:
                 shapes.append(self.original_id(placement))
                 pieces.extend(self.shape(shape, translation(placement["matrix"])))
         return pieces, shapes
+
+    def nested_frames(self, placements):
+        """Frame count of the longest nested sprite loop among the placements (1 without one)."""
+        counts = [sum(1 for _ in timeline(self.symbol(placement))) for placement in placements
+                  if kind(self.symbol(placement)) == "DefineSprite"]
+        return max(counts, default=1)
 
     def shape(self, shape, offset, ratio=0, *, outline_behind_fill=False, preserve_stroke_alpha=False):
         name = kind(shape)
@@ -1422,6 +1434,67 @@ def morph_start(shape, offset):
     return Primitive((x0 + dx, y0 + dy, x1 + dx, y1 + dy), markup)
 
 
+def morph_frame(shape, offset, ratio):
+    """One frame of the chest sparkle: SWF morphs interpolate edges, gradient stops and matrix by ratio/65535."""
+    t = ratio / 65535
+    def lerp(a, b):
+        return a + (b - a) * t
+    fill = shape.find(f"{NS}fillstyle")
+    scale = [re.fullmatch(r"s([\d.]+),([\d.]+) t0,0", fill.attrib[key]) for key in ("startMatrix", "endMatrix")]
+    if fill.attrib["type"] != "18" or not all(scale):
+        raise ValueError("Unexpected original chest sparkle gradient")
+    sx, sy = (lerp(float(scale[0][axis]), float(scale[1][axis])) for axis in (1, 2))
+    entries = fill.attrib["gradient"].split()
+    stops = []
+    for positions, colors in zip(entries[::2], entries[1::2], strict=True):
+        start_position, end_position = map(int, positions.split(","))
+        start_color, end_color = (bytes.fromhex(color[1:7]) for color in colors.split(","))
+        color = bytes(round(lerp(a, b)) for a, b in zip(start_color, end_color, strict=True)).hex()
+        stops.append(f'<stop offset="{lerp(start_position, end_position) / 255}" stop-color="#{color}"/>')
+    sides = []
+    for side in ("start", "end"):
+        point, records = (0, 0), []
+        for record in shape.find(f"{NS}{side}"):
+            attrs = record.attrib
+            if kind(record) == "styleChange":
+                point = (int(attrs.get("dx", 0)), int(attrs.get("dy", 0)))
+                records.append(("M", point))
+            elif kind(record) == "line":
+                end = (point[0] + int(attrs["dx"]), point[1] + int(attrs["dy"]))
+                records.append(("L", ((point[0] + end[0]) / 2, (point[1] + end[1]) / 2), end))
+                point = end
+            elif kind(record) == "curve":
+                control = (point[0] + int(attrs["cdx"]), point[1] + int(attrs["cdy"]))
+                point = (control[0] + int(attrs["dx"]), control[1] + int(attrs["dy"]))
+                records.append(("Q", control, point))
+            else:
+                raise ValueError(f"Unexpected morph edge {kind(record)}")
+        sides.append(records)
+    start, end = sides
+    if len(start) != len(end) or [record[0] == "M" for record in start] != [record[0] == "M" for record in end]:
+        raise ValueError("Unpaired original chest sparkle morph edges")
+    commands = []
+    for a, b in zip(start, end, strict=True):
+        points = [f"{lerp(p[0], q[0])},{lerp(p[1], q[1])}" for p, q in zip(a[1:], b[1:], strict=True)]
+        if a[0] == "M":
+            commands.append(f"M{points[0]}")
+        elif a[0] == b[0] == "L":
+            commands.append(f"L{points[1]}")
+        else:  # A straight edge morphing with a curve is a curve whose control point is the line's midpoint.
+            commands.append(f"Q{points[0]} {points[1]}")
+    commands.append("Z")
+    dx, dy = offset
+    box = [lerp(a, b) for a, b in zip(bounds({"bounds": shape.attrib["startBounds"]}),
+                                      bounds({"bounds": shape.attrib["endBounds"]}), strict=True)]
+    gradient = f'gradient-{shape.attrib["id"]}-{ratio}'
+    markup = (
+        f'<g transform="translate({dx} {dy})"><defs><radialGradient id="{gradient}" gradientUnits="userSpaceOnUse" '
+        f'cx="0" cy="0" r="16384" gradientTransform="scale({sx} {sy})">{"".join(stops)}</radialGradient></defs>'
+        f'<path fill="url(#{gradient})" d="{" ".join(commands)}"/></g>'
+    )
+    return Primitive((box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy), markup)
+
+
 def png_bytes(image):
     stream = BytesIO()
     image.save(stream, format="PNG", optimize=True)
@@ -1603,7 +1676,7 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
 
 
 def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character_change=False, battle_bonus=False, raid_hud=False, rage_pawns=False,
-            chat_tabs=False, watch_avatar=False, hand_slot=False, fog=False):
+            chat_tabs=False, watch_avatar=False, hand_slot=False, fog=False, event_loops=False):
     manifest_path = art / "sources.json"
     manifest = json.loads(manifest_path.read_text())
     if manifest["assetRevision"] != REVISION:
@@ -1614,7 +1687,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
     castle_art = {name: layer for name, layer in manifest["layers"].items()
                   if castle_stages and name.startswith("quest-battle-stage00-")}
     selective = (move_faces or battle_stages or character_change or battle_bonus or chat_tabs or watch_avatar
-                 or raid_hud or rage_pawns or hand_slot or fog)
+                 or raid_hud or rage_pawns or hand_slot or fog or event_loops)
     if not selective:
         manifest["layers"] = {
             name: layer for name, layer in manifest["layers"].items()
@@ -1643,6 +1716,23 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         return publish(source, f"quest-{art_set}-{filename}.png", png_bytes(image), geometry,
                        coordinate_space, frame, shapeIds=shapes,
                        bitmapIds=[piece.bitmap_id for piece in pieces if piece.bitmap_id is not None], **extra)
+
+    def nested_loop(source, filename, objects, coordinate_space, index, count, **extra):
+        """A horizontal strip of every frame of a nested sprite loop (the gold chest sparkle), drawn in one box."""
+        drawn = [source.primitives(objects, frame) for frame in range(1, count + 1)]
+        frames = [pieces for pieces, _ in drawn]
+        shapes = list(dict.fromkeys(shape for _, ids in drawn for shape in ids))
+        crop = tuple(function(piece.bounds[axis] for pieces in frames for piece in pieces)
+                     for function, axis in ((min, 0), (min, 1), (max, 2), (max, 3)))
+        images = [rasterize(pieces, crop)[0] for pieces in frames]
+        width, height = images[0].size
+        strip = Image.new("RGBA", (width * count, height))
+        for frame, image in enumerate(images):
+            strip.paste(image, (frame * width, 0))
+        geometry = dict(x=crop[0] / TWIPS, y=crop[1] / TWIPS, width=width, height=height)
+        layer = publish(source, f"quest-detail-{filename}.png", png_bytes(strip), geometry, coordinate_space, index,
+                        shapeIds=shapes, nestedFrames=count, **extra)
+        return dict(layer, frames=count, framesPerSecond=QUEST_STAGE_FRAME_RATE)
 
     def battle_far_jpeg(far, filename):
         _, placements = next(timeline(far.root))
@@ -2175,6 +2265,17 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
             manifest["battle"]["hud"]["hand"]["slotGlow"] = hand_slot_glow()
         if fog:
             manifest["battle"]["hud"]["fog"] = {"mist": fog_mist()}
+        if event_loops:
+            for key, name, instance, filename in (("events", "land_event", "event", "event"),
+                                                  ("subEvents", "land_subevent", "subevent", "sub-event")):
+                source = movie(name)
+                placed = source.instance(instance)
+                for selector, layer in manifest["detail"][key].items():
+                    index, objects = source.frame(placed, selector)
+                    if (count := source.nested_frames(objects)) > 1:
+                        layer["loop"] = nested_loop(
+                            source, f"{filename}-{selector}-loop", objects, "terrain", index, count,
+                            sourceInstance=instance, spriteId=source.original_id(placed), sourceLabel=selector)
         if chat_tabs:
             manifest["battle"]["hud"]["chat"]["tabs"] = chat_tab_art()
             manifest["battle"]["hud"]["chat"]["talk"] = chat_talk_art()
@@ -2429,6 +2530,10 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
                 **({"nestedAnimationFrame": 1} if any(kind(source.symbol(item)) == "DefineSprite" for item in objects) else {}),
                 **({"sourceLabel": selector} if isinstance(selector, str) else {}),
             )
+            if (count := source.nested_frames(objects)) > 1:
+                selected[str(selector)]["loop"] = nested_loop(
+                    source, f"{filename}-{selector}-loop", objects, coordinate_space, index, count,
+                    sourceInstance=instance, spriteId=source.original_id(placed), sourceLabel=selector)
         return selected
 
     panel = movie("map_data")
@@ -2505,6 +2610,8 @@ if __name__ == "__main__":
     parser.add_argument("--character-change", action="store_true",
                         help="refresh only the source character change scene artwork")
     parser.add_argument("--chat-tabs", action="store_true", help="refresh only the Game/Match chat tab buttons")
+    parser.add_argument("--event-loops", action="store_true",
+                        help="refresh only the looping nested sprite strips of the quest map events (gold chest sparkle)")
     parser.add_argument("--watch-avatar", action="store_true",
                         help="refresh only the Watch spectator sign and room-out button")
     parser.add_argument("--rage-pawns", action="store_true",
@@ -2520,4 +2627,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     extract(args.asset_root, args.art_dir, args.swfdump, args.move_face, args.battle_stage,
             args.character_change, battle_bonus=args.battle_bonus, raid_hud=args.raid_hud, rage_pawns=args.rage_pawns, chat_tabs=args.chat_tabs,
-            watch_avatar=args.watch_avatar, hand_slot=args.hand_slot, fog=args.fog)
+            watch_avatar=args.watch_avatar, hand_slot=args.hand_slot, fog=args.fog,
+            event_loops=args.event_loops)
