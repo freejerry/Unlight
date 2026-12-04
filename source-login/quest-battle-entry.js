@@ -3526,7 +3526,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     passiveBadges?.setShown(false);
     battle.dataset.characterChangeKind = kind;
     battle.dataset.characterChangePresentation = 'changing';
-    void Promise.all([presentChangedActors(), closeMoveCutIns()]).then(([settled]) => settled, () => false).then(settled => {
+    presentation.done = Promise.all([presentChangedActors(), closeMoveCutIns()]).then(([settled]) => settled, () => false).then(settled => {
       for (const write of changeLines.splice(0)) write();
       if (signal.aborted || !isCurrent() || characterPresentation !== presentation) return;
       presentation.settled = settled;
@@ -3937,6 +3937,11 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   async function presentDuelResult() {
     if (audience) return presentWatchFinish(latest.outcome.duel);
+    // SC41 right after a dead character change (the turn-18 limit): Flash queues endGame behind the change's
+    // view sequence, so the 1.5 s pause and the bring-off start once the new character stands.
+    const changing = characterPresentation;
+    if (changing && !changing.settled) await changing.done.catch(() => {});
+    if (signal.aborted || !isCurrent()) return;
     drawing?.controller.abort();
     onBattleFinish?.();
     void closeMoveCutIns();
