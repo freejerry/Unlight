@@ -449,7 +449,7 @@ Q1 以重生艾伯李斯特 #2001 裝備 #208，對局種子 0。前五回合使
 
 Q20018 第 6 回合已用同一副牌組及種子在兩版對照。繁中 Flash 拍到重洗前 3 張及普通補牌後 41 張，並實際確認移動取得 `SC48`。新版拍到 3、46、41 張，核對五張敵方普通牌保持牌背，事件牌不扣牌庫，等 `SC46` 才開放移動。原版 46 的依據為顯示牌堆增加 `SC101(43)` 的原始碼及實收封包。原版 41 張的畫面也拍到稍後的敵方機會卡進場，其四張補牌屬於下一筆 `SC102`。 [兩版畫面、封包與重跑方式](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/q20018/README.md)
 
-Q20018 第 11 回合的重洗由機會卡觸發。[機會卡重洗](#機會卡觸發的牌庫重洗)已有獨立的回覆及動畫流程。潔米「特洛伊擴散」及其他技能所觸發的牌庫變更仍待驗收。 [Q20018 原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/source/q20018-deck-and-chance.json)
+Q20018 第 11 回合的重洗由機會卡觸發。[機會卡重洗](#機會卡觸發的牌庫重洗)已有獨立的回覆及動畫流程。潔米「特洛伊擴散」（Feats.csv 技能編號 400，原版 `FEAT_JOKER`）由 `CharaCard#finish_joker_feat` 呼叫 `append_joker_card_event`，送出 `SC101(1)` 後才是技能加成 `SC97` 與技能使用 `SC110`，Flash 依命令佇列先跑 `DeckArea.initDeck` 的加一與放牌音，再播加成與特寫。新版原先只認潔米 #701、技能 1410、第 1 回合；現改為三種技能等級 1410、1411、1412、任何回合，也接受沒有加成的敵方使用（CPU 10392「潔米」），並把牌堆加一移到加成與特寫之前（2026-12-04）。固定封包測試 `check_battle_fixture.py` 通過（牌堆 42 → 43 早於特寫）；原版 Ruby 以 #704（技能 1411）實跑，`capture_quest_buffs.py --roster 704 --map 1 --move-face 5 --meek` 第 1 回合收到 `SC47`、`SC101`、`SC97`、`SC110`、`SC48`，新版牌堆在揭牌時由 42 變 43。 [Q20018 原版封包](/workspace/shared/unlight-web-port/flash-parity/quest-deck-reshuffle/source/q20018-deck-and-chance.json)
 
 #### 手牌縮放與換列
 

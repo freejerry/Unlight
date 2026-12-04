@@ -87,6 +87,8 @@ def main():
                         help="Rest the pointer on each Quest page help owner, save hover-*.png and stop")
     parser.add_argument("--change-turn", type=int, action="append", default=[],
                         help="Press the Move phase's change command on this battle turn (dataset turn, 1-based)")
+    parser.add_argument("--move-face", type=int, default=0,
+                        help="Drop one Move card of this face type (5 special, the E of E1+) every Move phase, for movement feats such as E1+")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -384,7 +386,8 @@ def main():
         try:
             cm.play_to_finish({"host": page}, args.out, seconds=args.seconds, aggressive=True, on_tick=shoot,
                               attack_face={"host": args.attack_face}, meek=("host",) if args.meek else (),
-                              change_turns=tuple(args.change_turn))
+                              change_turns=tuple(args.change_turn),
+                              move_face={"host": args.move_face} if args.move_face else None)
         finally:
             # The Quest wire, for a battle that stops on a reply the client cannot place.
             (args.out / "wire.json").write_text(json.dumps(page.evaluate("globalThis.__wire ?? []")))
@@ -398,7 +401,8 @@ def main():
             print(round(time.monotonic(), 1), "battle", number, flush=True)
             cm.play_to_finish({"host": page}, out, seconds=args.seconds, aggressive=True, on_tick=shoot,
                               attack_face={"host": args.attack_face}, meek=("host",) if args.meek else (),
-                              change_turns=tuple(args.change_turn))
+                              change_turns=tuple(args.change_turn),
+                              move_face={"host": args.move_face} if args.move_face else None)
         page.wait_for_timeout(1500)
         page.screenshot(path=str(args.out / "quest-finished.png"))
         confirm = page.locator("#quest-battle-result-ok:not([disabled])")

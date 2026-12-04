@@ -3817,15 +3817,16 @@ async function renderBattleHud(battle, sourceAvatar, {
       }
     }
     if (!await settleMoveTable()) return;
-    await moveSettlementLead();
-    if (signal.aborted || !isCurrent()) return;
-    await moveDistanceStart;
-    if (signal.aborted || !isCurrent()) return;
-    // The original queues DeckArea.initDeck before the feat and Move result from the same settlement.
+    // CharaCard#finish_joker_feat sends SC101 ahead of the feat bonus and use, and QuestView runs DeckArea.initDeck
+    // from that packet before the next command: the stock grows before the bonus notice and the feat cut-in.
     for (const { count } of result.deckAdditions ?? []) {
       await deck.rebuild(count, signal);
       if (signal.aborted || !isCurrent()) return;
     }
+    await moveSettlementLead();
+    if (signal.aborted || !isCurrent()) return;
+    await moveDistanceStart;
+    if (signal.aborted || !isCurrent()) return;
     hands.opponentTable.hidden = false;
     // Duel.determineMovePhase (SC48): the initiative line unless a heal in the last Move result marked the stay heal.
     if (result.playerInitiative && !stayHealDone) charaVoice(VOICE_SITUATION.initiative, 0, 0, VOICE_METHOD.exclusive);

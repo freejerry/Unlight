@@ -415,8 +415,8 @@ const QUEST_PASSIVE_USED_REPLY = 111;
 const QUEST_CREATOR_PASSIVE = 7;
 const QUEST_CREATOR_CARD = 20020;
 const QUEST_FIRE_GODDESS_CARD = 20011;
-const QUEST_JAIME_CARD = 701;
-const QUEST_SPREAD_OF_TROY_FEAT = 1410;
+// Feats.csv feat_no 400 (FEAT_JOKER, Spread of Troy): Ｔ・スキャッター 1410, 1411 and ExＴ・スキャッター 1412.
+const QUEST_SPREAD_OF_TROY_FEATS = new Set([1410, 1411, 1412]);
 const QUEST_FEAT_BONUS_TYPE = 4;
 const QUEST_PASSIVE_BADGE_LIMIT = 4; // Original CharaCard#init_event passive registration limit.
 // Heal 1 to 3, cure, curse 1 to 5, poison cup and virus. 10 (速攻) names a Ruby event that does not exist.
@@ -3804,8 +3804,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   function stageMoveDeckAddition(reply) {
-    if (turn !== 1 || roster.player.cards[roster.player.activeIndex]?.cardId !== QUEST_JAIME_CARD
-        || !readyFeats.has(QUEST_SPREAD_OF_TROY_FEAT) || moveDeckProof === 'confirmed') return;
+    // CharaCard#finish_joker_feat: append_joker_card_event (SC101) comes before the feat use of either side.
+    if (moveDeckProof?.featId) return;
     const first = moveDeckProof === undefined;
     moveDeckProof = null;
     if (!first) return;
@@ -4252,7 +4252,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     if (usedFeats.length > QUEST_FEAT_HISTORY_LIMIT) usedFeats.splice(0, usedFeats.length - QUEST_FEAT_HISTORY_LIMIT);
   }
 
-  function receiveFeat(reply, precedingMoveFeatBonus) {
+  function receiveFeat(reply, precedingMoveDeck) {
     const { kind, player, featId } = readQuestFeatReply(reply);
     if (kind === 'sealed') {
       if (!player || !readyFeats.size) return false;
@@ -4267,7 +4267,11 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     }
     if (kind === 'off') return readyFeats.delete(featId);
     const readyChanged = player && readyFeats.delete(featId);
-    if (precedingMoveFeatBonus && readyChanged && featId === QUEST_SPREAD_OF_TROY_FEAT) moveDeckProof = 'confirmed';
+    // The player's use follows its feat bonus; a CPU use (no bonus) follows the stock reply directly.
+    if (QUEST_SPREAD_OF_TROY_FEATS.has(featId)
+        && (player ? precedingMoveDeck === 'bonus' && readyChanged : precedingMoveDeck === 'stock')) {
+      moveDeckProof = Object.freeze({ player, featId });
+    }
     const combat = phase === 'moved' && exchange?.playerAttacks != null;
     const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
     if (unrevealedFeats.length >= QUEST_FEAT_HISTORY_LIMIT) throw new SessionError('protocol');
@@ -5458,8 +5462,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       publishBattlePhase(true);
       return;
     }
-    const precedingMoveFeatBonus = moveDeckProof === 'bonus';
-    if (moveDeckProof === 'stock' || precedingMoveFeatBonus) moveDeckProof = null;
+    const precedingMoveDeck = moveDeckProof === 'stock' || moveDeckProof === 'bonus' ? moveDeckProof : null;
+    if (precedingMoveDeck) moveDeckProof = null;
     const precedingChancePlacement = chancePlacement;
     chancePlacement = undefined;
     const lostOpponentChance = Boolean(opponentChance && reply.command !== QUEST_CHANCE_DEAL_REPLY);
@@ -5499,7 +5503,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       }
       if (QUEST_FEAT_REPLIES.includes(reply.command)) {
         if (turn !== null && phase !== 'uncertain' && exchange?.phase !== 'uncertain' && !duelFinish && !questFinish) {
-          combatChanged = receiveFeat(reply, precedingMoveFeatBonus);
+          combatChanged = receiveFeat(reply, precedingMoveDeck);
         }
         return;
       }
@@ -5806,9 +5810,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
           }
           if (phase !== 'settling') throw new SessionError('protocol');
           result = readQuestMoveResultReply(reply);
-          if (moveDeckProof === 'confirmed') {
+          if (moveDeckProof?.featId) {
             result.deckAdditions = Object.freeze([Object.freeze({
-              command: QUEST_DECK_INIT_REPLY, count: 1, player: true, featId: QUEST_SPREAD_OF_TROY_FEAT,
+              command: QUEST_DECK_INIT_REPLY, count: 1, player: moveDeckProof.player, featId: moveDeckProof.featId,
             })]);
           }
           moveDeckProof = undefined;
