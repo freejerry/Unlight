@@ -117,7 +117,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   async function preparePersistentHolds(tracks = []) {
     if (reducedMotion.matches) return [];
     const decoded = await Promise.all(tracks.map(async track => {
-      const layer = segments.find(segment => segment.stopFrame === track.fromFrame)?.holdLayers
+      // A track names its own atlas when the stop it starts from has no layered hold.
+      const layer = track.layer ?? segments.find(segment => segment.stopFrame === track.fromFrame)?.holdLayers
         ?.find(layer => layer.sheet && layer.file === track.holdFiles?.[0]
           && (track.depth === undefined || layer.depth === track.depth));
       const image = await read(layer).catch(() => null);

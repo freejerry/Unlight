@@ -1008,6 +1008,28 @@
     "chapter-2-play-335-357.webp": "5aedcf269b6fc47471f07c43a2842a2686c72d787a2f91cd1c628cae25b43654",
     "chapter-2-hold-357.webp": "24805af250a4fba0b98f96ad8eda1c828e682a968d2dfe41fec16c32194d4e53",
     "chapter-2-stop-368.png": "ae1a31b7f8d444c8db1da730a66fcd7e5c1b694154a7993199f099a783169e88",
-    "chapter-2-play-358-368.webp": "3d12a5cbae9cbaeaed48f096cbc961b9dd9bcfe1e0e9e85a40dac65793722ec4"
-  }
+    "chapter-2-play-358-368.webp": "3d12a5cbae9cbaeaed48f096cbc961b9dd9bcfe1e0e9e85a40dac65793722ec4",
+    "chapter-2-carry-cursor.webp": "f4cbacae85255866c556e495a4d85c894cf160aff6003c52270fc9c221ccd987"
+  },
+  "persistentHolds": [
+    {
+      "fromFrame": 153,
+      "throughFrame": 167,
+      "holdFiles": [
+        "chapter-2-carry-cursor.webp"
+      ],
+      "layer": {
+        "file": "chapter-2-carry-cursor.webp",
+        "x": 492,
+        "y": 29,
+        "width": 3,
+        "height": 10,
+        "sheet": {
+          "columns": 24,
+          "frames": 24,
+          "phase": 0
+        }
+      }
+    }
+  ]
 }
