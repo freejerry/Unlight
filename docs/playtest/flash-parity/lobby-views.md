@@ -295,7 +295,8 @@
 - 新版：`SC54` 的每列解析成通知收據，與成就、任務禮物共用同一佇列；所有來自通知內容的收據關閉後才送 `CS37`。假資料用 `tools/legacy-server/lobby-notice-fixture.rb`（依各原始寫入點的格式，透過原版 `Avatar#write_notice` 寫入），兩個擷取工具都讀環境變數 `LOBBY_NOTICES`。
 - 實跑（2026-12-04）：`LOBBY_NOTICES=1,8,10,11,12,13,14,21,23`，新版 `capture_quest_buffs.py --list-only`，Flash `capture_quest_flash.py --click 462,240 --click 736,21` 後連按 OK (380,550)。兩版都是 26 則、順序相同（新手禮物 10 則的順序也一致），看完後 SQLite 通知內容清空、`sale_type` 1 與 `sale_limit_at` 兩小時後都寫入。 [並排：邀請、好友完成任務、特賣、新手禮物、補償](images/lobby-notices-flash-vs-new.jpg) · [解析](../../../app/client/src/model/LobbyNotice.as#L208) · [面板](../../../app/client/src/view/scene/lobby/NoticePanel.as#L1029)
 - 同時修正：配件說明的 `__POW__` 依 `AvatarPart#trans_caption` 換成數值（例：貪婪的權杖 III「GEM獲得量增加200%」），道具清單與獎品卡共用。
-- 未完成：抽獎券圖示上的白色「UNLIGHT」字是 `item_c_d000.swf` 內的 DefineText（嵌入字型），現有向量轉換略過文字，新版的券面沒有這行字（成就獎勵卡同樣受影響）。特賣開始後 Flash 大廳左上角會出現「Sale 10 %off」標示與倒數，新版尚未移植。
+- 抽獎券的「UNLIGHT」字（2026-12-04 補上）：這行白字是 `item_c_d000.swf` 的 DefineText（版本 1，RGB 色，swfdump 印成 `#FFFFFF00` 但 Flash 照畫），用嵌入字型。向量轉換原本略過這類文字，現在用固定版 FFDec 匯出該文字的 SVG 字形，再套 sprite 5 的擺放矩陣，道具清單與獎品卡共用同一張圖。重抽時發現本機 librsvg 2.58 對近乎奇異的 `gradientTransform` 會漏畫「tic」三字的漸層，線性漸層改寫成等價的兩端點，重抽結果與之前的圖逐像素相同。實跑 `LOBBY_NOTICES=23`（被邀請）：兩版券面紅帶上都是倒向的「UNLIGHT」。 [並排](images/lobby-ticket-flash-vs-new.png) · [擷取工具](../../../tools/legacy-web/extract_lobby_achievement_art.py)
+- 特賣標示（2026-12-04 補上）：`Entrance.initSaleMC` 用入口 SWF 的 `sale`（點陣 146，192×24，(8.05,146.05)），折扣 Label (35,143) 40×40 白色 bradley 20 置中，剩餘時間 Label (85,147) 90×20 用 `ApRemainArea`（白色 minchoB 9）。剩餘時間是 `剩餘時間[TimeFormat.toString]`，90px 放不下，Flex `truncateToFit` 截成「剩餘時間[01:59...」，新版照樣截斷。`Avatar.isSaleTime` 看的是伺服器最後送來的剩餘秒數是否大於 0：登入資料（Data 頭像資訊的 sale_type、sale_limit_rest_time）與 `sc_update_sale_rest_time`（Lobby SC55）都會更新；開始時淡入、結束時淡出（0.8/1.7 秒 sine-out），每秒重畫，結束後 1.5 秒送 `cs_request_sale_limit_info`（CS38）再確認。任務清單、暗房、付費商店的特賣圖只在 `CONFIG::PAYMENT` 顯示，TCN 建置沒有，不移植。實跑：`LOBBY_NOTICES=13` 看完通知後，兩版左上角都出現「Sale 10 %off 剩餘時間[01:59...」。
 
 ## 公告、事件資訊與聊天
 

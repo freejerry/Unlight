@@ -2,7 +2,7 @@
 """Extract the pinned Lobby Record notices and their reward art.
 
 Usage: python3 -B tools/legacy-web/extract_lobby_achievement_art.py ASSETS OUTPUT \
-    --swfdump /path/to/swfdump --mincho-font /path/to/wt004.ttf
+    --swfdump /path/to/swfdump --mincho-font /path/to/wt004.ttf --ffdec /tmp/ffdec/ffdec.jar
 """
 
 import argparse
@@ -196,10 +196,11 @@ def character_faces(assets, ids):
     return faces, sources
 
 
-def item_icon(assets, swfdump, source_path, digest, frame):
+def item_icon(assets, swfdump, source_path, digest, frame, ffdec):
     source = Movie(assets, Path(source_path).stem, swfdump, pin=(source_path, digest))
     _, parts = list(timeline(source.root))[frame - 1]
-    artwork, shape_ids = authored_primitives(source, parts, preserve_stroke_alpha=True)
+    # The ticket's white "UNLIGHT" is a DefineText in an embedded font.
+    artwork, shape_ids = authored_primitives(source, parts, preserve_stroke_alpha=True, ffdec=ffdec)
     image, x, y = rasterize(artwork)
     return image, x, y, shape_ids
 
@@ -259,7 +260,7 @@ def extract(args):
     faces = {}
     for id, (path, digest, frame) in ITEMS.items():
         # ItemCardClip positions AvatarItemImage at the same original local anchor as GemCardClip.
-        icon, x, y, shape_ids = item_icon(args.assets, args.swfdump, path, digest, frame)
+        icon, x, y, shape_ids = item_icon(args.assets, args.swfdump, path, digest, frame, args.ffdec)
         filename = f"item-{id}.png"
         publish(filename, png_bytes(icon), (path, digest), sourceFrame=frame, shapeIds=shape_ids, anchor=[83, 100])
         faces[id] = {
@@ -308,4 +309,5 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--swfdump", type=Path, required=True)
     parser.add_argument("--mincho-font", type=Path, required=True)
+    parser.add_argument("--ffdec", type=Path, required=True, help="Pinned FFDec jar, for embedded-font text")
     extract(parser.parse_args())

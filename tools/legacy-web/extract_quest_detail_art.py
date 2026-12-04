@@ -1367,10 +1367,21 @@ def color_path(path, color, dx, dy):
 
 
 def gradient_path(path, style, dx, dy):
-    matrix = " ".join(str(value) for value in swf_affine(style["matrix"]))
+    affine = swf_affine(style["matrix"])
     radial = style["type"] in ("18", "19")
     tag = "radialGradient" if radial else "linearGradient"
-    geometry = 'cx="0" cy="0" r="16384"' if radial else 'x1="-16384" y1="0" x2="16384" y2="0"'
+    if radial:
+        geometry = 'cx="0" cy="0" r="16384"'
+        transform = f' gradientTransform="matrix({" ".join(str(value) for value in affine)})"'
+    else:
+        # The SWF square x = -16384..16384 mapped to user space as plain end points: librsvg 2.58 misdraws a
+        # near-singular gradientTransform (the ticket's lettering), and the colors along the line are the same.
+        a, b, c, d, e, f = (float(value) for value in affine)
+        determinant = a * d - b * c
+        rx, ry = d / determinant, -c / determinant
+        scale = 16384 / (rx * rx + ry * ry)
+        geometry = f'x1="{e - scale * rx}" y1="{f - scale * ry}" x2="{e + scale * rx}" y2="{f + scale * ry}"'
+        transform = ""
     if style["type"] == "19":
         geometry += f' fx="{float(style["focalPoint"]) * 16384}" fy="0"'
     gradient = f"gradient-{sha256(repr(style).encode()).hexdigest()[:12]}"
@@ -1381,7 +1392,7 @@ def gradient_path(path, style, dx, dy):
     )
     return (
         f'<g transform="translate({dx} {dy})"><defs><{tag} id="{gradient}" gradientUnits="userSpaceOnUse" '
-        f'{geometry} gradientTransform="matrix({matrix})">{markup}</{tag}></defs>'
+        f'{geometry}{transform}>{markup}</{tag}></defs>'
         f'<path fill="url(#{gradient})" d="{path}"/></g>'
     )
 
@@ -1645,8 +1656,39 @@ def color_transform(pieces, attributes):
     return [Primitive(piece.bounds, f"{start}{piece.markup}{end}", piece.bitmap_id) for piece in pieces]
 
 
-def authored_primitives(source, placements, *, outline_behind_fill=False, preserve_stroke_alpha=False):
-    """Resolve HUD sprites and Flash depth masks, preserving color transforms."""
+FFDEC_SHA256 = "3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3"
+_TEXT_EXPORTS = {}
+
+
+def embedded_text(source, text_id, bounds, ffdec):
+    """A DefineText drawn in its embedded font, from FFDec's SVG export of that text, in the text's twips.
+
+    DefineText (version 1) colors are RGB: swfdump prints them with a 00 alpha although Flash draws them opaque.
+    """
+    key = (source.source, ffdec)
+    if key not in _TEXT_EXPORTS:
+        if sha256(Path(ffdec).read_bytes()).hexdigest() != FFDEC_SHA256:
+            raise ValueError("Use the pinned FFDec build for embedded text")
+        with TemporaryDirectory() as scratch:
+            subprocess.run(["java", "-Djava.awt.headless=true", "-Xmx768m", "-jar", str(ffdec), "-onerror", "abort",
+                            "-format", "text:svg", "-export", "text", scratch, str(source.source)],
+                           check=True, capture_output=True, timeout=300)
+            _TEXT_EXPORTS[key] = {int(path.stem): path.read_text(encoding="utf-8") for path in Path(scratch).glob("*.svg")}
+    svg = ElementTree.fromstring(_TEXT_EXPORTS[key][text_id])
+    inner = "".join(ElementTree.tostring(child, encoding="unicode") for child in svg)
+    inner = re.sub(r"\bns\d+:|xmlns:ns\d+=\"[^\"]*\"", "", inner)
+    inner = re.sub(r'id="([^"]+)"', lambda m: f'id="text{text_id}-{m.group(1)}"', inner)
+    inner = re.sub(r'href="#([^"]+)"', lambda m: f'href="#text{text_id}-{m.group(1)}"', inner)
+    left, top = bounds[:2]
+    # The export's origin is the text bounds' top-left corner, in pixels.
+    return [Primitive(bounds, f'<g transform="matrix(20 0 0 20 {left} {top})">{inner}</g>')]
+
+
+def authored_primitives(source, placements, *, outline_behind_fill=False, preserve_stroke_alpha=False, ffdec=None):
+    """Resolve HUD sprites and Flash depth masks, preserving color transforms.
+
+    With `ffdec`, DefineText (version 1) records are drawn in their embedded fonts instead of being left out.
+    """
     pieces, shapes = [], []
     clip = None
     for part in placements:
@@ -1667,14 +1709,18 @@ def authored_primitives(source, placements, *, outline_behind_fill=False, preser
             child_frame = part.get("spriteFrame", 1)
             children = list(timeline(symbol))[child_frame - 1][1]
             originals, nested_shapes = authored_primitives(source, children, outline_behind_fill=outline_behind_fill,
-                                                           preserve_stroke_alpha=preserve_stroke_alpha)
+                                                           preserve_stroke_alpha=preserve_stroke_alpha, ffdec=ffdec)
             shapes.extend(nested_shapes)
         elif symbol_kind == "DefineButton2":
             children = [button.attrib for button in symbol if kind(button) == "buttonRecord"
                         and part.get("buttonState", "up") in button.attrib["states"].split(",")]
             originals, nested_shapes = authored_primitives(source, children, outline_behind_fill=outline_behind_fill,
-                                                           preserve_stroke_alpha=preserve_stroke_alpha)
+                                                           preserve_stroke_alpha=preserve_stroke_alpha, ffdec=ffdec)
             shapes.extend(nested_shapes)
+        elif symbol_kind == "DefineText" and ffdec:
+            bounds = tuple(int(value) for value in re.findall(r"-?\d+", symbol.attrib["bounds"]))
+            text_id = int(source.binary_ids.get(symbol.attrib["id"], symbol.attrib["id"]))
+            originals = embedded_text(source, text_id, bounds, ffdec)
         elif symbol_kind == "DefineText" and all(hex_alpha(text.attrib["color"]) == 0 for text in symbol):
             continue
         else:
