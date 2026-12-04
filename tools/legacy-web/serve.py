@@ -1175,7 +1175,7 @@ def create_app(
 
             app.router.add_get("/source-login/avatar-levels.json", avatar_level_curve)
             for filename in (
-                "style.css", "login.js", "stage.js", "stage-clock.js", "announce.js", "panel-skin.js", "swf-vector.js", "title-motion.js", "news.js", "bgm.js",
+                "style.css", "login.js", "stage.js", "stage-clock.js", "announce.js", "news-feed.js", "panel-skin.js", "swf-vector.js", "title-motion.js", "news.js", "bgm.js",
                 "onboarding.js", "onboarding.css", "onboarding-tutorial.js", "lobby.js", "lobby.css", "lobby-achievement.js", "lobby-achievement.css",
                 "lobby-tutorial.js", "lobby-tutorial.css",
                 "lobby-ap-tooltip.js", "lobby-ap-tooltip.css", "flex-tooltip.js", "flex-scrollbar.js", "flex-select-list.js", "background-clock.js", "lobby-ranking.js", "lobby-art/ranking.json", "avatar-state.js",

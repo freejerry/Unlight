@@ -1,5 +1,6 @@
 import { mountLobbyRanking } from './lobby-ranking.js';
 import { readNews } from '/news.js';
+import { hasPendingNews, takePendingNews, watchPendingNews } from './news-feed.js';
 import { mountLobbySerial } from './lobby-serial.js';
 import { ERROR_STRINGS } from './error-strings.js';
 import { mountAvatarLayer, prepareLobbyArt } from './avatar-layer.js';
@@ -72,7 +73,6 @@ const layout = `
     </dialog>
   </section>`;
 
-const newsSeen = new Set();
 const defaultFavorite = {
   file: 'favorite.png', source: 'standchara01.swf', name: '艾伯李斯特', x: 0, y: 206, width: 295, height: 458,
 };
@@ -143,38 +143,22 @@ function newsBlocks(news) {
   return blocks;
 }
 
-async function loadNews(view, signal) {
+/** NoticePanel for a TYPE_UPDATE_NEWS notice: the news.xml text it was queued with. */
+function fillNews(view, xmlText) {
   const panel = view.querySelector('#lobby-news');
   const status = panel.querySelector('#lobby-news-status');
   const content = panel.querySelector('#lobby-news-content');
-  panel.dataset.state = 'loading';
-  status.textContent = '正在讀取最新消息…';
+  let news = null;
   try {
-    const response = await fetch('/public/news.xml', {
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-    });
-    if (!response.ok && response.status !== 404) throw new Error('News request failed.');
-    const news = response.ok ? readNews(await response.text()) : null;
-    if (signal.aborted) return false;
-    if (news?.textContent.trim()) {
-      content.replaceChildren(newsBlocks(news));
-      content.hidden = false;
-      panel.dataset.state = 'ready';
-      status.textContent = '最新消息已載入。';
-      status.classList.add('sr-only');
-      return true;
-    } else {
-      panel.dataset.state = 'empty';
-      status.textContent = '目前沒有最新消息。';
-    }
+    news = readNews(xmlText);
   } catch {
-    if (signal.aborted) return false;
-    panel.dataset.state = 'error';
-    status.textContent = '暫時無法讀取最新消息。';
+    // The text field shows nothing for a feed it cannot read.
   }
-  return false;
+  content.replaceChildren(news ? newsBlocks(news) : '');
+  content.hidden = false;
+  panel.dataset.state = 'ready';
+  status.textContent = '最新消息已載入。';
+  status.classList.add('sr-only');
 }
 
 export function bindLobbyFriendIndicator(trigger, { session, signal }) {
@@ -388,7 +372,6 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const waitingNotices = [];
   let ready = false;
   let checkingAchievements = false;
-  let newsAvailable = false;
   const achievements = mountLobbyAchievementNotices(view, {
     signal,
     returnFocus: focus,
@@ -436,14 +419,13 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     if (!ready || checkingAchievements || signal.aborted || news.open || record.isOpen() || item.isOpen() || friend.isOpen()) return;
     if (waitingNotices.length) {
       achievements.enqueue(waitingNotices.splice(0));
-    } else if (newsAvailable && !newsSeen.has(session.playerId) && !achievements.hasPending() &&
-        document.activeElement === title) {
+    } else if (hasPendingNews() && !achievements.hasPending() && document.activeElement === title) {
+      fillNews(view, takePendingNews());
       news.showModal();
       // The text has no height until the panel opens: measure it now and start at the first line, as the TextArea does.
       syncNewsScroll();
       news.querySelector('#lobby-news-content').scrollTop = 0;
       syncNewsScroll();
-      newsSeen.add(session.playerId);
     }
   }
 
@@ -500,12 +482,8 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   void prepareLobbyArt(view, signal);
   title.focus({ preventScroll: true });
   const entrance = (fadeIn && playLobbyArrival(view)) ?? host.getAnimations().find(animation => animation.animationName === 'login-destination-in');
-  if (!newsSeen.has(session.playerId)) {
-    void loadNews(view, signal).then(available => {
-      newsAvailable = available;
-      presentNotices();
-    });
-  }
+  // The news queued when news.xml was first read, or later changed, waits in LobbyNotice until a Lobby shows it.
+  watchPendingNews(presentNotices, signal);
   // LobbyView refreshes the avatar and checks notices after its entrance threads join.
   void Promise.allSettled([avatarArrival, entrance?.finished]).then(() => {
     if (signal.aborted) return;

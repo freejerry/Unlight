@@ -19,10 +19,13 @@ import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
 import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { startAnnounce } from './announce.js';
+import { listenNewsChange } from './news-feed.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
 
 const stage = document.querySelector('#stage');
-// The first TitleView.show: Announce.init through the LobbyView it builds.
+// The first TitleView.show builds a LobbyView: its NoticePanel first touches News, which reads news.xml, and its
+// constructor runs Announce.init.
+listenNewsChange();
 startAnnounce(stage);
 const postLogin = document.querySelector('#post-login');
 const form = document.querySelector('#login');
@@ -426,7 +429,8 @@ function returnToTitle(session, reason, focus = true) {
   currentAttempt?.restoreTitleMusic?.();
   changeScreen('title');
   setStageRate(BASE_FPS);
-  // TitleView.show builds a new LobbyView, whose constructor starts one more Announce.
+  // TitleView.show builds a new LobbyView, with one more NoticePanel listening for news changes and one more Announce.
+  listenNewsChange();
   startAnnounce(stage);
   showStatus('idle');
   if (reason && reason !== 'closed') {
@@ -583,6 +587,8 @@ async function openLobbyScene(session, name) {
   const returnFocus = `#lobby-${name}-open`;
   const helpHash = name === 'raid' ? raidHelpHash : '';
   raidHelpHash = '';
+  // LobbyView.raid builds a RaidView, whose NoticePanel also waits for the next news change.
+  if (name === 'raid') listenNewsChange();
   lobbyRoute = route;
   lobby.inert = true;
   stage.dataset.lobbyTransition = 'out';
