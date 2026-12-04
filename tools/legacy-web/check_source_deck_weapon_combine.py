@@ -1202,6 +1202,82 @@ def check_cancelled_binder_ranks(browser, args):
         (args.screens / "native-binder-rank-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 
 
+def check_flash_tray_rules(browser, args):
+    """CombineEditDeck#checkCardSetList and getNowUseMaxNum on a Lv5 #9005 with extra base materials."""
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    avatar_id = profile[0]
+    assert flags == 0
+    before = snapshot(args, avatar_id, player_id)
+
+    def ids(card_id):
+        return [row[1] for row in before["slots"] if row[3] == card_id]
+
+    (base_id,) = ids(9005)
+    holy, (jade,), (codex,) = ids(5001), ids(5021), ids(5022)
+    assert len(holy) == 3, before["slots"]
+    page, stage, peers, errors, trace, initial = open_synthesis_fixture(browser, args, player_id, observe_exchange=True)
+    data = physical_row(initial, base_id)["combinedData"]
+    assert (data["base"], data["baseMax"], data["level"]) == ([1, 0, 0, -1], 2, 5), data
+
+    def shot(label):
+        page.mouse.move(548, 655)
+        capture(stage, args.screens, f"native-tray-rules-{label}.png", animations="allow")
+
+    deck, binder, _ = weapon_tab(stage)
+    binder.locator(f'button[data-slot-inventory-id="{base_id}"]').click()
+    deck.locator("#lobby-deck-combine-open").click()
+    scene = deck.locator("#lobby-deck-combine")
+    expect(scene.locator('[data-combine-slot="0"]')).to_have_attribute("data-inventory-id", str(base_id), timeout=TIMEOUT)
+    alert = stage.locator('#login-alert[data-kind="lobby-deck-combine-rejected"]')
+    submit = scene.locator("#lobby-deck-combine-submit")
+
+    def tile(card_id):
+        return scene.locator(f'#lobby-deck-combine-binder button[data-card-id="{card_id}"]')
+
+    def refused(card_id, title, message, label):
+        drag_to_stage(page, stage, tile(card_id), 165, 593)
+        expect(alert.locator("#login-alert-title")).to_have_text(title, timeout=TIMEOUT)
+        expect(alert.locator("#login-alert-message")).to_have_text(message)
+        shot(label)
+        alert.locator("#login-alert-ok").click()
+        expect(alert).to_have_count(0)
+
+    refused(5022, "警告", "此組合並不會產生效果", "codex-before-jade")
+    drag_to_stage(page, stage, tile(5001), 165, 593)
+    slot = scene.locator('[data-combine-slot="1"]')
+    expect(slot).to_have_attribute("data-quantity", "1", timeout=TIMEOUT)
+    drag_to_stage(page, stage, tile(5001), 165, 593)
+    expect(slot).to_have_attribute("data-quantity", "2")
+    expect(scene.locator("#lobby-deck-combine-quantity-1-increase")).to_have_count(0)
+    refused(5001, "警告", "此卡片無法再追加", "holy-over-base-max")
+    drag_to_stage(page, stage, tile(5021), 165, 593)
+    expect(scene.locator('[data-combine-slot="2"]')).to_have_attribute("data-inventory-id", str(jade), timeout=TIMEOUT)
+    scene.locator("#lobby-deck-combine-quantity-1-increase").click()
+    expect(slot).to_have_attribute("data-quantity", "3")
+    expect(scene.locator("#lobby-deck-combine-quantity-1-increase")).to_have_count(0)
+    expect(submit).to_be_enabled()
+    assert not trace["sent"] and not trace["replies"]
+    shot("staged")
+    submit.click()
+    presentation = scene.locator("#lobby-deck-combine-presentation")
+    expect(presentation).to_be_visible(timeout=TIMEOUT)
+    (sent,) = [row["physicalIds"] for row in trace["sent"]]
+    assert sent[0] == base_id and sorted(sent[1:4]) == sorted(holy) and sent[4] == jade, sent
+    raw, confirmed = trace["replies"]
+    inventory, card, *base_stats, base_max = struct.unpack_from(">iibbbbi", bytes.fromhex(raw["uncompressedHex"]))
+    assert (confirmed["success"], confirmed["inventoryId"], inventory) == (1, base_id, base_id), trace
+    shot("presentation")
+    after = snapshot(args, avatar_id, player_id)
+    remaining = sorted(row[1] for row in after["slots"])
+    assert set(remaining).isdisjoint([*holy, jade]) and codex in remaining and base_id in remaining, after["slots"]
+    proof = {"sent": sent, "resultCard": card, "base": base_stats, "baseMax": base_max, "replies": trace["replies"]}
+    if args.screens:
+        (args.screens / "native-tray-rules-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
+    print(json.dumps({key: proof[key] for key in ("sent", "resultCard", "base", "baseMax")}))
+    page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -1214,7 +1290,7 @@ def main():
     parser.add_argument("--passive-start-exp", type=int, choices=(35, 40, 105, 115, 125), default=105)
     parser.add_argument("--case", choices=("mineral-and-exp", "purchased-weapon", "dedicated-exp", "dedicated-craft",
                                            "dedicated-craft-levelup", "dedicated-craft-passive", "add-passive",
-                                           "binder-rank-cancel", "binder-rank-reopen"), default="mineral-and-exp")
+                                           "binder-rank-cancel", "binder-rank-reopen", "tray-rules"), default="mineral-and-exp")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -1231,6 +1307,8 @@ def main():
                 check_dedicated_craft(browser, args)
             elif args.case == "add-passive":
                 check_add_passive(browser, args)
+            elif args.case == "tray-rules":
+                check_flash_tray_rules(browser, args)
             elif args.case in ("binder-rank-cancel", "binder-rank-reopen"):
                 check_cancelled_binder_ranks(browser, args)
             else:

@@ -4,15 +4,16 @@ import { attachFlexComponentToolTips } from './flex-tooltip.js';
 import { getPreferences } from './preferences.js';
 import { loadDeckWeaponIcon } from './lobby-deck-slot-card.js';
 import { flashNumericSort } from '/quest-data.js';
+import { getSynthesisPassiveId, SYNTHESIS_LEVEL_EXPERIENCE as expThresholds } from '/session.js';
 import {
-  canCombineLobbyWeaponSelection, getSynthesisPassiveId, LOBBY_PASSIVE_SYNTHESIS_MATERIALS,
-  SYNTHESIS_LEVEL_EXPERIENCE as expThresholds,
-} from '/session.js';
+  checkCombineCardSet, combineInventoryIds, COMBINE_SET_MESSAGES, COMBINE_USE_MAX_NUM, flashWeaponCard,
+  invalidCombineMaterials, materialQuantityLimit, SET_ERR_SAME_CHARA,
+} from './lobby-deck-combine-rules.js';
 
 const artBase = new URL('./lobby-deck-combine-art/', import.meta.url);
 const pageSize = 18;
-const materialLimit = 10; // CombineEditDeck.USE_MAX_NUM
-const crestMinimumLevel = 5; // Const.CMB_CREST_CAN_USE_LV
+// Charactor.ID(id).name for the two character-fixed Crests (Const.CMB_CHARA_CREST_MATERIAL_SET).
+const crestCharacterNames = Object.freeze({ 35: '沃蘭德', 38: '伊芙琳' });
 const dedicatedBonus = 5; // WeaponCard.RESTRICTION_SET_ADD_PARAM
 const sortChoices = [['id', 'ID'], ['cardCost', 'COST'], ['name', '名字']];
 const emptyAttributes = Object.freeze({ level: 1, exp: 0, baseMax: 0, addMax: 0, passiveSlots: 0, base: [0, 0, 0, 0], add: [0, 0, 0, 0] });
@@ -422,26 +423,43 @@ export function mountLobbyDeckCombine(view, {
     });
   }
 
-  function maxQuantity(row) {
-    const owned = ownWeaponRows(session).filter(candidate => isInBinder(candidate) && groupKey(candidate) === groupKey(row)).length;
-    // The original Lv1 tray limit allows one copy of this ordinary material.
-    if (row.cardId === 1 && verifiedSelection([{ row, quantity: 1 }])) return Math.min(owned, 1);
-    return Math.min(owned, materialLimit, Math.max(1, row.card?.materialUseCount || materialLimit));
+  function ownedCount(row) {
+    // WeaponCard#num: the Binder copies of a master card, or 1 for a combined weapon's own WeaponCard.
+    if (row.combined === true) return 1;
+    return ownWeaponRows(session).filter(candidate => isInBinder(candidate) && groupKey(candidate) === groupKey(row)).length;
   }
 
-  function verifiedSelection(groups = materials) {
-    if (!base || groups.length < 1 || groups.length > 2 || groups.some(group => group.quantity !== 1)) return;
+  function trayEntries() {
+    return base ? [{ row: read(base), quantity: 1 }, ...materials.map(group => ({ row: read(group.row), quantity: group.quantity }))] : [];
+  }
+
+  function trayCards(entries = trayEntries()) {
+    return entries.map(entry => flashWeaponCard(entry.row, ownedCount(entry.row)));
+  }
+
+  function maxQuantity(row) {
+    const entries = trayEntries();
+    const index = materials.findIndex(group => groupKey(group.row) === groupKey(row)) + 1;
+    return index > 0 ? materialQuantityLimit(entries, trayCards(entries), index) : 1;
+  }
+
+  function changeQuantity(group, increment) {
+    // CombineSetClip#useNumUpdate: above the maximum it sets the maximum, otherwise CombineEditDeck#addUseNum.
+    const max = maxQuantity(group.row);
+    const next = increment > max ? max : group.quantity + increment;
+    group.quantity = Math.max(1, Math.min(next, ownedCount(group.row), COMBINE_USE_MAX_NUM));
+  }
+
+  function verifiedSelection() {
+    if (!base || !materials.length) return;
     const stock = ownWeaponRows(session);
     const current = selected => stock.find(row =>
       row.inventoryId === selected.inventoryId && row.cardId === selected.cardId && isInBinder(row));
     const before = current(base);
-    const inputs = groups.map(group => current(group.row));
-    if (!before || inputs.some(input => !input)) return;
-    const baseDefinition = readWeapon(before.cardId) ?? base.card;
-    const definitions = inputs.map((input, index) => readWeapon(input.cardId) ?? groups[index].row.card);
-    if (canCombineLobbyWeaponSelection(before, inputs, baseDefinition, definitions)) {
-      return { before: { ...before, card: baseDefinition }, inputs };
-    }
+    if (!before || materials.some(group => !current(group.row))) return;
+    const binderRows = stock.filter(row => isInBinder(row));
+    const inventoryIds = combineInventoryIds([{ row: before, quantity: 1 }, ...materials], binderRows);
+    return { before: { ...before, card: readWeapon(before.cardId) ?? base.card }, inventoryIds };
   }
 
   function paintTray() {
@@ -475,7 +493,7 @@ export function mountLobbyDeckCombine(view, {
         const button = control(counts, `quantity-${index}-${action}`, `${increment > 0 ? '+' : ''}${increment}`, artwork);
         listen(button, 'click', () => {
           if (state !== 'ready') return;
-          group.quantity = Math.max(1, Math.min(max, group.quantity + increment));
+          changeQuantity(group, increment);
           paintBoard();
           (root.querySelector(`#${button.id}`) ?? root.querySelector(`[data-combine-slot="${index}"]`))?.focus({ preventScroll: true });
         });
@@ -498,53 +516,37 @@ export function mountLobbyDeckCombine(view, {
 
   function appendMaterial(row, focus) {
     if (!row.card) return false;
-    if (!row.combined && (row.card.restriction?.length || row.card.restrictionLabel)) {
-      return showWarning('錯誤', '此卡片無法用來合成', focus);
+    const entries = trayEntries();
+    const result = checkCombineCardSet(entries, trayCards(entries), read(row), ownedCount(row));
+    if (result.code) {
+      const { title, message } = COMBINE_SET_MESSAGES[result.code];
+      const name = crestCharacterNames[result.charaId];
+      // CombineEditDeck.getErrMsg falls back to SET_ERR_CANT_CHANGE without a character.
+      if (result.code === SET_ERR_SAME_CHARA && !name) return showWarning(title, COMBINE_SET_MESSAGES[7].message, focus);
+      return showWarning(title, message.replace('__CNAME__', name ?? ''), focus);
     }
     if (!base) {
-      if (row.card.weaponType === 1) return showWarning('錯誤', '此卡片無法當作基底卡', focus);
       base = row;
       restoreInventoryId = row.inventoryId;
       return true;
     }
-    if (materials.length >= 4) {
-      return showWarning('警告', '清單已滿', focus);
-    }
-    if (row.cardId === base.cardId) {
-      return showWarning('錯誤', '基底卡只能選擇一張', focus);
-    }
-    const current = materials.find(group => groupKey(group.row) === groupKey(row));
-    if (current) {
-      if (current.quantity >= maxQuantity(row)) return showWarning('警告', '此卡片無法再追加', focus);
-      current.quantity += 1;
+    if (result.index) {
+      // CombineSetClip#binderToDeckAddHandler adds one when it stays within the maximum.
+      changeQuantity(materials[result.index - 1], 1);
       return true;
-    }
-    if ((!base.combined && row.cardId !== 5000) || (base.combined && row.cardId === 5000)) {
-      return showWarning('警告', '此卡片與基底卡不合', focus);
-    }
-    if (row.combined === true || (row.card.weaponType === 0 && !row.card.materialAddParams)) {
-      return showWarning('錯誤', '此卡片無法當作素材使用', focus);
-    }
-    if (manifest.recipes?.crest?.materialIds?.includes(row.cardId) && !(base.combinedData?.level >= crestMinimumLevel)) {
-      return showWarning('警告', '此卡片還無法使用', focus);
-    }
-    const passiveMaterial = LOBBY_PASSIVE_SYNTHESIS_MATERIALS[row.cardId];
-    if (passiveMaterial) {
-      const data = base.combinedData;
-      if (!data?.passiveSlots) return showWarning('警告', '此卡片還無法使用', focus);
-      if (data.counts?.filter(count => count > 0).length >= data.passiveSlots) {
-        return showWarning('警告', '被動技能無法再增加', focus);
-      }
-      const checkedSkillId = getSynthesisPassiveId(passiveMaterial.eligibilityPass);
-      if (weaponPassiveSlots(base).some(slot => slot.id === checkedSkillId)) {
-        return showWarning('警告', '此卡片無法再追加', focus);
-      }
-    }
-    if (row.cardId === 5025 && base.combinedData?.level >= expThresholds.length) {
-      return showWarning('警告', '此卡片無法再追加', focus);
     }
     materials.push({ row, quantity: 1 });
     return true;
+  }
+
+  function dropInvalidMaterials() {
+    // CombineEditDeck#checkSetList after a material leaves: the rest that no longer fit return to the Binder.
+    const entries = trayEntries();
+    const removed = invalidCombineMaterials(entries, trayCards(entries));
+    if (!removed.length) return;
+    const returned = removed.map(index => materials[index - 1]);
+    for (const group of returned) reportReturns([group.row]);
+    materials = materials.filter(group => !returned.includes(group));
   }
 
   function cancelDrag() {
@@ -622,6 +624,7 @@ export function mountLobbyDeckCombine(view, {
       else if (index > 0 && binderHit) {
         reportReturns([materials[index - 1].row]);
         materials.splice(index - 1, 1);
+        dropInvalidMaterials();
       }
       else return;
       paintBoard();
@@ -855,11 +858,12 @@ export function mountLobbyDeckCombine(view, {
     if (state !== 'ready' || submit.disabled) return;
     const selection = verifiedSelection();
     if (!selection) { paintBoard(); return; }
-    const { before, inputs } = selection;
+    const { before, inventoryIds } = selection;
+    const inputs = inventoryIds.slice(1).map(id => ownWeaponRows(session).find(row => row.inventoryId === id));
     setState('pending');
     try {
       const receipt = await session.combineLobbyWeapon({
-        baseInventoryId: before.inventoryId, materialInventoryIds: inputs.map(input => input.inventoryId),
+        baseInventoryId: before.inventoryId, materialInventoryIds: inventoryIds.slice(1),
       }, { signal });
       if (signal.aborted) return;
       // Flash puts the tray back before deleting paid rows. Here the verified session already removed them.

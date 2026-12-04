@@ -1,6 +1,6 @@
 import {
   applyDeckSlotMoves, canAppendDeckCharacter, deckCharacterCosts, deckSlotCardCost, deckSwapBlock, SessionError,
-  deckWithAppendedCharacter, deckWithoutCharacters, deckWithSwappedCharacters, isLobbyAddedPassiveBase, isLobbyCrestWeapon,
+  deckWithAppendedCharacter, deckWithoutCharacters, deckWithSwappedCharacters, isLobbyCrestWeapon,
   LOBBY_PASSIVE_SYNTHESIS_MATERIALS, orderFlashDeckSlots,
   planDeckRemovalEquipment, planDeckRosterRemoval, planDeckSlotEdit, planDeckSlotSwap, readDeckEventColors, removedDeckSlotCost,
 } from '/session.js';
@@ -1811,9 +1811,9 @@ export function mountLobbyDeck(host, {
       }).catch(() => {});
     }
     if (session?.combineLobbyWeapon) {
-      const eligible = row => category === 'weapon' && row?.binder > 0 && row.card && (
-        (row.combined === false && row.cardId === 1)
-        || (row.combined === true && row.combinedData && isLobbyAddedPassiveBase(row.cardId)));
+      // DataArea.usefulCompoBaseWeaponCard: a Binder weapon that is neither a material nor an old dedicated card.
+      const eligible = row => category === 'weapon' && row?.binder > 0 && row.card && row.card.weaponType !== 1
+        && !(row.cardId >= 22 && row.cardId <= 300) && (row.combined !== true || Boolean(row.combinedData));
       void Promise.all([growthArtwork, loadDeckCombineArt(signal)]).then(([growthArt, combineArt]) => {
         if (signal.aborted) return;
         const entry = createDeckGrowthButton(controls, 'combine-entry', '合成', growthArt.buttons.entry);

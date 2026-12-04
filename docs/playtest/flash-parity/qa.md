@@ -969,6 +969,10 @@ python3 -Bu tools/legacy-web/check_source_deck_growth.py --port 4390 --user deck
 
 用 `check_source_deck_weapon_combine.py` 傳入隔離 gateway 的連接埠、新帳號、密碼檔及 SQLite 路徑。暫緩真正的 `SC15`，核對已到達的 `SC66`、播放時機、實體扣卡、回到卡冊及重新登入。獨立的 `check_weapon_synthesis.mjs` 以原版封包驗明確拒絕、重複、逾時與遲到回覆。 [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py) · [封包回歸](../../../tools/legacy-web/check_weapon_synthesis.mjs)
 
+### 重跑合成盤放入規則
+
+用 `weapon-synthesis-add-passive` 建立全新隔離帳號，在登出狀態下以 SQLite 對該帳號的 Binder 牌組加入 `chara_card_slot_inventories` 三列 #5001、一列 #5021、一列 #5022（`kind=0`、`weapon_type=0`）。新版用 `check_source_deck_weapon_combine.py --case tray-rules`，核對兩則警告、數量上限、`CS16` 的五個實體 ID 與原服結果。原版 Flash 以相同舞台座標操作：卡冊 `(65,115)` 神聖刀身、`(153,115)` 寶玉、`(241,115)` 法典、`(153,237)` 基底，`LEVELUP!` `(665,310)`，拖到 `(165,593)`，警告 OK `(390,368)`，合成 `(712,583)`。兩個帳號的 `chara_card_slot_inventories` 應相同。
+
 ### 重跑用商店武器作合成材料
 
 以全新的 `weapon-synthesis-ordinary` 模式建立隔離帳號。測試準備以原版 Ruby 先合成 Lv1／5 EXP 的強化匕首 #9005，另留一把妖魔短劍 #1 裝備在 Deck 1。帳號有 1,000 Gems、10 枚鐵幣、1 枚金幣。啟動新版 gateway 後，用實際商店購買 #1，再從牌組卡冊開啟 #9005 的合成。測例比對購買 `SC30` 中的新實體 ID 和合成 `CS16`，暫緩真正 `SC15` 驗證材料與返回按鈕，再放行回覆檢查結果、升級提示及重新登入的 Data `SC6`。正式購買及這次合成沿用原服正常亂數。 [固定帳號](../../../tools/legacy-server/lobby-halls-mutation-fixture.rb) · [瀏覽器驗收](../../../tools/legacy-web/check_source_deck_weapon_combine.py) · [原版封包](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-ordinary-weapon-material/stock-ruby/README.md)

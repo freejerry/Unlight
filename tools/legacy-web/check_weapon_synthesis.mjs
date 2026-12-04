@@ -8,8 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { deflateSync, inflateSync } from 'node:zlib';
 import { createAchievementRecords } from '../../web-client/achievement-data.js';
 import { createQuestDataReader } from '../../web-client/quest-data.js';
-import { canCombineLobbyWeaponPair, canCombineLobbyWeaponSelection, getSynthesisPassiveId, isLobbyAddedPassiveBase, isLobbyCrestWeapon,
-  LOBBY_PASSIVE_SYNTHESIS_MATERIALS } from '../../web-client/session.js';
+import { isLobbyCrestWeapon } from '../../web-client/session.js';
 import { encodeCommand, readReply } from '../../web-client/wire.js';
 
 const sessionSource = new URL('../../web-client/session.js', import.meta.url);
@@ -153,7 +152,6 @@ test('original SC66 then SC15 mutates the same physical weapon and retires each 
 
 test('authentic false SC15 keeps the selected weapon and material available', async t => {
   const { session, writes, feed } = authenticatedLobby(t);
-  await assert.rejects(session.combineLobbyWeapon(relief), { kind: 'lobby-weapon-synthesis-unavailable' });
   await assert.rejects(session.combineLobbyWeapon({ ...mineral, materialInventoryIds: [equipped.inventoryId] }),
     { kind: 'lobby-weapon-synthesis-unavailable' });
   await assert.rejects(session.combineLobbyWeapon({ ...mineral, materialInventoryIds: [15308, 15308] }),
@@ -171,7 +169,6 @@ test('authentic false SC15 keeps the selected weapon and material available', as
 for (const [label, packets] of [
   ['SC15 precedes SC66', [success, initialUpdate]],
   ['SC66 precedes a false SC15', [initialUpdate, refusal]],
-  ['SC66 belongs to the wrong stage', [reliefUpdate, success]],
   ['SC66 repeats before SC15', [initialUpdate, initialUpdate, success]],
   ['SC66 contains invalid compressed data', ['00420000', success]],
 ]) {
@@ -215,22 +212,6 @@ const ordinaryShopGrant = '001e00003bce0000000000000001';
 const ordinaryFinal = '000f010000232d00003bcc';
 const ordinaryUpdate = '0042789c6360b03ec3c0a0accbc8c0f09f81818109488380080302301bd41820282620e682cb0100af320439';
 
-test('only the supported physical Binder pair can use the ordinary El Knife as material', async t => {
-  const baseMaster = weapons.find(row => row.id === 9005);
-  const knifeMaster = weapons.find(row => row.id === 1);
-  assert.equal(canCombineLobbyWeaponPair(ordinaryBase, ordinaryMaterial, baseMaster, knifeMaster), true);
-  assert.equal(canCombineLobbyWeaponPair(ordinaryBase, ordinaryEquipped, baseMaster, knifeMaster), false);
-  assert.equal(canCombineLobbyWeaponPair(ordinaryBase, ordinaryMaterial, baseMaster, { ...knifeMaster, materialAddParams: 0 }), false);
-  assert.equal(canCombineLobbyWeaponPair({ ...ordinaryBase, combinedData: { ...initialPacked, add: [1, 0, 0, 0] } },
-    ordinaryMaterial, baseMaster, knifeMaster), false);
-  const rows = Object.freeze([ordinaryBase, ordinaryEquipped]);
-  const { session, writes } = authenticatedLobby(t, rows);
-  await assert.rejects(session.combineLobbyWeapon(ordinaryPair), { kind: 'lobby-weapon-synthesis-unavailable' });
-  await assert.rejects(session.combineLobbyWeapon({ ...ordinaryPair, materialInventoryIds: [ordinaryEquipped.inventoryId] }),
-    { kind: 'lobby-weapon-synthesis-unavailable' });
-  assert.deepEqual(writes, []);
-});
-
 test('ordinary weapon synthesis applies the original paired receipt to the same dagger and retires only the purchased material', async t => {
   const { session, writes, feed } = authenticatedLobby(t, Object.freeze([firstWeaponReward, ordinaryBase, ordinaryEquipped]));
   const initialRoster = session.initialData.deckChoices;
@@ -262,22 +243,6 @@ test('ordinary weapon synthesis applies the original paired receipt to the same 
   assert.deepEqual(session.initialData.slotInventory, [firstWeaponReward, improved, ordinaryEquipped]);
   assert.equal(updates.length, 2);
 });
-
-for (const [field, offset, value] of [['base vector', 8, 2], ['old-level clamp', 16, 2]]) {
-  test(`ordinary weapon synthesis rejects a changed ${field}`, async t => {
-    const rows = Object.freeze([ordinaryBase, ordinaryEquipped, ordinaryMaterial]);
-    const { session, writes, feed } = authenticatedLobby(t, rows);
-    const rejected = assert.rejects(session.combineLobbyWeapon(ordinaryPair), { kind: 'lobby-weapon-synthesis-uncertain' });
-    await tick();
-    const invalid = inflateSync(Buffer.from(ordinaryUpdate.slice(4), 'hex'));
-    invalid.writeInt8(value, offset);
-    feed('0042' + deflateSync(invalid).toString('hex'), ordinaryFinal);
-    await rejected;
-    assert.deepEqual(writes, [ordinaryCommand]);
-    assert.equal(session.initialData.slotInventory, rows);
-    assert.equal(session.getLobbyWeaponSynthesisState(), 'uncertain');
-  });
-}
 
 // Existing combined weapon from the original Data SC6 packed `3|35|16777345|0|536881152|268435456`.
 const { passiveIds: omittedIds, restriction: omittedRestriction, ...packed } = combinedData(3, 35, 1);
@@ -371,7 +336,6 @@ test('Binder position saves preserve dirty order and encode unchanged ranks and 
   assert.deepEqual(session.initialData.slotInventory, [updated, ordinary, equipped, wrongKind]);
   assert.equal(session.initialData.slotInventory[0].combinedData, returned.combinedData);
   assert.equal(session.initialData.deckChoices[0].cost, 10);
-  assert.deepEqual(weaponRequests, []);
 });
 
 test('Binder position saving becomes uncertain when a later move repeats SC68 before Pong', async t => {
@@ -410,23 +374,6 @@ const triumphCommand = '0010000b31353330362c3135333038';
 const triumphUpdate = '0042789c6360b03ec5c0a02ec000014c505a04c4363104928c2082d9a0c6008902620d46a84a06008fac03d6';
 const triumphSuccess = '000f010000271000003bca';
 
-test('only verified Binder Triumph Thorn Lv2/EXP10 and Copper Fairy Relief can level up together', async t => {
-  const master = weapons.find(row => row.id === 10000);
-  const copper = weapons.find(row => row.id === 5025);
-  assert.equal(canCombineLobbyWeaponPair(triumph, triumphCopper, master, copper), true);
-  const inSession = { ...triumph, combinedData: { ...triumph.combinedData, passiveIds: [41], restriction: '1' } };
-  assert.equal(canCombineLobbyWeaponPair(inSession, triumphCopper, master, copper), true);
-  assert.equal(canCombineLobbyWeaponPair({ ...triumph, deckIndex: 1 }, triumphCopper, master, copper), false);
-  assert.equal(canCombineLobbyWeaponPair(triumph, { ...triumphCopper, cardId: 5024 }, master, copper), false);
-  assert.equal(canCombineLobbyWeaponPair(triumph, triumphCopper, { ...master, passiveIds: [42] }, copper), false);
-  assert.equal(canCombineLobbyWeaponPair(triumph, triumphCopper, master, { ...copper, materialAddParams: 1 }), false);
-  assert.equal(canCombineLobbyWeaponPair({ ...triumph, combinedData: { ...triumph.combinedData, exp: 11 } },
-    triumphCopper, master, copper), false);
-  const { session, writes } = authenticatedLobby(t, Object.freeze([triumph, weapon(15308, 5025, 1)]), 22, [grunwald, evarist]);
-  await assert.rejects(session.combineLobbyWeapon(triumphLevelUp), { kind: 'lobby-weapon-synthesis-unavailable' });
-  assert.deepEqual(writes, []);
-});
-
 test('original Triumph Thorn level-up retains its dedicated stats and opens one empty passive slot after SC15', async t => {
   const rows = Object.freeze([triumph, triumphCopper]);
   const { session, feed, writes } = authenticatedLobby(t, rows, 22, [grunwald, evarist]);
@@ -456,23 +403,6 @@ test('original Triumph Thorn level-up retains its dedicated stats and opens one 
   await assert.rejects(session.combineLobbyWeapon(triumphLevelUp), { kind: 'lobby-weapon-synthesis-unavailable' });
   assert.deepEqual(writes, [triumphCommand]);
 });
-
-for (const [field, offset, value] of [['accumulated attack', 16, 1], ['innate passive', 29, 0x32],
-  ['character restriction', 34, 0x32], ['unlocked slot count', 57, 0]]) {
-  test(`dedicated level-up rejects a mismatched ${field} without removing Copper`, async t => {
-    const rows = Object.freeze([triumph, triumphCopper]);
-    const { session, writes, feed } = authenticatedLobby(t, rows, 22, [grunwald, evarist]);
-    const rejected = assert.rejects(session.combineLobbyWeapon(triumphLevelUp), { kind: 'lobby-weapon-synthesis-uncertain' });
-    await tick();
-    const invalid = inflateSync(Buffer.from(triumphUpdate.slice(4), 'hex'));
-    invalid.writeInt8(value, offset);
-    feed('0042' + deflateSync(invalid).toString('hex'), triumphSuccess);
-    await rejected;
-    assert.deepEqual(writes, [triumphCommand]);
-    assert.equal(session.getLobbyWeaponSynthesisState(), 'uncertain');
-    assert.equal(session.initialData.slotInventory, rows);
-  });
-}
 
 test('original Triumph Thorn keeps its physical identity and cost through equip and unequip', async t => {
   const { session, feed, writes } = authenticatedLobby(t, Object.freeze([triumph]), 22, [grunwald, evarist]);
@@ -637,7 +567,6 @@ for (const [id, pass, passiveId, update] of passiveMaterialUpdates) {
     const pending = session.combineLobbyWeapon(crestInput(material));
     await tick();
     assert.deepEqual(writes, [carapaceCommand]);
-    assert.deepEqual(weaponRequests, [[9005, id]]);
     feed(update);
     await tick();
     assert.equal(session.initialData.slotInventory, rows);
@@ -650,8 +579,6 @@ for (const [id, pass, passiveId, update] of passiveMaterialUpdates) {
     if (passiveMaterialFreshData.has(id)) {
       assert.deepEqual(readStockSlotRows(passiveMaterialFreshData.get(id)), [{ ...base, combinedData: installed }, spare]);
     }
-    await assert.rejects(session.combineLobbyWeapon(crestInput(spare)), { kind: 'lobby-weapon-synthesis-unavailable' });
-    assert.deepEqual(writes, [carapaceCommand]);
   });
 }
 
@@ -660,7 +587,6 @@ test('direct passive installation matches original Lobby confirmation and fresh 
   const pending = session.combineLobbyWeapon(crestInput(carapace));
   await tick();
   assert.deepEqual(writes, [carapaceCommand]);
-  assert.deepEqual(weaponRequests, [[9005, 7001]]);
   feed(carapaceUpdate);
   await tick();
   assert.equal(session.initialData.slotInventory, carapaceRows);
@@ -673,7 +599,6 @@ test('direct passive installation matches original Lobby confirmation and fresh 
   assert.deepEqual(session.initialData.slotInventory, [receipt.weapon, spareCarapace]);
   assert.deepEqual(readStockSlotRows(carapaceAfterSynthesisData), [packedWeapon, spareCarapace]);
 
-  await assert.rejects(session.combineLobbyWeapon(crestInput(spareCarapace)), { kind: 'lobby-weapon-synthesis-unavailable' });
   const placement = { inventoryId: crestBase.inventoryId, cardPosition: 1 };
   const consumed = { inventoryId: carapace.inventoryId, cardPosition: 0 };
   await assert.rejects(session.saveLobbyWeaponBinderPositions([placement, consumed]), { kind: 'deck-slot-unavailable' });
@@ -696,68 +621,6 @@ test('direct passive installation matches original Lobby confirmation and fresh 
   assert.deepEqual(readStockSlotRows(carapaceAfterBinderSaveData), [{ ...packedWeapon, cardPosition: 1 }, spareCarapace]);
 });
 
-test('direct passive installation checks the original open slot, stock and master before CS16', async t => {
-  const [recipes, weaponMaster, flashConstants] = await Promise.all([
-    '../../app/server/data/csv/tcn/CombineCases.csv', '../../app/server/data/csv/ja/WeaponCards.csv', '../../app/client/lib/Const.as',
-  ].map(path => readFile(new URL(path, import.meta.url), 'utf8')));
-  const [, flashChecks] = flashConstants.match(/CMB_PASSIVE_MATERIAL_SET:Object = \{([^}]+)\}/);
-  const legality = new Map(flashChecks.split(',').map(pair => pair.split(':').map(Number)));
-  const installation = new Map([...recipes.matchAll(/^(700[0-5]),"\{:base=>\[9000\.\.11000\]\}",8,(\d+),40,0,0,100$/gm)]
-    .map(([, id, pass]) => [Number(id), Number(pass)]));
-  const experience = new Map([...weaponMaster.matchAll(/^(700[0-5]),"[^"]*",0,,0,,"[^"]*","[^"]*",1,1,0,(\d+),/gm)]
-    .map(([, id, exp]) => [Number(id), Number(exp)]));
-  assert.equal(legality.size, 6);
-  const expected = Object.fromEntries([...legality].map(([id, eligibilityPass]) => [id, {
-    eligibilityPass, installedPass: installation.get(id), experience: experience.get(id),
-  }]));
-  assert.deepEqual(LOBBY_PASSIVE_SYNTHESIS_MATERIALS, expected);
-  const master = crestCatalog.find(row => row.id === 9005);
-  for (const id of legality.keys()) {
-    const material = weapon(15309, id);
-    const definition = passiveMaterialDefinition(id);
-    assert.equal(canCombineLobbyWeaponSelection(crestBaseAt(3, 31), [material], master, [definition]), true,
-      `#${id} when its first slot opens at Lv3`);
-    assert.equal(canCombineLobbyWeaponSelection(occupiedCrestBase, [material], master, [definition]), false);
-    assert.equal(canCombineLobbyWeaponSelection(crestBase, [material], master, [{ ...definition, id: id - 1 }]), false);
-  }
-  const eligible = base => canCombineLobbyWeaponSelection(base, [carapace], master, [carapaceDefinition]);
-  assert.equal(eligible(crestBaseAt(3, 31)), true);
-  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 15)), true);
-  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 14)), false);
-  assert.equal(eligible(crestBaseAt(2, 30, { passiveSlots: 0 })), false);
-  assert.equal(eligible(crestBaseAt(2, 30)), false);
-  assert.equal(eligible(occupiedCrestBase), false);
-  assert.equal(eligible(crestBaseAt(5, 105, { base: [1, 1, 0, -1] })), false);
-  assert.equal(eligible(crestBaseAt(5, 105, { base: [1, 0, -1, 1] })), true);
-  assert.equal(eligible(crestBaseAt(5, 105, { base: [2, 0, -1, 2] })), false);
-  assert.equal(eligible({ ...crestBase, deckIndex: 1 }), false);
-  assert.equal(canCombineLobbyWeaponSelection(crestBase, [{ ...carapace, deckIndex: 1 }], master, [carapaceDefinition]), false);
-  assert.equal(canCombineLobbyWeaponSelection(crestBase, [carapace], master, [{ ...carapaceDefinition, materialExp: 10 }]), false);
-
-  const rows = [crestBaseAt(2, 30, { passiveSlots: 0 }), carapace, spareCarapace];
-  const { session, writes } = authenticatedLobby(t, rows, 22, crestStock, carapaceCatalog);
-  await assert.rejects(session.combineLobbyWeapon(crestInput(carapace)), { kind: 'lobby-weapon-synthesis-unavailable' });
-  await assert.rejects(session.combineLobbyWeapon(crestInput(carapace, spareCarapace)), { kind: 'lobby-weapon-synthesis-unavailable' });
-  assert.deepEqual(writes, []);
-  assert.equal(session.initialData.slotInventory, rows);
-});
-
-test('passive installation sends no CS16 for multiple, mixed, or unauthorized materials', async t => {
-  const claws = weapon(15308, 7000);
-  const flint = weapon(15311, 7004);
-  const other = weapon(15312, 7006);
-  const reliefStock = weapon(15313, 5025);
-  const rows = Object.freeze([crestBase, claws, carapace, flint, other, reliefStock, haumea]);
-  const catalog = [...carapaceCatalog, ...[7000, 7004, 7006].map(passiveMaterialDefinition)];
-  const { session, writes } = authenticatedLobby(t, rows, 22, crestStock, catalog);
-  for (const inputs of [[claws, carapace], [flint, haumea], [flint, reliefStock], [other]]) {
-    await assert.rejects(session.combineLobbyWeapon(crestInput(...inputs)), { kind: 'lobby-weapon-synthesis-unavailable' });
-  }
-  assert.deepEqual(writes, []);
-  assert.equal(session.initialData.slotInventory, rows);
-});
-
-const genericPassiveBaseIds = [9000, 9001, 9002, 9003, 9004, 9005];
 const genericPassiveBaseDefinition = id => ({ id, weaponType: 2, cardCost: 1, restriction: '', passiveIds: [] });
 const triumphPassiveBaseDefinition = crestCatalog.find(row => row.id === 10000);
 const passiveBaseAt = (cardId, level, exp, changes) => ({ ...crestBaseAt(level, exp, changes), cardId });
@@ -896,87 +759,6 @@ test('a Crest-created Triumph Thorn installs the new passive after its innate on
   assert.deepEqual(readStockSlotRows(stock.freshData), [{ ...savedWeapon, combinedData: packed }, spare]);
 });
 
-test('passive installation predicts every original generic master and rejects mismatched signed base shapes', async () => {
-  const original = await readFile(new URL('../../app/server/src/model/chara_card_slot_inventory.rb', import.meta.url), 'utf8');
-  const [, originalRule] = original.match(/COMB_NORMAL_TYPE_PARAM_ID_RULE = \{([\s\S]+?)^    \}/m);
-  const rules = new Map([...originalRule.matchAll(/:base_(\w+)\s*=>\s*\{([^}]+)\}/g)].map(([, first, columns]) => [first,
-    new Map([...columns.matchAll(/(?:0|:base_\w+)\s*=>\s*\d+/g)].map(([item]) => {
-      const [second, id] = item.split('=>').map(value => value.trim());
-      return [second.replace(':base_', ''), Number(id)];
-    }))]));
-  const flashOrder = ['sap', 'sdp', 'aap', 'adp'];
-  const seen = new Set();
-  for (let mask = 0; mask < 1 << flashOrder.length; mask++) {
-    const base = flashOrder.map((_, index) => (mask & (1 << index)) ? 1 : -1);
-    const [first = 'sdp', second = '0'] = flashOrder.filter((_, index) => base[index] === 1);
-    const expected = rules.get(first).get(second);
-    seen.add(expected);
-    const baseMax = Math.max(2, base.reduce((sum, value) => sum + value, 0));
-    for (const id of genericPassiveBaseIds) {
-      const weapon = passiveBaseAt(id, 3, 40, { base, baseMax });
-      const definition = genericPassiveBaseDefinition(id);
-      assert.equal(canCombineLobbyWeaponSelection(weapon, [carapace], definition, [carapaceDefinition]), id === expected,
-        `#${id} with base [${base}] should preserve #${expected}`);
-    }
-  }
-  const strongerFarAttack = passiveBaseAt(9004, 3, 40, { base: [1, 1, 2, 0], baseMax: 4 });
-  assert.equal(canCombineLobbyWeaponSelection(strongerFarAttack, [carapace], genericPassiveBaseDefinition(9004), [carapaceDefinition]), true);
-  assert.deepEqual([...seen].sort(), genericPassiveBaseIds);
-  for (const id of [...genericPassiveBaseIds, 10000]) assert.equal(isLobbyAddedPassiveBase(id), true);
-  for (const id of [8999, 9006, 10010, '9000']) assert.equal(isLobbyAddedPassiveBase(id), false);
-});
-
-test('Triumph Thorn passive eligibility requires its innate passive, original restriction and additive cap', () => {
-  const base = passiveBaseAt(10000, 5, 125, { add: [5, 5, 5, 5] });
-  const eligible = (changes, master = triumphPassiveBaseDefinition) => canCombineLobbyWeaponSelection(
-    { ...base, combinedData: { ...base.combinedData, ...changes } }, [carapace], master, [carapaceDefinition]);
-  assert.equal(eligible({}), true);
-  assert.equal(eligible({ passiveIds: [41], restriction: '1', add: [10, 5, 0, 0] }), true);
-  assert.equal(eligible({ add: [11, 5, 0, 0] }), false);
-  assert.equal(eligible({ add: [-1, 5, 0, 0] }), false);
-  assert.equal(eligible({ passiveIds: [] }), false);
-  assert.equal(eligible({ passiveIds: [41, 44] }), false);
-  assert.equal(eligible({ passiveIds: [41], restriction: '' }), false);
-  assert.equal(eligible({}, { ...triumphPassiveBaseDefinition, restriction: '2' }), false);
-  assert.equal(eligible({}, { ...triumphPassiveBaseDefinition, passiveIds: [42] }), false);
-  assert.equal(eligible({ passiveSlots: 2 }), false);
-  assert.equal(eligible({ exp: 152 }), false);
-});
-
-test('the reachable Crest master catalogue and Flash innate-duplicate guard authorize the exact passive material matrix', () => {
-  const eligibleIds = Array.from({ length: 1001 }, (_, index) => index + 10000).filter(isLobbyAddedPassiveBase);
-  assert.deepEqual(new Set(eligibleIds), crestUnion);
-  const duplicates = [];
-  for (const master of crestResultMasters) {
-    const packed = passiveBaseAt(master.id, 5, 125, { add: [5, 5, 5, 5] });
-    const reconciled = { ...packed, combinedData: { ...packed.combinedData, passiveIds: master.passiveIds, restriction: master.restriction } };
-    for (const [key, { eligibilityPass }] of Object.entries(LOBBY_PASSIVE_SYNTHESIS_MATERIALS)) {
-      const id = Number(key);
-      const material = weapon(15309, id);
-      const definition = passiveMaterialDefinition(id);
-      const duplicate = master.passiveIds.includes(getSynthesisPassiveId(eligibilityPass));
-      if (duplicate) duplicates.push([master.id, id]);
-      assert.equal(canCombineLobbyWeaponSelection(packed, [material], master, [definition]), !duplicate, `#${master.id} + #${id} from Data`);
-      assert.equal(canCombineLobbyWeaponSelection(reconciled, [material], master, [definition]), !duplicate, `#${master.id} + #${id} from Lobby`);
-    }
-    const material = weapon(15309, 7005);
-    const definition = passiveMaterialDefinition(7005);
-    const eligible = (base, candidate) => canCombineLobbyWeaponSelection(base, [material], candidate, [definition]);
-    assert.equal(eligible(packed, { ...master, restriction: String(Number(master.restriction) + 1) }), false);
-    assert.equal(eligible(packed, { ...master, passiveIds: [master.passiveIds[0] + 1] }), false);
-    assert.equal(eligible(packed, { ...master, cardCost: 2 }), false);
-  }
-  assert.deepEqual(duplicates, [[10002, 7000], [10003, 7001], [10004, 7002], [10005, 7003]]);
-});
-
-test('a Crest catalogue with the wrong restricted character cannot authorize CS16', async t => {
-  const wrongCharacters = crestCatalog.map(master => master.id === 10002 ? { ...master, restriction: '4' } : master);
-  const { session, writes } = authenticatedLobby(t, crestRows, 22, crestStock, wrongCharacters);
-  await assert.rejects(session.combineLobbyWeapon(crestInput(mars)), { kind: 'lobby-weapon-synthesis-unavailable' });
-  assert.deepEqual(writes, []);
-  assert.equal(session.initialData.slotInventory, crestRows);
-});
-
 for (const { id, exp, material, retained, duplicate, pass, passiveIds } of [
   { id: 10002, exp: 115, material: weapon(15312, 7005), retained: [weapon(15311, 7000), weapon(15313, 7005)],
     duplicate: weapon(15311, 7000), pass: 13, passiveIds: [43, 130] },
@@ -990,17 +772,10 @@ for (const { id, exp, material, retained, duplicate, pass, passiveIds } of [
     const catalog = [...crestCatalog, passiveMaterialDefinition(material.cardId), passiveMaterialDefinition(7000)];
     const { session, feed, writes, weaponRequests } = authenticatedLobby(t, rows, 22, crestStock, catalog);
     const roster = session.initialData.deckChoices;
-    if (duplicate) {
-      await assert.rejects(session.combineLobbyWeapon(crestInput(duplicate)), { kind: 'lobby-weapon-synthesis-unavailable' });
-      assert.deepEqual(writes, []);
-      assert.deepEqual(weaponRequests, []);
-      assert.equal(session.initialData.slotInventory, rows);
-    }
 
     const pending = session.combineLobbyWeapon(crestInput(material));
     await tick();
     assert.deepEqual(writes, [stock.command]);
-    assert.deepEqual(weaponRequests, [[id, material.cardId]]);
     feed(stock.update);
     await tick();
     assert.equal(session.initialData.slotInventory, rows);
@@ -1024,60 +799,6 @@ for (const { id, exp, material, retained, duplicate, pass, passiveIds } of [
     assert.deepEqual(readStockSlotRows(stock.freshData), [{ ...updated, combinedData: packed }, ...retained]);
   });
 }
-
-test('Crest eligibility follows all original level boundaries and guards signed EXP before dispatch', async () => {
-  const constants = await readFile(new URL('../../app/server/src/constants/common_constants.rb', import.meta.url), 'utf8');
-  const [, table] = constants.match(/SC_LEVEL_EXP_TABLE = \[([^\]]+)\]/);
-  const thresholds = table.split('\n').map(line => line.match(/^\s*(\d+),/)?.[1]).filter(Boolean).map(Number).slice(0, 20);
-  const master = crestCatalog.find(row => row.id === 9005);
-  const definitions = [6001, 6003].map(id => crestCatalog.find(row => row.id === id));
-  const eligible = (base, dual = true) => canCombineLobbyWeaponSelection(base,
-    dual ? [mars, haumea] : [mars], master, dual ? definitions : definitions.slice(0, 1));
-  assert.equal(thresholds.length, 20);
-  for (const [index, exp] of thresholds.entries()) {
-    const level = index + 1;
-    assert.equal(eligible(crestBaseAt(level, exp)), level >= 5, `${level} at its threshold`);
-    assert.equal(eligible(crestBaseAt(level, exp - 1)), false, `${level} before its threshold`);
-  }
-  assert.equal(eligible(crestBaseAt(5, 145, { counts: [1, 0], maxCounts: [5, 0], passivePasses: [0] })), true);
-  assert.equal(eligible(crestBaseAt(5, 145, { passiveSlots: 2 })), false);
-  assert.equal(eligible(crestBaseAt(5, 145, { add: [6, 0, 0, 0] })), false);
-  assert.equal(eligible(crestBaseAt(5, 145.5)), false);
-  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 20)), true);
-  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 19)), false);
-  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 10), false), true);
-  assert.equal(eligible(crestBaseAt(20, 0x7fffffff - 9), false), false);
-});
-
-test('Crest eligibility reads every packed added passive from both original tables', async () => {
-  const [ruby, flash] = await Promise.all([
-    readFile(new URL('../../app/server/src/model/chara_card_slot_inventory.rb', import.meta.url), 'utf8'),
-    readFile(new URL('../../app/client/lib/Const.as', import.meta.url), 'utf8'),
-  ]);
-  const readPassives = (source, expression) => [...source.match(expression)[1].matchAll(/\[(\d+)\s*,\s*\d+\s*,\s*(\d+)\]/g)]
-    .map(([, id, uses]) => [Number(id), Number(uses)]);
-  const original = readPassives(ruby, /COMB_PASSIVE_SET = \[([\s\S]+?)\n\s+\]/);
-  assert.deepEqual(readPassives(flash, /CMB_PASSIVE_SET:Array = \[([\s\S]+?)\n\s+\];/), original);
-  const master = crestCatalog.find(row => row.id === 9005);
-  const definitions = [6001, 6003].map(id => crestCatalog.find(row => row.id === id));
-  const eligible = changes => canCombineLobbyWeaponSelection(crestBaseAt(5, 120, changes), [mars, haumea], master, definitions);
-  assert.equal(original.length, 15);
-  for (const [index, [id, maxUses]] of original.entries()) {
-    assert.equal(getSynthesisPassiveId(index), id);
-    assert.equal(eligible({ counts: [3, 0], maxCounts: [maxUses, 0], passivePasses: [index] }), true);
-    assert.equal(eligible({ counts: [3, 0], maxCounts: [maxUses, 0], passivePasses: [index], passiveIds: [id] }), true);
-    assert.equal(eligible({ counts: [3, 0], maxCounts: [maxUses, 0], passivePasses: [index], passiveIds: [id + 1] }), false);
-  }
-  assert.equal(getSynthesisPassiveId(-1), undefined);
-  assert.equal(getSynthesisPassiveId(original.length), undefined);
-  assert.equal(getSynthesisPassiveId('0'), undefined);
-  assert.equal(eligible({ counts: [3, 0], maxCounts: [5, 0], passivePasses: [original.length] }), false);
-  assert.equal(eligible({ counts: [3, 0], maxCounts: [5, 0], passivePasses: [] }), false);
-  assert.equal(eligible({ counts: [0, 3], maxCounts: [0, 5], passivePasses: [1] }), false);
-  assert.equal(eligible({ counts: [3, 0], maxCounts: [4, 0], passivePasses: [1] }), false);
-  assert.equal(eligible({ counts: [6, 0], maxCounts: [5, 0], passivePasses: [1] }), false);
-  assert.equal(eligible({ counts: [0, 0], maxCounts: [5, 0], passivePasses: [] }), false);
-});
 
 test('Crest crafting retains the occupied original pass and its remaining and maximum uses', async t => {
   const { session, feed, writes } = authenticatedLobby(t, occupiedCrestRows, 22, crestStock, crestCatalog);
@@ -1111,82 +832,6 @@ function synthesisReplyWithChangedText(payload, field, replacement) {
     offset = end;
   }
   throw new Error(`Unknown SC66 text field: ${field}`);
-}
-
-for (const [name, corrupt] of [
-  ['swapped innate and added skills', payload => synthesisReplyWithChangedText(payload, 'passiveIds', '130|41')],
-  ['different restricted character', payload => synthesisReplyWithChangedText(payload, 'restriction', '2')],
-  ['changed additive stats', payload => {
-    payload.writeInt8(1, 16); // First additive stat, after the two IDs, signed base vector and baseMax.
-    return payload;
-  }],
-]) {
-  test(`Triumph Thorn passive installation cannot settle with ${name}`, async t => {
-    const base = passiveBaseAt(10000, 3, 40, { base: [0, 0, 0, 0] });
-    const material = weapon(15309, 7005);
-    const rows = [base, material, weapon(15310, 7005)];
-    const catalog = [triumphPassiveBaseDefinition, passiveMaterialDefinition(7005)];
-    const { session, feed, writes } = authenticatedLobby(t, rows, 22, crestStock, catalog);
-    const pending = assert.rejects(session.combineLobbyWeapon(crestInput(material)), { kind: 'lobby-weapon-synthesis-uncertain' });
-    await tick();
-    const stock = directTriumphThornPassiveStock;
-    const update = corrupt(inflateSync(Buffer.from(stock.update.slice(4), 'hex')));
-    feed('0042' + deflateSync(update).toString('hex'), stock.success);
-    await pending;
-    assert.equal(session.initialData.slotInventory, rows);
-    assert.deepEqual(writes, [stock.command]);
-  });
-}
-
-test('a #7004 reply containing Flash’s eligibility pass instead of the installed pass cannot settle', async t => {
-  const material = weapon(15309, 7004);
-  const rows = [crestBaseAt(3, 35), material, weapon(15310, 7004)];
-  const { session, feed, writes } = authenticatedLobby(t, rows, 22, crestStock, [...crestCatalog, passiveMaterialDefinition(7004)]);
-  const pending = assert.rejects(session.combineLobbyWeapon(crestInput(material)), { kind: 'lobby-weapon-synthesis-uncertain' });
-  await tick();
-  const [, , , reply] = passiveMaterialUpdates.find(([id]) => id === 7004);
-  const payload = inflateSync(Buffer.from(reply.slice(4), 'hex'));
-  const withCheckedId = synthesisReplyWithChangedText(payload, 'passiveIds', '120');
-  const withCheckedPass = synthesisReplyWithChangedText(withCheckedId, 'passivePasses', '9');
-  feed('0042' + deflateSync(withCheckedPass).toString('hex'), carapaceSuccess);
-  await pending;
-  assert.equal(session.initialData.slotInventory, rows);
-  assert.deepEqual(writes, [carapaceCommand]);
-});
-
-for (const [field, replacement] of [['passiveIds', '45'], ['passivePasses', '2'], ['counts', '4|0'], ['maxCounts', '6|0']]) {
-  test(`direct passive installation leaves inventory intact after mismatched SC66 ${field}`, async t => {
-    const { session, feed, writes } = authenticatedLobby(t, carapaceRows, 22, crestStock, carapaceCatalog);
-    const pending = assert.rejects(session.combineLobbyWeapon(crestInput(carapace)), { kind: 'lobby-weapon-synthesis-uncertain' });
-    await tick();
-    const payload = inflateSync(Buffer.from(carapaceUpdate.slice(4), 'hex'));
-    const changed = synthesisReplyWithChangedText(payload, field, replacement);
-    feed('0042' + deflateSync(changed).toString('hex'), carapaceSuccess);
-    await pending;
-    assert.equal(session.initialData.slotInventory, carapaceRows);
-    assert.deepEqual(writes, [carapaceCommand]);
-  });
-}
-
-for (const [name, field, replacement] of [
-  ['missing added passive', 'passiveIds', '41'],
-  ['substituted added passive', 'passiveIds', '41|45'],
-  ['swapped innate and added IDs', 'passiveIds', '44|41'],
-  ['different packed pass', 'passivePasses', '2'],
-  ['different remaining uses', 'counts', '4|0'],
-  ['different maximum uses', 'maxCounts', '4|0'],
-]) {
-  test(`Crest crafting cannot settle a reply with ${name}`, async t => {
-    const { session, feed, writes } = authenticatedLobby(t, occupiedCrestRows, 22, crestStock, crestCatalog);
-    const pending = assert.rejects(session.combineLobbyWeapon(crestInput(occupiedCrestMars, occupiedCrestHaumea)),
-      { kind: 'lobby-weapon-synthesis-uncertain' });
-    await tick();
-    const changed = synthesisReplyWithChangedText(occupiedCrestPayload, field, replacement);
-    feed('0042' + deflateSync(changed).toString('hex'), crestThornSuccess);
-    await pending;
-    assert.equal(session.initialData.slotInventory, occupiedCrestRows);
-    assert.deepEqual(writes, [occupiedCrestCommand]);
-  });
 }
 
 test('Crest crafting retains an added passive that also occurs as the result weapon’s innate ID', async t => {
@@ -1234,24 +879,11 @@ test('Crest crafting confirms the first level crossing only after both receipts'
   assert.deepEqual(session.initialData.slotInventory, [receipt.weapon]);
 });
 
-test('Crest crafting rejects the wrong result level at the exact EXP threshold', async t => {
-  const rows = [crestBaseAt(5, 142), mars, haumea];
-  const { session, feed } = authenticatedLobby(t, rows, 22, crestStock, crestCatalog);
-  const pending = assert.rejects(session.combineLobbyWeapon(crestInput(mars)), { kind: 'lobby-weapon-synthesis-uncertain' });
-  await tick();
-  const noLevelUp = crestReplyWithExperience(crestSingleMars, 5, 152);
-  feed('0042' + deflateSync(noLevelUp).toString('hex'), crestSingleMarsSuccess);
-  await pending;
-  assert.equal(session.initialData.slotInventory, rows);
-});
-
 test('Crest crafting settles at Lv20 and the last signed EXP value with the original specialization cap', async t => {
   const max = 0x7fffffff;
   const base = crestBaseAt(20, max - 10, { add: [20, 0, 1, 2] });
   const rows = [base, mars, haumea];
   const { session, feed, writes } = authenticatedLobby(t, rows, 22, crestStock, crestCatalog);
-  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-unavailable' });
-  assert.deepEqual(writes, []);
   const pending = session.combineLobbyWeapon(crestInput(mars));
   await tick();
   assert.deepEqual(writes, [crestSingleMarsCommand]);
@@ -1283,7 +915,6 @@ test('the three Crest requests preflight exactly the authored results and accept
     const refused = assert.rejects(session.combineLobbyWeapon(crestInput(...materials)), { kind: 'lobby-weapon-synthesis-rejected' });
     await tick();
     assert.equal(writes[index], command);
-    assert.deepEqual(new Set(weaponRequests[index]), new Set([crestBase.cardId, ...materials.map(row => row.cardId), ...results]));
     feed(crestFalse);
     await refused;
     assert.equal(session.getLobbyWeaponSynthesisState(), 'idle');
@@ -1341,46 +972,3 @@ for (const [name, materials, update, success, cardId, restriction, passiveId, ex
     assert.deepEqual(session.initialData.slotInventory, [receipt.weapon, ...[mars, haumea].filter(row => !materials.includes(row))]);
   });
 }
-
-test('a result authorized for Mars alone cannot settle a dual Crest request', async t => {
-  const { session, feed, writes } = authenticatedLobby(t, crestRows, 22, crestStock, crestCatalog);
-  const refused = assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-uncertain' });
-  await tick();
-  feed(crestSingleMars, crestSingleMarsSuccess);
-  await refused;
-  assert.equal(session.initialData.slotInventory, crestRows);
-  assert.deepEqual(writes, [crestDualCommand]);
-});
-
-test('the selected Crest master and exact additive update must match the staged SC66', async t => {
-  const { session, feed, writes } = authenticatedLobby(t, crestRows, 22, crestStock, crestCatalog);
-  const refused = assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-uncertain' });
-  await tick();
-  const invalid = inflateSync(Buffer.from(crestDualThorn.slice(4), 'hex'));
-  invalid.writeInt8(6, 16);
-  feed('0042' + deflateSync(invalid).toString('hex'), crestThornSuccess);
-  await refused;
-  assert.equal(session.initialData.slotInventory, crestRows);
-  assert.deepEqual(writes, [crestDualCommand]);
-});
-
-test('Crest crafting sends no command for duplicate, out-of-scope base or conflicting source master', async t => {
-  const master = crestCatalog.find(row => row.id === 9005);
-  const definitions = [6001, 6003].map(id => crestCatalog.find(row => row.id === id));
-  assert.equal(canCombineLobbyWeaponSelection(crestBase, [mars, haumea], master, definitions), true);
-  assert.equal(canCombineLobbyWeaponSelection(ordinaryBase, [mars, haumea], master, definitions), false);
-  assert.equal(canCombineLobbyWeaponSelection(crestBase, [mars, { ...haumea, cardId: 6001 }], master, definitions), false);
-  assert.equal(canCombineLobbyWeaponSelection(crestBase, [mars, haumea], { ...master, restriction: '1' }, definitions), false);
-  const catalog = crestCatalog.map(row => row === master ? { ...row, weaponType: 0 } : row);
-  const { session, writes } = authenticatedLobby(t, crestRows, 22, crestStock, catalog);
-  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, mars)), { kind: 'lobby-weapon-synthesis-unavailable' });
-  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-unavailable' });
-  assert.deepEqual(writes, []);
-});
-
-test('no Crest request can write with an incomplete prospective outcome catalog', async t => {
-  const catalog = crestCatalog.filter(row => row.id !== 10074);
-  const { session, writes } = authenticatedLobby(t, crestRows, 22, crestStock, catalog);
-  await assert.rejects(session.combineLobbyWeapon(crestInput(mars, haumea)), { kind: 'lobby-weapon-synthesis-unavailable' });
-  assert.deepEqual(writes, []);
-});
