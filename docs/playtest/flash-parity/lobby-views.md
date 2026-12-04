@@ -100,7 +100,7 @@
 - 精靈之藥 #1 回復 3 AP，古代妙藥 #2 回復 10 AP，依原服狀態在行動力上限停止。確認窗共用魔女秘藥的原素材、座標與點擊音。No 保留庫存，Yes 傳送選取那一瓶的實體 ID。AP 依 `SC17` 更新。收到對應的 `SC28` 才扣該瓶，並顯示「訊息／使用了精靈之藥」或「訊息／使用了古代妙藥」。 [原版確認](../../../app/client/src/view/scene/item/ItemListPanel.as#L147) · [Ruby 道具效果](../../../app/server/src/model/avatar_item.rb#L100) · [整頁成功提示](../../../app/client/src/net/server/LobbyServer.as#L1218)
 - 滿 AP 時，原服接受一次使用嘗試。藥水保留可用狀態，嘗試時間寫入，沒有消耗回覆或成功提示。新版用同一 Lobby 連線的完整 AP 更新查詢確認結果，關窗後保留選取與庫存。 [Ruby 消耗及失敗狀態](../../../app/server/src/model/item_inventory.rb#L55) · [重跑步驟](qa.md#重跑整頁使用精靈之藥與古代妙藥)
 - 兩版由大廳直達道具頁，確認取消後依序從 2→5→15→16 AP，再以兩種藥各嘗試一次。五筆使用的實體 ID 依序為 5、7、6、4、8，三筆消耗回覆及最終卡冊相同。新版重開保持原庫存，魔女秘藥的既有測例也重跑通過。 [截圖、封包與讀回](/workspace/shared/unlight-web-port/flash-parity/lobby-main-item-ap-medicines/README.md)
-- 同款的實體選取依原版登入與整頁開啟時的兩次數字排序。確認消耗後只移除那一瓶，新增道具接在原列之後。其他面板初始化對選取順序的影響、確認窗字形及成功遮罩取樣仍待校正。 [原版登入排序](../../../app/client/src/model/Avatar.as#L269) · [原版開頁排序](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L119)
+- 同款的實體選取依原版登入與整頁開啟時的兩次數字排序。確認消耗後只移除那一瓶，新增道具接在原列之後。確認窗與成功提示已在帶裝置字型的 Flash 逐像素比對（2026-12-04，`check_lobby_basis_items.py` 兩版各跑一次，新版另存 `NN-item-ID-confirm.png`）：成功提示的訊息原本高 3px、偏右 1px，確認窗的訊息低 2px、偏右 2px，已修正，十種道具的訊息列與按鈕列都和 Flash 同一行；成功遮罩取樣差異平均不到 1 個色階。確認窗標題列較矮是先前約定的九宮格；Flash 把「？」畫成半形寬度，所以訊息左端差 9px，右端對齊。其他面板初始化對選取順序的影響仍待校正。 [原版登入排序](../../../app/client/src/model/Avatar.as#L269) · [原版開頁排序](../../../app/client/src/view/scene/common/BaseItemListPanel.as#L119)
 
 ### 整頁使用其他基本道具
 

@@ -172,7 +172,8 @@
 }
 
 #lobby-main-item-use-message {
-  padding: 2px;
+  /* Measured on Flash (2026-12-04): the line ends 2px further left and sits 2px higher than a 2px gutter gives. */
+  padding: 0 4px 2px 2px;
   color: #fff;
   font: 12px/16px 'Unlight Main Item Labels', serif;
   text-align: right;

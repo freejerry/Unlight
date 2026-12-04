@@ -126,6 +126,9 @@ def main():
             points.setdefault(f"row-{item}", centre(row))
             points.setdefault("use", centre(use))
             use.click()
+            expect(view.locator("#lobby-main-item-use-yes")).to_be_visible(timeout=cm.TIMEOUT)
+            page.wait_for_timeout(800)
+            page.screenshot(path=str(args.out / f"{index:02}-item-{item}-confirm.png"))
             points.setdefault("yes", centre(view.locator("#lobby-main-item-use-yes")))
             view.locator("#lobby-main-item-use-yes").click()
             if label:
