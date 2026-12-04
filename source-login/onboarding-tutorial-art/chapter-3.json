@@ -7094,7 +7094,8 @@
     "chapter-3-flight-1866-1889.webp": "d1c5e1789dd577040623c3b289d6a399977710debf26f4e3e2edf191a3b1b918",
     "chapter-3-flight-1890-1903.webp": "7385d96d78780367caa037df20f23481beb6b439b2aa981f689ab359aaec6c8b",
     "chapter-3-layer-status-920-over.webp": "e44dfaec9990c81c1a52304c10dcd468d83200624bcd2ae97253516403ac0045",
-    "chapter-3-layer-status-1682-over.webp": "22cf6faedd0ceccf5e4e1c150425c87c30f9727b8c51b88b9966b901874d57a8"
+    "chapter-3-layer-status-1620-over.webp": "8a58f48713c97589d3e2d5b8a52b5a3ac1169758856d3126b9ec5a25059920cb",
+    "chapter-3-layer-status-1620-rows.webp": "cf5d367cb2c4308fba7043922a1b636e496e6d5fff91bcf334dadcdf02e85ca8"
   },
   "persistentHolds": [
     {
@@ -11039,7 +11040,11 @@
       "holdFiles": [
         "chapter-3-layer-status-1620.webp",
         "chapter-3-layer-status-1646.webp",
-        "chapter-3-layer-status-1665.webp"
+        "chapter-3-layer-status-1665.webp",
+        "chapter-3-layer-status-1682.webp",
+        "chapter-3-layer-status-1702.webp",
+        "chapter-3-layer-status-1759.webp",
+        "chapter-3-layer-status-1783.webp"
       ],
       "transparent": false,
       "punch": [
@@ -11061,70 +11066,217 @@
         "y": 255,
         "depth": 113
       },
-      "throughFrame": 1665
-    },
-    {
-      "fromFrame": 1682,
-      "depth": 113,
-      "holdFiles": [
-        "chapter-3-layer-status-1682.webp",
-        "chapter-3-layer-status-1702.webp"
-      ],
-      "transparent": false,
-      "punch": [
-        0,
-        255,
-        558,
-        65
-      ],
-      "layer": {
-        "file": "chapter-3-layer-status-1682.webp",
-        "width": 558,
-        "height": 65,
-        "sheet": {
-          "columns": 3,
-          "frames": 25,
-          "phase": 0
-        },
-        "x": 0,
-        "y": 255,
-        "depth": 113
-      },
-      "throughFrame": 1721,
+      "throughFrame": 1783,
       "overlay": {
-        "file": "chapter-3-layer-status-1682-over.webp",
+        "file": "chapter-3-layer-status-1620-over.webp",
         "width": 558,
         "height": 65,
-        "columns": 6,
-        "depth": 113,
+        "columns": 8,
+        "depth": 162,
         "frames": [
           [
-            1683,
+            1621,
             null
           ],
           [
-            1716,
+            1722,
             0
           ],
           [
-            1717,
+            1723,
             1
           ],
           [
-            1718,
+            1724,
             2
           ],
           [
-            1719,
+            1725,
             3
           ],
           [
-            1720,
+            1726,
             4
           ],
           [
-            1721,
+            1727,
             5
+          ],
+          [
+            1728,
+            6
+          ],
+          [
+            1729,
+            7
+          ],
+          [
+            1730,
+            8
+          ],
+          [
+            1731,
+            9
+          ],
+          [
+            1732,
+            10
+          ],
+          [
+            1733,
+            11
+          ],
+          [
+            1734,
+            12
+          ],
+          [
+            1735,
+            13
+          ],
+          [
+            1736,
+            14
+          ],
+          [
+            1737,
+            15
+          ],
+          [
+            1738,
+            16
+          ],
+          [
+            1739,
+            17
+          ],
+          [
+            1741,
+            18
+          ],
+          [
+            1742,
+            19
+          ],
+          [
+            1743,
+            20
+          ],
+          [
+            1744,
+            21
+          ],
+          [
+            1745,
+            22
+          ],
+          [
+            1746,
+            0
+          ],
+          [
+            1747,
+            1
+          ],
+          [
+            1748,
+            2
+          ],
+          [
+            1749,
+            3
+          ],
+          [
+            1750,
+            4
+          ],
+          [
+            1751,
+            5
+          ],
+          [
+            1752,
+            6
+          ],
+          [
+            1753,
+            7
+          ],
+          [
+            1754,
+            8
+          ],
+          [
+            1755,
+            9
+          ],
+          [
+            1756,
+            10
+          ],
+          [
+            1757,
+            11
+          ],
+          [
+            1758,
+            12
+          ],
+          [
+            1759,
+            null
+          ]
+        ]
+      },
+      "rows": {
+        "file": "chapter-3-layer-status-1620-rows.webp",
+        "width": 558,
+        "height": 65,
+        "columns": 25,
+        "frames": [
+          [
+            1621,
+            null
+          ],
+          [
+            1672,
+            0
+          ],
+          [
+            1716,
+            1
+          ],
+          [
+            1717,
+            2
+          ],
+          [
+            1718,
+            3
+          ],
+          [
+            1719,
+            4
+          ],
+          [
+            1720,
+            5
+          ],
+          [
+            1721,
+            6
+          ],
+          [
+            1722,
+            null
+          ],
+          [
+            1759,
+            7
+          ],
+          [
+            1760,
+            0
           ]
         ]
       }

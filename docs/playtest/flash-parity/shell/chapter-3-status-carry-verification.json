@@ -62,60 +62,205 @@
         "y": 255,
         "depth": 113
       },
-      "throughFrame": 1665
-    },
-    {
-      "fromFrame": 1682,
-      "depth": 113,
-      "transparent": false,
-      "punch": [
-        0,
-        255,
-        558,
-        65
-      ],
-      "layer": {
-        "file": "chapter-3-layer-status-1682.webp",
-        "width": 558,
-        "height": 65,
-        "sheet": {
-          "columns": 3,
-          "frames": 25,
-          "phase": 0
-        },
-        "x": 0,
-        "y": 255,
-        "depth": 113
-      },
-      "throughFrame": 1721,
+      "throughFrame": 1783,
       "overlayFrames": [
         [
-          1683,
+          1621,
           null
         ],
         [
-          1716,
+          1722,
           0
         ],
         [
-          1717,
+          1723,
           1
         ],
         [
-          1718,
+          1724,
           2
         ],
         [
-          1719,
+          1725,
           3
         ],
         [
-          1720,
+          1726,
           4
         ],
         [
-          1721,
+          1727,
           5
+        ],
+        [
+          1728,
+          6
+        ],
+        [
+          1729,
+          7
+        ],
+        [
+          1730,
+          8
+        ],
+        [
+          1731,
+          9
+        ],
+        [
+          1732,
+          10
+        ],
+        [
+          1733,
+          11
+        ],
+        [
+          1734,
+          12
+        ],
+        [
+          1735,
+          13
+        ],
+        [
+          1736,
+          14
+        ],
+        [
+          1737,
+          15
+        ],
+        [
+          1738,
+          16
+        ],
+        [
+          1739,
+          17
+        ],
+        [
+          1741,
+          18
+        ],
+        [
+          1742,
+          19
+        ],
+        [
+          1743,
+          20
+        ],
+        [
+          1744,
+          21
+        ],
+        [
+          1745,
+          22
+        ],
+        [
+          1746,
+          0
+        ],
+        [
+          1747,
+          1
+        ],
+        [
+          1748,
+          2
+        ],
+        [
+          1749,
+          3
+        ],
+        [
+          1750,
+          4
+        ],
+        [
+          1751,
+          5
+        ],
+        [
+          1752,
+          6
+        ],
+        [
+          1753,
+          7
+        ],
+        [
+          1754,
+          8
+        ],
+        [
+          1755,
+          9
+        ],
+        [
+          1756,
+          10
+        ],
+        [
+          1757,
+          11
+        ],
+        [
+          1758,
+          12
+        ],
+        [
+          1759,
+          null
+        ]
+      ],
+      "rowFrames": [
+        [
+          1621,
+          null
+        ],
+        [
+          1672,
+          0
+        ],
+        [
+          1716,
+          1
+        ],
+        [
+          1717,
+          2
+        ],
+        [
+          1718,
+          3
+        ],
+        [
+          1719,
+          4
+        ],
+        [
+          1720,
+          5
+        ],
+        [
+          1721,
+          6
+        ],
+        [
+          1722,
+          null
+        ],
+        [
+          1759,
+          7
+        ],
+        [
+          1760,
+          0
         ]
       ]
     }
@@ -164,6 +309,12 @@
       "carried": true
     },
     {
+      "start": 1136,
+      "stop": 1189,
+      "maxPixelsAbove3": 0,
+      "carried": false
+    },
+    {
       "start": 1621,
       "stop": 1646,
       "maxPixelsAbove3": 0,
@@ -172,6 +323,12 @@
     {
       "start": 1647,
       "stop": 1665,
+      "maxPixelsAbove3": 0,
+      "carried": true
+    },
+    {
+      "start": 1666,
+      "stop": 1682,
       "maxPixelsAbove3": 0,
       "carried": true
     },
@@ -185,18 +342,24 @@
       "start": 1703,
       "stop": 1759,
       "maxPixelsAbove3": 0,
-      "carried": false
+      "carried": true
+    },
+    {
+      "start": 1760,
+      "stop": 1783,
+      "maxPixelsAbove3": 0,
+      "carried": true
     }
   ],
   "ends": [
     {
-      "frame": 1722,
-      "previousStop": 1702,
-      "pixelsAbove3": 822
+      "frame": 1136,
+      "previousStop": 1135,
+      "pixelsAbove3": 6144
     },
     {
-      "frame": 1759,
-      "reason": "other stop artwork or the cue reaches the status box"
+      "frame": 1189,
+      "reason": "the loop changed and the stop could not be rendered again"
     }
   ]
 }

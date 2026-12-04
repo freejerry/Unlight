@@ -149,7 +149,10 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       // Artwork that crosses a punched box, rendered on its own so the carried loop stays under it.
       const overlayImage = image && track.overlay && await read(track.overlay).catch(() => null);
       if (track.overlay && image && !overlayImage) return null;
-      return image && { ...track, layer, image, overlayImage };
+      // Frames whose baked art changed under the loop: the whole box rendered at every loop cell.
+      const rowsImage = image && track.rows && await read(track.rows).catch(() => null);
+      if (track.rows && image && !rowsImage) return null;
+      return image && { ...track, layer, image, overlayImage, rowsImage };
     }));
     return decoded.filter(Boolean);
   }
@@ -163,6 +166,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
           (active.animations ?? [active.animation]).forEach(animation => animation.cancel());
           active.node.remove();
           active.overlay?.node.remove();
+          active.rows?.animation.cancel();
+          active.rows?.node.remove();
           activePersistentHolds.delete(track);
         }
         continue;
@@ -192,12 +197,19 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       if (!active) {
         active = holdLayer(track.image, track.layer);
         if (track.overlayImage) active.overlay = overlayLayer(track);
+        if (track.rowsImage) active.rows = rowsLayer(track);
         active.node.dataset.persistentHold = String(track.fromFrame);
         active.node.dataset.persistentDepth = String(track.layer.depth ?? '');
         active.node.style.pointerEvents = 'none';
         active.node.setAttribute('aria-hidden', 'true');
-        view.append(active.node);
+        // Rows and overlays go after the loop, at the same or a higher depth.
+        view.append(active.node, ...[active.rows, active.overlay].filter(Boolean).map(part => part.node));
         activePersistentHolds.set(track, active);
+      }
+      if (active.rows) {
+        const row = track.rows.frames.findLast(([from]) => from <= frame)?.[1] ?? null;
+        active.rows.node.hidden = row === null;
+        if (row !== null) active.rows.image.style.marginTop = `${-row * track.rows.height}px`;
       }
       if (active.overlay) {
         const { node, image } = active.overlay;
@@ -228,8 +240,29 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     place(image, [0, 0, image.naturalWidth, image.naturalHeight]);
     node.append(image);
     node.hidden = true;
-    view.append(node);
     return { node, image };
+  }
+
+  // Loop cells k of each row sit at x = -k × width, stepped on the same clock as the track's own loop.
+  function rowsLayer(track) {
+    const { rows, layer, punch: [x, y] } = track;
+    const node = document.createElement('span');
+    node.className = 'onboarding-tutorial-hold-tile';
+    node.style.zIndex = layer.depth;
+    node.style.pointerEvents = 'none';
+    node.setAttribute('aria-hidden', 'true');
+    node.dataset.persistentRows = String(track.fromFrame);
+    place(node, [x, y, rows.width, rows.height]);
+    const image = track.rowsImage;
+    place(image, [0, 0, image.naturalWidth, image.naturalHeight]);
+    node.append(image);
+    node.hidden = true;
+    const { frames, phase = 0 } = layer.sheet;
+    const cells = Array.from({ length: frames + 1 }, (_, step) => ({
+      transform: `translateX(${-((phase + step) % frames) * rows.width}px)`, easing: 'steps(1, end)',
+    }));
+    const animation = image.animate(cells, { duration: frames * 1000 / frameRate, iterations: Infinity });
+    return { node, image, animation };
   }
 
   // A carried status loop is baked into the flat motion and still at its uncarried phase. Cut its box out of the
@@ -252,7 +285,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
     showPersistentHolds(start);
     const removals = new Set([...activePersistentHolds.keys()].flatMap(track => [track.throughFrame + 1,
       ...(track.path ? track.path.map(([from]) => from) : (track.parts ?? []).map(part => part.throughFrame + 1)),
-      ...(track.overlay?.frames ?? []).map(([from]) => from)]));
+      ...(track.overlay?.frames ?? []).map(([from]) => from),
+      ...(track.rows?.frames ?? []).map(([from]) => from)]));
     for (const frame of removals) {
       if (start < frame && frame < stop) atFrame(start, frame, () => showPersistentHolds(frame));
     }
