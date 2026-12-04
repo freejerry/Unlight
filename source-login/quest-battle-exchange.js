@@ -550,7 +550,7 @@ export function createQuestBattleExchange(battle, {
     if (exchange.playerAttacks !== null) battle.dataset.playerAttacks = String(exchange.playerAttacks);
     const distance = state.result?.distance ?? Number(battle.dataset.distance);
     const finalReveal = exchange.cards && !seenReveal;
-    const gameFeats = finalReveal && matchPlay && playFeats ? takeFeats(exchange, state.feats?.used) : [];
+    const gameFeats = finalReveal && playFeats ? takeFeats(exchange, state.feats?.used) : [];
     if (gameFeats.length) holdingFeatResult = true;
     const interruptedFeat = interrupted && holdingFeatResult;
     if (interruptedFeat) holdingFeatResult = false;
