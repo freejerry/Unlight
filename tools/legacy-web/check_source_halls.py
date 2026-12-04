@@ -103,7 +103,9 @@ def check_deck_selector(page, stage, deck, before, directory):
     if ('Deck 2', None, None, None) in before['cards']:
         click(48, 644)
         expect(deck).to_have_attribute('data-deck-index', '2')
-        expect(deck.locator('#lobby-deck-name')).to_have_text('2. Deck 2')
+        # The name is the rename field (Flash DeckEditor name TextInput); the number sits before it.
+        expect(deck.locator('#lobby-deck-name > span')).to_have_text('2. ')
+        expect(deck.locator('#lobby-deck-name input')).to_have_value('Deck 2')
         expect(deck.locator('.lobby-deck-main-case .lobby-deck-card')).to_have_count(0)
         left = deck.locator('.lobby-deck-side-left[data-preview-deck-index="1"]')
         first_deck_count = sum(key == 'Deck 1' and card is not None for key, _, card, _ in before['cards'])

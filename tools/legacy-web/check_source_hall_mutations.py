@@ -3393,7 +3393,9 @@ def check_deck_slot_browse(page, stage, args, read):
         capture(stage, args.screens, f"{35 + 3 * index}-native-deck-{tab_name}-equipped.png", animations="allow")
         deck.locator("#lobby-deck-next").click()
         expect(deck).to_have_attribute("data-deck-index", "2")
-        expect(deck.locator("#lobby-deck-name")).to_have_text("2. Deck 2")
+        # The name is the rename field (Flash DeckEditor name TextInput); the number sits before it.
+        expect(deck.locator("#lobby-deck-name > span")).to_have_text("2. ")
+        expect(deck.locator("#lobby-deck-name input")).to_have_value("Deck 2")
         expect(party.locator("[data-slot-inventory-id]")).to_have_count(0)
         expect(free_card.locator(".lobby-deck-card-copies")).to_have_text(f"2/{total}")
         assert read() == before
