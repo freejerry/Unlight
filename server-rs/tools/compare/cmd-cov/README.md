@@ -38,3 +38,7 @@ Ruby servers keep `CharaCard[id]` in memcache (`plugin :caching`), so delete `<n
 after a direct SQL change. The type-18 result ranking notice sends `cs_get_profound_result_ranking` only when it arrives
 while RaidRank is connected: write it into `avatar_notices` (and delete the cached `Unlight::AvatarNotice:<id>`) while
 a fresh session waits in the lobby, then enter Raid.
+Sale end: set `avatars.sale_type/sale_limit_at` a few minutes ahead on both and leave Flash in the lobby; the client
+sends `cs_request_sale_limit_info` 1.5 s after the end. Watch cancel: restage with `watch_mode=1` on both (Ruby via
+`watchmode-loop.sh`), let probe cq2 create a room and probe cq3 join it on Match only (no Game, so the duel never
+starts), then watch it from Flash: the "Waiting..." panel stays and its Cancel sends `cs_watch_cancel`.

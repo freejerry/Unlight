@@ -34,7 +34,7 @@ notes={
  ('RaidRank','cs_get_profound_result_ranking'):(RARE,'只在渦結束時的排名通知（type 18）出現時送出；手動塞入通知未觸發'),
 }
 for sv in ['Auth','Game','Match','Chat','Watch','RaidChat','RaidData','RaidRank']:
-  notes.setdefault((sv,'logout'),(RARE,'只在連線結束時的 exit() 送出；本輪直接關閉瀏覽器，沒有送出'))
+  notes.setdefault((sv,'logout'),(NOCALL,'這個服務的 exit() 只關閉連線（Server.exit），logout() 只建立不送出；只有 Lobby、Data、Quest、Raid、GlobalChat 的 exit() 會送 logout'))
 lab={'FE':'新前端實際流程','FLASH':'原版 Flash 實際操作（兩版同步）','SCRIPT-noUI':'劇本比對（Flash 有送出函式但沒有畫面入口）','SCRIPT-nosender':'劇本比對（Flash 沒有送出函式）'}
 rows=[l.split()[:3] for l in open(sys.argv[1]) if l.strip()]
 out=collections.OrderedDict(); cnt=collections.Counter()
@@ -52,7 +52,7 @@ P('## 總覽\n\n| 類別 | 數量 |\n|---|---|')
 for k in [lab['FE'],lab['FLASH'],RARE,NOCALL,lab['SCRIPT-noUI'],lab['SCRIPT-nosender']]: P(f'| {k} | {cnt[k]} |')
 P('\n說明：')
 P('- Game 與 Raid 對戰中的 20 個命令（移動、撤回、轉牌、換角、獎勵遊戲、`cs_debug_code`）以 `duel/` 的劇本在兩版上留下命令紀錄，回覆與資料表相同（見 `duel/README.md`）。')
-P('- 原版 Flash 補驗（`flash/`）：兩個 Ruffle 視窗分別連 Ruby 與 Rust，同步點擊，每一步後比對全部資料表。2026-12-04 加做 Raid（聊天、頭目對戰、設定、通知、更新、放棄、到期消滅、擊破頭目後的擊破／獎勵／結果排名通知）、Lobby（好友刪除、封鎖、配件丟棄、到期檢查）、Quest 搜尋到期、建立角色與教學、Match 開房到對戰結束、對手未進對戰就斷線時的刪房、排名頻道快速比賽取消、觀戰（頻道 watch_mode=1，進入、觀戰聊天、離開）。資料表全部相同。')
+P('- 原版 Flash 補驗（`flash/`）：兩個 Ruffle 視窗分別連 Ruby 與 Rust，同步點擊，每一步後比對全部資料表。2026-12-04 加做 Raid（聊天、頭目對戰、設定、通知、更新、放棄、到期消滅、擊破頭目後的擊破／獎勵／結果排名通知）、Lobby（好友刪除、封鎖、配件丟棄、到期檢查）、Quest 搜尋到期、建立角色與教學、Match 開房到對戰結束、對手未進對戰就斷線時的刪房、排名頻道快速比賽取消、特價到期時的剩餘時間查詢、觀戰（頻道 watch_mode=1，進入、觀戰聊天、離開；兩人已進房但未開打時進觀戰等待再取消）。資料表全部相同。')
 P('- 「原版畫面不會呼叫」：逐一查原版 Flash 原始碼，送出函式存在但畫面沒有呼叫點（呼叫被註解，或畫面改用另一個服務的同名命令）。這些命令在劇本比對中兩版相同。')
 P('- 補驗中只見到時序或未固定亂數造成的差異：渦分數的亂數加分；Flash 倒數到渦關閉時才送的消滅檢查（兩版各自的關閉時間不同，之後以探針送同一命令，兩版都改成擊破後消滅）；頻道人數由 60 秒計時器更新；兩人同時離開對戰時誰先斷線、誰扣免費對戰次數；未固定種子的 Flash 對戰回合數與寶石數。邏輯相同。\n')
 for sv,items in out.items():
