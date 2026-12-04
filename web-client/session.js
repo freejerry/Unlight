@@ -7489,12 +7489,27 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         peer.socket = new SessionSocket(peer.port, (error) => entry.controller.abort(error),
           peer.service === 'data' ? (reply) => observeSceneAchievement(reply, RAID_DATA_ACHIEVEMENT_REPLY_SET) : undefined);
         entry.peers.push(peer);
-        peer.socket.closed.then(() => { void closeRaid(entry, 'network'); });
+        // A Raid connection lost while the scene runs is not reported: RaidDataCtrl, RaidChatCtrl and RaidRankCtrl
+        // only reconnect the socket (without logging in again) and RaidCtrl has no disconnect listener, so Flash shows
+        // nothing and its requests on that connection go unanswered. Startup and a running boss duel still end here.
+        peer.socket.closed.then(() => {
+          if (entry.ready && !entry.closing && !(peer.service === 'raid' && (entry.duel || entry.duelRequest))) {
+            peer.dropped = true;
+            return;
+          }
+          void closeRaid(entry, 'network');
+        });
       }
       const wait = entry.controller.signal;
       const dataPeer = entry.peers.find(({ service }) => service === 'data');
       const rankPeer = entry.peers.find(({ service }) => service === 'rank');
       const live = () => raidEntry === entry && entry.ready && !entry.closing;
+      // A request on a dropped connection is lost, as it is on Flash's unauthenticated reconnect.
+      const sendOn = (peer, command, fields) => {
+        if (!live() || peer.dropped) return false;
+        peer.socket.send(command, fields);
+        return true;
+      };
       // ProfoundRanking.getProfoundRanking: one model per Profound, fed by both RaidData and RaidRank.
       const ranking = (profoundId) => {
         if (!entry.rankings.has(profoundId)) {
@@ -7502,9 +7517,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           const inventoryId = () => entry.profounds.get(profoundId)?.inventoryId ?? 0;
           entry.rankings.set(profoundId, createProfoundRanking({
             requestList(offset, count) {
-              if (live()) rankPeer.socket.send(RAID_RANK_LIST_REQUEST, [inventoryId(), signedByte(offset), signedByte(count)]);
+              sendOn(rankPeer, RAID_RANK_LIST_REQUEST, [inventoryId(), signedByte(offset), signedByte(count)]);
             },
-            requestMine() { if (live()) rankPeer.socket.send(RAID_RANK_INFO_REQUEST, [inventoryId()]); },
+            requestMine() { sendOn(rankPeer, RAID_RANK_INFO_REQUEST, [inventoryId()]); },
           }));
         }
         return entry.rankings.get(profoundId);
@@ -7721,12 +7736,12 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         ranking,
         // RaidDataCtrl.updateMyRank: cs_request_rank_info takes the inventory row, the reply names the Profound.
         requestRank(inventoryId) {
-          if (live()) dataPeer.socket.send(RAID_DATA_RANK_INFO_REQUEST, [inventoryId]);
+          sendOn(dataPeer, RAID_DATA_RANK_INFO_REQUEST, [inventoryId]);
         },
         // RaidDataCtrl.updateBossHP: the server answers with sc_update_boss_hp only when its damage differs.
         requestBossHp(profoundId) {
           const row = entry.profounds.get(profoundId);
-          if (row && live()) dataPeer.socket.send(RAID_DATA_UPDATE_BOSS_HP_REQUEST, [profoundId, row.damage]);
+          if (row) sendOn(dataPeer, RAID_DATA_UPDATE_BOSS_HP_REQUEST, [profoundId, row.damage]);
         },
         // ProfoundDamageThread, as a row starts: RaidDataCtrl.updateBossState moves an unknown vortex to battle, then
         // a damage row adds to the shown damage and a repair row takes it back.
@@ -7740,29 +7755,30 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           publish({ kind: 'boss-hp', profoundId: hit.profoundId });
         },
         // RaidChatCtrl.setCommentHandler and requestComment.
-        setComment(profoundId, comment, lastId) { if (live()) chatPeer.socket.send(RAID_CHAT_SET_COMMENT_REQUEST, [profoundId, comment, lastId]); },
-        requestComment(profoundId, lastId) { if (live()) chatPeer.socket.send(RAID_CHAT_COMMENT_REQUEST, [profoundId, lastId]); },
+        setComment(profoundId, comment, lastId) { sendOn(chatPeer, RAID_CHAT_SET_COMMENT_REQUEST, [profoundId, comment, lastId]); },
+        requestComment(profoundId, lastId) { sendOn(chatPeer, RAID_CHAT_COMMENT_REQUEST, [profoundId, lastId]); },
         // RaidDataCtrl.giveUpProfound sends the inventory row of the Profound.
         giveUp(profoundId) {
           const row = entry.profounds.get(profoundId);
-          if (live()) dataPeer.socket.send(RAID_DATA_GIVE_UP_REQUEST, [row?.inventoryId ?? 0]);
+          sendOn(dataPeer, RAID_DATA_GIVE_UP_REQUEST, [row?.inventoryId ?? 0]);
         },
         // RaidCtrl.bossDuelStart: cs_boss_duel_start takes the inventory row, the chosen turn count and its AP.
         startBossDuel(profoundId, turns, useAp) {
           const row = entry.profounds.get(profoundId);
           if (!row || !live() || entry.duel || entry.duelRequest) return false;
+          if (raidPeer.dropped) return false;
           entry.duelRequest = { profoundId, inventoryId: row.inventoryId, turns };
           raidPeer.socket.send(RAID_BOSS_DUEL_START_REQUEST, [row.inventoryId, turns, useAp]);
           return true;
         },
-        requestNotice() { if (live()) dataPeer.socket.send(RAID_DATA_NOTICE_REQUEST, []); },
+        requestNotice() { sendOn(dataPeer, RAID_DATA_NOTICE_REQUEST, []); },
         // ProfoundNotice.setNotice asks RaidRank for the final ranking of a ranking notice.
-        requestResultRanking(profoundId) { if (live()) rankPeer.socket.send(RAID_RANK_RESULT_REQUEST, [profoundId]); },
+        requestResultRanking(profoundId) { sendOn(rankPeer, RAID_RANK_RESULT_REQUEST, [profoundId]); },
         // RaidDataCtrl.updateProfoundInventory: the Profounds named by the notices, joined as Array.toString does.
-        updateInventory(profoundIds) { if (live()) dataPeer.socket.send(RAID_DATA_UPDATE_INVENTORY_REQUEST, [profoundIds.join(',')]); },
+        updateInventory(profoundIds) { sendOn(dataPeer, RAID_DATA_UPDATE_INVENTORY_REQUEST, [profoundIds.join(',')]); },
         // RaidDataCtrl.checkVanishProfound sends the inventory row of the Profound.
         checkVanish(profoundId) {
-          if (live()) dataPeer.socket.send(RAID_DATA_CHECK_VANISH_REQUEST, [entry.profounds.get(profoundId)?.inventoryId ?? 0]);
+          sendOn(dataPeer, RAID_DATA_CHECK_VANISH_REQUEST, [entry.profounds.get(profoundId)?.inventoryId ?? 0]);
         },
         // ProfoundNoticePanel.checkInfo: LobbyCtrl.profoundNoticeClear drops the shown notices on the Lobby connection.
         clearProfoundNotices(count) {
@@ -7771,11 +7787,11 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
             if (lobby.verified) lobby.socket.send(LOBBY_PROFOUND_NOTICE_CLEAR, [count]);
           } catch { /* The Lobby connection reports its own loss. */ }
         },
-        checkReward() { if (live()) dataPeer.socket.send(RAID_DATA_CHECK_REWARD_REQUEST, []); },
-        getProfound(hash) { if (live()) dataPeer.socket.send(RAID_DATA_GET_PROFOUND_REQUEST, [hash]); },
-        requestHash(profoundId) { if (live()) dataPeer.socket.send(RAID_DATA_HASH_REQUEST, [profoundId]); },
+        checkReward() { sendOn(dataPeer, RAID_DATA_CHECK_REWARD_REQUEST, []); },
+        getProfound(hash) { sendOn(dataPeer, RAID_DATA_GET_PROFOUND_REQUEST, [hash]); },
+        requestHash(profoundId) { sendOn(dataPeer, RAID_DATA_HASH_REQUEST, [profoundId]); },
         changeConfig(profoundId, copyType, defeatReward) {
-          if (live()) dataPeer.socket.send(RAID_DATA_CHANGE_CONFIG_REQUEST, [profoundId, copyType, signedByte(defeatReward ? 1 : 0)]);
+          sendOn(dataPeer, RAID_DATA_CHANGE_CONFIG_REQUEST, [profoundId, copyType, signedByte(defeatReward ? 1 : 0)]);
         },
                 subscribe(listener, { signal: scope } = {}) {
           if (scope?.aborted || typeof listener !== 'function') return () => {};
@@ -7800,6 +7816,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     if (signal?.aborted) throw new SessionError('cancelled');
     if (raidEntry !== entry || !entry.ready || entry.closing) throw new SessionError('network');
     if (entry.deckChange) throw new SessionError('busy');
+    // RaidData dropped: the request would go to Flash's unauthenticated reconnect, so nothing changes.
+    if (entry.peers.find(({ service }) => service === 'data')?.dropped) throw new SessionError('cancelled');
     const { deckChoices, selectedDeck } = initialData;
     const current = deckChoices?.findIndex(({ index }) => index === selectedDeck?.index) ?? -1;
     if ((delta !== -1 && delta !== 1) || current < 0) throw new SessionError('deck-select-unavailable');
@@ -7826,11 +7844,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   function maintainRaid() {
     const entry = raidEntry;
     if (!entry?.ready || entry.closing || entry.heartbeat) return;
-    entry.heartbeat = Promise.all(entry.peers.map(({ socket, pong }) => socket.ask(3, [], [pong], {
+    // A dropped connection has no KeepAlive (its unauthenticated Flash reconnect is never answered either).
+    entry.heartbeat = Promise.all(entry.peers.filter(({ dropped }) => !dropped).map(({ socket, pong }) => socket.ask(3, [], [pong], {
       signal: entry.controller.signal, allowOther: true,
     }))).then((replies) => {
       for (const reply of replies) reply.done();
-    }).catch(() => closeRaid(entry, 'network')).finally(() => { entry.heartbeat = undefined; });
+    }).catch(() => {
+      // A connection that drops while it is asked goes the dropped way above.
+      if (!entry.peers.some(({ dropped }) => dropped)) void closeRaid(entry, 'network');
+    }).finally(() => { entry.heartbeat = undefined; });
   }
 
   function maintainMatchChannel() {

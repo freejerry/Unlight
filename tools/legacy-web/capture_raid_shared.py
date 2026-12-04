@@ -16,14 +16,14 @@ from secrets import token_hex
 from playwright.sync_api import expect, sync_playwright
 
 import capture_match_3v3 as cm
-from capture_raid import grant_profounds
+from capture_raid import grant_profounds, open_raid_entry
 
 
 def open_raid(page, origin, name, password):
     stage = cm.login(page, origin, name, password)
     expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
     cm.close_news(page)
-    page.locator("#lobby-raid-open").click()
+    open_raid_entry(page)
     expect(page.locator("#lobby-raid")).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
     page.wait_for_timeout(1500)
     return stage
@@ -74,6 +74,19 @@ def check_permissions(finder, helper, stages, out, code):
         helper.wait_for_timeout(800)
 
 
+def back_to_raid(page, stage):
+    """Close the boss duel's result and wait for the Raid scene."""
+    for _ in range(30):
+        if stage.get_attribute("data-screen") == "raid":
+            break
+        ok = page.locator("#quest-battle-result-ok")
+        if ok.count() and ok.is_visible() and ok.is_enabled():
+            ok.click()
+        page.wait_for_timeout(1500)
+    expect(page.locator("#lobby-raid")).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
+    page.wait_for_timeout(2000)
+
+
 def hp_label(page):
     return page.locator(".raid-info-hp").inner_text()
 
@@ -91,8 +104,9 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--roster", default="1")
     parser.add_argument("--profound", default="1,1", help="MAP,COUNT[,DATA_ID] for the finder's vortex")
-    parser.add_argument("--turns", type=int, default=3, help="Turns picked on the start panel")
-    parser.add_argument("--play", type=int, default=300, help="Seconds the finder's duel may take")
+    parser.add_argument("--turns", type=int, default=6, help="Turns picked on the start panel")
+    parser.add_argument("--play", type=int, default=300, help="Seconds each of the finder's duels may take")
+    parser.add_argument("--duels", type=int, default=5, help="Boss duels the finder may fight until one logs damage")
     parser.add_argument("--watch", type=float, default=25, help="Seconds the helper is watched after the duel")
     parser.add_argument("--permissions", action="store_true",
                         help="Before the duel, check the code button's copy permission: owner only and friends only refuse"
@@ -117,8 +131,12 @@ def main():
             pages[role] = page
         for role, (name, password) in accounts.items():
             cm.register(pages[role], origin, name, password)
-            print(role, cm.seed(server, name, "共享" + token_hex(2).translate(cm.DIGITS),
-                                [int(card) for card in args.roster.split(",")]), flush=True)
+            seeded = cm.seed(server, name, "共享" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")])
+            print(role, seeded, flush=True)
+            # Enough AP for every duel the finder may need (each takes turns x the vortex level).
+            with sqlite3.connect(database) as db:
+                db.execute("update avatars set energy = 99, energy_max = 99 where id = ?",
+                           (int(seeded.split(":avatar=>", 1)[1].split(",", 1)[0]),))
         granted = grant_profounds(server, accounts["finder"][0], args.profound.split(","))
         print("granted", granted, flush=True)
         profound = int(re.search(r":profound=>(\d+)", granted).group(1))
@@ -158,23 +176,36 @@ def main():
             if args.no_duel:
                 browser.close()
                 return
-        start_duel(finder, args.turns)
-        expect(stages["finder"]).to_have_attribute("data-screen", "raid-duel", timeout=cm.TIMEOUT)
-        finished = cm.play_to_finish({"finder": finder}, args.out, seconds=args.play, aggressive=True)
-        print("finder finished", finished, "opponent hp", finder.locator("#quest-battle-opponent-hp strong").inner_text(), flush=True)
-        total, rows = logged_damage(database, profound)
-        print("ProfoundLog", rows, "total", total, flush=True)
-        assert total > 0, "the finder's duel logged no damage"
+        # The helper's HP polling can bring the hits while the finder still fights: note every damage number shown.
+        helper.evaluate("""() => { window.__damageSeen = [];
+          new MutationObserver(() => { for (const node of document.querySelectorAll('.raid-vortex-damage')) {
+            if (node.dataset.noted) continue; node.dataset.noted = '1';
+            window.__damageSeen.push([Math.round(performance.now()), node.textContent,
+              document.querySelector('.raid-info-hp')?.textContent]); } })
+            .observe(document.querySelector('#lobby-raid'), { childList: true, subtree: true }); }""")
+        # A weak deck may land no hit in a short duel; the finder fights again until the log has damage.
+        for duel in range(args.duels):
+            if duel:
+                back_to_raid(finder, stages["finder"])
+            start_duel(finder, args.turns)
+            expect(stages["finder"]).to_have_attribute("data-screen", "raid-duel", timeout=cm.TIMEOUT)
+            finished = cm.play_to_finish({"finder": finder}, args.out, seconds=args.play, aggressive=True)
+            print("finder duel", duel + 1, "finished", finished, "opponent hp",
+                  finder.locator("#quest-battle-opponent-hp strong").inner_text(), flush=True)
+            total, rows = logged_damage(database, profound)
+            print("ProfoundLog", rows, "total", total, flush=True)
+            if total > 0:
+                break
+        assert total > 0, f"{args.duels} duels of the finder logged no damage"
 
         # The helper sees the finder's hits through its own HP polling.
-        seen = []
+        shots = 0
         for index in range(int(args.watch / 0.5)):
             helper.wait_for_timeout(500)
-            labels = helper.locator(".raid-vortex-damage").all_inner_texts()
-            if labels and len(seen) < 6:
-                stages["helper"].screenshot(path=str(args.out / f"02-helper-damage-{len(seen):02d}.png"))
-            if labels:
-                seen.append((index / 2, labels, hp_label(helper)))
+            if helper.locator(".raid-vortex-damage").count() and shots < 6:
+                stages["helper"].screenshot(path=str(args.out / f"02-helper-damage-{shots:02d}.png"))
+                shots += 1
+        seen = helper.evaluate("window.__damageSeen")
         after = hp_label(helper)
         log = helper.locator(".raid-chat-box >> nth=0").locator(".raid-chat-log").inner_text().splitlines()
         stages["helper"].screenshot(path=str(args.out / "03-helper-after.png"))
@@ -185,13 +216,7 @@ def main():
         assert seen, "no damage number shown to the helper"
 
         # Back from the result, the finder reads the same HP.
-        for _ in range(20):
-            if stages["finder"].get_attribute("data-screen") == "raid":
-                break
-            ok = finder.locator("#quest-battle-result-ok")
-            if ok.count() and ok.is_visible() and ok.is_enabled():
-                ok.click()
-            finder.wait_for_timeout(1500)
+        back_to_raid(finder, stages["finder"])
         finder.locator(".raid-vortex-hit >> nth=0").click()
         finder.wait_for_timeout(1500)
         print("finder hp", hp_label(finder), flush=True)

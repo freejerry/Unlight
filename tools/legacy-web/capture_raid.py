@@ -50,6 +50,24 @@ def late_damage(server, name, hits):
     return result.stdout.strip().splitlines()[-1]
 
 
+def open_raid_entry(page):
+    """Press the Lobby's Raid entry once every achievement notice (LobbyNotice) is closed: an account the master data
+    gives an achievement on login sees those first, and they block the Lobby."""
+    quiet = time.monotonic()
+    while time.monotonic() - quiet < 3:
+        notice = page.locator('#lobby-achievement-notice[open][data-state="ready"]')
+        if notice.count() and notice.is_visible():
+            print("lobby notice", notice.inner_text().strip().splitlines()[:3], flush=True)
+            combo = notice.locator('[role="combobox"]')
+            if combo.count() and combo.is_visible():
+                combo.click()
+                notice.locator('[role="option"]').first.click()
+            notice.locator("#lobby-achievement-notice-ok:not([disabled])").click()
+            quiet = time.monotonic()
+        page.wait_for_timeout(400)
+    page.locator("#lobby-raid-open").click()
+
+
 NOTICE_BUTTONS = ("#lobby-raid-notice[data-state=ready] #lobby-raid-notice-ok",
                   "#lobby-raid-notice[data-state=ready] #lobby-raid-notice-lobby-ok")
 
@@ -160,7 +178,7 @@ def main():
         stage = cm.login(page, origin, name, password)
         expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
         cm.close_news(page)
-        page.locator("#lobby-raid-open").click()
+        open_raid_entry(page)
         view = page.locator("#lobby-raid")
         expect(view).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
         page.wait_for_timeout(1500)
@@ -207,13 +225,13 @@ def main():
                     stage = cm.login(page, origin, name, password)
                     expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
                     cm.close_news(page)
-                    page.locator("#lobby-raid-open").click()
+                    open_raid_entry(page)
                     expect(view).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
                 elif round_ == "reentered":
                     page.locator("#lobby-raid-back").click()
                     expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
                     page.wait_for_timeout(1500)
-                    page.locator("#lobby-raid-open").click()
+                    open_raid_entry(page)
                     expect(view).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
                 page.wait_for_timeout(2500)
                 stage.screenshot(path=str(args.out / f"{round_}-entry.png"))
