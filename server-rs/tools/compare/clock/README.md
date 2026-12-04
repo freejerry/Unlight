@@ -6,4 +6,9 @@
 - `clockfz.py SEED N`：每案把時鐘固定在日、月、年、閏日邊界（含隨機微秒），把 cq 的行動力回復時間、特賣期限、建立時間、登入與登出時間、配件到期與裝備狀態、待發現任務的 find_at、成就期限與狀態、渦關閉時間設在該刻前後幾秒，送大廳、任務、RaidData 指令，比對回覆與所有資料表（`DBCMP_TIME=1` 連時間欄位一起比）。
 - `admclock.py`：update_ranking、extend_limit、extend_parts_limit、extend_sale_limit 在週、日、年邊界執行（`../admin/adm.sh`），時間欄位放在「昨天 0 時」前後。
 
+- `apfz.py SEED N`：資料服務登入時的補償道具（avatar_apologies）內容隨機比對：2 月 30 日、月份名稱、缺欄位、超出範圍的日期、重複日期、缺 `_`、各種寶物。
+- `tvrank.py`：角色人氣排名（種類 5）只在 2014-04-28 前顯示，時鐘放在那一刻前後。
+
 2026-12-04：clockfz 種子 1（3 案）、2（60 案），admclock 6 個時刻 × 4 個腳本，全部一致。
+
+找到並修正（登入日期放到 2006、2012 年後）：原版登入時若 login_at 早於 `EVENT_START_ITEM_SEND_CHECK_AT`（2006-09-14 13:15 本地時間）會送道具 356，Rust 原本省略；角色人氣排名在 2014-04-28 前會回傳，Rust 原本一律不送；2012、2115 年的判斷時刻改用本地時間（原版 Time.local / Time.new）。修正後 clockfz 種子 3（40 案，含舊登入日）、apfz 種子 2（80 案，只差真實時鐘秒數）、tvrank 4 個時刻全部一致。

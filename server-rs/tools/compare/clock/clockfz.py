@@ -46,7 +46,10 @@ for case in range(n):
     sq = f"update avatars set energy={rnd.randint(0, 5)}, last_recovery_at={q(off(T, [0, -1, -1799, -1800, -1801, -3600, -5399, -5400, -9000, -rnd.randint(0, 20000), None]))}, " \
          f"sale_type={rnd.randint(0, 4)}, sale_limit_at={q(off(T, [None, -1, 0, 1, 3600, -3600, -D]))}, " \
          f"created_at={q(off(T, [-1, -D, -3 * D, -7 * D, -7 * D - 1, -30 * D, -rnd.randint(0, 40 * D)]))} where id=2;"
-    sq += f"update players set login_at={q(off(T, [0, -1, -D + 1, -D, -D - 1, -365 * D, -366 * D, -rnd.randint(0, 10 * D), None]))}, " \
+    OLD = [dt.datetime(2012, 12, 20, 14, 59, 59), dt.datetime(2012, 12, 20, 15, 0, 0), dt.datetime(2012, 12, 20, 15, 0, 0, 1),
+           dt.datetime(2006, 9, 14, 13, 14, 59, 999999), dt.datetime(2006, 9, 14, 13, 15, 0), dt.datetime(2006, 9, 14, 13, 15, 1)]
+    login = off(T, [0, -1, -D + 1, -D, -D - 1, -365 * D, -366 * D, -rnd.randint(0, 10 * D), None]) if rnd.random() < 0.6 else rnd.choice(OLD)
+    sq += f"update players set login_at={q(login)}, " \
           f"logout_at={q(off(T, [0, -1, -D, -rnd.randint(0, 10 * D), None]))} where id=2;"
     sq += "delete from avatar_quest_inventories where avatar_id=2 and id>=9000;"
     for i in range(3):

@@ -42,7 +42,8 @@ const ERROR_COPY_CARD: u32 = 73;
 const ERROR_DRAW_LOT: u32 = 70;
 const ACTV_START: i8 = 1;
 /// `do_login` recalculates cleared records once for players last seen before this.
-const CLEARED_ACHIEVEMENT_RECHECK_BEFORE: &str = "2012-12-20 15:00:00";
+/// `EVENT_START_ITEM_SEND_ID` (ダウジングロッド改1).
+const EVENT_START_ITEM_SEND_ID: i64 = 356;
 
 #[derive(Debug)]
 pub enum Control {
@@ -339,14 +340,22 @@ impl LobbyServer {
         let Some(login_at) = player.login_at.as_deref().and_then(time::parse) else {
             anyhow::bail!("do_login: login_at is nil");
         };
-        if login_at < time::parse(CLEARED_ACHIEVEMENT_RECHECK_BEFORE).unwrap() {
+        // `Time.local(2012, 12, 20, 15, 00)`.
+        if login_at < time::local_to_utc(2012, 12, 20, 15, 0) {
             av.ach.cleared_achievement_progress_update().await?;
         }
         // create_event_quest_flag
         for ev in [QUEST_TUTORIAL_ID, QUEST_EVENT_ID, QUEST_CHARA_VOTE_ID] {
             AvatarState::event_flag(&self.pool, av.id(), ev).await?;
         }
-        // event_start_item_send only applies to logins before 2006-09-14.
+        // event_start_item_send: `EVENT_START_ITEM_SEND_CHECK_AT = Time.new(2006,9,14,13,15).utc`
+        // (PLUS_EVENT_LOGIN_BONUS_FLAG is false).
+        if login_at < time::local_to_utc(2006, 9, 14, 13, 15) {
+            tracing::info!("<UID:{}>LobbyServer: [event_start_item_send] item_id:356", player.id);
+            av.ach.get_item(EVENT_START_ITEM_SEND_ID).await?;
+            av.sync().await?;
+            Self::flush(ctx, av);
+        }
         if self.login_bonus_set(player.id).await? {
             // TOWER_LOGIN_BONUS_FLAG / EVENT_LOGIN_BONUS_FLAG / PLUS_EVENT_LOGIN_BONUS_FLAG are false.
             let i = self.bonus_index.unwrap_or_else(|| crate::rule::rng::kernel_below(LOGIN_BONUS_ITEM.len() as u64) as usize);

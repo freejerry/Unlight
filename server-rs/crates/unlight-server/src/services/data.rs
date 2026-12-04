@@ -359,8 +359,16 @@ impl Service for DataServer {
                 tracing::info!("<UID:{uid}>DataServer: [cs_request_ranking_list],{kind},{offset},{server_type},{count}");
                 let (st, from, to) = (server_type as i64, offset as i64, offset as i64 + count as i64 - 1);
                 let k = kind as i64;
-                // The chara vote ranking is hidden since CHARA_VOTE_RANKING_HIDE_TIME (2014-04-28).
-                if k != ranking::RANK_TYPE_TV && (ranking::RANK_TYPE_WD..=ranking::RANK_TYPE_TE).contains(&k) {
+                // RANK_TYPE_TV: only while `Time.now.utc < CHARA_VOTE_RANKING_HIDE_TIME` (Time.gm(2014, 4, 28)).
+                if k == ranking::RANK_TYPE_TV {
+                    let hide = chrono::NaiveDate::from_ymd_opt(2014, 4, 28).unwrap().and_hms_opt(0, 0, 0).unwrap();
+                    if crate::time::now() < hide {
+                        let ret = ranking::TOTAL_CHARA_VOTE.ranking_str(&self.pool, st, from, to, false).await?;
+                        if ret.chars().count() > 1 {
+                            ctx.send(send::sc_update_total_chara_vote_ranking_list(offset, ret));
+                        }
+                    }
+                } else if (ranking::RANK_TYPE_WD..=ranking::RANK_TYPE_TE).contains(&k) {
                     let ret = ranking::ranking_str(&self.pool, k, st, from, to).await?;
                     if ret.chars().count() > 1 {
                         ctx.send(match k {

@@ -1631,7 +1631,7 @@ impl Achievements {
             "other_duel_cnt_check" => {
                 // duel_foe_avatar_get_cache: the distinct opponents in MatchLog since
                 // RECORD_OTHER_AVATAR_DUEL_CHECK_START (Time.new(2115,9,16,13,0).utc).
-                let start = chrono::NaiveDate::from_ymd_opt(2115, 9, 16).and_then(|d| d.and_hms_opt(13, 0, 0)).unwrap();
+                let start = crate::time::local_to_utc(2115, 9, 16, 13, 0);
                 let id = Some(self.avatar_id);
                 let logs: Vec<(Option<i64>, Option<i64>)> = sqlx::query_as(
                     "SELECT a_avatar_id, b_avatar_id FROM match_logs WHERE (a_avatar_id IS ? OR b_avatar_id IS ?) AND start_at > ?",

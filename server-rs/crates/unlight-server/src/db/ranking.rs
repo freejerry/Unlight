@@ -211,11 +211,14 @@ impl Total {
         })
     }
 
-    /// `get_ranking_str(server_type, st_i, end_i)`.
-    async fn ranking_str(&self, pool: &SqlitePool, server_type: i64, st: i64, en: i64) -> anyhow::Result<String> {
+    /// `get_ranking_str(server_type, st_i, end_i, cache)`: `cache` false skips only the read of the
+    /// cached string.
+    pub async fn ranking_str(&self, pool: &SqlitePool, server_type: i64, st: i64, en: i64, use_cache: bool) -> anyhow::Result<String> {
         let key = format!("total_{}_ranking:{st}_{en}_{}_str", self.data_type, st_key(server_type));
-        if let Some(Value::String(ret)) = cache::get(pool, &key).await? {
-            return Ok(ret);
+        if use_cache {
+            if let Some(Value::String(ret)) = cache::get(pool, &key).await? {
+                return Ok(ret);
+            }
         }
         let all = self.order_ranking(pool, server_type).await?;
         let set = ruby_range(&all, st, en).map(|s| s.to_vec());
@@ -455,7 +458,7 @@ fn ruby_range<T>(v: &[T], st: i64, en: i64) -> Option<&[T]> {
 /// `name,arrow,point,...` joined by commas.
 pub async fn ranking_str(pool: &SqlitePool, kind: i64, server_type: i64, st: i64, en: i64) -> anyhow::Result<String> {
     if let Some(total) = Total::of(kind) {
-        return total.ranking_str(pool, server_type, st, en).await;
+        return total.ranking_str(pool, server_type, st, en, true).await;
     }
     if weekly_table(kind).is_none() {
         return Ok(String::new());
