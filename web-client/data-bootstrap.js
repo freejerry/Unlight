@@ -109,6 +109,9 @@ async function readAvatar(compressed, signal, includeDeckCollection = false) {
       friendMax: quests?.friendMax() ?? friendMax,
       partMax: quests?.partMax() ?? partMax,
       favoriteCharaId: quests?.favoriteCharaId() ?? null,
+      // Avatar.updateSaleLimitRestTime: the sale ends that many seconds after the profile arrives.
+      saleType: quests?.sale()?.saleType ?? 0,
+      saleEndsAt: (quests?.sale()?.saleLimitRestTime ?? 0) > 0 ? receivedAt + quests.sale().saleLimitRestTime * 1000 : null,
       ...(quests?.bonuses() ?? { expPow: null, gemsPow: null, questFindPow: null, questMax: null }),
       equippedPartIds: quests?.equippedPartIds() ?? equippedPartIds,
       questDecks: quests?.deckChoices() ?? [],

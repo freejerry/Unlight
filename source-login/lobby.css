@@ -484,3 +484,26 @@
   paint-order: stroke fill;
   pointer-events: none;
 }
+
+/* Entrance sale: sprite 148 at (8.05,146.05), depth 84 above the hall buttons' art. */
+@font-face {
+  font-family: "Unlight Sale Mincho";
+  src: url("./lobby-art/sale-mincho.woff") format("woff");
+  font-display: swap;
+}
+.source-lobby .lobby-sale { position: absolute; inset: 0; pointer-events: none; }
+.source-lobby .lobby-sale[hidden] { display: none; }
+.lobby-sale-ribbon { position: absolute; left: 8.05px; top: 146.05px; display: block; }
+/* _saleDiscountLabel: (35,143) 40×40, white bradley 20, centred, letterSpacing 1, 1 px black glow. */
+.lobby-sale-discount {
+  position: absolute; left: 35px; top: 143px; width: 40px; height: 40px; box-sizing: border-box; padding: 2px;
+  color: #fff; font: 20px/23px "Bradley Gratis", Georgia, serif; letter-spacing: 1px; text-align: center;
+  white-space: nowrap; text-shadow: 0 0 1px #000, 0 0 1px #000, 0 0 1px #000;
+}
+/* _saleRestTimeLabel: (85,147) 90×20, ApRemainArea (white minchoB 9, letterSpacing 1), right aligned; the Label
+   and its UITextField each keep a 2 px gutter, so the text starts 4 px in. */
+.lobby-sale-rest {
+  position: absolute; left: 85px; top: 147px; width: 90px; height: 20px; box-sizing: border-box; padding: 2px 4px;
+  overflow: hidden; color: #fff; font: 9px/12px "Unlight Sale Mincho", serif; font-kerning: normal;
+  letter-spacing: 1px; text-align: right; white-space: nowrap;
+}

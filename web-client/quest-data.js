@@ -224,7 +224,7 @@ const fields = [
   ...questFields,
   { key: 'friendMax', width: 4 }, { key: 'partMax', width: 4 }, { key: 'freeDuelCount', width: 1 },
   { key: 'expPow', width: 4 }, { key: 'gemsPow', width: 4 }, { key: 'questFindPow', width: 4 }, { key: 'currentDeck', width: 1 },
-  1 + 4, { key: 'favoriteCharaId', width: 4 }, // Sale type and remaining time precede the favorite.
+  { key: 'saleType', width: 1 }, { key: 'saleLimitRestTime', width: 4 }, { key: 'favoriteCharaId', width: 4 },
   3 * 4, // Tower floor and event flag/count.
   { key: 'tutorialQuestFlag', width: 4 },
   { key: 'tutorialQuestClearNum', width: 4 },
@@ -1525,6 +1525,11 @@ export function createQuestDataReader() {
       const { expPow, gemsPow, questFindPow, capacity } = values;
       const known = value => (Number.isSafeInteger(value) && value >= 0 ? value : null);
       return { expPow: known(expPow), gemsPow: known(gemsPow), questFindPow: known(questFindPow), questMax: known(capacity) };
+    },
+    // Avatar#saleType and the seconds left of its sale (0 or less: no sale).
+    sale() {
+      const { saleType, saleLimitRestTime } = values;
+      return Number.isSafeInteger(saleLimitRestTime) ? { saleType: saleType ?? 0, saleLimitRestTime } : null;
     },
     favoriteCharaId() {
       const id = values.favoriteCharaId;

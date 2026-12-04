@@ -215,6 +215,8 @@ const LOBBY_CHARACTER_GRANTED_REPLY = 31;
 const LOBBY_SHOP_OFFERS_REPLY = 32;
 const LOBBY_DRAW_LOT_REPLY = 39;
 const LOBBY_FREE_DUEL_COUNT_REPLY = 42;
+const LOBBY_SALE_REST_TIME_REPLY = 55; // sc_update_sale_rest_time(sale type, seconds left)
+const LOBBY_SALE_LIMIT_REQUEST = 38; // cs_request_sale_limit_info
 const LOBBY_PART_EQUIP_REPLY = 43;
 const LOBBY_PART_GRANTED_REPLY = 44;
 const LOBBY_RECOVERY_INTERVAL_REPLY = 45;
@@ -1258,6 +1260,13 @@ function observeLobbyAvatar(reply, publish) {
       case LOBBY_COPY_CARD_SUCCESS_REPLY: {
         const cardId = reply.int();
         if (cardId > 0) event = { kind: 'copy-card-success', cardId };
+        break;
+      }
+      // LobbyServer.scUpdateSaleRestTime → Avatar.updateSaleLimitRestTime.
+      case LOBBY_SALE_REST_TIME_REPLY: {
+        const saleType = reply.byte();
+        const rest = reply.int();
+        patch = { saleType, saleEndsAt: rest > 0 ? performance.now() + rest * 1000 : null };
         break;
       }
       case LOBBY_FREE_DUEL_COUNT_REPLY: {
@@ -9187,6 +9196,21 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     scene.energyRefreshDue = false;
   }
 
+  // Avatar.updateSaleLimitRestTime: 1.5 s after the sale's end, LobbyCtrl.saleFinishCheck asks for the sale again.
+  let saleCheck;
+  function scheduleLobbySaleCheck() {
+    clearTimeout(saleCheck);
+    const endsAt = initialData?.avatar?.saleEndsAt;
+    if (!endsAt) return;
+    saleCheck = setTimeout(() => {
+      if (!initialData?.avatar || !lobby.verified) return;
+      try {
+        auth.assertOpen();
+        lobby.socket.send(LOBBY_SALE_LIMIT_REQUEST, []);
+      } catch { /* The next Lobby reply or login refreshes the sale. */ }
+    }, Math.max(0, endsAt - performance.now()) + 1500);
+  }
+  scheduleLobbySaleCheck();
   attachLobbyAvatar((patch, command, marker, event) => {
     if (!initialData) return;
     if (event && !patch) recordLobbyEvent(event);
@@ -9204,6 +9228,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       if (Object.entries(patch).some(([field, value]) => avatar[field] !== value)) {
         Object.assign(avatar, patch);
         publishAvatar();
+        if (Object.hasOwn(patch, 'saleEndsAt')) scheduleLobbySaleCheck();
         if (Object.hasOwn(patch, 'energy') && questScene?.state === 'open') publishQuestScene(questScene);
       }
       if (event) recordLobbyEvent(event);
@@ -9219,6 +9244,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   function stop(reason) {
     if (!closing) {
       clearInterval(timer);
+      clearTimeout(saleCheck);
       clearTimeout(lobbyRefresh?.timeout);
       lobbyRefresh = queuedEnergyRefresh = undefined;
       ordinaryRefreshBacklog = 0;

@@ -21,6 +21,12 @@ const layout = `
     <div class="avatar-layer"></div>
     <div id="lobby-entries" class="entrance-layer" role="group" aria-label="大廳入口">
       <img class="entrance-art" src="/source-login/lobby-art/entrances.png" width="760" height="680" alt="" />
+      <!-- Entrance.initSaleMC: the entrance SWF's sale ribbon with the discount and remaining-time Labels. -->
+      <div class="lobby-sale" role="status" hidden>
+        <img class="lobby-sale-ribbon" src="/source-login/lobby-art/sale.png" width="192" height="24" alt="" />
+        <span class="lobby-sale-discount" aria-hidden="true"></span>
+        <span class="lobby-sale-rest" aria-hidden="true"></span>
+      </div>
       <!-- EntranceSet.as binds these instance names from the TCN entrance SWF. -->
       <ul class="top-entries" aria-label="館舍入口">
         <li data-symbol="btn_i"><button id="lobby-shop-open" class="source-lobby-hall-entry" type="button" aria-label="商店"></button></li>
@@ -250,6 +256,64 @@ function mountLobbyFavorite(view, session, signal) {
   session.subscribeAvatarItems?.(paint, { signal });
 }
 
+// Const.SALE_DISCOUNT_VALUES: the Entrance shows the value × 10.
+const SALE_DISCOUNT_VALUES = [6, 1, 1.5, 2, 3, 4, 6];
+
+// TimeFormat.toString(milliseconds).
+function saleTimeText(ms) {
+  const int = value => Math.trunc(value) | 0;
+  const pad = value => `0${value}`.slice(-2);
+  const day = int(ms / (24 * 60 * 60 * 1000));
+  const parts = [];
+  if (ms > 24 * 60 * 60 * 1000) parts.push(String(day));
+  if (ms > 60 * 60 * 1000) parts.push(pad(int(ms / (60 * 60 * 1000)) % 24));
+  parts.push(pad(int(ms / (60 * 1000)) % 60));
+  parts.push(pad(int(ms / 1000) % 60));
+  return day > 0 ? `${parts[0]}d${parts[1]}h${parts[2]}m` : parts.join(':');
+}
+
+// Entrance's sale ribbon: shown while Avatar.isSaleTime (the last remaining time the server sent is positive),
+// faded in or out at SALE_START / SALE_FINISH, its Labels redrawn by a one-second Timer.
+function mountLobbySale(view, session, signal) {
+  const sale = view.querySelector('.lobby-sale');
+  const discount = sale.querySelector('.lobby-sale-discount');
+  const rest = sale.querySelector('.lobby-sale-rest');
+  let shown = false;
+  let fade;
+
+  function draw(avatar) {
+    discount.textContent = String(SALE_DISCOUNT_VALUES[avatar.saleType] * 10);
+    const text = `剩餘時間[${saleTimeText((avatar.saleEndsAt ?? performance.now()) - performance.now())}]`;
+    // Label.truncateToFit: the 90 px Label drops characters and ends with "...".
+    rest.textContent = text;
+    for (let length = text.length - 1; length > 0 && rest.scrollWidth > rest.clientWidth; length -= 1) {
+      rest.textContent = `${text.slice(0, length)}...`;
+    }
+    sale.setAttribute('aria-label', `特賣 ${discount.textContent}% off，${text}`);
+  }
+
+  function update(avatar) {
+    if (!avatar) return;
+    const on = !!avatar.saleEndsAt;
+    if (on) {
+      sale.hidden = false;
+      draw(avatar);
+    }
+    if (on === shown) return;
+    shown = on;
+    fade?.cancel();
+    const keyframes = on ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }];
+    fade = sale.animate(keyframes, { duration: 800 / SPEED, easing: sineOut, fill: 'forwards' });
+    if (!on) fade.finished.then(() => { if (!shown) sale.hidden = true; }, () => {});
+  }
+
+  let latest = session.initialData?.avatar;
+  update(latest);
+  session.subscribeAvatar?.(avatar => { latest = avatar; update(avatar); }, { signal });
+  const timer = setInterval(() => { if (shown && latest) draw(latest); }, 1000);
+  signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+}
+
 const SPEED = 1.7;
 const sineOut = 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)';
 const lobbyPlanes = view => view.querySelectorAll(':scope > :is(.lobby-backdrop, .entrance-layer, .lower-slot)');
@@ -301,6 +365,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
   const avatarArrival = mountAvatarLayer(view.querySelector('.avatar-layer'), { session, signal, firstShow: !returnFocus });
   host.append(view);
   mountLobbyFavorite(view, session, signal);
+  mountLobbySale(view, session, signal);
   void mountLobbyRanking(view.querySelector('.lower-slot.ranking'), session, signal);
   mountLobbyApTooltip(view, { session, signal });
   // Entrance.as: each tip is created at the roll-over point, shifted left by the button's own offset and 8 px down.

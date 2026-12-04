@@ -160,6 +160,27 @@
       "width": 48,
       "height": 32,
       "sha256": "63c5233bf1107094f8e0ab992245547207c7a192bc4c7c8c86f3a1555d40892c"
+    },
+    "sale.png": {
+      "source": "data/image/lobby/entrance_ch.swf",
+      "sourceSha256": "c55eb915e4faf6dee079b6f9c7a20503b06fa4fa4fa3052196c119d5fde3ddd9",
+      "sourceBitmap": 146,
+      "sourceShape": 147,
+      "sourceSprite": 148,
+      "sourceInstance": "sale",
+      "sourceDepth": 84,
+      "x": 8.05,
+      "y": 146.05,
+      "width": 192,
+      "height": 24,
+      "sha256": "e54f8a0b55a4c7a2749301390216258a1500063714f4c3c33ee92ce09ccf52d5"
+    },
+    "sale-mincho.woff": {
+      "source": "res/data/wt004.ttf",
+      "sourceRevision": "4e7b49ea6e0dd3bf78275cc3977fe8be8ae754cc",
+      "sourceSha256": "33ade736c8df39fe207a5b7dddbf2c3c6ee1f6283eaed10297b2d02e2a247a6e",
+      "glyphs": "剩餘時間[]0123456789:dhm-.",
+      "sha256": "1065a9cc9954fd21a3b5842e955697f28ff13ba0f51eff300ff9cd5cf1716b13"
     }
   }
 }

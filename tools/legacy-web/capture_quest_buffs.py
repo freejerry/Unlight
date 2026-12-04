@@ -178,6 +178,8 @@ def main():
                     quiet = time.monotonic()
                 page.wait_for_timeout(250)
             print("lobby notices", shown, flush=True)
+            page.wait_for_timeout(2500)
+            page.screenshot(path=str(args.out / "list-after.png"))
         # A cleared earlier map grants achievements; their notices open one after another over the lobby.
         quiet = time.monotonic()
         while time.monotonic() - quiet < 3:
@@ -472,6 +474,8 @@ def main():
                     quiet = time.monotonic()
                 page.wait_for_timeout(250)
             print("lobby notices", shown, flush=True)
+            page.wait_for_timeout(2500)
+            page.screenshot(path=str(args.out / "list-after.png"))
         if args.change_frames:
             windows = change_windows
             kept = [(at, data) for at, data in screencast

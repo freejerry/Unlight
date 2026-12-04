@@ -1206,11 +1206,13 @@ def create_app(
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-art/hint-device.woff", {"Content-Type": "font/woff"}))
             app.router.add_get("/source-login/lobby-art/news-device.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-art/news-device.woff", {"Content-Type": "font/woff"}))
+            app.router.add_get("/source-login/lobby-art/sale-mincho.woff",
+                               serve_file(SOURCE_LOGIN_ROOT / "lobby-art/sale-mincho.woff", {"Content-Type": "font/woff"}))
             app.router.add_get("/source-login/lobby-art/status-digits.woff",
                                serve_file(SOURCE_LOGIN_ROOT / "lobby-art/status-digits.woff", {"Content-Type": "font/woff"}))
             for name in (
                 "ap", "ap-fill", "ap-frame", "ap-mask", "background", "entrances", "favorite", "friend", "header",
-                "item", "ranking", "record", "status", *(f"duel-stars-{count}" for count in range(4)),
+                "item", "ranking", "record", "status", "sale", *(f"duel-stars-{count}" for count in range(4)),
                 "ranking-frame", "ranking-top", *(f"avatar-state-{kind}" for kind in range(5)), *(f"ranking-arrow-{frame}" for frame in (1, 3, 4, 5)),
                 *(f"ranking-{name}-{state}" for name in ("bp-week", "bp-all", "qp-all", "qp-week", "event", "back", "next")
                   for state in ("up", "over", "down")),
