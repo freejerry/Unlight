@@ -26,8 +26,14 @@ export function ordinaryQuestRegions(questFlag) {
   return regions;
 }
 
+// QuestClearGauge.labelInit hides the gauge only past the cap (Avatar.questCap is flag > QUEST_CAP).
 export function ordinaryQuestProgressMap(questFlag) {
-  return Number.isInteger(questFlag) && questFlag >= 0 && questFlag < ORDINARY_CAP ? questFlag + 1 : null;
+  return Number.isInteger(questFlag) && questFlag >= 0 && questFlag <= ORDINARY_CAP ? questFlag + 1 : null;
+}
+
+// QuestWorldMap.moveMap and nextClickHandler show the gauge only while questFlag < QUEST_CAP_LIST[type].
+export function questProgressAtCap(type, questFlag) {
+  return questFlag >= (type === 'tutorial' ? TUTORIAL_CAP : ORDINARY_CAP);
 }
 
 export function tutorialQuestRegion(questFlag) {
@@ -37,5 +43,5 @@ export function tutorialQuestRegion(questFlag) {
 }
 
 export function tutorialQuestProgressMap(questFlag) {
-  return Number.isInteger(questFlag) && questFlag >= TUTORIAL_START && questFlag < TUTORIAL_CAP ? questFlag + 1 : null;
+  return Number.isInteger(questFlag) && questFlag >= TUTORIAL_START && questFlag <= TUTORIAL_CAP ? questFlag + 1 : null;
 }

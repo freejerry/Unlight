@@ -11,7 +11,7 @@ import { mountQuestTreasurePanel } from './quest-treasure-panel.js';
 import { playQuestStory } from './quest-story.js';
 import {
   DEFAULT_QUEST_SEARCH_TIME, QUEST_SEARCH_TIMES, ordinaryQuestProgressMap, ordinaryQuestRegions,
-  tutorialQuestProgressMap, tutorialQuestRegion,
+  questProgressAtCap, tutorialQuestProgressMap, tutorialQuestRegion,
 } from './quest-preview-data.js';
 
 const art = '/source-login/quest-art/';
@@ -1351,14 +1351,22 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   let current = snapshot;
   let normal;
   let tutorial;
+  // QuestWorldMap.moveMap (another area picked) and nextClickHandler add `questFlag < cap` to the gauge's
+  // visibility; QuestClearGauge.updateMap/labelInit (entry, flag or clear count update) check only flag > cap.
+  let capHidesProgress = false;
+  const flagOf = region => (region?.type === 'tutorial' ? current.tutorialQuestFlag : current.questFlag);
   function pick(region) {
-    if (region !== activeRegion) void showRegion(region);
+    if (region !== activeRegion) {
+      capHidesProgress = questProgressAtCap(region?.type, flagOf(region));
+      void showRegion(region);
+    }
     void pickerPanel.dismiss();
   }
 
   function updateRegions(next) {
     const previous = current;
     current = next;
+    capHidesProgress = false;
     normal = ordinaryQuestRegions(next.questFlag).map(region => ({
       ...region, type: 'normal', geography: geography.normal.find(page => page.index === region.index),
     }));
@@ -1373,6 +1381,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
   }
 
   function changeRegion(region, direction) {
+    if (direction === 'next') capHidesProgress = questProgressAtCap(region?.type, flagOf(region));
     void showRegion(region);
     (arrows[direction] ?? opener).focus({ preventScroll: true });
   }
@@ -1422,7 +1431,7 @@ async function mountQuestRegions(view, snapshot, signal, search) {
       button.setAttribute('aria-label', map.name);
       if (view.dataset.searchState === 'busy') button.setAttribute('aria-disabled', 'true');
       button.disabled = false;
-      if (id === progressId) {
+      if (id === progressId && !capHidesProgress) {
         const marker = artPage.landmarks.find(entry => entry.id === id);
         paintProgress(progress, count, map, marker.progress);
       }
