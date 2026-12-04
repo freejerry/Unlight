@@ -39,6 +39,41 @@ def start_duel(page, turns):
     page.locator("#lobby-raid-start-ok").click()
 
 
+def set_copy_type(finder, index):
+    """The finder's code panel: pick a copy permission (0 no limit, 1 finder only, 2 finder and friends) and save."""
+    finder.locator("#lobby-raid-url").click()
+    expect(finder.locator("#lobby-raid-copy-panel")).to_be_visible(timeout=cm.TIMEOUT)
+    finder.locator("#lobby-raid-copy-type").click()
+    finder.locator(f"#lobby-raid-copy-types [role=option] >> nth={index}").click()
+    finder.locator("#lobby-raid-copy-change").click()
+    finder.wait_for_timeout(1500)
+
+
+def check_permissions(finder, helper, stages, out, code):
+    """RaidDataServer#cs_request_profound_hash: only the finder, everyone (0) or the finder's friends (2) get the code;
+    anyone else gets ERROR_PRF_CANT_HASH_COPY, which BaseCtrl.errorAlert shows."""
+    finder.locator(".raid-vortex-hit >> nth=0").click()
+    helper.locator(".raid-vortex-hit >> nth=0").click()
+    finder.wait_for_timeout(800)
+    for index, (copy_type, allowed) in enumerate([(1, False), (2, False), (0, True)]):
+        set_copy_type(finder, copy_type)
+        helper.locator("#lobby-raid-url").click()
+        helper.wait_for_timeout(2000)
+        stages["helper"].screenshot(path=str(out / f"00-permission-{copy_type}.png"))
+        alert = helper.locator("#login-alert")
+        panel = helper.locator("#lobby-raid-copy-panel")
+        shown = alert.is_visible() and alert.inner_text().replace("\n", " ")
+        print("copy type", copy_type, "alert", shown, "panel", panel.is_visible() and panel.get_attribute("data-hash"),
+              "owner", panel.get_attribute("data-owner"), flush=True)
+        if allowed:
+            assert panel.is_visible() and panel.get_attribute("data-hash") == code and panel.get_attribute("data-owner") == "false"
+            helper.locator("#lobby-raid-copy-close").click()
+        else:
+            assert shown and "目前代碼無法複製。" in shown, shown
+            helper.locator("#login-alert button").click()
+        helper.wait_for_timeout(800)
+
+
 def hp_label(page):
     return page.locator(".raid-info-hp").inner_text()
 
@@ -59,6 +94,13 @@ def main():
     parser.add_argument("--turns", type=int, default=3, help="Turns picked on the start panel")
     parser.add_argument("--play", type=int, default=300, help="Seconds the finder's duel may take")
     parser.add_argument("--watch", type=float, default=25, help="Seconds the helper is watched after the duel")
+    parser.add_argument("--permissions", action="store_true",
+                        help="Before the duel, check the code button's copy permission: owner only and friends only refuse"
+                             " the helper (not a friend), no limit shows the helper the code")
+    parser.add_argument("--finished-start", action="store_true",
+                        help="Mark the vortex defeated behind the helper's back, then press start: the server refuses"
+                             " (ERROR_PRF_FINISHED) and the scene must take the mouse back")
+    parser.add_argument("--no-duel", action="store_true", help="Stop after the permission check")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     server = (args.server / "app/server").resolve()
@@ -92,6 +134,30 @@ def main():
         stages["helper"].screenshot(path=str(args.out / "01-helper-joined.png"))
         before = hp_label(helper)
 
+        if args.finished_start:
+            helper.locator(".raid-vortex-hit >> nth=0").click()
+            with sqlite3.connect(database) as db:
+                db.execute("update profounds set state = 2 where id = ?", (profound,))  # PRF_ST_FINISH
+            start_duel(helper, 1)
+            helper.wait_for_timeout(2500)
+            stages["helper"].screenshot(path=str(args.out / "00-finished-start.png"))
+            alert = helper.locator("#login-alert")
+            text = alert.is_visible() and alert.inner_text().replace("\n", " ")
+            print("finished start", stages["helper"].get_attribute("data-screen"), "alert", text, flush=True)
+            assert text and "戰鬥已經結束" in text, text
+            helper.locator("#login-alert button").click()
+            helper.wait_for_timeout(1000)
+            print("phase", helper.locator("#lobby-raid").get_attribute("data-phase"), flush=True)
+            helper.locator("#lobby-raid-start").click()
+            helper.wait_for_timeout(800)
+            assert helper.locator("#lobby-raid-start-ok").is_visible(), "the scene did not take the mouse back"
+            browser.close()
+            return
+        if args.permissions:
+            check_permissions(finder, helper, stages, args.out, code)
+            if args.no_duel:
+                browser.close()
+                return
         start_duel(finder, args.turns)
         expect(stages["finder"]).to_have_attribute("data-screen", "raid-duel", timeout=cm.TIMEOUT)
         finished = cm.play_to_finish({"finder": finder}, args.out, seconds=args.play, aggressive=True)
