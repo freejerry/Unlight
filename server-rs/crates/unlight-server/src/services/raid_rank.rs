@@ -248,8 +248,8 @@ impl Service for RaidRankServer {
 
     async fn unbind(&self, conn: &mut RaidRankConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
+            // The unbind log line reads @player after logout cleared it, so it never prints.
             self.logout(conn, ctx).await;
         }
-        tracing::info!("RaidRankServer: Connection unbind >> {}", ctx.ip);
     }
 }

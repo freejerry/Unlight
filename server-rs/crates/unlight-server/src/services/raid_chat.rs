@@ -259,8 +259,8 @@ impl Service for RaidChatServer {
 
     async fn unbind(&self, conn: &mut RaidChatConn, ctx: &mut ConnCtx<Control>) {
         if conn.session.player.is_some() {
+            // The unbind log line reads @player after logout cleared it, so it never prints.
             self.logout(conn, ctx).await;
         }
-        tracing::info!("RaidChatServer: Connection unbind >> {}", ctx.ip);
     }
 }
