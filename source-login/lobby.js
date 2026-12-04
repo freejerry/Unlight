@@ -333,7 +333,11 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     getSelectableState: receipt => session.getLobbyAchievementRewardState(receipt),
     onClaimSelectable: (receipt, choice, options) => session.claimLobbyAchievementReward(receipt, choice, options),
     onSelectableClaimed: details => onSelectableClaimed?.(details, signal),
-    onIdle: presentNotices,
+    onIdle: () => {
+      // NoticePanel.checkInfo clears the server notices once the last one has closed.
+      session.clearLobbyNotices?.();
+      presentNotices();
+    },
   });
   const recordTrigger = view.querySelector('#lobby-record-open');
   const friendTrigger = view.querySelector('#lobby-friend-open');
@@ -450,7 +454,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     if (document.activeElement === title) focus.focus({ preventScroll: true });
     session.refreshLobbyAvatar?.();
     session.subscribeLobbyAchievementEvents(event => {
-      if (event.kind !== 'achievement' && event.kind !== 'new-achievement' && event.kind !== 'selectable-achievement') return;
+      if (!['achievement', 'new-achievement', 'selectable-achievement', 'quest-present'].includes(event.kind)) return;
       waitingNotices.push(event);
       presentNotices();
     }, { signal });

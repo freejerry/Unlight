@@ -183,6 +183,7 @@ const LOBBY_MOVE_DECK_CARD_FINISH_REPLY = 67;
 const LOBBY_MOVE_DECK_SLOT_FINISH_REPLY = 68;
 const LOBBY_ACHIEVEMENT_CHECK = 35;
 const LOBBY_SELECTABLE_REWARD_REQUEST = 51;
+const LOBBY_NOTICE_CLEAR = 37; // cs_notice_clear(num, args)
 const LOBBY_PROFOUND_NOTICE_CLEAR = 52; // cs_profound_notice_clear(num)
 const LOBBY_PONG = 35;
 const LOBBY_REFRESH_AVATAR = 17;
@@ -225,6 +226,10 @@ const LOBBY_PART_VANISH_REPLY = 50;
 const LOBBY_NOTICE_REPLY = 54;
 const LOBBY_LIBRARY_FAVORITE_REPLY = 63;
 const LOBBY_SELECTABLE_NOTICE_TYPE = 26;
+const LOBBY_QUEST_PRESENT_NOTICE_TYPE = 6;
+// LobbyNotice.setNotice builds a notice for these rows. The new client draws only the Quest present yet, so a
+// body holding any other of them (or a Profound row, which ProfoundNotice shares) is left on the server.
+const LOBBY_UNDRAWN_NOTICE_TYPES = new Set([1, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23]);
 const LOBBY_NOTICE_MAX_BYTES = 1024 * 1024 - 6;
 const LOBBY_AP_ITEM_IDS = new Set([1, 2, 3]); // Original basis potions, effects 0–2.
 // Every ITEM_BASIS (kind 0) definition: ItemListPanel and WindowItemListPanel send these through Lobby CS18.
@@ -816,8 +821,33 @@ function observeAchievementReply(reply, commands, publish) {
   return true;
 }
 
-function readSelectableLobbyNotices(reply) {
+function readLobbyNotices(reply) {
   const body = reply.string(LOBBY_NOTICE_MAX_BYTES, true);
+  return { achievementIds: readSelectableLobbyNotices(body), rows: readOtherLobbyNotices(body) };
+}
+
+// LobbyNotice.setNotice: every row but the selectable records counts toward the later cs_notice_clear.
+function readOtherLobbyNotices(body) {
+  const rows = [];
+  for (const row of body ? body.split('|') : []) {
+    const separator = row.indexOf(':');
+    const type = Number.parseInt(row, 10);
+    if (type === LOBBY_SELECTABLE_NOTICE_TYPE) continue;
+    const entry = { type: Number.isSafeInteger(type) ? type : 0 };
+    if (type === LOBBY_QUEST_PRESENT_NOTICE_TYPE && separator >= 0) {
+      // "6:friend name,quest ID". LobbyNotice drops a "_rename" mark from the name.
+      const [friendName = '', questText = ''] = row.slice(separator + 1).split(',');
+      const questId = Number(questText);
+      if (/^[1-9]\d{0,9}$/.test(questText) && questId <= 0x7fffffff) {
+        Object.assign(entry, { questId, friendName: friendName.replace('_rename', '') });
+      }
+    }
+    rows.push(entry);
+  }
+  return rows;
+}
+
+function readSelectableLobbyNotices(body) {
   const pending = [];
   const prefix = `${LOBBY_SELECTABLE_NOTICE_TYPE}:`;
   for (const row of body.split('|')) {
@@ -1144,7 +1174,7 @@ function observeLobbyAvatar(reply, publish) {
         event = { kind: 'part-vanish', ...readAvatarPartVanishReply(reply) };
         break;
       case LOBBY_NOTICE_REPLY:
-        event = { kind: 'selectable-notices', achievementIds: readSelectableLobbyNotices(reply) };
+        event = { kind: 'selectable-notices', ...readLobbyNotices(reply) };
         break;
       // LobbyServer.scCopyCardSuccess. Its SC28 (the spent ticket) and SC31 (the new copy) arrive first.
       case LOBBY_COPY_CARD_SUCCESS_REPLY: {
@@ -6351,6 +6381,9 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   const checkedItemEntries = new WeakSet();
   const selectableLobbyAchievements = new Map();
   let selectableLobbyNoticeIds = [];
+  // The other rows of the latest SC54 snapshot, and how many Quest presents of it are already published.
+  let lobbyNoticeRows = [];
+  let publishedQuestPresents = 0;
   let selectableLobbyClaim;
   let uncertainSelectableCardId;
   let lobbyAchievementFenceUncertain = false;
@@ -8355,6 +8388,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return;
     }
     if (event.kind === 'selectable-notices') {
+      lobbyNoticeRows = event.rows;
+      // Each check resends the whole body: publish only the Quest presents beyond those already queued.
+      const presents = event.rows.filter(row => row.type === LOBBY_QUEST_PRESENT_NOTICE_TYPE);
+      for (const row of presents.slice(publishedQuestPresents)) {
+        if (Number.isSafeInteger(row.questId)) {
+          publishLobbyEvent(Object.freeze({ kind: 'quest-present', achievementId: 0, questId: row.questId, friendName: row.friendName }));
+        }
+      }
+      publishedQuestPresents = Math.max(publishedQuestPresents, presents.length);
       selectableLobbyNoticeIds = event.achievementIds;
       for (const { offer, state } of selectableLobbyAchievements.values()) {
         if (state === 'available' && !selectableLobbyNoticeIds.includes(offer.achievementId)) {
@@ -8898,7 +8940,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   }
 
   function publishLobbyEvent(receipt) {
-    if (['achievement', 'new-achievement', 'selectable-achievement'].includes(receipt.kind)) {
+    if (['achievement', 'new-achievement', 'selectable-achievement', 'quest-present'].includes(receipt.kind)) {
       pendingLobbyAchievements.add(receipt);
     }
     for (const subscription of [...lobbyAchievementSubscriptions]) {
@@ -9132,6 +9174,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       pendingLobbyAchievements.clear();
       selectableLobbyAchievements.clear();
       selectableLobbyNoticeIds = [];
+      lobbyNoticeRows = [];
+      publishedQuestPresents = 0;
       boundQuestDecks.clear();
       attemptedDiscoveries.clear();
       questConfirmations.clear();
@@ -11012,8 +11056,25 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return subscription.unsubscribe;
     },
     acknowledgeLobbyAchievement(receipt) {
-      return (receipt?.kind === 'achievement' || receipt?.kind === 'new-achievement')
+      return ['achievement', 'new-achievement', 'quest-present'].includes(receipt?.kind)
         && pendingLobbyAchievements.delete(receipt);
+    },
+    // NoticePanel.checkInfo: once the last notice closes, LobbyCtrl.clearNotice(num - selections) drops the shown
+    // rows. The selectable records are already claimed one by one with their own CS51, so they are not counted.
+    clearLobbyNotices() {
+      const count = lobbyNoticeRows.length;
+      if (!count || !initialData?.avatar || !lobby.verified ||
+          [...pendingLobbyAchievements].some(receipt => receipt.kind === 'quest-present') ||
+          lobbyNoticeRows.some(row => LOBBY_UNDRAWN_NOTICE_TYPES.has(row.type))) return false;
+      try {
+        auth.assertOpen();
+        lobby.socket.send(LOBBY_NOTICE_CLEAR, [count, '']);
+      } catch {
+        return false;
+      }
+      lobbyNoticeRows = [];
+      publishedQuestPresents = 0;
+      return true;
     },
     getLobbyAchievementRewardState(receipt) {
       const state = lobbyRewardEntry(receipt)?.state;

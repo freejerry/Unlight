@@ -276,6 +276,13 @@
 - Level 3 的 `26:2` 有 21 個按原始索引排列的角色卡。閉合選單在舞台 `(300,493)`、`160×18`。選擇時使用 `ulse22`，預覽翻牌使用 `ulse23`。未選擇時 OK 停用，瀏覽選項及預覽不寫入庫存。新版收到 `SC54` 待領通知，取原成就資料的選項，重新確認單筆待領後送一次 `CS51(成就,索引)`。 [畫面、佇列及音效](../../../source-login/lobby-achievement.js) · [Lobby 封包](../../../app/server/src/protocol/command/lobbycommand.rb)
 - 固定 Flash 與歷史驗收用的 Ruby 有命令編號差異。這組實跑的 Flash 送出 `CS52` 及 `CS37`，顯示領取提示，SQLite 只清除待領。新版接回 `015d92e` 的 `CS51`，先確認同連線收到相符的 `SC31` 實體入庫事件，再等 Pong 後顯示情報。原版領取會一次清除所有選獎通知，現有介面支援成就 #2 單筆領取，多筆待領時保留服務端通知。 [原版指令差異](/workspace/shared/unlight-web-port/flash-parity/quest-lobby-record-original/q3/selectable-source-mismatch.json) · [原版 Ruby 領取封包](/workspace/shared/unlight-web-port/flash-parity/stock-ruby-restore/lobby/claim/lobby-selectable-wire.json)
 
+### 大廳的任務禮物通知
+
+- 好友以 `send_quest` 送來任務時，Ruby 在通知內容寫入 `6:贈送者,任務ID`。大廳的成就檢查回覆 `SC54` 帶出整串內容，`LobbyNotice.setNotice` 為它建立 `TYPE_QUEST_PRESENT`，依類型排在成就完成（1）與新成就（2）之後。`NoticePanel` 以 news 模式顯示：標題 Present、左側管家立繪、沒有獎品卡，訊息為「收到了來自 贈送者的禮品任務「任務名」。」。全部通知看完後，`NoticePanel.checkInfo` 送 `cs_notice_clear(列數 − 已選獎勵數, 參數)`，伺服器才清掉內容。
+- 新版原本只讀 `SC54` 裡的可選獎勵（26），任務禮物不顯示，也從不送清除，同一則通知每次進大廳都還在伺服器上。現在 `SC54` 的其他列都會解析：任務禮物進入同一個通知佇列，任務名取自任務目錄；佇列清空時送 `CS37`，數量是 26 以外的列數（可選獎勵已各自用 `CS51` 領取）。內容若含 Flash 會畫、但新版還沒畫的類型（1、8、10–21、23），新版不送清除，把通知留在伺服器上，以免沒顯示就被清掉。
+- 實跑（2026-12-04）：`QUEST_GRANT_FRIEND=1 QUEST_GRANT_RECEIVED=1 capture_quest_buffs.py --list-only`。新版依序顯示好友成就、新成就與任務禮物三則，看完後 SQLite 的通知內容清空；Flash 回大廳後同樣三則，按 OK 後送 `CS37`，內容也清空。 [任務禮物通知並排](images/quest-present-notice-flash-vs-new.jpg) · [通知面板](../../../app/client/src/view/scene/lobby/NoticePanel.as#L1094) · [清除時機](../../../app/client/src/view/scene/lobby/NoticePanel.as#L893) · [Ruby clear_notice](../../../app/server/src/model/avatar.rb#L4685)
+- Flash 第一次進大廳時，`LobbyView` 的成就檢查在 Ruffle 中早於大廳連線完成認證，伺服器沒有回覆，要再回一次大廳才跳通知；新版在認證後才送檢查，所以第一次進大廳就會跳。這是 Flash 端的時序競爭，不是協定差異。
+
 ## 公告、事件資訊與聊天
 
 - `/public/news.xml` 含一般更新與定時公告。真實 `LobbyNotice/NoticePanel` 在進場後逐項檢查，其餘服務通知又包含好友、獎品及可選獎品。面板上層 `y−120→0`、0.3s Quad.easeOut，關閉 0.15s sine-out，更新文欄 `(260,200) 350×288`。原版清除、獎品選擇及成就更新各有服務協議。原生安全 XML 公告可控制顯示及本頁已讀，但不能替使用者發原服務 clear 或領獎。 [News.as](../../../app/client/lib/News.as#L23) · [LobbyView.as](../../../app/client/src/view/LobbyView.as#L319) · [NoticePanel.as](../../../app/client/src/view/scene/lobby/NoticePanel.as#L893) · [NoticePanel.as](../../../app/client/src/view/scene/lobby/NoticePanel.as#L1407)

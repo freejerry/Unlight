@@ -65,6 +65,8 @@ def main():
                         help="From this battle turn (1 = first), once per turn in combat, raise the foe's card at (110,17) and turn it at (110,170)")
     parser.add_argument("--frames-turn", type=int, default=0,
                         help="Save the stage on every tick of this battle turn (frame-NNN.png, at most 80)")
+    parser.add_argument("--list-only", action="store_true",
+                        help="Save the lobby, the Quest list and the first row's detail, then stop (no battle)")
     parser.add_argument("--change-frames", action="store_true",
                         help="Screencast the battle and keep the frames shown while a character change is choosing "
                              "(change-NNN.jpg, 0.3 s either side)")
@@ -154,6 +156,20 @@ def main():
         cm.tap_wire(page, origin)
         cm.login(page, origin, name, password)
         cm.close_news(page)
+        if args.list_only:
+            page.wait_for_timeout(3000)
+            page.screenshot(path=str(args.out / "list-lobby.png"))
+            quiet, shown = time.monotonic(), 0
+            while time.monotonic() - quiet < 6:
+                notice = page.locator('#lobby-achievement-notice[open][data-state="ready"]')
+                if notice.count() and notice.is_visible():
+                    shown += 1
+                    page.wait_for_timeout(400)
+                    page.screenshot(path=str(args.out / f"list-notice-{shown:02d}.png"))
+                    notice.locator("#lobby-achievement-notice-ok").click()
+                    quiet = time.monotonic()
+                page.wait_for_timeout(250)
+            print("lobby notices", shown, flush=True)
         # A cleared earlier map grants achievements; their notices open one after another over the lobby.
         quiet = time.monotonic()
         while time.monotonic() - quiet < 3:
@@ -166,6 +182,14 @@ def main():
         view = page.locator("#quest-map-view")
         expect(view).to_have_attribute("data-state", "ready", timeout=cm.TIMEOUT)
         stage = page.locator("#stage").bounding_box()
+        if args.list_only:
+            page.wait_for_timeout(2000)
+            page.screenshot(path=str(args.out / "list-rows.png"))
+            page.mouse.click(stage["x"] + 590, stage["y"] + 51)
+            page.wait_for_timeout(4000)
+            page.screenshot(path=str(args.out / "list-detail.png"))
+            browser.close()
+            return
 
         def hover_help(prefix, points):
             # The Flex tool tip opens 0.5 s after the pointer stops on its owner.

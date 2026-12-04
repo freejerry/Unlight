@@ -3,6 +3,8 @@
 # With QUEST_ID the found Quest is replaced by that Quest of the same map, e.g. one whose first land holds a given enemy.
 # Env QUEST_GRANT_TIMER=N searches with timer N instead, leaving the row pending (QS_PENDING) until its find_at.
 # Env QUEST_GRANT_FRIEND=1 also befriends the newest other avatar, a recipient for the Quest present panel.
+# Env QUEST_GRANT_RECEIVED=1 (with QUEST_GRANT_FRIEND=1) hands the found row to that friend, who presents it back
+# through the original Avatar#send_quest: the player then holds a received row (status 6) and its notice.
 $SERVER_NAME = 'source-quest-grant-fixture'
 stage = File.realpath(ENV.fetch('UNLIGHT_LEGACY_STAGE'))
 abort 'Use an isolated Ruby server stage' unless stage == File.realpath(Dir.pwd) && File.file?('.legacy-server-staging')
@@ -48,6 +50,19 @@ DB.transaction do
     FriendLink.create_link(account.id, other.player_id, account.server_type)
     FriendLink.change_link_type(account.id, other.player_id, FriendLink::TYPE_FRIEND, account.server_type)
     friend = other.id
+    if ENV['QUEST_GRANT_RECEIVED'] == '1'
+      row.avatar_id = other.id
+      row.save_changes
+      ap = Quest[row.quest_id].ap
+      if other.energy < ap
+        other.energy_max = ap if other.energy_max < ap
+        other.energy = ap
+        other.save_changes
+      end
+      sent = other.send_quest(avatar.id, row.id)
+      abort "Original send_quest failed: #{sent}" unless sent.zero?
+      row = AvatarQuestInventory[row.id]
+    end
   end
   puts({ avatar: avatar.id, friend: friend, inventory: row.id, quest: row.quest_id, status: row.status, energy: avatar.refresh.energy }.inspect)
 end

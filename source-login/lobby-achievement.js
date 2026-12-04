@@ -3,7 +3,7 @@ import { readTreasureCatalog, treasureCardFace, treasureKey } from './treasure-c
 
 const art = new URL('./lobby-achievement-art/', import.meta.url);
 const resultArt = new URL('./quest-result-art/', import.meta.url);
-const noticeTypes = { achievement: 1, 'new-achievement': 2, 'selectable-achievement': 26 };
+const noticeTypes = { achievement: 1, 'new-achievement': 2, 'quest-present': 6, 'selectable-achievement': 26 };
 
 function add(parent, tag, name) {
   const node = parent.ownerDocument.createElement(tag);
@@ -108,8 +108,24 @@ function isSelectableAchievement(receipt) {
   return receipt?.kind === 'selectable-achievement' && Number.isSafeInteger(receipt.achievementId) && receipt.achievementId > 0;
 }
 
+function isQuestPresent(receipt) {
+  return receipt?.kind === 'quest-present' && receipt.achievementId === 0 && Number.isSafeInteger(receipt.questId) &&
+    receipt.questId > 0 && typeof receipt.friendName === 'string';
+}
+
 function isNotice(receipt) {
-  return isAchievementReward(receipt) || isNewAchievement(receipt) || isSelectableAchievement(receipt);
+  return isAchievementReward(receipt) || isNewAchievement(receipt) || isSelectableAchievement(receipt) || isQuestPresent(receipt);
+}
+
+// NoticePanel names Quest.ID(questID).name; the Quest catalogue serves the same master row.
+async function questName(questId, signal) {
+  const response = await fetch(`/api/quest-catalog?id=${questId}`, {
+    redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+  });
+  if (!response.ok) return null;
+  const { quests } = await response.json();
+  const quest = Array.isArray(quests) ? quests.find(row => row?.id === questId) : null;
+  return typeof quest?.name === 'string' ? quest.name : null;
 }
 
 function follows(first, next) {
@@ -212,6 +228,10 @@ async function makeFace(doc, artSource, receipt, signal) {
 
 async function makePresentation(doc, source, receipt, signal) {
   if (receipt.kind === 'achievement') return makeFace(doc, source, receipt, signal);
+  if (isQuestPresent(receipt)) {
+    const name = await questName(receipt.questId, signal);
+    return name === null ? null : { questName: name };
+  }
   const caption = await achievementCaption(source, receipt.achievementId);
   if (!caption) return null;
   if (isSelectableAchievement(receipt)) {
@@ -241,7 +261,9 @@ async function makePresentation(doc, source, receipt, signal) {
   return { caption, artwork };
 }
 
-function noticeMessage(receipt, source, caption) {
+function noticeMessage(receipt, source, caption, card) {
+  // NoticePanel _MESSAGE_SET[6] (TCN): the friend's name follows a space and the Quest name sits in brackets.
+  if (isQuestPresent(receipt)) return `收到了來自 ${receipt.friendName}的禮品任務「${card.questName}」。`;
   const layout = isNewAchievement(receipt) ? source.newChallenge : isSelectableAchievement(receipt) ? source.selectable : null;
   if (layout) return layout.messageTemplate.replace('__ARCHIEVEMENT_CAPTION__', caption);
   return `恭喜。您達成了「${caption}」的成就。請收下紀念道具。`;
@@ -422,7 +444,7 @@ export function mountLobbyAchievementNotices(view, {
     for (const key of ['up', 'over', 'down']) draw(ok, source.ok[key], x, y).dataset.buttonState = key;
     ok.addEventListener('click', activateOK, { signal: visual });
     dialog.addEventListener('cancel', event => event.preventDefault(), { signal: visual });
-    modal = { dialog, content, message, reward, ok, portrait, status, y: -120 };
+    modal = { dialog, content, title, message, reward, ok, portrait, status, y: -120 };
     position();
     return modal;
   }
@@ -642,17 +664,20 @@ export function mountLobbyAchievementNotices(view, {
         const { dialog, message, reward, portrait, status, ok } = modal ?? open(source);
         const { achievementId, treasureType, itemId, amount, slotType } = receipt;
         Object.assign(dialog.dataset, { kind: receipt.kind, achievementId: String(achievementId) });
+        delete dialog.dataset.questId;
         for (const key of ['treasureType', 'itemId', 'amount', 'slotType']) delete dialog.dataset[key];
         delete dialog.dataset.selectionIndex;
         delete dialog.dataset.selectionItemId;
         status.hidden = true;
         if (receipt.kind === 'achievement') Object.assign(dialog.dataset, { treasureType: String(treasureType),
           itemId: String(itemId), amount: String(amount), slotType: String(slotType) });
-        message.textContent = noticeMessage(receipt, source, card.caption);
+        message.textContent = noticeMessage(receipt, source, card.caption, card);
+        // NoticePanel _TITLE_SET: Record for the records, Present for a Quest present.
+        modal.title.textContent = isQuestPresent(receipt) ? 'Present' : source.title.text;
         reward.replaceChildren();
         reward.style.transform = '';
         portrait.hidden = receipt.kind === 'new-achievement';
-        if (!isNewAchievement(receipt)) {
+        if (!isNewAchievement(receipt) && !isQuestPresent(receipt)) {
           reward.setAttribute('role', 'img');
           const name = isSelectableAchievement(receipt) ? source.selectable.dropdown.prompt :
             treasureType !== 5 && amount > 1 ? `${card.name} ×${amount}` : card.name;
@@ -668,6 +693,13 @@ export function mountLobbyAchievementNotices(view, {
           ok.disabled = false;
           show(entering);
           void reveal(receipt, source, card.face, alive);
+        } else if (isQuestPresent(receipt)) {
+          // setNewsMode with no treasure clip: the portrait and the message only.
+          ok.disabled = false;
+          dialog.dataset.questId = String(receipt.questId);
+          void Promise.resolve(show(entering)).then(() => {
+            if (!alive.aborted) dialog.dataset.state = 'ready';
+          });
         } else if (isNewAchievement(receipt)) void showChallenge(card.artwork, alive, entering);
         else {
           current.confirmation = source.selectable.confirmation;
