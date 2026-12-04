@@ -1,3 +1,4 @@
+import { stageMsBetween } from './stage-clock.js';
 const art = new URL('./quest-art/', import.meta.url);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -62,7 +63,7 @@ function showThinker(parent, source, side, distance) {
   let frame;
   let previous;
   function paint(now) {
-    const elapsed = Math.floor((now - started) * framesPerSecond / 1000);
+    const elapsed = Math.floor(stageMsBetween(started, now) * framesPerSecond / 1000);
     const selected = elapsed < loopFrom ? elapsed : loopFrom + (elapsed - loopFrom) % (frames.length - loopFrom);
     if (selected !== previous) {
       previous = selected;

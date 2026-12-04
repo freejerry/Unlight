@@ -2,6 +2,7 @@ import { BATTLE_CARD_ART } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { sweepQuestTableCards } from './quest-battle-move.js';
 import { questDiceEye } from './quest-dice-roll.js';
+import { BATTLE_FPS, waitStageFrames } from './stage-clock.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -256,7 +257,7 @@ export function createQuestBattleExchange(battle, {
             marker.src = `${BATTLE_CARD_ART}${frame.file}`;
             place(marker, x + frame.x, y + frame.y, frame.width, frame.height);
           }
-          if (!reduced()) await wait(1000 / frames.framesPerSecond, signal);
+          if (!reduced()) await waitStageFrames(BATTLE_FPS / frames.framesPerSecond, signal);
         }
       } else if (index < pairs) await animate(marker, [{ opacity: 1 }, { opacity: 0, scale: 1.2 }], 500, signal, index * 100);
       if (index < pairs) marker.hidden = true;

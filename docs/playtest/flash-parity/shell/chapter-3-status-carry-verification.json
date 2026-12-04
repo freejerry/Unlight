@@ -23,32 +23,21 @@
         "y": 256,
         "depth": 114
       },
-      "throughFrame": 973
-    },
-    {
-      "fromFrame": 987,
-      "depth": 114,
-      "transparent": false,
-      "punch": [
-        324,
-        256,
-        96,
-        64
-      ],
-      "layer": {
-        "file": "chapter-3-layer-status-920.webp",
-        "width": 96,
-        "height": 64,
-        "sheet": {
-          "columns": 21,
-          "frames": 25,
-          "phase": 17
-        },
-        "x": 324,
-        "y": 256,
-        "depth": 114
-      },
-      "throughFrame": 1135
+      "throughFrame": 1135,
+      "overlayFrames": [
+        [
+          921,
+          null
+        ],
+        [
+          974,
+          0
+        ],
+        [
+          975,
+          null
+        ]
+      ]
     },
     {
       "fromFrame": 1620,
@@ -98,7 +87,37 @@
         "y": 255,
         "depth": 113
       },
-      "throughFrame": 1715
+      "throughFrame": 1721,
+      "overlayFrames": [
+        [
+          1683,
+          null
+        ],
+        [
+          1716,
+          0
+        ],
+        [
+          1717,
+          1
+        ],
+        [
+          1718,
+          2
+        ],
+        [
+          1719,
+          3
+        ],
+        [
+          1720,
+          4
+        ],
+        [
+          1721,
+          5
+        ]
+      ]
     }
   ],
   "cuts": [
@@ -117,8 +136,8 @@
     {
       "start": 968,
       "stop": 987,
-      "maxPixelsAbove3": 18,
-      "carried": false
+      "maxPixelsAbove3": 73,
+      "carried": true
     },
     {
       "start": 988,
@@ -171,14 +190,9 @@
   ],
   "ends": [
     {
-      "frame": 974,
-      "previousStop": 967,
-      "pixelsAbove3": 90
-    },
-    {
-      "frame": 1716,
+      "frame": 1722,
       "previousStop": 1702,
-      "pixelsAbove3": 836
+      "pixelsAbove3": 822
     },
     {
       "frame": 1759,

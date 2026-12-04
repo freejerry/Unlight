@@ -7092,7 +7092,9 @@
     "chapter-3-flight-1760-1783.webp": "b4dbb205b4a963a262e23e2d60b827bf35c0574bd5759c861bda30663e780a48",
     "chapter-3-flight-1784-1865.webp": "511b95856222722181b20a1dd43ca7095918784d53451371da75ad01234f7a38",
     "chapter-3-flight-1866-1889.webp": "d1c5e1789dd577040623c3b289d6a399977710debf26f4e3e2edf191a3b1b918",
-    "chapter-3-flight-1890-1903.webp": "7385d96d78780367caa037df20f23481beb6b439b2aa981f689ab359aaec6c8b"
+    "chapter-3-flight-1890-1903.webp": "7385d96d78780367caa037df20f23481beb6b439b2aa981f689ab359aaec6c8b",
+    "chapter-3-layer-status-920-over.webp": "e44dfaec9990c81c1a52304c10dcd468d83200624bcd2ae97253516403ac0045",
+    "chapter-3-layer-status-1682-over.webp": "22cf6faedd0ceccf5e4e1c150425c87c30f9727b8c51b88b9966b901874d57a8"
   },
   "persistentHolds": [
     {
@@ -10981,7 +10983,12 @@
       "holdFiles": [
         "chapter-3-layer-status-920.webp",
         "chapter-3-layer-status-944.webp",
-        "chapter-3-layer-status-967.webp"
+        "chapter-3-layer-status-967.webp",
+        "chapter-3-layer-status-987.webp",
+        "chapter-3-layer-status-1050.webp",
+        "chapter-3-layer-status-1073.webp",
+        "chapter-3-layer-status-1103.webp",
+        "chapter-3-layer-status-1135.webp"
       ],
       "transparent": false,
       "punch": [
@@ -11003,39 +11010,28 @@
         "y": 256,
         "depth": 114
       },
-      "throughFrame": 973
-    },
-    {
-      "fromFrame": 987,
-      "depth": 114,
-      "holdFiles": [
-        "chapter-3-layer-status-987.webp",
-        "chapter-3-layer-status-1050.webp",
-        "chapter-3-layer-status-1073.webp",
-        "chapter-3-layer-status-1103.webp",
-        "chapter-3-layer-status-1135.webp"
-      ],
-      "transparent": false,
-      "punch": [
-        324,
-        256,
-        96,
-        64
-      ],
-      "layer": {
-        "file": "chapter-3-layer-status-920.webp",
+      "throughFrame": 1135,
+      "overlay": {
+        "file": "chapter-3-layer-status-920-over.webp",
         "width": 96,
         "height": 64,
-        "sheet": {
-          "columns": 21,
-          "frames": 25,
-          "phase": 17
-        },
-        "x": 324,
-        "y": 256,
-        "depth": 114
-      },
-      "throughFrame": 1135
+        "columns": 1,
+        "depth": 145,
+        "frames": [
+          [
+            921,
+            null
+          ],
+          [
+            974,
+            0
+          ],
+          [
+            975,
+            null
+          ]
+        ]
+      }
     },
     {
       "fromFrame": 1620,
@@ -11094,7 +11090,44 @@
         "y": 255,
         "depth": 113
       },
-      "throughFrame": 1715
+      "throughFrame": 1721,
+      "overlay": {
+        "file": "chapter-3-layer-status-1682-over.webp",
+        "width": 558,
+        "height": 65,
+        "columns": 6,
+        "depth": 113,
+        "frames": [
+          [
+            1683,
+            null
+          ],
+          [
+            1716,
+            0
+          ],
+          [
+            1717,
+            1
+          ],
+          [
+            1718,
+            2
+          ],
+          [
+            1719,
+            3
+          ],
+          [
+            1720,
+            4
+          ],
+          [
+            1721,
+            5
+          ]
+        ]
+      }
     }
   ]
 }

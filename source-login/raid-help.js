@@ -1,6 +1,8 @@
 // RaidHelpView and RaidHelpPanel: the banner of a call for help, shown over every view of the stage.
+import { waitStageFrames } from './stage-clock.js';
+
 const MOVE_MS = 1000; // TextMoveThread: y -100 to 0 and back, 1.0 s each, EASE_OUT_SINE.
-const WAIT_MS = 150 * 1000 / 24; // TextMoveThread._WAIT_CNT frames at the stage's 24 fps.
+const WAIT_FRAMES = 150; // TextMoveThread._WAIT_CNT stage frames (24 fps in the lobby, 24 × SPEED in QuestView).
 const START_Y = -100;
 const sineOut = CSS.supports('animation-timing-function', 'linear(0, .7071, 1)')
   ? 'linear(0, .1951, .3827, .5556, .7071, .8315, .9239, .9808, 1)'
@@ -19,7 +21,6 @@ export function mountRaidHelp(host, { session, signal, onAccept }) {
   let update = true;
   let shown = null;
   let animation;
-  let waitTimer;
   let endWait;
 
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,19 +37,17 @@ export function mountRaidHelp(host, { session, signal, onAccept }) {
 
   // RaidHelpPanel.initPanel to finishMove.
   async function play(help) {
-    shown = { help, waitMs: WAIT_MS };
+    shown = { help, waitFrames: WAIT_FRAMES };
     label.textContent = `收到${help.name}傳來的求救信號`;
     banner.hidden = false;
     host.append(banner);
     await slide(START_Y, 0);
     if (signal.aborted) return;
     // TextMoveThread.cntReset: an interrupt during the first move ends the wait as soon as that move is over.
-    if (shown.waitMs > 0) {
-      await new Promise((resolve) => {
-        endWait = resolve;
-        waitTimer = window.setTimeout(resolve, shown.waitMs);
-      });
-      window.clearTimeout(waitTimer);
+    if (shown.waitFrames > 0) {
+      const waitScope = new AbortController();
+      endWait = () => waitScope.abort();
+      await waitStageFrames(shown.waitFrames, AbortSignal.any([signal, waitScope.signal]));
       endWait = undefined;
       if (signal.aborted) return;
     }
@@ -75,7 +74,7 @@ export function mountRaidHelp(host, { session, signal, onAccept }) {
   function interrupt() {
     if (!shown || shown.interrupted || shown.hiding) return;
     shown.interrupted = true;
-    shown.waitMs = 0;
+    shown.waitFrames = 0;
     endWait?.();
   }
 
@@ -93,7 +92,6 @@ export function mountRaidHelp(host, { session, signal, onAccept }) {
   }, { signal });
 
   signal.addEventListener('abort', () => {
-    window.clearTimeout(waitTimer);
     endWait?.();
     animation?.cancel();
     banner.remove();

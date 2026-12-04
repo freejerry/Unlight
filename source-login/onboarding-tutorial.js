@@ -146,7 +146,10 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const image = await read(layer).catch(() => null);
       // Battle motion omits these actors, so their atlas is required to play it.
       if (!image && track.transparent) throw new Error('Tutorial artwork unavailable');
-      return image && { ...track, layer, image };
+      // Artwork that crosses a punched box, rendered on its own so the carried loop stays under it.
+      const overlayImage = image && track.overlay && await read(track.overlay).catch(() => null);
+      if (track.overlay && image && !overlayImage) return null;
+      return image && { ...track, layer, image, overlayImage };
     }));
     return decoded.filter(Boolean);
   }
@@ -159,6 +162,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         if (active) {
           (active.animations ?? [active.animation]).forEach(animation => animation.cancel());
           active.node.remove();
+          active.overlay?.node.remove();
           activePersistentHolds.delete(track);
         }
         continue;
@@ -187,6 +191,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       }
       if (!active) {
         active = holdLayer(track.image, track.layer);
+        if (track.overlayImage) active.overlay = overlayLayer(track);
         active.node.dataset.persistentHold = String(track.fromFrame);
         active.node.dataset.persistentDepth = String(track.layer.depth ?? '');
         active.node.style.pointerEvents = 'none';
@@ -194,11 +199,37 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         view.append(active.node);
         activePersistentHolds.set(track, active);
       }
+      if (active.overlay) {
+        const { node, image } = active.overlay;
+        const cell = track.overlay.frames.findLast(([from]) => from <= frame)?.[1] ?? null;
+        node.hidden = cell === null;
+        if (cell !== null) {
+          const { width, height, columns } = track.overlay;
+          image.style.transform = `translate(${-(cell % columns) * width}px, ${-Math.floor(cell / columns) * height}px)`;
+        }
+      }
       // The baked still already includes the translucent sprite. Keep its clock
       // running while the painted copy waits for its own depth layers.
       if (track.transparent) active.node.style.visibility = withFallback ? 'hidden' : '';
     }
     punchMovie();
+  }
+
+  function overlayLayer(track) {
+    const { overlay, punch: [x, y] } = track;
+    const node = document.createElement('span');
+    node.className = 'onboarding-tutorial-hold-tile';
+    node.style.zIndex = overlay.depth;
+    node.style.pointerEvents = 'none';
+    node.setAttribute('aria-hidden', 'true');
+    node.dataset.persistentOverlay = String(track.fromFrame);
+    place(node, [x, y, overlay.width, overlay.height]);
+    const image = track.overlayImage;
+    place(image, [0, 0, image.naturalWidth, image.naturalHeight]);
+    node.append(image);
+    node.hidden = true;
+    view.append(node);
+    return { node, image };
   }
 
   // A carried status loop is baked into the flat motion and still at its uncarried phase. Cut its box out of the
@@ -220,7 +251,8 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   function timePersistentHolds(start, stop) {
     showPersistentHolds(start);
     const removals = new Set([...activePersistentHolds.keys()].flatMap(track => [track.throughFrame + 1,
-      ...(track.path ? track.path.map(([from]) => from) : (track.parts ?? []).map(part => part.throughFrame + 1))]));
+      ...(track.path ? track.path.map(([from]) => from) : (track.parts ?? []).map(part => part.throughFrame + 1)),
+      ...(track.overlay?.frames ?? []).map(([from]) => from)]));
     for (const frame of removals) {
       if (start < frame && frame < stop) atFrame(start, frame, () => showPersistentHolds(frame));
     }

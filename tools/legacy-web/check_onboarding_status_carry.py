@@ -60,7 +60,14 @@ with sync_playwright() as p:
         assert time.time()-t<300, (f, st, page.evaluate('window.unavail'))
     page.wait_for_timeout(int(wait*1000))
     print('mask', page.evaluate("document.querySelector('.onboarding-tutorial-movie').style.mask"))
-    page.evaluate(f"(document.querySelector('#onboarding-tutorial-action-{STOP}') || document.querySelector('#onboarding-tutorial-continue')).click()")
+    # Frames at which an overlay cell (artwork crossing the box, drawn over the carried loop) shows.
+    # The motion frame is the time since the click over 24 fps (data-frame only marks stops).
+    page.evaluate("""() => { window.overlayFrames = new Set(); window.clicked = performance.now() + 1e9;
+      const v = document.querySelector('#onboarding-tutorial');
+      new MutationObserver(() => { if ([...document.querySelectorAll('[data-persistent-overlay]')].some(n => !n.hidden))
+        overlayFrames.add(Math.round((performance.now() - clicked) * 24 / 1000)); })
+        .observe(v, { attributes: true, subtree: true, childList: true }); }""")
+    page.evaluate(f"window.clicked = performance.now(); (document.querySelector('#onboarding-tutorial-action-{STOP}') || document.querySelector('#onboarding-tutorial-continue')).click()")
     res=[]
     for i in range(14):
         page.wait_for_timeout(70)
@@ -68,6 +75,7 @@ with sync_playwright() as p:
     waitstop(NEXT)
     page.wait_for_timeout(200)
     res.append(('stop', match(page.screenshot(clip={'x':X,'y':Y,'width':W,'height':H}))))
+    print('overlay shown, frames after STOP', sorted(page.evaluate('[...overlayFrames]')))
     # A pixel or two may differ where other artwork meets the box edge (stop 1646); a wrong cell is hundreds off.
     assert all(row[1][0] <= 2 if row[0] == 'stop' else row[0] <= 2 for row in res), res
     print(wait, res)

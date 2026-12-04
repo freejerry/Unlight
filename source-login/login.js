@@ -17,6 +17,7 @@ import { mountRaidHelp } from './raid-help.js';
 import { prepareRaidOpening } from './raid-duel.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
+import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
 
 const stage = document.querySelector('#stage');
@@ -421,6 +422,7 @@ function returnToTitle(session, reason, focus = true) {
   currentAttempt?.transition?.cancel();
   currentAttempt?.restoreTitleMusic?.();
   changeScreen('title');
+  setStageRate(BASE_FPS);
   showStatus('idle');
   if (reason && reason !== 'closed') {
     const kind = reason === 'expired' ? 'expired' : 'network';
@@ -432,6 +434,8 @@ function returnToTitle(session, reason, focus = true) {
 
 function showLobby(session, returnFocus) {
   if (activeSession !== session || !session.initialData?.avatar) return;
+  // Leaving QuestView, GameView or RaidView: their finalize sets the stage back to 24 fps.
+  setStageRate(BASE_FPS);
   changeScreen('lobby');
   const fadeIn = Boolean(returnFocus) && !reducedMotion.matches;
   cleanupScreen = mountLobby(postLogin, {
@@ -899,6 +903,7 @@ async function openQuest(session) {
       return;
     }
     changeScreen('quest-map', 'quest');
+    setStageRate(BATTLE_FPS); // QuestView#show
     cleanupScreen = mountQuestMap(postLogin, {
       session,
       snapshot: route.scene.snapshot,

@@ -19,6 +19,7 @@ import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
+import { BATTLE_FPS, followStageRate, setStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
@@ -195,6 +196,7 @@ function drawStageLayer(battle, source, signal, tracks) {
     if (!reduced()) {
       const animation = strip.animate([{ translate: '0 0' }, { translate: `${shift}px 0` }],
         { duration: frameCount * 1000 / framesPerSecond, iterations: Infinity });
+      followStageRate(animation, BATTLE_FPS);
       signal.addEventListener('abort', () => animation.cancel(), { once: true });
     }
     return;
@@ -214,6 +216,7 @@ function drawStageLayer(battle, source, signal, tracks) {
     { transform: 'translateX(0px)' },
     { transform: `translateX(${direction * width}px)` },
   ], { duration: 1000 * width / stepsPerSecond, iterations: Infinity, easing: `steps(${width}, end)` });
+  followStageRate(animation, BATTLE_FPS);
   signal.addEventListener('abort', () => animation.cancel(), { once: true });
 }
 
@@ -226,7 +229,7 @@ function drawStageLayers(battle, layers, signal) {
   function advance(now) {
     if (signal.aborted) return;
     for (const track of tracks) {
-      const frame = Math.floor(Math.max(0, now - started) * track.framesPerSecond / 1000) % track.frameCount;
+      const frame = Math.floor(stageMsBetween(started, now) * track.framesPerSecond / 1000) % track.frameCount;
       if (frame === track.frame) continue;
       track.frame = frame;
       track.clip.dataset.frame = String(frame);
@@ -1625,7 +1628,9 @@ function startMoveTimer(parent, time, signal, onTimeout, combat = false, frozen 
     if (base && time.warning?.frames.length) {
       const { frames, framesPerSecond } = time.warning;
       const warningSince = time.durationMs * (1 - warningAt);
-      const index = Math.floor((now - started - warningSince) * framesPerSecond / 1000);
+      // The warning clip runs on the stage clock; the Timer behind the count does not.
+      const index = now - started < warningSince ? -1
+        : Math.floor(stageMsBetween(started + warningSince, now) * framesPerSecond / 1000);
       const source = index >= 0 ? frames[reduced() ? 0 : index % frames.length] : time.base;
       if (source.file !== timerArt) {
         timerArt = source.file;
@@ -1883,7 +1888,7 @@ function renderChatTalk(battle, talk, signal) {
   let animation;
   let frame;
   const draw = now => {
-    const index = Math.floor((now - started) / 1000 * talk.framesPerSecond);
+    const index = Math.floor(stageMsBetween(started, now) / 1000 * talk.framesPerSecond);
     const next = talk.frames[Math.max(0, index - lead) % talk.frames.length];
     if (next !== frame) {
       frame = next;
@@ -2334,7 +2339,7 @@ function showMoveCutIns(battle, manifest, actors, signal, onlySide, stands, tran
       const start = performance.now();
       for (const [i, offset] of (reduced() ? [frames.at(-1)] : frames).entries()) {
         if (signal.aborted) return;
-        if (i) await wait(i * 1000 / framesPerSecond - (performance.now() - start), signal);
+        if (i) await waitStageFrames(i * BATTLE_FPS / framesPerSecond, signal, start);
         if (signal.aborted) return;
         actor.hidden = !offset;
         if (!offset) continue;
@@ -2568,8 +2573,9 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (glow) handPlate.insertBefore(glow, image);
     const white = sprite(handPlate, at(hud.hand.slot));
     white.style.filter = 'brightness(0) invert(1)';
-    const frame = 1000 / 24;
+    const frame = 1000 / stageFpsAt();
     // cardempty.swf "add": the outline's color transform over frames 2 to 15; the glow leaves at frame 12.
+    // The timeline runs at the stage rate (24 × SPEED in a battle).
     const multipliers = [0, 9, 20, 32, 47, 63, 81, 100, 122, 145, 170, 197, 226, 256];
     void wait(10 * frame, signal).then(() => glow?.remove());
     void animate(white, multipliers.map(value => ({ opacity: 1 - value / 256 })), multipliers.length * frame, signal, 0, 'linear')
@@ -4850,6 +4856,7 @@ export async function mountMatchBattleOpening(view, {
   assets, layers, encounter, definitions, sourceAvatar, opponentAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
   loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, watch, avatarName,
 }) {
+  setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
   const [cards, stands, passiveArt] = await prepareOpeningArtwork(assets, Promise.resolve(definitions), signal);
   if (signal.aborted) return;
   const { battle, title } = createBattleElement(encounter);
@@ -4918,6 +4925,7 @@ export async function mountRaidBattleEntry(view, board, {
   assets, layers, encounter, definitions, sourceAvatar, signal, matchPlay, readMatchReward, readRewardLevel,
   loadCards, onBattleFinish, onBattleSound, returnFromBattle, raidHud,
 }) {
+  setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
   const { battle, title } = createBattleElement(encounter);
   battle.dataset.roomId = encounter.key;
   const initialStage = mountBattleStage(battle, layers, signal);
@@ -4945,6 +4953,7 @@ export async function mountQuestBattleEntry(view, board, {
   encounter, landSlot, layers, assets, signal, scene, loadCards, resultPortraits, readNextGrowth, subscribeNextGrowth,
   isCurrent, onEncounter, onBattleFinish, onBattleSound, onAlert, returnToMap, avatarName,
 }) {
+  setStageRate(BATTLE_FPS); // GameView#loading, RaidView#loading (QuestView#show already did)
   const mapIndex = view.dataset.mapType === 'normal' ? Number(view.dataset.mapId) - 1 : undefined;
   const { transition: timing } = assets;
   const delay = timing.delayAfterDetermineMs - (performance.now() - encounter.receivedAt);

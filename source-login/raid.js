@@ -9,6 +9,7 @@ import {
   PROFOUND_LOG, RAID_COMMENT_MAX, createProfoundNotices,
 } from '/raid-data.js';
 import { playBackClick } from './bgm.js';
+import { BASE_FPS, followStageRate, onStageRateChange, stageFpsAt } from './stage-clock.js';
 import { mountLobbyItem } from './lobby-item.js';
 import { mountRaidNotice } from './raid-notice.js';
 
@@ -19,7 +20,6 @@ const deckCard = { x: -72, y: 20, stepX: 89, width: 84, height: 120 };
 const listPageSize = 5; // RaidList.LIST_MAX
 const eventProfoundType = 3; // ProfoundData.PRF_TYPE_MMO_EVENT
 const gaugeFloor = .005; // HPGauge._SCALE_MIM
-const stageFrameMs = 1000 / 24;
 const easeOutSine = 'cubic-bezier(.39, .575, .565, 1)';
 const damageActiveMax = 10; // ProfoundDamageManager._ACT_MAX, and the ten label slots of a ProfoundScene
 const damageNextMs = 500; // ProfoundDamageManager._NEXT_RAG
@@ -114,6 +114,10 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
   const window = document.defaultView;
   const view = document.createElement('section');
   view.id = 'lobby-raid';
+  // RaidView#loading sets 24 × SPEED for a battle and nothing sets 24 again until the view closes.
+  const scaleStage = fps => view.style.setProperty('--raid-stage-scale', String(BASE_FPS / fps));
+  scaleStage(stageFpsAt());
+  onStageRateChange(scaleStage, lifetime);
   view.dataset.phase = 'loading';
   view.dataset.chat = 'closed';
   view.setAttribute('aria-labelledby', 'lobby-raid-title');
@@ -409,8 +413,9 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     };
     const swirl = frames => frames.map((frame, index) => {
       const image = sprite(document, frame);
-      image.style.animationDuration = `${skinSet.swirlFrameMs * frames.length}ms`;
-      image.style.animationDelay = `${skinSet.swirlFrameMs * index}ms`;
+      // The swirl's frames step on the stage clock: 24 fps until the first Raid battle, 24 × SPEED after it.
+      image.style.animationDuration = `calc(var(--raid-stage-scale, 1) * ${skinSet.swirlFrameMs * frames.length}ms)`;
+      image.style.animationDelay = `calc(var(--raid-stage-scale, 1) * ${skinSet.swirlFrameMs * index}ms)`;
       return image;
     });
     const [shiftX, shiftY] = skinSet.selectedSwirlOffset;
@@ -547,7 +552,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
         const roll = (Math.floor(Math.random() * 3) + 1) * (Math.random() < .5 ? -1 : 1);
         const pitch = (Math.floor(Math.random() * 3) + 1) * (Math.random() < .5 ? -1 : 1);
         node.style.translate = tick % 2 === 0 ? `${roll}px ${pitch}px` : '';
-        await pause(stageFrameMs);
+        await pause(1000 / stageFpsAt()); // ProfoundDamageThread counts stage frames
       }
       node.style.translate = '';
     }
@@ -695,6 +700,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     limit.lastChild.animate(spec.blink.map(([multiply, add]) => ({
       backgroundColor: add ? '#fff' : '#000', opacity: String(1 - multiply / 256),
     })), { duration: spec.blink.length * 1000 / spec.frameRate, iterations: Infinity, easing: `steps(${spec.blink.length}, jump-none)` });
+    followStageRate(limit.lastChild.getAnimations().at(-1), spec.frameRate);
     for (const [selector, key] of Object.entries({
       '#lobby-raid-start': 'infoStart', '#lobby-raid-give-up': 'infoGive', '#lobby-raid-url': 'infoUrl',
       '#lobby-raid-rank-back': 'rankBack', '#lobby-raid-rank-next': 'rankNext',
@@ -985,7 +991,7 @@ export function mountRaid(host, { session, signal, onBack, onMatchWarning: onWar
     const step = () => {
       showChatFrame(frames[index]);
       index += 1;
-      if (index < frames.length) chatTimer = window.setTimeout(step, 1000 / art.chat.frameRate);
+      if (index < frames.length) chatTimer = window.setTimeout(step, 1000 / stageFpsAt());
       else if (view.contains(document.activeElement) || document.activeElement === document.body) {
         (opening ? chatClose : chatOpen).focus({ preventScroll: true });
       }

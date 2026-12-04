@@ -577,3 +577,23 @@ test('cancelling the view lets the same-peer confirmation finish; timeout disabl
   assert.equal(other.reward.snapshot.phase, 'uncertain');
   assert.deepEqual(other.writes, ['0018']);
 });
+
+test('the bonus item table is the Ruby use table for every kind-2 item', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { BONUS_ITEM_EFFECTS } = await import('../../web-client/match-duel-reward.js');
+  const root = new URL('../../app/server/', import.meta.url);
+  // AvatarItem::ITEM_EFFECTS is keyed by item_no; the master rows give each id its item_no and kind.
+  const effects = new Map([...readFileSync(new URL('src/model/avatar_item.rb', root), 'utf8')
+    .matchAll(/^\s*(\d+)\s*=>\s*\[:(\w+),?\s*([^\]]*)\]/gm)].map(([, no, method, value]) => [Number(no), [method, value.trim()]]));
+  const rows = readFileSync(new URL('data/csv/ja/AvatarItems.csv', root), 'utf8').trim().split('\n').slice(1)
+    .map(line => line.match(/"([^"]*)"|([^,]+)|(?<=,)(?=,)/g));
+  const expected = new Map();
+  for (const [id, , no, kind] of rows.map(row => row.map(cell => cell.replace(/^"|"$/g, '')))) {
+    if (kind !== '2') continue;
+    const [method, value] = effects.get(Number(no)) ?? [];
+    if (method === 'reward_dice_reroll') expected.set(Number(id), null);
+    else if (method === 'reward_dice_amend') expected.set(Number(id), Number(value));
+  }
+  assert.equal(expected.size, 195);
+  assert.deepEqual(new Map([...BONUS_ITEM_EFFECTS].sort(([a], [b]) => a - b)), new Map([...expected].sort(([a], [b]) => a - b)));
+});

@@ -1,6 +1,7 @@
 import { BATTLE_CARD_ART, renderActionCard, withCardValues } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
+import { BATTLE_FPS, followStageRate, stageFpsAt, stageMsBetween } from './stage-clock.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 const directions = [
@@ -56,7 +57,7 @@ function mountBowMark(parent, { framesPerSecond, layers }, bornAt, signal) {
   mark.setAttribute('aria-hidden', 'true');
   Object.assign(mark.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
   parent.append(mark);
-  const elapsed = performance.now() - bornAt;
+  const elapsed = stageMsBetween(bornAt, performance.now());
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const frameMs = 1000 / framesPerSecond;
   for (const { file, x, y, width, height, columns, frameCount, blend, reducedFrame, delayFrames = 0 } of layers) {
@@ -72,7 +73,7 @@ function mountBowMark(parent, { framesPerSecond, layers }, bornAt, signal) {
         backgroundPosition: offset(i % frameCount), easing: 'steps(1, end)',
       }));
       const duration = frameCount * frameMs;
-      const animation = strip.animate(frames, { duration, iterations: Infinity });
+      const animation = followStageRate(strip.animate(frames, { duration, iterations: Infinity }), BATTLE_FPS);
       animation.currentTime = Math.max(0, elapsed - delayFrames * frameMs) % duration;
       signal.addEventListener('abort', () => animation.cancel(), { once: true });
     }
@@ -241,8 +242,8 @@ export function createCoveredOpponentCards(hands, signal) {
   }
 
   // FoeHand.addHandler runs once per deferred command and the duel loop (QuestView/GameView eventWait) evaluates one command
-  // every two frames at 24 × Unlight.SPEED, so cards the server reports together still leave the hand one after another.
-  const COMMAND_LOOP_MS = 2 * 1000 / (24 * 1.7);
+  // every two stage frames (stage-clock.js), so cards the server reports together still leave the hand one after another.
+  const commandLoopMs = () => 2 * 1000 / stageFpsAt();
   let stagger = null;
   let lastTransfer = -Infinity;
   function cancelStagger() {
@@ -278,7 +279,7 @@ export function createCoveredOpponentCards(hands, signal) {
         handCards.length - handCount === toTable && toTable !== 0;
       if (balanced && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const now = performance.now();
-        const wait = lastTransfer + COMMAND_LOOP_MS - now;
+        const wait = lastTransfer + commandLoopMs() - now;
         if (wait > 0) {
           drawLater(handCount, tableCount, wait);
           return handCards;
@@ -286,7 +287,7 @@ export function createCoveredOpponentCards(hands, signal) {
         if (Math.abs(toTable) > 1) {
           const step = Math.sign(toTable);
           cards.draw(handCards.length - step, tableCards.length + step);
-          drawLater(handCount, tableCount, COMMAND_LOOP_MS);
+          drawLater(handCount, tableCount, commandLoopMs());
           return handCards;
         }
         lastTransfer = now;

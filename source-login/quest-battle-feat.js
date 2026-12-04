@@ -1,4 +1,5 @@
 import { createSwfClipInstance, loadSwfClip } from './swf-clip-player.js';
+import { noteFeatFpsDrop, stageFpsAt, stageFrameTimes } from './stage-clock.js';
 
 const art = new URL('./quest-feat-art/', import.meta.url);
 const STAGE = { width: 760, height: 680 };
@@ -65,29 +66,12 @@ function loadClip(id, kind) {
 }
 
 // The battle views run the stage at 24 × Unlight.SPEED fps, and a loaded movie plays one of its frames per stage
-// frame. FeatScene's FEAT_FPS_DOWN drops the stage to 24 fps when a feat use arrives and its FEAT_FPS_UP restores it
-// 2.5 s later (one timer per use, so the first restore ends an overlapping drop).
-const STAGE_FPS = 24 * 1.7;
-const FEAT_FPS = 24;
-const FEAT_FPS_WINDOW_MS = 2500;
-
+// frame; FeatScene drops the stage to 24 fps for 2.5 s per use (stage-clock.js).
 export function stageFrameMs(time, drops) {
-  let last = -Infinity;
-  let dropped = false;
-  for (const drop of drops) {
-    if (drop <= time && drop >= last) [last, dropped] = [drop, true];
-    const restore = drop + FEAT_FPS_WINDOW_MS;
-    if (restore <= time && restore > last) [last, dropped] = [restore, false];
-  }
-  return 1000 / (dropped ? FEAT_FPS : STAGE_FPS);
+  return 1000 / stageFpsAt(time, drops);
 }
 
-/** The times frames 1…count of a loaded movie show when frame 1 shows at start. */
-export function stageFrameTimes(start, count, drops) {
-  const times = [start];
-  while (times.length < count) times.push(times.at(-1) + stageFrameMs(times.at(-1), drops));
-  return times;
-}
+export { stageFrameTimes };
 
 /** Play only scene-confirmed feat receipts. The queue waits for insertion, as FeatScene does. */
 export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, onFeat, wait }) {
@@ -98,7 +82,10 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
   const fpsDrops = new Map();
   const noteDrops = events => {
     for (const event of events ?? []) {
-      if (Number.isFinite(event?.receivedAt) && !fpsDrops.has(event.sequence)) fpsDrops.set(event.sequence, event.receivedAt);
+      if (Number.isFinite(event?.receivedAt) && !fpsDrops.has(event.sequence)) {
+        fpsDrops.set(event.sequence, event.receivedAt);
+        noteFeatFpsDrop(event.receivedAt);
+      }
     }
   };
   const live = () => !signal.aborted && isCurrent();

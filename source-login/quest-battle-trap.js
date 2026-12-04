@@ -1,10 +1,10 @@
 // StandCharaImage.playTrapUpdateEffect and playTrapActionEffect: the marks of laid traps and the pillar of a sprung one.
 import { playQuestBattleEffect } from './bgm.js';
+import { stageFramesBetween } from './stage-clock.js';
 
 const hitArt = new URL('./quest-hit-art/', import.meta.url);
 const standX = { player: [288, 184, 80], opponent: [472, 576, 680] }; // StandCharaImage.DIS_X_SET
 const standY = 416;
-const frameMs = 1000 / 24;
 let manifest;
 
 function loadTraps() {
@@ -92,7 +92,9 @@ export function createQuestBattleTraps(layer, signal) {
     const tick = (now) => {
       const elapsed = now - start;
       if (signal.aborted || elapsed >= 1500) return stop();
-      paint(image, track.frames[Math.min(Math.floor(elapsed / frameMs), track.frames.length - 1)], x, standY + track.y);
+      // TrapActionEffect's timeline advances once per stage frame; the delay and the fade are BetweenAS3 time.
+      const index = Math.floor(stageFramesBetween(start, now));
+      paint(image, track.frames[Math.min(index, track.frames.length - 1)], x, standY + track.y);
       // BetweenAS3.tween alpha 1 to 0 over 0.5 s, EASE_IN_SINE, after the one second delay.
       if (elapsed > 1000) image.style.opacity = String(.9 * Math.cos(Math.PI * (elapsed - 1000) / 1000));
       request = requestAnimationFrame(tick);
