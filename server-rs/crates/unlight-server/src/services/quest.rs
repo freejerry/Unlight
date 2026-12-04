@@ -132,7 +132,8 @@ impl QuestServer {
                 AchEvent::CharaCardGet(inv, id) => send::sc_get_chara_card(u(inv), u(id)),
                 AchEvent::Gems(g) => send::sc_update_gems(u(g)),
                 AchEvent::Energy(e, r) => send::sc_energy_info(u(e), u(r)),
-                AchEvent::EnergyMax(m) => send::sc_update_energy_max(u(m)),
+                // quest_controller sends `ret[0]` of the Integer energy_max: Integer#[] is bit 0.
+                AchEvent::EnergyMax(m) => send::sc_update_energy_max(u(m & 1)),
                 AchEvent::Exp(e) => send::sc_get_exp(u(e)),
                 AchEvent::LevelUp(l) => send::sc_level_up(u(l)),
                 AchEvent::ItemUse(id) => send::sc_use_item(u(id)),
