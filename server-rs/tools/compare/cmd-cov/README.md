@@ -31,3 +31,10 @@ Rust trace lines of the probe runs and of the Flash sessions) and `flash/covmd.p
 Watch needs a channel with `watch_mode=1` before the Ruby Match server caches it: run `flash/watchmode-loop.sh`
 next to `restage.sh`. A probe guest needs a deck (copy cq2's `card_inventories` to cq3's Deck 1). Start at most two or three browsers at once:
 on a loaded container the login text can be typed before the SWF is ready and the session stays on the title.
+
+Raid boss defeat through Flash (2026-12-04): after `cs_avatar_use_item` of item 79 on Ruby, copy the vortex tables to the
+Rust copy, insert a `profound_logs` row of 498 damage (boss left at 2 HP) on both, and raise `chara_cards.ap/dp`. The
+Ruby servers keep `CharaCard[id]` in memcache (`plugin :caching`), so delete `<namespace>:Unlight::CharaCard:<id>` there
+after a direct SQL change. The type-18 result ranking notice sends `cs_get_profound_result_ranking` only when it arrives
+while RaidRank is connected: write it into `avatar_notices` (and delete the cached `Unlight::AvatarNotice:<id>`) while
+a fresh session waits in the lobby, then enter Raid.

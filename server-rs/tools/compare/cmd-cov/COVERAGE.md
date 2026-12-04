@@ -8,17 +8,17 @@
 | 類別 | 數量 |
 |---|---|
 | 新前端實際流程 | 109 |
-| 原版 Flash 實際操作（兩版同步） | 50 |
-| 劇本比對（Flash 有入口，需特殊情境，本輪未觸發） | 13 |
+| 原版 Flash 實際操作（兩版同步） | 55 |
+| 劇本比對（Flash 有入口，需特殊情境，本輪未觸發） | 10 |
 | 劇本比對（Flash 有送出函式，但原版畫面不會呼叫） | 24 |
-| 劇本比對（Flash 有送出函式但沒有畫面入口） | 45 |
+| 劇本比對（Flash 有送出函式但沒有畫面入口） | 43 |
 | 劇本比對（Flash 沒有送出函式） | 17 |
 
 說明：
 - Game 與 Raid 對戰中的 20 個命令（移動、撤回、轉牌、換角、獎勵遊戲、`cs_debug_code`）以 `duel/` 的劇本在兩版上留下命令紀錄，回覆與資料表相同（見 `duel/README.md`）。
-- 原版 Flash 補驗（`flash/`）：兩個 Ruffle 視窗分別連 Ruby 與 Rust，同步點擊，每一步後比對全部資料表。2026-12-04 加做 Raid（聊天、頭目對戰、設定、通知、更新、放棄、到期消滅）、Lobby（好友刪除、封鎖、配件丟棄、到期檢查）、Quest 搜尋到期、建立角色與教學、Match 開房到對戰結束、觀戰（頻道 watch_mode=1，進入、觀戰聊天、離開）。資料表全部相同。
+- 原版 Flash 補驗（`flash/`）：兩個 Ruffle 視窗分別連 Ruby 與 Rust，同步點擊，每一步後比對全部資料表。2026-12-04 加做 Raid（聊天、頭目對戰、設定、通知、更新、放棄、到期消滅、擊破頭目後的擊破／獎勵／結果排名通知）、Lobby（好友刪除、封鎖、配件丟棄、到期檢查）、Quest 搜尋到期、建立角色與教學、Match 開房到對戰結束、對手未進對戰就斷線時的刪房、排名頻道快速比賽取消、觀戰（頻道 watch_mode=1，進入、觀戰聊天、離開）。資料表全部相同。
 - 「原版畫面不會呼叫」：逐一查原版 Flash 原始碼，送出函式存在但畫面沒有呼叫點（呼叫被註解，或畫面改用另一個服務的同名命令）。這些命令在劇本比對中兩版相同。
-- 補驗中只見到時序或未固定亂數造成的差異：頻道人數由 60 秒計時器更新；兩人同時離開對戰時誰先斷線、誰扣免費對戰次數；未固定種子的 Flash 對戰回合數與寶石數。邏輯相同。
+- 補驗中只見到時序或未固定亂數造成的差異：渦分數的亂數加分；Flash 倒數到渦關閉時才送的消滅檢查（兩版各自的關閉時間不同，之後以探針送同一命令，兩版都改成擊破後消滅）；頻道人數由 60 秒計時器更新；兩人同時離開對戰時誰先斷線、誰扣免費對戰次數；未固定種子的 Flash 對戰回合數與寶石數。邏輯相同。
 
 ## Auth（10）
 
@@ -205,11 +205,11 @@
 | `cs_keep_alive` | 新前端實際流程 |  |
 | `cs_request_match_list_info` | 新前端實際流程 |  |
 | `cs_add_quickmatch_list` | 新前端實際流程 |  |
-| `cs_quickmatch_cancel` | 劇本比對（Flash 有入口，需特殊情境，本輪未觸發） | 只在排名頻道的快速比賽等待畫面；新前端回歸案例 quick-cancel 已跑 |
+| `cs_quickmatch_cancel` | 原版 Flash 實際操作（兩版同步） |  |
 | `cs_create_room` | 原版 Flash 實際操作（兩版同步） |  |
 | `cs_room_join` | 原版 Flash 實際操作（兩版同步） |  |
 | `cs_room_exit` | 原版 Flash 實際操作（兩版同步） |  |
-| `cs_room_delete` | 劇本比對（Flash 有入口，需特殊情境，本輪未觸發） | 只在對戰開始前對手斷線（Game 錯誤 OPPONENT_LOGOUT）時送出 |
+| `cs_room_delete` | 原版 Flash 實際操作（兩版同步） |  |
 | `cs_request_matching_info` | 原版 Flash 實際操作（兩版同步） |  |
 | `cs_select_game_session` | 劇本比對（Flash 沒有送出函式） |  |
 | `cs_match_finish` | 原版 Flash 實際操作（兩版同步） |  |
@@ -265,11 +265,11 @@
 | `cs_move_card_remove` | 劇本比對（Flash 有送出函式但沒有畫面入口） |  |
 | `cs_init_done` | 新前端實際流程 |  |
 | `cs_move_done` | 劇本比對（Flash 有送出函式但沒有畫面入口） |  |
-| `cs_attack_card_add` | 劇本比對（Flash 有送出函式但沒有畫面入口） |  |
+| `cs_attack_card_add` | 原版 Flash 實際操作（兩版同步） |  |
 | `cs_attack_card_remove` | 劇本比對（Flash 有送出函式但沒有畫面入口） |  |
 | `cs_deffence_card_add` | 新前端實際流程 |  |
 | `cs_deffence_card_remove` | 劇本比對（Flash 有送出函式但沒有畫面入口） |  |
-| `cs_card_rotate` | 劇本比對（Flash 有送出函式但沒有畫面入口） |  |
+| `cs_card_rotate` | 原版 Flash 實際操作（兩版同步） |  |
 | `cs_attack_done` | 原版 Flash 實際操作（兩版同步） |  |
 | `cs_deffence_done` | 新前端實際流程 |  |
 | `cs_chara_change` | 劇本比對（Flash 有送出函式但沒有畫面入口） |  |
@@ -331,7 +331,7 @@
 | `cs_keep_alive` | 原版 Flash 實際操作（兩版同步） |  |
 | `cs_request_ranking_list` | 新前端實際流程 |  |
 | `cs_request_rank_info` | 新前端實際流程 |  |
-| `cs_get_profound_result_ranking` | 劇本比對（Flash 有入口，需特殊情境，本輪未觸發） | 只在渦結束時的排名通知（type 18）出現時送出；手動塞入通知未觸發 |
+| `cs_get_profound_result_ranking` | 原版 Flash 實際操作（兩版同步） |  |
 
 ## GlobalChat（5）
 
