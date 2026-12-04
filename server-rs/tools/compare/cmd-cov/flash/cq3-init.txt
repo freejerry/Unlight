@@ -1,0 +1,26 @@
+shot 00-title
+click 632 88
+type cq3
+click 632 121
+type playpass1
+click 614 154 35000
+shot 02-login
+click 380 540 3000
+click 380 540 3000
+click 380 540 3000
+click 380 540 3000
+shot 03-lobby
+click 380 541 4000
+click 380 541 4000
+click 380 541 4000
+click 380 541 4000
+click 380 541 4000
+click 380 541 4000
+shot 04-lobby
+click 380 541 4000
+click 380 541 4000
+shot 05-lobby
+click 270 240 10000
+shot 90-duel
+click 95 80 10000
+shot 91-ch

@@ -1,0 +1,169 @@
+shot 00-title
+click 632 88
+type cq
+click 632 121
+type playpass1
+click 614 154 35000
+shot 02-login
+click 380 540 3000
+click 380 540 3000
+click 380 540 3000
+click 380 540 3000
+shot 03-lobby
+click 380 541 4000
+click 380 541 4000
+click 380 541 4000
+click 380 541 4000
+click 380 541 4000
+click 380 541 4000
+shot 04-lobby
+click 380 541 4000
+click 380 541 4000
+shot 05-lobby
+click 100 330 4000
+shot 06-chara
+click 735 545 4000
+shot 07-friend
+click 358 187 2500
+shot 08-search
+click 345 541 500
+type cq2
+click 443 541 3000
+shot 09-found
+click 204 352 3000
+shot 10-apply
+click 356 391 3000
+shot 11-applied
+click 234 187 2500
+shot 12-pending
+click 637 161 1500
+click 700 212 2500
+shot 13-serial
+click 422 359 500
+type COVEV1
+click 407 397 3000
+shot 14-serial-ok
+click 390 369 1500
+click 700 212 2500
+click 366 281 1500
+shot 15-serialpass
+click 420 347 400
+type COVEV2
+click 420 380 400
+type zzz
+click 400 412 3000
+shot 16-wrongpass
+click 420 347 400
+key Control+a
+key Backspace
+type 123456
+click 420 380 400
+type 1111
+click 400 412 3000
+shot 16-wrongpass
+click 390 369 1500
+click 700 212 2500
+click 366 281 1500
+click 420 347 400
+key Control+a
+key Backspace
+type 123456
+click 420 380 400
+key Control+a
+key Backspace
+type 7890
+click 400 412 3000
+shot 17-rightpass
+click 390 369 1500
+click 700 212 2500
+click 437 281 1500
+shot 18-infection
+click 422 357 400
+type 1234-5678-abcde
+click 407 396 3000
+shot 19-inf-bad
+click 390 369 1500
+click 700 212 2500
+click 437 281 1500
+click 422 357 400
+key Control+a
+key Backspace
+type 735d-acfe-bbd8b
+click 407 396 3000
+shot 20-inf-ok
+click 390 369 1500
+click 735 495 3000
+shot 21-record
+click 684 111 1500
+click 590 90 5000
+shot 22-item
+click 240 40 2500
+shot 23-clothes
+click 335 40 2500
+shot 24-acc
+click 335 70 2000
+shot 25-etc
+click 67 147 2000
+shot 26-fairy
+click 384 588 3000
+shot 27-equip
+click 344 391 3000
+shot 28-equipped
+click 67 147 2000
+shot 29-fairy2
+click 735 15 4000
+click 460 240 8000
+shot 30-quest
+click 600 52 2500
+shot 31-qsel
+click 38 168 2500
+shot 32-present
+click 637 161 1500
+click 38 128 2500
+shot 33-delete
+click 344 391 3000
+shot 34-deleted
+click 240 250 3000
+shot 35-region
+click 335 330 3000
+shot 36-region
+click 318 352 1500
+shot 37-slider
+click 453 411 5000
+shot 38-search
+click 394 371 1500
+click 28 443 3000
+shot 39-map
+click 343 240 4000
+shot 40-memland
+click 600 52 2500
+click 38 88 8000
+shot 41-start
+click 38 85 2500
+shot 42-abort
+click 344 391 4000
+shot 43-aborted
+click 230 292 2000
+click 28 443 3000
+click 103 160 4000
+click 335 330 3000
+click 453 411 5000
+shot 53-got
+click 335 143 3000
+shot 54-dlg
+click 300 368 3000
+shot 55-dlg
+click 28 443 3000
+shot 56-map
+click 103 160 4000
+shot 57-hex
+click 28 443 3000
+click 100 150 4000
+shot 58-hex
+click 280 330 3000
+shot 59-dlg
+click 735 15 5000
+click 460 240 8000
+shot 60-quest2
+click 380 541 3000
+shot 61-after

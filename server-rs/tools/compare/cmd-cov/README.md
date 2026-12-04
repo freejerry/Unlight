@@ -17,3 +17,13 @@ unlight-probe options added for this: `--auth-pre`/`--auth-only` (Auth commands 
 Result 2026-12-03 (backend after afcf585): all scripted cases give the same replies and the same tables on both,
 apart from random values (drawn lots, room ids, SRP keys) and the timer's extra keep-alives. The new client's Quest
 flows send the same commands and get the same replies on both; the tables after them are equal.
+
+## Original Flash on both, in lockstep
+
+`flash/restage.sh` restages cr/cx with the fixture, accounts cq2 and cq3, serial fixtures and the Rust channel's
+own ports (Match, Chat, Watch and Duel: with the Ruby duel port the Flash match lobby never leaves "Now Loading").
+`flash/flreplay.py PORT DIR [INIT]` keeps one Ruffle session of the original client (gateway 4492 for Rust, 4482 for
+Ruby) and runs commands appended to `DIR/cmd.txt`; `flash/both.sh cq|cq2|cq3 CMD...` runs the same clicks on both;
+`flash/fltrace.sh` lists what the Rust services received since the session started. `flash/covtable.py` builds
+`COVERAGE.md` (per command: new client, Flash, script, or no trace). Start at most two or three browsers at once:
+on a loaded container the login text can be typed before the SWF is ready and the session stays on the title.

@@ -122,7 +122,8 @@ fn trace_command(service: &str, cmd: u16, len: usize) {
     });
     if let Some(f) = t {
         if let Ok(mut f) = f.lock() {
-            let _ = writeln!(f, "{service} {cmd} {len}");
+            // One write per line, so that services sharing the file do not interleave.
+            let _ = f.write_all(format!("{service} {cmd} {len}\n").as_bytes());
         }
     }
 }
