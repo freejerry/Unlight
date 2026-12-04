@@ -16,8 +16,19 @@ pub fn set_test_clock(us: Option<i64>) {
     TEST_CLOCK.store(us.unwrap_or(i64::MIN), std::sync::atomic::Ordering::SeqCst);
 }
 
+/// UNLIGHT_CLOCK_FILE=path (test aid): while the file holds microseconds since the epoch, `now`
+/// is that instant; empty or missing = the usual clock. tools/compare/clock pins the Ruby
+/// servers' `Time.now` and `Date.today` from the same file to compare time boundaries.
+static CLOCK_FILE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+fn clock_file() -> Option<i64> {
+    let path = CLOCK_FILE.get_or_init(|| std::env::var("UNLIGHT_CLOCK_FILE").ok().filter(|p| !p.is_empty())).as_ref()?;
+    std::fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
 pub fn now() -> NaiveDateTime {
     match TEST_CLOCK.load(std::sync::atomic::Ordering::SeqCst) {
+        i64::MIN if clock_file().is_some() => chrono::DateTime::from_timestamp_micros(clock_file().unwrap()).unwrap().naive_utc(),
         i64::MIN => match *TIME_SCALE.get_or_init(|| (std::env::var("UNLIGHT_TIME_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1), Utc::now().timestamp_micros())) {
             (1, _) => Utc::now().naive_utc(),
             (n, start) => chrono::DateTime::from_timestamp_micros(start + (Utc::now().timestamp_micros() - start) * n).unwrap().naive_utc(),

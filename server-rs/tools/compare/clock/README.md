@@ -1,0 +1,9 @@
+# 時間邊界差分（兩版共用固定時鐘）
+
+原版以 `RUBYOPT=-r…/clock-file.rb`、`UL_CLOCK_FILE=檔案` 載入，Rust 以測試用環境變數 `UNLIGHT_CLOCK_FILE=檔案`：檔案寫著自 epoch 起的微秒時，原版 `Time.now`、`Date.today`、`DateTime.now` 與 Rust `time::now` 都固定在那一刻；檔案空白就用真實時鐘。原版 ULServer 的連線計時（ulserver.rb）照舊走真實時鐘，與 Rust 一樣。
+
+- `stage.sh`：cmd-cov 場景（cr 原版、cx Rust，13 個服務）加上固定時鐘與 kernel-srand（`SRAND`，預設 5），再套 `../cmd-cov/fixture.sql` 與 cq2。
+- `clockfz.py SEED N`：每案把時鐘固定在日、月、年、閏日邊界（含隨機微秒），把 cq 的行動力回復時間、特賣期限、建立時間、登入與登出時間、配件到期與裝備狀態、待發現任務的 find_at、成就期限與狀態、渦關閉時間設在該刻前後幾秒，送大廳、任務、RaidData 指令，比對回覆與所有資料表（`DBCMP_TIME=1` 連時間欄位一起比）。
+- `admclock.py`：update_ranking、extend_limit、extend_parts_limit、extend_sale_limit 在週、日、年邊界執行（`../admin/adm.sh`），時間欄位放在「昨天 0 時」前後。
+
+2026-12-04：clockfz 種子 1（3 案）、2（60 案），admclock 6 個時刻 × 4 個腳本，全部一致。

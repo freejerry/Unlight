@@ -1,7 +1,9 @@
 # dbcmp.py A.db B.db [BASE.db]: rows that differ between two databases (time columns left out).
 # With BASE, only tables that changed from BASE on either side are listed.
 import sqlite3,sys,re
-TIME=re.compile(r"(_at|_time|_date|^time|^date|^session_key|^port|^chat_port|^watch_port)$")
+import os
+# DBCMP_TIME=1 keeps the time columns (both clocks pinned, ../clock).
+TIME=re.compile(r"(^session_key|^port|^chat_port|^watch_port)$" if os.environ.get("DBCMP_TIME") else r"(_at|_time|_date|^time|^date|^session_key|^port|^chat_port|^watch_port)$")
 def dump(p):
     c=sqlite3.connect(f'file:{p}?mode=ro',uri=True); out={}
     for (t,) in c.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'"):
