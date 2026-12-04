@@ -32,6 +32,8 @@
 | D19 | 對戰例外 | Game／Raid `cs_set_direction` 送 -1、0、1、2、3 以外的值（例如 5） | `@direction` 照存；移動決定時 `get_direction` 回 `nil`，`determine_move` 丟 `undefined method '*' for nil`，整場對戰停住，兩邊都不再收到訊息 | 當成 0，照常進入移動決定與戰鬥 |
 | D20 | 程序崩潰 | Data：`cs_create_avatar_success` 之後送 `logout` 命令 | `do_logout` 對 `nil` 丟例外，在 `docommand` 裡被攔下，只寫 FATAL log，Data 照常服務 | 整個 Data 程序結束（所有玩家斷線）。D8 修正後兩條路徑都結束程序，原版只有在斷線（unbind）時才結束 |
 | D21 | 欄位不足 | Raid／Game／RaidData `cs_avatar_use_item`、RaidData `cs_request_profound_hash`（空內容或 int 少一位元組），RaidData／RaidChat `cs_update_boss_hp`、Match `cs_create_room`（最後一個欄位少一位元組） | 缺的欄位變成 `nil` 照樣執行，回 `sc_error_no`（72、109、3）或 `sc_update_boss_hp(prf_id, 0)` | 整個命令忽略，不回覆（同 D3，這幾個命令在 0059eca 還沒照做） |
+| D22 | 快取重新整理 | Match `cs_add_quickmatch_list`、`cs_create_room`、加入房間（一般、CPU、CPU 快速比賽），之後同一連線的 `cs_achievement_clear_check` | 檢查行動力的 `duel_check_energy` 先呼叫 `Avatar#refresh`，清掉角色的關聯快取；下一次成就檢查從資料庫重讀成就清單，已過期而被移出角色的活動成就（例：288、429）不再出現 | `duel_check_energy` 只查 `avatars` 兩欄，沒有清掉 `Achievements` 的快取；下一次成就檢查仍列出這些成就（狀態 2） |
+| D23 | 快取重新整理 | Match 第一次 `cs_achievement_clear_check` 有達成成就時的下一次檢查（e6b03bb 帶入，72d44cc 已修） | 下一次檢查仍列出快取裡已過期的成就（狀態 2） | 第一次檢查結束時多清一次成就清單快取，過期成就不再列出 |
 
 ## 每一項的細節與重現
 
@@ -296,6 +298,19 @@ python3 trunc_sweep.py fz0031 raid-data   # 每個命令送空內容與少一位
 
 Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 已修好的部分維持一致）。
 
+### D22 Match 檢查行動力時的 Avatar#refresh（e7d6f69）
+
+```
+./achi.sh RUSTBIN fz0045 match cs_achievement_clear_check "cs_add_quickmatch_list 2" cs_achievement_clear_check
+./achi.sh RUSTBIN fz0045 match cs_achievement_clear_check "cs_create_room s:fz 0 0 0 0" cs_achievement_clear_check
+```
+
+`achi.sh` 用 `raid.db` 重新啟動三套伺服器後依序送出。快照裡有 `end_at` 已過的活動成就（288、429，到期 2026-12-04 00:00），所以這是和時間有關的重現：要有已過期的成就才看得到。
+
+- 原版 `match_controller.rb` 的 `cs_add_quickmatch_list`、`cs_create_room`、`normal_join`、`cpu_join`、`cpu_quickmatch_join` 都呼叫 `@player.current_avatar.duel_check_energy(ap)`，而 `model/avatar.rb` 的 `duel_check_energy` 第一行是 `self.refresh`。`current_avatar` 與 `@avatar` 都是 `@player.avatars[0]`，同一個物件，所以 Sequel 的 refresh 清掉了 `achievement_inventories` 的快取。
+- 第一次 `cs_achievement_clear_check` 裡 `check_time_over?` 把過期成就改成 `state=2`、`avatar_id=0`（移出這個角色），但快取裡的陣列還有這兩筆。中間沒有 refresh（例如換成 `cs_room_friend_check`）時兩邊都照快取回覆，一致。中間有上面任何一個命令時，原版第二次檢查重讀資料庫，`sc_update_achievement_info` 不含 288、429；Rust 仍列出它們（狀態 2）。
+- Rust `services/matching.rs` 的 `duel_check_energy` 只 `SELECT free_duel_count, energy`，沒有呼叫 `Achievements::refresh`（Lobby 的 `live_avatar.rs` 有這個機制，Match 沒用到）。6e5a283 也一樣，與 memcache 快取的修改無關。
+
 ## 以最新 rust-backend 重驗（第三輪）
 
 `regress.sh`／`regress_alt.sh` 在新快照上依序重跑 D1–D20 的重現步驟；D18 用 `replay_duel.py` 在 Raid 首領戰重播，D19 用 `pvpfuzz.py --pairs 108-108 --seed 1 --watch` 重跑。
@@ -380,6 +395,16 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - `regress_alt.sh`（D1–D20）兩次：D7、D8 照舊（原版程序較慢結束，緊接著檢查時還活著，見第三輪說明），其餘一致。第一次 D3b（Lobby `cs_create_avatar` 少 invite_code）顯示不同，之後同一案例在新伺服器上重跑 5 次與第二次完整重跑都一致，無法重現；當時的訊息沒有記錄下來，視為時序。
 - `truncrun.sh`：13 個服務截斷掃描零差異；10 組 PvP 共 222 個截斷的對戰命令三方一致。
 - `questwin.sh`（cded7a1 的路徑）：`qwin.db`（skills1 快照、劍弓防面數值 9）20 名玩家，`FZ_GREEDY` 出牌，打完後依序 `cs_quest_next_land` 走完地圖再 `cs_quest_delete`。8 場打贏、32 次 `sc_quest_deleted`；19 場三方逐訊息一致、1 場兩份原版本身不同；三份資料庫比較沒有差異（`dbdiff.py`，時間欄位除外）。
+
+第七輪（rust-backend e7d6f69 起的 memcache 快取版，到 72d44cc）：
+
+- e7d6f69（`fullrecheck_a.sh`、`rerun_e7d6.sh`）：找到 D22（見上）。其他看起來不同的地方逐一查過，都不是差異：
+  - D3b：只在 `regress_alt.sh` 連續跑時不同（`d3bseq.sh WITH_D2=1` 可重現）。前面 D2 的框架探測登入時拿到隨機的登入獎勵，之後建角的道具、卡片編號錯開；兩份原版彼此也不同。
+  - e1、e3 的資料庫差異：都是登入獎勵、`cs_clamps_click`、`cs_draw_lot` 的隨機結果造成的編號錯開。`msetcmp.py` 以不含 id 的多重集比較，原版對 Rust 與原版對原版的差異筆數相當。e1 中途停下是隨機序列碰到已知的 D8，三套伺服器的 Data 程序一起結束。
+- e6b03bb：D22 的兩條重現路徑一致。任務勝利（20 場）、Raid 首領戰、廣播 30 人（7,635 則）一致，任務有一場只是 AI 的 `sc_entrant_move_action` 與 `init_done` 先後（每回合的多重集相同）。
+- 46c4cb6（每個服務程序改成單一 reactor）：`recheck46.sh` 跑過 D1–D21、隨機序列 e1–e3、13 個服務的截斷掃描、對戰中截斷命令、雙重登入推出（`pushout.py`）、廣播 30 人與 60 人（41,100 則）、Match 開房 42 組的雜訊 `sc_keep_alive` 計數（三套各 3 次）、Raid 首領戰。找到 D23（下）；推出只差被推出的舊連線關閉前是否多收一則 `sc_keep_alive`，兩份原版彼此也不同。
+- D23（e6b03bb、46c4cb6，72d44cc 已修）：Match 連續兩次 `cs_achievement_clear_check`，第一次會達成成就並新增成就的角色（fz0040），第二次原版仍列出快取裡已過期的 288、429（狀態 2），Rust 沒有：Rust 在第一次檢查結束套用重讀時，多清了一次成就清單快取。重現：`achi.sh BIN fz0040 match cs_achievement_clear_check "cs_room_friend_check s:a 61 149" cs_achievement_clear_check`。
+- 72d44cc：fz0040 三組（中間是 `cs_room_friend_check`、`cs_room_join s:abc`、`cs_select_game_session 10`）與 fz0045 三組（`cs_add_quickmatch_list 2`、`cs_create_room`、`cs_room_friend_check`）都一致；e2 隨機序列 40 名玩家零差異；任務勝利 20 場一致。
 
 ## 沒有涵蓋
 

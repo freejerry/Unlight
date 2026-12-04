@@ -251,6 +251,9 @@ def parse_cond(cards):
     """Feat card condition (model/feat.rb COND_CARD) -> [(types, value, mode, count)]: mode '+' total of the
     types >= value, '-' total <= value, '' a face of the type with exactly value (count times); W is any type."""
     out = []
+    for m in re.finditer(r'W\*([1-9])', cards):  # W*N: at least N cards on the table (owner.table_count)
+        out.append(({1, 2, 3, 4, 5}, int(m.group(1)), 'cnt', 1))
+    cards = re.sub(r'W\*[1-9]', '', cards)
     for m in COND_RE.finditer(cards):
         t, n, mode, cnt = m.group(1), int(m.group(2)), m.group(3), int(m.group(4) or 1)
         if n == 0:
@@ -261,10 +264,32 @@ def parse_cond(cards):
 
 
 def plan_feat(v, cond):
-    """Pick (card, up) faces from the hand meeting every requirement of cond, or None."""
+    """Pick (card, up) faces from the hand meeting every requirement of cond, or None. The greedy pass is
+    tried over every order of the type requirements (a card one requirement takes may be the only fit of another)."""
+    import itertools
+    reqs = parse_cond(cond)
+    base = [r for r in reqs if r[2] != 'cnt']
+    cnt = [r for r in reqs if r[2] == 'cnt']
+    for order in itertools.islice(itertools.permutations(base), 720):
+        p = plan_feat_order(v, list(order) + cnt)
+        if p:
+            return p
+    return None
+
+
+def plan_feat_order(v, reqs):
     hand = [c for c in v.hand if isinstance(c, int)]
     used, picks = set(), []
-    for types, n, mode, cnt in parse_cond(cond):
+    for types, n, mode, cnt in reqs:
+        if mode == 'cnt':
+            for c in hand:
+                if len(picks) >= n:
+                    break
+                if c not in used:
+                    used.add(c); picks.append((c, True))
+            if len(picks) < n:
+                return None
+            continue
         if mode == '+' or mode == '-':
             total = 0
             faces = sorted(((val, c, up) for c in hand if c not in used

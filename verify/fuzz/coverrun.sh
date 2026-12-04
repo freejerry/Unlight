@@ -8,4 +8,4 @@ if [ "${3:-main}" = alt ]; then S="ruby3 ruby4 rust2"; M="11213 11214"; export F
 for s in $S; do ./stack.sh down $s; done
 for p in $M; do printf 'flush_all\r\nquit\r\n' | nc -q1 127.0.0.1 $p >/dev/null; done
 for s in $S; do ./stack.sh up $s $1 >/dev/null; done
-python3 pvpfuzz.py --pairs ${4:-100-162} --steps 200 --rule 0 --seed 31 --out $out/pvp.jsonl >> $out/progress.txt 2>&1
+python3 pvpfuzz.py --pairs ${4:-100-162} --steps ${FZ_STEPS:-200} --rule 0 --seed ${FZ_PSEED:-31} --out $out/pvp.jsonl >> $out/progress.txt 2>&1

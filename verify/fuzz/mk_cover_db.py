@@ -22,7 +22,11 @@ while len(chosen) < 64 * 3:
     chosen.append(best); covered |= gain; del cardf[best]
 lead, rest = chosen[:64], chosen[64:]
 print('cards', len(chosen), 'lead gain', sum(1 for _ in lead), 'uncovered left', len({n for s in cardf.values() for n in s} - covered))
-for j, i in enumerate(range(100, 164)):
+j = -1
+for i in range(100, 164):
+    if i in (120, 121):  # fz0120 has no avatar (D9 account), so pair 120 never starts
+        continue
+    j += 1
     r = db.execute("select a.id,a.current_deck from avatars a join players p on p.id=a.player_id where p.name=?", ('fz%04d' % i,)).fetchone()
     if not r or j >= len(lead):
         continue
@@ -32,6 +36,14 @@ for j, i in enumerate(range(100, 164)):
     cs = [lead[j]]  # 1vs1 needs exactly one card (DUEL_CARDS_NUM)
     for k, c in enumerate(cs):
         db.execute("insert into card_inventories(chara_card_deck_id,chara_card_id,position,before_deck_id,created_at,updated_at) values(?,?,?,0,'2026-12-01 00:00:00','2026-12-01 00:00:00')", (d, c, k))
-db.execute('update action_cards set u_type=id%5+1, b_type=(id+2)%5+1, u_value=(id/5)%6+1, b_value=(id/3)%6+1 where event_no=0')  # values 1-6 so exact-value feat conditions can be met
+import os
+if os.environ.get('FZ_ACT') == 'ones':  # up faces all 1 (M1*4, A1*2, S1,A1,D1,M1,E1, three same-type cards)
+    db.execute('update action_cards set u_type=id%5+1, b_type=(id*3+1)%5+1, u_value=1, b_value=id%3+1 where event_no=0')
+elif os.environ.get('FZ_ACT') == 'small':  # values 1-3 / 1-4 for exact low-value conditions (M1*4, S1,S2,S3, E3*2)
+    db.execute('update action_cards set u_type=id%5+1, b_type=(id*3+1)%5+1, u_value=(id/5)%3+1, b_value=(id/2)%4+1 where event_no=0')
+else:
+    db.execute('update action_cards set u_type=id%5+1, b_type=(id+2)%5+1, u_value=(id/5)%6+1, b_value=(id/3)%6+1 where event_no=0')  # values 1-6 so exact-value feat conditions can be met
+if os.environ.get('FZ_HP'):  # longer duels: more turns for each leading card to meet its conditions
+    db.execute('update chara_cards set hp=hp*?', (int(os.environ['FZ_HP']),))
 db.commit()
 open(out + '.lead', 'w').write('\n'.join(map(str, lead)))
