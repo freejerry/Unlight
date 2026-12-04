@@ -365,6 +365,70 @@ def persistent_bonus_holds(segments, files):
     return tracks
 
 
+def persistent_change_holds(segments, files, output):
+    """Change's nested loops keep their own clock while the root waits at a stop.
+
+    A track starts at a stop whose held sprite reappears, cell for cell, in every later root frame: in the
+    following motion at the phase that frame implies, and at each later stop as the same atlas. It ends before
+    the first frame where the root covers, moves or removes the sprite, so the player's copy hides nothing.
+    """
+    from PIL import Image, ImageChops, ImageSequence
+
+    decoded = {}
+
+    def root_frame(frame):
+        segment = next((row for row in segments if row['startFrame'] <= frame <= row['stopFrame']), None)
+        if segment is None:
+            return None, None
+        motion = segment['motion']
+        if motion['file'] not in decoded:
+            with Image.open(output / motion['file']) as movie:
+                decoded[motion['file']] = [image.convert('RGB') for image in ImageSequence.Iterator(movie)]
+        images = decoded[motion['file']]
+        index = frame - segment['startFrame']
+        return (images[index] if index < len(images) else None), motion
+
+    stops = {segment['stopFrame']: segment for segment in segments}
+    last_frame = segments[-1]['stopFrame']
+    tracks, covered = [], set()
+    for segment in segments:
+        start = segment['stopFrame']
+        for layer in segment.get('holdLayers', ()):
+            key = (layer['depth'], start)
+            if 'sheet' not in layer or key in covered:
+                continue
+            width, height = layer['width'], layer['height']
+            columns, period, phase = (layer['sheet'][name] for name in ('columns', 'frames', 'phase'))
+            with Image.open(output / layer['file']) as image:
+                atlas = image.convert('RGB')
+            hold_files, through = [layer['file']], start
+            for frame in range(start + 1, last_frame + 1):
+                image, motion = root_frame(frame)
+                if image is None:
+                    break
+                cell = (phase + frame - start) % period
+                x, y = layer['x'] - motion['x'], layer['y'] - motion['y']
+                expected = atlas.crop((cell % columns * width, cell // columns * height,
+                                       cell % columns * width + width, cell // columns * height + height))
+                if ImageChops.difference(image.crop((x, y, x + width, y + height)), expected).getbbox():
+                    break
+                if frame in stops:
+                    same = next((row for row in stops[frame].get('holdLayers', ())
+                                 if row['depth'] == layer['depth'] and 'sheet' in row
+                                 and files[row['file']] == files[layer['file']]
+                                 and all(row[name] == layer[name] for name in ('x', 'y', 'width', 'height'))
+                                 and row['sheet'] == layer['sheet'] | dict(phase=(phase + frame - start) % period)),
+                                None)
+                    if same is None:
+                        break
+                    hold_files.append(same['file'])
+                    covered.add((layer['depth'], frame))
+                through = frame
+            if through > start:
+                tracks.append(dict(fromFrame=start, throughFrame=through, depth=layer['depth'], holdFiles=hold_files))
+    return tracks
+
+
 def extract(source, ffdec, name, film, output, scratch):
     output.mkdir(parents=True, exist_ok=True)
     java = ['java', '-Djava.awt.headless=true', '-Xms16m', '-Xmx160m', '-XX:ActiveProcessorCount=2',
@@ -441,6 +505,8 @@ def extract(source, ffdec, name, film, output, scratch):
         manifest['buttons'] = buttons
     if name == 'bonus':
         manifest['persistentHolds'] = persistent_bonus_holds(segments, files)
+    else:
+        manifest['persistentHolds'] = persistent_change_holds(segments, files, output)
     temporary = output / f'.topic-{topic}.tmp'
     temporary.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     temporary.replace(output / f'topic-{topic}.json')

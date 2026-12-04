@@ -7,6 +7,7 @@ import vm from 'node:vm';
 const sourceRoot = new URL('../../source-login/', import.meta.url);
 const source = await readFile(new URL('onboarding-tutorial.js', sourceRoot), 'utf8');
 const manifest = JSON.parse(await readFile(new URL('lobby-tutorial-art/topic-4.json', sourceRoot), 'utf8'));
+const changeManifest = JSON.parse(await readFile(new URL('lobby-tutorial-art/topic-3.json', sourceRoot), 'utf8'));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const selectors = [
   'h1', '.onboarding-tutorial-movie', '.onboarding-tutorial-ambience',
@@ -14,7 +15,7 @@ const selectors = [
   '#onboarding-tutorial-continue', '#onboarding-tutorial-outer-next',
 ];
 
-async function mount({ reduced = false, holdMotion, missingAtlas, film = manifest } = {}) {
+async function mount({ reduced = false, holdMotion, missingAtlas, film = manifest, topic = 'topic-4.json' } = {}) {
   const timers = new Map();
   const events = [];
   const controller = new AbortController();
@@ -68,7 +69,7 @@ async function mount({ reduced = false, holdMotion, missingAtlas, film = manifes
   const context = vm.createContext({
     AbortSignal,
     fetch(url) {
-      assert.equal(url, '/source-login/lobby-tutorial-art/topic-4.json');
+      assert.equal(url, `/source-login/lobby-tutorial-art/${topic}`);
       return Promise.resolve({ ok: true, json: () => structuredClone(film) });
     },
     window: {
@@ -82,7 +83,7 @@ async function mount({ reduced = false, holdMotion, missingAtlas, film = manifes
   await module.evaluate();
   const host = document.createElement('host');
   module.namespace.mountOnboardingTutorial(host, {
-    topicManifest: 'topic-4.json',
+    topicManifest: topic,
     signal: controller.signal,
     onEnter: () => events.push('start'),
     onNext: () => { events.push('exit'); controller.abort(); },
@@ -364,5 +365,47 @@ test('an authored Return can receive the click above Continue while its art stay
   button.events.click();
   await tick();
   assert.equal(run.frame(), 54);
+  run.controller.abort();
+});
+
+test('Change keeps each nested card loop on its own clock across stops until the root paints over it', async () => {
+  const run = await mount({ film: changeManifest, topic: 'topic-3.json' });
+  const byDepth = () => new Map(run.activeTracks().map(node => [node.dataset.persistentDepth, node]));
+  for (const frame of [17, 24]) {
+    await run.stopAt(frame);
+    await run.advance();
+  }
+  await run.stopAt(34);
+  const sprite = byDepth().get('33');
+  const spriteClock = sprite.firstElementChild.animation;
+  assert.equal(sprite.dataset.persistentHold, '34');
+  spriteClock.currentTime = 5 * 1000 / 24;
+  for (const frame of [43, 51]) {
+    await run.advance();
+    await run.stopAt(frame);
+    assert.equal(byDepth().get('33'), sprite);
+    assert.equal(spriteClock.currentTime, 5 * 1000 / 24);
+  }
+  assert.equal(run.tiles().filter(tile => tile.style.zIndex === 33).length, 0);
+  await run.advance();
+  await run.stopAt(99);
+  assert.equal(byDepth().get('33'), undefined);
+  assert.equal(spriteClock.cancelled, true);
+
+  const cards = byDepth();
+  assert.deepEqual([...cards.keys()].sort(), ['63', '70', '77', '84']);
+  const clock = depth => cards.get(depth).firstElementChild.animation;
+  clock('77').currentTime = 7 * 1000 / 24;
+  for (const frame of [122, 141, 174]) {
+    await run.advance();
+    await run.stopAt(frame);
+  }
+  // The 63 and 84 copies end at frame 155, where the root draws over them; 77 runs on through 243.
+  const later = byDepth();
+  assert.equal(later.get('77'), cards.get('77'));
+  assert.equal(clock('77').currentTime, 7 * 1000 / 24);
+  assert.notEqual(later.get('63'), cards.get('63'));
+  assert.equal(clock('63').cancelled, true);
+  assert.equal(later.get('63').dataset.persistentHold, '174');
   run.controller.abort();
 });

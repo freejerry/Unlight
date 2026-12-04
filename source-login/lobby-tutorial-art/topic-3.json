@@ -1849,5 +1849,155 @@
         "height": 26
       }
     }
-  }
+  },
+  "persistentHolds": [
+    {
+      "fromFrame": 34,
+      "throughFrame": 52,
+      "depth": 33,
+      "holdFiles": [
+        "change-hold-52-34.webp",
+        "change-hold-52-43.webp",
+        "change-hold-52-51.webp"
+      ]
+    },
+    {
+      "fromFrame": 99,
+      "throughFrame": 154,
+      "depth": 63,
+      "holdFiles": [
+        "change-hold-125-99.webp",
+        "change-hold-125-122.webp",
+        "change-hold-125-141.webp"
+      ]
+    },
+    {
+      "fromFrame": 99,
+      "throughFrame": 180,
+      "depth": 70,
+      "holdFiles": [
+        "change-hold-126-99.webp",
+        "change-hold-126-122.webp",
+        "change-hold-126-141.webp",
+        "change-hold-126-174.webp"
+      ]
+    },
+    {
+      "fromFrame": 99,
+      "throughFrame": 243,
+      "depth": 77,
+      "holdFiles": [
+        "change-hold-127-99.webp",
+        "change-hold-127-122.webp",
+        "change-hold-127-141.webp",
+        "change-hold-127-174.webp",
+        "change-hold-127-204.webp",
+        "change-hold-127-227.webp",
+        "change-hold-127-243.webp"
+      ]
+    },
+    {
+      "fromFrame": 99,
+      "throughFrame": 154,
+      "depth": 84,
+      "holdFiles": [
+        "change-hold-128-99.webp",
+        "change-hold-128-122.webp",
+        "change-hold-128-141.webp"
+      ]
+    },
+    {
+      "fromFrame": 174,
+      "throughFrame": 175,
+      "depth": 63,
+      "holdFiles": [
+        "change-hold-125-174.webp"
+      ]
+    },
+    {
+      "fromFrame": 174,
+      "throughFrame": 175,
+      "depth": 84,
+      "holdFiles": [
+        "change-hold-128-174.webp"
+      ]
+    },
+    {
+      "fromFrame": 204,
+      "throughFrame": 243,
+      "depth": 63,
+      "holdFiles": [
+        "change-hold-125-204.webp",
+        "change-hold-125-227.webp",
+        "change-hold-125-243.webp"
+      ]
+    },
+    {
+      "fromFrame": 204,
+      "throughFrame": 236,
+      "depth": 70,
+      "holdFiles": [
+        "change-hold-126-204.webp",
+        "change-hold-126-227.webp"
+      ]
+    },
+    {
+      "fromFrame": 204,
+      "throughFrame": 243,
+      "depth": 84,
+      "holdFiles": [
+        "change-hold-128-204.webp",
+        "change-hold-128-227.webp",
+        "change-hold-128-243.webp"
+      ]
+    },
+    {
+      "fromFrame": 204,
+      "throughFrame": 242,
+      "depth": 132,
+      "holdFiles": [
+        "change-hold-154-204.webp",
+        "change-hold-154-227.webp"
+      ]
+    },
+    {
+      "fromFrame": 287,
+      "throughFrame": 334,
+      "depth": 63,
+      "holdFiles": [
+        "change-hold-125-287.webp",
+        "change-hold-125-311.webp",
+        "change-hold-125-332.webp"
+      ]
+    },
+    {
+      "fromFrame": 287,
+      "throughFrame": 334,
+      "depth": 77,
+      "holdFiles": [
+        "change-hold-127-287.webp",
+        "change-hold-127-311.webp",
+        "change-hold-127-332.webp"
+      ]
+    },
+    {
+      "fromFrame": 287,
+      "throughFrame": 333,
+      "depth": 84,
+      "holdFiles": [
+        "change-hold-128-287.webp",
+        "change-hold-128-311.webp",
+        "change-hold-128-332.webp"
+      ]
+    },
+    {
+      "fromFrame": 459,
+      "throughFrame": 469,
+      "depth": 147,
+      "holdFiles": [
+        "change-hold-52-459.webp",
+        "change-hold-52-469.webp"
+      ]
+    }
+  ]
 }
