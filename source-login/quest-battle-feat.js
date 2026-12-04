@@ -64,12 +64,43 @@ function loadClip(id, kind) {
   return loaded.get(key);
 }
 
+// The battle views run the stage at 24 × Unlight.SPEED fps, and a loaded movie plays one of its frames per stage
+// frame. FeatScene's FEAT_FPS_DOWN drops the stage to 24 fps when a feat use arrives and its FEAT_FPS_UP restores it
+// 2.5 s later (one timer per use, so the first restore ends an overlapping drop).
+const STAGE_FPS = 24 * 1.7;
+const FEAT_FPS = 24;
+const FEAT_FPS_WINDOW_MS = 2500;
+
+export function stageFrameMs(time, drops) {
+  let last = -Infinity;
+  let dropped = false;
+  for (const drop of drops) {
+    if (drop <= time && drop >= last) [last, dropped] = [drop, true];
+    const restore = drop + FEAT_FPS_WINDOW_MS;
+    if (restore <= time && restore > last) [last, dropped] = [restore, false];
+  }
+  return 1000 / (dropped ? FEAT_FPS : STAGE_FPS);
+}
+
+/** The times frames 1…count of a loaded movie show when frame 1 shows at start. */
+export function stageFrameTimes(start, count, drops) {
+  const times = [start];
+  while (times.length < count) times.push(times.at(-1) + stageFrameMs(times.at(-1), drops));
+  return times;
+}
+
 /** Play only scene-confirmed feat receipts. The queue waits for insertion, as FeatScene does. */
 export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, onFeat, wait }) {
   const active = new Map();
   const observed = new Map();
   let insertion = Promise.resolve();
   let preloadedThrough = 0;
+  const fpsDrops = new Map();
+  const noteDrops = events => {
+    for (const event of events ?? []) {
+      if (Number.isFinite(event?.receivedAt) && !fpsDrops.has(event.sequence)) fpsDrops.set(event.sequence, event.receivedAt);
+    }
+  };
   const live = () => !signal.aborted && isCurrent();
   signal.addEventListener('abort', () => {
     for (const node of active.values()) node.remove();
@@ -120,28 +151,29 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
       });
       const context = picture.getContext('2d');
       const instance = createSwfClipInstance(clip.movie);
-      const frameMs = 1000 / clip.framesPerSecond;
       const show = () => {
         node.dataset.frame = String(instance.frame);
         instance.draw(context, picture.width / STAGE.width);
       };
+      const times = stageFrameTimes(performance.now(), clip.frameCount + 1, [...fpsDrops.values()]);
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
         for (let frame = 1; frame < Math.ceil(clip.frameCount / 2); frame += 1) instance.step();
         show();
-        await wait(frameMs * clip.frameCount, signal);
+        await wait(times.at(-1) - performance.now(), signal);
         return;
       }
-      const startedAt = performance.now();
       show();
       for (let shown = 1; shown < clip.frameCount;) {
-        await wait(frameMs * shown - (performance.now() - startedAt), signal);
+        await wait(times[shown] - performance.now(), signal);
         if (!live() || active.get(key) !== node) return;
         // A slow frame is caught up by stepping the timelines without painting the frames in between.
-        const due = Math.min(clip.frameCount, Math.max(shown + 1, Math.floor((performance.now() - startedAt) / frameMs) + 1));
+        const now = performance.now();
+        let due = shown + 1;
+        while (due < clip.frameCount && times[due] <= now) due += 1;
         for (; shown < due; shown += 1) instance.step();
         show();
       }
-      await wait(frameMs * clip.frameCount - (performance.now() - startedAt), signal);
+      await wait(times.at(-1) - performance.now(), signal);
     };
     const setFrame = (frame, index) => {
       node.dataset.frame = String(index + 1);
@@ -158,20 +190,19 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
     };
     const play = async () => {
       if (clip.movie) return playMovie();
-      const { frames, framesPerSecond } = clip;
-      const frameMs = 1000 / framesPerSecond;
+      const { frames } = clip;
+      const times = stageFrameTimes(performance.now(), frames.length + 1, [...fpsDrops.values()]);
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const middle = Math.floor(frames.length / 2);
         const index = frames[middle] ? middle : frames.findIndex(Boolean);
         setFrame(frames[index], index);
-        await wait(frameMs * frames.length, signal);
+        await wait(times.at(-1) - performance.now(), signal);
         return;
       }
-      const startedAt = performance.now();
       for (let index = 0; index < frames.length; index += 1) {
         if (!live() || active.get(key) !== node) return;
         setFrame(frames[index], index);
-        await wait(frameMs * (index + 1) - (performance.now() - startedAt), signal);
+        await wait(times[index + 1] - performance.now(), signal);
       }
     };
     void play().finally(() => {
@@ -183,6 +214,7 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
 
   function preload(events) {
     if (!live()) return;
+    noteDrops(events);
     for (const { featId, sequence } of events ?? []) {
       if (sequence <= preloadedThrough) continue;
       preloadedThrough = sequence;
@@ -192,6 +224,7 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, on
 
   function play(events, turn, exchangeKey) {
     if (!live()) return Promise.resolve();
+    noteDrops(events);
     const pending = (events ?? []).filter(event => event.turn === turn && event.exchangeKey === exchangeKey)
       .sort((left, right) => left.sequence - right.sequence);
     for (const event of pending) {

@@ -4154,8 +4154,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     const combat = phase === 'moved' && exchange?.playerAttacks != null;
     const exchangeKey = combat ? `${turn}:${exchange.index}` : null;
     if (unrevealedFeats.length >= QUEST_FEAT_HISTORY_LIMIT) throw new SessionError('protocol');
+    // receivedAt: FeatScene drops the stage to 24 fps for 2.5 s from the moment the use arrives.
     unrevealedFeats.push(Object.freeze({ sequence: ++featSequence, player, featId, turn, exchangeKey,
-      ...(combat ? { presentationOrder: ++presentationOrder } : {}),
+      receivedAt: performance.now(), ...(combat ? { presentationOrder: ++presentationOrder } : {}),
     }));
     // Publish use in source order only once the associated result permits the reveal.
     if (combat ? exchange.cards : phase === 'moved' && result) {
