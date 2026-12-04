@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Check that the Battle chapter's status loop keeps its own clock across a wait (stop 944 -> 967).
+"""Check that the Battle chapter's status loop keeps its own clock across a wait (default stop 944 -> 967).
 
-Usage: check_onboarding_status_carry.py PORT WAIT_SECONDS. Prints the loop cell matched in the status box during
-the following motion and at stop 967; every match must be exact, and the stop cell moves with the wait.
+Usage: check_onboarding_status_carry.py PORT WAIT_SECONDS [STOP]. Prints the loop cell matched in the status box
+during the motion after STOP and at the next stop; every match must be exact, and the stop cell moves with the wait.
 """
 import sys, json, io, time
 from PIL import Image, ImageChops
@@ -10,7 +10,10 @@ from playwright.sync_api import sync_playwright
 D='/home/user/unlight/source-login/onboarding-tutorial-art/'
 m=json.load(open(D+'chapter-3.json'))
 stops={s['stopFrame']:s for s in m['segments']}
-base=next(l for l in stops[920]['holdLayers'] if l['file'].startswith('chapter-3-layer-status'))
+STOP=int(sys.argv[3]) if len(sys.argv)>3 else 944
+TRACK=next(t for t in m['persistentHolds'] if t.get('punch') and t['fromFrame']<=STOP<t['throughFrame'])
+NEXT=next(s['stopFrame'] for s in m['segments'] if s['startFrame']==STOP+1)
+base=next(l for l in stops[TRACK['fromFrame']]['holdLayers'] if l['file'].startswith('chapter-3-layer-status'))
 atlas=Image.open(D+base['file']).convert('RGBA')
 W,H,C=base['width'],base['height'],base['sheet']['columns']
 cells=[atlas.crop((k%C*W,k//C*H,k%C*W+W,k//C*H+H)) for k in range(25)]
@@ -46,21 +49,27 @@ with sync_playwright() as p:
         page.wait_for_timeout(300)
         assert time.time()-t<120, (v.get_attribute('data-frame'), v.get_attribute('data-state'), page.evaluate('window.unavail'))
     page.wait_for_timeout(500)
-    page.evaluate("document.querySelector('#onboarding-tutorial-attack').click()")
-    waitstop(920); page.wait_for_timeout(300)
-    page.evaluate("document.querySelector('#onboarding-tutorial-continue').click()")
-    waitstop(944)
+    lane='attack' if STOP<1527 else 'defense'
+    page.evaluate(f"document.querySelector('#onboarding-tutorial-{lane}').click()")
+    while not (v.get_attribute('data-frame')==str(STOP) and v.get_attribute('data-state') in ('waiting','checkpoint')):
+        f,st=v.get_attribute('data-frame'),v.get_attribute('data-state')
+        if st=='checkpoint' and page.locator(f'#onboarding-tutorial-action-{f}').count():
+            page.evaluate(f"document.querySelector('#onboarding-tutorial-action-{f}').click()")
+        elif st=='waiting': page.evaluate("document.querySelector('#onboarding-tutorial-continue').click()")
+        page.wait_for_timeout(250)
+        assert time.time()-t<300, (f, st, page.evaluate('window.unavail'))
     page.wait_for_timeout(int(wait*1000))
     print('mask', page.evaluate("document.querySelector('.onboarding-tutorial-movie').style.mask"))
-    page.evaluate("document.querySelector('#onboarding-tutorial-action-944').click()")
+    page.evaluate(f"(document.querySelector('#onboarding-tutorial-action-{STOP}') || document.querySelector('#onboarding-tutorial-continue')).click()")
     res=[]
     for i in range(14):
         page.wait_for_timeout(70)
         res.append(match(page.screenshot(clip={'x':X,'y':Y,'width':W,'height':H})))
-    waitstop(967)
+    waitstop(NEXT)
     page.wait_for_timeout(200)
     res.append(('stop', match(page.screenshot(clip={'x':X,'y':Y,'width':W,'height':H}))))
-    assert all(row[1][0] == 0 if row[0] == 'stop' else row[0] == 0 for row in res), res
+    # A pixel or two may differ where other artwork meets the box edge (stop 1646); a wrong cell is hundreds off.
+    assert all(row[1][0] <= 2 if row[0] == 'stop' else row[0] <= 2 for row in res), res
     print(wait, res)
     print('holds', page.evaluate("[...document.querySelectorAll('[data-persistent-hold]')].map(n=>n.dataset.persistentHold)"))
     b.close()

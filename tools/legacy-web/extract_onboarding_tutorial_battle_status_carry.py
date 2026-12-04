@@ -33,7 +33,7 @@ def same(a, b):
     return count_visible_difference(a, b) == 0
 
 
-def stop_clear(output, stop, status, box):
+def stop_clear(output, stop, status, box, moving=frozenset()):
     """True when the stop's other layers and its page cue leave the status box empty."""
     if cue := stop.get('cuePosition'):
         x, y, width, height = cue
@@ -41,7 +41,7 @@ def stop_clear(output, stop, status, box):
             return False
     canvas = Image.new('RGBA', (780, 680))
     for layer in stop['holdLayers']:
-        if layer is status:
+        if layer is status or (layer['file'] in moving and layer['depth'] > status['depth']):
             continue
         with Image.open(output / layer['file']) as file:
             image = file.convert('RGBA')
@@ -71,8 +71,10 @@ def chains(segments):
 def carry(output, report):
     manifest_path = output / MANIFEST
     manifest = json.loads(manifest_path.read_text())
-    if any(track.get('punch') for track in manifest.get('persistentHolds', ())):
-        raise ValueError('The status loop is already carried; export the chapter again first')
+    # Punch tracks only mask the motion, so a later run (after the guide stopped crossing the box) replaces them.
+    holds = [track for track in manifest.get('persistentHolds', ()) if not track.get('punch')]
+    # Moving loops carried on their own clock are drawn as separate layers above the box, not into the motion.
+    moving = {file for track in holds if track.get('path') for file in track['holdFiles']}
     files, segments = manifest['files'], manifest['segments']
     tracks, verified, ends = [], [], []
     runs = []
@@ -111,7 +113,7 @@ def carry(output, report):
 
         for index, (segment, status) in enumerate(run):
             stop = segment['stopFrame']
-            clear = stop_clear(output, segment, status, box)
+            clear = stop_clear(output, segment, status, box, moving)
             if not clear:
                 close(stop - 1)
                 ends.append(dict(frame=stop, reason='other stop artwork or the cue reaches the status box'))
@@ -142,7 +144,7 @@ def carry(output, report):
                 peak = max(peak, pixels)
             verified.append(dict(start=start, stop=end, maxPixelsAbove3=peak, carried=track is not None))
 
-    manifest['persistentHolds'] = [*manifest.get('persistentHolds', ()), *tracks]
+    manifest['persistentHolds'] = [*holds, *tracks]
     next_manifest = manifest_path.with_suffix('.tmp')
     next_manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     next_manifest.replace(manifest_path)
