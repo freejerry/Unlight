@@ -213,7 +213,7 @@ def main():
             for index, (x, y) in enumerate(points, 1):
                 page.mouse.move(stage["x"] + x, stage["y"] + y, steps=3)
                 page.wait_for_timeout(900)
-                tip = page.locator(".flex-tooltip:visible")
+                tip = page.locator(".flex-tooltip:not(.flex-tooltip-held):visible")
                 text = tip.first.inner_text() if tip.count() else ""
                 print("hover", prefix, index, x, y, repr(text), flush=True)
                 page.screenshot(path=str(args.out / f"hover-{prefix}-{index:02d}.png"))

@@ -35,6 +35,7 @@ abort 'RAID_DAMAGE_LOGS takes CHARACTOR:DAMAGE' unless damage_logs.all? { |log| 
 other_damage = ENV.fetch('RAID_OTHER_DAMAGE', '').split(',').map { |log| log.split(':') }
 abort 'RAID_OTHER_DAMAGE takes NAME:DAMAGE' unless other_damage.all? { |log| log.size == 2 }
 solved = Integer(ENV.fetch('RAID_SOLVED', '0'), 10)
+close_in = ENV['RAID_CLOSE_IN'].to_s.empty? ? nil : Integer(ENV['RAID_CLOSE_IN'], 10)
 rows = []
 DB.transaction do
   count.times do |index|
@@ -43,6 +44,11 @@ DB.transaction do
     if data
       profound.data_id = data.id
       profound.close_at = Time.now.utc + data.ttl.to_f * 60 * 60
+      profound.save_changes
+    end
+    if close_in
+      # The vortex closes this many seconds from now (its time limit runs out while the scene is open).
+      profound.close_at = Time.now.utc + close_in
       profound.save_changes
     end
     if places[index]

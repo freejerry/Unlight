@@ -435,6 +435,9 @@
   pointer-events: none;
 }
 
+/* An Entrance tip left over a later scene (Flex's tool tip layer is above every scene and pop-up). */
+.flex-tooltip.flex-tooltip-held { z-index: 1000; }
+
 /* playLobbyExit: the planes fade over the black container, as LobbyView's does on the Flash stage. */
 .source-lobby[data-leaving] { background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000; }
 

@@ -486,7 +486,7 @@ def hover_after_claim(page, role, out, points):
         page.mouse.move(box["x"] + x - 30, box["y"] + y - 30)
         page.mouse.move(box["x"] + x, box["y"] + y, steps=4)
         page.wait_for_timeout(1300)
-        tip = page.locator(".flex-tooltip")
+        tip = page.locator(".flex-tooltip:not(.flex-tooltip-held)")
         text = tip.first.text_content() if tip.count() else None
         print(round(time.monotonic(), 1), role, "claim hover", (x, y), repr(text), flush=True)
         page.screenshot(path=str(out / f"{role}-claim-hover-{x}-{y}.png"))

@@ -40,6 +40,7 @@ def main():
     parser.add_argument("--notices", default="", help="TYPE:BODY|... notices written for the account, %%1 for the first granted vortex")
     parser.add_argument("--late-damage", help="NAME:DAMAGE,... hits by other avatars logged after the clicks (NAME 0 repairs)")
     parser.add_argument("--after-hover", help="X,Y stage position hovered after those frames, then saved")
+    parser.add_argument("--close-in", type=int, help="The granted vortices close this many seconds after the grant")
     parser.add_argument("--click", action="append", default=[], help="X,Y stage clicks after the scene opens")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--flash-console", action="store_true",
@@ -58,7 +59,7 @@ def main():
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
         if args.profounds:
-            print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage, args.solved, args.notices), flush=True)
+            print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage, args.solved, args.notices, args.close_in), flush=True)
         page.close()
         sink = None
         if args.flash_console:

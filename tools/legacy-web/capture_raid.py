@@ -8,6 +8,7 @@ before a `code-confirm` step. Needs `run.py serve --raid` and a native gateway s
 """
 import argparse
 import os
+import time
 import subprocess
 from pathlib import Path
 from secrets import token_hex
@@ -28,13 +29,13 @@ STEPS = {"chat-open": "#lobby-raid-chat-open", "chat-close": "#lobby-raid-chat-c
          "item": "#lobby-raid-item-open", "item-close": "#lobby-item-close"}
 
 
-def grant_profounds(server, name, arguments, boss_buffs="", damage_logs="", other_damage="", solved=0, notices=""):
+def grant_profounds(server, name, arguments, boss_buffs="", damage_logs="", other_damage="", solved=0, notices="", close_in=None):
     result = subprocess.run(
         ["ruby", str(cm.ROOT / "tools/legacy-server/raid-profound-fixture.rb"),
          str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name, *arguments],
         cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC", "RAID_BOSS_BUFFS": boss_buffs,
              "RAID_DAMAGE_LOGS": damage_logs, "RAID_OTHER_DAMAGE": other_damage, "RAID_SOLVED": str(solved),
-             "RAID_NOTICES": notices},
+             "RAID_NOTICES": notices, "RAID_CLOSE_IN": "" if close_in is None else str(close_in)},
         check=True, timeout=60, capture_output=True, text=True)
     return result.stdout.strip().splitlines()[-1]
 
@@ -47,6 +48,43 @@ def late_damage(server, name, hits):
         cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC"},
         check=True, timeout=60, capture_output=True, text=True)
     return result.stdout.strip().splitlines()[-1]
+
+
+NOTICE_BUTTONS = ("#lobby-raid-notice[data-state=ready] #lobby-raid-notice-ok",
+                  "#lobby-raid-notice[data-state=ready] #lobby-raid-notice-lobby-ok")
+
+
+def close_notices(page, out, prefix):
+    """Press through every notice panel; return how many were pressed."""
+    pressed = idle = 0
+    while idle < 8 and pressed < 40:
+        button = next((page.locator(selector) for selector in NOTICE_BUTTONS
+                       if page.locator(selector).count() and page.locator(selector).is_visible()), None)
+        if button is None:
+            idle += 1
+            page.wait_for_timeout(500)
+            continue
+        idle = 0
+        page.wait_for_timeout(800)
+        page.locator("#stage").screenshot(path=str(out / f"{prefix}-notice-{pressed:02d}.png"))
+        button.click()
+        pressed += 1
+    return pressed
+
+
+def assets(server, avatar):
+    """The avatar's paid-out state: gems, items, cards, parts and its Profound inventories."""
+    import sqlite3
+    with sqlite3.connect(server / "data/game_dev2.db") as db:
+        gems, exp = db.execute("select gems, exp from avatars where id = ?", (avatar,)).fetchone()
+        count = lambda table, key: db.execute(f"select count(*) from {table} where {key} = ?", (avatar,)).fetchone()[0]
+        cards = db.execute("select count(*) from card_inventories c join chara_card_decks d on c.chara_card_deck_id = d.id"
+                           " where d.avatar_id = ?", (avatar,)).fetchone()[0]
+        profounds = db.execute("select profound_id, state, reward_state, defeat from profound_inventories where avatar_id = ?",
+                               (avatar,)).fetchall()
+        notice = db.execute("select body from avatar_notices where avatar_id = ?", (avatar,)).fetchone()
+        return {"notice": notice and notice[0], "gems": gems, "exp": exp, "items": count("item_inventories", "avatar_id"),
+                "parts": count("part_inventories", "avatar_id"), "cards": cards, "profounds": profounds}
 
 
 def main():
@@ -76,6 +114,12 @@ def main():
                         help="After the steps, play the boss duel for up to this many seconds, close its result and wait for the Raid scene")
     parser.add_argument("--press-change", action="store_true",
                         help="In the first Move phase press the change button and OK before playing on")
+    parser.add_argument("--reenter", action="store_true",
+                        help="After the steps, close every notice, then leave and reopen the Raid scene, then log in again;"
+                             " print the account's assets and notices each time (rewards are paid once)")
+    parser.add_argument("--close-in", type=int,
+                        help="The granted vortices close this many seconds after the grant; after the steps, wait for"
+                             " that and save the scene as the vortex vanishes")
     parser.add_argument("--step", action="append", default=[], choices=sorted(STEPS))
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     parser.add_argument("--host-trace", action="store_true",
@@ -98,10 +142,21 @@ def main():
             page.add_init_script(cf.HOST_TRACE)
             cm.tap_wire(page, f"http://127.0.0.1:{args.port}")
         cm.register(page, origin, name, password)
-        print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
-              flush=True)
+        seeded = cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")])
+        print(seeded, flush=True)
+        avatar_id = int(seeded.split(":avatar=>", 1)[1].split(",", 1)[0])
+        granted_at = time.monotonic()
         if args.profounds:
-            print(grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage, args.solved, args.notices), flush=True)
+            print(grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage, args.solved, args.notices, args.close_in), flush=True)
+        if args.reenter:
+            # The Lobby connection clears read Profound notices through the avatar's notice row as it was at login;
+            # a row created later by RaidData's reward check is not seen there (original Ruby), so give the new
+            # account the empty row a played account has.
+            import sqlite3
+            with sqlite3.connect(server / "data/game_dev2.db") as db:
+                if not db.execute("select 1 from avatar_notices where avatar_id = ?", (avatar_id,)).fetchone():
+                    db.execute("insert into avatar_notices (avatar_id, body, created_at, updated_at)"
+                               " values (?, '', datetime('now'), datetime('now'))", (avatar_id,))
         stage = cm.login(page, origin, name, password)
         expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
         cm.close_news(page)
@@ -145,6 +200,42 @@ def main():
             page.wait_for_timeout(1500)
             stage.screenshot(path=str(args.out / f"say-{index:02d}.png"))
             print("say", repr(comment), "log", log.inner_text().splitlines(), flush=True)
+        if args.reenter:
+            for round_ in ("first", "reentered", "relogged"):
+                if round_ == "relogged":
+                    page.reload()
+                    stage = cm.login(page, origin, name, password)
+                    expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
+                    cm.close_news(page)
+                    page.locator("#lobby-raid-open").click()
+                    expect(view).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
+                elif round_ == "reentered":
+                    page.locator("#lobby-raid-back").click()
+                    expect(stage).to_have_attribute("data-screen", "lobby", timeout=cm.TIMEOUT)
+                    page.wait_for_timeout(1500)
+                    page.locator("#lobby-raid-open").click()
+                    expect(view).to_have_attribute("data-phase", "ready", timeout=cm.TIMEOUT)
+                page.wait_for_timeout(2500)
+                stage.screenshot(path=str(args.out / f"{round_}-entry.png"))
+                print("reenter", round_, "before", assets(server, avatar_id)["notice"], flush=True)
+                pressed = close_notices(page, args.out, round_)
+                print("reenter", round_, "notices", pressed, assets(server, avatar_id), flush=True)
+                stage.screenshot(path=str(args.out / f"{round_}-closed.png"))
+        if args.close_in is not None:
+            closed_at = granted_at + args.close_in
+            for index in range(40):
+                page.wait_for_timeout(1000)
+                left = closed_at - time.monotonic()
+                notice = page.locator("#lobby-raid-notice")
+                state = notice.get_attribute("data-state") if notice.count() else None
+                if index % 3 == 0 or state == "ready":
+                    print("close", round(left, 1), "count", page.locator("#lobby-raid-count").inner_text(),
+                          "vortices", page.locator(".raid-vortex-hit").count(), "notice", state,
+                          notice.get_attribute("data-type") if notice.count() else None, flush=True)
+                if left < 3 or state:
+                    stage.screenshot(path=str(args.out / f"close-{index:02d}.png"))
+                if state == "ready":
+                    break
         if args.late_damage:
             print(late_damage(server, name, args.late_damage), flush=True)
             for index in range(args.late_shots):

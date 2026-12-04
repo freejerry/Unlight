@@ -1,10 +1,23 @@
 // ToolTipManager.createToolTip(text, x, y) as the Flash scenes call it from ROLL_OVER: the tip is placed once and stays
 // until ROLL_OUT. ToolTipBorder draws its face 3 px inside the left and 1 px inside the top of the ToolTip.
-export function attachFlexToolTip(owner, { stage, text, place, enabled = () => true, signal }) {
+//
+// With `holdKey` (the Lobby Entrance buttons), the tip outlives the scene as in Flash: BaseHideThread removes the
+// Entrance and runs its `final` in the same frame, and `final` takes the ROLL_OUT listeners off, so a tip whose
+// button still has the pointer when the hide fade ends is never destroyed. It stays on the stage over the next
+// scenes; back in the Lobby, the button's ROLL_OVER makes no new tip (its IToolTip field is still set) and its
+// ROLL_OUT destroys the old one.
+const heldTips = new Map();
+let lastPointer = null;
+
+export function attachFlexToolTip(owner, { stage, text, place, enabled = () => true, signal, holdKey }) {
   let tip;
-  const hide = () => { tip?.remove(); tip = undefined; };
+  const hide = () => {
+    tip?.remove();
+    tip = undefined;
+    if (holdKey !== undefined) heldTips.delete(holdKey);
+  };
   owner.addEventListener('pointerenter', event => {
-    if (tip || event.pointerType === 'touch' || !enabled()) return;
+    if (tip || (holdKey !== undefined && heldTips.has(holdKey)) || event.pointerType === 'touch' || !enabled()) return;
     const caption = typeof text === 'function' ? text() : text;
     if (!caption) return;
     const origin = stage.getBoundingClientRect();
@@ -17,10 +30,46 @@ export function attachFlexToolTip(owner, { stage, text, place, enabled = () => t
     tip.style.left = `${Math.round(x) + 3}px`;
     tip.style.top = `${Math.round(y) + 1}px`;
     stage.append(tip);
+    if (holdKey !== undefined) heldTips.set(holdKey, tip);
   }, { signal });
-  owner.addEventListener('pointerleave', hide, { signal });
-  signal?.addEventListener('abort', hide, { once: true });
+  owner.addEventListener('pointerleave', event => {
+    // Making the fading scene inert takes the button out of hit testing; the pointer has not left it.
+    if (holdKey !== undefined && tip && owner.closest('[inert]') && inside(owner, [event.clientX, event.clientY])) return;
+    if (holdKey !== undefined && !tip) heldTips.get(holdKey)?.remove();
+    hide();
+  }, { signal });
+  if (holdKey === undefined) {
+    signal?.addEventListener('abort', hide, { once: true });
+    return hide;
+  }
+  // The scene fades with its buttons inert, so a pointer that leaves the button meanwhile is seen here (ROLL_OUT
+  // still runs during the fade).
+  const view = owner.ownerDocument.defaultView;
+  view.addEventListener('pointermove', event => {
+    lastPointer = [event.clientX, event.clientY];
+    if (tip && owner.closest('[inert]') && !inside(owner, lastPointer)) hide();
+  }, { signal });
+  signal?.addEventListener('abort', () => {
+    if (!tip) return;
+    if (lastPointer && !inside(owner, lastPointer)) { hide(); return; }
+    // final(): the tip stays where it is, on the stage above the next scene.
+    const host = stage.parentElement?.closest('#stage') ?? stage.parentElement;
+    if (!host) { hide(); return; }
+    const from = stage.getBoundingClientRect();
+    const to = host.getBoundingClientRect();
+    const scale = from.width / stage.offsetWidth || 1;
+    tip.style.left = `${parseFloat(tip.style.left) + (from.left - to.left) / scale}px`;
+    tip.style.top = `${parseFloat(tip.style.top) + (from.top - to.top) / scale}px`;
+    tip.classList.add('flex-tooltip-held');
+    host.append(tip);
+    tip = undefined;
+  }, { once: true });
   return hide;
+}
+
+function inside(node, [x, y]) {
+  const box = node.getBoundingClientRect();
+  return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
 }
 
 // A UIComponent's own `toolTip` (BaseScene.updateHelp): ToolTipManager shows it 500 ms after the pointer enters, at
