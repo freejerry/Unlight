@@ -90,3 +90,16 @@ plain messages) and a vortex help broadcast on GlobalChat (raid snapshot), all b
 (`patch_game.py` makes the staged `srp.rb` return it from `rand_hex`), Rust reads `UNLIGHT_SRP_RAND`
 (comparison runs only) and the probe `PROBE_SRP_A`. Login of two players, wrong password, unknown user and
 a second login gave the same bytes. See also `regression/raw-cmp.sh`.
+
+## Model cache (memcached)
+
+- `cache_story_compare.sh`: Data `cs_request_story_info` five times on both
+  sides; edits the story row in the DB after the first (both still serve the
+  cached row), kills each side's memcached after the second (no reply, Dalli
+  `No server available`), restarts it after the fourth (the new row). Start
+  the Ruby stack, kill its run.py supervisor, snapshot to `/tmp/snapshot-c.db`.
+- `quest_cache_down_compare.sh SEED`: `quest_duel_compare.sh` that kills both
+  memcached servers when `MARK` (default `sc_duel_start_turn_phase`) shows up;
+  both servers raise at the same model lookup and send the same packets.
+  Never put a literal `memcached ... -p PORT` in the calling shell's command
+  line: the kill pattern would match it.
