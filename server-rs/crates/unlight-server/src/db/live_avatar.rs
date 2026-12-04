@@ -260,6 +260,8 @@ impl LiveAvatar {
 
     /// `chara_card_decks` (cached).
     pub async fn decks(&mut self) -> anyhow::Result<&Vec<DeckRow>> {
+        // A refresh inside the achievement engine dropped this association too.
+        Box::pin(self.sync()).await?;
         if self.decks.is_none() {
             let d = sqlx::query_as("SELECT id, name, level, exp FROM chara_card_decks WHERE avatar_id = ? ORDER BY id")
                 .bind(self.row.id)
@@ -559,6 +561,7 @@ impl LiveAvatar {
 
     /// `avatar_notice` (cached).
     pub(crate) async fn notice_row(&mut self) -> anyhow::Result<Option<(i64, String)>> {
+        Box::pin(self.sync()).await?;
         if let Some(seen) = self.ach.notice_seen.take() {
             self.notice = Some(seen);
         }

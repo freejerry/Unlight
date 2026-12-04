@@ -659,6 +659,7 @@ impl LiveAvatar {
     /// cached `profound_inventories` has no such inventory.
     pub async fn get_profound_rank(&mut self, inv_id: i64) -> anyhow::Result<Option<(Option<i64>, SelfRank)>> {
         let pool = self.pool_c();
+        Box::pin(self.sync()).await?;
         if self.prf_invs.is_none() {
             self.prf_invs = Some(ProfoundInventory::of_avatar(&pool, self.id()).await?);
         }

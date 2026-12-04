@@ -1698,6 +1698,8 @@ impl Service for MatchServer {
                     let r = av.ach.achievement_check(None, None, 0, true, false).await;
                     Self::flush(ctx, av);
                     r?;
+                    // A refresh inside the check reloads `@avatar` (and its notice).
+                    av.sync().await?;
                     let n = av.get_notice().await?;
                     if !n.is_empty() {
                         anyhow::bail!("undefined method `sc_add_notice'");
