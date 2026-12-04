@@ -3,7 +3,7 @@
 # A weapon ID of 0 leaves that party position unarmed.
 # An optional sixth argument lists event card IDs for the first character's slots in order (0 leaves a slot empty).
 # SEED_ITEMS, when set, lists AvatarItem IDs granted through Avatar#get_item, e.g. 10,10 for two copy tickets.
-# SEED_BINDER_WEAPONS=COUNT:WEAPON_ID grants COUNT weapons to the Binder.
+# SEED_BINDER_WEAPONS=COUNT:WEAPON_ID grants COUNT weapons to the Binder; SEED_BINDER_EVENTS=COUNT:EVENT_ID event cards.
 # SEED_PARTS lists PART_ID[:SECONDS] parts granted through Avatar#get_part and worn with Avatar#equip_part; SECONDS
 # moves a timed part's end_at that far from now, e.g. 57:60 for a hair crown that runs out in a minute.
 $SERVER_NAME = 'source-match-3v3-fixture'
@@ -60,6 +60,10 @@ DB.transaction do
   binder_count, binder_weapon = ENV.fetch('SEED_BINDER_WEAPONS', '0:0').split(':').map { |value| Integer(value, 10) }
   binder_count.times do
     abort "Original Binder weapon grant failed for ##{binder_weapon}" unless avatar.get_slot_card(SCT_WEAPON, binder_weapon, false)
+  end
+  binder_count, binder_event = ENV.fetch('SEED_BINDER_EVENTS', '0:0').split(':').map { |value| Integer(value, 10) }
+  binder_count.times do
+    abort "Original Binder event card grant failed for ##{binder_event}" unless avatar.get_slot_card(SCT_EVENT, binder_event, false)
   end
   ENV.fetch('SEED_PARTS', '').split(',').each do |entry|
     part_id, seconds = entry.split(':').map { |value| Integer(value, 10) }
