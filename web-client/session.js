@@ -4517,8 +4517,12 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
       return true;
     }
     const beforeCombat = !player && awaitingCreatorAttack();
-    const afterDice = phase === 'moved' && !characterChange && exchange?.phase === 'resolving' && exchange.dice;
-    if (sceneCombat?.exchange !== exchange || (!beforeCombat && !afterDice) || cardId !== QUEST_FIRE_GODDESS_CARD) {
+    const resolving = phase === 'moved' && !characterChange && exchange?.phase === 'resolving';
+    const afterDice = resolving && exchange.dice;
+    // Direct damage once the battle points are set (SC54) and before the dice (SC56): PASSIVE_CREATOR runs right there,
+    // so SC112/SC111 come ahead of SC55 and SC56, and Flash plays the change before the roll.
+    const beforeDice = resolving && !exchange.dice;
+    if (sceneCombat?.exchange !== exchange || (!beforeCombat && !afterDice && !beforeDice) || cardId !== QUEST_FIRE_GODDESS_CARD) {
       throw new SessionError('protocol');
     }
     const health = sceneCombat.healthEvents;
@@ -4526,7 +4530,9 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         && health.some((event) => event.kind === 'transform' && event.player === player && event.index === index)) return false;
     const hasDiceDamage = afterDice && exchange.damage.some((hit) => hit.player === player && hit.damage > 0 && !hit.nonHostile
       && hit.presentationOrder > exchange.dice.presentationOrder);
-    if (card?.cardId !== QUEST_CREATOR_CARD || health.length >= 192 || !(beforeCombat ? card.alive === true : hasDiceDamage)) {
+    const hasPointDamage = beforeDice && exchange.damage.some((hit) => hit.player === player && hit.damage > 0);
+    if (card?.cardId !== QUEST_CREATOR_CARD || health.length >= 192
+        || !(beforeCombat ? card.alive === true : afterDice ? hasDiceDamage : hasPointDamage)) {
       throw new SessionError('protocol');
     }
     const previousCardId = card.cardId;
@@ -4534,7 +4540,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     exchange.hitPoints[side] = null;
     health.push({
       kind: 'transform', player, index, previousCardId, cardId, value: card.hp,
-      beforeReveal: beforeCombat, ...(beforeCombat ? { beforeCombat: true } : {}), presentationOrder: ++presentationOrder,
+      beforeReveal: beforeCombat || (beforeDice && !exchange.cards), ...(beforeCombat ? { beforeCombat: true } : {}),
+      presentationOrder: ++presentationOrder,
     });
     return true;
   }

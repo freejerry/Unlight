@@ -28,6 +28,8 @@
 #   eventcard=WHO/ID Entrant#special_event_card_dealed_event with EventCard ID, e.g. 95
 #                    (sc_entrant_special_event_card_dealed_event)
 #   damage=WHO/POINTS  Entrant#damaged_event (sc_entrant_damaged_event); 0 is the room host
+#   pointdamage=WHO/POINTS  Entrant#damaged_event once the turn's first battle points are determined (after SC54,
+#                    before the dice), as a feat's direct damage there would (sc_entrant_damaged_event)
 #   tabledrop=WHO/COUNT  Entrant#discard_table_event on COUNT random cards of WHO's battle table, before the
 #                    first exchange result of that turn (sc_entrant_discard_table_event)
 #   tableflip=WHO/COUNT  Entrant#event_card_rotate_action turning the first COUNT cards of WHO's battle table over,
@@ -158,7 +160,7 @@ module DuelEventProbe
         drainer.instance_variable_set(:@skill_drain_target_chara_index, target_entrant.current_chara_card_no)
         drainer.override_my_feats(3, target.feat_inventories[slot].feat_id, true)
         target.instance_variable_get(:@event).override_my_feats(slot, Unlight::CharaCardEvent::COFFIN_DAMAGE)
-      when 'tabledrop', 'tableflip', 'power' then nil # Run in determine_battle_point below.
+      when 'tabledrop', 'tableflip', 'power', 'pointdamage' then nil # Run in determine_battle_point below.
       else raise ArgumentError, "Unknown duel event #{name}"
       end
     end
@@ -197,6 +199,16 @@ module DuelEventProbe
       attacker.tmp_power += points
       attacker.point_rewrite_event
       @bp[who] = attacker.tmp_power
+    end
+    @duel_event_probe_point_damage ||= {}
+    unless @duel_event_probe_point_damage[@turn]
+      @duel_event_probe_point_damage[@turn] = true
+      (PLAN[@turn] || []).each do |name, value|
+        next unless name == 'pointdamage'
+
+        who, points = value.split('/').map { |number| Integer(number) }
+        @entrants[who].damaged_event(points)
+      end
     end
     result
   end
