@@ -17,6 +17,7 @@
 | q1-mixed-passive-rows | 0 | 同上 | mixed-passive.json |
 | q1-multirow-hand | 0 | 同上 | multirow.json |
 | q1-own-chance-reshuffle | 0 | `FXB_CARDS=2001 FXB_GEAR=208 FXB_EVENT=36:1` | own-chance.json |
+| q1-own-chance-reshuffle（攻擊階段） | 0 | `FXB_CARDS=2001 FXB_GEAR=208 FXB_EVENT=36:1`，`PX="--move-cards 8"`，腳本 own-chance-attack-script.json（第 6 回合移動階段先出 6 張，攻擊階段 CS28 出 #925，重洗 48 張，牌堆 3 → 51 → 46） | own-chance-attack.json |
 | multi-opponent-knockout | 6 | `FXB_CARDS=30 FXB_EXP=2000 FXB_CLEAR=35 FXB_MAP=36 FXB_QUEST=970 FXB_SEED=1` | q970-knockout.json |
 | q817-opening-hover、q817-opponents | 6 | `FXB_CARDS=30,10,40 FXB_EXP=2000 FXB_BOSS=29,55,0 FXB_QUEST=817 FXB_ENERGY=7`，`PX="--after-duel cs_quest_next_land=1;1;5 --after-duel …;6 --after-duel …;10"` 連走四戰，`build_q817.py` 切成四段 | q817.json |
 | q817-terminal | 6 | 同上；牌序 q817-terminal-script.json（四戰都不留傷勢，末戰 18 回合） | q817-terminal.json |
