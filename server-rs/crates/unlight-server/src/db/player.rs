@@ -407,6 +407,7 @@ impl Player {
         if !self.is_auth() {
             return Ok(false);
         }
+        let (ip_was, key_was, state_was) = (self.last_ip.clone(), self.session_key.clone(), self.state);
         self.last_ip = Some(ip.to_string());
         self.session_key = Some(s_key.to_string());
         if self.is_login() {
@@ -478,18 +479,36 @@ impl Player {
                 }
             }
         }
-        // auth_off saves every pending change at once.
+        // auth_off saves every pending change at once (`save_changes`: the
+        // columns whose value changed).
         self.state = Some(self.state() & !ST_AUTH);
-        let now = time::format(time::now());
-        sqlx::query("UPDATE players SET last_ip = ?, session_key = ?, state = ?, updated_at = ? WHERE id = ?")
-            .bind(&self.last_ip)
-            .bind(&self.session_key)
-            .bind(self.state)
-            .bind(&now)
-            .bind(self.id)
-            .execute(pool)
-            .await?;
-        self.updated_at = Some(now);
+        let (ip_ch, key_ch, state_ch) = (self.last_ip != ip_was, self.session_key != key_was, self.state != state_was);
+        if ip_ch || key_ch || state_ch {
+            let mut set = Vec::new();
+            if ip_ch {
+                set.push("last_ip = ?");
+            }
+            if key_ch {
+                set.push("session_key = ?");
+            }
+            if state_ch {
+                set.push("state = ?");
+            }
+            let now = time::format(time::now());
+            let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
+            let mut q = sqlx::query(&sql);
+            if ip_ch {
+                q = q.bind(&self.last_ip);
+            }
+            if key_ch {
+                q = q.bind(&self.session_key);
+            }
+            if state_ch {
+                q = q.bind(self.state);
+            }
+            q.bind(&now).bind(self.id).execute(pool).await?;
+            self.updated_at = Some(now);
+        }
         Ok(true)
     }
 
@@ -499,6 +518,9 @@ impl Player {
         if !self.is_login() {
             return Ok(false);
         }
+        // `save_changes` writes only the columns whose value changed.
+        let (login_was, logout_was, total_was, state_was) =
+            (self.login_at.clone(), self.logout_at.clone(), self.total_time, self.state);
         let now = time::now();
         self.logout_at = Some(time::format(now));
         // count_total_time
@@ -523,16 +545,38 @@ impl Player {
             self.state = Some(self.state() & !ST_LOGIN);
             tracing::info!("Player: Logout id:{}", self.id);
         }
+        let mut set = Vec::new();
+        if self.login_at != login_was {
+            set.push("login_at = ?");
+        }
+        if self.logout_at != logout_was {
+            set.push("logout_at = ?");
+        }
+        if self.total_time != total_was {
+            set.push("total_time = ?");
+        }
+        if self.state != state_was {
+            set.push("state = ?");
+        }
+        if set.is_empty() {
+            return Ok(true);
+        }
         let now_s = time::format(time::now());
-        sqlx::query("UPDATE players SET login_at = ?, logout_at = ?, total_time = ?, state = ?, updated_at = ? WHERE id = ?")
-            .bind(&self.login_at)
-            .bind(&self.logout_at)
-            .bind(self.total_time)
-            .bind(self.state)
-            .bind(&now_s)
-            .bind(self.id)
-            .execute(pool)
-            .await?;
+        let sql = format!("UPDATE players SET {}, updated_at = ? WHERE id = ?", set.join(", "));
+        let mut q = sqlx::query(&sql);
+        if self.login_at != login_was {
+            q = q.bind(&self.login_at);
+        }
+        if self.logout_at != logout_was {
+            q = q.bind(&self.logout_at);
+        }
+        if self.total_time != total_was {
+            q = q.bind(self.total_time);
+        }
+        if self.state != state_was {
+            q = q.bind(self.state);
+        }
+        q.bind(&now_s).bind(self.id).execute(pool).await?;
         self.updated_at = Some(now_s);
         Ok(true)
     }
