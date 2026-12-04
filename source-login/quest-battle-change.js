@@ -83,6 +83,7 @@ export function createQuestBattleChange(battle, {
   let current;
   let closing;
   let settled = Promise.resolve();
+  let openedChange;
   let disposed = false;
   const live = () => !disposed && !signal.aborted && isCurrent();
 
@@ -151,6 +152,7 @@ export function createQuestBattleChange(battle, {
   }
 
   function open(change) {
+    openedChange = `${change.kind}:${change.turn}`;
     const player = snapshot.roster?.player;
     const activeCard = player?.cards?.find(row => row.index === player.activeIndex);
     const choosing = !change.playerDone && activeCard;
@@ -269,8 +271,9 @@ export function createQuestBattleChange(battle, {
         { transform: `translate(${dx}px, ${dy}px)`, opacity: selected ? 1 : 0 }], duration, signal));
     }
     for (const { node, stop } of view.thinkers) {
-      stop();
-      tweens.push(animate(node, [{ opacity: 1 }, { opacity: 0 }], artSet.think.fadeOutMs ?? duration, signal));
+      // thinkStop only tweens alpha; the nested rotation keeps turning until the icon is removed.
+      tweens.push(Promise.resolve(animate(node, [{ opacity: 1 }, { opacity: 0 }], artSet.think.fadeOutMs ?? duration, signal))
+        .finally(stop));
     }
     settled = Promise.all(tweens).then(() => {
       view.life.abort();
@@ -299,6 +302,14 @@ export function createQuestBattleChange(battle, {
       if (!live() || !artSet?.panel || !next) return;
       snapshot = next;
       const change = snapshot.characterChange;
+      if (presentable && change?.closed && `${change.kind}:${change.turn}` !== openedChange && !current && !closing && !snapshot.audienceHold &&
+          (change.kind === 'movement' || change.kind === 'defeated')) {
+        // The change was already decided when its table settled. Flash still runs changeStartHandler for the
+        // queued start command (thinkStart) before the change itself (thinkStop tweens the icon out from alpha 1).
+        open(change);
+        close();
+        return;
+      }
       if (!presentable || (snapshot.phase !== 'character-change' && !snapshot.audienceHold) ||
           (change?.kind !== 'movement' && change?.kind !== 'defeated') || change.closed) {
         close();
