@@ -12,7 +12,7 @@ def load(fs):
   return s
 SP=sys.argv[1]
 fe=load(['/tmp/accept/cmdtrace.txt','/tmp/accept/cmdtrace-D.txt'])
-sc=load([SP+'/script-tr.txt','/tmp/accept/cov/duel-trace.txt'])
+sc=load([SP+'/script-tr.txt','/tmp/accept/cov/duel-trace.txt','/tmp/accept/cov/duel/trace-g.txt','/tmp/accept/cov/duel/trace-r.txt'])
 fl=load([SP+'/flash-tr.txt'])
 kind={}
 for l in open('/tmp/accept/cov/flash-todo.txt'):

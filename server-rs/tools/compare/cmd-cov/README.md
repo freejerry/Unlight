@@ -24,6 +24,10 @@ flows send the same commands and get the same replies on both; the tables after 
 own ports (Match, Chat, Watch and Duel: with the Ruby duel port the Flash match lobby never leaves "Now Loading").
 `flash/flreplay.py PORT DIR [INIT]` keeps one Ruffle session of the original client (gateway 4492 for Rust, 4482 for
 Ruby) and runs commands appended to `DIR/cmd.txt`; `flash/both.sh cq|cq2|cq3 CMD...` runs the same clicks on both;
-`flash/fltrace.sh` lists what the Rust services received since the session started. `flash/covtable.py` builds
-`COVERAGE.md` (per command: new client, Flash, script, or no trace). Start at most two or three browsers at once:
+`flash/fltrace.sh` lists what the Rust services received since the session started. `flash/covtable.py SP` sorts
+every command by the strongest trace (new client, Flash, script; `SP` holds `script-tr.txt` and `flash-tr.txt`, the
+Rust trace lines of the probe runs and of the Flash sessions) and `flash/covmd.py ROWS` turns its rows into
+`COVERAGE.md`, with the Flash source note for each command that the Flash pass did not reach.
+Watch needs a channel with `watch_mode=1` before the Ruby Match server caches it: run `flash/watchmode-loop.sh`
+next to `restage.sh`. A probe guest needs a deck (copy cq2's `card_inventories` to cq3's Deck 1). Start at most two or three browsers at once:
 on a loaded container the login text can be typed before the SWF is ready and the session stays on the title.

@@ -4,7 +4,7 @@ cd /tmp/accept
 MODE=ruby ./full-stage.sh cr 8400 4481 4482 "--playtest-user cq --playtest-first-quest" > cov/stage-ruby.log 2>&1
 tail -2 cov/stage-ruby.log
 S=/tmp/accept/cx/app/server
-pkill -f "unlight-accept --service .* --db $S/"; rm -rf /tmp/accept/cx; mkdir -p $S/data $S/script
+pkill -f "unlight-(accept|cov) --service .* --db $S/"; sleep 1; rm -rf /tmp/accept/cx; mkdir -p $S/data $S/script
 cp cr/app/server/script/constdata_keys.rb $S/script/
 sqlite3 cr/app/server/data/game_dev2.db ".backup $S/data/game_dev2.db"
 cp -f /home/user/Unlight/server-rs/target/release/unlight-server /tmp/accept/unlight-cov
