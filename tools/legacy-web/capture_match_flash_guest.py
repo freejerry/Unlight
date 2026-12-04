@@ -159,6 +159,10 @@ def main():
                         help="Record the new client's battle DOM changes with performance.now() into actors.json")
     parser.add_argument("--flash-console", action="store_true",
                         help="Save the DEBUG build's log.writeLog console lines with timestamps to flash-console.txt")
+    parser.add_argument("--inspect-foe", default="",
+                        help="Seconds after the guest joins, e.g. 150,330: both clients rest on the foe's status bar "
+                             "(110,17) to raise its card, then press the card (110,170) to turn it, saving "
+                             "foe-NN-{front,back}-{flash,host}.png")
     parser.add_argument("--chat-tabs", action="store_true",
                         help="Both clients click the Chat, Game and All log tabs in turn; saves tab-<name>-<client>.png")
     args = parser.parse_args()
@@ -280,6 +284,51 @@ def main():
                         " + Math.round(r.height); }).slice(-9)]; }", [x, y])
                     print("tip", index, x, y, under, flush=True)
             record.frames = before.frames
+        if args.inspect_foe:
+            # DuelCharaCards: the foe's tab raises its card on roll over; a press on the card turns it over.
+            moments = sorted(int(value) for value in args.inspect_foe.split(","))
+            looked, joined_at, clip = record, time.monotonic(), {"x": STAGE_X, "y": STAGE_Y, "width": 780, "height": 680}
+
+            def record(force=False):
+                looked(force)
+                if not moments or time.monotonic() - joined_at < moments[0]:
+                    return
+                index = len(args.inspect_foe.split(",")) - len(moments)
+                moments.pop(0)
+                # The page footer scrolls the viewport; bring the stage's top edge (the foe's tab) into view first.
+                top = host.evaluate("""() => { const stage = document.querySelector('#quest-map-battle');
+                  stage?.scrollIntoView({block: 'start', inline: 'start', behavior: 'instant'});
+                  return stage?.getBoundingClientRect().top ?? 0; }""")
+                pages = ((guest, STAGE_X, STAGE_Y), (host, 0, top))
+                for page, dx, dy in pages:
+                    page.mouse.move(dx + 102, dy + 40)
+                    page.mouse.move(dx + 110, dy + 17, steps=4)
+                guest.wait_for_timeout(2500)
+                print("foe tab", host.evaluate("""() => [...document.querySelectorAll('[data-opponent-trigger]')].map(node => {
+                  const tab = node.closest('[data-side]'); const r = node.getBoundingClientRect();
+                  return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height),
+                    tab?.parentElement?.hidden, tab?.parentElement?.inert, node.getAttribute('aria-expanded')]; })"""), flush=True)
+                guest.screenshot(path=str(args.out / f"foe-{index:02d}-front-flash.png"), clip=clip)
+                host.screenshot(path=str(args.out / f"foe-{index:02d}-front-host.png"))
+                for page, dx, dy in pages:
+                    # Ruffle loses a press and release in one instant: hold it.
+                    page.mouse.move(dx + 110, dy + 170, steps=3)
+                    page.wait_for_timeout(400)
+                    page.mouse.down()
+                    page.wait_for_timeout(500)
+                    page.mouse.up()
+                guest.wait_for_timeout(2500)
+                guest.screenshot(path=str(args.out / f"foe-{index:02d}-back-flash.png"), clip=clip)
+                host.screenshot(path=str(args.out / f"foe-{index:02d}-back-host.png"))
+                for page, dx, dy in pages:
+                    page.mouse.move(dx + 110, dy + 170)
+                    page.wait_for_timeout(300)
+                    page.mouse.down()
+                    page.wait_for_timeout(500)
+                    page.mouse.up()
+                    page.mouse.move(dx + 620, dy + 300, steps=3)
+                print(round(time.monotonic(), 1), "inspected foe", index, flush=True)
+            record.frames = looked.frames
         if args.flash_plays:
             # PhaseArea: the lit pill is purple (Move, x 290), red (attack) or blue (defense) at x 410 or 560, y 66.
             watched, acted = record, [0.0]

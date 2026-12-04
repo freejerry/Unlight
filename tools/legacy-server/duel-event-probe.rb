@@ -36,6 +36,8 @@
 #                    (sc_entrant_in_the_fog_event)
 #   hide=WHO/DIST    Entrant#hide_move_action (sc_entrant_hide_move_action)
 #   heal=WHO/POINTS  Entrant#healed_event on WHO's standing character (sc_entrant_healed_event)
+#   ease=WHO/FEAT_NO CharaCardEvent#easing_card_condition on WHO's standing character (WHO 2 for both): the feat's
+#                    2+ conditions drop by one, as the combine weapon passives do (sc_entrant_update_feat_condition_event)
 #   power=WHO/POINTS adds POINTS to WHO's attack point in that turn's exchange where WHO attacks, after the cards and
 #                    feats are counted, through Entrant#point_rewrite_event (sc_entrant_point_rewrite_event); the
 #                    dice follow it. An idle Flash guest then attacks with power, e.g. into a FEAT_THORN defence.
@@ -139,6 +141,11 @@ module DuelEventProbe
         # Entrant#damaged_event on WHO's standing character; 99 ends a 1vs1 duel for the other side.
         who, points = value.split('/').map { |number| Integer(number) }
         @entrants[who].damaged_event(points)
+      when 'ease'
+        who, feat_no = value.split('/')
+        probe_entrants(who).each do |entrant|
+          entrant.current_chara_card.instance_variable_get(:@event).easing_card_condition(Integer(feat_no))
+        end
       when 'heal'
         who, points = value.split('/').map { |number| Integer(number) }
         @entrants[who].healed_event(points)

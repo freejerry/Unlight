@@ -2949,10 +2949,18 @@ async function renderBattleHud(battle, sourceAvatar, {
     return Number.isInteger(hp) ? hp : null;
   }
 
+  // DuelCharaCards.foeFeatConditionUpdate also rewrites the only foe's card back in a Game 1vs1 (SC120).
+  function singleOpponentParty() {
+    const foe = actors.opponent;
+    const row = latest?.roster?.opponent?.cards?.find(card => card.index === foe.index && card.cardId === foe.cardId);
+    const conditions = row?.featConditions;
+    return { activeIndex: 0, cards: [conditions && foe.featConditions !== conditions ? { ...foe, featConditions: conditions } : foe] };
+  }
+
   function updateOpponentInspection() {
     if (!opponentTab) return;
     // The Game 1vs1 opening already confirms its only foe. A 3vs3 Game peer reports the original roster.
-    const party = matchPlay && !encounter.duel.multi ? { activeIndex: 0, cards: [actors.opponent] } : visualRoster()?.opponent;
+    const party = matchPlay && !encounter.duel.multi ? singleOpponentParty() : visualRoster()?.opponent;
     const active = opponentTransformCard ?? party?.cards?.[party.activeIndex];
     const hp = opponentTransformCard ? active.hp : presentedOpponentHp(active?.index, active?.cardId);
     if (!active || party.cards.length !== opponentCardIds.length
