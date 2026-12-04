@@ -34,6 +34,10 @@ def main():
     parser.add_argument("--click", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the lobby opens, or type:TEXT / key:NAME / wait:MS / move:X,Y")
     parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop, or play,SECONDS for another battle loop, or watch,SECONDS[,GAP_MS] to save frames without clicking, or move:X,Y")
     parser.add_argument("--seconds", type=int, default=600, help="How long the battle loop runs")
+    parser.add_argument("--change-move", type=int, default=0,
+                        help="On this Move phase (counted from 1), press --change-command before OK, then --change-pick")
+    parser.add_argument("--change-command", default="456,322", help="X,Y of the Move panel's change button")
+    parser.add_argument("--change-pick", default="476,404", help="X,Y of the chosen card's OK in the change panel")
     parser.add_argument("--interval", type=float, default=4, help="Seconds between saved frames")
     parser.add_argument("--inspect", type=int, default=0,
                         help="From this saved frame on, raise the foe's card at (110,17) and turn it at (110,170) each frame")
@@ -129,7 +133,7 @@ def main():
             flash.mouse.up()
             flash.wait_for_timeout(700)
 
-        state = {"shot": 0, "acted": 0.0}
+        state = {"shot": 0, "acted": 0.0, "moves": 0, "move_lit": False, "pick_at": 0.0}
 
         def play(seconds):
             end = time.monotonic() + seconds
@@ -141,8 +145,29 @@ def main():
                 strip = Image.open(io.BytesIO(flash.screenshot(
                     clip={"x": cf.STAGE_X, "y": cf.STAGE_Y + 60, "width": 780, "height": 12}))).convert("RGB")
                 lit = [x for x in (290, 410, 560) if max(strip.getpixel((x, 6))) - min(strip.getpixel((x, 6))) > 80]
+                moving = 290 in lit
+                if moving and not state["move_lit"]:
+                    state["moves"] += 1
+                state["move_lit"] = moving
+                title = Image.open(io.BytesIO(flash.screenshot(
+                    clip={"x": cf.STAGE_X + 250, "y": cf.STAGE_Y + 118, "width": 260, "height": 12}))).convert("RGB")
+                shade = [sum(title.getdata(band=band)) / (260 * 12) for band in range(3)]
+                panel = max(shade) - min(shade) < 8 and 50 < sum(shade) / 3 < 110
+                if state["pick_at"] and panel:
+                    # The change panel (its grey CHARACTER CHANGE title bar) opens once both Moves are settled.
+                    state["pick_at"] = 0.0
+                    flash.screenshot(path=str(args.out / "change-panel.png"))
+                    press(*(int(value) for value in args.change_pick.split(",")))
+                    flash.screenshot(path=str(args.out / "change-picked.png"))
+                    print(round(time.monotonic(), 1), "change pick", flush=True)
                 if lit and time.monotonic() - state["acted"] > 6:
                     state["acted"] = time.monotonic()
+                    if moving and state["moves"] == args.change_move and not state.get("changed"):
+                        state["changed"] = True
+                        press(*(int(value) for value in args.change_command.split(",")))
+                        flash.screenshot(path=str(args.out / "change-command.png"))
+                        state["pick_at"] = time.monotonic() + 14
+                        print(round(time.monotonic(), 1), "change command", flush=True)
                     press(566, 600)
                     flash.mouse.move(cf.STAGE_X + 620, cf.STAGE_Y + 300)
                 if args.inspect and shot >= args.inspect:

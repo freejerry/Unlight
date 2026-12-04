@@ -255,7 +255,7 @@ def face_up(page, kind, every=False):
 
 
 def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None, attack_face=None,
-                   hold=None, meek=(), move_face=None, stay=False, keep_chooser=False):
+                   hold=None, meek=(), move_face=None, stay=False, keep_chooser=False, change_turns=()):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
@@ -315,6 +315,15 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
             done = page.locator('[data-move-command="done"]')
             if done.count() and done.is_visible() and done.is_enabled() and handled.get((role, "move")) != turn:
                 handled[(role, "move")] = turn
+                change = page.locator('[data-move-command="change"]')
+                if turn and int(turn) in change_turns and change.count() and change.is_enabled():
+                    # The Move phase's own change command (a voluntary change instead of moving).
+                    change.click()
+                    page.wait_for_timeout(800)
+                    page.screenshot(path=str(out / f"{role}-turn{turn}-change-command.png"))
+                    print(round(time.monotonic(), 1), role, "change command", turn, flush=True)
+                    done.click()
+                    continue
                 forward = page.locator('[data-move-command="forward"]')
                 if not stay and forward.is_enabled():
                     forward.click()

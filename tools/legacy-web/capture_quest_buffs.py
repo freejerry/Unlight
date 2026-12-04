@@ -85,6 +85,8 @@ def main():
                         help="Save the client's battle DOM changes with performance.now() to trace.json beside wire.json")
     parser.add_argument("--hover-help", action="store_true",
                         help="Rest the pointer on each Quest page help owner, save hover-*.png and stop")
+    parser.add_argument("--change-turn", type=int, action="append", default=[],
+                        help="Press the Move phase's change command on this battle turn (dataset turn, 1-based)")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -381,7 +383,8 @@ def main():
 
         try:
             cm.play_to_finish({"host": page}, args.out, seconds=args.seconds, aggressive=True, on_tick=shoot,
-                              attack_face={"host": args.attack_face}, meek=("host",) if args.meek else ())
+                              attack_face={"host": args.attack_face}, meek=("host",) if args.meek else (),
+                              change_turns=tuple(args.change_turn))
         finally:
             # The Quest wire, for a battle that stops on a reply the client cannot place.
             (args.out / "wire.json").write_text(json.dumps(page.evaluate("globalThis.__wire ?? []")))
@@ -394,7 +397,8 @@ def main():
             out.mkdir(exist_ok=True)
             print(round(time.monotonic(), 1), "battle", number, flush=True)
             cm.play_to_finish({"host": page}, out, seconds=args.seconds, aggressive=True, on_tick=shoot,
-                              attack_face={"host": args.attack_face}, meek=("host",) if args.meek else ())
+                              attack_face={"host": args.attack_face}, meek=("host",) if args.meek else (),
+                              change_turns=tuple(args.change_turn))
         page.wait_for_timeout(1500)
         page.screenshot(path=str(args.out / "quest-finished.png"))
         confirm = page.locator("#quest-battle-result-ok:not([disabled])")
