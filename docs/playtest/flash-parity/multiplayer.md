@@ -137,7 +137,7 @@ Flash 的 `FeatImage` 以 `feats.effect_image`（例如 `cutinchara05_skl00.swf`
 
 驗證：`check_feat_clips.py --assets <資產>/public` 把 11 支有烘焙圖的影片逐格與烘焙圖比對（格數、格率一致，單格差異像素最多 1.13%，來自邊緣取樣）；加 `--all` 會把 1238 支全部播到最後一格，沒有解析錯誤或解不出的點陣圖。濾鏡依 Flash 的做法先把物件畫在自己的圖層再套色彩轉換；橫向與縱向強度不同的模糊（動態模糊）以方框濾波處理。 [解析器](../../../source-login/swf-clip.js) · [播放器](../../../source-login/swf-clip-player.js) · [逐格比對](../../../tools/legacy-web/check_feat_clips.py) · [解析測例](../../../tools/legacy-web/check_swf_clip.mjs) · [Flash 載入方式](../../../app/client/src/view/image/game/FeatImage.as)
 
-尚未對照：被動技能只有 #7 有影片（已烘焙）；特寫的音效沿用既有的 `ulse13`。
+被動技能與音效已核對（2026-12-04）：主檔 151 個被動技能只有 #7 填了 `effect_image`（`cutinmon099_00_psv00.swf`，已烘焙），其餘在 Flash 也不播影片；`FeatImage` 與 `PassiveSkillImage` 都以 `SE.getFeatInsertSEThread` 播 `FeatInsertSE`，原始碼的檔案就是 `ulse13.mp3`，新版相同。
 
 ### 繁中 Flash 雙端 3vs3 對照
 
@@ -313,7 +313,7 @@ Raid 首領戰也比對過（`capture_raid_flash.py --flash-console --profounds 
 - 攻防收桌的先後依原碼核對，沒有 Flash 逐格畫面：Ruffle 在三個新版頁面同時執行的負載下約 4 秒才取到一張，收桌全程不到半秒。`Duel.determineBattlePointPhase` 先送 `SWEEP_ALL_PLAYER` 再送 `SWEEP_ALL_FOE`，`DuelTable` 把兩段 `getWipeAllTableCardsThread` 依序排進 `GameCtrl.addViewSequence`，所以房主（觀眾畫面的玩家側）桌面牌全部離場後對手牌才開始；每張牌依桌位延遲 `位次×0.04` 秒、以 0.2 秒 `EASE_OUT_EXPO` 飛向牌庫。新版 `sweepQuestTableCards` 同樣先收玩家側、等它結束再收對手側，延遲與緩動取自同一組常數。 [Flash 收桌事件](../../../app/client/src/model/Duel.as#L438) · [Flash 飛牌](../../../app/client/src/view/scene/game/BaseHand.as#L549) · [新版收桌](../../../source-login/quest-battle-move.js#L153)
 - 3vs3 觀戰已取得 Flash 對照：重啟乾淨的 Ruby 後，Ruffle 裡的原版觀眾進入 3vs3 房間並跟到第 15 回合。對照後修正三處：對手未公開的候補只留問號分頁（無名稱；對戰者看到的 HP 空白，觀眾看到「0」）；對手的攻擊牌與防禦牌在各自的出牌結束命令就翻開（`scDuelAttackCardDropPhaseFinish`、`scDuelDeffenceCardDropPhaseFinish` 內的 `foeEntrant.openBattleCards`），不等到共同翻牌。
 - 任務戰鬥的 `QuestServer` 同樣在出牌結束時翻開 CPU 的牌（`scDuelAttackCardDropPhaseFinish`、`scDuelDeffenceCardDropPhaseFinish` 內的 `foeEntrant.openBattleCards`）。新版任務畫面已對齊：敵方攻擊時，牌在攻擊出牌結束就翻開，玩家選防禦牌時看得到；敵方防禦時，牌在防禦出牌結束翻開。隔離原版 Ruby 實跑一場任務，第一回合敵方三張牌在共同翻牌前 2.7 秒翻開，之後打到結算。技能演出的先後維持任務原有的順序。
-- 進場等待期間發的重述手牌只在空手時實跑過。
+- 雙方都留著手牌時的重述也已與 Flash 觀眾同場對照（2026-12-04，`capture_match_watch.py --enable-watch --rule 0 --join-turn 3 --meek-host --meek-guest --flash-port 4394`）：第 3 回合進場時 Ruby 重送 6 張遮蔽手牌與對手 6 張，雙方移動階段各出 3 張後，兩版的房主手牌與對手手牌都剩 3 張，之後跟到第 18 回合結算。 [同場對照](multiplayer-watch/14-join-held-hands.jpg)
 
 #### 3vs3 觀戰的換角
 
