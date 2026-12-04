@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import time
+from base64 import b64decode
 from pathlib import Path
 from secrets import token_hex
 
@@ -64,6 +65,9 @@ def main():
                         help="From this battle turn (1 = first), once per turn in combat, raise the foe's card at (110,17) and turn it at (110,170)")
     parser.add_argument("--frames-turn", type=int, default=0,
                         help="Save the stage on every tick of this battle turn (frame-NNN.png, at most 80)")
+    parser.add_argument("--change-frames", action="store_true",
+                        help="Screencast the battle and keep the frames shown while a character change is choosing "
+                             "(change-NNN.jpg, 0.3 s either side)")
     parser.add_argument("--hover-reward", action="store_true",
                         help="On the bonus game after the result, print the Flex tip at fixed stage points before and after Get")
     parser.add_argument("--after-result", action="store_true",
@@ -91,6 +95,34 @@ def main():
             args=["--autoplay-policy=no-user-gesture-required", "--use-gl=angle", "--use-angle=swiftshader"],
             ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
         page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
+        screencast = []
+        if args.change_frames:
+            # The choosing state can last a third of a second, shorter than one play tick; record every painted frame
+            # and keep those inside the windows that the page itself timestamps.
+            change_windows = []
+
+            def mark_change(state, at):
+                if state == "choosing":
+                    change_windows.append([at])
+                elif change_windows and len(change_windows[-1]) == 1:
+                    change_windows[-1].append(at)
+
+            page.expose_function("__markChange", mark_change)
+            page.add_init_script("""
+              let choosing = false;
+              new MutationObserver(() => {
+                const now = document.getElementById('quest-map-battle')?.dataset.characterChangePresentation === 'choosing';
+                if (now !== choosing) window.__markChange((choosing = now) ? 'choosing' : 'left', Date.now() / 1000);
+              }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-character-change-presentation'] });
+            """)
+            cdp = page.context.new_cdp_session(page)
+
+            def on_frame(event):
+                screencast.append((event["metadata"]["timestamp"], event["data"]))
+                cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
+
+            cdp.on("Page.screencastFrame", on_frame)
+            cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 90, "everyNthFrame": 1})
         if args.host_trace:
             page.add_init_script(cf.HOST_TRACE)
         if args.probe:
@@ -408,6 +440,13 @@ def main():
                     quiet = time.monotonic()
                 page.wait_for_timeout(250)
             print("lobby notices", shown, flush=True)
+        if args.change_frames:
+            windows = change_windows
+            kept = [(at, data) for at, data in screencast
+                    if any(window[0] - 0.3 <= at <= (window[1] if len(window) > 1 else window[0]) + 0.3 for window in windows)]
+            for number, (at, data) in enumerate(kept, 1):
+                (args.out / f"change-{number:03d}.jpg").write_bytes(b64decode(data))
+            print("change windows", windows, "frames", len(kept), flush=True)
         browser.close()
 
 

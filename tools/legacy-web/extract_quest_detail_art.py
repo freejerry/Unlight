@@ -969,7 +969,7 @@ def nested_tags(data):
         offset += size
 
 
-def color_flags(tag, data):
+def color_flags(tag, data, decode=False):
     flags = data[0]
     if not flags & 8:
         raise ValueError("SWF dump claims a color transform missing from PlaceObject")
@@ -996,18 +996,35 @@ def color_flags(tag, data):
         size = read(5)
         bit += 2 * size  # translation
         bit = ((bit + 7) // 8) * 8
-    return read(2)  # HasAddTerms, HasMultTerms
+    flags = read(2)  # HasAddTerms, HasMultTerms
+    if not decode:
+        return flags
+    size = read(4)
+
+    def signed():
+        value = read(size)
+        return value - (1 << size) if size and value >> (size - 1) else value
+
+    multipliers = [signed() for _ in range(4)] if flags & 1 else [256] * 4
+    offsets = [signed() for _ in range(4)] if flags & 2 else [0] * 4
+    return " ".join(f"{multiplier}{channel}{offset:+d}"
+                    for multiplier, offset, channel in zip(multipliers, offsets, "rgba", strict=True))
 
 
 def restore_empty_color_transforms(container, raw_tags):
     placements = [tag for tag in container if kind(tag) in ("PlaceObject2", "PlaceObject3")]
-    if not any(tag.get("cxform") == "0r+0 0g+0 0b+0 0a+0" for tag in placements):
+    alpha_less = [tag for tag in placements if tag.get("cxform") and "a" not in tag.get("cxform")]
+    if not alpha_less and not any(tag.get("cxform") == "0r+0 0g+0 0b+0 0a+0" for tag in placements):
         return
     originals = ((tag, data) for tag, data in raw_tags if tag in (26, 70))
     for node, (tag, data) in zip(placements, originals, strict=True):
         if node.get("cxform") == "0r+0 0g+0 0b+0 0a+0" and color_flags(tag, data) == 0:
             # swfdump prints zero multipliers for omitted terms. In SWF they mean identity.
             node.set("cxform", "256r+0 256g+0 256b+0 256a+0")
+        elif node in alpha_less:
+            # PlaceObject2 always carries a CXFORMWITHALPHA, but Flex prints some (think.swf's alpha fade) as a
+            # garbled CXFORM with no alpha terms; decode the original bytes instead.
+            node.set("cxform", color_flags(tag, data, decode=True))
 
 
 CHAT_DUPLICATE_BITMAPS = {7: 5, 14: 12, 21: 19}
@@ -2186,13 +2203,14 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         rotation = list(timeline(source.symbol(child)))
         if len(root_frames) != 7 or len(rotation) != 17:
             raise ValueError("Unexpected authored character change thinker timeline")
-        # MainTimeline stops on 7; child frame17 immediately plays frame1.
-        first_loop_index = len(root_frames) - 1
+        # CharaChangeThinkImage inherits BaseImage.swfinit, whose `_root.stop()` holds MainTimeline on frame 1
+        # (alpha 51/256); the authored fade to frame 7 never plays. The nested rotation keeps running, and its
+        # frame17 immediately plays frame1.
         rotation_length = len(rotation) - 1
         think_frames = []
-        for tick in range(first_loop_index + rotation_length):
-            root_frame = min(tick, first_loop_index)
-            child_frame = tick % rotation_length + 1
+        for tick in range(rotation_length):
+            root_frame = 0
+            child_frame = tick + 1
             (part,) = root_frames[root_frame]
             think_frames.append(battle_art(source, f"change-think-{tick + 1:02}",
                                            [part | {"spriteFrame": child_frame}], root_frame + 1,
@@ -2200,7 +2218,7 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
                                            spriteId=source.original_id(part), sourceSpriteFrame=child_frame))
         return {"panel": panel, "left": left, "right": right, "close": close,
                 "animation": {"openMs": 500, "closeMs": 500},
-                "think": {"frames": think_frames, "framesPerSecond": QUEST_STAGE_FRAME_RATE, "loopFrom": first_loop_index,
+                "think": {"frames": think_frames, "framesPerSecond": QUEST_STAGE_FRAME_RATE, "loopFrom": 0,
                           "fadeInMs": 500, "fadeOutMs": 500,
                           "position": {"playerX": [288, 184, 80, 184], "foeX": [472, 576, 680, 576], "y": 250}},
                 "reserveTab": character_change_reserve()}

@@ -12867,7 +12867,7 @@
     "quest-battle-change-think-02.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 2,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -12880,12 +12880,12 @@
       "y": -57.6070311275,
       "width": 124,
       "height": 119,
-      "sha256": "42fc383644da4e0366ab1bd90bdafca5cfb8e4f283928450f2336cf136db8c95"
+      "sha256": "6dcee0fa327be99d88f5aa2c5ec1fca30b0f501154fc9da1e10509331deb8dd0"
     },
     "quest-battle-change-think-03.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 3,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -12898,12 +12898,12 @@
       "y": -64.7610297725,
       "width": 137,
       "height": 133,
-      "sha256": "0806197f0c85502d6d83db5a84343180b144dc14b8b5eebd09cc0db47716f81e"
+      "sha256": "f65513e3e36fb8a8e08209325d5a169c6ababe8ede6fcb5c774cea0345f3b001"
     },
     "quest-battle-change-think-04.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 4,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -12916,12 +12916,12 @@
       "y": -69.36289040000001,
       "width": 144,
       "height": 143,
-      "sha256": "6fc63a4e4579f96e52fb59ecf5da03ec73cb9793104771f07148233fe4f099e4"
+      "sha256": "0cadf7684d6efcaeef469325dabcae81c59dddf7c6a7c6d068378c8c0d7fb52a"
     },
     "quest-battle-change-think-05.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 5,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -12934,12 +12934,12 @@
       "y": -71.2345365875,
       "width": 146,
       "height": 146,
-      "sha256": "ecc66ad58d00c02a68ac433996a4a616d463ae9101e0096b4e441cfc9e6962c6"
+      "sha256": "8d688e7fec75dd6dbe21efe0f4a959449f87c8212f5038acb8210c64435a63fb"
     },
     "quest-battle-change-think-06.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 6,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -12952,12 +12952,12 @@
       "y": -70.3074842,
       "width": 143,
       "height": 144,
-      "sha256": "78aae20ae483b6750365f4ac335d8b121fd0071fadf8634afb49be71c08aa064"
+      "sha256": "68c199d6aa2bebc01a9cca85403ac732c9af63f080ea8c091ea5e272bac73d77"
     },
     "quest-battle-change-think-07.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -12970,12 +12970,12 @@
       "y": -66.61412905,
       "width": 134,
       "height": 137,
-      "sha256": "5956f696b04be5fec512eee7a1bf196c008eff2f48937eff2d3cfcc82b6b3cfd"
+      "sha256": "d8eb86e6ee8bb086fa5bbc27b05c584c98a706234722e4fa3f57578511151000"
     },
     "quest-battle-change-think-08.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -12988,12 +12988,12 @@
       "y": -60.29779244499999,
       "width": 119,
       "height": 124,
-      "sha256": "da5164b981e6c20b1df8fd0c35f677f94c88e36ee8a07a87ff4b930e45e44c27"
+      "sha256": "9266b1fdc0e6b616ac20eca3c436dd00a10ddcc87cb0e8b01a9ec104452eb6f2"
     },
     "quest-battle-change-think-09.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -13006,12 +13006,12 @@
       "y": -51.6045776367,
       "width": 101,
       "height": 107,
-      "sha256": "b3b7f4be07026430d8859ce871e8910e71b55dd9ecc222e3e5c46b243522b61e"
+      "sha256": "238f445e772c44a539cef2ea95ef76dea4498c2b444a91ecdebfafd6df73335b"
     },
     "quest-battle-change-think-10.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -13024,12 +13024,12 @@
       "y": -60.17022540000001,
       "width": 119,
       "height": 124,
-      "sha256": "00607a32c3a41a69898c144cf2e952cf73472838f02bd4defb68474730c8e972"
+      "sha256": "94e7bcdde5e32fb1faf6d672475a2905d37c4d2059dfc2c4efa2457b936fca7e"
     },
     "quest-battle-change-think-11.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -13042,12 +13042,12 @@
       "y": -66.52903126999999,
       "width": 133,
       "height": 137,
-      "sha256": "ac8833be9940e741d1870eed093046b3ff44ba92d2794693491981c29a345d5e"
+      "sha256": "3a78932494667cdbec1fa780bd836599d956bd53d0549b82655c5747251e760f"
     },
     "quest-battle-change-think-12.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -13060,12 +13060,12 @@
       "y": -70.26770777249999,
       "width": 143,
       "height": 144,
-      "sha256": "51f8828052e17b08c2e9d00c7074d8ab57238a406b67ade05cf7a3626ff6e473"
+      "sha256": "16c3b5208b70248f5ac25e8a10592b5ded1a93f2465f437490ef724e6ddf7a09"
     },
     "quest-battle-change-think-13.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -13078,12 +13078,12 @@
       "y": -71.24212400500001,
       "width": 146,
       "height": 146,
-      "sha256": "3c0e9898e09044cb1192a2d12f7d39275d92b44ca0c52df1c8f8752d6e426314"
+      "sha256": "09e6c1e20daff0c32bc5ebc80a2b8f8da10fc1a47c1d6bc071a0009fd8470bbf"
     },
     "quest-battle-change-think-14.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -13096,12 +13096,12 @@
       "y": -69.416015625,
       "width": 144,
       "height": 143,
-      "sha256": "b6f01529781ee67505af9d2d61b253587b5a62da32f5253c57e7b9d504e91fea"
+      "sha256": "50a2549d18daf8b07b112e65aa7830909463617d084932fb72bc8bb45d7b4a21"
     },
     "quest-battle-change-think-15.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -13114,12 +13114,12 @@
       "y": -64.85940039750001,
       "width": 137,
       "height": 134,
-      "sha256": "da1fa979e76a0e0efaf498b408f18ddbc8f3115dace7637fc8c5cbef1fbd2f20"
+      "sha256": "aa7a89a0095def9671cd61a915cf61b6c981f6415343ad4b0556b4492d56ca8a"
     },
     "quest-battle-change-think-16.png": {
       "source": "data/image/game/think.swf",
       "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
+      "sourceFrame": 1,
       "coordinateSpace": "stage",
       "shapeIds": [
         1,
@@ -13132,115 +13132,7 @@
       "y": -57.74566836,
       "width": 124,
       "height": 119,
-      "sha256": "9aa070803ba5a61dba87e00dace93fe880ef46c94dc3a8c5899f43929d756f2b"
-    },
-    "quest-battle-change-think-17.png": {
-      "source": "data/image/game/think.swf",
-      "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
-      "coordinateSpace": "stage",
-      "shapeIds": [
-        1,
-        2
-      ],
-      "bitmapIds": [],
-      "spriteId": 4,
-      "sourceSpriteFrame": 1,
-      "x": -53.25,
-      "y": -48.35,
-      "width": 107,
-      "height": 100,
-      "sha256": "08359fe7f07be9f33e81a393e899a65b22d8f6e43533947262e5de080cfce84b"
-    },
-    "quest-battle-change-think-18.png": {
-      "source": "data/image/game/think.swf",
-      "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
-      "coordinateSpace": "stage",
-      "shapeIds": [
-        1,
-        2
-      ],
-      "bitmapIds": [],
-      "spriteId": 4,
-      "sourceSpriteFrame": 2,
-      "x": -61.8209884,
-      "y": -57.6070311275,
-      "width": 124,
-      "height": 119,
-      "sha256": "8d677a0a2a6a99f5ab02fc0c34ab63591cd117972f6d7bcdc57cf6ec297d4f93"
-    },
-    "quest-battle-change-think-19.png": {
-      "source": "data/image/game/think.swf",
-      "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
-      "coordinateSpace": "stage",
-      "shapeIds": [
-        1,
-        2
-      ],
-      "bitmapIds": [],
-      "spriteId": 4,
-      "sourceSpriteFrame": 3,
-      "x": -68.17979427,
-      "y": -64.7610297725,
-      "width": 137,
-      "height": 133,
-      "sha256": "6b1c0ed7a028e9b907a90c5caae73416252474c886e3ccd7c6b2346045fe64b9"
-    },
-    "quest-battle-change-think-20.png": {
-      "source": "data/image/game/think.swf",
-      "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
-      "coordinateSpace": "stage",
-      "shapeIds": [
-        1,
-        2
-      ],
-      "bitmapIds": [],
-      "spriteId": 4,
-      "sourceSpriteFrame": 4,
-      "x": -71.91847277250001,
-      "y": -69.36289040000001,
-      "width": 144,
-      "height": 143,
-      "sha256": "cfd119eb5d69f101c7b2bece8f0fee1b13142b07dce6cc199d8f11a457a71bea"
-    },
-    "quest-battle-change-think-21.png": {
-      "source": "data/image/game/think.swf",
-      "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
-      "coordinateSpace": "stage",
-      "shapeIds": [
-        1,
-        2
-      ],
-      "bitmapIds": [],
-      "spriteId": 4,
-      "sourceSpriteFrame": 5,
-      "x": -72.892124005,
-      "y": -71.2345365875,
-      "width": 146,
-      "height": 146,
-      "sha256": "63e198653017c1e281da459f372fee5e42503ad6d9a2aba6f45a8084e6f2a392"
-    },
-    "quest-battle-change-think-22.png": {
-      "source": "data/image/game/think.swf",
-      "sourceSha256": "b324b23c2abe7567054fce28c1838b2d3c50b77700bdc5008b9d4f1e7594521b",
-      "sourceFrame": 7,
-      "coordinateSpace": "stage",
-      "shapeIds": [
-        1,
-        2
-      ],
-      "bitmapIds": [],
-      "spriteId": 4,
-      "sourceSpriteFrame": 6,
-      "x": -71.06682875250002,
-      "y": -70.3074842,
-      "width": 143,
-      "height": 144,
-      "sha256": "637305fafa8f03ba23471c716c3158fd6e81832b559226157b53613635f1216c"
+      "sha256": "e154d3cd79885b07ba8e2af6d6ec6bf5eea8401e5625d3f915f43fd66ab6f473"
     },
     "quest-battle-table-change-01.png": {
       "source": "data/image/game/space.swf",
@@ -66419,52 +66311,10 @@
               "y": -57.74566836,
               "width": 124,
               "height": 119
-            },
-            {
-              "file": "quest-battle-change-think-17.png",
-              "x": -53.25,
-              "y": -48.35,
-              "width": 107,
-              "height": 100
-            },
-            {
-              "file": "quest-battle-change-think-18.png",
-              "x": -61.8209884,
-              "y": -57.6070311275,
-              "width": 124,
-              "height": 119
-            },
-            {
-              "file": "quest-battle-change-think-19.png",
-              "x": -68.17979427,
-              "y": -64.7610297725,
-              "width": 137,
-              "height": 133
-            },
-            {
-              "file": "quest-battle-change-think-20.png",
-              "x": -71.91847277250001,
-              "y": -69.36289040000001,
-              "width": 144,
-              "height": 143
-            },
-            {
-              "file": "quest-battle-change-think-21.png",
-              "x": -72.892124005,
-              "y": -71.2345365875,
-              "width": 146,
-              "height": 146
-            },
-            {
-              "file": "quest-battle-change-think-22.png",
-              "x": -71.06682875250002,
-              "y": -70.3074842,
-              "width": 143,
-              "height": 144
             }
           ],
           "framesPerSecond": 40.8,
-          "loopFrom": 6,
+          "loopFrom": 0,
           "fadeInMs": 500,
           "fadeOutMs": 500,
           "position": {
