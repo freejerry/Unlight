@@ -23,6 +23,8 @@ active_cards, material_counts = {
   'monster-coin' => [[21], monster_materials],
   'monster-coin-short' => [[21], monster_materials.merge(1002 => 2)],
   'monster-coin-high' => [[21], { 20053 => 3, 20026 => 4 }],
+  'coin-fragment' => [[21], { 10001 => 6 }],
+  'reborn-empty' => [[21], { 2001 => 1 }],
 }.fetch(fixture)
 require bootstrap
 include Unlight
@@ -91,6 +93,12 @@ DB.transaction do
       card = CharaCard[id]
       card&.kind == CC_KIND_MONSTAR && card.level == level && CharaCard.up_tree(id) == [nil, 1, 10004, 3, 10005, 1]
     end
+  elsif fixture == 'coin-fragment'
+    abort 'Unexpected original coin fragment recipe' unless CharaCard[10001]&.kind == CC_KIND_COIN &&
+      CharaCard.up_tree(10001) == [10006, 5] && CharaCard.down_tree(10006) == [10001, 5]
+  elsif fixture == 'reborn-empty'
+    abort 'Unexpected original Reborn growth tree' unless CharaCard[2001]&.kind == CC_KIND_REBORN_CHARA &&
+      CharaCard.up_tree(2001).empty?
   elsif monster_reserve
     family = CharaCard.filter(charactor_id: 101).limit(3).all
     abort 'Unexpected original monster family and coin recipes' unless family.map(&:id) == [1001, 1002, 1003] &&

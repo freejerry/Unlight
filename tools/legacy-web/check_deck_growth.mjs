@@ -173,6 +173,33 @@ for (const [name, packet] of [
   });
 }
 
+test('any GrowthTree target is sent without route flags, and malformed tree metadata sends nothing', async t => {
+  // RequirementsView unlocks every GrowthTree#up target once the Binder holds GrowthTree#down; Ruby decides the rest.
+  const { session, writes, feed } = authenticatedDeck(t, { standardLevelUp: false });
+  const growing = session.levelUpLobbyDeckCard(upgrade);
+  await tick();
+  feed(accepted);
+  assert.deepEqual(await growing, result);
+  assert.deepEqual(writes, [command]);
+
+  for (const requirements of [[], [{ cardId: 1, count: 0 }], [{ cardId: 1, count: 128 }], [{ cardId: 0, count: 1 }],
+    [{ cardId: 1, count: 1 }, { cardId: 1, count: 1 }], undefined]) {
+    const catalog = [
+      { id: 1, characterId: 1, kind: 0, level: 1, rarity: 5, growth: { upgrades: [{ cardId: 2, requirements }] } },
+      { id: 2, characterId: 1, kind: 0, level: 2, rarity: 5 },
+    ];
+    const broken = authenticatedDeck(t, { catalog });
+    await assert.rejects(broken.session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
+    assert.deepEqual(broken.writes, []);
+  }
+  const outside = authenticatedDeck(t, { catalog: [
+    { id: 1, characterId: 1, kind: 0, level: 1, rarity: 5, growth: { upgrades: [] } },
+    { id: 2, characterId: 1, kind: 0, level: 2, rarity: 5 },
+  ] });
+  await assert.rejects(outside.session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
+  assert.deepEqual(outside.writes, []);
+});
+
 test('an equipped Lv1 cannot make up for the missing Binder copy, and cancellation sends no command', async t => {
   const { session, writes } = authenticatedDeck(t, { binder: [...unchanged, materials[0]] });
   await assert.rejects(session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
@@ -181,12 +208,6 @@ test('an equipped Lv1 cannot make up for the missing Binder copy, and cancellati
   view.abort();
   await growing;
   assert.equal(session.getLobbyDeckGrowthState(), 'idle');
-  assert.deepEqual(writes, []);
-});
-
-test('a branch without an enabled ordinary-level recipe writes nothing', async t => {
-  const { session, writes } = authenticatedDeck(t, { standardLevelUp: false });
-  await assert.rejects(session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
   assert.deepEqual(writes, []);
 });
 
@@ -465,22 +486,6 @@ test('the authored R1 recipe with three fragments accepts forty physical rows', 
   assert.deepEqual(writes, ['000f000002ae000002a9']);
 });
 
-test('an R1 label cannot authorize other kinds, R2, EX fragments, or repeated material groups', async t => {
-  const catalog = structuredClone(rareCatalog);
-  const { session, writes } = authenticatedDeck(t, { binder: rareBinder, catalog });
-  for (const target of [{ kind: 13 }, { rarity: 7, level: 2 }, { kind: 3 }, { characterId: 2 }]) {
-    catalog[1] = { ...rareCatalog[1], ...target };
-    await assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-unavailable' });
-  }
-  catalog[1] = rareCatalog[1];
-  const { requirements } = catalog[0].growth.upgrades[0];
-  for (const cardId of [10012, 10008]) {
-    requirements[4].cardId = cardId;
-    await assert.rejects(session.levelUpLobbyDeckCard(rareUpgrade), { kind: 'deck-growth-unavailable' });
-  }
-  assert.deepEqual(writes, []);
-});
-
 // The four original Ruby SC14 payloads are reconstructed from their captured physical ID ranges.
 const laterRareRecipes = [
   [[6, 1], [2, 10], [10006, 10], [10007, 10], [10008, 10]],
@@ -539,34 +544,12 @@ test('original R2–R5 accepts both source buttons, spends the just-earned rare 
     assert.equal(session.getLobbyDeckGrowthState(), 'idle');
   }
   assert.deepEqual(writes, ['000f0000000700000006', '000f0000000800000003', '000f0000000900000008', '000f0000000a00000005']);
-  assert.deepEqual(catalogReads, [[6, 7], [2], [3, 8], [7], [8, 9], [4], [5, 10], [9]]);
+  assert.deepEqual(catalogReads, [[6, 7], [3, 8], [8, 9], [5, 10]]);
   assert.deepEqual(session.initialData.deckCollection.binder, [...laterRareUnchanged, { inventoryId: 2146, cardId: 10 }]);
   assert.equal(session.initialData.deckChoices, laterRareOptions.decks);
   assert.equal(session.initialData.avatar.gems, 1000);
   assert.equal(session.initialData.avatar.energy, 5);
   assert.deepEqual(session.readAvatarItems().rows, [...laterRareOptions.items, { inventoryId: 6, itemId: 10, state: 0 }]);
-});
-
-test('later rare metadata must identify the selected material, both leading cards, and the exact authored fragments', async t => {
-  const catalog = structuredClone(laterRareCatalog);
-  const { session, writes } = authenticatedDeck(t, { ...laterRareOptions, catalog });
-  const get = id => catalog.find(row => row.id === id);
-  const upgrade = { sourceCardId: 2, targetCardId: 7 };
-  get(6).nextCardId = 8;
-  await assert.rejects(session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
-  get(6).nextCardId = 7;
-  get(6).characterId = 2;
-  await assert.rejects(session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
-  get(6).characterId = 1;
-  const [recipe] = get(2).growth.upgrades;
-  get(4).growth.upgrades.push(recipe);
-  await assert.rejects(session.levelUpLobbyDeckCard({ ...upgrade, sourceCardId: 4 }), { kind: 'deck-growth-unavailable' });
-  recipe.requirements.at(-1).count = 6;
-  await assert.rejects(session.levelUpLobbyDeckCard(upgrade), { kind: 'deck-growth-unavailable' });
-  get(6).growth.upgrades.push({ cardId: 10012, rareLevelUp: true, requirements: [{ cardId: 6, count: 1 }] });
-  catalog.push({ id: 10012, kind: 5, rarity: 10, level: 0, characterId: 0 });
-  await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 6, targetCardId: 10012 }), { kind: 'deck-growth-unavailable' });
-  assert.deepEqual(writes, []);
 });
 
 test('alternate authored R5 accepts two Chaos Elements only as materials', async t => {
@@ -661,39 +644,6 @@ for (const refusal of ['rejected', 'missing']) {
     assert.deepEqual(writes, [chaosCommand, chaosCommand]);
   });
 }
-
-test('Chaos conversion requires the unambiguous original route flag and exact one-card recipe', async t => {
-  const catalog = structuredClone(chaosCatalog);
-  const binder = [...unchanged, { inventoryId: 2100, cardId: 6 }, { inventoryId: 2101, cardId: 6 }];
-  const { session, writes } = authenticatedDeck(t, { binder, catalog, decks: chaosDecks });
-  for (const type of [{ kind: 8 }, { kind: 13 }, { rarity: 5 }, { rarity: '6' }]) {
-    catalog[0] = { ...chaosCatalog[0], ...type };
-    await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-unavailable' });
-  }
-
-  for (const recipe of [
-    { ...chaosRecipe, chaosConversion: false },
-    { ...chaosRecipe, rareLevelUp: true },
-    { ...chaosRecipe, standardLevelUp: true },
-    { ...chaosRecipe, rareLevelUp: 'false' },
-    { ...chaosRecipe, requirements: [{ cardId: 6, count: 2 }] },
-    { ...chaosRecipe, requirements: [{ cardId: 1, count: 1 }] },
-    { ...chaosRecipe, requirements: [...chaosRecipe.requirements, { cardId: 6, count: 1 }] },
-  ]) {
-    catalog[0] = { ...chaosCatalog[0], growth: { upgrades: [recipe] } };
-    await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-unavailable' });
-  }
-
-  catalog[0].growth.upgrades = [chaosRecipe, { ...chaosRecipe, chaosConversion: false }];
-  await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-unavailable' });
-  catalog[0] = chaosCatalog[0];
-  catalog[1] = { ...chaosCatalog[1], kind: 3 };
-  await assert.rejects(session.levelUpLobbyDeckCard(chaosUpgrade), { kind: 'deck-growth-unavailable' });
-  catalog[1] = { ...chaosCatalog[1], id: 10013 };
-  catalog[0] = { ...chaosCatalog[0], growth: { upgrades: [{ ...chaosRecipe, cardId: 10013 }] } };
-  await assert.rejects(session.levelUpLobbyDeckCard({ ...chaosUpgrade, targetCardId: 10013 }), { kind: 'deck-growth-unavailable' });
-  assert.deepEqual(writes, []);
-});
 
 test('an equipped rare card cannot satisfy a Chaos conversion quantity', async t => {
   const binder = [...unchanged, { inventoryId: 2100, cardId: 6 }];
@@ -790,25 +740,6 @@ test('an Episode request with a missing group or insufficient batch stock sends 
   await assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-unavailable' });
   feed('001f000008350000271a'); // Legitimate physical #10010 arrives in Binder, enough for one exchange only.
   await assert.rejects(session.levelUpLobbyDeckCard({ ...episodeUpgrade, quantity: 2 }), { kind: 'deck-growth-unavailable' });
-  assert.deepEqual(writes, []);
-});
-
-test('unsupported Episode targets, a mismatched parent, Artifact kind and conflicting flags send no packet', async t => {
-  const catalog = structuredClone(episodeCatalog);
-  const { session, writes } = authenticatedDeck(t, { binder: episodeBinder, catalog });
-  for (const target of [{ parentId: 11 }, { kind: 10 }, { level: 2 }]) {
-    catalog[1] = { ...episodeCatalog[1], ...target };
-    await assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-unavailable' });
-  }
-  const original = structuredClone(catalog[0].growth.upgrades[0]);
-  catalog[1] = { ...episodeCatalog[1], id: 5002, level: 2, rarity: 7 };
-  catalog[0].growth.upgrades = [{ ...original, cardId: 5002 }];
-  await assert.rejects(session.levelUpLobbyDeckCard({ ...episodeUpgrade, targetCardId: 5002 }), { kind: 'deck-growth-unavailable' });
-  catalog[1] = episodeCatalog[1];
-  catalog[0].growth.upgrades = [{ ...original, rareLevelUp: true }];
-  await assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-unavailable' });
-  catalog[0].growth.upgrades = [{ ...original, requirements: [original.requirements[0], ...original.requirements.slice(1).reverse()] }];
-  await assert.rejects(session.levelUpLobbyDeckCard(episodeUpgrade), { kind: 'deck-growth-unavailable' });
   assert.deepEqual(writes, []);
 });
 
@@ -922,27 +853,6 @@ for (const [sourceCardId, level, characterId, command] of [
     assert.equal(session.initialData.deckCollection.deck, deck);
   });
 }
-
-test('wrong monster tier, category, ordered recipe or conflicting flags do not send', async t => {
-  const catalog = monsterCoinCatalog();
-  const { session, writes } = authenticatedDeck(t, { binder: monsterBinder, catalog, decks: monsterDecks });
-  const source = catalog[2];
-  const [silver, gold, platinum] = source.growth.upgrades;
-  source.growth.upgrades = [{ ...silver, cardId: 10001 }, { ...gold, rareLevelUp: true },
-    { ...platinum, requirements: platinum.requirements.slice().reverse() }];
-  for (const targetCardId of [10001, 10004, 10005]) {
-    await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 1003, targetCardId }), { kind: 'deck-growth-unavailable' });
-  }
-  source.growth.upgrades = [{ ...platinum, monsterConversion: undefined }];
-  await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 1003, targetCardId: 10005 }), { kind: 'deck-growth-unavailable' });
-  source.growth.upgrades = [platinum];
-  catalog[1].characterId = 102;
-  await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 1003, targetCardId: 10005 }), { kind: 'deck-growth-unavailable' });
-  catalog[1].characterId = 101;
-  source.kind = 6;
-  await assert.rejects(session.levelUpLobbyDeckCard({ sourceCardId: 1003, targetCardId: 10005 }), { kind: 'deck-growth-unavailable' });
-  assert.deepEqual(writes, []);
-});
 
 test('a repeat monster family gates on the Flash trio and loses the cards Ruby names', async t => {
   // #1137-1139: RequirementsView previews id - level + 1 onward, CharaCardRequirement.exchange takes #1091-1093.

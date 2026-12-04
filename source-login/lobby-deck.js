@@ -1764,7 +1764,7 @@ export function mountLobbyDeck(host, {
         if (signal.aborted) return;
         const entry = createDeckGrowthButton(controls, 'open', '成長', growthArt.buttons.entry);
         syncGrowthEntry = () => {
-          entry.hidden = slotKinds.has(category) || !selection?.card?.growth?.upgrades?.length;
+          entry.hidden = slotKinds.has(category) || !Array.isArray(selection?.card?.growth?.upgrades);
         };
         syncGrowthEntry();
         listen(entry, 'click', async () => {

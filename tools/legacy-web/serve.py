@@ -609,31 +609,33 @@ def native_deck_growth(cards):
     episode_sources = {target: native_episode_growth_source(cards.get(target), recipe, cards)
                        for target, recipe in requirements.items() if target in EPISODE_GROWTH_SOURCES}
     for card_id, card in cards.items():
-        if card["kind"] != CHARACTER_CARD_KIND or not 1 <= card["level"] <= 5:
+        # CharaCard#isCompositable opens RequirementsView for these kinds; monsters get their coins below.
+        if card["kind"] not in (CHARACTER_CARD_KIND, COIN_CARD_KIND, REBORN_CHARACTER_CARD_KIND):
             continue
-        next_id = card["nextCardId"]
+        next_id = card.get("nextCardId", 0)
         next_card = cards.get(next_id)
-        ordinary = (1 <= card["rarity"] <= 5 and card["level"] <= len(ORDINARY_CARD_GROWTH_COSTS)
+        ordinary = (card["kind"] == CHARACTER_CARD_KIND and 1 <= card["rarity"] <= 5
+                    and card["level"] <= len(ORDINARY_CARD_GROWTH_COSTS)
                     and next_card and next_card["kind"] == CHARACTER_CARD_KIND and next_card["level"] == card["level"] + 1
                     and 1 <= next_card["rarity"] <= 5 and next_card["characterId"] == card["characterId"]
                     and requirements.get(next_id) == [{"cardId": card_id, "count": ORDINARY_CARD_GROWTH_COSTS[card["level"] - 1]}])
-        rare = 6 <= card["rarity"] <= 10 and card["level"] == card["rarity"] - 5
-        if not (ordinary or rare or any(card_id in rare_sources[target] for target in destinations.get(card_id, ()))):
-            continue
         upgrades = []
+        # CharaCardRequirement.up_tree lists every card that requires this one; RequirementsView shows each with
+        # GrowthTree#down as its materials and its chain count.
         for target_id in dict.fromkeys(destinations.get(card_id, ())):
             if target_id not in cards:
                 continue
-            upgrade = {"cardId": target_id, "requirements": requirements[target_id], "standardLevelUp": bool(ordinary and target_id == next_id)}
+            upgrade = {"cardId": target_id, "requirements": requirements[target_id],
+                       "standardLevelUp": bool(ordinary and target_id == next_id), "chainCount": len(requirements[target_id])}
             if card_id in rare_sources[target_id]:
                 upgrade["rareLevelUp"] = True
             if card_id == episode_sources.get(target_id):
                 upgrade["episodeLevelUp"] = True
             upgrades.append(upgrade)
         chaos_element = cards.get(CHAOS_ELEMENT_CARD_ID)
-        if rare and chaos_element and chaos_element["kind"] == CHAOS_ELEMENT_KIND and not any(
-            upgrade["cardId"] == CHAOS_ELEMENT_CARD_ID for upgrade in upgrades
-        ):
+        # up_tree appends EX_TIPS_CARD_ID for a CC_KIND_CHARA card above rarity 5.
+        if (card["kind"] == CHARACTER_CARD_KIND and card["rarity"] > 5 and chaos_element
+                and chaos_element["kind"] == CHAOS_ELEMENT_KIND):
             upgrades.append({"cardId": CHAOS_ELEMENT_CARD_ID, "requirements": [{"cardId": card_id, "count": 1}],
                              "standardLevelUp": False, "chaosConversion": True, "chainCount": 0})
         card["growth"] = {"upgrades": upgrades}

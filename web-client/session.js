@@ -307,26 +307,8 @@ const DECK_CHARACTER_KINDS = new Set([0, 1, 8, 11, 12, 13]); // Original DeckEdi
 const DECK_LEAD_KINDS = new Set([0, 8, 12, 13]);
 const DECK_CHARACTER_IDENTITIES = ['characterId', 'unlightCharacterId', 'parentId'];
 const CHARACTER_DECK_SIZE = 3;
-const DECK_NORMAL_GROWTH_COSTS = [2, 4, 6, 12]; // Source CharaCardRequirements, indexed by the previous level minus one.
 const DECK_GROWTH_BATCH_LIMIT = 10; // RequirementsView _EXCH_MAX.
-const DECK_ORDINARY_MONSTER_KIND = 1;
-const DECK_COIN_KIND = 2;
-const DECK_MONSTER_NORMAL_COINS = [10001, 10002, 10003]; // COIN_SET levels 1 through 3.
-const DECK_MONSTER_GOLD_COIN = 10004;
 const DECK_MONSTER_PLATINUM_COIN = 10005;
-const DECK_CHAOS_ELEMENT_CARD_ID = 10012; // EX_TIPS_CARD_ID.
-const DECK_CHAOS_ELEMENT_CARD_KIND = 5; // CC_KIND_EX_TIPS.
-const DECK_EPISODE_GROWTH_SOURCES = new Map([[5001, 1], [5101, 101]]);
-const DECK_EPISODE_GROWTH_FRAGMENTS = [[10021, 15], [10022, 15], [10006, 5], [10010, 5]];
-const DECK_R1_FRAGMENTS = new Set([10006, 10007, 10008, 10009, 10010]); // Original kind-3 Binder cards.
-const DECK_R1_FRAGMENT_COUNTS = new Set([5, 10, 15, 20, 25]);
-const DECK_R2_R3_FRAGMENTS = { ids: [10006, 10007, 10008], counts: [[10, 10, 10], [10, 5, 5]] };
-const DECK_LATER_RARE_FRAGMENTS = {
-  2: DECK_R2_R3_FRAGMENTS,
-  3: DECK_R2_R3_FRAGMENTS,
-  4: { ids: [10007, 10008, 10009], counts: [[10, 10, 20], [10, 10, 10]] },
-  5: { ids: [DECK_CHAOS_ELEMENT_CARD_ID, 10009, 10010], counts: [[3, 15, 30], [2, 10, 25]] },
-};
 const QUEST_REGION = 0;
 const QUEST_NEW = 0;
 const QUEST_UNSOLVED = 1;
@@ -948,10 +930,6 @@ function readLobbyDeckGrowthReply(reply, targetCardId, requiredCopies) {
   return { success: success === 1, inventoryId, consumedInventoryIds };
 }
 
-function isNormalDeckGrowthCard(card) {
-  return Number.isInteger(card.rarity) && card.rarity >= 1 && card.rarity <= 5;
-}
-
 async function readDeckGrowthRequirements(sourceCardId, targetCardId, signal) {
   const cards = await readDeckCharacterCatalog(new Set([sourceCardId, targetCardId]), signal);
   const source = cards?.get(sourceCardId);
@@ -960,95 +938,16 @@ async function readDeckGrowthRequirements(sourceCardId, targetCardId, signal) {
   const upgrades = source.growth?.upgrades;
   const matches = Array.isArray(upgrades) && upgrades.filter(upgrade => upgrade?.cardId === target.id);
   if (matches?.length !== 1) return null;
+  // RequirementsView#growth2 lists the materials for any GrowthTree target and unlocks it when the Binder holds
+  // them all. CharaCardRequirement.exchange then decides the result and what is consumed.
   const [recipe] = matches;
+  const valid = list => Array.isArray(list) && list.length >= 1
+    && list.every(row => validQuestCardId(row?.cardId) && Number.isInteger(row.count) && row.count >= 1 && row.count <= 127)
+    && new Set(list.map(row => row.cardId)).size === list.length;
   const rows = recipe.requirements;
-  if (!Array.isArray(rows) || !rows[0]) return null;
-  const [material, ...others] = rows;
-
-  if (recipe.monsterConversion === true) {
-    const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp, recipe.episodeLevelUp, recipe.chaosConversion]
-      .every(flag => flag === undefined || flag === false);
-    if (!exclusive || source.kind !== DECK_ORDINARY_MONSTER_KIND || target.kind !== DECK_COIN_KIND
-        || !validQuestCardId(source.characterId) || !Number.isInteger(source.level) || source.level < 1) return null;
-    const normalCoin = DECK_MONSTER_NORMAL_COINS[source.level - 1];
-    if (target.id === normalCoin || target.id === DECK_MONSTER_GOLD_COIN) {
-      const cost = target.id === normalCoin ? 1 : 3;
-      return material.cardId === source.id && material.count === cost && others.length === 0 ? rows : null;
-    }
-    if (target.id !== DECK_MONSTER_PLATINUM_COIN || rows.length !== 3) return null;
-    const firstLevelId = source.id - source.level + 1;
-    if (!validQuestCardId(firstLevelId) || rows.some((row, index) => row?.cardId !== firstLevelId + index || row.count !== 1)) {
-      return null;
-    }
-    // RequirementsView gates on its arithmetic trio; Ruby consumes the first three cards of the character.
-    const consumes = recipe.consumes;
-    if (consumes !== undefined) {
-      const valid = Array.isArray(consumes) && consumes.length >= 1 && consumes.length <= 3
-        && consumes.every(row => validQuestCardId(row?.cardId) && row.count === 1)
-        && new Set(consumes.map(row => row.cardId)).size === consumes.length;
-      return valid ? Object.assign(rows.slice(), { consumes }) : null;
-    }
-    if (!normalCoin) return null;
-    const otherIds = new Set(rows.map(row => row.cardId).filter(cardId => cardId !== source.id));
-    const definitions = await readDeckCharacterCatalog(otherIds, signal);
-    return rows.every(({ cardId }, index) => {
-      const card = cardId === source.id ? source : definitions?.get(cardId);
-      return card?.kind === DECK_ORDINARY_MONSTER_KIND && card.characterId === source.characterId && card.level === index + 1;
-    }) ? rows : null;
-  }
-  if (source.kind !== 0) return null;
-  if (recipe.chaosConversion === true) {
-    const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp, recipe.episodeLevelUp]
-      .every(flag => flag === undefined || flag === false);
-    return exclusive && target.id === DECK_CHAOS_ELEMENT_CARD_ID && target.kind === DECK_CHAOS_ELEMENT_CARD_KIND
-      && Number.isInteger(source.rarity) && source.rarity > 5 && material.cardId === source.id
-      && material.count === 1 && others.length === 0 ? rows : null;
-  }
-  if (recipe.episodeLevelUp === true) {
-    const exclusive = [recipe.standardLevelUp, recipe.rareLevelUp, recipe.chaosConversion]
-      .every(flag => flag === undefined || flag === false);
-    return exclusive && DECK_EPISODE_GROWTH_SOURCES.get(target.id) === source.id && target.kind === 13
-      && source.level === 1 && isNormalDeckGrowthCard(source) && target.level === 1 && target.rarity === 6
-      && validQuestCardId(source.characterId) && validQuestCardId(target.characterId) && target.characterId !== source.characterId
-      && target.parentId === source.characterId && material.cardId === source.id && material.count === 10
-      && others.length === DECK_EPISODE_GROWTH_FRAGMENTS.length
-      && DECK_EPISODE_GROWTH_FRAGMENTS.every(([cardId, count], index) =>
-        others[index]?.cardId === cardId && others[index].count === count) ? rows : null;
-  }
-  if (target.kind !== 0 || !Number.isInteger(source.level) || !Number.isInteger(target.level)
-      || !validQuestCardId(source.characterId) || source.characterId !== target.characterId) return null;
-  if (recipe.standardLevelUp === true && recipe.rareLevelUp !== true) {
-    const count = DECK_NORMAL_GROWTH_COSTS[source.level - 1];
-    return count && material.cardId === source.id && material.count === count && others.length === 0
-      && target.level === source.level + 1 && isNormalDeckGrowthCard(source) && isNormalDeckGrowthCard(target) ? rows : null;
-  }
-  if (recipe.rareLevelUp !== true || recipe.standardLevelUp === true) return null;
-  if (target.rarity === 6) {
-    if (!isNormalDeckGrowthCard(source) || source.level !== 1 || target.level !== 1 || material.cardId !== source.id
-        || material.count !== 10 || others.length < 3 || others.length > 4
-        || others.some(row => !DECK_R1_FRAGMENTS.has(row?.cardId) || !DECK_R1_FRAGMENT_COUNTS.has(row.count))
-        || new Set(rows.map(row => row.cardId)).size !== rows.length) return null;
-    const total = rows.reduce((sum, row) => sum + row.count, 0);
-    return total === 40 || total === 50 ? rows : null;
-  }
-
-  const tier = target.level;
-  const allowed = DECK_LATER_RARE_FRAGMENTS[tier];
-  const [normal, ...fragments] = others;
-  if (!allowed || target.rarity !== tier + 5 || rows.length !== 5 || material.count !== 1 || normal?.count !== 10
-      || !validQuestCardId(material.cardId) || !validQuestCardId(normal.cardId) || material.cardId === normal.cardId
-      || (source.id !== material.cardId && source.id !== normal.cardId)
-      || !fragments.every((row, index) => row?.cardId === allowed.ids[index])
-      || !allowed.counts.some(counts => counts.every((count, index) => fragments[index].count === count))) return null;
-
-  // Flash offers the same recipe from either leading card, but both definitions must match the authored route.
-  const otherId = source.id === material.cardId ? normal.cardId : material.cardId;
-  const other = (await readDeckCharacterCatalog(new Set([otherId]), signal))?.get(otherId);
-  if (other?.kind !== 0 || other.characterId !== target.characterId) return null;
-  const previousRare = source.id === material.cardId ? source : other;
-  const normalCard = source.id === normal.cardId ? source : other;
-  return previousRare.level === tier - 1 && previousRare.rarity === tier + 4 && previousRare.nextCardId === target.id
-    && normalCard.level === tier && isNormalDeckGrowthCard(normalCard) ? rows : null;
+  if (!valid(rows)) return null;
+  if (recipe.consumes === undefined) return rows;
+  return valid(recipe.consumes) ? Object.assign(rows.slice(), { consumes: recipe.consumes }) : null;
 }
 
 function readLobbyLotResult(reply) {

@@ -857,6 +857,108 @@ def check_monster_coin(page, args):
         (args.screens / "native-monster-coin-proof.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
 
 
+def check_growth_tree(page, args):
+    """Coins and Reborn cards open RequirementsView like any CharaCard#isCompositable kind."""
+    ((player_id, flags),) = player(args.database, args.user)
+    (profile,) = avatar(args.database, player_id)
+    coin = args.case == "coin-fragment"
+    source_id = 10001 if coin else 2001
+    assert flags == 0 and profile[5:7] == (5, 5)
+
+    def read():
+        return snapshot(args, profile[0], player_id)
+
+    def binder(storage, card_id):
+        return [row[1] for row in storage["cards"] if row[0] == "Binder" and row[2] == card_id]
+
+    start = read()
+    equipped = [row for row in start["cards"] if row[0] == "Deck 1"]
+    assert [row[2] for row in equipped] == [21], equipped
+    assert len(binder(start, source_id)) == (6 if coin else 1)
+    trace = observe_growth_wire(page)
+    observe_chain_audio(page)
+    stage, sockets, errors = open_quest_fixture(
+        page, f"http://127.0.0.1:{args.port}", player_id, args.user,
+        args.password_file.read_text().rstrip("\r\n"), startup_records=True,
+    )
+    peers = tuple(sockets)
+    deck = open_hall(stage, "deck", "#lobby-deck-view")
+    track_library_session_key(args.database, player_id, trace)
+    frame = stage.bounding_box()
+    growth = deck.locator("#lobby-deck-growth")
+    opener = deck.locator("#lobby-deck-growth-open")
+    details = growth.locator("#lobby-deck-growth-details")
+    quantity = growth.locator("#lobby-deck-growth-quantity")
+    unlock = growth.locator("#lobby-deck-growth-unlock")
+    result = deck.locator("#lobby-deck-growth-result")
+    label = "coin-fragment" if coin else "reborn-empty"
+
+    def click(x, y):
+        page.mouse.click(frame["x"] + x, frame["y"] + y)
+
+    def shot(name):
+        page.mouse.move(frame["x"] + 550, frame["y"] + 640)
+        capture(stage, args.screens, f"native-{label}-{name}.png", animations="allow")
+
+    if coin:
+        click(432, 43)
+        expect(deck.locator("#lobby-deck-tab-other")).to_have_attribute("aria-pressed", "true")
+    deck.locator(f'#lobby-deck-binder button[data-card-id="{source_id}"]').first.click()
+    expect(opener).to_be_visible(timeout=TIMEOUT)
+    click(664, 308)
+    expect(growth).to_have_attribute("data-state", "browse", timeout=TIMEOUT)
+    expect(deck.locator(GROWTH_SOURCE)).to_be_visible(timeout=TIMEOUT)
+    targets = growth.locator("button[data-growth-target-id]")
+    ids = targets.evaluate_all("nodes => nodes.map(node => Number(node.dataset.growthTargetId))")
+    commands = []
+    if not coin:
+        # CharaCardRequirement.up_tree(2001) is empty: only the source card, no arrow and no exchange.
+        assert ids == [], ids
+        expect(unlock).to_be_hidden()
+        shot("tree")
+        click(736, 16)
+        expect(growth).to_be_hidden(timeout=TIMEOUT)
+    else:
+        assert ids == [10006], ids
+        assert stage_box(stage, targets.first) == [244, 158, 91.5, 128.5]
+        click(288, 220)
+        expect(targets.first).to_have_attribute("aria-pressed", "true")
+        expect(details).to_have_css("opacity", "1", timeout=TIMEOUT)
+        row = details.locator("[data-growth-material-id]")
+        assert row.evaluate_all("nodes => nodes.map(node => Number(node.dataset.growthMaterialId))") == [10001]
+        expect(row.first).to_have_attribute("data-owned-count", "6")
+        expect(row.first).to_have_attribute("data-required-count", "5")
+        expect(quantity).to_have_text("1")
+        expect(unlock).to_be_enabled()
+        shot("materials")
+        assert read() == start and trace["sent"] == []
+        stock = binder(start, 10001)
+        click(712, 584)
+        commands.append(packet(15, "ii", 10006, 10001))
+        expect(growth).to_have_attribute("data-state", "result", timeout=TIMEOUT)
+        expect(result).to_have_attribute("data-card-id", "10006")
+        expect(result).to_have_attribute("data-outcome", "confirmed")
+        expect(result).to_have_attribute("data-animation", "settled", timeout=TIMEOUT)
+        receipt = trace["replies"][-1]
+        assert trace["sent"] == commands and receipt["success"] and receipt["targetId"] == 10006
+        spent = receipt["lostInventoryIds"]
+        assert len(spent) == 5 and set(spent) <= set(stock), (spent, stock)
+        after = read()
+        expected = {row for row in start["cards"] if row[1] not in spent} | {("Binder", receipt["resultInventoryId"], 10006, 0)}
+        assert set(after["cards"]) == expected and after == dict(start, cards=after["cards"])
+        shot("result")
+        click(288, 607)
+        expect(growth).to_be_hidden(timeout=TIMEOUT)
+        if args.screens:
+            proof = {"before": start, "wire": trace["sent"], "receipt": receipt, "after": after}
+            (args.screens / "native-coin-fragment-proof.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
+    final = read()
+    close_hall(stage, "deck", deck)
+    assert read() == final and trace["sent"] == commands and tuple(sockets) == peers
+    assert not any(peer.is_closed() for peer in peers)
+    assert not errors, errors
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -867,7 +969,8 @@ def main():
     cases = {"rare-first": check_first_growth, "rare-first-short": check_first_growth, "rare-chain": check_rare_chain,
              "chaos-conversion": check_chaos_conversion, "episode-first": check_first_growth,
              "episode-first-short": check_first_growth, "next-matrix": check_next_matrix,
-             "monster-coin": check_monster_coin, "monster-coin-short": check_monster_coin, "monster-coin-high": check_monster_coin}
+             "monster-coin": check_monster_coin, "monster-coin-short": check_monster_coin, "monster-coin-high": check_monster_coin,
+             "coin-fragment": check_growth_tree, "reborn-empty": check_growth_tree}
     parser.add_argument("--case", choices=tuple(cases), default="rare-first")
     args = parser.parse_args()
     if args.screens:

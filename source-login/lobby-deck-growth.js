@@ -156,9 +156,7 @@ export function mountLobbyDeckGrowth(view, {
   }
 
   function maximumQuantity() {
-    const canExchange = selected?.standardLevelUp || selected?.rareLevelUp
-      || selected?.episodeLevelUp || selected?.chaosConversion || selected?.monsterConversion;
-    if (!canExchange || !selected.requirements.length) return 0;
+    if (!selected?.requirements?.length) return 0;
     return Math.min(exchangeLimit, ...selected.requirements.map(row => Math.floor(binderCount(row.cardId) / row.count)));
   }
 
@@ -483,7 +481,8 @@ export function mountLobbyDeckGrowth(view, {
   void Promise.all([entering, loadCards([...new Set(catalogIds)], signal)]).then(([, cards]) => {
     if (signal.aborted || growth.dataset.state !== 'loading') return;
     definitions = cards;
-    const positions = targetPositions[recipes.length - 1];
+    // RequirementsView#createCards lays out GrowthTree#up; an empty tree leaves only the source card and no arrow.
+    const positions = recipes.length ? targetPositions[recipes.length - 1] : [];
     if (!positions) throw new Error('Invalid growth tree');
     if (arrows[recipes.length]) draw(targets, arrows[recipes.length]);
     recipes.forEach((recipe, index) => {
