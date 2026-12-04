@@ -88,6 +88,10 @@ def main():
                         help="With --hold: wait until that player holds its cards in this drop phase")
     parser.add_argument("--flash-port", type=int, default=0,
                         help="Flash gateway port: an original Flash spectator joins at the same point and its stage is saved")
+    parser.add_argument("--flash-console", action="store_true",
+                        help="With --flash-port: save the Flash spectator's log.writeLog lines to flash-console.txt")
+    parser.add_argument("--host-trace", action="store_true",
+                        help="Save the native spectator's wire and battle DOM changes to watch-dom-trace.json every 30 s")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -123,6 +127,8 @@ def main():
                 context.close()
                 continue
             pages[role] = page
+            if role == "watch" and args.host_trace:
+                page.add_init_script(cf.HOST_TRACE)
             cm.tap_wire(page, origin)
             cm.login(page, origin, actor["name"], actor["password"])
         for page in pages.values():
@@ -139,7 +145,11 @@ def main():
         flash = record = None
         if args.flash_port:
             # The Flash spectator needs about 100 s to reach the room list, so it enters before the duel starts.
-            flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
+            sink = None
+            if args.flash_console:
+                console_file = (args.out / "flash-console.txt").open("w", buffering=1)
+                sink = lambda ms, level, text: console_file.write(f"{ms / 1000:10.3f} {level} {text}\n")
+            flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}", sink)
             cf.flash_login(flash, actors["flash"]["name"], actors["flash"]["password"])
             record = cf.Recorder(flash, args.out, every=1.0)
             record(force=True)
@@ -236,13 +246,17 @@ def main():
         for page in (host, guest):
             assert page.locator('.quest-battle-game-log-line[data-kind="chat"]').count() == 0
 
-        shots, last = 0, None
+        shots, last, trace_saved = 0, None, [time.monotonic()]
         deadline = time.monotonic() + args.seconds
         while time.monotonic() < deadline:
             cm.play_to_finish(players, args.out, seconds=3, aggressive=True, passive_guest=args.passive_guest,
                                   on_tick=shoot_buffs, attack_face={"host": args.host_attack_face}, hold=hold, meek=meek,
                                   move_face={"guest": args.guest_move_face}, stay=args.stay)
             state = battle_state(watcher)
+            if args.host_trace and time.monotonic() - trace_saved[0] > 30:
+                trace_saved[0] = time.monotonic()
+                (args.out / "watch-dom-trace.json").write_text(json.dumps(watcher.evaluate(
+                    "({ wire: globalThis.__wire ?? [], trace: globalThis.__trace ?? [] })")))
             if state != last:
                 last = state
                 shots += 1
