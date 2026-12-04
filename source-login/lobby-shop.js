@@ -364,7 +364,8 @@ export function mountLobbyShop(host, { session, signal, onBack, onPurchaseError,
     const afterGems = add(chrome, 'span', 'lobby-shop-after-gems', 'lobby-shop-gems');
     const walletCoins = coinLabels(chrome, 'coins', 89, 602, catalog.coinNames);
     let balance = session.initialData.avatar?.gems;
-    let items = session.readAvatarItems?.();
+    // ShopView.createItemData shows ShopItemListPanel, whose BaseItemListPanel.init sorts the shared items.
+    let items = session.sortAvatarItems?.() ?? session.readAvatarItems?.();
     let parts = session.readAvatarParts?.();
     let eventCards = session.readLobbyEventCards?.();
     let weapons = session.readLobbyWeaponCards?.();

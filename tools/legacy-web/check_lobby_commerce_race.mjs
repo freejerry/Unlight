@@ -228,7 +228,7 @@ test('a physical AP potion can settle while the original Darkroom award is held'
   t.after(() => session.close());
   const draw = session.drawLobbyDarkroom(0);
   feed(ticket, ...prizeGrants);
-  assert.deepEqual(owned(), [18, 24, 6, 7]);
+  assert.deepEqual(owned(), [24, 18, 6, 7]);
   const view = new AbortController();
   const use = session.useLobbyAvatarItem(18, { signal: view.signal });
   assert.deepEqual(writes, ['001e00', '001200000012']);
@@ -254,7 +254,7 @@ test('the held potion retains the mutation lease when the draw settles first', a
   const use = session.useLobbyAvatarItem(18);
   feed(ticket, ...prizeGrants, prize);
   await draw;
-  assert.deepEqual(owned(), [18, 24, 6, 7]);
+  assert.deepEqual(owned(), [24, 18, 6, 7]);
   await assert.rejects(session.drawLobbyDarkroom(0), { kind: 'busy' });
   await assert.rejects(session.openQuestScene(), { kind: 'busy' });
   await assert.rejects(session.useLobbyAvatarItem(24), { kind: 'busy' });
@@ -292,7 +292,7 @@ test('full-AP potion waits for its own complete refresh after an earlier batch',
   assert.equal(settled, false);
   feed(fullAPRefresh.at(-1));
   await use;
-  assert.deepEqual(owned(), [3, 18, 24]);
+  assert.deepEqual(owned(), [24, 18, 3]);
   assert.equal(session.canUseLobbyAvatarItem(18), true);
 });
 
@@ -303,7 +303,7 @@ test('a physical SC28 confirms consumption even when the potion started at a kno
   assert.deepEqual(writes, ['001200000012', '0011']);
   feed(potionEnergy, potion, ...fullAPRefresh);
   assert.deepEqual(await use, { inventoryId: 18, itemId: 3 });
-  assert.deepEqual(owned(), [3, 24]);
+  assert.deepEqual(owned(), [24, 3]);
 });
 
 test('an incomplete full-AP refresh remains uncertain after timeout or a late tail', async t => {
@@ -315,7 +315,7 @@ test('an incomplete full-AP refresh remains uncertain after timeout or a late ta
   t.mock.timers.tick(8000);
   await use;
   feed(fullAPRefresh.at(-1));
-  assert.deepEqual(owned(), [3, 18, 24]);
+  assert.deepEqual(owned(), [24, 18, 3]);
   assert.equal(session.canUseLobbyAvatarItem(18), false);
 });
 
@@ -329,7 +329,9 @@ test('original Fairy and Ancient Potions restore three or ten AP, clamp, and pre
   assert.equal(session.refreshLobbyAvatar(), true);
   feed('001100000002000006fa', '001100000002000006fb', ...refreshTail);
   const expectedWrites = ['0011'];
-  let remaining = rows.map(([inventoryId]) => inventoryId);
+  // Avatar.itemsInitialize sorts the physical list by item id (unstable sortOn).
+  let remaining = owned();
+  assert.deepEqual(remaining.map(id => rows.find(([inventoryId]) => inventoryId === id)[1]), [1, 1, 2, 2, 2, 3, 3, 9]);
   const successes = [
     [5, 1, 5, 1752, '001200000005', '001100000005000006d8', '001c00000005'],
     [7, 2, 15, 1744, '001200000007', '00110000000f000006d0', '001c00000007'],
@@ -372,7 +374,7 @@ test('original Fairy and Ancient Potions restore three or ten AP, clamp, and pre
     assert.equal(session.readAvatarItems(), stock);
     assert.equal(session.canUseLobbyAvatarItem(inventoryId), true);
   }
-  assert.deepEqual(owned(), [3, 4, 8, 9, 10]);
+  assert.deepEqual(owned(), remaining);
 });
 
 for (const [label, invalid] of [
@@ -416,7 +418,7 @@ test('a Shop purchase retains its original exclusive lease and physical coin deb
   feed('001e00003bca0000000000000001', paidCoins, '0019000003e8');
   assert.equal((await purchase).coinInventoryIds.length, 11);
   assert.deepEqual(session.initialData.deckCollection.binder, []);
-  assert.deepEqual(owned(), [3, 18, 24]);
+  assert.deepEqual(owned(), [24, 18, 3]);
 });
 
 test('session shutdown cancels both unresolved receipt waiters', async () => {
@@ -595,4 +597,23 @@ test('Premium rejects a changed quote before buying and never repeats an unmatch
   await assert.rejects(session.buyLobbyShopItem(article), { kind: 'lobby-shop-uncertain' });
   assert.deepEqual(writes, ['001300000000', '001300000000', '0014000000000000002600000001']);
   assert.deepEqual(session.initialData.deckCollection.binder, binder);
+});
+
+test('grants append to the physical item list until an item panel sorts it again', async t => {
+  const items = [[3, 9], [18, 3], [24, 2], [30, 9]].map(([inventoryId, itemId]) => ({ inventoryId, itemId, state: 0 }));
+  const { session, owned, feed } = authenticatedLobby({ items });
+  t.after(() => session.close());
+  const itemIds = () => session.readAvatarItems().rows.map(row => row.itemId);
+  assert.deepEqual(itemIds(), [2, 3, 9, 9]); // Avatar.itemsInitialize
+  const draw = session.drawLobbyDarkroom(0);
+  feed(ticket, ...prizeGrants);
+  assert.deepEqual(owned(), [24, 18, 30, 6, 7]); // AvatarItemInventory splices and appends.
+  const before = session.readAvatarItems();
+  const sorted = session.sortAvatarItems(); // BaseItemListPanel.init
+  assert.notEqual(sorted, before);
+  assert.equal(session.readAvatarItems(), sorted);
+  assert.deepEqual(itemIds(), [2, 3, 4, 4, 9]);
+  assert.deepEqual(owned().slice().sort((a, b) => a - b), [6, 7, 18, 24, 30]);
+  feed(prize);
+  await draw;
 });

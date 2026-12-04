@@ -60,11 +60,15 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
     // GameServer and WatchServer queue one Dialogue, which OpeningPop shows in the player's balloon.
     openingDialogues: { player: opening.startDialogue ?? '', foe: '', playerId: opening.startDialogueId ?? 0 },
   };
-  return view => mountMatchBattleOpening(view, {
-    assets, layers, encounter, definitions, signal, matchPlay: play,
-    sourceAvatar: audience ? opponentAvatar : sourceAvatar, opponentAvatar: audience ? hostAvatar : opponentAvatar,
-    watch: audience ? { ownerName: room.players[0].name, leave: () => duel.leave() } : undefined,
-    loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, readMatchReward: () => duel.reward, readRewardLevel,
-    avatarName: session.initialData?.avatar?.name ?? '',
-  });
+  return view => {
+    // GameView.loading shows the DuelTable's ResultScene, whose WindowItemListPanel.init sorts the items.
+    session.sortAvatarItems?.();
+    return mountMatchBattleOpening(view, {
+      assets, layers, encounter, definitions, signal, matchPlay: play,
+      sourceAvatar: audience ? opponentAvatar : sourceAvatar, opponentAvatar: audience ? hostAvatar : opponentAvatar,
+      watch: audience ? { ownerName: room.players[0].name, leave: () => duel.leave() } : undefined,
+      loadCards, onBattleFinish, onBattleSound, onAlert, returnFromBattle, readMatchReward: () => duel.reward, readRewardLevel,
+      avatarName: session.initialData?.avatar?.name ?? '',
+    });
+  };
 }

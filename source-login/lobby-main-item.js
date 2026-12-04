@@ -1,7 +1,6 @@
 import { mountAvatarLayer } from './avatar-layer.js';
 import { playBackClick } from './bgm.js';
 import { formatPartDuration, loadItemInventoryData, projectMainItemInventory } from './item-inventory-data.js';
-import { flashNumericSort } from '/quest-data.js';
 
 const art = new URL('./lobby-main-item-art/', import.meta.url);
 const categoryLabels = { items: '道具', body: '身體', clothes: '服飾', accessories: '裝飾品' };
@@ -11,41 +10,6 @@ const detailPositions = {
   timing: [-10, 494, 135, 30], caption: [145, 463, 165, 100],
 };
 const empty = { status: 'unknown', rows: [] };
-const itemOrders = new WeakMap();
-const byItemId = row => row.itemId;
-
-function orderMainItems(session, snapshot, entering = false) {
-  if (snapshot.status !== 'ready') {
-    itemOrders.delete(session);
-    return snapshot;
-  }
-  let order = itemOrders.get(session);
-  if (!order) {
-    // Avatar.itemsInitialize sorts the complete inventory before the first ItemListPanel opens.
-    order = { source: snapshot, rows: flashNumericSort(snapshot.rows, byItemId) };
-    itemOrders.set(session, order);
-  } else if (order.source !== snapshot) {
-    const additions = new Map(snapshot.rows.map(row => [row.inventoryId, row]));
-    const surviving = [];
-    for (const { inventoryId } of order.rows) {
-      const row = additions.get(inventoryId);
-      if (row) surviving.push(row);
-      additions.delete(inventoryId);
-    }
-    // Flash splices consumed copies and appends grants without resorting the physical list.
-    order.source = snapshot;
-    order.rows = [...surviving, ...additions.values()];
-  }
-  if (entering) order.rows = flashNumericSort(order.rows, byItemId);
-  return { ...snapshot, rows: order.rows };
-}
-
-export function initializeMainItemOrder(session) {
-  if (itemOrders.has(session)) return;
-  const snapshot = session?.readAvatarItems?.();
-  if (snapshot) orderMainItems(session, snapshot);
-}
-
 function add(parent, tag, id, className) {
   const node = parent.ownerDocument.createElement(tag);
   if (id) node.id = `lobby-main-item-${id}`;
@@ -615,7 +579,9 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
     }
 
     function update(entering = false) {
-      inventory = projectMainItemInventory({ itemsSnapshot: orderMainItems(session, itemsSnapshot, entering), partsSnapshot, metadata });
+      // ItemListPanel.init sorts the shared inventory; later grants and uses edit the tiles in place.
+      if (entering) itemsSnapshot = session?.sortAvatarItems?.() ?? itemsSnapshot;
+      inventory = projectMainItemInventory({ itemsSnapshot, partsSnapshot, metadata });
       render();
     }
     update(true);

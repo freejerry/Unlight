@@ -6315,6 +6315,10 @@ export function observeWatchDuel(watchSocket, opening, { signal, onFinish, onSpe
   });
 }
 
+function flashItemMap(rows) {
+  return new Map(flashNumericSort(rows ?? [], item => item.itemId).map(item => [item.inventoryId, item]));
+}
+
 function activeSession(auth, channels, playerId, sessionKey, { questData, avatarItemInventory, avatarPartInventory, ...initialData },
   attachLobbyAvatar, lobbyStartupComplete, startupLobbyEvents, achievementRecords, rankingSink = {}) {
   const lobby = channels.find(({ port }) => port === LOBBY_PORT);
@@ -6366,7 +6370,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let adventure = null;
   const boundQuestDecks = new Map();
   const confirmedQuestAwards = new Set();
-  let avatarItems = new Map((avatarItemInventory ?? []).map(item => [item.inventoryId, item]));
+  // AvatarItemInventory.__items: Avatar.itemsInitialize sorts it, grants append and removals splice.
+  let avatarItems = flashItemMap(avatarItemInventory);
   let avatarItemStatus = avatarItemInventory ? 'ready' : 'unknown';
   let avatarItemSnapshot = itemSnapshot();
   let libraryResultPortraits = resultPortraitSnapshot();
@@ -6437,7 +6442,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   }
 
   function replaceAvatarItems(rows) {
-    avatarItems = new Map((rows ?? []).map(item => [item.inventoryId, item]));
+    avatarItems = flashItemMap(rows);
     avatarItemStatus = rows ? 'ready' : 'unknown';
     publishAvatarItems();
   }
@@ -10781,6 +10786,14 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return achievementRecords.subscribe(listener, options);
     },
     readAvatarItems() {
+      return avatarItemSnapshot;
+    },
+    // BaseItemListPanel.init sorts the shared inventory (unstable sortOn) each time an item panel is built:
+    // the item page, the shop, the first quick item window and every duel's ResultScene.
+    sortAvatarItems() {
+      if (avatarItemStatus !== 'ready') return avatarItemSnapshot;
+      avatarItems = flashItemMap([...avatarItems.values()]);
+      publishAvatarItems();
       return avatarItemSnapshot;
     },
     subscribeAvatarItems(listener, { signal } = {}) {

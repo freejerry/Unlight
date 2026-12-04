@@ -17,7 +17,7 @@ const SETTLED_REWARD = Object.freeze({
 
 /** RaidView.loading: the stage, cards and stands of the boss duel a verified sc_determine_session opened. */
 export async function prepareRaidOpening(duel, {
-  raidView, sourceAvatar, signal, onBattleFinish, onBattleSound, returnFromBattle, raidHud,
+  raidView, sourceAvatar, signal, onBattleFinish, onBattleSound, returnFromBattle, raidHud, session,
 }) {
   const { opening, play, avatarBefore } = duel;
   const { stage, playerCardIds, opponentCardIds, deckSize, distance, opponentName } = opening;
@@ -53,8 +53,12 @@ export async function prepareRaidOpening(duel, {
     // RaidServer queues the one start dialogue, which RaidController sends empty.
     openingDialogues: { player: opening.startDialogue ?? '', foe: '' },
   };
-  return view => mountRaidBattleEntry(view, raidView, {
-    assets: battle, layers, encounter, definitions, signal, matchPlay: play, sourceAvatar,
-    loadCards, onBattleFinish, onBattleSound, returnFromBattle, readMatchReward: () => SETTLED_REWARD, readRewardLevel, raidHud,
-  });
+  return view => {
+    // RaidView.loading shows the DuelTable's ResultScene, whose WindowItemListPanel.init sorts the items.
+    session?.sortAvatarItems?.();
+    return mountRaidBattleEntry(view, raidView, {
+      assets: battle, layers, encounter, definitions, signal, matchPlay: play, sourceAvatar,
+      loadCards, onBattleFinish, onBattleSound, returnFromBattle, readMatchReward: () => SETTLED_REWARD, readRewardLevel, raidHud,
+    });
+  };
 }

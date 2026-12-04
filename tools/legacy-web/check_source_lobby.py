@@ -3747,10 +3747,48 @@ def check_main_item_ap_medicines(page, origin, database, name, password, directo
         (directory / "native-main-item-ap-medicines-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 
 
+def flash_numeric_sort(rows, by):
+    """web-client/quest-data.js flashNumericSort: AS3 Array.sortOn(NUMERIC), which is not stable."""
+    rows = list(rows)
+
+    def sort(start, end):
+        while end - start > 3:
+            middle = start + (end - start) // 2
+            rows[start], rows[middle] = rows[middle], rows[start]
+            pivot, left, right = by(rows[start]), start, end
+            while True:
+                left += 1
+                while left < end and by(rows[left]) <= pivot:
+                    left += 1
+                right -= 1
+                while right > start and by(rows[right]) >= pivot:
+                    right -= 1
+                if right < left:
+                    break
+                rows[left], rows[right] = rows[right], rows[left]
+            rows[start], rows[right] = rows[right], rows[start]
+            if right - start < end - left:
+                sort(start, right)
+                start = left
+            else:
+                sort(left, end)
+                end = right
+        for i in range(start + 1, end):
+            j = i
+            while j > start and by(rows[j - 1]) > by(rows[j]):
+                rows[j - 1], rows[j] = rows[j], rows[j - 1]
+                j -= 1
+
+    sort(0, len(rows))
+    return rows
+
+
 def item_window_groups(rows):
     groups = {}
     basis = {1, 2, 3, 25, 26, 27, 28}
-    for physical, definition, _ in rows:
+    # Avatar.itemsInitialize and the window's BaseItemListPanel.init sort the physical list; getInventory
+    # then sends the first copy in that order.
+    for physical, definition, _ in flash_numeric_sort(rows, lambda row: row[1]):
         if definition in basis:
             groups.setdefault(definition, []).append(physical)
     return [[item, len(copies), copies[0]] for item, copies in sorted(groups.items())]

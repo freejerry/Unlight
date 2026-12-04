@@ -5,7 +5,7 @@ import { mountLobbyDarkroom } from './lobby-darkroom.js';
 import { mountLobbyDeck } from './lobby-deck.js';
 import { loadItemInventoryData } from './item-inventory-data.js';
 import { mountLobbyLibrary } from './lobby-library.js';
-import { initializeMainItemOrder, mountLobbyMainItem } from './lobby-main-item.js';
+import { mountLobbyMainItem } from './lobby-main-item.js';
 import { mountLobbyShop } from './lobby-shop.js';
 import { mountLobbyTutorial } from './lobby-tutorial.js';
 import { mountMatch } from './match.js';
@@ -432,7 +432,6 @@ function returnToTitle(session, reason, focus = true) {
 
 function showLobby(session, returnFocus) {
   if (activeSession !== session || !session.initialData?.avatar) return;
-  initializeMainItemOrder(session);
   changeScreen('lobby');
   const fadeIn = Boolean(returnFocus) && !reducedMotion.matches;
   cleanupScreen = mountLobby(postLogin, {
@@ -751,7 +750,7 @@ async function openLobbyScene(session, name) {
           if (!openingSignal.aborted && lobbyRoute === route) checkDuelOperation(session);
         }, { signal: openingSignal });
         const open = await prepareRaidOpening(receipt, {
-          raidView, sourceAvatar, signal: openingSignal,
+          raidView, sourceAvatar, signal: openingSignal, session,
           onBattleFinish() {
             if (!openingSignal.aborted && lobbyRoute === route) changeSoundscape('silent');
           },

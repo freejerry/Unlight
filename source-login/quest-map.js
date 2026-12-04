@@ -778,6 +778,8 @@ function setupQuestDetails(view, {
         const lifetime = activeBattle = new AbortController();
         const battleSignal = AbortSignal.any([lifetime.signal, signal]);
         const settlementArt = loadResultAssets();
+        // QuestView.loading shows the DuelTable's ResultScene, whose WindowItemListPanel.init sorts the items.
+        session?.sortAvatarItems?.();
         void mountQuestBattleEntry(view, board, {
           encounter, landSlot: ownAdventure.slot, layers, assets: battleAssets, signal: battleSignal, scene, loadCards,
           avatarName: readAvatarName?.() ?? '',

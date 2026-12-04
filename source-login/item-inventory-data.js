@@ -9,7 +9,7 @@ export async function loadItemInventoryData(signal) {
   return response.json();
 }
 
-function group(rows, definitions, key) {
+function group(rows, definitions, key, byId = true) {
   const groups = new Map();
   for (const row of rows) {
     const id = row[key];
@@ -20,7 +20,7 @@ function group(rows, definitions, key) {
       saved.last = row;
     } else groups.set(id, { id, definition: definitions[id], row, ownedCount: 1, last: row });
   }
-  return [...groups.values()].sort((a, b) => a.id - b.id);
+  return byId ? [...groups.values()].sort((a, b) => a.id - b.id) : [...groups.values()];
 }
 
 export function projectMainItemInventory({ itemsSnapshot = unavailable, partsSnapshot = unavailable, metadata }) {
@@ -29,7 +29,8 @@ export function projectMainItemInventory({ itemsSnapshot = unavailable, partsSna
     ...metadata.tabs.body, ...metadata.tabs.clothes, ...metadata.tabs.accessories,
   ].map(({ kind }) => [kind, []]));
 
-  for (const { id, definition, row, ownedCount } of group(itemsSnapshot.rows, metadata.items, 'itemId')) {
+  // The session keeps Flash's physical order: sorted when the panel was built, then grants appended.
+  for (const { id, definition, row, ownedCount } of group(itemsSnapshot.rows, metadata.items, 'itemId', false)) {
     // BaseItemListPanel sends result-image tickets to Special. ItemListPanel does not add aliases.
     const category = definition.kind === 5 ? 3 : definition.kind;
     items[category]?.push({ id, definition, row, count: ownedCount, ownedCount });

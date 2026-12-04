@@ -63,17 +63,34 @@ function slide(panel, from, to, duration, easing, signal) {
   });
 }
 
-function groupItems(snapshot, definitions) {
-  const groups = new Map();
-  // Source sorts by master item ID and looks up the first matching physical copy.
-  for (const row of [...snapshot.rows].sort((a, b) => a.itemId - b.itemId)) {
-    const definition = definitions[row.itemId];
-    if (definition?.kind !== 0) continue;
+function groupItems(snapshot, definitions, tiles) {
+  const groups = new Map(tiles.map(id => [id, null]));
+  // WindowItemListPanel.useItemHandler sends AvatarItemInventory.getInventory: the first physical copy.
+  for (const row of snapshot.rows) {
+    if (!groups.has(row.itemId)) continue;
     const group = groups.get(row.itemId);
     if (group) group.count++;
-    else groups.set(row.itemId, { row, definition, count: 1 });
+    else groups.set(row.itemId, { row, definition: definitions[row.itemId], count: 1 });
   }
+  for (const [id, group] of groups) if (!group) groups.delete(id);
   return groups;
+}
+
+// ItemListView builds one WindowItemListPanel per visit. Its init sorts the shared inventory once; afterwards
+// a grant of a kind it does not list appends a tile and a kind used up loses its tile (BaseItemListPanel handlers).
+function followQuickTiles(saved, session, definitions) {
+  if (saved.tiles) return;
+  saved.tiles = [];
+  function follow(snapshot) {
+    const present = [];
+    for (const { itemId } of snapshot?.rows ?? []) {
+      if (definitions[itemId]?.kind === 0 && !present.includes(itemId)) present.push(itemId);
+    }
+    const kept = saved.tiles.filter(id => present.includes(id));
+    saved.tiles = [...kept, ...present.filter(id => !kept.includes(id))];
+  }
+  follow(session?.sortAvatarItems?.() ?? session?.readAvatarItems?.());
+  session?.subscribeAvatarItems?.(follow);
 }
 
 export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMutate, onOpen, onClose, onRowClick, onUse,
@@ -172,8 +189,9 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     const prev = artButton(panel, 'prev', '上一頁', manifest.controls.back);
     const next = artButton(panel, 'next', '下一頁', manifest.controls.next);
     let selected = null;
+    followQuickTiles(saved, session, manifest.items);
     let snapshot = session?.readAvatarItems?.() ?? empty;
-    let groups = groupItems(snapshot, manifest.items);
+    let groups = groupItems(snapshot, manifest.items, saved.tiles);
     let cooldown = 0;
     let pointerUsed = false;
     const instance = { shell, panel, controller, opening, x, start, refreshSelection };
@@ -293,7 +311,7 @@ export function mountLobbyItem(view, { session, trigger, signal, canOpen, canMut
     releaseCooldown();
     session?.subscribeAvatarItems?.(nextSnapshot => {
       snapshot = nextSnapshot;
-      groups = groupItems(snapshot, manifest.items);
+      groups = groupItems(snapshot, manifest.items, saved.tiles);
       paint();
     }, { signal: scope });
     shell.showModal();
