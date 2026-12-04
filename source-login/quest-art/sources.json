@@ -24057,6 +24057,124 @@
       "width": 29,
       "height": 29,
       "sha256": "f1f16fd2740572759fc168daf27641ba605ce8103b2ca79df698c155d2d9fde3"
+    },
+    "quest-battle-stage12-far.png": {
+      "source": "data/image/bg/bg_btl03b.swf",
+      "sourceSha256": "b31832a345a40dd56d08b9d3fd6af2163ddee98d3103e9dfe4cce9ee1761a56a",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepth": 4,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 680,
+      "sha256": "78553e0943b9939dfa661bf025fa9e602904048fa673f11bc6a8815a5f38c8c8"
+    },
+    "quest-battle-stage14-gate.png": {
+      "source": "data/image/bg/bg_btl50a.swf",
+      "sourceSha256": "2e1a8f8195585ebf47fac4f9e1222eb111d1f79dd23c8a8a2a2d780ff232fa10",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        2
+      ],
+      "bitmapIds": [
+        1
+      ],
+      "sourceDepth": 1,
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 680,
+      "sha256": "cfc7d6a0de3b3a6f261e386fedb98f437419bf389ec4853e63e8c72a78ed7f3e"
+    },
+    "quest-battle-stage14-front.png": {
+      "source": "data/image/bg/bg_btl50a.swf",
+      "sourceSha256": "2e1a8f8195585ebf47fac4f9e1222eb111d1f79dd23c8a8a2a2d780ff232fa10",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        30,
+        32
+      ],
+      "bitmapIds": [
+        31
+      ],
+      "sourceDepths": [
+        9,
+        10
+      ],
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 680,
+      "sha256": "96f7c70480008f49bfe9059719efcb6a88217074b03a696877be2b30b128f2e0"
+    },
+    "quest-battle-stage14-swirl.png": {
+      "source": "data/image/bg/bg_btl50a.swf",
+      "sourceSha256": "2e1a8f8195585ebf47fac4f9e1222eb111d1f79dd23c8a8a2a2d780ff232fa10",
+      "sourceFrame": 1,
+      "coordinateSpace": "stage",
+      "shapeIds": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28
+      ],
+      "sourceDepth": 3,
+      "spriteId": 29,
+      "sourceFrames": [
+        1,
+        7,
+        13,
+        19,
+        25,
+        31,
+        37,
+        43,
+        49,
+        55,
+        61,
+        67
+      ],
+      "framesPerPose": 6,
+      "animation": {
+        "columns": 4,
+        "frameCount": 12,
+        "framesPerSecond": 6.8
+      },
+      "x": 0.0,
+      "y": 0.0,
+      "width": 760,
+      "height": 570,
+      "sha256": "18ab9446e8b0444dceeae2a91882b02abf1ebd15167dec776b658f8f32e6f1eb"
     }
   },
   "searchThumbnails": {
@@ -26430,6 +26548,68 @@
           }
         ],
         "bgm": "/public/sound/bgm/bgm009.mp3"
+      },
+      "12": {
+        "layers": [
+          {
+            "file": "quest-battle-stage12-far.png",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 680,
+            "depth": 0
+          },
+          {
+            "file": "quest-battle-fog-mist.png",
+            "x": 0.0,
+            "y": 56.0,
+            "width": 760.0,
+            "height": 386.0,
+            "depth": 3,
+            "drift": {
+              "tileWidth": 380,
+              "tileHeight": 386,
+              "shift": 380,
+              "frameCount": 239,
+              "framesPerSecond": 40.8
+            }
+          }
+        ],
+        "bgm": "/public/sound/bgm/bgm010.mp3"
+      },
+      "14": {
+        "layers": [
+          {
+            "file": "quest-battle-stage14-gate.png",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 680,
+            "depth": 0
+          },
+          {
+            "file": "quest-battle-stage14-swirl.png",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 570,
+            "depth": 0,
+            "animation": {
+              "columns": 4,
+              "frameCount": 12,
+              "framesPerSecond": 6.8
+            }
+          },
+          {
+            "file": "quest-battle-stage14-front.png",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 760,
+            "height": 680,
+            "depth": 0
+          }
+        ],
+        "bgm": "/public/sound/bgm/bgm000.mp3"
       }
     },
     "common": [

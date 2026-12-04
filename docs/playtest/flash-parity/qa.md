@@ -1091,6 +1091,10 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case add-pass
 
 商店 #11 的瀏覽器測例會讀取 780×680 舞台的四分之一尺寸縮圖，核對買入兩張前後的像素。Q568 以古魯瓦爾多 R5 跑 `--quest-high-low high` 時，猜中後核對 `0/6`，送出領取後暫緩真 `SC126` 並放行 `SC38`。核對中央和候補原卡面都顯示 `1/6`，SQLite 只新增一張實體，結算控制維持隱藏。放行 `SC126` 後再核對領取結果及同一張卡。 [商店取樣](/workspace/shared/unlight-web-port/flash-parity/next-progress-rewards-shop/shop/quarter-stage-samples.json) · [兩版暫緩回覆的封包與畫面](/workspace/shared/unlight-web-port/flash-parity/next-progress-sc38/README.md)
 
+### 重跑戰鬥舞台 12、14
+
+`python3 -B tools/legacy-web/capture_quest_buffs.py --port <閘道> --server <Ruby 工作目錄> --out <輸出> --map 23 --quest 580 --roster 131` 進漆黑的沼澤（舞台 12）。舞台 14 的格子都在深處：把 Ruby 主資料庫副本的 `quests.quest_land_id_0_1`（Quest 584）改成 20194 後以 `--master` 啟動新的工作目錄，閘道也要讀同樣改過的任務目錄（閘道從 `app/server/data/csv/{ja,tcn}/Quests.csv` 讀，用暫存副本並在包裝腳本設定 `serve.SERVER_CSV`，不要改程式庫內的 CSV），再用 `--quest 584`。只改資料庫或只改目錄時，新版會因首格舞台不符而顯示「無法確認地形移動結果」。
+
 ## 待驗收
 
 - 建立同一次發布的原版↔固定舞台配對，固定帳號類型、XML、DPR、視窗、音訊設定和合成擷取時點。對登入、建角、教學與大廳核對實際像素、焦點、圖層、文字及畫格。已知偏差包含 Logo 取樣捨入、裝置字型及台外署名。 [固定舞台已知差異](../../../source-login/README.md)

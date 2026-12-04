@@ -181,6 +181,24 @@ function drawStageLayer(battle, source, signal, tracks) {
     tracks.push({ clip, sheet, width, height, frameCount, columns, framesPerSecond, frame: 0 });
     return;
   }
+  if (source.drift) {
+    // Stage 12's NearBG is bg_btl03b_mist.swf, the fog's mist: one tile drifting right by its width over the timeline.
+    const { x, y, width, height, depth, drift: { tileWidth, tileHeight, shift, frameCount, framesPerSecond } } = source;
+    const clip = layer(battle, 'quest-battle-stage-mist', depth);
+    place(clip, x, y, width, height);
+    clip.style.overflow = 'hidden';
+    const strip = document.createElement('div');
+    strip.style.position = 'absolute';
+    place(strip, -shift, 0, width + shift * 2, height);
+    strip.style.background = `url("${new URL(source.file, art)}") 0 0 / ${tileWidth}px ${tileHeight}px repeat-x`;
+    clip.append(strip);
+    if (!reduced()) {
+      const animation = strip.animate([{ translate: '0 0' }, { translate: `${shift}px 0` }],
+        { duration: frameCount * 1000 / framesPerSecond, iterations: Infinity });
+      signal.addEventListener('abort', () => animation.cancel(), { once: true });
+    }
+    return;
+  }
   if (!source.scroll || reduced()) {
     sprite(battle, source);
     return;

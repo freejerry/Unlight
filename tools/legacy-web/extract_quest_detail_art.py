@@ -173,6 +173,7 @@ SOURCE_DIGESTS = {
     "bg_btl00a_book": "34615ce7fe027f31b3ff7f858bcb677d457cc698a47fdf857c48dcc2728187ba",
     "bg_btl02a": "6efa988629c9288fecac1b529d6dba7c58c98a5062e9000bf0e9c6c9597fc927",
     "bg_btl03a": "2a46c9649848ac593073f801fd90bb5a8e3414b77c4e88bd38b90feb8fe25f12",
+    "bg_btl03b": "b31832a345a40dd56d08b9d3fd6af2163ddee98d3103e9dfe4cce9ee1761a56a",
     "bg_btl03b_mist": "eb3e98e9e454333897c05dc5ed7f76c6ffcb7bdc38969b6b414f83d123915562",
     "bg_btl04a": "4a67eda6066500ec2fd413af4330f74dc82dc18218409d17dbc2866c36127e7c",
     "bg_btl05a": "e9f589d461c03b1ea553e6b528886bc3898f82f3a54ab644a34e7229c9bb7d03",
@@ -186,6 +187,7 @@ SOURCE_DIGESTS = {
     "bg_btl11a": "94ed3904e83f1c63821174378456ee10f8ddea1566c2de1219658159d84d910f",
     "bg_btl11a_book": "1e278239f01ed3a2f8fbb4ca695552396ccb2a8ecd769031f62c2b890740c8a5",
     "bg_btl12a": "9f5f76fab4ebccdcbd49f51a31bb8ac369d064fff98f6aaab5cbd238de9aa256",
+    "bg_btl50a": "2e1a8f8195585ebf47fac4f9e1222eb111d1f79dd23c8a8a2a2d780ff232fa10",
     "bg_btl99a": "a78bded2dd2c5a2a84aef6506961c039fc1489df6291e13afb7c9934a4d2a531",
     "bg_btl99b": "865268adb3a6df5528e2a62374cc16a9024d072f76a2531c6b621080be637158",
     "base": "6289d7c6fe19a62c45692474c692aee1807b59773bb414b9d4b311d87ac9ab5e",
@@ -557,7 +559,7 @@ SOURCE_DIGESTS = {
 }
 BATTLE_SOURCE_DIRS = {
     **dict.fromkeys(("bg_btl00a", "bg_btl00a_far", "bg_btl00a_book", "bg_btl01a", "bg_btl01a_book", "bg_btl02a", "bg_btl03a",
-                     "bg_btl03b_mist",
+                     "bg_btl03b", "bg_btl03b_mist", "bg_btl50a",
                      "bg_btl04a", "bg_btl05a", "bg_btl06a", "bg_btl07a", "bg_btl08a", "bg_btl09a_far",
                      "bg_btl09a_cloud", "bg_btl09a", "bg_btl09a_book", "bg_btl11a", "bg_btl11a_book", "bg_btl12a",
                      "bg_btl99a", "bg_btl99b"), "bg"),
@@ -1886,6 +1888,56 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         return [dict(battle_art(stone, f"stage13-{name}", [part], sourceDepth=int(part["depth"])), depth=0)
                 for name, part in zip(("stone", "overlay"), placements, strict=True)]
 
+    def stage12_battle_layers():
+        # FarBG shows bg_btl03b as it is: its 239 root frames all hold the same swamp. NearBG adds the same
+        # bg_btl03b_mist movie that the fog field status shows, and the original client lets it drift there too.
+        swamp = movie("bg_btl03b")
+        (_, (ground,)), *rest = timeline(swamp.root)
+        if ground["depth"] != "4" or any(contents != [ground] for _, contents in rest):
+            raise ValueError("Unexpected original stage 12 FarBG composition")
+        far = battle_art(swamp, "stage12-far", [ground], crop=(0, 0, 15200, 13600), sourceDepth=4)
+        mist = fog_mist()
+        tile = mist["tile"]
+        drift = dict(tileWidth=tile["width"], tileHeight=tile["height"], shift=mist["shift"],
+                     frameCount=mist["frameCount"], framesPerSecond=mist["framesPerSecond"])
+        near = dict(file=tile["file"], x=mist["x"], y=mist["y"], width=mist["width"], height=mist["height"], depth=3,
+                    drift=drift)
+        return [dict(far, depth=0), near]
+
+    def stage14_battle_layers():
+        gate = movie("bg_btl50a")
+        (_, placements), = timeline(gate.root)
+        if [part["depth"] for part in placements] != ["1", "3", "9", "10"]:
+            raise ValueError("Unexpected original stage 14 FarBG composition")
+        stage = (0, 0, 15200, 13600)
+        backdrop = battle_art(gate, "stage14-gate", placements[:1], crop=stage, sourceDepth=1)
+        front = battle_art(gate, "stage14-front", placements[2:], crop=stage, sourceDepths=[9, 10])
+        # The root stops on its only frame, but the gate's dark swirl (a 72-frame child) keeps looping:
+        # twelve poses, each held for six frames.
+        swirl = placements[1]
+        frames = [contents for _, contents in timeline(gate.symbol(swirl))]
+        poses = [frames[i] for i in range(0, len(frames), 6)]
+        if len(frames) != 72 or any(frames[i] != frames[i - i % 6] for i in range(len(frames))) \
+                or len({repr(pose) for pose in poses}) != 12:
+            raise ValueError("Unexpected original stage 14 gate swirl")
+        drawn = [authored_primitives(gate, [swirl | {"spriteFrame": frame}]) for frame in range(1, 72, 6)]
+        crop = tuple(function(max(stage[axis % 2], min(stage[2 + axis % 2], piece.bounds[axis])) for pieces, _ in drawn
+                              for piece in pieces) for function, axis in ((min, 0), (min, 1), (max, 2), (max, 3)))
+        crop = (crop[0] - crop[0] % TWIPS, crop[1] - crop[1] % TWIPS, crop[2], crop[3])
+        images = [rasterize(pieces, crop)[0] for pieces, _ in drawn]
+        width, height = images[0].size
+        columns = 4
+        atlas = Image.new("RGBA", (columns * width, ceil(len(images) / columns) * height))
+        for index, image in enumerate(images):
+            atlas.paste(image, (index % columns * width, index // columns * height))
+        animation = dict(columns=columns, frameCount=len(images), framesPerSecond=QUEST_STAGE_FRAME_RATE / 6)
+        geometry = dict(x=crop[0] / TWIPS, y=crop[1] / TWIPS, width=width, height=height)
+        shapes = list(dict.fromkeys(shape for _, ids in drawn for shape in ids))
+        loop = publish(gate, "quest-battle-stage14-swirl.png", png_bytes(atlas), geometry, "stage", 1,
+                       shapeIds=shapes, sourceDepth=3, spriteId=gate.original_id(swirl),
+                       sourceFrames=list(range(1, 73, 6)), framesPerPose=6, animation=animation)
+        return [dict(backdrop, depth=0), dict(loop, depth=0, animation=animation), dict(front, depth=0)]
+
     def throne_battle_layers(stage, name):
         throne = movie(name)
         (_, placements), = timeline(throne.root)
@@ -1923,7 +1975,10 @@ def extract(asset_root, art, swfdump, move_faces=(), battle_stages=(), character
         "8": (lambda: static_battle_layers("08"), "008"),
         "9": (stage9_battle_layers, "009"),
         "11": (lambda: layered_battle_background("11", ("near-bottom", "near-foreground")), "000"),
+        # DuelBGM has 13 tracks: stage 12 plays bgm010, and stage 14 falls back to the stage-0 track.
+        "12": (stage12_battle_layers, "010"),
         "13": (stage13_battle_layers, "000"),
+        "14": (stage14_battle_layers, "000"),
         # The throne land uses event 2, so DuelBGM falls back to its stage-0 track.
         "15": (lambda: throne_battle_layers("15", "bg_btl99a"), "000"),
         "16": (lambda: throne_battle_layers("16", "bg_btl99b"), "000"),
@@ -2669,7 +2724,7 @@ if __name__ == "__main__":
     parser.add_argument("--move-face", action="append", choices=MOVE_FACE_SOURCES,
                         help="refresh only this cut-in in an existing output (repeatable)")
     parser.add_argument("--battle-stage", action="append",
-                        choices=("1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "13", "15", "16"),
+                        choices=("1", "2", "3", "4", "5", "6", "7", "8", "9", "11", "12", "13", "14", "15", "16"),
                         help="refresh only this battle stage in an existing output (repeatable)")
     parser.add_argument("--character-change", action="store_true",
                         help="refresh only the source character change scene artwork")
