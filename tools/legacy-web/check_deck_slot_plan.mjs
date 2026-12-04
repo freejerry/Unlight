@@ -67,7 +67,7 @@ test('combined weapon cost uses the physical signed base totals and the strict o
   }
   assert.equal(deckSlotCardCost({ ...combined, combinedData: undefined }, reinforced), null);
   assert.equal(deckSlotCardCost({ ...combined, combinedData: { ...combinedData, restriction: '3' } }, reinforced), null);
-  assert.equal(deckSlotCardCost(combined, { ...reinforced, restriction: '3' }), null);
+  assert.equal(deckSlotCardCost(combined, { ...reinforced, weaponType: 1 }), null);
 });
 
 test('combined equip and unequip preserve the physical row and reject occupied or unsupported slots', () => {
@@ -111,10 +111,29 @@ test('Triumph Thorn uses the authored parent restriction and combined cost', () 
   assert.equal(equip(2001), null);
   assert.equal(equip(3, [thorn, slot(15306, 0, 208, 1)]), null);
   assert.equal(equip(3, [{ ...thorn, combined: false }]), null);
-  assert.equal(equip(3, [thorn], { ...definition, restriction: '' }), null);
+  assert.equal(equip(3, [{ ...thorn, combinedData: { ...combinedData, restriction: '1' } }], { ...definition, restriction: '' }), null);
   assert.equal(equip(3, [{ ...thorn, combinedData: { ...combinedData, restriction: '3' } }]), null);
   assert.equal(equip(3, applyDeckSlotMoves([thorn], equip(3))), null);
-  assert.equal(deckSlotCardCost({ ...thorn, cardId: 10001 }, { ...definition, id: 10001, restriction: '2' }), null);
+});
+
+test('every other dedicated combined weapon follows its own authored parent restriction', () => {
+  // DeckEditor.binderToDeckWeaponCard reads WeaponCard.ID(cardId).restriction for each master, not only #10000.
+  const definitions = new Map([
+    [10005, { id: 10005, weaponType: 2, restriction: '6', cardCost: 1 }],
+    [10010, { id: 10010, weaponType: 2, restriction: '11', cardCost: 1 }],
+    [9000, { id: 9000, weaponType: 2, restriction: '', cardCost: 1 }],
+  ]);
+  const actors = new Map([[6, { characterId: 6, parentId: 6 }], [11, { characterId: 11, parentId: 11 }],
+    [5006, { characterId: 5006, parentId: 6 }]]);
+  for (const [cardId, restriction, fits, misfit] of [[10005, '6', 5006, 11], [10010, '11', 11, 6], [9000, '', 6, null]]) {
+    const row = { ...combined, cardId, combinedData: { ...combinedData, restriction, base: [5, 0, 0, 0] } };
+    assert.equal(deckSlotCardCost(row, definitions.get(cardId)), 2);
+    const roster = actor => ({ ...deck, cards: [{ inventoryId: 11, cardId: actor, position: 0 }] });
+    const input = { inventoryId: row.inventoryId, kind: 0, deckPosition: 0, direction: 'equip' };
+    assert.deepEqual(planDeckSlotEdit(roster(fits), [row], input, actors, definitions).map(({ after }) => position(after)),
+      [[row.inventoryId, 1, 0, 0]]);
+    if (misfit !== null) assert.equal(planDeckSlotEdit(roster(misfit), [row], input, actors, definitions), null);
+  }
 });
 
 test('plans and applies the six writes observed from the original Flash client', () => {

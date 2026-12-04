@@ -1754,10 +1754,9 @@ export function deckSlotCardCost(row, definition) {
   if (!row || !Number.isSafeInteger(cost) || cost < 0) return null;
   if (row.kind !== LOBBY_WEAPON_SLOT || row.combined === false) return cost;
   const data = row.combinedData;
-  const triumphThorn = row.cardId === TRIUMPH_THORN_WEAPON_ID;
-  const restriction = triumphThorn ? '1' : '';
-  if (row.combined !== true || (!triumphThorn && !SYNTHESIS_INITIAL_RESULTS.has(row.cardId)) || definition.weaponType !== 2
-      || definition.restriction !== restriction || !hasCombinedWeaponBaseShape(data, restriction)) return null;
+  // Every combined weapon master (generic 9000-9005 and the dedicated 10000s) uses the same deck_cost rule.
+  if (row.combined !== true || definition.weaponType !== 2 || typeof definition.restriction !== 'string'
+      || !hasCombinedWeaponBaseShape(data, definition.restriction)) return null;
 
   // CharaCardSlotInventory#deck_cost adds its combined base-stat tiers to the master cost.
   const total = data.base.reduce((sum, value) => sum + value, 0);

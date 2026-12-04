@@ -371,6 +371,105 @@ def check_dedicated_slot(browser, args):
         (args.screens / "native-dedicated-slot-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
 
 
+def check_crest_slot(browser, args):
+    """A Crest-made dedicated weapon other than #10000 uses its own WeaponCard restriction (DeckEditor.as)."""
+    ((player_id, flags),) = player(args.database, args.user)
+    (original_profile,) = avatar(args.database, player_id)
+    avatar_id = original_profile[0]
+    assert flags == 0
+
+    def stored():
+        return snapshot(args, avatar_id, player_id)
+
+    before = stored()
+    (initial_slot,) = [row for row in before["slots"] if row[3] == args.crest_weapon]
+    identity = initial_slot[1]
+    materials = [row for row in before["slots"] if row[3] != args.crest_weapon]
+    assert initial_slot == ("Binder", identity, 0, args.crest_weapon, 0, 0), initial_slot
+    assert all(row[0] == "Binder" for row in materials), materials
+    assert [(card_id, position) for name, _, card_id, position in before["cards"] if name == "Deck 1"] == [(21, 0), (3, 1)]
+    packed = packed_slots(args.database, avatar_id)
+    equipped_slot = ("Deck 1", identity, 0, args.crest_weapon, 0, 0)
+    returned_slot = ("Binder", identity, 0, args.crest_weapon, 0, len(materials))
+
+    def check_storage(slot):
+        current = stored()
+        assert current == dict(before, slots=current["slots"]), current
+        assert sorted(current["slots"]) == sorted([slot, *materials]), current["slots"]
+        assert packed_slots(args.database, avatar_id) == packed
+
+    def show(stage, label):
+        capture(stage, args.screens, f"native-crest-slot-{args.crest_weapon}-{label}.png", animations="allow")
+
+    page, stage, peers, errors, initial = sign_in(browser, args, player_id, len(before["slots"]))
+    (initial_cost,) = [cost for index, cost in initial["decks"] if index == 1]
+    deck, binder, party = weapon_tab(stage)
+    source = card(binder, identity)
+    target = card(party, identity)
+    total = deck.locator("#lobby-deck-total")
+    expect(source).to_have_attribute("data-draggable-card", "true")
+    expect(source.locator(".lobby-deck-combine-face")).to_be_visible(timeout=TIMEOUT)
+    shown_total = int(total.inner_text())
+    source.click()
+    expect(deck.locator("#lobby-deck-slot-restriction")).to_have_text(args.crest_restriction)
+    expect(deck.locator("#lobby-deck-slot-cost")).to_have_text("1")
+    name = deck.locator("#lobby-deck-slot-name").inner_text()
+    show(stage, "binder-before")
+
+    checkpoint = wire(page)
+    drag(page, stage, source, 270, 540)
+    expect(target).to_have_count(0)
+    expect(deck).not_to_have_attribute("data-edit-state", "draft")
+    expect(total).to_have_text(str(shown_total))
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []}
+    check_storage(initial_slot)
+    show(stage, "wrong-actor")
+
+    drag(page, stage, source, 180, 540)
+    expect(deck).to_have_attribute("data-edit-state", "draft")
+    expect(target).to_have_attribute("data-deck-position", "0")
+    expect(target.locator(".lobby-deck-combine-face")).to_be_visible(timeout=TIMEOUT)
+    assert stage_box(stage, target) == [143, 463, 84, 120]
+    expect(total).to_have_text(str(shown_total + 1))
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []}
+    show(stage, "equip-draft")
+    installed = save_deck_edit(page, stage, deck, [packet(6, "bIbbb", 0, identity, 1, 0, 0)], target,
+                               on_held=lambda: check_storage(equipped_slot))
+    check_storage(equipped_slot)
+    check_peers(peers, errors)
+    sign_out(page, args.database, player_id)
+
+    page, stage, peers, errors, equipped = sign_in(browser, args, player_id, len(before["slots"]))
+    (equipped_cost,) = [cost for index, cost in equipped["decks"] if index == 1]
+    assert equipped_cost > initial_cost, (initial_cost, equipped_cost)
+    deck, binder, party = weapon_tab(stage)
+    target = card(party, identity)
+    expect(target.locator(".lobby-deck-combine-face")).to_be_visible(timeout=TIMEOUT)
+    expect(deck.locator("#lobby-deck-total")).to_have_text(str(shown_total + 1))
+    target.click()
+    expect(deck.locator("#lobby-deck-slot-name")).to_have_text(name)
+    show(stage, "equipped-after-login")
+    checkpoint = wire(page)
+    drag(page, stage, target, 270, 180)
+    returned_card = card(binder, identity)
+    expect(target).to_have_count(0)
+    expect(deck.locator("#lobby-deck-total")).to_have_text(str(shown_total))
+    assert wire_since(page, checkpoint) == {"sent": [], "replies": []}
+    returned = save_deck_edit(page, stage, deck, [packet(6, "bIbbb", 0, identity, 0, 0, len(materials))], returned_card,
+                              on_held=lambda: check_storage(returned_slot))
+    check_storage(returned_slot)
+    check_peers(peers, errors)
+    sign_out(page, args.database, player_id)
+
+    page, stage, peers, errors, after = sign_in(browser, args, player_id, len(before["slots"]))
+    assert [cost for index, cost in after["decks"] if index == 1] == [initial_cost]
+    sign_out(page, args.database, player_id)
+    if args.screens:
+        proof = {"weapon": args.crest_weapon, "name": name, "physicalId": identity, "deckCost": [initial_cost, equipped_cost],
+                 "shownTotal": [shown_total, shown_total + 1], "equip": installed, "return": returned}
+        (args.screens / f"native-crest-slot-{args.crest_weapon}-proof.json").write_text(json.dumps(proof, indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
@@ -378,7 +477,9 @@ def main():
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--password-file", type=Path, required=True)
     parser.add_argument("--screens", type=Path)
-    parser.add_argument("--case", choices=("ordinary", "dedicated"), default="ordinary")
+    parser.add_argument("--case", choices=("ordinary", "dedicated", "crest"), default="ordinary")
+    parser.add_argument("--crest-weapon", type=int, default=10002, help="weapon-synthesis-passive-dedicated base")
+    parser.add_argument("--crest-restriction", default="古魯瓦爾多")
     args = parser.parse_args()
     if args.screens:
         args.screens.mkdir(parents=True, exist_ok=True)
@@ -387,7 +488,7 @@ def main():
             "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--renderer-process-limit=1",
         ])
         try:
-            (check_dedicated_slot if args.case == "dedicated" else check_slots)(browser, args)
+            {"dedicated": check_dedicated_slot, "crest": check_crest_slot}.get(args.case, check_slots)(browser, args)
         finally:
             browser.close()
     print("Original Ruby combined weapon equip, return, and Data SC6 readback verified")

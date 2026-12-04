@@ -986,6 +986,8 @@ python3 -Bu tools/legacy-web/check_source_deck_weapon_combine.py --case purchase
 
 專用凱旋之棘使用全新的 `weapon-synthesis-dedicated` 帳號及同一瀏覽器檢查器的 `--case dedicated`。固定角色為第一格古魯瓦爾多 #21、第二格艾伯李斯特 Lv3 #3。先將卡冊 #10000 拖往 `(180,540)` 驗證角色不符且零寫入，再拖到 `(270,540)` 確認草稿。兩次按 Back 分別暫緩原服 `SC68`，重新登入核對裝備位、名稱、限制、固有被動圖示及原實體武器的合成資料。 [原版封包與重跑步驟](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-dedicated-weapon-slot/stock-ruby/README.md)
 
+其他紋章專用武器用 `weapon-synthesis-passive-dedicated 10002` 帳號及 `--case crest`（`--crest-weapon`、`--crest-restriction` 可換武器）。先拖向不符的艾伯李斯特 `(270,540)` 驗零寫入，再拖到古魯瓦爾多 `(180,540)` 存檔，重新登入後卸下。
+
 直接拖向已佔用的武器槽，核對卡位與零寫入。先卸原武器再裝匕首，暫緩兩筆真 `SC68` 並確認畫面留在牌組。重新登入後反向操作，另一次登入核對最終卡位、實體 ID、帶負號的參數、總成本和合成入口。 [兩版實拍與存檔](/workspace/shared/unlight-web-port/flash-parity/lobby-deck-combined-weapon-slot/README.md)
 
 ### 重跑凱旋之棘升級
