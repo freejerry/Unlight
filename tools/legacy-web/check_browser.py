@@ -176,6 +176,28 @@ def route_original_debug_bridge(page, origin):
     page.route("**/*", intercept)
 
 
+RUFFLE_EXTERNAL_CALL = "function xj(t,A){return new Function(`return (${t})(...arguments);`)(...A)}"
+
+
+def route_flash_log(page, origin, sink):
+    """Stream the DEBUG build's log.writeLog lines (ExternalInterface console.* calls) to sink(ms, level, text).
+
+    Ruffle 0.8.0 runs ExternalInterface.call through its function xj; the lines never reach the page console, so the
+    patched xj hands each console.* call to an exposed binding with performance.now() before running it.
+    Call after route_original_debug_bridge, which ExternalInterface needs."""
+    page.expose_binding("__flashLogSink", lambda _source, ms, level, text: sink(ms, level, text))
+
+    def intercept(route):
+        response = route.fetch()
+        script = response.text()
+        assert script.count(RUFFLE_EXTERNAL_CALL) == 1, "Could not locate Ruffle's ExternalInterface call"
+        hook = ("function xj(t,A){if(/^console\\./.test(t))window.__flashLogSink(performance.now(),t.slice(8),"
+                "A.map(String).join(' '));return new Function(`return (${t})(...arguments);`)(...A)}")
+        route.fulfill(response=response, body=script.replace(RUFFLE_EXTERNAL_CALL, hook, 1))
+
+    page.route(origin + "/ruffle/ruffle.js", intercept)
+
+
 def check_title(browser, url, screenshot, frame_report=None, *, original_swf=False):
     page = browser.new_page(
         viewport={"width": 900, "height": 760}, device_scale_factor=1,

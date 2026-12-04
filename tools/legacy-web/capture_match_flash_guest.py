@@ -24,10 +24,36 @@ import check_browser as cb
 STAGE_X, STAGE_Y = 60, 40  # Ruffle stage offset on the Flash gateway page at 900x760
 
 
-def flash_page(browser, origin):
+# Every attribute and child change under the battle stage, with the time it happened (performance.now()).
+HOST_TRACE = """
+globalThis.__trace = [];
+const describe = node => node.nodeType !== 1 ? '#text'
+  : node.localName + (node.id ? '#' + node.id : '') + (node.classList?.length ? '.' + [...node.classList].slice(0, 2).join('.') : '');
+new MutationObserver(records => {
+  const at = performance.now();
+  for (const record of records) {
+    const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+    if (!target?.closest?.('#quest-map-battle')) continue;
+    if (record.type === 'attributes') {
+      if (record.attributeName === 'style') continue;
+      globalThis.__trace.push([at, describe(target), record.attributeName, target.getAttribute(record.attributeName)]);
+    } else if (record.type === 'characterData') {
+      globalThis.__trace.push([at, describe(target), '#text', target.textContent.slice(0, 60)]);
+    } else {
+      for (const node of record.addedNodes) globalThis.__trace.push([at, describe(target), '+', describe(node)]);
+      for (const node of record.removedNodes) globalThis.__trace.push([at, describe(target), '-', describe(node)]);
+    }
+  }
+}).observe(document, { subtree: true, attributes: true, childList: true, characterData: true });
+"""
+
+
+def flash_page(browser, origin, log_sink=None):
     context = browser.new_context(viewport={"width": 900, "height": 760}, service_workers="block")
     page = context.new_page()
     cb.route_original_debug_bridge(page, origin)
+    if log_sink:
+        cb.route_flash_log(page, origin, log_sink)
     page.goto(origin + "/")
     page.get_by_role("button", name="開始遊戲").click()
     page.wait_for_timeout(25000)
@@ -127,6 +153,10 @@ def main():
     parser.add_argument("--result-get", action="store_true",
                         help="With --result-tour: both press 得到卡片 (448,155) before the tour, so it covers the "
                              "screen after the reward was taken")
+    parser.add_argument("--host-trace", action="store_true",
+                        help="Record the new client's battle DOM changes with performance.now() into actors.json")
+    parser.add_argument("--flash-console", action="store_true",
+                        help="Save the DEBUG build's log.writeLog console lines with timestamps to flash-console.txt")
     parser.add_argument("--chat-tabs", action="store_true",
                         help="Both clients click the Chat, Game and All log tabs in turn; saves tab-<name>-<client>.png")
     args = parser.parse_args()
@@ -149,6 +179,8 @@ def main():
             ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
         context = browser.new_context(viewport={"width": 780, "height": 680})
         host = context.new_page()
+        if args.host_trace:
+            host.add_init_script(HOST_TRACE)
         for role, actor in actors.items():
             cm.register(host, origin, actor["name"], actor["password"])
             try:
@@ -168,11 +200,26 @@ def main():
         host.locator("#lobby-match-create-submit").click()
         expect(host.locator("#lobby-match")).to_have_attribute("data-phase", "hosting", timeout=cm.TIMEOUT)
 
-        guest = flash_page(browser, flash_origin)
+        sink = None
+        if args.flash_console:
+            console_file = (args.out / "flash-console.txt").open("w", buffering=1)
+            sink = lambda ms, level, text: console_file.write(f"{ms / 1000:10.3f} {level} {text}\n")
+        guest = flash_page(browser, flash_origin, sink)
         cm.record_frames(guest, actors["guest"]["frames"])
         flash_login(guest, actors["guest"]["name"], actors["guest"]["password"])
         record = Recorder(guest, args.out, hover=[int(value) for value in args.flash_hover.split(",")] if args.flash_hover else None)
         record(force=True)
+        if args.host_trace:
+            # Save the host's wire and DOM trace every 30 s, so a capture cut off by a timeout still keeps them.
+            traced, saved = record, [time.monotonic()]
+
+            def record(force=False):
+                traced(force)
+                if time.monotonic() - saved[0] > 30:
+                    saved[0] = time.monotonic()
+                    (args.out / "host-trace.json").write_text(json.dumps(host.evaluate(
+                        "({ wire: globalThis.__wire ?? [], trace: globalThis.__trace ?? [] })")))
+            record.frames = traced.frames
         if args.host_shots:
             flash_record, host_record = record, Recorder(host, args.out, prefix="host-stage")
             record = lambda force=False: (flash_record(force), host_record(force))
@@ -313,6 +360,8 @@ def main():
             guest.wait_for_timeout(1000)
             record()
         actors["host"]["wire"] = host.evaluate("globalThis.__wire ?? []")
+        if args.host_trace:
+            actors["host"]["trace"] = host.evaluate("globalThis.__trace ?? []")
         actors["guest"]["flashFrames"] = record.frames
         browser.close()
     (args.out / "actors.json").write_text(json.dumps(actors, ensure_ascii=False, indent=1))
