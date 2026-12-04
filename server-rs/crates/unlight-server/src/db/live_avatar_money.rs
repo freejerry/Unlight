@@ -428,9 +428,28 @@ impl LiveAvatar {
                 .fetch_all(&self.pool)
                 .await?;
         let mut ret = Vec::new();
-        for (id, _, _) in logs {
-            // p_log.lock!; p_log.refresh; `return if result == STATE_END`
-            // (the method then returns nil and the caller's `each` raises).
+        if !logs.is_empty() {
+            // `PaymentLog.db.transaction do ... end` around the logs.
+            let began = crate::db::transaction_begin(&self.pool).await?;
+            let r = self.give_real_money_items(&logs, &mut ret).await;
+            match crate::db::transaction_end(&self.pool, began, r).await? {
+                true => {}
+                // `return if result == STATE_END` left the block (committed)
+                // and the method with nil: the caller's `each` raises.
+                false => {
+                    self.sync().await?;
+                    anyhow::bail!("undefined method `each' for nil:NilClass");
+                }
+            }
+        }
+        self.sync().await?;
+        Ok(ret)
+    }
+
+    /// The block of `get_real_money_item`'s transaction; false where it returns.
+    async fn give_real_money_items(&mut self, logs: &[(i64, Option<i64>, Option<i64>)], ret: &mut Vec<(i64, i64, i64)>) -> anyhow::Result<bool> {
+        for &(id, _, _) in logs {
+            // p_log.lock!; p_log.refresh; `return if result == STATE_END`.
             let row: Option<(Option<i64>, Option<i64>, Option<i64>)> =
                 sqlx::query_as("SELECT real_money_item_id, num, result FROM payment_logs WHERE id = ?")
                     .bind(id)
@@ -438,8 +457,7 @@ impl LiveAvatar {
                     .await?;
             let Some((rmi_id, num, result)) = row else { anyhow::bail!("Record not found") };
             if result == Some(PAYMENT_STATE_END) {
-                self.sync().await?;
-                anyhow::bail!("undefined method `each' for nil:NilClass");
+                return Ok(false);
             }
             let Some(num) = num else { anyhow::bail!("undefined method `times' for nil:NilClass") };
             sqlx::query("UPDATE payment_logs SET result = ?, updated_at = ? WHERE id = ?")
@@ -463,8 +481,7 @@ impl LiveAvatar {
             }
             ret.push((id, n(rmi_id), num));
         }
-        self.sync().await?;
-        Ok(ret)
+        Ok(true)
     }
 
     /// `get_num_of_retries`: how many Clamps checks have come due.

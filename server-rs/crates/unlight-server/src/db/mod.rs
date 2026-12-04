@@ -31,12 +31,42 @@ use sqlx::SqlitePool;
 use std::str::FromStr;
 
 pub async fn connect(path: &str) -> anyhow::Result<SqlitePool> {
+    connect_with(path, 4).await
+}
+
+/// The servers: one connection, as Sequel keeps on the single reactor
+/// thread, so that `DB.transaction` covers every statement of its block.
+pub async fn connect_server(path: &str) -> anyhow::Result<SqlitePool> {
+    connect_with(path, 1).await
+}
+
+async fn connect_with(path: &str, max: u32) -> anyhow::Result<SqlitePool> {
     let opts = SqliteConnectOptions::from_str(&format!("sqlite://{path}"))?
         .create_if_missing(false)
         .busy_timeout(std::time::Duration::from_secs(10))
         // Sequel's SQLite adapter turns this on for every connection: LIKE is case sensitive.
         .pragma("case_sensitive_like", "1");
-    Ok(SqlitePoolOptions::new().max_connections(4).connect_with(opts).await?)
+    Ok(SqlitePoolOptions::new().max_connections(max).connect_with(opts).await?)
+}
+
+/// `DB.transaction do ... end`: `BEGIN` now; `transaction_end` commits
+/// (also on a `return` out of the block, as Sequel 4 does) or rolls back on
+/// an exception. Only on a one-connection pool (the servers), where every
+/// statement of the block runs on the connection that began it; elsewhere
+/// the block runs without one.
+pub async fn transaction_begin(pool: &SqlitePool) -> anyhow::Result<bool> {
+    if pool.options().get_max_connections() != 1 {
+        return Ok(false);
+    }
+    sqlx::query("BEGIN").execute(pool).await?;
+    Ok(true)
+}
+
+pub async fn transaction_end<T>(pool: &SqlitePool, began: bool, r: anyhow::Result<T>) -> anyhow::Result<T> {
+    if began {
+        sqlx::query(if r.is_ok() { "COMMIT" } else { "ROLLBACK" }).execute(pool).await?;
+    }
+    r
 }
 
 /// Create the original schema (as dumped from a database the Ruby models

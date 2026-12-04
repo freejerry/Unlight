@@ -75,7 +75,7 @@ async fn main() -> anyhow::Result<()> {
         std::fs::File::create(&args.db)?;
         db::create_schema(&db::connect(&args.db).await?).await?;
     }
-    let pool = db::connect(&args.db).await?;
+    let pool = db::connect_server(&args.db).await?;
     // The cache every model shares (memcached in the original).
     db::cache::ensure(&pool).await?;
     db::cache::flush_all(&pool).await?;
