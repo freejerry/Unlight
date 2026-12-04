@@ -475,6 +475,8 @@ def hover_after_claim(page, role, out, points):
 
 
 CLAIM_HOVER = []
+# Called with the page right before and right after the bonus game's Get, e.g. to read the reward cards' tips.
+GET_HOOKS = {}
 
 
 def claim_rewards(pages, out, seconds=90):
@@ -492,11 +494,15 @@ def claim_rewards(pages, out, seconds=90):
                 button = page.locator(selector)
                 if button.count() and button.is_visible() and button.is_enabled():
                     page.screenshot(path=str(out / f"{role}-{selector[1:]}.png"))
+                    if selector == "#quest-battle-bonus-get" and "before" in GET_HOOKS:
+                        GET_HOOKS["before"](page)
                     button.click()
                     print(round(time.monotonic(), 1), role, "clicked", selector, state, flush=True)
                     page.wait_for_timeout(1500)
                     page.wait_for_timeout(1500)
                     page.screenshot(path=str(out / f"{role}-after-{selector[1:]}.png"))
+                    if selector == "#quest-battle-bonus-get" and "after" in GET_HOOKS:
+                        GET_HOOKS["after"](page)
                     if CLAIM_HOVER and selector == "#quest-battle-bonus-get":
                         hover_after_claim(page, role, out, CLAIM_HOVER)
                     break

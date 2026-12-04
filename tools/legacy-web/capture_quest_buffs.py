@@ -24,6 +24,12 @@ import capture_match_watch as cw
 # Stage points on the Quest page and in a started Quest, shared with the Flash run for --hover-help.
 HOVER_LIST = ((40, 550), (190, 553), (330, 600), (600, 150), (720, 220), (420, 320), (230, 240), (30, 440),
               (100, 640), (700, 580))
+# The reward cards of a Q579 bonus land under run.py --reward-plan 'own_card@12,event_card@11,…': the big card's
+# body, name, HP, ATK and DEF, the three small cards and the small character card's ATK, the quantity and GET CHANCE
+# labels, and the Gem row; after Get the kept card moves up, so its points move with it.
+HOVER_REWARD = ((370, 420), (380, 352), (310, 564), (365, 564), (430, 564), (507, 500), (590, 500), (675, 500),
+                (660, 568), (455, 307), (360, 327), (100, 610))
+HOVER_TAKEN = ((370, 300), (380, 208), (310, 420), (365, 420), (430, 420), (475, 420), (100, 610))
 HOVER_QUEST = ((223, 60), (223, 122), (223, 205), (223, 165), (510, 370), (365, 45), (38, 90), (90, 453),
                (262, 116), (100, 300))
 
@@ -58,6 +64,8 @@ def main():
                         help="From this battle turn (1 = first), once per turn in combat, raise the foe's card at (110,17) and turn it at (110,170)")
     parser.add_argument("--frames-turn", type=int, default=0,
                         help="Save the stage on every tick of this battle turn (frame-NNN.png, at most 80)")
+    parser.add_argument("--hover-reward", action="store_true",
+                        help="On the bonus game after the result, print the Flex tip at fixed stage points before and after Get")
     parser.add_argument("--after-result", action="store_true",
                         help="Press the result OK and save what follows (after-result-NN.png), pressing any settlement OK")
     parser.add_argument("--opening-frames", type=int, metavar="MS",
@@ -139,6 +147,16 @@ def main():
                 page.mouse.move(stage["x"] + 770, stage["y"] + 675, steps=2)
                 page.wait_for_timeout(300)
 
+        if args.hover_reward:
+            # The bonus game after the result: hover its candidates before Get, then the kept card after it.
+            def before_get(_):
+                page.wait_for_timeout(3000)
+                hover_help("reward", HOVER_REWARD)
+
+            def after_get(_):
+                page.wait_for_timeout(9000)
+                hover_help("taken", HOVER_TAKEN)
+            cm.GET_HOOKS.update(before=before_get, after=after_get)
         if args.hover_help:
             hover_help("list", HOVER_LIST)
         page.locator("#quest-map-inventory > li[data-inventory-id] .quest-map-row-open").first.click()

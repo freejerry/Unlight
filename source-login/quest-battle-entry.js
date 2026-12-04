@@ -2654,6 +2654,20 @@ async function renderBattleHud(battle, sourceAvatar, {
     onApply: releaseStateLines });
   // The Flex help tips of the game scenes (BaseScene.updateHelp), found by the owners' boxes because most of the
   // battle's pieces take no pointer events. Topmost owner first.
+  // CharaCardClip: the card, its name label (32,10 110×20) and the HP, ATK and DEF labels (18/66/127,214) each own
+  // a tip; the HP/ATK/DEF captions printed on the card belong to the card itself.
+  const characterCardTip = (x, y, [body, name, hp, ap, dp]) => {
+    if (x >= 32 && x < 142 && y >= 10 && y < 30) return name;
+    if (y >= 214) {
+      if (x >= 18 && x < 48) return hp;
+      if (x >= 66 && x < 96) return ap;
+      if (x >= 127 && x < 157) return dp;
+    }
+    return body;
+  };
+  const statHelp = ['角色的攻擊力。\n影響攻擊骰子的數量。', '角色的防禦力。\n影響防禦骰子的數量。'];
+  const gameCardHelp = ['', '角色名稱。', '角色的最大生命值', ...statHelp];
+  const rewardCardHelp = ['可以獲得的卡片', '角色名稱。', '人物的最大生命值', ...statHelp];
   const actionHelp = '－－行動卡－－\n人物的行動力。影響到攻擊力跟必殺技。';
   const commandHelp = { done: '決定卡片。', stay: '原地待機。', forward: '前進一格', back: '後退一格', change: '更換角色。' };
   const phaseHelp = key => (key?.startsWith('drw') ? '現在是抽牌階段。\n可將手牌抽滿5張。'
@@ -2664,16 +2678,26 @@ async function renderBattleHud(battle, sourceAvatar, {
     stage: () => battle.parentElement ?? battle,
     regions: true,
     rules: [
-      // ResultScene: the reward cards sit in _cardsContainer (「可以獲得的卡片。」); a character card shown with
-      // CharaCardClip.getRewardShowThread owns its own tips (_REWARD_HELP). Not compared on a running Flash yet.
+      // ResultScene: the reward cards sit in _cardsContainer (「可以獲得的卡片。」). The full-size character card
+      // (getRewardShowThread) owns its own tips (_REWARD_HELP); on a running Flash the half-size cards in the row
+      // only show the container's. The quantity label answers only over its text.
       ['.quest-battle-bonus-card', (node, x, y) => {
-        if (!['3', '4', '5'].includes(node.dataset.genre)) return '可以獲得的卡片。';
-        return y >= 8 && y < 28 && x >= 40 ? '角色名稱。'
-          : y < 218 ? '可以獲得的卡片'
-            : x < 56 ? '人物的最大生命值'
-              : x < 112 ? '角色的攻擊力。\n影響攻擊骰子的數量。' : '角色的防禦力。\n影響防禦骰子的數量。';
+        if (!['3', '4', '5'].includes(node.dataset.genre) || !['current', 'claimed'].includes(node.dataset.zone)) {
+          return '可以獲得的卡片。';
+        }
+        return characterCardTip(x, y, rewardCardHelp);
       }],
-      ['.quest-battle-bonus-quantity', node => (node.textContent ? '可以獲得的卡片。' : undefined)],
+      ['.quest-battle-bonus-quantity', (node, x, y) => {
+        if (!node.textContent) return undefined;
+        const range = node.ownerDocument.createRange();
+        range.selectNodeContents(node);
+        const text = range.getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        const scale = box.width / node.offsetWidth || 1;
+        const left = (text.left - box.left) / scale;
+        const right = (text.right - box.left) / scale;
+        return x >= left && x < right && y >= 6 && y < 24 ? '可以獲得的卡片。' : undefined;
+      }],
       // The result scene covers the duel stage.
       ['#quest-battle-result', null],
       ['.quest-battle-hand-card', node => (node.dataset.eventHelp === undefined ? actionHelp : `－－事件卡－－\n${node.dataset.eventHelp}`)],
@@ -2682,11 +2706,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         node => commandHelp[node.dataset.moveCommand ?? node.dataset.combatCommand]],
       ['.quest-battle-draw-ok img', commandHelp.done],
       // CharaCardClip in a game: its name and the three values own a tip, the card itself none.
-      ['.quest-battle-character-inspect', (node, x, y) => (
-        y >= 8 && y < 28 && x >= 40 ? '角色名稱。'
-          : y < 218 ? ''
-            : x < 56 ? '角色的最大生命值'
-              : x < 112 ? '角色的攻擊力。\n影響攻擊骰子的數量。' : '角色的防禦力。\n影響防禦骰子的數量。')],
+      ['.quest-battle-character-inspect', (node, x, y) => characterCardTip(x, y, gameCardHelp)],
       ['.quest-battle-skill-name', '角色所擁有的必殺技'],
       ['.quest-battle-hp', '角色的生命值。\n變成0時就會死亡。'],
       // The strips span the stage; only their digits are drawn.
