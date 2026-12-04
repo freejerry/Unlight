@@ -110,6 +110,8 @@ where
         loop {
             let kind = if next_duel <= next_ai { Kind::Duel } else { Kind::Ai };
             tokio::time::sleep_until(if kind == Kind::Duel { next_duel } else { next_ai }).await;
+            // The whole walk is one timer callback on the reactor.
+            let _reactor = crate::net::reactor().await;
             let mut i = 0;
             loop {
                 let Some(k) = lists.lock().unwrap().list(kind).get(i).cloned() else { break };
@@ -132,7 +134,7 @@ where
 pub struct ConnKey<C> {
     pub conn: u64,
     pub serial: u64,
-    pub tx: tokio::sync::mpsc::UnboundedSender<C>,
+    pub tx: crate::net::ControlTx<C>,
 }
 
 impl<C> Clone for ConnKey<C> {

@@ -16,7 +16,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sqlx::SqlitePool;
-use tokio::sync::mpsc;
 use unlight_protocol::global_chat::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -60,7 +59,7 @@ struct Recipient {
     player_id: i64,
     /// `recipient.player`; a nil server type compares equal to a nil one only.
     player: LivePlayer,
-    tx: mpsc::UnboundedSender<Control>,
+    tx: crate::net::ControlTx<Control>,
 }
 
 /// The controller's class variables.
@@ -138,6 +137,8 @@ impl GlobalChatServer {
                 loop {
                     tick.tick().await;
                     let Some(s) = me.upgrade() else { break };
+                    // A timer callback runs on the reactor like any other.
+                    let _reactor = crate::net::reactor().await;
                     if let Err(e) = s.auto_create_prf().await {
                         tracing::error!("GlobalChatServer: [check_db_connection:] fatal error {e}");
                     }
@@ -152,6 +153,8 @@ impl GlobalChatServer {
                 loop {
                     tick.tick().await;
                     let Some(s) = me.upgrade() else { break };
+                    // A timer callback runs on the reactor like any other.
+                    let _reactor = crate::net::reactor().await;
                     if let Err(e) = s.auto_prf_send_help().await {
                         tracing::error!("GlobalChatServer: [check_db_connection:] fatal error {e}");
                     }
@@ -167,6 +170,8 @@ impl GlobalChatServer {
             loop {
                 tick.tick().await;
                 let Some(s) = me.upgrade() else { break };
+                // A timer callback runs on the reactor like any other.
+                let _reactor = crate::net::reactor().await;
                 if let Err(e) = s.sending_help_list().await {
                     tracing::error!("GlobalChatServer: [sending_help_list:] fatal error {e}");
                 }
@@ -181,6 +186,8 @@ impl GlobalChatServer {
             loop {
                 tick.tick().await;
                 let Some(s) = me.upgrade() else { break };
+                // A timer callback runs on the reactor like any other.
+                let _reactor = crate::net::reactor().await;
                 for tx in s.online.due_this_minute() {
                     let _ = tx.send(Control::KeepAlive);
                 }

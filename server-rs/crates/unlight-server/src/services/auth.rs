@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 
 use chrono::Timelike;
 use sqlx::SqlitePool;
-use tokio::sync::mpsc;
 use unlight_protocol::auth::{send, Request};
 use unlight_protocol::Inbound;
 use unlight_srp::Srp;
@@ -25,7 +24,7 @@ pub enum Control {
 
 struct Registered {
     conn_id: u64,
-    tx: mpsc::UnboundedSender<Control>,
+    tx: crate::net::ControlTx<Control>,
     /// The player a closed connection still held: its unbind raised before
     /// `delete_connection`, so the entry stays with its player.
     orphan: Option<Player>,
@@ -36,7 +35,7 @@ struct Shared {
     /// `@@online_list`: player id -> connection.
     online: HashMap<i64, Registered>,
     /// `@@check_list`: minute -> connections to ping in that minute.
-    check: HashMap<u64, (u32, mpsc::UnboundedSender<Control>)>,
+    check: HashMap<u64, (u32, crate::net::ControlTx<Control>)>,
 }
 
 pub struct AuthServer {
@@ -94,6 +93,8 @@ impl AuthServer {
             tick.tick().await;
             loop {
                 tick.tick().await;
+                // A timer callback runs on the reactor like any other.
+                let _reactor = crate::net::reactor().await;
                 match me.upgrade() {
                     Some(s) => s.check_connection(),
                     None => break,

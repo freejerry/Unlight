@@ -1,0 +1,138 @@
+//! EventMachine runs every callback of a server process on one reactor
+//! thread: a command handler runs to its end before another connection's
+//! starts, and what it does to another connection (a direct call such as
+//! `sc_keep_alive` or a chat line) is done before the next callback.
+
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use unlight_protocol::{encode_client_frame, Crypt, Inbound};
+use unlight_server::net::{serve, ConnCtx, ControlTx, Service};
+
+#[derive(Default)]
+struct Toy {
+    counter: AtomicI64,
+    active: AtomicUsize,
+    max_active: AtomicUsize,
+    marks: AtomicI64,
+    peers: Mutex<Vec<(u64, ControlTx<()>)>>,
+}
+
+impl Service for Toy {
+    type Conn = ();
+    type Control = ();
+
+    fn name(&self) -> &'static str {
+        "ToyServer"
+    }
+
+    fn command_count(&self) -> usize {
+        10
+    }
+
+    fn new_conn(&self) {}
+
+    async fn handle(&self, _conn: &mut (), ctx: &mut ConnCtx<()>, cmd: Inbound) -> anyhow::Result<()> {
+        match cmd.cmd {
+            // Read, wait on the database, write: no other handler may run in between.
+            1 => {
+                let a = self.active.fetch_add(1, Ordering::SeqCst) + 1;
+                self.max_active.fetch_max(a, Ordering::SeqCst);
+                let v = self.counter.load(Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                self.counter.store(v + 1, Ordering::SeqCst);
+                self.active.fetch_sub(1, Ordering::SeqCst);
+                ctx.send(vec![0, 1]);
+            }
+            // Register, then reach every other connection.
+            2 => {
+                let me = ctx.id;
+                let peers: Vec<_> = {
+                    let mut p = self.peers.lock().unwrap();
+                    p.push((me, ctx.control_sender()));
+                    p.iter().filter(|(id, _)| *id != me).map(|(_, tx)| tx.clone()).collect()
+                };
+                for tx in peers {
+                    let _ = tx.send(());
+                }
+                ctx.send(vec![0, 2]);
+            }
+            // What the other connections' part left.
+            3 => ctx.send(vec![0, 3, self.marks.load(Ordering::SeqCst) as u8]),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    async fn control(&self, _conn: &mut (), _ctx: &mut ConnCtx<()>, _msg: ()) -> anyhow::Result<()> {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        self.marks.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    async fn logout(&self, _conn: &mut (), _ctx: &mut ConnCtx<()>) {}
+
+    async fn unbind(&self, _conn: &mut (), _ctx: &mut ConnCtx<()>) {}
+}
+
+async fn start() -> (Arc<Toy>, String) {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let toy = Arc::new(Toy::default());
+    tokio::spawn(serve(toy.clone(), l));
+    (toy, addr)
+}
+
+fn frame(cmd: u16) -> Vec<u8> {
+    encode_client_frame(&cmd.to_be_bytes(), &Crypt::none())
+}
+
+/// One reply frame: its payload.
+async fn reply(s: &mut TcpStream) -> Vec<u8> {
+    let mut len = [0u8; 4];
+    s.read_exact(&mut len).await.unwrap();
+    let n = u32::from_be_bytes(len) as usize;
+    let mut body = vec![0u8; n + 1];
+    s.read_exact(&mut body).await.unwrap();
+    body.pop();
+    body
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn handlers_of_different_connections_never_interleave() {
+    let (toy, addr) = start().await;
+    let mut tasks = Vec::new();
+    for _ in 0..4 {
+        let addr = addr.clone();
+        tasks.push(tokio::spawn(async move {
+            let mut s = TcpStream::connect(&addr).await.unwrap();
+            for _ in 0..10 {
+                s.write_all(&frame(1)).await.unwrap();
+                reply(&mut s).await;
+            }
+        }));
+    }
+    for t in tasks {
+        t.await.unwrap();
+    }
+    assert_eq!(toy.max_active.load(Ordering::SeqCst), 1);
+    assert_eq!(toy.counter.load(Ordering::SeqCst), 40);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_a_callback_does_to_another_connection_is_done_before_the_next_callback() {
+    let (toy, addr) = start().await;
+    let mut a = TcpStream::connect(&addr).await.unwrap();
+    let mut b = TcpStream::connect(&addr).await.unwrap();
+    a.write_all(&frame(2)).await.unwrap();
+    reply(&mut a).await;
+    b.write_all(&frame(2)).await.unwrap();
+    reply(&mut b).await;
+    // B reached A; A's part takes 30 ms, and the next callback comes after it.
+    b.write_all(&frame(3)).await.unwrap();
+    assert_eq!(reply(&mut b).await, vec![0, 3, 1]);
+    assert_eq!(toy.marks.load(Ordering::SeqCst), 1);
+}

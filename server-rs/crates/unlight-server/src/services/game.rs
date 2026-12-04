@@ -35,7 +35,6 @@ use std::time::{Duration, Instant};
 use chrono::Timelike;
 use serde_json::json;
 use sqlx::SqlitePool;
-use tokio::sync::mpsc;
 use unlight_protocol::game::{send, Request, SEND_TABLE};
 use unlight_protocol::wire::encode_named;
 use unlight_protocol::Inbound;
@@ -108,7 +107,7 @@ pub enum Control {
 
 /// One connection's controller (`GameServer` instance variables).
 struct Side {
-    tx: mpsc::UnboundedSender<Control>,
+    tx: crate::net::ControlTx<Control>,
     uid: i64,
     /// `@player` (the object loaded at negotiation; `None` after logout).
     player: Option<Player>,
@@ -326,6 +325,8 @@ impl GameServer {
             loop {
                 tick.tick().await;
                 let Some(s) = me.upgrade() else { break };
+                // A timer callback runs on the reactor like any other.
+                let _reactor = crate::net::reactor().await;
                 s.check_connection_sec();
             }
         });

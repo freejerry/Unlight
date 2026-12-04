@@ -82,6 +82,8 @@ impl DataServer {
             loop {
                 tick.tick().await;
                 let Some(s) = me.upgrade() else { break };
+                // A timer callback runs on the reactor like any other.
+                let _reactor = crate::net::reactor().await;
                 for tx in s.online.due_this_minute() {
                     let _ = tx.send(Control::KeepAlive);
                 }

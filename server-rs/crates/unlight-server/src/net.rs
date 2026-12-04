@@ -156,7 +156,7 @@ pub struct ConnCtx<C> {
     crypt: Crypt,
     out: mpsc::UnboundedSender<Vec<u8>>,
     pending: Vec<Vec<u8>>,
-    control_tx: mpsc::UnboundedSender<C>,
+    control_tx: ControlTx<C>,
     closing: bool,
     keep_pending: bool,
 }
@@ -214,7 +214,7 @@ impl<C> ConnCtx<C> {
     }
 
     /// Sender other connections use to reach this one.
-    pub fn control_sender(&self) -> mpsc::UnboundedSender<C> {
+    pub fn control_sender(&self) -> ControlTx<C> {
         self.control_tx.clone()
     }
 }
@@ -291,6 +291,8 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
     // What the connections are told: (stop, whether `exit_server` logs them out first).
     let (conn_stop, _) = watch::channel((Stop::Running, false));
     let mut conns = tokio::task::JoinSet::new();
+    // Each connection holds a clone until it is past `exit_server`'s logouts.
+    let (exit_tx, mut exit_rx) = mpsc::channel::<()>(1);
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -305,8 +307,9 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
                 };
                 let service = service.clone();
                 let stop = conn_stop.subscribe();
+                let exit = exit_tx.clone();
                 conns.spawn(async move {
-                    if let Err(e) = run_conn(service.clone(), stream, addr, stop).await {
+                    if let Err(e) = run_conn(service.clone(), stream, addr, stop, exit).await {
                         tracing::warn!("{}: connection error {e}", service.name());
                     }
                 });
@@ -317,6 +320,8 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
     }
     let how = *stop.borrow();
     let mut logout = false;
+    // The TERM trap runs between two callbacks, and its logouts before any other.
+    let reactor = if how == Stop::Term { Some(REACTOR.lock().await) } else { None };
     if how == Stop::Term {
         match service.exit_server().await {
             Ok(()) => logout = service.exit_logs_out(),
@@ -324,8 +329,173 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
         }
     }
     let _ = conn_stop.send((how, logout));
+    drop(exit_tx);
+    while exit_rx.recv().await.is_some() {}
+    drop(reactor);
     while conns.join_next().await.is_some() {}
     Ok(())
+}
+
+/// What woke a connection's task.
+enum Ev<C> {
+    Read(usize),
+    Control(C),
+    Stop,
+}
+
+/// EventMachine runs every callback of a process (a read, a timer, an
+/// unbind) on one reactor thread, one after the other: a callback runs to its
+/// end before any other connection's starts. Whatever runs a callback holds
+/// this lock for its whole run.
+static REACTOR: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Control messages sent and not yet handled. In the original the sender
+/// called into the other connection directly (`pushout`, `sc_keep_alive`,
+/// a duel update, a chat line), inside its own callback; here the other
+/// connection's task runs it, as part of the sender's callback, before the
+/// reactor serves the next one.
+static IN_FLIGHT: AtomicU64 = AtomicU64::new(0);
+static SETTLED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// A control message on its way; dropping it (handled, or its connection
+/// gone) settles it.
+pub struct Lent<C>(Option<C>);
+
+impl<C> Lent<C> {
+    fn take(mut self) -> C {
+        self.0.take().unwrap()
+    }
+}
+
+impl<C> Drop for Lent<C> {
+    fn drop(&mut self) {
+        if IN_FLIGHT.fetch_sub(1, Ordering::SeqCst) == 1 {
+            SETTLED.notify_waiters();
+        }
+    }
+}
+
+/// Sender other connections and timers use to reach a connection.
+pub struct ControlTx<C>(mpsc::UnboundedSender<Lent<C>>);
+
+impl<C> Clone for ControlTx<C> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<C> std::fmt::Debug for ControlTx<C> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ControlTx")
+    }
+}
+
+impl<C> ControlTx<C> {
+    pub fn send(&self, msg: C) -> Result<(), C> {
+        IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
+        self.0.send(Lent(Some(msg))).map_err(|e| e.0.take())
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.0.is_closed()
+    }
+}
+
+async fn settled() {
+    loop {
+        let n = SETTLED.notified();
+        if IN_FLIGHT.load(Ordering::SeqCst) == 0 {
+            return;
+        }
+        n.await;
+    }
+}
+
+/// Hold the reactor for one timer callback.
+pub async fn reactor() -> tokio::sync::MutexGuard<'static, ()> {
+    let g = REACTOR.lock().await;
+    settled().await;
+    g
+}
+
+/// Waits for the reactor, handling the control messages that reach this
+/// connection meanwhile (they belong to the callback before). `None`: the
+/// process was told to stop first.
+async fn lock_reactor<S: Service>(
+    service: &S,
+    conn: &mut S::Conn,
+    ctx: &mut ConnCtx<S::Control>,
+    control_rx: &mut mpsc::UnboundedReceiver<Lent<S::Control>>,
+    stop: Option<&mut watch::Receiver<(Stop, bool)>>,
+) -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    let mut stop = stop;
+    let g = {
+        let mut lock = std::pin::pin!(REACTOR.lock());
+        loop {
+            tokio::select! {
+                biased;
+                g = &mut lock => break g,
+                Some(msg) = control_rx.recv() => run_control(service, conn, ctx, control_rx, msg).await,
+                _ = async { match stop.as_mut() { Some(s) => { let _ = s.changed().await; } None => std::future::pending().await } } => return None,
+            }
+        }
+    };
+    let mut done = std::pin::pin!(settled());
+    loop {
+        tokio::select! {
+            biased;
+            _ = &mut done => return Some(g),
+            Some(msg) = control_rx.recv() => run_control(service, conn, ctx, control_rx, msg).await,
+        }
+    }
+}
+
+/// One control message, with what EventMachine does around it.
+async fn run_control<S: Service>(
+    service: &S,
+    conn: &mut S::Conn,
+    ctx: &mut ConnCtx<S::Control>,
+    control_rx: &mut mpsc::UnboundedReceiver<Lent<S::Control>>,
+    msg: Lent<S::Control>,
+) {
+    // Dropped (settled) once everything below is done.
+    let mut msg = msg;
+    let inner = msg.0.take().unwrap();
+    if let Err(e) = rescued(service.control(conn, ctx, inner)).await {
+        tracing::error!("{}: [control] fatal error {e:#}", service.name());
+    }
+    if ctx.closing && ctx.keep_pending {
+        while let Ok(more) = control_rx.try_recv() {
+            if let Err(e) = rescued(service.control(conn, ctx, more.take())).await {
+                tracing::error!("{}: [control] fatal error {e:#}", service.name());
+            }
+        }
+    }
+    service.after(conn, ctx).await;
+    ctx.flush();
+    ctx.keep_pending = false;
+    drop(msg);
+}
+
+/// `exit_server` logs the online players out (one connection after the
+/// other, as its `each_value` does); the dying reactor then unbinds.
+static EXITING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn exit_logouts<S: Service>(
+    service: &S,
+    conn: &mut S::Conn,
+    ctx: &mut ConnCtx<S::Control>,
+    stop: &watch::Receiver<(Stop, bool)>,
+) {
+    if stop.borrow().1 {
+        // `serve` holds the reactor for the whole `exit_server`.
+        let _one = EXITING.lock().await;
+        for _ in 0..service.exit_logouts(ctx.id) {
+            service.logout(conn, ctx).await;
+            service.after(conn, ctx).await;
+        }
+        ctx.flush();
+    }
 }
 
 async fn run_conn<S: Service>(
@@ -333,6 +503,7 @@ async fn run_conn<S: Service>(
     stream: TcpStream,
     addr: SocketAddr,
     mut stop: watch::Receiver<(Stop, bool)>,
+    exit: mpsc::Sender<()>,
 ) -> anyhow::Result<()> {
     let _ = stream.set_nodelay(true);
     let ip = addr.ip().to_string();
@@ -349,6 +520,7 @@ async fn run_conn<S: Service>(
     });
 
     let (control_tx, mut control_rx) = mpsc::unbounded_channel();
+    let control_tx = ControlTx(control_tx);
     let mut ctx = ConnCtx {
         id: NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed),
         ip,
@@ -362,11 +534,18 @@ async fn run_conn<S: Service>(
     let mut conn = service.new_conn();
     let mut buf = vec![0u8; 16 * 1024];
     let mut errors = 0u32;
-
     'conn: while !ctx.closing {
-        tokio::select! {
-            n = rd.read(&mut buf) => {
-                let n = match n { Ok(0) | Err(_) => break, Ok(n) => n };
+        let ev = tokio::select! {
+            n = rd.read(&mut buf) => match n { Ok(0) | Err(_) => break, Ok(n) => Ev::Read(n) },
+            Some(msg) = control_rx.recv() => Ev::Control(msg),
+            _ = stop.changed() => Ev::Stop,
+        };
+        match ev {
+            Ev::Read(n) => {
+                let Some(_reactor) = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, Some(&mut stop)).await else {
+                    exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
+                    break;
+                };
                 wait_reactor().await;
                 // `receive_data`: the chunk is parsed (and decrypted) as a whole,
                 // then `do_command` runs every command, also after a handler
@@ -405,48 +584,27 @@ async fn run_conn<S: Service>(
                     break 'conn;
                 }
             }
-            Some(msg) = control_rx.recv() => {
-                wait_reactor().await;
-                if let Err(e) = rescued(service.control(&mut conn, &mut ctx, msg)).await {
-                    tracing::error!("{}: [control] fatal error {e:#}", service.name());
-                }
-                if ctx.closing && ctx.keep_pending {
-                    while let Ok(msg) = control_rx.try_recv() {
-                        if let Err(e) = rescued(service.control(&mut conn, &mut ctx, msg)).await {
-                            tracing::error!("{}: [control] fatal error {e:#}", service.name());
-                        }
-                    }
-                }
-                service.after(&mut conn, &mut ctx).await;
-                ctx.flush();
-                ctx.keep_pending = false;
-            }
-            _ = stop.changed() => {
-                // `exit_server` logs the online players out; the dying reactor then unbinds below.
-                if stop.borrow().1 {
-                    for _ in 0..service.exit_logouts(ctx.id) {
-                        service.logout(&mut conn, &mut ctx).await;
-                        service.after(&mut conn, &mut ctx).await;
-                    }
-                    ctx.flush();
-                }
+            // Part of the callback that sent it.
+            Ev::Control(msg) => run_control(&*service, &mut conn, &mut ctx, &mut control_rx, msg).await,
+            Ev::Stop => {
+                exit_logouts(&*service, &mut conn, &mut ctx, &stop).await;
                 break;
             }
         }
     }
 
-    service.unbind(&mut conn, &mut ctx).await;
-    service.after(&mut conn, &mut ctx).await;
-    ctx.flush();
+    drop(exit);
+    {
+        let _reactor = lock_reactor(&*service, &mut conn, &mut ctx, &mut control_rx, None).await;
+        service.unbind(&mut conn, &mut ctx).await;
+        service.after(&mut conn, &mut ctx).await;
+        ctx.flush();
+    }
     while service.lingers(&conn, &ctx) {
         tokio::select! {
             msg = control_rx.recv() => {
                 let Some(msg) = msg else { break };
-                if let Err(e) = rescued(service.control(&mut conn, &mut ctx, msg)).await {
-                    tracing::error!("{}: [control] fatal error {e:#}", service.name());
-                }
-                service.after(&mut conn, &mut ctx).await;
-                ctx.flush();
+                run_control(&*service, &mut conn, &mut ctx, &mut control_rx, msg).await;
             }
             _ = stop.changed() => break,
         }

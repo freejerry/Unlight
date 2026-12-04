@@ -29,7 +29,6 @@ use chrono::{NaiveDateTime, Timelike};
 use rand::Rng;
 use serde_json::json;
 use sqlx::SqlitePool;
-use tokio::sync::mpsc;
 use unlight_protocol::r#match::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -249,7 +248,7 @@ struct Waiting {
 /// What other code sees of one logged-in connection (`@@online_list[pid]`).
 struct ConnShared {
     conn_id: u64,
-    tx: mpsc::UnboundedSender<Control>,
+    tx: crate::net::ControlTx<Control>,
     uid: i64,
     server_type: Option<i64>,
     /// `@match` (its room id, or the room it held after the room went away).
@@ -424,6 +423,8 @@ impl MatchServer {
                 loop {
                     tick.tick().await;
                     let Some(s) = me.upgrade() else { break };
+                    // A timer callback runs on the reactor like any other.
+                    let _reactor = crate::net::reactor().await;
                     f(s).await;
                 }
             });

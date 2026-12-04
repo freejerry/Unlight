@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sqlx::SqlitePool;
-use tokio::sync::mpsc;
 use unlight_protocol::chat::{send, Request};
 use unlight_protocol::Inbound;
 
@@ -42,7 +41,7 @@ pub enum Control {
 #[derive(Clone)]
 struct Peer {
     conn_id: u64,
-    tx: mpsc::UnboundedSender<Control>,
+    tx: crate::net::ControlTx<Control>,
 }
 
 /// A key of one `@@channel_list` hash: a player id, or (channel 4 only) the
@@ -147,6 +146,8 @@ impl ChatServer {
             loop {
                 tick.tick().await;
                 let Some(s) = me.upgrade() else { break };
+                // A timer callback runs on the reactor like any other.
+                let _reactor = crate::net::reactor().await;
                 for tx in s.online.due_this_minute() {
                     let _ = tx.send(Control::KeepAlive);
                 }

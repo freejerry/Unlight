@@ -10,7 +10,6 @@ use std::sync::Mutex;
 use chrono::Timelike;
 use rand::Rng;
 use sqlx::SqlitePool;
-use tokio::sync::mpsc;
 
 use crate::db::player::Player;
 use crate::net::ConnCtx;
@@ -34,7 +33,7 @@ impl ClientKeys {
 
 struct Registered<C> {
     conn_id: u64,
-    tx: mpsc::UnboundedSender<C>,
+    tx: crate::net::ControlTx<C>,
 }
 
 /// `@@online_list` and `@@check_list` of one service.
@@ -46,7 +45,7 @@ pub struct OnlineList<C> {
 /// `@@check_list` (60 minute lists, `<<` appends, so a connection registered
 /// twice is listed twice) and each connection's `@check_min`.
 struct Check<C> {
-    entries: Vec<(u32, u64, mpsc::UnboundedSender<C>)>,
+    entries: Vec<(u32, u64, crate::net::ControlTx<C>)>,
     min: HashMap<u64, u32>,
 }
 
@@ -81,7 +80,7 @@ impl<C> OnlineList<C> {
     }
 
     /// Connection currently registered for `player_id`.
-    pub fn get(&self, player_id: i64) -> Option<(u64, mpsc::UnboundedSender<C>)> {
+    pub fn get(&self, player_id: i64) -> Option<(u64, crate::net::ControlTx<C>)> {
         self.online.lock().unwrap().get(&player_id).map(|r| (r.conn_id, r.tx.clone()))
     }
 
@@ -112,7 +111,7 @@ impl<C> OnlineList<C> {
 
     /// Connections registered in one of `minutes` (`check_connection_sec`),
     /// one sender per list entry.
-    pub fn due_in_minutes(&self, minutes: &[u32]) -> Vec<mpsc::UnboundedSender<C>> {
+    pub fn due_in_minutes(&self, minutes: &[u32]) -> Vec<crate::net::ControlTx<C>> {
         let c = self.check.lock().unwrap();
         let mut out = Vec::new();
         for m in minutes {
@@ -122,7 +121,7 @@ impl<C> OnlineList<C> {
     }
 
     /// Senders registered in the current minute (`check_connection`).
-    pub fn due_this_minute(&self) -> Vec<mpsc::UnboundedSender<C>> {
+    pub fn due_this_minute(&self) -> Vec<crate::net::ControlTx<C>> {
         let minute = chrono::Utc::now().minute();
         self.due_in_minutes(&[minute])
     }

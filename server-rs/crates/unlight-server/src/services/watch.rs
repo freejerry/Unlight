@@ -29,7 +29,6 @@ use std::time::Duration;
 use anyhow::bail;
 use serde_json::{json, Value as J};
 use sqlx::SqlitePool;
-use tokio::sync::mpsc;
 use unlight_protocol::watch::{send, Request, SEND_TABLE};
 use unlight_protocol::wire::{Side, Writer};
 use unlight_protocol::Inbound;
@@ -959,7 +958,7 @@ struct LocalDuel {
 struct Viewer {
     player_id: Option<i64>,
     uid: i64,
-    tx: mpsc::UnboundedSender<Control>,
+    tx: crate::net::ControlTx<Control>,
     duel: Option<LocalDuel>,
     watch: Option<Reader>,
     no: usize,
@@ -1413,6 +1412,8 @@ impl WatchServer {
             loop {
                 tick.tick().await;
                 let Some(s) = me.upgrade() else { break };
+                // A timer callback runs on the reactor like any other.
+                let _reactor = crate::net::reactor().await;
                 if let Err(e) = s.all_duel_update().await {
                     tracing::error!("WatchServer: [DUEL:] fatal error {e}");
                 }
@@ -1427,6 +1428,8 @@ impl WatchServer {
             loop {
                 tick.tick().await;
                 let Some(s) = me.upgrade() else { break };
+                // A timer callback runs on the reactor like any other.
+                let _reactor = crate::net::reactor().await;
                 for tx in s.online.due_this_minute() {
                     let _ = tx.send(Control::KeepAlive);
                 }
