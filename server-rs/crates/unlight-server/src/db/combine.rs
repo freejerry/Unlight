@@ -597,9 +597,8 @@ impl Slot {
         if l.is_empty() {
             l = all.to_vec();
         }
-        let mut rng = rand::thread_rng();
         while decre != 0 {
-            let r = rng.gen_range(0..l.len());
+            let r = kernel_rand(l.len());
             let f = l[r];
             if self.get(f) > COMB_BASE_PARAM_MIN {
                 let v = self.get(f);
@@ -1075,7 +1074,6 @@ pub enum CombineRandom {
 
 impl CombineRandom {
     fn rand(&mut self, max: i64, choosing: bool) -> anyhow::Result<i64> {
-        use rand::Rng;
         Ok(match self {
             CombineRandom::Seeded(r) => r.below(max as u64) as i64,
             CombineRandom::Roll { value, range, drawn } if choosing => {
@@ -1085,8 +1083,21 @@ impl CombineRandom {
                 *drawn = true;
                 *value
             }
-            _ => rand::thread_rng().gen_range(0..max),
+            _ => kernel_rand(max as usize) as i64,
         })
+    }
+}
+
+/// Test aid `UNLIGHT_COMBINE_SRAND=N`: each `combine` request starts the process
+/// generator over from seed N (the twin of `srand(N)` before `Avatar#combine` in the
+/// original), so `Kernel#rand` of `CombineCase` and `over_check` draw the same numbers.
+static KERNEL_SEEDED: std::sync::Mutex<Option<RubyRandom>> = std::sync::Mutex::new(None);
+
+/// `Kernel#rand(n)`.
+fn kernel_rand(max: usize) -> usize {
+    match KERNEL_SEEDED.lock().unwrap().as_mut() {
+        Some(r) => r.below(max as u64) as usize,
+        None => rand::thread_rng().gen_range(0..max),
     }
 }
 
@@ -1353,6 +1364,8 @@ impl LiveAvatar {
         }
         base.write_log(&pool).await?;
         let mut random = self.combine_fixture_random(binder, &request, &base).await?;
+        *KERNEL_SEEDED.lock().unwrap() =
+            std::env::var("UNLIGHT_COMBINE_SRAND").ok().and_then(|v| v.parse().ok()).map(RubyRandom::new);
         let mut conds = Vec::new();
         for c in &cases {
             conds.push(c.procs(&pool).await?);
