@@ -103,3 +103,11 @@ a second login gave the same bytes. See also `regression/raw-cmp.sh`.
   both servers raise at the same model lookup and send the same packets.
   Never put a literal `memcached ... -p PORT` in the calling shell's command
   line: the kill pattern would match it.
+
+## Lobby notices
+
+`notice_clear_compare.sh BODY "send" ...` (after `regression/raw-cmp.sh stage`): writes the same
+`avatar_notices` body for avatar 2 on both staged databases, runs the Lobby sends on Ruby and Rust and
+diffs the replies, the remaining body and the sale columns. 2026-12-04, all equal: `cs_notice_clear`
+of 1 to 9 rows over vortex (15), selectable (26), sale start (13, also with no parameters), invite
+success (8, sends `sc_update_achievement_info`), quest present (6) and other types, and an empty body.
