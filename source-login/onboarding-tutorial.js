@@ -117,6 +117,16 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   async function preparePersistentHolds(tracks = []) {
     if (reducedMotion.matches) return [];
     const decoded = await Promise.all(tracks.map(async track => {
+      if (track.path) {
+        // A moving loop: one atlas per facing on the clock started at fromFrame, moved to each frame's cell position.
+        const parts = track.atlases.map(({ columns, ...layer }) => ({
+          layer: { ...layer, x: 0, y: 0, depth: track.depth, sheet: { columns, frames: track.frames, phase: track.phase } },
+        }));
+        const images = await Promise.all(parts.map(part => read(part.layer).catch(() => null)));
+        if (images.some(image => !image)) throw new Error('Tutorial artwork unavailable');
+        parts.forEach((part, at) => { part.image = images[at]; });
+        return { ...track, layer: parts[0].layer, parts };
+      }
       if (track.entries) {
         // A landing actor changes size before it settles: one rendering per size, all on the clock started at
         // fromFrame. Battle motion omits it, so every rendering is required.
@@ -165,7 +175,13 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
         view.append(node);
         activePersistentHolds.set(track, active);
       }
-      if (track.parts) {
+      if (track.path) {
+        const [, current, x, y] = track.path.findLast(([from]) => from <= frame);
+        active.parts.forEach((part, at) => {
+          part.node.hidden = at !== current;
+          if (at === current) part.node.style.transform = `translate(${x}px, ${y}px)`;
+        });
+      } else if (track.parts) {
         const current = track.parts.findIndex(part => frame <= part.throughFrame);
         active.parts.forEach((part, at) => { part.node.hidden = at !== current; });
       }
@@ -204,9 +220,9 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
   function timePersistentHolds(start, stop) {
     showPersistentHolds(start);
     const removals = new Set([...activePersistentHolds.keys()].flatMap(track => [track.throughFrame + 1,
-      ...(track.parts ?? []).map(part => part.throughFrame + 1)]));
+      ...(track.path ? track.path.map(([from]) => from) : (track.parts ?? []).map(part => part.throughFrame + 1))]));
     for (const frame of removals) {
-      if (frame < stop) atFrame(start, frame, () => showPersistentHolds(frame));
+      if (start < frame && frame < stop) atFrame(start, frame, () => showPersistentHolds(frame));
     }
   }
 
