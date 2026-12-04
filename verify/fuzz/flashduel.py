@@ -57,7 +57,7 @@ with sync_playwright() as pw:
     if m.is_visible(): m.locator('.close-modal').click()
     u = 'fz0141'
     at(632, 88); p.keyboard.type(u, delay=60); at(632, 121); p.keyboard.type('pw' + u, delay=60)
-    at(614, 154, 35000); at(380, 540, 3000); snap('-lobby')
+    at(614, 154, 35000); [(press(380, 540), p.wait_for_timeout(2500)) for _ in range(8)]; snap('-lobby')
     at(272, 250, 20000); at(95, 78, 15000); snap('-channel')
     A.m.send_named('cs_create_room', 'fz', 0, int(os.environ.get('FZ_RULE', '1')), 0, 0)
     msgs = mcollect()

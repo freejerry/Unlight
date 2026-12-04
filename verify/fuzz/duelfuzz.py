@@ -89,7 +89,7 @@ class View:
                 self.dist = d['dist']
             elif name == 'sc_three_to_three_duel_start' and isinstance(d.get('distance'), int):
                 self.dist = d['distance']
-            if name in ('sc_duel_refill_phase', 'sc_duel_refill_event_phase', 'sc_entrant_special_event_card_dealed_event', 'sc_actioncard_chance_event'):
+            if name in ('sc_duel_refill_phase', 'sc_duel_refill_event_phase', 'sc_entrant_special_event_card_dealed_event', 'sc_actioncard_chance_event', 'sc_entrant_special_dealed_event', 'sc_entrant_grave_dealed_event', 'sc_entrant_steal_dealed_event', 'sc_entrant_dealed_event'):
                 if name.startswith('sc_entrant') or name.startswith('sc_actioncard'):
                     if not d.get('player'):
                         continue
@@ -217,15 +217,23 @@ def feat_greedy_move(v):
     if True:
         # steer towards a distance that cycles 1, 2, 3 by turn, so feats of every range get a chance
         target = 1 + v.turn % 3
+        wd = sorted({d for ds, _, _, fno in getattr(v, 'feat_req', []) if fno in FEAT_WANT for d in ds})
+        if wd:  # steer to the distances the still-unseen feats need
+            target = wd[v.turn % len(wd)]
         if 'dir' not in v.tried:
             v.tried.add('dir')
             return 'cs_set_direction', [-1 if v.dist > target else (1 if v.dist < target else 0)]
-        if v.dist != target and 'mv' not in v.tried:
+        moved = sum(x[1] for x in v.tried if isinstance(x, tuple) and x[0] == 'mv')
+        left = len([c for c in v.hand if isinstance(c, int) and c and c not in v.tried])
+        if v.dist != target and moved < abs(v.dist - target) and left > 3:  # move points enough to reach the target
             for c in v.hand:
-                u, b = card_types(c)
-                if 4 in (u, b) and c not in v.tried:
-                    v.tried.update((c, 'mv'))
-                    return 'cs_move_card_add', [c, 0, u == 4]
+                if c in v.tried or not isinstance(c, int):
+                    continue
+                (ut, uv), (bt, bv) = card_faces(c)
+                if 4 in (ut, bt):
+                    up = ut == 4
+                    v.tried.update((c, ('mv', max(1, uv if up else bv))))
+                    return 'cs_move_card_add', [c, 0, up]
         if 'init' not in v.tried:
             v.tried.add('init')
             return 'cs_init_done', ['', '']
@@ -316,6 +324,7 @@ def plan_feat_order(v, reqs):
     return picks
 
 
+FEAT_WANT = {int(x) for x in open(os.environ['FZ_FEAT_WANT']) if x.strip()} if os.environ.get('FZ_FEAT_WANT') else set()
 FEAT_PHASE = json.load(open(os.environ['FZ_FEAT_PHASE'])) if os.environ.get('FZ_FEAT_PHASE') else {}
 
 
@@ -327,7 +336,8 @@ def feat_plan(v):
     key = (v.turn, v.phase, v.attack)
     if getattr(v, 'plan_key', None) != key:
         v.plan_key, v.plan = key, None
-        cands = []
+        v.had_plan, v.cycled = False, 0
+        cands, cand_no = [], []
         for ds, letters, cond, fno in v.feat_req:
             if v.dist not in ds:
                 continue
@@ -342,13 +352,18 @@ def feat_plan(v):
             else:
                 ok = 'D' in L or (L <= {'E', 'W'})
             if ok:
-                cands.append(cond)
+                cands.append(cond); cand_no.append(fno)
+        if FEAT_WANT:
+            want = [c for c, n in zip(cands, cand_no) if n in FEAT_WANT]
+            cands = want or cands
+        if os.environ.get('FZ_PLAN_LOG'):
+            print('PLAN', v.turn, v.phase, v.attack, v.dist, cands, [(c, card_faces(c)) for c in v.hand if isinstance(c, int)], file=sys.stderr, flush=True)
         if cands:
             k = v.turn % len(cands)
             for cond in cands[k:] + cands[:k]:
                 p = plan_feat(v, cond)
                 if p:
-                    v.plan = list(p)
+                    v.plan = list(p); v.had_plan = True
                     break
     if v.plan:
         c, up = v.plan.pop(0)
@@ -359,6 +374,12 @@ def feat_plan(v):
     v.plan = []
     if v.phase == 'move':
         return feat_greedy_move(v)
+    if os.environ.get('FZ_CYCLE') and not v.had_plan and v.cycled < int(os.environ['FZ_CYCLE']):
+        # nothing fits: play a couple of cards anyway so the hand refills with new ones next turn
+        rest = [c for c in v.hand if isinstance(c, int) and c and c not in v.tried]
+        if len(rest) > 4:  # keep enough for the other battle of the turn
+            c = rest[0]; v.tried.add(c); v.cycled += 1
+            return ('cs_attack_card_add' if v.attack else 'cs_deffence_card_add'), [c, 0, True]
     return ('cs_attack_done' if v.attack else 'cs_deffence_done'), ['', '']
 
 def pick(rng, v, noise):

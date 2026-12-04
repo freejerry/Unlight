@@ -37,7 +37,13 @@ for i in range(100, 164):
     for k, c in enumerate(cs):
         db.execute("insert into card_inventories(chara_card_deck_id,chara_card_id,position,before_deck_id,created_at,updated_at) values(?,?,?,0,'2026-12-01 00:00:00','2026-12-01 00:00:00')", (d, c, k))
 import os
-if os.environ.get('FZ_ACT') == 'ones':  # up faces all 1 (M1*4, A1*2, S1,A1,D1,M1,E1, three same-type cards)
+if os.environ.get('FZ_ACT') == 'me':  # every card move 1 / special 3 (E2+,M1+; M1*4; E3*2; E3+)
+    db.execute('update action_cards set u_type=4, b_type=5, u_value=1, b_value=3 where event_no=0')
+elif os.environ.get('FZ_ACT') == 'cyc1':  # faces (S,A),(A,D),(D,M),(M,E),(E,S), all value 1 (S1,A1,D1,M1,E1)
+    db.execute('update action_cards set u_type=id%5+1, b_type=(id+1)%5+1, u_value=1, b_value=1 where event_no=0')
+elif os.environ.get('FZ_ACT') == 'rich':  # faces (S,A),(A,D),(D,M),(M,E),(E,S): every type on two card kinds, values 1-3
+    db.execute('update action_cards set u_type=id%5+1, b_type=(id+1)%5+1, u_value=(id/5)%3+1, b_value=(id/2)%3+1 where event_no=0')
+elif os.environ.get('FZ_ACT') == 'ones':  # up faces all 1 (M1*4, A1*2, S1,A1,D1,M1,E1, three same-type cards)
     db.execute('update action_cards set u_type=id%5+1, b_type=(id*3+1)%5+1, u_value=1, b_value=id%3+1 where event_no=0')
 elif os.environ.get('FZ_ACT') == 'small':  # values 1-3 / 1-4 for exact low-value conditions (M1*4, S1,S2,S3, E3*2)
     db.execute('update action_cards set u_type=id%5+1, b_type=(id*3+1)%5+1, u_value=(id/5)%3+1, b_value=(id/2)%4+1 where event_no=0')

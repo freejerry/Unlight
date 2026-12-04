@@ -379,8 +379,12 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
   | cv0–cv2（1 對 1，字母猜階段） | 33affe0 | 79 | 全部 | 237 |
   | cv3a | 6e5a283 | 25 | 全部 | 259 |
   | cv4a–cv6b（依原版事件表的階段） | 6e5a283 | 124 | 全部 | 375 |
+  | cv7a–cv10a | 6e5a283–76890a8 | 98 | 全部（Match 只差 `sc_keep_alive`） | 410 |
+  | cv11a–cv25b（見下） | e6b03bb–72d44cc | 150 | 全部（Match 只差 `sc_keep_alive`） | 433 |
+  | cv26a–cv28b（`mk_pair_db.py`） | 72d44cc | 24 | 全部（Match 只差 `sc_keep_alive`） | 434 |
 
-  「一致」以去掉 `sc_keep_alive` 後的完整串流比較；全數字的房間號碼在比對前正規化。卡片上的 feat_no 共 436 個（玩家卡 353、只在怪物卡上 83），已發動 375 個（玩家卡 314、怪物卡 61）。cv5a 的第 148 組因我中途重啟伺服器被打斷，不算。
+  第七輪補覆蓋時修正的測試端問題（都不是伺服器差異）：`fz0120` 沒有角色，原本每批分到它和 `fz0121` 的兩張卡從沒上場；手牌追蹤漏了 `sc_entrant_special_dealed_event`／`grave_dealed`／`steal_dealed`，看到的手牌只有兩三張；湊不出條件時一張都不出，手牌永遠不換（`FZ_CYCLE`）；移動階段把手牌用光。另外加了 `FZ_FEAT_WANT`（只挑還沒發動的技能、移動時朝它們的距離走）、`FZ_ACT`（行動卡數值：`small` 1–3、`ones` 上面全為 1、`rich` 每種卡面出現在兩種卡上、`me` 全為移動 1／特殊 3、`cyc1` 五種卡面全為 1）、`FZ_HP`（角色卡 HP 乘數，對戰拉長），以及 `mk_pair_db.py`（指定卡對上普通卡 1，只有一方在調距離）。有些技能還受原版 `skip_check_feat` 的額外條件限制：`FEAT_SMILE` 對手要是女性、`FEAT_COLD_EYES` 要是男性、`FEAT_INVERT` 自己 HP 要低於一半、`FEAT_CARAPACE_SPIN` 要在 HP 三分之一以下時發動的被動技之後。
+  「一致」以去掉 `sc_keep_alive` 後的完整串流比較；全數字的房間號碼在比對前正規化。卡片上的 feat_no 共 436 個（玩家卡 353、只在怪物卡上 83），已發動 434 個，只剩 2 個沒有發動：339 `FEAT_CARAPACE_SPIN`（只在 Raid 首領卡 30036–30039、30119–30121 上，要先在 HP 三分之一以下觸發被動技，30036 有 10000 HP；把首領 HP 經 `profound_logs` 壓低後以 `raidkill.sh` 打了 120 步，首領只用了 1141、1144、1147）與 346 `FEAT_INVERT`（卡 20032，要自己 HP 低於一半，這張卡本身大量回血，PvP 中沒打到）。cv5a 的第 148 組因我中途重啟伺服器被打斷，不算。
 - 原版 Flash 用戶端實際操作（`flashup.sh`、`flashduel.py`、`flashcmp.py`）：
   - 用前端分支 `tools/legacy-build/build.sh` 建出 `Unlight-local-runtime.swf`，以 Ruffle Web 經前端的 `serve.py`（`serve_fz.patch`：頻道埠對到本測試的佈局，並把每條 WebSocket 的原始位元組寫入記錄）分別接原版（16000 起）與 Rust（17000 起）。
   - `flashdec.py` 用資料庫裡的 `players.session_key` 解開 Flash 收到的每一則訊息，所以可以逐訊息比對 Flash 端，而不只是看畫面。
@@ -404,11 +408,13 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - e6b03bb：D22 的兩條重現路徑一致。任務勝利（20 場）、Raid 首領戰、廣播 30 人（7,635 則）一致，任務有一場只是 AI 的 `sc_entrant_move_action` 與 `init_done` 先後（每回合的多重集相同）。
 - 46c4cb6（每個服務程序改成單一 reactor）：`recheck46.sh` 跑過 D1–D21、隨機序列 e1–e3、13 個服務的截斷掃描、對戰中截斷命令、雙重登入推出（`pushout.py`）、廣播 30 人與 60 人（41,100 則）、Match 開房 42 組的雜訊 `sc_keep_alive` 計數（三套各 3 次）、Raid 首領戰。找到 D23（下）；推出只差被推出的舊連線關閉前是否多收一則 `sc_keep_alive`，兩份原版彼此也不同。
 - D23（e6b03bb、46c4cb6，72d44cc 已修）：Match 連續兩次 `cs_achievement_clear_check`，第一次會達成成就並新增成就的角色（fz0040），第二次原版仍列出快取裡已過期的 288、429（狀態 2），Rust 沒有：Rust 在第一次檢查結束套用重讀時，多清了一次成就清單快取。重現：`achi.sh BIN fz0040 match cs_achievement_clear_check "cs_room_friend_check s:a 61 149" cs_achievement_clear_check`。
+- 72d44cc 的 Raid 低 HP 首領戰（`raid_hp1.db`，fz0030 對 30036）：第一次跑在第 133 則差一處先後（首領 AI 的 `sc_entrant_move_action` 與 `init_done`），同一種子重跑三方完全一致，屬時序，與 e6b03bb 任務那一場相同。
+- 72d44cc 原版 Flash 對戰打到結算：對戰 187 則訊息逐訊息一致，只差獎勵的道具編號（登入獎勵隨機，道具表編號錯開）。
 - 72d44cc：fz0040 三組（中間是 `cs_room_friend_check`、`cs_room_join s:abc`、`cs_select_game_session 10`）與 fz0045 三組（`cs_add_quickmatch_list 2`、`cs_create_room`、`cs_room_friend_check`）都一致；e2 隨機序列 40 名玩家零差異；任務勝利 20 場一致。
 
 ## 沒有涵蓋
 
-- 技能：436 個 feat_no 中還有部分未發動（見第六輪技能覆蓋表），仍在補。
+- 技能：436 個 feat_no 中 339、346 兩個未發動（原因見第六輪技能覆蓋表下方）。
 - Raid 通知的大量並發（Chat、GlobalChat 已做）。
 - 依賴亂數或時間的路徑：`cs_draw_lot`、登入獎勵、任務抽選的內容（只比較是否有回覆與格式）。
 - 原版的 MySQL 設定：兩邊都用 SQLite。
