@@ -71,3 +71,9 @@ Flash 在視窗被切走或遮住時照常執行。瀏覽器對隱藏的分頁�
 回到前景後一切交還瀏覽器。封包處理本來就不依賴畫面更新。
 
 驗收（隔離原版 Ruby，1vs1，兩端都不操作，由伺服器的階段計時推進）：`capture_match_3v3.py --scenario background` 把房主頁面設為隱藏（不給任何畫面更新、`document.hidden` 為真、視窗最小化）。有背景時鐘時房主與對手同時進入各階段，308 秒同步到第 2 回合，沒有任何取樣落後。加上 `--no-background-clock` 重跑，房主晚 4 秒才進入移動階段，對手在 64 秒送出後要等到 121 秒伺服器逾時才進到下一階段。`check_background_clock.py` 另外檢查最小化視窗下每秒約 20 次畫面回呼、400 ms 動畫完成，以及隱藏時計時器的建立與清除。
+
+## 共用面板、舞台與音效盤點（2026-12-04）
+
+- 戰鬥舞台：`FarBG.as`／`NearBG.as`／`BG.as` 的 0–16 號都有素材。任務格（`QuestLands.csv` 用到 0–15）、襲擊（`ProfoundDatas.csv` 用到 1–12）、自由對戰建房（選單 10 個）、快速對戰（`rand(STAGE_GATE)`，0–13）以及變身切換用的 16 號都能進場。原本缺 12、14 號，已在 9deccd8 補上（見任務頁）。任務地圖的格子圖 0–15 齊全。
+- 音效檔：Flash 原始碼引用的 `ulse01`–`ulse29` 與 `bgm000`–`bgm013`、`bgm01`–`bgm03` 都已在新版使用。沒用到的三個在原版也不會播：`GemSE`（`ulse14`）只出現在從未被呼叫的 `LabelShowThread`（`QuestResultScene`／`ResultScene` 的呼叫已註解掉）；`Click3SE`（`ulse04`）沒有被 `SE.as` 建立；`ulbgm04` 只在 `DuelBGM.as` 的註解裡。
+- 共用面板：`view/image/common` 的元件都已在大廳、任務、對戰各頁接入。紀錄列表 `LogListView`／`SocialLog` 在繁中版到不了：`AvatarDetailBase` 把按鈕設為不顯示，`logList` 取值也沒有呼叫端；`QuestView` 建立的 `SocialLog` 從未加入畫面。

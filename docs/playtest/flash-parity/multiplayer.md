@@ -84,7 +84,7 @@
 
 其他獎勵遊戲道具：原版 `WindowItemListPanel` 列出所有持有的 `AvatarItem.ITEM_DUEL`（種類 2）道具，共 195 種。`AvatarItem#use` 的效果表除四葉草（重擲）、白色石楠 1／3／5 與跳越星（差 1／3／5／12）外，其餘餅乾、投票券、巧克力、馬卡龍與翠綠色彈珠一律補正差 3。新版任務與對戰共用 `BONUS_ITEM_EFFECTS` 這張表；道具窗的圖示、名稱與說明取自道具目錄（`item-inventory-art`，與原版取自同一個道具 SWF），字型 `bonus-item-panel-mincho.woff` 改涵蓋全部種類 2 的名稱與說明。道具已在別處用掉時，原服回 `SC4(72)`（`ERROR_ITEM_NOT_EXIST`），兩版都經 `BaseCtrl#errorAlert` 以「警告」窗顯示 `Const.ERROR_STR[72]`「道具不存在」；任務與對戰新版都照做，該實體道具不再可選，其他道具與失敗的報價保留。
 
-返場時先恢復 Match 畫面與 BGM。暫緩真 `SC5` 時，驗到 `(85,170)` 的 200×100 載入窗及建房鎖定。放行後載入窗消失，原 Match 連線可再建房。載入窗的標題與「Now Loading」已對齊原版：樣式 `GameLobbyLoadingLabel` 要求粗體 bradley，但 SWF 沒有內嵌該粗體字面，原版以裝置字繪出，新版改用同一裝置字，標題基線 y 187、文字基線 y 232 與原版一致（Ruffle 無法合成裝置字粗體，原版畫面筆畫較細）。部分候選獎品卡面仍有差異。 [載入窗文字對照](/mnt/project-files/match-loading/flash-vs-new.png) [載入窗對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-reward-item-comparisons/06-return-loading.jpg) · [完整雙端驗收記錄](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/proof.json)
+返場時先恢復 Match 畫面與 BGM。暫緩真 `SC5` 時，驗到 `(85,170)` 的 200×100 載入窗及建房鎖定。放行後載入窗消失，原 Match 連線可再建房。載入窗的標題與「Now Loading」已對齊原版：樣式 `GameLobbyLoadingLabel` 要求粗體 bradley，但 SWF 沒有內嵌該粗體字面，原版以裝置字繪出，新版改用同一裝置字，標題基線 y 187、文字基線 y 232 與原版一致（Ruffle 無法合成裝置字粗體，原版畫面筆畫較細）。候選獎品的道具、事件卡與裝備卡卡面後來在 5e0175e 補上。 [載入窗文字對照](/mnt/project-files/match-loading/flash-vs-new.png) [載入窗對照](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/duel-reward-item-comparisons/06-return-loading.jpg) · [完整雙端驗收記錄](/workspace/shared/unlight-web-port/flash-parity/multiplayer-source/native-duel-reward-items/proof.json)
 
 ### 真人 3vs3 開場、對手候補遮蔽與主動換角
 
