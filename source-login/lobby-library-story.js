@@ -1,3 +1,4 @@
+import { playStoryVoice } from './voice.js';
 const assets = new URL('./lobby-story-art/', import.meta.url);
 const frameMs = 1000 / 24;
 const viewport = [38, 113, 695, 475];
@@ -309,6 +310,8 @@ export function mountLobbyLibraryStory(host, { session, signal, onStoryMusic, on
         panel.setAttribute('aria-labelledby', title.id);
         record.music = true;
         onStoryMusic?.(true);
+        // StoryClip.init: Voice.playStoryVoice after the story music; closing the story leaves the voice playing.
+        playStoryVoice(story.id);
         const fonts = panel.ownerDocument.fonts;
         if (fonts) {
           await Promise.allSettled([

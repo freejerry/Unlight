@@ -27,6 +27,8 @@ STAGE_X, STAGE_Y = 60, 40  # Ruffle stage offset on the Flash gateway page at 90
 # Every attribute and child change under the battle stage, with the time it happened (performance.now()).
 HOST_TRACE = """
 globalThis.__trace = [];
+// voice.js lists each CharaVoice.GenerateUrl here, as the DEBUG Flash logs "url : ".
+globalThis.__unlightVoiceUrls = { push: url => globalThis.__trace.push([performance.now(), 'voice', 'url', url]) };
 const describe = node => node.nodeType !== 1 ? '#text'
   : node.localName + (node.id ? '#' + node.id : '') + (node.classList?.length ? '.' + [...node.classList].slice(0, 2).join('.') : '');
 new MutationObserver(records => {

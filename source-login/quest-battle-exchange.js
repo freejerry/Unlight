@@ -87,7 +87,7 @@ export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
   playHit, playHeal, presentBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
-  presentBuff, matchPlay = false,
+  presentBuff, onDamage, matchPlay = false,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -366,6 +366,8 @@ export function createQuestBattleExchange(battle, {
     const hit = kind === 'damage' && value > 0;
     if (hit) {
       void Promise.resolve().then(() => showDamage({ player, damage: value, nonHostile }, distance, effectSignal)).catch(() => {});
+      // StandChara's DamageEvent handlers pick a line from both entrants' hit points after this damage.
+      onDamage?.({ side, nonHostile, health: { ...health } });
     } else if (kind === 'heal' && playHeal && effectSignal) {
       void playHeal({ side, amount: value, battle, signal: effectSignal }).catch(() => false);
     }

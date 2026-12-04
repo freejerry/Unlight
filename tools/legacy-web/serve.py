@@ -1193,7 +1193,7 @@ def create_app(
                 "quest-battle-buff.js",
                 "quest-battle-weapon-modifiers.js",
                 "quest-dice-roll.js", "quest-hit-effect.js", "quest-battle-trap.js",
-                "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js", "quest-story.js", "opening-pop.js", "dialogue-text.js", "treasure-card-face.js",
+                "quest-battle-result.js", "quest-battle-bonus.js", "quest-treasure-panel.js", "quest-story.js", "opening-pop.js", "voice.js", "dialogue-text.js", "treasure-card-face.js",
                 "character-card.js", "character-card-next.js", "battle-card.js",
                 "lobby-avatar.js", "avatar-layer.js", "preferences.js", "avatar-catalog.json", "avatar-wardrobe/index.json",
             ):

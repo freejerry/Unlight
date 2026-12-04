@@ -19,6 +19,7 @@ import { getPreferences } from './preferences.js';
 import { mountQuestBattleWeaponModifiers } from './quest-battle-weapon-modifiers.js';
 import { playQuestDiceRoll } from './quest-dice-roll.js';
 import { playQuestAttackPose, playQuestHealEffect, playQuestHitEffect, prepareQuestHealEffect } from './quest-hit-effect.js';
+import { playCharaVoice, playDialogueVoice, VOICE_METHOD, VOICE_SITUATION } from './voice.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 const deckArt = new URL('./quest-deck-stock-art/', import.meta.url);
@@ -1478,6 +1479,9 @@ async function runOpening(battle, sourceAvatar, { assets, encounter, definitions
   const pop = createOpeningPop(scene, {
     player: replaceAvatarName(encounter.openingDialogues?.player, avatarName),
     foe: replaceAvatarName(encounter.openingDialogues?.foe, avatarName), signal,
+    // Dialogue.ID: only GameServer and WatchServer give the line one. Voice reads Duel's current player card.
+    onPlayerLine: () => playDialogueVoice(encounter.openingDialogues?.playerId ?? 0,
+      definitions.get(encounter.playerCardIds?.[0])?.rarity),
   });
   // Opening is shared by QuestView, GameView and RaidView: its SleepThreads wait ms / Unlight.SPEED, and its
   // BeTweenAS3 slides (0.9 s for the avatars) run on the clock.
@@ -2722,8 +2726,11 @@ async function renderBattleHud(battle, sourceAvatar, {
         art: battleExchangeArt(signal).catch(() => null), sprite, place, animate, wait, playHit: playQuestHitEffect,
       });
       showPhaseDamage({ player: side === 'player', damage: value, nonHostile }, Number(battle.dataset.distance), effectSignal);
+      if (value > 0) {
+        damageVoice(side, nonHostile, side === 'player' ? next : shownHp('player'), side === 'opponent' ? next : shownHp('opponent'));
+      }
     } else if (kind === 'heal' && effectSignal) {
-      void playQuestHealEffect({ side, amount: value, battle, signal: effectSignal }).catch(() => false);
+      void playHealVoiced({ side, amount: value, battle, signal: effectSignal }).catch(() => false);
     }
     combatView?.view?.setHp(side, next);
     await updateHp({ [side]: next });
@@ -2876,6 +2883,8 @@ async function renderBattleHud(battle, sourceAvatar, {
   const opponentCatalog = new AbortController();
   const opponentCatalogSignal = AbortSignal.any([signal, opponentCatalog.signal]);
   const featPlayback = createQuestFeatPlayback(battle, { signal, isCurrent,
+    // Duel.featUseEvent: the player's feat line, before the clip is put on.
+    onFeat: event => { if (event.player) charaVoice(VOICE_SITUATION.feat, event.featId); },
     onSound: matchPlay ? cue => playQuestBattleEffect(cue, signal) : onBattleSound, wait });
   if (matchPlay && Object.values(actors).some(({ cardId }) => cardId === 1)) featPlayback.warmup(1);
   const standEffectScopes = createStandEffectScopes(standees, signal, visualRoster);
@@ -3049,6 +3058,59 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   // StandChara: Duel keeps the cat state by roster place, and a transform swaps the stand for "<standImage>ch".
   const catStates = { player: [false, false, false], opponent: [false, false, false] };
+
+  // Voice.playCharaVoice reads Duel.instance: the player's current card, its BUFF_CONTROL status and cat state.
+  const voiceDuel = (actor = actors.player) => ({
+    rarity: definitions.get(actor.cardId)?.rarity,
+    controlled: buffs.has('player', actor.index, 25),
+    cat: Boolean(catStates.player[actor.index]),
+  });
+  const charaVoice = (situation, situationId = 0, otherId = 0, method = 0, actor = actors.player) => {
+    const charaId = definitions.get(actor.cardId)?.parentId;
+    if (Number.isInteger(charaId)) playCharaVoice(voiceDuel(actor), charaId, situation, situationId, otherId, method);
+  };
+  // StandChara.deadCountReset runs once per duel; Duel._playerStayHealDone outlives the Move result that set it.
+  const voiceCounts = { win: 0, lose: 0 };
+  let stayHealDone = false;
+  let moveDetermined = false;
+  /** StandChara.playerDamageHandler / foeDamageHandler, with both entrants' hit points after the damage. */
+  function damageVoice(side, nonHostile, playerHp, opponentHp) {
+    const opponentId = definitions.get(actors.opponent.cardId)?.parentId ?? 0;
+    const lastLine = key => {
+      if (voiceCounts[key] > 2) voiceCounts[key] += 1 + Math.floor(Math.random() * 2);
+      const line = (voiceCounts[key] % 3) + 1;
+      voiceCounts[key] += 1;
+      return line;
+    };
+    if (side === 'player') {
+      const max = definitions.get(actors.player.cardId)?.hp;
+      if (playerHp > 0 && !nonHostile && playerHp <= max * 0.4) {
+        charaVoice(VOICE_SITUATION.heavyDamageDefence, 0, 0, VOICE_METHOD.exclusive);
+      } else if (playerHp < 1 && opponentHp > 0) {
+        charaVoice(VOICE_SITUATION.lose, lastLine('lose'), opponentId, VOICE_METHOD.additional);
+      }
+      return;
+    }
+    if (raidBoss) return;
+    const max = definitions.get(actors.opponent.cardId)?.hp;
+    if (opponentHp > 0 && !nonHostile && opponentHp <= max * 0.4 && opponentHp <= 20) {
+      charaVoice(VOICE_SITUATION.heavyDamageAttack, 0, 0, VOICE_METHOD.exclusive);
+    } else if (playerHp > 0 && opponentHp < 1) {
+      charaVoice(VOICE_SITUATION.win, lastLine('win'), opponentId, VOICE_METHOD.additional);
+    }
+  }
+  /** StandChara.changeStartHandler: a player who still chooses and stands with HP left says the change-out line. */
+  function changeOutVoice(change) {
+    if (change?.playerDone === false && shownHp('player') > 0) charaVoice(VOICE_SITUATION.changeOut);
+  }
+  /** StandCharaImage.playPlayerHealEffect: the recovery line, and a heal in the Move result marks Duel's stay heal. */
+  const playHealVoiced = args => {
+    if (args.side === 'player') {
+      if (moveDetermined) stayHealDone = true;
+      charaVoice(VOICE_SITUATION.recover, 0, 0, VOICE_METHOD.exclusive);
+    }
+    return playQuestHealEffect(args);
+  };
   const stuffedToys = { player: 0, opponent: 0 };
   const PILOTS = [20, 27]; // StandChara.HAS_PILOTS
   const VERONICA = 73;
@@ -3494,6 +3556,8 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (!shift) return fail(`stand:${side}:${actor.cardId}`);
       shifts.push(shift);
     }
+    // StandChara.plCharaCardChangeHandler: the incoming character's line as its stand starts to change.
+    if (shifts.some(({ side }) => side === 'player')) charaVoice(VOICE_SITUATION.changeIn, 0, 0, 0, next.player);
     await Promise.all(shifts.flatMap(({ entering }) => entering.map(image => image.decode())));
     if (signal.aborted || !isCurrent()) return false;
     await Promise.all(shifts.flatMap(({ outgoing }) => Array.from(outgoing, image =>
@@ -3597,6 +3661,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     }
     state.sweepState = 'settled';
     battle.dataset.characterChangePresentation = 'choosing';
+    changeOutVoice(state.change);
     showTable('change');
     void buffs.setShown(false);
     advance();
@@ -3653,7 +3718,7 @@ async function renderBattleHud(battle, sourceAvatar, {
         if (!live()) return;
         // Flash starts StandChara's thread while the queued HP gauge and digits are still updating.
         const effectSignal = standEffectScopes.get(side);
-        if (effectSignal) void playQuestHealEffect({ side, amount, battle, signal: effectSignal }).catch(() => false);
+        if (effectSignal) void playHealVoiced({ side, amount, battle, signal: effectSignal }).catch(() => false);
         const indicator = healthIndicators.find(([name]) => name === side)?.[1];
         const hp = Number(indicator?.dataset.hp);
         const max = Number(indicator?.dataset.max);
@@ -3734,6 +3799,10 @@ async function renderBattleHud(battle, sourceAvatar, {
       if (signal.aborted || !isCurrent()) return;
     }
     hands.opponentTable.hidden = false;
+    // Duel.determineMovePhase (SC48): the initiative line unless a heal in the last Move result marked the stay heal.
+    if (result.playerInitiative && !stayHealDone) charaVoice(VOICE_SITUATION.initiative, 0, 0, VOICE_METHOD.exclusive);
+    stayHealDone = false;
+    moveDetermined = true;
     // FoeHand's opening thread keeps its final pause even when no opponent cards were placed.
     await Promise.all([
       revealMoveCards(hands, result, signal, { holdEmptyOpponent: true, openPlayer: audience, cardValues: latest.cardValues }),
@@ -3756,6 +3825,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       controls.hidden = true;
       showTable('blank');
       battle.dataset.moveResult = 'settled';
+      moveDetermined = false;
       releaseMoveLines();
       reachStage(visibleTurn, 2);
       advance();
@@ -3826,7 +3896,8 @@ async function renderBattleHud(battle, sourceAvatar, {
         startTimer: onTimeout => startMoveTimer(main, hud.time, signal, onTimeout, true, audience),
         loadDiceArt: () => battleExchangeArt(signal), playDiceRoll: playQuestDiceRoll,
         playFeats: feat => featPlayback.play([feat], feat.turn, key),
-        playHit: playQuestHitEffect, playHeal: playQuestHealEffect, getEffectSignal: standEffectScopes.get,
+        playHit: playQuestHitEffect, playHeal: playHealVoiced, getEffectSignal: standEffectScopes.get,
+        onDamage: ({ side, nonHostile, health }) => damageVoice(side, nonHostile, health.player, health.opponent),
         playAttackPose: playQuestAttackPose, cardPlacement: move.cardPlacement,
         playTransform: event => presentTransform(event, active),
         playTransformCinematic: event => presentTransformCinematic(event, active),
@@ -3940,6 +4011,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     setOpponentInspectionEnabled(false);
     if (!roomOut && !aborted) await playWatchResult(battle, { end, winnerName, signal });
     if (signal.aborted || !isCurrent()) return;
+    // GameView.watchFinishGame and abortGame run bringAllOff too, with its draw line.
+    if (shownHp('player') > 0 && shownHp('opponent') > 0) charaVoice(VOICE_SITUATION.draw, 0, 0, VOICE_METHOD.additional);
     standEffectScopes.clear();
     const pieces = [...battleChrome, hands.root];
     if (matchOpponentBar) pieces.push(matchOpponentBar);
@@ -3960,6 +4033,8 @@ async function renderBattleHud(battle, sourceAvatar, {
     const changing = characterPresentation;
     if (changing && !changing.settled) await changing.done.catch(() => {});
     if (signal.aborted || !isCurrent()) return;
+    // QuestView, GameView and RaidView.bringAllOff: with both characters standing the draw line joins the list.
+    if (shownHp('player') > 0 && shownHp('opponent') > 0) charaVoice(VOICE_SITUATION.draw, 0, 0, VOICE_METHOD.additional);
     drawing?.controller.abort();
     onBattleFinish?.();
     void closeMoveCutIns();
@@ -4389,6 +4464,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       controls.hidden = true;
       showTable('blank');
       battle.dataset.moveResult = 'settled';
+      moveDetermined = false;
       releaseMoveLines();
       battle.dataset.audienceJoin = 'combat';
       if (Number.isSafeInteger(joined.opponentTableCount) && joined.opponentTableCount > 0) {
@@ -4491,6 +4567,7 @@ async function renderBattleHud(battle, sourceAvatar, {
             if (characterChange && !characterChange.closed) {
               if (battle.dataset.characterChangePresentation !== 'choosing') {
                 battle.dataset.characterChangePresentation = 'choosing';
+                changeOutVoice(characterChange);
                 showTable('change');
                 void buffs.setShown(false);
                 queueChangeCutInExit();

@@ -65,7 +65,7 @@ function loadClip(id, kind) {
 }
 
 /** Play only scene-confirmed feat receipts. The queue waits for insertion, as FeatScene does. */
-export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wait }) {
+export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, onFeat, wait }) {
   const active = new Map();
   const observed = new Map();
   let insertion = Promise.resolve();
@@ -197,7 +197,11 @@ export function createQuestFeatPlayback(battle, { signal, isCurrent, onSound, wa
     for (const event of pending) {
       if (observed.has(event.sequence)) continue;
       const prepared = prepare(event.featId, 'feats');
-      insertion = insertion.then(async () => mount(event, await prepared)).catch(() => undefined);
+      insertion = insertion.then(async () => {
+        const clip = await prepared;
+        if (live()) onFeat?.(event);
+        mount(event, clip);
+      }).catch(() => undefined);
       observed.set(event.sequence, insertion);
     }
     return Promise.all(pending.map(event => observed.get(event.sequence)));

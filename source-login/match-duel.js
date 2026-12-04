@@ -58,7 +58,7 @@ export async function prepareMatchOpening(duel, { document, session, sourceAvata
     opponentDamage: opening.opponentDamage ?? opponentCardIds.map(() => 0),
     duel: { deckSize, distance, multi },
     // GameServer and WatchServer queue one Dialogue, which OpeningPop shows in the player's balloon.
-    openingDialogues: { player: opening.startDialogue ?? '', foe: '' },
+    openingDialogues: { player: opening.startDialogue ?? '', foe: '', playerId: opening.startDialogueId ?? 0 },
   };
   return view => mountMatchBattleOpening(view, {
     assets, layers, encounter, definitions, signal, matchPlay: play,

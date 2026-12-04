@@ -18,7 +18,7 @@ const wait = (ms, signal) => new Promise(resolve => {
  * have slid in. `play` resolves when every line has burnt in; `bringOff` is getBringOffThread's half-second rise.
  * An empty line leaves its balloon hidden, and with both empty nothing shows.
  */
-export function createOpeningPop(parent, { player = '', foe = '', signal }) {
+export function createOpeningPop(parent, { player = '', foe = '', onPlayerLine, signal }) {
   if (!player.length && !foe.length) return { play: async () => {}, bringOff: async () => {} };
   const document = parent.ownerDocument;
   const pop = document.createElement('div');
@@ -69,6 +69,8 @@ export function createOpeningPop(parent, { player = '', foe = '', signal }) {
     if (texts.player) {
       await wait(DIALOGUE_WAIT, signal);
       lines.push(burnDialogue(texts.player, player, signal));
+      // The pExec that burns the line also runs Voice.playDialogueVoice for a line with a Dialogue ID.
+      if (!signal.aborted) onPlayerLine?.();
     }
     if (texts.foe) {
       lines.push(wait(DIALOGUE_DELAY, signal).then(() => burnDialogue(texts.foe, foe, signal)));
