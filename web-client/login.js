@@ -524,6 +524,9 @@ async function submitAvatarCreate(event) {
   showAvatarCreate('checking', '正在向伺服器確認名稱與建立角色…');
   if (restoreFocus) status.focus();
   try {
+    // createAvatar sends CS10 alone, so the name goes through CS11 first as RegistView.nameOk does.
+    await session.checkAvatarName(nameValue, { signal: controller.signal });
+    if (!isCurrent()) return;
     const receipt = await session.createAvatar(choice, { signal: controller.signal });
     if (!isCurrent()) return;
     if (!Number.isSafeInteger(receipt?.avatarId) || receipt.avatarId <= 0 || receipt.name !== nameValue) {

@@ -1316,13 +1316,15 @@ function validateAvatarName(name) {
   }
 }
 
-function avatarRegistrationFields({ name, partIds, cardId }, { partGroups, cardIds }) {
+function avatarRegistrationFields({ name, partIds, cardId, invitedPlayerId = -1 }, { partGroups, cardIds }) {
   validateAvatarName(name);
   if (!Array.isArray(partIds) || partIds.length !== partGroups.length
-      || !partGroups.every((group, index) => group.includes(partIds[index])) || !cardIds.includes(cardId)) {
+      || !partGroups.every((group, index) => group.includes(partIds[index])) || !cardIds.includes(cardId)
+      || !Number.isInteger(invitedPlayerId) || invitedPlayerId < -2147483648 || invitedPlayerId > 2147483647) {
     throw new SessionError('avatar-starter-invalid');
   }
-  return [name, partIds.join(','), String(cardId), 0]; // Original optional invitation omitted.
+  // LobbyServer.csCreateAvatar writes Player.invitedPID as a signed int: -1 without an invitation code.
+  return [name, partIds.join(','), String(cardId), invitedPlayerId >>> 0];
 }
 
 const unresolvedLobbyPongs = new WeakSet();
@@ -11039,18 +11041,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
         throw error;
       }
     },
+    // RegistView.registration sends Lobby CS10 alone: the name was checked when NameInput was confirmed.
     async createAvatar(selection, { signal } = {}) {
       assertAvatarRegistration('available', signal);
       const fields = avatarRegistrationFields(selection ?? {}, registrationOptions);
 
-      let namePending = false;
       let createSent = false;
       registrationState = 'creating';
       try {
         return await withRegistrationChannel(lobby, signal, async (socket, requestSignal) => {
-          const code = await requestAvatarName(socket, fields[0], requestSignal, () => { namePending = true; });
-          namePending = false;
-          if (code !== 0) throw new SessionError(code === 1 ? 'avatar-name-taken' : 'avatar-name-invalid', code);
           const reply = await submitAvatarRegistration(socket, fields, requestSignal, {
             markSent() { createSent = true; },
             markProfile() { registrationLobbyPatch = {}; },
@@ -11066,9 +11065,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
           return { avatarId: reply.avatar.id, name: reply.avatar.name };
         });
       } catch (error) {
-        registrationState = createSent || namePending ? 'uncertain' : 'available';
+        registrationState = createSent ? 'uncertain' : 'available';
         if (createSent) throw new SessionError('avatar-create-uncertain');
-        if (namePending) throw new SessionError('avatar-name-uncertain');
         throw error;
       } finally {
         registrationLobbyPatch = null;

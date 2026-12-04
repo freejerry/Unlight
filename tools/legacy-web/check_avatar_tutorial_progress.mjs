@@ -72,10 +72,13 @@ function authenticatedSession(t, initialData = {
 }
 
 test('registration sends the captured one-byte Auth CS9 chapters without waiting for a reply', async t => {
-  const { session, authFrames, auth } = authenticatedSession(t);
+  const { session, authFrames, lobbyFrames, auth } = authenticatedSession(t);
   const unavailable = { kind: 'avatar-registration-unavailable' };
   assert.throws(() => session.recordAvatarTutorialChapter(1), unavailable);
   assert.deepEqual(await session.createAvatar(starter), { avatarId: 2, name: starter.name });
+  // RegistView.registration: CS10 alone, with Player.invitedPID -1 as an unsigned int when no code was given.
+  assert.equal(lobbyFrames.length, 1);
+  assert.match(lobbyFrames[0], /^.{4}000a.*ffffffff0a$/);
   assert.throws(() => session.recordAvatarTutorialChapter(1), unavailable);
   await session.enterAvatarTutorial();
   assert.deepEqual(authFrames, [], 'Play-label chapter 0 does not notify Auth.');

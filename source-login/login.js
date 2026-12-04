@@ -430,11 +430,6 @@ function returnToTitle(session, reason, focus = true) {
   }
 }
 
-function requestLogout(session) {
-  if (activeSession !== session) return;
-  void session.close().catch(() => returnToTitle(session, 'network'));
-}
-
 function showLobby(session, returnFocus) {
   if (activeSession !== session || !session.initialData?.avatar) return;
   initializeMainItemOrder(session);
@@ -969,7 +964,12 @@ function showPostLogin(session) {
       },
       onTutorialFinish: playBackClick,
       onComplete: () => showLobby(session),
-      onLogout: () => requestLogout(session),
+      // Alerter.showWithSize over RegistView.
+      onAlert: (kind, heading, message, focus) => {
+        if (activeSession !== session || loginAlert.open) return;
+        openAlert(kind, heading, message, focus?.isConnected ? focus : null);
+        loginAlertOK.focus({ preventScroll: true });
+      },
     });
   } else {
     throw new SessionError('protocol');

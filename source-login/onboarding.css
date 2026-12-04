@@ -1,208 +1,162 @@
+/* RegistView: RegistBG (depth 0), PreStory (1) and RegistFrame (2) in a 760×680 container; the stage's right 20 px
+   keep the source gutter. NameInput and AvatarStyleEditor are added on top, CardSelector at index 1 under the frame. */
 #onboarding {
-  --onboarding-art: url('/source-login/assets/onboarding-create.jpg');
-  --onboarding-text: #f8efdf;
-  --onboarding-muted: #d7c7b9;
-  --onboarding-accent: #efcf9c;
   position: absolute;
   isolation: isolate;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 14px;
-  padding: 56px 64px;
-  color: var(--onboarding-text);
-  background: #171219;
+  overflow: hidden;
+  color: #fff;
+  background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
   font-family: var(--interface-font, system-ui, sans-serif);
+  user-select: none;
 }
 
-#onboarding[data-step='intro'] {
-  --onboarding-art: url('/source-login/assets/onboarding-opening.jpg');
-}
-
-#onboarding::before {
+#onboarding :is(.regist-bg, .regist-prestory, .regist-frame, .regist-name, .regist-avatar, .regist-card,
+  .regist-card-art, .regist-card-buttons, .regist-card-portraits, .regist-card-intros, .regist-avatar-art,
+  .regist-avatar-types, .regist-avatar-items, .regist-avatar-icons, .regist-avatar-preview) {
   position: absolute;
-  z-index: -1;
-  inset: 0;
-  background:
-    linear-gradient(90deg, #171219e8 10%, #171219a6 56%, #17121955 100%),
-    var(--onboarding-art) left top / 760px 680px no-repeat;
-  content: '';
-}
-
-.onboarding-header {
-  inline-size: 420px;
-}
-
-.onboarding-header h1 {
+  inset: 0 20px 0 0;
   margin: 0;
-  color: var(--onboarding-accent);
-  font-size: 34px;
-  font-weight: 620;
-  line-height: 1.2;
-  letter-spacing: .055em;
+  pointer-events: none;
 }
 
-#onboarding-logout {
-  position: absolute;
-  inset-block-start: 42px;
-  inset-inline-end: 52px;
-}
+#onboarding .regist-bg { z-index: 0; }
+#onboarding .regist-card { z-index: 1; }
+#onboarding .regist-prestory { z-index: 2; }
+#onboarding .regist-frame { z-index: 3; }
+#onboarding :is(.regist-name, .regist-avatar) { z-index: 4; }
 
-.onboarding-content {
-  inline-size: 420px;
-  padding: 25px;
-  border: 1px solid #eed3ad38;
-  border-inline-start: 3px solid #d4ad79;
-  background: #201923ed;
-  box-shadow: 0 14px 30px #0f0a0f49;
-}
+#onboarding img,
+#onboarding canvas,
+#onboarding .regist-button > button { position: absolute; }
 
-.onboarding-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin: 0 0 23px;
-  padding: 0 0 12px;
-  border-block-end: 1px solid #eed3ad2f;
-  color: var(--onboarding-muted);
-  font-size: 14px;
-  list-style: none;
-}
+#onboarding .regist-prestory-movie { left: 0; top: 0; width: 760px; height: 680px; }
 
-.onboarding-steps li[aria-current='step'] {
-  color: var(--onboarding-accent);
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
-
-.onboarding-fields {
-  min-inline-size: 0;
+#onboarding .regist-button > button {
+  z-index: 1;
+  min-block-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-.onboarding-fields p {
-  margin: 12px 0 0;
-  color: var(--onboarding-muted);
-  font-size: 15px;
-  line-height: 1.65;
-}
-
-.onboarding-fields [data-page='intro'] p,
-.onboarding-fields [data-page='tutorial'] p {
-  margin-block-start: 0;
-  color: var(--onboarding-text);
-  font-size: 17px;
-}
-
-#onboarding-start { margin-block-start: 20px; }
-
-.onboarding-parts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.onboarding-part {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 42px;
-  column-gap: 8px;
-  align-items: end;
-}
-
-.onboarding-part img {
-  grid-area: 1 / 2 / 3 / 3;
-  align-self: end;
-  inline-size: 42px;
-  block-size: 42px;
-  object-fit: contain;
-  border-radius: 3px;
-}
-
-.onboarding-starter {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.onboarding-starter-choice {
-  flex: 1;
-  min-inline-size: 0;
-}
-
-#onboarding-card-portrait {
-  max-inline-size: 124px;
-  max-block-size: 170px;
-  width: auto;
-  height: auto;
-}
-
-.onboarding-fields label {
-  display: block;
-  color: var(--onboarding-text);
-  font-size: 15px;
-  font-weight: 580;
-}
-
-.onboarding-fields :is(input, select) {
-  display: block;
-  inline-size: 100%;
-  min-block-size: 42px;
-  margin-block-start: 6px;
-  padding: 6px 10px;
-  border: 1px solid #a89181;
-  border-radius: 3px;
-  color: var(--onboarding-text);
-  background: #151015;
-  font: inherit;
-}
-
-.onboarding-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-block-start: 20px;
-}
-
-#onboarding button {
-  min-block-size: 40px;
-  padding: 7px 14px;
-  border: 1px solid #ae978b;
-  border-radius: 3px;
-  color: var(--onboarding-text);
-  background: #30242c;
-  font: inherit;
-  font-size: 15px;
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
+  pointer-events: auto;
 }
 
-#onboarding .onboarding-primary {
-  border-color: var(--onboarding-accent);
-  color: #271a1d;
-  background: #eac795;
-  font-weight: 650;
+#onboarding .regist-button > button:focus-visible { outline: 1px dotted #fff; outline-offset: 0; }
+
+/* SimpleButton: up, over while the pointer is on the hit area, down while it is pressed there. */
+#onboarding .regist-button-art > [data-button-state] { visibility: hidden; }
+#onboarding .regist-button > button:not(:hover, :active, :focus-visible) + .regist-button-art > [data-button-state='up'],
+#onboarding .regist-button > button:is(:hover, :focus-visible):not(:active) + .regist-button-art > [data-button-state='over'],
+#onboarding .regist-button > button:active + .regist-button-art > [data-button-state='down'] {
+  visibility: visible;
 }
 
-#onboarding button:hover:not(:disabled) { filter: brightness(1.13); }
-#onboarding :disabled { cursor: default; opacity: .62; }
-#onboarding :focus-visible { outline: 2px solid #f8d99d; outline-offset: 3px; }
-
-#onboarding-status {
-  margin: 15px 0 0;
-  padding-block-start: 12px;
-  border-block-start: 1px solid #eed3ad2f;
-  color: var(--onboarding-text);
-  font-size: 15px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
+/* NameInput: two TextInputs in the RegistName style, device text 14 px, white, centred, textIndent 1. */
+#onboarding .regist-name input {
+  position: absolute;
+  box-sizing: border-box;
+  width: 174px;
+  height: 21px;
+  margin: 0;
+  padding: 0 2px 0 3px;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  color: #fff;
+  background: transparent;
+  font: 14px/21px var(--interface-font);
+  text-align: center;
+  caret-color: #fff;
+  pointer-events: auto;
+  user-select: text;
 }
 
-#onboarding-status:empty { display: none; }
-#onboarding-status:not([data-state='working']):not([data-state='idle']) { color: #ffceb9; }
-#onboarding-retry { margin-block-start: 10px; }
+#onboarding #onboarding-name { left: 362px; top: 350px; }
+/* setStyle("backgroundAlpha", "0.5") over the RegistName black. */
+#onboarding #onboarding-code { left: 362px; top: 550px; background: rgb(0 0 0 / .5); }
+
+#onboarding .regist-name > img { pointer-events: auto; }
+
+/* RegistCharaCardInfoLabel: mincho 10 px, white, letterSpacing 1, a Text at (417, 531) 100×20. */
+#onboarding .regist-code-label {
+  position: absolute;
+  left: 417px;
+  top: 531px;
+  width: 100px;
+  height: 20px;
+  padding: 2px;
+  box-sizing: border-box;
+  font: 10px/12px var(--interface-font);
+  letter-spacing: 1px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+/* AvatarStyleEditor. */
+#onboarding .regist-avatar-art > img { pointer-events: auto; }
+
+#onboarding :is(.regist-avatar-type-outline, .regist-avatar-item-outline) {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  /* GlowFilter(0xFFFFAA, 1, 5, 5, 2). */
+  filter: drop-shadow(0 0 1.5px #ffffaa) drop-shadow(0 0 1.5px #ffffaa);
+  pointer-events: none;
+}
+
+#onboarding .regist-avatar-type-outline { top: 137px; width: 65px; height: 49px; }
+#onboarding .regist-avatar-item-outline { width: 82px; height: 113px; }
+
+#onboarding .regist-avatar-icon { width: 64px; height: 64px; }
+
+/* RegistStyleTypeLabel: bradley 22 px, black, centred, letterSpacing 2, a Label at (511, 204) 161×22. */
+#onboarding .regist-avatar-type-label {
+  position: absolute;
+  left: 511px;
+  top: 204px;
+  width: 161px;
+  height: 22px;
+  color: #000;
+  font: 22px/22px 'Bradley Gratis', var(--interface-font);
+  letter-spacing: 2px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* The preview container sits at (323, 516); the avatar canvas puts that origin at (130, 410). */
+#onboarding .regist-avatar-canvas { left: 193px; top: 106px; width: 290px; height: 450px; }
+
+/* CardSelector. */
+#onboarding .regist-card-art > img { pointer-events: auto; }
+
+#onboarding .regist-card-intro {
+  position: absolute;
+  left: 490px;
+  top: 542px;
+  width: 280px;
+  height: 100px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px;
+  font: 10px/12px var(--interface-font);
+  letter-spacing: 1px;
+}
+
+/* A guidance panel for a tutorial chapter that cannot open. */
+#onboarding .regist-guidance {
+  position: absolute;
+  z-index: 5;
+  left: 170px;
+  top: 220px;
+  width: 420px;
+  padding: 25px;
+  background: #201923ed;
+}
+
+#onboarding .onboarding-actions { display: flex; gap: 10px; justify-content: flex-end; }
 
 #onboarding[data-tutorial-mode='authored'] {
   display: block;
@@ -210,8 +164,7 @@
   background: var(--source-stage-gutter) right top / 20px 100% no-repeat, #000;
 }
 
-#onboarding[data-tutorial-mode='authored']::before,
-#onboarding[data-tutorial-mode='authored'] > :is(.onboarding-header, .onboarding-content) { display: none; }
+#onboarding[data-tutorial-mode='authored'] > :is(.regist-guidance) { display: none; }
 
 #onboarding-tutorial,
 .onboarding-tutorial-movie,

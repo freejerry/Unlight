@@ -7456,7 +7456,7 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
     if verify_login_rose:
         page.emulate_media(reduced_motion="reduce")
     onboarding = page.locator("#onboarding")
-    expect(onboarding).to_have_attribute("data-step", "intro")
+    expect(onboarding).to_have_attribute("data-step", "story")
     expect(page.locator("#login")).to_be_hidden()
     active_session_traffic(sockets, live, first, player_id)
     music(page, "onboarding", "ulbgm01.mp3")
@@ -7469,35 +7469,72 @@ def check(page, origin, database, directory, selected_parts, *, verify_login_ros
         assert levels == [round(step / 20, 2) for step in range(10, -1, -1)], levels
     capture(stage, directory, "03-first-login-guidance.png")
 
-    page.locator("#onboarding-start").click()
+    # RegistView: the PreStory movie plays until Skip; RegistBG and RegistFrame then fade in on NameInput.
+    expect(page.locator(".regist-prestory-movie")).to_be_visible(timeout=TIMEOUT)
+    page.locator("#onboarding-skip").click()
     expect(onboarding).to_have_attribute("data-step", "name")
     character_name = page.locator("#onboarding-name")
     expect(character_name).to_be_focused()
+    expect(page.locator("#onboarding-back")).to_be_hidden()
+    expect(page.locator("#onboarding-next")).to_be_hidden()
     capture(stage, directory, "04-character-name.png")
+    ok = page.locator("#onboarding-ok")
+
+    def dismiss(message, field="onboarding-name"):
+        expect(notice).to_be_visible()
+        expect(notice_message).to_have_text(message)
+        notice_ok.click()
+        expect(notice).to_be_hidden()
+        # The dialog's close event returns focus to the field; typing before it lands would follow the focus.
+        if field:
+            page.wait_for_function("id => document.activeElement?.id === id", arg=field, timeout=TIMEOUT)
+
+    name_frames = len(sockets[first][1])
+    character_name.fill(avatar_name[:2])
+    ok.click()
+    dismiss("最少需要3個字")
+    assert len(sockets[first][1]) == name_frames, "A short name reached the Lobby service"
     character_name.fill(avatar_name)
-    page.locator("#onboarding-next").click()
+    invite = page.locator("#onboarding-code")
+    # Player.getInviteIDToPID: a code that does not decode alerts and stops the name check.
+    invite.fill("A")
+    ok.click()
+    expect(notice_title).to_have_text("Invite code error")
+    dismiss("邀請Code error", "onboarding-code")
+    assert len(sockets[first][1]) == name_frames, "A broken invite code reached the Lobby service"
+    invite.fill("")
+    ok.click()
     expect(onboarding).to_have_attribute("data-step", "appearance", timeout=TIMEOUT)
     assert not avatar(database, player_id), "A name check created the avatar"
+    back = page.locator("#onboarding-back")
+    forward = page.locator("#onboarding-next")
+    expect(back).to_be_visible()
+    expect(forward).to_be_hidden()
+    # RegistView.prevClick keeps alreadyState, so Next shows on NameInput and runs nameOk again.
+    back.click()
+    expect(onboarding).to_have_attribute("data-step", "name")
+    expect(forward).to_be_visible()
+    forward.click()
+    expect(onboarding).to_have_attribute("data-step", "appearance", timeout=TIMEOUT)
     for index, part in enumerate(selected_parts):
-        page.locator(f"#onboarding-part-{index}").select_option(str(part))
-        preview = page.locator(f"#onboarding-preview-{index}")
-        expect(preview).to_have_attribute("src", f"/source-login/assets/starter-parts/{part}")
-        expect(preview).to_be_visible()
-        assert preview.evaluate("image => image.complete && image.naturalWidth === 128")
+        page.locator(f".regist-avatar-types [data-type='{index}']").click()
+        page.locator(f".regist-avatar-items [data-part='{part}']").click()
+        expect(page.locator(f".regist-avatar-items [data-part='{part}']")).to_have_attribute("aria-checked", "true")
+    page.wait_for_timeout(600)
+    expect(page.locator(".regist-avatar-canvas")).to_have_count(1)
     capture(stage, directory, "05-character-appearance.png")
 
-    page.locator("#onboarding-next").click()
+    ok.click()
     expect(onboarding).to_have_attribute("data-step", "starter")
-    page.locator("#onboarding-card").select_option(str(STARTER_CARD))
-    portrait = page.locator("#onboarding-card-portrait")
-    expect(portrait).to_have_attribute("src", f"/source-login/assets/starter-cards/{STARTER_CARD}")
-    expect(portrait).to_be_visible()
-    assert portrait.evaluate("image => image.complete && image.naturalWidth === 379 && image.naturalHeight === 468")
+    ok.click()
+    dismiss("未選擇卡片", None)
+    page.locator(f".regist-card-buttons [data-card='{STARTER_CARD}']").click()
+    expect(page.locator(f".regist-card-buttons [data-card='{STARTER_CARD}']")).to_be_hidden()
     capture(stage, directory, "06-character-starter.png")
     assert not avatar(database, player_id), "Previewing starter choices created the avatar"
     auth_frames = len(sockets[first][1])
     observe_scene_music_fade(page, "onboarding", departure="tutorial")
-    page.locator("#onboarding-create").click()
+    ok.click()
     expect(onboarding).to_have_attribute("data-step", "tutorial", timeout=TIMEOUT)
     expect(onboarding).to_have_attribute("data-chapter", "0")
     (profile,) = avatar(database, player_id)

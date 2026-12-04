@@ -42,3 +42,29 @@ export function encodeFriendInviteCode(playerId) {
   }).join('');
   return prefix + suffix;
 }
+
+/**
+ * Player.getInviteIDToPID as NameInput's invitation code reaches it (RegistView.nameOk and LobbyServer.csCreateAvatar).
+ * `alert` is the "邀請Code error" Alerter the original shows. A first letter outside INVITE_IDX makes the original read
+ * INVITE_SHF1[-1] and throw inside the click handler: nothing happens, which `thrown` reports.
+ */
+export function decodeRegistrationInviteCode(code, playerId) {
+  if (code.length < 1) return { playerId: -1, alert: false, thrown: false };
+  const letters = code.split('');
+  const index = INVITE_IDX.indexOf(letters.shift());
+  const lastDigit = index % 10;
+  const remainder = Math.trunc(index / 10);
+  const shift = INVITE_SHF1[lastDigit];
+  if (shift === undefined) return { playerId: null, alert: false, thrown: true };
+  const digits = INVITE_REMAP.map((row, position) => {
+    const shifted = INVITE_SHF2[remainder].indexOf(letters[position] === undefined ? -1 : shift.indexOf(letters[position]));
+    return row.indexOf(shifted);
+  });
+  // AS3 parseInt reads the leading number of the joined digits, "-1" included, and int() turns NaN into 0.
+  let invited = Number.parseInt(digits.join(''), 10);
+  invited = Number.isNaN(invited) ? 0 : invited | 0;
+  if (invited % 10 !== lastDigit || invited % 3 !== remainder || invited === -1 || invited === playerId) {
+    return { playerId: -1, alert: true, thrown: false };
+  }
+  return { playerId: invited, alert: false, thrown: false };
+}
