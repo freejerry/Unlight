@@ -7222,6 +7222,208 @@
         "chapter-3-layer-137-369c810fe3.webp"
       ],
       "transparent": true
+    },
+    {
+      "fromFrame": 920,
+      "depth": 114,
+      "holdFiles": [
+        "chapter-3-layer-status-920.webp"
+      ],
+      "transparent": false,
+      "punch": [
+        324,
+        256,
+        96,
+        64
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-920.webp",
+        "width": 96,
+        "height": 64,
+        "sheet": {
+          "columns": 21,
+          "frames": 25,
+          "phase": 0
+        },
+        "x": 324,
+        "y": 256,
+        "depth": 114
+      },
+      "throughFrame": 925
+    },
+    {
+      "fromFrame": 944,
+      "depth": 95,
+      "holdFiles": [
+        "chapter-3-layer-status-944.webp",
+        "chapter-3-layer-status-967.webp"
+      ],
+      "transparent": false,
+      "punch": [
+        324,
+        256,
+        96,
+        64
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-920.webp",
+        "width": 96,
+        "height": 64,
+        "sheet": {
+          "columns": 21,
+          "frames": 25,
+          "phase": 24
+        },
+        "x": 324,
+        "y": 256,
+        "depth": 95
+      },
+      "throughFrame": 973
+    },
+    {
+      "fromFrame": 987,
+      "depth": 95,
+      "holdFiles": [
+        "chapter-3-layer-status-987.webp",
+        "chapter-3-layer-status-1050.webp"
+      ],
+      "transparent": false,
+      "punch": [
+        324,
+        256,
+        96,
+        64
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-920.webp",
+        "width": 96,
+        "height": 64,
+        "sheet": {
+          "columns": 21,
+          "frames": 25,
+          "phase": 17
+        },
+        "x": 324,
+        "y": 256,
+        "depth": 95
+      },
+      "throughFrame": 1052
+    },
+    {
+      "fromFrame": 1073,
+      "depth": 114,
+      "holdFiles": [
+        "chapter-3-layer-status-1073.webp",
+        "chapter-3-layer-status-1103.webp",
+        "chapter-3-layer-status-1135.webp"
+      ],
+      "transparent": false,
+      "punch": [
+        324,
+        256,
+        96,
+        64
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-920.webp",
+        "width": 96,
+        "height": 64,
+        "sheet": {
+          "columns": 21,
+          "frames": 25,
+          "phase": 3
+        },
+        "x": 324,
+        "y": 256,
+        "depth": 114
+      },
+      "throughFrame": 1135
+    },
+    {
+      "fromFrame": 1620,
+      "depth": 113,
+      "holdFiles": [
+        "chapter-3-layer-status-1620.webp"
+      ],
+      "transparent": false,
+      "punch": [
+        0,
+        255,
+        558,
+        65
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-1620.webp",
+        "width": 558,
+        "height": 65,
+        "sheet": {
+          "columns": 3,
+          "frames": 25,
+          "phase": 0
+        },
+        "x": 0,
+        "y": 255,
+        "depth": 113
+      },
+      "throughFrame": 1623
+    },
+    {
+      "fromFrame": 1646,
+      "depth": 93,
+      "holdFiles": [
+        "chapter-3-layer-status-1646.webp",
+        "chapter-3-layer-status-1665.webp"
+      ],
+      "transparent": false,
+      "punch": [
+        0,
+        255,
+        558,
+        65
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-1620.webp",
+        "width": 558,
+        "height": 65,
+        "sheet": {
+          "columns": 3,
+          "frames": 25,
+          "phase": 1
+        },
+        "x": 0,
+        "y": 255,
+        "depth": 93
+      },
+      "throughFrame": 1665
+    },
+    {
+      "fromFrame": 1682,
+      "depth": 113,
+      "holdFiles": [
+        "chapter-3-layer-status-1682.webp",
+        "chapter-3-layer-status-1702.webp"
+      ],
+      "transparent": false,
+      "punch": [
+        0,
+        255,
+        558,
+        65
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-1682.webp",
+        "width": 558,
+        "height": 65,
+        "sheet": {
+          "columns": 3,
+          "frames": 25,
+          "phase": 0
+        },
+        "x": 0,
+        "y": 255,
+        "depth": 113
+      },
+      "throughFrame": 1704
     }
   ]
 }

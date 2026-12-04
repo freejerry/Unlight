@@ -1,0 +1,278 @@
+{
+  "tracks": [
+    {
+      "fromFrame": 920,
+      "depth": 114,
+      "transparent": false,
+      "punch": [
+        324,
+        256,
+        96,
+        64
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-920.webp",
+        "width": 96,
+        "height": 64,
+        "sheet": {
+          "columns": 21,
+          "frames": 25,
+          "phase": 0
+        },
+        "x": 324,
+        "y": 256,
+        "depth": 114
+      },
+      "throughFrame": 925
+    },
+    {
+      "fromFrame": 944,
+      "depth": 95,
+      "transparent": false,
+      "punch": [
+        324,
+        256,
+        96,
+        64
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-920.webp",
+        "width": 96,
+        "height": 64,
+        "sheet": {
+          "columns": 21,
+          "frames": 25,
+          "phase": 24
+        },
+        "x": 324,
+        "y": 256,
+        "depth": 95
+      },
+      "throughFrame": 973
+    },
+    {
+      "fromFrame": 987,
+      "depth": 95,
+      "transparent": false,
+      "punch": [
+        324,
+        256,
+        96,
+        64
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-920.webp",
+        "width": 96,
+        "height": 64,
+        "sheet": {
+          "columns": 21,
+          "frames": 25,
+          "phase": 17
+        },
+        "x": 324,
+        "y": 256,
+        "depth": 95
+      },
+      "throughFrame": 1052
+    },
+    {
+      "fromFrame": 1073,
+      "depth": 114,
+      "transparent": false,
+      "punch": [
+        324,
+        256,
+        96,
+        64
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-920.webp",
+        "width": 96,
+        "height": 64,
+        "sheet": {
+          "columns": 21,
+          "frames": 25,
+          "phase": 3
+        },
+        "x": 324,
+        "y": 256,
+        "depth": 114
+      },
+      "throughFrame": 1135
+    },
+    {
+      "fromFrame": 1620,
+      "depth": 113,
+      "transparent": false,
+      "punch": [
+        0,
+        255,
+        558,
+        65
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-1620.webp",
+        "width": 558,
+        "height": 65,
+        "sheet": {
+          "columns": 3,
+          "frames": 25,
+          "phase": 0
+        },
+        "x": 0,
+        "y": 255,
+        "depth": 113
+      },
+      "throughFrame": 1623
+    },
+    {
+      "fromFrame": 1646,
+      "depth": 93,
+      "transparent": false,
+      "punch": [
+        0,
+        255,
+        558,
+        65
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-1620.webp",
+        "width": 558,
+        "height": 65,
+        "sheet": {
+          "columns": 3,
+          "frames": 25,
+          "phase": 1
+        },
+        "x": 0,
+        "y": 255,
+        "depth": 93
+      },
+      "throughFrame": 1665
+    },
+    {
+      "fromFrame": 1682,
+      "depth": 113,
+      "transparent": false,
+      "punch": [
+        0,
+        255,
+        558,
+        65
+      ],
+      "layer": {
+        "file": "chapter-3-layer-status-1682.webp",
+        "width": 558,
+        "height": 65,
+        "sheet": {
+          "columns": 3,
+          "frames": 25,
+          "phase": 0
+        },
+        "x": 0,
+        "y": 255,
+        "depth": 113
+      },
+      "throughFrame": 1704
+    }
+  ],
+  "cuts": [
+    {
+      "start": 921,
+      "stop": 944,
+      "maxPixelsAbove3": 0,
+      "carried": false
+    },
+    {
+      "start": 945,
+      "stop": 967,
+      "maxPixelsAbove3": 0,
+      "carried": true
+    },
+    {
+      "start": 968,
+      "stop": 987,
+      "maxPixelsAbove3": 18,
+      "carried": false
+    },
+    {
+      "start": 988,
+      "stop": 1050,
+      "maxPixelsAbove3": 5,
+      "carried": true
+    },
+    {
+      "start": 1051,
+      "stop": 1073,
+      "maxPixelsAbove3": 0,
+      "carried": false
+    },
+    {
+      "start": 1074,
+      "stop": 1103,
+      "maxPixelsAbove3": 0,
+      "carried": true
+    },
+    {
+      "start": 1104,
+      "stop": 1135,
+      "maxPixelsAbove3": 0,
+      "carried": true
+    },
+    {
+      "start": 1621,
+      "stop": 1646,
+      "maxPixelsAbove3": 1,
+      "carried": false
+    },
+    {
+      "start": 1647,
+      "stop": 1665,
+      "maxPixelsAbove3": 0,
+      "carried": true
+    },
+    {
+      "start": 1683,
+      "stop": 1702,
+      "maxPixelsAbove3": 0,
+      "carried": true
+    },
+    {
+      "start": 1703,
+      "stop": 1759,
+      "maxPixelsAbove3": 0,
+      "carried": false
+    }
+  ],
+  "ends": [
+    {
+      "frame": 926,
+      "previousStop": 920,
+      "pixelsAbove3": 149
+    },
+    {
+      "frame": 974,
+      "previousStop": 967,
+      "pixelsAbove3": 90
+    },
+    {
+      "frame": 1053,
+      "previousStop": 1050,
+      "pixelsAbove3": 412
+    },
+    {
+      "frame": 1624,
+      "previousStop": 1620,
+      "pixelsAbove3": 888
+    },
+    {
+      "frame": 1705,
+      "previousStop": 1702,
+      "pixelsAbove3": 122
+    },
+    {
+      "frame": 1759,
+      "reason": "other stop artwork or the cue reaches the status box"
+    }
+  ]
+}

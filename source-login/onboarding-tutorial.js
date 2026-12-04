@@ -154,6 +154,23 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       // running while the painted copy waits for its own depth layers.
       if (track.transparent) active.node.style.visibility = withFallback ? 'hidden' : '';
     }
+    punchMovie();
+  }
+
+  // A carried status loop is baked into the flat motion and still at its uncarried phase. Cut its box out of the
+  // movie so only the painted copy, on its own clock, shows there; nothing else is drawn in that box meanwhile.
+  function punchMovie() {
+    const boxes = [...activePersistentHolds.keys()].map(track => track.punch).filter(Boolean);
+    if (!boxes.length) {
+      if (movie.style.mask) movie.style.mask = movie.style.maskComposite = '';
+      return;
+    }
+    const layers = [
+      ...boxes.map(([x, y, width, height]) => `linear-gradient(#000 0 0) ${x}px ${y}px / ${width}px ${height}px no-repeat`),
+      'linear-gradient(#000 0 0) 0 0 / 100% 100% no-repeat'];
+    movie.style.mask = layers.join(', ');
+    // Each box is excluded from the full-size layer below it.
+    movie.style.maskComposite = [...boxes.map(() => 'exclude'), 'add'].join(', ');
   }
 
   function timePersistentHolds(start, stop) {
@@ -379,7 +396,9 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       const layers = [];
       const active = [...activePersistentHolds.keys()];
       for (const [index, layer] of segment.holdLayers.entries()) {
-        if (active.some(track => track.layer.depth === layer.depth && track.holdFiles.includes(layer.file))) continue;
+        if (active.some(track => (track.punch || track.layer.depth === layer.depth) && track.holdFiles.includes(layer.file))) {
+          continue;
+        }
         const { node, animation } = holdLayer(images[index], layer);
         layers.push(node);
         if (animation) holdAnimations.push(animation);
