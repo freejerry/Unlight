@@ -42,6 +42,8 @@ def main():
     parser.add_argument("--after-hover", help="X,Y stage position hovered after those frames, then saved")
     parser.add_argument("--click", action="append", default=[], help="X,Y stage clicks after the scene opens")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
+    parser.add_argument("--flash-console", action="store_true",
+                        help="Save the DEBUG build's log.writeLog lines with timestamps to flash-console.txt")
     args = parser.parse_args()
     server = (args.server / "app/server").resolve()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -58,7 +60,11 @@ def main():
         if args.profounds:
             print(capture_raid.grant_profounds(server, name, args.profounds.split(","), args.boss_buffs, args.damage_logs, args.other_damage, args.solved, args.notices), flush=True)
         page.close()
-        flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}")
+        sink = None
+        if args.flash_console:
+            console_file = (args.out / "flash-console.txt").open("w", buffering=1)
+            sink = lambda ms, level, text: console_file.write(f"{ms / 1000:10.3f} {level} {text}\n")
+        flash = cf.flash_page(browser, f"http://127.0.0.1:{args.flash_port}", sink)
         cf.at(flash, 632, 88)
         flash.keyboard.type(name, delay=60)
         cf.at(flash, 632, 121)

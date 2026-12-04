@@ -78,6 +78,8 @@ def main():
                         help="In the first Move phase press the change button and OK before playing on")
     parser.add_argument("--step", action="append", default=[], choices=sorted(STEPS))
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
+    parser.add_argument("--host-trace", action="store_true",
+                        help="Save the game wire to wire.json and the battle DOM changes to trace.json (performance.now())")
     args = parser.parse_args()
     server = (args.server / "app/server").resolve()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -90,6 +92,11 @@ def main():
         page.on("console", lambda message: print("console", message.type, message.text[:300], flush=True))
         page.on("response", lambda response: response.status >= 400 and print("http", response.status, response.url, flush=True))
         page.on("pageerror", lambda error: print("pageerror", str(error)[:300], flush=True))
+        if args.host_trace:
+            import json
+            import capture_match_flash_guest as cf
+            page.add_init_script(cf.HOST_TRACE)
+            cm.tap_wire(page, f"http://127.0.0.1:{args.port}")
         cm.register(page, origin, name, password)
         print(cm.seed(server, name, "襲擊" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
               flush=True)
@@ -180,7 +187,12 @@ def main():
                       battle.get_attribute("data-combat-role"), flush=True)
             stage.screenshot(path=str(args.out / "change-after.png"))
         if args.play:
-            finished = cm.play_to_finish({"host": page}, args.out, seconds=args.play, aggressive=True)
+            try:
+                finished = cm.play_to_finish({"host": page}, args.out, seconds=args.play, aggressive=True)
+            finally:
+                if args.host_trace:
+                    (args.out / "wire.json").write_text(json.dumps(page.evaluate("globalThis.__wire ?? []")))
+                    (args.out / "trace.json").write_text(json.dumps(page.evaluate("globalThis.__trace ?? []")))
             print("finished", finished, flush=True)
             page.wait_for_timeout(2500)
             stage.screenshot(path=str(args.out / "result.png"))
