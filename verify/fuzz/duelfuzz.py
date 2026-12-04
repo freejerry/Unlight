@@ -159,10 +159,10 @@ def feat_reqs(db, avatar_name):
     """[(distances, [type letters])] for every feat of the avatar's current deck (FZ_FEATS mode)."""
     aid, cd = db.execute('select id, current_deck from avatars where name=?', (avatar_name,)).fetchone()
     deck = [r[0] for r in db.execute('select id from chara_card_decks where avatar_id=? order by id', (aid,))][cd]
-    q = db.execute("""select f.condition from card_inventories ci join feat_inventories fi on fi.chara_card_id=ci.chara_card_id
+    q = db.execute("""select f.condition, f.feat_no from card_inventories ci join feat_inventories fi on fi.chara_card_id=ci.chara_card_id
         join feats f on f.id=fi.feat_id where ci.chara_card_deck_id=?""" + (' and ci.position=0' if os.environ.get('FZ_FEAT_POS0') else ''), (deck,)).fetchall()
     out = []
-    for (cond,) in q:
+    for (cond, fno) in q:
         if ':' not in cond:
             continue
         dist, cards = cond.split(':', 1)
@@ -175,7 +175,7 @@ def feat_reqs(db, avatar_name):
                 letters.append(alts[0] if alts else 'W')
             elif alts:
                 letters += alts[:1] * (2 if '*' in tok else 1)
-        out.append((ds, letters, cards))
+        out.append((ds, letters, cards, fno))
     return out
 
 
@@ -291,6 +291,9 @@ def plan_feat(v, cond):
     return picks
 
 
+FEAT_PHASE = json.load(open(os.environ['FZ_FEAT_PHASE'])) if os.environ.get('FZ_FEAT_PHASE') else {}
+
+
 def feat_plan(v):
     """FZ_FEATS=plan: in each drop phase choose one feat of the deck that fits the phase and distance
     (rotating by turn) whose condition the hand can meet exactly, drop those faces, then finish."""
@@ -300,11 +303,14 @@ def feat_plan(v):
     if getattr(v, 'plan_key', None) != key:
         v.plan_key, v.plan = key, None
         cands = []
-        for ds, letters, cond in v.feat_req:
+        for ds, letters, cond, fno in v.feat_req:
             if v.dist not in ds:
                 continue
             L = set(letters)
-            if v.phase == 'move':
+            ph = FEAT_PHASE.get(str(fno))
+            if ph:
+                ok = ('move' if v.phase == 'move' else 'attack' if v.attack else 'defense') in ph
+            elif v.phase == 'move':
                 ok = L <= {'M'}
             elif v.attack:
                 ok = bool(L & {'S', 'A'}) or (L <= {'E', 'W'})
@@ -461,6 +467,11 @@ def run_player(user, steps, seed, q, mon, inv, out, noise):
         name, args = pick(rng, v, noise)
         do(name, args)
         v.feed(st[0].steps[-1])
+    if SVC == 'quest' and os.environ.get('FZ_QDELETE'):
+        # FZ_QDELETE: walk on through the map, then delete the quest (clear count, week records, D-cded7a1 path)
+        for p in range(len(lands)):
+            do('cs_quest_next_land', [iid, 1, p])
+        do('cs_quest_delete', [iid])
     # drain: let timers finish anything pending
     par(*[lambda s=s: s.send('cs_keep_alive', [], quiet=2.0) for s in st])
     a, b, a2 = (s.stream for s in st)

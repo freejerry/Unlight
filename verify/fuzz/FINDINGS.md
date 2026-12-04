@@ -356,7 +356,16 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 對戰中送缺欄的命令（`pvpfuzz.py` 加 `FZ_TRUNC=0.15`：每個帶參數的對戰命令有 15% 機率被砍掉最後 1、2、3、4、5、8 或 100 個位元組，三套伺服器收到同樣的截斷）：10 組 PvP 共 222 個截斷命令（各種出牌、方向、移動、換角色），三方逐訊息一致。
 - 多人同時廣播（`bcast.py`）：60 名玩家同時連 Chat 與 GlobalChat，20 回合，每回合用同一道屏障讓所有人同時送出，共 41,100 則收到的訊息。以每名玩家收到的訊息多重集比較：沒有差異，兩份原版之間也沒有不同。
 - 逐技能出牌（`featrun.sh`）：牌組技能的條件（距離、卡種）決定每個出牌階段要出的面，移動階段依回合把距離調到 1、2、3。三批各 12 組 3 對 3：對戰訊息三方一致，Match 串流只差 `sc_keep_alive` 的位置（時序，見第五輪），共發動 123 種技能。
-- 技能全覆蓋（`mk_cover_db.py`＋`coverrun.sh`）：以貪婪集合覆蓋挑出能帶來最多「尚未發動的 feat_no」的角色卡（含怪物卡、重生卡），讓每名玩家帶一張打 1 對 1。`FZ_FEAT_PLAN=1` 依原版 `model/feat.rb` 的條件語法（`S3+` 合計以上、`S3-` 合計以下、`S3` 恰好數值、`S3*2` 數張、`W`、`[SA]`）從手牌挑出精確的面；快照把一般行動卡的數值改成 1–6。進度見下方技能覆蓋表。
+- 技能全覆蓋（`mk_cover_db.py`＋`coverrun.sh`）：以貪婪集合覆蓋挑出能帶來最多「尚未發動的 feat_no」的角色卡（含怪物卡、重生卡），讓每名玩家帶一張打 1 對 1。`FZ_FEAT_PLAN=1` 依原版 `model/feat.rb` 的條件語法（`S3+` 合計以上、`S3-` 合計以下、`S3` 恰好數值、`S3*2` 數張、`W`、`[SA]`）從手牌挑出精確的面；快照把一般行動卡的數值改成 1–6。第一版只靠字母猜「哪個階段檢查」，很多技能（例如 `因果の糸` 的 `E1+` 其實在移動階段檢查、`因果の幻` 的 `M1+` 在攻擊階段）一直打不到；`feat_phase.py` 從原版 `rule/event/chara_card_event.rb` 的 `Check*FeatEvent` 掛鉤（`move_card_add_action`／`attack_card_add_action`／`deffence_card_add_action`）經 `check_*_feat` 對回 `FEAT_*` 編號，得到 439 個 feat_no 的檢查階段（`FZ_FEAT_PHASE`）。
+
+  | 批次 | 版本 | 場數 | 三方一致 | 累計發動的 feat_no |
+  | --- | --- | --- | --- | --- |
+  | ft0–ft2（3 對 3） | 33affe0 | 36 | 全部（Match 只差 `sc_keep_alive`） | 123 |
+  | cv0–cv2（1 對 1，字母猜階段） | 33affe0 | 79 | 全部 | 237 |
+  | cv3a | 6e5a283 | 25 | 全部 | 259 |
+  | cv4a–cv6b（依原版事件表的階段） | 6e5a283 | 124 | 全部 | 375 |
+
+  「一致」以去掉 `sc_keep_alive` 後的完整串流比較；全數字的房間號碼在比對前正規化。卡片上的 feat_no 共 436 個（玩家卡 353、只在怪物卡上 83），已發動 375 個（玩家卡 314、怪物卡 61）。cv5a 的第 148 組因我中途重啟伺服器被打斷，不算。
 - 原版 Flash 用戶端實際操作（`flashup.sh`、`flashduel.py`、`flashcmp.py`）：
   - 用前端分支 `tools/legacy-build/build.sh` 建出 `Unlight-local-runtime.swf`，以 Ruffle Web 經前端的 `serve.py`（`serve_fz.patch`：頻道埠對到本測試的佈局，並把每條 WebSocket 的原始位元組寫入記錄）分別接原版（16000 起）與 Rust（17000 起）。
   - `flashdec.py` 用資料庫裡的 `players.session_key` 解開 Flash 收到的每一則訊息，所以可以逐訊息比對 Flash 端，而不只是看畫面。
@@ -366,9 +375,15 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
   - 1 對 1 高數值牌組打到結算：主控方 190 則、Flash 183 則對戰訊息逐訊息一致，兩邊停在同樣的 lose 結算畫面（寶石 3、經驗 2）；截圖差異只在背景動畫的雲。
   - 第一次接 Rust 時 Flash 停在 Now Loading：是測試設定把 Rust 的頻道 host 改成 localhost，Rust 的 Match 找不到自己的頻道列（同 D14，Ruby 用 `server_ip.rb` 的 localhost、Rust 用 0.0.0.0），頻道狀態維持關閉。改回各自的部署設定後正常，不是差異。
 
+第六輪之二（rust-backend 6e5a283，含 cded7a1 任務刪除的修正）：
+
+- `regress_alt.sh`（D1–D20）兩次：D7、D8 照舊（原版程序較慢結束，緊接著檢查時還活著，見第三輪說明），其餘一致。第一次 D3b（Lobby `cs_create_avatar` 少 invite_code）顯示不同，之後同一案例在新伺服器上重跑 5 次與第二次完整重跑都一致，無法重現；當時的訊息沒有記錄下來，視為時序。
+- `truncrun.sh`：13 個服務截斷掃描零差異；10 組 PvP 共 222 個截斷的對戰命令三方一致。
+- `questwin.sh`（cded7a1 的路徑）：`qwin.db`（skills1 快照、劍弓防面數值 9）20 名玩家，`FZ_GREEDY` 出牌，打完後依序 `cs_quest_next_land` 走完地圖再 `cs_quest_delete`。8 場打贏、32 次 `sc_quest_deleted`；19 場三方逐訊息一致、1 場兩份原版本身不同；三份資料庫比較沒有差異（`dbdiff.py`，時間欄位除外）。
+
 ## 沒有涵蓋
 
-- 技能：見第六輪技能覆蓋表，未發動的 feat_no 尚未逐一觸發。
+- 技能：436 個 feat_no 中還有部分未發動（見第六輪技能覆蓋表），仍在補。
 - Raid 通知的大量並發（Chat、GlobalChat 已做）。
 - 依賴亂數或時間的路徑：`cs_draw_lot`、登入獎勵、任務抽選的內容（只比較是否有回覆與格式）。
 - 原版的 MySQL 設定：兩邊都用 SQLite。
