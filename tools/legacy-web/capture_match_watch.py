@@ -66,6 +66,8 @@ def main():
                         help="3vs3: join while a player's character change chooser is open, a phase with no table to restate")
     parser.add_argument("--seconds", type=int, default=900)
     parser.add_argument("--enable-watch", action="store_true")
+    parser.add_argument("--disable-watch", action="store_true",
+                        help="Set watch_mode 0 (isolated database only) and check the full room offers neither button")
     parser.add_argument("--host-roster", default="", help="Character card IDs, e.g. 42 for a paralysis and poison feat")
     parser.add_argument("--guest-roster", default="")
     parser.add_argument("--passive-guest", action="store_true", help="Guest defends with no cards, so attack feats land")
@@ -96,9 +98,9 @@ def main():
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
     server = (args.server / "app/server").resolve()
-    if args.enable_watch:
+    if args.enable_watch or args.disable_watch:
         with sqlite3.connect(server / "data/game_dev2.db") as db:
-            db.execute("UPDATE channels SET watch_mode = 1 WHERE id = 1")
+            db.execute("UPDATE channels SET watch_mode = ? WHERE id = 1", (0 if args.disable_watch else 1,))
     args.out.mkdir(parents=True, exist_ok=True)
     rosters = {"host": [1] if args.rule == 0 else [1, 41, 351], "guest": [21] if args.rule == 0 else [21, 141, 191],
                "watch": [31], **({"flash": [31]} if args.flash_port else {})}
@@ -212,6 +214,15 @@ def main():
         expect(watch_row).to_be_visible(timeout=cm.TIMEOUT)
         watch_row.click()
         expect(watcher.locator("#lobby-match-join-room")).to_be_hidden()
+        if args.disable_watch:
+            # MatchView.roomClickHandler shows the watch button only when the channel's watchMode is WATCH_MODE_ON.
+            watcher.wait_for_timeout(1000)
+            expect(watcher.locator("#lobby-match-watch-room")).to_be_hidden()
+            watcher.screenshot(path=str(args.out / "01-no-watch-button.png"))
+            if flash:
+                flash.screenshot(path=str(args.out / "01-flash-no-watch-button.png"))
+            print("watch_mode 0: the full room shows neither join nor watch")
+            return
         expect(watcher.locator("#lobby-match-watch-room")).to_be_visible()
         watcher.screenshot(path=str(args.out / "01-watch-button.png"))
         watcher.locator("#lobby-match-watch-room").click()
