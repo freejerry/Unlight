@@ -91,6 +91,7 @@ def main():
                         help="Drop one Move card of this face type (5 special, the E of E1+) every Move phase, for movement feats such as E1+")
     parser.add_argument("--defense-face", type=int, default=0,
                         help="Defend with one card of this face type only (5 special), so a feat like 反撃の狼煙 sees damage")
+    parser.add_argument("--weapons", default="", help="Weapon card per party position, e.g. 208 (match-3v3-fixture.rb)")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -140,7 +141,7 @@ def main():
         for attempt in range(3):
             try:
                 print(cm.seed(server, name, "任務" + token_hex(2).translate(cm.DIGITS),
-                              [int(card) for card in args.roster.split(",")]), flush=True)
+                              [int(card) for card in args.roster.split(",")], args.weapons), flush=True)
                 break
             except subprocess.CalledProcessError as error:
                 # The original name check can refuse a random name; the account still has no avatar.

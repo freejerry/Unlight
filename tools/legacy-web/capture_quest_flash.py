@@ -43,6 +43,7 @@ def main():
                         help="From this saved frame on, raise the foe's card at (110,17) and turn it at (110,170) each frame")
     parser.add_argument("--flash-console", action="store_true",
                         help="Save the DEBUG build's log.writeLog lines with timestamps to flash-console.txt")
+    parser.add_argument("--weapons", default="", help="Weapon card per party position, e.g. 208 (match-3v3-fixture.rb)")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     server = (args.server / "app/server").resolve()
@@ -55,7 +56,7 @@ def main():
             ignore_default_args=["--enable-unsafe-swiftshader", "--mute-audio"])
         page = browser.new_context(viewport={"width": 780, "height": 680}).new_page()
         cm.register(page, f"http://127.0.0.1:{args.port}", name, password)
-        print(cm.seed(server, name, "任務" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")]),
+        print(cm.seed(server, name, "任務" + token_hex(2).translate(cm.DIGITS), [int(card) for card in args.roster.split(",")], args.weapons),
               flush=True)
         grant = subprocess.run(
             ["ruby", str(cm.ROOT / "tools/legacy-server/quest-grant-fixture.rb"),
