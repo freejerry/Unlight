@@ -3899,6 +3899,14 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   }
 
   // A feat such as Bridget's draws extra action cards outside the turn draw (Ruby special_dealed_event).
+  // A feat deal inside the exchange resolution (反撃の狼煙 draws after SC56 and before SC73) is one more queued command:
+  // QuestView plays it after the dice and before the damage that follows it.
+  function resolutionOrder(combat) {
+    const resolving = combat && sceneCombat?.exchange === exchange && exchange.cards
+      && ['resolving', 'complete', 'terminal'].includes(exchange.phase);
+    return resolving ? { presentationOrder: ++presentationOrder } : {};
+  }
+
   function receiveSpecialDeal(reply) {
     const { player, cards, opponentDrawCount } = unmask(readQuestSpecialDealReply(reply, { includePlayer: true, ...masked }));
     if (phase === 'encounter' || phase === 'uncertain' || exchange?.phase === 'uncertain' || duelFinish || questFinish) {
@@ -3915,7 +3923,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     } else if (opponentHeldCount !== null) opponentHeldCount += opponentDrawCount;
     const combat = phase === 'moved' && exchange?.playerAttacks != null;
     extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn,
-      exchangeKey: combat ? `${turn}:${exchange.index}` : null,
+      exchangeKey: combat ? `${turn}:${exchange.index}` : null, ...resolutionOrder(combat),
       cards: freezeCards(cards), opponentDrawCount, opponentCountBefore, useSequence: null, usedCardId: null,
     }));
     if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();
@@ -3943,7 +3951,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
     } else if (opponentHeldCount !== null) opponentHeldCount += opponentDrawCount;
     const combat = phase === 'moved' && exchange?.playerAttacks != null;
     extraDeals.push(Object.freeze({ command: reply.command, sequence: ++handDiscardSequence, turn,
-      exchangeKey: combat ? `${turn}:${exchange.index}` : null,
+      exchangeKey: combat ? `${turn}:${exchange.index}` : null, ...resolutionOrder(combat),
       cards: freezeCards(cards), opponentDrawCount, opponentCountBefore, useSequence: null, usedCardId: null,
     }));
     if (extraDeals.length > QUEST_HAND_DISCARD_HISTORY_LIMIT) extraDeals.shift();

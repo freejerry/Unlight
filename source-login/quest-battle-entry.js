@@ -2886,6 +2886,7 @@ async function renderBattleHud(battle, sourceAvatar, {
   let moveDistanceStart = Promise.resolve();
   let moveDistanceAnimation;
   let extraDealSequence = 0;
+  const resolutionDeals = new Set();
   let extraDeckRebuildSequence = 0;
   let playingExtraDeal;
   let tableLoop;
@@ -3917,6 +3918,20 @@ async function renderBattleHud(battle, sourceAvatar, {
           void buffs.setShown(state !== 'blank');
         },
         presentBuff: buffs.present,
+        async playResolutionDeal(step) {
+          resolutionDeals.add(step.sequence);
+          if (!live()) return;
+          battle.dataset.extraDealSequence = String(step.sequence);
+          markExtraDeal(key, 'dealing');
+          const metadata = await revealHandBatch(hands, step, drawing.signal, {
+            onDeal: deck.deal, covered, opponentCount: step.opponentCountBefore, newOpponentCount: step.opponentDrawCount,
+            cardValues: latest.cardValues,
+          });
+          if (live()) {
+            move.attach(metadata);
+            markExtraDeal(key, 'settled');
+          }
+        },
         presentBonus(sequence) {
           bonuses.present(sequence);
           return bonusTail;
@@ -4276,7 +4291,10 @@ async function renderBattleHud(battle, sourceAvatar, {
 
   function nextExtraPresentation(exchangeKey) {
     const current = step => step.turn === visibleTurn && step.exchangeKey === exchangeKey;
-    const deal = latest.extraDeals?.find(step => current(step) && step.sequence > extraDealSequence);
+    // A deal inside the exchange resolution plays from the exchange's own queue (playResolutionDeal).
+    const resolution = step => step.presentationOrder !== undefined
+      && (resolutionDeals.has(step.sequence) || (combatView?.key ?? null) === step.exchangeKey);
+    const deal = latest.extraDeals?.find(step => current(step) && step.sequence > extraDealSequence && !resolution(step));
     const build = latest.extraDeckRebuilds?.find(step => current(step) && step.sequence > extraDeckRebuildSequence);
     // Link the two receipt streams without letting a later rebuild overtake an already queued deal.
     if (build && (!deal || build.sequence <= (deal.deckRebuildSequence ?? 0))) return build;

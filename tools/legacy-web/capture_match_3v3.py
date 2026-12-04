@@ -255,7 +255,7 @@ def face_up(page, kind, every=False):
 
 
 def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=False, on_tick=None, attack_face=None,
-                   hold=None, meek=(), move_face=None, stay=False, keep_chooser=False, change_turns=()):
+                   hold=None, meek=(), move_face=None, stay=False, keep_chooser=False, change_turns=(), defense_face=None):
     """Keep closing to short range and attacking with every action card until both peers show the result."""
     handled = {}
     shots = set()
@@ -353,7 +353,16 @@ def play_to_finish(pages, out, seconds=540, aggressive=False, passive_guest=Fals
                 if hold is not None and hold.get(role) == key:
                     continue
                 # A passive guest commits empty defenses so the host can wipe out its whole party.
-                if role not in meek and not (passive_guest and role == "guest" and combat_role == "defense"):
+                if combat_role == "defense" and defense_face and defense_face.get(role):
+                    # One card of this type alone, for a defense feat that needs the damage to land (反撃の狼煙).
+                    try:
+                        face_up(page, defense_face[role])
+                        shown = page.evaluate("""kind => [...document.querySelectorAll('#quest-battle-player-hand .quest-battle-hand-card')]
+                          .filter(card => Number(card.dataset.faceType) !== kind).map(card => card.dataset.cardId)""", defense_face[role])
+                        drop_all(page, limit=1, keep=shown)
+                    except Exception as error:
+                        print(round(time.monotonic(), 1), role, "defense drop failed", str(error).splitlines()[0][:160], flush=True)
+                elif role not in meek and not (passive_guest and role == "guest" and combat_role == "defense"):
                     try:
                         if combat_role == "attack" and attack_face and attack_face.get(role):
                             face_up(page, abs(attack_face[role]), every=attack_face[role] < 0)

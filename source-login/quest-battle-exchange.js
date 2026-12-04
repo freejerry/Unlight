@@ -87,7 +87,7 @@ export function createQuestBattleExchange(battle, {
   signal, isCurrent, assets, status, hands, move, combatControls, showTable, showPhase, cutIn, startTimer, updateHp,
   initialHp, revealCards, revealOpponentCards, drawOpponent, layer, sprite, place, animate, wait, loadDiceArt, playDiceRoll, playFeats,
   playHit, playHeal, presentBonus, getEffectSignal, playAttackPose, cardPlacement, playTransform, playTransformCinematic, onSettled,
-  presentBuff, onDamage, matchPlay = false,
+  presentBuff, onDamage, playResolutionDeal, matchPlay = false,
 }) {
   const root = layer(battle, 'quest-battle-exchange', 26, 'quest-battle-exchange');
   const points = layer(root, 'quest-battle-combat-points', 0, 'quest-battle-combat-points');
@@ -95,6 +95,7 @@ export function createQuestBattleExchange(battle, {
   const showDamage = createQuestDamageEffect(battle, root, { art: rollArt, sprite, place, animate, wait, playHit });
   let receipt;
   let shown;
+  const queuedDeals = new Set();
   let stopTimer;
   let clearCutIn;
   let cutInExit;
@@ -385,7 +386,7 @@ export function createQuestBattleExchange(battle, {
     return found;
   }
 
-  function queuePresentation(exchange, feats, distance) {
+  function queuePresentation(exchange, feats, distance, deals = []) {
     const hpUpdates = recordHealthEvents(exchange);
     if (interrupted) {
       earlyHp = [];
@@ -403,6 +404,14 @@ export function createQuestBattleExchange(battle, {
       rolled = true;
       showDiceReceipt(exchange);
       steps.push({ order: exchange.dice.presentationOrder, play: () => showDice(exchange.dice) });
+    }
+    if (playResolutionDeal && (exchange.cards || exchange.boundary)) {
+      const key = exchange.key ?? `${exchange.turn}:${exchange.index}`;
+      for (const deal of deals) {
+        if (deal.exchangeKey !== key || deal.presentationOrder === undefined || queuedDeals.has(deal.sequence)) continue;
+        queuedDeals.add(deal.sequence);
+        steps.push({ order: deal.presentationOrder, play: () => playResolutionDeal(deal) });
+      }
     }
     // A feat's extra roll (Entrant.dice_roll_event) is a whole roll of its own, on the feat owner's side.
     for (const dice of (exchange.extraDice ?? []).slice(extraRolls)) {
@@ -551,7 +560,7 @@ export function createQuestBattleExchange(battle, {
         return Promise.all([closeBattlePoints(), cutInExit]);
       });
     }
-    queuePresentation(exchange, state.feats?.used, distance);
+    queuePresentation(exchange, state.feats?.used, distance, state.extraDeals);
     if ((exchange.phase === 'terminal' || exchange.phase === 'complete') && exchange.boundary && !resultFinished) {
       resultFinished = true;
       void settle(exchange);
