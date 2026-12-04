@@ -33,7 +33,8 @@
 }
 
 .lobby-achievement-content :is(img, h2, p, button, #lobby-achievement-notice-reward, .lobby-achievement-card-face,
-    .lobby-achievement-card-title, .lobby-achievement-card-description, .lobby-achievement-gem, .lobby-achievement-quantity) {
+    .lobby-achievement-card-title, .lobby-achievement-card-description, .lobby-achievement-gem, .lobby-achievement-quantity,
+    .lobby-achievement-sale-value) {
   position: absolute;
 }
 
@@ -60,6 +61,31 @@
   height: 300px;
   font: 16px/18px Verdana, var(--interface-font);
   letter-spacing: 1px;
+  white-space: pre-line;
+}
+
+#lobby-achievement-notice-message.lobby-achievement-small-message { font-size: 11px; line-height: 13px; }
+
+/* NoticePanel._friendName: a plain Label at the message's origin, 14 px. */
+#lobby-achievement-notice-friend {
+  z-index: 1;
+  left: 210px;
+  top: 200px;
+  width: 400px;
+  height: 300px;
+  margin: 0;
+  padding: 2px;
+  font: 14px/16px Verdana, var(--interface-font);
+  pointer-events: none;
+}
+
+/* LoginInfoImage._saleValueLabel: 64 px bradley, white with a 2 px black glow. */
+.lobby-achievement-sale-value {
+  padding: 2px;
+  color: #fff;
+  font: 64px "Bradley Gratis", Georgia, serif;
+  white-space: nowrap;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000;
 }
 
 #lobby-achievement-notice-reward {

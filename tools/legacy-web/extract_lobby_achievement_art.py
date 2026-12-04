@@ -38,6 +38,11 @@ SELECTABLE_MESSAGE = "恭喜。達成了「__ARCHIEVEMENT_CAPTION__」成就。�
 SELECTION_PROMPT = "請選擇"
 CONFIRMATION_TITLE = "情報"
 CONFIRMATION_MESSAGE = "獲得了__NAME__。"
+# NoticePanel _TITLE_SET of the other Lobby notices drawn in the Lobby.
+NOTICE_TITLES = {8: "Invitation", 10: "QuestBonus", 11: "Comeback", 12: "Comeback", 13: "Sale", 14: "Present",
+                 20: "Anniversary", 21: "Apology", 23: "Invitation"}
+# Const.SALE_DISCOUNT_VALUES: LoginInfoImage.setSaleMode shows the value × 10.
+SALE_DISCOUNT_VALUES = [6, 1, 1.5, 2, 3, 4, 6]
 
 
 def master_rows(file, ids):
@@ -57,6 +62,7 @@ def achievement_font(mincho_font, destination, items, characters, achievements):
     glyphs = TITLE + "0123456789x Lv." + "".join(row["name"] for row in characters.values()) + "".join(
         row["name_tcn"] + row["caption_tcn"] for row in items.values()
     ) + "".join(row["caption"] for row in achievements.values()) + SELECTION_PROMPT + CONFIRMATION_TITLE
+    glyphs += "".join(sorted(set("".join(NOTICE_TITLES.values())) - set(glyphs)))
     # Every achievement can reach the notice from a Quest, duel or Raid; lobby-record-art holds their captions.
     with (MASTER / ACHIEVEMENT_MASTER[0]).open(encoding="utf-8-sig", newline="") as source:
         glyphs += "".join(sorted(set("".join(row["caption"] for row in DictReader(source))) - set(glyphs)))
@@ -124,6 +130,23 @@ def challenge_skin(assets, publish):
         "beginnerArt": {"file": "new-challenge-novice.png", "x": 131, "y": 264, "width": 498, "height": 240},
         "beginnerIds": [int(id) for id in NOVICE_ACHIEVEMENTS],
         "messageTemplate": CHALLENGE_MESSAGE,
+    }
+
+
+def sale_skin(assets, publish):
+    source = checked_source(assets, INFO)
+    bitmaps = {unpack_from("<H", data)[0]: bitmap(source, code, data)
+               for code, data in tags(source) if code == 36 and unpack_from("<H", data)[0] == 17}
+    sale = bitmaps[17]
+    if sale.size != (304, 155):
+        raise ValueError("Unexpected original sale size")
+    publish("sale.png", png_bytes(sale), INFO, sourceBitmap=17, sourceShape=18, sourceSprite=19, sourceDepth=11,
+            sourceInstance="sale", sourceFrame=1)
+    # Root sale is placed at (244,232); LoginInfoImage puts the 64 px bradley value label at (350,318).
+    return {
+        "art": {"file": "sale.png", "x": 244, "y": 232, "width": 304, "height": 155},
+        "value": {"x": 350, "y": 318, "width": 100, "height": 100},
+        "discounts": SALE_DISCOUNT_VALUES,
     }
 
 
@@ -228,6 +251,7 @@ def extract(args):
 
     panel, portrait, ok = notice_skin(args.assets, publish)
     new_challenge = challenge_skin(args.assets, publish)
+    sale = sale_skin(args.assets, publish)
 
     font = "achievement-mincho.woff"
     provenance[font] = achievement_font(args.mincho_font, args.output / font, items, characters, achievements)
@@ -251,6 +275,7 @@ def extract(args):
         "title": {"text": TITLE, "x": 300, "y": 166, "width": 150, "height": 30},
         "achievements": {key: row["caption"] for key, row in achievements.items()},
         "newChallenge": new_challenge,
+        "notices": {"titles": {str(type): title for type, title in NOTICE_TITLES.items()}, "sale": sale},
         "selectable": {
             "pivot": [375, 371], "face": [295, 251], "messageTemplate": SELECTABLE_MESSAGE,
             "dropdown": {"x": 300, "y": 493, "width": 160, "height": 18,

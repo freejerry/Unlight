@@ -253,7 +253,9 @@ def extract(assets, output, swfdump, stock_only=False):
             reuse = {"url": f"/source-login/assets/starter-parts/{starter[relative]}",
                      "x": 0, "y": 0, "width": 128, "height": 128}
         icon = icon_for(relative, 1, reuse)
-        part_defs[id] = {"name": row["name_tcn"], "caption": row["caption_tcn"], "kind": int(row["parts_type"]),
+        # AvatarPart#trans_caption: the server sends the caption with every __POW__ replaced by the power.
+        caption = row["caption_tcn"].replace("__POW__", str(int(row["power"] or 0)))
+        part_defs[id] = {"name": row["name_tcn"], "caption": caption, "kind": int(row["parts_type"]),
                          "durationMinutes": int(row["duration"]), "icon": icon}
 
     output.mkdir(parents=True, exist_ok=True)

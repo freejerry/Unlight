@@ -454,7 +454,7 @@ export function mountLobby(host, { session, fadeIn, returnFocus, onOptions, onMa
     if (document.activeElement === title) focus.focus({ preventScroll: true });
     session.refreshLobbyAvatar?.();
     session.subscribeLobbyAchievementEvents(event => {
-      if (!['achievement', 'new-achievement', 'selectable-achievement', 'quest-present'].includes(event.kind)) return;
+      if (!['achievement', 'new-achievement', 'selectable-achievement', 'quest-present', 'lobby-notice'].includes(event.kind)) return;
       waitingNotices.push(event);
       presentNotices();
     }, { signal });

@@ -229,7 +229,10 @@ const LOBBY_SELECTABLE_NOTICE_TYPE = 26;
 const LOBBY_QUEST_PRESENT_NOTICE_TYPE = 6;
 // LobbyNotice.setNotice builds a notice for these rows. The new client draws only the Quest present yet, so a
 // body holding any other of them (or a Profound row, which ProfoundNotice shares) is left on the server.
-const LOBBY_UNDRAWN_NOTICE_TYPES = new Set([1, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23]);
+const LOBBY_ACHIEVEMENT_NOTICE_TYPE = 1;
+const LOBBY_PROFOUND_NOTICE_TYPES = new Set([15, 16, 17, 18, 19]);
+const LOBBY_ITEM_TREASURE = 3;
+const LOBBY_ACHIEVEMENT_INFO_REQUEST = 39; // cs_request_achievement_info
 const LOBBY_NOTICE_MAX_BYTES = 1024 * 1024 - 6;
 const LOBBY_AP_ITEM_IDS = new Set([1, 2, 3]); // Original basis potions, effects 0–2.
 // Every ITEM_BASIS (kind 0) definition: ItemListPanel and WindowItemListPanel send these through Lobby CS18.
@@ -826,23 +829,98 @@ function readLobbyNotices(reply) {
   return { achievementIds: readSelectableLobbyNotices(body), rows: readOtherLobbyNotices(body) };
 }
 
-// LobbyNotice.setNotice: every row but the selectable records counts toward the later cs_notice_clear.
+// AS3 int coercion of a split field: a missing or non-numeric field reads as 0.
+function asInt(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number | 0 : 0;
+}
+
+// TimeFormat.toDateString(minutes), Traditional Chinese units.
+function noticeDateString(minutes) {
+  const parts = [];
+  const day = asInt(minutes / (24 * 60));
+  if (minutes >= 24 * 60) parts.push(String(day), 'D');
+  const hour = asInt(minutes / 60) % 24;
+  if (minutes >= 60 && hour !== 0) parts.push(String(hour), 'H');
+  if (parts.length < 2) parts.push(String(asInt(minutes) % 60), 'm');
+  return parts.join(' ');
+}
+
+function noticeTreasure(type, id, amount, slotType = 0) {
+  return { treasureType: asInt(type), itemId: asInt(id), amount: asInt(amount), slotType: asInt(slotType) };
+}
+
+// LobbyNotice.setNotice: one LobbyNotice per listed treasure, each shown on its own panel.
+function lobbyNoticeEntries(type, text) {
+  const fields = text.split(',');
+  const each = (rows, make) => rows.map(make);
+  switch (type) {
+    case LOBBY_ACHIEVEMENT_NOTICE_TYPE: {
+      const achievementId = asInt(fields.shift());
+      return each(fields, item => {
+        const [kind, id, amount, slotType] = item.split('_');
+        return { kind: 'achievement', achievementId, ...noticeTreasure(kind, id, amount, slotType) };
+      });
+    }
+    case LOBBY_QUEST_PRESENT_NOTICE_TYPE: {
+      // "6:friend name,quest ID". LobbyNotice drops a "_rename" mark from the name.
+      const [friendName = '', questText = ''] = fields;
+      const questId = Number(questText);
+      return /^[1-9]\d{0,9}$/.test(questText) && questId <= 0x7fffffff
+        ? [{ kind: 'quest-present', questId, friendName: friendName.replace('_rename', '') }] : [];
+    }
+    case 8: {
+      const friendName = fields.shift().replace('_rename', '');
+      return each(fields, item => {
+        const [id, amount] = item.split('_');
+        return { friendName, ...noticeTreasure(LOBBY_ITEM_TREASURE, id, amount) };
+      });
+    }
+    case 10: {
+      const friendName = fields.shift().replace('_rename', '');
+      const entries = [];
+      for (let i = 0; i < fields.length; i += 3) {
+        entries.push({ friendName, ...noticeTreasure(fields[i], fields[i + 1], fields[i + 2]) });
+      }
+      return entries;
+    }
+    case 11: {
+      const friendName = fields.shift().replace('_rename', '');
+      return each(fields, item => ({ friendName, ...noticeTreasure(LOBBY_ITEM_TREASURE, item, 1) }));
+    }
+    case 12: {
+      const friendName = fields.shift().replace('_rename', '');
+      return each(fields, item => ({ friendName, ...noticeTreasure(...item.split('_')) }));
+    }
+    case 13: {
+      // The panel names the sale's length in minutes through TimeFormat and its discount by sale type.
+      const saleType = asInt(fields.shift());
+      return [{ saleType, text: noticeDateString(Number(fields.shift()) / 60) }];
+    }
+    case 14:
+    case 20:
+    case 23:
+      return each(fields, item => noticeTreasure(...item.split('_').slice(0, 3)));
+    case 21: {
+      const text = fields.shift();
+      return each(fields, item => ({ text, ...noticeTreasure(...item.split('_')) }));
+    }
+    default:
+      return [];
+  }
+}
+
+// LobbyServer.scAddNotice hands the Raid rows to ProfoundNotice: they are neither shown in the Lobby nor counted.
+// Every other row but the selectable records counts toward the later cs_notice_clear.
 function readOtherLobbyNotices(body) {
   const rows = [];
   for (const row of body ? body.split('|') : []) {
     const separator = row.indexOf(':');
     const type = Number.parseInt(row, 10);
-    if (type === LOBBY_SELECTABLE_NOTICE_TYPE) continue;
-    const entry = { type: Number.isSafeInteger(type) ? type : 0 };
-    if (type === LOBBY_QUEST_PRESENT_NOTICE_TYPE && separator >= 0) {
-      // "6:friend name,quest ID". LobbyNotice drops a "_rename" mark from the name.
-      const [friendName = '', questText = ''] = row.slice(separator + 1).split(',');
-      const questId = Number(questText);
-      if (/^[1-9]\d{0,9}$/.test(questText) && questId <= 0x7fffffff) {
-        Object.assign(entry, { questId, friendName: friendName.replace('_rename', '') });
-      }
-    }
-    rows.push(entry);
+    if (type === LOBBY_SELECTABLE_NOTICE_TYPE || LOBBY_PROFOUND_NOTICE_TYPES.has(type)) continue;
+    const text = separator >= 0 ? row.slice(separator + 1).split(':')[0] : undefined;
+    const entries = text === undefined ? [] : lobbyNoticeEntries(type, text);
+    rows.push({ type: Number.isSafeInteger(type) ? type : 0, entries });
   }
   return rows;
 }
@@ -6383,7 +6461,10 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   let selectableLobbyNoticeIds = [];
   // The other rows of the latest SC54 snapshot, and how many Quest presents of it are already published.
   let lobbyNoticeRows = [];
-  let publishedQuestPresents = 0;
+  let publishedNoticeRows = 0;
+  let lobbyRecordShown = false;
+  // Receipts read from the notice body: cs_notice_clear waits until every one of them is closed.
+  const noticeRowReceipts = new WeakSet();
   let selectableLobbyClaim;
   let uncertainSelectableCardId;
   let lobbyAchievementFenceUncertain = false;
@@ -8389,14 +8470,15 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
     }
     if (event.kind === 'selectable-notices') {
       lobbyNoticeRows = event.rows;
-      // Each check resends the whole body: publish only the Quest presents beyond those already queued.
-      const presents = event.rows.filter(row => row.type === LOBBY_QUEST_PRESENT_NOTICE_TYPE);
-      for (const row of presents.slice(publishedQuestPresents)) {
-        if (Number.isSafeInteger(row.questId)) {
-          publishLobbyEvent(Object.freeze({ kind: 'quest-present', achievementId: 0, questId: row.questId, friendName: row.friendName }));
+      // Each check resends the whole body, which only grows by appended rows: publish the rows beyond those queued.
+      for (const row of event.rows.slice(publishedNoticeRows)) {
+        for (const entry of row.entries) {
+          const receipt = Object.freeze({ kind: 'lobby-notice', achievementId: 0, ...entry, noticeType: row.type });
+          noticeRowReceipts.add(receipt);
+          publishLobbyEvent(receipt);
         }
       }
-      publishedQuestPresents = Math.max(publishedQuestPresents, presents.length);
+      publishedNoticeRows = Math.max(publishedNoticeRows, event.rows.length);
       selectableLobbyNoticeIds = event.achievementIds;
       for (const { offer, state } of selectableLobbyAchievements.values()) {
         if (state === 'available' && !selectableLobbyNoticeIds.includes(offer.achievementId)) {
@@ -8940,7 +9022,7 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
   }
 
   function publishLobbyEvent(receipt) {
-    if (['achievement', 'new-achievement', 'selectable-achievement', 'quest-present'].includes(receipt.kind)) {
+    if (['achievement', 'new-achievement', 'selectable-achievement', 'quest-present', 'lobby-notice'].includes(receipt.kind)) {
       pendingLobbyAchievements.add(receipt);
     }
     for (const subscription of [...lobbyAchievementSubscriptions]) {
@@ -9175,7 +9257,8 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       selectableLobbyAchievements.clear();
       selectableLobbyNoticeIds = [];
       lobbyNoticeRows = [];
-      publishedQuestPresents = 0;
+      publishedNoticeRows = 0;
+      lobbyRecordShown = false;
       boundQuestDecks.clear();
       attemptedDiscoveries.clear();
       questConfirmations.clear();
@@ -11056,24 +11139,29 @@ function activeSession(auth, channels, playerId, sessionKey, { questData, avatar
       return subscription.unsubscribe;
     },
     acknowledgeLobbyAchievement(receipt) {
-      return ['achievement', 'new-achievement', 'quest-present'].includes(receipt?.kind)
+      const closed = ['achievement', 'new-achievement', 'quest-present', 'lobby-notice'].includes(receipt?.kind)
         && pendingLobbyAchievements.delete(receipt);
+      if (closed && receipt.kind === 'achievement') lobbyRecordShown = true;
+      return closed;
     },
     // NoticePanel.checkInfo: once the last notice closes, LobbyCtrl.clearNotice(num - selections) drops the shown
     // rows. The selectable records are already claimed one by one with their own CS51, so they are not counted.
     clearLobbyNotices() {
       const count = lobbyNoticeRows.length;
       if (!count || !initialData?.avatar || !lobby.verified ||
-          [...pendingLobbyAchievements].some(receipt => receipt.kind === 'quest-present') ||
-          lobbyNoticeRows.some(row => LOBBY_UNDRAWN_NOTICE_TYPES.has(row.type))) return false;
+          [...pendingLobbyAchievements].some(receipt => noticeRowReceipts.has(receipt))) return false;
+      // NoticePanel sets _isUpdAchievement for each shown record reward and asks for the record rows after the clear.
+      const records = lobbyRecordShown;
       try {
         auth.assertOpen();
         lobby.socket.send(LOBBY_NOTICE_CLEAR, [count, '']);
+        if (records) lobby.socket.send(LOBBY_ACHIEVEMENT_INFO_REQUEST, []);
       } catch {
         return false;
       }
       lobbyNoticeRows = [];
-      publishedQuestPresents = 0;
+      publishedNoticeRows = 0;
+      lobbyRecordShown = false;
       return true;
     },
     getLobbyAchievementRewardState(receipt) {

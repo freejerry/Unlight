@@ -153,6 +153,14 @@ def main():
             avatar_id = int(grant.stdout.strip().splitlines()[-1].split(":avatar=>")[1].split(",")[0])
             with (args.server / "quest-enemy.txt").open("a") as enemies:
                 enemies.write(f"{avatar_id} {args.enemy}\n")
+        if os.environ.get("LOBBY_NOTICES"):
+            # Env LOBBY_NOTICES=14,10,... writes those notice rows through the original Avatar#write_notice.
+            notices = subprocess.run(
+                ["ruby", str(cm.ROOT / "tools/legacy-server/lobby-notice-fixture.rb"),
+                 str(cm.ROOT / "tools/legacy-server/isolated_server.rb"), name],
+                cwd=server, env={**os.environ, "UNLIGHT_LEGACY_STAGE": str(server), "TZ": "UTC"},
+                check=True, timeout=60, capture_output=True, text=True)
+            print(notices.stdout.strip().splitlines()[-1], flush=True)
         cm.tap_wire(page, origin)
         cm.login(page, origin, name, password)
         cm.close_news(page)

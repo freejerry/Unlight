@@ -279,9 +279,23 @@
 ### 大廳的任務禮物通知
 
 - 好友以 `send_quest` 送來任務時，Ruby 在通知內容寫入 `6:贈送者,任務ID`。大廳的成就檢查回覆 `SC54` 帶出整串內容，`LobbyNotice.setNotice` 為它建立 `TYPE_QUEST_PRESENT`，依類型排在成就完成（1）與新成就（2）之後。`NoticePanel` 以 news 模式顯示：標題 Present、左側管家立繪、沒有獎品卡，訊息為「收到了來自 贈送者的禮品任務「任務名」。」。全部通知看完後，`NoticePanel.checkInfo` 送 `cs_notice_clear(列數 − 已選獎勵數, 參數)`，伺服器才清掉內容。
-- 新版原本只讀 `SC54` 裡的可選獎勵（26），任務禮物不顯示，也從不送清除，同一則通知每次進大廳都還在伺服器上。現在 `SC54` 的其他列都會解析：任務禮物進入同一個通知佇列，任務名取自任務目錄；佇列清空時送 `CS37`，數量是 26 以外的列數（可選獎勵已各自用 `CS51` 領取）。內容若含 Flash 會畫、但新版還沒畫的類型（1、8、10–21、23），新版不送清除，把通知留在伺服器上，以免沒顯示就被清掉。
+- 新版原本只讀 `SC54` 裡的可選獎勵（26），任務禮物不顯示，也從不送清除，同一則通知每次進大廳都還在伺服器上。現在 `SC54` 的其他列都會解析：任務禮物進入同一個通知佇列，任務名取自任務目錄；佇列清空時送 `CS37`，數量是 26 以外的列數（可選獎勵已各自用 `CS51` 領取）。其餘類型見下一節。
 - 實跑（2026-12-04）：`QUEST_GRANT_FRIEND=1 QUEST_GRANT_RECEIVED=1 capture_quest_buffs.py --list-only`。新版依序顯示好友成就、新成就與任務禮物三則，看完後 SQLite 的通知內容清空；Flash 回大廳後同樣三則，按 OK 後送 `CS37`，內容也清空。 [任務禮物通知並排](images/quest-present-notice-flash-vs-new.jpg) · [通知面板](../../../app/client/src/view/scene/lobby/NoticePanel.as#L1094) · [清除時機](../../../app/client/src/view/scene/lobby/NoticePanel.as#L893) · [Ruby clear_notice](../../../app/server/src/model/avatar.rb#L4685)
 - Flash 第一次進大廳時，`LobbyView` 的成就檢查在 Ruffle 中早於大廳連線完成認證，伺服器沒有回覆，要再回一次大廳才跳通知；新版在認證後才送檢查，所以第一次進大廳就會跳。這是 Flash 端的時序競爭，不是協定差異。
+
+### 大廳的其他通知（新手禮物、邀請、好友完成任務、回歸、特賣、補償）
+
+- `LobbyServer.scAddNotice` 逐列分派：渦的通知（15–19）交給 `ProfoundNotice`，只在 Raid 顯示，大廳既不畫也不計入 `cs_notice_clear` 的數量；Ruby `clear_notice` 也先把渦與可選獎勵的列移到前面再從尾端清，兩邊一致。新版原本把渦的列算進清除數，現在照 Flash 排除。其餘列由 `LobbyNotice.setNotice` 解析，每個獎品各建一則，依類型排序（同類型的順序沿用 Ruffle qsort 模擬）。2、3、4、5、7、9、22、25 與未知類型只計數不顯示。
+- 顯示規則照 `NoticePanel.setNotice`，訊息照繁中 `_MESSAGE_SET`，標題照 `_TITLE_SET`；獎品卡沿用成就獎勵的翻牌動畫與卡面（`TreasureCardClip.createNoticeTreasure`，軸心 (375,383)）：
+  - 1 離線完成的成就：同成就獎勵面板（Record）。Flash 看過這類卡會設 `_isUpdAchievement`，清除後再送 `cs_request_achievement_info`（CS39），新版同樣送。
+  - 8 邀請成功（Invitation）：訊息第一行空白，好友名另以 14px 標籤疊在同一位置。
+  - 10 好友完成贈送的任務（QuestBonus）、11／12 回歸（Comeback）：`_friendName.visible = true` 卻沒有重設文字，所以會疊上「本次大廳最後一則邀請」的好友名；之前沒有邀請就不顯示。新版照做（實跑兩版都疊字）。
+  - 13 特賣（Sale）：`setSaleMode`，`info_login.swf` 的 sale 圖（點陣 17，(244,232)）加 64px bradley 白字折扣值 `SALE_DISCOUNT_VALUES[類型]×10`；時間是 `TimeFormat.toDateString(秒/60)`，所以兩小時顯示「開始進行2 H分鐘內的特賣活動！」。清除這列時伺服器才 `set_sale_limit` 開始特賣。
+  - 14 新手禮物（Present）、20 週年（Anniversary，訊息帶獎品名）、21 補償（Apology，訊息 11px）、23 被邀請（Invitation）。
+- 新版：`SC54` 的每列解析成通知收據，與成就、任務禮物共用同一佇列；所有來自通知內容的收據關閉後才送 `CS37`。假資料用 `tools/legacy-server/lobby-notice-fixture.rb`（依各原始寫入點的格式，透過原版 `Avatar#write_notice` 寫入），兩個擷取工具都讀環境變數 `LOBBY_NOTICES`。
+- 實跑（2026-12-04）：`LOBBY_NOTICES=1,8,10,11,12,13,14,21,23`，新版 `capture_quest_buffs.py --list-only`，Flash `capture_quest_flash.py --click 462,240 --click 736,21` 後連按 OK (380,550)。兩版都是 26 則、順序相同（新手禮物 10 則的順序也一致），看完後 SQLite 通知內容清空、`sale_type` 1 與 `sale_limit_at` 兩小時後都寫入。 [並排：邀請、好友完成任務、特賣、新手禮物、補償](images/lobby-notices-flash-vs-new.jpg) · [解析](../../../app/client/src/model/LobbyNotice.as#L208) · [面板](../../../app/client/src/view/scene/lobby/NoticePanel.as#L1029)
+- 同時修正：配件說明的 `__POW__` 依 `AvatarPart#trans_caption` 換成數值（例：貪婪的權杖 III「GEM獲得量增加200%」），道具清單與獎品卡共用。
+- 未完成：抽獎券圖示上的白色「UNLIGHT」字是 `item_c_d000.swf` 內的 DefineText（嵌入字型），現有向量轉換略過文字，新版的券面沒有這行字（成就獎勵卡同樣受影響）。特賣開始後 Flash 大廳左上角會出現「Sale 10 %off」標示與倒數，新版尚未移植。
 
 ## 公告、事件資訊與聊天
 

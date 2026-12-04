@@ -113,8 +113,26 @@ function isQuestPresent(receipt) {
     receipt.questId > 0 && typeof receipt.friendName === 'string';
 }
 
+// NoticePanel.setNotice draws these other LobbyNotice types; each holds one treasure, or the sale for type 13.
+const SALE_NOTICE = 13;
+const LOBBY_NOTICE_TYPES = new Set([8, 10, 11, 12, SALE_NOTICE, 14, 20, 21, 23]);
+
+function isLobbyNotice(receipt) {
+  if (receipt?.kind !== 'lobby-notice' || receipt.achievementId !== 0 || !LOBBY_NOTICE_TYPES.has(receipt.noticeType)) return false;
+  if (receipt.noticeType === SALE_NOTICE) return Number.isSafeInteger(receipt.saleType) && typeof receipt.text === 'string';
+  return receipt.treasureType >= 1 && receipt.treasureType <= 5 &&
+    [receipt.itemId, receipt.amount, receipt.slotType].every(value => Number.isSafeInteger(value) && value >= 0) &&
+    (receipt.friendName === undefined || typeof receipt.friendName === 'string') &&
+    (receipt.text === undefined || typeof receipt.text === 'string');
+}
+
 function isNotice(receipt) {
-  return isAchievementReward(receipt) || isNewAchievement(receipt) || isSelectableAchievement(receipt) || isQuestPresent(receipt);
+  return isAchievementReward(receipt) || isNewAchievement(receipt) || isSelectableAchievement(receipt) ||
+    isQuestPresent(receipt) || isLobbyNotice(receipt);
+}
+
+function noticeType(receipt) {
+  return receipt.kind === 'lobby-notice' ? receipt.noticeType : noticeTypes[receipt.kind];
 }
 
 // NoticePanel names Quest.ID(questID).name; the Quest catalogue serves the same master row.
@@ -129,7 +147,8 @@ async function questName(questId, signal) {
 }
 
 function follows(first, next) {
-  return first.kind === next.kind ? first.achievementId > next.achievementId : noticeTypes[first.kind] > noticeTypes[next.kind];
+  const [firstType, nextType] = [noticeType(first), noticeType(next)];
+  return firstType === nextType ? first.achievementId > next.achievementId : firstType > nextType;
 }
 
 // LobbyNotice.as:545–565 returns -1 on ties. Ruffle 0.8.0's Vector.sort uses array.rs:qsort,
@@ -189,14 +208,18 @@ async function masterFace(doc, receipt, caption, signal) {
 }
 
 async function makeFace(doc, artSource, receipt, signal) {
-  const { achievementId, treasureType, itemId, amount } = receipt;
-  const caption = await achievementCaption(artSource, achievementId);
+  const caption = await achievementCaption(artSource, receipt.achievementId);
+  return caption ? treasureFace(doc, artSource, receipt, caption, signal) : null;
+}
+
+// TreasureCardClip.createNoticeTreasure(type, slot type, ID, amount) at NoticePanel's (375,383).
+async function treasureFace(doc, artSource, receipt, caption, signal) {
+  const { treasureType, itemId, amount } = receipt;
   const gem = treasureType === 5 && itemId === 0;
   const character = treasureType === 1;
   const card = gem ? artSource.card.gem
     : treasureType === 3 ? artSource.card.items?.[itemId]
     : character ? artSource.card.characters?.[itemId] : null;
-  if (!caption) return null;
   if (!card) return masterFace(doc, receipt, caption, signal);
   const face = doc.createElement('div');
   face.className = 'lobby-achievement-card-face';
@@ -232,6 +255,17 @@ async function makePresentation(doc, source, receipt, signal) {
     const name = await questName(receipt.questId, signal);
     return name === null ? null : { questName: name };
   }
+  if (isLobbyNotice(receipt)) {
+    const notices = source.notices;
+    if (typeof notices?.titles?.[receipt.noticeType] !== 'string') return null;
+    if (receipt.noticeType === SALE_NOTICE) {
+      const artwork = await decode(notices.sale?.art);
+      const discount = notices.sale?.discounts?.[receipt.saleType];
+      // An unknown sale type reads as undefined × 10 in the original label.
+      return artwork ? { artwork, value: String(typeof discount === 'number' ? discount * 10 : NaN) } : null;
+    }
+    return treasureFace(doc, source, receipt, null, signal);
+  }
   const caption = await achievementCaption(source, receipt.achievementId);
   if (!caption) return null;
   if (isSelectableAchievement(receipt)) {
@@ -261,7 +295,24 @@ async function makePresentation(doc, source, receipt, signal) {
   return { caption, artwork };
 }
 
+// NoticePanel _MESSAGE_SET (TCN) of the other Lobby notices.
+function lobbyNoticeMessage(receipt, card) {
+  const friend = receipt.friendName ?? '';
+  switch (receipt.noticeType) {
+    case 8: return '\n開始遊戲了。請收下紀念的道具。';
+    case 10: return `${friend}完成了任務。\n共有獎勵`;
+    case 11: return `您的朋友${friend}回到了Unlight。\n請收下紀念物品。`;
+    case 12: return `${friend},歡迎回來！\n請收下紀念物品。`;
+    case SALE_NOTICE: return `開始進行${receipt.text}分鐘內的特賣活動！`;
+    case 14: return '歡迎來到Unlight的世界。請收下紀念的道具。';
+    case 20: return `非常感謝您登入Unlight！\n請收下為高雄加油所專屬設計的「${card.name}」。`;
+    case 21: return `對於${receipt.text}系統上的錯誤造成各位玩家的不便，本公司深感抱歉。\n在此附上以下物品作為補償，請查收。`;
+    default: return '歡迎來到Unlight的世界！\n請收下邀請優惠的道具。';
+  }
+}
+
 function noticeMessage(receipt, source, caption, card) {
+  if (isLobbyNotice(receipt)) return lobbyNoticeMessage(receipt, card);
   // NoticePanel _MESSAGE_SET[6] (TCN): the friend's name follows a space and the Quest name sits in brackets.
   if (isQuestPresent(receipt)) return `收到了來自 ${receipt.friendName}的禮品任務「${card.questName}」。`;
   const layout = isNewAchievement(receipt) ? source.newChallenge : isSelectableAchievement(receipt) ? source.selectable : null;
@@ -398,6 +449,7 @@ export function mountLobbyAchievementNotices(view, {
   let modal;
   let current;
   let processing = false;
+  let friendLabel = '';
 
   function position() {
     if (!modal) return;
@@ -422,6 +474,9 @@ export function mountLobbyAchievementNotices(view, {
     content.className = 'lobby-achievement-content';
     const title = add(content, 'h2', 'title');
     const message = add(content, 'p', 'message');
+    // NoticePanel._friendName: the invitation's friend over the message's blank first line.
+    const friend = add(content, 'p', 'friend');
+    friend.hidden = true;
     const reward = add(content, 'div', 'reward');
     const status = add(content, 'p', 'status');
     status.hidden = true;
@@ -444,7 +499,7 @@ export function mountLobbyAchievementNotices(view, {
     for (const key of ['up', 'over', 'down']) draw(ok, source.ok[key], x, y).dataset.buttonState = key;
     ok.addEventListener('click', activateOK, { signal: visual });
     dialog.addEventListener('cancel', event => event.preventDefault(), { signal: visual });
-    modal = { dialog, content, title, message, reward, ok, portrait, status, y: -120 };
+    modal = { dialog, content, title, message, friend, reward, ok, portrait, status, y: -120 };
     position();
     return modal;
   }
@@ -661,23 +716,35 @@ export function mountLobbyAchievementNotices(view, {
           continue;
         }
         const entering = !modal;
-        const { dialog, message, reward, portrait, status, ok } = modal ?? open(source);
+        const { dialog, message, friend, reward, portrait, status, ok } = modal ?? open(source);
         const { achievementId, treasureType, itemId, amount, slotType } = receipt;
         Object.assign(dialog.dataset, { kind: receipt.kind, achievementId: String(achievementId) });
         delete dialog.dataset.questId;
+        delete dialog.dataset.noticeType;
         for (const key of ['treasureType', 'itemId', 'amount', 'slotType']) delete dialog.dataset[key];
         delete dialog.dataset.selectionIndex;
         delete dialog.dataset.selectionItemId;
         status.hidden = true;
-        if (receipt.kind === 'achievement') Object.assign(dialog.dataset, { treasureType: String(treasureType),
-          itemId: String(itemId), amount: String(amount), slotType: String(slotType) });
+        const lobbyNotice = isLobbyNotice(receipt);
+        const sale = lobbyNotice && receipt.noticeType === SALE_NOTICE;
+        if (lobbyNotice) dialog.dataset.noticeType = String(receipt.noticeType);
+        if (receipt.kind === 'achievement' || (lobbyNotice && !sale)) Object.assign(dialog.dataset, {
+          treasureType: String(treasureType), itemId: String(itemId), amount: String(amount), slotType: String(slotType) });
         message.textContent = noticeMessage(receipt, source, card.caption, card);
-        // NoticePanel _TITLE_SET: Record for the records, Present for a Quest present.
-        modal.title.textContent = isQuestPresent(receipt) ? 'Present' : source.title.text;
+        // createTitleAndMessage: the apology alone passes font size 11.
+        message.classList.toggle('lobby-achievement-small-message', lobbyNotice && receipt.noticeType === 21);
+        // Only the invitation sets NoticePanel._friendName; the Quest bonus and comebacks show it as well,
+        // so they repeat the last invitation's friend over their own message (nothing before any invitation).
+        if (lobbyNotice && receipt.noticeType === 8) friendLabel = receipt.friendName ?? '';
+        friend.hidden = !lobbyNotice || ![8, 10, 11, 12].includes(receipt.noticeType) || !friendLabel;
+        friend.textContent = friend.hidden ? '' : friendLabel;
+        // NoticePanel _TITLE_SET: Record for the records, Present for a Quest present, the type's own otherwise.
+        modal.title.textContent = lobbyNotice ? source.notices.titles[receipt.noticeType]
+          : isQuestPresent(receipt) ? 'Present' : source.title.text;
         reward.replaceChildren();
         reward.style.transform = '';
         portrait.hidden = receipt.kind === 'new-achievement';
-        if (!isNewAchievement(receipt) && !isQuestPresent(receipt)) {
+        if (!isNewAchievement(receipt) && !isQuestPresent(receipt) && !sale) {
           reward.setAttribute('role', 'img');
           const name = isSelectableAchievement(receipt) ? source.selectable.dropdown.prompt :
             treasureType !== 5 && amount > 1 ? `${card.name} ×${amount}` : card.name;
@@ -689,10 +756,19 @@ export function mountLobbyAchievementNotices(view, {
         const revealLifetime = new AbortController();
         const alive = AbortSignal.any([visual, revealLifetime.signal]);
         current = { receipt, revealLifetime, alive };
-        if (isAchievementReward(receipt)) {
+        if (isAchievementReward(receipt) || (lobbyNotice && !sale)) {
           ok.disabled = false;
           show(entering);
           void reveal(receipt, source, card.face, alive);
+        } else if (sale) {
+          // LoginInfoImage.setSaleMode: the sale art and, above it, its discount label, with no treasure.
+          const shown = showChallenge(card.artwork, alive, entering);
+          const value = add(reward, 'span', 'sale-value');
+          value.className = 'lobby-achievement-sale-value';
+          const bounds = source.notices.sale.value;
+          place(value, bounds.x, bounds.y, bounds.width, bounds.height);
+          value.textContent = card.value;
+          void shown;
         } else if (isQuestPresent(receipt)) {
           // setNewsMode with no treasure clip: the portrait and the message only.
           ok.disabled = false;
