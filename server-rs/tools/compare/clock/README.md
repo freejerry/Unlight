@@ -16,3 +16,5 @@
 `itemsweep.py [FROM] [TO]`：全部 456 種道具，每次登入十種，大廳 `cs_avatar_use_item` 與任務 `cs_avatar_use_item=inv;1` 各用一份（`ITEM_SVCS=RD,R,G` 改在 RaidData、Raid、Game 各用一份，原版在 RaidData 與 Game 各有 6 次例外，Rust 回覆相同）（固定時鐘、kernel-srand），比對回覆與全部資料表。找到並修正：任務伺服器的 `update_energy_max_event_handler` 送 `ret[0]`，而事件回傳的是整數 energy_max，Ruby `Integer#[0]` 是最低位元，所以原版送 0 或 1；Rust 原本送整個 energy_max。修正後全部一致。
 
 `latenotice.sh`（`TAG`、`BODY`、`LATE`）：cq 登入大廳時沒有 avatar_notices 列，4 秒後才由「別的伺服器」寫入（襲擊、一般通知），接著照客戶端順序讀取與清除通知。原版因為登入時快取了「沒有通知列」，清除不生效、通知一直留著；Rust 一致（回覆與資料表相同，兩種內容）。
+
+`exfz.py SEED [FROM] [TO]`：全部 1527 張角色卡的卡片兌換（`cs_request_exchange`），每次登入十張，卡冊放入隨機數量的材料（少一張、剛好、多一張）與隨機 c_id 卡（硬幣、碎片、高稀有度用得到），三成重送一次。2026-12-04 種子 1：153 批全部一致。
