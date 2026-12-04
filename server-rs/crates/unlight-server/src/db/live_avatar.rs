@@ -203,15 +203,24 @@ impl LiveAvatar {
 
     /// `refresh`: reload the row and drop every cached association.
     pub async fn refresh(&mut self) -> anyhow::Result<()> {
-        if let Some(r) = Self::fetch(&self.pool, self.row.id).await? {
-            self.row = r;
-        }
+        let r = Self::refreshed_row(&self.pool, self.row.id).await?;
+        self.apply_refresh(r);
+        Ok(())
+    }
+
+    /// The row `refresh` reloads (Sequel raises when it is gone).
+    pub async fn refreshed_row(pool: &SqlitePool, id: i64) -> anyhow::Result<Row> {
+        Self::fetch(pool, id).await?.ok_or_else(|| anyhow::anyhow!("Record not found"))
+    }
+
+    /// The rest of `refresh` with a row read by `refreshed_row`.
+    pub fn apply_refresh(&mut self, r: Row) {
+        self.row = r;
         self.decks = None;
         self.notice = None;
         self.prf_invs = None;
         self.ach.refresh();
         self.ach.refreshed = false;
-        Ok(())
     }
 
     /// Pick up a refresh the achievement engine did on the shared avatar.

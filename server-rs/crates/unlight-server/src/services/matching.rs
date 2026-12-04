@@ -257,6 +257,10 @@ struct ConnShared {
     /// `@opponent_player` (a player id).
     opponent: Option<i64>,
     match_log: Option<i64>,
+    /// `@player.current_avatar.refresh` done while the connection's avatar
+    /// is not at hand: the reloaded row, applied before the connection next
+    /// uses it.
+    av_refresh: Option<Box<crate::db::live_avatar::Row>>,
 }
 
 #[derive(Default)]
@@ -381,15 +385,6 @@ async fn cpu_current_cards_ids(pool: &SqlitePool, id: i64) -> anyhow::Result<Str
         }
     }
     Ok(ret.join(","))
-}
-
-/// `duel_check_energy(ap)`.
-async fn duel_check_energy(pool: &SqlitePool, aid: i64, ap: Option<i64>) -> anyhow::Result<bool> {
-    let Some(ap) = ap else { return Ok(false) };
-    let r: Option<(Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT free_duel_count, energy FROM avatars WHERE id = ?").bind(aid).fetch_optional(pool).await?;
-    let (free, energy) = r.unwrap_or((None, None));
-    Ok(free.unwrap_or(0) > 0 || energy.unwrap_or(0) >= ap)
 }
 
 fn ap_of(table: &[i64; 2], rule: i64) -> Option<i64> {
@@ -819,8 +814,35 @@ impl MatchServer {
         current_avatar_id(&self.pool, pid).await?.ok_or_else(|| anyhow::anyhow!("undefined method for nil:NilClass (current_avatar)"))
     }
 
+    /// `@player.current_avatar.refresh` (also the first line of `duel_deck`):
+    /// reloads the row and drops the avatar's cached associations.
+    async fn refresh_avatar(&self, st: &mut State, pid: i64, aid: i64) -> anyhow::Result<crate::db::live_avatar::Row> {
+        let r = LiveAvatar::refreshed_row(&self.pool, aid).await?;
+        if let Some(c) = st.conns.get_mut(&pid) {
+            c.av_refresh = Some(Box::new(r.clone()));
+        }
+        Ok(r)
+    }
+
+    /// Applies a refresh done by `refresh_avatar` to the connection's avatar.
+    async fn take_avatar_refresh(&self, conn: &mut MatchConn) {
+        let Some(pid) = conn.session.player.as_ref().map(|p| p.id) else { return };
+        let r = self.st.lock().await.conns.get_mut(&pid).and_then(|c| c.av_refresh.take());
+        if let (Some(r), Some(av)) = (r, conn.avatar.as_mut()) {
+            av.apply_refresh(*r);
+        }
+    }
+
+    /// `duel_check_energy(ap)`.
+    async fn duel_check_energy(&self, st: &mut State, pid: i64, aid: i64, ap: Option<i64>) -> anyhow::Result<bool> {
+        let Some(ap) = ap else { return Ok(false) };
+        let r = self.refresh_avatar(st, pid, aid).await?;
+        Ok(r.free_duel_count.unwrap_or(0) > 0 || r.energy.unwrap_or(0) >= ap)
+    }
+
     /// The shared deck checks: Some(error) to send.
-    async fn deck_error(&self, aid: i64) -> anyhow::Result<Option<u32>> {
+    async fn deck_error(&self, st: &mut State, pid: i64, aid: i64) -> anyhow::Result<Option<u32>> {
+        self.refresh_avatar(st, pid, aid).await?;
         match duel_deck_id(&self.pool, aid).await? {
             None => Ok(Some(ERROR_NO_CURRENT_DECK)),
             Some(d) if deck_cards_size(&self.pool, d).await? < 1 => Ok(Some(ERROR_NO_CURRENT_DECK)),
@@ -828,7 +850,8 @@ impl MatchServer {
         }
     }
 
-    async fn duel_cards_size(&self, aid: i64) -> anyhow::Result<i64> {
+    async fn duel_cards_size(&self, st: &mut State, pid: i64, aid: i64) -> anyhow::Result<i64> {
+        self.refresh_avatar(st, pid, aid).await?;
         match duel_deck_id(&self.pool, aid).await? {
             Some(d) => deck_cards_size(&self.pool, d).await,
             None => anyhow::bail!("undefined method `cards' for nil:NilClass"),
@@ -850,7 +873,7 @@ impl MatchServer {
             return Ok(());
         }
         let aid = self.conn_avatar(pid).await?;
-        if let Some(e) = self.deck_error(aid).await? {
+        if let Some(e) = self.deck_error(st, pid, aid).await? {
             out.to(pid, send::sc_error_no(e));
             return Ok(());
         }
@@ -861,12 +884,12 @@ impl MatchServer {
             out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
             return Ok(());
         }
-        if !duel_check_energy(&self.pool, aid, need_ap).await? {
+        if !self.duel_check_energy(st, pid, aid, need_ap).await? {
             out.to(pid, send::sc_error_no(ERROR_AP_LACK));
             return Ok(());
         }
         let ch = Self::channel(st)?;
-        if !(self.duel_cards_size(aid).await? == DUEL_CARDS_NUM[RULE_3VS3 as usize] || !ch.is_radder()) {
+        if !(self.duel_cards_size(st, pid, aid).await? == DUEL_CARDS_NUM[RULE_3VS3 as usize] || !ch.is_radder()) {
             out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
             return Ok(());
         }
@@ -915,7 +938,7 @@ impl MatchServer {
             return Ok(());
         }
         let aid = self.conn_avatar(pid).await?;
-        if let Some(e) = self.deck_error(aid).await? {
+        if let Some(e) = self.deck_error(st, pid, aid).await? {
             out.to(pid, send::sc_error_no(e));
             return Ok(());
         }
@@ -926,12 +949,12 @@ impl MatchServer {
             out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
             return Ok(());
         }
-        if !duel_check_energy(&self.pool, aid, need_ap).await? {
+        if !self.duel_check_energy(st, pid, aid, need_ap).await? {
             out.to(pid, send::sc_error_no(ERROR_AP_LACK));
             return Ok(());
         }
         let cards_num = ruby_index(2, rule).map(|i| DUEL_CARDS_NUM[i]);
-        if Some(self.duel_cards_size(aid).await?) != cards_num {
+        if Some(self.duel_cards_size(st, pid, aid).await?) != cards_num {
             out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
             return Ok(());
         }
@@ -950,18 +973,18 @@ impl MatchServer {
     /// `normal_join` / `cpu_join` / `cpu_quickmatch_join` share these checks; None when they pass.
     async fn join_checks(&self, st: &mut State, out: &mut Out, pid: i64, need_ap: Option<i64>, rule: i64) -> anyhow::Result<bool> {
         let aid = self.conn_avatar(pid).await?;
-        if let Some(e) = self.deck_error(aid).await? {
+        if let Some(e) = self.deck_error(st, pid, aid).await? {
             out.to(pid, send::sc_error_no(e));
             Self::set_match(st, pid, None);
             return Ok(false);
         }
-        if !duel_check_energy(&self.pool, aid, need_ap).await? {
+        if !self.duel_check_energy(st, pid, aid, need_ap).await? {
             out.to(pid, send::sc_error_no(ERROR_AP_LACK));
             Self::set_match(st, pid, None);
             return Ok(false);
         }
         let cards_num = ruby_index(2, rule).map(|i| DUEL_CARDS_NUM[i]);
-        if Some(self.duel_cards_size(aid).await?) != cards_num {
+        if Some(self.duel_cards_size(st, pid, aid).await?) != cards_num {
             out.to(pid, send::sc_error_no(ERROR_NO_RULE_MATCH));
             Self::set_match(st, pid, None);
             return Ok(false);
@@ -1008,7 +1031,7 @@ impl MatchServer {
             return Ok(());
         }
         let aid = self.conn_avatar(pid).await?;
-        if let Some(e) = self.deck_error(aid).await? {
+        if let Some(e) = self.deck_error(st, pid, aid).await? {
             out.to(pid, send::sc_error_no(e));
             Self::set_match(st, pid, None);
             return Ok(());
@@ -1067,7 +1090,7 @@ impl MatchServer {
             return Ok(());
         }
         let aid = self.conn_avatar(pid).await?;
-        if let Some(e) = self.deck_error(aid).await? {
+        if let Some(e) = self.deck_error(st, pid, aid).await? {
             out.to(pid, send::sc_error_no(e));
             Self::set_match(st, pid, None);
             return Ok(());
@@ -1344,6 +1367,7 @@ impl MatchServer {
         };
         if ch.cpu_matching_type == CPU_MATCHING_TYPE_COST {
             let aid = self.conn_avatar(pid).await?;
+            // `Player[k]` is a new object: its current avatar and decks are read now.
             let deck = duel_deck_id(&self.pool, aid).await?.ok_or_else(|| anyhow::anyhow!("undefined method `current_cost' for nil"))?;
             let cost = crate::db::avatar::deck_current_cost(&self.pool, aid, deck).await?;
             let re = regex::Regex::new(r"([\d~]+):([\d+]+)").unwrap();
@@ -1396,6 +1420,7 @@ impl MatchServer {
                 match_room: None,
                 opponent: None,
                 match_log: None,
+                av_refresh: None,
             },
         );
         if ch.rule == CRULE_EVENT && player.role != Some(ROLE_ADMIN) {
@@ -1619,6 +1644,7 @@ impl Service for MatchServer {
         // Missing int/char fields are nil (`unpack` past the end); a nil uid
         // finds no player, as 0 does.
         let (req, nils) = Request::decode_nils(cmd.cmd, &cmd.body)?;
+        self.take_avatar_refresh(conn).await;
         match req {
             Request::Negotiation { uid } => {
                 if let Some(sign) = conn.session.negotiation(&self.pool, ctx, uid).await? {
@@ -1684,6 +1710,7 @@ impl Service for MatchServer {
     }
 
     async fn control(&self, conn: &mut MatchConn, ctx: &mut ConnCtx<Control>, msg: Control) -> anyhow::Result<()> {
+        self.take_avatar_refresh(conn).await;
         match msg {
             Control::PushOut(ack) => {
                 if let Err(e) = Box::pin(self.leave(conn, ctx)).await {
