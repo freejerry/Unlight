@@ -36,6 +36,9 @@
 #                    (sc_entrant_in_the_fog_event)
 #   hide=WHO/DIST    Entrant#hide_move_action (sc_entrant_hide_move_action)
 #   heal=WHO/POINTS  Entrant#healed_event on WHO's standing character (sc_entrant_healed_event)
+#   power=WHO/POINTS adds POINTS to WHO's attack point in that turn's exchange where WHO attacks, after the cards and
+#                    feats are counted, through Entrant#point_rewrite_event (sc_entrant_point_rewrite_event); the
+#                    dice follow it. An idle Flash guest then attacks with power, e.g. into a FEAT_THORN defence.
 #   drain=WHO/SLOT   FinishSkillDrainFeatFinishEvent with feat power 5: WHO's standing character takes the foe's
 #                    feat in SLOT into its own slot 3 and leaves COFFIN_DAMAGE in its place, through
 #                    CharaCard#override_my_feats (sc_entrant_change_feat_event); the original restores both
@@ -148,7 +151,7 @@ module DuelEventProbe
         drainer.instance_variable_set(:@skill_drain_target_chara_index, target_entrant.current_chara_card_no)
         drainer.override_my_feats(3, target.feat_inventories[slot].feat_id, true)
         target.instance_variable_get(:@event).override_my_feats(slot, Unlight::CharaCardEvent::COFFIN_DAMAGE)
-      when 'tabledrop', 'tableflip' then nil # Run in determine_battle_point below.
+      when 'tabledrop', 'tableflip', 'power' then nil # Run in determine_battle_point below.
       else raise ArgumentError, "Unknown duel event #{name}"
       end
     end
@@ -174,7 +177,21 @@ module DuelEventProbe
         end
       end
     end
-    super
+    result = super
+    @duel_event_probe_powers ||= {}
+    (PLAN[@turn] || []).each do |name, value|
+      next unless name == 'power'
+
+      who, points = value.split('/').map { |number| Integer(number) }
+      next if @initi[0] != who || @duel_event_probe_powers[[@turn, who]]
+
+      @duel_event_probe_powers[[@turn, who]] = true
+      attacker = @entrants[who]
+      attacker.tmp_power += points
+      attacker.point_rewrite_event
+      @bp[who] = attacker.tmp_power
+    end
+    result
   end
 end
 
