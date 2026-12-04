@@ -7,7 +7,7 @@ const directions = [
   ['back', '後退一格', 1], ['stay', '原地待機', 0],
   ['change', '更換角色', 3], ['forward', '前進一格', -1], ['done', '完成', null],
 ];
-const constraintBits = { forward: 1, back: 2, stay: 4 };
+const constraintBits = { forward: 1, back: 2, stay: 4, change: 8 };
 const moveMs = 200 / 1.7;
 const handMinScale = .68;
 const sweepEase = 'linear(0, 0.35158, 0.57955, 0.72737, 0.82322, 0.88537, 0.92567, 0.95181, 0.96875, 0.97974, 0.98686, 0.99148, 0.99448, 0.99642, 0.99768, 0.99849, 1)';
@@ -445,7 +445,6 @@ export function createQuestBattleMove({
     const [x, y, width, height] = target;
     const button = document.createElement('button');
     button.type = 'button';
-    button.disabled = key === 'change';
     // DropTable in watch mode: the done button is never visible, and moveButtonsEnabled(false) only turns
     // mouseChildren off, so the direction buttons keep their normal face without reacting.
     if (audience) {
@@ -576,7 +575,7 @@ export function createQuestBattleMove({
   function updateControls() {
     if (!snapshot) return;
     const enabled = canSend();
-    const { direction, phase, operation, moveSubmitted, canRequestCharacterChange } = snapshot;
+    const { direction, phase, operation, moveSubmitted } = snapshot;
     battle.dataset.operation = operation ?? localAction ?? '';
     battle.dataset.direction = Number.isInteger(direction) ? String(direction) : '';
     const active = combat ? selectable() : moveEnabled && drawn && (phase === 'move' || phase === 'committing');
@@ -586,9 +585,9 @@ export function createQuestBattleMove({
       const selected = value !== null && value === direction;
       button.hidden = selected || (key === 'done' && (audience || moveSubmitted || ['settling', 'moved'].includes(phase)));
       if (value !== null) button.setAttribute('aria-pressed', String(value === direction));
-      // DropTable.plConstraintHandler: a shut action shows the button's disabled frame until the flags clear.
-      if (key === 'change') button.disabled = canRequestCharacterChange !== true;
-      else if (value !== null) button.disabled = Boolean((snapshot.constraint ?? 0) & constraintBits[key]);
+      // DropTable.plConstraintHandler is the only setFrame caller: a shut action (CONSTRAINT_CHARA_CHANGE = 8 for
+      // the change button) shows the disabled frame until the flags clear; phase gating never changes the art.
+      if (value !== null) button.disabled = Boolean((snapshot.constraint ?? 0) & constraintBits[key]);
       button.setAttribute('aria-disabled', String(audience || combat || !enabled || button.disabled));
     }
     if (combatDone) {
