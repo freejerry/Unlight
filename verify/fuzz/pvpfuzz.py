@@ -9,11 +9,11 @@ per-turn multisets (interleaving of the two players' messages is timing).
 The pvp snapshot (mk in README) gives fz0100..fz0144 a 3-card current deck.
 usage: pvpfuzz.py --pairs 100-119 --steps 200 --seed 1 --out DIR/pvp.jsonl
 """
-import argparse, json, random, sys, time
+import argparse, json, os, random, sys, time
 sys.path.insert(0, '/tmp/fz/work')
 import duelfuzz
 from duelfuzz import View, pick, turns, first_diff
-from fuzzlib import auth_login, service_login, decode_reply
+from fuzzlib import auth_login, service_login, decode_reply, encode_args, recv_index
 from difffuzz import par, norm_fields, H, RUBY, RUST, RUBY2
 
 QUIET = 1.0
@@ -116,8 +116,12 @@ class Stack:
         if self.wt and self.wt.w:
             self.wt.poll()
 
-    def send(self, who, name, args):
-        self.s[who].g.send_named(name, *args)
+    def send(self, who, name, args, cut=None):
+        if cut is None:
+            self.s[who].g.send_named(name, *args)
+        else:  # FZ_TRUNC: the same command with its last `cut` payload bytes removed (Ruby reads nil fields)
+            pay = encode_args('game', name, args)
+            self.s[who].g.send(recv_index('game', name), pay[:max(0, len(pay) - cut)])
         self.collect()
 
     def close(self):
@@ -146,6 +150,11 @@ def run_pair(i, steps, seed, rule, out, watch=False):
         rec['kind'] = 'SETUP_DIFF'
     else:
         views = [View(), View()]
+        if os.environ.get('FZ_FEATS'):
+            import sqlite3
+            fdb = sqlite3.connect(os.environ['FZ_FEATS'])
+            for k, u in enumerate((a, b)):
+                views[k].feat_req = duelfuzz.feat_reqs(fdb, 'av' + u[2:])
         for k in (0, 1):
             views[k].feed(st[0].s[k].stream)
         cmds = []
@@ -162,9 +171,12 @@ def run_pair(i, steps, seed, rule, out, watch=False):
             name, args = pick(rng, views[who], 0.06)
             if name in ('cs_quest_abort',):
                 continue
-            cmds.append([who, name, args])
+            cut = None
+            if os.environ.get('FZ_TRUNC') and args and rng.random() < float(os.environ['FZ_TRUNC']):
+                cut = rng.choice([1, 2, 3, 4, 5, 8, 100])
+            cmds.append([who, name, args] + ([cut] if cut is not None else []))
             n0 = [len(s.s[0].stream) for s in st[:1]] + [len(st[0].s[1].stream)]
-            par(*[lambda s=s: s.send(who, name, args) for s in st])
+            par(*[lambda s=s: s.send(who, name, args, cut) for s in st])
             views[0].feed(st[0].s[0].stream[n0[0]:])
             views[1].feed(st[0].s[1].stream[n0[1]:])
         par(*[lambda s=s: s.collect(quiet=2.0) for s in st])

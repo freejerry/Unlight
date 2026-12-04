@@ -350,10 +350,26 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 重複登入推出（`pushout.py`：同一帳號在第二條連線登入，同一個或新的 Auth 工作階段，之後兩條連線都送 keep-alive）：12 個服務 24 種情況，Match 用同一個 Auth 工作階段時第二條連線收到 1 或 2 則 `sc_keep_alive`，兩份原版之間也不同（時序），其餘一致。
 - Match 開房時多出的 `sc_keep_alive`：43 組 PvP 開房跑兩次（`kaburst.sh`），三套伺服器都會出現（原版 6 次、Rust 7 次、第二份原版 6 次），位置隨機。確定是時序，不是 Rust 的差異。
 
+第六輪（rust-backend 33affe0；6737ac8 只改比對工具，伺服器程式相同）：
+
+- D21 重驗：`truncrun.sh` 先跑 13 個服務（含 Auth）的 `trunc_sweep.py`，全部沒有不同；D21 列出的命令已和原版一致。
+- 對戰中送缺欄的命令（`pvpfuzz.py` 加 `FZ_TRUNC=0.15`：每個帶參數的對戰命令有 15% 機率被砍掉最後 1、2、3、4、5、8 或 100 個位元組，三套伺服器收到同樣的截斷）：10 組 PvP 共 222 個截斷命令（各種出牌、方向、移動、換角色），三方逐訊息一致。
+- 多人同時廣播（`bcast.py`）：60 名玩家同時連 Chat 與 GlobalChat，20 回合，每回合用同一道屏障讓所有人同時送出，共 41,100 則收到的訊息。以每名玩家收到的訊息多重集比較：沒有差異，兩份原版之間也沒有不同。
+- 逐技能出牌（`featrun.sh`）：牌組技能的條件（距離、卡種）決定每個出牌階段要出的面，移動階段依回合把距離調到 1、2、3。三批各 12 組 3 對 3：對戰訊息三方一致，Match 串流只差 `sc_keep_alive` 的位置（時序，見第五輪），共發動 123 種技能。
+- 技能全覆蓋（`mk_cover_db.py`＋`coverrun.sh`）：以貪婪集合覆蓋挑出能帶來最多「尚未發動的 feat_no」的角色卡（含怪物卡、重生卡），讓每名玩家帶一張打 1 對 1。`FZ_FEAT_PLAN=1` 依原版 `model/feat.rb` 的條件語法（`S3+` 合計以上、`S3-` 合計以下、`S3` 恰好數值、`S3*2` 數張、`W`、`[SA]`）從手牌挑出精確的面；快照把一般行動卡的數值改成 1–6。進度見下方技能覆蓋表。
+- 原版 Flash 用戶端實際操作（`flashup.sh`、`flashduel.py`、`flashcmp.py`）：
+  - 用前端分支 `tools/legacy-build/build.sh` 建出 `Unlight-local-runtime.swf`，以 Ruffle Web 經前端的 `serve.py`（`serve_fz.patch`：頻道埠對到本測試的佈局，並把每條 WebSocket 的原始位元組寫入記錄）分別接原版（16000 起）與 Rust（17000 起）。
+  - `flashdec.py` 用資料庫裡的 `players.session_key` 解開 Flash 收到的每一則訊息，所以可以逐訊息比對 Flash 端，而不只是看畫面。
+  - 流程：Flash 輸入帳號密碼登入 → 大廳 → DUEL → 頻道 → 加入 Python 主控方開的房間 → 對戰（Flash 在每個亮起的階段按 OK）→ 結算畫面。主控方只在伺服器回應後才出下一步，出牌只依自己看到的狀態決定，所以兩邊的命令序列相同。
+  - 3 對 3（10 回合）：主控方 482 則、Flash 對戰 464 則訊息，三方逐訊息一致；Auth、Lobby、Data、GlobalChat、Chat、Match、Watch 也一致（Auth 只差每次隨機的憑證）。
+  - 1 對 1（16 回合，時間上限截斷時 Rust 晚一個階段）：重疊部分逐訊息一致。
+  - 1 對 1 高數值牌組打到結算：主控方 190 則、Flash 183 則對戰訊息逐訊息一致，兩邊停在同樣的 lose 結算畫面（寶石 3、經驗 2）；截圖差異只在背景動畫的雲。
+  - 第一次接 Rust 時 Flash 停在 Now Loading：是測試設定把 Rust 的頻道 host 改成 localhost，Rust 的 Match 找不到自己的頻道列（同 D14，Ruby 用 `server_ip.rb` 的 localhost、Rust 用 0.0.0.0），頻道狀態維持關閉。改回各自的部署設定後正常，不是差異。
+
 ## 沒有涵蓋
 
-- 對戰引擎只走過隨機步驟能到的路徑：沒有逐一觸發每張卡、每個技能與事件。
-- 多人同時連線的廣播（Chat 頻道、Raid 通知）只在重放環境逐條驗證，沒有大量並發。
+- 技能：見第六輪技能覆蓋表，未發動的 feat_no 尚未逐一觸發。
+- Raid 通知的大量並發（Chat、GlobalChat 已做）。
 - 依賴亂數或時間的路徑：`cs_draw_lot`、登入獎勵、任務抽選的內容（只比較是否有回覆與格式）。
 - 原版的 MySQL 設定：兩邊都用 SQLite。
 

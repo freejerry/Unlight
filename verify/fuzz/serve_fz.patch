@@ -1,0 +1,40 @@
+--- serve.py	2026-12-03 20:21:21.081047883 +0000
++++ serve_fz.py	2026-12-03 21:02:08.111508152 +0000
+@@ -27,12 +27,7 @@
+     ("GlobalChat", 12020, 3, 3),
+ )
+ PORTS = tuple(port for _, port, _, _ in SERVICES)
+-MATCH_CHANNEL_SOURCE_HOSTS = {
+-    12004: HOST,
+-    12010: HOST,
+-    12016: "0.0.0.0",  # The pinned Match service advertises its original bind alias in Data SC14.
+-    12080: HOST,
+-}
++MATCH_CHANNEL_SOURCE_HOSTS = {12006: "localhost", 12007: __import__("os").environ.get("FZ_CH_HOST", "localhost"), 12008: "localhost", 12009: "localhost"}
+ RAID_PORTS = (12050, 12070, 12090, 12100)  # Raid, RaidRank, RaidChat, RaidData
+ ROOT = Path(__file__).resolve().parent
+ PUBLIC_CONFIG = ROOT.parents[1] / "app/client/public"
+@@ -1050,15 +1045,22 @@
+         except (OSError, TimeoutError) as error:
+             raise web.HTTPServiceUnavailable() from error
+ 
++        import os as _os, time as _t
++        _log = open(_os.environ.get("FZ_RELAY_LOG", "/dev/null"), "a")
++        _cid = f"{port}-{id(request)}"
++        def _rec(d, data):
++            _log.write(f"{_t.time():.3f} {_cid} {d} {len(data)} {data.hex()}\n"); _log.flush()
++
+         async def forward_to_browser():
+             while data := await reader.read(65536):
++                _rec("s2c", data)
+                 await socket.send_bytes(data)
+ 
+         async def forward_to_upstream():
+             async for message in socket:
+                 if message.type != WSMsgType.BINARY:
+                     break
+-                writer.write(message.data)
++                _rec("c2s", message.data); writer.write(message.data)
+                 await writer.drain()
+ 
+         try:

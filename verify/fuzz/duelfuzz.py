@@ -11,7 +11,7 @@ boundary, so per-step slices are only used to locate the first difference).
 
 usage: duelfuzz.py --players 0-20 --steps 120 --seed 1 --out DIR/duel.jsonl
 """
-import argparse, json, os, random, sqlite3, sys, time
+import re, argparse, json, os, random, sqlite3, sys, time
 sys.path.insert(0, '/tmp/fz/work')
 from fuzzlib import auth_login, service_login, decode_reply, encode_args, CMDS, SERVICE_TABLE, recv_index
 from difffuzz import par, norm_fields, H, RUBY, RUST, RUBY2
@@ -77,11 +77,14 @@ class View:
         self.finished = False
         self.reward = False
         self.dist = 2
+        self.turn = 0
         self.tried = set()
 
     def feed(self, msgs):
         for name, f in msgs:
             d = dict(f)
+            if name == 'sc_duel_start_turn_phase':
+                self.turn = d.get('turn_count', 0) or 0
             if name in ('sc_entrant_move_action', 'sc_duel_determine_move_phase') and isinstance(d.get('dist'), int):
                 self.dist = d['dist']
             elif name == 'sc_three_to_three_duel_start' and isinstance(d.get('distance'), int):
@@ -127,7 +130,7 @@ CARD_TYPES = {}
 def card_types(cid):
     """(u_type, b_type) of an action card: 1 sword, 2 arrow, 3 defence, 4 move, 5 special."""
     if not CARD_TYPES:
-        db = sqlite3.connect('/tmp/fz/master.db')
+        db = sqlite3.connect(os.environ.get('FZ_CARD_DB', '/tmp/fz/master.db'))
         CARD_TYPES.update({r[0]: (r[1], r[2]) for r in db.execute('select id, u_type, b_type from action_cards')})
     return CARD_TYPES.get(cid, (0, 0))
 
@@ -148,8 +151,191 @@ def greedy(v):
     return None
 
 
+TYPE_LETTER = {'S': 1, 'A': 2, 'D': 3, 'M': 4, 'E': 5}
+DIST_LETTER = {'S': 1, 'M': 2, 'L': 3}
+
+
+def feat_reqs(db, avatar_name):
+    """[(distances, [type letters])] for every feat of the avatar's current deck (FZ_FEATS mode)."""
+    aid, cd = db.execute('select id, current_deck from avatars where name=?', (avatar_name,)).fetchone()
+    deck = [r[0] for r in db.execute('select id from chara_card_decks where avatar_id=? order by id', (aid,))][cd]
+    q = db.execute("""select f.condition from card_inventories ci join feat_inventories fi on fi.chara_card_id=ci.chara_card_id
+        join feats f on f.id=fi.feat_id where ci.chara_card_deck_id=?""" + (' and ci.position=0' if os.environ.get('FZ_FEAT_POS0') else ''), (deck,)).fetchall()
+    out = []
+    for (cond,) in q:
+        if ':' not in cond:
+            continue
+        dist, cards = cond.split(':', 1)
+        ds = {DIST_LETTER[c] for c in dist if c in DIST_LETTER}
+        letters = []
+        for tok in cards.split(','):
+            tok = tok.strip()
+            alts = [c for c in tok if c in 'SADMEW']
+            if tok.startswith('['):
+                letters.append(alts[0] if alts else 'W')
+            elif alts:
+                letters += alts[:1] * (2 if '*' in tok else 1)
+        out.append((ds, letters, cards))
+    return out
+
+
+def feat_greedy(v):
+    """FZ_FEATS: in each drop phase add one card face for every type letter the deck's feats need at
+    the current distance (master values are all 9, see mk_feat_master), then finish the phase."""
+    if v.phase not in ('battle', 'move'):
+        return None
+    need = []
+    for ds, letters, *_ in v.feat_req:
+        if v.dist not in ds:
+            continue
+        L = set(letters)
+        if v.phase == 'move':
+            ok = L <= {'M'}
+        elif v.attack:
+            ok = bool(L & {'S', 'A'}) or (L <= {'E', 'W'})
+        else:
+            ok = 'D' in L or (L <= {'E', 'W'})
+        if ok:
+            need += letters
+    for want in need:
+        for c in v.hand:
+            if c in v.tried:
+                continue
+            u, b = card_types(c)
+            if want == 'W' or TYPE_LETTER.get(want) in (u, b):
+                v.tried.add(c)
+                up = want == 'W' or u == TYPE_LETTER.get(want)
+                if v.phase == 'move':
+                    return 'cs_move_card_add', [c, 0, up]
+                return ('cs_attack_card_add' if v.attack else 'cs_deffence_card_add'), [c, 0, up]
+    if v.phase == 'move':
+        return feat_greedy_move(v)
+    return ('cs_attack_done' if v.attack else 'cs_deffence_done'), ['', '']
+
+
+def feat_greedy_move(v):
+    if True:
+        # steer towards a distance that cycles 1, 2, 3 by turn, so feats of every range get a chance
+        target = 1 + v.turn % 3
+        if 'dir' not in v.tried:
+            v.tried.add('dir')
+            return 'cs_set_direction', [-1 if v.dist > target else (1 if v.dist < target else 0)]
+        if v.dist != target and 'mv' not in v.tried:
+            for c in v.hand:
+                u, b = card_types(c)
+                if 4 in (u, b) and c not in v.tried:
+                    v.tried.update((c, 'mv'))
+                    return 'cs_move_card_add', [c, 0, u == 4]
+        if 'init' not in v.tried:
+            v.tried.add('init')
+            return 'cs_init_done', ['', '']
+        return 'cs_move_done', [0, '', '']
+
+
+
+CARD_VALUES = {}
+
+
+def card_faces(cid):
+    """((u_type, u_value), (b_type, b_value)) of an action card."""
+    if not CARD_VALUES:
+        db = sqlite3.connect(os.environ.get('FZ_CARD_DB', '/tmp/fz/master.db'))
+        CARD_VALUES.update({r[0]: ((r[1], r[2]), (r[3], r[4])) for r in db.execute('select id, u_type, u_value, b_type, b_value from action_cards')})
+    return CARD_VALUES.get(cid, ((0, 0), (0, 0)))
+
+
+COND_RE = re.compile(r'(\[[SAEDM]+\]|[SAEDMW])([0-9])([+\-]?)(?:\*([0-9]))?')
+
+
+def parse_cond(cards):
+    """Feat card condition (model/feat.rb COND_CARD) -> [(types, value, mode, count)]: mode '+' total of the
+    types >= value, '-' total <= value, '' a face of the type with exactly value (count times); W is any type."""
+    out = []
+    for m in COND_RE.finditer(cards):
+        t, n, mode, cnt = m.group(1), int(m.group(2)), m.group(3), int(m.group(4) or 1)
+        if n == 0:
+            continue
+        types = {TYPE_LETTER[c] for c in t if c in TYPE_LETTER} or {1, 2, 3, 4, 5}
+        out.append((types, n, mode, cnt))
+    return out
+
+
+def plan_feat(v, cond):
+    """Pick (card, up) faces from the hand meeting every requirement of cond, or None."""
+    hand = [c for c in v.hand if isinstance(c, int)]
+    used, picks = set(), []
+    for types, n, mode, cnt in parse_cond(cond):
+        if mode == '+' or mode == '-':
+            total = 0
+            faces = sorted(((val, c, up) for c in hand if c not in used
+                            for up, (typ, val) in ((True, card_faces(c)[0]), (False, card_faces(c)[1])) if typ in types),
+                           reverse=(mode == '+'))
+            for val, c, up in faces:
+                if c in used:
+                    continue
+                if mode == '-' and total + val > n:
+                    continue
+                used.add(c); picks.append((c, up)); total += val
+                if mode == '+' and total >= n or mode == '-':
+                    break
+            if mode == '+' and total < n or mode == '-' and total == 0:
+                return None
+        else:
+            for _ in range(cnt):
+                hit = next(((c, up) for c in hand if c not in used
+                            for up, (typ, val) in ((True, card_faces(c)[0]), (False, card_faces(c)[1]))
+                            if typ in types and val == n), None)
+                if not hit:
+                    return None
+                used.add(hit[0]); picks.append(hit)
+    return picks
+
+
+def feat_plan(v):
+    """FZ_FEATS=plan: in each drop phase choose one feat of the deck that fits the phase and distance
+    (rotating by turn) whose condition the hand can meet exactly, drop those faces, then finish."""
+    if v.phase not in ('battle', 'move'):
+        return None
+    key = (v.turn, v.phase, v.attack)
+    if getattr(v, 'plan_key', None) != key:
+        v.plan_key, v.plan = key, None
+        cands = []
+        for ds, letters, cond in v.feat_req:
+            if v.dist not in ds:
+                continue
+            L = set(letters)
+            if v.phase == 'move':
+                ok = L <= {'M'}
+            elif v.attack:
+                ok = bool(L & {'S', 'A'}) or (L <= {'E', 'W'})
+            else:
+                ok = 'D' in L or (L <= {'E', 'W'})
+            if ok:
+                cands.append(cond)
+        if cands:
+            k = v.turn % len(cands)
+            for cond in cands[k:] + cands[:k]:
+                p = plan_feat(v, cond)
+                if p:
+                    v.plan = list(p)
+                    break
+    if v.plan:
+        c, up = v.plan.pop(0)
+        v.tried.add(c)
+        if v.phase == 'move':
+            return 'cs_move_card_add', [c, 0, up]
+        return ('cs_attack_card_add' if v.attack else 'cs_deffence_card_add'), [c, 0, up]
+    v.plan = []
+    if v.phase == 'move':
+        return feat_greedy_move(v)
+    return ('cs_attack_done' if v.attack else 'cs_deffence_done'), ['', '']
+
 def pick(rng, v, noise):
     """Next command (name, args) from the client's view."""
+    if getattr(v, 'feat_req', None) and rng.random() > noise:
+        g = feat_plan(v) if os.environ.get('FZ_FEAT_PLAN') else feat_greedy(v)
+        if g:
+            return g
     if os.environ.get('FZ_GREEDY') and rng.random() > noise:
         g = greedy(v)
         if g:
