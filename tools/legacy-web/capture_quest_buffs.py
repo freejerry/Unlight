@@ -21,6 +21,13 @@ import capture_match_flash_guest as cf
 import capture_match_watch as cw
 
 
+# Stage points on the Quest page and in a started Quest, shared with the Flash run for --hover-help.
+HOVER_LIST = ((40, 550), (190, 553), (330, 600), (600, 150), (720, 220), (420, 320), (230, 240), (30, 440),
+              (100, 640), (700, 580))
+HOVER_QUEST = ((223, 60), (223, 122), (223, 205), (223, 165), (510, 370), (365, 45), (38, 90), (90, 453),
+               (262, 116), (100, 300))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=4392)
@@ -62,6 +69,8 @@ def main():
     parser.add_argument("--route", default="", help="Land slots to enter in this order, e.g. 1,5,6,10")
     parser.add_argument("--host-trace", action="store_true",
                         help="Save the client's battle DOM changes with performance.now() to trace.json beside wire.json")
+    parser.add_argument("--hover-help", action="store_true",
+                        help="Rest the pointer on each Quest page help owner, save hover-*.png and stop")
     parser.add_argument("--chromium", default="/opt/pw-browsers/chromium")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
@@ -116,12 +125,33 @@ def main():
         page.locator("#lobby-quest-load").click()
         view = page.locator("#quest-map-view")
         expect(view).to_have_attribute("data-state", "ready", timeout=cm.TIMEOUT)
+        stage = page.locator("#stage").bounding_box()
+
+        def hover_help(prefix, points):
+            # The Flex tool tip opens 0.5 s after the pointer stops on its owner.
+            for index, (x, y) in enumerate(points, 1):
+                page.mouse.move(stage["x"] + x, stage["y"] + y, steps=3)
+                page.wait_for_timeout(900)
+                tip = page.locator(".flex-tooltip:visible")
+                text = tip.first.inner_text() if tip.count() else ""
+                print("hover", prefix, index, x, y, repr(text), flush=True)
+                page.screenshot(path=str(args.out / f"hover-{prefix}-{index:02d}.png"))
+                page.mouse.move(stage["x"] + 770, stage["y"] + 675, steps=2)
+                page.wait_for_timeout(300)
+
+        if args.hover_help:
+            hover_help("list", HOVER_LIST)
         page.locator("#quest-map-inventory > li[data-inventory-id] .quest-map-row-open").first.click()
         detail = page.locator("#quest-map-detail")
         expect(detail).to_have_attribute("data-quest-status", "1", timeout=cm.TIMEOUT)
         detail.locator('[data-quest-command="start"]').click()
         expect(detail).to_have_attribute("data-quest-status", "2", timeout=cm.TIMEOUT)
         page.screenshot(path=str(args.out / "quest-started.png"))
+        if args.hover_help:
+            page.wait_for_timeout(1500)
+            hover_help("quest", HOVER_QUEST)
+            browser.close()
+            return
         if args.walk:
             # QuestCtrl clears a land without an enemy on arrival: a chest may follow, and the last land ends the Quest.
             chest, clear, shots = page.locator("#quest-map-treasure"), page.locator("#quest-map-settlement"), 0

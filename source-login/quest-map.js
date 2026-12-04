@@ -1574,10 +1574,15 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       ['#quest-map-deck-cards > li', '所擁有的角色卡。'],
       // In a Quest: QuestLandClip (a land that can be entered), QuestCharaClip, QuestDataClip and QuestMapClip.
       ['button.quest-map-detail-land', '現在可以開始的任務。'],
-      ['#quest-map-detail-pawn', '角色的當前位置。'],
+      ['#quest-map-detail-pawn > *', '角色的當前位置。'],
       ['#quest-map-detail-land-data > *', '地形的詳細資訊。'],
-      ['.quest-map-detail-route > *', '任務地圖。移動到選擇的地方，並進行戰鬥。'],
-      ['#quest-map-deck .quest-map-deck-case', '在任務中使用的牌組。'],
+      // QuestPassClip and a QuestLandClip that cannot be entered set an empty tip, which stops the walk up to
+      // QuestMapClip. Its Back button and QuestDataClip's command buttons have no tip and show the map's.
+      ['.quest-map-detail-route > *', null],
+      ['#quest-map-detail-back, .quest-map-detail-commands > *', '任務地圖。移動到選擇的地方，並進行戰鬥。'],
+      // QuestDeck holds a CharaCardDeckClip with its own tip; the deck name label falls back to QuestDeck's.
+      ['#quest-map-deck .quest-map-deck-case', '所擁有的牌組。\n顯示牌組中的卡片。'],
+      ['#quest-map-active-deck-name', '在任務中使用的牌組。'],
       ['.quest-map-list', node => (node.querySelector('#quest-map-inventory > li:hover') ? '' : '現在可以開始的任務一覽。')],
       ['#quest-map-progress, #quest-map-progress > *', '當前攻略地區的任務完成度。'],
     ],

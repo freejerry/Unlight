@@ -31,7 +31,7 @@ def main():
     parser.add_argument("--map", type=int, required=True)
     parser.add_argument("--quest", type=int, default=0)
     parser.add_argument("--enemy", type=int, default=0, help="CpuCardData ID standing on the battle land")
-    parser.add_argument("--click", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the lobby opens, or type:TEXT / key:NAME / wait:MS")
+    parser.add_argument("--click", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the lobby opens, or type:TEXT / key:NAME / wait:MS / move:X,Y")
     parser.add_argument("--after", action="append", default=[], help="X,Y[,WAIT_MS] stage clicks after the battle loop, or play,SECONDS for another battle loop, or watch,SECONDS[,GAP_MS] to save frames without clicking")
     parser.add_argument("--seconds", type=int, default=600, help="How long the battle loop runs")
     parser.add_argument("--interval", type=float, default=4, help="Seconds between saved frames")
@@ -78,6 +78,16 @@ def main():
         cf.at(flash, 380, 540, 3000)  # news OK
         flash.screenshot(path=str(args.out / "00-lobby.png"))
         for index, click in enumerate(args.click, 1):
+            if click.startswith("move:"):
+                # move:X,Y rests the pointer on a stage point, e.g. to open a Flex tool tip.
+                x, y = (int(value) for value in click[5:].split(","))
+                flash.mouse.move(cf.STAGE_X + x, cf.STAGE_Y + y, steps=3)
+                flash.wait_for_timeout(3000)
+                flash.screenshot(path=str(args.out / f"click-{index:02d}.png"))
+                flash.mouse.move(cf.STAGE_X + 770, cf.STAGE_Y + 675, steps=2)
+                flash.wait_for_timeout(800)
+                print(round(time.monotonic(), 1), "move", index, x, y, flush=True)
+                continue
             if click.startswith(("type:", "key:", "wait:")):
                 # type:TEXT inserts text into the focused Flash field; key:NAME presses one key (e.g. key:Enter);
                 # wait:MS only waits before the shot.
