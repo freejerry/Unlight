@@ -180,15 +180,21 @@ pub async fn chara_card(pool: &SqlitePool, m: &Master, id: i64) -> anyhow::Resul
 
 /// `CharaCardDeck#cards`: chara card ids by inventory position.
 pub async fn deck_card_ids(pool: &SqlitePool, deck_id: i64) -> anyhow::Result<Vec<i64>> {
-    // `cards`: `ret << c if c`, so inventories whose chara card is missing are left out.
-    let rows: Vec<(i64,)> = sqlx::query_as(
-        "SELECT ci.chara_card_id FROM card_inventories ci JOIN chara_cards c ON c.id = ci.chara_card_id \
+    Ok(deck_cards(pool, deck_id).await?.into_iter().map(|c| c.id).collect())
+}
+
+/// `CharaCardDeck#cards`: `ret << c if c` over `CharaCard[i.chara_card_id]`
+/// by inventory position, so inventories whose chara card is missing are left out.
+pub async fn deck_cards(pool: &SqlitePool, deck_id: i64) -> anyhow::Result<Vec<crate::db::avatar::CharaCardRow>> {
+    let rows: Vec<(Option<i64>,)> = sqlx::query_as(
+        "SELECT ci.chara_card_id FROM card_inventories ci \
          WHERE ci.chara_card_deck_id = ? ORDER BY COALESCE(ci.position, 2), ci.id",
     )
     .bind(deck_id)
     .fetch_all(pool)
     .await?;
-    Ok(rows.into_iter().map(|r| r.0).collect())
+    let cards = crate::db::avatar::deck_cards_of(pool, rows.into_iter().map(|r| r.0).collect()).await?;
+    Ok(cards.into_iter().flatten().collect())
 }
 
 fn weapon_effect(no: i64, k: &str) -> i64 {
@@ -237,7 +243,7 @@ pub async fn load_deck(pool: &SqlitePool, m: &Master, deck_id: i64, ai: AiType) 
                     let (sap, sdp, aap, adp) = (slot.get(F::BaseSap), slot.get(F::BaseSdp), slot.get(F::BaseAap), slot.get(F::BaseAdp));
                     let (xs, xd, xa, xad) = (slot.get(F::AddSap), slot.get(F::AddSdp), slot.get(F::AddAap), slot.get(F::AddAdp));
                     let passive = if quest_like {
-                        slot.all_passive_id()?
+                        slot.all_passive_id(pool).await?
                     } else {
                         split_passive(passive.as_deref().unwrap_or(""))
                     };

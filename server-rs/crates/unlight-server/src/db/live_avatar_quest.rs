@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use rand::Rng;
 use serde_json::Value;
-use sqlx::{Row as _, SqlitePool};
+use sqlx::SqlitePool;
 
 use crate::db::achievement::{AchEvent, TG_OWN_CARD};
 use crate::db::avatar::AvatarState;
@@ -244,6 +244,8 @@ pub struct Quest {
     pub difficulty: i64,
     pub rarity: i64,
     pub lands: [i64; 15],
+    /// `land_set` as the columns hold it (nil included).
+    pub land_ids: [Option<i64>; 15],
     pub nexts: [i64; 15],
     pub story_no: i64,
 }
@@ -253,14 +255,16 @@ const CELLS: [&str; 15] = ["0_0", "0_1", "0_2", "1_0", "1_1", "1_2", "2_0", "2_1
 impl Quest {
     /// `Quest[id]`.
     pub async fn load(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
-        let Some(r) = sqlx::query("SELECT * FROM quests WHERE id = ?").bind(id).fetch_optional(pool).await? else {
+        let Some(r) = crate::db::model_cache::lookup(pool, &crate::db::model_cache::QUEST, id).await? else {
             return Ok(None);
         };
-        let g = |c: &str| -> anyhow::Result<Option<i64>> { Ok(r.try_get::<Option<i64>, _>(c)?) };
+        let g = |c: &str| -> anyhow::Result<Option<i64>> { r.get(c) };
         let mut lands = [0; 15];
+        let mut land_ids = [None; 15];
         let mut nexts = [0; 15];
         for (i, c) in CELLS.iter().enumerate() {
-            lands[i] = n(g(&format!("quest_land_id_{c}"))?);
+            land_ids[i] = g(&format!("quest_land_id_{c}"))?;
+            lands[i] = n(land_ids[i]);
             nexts[i] = n(g(&format!("next_{c}"))?);
         }
         Ok(Some(Self {
@@ -271,6 +275,7 @@ impl Quest {
             difficulty: n(g("difficulty")?),
             rarity: n(g("rarity")?),
             lands,
+            land_ids,
             nexts,
             story_no: n(g("story_no")?),
         }))
@@ -282,23 +287,24 @@ impl Quest {
         (0..15).contains(&i).then(|| a[i as usize])
     }
 
+    /// `QuestLand[land_set[pos]]`.
+    async fn land_row(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<Option<crate::db::model_cache::Row>> {
+        let i = if pos < 0 { pos + 15 } else { pos };
+        let id = if (0..15).contains(&i) { self.land_ids[i as usize] } else { None };
+        crate::db::model_cache::lookup_opt(pool, &crate::db::model_cache::QUEST_LAND, id).await
+    }
+
     async fn land(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<Option<(i64, i64, i64)>> {
-        let Some(id) = Self::at(&self.lands, pos) else { return Ok(None) };
-        let r: Option<(Option<i64>, Option<i64>, Option<i64>)> =
-            sqlx::query_as("SELECT monstar_no, treasure_no, stage FROM quest_lands WHERE id = ?")
-                .bind(id)
-                .fetch_optional(pool)
-                .await?;
-        Ok(r.map(|(m, t, s)| (n(m), n(t), n(s))))
+        let Some(r) = self.land_row(pool, pos).await? else { return Ok(None) };
+        let (m, t, s): (Option<i64>, Option<i64>, Option<i64>) = r.tuple(&["monstar_no", "treasure_no", "stage"])?;
+        Ok(Some((n(m), n(t), n(s))))
     }
 
     /// `get_position_enemy(pos)`.
     /// `None`: the land's `monstar_no` is nil.
     pub async fn position_enemy(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<Option<i64>> {
-        let Some(id) = Self::at(&self.lands, pos) else { return Ok(Some(0)) };
-        let r: Option<(Option<i64>,)> =
-            sqlx::query_as("SELECT monstar_no FROM quest_lands WHERE id = ?").bind(id).fetch_optional(pool).await?;
-        Ok(r.map_or(Some(0), |r| r.0))
+        let Some(r) = self.land_row(pool, pos).await? else { return Ok(Some(0)) };
+        r.get("monstar_no")
     }
 
     /// `get_land_id(pos)` (`land_set[pos]`).
@@ -319,13 +325,13 @@ impl Quest {
     /// `get_position_bonus_level(pos)`: the treasure value of a bonus game land.
     pub async fn position_bonus_level(&self, pool: &SqlitePool, pos: i64) -> anyhow::Result<i64> {
         let Some((_, t, _)) = self.land(pool, pos).await? else { return Ok(0) };
-        let td = treasure(pool, t).await?;
-        // treasure_genre / treasure_bonus_level fall back to treasure_no.
-        let genre = if t > 0 { td.map_or(t, |d| d.treasure_type) } else { t };
+        // treasure_genre / treasure_bonus_level each read `TreasureData[treasure_no]`,
+        // and fall back to treasure_no.
+        let genre = if t > 0 { treasure(pool, t).await?.map_or(t, |d| d.treasure_type) } else { t };
         if genre != TG_BONUS_GAME {
             return Ok(0);
         }
-        Ok(if t > 0 { td.map_or(t, |d| d.value) } else { t })
+        Ok(if t > 0 { treasure(pool, t).await?.map_or(t, |d| d.value) } else { t })
     }
 
     /// `get_end_position_set`.
@@ -362,11 +368,13 @@ async fn treasure(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Treasure>
 
 async fn full_treasure(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(Treasure, i64, String)>> {
     type R = (Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<String>);
-    let r: Option<R> = sqlx::query_as(
-        "SELECT treasure_type, slot_type, value, allocation_type, allocation_id FROM treasure_datas WHERE id = ?",
+    // `TreasureData[id]`
+    let r: Option<R> = crate::db::model_cache::cols(
+        pool,
+        &crate::db::model_cache::TREASURE_DATA,
+        id,
+        &["treasure_type", "slot_type", "value", "allocation_type", "allocation_id"],
     )
-    .bind(id)
-    .fetch_optional(pool)
     .await?;
     Ok(r.map(|(t, s, v, at, ai)| {
         (Treasure { treasure_type: n(t), slot_type: n(s), value: n(v) }, n(at), ai.unwrap_or_default())
@@ -385,9 +393,10 @@ pub async fn get_quest_without_avatar(pool: &SqlitePool, map_id: i64) -> anyhow:
     }
 }
 
+/// `QuestMap[id]`: `(ap, difficulty)`.
 async fn quest_map(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<(Option<i64>, i64)>> {
     let r: Option<(Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT ap, difficulty FROM quest_maps WHERE id = ?").bind(id).fetch_optional(pool).await?;
+        crate::db::model_cache::cols(pool, &crate::db::model_cache::QUEST_MAP, id, &["ap", "difficulty"]).await?;
     Ok(r.map(|(a, d)| (a, n(d))))
 }
 
@@ -414,7 +423,10 @@ pub(crate) fn get_realty(time: i64) -> i64 {
 /// `QuestMap#get_quest_id(clear_num, time, cleared_map)`.
 async fn get_quest_id(pool: &SqlitePool, map_id: i64, clear_num: i64, time: i64, cleared: bool) -> anyhow::Result<i64> {
     tracing::info!("<UID:>QuestServer: [get_quest_id] clear_num:{clear_num},time:{time},cleard:{cleared}");
-    let difficulty = quest_map(pool, map_id).await?.map_or(0, |m| m.1);
+    // `QuestMap[map_id].get_quest_id`: a missing map raises.
+    let Some((_, difficulty)) = quest_map(pool, map_id).await? else {
+        anyhow::bail!("undefined method `get_quest_id' for nil:NilClass")
+    };
     let mut r = get_realty(time);
     let boss = clear_num >= difficulty || cleared;
     let max_kind = if boss { QT_BOSS } else { QT_TREASURE };
@@ -461,15 +473,23 @@ pub async fn quest_log_page(pool: &SqlitePool, avatar_id: i64, page: i64) -> any
     Ok(ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","))
 }
 
-/// `QuestLog[id].to_text`, or `None` without the log.
+/// `QuestLog[id]` (`if QuestLog[id]` then `QuestLog[id].to_text`), or
+/// `None` without the log.
 pub async fn quest_log_text(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<String>> {
+    use crate::db::model_cache as mc;
+    if mc::lookup(pool, &mc::QUEST_LOG, id).await?.is_none() {
+        return Ok(None);
+    }
+    let Some(r) = mc::lookup(pool, &mc::QUEST_LOG, id).await? else {
+        anyhow::bail!("undefined method `to_text' for nil:NilClass")
+    };
+    // `to_text`: the joined string is kept in "quest_log:#{id}" for good.
+    let key = format!("quest_log:{id}");
+    if let Some(v) = crate::db::cache::get(pool, &key).await? {
+        return Ok(Some(v.as_str().map(str::to_string).unwrap_or_default()));
+    }
     type R = (Option<i64>, Option<i64>, Option<i64>, Option<String>, Option<String>, Option<String>);
-    let r: Option<R> =
-        sqlx::query_as("SELECT avatar_id, type_no, type_id, name, body, created_at FROM quest_logs WHERE id = ?")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
-    let Some((a, t, ti, name, body, created)) = r else { return Ok(None) };
+    let (a, t, ti, name, body, created): R = r.tuple(&["avatar_id", "type_no", "type_id", "name", "body", "created_at"])?;
     let s = |v: Option<i64>| v.map(|v| v.to_string()).unwrap_or_default();
     // `created_at.to_i.to_s`: nil.to_i is 0.
     let created = match created.as_deref() {
@@ -479,7 +499,9 @@ pub async fn quest_log_text(pool: &SqlitePool, id: i64) -> anyhow::Result<Option
             None => anyhow::bail!("invalid created_at {c:?}"),
         },
     };
-    Ok(Some([s(a), s(t), s(ti), name.unwrap_or_default(), body.unwrap_or_default(), created.to_string()].join(",")))
+    let ret = [s(a), s(t), s(ti), name.unwrap_or_default(), body.unwrap_or_default(), created.to_string()].join(",");
+    crate::db::cache::set(pool, &key, &serde_json::Value::String(ret.clone()), 0).await?;
+    Ok(Some(ret))
 }
 
 impl LiveAvatar {
@@ -544,7 +566,17 @@ impl LiveAvatar {
     /// `quest_clear_capaciry?(map_id)`.
     async fn quest_clear_capacity(&mut self, map_id: i64) -> anyhow::Result<bool> {
         let (flag, clear_num) = self.quest_progress(map_id).await?;
-        Ok(quest_map(&self.pool, flag + 1).await?.is_some_and(|(_, d)| d <= clear_num))
+        // `QuestMap[flag+1] && QuestMap[flag+1].get_clear_capacity(clear_num)`: two lookups.
+        if quest_map(&self.pool, flag + 1).await?.is_none() {
+            return Ok(false);
+        }
+        let d: Option<Option<i64>> =
+            crate::db::model_cache::col(&self.pool, &crate::db::model_cache::QUEST_MAP, flag + 1, "difficulty").await?;
+        match d {
+            Some(Some(d)) => Ok(d <= clear_num),
+            Some(None) => anyhow::bail!("undefined method `<=' for nil:NilClass"),
+            None => anyhow::bail!("undefined method `get_clear_capacity' for nil:NilClass"),
+        }
     }
 
     /// `quest_flag_capaciry?(map_id)`.
@@ -711,7 +743,17 @@ impl LiveAvatar {
     /// `timer` None (a nil field): not 0, so the pending branch runs, and
     /// `get_realty(nil)` raises on `MAP_REALITY[nil]` before anything is saved.
     pub async fn get_quest(&mut self, map_id: i64, timer: Option<i64>) -> anyhow::Result<i64> {
-        let Some((ap, _)) = quest_map(&self.pool, map_id).await? else { return Ok(ERROR_WRONG_QUEST_MAP_NO) };
+        // `QuestMap[quest_map_id]` is read anew for each use.
+        if quest_map(&self.pool, map_id).await?.is_none() {
+            return Ok(ERROR_WRONG_QUEST_MAP_NO);
+        }
+        let map_ap = |pool: SqlitePool| async move {
+            match quest_map(&pool, map_id).await? {
+                Some((ap, _)) => Ok(ap),
+                None => Err(anyhow::anyhow!("undefined method `ap' for nil:NilClass")),
+            }
+        };
+        let ap = map_ap(self.pool.clone()).await?;
         if !self.check_energy(ap).await? {
             return Ok(ERROR_AP_LACK);
         }
@@ -725,10 +767,10 @@ impl LiveAvatar {
             return Ok(ERROR_NOT_ENOUGH_LEVEL);
         }
         let cleared = flag >= map_id;
-        let ap = n(ap);
         if timer == Some(0) {
             let qid = get_quest_id(&self.pool, map_id, clear_num, 0, cleared).await?;
             let inv = self.insert_quest_inv(qid, QS_NEW, None).await?;
+            let ap = n(map_ap(self.pool.clone()).await?);
             self.energy_use(ap).await?;
             self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
         } else {
@@ -743,6 +785,7 @@ impl LiveAvatar {
             let find_at = time::now() + chrono::Duration::seconds(secs * f_pow / 100);
             let inv = self.insert_quest_inv(qid, QS_PENDING, Some(time::format(find_at))).await?;
             self.qpush(QuestEvent::Get(inv, 0, timer, f_pow, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
+            let ap = n(map_ap(self.pool.clone()).await?);
             self.energy_use(ap).await?;
         }
         Ok(0)
@@ -893,6 +936,8 @@ impl LiveAvatar {
         if t == 0 {
             return Ok(());
         }
+        // `TreasureData[self.get_land_treasure(inv, land_no)]` reads the land again.
+        let t = quest.position_treasure(&self.pool, land_no).await?;
         let Some((td, alloc, alloc_id)) = full_treasure(&self.pool, t).await? else { return Ok(()) };
         self.refresh().await?;
         let floor = n(self.row.floor_count);
@@ -1315,6 +1360,10 @@ impl LiveAvatar {
     pub async fn land_bonus_on(&self, inv: &QuestInv, land_no: i64) -> anyhow::Result<bool> {
         let Some(quest) = Quest::load(&self.pool, q_id(inv)).await? else { return Ok(false) };
         let tr = quest.position_treasure(&self.pool, land_no).await?;
+        // `(TreasureData[tr].treasure_type == TG_BONUS_GAME) if tr && TreasureData[tr]`
+        if treasure(&self.pool, tr).await?.is_none() {
+            return Ok(false);
+        }
         Ok(treasure(&self.pool, tr).await?.is_some_and(|t| t.treasure_type == TG_BONUS_GAME))
     }
 
@@ -1357,9 +1406,7 @@ impl LiveAvatar {
     /// `get_ex_quest(quest_map_id, timer)`.
     async fn get_ex_quest(&mut self, map_id: i64, timer: i64) -> anyhow::Result<i64> {
         let (_, clear_num) = self.quest_progress(map_id).await?;
-        let no_map = || anyhow::anyhow!("undefined method `get_quest_id' for nil:NilClass");
         if timer == 0 {
-            quest_map(&self.pool, map_id).await?.ok_or_else(no_map)?;
             let qid = get_quest_id(&self.pool, map_id, clear_num, 0, false).await?;
             let inv = self.insert_quest_inv(qid, QS_NEW, None).await?;
             self.qpush(QuestEvent::Get(inv, qid, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));
@@ -1367,7 +1414,6 @@ impl LiveAvatar {
             self.refresh().await?;
             // get_quest_find_pow: `nil < 1` raises.
             let f_pow = self.row.quest_find_pow.ok_or_else(|| anyhow::anyhow!("undefined method `<' for nil:NilClass"))?.max(1);
-            quest_map(&self.pool, map_id).await?.ok_or_else(no_map)?;
             let qid = get_quest_id(&self.pool, map_id, clear_num, timer, false).await?;
             // set_find_time(timer, f_pow)
             let qft = ints(&C["QFT_SET"]);

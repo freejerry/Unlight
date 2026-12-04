@@ -44,6 +44,8 @@ async fn start() -> Harness {
     unsafe { std::env::set_var("UNLIGHT_MEMCACHE", "sqlite") };
     let pool = db::connect(path.to_str().unwrap()).await.unwrap();
     db::create_schema(&pool).await.unwrap();
+    // The server binary creates the cache table at start (`cache::ensure`).
+    db::cache::ensure(&pool).await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let service = AuthServer::new(pool.clone()).await.unwrap();

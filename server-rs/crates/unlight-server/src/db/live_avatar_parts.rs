@@ -29,19 +29,56 @@ pub struct PartInv {
     pub used: Option<i64>,
     pub end_at: Option<String>,
     pub before_avatar_id: Option<i64>,
-    /// `avatar_parts` columns; `None` when the part does not exist.
+    /// The `avatar_part` association has been loaded (Sequel keeps it on the
+    /// instance, nil included).
+    #[sqlx(default)]
+    pub part_loaded: bool,
+    /// `avatar_parts` columns once loaded; `None` when the part does not exist.
     #[sqlx(default)]
     pub part_exists: Option<i64>,
+    #[sqlx(default)]
     pub parts_type: Option<i64>,
+    #[sqlx(default)]
     pub power_type: Option<i64>,
+    #[sqlx(default)]
     pub power: Option<i64>,
+    #[sqlx(default)]
     pub duration: Option<i64>,
+    #[sqlx(default)]
     pub image: Option<String>,
 }
 
-const PART_SELECT: &str = "SELECT i.id, i.avatar_id, i.avatar_part_id, i.used, i.end_at, i.before_avatar_id, \
-     p.id AS part_exists, p.parts_type, p.power_type, p.power, p.duration, p.image \
-     FROM part_inventories i LEFT JOIN avatar_parts p ON p.id = i.avatar_part_id";
+impl PartInv {
+    /// The `avatar_part` association (`AvatarPart[avatar_part_id]` through the
+    /// model cache), loaded once.
+    pub async fn load_part(&mut self, pool: &sqlx::SqlitePool) -> anyhow::Result<()> {
+        if self.part_loaded {
+            return Ok(());
+        }
+        let r = crate::db::model_cache::lookup_opt(pool, &crate::db::model_cache::AVATAR_PART, self.avatar_part_id).await?;
+        self.set_part(r.as_ref())?;
+        Ok(())
+    }
+
+    fn set_part(&mut self, r: Option<&crate::db::model_cache::Row>) -> anyhow::Result<()> {
+        self.part_loaded = true;
+        match r {
+            Some(r) => {
+                self.part_exists = Some(r.i64("id")?);
+                self.parts_type = r.get("parts_type")?;
+                self.power_type = r.get("power_type")?;
+                self.power = r.get("power")?;
+                self.duration = r.get("duration")?;
+                self.image = r.get("image")?;
+            }
+            None => self.part_exists = None,
+        }
+        Ok(())
+    }
+}
+
+const PART_SELECT: &str = "SELECT i.id, i.avatar_id, i.avatar_part_id, i.used, i.end_at, i.before_avatar_id \
+     FROM part_inventories i";
 
 /// The in-memory inventory object plus the values Sequel last saw, so that
 /// `save_changes` writes only what changed.
@@ -126,6 +163,7 @@ impl Inv {
     async fn unequip(&mut self, fx: &mut LiveAvatar, saving: bool) -> anyhow::Result<()> {
         if self.equiped() {
             self.cur.used = Some(self.used() ^ APS_USED);
+            self.cur.load_part(&fx.pool).await?;
             if self.cur.part_exists.is_none() {
                 anyhow::bail!("undefined method `detach' for nil:NilClass");
             }
@@ -141,6 +179,7 @@ impl Inv {
     async fn equip(&mut self, av: &mut LiveAvatar) -> anyhow::Result<()> {
         if !self.equiped() {
             self.cur.used = Some(self.used() | APS_USED);
+            self.cur.load_part(&av.pool).await?;
             if !self.activated() && self.cur.part_exists.is_some() && self.cur.duration != Some(0) {
                 // `nil != 0` holds, then `nil * 60` raises.
                 let Some(d) = self.cur.duration else { anyhow::bail!("undefined method `*' for nil:NilClass") };
@@ -275,11 +314,13 @@ impl LiveAvatar {
             ret.unequipped.push(i.cur.id);
             return Ok(ret);
         }
+        i.cur.load_part(&self.pool).await?;
         if i.cur.part_exists.is_none() {
             anyhow::bail!("undefined method `parts_type' for nil:NilClass");
         }
         if n(i.cur.parts_type) == APT_B_BODY {
             for p in list.iter_mut() {
+                p.cur.load_part(&self.pool).await?;
                 if p.cur.part_exists.is_none() {
                     anyhow::bail!("undefined method `parts_type' for nil:NilClass");
                 }
@@ -291,6 +332,9 @@ impl LiveAvatar {
         } else {
             let mine = i.positions()?;
             for p in list.iter_mut() {
+                if p.equiped() {
+                    p.cur.load_part(&self.pool).await?;
+                }
                 if p.equiped() && p.cur.part_exists.is_some() && n(p.cur.parts_type) != APT_B_BODY {
                     let theirs = p.positions()?;
                     if mine.iter().any(|m| theirs.contains(m)) {
@@ -336,16 +380,28 @@ impl LiveAvatar {
 
 /// `i.equip` of a new `PartInventory` in `Avatar.regist`: `avatar_part.attach`
 /// on the inventory's own (freshly loaded) avatar, before the row is saved.
-pub async fn attach_registered_part(pool: &sqlx::SqlitePool, avatar_id: i64, part_id: i64) -> anyhow::Result<()> {
-    let p: Option<PartInv> = sqlx::query_as(
-        "SELECT 0 AS id, NULL AS avatar_id, p.id AS avatar_part_id, NULL AS used, NULL AS end_at, NULL AS before_avatar_id, \
-         p.id AS part_exists, p.parts_type, p.power_type, p.power, p.duration, p.image FROM avatar_parts p WHERE p.id = ?",
-    )
-    .bind(part_id)
-    .fetch_optional(pool)
-    .await?;
+/// `part` is the inventory's `avatar_part`, already loaded by `activate`.
+pub async fn attach_registered_part(pool: &sqlx::SqlitePool, avatar_id: i64, part: Option<&crate::db::model_cache::Row>) -> anyhow::Result<()> {
+    let mut p = PartInv {
+        id: 0,
+        avatar_id: None,
+        avatar_part_id: None,
+        used: None,
+        end_at: None,
+        before_avatar_id: None,
+        part_loaded: false,
+        part_exists: None,
+        parts_type: None,
+        power_type: None,
+        power: None,
+        duration: None,
+        image: None,
+    };
+    p.set_part(part)?;
     // `if self.avatar && self.avatar_part`
-    let Some(p) = p else { return Ok(()) };
+    if p.part_exists.is_none() {
+        return Ok(());
+    }
     // PART_EFFECTS[power_type] is nil: nothing to apply.
     if p.power_type.is_some_and(|pt| crate::db::live_avatar::ruby_index(6, pt).unwrap_or(0) == 0) {
         return Ok(());

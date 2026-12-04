@@ -34,21 +34,44 @@ fn server() -> Option<&'static str> {
     .as_deref()
 }
 
-/// The memcached binary protocol (what Dalli speaks) over one shared connection.
+/// The memcached binary protocol (what Dalli speaks) over one shared connection,
+/// with Dalli 2.0.5's server state: a failed socket operation or connect counts
+/// a failure; the second one marks the server down, and for `down_retry_delay`
+/// (1 s) after that every operation fails without trying to connect
+/// (`Dalli::RingError: No server available`). Only a successful connect
+/// (`up!`) clears the count. `Client#perform` retries an operation after a
+/// failure until the server is down or the operation succeeds.
 mod mc {
+    use std::time::{Duration, Instant};
+
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
     use tokio::sync::Mutex;
 
-    static CONN: Mutex<Option<TcpStream>> = Mutex::const_new(None);
+    /// `Dalli::Server` (`@sock`, `@fail_count`, `@last_down_at`).
+    struct Server {
+        sock: Option<TcpStream>,
+        fail_count: u32,
+        last_down_at: Option<Instant>,
+    }
+
+    static SERVER: Mutex<Server> = Mutex::const_new(Server { sock: None, fail_count: 0, last_down_at: None });
+
+    /// `DEFAULTS[:down_retry_delay]`.
+    const DOWN_RETRY_DELAY: Duration = Duration::from_secs(1);
+    /// `DEFAULTS[:socket_timeout]`.
+    const SOCKET_TIMEOUT: Duration = Duration::from_millis(500);
+    /// `DEFAULTS[:socket_max_failures]`.
+    const SOCKET_MAX_FAILURES: u32 = 2;
+    /// `DEFAULTS[:socket_failure_delay]`.
+    const SOCKET_FAILURE_DELAY: Duration = Duration::from_millis(10);
 
     pub struct Reply {
         pub status: u16,
         pub value: Vec<u8>,
     }
 
-    /// One request and its reply; a broken connection is reopened once.
-    pub async fn call(addr: &str, op: u8, extras: &[u8], key: &[u8], value: &[u8]) -> anyhow::Result<Reply> {
+    fn packet(op: u8, extras: &[u8], key: &[u8], value: &[u8]) -> Vec<u8> {
         let mut req = Vec::with_capacity(24 + extras.len() + key.len() + value.len());
         req.push(0x80);
         req.push(op);
@@ -62,42 +85,84 @@ mod mc {
         req.extend_from_slice(extras);
         req.extend_from_slice(key);
         req.extend_from_slice(value);
-        let mut conn = CONN.lock().await;
-        for attempt in 0..2 {
-            if conn.is_none() {
-                let s = tokio::time::timeout(std::time::Duration::from_secs(1), TcpStream::connect(addr)).await??;
-                let _ = s.set_nodelay(true);
-                *conn = Some(s);
+        req
+    }
+
+    async fn exchange(s: &mut TcpStream, req: &[u8]) -> anyhow::Result<Reply> {
+        tokio::time::timeout(SOCKET_TIMEOUT, s.write_all(req)).await??;
+        let mut h = [0u8; 24];
+        tokio::time::timeout(SOCKET_TIMEOUT, s.read_exact(&mut h)).await??;
+        if h[0] != 0x81 {
+            anyhow::bail!("memcached: bad reply magic {}", h[0]);
+        }
+        let klen = u16::from_be_bytes([h[2], h[3]]) as usize;
+        let elen = h[4] as usize;
+        let status = u16::from_be_bytes([h[6], h[7]]);
+        let total = u32::from_be_bytes([h[8], h[9], h[10], h[11]]) as usize;
+        let mut body = vec![0u8; total];
+        tokio::time::timeout(SOCKET_TIMEOUT, s.read_exact(&mut body)).await??;
+        let value = body.get(elen + klen..).map(<[u8]>::to_vec).unwrap_or_default();
+        Ok(Reply { status, value })
+    }
+
+    impl Server {
+        /// `failure!`, and `down!` from it on the second failure.
+        async fn failure(&mut self) {
+            self.fail_count += 1;
+            self.sock = None;
+            if self.fail_count >= SOCKET_MAX_FAILURES {
+                self.last_down_at = Some(Instant::now());
+            } else {
+                tokio::time::sleep(SOCKET_FAILURE_DELAY).await;
             }
-            let s = conn.as_mut().unwrap();
-            let r: anyhow::Result<Reply> = async {
-                s.write_all(&req).await?;
-                let mut h = [0u8; 24];
-                s.read_exact(&mut h).await?;
-                if h[0] != 0x81 {
-                    anyhow::bail!("memcached: bad reply magic {}", h[0]);
-                }
-                let klen = u16::from_be_bytes([h[2], h[3]]) as usize;
-                let elen = h[4] as usize;
-                let status = u16::from_be_bytes([h[6], h[7]]);
-                let total = u32::from_be_bytes([h[8], h[9], h[10], h[11]]) as usize;
-                let mut body = vec![0u8; total];
-                s.read_exact(&mut body).await?;
-                let value = body.get(elen + klen..).map(<[u8]>::to_vec).unwrap_or_default();
-                Ok(Reply { status, value })
+        }
+
+        /// `alive?`: an open socket, or a connect (with the `version` request
+        /// that opens it) once `down_retry_delay` has passed.
+        async fn alive(&mut self, addr: &str) -> bool {
+            if self.sock.is_some() {
+                return true;
+            }
+            if self.last_down_at.is_some_and(|t| t + DOWN_RETRY_DELAY >= Instant::now()) {
+                return false;
+            }
+            let r: anyhow::Result<TcpStream> = async {
+                let mut s = tokio::time::timeout(SOCKET_TIMEOUT, TcpStream::connect(addr)).await??;
+                let _ = s.set_nodelay(true);
+                exchange(&mut s, &packet(0x0b, &[], &[], &[])).await?;
+                Ok(s)
             }
             .await;
             match r {
-                Ok(r) => return Ok(r),
-                Err(e) => {
-                    *conn = None;
-                    if attempt == 1 {
-                        return Err(e.context("No server available (Dalli::RingError)"));
-                    }
+                Ok(s) => {
+                    // `up!`
+                    self.sock = Some(s);
+                    self.fail_count = 0;
+                    self.last_down_at = None;
+                    true
+                }
+                Err(_) => {
+                    self.failure().await;
+                    false
                 }
             }
         }
-        unreachable!()
+    }
+
+    /// `Client#perform`: one request and its reply.
+    pub async fn call(addr: &str, op: u8, extras: &[u8], key: &[u8], value: &[u8]) -> anyhow::Result<Reply> {
+        let req = packet(op, extras, key, value);
+        let mut sv = SERVER.lock().await;
+        loop {
+            if !sv.alive(addr).await {
+                anyhow::bail!("No server available (Dalli::RingError)");
+            }
+            let s = sv.sock.as_mut().unwrap();
+            match exchange(s, &req).await {
+                Ok(r) => return Ok(r),
+                Err(_) => sv.failure().await,
+            }
+        }
     }
 }
 

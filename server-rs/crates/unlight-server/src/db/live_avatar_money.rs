@@ -118,42 +118,32 @@ pub struct Rmi {
 }
 
 /// `RealMoneyItem[id]`.
-/// `plugin :caching`: a found row stays cached for 3600 s.
 async fn real_money_item(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Rmi>> {
-    let key = format!("Unlight::RealMoneyItem:{id}");
-    if let Some(v) = crate::db::cache::get(pool, &key).await? {
-        let a: [i64; 4] = serde_json::from_value(v)?;
-        return Ok(Some(Rmi { kind: a[0], item_id: a[1], num: a[2], extra_id: a[3] }));
-    }
-    let r = real_money_item_db(pool, id).await?;
-    if let Some(r) = r {
-        crate::db::cache::set(pool, &key, &serde_json::json!([r.kind, r.item_id, r.num, r.extra_id]), 3600).await?;
-    }
-    Ok(r)
-}
-
-async fn real_money_item_db(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Rmi>> {
     type R = (Option<i64>, Option<i64>, Option<i64>, Option<i64>);
-    let r: Option<R> =
-        sqlx::query_as("SELECT rm_item_type, item_id, num, extra_id FROM real_money_items WHERE id = ?")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
+    let r: Option<R> = crate::db::model_cache::cols(
+        pool,
+        &crate::db::model_cache::REAL_MONEY_ITEM,
+        id,
+        &["rm_item_type", "item_id", "num", "extra_id"],
+    )
+    .await?;
     Ok(r.map(|(k, i, num, e)| Rmi { kind: n(k), item_id: n(i), num: n(num), extra_id: n(e) }))
 }
 
+/// `Model[id].name` of a cached master table.
 async fn name_of(pool: &SqlitePool, table: &str, id: i64) -> anyhow::Result<String> {
-    let r: Option<(Option<String>,)> =
-        sqlx::query_as(&format!("SELECT name FROM {table} WHERE id = ?")).bind(id).fetch_optional(pool).await?;
+    let m = crate::db::model_cache::by_table(table).unwrap();
+    let r: Option<Option<String>> = crate::db::model_cache::col(pool, m, id, "name").await?;
     match r {
-        Some((name,)) => Ok(name.unwrap_or_default()),
+        Some(name) => Ok(name.unwrap_or_default()),
         None => anyhow::bail!("undefined method `name' for nil:NilClass"),
     }
 }
 
+/// `CharaCard[id]`: `(name, level, rarity)`.
 async fn chara_card(pool: &SqlitePool, id: i64) -> anyhow::Result<(Option<String>, Option<i64>, Option<i64>)> {
     let r: Option<(Option<String>, Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT name, level, rarity FROM chara_cards WHERE id = ?").bind(id).fetch_optional(pool).await?;
+        crate::db::model_cache::cols(pool, &crate::db::model_cache::CHARA_CARD, id, &["name", "level", "rarity"]).await?;
     let Some(r) = r else { anyhow::bail!("undefined method `name' for nil:NilClass") };
     Ok(r)
 }
@@ -225,6 +215,8 @@ impl EventSerial {
         if state != Some(EVENT_SERIAL_STATE_OK) || !(p.as_deref() == Some(pass) || p.as_deref() == Some("pass")) {
             return Ok(None);
         }
+        // An instance `save_changes`: `before_update` deletes the cached row.
+        crate::db::model_cache::delete(pool, &crate::db::model_cache::EVENT_SERIAL, id).await?;
         sqlx::query("UPDATE event_serials SET state = ?, updated_at = ? WHERE id = ?")
             .bind(EVENT_SERIAL_STATE_DONE)
             .bind(time::format(time::now()))
@@ -251,11 +243,10 @@ impl EventSerial {
             _ => String::new(),
         };
         if self.rmi.extra_id > 0 {
-            let r: Option<(Option<String>,)> = sqlx::query_as("SELECT name FROM real_money_items WHERE id = ?")
-                .bind(self.rmi.extra_id)
-                .fetch_optional(pool)
-                .await?;
-            if let Some((name,)) = r {
+            // `RealMoneyItem[es.extra_id]`
+            let r: Option<Option<String>> =
+                crate::db::model_cache::col(pool, &crate::db::model_cache::REAL_MONEY_ITEM, self.rmi.extra_id, "name").await?;
+            if let Some(name) = r {
                 s += "+";
                 s += &name.unwrap_or_default();
             }
@@ -457,8 +448,16 @@ impl LiveAvatar {
                 .bind(id)
                 .execute(&self.pool)
                 .await?;
+            // `p_log.real_money_item`: loaded once on the refreshed log.
+            let mut item: Option<Option<Rmi>> = None;
             for _ in 0..num {
-                if let Some(r) = real_money_item(&self.pool, n(rmi_id)).await? {
+                if item.is_none() {
+                    item = Some(match rmi_id {
+                        Some(id) => real_money_item(&self.pool, id).await?,
+                        None => None,
+                    });
+                }
+                if let Some(r) = item.unwrap() {
                     self.real_money_item_to_item(r).await?;
                 }
             }
@@ -543,7 +542,7 @@ impl LiveAvatar {
             let a_id = ruby_to_i(last);
             // Hash[]: a repeated key keeps its last value.
             let select_index = arg_set.iter().rev().find(|(k, _)| *k == last).map_or(255, |(_, v)| ruby_to_i(v));
-            let Some(item_set) = self.ach.selectable_array(a_id) else {
+            let Some(item_set) = self.ach.selectable_array(a_id).await? else {
                 anyhow::bail!("undefined method `get_selectable_array' for nil:NilClass")
             };
             let len = item_set.len() as i64;

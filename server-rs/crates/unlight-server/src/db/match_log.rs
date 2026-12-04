@@ -123,10 +123,39 @@ impl MatchLog {
         Ok(id)
     }
 
-    /// `MatchLog::get_cache(uid)`.
+    /// `MatchLog[id]` through the model cache (MatchLog has no
+    /// `ignore_exceptions`: cache errors raise).
+    async fn lookup(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
+        let Some(r) = crate::db::model_cache::lookup(pool, &crate::db::model_cache::MATCH_LOG, id).await? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            id: r.i64("id")?,
+            channel_id: r.opt_i64("channel_id")?,
+            match_name: r.opt_str("match_name")?,
+            match_rule: r.opt_i64("match_rule")?,
+            match_stage: r.opt_i64("match_stage")?,
+            a_avatar_id: r.opt_i64("a_avatar_id")?,
+            b_avatar_id: r.opt_i64("b_avatar_id")?,
+            cpu_card_data_id: r.opt_i64("cpu_card_data_id")?,
+            state: r.opt_i64("state")?,
+            match_option: r.opt_i64("match_option")?,
+            get_bp: r.opt_i64("get_bp")?,
+            channel_set_rule: r.opt_i64("channel_set_rule")?,
+            watch_mode: r.opt_i64("watch_mode")?,
+            server_type: r.opt_i64("server_type")?,
+            warn: r.opt_i64("warn")?,
+        }))
+    }
+
+    /// `MatchLog::get_cache(uid)`: `MatchLog[cache_store.get(k)] if cache_store.get(k)`.
     pub async fn get_cache(pool: &SqlitePool, uid: &str) -> anyhow::Result<Option<Self>> {
+        let truthy = |v: &Option<serde_json::Value>| matches!(v, Some(v) if !v.is_null() && *v != serde_json::Value::Bool(false));
+        if !truthy(&cache::get(pool, &key(uid)).await?) {
+            return Ok(None);
+        }
         match cache::get(pool, &key(uid)).await?.and_then(|v| v.as_i64()) {
-            Some(id) => Self::get(pool, id).await,
+            Some(id) => Self::lookup(pool, id).await,
             None => Ok(None),
         }
     }
@@ -156,6 +185,8 @@ impl MatchLog {
             return Ok(());
         }
         let cols = &changed[..];
+        // `before_update` deletes the cached row (raising: no `ignore_exceptions`).
+        crate::db::model_cache::delete(pool, &crate::db::model_cache::MATCH_LOG, self.id).await?;
         let mut sql = String::from("UPDATE match_logs SET ");
         for (c, _) in cols {
             sql.push_str(&format!("{c} = ?, "));

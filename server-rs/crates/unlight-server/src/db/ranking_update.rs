@@ -118,6 +118,8 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
                 let arrow = create_arrow(&before, a_id, i);
                 match avatar_name(a_id).await? {
                     Some((name,)) => {
+                        // `w.save` of a loaded row: `before_update` deletes the cached row.
+                        crate::db::model_cache::delete(pool, &crate::db::model_cache::WEEKLY_DUEL_RANKING, id).await?;
                         sqlx::query(
                             "UPDATE weekly_duel_rankings SET avatar_id = ?, name = ?, point = ?, arrow = ?, server_type = ?, updated_at = ? WHERE id = ?",
                         )
@@ -132,6 +134,8 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
                         .await?;
                     }
                     None => {
+                        // `w.save` of a loaded row: `before_update` deletes the cached row.
+                        crate::db::model_cache::delete(pool, &crate::db::model_cache::WEEKLY_DUEL_RANKING, id).await?;
                         sqlx::query(
                             "UPDATE weekly_duel_rankings SET avatar_id = ?, point = ?, arrow = ?, server_type = ?, updated_at = ? WHERE id = ?",
                         )
@@ -163,6 +167,8 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
                 .await?;
             }
             (None, Some(&(id,))) => {
+                // `w.save` of a loaded row: `before_update` deletes the cached row.
+                crate::db::model_cache::delete(pool, &crate::db::model_cache::WEEKLY_DUEL_RANKING, id).await?;
                 sqlx::query("UPDATE weekly_duel_rankings SET avatar_id = 0, name = '', point = 0, arrow = 0, updated_at = ? WHERE id = ?")
                     .bind(&now)
                     .bind(id)
@@ -190,6 +196,8 @@ pub async fn update_weekly_duel_ranking(pool: &SqlitePool, server_type: i64) -> 
             let now = time::format(time::now());
             match weekly.get(i + 100) {
                 Some(&(id,)) => {
+                    // `w.save` of a loaded row: `before_update` deletes the cached row.
+                    crate::db::model_cache::delete(pool, &crate::db::model_cache::WEEKLY_DUEL_RANKING, id).await?;
                     sqlx::query("UPDATE weekly_duel_rankings SET avatar_id = ?, point = ?, server_type = ?, updated_at = ? WHERE id = ?")
                         .bind(a_id)
                         .bind(point)
@@ -226,8 +234,8 @@ async fn reset_table(pool: &SqlitePool) -> anyhow::Result<()> {
     for server_type in USE_DB_TYPE {
         for rank_type in [RANK_TYPE_TD, RANK_TYPE_TQ, RANK_TYPE_TE] {
             for _ in 0..BASE_RANKING_NUM {
-                let found: Option<(i64,)> =
-                    sqlx::query_as("SELECT id FROM estimation_rankings WHERE id = ?").bind(cnt + 1).fetch_optional(pool).await?;
+                // `EstimationRanking[cnt+1]`
+                let found = crate::db::model_cache::lookup(pool, &crate::db::model_cache::ESTIMATION_RANKING, cnt + 1).await?;
                 if found.is_none() {
                     let now = time::format(time::now());
                     sqlx::query("INSERT INTO estimation_rankings (rank_type, server_type, created_at, updated_at) VALUES (?, ?, ?, ?)")
@@ -327,6 +335,8 @@ pub async fn update_estimation_total_duel(pool: &SqlitePool, server_type: i64) -
         };
         // save_changes: nothing is written when no column changes.
         if ranking != Some(n_ranking) || point != Some(n_point) || user_num != Some(n_user_num as f64) || rank_index != Some(n_index) {
+            // An instance save: `before_update` deletes the cached row.
+            crate::db::model_cache::delete(pool, &crate::db::model_cache::ESTIMATION_RANKING, id).await?;
             sqlx::query("UPDATE estimation_rankings SET ranking = ?, point = ?, user_num = ?, rank_index = ?, updated_at = ? WHERE id = ?")
                 .bind(n_ranking)
                 .bind(n_point)

@@ -365,8 +365,8 @@ impl QuestServer {
         let DuelStart { inv, quest, enemy, cpu_deck, deck_index, next } = st;
         let m = self.master().await?;
         let av = conn.avatar.as_mut().unwrap();
-        let ai_rank: Option<Option<i64>> =
-            sqlx::query_scalar("SELECT ai_rank FROM cpu_card_datas WHERE id = ?").bind(enemy).fetch_optional(pool).await?;
+        // `CpuCardData[enemy]`
+        let ai_rank: Option<Option<i64>> = crate::db::model_cache::col(pool, &crate::db::model_cache::CPU_CARD_DATA, enemy, "ai_rank").await?;
         let ai_rank = ai_rank.flatten().unwrap_or(crate::rule::ai::CPU_AI_OLD);
         let mut ups = [0i64; 3];
         if quest.quest_map_id == QM_EV_INFINITE_TOWER {
@@ -432,8 +432,10 @@ impl QuestServer {
         let join = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
         let map_id = quest.quest_map_id;
         let land_id = quest.land_id(next);
-        let pl_id = crate::db::dialogue::chara_card_parent_id(pool, pl_ids.first().copied().unwrap_or(0)).await?;
-        let foe_id = crate::db::dialogue::chara_card_parent_id(pool, cpu_ids.last().copied().unwrap_or(0)).await?;
+        // `CharaCard[ids.split(",")[0]].parent_id`: an empty list is `CharaCard[nil]`.
+        let nil = || anyhow::anyhow!("undefined method `parent_id' for nil:NilClass");
+        let pl_id = crate::db::dialogue::chara_card_parent_id(pool, *pl_ids.first().ok_or_else(nil)?).await?;
+        let foe_id = crate::db::dialogue::chara_card_parent_id(pool, *cpu_ids.last().ok_or_else(nil)?).await?;
         let pl_dlg = crate::db::dialogue::quest_start_dialogue(pool, pl_id, foe_id, map_id, land_id).await?;
         let foe_dlg = crate::db::dialogue::quest_start_dialogue(pool, foe_id, pl_id, map_id, land_id).await?;
         let c = |v: i64| v as i8;
@@ -585,8 +587,9 @@ impl QuestServer {
                     let Some((deck, _)) = av.deck_at(di).await? else {
                         anyhow::bail!("undefined method `cards' for nil:NilClass")
                     };
-                    let first = duel_load::deck_card_ids(pool, deck).await?.first().copied().unwrap_or(0);
-                    let parent = crate::db::dialogue::chara_card_parent_id(pool, first).await?;
+                    let cards = duel_load::deck_cards(pool, deck).await?;
+                    let Some(first) = cards.first() else { anyhow::bail!("undefined method `parent_id' for nil:NilClass") };
+                    let parent = crate::db::live_avatar::n(first.parent(pool).await?);
                     for (d, id, t) in crate::db::dialogue::quest_clear_dialogue(pool, parent, story).await? {
                         tracing::info!("<UID:{uid}>QuestServer: [sc_dialogue_info_update] {d}");
                         Self::reply(ctx, av, send::sc_dialogue_info_update(d, id as u32, t as i8));

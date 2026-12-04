@@ -338,11 +338,9 @@ impl LiveAvatar {
         .bind(id)
         .fetch_optional(&self.pool)
         .await?;
+        // `CharaCard[id]`
         let rarity: Option<(Option<i64>,)> =
-            sqlx::query_as("SELECT rarity FROM chara_cards WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&self.pool)
-                .await?;
+            crate::db::model_cache::cols(&self.pool, &crate::db::model_cache::CHARA_CARD, id, &["rarity"]).await?;
         let low = match rarity {
             Some((Some(r),)) => r < 6,
             // `c.rarity < 6` on a nil rarity
@@ -360,22 +358,22 @@ impl LiveAvatar {
     /// `ItemInventory#use` without the effect: mark the inventory used.
     /// Returns the previous `(state, use_at)` and the item's `item_no`.
     async fn inventory_use(&mut self, inv_id: i64) -> anyhow::Result<Option<i64>> {
-        let r: Option<(Option<i64>, Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
-            "SELECT i.state, a.id, a.duration, a.item_no FROM item_inventories i LEFT JOIN avatar_items a ON a.id = i.avatar_item_id WHERE i.id = ?",
-        )
-        .bind(inv_id)
-        .fetch_optional(&self.pool)
-        .await?;
-        let Some((state, item_row, duration, item_no)) = r else {
+        let r: Option<(Option<i64>, Option<i64>)> =
+            sqlx::query_as("SELECT state, avatar_item_id FROM item_inventories WHERE id = ?")
+                .bind(inv_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some((state, item_id)) = r else {
             return Ok(None);
         };
         if n(state) != ITEM_STATE_NOT_USE {
             return Ok(None);
         }
         // `self.avatar_item.duration > 0` raises before the state changes.
-        if item_row.is_none() {
+        let Some(item) = crate::db::model_cache::lookup_opt(&self.pool, &crate::db::model_cache::AVATAR_ITEM, item_id).await? else {
             anyhow::bail!("undefined method `duration' for nil:NilClass");
-        }
+        };
+        let (duration, item_no): (Option<i64>, Option<i64>) = item.tuple(&["duration", "item_no"])?;
         let Some(duration) = duration else { anyhow::bail!("undefined method `>' for nil:NilClass") };
         let st = if duration > 0 {
             ITEM_STATE_USING
@@ -391,7 +389,7 @@ impl LiveAvatar {
         .bind(inv_id)
         .execute(&self.pool)
         .await?;
-        Ok(Some(n(item_no)))
+        Ok(item_no)
     }
 
     /// `use_item(inv_id)`: 0 on success, an error number, or -1.
@@ -408,24 +406,20 @@ impl LiveAvatar {
         reward: Option<&mut (dyn RewardAccess + Send)>,
     ) -> anyhow::Result<i64> {
         self.refresh().await?;
-        let r: Option<[Option<i64>; 4]> =
-            sqlx::query_as::<_, (Option<i64>, Option<i64>, Option<i64>, Option<i64>)>(
-                "SELECT i.state, i.avatar_id, i.avatar_item_id, a.item_no FROM item_inventories i \
-             LEFT JOIN avatar_items a ON a.id = i.avatar_item_id WHERE i.id = ?",
-            )
-            .bind(inv_id)
-            .fetch_optional(&self.pool)
-            .await?
-            .map(|(a, b, c, d)| [a, b, c, d]);
-        let Some([state, avatar_id, item_id, item_no]) = r else {
+        let r: Option<(Option<i64>, Option<i64>, Option<i64>)> =
+            sqlx::query_as("SELECT state, avatar_id, avatar_item_id FROM item_inventories WHERE id = ?")
+                .bind(inv_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        let Some((state, avatar_id, item_id)) = r else {
             return Ok(ERROR_ITEM_NOT_EXIST);
         };
         if n(state) != ITEM_STATE_NOT_USE || avatar_id != Some(self.id()) {
             return Ok(ERROR_ITEM_NOT_EXIST);
         }
         // ITEM_EFFECTS[nil] is nil: no effect, the use is reverted.
+        let item_no = self.inventory_use(inv_id).await?;
         let effect = item_no.and_then(|x| ITEM_EFFECTS.get(&x)).cloned();
-        self.inventory_use(inv_id).await?;
         let ret = match effect {
             None => None,
             Some((name, arg)) => Some(match name.as_str() {
@@ -741,6 +735,8 @@ async fn update_total_ranking_rows(
             }
         }
     } else if let Some((id,)) = r {
+        // `r.save` of a loaded row: `before_update` deletes the cached row.
+        crate::db::model_cache::delete_table(pool, table, id).await?;
         sqlx::query(&format!("UPDATE {table} SET point = ?, server_type = ?, updated_at = ? WHERE id = ?"))
             .bind(point)
             .bind(crate::db::ranking::st_sql(st))
@@ -754,6 +750,7 @@ async fn update_total_ranking_rows(
     };
     match target {
         Some(id) => {
+            crate::db::model_cache::delete_table(pool, table, id).await?;
             sqlx::query(&format!(
                 "UPDATE {table} SET avatar_id = ?, name = ?, point = ?, server_type = ?, updated_at = ? WHERE id = ?"
             ))
@@ -962,16 +959,19 @@ async fn exchange_requirements(
     nums: &HashMap<i64, Vec<i64>>,
     c_id: i64,
 ) -> anyhow::Result<(bool, Vec<(i64, i64)>)> {
+    // `CharaCard[cc_id]`, `CharaCard[c_id]`
     let card = |id: i64| async move {
-        sqlx::query_as::<_, (Option<i64>, Option<i64>, Option<i64>)>(
-            "SELECT kind, rarity, charactor_id FROM chara_cards WHERE id = ?",
+        crate::db::model_cache::cols::<(Option<i64>, Option<i64>, Option<i64>)>(
+            pool,
+            &crate::db::model_cache::CHARA_CARD,
+            id,
+            &["kind", "rarity", "charactor_id"],
         )
-        .bind(id)
-        .fetch_optional(pool)
         .await
     };
-    let Some((kind, _, _)) = card(cc_id).await? else { return Ok((false, Vec::new())) };
+    let cc = card(cc_id).await?;
     let cc2 = card(c_id).await?;
+    let Some((kind, _, _)) = cc else { return Ok((false, Vec::new())) };
     let mut down: Vec<(i64, i64)> = Vec::new();
     let mut set = |k: i64, v: i64| match down.iter_mut().find(|(a, _)| *a == k) {
         Some(e) => e.1 = v,

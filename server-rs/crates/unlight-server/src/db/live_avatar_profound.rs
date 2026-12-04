@@ -419,13 +419,10 @@ impl LiveAvatar {
             Some(id) => crate::db::duel_load::cpu_deck_id(&pool, id, None).await?,
             None => anyhow::bail!("no implicit conversion from nil to integer"),
         };
-        // boss_deck.card_inventories with their chara cards' names.
-        let boss_name: Vec<(Option<i64>, Option<String>)> = match boss_deck {
+        // boss_deck.card_inventories
+        let boss_name: Vec<(Option<i64>,)> = match boss_deck {
             Some(d) => {
-                sqlx::query_as(
-                    "SELECT c.id, c.name FROM card_inventories i LEFT JOIN chara_cards c ON c.id = i.chara_card_id \
-                     WHERE i.chara_card_deck_id = ? ORDER BY i.id",
-                )
+                sqlx::query_as("SELECT chara_card_id FROM card_inventories WHERE chara_card_deck_id = ? ORDER BY id")
                 .bind(d)
                 .fetch_all(&pool)
                 .await?
@@ -443,9 +440,11 @@ impl LiveAvatar {
             return Ok(Err(ERROR_NOT_EXIST_CHARA));
         }
         let mut names = Vec::new();
-        for (id, name) in boss_name {
-            id.ok_or_else(|| nil("name"))?;
-            names.push(name);
+        // `ci.chara_card.name`: the association reads through the model cache.
+        for (cc_id,) in boss_name {
+            let r = crate::db::model_cache::lookup_opt(&pool, &crate::db::model_cache::CHARA_CARD, cc_id).await?;
+            let r = r.ok_or_else(|| nil("name"))?;
+            names.push(r.opt_str("name")?);
         }
         let boss_name = names;
         let deck_idx = n(self.row.current_deck);

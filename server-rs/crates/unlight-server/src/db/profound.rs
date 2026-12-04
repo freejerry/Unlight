@@ -206,9 +206,26 @@ impl TreasureList {
 }
 
 impl ProfoundData {
-    pub async fn get(pool: &SqlitePool, id: Option<i64>) -> sqlx::Result<Option<Self>> {
-        let Some(id) = id else { return Ok(None) };
-        sqlx::query_as(&format!("SELECT {DATA_COLS} FROM profound_datas WHERE id = ?")).bind(id).fetch_optional(pool).await
+    /// `prf.p_data` (`ProfoundData[data_id]`).
+    pub async fn get(pool: &SqlitePool, id: Option<i64>) -> anyhow::Result<Option<Self>> {
+        let Some(r) = crate::db::model_cache::lookup_opt(pool, &crate::db::model_cache::PROFOUND_DATA, id).await? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            id: r.i64("id")?,
+            prf_type: r.get("prf_type")?,
+            name: r.get("name")?,
+            rarity: r.get("rarity")?,
+            level: r.get("level")?,
+            ttl: r.get("ttl")?,
+            core_monster_id: r.get("core_monster_id")?,
+            quest_map_id: r.get("quest_map_id")?,
+            group_id: r.get("group_id")?,
+            treasure_level: r.get("treasure_level")?,
+            stage: r.get("stage")?,
+            finder_start_point: r.get("finder_start_point")?,
+            member_limit: r.get("member_limit")?,
+        }))
     }
 
     /// `ttl.to_f*60*60`.
@@ -230,9 +247,10 @@ impl ProfoundData {
     }
 
     /// `get_boss_data`: `(name, chara_card_id)` of the core monster.
-    pub async fn get_boss_data(&self, pool: &SqlitePool) -> sqlx::Result<Option<(Option<String>, Option<String>)>> {
+    pub async fn get_boss_data(&self, pool: &SqlitePool) -> anyhow::Result<Option<(Option<String>, Option<String>)>> {
+        // `CpuCardData[self.core_monster_id]`
         let Some(id) = self.core_monster_id else { return Ok(None) };
-        sqlx::query_as("SELECT name, chara_card_id FROM cpu_card_datas WHERE id = ?").bind(id).fetch_optional(pool).await
+        crate::db::model_cache::cols(pool, &crate::db::model_cache::CPU_CARD_DATA, id, &["name", "chara_card_id"]).await
     }
 
     /// `get_boss_name`.
@@ -249,10 +267,14 @@ impl ProfoundData {
         if let Some((_, cards)) = self.get_boss_data(pool).await? {
             let cards = cards.ok_or_else(|| nil("split"))?;
             for id in crate::db::live_avatar::ruby_split(&cards, "+") {
-                let hp: Option<(Option<i64>,)> = sqlx::query_as("SELECT hp FROM chara_cards WHERE id = ?")
-                    .bind(crate::db::achievement::ruby_to_i(id))
-                    .fetch_optional(pool)
-                    .await?;
+                // `CharaCard[id.to_i]`
+                let hp: Option<(Option<i64>,)> = crate::db::model_cache::cols(
+                    pool,
+                    &crate::db::model_cache::CHARA_CARD,
+                    crate::db::achievement::ruby_to_i(id),
+                    &["hp"],
+                )
+                .await?;
                 if let Some((hp,)) = hp {
                     // `max_hp += cc.hp`
                     max_hp += hp.ok_or_else(|| anyhow::anyhow!("nil can't be coerced into Integer"))?;
@@ -399,7 +421,7 @@ impl Profound {
     }
 
     /// `p_data`.
-    pub async fn p_data(&mut self, pool: &SqlitePool) -> sqlx::Result<Option<ProfoundData>> {
+    pub async fn p_data(&mut self, pool: &SqlitePool) -> anyhow::Result<Option<ProfoundData>> {
         if self.data.is_none() {
             self.data = Some(ProfoundData::get(pool, self.data_id).await?);
         }
@@ -715,7 +737,7 @@ impl Profound {
 
     /// `p_data.member_limit`, `None` without profound data.
     /// `p_data.member_limit`: outer None without p_data, inner None for NULL.
-    pub async fn member_limit(&self, pool: &SqlitePool) -> sqlx::Result<Option<Option<i64>>> {
+    pub async fn member_limit(&self, pool: &SqlitePool) -> anyhow::Result<Option<Option<i64>>> {
         Ok(ProfoundData::get(pool, self.data_id).await?.map(|d| d.member_limit))
     }
 }

@@ -8,6 +8,7 @@ use sqlx::{FromRow, SqlitePool};
 
 use crate::db::achievement::{ruby_to_i, AchEvent};
 use crate::db::live_avatar::{n, LiveAvatar, CHARA_GROUP_MEMBERS};
+use crate::db::model_cache as mc;
 use crate::time;
 
 const SCT_WEAPON: i64 = 0;
@@ -167,50 +168,6 @@ pub fn combine_cost_of(param1_str: Option<&str>, param3: Option<i64>) -> Result<
     Ok(ret)
 }
 
-/// A weapon, equip or event card of a slot inventory (`card`).
-#[derive(Debug, Clone, Default)]
-pub struct SlotCard {
-    pub restriction: String,
-    pub passive_id: String,
-    pub weapon_type: i64,
-    pub material_exp: i64,
-    pub card_cost: i64,
-    pub is_weapon: bool,
-}
-
-async fn slot_card(pool: &SqlitePool, kind: i64, id: i64) -> anyhow::Result<Option<SlotCard>> {
-    Ok(match kind {
-        SCT_WEAPON => {
-            type W = (Option<String>, Option<String>, Option<i64>, Option<i64>, Option<i64>);
-            let r: Option<W> = sqlx::query_as(
-                "SELECT restriction, passive_id, weapon_type, material_exp, card_cost FROM weapon_cards WHERE id = ?",
-            )
-            .bind(id)
-            .fetch_optional(pool)
-            .await?;
-            r.map(|(r, p, w, m, c)| SlotCard {
-                restriction: r.unwrap_or_default(),
-                passive_id: p.unwrap_or_default(),
-                weapon_type: n(w),
-                material_exp: n(m),
-                card_cost: n(c),
-                is_weapon: true,
-            })
-        }
-        SCT_EQUIP | SCT_EVENT => {
-            let table = if kind == SCT_EQUIP { "equip_cards" } else { "event_cards" };
-            // EventCard#restriction / EquipCard#restriction are real columns.
-            let r: Option<(Option<i64>, Option<String>)> =
-                sqlx::query_as(&format!("SELECT card_cost, restriction FROM {table} WHERE id = ?"))
-                    .bind(id)
-                    .fetch_optional(pool)
-                    .await?;
-            r.map(|(c, rs)| SlotCard { card_cost: n(c), restriction: rs.unwrap_or_default(), ..Default::default() })
-        }
-        _ => None,
-    })
-}
-
 #[derive(Debug, Clone, PartialEq, FromRow)]
 pub struct SlotRow {
     pub id: i64,
@@ -256,7 +213,6 @@ pub struct Slot {
     /// `modified!` from a memoised field setter.
     modified: bool,
     memo: [Option<i64>; 17],
-    pub card: Option<SlotCard>,
 }
 
 impl Slot {
@@ -271,19 +227,56 @@ impl Slot {
         }
     }
 
-    pub async fn from_row(pool: &SqlitePool, row: SlotRow) -> anyhow::Result<Self> {
-        let card = slot_card(pool, n(row.kind), n(row.card_id)).await?;
-        Ok(Self { orig: row.clone(), row, modified: false, memo: [None; 17], card })
+    pub async fn from_row(_pool: &SqlitePool, row: SlotRow) -> anyhow::Result<Self> {
+        Ok(Self { orig: row.clone(), row, modified: false, memo: [None; 17] })
     }
 
-    /// Re-read `card` after `card_id` changed.
-    async fn reload_card(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
-        self.card = slot_card(pool, n(self.row.kind), n(self.row.card_id)).await?;
+    /// `card`: `WeaponCard[card_id]` / `EquipCard[card_id]` / `EventCard[card_id]`,
+    /// read through the model cache at every call as Ruby does.
+    pub async fn card(&self, pool: &SqlitePool) -> anyhow::Result<Option<mc::Row>> {
+        let m = match self.row.kind {
+            Some(SCT_WEAPON) => &mc::WEAPON_CARD,
+            Some(SCT_EQUIP) => &mc::EQUIP_CARD,
+            Some(SCT_EVENT) => &mc::EVENT_CARD,
+            _ => return Ok(None),
+        };
+        mc::lookup_opt(pool, m, self.row.card_id).await
+    }
+
+    /// `card.restriction`.
+    async fn restriction(&self, pool: &SqlitePool) -> anyhow::Result<Option<String>> {
+        match self.card(pool).await? {
+            Some(c) => c.get("restriction"),
+            None => anyhow::bail!("undefined method `restriction' for nil:NilClass"),
+        }
+    }
+
+    /// `card.get_passive_id` (WeaponCard only).
+    async fn card_passive_id(&self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+        let Some(c) = self.card(pool).await? else { anyhow::bail!("undefined method `get_passive_id' for nil:NilClass") };
+        if self.row.kind != Some(SCT_WEAPON) {
+            anyhow::bail!("undefined method `get_passive_id'");
+        }
+        crate::db::card_cache::weapon_passive_id(pool, &c).await
+    }
+
+    /// `write_log(pl_id, after)`: only its reads (the card, the memoised
+    /// getters) remain.
+    async fn write_log(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
+        self.restriction(pool).await?;
+        self.get(F::BaseMax);
+        self.restriction_add_param(pool).await?;
+        self.get(F::PsvNumMax);
+        for f in [F::BaseSap, F::BaseSdp, F::BaseAap, F::BaseAdp, F::AddSap, F::AddSdp, F::AddAap, F::AddAdp] {
+            self.get(f);
+        }
+        for i in 0..self.passive_set_idx()? {
+            self.passive_id(i)?;
+            self.cnt(i)?;
+            let (_, max, _) = Self::cnt_field(i)?;
+            self.get(max);
+        }
         Ok(())
-    }
-
-    fn card(&self) -> anyhow::Result<&SlotCard> {
-        self.card.as_ref().ok_or_else(|| anyhow::anyhow!("undefined method for nil:NilClass (card)"))
     }
 
     fn idx(f: F) -> usize {
@@ -342,8 +335,8 @@ impl Slot {
         self.exp() > 0
     }
 
-    fn restriction_add_param(&self) -> anyhow::Result<i64> {
-        Ok(if self.card()?.restriction.is_empty() { 0 } else { COMB_ADD_PARAM_REST_SET })
+    async fn restriction_add_param(&self, pool: &SqlitePool) -> anyhow::Result<i64> {
+        Ok(if self.restriction(pool).await?.as_deref() != Some("") { COMB_ADD_PARAM_REST_SET } else { 0 })
     }
 
     /// `combine_cost`: from the base points only (the passive costs are
@@ -390,9 +383,8 @@ impl Slot {
     }
 
     /// `get_all_passive_id`.
-    pub fn all_passive_id(&mut self) -> anyhow::Result<Vec<i64>> {
-        let mut ret: Vec<i64> =
-            crate::db::achievement::ruby_split(&self.card()?.passive_id, "|").into_iter().map(ruby_to_i).collect();
+    pub async fn all_passive_id(&mut self, pool: &SqlitePool) -> anyhow::Result<Vec<i64>> {
+        let mut ret = self.card_passive_id(pool).await?;
         for i in 0..self.get(F::PsvNumMax).max(0) as usize {
             if self.cnt(i)? > 0 {
                 ret.push(self.passive_id(i)?);
@@ -402,23 +394,31 @@ impl Slot {
     }
 
     /// `have_exp`.
-    fn have_exp(&self) -> anyhow::Result<i64> {
+    async fn have_exp(&self, pool: &SqlitePool) -> anyhow::Result<i64> {
         let mut ret = 0;
         if self.combined() && self.exp() > 0 {
             ret = self.exp().div_euclid(COMB_SEND_EXP_COEFFICIENT);
         }
-        let card = self.card()?;
-        if !card.is_weapon {
-            anyhow::bail!("undefined method `material_exp'");
+        // `self.card.material_exp > ret` then `ret = self.card.material_exp`.
+        let exp = |c: Option<mc::Row>| -> anyhow::Result<Option<i64>> {
+            let Some(c) = c else { anyhow::bail!("undefined method `material_exp' for nil:NilClass") };
+            if self.row.kind != Some(SCT_WEAPON) {
+                anyhow::bail!("undefined method `material_exp'");
+            }
+            c.get("material_exp")
+        };
+        let Some(m) = exp(self.card(pool).await?)? else { anyhow::bail!("comparison of NilClass with Integer failed") };
+        if m > ret {
+            ret = n(exp(self.card(pool).await?)?);
         }
-        Ok(ret.max(card.material_exp))
+        Ok(ret)
     }
 
     /// `update_exp(sci_list, false)`.
-    fn update_exp(&mut self, list: &[Slot]) -> anyhow::Result<()> {
+    async fn update_exp(&mut self, pool: &SqlitePool, list: &[Slot]) -> anyhow::Result<()> {
         let mut add = 0;
         for s in list {
-            add += s.have_exp()?;
+            add += s.have_exp(pool).await?;
         }
         self.row.exp = Some(self.exp() + add);
         let mut set_level = 0;
@@ -520,8 +520,8 @@ impl Slot {
         }
     }
 
-    fn add_limit(&self, v: i64) -> anyhow::Result<i64> {
-        Ok(Self::limit(v, self.level() + self.restriction_add_param()?, COMB_ADD_PARAM_MIN))
+    async fn add_limit(&self, pool: &SqlitePool, v: i64) -> anyhow::Result<i64> {
+        Ok(Self::limit(v, self.level() + self.restriction_add_param(pool).await?, COMB_ADD_PARAM_MIN))
     }
 
     /// `combine_update(result)`.
@@ -548,7 +548,7 @@ impl Slot {
                 }
                 ("add_sap" | "add_sdp" | "add_aap" | "add_adp", Some(f)) => {
                     let a = self.get(f);
-                    let x = self.add_limit(a + v)?;
+                    let x = self.add_limit(pool, a + v).await?;
                     self.set(f, x);
                 }
                 (_, Some(f)) => self.set(f, *v),
@@ -565,7 +565,6 @@ impl Slot {
                 }
                 ("new_weapon_id", None) => {
                     self.row.card_id = Some(*v);
-                    self.reload_card(pool).await?;
                 }
                 _ => {}
             }
@@ -612,7 +611,7 @@ impl Slot {
 
     /// `normal_combine_id_check`: the weapon type follows the highest base points.
     async fn normal_combine_id_check(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
-        if !self.card()?.restriction.is_empty() {
+        if self.restriction(pool).await?.as_deref() != Some("") {
             return Ok(());
         }
         let set = [
@@ -649,16 +648,15 @@ impl Slot {
             _ => None,
         };
         self.row.card_id = id;
-        self.reload_card(pool).await?;
         Ok(())
     }
 
     /// `change_restriction_act`.
     async fn change_restriction_act(&mut self, pool: &SqlitePool) -> anyhow::Result<()> {
-        let add = self.restriction_add_param()?;
+        let add = self.restriction_add_param(pool).await?;
         for f in [F::AddSap, F::AddSdp, F::AddAap, F::AddAdp] {
             let a = self.get(f);
-            let x = self.add_limit(a + add)?;
+            let x = self.add_limit(pool, a + add).await?;
             self.set(f, x);
         }
         self.save(pool).await
@@ -712,10 +710,10 @@ impl Slot {
     }
 
     /// The values of `update_combine_weapon_data_event`.
-    pub fn weapon_data(&mut self, vanish: &str) -> anyhow::Result<AchEvent> {
-        let ids: Vec<String> = self.all_passive_id()?.iter().map(|i| i.to_string()).collect();
+    pub async fn weapon_data(&mut self, pool: &SqlitePool, vanish: &str) -> anyhow::Result<AchEvent> {
+        let ids: Vec<String> = self.all_passive_id(pool).await?.iter().map(|i| i.to_string()).collect();
+        let restriction = self.restriction(pool).await?.unwrap_or_default();
         let pass: Vec<String> = self.passive_pass_set()?.iter().map(|i| i.to_string()).collect();
-        let restriction = self.card()?.restriction.clone();
         Ok(AchEvent::CombineWeaponData(Box::new(CombineWeaponData {
             inv_id: self.row.id,
             card_id: n(self.row.card_id),
@@ -1158,7 +1156,13 @@ impl LiveAvatar {
             let b = &rows[0];
             if request[0] != b.id.to_string()
                 || !base.combined()
-                || !base.card()?.restriction.is_empty()
+                || sqlx::query_scalar::<_, Option<String>>("SELECT restriction FROM weapon_cards WHERE id = ?")
+                    .bind(base.row.card_id)
+                    .fetch_optional(&self.pool)
+                    .await?
+                    .flatten()
+                    .as_deref()
+                    != Some("")
                 || (n(b.level), n(b.exp), b.combine_param1_str.as_deref(), n(b.combine_param2), n(b.combine_param3)) != (5, start_exp, Some("72058148088709120"), param2, 268435456)
                 || rows[1..].iter().any(|r| n(r.exp) > 0)
             {
@@ -1248,7 +1252,11 @@ impl LiveAvatar {
         let mut cases: Vec<Case> = Vec::new();
         let mut use_ids = Vec::new();
         for c in &sci_set {
-            if !c.card()?.is_weapon {
+            // `c.card.combine_cases`
+            if c.card(&pool).await?.is_none() {
+                anyhow::bail!("undefined method `combine_cases' for nil:NilClass");
+            }
+            if c.row.kind != Some(SCT_WEAPON) {
                 anyhow::bail!("undefined method `combine_cases'");
             }
             let cs: Vec<Case> = sqlx::query_as(
@@ -1261,14 +1269,15 @@ impl LiveAvatar {
             cases.extend(cs);
             use_ids.push(n(c.row.card_id));
         }
-        let pre_restriction = base.card()?.restriction.clone();
+        let pre_restriction = base.restriction(&pool).await?;
         if cases.len() > 1
-            && !pre_restriction.is_empty()
-            && !CHARA_GROUP_MEMBERS.iter().any(|(k, _)| *k == pre_restriction)
+            && pre_restriction.as_deref() != Some("")
+            && !CHARA_GROUP_MEMBERS.iter().any(|(k, _)| Some(*k) == pre_restriction.as_deref())
         {
             let cid = n(base.row.card_id);
             cases.retain(|c| n(c.combined_w_id) != cid);
         }
+        base.write_log(&pool).await?;
         let mut random = self.combine_fixture_random(binder, &request, &base).await?;
         let result = combine_cases(n(base.row.card_id), &use_ids, &cases, &mut random)?;
         self.combine_fixture_done(&random)?;
@@ -1281,8 +1290,11 @@ impl LiveAvatar {
         let success = !result.is_empty() || use_ids.iter().any(|c| COMB_EXP_ITEM_IDS.contains(c));
         if success {
             base.combine_update(&pool, &result).await?;
-            base.update_exp(&sci_set)?;
+            base.update_exp(&pool, &sci_set).await?;
             base.save(&pool).await?;
+        }
+        base.write_log(&pool).await?;
+        if success {
             // binder.refresh_inventory(base_sci.id)
             let fresh: Option<SlotRow> =
                 sqlx::query_as(&format!("SELECT {SLOT_COLS} FROM chara_card_slot_inventories WHERE id = ?"))
@@ -1299,7 +1311,9 @@ impl LiveAvatar {
                     }
                 }
             }
-            if pre_restriction.is_empty() && !base.card()?.restriction.is_empty() {
+            // The `aft_weapon_restriction` log line reads the card.
+            base.restriction(&pool).await?;
+            if pre_restriction.as_deref() == Some("") && base.restriction(&pool).await?.as_deref() != Some("") {
                 base.change_restriction_act(&pool).await?;
             }
             for c in sci_set.iter_mut() {
@@ -1311,7 +1325,7 @@ impl LiveAvatar {
                     }
                 }
             }
-            let ev = base.weapon_data("")?;
+            let ev = base.weapon_data(&pool, "").await?;
             self.push(ev);
         }
         Ok((success, n(base.row.card_id), base.row.id))
@@ -1340,7 +1354,7 @@ impl LiveAvatar {
         }
         for (mut slot, vani) in list {
             let vani: Vec<String> = vani.iter().map(i64::to_string).collect();
-            let ev = slot.weapon_data(&vani.join("|"))?;
+            let ev = slot.weapon_data(&pool, &vani.join("|")).await?;
             self.push(ev);
         }
         Ok(())

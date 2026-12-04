@@ -326,17 +326,19 @@ async fn duel_deck_id(pool: &SqlitePool, aid: i64) -> anyhow::Result<Option<i64>
 
 /// `deck.cards.size` (inventories whose CharaCard exists).
 async fn deck_cards_size(pool: &SqlitePool, deck: i64) -> anyhow::Result<i64> {
-    let rows: Vec<(Option<i64>, i64)> = sqlx::query_as(
-        "SELECT ci.position, (SELECT COUNT(*) FROM chara_cards c WHERE c.id = ci.chara_card_id) \
-         FROM card_inventories ci WHERE ci.chara_card_deck_id = ?",
-    )
-    .bind(deck)
-    .fetch_all(pool)
-    .await?;
+    let rows: Vec<(Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT ci.position, ci.chara_card_id FROM card_inventories ci WHERE ci.chara_card_deck_id = ?")
+            .bind(deck)
+            .fetch_all(pool)
+            .await?;
     if rows.len() > 1 && rows.iter().any(|r| r.0.is_none()) {
         anyhow::bail!("undefined method `positon=' for CardInventory");
     }
-    Ok(rows.iter().filter(|r| r.1 > 0).count() as i64)
+    let mut rows = rows;
+    rows.sort_by_key(|r| r.0);
+    // `CharaCard[i.chara_card_id]` of each inventory.
+    let cards = crate::db::avatar::deck_cards_of(pool, rows.into_iter().map(|r| r.1).collect()).await?;
+    Ok(cards.into_iter().flatten().count() as i64)
 }
 
 /// `chara_card_decks[current_deck].card_inventories` chara card ids, as `current_cards_ids`.
@@ -361,8 +363,8 @@ async fn current_cards_ids(pool: &SqlitePool, aid: i64) -> anyhow::Result<String
 
 /// `CpuCardData#current_cards_ids`.
 async fn cpu_current_cards_ids(pool: &SqlitePool, id: i64) -> anyhow::Result<String> {
-    let cc: Option<Option<String>> =
-        sqlx::query_scalar("SELECT chara_card_id FROM cpu_card_datas WHERE id = ?").bind(id).fetch_optional(pool).await?;
+    // `CpuCardData[cpu_card_data_id]`
+    let cc: Option<Option<String>> = crate::db::model_cache::col(pool, &crate::db::model_cache::CPU_CARD_DATA, id, "chara_card_id").await?;
     let Some(cc) = cc else { anyhow::bail!("undefined method `current_cards_ids' for nil:NilClass") };
     let Some(cc) = cc else { anyhow::bail!("undefined method `split' for nil:NilClass") };
     let mut ret: Vec<String> = vec!["-1".into(); 3];
@@ -1331,10 +1333,14 @@ impl MatchServer {
             let Some((level, name, rule, cpu)) = r else { anyhow::bail!("undefined method `level' for nil:NilClass") };
             Ok((level.unwrap_or(0), name.unwrap_or_default(), rule.unwrap_or(0), cpu.unwrap_or(0)))
         };
+        // `CpuRoomData[id]`
         let by_id = |id: i64| {
-            sqlx::query_as::<_, Row>("SELECT level, name, rule, cpu_card_data_no FROM cpu_room_datas WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&self.pool)
+            crate::db::model_cache::cols::<Row>(
+                &self.pool,
+                &crate::db::model_cache::CPU_ROOM_DATA,
+                id,
+                &["level", "name", "rule", "cpu_card_data_no"],
+            )
         };
         if ch.cpu_matching_type == CPU_MATCHING_TYPE_COST {
             let aid = self.conn_avatar(pid).await?;

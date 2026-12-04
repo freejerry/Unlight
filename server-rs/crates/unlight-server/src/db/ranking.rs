@@ -295,7 +295,7 @@ async fn last_ranking(pool: &SqlitePool, table: &str, server_type: i64) -> sqlx:
 }
 
 /// `EstimationRanking::get_ranking(t, stype, p)`.
-pub async fn estimation(pool: &SqlitePool, kind: i64, server_type: i64, p: i64) -> sqlx::Result<i64> {
+pub async fn estimation(pool: &SqlitePool, kind: i64, server_type: i64, p: i64) -> anyhow::Result<i64> {
     if p <= 0 {
         return Ok(0);
     }
@@ -313,7 +313,8 @@ pub async fn estimation(pool: &SqlitePool, kind: i64, server_type: i64, p: i64) 
     let (point, rank_index) = (point.unwrap_or(0), rank_index.unwrap_or(0));
     if rank_index > 1 && point > 0 {
         let before: Option<(Option<i64>,)> =
-            sqlx::query_as("SELECT point FROM estimation_rankings WHERE id = ?").bind(id - 1).fetch_optional(pool).await?;
+            // `EstimationRanking[er.id-1]`
+            crate::db::model_cache::cols(pool, &crate::db::model_cache::ESTIMATION_RANKING, id - 1, &["point"]).await?;
         match before.map(|b| b.0.unwrap_or(0)) {
             Some(bp) if bp > 0 && bp - point != 0 => {
                 let user_num = user_num.unwrap_or(0.0);

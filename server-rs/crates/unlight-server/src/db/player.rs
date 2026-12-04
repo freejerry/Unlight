@@ -376,8 +376,12 @@ impl Player {
                     // the items are stored without an owner, then the
                     // `refresh` of `write_notice` raises.
                     for pre in COMEBACK_SEND_PRESENTS {
-                        let item: Option<i64> = sqlx::query_scalar("SELECT id FROM avatar_items WHERE id = ?").bind(pre).fetch_optional(pool).await?;
+                        // `get_item`: `if AvatarItem[item_id]`, then `AvatarItem[item_id].id`.
+                        let item = crate::db::model_cache::lookup(pool, &crate::db::model_cache::AVATAR_ITEM, pre).await?;
                         if item.is_some() {
+                            crate::db::model_cache::lookup(pool, &crate::db::model_cache::AVATAR_ITEM, pre)
+                                .await?
+                                .ok_or_else(|| anyhow::anyhow!("undefined method `id' for nil:NilClass"))?;
                             let now = time::format(time::now());
                             sqlx::query("INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) VALUES (NULL, ?, 0, NULL, ?, ?)")
                                 .bind(pre)

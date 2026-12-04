@@ -276,16 +276,20 @@ impl LiveAvatar {
         let fav = self.row.favorite_chara_id;
         tracing::info!("<UID:{}>: [get_lobby_chara_scenario]fav_id:{}", self.id(), fav.map_or(String::new(), |f| f.to_string()));
         type Row = (Option<i64>, Option<i64>, Option<String>, Option<i64>);
-        let own: Vec<Row> = sqlx::query_as(
-            "SELECT s.id, s.chara_id, s.script, s.priority FROM scenario_inventories i \
-             LEFT JOIN scenarios s ON s.id = i.scenario_id WHERE i.avatar_id = ? ORDER BY i.id",
-        )
-        .bind(self.id())
-        .fetch_all(&self.pool)
-        .await?;
+        let sids: Vec<(Option<i64>,)> =
+            sqlx::query_as("SELECT i.scenario_id FROM scenario_inventories i WHERE i.avatar_id = ? ORDER BY i.id")
+                .bind(self.id())
+                .fetch_all(&self.pool)
+                .await?;
+        // `s.scenario` (`Scenario[scenario_id]`), loaded once per inventory.
         // (priority, script)
         let mut ret: Vec<(Option<i64>, Option<String>)> = Vec::new();
-        for (id, chara_id, script, priority) in own {
+        for (sid,) in sids {
+            let (id, chara_id, script, priority): Row =
+                match crate::db::model_cache::lookup_opt(&self.pool, &crate::db::model_cache::SCENARIO, sid).await? {
+                    Some(r) => (Some(r.i64("id")?), r.get("chara_id")?, r.get("script")?, r.get("priority")?),
+                    None => (None, None, None, None),
+                };
             if id.is_none() {
                 anyhow::bail!("undefined method `chara_id' for nil:NilClass");
             }

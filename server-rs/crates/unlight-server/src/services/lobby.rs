@@ -4,9 +4,8 @@
 //! Every received command is ported. Not ported: lobby chara scenarios
 //! (the shipped `scenarios` table is empty, so the original raises).
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use rand::Rng;
 use sqlx::SqlitePool;
@@ -57,14 +56,9 @@ pub struct LobbyServer {
     pool: SqlitePool,
     keys: ClientKeys,
     online: OnlineList<Control>,
-    /// `CACHE "update_(slot_)card_inventory_info_#{player_id}"` (1 hour).
-    updating: Mutex<HashMap<(i64, bool), Instant>>,
     /// Fixed login bonus index for comparisons with the Ruby server
     /// (`UNLIGHT_LOGIN_BONUS_INDEX`); random otherwise, like `Array#sample`.
     bonus_index: Option<usize>,
-    /// `CACHE "serial_error:#{uid}"` (`false`) and
-    /// `"collabo_serial_error:#{uid}"` (`true`): count and expiry.
-    serial_errors: Mutex<HashMap<(bool, i64), (i64, Instant)>>,
 }
 
 #[derive(Default)]
@@ -80,9 +74,7 @@ impl LobbyServer {
             pool,
             keys,
             online: OnlineList::default(),
-            updating: Mutex::new(HashMap::new()),
             bonus_index,
-            serial_errors: Mutex::new(HashMap::new()),
         })
     }
 
@@ -104,33 +96,55 @@ impl LobbyServer {
         });
     }
 
-    fn set_updating(&self, player_id: i64, slot: bool, on: bool) {
-        let mut m = self.updating.lock().unwrap();
-        if on {
-            m.insert((player_id, slot), Instant::now());
+    fn updating_key(player_id: i64, slot: bool) -> String {
+        if slot {
+            format!("update_slot_card_inventory_info_{player_id}")
         } else {
-            m.remove(&(player_id, slot));
+            format!("update_card_inventory_info_{player_id}")
         }
     }
 
-    fn updating(&self, player_id: i64, slot: bool) -> bool {
-        let m = self.updating.lock().unwrap();
-        m.get(&(player_id, slot)).is_some_and(|t| t.elapsed() < Duration::from_secs(3600))
+    /// `CACHE.set("update_(slot_)card_inventory_info_#{pid}", true, 1h)` / `CACHE.delete(...)`.
+    async fn set_updating(&self, player_id: i64, slot: bool, on: bool) -> anyhow::Result<()> {
+        let key = Self::updating_key(player_id, slot);
+        if on {
+            crate::db::cache::set(&self.pool, &key, &serde_json::Value::Bool(true), 60 * 60).await
+        } else {
+            crate::db::cache::delete(&self.pool, &key).await
+        }
     }
 
-    /// The live serial error count of `uid`.
-    fn serial_errors(&self, collabo: bool, uid: i64) -> Option<i64> {
-        let m = self.serial_errors.lock().unwrap();
-        m.get(&(collabo, uid)).filter(|(_, until)| Instant::now() < *until).map(|(c, _)| *c)
+    /// `(cache_tmp != nil) ? cache_tmp : false`.
+    async fn updating(&self, player_id: i64, slot: bool) -> anyhow::Result<bool> {
+        let v = crate::db::cache::get(&self.pool, &Self::updating_key(player_id, slot)).await?;
+        Ok(match v {
+            None | Some(serde_json::Value::Null) => false,
+            Some(serde_json::Value::Bool(b)) => b,
+            Some(_) => true,
+        })
+    }
+
+    fn serial_key(collabo: bool, uid: i64) -> String {
+        if collabo {
+            format!("collabo_serial_error:{uid}")
+        } else {
+            format!("serial_error:{uid}")
+        }
+    }
+
+    /// `CACHE.get("(collabo_)serial_error:#{@uid}")`.
+    async fn serial_errors(&self, collabo: bool, uid: i64) -> anyhow::Result<Option<i64>> {
+        let v = crate::db::cache::get(&self.pool, &Self::serial_key(collabo, uid)).await?;
+        Ok(v.and_then(|v| v.as_i64()))
     }
 
     /// One more wrong serial: 2 minutes for the first, then 30 minutes.
-    fn serial_failed(&self, collabo: bool, uid: i64, count: Option<i64>) {
+    async fn serial_failed(&self, collabo: bool, uid: i64, count: Option<i64>) -> anyhow::Result<()> {
         let (c, ttl) = match count {
             Some(c) => (c + 1, 60 * 30),
             None => (1, 60 * 2),
         };
-        self.serial_errors.lock().unwrap().insert((collabo, uid), (c, Instant::now() + Duration::from_secs(ttl)));
+        crate::db::cache::set(&self.pool, &Self::serial_key(collabo, uid), &serde_json::json!(c), ttl).await
     }
 
     /// `cs_event_serial_code(serial, pass)`.
@@ -142,14 +156,14 @@ impl LobbyServer {
         serial: &str,
         pass: &str,
     ) -> anyhow::Result<()> {
-        let error_count = self.serial_errors(false, uid);
+        let error_count = self.serial_errors(false, uid).await?;
         if let Some(c) = error_count.filter(|c| *c > 20) {
             tracing::info!("<UID:{uid}>LobbyServer:serial error_count [{c}]");
             return Ok(());
         }
         let Some(es) = EventSerial::check(&self.pool, serial, pass).await? else {
             ctx.send(send::sc_error_no(ERROR_EVENT_SERIAL_CODE));
-            self.serial_failed(false, uid, error_count);
+            self.serial_failed(false, uid, error_count).await?;
             return Ok(());
         };
         if let Some(av) = av {
@@ -566,20 +580,20 @@ impl Service for LobbyServer {
                 );
                 let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
                 let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
-                self.set_updating(pid, false, true);
+                self.set_updating(pid, false, true).await?;
                 let e = av.update_chara_card_deck(inv_id as i64, index as i64, (!last_nil).then_some(position as i64)).await;
                 Self::flush(ctx, av);
                 let e = e?;
                 if e != 0 {
                     ctx.send(send::sc_error_no(e));
                 }
-                self.set_updating(pid, false, false);
+                self.set_updating(pid, false, false).await?;
                 ctx.send(send::sc_update_card_inventory_info_finish());
             }
             Request::CsUpdateSlotCardInventoryInfo { kind, inv_id, index, deck_position, card_position } => {
                 let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
                 let Some(av) = conn.avatar.as_mut() else { anyhow::bail!("undefined method `player_id' for nil") };
-                self.set_updating(pid, true, true);
+                self.set_updating(pid, true, true).await?;
                 // An exception leaves the flag set, as the memcached entry in the original.
                 let ret = av
                     .update_slot_card_deck(
@@ -600,7 +614,7 @@ impl Service for LobbyServer {
                         f.card_position as i8,
                     ));
                 }
-                self.set_updating(pid, true, false);
+                self.set_updating(pid, true, false).await?;
                 ctx.send(send::sc_update_slot_card_inventory_info_finish());
             }
             Request::CsRequestShopInfo { shop_type } => {
@@ -626,8 +640,8 @@ impl Service for LobbyServer {
                 let (mut c, mut s) = (false, false);
                 if conn.avatar.is_some() {
                     let pid = conn.session.player.as_ref().map_or(0, |p| p.id);
-                    c = self.updating(pid, false);
-                    s = self.updating(pid, true);
+                    c = self.updating(pid, false).await?;
+                    s = self.updating(pid, true).await?;
                 }
                 ctx.send(send::sc_inventory_update_check(c, s));
             }
@@ -645,7 +659,7 @@ impl Service for LobbyServer {
                         Request::CsLobbyCharaDialogueStart => anyhow::bail!("undefined method `first' for nil:NilClass"),
                         Request::CsInfectionCollaboSerialCode { serial } => {
                             tracing::info!("<UID:{uid}>LobbyServer: [cs_infection_collabo_serial_code] serial:{}", text(&serial));
-                            if let Some(c) = self.serial_errors(true, uid).filter(|c| *c > 20) {
+                            if let Some(c) = self.serial_errors(true, uid).await?.filter(|c| *c > 20) {
                                 tracing::info!("<UID:{uid}>LobbyServer:collabo serial error_count [{c}]");
                             }
                         }
@@ -976,7 +990,7 @@ impl LobbyServer {
             Request::CsInfectionCollaboSerialCode { serial } => {
                 let serial = text(&serial);
                 tracing::info!("<UID:{uid}>LobbyServer: [cs_infection_collabo_serial_code] serial:{serial}");
-                let error_count = self.serial_errors(true, uid);
+                let error_count = self.serial_errors(true, uid).await?;
                 if let Some(c) = error_count.filter(|c| *c > 20) {
                     tracing::info!("<UID:{uid}>LobbyServer:collabo serial error_count [{c}]");
                     return Ok(());
@@ -991,7 +1005,7 @@ impl LobbyServer {
                 }
                 tracing::info!("<UID:{uid}>LobbyServer:collabo serial failed!!!!");
                 Self::reply(ctx, av, send::sc_error_no(ERROR_EVENT_SERIAL_CODE));
-                self.serial_failed(true, uid, error_count);
+                self.serial_failed(true, uid, error_count).await?;
             }
             Request::CsClampsAppearCheck => {
                 if av.clamps_appear() {
@@ -1049,5 +1063,5 @@ impl LobbyServer {
 
 /// `CharaCard[id]`.
 async fn card_exists(pool: &SqlitePool, id: i64) -> anyhow::Result<bool> {
-    Ok(sqlx::query("SELECT 1 FROM chara_cards WHERE id = ?").bind(id).fetch_optional(pool).await?.is_some())
+    Ok(crate::db::model_cache::lookup(pool, &crate::db::model_cache::CHARA_CARD, id).await?.is_some())
 }

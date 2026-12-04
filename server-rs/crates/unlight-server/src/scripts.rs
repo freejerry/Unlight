@@ -493,6 +493,8 @@ pub async fn bp_ranking_reward(pool: &SqlitePool) -> anyhow::Result<()> {
     if gets_chomp()? == "y" {
         let ret: Vec<(i64,)> = sqlx::query_as("SELECT id FROM total_duel_rankings WHERE (point != 1500)").fetch_all(pool).await?;
         for (id,) in ret {
+            // `a.save`: `before_update` deletes the cached row.
+            crate::db::model_cache::delete(pool, &crate::db::model_cache::TOTAL_DUEL_RANKING, id).await?;
             sqlx::query("UPDATE total_duel_rankings SET point = 1500, updated_at = ? WHERE (id = ?)")
                 .bind(time::format(time::now()))
                 .bind(id)

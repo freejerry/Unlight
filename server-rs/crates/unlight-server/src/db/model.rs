@@ -84,11 +84,20 @@ pub struct CharaCardStory {
 }
 
 impl CharaCardStory {
-    pub async fn find(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Self>> {
-        sqlx::query_as("SELECT id, book_type, title, content, image, age_no, updated_at FROM chara_card_stories WHERE id = ?")
-            .bind(id)
-            .fetch_optional(pool)
-            .await
+    /// `CharaCardStory[id]` through the model cache.
+    pub async fn find(pool: &SqlitePool, id: i64) -> anyhow::Result<Option<Self>> {
+        let Some(r) = crate::db::model_cache::lookup(pool, &crate::db::model_cache::CHARA_CARD_STORY, id).await? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            id: r.get("id")?,
+            book_type: r.get("book_type")?,
+            title: r.get("title")?,
+            content: r.get("content")?,
+            image: r.get("image")?,
+            age_no: r.get("age_no")?,
+            updated_at: r.get("updated_at")?,
+        }))
     }
 
     pub fn version(&self) -> u32 {

@@ -55,8 +55,9 @@ async fn insert_deck(pool: &SqlitePool, avatar_id: i64, name: &str) -> anyhow::R
 
 /// `PartInventory.new { avatar_id; avatar_part_id; equip }`.
 async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -> anyhow::Result<()> {
-    let duration: Option<(Option<i64>,)> =
-        sqlx::query_as("SELECT duration FROM avatar_parts WHERE id = ?").bind(part_id).fetch_optional(pool).await?;
+    // `activate`: `self.avatar_part` (`AvatarPart[part_id]`).
+    let part = crate::db::model_cache::lookup(pool, &crate::db::model_cache::AVATAR_PART, part_id).await?;
+    let duration: Option<(Option<i64>,)> = part.as_ref().map(|r| r.get("duration")).transpose()?.map(|d| (d,));
     let mut used = 1;
     let mut end_at = None;
     if let Some((d,)) = duration {
@@ -67,7 +68,7 @@ async fn insert_equipped_part(pool: &SqlitePool, avatar_id: i64, part_id: i64) -
             used |= 2;
         }
     }
-    crate::db::live_avatar_parts::attach_registered_part(pool, avatar_id, part_id).await?;
+    crate::db::live_avatar_parts::attach_registered_part(pool, avatar_id, part.as_ref()).await?;
     let now = time::format(time::now());
     sqlx::query(
         "INSERT INTO part_inventories (avatar_id, avatar_part_id, used, end_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -131,9 +132,12 @@ async fn invite_succeed(pool: &SqlitePool, player_name: &str, my_name: &str) -> 
             // unsaved avatar and raises, which ends `Avatar.regist` here.
             if counter < int("INVITE_MAX") {
                 for pre in &presents {
-                    let item: Option<(i64,)> =
-                        sqlx::query_as("SELECT id FROM avatar_items WHERE id = ?").bind(pre).fetch_optional(pool).await?;
+                    // `get_item`: `if AvatarItem[item_id]`, then `AvatarItem[item_id].id`.
+                    let item = crate::db::model_cache::lookup(pool, &crate::db::model_cache::AVATAR_ITEM, *pre).await?;
                     if item.is_some() {
+                        crate::db::model_cache::lookup(pool, &crate::db::model_cache::AVATAR_ITEM, *pre)
+                            .await?
+                            .ok_or_else(|| anyhow::anyhow!("undefined method `id' for nil:NilClass"))?;
                         let now = time::format(time::now());
                         sqlx::query(
                             "INSERT INTO item_inventories (avatar_id, avatar_item_id, state, server_type, created_at, updated_at) \
@@ -192,7 +196,8 @@ pub async fn regist(
         return Ok(None);
     }
     let fav: Option<(Option<i64>,)> = match cards.first() {
-        Some(c) => sqlx::query_as("SELECT charactor_id FROM chara_cards WHERE id = ?").bind(c).fetch_optional(pool).await?,
+        // `CharaCard[cards[0]].charactor_id`
+        Some(c) => crate::db::model_cache::cols(pool, &crate::db::model_cache::CHARA_CARD, *c, &["charactor_id"]).await?,
         None => None,
     };
     let Some((fav,)) = fav else { anyhow::bail!("undefined method `charactor_id' for nil:NilClass") };

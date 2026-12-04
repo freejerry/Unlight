@@ -2,6 +2,7 @@
 
 pub mod achievement;
 pub mod cache;
+pub mod card_cache;
 pub mod avatar;
 pub mod combine;
 pub mod dialogue;
@@ -15,6 +16,7 @@ pub mod live_avatar_profound;
 pub mod live_avatar_quest;
 pub mod match_log;
 pub mod model;
+pub mod model_cache;
 pub mod player;
 pub mod profound;
 pub mod regist;

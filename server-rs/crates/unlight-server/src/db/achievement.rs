@@ -229,6 +229,25 @@ pub struct Achievement {
 }
 
 impl Achievement {
+    /// The cached row (`Achievement[id]`).
+    pub fn from_row(r: &crate::db::model_cache::Row) -> anyhow::Result<Self> {
+        Ok(Self {
+            id: r.i64("id")?,
+            cond: r.get("cond")?,
+            items: r.get("items")?,
+            prerequisite: r.get("prerequisite")?,
+            exclusion: r.get("exclusion")?,
+            loop_count: r.get("loop")?,
+            success_cond: r.get("success_cond")?,
+            set_loop: r.get("set_loop")?,
+            set_end_type: r.get("set_end_type")?,
+            event_start_at: r.get("event_start_at")?,
+            event_end_at: r.get("event_end_at")?,
+            clear_code_type: r.get("clear_code_type")?,
+            clear_code_max: r.get("clear_code_max")?,
+        })
+    }
+
     fn items_str(&self) -> &str {
         self.items.as_deref().unwrap_or("")
     }
@@ -341,6 +360,10 @@ impl Achievement {
 /// A row of `achievement_inventories`.
 #[derive(Debug, Clone, FromRow)]
 pub struct InvRow {
+    /// The `achievement` association once loaded (`Achievement[achievement_id]`
+    /// through the model cache, nil included); a refresh drops it.
+    #[sqlx(skip)]
+    pub ach: Option<Option<Achievement>>,
     pub id: i64,
     pub avatar_id: Option<i64>,
     pub achievement_id: Option<i64>,
@@ -546,8 +569,6 @@ type BoxFut<'a, T> = Pin<Box<dyn Future<Output = anyhow::Result<T>> + Send + 'a>
 pub struct Achievements {
     pool: SqlitePool,
     avatar_id: i64,
-    defs: HashMap<i64, Achievement>,
-    def_order: Vec<i64>,
     invs: Option<Vec<Inv>>,
     get_weapon_record_check: bool,
     pub events: Vec<AchEvent>,
@@ -577,19 +598,9 @@ struct AvatarCols {
 
 impl Achievements {
     pub async fn new(pool: &SqlitePool, avatar_id: i64) -> anyhow::Result<Self> {
-        let rows: Vec<Achievement> = sqlx::query_as(
-            "SELECT id, cond, items, prerequisite, exclusion, `loop`, success_cond, set_loop, set_end_type, \
-             event_start_at, event_end_at, clear_code_type, clear_code_max FROM achievements ORDER BY id",
-        )
-        .fetch_all(pool)
-        .await?;
-        let def_order = rows.iter().map(|a| a.id).collect();
-        let defs = rows.into_iter().map(|a| (a.id, a)).collect();
         Ok(Self {
             pool: pool.clone(),
             avatar_id,
-            defs,
-            def_order,
             invs: None,
             get_weapon_record_check: false,
             events: Vec::new(),
@@ -599,8 +610,41 @@ impl Achievements {
         })
     }
 
-    fn def(&self, id: i64) -> Option<Achievement> {
-        self.defs.get(&id).cloned()
+    /// `ai.achievement`: loaded once per inventory object.
+    async fn ach(&self, inv: &Inv) -> anyhow::Result<Option<Achievement>> {
+        let id = {
+            let r = inv.lock().unwrap();
+            if let Some(a) = &r.ach {
+                return Ok(a.clone());
+            }
+            r.achievement_id
+        };
+        let a = self.ach_lookup_opt(id).await?;
+        inv.lock().unwrap().ach = Some(a.clone());
+        Ok(a)
+    }
+
+    /// `Achievement[id]`.
+    async fn ach_lookup(&self, id: i64) -> anyhow::Result<Option<Achievement>> {
+        self.ach_lookup_opt(Some(id)).await
+    }
+
+    async fn ach_lookup_opt(&self, id: Option<i64>) -> anyhow::Result<Option<Achievement>> {
+        match crate::db::model_cache::lookup_opt(&self.pool, &crate::db::model_cache::ACHIEVEMENT, id).await? {
+            Some(r) => Ok(Some(Achievement::from_row(&r)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// `Achievement#get_selectable_array`: kept in "selectable_items#{id}" for good.
+    async fn selectable_array_of(&self, a: &Achievement) -> anyhow::Result<Vec<Vec<i64>>> {
+        let key = format!("selectable_items{}", a.id);
+        if let Some(v) = crate::db::cache::get(&self.pool, &key).await? {
+            return Ok(serde_json::from_value(v)?);
+        }
+        let ret = a.get_selectable_array();
+        crate::db::cache::set(&self.pool, &key, &serde_json::json!(ret), 0).await?;
+        Ok(ret)
     }
 
     /// `Avatar#refresh`: drops the cached associations.
@@ -732,8 +776,7 @@ impl Achievements {
         if self.set_state(inv, ACHIEVEMENT_STATE_FINISH).await? {
             cols.push("state");
         }
-        let ach_id = inv.lock().unwrap().ach_id();
-        if let Some(a) = self.def(ach_id) {
+        if let Some(a) = self.ach(inv).await? {
             let code = self.clear_code(a.clear_code_type, a.clear_code_max).await?;
             let mut r = inv.lock().unwrap();
             if r.code != code {
@@ -775,11 +818,8 @@ impl Achievements {
 
     /// `check_time_over?`.
     async fn check_time_over(&self, inv: &Inv) -> anyhow::Result<bool> {
-        let (ach_id, end_at) = {
-            let r = inv.lock().unwrap();
-            (r.ach_id(), r.end_at.clone())
-        };
-        let Some(a) = self.def(ach_id) else {
+        let end_at = inv.lock().unwrap().end_at.clone();
+        let Some(a) = self.ach(inv).await? else {
             return Ok(false);
         };
         let now = time::now();
@@ -798,11 +838,8 @@ impl Achievements {
 
     /// `progress_inheriting`.
     async fn progress_inheriting(&self, inv: &Inv) -> anyhow::Result<()> {
-        let (avatar_id, ach_id) = {
-            let r = inv.lock().unwrap();
-            (r.avatar_id, r.ach_id())
-        };
-        let Some(a) = self.def(ach_id) else {
+        let avatar_id = inv.lock().unwrap().avatar_id;
+        let Some(a) = self.ach(inv).await? else {
             anyhow::bail!("undefined method `get_inheriting_progress' for nil:NilClass");
         };
         let prev_id = a.get_inheriting_progress();
@@ -873,6 +910,8 @@ impl Achievements {
         let Some((id, code)) = first else {
             return Ok(Some(String::new()));
         };
+        // An instance `save_changes`: `before_update` deletes the cached row.
+        crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::CLEAR_CODE, id).await?;
         sqlx::query("UPDATE clear_codes SET state = ?, updated_at = ? WHERE id = ?")
             .bind(CLEAR_CODE_STATE_USED)
             .bind(time::format(time::now()))
@@ -901,11 +940,8 @@ impl Achievements {
                 self.check_new_achievement(0, None).await?;
             }
             for ai in self.inventories().await? {
-                let (ach_id, state) = {
-                    let r = ai.lock().unwrap();
-                    (r.ach_id(), r.state)
-                };
-                let Some(ach) = self.def(ach_id) else {
+                let state = ai.lock().unwrap().state;
+                let Some(ach) = self.ach(&ai).await? else {
                     // `ai.achievement` is nil: `.id` raises in the exclusion check, and
                     // `.cond_check` raises for a started record when every id is checked.
                     if !now_exclusion.is_empty() || (state == ACHIEVEMENT_STATE_START && no.is_none()) {
@@ -966,7 +1002,7 @@ impl Achievements {
         }
         if ach.get_selectable_items() {
             let mut can = 0;
-            for item in ach.get_selectable_array() {
+            for item in self.selectable_array_of(&ach).await? {
                 if item.first() == Some(&TG_AVATAR_PART) {
                     if !self.parts_dupe_check(item.get(1).copied().unwrap_or(0)).await? {
                         can += 1;
@@ -1020,27 +1056,28 @@ impl Achievements {
             // expiry (until a server start flushes it), so an event that starts
             // or ends later does not change it.
             let key = format!("achi_new_list{a_id}");
-            let cached: Option<Vec<i64>> =
-                crate::db::cache::get(&self.pool, &key).await?.and_then(|v| serde_json::from_value(v).ok());
-            let new_list: Vec<i64> = match cached {
-                Some(l) => l,
+            // The cached list holds the Achievement objects as they were then.
+            let cached: Option<Vec<serde_json::Map<String, serde_json::Value>>> =
+                crate::db::cache::get(&self.pool, &key).await?.map(serde_json::from_value).transpose()?;
+            let new_list: Vec<crate::db::model_cache::Row> = match cached {
+                Some(l) => l.into_iter().map(crate::db::model_cache::Row).collect(),
                 None => {
                     let now = time::now();
-                    let l: Vec<i64> = self
-                        .def_order
-                        .iter()
-                        .filter(|id| {
-                            let a = &self.defs[id];
-                            a.check_expiration(now) && (a.prerequisite.unwrap_or(0) == 0 || a.prerequisite == Some(a_id))
-                        })
-                        .copied()
-                        .collect();
-                    crate::db::cache::set(&self.pool, &key, &serde_json::json!(l), 0).await?;
+                    let mut l = Vec::new();
+                    // `Achievement.all`
+                    for r in crate::db::model_cache::select_rows(&self.pool, "SELECT * FROM achievements").await? {
+                        let a = Achievement::from_row(&r)?;
+                        if a.check_expiration(now) && (a.prerequisite.unwrap_or(0) == 0 || a.prerequisite == Some(a_id)) {
+                            l.push(r);
+                        }
+                    }
+                    let v: Vec<serde_json::Value> = l.iter().map(|r| serde_json::Value::Object(r.0.clone())).collect();
+                    crate::db::cache::set(&self.pool, &key, &serde_json::Value::Array(v), 0).await?;
                     l
                 }
             };
-            for id in new_list {
-                let a = self.def(id).unwrap();
+            for r in new_list {
+                let a = Achievement::from_row(&r)?;
                 if self.inventories().await?.iter().any(|ai| ai.lock().unwrap().ach_id() == a.id) {
                     continue;
                 }
@@ -1220,9 +1257,10 @@ impl Achievements {
             records.push(ai);
         }
         let mut lists = InfoLists::default();
-        for r in &records {
-            let r = r.lock().unwrap().clone();
-            lists.push(self.def(r.ach_id()).as_ref(), &r)?;
+        for ai in &records {
+            let a = self.ach(ai).await?;
+            let r = ai.lock().unwrap().clone();
+            lists.push(a.as_ref(), &r)?;
         }
         self.events.push(AchEvent::Update(lists));
         Ok(())
@@ -1233,8 +1271,8 @@ impl Achievements {
         self.refresh();
         let mut lists = InfoLists::default();
         for p in self.inventories().await? {
+            let a = self.ach(&p).await?;
             let r = p.lock().unwrap().clone();
-            let a = self.def(r.ach_id());
             lists.push(a.as_ref(), &r)?;
         }
         Ok(lists.strings())
@@ -1251,8 +1289,9 @@ impl Achievements {
             if self.check_time_over(&inv).await? {
                 continue;
             }
+            // `Achievement[ai.achievement_id]`
             let ach_id = inv.lock().unwrap().ach_id();
-            let Some(ach) = self.def(ach_id) else { continue };
+            let Some(ach) = self.ach_lookup(ach_id).await? else { continue };
             let Some(c) = condition(ach.cond.unwrap_or(0)) else { continue };
             if !c.any_time {
                 continue;
@@ -1339,8 +1378,8 @@ impl Achievements {
                 n >= vi(&v[1])
             }
             "halloween_check" => {
-                let rarities: Vec<(Option<i64>,)> = sqlx::query_as(
-                    "SELECT q.rarity FROM avatar_quest_inventories i LEFT JOIN quests q ON q.id = i.quest_id \
+                let qids: Vec<(Option<i64>,)> = sqlx::query_as(
+                    "SELECT i.quest_id FROM avatar_quest_inventories i \
                      WHERE i.avatar_id = ? AND i.status IN (?, ?) ORDER BY i.id",
                 )
                 .bind(self.avatar_id)
@@ -1348,6 +1387,14 @@ impl Achievements {
                 .bind(QS_UNSOLVE)
                 .fetch_all(&self.pool)
                 .await?;
+                // `qi.quest.rarity`
+                let mut rarities: Vec<(Option<i64>,)> = Vec::new();
+                for (qid,) in qids {
+                    let Some(q) = crate::db::model_cache::lookup_opt(&self.pool, &crate::db::model_cache::QUEST, qid).await? else {
+                        anyhow::bail!("undefined method `rarity' for nil:NilClass")
+                    };
+                    rarities.push((q.get("rarity")?,));
+                }
                 let want = ints(v);
                 let mut r: Vec<i64> = Vec::new();
                 for (x,) in rarities {
@@ -1541,7 +1588,7 @@ impl Achievements {
                 // the next three decks since the record's event started
                 // (compared as text; no start: nothing matches).
                 let binder = self.binder_id().await?;
-                let start = self.def(ach_id).and_then(|a| a.event_start_at).as_deref().and_then(time::parse).map(time::format);
+                let start = self.ach(inv).await?.and_then(|a| a.event_start_at).as_deref().and_then(time::parse).map(time::format);
                 let c: i64 = sqlx::query_scalar(
                     "SELECT COUNT(*) FROM card_inventories i JOIN chara_cards c ON c.id = i.chara_card_id \
                      WHERE i.chara_card_deck_id >= ? AND i.chara_card_deck_id <= ? AND CAST(i.created_at AS varchar(255)) >= ? \
@@ -1738,6 +1785,8 @@ impl Achievements {
                 let Some(old) = old else { anyhow::bail!("undefined method `+' for nil:NilClass") };
                 let new = if old.is_empty() { b } else { format!("{old}|{b}") };
                 self.notice_seen = Some(Some((id, new.clone())));
+                // An instance `save_changes`: `before_update` deletes the cached row.
+                crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::AVATAR_NOTICE, id).await?;
                 sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
                     .bind(new)
                     .bind(&now)
@@ -1759,10 +1808,10 @@ impl Achievements {
         Ok(())
     }
 
+    /// `Model[id]` of a cached master table is truthy.
     async fn exists(&self, table: &str, id: i64) -> anyhow::Result<bool> {
-        let r: Option<(i64,)> =
-            sqlx::query_as(&format!("SELECT id FROM {table} WHERE id = ?")).bind(id).fetch_optional(&self.pool).await?;
-        Ok(r.is_some())
+        let m = crate::db::model_cache::by_table(table).unwrap();
+        Ok(crate::db::model_cache::lookup(&self.pool, m, id).await?.is_some())
     }
 
     /// `binder.id` (first deck).
@@ -1797,13 +1846,19 @@ impl Achievements {
         let Some(deck) = usize::try_from(idx).ok().and_then(|i| decks.get(i)) else {
             anyhow::bail!("undefined method `cards' for nil:NilClass")
         };
-        let cards: Vec<(i64, Option<i64>)> = sqlx::query_as(
-            "SELECT c.id, c.kind FROM card_inventories i JOIN chara_cards c ON c.id = i.chara_card_id \
-             WHERE i.chara_card_deck_id = ? ORDER BY i.position, i.id",
+        let invs: Vec<(Option<i64>,)> = sqlx::query_as(
+            "SELECT i.chara_card_id FROM card_inventories i WHERE i.chara_card_deck_id = ? ORDER BY i.position, i.id",
         )
         .bind(deck.0)
         .fetch_all(&self.pool)
         .await?;
+        // `duel_deck.cards`: `CharaCard[...]` of each inventory.
+        let cards: Vec<(i64, Option<i64>)> = crate::db::avatar::deck_cards_of(&self.pool, invs.into_iter().map(|r| r.0).collect())
+            .await?
+            .into_iter()
+            .flatten()
+            .map(|c| (c.id, c.kind))
+            .collect();
         let mut van_id = 0;
         for (id, kind) in cards {
             match kind {
@@ -1826,10 +1881,10 @@ impl Achievements {
     async fn get_own_card(&mut self, lv: i64, num: i64) -> anyhow::Result<()> {
         const RENAME_CHARACTORS: [i64; 1] = [9];
         let vid = self.get_own_vanguard_card_id().await?;
-        let van: Option<(Option<i64>, Option<i64>, Option<String>)> =
-            sqlx::query_as("SELECT kind, charactor_id, name FROM chara_cards WHERE id = ?").bind(vid).fetch_optional(&self.pool).await?;
-        let Some((kind, charactor_id, name)) = van else { return Ok(()) };
-        // `kind == CC_KIND_CHARA ? charactor_id : base_charactor_id`; `base_charactor_id` is a method, not a column.
+        let Some(van) = crate::db::avatar::chara_card(&self.pool, vid).await? else { return Ok(()) };
+        let (kind, charactor_id) = (van.kind, van.charactor_id);
+        let name: Option<String> = van.row.get("name")?;
+        // `kind == CC_KIND_CHARA ? charactor_id : base_charactor_id`.
         let cid = match kind {
             Some(0) => charactor_id,
             Some(crate::db::avatar::CC_KIND_REBORN_CHARA) => {
@@ -1837,12 +1892,12 @@ impl Achievements {
                 let off = crate::db::avatar::CHARACTOR_ID_OFFSET_REBORN;
                 Some(if c > off { c - off } else { c })
             }
-            _ => Some(crate::db::dialogue::chara_card_parent_id(&self.pool, vid).await?),
+            _ => van.parent(&self.pool).await?,
         };
         let cname = if cid.is_some_and(|c| RENAME_CHARACTORS.contains(&c)) {
-            let c: Option<(Option<String>,)> =
-                sqlx::query_as("SELECT name FROM charactors WHERE id = ?").bind(cid).fetch_optional(&self.pool).await?;
-            c.ok_or_else(|| anyhow::anyhow!("undefined method `name' for nil:NilClass"))?.0
+            let c: Option<Option<String>> =
+                crate::db::model_cache::col(&self.pool, &crate::db::model_cache::CHARACTOR, cid.unwrap(), "name").await?;
+            c.ok_or_else(|| anyhow::anyhow!("undefined method `name' for nil:NilClass"))?
         } else {
             name
         };
@@ -1968,6 +2023,11 @@ impl Achievements {
     /// `get_item(item_id)`.
     pub async fn get_item(&mut self, item_id: i64) -> anyhow::Result<()> {
         if self.exists("avatar_items", item_id).await? {
+            // `i.avatar_item_id = AvatarItem[item_id].id`
+            let Some(item) = crate::db::model_cache::lookup(&self.pool, &crate::db::model_cache::AVATAR_ITEM, item_id).await? else {
+                anyhow::bail!("undefined method `id' for nil:NilClass")
+            };
+            let item_id = item.i64("id")?;
             let st = self.avatar().await?.server_type;
             let now = time::format(time::now());
             let inv = sqlx::query(
@@ -2040,8 +2100,11 @@ impl Achievements {
     }
 
     /// `Achievement[id].get_selectable_array`, or `None` for an unknown id.
-    pub fn selectable_array(&self, id: i64) -> Option<Vec<Vec<i64>>> {
-        self.defs.get(&id).map(Achievement::get_selectable_array)
+    pub async fn selectable_array(&self, id: i64) -> anyhow::Result<Option<Vec<Vec<i64>>>> {
+        match self.ach_lookup(id).await? {
+            Some(a) => Ok(Some(self.selectable_array_of(&a).await?)),
+            None => Ok(None),
+        }
     }
 
     /// `failed_achievement(a_set)`.
@@ -2113,10 +2176,10 @@ impl Achievements {
         let mut cards = Vec::new();
         for id in card_ids {
             let r: Option<(Option<i64>, Option<i64>, Option<i64>)> = match id {
-                Some(id) => sqlx::query_as("SELECT kind, rarity, level FROM chara_cards WHERE id = ?")
-                    .bind(id)
-                    .fetch_optional(&self.pool)
-                    .await?,
+                Some(id) => {
+                    crate::db::model_cache::cols(&self.pool, &crate::db::model_cache::CHARA_CARD, *id, &["kind", "rarity", "level"])
+                        .await?
+                }
                 None => None,
             };
             cards.push(r);
@@ -2204,6 +2267,13 @@ impl Achievements {
             added = true;
         }
         if added {
+            // `all_clear_body`: `refresh`, then `save_changes` writes (and
+            // `before_update` deletes the cached row) only when the body changes.
+            let cur: Option<(Option<String>,)> =
+                sqlx::query_as("SELECT body FROM avatar_apologies WHERE id = ?").bind(apology_id).fetch_optional(&self.pool).await?;
+            if cur.is_some_and(|c| c.0.as_deref() != Some("")) {
+                crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::AVATAR_APOLOGY, apology_id).await?;
+            }
             sqlx::query("UPDATE avatar_apologies SET body = '', updated_at = ? WHERE id = ? AND body != ''")
                 .bind(time::format(time::now()))
                 .bind(apology_id)

@@ -8,6 +8,7 @@
 
 use sqlx::{FromRow, SqlitePool};
 
+use crate::db::model_cache as mc;
 use crate::db::achievement::{AchEvent, Achievements};
 use crate::time;
 
@@ -32,6 +33,7 @@ pub const ERROR_DECK_DUBBLE_CHARA: u32 = 17;
 const CHARA_CARD_DECK_MAX: usize = 3;
 const SCT_WEAPON: i64 = 0;
 const SCT_EVENT: i64 = 2;
+const SCT_EQUIP: i64 = 1;
 const SLOT_MAX_WEAPON: usize = 1;
 const SLOT_MAX_EVENT: usize = 6;
 /// `CHARA_GROUP_MEMBERS` (weapon restrictions naming a group).
@@ -574,6 +576,8 @@ impl LiveAvatar {
 
     async fn notice_save(&mut self, id: i64, old: &str, body: String) -> anyhow::Result<()> {
         if old != body {
+            // An instance `save_changes`: `before_update` deletes the cached row.
+            crate::db::model_cache::delete(&self.pool, &crate::db::model_cache::AVATAR_NOTICE, id).await?;
             sqlx::query("UPDATE avatar_notices SET body = ?, updated_at = ? WHERE id = ?")
                 .bind(&body)
                 .bind(time::format(time::now()))
@@ -719,7 +723,7 @@ async fn deck_card_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<Car
 }
 
 /// `(id, deck_id, deck_position, card_position, kind, card_id, exp)` of a slot inventory.
-type SlotRow = (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
+pub(crate) type SlotRow = (i64, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>, Option<i64>);
 
 async fn deck_slot_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<SlotRow>> {
     sqlx::query_as(
@@ -731,6 +735,49 @@ async fn deck_slot_rows(pool: &SqlitePool, deck_id: i64) -> sqlx::Result<Vec<Slo
     .await
 }
 
+/// `CharaCardDeck#weapon_cards` / `#event_cards` / `#equip_cards`: the cards
+/// of each chara position (`[[],[],[]]`, a negative position counting from
+/// the end), slots taken in card_position order, each card read through the
+/// model cache as Ruby reads it (`X[id] if X[id]` reads twice; a combined
+/// weapon pushes the slot after one read).
+pub(crate) async fn slot_cards(pool: &SqlitePool, slots: &[SlotRow], kind: i64) -> anyhow::Result<[Vec<mc::Row>; 3]> {
+    // The sort raises when a nil card_position meets an Integer one.
+    let some = slots.iter().filter(|s| s.3.is_some()).count();
+    if some != 0 && some != slots.len() {
+        anyhow::bail!("comparison of Unlight::CharaCardSlotInventory with Unlight::CharaCardSlotInventory failed");
+    }
+    let m = match kind {
+        SCT_WEAPON => &mc::WEAPON_CARD,
+        SCT_EVENT => &mc::EVENT_CARD,
+        _ => &mc::EQUIP_CARD,
+    };
+    let mut sorted: Vec<&SlotRow> = slots.iter().collect();
+    sorted.sort_by_key(|s| s.3);
+    let mut ret: [Vec<mc::Row>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    for s in sorted {
+        if s.4 != Some(kind) {
+            continue;
+        }
+        let Some(p) = s.2.and_then(|dp| ruby_index(3, dp)) else { continue };
+        if kind == SCT_WEAPON {
+            let Some(exp) = s.6 else { anyhow::bail!("undefined method `>' for nil:NilClass") };
+            if exp > 0 {
+                if let Some(r) = mc::lookup_opt(pool, m, s.5).await? {
+                    ret[p].push(r);
+                }
+                continue;
+            }
+        }
+        if mc::lookup_opt(pool, m, s.5).await?.is_some() {
+            if let Some(r) = mc::lookup_opt(pool, m, s.5).await? {
+                ret[p].push(r);
+            }
+        }
+    }
+    Ok(ret)
+}
+
+#[allow(dead_code)]
 async fn exists(pool: &SqlitePool, table: &str, id: i64) -> sqlx::Result<bool> {
     let r: Option<(i64,)> =
         sqlx::query_as(&format!("SELECT id FROM {table} WHERE id = ?")).bind(id).fetch_optional(pool).await?;
@@ -762,16 +809,16 @@ impl LiveAvatar {
     /// `CharaCardDeck#chara_card_check(cci)`: another card of the same person in the deck.
     async fn chara_card_check(&mut self, deck: usize, cci: &CardRow) -> anyhow::Result<u32> {
         // `CharaCard[...]` may be nil; it is only used past `ci.id != cci.id`.
-        let c = crate::db::avatar::chara_card(&self.pool, n(cci.chara_card_id)).await?;
+        let c = crate::db::avatar::chara_card_opt(&self.pool, cci.chara_card_id).await?;
         let mut ret = 0;
         for ci in self.deck_cards(deck).await? {
-            let cic = crate::db::avatar::chara_card(&self.pool, n(ci.chara_card_id)).await?;
+            let cic = crate::db::avatar::chara_card_opt(&self.pool, ci.chara_card_id).await?;
             if ci.id == cci.id {
                 continue;
             }
             let Some(cic) = cic else { anyhow::bail!("undefined method `same_person?' for nil:NilClass") };
             let Some(c) = &c else { anyhow::bail!("undefined method `charactor_id' for nil:NilClass") };
-            if cic.same_person(c)? {
+            if cic.same_person(&self.pool, c).await? {
                 ret = ERROR_DECK_DUBBLE_CHARA;
             }
         }
@@ -939,79 +986,64 @@ impl LiveAvatar {
             anyhow::bail!("undefined method `positon='");
         }
         invs.sort_by_key(|c| c.position);
-        let mut cards = Vec::new();
-        for c in &invs {
-            if let Some(cc) = crate::db::avatar::chara_card(&self.pool, n(c.chara_card_id)).await? {
-                cards.push(cc);
-            }
-        }
-        let Some(cc) = ruby_index(cards.len(), pos).map(|i| cards[i].clone()) else { return Ok(ERROR_NOT_EXIST_CHARA) };
+        let cards = crate::db::avatar::deck_cards_of(&self.pool, invs.iter().map(|c| c.chara_card_id).collect()).await?;
+        let Some(cc) = ruby_index(cards.len(), pos).and_then(|i| cards[i].clone()) else { return Ok(ERROR_NOT_EXIST_CHARA) };
         let slots = deck_slot_rows(&self.pool, deck_id).await?;
-        // weapon_cards / event_cards: per chara position, Ruby indexes [[],[],[]].
-        let count_at = |want: i64, table_ok: &dyn Fn(i64) -> bool| -> anyhow::Result<usize> {
-            let Some(p) = ruby_index(3, pos) else { anyhow::bail!("undefined method `length' for nil") };
-            Ok(slots
-                .iter()
-                .filter(|s| {
-                    s.4 == Some(want) && s.2.and_then(|dp| ruby_index(3, dp)) == Some(p) && table_ok(n(s.5))
-                })
-                .count())
-        };
+        let has_inv = slots.iter().any(|s| s.0 == inv_id);
+        let p = ruby_index(3, pos);
         let mut ret = 0;
         match kind {
             SCT_WEAPON => {
-                let w: Option<(Option<String>,)> = sqlx::query_as("SELECT restriction FROM weapon_cards WHERE id = ?")
-                    .bind(id)
-                    .fetch_optional(&self.pool)
-                    .await?;
-                if let Some((restriction,)) = w {
-                    let r = restriction.unwrap_or_default();
-                    let charas: Vec<i64> = match CHARA_GROUP_MEMBERS.iter().find(|(k, _)| *k == r) {
-                        Some((_, m)) => m.to_vec(),
-                        None => crate::db::achievement::ruby_split(&r, "|").into_iter().map(crate::db::achievement::ruby_to_i).collect(),
-                    };
-                    if !charas.is_empty() && !charas.contains(&cc.parent()?.unwrap_or(0)) {
+                if let Some(c) = mc::lookup(&self.pool, &mc::WEAPON_CARD, id).await? {
+                    let parent = cc.parent(&self.pool).await?;
+                    if !crate::db::card_cache::weapon_check_using_chara(&self.pool, &c, parent).await? {
                         ret = ERROR_RESTRICT_CHARA;
                     }
-                    let mut weapon_ids = Vec::new();
-                    for s in &slots {
-                        if s.4 == Some(SCT_WEAPON) && exists(&self.pool, "weapon_cards", n(s.5)).await? {
-                            weapon_ids.push(n(s.5));
-                        }
-                    }
-                    let len = count_at(SCT_WEAPON, &|cid| weapon_ids.contains(&cid))?;
+                    let w_cards = slot_cards(&self.pool, &slots, SCT_WEAPON).await?;
+                    let Some(p) = p else { anyhow::bail!("undefined method `length' for nil:NilClass") };
+                    let len = w_cards[p].len();
                     if len >= SLOT_MAX_WEAPON {
                         ret = ERROR_SLOT_MAX;
                     }
-                    if len == SLOT_MAX_WEAPON && slots.iter().any(|s| s.0 == inv_id) {
+                    if len == SLOT_MAX_WEAPON && has_inv {
                         ret = 0;
                     }
                 }
             }
             SCT_EVENT => {
-                if exists(&self.pool, "event_cards", id).await? {
-                    // slot_color_num compares characters with an Integer, so the colour check never fails.
-                    let mut event_ids = Vec::new();
-                    for s in &slots {
-                        if s.4 == Some(SCT_EVENT) && exists(&self.pool, "event_cards", n(s.5)).await? {
-                            event_ids.push(n(s.5));
+                if let Some(c) = mc::lookup(&self.pool, &mc::EVENT_CARD, id).await? {
+                    // `c.color != ECC_NONE && cc.slot_color_num(c.color) > event_cards_color_size(pos, c.color)`:
+                    // slot_color_num is 0, so the colour check never fails.
+                    let color: Option<i64> = c.get("color")?;
+                    if color != Some(0) {
+                        crate::db::card_cache::chara_slot_color_num(&self.pool, cc.id).await?;
+                        let e = slot_cards(&self.pool, &slots, SCT_EVENT).await?;
+                        let Some(p) = p else { anyhow::bail!("undefined method `each' for nil:NilClass") };
+                        for ec in &e[p] {
+                            let _: Option<i64> = ec.get("color")?;
                         }
                     }
-                    let len = count_at(SCT_EVENT, &|cid| event_ids.contains(&cid))?;
+                    let ev_cards = slot_cards(&self.pool, &slots, SCT_EVENT).await?;
+                    let Some(p) = p else { anyhow::bail!("undefined method `length' for nil:NilClass") };
+                    let len = ev_cards[p].len();
                     if len >= SLOT_MAX_EVENT * 3 {
                         ret = ERROR_SLOT_MAX;
                     }
-                    if len == SLOT_MAX_EVENT * 3 && slots.iter().any(|s| s.0 == inv_id) {
+                    if len == SLOT_MAX_EVENT * 3 && has_inv {
                         ret = 0;
                     }
                 }
             }
-            _ => {
-                // SCT_EQUIP: `e_cards[pos][pos].length` raises for any existing equip card.
-                if kind == 1 && exists(&self.pool, "equip_cards", id).await? {
+            SCT_EQUIP => {
+                if let Some(c) = mc::lookup(&self.pool, &mc::EQUIP_CARD, id).await? {
+                    cc.parent(&self.pool).await?;
+                    crate::db::card_cache::string_check_using_chara(&self.pool, "equip_cards", &c).await?;
+                    slot_cards(&self.pool, &slots, SCT_EQUIP).await?;
+                    // `e_cards[pos][pos].length` raises for any equip card (and for nil).
                     anyhow::bail!("undefined method `length' for EquipCard");
                 }
             }
+            _ => {}
         }
         Ok(ret)
     }
