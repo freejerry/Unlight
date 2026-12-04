@@ -225,16 +225,26 @@ impl LiveAvatar {
     }
 
     /// Pick up a refresh the achievement engine did on the shared avatar.
+    /// The engine read the row and dropped its own caches (achievement
+    /// inventories, `avatar_notice`) when it refreshed, as in the original;
+    /// what it loaded again since stays. Only this side's caches, which
+    /// nothing read in between, are dropped here.
     pub async fn sync(&mut self) -> anyhow::Result<()> {
         if self.ach.refreshed {
-            // `write_notice` read `avatar_notice` after its refresh.
-            // The row was read when the engine refreshed, as in the original.
-            let seen = self.ach.notice_seen.take();
+            self.ach.refreshed = false;
             match self.ach.pending_row.take() {
-                Some(r) => self.apply_refresh(*r),
-                None => self.refresh().await?,
+                Some(r) => {
+                    self.row = *r;
+                    self.decks = None;
+                    self.notice = None;
+                    self.prf_invs = None;
+                }
+                None => {
+                    let seen = self.ach.notice_seen.take();
+                    self.refresh().await?;
+                    self.ach.notice_seen = seen;
+                }
             }
-            self.ach.notice_seen = seen;
         }
         Ok(())
     }
