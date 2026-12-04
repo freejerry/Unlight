@@ -3,7 +3,6 @@
 //! `InfectionCollaboSerial`), the Clamps event and
 //! `get_notice_selectable_item`.
 
-use rand::Rng;
 use sqlx::{FromRow, SqlitePool};
 
 use crate::db::achievement::{ruby_to_i, SCT_EVENT, SCT_WEAPON, TG_AVATAR_ITEM, TG_AVATAR_PART, TG_CHARA_CARD};
@@ -501,9 +500,8 @@ impl LiveAvatar {
     /// `clamps_appear?`.
     pub fn clamps_appear(&mut self) -> bool {
         let num = self.get_num_of_retries();
-        let mut rng = rand::thread_rng();
         for _ in 0..num {
-            if rng.gen_range(0..EVENT_201412_RATE) == 0 {
+            if crate::rule::rng::kernel_below(EVENT_201412_RATE as u64) == 0 {
                 self.present_has_received = false;
                 return true;
             }

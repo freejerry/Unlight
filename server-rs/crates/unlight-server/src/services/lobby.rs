@@ -7,7 +7,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rand::Rng;
 use sqlx::SqlitePool;
 use unlight_protocol::lobby::{send, Request};
 use unlight_protocol::Inbound;
@@ -350,7 +349,7 @@ impl LobbyServer {
         // event_start_item_send only applies to logins before 2006-09-14.
         if self.login_bonus_set(player.id).await? {
             // TOWER_LOGIN_BONUS_FLAG / EVENT_LOGIN_BONUS_FLAG / PLUS_EVENT_LOGIN_BONUS_FLAG are false.
-            let i = self.bonus_index.unwrap_or_else(|| rand::thread_rng().gen_range(0..LOGIN_BONUS_ITEM.len()));
+            let i = self.bonus_index.unwrap_or_else(|| crate::rule::rng::kernel_below(LOGIN_BONUS_ITEM.len() as u64) as usize);
             let [kind, slot, id, num] = LOGIN_BONUS_ITEM[i % LOGIN_BONUS_ITEM.len()];
             av.ach.get_treasures(kind, id, Some(slot), num, true).await?;
             av.sync().await?;

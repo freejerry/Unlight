@@ -3,7 +3,6 @@
 //! (`model/combine_case.rb`) and `Avatar#combine`.
 
 use crate::rule::rng::RubyRandom;
-use rand::Rng;
 use sqlx::{FromRow, SqlitePool};
 
 use crate::db::achievement::{ruby_to_i, AchEvent};
@@ -1088,17 +1087,9 @@ impl CombineRandom {
     }
 }
 
-/// Test aid `UNLIGHT_COMBINE_SRAND=N`: each `combine` request starts the process
-/// generator over from seed N (the twin of `srand(N)` before `Avatar#combine` in the
-/// original), so `Kernel#rand` of `CombineCase` and `over_check` draw the same numbers.
-static KERNEL_SEEDED: std::sync::Mutex<Option<RubyRandom>> = std::sync::Mutex::new(None);
-
 /// `Kernel#rand(n)`.
 fn kernel_rand(max: usize) -> usize {
-    match KERNEL_SEEDED.lock().unwrap().as_mut() {
-        Some(r) => r.below(max as u64) as usize,
-        None => rand::thread_rng().gen_range(0..max),
-    }
+    crate::rule::rng::kernel_below(max as u64) as usize
 }
 
 /// `CombineCase::choose_one`.
@@ -1364,8 +1355,10 @@ impl LiveAvatar {
         }
         base.write_log(&pool).await?;
         let mut random = self.combine_fixture_random(binder, &request, &base).await?;
-        *KERNEL_SEEDED.lock().unwrap() =
-            std::env::var("UNLIGHT_COMBINE_SRAND").ok().and_then(|v| v.parse().ok()).map(RubyRandom::new);
+        // Test aid `UNLIGHT_COMBINE_SRAND=N`: `srand(N)` at the start of each combine.
+        if let Some(seed) = std::env::var("UNLIGHT_COMBINE_SRAND").ok().and_then(|v| v.parse().ok()) {
+            crate::rule::rng::kernel_srand(seed);
+        }
         let mut conds = Vec::new();
         for c in &cases {
             conds.push(c.procs(&pool).await?);

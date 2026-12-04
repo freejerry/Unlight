@@ -823,10 +823,9 @@ const LOT_SELECT: &str = "SELECT id, article_kind, article_id, num, description 
 
 /// `RareCardLot::get_realty`.
 fn lot_realty(fixed: &mut Option<RubyRandom>) -> i64 {
-    use rand::Rng;
     let r = match fixed {
         Some(f) => f.below(LOT_REALITY_NUM as u64) as i64,
-        None => rand::thread_rng().gen_range(0..LOT_REALITY_NUM),
+        None => crate::rule::rng::kernel_below(LOT_REALITY_NUM as u64) as i64,
     };
     let mut ret = 1;
     for (i, v) in LOT_REALITY.iter().enumerate() {
@@ -842,7 +841,6 @@ fn lot_realty(fixed: &mut Option<RubyRandom>) -> i64 {
 /// `RareCardLot::draw_lot(kind)`: a random lot of the drawn rarity, falling
 /// back to more common ones, and to `RareCardLot[1]` when none is left.
 pub async fn draw_one_lot(pool: &SqlitePool, kind: i64, fixed: &mut Option<RubyRandom>) -> anyhow::Result<Option<Lot>> {
-    use rand::Rng;
     let mut r = lot_realty(fixed);
     let mut q: Vec<Lot>;
     loop {
@@ -859,7 +857,7 @@ pub async fn draw_one_lot(pool: &SqlitePool, kind: i64, fixed: &mut Option<RubyR
     if !q.is_empty() {
         let i = match fixed {
             Some(f) => f.below(q.len() as u64) as usize,
-            None => rand::thread_rng().gen_range(0..q.len()),
+            None => crate::rule::rng::kernel_below(q.len() as u64) as usize,
         };
         return Ok(Some(q.swap_remove(i)));
     }

@@ -387,8 +387,7 @@ pub async fn cpu_player_id(pool: &SqlitePool) -> anyhow::Result<i64> {
                 .await?;
                 anyhow::bail!("undefined method `charactor_id' for nil:NilClass");
             }
-            use rand::Rng;
-            let p = ai[rand::thread_rng().gen_range(0..ai.len())];
+            let p = ai[crate::rule::rng::kernel_below(ai.len() as u64) as usize];
             crate::db::cache::set(pool, "cpu_player", &serde_json::json!(p), 0).await?;
             p
         }

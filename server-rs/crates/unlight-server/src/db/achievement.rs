@@ -1890,7 +1890,7 @@ impl Achievements {
         }
         if van_id == 0 {
             // get_gem_man_id
-            van_id = rand::Rng::gen_range(&mut rand::thread_rng(), 0..5) * 10 + 1;
+            van_id = crate::rule::rng::kernel_below(5) as i64 * 10 + 1;
         }
         Ok(van_id)
     }

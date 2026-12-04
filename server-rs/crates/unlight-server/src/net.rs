@@ -558,6 +558,7 @@ async fn run_conn<S: Service>(
                     };
                     let count = service.command_count();
                     trace_command(service.name(), cmd.cmd, cmd.body.len());
+                    crate::rule::rng::kernel_reseed();
                     if cmd.cmd as usize > count {
                         tracing::error!("{}: [invalid comanndNo.] >> {}", service.name(), cmd.cmd);
                         if errors > COMMAND_ERROR_MAX {

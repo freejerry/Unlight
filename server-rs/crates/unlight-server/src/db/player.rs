@@ -463,13 +463,12 @@ impl Player {
                     }
                     if RANDOM_SALE_FLAG {
                         use chrono::Datelike;
-                        use rand::Rng;
                         let now = time::now();
                         // is_sale_time
                         let sale = av.row.sale_limit_at.as_deref().and_then(time::parse).is_some_and(|limit| now <= limit);
                         let login_at = self.login_at.as_deref().and_then(time::parse);
                         if !sale && login_at.is_none_or(|t| t.ordinal() != now.ordinal()) {
-                            let r = rand::thread_rng().gen_range(0..RANDOM_SALE_PROBABILITY);
+                            let r = crate::rule::rng::kernel_below(RANDOM_SALE_PROBABILITY as u64) as i64;
                             if r == 0 {
                                 av.write_notice(NOTICE_TYPE_SALE_START, &format!("{SALE_TYPE_TEN},{RANDOM_SALE_TIME}")).await?;
                                 tracing::info!("Player: RandomSaleStartSet id:{}", self.id);

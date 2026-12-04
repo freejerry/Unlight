@@ -175,3 +175,30 @@ mod tests {
         assert_eq!(RubyRandom::new((1 << 40) + 7).below(1000), 218);
     }
 }
+
+/// The process generator behind `Kernel#rand` outside duels. With the test aid
+/// `UNLIGHT_KERNEL_SRAND=N` every received command starts it over from seed N
+/// (the twin of `srand(N)` before each command of the original's `do_command`,
+/// tools/compare/kernel-srand), otherwise it is the thread generator.
+static KERNEL: std::sync::Mutex<Option<RubyRandom>> = std::sync::Mutex::new(None);
+
+/// Reseed at a received command when `UNLIGHT_KERNEL_SRAND` is set.
+pub fn kernel_reseed() {
+    static SEED: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    if let Some(n) = *SEED.get_or_init(|| std::env::var("UNLIGHT_KERNEL_SRAND").ok().and_then(|v| v.parse().ok())) {
+        *KERNEL.lock().unwrap() = Some(RubyRandom::new(n));
+    }
+}
+
+/// Start the generator over from seed N now (a narrower test aid's `srand`).
+pub fn kernel_srand(n: u64) {
+    *KERNEL.lock().unwrap() = Some(RubyRandom::new(n));
+}
+
+/// `Kernel#rand(n)` for a positive integer n.
+pub fn kernel_below(n: u64) -> u64 {
+    match KERNEL.lock().unwrap().as_mut() {
+        Some(r) => r.below(n),
+        None => rand::Rng::gen_range(&mut rand::thread_rng(), 0..n),
+    }
+}

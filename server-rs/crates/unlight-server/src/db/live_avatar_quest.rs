@@ -4,7 +4,6 @@
 
 use std::sync::LazyLock;
 
-use rand::Rng;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -405,7 +404,7 @@ const QUEST_SEND_SAME_IP_LIMIT: i64 = 60 * 60 * 8;
 
 /// `QuestMap::get_realty(time)`.
 pub(crate) fn get_realty(time: i64) -> i64 {
-    let r = rand::thread_rng().gen_range(0..n(C["MAP_REALITY_NUM"].as_i64()));
+    let r = crate::rule::rng::kernel_below(n(C["MAP_REALITY_NUM"].as_i64()) as u64) as i64;
     let mut ret = 1;
     let table = usize::try_from(time).ok().and_then(|t| C["MAP_REALITY"].get(t)).map(ints);
     if let Some(t) = table {
@@ -446,7 +445,7 @@ async fn get_quest_id(pool: &SqlitePool, map_id: i64, clear_num: i64, time: i64,
             break;
         }
     }
-    let ret = if q.is_empty() { 1 } else { q[rand::thread_rng().gen_range(0..q.len())] };
+    let ret = if q.is_empty() { 1 } else { q[crate::rule::rng::kernel_below(q.len() as u64) as usize] };
     tracing::info!("<UID:>QuestServer: [get_quest_id] ret:{ret}");
     Ok(ret)
 }
@@ -1443,7 +1442,7 @@ impl LiveAvatar {
         if flag > map_no {
             // A random map of the current area.
             let area = area.ok_or_else(|| anyhow::anyhow!("undefined method `sample' for nil:NilClass"))?;
-            get_boss_map = area[rand::thread_rng().gen_range(0..area.len())] + 1;
+            get_boss_map = area[crate::rule::rng::kernel_below(area.len() as u64) as usize] + 1;
         } else if self.quest_clear_capacity(map_no).await? {
             get_boss_map = flag + 1;
         } else {
@@ -1459,7 +1458,7 @@ impl LiveAvatar {
                 .bind(QT_BOSS)
                 .fetch_all(&self.pool)
                 .await?;
-            let boss_quest_id = if q.is_empty() { 1 } else { q[rand::thread_rng().gen_range(0..q.len())] };
+            let boss_quest_id = if q.is_empty() { 1 } else { q[crate::rule::rng::kernel_below(q.len() as u64) as usize] };
             if boss_quest_id != 1 {
                 let inv = self.insert_quest_inv(boss_quest_id, QS_NEW, None).await?;
                 self.qpush(QuestEvent::Get(inv, boss_quest_id, 0, 100, QS_NEW, QUEST_PRESENT_AVATAR_NAME_NIL.into()));

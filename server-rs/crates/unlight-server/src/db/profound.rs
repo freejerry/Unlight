@@ -19,7 +19,6 @@ use crate::rule::num::Num;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use rand::Rng;
 use serde_json::{json, Value};
 use sqlx::{FromRow, SqlitePool};
 
@@ -449,8 +448,12 @@ impl Profound {
 
     /// `Profound::make_profound_hash`.
     fn make_profound_hash() -> String {
-        let now = time::now().format("%Y-%m-%d %H:%M:%S +0000").to_string();
-        let src = format!("{now}profound{}", rand::thread_rng().gen_range(0..1024));
+        // `Time.now.to_s`: local time with its offset.
+        let now = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(time::now(), chrono::Utc)
+            .with_timezone(&chrono::Local)
+            .format("%Y-%m-%d %H:%M:%S %z")
+            .to_string();
+        let src = format!("{now}profound{}", crate::rule::rng::kernel_below(1024));
         let hex = format!("{:x}", md5::compute(src.as_bytes()));
         hex[..11].to_string()
     }
@@ -500,19 +503,19 @@ impl Profound {
         if q.is_empty() {
             return Ok(None);
         }
-        let data = &q[rand::thread_rng().gen_range(0..q.len())];
+        let data = &q[crate::rule::rng::kernel_below(q.len() as u64) as usize];
         let now = time::now();
         let close = now + chrono::Duration::microseconds((data.ttl_secs() * 1e6) as i64);
-        let (map_id, pos_idx) = {
-            let mut g = rand::thread_rng();
-            (g.gen_range(0..PRF_MAP_ID_MAX), g.gen_range(0..PRF_POS_IDX_MAX))
-        };
+        // `profound_hash` is assigned before `map_id` and `pos_idx` draw.
+        let hash = Self::make_profound_hash();
+        let map_id = crate::rule::rng::kernel_below(PRF_MAP_ID_MAX as u64) as i64;
+        let pos_idx = crate::rule::rng::kernel_below(PRF_POS_IDX_MAX as u64) as i64;
         let id = sqlx::query(
             "INSERT INTO profounds (data_id, profound_hash, close_at, state, map_id, pos_idx, copy_type, found_avatar_id, \
              server_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(data.id)
-        .bind(Self::make_profound_hash())
+        .bind(&hash)
         .bind(time::format(close))
         .bind(PRF_ST_UNKNOWN)
         .bind(map_id)

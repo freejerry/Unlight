@@ -414,7 +414,7 @@ impl LiveAvatar {
         // AI.chara_card_deck(core_monster_id): a random first deck for monster 0.
         let boss_deck = match data.core_monster_id {
             Some(0) => {
-                let no = rand::Rng::gen_range(&mut rand::thread_rng(), 0..4);
+                let no = crate::rule::rng::kernel_below(4) as i64;
                 crate::db::duel_load::cpu_deck_id(&pool, no, None).await?
             }
             Some(id) => crate::db::duel_load::cpu_deck_id(&pool, id, None).await?,
