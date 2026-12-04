@@ -510,3 +510,27 @@
   overflow: hidden; color: #fff; font: 9px/12px "Unlight Sale Mincho", serif; font-kerning: normal;
   letter-spacing: 1px; text-align: right; white-space: nowrap;
 }
+
+/* Announce: the maintenance ticker over every scene (Unlight.INS.topContainer.parent). The band is white at half
+   alpha; the label is AnnounceLabel (black, 24 px) at y 5 on the global Palatino. */
+.source-announce {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3000;
+  width: 760px;
+  height: 50px;
+  background: rgb(255 255 255 / 50%);
+  opacity: 0;
+  pointer-events: none;
+}
+.source-announce > span {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  translate: 760px 0;
+  color: #000;
+  font: bold 24px/1.2 Palatino, var(--interface-font, serif);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}

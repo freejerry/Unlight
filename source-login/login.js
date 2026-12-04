@@ -18,9 +18,12 @@ import { prepareRaidOpening } from './raid-duel.js';
 import { mountQuestMap } from './quest-map.js';
 import { startLoginTransition } from './stage.js';
 import { BASE_FPS, BATTLE_FPS, setStageRate } from './stage-clock.js';
+import { startAnnounce } from './announce.js';
 import { DISCONNECT_TIME, DUEL_NO_OP_ALERT_TIME, DUEL_NO_OP_CLOSE_TIME, idleLongerThan, noteOperation } from '/operation-clock.js';
 
 const stage = document.querySelector('#stage');
+// The first TitleView.show: Announce.init through the LobbyView it builds.
+startAnnounce(stage);
 const postLogin = document.querySelector('#post-login');
 const form = document.querySelector('#login');
 const fields = document.querySelector('#login-fields');
@@ -423,6 +426,8 @@ function returnToTitle(session, reason, focus = true) {
   currentAttempt?.restoreTitleMusic?.();
   changeScreen('title');
   setStageRate(BASE_FPS);
+  // TitleView.show builds a new LobbyView, whose constructor starts one more Announce.
+  startAnnounce(stage);
   showStatus('idle');
   if (reason && reason !== 'closed') {
     const kind = reason === 'expired' ? 'expired' : 'network';
