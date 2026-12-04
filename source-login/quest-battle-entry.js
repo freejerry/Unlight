@@ -2741,10 +2741,22 @@ async function renderBattleHud(battle, sourceAvatar, {
   });
   /** Runs now, or once the queued HP changes have played. */
   const afterPhaseHp = task => { if (phaseHpTail) void phaseHpTail.then(task); else task(); };
-  const reachStage = (turn, stage) => {
+  // SC94/95 traps and SC113/114 forms show where Flash's view sequence reaches them, not on arrival: a turn's
+  // traps and transforms wait for its draw, and the Move phase start, as the phase HP changes and statuses do.
+  // A transform holds the later ones until its face has left; with nothing held they apply at once (the fog's
+  // distance feeds the Move slide in the same pass).
+  let fieldTail = null;
+  const runField = ({ trap, event }) => (trap ? traps.sync([event]) : syncStandForms([event]));
+  const fieldEvents = createStagedEvents(entry => {
+    const held = fieldTail ? fieldTail.then(() => runField(entry)) : runField(entry);
+    if (!held) return;
+    const tail = fieldTail = Promise.resolve(held).catch(() => {}).then(() => { if (fieldTail === tail) fieldTail = null; });
+  });
+  const reachStage = (turn, stage, { field = true } = {}) => {
     phaseHp.reach(turn, stage);
     afterPhaseHp(() => buffs.reach(turn, stage));
     bonuses.reach(turn, stage);
+    if (field) fieldEvents.reach(turn, stage);
   };
   function inspectRosterCard(side, parent, definition, id, damage, cardSignal, index = 0, elementId) {
     const slots = inspections[side];
@@ -3115,13 +3127,15 @@ async function renderBattleHud(battle, sourceAvatar, {
       form = event.type === 1 ? 'cat' : 'ch';
     }
     if (form !== 'ch') catStates[side][actor.index] = form === 'cat';
+    // DropTable queues outFace and the face's HideThread (addViewSequence); only the stand change runs unqueued.
+    let faceOut;
     if (op !== 'cat' && event.type !== 1) {
       // plCharaTransformHandler: the shown face leaves, and the changed one waits for the next phase to come in.
       faceForms[side] = form === 'ch';
-      void endCutIns?.(side);
+      faceOut = endCutIns?.(side);
     }
     const shift = standShift(side, actor, form ?? null);
-    if (!shift) return;
+    if (!shift) return faceOut;
     for (const image of shift.entering) {
       if (form) image.dataset.standForm = form;
       image.style.opacity = '0';
@@ -3140,6 +3154,7 @@ async function renderBattleHud(battle, sourceAvatar, {
       await Promise.all(shift.entering.map(image => animate(image, [{ opacity: 0 }, { opacity: 1 }], 500, signal)));
       if (turn === standFormTurns[side]) for (const image of shift.entering) image.style.opacity = '';
     })();
+    return faceOut;
   }
 
   // StandChara's fog. A hidden character stands as three silhouettes, one per distance; the original is the middle one.
@@ -3294,13 +3309,16 @@ async function renderBattleHud(battle, sourceAvatar, {
     if (event.distance >= 1 && event.distance <= 3) moveDistanceAnimation = applyMoveDistance(event.distance) ?? moveDistanceAnimation;
   }
 
+  /** Returns what the view sequence waits for before the next queued command (a transform's leaving face). */
   function syncStandForms(events = []) {
+    let held;
     for (const event of events) {
       if (event.sequence <= shownStandForms) continue;
       shownStandForms = event.sequence;
       if (['field', 'hide-move', 'fog-light', 'fog-on', 'fog-off', 'distance'].includes(event.op)) applyFog(event);
-      else applyStandForm(event);
+      else held = applyStandForm(event) ?? held;
     }
+    return held;
   }
 
   function displayActor(side, actor) {
@@ -4024,6 +4042,7 @@ async function renderBattleHud(battle, sourceAvatar, {
     } else if (phase === 'move' && !stopTimer) {
       move.beginMove(visibleTurn);
       endCutIns = showMoveCutIns(battle, hud.movePresentation, actors, signal, undefined, stands, transformedFaces());
+      fieldEvents.reach(visibleTurn, 1);
       stopTimer = startMoveTimer(main, hud.time, signal, move.onTimeout, false, audience);
       playQuestBattleEffect('phase', signal);
     }
@@ -4100,7 +4119,8 @@ async function renderBattleHud(battle, sourceAvatar, {
         return;
       }
       drawn = true;
-      reachStage(current.turn, 1);
+      // The Move phase start (its faces) comes first in the view sequence: traps and transforms follow it in paint.
+      reachStage(current.turn, 1, { field: false });
       syncExtraDealInput();
       move.attach(current.metadata);
       battle.dataset.drawState = 'settled';
@@ -4588,8 +4608,11 @@ async function renderBattleHud(battle, sourceAvatar, {
     phaseHp.sync(latest.hitPointEvents);
     afterPhaseHp(() => buffs.sync(latest.buffEvents));
     bonuses.sync(latest.bonusEvents);
-    traps.sync(latest.trapEvents);
-    syncStandForms(latest.standFormEvents);
+    fieldEvents.sync([
+      ...(latest.trapEvents ?? []).map(event => ({ trap: true, event })),
+      ...(latest.standFormEvents ?? []).map(event => ({ trap: false, event })),
+    ].map(entry => ({ ...entry, sequence: entry.event.order, turn: entry.event.duelTurn, stage: entry.event.duelStage }))
+      .sort((a, b) => a.sequence - b.sequence));
     syncDeckReset();
     syncRevealedOpponents(latest.roster?.opponent);
     syncRevealedPlayers(latest.roster?.player);

@@ -374,9 +374,9 @@ test('trap marks and triggers queue by arrival with the clip TrapActionEvent pic
   receive(`004001${int(278)}${int(1)}`, `004000${int(280)}${int(1)}`, `004100${int(276)}${int(4)}${int(1)}00`);
   await settle();
   assert.deepEqual(duel.snapshot.trapEvents, [
-    { sequence: 1, side: 'opponent', kind: 'a', op: 'update', distance: 2, turn: 2, visible: false },
-    { sequence: 2, side: 'player', kind: 'e', op: 'update', distance: 2, turn: 1, visible: true },
-    { sequence: 3, side: 'player', kind: 'b', op: 'action', distance: 1 },
+    { sequence: 1, side: 'opponent', kind: 'a', op: 'update', distance: 2, turn: 2, visible: false, order: 1, duelTurn: 1, duelStage: 1 },
+    { sequence: 2, side: 'player', kind: 'e', op: 'update', distance: 2, turn: 1, visible: true, order: 2, duelTurn: 1, duelStage: 1 },
+    { sequence: 3, side: 'player', kind: 'b', op: 'action', distance: 1, order: 3, duelTurn: 1, duelStage: 1 },
   ]);
   assert.equal(Object.isFrozen(duel.snapshot.trapEvents), true);
 });
@@ -392,10 +392,10 @@ test('transform, cat state and stuffed toy events reach the scene in arrival ord
   receive(`005301${int(0)}`, `004c00${int(2)}01`, '005400', `005b01${int(3)}`);
   await settle();
   assert.deepEqual(duel.snapshot.standFormEvents, [
-    { sequence: 1, side: 'player', op: 'transform', type: 0 },
-    { sequence: 2, side: 'opponent', op: 'cat', index: 2, value: true },
-    { sequence: 3, side: 'opponent', op: 'restore' },
-    { sequence: 4, side: 'player', op: 'toys', count: 3 },
+    { sequence: 1, side: 'player', op: 'transform', type: 0, order: 1, duelTurn: 1, duelStage: 1 },
+    { sequence: 2, side: 'opponent', op: 'cat', index: 2, value: true, order: 2, duelTurn: 1, duelStage: 1 },
+    { sequence: 3, side: 'opponent', op: 'restore', order: 3, duelTurn: 1, duelStage: 1 },
+    { sequence: 4, side: 'player', op: 'toys', count: 3, order: 4, duelTurn: 1, duelStage: 1 },
   ]);
 
   // The fog: sc_set_field_status_event (SC66), sc_entrant_on_lost_in_the_fog_event (SC87) with the true distance
@@ -406,21 +406,21 @@ test('transform, cat state and stuffed toy events reach the scene in arrival ord
   receive(`005901${text('1,2')}`, '002903', `005801${int(3)}`);
   await settle();
   assert.deepEqual(duel.snapshot.standFormEvents.slice(4), [
-    { sequence: 5, side: 'player', op: 'field', kind: 1, power: 1, turn: 1 },
-    { sequence: 6, side: 'player', op: 'fog-on', distance: 4, truthDistance: 2 },
-    { sequence: 7, side: 'opponent', op: 'fog-on', distance: 4, truthDistance: 0 },
-    { sequence: 8, side: 'player', op: 'fog-light', range: [1, 2] },
-    { sequence: 9, side: 'player', op: 'hide-move', distance: 3 },
-    { sequence: 10, side: 'player', op: 'fog-off', distance: 3 },
+    { sequence: 5, side: 'player', op: 'field', kind: 1, power: 1, turn: 1, order: 5, duelTurn: 1, duelStage: 1 },
+    { sequence: 6, side: 'player', op: 'fog-on', distance: 4, truthDistance: 2, order: 6, duelTurn: 1, duelStage: 1 },
+    { sequence: 7, side: 'opponent', op: 'fog-on', distance: 4, truthDistance: 0, order: 7, duelTurn: 1, duelStage: 1 },
+    { sequence: 8, side: 'player', op: 'fog-light', range: [1, 2], order: 8, duelTurn: 1, duelStage: 1 },
+    { sequence: 9, side: 'player', op: 'hide-move', distance: 3, order: 9, duelTurn: 1, duelStage: 1 },
+    { sequence: 10, side: 'player', op: 'fog-off', distance: 3, order: 10, duelTurn: 1, duelStage: 1 },
   ]);
   // check_field_status_finish_turn: the true distance (SC40) comes before the fog's last field status.
   // With both sides hidden the first card's field status comes before the distance, which is still taken once.
   receive(`0042${int(1)}${int(1)}${int(1)}`, '002800', `0042${int(1)}${int(1)}${int(0)}`, '002802', '002803');
   await settle();
   assert.deepEqual(duel.snapshot.standFormEvents.slice(10), [
-    { sequence: 11, side: 'player', op: 'field', kind: 1, power: 1, turn: 1 },
-    { sequence: 12, side: 'player', op: 'field', kind: 1, power: 1, turn: 0 },
-    { sequence: 13, side: 'player', op: 'distance', distance: 2 },
+    { sequence: 11, side: 'player', op: 'field', kind: 1, power: 1, turn: 1, order: 11, duelTurn: 1, duelStage: 1 },
+    { sequence: 12, side: 'player', op: 'field', kind: 1, power: 1, turn: 0, order: 12, duelTurn: 1, duelStage: 1 },
+    { sequence: 13, side: 'player', op: 'distance', distance: 2, order: 13, duelTurn: 1, duelStage: 1 },
   ]);
 });
 

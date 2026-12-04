@@ -3222,6 +3222,8 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
   // Trap marks and triggers in arrival order; StandChara plays them without holding the view sequence.
   let trapEvents = Object.freeze([]);
   let standFormEvents = Object.freeze([]);
+  // Traps and stand forms share one arrival order: Flash queues both in the view sequence where they arrived.
+  let fieldEventOrder = 0;
   let fogShown = false;
   let hitPointEvents = Object.freeze([]);
   const weaponBonuses = {
@@ -5295,6 +5297,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
             startDistance = distance;
             standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
               sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: 'player', op: 'distance', distance,
+              order: ++fieldEventOrder, duelTurn: turn ?? 0, duelStage: buffStage(),
             })]);
             publishBattlePhase(true);
           }
@@ -5466,6 +5469,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         if (!kind || trap.distance < 1 || trap.distance > 3) return;
         trapEvents = Object.freeze([...trapEvents.slice(-63), Object.freeze({
           sequence: (trapEvents.at(-1)?.sequence ?? 0) + 1, side: player ? 'player' : 'opponent', kind, ...trap,
+          order: ++fieldEventOrder, duelTurn: turn ?? 0, duelStage: buffStage(),
         })]);
         combatChanged = Boolean(onStateChange);
         return;
@@ -5480,6 +5484,7 @@ function observeQuestBattle(socket, { inventoryId, questId, deckIndex }, slot, e
         else if (form.op === 'fog-off' && form.distance >= 1 && form.distance <= 3) startDistance = form.distance;
         standFormEvents = Object.freeze([...standFormEvents.slice(-63), Object.freeze({
           sequence: (standFormEvents.at(-1)?.sequence ?? 0) + 1, side: player ? 'player' : 'opponent', ...form,
+          order: ++fieldEventOrder, duelTurn: turn ?? 0, duelStage: buffStage(),
         })]);
         combatChanged = Boolean(onStateChange);
         return;
