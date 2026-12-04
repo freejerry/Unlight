@@ -55,8 +55,43 @@ pub fn format(t: NaiveDateTime) -> String {
     t.format(FORMAT).to_string()
 }
 
+/// A stored time as Sequel reads it (`Sequel.string_to_datetime` with
+/// `default_timezone = :utc`): the usual `YYYY-MM-DD HH:MM:SS.ffffff`, and also
+/// slashes, a `T`, minute or date-only precision, compact digits and an offset,
+/// which is applied. Unreadable text gives `None`.
 pub fn parse(s: &str) -> Option<NaiveDateTime> {
-    ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S%.f"]
-        .iter()
-        .find_map(|f| NaiveDateTime::parse_from_str(s.trim_end_matches(" UTC").trim_end_matches('Z'), f).ok())
+    let s = s.trim();
+    let s = s.strip_suffix(" UTC").or_else(|| s.strip_suffix('Z')).unwrap_or(s);
+    for f in ["%Y-%m-%d %H:%M:%S%.f%:z", "%Y-%m-%d %H:%M:%S%.f %z", "%Y-%m-%d %H:%M:%S%.f%z", "%Y-%m-%dT%H:%M:%S%.f%:z", "%Y-%m-%d %H:%M%:z"] {
+        if let Ok(t) = chrono::DateTime::parse_from_str(s, f) {
+            return Some(t.naive_utc());
+        }
+    }
+    let n = s.replace('/', "-").replacen('T', " ", 1);
+    for f in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y%m%d %H%M%S"] {
+        if let Ok(t) = NaiveDateTime::parse_from_str(&n, f) {
+            return Some(t);
+        }
+    }
+    chrono::NaiveDate::parse_from_str(&n, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0))
+}
+
+#[cfg(test)]
+mod parse_tests {
+    use super::parse;
+    #[test]
+    fn sequel_like_formats() {
+        let f = |s: &str| parse(s).map(|t| t.format("%Y-%m-%d %H:%M:%S%.f").to_string());
+        assert_eq!(f("2026-12-05 00:00").as_deref(), Some("2026-12-05 00:00:00"));
+        assert_eq!(f("2026/12/05 00:00:00").as_deref(), Some("2026-12-05 00:00:00"));
+        assert_eq!(f("2026-12-05 09:00:00+09:00").as_deref(), Some("2026-12-05 00:00:00"));
+        assert_eq!(f("2026-12-05 09:00:00 +0900").as_deref(), Some("2026-12-05 00:00:00"));
+        assert_eq!(f("2026-12-05").as_deref(), Some("2026-12-05 00:00:00"));
+        assert_eq!(f("20261205T010203").as_deref(), Some("2026-12-05 01:02:03"));
+        assert_eq!(f("2026-12-05T01:02:03Z").as_deref(), Some("2026-12-05 01:02:03"));
+        assert_eq!(f("2026-12-01 11:37:09.454821").as_deref(), Some("2026-12-01 11:37:09.454821"));
+        assert_eq!(f("2026-12-01 11:37:09 UTC").as_deref(), Some("2026-12-01 11:37:09"));
+        assert_eq!(f("garbage"), None);
+        assert_eq!(f(""), None);
+    }
 }
