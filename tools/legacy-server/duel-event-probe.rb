@@ -35,6 +35,7 @@
 #   light=WHO/RANGE  CharaCardEvent#in_the_fog_event for that entrant; RANGE is distances joined by "+", or empty
 #                    (sc_entrant_in_the_fog_event)
 #   hide=WHO/DIST    Entrant#hide_move_action (sc_entrant_hide_move_action)
+#   heal=WHO/POINTS  Entrant#healed_event on WHO's standing character (sc_entrant_healed_event)
 #   drain=WHO/SLOT   FinishSkillDrainFeatFinishEvent with feat power 5: WHO's standing character takes the foe's
 #                    feat in SLOT into its own slot 3 and leaves COFFIN_DAMAGE in its place, through
 #                    CharaCard#override_my_feats (sc_entrant_change_feat_event); the original restores both
@@ -135,6 +136,9 @@ module DuelEventProbe
         # Entrant#damaged_event on WHO's standing character; 99 ends a 1vs1 duel for the other side.
         who, points = value.split('/').map { |number| Integer(number) }
         @entrants[who].damaged_event(points)
+      when 'heal'
+        who, points = value.split('/').map { |number| Integer(number) }
+        @entrants[who].healed_event(points)
       when 'drain'
         who, slot = value.split('/').map { |number| Integer(number) }
         target_entrant = @entrants[1 - who]
