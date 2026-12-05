@@ -34,7 +34,7 @@
 | D21 | 欄位不足 | Raid／Game／RaidData `cs_avatar_use_item`、RaidData `cs_request_profound_hash`（空內容或 int 少一位元組），RaidData／RaidChat `cs_update_boss_hp`、Match `cs_create_room`（最後一個欄位少一位元組） | 缺的欄位變成 `nil` 照樣執行，回 `sc_error_no`（72、109、3）或 `sc_update_boss_hp(prf_id, 0)` | 整個命令忽略，不回覆（同 D3，這幾個命令在 0059eca 還沒照做） |
 | D22 | 快取重新整理 | Match `cs_add_quickmatch_list`、`cs_create_room`、加入房間（一般、CPU、CPU 快速比賽），之後同一連線的 `cs_achievement_clear_check` | 檢查行動力的 `duel_check_energy` 先呼叫 `Avatar#refresh`，清掉角色的關聯快取；下一次成就檢查從資料庫重讀成就清單，已過期而被移出角色的活動成就（例：288、429）不再出現 | `duel_check_energy` 只查 `avatars` 兩欄，沒有清掉 `Achievements` 的快取；下一次成就檢查仍列出這些成就（狀態 2） |
 | D23 | 快取重新整理 | Match 第一次 `cs_achievement_clear_check` 有達成成就時的下一次檢查（e6b03bb 帶入，72d44cc 已修） | 下一次檢查仍列出快取裡已過期的成就（狀態 2） | 第一次檢查結束時多清一次成就清單快取，過期成就不再列出 |
-| D24 | 關機 | Auth 收到 SIGTERM（`stack.sh down` 用 pkill，即 TERM） | `AuthServer.exit_server` 在 trap 裡呼叫 `Player.auth_off_all`，Sequel 丟 `ThreadError: can't be called from trap context`，`auth_off_all`、`logout_all` 都沒做，玩家狀態留在 1／2／3；重啟後 Auth 啟動時的 `auth_off_all` 只清掉 ST_AUTH，ST_LOGIN 的玩家仍可用舊工作階段直接進 Lobby | 關機時把所有玩家清成 0；重啟後舊工作階段進不了 Lobby |
+| D24 | 關機 | Auth 收到 SIGTERM（d5b57a22 已修）（`stack.sh down` 用 pkill，即 TERM） | `AuthServer.exit_server` 在 trap 裡呼叫 `Player.auth_off_all`，Sequel 丟 `ThreadError: can't be called from trap context`，`auth_off_all`、`logout_all` 都沒做，玩家狀態留在 1／2／3；重啟後 Auth 啟動時的 `auth_off_all` 只清掉 ST_AUTH，ST_LOGIN 的玩家仍可用舊工作階段直接進 Lobby | 關機時把所有玩家清成 0；重啟後舊工作階段進不了 Lobby |
 
 ## 每一項的細節與重現
 
@@ -312,7 +312,7 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - 第一次 `cs_achievement_clear_check` 裡 `check_time_over?` 把過期成就改成 `state=2`、`avatar_id=0`（移出這個角色），但快取裡的陣列還有這兩筆。中間沒有 refresh（例如換成 `cs_room_friend_check`）時兩邊都照快取回覆，一致。中間有上面任何一個命令時，原版第二次檢查重讀資料庫，`sc_update_achievement_info` 不含 288、429；Rust 仍列出它們（狀態 2）。
 - Rust `services/matching.rs` 的 `duel_check_energy` 只 `SELECT free_duel_count, energy`，沒有呼叫 `Achievements::refresh`（Lobby 的 `live_avatar.rs` 有這個機制，Match 沒用到）。6e5a283 也一樣，與 memcache 快取的修改無關。
 
-### D24 Auth 的 SIGTERM 關機處理（2ee927b）
+### D24 Auth 的 SIGTERM 關機處理（2ee927b；d5b57a22 已修）
 
 ```
 ./d24b.sh /tmp/fz/seed4.db 101 0-2 auth    # Auth 隨機序列後印出狀態不為 0 的玩家：執行中、TERM 之後、各自用關機後的資料庫重啟之後
@@ -323,6 +323,7 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 - TERM 之後：兩份原版不變；Rust 全部為 0。原版 `ruby-auth.out` 有 `player.rb:287:in auth_off_all` → `authserver.rb:213:in exit_server` → `ulserver.rb:32:in block in setup` 的 `ThreadError: can't be called from trap context`（Ruby 2.0 起 trap 裡不能拿 Mutex；Sequel 的 dataset 快取要拿）。Lobby、Quest 等其他服務的 `exit_server` 逐一 `logout` 線上玩家是成功的（`d24.sh SNAPSHOT USER lobby|quest`：三套的 `logout_at` 都寫入），只有 Auth 的整表更新失敗。
 - 重啟後：原版 Auth 啟動時呼叫 `auth_off_all`，ST_AUTH 被清掉，但 `2|1 3|1 4|1`（ST_LOGIN）留著；Rust 沒有。`d24c.sh`：原版用舊 `session_key` 直接 `negotiation` 進 Lobby 成功（`nego_cert`、`login_cert`、登入獎勵…），Rust 失敗。
 - 這是原版在本環境 Ruby 2.7.8 下的實際行為；若以 Ruby 1.9（trap 內可用 Mutex）為準則兩邊一致。是否照做請改寫方決定。
+- d5b57a22 重驗：TERM 後三套都留 `2|1 3|1 4|1 210|2 211|2 212|2`，各自重啟後兩邊都剩 `2|1 3|1 4|1`；`d24c.sh` 兩邊都能用舊 `session_key` 進 Lobby。一致。
 
 ## 以最新 rust-backend 重驗（第三輪）
 
@@ -448,6 +449,15 @@ Lobby、Data、Quest、Chat、Watch、RaidRank、GlobalChat 沒有不同（D3 �
 第十輪（rust-backend 56f0508，伺服器同 2ee927b）：
 
 - 時間邊界（`stack.sh` 的 `FZ_FAKETIME`：三套伺服器都掛 libfaketime，共用一個偏移檔，單調時鐘不動；`difffuzz.py` 的 `FZ_TIMEFILE`／`FZ_TIMETARGETS`：每名玩家開始前把時鐘跳到下一個目標前 20 秒）：目標為 2026-12-31 15:00 UTC（日本跨年）前後、2027-01-01 00:00 UTC、2027-01-03 15:00 與 01-04 00:00（跨週）、跨月、2028-02-28 15:00（閏年）。`run.sh tj1 seed4.db --seed 101 --players 0-39 --steps 60 --services lobby,data,quest,auth --exclude cs_draw_lot,cs_clamps_click`：40 名玩家只有隨機登入獎勵造成的不同（兩份原版彼此也不同）；資料庫差異除了登入獎勵的編號錯開，就是 `players.state`，查下去是 D24。
+
+第十一輪（rust-backend d5b57a22，建置 `/tmp/fz/rs_new9_target`；部分先在 2ee927b 跑過，換版後重跑）：
+
+- Raid 多人同打一隻首領：
+  - `raidconc.sh`（`raidconc.py`，鎖步：Ruby 畫面決定命令，三套送同一個命令）在並行下沒有意義：原版每場對戰開始時 `srand(FZ_DUEL_SEED)` 重設整個程序共用的亂數，12 場同時進行時抽亂數的先後由時序決定；Rust 的 `UNLIGHT_DUEL_SEED` 是每場各自一份。結果 Rust 12 場的先攻都相同，兩份原版彼此也不同（12 人中 10 人 nd）。不固定種子（`RC_NOSEED=1`）時三套手牌不同，鎖步命令在 Rust、Ruby2 上多半無效，打不出傷害。這些都是測試方法造成的，不是差異。
+  - 改用 `raidsolo.sh`（`raidsolo.py`）：每套各自依自己的畫面出牌，12 人 × 3 套同時開打。快照 `raid_race2.db`：`raid_shared.db`（全部 profound_inventory 指向同一隻首領）＋行動卡全部改成上劍 9、下槍 9＋玩家角色卡 HP 60＋`profound_logs` 預先記到首領只剩 10 HP。`raidcheck.py` 逐套檢查：三套都只有一名擊倒者（`profound_inventories.defeat` 一筆、`profounds.defeat_avatar_id` 是同一人、`state` 2），擊倒那筆是最後一筆 `profound_logs`，每人 `damage_count` 等於自己的紀錄合計，擊倒後其他人的對戰都結束。2ee927b（rsolo1）與 d5b57a22（rsolo2）各跑一次，Rust 的多執行緒都沒有出現重複擊倒或漏記。
+- 同一角色同時登入多個服務（`multisvc.py`、`multisvc_alt.sh`）：一名玩家同時開 Lobby、Quest、Data 三條連線，60 步隨機命令交錯送到不同連線（偏重商店購買、道具使用、取得任務、任務開始／放棄／刪除、送任務、角色資訊），每步之後對其他連線也做一次 keep-alive 屏障，比對其他連線收到的推送。原版每個服務是不同程序、各自有一份角色快取，這裡看的是一邊改了、另一邊讀或存舊資料時的行為。快照先把 `players.login_at` 設成現在，避開隨機登入獎勵。20 人（ms1：2ee927b；ms2：d5b57a22）加 10 人重跑（ms3）：沒有任何非亂數的回覆差異。資料庫差異逐筆追過都是亂數：取得任務抽到的任務（`qprobe.sh` 直接對原版連抽 4 次，結果 21389–21392 都有）、發現的渦（`profound_datas.finder_start_point` 隨抽到的渦而定）、`cs_draw_lot` 的道具數造成的編號錯開。
+- D24 與時間修正（d5b57a22）：D24 重驗一致（見上）。時間邊界那輪用 `tj.sh tj2` 重跑（40 名玩家、10 個跨年／跨週／跨月／閏年時點）：3 個非 nd 的步驟都是前面隨機登入獎勵造成的 inv_id 錯開（同一筆成就獎勵，編號差 1～3；不存在的卡片 id 因而在 Rust 回錯誤 6），與 tj1 同類，沒有新差異。
+- 這一輪新增的工具：`raidsolo.py`／`raidsolo.sh`、`multisvc.py`／`multisvc_alt.sh`（`FZ_ALLSTEPS=1` 印每一步，`=2` 連三套回覆一起印）、`qprobe.py`／`qprobe.sh`、`tj.sh`；`raidconc.sh` 加 `RC_DB`、`RC_NOSEED`，`raidcheck.py` 加擊倒者檢查。
 
 ## 沒有涵蓋
 
