@@ -116,7 +116,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -124,7 +125,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 24
+      "cueDepth": 24,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 31,
+          "toFrame": 31
+        }
+      ]
     },
     {
       "startFrame": 33,
@@ -151,7 +159,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -182,6 +191,13 @@
           "y": 43,
           "depth": 12
         }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 50,
+          "toFrame": 50
+        }
       ]
     },
     {
@@ -209,7 +225,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -240,6 +257,13 @@
           "y": 43,
           "depth": 12
         }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 69,
+          "toFrame": 69
+        }
       ]
     },
     {
@@ -267,7 +291,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -298,6 +323,13 @@
           "y": 19,
           "depth": 12
         }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 88,
+          "toFrame": 88
+        }
       ]
     },
     {
@@ -325,7 +357,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -333,7 +366,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 24
+      "cueDepth": 24,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 99,
+          "toFrame": 99
+        }
+      ]
     },
     {
       "startFrame": 101,
@@ -360,7 +400,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -368,7 +409,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 24
+      "cueDepth": 24,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 115,
+          "toFrame": 115
+        }
+      ]
     },
     {
       "startFrame": 117,
@@ -395,7 +443,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -403,7 +452,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 24
+      "cueDepth": 24,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 139,
+          "toFrame": 139
+        }
+      ]
     },
     {
       "startFrame": 141,
@@ -430,7 +486,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -438,7 +495,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 24
+      "cueDepth": 24,
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 154,
+          "toFrame": 154
+        }
+      ]
     },
     {
       "startFrame": 156,
@@ -465,7 +529,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -508,6 +573,13 @@
           "x": 348,
           "y": 541,
           "depth": 16
+        }
+      ],
+      "choices": [
+        {
+          "button": "continue-preview",
+          "fromFrame": 195,
+          "toFrame": 195
         }
       ]
     },
@@ -565,5 +637,17 @@
     "item-hold-base-196.webp": "dfdc48487628b13b3be305b1fb691d76af348d443c77e2c906a302b02aa683a2",
     "item-play-197-210.webp": "9fb2887826ee85f253ce3c43caae172d74dc8019ad20a014ea8b2d1d11cafb57",
     "item-stop-210.webp": "fe79067f1634df9fb6424703256fa8ae2b99ffac3b111bb446a2bf8ce7b60762"
+  },
+  "buttons": {
+    "continue-preview": {
+      "hoverOnly": true,
+      "depth": 34,
+      "hit": [
+        0,
+        0,
+        760,
+        680
+      ]
+    }
   }
 }
