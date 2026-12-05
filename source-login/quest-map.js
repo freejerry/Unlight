@@ -1477,7 +1477,7 @@ function rowText(row, className, value) {
   return label;
 }
 
-function createQuestRow(item, definitions, receiptTime, timers, showHelp, selectedId) {
+function createQuestRow(item, definitions, receiptTime, timers, selectedId) {
   const row = document.createElement('li');
   row.dataset.inventoryId = String(item.inventoryId);
   row.dataset.questId = String(item.questId);
@@ -1504,19 +1504,15 @@ function createQuestRow(item, definitions, receiptTime, timers, showHelp, select
     row.append(image('quest-row-ap.png', 'quest-map-row-ap-art'));
     rowText(row, 'quest-map-row-ap', undiscovered ? '?' : `x${definition.ap}`);
   }
-  let helpId;
-  if (showHelp && definition && (definition.caption || name)) {
-    const tooltip = rowText(row, 'quest-map-row-tooltip', definition?.caption || name);
-    helpId = tooltip.id = `quest-map-row-help-${item.inventoryId}`;
-    tooltip.setAttribute('role', 'tooltip');
-  }
+  // QuestItem sets its Flex help tip to quest.caption; an empty caption leaves an empty tip that stops the walk up.
+  row.dataset.help = definition?.caption ?? '';
   if (!undiscovered && detailStatuses.has(item.status)) {
     const button = document.createElement('button');
     button.className = 'quest-map-row-open';
     button.type = 'button';
     button.setAttribute('aria-label', name);
     button.setAttribute('aria-controls', 'quest-map-detail');
-    button.setAttribute('aria-describedby', helpId ? `${statusLabel.id} ${helpId}` : statusLabel.id);
+    button.setAttribute('aria-describedby', statusLabel.id);
     if (item.inventoryId === selectedId) button.setAttribute('aria-current', 'true');
     row.append(button);
   } else if (item.status === 4) {
@@ -1526,10 +1522,10 @@ function createQuestRow(item, definitions, receiptTime, timers, showHelp, select
     button.type = 'button';
     button.dataset.questAction = 'drop';
     button.setAttribute('aria-label', `刪除 ${name}`);
-    button.setAttribute('aria-describedby', helpId ? `${statusLabel.id} ${helpId}` : statusLabel.id);
+    button.setAttribute('aria-describedby', statusLabel.id);
     row.append(button);
-  } else if (helpId) {
-    row.setAttribute('aria-describedby', helpId);
+  } else if (row.dataset.help) {
+    row.setAttribute('aria-description', row.dataset.help);
     row.tabIndex = 0;
   }
   const expiry = (item.receivedAt ?? receiptTime) + Math.max(0, item.findSeconds) * 1000;
@@ -1620,7 +1616,9 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
       // QuestDeck holds a CharaCardDeckClip with its own tip; the deck name label falls back to QuestDeck's.
       ['#quest-map-deck :is(.quest-map-deck-case, .quest-map-deck-tab, .quest-map-deck-tab > img)', '所擁有的牌組。\n顯示牌組中的卡片。'],
       ['#quest-map-active-deck-name', '在任務中使用的牌組。'],
-      ['.quest-map-list', node => (node.querySelector('#quest-map-inventory > li:hover') ? '' : '現在可以開始的任務一覽。')],
+      // A row's mouse area starts at x24 (its ::before); the state icon left of it belongs to QuestList.
+      ['#quest-map-inventory > li', (node, x) => (x < 24 ? '' : node.dataset.help || null)],
+      ['.quest-map-list', '現在可以開始的任務一覽。'],
       ['#quest-map-progress, #quest-map-progress > *', '當前攻略地區的任務完成度。'],
     ],
     enabled: () => getPreferences().toolTip && !view.querySelector('dialog[open]'), signal,
@@ -1670,10 +1668,9 @@ export function mountQuestMap(host, { session, snapshot, scene, onBack, onAlert,
     const pages = Math.max(1, Math.ceil(latest.rows.length / pageSize));
     page = Math.min(page, pages - 1);
     const pageRows = latest.rows.slice(page * pageSize, (page + 1) * pageSize);
-    const showHelp = getPreferences().toolTip;
     const focused = document.activeElement;
     const rowFocus = inventory.contains(focused) ? focused.closest('li')?.dataset.inventoryId : null;
-    const items = pageRows.map(row => createQuestRow(row, definitions, latest.receivedAt, timers, showHelp, details.inventoryId));
+    const items = pageRows.map(row => createQuestRow(row, definitions, latest.receivedAt, timers, details.inventoryId));
     inventory.replaceChildren(...items);
     if (rowFocus) {
       const restored = items.find(item => item.dataset.inventoryId === rowFocus);

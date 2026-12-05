@@ -539,27 +539,6 @@
 .quest-map-row-ap { left: 272px; width: 24px; }
 .quest-map-row-timer { left: 100px; width: 100px; text-align: right; font-variant-numeric: tabular-nums; pointer-events: none; }
 
-#quest-map-inventory .quest-map-row-tooltip {
-  display: none;
-  top: 100%;
-  right: 0;
-  z-index: 1;
-  width: max-content;
-  max-width: 264px;
-  padding: 3px 5px;
-  border: 1px solid #878785;
-  background: #282725;
-  color: #f7f0e4;
-  line-height: 1.4;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-}
-
-#quest-map-inventory > li:is(:hover, :focus-visible, :has(> .quest-map-row-open:focus-visible)) .quest-map-row-tooltip {
-  display: block;
-}
-
 .quest-map-row-open { inset: 0 0 auto 24px; width: auto; height: 21px; padding: 0; border: 0; background: transparent; cursor: default; pointer-events: auto; }
 
 #quest-map-capacity {
