@@ -58,7 +58,7 @@
 - Flex 元件的樣式若沒有 `fontFamily`，Flash 以裝置文字繪製；繁中版在 Ruffle 以 `--tcn-device-font` 指定的 cwTeX 明體（`cwming.ttf`）顯示，中英文與數字都是這套字。先前 Ruffle 沒有帶這個選項，中文全是空白，所以新版在沒有專用子集的地方一直用系統黑體（`--interface-font`）。
 - 現在 `--interface-font` 以 `source-login/fonts/device.woff` 為首選：`tools/legacy-web/extract_device_font.py <cwming.ttf> <game_dev2.db> <輸出>` 把 cwming 切到 ActionScript 的 `CONFIG::LOCALE_TCN` 字串、主檔文字欄位與新版模組用到的 3731 個字，缺字才退回系統字型。
 - 以帶字型的 Ruffle 重拍大廳、商店、牌組、道具、圖書館、對戰大廳並排比對：商店價格與分頁、排行榜、圖書館名單、牌組欄位等文字的字形與位置與 Flash 一致。牌組的排序與抽出下拉選單收合時改成 Flash 的樣子（沒有箭頭、10 px 裝置字貼左上、較深的漸層）；展開的清單仍是瀏覽器原生選單。
-- 任務地圖與任務戰鬥也並排比對：任務地圖下方的牌組名稱改為紅字白描邊（`GlowFilter(0xffffff, 1, 2, 2, 16, 1)`），戰鬥紀錄的 All／Chat／Game 分頁補上 `ChatTab` 的字距 2；角色名、技能名、Quest 標籤、紀錄內文與 Flash 一致。
+- 任務地圖與任務戰鬥也並排比對：任務地圖下方的牌組名稱改為紅字白描邊（`GlowFilter(0xffffff, 1, 2, 2, 16, 1)`），戰鬥紀錄的 All／Chat／Game 分頁補上 `ChatTab` 的字距 2；角色名、技能名、Quest 標籤、紀錄內文與 Flash 一致。 Raid 畫面用同一個 `QuestDeck` 標籤，原本以 22px 行高置中，字比 Flash 低 4px；2026-12-05 改成和任務地圖相同的裝置字型位置。
 
 ## 視窗在背景時持續運作
 
