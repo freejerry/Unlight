@@ -42,7 +42,8 @@ pub async fn connect_server(path: &str) -> anyhow::Result<SqlitePool> {
 
 async fn connect_with(path: &str, max: u32) -> anyhow::Result<SqlitePool> {
     let opts = SqliteConnectOptions::from_str(&format!("sqlite://{path}"))?
-        .create_if_missing(false)
+        // The SQLite adapter creates a missing database file.
+        .create_if_missing(true)
         // Sequel 4.49 sqlite adapter: `db.busy_timeout(opts.fetch(:timeout, 5000))`, and DB.connect gives no :timeout.
         .busy_timeout(std::time::Duration::from_millis(5000))
         // Sequel's SQLite adapter turns this on for every connection: LIKE is case sensitive.
@@ -146,7 +147,13 @@ pub async fn ensure_models(pool: &SqlitePool) -> anyhow::Result<()> {
     let mut conn = pool.acquire().await?;
     for m in MODEL_MIGRATIONS.as_array().unwrap() {
         if m["loaded"] == true {
-            ensure_model(&mut conn, m).await?;
+            // `create_table unless table_exists?`: the check and the create run back to back in each Ruby
+            // process, one model file after another; here they are one write transaction, so that servers
+            // started together on a new database do not both create a table between check and create.
+            sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
+            let r = ensure_model(&mut conn, m).await;
+            sqlx::query(if r.is_ok() { "COMMIT" } else { "ROLLBACK" }).execute(&mut *conn).await?;
+            r?;
         }
     }
     Ok(())

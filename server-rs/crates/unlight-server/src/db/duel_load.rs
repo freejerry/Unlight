@@ -513,6 +513,11 @@ pub async fn initialize_cpu_decks(pool: &SqlitePool) -> anyhow::Result<()> {
     const SCT_WEAPON: i64 = 0;
     const SCT_EQUIP: i64 = 1;
     const SCT_EVENT: i64 = 2;
+    // `CpuCardData.all.each`: with no CPU data the CPU player is never looked up.
+    let n_ccd: i64 = sqlx::query_scalar("SELECT count(*) FROM cpu_card_datas").fetch_one(pool).await?;
+    if n_ccd == 0 {
+        return Ok(());
+    }
     let cpu = match cpu_avatar_id(pool).await? {
         Some(a) => a,
         None => {

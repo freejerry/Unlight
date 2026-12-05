@@ -77,3 +77,7 @@
 - D30: every Ruby entry file calls `EM.set_descriptor_table_size(10000)` (soft RLIMIT_NOFILE 10000, hard raised
   when lower and allowed). Rust main does the same (`net::set_rlimit_nofile`). Started under `ulimit -Sn 1024`
   (hard 20000): /proc limits 10000/20000 like Ruby's Lobby, 1100 idle Lobby connections and a login still succeeds.
+- D31 (new database): the SQLite adapter creates a missing file (create_if_missing), initialize_CPU_deck looks up
+  the CPU player only inside `CpuCardData.all.each`, and each model's table check + create is one IMMEDIATE
+  transaction so that 13 servers started at once on a new file do not race. 13 services on a missing and on a
+  0-byte file: all alive, 73 tables, no players.
