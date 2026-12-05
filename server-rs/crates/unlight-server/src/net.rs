@@ -67,10 +67,21 @@ pub fn spawn_signal_watch() {
     tokio::spawn(async {
         #[cfg(unix)]
         {
-            let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) else { return };
+            use tokio::signal::unix::{signal, SignalKind};
+            let Ok(mut term) = signal(SignalKind::terminate()) else { return };
+            // Ruby raises SignalException for USR1, USR2 and ALRM (no trap set): like INT's
+            // Interrupt it leaves `EM.run`, whose teardown unbinds every connection.
+            let (Ok(mut usr1), Ok(mut usr2), Ok(mut alrm)) =
+                (signal(SignalKind::user_defined1()), signal(SignalKind::user_defined2()), signal(SignalKind::alarm()))
+            else {
+                return;
+            };
             tokio::select! {
                 _ = term.recv() => request_stop(Stop::Term),
                 _ = tokio::signal::ctrl_c() => request_stop(Stop::Interrupt),
+                _ = usr1.recv() => request_stop(Stop::Interrupt),
+                _ = usr2.recv() => request_stop(Stop::Interrupt),
+                _ = alrm.recv() => request_stop(Stop::Interrupt),
             }
         }
         #[cfg(not(unix))]
@@ -176,6 +187,11 @@ impl<C> ConnCtx<C> {
     }
 
     fn flush(&mut self) {
+        if crate::db::trap_raised() {
+            // The reactor is being torn down: queued data never reaches the socket.
+            self.pending.clear();
+            return;
+        }
         for f in self.pending.drain(..) {
             let _ = self.out.send(f);
         }
@@ -324,9 +340,13 @@ pub async fn serve<S: Service>(service: Arc<S>, listener: TcpListener) -> anyhow
     let reactor = if how == Stop::Term { Some(REACTOR.lock().await) } else { None };
     if how == Stop::Term {
         crate::db::set_in_trap(true);
-        match service.exit_server().await {
-            Ok(()) => logout = service.exit_logs_out(),
-            Err(e) => tracing::error!("{}: [exit_server] {e:#}", service.name()),
+        tokio::select! {
+            r = service.exit_server() => match r {
+                Ok(()) => logout = service.exit_logs_out(),
+                Err(e) => tracing::error!("{}: [exit_server] {e:#}", service.name()),
+            },
+            // The ThreadError leaves `exit_server` where it is.
+            _ = crate::db::trap_raised_wait() => {}
         }
     }
     let _ = conn_stop.send((how, logout));
@@ -494,8 +514,20 @@ async fn exit_logouts<S: Service>(
         // `serve` holds the reactor for the whole `exit_server`.
         let _one = EXITING.lock().await;
         for _ in 0..service.exit_logouts(ctx.id) {
-            service.logout(conn, ctx).await;
-            service.after(conn, ctx).await;
+            // A logout that raised in the trap ended `exit_server`'s `each_value`.
+            if crate::db::trap_raised() {
+                break;
+            }
+            let raised = tokio::select! {
+                _ = async {
+                    service.logout(conn, ctx).await;
+                    service.after(conn, ctx).await;
+                } => false,
+                _ = crate::db::trap_raised_wait() => true,
+            };
+            if raised {
+                break;
+            }
         }
         ctx.flush();
     }

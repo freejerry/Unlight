@@ -43,13 +43,20 @@ pub async fn connect_server(path: &str) -> anyhow::Result<SqlitePool> {
 async fn connect_with(path: &str, max: u32) -> anyhow::Result<SqlitePool> {
     let opts = SqliteConnectOptions::from_str(&format!("sqlite://{path}"))?
         .create_if_missing(false)
-        .busy_timeout(std::time::Duration::from_secs(10))
+        // Sequel 4.49 sqlite adapter: `db.busy_timeout(opts.fetch(:timeout, 5000))`, and DB.connect gives no :timeout.
+        .busy_timeout(std::time::Duration::from_millis(5000))
         // Sequel's SQLite adapter turns this on for every connection: LIKE is case sensitive.
         .pragma("case_sensitive_like", "1");
     Ok(SqlitePoolOptions::new()
         .max_connections(max)
-        .before_acquire(|_, _| Box::pin(async { trap_check().map(|_| true) }))
-        .after_connect(|_, _| Box::pin(async { trap_check() }))
+        .before_acquire(|_, _| Box::pin(async {
+            trap_check().await;
+            Ok(true)
+        }))
+        .after_connect(|_, _| Box::pin(async {
+            trap_check().await;
+            Ok(())
+        }))
         .connect_with(opts)
         .await?)
 }
@@ -61,15 +68,41 @@ pub fn set_in_trap(on: bool) {
     IN_TRAP.store(on, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Set once a database use inside the trap raised.
+static TRAP_RAISED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// True after `ThreadError` left `exit_server`: the exception is on its way out of `EM.run`.
+pub fn trap_raised() -> bool {
+    TRAP_RAISED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Sequel's connection pool takes a Mutex, which Ruby (2.0 and later) refuses in a trap handler:
-/// `ThreadError: can't be called from trap context` leaves the trap and ends the process before
-/// EventMachine writes anything more. The first database use inside `exit_server` does the same.
-fn trap_check() -> Result<(), sqlx::Error> {
+/// `ThreadError: can't be called from trap context` is raised at the first database use inside
+/// `exit_server` and leaves the trap (the rest of `exit_server` does not run). The exception then
+/// leaves `EM.run`, whose teardown unbinds every open connection outside the trap (there the
+/// database works again), writes nothing more to the sockets, and the process ends.
+async fn trap_check() {
     if IN_TRAP.load(std::sync::atomic::Ordering::SeqCst) {
-        tracing::error!("ThreadError: can't be called from trap context");
-        std::process::exit(1);
+        if !TRAP_RAISED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            tracing::error!("ThreadError: can't be called from trap context");
+        }
+        TRAP_NOTIFY.notify_waiters();
+        // The code that used the database is abandoned here (`trap_raised_wait` callers drop it).
+        std::future::pending::<()>().await;
     }
-    Ok(())
+}
+
+static TRAP_NOTIFY: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Resolves once a database use inside the trap raised.
+pub async fn trap_raised_wait() {
+    loop {
+        let n = TRAP_NOTIFY.notified();
+        if trap_raised() {
+            return;
+        }
+        n.await;
+    }
 }
 
 /// `DB.transaction do ... end`: `BEGIN` now; `transaction_end` commits

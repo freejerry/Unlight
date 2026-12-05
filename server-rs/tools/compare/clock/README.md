@@ -48,3 +48,8 @@
 - `../frame/rawframe.py RUBYPORT RUSTPORT [CASES]`: raw client framing on Auth (split frames, length 0/1, missing
   newline, 15000/20000-byte bodies, invalid command numbers up to the ErrorMAX disconnect, 4000 keep-alives in one
   write). 24 cases, raw reply bytes and close state identical. `len1_then_ka` ends both reactors (stage goes down).
+- `sigcmp.sh SIG SVC...`: cq logged in to Auth and SVC, every service of both stacks gets SIG; player row and all
+  tables (time columns too) compared. D26-D27 (2026-12-05): TERM lobby/match/quest/raid-data/data/chat/raid, USR1,
+  USR2, ALRM, INT all identical; every process ends.
+- `../cmd-cov/chaosduel.sh TAG CHAOS_SEED [PCT]`: seeded first quest duel with `PROBE_CHAOS` (repeated and
+  out-of-phase duel commands, odd card ids). 2026-12-05: 20 of 24 runs identical, the rest rerun below.

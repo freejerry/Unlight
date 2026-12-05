@@ -761,6 +761,52 @@ async fn game_conn(
 }
 
 /// Encode a command from its name and comma-separated field values.
+/// `PROBE_CHAOS=seed,pct`: after each duel message, with pct percent chance, one extra quest duel command is put
+/// among the autoplay replies (a repeat of one of them, or a command of any phase with hand or odd values), so that
+/// repeated and out-of-phase commands are compared. The choices depend only on the seed and the messages received.
+fn chaos_init() -> Option<(u64, u64)> {
+    let v = std::env::var("PROBE_CHAOS").ok()?;
+    let (a, b) = v.split_once(',').unwrap_or((&v, "30"));
+    Some((a.parse::<u64>().ok()?.wrapping_mul(0x9E3779B97F4A7C15) | 1, b.parse().ok()?))
+}
+
+fn chaos(st: &mut Option<(u64, u64)>, replies: &mut Vec<String>, hand: &[(i64, bool)]) {
+    let Some((x, pct)) = st else { return };
+    let mut roll = |n: u64| -> u64 {
+        *x ^= *x << 13;
+        *x ^= *x >> 7;
+        *x ^= *x << 17;
+        *x % n
+    };
+    if roll(100) >= *pct {
+        return;
+    }
+    let card = |r: &mut dyn FnMut(u64) -> u64| -> i64 {
+        if !hand.is_empty() && r(5) != 0 { hand[r(hand.len() as u64) as usize].0 } else { [0, 1, 99999][r(3) as usize] }
+    };
+    let b = |r: &mut dyn FnMut(u64) -> u64| if r(2) == 0 { "true" } else { "false" };
+    let k = roll(16);
+    let cmd = match k {
+        0 | 1 if !replies.is_empty() => replies[roll(replies.len() as u64) as usize].clone(),
+        0 | 1 | 2 => format!("cs_set_direction={}", roll(3) as i64 - 1),
+        3 => format!("cs_move_card_add={},{},{}", card(&mut roll), roll(4), b(&mut roll)),
+        4 => format!("cs_move_card_remove={},{}", card(&mut roll), roll(4)),
+        5 => format!("cs_attack_card_add={},{},{}", card(&mut roll), roll(4), b(&mut roll)),
+        6 => format!("cs_attack_card_remove={},{}", card(&mut roll), roll(4)),
+        7 => format!("cs_deffence_card_add={},{},{}", card(&mut roll), roll(4), b(&mut roll)),
+        8 => format!("cs_deffence_card_remove={},{}", card(&mut roll), roll(4)),
+        9 => format!("cs_card_rotate={},{},{},{}", card(&mut roll), roll(3), roll(4), b(&mut roll)),
+        10 => "cs_init_done=;".into(),
+        11 => format!("cs_move_done={};;", roll(3)),
+        12 => "cs_attack_done=;".into(),
+        13 => "cs_deffence_done=;".into(),
+        14 => format!("cs_chara_change={}", roll(3)),
+        _ => ["cs_start_ok", "cs_result_up", "cs_result_down", "cs_result_cancel", "cs_retry_reward"][roll(5) as usize].into(),
+    };
+    let at = roll(replies.len() as u64 + 1) as usize;
+    replies.insert(at, cmd);
+}
+
 fn encode_request(table: &[CommandDef], spec: &str) -> anyhow::Result<Vec<u8>> {
     use unlight_protocol::wire::{FieldType, Side, Writer};
     // `~name=v1,..`: a short body holding only the values given (the rest of
@@ -949,6 +995,7 @@ async fn main() -> anyhow::Result<()> {
     let mut duel_done = false;
     let (mut in_duel, mut plan_commands, mut plan_replies) = (false, Vec::<serde_json::Value>::new(), Vec::<serde_json::Value>::new());
     let mut exit_now = false;
+    let mut chaos_rng = chaos_init();
     loop {
         if exit_now {
             break;
@@ -1002,7 +1049,10 @@ async fn main() -> anyhow::Result<()> {
                 let _ = room_tx.send(room.clone());
             }
         }
-        let replies = if args.autoplay && args.game.is_none() { auto.react(def.name, &values) } else { Vec::new() };
+        let mut replies = if args.autoplay && args.game.is_none() { auto.react(def.name, &values) } else { Vec::new() };
+        if in_duel || def.name.ends_with("_duel_start") {
+            chaos(&mut chaos_rng, &mut replies, &auto.hand);
+        }
         if def.name == "sc_three_to_three_duel_start" || def.name == "sc_one_to_one_duel_start" {
             in_duel = true;
         }
