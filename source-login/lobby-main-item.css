@@ -132,7 +132,10 @@
   overflow-wrap: anywhere;
 }
 
+/* BaseItemListPanel._selectItemCaption is an mx Text, selectable by default: an I-beam over its 165x100 box. */
 #lobby-main-item-caption { text-align: left; }
+:is(#lobby-main-item-caption, #lobby-main-item-caption-area) { cursor: text; user-select: text; pointer-events: auto; }
+#lobby-main-item-caption-area { position: absolute; }
 
 /* The visible extension of item_inventory_ch.swf's authored gray fill behind the capacity plate. */
 #lobby-main-item-capacity-extension { position: absolute; }

@@ -278,6 +278,8 @@ export function mountLobbyMainItem(host, { session, signal, onBack, onItemUsed, 
     listen(next, 'click', () => changePage((current, count) => (current + 1) % count));
     listen(last, 'click', () => changePage((current, count) => count - 1));
 
+    // The caption is an mx Text: its I-beam box stays even while nothing is selected.
+    place(add(paneContent, 'span', 'caption-area'), ...detailPositions.caption);
     const details = add(paneContent, 'section', 'detail');
     const selectedIcon = add(details, 'div', 'detail-icon');
     const fields = {};
