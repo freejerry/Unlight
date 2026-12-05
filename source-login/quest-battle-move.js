@@ -1,7 +1,7 @@
 import { BATTLE_CARD_ART, renderActionCard, withCardValues } from './battle-card.js';
 import { playQuestBattleEffect } from './bgm.js';
 import { getPreferences } from './preferences.js';
-import { BATTLE_FPS, followStageRate, stageFpsAt, stageMsBetween } from './stage-clock.js';
+import { BATTLE_FPS, followStageRate, stageFpsAt, stageMsBetween, waitStageFrames } from './stage-clock.js';
 
 const art = new URL('./quest-art/', import.meta.url);
 const directions = [
@@ -325,17 +325,20 @@ export function createCoveredOpponentCards(hands, signal) {
         if (!live() || node.parentNode !== table) return;
         playQuestBattleEffect('reveal', signal);
         if (painted) {
+          // ActionCardClip.flip selects the static front frame with ActionCardFrame.onReverse.
           node.style.zIndex = String(tableCount + 1);
-          if (!reduced) await animate(node, [{ scale: '1 1' }, { scale: '.02 1' }], 50, signal);
-          if (!live() || node.parentNode !== table) return;
           node.width = face.width;
           node.height = face.height;
           node.getContext('2d').drawImage(face, 0, 0);
           node.dataset.revealedEventCardId = String(revealedId);
           node.dataset.up = 'true';
-          if (!reduced) await animate(node, [{ scale: '.02 1' }, { scale: '1 1' }], 50, signal);
-        } else if (!reduced) await wait(100, signal);
-        if (!reduced) await wait(300, signal);
+        }
+        if (!reduced) {
+          // FoeHand's openCard waits 100 ms, then next(waitEnd) runs on the next ENTER_FRAME and waits 300 ms.
+          await wait(100, signal);
+          await waitStageFrames(1, signal);
+          await wait(300, signal);
+        }
       } else if (!reduced) await wait(400, signal);
       if (!live() || node.parentNode !== table) return;
       await throwQuestCard(node, tableCount - 1, { signal, live, animate, wait });
