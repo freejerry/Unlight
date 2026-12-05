@@ -33,3 +33,10 @@ EXIT_TURN, logs in again (RaidData notices, boss HP, inventory), fights again, g
 and RaidRank for one profound. 2026-12-05: every reply identical in both states, tables identical; with both
 starting together (`rdrew0`, DELAY_B=0) the reward rows are the same set, only the id order differs by which login
 finished first.
+
+Boss buffs: `bufseed.sh CLK "id:value:turn:limit_offset ..."` writes profound 990's buffs into both caches (Ruby
+Marshal hash with Time limits, Rust JSON in microseconds), `bufseed.sh 0 "" read` prints both. Use it as
+`AFTER='./bufseed.sh ...' ./concboss.sh` (AFTER runs after the cache flush). 2026-12-05: applied at duel start,
+expired ones removed, non-limit ids 18/21/26 kept with a negative limit_time (sent as u32), `exact now == limit`
+kept, fractional limits truncated (59.5 → 59), and the cure-event reset to {}: identical (41 and 280 replies).
+A pinned clock stalls the boss duel after init on both servers (the duel timers read the clock); use REALCLK=1.
