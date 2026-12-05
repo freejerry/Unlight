@@ -24,3 +24,7 @@ draw; Rust gave each duel its own generator. Now `rule::rng::duel_rng` shares th
 UNLIGHT_DUEL_SEED still gives a duel its own). 2026-12-05: cq alone (with and without the kill) identical; two
 players to the kill identical when both sides' 1 s AI timer phase puts cq2's turns on the same tick offset
 (DELAY_B=0.9 run). Otherwise the numbers differ only because the AI tick phase differs between the two servers.
+
+`dropboss.sh TAG [EXIT_TURN]` (`GAP=0` reconnects at once): cq drops the Raid connection at the move phase of
+EXIT_TURN, logs in again (RaidData notices, boss HP, inventory), fights again, gives up. 2026-12-05: turns 2, 3
+(GAP=0) and 4, every step identical.
