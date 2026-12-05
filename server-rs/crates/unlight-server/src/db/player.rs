@@ -20,11 +20,17 @@ pub struct Player {
     pub verifier: Option<String>,
     pub role: Option<i64>,
     pub state: Option<i64>,
+    /// The in-memory `state` is `true`/`false` (see [`Rb`]).
+    #[sqlx(skip)]
+    pub state_b: Option<bool>,
     pub login_at: Option<String>,
     pub logout_at: Option<String>,
     pub total_time: Option<i64>,
     pub last_ip: Option<String>,
     pub penalty: Option<i64>,
+    /// The in-memory `penalty` is `true`/`false` (see [`Rb`]).
+    #[sqlx(skip)]
+    pub penalty_b: Option<bool>,
     pub session_key: Option<String>,
     pub tutorial: Option<i64>,
     pub server_type: Option<i64>,
@@ -56,7 +62,76 @@ pub fn text(b: &[u8]) -> String {
     unlight_protocol::rawstr::encode(b)
 }
 
+/// The Ruby value of the `state` / `penalty` attribute. A NULL column is
+/// `nil`, and Ruby's `nil | x` is `true`, `nil & x` and `false & x` are
+/// `false`, `true & x` and `true | x` are `true`; Sequel stores `true` as 1 and
+/// `false` as 0 but keeps the boolean in the object. The `penalty?`,
+/// `comeback?`, `auth?` and `login?` checks (`v & bit != 0`) are then true for
+/// nil, true and false alike.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Rb {
+    Nil,
+    Int(i64),
+    Bool(bool),
+}
+
+impl Rb {
+    fn of(v: Option<i64>, b: Option<bool>) -> Rb {
+        match (b, v) {
+            (Some(b), _) => Rb::Bool(b),
+            (None, Some(n)) => Rb::Int(n),
+            (None, None) => Rb::Nil,
+        }
+    }
+    /// `v & bit != 0`.
+    fn bit(self, bit: i64) -> bool {
+        match self {
+            Rb::Int(n) => n & bit != 0,
+            _ => true,
+        }
+    }
+    /// `v | x`.
+    fn or(self, x: i64) -> Rb {
+        match self {
+            Rb::Int(n) => Rb::Int(n | x),
+            _ => Rb::Bool(true),
+        }
+    }
+    /// `v & mask`.
+    fn and(self, mask: i64) -> Rb {
+        match self {
+            Rb::Int(n) => Rb::Int(n & mask),
+            Rb::Bool(true) => Rb::Bool(true),
+            _ => Rb::Bool(false),
+        }
+    }
+    /// The column value Sequel writes, and the boolean the object keeps.
+    fn split(self) -> (Option<i64>, Option<bool>) {
+        match self {
+            Rb::Nil => (None, None),
+            Rb::Int(n) => (Some(n), None),
+            Rb::Bool(b) => (Some(b as i64), Some(b)),
+        }
+    }
+}
+
 impl Player {
+    pub fn state_rb(&self) -> Rb {
+        Rb::of(self.state, self.state_b)
+    }
+
+    pub fn penalty_rb(&self) -> Rb {
+        Rb::of(self.penalty, self.penalty_b)
+    }
+
+    fn set_state_rb(&mut self, v: Rb) {
+        (self.state, self.state_b) = v.split();
+    }
+
+    fn set_penalty_rb(&mut self, v: Rb) {
+        (self.penalty, self.penalty_b) = v.split();
+    }
+
     pub fn state(&self) -> i64 {
         self.state.unwrap_or(0)
     }
@@ -66,16 +141,16 @@ impl Player {
     }
 
     pub fn is_login(&self) -> bool {
-        self.state() & ST_LOGIN != 0
+        self.state_rb().bit(ST_LOGIN)
     }
 
     pub fn is_auth(&self) -> bool {
-        self.state() & ST_AUTH != 0
+        self.state_rb().bit(ST_AUTH)
     }
 
     /// `penalty?`: only the lock bit counts.
     pub fn is_penalty(&self) -> bool {
-        self.penalty() & PN_LOCK != 0
+        self.penalty_rb().bit(PN_LOCK)
     }
 
     pub async fn find(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<Player>> {
@@ -102,20 +177,18 @@ impl Player {
         Ok(())
     }
 
-    /// `self.<col> = v; save_changes` for one integer column: nothing is
-    /// written when the value is the one already held.
-    async fn set_and_save(&mut self, pool: &SqlitePool, col: &'static str, v: i64) -> sqlx::Result<()> {
-        let field = match col {
-            "state" => &mut self.state,
-            "penalty" => &mut self.penalty,
-            "tutorial" => &mut self.tutorial,
-            _ => unreachable!("set_and_save {col}"),
-        };
-        if *field == Some(v) {
+    /// `self.state = v; save_changes` / `self.penalty = v; save_changes`.
+    async fn set_rb_and_save(&mut self, pool: &SqlitePool, col: &'static str, v: Rb) -> sqlx::Result<()> {
+        let old = if col == "state" { self.state_rb() } else { self.penalty_rb() };
+        if old == v {
             return Ok(());
         }
-        *field = Some(v);
-        self.save_ints(pool, &[(col, Some(v))]).await
+        if col == "state" {
+            self.set_state_rb(v);
+        } else {
+            self.set_penalty_rb(v);
+        }
+        self.save_ints(pool, &[(col, v.split().0)]).await
     }
 
     async fn save_ints(&mut self, pool: &SqlitePool, cols: &[(&str, Option<i64>)]) -> sqlx::Result<()> {
@@ -134,12 +207,7 @@ impl Player {
     /// `same_ip_check`: `penalty |= PN_SAME_IP` on this (possibly stale) object.
     pub async fn same_ip_check(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
         const PN_SAME_IP: i64 = 256;
-        let p = self.penalty.unwrap_or(0) | PN_SAME_IP;
-        if self.penalty != Some(p) {
-            self.penalty = Some(p);
-            self.save_ints(pool, &[("penalty", Some(p))]).await?;
-        }
-        Ok(())
+        self.set_rb_and_save(pool, "penalty", self.penalty_rb().or(PN_SAME_IP)).await
     }
 
     /// `Player.regist`: returns the RG_NG bits (0 on success).
@@ -271,11 +339,11 @@ impl Player {
     }
 
     pub async fn auth_on(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        self.set_and_save(pool, "state", self.state() | ST_AUTH).await
+        self.set_rb_and_save(pool, "state", self.state_rb().or(ST_AUTH)).await
     }
 
     pub async fn auth_off(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        self.set_and_save(pool, "state", self.state() & !ST_AUTH).await
+        self.set_rb_and_save(pool, "state", self.state_rb().and(!ST_AUTH)).await
     }
 
     /// `Player.auth_off_all` (server start).
@@ -307,7 +375,7 @@ impl Player {
     }
 
     pub async fn pass_failed(&mut self, pool: &SqlitePool) -> sqlx::Result<()> {
-        self.set_and_save(pool, "penalty", self.penalty() | PN_PASS_FAIL).await
+        self.set_rb_and_save(pool, "penalty", self.penalty_rb().or(PN_PASS_FAIL)).await
     }
 
     /// `t` is nil when the field was missing from the packet.
@@ -332,7 +400,7 @@ impl Player {
 
     /// `comeback?`
     fn is_comeback(&self) -> bool {
-        self.penalty() & PN_COMEBACK != 0
+        self.penalty_rb().bit(PN_COMEBACK)
     }
 
     /// `comebacked?`: away for longer than `COMEBACK_CHECK_PERIOD`.
@@ -408,13 +476,14 @@ impl Player {
         if !self.is_auth() {
             return Ok(false);
         }
-        let (ip_was, key_was, state_was) = (self.last_ip.clone(), self.session_key.clone(), self.state);
+        let (ip_was, key_was, state_was) = (self.last_ip.clone(), self.session_key.clone(), self.state_rb());
         self.last_ip = Some(ip.to_string());
         self.session_key = Some(s_key.to_string());
         if self.is_login() {
             tracing::info!("Player: Login(pushout) id:{}", self.id);
         } else {
-            self.state = Some(self.state() | ST_LOGIN);
+            let v = self.state_rb().or(ST_LOGIN);
+            self.set_state_rb(v);
             tracing::info!("Player: Login id:{}", self.id);
             // Both branches read constants that are off; the avatar is only
             // looked up when one of them can run.
@@ -449,7 +518,8 @@ impl Player {
                         notice_str += &pre_no_set.join(",");
                         av.write_notice(NOTICE_TYPE_COMEBKED_SUCC, &notice_str).await?;
                         // comeback: its save_changes stores every pending column.
-                        self.penalty = Some(self.penalty() | PN_COMEBACK);
+                        let p = self.penalty_rb().or(PN_COMEBACK);
+                        self.set_penalty_rb(p);
                         let now = time::format(time::now());
                         sqlx::query("UPDATE players SET last_ip = ?, session_key = ?, state = ?, penalty = ?, updated_at = ? WHERE id = ?")
                             .bind(&self.last_ip)
@@ -481,8 +551,9 @@ impl Player {
         }
         // auth_off saves every pending change at once (`save_changes`: the
         // columns whose value changed).
-        self.state = Some(self.state() & !ST_AUTH);
-        let (ip_ch, key_ch, state_ch) = (self.last_ip != ip_was, self.session_key != key_was, self.state != state_was);
+        let v = self.state_rb().and(!ST_AUTH);
+        self.set_state_rb(v);
+        let (ip_ch, key_ch, state_ch) = (self.last_ip != ip_was, self.session_key != key_was, self.state_rb() != state_was);
         if ip_ch || key_ch || state_ch {
             let mut set = Vec::new();
             if ip_ch {
@@ -520,7 +591,7 @@ impl Player {
         }
         // `save_changes` writes only the columns whose value changed.
         let (login_was, logout_was, total_was, state_was) =
-            (self.login_at.clone(), self.logout_at.clone(), self.total_time, self.state);
+            (self.login_at.clone(), self.logout_at.clone(), self.total_time, self.state_rb());
         let now = time::now();
         self.logout_at = Some(time::format(now));
         // count_total_time
@@ -542,7 +613,8 @@ impl Player {
         if pushout {
             tracing::info!("Player: Logout(pushout) id:{}", self.id);
         } else {
-            self.state = Some(self.state() & !ST_LOGIN);
+            let v = self.state_rb().and(!ST_LOGIN);
+            self.set_state_rb(v);
             tracing::info!("Player: Logout id:{}", self.id);
         }
         let mut set = Vec::new();
@@ -555,7 +627,7 @@ impl Player {
         if self.total_time != total_was {
             set.push("total_time = ?");
         }
-        if self.state != state_was {
+        if self.state_rb() != state_was {
             set.push("state = ?");
         }
         if set.is_empty() {
@@ -573,7 +645,7 @@ impl Player {
         if self.total_time != total_was {
             q = q.bind(self.total_time);
         }
-        if self.state != state_was {
+        if self.state_rb() != state_was {
             q = q.bind(self.state);
         }
         q.bind(&now_s).bind(self.id).execute(pool).await?;

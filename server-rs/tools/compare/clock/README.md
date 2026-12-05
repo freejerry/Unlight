@@ -84,3 +84,7 @@
 - One hour idle (2026-12-05): cq on Lobby and cq2 on Data, silent for 3750 s: both get one sc_keep_alive from the
   hourly check_connection (registration minute slot) about 3600 s after login (the 60 s timer's phase differs by a
   few seconds), stay connected, tables identical.
+- `pencmp.sh`: Lobby login with players.penalty / state per case (lock, warn, comeback, -1, NULL; state NULL/1/2/3).
+  NULL is Ruby nil: `nil & x` is false and `false != 0` is true, so a NULL penalty locks the account and a NULL
+  state reads as authed (auth_fail); `nil | x` is true (stored 1). Fixed in `db::player::Rb`; 2026-12-05 all 15
+  cases identical.
