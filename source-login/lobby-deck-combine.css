@@ -37,7 +37,15 @@
 }
 
 #lobby-deck-combine-sort { left: 24px; }
-.lobby-deck-combine-page { font: 14px/18px 'Bradley Gratis', serif; text-align: center; }
+/* CombineListArea._pageNo: PageLabel (Flex default 10px device font, #000) under a white strength-16 GlowFilter,
+   the same label as the binder's page number. */
+.lobby-deck-combine-page {
+  color: #000;
+  font: 10px/14px var(--interface-font);
+  text-align: center;
+  -webkit-text-stroke: 2px #fff;
+  paint-order: stroke fill;
+}
 .lobby-deck-combine-sort-caption { font: 13px/18px 'Unlight Synthesis Ming', 'Unlight Deck Ming', serif; }
 
 #lobby-deck-combine .lobby-deck-combine-button [data-skin]:not([data-skin="up"]) { display: none; }
