@@ -9,6 +9,7 @@ const source = await readFile(new URL('onboarding-tutorial.js', sourceRoot), 'ut
 const manifest = JSON.parse(await readFile(new URL('lobby-tutorial-art/topic-4.json', sourceRoot), 'utf8'));
 const changeManifest = JSON.parse(await readFile(new URL('lobby-tutorial-art/topic-3.json', sourceRoot), 'utf8'));
 const deckManifest = JSON.parse(await readFile(new URL('lobby-tutorial-art/topic-10.json', sourceRoot), 'utf8'));
+const questManifest = JSON.parse(await readFile(new URL('lobby-tutorial-art/topic-9.json', sourceRoot), 'utf8'));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const selectors = [
   'h1', '.onboarding-tutorial-movie', '.onboarding-tutorial-ambience',
@@ -464,6 +465,65 @@ test('Change keeps each nested card loop on its own clock across stops until the
   run.controller.abort();
 });
 
+
+test('Quest Search and Strategy show a hand and can branch as soon as they appear', async () => {
+  const run = await mount({ film: questManifest, topic: 'topic-9.json' });
+  for (const frame of [26, 43, 57]) {
+    await run.stopAt(frame);
+    await run.advance();
+  }
+  await run.stopAt(58, (65 - 58) * 1000 / 24 + .1);
+  const { button: search } = run.choice('search');
+  const { button: strategy } = run.choice('quest');
+  assert.equal(search.getAttribute('aria-disabled'), null);
+  assert.equal(search.style.cursor, 'pointer');
+  assert.equal(strategy.style.cursor, 'pointer');
+  strategy.events.click({ detail: 1 });
+  await tick();
+  assert.equal(run.frame(), 179);
+
+  for (const frame of [201, 222, 243, 264, 287, 311, 334, 357, 368]) {
+    await run.stopAt(frame);
+    await run.advance();
+  }
+  await run.stopAt(58, (65 - 58) * 1000 / 24 + .1);
+  assert.equal(search.getAttribute('aria-disabled'), null);
+  search.events.click({ detail: 1 });
+  await tick();
+  assert.equal(run.frame(), 73);
+  run.controller.abort();
+});
+
+test('Quest takes the pointer one frame before each authored Continue and Return', async () => {
+  const run = await mount({ film: questManifest, topic: 'topic-9.json' });
+  const { button: hover } = run.choice('early-continue');
+  assert.ok(hover);
+  assert.equal(hover.getAttribute('aria-hidden'), 'true');
+  assert.equal(hover.events.click, undefined);
+  assert.deepEqual(questManifest.buttons['early-continue'], { hit: [0, 0, 760, 680], depth: 42, hoverOnly: true });
+  const { segments } = questManifest;
+  const earlyFrames = [25, 42, 56, 95, 108, 130, 152, 166, 177, 200, 221, 242, 263, 286, 310, 333, 356, 367];
+  assert.deepEqual(segments.flatMap(({ choices }) => (choices ?? [])
+    .filter(({ button }) => button === 'early-continue').map(choice => {
+      assert.equal(choice.fromFrame, choice.toFrame);
+      return choice.fromFrame;
+    })), earlyFrames);
+  for (const { startFrame, stopFrame } of segments.slice(0, 3)) {
+    await run.stopAt(startFrame, (stopFrame - 2 - startFrame) * 1000 / 24 + .1);
+    assert.equal(hover.hidden, true);
+    await run.stopAt(startFrame, (stopFrame - 1 - startFrame) * 1000 / 24 + .1);
+    assert.equal(hover.hidden, false);
+    assert.equal(hover.style.pointerEvents, '');
+    await run.advance();
+    assert.equal(run.frame(), startFrame);
+    await run.stopAt(stopFrame);
+    assert.equal(hover.hidden, true);
+    const activeContinue = run.host.firstElementChild.querySelector('#onboarding-tutorial-continue');
+    assert.equal(activeContinue.style.cursor, 'pointer');
+    await run.advance();
+  }
+  run.controller.abort();
+});
 
 test('Deck choices take the pointer from frame 202 and activate from frame 209', async () => {
   const run = await mount({ film: deckManifest, topic: 'topic-10.json' });

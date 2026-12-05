@@ -141,10 +141,11 @@ def menu_art(source, records, java, scratch, output, files):
                down=over_layer if down.tobytes() == over.tobytes() else publish('quest-menu-down.png', down),
                pulse=dict(still=publish('quest-menu-pulse.png', pulse[16]) | foreground,
                           atlas=phase_sheet(output, files, 'quest-menu-pulse-atlas.webp', pulse) | foreground))
-    return {name: art | {key: values[key] for key in ('depth', 'hit', 'label')} for name, values in MENU.items()}
+    return {name: art | {key: values[key] for key in ('depth', 'hit', 'label')} | dict(handCursor=True)
+            for name, values in MENU.items()}
 
 
-def page_control(rows, stop):
+def page_control(rows, previous, stop):
     cursor = rows[CONTINUE_DEPTH]
     cue = rows[CUE_DEPTH]
     if cursor['symbol'] != CONTINUE_ID or cue['symbol'] != CUE_ID:
@@ -152,11 +153,18 @@ def page_control(rows, stop):
     (sx, sy), skew, (x, y) = cue['matrix']
     if skew != (0, 0):
         raise ValueError(f'Unexpected Quest cue skew at frame {stop}')
+    prior_button = previous.get(CONTINUE_DEPTH)
+    prior_cue = previous.get(CUE_DEPTH, {}).get('symbol')
+    if prior_button != cursor or cursor['placed'] != stop - 1 or prior_cue == CUE_ID:
+        raise ValueError(f'Unexpected original Quest hover-only frame before {stop}')
     control = dict(type='continue', depth=CONTINUE_DEPTH, hit=[0, 0, *MOVIE_STAGE])
     if stop in (178, 368):
         control.update(targetFrame=LABELS['quest'], label='返回任務頁')
+    control['handCursor'] = True
+    early = stop - 1
+    choices = [dict(button='early-continue', fromFrame=early, toFrame=early)]
     return dict(control=control, cuePosition=[x / 20, y / 20, 32 * sx / 65536, 44 * sy / 65536],
-                cueDepth=CUE_DEPTH)
+                cueDepth=CUE_DEPTH, choices=choices)
 
 
 def verify_menu_track(display):
@@ -225,6 +233,7 @@ def extract(source, ffdec, output, scratch):
     next_button, cue = exit_and_cue(source, records, java, scratch, output, files)
     next_button.update(hit=outer[0]['hit'], depth=EXIT_DEPTH)
     buttons = menu_art(source, records, java, scratch, output, files)
+    buttons['early-continue'] = dict(hit=[0, 0, *MOVIE_STAGE], depth=CONTINUE_DEPTH, hoverOnly=True)
     definitions = [(kind, data) for kind, data in records if kind not in DETACHED_TAGS]
     movie = scratch / 'quest.swf'
     movie.write_bytes(export_swf(source, VIEWPORT, records, STOPS[-1]))
@@ -244,7 +253,7 @@ def extract(source, ffdec, output, scratch):
             segment['choices'] = [dict(button=name, fromFrame=65, targetFrame=values['target'])
                                   for name, values in MENU.items()]
         else:
-            segment.update(page_control(display[stop], stop))
+            segment.update(page_control(display[stop], display[stop - 1], stop))
         moving = {z: row for z, row in sorted(display[stop].items()) if row['symbol'] in HOLD_PERIODS}
         if bool(moving) != (stop in HOLD_STOPS):
             raise ValueError(f'Unexpected live sprites at Quest stop {stop}')

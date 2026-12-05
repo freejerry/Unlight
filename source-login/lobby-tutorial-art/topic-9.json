@@ -191,7 +191,8 @@
         161.95,
         18.95
       ],
-      "label": "探索詳細說明"
+      "label": "探索詳細說明",
+      "handCursor": true
     },
     "quest": {
       "up": {
@@ -243,7 +244,18 @@
         161.95,
         18.95
       ],
-      "label": "攻略詳細說明"
+      "label": "攻略詳細說明",
+      "handCursor": true
+    },
+    "early-continue": {
+      "hit": [
+        0,
+        0,
+        760,
+        680
+      ],
+      "depth": 42,
+      "hoverOnly": true
     }
   },
   "cue": {
@@ -285,7 +297,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -293,7 +306,14 @@
         32.0,
         44.05035400390625
       ],
-      "cueDepth": 30
+      "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 25,
+          "toFrame": 25
+        }
+      ]
     },
     {
       "startFrame": 27,
@@ -320,7 +340,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -328,7 +349,14 @@
         32.0,
         44.05035400390625
       ],
-      "cueDepth": 30
+      "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 42,
+          "toFrame": 42
+        }
+      ]
     },
     {
       "startFrame": 44,
@@ -355,7 +383,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         704.0,
@@ -363,7 +392,14 @@
         32.0,
         44.05035400390625
       ],
-      "cueDepth": 30
+      "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 56,
+          "toFrame": 56
+        }
+      ]
     },
     {
       "startFrame": 58,
@@ -420,7 +456,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -428,7 +465,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 30
+      "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 95,
+          "toFrame": 95
+        }
+      ]
     },
     {
       "startFrame": 97,
@@ -455,7 +499,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -464,6 +509,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 108,
+          "toFrame": 108
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-109.webp",
@@ -513,7 +565,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -522,6 +575,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 130,
+          "toFrame": 130
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-131.webp",
@@ -584,7 +644,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -593,6 +654,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 152,
+          "toFrame": 152
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-153.webp",
@@ -642,7 +710,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -651,6 +720,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 166,
+          "toFrame": 166
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-167.webp",
@@ -702,7 +778,8 @@
           680
         ],
         "targetFrame": 58,
-        "label": "返回任務頁"
+        "label": "返回任務頁",
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -710,7 +787,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 30
+      "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 177,
+          "toFrame": 177
+        }
+      ]
     },
     {
       "startFrame": 179,
@@ -737,7 +821,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -745,7 +830,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 30
+      "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 200,
+          "toFrame": 200
+        }
+      ]
     },
     {
       "startFrame": 202,
@@ -772,7 +864,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -781,6 +874,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 221,
+          "toFrame": 221
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-222.webp",
@@ -843,7 +943,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -852,6 +953,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 242,
+          "toFrame": 242
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-243.webp",
@@ -901,7 +1009,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -910,6 +1019,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 263,
+          "toFrame": 263
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-264.webp",
@@ -972,7 +1088,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -981,6 +1098,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 286,
+          "toFrame": 286
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-287.webp",
@@ -1043,7 +1167,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -1052,6 +1177,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 310,
+          "toFrame": 310
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-311.webp",
@@ -1101,7 +1233,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -1110,6 +1243,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 333,
+          "toFrame": 333
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-334.webp",
@@ -1159,7 +1299,8 @@
           0,
           760,
           680
-        ]
+        ],
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -1168,6 +1309,13 @@
         44.0
       ],
       "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 356,
+          "toFrame": 356
+        }
+      ],
       "holdLayers": [
         {
           "file": "quest-hold-base-357.webp",
@@ -1219,7 +1367,8 @@
           680
         ],
         "targetFrame": 58,
-        "label": "返回任務頁"
+        "label": "返回任務頁",
+        "handCursor": true
       },
       "cuePosition": [
         705.55,
@@ -1227,7 +1376,14 @@
         32.0,
         44.0
       ],
-      "cueDepth": 30
+      "cueDepth": 30,
+      "choices": [
+        {
+          "button": "early-continue",
+          "fromFrame": 367,
+          "toFrame": 367
+        }
+      ]
     }
   ],
   "persistentHolds": [

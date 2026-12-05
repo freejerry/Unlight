@@ -425,7 +425,7 @@ export function mountOnboardingTutorial(host, { chapter = 0, topicManifest, sign
       else {
         button.disabled = !enabled && !pointerOnly;
         button.tabIndex = pointerOnly ? -1 : 0;
-        button.style.cursor = choice?.pointerBeforeEnabled ? 'pointer' : '';
+        button.style.cursor = choice?.pointerBeforeEnabled || definition.handCursor ? 'pointer' : '';
         if (pointerOnly) button.setAttribute('aria-disabled', 'true');
         else button.removeAttribute('aria-disabled');
       }
